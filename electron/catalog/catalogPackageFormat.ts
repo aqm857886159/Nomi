@@ -55,7 +55,7 @@ void _modelIdentity;
 void _mappingIdentity;
 
 const vendorSchema = z
-  .object({
+  .looseObject({
     key: z.string().min(1).describe("Stable provider id inside the catalog."),
     name: z.string().min(1),
     enabled: z.boolean(),
@@ -63,27 +63,25 @@ const vendorSchema = z
     authType: z.string().optional(),
     providerKind: z.string().optional(),
   })
-  .passthrough()
   .describe("A catalog vendor. Shape: electron/catalog/types.ts Vendor. Credential values are never part of this object.");
 
 const modelSchema = z
-  .object({
+  .looseObject({
     modelKey: z.string().min(1),
     vendorKey: z.string().min(1),
     labelZh: z.string().min(1),
     kind: z.enum(["text", "image", "video", "audio", "model3d"]),
     enabled: z.boolean(),
   })
-  .passthrough()
   .describe("A catalog model. Shape: electron/catalog/types.ts Model.");
 
 const mappingSchema = z
-  .object({
+  .looseObject({
     id: z.string().min(1),
     vendorKey: z.string().min(1),
     taskKind: z.string().min(1),
     name: z.string(),
-    create: z.object({ method: z.string().min(1), path: z.string().min(1) }).passthrough(),
+    create: z.looseObject({ method: z.string().min(1), path: z.string().min(1) }),
     /**
      * 这条 wire 的交付形状，由**上游契约**声明，不由媒体类型推断（见 transportDelivery.ts）。
      * 声明 asynchronous 就必须带上 query 与 statusMapping，否则一个已受理的远端任务会被丢掉——
@@ -92,7 +90,6 @@ const mappingSchema = z
     delivery: z.enum(["synchronous", "asynchronous"]).optional()
       .describe("How this endpoint delivers results, declared by the provider contract and never inferred from the media type. 'asynchronous' requires query and statusMapping so an accepted remote task is polled to completion instead of dropped."),
   })
-  .passthrough()
   .superRefine((mapping, context) => {
     const defect = modeDeliveryDefect(mapping as Parameters<typeof modeDeliveryDefect>[0]);
     if (defect) context.addIssue({ code: "custom", message: `Mapping ${String(mapping.id)} ${defect}` });
@@ -100,15 +97,14 @@ const mappingSchema = z
   .describe("One task mapping (create/query/result HTTP declarations). Shape: electron/catalog/types.ts Mapping.");
 
 const vendorBundleSchema = z
-  .object({
+  .looseObject({
     vendor: vendorSchema,
     apiKey: z
-      .object({
+      .looseObject({
         apiKey: z.string(),
         enabled: z.boolean().optional(),
         customConfig: z.record(z.string(), z.unknown()).optional(),
       })
-      .passthrough()
       .optional()
       /**
        * **只在导入方向存在**：导出（`buildCatalogPackage`）从 2026-09-21 起永远不写它。
@@ -118,20 +114,18 @@ const vendorBundleSchema = z
       .describe("Import-only: a credential supplied by whoever wrote this file. Exports never contain it. On import it is encrypted on this machine."),
     models: z.array(modelSchema).optional(),
     mappings: z.array(mappingSchema).optional(),
-  })
-  .passthrough();
+  });
 
 /**
  * 完整包（导出侧写的、也是我们发布出去的那份契约）。
  * 导入侧刻意更宽（见 `catalogPackageImportSchema`）：`version` 缺失也收。
  */
 export const catalogPackageSchema = z
-  .object({
+  .looseObject({
     version: z.literal(CATALOG_PACKAGE_VERSION),
     exportedAt: z.string().min(1).describe("ISO 8601 timestamp of the export."),
     vendors: z.array(vendorBundleSchema),
   })
-  .passthrough()
   .describe("Nomi model catalog package (desktop-local-v1): one file that carries providers, their models and task mappings between machines.");
 
 /**
@@ -146,21 +140,19 @@ export const catalogPackageSchema = z
  * **故意不要求 version**：现役调用方传的就是 `{ vendors }`；给了就必须对得上。
  */
 const importBundleSchema = z
-  .object({
-    vendor: z.object({}).passthrough(),
-    apiKey: z.object({}).passthrough().optional(),
-    models: z.array(z.object({}).passthrough()).optional(),
-    mappings: z.array(z.object({}).passthrough()).optional(),
-  })
-  .passthrough();
+  .looseObject({
+    vendor: z.looseObject({}),
+    apiKey: z.looseObject({}).optional(),
+    models: z.array(z.looseObject({})).optional(),
+    mappings: z.array(z.looseObject({})).optional(),
+  });
 
 export const catalogPackageImportSchema = z
-  .object({
+  .looseObject({
     version: z.literal(CATALOG_PACKAGE_VERSION).optional(),
     exportedAt: z.string().optional(),
     vendors: z.array(importBundleSchema).max(2_000).optional(),
-  })
-  .passthrough();
+  });
 
 /**
  * 导出侧的包构造（2026-09-10 从 catalogStore 移来）。

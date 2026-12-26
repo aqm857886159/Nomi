@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-const primitiveEnumValueSchema = z.union([z.string(), z.number().finite(), z.boolean()]);
+const primitiveEnumValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
-const parameterFieldSchema = z.object({
+const parameterFieldSchema = z.strictObject({
   /**
    * `any` = 「这个键送得出去，但取值域只有供应商知道」。目录里绝大多数参数键的唯一证据就是
    * mapping 的线缆模板引用了它（`{{request.params.X}}`），模板不带类型。此前这一档不存在，
@@ -18,53 +18,53 @@ const parameterFieldSchema = z.object({
    * range for this key — the admission boundary then says so instead of
    * inventing one (R17: judge what is judgeable, state the rest honestly).
    */
-  min: z.number().finite().optional(),
-  max: z.number().finite().optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
   /** 数字字段的「自动」档报文值（档案控件的 `autoValue`，时长 -1 = 交给模型自选）：在 min–max 之外也合法。 */
-  autoValue: z.number().finite().optional(),
+  autoValue: z.number().optional(),
   /**
    * 档案声明的默认值（只有档案投影出来的字段才有；目录派生的没有就不写，不猜）。
    * 准入层不读它（缺省值由供应商那一侧兜）；语义翻译读它：同一个比例有好几档像素尺寸时，
    * 「和默认同一档」是判得出的那一档（`electron/shared/aspectRatioValue.ts`）。
    */
   default: primitiveEnumValueSchema.optional(),
-}).strict();
+});
 
-const recoveryCapabilitiesSchema = z.object({
+const recoveryCapabilitiesSchema = z.strictObject({
   submitIdempotency: z.boolean(),
   query: z.boolean(),
   reconcile: z.boolean(),
   cancel: z.boolean(),
   /** Optional provider-owned terminal output extraction; older manifests may omit it. */
   materialize: z.boolean().optional(),
-}).strict();
+});
 
-const modelProfileSchema = z.object({
+const modelProfileSchema = z.strictObject({
   modelId: z.string().trim().min(1),
   modes: z.array(z.string().trim().min(1)).min(1),
-  parameterSchema: z.record(parameterFieldSchema),
+  parameterSchema: z.record(z.string(), parameterFieldSchema),
   capabilities: recoveryCapabilitiesSchema,
-}).strict();
+});
 
-const providerProfileSchema = z.object({
+const providerProfileSchema = z.strictObject({
   providerId: z.string().trim().min(1),
   models: z.array(modelProfileSchema).min(1),
-}).strict();
+});
 
-const moduleManifestSchema = z.object({
+const moduleManifestSchema = z.strictObject({
   moduleId: z.string().trim().min(1),
   version: z.string().trim().min(1),
   inputKinds: z.array(z.string().trim().min(1)).min(1),
   outputKinds: z.array(z.string().trim().min(1)).min(1),
   modes: z.array(z.string().trim().min(1)).min(1),
-  parameterSchema: z.record(parameterFieldSchema),
-  assetInputSchema: z.record(z.object({
+  parameterSchema: z.record(z.string(), parameterFieldSchema),
+  assetInputSchema: z.record(z.string(), z.strictObject({
     kind: z.string().trim().min(1),
-    max: z.number().int().positive().optional(),
+    max: z.int().positive().optional(),
     required: z.boolean().optional(),
-  }).strict()),
+  })),
   providers: z.array(providerProfileSchema).min(1),
-}).strict();
+});
 
 export type ParameterField = z.infer<typeof parameterFieldSchema>;
 export type ModelProfile = z.infer<typeof modelProfileSchema>;

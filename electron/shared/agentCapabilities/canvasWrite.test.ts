@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 
 import {
   CANVAS_WRITE_ALIASES,
@@ -192,7 +192,7 @@ describe("canvas.write canonical contract", () => {
       }).success,
     ).toBe(false);
 
-    const wire = JSON.parse(JSON.stringify(zodToJsonSchema(createSchema!, { $refStrategy: "none", effectStrategy: "input" }))) as {
+    const wire = JSON.parse(JSON.stringify(z.toJSONSchema(createSchema!, { io: "input" }))) as {
       required?: string[];
       properties?: Record<string, { description?: string; anyOf?: Array<{ type?: string; description?: string }> }>;
     };

@@ -424,6 +424,7 @@ describe('published MCP edit requirements', () => {
     ['nomi_timeline_edit', { operation: 'preview' }, 'plan'],
     ['nomi_timeline_edit', { operation: 'apply' }, 'plan'],
     ['nomi_timeline_edit', { operation: 'undo', expectedRevision: 'r' }, 'changeId'],
+    ['nomi_timeline_edit', { operation: 'undo', changeId: 'receipt' }, 'expectedRevision'],
   ] as const)('publishes and reports the missing %s branch field for %j', async (name, args, field) => {
     const frames: Array<Record<string, unknown>> = []
     const invoke = vi.fn(async () => ({}))

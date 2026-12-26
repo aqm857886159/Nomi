@@ -9,7 +9,6 @@
 //      它挡下来的调用永远走不到 ①。带阳性对照：同一张 schema 换成裸数组就必须挡下来。
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ignoreOverride, zodToJsonSchema } from "zod-to-json-schema";
 import { Compile } from "typebox/compile";
 import type { TSchema } from "typebox";
 import { canvasWriteSemanticInputSchema } from "./canvasWrite";
@@ -87,24 +86,13 @@ describe("契约层：数组与「数组的 JSON 文本」是同一个入参", (
   });
 });
 
-/** `tools.mts` 发布 JSON Schema 用的那套选项，逐字照抄。 */
-function publish(schema: z.ZodTypeAny): TSchema {
-  return zodToJsonSchema(schema, {
-    $refStrategy: "none",
-    effectStrategy: "input",
-    removeAdditionalStrategy: "strict",
-    override: (definition) =>
-      "typeName" in definition
-      && definition.typeName === z.ZodFirstPartyTypeKind.ZodEffects
-      && "effect" in definition
-      && (definition.effect as { type: string }).type === "preprocess"
-        ? {}
-        : ignoreOverride,
-  }) as TSchema;
+/** 原始输入 schema 包含执行时允许的两种编码。 */
+function publish(schema: z.ZodType): TSchema {
+  return z.toJSONSchema(schema, { io: "input" }) as TSchema;
 }
 
 describe("发布层：pi 的 TypeBox 跑在 zod 之前，它也必须收得下", () => {
-  const schema = z.object({ nodes: jsonTolerantArray(z.array(z.object({ clientId: z.string() }).strict()), "数组") }).strict();
+  const schema = z.strictObject({ nodes: jsonTolerantArray(z.array(z.strictObject({ clientId: z.string() })), "数组") });
 
   it("两种写法都过——这就是「容错真的在生效」", () => {
     const check = Compile(publish(schema));
@@ -113,7 +101,7 @@ describe("发布层：pi 的 TypeBox 跑在 zod 之前，它也必须收得下",
   });
 
   it("阳性对照：同一张 schema 换成裸数组，字符串在 zod 之前就被挡掉——这正是修之前的样子", () => {
-    const bare = z.object({ nodes: z.array(z.object({ clientId: z.string() }).strict()) }).strict();
+    const bare = z.strictObject({ nodes: z.array(z.strictObject({ clientId: z.string() })) });
     const check = Compile(publish(bare));
     expect(check.Check({ nodes: [{ clientId: "s1" }] })).toBe(true);
     expect(check.Check({ nodes: '[{"clientId":"s1"}]' })).toBe(false);

@@ -87,7 +87,7 @@ test('model rebinding retains persisted active tools on the branch without activ
     describe: FIXTURE_DESCRIBE,
     effect: 'read' as const,
     execution: { timeoutMs: 5_000 },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [],
     execute: async () => ({ ok: true as const, text: 'unused' }),
   };

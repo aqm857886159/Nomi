@@ -47,7 +47,7 @@ function heldTool(name: string) {
     // 读类预算。这个工具会一直卡到测试放行它，所以预算大小不影响这一族——
     // 但契约要求每个工具都说出自己的上限（3c 的工具级超时），不许留空。
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
     execute: async () => {
       announceEntry?.();

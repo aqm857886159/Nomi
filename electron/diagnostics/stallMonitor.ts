@@ -73,16 +73,15 @@ type StallMonitor = {
   takeTelemetryWindow(): { maxMs: number; count: number };
 };
 
-const sceneSchema = z.object({ page: z.enum(PERF_FIELD_VALUES.page), nodes: z.enum(PERF_FIELD_VALUES.nodes), generating: z.boolean() }).strict();
+const sceneSchema = z.strictObject({ page: z.enum(PERF_FIELD_VALUES.page), nodes: z.enum(PERF_FIELD_VALUES.nodes), generating: z.boolean() });
 const reportSchema = z
-  .object({
+  .strictObject({
     scene: sceneSchema.optional(),
     longFrames: z
-      .array(z.object({ endedAtMs: z.number().finite(), ms: z.number().finite().min(0).max(STALL_MAX_MS), scene: sceneSchema }).strict())
+      .array(z.strictObject({ endedAtMs: z.number(), ms: z.number().min(0).max(STALL_MAX_MS), scene: sceneSchema }))
       .max(STALL_REPORT_MAX_FRAMES)
       .optional(),
-  })
-  .strict();
+  });
 
 /** 渲染层的报文不可信：按封闭形状整条收，不合格整条丢（不做「能收多少收多少」）。 */
 export function parseStallReport(raw: unknown): StallReport | null {

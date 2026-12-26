@@ -9,29 +9,27 @@ const canonicalIdSchema = z.string().trim().min(1).max(512);
 const optionalCanonicalIdSchema = canonicalIdSchema.nullable();
 
 const canvasWriteModelEvidenceSchema = z
-  .object({
+  .strictObject({
     modelKey: optionalCanonicalIdSchema,
     vendorKey: optionalCanonicalIdSchema,
     archetypeId: optionalCanonicalIdSchema,
     modeId: optionalCanonicalIdSchema,
     variantId: optionalCanonicalIdSchema,
-  })
-  .strict();
+  });
 
 const canvasWriteResultPointerEvidenceSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     type: canonicalIdSchema,
     taskId: canonicalIdSchema.optional(),
     assetId: canonicalIdSchema.optional(),
     assetRefId: canonicalIdSchema.optional(),
-  })
-  .strict();
+  });
 
 export const canvasWriteRawEvidenceSchema = z
-  .object({
+  .strictObject({
     node: z
-      .object({
+      .strictObject({
         id: canonicalIdSchema,
         kind: z.string().trim().min(1).max(128),
         title: z.string().max(4_096),
@@ -42,27 +40,24 @@ export const canvasWriteRawEvidenceSchema = z
         groupId: optionalCanonicalIdSchema,
         model: canvasWriteModelEvidenceSchema,
         currentResult: canvasWriteResultPointerEvidenceSchema.nullable(),
-      })
-      .strict(),
+      }),
     groups: z
       .array(
         z
-          .object({
+          .strictObject({
             id: canonicalIdSchema,
             categoryId: canonicalIdSchema,
             nodeIds: z.array(canonicalIdSchema).max(20_000),
-          })
-          .strict(),
+          }),
       )
       .max(16),
-  })
-  .strict();
+  });
 
 export type CanvasWriteRawEvidence = z.infer<typeof canvasWriteRawEvidenceSchema>;
 
-const canvasWritePositionEvidenceSchema = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
+const canvasWritePositionEvidenceSchema = z.strictObject({ x: z.number(), y: z.number() });
 const canvasWriteBatchNodeEvidenceSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     kind: z.string().trim().min(1).max(128),
     title: z.string().max(4_096),
@@ -72,49 +67,44 @@ const canvasWriteBatchNodeEvidenceSchema = z
     position: canvasWritePositionEvidenceSchema,
     model: canvasWriteModelEvidenceSchema,
     currentResult: canvasWriteResultPointerEvidenceSchema.nullable(),
-  })
-  .strict();
+  });
 const canvasWriteBatchEdgeEvidenceSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     source: canonicalIdSchema,
     target: canonicalIdSchema,
     mode: z.string().trim().min(1).max(128),
-    order: z.number().int().nonnegative().optional(),
-  })
-  .strict();
+    order: z.int().nonnegative().optional(),
+  });
 export const canvasWriteBatchRawEvidenceSchema = z
-  .object({
+  .strictObject({
     nodes: z.array(canvasWriteBatchNodeEvidenceSchema).max(20_000),
     edges: z.array(canvasWriteBatchEdgeEvidenceSchema).max(40_000),
     groups: z
       .array(
         z
-          .object({
+          .strictObject({
             id: canonicalIdSchema,
             categoryId: canonicalIdSchema,
             nodeIds: z.array(canonicalIdSchema).max(20_000),
-          })
-          .strict(),
+          }),
       )
       .max(16),
-    storyboard: z.object({
+    storyboard: z.strictObject({
       documentId: canonicalIdSchema,
       storyboardId: canonicalIdSchema.nullable(),
       contentHash: canonicalIdSchema,
-    }).strict().optional(),
+    }).optional(),
     resolvedReferences: z
       .array(
         z
-          .object({
+          .strictObject({
             requestedId: canonicalIdSchema,
             nodeId: canonicalIdSchema,
-          })
-          .strict(),
+          }),
       )
       .max(96),
-  })
-  .strict();
+  });
 export type CanvasWriteBatchRawEvidence = z.infer<typeof canvasWriteBatchRawEvidenceSchema>;
 
 type CanvasWriteAdmission = Readonly<{

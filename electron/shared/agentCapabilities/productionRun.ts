@@ -6,7 +6,7 @@ import type { CapabilityContract } from "./capabilityContract";
  * Pi aliases are deliberately grouped here so a Skill can request read-only
  * run visibility without accidentally gaining artifact or control writes.
  */
-const productionInputSchema = z.record(z.unknown());
+const productionInputSchema = z.record(z.string(), z.unknown());
 const productionOutputSchema = z.unknown();
 
 export const PRODUCTION_RUN_READ_CAPABILITY = {

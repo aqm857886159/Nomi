@@ -6,7 +6,6 @@ import { createCanvasHandOver } from "./canvasHandOver";
 import { landingThatBinds } from "../productionRun/landFirstTestUtils";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
-import { z } from "zod";
 
 import type { RuntimeToolCall } from "../shared/agentCapabilities/transportContracts";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -358,11 +357,7 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
   // 少了 taskKind/providerId/modelId/mode/modeId/variantId/parameters/references。
   // 手抄那份是 .strict()，所以模型写对了真契约的字段，走这条别名路反而被拒。
   // 今天没爆只是因为常驻 lane 只路由 plan/status，走不到这几支——是埋着的地雷不是无害重复。
-  // 与生产同款的收窄（generationTransportAdapters.ts 的 branchByOperation）：
-  // 联合成员的静态类型里没有 .omit，要先收到 ZodObject 才拿得到。
-  const createBranch = (generationPlanInputSchema.options as ReadonlyArray<z.ZodObject<z.ZodRawShape>>).find(
-    (option) => (option.shape.operation as unknown as { _def: { value: string } })._def.value === 'create',
-  )! as unknown as z.ZodObject<z.ZodRawShape>
+  const createBranch = generationPlanInputSchema.options.find(option => option.shape.operation.value === 'create')!
 
   it('create 别名收得下真契约 create 分支的每一个字段（这条红 = 有人又手抄了一份更窄的）', () => {
     // 被替掉的那份手抄只有 5 个键（prompt/candidate/shots/scriptText/cardHidden），
@@ -380,22 +375,22 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
       moduleId: 'generation.single-shot',
     }
     // 前提断言：这份载荷确实是真契约认的（否则下面那条证明不了什么）。
-    expect(createBranch.omit({ operation: true }).safeParse(saturated).success).toBe(true)
+    expect(generationPlanInputSchema.safeParse({ operation: "create", ...saturated }).success).toBe(true)
 
     // 逐字段核对：别名那支的键集合不得小于真契约分支。
     {
-      const canonical = Object.keys(createBranch.omit({ operation: true }).shape).sort()
+      const canonical = Object.keys(createBranch.shape).filter(key => key !== 'operation').sort()
       const viaAlias = Object.keys(
-        (legacyMethodSchemaForTest(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
+        legacyMethodSchemaForTest(GENERATION_METHODS.create).shape,
       ).sort()
       expect(viaAlias).toEqual(canonical)
     }
   })
 
   it('按 operation 字面量取分支，不按下标——联合重排不该静默指到别的分支', () => {
-    const present = legacyMethodSchemaForTest(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
+    const present = legacyMethodSchemaForTest(GENERATION_METHODS.present)
     expect(Object.keys(present.shape).sort()).toEqual(['operationId', 'shotIds'])
-    const patch = legacyMethodSchemaForTest(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
+    const patch = legacyMethodSchemaForTest(GENERATION_METHODS.patch)
     expect(Object.keys(patch.shape).sort()).toEqual(['operationId', 'patch', 'patches', 'shotId'])
   })
 })

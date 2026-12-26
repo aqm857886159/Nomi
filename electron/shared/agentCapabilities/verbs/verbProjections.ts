@@ -69,21 +69,16 @@ import { TIMELINE_WRITE_ALIASES, undoTimelineEditInputBaseSchema } from "../time
  * 宿主把自补字段的取值改了（`z.literal("a")` → `z.literal("b")`）而补的人不知道 → 字面量类型对不上 → tsc 红。
  * 后一种正是 Codex `timeout_ms` 那个已被量到的漂移形状搬到**补值**这一侧的样子。
  */
-export type HostFill<Host extends ZodTypes.ZodTypeAny, Model extends ZodTypes.ZodTypeAny> =
+export type HostFill<Host extends ZodTypes.ZodType, Model extends ZodTypes.ZodType> =
   Omit<ZodTypes.infer<Host>, keyof ZodTypes.infer<Model>>;
 
 /** 从一份 zod 对象 schema 取字段名单。投影的两边名单都从这里来——**不许手抄第二份**。 */
-export function objectFieldKeys(schema: z.ZodTypeAny, label: string): readonly string[] {
-  let node: unknown = schema;
-  for (let depth = 0; depth < 8; depth += 1) {
-    const def = (node as { _def?: Record<string, unknown> })._def;
-    const shape = (node as { shape?: Record<string, unknown> }).shape;
-    if (shape && typeof shape === "object") return Object.freeze(Object.keys(shape));
-    if (!def) break;
-    const inner = def.innerType ?? def.type ?? def.schema;
-    if (!inner) break;
-    node = inner;
+export function objectFieldKeys(schema: z.ZodType, label: string): readonly string[] {
+  let node: z.core.$ZodType = schema;
+  while (node instanceof z.ZodOptional || node instanceof z.ZodDefault || node instanceof z.ZodNullable || node instanceof z.ZodPipe) {
+    node = node instanceof z.ZodPipe ? node.in : node.unwrap();
   }
+  if (node instanceof z.ZodObject) return Object.freeze(Object.keys(node.shape));
   throw new Error(`objectFieldKeys(${label}): 这不是一份能取出字段名单的对象 schema`);
 }
 

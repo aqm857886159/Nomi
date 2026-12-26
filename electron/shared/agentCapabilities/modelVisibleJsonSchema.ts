@@ -13,109 +13,52 @@
 //     （Google 的 legacy `parameters` 路径是 OpenAPI 3.03，不认它）。
 //     这一类的特点是「本地全绿、真机静默失效」——没有门岗就只能靠花钱买教训。
 //   · **运输分支**：过渡补丁 T1 的「同一个值的 JSON 文本」那一支不进模型可见 schema。
-import { z, type ZodTypeAny } from "zod";
-import { zodToJsonSchema, ignoreOverride, type OverrideCallback, type PostProcessCallback } from "zod-to-json-schema";
-
-
-import { JSON_TEXT_BRANCH_MARKER } from "./jsonArgTolerance";
-
-// `zodToJsonSchema` 的泛型签名会在 zod 的深层递归类型上把 tsc 顶爆
-// （TS2589 "Type instantiation is excessively deep"）。
-const convertToJsonSchema = zodToJsonSchema as unknown as (schema: unknown, options: Record<string, unknown>) => unknown;
-
+import { z, type ZodType } from "zod";
+import { modelFacingBranch } from "./jsonArgTolerance";
 
 export type JsonSchemaObject = Record<string, unknown>;
 
 export const NON_BLANK_STRING_PATTERN = "\\S";
 export const NON_EMPTY_STRING_PATTERN = "[\\s\\S]";
 
-function isStringDef(def: z.ZodTypeDef): def is z.ZodStringDef {
-  return "typeName" in def && def.typeName === z.ZodFirstPartyTypeKind.ZodString;
-}
-
-// Inspect each leaf before the converter discards trim. A minimum checked
-// before trim still allows whitespace, even if the parsed result is empty.
-const preserveTrimmedMinimum: PostProcessCallback = (json, def) => {
-  if (!json || !isStringDef(def) || "pattern" in json || "format" in json || "allOf" in json || "anyOf" in json) return json;
-  const trim = def.checks.findIndex(check => check.kind === "trim");
-  if (trim < 0 || !def.checks.some((check, index) => index > trim && check.kind === "min" && check.value >= 1)) return json;
-  return { ...json, pattern: NON_BLANK_STRING_PATTERN };
-};
-
-/** Preserve ancestor cycles and explicitly lazy/recursive shared subtrees with local references.
- * Non-recursive sharing is decided after standardization, when the final cost is known.
- * https://json-schema.org/understanding-json-schema/structuring#recursion
- */
-function containsLocalReference(value: unknown): boolean {
-  if (!value || typeof value !== "object") return false;
-  if ("$ref" in value && typeof value.$ref === "string" && value.$ref.startsWith("#")) return true;
-  return Object.values(value).some(containsLocalReference);
-}
-
-const preserveRecursiveReference: OverrideCallback = (_def, refs, seen, forceResolution) => {
-  if (!forceResolution && seen && seen.path.join("/") !== refs.currentPath.join("/")) {
-    const recursiveAncestor = seen.path.length < refs.currentPath.length
-      && seen.path.every((part, index) => refs.currentPath[index] === part);
-    if (recursiveAncestor || seen.jsonSchema && ((_def as { typeName?: string }).typeName === "ZodLazy" || containsLocalReference(seen.jsonSchema))) return { $ref: seen.path.join("/") };
-  }
-  return ignoreOverride;
-};
-
-/**
- * 生成选项与真正发布出去的那几处**逐字相同**（`harness/runtime/pi/tools.mts:44-46`、
- * MCP 传输层）。门岗量的必须是模型真正收到的东西，不是我们希望它收到的东西。
- */
-const GENERATE_OPTIONS = {
-  $refStrategy: "none",
-  override: preserveRecursiveReference,
-  postProcess: preserveTrimmedMinimum,
-  effectStrategy: "input",
-  removeAdditionalStrategy: "strict",
-} as const;
-
-/**
- * 把过渡补丁 T1 的「同一个值的 JSON 文本」那一支从 `anyOf` 里摘掉。
- *
- * 内部工具与 MCP 聚合在此共用同一份结构化分支。
- * 那条分支是给**执行边界**的运输容错，不是给模型的第二种写法；发布出去只会让模型
- * 以为「字符串也行」，然后一半的时候选它。新通路更进一步——容忍整个搬去
- * `prepareArguments`（校验之前），契约本身回到干净的 `z.array(...)`。
- *
- * 顺带解决的是 G-01 的字段级变种：留着这条分支，就算根扁平了，字段上还挂着 `anyOf`，
- * 而 Google 的 legacy 路径在**任何**位置都不支持它。
- */
-function stripJsonTextBranches(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(stripJsonTextBranches);
-  if (!node || typeof node !== "object") return node;
-  const record = node as JsonSchemaObject;
-
-  const branches = record.anyOf;
-  if (Array.isArray(branches)) {
-    const structured = branches.filter((branch) => {
-      const description = (branch as JsonSchemaObject | null)?.description;
-      return typeof description !== "string" || !description.startsWith(JSON_TEXT_BRANCH_MARKER);
-    });
-    if (structured.length === 1 && structured.length !== branches.length) {
-      // 只剩一支时把它**就地展开**，而不是留一个一元 `anyOf`——一元 union 在 JSON Schema
-      // 里语义等价，但在丢 `anyOf` 的适配器上依然会被整条丢掉。
-      const { anyOf: _dropped, ...rest } = record;
-      return stripJsonTextBranches({ ...(structured[0] as JsonSchemaObject), ...rest });
-    }
-    if (structured.length !== branches.length) {
-      return { ...record, anyOf: structured.map(stripJsonTextBranches) };
-    }
-  }
-
-  return Object.fromEntries(Object.entries(record).map(([key, value]) => [key, stripJsonTextBranches(value)]));
-}
-
-/** Execution schema retains the converter's original constraints; never sent as the model view. */
-export function toRuntimeJsonSchema(schema: ZodTypeAny): JsonSchemaObject {
-  return stripJsonTextBranches(convertToJsonSchema(schema, GENERATE_OPTIONS)) as JsonSchemaObject;
+/** Both MCP and pi publish inputs. Zod owns references, defaults and transform direction. */
+export function toRuntimeJsonSchema(schema: ZodType): JsonSchemaObject {
+  return z.toJSONSchema(schema, {
+    io: "input",
+    override({ zodSchema, jsonSchema }) {
+      // Only advertise the registered structured branch, never its JSON-text encoding.
+      if (zodSchema instanceof z.ZodUnion && modelFacingBranch(zodSchema) !== zodSchema && jsonSchema.anyOf) {
+        const [structured] = jsonSchema.anyOf;
+        delete jsonSchema.anyOf;
+        Object.assign(jsonSchema, structured);
+      }
+      // JSON Schema has no trim. Check the effective bound in declaration order:
+      // min(1).trim() accepts whitespace, trim().min(1) rejects it.
+      if (zodSchema instanceof z.ZodString && jsonSchema.minLength && !jsonSchema.pattern && !jsonSchema.format
+        && !jsonSchema.allOf && !jsonSchema.anyOf
+        && zodSchema.safeParse(" ", { reportInput: true }).error?.issues.some(issue => issue.code === "too_small" && issue.input === "")) {
+        jsonSchema.pattern = NON_BLANK_STRING_PATTERN;
+      }
+      // A loose object explicitly allows extra keys. Use the equivalent boolean
+      // form so an erased field schema can still be rejected as an empty object.
+      if (zodSchema instanceof z.ZodObject && zodSchema.def.catchall instanceof z.ZodUnknown
+        && isObject(jsonSchema.additionalProperties) && !Object.keys(jsonSchema.additionalProperties).length) {
+        jsonSchema.additionalProperties = true;
+      }
+      // A JSON object already has string keys. Keep constrained key schemas.
+      if (isObject(jsonSchema.propertyNames) && jsonSchema.propertyNames.type === "string"
+        && Object.keys(jsonSchema.propertyNames).length === 1) delete jsonSchema.propertyNames;
+      // JS safe-integer sentinels are implicit for JSON integers; keep explicit bounds.
+      if (jsonSchema.type === "integer") {
+        if (jsonSchema.minimum === Number.MIN_SAFE_INTEGER) delete jsonSchema.minimum;
+        if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
+      }
+    },
+  });
 }
 
 /** 契约 → 模型真正收到的那份 JSON Schema。**唯一生成点。** */
-export function toPublishedJsonSchema(schema: ZodTypeAny): JsonSchemaObject {
+export function toPublishedJsonSchema(schema: ZodType): JsonSchemaObject {
   return toStandardModelSchema(toRuntimeJsonSchema(schema));
 }
 
@@ -234,7 +177,7 @@ export function toStandardModelSchema(schema: JsonSchemaObject): JsonSchemaObjec
         out[key] = value.map((child, index) => visit(child, `${from}/${key}/${index}`, `${to}/${key}/${index}`));
       } else out[key] = value;
     }
-    // zod-to-json-schema emits draft-07 items arrays. Accept prefixItems as a derivation input too;
+    // Handle draft-07 items arrays and 2020-12 prefixItems in published schemas.
     // neither positional form may escape to the model (2020-12 §10.3.1 + OpenAI array examples).
     const tupleKey = Array.isArray(node.items) ? "items" : Array.isArray(node.prefixItems) ? "prefixItems" : null;
     if (tupleKey) {

@@ -10,7 +10,7 @@ import type { CapabilityContract } from "./capabilityContract";
  * registry cycle).  See docs/plan/2026-09-07-skill-format-convergence.md.
  */
 export const skillWriteSemanticInputSchema = z
-  .object({
+  .strictObject({
     operation: z.literal("author_skill"),
     dirName: z
       .string()
@@ -19,19 +19,17 @@ export const skillWriteSemanticInputSchema = z
       .max(160)
       .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/, "dirName must be a safe ASCII slug"),
     skillMarkdown: z.string().trim().min(1).max(1024 * 1024),
-  })
-  .strict();
+  });
 
 export const skillWriteResultSchema = z
-  .object({
+  .strictObject({
     applied: z.literal(true),
     dirName: z.string().trim().min(1),
     skillName: z.string().trim().min(1),
     packageVersion: z.string().trim().min(1),
     contentHash: z.string().regex(/^[a-f0-9]{64}$/i),
     created: z.boolean(),
-  })
-  .strict();
+  });
 
 export type SkillWriteInput = z.infer<typeof skillWriteSemanticInputSchema>;
 export type SkillWriteResult = z.infer<typeof skillWriteResultSchema>;

@@ -26,22 +26,22 @@ import { ASSET_MEDIA_KINDS } from "../catalog/types";
 const mediaKinds = z.array(z.enum(ASSET_MEDIA_KINDS)).min(1).max(8);
 const uploadAuth = z.enum(["bearer", "key"]);
 const dotPath = z.string().min(1).max(512);
-const endpoint = z.string().url().max(2_048);
-const sourceUrl = z.string().url().max(2_048);
+const endpoint = z.url().max(2_048);
+const sourceUrl = z.url().max(2_048);
 
 const ingestionCommon = {
   accepts: mediaKinds.optional().describe("Which media kinds this channel accepts: image, video or audio."),
-  ttlSeconds: z.number().int().positive().max(31_536_000).optional().describe("How long the uploaded file stays reachable, in seconds."),
+  ttlSeconds: z.int().positive().max(31_536_000).optional().describe("How long the uploaded file stays reachable, in seconds."),
   sourceUrl: sourceUrl.describe("Exact documentation page URL this upload channel was read from."),
 };
 
 export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
-  z.object({
+  z.strictObject({
     strategy: z.literal("none"),
     ...ingestionCommon,
-  }).strict().describe("This provider has no upload channel: local files cannot be sent to it. Declare this explicitly; leaving assetIngestion out is a rejected card, not a fallback."),
-  z.object({ strategy: z.literal("inline-base64"), ...ingestionCommon }).strict(),
-  z.object({
+  }).describe("This provider has no upload channel: local files cannot be sent to it. Declare this explicitly; leaving assetIngestion out is a rejected card, not a fallback."),
+  z.strictObject({ strategy: z.literal("inline-base64"), ...ingestionCommon }),
+  z.strictObject({
     strategy: z.literal("upload-url"),
     endpoint: endpoint.describe("Full URL of the upload endpoint."),
     method: z.string().min(1).max(12).optional().describe("HTTP method; POST when omitted."),
@@ -53,8 +53,8 @@ export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
     urlPath: dotPath.describe("Dot path to the public URL in the response."),
     authType: uploadAuth.optional().describe("How the saved key rides this upload request; bearer when omitted."),
     ...ingestionCommon,
-  }).strict(),
-  z.object({
+  }),
+  z.strictObject({
     strategy: z.literal("upload-multipart"),
     endpoint: endpoint.describe("Full URL of the multipart upload endpoint."),
     urlPath: dotPath.optional().describe("Dot path to the public URL in the response."),
@@ -63,8 +63,8 @@ export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
     extraFields: z.record(z.string(), z.string()).optional().describe("Fixed text fields sent alongside the file."),
     authType: uploadAuth.optional().describe("How the saved key rides this upload request; bearer when omitted."),
     ...ingestionCommon,
-  }).strict(),
-  z.object({
+  }),
+  z.strictObject({
     strategy: z.literal("upload-stream"),
     endpoint: endpoint.describe("Full URL of the streaming upload endpoint."),
     uploadPathField: z.string().min(1).max(128).optional().describe("Field naming the target folder."),
@@ -73,8 +73,8 @@ export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
     urlPath: dotPath.describe("Dot path to the public URL in the response."),
     authType: uploadAuth.optional().describe("How the saved key rides this upload request; bearer when omitted."),
     ...ingestionCommon,
-  }).strict(),
-  z.object({
+  }),
+  z.strictObject({
     strategy: z.literal("upload-presigned"),
     endpoint: endpoint.describe("Full URL of the initiate endpoint. Only this request carries the key."),
     uploadUrlPath: dotPath.describe("Dot path to the upload URL in the initiate response."),
@@ -86,8 +86,8 @@ export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
     typeField: z.string().min(1).max(128).optional().describe("Initiate field that receives the media type."),
     uploadFileField: z.string().min(1).max(128).optional().describe("Multipart field carrying the bytes on the upload request."),
     ...ingestionCommon,
-  }).strict(),
-  z.object({
+  }),
+  z.strictObject({
     strategy: z.literal("upload-initiate-put"),
     endpoint: endpoint.describe("Full URL of the initiate endpoint. Only this request carries the key."),
     initFileNameField: z.string().min(1).max(128).optional().describe("Initiate field that receives the file name."),
@@ -97,8 +97,8 @@ export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
     urlPath: dotPath.describe("Dot path to the provider-side URL in the initiate response."),
     authType: uploadAuth.optional().describe("How the saved key rides the initiate request; bearer when omitted."),
     ...ingestionCommon,
-  }).strict(),
-  z.object({
+  }),
+  z.strictObject({
     strategy: z.literal("upload-initiate-multipart"),
     endpoint: endpoint.describe("Full URL of the initiate endpoint. Only this request carries the key."),
     uploadUrlPath: dotPath.describe("Dot path to the upload URL in the initiate response."),
@@ -110,7 +110,7 @@ export const declaredAssetIngestionSchema = z.discriminatedUnion("strategy", [
     initType: z.string().min(1).max(128).optional().describe("Fixed value for initTypeField."),
     authType: uploadAuth.optional().describe("How the saved key rides the initiate request; bearer when omitted."),
     ...ingestionCommon,
-  }).strict(),
+  }),
 ]);
 
 export type DeclaredAssetIngestion = z.infer<typeof declaredAssetIngestionSchema>;
@@ -129,37 +129,37 @@ export const DECLARABLE_INGESTION_STRATEGIES: readonly DeclaredAssetIngestion["s
  * 判据在 validator.ts：探针 path 不得等于任何一条 mode 的 `create.path`。
  */
 export const declaredSelfCheckSchema = z.discriminatedUnion("kind", [
-  z.object({
+  z.strictObject({
     kind: z.literal("model-list"),
-  }).strict().describe("Default: Nomi calls the provider's own model list (GET /models) to check the address and the key."),
-  z.object({
+  }).describe("Default: Nomi calls the provider's own model list (GET /models) to check the address and the key."),
+  z.strictObject({
     kind: z.literal("liveness-probe"),
-    request: z.object({
+    request: z.strictObject({
       method: z.enum(["GET", "POST"]).describe("HTTP method of the free probe."),
       path: z.string().min(1).max(2_048).describe("Probe path or same-origin absolute URL. It must not be a generation endpoint."),
       headers: z.record(z.string(), z.string()).optional().describe("Fixed headers for the probe."),
       query: z.record(z.string(), z.string()).optional().describe("Fixed query parameters for the probe."),
       body: z.unknown().optional().describe("Fixed JSON body for the probe, when it is a POST."),
-    }).strict().describe("The free request that proves the address and the key work."),
+    }).describe("The free request that proves the address and the key work."),
     successPath: dotPath.describe("Dot path to a field that exists in a healthy response."),
     sourceUrl: sourceUrl.describe("Exact documentation page URL this probe was read from."),
-  }).strict().describe("For providers whose model list is not authoritative: a free, non-billable liveness request they document themselves."),
+  }).describe("For providers whose model list is not authoritative: a free, non-billable liveness request they document themselves."),
 ]);
 
 export type DeclaredSelfCheck = z.infer<typeof declaredSelfCheckSchema>;
 
 /** 文档写了但这张卡刻意不声明的字段 + 理由。不参与执行，只让取舍可审计。 */
 export const declaredOmissionsSchema = z.array(
-  z.object({
+  z.strictObject({
     field: z.string().min(1).max(256).describe("The documented field this card leaves out."),
     reason: z.string().min(1).max(1_000).describe("Why it is left out."),
     sourceUrl: sourceUrl.describe("Documentation page that documents the field."),
-  }).strict(),
+  }),
 ).max(64);
 
 /** 指回供应商自己的 OpenAPI 文档（证据的机器可读形式）。我们指向它，不复制它（§2.3）。 */
-export const declaredOpenApiSchema = z.object({
+export const declaredOpenApiSchema = z.strictObject({
   url: sourceUrl.describe("URL of the provider's own OpenAPI document."),
   operationIds: z.record(z.string(), z.string().min(1).max(256)).optional()
     .describe("modeKey -> operationId in that document, when the provider publishes one."),
-}).strict();
+});

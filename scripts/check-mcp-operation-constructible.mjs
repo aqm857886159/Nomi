@@ -188,26 +188,34 @@ function setAtPath(root, segments, value) {
   node[segments[segments.length - 1]] = value
 }
 
+// Zod 4 reports a missing enum or discriminator using the same code as a rejected value.
+function isMissing(issue, args) {
+  return (issue.code === 'invalid_type' || issue.code === 'invalid_value'
+    || (issue.code === 'invalid_union' && issue.options?.length))
+    && valueAtPath(args, issue.path) === undefined
+}
+
 /** 这条问题机器补得了吗（用来给 union 分支排序，别挑一条注定死的支路）。 */
-function isRepairable(issue) {
-  return (issue.code === 'invalid_type' && issue.received === 'undefined')
+function isRepairable(issue, args) {
+  return (issue.code === 'invalid_type' && valueAtPath(args, issue.path) === undefined)
     || issue.code === 'too_small'
-    || issue.code === 'invalid_literal'
-    || issue.code === 'invalid_enum_value'
+    || issue.code === 'invalid_value'
+    || (issue.code === 'invalid_union' && issue.options?.length)
 }
 
 /**
- * union 报错本身不指路（`Invalid input`），真正的缺口在 unionErrors 里。
+ * union 报错本身不指路（`Invalid input`），真正的缺口在 errors 里。
  * 展开成「最容易走通的那条支路」的问题清单：全都补得了的分支优先，其次问题最少的分支。
  * 不展开就会把「这条 operation 其实有活路」误判成不可构造（timeline plan.operations 就是这样假红过）。
  */
-function expandIssues(issues) {
+function expandIssues(issues, args, prefix = []) {
   return issues.flatMap((issue) => {
-    if (issue.code !== 'invalid_union' || !Array.isArray(issue.unionErrors)) return [issue]
-    const branches = issue.unionErrors.map((error) => expandIssues(issuesOf(error)))
-    const fullyRepairable = branches.filter((branch) => branch.length > 0 && branch.every(isRepairable))
+    const path = [...prefix, ...issue.path]
+    if (issue.code !== 'invalid_union' || !issue.errors.length) return [{ ...issue, path }]
+    const branches = issue.errors.map(branch => expandIssues(branch, args, path))
+    const fullyRepairable = branches.filter((branch) => branch.length > 0 && branch.every(item => isRepairable(item, args)))
     const pool = fullyRepairable.length ? fullyRepairable : branches.filter((branch) => branch.length > 0)
-    if (!pool.length) return [issue]
+    if (!pool.length) return [{ ...issue, path }]
     return pool.reduce((best, branch) => (branch.length < best.length ? branch : best))
   })
 }
@@ -216,18 +224,15 @@ function expandIssues(issues) {
 function repairFromIssue(issue, schema, args, toolName) {
   const segments = Array.isArray(issue.path) ? issue.path : []
   // 判据 ④ 的采集点：校验器点名说「缺这个」的字段，就是外部调用方必须填得出来的那些。
-  if (issue.code === 'invalid_type' || issue.code === 'too_small') {
+  if (issue.code === 'invalid_type' || issue.code === 'too_small' || isMissing(issue, args)) {
     demanded.add(`${toolName} :: ${segments.map((part) => (typeof part === 'number' ? '[]' : part)).join('.')}`)
   }
-  if (issue.code === 'invalid_literal') {
-    setAtPath(args, segments, issue.expected)
+  const options = issue.code === 'invalid_value' ? issue.values : issue.options
+  if (options?.length) {
+    setAtPath(args, segments, options[0])
     return { repaired: true }
   }
-  if (issue.code === 'invalid_enum_value' && Array.isArray(issue.options) && issue.options.length) {
-    setAtPath(args, segments, issue.options[0])
-    return { repaired: true }
-  }
-  if (issue.code === 'invalid_type' && issue.received === 'undefined') {
+  if (issue.code === 'invalid_type' && valueAtPath(args, issue.path) === undefined) {
     const node = schemaAtPath(schema, segments)
     if (!node) return { blocked: `校验器要 ${segments.join('.') || '<root>'}，但传输 schema 里没有这个字段` }
     setAtPath(args, segments, sampleFor(node, schema))
@@ -296,13 +301,13 @@ function constructOperation(tool, operationValue, seed) {
     const built = attemptBuild(tool, args)
     if (built.ok) return { ok: true, args }
 
-    const issues = expandIssues(issuesOf(built.error))
+    const issues = expandIssues(issuesOf(built.error), args)
     if (!issues.length) return { ok: false, reason: `构造失败：${built.error?.message ?? String(built.error)}` }
 
     let progressed = false
     for (const issue of issues) {
       const [key] = issue.path ?? []
-      if (schema.if && issue.code === 'invalid_type' && issue.received === 'undefined' && issue.path.length === 1 && !required.has(key)) {
+      if (schema.if && isMissing(issue, args) && issue.path.length === 1 && !required.has(key)) {
         return { ok: false, reason: `运行时必填字段 ${key} 未在 tools/list 声明为本操作必填` }
       }
       const repair = repairFromIssue(issue, schema, args, tool.name)

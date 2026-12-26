@@ -14,11 +14,11 @@ export const inAppTimelineEditPlanSchema = timelineEditPlanSchema.extend({
   operations: z.array(timelineOperationSchema).min(1), from: z.array(z.array(z.string()).min(1)).optional(),
 });
 const applyEditPlanInputSchema = inAppTimelineEditPlanSchema.extend({ operation: z.literal("apply_edit_plan") });
-export const undoTimelineEditInputBaseSchema = z.object({
+export const undoTimelineEditInputBaseSchema = z.strictObject({
   changeId: changeIdSchema,
   expectedRevision: revisionSchema.optional(),
   reason: z.string().trim().max(300).optional(),
-}).strict();
+});
 const undoTimelineEditInputSchema = undoTimelineEditInputBaseSchema.extend({
   operation: z.literal("undo_timeline_edit"),
 });
@@ -29,14 +29,13 @@ export const timelineWriteSemanticInputSchema = z.union([
 ]);
 
 const timelineDiagnosticSchema = z
-  .object({
+  .strictObject({
     code: canonicalIdSchema.max(120),
     severity: z.enum(["error", "warning"]),
     path: z.string().max(500),
     message: z.string().max(1_000),
-    operationIndex: z.number().int().safe().nonnegative().optional(),
-  })
-  .strict();
+    operationIndex: z.int().nonnegative().optional(),
+  });
 
 /** 每一列最多列这么多段；再多就在 notes 里说还有几段、重新读一次。 */
 export const TIMELINE_RECEIPT_LIMIT = 30;
@@ -61,7 +60,7 @@ export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;
 
 export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
   z
-    .object({
+    .strictObject({
       operation: z.literal("apply_edit_plan"),
       ok: z.boolean(),
       revision: revisionSchema,
@@ -72,22 +71,20 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       replayed: z.boolean().optional(),
       validateOnly: z.boolean().optional(),
       baseRevision: revisionSchema.optional(),
-      appliedOperationCount: z.number().int().safe().nonnegative().optional(),
+      appliedOperationCount: z.int().nonnegative().optional(),
       diagnostics: z.array(timelineDiagnosticSchema).optional(),
       changeId: changeIdSchema.optional(),
     })
-    .merge(timelineReceiptSchema.partial())
-    .strict(),
+    .extend(timelineReceiptSchema.partial().shape),
   z
-    .object({
+    .strictObject({
       operation: z.literal("undo_timeline_edit"),
       ok: z.boolean(),
       revision: revisionSchema,
       code: canonicalIdSchema.max(120).optional(),
       undone: z.boolean(),
       changeId: changeIdSchema.optional(),
-    })
-    .strict(),
+    }),
 ]);
 
 export type TimelineWriteInput = z.infer<typeof timelineWriteSemanticInputSchema>;
@@ -107,7 +104,7 @@ export const TIMELINE_WRITE_ALIASES = Object.freeze({
   undo: "undo_timeline_edit",
 });
 
-export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function timelineWritePiInputSchemaForAlias(alias: string) {
   switch (alias) {
     case TIMELINE_WRITE_ALIASES.applyPlan:
       return inAppTimelineEditPlanSchema;
@@ -121,7 +118,7 @@ export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny 
 export function timelineWriteInputForAlias(alias: string, value: unknown): TimelineWriteInput | undefined {
   const schema = timelineWritePiInputSchemaForAlias(alias);
   if (!schema) return undefined;
-  const parsed = schema.parse(value) as Record<string, unknown>;
+  const parsed = schema.parse(value);
   return timelineWriteSemanticInputSchema.parse({ operation: alias, ...parsed });
 }
 

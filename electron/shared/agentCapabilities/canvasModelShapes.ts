@@ -38,7 +38,7 @@ const storyboardAnchorSchema = z.object({
     .string()
     .min(1)
     .describe("Stable ID becomes canvas clientId."),
-  kind: z.enum(["character", "scene", "prop", "style"]).describe("Anchor kind."),
+  kind: z.enum(["character", "scene", "prop", "style"]),
   name: z.string().describe("Name and shot key in the user's language."),
   description: z
     .string()
@@ -53,7 +53,7 @@ const storyboardAnchorSchema = z.object({
 });
 
 const storyboardShotSchema = z.object({
-  index: z.number().int().describe("Script order from 1."),
+  index: z.int().describe("Script order from 1."),
   sceneId: z
     .string()
     .min(1)
@@ -69,9 +69,7 @@ const storyboardShotSchema = z.object({
   durationSec: z
     .number()
     .describe("Seconds capped by model. Stills use 0."),
-  anchorIds: z
-    .array(z.string())
-    .describe("Referenced anchor ids."),
+  anchorIds: z.array(z.string()),
   prompt: z
     .string()
     .describe("Action and camera only. Omit static anchors."),
@@ -86,7 +84,7 @@ const storyboardShotSchema = z.object({
     .optional()
     .describe("modelKey mode/variant. Omit for default."),
   params: z
-    .record(generationParamValueSchema)
+    .record(z.string(), generationParamValueSchema)
     .optional()
     .describe("Declared model keys only. Omit for defaults."),
   subtitle: z
@@ -100,7 +98,7 @@ const storyboardShotSchema = z.object({
   transition: z
     .object({
       type: z.enum(TRANSITION_TYPES).describe("Transition type."),
-      durationFrames: z.number().int().positive().describe("Duration in frames.").optional(),
+      durationFrames: z.int().positive().describe("Duration in frames.").optional(),
     })
     .optional()
     .describe("To next shot. cut is hard. Omit if unspecified."),
@@ -123,7 +121,7 @@ const storyboardShotSchema = z.object({
         .optional()
         .describe("Image mode. Prefer reference/edit for visual anchors."),
       params: z
-        .record(generationParamValueSchema)
+        .record(z.string(), generationParamValueSchema)
         .optional()
         .describe("Declared image model parameters."),
     })
@@ -150,7 +148,7 @@ export const grayModelPropsSchema = z
         "car", "building", "tree", "streetlamp", "wall", "suv", "bus",
         "bicycle", "scooter", "sofa", "diningTable", "fridge",
         "washingMachine", "trashBins", "atm", "backpack",
-      ]).describe("Gray-model prop kind."),
+      ]),
       position: z.array(z.number()).length(2).optional().describe("Ground [x,z] in meters from subject."),
       rotationY: z.number().optional().describe("Yaw in degrees."),
       scale: z.number().optional().describe("Uniform scale (0.1–10, default 1)."),
@@ -204,17 +202,17 @@ export const stagingReferenceParamsSchema = z.object({
     .describe("Layout: side-by-side is a row; line is a front-to-back queue."),
   camera: z
     .object({
-      angle: z.enum(["front", "three-quarter", "side", "back"]).describe("Reference camera angle.").optional(),
+      angle: z.enum(["front", "three-quarter", "side", "back"]).optional(),
       height: z
         .enum(["eye", "low", "high", "overhead"])
         .optional()
         .describe("low looks up, high down, overhead straight down."),
-      shot: z.enum(["wide", "medium", "close"]).describe("Reference framing.").optional(),
+      shot: z.enum(["wide", "medium", "close"]).optional(),
     })
     .optional(),
   environment: z.enum(["studio", "day", "night"]).optional(),
   crowd: z
-    .object({ rows: z.number().int().describe("Crowd row count."), columns: z.number().int().describe("Crowd column count.") })
+    .object({ rows: z.int(), columns: z.int() })
     .optional()
     .describe("Optional background crowd grid behind the main characters."),
   // 灰模布景（走 UI 同一套 builder）：整套场景模板 + 单件语义道具，给参考图一个可读的环境/尺度背景。

@@ -14,18 +14,18 @@ import { expectedBatches, readRows, summarizeRows } from './nightly-walk-summary
 const workflow = 'nightly-walkthroughs.yml'
 const defaultReleaseDir = fileURLToPath(new URL('../docs/release', import.meta.url))
 const waiverPath = new URL('../docs/release/nightly-waivers.json', import.meta.url)
-const link = z.string().url().regex(/^https?:\/\//).optional()
-const waiverSchema = z.object({
+const link = z.url().regex(/^https?:\/\//).optional()
+const waiverSchema = z.strictObject({
   description: z.string().optional(),
-  waivers: z.array(z.object({
+  waivers: z.array(z.strictObject({
     walk: z.string().min(1).regex(/^\S+$/),
     reason: z.string().trim().min(1),
     owner: z.string().trim().min(1).regex(/^[^\r\n]+$/),
     expires_on: z.string().refine(isDueDate, 'expected YYYY-MM-DD'),
     issue: link,
     pr: link,
-  }).strict()),
-}).strict()
+  })),
+})
 
 function validWaivers(file, date, expected, errors) {
   const result = waiverSchema.safeParse(file)
@@ -55,38 +55,38 @@ function validWaivers(file, date, expected, errors) {
 
 const positiveId = (id) => Number.isSafeInteger(id) && id > 0
 const title = z.string().trim().min(1)
-const mergeTime = z.string().datetime()
+const mergeTime = z.iso.datetime()
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
-const blockerSchema = z.object({
+const blockerSchema = z.strictObject({
   description: z.string().optional(),
   blockers: z.array(z.union([
-    z.object({ pr: z.number().refine(positiveId), title }).strict(),
-    z.object({ id: z.string().regex(/^[\w.-]+$/), status: z.literal('pending'), title }).strict(),
+    z.strictObject({ pr: z.number().refine(positiveId), title }),
+    z.strictObject({ id: z.string().regex(/^[\w.-]+$/), status: z.literal('pending'), title }),
   ])).min(1).refine((items) => new Set(items.map((item) => item.pr ?? item.id)).size === items.length,
     'Duplicate blocker PR or pending ID'),
-}).strict()
+})
 
 const fixed = z.string().regex(/^fixed:[1-9]\d*$/, 'expected fixed:<PR>')
   .transform((value) => Number(value.slice('fixed:'.length))).refine(positiveId, 'invalid PR number')
-const checkupSchema = z.object({
+const checkupSchema = z.strictObject({
   description: z.string().optional(),
   issue: link,
   baseline: commitSha,
   layers: z.array(z.discriminatedUnion('status', [
-    z.object({ name: title, status: z.literal('verified') }).strict(),
-    z.object({ name: title, status: z.literal('blocked'), reason: z.string().trim().min(1) }).strict(),
+    z.strictObject({ name: title, status: z.literal('verified') }),
+    z.strictObject({ name: title, status: z.literal('blocked'), reason: z.string().trim().min(1) }),
   ])).min(1).refine((items) => new Set(items.map((item) => item.name)).size === items.length,
     'Duplicate checkup layer name'),
   findings: z.array(z.discriminatedUnion('severity', [
-    z.object({ id: title.optional(), title: title.optional(), severity: z.enum(['P0', 'P1']), disposition: fixed }).strict(),
-    z.object({
+    z.strictObject({ id: title.optional(), title: title.optional(), severity: z.enum(['P0', 'P1']), disposition: fixed }),
+    z.strictObject({
       id: title.optional(),
       title: title.optional(),
       severity: z.enum(['P2', 'P3']),
       disposition: z.union([fixed, z.string().regex(/^(deferred|notABug):\s*\S/, 'expected a reason')]),
-    }).strict(),
+    }),
   ])),
-}).strict()
+})
 
 const stableTag = /^v(\d+)\.(\d+)\.(\d+)$/
 

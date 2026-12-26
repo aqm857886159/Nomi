@@ -9,15 +9,14 @@ const exportJobIdSchema = z.string().trim().min(1).max(160);
 const exportStatusSchema = z.enum(EXPORT_JOB_STATUSES);
 
 const exportTimelinePiInputSchema = z
-  .object({
+  .strictObject({
     expectedRevision: revisionSchema,
     outputName: z.string().trim().min(1).max(120).optional(),
     aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]).optional(),
     resolution: z.enum(["720p", "1080p"]).optional(),
     quality: z.enum(["small", "standard", "high"]).optional(),
-  })
-  .strict();
-const exportJobPiInputSchema = z.object({ jobId: exportJobIdSchema, domain: z.literal('export').optional() }).strict();
+  });
+const exportJobPiInputSchema = z.strictObject({ jobId: exportJobIdSchema, domain: z.literal('export').optional() });
 
 export const exportReadSemanticInputSchema = z.discriminatedUnion("operation", [
   exportJobPiInputSchema.extend({ operation: z.literal("inspect_export_job") }),
@@ -34,67 +33,61 @@ export type ExportWriteInput = z.infer<typeof exportWriteSemanticInputSchema>;
 
 const exportSummarySchema = z.string().trim().min(1).max(256);
 const safeOutputReceiptSchema = z
-  .object({
+  .strictObject({
     available: z.boolean(),
     contentDecoded: z.boolean().optional(),
     summary: exportSummarySchema.optional(),
-    bytes: z.number().int().safe().nonnegative().optional(),
-    durationMs: z.number().finite().nonnegative().optional(),
-  })
-  .strict();
-const safeFailureSchema = z
-  .object({
-    category: z.string().trim().min(1).max(64),
-    /** 给创作者看的整句：哪一段、为什么、怎么办。 */
-    message: z.string().trim().min(1).max(4_000).optional(),
-  })
-  .strict();
+    bytes: z.int().nonnegative().optional(),
+    durationMs: z.number().nonnegative().optional(),
+  });
+const safeFailureSchema = z.strictObject({
+  category: z.string().trim().min(1).max(64),
+  /** 给创作者看的整句：哪一段、为什么、怎么办。 */
+  message: z.string().trim().min(1).max(4_000).optional(),
+});
 
 export const exportReadResultSchema = z.discriminatedUnion("operation", [
   z
-    .object({
+    .strictObject({
       operation: z.literal("inspect_export_job"),
       taskRef: taskReferenceSchema.optional(),
       jobId: exportJobIdSchema,
       status: exportStatusSchema,
       progress: z
-        .object({
-          ratio: z.number().finite().min(0).max(1),
+        .strictObject({
+          ratio: z.number().min(0).max(1),
           stage: z.string().trim().min(1).max(64),
-        })
-        .strict(),
+        }),
       cancellable: z.boolean(),
       createdAt: z.string().max(64),
       updatedAt: z.string().max(64),
       completedAt: z.string().max(64).optional(),
       output: safeOutputReceiptSchema,
-      warningCount: z.number().int().safe().nonnegative(),
+      warningCount: z.int().nonnegative(),
       failure: safeFailureSchema.optional(),
       manifestIntegrity: z.enum(["canonical", "legacy_complete", "legacy_incomplete"]),
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("verify_render"),
       jobId: exportJobIdSchema,
       verified: z.boolean(),
       verificationLevel: z.literal("export_job_output"),
       contentDecoded: z.boolean(),
       summary: exportSummarySchema.optional(),
-      warningCount: z.number().int().safe().nonnegative().optional(),
+      warningCount: z.int().nonnegative().optional(),
       status: exportStatusSchema,
-      bytes: z.number().int().safe().positive().optional(),
-      durationMs: z.number().finite().nonnegative().nullable().optional(),
+      bytes: z.int().positive().optional(),
+      durationMs: z.number().nonnegative().nullable().optional(),
       code: z.string().trim().min(1).max(96).optional(),
       failure: z.string().trim().min(1).max(64).nullable().optional(),
       manifestIntegrity: z.enum(["canonical", "legacy_complete", "legacy_incomplete"]),
-    })
-    .strict(),
+    }),
 ]);
 
 export const exportWriteResultSchema = z.union([
   z
-    .object({
+    .strictObject({
       operation: z.literal("export_timeline"),
       accepted: z.literal(false),
       code: z.enum(["stale_revision", "media_unavailable", "media_saving", "cannot_export"]),
@@ -102,35 +95,31 @@ export const exportWriteResultSchema = z.union([
       message: z.string().trim().min(1).max(4_000).optional(),
       expectedRevision: revisionSchema.optional(),
       currentRevision: revisionSchema,
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("export_timeline"),
       accepted: z.literal(true),
       taskRef: taskReferenceSchema.optional(),
       jobId: exportJobIdSchema,
       timelineRevision: revisionSchema,
-      durationFrames: z.number().int().safe().positive(),
+      durationFrames: z.int().positive(),
       profile: z
-        .object({
+        .strictObject({
           aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
           resolution: z.enum(["720p", "1080p"]),
           quality: z.enum(["small", "standard", "high"]),
-        })
-        .strict(),
-    })
-    .strict(),
+        }),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("cancel_export_job"),
       taskRef: taskReferenceSchema.optional(),
       jobId: exportJobIdSchema,
       cancelled: z.boolean(),
       status: exportStatusSchema,
       code: z.literal("export_not_cancellable").optional(),
-    })
-    .strict(),
+    }),
 ]);
 
 export type ExportReadResult = z.infer<typeof exportReadResultSchema>;
@@ -151,13 +140,13 @@ export function projectExportWriteResult(source: unknown, operation: ExportWrite
 export const EXPORT_READ_ALIASES = Object.freeze({ inspect: "inspect_export_job", verify: "verify_render" });
 export const EXPORT_WRITE_ALIASES = Object.freeze({ start: "export_timeline", cancel: "cancel_export_job" });
 
-export function exportReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function exportReadPiInputSchemaForAlias(alias: string) {
   return alias === EXPORT_READ_ALIASES.inspect || alias === EXPORT_READ_ALIASES.verify
     ? exportJobPiInputSchema
     : undefined;
 }
 
-export function exportWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function exportWritePiInputSchemaForAlias(alias: string) {
   if (alias === EXPORT_WRITE_ALIASES.start) return exportTimelinePiInputSchema;
   if (alias === EXPORT_WRITE_ALIASES.cancel) return exportJobPiInputSchema;
   return undefined;

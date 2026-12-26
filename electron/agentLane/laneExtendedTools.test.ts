@@ -64,8 +64,8 @@ it('published timeline operations have no const and still enforce their original
 
 it('enum merging is opt-in and never relaxes the source branch constraints', () => {
   const schema = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('first'), action: z.enum(['one']) }).strict(),
-    z.object({ kind: z.literal('second'), action: z.enum(['two']) }).strict(),
+    z.strictObject({ kind: z.literal('first'), action: z.enum(['one']) }),
+    z.strictObject({ kind: z.literal('second'), action: z.enum(['two']) }),
   ])
   expect(() => flattenDiscriminatedUnion(schema, { name: 'test' })).toThrow(ConflictingBranchField)
   const flat = flattenDiscriminatedUnion(schema, { name: 'test', mergeEnumFields: ['action'] })

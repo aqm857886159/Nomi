@@ -227,8 +227,8 @@ export function cloneEditingPanelLayout(layout: EditingPanelLayout): EditingPane
 
 /** Persisted layout is validated before the normalizer retains it. */
 export const editingPanelLayoutSchema: z.ZodType<EditingPanelLayout> = z.object({
-  sourceWidth: z.number().finite(), inspectorWidth: z.number().finite(),
-  assistantWidth: z.number().finite(), timelineHeight: z.number().finite(),
+  sourceWidth: z.number(), inspectorWidth: z.number(),
+  assistantWidth: z.number(), timelineHeight: z.number(),
   visibility: z.object({ source: z.boolean(), inspector: z.boolean(), assistant: z.boolean() }),
   preset: z.custom<EditingPanelPreset>(value => typeof value === 'string' && (value === 'custom' || Object.prototype.hasOwnProperty.call(EDITING_PANEL_PRESETS, value))),
 })

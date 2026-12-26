@@ -5,13 +5,12 @@ import type { CapabilityContract } from "./capabilityContract";
 const canonicalIdSchema = z.string().trim().min(1).max(512);
 
 export const canvasDeletePiInputSchema = z
-  .object({
+  .strictObject({
     nodeIds: z.array(canonicalIdSchema).min(1).max(24).refine((ids) => new Set(ids).size === ids.length, {
-      message: "nodeIds must be unique",
+      error: "nodeIds must be unique",
     }),
     reason: z.string().trim().max(300).optional(),
-  })
-  .strict();
+  });
 
 export const canvasDeleteSemanticInputSchema = canvasDeletePiInputSchema.extend({
   operation: z.literal("delete_canvas_nodes"),
@@ -21,12 +20,12 @@ const canvasDeleteReceiptBase = {
   applied: z.literal(true),
   proposalId: canonicalIdSchema,
   recoveryActions: z.array(canonicalIdSchema).max(4).optional(),
-  reconciliation: z.object({ ok: z.boolean(), deviationCount: z.number().int().safe().nonnegative() }).strict(),
+  reconciliation: z.strictObject({ ok: z.boolean(), deviationCount: z.int().nonnegative() }),
 };
 
 export const canvasDeleteResultSchema = z.discriminatedUnion("operation", [
-  z.object({ ...canvasDeleteReceiptBase, operation: z.literal("delete_canvas_nodes"), deletedNodeIds: z.array(canonicalIdSchema).min(1).max(24), changeId: canonicalIdSchema.optional() }).strict(),
-  z.object({ ...canvasDeleteReceiptBase, operation: z.literal("undo_canvas_delete"), restoredNodeIds: z.array(canonicalIdSchema).min(1).max(24) }).strict(),
+  z.strictObject({ ...canvasDeleteReceiptBase, operation: z.literal("delete_canvas_nodes"), deletedNodeIds: z.array(canonicalIdSchema).min(1).max(24), changeId: canonicalIdSchema.optional() }),
+  z.strictObject({ ...canvasDeleteReceiptBase, operation: z.literal("undo_canvas_delete"), restoredNodeIds: z.array(canonicalIdSchema).min(1).max(24) }),
 ]);
 
 export type CanvasDeleteInput = z.infer<typeof canvasDeleteSemanticInputSchema>;

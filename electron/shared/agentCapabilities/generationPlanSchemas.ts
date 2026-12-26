@@ -7,16 +7,16 @@ export const GENERATION_RECONCILE_OUTCOMES = ["found", "not_found"] as const;
  * 一条**已钉住**的参考：内容哈希与版本都在，执行契约按它签名（`contractHash` 覆盖 references）。
  * 它是候选里存的形状，不是模型填的形状。
  */
-const reference = z.lazy(() => z.object({
+const reference = z.lazy(() => z.strictObject({
   assetId: z.string().trim().min(1),
   contentHash: z.string().trim().min(1),
-  version: z.number().int().min(1),
+  version: z.int().min(1),
   kind: z.enum(["image", "video", "audio"]).optional(),
   role: z.enum(["character", "first_frame", "last_frame", "reference", "audio"]).optional(),
-}).strict());
+}));
 
 /** Shared pinned asset identity; UI inputs derive from this exact contract. */
-export const generationReferenceSchema = reference.schema;
+export const generationReferenceSchema = reference.unwrap();
 export type GenerationReference = z.infer<typeof generationReferenceSchema>;
 
 /**
@@ -28,13 +28,13 @@ export type GenerationReference = z.infer<typeof generationReferenceSchema>;
  * 硬要整只 `candidate` 是同一类，解法也同一条：模型给语义（哪份素材、当什么用），身份由宿主按
  * 项目素材库补（`resolveProjectAssetReferenceIdentity`）。已经钉好的调用方照常直接给，逐字节不变。
  */
-const planReferenceInput = z.lazy(() => z.object({
+const planReferenceInput = z.lazy(() => z.strictObject({
   assetId: z.string().trim().min(1),
   contentHash: z.string().trim().min(1).optional(),
-  version: z.number().int().min(1).optional(),
+  version: z.int().min(1).optional(),
   kind: z.enum(["image", "video", "audio"]).optional(),
   role: z.enum(["character", "first_frame", "last_frame", "reference", "audio"]).optional(),
-}).strict());
+}));
 
 /**
  * JSON values retain arbitrary nesting; the selected model catalog validates named parameters.
@@ -43,12 +43,8 @@ const planReferenceInput = z.lazy(() => z.object({
  * clone keeps it, JSON drops it) fails to type-check instead of being refused here at confirm time
  * (2026-09-26, real paid T5: the paid card's patch did; since 2026-10-24 the card edits no parameters).
  */
-export type GenerationJsonValue = string | number | boolean | null | GenerationJsonValue[] | { [key: string]: GenerationJsonValue };
-export const generationJsonValueSchema: z.ZodType<GenerationJsonValue> = z.lazy(() => z.union([
-  z.string(), z.number().finite(), z.boolean(), z.null(),
-  z.array(generationJsonValueSchema), z.record(generationJsonValueSchema),
-]));
-const parameters = z.record(generationJsonValueSchema);
+export const generationJsonValueSchema = z.json();
+const parameters = z.record(z.string(), generationJsonValueSchema);
 
 /** Original author-only fields; candidate identity and prompt keep their existing input owner. */
 const authorFieldDescriptions: Record<string,string> = {
@@ -68,33 +64,36 @@ const authorFieldDescriptions: Record<string,string> = {
  * 字段，它会自动出现在模型的工具 schema 里，说明就是那个字段的裸变量名——不报错、不红、没人看见，
  * 而模型据此写出来的东西要花钱。这条断言的位置就是「能让门岗拦的别留给人」（R17）。
  */
-const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.fromEntries(Object.entries(shape).map(([key,value])=>{
+const describeAuthorFields = <T extends Record<string, z.ZodType>>(shape:T):T => Object.fromEntries(Object.entries(shape).map(([key,value])=>{
   if (value.description) return [key,value];
+  // partial() wraps fields even when they are already optional and described.
+  const inner = value instanceof z.ZodOptional ? value.unwrap() : undefined;
+  if (inner instanceof z.ZodType && inner.description) return [key,value];
   const described = authorFieldDescriptions[key];
   if (!described) throw new Error(`storyboard author field has no model-visible description: ${key}`);
   return [key,value.describe(described)];
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
-const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
+const authorBindings=z.record(z.string(), z.array(z.object(describeAuthorFields(originalBindings.valueType.element.shape))));
 const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true})
-  .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true})).partial().extend({
+  .extend(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true}).shape).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),
     continuity:z.union([z.string(),z.number(),parameters]).optional(),
-    keyframe:z.object(describeAuthorFields({...planShotSchema.shape.keyframe.unwrap().shape,params:parameters.optional()})).strict().optional(),
+    keyframe:z.strictObject(describeAuthorFields({...planShotSchema.shape.keyframe.unwrap().shape,params:parameters.optional()})).optional(),
   });
-export const storyboardAuthorFieldsSchema=z.lazy(()=>z.object(describeAuthorFields(authorShape.shape)).strict());
+export const storyboardAuthorFieldsSchema=z.lazy(()=>z.strictObject(describeAuthorFields(authorShape.shape)));
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;
 /** The explicit candidate accepted by the generation domain owner. */
 export const generationCandidateSchema = z.object({
-  candidateId: z.string().trim().min(1), revision: z.number().int().min(1),
+  candidateId: z.string().trim().min(1), revision: z.int().min(1),
   moduleId: z.string().trim(), providerId: z.string().trim(), modelId: z.string().trim(),
   mode: z.string().trim(), modeId: z.string().trim().min(1).optional(),
   variantId: z.string().trim().min(1).optional(), prompt: z.string(),
   parameters: parameters.default({}), references: z.array(reference).default([]),
-}).strip();
+});
 
-const candidatePatch = z.object({
+const candidatePatch = z.strictObject({
   storyboard: storyboardAuthorFieldsSchema.optional(),
   prompt: z.string().optional(),
   taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional(),
@@ -106,7 +105,7 @@ const candidatePatch = z.object({
   variantId: z.string().optional(),
   parameters: parameters.optional(),
   references: z.array(planReferenceInput).optional(),
-}).strict();
+});
 
 const createFields = {
   storyboard: storyboardAuthorFieldsSchema.optional(),
@@ -121,7 +120,7 @@ const createFields = {
   parameters: parameters.optional(),
   references: z.array(planReferenceInput).optional(),
   candidate: generationCandidateSchema.optional(),
-  shots: z.array(z.object({
+  shots: z.array(z.strictObject({
     storyboard: storyboardAuthorFieldsSchema.optional(),
     shotId: z.string().trim().min(1).optional(),
     role: z.enum(["anchor", "shot"]).optional(),
@@ -151,7 +150,7 @@ const createFields = {
     variantId: z.string().trim().min(1).optional(),
     parameters: parameters.optional(),
     references: z.array(planReferenceInput).optional(),
-  }).strict()).optional(),
+  })).optional(),
   scriptText: z.string().trim().min(1).optional(),
   startSegment: z.number().int().min(1).optional().describe("From scriptBatch.nextStartSegment."),
   targetDurationSeconds: z.number().positive().optional().describe("Total seconds for the whole script."),
@@ -177,30 +176,30 @@ const createFields = {
 const operationId = z.string().trim().min(1).max(160);
 
 export const generationPlanInputSchema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("context"),
+  z.strictObject({ operation: z.literal("context"),
     taskKind: createFields.taskKind, scope: z.enum(["summary", "full"]).optional(),
-  }).strict(),
-  z.object({ operation: z.literal("create"), ...createFields }).strict(),
+  }),
+  z.strictObject({ operation: z.literal("create"), ...createFields }),
   /** `shotId` + `patch`：改单镜或顶层候选；`patches`：一次原子批量改多镜。 */
-  z.object({
+  z.strictObject({
     operation: z.literal("patch"),
     operationId,
     shotId: z.string().trim().min(1).optional(),
     patch: candidatePatch.optional(),
-    patches: z.array(z.object({ shotId: z.string().trim().min(1), patch: candidatePatch }).strict()).min(1).max(40).optional(),
-  }).strict(),
-  z.object({ operation: z.literal("preview"), operationId }).strict(),
+    patches: z.array(z.strictObject({ shotId: z.string().trim().min(1), patch: candidatePatch })).min(1).max(40).optional(),
+  }),
+  z.strictObject({ operation: z.literal("preview"), operationId }),
   /**
    * `generate` 动词：把已建草稿的报价卡摆到用户面前；`shotIds` 点名摆哪几镜，缺省 = 最近一张卡上还没定的
    * （第一次出价 = 勾着、没送过的；规则只在 `resolveUndecidedGenerationShotScope`）。
    */
-  z.object({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }).strict(),
+  z.strictObject({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }),
   // Strategy resolution is the separate GENERATION_RESOLVE_CAPABILITY owner.
   /**
    * 在一份已有的文稿方案后面补镜头 / 参考卡（写镜头 带 operationId、新镜头不带 shotId）。新行的 id 与
    * 镜号由方案正本那一侧发（`storyboardSubjectIdentity.ts`），回执里带回。只在内部面：对外目录不投影它。
    */
-  z.object({ operation: z.literal("extend"), operationId, shots: createFields.shots.unwrap().min(1).max(40) }).strict(),
+  z.strictObject({ operation: z.literal("extend"), operationId, shots: createFields.shots.unwrap().min(1).max(40) }),
 ]);
 
 /** Internal edits can address more than one draft. Keep the public patch descriptor unchanged. */
@@ -216,9 +215,9 @@ export type ShotRevision = z.infer<typeof shotRevisionSchema>;
 export type ShotAddress = { operationId: string; shotId: string; nodeIds: string[]; title?: string; sourceDocumentId?: string };
 
 export const generationStatusInputSchema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("read"), operationId }).strict(),
-  z.object({ operation: z.literal("cancel"), operationId }).strict(),
-  z.object({ operation: z.literal("reconcile"), operationId, outcome: z.enum(GENERATION_RECONCILE_OUTCOMES) }).strict(),
+  z.strictObject({ operation: z.literal("read"), operationId }),
+  z.strictObject({ operation: z.literal("cancel"), operationId }),
+  z.strictObject({ operation: z.literal("reconcile"), operationId, outcome: z.enum(GENERATION_RECONCILE_OUTCOMES) }),
 ]);
 
 

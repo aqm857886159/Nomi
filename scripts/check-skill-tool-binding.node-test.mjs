@@ -90,22 +90,24 @@ test('字面值归它前面最近的那个字段——不是同一行就算同�
   assert.deepEqual(falseValuesIn('`taskKind` 填 `text_to_image`，`durationSec` 省掉。'), [])
 })
 
+test('嵌套字段只对本句的值负责，后面的系统行为不属于该字段', () => {
+  const fields = new Map([['draft_shots', new Map([['anchorIds', z.array(z.string())]])]])
+  const check = body => findFalseFieldValues(body, ['draft_shots'], fields)
+  assert.deepEqual(check('`storyboard.anchorIds` 只写真实锚 id；系统用 `first_frame` 连到视频。'), [])
+  assert.equal(check('`storyboard.anchorIds` 填 `first_frame`。')[0].value, 'first_frame')
+})
+
 test('没声明工具的技能整份跳过——与上面同一条结构判据，不靠豁免名单', () => {
   assert.deepEqual(findFalseFieldValues('`durationSec` 一律填 `0`', [], fieldSchemas), [])
 })
 
-test('取字段要剥壳：superRefine 包一层之后 `.shape` 就没了（第一版在这里对 6 个动词空转）', () => {
-  const bare = { shape: { durationSec: {} } }
-  // ZodEffects（superRefine 的产物）把 object 藏在 `_def.schema` 里，自己没有 `.shape`。
-  const refined = { _def: { schema: bare } }
-  // ZodOptional / ZodDefault 藏在 `_def.innerType`；两层叠起来也要剥得开。
-  const optionalRefined = { _def: { innerType: refined } }
-
-  assert.equal(refined.shape, undefined, '前提：包过的节点确实读不到 `.shape`——这就是那个洞')
+test('从包含校验、可选和默认值的真实 Zod schema 中取字段', () => {
+  const bare = z.object({ durationSec: z.number() })
+  const refined = bare.superRefine(() => {})
   assert.deepEqual(objectShapeOf(bare), bare.shape)
-  assert.deepEqual(objectShapeOf(refined), bare.shape, 'superRefine 包过也要拿得到字段')
-  assert.deepEqual(objectShapeOf(optionalRefined), bare.shape, '叠两层也要拿得到')
-  assert.equal(objectShapeOf({ _def: {} }), undefined, '真没有字段表就老实返回 undefined')
+  assert.deepEqual(objectShapeOf(refined), bare.shape)
+  assert.deepEqual(objectShapeOf(refined.default({ durationSec: 1 }).optional()), bare.shape)
+  assert.equal(objectShapeOf(z.string()), undefined)
 })
 
 // ── 第六类：字段名（2026-12-13，轨迹 a0065655：技能教 `keyframe.modelKey`，模型面只收 `model`，8 条 issue）──────────
@@ -113,13 +115,13 @@ test('取字段要剥壳：superRefine 包一层之后 `.shape` 就没了（第�
 // 假 schema 的形状逐字取自真的那一份：宿主面关键帧有 modelKey/modelVendor/params，
 // 模型面把它们去掉、只留 `model`，而且整段包在 `z.lazy` 里（旧的剥壳链读不进 lazy，判据会对事故那一段空转）。
 const hostKeyframe = z.object({ enabled: z.boolean().optional(), prompt: z.string().optional(), modelKey: z.string().optional(),
-  modelVendor: z.string().optional(), modeId: z.string().optional(), params: z.record(z.unknown()).optional() })
+  modelVendor: z.string().optional(), modeId: z.string().optional(), params: z.record(z.string(), z.unknown()).optional() })
 const hostFace = z.object({ shots: z.array(z.object({ modelId: z.string().optional(), storyboard: z.object({ keyframe: hostKeyframe }) })) })
-const modelFace = z.object({ shots: z.array(z.object({
-  model: z.string().optional(), modeId: z.string().optional(), parameters: z.record(z.unknown()).optional(),
-  storyboard: z.lazy(() => z.object({ keyframe: z.object({ enabled: z.boolean().optional(), prompt: z.string().optional(),
-    modeId: z.string().optional(), model: z.string().optional() }).strict().optional() }).strict()).optional(),
-}).strict()) }).strict()
+const modelFace = z.strictObject({ shots: z.array(z.strictObject({
+  model: z.string().optional(), modeId: z.string().optional(), parameters: z.record(z.string(), z.unknown()).optional(),
+  storyboard: z.lazy(() => z.strictObject({ keyframe: z.strictObject({ enabled: z.boolean().optional(), prompt: z.string().optional(),
+    modeId: z.string().optional(), model: z.string().optional() }).optional() })).optional(),
+})) })
 const faces = new Map([['add_shots', faceTreeOf(modelFace)]])
 const retired = retiredNamesOf([faceTreeOf(hostFace)], [...faces.values()])
 const names = (text) => findUnknownFieldNames(text, faces, retired).map((hit) => `${hit.why}:${hit.name}`)

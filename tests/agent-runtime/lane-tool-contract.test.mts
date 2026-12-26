@@ -28,13 +28,14 @@ import { laneToolBillable, type ExecutionPolicy } from '../../electron/shared/ag
 interface PublishedSchema {
   type?: string;
   anyOf?: unknown[];
+  oneOf?: unknown[];
   required?: string[];
   properties?: Record<string, { type?: string; enum?: string[]; description?: string }>;
 }
 
-const published = (schema: z.ZodTypeAny): PublishedSchema => toPublishedJsonSchema(schema) as PublishedSchema;
+const published = (schema: z.ZodType): PublishedSchema => toPublishedJsonSchema(schema) as PublishedSchema;
 
-function findings(schema: z.ZodTypeAny): string[] {
+function findings(schema: z.ZodType): string[] {
   const json = toPublishedJsonSchema(schema);
   const out: string[] = [];
   collectStructuralFailures(json, '', out);
@@ -52,7 +53,7 @@ test('lane 的每个模型可见 schema 都干净：没有空 schema、没有根
   // 少了这条，上面那个 for 循环在尺子失效时也会全绿。
   const legacy = findings(canvasWriteSemanticInputSchema);
   assert.ok(legacy.length > 0, '旧的 canvas.write 契约必须被这把尺子判红，否则尺子是坏的');
-  assert.ok(legacy.some((line) => /根是一个 anyOf/.test(line)), '旧形状的病灶就是根级 anyOf（G-01）');
+  assert.ok(legacy.some((line) => /根是一个 oneOf/.test(line)), '旧形状的病灶就是根级 oneOf（G-01）');
 });
 
 test('每个示例都能通过它自己工具的 schema', () => {
@@ -148,6 +149,7 @@ test('扁平化产物的根是对象，且判别字段是 enum 不是 const', ()
   const json = published(flat);
   assert.equal(json.type, 'object');
   assert.equal(json.anyOf, undefined);
+  assert.equal(json.oneOf, undefined);
   assert.deepEqual(json.required, ['operation']);
   assert.equal(json.properties?.operation.type, 'string');
   // 数量不再手抄：以契约自己的 operation 清单为准（新增 set_node_text 后是 10 个），一个都不能在扁平化时掉。
@@ -193,8 +195,8 @@ test('每个字段的说明都标明它属于哪几个 operation', () => {
 
 test('同名字段在两支上形状不同时，扁平化拒收而不是替作者挑一个', () => {
   const conflicting = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('a'), value: z.string() }).strict(),
-    z.object({ kind: z.literal('b'), value: z.number() }).strict(),
+    z.strictObject({ kind: z.literal('a'), value: z.string() }),
+    z.strictObject({ kind: z.literal('b'), value: z.number() }),
   ]);
   assert.throws(
     () => flattenDiscriminatedUnion(conflicting, { name: 'probe' }),
@@ -202,16 +204,16 @@ test('同名字段在两支上形状不同时，扁平化拒收而不是替作�
   );
   // 阳性对照：同名同形状就该通过——否则这条规则等于禁掉了所有共享字段。
   const compatible = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('a'), value: z.string() }).strict(),
-    z.object({ kind: z.literal('b'), value: z.string() }).strict(),
+    z.strictObject({ kind: z.literal('a'), value: z.string() }),
+    z.strictObject({ kind: z.literal('b'), value: z.string() }),
   ]);
   assert.doesNotThrow(() => flattenDiscriminatedUnion(compatible, { name: 'probe' }));
 });
 
 test('没有判别字段的 union 拒绝扁平化，而不是把语义放宽', () => {
   const noDiscriminator = z.union([
-    z.object({ a: z.string() }).strict(),
-    z.object({ b: z.string() }).strict(),
+    z.strictObject({ a: z.string() }),
+    z.strictObject({ b: z.string() }),
   ]);
   assert.throws(() => flattenDiscriminatedUnion(noDiscriminator, { name: 'probe' }), /判别字段/);
 });

@@ -31,42 +31,42 @@ export type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 
 const THINKING_LEVEL_KEY_SET = new Set<string>(GENERATED_THINKING_LEVELS);
 const thinkingLevelMapSchema: z.ZodType<ThinkingLevelMap> = z
-  .record(z.string().nullable())
+  .record(z.string(), z.string().nullable())
   .refine((value) => Object.keys(value).every((key) => THINKING_LEVEL_KEY_SET.has(key)), 'thinkingLevelMap keys must be valid ThinkingLevel');
 
 const modelConfigSchema = z.object({
   kind: z.enum(['openai-compatible', 'openai-responses', 'anthropic', 'google-generative-ai']),
   providerId: z.string().min(1).refine((value) => value === value.trim(), 'providerId must be exact'),
   modelId: z.string().min(1).refine((value) => value === value.trim(), 'modelId must be exact'),
-  baseURL: z.string().url().refine((value) => /^https?:\/\//.test(value), 'HTTP model endpoint required'),
+  baseURL: z.url().refine((value) => /^https?:\/\//.test(value), 'HTTP model endpoint required'),
   authType: z.enum(['api-key', 'none']),
   apiKey: z.string().optional(),
-  headers: z.record(z.string()).optional(),
-  contextWindow: z.number().int().positive().optional(),
-  maxOutputTokens: z.number().int().positive().optional(),
-  temperature: z.number().finite().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  contextWindow: z.int().positive().optional(),
+  maxOutputTokens: z.int().positive().optional(),
+  temperature: z.number().optional(),
   tokenPricing: z.object({
-    inputPerMTokUsd: z.number().finite().nonnegative(),
-    outputPerMTokUsd: z.number().finite().nonnegative(),
-    cacheReadPerMTokUsd: z.number().finite().nonnegative().optional(),
-    cacheWritePerMTokUsd: z.number().finite().nonnegative().optional(),
+    inputPerMTokUsd: z.number().nonnegative(),
+    outputPerMTokUsd: z.number().nonnegative(),
+    cacheReadPerMTokUsd: z.number().nonnegative().optional(),
+    cacheWritePerMTokUsd: z.number().nonnegative().optional(),
   }).optional(),
   free: z.literal(true).optional(),
   reasoning: z.boolean().optional(),
   thinkingLevelMap: thinkingLevelMapSchema.optional(),
-  compat: z.record(z.unknown()).optional(),
-  requestBodyOverrides: z.object({ temperature: z.number().finite().optional(), enable_thinking: z.boolean().optional() }).strict().optional(),
+  compat: z.record(z.string(), z.unknown()).optional(),
+  requestBodyOverrides: z.strictObject({ temperature: z.number().optional(), enable_thinking: z.boolean().optional() }).optional(),
 }).superRefine((model, ctx) => {
   // 一个模型不能既有价目又声明免费：那样「花费」这一行有两个互相矛盾的答案，
   // 而下游必须在两者之间挑一个——挑哪个都是我们在替用户猜。
   if (model.tokenPricing && model.free) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'tokenPricing and free are mutually exclusive' });
+    ctx.addIssue({ code: "custom", message: 'tokenPricing and free are mutually exclusive' });
   }
   if (model.authType === 'none' && model.kind !== 'openai-compatible') {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'auth:none is supported only by openai-compatible' });
+    ctx.addIssue({ code: "custom", message: 'auth:none is supported only by openai-compatible' });
   }
   if (model.authType === 'api-key' && !model.apiKey?.trim()) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'An explicit model API key is required' });
+    ctx.addIssue({ code: "custom", message: 'An explicit model API key is required' });
   }
 });
 

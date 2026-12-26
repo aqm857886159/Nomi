@@ -124,7 +124,7 @@ test('G-02 · a tool failure throws, so pi records an errored result instead of 
     promptSnippet: 'always report a failure.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
     execute: async () => ({ ok: false, failure: { code: 'document_locked', message, nextAction: 'Ask the user to close the other window.' } }),
   };

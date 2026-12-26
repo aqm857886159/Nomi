@@ -12,10 +12,10 @@ import type { PlanShotInput } from "../videoCapabilities/planResolver";
  * 契约在这里之后：MCP 面（K3 dispatcher）与内部面（阶段 2 的 toolProjection）都从这一份派生，
  * 谁都不再自己抄一遍字段表。
  */
-export const generationResolveInputSchema = z.object({
-  shots: z.array(z.object({
+export const generationResolveInputSchema = z.strictObject({
+  shots: z.array(z.strictObject({
     id: z.string().trim().min(1),
-    durationSec: z.number().finite().nonnegative(),
+    durationSec: z.number().nonnegative(),
     sceneAnchorId: z.string().trim().min(1).optional(),
     anchorIds: z.array(z.string().trim().min(1)).optional(),
     modelKey: z.string().trim().min(1).optional(),
@@ -24,11 +24,11 @@ export const generationResolveInputSchema = z.object({
     // 生成前的时长闸因此整个放行（0.22.0 回归）。下面的逐键对账让这种漂移变成编译错误。
     modelVendor: z.string().trim().min(1).optional(),
     modeId: z.string().trim().min(1).optional(),
-    params: z.record(z.unknown()).optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
     beatNote: z.string().max(300).optional(),
-  }).strict()).min(1).max(40),
-  goals: z.object({ allowAdvisoryMerge: z.boolean().optional() }).strict().optional(),
-}).strict();
+  })).min(1).max(40),
+  goals: z.strictObject({ allowAdvisoryMerge: z.boolean().optional() }).optional(),
+});
 
 type GenerationResolveInput = z.infer<typeof generationResolveInputSchema>;
 
@@ -91,7 +91,7 @@ export const GENERATION_CONTEXT_READ_CAPABILITY = {
   id: "generation.context.read",
   version: 1,
   aliases: { pi: "list_models", method: GENERATION_METHODS.context },
-  inputSchema: z.record(z.unknown()), // pi 收 kind/modelId，MCP 收项目租赁信封；拆能力前没有同一份输入。
+  inputSchema: z.record(z.string(), z.unknown()), // pi 收 kind/modelId，MCP 收项目租赁信封；拆能力前没有同一份输入。
   outputSchema: z.unknown(), // list_models 的 models 与 MCP 项目上下文是两种返回；按 09-19 裁决留待拆能力，动词独立声明。
   effect: "read",
   effectClass: "reversible_local",
@@ -151,7 +151,7 @@ export const GENERATION_GATE_CAPABILITY = {
   // 只以字符串字面量活在 `generationDispatcher.ts` 的路由表和 `modelToolSurfaceManifest.ts`
   // 那张手写的三行名单里——契约上查不到它，于是「付费边界上有哪些名字」只能靠手抄。
   additionalAliases: { method: Object.freeze([GENERATION_METHODS.start, GENERATION_METHODS.gateDecide]) },
-  inputSchema: z.record(z.unknown()), // request/decide/start 的租赁与收据由 dispatcher 分相校验，尚无共同运行时入参 schema；待该 owner 提供。
+  inputSchema: z.record(z.string(), z.unknown()), // request/decide/start 的租赁与收据由 dispatcher 分相校验，尚无共同运行时入参 schema；待该 owner 提供。
   outputSchema: z.unknown(), // approvalReceipt 的挑战/凭据及 start 注入结果只有 TS 类型；待三相结果 owner 声明 schema，不能借计划结果冒充。
   effect: "paid",
   effectClass: "spend",

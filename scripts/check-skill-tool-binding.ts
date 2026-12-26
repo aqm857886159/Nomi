@@ -21,6 +21,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
+import { z } from 'zod'
 import { fileURLToPath } from 'node:url'
 import { CAPABILITY_ALIAS_ENTRIES } from '../electron/shared/agentCapabilities/registry'
 import { SHOT_WRITES } from '../electron/shared/agentCapabilities/isShotWrite'
@@ -43,15 +44,15 @@ const fieldSchemasByTool = new Map<string, Map<string, { safeParse(value: unknow
 for (const verb of VERB_DECLARATIONS) {
   const fields = new Map<string, { safeParse(value: unknown): { success: boolean } }>()
   const collect = (node: unknown, depth: number): void => {
-    // `.shape` 要剥壳才拿得到：superRefine/optional/default 包一层就没有 `.shape` 了。
-    const own = objectShapeOf(node) as Record<string, unknown> | undefined
+    // `.shape` 要剥壳才拿得到：optional/default 包一层就没有 `.shape` 了。
+    const own = objectShapeOf(node) as Record<string, z.ZodType> | undefined
     if (!own || depth > 2) return
     for (const [name, child] of Object.entries(own)) {
-      if (!fields.has(name)) fields.set(name, child as { safeParse(value: unknown): { success: boolean } })
+      if (!fields.has(name)) fields.set(name, child)
       // 数组元素的形状（`shots[]` 里那一层）——技能规定的字段几乎都住在这一层。
-      const element = (child as { element?: unknown; _def?: { type?: unknown; innerType?: unknown } })
-      collect(element.element ?? element._def?.innerType ?? element._def?.type, depth + 1)
-      collect(child, depth + 1)
+      let field: z.core.$ZodType = child
+      while (field instanceof z.ZodOptional || field instanceof z.ZodDefault) field = field.unwrap()
+      collect(field instanceof z.ZodArray ? field.element : field, depth + 1)
     }
   }
   collect(verb.schema, 0)

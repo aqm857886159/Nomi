@@ -303,7 +303,7 @@ describe('写错了，那句话照它写的那一处说，并给出能照做的�
     ['只写了 ripple', 'set_clip_properties', { items: [{ clipId: 'clip-a', ripple: true }] }, 'write at least one of durationFrames, trimStartFrames'],
     ['换成什么没写', 'swap_clip_media', { clipId: 'clip-b' }, 'write at least one of sourceId, sourceStartFrame'],
     ['改什么没写', 'update_texts', { items: [{ clipId: 'title' }] }, 'write at least one of text, '],
-    ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }, "Unrecognized key(s) in object: 'trackId'"],
+    ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }, 'Unrecognized key: \\"trackId\\"'],
   ])('%s：参数这一关就过不了，那句话说清要写什么', async (_name, tool, args, said) => {
     expect(TIMELINE_TOOLS[tool].schema.safeParse(args).success).toBe(false)
     await expect((await openTimelineLane()).call(tool, args)).rejects.toThrow(said)

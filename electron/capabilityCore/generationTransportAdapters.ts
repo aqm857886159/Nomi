@@ -209,24 +209,21 @@ const PLAN_BRANCH_FOR_METHOD = Object.fromEntries(Object.entries(PLAN_OPERATION_
 function branchByOperation(
   union: typeof generationPlanInputSchema | typeof generationStatusInputSchema,
   operation: string,
-): z.ZodObject<z.ZodRawShape> {
-  const found = (union.options as ReadonlyArray<z.ZodObject<z.ZodRawShape>>).find((option) => {
-    const literal = option.shape.operation as unknown as { _def?: { value?: unknown } } | undefined;
-    return literal?._def?.value === operation;
-  });
+): z.ZodObject {
+  const found = union.options.find(option => option.shape.operation.value === operation);
   if (!found) throw new Error(`generation schema has no "${operation}" branch`);
   return found;
 }
 
 export { legacyMethodSchema as legacyMethodSchemaForTest };
 
-function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+function legacyMethodSchema(toolName: string): z.ZodObject {
   const planOperation = PLAN_BRANCH_FOR_METHOD[toolName];
   if (planOperation) return branchByOperation(generationPlanInputSchema, planOperation).omit({ operation: true });
   if (toolName === GENERATION_METHODS.reconcile) {
     return branchByOperation(generationStatusInputSchema, "reconcile").omit({ operation: true });
   }
-  return z.object({ operationId: z.string().trim().min(1) }).strict();
+  return z.strictObject({ operationId: z.string().trim().min(1) });
 }
 
 function parsedArgs(call: RuntimeToolCall): Record<string, unknown> {

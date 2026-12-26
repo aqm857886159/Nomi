@@ -15,14 +15,14 @@ import { listLaneSessions } from './laneSession.mjs';
 import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneWorkspaceSelection.js';
 import { openLegacyImportLane } from './laneLegacyImportLane.mjs';
 
-const manifestSchema = z.object({ version: z.literal(1), parserVersion: z.literal(1),
-  transactionId: z.string().uuid(), phase: z.enum(['prepared', 'verified', 'completed']),
+const manifestSchema = z.looseObject({ version: z.literal(1), parserVersion: z.literal(1),
+  transactionId: z.guid(), phase: z.enum(['prepared', 'verified', 'completed']),
   locale: z.custom<DesktopLocale>(value => value === 'en' || value === 'zh-CN'), binding: z.unknown(),
-  sources: z.array(z.object({ id: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable() }).passthrough()),
-  targets: z.array(z.object({ sourceId: z.string(), key: z.string(), laneName: z.string().regex(/^legacy-[a-f0-9]{32}$/),
-    sessionId: z.string().uuid(), parts: z.number().int().nonnegative(), sourceItems: z.number().int().nonnegative() }).passthrough()),
+  sources: z.array(z.looseObject({ id: z.string(), hash: z.string().regex(/^[a-f0-9]{64}$/).nullable() })),
+  targets: z.array(z.looseObject({ sourceId: z.string(), key: z.string(), laneName: z.string().regex(/^legacy-[a-f0-9]{32}$/),
+    sessionId: z.guid(), parts: z.int().nonnegative(), sourceItems: z.int().nonnegative() })),
   counts: legacyMigrationCountsSchema,
-}).passthrough();
+});
 type Manifest = z.infer<typeof manifestSchema>;
 
 const hash = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');

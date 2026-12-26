@@ -39,7 +39,7 @@ import type { CapabilityContract } from "./capabilityContract";
 export const ASK_USER_OPTION_RANGE = Object.freeze({ min: 2, max: 4 });
 
 /** 一个选项。`label` 既是 chip 上印的字，**也是**答案本身——反问卡没有「确认」。 */
-export const askUserOptionSchema = z.object({
+export const askUserOptionSchema = z.strictObject({
   /**
    * 这一项的 id。模型不给就由渲染层按位置补 `option-N`。
    * 留着它是因为答案要带一个结构化的「他点的是哪一颗」，而 `label` 会重复。
@@ -55,7 +55,7 @@ export const askUserOptionSchema = z.object({
   // 所以这里是真 boolean，`false` 与缺席同义——「这一项我不特别推荐」本来就没有第三种意思。
   recommended: z.boolean().optional()
     .describe("True on at most one option, the one you would pick. Only a mark: nothing is preselected or answered for him."),
-}).strict();
+});
 
 export type AskUserOption = z.infer<typeof askUserOptionSchema>;
 
@@ -66,7 +66,7 @@ export type AskUserOption = z.infer<typeof askUserOptionSchema>;
  * 题照样成立。自由输入**不是一个选项**，是卡的固有能力（2026-09-21 拍板），
  * 所以它不出现在这份 schema 里——模型不需要、也不应该能把它关掉。
  */
-export const askUserQuestionSchema = z.object({
+export const askUserQuestionSchema = z.strictObject({
   question: z.string().trim().min(1)
     .describe("One sentence in the user's language, answerable on its own."),
   options: z.array(askUserOptionSchema).optional()
@@ -75,7 +75,7 @@ export const askUserQuestionSchema = z.object({
     .describe("True when he may pick several. Default is one answer, submitted on pick."),
   note: z.string().trim().min(1).optional()
     .describe("Optional: why you ask. Not a second question."),
-}).strict();
+});
 
 export type AskUserQuestion = z.infer<typeof askUserQuestionSchema>;
 
@@ -91,19 +91,19 @@ export type AskUserQuestion = z.infer<typeof askUserQuestionSchema>;
  */
 export const ASK_USER_QUESTION_RANGE = Object.freeze({ min: 1, max: 3 });
 
-export const askUserInputSchema = z.object({
+export const askUserInputSchema = z.strictObject({
   questions: z.array(askUserQuestionSchema).min(1)
     .describe("One to three questions on one card, one at a time. Put related questions in a single call, not ask-wait-ask."),
-}).strict();
+});
 
 type AskUserInput = z.infer<typeof askUserInputSchema>;
 
 /** 一题的答复。`optionIds` 只在多选时有多个；`text` **永远有**——模型只认字。 */
-export const askUserAnswerSchema = z.object({
-  questionIndex: z.number().int().nonnegative(),
+export const askUserAnswerSchema = z.strictObject({
+  questionIndex: z.int().nonnegative(),
   optionIds: z.array(z.string()).optional(),
   text: z.string(),
-}).strict();
+});
 
 export type AskUserAnswer = z.infer<typeof askUserAnswerSchema>;
 
@@ -116,10 +116,10 @@ export type AskUserAnswer = z.infer<typeof askUserAnswerSchema>;
  * 于是「答了 1、3，跳过 2」和「答了 1、2，没有第 3 题」读起来一模一样。
  * 一条答复要么在 `answers` 里、要么在 `skippedQuestionIndexes` 里，不许两头都不在。
  */
-export const askUserReplySchema = z.object({
+export const askUserReplySchema = z.strictObject({
   answers: z.array(askUserAnswerSchema),
-  skippedQuestionIndexes: z.array(z.number().int().nonnegative()).optional(),
-}).strict();
+  skippedQuestionIndexes: z.array(z.int().nonnegative()).optional(),
+});
 
 export type AskUserReply = z.infer<typeof askUserReplySchema>;
 
@@ -147,10 +147,10 @@ export function askUserReplyText(questions: readonly string[], reply: AskUserRep
  * 我们**自己**要说的那句话（不是模型写的），所以只传一个码 + 一个数：文案在渲染层 i18n。
  * 生产者传成句的字符串就绕过了 i18n，英文用户会读到中文。
  */
-export const askUserHostReasonSchema = z.object({
+export const askUserHostReasonSchema = z.strictObject({
   code: z.literal("retry_exhausted"),
-  attempts: z.number().int().positive(),
-}).strict();
+  attempts: z.int().positive(),
+});
 
 export type AskUserHostReason = z.infer<typeof askUserHostReasonSchema>;
 
@@ -164,13 +164,13 @@ export type AskUserHostReason = z.infer<typeof askUserHostReasonSchema>;
  * 模型**填不出** `missingParam` / `askReason`，所以它们不在 `askUserInputSchema` 里——
  * 让模型能自己声称「这是第 3 次了」就是给它一个伪造理由的字段。
  */
-export const askUserPendingArgsSchema = z.object({
+export const askUserPendingArgsSchema = z.strictObject({
   questions: z.array(askUserQuestionSchema).optional(),
   missingParam: z.string().trim().min(1).optional(),
   askReason: askUserHostReasonSchema.optional(),
-}).strict().refine(
+}).refine(
   (value) => Boolean(value.questions?.length || value.missingParam),
-  { message: "A question card needs at least one question, or the name of the missing parameter" },
+  { error: "A question card needs at least one question, or the name of the missing parameter" },
 );
 
 /**

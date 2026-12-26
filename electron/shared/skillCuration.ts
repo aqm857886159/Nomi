@@ -3,12 +3,12 @@ import { skillProviderKindSchema } from "./skillProvider";
 
 const localMediaPath = z.string().regex(/^(?:assets|references)\/[a-zA-Z0-9_./-]+\.(?:png|jpe?g|webp|mp4|webm)$/)
   .refine((value) => !value.split("/").some((part) => part === ".." || part === "." || !part));
-const localizedText = z.object({ "zh-CN": z.string().min(1), en: z.string().min(1) }).strict();
+const localizedText = z.strictObject({ "zh-CN": z.string().min(1), en: z.string().min(1) });
 export const skillIndexTierSchema = z.enum(["resident", "search-only"]);
 export type SkillIndexTier = z.infer<typeof skillIndexTierSchema>;
 
 /** One curation contract for both a reusable Skill and a one-click effect. */
-export const skillCurationSchema = z.object({
+export const skillCurationSchema = z.strictObject({
   kind: z.enum(["skill", "effect"]),
   /** Whether a creator-visible Skill stays resident in `<available_skills>` or is discovered on demand via `search_library`. Defaults to `"resident"`. */
   indexTier: skillIndexTierSchema.optional(),
@@ -17,24 +17,24 @@ export const skillCurationSchema = z.object({
   appliesTo: z.array(skillProviderKindSchema).min(1)
     .refine((values) => new Set(values).size === values.length),
   group: localizedText,
-  slots: z.array(z.object({
+  slots: z.array(z.strictObject({
     token: z.string().regex(/^\{[^{}\n]+\}$/),
     reference: z.enum(["character", "scene", "subject", "text"]),
-  }).strict()),
-  source: z.object({
-    url: z.string().url(),
+  })),
+  source: z.strictObject({
+    url: z.url(),
     revision: z.string().regex(/^[a-f0-9]{40}$/),
     author: z.string().min(1),
     changes: z.string().min(1),
-    evidence: z.array(z.string().url()).min(1),
-  }).strict(),
-  preview: z.object({
+    evidence: z.array(z.url()).min(1),
+  }),
+  preview: z.strictObject({
     path: localMediaPath,
     type: z.enum(["image", "video"]),
     provenance: z.enum(["upstream-output", "local-output", "illustration"]),
-    sourceUrl: z.string().url().optional(),
-  }).strict().optional(),
-}).strict();
+    sourceUrl: z.url().optional(),
+  }).optional(),
+});
 
 const licensedCurationSchema = skillCurationSchema.extend({
   license: z.enum(["MIT", "Apache-2.0", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "AGPL-3.0-only"]),

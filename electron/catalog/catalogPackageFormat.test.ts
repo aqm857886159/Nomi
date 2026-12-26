@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import Ajv from "ajv";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { zodToJsonSchema } from "zod-to-json-schema";
+import { z } from "zod";
 import { CATALOG_PACKAGE_VERSION, catalogPackageSchema } from "./catalogPackageFormat";
 
 // `desktop-local-v1` 是**外面也读写**的格式（R31）：一个人导出、另一个人（或一个照着接口文档
@@ -39,11 +39,9 @@ afterEach(() => {
 
 describe("desktop-local-v1 catalog package format", () => {
   it("keeps the published JSON Schema derived from the zod contract", () => {
-    const convert = zodToJsonSchema as unknown as (schema: unknown, options: Record<string, unknown>) => unknown;
-    const generated = convert(catalogPackageSchema, {
-      name: "NomiModelCatalogPackage",
-      $refStrategy: "none",
-      target: "jsonSchema7",
+    const generated = z.toJSONSchema(catalogPackageSchema.meta({ id: "NomiModelCatalogPackage" }), {
+      io: "input",
+      target: "draft-07",
     });
     expect(JSON.parse(fs.readFileSync(SCHEMA_PATH, "utf8"))).toEqual(generated);
   });

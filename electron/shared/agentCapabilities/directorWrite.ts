@@ -26,26 +26,26 @@ export function isDirectorWriteOperation(value: unknown): value is DirectorWrite
   return typeof value === "string" && (DIRECTOR_WRITE_OPERATIONS as readonly string[]).includes(value);
 }
 
-const directorPlanEditSchema = z.object({
+const directorPlanEditSchema = z.strictObject({
   op: z.enum(DIRECTOR_PLAN_EDIT_OPS),
   path: z.string().trim().min(2).max(240),
   // 值的形状由补丁应用后的整份计划校验来判（`planPatch.ts`），这里不复制计划 schema 的第二份。
   value: z.unknown().optional(),
-}).strict();
+});
 
-const createDirectorPlanInputSchema = z.object({
+const createDirectorPlanInputSchema = z.strictObject({
   operation: z.literal("create_director_plan"),
   /** 为哪一镜（画布上的视频 / 镜头节点）搭预演；省略 = 独立预演，不挂任何节点。 */
   shotNodeId: canonicalIdSchema.optional(),
   plan: directorPlanSchema,
-}).strict();
+});
 
-const patchDirectorPlanInputSchema = z.object({
+const patchDirectorPlanInputSchema = z.strictObject({
   operation: z.literal("patch_director_plan"),
   directorNodeId: canonicalIdSchema,
   baseRevision: z.string().trim().min(1).max(64),
   edits: z.array(directorPlanEditSchema).min(1).max(64),
-}).strict();
+});
 
 export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation", [
   createDirectorPlanInputSchema,
@@ -58,25 +58,25 @@ export function directorWriteReferenceIds(input: DirectorWriteInput): string[] {
   return input.operation === "create_director_plan" ? (input.shotNodeId ? [input.shotNodeId] : []) : [input.directorNodeId];
 }
 
-const issueSchema = z.object({
+const issueSchema = z.strictObject({
   kind: z.string().trim().min(1).max(64),
   message: z.string().max(2_000),
-  time: z.number().finite().optional(),
+  time: z.number().optional(),
   ref: z.string().max(512).optional(),
-}).strict();
+});
 
-const cutSchema = z.object({
+const cutSchema = z.strictObject({
   /** 计划里覆盖这段时间的镜头名；测量切点与计划窗口对不上时为 null。 */
   shot: z.string().nullable(),
-  start: z.number().finite(),
-  end: z.number().finite(),
+  start: z.number(),
+  end: z.number(),
   /** 实测景别；没有可测主体 = null。 */
   shotSize: z.string().nullable(),
   /** 实测运镜 id。 */
   move: z.string(),
-}).strict();
+});
 
-const previewSchema = z.object({
+const previewSchema = z.strictObject({
   status: z.enum(DIRECTOR_PREVIEW_STATUSES),
   targetNodeId: canonicalIdSchema.optional(),
   /** 渲染好以后怎么挂：模型有参考视频槽 = video_ref；没有 = 只能写进提示词（精度低）。 */
@@ -84,9 +84,9 @@ const previewSchema = z.object({
   /** ready 时预演在项目素材库里的 id（`add_shots` 的 references 收它）。 */
   assetId: z.string().trim().min(1).max(512).optional(),
   reason: z.string().max(200).optional(),
-}).strict();
+});
 
-const directorWriteAppliedSchema = z.object({
+const directorWriteAppliedSchema = z.strictObject({
   applied: z.literal(true),
   proposalId: canonicalIdSchema,
   changeId: changeIdSchema,
@@ -106,21 +106,21 @@ const directorWriteAppliedSchema = z.object({
   /** 补丁没有直接点名、但重编译后变了的实体 id（其上的手改照常保留）。 */
   changedEntities: z.array(z.string().max(512)).max(400),
   preview: previewSchema,
-}).strict();
+});
 
 /**
  * 领域拒绝（修订过期 / 补丁不成立 / 编译不过）：渲染端在事务里**什么都不写**、照常提交一条空收据，
  * 再把原因交回来；lane 把它翻成模型读得懂的失败（`LaneDomainFailure`）。
  * 不走传输错误码：那是闭合词表，装不下「当前修订号是什么」「哪条路径为什么不对」。
  */
-const directorWriteRejectedSchema = z.object({
+const directorWriteRejectedSchema = z.strictObject({
   applied: z.literal(false),
   proposalId: canonicalIdSchema,
   operation: z.enum(DIRECTOR_WRITE_OPERATIONS),
   rejected: z.enum(["stale_revision", "invalid_patch", "compile_failed", "target_missing"]),
   messages: z.array(z.string().max(2_000)).min(1).max(100),
   currentRevision: z.string().max(64).optional(),
-}).strict();
+});
 
 export const directorWriteResultSchema = z.union([directorWriteAppliedSchema, directorWriteRejectedSchema]);
 export type DirectorWriteResult = z.infer<typeof directorWriteResultSchema>;
@@ -130,7 +130,7 @@ export const DIRECTOR_WRITE_CAPABILITY = {
   version: 1,
   aliases: { pi: "stage_shot" },
   // 计划 schema 带默认值（输入 ≠ 输出形状），契约类型只认单一形状：解析后的才是语义输入。
-  inputSchema: directorWriteSemanticInputSchema as unknown as z.ZodType<DirectorWriteInput>,
+  inputSchema: directorWriteSemanticInputSchema,
   outputSchema: directorWriteResultSchema,
   effect: "reversible_write",
   effectClass: "reversible_local",

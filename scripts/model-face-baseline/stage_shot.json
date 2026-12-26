@@ -468,7 +468,7 @@
                       "additionalProperties": {
                         "$ref": "#/$defs/d4"
                       },
-                      "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
+                      "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
                       "type": "object"
                     },
                     "desc": {
@@ -600,7 +600,7 @@
                   "additionalProperties": {
                     "$ref": "#/$defs/d4"
                   },
-                  "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
+                  "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
                   "type": "object"
                 },
                 "desc": {

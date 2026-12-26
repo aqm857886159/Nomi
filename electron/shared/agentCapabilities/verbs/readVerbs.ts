@@ -106,19 +106,19 @@ export function readVerbs(): VerbDeclaration[] {
       params: "Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range.",
     },
     promptGuidelines: READ_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       query: z.string().trim().max(200).optional().describe("Media search text."),
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Media kind filter."),
-      limit: z.number().int().min(1).max(100).optional().describe("Result count (host default and cap)."),
+      limit: z.int().min(1).max(100).optional().describe("Result count (host default and cap)."),
       assetId: assetId.optional(),
-      startFrame: z.number().int().min(0).optional().describe("With assetId, validate from this frame at source fps."),
-      endFrame: z.number().int().min(1).optional().describe("Exclusive source frame after startFrame."),
-      waveform: z.object({
+      startFrame: z.int().min(0).optional().describe("With assetId, validate from this frame at source fps."),
+      endFrame: z.int().min(1).optional().describe("Exclusive source frame after startFrame."),
+      waveform: z.strictObject({
         startSeconds: z.number().min(0).optional().describe("Seconds from asset start."),
         endSeconds: z.number().positive().optional().describe("End in seconds, after startSeconds."),
-        buckets: z.number().int().min(1).max(256).optional().describe("Amplitude bucket count."),
-      }).strict().superRefine(rangeRefinement("startSeconds", "endSeconds")).optional().describe("With assetId, read peak and RMS by bucket."),
-    }).strict().superRefine((value, context) => {
+        buckets: z.int().min(1).max(256).optional().describe("Amplitude bucket count."),
+      }).superRefine(rangeRefinement("startSeconds", "endSeconds")).optional().describe("With assetId, read peak and RMS by bucket."),
+    }).superRefine((value, context) => {
       rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
       // 五合一读**按参数形状**派生方法名，所以「同时给两套参数」不是更精确，是有一套会被静默忽略。
       // 2026-09-18 扫描：`{assetId, startFrame, endFrame, waveform}` 过得了动词、翻出来只剩波形那一套，
@@ -129,10 +129,10 @@ export function readVerbs(): VerbDeclaration[] {
         value.waveform !== undefined ? "waveform" : undefined,
       ].filter(Boolean);
       if (modes.length > 1) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `give only one of: search (query/kinds/limit), frame range (startFrame+endFrame), waveform — got ${modes.join(" and ")}` });
+        context.addIssue({ code: "custom", path: ["assetId"], message: `give only one of: search (query/kinds/limit), frame range (startFrame+endFrame), waveform — got ${modes.join(" and ")}` });
       }
       if (value.assetId === undefined && modes.length > 0 && modes[0] !== "search") {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `assetId is required to read a ${modes[0]}` });
+        context.addIssue({ code: "custom", path: ["assetId"], message: `assetId is required to read a ${modes[0]}` });
       }
     }),
     examples: [
@@ -147,23 +147,23 @@ export function readVerbs(): VerbDeclaration[] {
   // 真实返回（`laneModelRead.mts`）：薄名单 `{models: 行[]}`，或单模型 `{model: 详情 | null, …拒收出路}`。
   // 行 = `modelSpecRow(entry)`：身份头是完整名字 `model`，不是条目的 modelId + vendor 两半。
   // 条目里本来就有的事实（label / kind / modes …）取条目 schema 的同一份，不另抄。来源核对（verbFieldProvenance）按这份认。
-  const entry = (agentModelEntrySchema as unknown as z.AnyZodObject).shape;
-  const laneModelRow = z.object({
-    model: z.string(), label: entry.label!, kind: entry.kind!, modeIds: z.array(z.string()), variantIds: z.array(z.string()).optional(),
-    accepts: z.object({ image: z.boolean(), video: z.boolean(), audio: z.boolean(), multiImage: z.boolean() }).strict(),
+  const entry = agentModelEntrySchema.shape;
+  const laneModelRow = z.strictObject({
+    model: z.string(), label: entry.label, kind: entry.kind, modeIds: z.array(z.string()), variantIds: z.array(z.string()).optional(),
+    accepts: z.strictObject({ image: z.boolean(), video: z.boolean(), audio: z.boolean(), multiImage: z.boolean() }),
     keyStatus: z.string().optional(), usable: z.boolean().optional(), statusReason: z.string().optional(),
-  }).strict();
+  });
   const laneModelDetail = laneModelRow.extend({
-    archetypeId: entry.archetypeId!, modelAlias: entry.modelAlias!, defaultModeId: entry.defaultModeId!, defaultVariantId: entry.defaultVariantId!,
-    modes: entry.modes!, variants: z.array(z.object({ id: z.string(), label: z.string(),
+    archetypeId: entry.archetypeId, modelAlias: entry.modelAlias, defaultModeId: entry.defaultModeId, defaultVariantId: entry.defaultVariantId,
+    modes: entry.modes, variants: z.array(z.strictObject({ id: z.string(), label: z.string(),
       modeIds: z.array(z.string()).optional(),
-      parameterOverridesByMode: z.record(z.record(z.unknown())).optional() }).strict()).optional(),
+      parameterOverridesByMode: z.record(z.string(), z.record(z.string(), z.unknown())).optional() })).optional(),
   });
   const listModels: VerbDeclaration = {
     outputSchema: z.union([
-      z.object({ models: z.array(laneModelRow) }).strict(),
-      z.object({ model: laneModelDetail.nullable(), resolvedFrom: z.string().optional(), errorCode: z.string().optional(),
-        error: z.string().optional(), candidates: z.array(z.string()).optional(), recoveryActions: z.array(z.string()).optional() }).strict(),
+      z.strictObject({ models: z.array(laneModelRow) }),
+      z.strictObject({ model: laneModelDetail.nullable(), resolvedFrom: z.string().optional(), errorCode: z.string().optional(),
+        error: z.string().optional(), candidates: z.array(z.string()).optional(), recoveryActions: z.array(z.string()).optional() }),
     ]),
     name: "list_models", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.context.read", effect: "read", nextAction: "none", internalGroup: "models",
     describe: {
@@ -173,11 +173,11 @@ export function readVerbs(): VerbDeclaration[] {
       params: "kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full.",
     },
     promptGuidelines: READ_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       kind: z.enum(["image", "video", "audio"]).optional().describe("Only models that produce this kind of media."),
       // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
       model: z.string().trim().min(1).optional().describe("Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes."),
-    }).strict(),
+    }),
     examples: [{ when: "Which models can make video:", arguments: { kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };

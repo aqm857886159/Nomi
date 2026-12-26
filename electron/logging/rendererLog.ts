@@ -39,7 +39,7 @@ const rendererLogEntrySchema: z.ZodType<RendererLogEntry> = z.object({
   event: z.string().regex(RENDERER_LOG_EVENT_PATTERN),
   error: z.object({ name: text, message: text, code: text.optional(), stack: text.optional() }).optional(),
   fields: z
-    .record(z.string().regex(RENDERER_LOG_FIELD_KEY_PATTERN), z.union([text, z.number().finite(), z.boolean(), z.null()]))
+    .record(z.string().regex(RENDERER_LOG_FIELD_KEY_PATTERN), z.union([text, z.number(), z.boolean(), z.null()]))
     .refine((fields) => Object.keys(fields).length <= RENDERER_LOG_MAX_FIELDS)
     .optional(),
 });

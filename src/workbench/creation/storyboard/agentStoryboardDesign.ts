@@ -23,9 +23,9 @@ import { issuesOfZodError, storyboardPlanIssues, type SchemaFieldIssue } from '.
  */
 type StoryboardRejectedReply = { status: 'rejected'; issues: SchemaFieldIssue[] }
 /** 模型给的方案 / 镜头过不了严格解析：同样回「哪个字段、要什么」，不让裸 zod 原文出去。 */
-function rejectionOfZod(error: unknown, prefix = ''): StoryboardRejectedReply | null {
+function rejectionOfZod(error: unknown, prefix = '', input?: unknown): StoryboardRejectedReply | null {
   if (!(error instanceof ZodError)) return null
-  const issues = issuesOfZodError(error.issues as never).map(issue => (prefix ? { ...issue, path: `${prefix}.${issue.path}` } : issue))
+  const issues = issuesOfZodError(error.issues, input).map(issue => (prefix ? { ...issue, path: `${prefix}.${issue.path}` } : issue))
   return issues.length ? { status: 'rejected', issues } : null
 }
 function explainRejection(plan: StoryboardPlan): StoryboardRejectedReply | null {
@@ -103,7 +103,7 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ s
   if (data.initiator !== 'user' && data.initiator !== 'agent') throw new Error('storyboard_initiator_required')
   assertProject(data.projectId as string)
   const parsedPlan = storyboardPlanSchema.safeParse(data.plan)
-  if (!parsedPlan.success) return rejectionOfZod(parsedPlan.error) ?? (() => { throw parsedPlan.error })()
+  if (!parsedPlan.success) return rejectionOfZod(parsedPlan.error, '', data.plan) ?? (() => { throw parsedPlan.error })()
   const plan = parsedPlan.data as StoryboardPlan
   const store = useWorkbenchStore.getState()
   if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')

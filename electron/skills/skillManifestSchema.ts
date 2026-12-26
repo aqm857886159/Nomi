@@ -51,13 +51,12 @@ const skillRequestedCapabilitySchema = z.string().refine(
  * 详见 docs/plan/2026-06-19-skill-playbook-system.md §0.5.b。
  */
 const skillStageModelPrefSchema = z
-  .object({
+  .strictObject({
     /** 能力类别：text / image / video，驱动供应商模态 chip。 */
     kind: skillProviderKindSchema,
     /** @deprecated 兼容已有技能包；无运行时模型家族选择作用。 */
     family: z.string().min(1).optional(),
-  })
-  .strict();
+  });
 type SkillStageModelPref = z.infer<typeof skillStageModelPrefSchema>;
 
 /**

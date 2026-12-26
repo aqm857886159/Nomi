@@ -213,7 +213,7 @@ const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
     durationMin: positiveSeconds, durationSec: seconds, totalSec: seconds, shotIds: z.array(identifier).min(2), shotDurations: z.array(seconds),
   }).refine(p => p.shotIds.length === p.shotDurations.length && p.durationMin <= p.durationMax) }),
   z.object({ kind: z.literal('issue'), issue: z.object({
-    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.union([z.string(), z.number()])),
+    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.string(), z.union([z.string(), z.number()])),
   }).refine(({ code, params }) => {
     if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
     if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;

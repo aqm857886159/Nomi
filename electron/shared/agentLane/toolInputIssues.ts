@@ -11,6 +11,7 @@
 //
 // Zod / pi-schema 只取结构，不引入校验器。渲染层要读它的类型，主进程两种岛
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
+import type { z } from "zod";
 import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
 import { hasCredentialBearingDiagnostic, isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
@@ -211,71 +212,59 @@ function dedupe(issues: readonly ToolInputIssue[]): ToolInputIssue[] {
 
 // ── 来源一：Zod（契约 parse） ─────────────────────────────────────────────
 
-/** Zod v3 issue 的结构子集（只取结构，不 import zod）。 */
-type ZodLikeIssue = Readonly<{
-  code: string;
-  path: readonly (string | number)[];
-  message: string;
-  expected?: unknown;
-  received?: unknown;
-  options?: readonly unknown[];
-  values?: readonly unknown[];
-  keys?: readonly string[];
-  minimum?: unknown;
-  maximum?: unknown;
-  type?: string;
-}>;
-
 /** 一个异常是不是 ZodError（按结构认：跨包、跨岛的 `instanceof` 不可靠）。 */
-export function zodIssuesOfError(error: unknown): readonly ZodLikeIssue[] | undefined {
+export function zodIssuesOfError(error: unknown): readonly z.core.$ZodIssue[] | undefined {
   if (!error || typeof error !== "object") return undefined;
   const candidate = error as { name?: unknown; issues?: unknown };
   if (candidate.name !== "ZodError" || !Array.isArray(candidate.issues)) return undefined;
-  return candidate.issues.filter((item): item is ZodLikeIssue =>
+  return candidate.issues.filter((item): item is z.core.$ZodIssue =>
     Boolean(item && typeof item.code === "string" && Array.isArray(item.path)));
 }
 
-export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown, schema?: unknown): ToolInputIssue[] {
+export function issuesFromZod(zodIssues: readonly z.core.$ZodIssue[], args: unknown, schema?: unknown): ToolInputIssue[] {
   const out: ToolInputIssue[] = [];
-  // 执行期抛出的 ZodError 校验的是契约语义输入，不是模型发来的那份参数——那时手里没有 args，
-  // 「值不在」不能当「缺字段」读，只认 Zod 自己说的 `received: "undefined"`。
+  // Only infer missing fields when the caller owns the original arguments.
   const known = args !== undefined;
   for (const issue of zodIssues) {
-    const path = joinPath(issue.path);
-    const value = known ? valueAt(args, issue.path) : undefined;
+    const segments = issue.path.map(part => typeof part === "symbol" ? String(part) : part);
+    const path = joinPath(segments);
+    const value = known ? valueAt(args, segments) : undefined;
     const received = receivedOf(value);
     switch (issue.code) {
       case "invalid_type":
-        out.push(issue.received === "undefined" || (known && value === undefined && issue.received === undefined)
-          ? { path, kind: "missing", ...(typeof issue.expected === "string" ? { expected: issue.expected } : {}) }
-          : { path, kind: "wrong_type", ...(typeof issue.expected === "string" ? { expected: issue.expected } : {}),
-            ...(typeof issue.received === "string" ? { receivedType: issue.received } : known ? { receivedType: typeNameOf(value) } : {}),
-            ...(received ? { received } : {}) });
+        out.push(known && value === undefined
+          ? { path, kind: "missing", expected: issue.expected }
+          : { path, kind: "wrong_type", expected: issue.expected,
+            ...(known ? { receivedType: typeNameOf(value) } : {}), ...(received ? { received } : {}) });
         break;
       case "invalid_value":
-      case "invalid_enum_value":
-      case "invalid_union_discriminator": {
-        const options = issue.options ?? issue.values;
-        const allowed = Array.isArray(options) ? options.map(String) : [];
+      case "invalid_union": {
+        const options = issue.code === "invalid_value" ? issue.values : "options" in issue ? issue.options : undefined;
+        if (!options?.length) {
+          out.push({ path, kind: "invalid" });
+          break;
+        }
+        const allowed = options.map(String);
+        if (known && value === undefined) {
+          out.push({ path, kind: "missing", allowed });
+          break;
+        }
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         break;
       }
-      case "invalid_literal":
-        out.push({ path, kind: "not_allowed", allowed: [String(issue.expected)], ...(received ? { received } : {}) });
-        break;
       case "unrecognized_keys":
-        for (const key of issue.keys ?? []) out.push(unknownFieldIssue(issue.path, key, schema, args));
+        for (const key of issue.keys ?? []) out.push(unknownFieldIssue(segments, key, schema, args));
         break;
       case "too_small":
-        if (issue.type === "array") out.push({ path, kind: "too_few", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}) });
-        else if (issue.type === "string" && issue.minimum === 1) out.push({ path, kind: "missing", expected: "string" });
-        else if (issue.type === "number" || issue.type === "bigint") out.push({ path, kind: "out_of_range", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}), ...(received ? { received } : {}) });
+        if (issue.origin === "array") out.push({ path, kind: "too_few", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}) });
+        else if (issue.origin === "string" && issue.minimum === 1) out.push({ path, kind: "missing", expected: "string" });
+        else if (issue.origin === "number" || issue.origin === "int" || issue.origin === "bigint") out.push({ path, kind: "out_of_range", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}), ...(received ? { received } : {}) });
         else out.push({ path, kind: "invalid" });
         break;
       case "too_big":
-        if (issue.type === "array") out.push({ path, kind: "too_many", ...(typeof issue.maximum === "number" ? { max: issue.maximum } : {}) });
-        else if (issue.type === "number" || issue.type === "bigint") out.push({ path, kind: "out_of_range", ...(typeof issue.maximum === "number" ? { max: issue.maximum } : {}), ...(received ? { received } : {}) });
+        if (issue.origin === "array") out.push({ path, kind: "too_many", ...(typeof issue.maximum === "number" ? { max: issue.maximum } : {}) });
+        else if (issue.origin === "number" || issue.origin === "int" || issue.origin === "bigint") out.push({ path, kind: "out_of_range", ...(typeof issue.maximum === "number" ? { max: issue.maximum } : {}), ...(received ? { received } : {}) });
         else out.push({ path, kind: "invalid" });
         break;
       default:
@@ -484,6 +473,7 @@ export function renderToolInputIssue(raw: ToolInputIssue): string {
       break;
     case "missing":
       line = `required, but missing${issue.expected ? ` (expected ${issue.expected})` : ""}.`;
+      if (issue.allowed?.length) line += ` Use one of: ${list(issue.allowed)}.`;
       break;
     case "out_of_range":
       line = issue.min !== undefined && issue.max !== undefined ? `must be between ${issue.min} and ${issue.max}${got}.`

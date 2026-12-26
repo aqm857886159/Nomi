@@ -130,7 +130,7 @@ export const projectCategorySchema = z.object({
   iconName: tablerIconNameSchema,
   defaultNodeRenderKind: z.enum(NODE_RENDER_KINDS),
   color: z.string().optional(),
-  order: z.number().finite(),
+  order: z.number(),
   isBuiltin: z.boolean(),
   isHidden: z.boolean().optional(),
 })

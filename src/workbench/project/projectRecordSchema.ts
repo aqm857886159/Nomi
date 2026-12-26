@@ -22,20 +22,20 @@ const workbenchProjectRecordVersionSchema = z
   .union([z.literal(1), z.literal(2)])
   .transform(() => 1 as const)
 
-const workbenchProjectGenerationCanvasPayloadSchema = z.object({
+const workbenchProjectGenerationCanvasPayloadSchema = z.looseObject({
   nodes: z.array(z.unknown()),
   edges: z.array(z.unknown()).default([]),
   selectedNodeIds: z.array(z.string()).default([]),
   groups: z.array(z.unknown()).optional(),
-}).passthrough().transform((value) => value as GenerationCanvasSnapshot)
+}).transform((value) => value as GenerationCanvasSnapshot)
 
 const workbenchProjectSummarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  createdAt: z.number().finite(),
-  updatedAt: z.number().finite(),
-  revision: z.number().int().nonnegative().optional(),
-  savedAt: z.number().finite().optional(),
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  revision: z.int().nonnegative().optional(),
+  savedAt: z.number().optional(),
   thumbStyle: z.string().optional(),
   thumbnail: z.string().optional(),
   thumbnailUrls: z.array(z.string()).optional(),
@@ -44,7 +44,7 @@ const workbenchProjectSummarySchema = z.object({
 })
 
 /** 项目内容里「一项一项独立存」的那几类：某一项不合格只隔离那一项，不连累整份（`projectNormalize.normalizePayloadWithQuarantine`）。 */
-export const pendingAssetDeletionSchema = z.object({ source: z.literal('asset-library').optional(), relativePath: z.string().min(1), failedAttempts: z.number().int().positive().optional() })
+export const pendingAssetDeletionSchema = z.object({ source: z.literal('asset-library').optional(), relativePath: z.string().min(1), failedAttempts: z.int().positive().optional() })
 
 /**
  * 项目内容的**骨架**：结构不对（payload 不是对象、画布 nodes 不是数组、文档集合不是数组…）才整份拒。
@@ -74,7 +74,7 @@ export const workbenchProjectPayloadSkeletonSchema = z.object({
   /** S5-b-1:快照覆盖到事件日志的哪个 seq——hydrate 时重放其后的尾巴(崩溃恢复)。可选,老项目无。 */
   generationCanvasLastSeq: z.number().optional(),
   /** 每篇原稿的分镜设计（唯一持久化 owner）。每一项按 `storyboardDesignSchema` 逐项判。 */
-  storyboardDesignsByDocumentId: z.record(z.unknown()).optional(),
+  storyboardDesignsByDocumentId: z.record(z.string(), z.unknown()).optional(),
   editingPanelLayout: z.unknown().optional(),
   categoryViewports: z.unknown().optional(),
   /** 删掉的版本还没真删的文件（撤销窗口内 / App 直接退出时来不及删的）；打开项目时清扫。 */
@@ -83,8 +83,8 @@ export const workbenchProjectPayloadSkeletonSchema = z.object({
 
 export const workbenchProjectRecordSchema = workbenchProjectSummarySchema.extend({
   version: workbenchProjectRecordVersionSchema,
-  immutableProjectUuid: z.string().uuid().optional(),
-  projectGeneration: z.number().int().positive().optional(),
+  immutableProjectUuid: z.guid().optional(),
+  projectGeneration: z.int().positive().optional(),
   payload: workbenchProjectPayloadSkeletonSchema,
 })
 

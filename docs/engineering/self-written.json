@@ -7782,7 +7782,7 @@
     },
     {
       "id": "mcp-domain-glue",
-      "capability": "MCP 接入的 Nomi 领域与宿主配置胶合（15 路径：取消操作投影、被动目录唯一主人、技能/产物资源映射、Zod v3 传输投影、本机回环端点与桌面启停、外部宿主配置迁移/原子写盘/实连探针与自定义客户端注册）",
+      "capability": "MCP 接入的 Nomi 领域与宿主配置胶合（15 路径：取消操作投影、被动目录唯一主人、技能/产物资源映射、Zod 4 传输投影、本机回环端点与桌面启停、外部宿主配置迁移/原子写盘/实连探针与自定义客户端注册）",
       "status": "justified",
       "paths": [
         "electron/capabilityCore/mcpInputValidationDetails.ts",
@@ -7819,8 +7819,8 @@
           "source": "https://github.com/moxystudio/node-proper-lockfile#compromised"
         }
       ],
-      "whyNotIntegrated": "领域约束：本条 15 个文件不含手写 JSON-RPC 分帧或传输协议（零 jsonrpc: '2.0' 字面量），全部是 Nomi 独有领域与桌面宿主接入胶合。其中 14 个从原 mcp-protocol 21 路径中拆出，另增 mcpCancellation.ts，按共享的不可逆取消契约投影 MCP 工具。（1）mcpPassiveDiscovery.ts 是概念 mcp.passive-discovery 的唯一主人（握手选项、四个列表、静态面板与被动帧判定）；（2）mcpProtocolResources.ts 把 Nomi 技能库与 nomi://project/... 产物映射到 SDK Server；（3）mcpInputValidationDetails.ts 把与 pi 共用的 ToolInputIssue 投影为 MCP 字段明细，移除 vendor+modelKey 与 undoToken 后仅在报错时通过 nearest 指向 model 或 changeId，不在 tools/list 保留旧字段；（4）mcpTransportSchemaFromZod.ts 把 Zod v3 契约压平为模型兼容 JSON Schema 超集（SDK 只认 Zod v4）；（5）mcpHttpDesktop.ts / mcpHttpEndpoint.ts / mcpHttpListenState.ts 管桌面回环端点生命周期、PID 存活防凭据外泄与端口冲突状态；（6）mcpConfig.ts / mcpCustomProfiles.ts / mcpHostEntries.ts / mcpHostMigration.ts / hostConfigWrite.ts 管各外部宿主 JSON/TOML 配置所有权分类、用户同意后迁移回滚与复用 productionRunLock 的同步原子写盘；（7）mcpVerify.ts / mcpVerifyHttp.ts 已直接调用官方 @modelcontextprotocol/client 做实连探针。2026-12-20 MCP 工具输出契约与注解齐平：mcpTransportSchemaFromZod.ts（+15）从 Zod 派生 outputSchema，mcpInputValidationDetails.ts（+5）共用输入与输出校验器缓存，mcpPassiveDiscovery.ts（+1）统一投影工具输出与 idempotentHint 注解，领域胶合净增 21 行。",
-      "revisitWhen": "2026-12-20 G1 接入指引（docs/fixes/2026-12-20-mcp-onboarding-proof.root-cause.json）：mcpConfig.ts 净增 +38 行（+47/-9）仅补齐通用条目独立签名身份（GENERIC_MCP_CLIENT，避免未签名条目握手 -32001）与 4 个按目标客户端独立签名的手动安装命令/深链构造器（claude mcp add / codex mcp add / cursor:// / vscode:mcp/install），属 Nomi 领域接入配置胶合而非新协议层；各宿主提供第三方应用注册/迁移 MCP 服务的官方 API、或 Nomi 整体升级 Zod v4 并改用 SDK 原生 schema 转换时，删掉对应的胶合模块"
+      "whyNotIntegrated": "领域约束：本条 15 个文件不含手写 JSON-RPC 分帧或传输协议（零 jsonrpc: '2.0' 字面量），全部是 Nomi 独有领域与桌面宿主接入胶合。其中 14 个从原 mcp-protocol 21 路径中拆出，另增 mcpCancellation.ts，按共享的不可逆取消契约投影 MCP 工具。（1）mcpPassiveDiscovery.ts 是概念 mcp.passive-discovery 的唯一主人（握手选项、四个列表、静态面板与被动帧判定）；（2）mcpProtocolResources.ts 把 Nomi 技能库与 nomi://project/... 产物映射到 SDK Server；（3）mcpInputValidationDetails.ts 把与 pi 共用的 ToolInputIssue 投影为 MCP 字段明细，移除 vendor+modelKey 与 undoToken 后仅在报错时通过 nearest 指向 model 或 changeId，不在 tools/list 保留旧字段；（4）mcpTransportSchemaFromZod.ts 基于 Zod 4 原生导出输入与输出 JSON Schema，为聚合工具发布属性并集与必填交集，执行时按原分支校验；（5）mcpHttpDesktop.ts / mcpHttpEndpoint.ts / mcpHttpListenState.ts 管桌面回环端点生命周期、PID 存活防凭据外泄与端口冲突状态；（6）mcpConfig.ts / mcpCustomProfiles.ts / mcpHostEntries.ts / mcpHostMigration.ts / hostConfigWrite.ts 管各外部宿主 JSON/TOML 配置所有权分类、用户同意后迁移回滚与复用 productionRunLock 的同步原子写盘；（7）mcpVerify.ts / mcpVerifyHttp.ts 已直接调用官方 @modelcontextprotocol/client 做实连探针。2026-12-20 MCP 工具输出契约与注解齐平：mcpTransportSchemaFromZod.ts（+15）从 Zod 派生 outputSchema，mcpInputValidationDetails.ts（+5）共用输入与输出校验器缓存，mcpPassiveDiscovery.ts（+1）统一投影工具输出与 idempotentHint 注解，领域胶合净增 21 行。",
+      "revisitWhen": "2026-12-20 G1 接入指引（docs/fixes/2026-12-20-mcp-onboarding-proof.root-cause.json）：mcpConfig.ts 净增 +38 行（+47/-9）仅补齐通用条目独立签名身份（GENERIC_MCP_CLIENT，避免未签名条目握手 -32001）与 4 个按目标客户端独立签名的手动安装命令/深链构造器（claude mcp add / codex mcp add / cursor:// / vscode:mcp/install），属 Nomi 领域接入配置胶合而非新协议层；各宿主提供第三方应用注册/迁移 MCP 服务的官方 API、或 SDK 能直接为聚合工具投影属性并集与必填交集时，删掉对应的胶合模块"
     },
     {
       "id": "network-stack",

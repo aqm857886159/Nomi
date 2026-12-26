@@ -23,11 +23,11 @@ const tool = <T extends TimelineToolName, S extends z.ZodTypeAny>(name: T, { toO
   name, ...row, stepsOf: (args: unknown) => toOperations(row.schema.parse(args), (operation, ...from) => ({ operation, from })),
 });
 
-const object = <F extends z.ZodRawShape>(fields: F) => z.object(fields).strict();
-const list = <I extends z.ZodTypeAny>(item: I, most: number) => z.array(item).min(1).max(most).describe("In order");
+const object = <F extends z.ZodRawShape>(fields: F) => z.strictObject(fields);
+const list = <I extends z.ZodType>(item: I, most: number) => z.array(item).min(1).max(most).describe("In order");
 /** 换一句说明，写在最里层：发给模型前的检查认那一层，外层再写一句就是两句只发得出去一句。 */
-const says = <Z extends z.ZodTypeAny>(field: Z, text: string): Z =>
-  (field instanceof z.ZodOptional ? field.unwrap().describe(text).optional() : field.describe(text)) as Z;
+const says = <Z extends z.ZodType>(field: Z, text: string): Z =>
+  (field instanceof z.ZodOptional ? (field.unwrap() as z.ZodType).describe(text).optional() : field.describe(text)) as Z;
 const fromCanvas = ["model-authored", "from-read:look_at_canvas.id"] as const;
 const fromTimeline = ["model-authored", "from-read:read_timeline.pictures"] as const;
 

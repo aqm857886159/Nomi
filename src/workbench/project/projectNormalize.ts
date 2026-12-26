@@ -21,7 +21,7 @@ import {
 import { normalizeCategories, projectCategorySchema } from './projectCategories'
 import { editingPanelLayoutSchema } from '../preview/panelLayout'
 import { isPreviewAspectRatio } from '../preview/previewAspectRatios'
-import { issuesOfZodError, storyboardDesignSchema, type SchemaFieldIssue } from '../creation/storyboard/storyboardDesignSchema'
+import { issueLeaves, issuesOfZodError, storyboardDesignSchema, type SchemaFieldIssue } from '../creation/storyboard/storyboardDesignSchema'
 import { storyboardDraftPlanSchema } from '../generationCanvas/agent/storyboardPlanSchema'
 import { renumberStoryboardShots } from '../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import i18n from '../../i18n'
@@ -86,13 +86,9 @@ function normalizeLegacyRecord(input: unknown): WorkbenchProjectRecordLegacy | n
 }
 
 // z.record 的键来自用户数据，不能进入诊断包；只记录 schema 字段和数组序号，不记录值/原文。
-type SchemaIssue = { path: PropertyKey[]; unionErrors?: readonly { issues: readonly SchemaIssue[] }[] }
-function issueFieldPaths(issues: readonly SchemaIssue[]): string {
+function issueFieldPaths(issues: readonly z.core.$ZodIssue[]): string {
   const records = new Set(['storyboardDesignsByDocumentId', 'params', 'referenceBindings', 'continuity'])
-  const leaves = (items: readonly SchemaIssue[]): readonly SchemaIssue[] => items.flatMap(issue =>
-    issue.unionErrors ? issue.unionErrors.flatMap(branch => leaves(branch.issues)) : [issue],
-  )
-  return leaves(issues).slice(0, 8).map(({ path }) => path.map((part, index) =>
+  return issueLeaves(issues).slice(0, 8).map(({ path }) => path.map((part, index) =>
     index > 0 && records.has(String(path[index - 1])) ? '*' : String(part),
   ).join('.') || '(root)').join('; ')
 }
@@ -197,7 +193,7 @@ function projectPreference<T>(
   // 分类 id 是用户数据，不写进隔离日志。
   const issues = issuesOfZodError(one.error.issues.map(issue => ({
     ...issue, path: container === 'categoryViewports' && issue.path.length ? ['*', ...issue.path.slice(1)] : issue.path,
-  })) as never)
+  })) as never, raw)
   quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion: previous.success })
   return previous.success ? previous.data : undefined
 }
@@ -238,7 +234,7 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
         const one = storyboardDesignSchema.safeParse(item)
         if (one.success) { kept.push(one.data as StoryboardDesign); continue }
         const previous = previousDesignOf(options.previous, documentId, asRecord(item)?.id)
-        quarantine('storyboardDesign', item, issuesOfZodError(one.error.issues as never), Boolean(previous))
+        quarantine('storyboardDesign', item, issuesOfZodError(one.error.issues, item), Boolean(previous))
         if (previous) kept.push(previous)
       }
       designsByDocument[documentId] = kept
@@ -246,12 +242,12 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
   }
   const categories = skeleton.categories === undefined ? undefined : skeleton.categories.filter((item) => {
     const one = projectCategorySchema.safeParse(item)
-    if (!one.success) quarantine('category', item, issuesOfZodError(one.error.issues as never))
+    if (!one.success) quarantine('category', item, issuesOfZodError(one.error.issues, item))
     return one.success
   })
   const pendingAssetDeletions = skeleton.pendingAssetDeletions?.filter((item) => {
     const one = pendingAssetDeletionSchema.safeParse(item)
-    if (!one.success) quarantine('pendingAssetDeletion', item, issuesOfZodError(one.error.issues as never))
+    if (!one.success) quarantine('pendingAssetDeletion', item, issuesOfZodError(one.error.issues, item))
     return one.success
   }) as WorkbenchProjectPayload['pendingAssetDeletions']
   const payload = {
@@ -302,7 +298,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): { payload: Work
         // 迁移读不动一份旧方案时，用户失去的是整份分镜——那件事不许静默发生。schema 这一侧
         // 已经回到「剥离未知键」（见 storyboardDraftPlanSchema 头注释），所以走到这里只剩真正残缺的
         // 记录；至少把是谁、缺哪个字段留在控制台，别让它变成「打开项目分镜就没了」的谜。
-        const reportUnreadablePlan = (_documentId: string, issues: readonly { path: PropertyKey[] }[]): void => {
+        const reportUnreadablePlan = (_documentId: string, issues: readonly z.core.$ZodIssue[]): void => {
           logRendererWarn('storyboard-plan-migration-skipped', { issues: issueFieldPaths(issues) })
         }
         const legacyEntries = legacyMap

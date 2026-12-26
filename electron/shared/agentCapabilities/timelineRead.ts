@@ -10,17 +10,16 @@ export { timelineOperationRequirements, timelineOperationSchema } from "../timel
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
-const nonNegativeFrameSchema = z.number().int().safe().nonnegative();
-const positiveFrameSchema = z.number().int().safe().positive();
+const nonNegativeFrameSchema = z.int().nonnegative();
+const positiveFrameSchema = z.int().positive();
 
 export const timelineEditPlanSchema = z
-  .object({
+  .strictObject({
     planId: canonicalIdSchema.max(120),
     baseRevision: revisionSchema,
     summary: canonicalIdSchema.max(500),
     operations: z.array(timelineOperationSchema).min(1).max(128).describe("Ordered edits"),
-  })
-  .strict();
+  });
 
 export const timelineEditPlanModelSchema = timelineEditPlanSchema;
 
@@ -34,10 +33,9 @@ const timelineRangeFields = {
   endFrame: positiveFrameSchema,
 } as const;
 const timelineRangeSchema = z
-  .object(timelineRangeFields)
-  .strict()
+  .strictObject(timelineRangeFields)
   .refine((value) => value.endFrame > value.startFrame, {
-    message: "endFrame must be greater than startFrame",
+    error: "endFrame must be greater than startFrame",
   });
 
 /**
@@ -56,42 +54,41 @@ export function rangeRefinement(startField: string, endField: string) {
     if (start === undefined && end === undefined) return;
     if (start === undefined || end === undefined) {
       context.addIssue({
-        code: z.ZodIssueCode.custom, path: [start === undefined ? startField : endField],
+        code: "custom", path: [start === undefined ? startField : endField],
         message: `give both ${startField} and ${endField}, or neither`,
       });
       return;
     }
     if (end <= start) {
-      context.addIssue({ code: z.ZodIssueCode.custom, path: [endField], message: `${endField} must be greater than ${startField}` });
+      context.addIssue({ code: "custom", path: [endField], message: `${endField} must be greater than ${startField}` });
     }
   };
 }
 const optionalRangeFields = {
-  startFrame: z.number().int().min(0).optional().describe("Inclusive."),
-  endFrame: z.number().int().min(1).optional().describe("Exclusive."),
+  startFrame: z.int().min(0).optional().describe("Inclusive."),
+  endFrame: z.int().min(1).optional().describe("Exclusive."),
 };
 const wholeOrRange = rangeRefinement("startFrame", "endFrame");
 /** 读时间轴和看成片同一套参数：两个都给就是那一截，都不给就是整条。 */
-export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRefine(wholeOrRange);
+export const timelineRangeArgs = z.strictObject(optionalRangeFields).superRefine(wholeOrRange);
 /** `read_timeline` 参数：可选范围（成对）或全量翻页 `offset`（不和范围混用）。 */
 export const readTimelineArgs = z
-  .object({
+  .strictObject({
     ...optionalRangeFields,
-    offset: z.number().int().min(0).optional().describe("Next page offset."),
+    offset: z.int().min(0).optional().describe("Next page offset."),
   })
-  .strict()
   .superRefine((value, context) => {
     wholeOrRange(value, context);
     if (value.offset !== undefined && !Number.isSafeInteger(value.offset)) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["offset"],
         message: "offset must be a safe integer",
       });
     }
     if (value.offset !== undefined && (value.startFrame !== undefined || value.endFrame !== undefined)) {
       context.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["offset"],
         message: "offset applies to whole-timeline reads; omit startFrame and endFrame",
       });
@@ -103,19 +100,19 @@ const previewFacts = {
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
   aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
-  fps: z.number().finite().positive(),
+  fps: z.number().positive(),
   /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
   startFrame: nonNegativeFrameSchema,
   endFrame: nonNegativeFrameSchema,
   /** 这一截里量过几条字幕的位置；出画的在 `findings` 里。 */
   captionsChecked: nonNegativeFrameSchema,
   /** `time` 是同一截的几分几秒：创作者问的、听的都是第几秒，不让模型自己换算。 */
-  findings: z.array(filmFindingSchema.extend({ time: z.string().min(1) }).strict()),
+  findings: z.array(filmFindingSchema.extend({ time: z.string().min(1) })),
   findingsOmitted: nonNegativeFrameSchema,
   unfinished: z.string().min(1).optional(),
 };
-export const previewMetadataSchema = z.object({ ...previewFacts, picture: filmPictureSchema }).strict();
-export const previewResultSchema = z.object({ ...previewFacts, picture: drawnPictureSchema }).strict();
+export const previewMetadataSchema = z.strictObject({ ...previewFacts, picture: filmPictureSchema });
+export const previewResultSchema = z.strictObject({ ...previewFacts, picture: drawnPictureSchema });
 
 /** 图单独给，其余原样给。收不了图的模型照样拿到逐段结果，并且看得出这次没给图。 */
 export function splitPreview({ picture: drawn, ...facts }: z.infer<typeof previewResultSchema>, modelSees = true) {
@@ -132,15 +129,14 @@ export function answersPreview(input: TimelineReadInput, result: { startFrame: n
   return result.endFrame <= endFrame && (result.startFrame === startFrame || result.endFrame <= startFrame);
 }
 
-const readTimelineInputSchema = z.object({
+const readTimelineInputSchema = z.strictObject({
   operation: z.literal("read_timeline"),
   offset: nonNegativeFrameSchema.optional(),
-}).strict();
+});
 const inspectTimelineRangeInputSchema = z
-  .object({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
-  .strict()
+  .strictObject({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
   .refine((value) => value.endFrame > value.startFrame, {
-    message: "endFrame must be greater than startFrame",
+    error: "endFrame must be greater than startFrame",
   });
 const proposeEditPlanInputSchema = timelineEditPlanSchema.extend({
   operation: z.literal("propose_edit_plan"),
@@ -156,45 +152,41 @@ export type TimelineEditPlanInput = z.infer<typeof timelineEditPlanSchema>;
 export type TimelineReadInput = z.infer<typeof timelineReadSemanticInputSchema>;
 
 const timelineDiagnosticSchema = z
-  .object({
+  .strictObject({
     code: canonicalIdSchema.max(120),
     severity: z.enum(["error", "warning"]),
     path: z.string().max(500),
     message: z.string().max(1_000),
-    operationIndex: z.number().int().safe().nonnegative().optional(),
-  })
-  .strict();
+    operationIndex: z.int().nonnegative().optional(),
+  });
 
 const timelineDiffEntrySchema = z
-  .object({
+  .strictObject({
     path: z.string().max(500),
     change: z.enum(["added", "removed", "changed"]),
-  })
-  .strict();
+  });
 
 export const TIMELINE_DIFF_ENTRY_LIMIT = 4_096;
 
 export const timelineDiffResultSchema = z
-  .object({
+  .strictObject({
     changed: z.boolean(),
-    totalEntryCount: z.number().int().safe().nonnegative(),
+    totalEntryCount: z.int().nonnegative(),
     truncated: z.boolean(),
     entries: z.array(timelineDiffEntrySchema).max(TIMELINE_DIFF_ENTRY_LIMIT),
-  })
-  .strict();
+  });
 
 const sourceWindowSchema = z
-  .object({ startFrame: nonNegativeFrameSchema, endFrame: nonNegativeFrameSchema })
-  .strict()
+  .strictObject({ startFrame: nonNegativeFrameSchema, endFrame: nonNegativeFrameSchema })
   .nullable();
-const projectedClipAudioSchema = z.object({
-  gainDb: z.number().finite(),
+const projectedClipAudioSchema = z.strictObject({
+  gainDb: z.number(),
   muted: z.boolean(),
   fadeInFrames: nonNegativeFrameSchema,
   fadeOutFrames: nonNegativeFrameSchema,
-}).strict();
+});
 const projectedClipSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     type: z.enum(["image", "video", "audio"]),
     sourceNodeId: canonicalIdSchema,
@@ -207,10 +199,9 @@ const projectedClipSchema = z
     framing: framingSchema.optional(),
     text: z.string().optional(),
     sourceAvailable: z.boolean(),
-  })
-  .strict();
+  });
 const projectedTextClipSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
@@ -218,16 +209,14 @@ const projectedTextClipSchema = z
     ...textLayoutSchema.partial().shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
-  })
-  .strict();
+  });
 const projectedTransitionSchema = z
-  .object({
+  .strictObject({
     fromClipId: canonicalIdSchema,
     toClipId: canonicalIdSchema,
     type: z.enum(TRANSITION_TYPES),
-    durationFrames: z.number().int().safe().positive().optional(),
-  })
-  .strict();
+    durationFrames: z.int().positive().optional(),
+  });
 /** 给模型看的只有画面、声音、文字三列，各按先后排。没有轨道编号和轨道名：写操作里也没有地方填。 */
 const projectedContents = {
   pictures: z.array(projectedClipSchema),
@@ -236,8 +225,8 @@ const projectedContents = {
 } as const;
 const projectedTimelineFields = {
   revision: revisionSchema,
-  fps: z.number().finite().positive(),
-  scale: z.number().finite().positive(),
+  fps: z.number().positive(),
+  scale: z.number().positive(),
   playheadFrame: nonNegativeFrameSchema,
   durationFrames: nonNegativeFrameSchema,
   valid: z.boolean(),
@@ -246,27 +235,26 @@ const projectedTimelineFields = {
   transitions: z.array(projectedTransitionSchema),
 } as const;
 
-const projectedTimelineSchema = z.object(projectedTimelineFields).strict();
+const projectedTimelineSchema = z.strictObject(projectedTimelineFields);
 
 export const timelineReadResultSchema = z.discriminatedUnion("operation", [
   previewResultSchema,
-  z.object({
+  z.strictObject({
     operation: z.literal("read_timeline"),
     ...projectedTimelineFields,
     remainingCount: nonNegativeFrameSchema.optional(),
     nextOffset: nonNegativeFrameSchema.optional(),
-  }).strict(),
+  }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("inspect_timeline_range"),
       revision: revisionSchema,
       startFrame: nonNegativeFrameSchema,
       endFrame: nonNegativeFrameSchema,
       ...projectedContents,
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("propose_edit_plan"),
       planId: canonicalIdSchema.max(120),
       summary: canonicalIdSchema.max(500),
@@ -274,12 +262,11 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
       validateOnly: z.literal(true),
       baseRevision: revisionSchema,
       revision: revisionSchema,
-      appliedOperationCount: z.number().int().safe().nonnegative(),
+      appliedOperationCount: z.int().nonnegative(),
       diagnostics: z.array(timelineDiagnosticSchema),
       diff: timelineDiffResultSchema,
       preview: projectedTimelineSchema.optional(),
-    })
-    .strict(),
+    }),
 ]);
 
 export type TimelineReadResult = z.infer<typeof timelineReadResultSchema>;
@@ -300,11 +287,11 @@ export const TIMELINE_READ_ALIASES = Object.freeze({
   proposePlan: "propose_edit_plan",
 });
 
-const readTimelinePiInputSchema = z.object({
+const readTimelinePiInputSchema = z.strictObject({
   offset: nonNegativeFrameSchema.optional(),
-}).strict();
+});
 
-export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function timelineReadPiInputSchemaForAlias(alias: string) {
   switch (alias) {
     case TIMELINE_READ_ALIASES.preview:
       return timelineRangeArgs;

@@ -33,10 +33,11 @@ describe("做不成时叫模型怎么办", () => {
 
   it("点到的字段，会触发它的那种操作真的有，会用到它的每个工具也填得了", () => {
     const fieldsOf = (schema: unknown, out = new Set<string>()): Set<string> => {
-      const node = schema as { _def?: { schema?: unknown; type?: unknown; innerType?: unknown; options?: unknown[] }; shape?: Record<string, unknown> } | undefined;
-      if (!node?._def) return out;
+      const node = schema as { _zod?: { def?: { innerType?: unknown; element?: unknown; options?: unknown[]; in?: unknown } }; shape?: Record<string, unknown> } | undefined;
+      if (!node?._zod?.def) return out;
       for (const [name, field] of Object.entries(node.shape ?? {})) { out.add(name); fieldsOf(field, out); }
-      for (const inner of [node._def.schema, node._def.innerType, node._def.type, ...(node._def.options ?? [])]) fieldsOf(inner, out);
+      const def = node._zod.def;
+      for (const inner of [def.innerType, def.element, def.in, ...(def.options ?? [])]) fieldsOf(inner, out);
       return out;
     };
     const cannot: string[] = [];

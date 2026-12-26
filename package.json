@@ -313,8 +313,7 @@
     "undici": "6.19.8",
     "ws": "8.23.3",
     "xlsx": "^0.18.5",
-    "zod": "^3.25.76",
-    "zod-to-json-schema": "3.25.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

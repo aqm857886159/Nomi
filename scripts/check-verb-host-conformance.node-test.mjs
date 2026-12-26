@@ -35,8 +35,8 @@ const MUTATIONS = [
   ]],
   ['B 类 · 宿主重新硬要模型拿不到的 contentHash / version', [
     ['electron/shared/agentCapabilities/generationPlanSchemas.ts',
-      '  contentHash: z.string().trim().min(1).optional(),\n  version: z.number().int().min(1).optional(),',
-      '  contentHash: z.string().trim().min(1),\n  version: z.number().int().min(1),'],
+      '  contentHash: z.string().trim().min(1).optional(),\n  version: z.int().min(1).optional(),',
+      '  contentHash: z.string().trim().min(1),\n  version: z.int().min(1),'],
   ]],
   ['B 类 · 共享默认值搬回单个执行器（只修一个面）', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
@@ -62,8 +62,8 @@ const MUTATIONS = [
   // 对照表删掉了，这条轴没有：R1 只保证「宿主要的，动词告诉过模型」，保证不了「模型拿得到那个值」。
   // 三条都打在**真实声明**上：装配期抛 → 门岗导入它就炸 → 红。
   ['来源 · 动词加了字段却没说清模型从哪拿到它', [
-    ['electron/shared/agentCapabilities/verbs/writeVerbs.ts', "export const addShotsSchema = z.object({",
-      "export const addShotsSchema = z.object({\n  cameraLens: text.optional().describe(\"Lens note.\"),"],
+    ['electron/shared/agentCapabilities/verbs/writeVerbs.ts', "export const addShotsSchema = z.strictObject({",
+      "export const addShotsSchema = z.strictObject({\n  cameraLens: text.optional().describe(\"Lens note.\"),"],
   ]],
   ['来源 · 声明成来自一个不返回这个字段的读动词（模型连拿到的机会都没有）', [
     ['electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts', "\"from-read:look_at_media.assetId\", \"host-resolved\"] as const;",
@@ -72,9 +72,9 @@ const MUTATIONS = [
   ['来源 · 指向一个返回形状根本没声明的动词，且没具名登记', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
       '    outputSchema: z.union([\n'
-        + '      z.object({ models: z.array(laneModelRow) }).strict(),\n'
-        + '      z.object({ model: laneModelDetail.nullable(), resolvedFrom: z.string().optional(), errorCode: z.string().optional(),\n'
-        + '        error: z.string().optional(), candidates: z.array(z.string()).optional(), recoveryActions: z.array(z.string()).optional() }).strict(),\n'
+        + '      z.strictObject({ models: z.array(laneModelRow) }),\n'
+        + '      z.strictObject({ model: laneModelDetail.nullable(), resolvedFrom: z.string().optional(), errorCode: z.string().optional(),\n'
+        + '        error: z.string().optional(), candidates: z.array(z.string()).optional(), recoveryActions: z.array(z.string()).optional() }),\n'
         + '    ]),\n',
       ''],
   ]],

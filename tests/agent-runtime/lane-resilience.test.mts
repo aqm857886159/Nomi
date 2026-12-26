@@ -579,7 +579,7 @@ function stallingTool(name: string, timeoutMs: number, body: () => Promise<void>
     promptSnippet: 'run a host-controlled body.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => { await body(); return { ok: true, text: 'done' }; });
 }
@@ -681,7 +681,7 @@ test('a billable tool may not claim a long budget — it must submit and return 
     promptSnippet: 'run a paid generation.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'spend',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS + 1 },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => ({ ok: true, text: 'done' }));
 
@@ -810,7 +810,7 @@ test('the same tool failing three times in a row is told to change route; callin
     promptSnippet: 'always fail.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => ({
     ok: false,
@@ -850,7 +850,7 @@ test('the streak is cleared by the next user message, so the tool runs again in 
     promptSnippet: 'always fail.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => {
     attempt += 1;
@@ -892,7 +892,7 @@ test('换码不算进展 · identical args with different failure codes still st
     promptSnippet: 'fail differently each time.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => {
     attempt += 1;

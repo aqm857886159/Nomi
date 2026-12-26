@@ -35,10 +35,10 @@ const prompt = z.string().min(1).max(8_000);
 const planId = text.max(160);
 const newPlan = planId.optional().describe("Plan to add to, or \"new\" for a separate one; default this request's plan");
 const media = z.enum(["image", "video"]);
-const option = z.object({
+const option = z.strictObject({
   name: text.describe("As list_models prints it"),
   value: z.string().describe("As text"),
-}).strict();
+});
 export const shotModelSettings = {
   model: text.optional().describe("Full model name; default the user's own"),
   variantId: text.optional().describe("From list_models"),
@@ -46,13 +46,13 @@ export const shotModelSettings = {
   aspectRatio: text.optional().describe("Such as 16:9, or auto"),
   options: z.array(option).optional().describe("Other settings of the model, such as resolution"),
 };
-const cardDetails = z.object({
+const cardDetails = z.strictObject({
   staticFeatures: z.string().optional().describe("Looks that never change"),
   dynamicFeatures: z.string().optional().describe("Clothes and state"),
   variants: names.optional().describe("Other looks"),
   carrier: z.enum(["visual", "text"]).optional().describe("A picture, or words only"),
   scope: z.enum(["all", "selective"]).optional().describe("Every shot, or only shots naming it"),
-}).strict();
+});
 const references = names.max(30).optional().describe("Asset ids from look_at_media");
 const shotFields = {
   title: title.optional().describe("Short, in the user's language"),
@@ -63,25 +63,25 @@ const shotFields = {
   firstFramePrompt: prompt.optional().describe("Make this still first, then animate it"),
   sceneId: text.optional().describe("Same for shots of one scene"),
 };
-export const addShotsSchema = z.object({
-  shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
+export const addShotsSchema = z.strictObject({
+  shots: z.array(z.strictObject(shotFields)).min(1).max(40).describe("In story order"),
   media: media.describe("Stills or clips"),
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
   operationId: newPlan,
-}).strict();
-export const addAnchorsSchema = z.object({
-  anchors: z.array(z.object({
+});
+export const addAnchorsSchema = z.strictObject({
+  anchors: z.array(z.strictObject({
     kind: z.enum(["character", "scene", "prop", "style"]).describe("What it is"),
     title: title.describe("Name in the story"),
     prompt: prompt.describe("Plain look, no action"),
     ...cardDetails.shape, references,
-  }).strict()).min(1).max(40).describe("Cards"),
+  })).min(1).max(40).describe("Cards"),
   ...shotModelSettings, operationId: newPlan,
-}).strict();
-export const updateShotsSchema = z.object({
-  items: z.array(z.object({
+});
+export const updateShotsSchema = z.strictObject({
+  items: z.array(z.strictObject({
     shotId: text.describe("Shot, card or canvas node id"),
     title: title.optional().describe("New title"),
     prompt: prompt.optional().describe("Whole new prompt"),
@@ -95,9 +95,9 @@ export const updateShotsSchema = z.object({
     ...shotModelSettings,
     card: cardDetails.optional().describe("Only for cards"),
     reset: names.optional().describe("Fields or settings"),
-  }).strict()).min(1).max(40).describe("One per shot"),
+  })).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan the ids belong to; not needed for node ids"),
-}).strict();
+});
 
 /**
  * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `add_shots`。
@@ -153,10 +153,10 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "content is the exact text; where is cursor, selection or end.",
     },
     promptGuidelines: ["Write finished prose. Never send a diff, summary or plan."],
-    schema: z.object({
+    schema: z.strictObject({
       content: z.string().min(1).describe("Exact prose or Markdown. No diffs or summaries."),
       where: z.enum(["cursor", "selection", "end"]).describe("cursor inserts, selection replaces, end appends."),
-    }).strict(),
+    }),
     examples: [{ when: "Append a closing line:", arguments: { content: "The rain had not stopped for three days.", where: "end" } }],
     mcpTransportFields: DOCUMENT_ID_TRANSPORT_FIELD,
     prepareArguments: prepareWriteScriptArguments,
@@ -229,25 +229,25 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
     },
     promptGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
-    schema: z.object({
-      links: z.array(z.object({
+    schema: z.strictObject({
+      links: z.array(z.strictObject({
         fromId: z.string().trim().min(1).describe("Source node id."),
         toId: z.string().trim().min(1).describe("Target node id."),
         role: plannedEdgeSchema.shape.mode,
-      }).strict()).max(48).optional().describe("Reference links between existing nodes."),
+      })).max(48).optional().describe("Reference links between existing nodes."),
       tidy: z.boolean().optional().describe("Re-lay out the canvas."),
       categoryId: z.string().trim().min(1).optional().describe("With tidy: only this canvas category."),
-    }).strict().superRefine((value, context) => {
+    }).superRefine((value, context) => {
       // 两个分支**互斥**：给了 links 就是连边，给了 tidy 就是重排。都不给的那次过去会在翻译层抛一个
       // 裸 Error（模型收到的不是一条说得清的拒绝）；两个都给时 tidy 被静默忽略。约束写在声明上，
       // 模型在调用发出之前就被告知（R17：防线建在最早能拦住的那层）。
       const connects = (value.links?.length ?? 0) > 0;
       const tidies = value.tidy === true;
       if (connects === tidies) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["links"], message: "give exactly one of links (to connect nodes) or tidy: true (to re-lay out)" });
+        context.addIssue({ code: "custom", path: ["links"], message: "give exactly one of links (to connect nodes) or tidy: true (to re-lay out)" });
       }
       if (value.categoryId !== undefined && !tidies) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["categoryId"], message: "categoryId only narrows tidy: true" });
+        context.addIssue({ code: "custom", path: ["categoryId"], message: "categoryId only narrows tidy: true" });
       }
     }),
     examples: [{ when: "Use the character sheet as a reference for a shot:", arguments: { links: [{ fromId: "node-char", toId: "node-shot-2", role: "character_ref" }] } }],
@@ -265,11 +265,11 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "fileType, title and content; the content is the whole file.",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("Which kind of file the content is."),
       title: z.string().trim().min(1).max(120).describe("Node title in the user's language."),
       content: z.string().min(1).describe("The whole artifact content."),
-    }).strict(),
+    }),
     examples: [{ when: "A shot comparison table:", arguments: { fileType: "table", title: "Shot comparison", content: "| Shot | Content |\n|---|---|\n| 1 | Opening |" } }],
     prepareArguments: rejectGeneratingNodes("make_artifact", modelArgumentTolerance({ fieldAliases: { content: ["text", "body"] } })),
     semanticInputOf: (args) => canvasWriteInputOf("make_artifact", args),
@@ -285,11 +285,11 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       nodeId: z.string().trim().min(1).describe("Text node id (look_at_canvas)."),
       text: z.string().min(1).max(20_000).describe("Exact body; newlines become paragraphs."),
       mode: z.enum(["replace", "append"]).optional().describe("replace (default) or append."),
-    }).strict(),
+    }),
     examples: [{ when: "Rewrite a style note:", arguments: { nodeId: "node-text-1", text: "Warm film grain, soft backlight." } }],
     prepareArguments: modelArgumentTolerance({ fieldAliases: { text: ["content", "body"] } }),
     semanticInputOf: (args) => canvasWriteInputOf("write_node_text", args),

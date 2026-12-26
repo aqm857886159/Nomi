@@ -44,15 +44,15 @@ const providerNameField = z.string().trim().min(1).max(240)
  * 另一份不会红，而模型读的是前者、运行时判的是后者。
  */
 export const MODEL_SETUP_ACTION_FIELDS = {
-  connect_provider: z.object({
+  connect_provider: z.strictObject({
     name: providerNameField.optional(),
     vendorKey: vendorKeyField.optional(),
     docs: z.string().max(65_536).optional().describe("API docs text or one HTTP(S) URL per line."),
     suggestedBaseUrl: z.string().trim().min(1).max(2_000).optional().describe("Prefill only. The user binds the key to this URL by saving in Nomi."),
     proxyEnabled: z.boolean().optional().describe("Toggle saved proxy. Never supply its URL."),
     reissueKey: z.boolean().optional().describe("Reopen the existing connection's key page."),
-  }).strict(),
-  submit_declaration: z.object({
+  }),
+  submit_declaration: z.strictObject({
     /**
      * **没有 `setupId`**，这是刻意的。
      *
@@ -65,7 +65,7 @@ export const MODEL_SETUP_ACTION_FIELDS = {
     vendorKey: vendorKeyField.optional(),
     name: providerNameField.optional(),
     declaration: z.string().min(2).max(MAX_DECLARATION_TEXT).describe("Full JSON text including provider. See contractSchema and examples in nomi_read target=onboarding_kit."),
-  }).strict(),
+  }),
   /**
    * 密钥的**第二个入口**（09-21 用户拍板）：默认引导仍是用户自己在 Nomi 的贴 key 页粘，
    * 但用户可以选择把 key 交给自己的 AI 代填。两条路同一份存储、同一扇写门
@@ -75,16 +75,16 @@ export const MODEL_SETUP_ACTION_FIELDS = {
    * （`check:credential-origin` 规则 2）。「谁来敲这串字」不是安全不变量；
    * 「已存的 key 会不会在用户不知情时被发往新域名」才是，那条由绑定守着。
    */
-  set_key: z.object({
+  set_key: z.strictObject({
     vendorKey: vendorKeyField,
     apiKey: z.string().min(1).max(4_096).describe("Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file."),
-  }).strict(),
-  show_models: z.object({
+  }),
+  show_models: z.strictObject({
     vendorKey: vendorKeyField,
     modelKeys: z.array(z.string().trim().min(1).max(160)).min(1).max(200).describe("Exact model ids from nomi_read target=models."),
     visible: z.boolean().describe("Show or hide in pickers."),
-  }).strict(),
-  cancel: z.object({ setupId: setupIdField }).strict(),
+  }),
+  cancel: z.strictObject({ setupId: setupIdField }),
 } as const;
 
 /** 契约的语义输入：上面那几份 + 各自的 `action` 判别字段。 */
@@ -108,7 +108,7 @@ export const modelSetupInputSchema = z.discriminatedUnion("action", [
  * （`spendGrant` → 渲染层报价确认卡）。模型能调这个工具，但结不了这笔账——确认按钮在
  * 用户自己的 Nomi 窗口里。这与付费边界那句「宿主看得见、永远批不动」是同一个意思。
  */
-export const modelTryInputSchema = z.object({
+export const modelTryInputSchema = z.strictObject({
   newAttemptOf: z.string().trim().min(1).max(160).optional().describe("For an explicit NEW order request only, copy current attemptId from the original receipt. Nomi always confirms, even in full-auto. Omit to observe/retry. Changed parameters never reorder."),
   vendorKey: vendorKeyField,
   modelKey: z.string().trim().min(1).max(256).describe("Exact ID from nomi_read target=models or your card."),
@@ -122,7 +122,7 @@ export const modelTryInputSchema = z.object({
   // 不另造第二种「参数值」的说法。
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional()
     .describe("Declared keys only, with string, number or boolean values."),
-}).strict();
+});
 
 const ifUnchangedField = z.string().trim().min(1).max(200)
   .describe("fingerprint.");
@@ -135,12 +135,12 @@ const removalId = (field: z.ZodString) => z.preprocess(
 );
 const removalVendorKey = removalId(vendorKeyField).describe("vendor.");
 export const MODEL_REMOVE_TARGET_FIELDS = {
-  models: z.object({
+  models: z.strictObject({
     vendorKey: removalVendorKey,
     modelKeys: z.array(removalId(z.string().trim().min(1).max(160))).min(1).max(200).describe("modelId[]"),
     ifUnchanged: ifUnchangedField,
-  }).strict(),
-  connection: z.object({ vendorKey: removalVendorKey, ifUnchanged: ifUnchangedField }).strict(),
+  }),
+  connection: z.strictObject({ vendorKey: removalVendorKey, ifUnchanged: ifUnchangedField }),
 } as const;
 
 export const modelRemoveInputSchema = z.discriminatedUnion("target", [

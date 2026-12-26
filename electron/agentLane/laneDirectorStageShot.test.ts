@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCanvasLaneTools } from './laneCanvasTools'
 import type { DirectorWriteInput, DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
+import { directorStageShotModelSchema } from '../shared/agentCapabilities/verbs/directorStageShotFace'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
 import { applyDirectorPlanEdits, directorPlanRevision } from '../shared/director/planPatch'
 
@@ -112,7 +113,8 @@ describe('stage_shot edits schema ↔ applyDirectorPlanEdits (NF-1107-0003 / NF-
 
   async function parseAndApply(edits: ReadonlyArray<{ op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }>) {
     const { tool } = await stageShotTool(() => applied())
-    const parsedArgs = tool.schema.safeParse({
+    expect(tool.schema).toBe(directorStageShotModelSchema)
+    const parsedArgs = directorStageShotModelSchema.safeParse({
       target: { directorNodeId: 'node-d1' },
       baseRevision,
       edits,

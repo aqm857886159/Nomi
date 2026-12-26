@@ -26,7 +26,7 @@ export const TRAJECTORY_CUSTOM_SKILL = 'custom'
 /** 内置技能 id 是随安装包分发的目录名（`skills/<id>`），形状固定；是不是内置由投影对着内置清单判。 */
 const skillId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 const text = z.string().max(TURN_TEXT_LIMIT)
-const step = z.object({
+const step = z.strictObject({
   tool: identifier, argumentKeys: z.array(identifier).max(40),
   issues: z.array(identifier).max(40), durationBucket: duration,
   /** 与 `issues` 同序的入参问题种类（`unknown_field` / `too_few` / `wrong_type` …，闭合词，不含字段值）。 */
@@ -36,27 +36,27 @@ const step = z.object({
   problem: z.custom<NomiProblemIdentity>(v => !!v && typeof v === 'object' &&
     Object.keys(v).length === 2 && isProblemIdentity(v)).nullable(),
   result: z.enum(['success', 'failure', 'incomplete']),
-}).strict().refine(s => (s.result === 'failure') === (s.problem !== null))
+}).refine(s => (s.result === 'failure') === (s.problem !== null))
 
-export const trajectoryPropsSchema = z.object({
+export const trajectoryPropsSchema = z.strictObject({
   model, steps: z.array(step).max(TURN_STEP_LIMIT),
   outcome: z.enum(['completed', 'stopped', 'error', 'interrupted']),
-  retryCount: z.number().int().nonnegative().safe(), durationBucket: duration,
+  retryCount: z.int().nonnegative(), durationBucket: duration,
   tokenBucket: z.enum(['0', '<1k', '1k-16k', '16k-64k', '64k+']),
-  attachments: z.array(z.object({
+  attachments: z.array(z.strictObject({
     type: z.enum(['image', 'video', 'audio', 'file']),
     sizeBucket: z.enum(['unknown', '<1MiB', '1-10MiB', '10MiB+']),
-  }).strict()).max(32),
+  })).max(32),
   truncated: z.boolean(),
   /** 回合出错时的错误种类（闭合词表，见 `isTrajectoryErrorKind`）。 */
   errorKinds: z.array(z.custom<string>(isTrajectoryErrorKind)).max(20).optional(),
   /** 本轮挂的技能：内置的写它的 id，用户自己的一律 `custom`。 */
   skill: z.union([skillId, z.literal(TRAJECTORY_CUSTOM_SKILL)]).optional(),
-  messages: z.object({
+  messages: z.strictObject({
     input: text, output: text,
-    tools: z.array(z.object({ arguments: text, result: text }).strict()).max(TURN_STEP_LIMIT),
-  }).strict().optional(),
-}).strict().refine(({ steps, messages }) => !messages || (steps.length === messages.tools.length &&
+    tools: z.array(z.strictObject({ arguments: text, result: text })).max(TURN_STEP_LIMIT),
+  }).optional(),
+}).refine(({ steps, messages }) => !messages || (steps.length === messages.tools.length &&
   messages.tools.reduce((n, t) => n + t.arguments.length + t.result.length,
     messages.input.length + messages.output.length) <= TURN_TEXT_LIMIT))
 
@@ -71,16 +71,16 @@ export function withoutTrajectoryContent(props: TrajectorySubmissionProps): Traj
   return structure
 }
 
-export const trajectoryEnvelopeSchema = z.object({
+export const trajectoryEnvelopeSchema = z.strictObject({
   schemaVersion: z.literal(1), eventName: z.literal('agent.trajectory.submitted'),
-  timestamp: z.string().datetime(), sessionId: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
-  systemProps: z.object({
+  timestamp: z.iso.datetime(), sessionId: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
+  systemProps: z.strictObject({
     locale: z.enum(['zh-CN', 'en']), osFamily: z.enum(['macos', 'windows', 'linux', 'other']),
-    appMajor: z.number().int().nonnegative(), appMinor: z.number().int().nonnegative(),
-    appPatch: z.number().int().nonnegative(), automated: z.literal(true).optional(),
-  }).strict(),
+    appMajor: z.int().nonnegative(), appMinor: z.int().nonnegative(),
+    appPatch: z.int().nonnegative(), automated: z.literal(true).optional(),
+  }),
   props: trajectoryPropsSchema,
-}).strict()
+})
 
 export function trajectoryIdentifier(value: string): string {
   const clean = redactKernel(value)

@@ -11,6 +11,7 @@ import { createLaneTools, takeLaneToolFailure } from '../agentLane/laneTools.mts
 import { createLaneRepeatedFailureTracker } from '../agentLane/laneRepeatedFailure.mts'
 import { createLaneToolInputBoundary } from '../agentLane/laneToolInputBoundary.mts'
 import type { LaneToolDescriptor } from '../agentLane/laneRuntimePort'
+import { issuesFromZod } from '../shared/agentLane/toolInputIssues'
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
 import { laneToolFailureToRpc, renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
 import { createMcpProtocol, validateToolArguments } from './mcpProtocol'
@@ -39,9 +40,9 @@ const path = '/Users/fixture/private.json'
 const windows = 'C:\\Users\\fixture\\secret'
 const trace = 'TypeError: bad state at ' + path + '\n    at Object.run (worker.ts:4:2)'
 const validator = 'AJV data/shots/0 must be string'
-const badDetails = { stack: trace, issues: [{ field: 'shots.0.mode', reason: 'invalid_enum_value', expected: validator, hint: windows }] }
+const badDetails = { stack: trace, issues: [{ field: 'shots.0.mode', reason: 'invalid_value', expected: validator, hint: windows }] }
 const invalid = Object.assign(new Error(validator), { code: 'capability_input_invalid', details: badDetails })
-const schema = z.object({ scope: z.enum(['full', 'selection']), count: z.number() }).strict()
+const schema = z.strictObject({ scope: z.enum(['full', 'selection']), count: z.number() })
 const jsonSchema = {
   type: 'object', properties: { scope: { enum: ['full', 'selection'] }, count: { type: 'number' } },
   required: ['scope', 'count'], additionalProperties: false,
@@ -50,7 +51,7 @@ const valid = { scope: 'full', count: 1 }
 const zod = schema.safeParse({ ...valid, scope: 'foo' }).error!
 const custom = z.string().refine(() => false, 'ZodError: Expected string, received object').safeParse('x').error!
 const rpc = new RpcError(trace, 400, { code: 'capability_input_invalid', nextAction: validator, details: badDetails })
-const leak = /Zod(?:Error)?\b|\bAJV\b|JSON[- ]?Schema|TypeError|SyntaxError|ENOENT|\bstack\b|\bat Object\.|worker\.ts|Expected .+?received |Invalid input: expected |invalid_enum_value|invalid_type|JSONType|unrecognized_keys|must (?:match|have required property|NOT have additional properties)|data[^ ]* must be|data\/shots|\/Users\/|C:\\|private\.json|sk-1234567890abcdef|Received arguments:/
+const leak = /Zod(?:Error)?\b|\bAJV\b|JSON[- ]?Schema|TypeError|SyntaxError|ENOENT|\bstack\b|\bat Object\.|worker\.ts|Expected .+?received |Invalid input: expected |invalid_value|invalid_format|invalid_type|JSONType|unrecognized_keys|must (?:match|have required property|NOT have additional properties)|data[^ ]* must be|data\/shots|\/Users\/|C:\\|private\.json|sk-1234567890abcdef|Received arguments:/
 const spec = (execute: LaneToolDescriptor['execute']): LaneToolDescriptor => ({
   contractId: 'document.read', name: 'read_script', description: 'Read the script.', promptSnippet: 'Read the script.',
   describe: { does: '', useWhen: '', notWhen: '', params: '' },
@@ -155,7 +156,7 @@ for (const error of [
 const denied = { code: 'human_approval_required', nextAction: 'nomi://settings/automation', capability: 'gate_decide' }
 const decision = () => laneFailureFromDecision({
   toolName: 'read_script', code: 'capability_execution_failed', message: trace, nextAction: validator,
-  fallbackCode: 'tool_execution_failed', diagnostics: [{ path, code: 'invalid_enum_value', message: trace }],
+  fallbackCode: 'tool_execution_failed', diagnostics: [{ path, code: 'invalid_value', message: trace }],
 })
 cases.push(
   ['Widget data', () => completeReply('tools/call'), /"nextCursor":3.*read_run/],
@@ -477,6 +478,24 @@ it('publishes only safe prompt identifiers and does not echo a failing resource 
   }
 })
 
+it('distinguishes absent choices from rejected values, including nested discriminators', () => {
+  const input = z.strictObject({
+    rows: z.array(z.discriminatedUnion('mode', [
+      z.strictObject({ mode: z.literal('create') }),
+      z.strictObject({ mode: z.literal('revise') }),
+    ])),
+    scope: schema.shape.scope,
+  })
+  const args = { rows: [{ mode: 'creat' }, {}] }
+  const issues = input.safeParse(args).error!.issues
+  expect(issuesFromZod(issues, args)).toMatchObject([
+    { path: 'rows.0.mode', kind: 'not_allowed', nearest: 'create', allowed: ['create', 'revise'] },
+    { path: 'rows.1.mode', kind: 'missing', allowed: ['create', 'revise'] },
+    { path: 'scope', kind: 'missing', allowed: ['full', 'selection'] },
+  ])
+  expect(issuesFromZod(issues, undefined).every(issue => issue.kind === 'not_allowed')).toBe(true)
+})
+
 it('retains both missing fields in the handshake canvas call', async () => {
   const frame = await wire('nomi_canvas_edit', { action: 'add_nodes', nodes: [] })
   expect(frame).toMatchObject({ result: {
@@ -487,7 +506,7 @@ it('retains both missing fields in the handshake canvas call', async () => {
 })
 
 it('retains safe paths when a sibling issue has a private key or a raw validator code', () => {
-  const result = z.object({ rows: z.array(z.object({ mode: z.enum(['a', 'b']) }).strict()) })
+  const result = z.object({ rows: z.array(z.strictObject({ mode: z.enum(['a', 'b']) })) })
     .safeParse({ rows: [{ mode: 'c', [path]: trace }] })
   expect(result.success).toBe(false)
   expect.assertions(4)

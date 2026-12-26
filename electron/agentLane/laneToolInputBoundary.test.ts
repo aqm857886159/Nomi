@@ -573,7 +573,7 @@ describe('正对照：做成的工作不被停', () => {
       },
       effect: 'read',
       execution: { timeoutMs: 10_000 },
-      schema: z.object({ section: z.number() }).strict(),
+      schema: z.strictObject({ section: z.number() }),
       examples: [{ when: 'Read a section:', arguments: { section: 1 } }],
     }, async (args) => {
       readCount += 1

@@ -22,33 +22,33 @@ import { rewritePdfPayload, type NativePdf } from '../ai/nativePdfPayload'
 const text = z.string().max(LANE_COMPOSER_CONTEXT_LIMITS.maxTextLength)
   .refine(value => Buffer.byteLength(value, 'utf8') <= LANE_COMPOSER_CONTEXT_LIMITS.maxTextBytes,
     'Text exceeds the UTF-8 byte limit')
-const intentSchema = z.object({
-  storyboardTarget: z.object({
+const intentSchema = z.strictObject({
+  storyboardTarget: z.strictObject({
     projectId: z.string().min(1).max(256), sourceDocumentId: z.string().min(1).max(256),
-    sourceDocumentRevision: z.number().int().nonnegative(), sourceDocumentContentHash: z.string().min(1).max(256),
+    sourceDocumentRevision: z.int().nonnegative(), sourceDocumentContentHash: z.string().min(1).max(256),
     targetKind: z.literal('storyboard'),
-    plans: z.array(z.object({ id: z.string().min(1).max(240), title: z.string().max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength) }).strict()).max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans),
+    plans: z.array(z.strictObject({ id: z.string().min(1).max(240), title: z.string().max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength) })).max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans),
     designId: z.string().min(1).max(240).optional(),
     shotIds: z.array(z.string().min(1).max(240)).min(1).max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds).optional(),
     requestId: z.string().min(1).max(256),
     openResult: z.literal(true).optional(),
-  }).strict().optional(),
+  }).optional(),
   documentId: z.string().max(256).optional(),
   // `admissionSurface` is deliberately absent: it says which page this turn was sent from
   // (storyboard / document source for generation), so it is main-derived from this admission's own target — never
   // submitted. Same discipline as `skillPrompt`/`skillSnapshot`: type-only, not in this schema.
   // These are untrusted selectors. The verified Surface factories validate their domain schema.
-  target: z.record(z.unknown()).optional(),
-  preconditions: z.record(z.unknown()).optional(),
-  contextSnapshot: z.object({ version: z.literal(AGENT_CONTEXT_SNAPSHOT_VERSION), handles: z.array(z.record(z.unknown())).max(LANE_COMPOSER_CONTEXT_LIMITS.maxContextHandles) }).strict().optional(),
+  target: z.record(z.string(), z.unknown()).optional(),
+  preconditions: z.record(z.string(), z.unknown()).optional(),
+  contextSnapshot: z.strictObject({ version: z.literal(AGENT_CONTEXT_SNAPSHOT_VERSION), handles: z.array(z.record(z.string(), z.unknown())).max(LANE_COMPOSER_CONTEXT_LIMITS.maxContextHandles) }).optional(),
   systemPrompt: text.optional(),
-}).strict()
+})
 const composerSchema = intentSchema.extend({
-  model: z.object({ vendorKey: z.string().min(1).max(256), modelKey: z.string().min(1).max(256) }).strict().optional(),
+  model: z.strictObject({ vendorKey: z.string().min(1).max(256), modelKey: z.string().min(1).max(256) }).optional(),
   thinkingLevel: z.enum(LANE_THINKING_LEVELS).optional(),
-  approvalPolicy: z.object({ mode: z.enum(PROJECT_AGENT_APPROVAL_MODES) }).strict(),
+  approvalPolicy: z.strictObject({ mode: z.enum(PROJECT_AGENT_APPROVAL_MODES) }),
   availableModels: z.array(agentModelEntrySchema).max(2048).optional(),
-  attachments: z.array(z.object({ assetId: z.string().min(1).max(256), version: z.number().int().positive() }).strict()).max(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+  attachments: z.array(z.strictObject({ assetId: z.string().min(1).max(256), version: z.int().positive() })).max(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
     .refine(claims => new Set(claims.map(claim => claim.assetId)).size === claims.length, 'Duplicate attachment').optional(),
   displayText: text.optional(),
   skillKey: z.string().max(256).optional(),
@@ -56,7 +56,7 @@ const composerSchema = intentSchema.extend({
   continueFromEntryId: z.string().min(1).max(256).optional(),
   retryFromEntryId: z.string().min(1).max(256).optional(),
   restoredIntent: intentSchema.optional(),
-}).strict().refine(value => !value.restoredIntent || !(value.retryFromEntryId || value.continueFromEntryId))
+}).refine(value => !value.restoredIntent || !(value.retryFromEntryId || value.continueFromEntryId))
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
@@ -100,7 +100,7 @@ function freezeDeep<T>(value: T): T {
 
 let cachedAvailableModels: LaneComposerContext['availableModels'] | undefined
 
-function formatComposerSchemaIssues(issues: readonly z.ZodIssue[]): string {
+function formatComposerSchemaIssues(issues: readonly z.core.$ZodIssue[]): string {
   return issues.slice(0, 5).map((issue) => {
     const path = issue.path.length ? issue.path.join('.') : '<root>'
     return `${path}: ${issue.message}`

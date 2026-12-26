@@ -37,21 +37,21 @@ const allowedResponseMappingKeys = new Set([
 
 const audioResponseSchema = z.union([
   z.enum(["binary", "ndjson-base64"]),
-  z.object({
+  z.strictObject({
     type: z.literal("binary"),
     contentType: z.string().regex(/^audio\/[A-Za-z0-9.+-]+$/).max(128),
     extension: z.string().regex(/^[A-Za-z0-9]{1,10}$/),
-  }).strict(),
-  z.object({
+  }),
+  z.strictObject({
     type: z.literal("json"),
     dataPath: z.string().min(1).max(512),
     encoding: z.enum(["hex", "base64"]),
     contentType: z.string().regex(/^audio\/[A-Za-z0-9.+-]+$/).max(128),
     extension: z.string().regex(/^[A-Za-z0-9]{1,10}$/),
-  }).strict(),
+  }),
 ]);
 
-const multipartSchema = z.object({
+const multipartSchema = z.strictObject({
   fields: z.record(z.string(), z.string()).optional(),
   fileField: z.string().min(1).max(128).optional(),
   fileSource: z.string().min(1).max(2_048).optional(),
@@ -60,22 +60,22 @@ const multipartSchema = z.object({
   imageSource: z.string().min(1).max(2_048).optional(),
   multiple: z.boolean().optional(),
   filename: z.string().min(1).max(128).optional(),
-}).strict().superRefine((value, context) => {
+}).superRefine((value, context) => {
   const generic = Boolean(value.fileField && value.fileSource);
   const legacy = Boolean(value.imageField && value.imageSource);
   if (!generic && !legacy && !Object.keys(value.fields || {}).length) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: "multipart requires text fields or fileField/fileSource" });
+    context.addIssue({ code: "custom", message: "multipart requires text fields or fileField/fileSource" });
   }
   if ((value.fileField && !value.fileSource) || (!value.fileField && value.fileSource)) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: "multipart fileField and fileSource must be paired" });
+    context.addIssue({ code: "custom", message: "multipart fileField and fileSource must be paired" });
   }
   if ((value.imageField && !value.imageSource) || (!value.imageField && value.imageSource)) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: "multipart imageField and imageSource must be paired" });
+    context.addIssue({ code: "custom", message: "multipart imageField and imageSource must be paired" });
   }
 });
 
 const httpOperationSchema = z
-  .object({
+  .strictObject({
     method: z.string().min(1).max(12),
     path: z.string().min(1).max(2_048),
     pathFrom: z.literal("host-root").optional(),
@@ -86,37 +86,35 @@ const httpOperationSchema = z
     provider_meta_mapping: z.record(z.string(), z.unknown()).optional(),
     defaultParams: z.record(z.string(), z.unknown()).optional(),
     audioResponse: audioResponseSchema.optional(),
-    mediaResponse: z.object({ kind: z.literal("binary"), contentType: z.literal("video/mp4") }).strict().optional(),
+    mediaResponse: z.strictObject({ kind: z.literal("binary"), contentType: z.literal("video/mp4") }).optional(),
     multipart: multipartSchema.optional(),
-  })
-  .strict();
+  });
 
 const adapterParametersSchema = z
   .array(
     z
-      .object({
+      .strictObject({
         key: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128),
         label: z.string().min(1).max(128),
         type: z.enum(["select", "number", "text", "boolean"]),
         options: z
-          .array(z.object({ value: z.string().max(256), label: z.string().max(256) }).strict())
+          .array(z.strictObject({ value: z.string().max(256), label: z.string().max(256) }))
           .max(128)
           .optional(),
         default: z.union([z.string(), z.number(), z.boolean()]).optional(),
-        min: z.number().finite().optional(),
-        max: z.number().finite().optional(),
+        min: z.number().optional(),
+        max: z.number().optional(),
         // 每个数字能追到出处（§5）：mode 级 sourceUrls 已有，参数级补齐。
-        sourceUrl: z.string().url().optional()
+        sourceUrl: z.url().optional()
           .describe("Exact documentation page URL this parameter's range and default were read from."),
-      })
-      .strict(),
+      }),
   )
   .max(64);
 
 const adapterModesSchema = z
   .array(
     z
-      .object({
+      .strictObject({
         taskKind: z.enum(PROFILE_KINDS),
         create: httpOperationSchema,
         /**
@@ -133,9 +131,8 @@ const adapterModesSchema = z
         referenceParam: z.string().min(1).max(128).optional(),
         referenceShape: z.enum(["single", "array"]).optional(),
         testParams: z.record(z.string(), z.unknown()).optional(),
-        sourceUrls: z.array(z.string().url()).min(1).max(16),
+        sourceUrls: z.array(z.url()).min(1).max(16),
       })
-      .strict()
       .superRefine((mode, context) => {
         const defect = modeDeliveryDefect(mode);
         if (defect) context.addIssue({ code: "custom", message: `Mode ${mode.taskKind} ${defect}` });
@@ -153,12 +150,11 @@ export const adapterModelContractSchema: z.ZodType<Pick<AdapterModelDraft, "para
 const adapterSourcesSchema = z
   .array(
     z
-      .object({
-        url: z.string().url().describe("Exact documentation page URL this mapping was read from."),
+      .strictObject({
+        url: z.url().describe("Exact documentation page URL this mapping was read from."),
         title: z.string().max(300).optional(),
         evidence: z.string().min(1).max(8_000).describe("The supporting excerpt copied from that page."),
-      })
-      .strict(),
+      }),
   )
   .min(1)
   .max(64);
@@ -166,14 +162,13 @@ const adapterSourcesSchema = z
 const adapterDraftModelsSchema = z
   .array(
     z
-      .object({
+      .strictObject({
         modelKey: z.string().min(1).max(256),
         labelZh: z.string().min(1).max(256),
         kind: z.enum(BILLING_MODEL_KINDS),
         parameters: adapterParametersSchema.optional(),
         modes: adapterModesSchema,
-      })
-      .strict(),
+      }),
   )
   .min(1)
   .max(256);
@@ -184,7 +179,7 @@ const adapterDraftModelsSchema = z
  * 不接受外部覆写——否则「说明卡」就变成了「把请求发到哪儿」的改写入口。
  */
 export const adapterSuppliedContractSchema = z
-  .object({
+  .strictObject({
     sources: adapterSourcesSchema,
     models: adapterDraftModelsSchema,
     /**
@@ -195,14 +190,13 @@ export const adapterSuppliedContractSchema = z
     selfCheck: declaredSelfCheckSchema.optional(),
     omitted: declaredOmissionsSchema.optional(),
     openapi: declaredOpenApiSchema.optional(),
-  })
-  .strict();
+  });
 
 export type AdapterSuppliedContract = z.infer<typeof adapterSuppliedContractSchema>;
 
 const providerSchema = z
-  .object({
-    baseUrl: z.string().url(),
+  .strictObject({
+    baseUrl: z.url(),
     authType: z.enum(VENDOR_AUTH_TYPES),
     authHeader: z.string().min(1).max(128).optional(),
     authQueryParam: z.string().min(1).max(128).optional(),
@@ -213,8 +207,7 @@ const providerSchema = z
      */
     authScheme: z.string().min(1).max(64).optional(),
     providerKind: z.enum(["openai-compatible", "anthropic", "openai-responses"]).optional(),
-  })
-  .strict();
+  });
 
 /**
  * 外部交来的整张卡（设置向导收到的卡、接入会话交来的卡、整卡提交、旧会话恢复）。
@@ -222,16 +215,14 @@ const providerSchema = z
  * `none` 也要显式写——三条入口同一条（2026-11-17 统一，此前只有会话那条要求它）。
  */
 const adapterDraftSchema: z.ZodType<ProviderAdapterDraft> = z
-  .object({ provider: providerSchema, ...adapterSuppliedContractSchema.shape })
-  .strict();
+  .strictObject({ provider: providerSchema, ...adapterSuppliedContractSchema.shape });
 
 /**
  * 内置编译器产出的卡：唯一的差别是可以没有 `assetIngestion`（它走 curated 注册表）。
  * 只有 compiler.ts 能拿到这个口（eslint 白名单守）。
  */
 const compiledAdapterDraftSchema: z.ZodType<ProviderAdapterDraft> = z
-  .object({ provider: providerSchema, ...adapterSuppliedContractSchema.partial({ assetIngestion: true }).shape })
-  .strict();
+  .strictObject({ provider: providerSchema, ...adapterSuppliedContractSchema.partial({ assetIngestion: true }).shape });
 
 /** 这条 taskKind 能不能挂在这种模型上：媒体侧问准入表，文本侧问计费口径。 */
 function taskKindFitsModelKind(taskKind: ProfileKind, kind: BillingModelKind): boolean {

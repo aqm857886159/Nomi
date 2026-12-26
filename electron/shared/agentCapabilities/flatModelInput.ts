@@ -49,58 +49,23 @@ export class ConflictingBranchField extends Error {
   }
 }
 
-type AnyBranch = z.ZodObject<z.ZodRawShape>;
+type AnyBranch = z.ZodObject<Record<string, z.ZodType>>;
 
-/**
- * 契约通常不是**裸** union，而且不一定是 `z.discriminatedUnion`：
- *   · `canvasWriteSemanticInputSchema` 是 `discriminatedUnion.superRefine(跨字段约束)`；
- *   · `timelineOperationSchema` 是一个**普通** `z.union`——因为它有一支带 `superRefine`
- *     （`ZodEffects`），而 `z.discriminatedUnion` 不收 effects 包着的分支。
- * 两种在**模型看到的 JSON Schema 里长得一模一样**（都是 `anyOf` + `const` 判别字段），
- * 所以两种都得能扁平化，否则门岗会拦住一个改法而那个改法不存在。
- *
- * 这里坚持只收**最外层**那个契约、自己往里剥，而不是让调用方分别递「union（取形状）」
- * 和「refined（做校验）」两个参数——那种 API 有一种必然会犯的错：只递 union。
- * 症状是扁平 schema 照常发布、跨字段约束**静默消失**，而两个参数看起来都对。
- * 探到这条的方式恰恰是它自己发生了一次：第一版实现取了 `_def.schema`，
- * `connect_canvas_edges` 给空数组当场变成合法。防线建在忘不掉的那一层（R28）。
- */
-function unwrapEffects(schema: z.ZodTypeAny): z.ZodTypeAny {
-  let current = schema;
-  for (;;) {
-    const def = current._def as { typeName?: string; schema?: z.ZodTypeAny };
-    if (def.typeName === z.ZodFirstPartyTypeKind.ZodEffects && def.schema) {
-      current = def.schema;
-      continue;
-    }
-    return current;
-  }
-}
-
-interface UnionShape {
-  readonly discriminator: string;
-  readonly branches: readonly AnyBranch[];
-}
-
-function readUnion(schema: z.ZodTypeAny): UnionShape {
-  const inner = unwrapEffects(schema);
-  const def = inner._def as { typeName?: string; discriminator?: string; options?: unknown };
-  const rawOptions = def.options;
-  const options: z.ZodTypeAny[] = Array.isArray(rawOptions)
-    ? (rawOptions as z.ZodTypeAny[])
-    : rawOptions instanceof Map ? [...(rawOptions as Map<unknown, z.ZodTypeAny>).values()] : [];
-  if (options.length === 0) {
+// Zod 4 keeps refinements on the union and its objects. Read the shapes
+// directly, then parse with the complete contract (including cross-field checks).
+function readUnion(schema: z.ZodType) {
+  if (!(schema instanceof z.ZodUnion) || !schema.options.length) {
     throw new Error("flattenDiscriminatedUnion 只收 union（可以裹着 refine/superRefine），收到的不是");
   }
-  const branches = options.map((option) => {
-    const bare = unwrapEffects(option);
-    if ((bare._def as { typeName?: string }).typeName !== z.ZodFirstPartyTypeKind.ZodObject) {
+  const branches: AnyBranch[] = schema.options.map(option => {
+    if (!(option instanceof z.ZodObject)) {
       throw new Error("union 的每一支都必须是对象——扁平化没法合并非对象分支");
     }
-    return bare as AnyBranch;
+    return option;
   });
-  if (typeof def.discriminator === "string") return { discriminator: def.discriminator, branches };
-  return { discriminator: inferDiscriminator(branches), branches };
+  const discriminator = schema instanceof z.ZodDiscriminatedUnion
+    ? schema.def.discriminator : inferDiscriminator(branches);
+  return { discriminator, branches };
 }
 
 /**
@@ -109,14 +74,11 @@ function readUnion(schema: z.ZodTypeAny): UnionShape {
  * 会把「这一支要 A，那一支要 B」压成「A 和 B 都是可选的」，那是真的放宽了语义。
  */
 function inferDiscriminator(branches: readonly AnyBranch[]): string {
-  const candidates = Object.keys(branches[0].shape).filter((key) =>
-    branches.every((branch) => {
+  for (const key of Object.keys(branches[0].shape)) {
+    const values = branches.map(branch => {
       const field = branch.shape[key];
-      return field !== undefined
-        && (unwrapEffects(field)._def as { typeName?: string }).typeName === z.ZodFirstPartyTypeKind.ZodLiteral;
-    }));
-  for (const key of candidates) {
-    const values = branches.map((branch) => (unwrapEffects(branch.shape[key])._def as { value?: unknown }).value);
+      return field instanceof z.ZodLiteral && field.values.size === 1 ? field.value : undefined;
+    });
     if (values.every((value) => typeof value === "string") && new Set(values).size === values.length) return key;
   }
   throw new Error(
@@ -126,7 +88,7 @@ function inferDiscriminator(branches: readonly AnyBranch[]): string {
 }
 
 /** 结构指纹与键序无关，否则「同一个 schema」会因为构造顺序不同被误判成冲突。 */
-function fingerprint(schema: z.ZodTypeAny): string {
+function fingerprint(schema: z.ZodType): string {
   return stableStringify(toPublishedJsonSchema(schema));
 }
 
@@ -139,26 +101,19 @@ function fingerprint(schema: z.ZodTypeAny): string {
  * 等于把病从大门挪到窗户。新通路的容忍住在 `prepareArguments`（校验之前），
  * 契约本身回到干净的 `z.array(...)`。
  */
-function core(schema: z.ZodTypeAny): z.ZodTypeAny {
+function core(schema: z.ZodType): z.ZodType {
   let current = schema;
-  for (;;) {
-    const def = current._def as { typeName?: string; innerType?: z.ZodTypeAny };
-    if (
-      def.typeName === z.ZodFirstPartyTypeKind.ZodOptional
-      || def.typeName === z.ZodFirstPartyTypeKind.ZodDefault
-      || def.typeName === z.ZodFirstPartyTypeKind.ZodNullable
-    ) {
-      if (!def.innerType) return current;
-      current = def.innerType;
-      continue;
-    }
-    return modelFacingBranch(current);
+  while (current instanceof z.ZodOptional || current instanceof z.ZodDefault || current instanceof z.ZodNullable) {
+    const inner = current.unwrap();
+    if (!(inner instanceof z.ZodType)) throw new Error("Expected a classic Zod field");
+    current = inner;
   }
+  return modelFacingBranch(current);
 }
 
 function discriminatorValue(branch: AnyBranch, discriminator: string): string {
   const field = core(branch.shape[discriminator]);
-  const value = (field._def as { value?: unknown }).value;
+  const value = field instanceof z.ZodLiteral && field.values.size === 1 ? field.value : undefined;
   if (typeof value !== "string") {
     throw new Error(`判别字段 "${discriminator}" 的分支值必须是字符串字面量，收到 ${typeof value}`);
   }
@@ -167,12 +122,12 @@ function discriminatorValue(branch: AnyBranch, discriminator: string): string {
 
 /** Conditional required keys disappear from the flat object. Keep the full
  * partition, including branches with no extra keys, for JSON Schema consumers. */
-export function operationRequirements(contract: z.ZodTypeAny) {
+export function operationRequirements(contract: z.ZodType) {
   const { discriminator, branches } = readUnion(contract);
   const groups = new Map<string, { operations: string[]; required: string[] }>();
   for (const branch of branches) {
     const required = Object.keys(branch.shape).filter(field => field !== discriminator &&
-      !branch.shape[field].isOptional() && !branches.every(other => other.shape[field] && !other.shape[field].isOptional()));
+      !branch.shape[field].safeParse(undefined).success && !branches.every(other => other.shape[field] && !other.shape[field].safeParse(undefined).success));
     const key = JSON.stringify(required);
     const group = groups.get(key) ?? { operations: [], required };
     group.operations.push(discriminatorValue(branch, discriminator));
@@ -200,18 +155,18 @@ export interface FlattenOptions {
  *     （模型要靠这个做参数绑定，没有它扁平化就是把 9 张说明书混成一张）；
  *   · 组合约束 → `transform` 里那一次 `union.safeParse`，issue 原样搬过来。
  */
-export function flattenDiscriminatedUnion<T extends z.ZodTypeAny>(
+export function flattenDiscriminatedUnion<T extends z.ZodType>(
   contract: T,
   options: FlattenOptions,
-): z.ZodType<z.output<T>, z.ZodTypeDef, unknown> {
+): z.ZodType<z.output<T>> {
   const { discriminator, branches } = readUnion(contract);
   const values = branches.map((branch) => discriminatorValue(branch, discriminator));
 
-  const merged = new Map<string, { schema: z.ZodTypeAny; print: string; operations: string[] }>();
+  const merged = new Map<string, { schema: z.ZodType; print: string; operations: string[] }>();
   branches.forEach((branch: AnyBranch, index: number) => {
     for (const [field, schema] of Object.entries(branch.shape)) {
       if (field === discriminator) continue;
-      const bare = core(schema as z.ZodTypeAny);
+      const bare = core(schema);
       const print = fingerprint(bare);
       const existing = merged.get(field);
       if (!existing) {
@@ -219,12 +174,13 @@ export function flattenDiscriminatedUnion<T extends z.ZodTypeAny>(
         continue;
       }
       if (existing.print !== print) {
-        const left = existing.schema._def as { typeName?: string; values?: string[] };
-        const right = bare._def as { typeName?: string; values?: string[] };
         if (options.mergeEnumFields?.includes(field)
-          && left.typeName === z.ZodFirstPartyTypeKind.ZodEnum && right.typeName === z.ZodFirstPartyTypeKind.ZodEnum
-          && left.values && right.values) {
-          existing.schema = z.enum([...new Set([...left.values, ...right.values])] as [string, ...string[]]);
+          && existing.schema instanceof z.ZodEnum && bare instanceof z.ZodEnum) {
+          const choices = [...new Set([...existing.schema.options, ...bare.options])];
+          if (!choices.every(value => typeof value === "string")) {
+            throw new ConflictingBranchField(options.name, field, [...existing.operations, values[index]]);
+          }
+          existing.schema = z.enum(choices);
           existing.print = fingerprint(existing.schema);
         } else {
           throw new ConflictingBranchField(options.name, field, [...existing.operations, values[index]]);
@@ -234,9 +190,9 @@ export function flattenDiscriminatedUnion<T extends z.ZodTypeAny>(
     }
   });
 
-  const shape: z.ZodRawShape = {
+  const shape: Record<string, z.ZodType> = {
     [discriminator]: z
-      .enum(values as [string, ...string[]])
+      .enum(values)
       .describe(options.discriminatorDescription ?? "Action; field annotations identify applicable values."),
   };
   for (const [field, entry] of merged) {
@@ -247,7 +203,7 @@ export function flattenDiscriminatedUnion<T extends z.ZodTypeAny>(
     // requirements before flattening loses optionality (e.g. edges is optional
     // on create, required on connect). Never mark other branches as required.
     const required = branches.flatMap((branch, i) =>
-      branch.shape[field] && !branch.shape[field].isOptional() ? [values[i]] : []);
+      branch.shape[field] && !branch.shape[field].safeParse(undefined).success ? [values[i]] : []);
     const scope = `[for ${entry.operations.join(", ")}]`;
     const constraint = required.length === entry.operations.length ? "Required."
       : required.length ? `Required for ${required.join(", ")}.` : "";
@@ -256,13 +212,12 @@ export function flattenDiscriminatedUnion<T extends z.ZodTypeAny>(
   }
 
   return z
-    .object(shape)
-    .strict()
+    .strictObject(shape)
     .transform((value, ctx): z.output<T> => {
       // 校验用的是**最外层契约**，不是里面那个裸 union：跨字段约束住在外层的 refine 上。
       const parsed = contract.safeParse(value);
       if (parsed.success) return parsed.data as z.output<T>;
-      for (const issue of parsed.error.issues) ctx.addIssue(issue);
-      return z.NEVER as never;
-    }) as unknown as z.ZodType<z.output<T>, z.ZodTypeDef, unknown>;
+      for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
+      return z.NEVER;
+    });
 }

@@ -1,0 +1,182 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-20-zod4-tool-schema",
+  "problem_type": "工具校验与发布使用不同代际的 schema 实现",
+  "symptom": "将严格对象传给旧转换器只得到 $schema，外部 Agent 看不到必填输入。",
+  "direct_cause": "zod-to-json-schema 3.25.1 读 Zod 3 的 typeName，无法识别 Zod 4 schema。",
+  "class_root": "发布层用强制转型绕过转换器的输入类型，升级依赖时结构漂移不会被编译器发现。",
+  "affected_population": [
+    "MCP 宿主、pi 工具调用与供应商接入 Agent"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneToolSchema.mts",
+    "electron/assets/projectAssetLease.ts",
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+    "electron/capabilityCore/modelOnboarding/kit.ts",
+    "electron/catalog/catalogPackageFormat.ts",
+    "electron/catalog/metasoAccounting.ts",
+    "electron/catalog/metasoRequestTransforms.ts",
+    "electron/productionRun/productionExecutionBinding.ts",
+    "electron/providerAdapter/agentCompileRequest.ts",
+    "electron/providerAdapter/declarationCard.ts",
+    "electron/providerAdapter/validator.ts",
+    "electron/shared/agentCapabilities/canvasModelShapes.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts",
+    "electron/shared/agentCapabilities/flatModelInput.ts",
+    "electron/shared/agentCapabilities/jsonArgTolerance.ts",
+    "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+    "electron/shared/agentLane/toolInputIssues.ts"
+  ],
+  "entry_points": [
+    "tools/list、pi 工具声明和供应商提交合同"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://zod.dev/v4/changelog",
+      "checked_at": "2026-12-20",
+      "purpose": "核对记录、错误和对象 API、原生输入视图与递归引用"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://zod.dev/json-schema",
+      "checked_at": "2026-12-20",
+      "purpose": "核对记录、错误和对象 API、原生输入视图与递归引用"
+    }
+  ],
+  "invariants": [
+    "时间线撤销从同一份严格输入契约派生，MCP 必填 changeId 与 expectedRevision。保留整数边界和操作要求，去除重复字段说明，中英文目录投影和完整结果均须通过 check:mcp-payload。",
+    "合法工具参数可调用，未声明字段仍由严格对象拒收，默认值和变换不能把输出类型误发成输入。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+    "tests": [
+      "electron/agentLane/laneToolSchema.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    { "kind": "read", "path": "electron/assets/projectAssetLease.ts", "symbol": "assetLeaseSchema" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpCapabilityProjection.ts", "symbol": "undoTimelineEditInputBaseSchema" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "symbol": "generationTransportSchema" },
+    { "kind": "read", "path": "electron/catalog/catalogPackageFormat.ts", "symbol": "vendorBundleSchema" },
+    { "kind": "read", "path": "electron/catalog/metasoAccounting.ts", "symbol": "taskUsage" },
+    { "kind": "read", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "happyWanParameters" },
+    { "kind": "read", "path": "electron/productionRun/productionExecutionBinding.ts", "symbol": "productionExecutionBindingSchema" },
+    { "kind": "read", "path": "electron/providerAdapter/agentCompileRequest.ts", "symbol": "adapterSuppliedContractSchema" },
+    { "kind": "read", "path": "electron/providerAdapter/declarationCard.ts", "symbol": "declaredAssetIngestionSchema" },
+    { "kind": "read", "path": "electron/providerAdapter/validator.ts", "symbol": "declaredAssetIngestionSchema" },
+    { "kind": "read", "path": "electron/providerAdapter/validator.ts", "symbol": "adapterSuppliedContractSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/canvasModelShapes.ts", "symbol": "storyboardShotSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/canvasWrite.ts", "symbol": "storyboardPlanParamsSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/jsonArgTolerance.ts", "symbol": "parseJsonText" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/timelineWrite.ts", "symbol": "undoTimelineEditInputBaseSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/verbs/verbProjections.ts", "symbol": "undoTimelineEditInputBaseSchema" },
+    { "kind": "write", "path": "electron/agentLane/laneTools.mts", "symbol": "issuesFromZod" },
+    { "kind": "write", "path": "electron/agentLane/laneToolSchema.mts", "symbol": "modelFacingBranch" },
+    { "kind": "write", "path": "electron/agentLane/laneToolSchema.mts", "symbol": "toPublishedJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpCapabilityProjection.ts", "symbol": "toRuntimeJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "symbol": "toRuntimeJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpToolCatalog.ts", "symbol": "toRuntimeJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpTransportSchemaFromZod.ts", "symbol": "toRuntimeJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/kit.ts", "symbol": "declarationCardJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/kit.ts", "symbol": "adapterContractJsonSchema" },
+    { "kind": "write", "path": "electron/capabilityCore/transportFailure.ts", "symbol": "issuesFromZod" },
+    { "kind": "write", "path": "electron/integrationCertification/integrationSessionRunView.ts", "symbol": "adapterContractJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/flatModelInput.ts", "symbol": "toPublishedJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/flatModelInput.ts", "symbol": "modelFacingBranch" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/modelFacingTools.ts", "symbol": "toRuntimeJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/modelFacingTools.ts", "symbol": "toPublishedJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts", "symbol": "modelFacingBranch" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts", "symbol": "toRuntimeJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/verbDeclaration.ts", "symbol": "toPublishedJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts", "symbol": "toPublishedJsonSchema" },
+    { "kind": "write", "path": "electron/shared/agentLane/toolInputIssues.ts", "symbol": "issuesFromZod" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/agent/runStoryboardPlanner.ts", "symbol": "toPublishedJsonSchema" }
+  ],
+  "door_reduction": {
+    "before": 35,
+    "after": 37,
+    "why_not": "时间线撤销直接复用严格的撤销输入，生成参数递归引用由 Zod 4 导出到 $defs，删除依赖字段顺序的合并。模型发布和校验共用 modelFacingBranch 识别结构化参数，删去独立的字符串分支识别和旧转换器。"
+  },
+  "generality_proof": "工具目录与聚合工具通过 toRuntimeJsonSchema 使用同一 Zod 输入定义，递归由原生导出器负责，pi 和 MCP 的发布约束只在导出后应用。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "symbol": "toRuntimeJsonSchema",
+      "responsibility": "从实际执行的 Zod 契约生成输入视图。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "entry_point": "toRuntimeJsonSchema",
+      "disposition": "enforced",
+      "evidence": "生成工具从同一入口导出递归参数。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
+      "entry_point": "toRuntimeJsonSchema",
+      "disposition": "enforced",
+      "evidence": "聚合传输只对同一输入视图做领域分支合并。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个新工具都可能在不兼容的转换器中丢失输入约束。",
+    "same_class_scan": [
+      "rg zod-to-json-schema 定位模型输入发布、接入工具包及供应商合同。",
+      "node scripts/door-map.mjs assetLeaseSchema vendorBundleSchema taskUsage happyWanParameters productionExecutionBindingSchema adapterSuppliedContractSchema declaredAssetIngestionSchema parseJsonText issuesFromZod modelFacingBranch toPublishedJsonSchema toRuntimeJsonSchema declarationCardJsonSchema adapterContractJsonSchema storyboardPlanParamsSchema storyboardShotSchema undoTimelineEditInputBaseSchema generationTransportSchema（parseJsonText 只取 jsonArgTolerance 内的局部函数）。"
+    ]
+  },
+  "prevention": {
+    "kind": "dependency-upgrade",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+    "invariant": "Zod 输入定义和 JSON Schema 导出来自同一包，模型投影保留可构造输入。",
+    "failure_mode": "删除不检查输入类型的 v3 转换入口，无法表示的类型在原生导出时失败。",
+    "exception_policy": "none",
+    "strategy": "统一使用 z.toJSONSchema 的 input 视图，去除转换器断言及手写递归补丁。复查时严格对象、递归参数、变换与默认值测试应全部通过，任一丢失重开。",
+    "artifacts": [
+      "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneToolSchema.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/modelNameModeParity.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneToolSchema.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
+      "electron/capabilityCore/modelOnboarding/kit.ts",
+      "electron/providerAdapter/agentCompileRequest.ts"
+    ],
+    "rationale": "删除所有直接调用旧转换器的生产入口及其依赖。"
+  },
+  "dependency_lifecycle": {
+    "decision": "upgrade-now",
+    "current": "zod 3.25.76 + zod-to-json-schema 3.25.1",
+    "target": "zod 4.6.7",
+    "rationale": "MCP SDK 2.3.0 依赖 ^4.2.0，pi 1.10.0 无 v3 peer 限制。",
+    "exit_criteria": [
+      "应用与 MCP 解析到同一 Zod 4，工具发布及参数验证测试通过。"
+    ]
+  },
+  "migration": "原有 JSON 输入沿用相同键名和严格性，保留旧项目读取路径，无需写回数据。",
+  "residual_risks": [
+    "未通过真实付费模型验证供应商对 JSON Schema 的处理。"
+  ]
+}

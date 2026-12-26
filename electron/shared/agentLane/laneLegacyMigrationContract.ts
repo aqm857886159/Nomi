@@ -9,9 +9,9 @@ export interface LegacyMigrationOptions {
   /** Fault injection/observation; never carries user content. */
   checkpoint?: (stage: string) => Promise<void>;
 }
-export const legacyMigrationCountsSchema = z.object({ projects: z.number().int().nonnegative(),
-  sourceFiles: z.number().int().nonnegative(), conversations: z.number().int().nonnegative(),
-  sourceItems: z.number().int().nonnegative(), parts: z.number().int().nonnegative(),
-  archivedOnlyConversations: z.number().int().nonnegative() }).strict();
+export const legacyMigrationCountsSchema = z.strictObject({ projects: z.int().nonnegative(),
+  sourceFiles: z.int().nonnegative(), conversations: z.int().nonnegative(),
+  sourceItems: z.int().nonnegative(), parts: z.int().nonnegative(),
+  archivedOnlyConversations: z.int().nonnegative() });
 export type LegacyMigrationCounts = z.infer<typeof legacyMigrationCountsSchema>;
 export type MigrateLaneLegacy = (options: LegacyMigrationOptions) => Promise<LegacyMigrationCounts>;

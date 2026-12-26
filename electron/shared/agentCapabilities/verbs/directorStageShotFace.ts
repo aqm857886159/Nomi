@@ -23,8 +23,8 @@ const planModel = directorPlanModelSchema.extend({
 const planShape = planModel.shape;
 const shotModel = planShape.shots.element;
 const actorModel = planShape.actors.element;
-const setPieceModel = planShape.scene.shape.setPieces.removeDefault().element;
-const blockingModel = planShape.blocking.removeDefault().element;
+const setPieceModel = planShape.scene.shape.setPieces.unwrap().element;
+const blockingModel = planShape.blocking.unwrap().element;
 
 /** 补丁值：标量、字符串 / 数字列表，或运镜对象 / 整件镜头 / 角色 / 场景件 / 一个角色的走位列表 / 机位角度。 */
 const editValueModel = z.union([
@@ -41,42 +41,42 @@ const editValueModel = z.union([
   shotModel.shape.angle,
 ]);
 
-export const directorStageShotModelSchema = z.object({
-  target: z.object({
+export const directorStageShotModelSchema = z.strictObject({
+  target: z.strictObject({
     shotId: z.string().trim().min(1).max(160).optional()
       .describe("Attach preview to this look_at_canvas or add_shots shot."),
     directorNodeId: z.string().trim().min(1).max(160).optional()
       .describe("3D-BOX node to edit."),
-  }).strict().optional()
+  }).optional()
     .describe("One target only. Omit for standalone previews."),
   // 描述只挂在 planModel 上一处：外层再 describe 会盖掉内层，模型面就丢了一句契约声明的话（laneToolSchema 的无损断言）。
   plan: planModel.optional(),
   baseRevision: z.string().trim().min(1).max(64).optional()
     .describe("Current node revision for edits."),
-  edits: z.array(z.object({
+  edits: z.array(z.strictObject({
     op: z.enum(DIRECTOR_PLAN_EDIT_OPS).describe("Change to a named item or field."),
     path: z.string().trim().min(2).max(240)
       .describe("/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>. Append exact fields as in /shots/intro/move/kind."),
     value: editValueModel.optional().describe("Whole item or field value ([start,end] for /window, string for /move/kind). Omit for remove."),
-  }).strict()).min(1).max(64).optional()
+  })).min(1).max(64).optional()
     .describe("Requested changes in order."),
-}).strict().superRefine((value, context) => {
+}).superRefine((value, context) => {
   const creates = value.plan !== undefined;
   const edits = (value.edits?.length ?? 0) > 0;
   if (creates === edits) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan"], message: "give exactly one of plan (create a preview) or edits (change an existing one)" });
+    context.addIssue({ code: "custom", path: ["plan"], message: "give exactly one of plan (create a preview) or edits (change an existing one)" });
   }
   if (value.target?.shotId && value.target.directorNodeId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ["target"], message: "target is either shotId or directorNodeId, not both" });
+    context.addIssue({ code: "custom", path: ["target"], message: "target is either shotId or directorNodeId, not both" });
   }
   if (creates && value.target?.directorNodeId) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ["target", "directorNodeId"], message: "to change an existing 3D-BOX node send edits, not a whole plan" });
+    context.addIssue({ code: "custom", path: ["target", "directorNodeId"], message: "to change an existing 3D-BOX node send edits, not a whole plan" });
   }
   if (edits && (!value.target?.directorNodeId || !value.baseRevision)) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ["edits"], message: "edits need target.directorNodeId and baseRevision" });
+    context.addIssue({ code: "custom", path: ["edits"], message: "edits need target.directorNodeId and baseRevision" });
   }
   if (!edits && value.baseRevision !== undefined) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ["baseRevision"], message: "baseRevision only goes with edits" });
+    context.addIssue({ code: "custom", path: ["baseRevision"], message: "baseRevision only goes with edits" });
   }
 });
 
@@ -91,8 +91,8 @@ export function prepareDirectorStageShotArguments(args: unknown): Record<string,
   if (record.plan === undefined) return record;
   const normalized = normalizeDirectorPlan(record.plan);
   const parsed = parseDirectorPlan(normalized);
-  if (!parsed.success && parsed.error.issues.some((issue) => issue.code === z.ZodIssueCode.custom)) {
-    const problems = parsed.error.issues.filter((issue) => issue.code === z.ZodIssueCode.custom)
+  if (!parsed.success && parsed.error.issues.some((issue) => issue.code === "custom")) {
+    const problems = parsed.error.issues.filter((issue) => issue.code === "custom")
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`);
     throw new LaneDomainFailure({
       code: "capability_input_invalid",

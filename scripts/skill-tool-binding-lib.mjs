@@ -155,7 +155,7 @@ function literalValueOf(text, known) {
 /**
  * 取一个 schema 节点的字段表（`.shape`），**剥掉包在外面的壳**。
  *
- * 为什么要剥：`superRefine` / `optional` / `default` 会把 ZodObject 包成别的类型，
+ * 为什么要剥：`optional` / `default` 会把 ZodObject 包成别的类型，
  * 包完之后 `.shape` 就没了。第一版直接读 `node.shape`，于是 20 个动词里有 6 个
  * 派生出 0 个字段——判据对它们完全空转，却仍然报绿。绿是因为什么都没看。
  *
@@ -166,7 +166,7 @@ export function objectShapeOf(node) {
   let cur = node
   for (let i = 0; i < 8 && cur; i += 1) {
     if (cur.shape) return cur.shape
-    cur = cur._def?.schema ?? cur._def?.innerType ?? cur._def?.type ?? cur.unwrap?.()
+    cur = cur.type === 'pipe' ? cur.in : cur.unwrap?.()
   }
   return undefined
 }
@@ -200,7 +200,9 @@ export function findFalseFieldValues(source, declaredTools, fieldSchemas) {
       const field = mark[1].split('.').pop()
       const from = mark.index + mark[0].length
       const to = order + 1 < marks.length ? marks[order + 1].index : line.length
-      for (const literal of line.slice(from, to).matchAll(/`([^`]+)`/g)) {
+      // 同一行可以有多句。分句结束后提及的常量不再是前一字段的取值。
+      for (const literal of line.slice(from, to).matchAll(/`([^`]+)`|[；;。！？]/g)) {
+        if (literal[1] === undefined) break
         const value = literalValueOf(literal[1], known)
         if (value === undefined) continue
         const { tool, schema } = fields.get(field)
@@ -237,15 +239,15 @@ export function faceTreeOf(node, depth = 0) {
   if (!node || depth > 8) return leaf
   let cur = node
   for (let i = 0; i < 10 && cur; i += 1) {
-    const typeName = cur._def?.typeName
+    const typeName = cur.type
     if (cur.shape) {
       const keys = new Map(Object.entries(cur.shape).map(([name, child]) => [name, faceTreeOf(child, depth + 1)]))
       return { keys, open: false, array: false }
     }
-    if (typeName === 'ZodRecord' || typeName === 'ZodAny' || typeName === 'ZodUnknown') return { ...leaf, open: true }
-    if (typeName === 'ZodArray') return { ...faceTreeOf(cur._def.type ?? cur.element, depth + 1), array: true }
-    if (typeName === 'ZodUnion' || typeName === 'ZodDiscriminatedUnion') {
-      const options = Array.isArray(cur._def.options) ? cur._def.options : [...(cur._def.options?.values?.() ?? [])]
+    if (typeName === 'record' || typeName === 'any' || typeName === 'unknown') return { ...leaf, open: true }
+    if (typeName === 'array') return { ...faceTreeOf(cur.element, depth + 1), array: true }
+    if (typeName === 'union') {
+      const options = cur.options
       const merged = { keys: new Map(), open: false, array: false }
       for (const option of options) {
         const branch = faceTreeOf(option, depth + 1)
@@ -255,7 +257,7 @@ export function faceTreeOf(node, depth = 0) {
       }
       return merged
     }
-    cur = cur._def?.schema ?? cur._def?.innerType ?? cur._def?.type ?? cur._def?.getter?.() ?? cur.unwrap?.()
+    cur = cur.type === 'pipe' ? cur.in : cur.unwrap?.()
   }
   return leaf
 }

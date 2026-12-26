@@ -25,9 +25,7 @@ const create = generationPlanInputSchema.options[1].omit({ operation: true, newP
 const edit = generationPlanInputSchema.options[2].shape;
 const identity = { providerId: true, modelId: true } as const;
 const selection = { model: create.shape.modelId };
-// Emit recursive JSON parameters here first so shots, patches and storyboard
-// fields reference #/properties/parameters instead of a nested continuity path.
-export const generationCreateMcpSchema = create.pick({ parameters: true }).merge(create.omit(identity)).extend({
+export const generationCreateMcpSchema = create.omit(identity).extend({
   ...selection,
   shots: z.array(create.shape.shots.unwrap().element.omit(identity).extend(selection)).optional(),
 });

@@ -3,9 +3,9 @@ import { TRANSITION_TYPES } from "./transitionTypes";
 import { framingPatchSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
 
 const canonicalIdSchema = z.string().trim().min(1);
-const nonNegativeFrameSchema = z.number().int().nonnegative();
-const positiveFrameSchema = z.number().int().positive();
-const integerFrameSchema = z.number().int();
+const nonNegativeFrameSchema = z.int().nonnegative();
+const positiveFrameSchema = z.int().positive();
+const integerFrameSchema = z.int();
 
 const targetClip = canonicalIdSchema.describe("Target");
 const startFrame = nonNegativeFrameSchema.describe("Start");
@@ -30,7 +30,7 @@ const sourceId = canonicalIdSchema.describe("Shot, shot:version or asset");
 const sourceStartFrame = nonNegativeFrameSchema.optional().describe("Source in");
 
 /** 一种填法。 */
-const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Edit") }).extend(fields).strict();
+const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.strictObject({ kind: z.enum([kind]).describe("Edit") }).extend(fields);
 
 const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("Clips and captions"), ripple: z.boolean().optional().describe("Close gap") };
 
@@ -47,12 +47,12 @@ const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text"
   .refine(...atLeastOne(textPatch));
 
 /** 只写要改的几项。音量和淡入淡出的范围由内核定，不在这里再写一份。 */
-const audioPatch = z.object({
-  gainDb: z.number().finite().optional().describe("Gain in dB"),
+const audioPatch = z.strictObject({
+  gainDb: z.number().optional().describe("Gain in dB"),
   muted: z.boolean().optional().describe("Silence"),
   fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
   fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
-}).strict().refine((value) => Object.keys(value).length > 0, { message: "audio patch requires at least one field" });
+}).refine((value) => Object.keys(value).length > 0, { error: "audio patch requires at least one field" });
 
 /** 下一步怎么办。带数字的，由拒绝的那一处把数字递进来。 */
 type NextStep = string | ((...facts: never[]) => string);
@@ -94,12 +94,12 @@ export const TIMELINE_OPERATIONS = {
   place: {
     tools: ["add_clips", "insert_clips"],
     forms: [form("place", {
-      items: z.array(z.object({
+      items: z.array(z.strictObject({
         sourceId,
         sourceStartFrame,
         sourceEndFrame: positiveFrameSchema.optional().describe("Source out"),
         clipId: canonicalIdSchema.optional().describe("New clip"),
-      }).strict()).min(1).max(PLACE_MOST).describe("Play order"),
+      })).min(1).max(PLACE_MOST).describe("Play order"),
       ...landing,
     }).refine(oneLanding, { message: "write beforeClipId or startFrame, not both" })],
     refusals: {
@@ -239,12 +239,15 @@ export const refusalText = <C extends RefusalCode>(code: C, fact: string, ...fac
   return `${fact}. Next: ${typeof step === "function" ? step(...facts as never[]) : step}`;
 };
 
-type Peeled<S> = S extends z.ZodOptional<infer I> | z.ZodEffects<infer I> ? Peeled<I> : S extends z.ZodObject<infer F> ? F : never;
+type Peeled<S> = S extends z.ZodOptional<infer I> ? Peeled<I> : S extends z.ZodObject<infer F> ? F : never;
 /** 一份 schema 里的字段：选填、附加条件这几层壳剥掉。 */
-export const shapeOf = <S extends z.ZodTypeAny>(schema: S): Peeled<S> => {
-  let at: z.ZodTypeAny = schema;
-  while (!(at instanceof z.ZodObject)) at = at instanceof z.ZodEffects ? at.innerType() : (at as z.ZodOptional<z.ZodTypeAny>).unwrap();
-  return at.shape as Peeled<S>;
+export const shapeOf = <S extends z.ZodType>(schema: S): Peeled<S> => {
+  let at: z.core.$ZodType = schema;
+  while (at instanceof z.ZodOptional || at instanceof z.ZodDefault || at instanceof z.ZodNullable || at instanceof z.ZodPipe) {
+    at = at instanceof z.ZodPipe ? at.in : at.unwrap();
+  }
+  if (at instanceof z.ZodObject) return at.shape as Peeled<S>;
+  throw new Error("shapeOf: expected an object schema");
 };
 type ModelOperationSchema = Rows[keyof Rows]["forms"][number];
 const EVERY_FORM = Object.values(TIMELINE_OPERATIONS).flatMap(({ forms }): readonly z.ZodTypeAny[] => forms);

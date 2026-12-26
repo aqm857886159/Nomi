@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { LANE_CODING_TOOL_NAMES } from '../electron/agentLane/laneCodingTools.mts'
 import { LANE_TOOL_REQUEST_TOOL_NAME } from '../electron/agentLane/laneToolGroups.mts'
 import { plannedEdgeSchema } from '../electron/shared/agentCapabilities/canvasWrite'
@@ -9,12 +8,13 @@ import { GENERATION_DEFAULT_TASK_KINDS } from '../electron/shared/contracts/gene
 import { faceByTool } from './skill-tool-binding-faces'
 import { allKeyNames, declaredToolsOf, faceTreeOf } from './skill-tool-binding-lib.mjs'
 
+import { shapeOf } from '../electron/shared/timeline/timelineOperations'
 // faceByTool 由 VERB_DECLARATIONS 装配。外部技能还会引用 MCP 别名，读子技能用 pi 的 read。
 const tools = new Set([...faceByTool.keys(), ...mcpToolNames(), ...LANE_CODING_TOOL_NAMES, LANE_TOOL_REQUEST_TOOL_NAME])
 const methods = new Set<string>(Object.values(TIMELINE_WRITE_ALIASES))
 // kind 在每个联合分支上，包含经 refine 包装的 text 操作。读不到任何一支就让门岗失败。
 const kinds = new Set<string>(timelineOperationSchema.options.flatMap<string>(branch =>
-  (branch instanceof z.ZodEffects ? branch.innerType() : branch).shape.kind.options,
+  shapeOf(branch).kind.options,
 ))
 
 // 裸 snake_case 默认按工具查。出现在正文里的枚举值、模型参数、错误码和叙事标签不是调用。

@@ -1,5 +1,5 @@
 import { deepFreeze } from "../jsonUtils";
-import { z, type ZodTypeAny } from "zod";
+import { z, type ZodType } from "zod";
 import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 
 import type { CapabilityContract } from "../shared/agentCapabilities/capabilityContract";
@@ -17,7 +17,7 @@ import {
 import { ASSET_READ_CAPABILITY } from "../shared/agentCapabilities/assetRead";
 import { EXPORT_READ_CAPABILITY, exportReadPiInputSchemaForAlias } from "../shared/agentCapabilities/exportCapabilities";
 import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema, timelineOperationRequirements } from "../shared/agentCapabilities/timelineRead";
-import { TIMELINE_WRITE_CAPABILITY, timelineWritePiInputSchemaForAlias } from "../shared/agentCapabilities/timelineWrite";
+import { TIMELINE_WRITE_CAPABILITY, undoTimelineEditInputBaseSchema } from "../shared/agentCapabilities/timelineWrite";
 import { TRANSCRIPT_READ_CAPABILITY } from "../shared/agentCapabilities/transcriptRead";
 import {
   MCP_LEASE_FIELD_NAMES,
@@ -71,7 +71,7 @@ export type McpCapabilityAdapter = {
    */
   readonly prepareArguments?: (args: unknown) => Record<string, unknown>;
   /** Composite semantic tools can return a read/approval projection rather than one legacy output union. */
-  readonly outputSchema?: ZodTypeAny;
+  readonly outputSchema?: ZodType;
   /** A capability may have one semantic MCP intent per safe operation. */
   readonly mcpName?: string;
   readonly description?: string;
@@ -129,7 +129,7 @@ function derivedAdapter(
   binding: Readonly<{
     authority: McpCapabilityAuthority;
     port: McpCapabilityPortBinding;
-    outputSchema?: ZodTypeAny;
+    outputSchema?: ZodType;
   }>,
 ): McpCapabilityAdapter & { readonly description: string } {
   const tool = mcpProfileToolFor(contract.id);
@@ -155,7 +155,7 @@ function derivedAdapter(
   });
 }
 
-const derivedLeaseEnvelope = z.object({ ...leaseField }).passthrough();
+const derivedLeaseEnvelope = z.looseObject({ ...leaseField });
 
 function parseDerivedCall(
   contract: AnyCapabilityContract,
@@ -211,7 +211,7 @@ function parseDerivedCall(
  * semantic field comes from the same descriptor consumed by laneToolCatalog.
  * Fail at assembly if an owner disappears; never silently publish a loose schema.
  */
-function contractModelSchema(name: string, schema: z.ZodTypeAny | undefined): z.AnyZodObject {
+function contractModelSchema<T extends z.ZodObject>(name: string, schema: T | undefined): T {
   // 手写传输的对外工具按契约的**方法词表**（undo_timeline_edit / inspect_export_job …）取字段形状，
   // 不再按内部动词名取——PR B 起内部动词（`undo` / `check_job`）与传输方法不同名，外部契约照旧。
   if (!(schema instanceof z.ZodObject)) throw new Error(`Missing object model schema: ${name}`);
@@ -221,7 +221,7 @@ function contractModelSchema(name: string, schema: z.ZodTypeAny | undefined): z.
 /** A root $ref hides the entire parameter list in hosts that resolve it as a
  * replacement. Compose the flat signature with JSON Schema 2020-12 conditions
  * on MCP only. The original parser still supplies precise runtime field errors. */
-function editPublication(contract: z.ZodTypeAny, guidanceInput: { detail?: string; example?: Record<string, unknown> }) {
+function editPublication(contract: z.ZodType<object>, guidanceInput: { detail?: string; example?: Record<string, unknown> }) {
   const { detail, example } = guidanceInput;
   const { discriminator, groups } = operationRequirements(contract);
   const constrained = groups.filter(group => group.required.length);
@@ -236,13 +236,12 @@ function editPublication(contract: z.ZodTypeAny, guidanceInput: { detail?: strin
   return { operationGuidance: [sample, ...guidance, detail].filter(Boolean).join(". "), operationSchema };
 }
 
-const timelineEditInput = <T extends z.ZodTypeAny>(plan: T) => z.discriminatedUnion("operation", [
-  z.object({ ...leaseField, operation: z.literal("preview"), plan }).strict(),
-  z.object({ ...leaseField, operation: z.literal("apply"), plan }).strict(),
-  contractModelSchema("undo_timeline_edit", timelineWritePiInputSchemaForAlias("undo_timeline_edit")).required({ expectedRevision: true }).extend({ ...leaseField, operation: z.literal("undo") }).strict(),
+const timelineEditInput = <T extends z.ZodType>(plan: T) => z.discriminatedUnion("operation", [
+  z.strictObject({ ...leaseField, operation: z.literal("preview"), plan }),
+  z.strictObject({ ...leaseField, operation: z.literal("apply"), plan }),
+  undoTimelineEditInputBaseSchema.required({ expectedRevision: true }).extend({ ...leaseField, operation: z.literal("undo") }),
 ]);
-const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPiInputSchemaForAlias("inspect_export_job"))
-  .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
+const exportJobMcpInput = z.strictObject({ ...contractModelSchema("inspect_export_job", exportReadPiInputSchemaForAlias("inspect_export_job")).shape, ...leaseField, operation: z.enum(["status", "verify"]) });
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
 // tools/list 字节有只减不增的上限：只把字段名再说一遍的说明不发给外部客户端。带单位、取值、先后关系的都留着。
@@ -283,9 +282,8 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
         transport: { leaseHandle, ...(projectId ? { projectId } : {}), operation, plan },
       };
     }
-    const undo = input as Record<string, unknown>;
     return {
-      semanticInput: { operation: "undo_timeline_edit", changeId: undo.changeId, expectedRevision: undo.expectedRevision, ...(undo.reason ? { reason: undo.reason } : {}) },
+      semanticInput: { operation: "undo_timeline_edit", changeId: input.changeId, expectedRevision: input.expectedRevision, ...(input.reason ? { reason: input.reason } : {}) },
       transport: input,
     };
   },
@@ -396,7 +394,7 @@ export const CANVAS_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(CANV
 // 归 `add_shots`，MCP 侧的生成面还没收编，这里切了外部宿主就没地方写分镜），schema 从契约语义输入扁平派生；
 // 描述从 `arrange_canvas` / `make_artifact` / `stage_shot` 三个声明派生（`createMcpCapabilityResolver`）。
 // 外部画布面按动词拆名与 #754（接模型 4 工具）同一刀定，不在这里另造第 21 个动词声明去凑数。
-const canvasEditMcpInput = z.object({ ...leaseField }).passthrough();
+const canvasEditMcpInput = z.looseObject({ ...leaseField });
 // 发布走与动词声明同一个发布器（`toPublishedJsonSchema`：record 字段带值类型、枚举带说明），只在外面套租约字段。
 const canvasEditTransportSchema = (() => {
   const { $schema: _dialect, ...published } = toRuntimeJsonSchema(
@@ -431,10 +429,11 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   },
 });
 
-const canvasMaintenanceMcpInput = contractModelSchema("delete_canvas_nodes", canvasDeletePiInputSchema).partial().extend({
+const canvasMaintenanceMcpInput = z.strictObject({
+  ...contractModelSchema("delete_canvas_nodes", canvasDeletePiInputSchema).partial().shape,
   ...leaseField, operation: z.enum(["delete_canvas_nodes", "undo_canvas_delete"]),
   confirmation: z.boolean().optional(), changeId: z.string().trim().min(1).optional(),
-}).strict();
+});
 const canvasMaintenanceTransportSchema = transportSchemaFromZod(canvasMaintenanceMcpInput, { label: "canvasMaintenance", modelVisible: false });
 const CANVAS_MAINTENANCE_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   contract: CANVAS_DELETE_CAPABILITY,

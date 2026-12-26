@@ -21,28 +21,28 @@ const generationNodeProgressSchema = z.object({
   updatedAt: z.number(),
 })
 
-const generationProvenanceSchema = z.object({
+const generationProvenanceSchema = z.strictObject({
   provider: z.string().optional(),
   modelKey: z.string().optional(),
   modelVersion: z.string().optional(),
   prompt: z.string().optional(),
   negativePrompt: z.string().optional(),
   seed: z.number().optional(),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   vendorRequestId: z.string().optional(),
   cost: z.object({
-    amount: z.number().finite().nonnegative(),
+    amount: z.number().nonnegative(),
     currency: z.string(),
     unit: z.enum(['estimate', 'actual']),
   }).optional(),
   timestamp: z.number(),
   agentRunId: z.string().optional(),
-}).strict()
+})
 
 const generationNodeResultSchema = z.object({
   id: z.string().min(1),
   /** 「第 N 版」：节点内持久序号，1 = 最早；删了留空号（model/nodeResultLifecycle.ts）。 */
-  versionNo: z.number().int().positive().optional(),
+  versionNo: z.int().positive().optional(),
   type: z.enum(['image', 'video', 'text', 'audio', 'model3d']),
   url: z.string().optional(),
   thumbnailUrl: z.string().optional(),
@@ -105,8 +105,8 @@ export const generationCanvasNodeSchema = z.object({
     pluginId: z.string().min(1),
     pluginVersion: z.string().min(1),
     typeId: z.string().min(1),
-    schemaVersion: z.number().int().positive(),
-    state: z.record(z.unknown()),
+    schemaVersion: z.int().positive(),
+    state: z.record(z.string(), z.unknown()),
   }).optional(),
   title: z.string(),
   position: z.object({
@@ -126,18 +126,18 @@ export const generationCanvasNodeSchema = z.object({
   /** 铺开时往哪边铺（点开那一刻定下，之后不变）。 */
   resultStackSide: z.enum(['left', 'right']).optional(),
   /** 出过的最大版本号（删掉的也算），新的一版 = 它 + 1（model/nodeResultLifecycle.ts）。 */
-  resultVersionMax: z.number().int().nonnegative().optional(),
+  resultVersionMax: z.int().nonnegative().optional(),
   progress: generationNodeProgressSchema.optional(),
   runs: z.array(generationNodeRunRecordSchema).optional(),
   status: generationNodeStatusSchema.optional(),
   error: z.string().optional(),
-  meta: z.record(z.unknown()).optional(),
+  meta: z.record(z.string(), z.unknown()).optional(),
   categoryId: categoryIdSchema.optional(),
   groupId: z.string().optional(),
   derivedFrom: z.string().optional(),
   // E.2C-15 新增字段
   regeneratedFrom: z.string().optional(),
-  shotIndex: z.number().int().nonnegative().optional(),
+  shotIndex: z.int().nonnegative().optional(),
   renderKind: generationNodeRenderKindSchema.optional(),
   // Phase C5: Tiptap document body for inline-editable text nodes. passthrough so
   // unknown marks/attrs survive; optional so legacy nodes without it still parse.

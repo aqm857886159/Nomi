@@ -2,7 +2,7 @@ import { z } from "zod";
 import { metasoGet, type MetasoReadOptions } from "./metasoVendor";
 
 const envelope = z.object({
-  error: z.object({ type: z.string(), code: z.string().optional(), message: z.string(), http_code: z.union([z.string(), z.number().int()]) }),
+  error: z.object({ type: z.string(), code: z.string().optional(), message: z.string(), http_code: z.union([z.string(), z.int()]) }),
   request_id: z.string().optional(),
 });
 export function parseMetasoErrorEnvelope(body: unknown) {
@@ -10,9 +10,9 @@ export function parseMetasoErrorEnvelope(body: unknown) {
   return parsed.success ? parsed.data : null;
 }
 
-const amount = z.number().finite().nonnegative();
-const count = amount.int();
-const identifier = z.union([z.string().min(1), count.safe()]);
+const amount = z.number().nonnegative();
+const count = z.int().nonnegative();
+const identifier = z.union([z.string().min(1), count]);
 const taskUsage = z.object({
   task_id: identifier,
   usage: z.object({ total_seconds: amount.optional(), input_seconds: amount, output_seconds: amount, input_image_count: count }),
@@ -32,17 +32,17 @@ export async function fetchMetasoTaskUsage(options: MetasoReadOptions & { taskId
 }
 
 const transactions = z.object({
-  items: z.array(z.object({
-    id: identifier, taskId: identifier.nullish(), type: z.string(), amount: z.number().finite(),
+  items: z.array(z.looseObject({
+    id: identifier, taskId: identifier.nullish(), type: z.string(), amount: z.number(),
     inputAmount: amount.optional(), outputAmount: amount.optional(), reason: z.string().optional(),
-    lectureVideo: z.boolean().optional(), lectureAmount: z.number().finite().optional(), lectureBalanceAfter: amount.optional(),
+    lectureVideo: z.boolean().optional(), lectureAmount: z.number().optional(), lectureBalanceAfter: amount.optional(),
     balanceAfter: amount.optional(), creditType: z.string().optional(), createTime: z.string().optional(),
-  }).passthrough()),
+  })),
   total: count,
 });
 
 export async function fetchMetasoCreditTransactions(options: MetasoReadOptions & { pageNum?: number; pageSize?: number }) {
-  const page_num = z.number().int().positive().default(1).parse(options.pageNum);
-  const page_size = Math.max(1, Math.min(100, z.number().int().default(20).parse(options.pageSize)));
+  const page_num = z.int().positive().default(1).parse(options.pageNum);
+  const page_size = Math.max(1, Math.min(100, z.int().default(20).parse(options.pageSize)));
   return transactions.parse(await metasoGet(options, "/api/minimax/v2/credits/transactions", { page_num, page_size }));
 }

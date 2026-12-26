@@ -5,41 +5,38 @@ import type { CapabilityContract } from "./capabilityContract";
 const assetIdSchema = z.string().trim().min(1).max(512);
 const boundedTextSchema = z.string().max(4_096);
 const mediaKindSchema = z.enum(["image", "video", "audio"]);
-const nonNegativeIntegerSchema = z.number().int().safe().nonnegative();
-const positiveIntegerSchema = z.number().int().safe().positive();
-const positiveNumberSchema = z.number().finite().positive();
+const nonNegativeIntegerSchema = z.int().nonnegative();
+const positiveIntegerSchema = z.int().positive();
+const positiveNumberSchema = z.number().positive();
 
-const getMediaPiInputSchema = z.object({ assetId: assetIdSchema }).strict();
+const getMediaPiInputSchema = z.strictObject({ assetId: assetIdSchema });
 const inspectMediaPiInputSchema = getMediaPiInputSchema;
 const searchMediaPiInputSchema = z
-  .object({
+  .strictObject({
     query: z.string().trim().max(200).optional(),
     kinds: z.array(mediaKindSchema).max(3).optional(),
-    limit: z.number().int().min(1).max(100).optional(),
-  })
-  .strict();
+    limit: z.int().min(1).max(100).optional(),
+  });
 const inspectSourceRangeFields = {
   assetId: assetIdSchema,
   startFrame: nonNegativeIntegerSchema,
   endFrame: positiveIntegerSchema,
 } as const;
 const inspectSourceRangePiInputSchema = z
-  .object(inspectSourceRangeFields)
-  .strict()
+  .strictObject(inspectSourceRangeFields)
   .refine((value) => value.endFrame > value.startFrame, {
-    message: "endFrame must be greater than startFrame",
+    error: "endFrame must be greater than startFrame",
   });
 const readWaveformFields = {
   assetId: assetIdSchema,
-  startSeconds: z.number().finite().nonnegative().optional(),
+  startSeconds: z.number().nonnegative().optional(),
   endSeconds: positiveNumberSchema.optional(),
-  buckets: z.number().int().min(1).max(256).optional(),
+  buckets: z.int().min(1).max(256).optional(),
 } as const;
 const readWaveformPiInputSchema = z
-  .object(readWaveformFields)
-  .strict()
+  .strictObject(readWaveformFields)
   .refine((value) => value.endSeconds === undefined || value.endSeconds > (value.startSeconds ?? 0), {
-    message: "endSeconds must be greater than startSeconds",
+    error: "endSeconds must be greater than startSeconds",
   });
 
 export const assetReadSemanticInputSchema = z.union([
@@ -47,23 +44,21 @@ export const assetReadSemanticInputSchema = z.union([
   inspectMediaPiInputSchema.extend({ operation: z.literal("inspect_media") }),
   searchMediaPiInputSchema.extend({ operation: z.literal("search_media") }),
   z
-    .object({ operation: z.literal("inspect_source_range"), ...inspectSourceRangeFields })
-    .strict()
+    .strictObject({ operation: z.literal("inspect_source_range"), ...inspectSourceRangeFields })
     .refine((value) => value.endFrame > value.startFrame, {
-      message: "endFrame must be greater than startFrame",
+      error: "endFrame must be greater than startFrame",
     }),
   z
-    .object({ operation: z.literal("read_waveform"), ...readWaveformFields })
-    .strict()
+    .strictObject({ operation: z.literal("read_waveform"), ...readWaveformFields })
     .refine((value) => value.endSeconds === undefined || value.endSeconds > (value.startSeconds ?? 0), {
-      message: "endSeconds must be greater than startSeconds",
+      error: "endSeconds must be greater than startSeconds",
     }),
 ]);
 
 export type AssetReadInput = z.infer<typeof assetReadSemanticInputSchema>;
 
 const projectedMediaSchema = z
-  .object({
+  .strictObject({
     id: assetIdSchema,
     name: boundedTextSchema,
     kind: mediaKindSchema,
@@ -72,11 +67,10 @@ const projectedMediaSchema = z
     contentType: z.string().max(256).optional(),
     sizeBytes: nonNegativeIntegerSchema.optional(),
     ownerNodeId: assetIdSchema.optional(),
-  })
-  .strict();
+  });
 
 const technicalMetadataSchema = z
-  .object({
+  .strictObject({
     durationSeconds: positiveNumberSchema.optional(),
     width: positiveIntegerSchema.optional(),
     height: positiveIntegerSchema.optional(),
@@ -86,73 +80,66 @@ const technicalMetadataSchema = z
     hasAudio: z.boolean().optional(),
     sampleRate: positiveIntegerSchema.optional(),
     channels: positiveIntegerSchema.optional(),
-  })
-  .strict();
+  });
 
 const sourceUsageSchema = z
-  .object({
+  .strictObject({
     clipId: assetIdSchema,
-    timelineRange: z.object({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }).strict(),
-    sourceWindow: z.object({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }).strict(),
-  })
-  .strict();
+    timelineRange: z.strictObject({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }),
+    sourceWindow: z.strictObject({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }),
+  });
 
 const waveformBucketSchema = z
-  .object({
-    startSeconds: z.number().finite().nonnegative(),
+  .strictObject({
+    startSeconds: z.number().nonnegative(),
     endSeconds: positiveNumberSchema,
-    peak: z.number().finite().min(0).max(1),
-    rms: z.number().finite().min(0).max(1),
-  })
-  .strict();
+    peak: z.number().min(0).max(1),
+    rms: z.number().min(0).max(1),
+  });
 
 export const ASSET_SOURCE_USAGE_LIMIT = 4_096;
 
 export const assetReadResultSchema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("get_media"), media: projectedMediaSchema }).strict(),
+  z.strictObject({ operation: z.literal("get_media"), media: projectedMediaSchema }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("inspect_media"),
       media: projectedMediaSchema,
       technical: technicalMetadataSchema,
       semanticInspection: z.literal("not_performed"),
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("search_media"),
       query: z.string().max(200),
       total: nonNegativeIntegerSchema,
       truncated: z.boolean(),
       media: z.array(projectedMediaSchema).max(100),
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("inspect_source_range"),
       assetId: assetIdSchema,
       timelineFps: positiveNumberSchema,
-      sourceRange: z.object({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }).strict(),
+      sourceRange: z.strictObject({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }),
       valid: z.boolean(),
       knownSourceFrames: positiveIntegerSchema.optional(),
       totalUsageCount: nonNegativeIntegerSchema,
       truncated: z.boolean(),
       usages: z.array(sourceUsageSchema).max(ASSET_SOURCE_USAGE_LIMIT),
       semanticInspection: z.literal("not_performed"),
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("read_waveform"),
       assetId: assetIdSchema,
       durationSeconds: positiveNumberSchema,
       sampleRate: positiveIntegerSchema,
       channels: positiveIntegerSchema,
-      startSeconds: z.number().finite().nonnegative(),
+      startSeconds: z.number().nonnegative(),
       endSeconds: positiveNumberSchema,
       buckets: z.array(waveformBucketSchema).max(256),
-    })
-    .strict(),
+    }),
 ]);
 
 export type AssetReadResult = z.infer<typeof assetReadResultSchema>;
@@ -171,7 +158,7 @@ export const ASSET_READ_ALIASES = Object.freeze({
   waveform: "read_waveform",
 });
 
-export function assetReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function assetReadPiInputSchemaForAlias(alias: string) {
   switch (alias) {
     case ASSET_READ_ALIASES.get:
       return getMediaPiInputSchema;
