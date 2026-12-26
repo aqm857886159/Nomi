@@ -24,13 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.8.1
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      - uses: ./.github/actions/setup-env
 
       # 不跑根包的 postinstall（它会下载 Electron 运行时）：导出脚本只读 App 的 TS 源，用不到 Electron。
       - uses: ./.github/actions/cache-external-downloads

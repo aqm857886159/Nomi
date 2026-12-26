@@ -182,12 +182,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -262,12 +258,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -294,12 +286,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -357,12 +345,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -534,12 +518,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -587,12 +567,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -651,12 +627,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -700,12 +672,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -739,12 +707,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -782,12 +746,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -804,9 +764,14 @@ jobs:
         id: orphan
         run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
+  dependency-audit:
+    name: Dependency audit
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    uses: ./.github/workflows/dependency-security.yml
+
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -841,6 +806,8 @@ jobs:
           test "${{ needs.scope.result }}" = "success"
           test "${{ needs.contracts.result }}" = "success"
           test "${{ needs.unit.result }}" = "success"
+          # 依赖漏洞扫描：不分风险档，没跑、跳过都算红。
+          test "${{ needs['dependency-audit'].result }}" = "success"
           # 三道按触发面开的检查：只有分类器明说 false 才许 skipped，输出缺了按选中算。
           if [ "${{ needs.scope.outputs.hooks }}" = "false" ]; then
             test "${{ needs['contracts-hooks'].result }}" = "skipped"

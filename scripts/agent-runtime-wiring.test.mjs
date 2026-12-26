@@ -52,7 +52,12 @@ describe('private pi build and test wiring', () => {
     expect(pkg.dependencies.zod).toBe('^3.25.76')
     // 2026-10-21 文本任务迁 pi-ai 单次调用：ai@4 与 @ai-sdk/* 整体删除（check:llm-stream-owner 同样拦回流）。
     expect(Object.keys(pkg.dependencies).filter((name) => name === 'ai' || name.startsWith('@ai-sdk/'))).toEqual([])
-    expect(pkg.engines.node).toBe('>=22.19.0')
+    expect(pkg.engines.node).toBe('^24.15.0')
+    const mise = fs.readFileSync(new URL('../mise.toml', import.meta.url), 'utf8')
+    expect(mise).toMatch(/^node = "24\.24\.0"$/m)
+    expect(mise).toContain(`pnpm = "${pkg.packageManager.split('@')[1]}"`)
+    // 帮助文档站有自己的锁文件和 packageManager，corepack 在那个目录里认它自己那一行。
+    expect(json('marketing-docs/package.json').packageManager).toBe(pkg.packageManager)
   })
 
   test('uses an independent strict NodeNext island without changing the CommonJS host', () => {
