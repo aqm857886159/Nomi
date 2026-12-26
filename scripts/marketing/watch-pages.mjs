@@ -156,6 +156,12 @@ export function lessonLink(feature, locale) {
   }).join('')
 }
 
+// 上手页、模型页通向分镜课的固定入口：指第一课，其余两课沿「下一课」走得到。没有这门语言的课就不给。
+export function lessonEntry(locale) {
+  const first = lessons[0]
+  return first[locale] ? { path: lessonPath(first), label: locale === 'en' ? 'Storyboarding lessons' : '分镜课' } : null
+}
+
 export function lessonIndex(base, detailed = false) {
   return lessons.map((item) => {
     const path = lessonPath(item)

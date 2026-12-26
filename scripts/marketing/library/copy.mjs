@@ -13,7 +13,7 @@ const zhCN = {
   changes: 'Nomi 做的改动',
   viewOnGithub: '在 GitHub 看原文件',
   download: '下载 Nomi',
-  openInNomi: '在 Nomi 中打开',
+  downloadNomi: '下载 Nomi',
   readGuide: '看快速上手',
   kindWord: { video: '视频', image: '图片', audio: '音频', text: '文字' },
   intents: {
@@ -243,7 +243,7 @@ const english = {
   changes: 'Changes made by Nomi',
   viewOnGithub: 'View the file on GitHub',
   download: 'Download Nomi',
-  openInNomi: 'Open in Nomi',
+  downloadNomi: 'Download Nomi',
   readGuide: 'Read quickstart',
   kindWord: { video: 'video', image: 'image', audio: 'audio', text: 'text' },
   intents: {

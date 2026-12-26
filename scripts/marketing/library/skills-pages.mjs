@@ -73,7 +73,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
       lede: copy.skills.lede,
       anchors: groups.map((group) => ({ id: group.id, label: localized(locale, group.label), count: group.items.length })),
       actions: [
-        { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+        { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
         { label: copy.readGuide, href: '/quickstart' },
       ],
       crumbs,
@@ -133,7 +133,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     <p class="lede">${escapeText(localized(locale, item.summary))}</p>
     <ul class="chips hero-chips"><li>${escapeText(copy.skill.appliesTo)}${colon(locale)}${escapeText(appliesToLabel(item, locale))}</li><li>${escapeText(copy.license)}${colon(locale)}${escapeText(item.license)}</li></ul>
     <div class="hero-actions">
-      <a class="button primary" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)}</a>
+      <a class="button primary" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)}</a>
       <a class="button quiet" href="${escapeAttr(localizedPath(locale, '/quickstart'))}">${escapeText(copy.readGuide)}</a>
     </div>
   </div>

@@ -6,6 +6,7 @@ import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
+import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
@@ -59,6 +60,7 @@ const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
   ...lessonTracks(),
   { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
+  { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
   // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。

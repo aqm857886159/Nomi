@@ -14,7 +14,7 @@ import {
 } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath } from '../shell.mjs'
 import { getBenchmark } from './benchmarks.mjs'
-import { durationMaxOf, formatDurationMaxText, primaryDurationOf } from './common.mjs'
+import { copyFor, durationMaxOf, formatDurationMaxText, primaryDurationOf } from './common.mjs'
 
 export function extractMarkdownSections(body) {
   const tokens = new Marked({ gfm: true }).lexer(body)
@@ -276,19 +276,19 @@ function renderPromptCardItem(item, promptId, locale) {
   const isZh = locale === 'zh-CN'
   const copyIdle = isZh ? '复制' : 'Copy'
   const copyDone = isZh ? '已复制' : 'Copied'
-  const openLabel = isZh ? '在 Nomi 里打开' : 'Open in Nomi'
+  const downloadLabel = copyFor(locale).downloadNomi
   const metaPart = item.meta ? ` <span class="mp-prompt-meta">· ${escapeText(item.meta)}</span>` : ''
   return `<div class="mp-prompt-card">
   <p class="mp-prompt-title">${escapeText(item.title)}${metaPart}</p>
   <pre class="mp-prompt-code prompt-text" id="${escapeAttr(promptId)}">${escapeText(item.prompt)}</pre>
   <div class="mp-prompt-actions">
     <button class="mp-btn-copy" type="button" data-copy="${escapeAttr(promptId)}"><span class="copy-idle">${escapeText(copyIdle)}</span><span class="copy-done">${escapeText(copyDone)}</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">${escapeText(openLabel)}</a>
+    <a class="mp-btn-open" data-download-nomi href="#download-options">${escapeText(downloadLabel)}</a>
   </div>
 </div>`
 }
 
-export function renderPromptsSection({ model, editorial, mdSections, locale, includeLegacyCasesAnchor, defaultIntentLabel }) {
+export function renderPromptsSection({ model, editorial, mdSections, locale, includeLegacyCasesAnchor, defaultIntentLabel, entryLinks = [] }) {
   const isZh = locale === 'zh-CN'
   const tipsSection = mdSections[2] ?? { tokens: [] }
   const bullets = parseTipBullets(tipsSection.tokens)
@@ -331,7 +331,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
   ${includeLegacyCasesAnchor ? '<span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>' : ''}
   <div class="cols">
     <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2></div>
+      <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2>${entryLinks.map((link) => `<a class="mp-sec-more" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`).join('')}</div>
       <ul class="mp-tips-list">${bulletsHtml}</ul>
     </div>
     <div class="mp-col-stack">

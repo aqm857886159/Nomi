@@ -27,6 +27,9 @@ export function catalogEligibleModels(data) {
  * 官网列哪些模型：有资格上官网，而且**中英两份介绍都写好了**。
  * 没写介绍的新模型不上官网（方案 §4 / §12）：每周同步把它们列进「缺介绍」清单，写好再上。
  */
+/** 模型对比总表的固定入口（上手页、没有分数区的模型页共用）。 */
+export const compareEntry = (locale) => ({ path: libraryPaths.compare, label: locale === 'en' ? 'Model comparison' : '模型对比总表' })
+
 export function publicModels(data) {
   const tierOrder = { flagship: 0, value: 1, companion: 2 }
   return catalogEligibleModels(data)
