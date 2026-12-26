@@ -35,5 +35,5 @@ export const ROLE_TONES: Record<WorkflowRole, RoleTone> = {
   firstFrame: tone('--nomi-track-image', IconPhoto, 'comfyuiWorkflowPage.roles.firstFrame'),
   lastFrame: tone('--nomi-track-image', IconPhoto, 'comfyuiWorkflowPage.roles.lastFrame'),
   sourceVideo: tone('--nomi-track-video', IconMovie, 'comfyuiWorkflowPage.roles.sourceVideo'),
-  output: tone('--nomi-warning', IconStack2, 'comfyuiWorkflowPage.roles.output'),
+  output: { ...tone('--nomi-warning', IconStack2, 'comfyuiWorkflowPage.roles.output'), text: 'text-nomi-warning' },
 }

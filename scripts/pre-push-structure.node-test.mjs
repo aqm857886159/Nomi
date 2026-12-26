@@ -626,10 +626,16 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
   assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
-  assert.ok(selectGates(['src/ui/A.tsx']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(selectGates(['scripts/foo.mjs']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(!selectGates(['docs/engineering/x.md']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(selectGates(null).includes(RELATED_TESTS_GATE.name))
+  for (const platform of ['darwin', 'linux']) {
+    assert.ok(selectGates(['src/ui/A.tsx'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(selectGates(['scripts/foo.mjs'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(!selectGates(['docs/engineering/x.md'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(selectGates(null, platform).includes(RELATED_TESTS_GATE.name))
+  }
+  // Windows 只少相关单测这一项，类型、lint、合同一项不少
+  for (const files of [['src/ui/A.tsx'], ['scripts/foo.mjs'], null]) {
+    assert.deepEqual(selectGates(files, 'win32'), selectGates(files, 'linux').filter((name) => name !== RELATED_TESTS_GATE.name))
+  }
   const entry = read('scripts/pre-push-contracts.mjs')
   assert.match(entry, /runRelatedGate\(files, selected\)/, '入口没接相关单测')
   assert.match(entry, /select\(files, \{ root: repoRoot, exclude \}\)[\s\S]{0,80}run\(selection, runNode\)/, '相关单测这道门要先挑再跑')

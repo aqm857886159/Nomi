@@ -16,7 +16,7 @@ export type ResolvedTimelineTransition = {
 /** 真的会出画面的转场。成不成立只在 `resolveTimelineTransitionFeedback` 判，时间轴、预览、导出说的是同一件事；硬切没有过程，不算。 */
 export function collectRenderableTransitionEdges({ tracks, transitions }: TimelineState) {
   return resolveTimelineTransitionFeedback(tracks, transitions).flatMap(({ transition, from, to, durationFrames, reason }) => (
-    reason === null && from && to && durationFrames ? [{ transition, from, to, durationFrames }] : []
+    reason === null && (transition.type === 'dissolve' || transition.type === 'fade') && from && to && durationFrames ? [{ transition, from, to, durationFrames }] : []
   ))
 }
 
