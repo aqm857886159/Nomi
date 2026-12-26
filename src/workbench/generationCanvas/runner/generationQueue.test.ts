@@ -316,15 +316,15 @@ describe('生成队列外化', () => {
       expect([a, b, c].map(statusOf)).toEqual(['idle', 'idle', 'idle'])
     })
 
-    it('a 上一次还在跑：这次跳过，b、c 都等着（不是只管到 b）', async () => {
+    it.each(['in_flight', 'unretrieved'] as const)('a %s：这次跳过，b、c 都等着（不是只管到 b）', async reason => {
       const { a, b, c, d, plan } = chain()
       vi.mocked(canvasOpenRuns).mockImplementation(async (input) => input.nodeId === a
-        ? [{ nodeId: a, runId: 'canvas-a', runRecordId: 'open', startedAt: 1, reason: 'in_flight', hasTaskId: true }] : [])
+        ? [{ nodeId: a, runId: 'canvas-a', runRecordId: 'open', startedAt: 1, jobId: 'paid', reason, hasTaskId: true }] : [])
       const sent: string[] = []
       const result = await runGenerationNodesByPlan(plan, { target: projectTarget, executor: async (node) => { sent.push(node.id); return [fakeResult(node.id)] as const } })
       vi.mocked(canvasOpenRuns).mockImplementation(async () => [])
       expect(sent).toEqual([d])
-      expect(result.skipped).toEqual([{ nodeId: a, because: 'already-running' }, { nodeId: b, because: 'upstream' }, { nodeId: c, because: 'upstream' }])
+      expect(result.skipped).toEqual([{ nodeId: a, because: reason === 'unretrieved' ? 'confirmation-required' : 'already-running' }, { nodeId: b, because: 'upstream' }, { nodeId: c, because: 'upstream' }])
     })
 
     it('排队时去掉 a：接在 a 后面的不许没有 a 就发出去', async () => {
@@ -545,6 +545,44 @@ describe('生成队列外化', () => {
       expect(result.failures.map(entry => entry.nodeId)).toEqual([ids[0]])
     },
   )
+
+  it('断网暂停期间上一次变成「钱已花、结果没取回」：继续后不许重发，等创作者确认', async () => {
+    const [a, b] = addImageNodes(2)
+    const sent: string[] = []
+    const queue = useGenerationQueueStore.getState
+    let bLookups = 0
+    let markBAsked!: () => void
+    const bAsked = new Promise<void>(resolve => { markBAsked = resolve })
+    let answerB!: () => void
+    const bAnswer = new Promise<void>(resolve => { answerB = resolve })
+    vi.mocked(canvasOpenRuns).mockImplementation(async input => {
+      if (input.nodeId !== b) return []
+      if (bLookups++ > 0) return [{ nodeId: b, runId: 'canvas-b', runRecordId: 'open', startedAt: 1, jobId: 'paid', reason: 'unretrieved', hasTaskId: true }]
+      markBAsked()
+      await bAnswer
+      return []
+    })
+    try {
+      const run = runGenerationNodesByPlan(planOf([[a, b]]), {
+        target: projectTarget, concurrency: 2,
+        executor: async node => {
+          sent.push(node.id)
+          if (node.id !== a) return [fakeResult(node.id)] as const
+          await bAsked
+          throw new Error('TypeError: fetch failed')
+        },
+      })
+      await vi.waitFor(() => expect(Object.values(queue().batches)[0]).toMatchObject({ paused: true, pauseReason: 'network' }))
+      answerB()
+      await new Promise(resolve => setTimeout(resolve, 20))
+      queue().resumeBatch(queue().entries[0]!.batchId)
+      const result = await run
+      expect(sent).toEqual([a])
+      expect(result.skipped).toEqual([{ nodeId: b, because: 'confirmation-required' }])
+    } finally {
+      vi.mocked(canvasOpenRuns).mockImplementation(async () => [])
+    }
+  })
 
   it.each(['resume', 'cancel'] as const)(
     '异步派发前查询期间断网暂停，查完不提前进执行器（后续 %s）', async action => {

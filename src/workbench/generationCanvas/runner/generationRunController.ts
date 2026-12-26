@@ -24,6 +24,7 @@ import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared
 import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
+import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { startWriting } from './textGenerationDocument'
 import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
@@ -439,7 +440,7 @@ export async function runGenerationNodesBatch(
           }
           if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
           if (openRuns.length) {
-            skipped.push({ nodeId, because: 'already-running' })
+            skipped.push({ nodeId, because: openRuns.some(run => run.reason === 'unretrieved') ? 'confirmation-required' : 'already-running' })
             if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
             const record = options.canvasRunRecordIds?.get(nodeId)
             if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
@@ -467,7 +468,11 @@ export async function runGenerationNodesBatch(
           continue
         }
         const normalizedError = error instanceof Error ? error : new Error(String(error))
-        if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push({ nodeId, because: 'already-running' }); continue }
+        if (isOpenGenerationRefusal(normalizedError.message)) {
+          const confirmation = requiresResendConfirmation(normalizedError)
+          skipped.push({ nodeId, because: confirmation ? 'confirmation-required' : 'already-running' })
+          continue
+        }
         if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: error.textKept ? 'text-kept' : 'stopped' })
         else failures.push({ nodeId, error: normalizedError })
         options.onNodeResult?.({ ok: false, nodeId, error: normalizedError })
@@ -556,7 +561,10 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     // 高清原单是否可附着由 submit 按样片号决定。先按节点问 openRuns 会给同一笔在途单误弹重发卡。
     const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(node)))
     const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(resend)) : { action: 'send' }
-    if (first.action === 'refuse') throw Object.assign(new Error('node_generation_in_flight'), { code: 'node_generation_in_flight' })
+    if (first.action === 'refuse') {
+      const message = first.reason ? `${first.code}: ${first.reason}` : first.code
+      throw Object.assign(new Error(message), { code: first.code, reason: first.reason })
+    }
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {

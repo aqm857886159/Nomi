@@ -13,7 +13,7 @@ import { HAND_OVER_FAILURE_COPY, handOverFailureCopy, spendActionFailureCopy } f
  * （`canvasHandOver`、`appIntegrationCanvasShot`）。派发失败另会带上任务自己的错误码（开放集合），那些按种类说。
  */
 const EMITTED_CODES = [
-  'project_not_open', 'canvas_node_missing', 'node_generation_in_flight', 'node_needs_reconcile', 'asset_hosting_denied',
+  'project_not_open', 'canvas_node_missing', 'node_generation_in_flight', 'resend_confirmation_required', 'node_needs_reconcile', 'asset_hosting_denied',
   'asset_hosting_consent_required', 'canvas_consent_failed', 'model_not_selected', 'local_model_on_card', 'director_preview_blocked',
   'reference_required', 'reference_combination_invalid', 'prompt_required', 'anchor_not_frozen', 'upstream_not_ready', 'reference_cycle',
   'provider_rejected', 'provider_not_reached', 'generation_reference_scope_changed', 'canvas_consent_withdrawn', 'renderer_unavailable', 'canvas_landing_failed',
@@ -72,6 +72,9 @@ describe('交给画布的一镜为什么没发出去', () => {
         expect(text, `${lng}:${code}`).not.toBe(key)
         expect(text, `${lng}:${code}`).not.toContain('{{')
       }
+      const confirmation = String(i18n.t(handOverFailureCopy({ kind: 'not_sent', code: 'resend_confirmation_required' })))
+      expect(confirmation).toMatch(lng === 'en' ? /confirm.*resending/ : /确认.*重发/)
+      expect(confirmation).not.toMatch(/on its way|在路上/)
       const unclear = String(i18n.t('agentPanelV4.spendCard.failure.unclear'))
       // 「没发出去」的说法按键从词典取（占位填空）：结果未知那一句不许借用它们中的任何一句。
       for (const key of ['agentPanelV4.spendCard.failedTitle.notSent', 'agentPanelV4.spendCard.detail.notSent']) {

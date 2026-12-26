@@ -74,7 +74,7 @@ import { useComposerGraph } from './composerGraphSnapshot'
 import { productionMetaOf } from '../model/productionMeta'
 import { decideShotClaim } from '../../../../electron/shared/decideShotClaim'
 import { shotClaimCopy } from '../../../../electron/shared/observability/errorTaxonomy'
-import { useNodePromptFocusRequest } from './nodePromptFocus'
+import { requestNodePromptFocus, useNodePromptFocusRequest, type NodePromptFocusAt } from './nodePromptFocus'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
@@ -237,10 +237,11 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     isModel3dLikeGenerationNodeKind(node.kind)
   // 持有 prompt 编辑器实例,供「点参考 tile → 在光标处插入 chip」(@ 内联引用主路径)。
   const [promptEditor, setPromptEditor] = React.useState<Editor | null>(null)
-  // 空节点「试试」配方跑完要把光标放进这张卡的提示词（nodes/nodePromptFocus：配方先跑、生成框后挂，请求等它来取）。
-  const focusPrompt = React.useMemo(() => (promptEditor ? () => {
+  // 空节点「试试」配方跑完或点生成/重试后要把光标放进这张卡的提示词（nodes/nodePromptFocus）。
+  const focusPrompt = React.useMemo(() => (promptEditor ? (at: NodePromptFocusAt) => {
     if (promptEditor.isDestroyed) return false
-    promptEditor.commands.focus('end')
+    if (at === 'end') promptEditor.commands.focus('end')
+    else promptEditor.view.focus()
     return true
   } : null), [promptEditor])
   useNodePromptFocusRequest(node.id, focusPrompt)
@@ -316,6 +317,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   const handleGenerate = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
+    // 点完生成按钮，焦点留在提示词框里（与文本卡一致），避免顺手按退格删掉正在生成的卡；
+    // 不锁删除：点标题栏/卡身失焦后按退格或删除照样删得掉。
+    if (promptEditor && !promptEditor.isDestroyed) promptEditor.view.focus()
+    else if (acceptsPrompt && !audioIsTranscribe) requestNodePromptFocus(node.id, 'caret')
     try { await startGenerationFromComposer(node, hasResult) }
     catch (error) { reportFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
   }

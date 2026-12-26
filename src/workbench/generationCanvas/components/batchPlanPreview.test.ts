@@ -100,6 +100,18 @@ describe('runPlanWithToasts concurrency', () => {
     mocks.confirmGenerationSpend.mockResolvedValue(true)
   })
 
+  it('preserves the confirmation reason when the host refuses during dispatch', async () => {
+    const error = new Error('node_generation_in_flight: resend_confirmation_required')
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
+      totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error }],
+    })
+    await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
+    const notice = mocks.toastPush.mock.calls[0][0]
+    expect(notice.type).toBe('info')
+    expect(notice.message).toContain('确认')
+    expect(notice.message).not.toContain('还没结束')
+  })
+
   it('F6: an admission refusal is an informational skip with no retry action', async () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('node_generation_in_flight') }] })
     await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
@@ -167,7 +179,7 @@ describe('runPlanWithToasts concurrency', () => {
 
   describe('跑完那句：有几样说几样，停了、没生成都不说成失败', () => {
     const made = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `ok-${index}`, result: { id: `r-${index}`, type: 'image' as const, url: 'x', createdAt: 1 } }))
-    const unmade = (because: 'already-running' | 'stopped' | 'text-kept' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
+    const unmade = (because: 'already-running' | 'confirmation-required' | 'stopped' | 'text-kept' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
     const failed = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `bad-${index}`, error: new Error('offline') }))
     afterEach(async () => { await i18n.changeLanguage('zh-CN') })
 
@@ -181,6 +193,9 @@ describe('runPlanWithToasts concurrency', () => {
         '已完成 1 · 失败 1 · 停了 1 个', 'Done 1 · 1 failed · Stopped 1'],
       ['一段写好了，原文改过没替换', { successes: made(1), skipped: [...unmade('text-kept', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 1 段写好了没替换 · 接在后面的 1 个没生成', 'Completed 1 · 1 written but not replaced · 1 connected after that was not generated'],
+      ['未取回的结果要确认重发', { successes: [], skipped: unmade('confirmation-required', 1), failures: [] }, 'info',
+        i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'zh-CN' }),
+        i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'en' })],
       ['上一次还在跑，接在它后面的没生成', { successes: made(1), skipped: [...unmade('already-running', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 接在后面的 1 个没生成 · 1 张上一次还没结束，这次跳过了。', 'Completed 1 · 1 connected after that was not generated · 1 previous request has not finished and was skipped this time.'],
     ])('%s', async (_name, result, type, zh, en) => {
