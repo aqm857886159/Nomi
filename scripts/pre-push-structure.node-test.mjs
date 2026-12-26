@@ -202,6 +202,14 @@ test('lint 子集：错误一律拦；警告只在比 base 多时拦并指出新
   assert.equal(judgeLint([{ file: 'a.ts', head: [error('z', 'bad')], base: [error('z', 'bad')] }]).length, 1, '错误不看 base')
 })
 
+test('必红：单文件 .mts / .cts 改动必须触发 lint:changed（与 lint-changed.mjs 的 LINTABLE 一致，防漏跑 judgeComplexityReplacements）', () => {
+  for (const file of ['electron/foo.mts', 'electron/bar.cts']) {
+    assert.equal(LINT_GATE.when([file]), true, `${file} 应触发 LINT_GATE`)
+    assert.ok(selectGates([file]).includes('lint:changed'), `selectGates([${file}]) 应包含 lint:changed`)
+  }
+  assert.equal(LINT_GATE.when(['docs/engineering/x.md']), false, '纯文档不该触发 LINT_GATE')
+})
+
 test('判据库被两边共用：推送前入口（check-pr-judgement）与合并前扫描（merge-preflight）都从 pr-body-criteria.mjs 判，谁也没有自己的设计卡实现', () => {
   for (const file of ['scripts/check-pr-judgement.mjs', 'scripts/merge-preflight.mjs']) {
     assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)

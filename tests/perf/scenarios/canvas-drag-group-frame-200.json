@@ -1,0 +1,28 @@
+{
+  "id": "canvas-drag-group-frame-200",
+  "feature": "200 张图片卡全选建组后抓组框拖一圈圆弧（2 秒），核验组框拖动在大规模下是否跟手",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "I200",
+    "--scenarios",
+    "drag-group-frame-200",
+    "--warmup",
+    "1"
+  ],
+  "scale": "200 个图片节点 / 100 条边，单组包含 200 张卡并抓组框拖动",
+  "metrics": [
+    "frameGapP95",
+    "longTasks",
+    "scriptMs"
+  ],
+  "budget": 33,
+  "budgetStatistic": "p95",
+  "group": "② 拖动",
+  "budgetStatus": "proposed",
+  "budgetBasis": "60Hz 下拖组框单轮与跨轮 p95 帧间隔不超过 2 帧（33ms）；与现有 canvas-drag-group-frame（150 卡 / 60 张入组）同预算口径，用于判定组框预览是否需并入统一会话存储。",
+  "measurement": {
+    "state": "pending",
+    "reason": "drag-group-frame-200 场景与组框自适应抓手已就绪，待安静窗口在同机跑满 5 轮后由协调写入基线（--update-baseline）。"
+  }
+}
