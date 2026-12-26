@@ -38,7 +38,9 @@ const WORDS = ['主角穿红外套', '雨夜，霓虹灯', '镜头别晃']
 
 it('点了整理：看得见正在整理；整理完请求变短，原话一句不少，他要记住的那句交给了模型；重开还在', async () => {
   let write!: (reply: FixtureReply) => void
-  const { lane, options, requests } = await longTalk(() => ({ type: 'deferred', beforeReply: () => new Promise((resolve) => { write = resolve }) }))
+  // 最近留着的那一段从一轮中间切开时，pi 会写两份要点；两份都等同一声「写完了」。
+  const written = new Promise<FixtureReply>((resolve) => { write = resolve })
+  const { lane, options, requests } = await longTalk(() => ({ type: 'deferred', beforeReply: () => written }))
   const before = requests.at(-1)!.length
   const tidying = lane.execute({ kind: 'compact', remember: '主角不能换脸' })
   await vi.waitFor(() => expect(isSummary(requests.at(-1)!)).toBe(true))
@@ -64,7 +66,8 @@ it('点了整理：看得见正在整理；整理完请求变短，原话一句�
   expect(isSummary(after)).toBe(false)
   expect(after.includes('前面定了主角和天气。')).toBe(true)
   expect(after.length).toBeLessThan(before)
-  expect(requests.length).toBe(5)
+  // 除了写要点，只多了他自己说的这一次。
+  expect(requests.filter((raw) => !isSummary(raw)).length).toBe(4)
 
   const seen = shown(lane)
   await lane.close()

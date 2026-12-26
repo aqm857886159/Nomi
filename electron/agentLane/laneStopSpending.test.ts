@@ -75,7 +75,7 @@ it('助手自己在整理前面的对话时按停：答完以后整理、开口�
     answers += 1
     // 供应商报的用量：第三句答完，已经到了该整理的线。
     return answers <= 3
-      ? { type: 'text', text: 'long '.repeat(24_000), usage: { input: answers * 30_000, output: 30_000 } }
+      ? { type: 'text', text: 'long '.repeat(24_000), usage: { input: answers * 27_000 - 24_000, output: 24_000 } }
       : { type: 'text', text: '好的' }
   })
   const { lane, http } = rig
@@ -94,7 +94,10 @@ it('助手自己在整理前面的对话时按停：答完以后整理、开口�
   }
   blocked = false
   await lane.execute({ kind: 'prompt', text: '继续' })
-  // 他再开口：先把该整理的整理了（一次），再回答（一次）。
-  expect(http.requests.length).toBe(7)
+  // 他再开口：先把该整理的整理了，再回答他这一句，只答一次。
+  const resumed = http.requests.slice(5).map(isSummary)
+  expect(resumed[0]).toBe(true)
+  expect(resumed.filter((summary) => !summary)).toEqual([false])
+  expect(resumed.at(-1)).toBe(false)
   expect(lane.projection().parts.flatMap((part) => (part.kind === 'user' ? [part.text] : []))).toEqual([...words, '继续'])
 })
