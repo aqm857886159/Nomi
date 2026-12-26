@@ -37,7 +37,7 @@ export type TakeApartAction = (typeof TAKE_APART_ACTIONS)[number];
 export const TAKE_APART_VIDEO_CAPABILITY = {
   id: "video.take-apart",
   version: 1,
-  aliases: { pi: "take_apart_video", method: "nomi_take_apart_video" },
+  aliases: { pi: "take_apart_video" },
   inputSchema: takeApartVideoInputSchema,
   outputSchema: takeApartVideoStateSchema,
   effect: "reversible_write",

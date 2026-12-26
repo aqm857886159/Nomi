@@ -1,6 +1,7 @@
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import { useViewportStore } from '@xyflow/react'
+import { useShallow } from 'zustand/react/shallow'
 import { selectFlowZoom, shotTableDensityForZoom } from '../../reactFlow/canvasViewportScale'
 import { useGenerationFlowNodeManagedDrag } from '../../reactFlow/generationFlowNodeContext'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,7 @@ import { WorkbenchMenu, promptDialog } from '../../../../design'
 import { cn } from '../../../../utils/cn'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../../store/canvasNodeProjection'
+import { selectCanvasNodeById } from '../../store/canvasNodeGenerationIndex'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { readShotTable, type ShotTableColumn } from '../../../../../electron/shared/canvas/shotTable'
 import { selectShotTableRows, shotTableTotalSeconds } from './selectShotTableRows'
@@ -40,7 +42,8 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const { t } = useTranslation()
   const table = React.useMemo(() => readShotTable(node.meta), [node.meta])
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  const edges = useGenerationCanvasStore(state => state.edges)
+  // 只要连到「照着片子拍的镜」上的那几条线：画布别处连线变了，这张表不用重画。
+  const edges = useGenerationCanvasStore(useShallow(state => state.edges.filter(edge => selectCanvasNodeById(state, edge.target)?.meta?.learnedFrom)))
   // 画布外的宿主（设计实验室样张）没有视口，也就没有缩放——按 1 档算。
   // 画布内的档位由 FlowShotTable 从 React Flow 的 transform 订阅（唯一真相）。
   const zoomDensity = shotTableDensityForZoom(1)

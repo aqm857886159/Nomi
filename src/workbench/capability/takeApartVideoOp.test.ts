@@ -1,14 +1,11 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { takeApartVideoOp } from './takeApartVideoOp'
 
 type Progress = { requestId: string; projectId: string; phase: number; detail?: string }
-const bridge = vi.hoisted(() => ({
-  deconstruct: vi.fn(), cancelDeconstruct: vi.fn(async () => undefined), onDeconstructionProgress: vi.fn(),
-}))
-vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => ({ video: bridge }) }))
+const bridge = { deconstruct: vi.fn(), cancelDeconstruct: vi.fn(async () => undefined), onDeconstructionProgress: vi.fn() }
 vi.mock('../ai/resolveUsableAssistantModelPref', () => ({ resolveUsableAssistantModelPref: async () => undefined }))
 
 const project = {
@@ -29,6 +26,7 @@ let report: (event: Progress) => void = () => undefined
 beforeEach(() => {
   abandonPendingCanvasWrite()
   vi.clearAllMocks()
+  vi.stubGlobal('window', { nomiDesktop: { video: bridge } })
   bridge.onDeconstructionProgress.mockImplementation((listener: (event: Progress) => void) => { report = listener; return () => undefined })
   bridge.deconstruct.mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject }))
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
@@ -36,6 +34,8 @@ beforeEach(() => {
   useGenerationCanvasStore.getState().updateNode(node.id, { result: { id: 'r', type: 'video', url: 'nomi-local://film-project/film.mp4', createdAt: 1 } })
   film = node.id
 })
+
+afterEach(() => { vi.unstubAllGlobals() })
 
 const ask = (action: string, nodeId = film) => takeApartVideoOp({ nodeId, action }, project)
 const called = () => vi.waitFor(() => expect(bridge.deconstruct).toHaveBeenCalledTimes(1))

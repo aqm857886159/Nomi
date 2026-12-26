@@ -12,19 +12,20 @@ import type { ProjectExecutionContext } from '../project/projectCanvasReadSurfac
  */
 
 /** 刚起拆、表上还没写成「在拆」的那一小会儿。少了它，头一眼看到的是上一次的「失败了」。 */
-const starting = new Set<string>()
+const starting = new Map<string, Promise<unknown>>()
 
 export function takeApartVideoOp(data: Readonly<Record<string, unknown>>, project: ProjectExecutionContext | null): TakeApartVideoState {
   const nodeId = typeof data.nodeId === 'string' ? data.nodeId : ''
   const filmId = filmNodeId(nodeId)
   if (!filmId || !project) return noTable(`node ${nodeId} is not a finished film on the canvas`)
   if (data.action === 'start' && !starting.has(filmId)) {
-    starting.add(filmId)
-    void deconstructToShotTable(filmId, project).finally(() => { starting.delete(filmId) })
+    const run: Promise<unknown> = deconstructToShotTable(filmId, project).finally(() => { if (starting.get(filmId) === run) starting.delete(filmId) })
+    starting.set(filmId, run)
   }
   if (data.action === 'stop') {
     const running = tableOf(filmId)
     if (running) cancelDeconstruction(running.nodeId)
+    starting.delete(filmId)
   }
   const table = tableOf(filmId)
   if (!table) return noTable(`node ${nodeId} has not been taken apart`)

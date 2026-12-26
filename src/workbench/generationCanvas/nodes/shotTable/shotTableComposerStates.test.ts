@@ -124,7 +124,7 @@ describe('拆解栏首行：源视频', () => {
 // 拍板稿图 4 远档：标题 · 镜数 · 时长 · 没读出几镜 · 关键帧条（最多 6 张）。
 describe('远档卡片', () => {
   const row = (index: number, over: Record<string, unknown> = {}) => ({ id: `r${index}`, index, prompt: '', thumbnail: `nomi-local://k${index}.jpg`, ...over })
-  const card = (rows: ReturnType<typeof row>[], totalSeconds?: number) => renderToStaticMarkup(React.createElement(ShotTableFarCard, { title: '雨夜参考片', rows, totalSeconds }))
+  const card = (rows: ReturnType<typeof row>[], totalSeconds?: number) => renderToStaticMarkup(React.createElement(ShotTableFarCard, { title: '雨夜参考片', rows, totalSeconds, remade: [], remadeSeconds: 0 }))
   it('有没读出的镜：写出几镜，关键帧条最多 6 张', () => {
     const html = card(Array.from({ length: 10 }, (_, i) => row(i + 1, i === 2 ? { visionFailed: true } : {})), 15)
     expect(html).toContain('雨夜参考片')
