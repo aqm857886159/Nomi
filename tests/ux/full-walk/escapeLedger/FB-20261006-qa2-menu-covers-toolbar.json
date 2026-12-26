@@ -23,7 +23,6 @@
     "997bdbd9f",
     "b8c81ba9b"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-popup-covers-trigger.root-cause.json",
   "fixedInPr": 1051,
   "classCheck": {
     "kind": "iron-law",

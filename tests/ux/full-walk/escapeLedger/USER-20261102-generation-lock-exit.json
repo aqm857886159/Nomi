@@ -37,7 +37,6 @@
     "ff474932610f26a5c4f61803040a5c45f9bc7e60",
     "b0654d0155c72603f757801912bc771992138e36"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-02-generation-lock-exit.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/observability/generationFailureSurfaces.test.tsx"

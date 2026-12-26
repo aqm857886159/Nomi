@@ -62,7 +62,6 @@
       "disease": "同一处被反复补，没人回头问方向和靶子对不对（评测靶子由同一条线自己写、本身有错）",
       "enforcement": [
         "coordinator-tool:scripts/fix-churn.mjs",
-        "hook:edit-time-reminder",
         "hook:self-check(方向检查块)"
       ],
       "owner": "协调会话",

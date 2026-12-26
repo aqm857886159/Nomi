@@ -23,7 +23,6 @@
     "e9c2214368"
   ],
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-25-remove-film-thresholds-145.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/productionRun/productionRunDriver.test.ts"

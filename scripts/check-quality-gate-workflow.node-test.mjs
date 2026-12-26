@@ -1429,24 +1429,9 @@ test('H4b real shallow checkout fetches the earlier green base and forwards it w
 })
 
 function seedContractsHistory(remote) {
-  const write = (file, data) => {
-    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true })
-    fs.writeFileSync(path.join(remote, file), JSON.stringify(data))
-  }
-  const contract = 'docs/fixes/2026-10-16-retired.root-cause.json'
-  const boundary = { path: 'electron/old.ts', symbol: 'retiredOwner' }
-  write('scripts/root-cause-contract-v1-baseline.json', {})
-  write('docs/fixes/2026-08-28-legacy.root-cause.json', { schema_version: 2 })
-  write(contract, { schema_version: 3, shared_boundaries: [boundary] })
-  write('docs/engineering/concept-owners/_meta.json', { schema_version: 2 })
-  write('scripts/concept-owners-baseline.json', {
-    version: 1, second_write_ports: [], pending_write_doors: [], unregistered_boundaries: [],
-  })
-  write('scripts/boundary-owners-ledger.json', {
-    version: 1, reanchored: [], unverified: [], unreadable_symbols: [],
-    retirements: [{ ...boundary, contract, reason: 'Retired before this push' }],
-  })
-  write('marketing/content/models/historical.md', ['T', 'QA', '123'].join('-'))
+  const file = path.join(remote, 'marketing/content/models/historical.md')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(['T', 'QA', '123'].join('-')))
 }
 
 test('H4b double red forces full validation while real Contracts compare only with the first parent', scopeFixtureOptions, (t) => {
@@ -1480,27 +1465,17 @@ test('H4b double red forces full validation while real Contracts compare only wi
   assert.equal(policy.unit, 'full')
   for (const key of ['failClosed', 'desktop', 'package', 'visual', 'performance', 'coreSmoke']) assert.equal(policy[key], true, key)
 
-  // Contracts uses a full checkout. Run the real checkers there, including the two that inherit ROOT_CAUSE_BASE_REF.
+  // Contracts uses a full checkout. Run the real checkers there with the first-parent base.
   const script = (name) => path.join(repoRoot, 'scripts', name)
-  fs.copyFileSync(script('check-root-cause-contracts.mjs'), path.join(remote, 'scripts/check-root-cause-contracts.mjs'))
-  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs', 'lib/walkthroughBaselineGuard.mjs']) {
-    fs.symlinkSync(script(file), path.join(remote, 'scripts', file))
-  }
   const run = (ref, args) => spawnSync(process.execPath, args, {
-    cwd: remote, encoding: 'utf8', env: { ...process.env, ROOT_CAUSE_BASE_REF: ref, CONCEPT_OWNERS_BASE_REF: '',
-      SECRET_SCAN_BASE_REF: '', SITE_LINKS_BASE_REF: '' },
+    cwd: remote, encoding: 'utf8', env: { ...process.env, SECRET_SCAN_BASE_REF: '', SITE_LINKS_BASE_REF: '', ROOT_CAUSE_BASE_REF: ref },
   })
-  for (const [args, failure] of [
-    [['scripts/check-root-cause-contracts.mjs'], /new legacy contract is forbidden/],
-    [[script('check-concept-owners.mjs'), '--repo-root', remote], /unregistered-boundary/],
-    [[script('check-no-secrets.mjs'), '--all'], /私有待办编号/],
-  ]) {
-    const old = run(base, args)
-    assert.equal(old.status, 1, old.stdout + old.stderr)
-    assert.match(old.stdout + old.stderr, failure)
-    const current = run(batch.contracts_base_sha, args)
-    assert.equal(current.status, 0, current.stdout + current.stderr)
-  }
+  const secrets = [script('check-no-secrets.mjs'), '--all']
+  const old = run(base, secrets)
+  assert.equal(old.status, 1, old.stdout + old.stderr)
+  assert.match(old.stdout + old.stderr, /私有待办编号/)
+  const current = run(batch.contracts_base_sha, secrets)
+  assert.equal(current.status, 0, current.stdout + current.stderr)
   const links = run(batch.contracts_base_sha, [script('check-site-external-links.mjs'), '--root', remote])
   assert.equal(links.status, 0, links.stderr)
   assert.match(links.stdout, /本次未改动/)

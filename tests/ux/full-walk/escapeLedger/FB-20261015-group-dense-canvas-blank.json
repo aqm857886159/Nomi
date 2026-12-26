@@ -27,7 +27,6 @@
     "5115d8bbd",
     "84c313c42"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-31-canvas-detail-admission.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/components/canvasDetailAdmission.matrix.test.ts"

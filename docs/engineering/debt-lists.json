@@ -247,11 +247,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/root-cause-contract-v1-baseline.json",
-      "gate": "check:root-cause-contracts",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/self-written-loc-baseline.json",
       "gate": "check:self-written",
       "kind": "capacity",

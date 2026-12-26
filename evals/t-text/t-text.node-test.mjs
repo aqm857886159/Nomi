@@ -75,19 +75,19 @@ test('each rubric has a passing fixture and a failing empty submission', async t
 })
 
 test('script closure follows real transitive helpers and multi-layer relative imports', () => {
-  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts'])
+  const realClosure = collectLocalScriptClosure(root, ['scripts/check-concept-owners.mjs', 'scripts/check-i18n-key-parity.ts'])
   for (const dep of [
-    'scripts/check-root-cause-contracts.mjs',
+    'scripts/check-concept-owners.mjs',
     'scripts/check-i18n-key-parity.ts',
     'scripts/check-i18n-count-plural-lib.mjs',
-    'scripts/root-cause-contracts.mjs',
+    'scripts/concept-owners-lib.mjs',
     'scripts/door-map.mjs',
     'scripts/lib/gitPaths.mjs',
-    'scripts/lib/context-attribution.mjs',
-    'scripts/lib/context-attribution.json',
-    'scripts/lib/root-cause-contract-helpers.mjs',
+    'scripts/lib/entryDirectory.mjs',
   ]) {
     assert.ok(realClosure.includes(dep), `missing transitive dependency: ${dep}`)
+  }
+  for (const dep of ['scripts/check-i18n-key-parity.ts', 'scripts/check-i18n-count-plural-lib.mjs']) {
     assert.ok(dep in gateSupport, `gateSupport missing dependency: ${dep}`)
   }
 
@@ -96,11 +96,9 @@ test('script closure follows real transitive helpers and multi-layer relative im
     'scripts/main-checkout-follow.mjs',
     'scripts/daily-radar-session.mjs',
     'scripts/eng-metrics.mjs',
-    'scripts/root-cause-contracts.mjs',
     'scripts/lib/atomicFile.mjs',
     'scripts/lib/context-attribution.mjs',
     'scripts/lib/context-attribution.json',
-    'scripts/lib/root-cause-contract-helpers.mjs',
   ]) {
     assert.ok(dep in overlay, `armOverlay missing transitive dependency: ${dep}`)
   }

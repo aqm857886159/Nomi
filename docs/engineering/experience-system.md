@@ -5,15 +5,14 @@
 
 ## 闭环
 
-发现 → 原话入逃逸账本（`tests/ux/full-walk/escapeLedger/<id>.json`，一条一个文件，分类表在 `_meta.json`；candidate）→ 归类（`categories`）→ 人工复核（reviewed）→ 根因合同（`docs/fixes/*.root-cause.json`）→ 结构性预防 → `check:escape-ledger` 卡住才能结账（fixed）。
+发现 → 原话入逃逸账本（`tests/ux/full-walk/escapeLedger/<id>.json`，一条一个文件，分类表在 `_meta.json`；candidate）→ 归类（`categories`）→ 人工复核（reviewed）→ 结构性预防 → `check:escape-ledger` 卡住才能结账（fixed）。
 
 「结构性预防」= 类型约束、唯一 owner、铁律或门岗级的类检查。只修现场、只加一个单场景回归测试，不算修好——同一类问题还会从别的入口回来。
 
-## 结账（fixed）必须同时有三样
+## 结账（fixed）必须同时有两样
 
 | 字段 | 要求 |
 |---|---|
-| `rootCauseContract` | 指向一份 `docs/fixes/<日期>-<名字>.root-cause.json`；文件存在、合法、有 `detected_by` 与 `prevention`，并且点名了下面那条类检查 |
 | `classCheck` | `kind: "iron-law"`：`ref` 是铁律 ⑩ ⑪ ⑫ 或 `inv:1`…`inv:9`，`file` 必须是该铁律的检查文件，且这条逃逸自己声明过属于这条铁律；`kind: "matrix"`：矩阵 / 普查测试，要有参数化或遍历清单的形状，只测单个场景的不算 |
 | `fixedInPr` | 合入的 PR 号（正整数） |
 
@@ -22,18 +21,11 @@
 ## 谁判断（只许一份实现）
 
 - 判据在 `scripts/escape-ledger-lib.mjs`：`validateEscapeLedger`（门岗用）、`fixedTransitions`（账本两版之间 candidate / reviewed → fixed 的转换）。
-- `scripts/merge-preflight.mjs` 不再看 PR 正文有没有「逃逸 / 用户反馈 / 发版后」这几个词（两头都出错：#1025 正文提到「逃逸账本」被误判，#1026 修用户反馈却因没写这几个词被漏掉），改为看账本状态转换：本 PR 让条目变成 fixed 才要求带根因合同；合同声明 `detected_by` 为 user / post-release、却没有账本转换，也红。
+- `scripts/merge-preflight.mjs` 不再看 PR 正文有没有「逃逸 / 用户反馈 / 发版后」这几个词（两头都出错：#1025 正文提到「逃逸账本」被误判，#1026 修用户反馈却因没写这几个词被漏掉），改为看账本状态转换：本 PR 让条目变成 fixed 才要求交 `## 真实场景复现`。
 
 ## 门岗体检：advisory 的提示文案要和真实补齐机制对得上
 
 `scripts/run-gates-contracts.mjs` 的 `ADVISORY_FILL` 逐个声明 advisory 门岗的补齐机制：有机器补齐主体（如 docs-autosync 工作流）才可以说「自动补齐」；要人判断的文案写清谁、怎么补（目前 advisory 名单是空的：`check:concept-owners` 已于 2026-10-19 回到阻断）。`run-gates-contracts.node-test.mjs` 核对「声明 ↔ 工作流是否真的提到它 ↔ 打出来的文案」。
-
-## 概念 owner 存量债
-
-`check:concept-owners`（阻断）在 main 上冻结了 37 处「受管合同声明了共享边界、但还没登记成概念写接口」。登记 owner 要人判断（它是哪个概念、谁是唯一写入口），docs-autosync 补不了。
-
-- 冻结：`scripts/concept-owners-baseline.json` 的 `unregistered_boundaries`，只减不增；新增的未登记边界直接红，基线比参照提交多一条也红，登记完成后对应条目必须删（陈旧也红）。
-- 负责：协调会话。排期原则：每次有 PR 碰到某份合同声明的文件，就顺手把那份合同的边界登记成概念写接口并删基线条目；14 份合同，目标 0.24 发版前清到 ≤10 处，**2026-10-19 用户拍板「改回挡合并（推荐）」**，这道门已回到阻断（取代 2026-10-01/02「只提示不阻断」）：新增的未登记边界当场红，合同作者在写 `shared_boundaries` 的同一 commit 登记；10-19 起 10-07 之后攒下的 84 处已全部登记，存量债仍是基线里冻结的 37 处。
 
 ## 测试路由表（按功能分类决定必交证据）
 
@@ -51,7 +43,7 @@
 
 - **路径推类别是下限**：`pathRules` 按改动路径推出一组类别（四类沿用旧判定，`legacy` 字段），设计卡 `### 功能分类` 里勾的只能比它多。
 - **缺工具的证据**：接受「未验证：工具未建」，同时 `node scripts/check-pr-judgement.mjs --gaps` 和 PR 扫描输出都会列出缺口——缺工具不是永久豁免，缺口账一直挂着，直到工具建成、该证据改成 `exists`。
-- **判据两处同源**：推送前（pre-push 钩子 → `scripts/pre-push-contracts.mjs` → `scripts/check-pr-judgement.mjs`）、CI（「PR Body」检查）与合并前扫描（协调会话）都调 `scripts/pr-body-criteria.mjs`（设计卡 ★ 格 / 独立验收 / 逃逸合同 detected_by / 中文标题）和 `scripts/pr-judgement-lib.mjs`（路由 / 规则与门岗范围）。#1094 的形状（推送放行、合并才红）靠这一份消灭。#1033 的「规则与门岗改动范围」也在这里。
+- **判据两处同源**：推送前（pre-push 钩子 → `scripts/pre-push-contracts.mjs` → `scripts/check-pr-judgement.mjs`）、CI（「PR Body」检查）与合并前扫描（协调会话）都调 `scripts/pr-body-criteria.mjs`（设计卡 ★ 格 / 独立验收 / 逃逸账本结账的真实场景复现 / 中文标题）和 `scripts/pr-judgement-lib.mjs`（路由 / 规则与门岗范围）。#1094 的形状（推送放行、合并才红）靠这一份消灭。#1033 的「规则与门岗改动范围」也在这里。
 - **生效日**：`effectiveFrom`（表里）之前开的 PR 路由只警告；规则与门岗范围不吃宽限。
 - **其他层的工具决定**（调研结论）：功能分类 = 自写路由表 + Playwright tag / annotation 打类别标签（不接 Kiwi、TestLink）；交互预期 = ⑫ `catalog.mjs` + Playwright role/name 定位；体验指标 = 主指标逃逸数 + 关键时刻 User Timing + 用户每次亲手用 30 分钟后填 SUS；测试体系体检 = 汇总 Playwright JSON 报告（每层多久没跑、哪些用例时好时坏），Stryker 先不上、继续手动变异校验。
 

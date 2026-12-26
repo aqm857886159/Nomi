@@ -1,5 +1,5 @@
 {
-  "$comment": "**运行时下载的第三方二进制 / 权重的版本钉（R5⑤ + R17）。** 这些东西不进安装包、不进 lockfile，pnpm 的依赖审计一个都看不见——它们唯一的记录就是代码里那串 URL 与 sha256。这份登记表回答三件事：钉的是哪一版、**为什么不跟 latest**、什么时候该回来看一眼。门岗 `pnpm run check:supply-chain-pins` 盯着：钉的版本号必须真的出现在它声明的源文件里（改代码不改登记 = 红），复查日期过了也红（每条记 lastReviewed 与 upstreamSeen：真看过上游那天与当时看到的版本 / 结论；reviewBy 最多 lastReviewed + maxReviewDays；到期前 14 天进「工程三个数」那一行）（登记是带到期日的承诺，不是防线）；`package.json` 里把某个包压到上游要求以下的锁定也登在这里，因为它同样没有别的东西提醒我们回来放开。",
+  "$comment": "**运行时下载的第三方二进制 / 权重的版本钉（R5⑤ + R17）。** 这些东西不进安装包、不进 lockfile，pnpm 的依赖审计一个都看不见——它们唯一的记录就是代码里那串 URL 与 sha256。这份登记表回答三件事：钉的是哪一版、**为什么不跟 latest**、什么时候该回来看一眼。门岗 `pnpm run check:supply-chain-pins` 盯着：钉的版本号必须真的出现在它声明的源文件里（改代码不改登记 = 红），复查日期过了也红（每条记 lastReviewed 与 upstreamSeen：真看过上游那天与当时看到的版本 / 结论；reviewBy 最多 lastReviewed + maxReviewDays；到期前 14 天进「工程数」那一行）（登记是带到期日的承诺，不是防线）；`package.json` 里把某个包压到上游要求以下的锁定也登在这里，因为它同样没有别的东西提醒我们回来放开。",
   "maxReviewDays": 120,
   "pins": [
     {

@@ -32,7 +32,6 @@
     "82fde9154"
   ],
   "fixedInPr": 1347,
-  "rootCauseContract": "docs/fixes/2026-10-27-import-transcode-hogs-and-orphans.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/check-import-ffmpeg-owner.test.mjs"

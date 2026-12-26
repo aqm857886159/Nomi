@@ -90,7 +90,7 @@ export function evaluate({ registry, sources, today }) {
   return { errors, notes }
 }
 
-/** 距到期 ≤ withinDays 天（含已过期）的版本钉：给每次开工的「工程三个数」一行用，到期前 14 天协调就看得见。 */
+/** 距到期 ≤ withinDays 天（含已过期）的版本钉：给每次开工的「工程数」一行用，到期前 14 天协调就看得见。 */
 export function computeExpiringPins(registry, today, withinDays = 14) {
   const pins = Array.isArray(registry?.pins) ? registry.pins : []
   return pins
