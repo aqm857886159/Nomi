@@ -39,6 +39,7 @@ import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
 import type { CanvasSnapshot } from "../capabilityCore/canvasGraph";
+import { dispatchCanvasWrite } from "../capabilityCore/dispatcherCanvas";
 import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant, type ModelArchetype } from "../shared/modelArchetypes";
 import { buildVideoModelCandidates, videoArchetypeIdFromMeta, type VideoModelCandidate } from "../shared/videoCapabilities";
@@ -248,7 +249,6 @@ describe("Seedance 2.0：助手读回来的档位 === 节点上点 ↑ 真发的
 
   // 外部助手直接建节点（`nomi_canvas_edit` 的 create_canvas_nodes）走主进程自己的写口，不经渲染层的落地。
   it("外部助手直接建的节点：不写平铺键，读回来的和发出去的是同一档", async () => {
-    const { dispatchCanvasWrite } = await import("../capabilityCore/dispatcherCanvas");
     let canvas: CanvasSnapshot = { nodes: [], edges: [] };
     const gateway = { readDoc: async () => canvas, apply: async (next: CanvasSnapshot) => { canvas = next; } };
     await dispatchCanvasWrite({
