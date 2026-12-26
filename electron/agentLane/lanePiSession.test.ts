@@ -257,10 +257,11 @@ it('花钱那张卡：卡没关之前工具不跑，关了只跑一次', async (
 // ---------- 厂商层 ----------
 
 it('余额不足不重试：只发出去一次', async () => {
-  const lane = await rig([{ type: 'error', status: 500, message: '余额不足，请充值' }, DONE])
+  const vendorSays = '余额不足，请充值'
+  const lane = await rig([{ type: 'error', status: 500, message: vendorSays }, DONE])
   await lane.say('写一段')
   expect(lane.http.requests).toHaveLength(1)
-  expect(lane.session.messages.at(-1)).toMatchObject({ role: 'assistant', stopReason: 'error', errorMessage: expect.stringContaining('余额不足') })
+  expect(lane.session.messages.at(-1)).toMatchObject({ role: 'assistant', stopReason: 'error', errorMessage: expect.stringContaining(vendorSays) })
 })
 
 it('厂商一时抖了：pi 照我们给的次数重发，失败的那次不留给模型看', async () => {

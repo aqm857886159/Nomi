@@ -16,16 +16,16 @@ describe('V4ContextRing', () => {
     expect(render(usage)).toContain('data-v4-block="context"')
   })
   it('「现在整理」那一栏只在接了动作时出现；正在整理、助手还在回话时都按不动', () => {
-    const words = { remember: '要记住什么？可不填', now: '现在整理', busy: '正在整理…', keepsWords: '原话都留着' }
+    const words = { remember: 'remember', now: 'tidy now', busy: 'tidying', keepsWords: 'kept' }
     const withTidy = (state: { busy?: boolean; disabled?: boolean }) => renderToStaticMarkup(
       <V4ContextRing usage={{ used: 62400, max: 200000 }} labels={labels} tidy={{ labels: words, onTidy: () => undefined, ...state }} />)
     const buttonOf = (html: string) => /<button[^>]*data-v4-control="tidy-now"[^>]*>.*?<\/button>/s.exec(html)?.[0] ?? ''
     expect(render({ used: 62400, max: 200000 })).not.toContain('tidy-form')
     const idle = buttonOf(withTidy({}))
-    expect(idle).toContain('现在整理')
+    expect(idle).toContain(words.now)
     expect(idle).not.toContain('disabled=""')
     const busy = buttonOf(withTidy({ busy: true }))
-    expect(busy).toContain('正在整理…')
+    expect(busy).toContain(words.busy)
     expect(busy).toContain('disabled=""')
     expect(buttonOf(withTidy({ disabled: true }))).toContain('disabled=""')
   })
