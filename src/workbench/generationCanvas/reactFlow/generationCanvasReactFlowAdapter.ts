@@ -5,6 +5,7 @@ import type {
 } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { readGroupPort } from '../model/groupPort'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { CANVAS_LAYER } from './canvasLayerOrder'
 
 /**
@@ -61,13 +62,63 @@ export const FLOW_SOURCE_RIGHT = 'source-right'
 export const FLOW_TARGET_LEFT = 'target-left'
 export const FLOW_TARGET_RIGHT = 'target-right'
 
+const FALLBACK_NODE_SIZE = { width: 320, height: 180 }
+const MAX_PROJECTION_WARN_KEYS = 200
+const loggedProjectionWarnings = new Set<string>()
+
+function logProjectionWarnOnce(key: string, event: string, fields: Record<string, string | number | boolean | undefined>, error?: unknown): void {
+  if (loggedProjectionWarnings.has(key)) return
+  if (loggedProjectionWarnings.size >= MAX_PROJECTION_WARN_KEYS) {
+    loggedProjectionWarnings.clear()
+  }
+  loggedProjectionWarnings.add(key)
+  logRendererWarn(event, fields, error)
+}
+
+function safeNodeId(node: GenerationCanvasNode): string {
+  try {
+    return typeof node?.id === 'string' ? node.id : ''
+  } catch {
+    return ''
+  }
+}
+
+function safePosition(node: GenerationCanvasNode): { x: number; y: number } {
+  try {
+    const x = node?.position?.x
+    const y = node?.position?.y
+    return {
+      x: typeof x === 'number' && Number.isFinite(x) ? x : 0,
+      y: typeof y === 'number' && Number.isFinite(y) ? y : 0,
+    }
+  } catch {
+    return { x: 0, y: 0 }
+  }
+}
+
+/** 仅在内存里兜底单卡尺寸，绝不修改原节点或写回存盘。 */
+function safeNodeVisualSize(node: GenerationCanvasNode): { width: number; height: number } {
+  try {
+    const size = resolveNodeVisualSize(node)
+    if (Number.isFinite(size.width) && size.width > 0 && Number.isFinite(size.height) && size.height > 0) {
+      return size
+    }
+  } catch (error) {
+    const nodeId = safeNodeId(node)
+    logProjectionWarnOnce(`node-size:${nodeId}`, 'canvas-node-projection-fallback', { nodeId }, error)
+  }
+  return FALLBACK_NODE_SIZE
+}
+
 function resolveHandleIds(
   source: GenerationCanvasNode,
   target: GenerationCanvasNode,
 ): { sourceHandle: string; targetHandle: string } {
-  const sourceSize = resolveNodeVisualSize(source)
-  const targetSize = resolveNodeVisualSize(target)
-  const targetIsLeft = target.position.x + targetSize.width / 2 < source.position.x + sourceSize.width / 2
+  const sourceSize = safeNodeVisualSize(source)
+  const targetSize = safeNodeVisualSize(target)
+  const sourcePos = safePosition(source)
+  const targetPos = safePosition(target)
+  const targetIsLeft = targetPos.x + targetSize.width / 2 < sourcePos.x + sourceSize.width / 2
   return targetIsLeft
     ? { sourceHandle: FLOW_SOURCE_LEFT, targetHandle: FLOW_TARGET_RIGHT }
     : { sourceHandle: FLOW_SOURCE_RIGHT, targetHandle: FLOW_TARGET_LEFT }
@@ -80,40 +131,66 @@ export function toGenerationFlowNode(
   primarySelection = selected,
   visualState: { appear?: boolean; externalHighlight?: ExternalNodeHighlight | null } = {},
 ): GenerationFlowNode {
-  const size = resolveNodeVisualSize(node)
-  // 编组端口节点（model/groupPort.ts）只为挂连线把手而存在：不可选、不可拖、外壳不吃指针
-  // （框体 / 折叠卡与框里的卡照常点得到），排在卡片之下；把手自己的 pointer-events 在 CSS 里单独打开。
-  const groupPort = Boolean(readGroupPort(node))
-  return {
-    id: node.id,
-    type: 'generation',
-    position: { ...node.position },
-    data: {
-      generationNode: node,
-      readOnly,
-      primarySelection,
-      appear: Boolean(visualState.appear),
-      externalHighlight: visualState.externalHighlight ?? null,
-    },
-    selected,
-    // **不写 `draggable`**：节点上的这颗开关会覆盖 `<ReactFlow nodesDraggable>`，
-    // 于是「能不能拖」有了两份定义，而画布外壳那一份还要额外表达「框工具就绪时不许拖」
-    // （R29 §6.2）。它原本的值恒等于 `!readOnly`，与外壳传的一模一样，删掉即可（P1）。
-    selectable: !readOnly && !groupPort,
-    connectable: !readOnly,
-    focusable: !readOnly && !groupPort,
-    // Controlled re-projections replace measured state. Give the framework
-    // the same domain-derived dimensions used by the node shell.
-    width: size.width,
-    height: size.height,
-    style: groupPort
-      ? { width: size.width, height: size.height, pointerEvents: 'none' }
-      : { width: size.width, height: size.height },
-    ...(groupPort ? { draggable: false, zIndex: CANVAS_LAYER.groupPort } : {}),
-    // 版本卡片铺开着：整组盖在普通节点（0）上面（09-28 拍板「盖在上面」）；选中节点由层级表抬到 5
-    // （generationCanvasReactFlow.css 的 .selected !important），点中谁谁浮上来。不另加全局 CSS。
-    ...(!groupPort && node.resultStackOpen ? { zIndex: CANVAS_LAYER.nodeResultStack } : {}),
-    className: 'generation-canvas-react-flow__node',
+  try {
+    const size = safeNodeVisualSize(node)
+    const position = safePosition(node)
+    // 编组端口节点（model/groupPort.ts）只为挂连线把手而存在：不可选、不可拖、外壳不吃指针
+    // （框体 / 折叠卡与框里的卡照常点得到），排在卡片之下；把手自己的 pointer-events 在 CSS 里单独打开。
+    const groupPort = Boolean(readGroupPort(node))
+    return {
+      id: node.id,
+      type: 'generation',
+      position,
+      data: {
+        generationNode: node,
+        readOnly,
+        primarySelection,
+        appear: Boolean(visualState.appear),
+        externalHighlight: visualState.externalHighlight ?? null,
+      },
+      selected,
+      // **不写 `draggable`**：节点上的这颗开关会覆盖 `<ReactFlow nodesDraggable>`，
+      // 于是「能不能拖」有了两份定义，而画布外壳那一份还要额外表达「框工具就绪时不许拖」
+      // （R29 §6.2）。它原本的值恒等于 `!readOnly`，与外壳传的一模一样，删掉即可（P1）。
+      selectable: !readOnly && !groupPort,
+      connectable: !readOnly,
+      focusable: !readOnly && !groupPort,
+      // Controlled re-projections replace measured state. Give the framework
+      // the same domain-derived dimensions used by the node shell.
+      width: size.width,
+      height: size.height,
+      style: groupPort
+        ? { width: size.width, height: size.height, pointerEvents: 'none' }
+        : { width: size.width, height: size.height },
+      ...(groupPort ? { draggable: false, zIndex: CANVAS_LAYER.groupPort } : {}),
+      // 版本卡片铺开着：整组盖在普通节点（0）上面（09-28 拍板「盖在上面」）；选中节点由层级表抬到 5
+      // （generationCanvasReactFlow.css 的 .selected !important），点中谁谁浮上来。不另加全局 CSS。
+      ...(!groupPort && node.resultStackOpen ? { zIndex: CANVAS_LAYER.nodeResultStack } : {}),
+      className: 'generation-canvas-react-flow__node',
+    }
+  } catch (error) {
+    const nodeId = safeNodeId(node)
+    logProjectionWarnOnce(`node-project:${nodeId}`, 'canvas-node-projection-fallback', { nodeId }, error)
+    return {
+      id: nodeId,
+      type: 'generation',
+      position: safePosition(node),
+      data: {
+        generationNode: node,
+        readOnly,
+        primarySelection,
+        appear: Boolean(visualState.appear),
+        externalHighlight: visualState.externalHighlight ?? null,
+      },
+      selected,
+      selectable: !readOnly,
+      connectable: !readOnly,
+      focusable: !readOnly,
+      width: FALLBACK_NODE_SIZE.width,
+      height: FALLBACK_NODE_SIZE.height,
+      style: { width: FALLBACK_NODE_SIZE.width, height: FALLBACK_NODE_SIZE.height },
+      className: 'generation-canvas-react-flow__node',
+    }
   }
 }
 
@@ -183,10 +260,18 @@ function toGenerationFlowEdge(
     aggregateGroupId?: string
     aggregateDirection?: 'input' | 'output'
   } = {},
-): GenerationFlowEdge {
+): GenerationFlowEdge | null {
   const source = nodeById.get(edge.source)
   const target = nodeById.get(edge.target)
-  if (!source || !target) throw new Error(`Cannot project dangling canvas edge ${edge.id}`)
+  if (!source || !target) {
+    // 悬空边只在内存投影跳过并记一次日志，绝不抛错拖垮整张画布，也不改写存盘文档。
+    logProjectionWarnOnce(`dangling-edge:${edge.id}`, 'canvas-edge-dangling-skipped', {
+      edgeId: edge.id,
+      sourceId: edge.source,
+      targetId: edge.target,
+    })
+    return null
+  }
   const readOnly = Boolean(options.readOnly)
   const handles = resolveHandleIds(source, target)
   return {
@@ -228,9 +313,17 @@ function projectOneFlowEdge(
   nodeById: ReadonlyMap<string, GenerationCanvasNode>,
   options: FlowEdgeOptions,
   previous: GenerationFlowEdge | undefined,
-): GenerationFlowEdge {
+): GenerationFlowEdge | null {
   const sourceNode = nodeById.get(edge.source)
   const targetNode = nodeById.get(edge.target)
+  if (!sourceNode || !targetNode) {
+    logProjectionWarnOnce(`dangling-edge:${edge.id}`, 'canvas-edge-dangling-skipped', {
+      edgeId: edge.id,
+      sourceId: edge.source,
+      targetId: edge.target,
+    })
+    return null
+  }
   const selected = !options.readOnly && edge.id === options.selectedEdgeId
   const aggregate = options.aggregateByEdgeId?.get(edge.id)
   const incident = Boolean(options.incidentNodeId && (edge.source === options.incidentNodeId || edge.target === options.incidentNodeId))
@@ -262,9 +355,11 @@ function projectFlowEdgeList(
   previousEdges: readonly GenerationFlowEdge[] | undefined,
 ): GenerationFlowEdge[] {
   const previousById = new Map((previousEdges || []).map((edge) => [edge.id, edge]))
-  const nextEdges = edges
-    .filter((edge) => nodeById.has(edge.source) && nodeById.has(edge.target))
-    .map((edge) => projectOneFlowEdge(edge, nodeById, options, previousById.get(edge.id)))
+  const nextEdges: GenerationFlowEdge[] = []
+  for (const edge of edges) {
+    const projected = projectOneFlowEdge(edge, nodeById, options, previousById.get(edge.id))
+    if (projected) nextEdges.push(projected)
+  }
   return previousEdges
     && nextEdges.length === previousEdges.length
     && nextEdges.every((edge, index) => edge === previousEdges[index])
@@ -379,16 +474,23 @@ export function projectGenerationFlowEdges(previous: FlowEdgeProjection | null, 
       if (index !== undefined) touched.add(index)
     }
     let output = previous.output
+    let droppedDangling = false
     for (const index of touched) {
       const current = previous.output[index]
       const edge = current.data?.generationEdge
       if (!edge) continue
       const next = projectOneFlowEdge(edge, input.nodeById, edgeOptions(input), current)
+      if (!next) {
+        droppedDangling = true
+        break
+      }
       if (next === output[index]) continue
       if (output === previous.output) output = output.slice()
       output[index] = next
     }
-    return { ...input, output, indexById: previous.indexById, indexesByNodeId: previous.indexesByNodeId }
+    if (!droppedDangling) {
+      return { ...input, output, indexById: previous.indexById, indexesByNodeId: previous.indexesByNodeId }
+    }
   }
   const output = projectFlowEdgeList(input.edges, input.nodeById, edgeOptions(input), previous?.output)
   if (previous && output === previous.output) return { ...input, output, indexById: previous.indexById, indexesByNodeId: previous.indexesByNodeId }
