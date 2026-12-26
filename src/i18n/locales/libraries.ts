@@ -3,7 +3,7 @@ export const zhLibraries = {
   // 技能库 / 提示词库共用的排版词（2026-10-24 拍板图）：分类三段、组头「全部 N ›」、项目库页上没开项目时的禁用原因。
   layout: {
     all: '全部',
-    resetFilters: '清除搜索和筛选',
+    resetFilters: '清除筛选',
     mine: '我的',
     other: '其他',
     segment: { builtin: '内置', public: '公开库' },
@@ -183,7 +183,7 @@ export const enLibraries = {
   gallery: { groupCount_one: '{{name}} · 1 item', groupCount_other: '{{name}} · {{count}} items', all: 'All', effect: 'Effects', appended: 'Appended to node', source: 'Source', licenseUnknown: 'License not declared' },
   layout: {
     all: 'All',
-    resetFilters: 'Clear search and filters',
+    resetFilters: 'Reset filters',
     mine: 'Mine',
     other: 'Other',
     segment: { builtin: 'Built-in', public: 'Public' },

@@ -10,7 +10,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { IconPhoto, IconX } from '@tabler/icons-react'
+import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAssetPool } from './useAssetPool'
@@ -22,7 +22,7 @@ import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useWorkbenchStore } from '../workbenchStore'
 import { visibleInsertionPoint } from '../generationCanvas/store/canvasVisibleArea'
-import { confirmDialog, DesignEmptyState, NomiLoadingMark, promptDialog, TooltipProvider, useFloatingOutsideDismiss } from '../../design'
+import { confirmDialog, NomiLoadingMark, promptDialog, TooltipProvider, useFloatingOutsideDismiss } from '../../design'
 import { FindReferenceSection } from './FindReferenceSection'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -31,6 +31,7 @@ import { FeedbackButton } from '../../ui/community/FeedbackButton'
 import { rejectionOf, reportAudioImport, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
 import {
   AssetGridCell,
+  AssetLibraryEmptyState,
   FolderGridCell,
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
@@ -676,46 +677,20 @@ export function AssetLibraryContent({
               <span>{t('assetLibrary.loading')}</span>
             </div>
           ) : isEmpty ? (
-            <DesignEmptyState
-              density="inline"
-              icon={<IconPhoto size={34} stroke={1.4} className="text-nomi-ink-30" />}
-              title={sourceEmpty ? (sourceFilter === 'project' ? t('assetLibrary.noProjectAssets') : t('assetLibrary.noAssets')) : t('assetLibrary.noMatches')}
-              description={
-                sourceEmpty
-                  ? t('assetLibrary.findReference.emptyDesc', {
-                      platform: t(`assetLibrary.findReference.platform.${referencePlatform}`),
-                    })
-                  : t('assetLibrary.noMatchesDescription')
-              }
-              action={
-                !sourceEmpty && (hasQuery || filters.filterActive) ? (
-                  // 卡点③：筛空了不能只留一句「没有匹配」——原因看不见，出口也得就手。
-                  <button
-                    type="button"
-                    data-reset-filters
-                    className="h-8 rounded-full border border-nomi-line bg-nomi-paper px-4 text-body-sm text-nomi-ink hover:bg-nomi-ink-05"
-                    onClick={() => {
-                      setQuery('')
-                      filters.showAll()
-                      if (hasQuery) searchRef.current?.focus()
-                      else filterButtonRef.current?.focus()
-                    }}
-                  >
-                    {hasQuery
-                      ? filters.filterActive ? t('assetLibrary.clearSearchAndFilters') : t('assetLibrary.clearSearch')
-                      : t('assetLibrary.showAllFilters')}
-                  </button>
-                ) : sourceEmpty && !findOpen ? (
-                  <button
-                    type="button"
-                    data-find-reference-cta
-                    className="h-8 rounded-full bg-nomi-ink px-4 text-body-sm font-medium text-nomi-paper hover:bg-nomi-accent"
-                    onClick={handleToggleFind}
-                  >
-                    {t('assetLibrary.findReference.entry')}
-                  </button>
-                ) : undefined
-              }
+            <AssetLibraryEmptyState
+              sourceEmpty={sourceEmpty}
+              sourceFilter={sourceFilter}
+              referencePlatform={referencePlatform}
+              hasQuery={hasQuery}
+              filterActive={filters.filterActive}
+              findOpen={findOpen}
+              onResetFilters={() => {
+                setQuery('')
+                filters.showAll()
+                if (hasQuery) searchRef.current?.focus()
+                else filterButtonRef.current?.focus()
+              }}
+              onToggleFind={handleToggleFind}
             />
           ) : compact ? (
             <div style={{ columnCount: 3, columnGap: '10px' }}>

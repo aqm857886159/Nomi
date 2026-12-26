@@ -261,7 +261,7 @@ export function AssetLibraryToolbar({
         {uploadButton}
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        <DesignSearchInput ref={searchRef} className="min-w-0 flex-1 focus-within:border-nomi-accent" placeholder={t('assetLibrary.search')} ariaLabel={t('assetLibrary.searchAria')} value={query} onChange={onQueryChange} />
+        <DesignSearchInput ref={searchRef} className="min-w-0 flex-1 focus-within:border-nomi-ink-40" placeholder={t('assetLibrary.search')} ariaLabel={t('assetLibrary.searchAria')} value={query} onChange={onQueryChange} />
         {deleteSelectedButton}
         {projectSelectionEnabled ? (
           newFolderOpen ? (

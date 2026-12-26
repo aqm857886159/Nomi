@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconPlayerPlayFilled, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../design'
+import { DesignEmptyState, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
+import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { AssetThumb } from './AssetTile'
 import { assetAspectRatio, type AssetKind, type AssetRef } from './assetTypes'
-import { isAssetGridActivationKey, type AssetGridActivationEvent } from './assetLibraryUsage'
+import { isAssetGridActivationKey, type AssetGridActivationEvent, type AssetLibrarySourceFilter } from './assetLibraryUsage'
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import { ASSET_PROVENANCE_OPTIONS, type AssetProvenance } from './assetProvenance'
 
@@ -462,3 +463,62 @@ export const AssetGridCell = React.memo(function AssetGridCell({
     </Tooltip>
   )
 })
+
+export function AssetLibraryEmptyState({
+  sourceEmpty,
+  sourceFilter,
+  referencePlatform,
+  hasQuery,
+  filterActive,
+  findOpen,
+  onResetFilters,
+  onToggleFind,
+}: {
+  sourceEmpty: boolean
+  sourceFilter: AssetLibrarySourceFilter
+  referencePlatform: ReferencePlatform
+  hasQuery: boolean
+  filterActive: boolean
+  findOpen: boolean
+  onResetFilters: () => void
+  onToggleFind: () => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <DesignEmptyState
+      density="inline"
+      icon={<IconPhoto size={34} stroke={1.4} className="text-nomi-ink-30" />}
+      title={sourceEmpty ? (sourceFilter === 'project' ? t('assetLibrary.noProjectAssets') : t('assetLibrary.noAssets')) : t('assetLibrary.noMatches')}
+      description={
+        sourceEmpty
+          ? t('assetLibrary.findReference.emptyDesc', {
+              platform: t(`assetLibrary.findReference.platform.${referencePlatform}`),
+            })
+          : t('assetLibrary.noMatchesDescription')
+      }
+      action={
+        !sourceEmpty && (hasQuery || filterActive) ? (
+          // 卡点③：筛空了不能只留一句「没有匹配」——原因看不见，出口也得就手。
+          <WorkbenchButton
+            data-reset-filters
+            className="rounded-full border-nomi-line bg-nomi-paper px-4 font-normal text-nomi-ink hover:bg-nomi-ink-05"
+            onClick={onResetFilters}
+          >
+            {hasQuery
+              ? filterActive ? t('assetLibrary.clearSearchAndFilters') : t('assetLibrary.clearSearch')
+              : t('assetLibrary.showAllFilters')}
+          </WorkbenchButton>
+        ) : sourceEmpty && !findOpen ? (
+          <WorkbenchButton
+            variant="primary"
+            data-find-reference-cta
+            className="rounded-full px-4"
+            onClick={onToggleFind}
+          >
+            {t('assetLibrary.findReference.entry')}
+          </WorkbenchButton>
+        ) : undefined
+      }
+    />
+  )
+}
