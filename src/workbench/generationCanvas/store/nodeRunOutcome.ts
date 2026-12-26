@@ -15,7 +15,7 @@ import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import { failedSampleFinalOf } from '../model/sampleFacts'
-import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 
 export type NodeRunOutcome = (
   | Readonly<{ kind: 'result'; result: GenerationNodeResult; mediaDimensions?: MediaDimensions }>
@@ -132,7 +132,7 @@ export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: N
 
 /**
  * 结果永远进这一镜（钱花了，D4）：带号的结果按号结掉自己那条记录；不带号的只结掉在跑的制作记录（D6），别的记录一个字不动。
- * 比它新的运行已经成功或仍待找回 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
+ * 比它新的运行已经成功、仍待找回或有未决异常，或已取消旧单晚于新单到达 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
  */
 export type NodeRunOutcomeOptions = Readonly<{
   /** Undo/redo rewind resets user-edited `meta` before replaying landed runs; only restore dimensions when the node's active `result` is still this result. */
@@ -199,9 +199,18 @@ function resultPatch(
   const landed = appendNodeResultVersion(node, result)
   patch.history = landed.history
   patch.resultVersionMax = landed.resultVersionMax
-  const superseded = index > 0 && runs.slice(0, index).some((run) =>
-    run.status === 'success' || run.status === 'recoverable',
-  )
+  const currentIdentity = node.result ? resultIdentity(node.result) : undefined
+  const targetOwnsCurrent = Boolean(target && node.result && (
+    target.resultId === node.result.id || (currentIdentity && target.resultIds?.includes(currentIdentity))
+  ))
+  const superseded = index > 0 && runs.slice(0, index).some((run) => {
+    if (run.status === 'success' || run.status === 'recoverable') return true
+    if (run.status === 'error') {
+      const code = matchNomiErrorCode(run.error ?? '')
+      if (code === 'submission-unknown' || code === 'custom-script-stalled') return true
+    }
+    return (target?.status === 'cancelled' || (target?.status === 'success' && !targetOwnsCurrent)) && run.status !== 'cancelled'
+  })
   if (superseded) return { ...patch, ...projectNodeDisplay(node, nextRuns || []) }
   // Freeze the existing visual footprint before switching from placeholder to result.
   // Intrinsic media dimensions still update metadata; they cannot move the canvas on completion.

@@ -112,6 +112,23 @@ it('stops at the recovery deadline even when the next poll would fall later', as
   }
 })
 
+it('does not query the vendor after the recovery deadline when pollCanvasShotRun returns null', async () => {
+  const id = recoverableNode({})
+  vi.useFakeTimers()
+  try {
+    canvasPollMock.mockImplementation(async () => {
+      vi.advanceTimersByTime(10 * 60_000 + 10)
+      return null
+    })
+    await withProjectAction(project => recoverNodeResult(id, project, { pollIntervalMs: 3000 }))
+    expect(canvasPollMock).toHaveBeenCalledTimes(1)
+    expect(fetchWorkbenchTaskResultByVendor).not.toHaveBeenCalled()
+    expect(useGenerationCanvasStore.getState().nodes.find(value => value.id === id)?.status).toBe('recoverable')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 describe('settled script delivery before the renderer recorded admission', () => {
   const stalled = (nodeId: string) => ({ ...testProjectBinding('project-a'), nodeId, runRecordId: 'early-click', stalledAt: 15 })
   const error = tagNomiError('custom-script-stalled', 'Stopped after the reply')
@@ -157,6 +174,46 @@ describe('settled script delivery before the renderer recorded admission', () =>
     answer.resolve(reply)
     await landing
     expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ status: 'success', runs: [expect.objectContaining({ id: 'new' })] })
+  })
+
+  it('holds a settled paid result arriving while the card is deleted and delivers it when undo restores the card', async () => {
+    const id = recoverableNode({ projectId: 'project-a' })
+    useGenerationCanvasStore.getState().deleteNode(id)
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)).toBeUndefined()
+    canvasPollMock.mockResolvedValue({
+      id: 'task-paid-1', kind: 'text_to_image', status: 'succeeded',
+      assets: [{ type: 'image', url: 'nomi-local://asset/project-a/settled-while-deleted.png' }], raw: {},
+    })
+    await landObservedCanvasRun({ ...testProjectBinding('project-a'), nodeId: id, runRecordId: 'run-1' })
+    expect(canvasPollMock).toHaveBeenCalledWith({ projectId: 'project-a', runRecordId: 'run-1' })
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)).toBeUndefined()
+
+    useGenerationCanvasStore.getState().undo()
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)).toMatchObject({
+      status: 'success',
+      result: { url: 'nomi-local://asset/project-a/settled-while-deleted.png' },
+      runs: [expect.objectContaining({ id: 'run-1', status: 'success' })],
+    })
+
+    useGenerationCanvasStore.getState().redo()
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)).toBeUndefined()
+    useGenerationCanvasStore.getState().undo()
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)).toMatchObject({
+      status: 'success',
+      result: { url: 'nomi-local://asset/project-a/settled-while-deleted.png' },
+    })
+  })
+
+  it('holds a settled stalled script notice while the card is deleted and delivers it on undo', async () => {
+    const id = card()
+    useGenerationCanvasStore.getState().deleteNode(id)
+    canvasPollMock.mockResolvedValue(reply)
+    await landObservedCanvasRun(stalled(id))
+    expect(canvasPollMock).toHaveBeenCalledWith({ projectId: 'project-a', runRecordId: 'early-click' })
+    useGenerationCanvasStore.getState().undo()
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)).toMatchObject({
+      status: 'error', error, runs: [{ id: 'early-click', startedAt: 15, status: 'error', error, projectId: 'project-a' }],
+    })
   })
 })
 

@@ -34,12 +34,13 @@
 归谁：electron/capabilityCore/canvasShotAdmission.ts:16 读取任务事实，src/workbench/generationCanvas/store/nodeRunOutcome.ts:142 按运行号投递，electron/shared/agentCapabilities/generationShotScope.ts:251 决定选择范围。
 我们哪里绕开了它：electron/capabilityCore/canvasShotAdmission.ts:47 旧查询过滤未取回作业，src/workbench/generationCanvas/store/nodeRunOutcome.ts:202 旧逻辑只保护更新的成功记录。
 
-L1 沿用 [QuickJS 0.32.0 中断回调](https://github.com/justjake/quickjs-emscripten/blob/main/packages/quickjs-emscripten-core/src/runtime.ts) 和 [Node 进程计时](https://github.com/nodejs/node/blob/main/lib/internal/process/per_thread.js)，保留每轮硬上限。L2 由 Nomi 的账本区分作业与重发授权。L3 复用现有禁选行、批次提示和 Agent 卡片。通用计时器无法决定哪个镜头的哪次付费结果应当显示。
+L1 沿用 [QuickJS 0.32.0 中断回调](https://github.com/justjake/quickjs-emscripten/blob/main/packages/quickjs-emscripten-core/src/runtime.ts) 的隔离实例逐片活跃计时（移除跨线程的进程级 `process.cpuUsage()`），保留每轮硬上限。自写条目 `catalog-task-result-wait`（`src/workbench/generationCanvas/runner/catalogTaskPolling.ts`）现在不换用 `p-retry`（仓库已装 4.6.2）或 TanStack Query，因为这里等的是已付费任务终态、连续失败或硬截止只能落可找回回执且绝不可触发重发，并需按后端分档与区分心跳/供应商进度栏；计划在 2027-01-31 复查并在查结果统一迁入主进程观察者时整段删除。L2 由 Nomi 的账本区分作业与重发授权。L3 复用现有禁选行、批次提示和 Agent 卡片。通用计时器无法决定哪个镜头的哪次付费结果应当显示。
 
 ### 6. 三条路
 
 | 方案 | 代价与风险 | 判断 |
 |---|---|---|
+| 接入现成轮询重试库（`p-retry` / TanStack Query）替代 `catalog-task-result-wait` | 无法原生表达已付费终态等待、零重发与可找回回执，迁入主进程观察者前切换反而增加桥接壳 | 延后至 2027-01-31 复查 |
 | 只延长等待、替换提示 | 读面仍丢身份，批量仍会选中 | 放弃 |
 | 传递原作业状态，在共用选择和落地处判定 | 需要同步主进程、桥与渲染端类型 | 采用 |
 | 删除迟到结果投递 | 老项目会失去已付费版本 | 放弃 |
@@ -55,6 +56,8 @@ L1 沿用 [QuickJS 0.32.0 中断回调](https://github.com/justjake/quickjs-emsc
 - `src/workbench/generationCanvas/runner/generationScopeEntries.test.ts`
 - `src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts`
 - `src/workbench/generationCanvas/store/nodeRunOutcome.test.ts`
+- `src/workbench/generationCanvas/runner/catalogTaskActions.test.ts`
+- `src/workbench/generationCanvas/nodes/NodeGenerationComposer.focusAfterGenerate.test.tsx`
 - `src/workbench/generationCanvas/components/batchPlanPreview.test.ts`
 
-静态核过代码。未运行测试，未复现独立的 15 分钟找回循环。付费提交外层时限为 15 分钟，画布续查窗口为 10 分钟，单次传输有独立预算。
+已运行定向 Vitest、ESLint 与 TypeScript 校验；付费提交外层时限为 15 分钟，画布续查窗口为 10 分钟，单次传输有独立预算。

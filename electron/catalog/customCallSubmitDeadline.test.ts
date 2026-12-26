@@ -1,4 +1,5 @@
 // 包在付费提交外面的总时限不许比提交时限短（2026-12-24 验收查出：脚本出图、配音、文本第 300 秒自己断，钱已花、结果丢了）。
+import { Worker } from "node:worker_threads";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS, VENDOR_SUBMIT_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
@@ -122,6 +123,46 @@ describe("脚本连续算的上限", () => {
       expect(result).toBe(2_000_000);
     } finally {
       clock.mockRestore();
+    }
+  });
+
+  it("unrelated worker-thread CPU does not kill the sandbox", async () => {
+    const start = Date.now();
+    let calls = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => start + (++calls > 4 ? 12_000 : 0));
+    const cpuSpy = vi.spyOn(process, "cpuUsage").mockReturnValue({ user: 15_000_000, system: 0 });
+    const worker = new Worker("const end = Date.now() + 250; while (Date.now() < end) {}", { eval: true });
+    try {
+      const result = await sandbox("let n = 0; for (let i = 0; i < 2000000; i++) n++; return n");
+      expect(result).toBe(2_000_000);
+      expect(cpuSpy).not.toHaveBeenCalled();
+    } finally {
+      await worker.terminate();
+      cpuSpy.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("poll() stops at timeoutMs without firing a query at or after the deadline", async () => {
+    let queries = 0;
+    vi.useFakeTimers();
+    try {
+      const pending = runCustomCallSandbox({
+        script: "return await poll(() => request({}), () => null, { intervalMs: 2500, timeoutMs: 1000 });",
+        globals: {},
+        signal: new AbortController().signal,
+        deadlineAt: Date.now() + 30_000,
+        request: async () => { queries += 1; return { status: "running" }; },
+        saveFile: async () => "",
+        redact: (text) => text,
+      }).catch((reason: Error) => reason);
+      await vi.advanceTimersByTimeAsync(1100);
+      const error = await pending;
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toContain("轮询超时");
+      expect(queries).toBe(1);
+    } finally {
+      vi.useRealTimers();
     }
   });
 

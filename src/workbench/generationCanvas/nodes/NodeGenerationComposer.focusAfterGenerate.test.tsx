@@ -14,6 +14,15 @@ import { clearNodePromptFocus } from './nodePromptFocus'
 const mocks = vi.hoisted(() => ({
   startGeneration: vi.fn(async () => undefined),
   confirmAndRunNode: vi.fn(async () => 'started' as const),
+  productionRetry: vi.fn<() => (() => void) | null>(() => null),
+  localRetry: vi.fn<() => (() => void) | null>(() => null),
+}))
+
+vi.mock('./useProductionNodeRetry', () => ({
+  useProductionNodeRetry: () => mocks.productionRetry(),
+}))
+vi.mock('./localStepRedo', () => ({
+  localStepRedoOf: () => mocks.localRetry(),
 }))
 
 vi.mock('./composerRun', () => ({
@@ -80,6 +89,8 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   mocks.startGeneration.mockReset().mockResolvedValue(undefined)
   mocks.confirmAndRunNode.mockReset().mockResolvedValue('started')
+  mocks.productionRetry.mockReset().mockReturnValue(null)
+  mocks.localRetry.mockReset().mockReturnValue(null)
   resetShortcutSurfaceForTest()
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
   stage = document.body.appendChild(document.createElement('div'))
@@ -220,5 +231,62 @@ describe('image and video cards keep prompt focus after clicking generate (#107)
     expect(promptEl.contains(document.activeElement)).toBe(true)
     await act(async () => pressCanvasKey('Backspace'))
     expect(useGenerationCanvasStore.getState().nodes.some((n) => n.id === added.id)).toBe(true)
+  })
+
+  it('clicking result-unknown resend, production rework, or local retry returns focus to the prompt editor', async () => {
+    const cases = [
+      {
+        name: 'result-unknown resend',
+        error: 'NOMI_ERR::submission-unknown::Previous submission result was not received',
+        setup: () => ({ trigger: mocks.confirmAndRunNode, assert: (id: string) => expect(mocks.confirmAndRunNode).toHaveBeenCalledWith(id, { initiator: 'user', resend: true }) }),
+      },
+      {
+        name: 'production rework',
+        error: 'request timeout',
+        setup: () => {
+          const rework = vi.fn()
+          mocks.productionRetry.mockReturnValue(rework)
+          return { trigger: rework, assert: () => expect(rework).toHaveBeenCalledTimes(1) }
+        },
+      },
+      {
+        name: 'local retry',
+        error: 'request timeout',
+        setup: () => {
+          const redo = vi.fn()
+          mocks.localRetry.mockReturnValue(redo)
+          return { trigger: redo, assert: () => expect(redo).toHaveBeenCalledTimes(1) }
+        },
+      },
+    ] as const
+
+    for (const item of cases) {
+      mocks.confirmAndRunNode.mockClear()
+      mocks.productionRetry.mockReset().mockReturnValue(null)
+      mocks.localRetry.mockReset().mockReturnValue(null)
+      const { assert } = item.setup()
+      const added = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: item.name, meta: {} })
+      useGenerationCanvasStore.getState().updateNode(added.id, { status: 'error', error: item.error })
+      useGenerationCanvasStore.getState().selectNodes([added.id])
+      await act(async () => root.render(<MountedCard id={added.id} />))
+
+      const promptEl = await vi.waitFor(() => {
+        const el = stage.querySelector<HTMLElement>('[data-node-composer-prompt] .ProseMirror')
+        expect(el).not.toBeNull()
+        return el!
+      })
+      const primaryButton = stage.querySelector<HTMLButtonElement>('[data-board="retired.fail-footer-overflow"] button')
+      expect(primaryButton, item.name).not.toBeNull()
+
+      await act(async () => {
+        primaryButton!.focus()
+        primaryButton!.click()
+      })
+
+      assert(added.id)
+      expect(promptEl.contains(document.activeElement), item.name).toBe(true)
+      await act(async () => pressCanvasKey('Backspace'))
+      expect(useGenerationCanvasStore.getState().nodes.some((n) => n.id === added.id), item.name).toBe(true)
+    }
   })
 })

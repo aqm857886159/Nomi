@@ -158,6 +158,43 @@ it('archives a cancelled attempt’s late image without replacing a newer recove
   expect(next.result).toBeUndefined()
 })
 
+it.each([
+  ['submission-unknown', { id: 'new', status: 'error' as const, error: 'NOMI_ERR::submission-unknown::Previous submission result was not received', startedAt: 2, updatedAt: 3 }],
+  ['custom-script-stalled', { id: 'new', status: 'error' as const, error: 'NOMI_ERR::custom-script-stalled::Stopped after the reply', startedAt: 2, updatedAt: 3 }],
+  ['ordinary error', { id: 'new', status: 'error' as const, error: 'upstream 500', startedAt: 2, updatedAt: 3 }],
+  ['running', { id: 'new', status: 'running' as const, startedAt: 2, updatedAt: 3 }],
+  ['queued', { id: 'new', status: 'queued' as const, startedAt: 2, updatedAt: 3 }],
+])('archives a cancelled attempt’s late image without masking a newer %s run', (_label, latest) => {
+  const old = { id: 'old', status: 'cancelled' as const, startedAt: 1, updatedAt: 2 }
+  const current = { ...node(), status: latest.status, error: 'error' in latest ? latest.error : undefined, runs: [latest, old] }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: imageResult })
+  expect(patch.history?.[0].id).toBe(imageResult.id)
+  expect(patch.runs?.[0]).toEqual(latest)
+  expect(patch.status).toBe(latest.status)
+  expect(patch.result).toBeUndefined()
+  if ('error' in latest) expect(patch.error).toBe(latest.error)
+  const second = nodeRunOutcomePatch({ ...current, ...patch }, {
+    kind: 'result', runId: old.id, result: { ...imageResult, id: 'second', url: 'second.png' },
+  })
+  expect(second.history).toHaveLength(2)
+  expect(second.status).toBe(latest.status)
+  expect(second.result).toBeUndefined()
+})
+
+it.each([
+  'NOMI_ERR::submission-unknown::Previous submission result was not received',
+  'NOMI_ERR::custom-script-stalled::Stopped after the reply',
+])('does not let an older running run mask a newer %s error', (error) => {
+  const latest = { id: 'new', status: 'error' as const, error, startedAt: 2, updatedAt: 3 }
+  const old = { id: 'old', status: 'running' as const, startedAt: 1, updatedAt: 2 }
+  const current = { ...node(), status: 'error' as const, error, runs: [latest, old] }
+  const patch = nodeRunOutcomePatch(current, { kind: 'result', runId: old.id, result: imageResult })
+  expect(patch.history?.[0].id).toBe(imageResult.id)
+  expect(patch.status).toBe('error')
+  expect(patch.error).toBe(error)
+  expect(patch.result).toBeUndefined()
+})
+
 it('keeps main frame dimensions when a superseded image arrives for history', () => {
   const current = { ...node(), result: imageResult, meta: { imageWidth: 100, imageHeight: 100 },
     runs: [{ id: 'new', status: 'success' as const }, { id: 'old', status: 'running' as const }].map(run => ({ ...run, startedAt: 1, updatedAt: 2 })) }

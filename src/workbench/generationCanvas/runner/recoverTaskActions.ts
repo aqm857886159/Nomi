@@ -25,6 +25,7 @@ import { deriveProductionShotState, productionShotIdForNode } from '../../../../
 import { productionRunIdOf } from '../../production/productionShotOwnership'
 import { retryProductionRetrievalForNode } from '../../production/retryProductionRetrieval'
 import { productionRunApi } from '../../production/productionRunApi'
+import { readReachableUndoNodes } from '../events/canvasPatchHistory'
 
 const RECOVER_POLL_INTERVAL_MS = 3000
 // 找回轮询自己的上限（10 分钟）：超了仍没终态 → 退回 recoverable，按钮重现，让用户稍后再试。
@@ -183,8 +184,10 @@ async function performRecoverNodeResult(
                 ...(options?.transient ? { transient: true } : {}),
               })
             : null
-          if (!viaRun && !payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
-          return viaRun ? { vendor: payload.vendor, result: viaRun } : fetchWorkbenchTaskResultByVendor({
+          if (viaRun) return { vendor: payload.vendor, result: viaRun }
+          if (!payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
+          if (Date.now() >= deadline) return null
+          return fetchWorkbenchTaskResultByVendor({
             taskId: payload.taskId,
             vendor: payload.vendor,
             taskKind: payload.taskKind,
@@ -195,6 +198,7 @@ async function performRecoverNodeResult(
           })
         }
         const response = await awaitMediaTransfer(query(), (waitedMs) => new Error(describePhaseSilence('still-generating', waitedMs)))
+        if (!response) continue
         current = response.result
         if (isTerminalTaskStatus(current.status)) break
         if (options?.transient && !isProjectExecutionContextCurrent(project)) {
@@ -336,9 +340,19 @@ async function landRetrievedResult(
  * 原项目在前台写画布，不在前台写它的盘上副本；比它新的那次已成功就只进版本历史（nodeRunOutcome 判，这里不判）。
  * 主进程照 Run 账本回话，不联网不花钱。这一条已经成功（渲染层自己等到过）或节点 / 记录已不在：什么都不做。
  */
+function findReachableDeletedNode(target: RunProjectTarget, nodeId: string): GenerationCanvasNode | undefined {
+  if (!isTargetLoaded(target)) return undefined
+  for (const frame of readReachableUndoNodes()) {
+    const found = frame.nodes.find((candidate) => candidate.id === nodeId)
+    if (found) return found
+  }
+  return undefined
+}
+
 export async function landObservedCanvasRun(notice: CanvasShotSettledNotice): Promise<void> {
   const target: RunProjectTarget = { projectId: notice.projectId, immutableProjectUuid: notice.immutableProjectUuid, projectGeneration: notice.projectGeneration }
   const node = (await readRunGraph(target))?.nodes.find((candidate) => candidate.id === notice.nodeId)
+    ?? findReachableDeletedNode(target, notice.nodeId)
   const record = node?.runs?.find((run) => run.id === notice.runRecordId)
   const { runRecordId, stalledAt } = notice
   if (!node || (!record && !stalledAt) || record?.status === 'success') return

@@ -12,8 +12,10 @@ const HOST_ERROR_MARKER = "__NOMI_CAPABILITY_ERROR__";
 // 脚本连续算（不含等服务商、等定时器）的上限：脚本跑在主进程里，这段时间整个应用不响应，停止键也递不进来。
 // 依据：64MB 内存上限内最重的正当用法（base64 编解码数 MB、逐字节数组存盘）实测 1 到 3 秒，机器很忙时到 7 秒。
 const SANDBOX_MAX_BUSY_MS = 10_000;
-// Allow scheduling pauses, but bound the main-thread stall even when CPU time barely advances.
+// Allow scheduling pauses, but bound the main-thread stall even when active VM time barely advances.
 const SANDBOX_MAX_TURN_MS = 2 * SANDBOX_MAX_BUSY_MS;
+// A single QuickJS interrupt slice (10k VM ops) is milliseconds; larger single gaps are OS scheduling pauses.
+const SANDBOX_MAX_TICK_MS = 250;
 
 type HostRequest = (init: Record<string, unknown>) => Promise<unknown>;
 type HostSaveFile = (input: { bytes: Uint8Array; ext: string; contentType: string }) => Promise<string>;
@@ -120,11 +122,14 @@ const poll = async (fn, extract, opts) => {
   const intervalMs = Math.max(500, Number(opts?.intervalMs) || 2500);
   const timeoutMs = Math.max(1000, Number(opts?.timeoutMs) || 10 * 60 * 1000);
   const deadline = Date.now() + timeoutMs;
+  const timeoutError = () => new Error("轮询超时（" + Math.round(timeoutMs / 1000) + "s）——上游任务未在限时内完成");
   for (;;) {
+    if (Date.now() >= deadline) throw timeoutError();
     const value = extract(await fn());
     if (value !== null && value !== undefined && value !== false) return value;
-    if (Date.now() >= deadline) throw new Error("轮询超时（" + Math.round(timeoutMs / 1000) + "s）——上游任务未在限时内完成");
-    await sleep(intervalMs);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw timeoutError();
+    await sleep(Math.min(intervalMs, remaining));
   }
 };
 const saveFile = async (bytes, ext, contentType) => {
@@ -207,11 +212,13 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
   const hostErrors = new Map<string, unknown>();
   let nextErrorId = 0;
   let busySince = 0;
-  let cpuStart: ReturnType<typeof process.cpuUsage>;
+  let lastTickAt = 0;
+  let activeMs = 0;
   let stalled = false;
   const beginTurn = () => {
     busySince = Date.now();
-    cpuStart = process.cpuUsage();
+    lastTickAt = busySince;
+    activeMs = 0;
   };
   const envelope = async (run: () => Promise<unknown>): Promise<HostWirePayload> => {
     try {
@@ -236,12 +243,11 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
     context.runtime.setMemoryLimit(SANDBOX_MEMORY_LIMIT_BYTES);
     context.runtime.setMaxStackSize(SANDBOX_STACK_LIMIT_BYTES);
     context.runtime.setInterruptHandler(() => {
-      const elapsed = Date.now() - busySince;
-      if (elapsed > SANDBOX_MAX_BUSY_MS) {
-        const cpu = process.cpuUsage(cpuStart);
-        stalled ||= elapsed >= SANDBOX_MAX_TURN_MS || cpu.user + cpu.system >= SANDBOX_MAX_BUSY_MS * 1000;
-      }
-      return stalled || input.signal.aborted || Date.now() >= input.deadlineAt;
+      const now = Date.now();
+      activeMs += Math.min(Math.max(0, now - lastTickAt), SANDBOX_MAX_TICK_MS);
+      lastTickAt = now;
+      stalled ||= activeMs >= SANDBOX_MAX_BUSY_MS || now - busySince >= SANDBOX_MAX_TURN_MS;
+      return stalled || input.signal.aborted || now >= input.deadlineAt;
     });
 
     const hostPromise = (run: () => Promise<HostWirePayload>): QuickJSHandle => {
@@ -273,6 +279,7 @@ export async function runCustomCallSandbox(input: CustomCallSandboxInput): Promi
           envelope(async () => {
             const parsed = JSON.parse(wire) as unknown;
             if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("request 参数必须是对象");
+            if (Date.now() >= input.deadlineAt) throw new CustomCallSandboxError("timeout", "自定义调用脚本超时");
             return input.request(parsed as Record<string, unknown>);
           }),
         );
