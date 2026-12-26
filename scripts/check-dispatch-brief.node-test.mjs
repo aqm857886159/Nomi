@@ -245,6 +245,11 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
       '`src/a.tsx` 那一屏。\n- 修改界面按钮',
       '把按钮改了以后推上去，开 PR',
       '改产品代码里的按钮',
+      '在 src/NomiAppProviders.tsx 中换掉界面按钮',
+      '先建独立工作树，从最新主干开始',
+      '同一棵树，从 fix/a 另开分支做',
+      '分三个提交交上来',
+      '旧写法同一个提交里删掉',
     ]) {
       for (const [name, title] of [['x.md', '# 只读核查'], ['R-a.md', '# 核查']]) {
         assert.match(run(`${title}\n范围：${scope}。\n停点：做完就停。`, name).join('\n'), /缺不碰清单/, `${name} ${scope}`)

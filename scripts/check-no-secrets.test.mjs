@@ -19,6 +19,8 @@ import { afterAll, describe, expect, it } from "vitest";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCANNER = path.join(REPO, "scripts", "check-no-secrets.mjs");
 const tmpDir = makeTempDir("nomi-secret-gate-");
+// 本文件也会在 pre-push 钩子里跑：钩子给子进程的标记会让扫描器只查提交说明，这里拿掉，只由对应用例自己设。
+delete process.env.NOMI_GIT_HOOK_DISPATCH;
 
 afterAll(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
