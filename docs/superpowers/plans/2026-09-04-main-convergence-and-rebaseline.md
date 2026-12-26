@@ -60,7 +60,7 @@ Gate A 的退出条件是：能力矩阵五类场景都有测试归属，外部�
 
 ### Gate B — User-Confirmed image2 Design Contract Before UI Implementation
 
-所有用户可见或用户可操作的 UI 变更必须引用 [`docs/design/nomi-design-flow-image2-gate.md`](../../design/nomi-design-flow-image2-gate.md)，并严格按以下顺序执行：
+所有用户可见或用户可操作的 UI 变更必须引用 `nomi-design-flow-image2-gate.md`（2026-12-26 已删，现在照 [出图流程](../../engineering/design-pipeline.md)），并严格按以下顺序执行：
 
 ```text
 Prompt Brief → image2/image_gen → 用户确认 → 冻结 visual direction/design contract
@@ -273,7 +273,7 @@ MCP 测试按“工具面 → 握手/授权 → 执行 → 副作用 → 收据/
 
 ## Task 5 — Perform the Required Visual and Interaction Walkthrough
 
-- [ ] 任何 UI 走查对象先引用 [`docs/design/nomi-design-flow-image2-gate.md`](../../design/nomi-design-flow-image2-gate.md)，确认 Prompt Brief → image2 → 用户确认 → 冻结 contract 已完成；未确认对象停在 `waiting user decision`，不得先做红测后的 UI 实现。至少对照 `docs/design/mockups/2026-09-03-agent-ui-p0-exception-states.html`、`docs/design/mockups/2026-09-01-video-deconstruction-v1.html` 以及仓库中对应的 design contract；PR #454 的锚行/参数条样张明确是失败样张，必须标记为 `visual-fail / needs-design-decision`，不能当批准稿。
+- [ ] 任何 UI 走查对象先引用 `nomi-design-flow-image2-gate.md`（2026-12-26 已删，现在照 [出图流程](../../engineering/design-pipeline.md)），确认 Prompt Brief → image2 → 用户确认 → 冻结 contract 已完成；未确认对象停在 `waiting user decision`，不得先做红测后的 UI 实现。至少对照 `docs/design/mockups/2026-09-03-agent-ui-p0-exception-states.html`、`docs/design/mockups/2026-09-01-video-deconstruction-v1.html` 以及仓库中对应的 design contract；PR #454 的锚行/参数条样张明确是失败样张，必须标记为 `visual-fail / needs-design-decision`，不能当批准稿。
 - [ ] 走查 Agent 正常态、异常态、恢复态、工作中/停止/重试/需确认态；额外走查 storyboard 右侧 Agent 的 canonical `nomi_canvas_plan(operation=patch_shots)` 提议、预览、确认、拒绝、撤销和重启恢复；走查 MCP 工具调用、授权/确认、失败/重试和结果回写；走查 TikHub → 视频拆解 → 新版分镜表 → 后续创作入口；走查画布拖拽/选中/缩放/大量节点；走查 M5 打包应用关键链路。
 - [ ] 优先使用现有 walkthrough：`tests/ux/agent-ui-conformance.walk.mjs`、`tests/ux/agent-ui-exception-states-runtime.walk.mjs`、`tests/ux/mcp-l2-journeys.e2e.mjs`、`tests/ux/mcp-generation-elicitation-first.e2e.mjs`、`tests/ux/mcp-skills-integration.e2e.mjs`、`tests/ux/tikhub-connector.walk.mjs`、`tests/ux/storyboard-table-exec.walk.mjs`、`tests/ux/storyboard-table-phasec.walk.mjs`、`tests/ux/canvas-performance-benchmark.e2e.mjs`、`tests/ux/p4-s5-canvas-landing.e2e.mjs`、`tests/ux/p4-s6-rework-version.e2e.mjs`；打包态使用 `tests/ux/mcp-l2-journeys.e2e.mjs --packaged release/mac-arm64/Nomi.app`，并记录是否因缺 release/凭据而阻塞。
 - [ ] 每条路径至少保存：进入前状态、关键交互后状态、错误/确认态、落盘或恢复后的状态。截图存入本轮 QA 证据目录，不以一张“看起来对”的截图代替完整走查。

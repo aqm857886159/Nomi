@@ -54,7 +54,7 @@ try:
             continue
         if role == 'user':
             # 跳过明显是 hook/系统注入的噪音
-            if txt.startswith(('⚠️', '【动手前', '【设计卡', '【接入模型', '【先查别人', '【调研', '【报完成前', '【修根因', '【方向检查', '【派工', '【命令全表', '【文件体积门岗', '【交付', 'UserPromptSubmit', '<')):
+            if txt.startswith(('⚠️', '【动手前', '【设计卡', '【接入模型', '【先查别人', '【调研', '【改规则', '【报完成前', '【修根因', '【方向检查', '【派工', '【命令全表', '【文件体积门岗', '【交付', 'UserPromptSubmit', '<')):
                 continue
             users.append(txt)
         else:
