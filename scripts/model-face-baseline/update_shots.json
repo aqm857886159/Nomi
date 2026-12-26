@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Change written shots or cards. The user asks to change the prompt, title, length, ratio, model, settings or references of one shot or many. New shots go through add_shots. Links and layout go through arrange_canvas, words in a text node through write_node_text. Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name. A new look for the whole piece goes into every shot's prompt. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. A new overall look goes in every shot's prompt. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -38,7 +38,7 @@
     "Read before you write: use only IDs read in this conversation.",
     "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
   ],
-  "promptSnippet": "Change written shots or cards.",
+  "promptSnippet": "Edit existing shots or reference cards.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -48,7 +48,7 @@
           "additionalProperties": false,
           "properties": {
             "anchorIds": {
-              "description": "Whole new list",
+              "description": "Replacement list",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -56,7 +56,7 @@
               "type": "array"
             },
             "aspectRatio": {
-              "description": "Such as 16:9, or auto",
+              "description": "e.g. 16:9 or auto",
               "pattern": "\\S",
               "type": "string"
             },
@@ -65,17 +65,17 @@
               "type": "number"
             },
             "firstFrameModel": {
-              "description": "Image model for that still",
+              "description": "Image model for first frame",
               "pattern": "\\S",
               "type": "string"
             },
             "firstFramePrompt": {
-              "description": "Make this still first\nmaxLength=8000.",
+              "description": "First-frame still prompt\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
             "media": {
-              "description": "Turn into a still or a clip",
+              "description": "image or video",
               "enum": [
                 "image",
                 "video"
@@ -83,27 +83,27 @@
               "type": "string"
             },
             "modeId": {
-              "description": "From list_models; default fits the references",
+              "description": "From list_models (default matches refs)",
               "pattern": "\\S",
               "type": "string"
             },
             "model": {
-              "description": "Full model name; default the user's own",
+              "description": "Full model name (default user's)",
               "pattern": "\\S",
               "type": "string"
             },
             "options": {
-              "description": "Other settings of the model, such as resolution",
+              "description": "Model options (e.g. resolution)",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "name": {
-                    "description": "As list_models prints it",
+                    "description": "From list_models",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "value": {
-                    "description": "As text",
+                    "description": "String value",
                     "type": "string"
                   }
                 },
@@ -116,12 +116,12 @@
               "type": "array"
             },
             "prompt": {
-              "description": "Whole new prompt\nmaxLength=8000.",
+              "description": "New prompt\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
             "references": {
-              "description": "Whole new list",
+              "description": "Replacement list",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -130,7 +130,7 @@
               "type": "array"
             },
             "reset": {
-              "description": "Fields or settings",
+              "description": "Fields/settings to reset",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -138,12 +138,12 @@
               "type": "array"
             },
             "sceneId": {
-              "description": "Scene",
+              "description": "Scene id",
               "pattern": "\\S",
               "type": "string"
             },
             "shotId": {
-              "description": "Shot, card or canvas node id",
+              "description": "Shot, card or node id",
               "pattern": "\\S",
               "type": "string"
             },
@@ -168,7 +168,7 @@
         "type": "array"
       },
       "operationId": {
-        "description": "Plan the ids belong to; not needed for node ids\nmaxLength=160.",
+        "description": "Plan id (omit for canvas node ids)\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       }

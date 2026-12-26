@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Cut clips in two without moving anything. Returns the new ids.",
+  "description": "Split clips in two without moving anything. Returns the new clip ids.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -22,7 +22,7 @@
   "promptGuidelines": [
     "Use integer frames at the timeline fps for all positions and durations."
   ],
-  "promptSnippet": "Cut clips in two without moving anything.",
+  "promptSnippet": "Split clips in two without moving anything.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

@@ -98,7 +98,7 @@ export function objectFieldKeys(schema: z.ZodTypeAny, label: string): readonly s
  */
 export const readScriptModelSchema = documentReadSemanticInputSchema.extend({
   scope: documentReadSemanticInputSchema.shape.scope.optional()
-    .describe("full (default) reads the whole document; selection reads only what the user selected."),
+    .describe("full (default) or selection."),
 });
 
 /**
@@ -111,10 +111,10 @@ export const READ_SCRIPT_SCOPE_DEFAULT: DocumentReadInput["scope"] = "full";
 
 const searchLibraryHostSchema = librarySearchSemanticInputSchema;
 export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation: true }).extend({
-  query: searchLibraryHostSchema.shape.query.describe("Keywords describing the subject, camera move, style, recipe or creator skill to find."),
-  kind: searchLibraryHostSchema.shape.kind.describe("Optional filter: image, video or skill."),
-  language: searchLibraryHostSchema.shape.language.describe("Optional preferred language (zh-CN or en). Only boosts matching entries in ranking; never filters results out. Omit to follow the query or active UI language."),
-  model: searchLibraryHostSchema.shape.model.describe("Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2)."),
+  query: searchLibraryHostSchema.shape.query.describe("Search keywords."),
+  kind: searchLibraryHostSchema.shape.kind.describe("Filter: image, video or skill."),
+  language: searchLibraryHostSchema.shape.language.describe("Preferred language rank boost (never filters)."),
+  model: searchLibraryHostSchema.shape.model.describe("Model keyword filter."),
 });
 
 export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, typeof searchLibraryModelSchema> = {
@@ -136,7 +136,7 @@ export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, 
 const cancelJobHostSchema = exportWriteSemanticInputSchema.options[1];
 
 export const cancelJobModelSchema = cancelJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe('Copy domain from the taskRef returned by the task owner. Required for cancellation.'),
+  domain: taskDomainSchema.describe("Domain from taskRef."),
   jobId: cancelJobHostSchema.shape.jobId.describe("The job to cancel."),
 });
 
@@ -165,8 +165,8 @@ export const EXPORT_VIDEO_HOST_FILL: HostFill<typeof exportVideoHostSchema, type
 // ── save_skill · skill.write ─────────────────────────────────────────────────
 
 export const saveSkillModelSchema = skillWriteSemanticInputSchema.omit({ operation: true }).extend({
-  dirName: skillWriteSemanticInputSchema.shape.dirName.describe("Directory slug for the skill (ASCII letters, digits, . _ -)."),
-  skillMarkdown: skillWriteSemanticInputSchema.shape.skillMarkdown.describe("The complete SKILL.md content, frontmatter included."),
+  dirName: skillWriteSemanticInputSchema.shape.dirName.describe("ASCII skill slug."),
+  skillMarkdown: skillWriteSemanticInputSchema.shape.skillMarkdown.describe("Full SKILL.md (with frontmatter)."),
 });
 
 export const SAVE_SKILL_HOST_FILL: HostFill<typeof skillWriteSemanticInputSchema, typeof saveSkillModelSchema> = {
@@ -203,7 +203,7 @@ const undoHostSchema = undoTimelineEditInputBaseSchema.extend({ operation: z.lit
 
 /** 模型只在要撤更早一次画布改动时写 `changeId`；不写就是最近一次，由那条对话补（`laneEditMemory`）。 */
 export const undoModelSchema = undoHostSchema.pick({ changeId: true }).extend({
-  changeId: undoHostSchema.shape.changeId.describe("The changeId a canvas write returned. Omit for your last change.").optional(),
+  changeId: undoHostSchema.shape.changeId.describe("Canvas changeId (omit for last change).").optional(),
 });
 
 export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSchema> = {
@@ -215,8 +215,8 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 const generateHostSchema = generationPlanInputSchema.options[4];
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("The operationId returned by add_shots, add_anchors or update_shots."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Shots for the card. Omit: only shots still undecided on the latest card (first card: all not yet generated). Name shots to retry or add others."),
+  operationId: generateHostSchema.shape.operationId.describe("Plan operationId."),
+  shotIds: generateHostSchema.shape.shotIds.describe("Optional shot subset (default undecided/ungenerated)."),
 });
 
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {
@@ -233,9 +233,8 @@ export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof gene
 const checkJobHostSchema = exportReadSemanticInputSchema.options[0];
 
 export const checkJobModelSchema = checkJobHostSchema.omit({ operation: true }).extend({
-  domain: taskDomainSchema.describe('Copy domain from the taskRef returned by the task owner. Never infer it from a node ID.'),
-  jobId: checkJobHostSchema.shape.jobId
-    .describe("The job id returned by generate or export_video, or shown on a canvas node."),
+  domain: taskDomainSchema.describe("Domain from taskRef (never infer from node ID)."),
+  jobId: checkJobHostSchema.shape.jobId.describe("Job id from taskRef."),
 });
 
 export const CHECK_JOB_HOST_FILL: HostFill<typeof checkJobHostSchema, typeof checkJobModelSchema> = {

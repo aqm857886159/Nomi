@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Read cached timestamped dialogue segments of a video or audio asset on project frames. You need spoken lines, frame bounds, or whether dialogue is cached or absent. Not for keyword search (use find_transcript) or waveforms (use look_at_media). Optional sourceAssetId, fromFrame, toFrame, maxSegments (default 200). Nothing changes; it only reads.",
+  "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media). Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -28,7 +28,7 @@
   "promptGuidelines": [
     "Read before you write: use only IDs read in this conversation."
   ],
-  "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
+  "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
