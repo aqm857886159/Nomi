@@ -255,7 +255,7 @@ function scopeProjectId(boundProjectId?: unknown): string {
   return requireCapabilityProjectId(boundProjectId, 'project_scope_required: an active project is required for media tools')
 }
 
-async function mediaAssets(runtime: MediaToolRuntime, boundProjectId?: unknown, signal?: AbortSignal): Promise<ProjectMediaAsset[]> {
+async function mediaAssets(runtime: Pick<MediaToolRuntime, 'listProjectAssets'>, boundProjectId?: unknown, signal?: AbortSignal): Promise<ProjectMediaAsset[]> {
   const projectId = scopeProjectId(boundProjectId)
   const assets = await runtime.listProjectAssets(projectId, signal)
   signal?.throwIfAborted()
@@ -270,8 +270,10 @@ export const projectMediaAssets = (projectId: string, signal: AbortSignal) => me
 const versionsOf = (node: GenerationCanvasNode) => [...(node.result ? [node.result] : []), ...(node.history ?? [])]
 const openCanvasNodes = (boundProjectId?: unknown): readonly GenerationCanvasNode[] =>
   withProjectAction((project) => project.binding.projectId === boundProjectId ? useGenerationCanvasStore.getState().nodes : undefined) ?? []
-const assetMatchesVersion = (asset: ProjectMediaAsset, version: { assetId?: string; assetRefId?: string; url?: string }): boolean =>
+export const assetMatchesVersion = (asset: { id: string; renderUrl: string }, version: { assetId?: string; assetRefId?: string; url?: string }): boolean =>
   version.assetId === asset.id || version.assetRefId === asset.id || Boolean(asset.renderUrl && version.url === asset.renderUrl)
+const versionOfCanvasSource = (shot: { node: GenerationCanvasNode; resultId?: string } | undefined) =>
+  shot?.resultId ? versionsOf(shot.node).find(({ id }) => id === shot.resultId) : undefined
 
 function canvasMatchesTitle(nodes: readonly GenerationCanvasNode[], query: string): (asset: ProjectMediaAsset) => boolean {
   const matched = nodes.filter((node) => node.title?.toLocaleLowerCase().includes(query))
@@ -299,13 +301,45 @@ async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundPro
   // 画布只有打开着的那个项目的；查别的项目时不拿它来认。
   const shot = withProjectAction((project) => project.binding.projectId === boundProjectId ? canvasSource(assetId) : undefined)
   const assets = await mediaAssets(runtime, boundProjectId, signal)
-  const version = shot?.resultId ? versionsOf(shot.node).find(({ id }) => id === shot.resultId) : undefined
+  const version = versionOfCanvasSource(shot)
   const asset = assets.find((candidate) => candidate.id === assetId) ?? (version && assets.find((candidate) => assetMatchesVersion(candidate, version)))
   if (asset) return asset
   const fields = shot
-    ? `${assetId} is ${shot.resultId ? 'a version of ' : ''}canvas shot ${shot.node.id} "${shot.node.title}", not library media. It needs no lookup: write ${assetId} as sourceId when you put it on the timeline.`
+    ? shot.resultId
+      ? `${assetId} is a version of canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). It has no library asset, so it cannot be passed in shot references yet — save or re-import it to the library first, or use a library assetId from look_at_media.`
+      : `${assetId} is canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). Shot references only accept library assetIds from look_at_media (or a canvas version id linked to one); to reuse another card's look across shots, pass its id in anchorIds.`
     : `Nothing is called ${assetId}, in the library or on the canvas.`
   throw Object.assign(new Error(`media_not_found: ${fields}`), { code: 'media_not_found', fields })
+}
+
+/** Resolve canvas version/result IDs (including `nodeId:resultId`) in the open project to library asset IDs. */
+export async function resolveCanvasAssetIdsOp(
+  data: Record<string, unknown>,
+  runtime: Pick<MediaToolRuntime, 'listProjectAssets'> = defaultRuntime,
+): Promise<{ resolved: Record<string, string>; unhosted: string[] }> {
+  const projectId = scopeProjectId(data.projectId)
+  const rawIds = Array.isArray(data.ids) ? data.ids : []
+  const seen = new Set<string>()
+  const matches: Array<{ id: string; version: NonNullable<ReturnType<typeof versionOfCanvasSource>> }> = []
+  for (const raw of rawIds) {
+    if (typeof raw !== 'string') continue
+    const id = raw.trim()
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const shot = withProjectAction((project) => project.binding.projectId === projectId ? canvasSource(id) : undefined)
+    const version = versionOfCanvasSource(shot)
+    if (version) matches.push({ id, version })
+  }
+  if (matches.length === 0) return { resolved: {}, unhosted: [] }
+  const assets = await mediaAssets(runtime, projectId)
+  const resolved: Record<string, string> = {}
+  const unhosted: string[] = []
+  for (const { id, version } of matches) {
+    const asset = assets.find((candidate) => assetMatchesVersion(candidate, version))
+    if (asset) resolved[id] = asset.id
+    else unhosted.push(id)
+  }
+  return { resolved, unhosted }
 }
 
 function clipUsesAsset(clip: TimelineClip, asset: ProjectMediaAsset): boolean {

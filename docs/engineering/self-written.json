@@ -235,6 +235,10 @@
       "reason": "生成的领域面：派发、报价与花钱判决、计划补丁、输出落地、恢复投影、默认模型"
     },
     {
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+      "reason": "单次生成调用的分镜起草、补镜、方案修订、报价与多镜密封共用同一版模型目录和执行合同"
+    },
+    {
       "path": "electron/capabilityCore/semanticAspectRatio*",
       "reason": "镜头参数语义：用户说的画面比例落到所选模式的哪个参数键、哪一档（含像素档按同档挑），翻不了就拒——按镜头花钱的领域规则；名字与格式照 Vercel AI SDK 的 aspectRatio，翻译按档案写（docs/plan/2026-10-05-agent-aspect-ratio-semantic.md「先查别人」）"
     },

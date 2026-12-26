@@ -66,6 +66,7 @@ const shotFields = {
 export const addShotsSchema = z.object({
   shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
   media: media.describe("Stills or clips"),
+  durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
   operationId: newPlan,
