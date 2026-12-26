@@ -23,7 +23,7 @@ pnpm exec vitest run tests/model-params/contracts.test.mjs
 | storyboard-model | planModelSelection → updateShotAt | 同类型模型两两 | 分镜项目解析/行标记 |
 | storyboard-kind | shotKindPatch → updateShotAt | 图片↔视频 | 分镜项目解析/行标记 |
 | storyboard-mode | ShotComposerBar 的真实 onModeChange | 模式两两 | 分镜项目解析/行标记 |
-| storyboard-reference-mode | StoryboardShotRow 的真实 onSwitchMode | 模式两两 | 分镜项目解析/行标记 |
+| storyboard-reference-mode | StoryboardShotRow 交给参考条的真实 onEdit | 模式两两 | 分镜项目解析/行标记 |
 | storyboard-duration | ShotComposerBar 的真实 onChange | 全控件值 | 分镜项目解析/行标记 |
 | agent-patch | previewStoryboardPatchShots | 所有模型两两/跨类型 | 分镜项目解析/行标记 |
 | agent-node | buildPlannedNodeMeta | 全模式/变体控件值 | 画布项目解析/参数条 |

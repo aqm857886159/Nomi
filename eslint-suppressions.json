@@ -1980,7 +1980,7 @@
   },
   "tests/ux/storyboard-table-phasec.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/ux/storyboard-table-structure.walk.mjs": {
