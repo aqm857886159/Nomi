@@ -37,9 +37,13 @@ if (summaryPath) {
 }
 
 if (!summary.ok) {
-  console.error(`\n✖ ${label}有红。证据（截图 + output.jsonl）已经上传为 release-critical-evidence 制品，`
-    + '本轮已经把**全部**红的条目收齐——一次修完，别一条一轮。')
+  const evidenceHint = label.startsWith('Release-critical')
+    ? '证据（截图 + output.jsonl）已经上传为 release-critical-evidence 制品，'
+    : label.startsWith('E2E')
+      ? '走查证据（截图 + output.jsonl）已上传为本分片制品，'
+      : ''
+  console.error(`\n✖ ${label}有红。${evidenceHint}本轮已经把**全部**红的条目收齐——一次修完，别一条一轮。`)
   console.error('  本机按工作流同序复跑对应命令，先修完这张汇总表里的全部红项。')
   process.exit(1)
 }
-console.log(`\n✅ 走查链全绿（${rows.length} 步）`)
+console.log(`\n✅ ${label}全绿（${rows.length} 步）`)
