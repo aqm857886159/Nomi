@@ -232,3 +232,24 @@ export function counterexampleProblems(ninth, evidence, read) {
   }
   return { claimed, problems }
 }
+
+const USAGE = /(\d[\d,.]*)\s*(万|亿|k|m)?\s*(星|stars?|周下载)/gi
+const SCALE = { 万: 1e4, 亿: 1e8, k: 1e3, m: 1e6 }
+
+/** 每个新引进的库要有一行「新依赖 名字：」：头一家是它自己，后面至少两家，各多少人用（同一种数）、网址、哪天查的；它不是人最多的，要写为什么。真没有第二家的，写原因和网址就行。返回要补的话。 */
+export function dependencyProblems(names, text) {
+  const rows = [...text.replace(/[`*]/g, '').matchAll(/新依赖([^:：\n]*)[:：](.*)/g)].map(([, label, rest]) => ({ label: label.split(/[\s、,，]+/), rest }))
+  return names.flatMap((name) => {
+    const rest = rows.find(({ label }) => label.includes(name))?.rest
+    if (rest === undefined) return [`${name} 没有「新依赖 ${name}：」这一行`]
+    if (/没有第二家\s*[:：]\s*(?!https?:)[^\s（(]{4,}/.test(rest) && /https?:\/\//.test(rest)) return []
+    const counts = rest.split(/[;；]/).filter((part) => /https?:\/\//.test(part)).map((part) => new Map([...part.replace(/https?:\/\/[^\s）)]+/g, '').matchAll(USAGE)]
+      .map(([, number, scale, unit]) => [unit === '周下载' ? unit : '星', Number(number.replace(/,/g, '')) * (SCALE[scale?.toLowerCase()] ?? 1)])))
+    const unit = ['星', '周下载'].find((one) => counts[0]?.has(one) && counts.filter((count) => count.has(one)).length >= 3)
+    if (!unit) return [`${name} 那一行要有它自己和另外两家的人数（星或周下载，三家同一种），每家带网址；真没有第二家就写「没有第二家：原因 + 网址」`]
+    if (!/20\d\d-\d\d-\d\d/.test(rest)) return [`${name} 那一行没写哪天查的`]
+    const [mine, ...others] = counts.filter((count) => count.has(unit)).map((count) => count.get(unit))
+    if (Math.max(...others) > mine && !/不用人多的\s*[:：]\s*\S{4,}/.test(rest)) return [`${name} 不是这几家里用的人最多的：写一句「不用人多的：原因」`]
+    return []
+  })
+}

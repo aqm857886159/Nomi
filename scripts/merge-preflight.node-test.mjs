@@ -531,6 +531,15 @@ test('本地 diff 的格式用参数钉死：仓库里设了 diff.noprefix / dif
   assert.equal(runPreflight(repo).out, clean.out)
 })
 
+test('只取一部分内容时，哪个目录的 package.json 都带上，不在范围里的别的文件照旧不带', (t) => {
+  const manifest = (dependencies) => JSON.stringify({ dependencies }, null, 2)
+  const files = (n) => ({ 'package.json': manifest({ a: n }), 'marketing-docs/package.json': manifest({ b: n }), 'docs/not-package.json': manifest({ c: n }), 'src/a.ts': `export const a = ${n}\n` })
+  const repo = prRepo(t, { base: files('1'), head: files('2') })
+  runPreflight(repo) // 先把两头取到本地
+  const { addedByFile, removedByFile } = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha, contentScope: '^src/' })
+  for (const side of [addedByFile, removedByFile]) assert.deepEqual([...side.keys()].sort(), ['marketing-docs/package.json', 'package.json', 'src/a.ts'])
+})
+
 test('逃逸账本条目文件改名：文件表里是「旧路径 D + 新路径 A」，旧 id 照样算被删（和原来 previous_filename 的行为一致）', (t) => {
   const problem = '导出的视频少了最后一个镜头，时间轴上明明还在，预览也正常，只有导出文件里没有'.repeat(4)
   const repo = prRepo(t, {

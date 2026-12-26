@@ -7,7 +7,7 @@ import { makeTempDir } from './_test-temp.mjs'
 import replay from './fixtures/counterexample-replay.json' with { type: 'json' }
 import { evaluatePrBody } from './pr-body-criteria.mjs'
 import { renderCounterexampleLog } from './pr-judgement-evidence-lib.mjs'
-import { checkCounterexamples, COUNTEREXAMPLE_EFFECTIVE_FROM, evaluatePrJudgement } from './pr-judgement-lib.mjs'
+import { checkCounterexamples, EVERY_TIER_EFFECTIVE_FROM, evaluatePrJudgement } from './pr-judgement-lib.mjs'
 import { checkList, runCounterexamples } from './run-counterexamples.mjs'
 
 const { pr1561, recent } = replay
@@ -77,8 +77,8 @@ test('最近合入的 10 份正文：只误伤两份，都是写了会红、没�
 })
 
 test('生效前开的不追溯；生效后开的、创建时间未知的都判', () => {
-  const judge = (createdAt) => evaluatePrJudgement({ body: card('改坏必红', ''), files: [], createdAt, readRaw: reader({}) }).counterexamples.ok
-  assert.deepEqual([judge('2026-12-27T23:59:59+08:00'), judge(COUNTEREXAMPLE_EFFECTIVE_FROM), judge(null)], [true, false, false])
+  const judge = (createdAt) => evaluatePrJudgement({ body: card('改坏必红', ''), files: [], createdAt, readRaw: reader({}) }).everyTier.ok
+  assert.deepEqual([judge('2026-12-27T23:59:59+08:00'), judge(EVERY_TIER_EFFECTIVE_FROM), judge(null)], [true, false, false])
 })
 
 test('跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清', () => {

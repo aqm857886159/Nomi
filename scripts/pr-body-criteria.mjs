@@ -520,7 +520,7 @@ export function evaluatePrBody({ title = '', body, files, allowlist = defaultAll
     promises: checkDeferredPromises(body, { stage, createdAt, enforce }),
     scope: judgement.scope,
     // 短档不查功能分类 / 验收证据：由声明与 base / head 界面清单核实替代
-    routing: short ? { ok: true, blocking: !judgement.counterexamples.ok, lines: ['· 功能分类 / 验收证据：短档不要求（由声明与 base/head 界面清单核实覆盖）', ...judgement.counterexamples.lines], gaps: [], categories: [] } : judgement.routing,
+    routing: short ? { ok: true, blocking: !judgement.everyTier.ok, lines: ['· 功能分类 / 验收证据：短档不要求（由声明与 base/head 界面清单核实覆盖）', ...judgement.everyTier.lines], gaps: [], categories: [] } : judgement.routing,
     // 清单合同的批准看真实 diff，不分档位；短档只免「改了界面要认领或写例外」
     board: checkBoardClaim(body, { inferred: judgement.inferred, files: normalized, strict: strictEvidence, claimsRequired: !short, table: policy, boards: inputs.boards ?? null, baseBoards: inputs.baseBoards ?? null, approvals: inputs.approvals ?? null, stage }),
     perfPolicy: { ok: !pinned.blocked, lines: pinned.lines },

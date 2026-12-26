@@ -15,6 +15,7 @@ import { compareBoardManifests } from './check-board-parity.mjs'
 import { referencedPlans } from './prior-art-lib.mjs'
 import {
   counterexampleProblems,
+  dependencyProblems,
   extractSection,
   evidenceLineVerdict,
   evidenceMatcherFor,
@@ -62,8 +63,8 @@ export const SCOPE_SECTION = '碰到的规则与门岗'
 export const INTENT_SECTION = '变更意图'
 export const PROCESS_TIER_EFFECTIVE_FROM = '2026-10-28T00:00:00+08:00'
 export const PROTECTION_EXIT_EFFECTIVE_FROM = '2026-11-05T00:00:00+08:00'
-/** 反例要有真跑的日志：这天起新开的 PR 才判，之前开的不追溯。 */
-export const COUNTEREXAMPLE_EFFECTIVE_FROM = '2026-12-28T00:00:00+08:00'
+/** 反例要有真跑的日志、新引进的库要写各有多少人用：这天起新开的 PR 才判，之前开的不追溯。 */
+export const EVERY_TIER_EFFECTIVE_FROM = '2026-12-28T00:00:00+08:00'
 
 export const PROCESS_TIERS = Object.freeze({ SHORT: 'short', STANDARD: 'standard', STRICT: 'strict' })
 
@@ -547,7 +548,10 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
   const routing = checkRouting(body, inferred, table, createdAt, scenarios, { paidStrict, readRaw })
   const exitRequired = inferred.fourClass && !(createdAt && new Date(createdAt) < new Date(PROTECTION_EXIT_EFFECTIVE_FROM))
   const exitOk = !exitRequired || hasProtectionExit(body, readRaw)
-  const counterexamples = createdAt && new Date(createdAt) < new Date(COUNTEREXAMPLE_EFFECTIVE_FROM) ? { ok: true, lines: [] } : checkCounterexamples(body, readRaw)
+  // 短档不看 routing，这几项不分档位都要核：说了改坏会红要有日志，新引进的库要写各有多少人用
+  const everyTier = createdAt && new Date(createdAt) < new Date(EVERY_TIER_EFFECTIVE_FROM)
+    ? { ok: true, lines: [] }
+    : [checkCounterexamples(body, readRaw), checkNewDependencies(body, { files, addedByFile, removedByFile, readRaw })].reduce((all, one) => ({ ok: all.ok && one.ok, lines: [...all.lines, ...one.lines] }))
   const enforced = routingEnforced(createdAt, table)
   const softened = enforced ? routing.lines : routing.lines.map((line) => line.replace(/^✖/, '⚠'))
   if (!enforced) softened.push(`· 这个 PR 在路由规则生效（${table.effectiveFrom}）之前开的：缺项只给警告，不判红`)
@@ -556,16 +560,15 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
       ? '✅ 保护出口：格式合格；门岗只认格式，内容由独立验收看'
       : '✖ 保护出口：在设计卡或所引方案的 ★0 节单独写一行「出口：<出处> · <别人怎么让人继续> · <确认或改变了我们哪处>」（出处带链接或 文件:行），或「出口：不涉及：<理由>」。可以写在列表项里。门岗只认格式，内容由独立验收看')
   }
-  softened.push(...counterexamples.lines)
+  softened.push(...everyTier.lines)
   // package.json 被删的行只从 removedByFile 这一份删除侧取（去掉 diff 的「-」前缀）
   const packageRemoved = (removedByFile?.get('package.json') || '').split('\n').filter(Boolean)
   const scope = checkProtectedScope(body, files, { packageRemovedLines: packageRemoved.map((line) => line.slice(1)), ledgerRemovedIds })
-  const blocking = !exitOk || !counterexamples.ok || (enforced && !routing.ok)
+  const blocking = !exitOk || !everyTier.ok || (enforced && !routing.ok)
   return {
     inferred,
-    routing: { ...routing, ok: routing.ok && exitOk && counterexamples.ok, lines: softened, enforced, blocking },
-    // 短档不看 routing，但说了改坏会红一样要有日志：调用方单独接这一项
-    counterexamples,
+    routing: { ...routing, ok: routing.ok && exitOk && everyTier.ok, lines: softened, enforced, blocking },
+    everyTier,
     scope,
     blocked: !scope.ok || blocking,
   }
@@ -577,26 +580,48 @@ function readRepoFile(file, readRaw) {
   try { return (readRaw ? readRaw(file) : fs.readFileSync(path.join(repoRoot, file), 'utf8')) ?? null } catch { return null }
 }
 
-/** 一段设计卡里的 ★9：单独成节的取整节；写成一行或表格一格的，取到下一个 ★ 或标题为止（没写 ★ 的 `9 …` 只算那一行）。 */
-function ninthCell(card) {
-  const own = extractSection(card, '★\\s*9.*')
+/** 一段设计卡里的 ★n：单独成节的取整节；写成一行或表格一格的，取到下一个 ★ 或标题为止（没写 ★ 的 `9 …` 只算那一行）。 */
+function cardCell(card, n) {
+  const own = extractSection(card, `★\\s*${n}(?!\\d).*`)
   if (own !== null) return own
   let open = false
   return String(card ?? '').split(/\r?\n/).filter((line) => {
-    if (/^[\s|*-]*★/.test(line)) open = /★\s*9(?!\d)/.test(line)
+    if (/^[\s|*-]*★/.test(line)) open = new RegExp(`★\\s*${n}(?!\\d)`).test(line)
     else if (/^#{1,6}\s/.test(line)) open = false
-    return open || /^\s*(?:[-*|]\s*)?9(?!\d)[\s.:：、|]/.test(line)
+    return open || new RegExp(`^\\s*(?:[-*|]\\s*)?${n}(?!\\d)[\\s.:：、|]`).test(line)
   }).join('\n')
 }
 
 /** 设计卡 ★9 写了「改坏会红」：每条都要点名，`## 验收证据` 里要有脚本真跑出来的日志。卡只放链接的，读链接那份方案的 ★9。 */
 export function checkCounterexamples(body, readRaw = null) {
   const card = extractSection(body, '(?:短版)?设计卡')
-  const own = ninthCell(card)
-  const linked = referencedPlans(own || card).map((file) => ninthCell(readRepoFile(file, readRaw)))
+  const own = cardCell(card, 9)
+  const linked = referencedPlans(own || card).map((file) => cardCell(readRepoFile(file, readRaw), 9))
   const { claimed, problems } = counterexampleProblems([own, ...linked].join('\n'), extractSection(body, EVIDENCE_SECTION) ?? '', (file) => readRepoFile(file, readRaw))
   if (!problems.length) return { ok: true, lines: claimed.length ? [`✅ 反例：${claimed.length} 条都有改坏红、还原绿的日志`] : [] }
   return { ok: false, lines: [...problems.map((problem) => `✖ 反例：${problem}`), '  → 跑法：node scripts/run-counterexamples.mjs（不带参数看怎么写），它会改坏、跑、还原、记日志，并打印要贴进正文的两行'] }
+}
+
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+
+/** 新引进的库，正文「先查别人」要写它和另外两家各有多少人用。只升版本、只挪位置（删除侧有同名）、另一份 package.json 早就在用的不算；同一个 `@名字/` 已经在用的，那家早就挑过了；`@types/*` 是跟着库走的类型声明，没得挑。 */
+export function checkNewDependencies(body, { files = [], addedByFile = null, removedByFile = null, readRaw = null }) {
+  const changed = files.filter(({ path: file, status }) => /(?:^|\/)package\.json$/.test(file) && !isRemoved(status)).map(({ path: file }) => file)
+  const pairsOf = (sides, file) => [...(sides?.get(file) ?? '').matchAll(/^[+-]\s*"([^"]+)"\s*:\s*"([^"]*)"/gm)].map(([, key, value]) => ({ key, value }))
+  const dropped = [...(removedByFile?.keys() ?? [])].filter((file) => /(?:^|\/)package\.json$/.test(file)).flatMap((file) => pairsOf(removedByFile, file).map(({ key }) => key))
+  const fresh = new Set(), used = new Set(dropped)
+  for (const file of new Set([...changed, ...(changed.length ? ['package.json'] : [])])) {
+    const added = pairsOf(addedByFile, file)
+    let manifest
+    try { manifest = JSON.parse(readRepoFile(file, readRaw) ?? 'null') ?? {} } catch { manifest = {} }
+    for (const [name, version] of DEPENDENCY_FIELDS.flatMap((field) => Object.entries(manifest[field] ?? {}))) (added.some(({ key, value }) => key === name && value === version) ? fresh : used).add(name)
+  }
+  const suppliers = new Set([...used].filter((name) => name.startsWith('@')).map((name) => name.split('/')[0]))
+  const names = [...fresh].filter((name) => !used.has(name) && !suppliers.has(name.split('/')[0]) && !name.startsWith('@types/'))
+  if (!names.length) return { ok: true, lines: [] }
+  const problems = dependencyProblems(names, [extractSection(body, '先查别人.*'), cardCell(extractSection(body, '(?:短版)?设计卡'), 0)].join('\n'))
+  if (!problems.length) return { ok: true, lines: [`✅ 新引进的库：${names.join('、')}，都写了各有多少人用`] }
+  return { ok: false, lines: [...problems.map((problem) => `✖ 新引进的库：${problem}`), '  → 在 `## 先查别人` 里一个库写一行：「- 新依赖 甲：甲 12,951 星（网址）；乙 2,963 星（网址）；丙 1.8 万星（网址）；2026-12-23 查」。没有星的用周下载，三家用同一种；甲不是人最多的，再加一句「不用人多的：原因」'] }
 }
 
 function hasProtectionExit(body, readRaw) {

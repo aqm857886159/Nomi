@@ -99,12 +99,12 @@ export function prChanges({ git, base, head, contentScope }) {
     }
     files.push({ path: name, status, additions, deletions, binary })
   }
-  // 正文门岗只有路由表指定的内容和 package.json 删行需要补丁；大的报告只读取计数。
+  // 正文门岗只有路由表指定的内容和各份 package.json（删了哪条门岗命令、引进了哪个库）需要补丁；大的报告只读取计数。
   // 不传范围的调用者仍取得完整补丁。按批传 literal pathspec，路径中的 glob 也按字面匹配。
   const patches = []
   if (contentScope) {
     const scope = new RegExp(contentScope)
-    const paths = files.filter(file => file.path === 'package.json' || (scope.test(file.path) && !isGeneratedArtifact(file.path.replaceAll('\\', '/')))).map(file => `:(literal)${file.path}`)
+    const paths = files.filter(file => /(?:^|\/)package\.json$/.test(file.path) || (scope.test(file.path) && !isGeneratedArtifact(file.path.replaceAll('\\', '/')))).map(file => `:(literal)${file.path}`)
     for (let i = 0; i < paths.length; i += 128) patches.push(diff(['-U0'], paths.slice(i, i + 128)))
   } else {
     patches.push(diff(['-U0']))
