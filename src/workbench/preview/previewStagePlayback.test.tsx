@@ -11,6 +11,25 @@ import * as mediaSync from './previewMediaSync'
 import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
 
 describe('PreviewVideoStage and backdrop playback', () => {
+  it('uses each portrait clip’s fit on the outgoing freeze and incoming player', () => {
+    const sourceAspectRatio = 480 / 832
+    const from = makeVideoClip({ id: 'from', sourceAspectRatio, endFrame: 30 })
+    const to = makeVideoClip({ id: 'to', sourceAspectRatio, url: 'to.mp4', startFrame: 30, endFrame: 90,
+      framing: { fit: 'contain', scale: 1.25, offsetX: 0, offsetY: 0 } })
+    const timeline = makeTimeline({ video: [from, to] })
+    timeline.aspect = '9:16'
+    timeline.transitions = [{ type: 'dissolve', fromClipId: from.id, toClipId: to.id, durationFrames: 10 }]
+    vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
+    useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 29, timelinePlaying: true })
+    mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="9:16" />)
+    expect(host.querySelector('.workbench-preview-player__video')?.classList.contains('object-cover')).toBe(true)
+    tick(35)
+    expect(host.querySelector('[data-transition-type="dissolve"] canvas')?.classList.contains('object-cover')).toBe(true)
+    const incoming = host.querySelector<HTMLVideoElement>('.workbench-preview-player__video')
+    expect(incoming?.classList.contains('object-contain')).toBe(true)
+    expect(incoming?.style.transform).toContain('scale(1.25)')
+  })
+
   it('主行从视频叠化到图片，过黑再回视频：只交一次时钟，入片不换元素', () => {
     const from = makeVideoClip({ id: 'from', endFrame: 30 })
     const still = makeVideoClip({ type: 'image', id: 'still', startFrame: 30, endFrame: 60, url: 'still.png' })

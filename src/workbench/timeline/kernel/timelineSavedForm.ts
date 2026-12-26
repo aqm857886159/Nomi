@@ -105,7 +105,7 @@ function readClip(input: unknown, fallbackType: TimelineClipType): TimelineClip 
       : {}),
     // 取景随时间轴落盘：有才挂，缺省不挂 → 切项目 / 重载不蒸发。
     ...(raw.framing && typeof raw.framing === 'object'
-      ? { framing: resolveClipFraming({ framing: raw.framing as Partial<ClipFraming> }) }
+      ? { framing: resolveClipFraming({ framing: raw.framing as Partial<ClipFraming> }, undefined) }
       : {}),
   }
 }

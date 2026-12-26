@@ -1,0 +1,360 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-timeline-last-frame",
+  "problem_type": "Timeline view positions outside the exported half-open interval",
+  "symptom": "A 1711-frame film could open at frame 1800 or seek to 1810 and report an exported black gap beyond the film.",
+  "direct_cause": "The live scalar, restored snapshot and view writer accepted positions past the last frame. The picture was looked up at the exclusive end, where no clip lives.",
+  "class_root": "The view had no common mapping from duration to the last displayable frame across seeks, edits, history and playback.",
+  "affected_population": [
+    "Editors seeking, reopening or shortening a film on any track, including old projects and one-frame timelines."
+  ],
+  "scope_paths": [
+    "src/workbench/timeline/timelineMath.ts",
+    "src/workbench/timeline/TimelinePanel.tsx",
+    "src/workbench/timeline/kernel/timelineGeometry.ts",
+    "src/workbench/timeline/timelineClipWritesSlice.ts",
+    "src/workbench/timeline/kernel/timelineKernel.ts",
+    "src/workbench/workbenchStore.ts",
+    "src/workbench/timeline/timelineCommit.ts",
+    "src/workbench/adoption/adoptionStorePorts.ts",
+    "src/workbench/timeline/useTimelinePlaybackClock.ts",
+    "src/workbench/preview/TimelinePreview.tsx"
+  ],
+  "entry_points": [
+    "Ruler and track scrubbing, shortcuts, transport and receipt jumps",
+    "Project opening, manual edits, gesture history and applied edit plans",
+    "Media and wall clocks, pause and replay"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Display positions follow the same internal half-open clip spans and composition duration as the export manifest.",
+  "invariants": [
+    "Live and restored positions are in [0, N], so a cut, paste or snap at the end acts on the end. Empty timelines stay at zero. Gaps inside the film remain addressable.",
+    "Both clocks finish at N while the display holds N - 1. Playback must not rescan clips per frame or change content history."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/timelineMath.ts",
+    "tests": [
+      "src/workbench/timeline/playheadDecoupling.test.tsx",
+      "src/workbench/timeline/timelineViewport.test.tsx",
+      "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewControlBar.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewMediaHost.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewStageSnapshot.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/testSupport/previewPlayback.test.utils.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineClip.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineCommit.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineContextMenu.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineTextTrack.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineToolbar.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineTrack.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/useTimelineViewport.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/resident/timelineReceipt.ts",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/testSupport/previewPlayback.test.utils.ts",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineClip.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/timelineCommit.ts",
+      "symbol": "withTimelineView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/timelineShortcuts.ts",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineTextTrack.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineTrack.tsx",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "symbol": "setTimelinePlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "withTimelineView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "symbol": "timelineEditView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+      "symbol": "resolveTimelineRulerEndFrame"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "withTimelineView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/timelineClipWritesSlice.ts",
+      "symbol": "timelineEditView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "clampTimelinePlayhead"
+    }
+  ],
+  "door_reduction": {
+    "before": 39,
+    "after": 39,
+    "why_not": "Input gestures, commands, media clocks and snapshot readers serve distinct consumers. They share the view bounds while retaining separate subscriptions for steady playback."
+  },
+  "generality_proof": "Every live seek and reconstructed view stops at the end of the complete composition, and both previews draw its last frame there. This includes trailing audio or titles without snapping across gaps or shortening export duration.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "clampTimelinePlayhead",
+      "responsibility": "Bound view positions by the end of an immutable timeline, and map the end to the last drawable frame."
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "withTimelineView",
+      "responsibility": "Bound explicit and inherited playheads when constructing a view."
+    },
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "setTimelinePlayhead",
+      "responsibility": "Bound seeks and playback before publishing the isolated scalar."
+    },
+    {
+      "path": "src/workbench/timeline/timelineCommit.ts",
+      "symbol": "timelineEditView",
+      "responsibility": "Publish the edited content and its bounded live position in one update."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "entry_point": "beginScrub",
+      "disposition": "enforced",
+      "evidence": "Ruler clicks and snapped drag moves call setTimelinePlayhead."
+    },
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "entry_point": "openTimeline",
+      "disposition": "enforced",
+      "evidence": "Project restore and setTimeline project the loaded view before publishing either playhead."
+    },
+    {
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "entry_point": "commitTimeline",
+      "disposition": "enforced",
+      "evidence": "A plan can shorten the film without a later receipt jump. The commit must already publish a bounded position."
+    },
+    {
+      "path": "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "entry_point": "advanceTimelinePlayback",
+      "disposition": "not-affected",
+      "evidence": "The clock still reaches the exclusive end. Only published view frames are bounded."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any shorter replacement, old position, final cut point or clock completion could expose the same invalid frame.",
+    "same_class_scan": [
+      "Traced setTimelinePlayhead from timelineShortcuts, TimelinePanel, TimelineTrack, TimelinePreview and PreviewWorkspace.",
+      "Traced timelinePlayheadFrame through workbenchStore, timelineCommit, adoptionStorePorts, timelineClipWritesSlice and workbenchProjectContent. Compared computeTimelineDuration with timelineReading and renderManifest."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/timelineMath.ts",
+    "invariant": "Position writes and restored views share one bound, the exclusive end. Cutting, pasting and snapping there act on the end itself, and only the picture lookup steps back one frame.",
+    "failure_mode": "Clamp an out-of-range position before publication, leaving valid positions and actual gap notices intact.",
+    "exception_policy": "none",
+    "strategy": "Share the timeline limit across live and snapshot writers, keep clock completion separate and reproject on content replacement.",
+    "artifacts": [
+      "src/workbench/timeline/timelineMath.ts",
+      "src/workbench/timeline/TimelinePanel.tsx",
+      "src/workbench/timeline/kernel/timelineGeometry.ts",
+      "src/workbench/timeline/timelineClipWritesSlice.ts",
+      "src/workbench/timeline/kernel/timelineKernel.ts",
+      "src/workbench/workbenchStore.ts",
+      "src/workbench/timeline/timelineCommit.ts",
+      "src/workbench/adoption/adoptionStorePorts.ts",
+      "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "src/workbench/preview/TimelinePreview.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/playheadDecoupling.test.tsx",
+    "src/workbench/timeline/timelineViewport.test.tsx",
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/playheadDecoupling.test.tsx",
+    "src/workbench/timeline/timelineViewport.test.tsx",
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/timeline/TimelinePanel.tsx",
+      "src/workbench/timeline/kernel/timelineGeometry.ts",
+      "src/workbench/workbenchStore.ts",
+      "src/workbench/timeline/kernel/timelineKernel.ts",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/timeline/useTimelinePlaybackClock.ts"
+    ],
+    "rationale": "Remove the ruler extension that scanned tracks per tick, lower-bound-only writers, the transport's separate seek bound and replay's dependency on a past-end frame."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The editing view owns the mapping from timeline duration to visible frame indices. No dependency or media decoder determines that rule.",
+    "exit_criteria": []
+  },
+  "migration": "No file format change. Existing saved positions are bounded on workbench open. Future snapshots carry the live frame through the existing field.",
+  "residual_risks": [
+    "Regression cases and real-window playback have not run. Recheck the 1711-frame project, both clock paths, gap notices, edits and replay by 2027-01-09. Reopen on any out-of-range frame or missed replay."
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

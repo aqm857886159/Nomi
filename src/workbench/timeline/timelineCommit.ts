@@ -8,6 +8,7 @@ import type { TimelineState } from './timelineTypes'
 export type TimelineHost = {
   timeline: KernelTimeline
   timelinePlayheadFrame: number
+  timelinePlayheadSeekEpoch: number
   timelineHistory: ReturnType<typeof createTimelineHistory>
   persistRevision: number
 }
@@ -24,6 +25,16 @@ export const sameTimelineContent = (left: TimelineState, right: TimelineState): 
 export const withFilmShape = <T extends TimelineState>(previous: T, next: T): T =>
   withTimelineProfile(next, resolveCompositionAspect({ kind: 'visual-commit', previous, next }))
 
+/** 内容和实时帧一次换上，剪短后媒体也要跟到新的位置。 */
+export function timelineEditView(state: TimelineHost, next: KernelTimeline, playheadFrame = state.timelinePlayheadFrame) {
+  const timeline = withTimelineView(next, { scale: state.timeline.scale, playheadFrame })
+  return {
+    timeline,
+    timelinePlayheadFrame: timeline.playheadFrame,
+    timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + (timeline.playheadFrame === state.timelinePlayheadFrame ? 0 : 1),
+  }
+}
+
 /**
  * 工作台时间轴改内容的唯一写法：递操作给内核，成了就换上并记一步撤销。被拒绝或没变化返回 null。
  *  - whileDragging：拖动中的写入。从按下之前的时间轴重算，不逐次记撤销、不逐次落盘；没在拖时与普通写入一样。
@@ -32,21 +43,21 @@ export const withFilmShape = <T extends TimelineState>(previous: T, next: T): T 
 export function commitTimelineEdit(
   state: TimelineHost,
   operations: readonly TimelineOperation[],
-  { whileDragging = false, undoable = true }: { whileDragging?: boolean; undoable?: boolean } = {},
-): Pick<TimelineHost, 'timeline' | 'persistRevision'> | null {
+  { whileDragging = false, undoable = true, playheadFrame }: { whileDragging?: boolean; undoable?: boolean; playheadFrame?: number } = {},
+) {
   const base = whileDragging ? state.timelineHistory.gestureBase() : undefined
   if (base === null) return null
   const edited = editTimeline(base ?? state.timeline, operations)
   if (!edited.ok) return null
-  const next = withTimelineView(withFilmShape(state.timeline, edited.timeline), state.timeline)
+  const next = withFilmShape(state.timeline, edited.timeline)
   if (sameTimelineContent(state.timeline, next)) return null
-  if (base) return { timeline: keepShownClips(state.timeline, next), persistRevision: state.persistRevision }
-  const persistRevision = state.persistRevision + 1
+  // 拖的时候不动播放头，松手再收进片子里：它要是一路跟着片尾缩，拖最后一段会吸到自己身上。
+  if (base) return { timeline: keepShownClips(state.timeline, withTimelineView(next, state.timeline)), persistRevision: state.persistRevision }
+  const view = timelineEditView(state, next, playheadFrame)
   if (!undoable) {
-    state.timelineHistory.rebaseGesture((pressed) => editTimeline(pressed, operations).timeline)
-    return { timeline: next, persistRevision }
+    state.timelineHistory.rebaseGesture((pressed) => withTimelineView(editTimeline(pressed, operations).timeline, {}))
+  } else {
+    state.timelineHistory.record(liveTimeline(state), view.timeline)
   }
-  const timeline = withTimelineView(next, { playheadFrame: state.timelinePlayheadFrame })
-  state.timelineHistory.record(liveTimeline(state), timeline)
-  return { timeline, persistRevision }
+  return { ...view, persistRevision: state.persistRevision + 1 }
 }
