@@ -93,7 +93,8 @@ const priceReads = () => calls.filter((call) => call.path.startsWith('/api/prici
 /** 价目日期那一句（和 sendCostFormat.formatPriceAsOf 同一规则：月日、UTC）。 */
 const asOfSentence = (locale) => uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
   date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-const withDate = (locale, sentence) => `${sentence} ${asOfSentence(locale)}`
+/** 悬停那张签一句一行；`hoverText` 把各行用空格接起来，这里照样接。 */
+const withDate = (locale, sentence) => `${sentence} ${asOfSentence(locale)}`.replace(/。(?=\S)/g, '。 ')
 
 /** 审批流水与收据：隔离目录里任何一份 approvals.ndjson / approval-receipts.json 的条数。 */
 function spendApprovals(root) {

@@ -1048,12 +1048,12 @@
       "count": 1
     }
   },
-  "tests/ux/agent-permission-two-tiers.rehearsal.walk.mjs": {
+  "tests/ux/agent-permission-two-tiers.paid.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
-  "tests/ux/agent-permission-two-tiers.paid.mjs": {
+  "tests/ux/agent-permission-two-tiers.rehearsal.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1565,11 +1565,6 @@
     }
   },
   "tests/ux/model-catalog-config-package.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/model3d-asset-library.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
