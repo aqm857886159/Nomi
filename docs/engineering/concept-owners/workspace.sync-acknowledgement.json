@@ -1,6 +1,6 @@
 {
   "name": "本机项目保存前的预记与落盘后的确认",
-  "subject": "workspace.sync-baseline",
+  "subject": "workspace.sync-acknowledgement",
   "lifecycle": "project-data",
   "authority_kind": "writer",
   "trust_domain": "main",
