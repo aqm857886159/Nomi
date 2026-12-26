@@ -297,7 +297,16 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (!isFramableClip(at.clip)) refuse('clip_framing_unsupported', 'operation.clipId', `${clipId} is sound and has no picture to frame`)
     const patch = framingPatchSchema.safeParse(framing)
     if (!patch.success) return refuse('clip_framing_invalid', 'operation.framing', patch.error.issues[0].message)
-    return withClip(timeline, at, { ...at.clip, framing: resolveClipFraming({ framing: { ...at.clip.framing, ...patch.data } }) })
+    // 第一次拖动或缩放从眼前的构图开始；没有实际位移时不锁定自动取景。
+    const current = resolveClipFraming(at.clip, timeline.aspect)
+    const next = {
+      fit: patch.data.fit ?? current.fit,
+      scale: patch.data.scale ?? current.scale,
+      offsetX: patch.data.offsetX ?? current.offsetX,
+      offsetY: patch.data.offsetY ?? current.offsetY,
+    }
+    if (!patch.data.fit && next.scale === current.scale && next.offsetX === current.offsetX && next.offsetY === current.offsetY) return timeline
+    return withClip(timeline, at, { ...at.clip, framing: next })
   },
   'clip-audio'(timeline, { clipId, audio }) {
     const at = requireClip(timeline, clipId), { clip } = at

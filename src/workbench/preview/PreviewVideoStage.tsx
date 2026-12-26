@@ -6,6 +6,7 @@ import { cn } from '../../utils/cn'
 import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { resolveClipFraming } from '../timeline/clipFraming'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewVideoHost } from './PreviewMediaHost'
 import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
 import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
@@ -14,6 +15,7 @@ import { BackdropLayer, PreviewStageLayer, StageImage } from './TimelineTransiti
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageProps = {
+  aspectRatio: PreviewAspectRatio
   compact?: boolean
   fps: number
   seekEpoch: number
@@ -28,7 +30,7 @@ type StageProps = {
 }
 
 function PreviewStageSlot({
-  slot, transition, stagePlaying, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
+  slot, transition, stagePlaying, aspectRatio, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
   compact, renderPlaybackFailure = raw => raw,
 }: StageProps & { slot: PreviewVideoSlot; transition: PreviewVideoStagePlan['transition']; stagePlaying: boolean }): JSX.Element {
   const wrapperRef = React.useRef<HTMLDivElement>(null)
@@ -38,7 +40,7 @@ function PreviewStageSlot({
   const visible = stageRole === 'visible'
   const outgoing = clip.id === transition?.fromClip.id
   const holdOutgoingFrame = outgoing && stagePlaying
-  const framing = resolveClipFraming(clip)
+  const framing = resolveClipFraming(clip, aspectRatio)
   const mediaClass = cn(
     'absolute inset-0 w-full h-full bg-transparent select-none',
     hasNonIdentityFramingTransform(framing) && 'will-change-transform',
@@ -222,12 +224,12 @@ export function PreviewVideoStage({ plan, ...props }: StageProps & { plan: Previ
   return (
     <>
       {backdrops.map(layer => (
-        <BackdropLayer key={layer.clip.id} layer={layer} playing={playing} stageSize={props.stageSize} />
+        <BackdropLayer key={layer.clip.id} layer={layer} playing={playing} aspectRatio={props.aspectRatio} stageSize={props.stageSize} />
       ))}
       <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
         {slots.map(slot => slot.clip.type === 'image' ? (
           <div key={slot.segKey} {...slotFrame(slot, transition)} aria-hidden={slot.stageRole === 'standby'}>
-            <StageImage clip={slot.clip} stageSize={props.stageSize} />
+            <StageImage clip={slot.clip} aspectRatio={props.aspectRatio} stageSize={props.stageSize} />
           </div>
         ) : (
           <PreviewStageSlot key={slot.segKey} slot={slot} transition={transition} stagePlaying={playing} {...props} />

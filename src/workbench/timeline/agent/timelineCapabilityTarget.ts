@@ -155,9 +155,9 @@ type PagedItem = {
   item: JsonRecord
 }
 
-function compactClip(clip: TimelineClip): JsonRecord {
+function compactClip(clip: TimelineClip, aspect: TimelineState['aspect']): JsonRecord {
   const durationFrames = clip.endFrame - clip.startFrame
-  const framing = isFramableClip(clip) ? resolveClipFraming(clip) : undefined
+  const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
   const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
   return {
     id: clip.id,
@@ -202,7 +202,7 @@ function projectedItemsOf({ tracks, textClips, aspect }: TimelineState, shown: (
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactClip(clip),
+      item: compactClip(clip, aspect),
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',

@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal'
 import type { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
+import { usesAutomaticFit } from '../clipFraming'
 import type { Item } from '../kernel/timelineFollow'
 import type { Span } from '../kernel/timelineGeometry'
 import { shownItem } from '../kernel/timelineShown'
@@ -14,6 +15,8 @@ export type PlanTranslate = (key: string, values?: Record<string, unknown>) => s
 /** 词典里 agentPlan 下的一句，写错名字过不了类型检查。单复数两份算一句。 */
 type Sentence = keyof typeof zhTimelineEditor.agentPlan extends infer Key ? Key extends `${infer Base}_${'one' | 'other'}` ? Base : Key : never
 
+/** 画面和声音片段补齐默认值以后的样子。 */
+type ShownClip = Extract<ReturnType<typeof shownItem>, { automaticFit: boolean }>
 type Change<K extends TimelineChange['kind']> = Extract<TimelineChange, { kind: K }>
 
 const percent = (value: number) => Math.round(value * 10000) / 100 + '%'
@@ -113,15 +116,16 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     // 长短没变、画面换了一截：不是两头各裁一刀。
     const slid = !swapped && cut.left !== 0 && cut.left === -cut.right && now.startFrame - was.startFrame !== cut.left
     const kept = (line: string) => now.startFrame === was.startFrame && lengthOf(now) === lengthOf(was) ? say('spanKept', { change: line }) : line
-    const [old, current] = [shownItem(was), shownItem(now)] as [Required<TimelineClip>, Required<TimelineClip>]
+    const [old, current] = [shownItem(was), shownItem(now)] as [ShownClip, ShownClip]
     const sound = now.type === 'image' ? [] : [
       ...(current.audio.gainDb !== old.audio.gainDb ? [say('audioGain', { gain: current.audio.gainDb })] : []),
       ...(current.audio.muted !== old.audio.muted ? [say(current.audio.muted ? 'audioMuted' : 'audioUnmuted')] : []),
       ...(current.audio.fadeInFrames !== old.audio.fadeInFrames ? [say('audioFadeIn', { seconds: seconds(current.audio.fadeInFrames ?? 0) })] : []),
       ...(current.audio.fadeOutFrames !== old.audio.fadeOutFrames ? [say('audioFadeOut', { seconds: seconds(current.audio.fadeOutFrames ?? 0) })] : []),
     ]
+    const fitChanged = current.framing.fit !== old.framing.fit || (usesAutomaticFit(was) && Boolean(now.framing))
     const picture = [
-      ...(current.framing.fit !== old.framing.fit ? [t(current.framing.fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain')] : []),
+      ...(fitChanged ? [t(current.framing.fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain')] : []),
       ...(current.framing.scale !== old.framing.scale ? [say('scale', { scale: percent(current.framing.scale) })] : []),
       ...(current.framing.offsetX !== old.framing.offsetX ? [say('offsetX', { offset: percent(current.framing.offsetX) })] : []),
       ...(current.framing.offsetY !== old.framing.offsetY ? [say('offsetY', { offset: percent(current.framing.offsetY) })] : []),

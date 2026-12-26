@@ -1,17 +1,22 @@
 import equal from 'fast-deep-equal'
 import { resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming } from '../clipFraming'
+import { resolveClipFraming, usesAutomaticFit } from '../clipFraming'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveOverlayTransform } from '../textLayout'
 import type { TimelineState, TimelineTransition } from '../timelineTypes'
 import { collectRenderableTransitionEdges } from '../timelineTransition'
 import type { Item } from './timelineFollow'
 
-// 改没改过，只在这里算：没写的设置和写了默认值是一回事。内核判「没变化」和改动名单都照它。
+// 改没改过，只在这里算：画面未选取景会跟随画幅，即使看起来一样也要保留手选。内核判「没变化」和改动名单都照它。
 
-/** 没写的设置补成播放时真用的值。文件里这一版认不出的内容看不见也听不见，不算。 */
+/** 比较时归一化取景参数，单独保留是否跟随画幅。文件里这一版认不出的内容看不见也听不见，不算。 */
 export const shownItem = ({ unseen: _unseen, ...item }: Item) => 'type' in item
-  ? { ...item, framing: resolveClipFraming(item), audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame) }
+  ? {
+      ...item,
+      framing: resolveClipFraming(item, undefined),
+      automaticFit: usesAutomaticFit(item),
+      audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame),
+    }
   : { ...item, ...resolveOverlayTransform(item), ...(item.look && !item.position ? { autoPosition: true } : {}), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
 
 /** 接缝上的转场。frames = 播放时真放几帧；放不出来的、硬切没有。 */

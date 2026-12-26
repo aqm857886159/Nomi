@@ -5,7 +5,7 @@ import { DesignNumberInput, DesignSlider, DesignSwitch, DesignTextInput, NomiSeg
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio, resolveClipsMaxGainDb } from '../../timeline/clipAudio'
-import { resolveClipFraming } from '../../timeline/clipFraming'
+import { resolveClipFraming, usesAutomaticFit } from '../../timeline/clipFraming'
 import { useTimelineEditSession } from '../../timeline/timelineGesture'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 // 时码只有一份实现（合同 §2.8：用户读时码和秒）。本文件原来自带第三份手抄的 MM:SS，
@@ -170,7 +170,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const firstCaption = timeline.textClips.find(entry => entry.style === 'caption')
   const portrait = isPortrait(aspectRatio)
   const objectType: 'video' | 'image' | 'audio' | 'text' | null = textClip ? 'text' : clip ? clip.type : null
-  const framing = resolveClipFraming(clip ?? undefined)
+  const framing = resolveClipFraming(clip ?? undefined, aspectRatio)
   const audio = resolveClipAudio(clip?.audio, clip ? clip.endFrame - clip.startFrame : 0)
   const fps = timeline.fps || 30
   const target = textClip ?? clip
@@ -224,6 +224,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
                 className="gap-0.5 p-0.5"
                 itemClassName="px-2 py-0.5 text-micro"
                 value={framing.fit}
+                allowReselect={usesAutomaticFit(clip)}
                 options={[
                   { value: 'contain', label: t('timelinePreview.contain') },
                   { value: 'cover', label: t('timelinePreview.cover') },

@@ -6,7 +6,7 @@ import { TooltipProvider } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
 import type { AssetKind } from '../assets/assetTypes'
 import { clipSource } from './clipSource'
-import { computeTimelineDuration } from './timelineMath'
+import { clampTimelinePlayhead, computeTimelineDuration } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineEmpty } from './TimelineEmpty'
@@ -134,23 +134,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   }, [])
   const openMusic = React.useCallback(() => openAssets(['audio']), [openAssets])
 
-  const durationFrame = computeTimelineDuration(timeline)
+  const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
   const transitionFeedbackByTrack = React.useMemo(
     () => groupTimelineTransitionFeedbackByTrack(timeline.tracks, timeline.transitions),
     [timeline.tracks, timeline.transitions],
   )
-  const rulerPlayheadExtension = useWorkbenchStore((state) => {
-    const minEnd = Math.max(Math.max(1, state.timeline.fps) * 10, computeTimelineDuration(state.timeline))
-    return state.timelinePlayheadFrame > minEnd ? state.timelinePlayheadFrame : 0
-  })
-  const rulerEndFrame = React.useMemo(
-    () => resolveTimelineRulerEndFrame({
-      durationFrame,
-      playheadFrame: rulerPlayheadExtension,
-      fps: timeline.fps,
-    }),
-    [durationFrame, rulerPlayheadExtension, timeline.fps],
-  )
+  const rulerEndFrame = resolveTimelineRulerEndFrame({ durationFrame, fps: timeline.fps })
   const tracksRef = React.useRef<HTMLDivElement | null>(null)
   const panelRef = React.useRef<HTMLElement | null>(null)
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
@@ -361,7 +350,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             setHoverFrame(null)
             return
           }
-          setHoverFrame(frameFromClientX(e.clientX))
+          setHoverFrame(clampTimelinePlayhead(timeline, frameFromClientX(e.clientX)))
         }}
         onPointerLeave={() => setHoverFrame(null)}
         onScroll={(e) => viewport.update(e.currentTarget.scrollLeft, contentViewportWidth)}
