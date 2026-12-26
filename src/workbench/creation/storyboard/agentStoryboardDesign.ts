@@ -1,7 +1,6 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
 import { landedNodeLive } from '../../capability/landedShotIntent'
-import { nodeModelSelection } from '../../generationCanvas/agent/plannedNodeMeta'
 import { checkDraftRows, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { planAnchorSchema, planShotSchema, reconcilePlanShotDurations, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'

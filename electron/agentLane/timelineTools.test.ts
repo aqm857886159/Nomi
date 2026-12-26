@@ -12,7 +12,6 @@ import { openLane } from './laneHost.mjs'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { timelineEditPlanModelSchema } from '../shared/agentCapabilities/timelineRead'
 import { TIMELINE_RECEIPT_LIMIT } from '../shared/agentCapabilities/timelineWrite'
-import { renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../shared/timeline/timelineTools'
 import { clips, openTimelineLane, seedTimeline, shot, texts, timeline } from '../../tests/setup/timelineLane'
 
