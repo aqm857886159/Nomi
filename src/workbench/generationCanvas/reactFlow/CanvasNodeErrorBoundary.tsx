@@ -194,6 +194,7 @@ export function CanvasNodeErrorCard({
   return (
     <div
       role="alert"
+      data-board="canvas.node.render-error"
       data-node-error-card={nodeId}
       data-node-error-layer={layer}
       className="flex h-full w-full flex-col justify-center gap-2.5 overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-3 text-nomi-ink shadow-nomi-sm"
