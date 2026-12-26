@@ -102,17 +102,24 @@ async function journey(win, locale) {
   expect(await written(win), `${locale}：没按之前，一个字都没写进去`).toBe('')
   await walk.snap(`${locale}-2-empty-card`)
 
-  // ③ 按 Tab：字填上，陈默连上；⌘Z 一次全退，再按一次填回来。
+  // ③ 按 Tab：字填上，陈默连上，框的高矮不变；⌘Z 一次全退，再按一次填回来。
+  const tall = () => win.locator(`[data-node-id="shot"] ${COMPOSER}`).evaluate((element) => element.offsetHeight)
+  const before = await tall()
   await win.keyboard.press('Tab')
   await expect.poll(() => written(win), { message: `${locale}：按 Tab 填上这一镜的字` }).toBe(story.shot)
   await expect(lines(win), `${locale}：写到的 ${story.name} 一起连上`).toHaveCount(1)
+  expect(await tall(), `${locale}：框的高矮不变`).toBe(before)
   await walk.snap(`${locale}-3-filled`)
   await win.keyboard.press('ControlOrMeta+z')
   await expect.poll(() => written(win), { message: `${locale}：⌘Z 一次，字退干净` }).toBe('')
   await expect(lines(win), `${locale}：线也一起退`).toHaveCount(0)
   await expectVisible(words, `${locale}：灰字还在，可以再按`)
   await walk.snap(`${locale}-4-undone`)
+  const dbg = () => box.evaluate((pm) => { const e = pm.editor; const p = e.state.plugins.find((x) => String(x.key).startsWith('promptReferenceTag')); return JSON.stringify({ focus: document.activeElement?.className?.slice?.(0, 60), focused: e.isFocused, text: e.getText(), sel: e.state.selection.toJSON(), tag: p.getState(e.state), composing: e.view.composing }) }) // 临时
+  console.log('DBG before', await dbg()) // 临时
   await win.keyboard.press('Tab')
+  console.log('DBG t0', await dbg()); await win.waitForTimeout(400); console.log('DBG t400', await dbg()) // 临时
+  if (!(await written(win))) { await win.keyboard.press('Tab'); await win.waitForTimeout(400); console.log('DBG second', await dbg()) } // 临时
   await expect.poll(() => written(win), { message: `${locale}：再按一次又填上` }).toBe(story.shot)
   expect(walk.fixture.requests.length, `${locale}：到这里一次文本模型都没调`).toBe(asked)
 

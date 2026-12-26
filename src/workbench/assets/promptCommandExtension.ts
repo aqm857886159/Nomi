@@ -31,8 +31,7 @@ export const createPromptCommand = (run: () => ((requirement: string) => void) |
       find: new RegExp(`(?<![\\w:/])/(?:${names().join('|')})\\s$`, 'i'),
       handler: ({ state, range }) => {
         if (!run()) return null
-        // 空格是正在打的这一下，还没进文档。
-        state.tr.insertText(' ', range.to).addMark(range.from, range.to + 1, this.type.create())
+        state.tr.addMark(range.from, range.to, this.type.create())
         return undefined
       },
     })]

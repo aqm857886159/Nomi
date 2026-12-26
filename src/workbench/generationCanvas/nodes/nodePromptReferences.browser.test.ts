@@ -125,13 +125,16 @@ const removeTile = (index) => removeFromArray({
   getLatestMeta: () => film().meta, storeDisconnectEdge: store.getState().disconnectEdge,
 }, 'referenceImageUrls', index)
 
-/** 打开 cardId 这张卡的提示词框，画布上有什么就是什么。 */
+/** 打开 cardId 这张卡的提示词框，画布上有什么就是什么。上一张先收掉。 */
+let opened = null
 async function openCard({ focus = true, host = {} } = {}) {
+  opened?.unmount()
   document.body.innerHTML = ''
   const element = document.createElement('div')
   document.body.appendChild(element)
   const rig = { editor: null, writes: [], mentions: canvasMentions(), host: { ...nodePromptReferences(cardId, access, called), ...host } }
-  flushSync(() => createRoot(element).render(React.createElement(TooltipProvider, null,
+  opened = createRoot(element)
+  flushSync(() => opened.render(React.createElement(TooltipProvider, null,
     React.createElement('button', { id: 'before' }, '前'), React.createElement(Box, { rig }), React.createElement('button', { id: 'after' }, '后'))))
   await settle()
   if (focus) rig.editor.commands.focus('end')
@@ -162,7 +165,7 @@ const read = (rig) => ({
   redo: redoDepth(rig.editor.state),
   tag: tag(rig),
   words: words(rig),
-  at: document.activeElement?.id || (rig.editor.isFocused ? '框里' : '别处'),
+  at: rig.editor.isFocused ? '框里' : document.activeElement?.id || document.activeElement?.closest('[data-board]')?.getAttribute('data-board') || '别处',
 })
 
 const press = async (key) => { await window.pressKey(key); await settle() }
@@ -494,7 +497,7 @@ const scenarios = {
     const [from, to] = [1, state.doc.content.size - 1]
     view.dispatch(openRewriteTransaction(state, {
       id: 1, documentId: getRewriteDocumentId(state), from, to, original: promptTextBetween(state.doc, from, to), promptIntent: 'video',
-      status: 'result', requirement: null, result: '他回头看了一眼', failure: null, failureRaw: null,
+      status: 'result', requirement: { text: '别提名字', instruction: '别提名字', skill: null }, result: '他回头看了一眼', failure: null, failureRaw: null,
     }))
     if (!acceptRewrite(view)) throw new Error('这一笔没有采纳')
     await settle()
@@ -549,15 +552,18 @@ const scenarios = {
   /** 空卡片：这一镜写好的字灰着，按一下填上，写到的两张一起连。 */
   async blankCard() {
     const rig = await mount('', { shot: SHOT, focus: false })
-    const idle = { ...read(rig), height: height(rig), placeholder: Boolean(rig.editor.view.dom.querySelector('[data-placeholder="' + PLACEHOLDER + '"]')), asked: asked.length }
+    const idle = { ...read(rig), placeholder: Boolean(rig.editor.view.dom.querySelector('[data-placeholder="' + PLACEHOLDER + '"]')), asked: asked.length }
     rig.editor.commands.focus('end'); await settle()
     const focused = read(rig)
     await press('Tab')
-    const filled = { ...read(rig), height: height(rig) }
+    const filled = read(rig)
     await undo(rig); await settle()
     const undone = read(rig)
     await redo(rig)
-    return { idle, focused, filled, undone, redone: read(rig) }
+    const redone = read(rig)
+    await undo(rig); await settle()
+    await press('Tab')
+    return { idle, focused, filled, undone, redone, again: read(rig) }
   },
   async blankCardTyped() {
     const rig = await mount('', { shot: SHOT })
@@ -705,9 +711,12 @@ window.run = async (name) => {
 `
 let browser: Browser
 let page: Page
+/** 页面里没人接住的错：React 整棵树会跟着没，断言却只说「读不到」。 */
+const crashes: string[] = []
 const run = async (name: string) => {
   const { value, error } = await page.evaluate((scenario) => (window as unknown as { run: (name: string) => Promise<{ value: unknown; error?: string }> }).run(scenario), name) as { value: Record<string, Snapshot> & { rows: string[] }; error?: string }
   if (error) throw new Error(error)
+  expect(crashes, '页面自己崩了').toEqual([])
   return value
 }
 type Snapshot = { prompt: string; shown: string; chips: number; edges: { id: string; source: string; order?: number }[]; meta: Record<string, unknown>; undo: number; redo: number; tag: string; words: string; at: string }
@@ -718,7 +727,8 @@ const chip = (id: string) => encodeMention(`nomi-local://asset/${id}.png`)
 
 beforeAll(async () => {
   browser = await chromium.launch()
-  page = await browser.newPage(); page.on('pageerror', e => console.log('PAGEERR', e.message.slice(0,600))); page.on('console', m => m.type() === 'error' && console.log('PAGECON', m.text().slice(0,600))) // 临时
+  page = await browser.newPage()
+  page.on('pageerror', (error) => crashes.push(error.message))
   const cdp = await page.context().newCDPSession(page)
   await page.exposeFunction('pressKey', (key: string) => page.keyboard.press(key))
   await page.exposeFunction('typeText', (text: string) => page.keyboard.insertText(text))
@@ -793,7 +803,7 @@ describe('写到名字按 Tab 就连上', () => {
   })
   it('没建议时 Tab、Shift+Tab 照旧去别的控件，字不变', async () => {
     const { forward, back } = await run('nothingToOffer')
-    expect(forward).toMatchObject({ at: 'after', prompt: '外面在下雨' })
+    expect(forward).toMatchObject({ at: 'write.n', prompt: '外面在下雨' })
     expect(back).toMatchObject({ at: 'before', prompt: '外面在下雨' })
   })
   it('手比标签快：第一下只叫出标签，第二下才连，焦点一直在框里', async () => {
@@ -809,7 +819,7 @@ describe('写到名字按 Tab 就连上', () => {
   it('Esc 收起，名字还在就不再出；再按 Tab 跳走', async () => {
     const { closed, left } = await run('escape')
     expect(closed).toMatchObject({ tag: '', at: '框里', edges: [] })
-    expect(left).toMatchObject({ at: 'after', edges: [] })
+    expect(left).toMatchObject({ at: 'write.n', edges: [] })
   })
   it('组字时不出，Tab 归输入法；字上屏停手才出；再组字就藏起来，不打断输入法', async () => {
     const { composing, committed, again, after } = await run('composing')
@@ -971,24 +981,24 @@ describe('提示词框里的一步，带着画布上的参考', () => {
 describe('写到一半按 Tab，接上这一镜写好的字', () => {
   const SHOT = '全景，深夜便利店的玻璃门。陈默推开玻璃门，他看见林夏。镜头从店内透过门框向前推近到门外干燥的地面。'
   const FILLED = `全景，深夜便利店${chip('shop')}的玻璃门。陈默${chip('chen')}推开玻璃门，他看见林夏${chip('lin')}。镜头从店内透过门框向前推近到门外干燥的地面。`
-  type Box = Snapshot & { height: number; jump: number; placeholder: boolean; asked: number }
-  it('空卡片：灰着这一镜的字，没写进项目；点进去按一下填上，写到的三张一起连；⌘Z 一次全退；框的高矮不变', async () => {
-    const { idle, focused, filled, undone, redone } = await run('blankCard') as unknown as Record<string, Box>
+  type Box = Snapshot & { jump: number; placeholder: boolean; asked: number }
+  it('空卡片：灰着这一镜的字，没写进项目；点进去按一下填上，写到的三张一起连；⌘Z 一次全退，再按又填上', async () => {
+    const { idle, focused, filled, undone, redone, again } = await run('blankCard') as unknown as Record<string, Box>
     expect(idle).toMatchObject({ words: SHOT, prompt: '', edges: [], placeholder: false, asked: 0 })
     expect(focused.words).toBe(`${SHOT}tab`)
     expect(filled).toMatchObject({ prompt: FILLED, words: '', at: '框里' })
     expect(sources(filled!)).toEqual(['shop', 'chen', 'lin'])
-    expect(Math.abs(filled!.height - idle!.height)).toBeLessThan(1)
     expect(truth(undone!)).toEqual(truth(focused!))
     expect(undone!.words).toBe(`${SHOT}tab`)
-    expect(truth(redone!)).toEqual({ ...truth(filled!), height: undefined })
+    expect(truth(redone!)).toEqual(truth(filled!))
+    expect(truth(again!)).toEqual(truth(redone!))
   })
   it('空卡片直接打字：灰字让开、框不跳；删空了又回来；Esc 收起换回原来那句提示，Tab 照旧跳走', async () => {
     const { typed, emptied, closed, left } = await run('blankCardTyped') as unknown as Record<string, Box>
     expect(typed).toMatchObject({ words: '', prompt: '他', jump: 0 })
     expect(emptied!.words).toBe(`${SHOT}tab`)
     expect(closed).toMatchObject({ words: '', placeholder: true, at: '框里' })
-    expect(left).toMatchObject({ at: 'after', prompt: '' })
+    expect(left).toMatchObject({ at: 'write.n', prompt: '' })
   })
   it('查不到是哪一镜的空卡片：还是原来那句提示', async () => {
     const { idle } = await run('blankUnknownShot')
@@ -1055,7 +1065,7 @@ describe('帮写：点一下 N 就写，要求打在同一个框里', () => {
     expect(running).toMatchObject({ command: '', asked: 1, card: '陈默推开玻璃门 ' })
     expect(running!.prompt).toContain('换成黄昏')
     expect(result).toMatchObject({ prompt: '陈默推开玻璃门 ', diff: ['tab'] })
-    expect(taken!.prompt).toBe('黄昏里，陈默推开玻璃门')
+    expect(taken!.prompt).toBe('黄昏里，陈默推开玻璃门 ')
     expect(undone!.prompt).toBe('陈默推开玻璃门 ')
   })
   it('Esc、删到头都收掉这一段，不留字、不调模型；网址和路径里的不算；英文叫法也认', async () => {
