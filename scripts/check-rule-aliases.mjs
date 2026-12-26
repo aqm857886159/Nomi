@@ -16,6 +16,7 @@
 //      上限（⑥）逼着删，重放拦着别删过头，两把尺子一起用；
 //   ⑪ 一条规则只有一个家：正本之外照抄规则 10 个字以上、或用了某条规则独有的词（正本里加粗的那几个）→ 红，说出正本在哪；
 //      提到规则只写编号加题目（gen-rules-view 的 POINTER）。做法取自 Bikeshed：一个词只在一处定义，别处只能指过去。
+//      规则把细则交给另一份文件时，在正本那条的 details 登记「文件 → 归它的词」，同样只许那一份用，别处只写它的路径。
 // `--health [--since <git ref>]` 打印发版规则体检要的数：过了复查日的条数、相对 ref 增删了哪几条。
 // 不扫 docs/plan、docs/research、docs/audit、docs/lessons、docs/fixes 这些带日期的历史记录：它们写的是当时的编号。
 import fs from 'node:fs'
@@ -235,29 +236,40 @@ function hanStream(text) {
 }
 
 const words = new Intl.Segmenter('zh', { granularity: 'word' })
-/** 按词找，不按字找：两个字碰巧挨着、其实分属前后两个词的，不算。 */
-export function hasWord(text, word) {
+/**
+ * 按词找，不按字找：两个字碰巧挨着、其实分属前后两个词的，不算。
+ * coined：细则里自造的词，分词器不认识、会和前后的字切到一起，有一头对得上就算。
+ */
+export function hasWord(text, word, coined = false) {
   let at = text.indexOf(word)
   if (at < 0) return false
   const cuts = new Set([text.length, ...[...words.segment(text)].map((s) => s.index)])
-  for (; at >= 0; at = text.indexOf(word, at + 1)) if (cuts.has(at) && cuts.has(at + word.length)) return true
+  for (; at >= 0; at = text.indexOf(word, at + 1)) {
+    const ends = [cuts.has(at), cuts.has(at + word.length)]
+    if (coined ? ends.some(Boolean) : ends.every(Boolean)) return true
+  }
   return false
 }
 
-/** 正本里加粗的词＝这条规则独有的词。每条至少一个，不许长到照抄就会红的程度（那等于没挑），不许两条规则共用。 */
+/**
+ * 正本里加粗的词＝这条规则独有的词。每条至少一个，不许长到照抄就会红的程度（那等于没挑），不许两条规则共用。
+ * details 登记的词归那份细则文件（home），连正本自己也不许再写。
+ */
 export function ownWords(data) {
   const errors = []
   const owner = new Map()
+  const claim = (r, word, home = null) => {
+    if (word.length < 2 || hanStream(word).chars.length >= COPY_RUN || (!home && !hasWord(unbold(r.rule), word))) errors.push(`规则 ${r.id} ${home ? `登记给 ${home} ` : '加粗'}的「${word}」不能当独有的词：至少 2 个字、少于 ${COPY_RUN} 个字，而且是完整的词`)
+    else if (owner.has(word)) errors.push(`「${word}」同时归规则 ${owner.get(word).r.id} 和 ${r.id}——不许两条规则共用一个词`)
+    else owner.set(word, { r, home })
+  }
   for (const r of data.rules ?? []) {
     const own = [...String(r.rule ?? '').matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1])
     if (own.length === 0) errors.push(`规则 ${r.id} 正文里没有加粗的词——挑一个只有这条规则才会说的词加粗，别处再写一份才认得出来`)
-    for (const word of own) {
-      if (word.length < 2 || hanStream(word).chars.length >= COPY_RUN || !hasWord(unbold(r.rule), word)) errors.push(`规则 ${r.id} 加粗的「${word}」不能当独有的词：至少 2 个字、少于 ${COPY_RUN} 个字，而且是完整的词`)
-      else if (owner.has(word)) errors.push(`「${word}」同时在规则 ${owner.get(word).id} 和 ${r.id} 里加粗——不许两条规则共用一个词`)
-      else owner.set(word, r)
-    }
+    for (const word of own) claim(r, word)
+    for (const [home, given] of Object.entries(r.details ?? {})) for (const word of given) claim(r, word, home)
   }
-  for (const [word, r] of owner) for (const other of data.rules) if (other !== r && hasWord(unbold(other.rule), word)) errors.push(`规则 ${other.id} 用了规则 ${r.id} 独有的词「${word}」——正本里也只写一遍，这里指过去`)
+  for (const [word, { r, home }] of owner) for (const other of data.rules) if ((other !== r || home) && hasWord(unbold(other.rule), word, Boolean(home))) errors.push(`规则 ${other.id} 用了${home ? ` ${home} ` : `规则 ${r.id} `}独有的词「${word}」——正本里也只写一遍，这里指过去`)
   return { owner, errors }
 }
 
@@ -273,6 +285,7 @@ export function checkSecondCopies({ data, files, readFile, mustScan = [] }) {
     for (let i = 0; i + COPY_RUN <= chars.length; i++) grams.set(chars.slice(i, i + COPY_RUN), r)
   }
   const scanned = new Set()
+  const kept = new Set()
   for (const file of liveRuleFiles(files)) {
     let text = readFile(file)
     if (text === null) continue
@@ -294,10 +307,16 @@ export function checkSecondCopies({ data, files, readFile, mustScan = [] }) {
       i += n - 1
     }
     text.split('\n').forEach((line, i) => {
-      for (const [word, r] of owner) if (hasWord(line, word)) second(i + 1, r, `用了它独有的词「${word}」`)
+      for (const [word, { r, home }] of owner) {
+        if (!hasWord(line, word, Boolean(home))) continue
+        if (!home) second(i + 1, r, `用了它独有的词「${word}」`)
+        else if (file === home) kept.add(word)
+        else errors.push(`${file}:${i + 1} 又写了一份 ${home} 里的做法：用了它独有的词「${word}」。正本就是那一份：要改就改那里，这里只写它的路径`)
+      }
     })
   }
   for (const file of mustScan) if (!scanned.has(file)) errors.push(`${file} 是规矩文件却没扫到——「一条规则只有一个家」这一关等于没查`)
+  if (mustScan.length > 0) for (const [word, { r, home }] of owner) if (home && !kept.has(word)) errors.push(`${home} 里没有「${word}」，规则 ${r.id} 的 details 却说这个词归它——文件改了名、换了说法，details 要一起改`)
   return errors
 }
 

@@ -14,7 +14,7 @@
 
 ## 一之一、样张收货必须整张对账
 
-用户可见界面的拍板物是设计实验室屏：屏由生产组件和真实宿主数据（ShellStage 手法）渲染，生产代码直接落在这条路径上。手写 HTML 或交互 widget 只能标 `exploration` 做方向探索，不能成为验收合同；新组件先在生产目录写本体，实验室只提供数据，不在 devlab 另画 JSX。
+拍板的图怎么画、怎么算过照 `docs/engineering/design-pipeline.md`。照图搭出来的设计实验室屏由生产组件和真实宿主数据（ShellStage 手法）渲染，生产代码直接落在这条路径上，收货就拿它和图对；新组件先在生产目录写本体，实验室只提供数据，不在 devlab 另画 JSX。
 
 收货时建立完整对账表，样张每个区域一行，不得只挑几处：`match`（一致）、`difference`（差异，必须写 `reason`）或 `deferred`（推迟，必须写 `target`）。实验室屏上的每个 `data-mockup-region="…"` 都必须在合同 `reconciliation` 里有且只有一行，并给出对应 `selector`；`pnpm run check:mockup-contracts` 负责检查屏登记、宿主到生产组件的直接引用、禁止 devlab 自画 JSX，以及这张表的完整性。
 

@@ -286,6 +286,32 @@ test('旧案重放：d0942530b7（2026-12-24）把找对标的做法写进八处
   assert.equal(copies('**B 单源演进**（根因明确逻辑小修、成熟唯一 owner 扩标准项、死代码清理）免凑外链。'), '')
 })
 
+test('第二份：「一张图怎么算过」归出图流程那一份——别处再抄哪一行都红，说出正本在哪；它自己改 → 绿；现在这几处指路不红', () => {
+  const home = 'docs/engineering/design-pipeline.md'
+  const lines = onDisk(home).split('\n')
+  const from = lines.findIndex((l) => l.includes('**④ '))
+  const passage = lines.slice(from, lines.indexOf('', from))
+  assert.equal(passage.length, 4, '④ 那一段的行数变了，这条测试要重看')
+  for (const line of passage) {
+    assert.match(copies(line, { file: 'docs/design/new-guide.md' }), /new-guide\.md:1 又写了一份 docs\/engineering\/design-pipeline\.md 里的做法：用了它独有的词.*正本就是那一份/, line)
+    assert.equal(copies(line.replace('三个', '五个'), { file: home }), '')
+  }
+  for (const file of ['docs/README.md', 'docs/design/nomi-design-system.md', 'docs/design/page-design-process.md', 'docs/engineering/codex/templates/ui-mockup.md']) {
+    assert.ok(onDisk(file).includes('design-pipeline.md'), `${file} 不再指路，这条就什么都没证明`)
+    assert.equal(copies(onDisk(file), { file }), '', file)
+  }
+  assert.equal(copies('陌生人关系图；色盲评估。', { file: 'docs/design/new-guide.md' }), '')
+  // 登记对不上：文件里没有那个词、整份没扫到、正本自己又写、两处共用，都红
+  const homes = { files: [home], mustScan: [home] }
+  assert.equal(checkSecondCopies({ data: canon, readFile: onDisk, ...homes }).join('\n'), '')
+  assert.match(checkSecondCopies({ data: canon, readFile: () => '只剩生人关和盲评。', ...homes }).join('\n'), /里没有「生人试走」，规则 P5 的 details 却说这个词归它/)
+  assert.match(checkSecondCopies({ data: canon, readFile: () => null, ...homes }).join('\n'), /里没有「盲评」/)
+  const given = (over) => ({ rules: [rule({ id: 'A1', rule: '先看**甲乙**再动手', details: { 'a.md': ['丙丁'] } }), rule({ id: 'B1', rule: '先问**戊己**再动手', ...over })] })
+  assert.deepEqual(ownWords(given()).errors, [])
+  assert.match(ownWords(given({ rule: '**戊己**里又说丙丁' })).errors.join(), /规则 B1 用了 a\.md 独有的词「丙丁」/)
+  assert.match(ownWords(given({ details: { 'b.md': ['丙丁'] } })).errors.join(), /不许两条规则共用一个词/)
+})
+
 test('正本改了题目，指路还是旧的 → 红；指到不存在的号 → 红；对得上 → 绿', () => {
   assert.match(copies('照规则 P5「旧题目」办。'), /指路「规则 P5「旧题目」」和正本题目/)
   assert.match(copies('照规则 P99「没有这条」办。'), /指向不存在的规则 P99/)

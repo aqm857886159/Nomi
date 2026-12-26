@@ -80,11 +80,11 @@
 
 ## R8 先出可视样张
 
-**触发**：任何用户会看到的东西。设计卡见 [`engineering/design-card.md`](engineering/design-card.md)；纯样张流程如下：
+**触发**：任何用户会看到的东西。设计卡见 [`engineering/design-card.md`](engineering/design-card.md)；怎么画、怎么算过照 `docs/engineering/design-pipeline.md`，另外：
 
 0. **先看这个 UI 真实当前长什么样**（改 / 扩现有界面必做）：读完整渲染外壳组件，或看 `docs/design/app-screenshots-*` 真实截图。样张 = 真实布局 + 你的改动，不准从零散片段在脑子里拼整体。
 1. 先读 `docs/design/nomi-design-system.md` 与 `src/design/` 现有组件；token-only（禁非 token 的 px / hex / 圆角）；Nomi 品牌用真品牌（`NomiWordmark` / `NomiLogoMark`）。
-2. 拍板样张是什么、谁批：照 `rules.json` 的 P5⑤ 与 AUTO；设计实验室屏是生产组件 + 真实宿主数据照稿搭出来核对的，不是样张本身。新组件还没有时，先在生产目录写组件本体，实验室只给数据，不在 devlab 另画 JSX。
+2. 谁批照 `rules.json` 的 P5⑤ 与 AUTO；设计实验室屏是生产组件 + 真实宿主数据照稿搭出来核对的，不是样张本身。新组件还没有时，先在生产目录写组件本体，实验室只给数据，不在 devlab 另画 JSX。
 3. 拍板后才实现；拍板后的生产代码就是那张实验室屏，不再另起一套复刻实现。
 4. 实现后做**整张对账表**：样张每个区域各占一行，状态只能是「一致」「差异 + 原因」或「推迟到某阶段」，不许只挑几条；实验室屏的 `data-mockup-region` 每个都必须有对应行。截图并排比，每处差异当场补齐或说明暂缓原因。样张是验收合同，不是参考图。
 5. 任何新功能 / 新对象，讲它在用户旅程哪一步出现、在界面哪几处露出、怎么被用到时，出一张可视路径图，别让用户靠文字拼。

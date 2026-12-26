@@ -116,6 +116,7 @@
         "template:tests/ux/full-walk/catalog.mjs(⑫ click target 对照)",
         "hook:self-check(设计卡、调研时刻)"
       ],
+      "details": { "docs/engineering/design-pipeline.md": ["生人关", "盲评", "生人试走"] },
       "owner": "协调会话",
       "review_on": "2027-01-12",
       "delete_when": "门岗能从改动本身判出全部六步",

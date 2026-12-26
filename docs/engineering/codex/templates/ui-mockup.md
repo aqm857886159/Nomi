@@ -9,7 +9,7 @@
 - **谁批（P5 / AUTO）**：<没写这份改动的人：名字 / 命中 AUTO 停下清单，交用户：哪一条>。
 
 ## 流程（做法只看 `docs/engineering/design-pipeline.md`，这里只列要交什么）
-1. **出图**：照流程第 1 步做完四件：给谁用、查全、放进真页面画、两道生人关；交整屏图、盲评名次、三份试走记录，和对标放在一起。你画的图，盲评和试走都由别人来做。
+1. **出图**：照流程第 1 步做完，把那一步最后写的五样交齐。你画的图，要请人看的那两关都由别人来做。
 2. **归档板清单**：拍板后归档 `docs/design/boards/<日期>/<板名>.board.json`（含 `elements`、`priorArt`、`boundarySheet`、`components`、`appearsIn`、`priorDecisions`），跑 `pnpm run check:board-parity`。
 3. **生产组件验证**：在设计实验室用生产组件和真实宿主数据照板复刻，逐态出「拍板图 | 真截图」并排图与索引（zh/en、光/暗、1440×900），逐张亲眼 Read；不要在 devlab 另画一套 JSX 替身。
 
