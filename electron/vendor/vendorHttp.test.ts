@@ -274,7 +274,7 @@ describe("requestJson 结构化错误(S4-0,修压扁根因)", () => {
       : Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
     stubFetch(() => Promise.reject(new TypeError("fetch failed", { cause })));
     const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}, undefined, { paidSubmit: true }).catch(e => e);
-    expect(error).toBeInstanceOf(VendorRequestError);
+    assert(error instanceof VendorRequestError);
     expect(error.structured.neverSent).toBe(neverSent);
     const message = encodeVendorErrorMessage(error);
     const decision = decideProblem(readGenerationFailureEvidence({ message, locale: "en" }));
@@ -286,6 +286,7 @@ describe("requestJson 结构化错误(S4-0,修压扁根因)", () => {
   it("does not turn a POST status query into an unknown paid submission", async () => {
     stubFetch(() => Promise.reject(new TypeError("fetch failed")));
     const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}, undefined, { paidSubmit: false }).catch(e => e);
+    assert(error instanceof VendorRequestError);
     const message = encodeVendorErrorMessage(error);
     expect(decideProblem(readGenerationFailureEvidence({ message, locale: "en" })).kind).toBe("no-complete-reply");
   });

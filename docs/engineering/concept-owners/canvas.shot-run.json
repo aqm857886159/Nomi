@@ -70,6 +70,10 @@
     {
       "path": "electron/capabilityCore/canvasShotResult.ts",
       "symbol": "unretrievedJob"
+    },
+    {
+      "path": "electron/shared/canvas/canvasRunIdentity.ts",
+      "symbol": "canvasRunRecordIdOf"
     }
   ],
   "forbidden_derivations": [],

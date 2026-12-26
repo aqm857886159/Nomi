@@ -34,7 +34,7 @@ export function PlanRows({
         {row.label}
         {row.thumbnails?.length || row.detail ? (
           <span className="mt-0.5 flex items-center gap-1 text-micro text-nomi-ink-60" data-v4-block="plan-refs">
-            {row.thumbnails?.map((url, idx) => <img key={idx} src={url} alt="" className="size-4 shrink-0 rounded-[3px] border border-nomi-line-soft object-cover" />)}
+            {row.thumbnails?.map((url, idx) => <img key={idx} src={url} alt="" className="size-4 shrink-0 rounded-nomi-sm border border-nomi-line-soft object-cover" />)}
             {row.detail ? <span>{row.detail}</span> : null}
           </span>
         ) : null}

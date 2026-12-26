@@ -15,6 +15,15 @@ import { recordSupersededReadEdits } from './laneContextBudget.mjs';
 import { takeLaneToolFailure, takePendingToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
+const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
+
+export function fallbackToolFailure(toolName: string, abortRequested?: boolean) {
+  if (toolName === 'generate' && abortRequested) return { code: 'generation_cancelled' };
+  return NATIVE_TOOL_ERROR_FALLBACK.has(toolName)
+    ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
+    : undefined;
+}
+
 export interface LaneOrderObservation {
   reported: number;
   partType: string;

@@ -89,10 +89,10 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
       expect(line.props.className).not.toMatch(/danger|bg-/)
     }
     const live = mount(element, null)
-    const ready = locale === 'en' ? 'Ready' : '出好了'
+    const ready = i18n.t('agentPanelV4.spendCard.receiptReady')
     const saved = JSON.stringify(useProductionCanvasLandingStore.getState().runs)
     try {
-      check(live, locale === 'en' ? 'Stopped. The submitted image is still generating.' : '已停下，发出去的那张还在出')
+      check(live, i18n.t('agentPanelV4.spendCard.receiptFinishingImage'))
       const done: GenerationCanvasNode = {
         ...image, status: 'success',
         runs: [{ ...image.runs![0]!, status: 'success', updatedAt: 200000, completedAt: 200000 }],
@@ -124,7 +124,7 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     const { hosts, renderer } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
     try {
       const line = hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')!
-      expect(line.props.children).toContain('已停下，没发出去')
+      expect(line.props.children).toContain(i18n.t('agentPanelV4.spendCard.receiptUnsent'))
     } finally {
       renderer.close()
     }

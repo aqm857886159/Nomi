@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { IconAlertTriangle, IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
-import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
+import { DecisionBar, DesignModal, type DesignModalProps, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
 import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
 import { SendCostAmount } from './SendCostAmount'
@@ -214,7 +214,7 @@ export function SpendConfirmDialog() {
 
       {batch.skippedCount > 0 ? (
         <p className={cn('mb-3 flex items-center gap-1.5 text-caption text-nomi-warning')}>
-          <IconAlertTriangle size={14} stroke={1.8} aria-hidden />
+          <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
           {t('generationCommon.batchPlan.excluded', { count: batch.skippedCount })}
         </p>
       ) : null}

@@ -82,8 +82,8 @@ try {
   await recorded(writeFollowup.received, 'write receipt')
   await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: win.locator(CANVAS_PANEL).getByText('S_FOLLOW_WRITE_DONE', { exact: false }) })
   await expect.poll(async () => (await editor.innerText()).trim()).toBe(AGENT_TEXT)
-  const receiptShots = await assertNodeTextWriteReceipt(win, { snap: (label) => walk.snap(label) })
-  for (const row of receiptShots) console.log(`回执截图 [${row.locale}]：${row.shot}`)
+  const receiptCaptures = await assertNodeTextWriteReceipt(win, { snap: (label) => walk.snap(label) })
+  for (const row of receiptCaptures) console.log(`回执截图 [${row.locale}]：${row.shot}`)
   console.log(`\ntext-node-follow-agent-model 走查通过：扩写请求的模型 = ${models.join(',')}`)
 } catch (error) {
   failure = error
