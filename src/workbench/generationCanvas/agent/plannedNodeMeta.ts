@@ -15,6 +15,7 @@ import type { ModelParameterControl } from "../../../../electron/shared/videoCap
 import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
 import { aspectRatioControlKey, aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio } from "../../../../electron/shared/aspectRatioValue";
 import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
+import { ANCHOR_META_KEYS } from "../model/anchorBibleKeys";
 
 export type PlannedNodeModelInput = {
   modelKey?: unknown;
@@ -175,6 +176,31 @@ export function buildPlannedNodeMeta(
     meta[ASPECT_EXPLICIT_META_KEY] = true;
   }
   return meta;
+}
+
+/**
+ * 计划里的一个节点 → 画布节点 `meta` 的**整份**（模型那一段 + 方案带来的结构化出处 + 身份标记）。
+ * 参考卡身份（分镜方案的角色 / 场景 / 道具锚）→ `referenceSheet`，编号分配处据此跳过；首帧图身份同机制 → `storyboardKeyframe`。
+ * static / dynamic 特征键名走 anchorBibleKeys 单一常量（防 GUI / headless 漂移），身份轴对照与交付显示都读它。
+ * 方案的出处 / 镜头语言走 `metadata` 原样透传（计划字段不能只活在提示词里）；身份标记对自己的保留键说了算。
+ */
+export function plannedNodeMetaOf(
+  node: PlannedNodeModelInput & Record<string, unknown>,
+  entryByKey: ReadonlyMap<string, AgentModelEntry>,
+): Record<string, unknown> | undefined {
+  const planned = buildPlannedNodeMeta(node, entryByKey);
+  const staticFeatures = nonBlankString(node.staticFeatures);
+  const dynamicFeatures = nonBlankString(node.dynamicFeatures);
+  const identityMarks = {
+    ...(node.referenceSheet === true ? { referenceSheet: true } : {}),
+    ...(node.storyboardKeyframe === true ? { storyboardKeyframe: true } : {}),
+    ...(staticFeatures ? { [ANCHOR_META_KEYS.staticFeatures]: staticFeatures } : {}),
+    ...(dynamicFeatures ? { [ANCHOR_META_KEYS.dynamicFeatures]: dynamicFeatures } : {}),
+  };
+  const provenance = node.metadata && typeof node.metadata === "object" && !Array.isArray(node.metadata)
+    ? node.metadata as Record<string, unknown>
+    : undefined;
+  return provenance || Object.keys(identityMarks).length ? { ...planned, ...provenance, ...identityMarks } : planned;
 }
 
 /**
