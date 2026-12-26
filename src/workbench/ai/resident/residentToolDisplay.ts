@@ -160,6 +160,7 @@ const LEGACY_VERB_DISPLAY = {
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 const VERB_DISPLAY = {
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
+  take_apart_video: { name: 'agentResident.toolTakeApart', summary: 'agentResident.toolTakeApartSummary' },
   arrange_canvas: { name: 'agentResident.toolCanvasArrange', summary: 'agentResident.toolCanvasArrangeSummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
   stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
@@ -174,7 +175,7 @@ const VERB_DISPLAY = {
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
-const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot' }
+const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot', 'video.take-apart': 'take_apart_video' }
 
 function verbDisplay(name: string) {
   const verb = Object.prototype.hasOwnProperty.call(CONTRACT_SOLE_VERB, name) ? CONTRACT_SOLE_VERB[name] : name

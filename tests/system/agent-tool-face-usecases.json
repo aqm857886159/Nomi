@@ -36,6 +36,7 @@
     "cancel_job",
     "save_skill",
     "start_model_setup",
+    "take_apart_video",
     "ask_user"
   ],
   "metrics": [
@@ -719,6 +720,22 @@
         "read_timeline",
         "set_transitions",
         "update_texts"
+      ]
+    },
+    {
+      "id": "U31",
+      "userSays": "照这条片子给我的产品拍一条",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "take_apart_video",
+        "add_shots",
+        "generate"
       ]
     }
   ]

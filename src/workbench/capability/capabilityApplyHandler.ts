@@ -43,6 +43,8 @@ import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
+import { takeApartVideoOp } from './takeApartVideoOp'
+import { TAKE_APART_VIDEO_OP } from '../../../electron/shared/agentCapabilities/takeApartVideo'
 import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
@@ -453,6 +455,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (landed !== null) return landed
   if (op === 'storyboard.present') return presentStoryboard(data)
   if (op === 'director.preview-blocks') return directorPreviewBlocksOp(data)
+  if (op === TAKE_APART_VIDEO_OP) return takeApartVideoOp(data, loaded)
   if (op === 'canvas.resolve-asset-ids') return resolveCanvasAssetIdsOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)

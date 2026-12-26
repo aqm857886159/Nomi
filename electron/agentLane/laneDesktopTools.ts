@@ -33,6 +33,8 @@ import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { toSemanticInput } from '../shared/agentCapabilities/modelFacingTools'
 import { createAskUserLaneTools } from './laneAskUserTool'
+import { createTakeApartLaneTools } from './laneTakeApart'
+import { TAKE_APART_VIDEO_CAPABILITY } from '../shared/agentCapabilities/takeApartVideo'
 import { recordTurnGenerationHold } from './turnGenerationHold'
 import { specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { bindLaneTool } from './laneRuntimePort'
@@ -118,6 +120,8 @@ export function createDesktopLaneTools(input: {
   const approvedCalls = new Set<string>()
   const documentReceipts = new Map<string, { proposal: ReturnType<typeof documentProposalReceiptFor>; prepared: ReturnType<typeof prepareDocumentProposalReceipt>; approvalId: string }>()
 
+  const takeApart = createTakeApartLaneTools(input.binding.projectId)
+
   const tools = [
     ...createDocumentLaneTools({
       read: async (scope, context) => resultOf(await documentRead.tryExecute({
@@ -171,6 +175,7 @@ export function createDesktopLaneTools(input: {
       // The alias transport owns operation binding; its strict args exclude that semantic field.
       toolCallId: context.toolCallId, toolName: operation, args,
     }, context.signal), operation) }),
+    ...takeApart.tools,
     // `ask_user`：执行那一半住 `laneAskUserTool.ts`（用户答上了 = 成功形状，理由写在那里）。
     ...createAskUserLaneTools(answer => recordTurnGenerationHold(input.context(), answer)),
     // `start_model_setup`：只打开「设置 · 模型」面板并预填供应商；密钥永远由用户在面板里输入。
@@ -207,9 +212,12 @@ export function createDesktopLaneTools(input: {
         const prepared = await canvasWrite.prepare({ ...call, toolName: 'nomi_canvas_edit', args: toSemanticInput(tool, verbArgs as Record<string, unknown>) }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedCanvases.set(call.toolCallId, prepared)
+      } else if (tool.contractId === TAKE_APART_VIDEO_CAPABILITY.id) {
+        await takeApart.prepare(call.toolCallId, verbArgs, signal)
       }
     },
     settled: (call) => {
+      takeApart.settled(call.toolCallId)
       preparedDocuments.delete(call.toolCallId)
       preparedCanvases.delete(call.toolCallId)
       approvals.delete(call.toolCallId)

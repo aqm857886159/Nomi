@@ -139,6 +139,7 @@ describe("capability contract registry", () => {
       "generation.run.read",
       "generation.control",
       "model.setup.open",
+      "video.take-apart",
       "model.onboarding.setup",
       "model.onboarding.try",
       "model.onboarding.remove",
@@ -166,6 +167,7 @@ describe("capability contract registry", () => {
       "add_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
       "check_job", "nomi_operation_read", "nomi_generation_status",
       "start_model_setup", "nomi_open_model_setup",
+      "take_apart_video", "nomi_take_apart_video",
       "connect_model_provider", "nomi_model_setup",
       // 试跑是付费能力，所以它有自己的契约与自己的名字（付费边界的判据全挂在 effect 上）。
       "try_model", "nomi_try_model",

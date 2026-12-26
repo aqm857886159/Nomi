@@ -88,7 +88,7 @@ async function capture(protocol: number, enabled: boolean, tools: Tool[]) {
 }
 
 const preferred = [
-  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup',
+  'look_at_canvas', 'read_script', 'write_script', 'make_artifact', 'write_node_text', 'start_model_setup', 'take_apart_video',
   'ask_user', 'check_job', 'search_library', 'undo', 'export_video', 'cancel_job', 'save_skill',
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
@@ -108,9 +108,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 25, 1, 26])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(62)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(71)
+    .toEqual([11, 25, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(63)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(72)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -405,6 +405,8 @@ const inputs: Sample[] = [
   ['start_model_setup', 'default', {}, 'normal', 'ok', '省略 provider'],
   ['start_model_setup', 'named', {"provider":"p"}, 'both', 'ok', '名称非空'],
   ['start_model_setup', 'blank', {"provider":" "}, 'neither', 'too_small:provider', '名称去空白后为空'],
+  ['take_apart_video', 'film', {"nodeId":"n"}, 'both', 'ok', '点名一条片子'],
+  ['take_apart_video', 'blank', {"nodeId":" "}, 'neither', 'too_small:nodeId', '名称去空白后为空'],
   ['ask_user', 'ask', {"questions":[{"question":"x"}]}, 'normal', 'ok', '问题非空'],
   ['ask_user', 'option', {"questions":[{"question":"x","options":[{"label":" "}]}]}, 'neither', 'too_small:questions.0.options.0.label', '选项去空白后为空'],
   ['ask_user', 'empty', {"questions":[]}, 'neither', 'too_small:questions', '至少一个问题'],

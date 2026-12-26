@@ -3,7 +3,7 @@
 // **顺序是合同，不是审美**：目录顺序进系统提示词与 `tools/list`，是 prompt/KV-cache 的前缀
 // （上游 `splitDeferredTools` 靠稳定前缀保住缓存）。按领域族固定拼，别按 `Object.keys` 之类会随实现漂的东西。
 //
-// 32 个动词：10 读 + 14 写 + 1 问 + 7 个模型接入动词。常驻（无 `internalGroup`）的是用户每一轮都可能碰到的那些；
+// 33 个动词：10 读 + 15 写 + 1 问 + 7 个模型接入动词。常驻（无 `internalGroup`）的是用户每一轮都可能碰到的那些；
 // 生成 / 时间轴 / 素材 / 维护 / 技能 / 模型 按组延迟披露。
 import { CAPABILITY_CONTRACTS, mcpToolNames } from "./registry";
 import { isPaidBoundaryAlias } from "./paidBoundary";
@@ -12,11 +12,12 @@ import { askVerbs } from "./verbs/askVerbs";
 import { onboardingVerbs } from "./verbs/onboardingVerbs";
 import { assertVerbFieldProvenance } from "./verbs/verbFieldProvenance";
 import { readVerbs } from "./verbs/readVerbs";
+import { takeApartVerbs } from "./verbs/takeApartVerb";
 import { writeVerbs } from "./verbs/writeVerbs";
 
 export const VERB_DECLARATIONS: readonly VerbDeclaration[] = assembleVerbDeclarations({
-  // 模型接入的 7 个动词只投对外 profile，其他 25 个动词投内部面。
-  declarations: [...readVerbs(), ...writeVerbs(), ...askVerbs(), ...onboardingVerbs()],
+  // 模型接入的 7 个动词只投对外 profile，其他 26 个动词投内部面。
+  declarations: [...readVerbs(), ...writeVerbs(), ...takeApartVerbs(), ...askVerbs(), ...onboardingVerbs()],
   contractById: (id) => CAPABILITY_CONTRACTS.find((contract) => contract.id === id),
   isPaidBoundaryName: isPaidBoundaryAlias,
   // 只投对外 profile 的动词，说明书点名的是对外那一侧的名字（`nomi_read` …）。真相源仍是契约本身。

@@ -60,6 +60,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     language: ["model-authored"],
     model: ["model-authored"],
   },
+  take_apart_video: { nodeId: ["from-read:look_at_canvas.id"] },
   save_skill: { dirName: ["model-authored"], skillMarkdown: ["model-authored"] },
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },
   export_video: {
