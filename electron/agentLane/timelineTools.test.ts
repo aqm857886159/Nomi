@@ -256,6 +256,18 @@ describe('转场和文字', () => {
     expect(timeline().transitions ?? []).toEqual([])
   })
 
+  it('字幕单改颜色保留预设，换预设清除旧颜色', async () => {
+    const preset = 'punch-yellow-stroke'
+    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption', preset, color: '#123456' }] })
+    const clipId = changed[0].clipId
+    const look = () => timeline().textClips.find(clip => clip.id === clipId)?.look
+    expect(look()).toEqual({ preset, color: '#123456' })
+    await edit('update_texts', { items: [{ clipId, color: '#abcdef' }] })
+    expect(look()).toEqual({ preset, color: '#abcdef' })
+    await edit('update_texts', { items: [{ clipId, preset: 'soft-glow-nobg' }] })
+    expect(look()).toEqual({ preset: 'soft-glow-nobg' })
+  })
+
   it('加两条字幕：各有各的编号，回执给出来，拿着就能改；只写了高低的，左右还在正中', async () => {
     const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption' }, { text: '完', startFrame: 420, endFrame: 480, style: 'title', y: 0.2 }] })
     expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290', '灯亮了 300-330', '完 420-480'])
