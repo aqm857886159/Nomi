@@ -894,7 +894,7 @@ test('design lab measures orphan lines on sharded Linux, without repo writes', (
   assert.deepEqual(runCommands(orphanLab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'sudo bash scripts/ci-install-lab-fonts.sh',
+    "sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk'",
     'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
   assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)

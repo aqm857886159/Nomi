@@ -85,9 +85,9 @@
 | 步骤 | 平时 | 拖住的次数 | 多等 | 为什么没拦住 |
 |---|---|---|---|---|
 | 拉代码（`actions/checkout`） | 36 秒 | 13 次，最长一次 50 分钟 | 218 分钟 | 重试三次只在 git 报错时才轮到；git 收数据时没有自己的超时，连接死了就一直等 |
-| 装浏览器（`scripts/ci-install-chromium.sh`） | 15 秒 | 58 次，最长一次 15 分钟 | 约 444 分钟 | 下载那半每次限 240 秒；装系统依赖那半只靠 apt 自己的超时。拖在哪一半还没查，这次没改 |
-| 装字体 | 4 秒 | 4 次，最长一次 15 分钟 | 41 分钟 | 已换成 `scripts/ci-install-lab-fonts.sh`，两次合计限 120 秒 |
+| 装浏览器（`scripts/ci-install-chromium.sh`） | 15 秒 | 58 次，最长一次 15 分钟 | 约 444 分钟 | 看过最慢的 10 次，全拖在装系统依赖那半：`azure.archive.ubuntu.com` 掉到每秒 28 到 97 KB，一直有动静，apt 自己的超时管不到 |
+| 装字体 | 4 秒 | 4 次，最长一次 15 分钟 | 41 分钟 | 同一个原因 |
 | 装 Node | 9 秒 | 1 次，10 分钟 | 10 分钟 | 只有一次，不改 |
 | 装 pnpm、上传下载产物、缓存 | 1 到 5 秒 | 0 | 0 | 不用改 |
 
-拉代码用 git 自带的低速开关（[http.lowSpeedLimit / http.lowSpeedTime](https://git-scm.com/docs/git-config)）：连着 60 秒不到 100 KB/s 就报错，checkout 自己的重试接手，不另写重试。每份拉代码的工作流都要带，`scripts/check-quality-gate-workflow.node-test.mjs` 逐份核。
+拉代码用 git 自带的低速开关（[http.lowSpeedLimit / http.lowSpeedTime](https://git-scm.com/docs/git-config)）：连着 60 秒不到 100 KB/s 就报错，checkout 自己的重试接手，不另写重试。装浏览器依赖、装字体、装夜跑沙箱都走 `scripts/ci-apt-install.sh`：先限时只下载，慢了换 Ubuntu 主站接着下，下齐再装。机器就近的镜像不止 azure 一家（2026-12-26 云端那台是 `us-west-2.ec2.archive.ubuntu.com`），所以按「某某.archive.ubuntu.com」认，不点名。每份拉代码的工作流都要带，`scripts/check-quality-gate-workflow.node-test.mjs` 逐份核。
