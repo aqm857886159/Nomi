@@ -62,6 +62,14 @@
     {
       "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
       "symbol": "useCanvasPastePlacement"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "symbol": "resolveAspectUpdates"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/trajectoryLayout.ts",
+      "symbol": "layoutStoryboardNodes"
     }
   ],
   "forbidden_derivations": [],
