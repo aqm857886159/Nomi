@@ -194,7 +194,8 @@ describe('runPlanWithToasts concurrency', () => {
       ['一段写好了，原文改过没替换', { successes: made(1), skipped: [...unmade('text-kept', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 1 段写好了没替换 · 接在后面的 1 个没生成', 'Completed 1 · 1 written but not replaced · 1 connected after that was not generated'],
       ['未取回的结果要确认重发', { successes: [], skipped: unmade('confirmation-required', 1), failures: [] }, 'info',
-        '1 张还没取回结果，已跳过。重发前请在画布上确认。', 'Skipped 1 request with an unretrieved result. Confirm on the canvas before resending.'],
+        i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'zh-CN' }),
+        i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'en' })],
       ['上一次还在跑，接在它后面的没生成', { successes: made(1), skipped: [...unmade('already-running', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 接在后面的 1 个没生成 · 1 张上一次还没结束，这次跳过了。', 'Completed 1 · 1 connected after that was not generated · 1 previous request has not finished and was skipped this time.'],
     ])('%s', async (_name, result, type, zh, en) => {

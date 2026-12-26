@@ -131,7 +131,7 @@ describe("脚本连续算的上限", () => {
     let calls = 0;
     const clock = vi.spyOn(Date, "now").mockImplementation(() => start + (++calls > 4 ? 12_000 : 0));
     const cpuSpy = vi.spyOn(process, "cpuUsage").mockReturnValue({ user: 15_000_000, system: 0 });
-    const worker = new Worker("const end = Date.now() + 250; while (Date.now() < end) {}", { eval: true });
+    const worker = new Worker("require('node:crypto').pbkdf2Sync('seed', 'salt', 80_000, 32, 'sha256')", { eval: true });
     try {
       const result = await sandbox("let n = 0; for (let i = 0; i < 2000000; i++) n++; return n");
       expect(result).toBe(2_000_000);

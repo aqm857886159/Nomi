@@ -694,7 +694,8 @@
         "generating",
         "missing-required",
         "ready",
-        "recoverable"
+        "recoverable",
+        "unretrieved"
       ],
       "reason": "生成范围共用主人给候选行的原因（卡上状态词由入口按它查现有文案）。不能复用分镜行状态 SHOT_ROW_STATUSES：那张表在渲染层（electron/shared 不能反向引用 src），且是分镜行的显示状态（有 anchor-ignored、用 locked 表示定妆），这里是范围判定的原因，只多一个 frozen（定妆）、没有 anchor-ignored；两者在 storyboardRowStatus 里按原因一一映射。",
       "site": "electron/shared/agentCapabilities/generationShotScope.ts::type:ScopeRowReason/type-union"
