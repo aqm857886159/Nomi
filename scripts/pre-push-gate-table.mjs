@@ -47,6 +47,7 @@ export const CI_ONLY = Object.freeze([
       'check:generation-entrances', // 约 85 秒
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
+      'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
       'check:boundaries', // 约 24 秒
       'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
