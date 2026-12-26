@@ -100,7 +100,7 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   if (surface !== 'preview' || !docked) return undefined
   const placeholder = running ? t('timelinePreview.rightCard.askRunning')
     : side === 'clip' ? shot ? t('timelinePreview.rightCard.askShot', { name: shot }) : t('timelinePreview.rightCard.askThisShot')
-      : t(`timelinePreview.rightCard.${side === 'text' ? 'askCaption' : side === 'music' ? 'askMusic' : 'askFilm'}`)
+      : t(side === 'text' ? 'timelinePreview.rightCard.askCaption' : side === 'music' ? 'timelinePreview.rightCard.askMusic' : 'timelinePreview.rightCard.askFilm')
   if (side === 'many') return {
     title: t('timelinePreview.rightCard.many', { count: ids.length }), placeholder,
     close: { label: t('timelinePreview.previewInspector.close'), onClose: () => useWorkbenchStore.getState().setTimelineSelection([]) },

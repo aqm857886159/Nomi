@@ -50,7 +50,7 @@ export const zhTimelinePreview = {
   exportMp4: '导出 MP4',
   exportMp4WithResolution: '导出 MP4 · {{resolution}}',
   exportEmptyReason: '先往时间轴放入至少一段素材',
-  exportCard: { resolution: '清晰度', quality: '质量', small: '小文件', standard: '标准', high: '高质量', start: '导出 {{count}} 条 MP4' },
+  exportCard: { resolution: '清晰度', quality: '质量', small: '小文件', standard: '标准', high: '高质量', start_one: '导出 {{count}} 条 MP4', start_other: '导出 {{count}} 条 MP4' },
   exportComplete: 'MP4 已导出',
   exportCheck: {
     summary: '{{orientation}} {{width}}×{{height}}，{{seconds}} 秒，{{audio}}，{{black}}',
@@ -72,7 +72,7 @@ export const zhTimelinePreview = {
     takes: '版本', takeAgain: '再出一版', takeBusy: '正在出', was: '原来 {{value}}',
   },
   rightCard: {
-    label: '属性和对话', wholeFilm: '整条片子', many: '选中 {{count}} 段', floating: '对话在小窗里', dock: '放回来',
+    label: '属性和对话', wholeFilm: '整条片子', many_one: '选中 {{count}} 段', many_other: '选中 {{count}} 段', floating: '对话在小窗里', dock: '放回来',
     askFilm: '告诉 Nomi 怎么改这条片子', askShot: '告诉 Nomi 怎么改{{name}}', askThisShot: '告诉 Nomi 怎么改这一镜', askCaption: '告诉 Nomi 怎么改这句', askMusic: '告诉 Nomi 怎么改配乐', askRunning: '还想改什么，接着说',
   },
   previewLayout: {
@@ -142,7 +142,7 @@ export const enTimelinePreview = {
   exportMp4: 'Export MP4',
   exportMp4WithResolution: 'Export MP4 · {{resolution}}',
   exportEmptyReason: 'Add at least one clip to the timeline first',
-  exportCard: { resolution: 'Size', quality: 'Quality', small: 'Small', standard: 'Standard', high: 'High', start: 'Export {{count}} MP4s' },
+  exportCard: { resolution: 'Size', quality: 'Quality', small: 'Small', standard: 'Standard', high: 'High', start_one: 'Export {{count}} MP4', start_other: 'Export {{count}} MP4s' },
   exportComplete: 'MP4 exported',
   exportCheck: {
     summary: '{{orientation}} {{width}}×{{height}}, {{seconds}}s, {{audio}}, {{black}}',
@@ -164,7 +164,7 @@ export const enTimelinePreview = {
     takes: 'Takes', takeAgain: 'New take', takeBusy: 'Making it', was: 'Was {{value}}',
   },
   rightCard: {
-    label: 'Details and chat', wholeFilm: 'Whole film', many: '{{count}} clips selected', floating: 'The chat is in its own window', dock: 'Dock here',
+    label: 'Details and chat', wholeFilm: 'Whole film', many_one: '{{count}} clip selected', many_other: '{{count}} clips selected', floating: 'The chat is in its own window', dock: 'Dock here',
     askFilm: 'Tell Nomi what to change', askShot: 'Tell Nomi what to change in {{name}}', askThisShot: 'Tell Nomi what to change here', askCaption: 'Tell Nomi what to change here', askMusic: 'Tell Nomi how to change the music', askRunning: 'Anything else to change?',
   },
   previewLayout: {

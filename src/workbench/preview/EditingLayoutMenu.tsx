@@ -5,10 +5,10 @@ import { WorkbenchButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../de
 import { useShownForm } from '../../ui/app-shell/shell/agentFormStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { editingLayoutNow } from './editingPanelLayoutSlice'
-import { EDITING_PANEL_PRESETS, editingLayoutPreset, type EditingPanelPreset, type EditingPanelVisibility } from './panelLayout'
+import { EDITING_PANEL_PRESETS, editingLayoutPreset, type EditingPanelPreset } from './panelLayout'
 
 // 顶栏「布局」菜单：左右两张卡的开关、几种现成的摆法、恢复默认。
-const PANELS = ['source', 'rightCard'] as const satisfies ReadonlyArray<keyof EditingPanelVisibility>
+const PANELS = [['source', 'timelinePreview.previewLayout.panels.source'], ['rightCard', 'timelinePreview.previewLayout.panels.rightCard']] as const
 
 export default function EditingLayoutMenu(): JSX.Element {
   const { t } = useTranslation()
@@ -20,9 +20,9 @@ export default function EditingLayoutMenu(): JSX.Element {
   const reset = useWorkbenchStore((state) => state.resetEditingPanelLayout)
   const targetLayout = () => useWorkbenchStore.getState().editingPanelHistory.activate()
   const items: WorkbenchMenuNode[] = [
-    { kind: 'group', id: 'panels', label: t('timelinePreview.previewLayout.panelsTitle'), items: PANELS.map((panel) => ({
+    { kind: 'group', id: 'panels', label: t('timelinePreview.previewLayout.panelsTitle'), items: PANELS.map(([panel, label]) => ({
       // 开关能连着点几个，点了不收菜单。
-      kind: 'checkbox', id: panel, closeOnSelect: false, label: t(`timelinePreview.previewLayout.panels.${panel}`), checked: now.visibility[panel], onCheckedChange: () => { targetLayout(); toggle(panel) },
+      kind: 'checkbox', id: panel, closeOnSelect: false, label: t(label), checked: now.visibility[panel], onCheckedChange: () => { targetLayout(); toggle(panel) },
     })) },
     { kind: 'separator', id: 'presets-line' },
     { kind: 'radio', id: 'presets', label: t('timelinePreview.previewLayout.presetsTitle'), value: editingLayoutPreset(now) ?? '', onValueChange: (preset) => { targetLayout(); setPreset(preset as EditingPanelPreset) },
