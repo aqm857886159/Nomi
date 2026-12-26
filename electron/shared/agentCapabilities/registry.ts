@@ -35,6 +35,7 @@ import type { CapabilityContract, CapabilityEffectClass, CapabilityProjectionSur
 type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
 type ContractOnly<Contract extends AnyCapabilityContract> =
   Exclude<keyof Contract, keyof AnyCapabilityContract> extends never ? Contract : never;
+/** @internal 只给测试用 */
 export type ContractOnlyRegistry<Contracts extends readonly AnyCapabilityContract[]> = {
   readonly [Index in keyof Contracts]: Contracts[Index] extends AnyCapabilityContract
     ? ContractOnly<Contracts[Index]>

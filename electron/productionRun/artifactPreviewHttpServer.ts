@@ -99,6 +99,7 @@ export function withAssetPreview(
   }
 }
 
+/** @internal 只给测试用 */
 export function startArtifactPreviewHttpServer(service: PreviewService): Promise<{ port: number; close: () => Promise<void> }> {
   const server = http.createServer((req, res) => {
     void handleArtifactPreviewHttpRequest(req, res, service).then((handled) => {

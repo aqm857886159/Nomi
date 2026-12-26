@@ -92,6 +92,7 @@ export interface HostOnlyTransition {
   readonly reason: string;
 }
 
+/** @internal 只给测试用 */
 export function hostOnlyTransitions(): readonly HostOnlyTransition[] {
   return Object.freeze(PAID_CAPABILITY_CONTRACTS.flatMap((contract) =>
     aliasesOf(contract, "method").map((name) => Object.freeze({

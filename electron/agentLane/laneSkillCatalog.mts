@@ -348,6 +348,7 @@ export function resolveSkillIndexDescription(
   return localized && localized.length > 0 ? localized : record.description;
 }
 
+/** @internal 只给测试用 */
 export function toLaneSkillIndexEntry(record: SkillRecord): LaneSkillIndexEntry {
   return toLaneSkillIndexEntryForLocale(record, getDesktopLocale());
 }

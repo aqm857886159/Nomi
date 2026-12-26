@@ -75,6 +75,7 @@ function digestCanonicalRoot(canonicalRootPath: string): string {
   return crypto.createHash("sha256").update(JSON.stringify(canonicalRootPath)).digest("hex");
 }
 
+/** @internal 只给测试用 */
 export function deriveCanonicalWorkspaceRootIdentity(actualRootPath: string): {
   canonicalRootPath: string;
   canonicalRootDigest: string;

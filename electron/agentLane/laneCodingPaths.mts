@@ -46,6 +46,7 @@ function within(target: string, root: string): boolean {
   return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
 }
 
+/** @internal 只给测试用 */
 export function containPath(absolutePath: string, projectDir: string): string {
   const target = path.resolve(absolutePath);
   if (!within(target, path.resolve(projectDir))) throw new LaneCodingPathError();

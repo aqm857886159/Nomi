@@ -97,6 +97,7 @@ export type DeclaredReferenceProfileKind = {
   [K in ProfileKindName]: (typeof PROFILE_KIND_REFERENCE_CHANNEL)[K] extends 'declared' ? K : never
 }[ProfileKindName]
 
+/** @internal 只给测试用 */
 export const REFERENCE_TASK_KINDS: readonly DeclaredReferenceProfileKind[] = PROFILE_KINDS.filter(
   (kind) => PROFILE_KIND_REFERENCE_CHANNEL[kind] === 'declared',
 ) as readonly DeclaredReferenceProfileKind[]
@@ -260,6 +261,7 @@ export type ModelAccessRequiredProfile = {
   resultProof: (typeof MODEL_ACCESS_RESULT_PROOFS)[number]
 }
 
+/** @internal 只给测试用 */
 export const MODEL_ACCESS_REQUIRED_PROFILES = [
   { id: 'relay-sync-image', requires: { entries: ['relay-model-discovery'], auth: ['bearer'], providers: ['openai-compatible'], taskKinds: ['text_to_image'], lifecycles: ['sync-json'], outputs: ['url'] }, resultProof: 'image-pixels' },
   { id: 'relay-async-video', requires: { entries: ['provider-adapter'], auth: ['bearer'], taskKinds: ['image_to_video'], lifecycles: ['create-poll'], slots: ['first_frame'], outputs: ['async-asset'] }, resultProof: 'video-frame' },

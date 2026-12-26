@@ -609,6 +609,7 @@ export async function updateWorkspaceProject(
   });
 }
 
+/** @internal 只给测试用 */
 export function removeWorkspaceProjectReference(
   projectId: string,
   deps: WorkspaceRepositoryDeps,
@@ -667,6 +668,7 @@ type ResolvedProjectDir = { manifestStamp: string };
 const resolvedProjectDirs = new Map<string, ResolvedProjectDir>();
 /** 找目录时真去读项目文件的次数（测试看它涨没涨；按 fd 读的 fs spy 会恒空，不能拿它数）。 */
 let projectDirManifestReads = 0;
+/** @internal 只给测试用 */
 export function __projectDirManifestReadsForTests(): number {
   return projectDirManifestReads;
 }

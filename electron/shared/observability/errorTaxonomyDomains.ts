@@ -536,6 +536,7 @@ export type ProjectTrashFailureReason = DomainWireCode<'trash'>
 export const PROJECT_TRASH_FAILURE_REASONS = codeKeys(DOMAIN_PROBLEM_CLASSES.trash)
 
 export type GenerationProblemCode = DomainWireCode<'draft'>
+/** @internal 只给测试用 */
 export const GENERATION_PROBLEM_CODE_LIST = codeKeys(DOMAIN_PROBLEM_CLASSES.draft)
 
 export type AdmissionRejectionCode = DomainWireCode<'admission'>
@@ -560,6 +561,7 @@ export const POLICY_CODES: ReadonlySet<PublicToolCode> = new Set<PublicToolCode>
   ...SAFE_CANVAS_READ_CODES, ...MCP_SESSION, ...INTEGRATION_ERROR_CODES, ...MCP_APPROVAL,
   'mcp_connection_unauthenticated', 'legacy_path_forbidden', 'not_ready',
 ])
+/** @internal 只给测试用 */
 export const PUBLIC_ERROR_CODES: readonly PublicToolCode[] = [...codeKeys(DOMAIN_PROBLEM_CLASSES.mcp)].sort()
 
 export const CLOSED_TRAJECTORY_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([

@@ -324,6 +324,7 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
  * 形状对齐 `capabilityCore/dispatcher.ts:557-565` 今天已经在用的那个——不是新发明的，
  * 是把内部路径接到已经做对的那一份上。允许的差异只有一条：MCP 侧回结构化字段（宿主自己
  * 会渲染），模型侧回渲染好的正文（模型只读文本）。
+ * @internal 只给测试用
  */
 export function laneToolFailureToRpc(input: LaneToolFailureShape): Readonly<Record<string, unknown>> {
   const failure = safeLaneFailure(input);

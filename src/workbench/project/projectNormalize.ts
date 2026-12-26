@@ -5,7 +5,7 @@ import { loadCanvas, type UnreadCanvasContent } from '../generationCanvas/store/
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { storedDocuments, unreadDocumentContent } from '../../../electron/shared/document/documentContent'
-import { normalizeWorkbenchDocument } from '../workbenchPersistence'
+import { normalizeWorkbenchDocument } from '../workbenchTypes'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import {
@@ -182,6 +182,7 @@ export function normalizePayloadWithQuarantine(input: unknown, options: { previo
   return result
 }
 
+/** @internal 只给测试用 */
 export function normalizePayload(input: unknown, options: { previous?: unknown } = {}): WorkbenchProjectPayload {
   return normalizePayloadWithQuarantine(input, options).payload
 }

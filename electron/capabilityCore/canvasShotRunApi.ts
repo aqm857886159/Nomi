@@ -159,6 +159,7 @@ export function readCanvasProjectIdentity(
 
 /** 回执现读现算哈希的次数（只有没带哈希的旧调用方会走到；测试看它涨没涨，按 fd 读的 fs spy 会恒空）。 */
 let receiptArtifactRereads = 0;
+/** @internal 只给测试用 */
 export function __canvasReceiptArtifactRereadsForTests(): number {
   return receiptArtifactRereads;
 }

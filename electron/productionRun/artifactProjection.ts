@@ -294,6 +294,7 @@ export function verifyArtifactPreviewHandle(args: {
 /**
  * 为一张画布素材（项目相对路径，无 run/artifact）铸一个短 TTL 签名 URL，指向已在跑的 /production-preview 端点。
  * HTTP server 未起（无 origin）→ 返回 null，调用方回退 nomi-local://。路径越界/供应商 URL 在此即拒（不放宽）。
+ * @internal 只给测试用
  */
 export function mintAssetPreviewUrl(args: {
   projectId: string

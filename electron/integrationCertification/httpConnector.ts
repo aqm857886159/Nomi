@@ -87,6 +87,7 @@ function localAiAuthHeader(input: HttpLocalRuntimeProbeInput): LocalAiExternalPr
   return undefined;
 }
 
+/** @internal 只给测试用 */
 export function buildHttpDiscoveryRequests(input: {
   baseUrl: string;
   providerKind: "openai-compatible" | "openai-responses" | "anthropic";
@@ -99,6 +100,7 @@ export function buildHttpDiscoveryRequests(input: {
   return buildModelListRequests(input);
 }
 
+/** @internal 只给测试用 */
 export function buildHttpProductionRequest(input: Parameters<typeof buildHttpRequest>[0]): BuiltRequest {
   return buildHttpRequest(input);
 }

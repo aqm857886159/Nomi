@@ -23,6 +23,7 @@ const INTERNAL_SHAPES: readonly RegExp[] = [
   /\[nomi-classified:/,
 ]
 
+/** @internal 只给测试用 */
 export function leaksInternals(text: string): boolean {
   return INTERNAL_SHAPES.some((shape) => shape.test(text))
 }

@@ -163,6 +163,7 @@ export type AskUserHostReason = z.infer<typeof askUserHostReasonSchema>;
  *   ③ 同一字段被拒 3 次后的熔断    → `question` + `options` + `askReason`。
  * 模型**填不出** `missingParam` / `askReason`，所以它们不在 `askUserInputSchema` 里——
  * 让模型能自己声称「这是第 3 次了」就是给它一个伪造理由的字段。
+ * @internal 只给测试用
  */
 export const askUserPendingArgsSchema = z.object({
   questions: z.array(askUserQuestionSchema).optional(),

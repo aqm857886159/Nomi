@@ -148,6 +148,7 @@ export async function listAllProjects(): Promise<Array<{ id: string; name: strin
   return (await listProjects()).map((project) => ({ id: project.id, name: project.name, updatedAt: project.updatedAt }))
 }
 
+/** @internal 只给测试用 */
 export function createNamedProject(name?: string): { id: string; name: string } {
   const record = createProject(name ? { name } : {})
   return { id: record.id, name: record.name }

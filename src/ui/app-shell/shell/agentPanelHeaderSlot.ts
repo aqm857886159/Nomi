@@ -58,6 +58,7 @@ export function markDockDragHintSeen(): void {
   }
 }
 
+/** @internal 只给测试用 */
 export function resetDockDragHintFallbackForTest(): void {
   dockDragHintSeenFallback = false
 }

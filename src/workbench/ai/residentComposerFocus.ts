@@ -22,6 +22,7 @@ export const useResidentComposerFocusStore = create<ResidentComposerFocusState>(
 /**
  * 寿命：`request` 是 project——它是「这个项目的面板该拿焦点」；切到别的项目后还没取走的请求不该落到新项目的面板上。
  * 切项目 / 关项目时清回 null。（序号是模块内计数器，不是 store 字段。）
+ * @internal 只给测试用
  */
 export const residentComposerFocusStoreLifetime = declareStoreLifetime({
   store: 'useResidentComposerFocusStore',

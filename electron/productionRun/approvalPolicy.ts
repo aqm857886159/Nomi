@@ -48,6 +48,7 @@ function minimumCeiling(values: readonly (number | null)[]): number | null {
   return ceilings.length > 0 ? Math.min(...ceilings) : null;
 }
 
+/** @internal 只给测试用 */
 export function intersectAutomationPolicies(
   policies: readonly EffectiveAutomationPolicy[],
 ): EffectiveAutomationPolicy {
