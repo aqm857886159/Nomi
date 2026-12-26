@@ -37,6 +37,10 @@ export function resolveShotArchetypeMode(
   return { archetype, mode }
 }
 
+export function keyframePromptId(shotKey: string): string {
+  return `keyframe:${shotKey}`
+}
+
 type KeyframeModelTarget = Pick<NonNullable<PlanShot['keyframe']>, 'modelKey' | 'modelVendor' | 'modeId'>
 
 /** Resolve the image prerequisite independently of the video's model. */

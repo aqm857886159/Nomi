@@ -28,7 +28,7 @@ import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
 import { appendBinding, assertKeyframeReferenceBindings } from './shotRow/shotReferenceSlots'
-import { keyframeNodeModel, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRow/shotRowModel'
+import { keyframeNodeModel, keyframePromptId, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRow/shotRowModel'
 import { referenceSlotAccept } from '../../generationCanvas/nodes/controls/archetypeMeta'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
@@ -488,6 +488,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         getSnapshot: () => planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)?.prompt ?? '',
       },
       keyframePromptSource: {
+        id: keyframePromptId(shotKey),
         subscribe: planSource.subscribe,
         getSnapshot: () => planSource.getSnapshot()?.shots.find(candidate => stableShotId(candidate) === shotKey)?.keyframe?.prompt ?? '',
       },

@@ -26,7 +26,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
+import { keyframePromptId, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
@@ -439,7 +439,14 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             />
             <ReferenceNamesContext.Provider value={keyframeNames}>
               <PromptEditor
-                owner={{ ...(props.keyframePromptSource ?? { subscribe: () => () => {}, getSnapshot: () => keyframe.prompt ?? '' }), write: updateKeyframePrompt }}
+                owner={{
+                  ...(props.keyframePromptSource ?? {
+                    id: keyframePromptId(stableShotId(shot)),
+                    subscribe: () => () => {},
+                    getSnapshot: () => keyframe.prompt ?? '',
+                  }),
+                  write: updateKeyframePrompt,
+                }}
                 ariaLabel={t('storyboardEditor.keyframePromptAria', { index: shot.index })}
                 placeholder={t('storyboardEditor.keyframePromptPlaceholder')}
                 className="px-2 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px]"
