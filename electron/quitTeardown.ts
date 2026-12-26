@@ -233,14 +233,17 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
 
   // Electron may ignore app.quit() inside the will-quit dispatch it just prevented (V-1125).
   // The owner always ends the GUI process once, including when the deadline wins.
-  const finish = (outcome: "completed" | "step-timeout" | "deadline"): void => {
+  // Only the owner deadline can finish without a result from the drains.
+  const finish = (drains?: { timedOut: boolean }): void => {
     if (finished) return;
     stop();
-    if (outcome !== "completed") {
+    if (!drains || drains.timedOut) {
       if (unattended) report(onError, "critical-exit-timeout", { reason: unattended.reason, timeoutMs: unattended.timeoutMs });
       else report(onError, "quit-timeout", { timeoutMs: ownerTimeoutMs });
     }
-    const reason = unattended ? unattended.reason + (outcome === "deadline" ? "-deadline" : "") : outcome;
+    const reason = unattended
+      ? unattended.reason + (drains ? "" : "-deadline")
+      : !drains ? "deadline" : drains.timedOut ? "step-timeout" : "completed";
     const code = unattended ? 0 : requestedExitCode ?? 0;
     onReceipt?.("quit-exit", { reason, code, ms: Date.now() - teardownStartedAt });
     if (relaunchAfterExit) app.relaunch?.();
@@ -251,7 +254,7 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
     if (deadlineAt <= at) return;
     deadlineAt = at;
     if (deadlineTimer) clearTimeout(deadlineTimer);
-    deadlineTimer = setTimeout(() => finish("deadline"), Math.max(0, at - Date.now()));
+    deadlineTimer = setTimeout(finish, Math.max(0, at - Date.now()));
   };
 
   const drain = (entry: QuitDrain) => runDrain(entry, deadlineAt - Date.now(), onError, onReceipt);
@@ -267,7 +270,7 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
     }
     // An unattended request can arrive during any step. Join it even after an earlier timeout.
     if (unattended && (await unattended.pending).some(Boolean)) timedOut = true;
-    finish(timedOut ? "step-timeout" : "completed");
+    finish({ timedOut });
   };
 
   app.on("before-quit", () => {

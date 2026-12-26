@@ -52,12 +52,15 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
   const webContents = windows[0]!;
   const errors: string[] = [];
   const onError = (stage: string) => { errors.push(stage); };
+  let recordExit!: () => void;
+  const exitReceipt = new Promise<void>((resolve) => { recordExit = resolve; });
   installQuitTeardown(app, {
     disposeBackgroundLifecycle: vi.fn(),
     stopDesktopCapabilityCore: vi.fn(),
     disposeDesktopLaneIpc: vi.fn(async () => undefined),
     abortAllActiveExports: vi.fn(() => 0),
     onError,
+    onReceipt: (event) => { if (event === "quit-exit") recordExit(); },
     systemSession: { platform: options.platform ?? "win32", powerMonitor: () => ({ on: vi.fn() }) },
   });
   installShutdownProjectFlush({ windows: () => windows, onResponse: (listener) => { responseListeners.push(listener); }, onError });
@@ -66,9 +69,7 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
   const unbind = bindShutdownProjectFlush();
   const settle = async () => {
     try {
-      if (windows.some(({ send }) => send.mock.calls.length) && !app.exit.mock.calls.length) {
-        await vi.waitFor(() => expect(app.exit).toHaveBeenCalled(), { timeout: 1500 });
-      }
+      if (windows.some(({ send }) => send.mock.calls.length)) await exitReceipt;
       await Promise.all(replies);
     } finally {
       unbind?.();
