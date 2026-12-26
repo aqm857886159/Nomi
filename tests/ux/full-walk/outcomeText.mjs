@@ -95,6 +95,8 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.observability.error.nodeInFlight.reason',
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',
   'generationCommon.spend.resend.unknown',
+  // 沿用 2026-11-03 拍板：只说动作事实与「可能再扣一次钱」，不写「免费」。
+  'generationCommon.spend.resend.unretrieved',
   'generationCommon.spend.resend.waiting',
   // 协调 2026-12-24 登记；依据用户 11-03 定的「结果不明的扣费提示保留原句、按键精确放行」和 11-15 定的「不断言实扣」。
   'onboardingProviders.customCall.testCancelled',

@@ -1016,8 +1016,14 @@
       "archetypePath": "electron/shared/videoCapabilities/minimaxH3Metaso.ts",
       "official": [{"url": "https://metaso.cn/minimax-h3/api-docs/llms.txt", "checkedAt": "2026-12-15"}],
       "evidence": {"static": "passed", "loopback": "passed", "failureMatrix": "passed", "mcpDryRun": "passed"},
-      "live": {"status": "blocked", "blocker": "Metaso PR2 free-rehearsal passed via local HTTP loopback and contract tests without API keys; single-clip real verification (27.28 credits cap) is scheduled for coordinator phase 2."},
-      "status": "simulated"
+      "live": {
+        "status": "live-certified",
+        "productionReceipt": "Metaso MiniMax-H3 real paid run completed on 2026-12-25; generated video artifact (.mp4, 1,769,680 bytes, 480x832, 5.17s, sha256 prefix 6d9acf93e291) was returned and persisted without private-address errors when referencing Metaso-generated images.",
+        "managedArtifact": "Persisted as a managed local .mp4 artifact (1,769,680 bytes, 480x832, 5.17s, sha256 prefix 6d9acf93e291) verified offline.",
+        "freshProcessReadback": "A fresh offline Nomi process with no credentials read back the project with canvas 15/15 and timeline 57.03s intact.",
+        "accountDelta": "Paid credit charge matched the estimate for the run; exact provider receipt id is not committed to the repository."
+      },
+      "status": "live-certified"
     },
     {
       "id": "metaso/minimax-h3-regeneration/video",
@@ -1046,8 +1052,14 @@
       "archetypePath": "electron/shared/modelArchetypes/metasoImage.ts",
       "official": [{"url": "https://metaso.cn/minimax-h3/api-docs/llms.txt", "checkedAt": "2026-12-15"}],
       "evidence": {"static": "passed", "loopback": "passed", "failureMatrix": "passed", "mcpDryRun": "passed"},
-      "live": {"status": "blocked", "blocker": "Metaso PR2 free-rehearsal passed via local HTTP loopback and contract tests without API keys; live image generation verification is scheduled separately."},
-      "status": "simulated"
+      "live": {
+        "status": "live-certified",
+        "productionReceipt": "Metaso MiniMax-H3-Image real paid run completed on 2026-12-25 after declaring idempotencyShape=uuid (RFC 9562 v5); generated image artifact (.jpg, 298,896 bytes, 768x1376, sha256 prefix 969cd50cc39d) was returned without invalid-request-id errors.",
+        "managedArtifact": "Persisted as a managed local .jpg artifact (298,896 bytes, 768x1376, sha256 prefix 969cd50cc39d) verified offline.",
+        "freshProcessReadback": "A fresh offline Nomi process with no credentials read back the project with canvas 15/15 and timeline 57.03s intact.",
+        "accountDelta": "Paid credit charge matched the estimate for the run; exact provider receipt id is not committed to the repository."
+      },
+      "status": "live-certified"
     }
   ]
 }

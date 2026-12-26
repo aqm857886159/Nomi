@@ -64,6 +64,8 @@ export type ArrangeStoryboardToTimelineOptions = {
   nodeIds?: readonly string[]
   /** Exact creative design selected by the user-facing timeline entry point. */
   storyboardDesignId?: string
+  /** Active canvas page id; defaults to current workbench activeCategoryId (non-shot pages fall back to 'shots'). */
+  categoryId?: string
 }
 
 /**
@@ -75,9 +77,11 @@ export async function arrangeStoryboardToTimeline(
   options: ArrangeStoryboardToTimelineOptions = {},
 ): Promise<SendStoryboardToTimelineResult> {
   const canvasState = useGenerationCanvasStore.getState()
+  const activeCategoryId = options.categoryId ?? useWorkbenchStore.getState().activeCategoryId
   const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
     nodeIds: options.nodeIds,
     storyboardDesignId: options.storyboardDesignId,
+    categoryId: activeCategoryId,
   })
   if (scopeError) {
     const outcome: BatchAdoptionResult = { status: 'nothing_to_adopt', skipped: [], total: 0 }
