@@ -11,7 +11,7 @@ type QuitEvent = { preventDefault: () => void };
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(), quitHandler: undefined as undefined | ((event: QuitEvent) => void),
   guard: vi.fn(), quit: vi.fn(), cancel: vi.fn(), cancelOwner: vi.fn(), cancelAll: vi.fn(),
-  runCandidate: vi.fn(), cancelCandidate: vi.fn(), failCandidateEnvelope: vi.fn(),
+  traceCompleted: vi.fn(), runCandidate: vi.fn(), cancelCandidate: vi.fn(), failCandidateEnvelope: vi.fn(),
 }));
 vi.mock("electron", () => ({
   ipcMain: { handle: (name: string, fn: Handler) => mocks.handlers.set(name, fn) },
@@ -22,11 +22,13 @@ vi.mock("../submissionLedger", () => ({ runTaskWithIdempotency: (_payload: unkno
 vi.mock("../catalog/antigravityImageOperation", () => ({ antigravityImageJobs: {
   cancel: mocks.cancel, cancelOwner: mocks.cancelOwner, cancelAll: mocks.cancelAll,
 } }));
+vi.mock("../events/vendorCallTrace", () => ({ traceVendorCompleted: mocks.traceCompleted }));
 vi.mock("./comfyCandidateTest", () => ({
   runComfyCandidateTest: mocks.runCandidate,
   cancelComfyCandidateTest: mocks.cancelCandidate,
   failComfyCandidateEnvelope: mocks.failCandidateEnvelope,
 }));
+import { VendorRequestError } from "../shared/vendorFailure";
 import { registerTaskIpcHandlers } from "./taskIpcHandlers";
 import { installQuitTeardown, resetQuitTeardownForTests } from "../quitTeardown";
 
@@ -81,6 +83,21 @@ describe("task IPC local operation lifecycle", () => {
       expect(() => call("canvas-submit", owner, { ...payload, scopeSnapshot: "snapshot", scopeStamp: invalid })).toThrow("invalid");
     }
     expect(submitCanvasShot).toHaveBeenCalledTimes(2);
+  });
+  it("takes only the declared outputs for an approved shot, and records a refused send against that shot", async () => {
+    const submitCanvasShot = vi.fn();
+    registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ submitCanvasShot }) as never);
+    const owner = sender(31);
+    const shot = { projectId: "project-a", nodeId: "node-1", runRecordId: "run-1" };
+    const fill = { request: 0, values: {} };
+    await call("canvas-submit", owner, { ...shot, fill });
+    expect(submitCanvasShot).toHaveBeenLastCalledWith(expect.objectContaining({ ...shot, fill }));
+    const request = { kind: "text_to_image", prompt: "boat", extras: { projectId: shot.projectId, nodeId: shot.nodeId } };
+    expect(() => call("canvas-submit", owner, { ...shot, fill, vendor: "acme", request })).toThrow("invalid");
+    expect(submitCanvasShot).toHaveBeenCalledTimes(1);
+    submitCanvasShot.mockRejectedValueOnce(new VendorRequestError("refused", { vendorKey: "acme", method: "POST", url: "https://provider.invalid", upstreamMsg: "", category: "auth", httpStatus: 401, retryable: false }));
+    await expect(call("canvas-submit", owner, { ...shot, fill })).rejects.toThrow();
+    expect(mocks.traceCompleted).toHaveBeenCalledExactlyOnceWith("project-a", expect.objectContaining({ nodeId: "node-1", status: "failed" }));
   });
   it("forwards a boolean transient flag from canvas-poll to the shot owner", async () => {
     const pollCanvasShot = vi.fn();

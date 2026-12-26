@@ -375,6 +375,8 @@ export type GenerationCostContext = {
   etaStats?: readonly GenerationEtaBucket[]
 }
 
+/** 耗时只是参考：过了这么久还没回话就先出卡（按没有历史估），不让点「生成」的人对着没反应的按钮等。 */
+const ETA_STATS_WAIT_MS = 1_000
 const etaStatsCache = new Map<string, { readAt: number; stats: readonly GenerationEtaBucket[] }>()
 const COLD_START_SECONDS: Record<Exclude<GenerationCostKind, 'text' | 'mixed'>, readonly [number, number]> = {
   image: [30, 180],
@@ -386,7 +388,7 @@ const COLD_START_SECONDS: Record<Exclude<GenerationCostKind, 'text' | 'mixed'>, 
 /**
  * 付费确认卡要的历史耗时：发卡之前异步取好，塞进 context.etaStats，卡出现时数字已经在上面（不先出卡再跳数）。
  * 以前是在下面 historicalEta 里同步问主进程（sendSync）：生成结果落地时主进程正忙，点「生成」的那一下渲染层就跟着冻住。
- * 取不到（通道被拒）照旧当没有历史、给冷启动估计，且不记缓存；回了但没有 stats（ok:false、没有桥）记成空历史——和同步版逐项相同。
+ * 取不到（通道被拒、没回话）照旧当没有历史、给冷启动估计，且不记缓存；回了但没有 stats（ok:false、没有桥）记成空历史——和同步版逐项相同。
  */
 export async function withGenerationEtaStats(context: GenerationCostContext): Promise<GenerationCostContext> {
   const projectId = context.projectId
@@ -397,7 +399,10 @@ export async function withGenerationEtaStats(context: GenerationCostContext): Pr
   try {
     const readEtaStats = getDesktopBridge()?.events?.generationEtaStats
     if (readEtaStats) {
-      const reply = await readEtaStats(projectId)
+      const reply = await Promise.race([
+        readEtaStats(projectId),
+        new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), ETA_STATS_WAIT_MS) }),
+      ])
       if (Array.isArray(reply?.stats)) {
         stats = reply.stats as GenerationEtaBucket[]
         etaStatsCache.set(projectId, { readAt: Date.now(), stats })

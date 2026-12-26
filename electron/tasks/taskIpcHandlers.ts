@@ -94,7 +94,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     if (raw.fill !== undefined) {
       if (raw.request !== undefined) throw new Error("canvas generation request is invalid");
       const fill = approvedFillSchema.parse(raw.fill);
-      return runTaskIpcGuard({}, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({ ...origin, fill })));
+      return runTaskIpcGuard({ request: { extras: { projectId, nodeId } } }, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).submitCanvasShot({ ...origin, fill })));
     }
     const vendor = str(raw.vendor);
     const request = sendableRequestSchema.safeParse(raw.request).data;

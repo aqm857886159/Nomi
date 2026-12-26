@@ -36,6 +36,8 @@ export const awaitedFrameToken = (nodeId: string): string => `${ASSET_PLACEHOLDE
 export const awaitedFrameOf = (videoUrl: string): string | null =>
   videoUrl.startsWith(ASSET_PLACEHOLDER) && videoUrl.endsWith('.mp4') ? `${videoUrl.slice(0, -'.mp4'.length)}.last-frame.png` : null
 export const awaitedWordsToken = (nodeId: string): string => `⟦nomi-words:${slug(nodeId)}⟧`
+/** 给人看的那一行：还没写出来的字显示成省略号，占位符不给创作者看。 */
+export const withoutAwaitedWords = (text: string): string => text.replace(new RegExp(WORDS_PLACEHOLDER, 'g'), '…')
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
