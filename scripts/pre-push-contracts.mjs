@@ -276,8 +276,8 @@ export function touchesImplementation(name, files) {
 
 /**
  * 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。
- * Windows 上不选相关单测：那里有一批测试本来就跑不过（建不了符号链接、路径分隔符），每次推都红，
- * 2026-12-25 到 26 九条分支因此一条都推不上来，只能打包给 Mac 代推。没选 = 没跑，不当通过；CI 对每次改动照跑全部测试。
+ * Windows 上不选相关单测：2026-12-26 实测两路单独跑完要 293 和 332 秒，上限是 75 秒，改动一大就必定超时、推不上去；
+ * 另有一批测试在那里建不了符号链接。没选 = 没跑，不当通过；CI 对每次改动照跑全部测试。
  */
 export function selectGates(files, platform = process.platform) {
   const related = platform === 'win32' ? [] : [RELATED_TESTS_GATE.name]
