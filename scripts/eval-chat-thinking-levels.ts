@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AssistantMessage } from '@earendil-works/pi-ai';
 import { nomiModelConfigFor } from '../electron/ai/vendorModelConnection';
 import { readCatalog } from '../electron/catalog/catalogStore';
 import type { Model } from '../electron/catalog/types';
+import type { LaneThinkingLevel } from '../electron/shared/agentLane/laneContracts';
+import { projectSingleShotResponse } from '../electron/shared/agentLane/laneProjection';
 import {
   UPSTREAM_TEXT_MODEL_FACTS,
   type ActiveThinkingLevel,
@@ -158,13 +161,96 @@ export function extractWireThinkingSignal(
   return { token: null, includeThoughts: null };
 }
 
-/** 按单价与输出上限估算单次请求最坏费用（USD），供付费预检在出网前硬停。 */
+const ENV_SECRET_NAME_RE = /(?:API_?KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i;
+const KEY_PREFIX_RE = /\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{4,}|AIza[0-9A-Za-z_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|gsk_[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16})\b/g;
+const BEARER_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}/gi;
+const AUTH_KV_RE = /\b((?:api[_-]?key|x-api-key|authorization|access[_-]?token|secret[_-]?key|token)\s*[:=]\s*)(["']?)([^\s"',;}{]+)\2/gi;
+
+function collectEnvSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
+  const secrets: string[] = [];
+  for (const [name, value] of Object.entries(env)) {
+    if (!value) continue;
+    const trimmed = value.trim();
+    if (trimmed.length < 6) continue;
+    if (ENV_SECRET_NAME_RE.test(name)) secrets.push(trimmed);
+  }
+  return secrets;
+}
+
+function looksLikeSecretToken(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (/^sk[-_]/i.test(trimmed) || /^bearer\s+/i.test(trimmed)) return true;
+  KEY_PREFIX_RE.lastIndex = 0;
+  if (KEY_PREFIX_RE.test(trimmed)) {
+    KEY_PREFIX_RE.lastIndex = 0;
+    return true;
+  }
+  KEY_PREFIX_RE.lastIndex = 0;
+  return trimmed.length >= 24 && !/\s/.test(trimmed) && /[A-Za-z]/.test(trimmed) && /\d/.test(trimmed);
+}
+
+/** 统一脱敏所有错误 / stderr / 参数校验输出中的密钥、Bearer token 与环境变量凭据。 */
+export function redactSecrets(
+  input: string,
+  options?: { extraSecrets?: readonly (string | undefined)[]; env?: NodeJS.ProcessEnv },
+): string {
+  let out = input;
+  const literals = new Set<string>();
+  for (const item of options?.extraSecrets ?? []) {
+    const trimmed = item?.trim();
+    if (trimmed && trimmed.length >= 4 && trimmed !== 'local-fixture') literals.add(trimmed);
+  }
+  for (const item of collectEnvSecrets(options?.env)) {
+    if (item && item.length >= 6 && item !== 'local-fixture') literals.add(item);
+  }
+  for (const secret of [...literals].sort((a, b) => b.length - a.length)) {
+    out = out.split(secret).join('[REDACTED]');
+  }
+  out = out.replace(BEARER_RE, '$1[REDACTED]');
+  out = out.replace(AUTH_KV_RE, '$1[REDACTED]');
+  out = out.replace(KEY_PREFIX_RE, '[REDACTED]');
+  return out;
+}
+
+export function formatProbeError(error: unknown, extraSecrets: readonly (string | undefined)[] = []): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return redactSecrets(raw, { extraSecrets });
+}
+
+function sanitizeArgForError(value: string | undefined): string {
+  if (value === undefined) return 'undefined';
+  if (looksLikeSecretToken(value)) return '[REDACTED]';
+  return redactSecrets(value);
+}
+
+function hasValidPricing(pricing: Model['tokenPricing'] | undefined): pricing is NonNullable<Model['tokenPricing']> {
+  return (
+    Boolean(pricing)
+    && typeof pricing!.inputPerMTokUsd === 'number'
+    && Number.isFinite(pricing!.inputPerMTokUsd)
+    && pricing!.inputPerMTokUsd >= 0
+    && typeof pricing!.outputPerMTokUsd === 'number'
+    && Number.isFinite(pricing!.outputPerMTokUsd)
+    && pricing!.outputPerMTokUsd >= 0
+  );
+}
+
+/** 按单价与输出上限估算单次请求最坏费用（USD），缺价目直接 fail-closed 抛错，绝不回退 $0。 */
 export function estimateMaxCallCostUsd(
   pricing: Model['tokenPricing'] | undefined,
   maxOutputTokens: number,
   estimatedInputTokens = ESTIMATED_PROMPT_INPUT_TOKENS,
 ): number {
-  if (!pricing) return 0;
+  if (!hasValidPricing(pricing)) {
+    throw new Error('pricing_missing: model lacks valid tokenPricing (fail-closed; refusing $0 fallback)');
+  }
+  if (!Number.isFinite(maxOutputTokens) || maxOutputTokens <= 0) {
+    throw new Error(`Invalid maxOutputTokens: ${String(maxOutputTokens)}`);
+  }
+  if (!Number.isFinite(estimatedInputTokens) || estimatedInputTokens < 0) {
+    throw new Error(`Invalid estimatedInputTokens: ${String(estimatedInputTokens)}`);
+  }
   return (pricing.inputPerMTokUsd * estimatedInputTokens + pricing.outputPerMTokUsd * maxOutputTokens) / 1_000_000;
 }
 
@@ -172,9 +258,20 @@ function estimateActualCostUsd(
   pricing: Model['tokenPricing'] | undefined,
   inputTokens: number,
   outputTokens: number,
+  cacheReadTokens = 0,
+  cacheWriteTokens = 0,
 ): number {
-  if (!pricing) return 0;
-  return (pricing.inputPerMTokUsd * inputTokens + pricing.outputPerMTokUsd * outputTokens) / 1_000_000;
+  if (!hasValidPricing(pricing)) {
+    throw new Error('pricing_missing: cannot compute actual cost without valid tokenPricing');
+  }
+  const cacheReadPrice = pricing.cacheReadPerMTokUsd ?? pricing.inputPerMTokUsd;
+  const cacheWritePrice = pricing.cacheWritePerMTokUsd ?? pricing.inputPerMTokUsd;
+  return (
+    pricing.inputPerMTokUsd * inputTokens
+    + cacheReadPrice * cacheReadTokens
+    + cacheWritePrice * cacheWriteTokens
+    + pricing.outputPerMTokUsd * outputTokens
+  ) / 1_000_000;
 }
 
 function expectedPathFor(protocol: TextModelProtocol, modelId: string): string {
@@ -213,6 +310,75 @@ function safeTokenCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+/** 从 `LaneMetric`（`{ state: 'known', value: number } | ...`）解包数值；非 known 一律返回 null。 */
+export function unwrapLaneMetric(metric: unknown): number | null {
+  if (!metric || typeof metric !== 'object') return null;
+  const record = metric as { state?: unknown; value?: unknown };
+  if (record.state !== 'known') return null;
+  return safeTokenCount(record.value);
+}
+
+/**
+ * 结算单格用量与费用：
+ * - 未出网（requestCount === 0）→ $0；
+ * - 已出网但上游省略或未报全 usage（含 pi-ai 初始全 0）→ 强制按 worstCaseUsd 记账（绝不记 $0）；
+ * - 上游报全正输入与正输出 → 按价目据实计费。
+ */
+export function resolveCellUsageAndCost(params: {
+  usage:
+    | {
+        inputTokens?: unknown;
+        outputTokens?: unknown;
+        cacheReadTokens?: unknown;
+        cacheWriteTokens?: unknown;
+        reasoningTokens?: unknown;
+      }
+    | null
+    | undefined;
+  pricing: Model['tokenPricing'] | undefined;
+  worstCaseUsd: number;
+  requestCount: number;
+}): {
+  inputTokens: number | null;
+  outputTokens: number | null;
+  reasoningTokens: number | null;
+  estimatedCostUsd: number;
+  usageOmitted: boolean;
+} {
+  const reasoningTokens = unwrapLaneMetric(params.usage?.reasoningTokens);
+  if (params.requestCount === 0) {
+    return {
+      inputTokens: null,
+      outputTokens: null,
+      reasoningTokens,
+      estimatedCostUsd: 0,
+      usageOmitted: false,
+    };
+  }
+  const rawInput = safeTokenCount(params.usage?.inputTokens);
+  const rawOutput = safeTokenCount(params.usage?.outputTokens);
+  const rawCacheRead = safeTokenCount(params.usage?.cacheReadTokens) ?? 0;
+  const rawCacheWrite = safeTokenCount(params.usage?.cacheWriteTokens) ?? 0;
+  const totalInput = (rawInput ?? 0) + rawCacheRead + rawCacheWrite;
+  const usageReported = rawInput !== null && rawOutput !== null && totalInput > 0 && rawOutput > 0;
+  if (!usageReported) {
+    return {
+      inputTokens: totalInput > 0 ? rawInput : null,
+      outputTokens: rawOutput !== null && rawOutput > 0 ? rawOutput : null,
+      reasoningTokens,
+      estimatedCostUsd: params.worstCaseUsd,
+      usageOmitted: true,
+    };
+  }
+  return {
+    inputTokens: rawInput,
+    outputTokens: rawOutput,
+    reasoningTokens,
+    estimatedCostUsd: estimateActualCostUsd(params.pricing, rawInput, rawOutput, rawCacheRead, rawCacheWrite),
+    usageOmitted: false,
+  };
+}
+
 async function probeCell(params: {
   modelKey: UpstreamTextModelKey;
   fact: UpstreamTextModelFact;
@@ -223,9 +389,22 @@ async function probeCell(params: {
   projectDir: string;
   origin: string;
   maxOutputTokens: number;
-  remainingBudgetUsd: number;
+  spentUsd: number;
+  maxBudgetUsd: number;
+  pricing: Model['tokenPricing'] | undefined;
+  worstCaseUsd: number;
 }): Promise<ProbeCellResult> {
-  const { openLane } = await import('../electron/agentLane/laneHost.mjs');
+  const [
+    { Agent },
+    { createModels, getSupportedThinkingLevels },
+    { createNomiProvider },
+    { createLaneStreamFn, LANE_STREAM_WATCHDOG },
+  ] = await Promise.all([
+    import('@earendil-works/pi-agent-core'),
+    import('@earendil-works/pi-ai'),
+    import('../electron/agentLane/laneModelProvider.mjs'),
+    import('../electron/agentLane/laneProviderGuard.mjs'),
+  ]);
   const catalog = readCatalog();
   const vendor = catalog.vendors.find((item) => item.key === 'apimart');
   const row = catalog.models.find((item) => item.vendorKey === 'apimart' && item.kind === 'text' && item.modelKey === params.modelKey);
@@ -236,15 +415,15 @@ async function probeCell(params: {
     reasoning: params.fact.reasoning,
     ...(params.fact.thinkingLevelMap ? { thinkingLevelMap: params.fact.thinkingLevelMap } : {}),
   };
-  const candidateRow: Model = { ...row, meta: candidateMeta };
+  const candidateRow: Model = { ...row, tokenPricing: params.pricing, meta: candidateMeta };
   const targetVendor = params.tier === 'mock' ? { ...vendor, baseUrlHint: params.origin } : vendor;
   const config = nomiModelConfigFor(targetVendor, candidateRow, params.credential);
   const protocol = config.kind;
   const expectedPath = expectedPathFor(protocol, config.modelId);
   const expectedToken = expectedWireThinkingToken(protocol, params.fact, params.level);
 
-  const worstCaseUsd = estimateMaxCallCostUsd(row.tokenPricing, params.maxOutputTokens);
-  if (params.tier === 'single' && worstCaseUsd > params.remainingBudgetUsd) {
+  const projectedUsd = params.spentUsd + params.worstCaseUsd;
+  if (projectedUsd > params.maxBudgetUsd) {
     return {
       modelKey: params.modelKey,
       slot: params.slot,
@@ -264,7 +443,7 @@ async function probeCell(params: {
       assistantReplyNonEmpty: false,
       latencyMs: 0,
       turnSucceeded: false,
-      error: `budget_exceeded: worst-case $${worstCaseUsd.toFixed(4)} > remaining $${params.remainingBudgetUsd.toFixed(4)}`,
+      error: `budget_exceeded: projected $${projectedUsd.toFixed(6)} (spent $${params.spentUsd.toFixed(6)} + worst-case $${params.worstCaseUsd.toFixed(6)}) > cap $${params.maxBudgetUsd.toFixed(6)}`,
     };
   }
 
@@ -282,7 +461,10 @@ async function probeCell(params: {
     const parsedUrl = new URL(request.url);
     observedPath = parsedUrl.pathname;
     if (request.method !== 'POST' || parsedUrl.origin !== params.origin || observedPath !== expectedPath) {
-      wireError = `Unexpected destination ${request.method} ${parsedUrl.origin}${observedPath} (expected POST ${params.origin}${expectedPath})`;
+      wireError = redactSecrets(
+        `Unexpected destination ${request.method} ${parsedUrl.origin}${observedPath} (expected POST ${params.origin}${expectedPath})`,
+        { extraSecrets: [params.credential] },
+      );
       throw new Error(wireError);
     }
     const body = (await request.clone().json()) as Record<string, unknown>;
@@ -302,89 +484,108 @@ async function probeCell(params: {
     return response;
   };
 
-  let ended = false;
-  const startedAt = Date.now();
-  const lane = await openLane({
-    projectDir: params.projectDir,
-    laneName: `think-${params.modelKey}-${params.slot}`,
-    model: { ...config, maxOutputTokens: params.maxOutputTokens },
-    tools: [],
-    systemPrompt: 'Solve the problem and respond with one integer.',
+  const modelConfig = { ...config, maxOutputTokens: params.maxOutputTokens };
+  const { provider, model, credentials, pricingBasis } = await createNomiProvider(
+    modelConfig,
+    meteredFetch,
+    LANE_STREAM_WATCHDOG,
+  );
+  const supportedThinkingLevels = getSupportedThinkingLevels(model);
+  assert.deepEqual(supportedThinkingLevels, [...params.fact.reasoningLevels]);
+
+  const models = createModels({ credentials });
+  models.setProvider(provider);
+  const systemPrompt = 'Solve the problem and respond with one integer.';
+  const baseStream = createLaneStreamFn(models, {
+    model: modelConfig,
     fetch: meteredFetch,
-    limits: { maxModelRequests: 1 },
-    onTurnCompleted: (turn) => {
-      ended = turn.result === 'success' && turn.retryCount === 0;
+    projectDir: params.projectDir,
+    tools: [],
+    systemPrompt,
+  });
+
+  let ended = false;
+  const agent = new Agent({
+    initialState: {
+      model,
+      systemPrompt,
+      tools: [],
+      thinkingLevel: params.level,
     },
+    identity: { attribution: null },
+    streamFn: (chosen, ctx, streamOpts) => baseStream(chosen, ctx, { ...streamOpts, maxRetries: 0 }),
+    finishTurn: () => ({ action: 'end' }),
+  });
+  agent.subscribe((event) => {
+    if (event.type === 'agent_end') ended = true;
   });
 
-  let abortRetry: Promise<unknown> | undefined;
-  const stop = lane.subscribe(({ retry }) => {
-    if (retry) {
-      stop();
-      abortRetry = lane.execute({ kind: 'abort' });
-    }
+  const startedAt = Date.now();
+  await agent.prompt(PROBE_PROMPT);
+
+  const assistantMessage = [...agent.state.messages]
+    .reverse()
+    .find((msg): msg is AssistantMessage => msg.role === 'assistant');
+  const projection = assistantMessage
+    ? projectSingleShotResponse(assistantMessage, {
+        supportedThinkingLevels: supportedThinkingLevels as readonly LaneThinkingLevel[],
+        pricing: pricingBasis,
+        ...(modelConfig.contextWindow === undefined ? {} : { contextWindow: modelConfig.contextWindow }),
+      })
+    : null;
+  const assistantReplyNonEmpty = projection
+    ? projection.parts.some(
+        (part) => part.kind === 'assistant-text' && !part.streaming && !part.interrupted && part.text.trim().length > 0,
+      )
+    : false;
+  const accounted = resolveCellUsageAndCost({
+    usage: projection?.usage,
+    pricing: params.pricing,
+    worstCaseUsd: params.worstCaseUsd,
+    requestCount,
   });
+  const wireMatched =
+    observedWireToken === expectedToken
+    && (protocol !== 'google-generative-ai' || observedIncludeThoughts === true);
+  const hasErrorPart = projection ? projection.parts.some((part) => part.kind === 'error') : true;
+  const turnSucceeded =
+    ended
+    && !agent.state.isStreaming
+    && !agent.state.errorMessage
+    && !hasErrorPart
+    && attempts === 1
+    && requestCount === 1
+    && observedPath === expectedPath
+    && observedStatus === 200
+    && assistantReplyNonEmpty
+    && wireMatched;
 
-  try {
-    const thinking = lane.projection().thinking;
-    assert.deepEqual(thinking.supportedLevels, [...params.fact.reasoningLevels]);
-    await lane.execute({ kind: 'thinking-level', level: params.level });
-    assert.equal(lane.projection().thinking.level, params.level);
-    await lane.execute({ kind: 'prompt', text: PROBE_PROMPT });
-    await abortRetry;
+  const rawError =
+    wireError
+    ?? (agent.state.errorMessage ? String(agent.state.errorMessage) : null)
+    ?? (wireMatched ? null : `wire mismatch: expected ${expectedToken}, observed ${String(observedWireToken)}`);
 
-    const projection = lane.projection();
-    const assistantReplyNonEmpty = projection.parts.some(
-      (part) => part.kind === 'assistant-text' && !part.streaming && !part.interrupted && part.text.trim().length > 0,
-    );
-    const usage = projection.usage;
-    const inputTokens = safeTokenCount(usage.inputTokens);
-    const outputTokens = safeTokenCount(usage.outputTokens);
-    const reasoningTokens = safeTokenCount((usage as { reasoningTokens?: unknown }).reasoningTokens);
-    const estimatedCostUsd =
-      inputTokens !== null && outputTokens !== null
-        ? estimateActualCostUsd(row.tokenPricing, inputTokens, outputTokens)
-        : worstCaseUsd;
-    const wireMatched =
-      observedWireToken === expectedToken
-      && (protocol !== 'google-generative-ai' || observedIncludeThoughts === true);
-    const hasErrorPart = projection.parts.some((part) => part.kind === 'error');
-    const turnSucceeded =
-      ended
-      && !projection.running
-      && !hasErrorPart
-      && attempts === 1
-      && requestCount === 1
-      && observedPath === expectedPath
-      && observedStatus === 200
-      && assistantReplyNonEmpty
-      && wireMatched;
-
-    return {
-      modelKey: params.modelKey,
-      slot: params.slot,
-      level: params.level,
-      protocol,
-      path: observedPath || expectedPath,
-      status: observedStatus,
-      requestCount,
-      expectedWireToken: expectedToken,
-      observedWireToken,
-      wireMatched,
-      includeThoughts: observedIncludeThoughts,
-      inputTokens,
-      outputTokens,
-      reasoningTokens,
-      estimatedCostUsd,
-      assistantReplyNonEmpty,
-      latencyMs: Date.now() - startedAt,
-      turnSucceeded,
-      error: wireError ?? (wireMatched ? null : `wire mismatch: expected ${expectedToken}, observed ${String(observedWireToken)}`),
-    };
-  } finally {
-    stop();
-    await lane.close();
-  }
+  return {
+    modelKey: params.modelKey,
+    slot: params.slot,
+    level: params.level,
+    protocol,
+    path: observedPath || expectedPath,
+    status: observedStatus,
+    requestCount,
+    expectedWireToken: expectedToken,
+    observedWireToken,
+    wireMatched,
+    includeThoughts: observedIncludeThoughts,
+    inputTokens: accounted.inputTokens,
+    outputTokens: accounted.outputTokens,
+    reasoningTokens: accounted.reasoningTokens,
+    estimatedCostUsd: accounted.estimatedCostUsd,
+    assistantReplyNonEmpty,
+    latencyMs: Date.now() - startedAt,
+    turnSucceeded,
+    error: rawError ? redactSecrets(rawError, { extraSecrets: [params.credential] }) : null,
+  };
 }
 
 export async function runThinkingLevelsRehearsal(options: {
@@ -393,6 +594,11 @@ export async function runThinkingLevelsRehearsal(options: {
   modelKeys?: readonly UpstreamTextModelKey[];
   maxBudgetUsd?: number;
   maxOutputTokens?: number;
+  mockReplies?: readonly FixtureReply[];
+  /** 仅限单测注入价目覆盖（例如设为 undefined 验证缺价目 fail-closed）。 */
+  pricingOverrides?: Readonly<Partial<Record<UpstreamTextModelKey, Model['tokenPricing'] | undefined>>>;
+  /** 仅限 mock 单测指向本机 loopback 测试桩（拒绝非 loopback 地址）。 */
+  mockOrigin?: string;
 }): Promise<ThinkingLevelsReport> {
   const tier = options.tier;
   const maxBudgetUsd = options.maxBudgetUsd ?? DEFAULT_MAX_BUDGET_USD;
@@ -400,6 +606,16 @@ export async function runThinkingLevelsRehearsal(options: {
   const credential = tier === 'mock' ? 'local-fixture' : options.credential?.trim();
   if (!credential) throw new Error('Missing APIMART_API_KEY for live tier');
   if (!Number.isFinite(maxBudgetUsd) || maxBudgetUsd <= 0) throw new Error(`Invalid maxBudgetUsd: ${String(maxBudgetUsd)}`);
+  if (!Number.isInteger(maxOutputTokens) || maxOutputTokens <= 0) {
+    throw new Error(`Invalid maxOutputTokens: ${String(maxOutputTokens)}`);
+  }
+  if (options.mockOrigin !== undefined) {
+    if (tier !== 'mock') throw new Error('mockOrigin is only allowed in mock tier');
+    const parsedOrigin = new URL(options.mockOrigin);
+    if (parsedOrigin.hostname !== '127.0.0.1' && parsedOrigin.hostname !== 'localhost') {
+      throw new Error(`mockOrigin must be loopback, got: ${parsedOrigin.hostname}`);
+    }
+  }
 
   const targetKeys = options.modelKeys ? [...options.modelKeys] : selectDisabledReasoningModels();
   const world = buildWorld({ builtinSeeds: true, projects: [] });
@@ -413,24 +629,45 @@ export async function runThinkingLevelsRehearsal(options: {
     const vendor = catalog.vendors.find((item) => item.key === 'apimart');
     if (!vendor) throw new Error('Missing seeded apimart vendor');
 
+    // 出网前全量预检：每个目标模型都必须有完整 facts、种子行与有效价目（缺价目直接 fail-closed，零请求）。
+    const preflightPlan = targetKeys.map((modelKey) => {
+      const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
+      const row = catalog.models.find((item) => item.vendorKey === 'apimart' && item.kind === 'text' && item.modelKey === modelKey);
+      if (!fact || !row) throw new Error(`Missing model facts or seed row for ${modelKey}`);
+      const hasOverride = options.pricingOverrides !== undefined && Object.hasOwn(options.pricingOverrides, modelKey);
+      const pricing = hasOverride ? options.pricingOverrides![modelKey] : row.tokenPricing;
+      let worstCaseUsd: number;
+      try {
+        worstCaseUsd = estimateMaxCallCostUsd(pricing, maxOutputTokens);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Model ${modelKey} failed pricing preflight: ${detail}`, { cause: error });
+      }
+      const pair = selectLowHighPair(fact);
+      const protocol = nomiModelConfigFor(vendor, row, credential).kind;
+      return { modelKey, fact, row, pricing, worstCaseUsd, pair, protocol };
+    });
+
     const plannedReplies: FixtureReply[] = [];
-    if (tier === 'mock') {
-      for (const modelKey of targetKeys) {
-        const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
-        const row = catalog.models.find((item) => item.vendorKey === 'apimart' && item.kind === 'text' && item.modelKey === modelKey);
-        if (!fact || !row) throw new Error(`Missing model facts or seed row for ${modelKey}`);
-        const protocol = nomiModelConfigFor(vendor, row, credential).kind;
-        plannedReplies.push(mockReplyFor(protocol, 'low'), mockReplyFor(protocol, 'high'));
+    if (tier === 'mock' && !options.mockOrigin) {
+      if (options.mockReplies) {
+        plannedReplies.push(...options.mockReplies);
+      } else {
+        for (const item of preflightPlan) {
+          plannedReplies.push(mockReplyFor(item.protocol, 'low'), mockReplyFor(item.protocol, 'high'));
+        }
       }
     }
 
-    const fixture = tier === 'mock' ? await createHttpFixture(plannedReplies) : undefined;
+    const fixture = tier === 'mock' && !options.mockOrigin ? await createHttpFixture(plannedReplies) : undefined;
     try {
-      const origin = fixture ? new URL(fixture.baseURL).origin : 'https://api.apimart.ai';
-      for (const modelKey of targetKeys) {
-        const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
-        if (!fact) throw new Error(`Unknown model key: ${modelKey}`);
-        const pair = selectLowHighPair(fact);
+      const origin = options.mockOrigin
+        ? new URL(options.mockOrigin).origin
+        : fixture
+          ? new URL(fixture.baseURL).origin
+          : 'https://api.apimart.ai';
+      for (const item of preflightPlan) {
+        const { modelKey, fact, pair, pricing, worstCaseUsd } = item;
         const readinessIssues = probeReadinessIssues(fact);
 
         const low = await probeCell({
@@ -443,7 +680,10 @@ export async function runThinkingLevelsRehearsal(options: {
           projectDir: world.projectsDir,
           origin,
           maxOutputTokens,
-          remainingBudgetUsd: Math.max(0, maxBudgetUsd - totalEstimatedCostUsd),
+          spentUsd: totalEstimatedCostUsd,
+          maxBudgetUsd,
+          pricing,
+          worstCaseUsd,
         });
         totalEstimatedCostUsd += low.estimatedCostUsd;
         if (low.error?.startsWith('budget_exceeded:')) budgetStopped = true;
@@ -471,7 +711,10 @@ export async function runThinkingLevelsRehearsal(options: {
               projectDir: world.projectsDir,
               origin,
               maxOutputTokens,
-              remainingBudgetUsd: Math.max(0, maxBudgetUsd - totalEstimatedCostUsd),
+              spentUsd: totalEstimatedCostUsd,
+              maxBudgetUsd,
+              pricing,
+              worstCaseUsd,
             });
         totalEstimatedCostUsd += high.estimatedCostUsd;
         if (high.error?.startsWith('budget_exceeded:')) budgetStopped = true;
@@ -524,7 +767,7 @@ export async function runThinkingLevelsRehearsal(options: {
   };
 }
 
-function parseArgs(argv: readonly string[]) {
+export function parseArgs(argv: readonly string[]) {
   let tier: ProbeTier | undefined;
   let maxBudgetUsd = DEFAULT_MAX_BUDGET_USD;
   let maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS;
@@ -538,7 +781,7 @@ function parseArgs(argv: readonly string[]) {
     } else if (arg === '--tier') {
       const next = argv[++i];
       if (next === 'single') tier = 'single';
-      else throw new Error(`Unsupported --tier value: ${String(next)}`);
+      else throw new Error(`Unsupported --tier value: ${sanitizeArgForError(next)}`);
     } else if (arg === '--max-budget-usd') {
       maxBudgetUsd = Number(argv[++i]);
     } else if (arg === '--max-output-tokens') {
@@ -546,14 +789,17 @@ function parseArgs(argv: readonly string[]) {
     } else if (arg === '--models') {
       const raw = argv[++i] ?? '';
       const keys = raw.split(',').map((item) => item.trim()).filter(Boolean) as UpstreamTextModelKey[];
+      if (keys.length === 0) throw new Error('Empty --models list');
       for (const key of keys) {
-        if (!Object.hasOwn(UPSTREAM_TEXT_MODEL_FACTS, key)) throw new Error(`Unknown model in --models: ${key}`);
+        if (!Object.hasOwn(UPSTREAM_TEXT_MODEL_FACTS, key)) {
+          throw new Error(`Unknown model in --models: ${sanitizeArgForError(key)}`);
+        }
       }
       modelKeys = keys;
     } else if (arg === '--out') {
       outPath = argv[++i];
     } else {
-      throw new Error(`Unknown argument: ${String(arg)}`);
+      throw new Error(`Unknown argument: ${sanitizeArgForError(arg)}`);
     }
   }
   if (!tier) throw new Error('Specify --mock (free rehearsal) or --tier single (paid live run)');
@@ -570,10 +816,11 @@ async function cliMain() {
     maxBudgetUsd: parsed.maxBudgetUsd,
     maxOutputTokens: parsed.maxOutputTokens,
   });
-  const json = JSON.stringify(report, null, 2);
-  if (credential && parsed.tier === 'single' && json.includes(credential)) {
+  const rawJson = JSON.stringify(report, null, 2);
+  if (credential && parsed.tier === 'single' && rawJson.includes(credential)) {
     throw new Error('Unsafe report: credential leaked');
   }
+  const json = redactSecrets(rawJson, { extraSecrets: [credential] });
   if (parsed.outPath) {
     const resolved = path.resolve(parsed.outPath);
     await fs.mkdir(path.dirname(resolved), { recursive: true });
@@ -585,7 +832,7 @@ async function cliMain() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   cliMain().catch((error) => {
-    console.error(`Thinking-level probe failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`Thinking-level probe failed: ${formatProbeError(error, [process.env.APIMART_API_KEY])}`);
     process.exitCode = 1;
   });
 }

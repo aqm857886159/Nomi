@@ -359,9 +359,13 @@ export async function checkDefaultAssistantCompletenessFromRepo(root = repoRoot)
   })
 }
 
-export async function main(argv = process.argv.slice(2), root = repoRoot) {
+export async function main(
+  argv = process.argv.slice(2),
+  root = repoRoot,
+  { check = checkDefaultAssistantCompletenessFromRepo } = {},
+) {
   const asJson = argv.includes('--json')
-  const report = await checkDefaultAssistantCompletenessFromRepo(root)
+  const report = await check(root)
   if (asJson) {
     console.log(JSON.stringify(report, null, 2))
     return report.ok ? 0 : 1

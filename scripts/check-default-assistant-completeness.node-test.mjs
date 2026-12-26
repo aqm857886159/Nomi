@@ -5,8 +5,9 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
-  checkDefaultAssistantCompletenessFromRepo,
   evaluateDefaultAssistantCompleteness,
+  main,
+  resolveProductionDefaultAssistants,
   validateDefaultAssistantEvidence,
 } from './check-default-assistant-completeness.mjs'
 
@@ -58,37 +59,56 @@ function completeFixture() {
   }
 }
 
-test('今天真仓登记必须红：新装机默认 gemini-4-neon 与存量默认 deepseek-v4-pro 缺思考档实测与尺子基线', async () => {
-  const report = await checkDefaultAssistantCompletenessFromRepo(repoRoot)
-  assert.equal(report.ok, false, '当前仓库登记尚未补齐思考档实测与尺子数，门岗必须报红')
-
-  const byKey = new Map(report.results.map((row) => [`${row.vendorKey}/${row.modelKey}`, row]))
-  const neon = byKey.get('apimart/gemini-4-neon')
-  const deepseek = byKey.get('apimart/deepseek-v4-pro')
-  assert.ok(neon, '应通过真实生产选型发现新装机默认 apimart/gemini-4-neon')
-  assert.ok(deepseek, '应通过真实生产选型发现存量默认 apimart/deepseek-v4-pro')
-
-  assert.equal(neon.checks.contextWindow.ok, true)
-  assert.equal(neon.checks.contextWindow.value, 1_048_576)
-  assert.equal(neon.checks.cacheReadPrice.ok, true)
-  assert.equal(neon.checks.thinkingLevel.ok, false)
-  assert.equal(neon.checks.rulerBaseline.ok, false)
-
-  assert.equal(deepseek.checks.contextWindow.ok, true)
-  assert.equal(deepseek.checks.contextWindow.value, 1_000_000)
-  assert.equal(deepseek.checks.cacheReadPrice.ok, true)
-  assert.equal(deepseek.checks.thinkingLevel.ok, false)
-  assert.equal(deepseek.checks.rulerBaseline.ok, false)
+test('生产选型可发现默认助手候选，且不把仓库现状锁死为必须报红', async () => {
+  const defaults = await resolveProductionDefaultAssistants(repoRoot)
+  assert.ok(defaults.length >= 1, '应通过真实生产种子与选型器解析出默认助手模型')
+  for (const row of defaults) {
+    assert.ok(row.vendorKey && row.modelKey, `默认助手缺少 vendorKey/modelKey: ${JSON.stringify(row)}`)
+    assert.ok(
+      row.role.includes('fresh-install') || row.role.includes('existing-install'),
+      `默认助手角色异常: ${row.role}`,
+    )
+  }
 })
 
-test('CLI 拿今天真仓登记跑必须返回非零退出码（红）', () => {
+test('CLI 独立运行返回结构化 JSON，且退出码与 report.ok 严格一致（不锁死真仓必须为红）', () => {
   const scriptPath = path.join(repoRoot, 'scripts/check-default-assistant-completeness.mjs')
   const res = spawnSync(process.execPath, [scriptPath, '--json'], { cwd: repoRoot, encoding: 'utf8' })
-  assert.equal(res.status, 1, `期望退出码 1，实际 ${String(res.status)}\nstderr=${res.stderr}`)
+  assert.ok(res.status === 0 || res.status === 1, `期望退出码 0 或 1，实际 ${String(res.status)}\nstderr=${res.stderr}`)
   const parsed = JSON.parse(res.stdout)
-  assert.equal(parsed.ok, false)
-  assert.ok(parsed.errors.some((line) => line.includes('apimart/gemini-4-neon') && line.includes('thinkingLevel')))
-  assert.ok(parsed.errors.some((line) => line.includes('apimart/gemini-4-neon') && line.includes('rulerBaseline')))
+  assert.equal(typeof parsed.ok, 'boolean')
+  assert.equal(res.status, parsed.ok ? 0 : 1, 'CLI 退出码必须严格等于 parsed.ok ? 0 : 1')
+  assert.ok(Array.isArray(parsed.results) && parsed.results.length >= 1)
+  assert.equal(parsed.errors.length === 0, parsed.ok)
+  for (const row of parsed.results) {
+    assert.ok(row.checks?.contextWindow && row.checks?.cacheReadPrice && row.checks?.thinkingLevel && row.checks?.rulerBaseline)
+  }
+})
+
+test('main() 在合成正例返回 0（绿），在缺任意一项的合成反例返回 1（红）', async () => {
+  const originalLog = console.log
+  const originalError = console.error
+  const logs = []
+  console.log = (...args) => logs.push(args.join(' '))
+  console.error = () => {}
+  try {
+    const okCode = await main(['--json'], repoRoot, {
+      check: async () => evaluateDefaultAssistantCompleteness(completeFixture()),
+    })
+    assert.equal(okCode, 0)
+    assert.equal(JSON.parse(logs.at(-1)).ok, true)
+
+    const incomplete = completeFixture()
+    delete incomplete.ownerModels['gemini-4-neon'].rulerBaseline
+    const failCode = await main(['--json'], repoRoot, {
+      check: async () => evaluateDefaultAssistantCompleteness(incomplete),
+    })
+    assert.equal(failCode, 1)
+    assert.equal(JSON.parse(logs.at(-1)).ok, false)
+  } finally {
+    console.log = originalLog
+    console.error = originalError
+  }
 })
 
 test('合法正例：窗口、缓存价、思考档登记+实测、尺子基线四项齐全时必须绿', () => {
