@@ -34,6 +34,7 @@ const FULL_POLICY = Object.freeze({
   popup: true,
   orphan: true,
   hooks: true,
+  evals: true,
 })
 
 // Validation infrastructure changes exercise the gate itself. They still run
@@ -53,6 +54,7 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   popup: false,
   orphan: false,
   hooks: false,
+  evals: false,
 })
 
 const VALIDATION_INFRASTRUCTURE_PATTERNS = [
@@ -283,6 +285,12 @@ const HOOK_ENTRY_PATTERNS = [
   /^(?:package\.json|tsconfig[^/]*\.json|electron\/tsconfig[^/]*\.json|vitest\.config\.ts)$/,
 ]
 
+// 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
+const EVAL_REHEARSAL_PATTERNS = [
+  /^evals\/t-text\//,
+  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|check-direction-trailer|run-node-test-suites)\.mjs$/,
+]
+
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
 export const SITE_REBUILD_PATTERNS = Object.freeze([
   /^marketing(?:-docs)?\//,
@@ -503,6 +511,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         popup: false,
         orphan: false,
         hooks: false,
+        evals: false,
         release: false,
         failClosed: false,
         reason: docsOnly ? 'docs_only' : 'isolated_change',
@@ -525,6 +534,11 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     }
     // 钩子入口的实现就是一份测试文件，要在「纯测试跳过」之前判。
     if (matchesAny(path, HOOK_ENTRY_PATTERNS)) policy.hooks = true
+    if (matchesAny(path, EVAL_REHEARSAL_PATTERNS)) {
+      policy.evals = true
+      policy.unit = 'full'
+      policy.reasons.push(`evals:${path}`)
+    }
     if (pullRequest && isPureTestOrDocFile(path)) continue
     // 这两道和视觉道一样并行，不进 reasons。
     if (matchesAny(path, POPUP_PATTERNS)) policy.popup = true
@@ -584,6 +598,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
     policy.orphan = policy.visual
     policy.hooks = true
+    policy.evals = true
   }
 
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
@@ -615,6 +630,7 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'popup',
   'orphan',
   'hooks',
+  'evals',
   'release',
   'failClosed',
 ])

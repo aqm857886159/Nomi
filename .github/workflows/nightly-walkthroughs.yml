@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      # 账号一共同时只有 20 台：夜跑最多占 5 台，留 15 台给白天没轮完的合并请求。
+      max-parallel: 5
       matrix:
         # 批次数只在 scripts/nightly-walk-selection.mjs 定（NIGHTLY_WALK_BATCH_COUNT）；这里的列表由结构测试核对与它一致。
         # 点名跑（inputs.walks）最多 2 个任务：点 1 条开 1 个。
