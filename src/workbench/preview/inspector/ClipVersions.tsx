@@ -15,7 +15,7 @@ import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useClipState } from '../../timeline/useClipState'
 import { useClipSourceNode } from '../../timeline/useTimelineClipName'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { ShotCover } from '../PreviewSourcePanel'
+import { ShotCover } from '../ShotCover'
 import { InspectorRow } from './InspectorRow'
 
 const TILE = 'w-max min-w-[52px] flex-none flex-col justify-start gap-0 rounded-nomi-sm text-caption font-normal leading-[18px] disabled:opacity-100'
@@ -45,7 +45,7 @@ function NextTake({ clip, node }: { clip: TimelineClip; node: GenerationCanvasNo
 
 /**
  * 这一镜出过的每一版，点哪一版片子里就用哪一版；最右边再出一版。只换片子里的这一段，画布上的主图不动。
- * 放不下时最新的和「再出一版」总在眼前，旧的往左滚（从右往左排，滚动条的起点就在右边）。
+ * 放得下就靠左；放不下时最新的和「再出一版」总在眼前，旧的往左滚（从右往左排，滚动条的起点就在右边）。
  */
 export function ClipVersions({ clip }: { clip: TimelineClip }): JSX.Element | null {
   const { t } = useTranslation()
@@ -60,7 +60,7 @@ export function ClipVersions({ clip }: { clip: TimelineClip }): JSX.Element | nu
   const again = Boolean(getGenerationNodeExecutionKind(node.kind))
   if (!again && takes.length < 2) return null
   return <InspectorRow label={t('timelinePreview.previewInspector.takes')} className="h-[118px] items-start pt-1.5 [&>span:first-child]:leading-[84px]">
-    <div role="group" aria-label={t('timelinePreview.previewInspector.takes')} className="-mt-1.5 flex h-[118px] min-w-0 flex-1 flex-row-reverse gap-2 overflow-x-auto pl-[22px] pr-1 pt-1.5 [mask-image:linear-gradient(90deg,transparent,#000_22px)] [scrollbar-width:none]" data-clip-takes="true">
+    <div role="group" aria-label={t('timelinePreview.previewInspector.takes')} className="-ml-[22px] -mt-1.5 flex h-[118px] min-w-0 flex-1 flex-row-reverse gap-3 overflow-x-auto pl-[22px] pr-1 pt-1.5 [mask-image:linear-gradient(90deg,transparent,#000_22px)] [scrollbar-width:none] [&>:first-child]:mr-auto" data-clip-takes="true">
       {again ? <NextTake clip={clip} node={node} /> : null}
       {takes.map((take) => {
         const id = resultIdentity(take)
@@ -72,7 +72,7 @@ export function ClipVersions({ clip }: { clip: TimelineClip }): JSX.Element | nu
           onClick={() => { if (!on) setTake(clip.id, take) }}
         >
           <span className={cn(FACE, on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}>
-            <ShotCover source={{ mediaType: clip.type === 'image' ? 'image' : 'video', url: take.url ?? '', thumbnailUrl: take.thumbnailUrl }} fit="cover" />
+            <ShotCover type={take.type} url={take.url} thumbnailUrl={take.thumbnailUrl} fit="cover" />
           </span>
           {isSampleFinalResult(take) ? t('generationCommon.sample.finalLabel') : t('generationCommon.versionCards.versionShort', { n: take.versionNo })}
         </WorkbenchButton>

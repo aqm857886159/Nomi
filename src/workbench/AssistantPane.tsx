@@ -102,7 +102,9 @@ export function AssistantPane({ dockRef, collapsed = false, className, sizing, c
         data-assistant-resize-grip=""
         className={cn(
           'relative z-10 w-1 rounded-full transition-[height,background-color] duration-nomi-fast',
-          dragging ? 'h-12 bg-nomi-accent' : 'h-9 bg-nomi-ink-20 group-hover:h-12 group-hover:bg-nomi-accent group-focus-visible:h-12 group-focus-visible:bg-nomi-accent',
+          // 剪辑页几张卡之间的缝平时都看不见把手，指上去才出来。
+          !dragging && (sizing ? 'bg-transparent' : 'bg-nomi-ink-20'),
+          dragging ? 'h-12 bg-nomi-accent' : 'h-9 group-hover:h-12 group-hover:bg-nomi-accent group-focus-visible:h-12 group-focus-visible:bg-nomi-accent',
         )}
       />
     </div>

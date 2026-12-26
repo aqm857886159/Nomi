@@ -33,7 +33,7 @@ const check = (name, ok, detail = '') => {
 }
 
 const project = timelineProject('editing-one-right-card', (projectRoot) => longTimeline({ projectId: 'editing-one-right-card', projectRoot, locale: LOCALE, shotCount: 12 }), [], { width: 1440, height: 900 })
-const { app, win } = await project.open('[data-testid="timeline-clip"]', { __nomiE2E: '1' })
+const { app, win } = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
 win.on('pageerror', (error) => failures.push(`页面报错：${error.message}`))
 
 const CARD = '#editing-surface-assistant'
@@ -49,11 +49,10 @@ const measure = () => win.evaluate(({ card, gap }) => {
     source: Math.round(box('[data-panel][data-testid="editing-surface-source"]')?.width ?? -1),
     preview: Math.round(box('[data-panel][data-testid="editing-surface-preview"]')?.width ?? -1),
     card: right ? Math.round(right.getBoundingClientRect().width - gap) : 'away',
-    place: right?.dataset.editingCard ?? 'away',
     rail: Boolean(document.querySelector('[data-testid="editing-surface-source"] .workbench-panel-rail')),
   }
 }, { card: CARD, gap: GAP })
-const said = (m) => `${m.rail ? `${m.source}（一条）` : m.source} / ${m.preview} / ${m.card}${m.place === 'over' ? '（盖着）' : ''}`
+const said = (m) => `${m.rail ? `${m.source}（一条）` : m.source} / ${m.preview} / ${m.card}`
 
 /** 卡里越出左右边的字和东西；名字很短却被截断的也算（长片名、长镜名本来就截）。 */
 const cutOff = (selector) => win.evaluate((panelSelector) => {
@@ -81,17 +80,33 @@ const cutOff = (selector) => win.evaluate((panelSelector) => {
 }, selector)
 
 /** 等三块卡落到这几个数，再看卡里有没有东西出边。 */
-async function expectRow(label, [source, preview, right], place = right === 'away' ? 'away' : 'beside') {
+async function expectRow(label, [source, preview, right]) {
   let m
   const near = (actual, wanted) => (wanted === 'away' || actual === 'away' ? actual === wanted : Math.abs(actual - wanted) <= 1)
-  const holds = () => near(m.source, source) && near(m.preview, preview) && near(m.card, right) && m.place === place && m.rail === (source === RAIL)
+  const holds = () => near(m.source, source) && near(m.preview, preview) && near(m.card, right) && m.rail === (source === RAIL)
   await expect.poll(async () => { m = await measure(); return holds() }, { timeout: stationTimeout({ operations: 1 }) }).toBe(true).catch(() => {})
   check(`${label}：${source} / ${preview} / ${right}`, holds(), `实际 ${said(m)}`)
   for (const [name, selector] of [['片库', '[data-testid="editing-surface-source"]'], ['片子', '[data-testid="editing-surface-preview"]'], ['右边那张卡', CARD]]) {
     const cut = await cutOff(selector)
     check(`${label}：${name}里没有东西出边`, cut.length === 0, cut.join('、'))
   }
+  const pressed = await pressedTogether()
+  check(`${label}：画面整个露着，播放那排不压画面、自己也不挤在一起`, pressed.length === 0, pressed.join('、'))
 }
+/** 看着画面才调得了它：画面、播放那排的每一颗、右边那张卡、纸人头，谁也不压谁。 */
+const pressedTogether = () => win.evaluate((card) => {
+  const root = document.querySelector('.workbench-preview')
+  const one = (name, element) => element?.checkVisibility({ visibilityProperty: true }) ? [{ name, box: element.getBoundingClientRect() }] : []
+  const all = [
+    ...one('画面', root.querySelector('.workbench-preview-player__stage')),
+    ...one('时间', root.querySelector('[data-preview-timecode]')),
+    ...[...root.querySelectorAll('[data-preview-controls] button')].flatMap((button) => one(button.getAttribute('aria-label') || button.textContent.trim(), button)),
+    ...one('右边那张卡', document.querySelector(card)),
+    ...one('纸人头', root.querySelector('[data-shell-agent-collapsed-capsule]')),
+  ]
+  const across = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+  return all.flatMap((a, at) => all.slice(at + 1).filter((b) => across(a.box, b.box)).map((b) => `${a.name} 压着 ${b.name}`)).slice(0, 5)
+}, CARD)
 const saved = async () => (await win.evaluate(() => window.__nomiCapabilityApply('layout.read', {}))).layout
 async function expectSaved(label, wanted) {
   const now = await saved()
@@ -178,12 +193,12 @@ try {
   await resizeWindow(app, win, 1200)
   await expectRow('1200', ROWS[1200])
   await snapTo(win, '05-1200')
-  for (const [width, opened, openedPlace] of [[1000, [RAIL, 584, 300], 'beside'], [850, [294, 480, 300], 'over'], [700, [RAIL, 592, 300], 'over']]) {
+  for (const [width, opened] of [[1000, [RAIL, 584, 300]], [850, [RAIL, 434, 300]], [700, [RAIL, 284, 300]]]) {
     await resizeWindow(app, win, width)
     await expectRow(`${width}`, ROWS[width])
     await expectVisible(win.locator('.workbench-preview [data-shell-agent-collapsed-capsule]'), `${width}：右下角站着纸人头`)
     await clickOrFail(win.locator('.workbench-preview [data-shell-agent-collapsed-capsule]'), `${width}：点纸人头`)
-    await expectRow(`${width} · 点开右边那张卡`, opened, openedPlace)
+    await expectRow(`${width} · 点开右边那张卡`, opened)
     await clickOrFail(shot(2), `${width}：点一镜`)
     await expectSide('clip', `${width}：出它的属性`)
     await snapTo(win, `06-${width}-clip`)

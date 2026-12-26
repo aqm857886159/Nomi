@@ -377,7 +377,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-panel-system：四块卡的底色和圆角一样，缝都是 8，时间轴的右边和右卡的右边对齐"
+        "走查 editing-one-right-card：缝都是 8，右边那张和片子一样高，时间轴的左右边和上面那一排对齐"
       ]
     },
     {
@@ -413,7 +413,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-panel-system：1440 宽、竖片时，时间和播放在卡的左下角，不占片子的高"
+        "走查 editing-one-right-card：1440 宽、竖片时，时间和播放在卡的左下角，不占片子的高"
       ]
     },
     {
@@ -431,13 +431,13 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-panel-system：1440 宽、竖片时在右下角"
+        "走查 editing-one-right-card：1440 宽、竖片时在右下角"
       ]
     },
     {
       "id": "stage.below",
       "region": "片子那张卡 · 下面一排",
-      "label": "卡窄于 692，或者两边空不出 200：时间、播放、画幅、喇叭、全屏一起落到片子下面一排，不盖画面",
+      "label": "卡窄于 692，或者两边空不出 200：时间、播放、画幅、喇叭、全屏一起落到片子下面一排，不盖画面；一排站不开（窗口 700 又开着右边那张卡）就叠成两排",
       "change": "changed",
       "states": [
         "zh-en",
@@ -449,7 +449,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "单测 previewStageLayout：竖片 692 放角上，691 放下面；横片总在下面"
+        "单测 previewStageLayout：竖片 692 放角上，691 放下面；横片放下面；窄于 384 叠成两排；怎么摆画面都整个在卡里"
       ]
     },
     {
@@ -508,7 +508,7 @@
       "anchor": "未定",
       "assertions": [
         "单测 editingRightCard：选中是属性、不选是对话、话不丢",
-        "走查 editing-panel-system：聊到一半选中一镜再点「×」，原话还在"
+        "走查 editing-one-right-card：聊到一半选中一镜再点「×」，原话还在"
       ]
     },
     {
@@ -528,13 +528,13 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 preview-control-scope"
+        "走查 editing-one-right-card：镜头、字幕、配乐、选中两段各点一遍"
       ]
     },
     {
       "id": "right.close",
       "region": "右边那张卡 · ×",
-      "label": "永远退一步：选着东西就先不选，回到对话；没选东西、卡又盖在片子上时才把卡收起来",
+      "label": "永远退一步：选着东西就先不选，回到对话；没选东西、窗口又窄时才把卡收起来",
       "change": "changed",
       "states": [
         "zh-en",
@@ -546,7 +546,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-panel-system"
+        "走查 editing-one-right-card"
       ]
     },
     {
@@ -592,7 +592,7 @@
     {
       "id": "right.away",
       "region": "右下角",
-      "label": "右边那张卡收着时，右下角露出纸人的头，点它卡就出来；放不下就盖在片子右半边，片库和片子不动",
+      "label": "右边那张卡收着时，右下角露出纸人的头，点它卡就出来；放不下时片库收成一条，画面缩进剩下的地方整个露着，播放那排跟着它走",
       "change": "changed",
       "states": [
         "zh-en",
@@ -604,7 +604,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 window-narrow-pages：1000、850、700 三档"
+        "走查 editing-one-right-card：1000、850、700 三档，画面没有一处被卡压着"
       ]
     },
     {
@@ -622,7 +622,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-panel-system：拖宽以后关掉重开还是那么宽，项目文件一个字节不变"
+        "走查 editing-one-right-card：拖右边那张卡只动它和片子，存下的布局一个数不变"
       ]
     },
     {
@@ -640,7 +640,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-panel-system：四种都点一遍"
+        "走查 editing-one-right-card：四种都点一遍"
       ]
     },
     {
@@ -684,7 +684,7 @@
     {
       "id": "source.shots",
       "region": "片库 · 镜头",
-      "label": "竖片一排四张，横片一排三张，小图跟着画幅；左上写镜号，右下写多长；停下来总在整排",
+      "label": "竖片一排四张，横片一排三张，小图跟着画幅；左上写镜号，右下写在片子里用了多久（没用上的写原片多长）；停下来总在整排",
       "change": "changed",
       "states": [
         "zh-en",
@@ -702,7 +702,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "单测 PreviewSourcePanel：1、12、40 镜"
+        "单测 PreviewSourcePanel：1、12、40 镜；排进片子的写用了多久，没排的写原片多长"
       ]
     },
     {
@@ -761,7 +761,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "单测 exportQueue：看着竖版导横版，拿到的是横版自己的黑边"
+        "单测 ShellTopBar.previewExport：留着的几种默认都勾上，点掉一种只导剩下那条，全点掉就不能导"
       ]
     },
     {
@@ -781,7 +781,7 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "单测 exportQueue"
+        "单测 ShellTopBar.previewExport：第一条没导出来第二条照样导，取消以后剩下的不再开始"
       ]
     },
     {

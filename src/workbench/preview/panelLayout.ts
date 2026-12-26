@@ -80,9 +80,9 @@ export type EditingPanelSizeKey = 'sourceWidth' | 'assistantWidth' | 'timelineHe
 export type EditingStageFrame = {
   source: { open: boolean; width: number }
   preview: number
-  /** beside = 和片子并排；over = 盖在片子右边，片库、片子不动；away = 不在。 */
-  rightCard: { place: 'beside' | 'over' | 'away'; width: number }
-  /** 右卡放不放得下并排。放不下就自己收着，人点开才出来。 */
+  /** 开着就和片子并排，从不压在片子上：看着画面调它，画面得整个露着。 */
+  rightCard: { shown: boolean; width: number }
+  /** 片子和片库都留得住时才算放得下。放不下它就自己收着，人点开才出来。 */
   rightCardFits: boolean
 }
 
@@ -90,8 +90,9 @@ const clamp = (value: number, bounds: { min: number; max: number }) => Math.max(
 
 /**
  * 唯一的摆法。`rowWidth` = 上面那一排的总宽（含缝）。
- *  · 右卡并排：没拖过的先为片子的 692 让（右卡到 300，再片库到 240）；拖过的只在片子不到 480 时才让。
- *  · 放不下并排：右卡自己收着；人点开时，片库收成一条能并排就并排，再不够才盖在片子上。
+ *  · 右卡并排：没拖过的宽只看窗口，先为片子的 692 让（右卡到 300，再片库到 240）；拖过的用拖的宽，占的是片子的，
+ *    所以拖哪条缝只动它两边的。片子不到 480 时才都让。
+ *  · 放不下：右卡自己收着；人点开时片库收成一条、右卡用最窄的 300，剩下的全是片子的。
  *  · 右卡不在：片库是它想要的宽，片子不到 480 才让，让到 240 还不够就收成一条，人点开片库时片子让到 384。
  */
 export function resolveEditingStageFrame({ rowWidth, source, rightCard }: {
@@ -105,11 +106,13 @@ export function resolveEditingStageFrame({ rowWidth, source, rightCard }: {
   const row = Math.max(0, Math.round(rowWidth))
   const besideNeeds = (sourceWidth: number) => sourceWidth + preview.min + cardBounds.min + 2 * EDITING_CARD_GAP
   const rightCardFits = row >= besideNeeds(source.open ? sourceBounds.min : EDITING_PANEL_RAIL_WIDTH)
-  const beside = rightCard.shown && (rightCardFits || row >= besideNeeds(EDITING_PANEL_RAIL_WIDTH))
+  const beside = rightCard.shown
 
+  const sourceOpen = source.open && (rightCardFits || !beside)
+  const sourceDragged = !PRESET_SOURCE_WIDTHS.includes(source.width)
   const width = {
-    source: source.open && (rightCardFits || !beside) ? clamp(source.width, sourceBounds) : EDITING_PANEL_RAIL_WIDTH,
-    card: clamp(rightCard.width ?? RIGHT_CARD_DEFAULT_WIDTH, cardBounds),
+    source: sourceOpen ? clamp(sourceDragged && beside ? EDITING_PANEL_DEFAULTS.sourceWidth : source.width, sourceBounds) : EDITING_PANEL_RAIL_WIDTH,
+    card: RIGHT_CARD_DEFAULT_WIDTH,
   }
   const previewWidth = () => row - width.source - EDITING_CARD_GAP - (beside ? width.card + EDITING_CARD_GAP : 0)
   const give = (side: 'source' | 'card', until: number) => {
@@ -117,8 +120,10 @@ export function resolveEditingStageFrame({ rowWidth, source, rightCard }: {
     width[side] = Math.max(least, width[side] - Math.max(0, until - previewWidth()))
   }
   if (beside) {
-    if (rightCard.width === null) give('card', preview.comfort)
-    if (width.source !== EDITING_PANEL_RAIL_WIDTH && !sourceWidthDragged(source.width)) give('source', preview.comfort)
+    give('card', preview.comfort)
+    give('source', preview.comfort)
+    if (sourceOpen && sourceDragged) width.source = clamp(source.width, sourceBounds)
+    if (rightCard.width !== null) width.card = clamp(rightCard.width, cardBounds)
     give('card', preview.min)
   }
   give('source', preview.min)
@@ -127,17 +132,14 @@ export function resolveEditingStageFrame({ rowWidth, source, rightCard }: {
   return {
     source: { open: width.source !== EDITING_PANEL_RAIL_WIDTH, width: width.source },
     preview: previewWidth(),
-    rightCard: rightCard.shown
-      ? beside ? { place: 'beside', width: width.card } : { place: 'over', width: Math.min(rightCard.width ?? cardBounds.min, Math.max(cardBounds.min, Math.floor(row / 2))) }
-      : { place: 'away', width: width.card },
+    rightCard: { shown: beside, width: width.card },
     rightCardFits,
   }
 }
 
-/** 人拖右卡能拖到多宽：片库让到最窄，片子还留着 480。 */
-export function rightCardWidthMax(rowWidth: number, sourceOpen: boolean): number {
-  const others = (sourceOpen ? EDITING_PANEL_BOUNDS.source.min : EDITING_PANEL_RAIL_WIDTH) + EDITING_PANEL_BOUNDS.preview.min + 2 * EDITING_CARD_GAP
-  return clamp(rowWidth - others, EDITING_PANEL_BOUNDS.rightCard)
+/** 人拖右卡能拖到多宽：片库不动，片子还留着 480。 */
+export function rightCardWidthMax(rowWidth: number, sourceWidth: number): number {
+  return clamp(rowWidth - sourceWidth - EDITING_PANEL_BOUNDS.preview.min - 2 * EDITING_CARD_GAP, EDITING_PANEL_BOUNDS.rightCard)
 }
 
 /**
@@ -161,7 +163,6 @@ export function editingTimelineHeightMax(columnHeight: number): number {
 const presetValues = (key: 'sourceWidth' | 'timelineHeight'): readonly number[] => Object.values(EDITING_PANEL_PRESETS).map((preset) => preset[key])
 const PRESET_TIMELINE_HEIGHTS = presetValues('timelineHeight')
 const PRESET_SOURCE_WIDTHS = presetValues('sourceWidth')
-const sourceWidthDragged = (width: number) => !PRESET_SOURCE_WIDTHS.includes(width)
 
 /**
  * 时间轴画多高：夹进这一列放得下的范围。只派生、不存储。

@@ -157,7 +157,7 @@ export default function TimelinePreview({
   )
   const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(playable, shownFrameAt(timeline, playheadFrame), playing)
   const activeRatio = previewRatioOf(aspectRatio)
-  const placed = React.useMemo(() => placePreviewStage(card, activeRatio), [activeRatio, card])
+  const placed = React.useMemo(() => placePreviewStage({ ...card, headInCorner: cornerTaken }, activeRatio), [activeRatio, card, cornerTaken])
   const stageSize = placed.stage.width > 0 ? placed.stage : null
   // 拖动取景跟随最上层画面，属性编辑跟随选中的片段。
   const framingTarget = resolveFramingTarget(timeline, selectedClipIds, aspectRatio)
@@ -351,7 +351,7 @@ export default function TimelinePreview({
       <div ref={playerRef} className={cn(
         'workbench-preview-player__stage-area relative min-w-0 flex-1 w-full grid place-items-center',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
-        placed.controls === 'below' ? 'px-3 pb-24 pt-3' : 'p-3',
+        placed.controls === 'corner' ? 'p-3' : placed.controls === 'below' ? 'px-3 pb-24 pt-3' : 'px-3 pb-32 pt-3',
       )}>
       <div
         ref={stageRef}

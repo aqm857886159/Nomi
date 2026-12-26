@@ -33,7 +33,7 @@ const solve = (window: number, { source = EDITING_PANEL_DEFAULTS.sourceWidth, ca
   source: { open: source !== false, width: source === false ? EDITING_PANEL_DEFAULTS.sourceWidth : source, openedNow: opened },
   rightCard: { shown: card !== false, width: card === false ? null : card },
 })
-const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 'rail', frame.preview, frame.rightCard.place === 'away' ? 'away' : `${frame.rightCard.place} ${frame.rightCard.width}`]
+const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 'rail', frame.preview, frame.rightCard.shown ? `beside ${frame.rightCard.width}` : 'away']
 
 describe('上面那一排怎么摆：五档窗口', () => {
   it('1440：332 / 692 / 332', () => expect(row(solve(1440))).toEqual([332, 692, 'beside 332']))
@@ -43,12 +43,13 @@ describe('上面那一排怎么摆：五档窗口', () => {
     expect(row(solve(1000, { card: false }))).toEqual([332, 592, 'away'])
     expect(row(solve(1000))).toEqual(['rail', 584, 'beside 300'])
   })
-  it('850：片库让一点，片子守住 480；点开右卡是盖上去的，片库、片子一像素不动', () => {
+  it('850：片库让一点，片子守住 480；点开右卡，片库收成一条，剩下的 434 全是片子的', () => {
     expect(row(solve(850, { card: false }))).toEqual([294, 480, 'away'])
-    expect(row(solve(850))).toEqual([294, 480, 'over 300'])
+    expect(row(solve(850))).toEqual(['rail', 434, 'beside 300'])
   })
-  it('700：片库也收成一条；点开片库，片子让到 384', () => {
+  it('700：片库也收成一条；点开右卡，片子还有 284 露着；点开片库，片子让到 384', () => {
     expect(row(solve(700, { card: false }))).toEqual(['rail', 592, 'away'])
+    expect(row(solve(700))).toEqual(['rail', 284, 'beside 300'])
     expect(row(solve(700, { card: false, opened: true }))).toEqual([240, 384, 'away'])
   })
   it('两边都收（看成片）：片子拿走整排', () => expect(row(solve(1440, { source: false, card: false }))).toEqual(['rail', 1372 - 32 - 8, 'away']))
@@ -64,18 +65,20 @@ describe('上面那一排怎么摆：每一个窗口宽 × 开合 × 拖过的�
   function problemsOf(window: number, side: Side, frame: EditingStageFrame): string[] {
     const problems: string[] = []
     const { source, rightCard, preview } = EDITING_PANEL_BOUNDS
-    const beside = frame.rightCard.place === 'beside'
+    const beside = frame.rightCard.shown
+    // 放不下时人点开了右卡：片库和右卡都让到头，片子拿剩下的全部。
+    const allGiven = beside && !frame.rightCardFits && frame.source.width === EDITING_PANEL_RAIL_WIDTH && frame.rightCard.width === rightCard.min
     if (frame.source.open ? frame.source.width < source.min || frame.source.width > source.max : frame.source.width !== EDITING_PANEL_RAIL_WIDTH) problems.push(`片库宽 ${frame.source.width}`)
     if (side.source === false && frame.source.open) problems.push('替人打开了关掉的片库')
     if (side.source && frame.source.width > side.source) problems.push('片库被撑宽')
-    if ((side.card === false) !== (frame.rightCard.place === 'away')) problems.push('右卡没照人的意思开合')
-    if (frame.rightCard.place !== 'away' && (frame.rightCard.width < rightCard.min || frame.rightCard.width > rightCard.max)) problems.push(`右卡宽 ${frame.rightCard.width}`)
+    if ((side.card === false) === beside) problems.push('右卡没照人的意思开合')
+    if (beside && (frame.rightCard.width < rightCard.min || frame.rightCard.width > rightCard.max)) problems.push(`右卡宽 ${frame.rightCard.width}`)
     if (frame.source.width + frame.preview + EDITING_CARD_GAP + (beside ? frame.rightCard.width + EDITING_CARD_GAP : 0) !== rowOf(window)) problems.push('加起来不等于整排')
-    if (frame.preview < (side.opened ? preview.floor : preview.min)) problems.push(`片子只剩 ${frame.preview}`)
+    if (!allGiven && frame.preview < (side.opened ? preview.floor : preview.min)) problems.push(`片子只剩 ${frame.preview}`)
     return problems
   }
 
-  it('每一种都铺满、片子不低于 480（刚点开片库那一下是 384）、关着的不会自己打开', () => {
+  it('每一种都铺满、片子不低于 480（刚点开片库那一下是 384，窄窗点开右卡时两边都让到头）、关着的不会自己打开', () => {
     const bad: string[] = []
     for (let window = MIN_WINDOW_WIDTH; window <= MAX_WINDOW_WIDTH; window += 1) for (const source of sources) for (const card of cards) for (const opened of [false, true]) {
       const side = { source, card, opened }
@@ -92,18 +95,18 @@ describe('上面那一排怎么摆：每一个窗口宽 × 开合 × 拖过的�
       for (let window = 1105; window <= MAX_WINDOW_WIDTH; window += 1) {
         const frame = solve(window, { source, card })
         if (previous.source.open) expect(frame.source.open, String(window)).toBe(true)
-        if (previous.rightCard.place === 'beside') expect(frame.rightCard.place, String(window)).toBe('beside')
+        expect(frame.preview, String(window)).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.min)
         previous = frame
       }
       expect(row(previous)).toEqual([source, expect.any(Number), `beside ${card ?? 332}`])
     }
   })
 
-  it('右卡拖到头：片子还有 480、片库还有最窄的宽', () => {
-    for (const window of [1200, 1440, 1920]) {
-      const frame = solve(window, { card: rightCardWidthMax(rowOf(window), true) })
-      expect(frame.rightCard.place).toBe('beside')
-      expect(frame.preview).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.min)
+  it('拖哪条缝只动它两边的：拖右卡片库不动，拖片库右卡不动；拖到头片子还有 480', () => {
+    for (const window of [1200, 1320, 1440, 1920]) {
+      const start = solve(window)
+      for (let card = 300; card <= rightCardWidthMax(rowOf(window), start.source.width); card += 10) expect(row(solve(window, { card }))).toEqual([start.source.width, start.preview + start.rightCard.width - card, `beside ${card}`])
+      for (let source = 241; source <= start.preview + start.source.width - 480; source += 10) if (source <= 520 && source !== 332) expect(row(solve(window, { source }))).toEqual([source, start.preview + start.source.width - source, `beside ${start.rightCard.width}`])
     }
   })
 })

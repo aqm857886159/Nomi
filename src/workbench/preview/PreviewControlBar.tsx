@@ -17,9 +17,11 @@ import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PREVIEW_RATIOS, previewRatioOf } from './previewAspectRatios'
+import type { PreviewControlsPlace } from './previewStageLayout'
+import { ShotCover } from './ShotCover'
 
 // 片子那张卡上的两组按钮：左下是时间和播放，右下是画幅、文字、音量、全屏。
-// 竖片两边空着，它们就在两个角上；放不下时落到片子下面一排（previewStageLayout.placePreviewStage 定）。
+// 竖片两边空着，它们就在两个角上；放不下时落到片子下面，一排站不开就叠成两排（previewStageLayout.placePreviewStage 定）。
 
 /** 「竖版 9:16」。 */
 export function aspectName(t: TFunction, aspect: PreviewAspectRatio): string {
@@ -30,16 +32,17 @@ export function aspectName(t: TFunction, aspect: PreviewAspectRatio): string {
 /** 按这种画幅画的一小格，里面是片子现在这一镜。 */
 export function AspectThumb({ aspect, clip, height }: { aspect: PreviewAspectRatio; clip: TimelineClip | null | undefined; height: number }): JSX.Element {
   const ratio = previewRatioOf(aspect)
-  return <span aria-hidden="true" className="block flex-none overflow-hidden rounded-sm" style={{ width: Math.round(height * ratio.width / ratio.height), height, background: filmFrame.background }}>
-    {clip?.thumbnailUrl ? <img src={clip.thumbnailUrl} alt="" draggable={false} className={cn('block size-full', resolveClipFraming(clip, aspect).fit === 'cover' ? 'object-cover' : 'object-contain')} /> : null}
+  return <span aria-hidden="true" className="relative block flex-none overflow-hidden rounded-sm" style={{ width: Math.round(height * ratio.width / ratio.height), height, background: filmFrame.background }}>
+    {clip ? <ShotCover type={clip.type} url={clip.url} thumbnailUrl={clip.thumbnailUrl} fit={resolveClipFraming(clip, aspect).fit} /> : null}
   </span>
 }
 
 const RATIO_ICONS = Object.fromEntries(PREVIEW_RATIOS.map(({ value }) => [value, () => <span className="grid size-[18px] flex-none place-items-center text-nomi-ink-80">{ratioShape(false, value)}</span>])) as Record<PreviewAspectRatio, () => JSX.Element>
 
 /** 片子的几种画幅：一种时是一颗药丸，点开再加；两种以上并排放小图，点哪个看哪个。不要的在菜单里点掉勾。
- *  刚加的那种多半要去黑边，所以顺手选中正在看的这一镜，右边马上就能改。 */
-function AspectKinds({ clip, corner, narrow }: { clip: TimelineClip | null | undefined; corner: boolean; narrow: boolean }): JSX.Element {
+ *  刚加的那种多半要去黑边，所以顺手选中正在看的这一镜，右边马上就能改。
+ *  `children` = 同一排后面的几颗：在角上时小图自己竖着叠，「＋」和它们站一排。 */
+function AspectKinds({ clip, corner, narrow, children }: { clip: TimelineClip | null | undefined; corner: boolean; narrow: boolean; children: React.ReactNode }): JSX.Element {
   const { t } = useTranslation()
   const viewed = useWorkbenchStore(selectViewedAspect)
   const aspects = useWorkbenchStore((state) => state.timeline.aspects) ?? [viewed]
@@ -59,11 +62,12 @@ function AspectKinds({ clip, corner, narrow }: { clip: TimelineClip | null | und
     }),
   }]
   const menu = (trigger: React.ReactElement) => <WorkbenchMenu trigger={trigger} side="top" align="end" className="w-[222px]" itemClassName="min-h-9 text-body-sm tabular-nums [&_[data-menu-label-text]]:font-semibold" ariaLabel={t('timelinePreview.aspect.title')} items={items} />
-  if (!many) return menu(
+  const row = (first: React.ReactNode) => <span className="flex flex-none items-center gap-0.5">{first}{children}</span>
+  if (!many) return row(menu(
     <WorkbenchButton chevron className="mr-0.5 h-7 gap-1.5 bg-nomi-ink-05 px-1.5 text-body-sm font-semibold tabular-nums text-nomi-ink data-[state=open]:bg-nomi-ink-10" data-aspect-pill={viewed}>
       <span className="grid size-4 scale-[.89] place-items-center">{ratioShape(false, viewed)}</span>{aspectName(t, viewed)}
     </WorkbenchButton>,
-  )
+  ))
   return <>
     <NomiSegmented
       ariaLabel={t('timelinePreview.aspect.title')} value={viewed} onChange={(next) => view(next as PreviewAspectRatio)} density="compact" fit="content"
@@ -74,7 +78,7 @@ function AspectKinds({ clip, corner, narrow }: { clip: TimelineClip | null | und
         label: <><AspectThumb aspect={aspect} clip={clip} height={24} />{corner || aspect === viewed || (aspects.length < 3 && !narrow) ? aspectName(t, aspect) : null}</>,
       }))}
     />
-    <span className="contents">{menu(<WorkbenchIconButton size="sm" icon={<IconPlus />} label={t('timelinePreview.aspect.addMore')} data-aspect-more="true" />)}</span>
+    {row(menu(<WorkbenchIconButton size="sm" className="text-nomi-ink-80" icon={<IconPlus />} label={t('timelinePreview.aspect.addMore')} data-aspect-more="true" />))}
   </>
 }
 
@@ -122,14 +126,14 @@ function MusicVolume(): JSX.Element {
 
 function PreviewTimecode({ fps, totalTime }: { fps: number; totalTime: string }): JSX.Element {
   const currentTime = useWorkbenchStore((state) => timelineTimecodePrecise(state.timelinePlayheadFrame || 0, fps))
-  // 播放时每帧都在变：宽先定好（冒号和点各占半格），整页不用跟着重排。
-  return <p className="m-0 flex items-baseline gap-1.5 whitespace-pre pb-2 pl-2 text-body-sm tabular-nums text-nomi-ink-60" data-preview-timecode>
+  // 播放时每帧都在变：宽先定好（冒号和点各占半格），整页不用跟着重排。这样圈起来的字没有自己的基线，两段靠下沿对齐，行高 24 和 19 的字脚正好在一条线上。
+  return <p className="m-0 flex items-end gap-1.5 whitespace-pre pb-2 pl-2 text-body-sm leading-[19px] tabular-nums text-nomi-ink-60" data-preview-timecode>
     <b className="h-6 text-h2 font-semibold leading-6 text-nomi-ink [contain:strict]" style={{ width: `${Math.max(currentTime.length, totalTime.length) - 1}ch` }}>{currentTime}</b><span>/ {totalTime}</span>
   </p>
 }
 
 export type PreviewControlBarProps = {
-  place: 'corner' | 'below'
+  place: PreviewControlsPlace
   /** 这张卡窄：只有正在看的那种画幅写字，「片头」「文字」只剩图标。 */
   narrow: boolean
   /** 右下角站着纸人头，按钮往左让。 */
@@ -158,8 +162,9 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
   const { t } = useTranslation()
   const many = useWorkbenchStore((state) => (state.timeline.aspects?.length ?? 1) > 1)
   const corner = place === 'corner'
+  const stacked = place === 'stacked'
   return (
-    <div className="pointer-events-none absolute inset-x-3 bottom-3 z-[3] flex items-end justify-between gap-2 [&>*]:pointer-events-auto" role="toolbar" aria-label={t('timelinePreview.controls')} data-preview-controls={place}>
+    <div className={cn('pointer-events-none absolute inset-x-3 bottom-3 z-[3] flex [&>*]:pointer-events-auto', stacked ? 'flex-col gap-1' : 'items-end justify-between gap-2')} role="toolbar" aria-label={t('timelinePreview.controls')} data-preview-controls={place}>
       <div data-control-scope="transport" className="flex-none">
         <PreviewTimecode fps={fps} totalTime={totalTime} />
         <div className="flex items-center gap-0.5 text-nomi-ink-80">
@@ -169,9 +174,8 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
           <WorkbenchIconButton size="sm" className="text-nomi-ink-80" label={t('timelinePreview.nextFrame')} title={t('timelinePreview.nextFrameShortcut')} icon={<IconChevronRight />} onClick={() => onStepFrame(1)} disabled={isEmpty} />
         </div>
       </div>
-      <div data-control-scope="overlay" className={cn('mb-1.5 flex min-w-0 justify-end gap-0.5', corner && many ? 'flex-col items-end gap-1' : 'items-center', cornerTaken && 'mr-12')}>
-        <AspectKinds clip={clip} corner={corner} narrow={narrow} />
-        <span className="flex flex-none items-center gap-0.5">
+      <div data-control-scope="overlay" className={cn('flex min-w-0 gap-0.5', !stacked && 'mb-1.5 justify-end', corner && many ? 'flex-col items-end gap-1' : 'items-center', cornerTaken && 'mr-12')}>
+        <AspectKinds clip={clip} corner={corner} narrow={narrow}>
           <WorkbenchMenu
             side="top" align="end" ariaLabel={t('timelinePreview.addText')}
             trigger={<WorkbenchButton chevron className="h-7 gap-1 border-0 bg-transparent px-1.5 text-body-sm text-nomi-ink-80" aria-label={t('timelinePreview.addText')} title={t('timelinePreview.addTextHint')} data-tour-target="captions"><IconSubtitles />{corner || !narrow ? t('timelinePreview.text') : null}</WorkbenchButton>}
@@ -179,7 +183,7 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
           />
           <VolumeButton muted={muted} onMutedChange={onMutedChange} volume={volume} onVolumeChange={onVolumeChange} />
           <WorkbenchIconButton size="sm" className="text-nomi-ink-80" label={t(isFullscreen ? 'timelinePreview.exitFullscreen' : 'timelinePreview.fullscreen')} title={t('timelinePreview.fullscreenPreview')} icon={isFullscreen ? <IconMinimize /> : <IconMaximize />} onClick={onToggleFullscreen} />
-        </span>
+        </AspectKinds>
       </div>
     </div>
   )

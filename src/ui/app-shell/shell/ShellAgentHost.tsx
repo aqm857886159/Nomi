@@ -76,7 +76,7 @@ function useAreaSize(node: HTMLElement | null): { width: number; height: number 
 /** 面板头部右端：形态互切（停靠 ↔ 小窗）· 收起 两颗单层 28×28 按钮（UxU1AgentTopbar 板 agent.header.crisp-single-tier）。 */
 function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentForm }): JSX.Element {
   const { t } = useTranslation()
-  // 剪辑页的停靠放不下时是一张盖在片子上的卡，照样能选回去。
+  // 剪辑页的停靠放不下时点开的也是那张卡，照样能选回去。
   const tight = useAgentNarrow(surface)
   const narrow = tight && surface !== 'preview'
   const nextPlacement = form === 'dock' ? 'float' : 'dock'
@@ -85,7 +85,7 @@ function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentF
     key: 'collapse',
     to: 'collapse' as const,
     label: t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: `${MOD}\\` }),
-    // 剪辑页那张卡盖在片子上时，右上角是「×」；和片子并排时不放，收起在顶栏。
+    // 剪辑页窗口窄、点纸人叫出来的那张卡，右上角是「×」；宽窗里不放，收起在顶栏。
     icon: surface === 'preview' && form === 'dock'
       ? <IconX size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
       : <IconLayoutSidebarRightCollapse size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,

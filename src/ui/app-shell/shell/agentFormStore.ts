@@ -12,7 +12,7 @@
 // 让位没有「机器自己撤」：结束只靠人的动作（三个动作都先清它）、跨窗宽、离开项目、关掉重开。「回到对话」也是人的打开动作。
 //
 // 剪辑页（2026-12-27）只有一张右卡：选中一镜是属性，什么都不选是对话。「停靠」在这一页就是那张卡，卡开没开 = 这一页的 Nomi 收没收起，
-// 所以不另存一份「属性开没开」。放不下时点开的还是那张卡（盖在片子上），另外三页才是浮窗。卡多宽也记在这台机器上（`previewCardWidth`）。
+// 所以不另存一份「属性开没开」。放不下时点开的还是那张卡（片子让出地方），另外三页才是浮窗。卡多宽也记在这台机器上（`previewCardWidth`）。
 //
 // 位置 / 大小的**拖动与改大小**交给 react-rnd，这里只存结果；只有一件事是自己算的：窗口缩小 / 浮窗被拖出可见区时把它夹回来
 // （`clampRect`），因为 react-rnd 的 `bounds` 只在拖动中生效、容器变小时不会重新夹（见设计卡格 ★3）。
@@ -166,7 +166,7 @@ function natural(prefs: Prefs, narrow: boolean): AgentForm {
   return prefs.collapsed || (narrow && prefs.placement === 'dock') ? 'collapsed' : prefs.placement
 }
 
-/** 点开时摆在哪。停靠放不下：剪辑页还是那张卡（盖在片子上），另外三页是浮窗。 */
+/** 点开时摆在哪。停靠放不下：剪辑页还是那张卡（片子让出地方），另外三页是浮窗。 */
 function opened(surface: AgentFormSurface, prefs: Prefs, narrow: boolean): AgentPlacement {
   return narrow && surface !== 'preview' ? 'float' : prefs.placement
 }

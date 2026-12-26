@@ -307,7 +307,7 @@ const AFTER: Record<'wide' | 'narrow', Record<OldForm, Record<Gesture, Cell>>> =
 }
 
 // 剪辑页（2026-12-27）停靠的是右边那张卡，两处和另外三页不一样：
-// 旧存档里收着的升级后第一次开着，等于存着停靠；放不下时点开的还是那张卡（盖在片子上），不变成浮窗。
+// 旧存档里收着的升级后第一次开着，等于存着停靠；放不下时点开的还是那张卡，不变成浮窗。
 const storedAs = (surface: AgentFormSurface, stored: OldForm): OldForm => (surface === 'preview' && stored === 'ball' ? 'dock' : stored)
 const NARROW_CARD: Record<Gesture, Cell> = { clickEntry: 'dock', modJ: 'dock', modBackslash: 'dock', openCollapse: 'collapsed', openChooseFloat: 'float', openMoreCollapse: 'collapsed', openMoreFloat: 'float', recall: 'dock' }
 const afterOf = (width: 'wide' | 'narrow', surface: AgentFormSurface, stored: OldForm, gesture: Gesture): Cell =>

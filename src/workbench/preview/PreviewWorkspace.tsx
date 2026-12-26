@@ -200,7 +200,6 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   }) : null), [cardShown, cardWidth, layout.sourceWidth, layout.visibility.source, rowWidth, sourceOpenedNow])
   const frameRef = React.useRef(frame)
   frameRef.current = frame
-  const place = frame?.rightCard.place ?? 'away'
   const fits = frame?.rightCardFits
   const alignedRef = React.useRef(false)
   React.useLayoutEffect(() => {
@@ -297,19 +296,18 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                     </div>
                   </Panel>
                 </Group>
-                {frame && place !== 'away' ? (
+                {frame?.rightCard.shown ? (
                   <aside
                     id="editing-surface-assistant"
                     data-testid="editing-surface-assistant"
                     data-editing-side={side}
-                    data-editing-card={place}
-                    className={cn('h-full min-w-0 flex-none', place === 'over' ? 'absolute inset-y-0 right-0 z-20 [&_[data-v4-panel]]:shadow-nomi-lg' : 'relative')}
+                    className="relative h-full min-w-0 flex-none"
                     style={{ width: frame.rightCard.width + EDITING_CARD_GAP }}
                     aria-label={t('timelinePreview.rightCard.label')}
                   >
                     <AssistantPane
                       dockRef={agentDockRef}
-                      sizing={{ width: frame.rightCard.width, max: place === 'over' ? Math.max(EDITING_PANEL_BOUNDS.rightCard.min, Math.floor(rowWidth / 2)) : rightCardWidthMax(rowWidth, frame.source.open), onResize: setCardWidth }}
+                      sizing={{ width: frame.rightCard.width, max: rightCardWidthMax(rowWidth, frame.source.width), onResize: setCardWidth }}
                     >
                       {agentForm === 'float' ? (
                         <div className={cn('flex size-full min-h-0 flex-col', workspacePanelFrame)}>

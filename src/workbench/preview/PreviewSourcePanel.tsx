@@ -4,6 +4,7 @@ import { IconLayoutSidebarLeftCollapse, IconMovie, IconPhoto, IconSubtitles } fr
 import { PanelRail } from './PanelRail'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, WorkbenchIconButton } from '../../design'
+import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { startGenerationNodeDrag } from '../timeline/timelineDragPayload'
@@ -14,11 +15,10 @@ import { selectViewedAspect } from '../timeline/composition'
 import { resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import { timelineSeconds, timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip } from '../timeline/timelineTypes'
-import { useFilmstrip } from '../../media/useFilmstrip'
-import { NomiImage } from '../../design/media'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
 import { previewRatioOf } from './previewAspectRatios'
+import { ShotCover } from './ShotCover'
 import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
 
 /**
@@ -27,33 +27,9 @@ import { storyboardLabelSource, timelineClipName } from '../generation/list/stor
  *  - 「字幕」= 片子里的每一句字，点一句就跳过去并选中它。
  * 选别的素材（配乐、导入的）在最左边那一列的「素材」，这里不放第二份。
  */
-export function ShotCover({ source, fit }: { source: Pick<CanvasShotSource, 'mediaType' | 'url'> & { thumbnailUrl?: string }; fit: 'cover' | 'contain' }): JSX.Element {
-  // 视频缺封面时复用胶片条缓存取第 1 格（与素材库封面同一份缓存，不重复抽）
-  const filmstrip = useFilmstrip(source.mediaType === 'video' && !source.thumbnailUrl ? source.url : '')
-  const staticSrc = source.thumbnailUrl || (source.mediaType === 'image' ? source.url : '')
-  if (staticSrc) {
-    return <NomiImage className={cn('absolute inset-0 h-full w-full', fit === 'cover' ? 'object-cover' : 'object-contain')} src={staticSrc} alt="" />
-  }
-  if (filmstrip?.status === 'ready') {
-    return (
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage: `url(${JSON.stringify(filmstrip.url)})`,
-          backgroundSize: `${filmstrip.tiles * 100}% 100%`,
-          backgroundPosition: 'left center',
-          backgroundRepeat: 'no-repeat',
-        }}
-        aria-hidden="true"
-      />
-    )
-  }
-  return <div className="absolute inset-0 bg-nomi-ink-05" aria-hidden="true" />
-}
-
 const CHIP = 'absolute h-[18px] rounded-field px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
 
-const ShotCard = React.memo(function ShotCard({ source, name, ratio, fit, on }: { source: CanvasShotSource; name: { number: string; text: string }; ratio: string; fit: 'cover' | 'contain'; on: boolean }): JSX.Element {
+const ShotCard = React.memo(function ShotCard({ source, seconds, name, ratio, fit, on }: { source: CanvasShotSource; seconds: string; name: { number: string; text: string }; ratio: string; fit: 'cover' | 'contain'; on: boolean }): JSX.Element {
   const { t } = useTranslation()
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
   return (
@@ -74,17 +50,17 @@ const ShotCard = React.memo(function ShotCard({ source, name, ratio, fit, on }: 
         className={cn('relative block overflow-hidden rounded-nomi-sm group-hover:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
         style={{ aspectRatio: ratio, background: filmFrame.background }}
       >
-        <ShotCover source={source} fit={fit} />
+        <ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit={fit} />
         {name.number ? <b className={cn(CHIP, 'left-[5px] top-[5px] font-semibold')}>{name.number}</b> : null}
         {source.versions > 1 ? <span className={cn(CHIP, 'right-[5px] top-[5px]')}>{t('previewSource.shots.versions', { count: source.versions })}</span> : null}
-        {source.seconds ? <span className={cn(CHIP, 'bottom-[5px] right-[5px]')}>{timelineSeconds(source.seconds, 1, 1)}</span> : null}
+        {seconds ? <span className={cn(CHIP, 'bottom-[5px] right-[5px]')}>{t('timelinePreview.seconds', { value: seconds })}</span> : null}
       </span>
       <span className={cn('mt-[5px] block truncate text-caption leading-[18px] text-nomi-ink-80', on && 'font-semibold text-nomi-ink')}>{name.text}</span>
     </button>
   )
 })
 
-const NO_CLIPS: ReadonlyMap<string, TimelineClip> = new Map()
+const NOT_USED: ReadonlyMap<string, { clip: TimelineClip; frames: number }> = new Map()
 
 /** 左栏「目录」抽屉在剪辑页也用这一格（协调裁决第 32 项）。 */
 export function ShotGrid(): JSX.Element {
@@ -97,18 +73,20 @@ export function ShotGrid(): JSX.Element {
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const aspect = useWorkbenchStore(selectViewedAspect)
   const tracks = useWorkbenchStore((state) => state.timeline.tracks)
+  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
   const selected = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  // 这一镜在片子里用的是哪一段：黑边照它的，选中它时这一格也标出来。
+  // 这一镜在片子里用了哪一段、一共用了多久：黑边照它的，角标写它（没用上的写原片多长），选中它时这一格也标出来。
   const { used, on } = React.useMemo(() => {
-    const first = new Map<string, TimelineClip>()
+    const uses = new Map<string, { clip: TimelineClip; frames: number }>()
     let selectedNode = ''
     for (const clip of tracks.flatMap((track) => track.clips)) {
       const source = clipSource(clip)
       if (source?.kind !== 'canvas-node') continue
-      if (!first.has(source.nodeId)) first.set(source.nodeId, clip)
+      const before = uses.get(source.nodeId)
+      uses.set(source.nodeId, { clip: before?.clip ?? clip, frames: (before?.frames ?? 0) + clip.endFrame - clip.startFrame })
       if (selected.length === 1 && selected[0] === clip.id) selectedNode = source.nodeId
     }
-    return { used: first.size ? first : NO_CLIPS, on: selectedNode }
+    return { used: uses.size ? uses : NOT_USED, on: selectedNode }
   }, [selected, tracks])
   const names = React.useMemo(() => {
     const labels = storyboardLabelSource(designs)
@@ -133,12 +111,14 @@ export function ShotGrid(): JSX.Element {
   return (
     // 332 宽：竖片一排四张，横片三张；窄到 240 各少一张。
     <div className={cn('grid gap-x-2 gap-y-[9px] px-2.5 pb-2.5 pt-1', width > height ? 'grid-cols-[repeat(auto-fill,minmax(96px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(68px,1fr))]')}>
-      {sources.map((source) => (
-        <ShotCard
+      {sources.map((source) => {
+        const use = used.get(source.nodeId)
+        return <ShotCard
           key={source.nodeId} source={source} name={names.get(source.nodeId)!} ratio={`${width} / ${height}`}
-          fit={resolveClipFraming(used.get(source.nodeId), aspect).fit} on={on === source.nodeId}
+          seconds={use ? timelineSeconds(use.frames, fps) : source.seconds ? timelineSeconds(source.seconds, 1) : ''}
+          fit={resolveClipFraming(use?.clip, aspect).fit} on={on === source.nodeId}
         />
-      ))}
+      })}
     </div>
   )
 }
