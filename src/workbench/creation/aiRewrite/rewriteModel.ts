@@ -31,7 +31,7 @@ export async function runRewriteModel(input: {
   // 项目身份在用户点下去的这一刻同步签发（任何 await 之前），结果回来时核它还在不在。
   const project = withProjectAction((issued) => issued)
   if (!project) return failure(i18n.t('creationAi.rewrite.noProject'))
-  const prepared = input.promptIntent ? preparePromptRewrite(input.original, input.requirement.instruction, input.promptIntent) : null
+  const prepared = input.promptIntent ? preparePromptRewrite(input.original, input.requirement.instruction, input.promptIntent, input.requirement.shot) : null
   if (input.promptIntent && !prepared) return failure(i18n.t('generationCommon.translator.nothingToTranslate'))
   let prompt: string
   let brain: Awaited<ReturnType<typeof getTextBrain>>

@@ -2,11 +2,12 @@ import { Decoration, Extension, type Editor } from '@tiptap/core'
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { ReactWidgetRenderer } from '@tiptap/react'
-import { getRewriteSession, rewriteSessionKey } from '../creation/aiRewrite/rewriteSession'
+import { acceptRewrite, getRewriteSession, isContinuation, rewriteSessionKey } from '../creation/aiRewrite/rewriteSession'
 import { nameEndingAt } from './promptMentions'
 import { commitWithReferences, isWholeReplacement, mentionUrls, type PromptReferenceHost } from './promptReferenceHistory'
 import PromptReferenceTag from './PromptReferenceTag'
-import { promptReferenceOffer, stillSkipped, wordsWithReferences, type CalledImage, type PromptCallSheet, type PromptOffer, type WordsOffer } from './promptReferenceOffer'
+import { promptReferenceOffer, stillSkipped, wordsWithReferences, writtenWordsOffer, type CalledImage, type PromptCallSheet, type PromptOffer, type WordsOffer } from './promptReferenceOffer'
+import { findPromptCommand } from './promptCommand'
 import { isAnySuggestionOpen, isPromptCompositionKey } from './promptSuggestionMenu'
 import { replacePromptRange } from './promptTranslateDoc'
 
@@ -149,8 +150,12 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       const { state } = editor
       const view = editor.view
       const none = { offer: null, choices: NONE }
-      if (!editor.isEditable || isAnySuggestionOpen(state) || getRewriteSession(state)) return none
+      if (!editor.isEditable || isAnySuggestionOpen(state) || findPromptCommand(state.doc)) return none
+      const session = getRewriteSession(state)
       const sheet = host()?.sheet()
+      // 正在帮他写、写好了还没收：只有写出来接在后面的字，别的都让开。没写成的那句提示不碍着他接着写。
+      if (session?.status === 'result' && session.result && isContinuation(session)) return { ...none, offer: writtenWordsOffer(state.doc, session.result, sheet ?? null) }
+      if (session && session.status !== 'failed' && session.status !== 'stale') return none
       if (!sheet) return none
       const { whole, skipped } = referenceTagState(state)
       const choices = new Set([...mentionUrls(state.doc)].filter((url) => choicesIn(sheet, host()!.called, url).length > 1))
@@ -172,6 +177,9 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       return seen.offer
     }
     const press = (all: boolean): boolean => {
+      const session = getRewriteSession(editor.state)
+      // 还在写，Tab 不跳走；改写的那一版（红删绿增），Tab 收下。
+      if (session?.promptIntent && (session.status === 'running' || (session.status === 'result' && !isContinuation(session)))) return session.status === 'running' || acceptRewrite(editor.view)
       const shown = referenceTagState(editor.state).offer
       // 手比标签快：这一下只把它叫出来，不连也不跳走。没有可给的，Tab 照旧去下一个控件。
       if (!shown) return timer !== undefined && show() !== null
@@ -187,10 +195,11 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
         let beat = -1
         const follow = (state: EditorState) => {
           const now = referenceTagState(state).beat
-          if (now === beat || !host()) return
+          const session = getRewriteSession(state)
+          if (now === beat || !(host() || session)) return
           beat = now
           window.clearTimeout(timer)
-          timer = window.setTimeout(show, isBlank(state) ? 0 : TAG_WAIT)
+          timer = window.setTimeout(show, session?.status === 'result' || isBlank(state) ? 0 : TAG_WAIT)
         }
         follow(mounted.state)
         return { update: (view) => follow(view.state), destroy: () => window.clearTimeout(timer) }

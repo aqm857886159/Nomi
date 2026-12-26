@@ -1,12 +1,12 @@
 import { Fragment, type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
+import { KEYCAP_CLASS } from './keycap'
 import ReferenceFace from './ReferenceFace'
 import type { PromptOffer, WordsOffer } from './promptReferenceOffer'
 
-/** 光标在框里才有键帽：不在框里，按 Tab 是去下一个控件。 */
 function Key({ children }: { children: string }) {
-  return <kbd className="hidden h-[17px] items-center rounded-nomi-sm border border-b-2 border-nomi-line bg-nomi-paper px-[5px] font-[inherit] text-micro font-semibold leading-none text-nomi-ink-60 [.ProseMirror-focused_&]:inline-flex">{children}</kbd>
+  return <kbd className={KEYCAP_CLASS}>{children}</kbd>
 }
 
 /** 还没收下的名字后面，那枚灰着的头像。 */

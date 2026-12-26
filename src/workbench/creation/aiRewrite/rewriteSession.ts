@@ -4,7 +4,9 @@ import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { closeHistory } from '@tiptap/pm/history'
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import type { PromptIntent } from '../../assets/promptRewrite'
+import { isPromptContinued, type PromptIntent } from '../../assets/promptRewrite'
+import { KEYCAP_CLASS } from '../../assets/keycap'
+import { findPromptCommand } from '../../assets/promptCommand'
 import { promptTextBetween, replacePromptRange } from '../../assets/promptTranslateDoc'
 import { parsePromptSegments, type PromptReference } from '../../assets/promptMentions'
 import { rangeText, readRange, replaceWithBlocks } from '../../common/richTextContent'
@@ -21,8 +23,8 @@ import { diffRewrite } from './rewriteDiff'
  */
 export type RewriteSkillRef = { key: string; title: string; body: string }
 
-/** 一次「怎么改」：输入框里显示的字、给模型的话、挂着的 Skill。 */
-export type RewriteRequirement = { text: string; instruction: string; skill: RewriteSkillRef | null }
+/** 一次「怎么改」：输入框里显示的字、给模型的话、挂着的 Skill；画布上还带着分镜里这一镜写的字。 */
+export type RewriteRequirement = { text: string; instruction: string; skill: RewriteSkillRef | null; shot?: string }
 
 type RewriteStatus = 'menu' | 'running' | 'result' | 'failed' | 'stale'
 
@@ -56,6 +58,11 @@ export const rewriteSessionKey = new PluginKey<RewritePluginState>('nomiAiRewrit
 
 export function getRewriteSession(state: EditorState): RewriteSession | null {
   return rewriteSessionKey.getState(state)?.session ?? null
+}
+
+/** 接着往下写的那种：结果是接在末尾的灰字，由提示词框的灰字来画、来收（referenceTagExtension），这里不画、也不替换原文。 */
+export function isContinuation(session: RewriteSession): boolean {
+  return Boolean(session.promptIntent && session.promptIntent !== 'translate') && isPromptContinued(session.original, session.requirement?.instruction ?? '')
 }
 
 export function getRewriteDocumentId(state: EditorState): string | null {
@@ -124,7 +131,7 @@ function liveReferences(doc: ProseMirrorNode): PromptReference[] {
  */
 function acceptRewriteTransaction(state: EditorState): Transaction | null {
   const session = getRewriteSession(state)
-  if (!session || session.status !== 'result' || !session.result) return null
+  if (!session || session.status !== 'result' || !session.result || isContinuation(session)) return null
   if (!rewriteSourceMatches(state, session)) return null
   const { from, to, result } = session
   const tr = session.promptIntent ? replacePromptRange(state, session, result, liveReferences(state.doc)) : state.tr
@@ -208,12 +215,7 @@ function actionButton(options: { icon: 'check' | 'x'; label: string; hint: strin
 
 function actionsWidget(view: EditorView): HTMLElement {
   const group = document.createElement('span')
-  const prompt = getRewriteSession(view.state)?.promptIntent
   group.className = ACTION_GROUP_CLASS
-  if (prompt) {
-    group.dataset.board = 'assist.accept-discard'
-    group.classList.add('!sticky', 'bottom-0', 'right-0', 'rounded-pill', 'bg-nomi-paper')
-  }
   group.contentEditable = 'false'
   group.setAttribute('role', 'group')
   group.append(
@@ -234,6 +236,19 @@ function actionsWidget(view: EditorView): HTMLElement {
     }),
   )
   return group
+}
+
+/** 提示词框里改完的那一版，末尾只有一颗 tab 键帽：Tab 收下（referenceTagExtension），接着打、按 Esc 就算了。 */
+function tabWidget(view: EditorView): HTMLElement {
+  const key = document.createElement('kbd')
+  key.className = `ml-1.5 cursor-pointer align-[1px] ${KEYCAP_CLASS}`
+  key.contentEditable = 'false'
+  key.setAttribute('data-rewrite-action', 'accept')
+  key.setAttribute('aria-hidden', 'true')
+  key.textContent = i18n.t('assetLibrary.referenceTag.keyTab')
+  key.addEventListener('mousedown', (event) => event.preventDefault())
+  key.addEventListener('click', () => { if (acceptRewrite(view)) view.focus() })
+  return key
 }
 
 function addedWidget(text: string): () => HTMLElement {
@@ -283,6 +298,7 @@ function reviewParts(session: RewriteSession, result: string): ReturnType<typeof
 /** 纯函数：文档 + 会话 → 装饰。单测不需要 DOM，渲染时才真的造节点。 */
 export function buildRewriteDecorations(doc: ProseMirrorNode, session: RewriteSession): DecorationSet {
   const decorations: Decoration[] = []
+  if (isContinuation(session)) return DecorationSet.empty
   if (!session.promptIntent) decorations.push(Decoration.widget(doc.resolve(session.to).after(), slotWidget(session.id), {
     side: 1,
     key: `rewrite-slot-${session.id}`,
@@ -325,7 +341,7 @@ export function buildRewriteDecorations(doc: ProseMirrorNode, session: RewriteSe
     cursor += part.text.length
   })
   decorations.push(
-    Decoration.widget(session.promptIntent ? doc.content.size : paragraphEnd(doc, session.to), actionsWidget, {
+    Decoration.widget(paragraphEnd(doc, session.to), session.promptIntent ? tabWidget : actionsWidget, {
       side: 2,
       key: `rewrite-actions-${session.id}`,
       ignoreSelection: true,
@@ -383,18 +399,13 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
         if (meta?.type === 'patch') return withSession(meta.id === previous.id ? { ...previous, ...meta.patch } : previous)
         if (previous.promptIntent) {
           if (!tr.docChanged) return state
-          // Include edits at either edge of a whole prompt. A reference renumbering changes no serialized text.
-          const full = { from: 1, to: tr.doc.content.size - 1 }
-          if (promptTextBetween(tr.doc, full.from, full.to) === promptTextBetween(tr.before, 1, tr.before.content.size - 1)) return state
-          // A partial translation never expands to the entire prompt just because the caret moved.
-          const partial = previous.promptIntent === 'translate' && (previous.from > 1 || previous.to < tr.before.content.size - 1)
-          const range = partial ? { from: tr.mapping.map(previous.from, 1), to: tr.mapping.map(previous.to, -1) } : full
-          if (partial && range.from >= range.to) return withSession(null)
-          return withSession({
-            ...previous, ...range, original: promptTextBetween(tr.doc, range.from, range.to),
-            status: previous.status === 'menu' ? 'menu' : 'stale',
-            result: null, failure: null, failureRaw: null, failureCode: undefined,
-          })
+          // 他又打起「/帮写 …」了（或撤销把它带了回来）：上一次就此收场。
+          if (findPromptCommand(tr.doc)) return withSession(null)
+          // 只是参考换了编号，不算改了原文。
+          if (promptTextBetween(tr.doc, 1, tr.doc.content.size - 1) === promptTextBetween(tr.before, 1, tr.before.content.size - 1)) return state
+          // 灰字还没收他就接着打了、失败的提示看过了：收起。钱已经花了又没写进去的，留一句话告诉他。
+          if (previous.status === 'failed' || (previous.status === 'result' && isContinuation(previous))) return withSession(null)
+          return withSession({ ...previous, status: 'stale', result: null })
         }
         let current = previous
         if (tr.docChanged) {
@@ -416,8 +427,8 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
       attributes(state): Record<string, string> {
         const session = getRewriteSession(state)
         if (session?.promptIntent) {
-          if (session.status === 'running') return { 'data-board': 'assist.pending' }
-          if (session.status === 'result') return { 'data-board': 'assist.diff' }
+          if (session.status === 'running') return { 'data-board': 'assist.pending', 'aria-busy': 'true' }
+          if (session.status === 'result' && !isContinuation(session)) return { 'data-board': 'assist.diff' }
         }
         return {}
       },

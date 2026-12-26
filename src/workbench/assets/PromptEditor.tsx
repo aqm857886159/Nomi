@@ -12,6 +12,7 @@ import type { MentionSelection } from './AssetMentionSuggestion'
 import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
 import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
 import { PromptSuggestionPanel } from './PromptSuggestionPanel'
+import { createPromptCommand } from './promptCommandExtension'
 import { createPromptReferenceHistory, type PromptReferenceHost } from './promptReferenceHistory'
 import { createPromptReferenceTag, referenceTagState } from './referenceTagExtension'
 import PromptReferenceStatus from './PromptReferenceStatus'
@@ -144,7 +145,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
     // 灰字出着的时候，原来那句提示让开。
     Placeholder.configure({ placeholder: ({ editor }) => getRewriteSession(editor.state)?.status === 'result' || referenceTagState(editor.state).offer?.kind === 'words' ? '' : placeholderRef.current }),
     AssetMention,
-    ...(canvas ? [AiRewriteExtension] : []),
+    ...(canvas ? [AiRewriteExtension, createPromptCommand(() => slashRef.current?.host === 'canvas' ? slashRef.current.onCommand : undefined)] : []),
     suggestionExt,
     promptSkeletonExt,
     ...referenceExts,
