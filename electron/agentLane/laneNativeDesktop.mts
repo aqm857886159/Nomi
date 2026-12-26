@@ -27,6 +27,7 @@ export async function openLaneNativeDesktop(input: {
   deferredGroups?: readonly LaneDeferredGroup[];
   availableModels?: () => readonly AgentModelEntry[];
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined;
+  includeExamples?: boolean;
   platform?: NodeJS.Platform;
 }) {
   const source = input.skills;
@@ -52,6 +53,7 @@ export async function openLaneNativeDesktop(input: {
       deferredGroups: input.deferredGroups,
       availableModels: input.availableModels,
       modelAvailability: input.modelAvailability,
+      includeExamples: input.includeExamples,
     });
     return {
       ...assembly,

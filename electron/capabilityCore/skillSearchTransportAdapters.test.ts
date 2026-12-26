@@ -1,7 +1,10 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { createLaneCodingPaths } from "../agentLane/laneCodingPaths.mjs";
+import { createLaneSkillIndexSource, discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 import { getBuiltinPrompts } from "../promptLibrary/builtinPacks";
 import type { LibraryPrompt } from "../shared/contracts/promptLibrary";
 import {
@@ -428,6 +431,7 @@ describe("search_library capability transport adapter", () => {
         kind: "skill",
         id: "flux-3-prompt-guide",
         title: "FLUX 3 Prompt Guide",
+        location: "/skills/flux-3-prompt-guide/SKILL.md",
         license: "MIT",
       }),
     ]);
@@ -538,49 +542,67 @@ describe("search_library capability transport adapter", () => {
     expect(empty.result.message).toMatch(/未在.*库中找到/);
   });
 
-  it("discovers every default search-only built-in creator skill on demand via search_library(kind=skill)", async () => {
+  it("discovers all 19 default search-only built-in creator skills via search_library(kind=skill) and reads each full SKILL.md through its returned location", async () => {
     const { records } = await discoverSkillRecords([{ path: path.resolve(process.cwd(), "skills"), origin: "builtin" }]);
-    const adapter = createPiLibrarySearchTransportAdapter({
-      readPrompts: async () => [],
-      readUserPrompts: () => [],
-      readSkills: async () => records,
-      getLocale: () => "zh-CN",
-    });
-
-    const onDemandCases: ReadonlyArray<readonly [string, string]> = [
-      ["director-action", "跑酷 追逐 动作编排"],
-      ["director-guzhuang", "古装 服饰 建筑形制"],
-      ["director-keyframe-review", "参考图 审查 设定图"],
-      ["director-performance", "文戏 表演 微表情 肢体"],
-      ["director-sound", "声音设计 音效 配乐"],
-      ["director-staging", "多角色调度 站位 视线"],
-      ["director-style-otomo-wright", "大友启史 埃德加 动作剪辑风格"],
-      ["director-transitions", "创意转场 遮挡 甩镜"],
-      ["writer-adaptation", "小说 改编 剧本"],
-      ["writer-behavior-psychology", "行为心理学 角色心理"],
-      ["writer-dialogue", "对白 台词 潜台词"],
-      ["writer-improv", "即兴 对白 台词"],
-      ["writer-incubation", "创意孵化 故事根系"],
-      ["writer-novel-digester", "小说消化 原著拆解"],
-      ["writer-review", "剧本审查 导演视角"],
-      ["writer-songfangjin", "宋方金 生活质感"],
-      ["writer-structure", "故事结构 Truby 骨架"],
-      ["writer-style-schrader", "保罗 施拉德 克制叙事"],
-      ["skill-author", "AI 写技能 转写 Nomi 技能"],
-    ];
-
-    for (const [skillId, query] of onDemandCases) {
-      const record = records.find((item) => item.directoryName === skillId);
-      expect(record, `missing builtin skill ${skillId}`).toBeDefined();
-      expect(resolveSkillIndexTier(record!), `${skillId} should default to search-only`).toBe("search-only");
-      const res = await adapter.tryExecute({
-        toolCallId: `search-${skillId}`,
-        toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
-        args: { query, kind: "skill" },
+    const skillIndex = createLaneSkillIndexSource(() => records);
+    const refreshed = await skillIndex.refresh();
+    const projectDir = await mkdtemp(path.join(os.tmpdir(), "nomi-search-skill-read-"));
+    try {
+      const paths = await createLaneCodingPaths(projectDir, () => skillIndex.current().trustedSkillRoots);
+      const adapter = createPiLibrarySearchTransportAdapter({
+        readPrompts: async () => [],
+        readUserPrompts: () => [],
+        readSkills: async () => records,
+        getLocale: () => "zh-CN",
       });
-      expect(res?.ok, `${skillId} search failed`).toBe(true);
-      if (!res || !res.ok) continue;
-      expect(res.result.items.map((item) => item.id), `${skillId} not found for "${query}"`).toContain(skillId);
+
+      const onDemandCases: ReadonlyArray<readonly [string, string]> = [
+        ["director-action", "跑酷 追逐 动作编排"],
+        ["director-guzhuang", "古装 服饰 建筑形制"],
+        ["director-keyframe-review", "参考图 审查 设定图"],
+        ["director-performance", "文戏 表演 微表情 肢体"],
+        ["director-sound", "声音设计 音效 配乐"],
+        ["director-staging", "多角色调度 站位 视线"],
+        ["director-style-otomo-wright", "大友启史 埃德加 动作剪辑风格"],
+        ["director-transitions", "创意转场 遮挡 甩镜"],
+        ["writer-adaptation", "小说 改编 剧本"],
+        ["writer-behavior-psychology", "行为心理学 角色心理"],
+        ["writer-dialogue", "对白 台词 潜台词"],
+        ["writer-improv", "即兴 对白 台词"],
+        ["writer-incubation", "创意孵化 故事根系"],
+        ["writer-novel-digester", "小说消化 原著拆解"],
+        ["writer-review", "剧本审查 导演视角"],
+        ["writer-songfangjin", "宋方金 生活质感"],
+        ["writer-structure", "故事结构 Truby 骨架"],
+        ["writer-style-schrader", "保罗 施拉德 克制叙事"],
+        ["skill-author", "AI 写技能 转写 Nomi 技能"],
+      ];
+
+      expect(onDemandCases).toHaveLength(19);
+      let readCount = 0;
+      for (const [skillId, query] of onDemandCases) {
+        const record = records.find((item) => item.directoryName === skillId);
+        expect(record, `missing builtin skill ${skillId}`).toBeDefined();
+        expect(resolveSkillIndexTier(record!), `${skillId} should default to search-only`).toBe("search-only");
+        expect(refreshed.promptSection, `${skillId} should not be resident in <available_skills>`).not.toContain(`<name>${record!.name}</name>`);
+        const res = await adapter.tryExecute({
+          toolCallId: `search-${skillId}`,
+          toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+          args: { query, kind: "skill" },
+        });
+        expect(res?.ok, `${skillId} search failed`).toBe(true);
+        if (!res || !res.ok) continue;
+        const found = res.result.items.find((item) => item.id === skillId);
+        expect(found, `${skillId} not found for "${query}"`).toBeDefined();
+        expect(found?.location, `${skillId} missing readable location`).toBe(record!.filePath);
+        const canonicalPath = await paths.readSkill(found!.location!);
+        const fullMarkdown = (await readFile(canonicalPath, "utf8")).trim();
+        expect(fullMarkdown, `${skillId} read content mismatch`).toBe(record!.body);
+        readCount++;
+      }
+      expect(readCount).toBe(19);
+    } finally {
+      await rm(projectDir, { recursive: true, force: true });
     }
   });
 });

@@ -102,6 +102,7 @@ interface IndexedCandidate {
   readonly language: LibrarySearchLanguage;
   readonly source: string;
   readonly sourceUrl?: string;
+  readonly location?: string;
   readonly license: string;
   readonly titleSearchText: string;
   readonly metaText: string;
@@ -234,6 +235,7 @@ function indexSkill(record: SkillRecord, preferredLanguage: LibrarySearchLanguag
     language: detectContentLanguage(clipped.text),
     source: truncateUtf8(source, 140).text,
     ...(sourceUrl ? { sourceUrl: sourceUrl.slice(0, 500) } : {}),
+    location: record.filePath,
     license: skillLicenseOf(record),
     titleSearchText: allTitles,
     metaText: `${allSummaries}\n${group}`,
@@ -355,6 +357,7 @@ export async function executeLibrarySearch(
       language: candidate.language,
       source: candidate.source,
       ...(candidate.sourceUrl ? { sourceUrl: candidate.sourceUrl } : {}),
+      ...(candidate.location ? { location: candidate.location } : {}),
       license: candidate.license,
     };
     const tentative = {

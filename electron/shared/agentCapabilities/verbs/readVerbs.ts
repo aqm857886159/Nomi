@@ -75,7 +75,7 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Read timeline metadata and revision, optionally by frame range.",
       useWhen: "Before editing the timeline or inspecting a specific moment.",
       notWhen: "Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps.",
-      params: "Give both startFrame and endFrame, or neither; page with offset=nextOffset (restart if revision changes). Defaults omitted.",
+      params: "Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted.",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,

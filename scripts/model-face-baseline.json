@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither; page with offset=nextOffset (restart if revision changes). Defaults omitted. Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -2090,7 +2090,10 @@
               "actors": {
                 "description": "Brief subjects.",
                 "items": {
-                  "$ref": "#/$defs/d1"
+                  "$ref": "#/$defs/d1",
+                  "required": [
+                    "id"
+                  ]
                 },
                 "minItems": 1,
                 "type": "array"
@@ -2098,7 +2101,10 @@
               "blocking": {
                 "description": "Timed actor movement.\ndefault=[].",
                 "items": {
-                  "$ref": "#/$defs/d3"
+                  "$ref": "#/$defs/d3",
+                  "required": [
+                    "actor"
+                  ]
                 },
                 "type": "array"
               },
@@ -2118,7 +2124,10 @@
                   "setPieces": {
                     "description": "Named scene objects.\ndefault=[].",
                     "items": {
-                      "$ref": "#/$defs/d4"
+                      "$ref": "#/$defs/d4",
+                      "required": [
+                        "id"
+                      ]
                     },
                     "type": "array"
                   },
@@ -2149,7 +2158,10 @@
               "shots": {
                 "description": "Ordered shots.",
                 "items": {
-                  "$ref": "#/$defs/d0"
+                  "$ref": "#/$defs/d0",
+                  "required": [
+                    "id"
+                  ]
                 },
                 "minItems": 1,
                 "type": "array"
@@ -2235,7 +2247,7 @@
               "additionalProperties": false,
               "properties": {
                 "sourceEndFrame": {
-                  "description": "End frame (default full)",
+                  "description": "Exclusive end frame (default full)",
                   "exclusiveMinimum": 0,
                   "type": "integer"
                 },
@@ -2310,7 +2322,7 @@
               "additionalProperties": false,
               "properties": {
                 "sourceEndFrame": {
-                  "description": "End frame (default full)",
+                  "description": "Exclusive end frame (default full)",
                   "exclusiveMinimum": 0,
                   "type": "integer"
                 },

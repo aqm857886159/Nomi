@@ -105,10 +105,16 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
   }
 
   async function assemble(): Promise<LaneHandleWithObservations> {
+    const { provider, model, credentials, pricingBasis } = await createNomiProvider(options.model, options.fetch, {
+      firstTokenMs: options.watchdog?.firstTokenMs ?? LANE_STREAM_WATCHDOG.firstTokenMs,
+      idleMs: options.watchdog?.idleMs ?? LANE_STREAM_WATCHDOG.idleMs,
+    });
+
     if (options.native) {
       native = await (await loadLaneNativeDesktop()).openLaneNativeDesktop({
         projectDir: options.projectDir,
         ...options.native,
+        includeExamples: !model.reasoning,
         deferredGroups: LANE_DEFERRED_TOOL_GROUPS.map((group) => ({
           ...group,
           toolNames: group.toolNames.filter((name) => options.tools.some((tool) => tool.name === name)),
@@ -123,11 +129,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         modelAvailability: options.modelAvailability,
       });
     }
-
-    const { provider, model, credentials, pricingBasis } = await createNomiProvider(options.model, options.fetch, {
-      firstTokenMs: options.watchdog?.firstTokenMs ?? LANE_STREAM_WATCHDOG.firstTokenMs,
-      idleMs: options.watchdog?.idleMs ?? LANE_STREAM_WATCHDOG.idleMs,
-    });
 
     const failures = createLaneRepeatedFailureTracker();
     const turn = createLaneTurnBudget(failures, options.limits?.maxModelRequests ?? LANE_MAX_MODEL_REQUESTS);

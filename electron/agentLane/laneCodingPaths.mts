@@ -21,7 +21,7 @@ export class LaneCodingPathError extends LaneDomainFailure {
     super({
       code: 'coding_access_denied',
       message: 'The requested path is outside this project or its permitted read-only Skill packages. Writes must stay inside the project.',
-      nextAction: 'Use a path relative to the project root, or read a Skill at the exact installed location listed in available_skills.',
+      nextAction: 'Use a path relative to the project root, or read a Skill at the exact installed location listed in available_skills or returned by search_library.',
     });
     this.message = renderLaneToolFailure(this.failure);
     this.name = 'LaneCodingPathError';

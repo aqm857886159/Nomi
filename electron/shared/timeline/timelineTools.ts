@@ -44,7 +44,7 @@ const { text: words, startFrame: textStart, endFrame, style } = shapeOf(TABLE.te
 const source = {
   sourceId: says(sourceId, "Shot, shot:version or asset id"),
   sourceStartFrame: says(sourceStartFrame, "Start frame (default 0)"),
-  sourceEndFrame: says(sourceEndFrame, "End frame (default full)"),
+  sourceEndFrame: says(sourceEndFrame, "Exclusive end frame (default full)"),
 };
 const length = {
   durationFrames: says(durationFrames.optional(), "New length (frames)"),

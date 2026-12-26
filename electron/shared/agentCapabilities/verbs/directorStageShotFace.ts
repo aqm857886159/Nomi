@@ -17,20 +17,14 @@ import { modelArgumentTolerance } from "../modelArgumentTolerance";
  * 相悖，也是整份 schema 里最大的一块（约 2k 字符，工具面预算 10k token 卡在它身上）。宿主照收
  * （旧数据 / 评测仍可带），只是不再请模型写。
  */
-const basePlan = directorPlanModelSchema.shape;
-const shotEntity = basePlan.shots.element.partial({ id: true }).strict();
-const actorEntity = basePlan.actors.element.partial({ id: true }).strict();
-const setPieceEntity = basePlan.scene.shape.setPieces.removeDefault().element.partial({ id: true }).strict();
-const blockingEntity = basePlan.blocking.removeDefault().element.partial({ actor: true }).strict();
-
 const planModel = directorPlanModelSchema.extend({
-  scene: basePlan.scene.omit({ dressing: true }).extend({
-    setPieces: z.array(setPieceEntity).default([]).describe("Named scene objects."),
-  }).strict().describe("Setting, lighting and set pieces."),
-  actors: z.array(actorEntity).min(1).describe("Brief subjects."),
-  blocking: z.array(blockingEntity).default([]).describe("Timed actor movement."),
-  shots: z.array(shotEntity).min(1).describe("Ordered shots."),
+  scene: directorPlanModelSchema.shape.scene.omit({ dressing: true }).describe("Setting, lighting and set pieces."),
 }).strict().describe("Full plan for a new preview.");
+const planShape = planModel.shape;
+const shotModel = planShape.shots.element;
+const actorModel = planShape.actors.element;
+const setPieceModel = planShape.scene.shape.setPieces.removeDefault().element;
+const blockingModel = planShape.blocking.removeDefault().element;
 
 /** 补丁值：与 plan 共用实体定义（shareRepeatedSchemas 收进 $defs，避免重复发两份）。 */
 const editValueModel = z.union([
@@ -39,12 +33,12 @@ const editValueModel = z.union([
   z.boolean(),
   z.array(z.string()),
   z.array(z.number()),
-  shotEntity.shape.move,
-  shotEntity,
-  actorEntity,
-  setPieceEntity,
-  z.array(blockingEntity),
-  shotEntity.shape.angle,
+  shotModel.shape.move,
+  shotModel.partial({ id: true }),
+  actorModel.partial({ id: true }),
+  setPieceModel.partial({ id: true }),
+  z.array(blockingModel.partial({ actor: true })),
+  shotModel.shape.angle,
 ]);
 
 export const directorStageShotModelSchema = z.object({
@@ -71,12 +65,6 @@ export const directorStageShotModelSchema = z.object({
   const edits = (value.edits?.length ?? 0) > 0;
   if (creates === edits) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan"], message: "give exactly one of plan (create a preview) or edits (change an existing one)" });
-  }
-  if (value.plan) {
-    value.plan.actors.forEach((a, i) => { if (!a.id) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "actors", i, "id"], message: "actor id is required in plan" }); });
-    value.plan.scene.setPieces.forEach((p, i) => { if (!p.id) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "scene", "setPieces", i, "id"], message: "setPiece id is required in plan" }); });
-    value.plan.blocking.forEach((b, i) => { if (!b.actor) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "blocking", i, "actor"], message: "blocking actor is required in plan" }); });
-    value.plan.shots.forEach((s, i) => { if (!s.id) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "shots", i, "id"], message: "shot id is required in plan" }); });
   }
   if (value.target?.shotId && value.target.directorNodeId) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["target"], message: "target is either shotId or directorNodeId, not both" });
