@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// 真实用户任务（R13）：助手替他拆片，拆到一半他把软件关了。再打开说一句「接着来」，它接着拆，读过、付过钱的镜不再付一遍。
+//
+// 走通要同时成立：
+//   ① 关掉之前读回来的那几镜，再开之后一镜都不重读（供应商那头数得出来）；关的那一刻还在路上的最多四镜，会再读一次；
+//   ② 他不用找回那张表、不用重新点「拆解」：说一句话，还是同一张表，八镜齐了；
+//   ③ 软件关着的时候、刚打开还没说话的时候，什么都没有自己发出去。
+//
+// 两个反面都会红：什么都不做（再开之后只会说「拆解中断了」）过不了 ②；从头再拆一遍过不了 ①。
+// 只有远端供应商是本机回环夹具（零额度）；关软件是真的结束进程，再开是同一个项目文件夹。
+import fs from 'node:fs'
+import path from 'node:path'
+
+import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from './_assert.mjs'
+import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
+import { canvasFitView } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { createRuntimeWalk, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
+import { scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
+
+/** 关软件之前读回来几镜；同时在路上的最多几镜（electron/video/deconstructVideo.ts 的 DECONSTRUCT_CONCURRENCY）。 */
+const READ_BEFORE_CLOSING = 3
+const ON_THE_WAY = 4
+
+const walk = await createRuntimeWalk('remake-resume', { generationProvider: 'apimart', trustFixtureOrigin: true })
+standingBackgroundResponders(walk.fixture)
+let letGo
+const closing = new Promise((resolve) => { letGo = resolve })
+const reads = readFilmFrames(walk.fixture, { gate: (nth) => (nth > READ_BEFORE_CLOSING && nth <= READ_BEFORE_CLOSING + ON_THE_WAY ? closing : undefined) })
+const tableOf = async (win, projectId) => (await canvasNodes(win, projectId)).filter((node) => node.kind === 'shot_table')
+
+let failure
+try {
+  let { win } = await walk.start({ first: true })
+  const { projectId, projectRoot, name } = await walk.newProject()
+  await openCanvas(win)
+  await dropCustomerFiles(win, projectId, customerFiles())
+
+  let film
+  const first = scriptTurn(walk.fixture, { label: 'first', marker: ASK, steps: [
+    { name: 'look_at_canvas', args: {} },
+    { name: 'take_apart_video', args: ({ previous }) => { film = readCanvasReceipt(previous).filmNodeId; return { nodeId: film } } },
+  ] })
+  await sendCanvas(win, ASK)
+  await first.done
+
+  // 三镜读回来、存好了，另外四镜在路上：这时他把软件关了。
+  const kept = () => { const dir = path.join(projectRoot, '.nomi', 'cache', 'shot-readings'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file.endsWith('.json')).length : 0 }
+  await expect.poll(() => [kept(), reads.hits], { message: '读回来三镜、四镜在路上', timeout: stationTimeout({ operations: 4 }) }).toEqual([READ_BEFORE_CLOSING, READ_BEFORE_CLOSING + ON_THE_WAY])
+  await waitForVisualQuiescence(win)
+  await canvasFitView(win, '拆到一半的那张表')
+  await walk.snap('half-read')
+  const [half] = await tableOf(win, projectId)
+  await walk.stopApp()
+  letGo()
+
+  ;({ win } = await walk.start())
+  const card = win.locator('[data-project-card="true"]').filter({ hasText: name })
+  await expect(card).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await card.hover()
+  await clickOrFail(card.getByRole('button', { name: /继续创作/ }), '再打开那个项目')
+  await win.waitForFunction((id) => location.href.includes(`projectId=${encodeURIComponent(id)}`), projectId)
+  await openCanvas(win)
+  await waitForVisualQuiescence(win)
+  await canvasFitView(win, '再打开时那张表')
+  await walk.snap('opened-again')
+  expect(reads.hits, '③ 他还没说话，什么都没有自己发出去').toBe(READ_BEFORE_CLOSING + ON_THE_WAY)
+
+  let receipt
+  const again = scriptTurn(walk.fixture, { label: 'again', marker: '接着来', steps: [
+    { name: 'look_at_canvas', args: {} },
+    { name: 'take_apart_video', args: ({ previous }) => ({ nodeId: readCanvasReceipt(previous).tableNodeId }) },
+    { name: 'look_at_canvas', args: {} },
+    { text: ({ previous }) => { receipt = readCanvasReceipt(previous); return '八镜都读完了，接着写剧本。' } },
+  ] })
+  await sendCanvas(win, '接着来')
+  await again.done
+
+  expect(reads.hits - READ_BEFORE_CLOSING - ON_THE_WAY, '① 只读还没读回来的五镜').toBe(FILM_SHOTS - READ_BEFORE_CLOSING)
+  const tables = await tableOf(win, projectId)
+  expect(tables.map((node) => node.id), '② 还是那张表，没有多出一张').toEqual([half.id])
+  expect(receipt.rowIds, '② 八镜齐了').toHaveLength(FILM_SHOTS)
+  const { rows, source } = tables[0].meta.shotTable
+  expect(source.status).toBe('ready')
+  expect(rows.filter((row) => row.visionFailed), '没有一镜空着').toEqual([])
+  await waitForVisualQuiescence(win)
+  await canvasFitView(win, '拆完的那张表')
+  await walk.snap('finished-after-reopening')
+  walk.report.reads = { beforeClosing: READ_BEFORE_CLOSING, onTheWay: ON_THE_WAY, afterReopening: reads.hits - READ_BEFORE_CLOSING - ON_THE_WAY }
+  walk.report.verified = ['readings-already-paid-for-are-not-bought-again', 'one-sentence-continues-the-same-table', 'nothing-is-sent-on-its-own']
+} catch (error) {
+  failure = error
+  process.exitCode = 1
+} finally {
+  letGo()
+  await walk.finish(failure)
+}
