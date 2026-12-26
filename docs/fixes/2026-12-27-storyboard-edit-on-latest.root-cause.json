@@ -70,11 +70,6 @@
       "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
       "symbol": "applyPlanEdit",
       "responsibility": "只有它交得出「最新那份」这个类型。"
-    },
-    {
-      "path": "src/workbench/creation/storyboard/shotRow/shotReferenceSlots.ts",
-      "symbol": "followMentions",
-      "responsibility": "一镜的字从旧变到新，参考那一排该变成什么、哪几张图放不下，只由它答。"
     }
   ],
   "same_class_entry_points": [
