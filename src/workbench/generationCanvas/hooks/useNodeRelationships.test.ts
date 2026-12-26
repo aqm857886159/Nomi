@@ -38,14 +38,25 @@ describe('countShotUsage — 结构化引用计数（替代 prompt.includes(titl
     expect(countShotUsage('b', nodes, edges)).toBe(1)
   })
 
-  it('只数 shots 分类目标：连到非 shots 节点不计入「被分镜引用」', () => {
+  it('只数分镜页目标（shots 及自定义页如 cat-6），排除 cast/scene/prop/audio', () => {
     const nodes = [
-      node('char', 'character'),
+      node('char', 'cast'),
       node('s1', 'shots'),
-      node('other', 'scene'),
+      node('ep2', 'cat-6'),
+      node('otherCast', 'cast'),
+      node('otherScene', 'scene'),
+      node('otherProp', 'prop'),
+      node('otherAudio', 'audio'),
     ]
-    const edges = [edge('char', 's1'), edge('char', 'other')]
-    expect(countShotUsage('char', nodes, edges)).toBe(1)
+    const edges = [
+      edge('char', 's1'),
+      edge('char', 'ep2'),
+      edge('char', 'otherCast'),
+      edge('char', 'otherScene'),
+      edge('char', 'otherProp'),
+      edge('char', 'otherAudio'),
+    ]
+    expect(countShotUsage('char', nodes, edges)).toBe(2)
   })
 
   it('同一对 source→shot 多条边只算一次（去重，防 36/26 类虚高）', () => {

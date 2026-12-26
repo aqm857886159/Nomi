@@ -293,6 +293,28 @@ const PERFORMANCE_INSTRUMENT_PATTERNS = [
   /^scripts\/(?:canvas-performance-verdict|validation-policy)(?:\.|$)/,
 ]
 
+// Pure test files and colocated non-runtime markdown docs cannot change shipped runtime,
+// visual rendering, canvas layout, packaging, or Electron main-process behavior.
+// They still run in `unit=focused` on pull_request, while push/merge_group keep full
+// safety, and explicit harness/instrument dirs, agent-runtime suites, and runtime
+// skill/prompt markdown stay on their full risk lanes.
+const PURE_TEST_PATTERN = /(?:^|\/)__tests__\/|\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/i
+const NON_RUNTIME_DOC_PATTERN = /\.md$/i
+const RUNTIME_DOC_OVERRIDE_PATTERNS = [
+  /^skills\//,
+  /^agent-skills\//,
+  /^electron\/promptLibrary\//,
+  /^tests\/agent-runtime\//,
+  /^tests\/ux\/packaged-mcp-smoke/,
+  /^tests\/ux\/canvas-performance/,
+  /^tests\/ux\/design-lab\//,
+]
+
+function isPureTestOrDocFile(path) {
+  if (matchesAny(path, RUNTIME_DOC_OVERRIDE_PATTERNS)) return false
+  return PURE_TEST_PATTERN.test(path) || NON_RUNTIME_DOC_PATTERN.test(path)
+}
+
 function normalizePath(file) {
   return String(file || '')
     .replaceAll('\\', '/')
@@ -403,6 +425,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
     }
+    if (eventName === 'pull_request' && isPureTestOrDocFile(path)) continue
     // 视觉道是并行的一条，不进 reasons：reason 取 reasons[0]，下游（核心冒烟的 docs_only 判据等）读它，
     // 普通 src 改动的 reason 仍应是 isolated_change。
     if (matchesAny(path, VISUAL_PATTERNS)) policy.visual = true

@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BUILTIN_CATEGORIES, getBuiltinCategoryById, type ProjectCategory } from '../project/projectCategories'
+import { BUILTIN_CATEGORIES, categoryDisplayName, type ProjectCategory } from '../project/projectCategories'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { useWorkbenchStore } from '../workbenchStore'
 import { confirmDialog, promptDialog, WorkbenchContextMenu, type WorkbenchMenuNode } from '../../design'
@@ -173,14 +173,14 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     // E.2C-26: 跨分类拖拽 → 创建独立副本 + 5 秒可撤销 toast
     const copied = copyNodeToCategory(nodeId, categoryId)
     if (copied) {
-      const builtin = getBuiltinCategoryById(categoryId)
-      const targetName = builtin ? t(`libraries.sidebar.builtinCategory.${categoryId}` as 'libraries.sidebar.builtinCategory.shots') : categoryId
+      const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === categoryId)
+      const targetName = categoryDisplayName(category ?? { id: categoryId, name: categoryId })
       showUndoToast({
         message: t('libraries.sidebar.copiedTo', { target: targetName }),
         onUndo: () => deleteNode(copied.id),
       })
     }
-  }, [copyNodeToCategory, deleteNode, nodeById, removeNodeFromGroup, t])
+  }, [categories, copyNodeToCategory, deleteNode, nodeById, removeNodeFromGroup, t])
 
   const handleDropNodeOnGroup = React.useCallback((nodeId: string, groupId: string) => {
     const node = nodeById.get(nodeId)
@@ -194,14 +194,14 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
     const copied = copyNodeToCategory(nodeId, group.categoryId)
     if (copied) {
       moveNodeToGroup(copied.id, groupId)
-      const builtin = getBuiltinCategoryById(group.categoryId)
-      const targetName = builtin ? t(`libraries.sidebar.builtinCategory.${group.categoryId}` as 'libraries.sidebar.builtinCategory.shots') : group.categoryId
+      const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === group.categoryId)
+      const targetName = categoryDisplayName(category ?? { id: group.categoryId, name: group.categoryId })
       showUndoToast({
         message: t('libraries.sidebar.copiedToGroup', { target: targetName, group: group.name }),
         onUndo: () => deleteNode(copied.id),
       })
     }
-  }, [copyNodeToCategory, deleteNode, groups, moveNodeToGroup, nodeById, t])
+  }, [categories, copyNodeToCategory, deleteNode, groups, moveNodeToGroup, nodeById, t])
 
   const handleCreateGroup = React.useCallback((categoryId: string) => {
     const created = createGroup(categoryId)
@@ -251,7 +251,7 @@ export default function CategoryTree({ categories, createCategoryNonce = 0 }: Pr
 
   const handleDeleteCategory = React.useCallback(async (categoryId: string) => {
     const category = (categories || BUILTIN_CATEGORIES).find((c) => c.id === categoryId)
-    const label = category?.name || categoryId
+    const label = categoryDisplayName(category ?? { id: categoryId, name: categoryId })
     const confirmed = await confirmDialog({
       title: t('libraries.sidebar.deleteCategoryTitle'),
       message: t('libraries.sidebar.deleteCategoryMessage', { name: label }),

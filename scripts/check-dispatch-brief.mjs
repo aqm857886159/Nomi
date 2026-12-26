@@ -390,9 +390,36 @@ export function checkDispatchBrief(text, {
   }
   problems.push(...seamProblems(text, { root, ref, ...seamOptions }))
   problems.push(...orchestrationProblems(text, { name, hotspot: fileHits.length > 0 }))
+  problems.push(...modelRoutingProblems(text))
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
   return problems
+}
+
+// ⑭ 写审分离护栏（仅在任务书同时显式声明作者模型与评审模型时触发，零误伤旧任务书）。
+const AUTHOR_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:作者模型|实现模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
+const REVIEW_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:评审模型|验收模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
+const CROSS_MODEL_WAIVER = /跨模型不可用理由\s*[：:]\s*\S+/
+
+function detectModelFamily(label) {
+  const s = String(label ?? '').toLowerCase()
+  if (/claude|opus|sonnet|haiku/.test(s)) return 'claude'
+  if (/gemini|neon|carbon|helium|hydrogen|antigravity/.test(s)) return 'gemini'
+  if (/codex|astra|gpt-|openai/.test(s)) return 'openai-codex'
+  return null
+}
+
+/** 显式作者/评审模型写审分离检查（Writer ≠ Reviewer）；未写声明的旧任务书返回空数组。 */
+export function modelRoutingProblems(text) {
+  const body = String(text ?? '').replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
+  const authorModel = AUTHOR_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
+  const reviewModel = REVIEW_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
+  const authorFamily = detectModelFamily(authorModel)
+  const reviewFamily = detectModelFamily(reviewModel)
+  if (authorFamily && reviewFamily && authorFamily === reviewFamily && !CROSS_MODEL_WAIVER.test(body)) {
+    return [`违反写审分离（作者模型：${authorModel}；评审模型：${reviewModel}，同属 ${authorFamily} 家族）：请换跨家族模型做独立评审，确因不可用时写「跨模型不可用理由：<原因>」。`]
+  }
+  return []
 }
 
 /**
