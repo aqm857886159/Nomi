@@ -26,7 +26,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
-import { evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
+import { localApprovals } from './lib/coordApprovals.mjs'
 import { mergedLockfileCheckVerdict } from './lib/mergedLockfileCheck.mjs'
 import { mergedTypecheckCheckVerdict } from './lib/mergedTypecheckCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
@@ -37,7 +37,6 @@ import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } fr
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { RULES_INTRODUCED_BY_PR, evaluatePrBody, ledgerChanges, mergeReport } from './pr-body-criteria.mjs'
 import { SCENARIO_DIR, knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
-import { SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, measureTreeSelfWrittenLoc } from './self-written-lib.mjs'
 import {
   GENERATED_ALLOWLIST_FILE,
   loadRoutingTable,
@@ -157,97 +156,6 @@ export function readReportRef(ref, readRepoFile, readLocal = (file) => fs.readFi
 const realGit = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
 export const WORKERS_BUILD_CHECK_NAME = 'Workers Builds: nomi'
-
-function readOptionalBlob(git, ref, file) {
-  let oid
-  try {
-    oid = git(['rev-parse', '--verify', '--quiet', `${ref}:${file}`]).trim()
-  } catch (error) {
-    if (error?.status === 1) return null
-    throw error
-  }
-  return git(['cat-file', 'blob', oid])
-}
-
-/**
- * 合并树自写源码容量核验（复用 self-written-lib.mjs 与 coordApprovals.mjs 的唯一判据，不另写计数口径）：
- * 防止两个并行 PR 各自在旧基线上绿灯、合入后叠加突破 scripts/self-written-loc-baseline.json（如 #2181 + #2182），
- * 并核验任何 maxLoc 上调都同时具备 increases 台账（delta ≤ ledgerLines ≤ actualIncrease）与协调确认记录（self-written-loc-increase）。
- */
-export function selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, treeOid: precomputedTreeOid = null, approvals = null }) {
-  let treeOid = precomputedTreeOid
-  if (!treeOid) {
-    try {
-      treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
-    } catch (error) {
-      return {
-        ok: false,
-        state: 'conflict',
-        line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${String(error?.message ?? error).split('\n')[0]}`,
-      }
-    }
-  }
-  const mergedBaselineRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_LOC_FILE)
-  if (mergedBaselineRaw === null) return { ok: true, state: 'absent', line: null }
-  let headBaseline
-  try {
-    headBaseline = parseLocBaseline(mergedBaselineRaw)
-  } catch (error) {
-    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
-  }
-  const maxLoc = headBaseline.maxLoc
-  const baseBaselineRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_LOC_FILE)
-  let baseBaseline = null
-  if (baseBaselineRaw !== null) {
-    try {
-      baseBaseline = parseLocBaseline(baseBaselineRaw)
-    } catch (error) {
-      return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
-    }
-  }
-  const registryRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_FILE)
-  if (registryRaw === null) return { ok: false, state: 'invalid', line: `✖ 合并后缺少 ${SELF_WRITTEN_FILE}，无法核对自写源码容量` }
-  let registry
-  try {
-    registry = JSON.parse(registryRaw)
-  } catch (error) {
-    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
-  }
-  const { files: fileCount, loc } = measureTreeSelfWrittenLoc({ git, ref: treeOid, registry })
-  let increaseLine = null
-  if (baseBaseline !== null) {
-    let baseLoc = null
-    if (headBaseline.maxLoc > baseBaseline.maxLoc) {
-      const baseRegistryRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_FILE)
-      if (baseRegistryRaw === null) {
-        return { ok: false, state: 'invalid', line: `✖ 基线缺少 ${SELF_WRITTEN_FILE}，无法核验自写源码实际增量` }
-      }
-      let baseRegistry
-      try {
-        baseRegistry = JSON.parse(baseRegistryRaw)
-      } catch (error) {
-        return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
-      }
-      baseLoc = measureTreeSelfWrittenLoc({ git, ref: baseSha, registry: baseRegistry }).loc
-    }
-    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc, approvals })
-    if (!increase.ok) {
-      return { ok: false, state: increase.state, line: `✖ 合并后 ${increase.lines.join('；')}` }
-    }
-    if (increase.lines.length > 0) increaseLine = increase.lines.join('；')
-  }
-  if (loc > maxLoc) {
-    return {
-      ok: false,
-      state: 'exceeded',
-      loc,
-      maxLoc,
-      line: `✖ 合并后自写登记的非领域生产源码 ${fileCount} 个文件 · ${loc} 行（上限 ${maxLoc}），超出 ${loc - maxLoc} 行：请先合入最新 main 并缩减自写代码后再合`,
-    }
-  }
-  const baseLine = `✅ 合并后自写登记容量：${fileCount} 个文件 · ${loc} 行 / 上限 ${maxLoc}`
-  return { ok: true, state: 'ok', loc, maxLoc, line: increaseLine ? `${baseLine}\n${increaseLine}` : baseLine }
-}
 
 const checkTimestamp = (value) => {
   const ms = Date.parse(value ?? '')
@@ -457,9 +365,6 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   } catch (error) {
     sharedMergeConflict = String(error?.message ?? error).split('\n')[0]
   }
-  const capacityCheck = sharedMergeConflict !== null
-    ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${sharedMergeConflict}` }
-    : must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid, approvals }))
   const lockfileCheck = sharedMergeConflict !== null
     ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后依赖锁文件）：${sharedMergeConflict}` }
     : must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid }))
@@ -471,14 +376,13 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     prBodyCheck.line,
     checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
-    ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
     ...(typecheckLine ? [typecheckLine] : []),
   ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
   })
   console.log(report.text)
   return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }

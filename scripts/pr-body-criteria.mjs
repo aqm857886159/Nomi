@@ -402,7 +402,7 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  * 非正文的文件 diff 合同（机器产出体积、拍板清单合同 diff、性能场景政策 diff、ESLint 冻结上涨）照旧只在 diff 真碰到了才核对；
  * 所有纯形式/散文审查（设计卡格数、功能分类勾选、先查别人、规则点名、模型接入矩阵、归谁、实现线等）一律移除。
  */
-export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null, selfWrittenGrowth = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -419,7 +419,7 @@ export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist,
     shortAllowed: processTieringEnforced(createdAt, enforce),
   })
   const judgement = { inferred: classification, routing: { ok: true, blocking: false, lines: [], gaps: [], categories: [] }, scope: { ok: true, lines: [] }, blocked: false }
-  const core = runBodyBlockers({ body, files: normalized, stage, paidStrict, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation })
+  const core = runBodyBlockers({ body, files: normalized, selfWrittenGrowth, stage, paidStrict, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation })
   const effectiveAllowlist = baseAllowlist !== undefined || headAllowlist !== undefined
     ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approvals: inputs.approvals ?? null })
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }

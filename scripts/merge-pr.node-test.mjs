@@ -1,5 +1,5 @@
 // scripts/merge-pr.mjs 的行为与反例测试：
-//   反例 1：合并树超过 self-written-loc-baseline.json（#2181+#2182 形状）→ 必拦，永不调 gh pr merge
+//   反例 1：merge-preflight 判阻断 → 必拦，永不调 gh pr merge
 //   反例 2：本地 scripts/merge-preflight.mjs 或其导入闭包与 origin/main 不一致（过期检出 / 本地改过）→ 必拦，永不调 gh pr merge
 //   反例 3：PR headRefOid 在扫描与合并之间移动 → 必拦，永不调 gh pr merge
 //   反例 4：检查失败 / 在跑 / 为空 / mergeStateStatus 非 CLEAN / 危险参数（--squash / --admin 等）→ 必拦
@@ -207,35 +207,21 @@ function captureLogs() {
   }
 }
 
-test('反例 1：合并树超过 self-written-loc-baseline.json 必拒，永不调用 gh pr merge', (t) => {
-  const fixture = createMergeFixture(t, {
-    base: {
-      'docs/engineering/self-written.json': SELF_WRITTEN_REGISTRY,
-      'src/glue.ts': 'a\nb\n',
-    },
-    head: {
-      'src/glue.ts': 'a\nb\nc\nd\n',
-    },
-    postForkMain: {
-      'scripts/self-written-loc-baseline.json': { maxLoc: 3 },
-    },
-  })
-  const gh = makeFakeGh({ headSha: fixture.headSha, ...GLUE_PR })
+test('反例 1：merge-preflight 判阻断必拒，永不调用 gh pr merge', (t) => {
+  const fixture = createMergeFixture(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
+  const gh = makeFakeGh({ headSha: fixture.headSha })
   const out = captureLogs()
-  const preflightStdout = []
-  t.mock.method(console, 'log', (...args) => preflightStdout.push(args.map(String).join(' ')))
-
   const code = mergePrMain(['42'], {
     execRead: gh.execRead,
     execWrite: gh.execWrite,
     git: fixture.git,
     root: fixture.work,
+    preflight: () => ({ code: 1, blocked: true, headSha: fixture.headSha, baseSha: fixture.baseSha, report: null }),
     log: out.log,
     err: out.err,
   })
   assert.equal(code, 1, out.text())
-  assert.deepEqual(gh.writes, [], '容量超限时绝不能调用 gh pr merge')
-  assert.match(preflightStdout.join('\n'), /超出 1 行/, '必须由 merge-preflight 报告容量超限原因')
+  assert.deepEqual(gh.writes, [], '扫描判阻断时绝不能调用 gh pr merge')
   assert.match(out.text(), /未通过 merge-preflight/)
 })
 
@@ -309,7 +295,6 @@ test('正例：干净 PR 仅调 1× gh pr view、1× git fetch、1× merge-tree�
   const fixture = createMergeFixture(t, {
     base: {
       'docs/engineering/self-written.json': SELF_WRITTEN_REGISTRY,
-      'scripts/self-written-loc-baseline.json': { maxLoc: 4 },
       'src/glue.ts': 'a\nb\n',
     },
     head: {

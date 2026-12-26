@@ -18,7 +18,6 @@ import { TYPECHECK_INPUT } from './typecheckProjects.mjs'
 
 const DEPENDENCY_FILES = Object.freeze(['package.json', 'pnpm-lock.yaml'])
 const NON_TYPECHECK_JSON_FILES = new Set([
-  'scripts/self-written-loc-baseline.json',
   'docs/engineering/generated-allowlist.json',
 ])
 const NON_TYPECHECK_JSON_PREFIXES = Object.freeze(['tests/ux/full-walk/escapeLedger/'])
