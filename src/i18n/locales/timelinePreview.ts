@@ -46,7 +46,6 @@ export const zhTimelinePreview = {
     again: '再点一次会另建一份',
     open: '打开剪映',
     close: '知道了',
-    shotByOrder: '第 {{index}} 段',
     shotSeparator: '、',
     shotsTotal: '{{names}} 等 {{total}} 段',
     difference: {
@@ -170,7 +169,6 @@ export const enTimelinePreview = {
     again: 'Running again makes a new copy',
     open: 'Open Jianying',
     close: 'Got it',
-    shotByOrder: 'Clip {{index}}',
     shotSeparator: ', ',
     shotsTotal: '{{names}} and others ({{total}} shots)',
     difference: {

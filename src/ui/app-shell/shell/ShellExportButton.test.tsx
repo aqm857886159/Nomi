@@ -249,6 +249,26 @@ describe('ShellExportButton', () => {
 })
 
 describe('JianyingReceipt', () => {
+  it('keeps same-named clips apart by time and places unnamed ones by time', async () => {
+    await mount()
+    const timeline = createDefaultTimeline()
+    const base = { type: 'audio' as const, sourceNodeId: '', label: '雨声', frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0, url: 'nomi-local://asset/p/a.mp3' }
+    timeline.tracks.find((track) => track.type === 'audio')!.clips = [
+      { ...base, id: 'a', startFrame: 0, endFrame: 30 },
+      { ...base, id: 'b', startFrame: 360, endFrame: 390 },
+      { ...base, id: 'c', label: '', url: '', startFrame: 720, endFrame: 750 },
+    ]
+    await act(async () => {
+      useWorkbenchStore.setState({ timeline })
+      useJianyingHandoff.setState({ result: { ok: true, draftName: 'd', differences: [{ code: 'audioShort', clipIds: ['a', 'b'] }, { code: 'sourceShort', clipIds: ['c'] }], projectId: 'p' } })
+    })
+    const line = (code: string) => document.querySelector(`[data-jianying-difference="${code}"]`)?.textContent ?? ''
+    expect(line('audioShort')).toMatch(/雨声 0:00.*雨声 0:12/)
+    expect(line('sourceShort')).toContain('runtime.export.media.at{\\"time\\":\\"0:24\\"}')
+    await act(async () => { useJianyingHandoff.setState({ result: null }) })
+  })
+
+
   it('names two short shots and counts the rest, however many there are', async () => {
     document.body.appendChild(host)
     root = createRoot(host)
@@ -257,7 +277,7 @@ describe('JianyingReceipt', () => {
       root?.render(
         <JianyingReceipt
           result={{ ok: true, draftName: 'd', differences: [{ code: 'framing', clipIds }] }}
-          clipName={(id) => `${id} a very long shot name indeed`}
+          clipName={(id) => ({ name: `${id} a very long shot name indeed` })}
           onOpen={vi.fn()}
           onClose={vi.fn()}
         />,

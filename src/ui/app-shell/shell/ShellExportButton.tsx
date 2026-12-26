@@ -28,6 +28,8 @@ import { selectCompositionAspectRatio, selectCompositionResolution } from '../..
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { isProjectOpen } from '../../../workbench/project/projectCanvasReadSurface'
 import { fullClipName } from '../../../workbench/timeline/timelineClipFace'
+import { timelineTimecodePrecise } from '../../../workbench/timeline/timelineTimecode'
+import type { TimelineClip } from '../../../workbench/timeline/timelineTypes'
 import { shellChromePlatform } from '../shellGeometry'
 import { BarTooltip } from './BarTooltip'
 import { JianyingReceipt } from './JianyingReceipt'
@@ -149,15 +151,18 @@ function JianyingReceiptHost({ anchorRef }: { anchorRef: React.RefObject<HTMLSpa
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   // 做的那段时间里换了项目：回执里的镜头名对不上这条时间轴，回到原项目再看。
   if (!result || !isProjectOpen(result.projectId)) return null
-  // 片段叫什么和时间轴、画布、Agent 同一个函数；查不到名字的按时间顺序说。
-  const clipName = (clipId: string): string => {
-    const clips = timeline.tracks.filter((track) => track.type !== 'audio').flatMap((track) => track.clips).sort((a, b) => a.startFrame - b.startFrame)
-    const index = clips.findIndex((clip) => clip.id === clipId)
-    const clip = clips[index] ?? timeline.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId)
-    if (!clip) return ''
+  // 片段叫什么和时间轴、画布、Agent 同一个函数；没名字的按时间位置说，同名的后面带上时间。
+  const nameOf = (clip: TimelineClip): string => {
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === clip.sourceNodeId)
     return fullClipName(timelineClipName(clip, node, storyboardLabelSource(designs), t))
-      || (index >= 0 ? t('timelinePreview.jianying.shotByOrder', { index: index + 1 }) : '')
+  }
+  const clipName = (clipId: string): { name: string; time?: string } => {
+    const clips = timeline.tracks.flatMap((track) => track.clips)
+    const clip = clips.find((candidate) => candidate.id === clipId)
+    if (!clip) return { name: '' }
+    const time = timelineTimecodePrecise(clip.startFrame, timeline.fps, true)
+    const name = nameOf(clip)
+    return !name || clips.some((other) => other !== clip && nameOf(other) === name) ? { name, time } : { name }
   }
   return (
     <ReceiptPopover anchorRef={anchorRef}>

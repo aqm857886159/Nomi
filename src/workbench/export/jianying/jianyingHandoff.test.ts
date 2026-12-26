@@ -73,7 +73,23 @@ describe('startJianyingHandoff', () => {
     const result = useJianyingHandoff.getState().result
     const sentence = result && !result.ok ? result.sentence ?? '' : ''
     expect(names.filter((name) => sentence.includes(name))).toEqual(['一号', '二号', '三号'])
-    expect(sentence).toContain('还有 2 段')
+    expect(sentence).toContain('等 5 段')
+  })
+
+  it('keeps a line for every reason when the list has to be short', async () => {
+    const names = ['一号', '二号', '三号', '四号', '五号']
+    const { timeline } = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: names.map((name, index) =>
+      clip(`c${index}`, name, `https://example.com/${index}.mp4`, index * 30)) }] })
+    useWorkbenchStore.setState({ timeline })
+    importRemoteUrl.mockImplementation(async ({ url }: { url: string }) => ({
+      ok: false, failure: { code: 'capability_execution_failed', reason: url.endsWith('4.mp4') ? 'no-disk-space' : 'link-expired' },
+    }))
+    await startJianyingHandoff('片子')
+    const result = useJianyingHandoff.getState().result
+    const lines = (result && !result.ok ? result.sentence ?? '' : '').split('\n')
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toContain('等 4 段')
+    expect(lines[1]).toContain('五号')
   })
 
   it('reports a full disk as a full disk, not as a missing clip', async () => {

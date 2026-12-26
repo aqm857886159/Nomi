@@ -19,15 +19,19 @@ export function JianyingReceipt({
   onClose,
 }: {
   result: JianyingSendResult
-  clipName: (clipId: string) => string
+  /** 片段叫什么；`time` 只在没名字、或光看名字分不清是哪一段时给。 */
+  clipName: (clipId: string) => { name: string; time?: string }
   onOpen: () => void
   onClose: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   // 一条差异最多点两个短名，其余报总数：镜头再多、名字再长，清单都一眼看得完。
   const shots = (clipIds: readonly string[] | undefined): string => {
-    const names = [...new Set((clipIds ?? []).map(clipName).filter(Boolean))]
-    const listed = names.slice(0, SHOT_NAMES_LISTED).map(shortName).join(t('timelinePreview.jianying.shotSeparator'))
+    const names = [...new Set(clipIds ?? [])].map(clipName)
+    const listed = names.slice(0, SHOT_NAMES_LISTED)
+      // 没名字的只有时间位置；那一句不截短，截了就认不出是哪儿了。
+      .map(({ name, time }) => (!name ? t('runtime.export.media.at', { time }) : time ? `${shortName(name)} ${time}` : shortName(name)))
+      .join(t('timelinePreview.jianying.shotSeparator'))
     if (names.length <= SHOT_NAMES_LISTED) return listed
     return t('timelinePreview.jianying.shotsTotal', { names: listed, total: names.length })
   }
@@ -55,7 +59,7 @@ export function JianyingReceipt({
             <div className="text-micro text-nomi-ink-40">{t('timelinePreview.jianying.again')}</div>
           </>
         ) : (
-          <div className="whitespace-pre-line text-nomi-ink-80">
+          <div className="max-h-72 overflow-y-auto whitespace-pre-line text-nomi-ink-80">
             {result.sentence ?? t(`timelinePreview.jianying.failure.${result.code === 'disk_full' && result.missingMb === undefined ? 'disk_full_midway' : result.code}`, { shots: shots(result.clipIds), mb: result.missingMb })}
           </div>
         )}

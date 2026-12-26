@@ -114,15 +114,14 @@ export async function saveTimelineMedia({ projectId, timeline, shownIn = timelin
         onCanvas: before && before.onCanvas !== onCanvas ? 'mixed' : onCanvas,
       })
     }
+    // 放不下全部点名时：每个原因都留一条，点前几段并说一共几段——不同的原因要做的事不一样。
     const say = (limit: number): string => {
-      let room = limit
-      const lines = [...groups].flatMap(([reason, { names, kind, onCanvas }]) => {
-        const shown = names.slice(0, room)
-        room -= shown.length
-        return shown.length ? [describeMissingMedia(reason, kind, { names: shown.join(i18n.t('runtime.export.media.separator')), onCanvas })] : []
-      })
-      const rest = room > 0 ? 0 : named.size - limit
-      return [...lines, ...(rest > 0 ? [i18n.t('runtime.export.media.more', { rest })] : [])].join('\n')
+      const each = Math.max(1, Math.floor(limit / groups.size))
+      return [...groups].map(([reason, { names, kind, onCanvas }]) => {
+        const listed = names.slice(0, each).join(i18n.t('runtime.export.media.separator'))
+        const who = names.length > each ? i18n.t('runtime.export.media.total', { names: listed, total: names.length }) : listed
+        return describeMissingMedia(reason, kind, { names: who, onCanvas })
+      }).join('\n')
     }
     throw new TimelineMediaError(say(Infinity), [...missing.values()].includes('no-disk-space'), say(BRIEF_NAMES))
   }
