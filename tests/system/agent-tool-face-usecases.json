@@ -12,7 +12,9 @@
     "read_transcript",
     "find_transcript",
     "write_script",
-    "draft_shots",
+    "add_shots",
+    "add_anchors",
+    "update_shots",
     "generate",
     "arrange_canvas",
     "make_artifact",
@@ -173,7 +175,7 @@
       ],
       "tools": [
         "read_script",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -355,7 +357,7 @@
       ],
       "tools": [
         "search_library",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -370,7 +372,7 @@
       ],
       "tools": [
         "read_script",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -385,7 +387,7 @@
       ],
       "tools": [
         "search_library",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -400,7 +402,7 @@
       ],
       "tools": [
         "search_library",
-        "draft_shots"
+        "add_anchors"
       ]
     },
     {
@@ -460,7 +462,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "draft_shots"
+        "update_shots"
       ]
     },
     {
@@ -475,7 +477,7 @@
       ],
       "tools": [
         "look_at_media",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -505,7 +507,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -520,7 +522,7 @@
       ],
       "tools": [
         "read_script",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {

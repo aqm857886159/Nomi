@@ -57,7 +57,7 @@ try {
     provenBy: await proveProbe(arrangeButton, arrange),
     message: '已退场的 timeline-arrange-cta 横幅又出现了',
   })
-  await until('没有东西可动的工具都是灰的', now, ({ dead }) => (dead === 'undo redo split delete zoom-out zoom-in fit' ? [] : [dead]))
+  await until('没有东西可动的工具都是灰的', now, ({ dead }) => (dead === 'undo redo split trim-left trim-right delete zoom-out zoom-in fit' ? [] : [dead]))
   await win.mouse.move(5, 5)
   await snapTo(win, '50-empty-ready')
   const hint = await panel.locator('[data-timeline-empty]').boundingBox()

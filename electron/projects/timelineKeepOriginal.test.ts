@@ -203,7 +203,7 @@ describe('新一点的 Nomi 存过的项目，用这一版改一刀', () => {
 
     // 删掉带着新字段的那一段：认不出的内容少了，但盘上原来那份已经留过，不再多一份。
     await editAndSave(nudge('shot-4'))
-    await editAndSave(() => store().removeTimelineClips(['shot-2']))
+    await editAndSave(() => store().removeTimelineClips(['shot-2'], false))
     expect(originals()).toEqual([first])
     expect(original(first)).toBe(before)
 

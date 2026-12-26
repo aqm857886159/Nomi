@@ -65,7 +65,6 @@
     "electron/providerAdapter/relayConformancePromotion.integration.test.ts",
     "electron/providerAdapter/serviceCatalogOwnership.test.ts",
     "electron/settings/canvasMenuPreferenceIpc.test.ts",
-    "electron/shutdownProjectFlush.test.ts",
     "electron/tasks/modelUnresolvableQuery.test.ts",
     "electron/tasks/multiOutputQueryResultHop.test.ts",
     "electron/tasks/pollDoesNotReuploadReferences.test.ts",

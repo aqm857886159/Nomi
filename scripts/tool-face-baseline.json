@@ -31,7 +31,6 @@
     "cancel_job",
     "check_job",
     "delete_from_canvas",
-    "draft_shots",
     "export_video",
     "generate",
     "list_models",

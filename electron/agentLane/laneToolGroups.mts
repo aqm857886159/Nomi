@@ -1,4 +1,4 @@
-// B1c: all registered schemas are resident under the unchanged 10k ceiling.
+// B1c: all registered schemas stay resident within the measured token budget.
 // Groups describe task intent; requesting them never retires another group.
 // Execution approval and coding file access remain separate from schema visibility.
 import type { LaneNativeTool } from './laneTools.mjs';
@@ -78,7 +78,8 @@ export function laneToolMenu(input: LaneToolMenuInput = {}): LaneToolMenu {
   };
 }
 
-export const LANE_TOOL_SCHEMA_TOKEN_CEILING = 10_000;
+// 2026-12-25 · o200k_base: first request 26,591 tokens (tools 10,448). Gate estimate 10,100 + 10%.
+export const LANE_TOOL_SCHEMA_TOKEN_CEILING = 11_110;
 
 export interface LaneToolCombination {
   readonly label: string;

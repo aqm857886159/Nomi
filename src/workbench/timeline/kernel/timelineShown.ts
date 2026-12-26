@@ -1,17 +1,22 @@
 import equal from 'fast-deep-equal'
 import { resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming } from '../clipFraming'
+import { resolveClipFraming, usesAutomaticFit } from '../clipFraming'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveOverlayTransform } from '../textLayout'
 import type { TimelineState, TimelineTransition } from '../timelineTypes'
 import { collectRenderableTransitionEdges } from '../timelineTransition'
 import type { Item } from './timelineFollow'
 
-// 改没改过，只在这里算：没写的设置和写了默认值是一回事。内核判「没变化」和改动名单都照它。
+// 改没改过，只在这里算：画面未选取景会跟随画幅，即使看起来一样也要保留手选。内核判「没变化」和改动名单都照它。
 
-/** 没写的设置补成播放时真用的值。文件里这一版认不出的内容看不见也听不见，不算。 */
+/** 比较时归一化取景参数，单独保留是否跟随画幅。文件里这一版认不出的内容看不见也听不见，不算。 */
 export const shownItem = ({ unseen: _unseen, ...item }: Item) => 'type' in item
-  ? { ...item, framing: resolveClipFraming(item), audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame) }
+  ? {
+      ...item,
+      framing: resolveClipFraming(item, undefined),
+      automaticFit: usesAutomaticFit(item),
+      audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame),
+    }
   : { ...item, ...resolveOverlayTransform(item), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
 
 /** 接缝上的转场。frames = 播放时真放几帧；放不出来的、硬切没有。 */
@@ -21,11 +26,53 @@ export function shownSeams(timeline: TimelineState): Seam[] {
   return (timeline.transitions ?? []).map((item) => ({ fromClipId: item.fromClipId, toClipId: item.toClipId, type: item.type, frames: played.get(item) }))
 }
 
-const shown = (timeline: TimelineState) => ({
-  ...timeline,
-  tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map(shownItem) })),
-  textClips: timeline.textClips.map(shownItem),
-  transitions: shownSeams(timeline),
-})
-/** 看和听都一样。 */
-export const looksSame = (before: TimelineState, after: TimelineState): boolean => equal(before, after) || equal(shown(before), shown(after))
+const sameMeta = (before: Record<string, unknown>, after: Record<string, unknown>, skip: ReadonlySet<string>): boolean => {
+  const keys = Object.keys(before)
+  let checked = 0
+  for (const key of keys) {
+    if (skip.has(key)) continue
+    checked += 1
+    if (!Object.prototype.hasOwnProperty.call(after, key) || !equal(before[key], after[key])) return false
+  }
+  let afterCount = 0
+  for (const key of Object.keys(after)) {
+    if (!skip.has(key)) afterCount += 1
+  }
+  return checked === afterCount
+}
+
+const TIMELINE_SKIP = new Set(['tracks', 'textClips', 'transitions', 'unseen'])
+const TRACK_SKIP = new Set(['clips', 'unseen'])
+
+function sameItems(before: readonly Item[], after: readonly Item[]): boolean {
+  if (before === after) return true
+  if (before.length !== after.length) return false
+  for (let i = 0; i < before.length; i += 1) {
+    const a = before[i]!
+    const b = after[i]!
+    if (a === b) continue
+    if (!equal(shownItem(a), shownItem(b))) return false
+  }
+  return true
+}
+
+/** 看和听都一样。按引用短路未动的轨和片段，只对真正换了引用的项做归一化比较。 */
+export function looksSame(before: TimelineState, after: TimelineState): boolean {
+  if (before === after) return true
+  if (!sameMeta(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>, TIMELINE_SKIP)) return false
+  if (before.tracks !== after.tracks) {
+    if (before.tracks.length !== after.tracks.length) return false
+    for (let i = 0; i < before.tracks.length; i += 1) {
+      const a = before.tracks[i]!
+      const b = after.tracks[i]!
+      if (a === b) continue
+      if (!sameMeta(a as unknown as Record<string, unknown>, b as unknown as Record<string, unknown>, TRACK_SKIP)) return false
+      if (!sameItems(a.clips, b.clips)) return false
+    }
+  }
+  if (!sameItems(before.textClips, after.textClips)) return false
+  const beforeTransitions = before.transitions ?? []
+  const afterTransitions = after.transitions ?? []
+  if (beforeTransitions.length === 0 && afterTransitions.length === 0) return true
+  return equal(shownSeams(before), shownSeams(after))
+}

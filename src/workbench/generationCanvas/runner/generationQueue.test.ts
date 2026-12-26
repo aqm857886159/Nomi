@@ -7,8 +7,20 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 // 各处 assetUploadConsent:'not-needed'（F16b 起必填）：本文件测的是队列机制，节点都不带本地素材，
 // 压根不碰公共临时托管——'not-needed' 就是这批节点的诚实答案，不是为了过类型随手填的占位。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runGenerationNodesBatch } from './generationRunController'
+import { runGenerationNode, runGenerationNodesBatch, type RunGenerationNodeOptions } from './generationRunController'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
+import { buildAgentModelEntries } from '../agent/availableModels'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../agent/plannedNodeMeta'
+import { readNodeAspectRatio } from '../nodes/aspectRatio'
+import { captureApprovedGenerationInputs } from './runProjectDelivery'
+import { generationEditEffects } from './generationEditEffects'
+import { createStoryboardActionGuard } from '../../creation/storyboard/exec/storyboardActionGuard'
+import type { StoryboardPlan } from '../agent/storyboardPlan'
+import { storyboardRows } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
+import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from '../../../../electron/shared/agentLane/draftCanvasLanding'
 import { runGenerationNodesByPlan } from './generationRunWaves'
+import { projectConnectedTextInputs } from './connectedTextPrompt'
 import { LocalTaskCancelledError } from './localTaskControl'
 import { canvasOpenRuns } from '../../api/taskApi'
 import { QUEUE_BRAKE_THRESHOLD, useGenerationQueueStore } from './generationQueueStore'
@@ -25,6 +37,8 @@ import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
+  withdrawCanvasShots: vi.fn(async () => {}),
+  releaseCanvasShotRun: vi.fn(async () => {}),
 }))
 
 function fakeResult(id: string): GenerationNodeResult {
@@ -72,6 +86,170 @@ describe('生成队列外化', () => {
 
   afterEach(() => {
     setCanvasEventSinkForTests(null)
+  })
+
+  // 真队列、真派发前核对。只把执行器和主进程出价换成不会联网的替身。
+  const state = useGenerationCanvasStore.getState
+  function edit(id: string, patch: Partial<GenerationCanvasNode>) {
+    const before = state()
+    before.updateNode(id, patch)
+    const nodes = [{ nodeId: id, shotId: 's3' }]
+    const editEffects = generationEditEffects(projectTarget.projectId, nodes, before)
+    const receipt = summarizeDraftedShotsForModel({
+      operationId: 'story', canvasLanding: { state: 'placed', shotCount: 1, nodes, editEffects },
+    })
+    return { effects: editEffects.map(item => item.effect), receipt }
+  }
+
+  for (const entry of ['batch', 'card'] as const) {
+    it.each(['change', 'title', 'restore'] as const)('改稿 %s：排队中的第 3 镜和实际提交一致（' + entry + '）', async kind => {
+      const [first, next, third] = addImageNodes(3)
+      const ids = [first, next, third]
+      const edits: ReturnType<typeof edit>[] = []
+      const calls: string[] = []
+      const firstNode = () => JSON.stringify(state().nodes.find(node => node.id === first))
+      let untouched = ''
+      const result = await runGenerationNodesByPlan(planOf([[first], [next], [third]]), {
+        target: projectTarget, concurrency: 1, assertApprovedInputs: captureApprovedGenerationInputs(ids),
+        ...(entry === 'card' ? { canvasRunRecordIds: new Map(ids.map(id => [id, 'paid-' + id])) } : {}),
+        executor: async node => {
+          if (node.id === next) {
+            untouched = firstNode()
+            edits.push(edit(third, kind === 'title' ? { title: 'Close' } : { prompt: 'Close-up' }))
+            if (kind === 'restore') edits.push(edit(third, { prompt: '镜头 3' }))
+          }
+          if (node.id === third) calls.push(node.prompt ?? '')
+          return [fakeResult(node.id)]
+        },
+      })
+      expect(result.failures.map(f => f.nodeId)).toEqual(kind === 'change' ? [third] : [])
+      expect(calls).toEqual(kind === 'change' ? [] : ['镜头 3'])
+      expect(untouched).toContain(first + '.png')
+      expect(firstNode()).toBe(untouched)
+      expect(edits[0]?.effects).toEqual(kind === 'title' ? [] : ['withheld'])
+      if (kind === 'title') expect(edits[0].receipt).not.toContain('not charged')
+      else expect(edits[0].receipt).toContain('will not be sent. It was not charged')
+      if (kind === 'restore') {
+        expect(edits[1].effects).toEqual(['restored'])
+        expect(edits[1].receipt).toContain('will be charged when sent')
+      }
+    })
+  }
+
+  for (const entry of ['batch', 'card', 'single'] as const) {
+    it.each(['before', 'during'] as const)('核对之后改稿 %s：仍只发旧内容，结果回来（' + entry + '）', async when => {
+      const [id] = addImageNodes(1)
+      const calls: string[] = []
+      const receipts: ReturnType<typeof edit>[] = []
+      const change = () => receipts.push(edit(id, { prompt: 'Close-up' }))
+      const options: RunGenerationNodeOptions = {
+        target: projectTarget, assertApprovedInputs: captureApprovedGenerationInputs([id]),
+        executor: async (node, context) => {
+          if (when === 'before') change()
+          await Promise.resolve()
+          calls.push(node.prompt ?? '')
+          if (when === 'during') {
+            context.onProgress?.({ taskId: 'fixture-task' })
+            change()
+          }
+          return [fakeResult(id)]
+        },
+      }
+      if (entry === 'single') await runGenerationNode(id, { ...options, ledger: 'run' })
+      else await runGenerationNodesByPlan(planOf([[id]]), {
+        ...options, ...(entry === 'card' ? { canvasRunRecordIds: new Map([[id, 'paid-' + id]]) } : {}),
+      })
+      expect(calls).toEqual(['镜头 1'])
+      expect(receipts[0]?.effects).toEqual(['running'])
+      expect(receipts[0].receipt).toContain('already in progress')
+      expect(receipts[0].receipt).not.toContain('not charged')
+      expect(state().nodes.find(n => n.id === id)).toMatchObject({ prompt: 'Close-up', result: { id } })
+    })
+  }
+
+  describe('首帧重出时改视频', () => {
+    afterEach(resetCatalogStoreForTests)
+    it.each(['title', 'prompt', 'after-square'] as const)('%s：上游在跑与已批准画幅变化，不能代替内容判断', async when => {
+      const modelKey = 'viduq3'
+      const options = toCatalogModelOptions([{
+        modelKey, vendorKey: 'apimart', labelZh: 'Vidu Q3', kind: 'video', enabled: true, published: true,
+        publishedModes: ['image_to_video'], availability: { usable: true },
+      }] as Parameters<typeof toCatalogModelOptions>[0])
+      seedModelCatalogForTests({
+        ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+        byKind: [], issues: [],
+      } as Parameters<typeof seedModelCatalogForTests>[0], [{ kind: 'video', requiredMode: 'image_to_video', options }])
+      const meta = buildPlannedNodeMeta({ modelKey, vendor: 'apimart', params: {} }, buildModelEntryIndex(buildAgentModelEntries(options), ['apimart']))
+      const [frame, probe] = addImageNodes(2)
+      state().addNodeResult(frame, fakeResult('original'), { width: 1280, height: 720 })
+      const shot = state().addNode({ kind: 'video', prompt: 'Medium', meta }).id
+      state().restoreSnapshot({ nodes: state().nodes, edges: [dependsOn(frame, shot)], groups: [] })
+      const ids = [frame, probe, shot]
+      const find = () => state().nodes.find(n => n.id === shot)!
+      const initial = readNodeAspectRatio(find())
+      const reports: ReturnType<typeof edit>[] = []
+      const calls: string[] = []
+      // 手工重新勾选出过图的首帧。整组默认不勾选已经出过的镜头。
+      const plan = planCanvasGenerationScope('hand-over', ids, {
+        nodes: state().nodes, edges: [...state().edges, dependsOn(frame, probe), dependsOn(probe, shot)],
+      })
+      expect(plan.waves).toEqual([[frame], [probe], [shot]])
+      const result = await runGenerationNodesByPlan(plan, {
+        target: projectTarget, concurrency: 1, assertApprovedInputs: captureApprovedGenerationInputs(ids),
+        executor: async (node, context) => {
+          if (node.id === frame) {
+            context.onMediaDimensions?.({ width: 720, height: 720 })
+            if (when !== 'after-square') reports.push(edit(shot, when === 'prompt' ? { prompt: 'Close-up' } : { title: 'Title' }))
+          }
+          if (node.id === probe && when === 'after-square') reports.push(edit(shot, { title: 'Title' }))
+          if (node.id === shot) calls.push(node.prompt ?? '')
+          return [fakeResult(node.id)]
+        },
+      })
+      expect(result.failures.map(f => [f.nodeId, f.error.message])).toEqual(when === 'prompt' ? [[shot, 'generation_input_changed']] : [])
+      expect(calls).toEqual(when === 'prompt' ? [] : ['Medium'])
+      expect(initial).toBeCloseTo(16 / 9)
+      expect(readNodeAspectRatio(find())).toBeCloseTo(1)
+      expect(reports[0]?.effects).toEqual(when === 'prompt' ? ['withheld'] : [])
+      expect(reports[0]?.receipt?.includes('not charged')).toBe(when === 'prompt')
+    })
+  })
+
+  it('文稿里整批改时长：第二镜在出，第三镜在排，逐镜回执与派发结果相同', async () => {
+    const ids = Array.from({ length: 3 }, () => state().addNode({ kind: 'video', prompt: 'Medium' }).id)
+    const bindings = ids.map((nodeId, n) => ({ shotId: 's' + (n + 1), nodeId }))
+    const original: StoryboardPlan = {
+      title: 'Draft', anchors: [],
+      shots: bindings.map(({ shotId, nodeId }, i) => {
+        state().updateNode(nodeId, { meta: { shotId, storyboardDesignId: 'design' } })
+        return { index: i + 1, shotId, shotKind: 'video', anchorIds: [], prompt: 'Medium', durationSec: 2 }
+      }),
+    }
+    let current = original
+    const shotIds = bindings.map(b => b.shotId)
+    const guard = createStoryboardActionGuard({ plan: original, designId: 'design', shotIds, readPlan: async () => current, writePlan: next => { current = next } })
+    const sent: string[] = []
+    let receipt = ''
+    const result = await runGenerationNodesByPlan(planOf(ids.map(id => [id])), {
+      target: projectTarget, concurrency: 1, assertAuthorCurrent: guard.assertAuthorCurrent,
+      executor: async node => {
+        sent.push(node.id)
+        if (node.id === ids[1]) {
+          current = { ...original, shots: original.shots.map(shot => ({ ...shot, durationSec: 5 })) }
+          const editEffects = generationEditEffects(projectTarget.projectId, bindings, state(), { before: original, after: current })
+          const saved = storyboardRows(current, shotIds).map(row => row.saved)
+          receipt = summarizeDraftedShotsForModel({ storyboardSaved: { [SAVED_STORYBOARD_ROWS]: saved, editEffects } }) ?? ''
+        }
+        return [{ id: node.id, type: 'video', url: 'https://example.com/video.mp4', createdAt: Date.now() }]
+      },
+    })
+    expect(sent).toEqual(ids.slice(0, 2))
+    expect(result.failures.map(f => [f.nodeId, f.error.message])).toEqual([[ids[2], 'storyboard_content_conflict']])
+    expect(receipt.match(/durationSec: 5/g)).toHaveLength(3)
+    expect(receipt).toContain('s2 (' + ids[1] + '): Generation is already in progress')
+    expect(receipt).toContain('s3 (' + ids[2] + '): The queued request no longer matches and will not be sent. It was not charged.')
+    expect(receipt).not.toContain('s1 (' + ids[0] + '):')
+    expect(state().nodes.find(n => n.id === ids[1])?.result?.id).toBe(ids[1])
   })
 
   it('整批一次登记：后续波次的节点立刻可见为「排队中」，不再是 idle', async () => {
@@ -174,6 +352,139 @@ describe('生成队列外化', () => {
         return [{ id: 'r', type: 'text', text: '新的', createdAt: 1 }] as const
       } })
       expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({ failures: [], successes: [], skipped: [{ nodeId: text, because: 'text-kept' }] })
+    })
+
+    it.each(['text-first', 'image-first'] as const)('先文字后图片（选择顺序 %s）：文字未完成前图片不发，替换正文后图片只发一次并收到新字', async (order) => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('OLD'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const selection = order === 'text-first' ? [text, image] : [image, text]
+      const plan = planFor(selection, { edges: state().edges })
+      expect(plan.waves).toEqual([[text], [image]])
+
+      let markTextStarted!: () => void
+      const textStarted = new Promise<void>((resolve) => { markTextStarted = resolve })
+      let releaseText!: () => void
+      const textGate = new Promise<void>((resolve) => { releaseText = resolve })
+      const sent: string[] = []
+      let imageCalls = 0
+      const received: string[][] = []
+
+      const runPromise = runGenerationNodesByPlan(plan, {
+        target: projectTarget,
+        concurrency: 2,
+        executor: async (node, context) => {
+          sent.push(node.id)
+          if (node.id === text) {
+            markTextStarted()
+            await textGate
+            context.onTextDelta?.('NEW')
+            return [{ id: 'r-text', type: 'text', text: 'NEW', createdAt: 1 }] as const
+          }
+          imageCalls += 1
+          received.push(projectConnectedTextInputs(node, context).map((input) => input.text))
+          return [fakeResult(node.id)] as const
+        },
+      })
+
+      await textStarted
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(imageCalls).toBe(0)
+      expect(sent).toEqual([text])
+
+      releaseText()
+      const result = await runPromise
+      expect(imageCalls).toBe(1)
+      expect(sent).toEqual([text, image])
+      expect(received).toEqual([['NEW']])
+      expect(result.failures).toEqual([])
+      expect(result.skipped).toEqual([])
+    })
+
+    it('文字写完了、原文改过没替换（text-kept）：下游图片一次都不发并标 upstream 跳过', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('原文'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(planFor([text, image], { edges: state().edges }), {
+        target: projectTarget,
+        executor: async (node, context) => {
+          sent.push(node.id)
+          if (node.id === text) {
+            context.onTextDelta?.('新的')
+            store.writeNodeBody(text, body('原文改过'))
+            return [{ id: 'r', type: 'text', text: '新的', createdAt: 1 }] as const
+          }
+          return [fakeResult(node.id)] as const
+        },
+      })
+      expect(sent).toEqual([text])
+      expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({
+        failures: [],
+        successes: [],
+        skipped: [{ nodeId: text, because: 'text-kept' }, { nodeId: image, because: 'upstream' }],
+      })
+      expect(statusOf(image)).toBe('idle')
+    })
+
+    it('文字被主动停止（!textKept）：下游 gives=words 图片一次都不发并标 upstream 跳过', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('原文'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(planFor([text, image], { edges: state().edges }), {
+        target: projectTarget,
+        executor: async (node) => {
+          sent.push(node.id)
+          if (node.id === text) throw new LocalTaskCancelledError(false)
+          return [fakeResult(node.id)] as const
+        },
+      })
+      expect(sent).toEqual([text])
+      expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({
+        failures: [],
+        successes: [],
+        skipped: [{ nodeId: text, because: 'stopped' }, { nodeId: image, because: 'upstream' }],
+      })
+      expect(statusOf(image)).toBe('idle')
+    })
+
+    it('单选图片且上游文字未入选：不拉起文字节点，图片立即用现有正文生成', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('EXISTING'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const plan = planCanvasGenerationScope('single', [image], { nodes: state().nodes, edges: state().edges })
+      expect(plan.waves).toEqual([[image]])
+      const sent: string[] = []
+      const received: string[][] = []
+      const result = await runGenerationNodesByPlan(plan, {
+        target: projectTarget,
+        executor: async (node, context) => {
+          sent.push(node.id)
+          received.push(projectConnectedTextInputs(node, context).map((input) => input.text))
+          return [fakeResult(node.id)] as const
+        },
+      })
+      expect(sent).toEqual([image])
+      expect(received).toEqual([['EXISTING']])
+      expect(result.failures).toEqual([])
+      expect(result.skipped).toEqual([])
     })
 
     it('文字写失败：只有它算失败，等着用这段字的图一次都没发、再往后的也算没生成', async () => {

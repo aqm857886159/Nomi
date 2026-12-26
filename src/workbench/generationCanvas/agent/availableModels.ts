@@ -4,23 +4,11 @@ import {
   type GenerationModelDefaultMap,
 } from "../model/generationModelDefaults";
 import { orderByVendorPreference } from "../../../../electron/shared/contracts/vendorPreference";
-// 可用模型清单生成器：把 catalog 真实可用的模型 join 上各自档案（archetype），
-// flatten 成 agent 可读 / 计划清单卡可渲染的清单。
-//
-// 两条关键约束（来自 bug① spike）：
-//  1. 只收**有档案**的模型——agent 只对有 archetype 的模型选模型/配参数，避免对缺档案的模型
-//     手配漂移（同 onboarding「缺 archetype 先补再配」纪律）。
-//  2. 只暴露**真实可用**的 modelKey（来自 catalog 实际接入），避开 useNodeModelAutoSelect 的
-//     effect3（供应商断开自愈）覆盖 agent 选择。
-//
-// 参数随 (model × mode × vendor) 三元组变：每个 model 带 modes[]，每个 mode 带自己的 params
-// （resolveModelArchetype 内部已按 vendor 特化）。agent 必须同时选 modelKey + modeId。
+// 与主进程共用模型目录投影，本地只负责加载、去重和界面翻译。
 import type { ModelOption } from "../../../config/models";
-import { parseModelParameterControls } from "../../../config/modelCatalogMeta";
-import { EVERY_VARIANT, resolveModelArchetype } from "../../../../electron/shared/modelArchetypes";
+import { agentModelEntry } from "../../../../electron/shared/agentCapabilities/modelSpecProjection";
 import { preloadModelOptions } from "../../../config/modelCatalogCache";
 import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
-import i18n from "../../../i18n";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
 import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
@@ -28,7 +16,7 @@ export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../.
 
 /**
  * 把 catalog 的 ModelOption[] join 档案后 flatten 成 agent 可选模型清单。纯函数，可单测。
- * 无档案的模型直接跳过。
+ * 无档案时只有目录身份，不列参数。
  *
  * **去重键是 `(vendor, modelKey)`，不是 modelKey**——模型身份的唯一键包含供应商。
  * 2026-08-18 曾按 modelKey 去重（「首家胜出」），后果是两家供应商提供同名模型时身份坍缩：
@@ -44,68 +32,10 @@ export function buildAgentModelEntries(options: readonly ModelOption[]): AgentMo
     // 身份键含 vendor：同名模型来自不同供应商是**两个模型**，不是重复项。
     const identity = `${option.vendor ?? ""}::${modelKey}`;
     if (!modelKey || seen.has(identity)) continue;
-    // 名单层一行一模型：任一档能做的都列上（按档给是 Agent 模型详情的事）。
-    const archetype = resolveModelArchetype({
-      modelKey: option.modelKey ?? option.value,
-      modelAlias: option.modelAlias,
-      vendorKey: option.vendor,
-      meta: option.meta,
-    }, { variant: EVERY_VARIANT });
-    // Text/chat models deliberately have no media archetype. Their catalog kind
-    // plus the published `chat` mode is sufficient to preserve an explicit
-    // user/agent selection; dropping them here silently changes the request to
-    // whatever default model happens to be mounted on the node.
-    const kind = archetype?.kind ?? option.kind;
-    if (!kind) continue;
-    const modes = archetype
-      ? archetype.modes.map((mode) => ({
-          modeId: mode.id,
-          vendorTerm: mode.vendorTerm,
-          intent: mode.intent,
-          hint: mode.hint,
-          consumesAnchors: mode.consumesAnchors,
-          params: mode.params,
-          slots: mode.slots.map((slot) => ({
-            kind: slot.kind,
-            label: slot.label,
-            max: slot.max,
-            ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
-          })),
-        }))
-      : kind !== "text" ? [] : [{
-          modeId: "chat",
-          vendorTerm: "对话",
-          intent: "生成或改写文本",
-          hint: i18n.t("generationCommon.agentRuntime.textModelHint"),
-          params: parseModelParameterControls(option.meta),
-          slots: [],
-        }];
+    const entry = agentModelEntry({ ...option, vendor: option.vendor ?? null, modelKey });
+    if (!entry) continue;
     seen.add(identity);
-    entries.push({
-      // 目录状态里这个字段叫 `modelKey`（宿主/持久化的名字）；`AgentModelEntry` 是**模型看的那一面**，
-      // 那边它叫 `modelId`——与 `draft_shots` 收的字段同名。投影就发生在这一行。
-      modelId: modelKey,
-      modelAlias: option.modelAlias ?? null,
-      vendor: option.vendor ?? null,
-      label: option.label,
-      // 界面上这个模型叫什么：与卡上 / 模型框 / 设置同一个函数翻出来（身份与落盘的 `label` 不随语言变）。
-      displayName: translateModelDisplayText(option.label),
-      kind,
-      ...(archetype ? { archetypeId: archetype.id } : {}),
-      defaultModeId: archetype?.defaultModeId ?? (kind === "text" ? "chat" : ""),
-      modes,
-      // 变体随档案一起投出去：准入层会拒未知 variantId，不投就是「可被拒、不可发现」。
-      ...(archetype?.variants?.length
-        ? {
-            variants: archetype.variants.map((variant) => ({
-              id: variant.id,
-              label: variant.label,
-              ...(variant.modelKey ? { modelKey: variant.modelKey } : {}),
-            })),
-            ...(archetype.defaultVariantId ? { defaultVariantId: archetype.defaultVariantId } : {}),
-          }
-        : {}),
-    });
+    entries.push({ ...entry, displayName: translateModelDisplayText(option.label) });
   }
   return entries;
 }

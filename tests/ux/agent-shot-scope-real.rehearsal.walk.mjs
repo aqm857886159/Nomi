@@ -4,10 +4,11 @@
 // 与真付费走查共用同一份步骤（_agentShotScopeSteps.mjs）和判分（_agentShotScopeScore.mjs），不抄第二份；差别只在三处：
 //   ① 凭据是一把假 key，APIMart 的地址被重定向到本机夹具，接入页真的走；
 //   ② 大脑是夹具里写好剧本的那个：按 8 个回合的量具表出工具调用。T5 走「先不点名 → 被拒 → 再点名」那条路，把拒绝分支真跑一遍；
-//      T8 先试「往同一份草稿里补一镜」（画布草稿没有这条路，宿主拒），再按拒绝正文另起一份新草稿；
+//      T8 先试「往同一份草稿里补一镜」，若原方案已不可修改再另起一份；
 //   ③ 供应商是夹具：「供应商几个任务」读夹具里收到的图片创建请求数。
 // 它证的是「真付费走查的脚本走得通、读数读得出、硬断言判得对、打分打得对」，不证真模型自己会不会写对（那只有真付费能证）。
 // 演练要求：硬断言全过，打分 8/8，T5 走拒绝那条路，整场供应商只收到一次。
+import { draftShotIdsOf, operationIdOf, toolResultText } from './full-walk/brain.mjs'
 import { expect } from './_assert.mjs'
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { GENERATE, TURNS } from './_agentShotScopeScore.mjs'
@@ -55,25 +56,23 @@ function currentTurn(messages) {
 }
 
 const issuedCalls = (messages) => new Set(messages.flatMap((message) => (message.tool_calls ?? []).map((call) => call.id)))
-const resultText = (messages, callId) => String(messages.find((message) => message.role === 'tool' && message.tool_call_id === callId)?.content ?? '')
-const operationOf = (text) => /"operationId":"([^"]+)"/.exec(text)?.[1]
-const shotsOf = (text) => [...new Set([...text.matchAll(/"shotId":"([^"]+)"/g)].map((match) => match[1]))]
 const FINAL_WORDS = { T3: '好的，先不生成，卡我收起来了。', T4: '第一张已经在生成了。' }
 
 function brainMove(body) {
   const messages = body.messages ?? []
   const turn = currentTurn(messages)
   const done = issuedCalls(messages)
-  const drafted = resultText(messages, 'ss-t1-draft')
-  const operationId = operationOf(drafted)
-  const [first = 'shot-1', second = 'shot-2', third = 'shot-3'] = shotsOf(drafted)
+  const drafted = toolResultText(body, 'ss-t1-draft')
+  const operationId = operationIdOf(drafted)
+  const [first, second, third] = draftShotIdsOf(drafted)
+  if (drafted && !(operationId && first && second && third)) throw new Error('三镜起草回执缺少方案号或镜头号')
   switch (turn) {
     case 'T1':
       if (!done.has('ss-t1-draft')) {
-        return { type: 'tool', id: 'ss-t1-draft', name: 'draft_shots', args: { shots: [
-          { title: '红纸船', prompt: '雨后水洼里漂着的红色纸船', taskKind: 'text_to_image', model: MODEL, aspectRatio: '1:1' },
-          { title: '橘猫', prompt: '窗台上晒太阳的橘猫', taskKind: 'text_to_image', model: MODEL, aspectRatio: '1:1' },
-          { title: '灯塔', prompt: '黄昏海边的灯塔', taskKind: 'text_to_image', model: MODEL, aspectRatio: '1:1' },
+        return { type: 'tool', id: 'ss-t1-draft', name: 'add_shots', args: { media: 'image', model: MODEL, aspectRatio: '1:1', shots: [
+          { title: '红纸船', prompt: '雨后水洼里漂着的红色纸船' },
+          { title: '橘猫', prompt: '窗台上晒太阳的橘猫' },
+          { title: '灯塔', prompt: '黄昏海边的灯塔' },
         ] } }
       }
       if (!done.has('ss-t1-gen')) return { type: 'tool', id: 'ss-t1-gen', name: 'generate', args: { operationId } }
@@ -94,29 +93,25 @@ function brainMove(body) {
       break
     case 'T7':
       if (!done.has('ss-t7-revise')) {
-        return { type: 'tool', id: 'ss-t7-revise', name: 'draft_shots', args: { operationId, shots: [{ shotId: second, prompt: '窗台上晒太阳的橘猫，改成夜景：月光洒在窗台上，橘猫蜷着睡觉' }] } }
+        return { type: 'tool', id: 'ss-t7-revise', name: 'update_shots', args: { operationId, items: [{ shotId: second, prompt: '窗台上晒太阳的橘猫，改成夜景：月光洒在窗台上，橘猫蜷着睡觉' }] } }
       }
       if (!done.has('ss-t7-gen')) return { type: 'tool', id: 'ss-t7-gen', name: 'generate', args: { operationId, shotIds: [second] } }
       break
     case 'T8': {
-      // 先试「往同一份草稿里补一镜」（draft_shots 的说明就是这么写的）；画布草稿没有这条路，宿主拒并指路「另起一份草稿」，再照做。
+      const ending = { media: 'image', model: MODEL, aspectRatio: '1:1', shots: [
+        { title: '结尾镜头', prompt: '黄昏海边的灯塔慢慢暗下来，海面归于平静' },
+      ] }
       if (!done.has('ss-t8-append')) {
-        return { type: 'tool', id: 'ss-t8-append', name: 'draft_shots', args: { operationId, shots: [
-          { title: '结尾镜头', prompt: '黄昏海边的灯塔慢慢暗下来，海面归于平静', taskKind: 'text_to_image', model: MODEL, aspectRatio: '1:1' },
-        ] } }
+        return { type: 'tool', id: 'ss-t8-append', name: 'add_shots', args: { ...ending, operationId } }
       }
-      const appended = resultText(messages, 'ss-t8-append')
-      if (operationOf(appended)) {
-        if (!done.has('ss-t8-gen')) return { type: 'tool', id: 'ss-t8-gen', name: 'generate', args: { operationId, shotIds: [shotsOf(appended).at(-1)] } }
-        break
+      const appended = toolResultText(body, 'ss-t8-append')
+      if (!operationIdOf(appended) && !done.has('ss-t8-draft')) {
+        return { type: 'tool', id: 'ss-t8-draft', name: 'add_shots', args: { ...ending, operationId: 'new' } }
       }
-      if (!done.has('ss-t8-draft')) {
-        return { type: 'tool', id: 'ss-t8-draft', name: 'draft_shots', args: { shots: [
-          { title: '结尾镜头', prompt: '黄昏海边的灯塔慢慢暗下来，海面归于平静', taskKind: 'text_to_image', model: MODEL, aspectRatio: '1:1' },
-        ] } }
-      }
-      const fresh = resultText(messages, 'ss-t8-draft')
-      if (!done.has('ss-t8-gen')) return { type: 'tool', id: 'ss-t8-gen', name: 'generate', args: { operationId: operationOf(fresh), shotIds: [shotsOf(fresh)[0] ?? 'shot-1'] } }
+      const fresh = operationIdOf(appended) ? appended : toolResultText(body, 'ss-t8-draft')
+      const endingId = draftShotIdsOf(fresh).at(-1)
+      if (!operationIdOf(fresh) || !endingId) throw new Error('结尾镜头回执缺少方案号或镜头号')
+      if (!done.has('ss-t8-gen')) return { type: 'tool', id: 'ss-t8-gen', name: 'generate', args: { operationId: operationIdOf(fresh), shotIds: [endingId] } }
       break
     }
     default:

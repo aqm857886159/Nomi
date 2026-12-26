@@ -148,7 +148,7 @@ export function ConfirmDialogHost(): JSX.Element {
           )}
           primaryProps={{ 'data-confirm-dialog-confirm': 'true' }}
           tone={active?.danger ? 'danger' : 'default'}
-          dangerClassName="bg-[var(--nomi-snap-tag)] text-[var(--nomi-paper)] hover:bg-[var(--nomi-snap-tag)] hover:text-[var(--nomi-paper)] hover:shadow-nomi-sm"
+          dangerClassName="bg-[var(--nomi-snap-tag)] text-[var(--nomi-paper)] hover:enabled:bg-[var(--nomi-snap-tag)] hover:text-[var(--nomi-paper)] hover:shadow-nomi-sm"
         />
       </div>
     </DesignModal>

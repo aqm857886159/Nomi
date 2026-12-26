@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
+import { makeTempDir } from './_test-temp.mjs'
 import './fixtures/root-cause-change-cases.mjs'
 import './fixtures/root-cause-door-cases.mjs'
 import { completeContract, structuralContract, validateStructural } from './fixtures/root-cause-contract.mjs'
@@ -15,6 +19,45 @@ const {
   classifyFindings,
   validateRootCauseChange,
 } = api
+
+test('旧合同按对象批读，中文路径和同内容的两份合同都继承，改掉其中一份仍阻断', () => {
+  const cwd = makeTempDir('root-cause-history-')
+  const git = (...args) => execFileSync('git', args, { cwd })
+  git('init', '-q')
+  fs.mkdirSync(path.join(cwd, 'docs/fixes'), { recursive: true })
+  fs.mkdirSync(path.join(cwd, 'scripts'))
+  fs.writeFileSync(path.join(cwd, 'scripts/root-cause-contract-v1-baseline.json'), '{}')
+  const first = 'docs/fixes/旧 合同.root-cause.json'
+  const second = 'docs/fixes/copy.root-cause.json'
+  const raw = '{"schema_version":2,"note":"历史"}\n'
+  for (const file of [first, second]) fs.writeFileSync(path.join(cwd, file), raw)
+  git('add', '.')
+  git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base')
+
+  // 用真入口读夹具仓库。只链接依赖，避免把 node_modules 或脚本本身算进改动。
+  fs.appendFileSync(path.join(cwd, '.git/info/exclude'), '\n/scripts/\n/node_modules/\n')
+  for (const file of ['check-root-cause-contracts.mjs', 'root-cause-contracts.mjs', 'door-map.mjs']) {
+    fs.copyFileSync(new URL(file, import.meta.url), path.join(cwd, 'scripts', file))
+  }
+  for (const dir of ['scripts/lib', 'node_modules']) {
+    fs.symlinkSync(fileURLToPath(new URL('../' + dir, import.meta.url)), path.join(cwd, dir), 'junction')
+  }
+  const trace = path.join(cwd, '.git', 'events.jsonl')
+  const run = () => spawnSync(process.execPath, ['scripts/check-root-cause-contracts.mjs'], {
+    cwd, encoding: 'utf8', env: { ...process.env, ROOT_CAUSE_BASE_REF: 'HEAD', GIT_TRACE2_EVENT: trace },
+  })
+  const ok = run()
+  assert.equal(ok.status, 0, ok.stderr)
+  const commands = fs.readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    .filter((event) => event.event === 'start').map((event) => event.argv.slice(1))
+  assert.deepEqual(commands.filter(([cmd]) => cmd === 'cat-file'), [['cat-file', '--batch']])
+  assert.ok(!commands.some(([cmd, spec]) => cmd === 'show' && spec.endsWith('.root-cause.json')))
+
+  fs.writeFileSync(path.join(cwd, first), raw.trimEnd())
+  const changed = run()
+  assert.equal(changed.status, 1)
+  assert.ok(changed.stderr.includes(first + ': legacy history changed'), changed.stderr)
+})
 
 // 2026-10-02：检查降为警告档，只对 schema 不合法阻断；v3 加 detected_by / recurrence_check_on。
 test('classifyFindings: schema 问题阻断，门表 / 高风险没带合同降为警告', () => {

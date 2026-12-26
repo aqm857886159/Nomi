@@ -504,7 +504,10 @@ export const zhGenerationCommon = {
         reason: '生成的文件没能读出来',
         hint: '服务商已经把结果发回来了，但 Nomi 没能读取这个文件（可能没传完整、文件损坏、格式暂不支持，或返回的根本不是图片 / 视频）。结果已经生成，只是 Nomi 没读出来；重试会重新生成一次，可以试一次；反复出现请点「反馈问题」，把技术详情发给我们。',
       },
-      // 付费提交发出后没拿到回复：只说事实（可能已被收下、Nomi 没法核对）和下一步（先去服务商后台看），不说花没花钱。
+      networkNotReady: {
+        reason: '网络设置还没就绪，请求没有发出去',
+        hint: '检查网络设置后再试一次。',
+      },
       submissionUnknown: {
         reason: '上一次没等到结果，可能已经扣费',
         hint: '',
@@ -699,7 +702,6 @@ export const zhGenerationCommon = {
   shotConversion: {
     shot: '镜头 {{index}}',
     firstFrame: '首帧图',
-    video: '视频',
   },
   clipNode: {
     addMaterial: '添加素材',
@@ -768,9 +770,6 @@ export const zhGenerationCommon = {
     uploadPanorama: '+ 上传全景图',
     editName: '点击编辑名字',
     unnamed: '未命名',
-    mountTitle: '挂载：{{title}}',
-    mountSeparator: '、',
-    mountOverflow: '{{names}}…等 {{count}} 个',
     generateBeforeTimeline: '该节点还没生成画面，先点「生成」再拖到时间轴',
     providerDisconnected: '「{{vendor}}」的模型当前不可用。请检查密钥、连接和模型状态，或手动切换供应商。',
     // Agent 的草稿给这张卡指定了模型，但它此刻不在可用清单里。**不替他换一个**——
@@ -842,7 +841,7 @@ export const zhGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
+    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。', unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
     agentNotice: '经 AI 助手驱动 · 需你确认生成',
     agentNoticePlan: '经 AI 助手驱动 · 需你确认生成',
     cancel: '取消',
@@ -2643,6 +2642,10 @@ export const enGenerationCommon = {
         reason: 'The generated file could not be read',
         hint: 'The provider sent the result back, but Nomi could not read the file (it may be incomplete or damaged, in an unsupported format, or not an image / video at all). The result was generated, Nomi just could not read it; a retry generates a new one. You can try once; if it keeps happening, click “Report Issue” and send us the technical details.',
       },
+      networkNotReady: {
+        reason: 'Not sent. Network settings aren’t ready',
+        hint: 'Check your network settings, then try again.',
+      },
       submissionUnknown: {
         reason: 'The last request got no result and may have been charged.',
         hint: '',
@@ -2822,7 +2825,6 @@ export const enGenerationCommon = {
   shotConversion: {
     shot: 'Shot {{index}}',
     firstFrame: 'First frame',
-    video: 'Video',
   },
   clipNode: {
     addMaterial: 'Add material',
@@ -2891,9 +2893,6 @@ export const enGenerationCommon = {
     uploadPanorama: '+ Upload panorama',
     editName: 'Click to edit name',
     unnamed: 'Untitled',
-    mountTitle: 'Mounted: {{title}}',
-    mountSeparator: ', ',
-    mountOverflow: '{{names}}… {{count}} total',
     generateBeforeTimeline: 'Generate this node before dragging it to the timeline',
     providerDisconnected: 'The model from {{vendor}} is unavailable. Check the key, connection and model status, or choose another provider.',
     candidateModelUnavailable: 'The model the agent picked for this card ({{model}} · {{vendor}}) is unavailable right now. Its choice was kept rather than replaced — check that provider\'s key and model status, or pick another model yourself.',
@@ -2963,7 +2962,7 @@ export const enGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'The last request got no result and may have been charged.\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
+    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'The last request got no result and may have been charged.\nSending it again may charge you again.', unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
     agentNotice: 'Started by an AI assistant · Your approval is required before generating',
     agentNoticePlan: 'Started by an AI assistant · Your approval is required before generating',
     cancel: 'Cancel',

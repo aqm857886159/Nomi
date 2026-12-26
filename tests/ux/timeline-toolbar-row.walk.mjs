@@ -17,7 +17,7 @@ const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR ??= shotsDir
 
 /** 没选中任何一段时工具条上有的，从左到右。 */
-const TOOLS = 'undo redo split delete snap zoom-out zoom-in fit more'
+const TOOLS = 'undo redo split trim-left trim-right delete snap zoom-out zoom-in fit more'
 
 /** 生产侧的下限真相源是 workbenchStore.TIMELINE_PANEL_MIN；这里写死同一个数当**独立**对账。 */
 const EXPECTED_MIN_HEIGHT = 57

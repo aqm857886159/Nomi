@@ -525,6 +525,16 @@ test('选择规则：改动的测试自己、同名测试、按引号提到它�
   assert.ok(MAX_RELATED_FILES >= 10)
 })
 
+test('参数键矩阵三个供应商组都由原命令和共用量具的相关单测收集', () => {
+  const prefix = 'electron/parity/paramsKeysByMode'
+  assert.ok(pkg.scripts['test:parity-matrix'].split(/\s+/).includes(prefix), '完整命令不能只点一个文件')
+  const selection = relatedTests(['tests/parity/paramsKeysByMode.testkit.ts'], { root: repoRoot })
+  for (const group of ['', '.apimart', '.runway-kie']) {
+    const file = `${prefix}${group}.matrix.test.ts`
+    assert.ok(selection.vitest.includes(file), `改共用量具必须选中 ${file}`)
+  }
+})
+
 test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
   const selection = relatedTests(['scripts/pre-push-contracts.mjs'], { root: repoRoot })
   assert.ok(!selection.node.includes('scripts/pre-push-contracts.node-test.mjs'))
@@ -532,7 +542,6 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
 
   const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
   for (const matrixFile of [
-    'electron/parity/paramsKeysByMode.matrix.test.ts',
     'electron/parity/officialWire.matrix.test.ts',
     'electron/parity/paramValueType.parity.test.ts',
     'electron/parity/draftNodeSendParity.test.ts',

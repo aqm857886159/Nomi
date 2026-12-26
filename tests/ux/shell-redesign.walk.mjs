@@ -645,7 +645,7 @@ try {
     await expect(panel, '#44 窄条展开后没有时间轴面板').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const toolbar = panel.locator('[data-timeline-toolbar-row]')
     const tools = await panel.locator('[data-toolbar-item]').evaluateAll((nodes) => nodes.map((node) => node.dataset.toolbarItem))
-    for (const want of ['undo', 'redo', 'split', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more']) {
+    for (const want of ['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more']) {
       expect(tools, `#44 时间轴工具条缺「${want}」`).toContain(want)
     }
     const clip = panel.locator('[data-testid="timeline-clip"]').first()

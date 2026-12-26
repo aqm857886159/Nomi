@@ -15,7 +15,7 @@
     "src/workbench/generationCanvas/components/canvasDropActiveFlag.ts": 1,
     "src/workbench/generationCanvas/components/useCanvasFrameTool.ts": 1,
     "src/workbench/generationCanvas/components/useCanvasShortcuts.ts": 1,
-    "src/workbench/generationCanvas/nodes/ClipNode.tsx": 1,
+    "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts": 1,
     "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx": 1,
     "src/workbench/generationCanvas/nodes/director/panels/context/useDismissOnEscape.ts": 1,
     "src/workbench/generationCanvas/nodes/director/panels/viewport/DirectorViewport.tsx": 1,

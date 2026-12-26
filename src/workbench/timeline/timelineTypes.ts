@@ -4,6 +4,7 @@ import type { ClipFraming } from './clipFraming'
 
 /** 轨道只分画面和声音；一条轨具体收哪种素材由下面的 TIMELINE_TRACK_DEFINITIONS 决定。 */
 export type TimelineTrackType = 'visual' | 'audio'
+export type TimelineAudioRole = 'voiceover' | 'bgm' | 'sfx' | 'other'
 export type TimelineClipType = 'image' | 'video' | 'audio'
 
 /**
@@ -54,7 +55,7 @@ export type TimelineClip = FromFile & {
   sourceAspectRatio?: number
   /** Valid for audio clips and the source audio carried by video clips. */
   audio?: TimelineClipAudio
-  // 取景（适应/填充 + 缩放 + 平移）。缺省 = DEFAULT_CLIP_FRAMING（contain/1/0/0）。
+  // 取景（适应/填充 + 缩放 + 平移）。未设时由 resolveClipFraming 按素材和成片画幅计算，不写回。
   // 这是 P0-5「所见即所得」的关键：取景从预览局部 state 提升为时间轴数据，导出据此复现构图。
   framing?: ClipFraming
 }
@@ -64,6 +65,7 @@ export type TimelineTrack = {
   type: TimelineTrackType
   label: string
   clips: TimelineClip[]
+  audioRole?: TimelineAudioRole
 }
 
 // 文字叠加层：字幕 / 标题卡。独立于生成节点（无 sourceNodeId/url），是后期叠加的一等公民。
@@ -132,6 +134,6 @@ export function savedTrackType(track: TrackIdentity): TimelineClipType {
 }
 
 /** 这种素材放哪条轨：第一条收它的轨。 */
-export function trackForClipType(timeline: Pick<TimelineState, 'tracks'>, clipType: TimelineClipType): TimelineTrack | undefined {
+export function trackForClipType<T extends TimelineTrack>(timeline: { tracks: readonly T[] }, clipType: TimelineClipType): T | undefined {
   return timeline.tracks.find((track) => trackAccepts(track, clipType))
 }

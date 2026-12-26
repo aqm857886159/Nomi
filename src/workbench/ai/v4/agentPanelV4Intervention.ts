@@ -23,7 +23,7 @@ import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabil
 //    它没有「不要」这个出口也成立——反问格本来就只有选项 chip，没有确认/不要（见下 `hasActions`）。
 import type { CapabilityEffectClass } from '../../../../electron/shared/agentCapabilities/capabilityContract'
 import { residentPlanShots, residentProposalParameters } from '../resident/residentExceptionProjections'
-import { readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
+import { isCanvasDeleteToolName, isShellCommandToolName, readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
 import { parseQuestionSheet, type V4QuestionAsk, type V4QuestionOption, type V4QuestionSheet } from './agentPanelV4Question'
 import type { InterventionData, PlanRow, V4InterventionKind } from './agentPanelV4Types'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +32,6 @@ import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGen
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
-import { isCanvasDeleteToolName } from '../resident/residentToolDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -159,7 +158,11 @@ export function projectV4Intervention(
   // 是不是计划卡由这次调用的动词决定（声明写着「用户先看审阅卡」），不看清单行投影成没成功：
   // 行投影不出来是行的事，卡的授权面（有没有「不再问 →」）不跟着它变。
   const isPlan = residentPlanShots(source.args).length > 0
-  const kind = interventionKindOf(source.args, source.effectClass, isPlan)
+  const isCommand = isShellCommandToolName(source.toolName)
+  const rawKind = interventionKindOf(source.args, source.effectClass, isPlan)
+  // Shell commands cannot be undone locally: enforce non-undoable card semantics at display level
+  // without breaking sandboxed auto-allow / escape grantable policy in laneCodingTools.mts.
+  const kind = isCommand && rawKind === 'approval-reversible' ? 'approval-irreversible' : rawKind
   const more = source.pendingCount > 1 ? t('agentPanelV4.interventionMore', { count: source.pendingCount - 1 }) : ''
   // 一张卡 1–3 题、一次显示一题（2026-09-21 版式拍板）。卡体（Approval Card）自己翻页：
   // 多题时整张 `sheet` 摊进 `questions`；一题时 `askCardQuestions()` 从 title / options / summary
@@ -199,11 +202,19 @@ export function projectV4Intervention(
   // 可点的 chip——那个槽的出口是确认 / 不要，多一排能点的东西等于多一个说不清的答案。
   const options: readonly V4QuestionOption[] = ask?.options ?? []
   const badge = capabilitySupportsUndo(source.toolName, source.args) && (kind === 'approval-irreversible' || kind === 'approval-reversible') ? labels.reversible : badgeOf(kind, labels)
+  const command = isCommand
+    ? Object.freeze({
+      text: typeof record.command === 'string' ? record.command : '',
+      toggleLabel: t('agentPanelV4.commandShow'),
+      disclaimer: t('agentPanelV4.commandReferenceOnly'),
+    })
+    : undefined
   const base = {
     kind,
     title: titleOf(kind, source, labels, t),
     ...(badge ? { badge } : {}),
     ...(summaryParts.length ? { summary: summaryParts.join('\n\n') } : {}),
+    ...(command ? { command } : {}),
     ...(params.length ? { params } : {}),
     ...(options.length ? { options } : {}),
     ...(questions ? { questions } : {}),
@@ -222,7 +233,7 @@ export function projectV4Intervention(
     // 两边动同一行，口径必须一样，否则合并时会变成一次谁都没打算做的行为改动。
     ...(kind === 'plan' || kind === 'question'
       ? {}
-      : { scope: canStopAskingFor(source.effectClass) ? labels.scopeCapability : labels.scopeOnce }),
+      : { scope: !isCommand && canStopAskingFor(source.effectClass) ? labels.scopeCapability : labels.scopeOnce }),
   }
   if (kind === 'credential') {
     return Object.freeze({ ...base, confirmLabel: labels.credentialConfirm, alternateLabel: labels.credentialAlternate })

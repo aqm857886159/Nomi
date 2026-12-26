@@ -139,7 +139,7 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
     const [first, second] = clips()
     expect([first.startFrame, second.startFrame]).toEqual([0, 90])
     expect(second.id).not.toBe(first.id)
-    useWorkbenchStore.getState().removeTimelineClips([second.id])
+    useWorkbenchStore.getState().removeTimelineClips([second.id], false)
     expect(clips().map((clip) => clip.id)).toEqual([first.id])
   })
 

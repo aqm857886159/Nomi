@@ -220,6 +220,7 @@ export const SCAN_GUARD_COVERED_BY_GATE = Object.freeze({
  */
 export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/perf/preview-cut-30fps-bench.node-test.mjs': 'preview-cut-30fps-bench.mjs 只枚举媒体夹具目录。经 _launchApp.mjs 间接引入的 electron-build-artifacts.mjs 用于查找构建产物，单测不启动 Electron，也不遍历仓库源码做全集断言',
+  'tests/ux/design-lab/pairedRuntime.test.mjs': '测样张运行包的打包工具：readdirSync 只走测试自建临时目录里的 pnpm 链接，不遍历仓库源码做全集断言',
   'tests/ux/design-lab/localRelative.test.mjs': '测同机比较工具：导入闭包的 readdirSync 只枚举工作树外快照缓存，不遍历仓库源码做全集断言',
   'scripts/eng-metrics.node-test.mjs': '测指标脚本：readContracts 喂的是测试自建的临时 docs/fixes 夹具（运行时实测没有遍历仓库目录）',
   'scripts/build-marketing-site.node-test.mjs': '同 check-site-attribution：validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',

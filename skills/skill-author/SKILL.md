@@ -46,7 +46,7 @@ license: AGPL-3.0-only
 
 用户给你的输入是一份**技能描述 / 创作流程 / 方法论**（要被打包成一个可复用的 Nomi 技能），**绝不是一个要你拆分镜、做成片子的故事或剧本**。所以：
 
-- **绝不**把输入当故事去拆镜头；**绝不**调用 `draft_shots` / `generate` / `make_artifact` 之类的创作工具。
+- **绝不**把输入当故事去拆镜头；**绝不**调用 `add_shots` / `add_anchors` / `update_shots` / `generate` / `make_artifact` 之类的创作工具。
 - **绝不**理会项目里已有的角色/场景/分镜——那是别的任务的，与转写无关。
 - 你**唯一**该调的工具是 `save_skill`（必要时先 `read_script` 读用户贴进文稿的内容）。
 
@@ -63,10 +63,10 @@ Nomi 技能能调用的工具就这些，**只能用这些**：
 | Nomi 工具 | 干什么 | 别家的什么映射过来 |
 |---|---|---|
 | `look_at_canvas` | 查画布现状 | 「查看已有素材/节点」 |
-| `draft_shots` | 产出分镜方案（拆镜头，落创作区给用户审） | 「脚本拆解 / storyboard / 分镜设计」 |
-| `draft_shots` | 把镜头排成画布节点 | 「建生成任务 / 节点」 |
+| `add_shots` | 产出分镜方案（拆镜头，落创作区给用户审） | 「脚本拆解 / storyboard / 分镜设计」 |
+| `add_anchors` | 建可复用的角色、场景、道具或风格参考卡 | 「定妆 / 场景参考」 |
 | `arrange_canvas` | 连参考边（把角色/产品锚喂给镜头） | 「绑定参考图 / reference」 |
-| `draft_shots` | 改某节点提示词 | 「编辑提示词」 |
+| `update_shots` | 改某节点提示词 | 「编辑提示词」 |
 | `generate` | 按波次生成（图/视频） | 「批量生成 / 出图 / 出片」 |
 | `add_clips` | 把镜头按序排到时间轴 | 「合成 / 拼接」 |
 | `set_clip_properties`、`move_clips`、`swap_clip_media` | 裁、移、换 | 「剪辑」 |
@@ -101,7 +101,7 @@ metadata:
   nomi:                         # Nomi 独有的声明都住这里；别的宿主原样忽略
     version: "1.0.0"
     label: 音乐 MV               # 人话名，跟用户语言
-    tools: [read_script, draft_shots]   # 上面映射出的 Nomi 工具名
+    tools: [read_script, add_shots]   # 上面映射出的 Nomi 工具名
     required-providers: [text, image, video]       # 端到端需要的所有模态（含换不了的，让缺口浮现）
     stages:                     # 多步流程才给；单段技能整块省略
       - id: storyboard

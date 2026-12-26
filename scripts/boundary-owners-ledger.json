@@ -737,9 +737,29 @@
       "symbol": "DRAFT_SHOT_FIELD_MAP",
       "anchor": {
         "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
-        "symbol": "draftShotToPlanShot"
+        "symbol": "projectShotWrite"
       },
-      "reason": "2026-09-18 晚投影铺开：一镜的字段对应表（DRAFT_SHOT_FIELD_MAP）被取代成一个有类型的显式变换。那条不变量一个字没变——三处形状变化（嵌套层级 / 拍平 / 参考素材身份由宿主补）与「信封字段落不进候选 patch」都在新锚里，而且 #813 开通的「shotId 提到 plan patch 信封上」也跟着搬了（draftShotsPatchEnvelope，同文件）。原表连同 verbFieldMap.ts 的 DSL 一起删掉。"
+      "reason": "2026-09-18 晚投影铺开时 DRAFT_SHOT_FIELD_MAP 改锚为 draftShotToPlanShot；2026-12-25 拆分为 add_shots / add_anchors / update_shots 三动词后，同文件将 draftShotToPlanShot 收口为共享的 projectShotWrite（仍全量解构并通过 unhandled satisfies Record<string, never> 编译期防漏，durationSec / aspectRatio / references / model 与 patch 寻址 shotId 映射不变量不变）。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-18-draft-shots-drops-declared-model-identity.root-cause.json",
+      "path": "electron/agentLane/laneVerbTransport.ts",
+      "symbol": "draftShotToPlanShot",
+      "anchor": {
+        "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+        "symbol": "projectShotWrite"
+      },
+      "reason": "2026-12-25 draft_shots 拆分为 add_shots / add_anchors / update_shots，原 laneVerbTransport.ts 的 draftShotToPlanShot 已收口到 draftShotsProjection.ts 的 projectShotWrite；模型名仍经 resolveModelForTask 查表换回 providerId/modelId（缺失/歧义当场拒收），全部模型字段解构后落入 Record<string, never> 编译期防静默丢字段。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-18-verb-transport-translation-derived.root-cause.json",
+      "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+      "symbol": "draftShotToPlanShot",
+      "anchor": {
+        "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+        "symbol": "projectShotWrite"
+      },
+      "reason": "2026-12-25 draft_shots 拆分为 add_shots / add_anchors / update_shots 后，同文件内的结构有损投影 draftShotToPlanShot 改名并收口为共享的 projectShotWrite；全字段解构 + unhandled satisfies Record<string, never> 与目标类型取自宿主 schema 的不变量原样保留。"
     },
     {
       "contract": "docs/fixes/2026-09-18-agent-storyboard-single-ledger.root-cause.json",
@@ -1450,9 +1470,57 @@
         "symbol": "readCanvasAdmissions"
       },
       "reason": "项目重开和事件同步仍从主进程取每笔运行号与开始时间。读取移到画布单镜准入模块，公开视图过滤只需再发确认的脚本。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-21-run-path-prompt-projection.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "contractFor",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "contractFor"
+      },
+      "reason": "生成规划拆出后，contractFor 仍通过 compileCandidateContract 编译候选的提示词投影。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-22-parameter-admission-one-owner.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "contractFor",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "contractFor"
+      },
+      "reason": "候选参数准入仍使用 contractFor 编译的契约，定义随生成规划移入 mcpGenerationPlanning.ts。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-06-document-design-operation-lookup.root-cause.json",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "dispatchOperationCapability",
+      "anchor": {
+        "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+        "symbol": "dispatchOperationCapability"
+      },
+      "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
     }
   ],
   "retirements": [
+    {
+      "contract": "docs/fixes/2026-09-09-process-feedback-overlay-collision.root-cause.json",
+      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
+      "symbol": "ShotPreviewOverlays",
+      "reason": "画布标题行已移除首帧和视频角色标签，角色浮层与过程反馈争用位置的渲染路径随之删除。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-10-shot-node-badge-contrast.root-cause.json",
+      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
+      "symbol": "ShotPreviewOverlays",
+      "reason": "画布标题只保留名称和分镜编号，首帧和视频角色徽章已删除，不再绘制需要校验对比度的角色底色。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-10-shot-node-badge-contrast.root-cause.json",
+      "path": "src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx",
+      "symbol": "ShotMountBadges",
+      "reason": "节点标题行已删除挂载设定卡的名称徽章和溢出计数，原有徽章前景与底色对比度约束随组件退役。"
+    },
     {
       "contract": "docs/fixes/2026-08-29-agpl-only-no-cla.root-cause.json",
       "path": "scripts/check-cla-workflow.node-test.mjs",

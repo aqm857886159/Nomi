@@ -9,9 +9,9 @@ import { z } from 'zod'
 import { findFalseFieldValues, findEffectRestatements, findUnknownFieldNames, declaredToolsOf, objectShapeOf, faceTreeOf, retiredNamesOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
 
 // 真相视图由调用方注入，正如生产里由 `resolveCapabilityAlias()` 派生。
-const effects = new Map([['draft_shots', 'reversible_write'], ['look_at_canvas', 'read'], ['generate', 'reversible_write']])
-const withTools = (body) => `---\nname: x\nmetadata:\n  nomi:\n    tools:\n      - draft_shots\n---\n${body}`
-const findIn = (body, tools = ['draft_shots']) => findEffectRestatements(withTools(body), tools, effects)
+const effects = new Map([['add_shots', 'reversible_write'], ['look_at_canvas', 'read'], ['generate', 'reversible_write']])
+const withTools = (body) => `---\nname: x\nmetadata:\n  nomi:\n    tools:\n      - add_shots\n---\n${body}`
+const findIn = (body, tools = ['add_shots']) => findEffectRestatements(withTools(body), tools, effects)
 
 test('阳性 1 · 事故原句：泛指「写画布/生成类工具」，没点名任何工具也要红', () => {
   const hits = findIn('- **绝不调用写画布/生成类工具**——你只产出方案对象，落画布与生成由用户确认后系统处理。')
@@ -27,13 +27,13 @@ test('阳性 2 · 点名工具 + 断言只读', () => {
 })
 
 test('阳性 3 · 断言花不花钱（注册表事实，且当时已经写错了）', () => {
-  const hits = findIn('用 `draft_shots` 一次产出整份分镜方案。**不碰画布、不花额度。**')
+  const hits = findIn('用 `add_shots` 一次产出整份分镜方案。**不碰画布、不花额度。**')
   assert.equal(hits.length, 1)
   assert.equal(hits[0].kind, 'money')
 })
 
 test('阴性 1 · 工作流意图不该红：技能自己的阶段门是它该写的内容', () => {
-  assert.deepEqual(findIn('2. 用户确认后，用 `draft_shots` 落节点；角色锚用 `arrange_canvas` 共用。'), [])
+  assert.deepEqual(findIn('2. 用户确认后，用 `add_shots` 落节点；角色锚用 `arrange_canvas` 共用。'), [])
   assert.deepEqual(findIn('规划阶段不要调用 `generate`——用户说「生成」时才轮到它。'), [])
 })
 
@@ -44,7 +44,7 @@ test('阴性 2 · 零工具技能整份跳过：writer-* 的剧作词汇不是�
 })
 
 test('declaredToolsOf 读的是 metadata.nomi.tools', () => {
-  assert.deepEqual(declaredToolsOf(withTools('body')), ['draft_shots'])
+  assert.deepEqual(declaredToolsOf(withTools('body')), ['add_shots'])
   assert.deepEqual(declaredToolsOf('---\nname: x\n---\nbody'), [])
 })
 
@@ -52,7 +52,7 @@ test('declaredToolsOf 读的是 metadata.nomi.tools', () => {
 //
 // 阳性对照逐字用真实事故文本：技能写「`durationSec` 一律填 `0`」，而动词是 `z.number().positive()`。
 // 模型照技能填、被 ajv 当场拒。判据只问「值过不过得了那个字段的 schema」，不问「有没有复述」。
-const fieldSchemas = new Map([['draft_shots', new Map([
+const fieldSchemas = new Map([['add_shots', new Map([
   ['durationSec', { safeParse: (value) => ({ success: typeof value === 'number' && value > 0 }) }],
   ['parameters', { safeParse: (value) => ({ success: value !== null && typeof value === 'object' }) }],
   ['taskKind', { safeParse: (value) => ({ success: ['text_to_image', 'text_to_video'].includes(value) }) }],
@@ -61,7 +61,7 @@ const fieldSchemas = new Map([['draft_shots', new Map([
   // 这一条是**注册表驱动**的证据：判据不认死名字，只认调用方给的那份真相视图。
   ['list_models', new Map()],
 ])
-const falseValuesIn = (body) => findFalseFieldValues(withTools(body), ['draft_shots'], fieldSchemas)
+const falseValuesIn = (body) => findFalseFieldValues(withTools(body), ['add_shots'], fieldSchemas)
 
 test('阳性对照：事故原句——技能规定的值过不了那个字段的 schema', () => {
   const found = falseValuesIn('  - `durationSec` 一律填 `0`；')
@@ -120,7 +120,7 @@ const modelFace = z.object({ shots: z.array(z.object({
   storyboard: z.lazy(() => z.object({ keyframe: z.object({ enabled: z.boolean().optional(), prompt: z.string().optional(),
     modeId: z.string().optional(), model: z.string().optional() }).strict().optional() }).strict()).optional(),
 }).strict()) }).strict()
-const faces = new Map([['draft_shots', faceTreeOf(modelFace)]])
+const faces = new Map([['add_shots', faceTreeOf(modelFace)]])
 const retired = retiredNamesOf([faceTreeOf(hostFace)], [...faces.values()])
 const names = (text) => findUnknownFieldNames(text, faces, retired).map((hit) => `${hit.why}:${hit.name}`)
 
@@ -154,8 +154,8 @@ test('字段名 · 阳性（围栏里的 JSON 示例键）', () => {
 })
 
 test('字段名 · 阳性：「`工具` 的 `字段` 字段」点名的字段必须是该工具模型面里的键', () => {
-  assert.deepEqual(names('在同一次 `draft_shots` 的 `edges` 字段里连线'), ['named:edges'])
-  assert.deepEqual(names('在同一次 `draft_shots` 的 `shots` 字段里写'), [])
+  assert.deepEqual(names('在同一次 `add_shots` 的 `edges` 字段里连线'), ['named:edges'])
+  assert.deepEqual(names('在同一次 `add_shots` 的 `shots` 字段里写'), [])
 })
 
 test('字段名 · 阴性（正例）：模型面的名字、说明性的词、点路径里的开放对象都不红', () => {

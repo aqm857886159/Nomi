@@ -445,7 +445,7 @@ it("reports actual progress for a pure anchor batch and ignores an earlier batch
 
 // ── 2026-09-22 · 只有参考卡的批次 ────────────────────────────────────────────
 //
-// `draft_shots` 从今天起允许「只建几张参考卡、镜头下一轮再补」（用户 2026-09-21 亲自点名过
+// `add_anchors` 从今天起允许「只建几张参考卡、镜头下一轮再补」（用户 2026-09-21 亲自点名过
 // 那条拒绝）。这一组钉住的是：**调度器本来就支持这一支**，本次放行校验没有把它弄坏。
 // （原话在 `deriveBatchPlan`："Mixed batches retain their video progress; an anchor-only request
 // tracks its actual paid units"。）

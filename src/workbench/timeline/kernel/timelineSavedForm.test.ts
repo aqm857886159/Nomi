@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip } from '../timelineTypes'
+import { trackAccepts, type TimelineClip } from '../timelineTypes'
 import { editTimeline, validateTimeline } from './timelineKernel'
 import type { TimelineOperation } from './timelineOperationRules'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -305,6 +305,39 @@ describe('存盘和内存之间换算', () => {
     const saved = savedTimeline([savedClip('a', 0, 100), savedClip('b', 60, 160)])
     expect(videoTrackClips(load(saved)).map((clip) => [clip.startFrame, clip.endFrame])).toEqual([[0, 100], [60, 160]])
   })
+
+  it('多条音频轨（含 audioRole）无损往返，旧单 audioTrack 与未知角色/额外字段都不丢', () => {
+    const multi = savedTimeline([], {})
+    multi.tracks[2] = { ...multi.tracks[2], audioRole: 'bgm' } as never
+    multi.tracks.push(
+      { id: 'audioTrack-2', type: 'audio', label: '旁白轨', audioRole: 'voiceover', clips: [savedClip('vo-1', 0, 90, 'audio', { audio: { gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 0 } })] } as never,
+      { id: 'audioTrack-3', type: 'audio', label: '音效轨', audioRole: 'ambience', locked: true, clips: [savedClip('sfx-1', 30, 60, 'audio')] } as never,
+    )
+    const { timeline, unread } = loadTimeline(multi)
+    expect(timeline.tracks.map((track) => [track.id, track.type, track.audioRole])).toEqual([
+      ['imageTrack', 'visual', undefined],
+      ['videoTrack', 'visual', undefined],
+      ['audioTrack', 'audio', 'bgm'],
+      ['audioTrack-2', 'audio', 'voiceover'],
+      ['audioTrack-3', 'audio', undefined],
+    ])
+    expect(timeline.tracks[3].clips.map((clip) => clip.id)).toEqual(['vo-1'])
+    expect(timeline.tracks[4].clips.map((clip) => clip.id)).toEqual(['sfx-1'])
+    expect(unread?.unrecognized).toContain('ambience')
+    expect(unread?.unrecognized).toContain('locked')
+    expect(saveTimeline(timeline, unread)).toEqual(multi)
+    expect(reopen(multi)).toEqual(multi)
+
+    const legacySingle = { tracks: [{ id: 'audioTrack', type: 'audio', label: '音频轨', clips: [savedClip('bgm', 0, 120, 'audio')] }] }
+    const openedLegacy = loadTimeline(legacySingle)
+    expect(openedLegacy.timeline.tracks.find((track) => track.id === 'audioTrack')?.clips.map((clip) => clip.id)).toEqual(['bgm'])
+    const savedLegacy = saveTimeline(openedLegacy.timeline, openedLegacy.unread)
+    expect(savedLegacy.tracks.find((track) => track.id === 'audioTrack')).toEqual(legacySingle.tracks[0])
+    expect(savedLegacy.tracks.filter((track) => track.type === 'audio').map((track) => track.id)).toEqual(['audioTrack'])
+    expect(savedLegacy.tracks.map((track) => track.id)).toEqual(expect.arrayContaining(['imageTrack', 'videoTrack', 'audioTrack']))
+    const reopenedLegacy = loadTimeline(savedLegacy)
+    expect(saveTimeline(reopenedLegacy.timeline, reopenedLegacy.unread)).toEqual(savedLegacy)
+  })
 })
 
 describe('改过之后存盘再载入', () => {
@@ -345,7 +378,21 @@ describe('改过之后存盘再载入', () => {
         movesChecked += 1
       }
       expect(load(saveTimeline(timeline, null))).toEqual(timeline)
-      expect(timeline.tracks.map((track) => [...new Set(track.clips.map((item) => item.type))])).toEqual([['image'], ['video'], ['audio']])
+      expect(timeline.tracks.slice(0, 3).map((track) => [track.id, track.type])).toEqual([
+        ['imageTrack', 'visual'],
+        ['videoTrack', 'visual'],
+        ['audioTrack', 'audio'],
+      ])
+      const [imageTrack, videoTrack, ...audioTracks] = timeline.tracks
+      const clipTypes = (clips: TimelineClip[]) => [...new Set(clips.map((item) => item.type))]
+      expect([['image'], []]).toContainEqual(clipTypes(imageTrack.clips))
+      expect([['video'], []]).toContainEqual(clipTypes(videoTrack.clips))
+      for (const track of audioTracks) {
+        expect(track.type).toBe('audio')
+        expect([['audio'], []]).toContainEqual(clipTypes(track.clips))
+      }
+      for (const track of audioTracks.slice(1)) expect(track.id).toMatch(/^audioTrack-\d+$/)
+      expect(timeline.tracks.every((track) => track.clips.every((item) => trackAccepts(track, item.type)))).toBe(true)
     }
     // 每种操作都真的做成过几次，不是一路被拒绝
     expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text edit', 'trim'])

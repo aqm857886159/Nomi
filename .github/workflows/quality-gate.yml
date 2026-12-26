@@ -203,15 +203,23 @@ jobs:
         run: node --test scripts/ci-external-download-cache.node-test.mjs
       # 官网短末行门岗（check:site 的 check-site-orphan-lines）要真浏览器排版。
       - name: Install Chromium for site orphan-line gate
+        id: chromium
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
+      # 2026-12-25（#307）：四项检查互不依赖，靠 !cancelled() + 前置成功条件让前一项红了后三项照跑；
+      # 不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
+      # 前置（FFmpeg 校验、缓存契约、装 Chromium）仍 fail-fast。
       - name: Static contracts, lint, and types
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: pnpm run test:system:contracts
       - name: Autosync publication regression
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node --test docs/fixes/docs-autosync.node-test.mjs
       - name: Simulated shallow deploy rebuild
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/site/check-shallow-site-build.mjs --if-needed
       - name: Retired page 301 baseline check
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/site/check-retired-page-redirects.mjs --if-needed
 
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
@@ -288,6 +296,7 @@ jobs:
           builder: 'true'
           playwright: 'true'
       - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
       - name: Install Chromium for browser integration tests
         run: bash scripts/ci-install-chromium.sh
@@ -296,9 +305,14 @@ jobs:
         if: needs.scope.outputs.unit == 'full'
         run: pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）改跟最短的第 3 片；仍然恰好跑一次。
-      - name: Agent runtime and node:test suites (full lane, shard 3)
-        if: needs.scope.outputs.unit == 'full' && matrix.shard == 3
-        run: pnpm run test:node-suites
+      # 2026-12-25（#307）：拆成三步并靠 !cancelled() + install 成功条件让前一步红了后一步照跑，
+      # 避免一轮只暴露一批红；不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
+      - name: Agent runtime tests (full lane, shard 3)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
+        run: pnpm run test:agent-runtime
+      - name: Node test suites (full lane, shard 3)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
+        run: node ./scripts/run-node-test-suites.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
         env:
@@ -395,6 +409,8 @@ jobs:
       # 金路径（2026-09-18 接进 CI）：Agent 拆镜 → 草稿落画布 + 分镜表 → 表里选镜 → Agent 改一镜 → 生成 → 冷重启。
       # 它从 09-15 改成 draft_shots 起就没在任何工作流里跑过（package.json 之外零引用）——改完又是一条没人跑的走查。
       - name: Golden path (Agent storyboard lands on canvas)
+        id: golden
+        continue-on-error: true
         if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|golden|')
         run: xvfb-run -a pnpm run test:golden
       - name: Telemetry and update reminder walkthroughs
@@ -411,6 +427,8 @@ jobs:
           exit "$failed"
       # The routing table owns both the walk list and the blocking subset.
       - name: Spending path walkthroughs (blocking subset)
+        id: spend-walks
+        continue-on-error: true
         if: needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')
         run: |
           set -o pipefail
@@ -447,6 +465,8 @@ jobs:
             mcp-elicitation:${{ steps.mcp-elicitation.outcome }}
             real-user-journeys:${{ steps.real-user-journeys.outcome }}
             canvas-critical:${{ steps.canvas-critical.outcome }}
+            golden:${{ steps.golden.outcome }}
+            spend-walks:${{ steps.spend-walks.outcome }}
         run: node scripts/summarize-e2e-chain.mjs
 
       # 走查证据（截图 + output.jsonl）。win-gate.yml 一直有这步，本 job 却没有——
@@ -628,15 +648,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build selected desktop surfaces once
+        id: build
         run: pnpm run build
+      # 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，靠 !cancelled() + build 成功条件让前者红了后者照跑；
+      # 不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
       - name: Core flow smoke
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}
       # 画布跟手结构断言（与核心冒烟同档，docs/plan/2026-09-25-canvas-follow-hand.md「守住」第 1 条）。
       # 判的是计数不是毫秒（空闲 <video> = 0、同时在播 ≤ 1、悬停离开不留播放器、打字 / 新建节点别的节点重渲 0、
       # 叠放拖出不粘、方向键能挪），Linux 软件渲染上也判得准。它自带 76 节点真实素材画布、与冒烟夹具无关，
       # 所以只在阻断的 empty 那一格跑、复用上面同一次构建（约 +2 分钟，不另起 runner、不重装依赖）。
       - name: Canvas follow-hand structural
-        if: matrix.fixture == 'empty'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}
         run: xvfb-run -a node tests/ux/canvas-follow-hand.perf.mjs --structural
       - name: Upload walkthrough evidence
         if: always()
@@ -759,7 +783,8 @@ jobs:
         run: bash scripts/ci-install-chromium.sh
       # 界面首选 Inter、中文走系统黑体；Linux 机器上两样都没有，不装就量成别的字宽。
       - name: Install fonts
-        run: sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk
+        timeout-minutes: 2
+        run: sudo bash scripts/ci-install-lab-fonts.sh
       - name: Design lab orphan lines
         id: orphan
         run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}

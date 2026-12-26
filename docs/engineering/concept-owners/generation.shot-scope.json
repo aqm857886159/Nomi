@@ -30,6 +30,14 @@
     {
       "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
       "symbol": "sealMultiShotFor"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationMultiShot.ts",
+      "symbol": "resolveCreateShots"
+    },
+    {
+      "path": "electron/capabilityCore/mcpStoryboardPlanner.ts",
+      "symbol": "planStoryboardFromScript"
     }
   ],
   "forbidden_derivations": [],

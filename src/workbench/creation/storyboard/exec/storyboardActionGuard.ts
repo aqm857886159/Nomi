@@ -4,7 +4,7 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
 import { stableShotId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import type { RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
+import type { ReadApproval, RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
@@ -57,6 +57,18 @@ export function createStoryboardActionGuard(input: {
         return { ...spend, referenceBindings: spendReferences(shot) }
       }) })
   }
+  const authorRow = (graph: RunGraph, id: string) => {
+    const node = graph.nodes.find(value => value.id === id)
+    if (!node) return
+    const shot = baseline.shots.find(value => findShotNode([node], input.designId, value) || findShotKeyframeNode([node], input.designId, value))
+    const anchor = baseline.anchors.find(value => findAnchorNode([node], input.designId, value))
+    if (!shot && !anchor) return
+    return (current: StoryboardPlan) => {
+      const row = shot ? current.shots.find(value => stableShotId(value) === stableShotId(shot)) : current.anchors.find(value => value.id === anchor!.id)
+      return storyboardComparableContent(row ?? null) === storyboardComparableContent(shot ?? anchor) ? 'ok' as const : 'content' as const
+    }
+  }
+  const inspect: ReadApproval = (graph, id, plan) => plan && authorRow(graph, id)?.(plan)
   return {
     hasSpendChanges(shotIds: readonly string[]) {
       const targets = new Set(shotIds)
@@ -66,16 +78,10 @@ export function createStoryboardActionGuard(input: {
       const targets = targetIds ? new Set(targetIds) : scope
       if (approvalContent(await currentPlan(), targets) !== approvalContent(baseline, targets)) throw new Error('storyboard_content_conflict')
     },
-    async assertAuthorCurrent(graph: RunGraph, executingNodeId: string) {
-      const node = graph.nodes.find(value => value.id === executingNodeId)
-      if (!node) return
-      const shot = baseline.shots.find(value => findShotNode([node], input.designId, value) || findShotKeyframeNode([node], input.designId, value))
-      const anchor = baseline.anchors.find(value => findAnchorNode([node], input.designId, value))
-      if (!shot && !anchor) return
-      const current = await currentPlan()
-      const row = shot ? current.shots.find(value => stableShotId(value) === stableShotId(shot)) : current.anchors.find(value => value.id === anchor!.id)
-      if (storyboardComparableContent(row ?? null) !== storyboardComparableContent(shot ?? anchor)) throw new Error('storyboard_content_conflict')
-    },
+    assertAuthorCurrent: Object.assign(async (graph: RunGraph, id: string) => {
+      const compare = authorRow(graph, id)
+      if (compare && compare(await currentPlan()) === 'content') throw new Error('storyboard_content_conflict')
+    }, { inspect }),
     async refreshReferences() {
       const current = await currentPlan()
       const next = autoReferenceFromCanvas(current, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)

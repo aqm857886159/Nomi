@@ -25,9 +25,9 @@ const expected = new Set(manifest.canonicalVerbs);
 const errors: string[] = [];
 
 if (manifest.schemaVersion !== 1) errors.push("schemaVersion must be 1");
-// 34 = 设计正本的 20 个动词 + ask_user + write_node_text + preview_timeline + read_transcript + find_transcript，其中改时间轴的一个换成十个。这个数手写而不是从
+// 36 = 设计正本的 20 个动词 + ask_user + write_node_text + preview_timeline + read_transcript + find_transcript，其中改时间轴的一个换成十个，写镜头的一个拆成三个。这个数手写而不是从
 // 投影数出来，理由与 `check-model-face-frozen.mjs` 里那个一样：动它就等于一次签名。
-if (published.length !== 34) errors.push(`internal profile publishes ${published.length} verbs, the design says 34: ${published.join(", ")}`);
+if (published.length !== 36) errors.push(`internal profile publishes ${published.length} verbs, the design says 36: ${published.join(", ")}`);
 if (new Set(published).size !== published.length) errors.push("internal profile publishes a duplicate name");
 for (const verb of expected) if (!declared.has(verb)) errors.push(`manifest verb is not published on the internal profile: ${verb}`);
 for (const verb of declared) if (!expected.has(verb)) errors.push(`published verb missing from manifest: ${verb}`);

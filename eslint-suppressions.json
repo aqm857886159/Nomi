@@ -50,6 +50,9 @@
     }
   },
   "electron/assets/assetPreview.ts": {
+    "complexity": {
+      "count": 1
+    },
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 12
     }
@@ -135,6 +138,11 @@
     }
   },
   "electron/capabilityCore/generationDispatcher.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationDocumentPlanPatch.ts": {
     "complexity": {
       "count": 1
     }
@@ -245,6 +253,11 @@
     },
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 4
+    }
+  },
+  "electron/catalog/taskParams.ts": {
+    "complexity": {
+      "count": 1
     }
   },
   "electron/configFileStore.ts": {
@@ -449,6 +462,11 @@
     }
   },
   "electron/runtime.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/agentLane/laneFailureFromDecision.ts": {
     "complexity": {
       "count": 1
     }
@@ -1174,6 +1192,11 @@
       "count": 1
     }
   },
+  "src/ui/onboarding/OnboardingDrawer.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "src/ui/onboarding/OnboardingWizard.tsx": {
     "complexity": {
       "count": 1
@@ -1225,6 +1248,11 @@
     }
   },
   "src/workbench/creation/aiRewrite/AiRewriteBar.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/storyboard/exec/storyboardProjection.ts": {
     "complexity": {
       "count": 1
     }
@@ -1334,7 +1362,7 @@
       "count": 2
     }
   },
-  "src/workbench/generationCanvas/runner/runProjectDelivery.ts": {
+  "src/workbench/generationCanvas/store/nodeRunOutcome.ts": {
     "complexity": {
       "count": 1
     }

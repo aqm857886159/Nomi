@@ -64,6 +64,10 @@ function candidate(overrides: Partial<PlanCandidate> = {}): PlanCandidate {
 }
 
 describe("ExecutionContract compiler", () => {
+  it("cannot compile a blank storyboard row for generation", () => {
+    expect(() => compileExecutionContract(candidate({ prompt: "  " }), registry)).toThrow("Prompt is required");
+  });
+
   it("is deterministic and preserves user reference order", () => {
     const first = compileExecutionContract(candidate(), registry);
     const second = compileExecutionContract(structuredClone(candidate()), registry);

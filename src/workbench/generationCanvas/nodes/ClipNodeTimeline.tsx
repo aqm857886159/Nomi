@@ -1,5 +1,6 @@
 import { pulseSnap } from '../../timeline/pulseSnap'
 import { snapLabel } from '../../timeline/snapping'
+import { createDragSnapSwitch } from '../../timeline/snapping/dragSnapSwitch'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -174,8 +175,9 @@ function ClipItem({
     lastSnapKeyRef.current = null
     const scroller = getScroller()
     const scrollOrigin = scroller?.scrollLeft ?? 0
-    let lastPoint = { clientX: originX, shiftKey: false }
+    let lastPoint = { clientX: originX, snapping: false }
     let stopEdgeScroll: (() => void) | null = null
+    const snaps = createDragSnapSwitch(event)
 
     // 落点 = 指针位移 + 拖动中轴自己滚过的距离（滚动不产生指针事件，所以位置由这里统一重算）。
     const applyPoint = () => {
@@ -187,7 +189,7 @@ function ClipItem({
         clipId: clip.id,
         desiredStartFrame,
         pxPerFrame: screenPxPerFrame,
-        snapping: !lastPoint.shiftKey,
+        snapping: lastPoint.snapping,
       })
       if (!resolved) return
       lastTarget = resolved
@@ -202,7 +204,7 @@ function ClipItem({
       onMove: (moveEvent) => {
         if (!didDrag && !canvasDragExceededThreshold(originX, originY, moveEvent.clientX, moveEvent.clientY)) return
         moveEvent.preventDefault()
-        lastPoint = { clientX: moveEvent.clientX, shiftKey: moveEvent.shiftKey }
+        lastPoint = { clientX: moveEvent.clientX, snapping: snaps(moveEvent) }
         if (!didDrag) {
           didDrag = true
           didDragRef.current = true
@@ -234,14 +236,15 @@ function ClipItem({
     let didResize = false
     didDragRef.current = false
     let animationFrame = 0
-    let pendingMove: { clientX: number; shiftKey: boolean } | null = null
+    let pendingMove: { clientX: number; snapping: boolean } | null = null
     lastSnapKeyRef.current = null
     const scroller = getScroller()
     const scrollOrigin = scroller?.scrollLeft ?? 0
-    let lastPoint = { clientX: originX, shiftKey: false }
+    let lastPoint = { clientX: originX, snapping: false }
     let stopEdgeScroll: (() => void) | null = null
+    const snaps = createDragSnapSwitch(event)
 
-    const applyMove = (move: { clientX: number; shiftKey: boolean }) => {
+    const applyMove = (move: { clientX: number; snapping: boolean }) => {
       const scrolledFrames = Math.round(((scroller?.scrollLeft ?? 0) - scrollOrigin) / Math.max(0.01, pxPerFrame))
       const desiredDeltaFrame = clipNodeClientDeltaToFrames(move.clientX - originX, pxPerFrame, canvasZoom) + scrolledFrames
       if (!didResize && Math.abs(move.clientX - originX) < 2) return
@@ -252,7 +255,7 @@ function ClipItem({
         edge,
         desiredDeltaFrame,
         pxPerFrame: screenPxPerFrame,
-        snapping: !move.shiftKey,
+        snapping: move.snapping,
       })
       if (!resolved) return
       didResize = true
@@ -279,7 +282,7 @@ function ClipItem({
       event,
       onMove: (moveEvent) => {
         moveEvent.preventDefault()
-        lastPoint = { clientX: moveEvent.clientX, shiftKey: moveEvent.shiftKey }
+        lastPoint = { clientX: moveEvent.clientX, snapping: snaps(moveEvent) }
         pendingMove = lastPoint
         if (animationFrame) return
         animationFrame = window.requestAnimationFrame(() => {

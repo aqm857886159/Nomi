@@ -90,7 +90,7 @@ describe('看不到的内容占着的编号和片段原样，走完每一条路�
     ['换画幅', () => store().setCompositionAspect('9:16')],
     ['缩放时间轴', () => store().setTimelineZoom(2)],
     ['加字幕', () => { store().addTimelineTextClip('caption', 400) }],
-    ['删一段', () => store().removeTimelineClips(['shot-4'])],
+    ['删一段', () => store().removeTimelineClips(['shot-4'], false)],
     ['从画布放上来', () => store().addTimelineClipAtFrame({ ...clipIn(store().timeline, 'shot-4')!, id: 'fresh', unseen: undefined }, 400)],
     ['重新生成后自己换上', () => store().reconcileTimelineForUpdatedNodes('node-shot-2', { id: 'r2', type: 'video', url: 'nomi-local://asset/project/assets/shot-2-new', durationSeconds: 2, createdAt: 2 })],
     ['节点被删又撤销回来', () => {
@@ -168,7 +168,7 @@ describe('新编号不撞看不到的内容', () => {
     const count = idsIn(savedNow()).length
     for (let turn = 1; turn <= 50; turn += 1) {
       store().addTimelineClipAtFrame(buildClipFromAssetRef(asset as never, { fps: 30, startFrame: 0, durationSeconds: 1 })!, 1000)
-      store().duplicateTimelineClip('shot-1')
+      store().duplicateTimelineClips(['shot-1'])
       store().splitTimelineClip('shot-1', 60 - turn)
     }
     const ids = idsIn(savedNow())

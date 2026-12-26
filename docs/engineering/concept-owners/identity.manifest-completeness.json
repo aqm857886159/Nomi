@@ -14,6 +14,10 @@
     {
       "path": "electron/workspace/workspaceManifest.ts",
       "symbol": "sameCompleteIdentity"
+    },
+    {
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "createWorkspaceManifestSnapshotReader"
     }
   ],
   "forbidden_derivations": [],

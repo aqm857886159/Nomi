@@ -1,0 +1,151 @@
+// Copy to electron/projects/zzMultipageGen.test.ts in a v0.25.1 export; run with V_OUT, V_RELEASE=v0.25.1 and V_SOURCE_REPO.
+// Only Electron directories and clock/random are mocked. The release's own workbench store, canvas store,
+// clip builder, normalizer and repository write the project to disk (never hand-write fixture JSON).
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { expect, it, vi } from 'vitest'
+
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({
+  app: {
+    isPackaged: false,
+    getPath: (name: string) => path.join(dirs.root, name),
+    getAppPath: () => process.cwd(),
+    getName: () => 'Nomi',
+    getVersion: () => String(process.env.V_RELEASE || 'v0.25.1').slice(1),
+    on: () => undefined,
+  },
+}))
+
+import { createProject, saveProject } from './repository'
+import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import { buildClipFromAssetRef } from '../../src/workbench/timeline/buildClipFromAssetRef'
+import { readCurrentWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
+import { normalizePayload } from '../../src/workbench/project/projectNormalize'
+
+const MEDIA_FILE = 'fixture-video.mp4'
+
+it('saves a v0.25.1 multipage project with custom page, group frame, shots, and timeline clips', async () => {
+  const out = process.env.V_OUT
+  const release = process.env.V_RELEASE || 'v0.25.1'
+  expect(out, 'V_OUT is required').toBeTruthy()
+
+  dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-old-multipage-')))
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
+  const library = path.join(out!, 'library')
+  vi.stubEnv('NOMI_PROJECTS_DIR', library)
+
+  let clock = 1_700_000_000_000
+  let rand = 0
+  const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1))
+  const randomSpy = vi.spyOn(Math, 'random').mockImplementation(() => ((rand += 1) % 1000) / 1000 + 0.0005)
+
+  try {
+    const wb = useWorkbenchStore.getState()
+    const canvas = useGenerationCanvasStore.getState()
+
+    const project = createProject({
+      name: `${release} multipage`,
+      payload: normalizePayload(readCurrentWorkbenchProjectPayload()),
+    })
+    const registry = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings/recent-workspaces.json'), 'utf8'))
+    const folder = registry.find((entry: { id: string }) => entry.id === project.id).rootPath as string
+    const mediaDir = path.join(folder, 'assets', 'generated')
+    fs.mkdirSync(mediaDir, { recursive: true })
+    fs.copyFileSync(path.join(process.cwd(), 'tests/ux/fixtures', MEDIA_FILE), path.join(mediaDir, MEDIA_FILE))
+
+    // 1. Default "分镜" (shots) page: 3 video cards -> v0.25.1 assigns shotIndex 1, 2, 3.
+    const shotNodes = canvas.addNodes([
+      { kind: 'video', categoryId: 'shots', title: '分镜视频 1', prompt: 'Shot 1', position: { x: 100, y: 100 }, exactPosition: true },
+      { kind: 'video', categoryId: 'shots', title: '分镜视频 2', prompt: 'Shot 2', position: { x: 100, y: 380 }, exactPosition: true },
+      { kind: 'video', categoryId: 'shots', title: '分镜视频 3', prompt: 'Shot 3', position: { x: 100, y: 660 }, exactPosition: true },
+    ])
+    expect(shotNodes.map((n) => n.shotIndex)).toEqual([1, 2, 3])
+
+    // 2. Custom page "第二集": 2 video cards + 1 group frame containing them.
+    //    In v0.25.1, non-'shots' nodes do not get shotIndex, and group.categoryId is stored as 'cat-6'.
+    const ep2Category = wb.addCategory('第二集')
+    expect(ep2Category).toBeTruthy()
+    const ep2Nodes = canvas.addNodes([
+      { kind: 'video', categoryId: ep2Category!.id, title: '第二集视频 1', prompt: 'Ep2 Shot 1', position: { x: 120, y: 120 }, exactPosition: true },
+      { kind: 'video', categoryId: ep2Category!.id, title: '第二集视频 2', prompt: 'Ep2 Shot 2', position: { x: 120, y: 420 }, exactPosition: true },
+    ])
+    expect(ep2Nodes.map((n) => n.shotIndex)).toEqual([undefined, undefined])
+
+    const ep2Group = canvas.createGroup(ep2Category!.id, '第二集组框', {
+      nodeIds: ep2Nodes.map((n) => n.id),
+    })
+    expect(ep2Group).toBeTruthy()
+    expect(ep2Group!.categoryId).toBe(ep2Category!.id)
+    expect(ep2Group!.nodeIds).toEqual(ep2Nodes.map((n) => n.id))
+
+    // 3. Timeline: 2 video clips.
+    const drop = (id: string, startFrame: number, durationSeconds: number): string => {
+      const asset = {
+        id,
+        kind: 'video' as const,
+        name: id,
+        renderUrl: `nomi-local://asset/${project.id}/assets/generated/${MEDIA_FILE}`,
+        source: 'project',
+        origin: {},
+      }
+      const clip = buildClipFromAssetRef(asset as never, { fps: wb.timeline.fps, startFrame, durationSeconds })
+      useWorkbenchStore.getState().addTimelineClipAtFrame(clip!, 'video', startFrame)
+      return clip!.id
+    }
+    const timelineClipIds = [drop('shot-1', 0, 2), drop('shot-2', 60, 2)]
+
+    const payload = normalizePayload(readCurrentWorkbenchProjectPayload())
+    await saveProject(project.id, { ...project, payload })
+
+    const disk = JSON.parse(fs.readFileSync(path.join(folder, '.nomi', 'project.json'), 'utf8'))
+    expect(disk.payload.categories.some((c: { id: string; name: string }) => c.id === ep2Category!.id && c.name === '第二集')).toBe(true)
+    expect(disk.payload.generationCanvas.nodes).toHaveLength(5)
+    expect(disk.payload.generationCanvas.groups).toHaveLength(1)
+    expect(disk.payload.generationCanvas.groups[0].categoryId).toBe(ep2Category!.id)
+    expect(disk.payload.generationCanvas.groups[0].nodeIds).toEqual(ep2Nodes.map((n) => n.id))
+    const spans = disk.payload.timeline.tracks.flatMap((t: { type: string; clips: Array<{ startFrame: number; endFrame: number }> }) =>
+      t.clips.map((c) => `${t.type} ${c.startFrame}-${c.endFrame}`))
+    expect(spans).toHaveLength(2)
+
+    for (const name of fs.readdirSync(path.join(folder, '.nomi'))) {
+      if (name.endsWith('.lock') || name === 'workspace-sync-baseline.json') {
+        fs.rmSync(path.join(folder, '.nomi', name), { recursive: true })
+      }
+    }
+    fs.renameSync(folder, path.join(out!, 'project'))
+    fs.rmSync(library, { recursive: true })
+
+    fs.writeFileSync(
+      path.join(out!, 'manifest.json'),
+      JSON.stringify(
+        {
+          release,
+          sourceCommit: execFileSync('git', ['rev-parse', `${release}^{commit}`], {
+            cwd: process.env.V_SOURCE_REPO,
+            encoding: 'utf8',
+          }).trim(),
+          generator: 'generators/zzMultipageGen.ts.txt',
+          projectId: project.id,
+          folder: 'project',
+          customCategoryId: ep2Category!.id,
+          customCategoryName: ep2Category!.name,
+          shotNodeIds: shotNodes.map((n) => n.id),
+          ep2NodeIds: ep2Nodes.map((n) => n.id),
+          ep2GroupId: ep2Group!.id,
+          timelineClipIds,
+          spans,
+        },
+        null,
+        2,
+      ) + '\n',
+    )
+  } finally {
+    nowSpy.mockRestore()
+    randomSpy.mockRestore()
+    fs.rmSync(dirs.root, { recursive: true, force: true })
+  }
+})

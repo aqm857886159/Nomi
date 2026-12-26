@@ -60,3 +60,38 @@ it('只出好一部分：出好的先排，说清还差哪几镜；用首帧图�
   useWorkbenchStore.setState({ storyboardDesignsByDocumentId: { doc: [{ id: 'd1', title: '雨夜', plan: { shots: [1, 2, 3].map((index) => ({ index, shotId: `s${index}` })) } } as unknown as StoryboardDesign] } })
   expect(arrangedMessage(sent.length)).toBe('已把 3 个镜头按镜序排进时间轴')
 })
+
+it('copy-to-备选：按钮计数与排片都只算「分镜」页 3 个镜头（角色/场景/道具/声音页也回退到分镜页）', async () => {
+  useGenerationCanvasStore.setState({
+    edges: [],
+    nodes: [node(1, { categoryId: 'shots' }), node(2, { categoryId: 'shots' }), node(3, { categoryId: 'shots' })],
+  })
+  const copied = useGenerationCanvasStore.getState().copyNodeToCategory('node-1', 'cat-6')
+  expect(copied?.categoryId).toBe('cat-6')
+  expect(copied?.shotIndex).toBe(4)
+
+  for (const activeCategoryId of ['shots', 'cast', 'scene', 'prop', 'audio']) {
+    useWorkbenchStore.setState({ activeCategoryId })
+    expect(count()).toEqual({ count: 3 })
+  }
+  useWorkbenchStore.setState({ activeCategoryId: 'shots' })
+  await arrangeStoryboardToTimeline()
+  expect(onTimeline()).toEqual(['node-1', 'node-2', 'node-3'])
+})
+
+it('多集分页：切到「第二集」自定义页时，按钮计数与排片都只算第二集的 2 个镜头', async () => {
+  useGenerationCanvasStore.setState({
+    edges: [],
+    nodes: [
+      node(1, { id: 'ep1-1', categoryId: 'shots' }),
+      node(2, { id: 'ep1-2', categoryId: 'shots' }),
+      node(3, { id: 'ep1-3', categoryId: 'shots' }),
+      node(4, { id: 'ep2-1', categoryId: 'cat-6' }),
+      node(5, { id: 'ep2-2', categoryId: 'cat-6' }),
+    ],
+  })
+  useWorkbenchStore.setState({ activeCategoryId: 'cat-6' })
+  expect(count()).toEqual({ count: 2 })
+  await arrangeStoryboardToTimeline()
+  expect(onTimeline()).toEqual(['ep2-1', 'ep2-2'])
+})

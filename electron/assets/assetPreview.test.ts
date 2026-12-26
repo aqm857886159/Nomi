@@ -16,7 +16,9 @@ vi.mock("./assetEvents", () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAsse
 const tempRoots: string[] = [];
 let mockedDocumentsRoot = "";
 let mockedUserDataRoot = "";
+const decodePng = vi.hoisted(() => vi.fn());
 vi.mock("electron", () => ({
+  nativeImage: { createFromBuffer: decodePng },
   app: {
     getPath: (name: string) => (name === "documents" ? mockedDocumentsRoot : mockedUserDataRoot),
     getAppPath: () => process.cwd(),
@@ -61,6 +63,32 @@ describe("pixelFormatHasAlpha", () => {
 });
 
 describe("createStoredAssetPreview", () => {
+  it("导入时只对实际解码尺寸相符的小静态 PNG 省掉进程探测", async () => {
+    const file = path.join(makeTempDir(), "local.png");
+    fs.writeFileSync(file, SMALL_PNG);
+    const media = await import("../export/mediaProbe");
+    const probe = vi.spyOn(media, "probeMediaMetadata");
+    decodePng.mockReturnValue({ getSize: () => ({ width: 640, height: 360 }) });
+    try {
+      expect(await createStoredAssetPreview(file, "image/png", { localImport: true })).toEqual({ width: 640, height: 360 });
+      expect(probe).not.toHaveBeenCalled();
+      expect(decodePng).toHaveBeenCalledWith(SMALL_PNG);
+      decodePng.mockReturnValue({ getSize: () => ({ width: 0, height: 0 }) });
+      await createStoredAssetPreview(file, "image/png", { localImport: true });
+      expect(probe).toHaveBeenCalledTimes(1);
+      for (const bytes of [BIG_RGBA_PNG, BIG_JPEG, SMALL_PNG.subarray(0, 24), SMALL_PNG.subarray(0, 35), ...["acTL", "eXIf"].map(tag =>
+        Buffer.concat([SMALL_PNG.subarray(0, 33), Buffer.from(tag), SMALL_PNG.subarray(33)]))]) {
+        fs.writeFileSync(file, bytes);
+        await createStoredAssetPreview(file, "image/png", { localImport: true });
+      }
+      expect(decodePng).toHaveBeenCalledTimes(2);
+      expect(probe).toHaveBeenCalledTimes(7);
+    } finally {
+      probe.mockRestore();
+      decodePng.mockReset();
+    }
+  });
+
   it("scales an oversized jpeg to a 1024 long-edge .preview.jpg next to the untouched source", async () => {
     const dir = makeTempDir();
     const source = path.join(dir, "big.jpg");
@@ -185,6 +213,39 @@ describe("import boundaries derive the same preview", () => {
       expect(urls).toHaveLength(1);
       const files = fs.readdirSync(projectRoot, { recursive: true, encoding: "utf8" });
       expect(files.filter(file => file.split(path.sep).some(part => part.startsWith(".nomi-upload-") || part === ".import-previews"))).toEqual([]);
+    }
+  });
+
+  it("publishes bounded local PNG dimensions with the original and still repairs old records", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const sidecar = await import("./assetSidecar");
+    const project = createProject({ rootPath: makeTempDir(), name: "Preview", payload: {} });
+    const upload = () => importLocalFile({
+      projectId: project.id, bytes: SMALL_PNG, fileName: "photo.png", contentType: "image/png",
+    }) as Promise<{ id: string; data: { absolutePath: string } }>;
+    const read = vi.spyOn(sidecar, "readAssetSidecarMeta");
+    const merge = vi.spyOn(sidecar, "mergeAssetSidecarMeta");
+    const dimensions = { width: 640, height: 360 };
+    decodePng.mockReturnValue({ getSize: () => dimensions });
+    try {
+      const { id, data } = await upload();
+      expect(data).toMatchObject({ ...dimensions, previewState: "source" });
+      expect(read).not.toHaveBeenCalled();
+      expect(merge).not.toHaveBeenCalled();
+      const file = data.absolutePath + ".meta";
+      const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+      expect(saved).toMatchObject(dimensions);
+      delete saved.width;
+      delete saved.height;
+      fs.writeFileSync(file, JSON.stringify(saved));
+      expect(await upload()).toMatchObject({ id, data: { ...dimensions, previewState: "source" } });
+      expect(merge).toHaveBeenCalledOnce();
+      expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ ...saved, ...dimensions });
+    } finally {
+      decodePng.mockReset();
+      read.mockRestore();
+      merge.mockRestore();
     }
   });
 

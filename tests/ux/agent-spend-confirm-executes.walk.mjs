@@ -43,10 +43,9 @@ try {
 
   // ① Agent 只起草——付费能力不在模型工具面里（paidBoundary），钱那一下只能由人按。卡摆在介入槽里等着。
   const { card, operationId, turnDone } = await present(walk, win, {
-    locale: LOCALE, kind: 'image',
+    locale: LOCALE, kind: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '16:9',
     shots: (tag) => [{
-      title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，柔和的演播室灯光`, taskKind: 'text_to_image',
-      model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '16:9' },
+      title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，柔和的演播室灯光`,
     }],
   })
   const cardProbe = await proveProbe(card, '付费卡摆在 Agent 面板的介入槽里')

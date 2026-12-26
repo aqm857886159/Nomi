@@ -9,7 +9,7 @@
 
 CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concept-owners` 阻断（2026-10-19 用户拍板改回挡合并，取代 10-02 的警告档）；`check:docs-index` / `check:doc-status` / `check:ledger` 合入 main 后由 `docs-autosync` 回写；`check:root-cause-contracts` 仅阻断非法 schema）；unit 选 focused/full（本机 `pnpm run gates` 共用 `scripts/validation-policy.mjs`，全量用 `pnpm run gates:full`）；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类，不因事件名自动全量。删除/重命名、空 diff、测试/CI 分类器自身和手动发布 fail-closed 全量。小修先本地收敛再一次性 push。
 
-**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 8 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
+**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 18 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
 
 ## 交付身份只走统一命令（R11）
 
