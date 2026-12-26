@@ -213,9 +213,9 @@ P3「全绿不等于完成」的量化门。三档触发：
 | journeys | Agent、模型执行、真实工作流边界 | CI-safe J3/J5 真实用户旅程 |
 | canvas | 生成画布 critical；React Flow 内核 full | 功能画布验收，不含性能 benchmark |
 | performance | React Flow viewport、节点媒体渲染 / 调度、性能基准自身 | 独立性能预算，`pass:false` 必须非零退出 |
-| package | 依赖 / 构建配置、Electron main / preload identity、release 边界 | macOS build、目录打包、codesign |
+| package | 依赖 / 构建配置、Electron main / preload / MCP 起动链、release 边界；主干另加 MCP 目录与动作清单 | macOS build、目录打包、codesign |
 
-权威实现是 `scripts/validation-policy.mjs`（**认不出的路径默认跑全量**）；`scripts/select-quality-gate-profile.mjs` 只从 Git diff / 事件取输入，CI workflow 与本机 `pnpm run gates` 只消费输出。**必须保留的测试**：凭据不出主进程、SSRF / 重定向 / 私网边界、认证与发布状态机、幂等 / 并发 / 取消、崩溃恢复与升级持久化、迁移与 unknown reconcile、媒体验真、真实入口 round-trip、安装包身份与签名。可 focused 的是同目录 sibling test 与 import graph 的 related tests；可简化的是重复 fixture / helper，先证行为覆盖等价再合并，不用删测试换速度。没有真实资源记 `unverified`。一个逻辑批次完成后跑一次定向验证再统一推送，只有测试基础设施自身、删除 / 重命名、无法分类或手动 release 才跑显式全维度。
+权威实现是 `scripts/validation-policy.mjs`（**认不出的路径默认跑全量**）；`scripts/select-quality-gate-profile.mjs` 只从 Git diff / 事件取输入，CI workflow 与本机 `pnpm run gates` 只消费输出。**必须保留的测试**：凭据不出主进程、SSRF / 重定向 / 私网边界、认证与发布状态机、幂等 / 并发 / 取消、崩溃恢复与升级持久化、迁移与 unknown reconcile、媒体验真、真实入口 round-trip、安装包身份与签名。可 focused 的是同目录 sibling test 与 import graph 的 related tests；可简化的是重复 fixture / helper，先证行为覆盖等价再合并，不用删测试换速度。没有真实资源记 `unverified`。一个逻辑批次完成后跑一次定向验证再统一推送，只有测试基础设施自身、主干上的删除 / 重命名、无法分类或手动 release 才跑显式全维度。
 
 **分支定性先算 merge-base**：评审、对账或打捞前先 `git merge-base origin/main <branch>`，真实 delta = `MB..branch`。合入后跑 `pnpm run delivery:verify-merged`，仅取消时沿第一父链取首个全覆盖绿后继批验；失败即停，不本地重跑第三遍。
 

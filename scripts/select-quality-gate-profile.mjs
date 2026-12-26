@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import { classifyValidationPolicy, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
+import { classifyValidationPolicy, packagingManifest, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 import { gitNameStatus } from './lib/gitPaths.mjs'
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/
@@ -24,7 +24,12 @@ function changedEntries({ cwd = process.cwd(), base, head } = {}) {
   if (!base || !head) return []
   // 路径一律经 gitNameStatus 读（`-z`）：默认 quotePath 会把非 ASCII 路径转义并加引号，
   // 分类器于是把 `docs/中文.md` 当成不认识的路径，整条 PR 的验证档被选错。
-  return gitNameStatus(['diff', '--name-status', '--find-renames', base, head, '--'], { cwd })
+  const entries = gitNameStatus(['diff', '--name-status', '--find-renames', base, head, '--'], { cwd })
+  // package.json 大多只是加一条检查命令；分类器看不到内容，这里替它读一眼打包那部分变没变。
+  const manifestAt = (ref) => packagingManifest(execFileSync('git', ['show', `${ref}:package.json`], { cwd, encoding: 'utf8' }))
+  return entries.map((entry) => entry.status === 'M' && entry.path === 'package.json' && manifestAt(base) === manifestAt(head)
+    ? { ...entry, packagingUnchanged: true }
+    : entry)
 }
 
 function resolveProfileAndBase(env = process.env, cwd = process.cwd()) {

@@ -17,6 +17,7 @@
 | 弹层普查 | 3 | 0 件，但占走查作业七成时间 | 跟着「走查」一起开，自己没有触发面 | 没答触发面 |
 | 短末行 | 1 | 1 件，约 15 小时，是跑超时 | 跟着「像素」一起开，但它量的是换行规则，不是某一格 | 没答触发面 |
 | 「认不出的文件」全开 | 0 | 60 轮只因为 `eslint-suppressions.json` | 静态检查自己读的清单没登记 | 认识表漏一类 |
+| Mac 打包 | 6 件，全落在依赖、打包配置、安装后的起动链 | 1300 轮里 505 轮开了它，68 轮没分到机器，干等 16 到 20 分钟 | 整个 `electron/capabilityCore/`、动作清单、任何删除或改名都算「碰了打包」 | 触发面答得太宽 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -33,15 +34,17 @@
 
 ### 4. 靶子独立性检查
 
-「真抓到 / 拦错路」按红之后的提交改了什么来判，不看检查自己怎么说。30 天里真抓到的 278 件，用改后的分类器逐件重放，全部仍会在合并请求上跑到，漏 0 件。主干 463 轮改前改后开的作业逐项相同。
+「真抓到 / 拦错路」按红之后的提交改了什么来判，不看检查自己怎么说。30 天里真抓到的 278 件，用改后的分类器逐件重放，全部仍会在合并请求上跑到，漏 0 件。主干 669 轮改前改后开的作业逐项相同。
 
 局限：这 278 件是旧规矩下红出来的，触发面也是看着同一批数据定的，不能当成对将来的保证；所以主干那一遍一项不减，并设了上面的复查日。
 
 ### 5. 这一整块归谁（P0）
 
 这一整块：一份改动要跑哪些检查。
-归谁：`scripts/validation-policy.mjs:415`（`classifyValidationPolicy`）。
-我们哪里绕开了它：`.github/workflows/quality-gate.yml` 的 `contracts-hooks`（没有选档条件）、`desktop-linux` 的普查步（没有自己的条件）、`design-lab-orphan`（借 `visual`）、`contracts` 里的正文判据（与 `.github/workflows/pr-body.yml` 重复）。
+归谁：`scripts/validation-policy.mjs:443`（`classifyValidationPolicy`）。
+我们哪里绕开了它：`.github/workflows/quality-gate.yml` 的 `contracts-hooks`（没有选档条件）、`desktop-linux` 的普查步（没有自己的条件）、`design-lab-orphan`（借 `visual`）、`contracts` 里的正文判据（与 `.github/workflows/pr-body.yml` 重复）。Mac 打包没有绕开，是分类器自己那张表太宽。
+
+**换掉的旧决定**：2026-09-02 定过「合并请求碰 `electron/capabilityCore/` 就得打包」，因为那次冒烟里手抄了一份动作名单，合入主干才红。名单当天就改成从源码读，那种漏法已经做不出来，依据没了；所以这几类改动改到合入主干后打包，合同 `docs/fixes/2026-09-02-packaged-mcp-smoke-stale-catalog-anchor.root-cause.json` 同时改成实话。
 
 **成熟实现对照**：
 
@@ -56,7 +59,7 @@
 | 选项 | 做什么 | 代价 | 同一类还会不会出现 | 推荐 |
 |---|---|---|---|---|
 | 沿原方向修 | 每道检查各自提速、各自重试 | 每道都要改，台数不变 | 会，排队照旧 | 否 |
-| 换一种做法 | 三道检查由分类器各给一个输出；汇总作业要求「没选中才许跳过，选中就必须过」；主干照旧全开 | 合并请求上漏的，要到合入后约一小时才知道 | 少：分类器的输出和工作流的读法由同一份测试整表核对，少接一处就红 | **是** |
+| 换一种做法 | 三道检查由分类器各给一个输出；Mac 打包、删除和改名在合并请求上按路径判，不再一律全开；汇总作业要求「没选中才许跳过，选中就必须过」；主干照旧全开 | 合并请求上漏的，要到合入后约一小时才知道 | 少：分类器的输出和工作流的读法由同一份测试整表核对，少接一处就红 | **是** |
 | 删掉 | 静态作业里的正文判据直接删，正文只在「PR Body」判 | 正文没写好时，静态作业不再红 | 不会：静态作业已经没有取正文的凭据 | **是**（只用于正文这一处） |
 
 ### 7. 用户要权衡的核心
@@ -65,4 +68,4 @@
 
 ## 特征测试清单
 
-`scripts/validation-policy.node-test.mjs`（输出整表；三道各自的开与不开；钩子触发面用 `implementationFiles()` 现读闭包核对，漏一个就红；主干照旧全开）、`scripts/check-quality-gate-workflow.node-test.mjs`（条件、矩阵、汇总判据的正反例；「Quality Gate never judges the PR body」）。
+`scripts/validation-policy.node-test.mjs`（输出整表；三道各自的开与不开；钩子触发面用 `implementationFiles()` 现读闭包核对，漏一个就红；主干照旧全开；合并请求上哪些开打包、`package.json` 里哪些算打包、改名看新旧两个路径）、`scripts/check-quality-gate-workflow.node-test.mjs`（条件、矩阵、汇总判据的正反例；「Quality Gate never judges the PR body」）。
