@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { IconMovie } from '@tabler/icons-react'
+import { ICON_TIER_CLASSES } from '../../design/iconTiers'
 import { NomiImage } from '../../design/media'
 
 // 只解码一次。把同一帧缩到小画布作模糊背景，前景始终按原比例完整显示。
@@ -17,8 +18,8 @@ function CoverFrame({ image, video }: { image?: string; video?: string }): JSX.E
   const [failed, setFailed] = React.useState(false)
   if ((!image && !video) || failed) {
     return (
-      <div className="absolute inset-0 grid place-items-center bg-nomi-ink-05">
-        <IconMovie size={26} stroke={1.5} className="text-nomi-ink-30" aria-hidden />
+      <div className={`absolute inset-0 grid place-items-center bg-nomi-ink-05 ${ICON_TIER_CLASSES.empty}`}>
+        <IconMovie className="text-nomi-ink-30" aria-hidden />
       </div>
     )
   }

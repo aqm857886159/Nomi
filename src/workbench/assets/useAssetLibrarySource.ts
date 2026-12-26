@@ -1,8 +1,11 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
+import { useShallow } from 'zustand/react/shallow'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { storyboardLabelSource } from '../generation/list/storyboardLabels'
+import { selectShotIdentity } from '../generationCanvas/hooks/useNodeRelationships'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -22,8 +25,9 @@ async function otherProjectNames(ids: readonly string[]): Promise<AssetShotNames
     try {
       const project = readAssetShotNames(id, await read(id))
       for (const [key, value] of project) names.set(key, value)
-    } catch {
-      // 保留该项目的磁盘文件名。
+    } catch (error) {
+      // 这个项目的素材照旧显示磁盘文件名。
+      logRendererWarn('asset-library.shot-names-unreadable', undefined, error)
     }
   }
   return names
@@ -32,12 +36,13 @@ async function otherProjectNames(ids: readonly string[]): Promise<AssetShotNames
 export function useAssetLibrarySource(projectId: string | null, assets: AssetRef[], source: AssetLibrarySourceFilter, query: string) {
   const { t } = useTranslation()
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  const edges = useGenerationCanvasStore(state => state.edges)
+  // 拖动、进度更新时每张卡的归属对象不变，抽屉不跟着重算。
+  const identities = useGenerationCanvasStore(useShallow(state => nodes.map(node => selectShotIdentity(state, node.id))))
   const owner = useGenerationCanvasStore(state => state.projectId)
   const designs = useWorkbenchStore(state => state.storyboardDesignsByDocumentId)
   const local = React.useMemo<AssetShotNames>(() => projectId && projectId === owner
-    ? assetShotNames(projectId, nodes, edges, storyboardLabelSource(designs))
-    : new Map(), [projectId, owner, nodes, edges, designs])
+    ? assetShotNames(projectId, nodes, new Map(nodes.map((node, index) => [node.id, identities[index]])), storyboardLabelSource(designs))
+    : new Map(), [projectId, owner, nodes, identities, designs])
   const ids = React.useMemo(() => source === 'all' ? otherAssetProjects(assets, projectId) : [], [assets, projectId, source])
   const { data: other } = useSWR(ids.length ? ['asset-shot-names', ids] as const : null,
     ([, projects]) => otherProjectNames(projects), { isOnline: () => true })

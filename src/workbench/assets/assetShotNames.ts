@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { resolveShotIdentities, type ShotEdge } from '../../../electron/shared/canvas/shotNumbering'
+import { resolveShotIdentities, type ShotIdentity } from '../../../electron/shared/canvas/shotNumbering'
 import {
   storyboardLabelSourceFromDesigns, type StoryboardLabelSource,
 } from '../../../electron/shared/canvas/storyboardShotLabel'
@@ -31,10 +31,9 @@ export function otherAssetProjects(assets: readonly AssetRef[], projectId: strin
 }
 
 export function assetShotNames(
-  projectId: string, nodes: readonly ShotNode[], edges: readonly ShotEdge[], source: StoryboardLabelSource,
+  projectId: string, nodes: readonly ShotNode[], identities: ReadonlyMap<string, ShotIdentity>, source: StoryboardLabelSource,
 ): AssetShotNames {
   const names: AssetShotNames = new Map()
-  const identities = resolveShotIdentities(nodes, edges)
   const byId = new Map(nodes.map(node => [node.id, node]))
   for (const node of nodes) {
     const versions = listNodeResultVersions(node)
@@ -64,18 +63,18 @@ const projectSource = z.object({
   id: z.string(),
   payload: z.object({
     generationCanvas: z.object({ nodes: z.array(z.unknown()), edges: z.array(z.unknown()).catch([]) }),
-    storyboardDesignsByDocumentId: z.record(z.array(z.unknown()).catch([])).catch({}),
-  }),
+  }).passthrough(),
 })
+const savedDesigns = z.record(z.array(z.unknown()).catch([])).catch({})
 
 export function readAssetShotNames(projectId: string, raw: unknown): AssetShotNames {
   const parsed = projectSource.safeParse(raw)
   if (!parsed.success || parsed.data.id !== projectId) return new Map()
-  const { generationCanvas, storyboardDesignsByDocumentId } = parsed.data.payload
+  const { generationCanvas, ...rest } = parsed.data.payload
   const nodes = generationCanvas.nodes.flatMap(node => shotNode.safeParse(node).data ?? [])
   const edges = generationCanvas.edges.flatMap(edge => generationCanvasEdgeSchema.safeParse(edge).data ?? [])
-  const designs = Object.values(storyboardDesignsByDocumentId).flat().flatMap(design => storyboardDesignSchema.safeParse(design).data ?? [])
-  return assetShotNames(projectId, nodes, edges, storyboardLabelSourceFromDesigns({ designs }))
+  const designs = Object.values(savedDesigns.parse(rest.storyboardDesignsByDocumentId)).flat().flatMap(design => storyboardDesignSchema.safeParse(design).data ?? [])
+  return assetShotNames(projectId, nodes, resolveShotIdentities(nodes, edges), storyboardLabelSourceFromDesigns({ designs }))
 }
 
 // 仅在搜索短号时去掉镜号的补零。表名、标题和版本号按原文匹配。

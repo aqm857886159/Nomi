@@ -7038,6 +7038,14 @@
       "reason": "官网活演示舞台的界面：只挂生产的 GenerationWorkspace / GenerationCanvas"
     },
     {
+      "path": "electron/shared/canvas/projectCoverDerive.ts",
+      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
+    },
+    {
+      "path": "src/workbench/assets/useAssetLibrarySource.ts",
+      "reason": "素材抽屉把媒体地址对回 Nomi 镜号、镜头名和版本，请求缓存由 SWR 负责"
+    },
+    {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
     },
