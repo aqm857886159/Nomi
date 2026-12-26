@@ -277,6 +277,7 @@ const HOOK_ENTRY_PATTERNS = [
   /^scripts\/(?:lib|ci)\//,
   /^scripts\/(?:pre-push|git-|install-git-hooks|typecheck|concept-registry-lib|_test-temp)/,
   /^scripts\/check-(?:board-parity|fresh-base|supply-chain-pins|vocabularies)/,
+  /^scripts\/dependency-audit\.mjs$/,
   /^scripts\/vocabularies-baseline\.json$/,
   /^docs\/engineering\/supply-chain-pins\.json$/,
   /^src\/design\/brandPlaces\.mts$/,
