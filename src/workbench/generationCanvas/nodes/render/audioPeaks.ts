@@ -1,7 +1,6 @@
 // 真实音频峰值解码（画布音频节点、列表波形台、时间轴共用；缓存与去重交由 `swr` 承担）。
 // 使用浏览器原生 Web Audio API `AudioContext.decodeAudioData` 计算每格峰值并归一化到 [0.12, 1]；
 // 平线只给真静音；读不出来（没有声轨、文件坏了、没有 AudioContext）是 null，界面不许画成平线或假的起伏。
-import pLimit from 'p-limit'
 import { visibleMediaQueue } from '../../../../media/visibleMediaQueue'
 import useSWRImmutable from 'swr/immutable'
 import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
@@ -69,7 +68,6 @@ export function extractAudioBufferPeaks(buffer: AudioBuffer, barCount: number): 
 }
 
 /** 长素材和时长未知的素材一次只读进、解开一个文件：一支片子几十段一起解，内存会顶到几个 G。 */
-const decodeOneAtATime = pLimit(1)
 const decodeQueue = visibleMediaQueue(2)
 
 /** 一个地址里那段声音的峰值；读不出来是 null。 */
@@ -85,7 +83,7 @@ export async function decodeAudioPeaksFromUrl(url: string, barCount: number, sec
     }
     // 本机短镜头允许两段交叠，整条配乐、网页链接和未知时长仍逐个读。
     const short = !answered && seconds !== undefined && seconds > 0 && seconds <= 15
-    return await decodeQueue(url, () => short ? load() : decodeOneAtATime(load))
+    return await decodeQueue(url, load, !short)
   } catch {
     return null
   }

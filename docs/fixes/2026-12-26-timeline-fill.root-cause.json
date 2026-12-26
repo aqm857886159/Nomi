@@ -6,8 +6,8 @@
   "id": "2026-12-26-timeline-fill",
   "problem_type": "长时间轴按挂载先后抢占媒体读取名额",
   "symptom": "48 镜填充约 1.44 秒，目标不超过 1.27 秒。",
-  "direct_cause": "前两条屏外视频先占满抽条名额，无声视频也会整段读完才查音轨。所有本机素材串行读完并解码，短镜头也不能交叠。",
-  "class_root": "取任务时没有视口信息，音轨状态在解码失败后才参与决策。",
+  "direct_cause": "前两条屏外视频先占满抽条名额，无声视频也会整段读完才查音轨。所有本机素材串行读完并解码，短镜头也不能交叠。嵌套限流又让等待串行解码的音频占住第二个名额。",
+  "class_root": "取任务时没有视口信息，音轨状态在解码失败后才参与决策。队列分配名额前不知道任务能否立即执行。",
   "affected_population": [
     "长项目重开、滚到后半段及无声素材入轨的创作者"
   ],
@@ -27,13 +27,15 @@
   "external_sources": [],
   "internal_only_reason": "视口、片段与读取名额均由本仓渲染层决定，不涉及外部协议。",
   "invariants": [
-    "先取当前视口内的任务，声音挂起时画面仍出帧，无声源不解码，音轨未知仍尝试。"
+    "先取当前视口内的任务，声音挂起时画面仍出帧，无声源不解码，音轨未知仍尝试。",
+    "串行任务最多运行一个，等待串行解码的任务不占短镜头名额。"
   ],
   "invariant_owner_layer": {
     "layer": "src/media/visibleMediaQueue.ts",
     "tests": [
       "src/media/useFilmstrip.test.ts",
-      "src/workbench/timeline/timelineClipSound.test.tsx"
+      "src/workbench/timeline/timelineClipSound.test.tsx",
+      "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
     ]
   },
   "detected_by": "user",
@@ -100,7 +102,7 @@
     {
       "path": "src/media/visibleMediaQueue.ts",
       "symbol": "visibleMediaQueue",
-      "responsibility": "各类媒体独享并发名额，共用视口排序。"
+      "responsibility": "各类媒体独享并发名额，共用视口排序。只给能立即执行的任务分配名额。"
     },
     {
       "path": "src/workbench/timeline/useClipSound.ts",
@@ -136,10 +138,10 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "src/media/visibleMediaQueue.ts",
-    "invariant": "先取当前视口内的任务，声音挂起时画面仍出帧，无声源不解码，音轨未知仍尝试。",
+    "invariant": "先取当前视口内的任务，声音挂起时画面仍出帧，无声源不解码，音轨未知仍尝试。串行任务最多运行一个，等待串行解码的任务不占短镜头名额。",
     "failure_mode": "探测未完成不解码，结果未知继续解码；声音队列无法持有画面名额。",
     "exception_policy": "none",
-    "strategy": "在并发名额内按当前视口挑选任务，解码前统一判断音轨。",
+    "strategy": "在并发名额内按当前视口挑选任务，解码前统一判断音轨。删除解码内部的限流器，先按串行条件筛选，再按可见性取任务。",
     "artifacts": [
       "src/media/visibleMediaQueue.ts",
       "src/workbench/timeline/useClipSound.ts"
@@ -152,15 +154,17 @@
   ],
   "class_regression_tests": [
     "src/media/useFilmstrip.test.ts",
-    "src/workbench/timeline/timelineClipSound.test.tsx"
+    "src/workbench/timeline/timelineClipSound.test.tsx",
+    "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
       "src/media/useFilmstrip.ts",
-      "src/workbench/timeline/useClipSound.ts"
+      "src/workbench/timeline/useClipSound.ts",
+      "src/workbench/generationCanvas/nodes/render/audioPeaks.ts"
     ],
-    "rationale": "删除挂载即抽条和解码失败才查音轨的旧路径。"
+    "rationale": "删除挂载即抽条和解码失败才查音轨的旧路径。移除音频解码的嵌套串行等待。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",

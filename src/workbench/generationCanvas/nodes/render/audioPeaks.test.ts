@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { watchMediaVisibility } from '../../../../media/visibleMediaQueue'
 import { decodeAudioPeaksFromUrl } from './audioPeaks'
 
 /** 先后发生了什么：要了哪个文件、解完一个。 */
@@ -55,4 +56,27 @@ it('本机短镜头可同时解两段，长素材仍逐段解', async () => {
   most = 0
   await shots(110)
   expect(most).toBe(1)
+})
+
+it('第二条音频排队时，可见短镜头能与第一条音频同时解码', async () => {
+  const shot = 'nomi-local://asset/p1/c.mp4'
+  const unwatch = watchMediaVisibility(shot, () => true)
+  vi.useFakeTimers()
+  try {
+    const audio = [local('a'), local('b')]
+    await vi.advanceTimersByTimeAsync(1)
+    const video = decodeAudioPeaksFromUrl(shot, 8, 8)
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(log).toEqual(['a.mp3', 'c.mp4'])
+    expect(decoding).toBe(2)
+    await vi.advanceTimersByTimeAsync(4)
+    expect(log).toEqual(['a.mp3', 'c.mp4', '解完', 'b.mp3'])
+    await vi.runAllTimersAsync()
+    for (const peaks of await Promise.all([...audio, video])) expect(peaks).toHaveLength(8)
+  } finally {
+    unwatch()
+    await vi.runAllTimersAsync()
+    vi.useRealTimers()
+  }
 })
