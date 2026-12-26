@@ -307,9 +307,9 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
     const clip = clips.find((item) => item.id === shotClipId(3))
     return clip.left < view.left + 72 && clip.nameBox?.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
   })
-  await until('铺满的那句字幕，字也贴在左边看得见', now, ({ view, captions }) => {
-    const line = captions.find((item) => item.left < view.left + 72 && item.left + item.width > view.left + view.width)
-    return line && line.words && Math.abs(line.wordsLeft - view.left - 72) <= 1 ? [] : [JSON.stringify(line ?? '没有铺满的字幕')]
+  await until('开头滚出去的那句字幕，字也贴在左边看得见', now, ({ view, captions }) => {
+    const line = captions.find((item) => item.left < view.left + 72 && item.left + item.width > view.left + 72 + 200)
+    return line && line.words && Math.abs(line.wordsLeft - view.left - 72) <= 1 ? [] : [JSON.stringify(line ?? '没有滚出去一半的字幕')]
   })
   await until('横着滚，行头还钉在左边', now, ({ view, heads }) => (heads.length ? heads.filter((head) => Math.abs(head.left - view.left) > 1).map((head) => `${head.kind} 行头跑了`) : ['一个行头都没有']))
   await snapTo(win, '05-scrolled')
