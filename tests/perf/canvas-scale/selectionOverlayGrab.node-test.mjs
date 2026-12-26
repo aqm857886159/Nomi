@@ -28,6 +28,7 @@ import {
   validateGroupFramePrecondition,
   validateLowZoomReached,
   validateRoundCompleteness,
+  validateRoundSample,
   validateSelectionPrecondition,
 } from './selectionOverlayGrab.mjs'
 
@@ -332,6 +333,7 @@ test('scenario preconditions enforce exact 200-node select-all, exact 200-node g
     beforeGroupIds: new Set(['g-old']),
     canvasState: {
       hasStore: true,
+      totalNodes: 200,
       groups: [{ id: 'g-old', memberCount: 5 }, { id: 'g-200', memberCount: 200 }],
       domGroupIds: ['g-old', 'g-200'],
     },
@@ -339,6 +341,90 @@ test('scenario preconditions enforce exact 200-node select-all, exact 200-node g
   assert.equal(validGroup200.ok, true)
   assert.equal(validGroup200.groupId, 'g-200')
   assert.equal(validGroup200.memberCount, 200)
+
+  // drag-group-frame-200 MUST reject scales < 200 (I60, I150) rather than accepting 60/60 or 150/150
+  const i60Selection = validateSelectionPrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 60,
+    canvasState: { hasStore: true, totalNodes: 60, selectedCount: 60 },
+    exact: true,
+  })
+  assert.equal(i60Selection.ok, false)
+
+  const i60Group = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 60,
+    expectedMembers: 60,
+    beforeGroupIds: new Set(),
+    canvasState: {
+      hasStore: true,
+      totalNodes: 60,
+      groups: [{ id: 'g-60', memberCount: 60 }],
+      domGroupIds: ['g-60'],
+    },
+  })
+  assert.equal(i60Group.ok, false)
+  assert.match(i60Group.reason, /60.*200|200/)
+
+  const i150Selection = validateSelectionPrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 150,
+    canvasState: { hasStore: true, totalNodes: 150, selectedCount: 150 },
+    exact: true,
+  })
+  assert.equal(i150Selection.ok, false)
+
+  const i150Group = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 150,
+    expectedMembers: 150,
+    beforeGroupIds: new Set(),
+    canvasState: {
+      hasStore: true,
+      totalNodes: 150,
+      groups: [{ id: 'g-150', memberCount: 150 }],
+      domGroupIds: ['g-150'],
+    },
+  })
+  assert.equal(i150Group.ok, false)
+  assert.match(i150Group.reason, /150.*200|200/)
+
+  // drag-group-frame-200 on a larger scale (e.g. I300) still requires exact 200 members
+  const i300ShortGroup = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 300,
+    expectedMembers: 150,
+    beforeGroupIds: new Set(),
+    canvasState: {
+      hasStore: true,
+      totalNodes: 300,
+      groups: [{ id: 'g-150', memberCount: 150 }],
+      domGroupIds: ['g-150'],
+    },
+  })
+  assert.equal(i300ShortGroup.ok, false)
+
+  // drag-group-frame-60 on I150 remains valid for >= expectedMembers
+  const validGroup60 = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-60',
+    want: 60,
+    nodeTotal: 150,
+    expectedMembers: 58,
+    beforeGroupIds: new Set(),
+    canvasState: {
+      hasStore: true,
+      totalNodes: 150,
+      groups: [{ id: 'g-60', memberCount: 58 }],
+      domGroupIds: ['g-60'],
+    },
+  })
+  assert.equal(validGroup60.ok, true)
+  assert.equal(validGroup60.memberCount, 58)
 
   // Low-zoom enforces tight tolerance around target zoom
   assert.equal(validateLowZoomReached({ targetZoom: 0.21, actualZoom: 0.21 }).ok, true)
@@ -393,6 +479,71 @@ test('validateRoundCompleteness rejects incomplete rounds across all scenarios (
     completedRuns: 5,
   })
   assert.equal(complete.ok, true)
+})
+
+test('zero/one-frame rounds without valid frame gaps are rejected before counting as completed runs (1 valid + 4 invalid fails closed)', () => {
+  assert.equal(validateRoundSample(null).ok, false)
+  assert.equal(validateRoundSample({ frames: 0, frameP95Ms: null }).ok, false)
+  assert.equal(validateRoundSample({ frames: 1, frameP95Ms: null }).ok, false)
+  assert.equal(validateRoundSample({ frames: 1, frameP95Ms: 16.6 }).ok, false)
+  assert.equal(validateRoundSample({ frames: 12, frameP95Ms: null }).ok, false)
+  assert.equal(validateRoundSample({ frames: 12, frameP95Ms: Number.NaN }).ok, false)
+  assert.equal(validateRoundSample({ frames: 2, frameP95Ms: 16.6 }).ok, true)
+
+  const roundSummaries = [
+    { frames: 120, frameP95Ms: 18.2 },
+    { frames: 0, frameP95Ms: null },
+    { frames: 1, frameP95Ms: null },
+    { frames: 0, frameP95Ms: Number.NaN },
+    { frames: 1, frameP95Ms: 16.6 },
+  ]
+
+  // Pre-filtered loop path (same as canvas-scale-bench.mjs): invalid rounds never increment samples
+  const accepted = []
+  const roundFailures = []
+  roundSummaries.forEach((summary, runIndex) => {
+    const check = validateRoundSample(summary)
+    if (check.ok) accepted.push(summary)
+    else roundFailures.push({ runIndex, reason: check.reason })
+  })
+  assert.equal(accepted.length, 1)
+  assert.equal(roundFailures.length, 4)
+
+  const loopCompleteness = validateRoundCompleteness({
+    scale: 'I200',
+    scenario: 'drag-selection-overlay',
+    requestedRuns: 5,
+    completedRuns: accepted.length,
+    samples: accepted,
+    roundFailures,
+  })
+  assert.equal(loopCompleteness.ok, false)
+  assert.equal(loopCompleteness.validRuns, 1)
+  assert.match(loopCompleteness.reason, /1\/5/)
+
+  // Defense-in-depth: even if unfiltered rounds are passed directly to validateRoundCompleteness, it fails closed
+  const directCompleteness = validateRoundCompleteness({
+    scale: 'I200',
+    scenario: 'drag-selection-overlay',
+    requestedRuns: 5,
+    completedRuns: roundSummaries.length,
+    samples: roundSummaries,
+  })
+  assert.equal(directCompleteness.ok, false)
+  assert.equal(directCompleteness.validRuns, 1)
+  assert.match(directCompleteness.reason, /1\/5/)
+
+  // Positive control: 5 valid rounds with >= 2 frames and finite frameP95Ms pass
+  const validFive = Array.from({ length: 5 }, (_, idx) => ({ frames: 100 + idx, frameP95Ms: 17.5 + idx * 0.2 }))
+  const okFive = validateRoundCompleteness({
+    scale: 'I200',
+    scenario: 'drag-selection-overlay',
+    requestedRuns: 5,
+    completedRuns: validFive.length,
+    samples: validFive,
+  })
+  assert.equal(okFive.ok, true)
+  assert.equal(okFive.validRuns, 5)
 })
 
 test('summarize-scale-results deduplication preserves both regular I200 and low-zoom I200 rows without key collision', () => {

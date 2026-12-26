@@ -404,7 +404,7 @@ export function validateSelectionPrecondition({
 
 /**
  * Verify from canvas store state that Cmd/Ctrl+G created a group containing the required
- * member count (exact `nodeTotal` for full-canvas group scenarios like `drag-group-frame-200`)
+ * member count (`drag-group-frame-200` strictly requires 200 members and rejects scales < 200)
  * and that its group box is rendered in the DOM.
  */
 export function validateGroupFramePrecondition({
@@ -418,25 +418,48 @@ export function validateGroupFramePrecondition({
   if (!canvasState?.hasStore) {
     return { ok: false, reason: `${scenario}：画布 store 桥（__nomiCanvasStore）不可用，无法核验建组前提` }
   }
+  const exactScenarioWant = scenario === 'drag-group-frame-200' ? 200 : null
+  const targetWant = exactScenarioWant ?? want
+  if (!Number.isFinite(targetWant) || targetWant < 2) {
+    return { ok: false, reason: `${scenario}：无效的建组目标张数（${targetWant}）` }
+  }
+  if (Number.isFinite(nodeTotal) && nodeTotal < targetWant) {
+    return {
+      ok: false,
+      reason: `${scenario}：档位节点总数不足（画布仅 ${nodeTotal} 张卡，要求${exactScenarioWant ? '精确' : '至少'} ${targetWant} 张卡入组，不适用）`,
+    }
+  }
+  if (Number.isFinite(canvasState.totalNodes) && canvasState.totalNodes < targetWant) {
+    return {
+      ok: false,
+      reason: `${scenario}：画布状态节点总数不足（当前 ${canvasState.totalNodes} 张卡，要求${exactScenarioWant ? '精确' : '至少'} ${targetWant} 张卡入组，不适用）`,
+    }
+  }
+  if (Number.isFinite(nodeTotal) && Number.isFinite(canvasState.totalNodes) && canvasState.totalNodes !== nodeTotal) {
+    return {
+      ok: false,
+      reason: `${scenario}：画布节点总数不匹配（状态 ${canvasState.totalNodes}，夹具期望 ${nodeTotal}）`,
+    }
+  }
   const previous = beforeGroupIds instanceof Set ? beforeGroupIds : new Set(beforeGroupIds || [])
   const groups = Array.isArray(canvasState.groups) ? canvasState.groups : []
   const created = groups.filter((group) => group && group.id && !previous.has(group.id))
   if (!created.length) {
     return { ok: false, reason: `${scenario}：画布状态未新增任何组（按 Cmd/Ctrl+G 后无新建组）` }
   }
-  const exactFull = Number.isFinite(want) && Number.isFinite(nodeTotal) && want >= nodeTotal
-  const requiredMembers = exactFull
-    ? nodeTotal
-    : Math.max(2, Number.isFinite(expectedMembers) ? expectedMembers : Math.ceil((want || 2) * 0.5))
+  const exactRequired = exactScenarioWant !== null || (Number.isFinite(nodeTotal) && targetWant === nodeTotal)
+  const requiredMembers = exactRequired
+    ? targetWant
+    : Math.max(2, Number.isFinite(expectedMembers) ? expectedMembers : Math.ceil(targetWant * 0.5))
   const domIds = new Set(Array.isArray(canvasState.domGroupIds) ? canvasState.domGroupIds : [])
   const matched = created.find((group) => (
-    exactFull ? group.memberCount === requiredMembers : group.memberCount >= requiredMembers
+    exactRequired ? group.memberCount === requiredMembers : group.memberCount >= requiredMembers
   ))
   if (!matched) {
     const counts = created.map((group) => `${group.id}:${group.memberCount}`).join(', ')
     return {
       ok: false,
-      reason: `${scenario}：组内成员数前提未满足（新建组 ${counts}，要求${exactFull ? '精确' : '至少'} ${requiredMembers} 张卡）`,
+      reason: `${scenario}：组内成员数前提未满足（新建组 ${counts}，要求${exactRequired ? '精确' : '至少'} ${requiredMembers} 张卡）`,
     }
   }
   if (!domIds.has(matched.id)) {
@@ -446,33 +469,70 @@ export function validateGroupFramePrecondition({
 }
 
 /**
- * Reject incomplete round sets across ALL scenarios so failed/skipped rounds never
- * silently produce valid benchmark stats from a partial subset.
+ * Verify that a summarized benchmark round captured at least 2 animation frames and a
+ * finite frame-gap p95 (`frameP95Ms`). Zero- or one-frame rounds have no frame gaps and
+ * must be treated as invalid/failed rounds before incrementing completed runs.
+ */
+export function validateRoundSample(summary) {
+  if (!summary || typeof summary !== 'object') {
+    return { ok: false, reason: '没有采到帧' }
+  }
+  if (!Number.isFinite(summary.frames) || summary.frames < 2) {
+    return { ok: false, reason: `有效帧数不足（frames=${summary.frames ?? 0}，至少需要 2 帧）` }
+  }
+  if (!Number.isFinite(summary.frameP95Ms)) {
+    return { ok: false, reason: `缺少有效帧间隔 p95（frameP95Ms=${summary.frameP95Ms ?? 'null'}，frames=${summary.frames}）` }
+  }
+  return { ok: true }
+}
+
+/**
+ * Reject incomplete round sets across ALL scenarios so failed/skipped/invalid rounds
+ * never silently produce valid benchmark stats from a partial subset.
  */
 export function validateRoundCompleteness({
   scale,
   scenario,
   requestedRuns,
   completedRuns,
+  samples = null,
   roundFailures = [],
   launchError = null,
 }) {
   if (!Number.isInteger(requestedRuns) || requestedRuns < 1) {
-    return { ok: false, reason: `${scale} ${scenario}：无效的采样轮数 ${requestedRuns}` }
+    return { ok: false, validRuns: 0, reason: `${scale} ${scenario}：无效的采样轮数 ${requestedRuns}` }
   }
   if (launchError) {
-    return { ok: false, reason: `${scale} ${scenario}：采样中断（已完成 ${completedRuns}/${requestedRuns} 轮）：${launchError}` }
+    return {
+      ok: false,
+      validRuns: Number.isInteger(completedRuns) ? completedRuns : 0,
+      reason: `${scale} ${scenario}：采样中断（已完成 ${completedRuns}/${requestedRuns} 轮）：${launchError}`,
+    }
   }
-  if (completedRuns !== requestedRuns) {
-    const detail = roundFailures.length
-      ? `（${roundFailures.map((entry) => `run${entry.runIndex}:${entry.reason}`).join('；')}）`
+  const effectiveFailures = [...roundFailures]
+  let validRuns = completedRuns
+  if (Array.isArray(samples)) {
+    validRuns = 0
+    samples.forEach((sample, index) => {
+      const check = validateRoundSample(sample)
+      if (check.ok) {
+        validRuns += 1
+      } else {
+        effectiveFailures.push({ runIndex: index, reason: check.reason })
+      }
+    })
+  }
+  if (validRuns !== requestedRuns) {
+    const detail = effectiveFailures.length
+      ? `（${effectiveFailures.map((entry) => `run${entry.runIndex}:${entry.reason}`).join('；')}）`
       : ''
     return {
       ok: false,
-      reason: `${scale} ${scenario} 只完成 ${completedRuns}/${requestedRuns} 轮，拒绝用不完整样本判预算${detail}`,
+      validRuns,
+      reason: `${scale} ${scenario} 只完成 ${validRuns}/${requestedRuns} 轮，拒绝用不完整样本判预算${detail}`,
     }
   }
-  return { ok: true }
+  return { ok: true, validRuns }
 }
 
 /**

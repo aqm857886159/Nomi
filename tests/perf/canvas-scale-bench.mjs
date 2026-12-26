@@ -57,6 +57,7 @@ import {
   validateGroupFramePrecondition,
   validateLowZoomReached,
   validateRoundCompleteness,
+  validateRoundSample,
   validateSelectionPrecondition,
 } from './canvas-scale/selectionOverlayGrab.mjs'
 
@@ -350,13 +351,15 @@ const PROBE_SOURCE = `(() => {
 
 function summarize(raw) {
   if (!raw) return null
-  const gaps = raw.gaps.filter((gap) => gap >= 0)
-  return {
+  const gaps = Array.isArray(raw.gaps) ? raw.gaps.filter((gap) => Number.isFinite(gap) && gap >= 0) : []
+  const frameP50Ms = quantile(gaps, 0.5)
+  const frameP95Ms = quantile(gaps, 0.95)
+  const summary = {
     elapsedMs: Math.round(raw.elapsedMs),
     frames: raw.frames,
     fps: Math.round((raw.frames / Math.max(1, raw.elapsedMs)) * 10000) / 10,
-    frameP50Ms: quantile(gaps, 0.5),
-    frameP95Ms: quantile(gaps, 0.95),
+    frameP50Ms,
+    frameP95Ms,
     frameMaxMs: gaps.length ? Math.round(Math.max(...gaps) * 10) / 10 : null,
     longTasks: raw.longTasks.length,
     longTaskMs: Math.round(raw.longTasks.reduce((sum, value) => sum + value, 0)),
@@ -374,6 +377,7 @@ function summarize(raw) {
     distinctTouchedEdges: raw.distinctTouchedEdges ?? 0,
     measurementCount: raw.measurementCount ?? 0,
   }
+  return validateRoundSample(summary).ok ? summary : null
 }
 
 // ——— 手势 ———————————————————————————————————————————————
@@ -1024,7 +1028,13 @@ async function runScenario(page, scenario, fixture, workbench = null) {
   }
   if (scenario.startsWith('drag-group-frame-')) {
     const want = Number(scenario.slice('drag-group-frame-'.length))
-    const exactAll = want >= nodeTotal
+    const requireExactCount = scenario === 'drag-group-frame-200'
+    if (!Number.isFinite(want) || want < 2 || nodeTotal < want) {
+      return {
+        skipped: `${scenario}：当前档位只有 ${nodeTotal} 张卡，要求${requireExactCount ? '精确' : '至少'} ${want} 张卡入组（不适用）`,
+      }
+    }
+    const exactAll = want === nodeTotal
     await page.keyboard.press('Escape')
     await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
     let selection
@@ -1033,16 +1043,16 @@ async function runScenario(page, scenario, fixture, workbench = null) {
       await sleep(page, 500)
       selection = { ok: true }
     } else {
-      selection = await marqueeSelectCount(page, Math.min(want, nodeTotal))
+      selection = await marqueeSelectCount(page, want)
     }
     if (!selection.ok) return { skipped: selection.reason }
     const beforeGroupState = await readCanvasStateCounts(page)
     const selCheck = validateSelectionPrecondition({
       scenario,
-      want: exactAll ? nodeTotal : want,
+      want,
       nodeTotal,
       canvasState: beforeGroupState,
-      exact: exactAll,
+      exact: exactAll || requireExactCount,
     })
     if (!selCheck.ok) return { skipped: selCheck.reason }
     const beforeGroupIds = new Set(beforeGroupState.groups.map((group) => group.id))
@@ -1053,7 +1063,7 @@ async function runScenario(page, scenario, fixture, workbench = null) {
       scenario,
       want,
       nodeTotal,
-      expectedMembers: selCheck.selectedCount,
+      expectedMembers: requireExactCount ? want : selCheck.selectedCount,
       beforeGroupIds,
       canvasState: afterGroupState,
     })
@@ -1297,9 +1307,19 @@ async function main() {
             continue
           }
           const summary = summarize(scenarioResult.raw)
-          if (!summary) {
-            console.log(`  [${scenario}] run${runIndex} 没有采到帧`)
-            if (counted) roundFailures.push({ runIndex, reason: '没有采到帧' })
+          const sampleCheck = validateRoundSample(summary)
+          if (!sampleCheck.ok) {
+            const rawGaps = Array.isArray(scenarioResult.raw?.gaps)
+              ? scenarioResult.raw.gaps.filter((gap) => Number.isFinite(gap) && gap >= 0)
+              : []
+            const reason = scenarioResult.raw
+              ? validateRoundSample({
+                frames: scenarioResult.raw.frames,
+                frameP95Ms: quantile(rawGaps, 0.95),
+              }).reason
+              : sampleCheck.reason
+            console.log(`  [${scenario}] run${runIndex} 无效样本：${reason}`)
+            if (counted) roundFailures.push({ runIndex, reason })
             continue
           }
           if (tileCounter) Object.assign(summary, { tileOomLines: tileCounter.at.length - tileBefore, layers: await countLayers(page).catch(() => null) })
@@ -1357,6 +1377,7 @@ async function main() {
         scenario,
         requestedRuns: runs,
         completedRuns: samples.length,
+        samples,
         roundFailures,
         launchError,
       })
@@ -1420,7 +1441,7 @@ async function main() {
           edges: fixture.summary.edges,
           runs: 0,
           requestedRuns: runs,
-          completedRuns: samples.length,
+          completedRuns: completeness.validRuns ?? samples.length,
           skipped: true,
           incomplete: true,
           error: completeness.reason,
