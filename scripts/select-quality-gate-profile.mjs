@@ -1,6 +1,24 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { classifyValidationPolicy, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 import { gitNameStatus } from './lib/gitPaths.mjs'
+
+const SHA_PATTERN = /^[0-9a-f]{40}$/
+
+export function resolveComparisonBase({ cwd = process.cwd(), eventName = 'pull_request', base = '', head = 'HEAD' } = {}) {
+  if (eventName === 'pull_request' && head) {
+    // On pull_request events, github.sha points to the synthetic 2-parent merge commit
+    // (refs/pull/<n>/merge). Prefer its first parent (head^1) over a potentially stale base.sha.
+    const parents = execFileSync('git', ['rev-list', '--parents', '-n', '1', head], { cwd, encoding: 'utf8' })
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+    if (parents.length === 3 && SHA_PATTERN.test(parents[1])) {
+      return parents[1]
+    }
+  }
+  return base
+}
 
 function changedEntries({ cwd = process.cwd(), base, head } = {}) {
   if (!base || !head) return []
@@ -20,7 +38,9 @@ export function resolveProfileFromEnvironment(env = process.env, cwd = process.c
   if (env.NOMI_BASE_SHA === '0'.repeat(40)) {
     return { ...classifyValidationPolicy([], { requestedMode: 'full' }), reason: 'zero_base_sha_fail_closed' }
   }
-  const entries = changedEntries({ cwd, base: env.NOMI_BASE_SHA, head: env.NOMI_HEAD_SHA || 'HEAD' })
+  const head = env.NOMI_HEAD_SHA || 'HEAD'
+  const base = resolveComparisonBase({ cwd, eventName, base: env.NOMI_BASE_SHA || '', head })
+  const entries = changedEntries({ cwd, base, head })
   return classifyValidationPolicy(entries, { eventName, requestedMode })
 }
 
@@ -41,8 +61,14 @@ export function writeGithubOutput(result, outputPath = process.env.GITHUB_OUTPUT
 }
 
 if (process.argv[1] && process.argv[1].endsWith('select-quality-gate-profile.mjs')) {
-  const result = resolveProfileFromEnvironment()
-  writeGithubOutput(result, process.env.GITHUB_OUTPUT, process.env.NOMI_BASE_SHA || '')
+  const eventName = process.env.GITHUB_EVENT_NAME || 'pull_request'
+  const requestedMode = process.env.NOMI_VALIDATION_MODE || ''
+  const rawBase = process.env.NOMI_BASE_SHA || ''
+  const resolvedBase = (eventName === 'push' && requestedMode === 'full') || rawBase === '0'.repeat(40)
+    ? rawBase
+    : resolveComparisonBase({ cwd: process.cwd(), eventName, base: rawBase, head: process.env.NOMI_HEAD_SHA || 'HEAD' })
+  const result = resolveProfileFromEnvironment({ ...process.env, NOMI_BASE_SHA: resolvedBase })
+  writeGithubOutput(result, process.env.GITHUB_OUTPUT, resolvedBase)
   console.log(
     `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, visual=${result.visual} (${result.reason}; ${result.files.length} changed files)`,
   )

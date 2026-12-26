@@ -683,3 +683,29 @@ test('spend routing is data-owned and source changes select journeys', () => {
   assert.equal(classifyValidationPolicy(['scripts/validation-policy.mjs']).spendWalks, false)
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).journeys, false)
 })
+
+test('pure test files and colocated non-runtime markdown stay on focused unit without triggering heavy lanes', () => {
+  for (const file of [
+    'electron/tasks/taskAdmission.test.ts',
+    'electron/capabilityCore/mcpSurfaceCollapse.test.ts',
+    'electron/shared/agentCapabilities/verbs/canvasVerbs.test.ts',
+    'electron/productionRun/productionPendingSpend.test.ts',
+    'src/workbench/generationCanvas/reactFlow/viewport.spec.tsx',
+    'src/workbench/generationCanvas/store/__tests__/helper.ts',
+    'src/workbench/timeline/TimelinePanel.node-test.mjs',
+    'src/workbench/generationCanvas/nodes/director/CLAUDE.md',
+    'electron/capabilityCore/NOTES.md',
+  ]) {
+    const policy = classifyValidationPolicy([file])
+    assert.deepEqual(surfaces(policy), focusedOnly, file)
+    assert.equal(policy.visual, false, file)
+    assert.equal(policy.spendWalks, false, file)
+    assert.equal(policy.disclosureWalks, false, file)
+  }
+  // Instrument/harness overrides and shipped runtime skill/prompt markdown stay protected.
+  assert.equal(classifyValidationPolicy(['tests/ux/design-lab/README.md']).visual, true)
+  assert.equal(classifyValidationPolicy(['tests/ux/design-lab/smoke.test.ts']).visual, true)
+  assert.equal(classifyValidationPolicy(['tests/ux/packaged-mcp-smoke.test.mjs']).package, true)
+  assert.equal(classifyValidationPolicy(['tests/ux/canvas-performance-benchmark.test.mjs']).performance, true)
+  assert.equal(classifyValidationPolicy(['skills/model-integration/SKILL.md']).journeys, true)
+})
