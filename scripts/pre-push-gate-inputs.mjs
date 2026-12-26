@@ -74,8 +74,8 @@ export const GATE_INPUTS = Object.freeze({
   'check:dangling-tailwind': { roots: ['src'], exts: ['css','ts','tsx'], files: ['tailwind.config.ts','scripts/dangling-tailwind-baseline.json'], entries: ['scripts/check-dangling-tailwind.mjs'] },
   // check-walkthroughs.mjs：tests/ux（含 g1）的走查质量 + src 的 ts / tsx / css（比对类名是否存在）
   'check:walkthroughs': { roots: ['tests/ux','src'], exts: ['mjs','js','ts','tsx','css','json'], files: ['scripts/walkthrough-baseline.json'], entries: ['scripts/check-walkthroughs.mjs'] },
-  // check-design-lab.mjs --mirrors-only：实验室注册表 / 基线 / 陈列格 mirrors 行号（任何 src 文件挪了位置都可能让行号越界），3 秒级
-  'check:design-lab-mirrors': { roots: ['src', 'tests/ux/design-lab'], exts: ['ts', 'tsx', 'json', 'png', 'mjs'], files: ['docs/design/nomi-design-system.md'], entries: ['scripts/check-design-lab.mjs'] },
+  // check-design-lab.mjs --mirrors-only：实验室注册表 / 陈列格 mirrors 行号（任何 src 文件挪了位置都可能让行号越界），3 秒级
+  'check:design-lab-mirrors': { roots: ['src', 'tests/ux/design-lab'], exts: ['ts', 'tsx', 'json', 'mjs'], files: ['docs/design/nomi-design-system.md'], entries: ['scripts/check-design-lab.mjs'] },
   // export-site-data.mts --check（官网数据过期核对，单跑约 2 秒）：官网数据从技能目录（skills/**，含 SKILL.md 与封面）、提示词库种子、表达包与其配图（public/）、
   // 模型档案 / 目录种子（入口的相对 import 闭包，实际 build:site 读什么这里就认什么）导出，写进 marketing/data/site-data.json 与 site-media.json 及派生图片；
   // 改了任一源头没重跑 build:site，CI 的 check:site 才红（2026-12-14 #1922 改了两份 SKILL.md、推送前全绿、CI Contracts 红）
