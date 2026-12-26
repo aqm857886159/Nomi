@@ -85,12 +85,28 @@ export function resolveSkillLogicalTarget(
   return { filePath, subpath: parsed.subpath };
 }
 
+export function redactSkillHostPathText(text: string, hostPath: string, logicalLocation: string): string {
+  const candidates = [hostPath];
+  const lastSlash = Math.max(hostPath.lastIndexOf("/"), hostPath.lastIndexOf("\\"));
+  if (lastSlash > 0) {
+    const dir = hostPath.slice(0, lastSlash);
+    if (dir && dir !== hostPath) candidates.push(dir);
+  }
+  let next = text;
+  for (const candidate of candidates) {
+    if (candidate && next.includes(candidate)) {
+      next = next.split(candidate).join(logicalLocation);
+    }
+  }
+  return next;
+}
+
 export function redactSkillHostPath<T extends { content?: ReadonlyArray<{ type: string; text?: string }>; structuredContent?: unknown }>(
   result: T,
   hostPath: string,
   logicalLocation: string,
 ): T {
-  const replace = (text: string) => (text.includes(hostPath) ? text.split(hostPath).join(logicalLocation) : text);
+  const replace = (text: string) => redactSkillHostPathText(text, hostPath, logicalLocation);
   let changed = false;
   const content = result.content?.map((block) => {
     if (block.type !== "text" || typeof block.text !== "string") return block;

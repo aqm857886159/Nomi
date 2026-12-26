@@ -9,7 +9,7 @@ import path from 'node:path';
 import type { LaneNativeTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
-import { isSkillLogicalLocation, redactSkillHostPath } from '../shared/skillKey.js';
+import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
 import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
 
 /** 跨平台常驻的 7 个 coding 工具名。 */
@@ -232,7 +232,7 @@ export async function createLaneCodingTools(
         raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
       } catch (err) {
         if (logical && skillPath) {
-          const message = err instanceof Error ? redactSkillHostPath(err.message, skillPath, params.path) : 'Skill read failed.';
+          const message = err instanceof Error ? redactSkillHostPathText(err.message, skillPath, params.path) : 'Skill read failed.';
           const sanitized = new Error(message) as NodeJS.ErrnoException;
           if (err && typeof err === 'object' && 'code' in err && typeof (err as NodeJS.ErrnoException).code === 'string') {
             sanitized.code = (err as NodeJS.ErrnoException).code;
