@@ -52,14 +52,14 @@ const parameters = z.record(generationJsonValueSchema);
 
 /** Original author-only fields; candidate identity and prompt keep their existing input owner. */
 const authorFieldDescriptions: Record<string,string> = {
-  kind:'Anchor category',carrier:'Visual or text guidance',scope:'All or selected',
-  referenceUrl:'Media URL',referenceKind:'Media type',referenceSourceNodeId:'Node id',
-  anchorIds:'Reused anchor ids',referenceBindings:'Slot media',promptSegments:'Prompt ranges',
-  variationType:'Variation strength',camIdx:'Camera index',ffDesc:'First-frame description',lfDesc:'Last-frame description',
-  motionDesc:'Frame-to-frame motion',continuity:'Continuity',keyframe:'Independent keyframe',
-  enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',params:'Model parameters',
-  url:'Media URL',name:'Media name',sourceNodeId:'Source node id',anchorId:'Source anchor id',ignore:'Features to ignore',
-  key:'Segment name',start:'Start offset',end:'End offset',durationSec:'Seconds for stills too',
+  kind:'Anchor type',carrier:'Visual or text',scope:'All or subset',
+  referenceUrl:'URL',referenceKind:'Media type',referenceSourceNodeId:'Node id',
+  anchorIds:'Anchor ids',referenceBindings:'Slot media',promptSegments:'Prompt ranges',
+  variationType:'Strength',camIdx:'Camera #',ffDesc:'First frame',lfDesc:'Last frame',
+  motionDesc:'Motion',continuity:'Continuity',keyframe:'Keyframe',
+  enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',params:'Settings',
+  url:'URL',name:'Label',sourceNodeId:'Node id',anchorId:'Anchor id',ignore:'Omit features',
+  key:'Segment',start:'Start offset',end:'End offset',durationSec:'Seconds for stills too',
 };
 /**
  * 作者字段的说明文字由上面那张表**逐个**登记。缺一条就在装配期抛，不许退回裸 key。
@@ -76,12 +76,16 @@ const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.from
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
+// Only opt writable fields into the author schema. Editor state such as autoReferenced stays in the project.
+const authorKeyframe=planShotSchema.shape.keyframe.unwrap()
+  .pick({enabled:true,prompt:true,modelKey:true,modelVendor:true,modeId:true})
+  .extend({params:parameters.optional(),referenceBindings:authorBindings.optional()});
 const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true})
   .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true})).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),
     continuity:z.union([z.string(),z.number(),parameters]).optional(),
-    keyframe:z.object(describeAuthorFields({...planShotSchema.shape.keyframe.unwrap().shape,params:parameters.optional()})).strict().optional(),
+    keyframe:z.object(describeAuthorFields(authorKeyframe.shape)).strict().optional(),
   });
 export const storyboardAuthorFieldsSchema=z.lazy(()=>z.object(describeAuthorFields(authorShape.shape)).strict());
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;

@@ -20,6 +20,10 @@
       "symbol": "imageReferenceMode"
     },
     {
+      "path": "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
+      "symbol": "autoReferenceFromCanvas"
+    },
+    {
       "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
       "symbol": "applyCanvasAutoReference"
     }

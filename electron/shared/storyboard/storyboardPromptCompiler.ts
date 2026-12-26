@@ -117,12 +117,9 @@ export type ShotOutbound = Readonly<{
 }>
 
 export function compileShotOutbound(shot: PlanShot, part: 'shot' | 'keyframe'): ShotOutbound {
-  if (part === 'keyframe') {
-    const keyframePrompt = shot.keyframe?.enabled === true && typeof shot.keyframe.prompt === 'string' ? shot.keyframe.prompt.trim() : ''
-    return { prompt: keyframePrompt || shot.prompt.trim(), referenceBindings: {} }
-  }
+  const target = part === 'keyframe' ? (shot.keyframe?.enabled ? shot.keyframe : undefined) : shot
   const referenceBindings = Object.fromEntries(
-    Object.entries(shot.referenceBindings ?? {}).map(([slot, bindings]) => [slot, (Array.isArray(bindings) ? bindings : []).filter((binding) => Boolean(binding?.url))]),
+    Object.entries(target?.referenceBindings ?? {}).map(([slot, bindings]) => [slot, (Array.isArray(bindings) ? bindings : []).filter((binding) => Boolean(binding?.url?.trim()))]),
   )
-  return { prompt: shot.prompt.trim(), referenceBindings }
+  return { prompt: target?.prompt?.trim() || shot.prompt.trim(), referenceBindings }
 }

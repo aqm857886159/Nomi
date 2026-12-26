@@ -194,6 +194,8 @@ export type PlanShot = {
     modelVendor?: string
     modeId?: string
     params?: Record<string, unknown>
+    referenceBindings?: Record<string, PlanReferenceBinding[]>
+    autoReferenced?: string[]
   }
 }
 

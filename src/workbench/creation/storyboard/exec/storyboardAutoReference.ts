@@ -1,12 +1,15 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storyboardRowStatus'
-import { insertAutoMentions, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
+import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
-import { appendBinding } from '../shotRow/shotReferenceSlots'
+import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { appendBinding, bindingsOf } from '../shotRow/shotReferenceSlots'
 
 /**
  * 分镜这一侧的**自动引用调用方**（owner 是 `insertAutoMentions`，画布那一侧调同一个函数）。
@@ -27,15 +30,22 @@ import { appendBinding } from '../shotRow/shotReferenceSlots'
  * 判断「名字包含」时用方案里**全部**参考卡的名字（不只出了图的那几张），见 `insertAutoMentions` 的 `knownNames`。
  */
 
+type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'modeId' | 'referenceBindings' | 'autoReferenced'>
 type ReadyAnchorImage = { anchorId: string; name: string; url: string }
 
-function shotArchetype(shot: PlanShot): ModelArchetype | null {
+function shotArchetype(shot: ReferenceTarget): ModelArchetype | null {
   if (!shot.modelKey) return null
   return resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor ?? null }, { variant: { variantId: undefined, modelId: shot.modelKey } })
 }
 
-function currentMode(archetype: ModelArchetype, shot: PlanShot): ArchetypeMode | undefined {
+function currentMode(archetype: ModelArchetype, shot: ReferenceTarget): ArchetypeMode | undefined {
   return archetype.modes.find((mode) => mode.id === (shot.modeId ?? archetype.defaultModeId)) ?? archetype.modes[0]
+}
+
+/** The mode selected by the same archetype resolution used during auto-reference. */
+export function autoReferencedMode(shot: PlanShot): ArchetypeMode | null {
+  const archetype = shotArchetype(shot)
+  return archetype ? currentMode(archetype, shot) ?? null : null
 }
 
 function takesImageReference(mode: ArchetypeMode | undefined): boolean {
@@ -46,7 +56,7 @@ function takesImageReference(mode: ArchetypeMode | undefined): boolean {
  * 这一镜放参考图的模式：当前模式收得了就是它；收不了 → 同模型里第一个收参考图、
  * 且除参考图之外没有别的必填槽的模式（切过去就能跑，不会把镜头切成「缺首帧」）。
  */
-function referenceMode(archetype: ModelArchetype, shot: PlanShot): ArchetypeMode | null {
+function referenceMode(archetype: ModelArchetype, shot: ReferenceTarget): ArchetypeMode | null {
   const mode = currentMode(archetype, shot)
   if (takesImageReference(mode)) return mode ?? null
   return imageReferenceMode(archetype)
@@ -65,7 +75,7 @@ export function imageReferenceMode(archetype: ModelArchetype | null | undefined)
  * 一镜（调用方保证它还没出结果）：补 @ + 绑参考（+ 必要时切模式）。没有变化就原样返回同一个对象。
  * `knownNames` = 方案里全部参考卡的名字。
  */
-export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = []): PlanShot {
+function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly ReadyAnchorImage[], knownNames: readonly string[]): T {
   if (!ready.length) return shot
   const archetype = shotArchetype(shot)
   if (!archetype) return shot
@@ -77,7 +87,19 @@ export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorIma
   let prompt = result.prompt
   let bindings = shot.referenceBindings
   const applied = new Set(result.applied)
-  for (const image of result.inserted) {
+  // Legacy opening prompts may already contain a mention inherited from the
+  // video prompt, before the opening image had a binding record of its own.
+  const inherited = shot.referenceBindings === undefined
+    ? mentionUrlsInOrder(shot.prompt).flatMap(url => candidates.filter(candidate =>
+      candidate.url === url && !shot.autoReferenced?.includes(candidate.key)))
+    : []
+  for (const image of [...inherited, ...result.inserted]) {
+    const current = bindingsOf(bindings, slot.kind)
+    if (!slotAsArray(slot) && current.length && !current.some(binding => binding.url === image.url)) {
+      prompt = removeMention(prompt, image.url)
+      applied.delete(image.key)
+      continue
+    }
     const appended = appendBinding(bindings, slot, { url: image.url, name: image.name, anchorId: image.key }, 'image')
     if (appended.status === 'added') { bindings = appended.next; continue }
     if (appended.status === 'duplicate') continue
@@ -98,6 +120,10 @@ export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorIma
   }
 }
 
+export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = []): PlanShot {
+  return autoReferenceTarget(shot, ready, knownNames)
+}
+
 /**
  * 整份方案：参考卡出图（或方案打开）时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
  * 这些镜**整镜不动**（提示词、参考、模式都不改）。没有变化就原样返回同一个方案对象（调用方据此不写盘）。
@@ -106,13 +132,25 @@ export function autoReferencePlan(
   plan: StoryboardPlan,
   ready: readonly ReadyAnchorImage[],
   settledShotIds: ReadonlySet<string> = new Set(),
+  keyframeDefaults: Parameters<typeof resolveKeyframeModel>[1] = {},
+  keyframeModels: ReadonlyMap<string, ReturnType<typeof keyframeNodeModel>> = new Map(),
 ): StoryboardPlan {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
-    const next = autoReferenceShot(shot, ready, knownNames)
+    let next = autoReferenceShot(shot, ready, knownNames)
+    if (shot.shotKind !== 'image' && shot.keyframe?.enabled) {
+      const resolved = resolveKeyframeModel(shot, keyframeModels.get(stableShotId(shot)) ?? keyframeDefaults)
+      const target = { ...shot.keyframe, modelKey: resolved.modelKey, modelVendor: resolved.modelVendor, modeId: resolved.modeId, prompt: shot.keyframe.prompt?.trim() ? shot.keyframe.prompt : shot.prompt }
+      const keyframe = autoReferenceTarget(target, ready, knownNames)
+      if (keyframe !== target) next = { ...next, keyframe }
+      else if (!shot.keyframe.prompt?.trim() && next.prompt !== shot.prompt) {
+        // An inherited opening prompt must not pick up the video's new mentions.
+        next = { ...next, keyframe: { ...shot.keyframe, prompt: target.prompt } }
+      }
+    }
     if (next !== shot) changed = true
     return next
   })
@@ -120,13 +158,14 @@ export function autoReferencePlan(
 }
 
 /** Editor effects and the reference-to-shot phase boundary share the same ready/settled census. */
-export function autoReferenceFromCanvas(plan: StoryboardPlan, designId: string, nodes: GenerationCanvasNode[], entries: readonly GenerationQueueEntry[]): StoryboardPlan {
+export function autoReferenceFromCanvas(plan: StoryboardPlan, designId: string, nodes: GenerationCanvasNode[], entries: readonly GenerationQueueEntry[], keyframeDefaults?: Parameters<typeof resolveKeyframeModel>[1]): StoryboardPlan {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
-    .filter(card => card.visual && card.resultUrl && !card.generating)
-    .map(card => ({ anchorId: card.anchor.id, name: card.anchor.name, url: card.resultUrl! }))
+    .filter(card => card.visual && (card.resultUrl || card.anchor.referenceUrl) && !card.generating && (!card.anchor.referenceKind || card.anchor.referenceKind === 'image'))
+    .map(card => ({ anchorId: card.anchor.id, name: card.anchor.name, url: card.resultUrl || card.anchor.referenceUrl! }))
   const active = new Set(entries.filter(entry => entry.state === 'queued' || entry.state === 'running').map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
-  const settled = new Set(rows.filter(row => row.exec.resultUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
+  const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.resultUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))
-  return autoReferencePlan(plan, ready, settled)
+  const models = new Map(rows.filter(row => row.exec.keyframeNode?.meta?.modelKey).map(row => [stableShotId(row.shot), keyframeNodeModel(row.exec.keyframeNode)]))
+  return autoReferencePlan(plan, ready, settled, keyframeDefaults, models)
 }

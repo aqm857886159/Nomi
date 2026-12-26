@@ -1,3 +1,7 @@
+import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
+import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
+import { keyframeNodeModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 import { projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
@@ -39,7 +43,7 @@ export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationC
 }
 
 export async function resolveDefaults(): Promise<Pick<StoryboardShotRowArgsOptions,
-  'defaultImageModelKey' | 'defaultImageModeId' | 'defaultImageRefModeId' | 'defaultVideoModelKey' | 'defaultVideoModeId'>> {
+  'defaultImageModelKey' | 'defaultImageModelVendor' | 'defaultImageModeId' | 'defaultImageRefModeId' | 'defaultVideoModelKey' | 'defaultVideoModelVendor' | 'defaultVideoModeId'>> {
   // 与整方案落画布同一套默认模型解析（图片偏好 GPT Image 2、视频偏好 Seedance；解析失败=空，不阻断）。
   const [imageDefault, videoDefault] = await Promise.all([
     resolveStoryboardImageDefault(),
@@ -111,6 +115,7 @@ export function draftGraphOf(args: PlanCreateNodesArgs, drafts: readonly Generat
 
 export type PreparedShotRow = {
   args: PlanCreateNodesArgs
+  shot: PlanShot
   existing: ReturnType<typeof existingRowBindings>
   ignoredAnchors: IgnoredAnchor[]
   keyframeEnabled: boolean
@@ -119,10 +124,18 @@ export type PreparedShotRow = {
 
 /** 一镜随后要落的那份 args（只读画布、不写、不过守卫）：落地前的守卫在 `prepareShotRow`，整批卡问价只用这一份。 */
 export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot, mode: ArchetypeMode | null): Promise<PreparedShotRow> {
-  const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const existing = existingRowBindings(ctx, shot)
   const keyframeEnabled = shot.shotKind !== 'image' && shot.keyframe?.enabled === true
   const defaults = await resolveDefaults()
+  if (keyframeEnabled) {
+    const normalized = autoReferenceFromCanvas({ ...ctx.plan, shots: [shot] }, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries, {
+      modelKey: defaults.defaultImageModelKey, modelVendor: defaults.defaultImageModelVendor, modeId: defaults.defaultImageModeId,
+    }).shots[0]
+    if (normalized.modeId !== shot.modeId) mode = autoReferencedMode(normalized)
+    shot = normalized
+  }
+  const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
+  if (keyframeEnabled && !hasUsableResult(existing.keyframeNode)) assertKeyframeReferenceBindings(resolveKeyframeModel(shot, existing.keyframeNode ? keyframeNodeModel(existing.keyframeNode) : { modelKey: defaults.defaultImageModelKey, modelVendor: defaults.defaultImageModelVendor, modeId: defaults.defaultImageModeId }).mode, shot.keyframe?.referenceBindings)
   const args = storyboardShotToCreateNodesArgs(ctx.plan, shot, {
     ...defaults,
     creationDocumentId: ctx.documentId,
@@ -138,7 +151,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
       targetClientId: edge.targetClientId === clientId ? existing.shotNode!.id : edge.targetClientId,
     }))
   }
-  return { args, existing, ignoredAnchors, keyframeEnabled, mode }
+  return { args, shot, existing, ignoredAnchors, keyframeEnabled, mode }
 }
 
 /**
@@ -153,8 +166,8 @@ export async function liveModelEntryIndex(): Promise<ReadonlyMap<string, AgentMo
  * 一镜这次要发的那几个（首帧 + 镜头）：还没建的按草稿（id = clientId），建过的照原样，首帧已出好就不再发；
  * 连同它们接在画布上的那张图。单行「生成」的确认规划和整批卡问价同一份。
  */
-export function shotRowDrafts(shot: PlanShot, prepared: PreparedShotRow): GenerationCanvasNode[] {
-  const shotId = stableShotId(shot)
+export function shotRowDrafts(prepared: PreparedShotRow): GenerationCanvasNode[] {
+  const shotId = stableShotId(prepared.shot)
   const drafts = prepared.args.nodes
     .filter((node) => node.clientId === shotId || node.clientId === `${shotId}-keyframe`)
     .map(draftNodeFromPlanNode)
@@ -170,17 +183,17 @@ export function shotRowDrafts(shot: PlanShot, prepared: PreparedShotRow): Genera
  */
 export async function shotRowPrice(
   ctx: StoryboardRowDraftContext,
-  shot: PlanShot,
   prepared: PreparedShotRow,
   drafts: readonly GenerationCanvasNode[],
   entries: () => Promise<ReadonlyMap<string, AgentModelEntry>>,
   rowId?: string,
 ): Promise<PriceCandidate[]> {
+  const { shot } = prepared
   const { shotNode, keyframeNode } = prepared.existing
   try {
     const projected = await Promise.all(drafts.map(async (node) => {
       if (node.id === shotNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'shot', await entries(), prepared.mode) }
-      if (node.id === keyframeNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'keyframe', await entries()) }
+      if (node.id === keyframeNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'keyframe', await entries(), resolveKeyframeModel(shot, keyframeNodeModel(node)).mode) }
       return node
     }))
     const graph = draftGraphOf(prepared.args, projected)
@@ -219,7 +232,7 @@ export async function storyboardBatchPrice(ctx: StoryboardRowDraftContext, selec
     try {
       // 不过写画布前的守卫（还没确认、不写）：只造这一镜随后要落的那份 args。
       const prepared = await shotRowArgs(ctx, row.shot, row.mode)
-      return await shotRowPrice(ctx, row.shot, prepared, shotRowDrafts(row.shot, prepared), entries, rowId)
+      return await shotRowPrice(ctx, prepared, shotRowDrafts(prepared), entries, rowId)
     } catch {
       return [{ rowId, request: null }]
     }

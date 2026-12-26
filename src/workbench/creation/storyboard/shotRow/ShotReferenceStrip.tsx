@@ -1,3 +1,4 @@
+import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
@@ -13,7 +14,7 @@ import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterCont
 import { referenceSlotAccept, slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { appendBinding, bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
+import { appendBinding, assertKeyframeReferenceBindings, bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
 import { imageReferenceMode } from '../exec/storyboardAutoReference'
 import type { PlannedFirstFrame } from '../exec/storyboardRowStatus'
 import { IconPhoto } from '../../../../vendor/tablerIcons'
@@ -66,6 +67,7 @@ type Props = {
    * 它不是用户摆的参考（删不掉也换不了），也不是提示词里的芯片；还没出图时是一格虚线占位。
    */
   planned?: PlannedFirstFrame | null
+  requireAll?: boolean
   /**
    * 摆在哪、占多大（宽档值；窄档在这里按行的档位缩，与画面格同一个 context）：
    *   · `below`：横版 / 方图，排在预览框下面，宽 = 预览框宽，折行（窄档一行放不下折成 +N）；
@@ -77,7 +79,7 @@ type Props = {
   layout: { placement: 'above' } | { placement: 'below'; width: number } | { placement: 'right'; columnWidth: number; frameWidth: number; frameHeight: number }
 }
 
-type Tile = { slot: ArchetypeReferenceSlot; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
+type Tile = { slot: ArchetypeReferenceSlot | undefined; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
 
 /** 「+」放进哪个槽：数组参考槽优先，其次第一个空的单槽（首帧 → 尾帧），都满了就替换第一个单槽。 */
 function slotFor(mode: ArchetypeMode, bindings: ReferenceBindingMap | undefined, kind: AssetKind): ArchetypeReferenceSlot | null {
@@ -89,7 +91,7 @@ function slotFor(mode: ArchetypeMode, bindings: ReferenceBindingMap | undefined,
 }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onChangeBindings, onRemove, onInsertMention, onTriggerMention, onSwitchMode, planned, layout,
+  mode, archetype, bindings, onChangeBindings, onRemove, onInsertMention, onTriggerMention, onSwitchMode, planned, layout, requireAll,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -116,8 +118,8 @@ export default function ShotReferenceStrip({
   const tiles: Tile[] = Object.keys(bindings ?? {}).flatMap((slotKey) => bindingsOf(bindings, slotKey).map((binding, indexInSlot) => {
     counter += 1
     const slot = declared.get(slotKey)
-    if (!slot) return null
-    return { slot, slotKey, indexInSlot, number: counter, url: binding.url, name: binding.name?.trim() || translateModelDisplayText(slot.label), kind: referenceSlotAccept(slot.kind) as AssetKind }
+    if (!slot && !requireAll) return null
+    return { slot, slotKey, indexInSlot, number: counter, url: binding.url, name: binding.name?.trim() || translateModelDisplayText(slot?.label ?? slotKey), kind: slot ? referenceSlotAccept(slot.kind) as AssetKind : 'image' as const }
   }).filter((tile): tile is Tile => tile !== null))
 
   // 「+」：本模式能收什么；收不了参考且允许切 → 同模型能收参考图的模式。
@@ -126,6 +128,11 @@ export default function ShotReferenceStrip({
   const accepts = [...new Set((targetMode?.slots ?? []).map((slot) => referenceSlotAccept(slot.kind)))]
   const canAdd = Boolean(targetMode) && accepts.length > 0
 
+  let bindingError = ''
+  if (requireAll && mode) {
+    try { assertKeyframeReferenceBindings(mode, bindings) }
+    catch (cause) { bindingError = stripNomiErrorCode(cause instanceof Error ? cause.message : String(cause)) }
+  }
   const mentionEntry = !mode && !archetype && Boolean(onTriggerMention)
   if (tiles.length === 0 && !canAdd && !planned && !mentionEntry) return null
 
@@ -137,6 +144,10 @@ export default function ShotReferenceStrip({
     const label = translateModelDisplayText(slot.label)
     if (result.status === 'wrong-kind') { report(t(WRONG_KIND_KEY[result.accept], { label })); return false }
     if (result.status === 'full') { report(t('storyboardEditor.row.slotFull', { label, max: result.max })); return false }
+    if (requireAll && result.status === 'added') {
+      try { assertKeyframeReferenceBindings(targetMode, result.next) }
+      catch (cause) { report(stripNomiErrorCode(cause instanceof Error ? cause.message : String(cause))); return false }
+    }
     if (switchTo) onSwitchMode?.(switchTo.id)
     if (result.status === 'added') onChangeBindings(result.next)
     setError('')
@@ -165,7 +176,7 @@ export default function ShotReferenceStrip({
 
   const tileClass = narrow || above ? 'w-7 h-7' : 'w-9 h-9'
   const renderTile = (tile: Tile): JSX.Element => above ? renderChip(tile) : (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={translateModelDisplayText(tile.slot.label)} data-storyboard-ref-thumb={tile.number}>
+    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}>
       <AssetTile
         className={tileClass}
         asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
@@ -177,7 +188,7 @@ export default function ShotReferenceStrip({
 
   // 镜头行的「小图 + 名字」：名字就是提示词里同一块的名字（绑定里存的），超长截断（和 @ 块一样不换行）。
   const renderChip = (tile: Tile): JSX.Element => (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={translateModelDisplayText(tile.slot.label)} data-storyboard-ref-thumb={tile.number}
+    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}
       className="inline-flex h-7 max-w-[160px] items-center gap-1.5 rounded-pill bg-nomi-accent-soft pr-2.5">
       <AssetTile
         className="w-7 h-7"
@@ -266,7 +277,7 @@ export default function ShotReferenceStrip({
         <AnchoredPopover anchorRef={overflowRef} align="start" gap={6} onClose={() => setOverflowOpen(false)}>
           <div className="flex max-w-[240px] flex-wrap gap-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-2 shadow-nomi-md" data-storyboard-ref-overflow="true">
             {tiles.map((tile) => (
-              <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={translateModelDisplayText(tile.slot.label)}>
+              <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })}>
                 <AssetTile
                   className="w-9 h-9"
                   asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
@@ -278,7 +289,7 @@ export default function ShotReferenceStrip({
           </div>
         </AnchoredPopover>
       ) : null}
-      {error ? <span className="text-micro leading-tight text-workbench-danger" role="alert" style={above ? undefined : { maxWidth: width }}>{error}</span> : null}
+      {error || bindingError ? <span className="text-micro leading-tight text-workbench-danger" role="alert" style={above ? undefined : { maxWidth: width }}>{error || bindingError}</span> : null}
     </div>
   )
 }

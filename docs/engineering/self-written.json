@@ -4962,6 +4962,10 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
+      "path": "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts",
+      "reason": "分镜行和首帧沿用落画布时的默认模型解析。React hook 按通用区规则另见 storyboard-default-model-hook。"
+    },
+    {
       "path": "src/workbench/creation/storyboard/storyboard*",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -8318,6 +8322,26 @@
       ],
       "whyNotIntegrated": "Domain constraint: the unsaved state is Nomi project data held in the renderer save queue (canvas, storyboard, timeline) and the only writer is the Nomi main-process project store. Electron and the OS give only the timing; no library knows which renderer has owed project writes or how to flush them in order. The module only requests the existing save path and waits for a receipt; it adds no write logic and registers into the single quit owner.",
       "revisitWhen": "When Electron offers a built-in renderer-flush-before-exit primitive, or when the project save path moves out of the renderer queue."
+    },
+    {
+      "id": "storyboard-default-model-hook",
+      "capability": "分镜表和镜头参数栏按模型目录和图片或视频类型共用一次默认模型查询。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "落画布使用的 resolveStoryboardImageDefault 和 resolveStoryboardVideoDefault",
+          "source": "src/workbench/generationCanvas/agent/availableModels.ts"
+        },
+        {
+          "name": "按型号和供应商匹配目录项的 findModelOptionByIdentifier",
+          "source": "src/config/modelOptionResolvers.ts"
+        }
+      ],
+      "whyNotIntegrated": "两处现有解析都已复用。分镜首帧和镜头行要显示落画布实际采用的模型，hook 将异步结果匹配到当期目录选项，避免每行各查一次。",
+      "revisitWhen": "模型目录能直接提供落画布使用的图片和视频默认选项时，删掉这层查询。"
     },
     {
       "id": "storyboard-plan-rows-renderer",
