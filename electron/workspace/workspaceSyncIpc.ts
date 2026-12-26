@@ -24,26 +24,24 @@ async function inspectProjectSync(
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
 ): Promise<WorkspaceSyncInspection> {
   const read = () => readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
-  const check = async (baseline: ReturnType<typeof read>, mayRegister: boolean): Promise<WorkspaceSyncInspection> => {
-    const inspection = await inspect(rootPath, id, baseline ?? undefined);
-    if (inspection.observedRevision === null || !inspection.contentHash) return inspection;
-    const current = { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash };
-    // 复读期间也可能完成下一笔保存。用最新登记核对同一份字节，不追读第三个版本。
-    if (!baseline || inspection.status === "external-change") {
-      const latest = read();
-      if (latest?.revision === current.revision && latest.contentHash === current.contentHash) {
-        return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
-      }
-      if (mayRegister && latest && (!baseline || latest.contentHash !== baseline.contentHash
-        || latest.pending?.contentHash !== baseline.pending?.contentHash)) return check(latest, false);
+  const baseline = read();
+  const recheck = (fallback: typeof baseline) => inspect(rootPath, id, () => read() ?? fallback);
+  const inspection = await inspect(rootPath, id, baseline ?? undefined);
+  if (inspection.observedRevision === null || !inspection.contentHash) return inspection;
+  const current = { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash };
+  if (!baseline || inspection.status === "external-change") {
+    const latest = read();
+    if (latest?.revision === current.revision && latest.contentHash === current.contentHash) {
+      return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
     }
-    const repair = baseline && current.contentHash !== baseline.contentHash
-      && (inspection.status === "ready" || inspection.status === "missing-assets");
-    if (!mayRegister || (baseline && !adopt && !repair)) return inspection;
-    const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
-    return written && repair && !adopt ? inspection : check(read(), false);
-  };
-  return check(read(), true);
+    if (latest && (!baseline || latest.contentHash !== baseline.contentHash
+      || latest.pending?.contentHash !== baseline.pending?.contentHash)) return recheck(latest);
+  }
+  const repair = baseline && current.contentHash !== baseline.contentHash
+    && (inspection.status === "ready" || inspection.status === "missing-assets");
+  if (baseline && !adopt && !repair) return inspection;
+  const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
+  return written && repair && !adopt ? inspection : recheck(baseline);
 }
 
 /**

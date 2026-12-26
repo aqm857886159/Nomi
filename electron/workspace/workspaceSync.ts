@@ -47,7 +47,7 @@ const ASSET_PROBE_LIMIT = pLimit(8);
 export async function inspectWorkspaceSync(
   rootPath: string,
   projectId: string,
-  expected?: Omit<WorkspaceSyncBaseline, "rootPath">,
+  registration?: Omit<WorkspaceSyncBaseline, "rootPath"> | (() => WorkspaceSyncBaseline | null),
 ): Promise<WorkspaceSyncInspection> {
   // 路径解析（含「真实路径仍在项目根内」）一律走 resolveWorkspaceReadFile；越界当「读不到」，不是「可读」。
   const resolveOrNull = (file: "manifest" | "backup"): Promise<string | null> => resolveWorkspaceReadFile(rootPath, file).catch(() => null);
@@ -83,6 +83,8 @@ export async function inspectWorkspaceSync(
   const probe = await createAssetProbe(rootPath);
   const presence = await Promise.all(references.map((relativePath) => ASSET_PROBE_LIMIT(() => probe(relativePath))));
   const missingAssetCount = presence.filter(({ state }) => state !== "present").length;
+  // 复读等到清单和素材都到齐再取登记，仍由这里用清单 id、版本和实际字节判定是否为本机准备。
+  const expected = typeof registration === "function" ? registration() : registration;
   const changed = expected && (expected.revision !== observedRevision || expected.contentHash !== hash);
   const own = changed && raw.id === projectId && expected.pending?.contentHash === hash
     && expected.pending.revision === observedRevision;

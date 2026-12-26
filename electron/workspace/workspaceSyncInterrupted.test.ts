@@ -208,6 +208,64 @@ describe("library after manifest replacement but before local sync acknowledgeme
     }
   });
 
+  it.each(["ready", "missing-assets", "other-id", "external-change"])(
+    "checks the fresh preparation during a reread before acknowledgement (%s)", async scenario => {
+      const f = setup();
+      let reads = 0;
+      let saving: Promise<unknown> | undefined;
+      let confirm: (() => void) | undefined;
+      let prepared: Buffer | undefined;
+      try {
+        const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
+          rootPathOf: () => f.root,
+          inspect: async (...args) => {
+            if (++reads === 1) await f.interrupt({ payload: { cut: 1 } });
+            if (reads === 2) {
+              const published = new Promise<void>(resolve => {
+                beforeStage(f.baseline, () => {
+                  if (f.read().revision !== 2) return;
+                  return new Promise<void>(resume => { confirm = resume; resolve(); });
+                });
+              });
+              if (scenario === "other-id" || scenario === "external-change") {
+                // Publish a matching hash for the wrong project, or different bytes for the right project.
+                const next = { ...f.read(), revision: 2, id: scenario === "other-id" ? "other" : f.id };
+                const expected = JSON.stringify(next);
+                const contentHash = createHash("sha256").update(expected).digest("hex");
+                const bytes = Buffer.from(scenario === "other-id" ? expected : JSON.stringify({ ...next, payload: { cut: 3 } }));
+                saving = writeWorkspaceSyncBaselineAsync(f.deps.settingsRoot, f.id, { rootPath: f.root, revision: 2, contentHash }, {
+                  beforeHash: createHash("sha256").update(fs.readFileSync(f.manifest)).digest("hex"),
+                  beforeRevision: 1,
+                  publish: () => withWorkspaceManifestStagedTransaction(f.root, tx => tx.writeFile(tx.manifestPath, bytes)),
+                });
+              } else {
+                const asset = scenario === "missing-assets" ? `nomi-local://asset/${f.id}/lost.png` : undefined;
+                saving = saveWorkspaceProject(f.id, { payload: { cut: 2, asset } }, f.deps);
+              }
+              await Promise.race([published, saving.then(() => { throw new Error("Missing acknowledgement"); })]);
+              prepared = fs.readFileSync(f.baseline);
+            }
+            return inspectWorkspaceSync(...args);
+          },
+        });
+        expect(reads).toBe(2);
+        expect(confirm).toBeDefined();
+        expect(fs.readFileSync(f.baseline)).toEqual(prepared);
+        const pending = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root);
+        expect(pending).toMatchObject({ revision: 1, pending: { revision: 2 } });
+        expect(pending?.pending?.contentHash === result[f.id]?.contentHash).toBe(scenario !== "external-change");
+        expect(result[f.id]).toMatchObject({
+          status: scenario === "other-id" ? "external-change" : scenario,
+          observedRevision: 2,
+          missingAssetCount: scenario === "missing-assets" ? 1 : 0,
+        });
+      } finally {
+        confirm?.();
+        await saving;
+      }
+    },
+  );
+
   it("queues another project's first inspection without rewriting this preparation", async () => {
     const f = setup();
     const other = setup();

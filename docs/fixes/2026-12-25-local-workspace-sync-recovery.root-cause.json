@@ -43,7 +43,7 @@
     "Different installations, divergent source bytes, missing preparations and rollback retain external-change protection.",
     "Serialize the manifest once. Only local settings may hold an expected fingerprint and revision until acknowledgement.",
     "A library repair cannot replace a newer in-flight preparation for the same project. Only the final staged manifest may publish under its receipt, including legacy revision zero and an in-root directory alias.",
-    "A delayed recheck compares the observed bytes with the newest local registration. Library updates share the settings queue with saves and validate their original registration after waiting."
+    "A delayed recheck resolves the local registration after reading the manifest and assets. Only matching project identity, revision and bytes can qualify for an unacknowledged preparation. Library updates share the settings queue with saves and validate their original registration after waiting."
   ],
   "invariant_owner_layer": {
     "layer": "electron/workspace/workspaceSyncBaseline.ts",
