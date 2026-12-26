@@ -37,8 +37,8 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：官网从点下载到第一次打开
-归谁：我们唯一的主人 `scripts/marketing/client.mjs:1` 里的 startDownload（开下和出说明是同一个函数），结构在 `scripts/marketing/shell.mjs:1`
-我们哪里绕开了它：`scripts/marketing/client.mjs:1` 原来的直接跳走分支绕过了弹窗，本 PR 已删
+归谁：我们唯一的主人 `scripts/marketing/client.mjs:` 里的 startDownload（开下和出说明是同一个函数），结构在 `scripts/marketing/shell.mjs:199`
+我们哪里绕开了它：`scripts/marketing/client.mjs:` 原来的直接跳走分支绕过了弹窗，本 PR 已删
 
 **成熟实现对照**：静态页生成可以接 Astro（https://github.com/withastro/astro ，官网教程站已在用 astro 7.3.8 + Starlight 0.42.6），它的内容集合能在构建时按类型拒绝缺字段的语言条目。营销页迁过去是整站重做，不放在本 PR 里。弹窗本身用的是浏览器原生 `dialog` 与 `details`，没有另写组件。
 
