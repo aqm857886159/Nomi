@@ -274,6 +274,18 @@ test('第二份：换一条规则也成立——状态词在别处改成五档 �
   assert.equal(copies(text, { d: changed }), '')
 })
 
+test('旧案重放：d0942530b7（2026-12-24）把找对标的做法写进八处，原句照抄在这里 → 每句都红，都说正本在 P5', () => {
+  const old = {
+    'docs/engineering-rules.md': '| 做方案（R5.2，建议） | 四层跨界矩阵：L1 机制协议（跨界标杆，核 LICENSE/`package.json`/源码 `file:line`）+ L2 同类取舍 + L3 交互/组件/Icon → L4 收敛（引库/借心智/砍配置包袱/守护城河） |',
+    'docs/engineering/agent-orchestration-playbook.md': '- [ ] **四层跨界标杆与源码（R5.2）**：L1 机制协议（跨界标杆，核 LICENSE/`package.json`/源码 `file:line`）+ L2 同类取舍',
+    'docs/engineering/design-pipeline.md': '按四层解剖——**L1 底层机制协议**（跨界大用户量标杆）/ **L2 同类业务**（画布/视频同类取舍）',
+    'scripts/claude-hooks/self-check.sh': 'PRIOR_TAIL="A/B分流→A走L1机制跨界/L2同类/L3交互组件Icon→L4落点，查 ≥3 个先例记「出处·做法·改了/确认了」入 ★0"',
+  }
+  for (const [file, line] of Object.entries(old)) assert.match(copies(line, { file }), /又写了一份规则 P5.*正本在 docs\/engineering\/rules\.json 的 P5/, file)
+  // 认得出来靠的是 P5 登记的独有词；同一次提交里没用到这些词的句子认不出来，数目写在 PR 正文里。
+  assert.equal(copies('**B 单源演进**（根因明确逻辑小修、成熟唯一 owner 扩标准项、死代码清理）免凑外链。'), '')
+})
+
 test('正本改了题目，指路还是旧的 → 红；指到不存在的号 → 红；对得上 → 绿', () => {
   assert.match(copies('照规则 P5「旧题目」办。'), /指路「规则 P5「旧题目」」和正本题目/)
   assert.match(copies('照规则 P99「没有这条」办。'), /指向不存在的规则 P99/)
