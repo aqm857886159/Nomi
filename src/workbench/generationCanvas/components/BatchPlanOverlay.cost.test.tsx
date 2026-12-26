@@ -17,6 +17,7 @@ vi.mock('./useBatchPlanCost', () => ({ useBatchPlanCost: () => harness.totals })
 
 import { ReactFlowProvider } from '@xyflow/react'
 import i18n from '../../../i18n'
+import { resources } from '../../../i18n/resources'
 import { BatchPlanOverlay } from './BatchPlanOverlay'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 import { priceTotalsText } from '../spend/sendCostFormat'
@@ -28,7 +29,7 @@ const asOf = '2026-12-14'
 const apimart = (credits: number): VendorPricePreview => ({
   kind: 'estimate', origin: 'snapshot', asOf, unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'fake',
 })
-const kie = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', asOf, unit: 'credits', credits, source: 'catalog', vendorName: 'Kie' })
+const kie = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', unit: 'credits', credits, source: 'catalog', vendorName: 'Kie' })
 
 // 真窗那一组：A（APIMart 0.1）+ C（APIMart 0.21）+ B 估不出；再混一家点数供应商，看多单位怎么连。
 const items: PricedItem[] = [
@@ -65,7 +66,13 @@ describe('批量条合计 = 发送键那一套格式函数印的字，单位记�
   for (const locale of ['zh-CN', 'en'] as const) {
     it(locale, async () => {
       await i18n.changeLanguage(locale)
-      const expected = priceTotalsText(sumPricesByUnit(items), locale, getSendCostUnit(), i18n.getFixedT(locale))
+      const { creditsPill } = resources[locale].translation.generationCommon.composer.sendCost
+      const expected = priceTotalsText(sumPricesByUnit(items), locale, getSendCostUnit(), (key, options) => {
+        if (key !== 'generationCommon.composer.sendCost.creditsPill' || typeof options?.value !== 'string') {
+          throw new Error(`Unexpected price translation: ${key}`)
+        }
+        return creditsPill.replace('{{value}}', options.value)
+      })
       expect(expected.parts.length, '这一组有两种单位（APIMart 一桶、Kie 一桶）').toBe(2)
       // 字面钉住前缀（期望值都由同一个函数算，比不出「≥≈」这种叠字）：有一项价未知 → 第一段只带「≥」，其余段各带一个「≈」。
       expect(expected.parts.map((part) => part.text.match(/[≥≈≤]/g)?.join(''))).toEqual(['≥', '≈'])

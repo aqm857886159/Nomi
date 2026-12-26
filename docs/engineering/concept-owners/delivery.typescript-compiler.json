@@ -1,0 +1,29 @@
+{
+  "name": "按检查或产出用途选择 TypeScript 编译器",
+  "subject": "delivery.typescript-compiler",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/lib/tsc-run.mjs",
+    "symbol": "tscCommand"
+  },
+  "write_api": [
+    {
+      "path": "scripts/lib/tsc-run.mjs",
+      "symbol": "tscCommand"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "scripts/build-electron.mjs",
+    "scripts/check-design-lab.mjs",
+    "scripts/check-test-types.mjs",
+    "scripts/typecheck.mjs",
+    "scripts/typecheck.node-test.mjs"
+  ],
+  "since": "2026-12-26",
+  "notes": "五项检查通过 tscCommand 的 check 分支取 typescript7，产出保留 typescript。命令行构建和已有 Compiler API 仍用兼容版。工程清单与触发范围由 delivery.typecheck-coverage 负责。"
+}

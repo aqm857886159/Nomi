@@ -1504,6 +1504,12 @@
   ],
   "retirements": [
     {
+      "contract": "docs/fixes/2026-10-30-typecheck-selector-js.root-cause.json",
+      "path": "scripts/lib/typecheckCoverage.mjs",
+      "symbol": "touchesTypecheck",
+      "reason": "按编译器文件清单挑工程的判据漏过只经 import 进工程的文件，整套删除。现在动过任何代码、JSON 或锁文件就全部工程都跑，不再有按文件挑选这件事，「只由实际根清单决定、不按扩展名预筛」这条不变量随之不再适用。"
+    },
+    {
       "contract": "docs/fixes/2026-09-09-process-feedback-overlay-collision.root-cause.json",
       "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
       "symbol": "ShotPreviewOverlays",

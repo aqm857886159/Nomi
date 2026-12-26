@@ -19,6 +19,8 @@ import {
 } from '../../../electron/shared/contracts/feedback'
 import type { DiagnosticsBundleManifest } from '../../../electron/shared/contracts/diagnostics'
 
+type NoteProps = Pick<DesignTextareaProps, 'minRows' | 'maxRows' | 'autosize' | 'placeholder' | 'value' | 'onChange' | 'maxLength'>
+
 const seen = vi.hoisted(() => ({
   locale: 'zh' as 'zh' | 'en',
   table: {} as Record<string, unknown>,
@@ -50,7 +52,7 @@ vi.mock('../../design', () => ({
   DesignCheckbox: ({ label, description, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode; description?: React.ReactNode }) => (
     <label><input type="checkbox" {...props} />{label}{description}</label>
   ),
-  DesignTextarea: ({ minRows, maxRows, autosize = true, ...props }: DesignTextareaProps) => (
+  DesignTextarea: ({ minRows, maxRows, autosize = true, ...props }: NoteProps) => (
     <textarea {...props} data-min-rows={minRows} data-max-rows={maxRows} data-autosize={autosize} />
   ),
 }))

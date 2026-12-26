@@ -1,0 +1,217 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-typecheck-project-inputs",
+  "problem_type": "类型检查入口与实际工程输入错位",
+  "symptom": "生产检查排除组件测试后，独立的 TSX 测试仍未被测试工程选中。推送前和完整检查都可能错过其中的类型错误。",
+  "direct_cause": "tsconfig.app.json 排除了 .test.ts 与 .test.tsx，tsconfig.test.json 只收前者。补通配符后，同名 .test.ts 仍会遮住 .test.tsx。旧调用同时用同名 tsc 命令做检查和产出。",
+  "class_root": "调度所依赖的工程配置在生产与测试之间缺少完整交接。编译器的可执行入口还没有把检查任务与产出任务区分开。",
+  "affected_population": [
+    "本地和 CI 运行类型检查的所有贡献者、预推选择器、原生测试与 Electron 构建"
+  ],
+  "scope_paths": [
+    "scripts/lib/tsc-run.mjs",
+    "scripts/typecheck.mjs",
+    "scripts/check-test-types.mjs",
+    "tsconfig.test.json",
+    "tsconfig.fixtures.json",
+    "tests/ux/fixtures/vite-env.d.ts",
+    "tsconfig.json",
+    "package.json",
+    "pnpm-lock.yaml",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.view.test.tsx"
+  ],
+  "entry_points": [
+    "typecheck 汇总四个直接工程与测试工程的两级结果",
+    "推前只要动过代码、JSON 或锁文件就五份全跑，增量复用按编译器隔离的缓存",
+    "构建和既有 TypeScript API 保持原版本"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://vite.dev/guide/features.html#client-types",
+      "checked_at": "2026-12-26",
+      "purpose": "只在 Vite 浏览器夹具工程引用其客户端资源类型，保留非资源导入错误。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html",
+      "checked_at": "2026-12-26",
+      "purpose": "移除 baseUrl。主进程检查保留 CommonJS，采用受支持的 bundler 解析，沿用原先 types 字段和包解析选项。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/",
+      "checked_at": "2026-12-26",
+      "purpose": "新 API 使用分离入口，旧 API 依赖需保留独立的包身份"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/microsoft/TypeScript/blob/v7.1.2/packages/typescript/lib/tsc.js",
+      "checked_at": "2026-12-26",
+      "purpose": "使用官方启动入口选择平台二进制，传播非零退出码"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/pnpm/pnpm/blob/v10.8.1/pkg-manager/link-bins/src/index.ts#L148-L166",
+      "checked_at": "2026-12-26",
+      "purpose": "两个 tsc 命令在安装后只能保留一个 PATH 入口，命令必须按用途解析"
+    }
+  ],
+  "invariants": [
+    "src 下每份 .test.ts 和 .test.tsx 都应属于测试工程根，单独修改会触发检查。每个工程的根都应进入真实编译清单。",
+    "检查按已选工程统一使用原生编译器，旧编译器 API 与产出不被同名命令遮蔽。",
+    "未运行、被打断、配置错误和任何超出基线的实际错误都不能判为通过。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/tsc-run.mjs",
+    "tests": [
+      "scripts/typecheck.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-25",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "生产工程明确排除两种测试扩展名，测试工程只接收一种，调用方只核对已有工程里选出的一个根。"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/build-electron.mjs",
+      "symbol": "tscCommand"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-design-lab.mjs",
+      "symbol": "tscCommand"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-test-types.mjs",
+      "symbol": "tscCommand"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/typecheck.mjs",
+      "symbol": "tscCommand"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/typecheck.node-test.mjs",
+      "symbol": "tscCommand"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/pre-push-gate-inputs.mjs",
+      "symbol": "TYPECHECK_INPUT"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/lib/mergedTypecheckCheck.mjs",
+      "symbol": "TYPECHECK_INPUT"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/typecheck.node-test.mjs",
+      "symbol": "touchesGateInputs"
+    }
+  ],
+  "door_reduction": {
+    "before": 14,
+    "after": 8,
+    "why_not": "按改动挑工程的那套入口整个删掉。剩下的是构建、实验室、完整检查各自调用编译器，以及推送前与合并树核验读同一个触发正则。"
+  },
+  "generality_proof": "把 TSX 补到测试工程，分开同名逻辑测试与组件测试。用仓内全部 src 测试核对工程根，再逐个根核对实际编译清单。新增遗漏或同名互斥会报错。按用途指定包身份，构建不依赖二进制链接顺序。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/lib/tsc-run.mjs",
+      "symbol": "tscCommand",
+      "responsibility": "统一选择检查或构建用的编译器与相应参数。"
+    },
+    {
+      "path": "tsconfig.test.json",
+      "symbol": "include",
+      "responsibility": "测试工程收录两种 src 测试文件，不依赖它们是否被别的文件导入。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/typecheck.mjs",
+      "entry_point": "commandOf",
+      "disposition": "enforced",
+      "evidence": "四个直接工程从同一入口启动并记录进程结果，check:test-types 汇总到第五项。"
+    },
+    {
+      "path": "scripts/check-test-types.mjs",
+      "entry_point": "runTypecheck",
+      "disposition": "enforced",
+      "evidence": "普通测试和原生测试共享检查编译器，保留不同的基线判据。"
+    },
+    {
+      "path": "scripts/build-electron.mjs",
+      "entry_point": "tscCommand",
+      "disposition": "not-affected",
+      "evidence": "现有主进程与 PI 编译保留同一份产出版本，避免改变主进程运行语义。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新增的独立 TSX 测试都可能缺查，安装另一版同名 tsc 也会影响每台机器的构建选择。",
+    "same_class_scan": [
+      "git grep tscCommand 在 scripts 下命中统一入口及五个直接调用文件，另查 package.json 的四条裸编译命令。",
+      "核对六份工程清单、应用工程的排除项及测试根配置，查了交接路径和真实根门岗。旧 CJS 漏选与浏览器夹具漏查分别发生于路由和缺工程，当前漏项在已有测试配置。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/lib/tsc-run.mjs",
+    "invariant": "检查与构建都按明确用途选择命令。类型检查只要跑就跑全部工程，没有按文件挑工程的判据。",
+    "failure_mode": "没有对应编译器或配置无效时进程失败。动过任何代码、JSON 或锁文件都跑全部工程。",
+    "exception_policy": "none",
+    "strategy": "删除检查与产出共用同名命令的隐式选择，删除按改动挑工程的选择器。在测试工程源头补足输入。",
+    "artifacts": [
+      "scripts/lib/tsc-run.mjs",
+      "scripts/check-test-types.mjs",
+      "scripts/typecheck.mjs",
+      "tsconfig.test.json"
+    ]
+  },
+  "regression_tests": [
+    "scripts/typecheck.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs",
+    "scripts/merged-typecheck-check.node-test.mjs",
+    "scripts/electron-build.test.mjs",
+    "scripts/agent-runtime-wiring.test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/typecheck.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/typecheck.mjs",
+      "scripts/check-test-types.mjs",
+      "package.json",
+      "scripts/lib/typecheckCoverage.mjs"
+    ],
+    "rationale": "检查不再依赖旧版命令和旧版 Node 堆参数。旧版 API 与生产构建仍有专属调用方。"
+  },
+  "dependency_lifecycle": {
+    "decision": "upgrade-now",
+    "current": "typescript 5.9.3",
+    "target": "typescript 7.1.2 for checks",
+    "rationale": "原生 CLI 用于检查，旧版服务仍依赖旧 API 的工具与现有产物。",
+    "exit_criteria": [
+      "六工程文件清单与诊断逐项核准，原生平台包可运行，不改变运行时打包内容。",
+      "旧 API 的全部消费方和产物一致性验证通过后，才可退役旧版。"
+    ]
+  },
+  "migration": "仅开发工具依赖。同步锁文件后重新安装，旧工程文件和项目数据无需转换。",
+  "residual_risks": [
+    "跨平台原生包、峰值内存、正式 CI 和安装包大小须用对应真实环境测量。"
+  ]
+}

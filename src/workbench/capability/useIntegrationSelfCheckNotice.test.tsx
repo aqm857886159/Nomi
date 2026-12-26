@@ -52,10 +52,7 @@ describe('useIntegrationSelfCheckNotice', () => {
       },
       dispatchEvent: vi.fn(),
     })
-    renderer = createReactTestRenderer({
-      createInstance: () => ({}),
-      commitUpdate: () => {},
-    })
+    renderer = createReactTestRenderer()
   })
 
   afterEach(() => {

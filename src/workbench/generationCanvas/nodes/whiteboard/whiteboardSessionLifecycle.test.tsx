@@ -74,9 +74,9 @@ import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { closeWhiteboard, openWhiteboard, registerWhiteboardFinish, useWhiteboardSession, whiteboardSessionLifetime } from './whiteboardSession'
 import { createDefaultWhiteboardState } from './whiteboardState'
 
-const board = { id: 'board', kind: 'whiteboard', title: 'Board', prompt: '', position: { x: 0, y: 0 }, size: { width: 320, height: 180 }, meta: {} } as GenerationCanvasNode
-const image = { ...board, id: 'image', kind: 'image', result: { id: 'photo', type: 'image', url: 'nomi-local://photo' },
-  meta: { whiteboardState: createDefaultWhiteboardState(), whiteboardResultIdentity: 'photo' } } as GenerationCanvasNode
+const board: GenerationCanvasNode = { id: 'board', kind: 'whiteboard', title: 'Board', prompt: '', position: { x: 0, y: 0 }, size: { width: 320, height: 180 }, meta: {} }
+const image: GenerationCanvasNode = { ...board, id: 'image', kind: 'image', result: { id: 'photo', type: 'image', url: 'nomi-local://photo', createdAt: 1 },
+  meta: { whiteboardState: createDefaultWhiteboardState(), whiteboardResultIdentity: 'photo' } }
 let renderer: ReturnType<typeof createReactTestRenderer> | undefined
 const instances: Array<{ props: Record<string, unknown> }> = []
 function ReplayWitness() {
@@ -92,7 +92,7 @@ function Journey({ visible = true, failedImage = false }: { visible?: boolean; f
     reportFeedback={() => {}} onGridSplit={() => {}} onCrop={() => {}} onTransform={() => {}} onPreview={() => {}}
     onOpenProvenance={() => {}} onQuickAction={() => {}} />
     {visible && node ? <InlineWhiteboard key={node.id} nodeId={node.id} sourceKind={node.kind === 'whiteboard' ? 'whiteboard' : 'image'}
-      initialImage={failedImage ? { url: 'nomi-local://unavailable' } : undefined}
+      initialImage={failedImage ? { url: 'nomi-local://unavailable', aspectRatio: '16:9' } : undefined}
       initialState={failedImage ? undefined : node.meta?.whiteboardState as ReturnType<typeof createDefaultWhiteboardState> | undefined}
       onClose={() => closeWhiteboard(node.id)} /> : null}</>
 }

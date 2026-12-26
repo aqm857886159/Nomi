@@ -5,9 +5,10 @@ import i18n from '../../i18n'
 import { zhAgentLaneError } from '../../i18n/locales/agentLaneError'
 import { createReactTestRenderer } from './v4/testReactRenderer'
 import type { LaneWorkspaceProjection } from '../../../electron/shared/agentLane/laneContracts'
+import type { LaneClient } from './lane/laneClient'
 
 const hoisted = vi.hoisted(() => {
-  const say = vi.fn()
+  const say = vi.fn<LaneClient['say']>()
   const openFeedbackFor = vi.fn()
   const withProjectAction = vi.fn((run: (project: { binding: { projectId: string } }) => unknown) =>
     run({ binding: { projectId: 'proj-feedback-1' } }))
@@ -16,7 +17,6 @@ const hoisted = vi.hoisted(() => {
     lanes: [{ laneName: 'main', sessionId: 'session-main', createdAt: 1, updatedAt: 1 }],
     active: {
       lane: 'main',
-      sessionId: 'session-main',
       running: false,
       parts: [],
       queues: [],
@@ -26,11 +26,12 @@ const hoisted = vi.hoisted(() => {
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
         totalTokens: 0,
-        reasoningTokens: { state: 'unknown' },
-        cost: { state: 'unknown' },
+        contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        cost: { state: 'unknown', reason: 'no-settled-turn' },
       },
-      thinking: { level: 'off', supportedLevels: ['off'] },
-      history: { loaded: 0, hasMore: false },
+      thinking: { level: 'off', supportedLevels: ['off'], canTurnOff: true },
+      history: { hasMore: false },
     },
   }
   const owner = {

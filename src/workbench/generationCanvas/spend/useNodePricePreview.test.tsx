@@ -42,7 +42,7 @@ function mount() {
   const frames: Array<number | null> = []
   function Probe({ target }: { target: GenerationCanvasNode }) {
     const { quote } = useNodePricePreview(target, graph)
-    frames.push(quote && quote.kind !== 'unknown' ? (quote.credits ?? null) : null)
+    frames.push(quote && quote.kind !== 'unknown' && quote.kind !== 'local' ? (quote.credits ?? null) : null)
     return null
   }
   const renderer = createReactTestRenderer()

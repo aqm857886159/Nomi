@@ -13,10 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
-import { touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { PRE_PUSH_GATES, SCAN_TESTS, TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
 import { relatedTests } from './pre-push-related-tests.mjs'
-import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -484,29 +482,6 @@ shardTest(2, '必红：改了 build 脚本 → 推送前真入口选中并跑 te
   const { result } = sharedGreenRun()
   assert.match(result.stderr, /test:related/, result.stderr)
   assert.match(result.stderr, /✅ test:related（[\d.]+s） vitest \d+ 个文件通过/, '被选中的 vitest 测试（含 electron-build.test.mjs）真的跑过且通过')
-})
-
-// ── typecheck 的选择范围从真实 tsconfig 派生：被选中就一定真被某个 program 编译 ────────────────────────────────
-
-shardTest(3, '探针：每份被 typecheck 实际编译的 tsconfig，取一个它展开的根文件——选择器选中它，且 tsc --listFilesOnly 真的列出它（选择范围 = 实际覆盖）', async () => {
-  const { spawn } = await import('node:child_process')
-  const { programRootFiles } = await import('./lib/typecheckCoverage.mjs')
-  const { TYPECHECK_PROJECTS } = await import('./lib/typecheckProjects.mjs')
-  const probes = Object.entries(TYPECHECK_PROJECTS).map(async ([label, config]) => {
-    const roots = programRootFiles(config, repoRoot)
-    assert.ok(roots.length > 0, `${config} 没有展开出任何根文件`)
-    const sample = roots[roots.length - 1]
-    assert.ok(touchesGateInputs('typecheck', [sample]), `${label}：${sample} 应选中 typecheck`)
-    const listed = await new Promise((resolve) => {
-      let out = ''
-      const child = spawn(...tscCommand(['-p', config, '--listFilesOnly']), { cwd: repoRoot })
-      child.stdout.on('data', (chunk) => { out += chunk })
-      child.on('close', () => resolve(out))
-    })
-    const normalized = listed.split(path.sep).join('/').toLowerCase()
-    assert.ok(normalized.includes(sample.toLowerCase()), `${label}（${config}）：tsc 没有编译 ${sample}——选择范围大于实际覆盖`)
-  })
-  await Promise.all(probes)
 })
 
 // ── 硬超时：任何一道门、整个钩子都不会无限挂住 ───────────────────────────────────────────────────────────

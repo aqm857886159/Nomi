@@ -92,7 +92,6 @@ describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () =>
         nodes: [node],
         allNodes: [node],
         setStageSize: vi.fn(),
-        setLiveViewport: vi.fn(),
         setFocusFlashNodeId: vi.fn(),
       })
       return null

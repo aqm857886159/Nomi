@@ -221,7 +221,8 @@ describe('点卡出生成框：挂载预算', () => {
     commits.composer = 0
     probe.editorRenders = 0
     for (let tick = 1; tick <= 5; tick += 1) {
-      useGenerationCanvasStore.getState().setNodeProgress('other', { percent: tick * 10, updatedAt: tick })
+      useGenerationCanvasStore.getState().setNodeProgress('other', { report: { percent: tick * 10 }, updatedAt: tick })
+      expect(selectCanvasNodeById(useGenerationCanvasStore.getState(), 'other')?.progress?.report?.percent).toBe(tick * 10)
       await settle(renderer)
     }
     expect({ composerCommits: commits.composer, editorRenders: probe.editorRenders }).toEqual({ composerCommits: 0, editorRenders: 0 })

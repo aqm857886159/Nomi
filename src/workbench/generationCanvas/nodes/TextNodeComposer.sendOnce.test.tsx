@@ -7,21 +7,36 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { applyPushedCatalogSnapshot, resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
+import type { ModelCatalogSnapshotDto } from '../../api/modelCatalogApi'
+import type { GenerationNodeExecutor } from '../runner/generationNodeExecutor'
+import type { GenerationNodeResults } from '../runner/catalogTaskResultParse'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import TextNodeComposer from './TextNodeComposer'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, WorkbenchProjectRecordV1>() }))
+type ProjectStore = typeof import('../../library/localProjectStore')
+type TaskApi = typeof import('../../api/taskApi')
+const calls = vi.hoisted(() => ({ execute: vi.fn<GenerationNodeExecutor>(), disk: new Map<string, WorkbenchProjectRecordV1>() }))
 vi.mock('../../library/localProjectStore', () => ({
-  readLocalProjectAsync: async (id: string) => structuredClone(calls.disk.get(id) ?? null),
-  saveLocalProject: async (id: string, payload: WorkbenchProjectRecordV1['payload'], name: string) => {
-    const record = { ...calls.disk.get(id), id, name, version: 1 as const, payload } as WorkbenchProjectRecordV1
+  readLocalProjectAsync: vi.fn<ProjectStore['readLocalProjectAsync']>(async (id) => structuredClone(calls.disk.get(id) ?? null)),
+  saveLocalProject: vi.fn<ProjectStore['saveLocalProject']>(async (id, payload, binding, options) => {
+    const previous = options?.previousRecord ?? calls.disk.get(id)
+    const now = Date.now()
+    const record: WorkbenchProjectRecordV1 = {
+      ...previous, id, name: previous?.name ?? id, createdAt: previous?.createdAt ?? now, updatedAt: now,
+      immutableProjectUuid: binding?.immutableProjectUuid ?? previous?.immutableProjectUuid,
+      projectGeneration: binding?.projectGeneration ?? previous?.projectGeneration,
+      version: 1, payload,
+    }
     calls.disk.set(id, structuredClone(record))
     return record
-  },
+  }),
 }))
 vi.mock('../../api/taskApi', () => ({
-  canvasOpenRuns: vi.fn(async () => []), withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
+  canvasOpenRuns: vi.fn<TaskApi['canvasOpenRuns']>(async () => []),
+  withdrawCanvasShots: vi.fn<TaskApi['withdrawCanvasShots']>(),
+  releaseCanvasShotRun: vi.fn<TaskApi['releaseCanvasShotRun']>(async () => undefined),
+}))
 vi.mock('../runner/generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 
 let session: ProjectSessionTestHarness
@@ -56,20 +71,20 @@ it.each([
   ['选过续写', { meta: { textGenMode: 'append' } }],
 ])('%s，连按两下 ⌘↵，写的时候再按一下：只问模型一次', async (_label, more) => {
   await session.open('project-a')
-  let finish!: (value: unknown) => void
-  calls.execute.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
+  let finish!: (value: GenerationNodeResults) => void
+  calls.execute.mockImplementation(() => new Promise<GenerationNodeResults>((resolve) => { finish = resolve }))
   const { id } = useGenerationCanvasStore.getState().addNode({ kind: 'text', meta: {}, ...more })
   await act(async () => root.render(<Composer id={id} />))
   await act(async () => applyPushedCatalogSnapshot({
     revision: 1,
-    vendors: [{ key: 'v', name: 'V', enabled: true, authType: 'bearer' }],
-    models: [{ modelKey: 'm', vendorKey: 'v', labelZh: 'm', kind: 'text', enabled: true, published: true, publishedModes: ['chat'], availability: { usable: true }, createdAt: 't', updatedAt: 't' }],
+    vendors: [{ key: 'v', name: 'V', enabled: true, authType: 'bearer', createdAt: '2026-01-01', updatedAt: '2026-01-01' }],
+    models: [{ modelKey: 'm', vendorKey: 'v', labelZh: 'm', kind: 'text', enabled: true, published: true, publishedModes: ['chat'], availability: { usable: true }, createdAt: '2026-01-01', updatedAt: '2026-01-01' }],
     mappings: [],
     health: {
       ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
       byKind: [{ kind: 'text', enabledModels: 1, executableModels: 1 }], issues: [],
     },
-  } as unknown as Parameters<typeof applyPushedCatalogSnapshot>[0]))
+  } satisfies ModelCatalogSnapshotDto))
   expect(container.querySelector<HTMLButtonElement>('[data-text-composer="send"]')!.disabled).toBe(false)
   const status = () => useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)!.status
   const press = () => container.querySelector('[data-text-composer="instruction"]')!
@@ -93,7 +108,7 @@ it('下一帧画布还没到时，要求框逐次输入不退回旧字，后续�
   const box = container.querySelector<HTMLTextAreaElement>('[data-text-composer="instruction"]')!
   const current = () => canvas.getState().nodes.find(item => item.id === node.id)!.prompt
   const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
-  const observed: string[][] = []
+  const observed: Array<[string, ReturnType<typeof current>]> = []
   box.focus()
   for (const data of ['一', '点']) {
     act(() => {

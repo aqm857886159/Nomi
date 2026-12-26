@@ -1,6 +1,6 @@
+// @vitest-environment jsdom
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { JSDOM } from 'jsdom'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 import { NomiMarkdown, normalizeMarkdownHeadings } from './NomiMarkdown'
 
 function parseHtml(markup: string): Document {
-  return new JSDOM(markup).window.document
+  return new DOMParser().parseFromString(markup, 'text/html')
 }
 
 function renderMarkdown(children: string, options?: { status?: 'streaming' | 'interrupted' | 'complete'; compact?: boolean; profile?: 'agent-v4' }): string {
