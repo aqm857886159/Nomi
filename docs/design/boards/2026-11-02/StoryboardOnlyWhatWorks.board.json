@@ -303,7 +303,7 @@
     },
     {
       "id": "selection.actions",
-      "label": "已选数量、清除、交给 Agent、删除已选",
+      "label": "已选数量、清除、交给 Agent、删除已选。在列表下方独占一行，滚动时模型按钮不被盖住",
       "anchor": "未定",
       "status": "implemented",
       "assertions": ["board:StoryboardOnlyWhatWorks/selection.actions"],

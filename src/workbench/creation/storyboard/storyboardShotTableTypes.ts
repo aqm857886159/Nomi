@@ -9,6 +9,8 @@ import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 export type StoryboardPlanSource = Pick<NomiEditorOwner<StoryboardPlan | null>, 'subscribe' | 'getSnapshot'>
 
 export type StoryboardShotTableProps = {
+  /** 正式编辑器在滚动区外留出一行。独立预览按普通文流排列。 */
+  selectionHost?: HTMLElement | null
   pendingActions?: ReadonlySet<string>
   plan: StoryboardPlan
   /** 提示词框出生时读真值的地方。设计实验室交 `fixedEditorOwner(方案)`。 */

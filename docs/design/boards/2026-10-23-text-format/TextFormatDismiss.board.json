@@ -96,7 +96,7 @@
     { "function": "任务中心面板与触发钮", "before": "点空白不收；再点触发钮先关后开", "after": "dismiss.outside-press" },
     { "function": "画布文本节点格式条 13 颗钮（加粗 / 斜体 / 删除线 / 代码 / H1–H3 / 引用 / 分割线 / 无序 / 有序 / 撤销 / 重做；schema 有链接时另加链接）", "before": "在画布坐标里随缩放，贴顶被顶栏盖住", "after": "format.canvas-bar.shell" },
     { "function": "画布文本节点的锁 / 复制为变体（节点浮条）", "before": "编辑时与格式条叠在节点上方", "after": "format.canvas-bar.shell" },
-    { "function": "创作区顶栏格式钮 17 颗（含高亮 / 待办 / 表格 / 链接）", "before": "无按下态、名字只靠原生 title", "after": "format.pressed-state" },
+    { "function": "创作区 17 个动作保留在正文菜单、更多和历史按钮，常用格式同步到选区条", "before": "无按下态、名字只靠原生 title", "after": "format.pressed-state" },
     { "function": "创作区选区浮条：加粗 / 斜体 / H1 / H2 / AI 编辑 / 生成图片 / 生成视频 / 拆分镜", "before": "选中第一行时盖住顶栏", "after": "format.selection-popover.placement" }
   ]
 }

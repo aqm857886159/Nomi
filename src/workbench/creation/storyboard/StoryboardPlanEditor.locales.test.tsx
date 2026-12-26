@@ -9,7 +9,11 @@ import DocumentListSidebar from '../DocumentListSidebar'
 import StoryboardPlanEditor from './StoryboardPlanEditor'
 
 // 用空白手工方案把 UI 文案和创作者内容分开，后者不应翻译。
-it.each(['en', 'zh-CN'])('opens a blank plan from the document drawer in %s', async locale => {
+it.each(['en', 'zh-CN'])('opens a blank plan from the document drawer in %s', locale => openPlan(locale))
+
+it('selection space: three English shots and the selection toolbar have separate space', () => openPlan('en', true))
+
+async function openPlan(locale: string, select = false) {
   const saved = useWorkbenchStore.getState()
   const priorLanguage = i18n.language
   const container = document.createElement('div')
@@ -37,6 +41,23 @@ it.each(['en', 'zh-CN'])('opens a blank plan from the document drawer in %s', as
       ['aria-label', 'title', 'placeholder', 'data-placeholder'].map(key => el.getAttribute(key)).filter(Boolean))
     expect(labels).toContain(locale === 'en' ? 'Name this plan' : '给方案起个名字')
     if (locale === 'en') expect([panel.textContent, ...labels].filter(label => /\p{Script=Han}/u.test(label ?? ''))).toEqual([])
+    if (select) {
+      // JSDOM lacks CSS.escape. The generated shot key is used inside a quoted attribute selector.
+      vi.stubGlobal('CSS', { escape: (value: string) => value })
+      await act(async () => { panel.querySelector<HTMLButtonElement>('[data-storyboard-add-shot]')!.click() })
+      const scroll = panel.querySelector<HTMLElement>('[data-storyboard-scroll]')!
+      const rows = scroll.querySelectorAll<HTMLElement>('[data-storyboard-row]')
+      expect(rows).toHaveLength(3)
+      for (const row of rows) {
+        await act(async () => { row.querySelector<HTMLInputElement>('input[data-storyboard-select]')!.click() })
+        const bar = panel.querySelector<HTMLElement>('[data-storyboard-selection-toolbar]')!
+        expect(bar).toBeTruthy()
+        expect(scroll.contains(bar)).toBe(false)
+        expect(bar.className).not.toContain('sticky')
+        act(() => { bar.querySelector('button')!.click() })
+        expect(panel.querySelector('[data-storyboard-selection-toolbar]')).toBeNull()
+      }
+    }
   } finally {
     await act(async () => { root.unmount() })
     container.remove()
@@ -44,4 +65,4 @@ it.each(['en', 'zh-CN'])('opens a blank plan from the document drawer in %s', as
     await i18n.changeLanguage(priorLanguage)
     vi.unstubAllGlobals()
   }
-})
+}

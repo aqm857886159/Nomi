@@ -219,22 +219,107 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     }
   })
 
+  it.each(writingCases)('writing layout: headings, narrow menu and a long draft ($locale)', async ({ locale }) => {
+    await i18n.changeLanguage(locale)
+    const editor = await mountEditor()
+    const outline = () => container!.querySelector<HTMLButtonElement>('[data-writing-outline]')
+    const draft = '<h1>A</h1><h2>B</h2><p></p><p>' + '长'.repeat(10000) + '</p>'
+    await act(async () => { editor.commands.setContent(draft) })
+    expect(outline()).toBeNull()
+    act(() => { editor.commands.setTextSelection(7) })
+    expect(container!.querySelector('[data-writing-style]')?.textContent).toBe(locale === 'en' ? 'Paragraph' : '正文')
+    await act(async () => { editor.commands.setHeading({ level: 3 }); editor.commands.insertContent('C') })
+    expect(outline()?.textContent).toBe(locale === 'en' ? 'Outline' : '大纲')
+    expect(container!.querySelector('[data-writing-style]')?.textContent).toBe(i18n.t('creationAi.selection.heading3'))
+    const scan = vi.spyOn(editor.view.dom, 'querySelectorAll')
+    const readText = vi.spyOn(editor, 'getText')
+    await act(async () => {
+      editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+      editor.view.dispatch(editor.state.tr.insertText('终'))
+    })
+    expect(scan.mock.calls.filter(([query]) => query.includes('h1'))).toHaveLength(0)
+    expect(readText).not.toHaveBeenCalled()
+    await act(async () => { editor.commands.setTextSelection(7); editor.commands.setParagraph() })
+    expect(outline()).toBeNull()
+  })
+
+  it('writing layout: jump without changing text, collapse with the assistant and use formats from More', async () => {
+    const editor = await mountEditor()
+    const scroll = container!.querySelector<HTMLElement>('.workbench-editor__scroll')!
+    Object.defineProperty(scroll, 'clientWidth', { value: 1250 })
+    scroll.getBoundingClientRect = () => new DOMRect(0, 48, 1250, 672)
+    await act(async () => { editor.commands.setContent('<h1>A</h1><h2>B</h2><h3>C</h3>') })
+    const chapter = editor.view.dom.querySelector('h2')!
+    chapter.getBoundingClientRect = () => new DOMRect(250, 600, 740, 32)
+    const rail = container!.querySelector<HTMLElement>('nav[data-writing-outline]')!
+    const before = editor.getJSON()
+    act(() => { rail.querySelectorAll('button')[1].click() })
+    expect(scroll.scrollTop).toBe(528)
+    expect(rail.querySelector('[aria-current]')?.textContent).toBe('B')
+    expect(editor.getJSON()).toEqual(before)
+    await act(async () => { root!.render(<MantineProvider env="test"><WorkbenchEditor assistantOpen /></MantineProvider>) })
+    expect(container!.querySelector('button[data-writing-outline]')).toBeTruthy()
+    await act(async () => { container!.querySelector<HTMLButtonElement>('[data-overflow-trigger]')!.click() })
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[data-menu-item]'), el => el.dataset.menuItem)
+    expect(items).toEqual(['bold', 'italic', 'strike', 'code', 'highlight', 'blockquote', 'horizontal-rule', 'bullet-list', 'ordered-list', 'task-list', 'table', 'link'])
+    await act(async () => { document.querySelector<HTMLElement>('[data-menu-item="bold"]')!.click() })
+    expect(editor.isActive('bold')).toBe(true)
+  })
+
+  it('writing layout: multi-line range centers on selected glyphs and leaves half a page at the end', async () => {
+    const editor = await mountEditor()
+    act(() => { editor.commands.setContent('<p>ABC</p><p>DEF</p>') })
+    const rootBox = container!.querySelector<HTMLElement>('.workbench-editor')!
+    const scroll = rootBox.querySelector<HTMLElement>('.workbench-editor__scroll')!
+    rootBox.getBoundingClientRect = () => new DOMRect(30, 0, 1100, 720)
+    scroll.getBoundingClientRect = () => new DOMRect(30, 48, 1100, 672)
+    const range = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(320, 240, 380, 64))
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(pos =>
+      new DOMRect(330, pos <= 3 ? 240 : 282, 0, 22))
+    act(() => { editor.commands.setTextSelection({ from: 2, to: 7 }) })
+    const bar = rootBox.querySelector<HTMLElement>('.workbench-selection-popover')!
+    expect(Number.parseFloat(bar.style.left) + 30 + 320 / 2).toBe(510)
+    range.mockRestore()
+    act(() => { editor.commands.setTextSelection(9) })
+    vi.spyOn(editor.view, 'hasFocus').mockReturnValue(true)
+    vi.mocked(editor.view.coordsAtPos).mockReturnValue(new DOMRect(400, 618, 0, 22))
+    await act(async () => {
+      editor.view.dispatch(editor.state.tr.insertText('!'))
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    })
+    expect(scroll.scrollTop).toBe(640 - (48 + 672 / 2))
+  })
+
+  it('writing layout: selected text has local formats and composition suspends the bar', async () => {
+    const editor = await mountEditor()
+    act(() => { editor.commands.setContent('<p>Morning</p>') })
+    const box = container!.querySelector<HTMLElement>('.workbench-editor')!
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 700, 720)
+    box.querySelector<HTMLElement>('.workbench-editor__scroll')!.getBoundingClientRect = () => new DOMRect(0, 48, 700, 672)
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(pos => new DOMRect(300 + pos * 10, 220, 0, 22))
+    act(() => { editor.commands.setTextSelection({ from: 2, to: 6 }) })
+    const bar = box.querySelector<HTMLElement>('.workbench-selection-popover')!
+    expect([...bar.querySelectorAll<HTMLElement>('[data-rich-text-action]')].map(el => el.dataset.richTextAction))
+      .toEqual(['bold', 'italic', 'strike', 'highlight', 'link'])
+    act(() => { bar.querySelector<HTMLButtonElement>('[data-rich-text-action="bold"]')!.click() })
+    expect(editor.isActive('bold')).toBe(true)
+    expect(editor.state.selection).toMatchObject({ from: 2, to: 6 })
+    act(() => { editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart')) })
+    expect(box.querySelector('.workbench-selection-popover')).toBeNull()
+  })
+
   const INLINE_MARK_MATRIX = ['strike', 'bold', 'italic', 'code', 'highlight', 'underline', 'link'] as const
 
   it.each(INLINE_MARK_MATRIX)(
     'supports %s before typing in a legacy empty document, including undo and redo',
     async (mark) => {
       const editor = await mountEditor()
-      act(() => {
-        if (mark === 'code') {
-          // Inline code is a menu-only action in the creation toolbar.
-          editor.chain().focus().toggleCode().run()
-        } else if (mark === 'underline') {
-          editor.chain().focus().toggleUnderline().run()
-        } else {
-          container!.querySelector<HTMLButtonElement>(`[data-rich-text-action="${mark}"]`)!.click()
-        }
-      })
+      if (mark === 'underline') {
+        act(() => { editor.chain().focus().toggleUnderline().run() })
+      } else {
+        await act(async () => { container!.querySelector<HTMLButtonElement>('[data-overflow-trigger]')!.click() })
+        await act(async () => { document.querySelector<HTMLElement>(`[data-menu-item="${mark}"]`)!.click() })
+      }
 
       // Exercise StarterKit's Mod-z key binding. A stored mark alone adds no undo step.
       const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform)

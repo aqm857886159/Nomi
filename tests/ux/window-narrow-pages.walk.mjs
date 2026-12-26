@@ -5,10 +5,10 @@
 // 写完去生成页让 Nomi 起草三镜、摆上付费确认卡（本机夹具，零额度），再去预览页、把窗口调到 720 高（MacBook 常见）。
 // F2 的触发条件 = 预览页开着时窗口变矮（900 → 720）：Nomi 栏里那张付费卡的「生成」掉到窗外；直接以 720 高打开不出这个问题
 // （修前构建两条路都量过）。
-//   · board:WindowNarrow/creation.editor-grid —— 正文不被裁：编辑区宽 = 主区，正文宽 min(680, 主区) 居中，不出横向滚动。
-//   · board:WindowNarrow/creation.toolbar-overflow —— 工具条放不下的按钮从右往左收进「⋯」，撤销 / 重做钉在右端；
-//     拉宽到放得下时「⋯」消失、按钮全回来（只有「量出来放不下」一个阈值）。
-//   · board:WindowNarrow/creation.toolbar-more-menu —— 「⋯」菜单：图标 + 名字，按原分组分隔，右边对齐「⋯」；
+//   · board:WindowNarrow/creation.editor-grid —— 正文不被裁：编辑区宽 = 主区，正文宽 min(804, 主区) 居中，不出横向滚动。
+//   · board:WindowNarrow/creation.toolbar-overflow —— 格式由正文菜单、选区条和「⋯」承接，撤销、重做保持可见。
+//     拉宽和缩窄均保持格式入口，正文按工作面居中。
+//   · board:WindowNarrow/creation.toolbar-more-menu —— 「⋯」菜单：图标 + 名字，右边对齐「⋯」；
 //     点菜单里的「项目符号」真的把这一段变成列表，撤销真的撤回；Markdown 输入规则（「- 」起列表）照常。
 //   · board:WindowNarrow/preview.grid-rows —— 两条路都量：① 直接以 1100×720 打开预览页（协调 11-08 定的验收条件）；
 //     ② 预览页开着、窗口从 900 高缩到 720（调研当时的路径）。整页跟窗口一样高，Nomi 栏里付费卡的「生成」「取消」
@@ -68,12 +68,6 @@ function creationGeometry(win) {
     const section = document.querySelector(editor)
     const scroll = section?.querySelector('.workbench-editor__scroll')
     const content = section?.querySelector('.tiptap')
-    const items = [...document.querySelectorAll(`${row} [data-overflow-item]`)].map((element) => ({
-      id: element.getAttribute('data-overflow-item'),
-      hidden: element.hasAttribute('data-overflowing') || getComputedStyle(element).display === 'none',
-      label: element.querySelector('button')?.getAttribute('aria-label') ?? '',
-      box: box(element.querySelector('button')),
-    }))
     const legacyButtons = [...document.querySelectorAll(`${toolbar} [data-rich-text-action]`)].map((element) => ({ id: element.getAttribute('data-rich-text-action'), box: box(element) }))
     return {
       innerWidth, innerHeight,
@@ -82,7 +76,7 @@ function creationGeometry(win) {
       toolbar: box(document.querySelector(toolbar)),
       content: box(content),
       scroll: scroll ? { scrollWidth: scroll.scrollWidth, clientWidth: scroll.clientWidth } : null,
-      items,
+      style: box(document.querySelector(`${toolbar} [data-writing-style]`)),
       legacyButtons,
       trigger: box(document.querySelector(trigger)),
       undo: box(document.querySelector(`${toolbar} [data-rich-text-action="undo"]`)),
@@ -94,21 +88,17 @@ function creationGeometry(win) {
 }
 
 function assertCreationNarrow(g, round) {
-  // 编辑区宽 = 主区：右边不越过 Nomi 栏，正文不出横向滚动，正文宽 ≤ 680 且不越出编辑区。
+  // 编辑区宽 = 主区：右边不越过 Nomi 栏，正文不出横向滚动，正文宽 ≤ 804 且不越出编辑区。
   expect(g.section.right, `${A.grid}（${round}）：编辑区右沿不压到 Nomi 栏`).toBeLessThanOrEqual(g.agent.left + 0.5)
   expect(g.scroll.scrollWidth, `${A.grid}（${round}）：正文没有横向溢出`).toBeLessThanOrEqual(g.scroll.clientWidth + 1)
   expect(g.content.right, `${A.grid}（${round}）：正文右沿在编辑区里`).toBeLessThanOrEqual(g.section.right)
-  expect(g.content.width, `${A.grid}（${round}）：正文宽 min(680, 主区)`).toBeLessThanOrEqual(680)
+  expect(g.content.width, `${A.grid}（${round}）：正文宽 min(804, 主区)`).toBeLessThanOrEqual(804)
   expect(g.toolbar.right, `${A.grid}（${round}）：工具条右沿在编辑区里`).toBeLessThanOrEqual(g.section.right + 0.5)
-  // 收起：有项收起时「⋯」在；收起的是排在后面的那一截（从右往左）；看得见的项不压「⋯」，「⋯」不压撤销。
-  const hidden = g.items.filter((item) => item.hidden)
-  expect(hidden.length, `${A.overflow}（${round}）：1100 + 停靠 340 时有按钮收进「⋯」`).toBeGreaterThan(0)
+  expect(Math.abs(g.content.left + g.content.right - g.section.left - g.section.right), `${A.grid}（${round}）：正文居中`).toBeLessThanOrEqual(2)
   expect(g.trigger, `${A.overflow}（${round}）：「⋯」在`).not.toBeNull()
-  const firstHidden = g.items.findIndex((item) => item.hidden)
-  expect(g.items.slice(firstHidden).every((item) => item.hidden), `${A.overflow}（${round}）：从右往左收（收起的是末尾连续一截）`).toBe(true)
-  const lastVisible = g.items.filter((item) => !item.hidden).at(-1)
-  expect(lastVisible.box.right, `${A.overflow}（${round}）：最后一颗看得见的按钮不压「⋯」`).toBeLessThanOrEqual(g.trigger.left)
-  expect(g.trigger.right, `${A.overflow}（${round}）：「⋯」不压撤销`).toBeLessThanOrEqual(g.undo.left)
+  expect(g.style.right).toBeLessThanOrEqual(g.undo.left)
+  expect(g.redo.right).toBeLessThanOrEqual(g.trigger.left)
+  expect(g.trigger.right).toBeLessThanOrEqual(g.split.left)
   // 撤销 / 重做永不让：不在可收的那一排里，钉在工具条右端（右边距 12）。
   expect(g.undoInRow, `${A.overflow}（${round}）：撤销 / 重做不在可收的那一排`).toBe(false)
   expect(g.redo.right).toBeLessThanOrEqual(g.split.left)
@@ -134,21 +124,21 @@ async function creationStation(walk, win, round) {
   report.window = await walk.resizeWindow(1100, 900).then(() => ({ width: 1100, height: 900 }))
   await win.waitForTimeout(400)
   const narrow = await creationGeometry(win)
-  report.creation1100 = { section: narrow.section, agent: narrow.agent, content: narrow.content, scroll: narrow.scroll, toolbar: narrow.toolbar, undo: narrow.undo, redo: narrow.redo, trigger: narrow.trigger, visible: narrow.items.filter((item) => !item.hidden).map((item) => item.id), hidden: narrow.items.filter((item) => item.hidden).map((item) => item.id), legacyButtons: narrow.legacyButtons.map((item) => `${item.id}@${item.box?.left}-${item.box?.right}`) }
+  report.creation1100 = { section: narrow.section, agent: narrow.agent, content: narrow.content, scroll: narrow.scroll, toolbar: narrow.toolbar, undo: narrow.undo, redo: narrow.redo, trigger: narrow.trigger, style: narrow.style, legacyButtons: narrow.legacyButtons.map((item) => `${item.id}@${item.box?.left}-${item.box?.right}`) }
   await shot(walk, win, `${round}-creation-1100x900`)
   if (!AFTER) return
   assertCreationNarrow(narrow, round)
 
-  // 只有一个阈值：拉宽到放得下，常用项全部回来，低频项仍在菜单；再拉回 1100，收起的那一截和刚才一样。
   await walk.resizeWindow(1440, 900)
-  await expect.poll(async () => (await creationGeometry(win)).items.filter((item) => item.hidden).length, { message: `${A.overflow}（${round}）：1440 放得下，一颗都不收` }).toBe(0)
   await expect(win.locator(TRIGGER)).toBeVisible()
-  report.creation1440 = await creationGeometry(win).then((g) => ({ section: g.section, visible: g.items.filter((item) => !item.hidden).length }))
+  const wide = await creationGeometry(win)
+  report.creation1440 = wide
+  assertCreationNarrow(wide, round)
   await shot(walk, win, `${round}-creation-1440x900`)
   await walk.resizeWindow(1100, 900)
-  await expect.poll(async () => (await creationGeometry(win)).items.filter((item) => item.hidden).map((item) => item.id).join(','), { message: `${A.overflow}（${round}）：拉回 1100，收起的还是同一截` }).toBe(report.creation1100.hidden.join(','))
+  await expect.poll(async () => (await creationGeometry(win)).section.width).toBe(narrow.section.width)
+  assertCreationNarrow(await creationGeometry(win), round)
 
-  // 「⋯」菜单：图标 + 名字、按原分组分隔、右边对齐「⋯」。
   await clickOrFail(win.locator(TRIGGER), `${A.menu}（${round}）：点「⋯」`)
   const menu = win.locator(MENU)
   await expect(menu, `${A.menu}（${round}）：菜单打开`).toBeVisible()
@@ -162,29 +152,24 @@ async function creationStation(walk, win, round) {
     return { rows, menuRight: rect.right, menuLeft: rect.left, menuTop: rect.top, triggerRight: trigger.right, triggerBottom: trigger.bottom, triggerActive: document.querySelector(triggerSelector).getAttribute('data-active') }
   }, { menuSelector: MENU, triggerSelector: TRIGGER })
   report.menu = menuFacts
-  const hiddenItems = narrow.items.filter((item) => item.hidden)
   const itemRows = menuFacts.rows.filter((row) => row.kind === 'item')
-  expect(itemRows.map((row) => row.id), `${A.menu}（${round}）：收起项按原顺序，末尾是固定低频项`).toEqual([...hiddenItems.map((item) => item.id), 'code', 'horizontal-rule', 'table'])
-  expect(itemRows.slice(0, hiddenItems.length).map((row) => row.label), `${A.menu}（${round}）：菜单项名字 = 按钮的名字`).toEqual(hiddenItems.map((item) => item.label))
-  expect(itemRows.every((row) => row.icon), `${A.menu}（${round}）：每一项都有图标`).toBe(true)
-  const groupOf = (id) => ['bullet-list', 'ordered-list', 'task-list'].includes(id) ? 'list' : ['table', 'link'].includes(id) ? 'insert' : ['h1', 'h2', 'h3', 'blockquote', 'horizontal-rule'].includes(id) ? 'heading' : 'text'
-  const expectedSeparators = new Set(hiddenItems.map((item) => groupOf(item.id))).size
-  expect(menuFacts.rows.filter((row) => row.kind === 'separator').length, `${A.menu}（${round}）：按原分组画分隔线`).toBe(expectedSeparators)
+  expect(itemRows.map((row) => row.id), `${A.menu}（${round}）：格式都保留`).toEqual([
+    'bold', 'italic', 'strike', 'code', 'highlight', 'blockquote', 'horizontal-rule', 'bullet-list', 'ordered-list', 'task-list', 'table', 'link',
+  ])
+  expect(itemRows.every((row) => row.icon && row.label), `${A.menu}（${round}）：每一项都有图标和名称`).toBe(true)
   expect(Math.abs(menuFacts.menuRight - menuFacts.triggerRight), `${A.menu}（${round}）：菜单右边对齐「⋯」`).toBeLessThanOrEqual(1.5)
   expect(menuFacts.menuTop, `${A.menu}（${round}）：菜单在「⋯」下面`).toBeGreaterThanOrEqual(menuFacts.triggerBottom)
   expect(menuFacts.triggerActive, `${A.menu}（${round}）：开着时「⋯」是按下的样子`).toBe('true')
   await shot(walk, win, `${round}-creation-menu`)
 
   // 菜单里的「项目符号」真的起列表，撤销（钉在右端的那颗）真的撤回。
-  if (hiddenItems.some((item) => item.id === 'bullet-list')) {
+  {
     await clickOrFail(menu.locator('[data-menu-item="bullet-list"]'), `${A.menu}（${round}）：点「项目符号」`)
     await expect(win.locator(`${EDITOR_TEXT} ul`), `${A.menu}（${round}）：光标所在段变成列表`).toHaveCount(1)
     const listProof = await proveProbe(win.locator(`${EDITOR_TEXT} ul`), `${A.menu}（${round}）：菜单里点「项目符号」起了列表`)
     await expect(menu, `${A.menu}（${round}）：选完菜单关上`).toBeHidden()
     await clickOrFail(win.locator(`${TOOLBAR} [data-rich-text-action="undo"]`), `${A.overflow}（${round}）：点撤销`)
     await expectAbsent(win.locator(`${EDITOR_TEXT} ul`), { provenBy: listProof, message: `${A.overflow}（${round}）：撤销撤回了列表` })
-  } else {
-    await win.keyboard.press('Escape')
   }
   // 收起不影响 Markdown 输入规则：新起一段打「- 」照样起列表。
   await win.locator(EDITOR_TEXT).click()

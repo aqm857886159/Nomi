@@ -10,8 +10,9 @@ import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
-import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiOverflowRowItem } from '../../design'
-import { toMenuItem } from './editorToolbarMenuItem'
+import { TooltipProvider } from '../../design'
+import { WritingFormats, OutlineNavigation } from './WritingTools'
+import { useWritingOutline, type WritingOutline } from './useWritingOutline'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { takeTypewriterBaseline, typewriterStart } from '../onboarding/journeyTypewriter'
@@ -20,8 +21,6 @@ import { normalizeWorkbenchContentJson } from '../../../electron/shared/document
 import type { WorkbenchDocument } from '../workbenchTypes'
 import { useTransientScrollingClass } from './useTransientScrollingClass'
 import { useNomiRichTextEditor, useEditorValue, isEditorReady, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
-import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
-import { RichTextActionButton } from '../common/RichTextActionButton'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import {
   assertDocumentWritePreconditions,
@@ -32,54 +31,35 @@ import {
 import { documentSessionState, overrideDocumentSessionPort, type DocumentSessionPort } from '../project/documentSessionPort'
 import { sameDocumentContent } from './sameDocumentContent'
 
-// 工具栏分组：格式按语义分 4 簇（文字 / 标题段落 / 列表 / 插入）靠左，历史（撤销/重做）推到右端。
-// 之前用一个 flex-1 spacer 把 9 个按钮全挤到左侧、右边 ~570px 浪费 —— 这里按语义两端锚定。
-// 5 簇封顶（§1.5 硬规则），每个簇都是往已有语义里补成员，不新增平铺簇。
-// 窄时（2026-11-07 窄窗拍板 WindowNarrow / creation.toolbar-overflow）：格式簇放不下的按钮从右往左收进「⋯」，
-// 只按「量出来放不下」收，不按窗口宽写断点；撤销 / 重做不在可收的那一排里，永远钉在右端。
 /** 离开一篇时留下的撤销记录，回来接着用（怎么认、什么时候放掉见 NomiEditorOwner.leftUndo）。 */
 const leftUndo = new WeakMap<object, EditorState>()
 
-const TOOLBAR_LEFT_GROUPS: readonly (readonly string[])[] = [
-  ['bold', 'italic', 'strike', 'highlight'],
-  ['h1', 'h2', 'h3', 'blockquote'],
-  ['bullet-list', 'ordered-list', 'task-list'],
-  ['link'],
-]
-const TOOLBAR_MENU_ONLY = ['code', 'horizontal-rule', 'table'] as const
-const TOOLBAR_RIGHT_GROUP: readonly string[] = ['undo', 'redo']
-const TOOLBAR_BUTTON_CLASS = 'workbench-editor-toolbar__button h-[30px] w-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2'
+// 只需知道有没有正文。取整篇文字留给真正点击「拆整篇」的时候。
+function hasDraftText(editor: Editor | null): boolean {
+  if (!isEditorReady(editor)) return false
+  const doc = editor.state.doc
+  for (let index = 0; index < doc.childCount; index++) {
+    if (/\S/.test(doc.child(index).textContent)) return true
+  }
+  return false
+}
 
 function ToolbarDivider(): JSX.Element {
   return <div className="w-px h-[18px] bg-workbench-border mx-1 shrink-0" aria-hidden="true" />
 }
 
-function toOverflowItem(action: RichTextAction): NomiOverflowRowItem {
-  return {
-    id: action.id,
-    node: <RichTextActionButton action={action} className={TOOLBAR_BUTTON_CLASS} />,
-    menuItem: toMenuItem(action),
-  }
-}
-
-function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
+function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher }: {
   editor: Editor | null
+  outline: WritingOutline
   storyboardPlannerLauncher: ((text: string) => void) | null
 }): JSX.Element {
   const { t } = useTranslation()
-  const hasText = useEditorValue(editor, (current) => Boolean(current?.getText().trim()))
-  const actions = useRichTextActions(editor)
-  const byId = new Map(actions.map((action) => [action.id, action]))
-  const pick = (ids: readonly string[]) => ids.map((id) => byId.get(id)).filter((a): a is RichTextAction => Boolean(a))
-  const leftGroups: NomiOverflowRowGroup[] = TOOLBAR_LEFT_GROUPS
-    .map((ids) => ({ id: ids[0] ?? '', items: pick(ids).map(toOverflowItem) }))
-    .filter((group) => group.items.length > 0)
-  const rightGroup = pick(TOOLBAR_RIGHT_GROUP)
+  const hasText = useEditorValue(editor, hasDraftText)
   return (
     <div
       className={cn(
         'workbench-editor-toolbar',
-        'flex min-w-0 items-center gap-1',
+        'flex min-w-0 items-center gap-1 [@container_(max-width:360px)]:gap-0 [@container_(max-width:360px)]:px-1',
         workspacePanelHeader,
       )}
       aria-label={t('creationAi.editor.toolbarAria')}
@@ -88,26 +68,19 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
       <CreationDocumentSwitcher />
       {editor ? <ToolbarDivider /> : null}
       <TooltipProvider delayDuration={250} disableHoverableContent>
-        <NomiOverflowRow
-          groups={leftGroups}
-          overflowItems={pick(TOOLBAR_MENU_ONLY).map(toMenuItem)}
-          overflowLabel={t('creationAi.editor.moreTools')}
-          overflowButtonClassName={TOOLBAR_BUTTON_CLASS}
-        />
-        {rightGroup.map((action) => (
-          <RichTextActionButton key={action.id} action={action} className={TOOLBAR_BUTTON_CLASS} />
-        ))}
+        {editor ? <WritingFormats editor={editor} outline={outline} /> : null}
         <WorkbenchButton
           size="sm"
           variant="accent"
-          className="shrink-0"
+          className="shrink-0 [@container_(max-width:540px)]:px-2"
+          aria-label={t('creationAi.editor.splitDocument')}
           data-document-storyboard
           title={t('creationAi.editor.splitDocumentTitle')}
           disabled={!storyboardPlannerLauncher || !hasText}
           onClick={() => { if (editor) storyboardPlannerLauncher?.(editor.getText().trim()) }}
         >
           <IconLayoutRows aria-hidden="true" />
-          {t('creationAi.editor.splitDocument')}
+          <span className="[@container_(max-width:540px)]:hidden">{t('creationAi.editor.splitDocument')}</span>
         </WorkbenchButton>
       </TooltipProvider>
     </div>
@@ -170,7 +143,7 @@ function isScrollbarHit(host: HTMLDivElement, clientX: number, clientY: number):
   )
 }
 
-export default function WorkbenchEditor(): JSX.Element {
+export default function WorkbenchEditor({ assistantOpen = false }: { assistantOpen?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const storyboardPlannerLauncher = useWorkbenchStore((state) => state.storyboardPlannerLauncher)
   const [selectionState, setSelectionState] = React.useState({ text: '', version: 0 })
@@ -201,6 +174,7 @@ export default function WorkbenchEditor(): JSX.Element {
     sanitizePaste: true,
     persistentSelection: true,
   })
+  const outline = useWritingOutline(editor, scrollRef, assistantOpen)
   const isDocumentEmpty = useEditorValue(editor, isBlankCreationDoc)
   const pointerGestureOriginRef = React.useRef<'inside' | 'scrollbar' | 'gutter' | null>(null)
 
@@ -336,6 +310,7 @@ export default function WorkbenchEditor(): JSX.Element {
     <section
       className={cn(
         'workbench-editor',
+        '[container-type:inline-size]',
         'relative w-full h-full min-w-0 min-h-0',
         // 列模板必须写：不写就是隐式 auto 列，宽度被工具条一整排按钮的 min-content 撑开，
         // 主区一窄正文和工具条一起被裁（2026-11-07 窄窗拍板 F1 / creation.editor-grid）。
@@ -347,7 +322,8 @@ export default function WorkbenchEditor(): JSX.Element {
       onKeyDown={(event) => event.stopPropagation()}
       onKeyUp={(event) => event.stopPropagation()}
     >
-      <WorkbenchEditorToolbar editor={editor} storyboardPlannerLauncher={storyboardPlannerLauncher} />
+      <WorkbenchEditorToolbar editor={editor} outline={outline} storyboardPlannerLauncher={storyboardPlannerLauncher} />
+      {outline.expanded && <OutlineNavigation outline={outline} />}
       <SelectionGeneratePopover
         editor={editor}
         selectedText={selectionState.text}
@@ -362,6 +338,8 @@ export default function WorkbenchEditor(): JSX.Element {
         ref={scrollRef}
         className={cn(
           'workbench-editor__scroll',
+          '[container-type:size] [scrollbar-gutter:stable_both-edges]',
+          '[&_.workbench-editor__content]:!max-w-[804px] [&_.tiptap]:!pb-[50cqh]',
           'group/writing [&_.tiptap>p:only-child]:[anchor-name:--writing-line]',
           'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}

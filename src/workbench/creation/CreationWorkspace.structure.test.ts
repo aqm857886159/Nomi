@@ -8,7 +8,7 @@ const read = (file: string): string => stripComments(readFileSync(resolve(proces
 describe('Creation workspace script entry', () => {
   it('keeps the script editor as the creation source of truth', () => {
     const source = read('src/workbench/creation/CreationWorkspace.tsx')
-    expect(source).toContain('<WorkbenchEditor />')
+    expect(source).toContain('<WorkbenchEditor assistantOpen={Boolean(agentDockRef && !aiCollapsed)} />')
     expect(source).not.toContain('StoryboardPlanCard')
     expect(source).toContain('data-creation-surface="source"')
     expect(source).not.toContain('setWorkspaceMode(\'storyboard\')')

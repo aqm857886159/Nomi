@@ -382,12 +382,12 @@
   {
    "id": "creation.editor-grid",
    "artboard": "F1-creation-1100",
-   "label": "编辑区列宽 = 主区（补列模板 minmax(0,1fr)），正文 min(680, 主区) 居中",
+   "label": "编辑区列宽 = 主区（补列模板 minmax(0,1fr)），正文在可用区居中，文字列至多 740px，左右各留 32px",
    "change": "changed",
    "states": [
     "narrow"
    ],
-   "component": "src/workbench/creation/WorkbenchEditor.tsx:203-240；workbench.css:56-69",
+   "component": "src/workbench/creation/WorkbenchEditor.tsx 正文滚动区与居中列",
    "anchor": "未定",
    "status": "implemented",
    "owner": "I-window-narrow-pages",
@@ -397,13 +397,13 @@
   {
    "id": "creation.toolbar-overflow",
    "artboard": "N4-creation",
-   "label": "格式按钮从右往左逐个进「⋯」。撤销、重做和带分镜图标的「拆整篇 / Split draft into shots」固定右端",
+   "label": "保留正文菜单，三标题时窄窗收起大纲。撤销、重做、更多和拆整篇固定右端，窄时保留图标和可访问名",
    "change": "added",
    "states": [
     "narrow",
     "zh-en"
    ],
-   "component": "WorkbenchEditor.tsx 工具条 + ResizeObserver",
+   "component": "WorkbenchEditor.tsx、WritingTools.tsx 与 useWritingOutline.ts",
    "anchor": "未定",
    "status": "implemented",
    "owner": "I-window-narrow-pages",
@@ -413,7 +413,7 @@
   {
    "id": "creation.toolbar-more-menu",
    "artboard": "N4-creation-menu",
-   "label": "「⋯」菜单：图标 + 名字，按原分组分隔，右对齐「⋯」",
+   "label": "「⋯」菜单：图标 + 名字，保留全部十二个非标题格式，右对齐「⋯」",
    "change": "added",
    "states": [
     "narrow",

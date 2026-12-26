@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
+import { SelectionFormats } from './WritingTools'
 import { WorkbenchButton } from '../../design/actions'
 import { NomiLogoMark } from '../../design/identity'
 import { TEXT_ACTION_INTENT_PROPS } from '../api/textActionIntent'
@@ -75,12 +76,26 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   const selectionRight = Math.max(start.right, end.right)
   const selectionTop = Math.min(start.top, end.top)
   const selectionBottom = Math.max(start.bottom, end.bottom)
-  const preferredLeft = selectionLeft + (selectionRight - selectionLeft) / 2 - rootRect.left - width / 2
-  const left = Math.max(12, Math.min(preferredLeft, Math.max(12, rootRect.width - width - 12)))
   const scroll = root.querySelector('.workbench-editor__scroll')
   if (!scroll) return null
   const viewport = scroll.getBoundingClientRect()
   if (selectionBottom <= viewport.top || selectionTop >= viewport.bottom) return null
+  // 折行时两个光标端点不代表选中文字的左右边界。仅量屏内选区，跨屏时用正文列中心。
+  let center = (selectionLeft + selectionRight) / 2
+  if (start.bottom <= end.top) {
+    center = rootRect.left + rootRect.width / 2
+    if (selectionTop >= viewport.top && selectionBottom <= viewport.bottom) {
+      const first = editor.view.domAtPos(from)
+      const last = editor.view.domAtPos(to)
+      const range = editor.view.dom.ownerDocument.createRange()
+      range.setStart(first.node, first.offset)
+      range.setEnd(last.node, last.offset)
+      const bounds = range.getBoundingClientRect?.()
+      if (bounds?.width) center = bounds.left + bounds.width / 2
+    }
+  }
+  const preferredLeft = center - rootRect.left - width / 2
+  const left = Math.max(12, Math.min(preferredLeft, Math.max(12, rootRect.width - width - 12)))
   const above = nearestClearTop(contentBlock(editor, from), selectionTop, viewport.top + 8, height, 'top')
   // 释放底行后可用的是编辑器底边。比较浮条靠近选区一侧的距离，同距仍优先上方。
   const below = nearestClearTop(contentBlock(editor, to), selectionBottom, rootRect.bottom - 8, height, 'bottom')
@@ -107,10 +122,11 @@ export default function SelectionGeneratePopover({
   const addGenerationNode = useGenerationCanvasStore((state) => state.addNode)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
 
+  const composing = React.useRef(false)
   const dragging = React.useRef(false)
   const dockHeight = React.useRef(0)
   const updatePosition = React.useCallback(() => {
-    if (!editor || editor.isDestroyed || !normalizedText || dragging.current || hidden) {
+    if (!editor || editor.isDestroyed || !normalizedText || dragging.current || composing.current || editor.view.composing || hidden) {
       setPosition(null)
       return
     }
@@ -128,10 +144,24 @@ export default function SelectionGeneratePopover({
       dragging.current = false
       updatePosition()
     }
+    let frame = 0
+    const suspend = () => {
+      composing.current = true
+      setPosition(null)
+    }
+    const resume = () => {
+      composing.current = false
+      frame = requestAnimationFrame(updatePosition)
+    }
+    dom.addEventListener('compositionstart', suspend)
+    dom.addEventListener('compositionend', resume)
     dom.addEventListener('pointerdown', start)
     window.addEventListener('pointerup', finish)
     window.addEventListener('pointercancel', finish)
     return () => {
+      cancelAnimationFrame(frame)
+      dom.removeEventListener('compositionstart', suspend)
+      dom.removeEventListener('compositionend', resume)
       dom.removeEventListener('pointerdown', start)
       window.removeEventListener('pointerup', finish)
       window.removeEventListener('pointercancel', finish)
@@ -227,8 +257,10 @@ export default function SelectionGeneratePopover({
       data-placement={position.placement}
       style={position.placement === 'dock' ? undefined : { left: position.left, top: position.top }}
     >
+      <SelectionFormats editor={editor} />
+      <div aria-hidden className="workbench-selection-popover__divider self-stretch w-px mx-[2px] my-[3px] bg-workbench-border-soft" />
       <div
-        className={cn('workbench-selection-popover__ai-group', 'inline-flex items-center gap-[3px] shrink-0')}
+        className={cn('workbench-selection-popover__ai-group', 'inline-flex items-center gap-[3px] flex-wrap')}
         data-selection-cluster="beside-ai-edit"
       >
         {onAiEdit ? (
@@ -238,9 +270,9 @@ export default function SelectionGeneratePopover({
               'workbench-selection-popover__tool workbench-selection-popover__tool--ai',
               'h-[30px] inline-flex items-center justify-center gap-1 px-2',
               'border border-workbench-border-soft rounded-workbench-control',
-              'bg-transparent text-body-sm font-medium text-workbench-accent',
+              'bg-transparent text-body-sm font-medium text-workbench-ink',
               'cursor-pointer whitespace-nowrap',
-              'hover:border-nomi-ink-30 hover:bg-workbench-accent-soft',
+              'hover:border-nomi-ink-30 hover:bg-workbench-hover',
             )}
             {...TEXT_ACTION_INTENT_PROPS}
             onMouseDown={(event) => event.preventDefault()}
@@ -259,7 +291,7 @@ export default function SelectionGeneratePopover({
         )}
       />
       <div
-        className={cn('workbench-selection-popover__generate-group', 'inline-flex items-center gap-[3px] shrink-0')}
+        className={cn('workbench-selection-popover__generate-group', 'inline-flex items-center gap-[3px] flex-wrap')}
         aria-label={t('creationAi.selection.generate')}
         data-selection-cluster="generate"
       >

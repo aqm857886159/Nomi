@@ -1,10 +1,9 @@
 import type { StoryboardShotTableProps as Props } from './storyboardShotTableTypes'
 import { resolveStoryboardOverride } from './exec/storyboardOverrideActions'
 import React, { type JSX } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { defaultRangeExtractor, measureElement, observeElementRect, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { observeBottomDockClearance } from '../../generation/workspaceBottomDocks'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
 import { storyboardProfileForKey } from '../../generationCanvas/agent/storyboardProfiles'
@@ -148,7 +147,7 @@ function ShotRowWithMention({
   )
 }
 
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
   const shotModelOptions = React.useMemo(() => [...imageModelOptions, ...videoModelOptions], [imageModelOptions, videoModelOptions])
   const [dragIndex, setDragIndex] = React.useState<number | null>(null)
@@ -344,8 +343,13 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     // Reveal the range endpoint or toggled shot, never another member of the selection.
     const key = selectionTarget.current
     const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
-    return observeBottomDockClearance(scroll, row ?? null)
-  }, [itemElementOf, scrollRef, selectedShotIds, toolbarVisible])
+    if (!row) return
+    // 新行出现时仅补足当前镜被挤出的部分。之后手动滚动不跟随选中行。
+    const viewport = scroll.getBoundingClientRect()
+    const bounds = row.getBoundingClientRect()
+    const overflow = Math.min(bounds.bottom - viewport.bottom, bounds.top - viewport.top)
+    if (overflow > 0) scroll.scrollTop += Math.ceil(overflow)
+  }, [itemElementOf, scrollRef, selectedShotIds, selectionHost, toolbarVisible])
   const selectKeyOf = (shot: StoryboardRowRuntime['shot']): string => shot.shotId ?? `index:${shot.index}`
   const onSelectShot = (position: number, event: React.MouseEvent): void => {
     selectionTarget.current = shotKeyOf(rows[position].shot)
@@ -564,6 +568,15 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     )
   }
 
+  const toolbar = toolbarVisible ? (
+    <StoryboardSelectionToolbar
+      selectedCount={selectedRows.length}
+      onDelete={() => { void deleteSelected() }}
+      onClear={() => setSelectedShotIds(new Set())}
+      onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}
+    />
+  ) : null
+
   return (
     // 外层不裁切：多选浮条是 `sticky`，它的「粘住」只认**最近的滚动祖先**——放在 `overflow-hidden` 的框里，
     // 那个框就成了它的滚动祖先（却永远不滚），浮条于是不跟屏、只在滚到最底时才出现。
@@ -610,14 +623,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       </StoryboardPromptHistoryContext.Provider>
       </StoryboardRowDensityContext.Provider>
     </div>
-    {toolbarVisible ? (
-        <StoryboardSelectionToolbar
-          selectedCount={selectedRows.length}
-          onDelete={() => { void deleteSelected() }}
-          onClear={() => setSelectedShotIds(new Set())}
-          onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}
-        />
-      ) : null}
+    {selectionHost ? createPortal(toolbar, selectionHost) : toolbar}
     </div>
   )
 }

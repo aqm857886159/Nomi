@@ -38,7 +38,7 @@ for (const locale of ['zh-CN', 'en']) {
     const scroll = win.locator('[data-storyboard-editor]:visible [data-storyboard-scroll]')
     const row = scroll.locator(`[data-storyboard-row="${shots.length}"]`)
     const model = row.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
-    const toolbar = scroll.locator('[data-storyboard-selection-toolbar]')
+    const toolbar = win.locator('[data-storyboard-editor]:visible [data-storyboard-selection-toolbar]')
     const toEnd = () => scroll.evaluate(el => { el.scrollTop = el.scrollHeight })
     const capture = phase => screenshotSettled(win, { path: path.join(output, `${locale}-${phase}.png`) })
 
@@ -69,6 +69,20 @@ for (const locale of ['zh-CN', 'en']) {
     expect(last.y + last.height).toBeLessThan(dock.y)
     await expectHittable(model, 'Last shot at maximum scroll')
     await capture('end')
+
+    // Keep the selection alive while other model controls pass through the viewport.
+    for (const index of [1, Math.ceil(shots.length / 2), shots.length]) {
+      await scroll.evaluate((el, fraction) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * fraction }, (index - 1) / (shots.length - 1))
+      const target = scroll.locator(`[data-storyboard-row="${index}"]`)
+      const trigger = target.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
+      await expect(trigger).toBeVisible()
+      await trigger.scrollIntoViewIfNeeded()
+      await expectHittable(trigger, `Model for shot ${index}`)
+      const visible = await scroll.boundingBox()
+      const actions = await toolbar.boundingBox()
+      expect(visible.y + visible.height).toBeLessThanOrEqual(actions.y)
+      await expectHittable(toolbar, `Actions at shot ${index}`)
+    }
   } finally {
     await smoke.close()
   }

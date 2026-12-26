@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
  * 这一族 bug 的特点：DOM 在、`toBeVisible` 绿、`getBoundingClientRect` 报完整尺寸（裁切不改 rect）、
  * Playwright 的 click 还会自己滚——只有真人看不见、点不到。所以真判据是走查里的 elementFromPoint
  * （`tests/ux/storyboard-table-structure.walk.mjs`）；这里钉的是**根因的形状**：
- *   ① 多选浮条不在 `overflow-hidden` 的行区里（sticky 只认最近的滚动祖先）；
+ *   ① 多选浮条不在 `overflow-hidden` 的行区里或滚动区里；
  *   ② 表里每一个弹出层都走 `AnchoredPopover`（Portal 到 body），没有第二套原地 `absolute` 弹层。
  */
 
@@ -42,7 +42,7 @@ function divBody(source: string, openIndex: number): string {
 describe('多选浮条：不能放在会裁切的行区里', () => {
   const table = stripComments(read(`${STORYBOARD_DIR}/StoryboardShotTable.tsx`))
 
-  it('行区（overflow-hidden）里没有浮条；浮条与行区同级、坐在分镜页的滚动区里', () => {
+  it('行区（overflow-hidden）里没有浮条；由页面提供独立行', () => {
     const marker = 'data-storyboard-rows="true"'
     const rowsMarkerAt = table.indexOf(marker)
     expect(rowsMarkerAt).toBeGreaterThan(0)
@@ -53,8 +53,14 @@ describe('多选浮条：不能放在会裁切的行区里', () => {
     expect(table).toContain('<StoryboardSelectionToolbar')
   })
 
-  it('浮条本身仍是 sticky（跟屏）——它的「粘住」就是靠不在 overflow-hidden 里才成立的', () => {
-    expect(read(`${STORYBOARD_DIR}/StoryboardSelectionToolbar.tsx`)).toContain('sticky bottom-2')
+  it('selection space: 分镜操作独立占位，滚动邻行不被遮住', () => {
+    const editor = read(`${STORYBOARD_DIR}/StoryboardPlanEditor.tsx`)
+    const scroll = divBody(editor, editor.lastIndexOf('<div', editor.indexOf('data-storyboard-scroll')))
+    expect(scroll).toContain('<StoryboardShotTable')
+    expect(scroll).not.toContain('data-storyboard-selection-host')
+    expect(editor).toContain('data-storyboard-selection-host')
+    expect(table).toContain('createPortal(toolbar, selectionHost)')
+    expect(read(`${STORYBOARD_DIR}/StoryboardSelectionToolbar.tsx`)).not.toContain('sticky')
   })
 })
 

@@ -43,7 +43,7 @@ async function liveJourney(page, record) {
     await page.evaluate(() => { window.__popoverSettle = undefined })
   }
 
-  // ① 选中后，浮条提供 AI 编辑、拆成镜头、生成图、生成视频。格式按钮留在文稿工具栏。
+  // ① 选中后，浮条提供 AI 编辑、拆成镜头、生成图、生成视频。同一条上可改格式。
   await selectParagraph()
   const popover = page.locator('.workbench-selection-popover')
   await pwExpect(popover.locator('.workbench-selection-popover__tool--ai')).toBeVisible()
@@ -51,10 +51,8 @@ async function liveJourney(page, record) {
   await pwExpect(popover.locator('button[data-selection-action="storyboard"]')).toBeVisible()
   await pwExpect(popover.locator('button[data-selection-action="image"]')).toBeVisible()
   await pwExpect(popover.locator('button[data-selection-action="video"]')).toBeVisible()
-  await expectAbsent(popover.locator('[data-rich-text-action]'), {
-    provenBy: await proveProbe(popover.locator('[data-selection-action]'), '选区浮层已有创作操作'),
-    message: '选区浮层不放富文本格式操作',
-  })
+  await pwExpect(popover.locator('[data-rich-text-action]')).toHaveCount(5)
+  await pwExpect(popover.locator('[data-writing-style]')).toBeVisible()
   await shot('live-01-selected')
 
   // ② 点 AI 编辑 → 输入框 + 常用改法 + 用户已有的写作 Skill。
@@ -171,6 +169,10 @@ async function expectSelectionBarState(page, state, record) {
     const slot = (node) => {
       if (node.classList.contains('workbench-selection-popover__divider')) return 'divider'
       const cluster = node.getAttribute('data-selection-cluster')
+      if (cluster === 'format') {
+        const formats = [...node.querySelectorAll('button')].map(button => button.getAttribute('data-rich-text-action') ?? 'style')
+        return `format[${formats.join(',')}]`
+      }
       if (!cluster) return node.className
       const items = [...node.children].map((child) => (
         child.classList.contains('workbench-selection-popover__tool--ai') ? 'ai-edit' : child.getAttribute('data-selection-action') ?? '?'
@@ -193,7 +195,7 @@ async function expectSelectionBarState(page, state, record) {
   }
   const scene = state.id.includes('no-ai-edit') ? 'no-ai-edit' : state.id.includes('unavailable') ? 'unavailable' : 'ready'
   const besideAi = scene === 'no-ai-edit' ? 'beside-ai-edit[storyboard]' : 'beside-ai-edit[ai-edit,storyboard]'
-  const expected = [besideAi, 'divider', 'generate[image,video]']
+  const expected = ['format[bold,italic,strike,highlight,style,link]', 'divider', besideAi, 'divider', 'generate[image,video]']
   // board:SelectionStoryboard/bar.shell board:SelectionStoryboard/bar.storyboard-beside-ai-edit board:SelectionStoryboard/bar.generate-pair
   expect(record, JSON.stringify(layout.slots) === JSON.stringify(expected), `${state.id} 浮条从左到右应是 ${expected.join(' | ')}，实际 ${layout.slots.join(' | ')}`)
   // board:SelectionStoryboard/bar.storyboard-icon

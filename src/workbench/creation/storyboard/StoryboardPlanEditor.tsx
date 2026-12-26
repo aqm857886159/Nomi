@@ -119,6 +119,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const deletedPlanUndoRef = React.useRef<(StoryboardDeletion & { projectId: typeof projectId; documentId: string; designId: string }) | null>(null)
   const { editorRef, lastEditorFocusRef, onFocusCapture, captureDeletedFocus } = useStoryboardDeletionFocus(plan)
   // 分镜页的滚动区：镜头表按它的视口只挂看得见的行（StoryboardShotTable 窗口化）。
+  const [selectionHost, setSelectionHost] = React.useState<HTMLDivElement | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const appendRevealRef = React.useRef<(shotId: string) => void>(null)
   const currentTargetRef = React.useRef({ projectId, activeDocumentId, designId, plan })
@@ -578,11 +579,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onPlayGroup={onStartPlayback}
               filterAnchorId={filterAnchorId}
               scrollRef={scrollRef}
+              selectionHost={selectionHost}
             />
           </div>
         </section>
       </div>
 
+      <div ref={setSelectionHost} data-storyboard-selection-host className="min-w-0" />
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}

@@ -62,7 +62,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
         ref={triggerRef}
         type="button"
         className={cn(
-          'inline-flex h-7 min-w-0 max-w-[220px] shrink-0 items-center gap-1.5 rounded-nomi-sm px-2',
+          'inline-flex h-7 min-w-[58px] max-w-[220px] shrink [@container_(max-width:360px)]:min-w-[32px] [@container_(max-width:360px)]:gap-0 [@container_(max-width:360px)]:px-1 items-center gap-1.5 rounded-nomi-sm px-2',
           'bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05',
         )}
         aria-label={t('appShell.docSwitcher.aria', { title })}
@@ -78,7 +78,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
       >
         <IconFileText size={15} stroke={1.7} className="shrink-0 text-nomi-ink-60" />
         <span className="min-w-0 truncate">{title}</span>
-        <IconChevronDown size={14} stroke={1.8} className="shrink-0 text-nomi-ink-40" />
+        <IconChevronDown size={14} stroke={1.8} className="shrink-0 text-nomi-ink-40 [@container_(max-width:360px)]:hidden" />
       </button>
       <WorkbenchMenu open={open} onOpenChange={setOpen} anchorRect={rect} items={items} className="max-w-[260px]" ariaLabel={t('appShell.docSwitcher.aria', { title })} />
     </>
