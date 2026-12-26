@@ -33,26 +33,6 @@ vulnerability.ignore = true
 effectiveUntil = 2027-01-25
 reason = "帮助文档站构建时用，不进安装包；补丁版或大版本另开单升"
 
-[[IgnoredVulns]]
-id = "GHSA-22jm-h49p-29qw"
-effectiveUntil = 2027-01-25
-reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-46jr-4wx8-v453"
-effectiveUntil = 2027-01-25
-reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-6qxp-vccf-f47h"
-effectiveUntil = 2027-01-25
-reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-f897-62hf-6gxq"
-effectiveUntil = 2027-01-25
-reason = "@modelcontextprotocol/sdk@1.29.0：随产品发布；Pi/Google GenAI 传递带进来，1.x 内有修复版，重锁即可升（本单范围外，单开）"
-
 [[PackageOverrides]]
 name = "brace-expansion"
 version = "1.1.14"
@@ -60,56 +40,6 @@ ecosystem = "npm"
 vulnerability.ignore = true
 effectiveUntil = 2027-01-25
 reason = "构建和测试时用，不进安装包；补丁版另开单升"
-
-[[IgnoredVulns]]
-id = "GHSA-4c8g-83qw-93j6"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-7p8r-x3mc-p8w7"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-f65p-4m7j-42xc"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-fph4-wmhf-6fwf"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-jqff-g426-hqxp"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-qw65-cvwx-89v3"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-v2hh-gcrm-f6hx"
-effectiveUntil = 2027-01-25
-reason = "fast-uri@3.1.2：随产品发布；传递依赖，3.x 内有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-2883-xcg3-v3hh"
-effectiveUntil = 2027-01-25
-reason = "js-yaml@4.1.1：随产品发布；直依赖钉在 4.1.1，4.3.x 有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-52cp-r559-cp3m"
-effectiveUntil = 2027-01-25
-reason = "js-yaml@4.1.1：随产品发布；直依赖钉在 4.1.1，4.3.x 有修复版（本单范围外，单开）"
-
-[[IgnoredVulns]]
-id = "GHSA-5p4m-2wfm-xmqj"
-effectiveUntil = 2027-01-25
-reason = "js-yaml@4.1.1：随产品发布；直依赖钉在 4.1.1，4.3.x 有修复版（本单范围外，单开）"
 
 [[IgnoredVulns]]
 id = "GHSA-wp8c-jm64-5g84"

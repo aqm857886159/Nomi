@@ -298,7 +298,7 @@
     "fflate": "0.8.4",
     "ffmpeg-static": "5.3.0",
     "hono": "4.12.26",
-    "js-yaml": "4.1.1",
+    "js-yaml": "4.3.3",
     "lru-cache": "11.6.0",
     "mammoth": "^1.13.1",
     "marked": "18.4.2",
