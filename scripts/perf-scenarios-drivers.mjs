@@ -57,6 +57,8 @@ export const METRICS = Object.freeze([
   'perGateCatalogReadMs',
   'gatePassMs',
   'catalogRebuildMs',
+  'sendMs',
+  'diskGrowthMiB',
 ])
 
 // ── 量具适配：登记表的 script 只能是这里列出的现有量具（新量具要先在这里写读结果的适配）──────────────────────

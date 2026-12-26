@@ -763,6 +763,10 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const sides = [...sideStats(down), ...sideStats(up)]
       check(`${BOARD.yield} E12 来回拖窗：同一宽度两个方向结果一致`, mismatched.length === 0 && down.get(700) != null, `不一致 ${mismatched.slice(0, 6).join(',')}`)
       check(`${BOARD.yield} E12 来回拖窗：900 两边各自窗口越窄步数只增不减、每个阈值只翻一次`, sides.every((side) => side.monotonic && side.flips === side.distinct - 1) && new Set(down.values()).size > 1, `往窄拖 ${transitions(down)} / 往宽拖 ${transitions(up)}`)
+      // 加「去剪映」之前量到的：导出收成图标最早发生在这个宽。往后加东西不许让创作者更早看不到字。
+      const iconFrom = Math.max(...[...down].filter(([, step]) => Number(step) >= 1).map(([width]) => width))
+      const iconLimit = locale === 'zh-CN' ? 1224 : 1332
+      check(`${BOARD.export} E12 导出收成图标的窗口宽不晚于 ${iconLimit}`, iconFrom <= iconLimit, `实际从 ${iconFrom} 收成图标`)
     }
     if (seededNodes != null) await win.evaluate((keep) => {
       const store = window.__nomiCanvasStore

@@ -1,0 +1,48 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "8366fafa8f",
+  "head": "8366fafa8fb46a3651d9156770728cf781c0957d",
+  "dirty": false,
+  "sourceTree": "a582058dfb9c5acaa847e968df42e6f490a1f9fa",
+  "date": "2026-12-22",
+  "runs": 5,
+  "results": [
+    {
+      "id": "jianying-send-30-clips",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "sendMs": {
+          "runs": 5,
+          "median": 450,
+          "p95": 460
+        },
+        "diskGrowthMiB": {
+          "runs": 5,
+          "median": 0,
+          "p95": 8.6
+        }
+      },
+      "samples": {
+        "sendMs": [
+          450,
+          410,
+          400,
+          460,
+          460
+        ],
+        "diskGrowthMiB": [
+          10,
+          0,
+          0,
+          3,
+          0
+        ]
+      },
+      "budget": 3000,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

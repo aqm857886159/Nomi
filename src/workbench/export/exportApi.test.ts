@@ -4,6 +4,12 @@ import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportTimelineToMp4Options } from './exportApi'
 import { TimelineMediaError } from './timelineMedia'
 import i18n from '../../i18n'
+import { buildRenderManifestRequest } from './renderManifest'
+
+vi.mock('./renderManifest', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./renderManifest')>()
+  return { ...real, buildRenderManifestRequest: vi.fn(real.buildRenderManifestRequest) }
+})
 
 const film = { absolutePath: '/tmp/out.mp4', relativePath: 'exports/out.mp4', size: 4 }
 const refused = (channel: string, thrown: string) => new Error(`Error invoking remote method 'nomi:exports:${channel}': ${thrown}`)
@@ -101,6 +107,13 @@ describe('exportTimelineToMp4', () => {
     expect(onProgress).toHaveBeenCalledWith({ status: 'converting', ratio: 0.91 })
     expect(onProgress).not.toHaveBeenCalledWith({ status: 'converting', ratio: 0.5 })
     expect(listeners.size).toBe(0)
+  })
+
+  it('builds the manifest once for one MP4 export', async () => {
+    desktop()
+    vi.mocked(buildRenderManifestRequest).mockClear()
+    await run({ timeline: makeTimeline({ url: 'nomi-local://asset/p/a.mp4' }) })
+    expect(buildRenderManifestRequest).toHaveBeenCalledTimes(1)
   })
 
   it('classifies export failures into closed failureReason enums and never leaks paths', async () => {

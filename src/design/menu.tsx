@@ -201,6 +201,8 @@ type WorkbenchMenuAnchor =
       point?: never
       anchorRect?: never
       open?: never
+      /** 暂时不让开菜单（开着的收起）。触发按钮要自己写明 `disabled={…}`，否则会被一起禁掉。 */
+      disabled?: boolean
       /** 开合由 Radix 自管；需要知道开没开（如联动高亮）时挂这个。 */
       onOpenChange?: (open: boolean) => void
     }
@@ -208,6 +210,7 @@ type WorkbenchMenuAnchor =
       point: { x: number; y: number }
       anchorRect?: never
       trigger?: never
+      disabled?: never
       /** 受控开合。宿主自己决定什么时候开——原语不抢这个决定。 */
       open: boolean
       onOpenChange: (open: boolean) => void
@@ -216,6 +219,7 @@ type WorkbenchMenuAnchor =
       anchorRect: WorkbenchMenuAnchorRect
       point?: never
       trigger?: never
+      disabled?: never
       open: boolean
       onOpenChange: (open: boolean) => void
     }
@@ -522,12 +526,13 @@ export function WorkbenchContextMenu({
 /** 按钮下拉（真触发器入口）：Radix 量真按钮、写 `data-state` / `aria-expanded`；键盘开关回按钮，鼠标选一项不强拉程序焦点（免出伪 focus-visible 框）。 */
 function TriggerDropdownMenu({
   trigger,
+  disabled = false,
   onOpenChange,
   side = 'bottom',
   align = 'start',
   gap = 6,
   ...skin
-}: WorkbenchMenuPlacement & WorkbenchMenuSkinProps & { trigger: React.ReactElement; onOpenChange?: (open: boolean) => void }): JSX.Element {
+}: WorkbenchMenuPlacement & WorkbenchMenuSkinProps & { trigger: React.ReactElement; disabled?: boolean; onOpenChange?: (open: boolean) => void }): JSX.Element {
   const [open, setOpen] = React.useState(false)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const openedByKeyboardRef = React.useRef(false)
@@ -539,6 +544,12 @@ function TriggerDropdownMenu({
     keyboardCloseRef.current = false
   }, [open])
   const keepMoved = keepFocusMovedByItem(contentRef)
+  // 开着的菜单遇到「不让开了」就收起，恢复可用后不会自己弹回来。
+  React.useEffect(() => {
+    if (!disabled || !open) return
+    setOpen(false)
+    onOpenChange?.(false)
+  }, [disabled, open, onOpenChange])
   return (
     <DropdownMenuPrimitive.Root
       open={open}
@@ -548,7 +559,8 @@ function TriggerDropdownMenu({
       }}
       modal={false}
     >
-      <DropdownMenuPrimitive.Trigger asChild>{trigger}</DropdownMenuPrimitive.Trigger>
+      {/* `disabled` 只挡开菜单；触发按钮自己能不能点，由它自己写明的 `disabled` 说了算。 */}
+      <DropdownMenuPrimitive.Trigger asChild disabled={disabled}>{trigger}</DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content
           ref={contentRef}

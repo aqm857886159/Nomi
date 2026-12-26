@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/ui/app-shell/shell/ShellExportButton.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 做导出忙态，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
       "file": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 给时间轴上正在生成的那一段转圈，不是顶栏入口，不算入口真身出现的一处"
     },
@@ -732,10 +736,11 @@
     {
       "status": "implemented",
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
-      "assertions": ["board:NomiEntryTopbar/topbar.export"],
+      "assertions": ["board:NomiEntryTopbar/topbar.export", "board:NomiEntryTopbar/topbar.export.width-holds"],
       "id": "topbar.export",
-      "label": "「导出 MP4」：第 ① 步收成图标（已有规则，离分段不足 12px 才收）",
-      "change": "unchanged",
+      "label": "「导出 MP4」：第 ① 步收成图标（已有规则，离分段不足 12px 才收）；宽度不随忙闲变",
+      "change": "changed",
+      "note": "协调 12-23 定：和送剪映样图的差别照现行实现不改。回执不加「剪映里已经有这条片了」标题、差异计数和圆点；页脚「在剪映里改的，不会回到 Nomi」只在菜单里；「导出 MP4」不带第二行；「去剪映」图标用外链",
       "states": [
         "narrow",
         "zh-en",
@@ -745,7 +750,7 @@
         "file": "src/ui/app-shell/shell/ShellTopBar.tsx",
         "action": "复用（规则搬进 topbarYield）"
       },
-      "anchor": "未定"
+      "anchor": "[data-board=\"topbar.export\"]"
     },
     {
       "status": "implemented",

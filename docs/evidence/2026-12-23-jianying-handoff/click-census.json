@@ -1,0 +1,92 @@
+[
+ {
+  "designSource": "NomiEntryTopbar topbar.export; ShellExportButton.tsx",
+  "variantState": "两颗并排（1440）· 空闲",
+  "roleName": "button「其他导出方式 / More export options」, haspopup=menu",
+  "userAction": "点击；或 Tab 到达后 Enter",
+  "expectedState": "展开两项菜单；不建草稿、不开始导出。宽窗大按钮自己不带 haspopup / expanded / data-disabled，不被压淡（ShellExportButton.test.tsx）",
+  "testId": "data-shell-export-more",
+  "evidence": "zh-light-menu.jpg, zh-dark-menu.jpg, en-light-menu.jpg, en-dark-menu.jpg"
+ },
+ {
+  "designSource": "NomiEntryTopbar topbar.export; ShellExportButton.tsx",
+  "variantState": "收成图标（820）· 合成一颗 · 空闲",
+  "roleName": "button「导出 / Export」, haspopup=menu",
+  "userAction": "点击；或聚焦后 Enter",
+  "expectedState": "展开同样两项菜单；不直接导出",
+  "testId": "data-shell-export[data-shell-export-compact]",
+  "evidence": "zh-light-compact-menu.jpg, zh-dark-compact-menu.jpg, en-light-compact-menu.jpg, en-dark-compact-menu.jpg"
+ },
+ {
+  "designSource": "NomiEntryTopbar topbar.export; ShellExportButton.tsx",
+  "variantState": "菜单第一项",
+  "roleName": "menuitem「导出 MP4 · 1080p」",
+  "userAction": "点击",
+  "expectedState": "与大按钮同一件事：开始导出 MP4；剪映草稿 0 份",
+  "testId": "data-menu-item=mp4",
+  "evidence": "walk-mp4-item.json"
+ },
+ {
+  "designSource": "NomiEntryTopbar topbar.export; ShellExportButton.tsx",
+  "variantState": "菜单第二项",
+  "roleName": "menuitem「去剪映接着改」+ 单向说明",
+  "userAction": "点击；或方向键选中后 Enter",
+  "expectedState": "新建且只建一份草稿；按钮翻成进行中；完成后出回执",
+  "testId": "data-menu-item=jianying",
+  "evidence": "zh-light-receipt.jpg, en-light-receipt.jpg, zh-dark-receipt.jpg, en-dark-receipt.jpg"
+ },
+ {
+  "designSource": "NomiEntryTopbar topbar.export; ShellExportButton.tsx",
+  "variantState": "进行中（没有单独的「取消中」画面）；DOM 上没有 aria-busy。小箭头留着、压淡、点不开（和定稿的撤掉不同，已批）",
+  "roleName": "button「正在送到剪映 · 取消 / Sending to Jianying · Cancel」；宽窗旁边的箭头 aria-disabled；窄窗这颗忙时不带 haspopup",
+  "userAction": "点击；或聚焦后 Enter",
+  "expectedState": "停下：不多出草稿、不出回执、回到「导出 MP4」、箭头恢复可点；触发按钮从头到尾是同一个元素。走查只覆盖到写草稿之前取消；写到一半的清理由 jianyingSend.test.ts 覆盖",
+  "testId": "data-shell-export",
+  "evidence": "zh-light-sending.jpg, zh-dark-sending.jpg, en-light-sending.jpg, en-dark-sending.jpg"
+ },
+ {
+  "designSource": "JianyingReceipt.tsx",
+  "variantState": "回执（成功 / 没找到剪映）",
+  "roleName": "button「知道了 / Got it」",
+  "userAction": "点击；Enter；Esc 同效",
+  "expectedState": "回执关掉，草稿不动；弹出时焦点在导出按钮上的，关掉后回到它；弹出时焦点在别处的，回执不接焦点、关掉后焦点不动",
+  "testId": "[data-jianying-receipt] 内第一个按钮",
+  "evidence": "walk-keys-labeled.json, walk-keys-compact.json, zh-light-missing.jpg, en-light-missing.jpg"
+ },
+ {
+  "designSource": "JianyingReceipt.tsx",
+  "variantState": "回执（成功）",
+  "roleName": "button「打开剪映 / Open Jianying」",
+  "userAction": "点击；或 Tab 到达后 Enter",
+  "expectedState": "主进程收到一次打开请求；回执留着；不另建草稿。真打开剪映未在此验（临时草稿目录下没有应用路径），由协调做",
+  "testId": "data-jianying-open",
+  "evidence": "walk-zh-light-labeled.json"
+ },
+ {
+  "designSource": "NomiEntryTopbar topbar.export; ShellExportButton.tsx; JianyingReceipt.tsx",
+  "variantState": "键盘全程（宽、窄各一次）",
+  "roleName": "上述各项",
+  "userAction": "只用 Tab / Enter / 方向键 / Esc",
+  "expectedState": "选「去剪映」后焦点留在原触发按钮上（窄窗按回车即取消）；回执里 Tab 在两颗按钮间循环；Esc 关掉后焦点回触发按钮",
+  "testId": "同上",
+  "evidence": "walk-keys-labeled.json, walk-keys-compact.json, keys-labeled-sending-focus.jpg, keys-compact-sending-focus.jpg"
+ },
+ {
+  "designSource": "ShellExportButton.tsx; AnchoredPopover.tsx",
+  "variantState": "键盘送出后焦点离开导出按钮（宽、窄各一次）",
+  "roleName": "页面本身",
+  "userAction": "进行中和回执弹出后各按空格",
+  "expectedState": "焦点不被拉回导出按钮，回执不接焦点；不开始导出、不打开剪映",
+  "testId": "data-jianying-receipt",
+  "evidence": "walk-away-labeled.json, walk-away-compact.json, zh-light-away-receipt.jpg"
+ },
+ {
+  "designSource": "ShellExportButton.tsx; ShellTopBar.tsx",
+  "variantState": "刚好放得下的窗口宽：空闲、导出中、送剪映",
+  "roleName": "button 导出主按钮",
+  "userAction": "依次点导出、点取消、从小箭头选去剪映",
+  "expectedState": "按钮上依次是「导出 MP4」「N% · 取消」「取消」；按钮宽度一像素不变，顶栏不收放",
+  "testId": "data-shell-export",
+  "evidence": "zh-fits-sending.jpg, en-fits-sending.jpg"
+ }
+]

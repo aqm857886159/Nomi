@@ -331,7 +331,7 @@ describe("findUnfinishedVideo: only a picture that really ends early counts", ()
 describe("export.asset-probe has a single door inside electron/export", () => {
   it("only exportAssetProbe.ts probes media in the export directory (no caller can try/catch its own probe again)", () => {
     const exportDir = path.join(process.cwd(), "electron", "export");
-    const callers = fs.readdirSync(exportDir)
+    const callers = fs.readdirSync(exportDir, { recursive: true, encoding: "utf8" })
       .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts") && name !== "mediaProbe.ts")
       .filter((name) => /\b(?:probeMedia(?:Metadata|Bytes)|decodeMediaFile)\s*\(/.test(fs.readFileSync(path.join(exportDir, name), "utf8")));
 

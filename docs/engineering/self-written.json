@@ -11,6 +11,22 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/export/jianying/jianying*",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "electron/shared/contracts/jianyingTypes.ts",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "src/workbench/export/jianying/jianying*",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/JianyingReceipt.tsx",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
       "path": "src/workbench/capability/storyboardUnavailableShots.ts",
       "reason": "分镜按镜头花钱：哪几镜因所选模型停用、没连上或服务商已删而发不出去，回给 Agent 点名，Nomi 独有"
     },

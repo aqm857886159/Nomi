@@ -23,13 +23,16 @@ const SAVES_AT_ONCE = 4
 /** 长名字留头留尾：几段一起坏时，「为什么、去哪改」不能被名字挤到看不见；结尾常是编号，不能丢。 */
 const LONG_NAME = /^(.{10}).{3,}(.{6})$/su
 
+const BRIEF_NAMES = 3
+
 /** 每段素材都确认在本机的时间轴。只有 saveTimelineMedia 给得出；能拿去导出的清单只能从它搭。 */
 export type LocalTimeline = TimelineState & OnThisComputer
 
 /** 有素材到不了本机，这次没有开始。message 就是给创作者看的整句话，界面原样显示。 */
 export class TimelineMediaError extends Error {
   readonly code = 'clip_unavailable'
-  constructor(message: string, readonly diskFull = false) {
+  /** `brief` 是同一句话、点名最多 BRIEF_NAMES 段，给放不下长清单的地方。 */
+  constructor(message: string, readonly diskFull = false, readonly brief = message) {
     super(message)
     this.name = 'TimelineMediaError'
   }
@@ -111,10 +114,16 @@ export async function saveTimelineMedia({ projectId, timeline, shownIn = timelin
         onCanvas: before && before.onCanvas !== onCanvas ? 'mixed' : onCanvas,
       })
     }
-    throw new TimelineMediaError([...groups].map(([reason, { names, kind, onCanvas }]) => describeMissingMedia(reason, kind, {
-      names: names.join(i18n.t('runtime.export.media.separator')),
-      onCanvas,
-    })).join('\n'), [...missing.values()].includes('no-disk-space'))
+    // 放不下全部点名时：每个原因都留一条，点前几段并说一共几段——不同的原因要做的事不一样。
+    const say = (limit: number): string => {
+      const each = Math.max(1, Math.floor(limit / groups.size))
+      return [...groups].map(([reason, { names, kind, onCanvas }]) => {
+        const listed = names.slice(0, each).join(i18n.t('runtime.export.media.separator'))
+        const who = names.length > each ? i18n.t('runtime.export.media.total', { names: listed, total: names.length }) : listed
+        return describeMissingMedia(reason, kind, { names: who, onCanvas })
+      }).join('\n')
+    }
+    throw new TimelineMediaError(say(Infinity), [...missing.values()].includes('no-disk-space'), say(BRIEF_NAMES))
   }
 
   return {

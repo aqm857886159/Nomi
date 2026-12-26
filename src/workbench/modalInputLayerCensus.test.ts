@@ -128,6 +128,7 @@ const NOT_A_LAYER: Readonly<Record<string, string>> = {
   'src/ui/browser/overlay/BrowserAssetOverlayApp.tsx': '浏览器素材盒的独立透明窗口，根元素铺满自己那个窗口；那里没有工作区面，模块实例也和主窗口不是一份',
   'src/ui/browser/popover/BrowserAssetPopoverParts.tsx': '浏览器窗口里的素材盒面板，开着时用户还在网页和素材盒之间操作；外层浏览器对话框已登记',
   'src/ui/browser/popover/BrowserAssetPopoverView.tsx': '同上，素材盒主体，外层浏览器对话框已登记',
+  'src/ui/app-shell/shell/JianyingReceipt.tsx': '顶栏导出按钮下的锚定回执小卡，非模态，点外面就收',
   'src/workbench/assets/AssetLibraryPanelParts.tsx': '素材库筛选 / 找参考的锚定面板，非模态，点外面就收',
   'src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx': '画布操作说明的锚定小卡，非模态',
   'src/workbench/generationCanvas/nodes/ClipNode.tsx': '剪辑节点的浮动导出菜单，非模态，点外面就收',

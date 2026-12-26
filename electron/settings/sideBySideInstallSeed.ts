@@ -77,6 +77,8 @@ export const DELIBERATELY_NOT_SEEDED = [
   "telemetry-session-state.json",
   "update-reminder.json",
   "project.json",
+  // 记的是稳定版自己那次导出的临时目录：带过去，Preview 会去清别人正在用的目录。
+  "jianying-staging.json",
 ] as const;
 
 export type SideBySideSeedResult = Readonly<{

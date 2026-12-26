@@ -42,13 +42,18 @@ export type ExportTimelineToMp4Options = {
  */
 export type ExportProgressStatus = 'preparing' | 'converting' | 'done'
 
-export function createTimelineExportManifest(options: Pick<
+type TimelineManifestOptions = Pick<
   ExportTimelineToMp4Options,
   'aspectRatio' | 'projectId' | 'resolution' | 'quality'
-> & { timeline: LocalTimeline }): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
-  const { timeline } = options
+>
+
+/** 时间轴 → 清单（不含字幕图）。只收素材都在本机的时间轴。 */
+function createTimelineRenderPlan(
+  options: TimelineManifestOptions & { timeline: LocalTimeline },
+): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
   const projectId = String(options.projectId || '').trim()
   if (!projectId) throw new Error(i18n.t('runtime.export.missingProjectId'))
+  const { timeline } = options
   const manifest = buildRenderManifestRequest({
     projectId,
     timeline,
@@ -57,20 +62,36 @@ export function createTimelineExportManifest(options: Pick<
     quality: options.quality || 'standard',
     preset: 'publish',
   })
+  return { projectId, timeline, manifest }
+}
+
+function withTextImages(plan: ReturnType<typeof createTimelineRenderPlan>) {
+  const { timeline, manifest } = plan
   manifest.textOverlays = renderTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
   if (!timeline.textClips?.some((clip) => clip.style === 'caption' && clip.text.trim())) {
     manifest.diagnostics.warnings.push('Timeline has no subtitles.')
   }
-  return { projectId, timeline, manifest }
+  return plan
 }
 
-/** 手动导出和制作任务在同一处准备素材与清单。 */
-export async function prepareTimelineExport(options: ExportTimelineToMp4Options) {
+export function createTimelineExportManifest(
+  options: TimelineManifestOptions & { timeline: LocalTimeline },
+): ReturnType<typeof createTimelineRenderPlan> {
+  return withTextImages(createTimelineRenderPlan(options))
+}
+
+/** 素材存到本机 → 清单。成片导出和去剪映都只从这里进，「先存下来」只有这一处。 */
+export async function prepareTimelineRenderPlan(options: ExportTimelineToMp4Options) {
   const timeline = await saveTimelineMedia({
     ...options,
     onProgress: (ratio) => options.onProgress?.({ status: 'preparing', ratio: ratio * 0.1 }),
   })
-  return createTimelineExportManifest({ ...options, timeline })
+  return createTimelineRenderPlan({ ...options, timeline })
+}
+
+/** 手动导出和制作任务在同一处准备素材与清单。 */
+export async function prepareTimelineExport(options: ExportTimelineToMp4Options) {
+  return withTextImages(await prepareTimelineRenderPlan(options))
 }
 
 /** 一次没导出来。sentence 是写好的一整句（哪一段、为什么、怎么办），没有就是 null；timeline 是说这句时时间轴的样子。 */

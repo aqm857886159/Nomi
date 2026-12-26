@@ -1,5 +1,8 @@
 import type { TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
+import { resolveTextBox } from '../timeline/textLayout'
 import { drawTextBox } from '../timeline/textOverlayCanvas'
+
+type TextOverlayLayout = { clip: TimelineTextClip; box: ReturnType<typeof resolveTextBox> }
 
 type RenderedTextOverlay = {
   id: string
@@ -19,13 +22,22 @@ export function drawTextOverlay(clip: TimelineTextClip, width: number, height: n
 }
 
 /**
- * 导出要的全部字幕图。
+ * 第一步：每条字幕的原文、样式和框（不画任何东西）。成片画 PNG、去剪映写文字轨都从这一份取。
+ */
+export function layoutTextOverlays(timeline: TimelineState, width: number, height: number): TextOverlayLayout[] {
+  return (timeline.textClips ?? [])
+    .filter((clip) => (clip.text || '').trim())
+    .map((clip) => ({ clip, box: resolveTextBox(clip, width, height) }))
+}
+
+/**
+ * 第二步：导出要的全部字幕图。
  * 主进程 filtergraph 用 overlay 在 [start,end] 区间叠到视频上 → 字幕像素与预览同源（canvas drawTextBox）。
  */
 export function renderTextOverlays(timeline: TimelineState, width: number, height: number): RenderedTextOverlay[] {
   if (typeof document === 'undefined') return []
   const overlays: RenderedTextOverlay[] = []
-  for (const clip of timeline.textClips ?? []) {
+  for (const { clip } of layoutTextOverlays(timeline, width, height)) {
     const base64 = (drawTextOverlay(clip, width, height)?.toDataURL('image/png').split(',')[1] || '').trim()
     if (!base64) continue
     overlays.push({ id: clip.id, startFrame: clip.startFrame, endFrame: clip.endFrame, pngBase64: base64 })

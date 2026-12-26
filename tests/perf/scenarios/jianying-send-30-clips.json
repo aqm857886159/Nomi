@@ -1,0 +1,26 @@
+{
+  "id": "jianying-send-30-clips",
+  "feature": "去剪映接着改：点一下在剪映里新建草稿，素材用克隆放进草稿文件夹",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/jianying-send-bench.mjs",
+    "--"
+  ],
+  "scale": "30 段、20 个素材文件、每个约 10MB",
+  "metrics": [
+    "sendMs",
+    "diskGrowthMiB"
+  ],
+  "budget": 3000,
+  "budgetStatus": "proposed",
+  "budgetBasis": "点一下到草稿就绪的整次等待，期间按钮显示进行中并可取消；超过 3 秒创作者会以为卡住。磁盘多占预算 50MB，只打印。",
+  "baseline": {
+    "median": 450,
+    "p95": 460,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-22",
+    "commit": "a2b6e1c715"
+  }
+}
