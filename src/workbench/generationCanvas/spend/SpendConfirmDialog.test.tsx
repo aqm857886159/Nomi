@@ -59,7 +59,7 @@ it('G1: the real spend shell preserves the two risk lines and explicit decision 
   expect(html).toContain('data-spend-confirm-action="cancel"');expect(html).toContain('data-spend-confirm-action="confirm"')
  } finally { server.pending=saved;useSpendConfirmStore.getState().resolvePending(false);await decision }
 })
-it.each(['zh-CN', 'en'] as const)('#189 (%s): unretrieved resend copy tells the creator the old order can still be retrieved for free', async (locale) => {
+it.each(['zh-CN', 'en'] as const)('#189 (%s): unretrieved resend copy tells the creator the old order can still be retrieved', async (locale) => {
  const previous=i18n.language
  await i18n.changeLanguage(locale)
  const decision=confirmGenerationResend({kind:'image',resultUnknown:true,unretrieved:true})
@@ -69,9 +69,10 @@ it.each(['zh-CN', 'en'] as const)('#189 (%s): unretrieved resend copy tells the 
   const expected=i18n.t('generationCommon.spend.resend.unretrieved')
   expect(expected.split('\n')).toHaveLength(2)
   const html=renderToStaticMarkup(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>)
+  const text=new DOMParser().parseFromString(html,'text/html').body.textContent??''
   expect(html).toContain('whitespace-pre-line')
-  expect(html).toContain(expected)
-  expect(html).not.toContain(i18n.t('generationCommon.spend.resend.unknown'))
+  expect(text).toContain(expected)
+  expect(text).not.toContain(i18n.t('generationCommon.spend.resend.unknown'))
   expect(html).toContain('data-spend-confirm-action="cancel"')
   expect(html).toContain('data-spend-confirm-action="confirm"')
  } finally {
