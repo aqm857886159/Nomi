@@ -240,6 +240,7 @@ jobs:
   # 一道门都没少：profiles 里 --except / --only 成对，check:gates-chain 核对；本机 pnpm run gates 仍是全量。
   # 合并请求只在碰到钩子或它读的东西时才跑（分类器的 hooks），合入主干那一遍每次都跑；选中了就必须过。
   # 真入口测试在副本里自建 origin/main 和待推提交，merge-base 只读夹具历史。
+  # 合并请求上一台跑完三片（合计约 12 分钟，比单测短，不拖出结果的时间），省下的两台给别的请求；主干分三台，收据按片点名。
   contracts-hooks:
     name: Contracts (hook entrypoints)
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.hooks == 'true'
@@ -249,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["all"]' || '[1,2,3]') }}
     env:
       VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
@@ -273,7 +274,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Hook entrypoint contracts
         env:
-          HOOK_ENTRY_SHARD: ${{ matrix.shard }}
+          HOOK_ENTRY_SHARD: ${{ matrix.shard != 'all' && matrix.shard || '' }}
         run: pnpm run test:system:contracts-hooks
 
   unit:

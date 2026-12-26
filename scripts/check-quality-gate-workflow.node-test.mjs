@@ -388,9 +388,16 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：分类器选中才�
   // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
   assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
   assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
-  assert.deepEqual(hooks.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
+  // 合并请求一台跑完整份，主干分三台；片数按真表达式算，两边都不许少跑一片。
+  const evaluate = (expression, context) => vm.runInNewContext(/^\$\{\{ (.+) \}\}$/.exec(expression)[1], { fromJSON: JSON.parse, ...context })
+  assert.equal(hooks.strategy['fail-fast'], false)
+  const shardsOf = (event) => [...evaluate(hooks.strategy.matrix.shard, { github: { event_name: event } })]
+  assert.deepEqual(shardsOf('pull_request'), ['all'])
+  assert.deepEqual(shardsOf('push'), [1, 2, 3])
   const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
-  assert.equal(hookStep?.env?.HOOK_ENTRY_SHARD, '${{ matrix.shard }}')
+  const entryShard = (shard) => String(evaluate(hookStep.env.HOOK_ENTRY_SHARD, { matrix: { shard } }))
+  assert.equal(entryShard('all'), '', '空 = 不分片，整份都跑（pre-push-contracts.node-test.mjs 的 parseHookEntryShard）')
+  assert.deepEqual([1, 2, 3].map(entryShard), ['1', '2', '3'])
   // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
@@ -1483,7 +1490,7 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
   const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
-    ...jobs['contracts-hooks'].strategy.matrix.shard.map((n) => `${jobs['contracts-hooks'].name} (${n})`),
+    ...[1, 2, 3].map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]
