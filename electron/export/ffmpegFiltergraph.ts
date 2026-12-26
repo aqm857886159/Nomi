@@ -222,7 +222,7 @@ function collectVisualTransitionGroups(
   const warnings: string[] = [];
 
   for (const transition of transitions) {
-    if (transition.type === "cut") continue;
+    if (transition.type !== "dissolve" && transition.type !== "fade") continue;
     const from = byClipId.get(transition.fromClipId);
     const to = byClipId.get(transition.toClipId);
     if (!from || !to) {

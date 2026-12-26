@@ -58,7 +58,7 @@ function resolvedTransitionDuration(
   from: LocatedClip | undefined,
   to: LocatedClip | undefined,
 ): number | null {
-  if (transition.type === 'cut') return 0
+  if (transition.type !== 'dissolve' && transition.type !== 'fade') return 0
   if (transition.durationFrames !== undefined) return transition.durationFrames
   return from && to ? defaultTransitionFrames(from.clip, to.clip) : null
 }
@@ -83,7 +83,7 @@ export function resolveTimelineTransitionFeedback(
     const durationFrames = resolvedTransitionDuration(transition, from, to)
     let reason = connectionReason
 
-    if (reason === null && transition.type !== 'cut') {
+    if (reason === null && (transition.type === 'dissolve' || transition.type === 'fade')) {
       const shortestClip = Math.min(
         (from?.clip.endFrame ?? 0) - (from?.clip.startFrame ?? 0),
         (to?.clip.endFrame ?? 0) - (to?.clip.startFrame ?? 0),
@@ -97,12 +97,10 @@ export function resolveTimelineTransitionFeedback(
         reason = 'invalid_duration'
       } else if (outgoing.has(transition.fromClipId) || incoming.has(transition.toClipId)) {
         reason = 'duplicate_connection'
+      } else {
+        outgoing.add(transition.fromClipId)
+        incoming.add(transition.toClipId)
       }
-    }
-
-    if (reason === null && transition.type !== 'cut') {
-      outgoing.add(transition.fromClipId)
-      incoming.add(transition.toClipId)
     }
 
     return {
