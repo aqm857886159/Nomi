@@ -1,6 +1,11 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { attachShotResult, materializeShots } from './multiShotCanvasLanding'
+import { attachShotResult, materializeShots, type MaterializeShotsPayload } from './multiShotCanvasLanding'
+import { buildMaterializeShotsPayload } from '../../../electron/productionRun/multiShotCanvasLanding'
+import type { ProductionArtifact, ProductionJob, ProductionRun } from '../../../electron/productionRun/productionRunTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
@@ -499,5 +504,171 @@ describe('materializeShots writes each shot\'s run state into the node itself', 
     useGenerationCanvasStore.getState().setNodeStatus(id, 'idle') // = 重开项目时的收敛（running → cancelled）
     await land({ generation: running }, true)
     expect(node(id).status).toBe('running')
+  })
+})
+
+describe('materializeShots · cross-kind stamp isolation (#160)', () => {
+  const runId = 'run-kind-switch'
+  const materializationOperationId = `canvas-landing:${runId}`
+
+  beforeEach(() => {
+    resetClientIdRegistry()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+  })
+
+  it('same Run and shotId landing image then retrying video never reuses or overwrites the image node', async () => {
+    const imageResult = { id: 'production-job-img', type: 'image' as const, url: 'nomi-local://asset/p/still.png', createdAt: 1_000 }
+    const first = await materializeShots({
+      materializationOperationId,
+      runId,
+      shots: [{ shotId: 'shot-1', role: 'shot', kind: 'image', prompt: '雨夜街口静帧', results: [imageResult], runRecordId: 'production-job-img' }],
+    })
+    const imageNodeId = first.bindings[0].nodeId
+    const imageBefore = structuredClone(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === imageNodeId)!)
+    expect(imageBefore.kind).toBe('image')
+    expect(imageBefore.result?.url).toBe('nomi-local://asset/p/still.png')
+
+    const retryFailed = await materializeShots({
+      materializationOperationId,
+      runId,
+      shots: [{
+        shotId: 'shot-1', role: 'shot', kind: 'video', prompt: '雨夜街口动态',
+        generation: { state: 'failed', runRecordId: 'production-job-vid-1', startedAt: 2_000, message: 'video provider error' },
+      }],
+    })
+    const videoNodeId = retryFailed.bindings[0].nodeId
+    expect(videoNodeId).not.toBe(imageNodeId)
+    expect(retryFailed.createdNodeIds).toEqual([videoNodeId])
+
+    const afterFailNodes = useGenerationCanvasStore.getState().nodes
+    expect(afterFailNodes).toHaveLength(2)
+    expect(afterFailNodes.find((candidate) => candidate.id === imageNodeId)).toEqual(imageBefore)
+    const videoAfterFail = afterFailNodes.find((candidate) => candidate.id === videoNodeId)!
+    expect(videoAfterFail.kind).toBe('video')
+    expect(videoAfterFail.status).toBe('error')
+    expect(videoAfterFail.error).toBe('video provider error')
+
+    const videoResult = { id: 'production-job-vid-2', type: 'video' as const, url: 'nomi-local://asset/p/clip.mp4', createdAt: 3_000 }
+    const retrySucceeded = await materializeShots({
+      materializationOperationId,
+      runId,
+      shots: [{ shotId: 'shot-1', role: 'shot', kind: 'video', prompt: '雨夜街口动态', results: [videoResult], runRecordId: 'production-job-vid-2' }],
+    })
+    expect(retrySucceeded.createdNodeIds).toEqual([])
+    expect(retrySucceeded.bindings[0].nodeId).toBe(videoNodeId)
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(2)
+    expect(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === imageNodeId)).toEqual(imageBefore)
+    expect(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === videoNodeId)?.result?.url).toBe('nomi-local://asset/p/clip.mp4')
+
+    const backToImage = await materializeShots({
+      materializationOperationId,
+      runId,
+      shots: [{ shotId: 'shot-1', role: 'shot', kind: 'image', prompt: '雨夜街口静帧' }],
+    })
+    expect(backToImage.createdNodeIds).toEqual([])
+    expect(backToImage.bindings[0].nodeId).toBe(imageNodeId)
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(2)
+  })
+
+  it('reverse: same Run and shotId landing video then retrying image never reuses or overwrites the video node', async () => {
+    const videoResult = { id: 'production-job-vid', type: 'video' as const, url: 'nomi-local://asset/p/clip.mp4', createdAt: 1_000 }
+    const first = await materializeShots({
+      materializationOperationId,
+      runId,
+      shots: [{ shotId: 'shot-1', role: 'shot', kind: 'video', prompt: '动态镜头', results: [videoResult], runRecordId: 'production-job-vid' }],
+    })
+    const videoNodeId = first.bindings[0].nodeId
+    const videoBefore = structuredClone(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === videoNodeId)!)
+
+    const asImage = await materializeShots({
+      materializationOperationId,
+      runId,
+      shots: [{
+        shotId: 'shot-1', role: 'shot', kind: 'image', prompt: '静帧镜头',
+        generation: { state: 'failed', runRecordId: 'production-job-img-1', startedAt: 2_000, message: 'image error' },
+      }],
+    })
+    const imageNodeId = asImage.bindings[0].nodeId
+    expect(imageNodeId).not.toBe(videoNodeId)
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(2)
+    expect(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === videoNodeId)).toEqual(videoBefore)
+    expect(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === imageNodeId)).toMatchObject({
+      kind: 'image', status: 'error', error: 'image error',
+    })
+  })
+
+  it('end-to-end: old image artifact on a video shot keeps the video node runnable (not done) and leaves legacy image node untouched', async () => {
+    vi.spyOn(modelLookup, 'listAvailableModelsForAgent').mockResolvedValue([])
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-e2e-kind-160-'))
+    const rel = 'assets/generated/materialized/old-still.png'
+    fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+    fs.writeFileSync(path.join(projectRoot, rel), 'fake-png')
+    try {
+      const legacyImageNode: GenerationCanvasNode = {
+        id: 'legacy-img-node',
+        kind: 'image',
+        title: '旧图',
+        position: { x: 0, y: 0 },
+        prompt: '旧图',
+        categoryId: 'shots',
+        status: 'success',
+        result: { id: 'production-job-img', type: 'image', url: `nomi-local://asset/project-a/${rel}`, createdAt: 1_000 },
+        meta: { materializationOperationId, materializationClientId: 'shot-1', productionRunId: runId, productionShotId: 'shot-1' },
+      }
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [legacyImageNode], edges: [], groups: [] }, 'project-a')
+      const legacyBefore = structuredClone(useGenerationCanvasStore.getState().nodes.find((candidateNode) => candidateNode.id === 'legacy-img-node')!)
+
+      const now = '2026-12-26T00:00:00.000Z'
+      const candidate = { candidateId: 'shot-1', revision: 2, moduleId: 'm', providerId: 'apimart', modelId: 'video', mode: 'text_to_video', prompt: '视频镜', parameters: {}, references: [] }
+      const jobs: ProductionJob[] = [{
+        jobId: 'job-img', stageId: 'generate', status: 'ready', attempt: 1,
+        provider: 'apimart', model: 'image', idempotencyKey: 'k-img', taskKind: 'text_to_image',
+        metadata: { shotId: 'shot-1' }, createdAt: now, updatedAt: now,
+      }]
+      const artifacts: ProductionArtifact[] = [{
+        artifactId: 'art-img', stageId: 'generate', jobId: 'job-img', kind: 'image', status: 'ready',
+        version: 1, projectRelativePath: rel, width: 1024, height: 1024, createdAt: now,
+      }]
+      const productionRun: ProductionRun = {
+        schemaVersion: 1, runId, projectId: 'project-a', revision: 2, status: 'running', stageId: 'generate',
+        playbook: { name: 'generation.single-shot', version: '1.0.0' }, origin: { host: 'semantic-mcp' },
+        policy: { trustedHosts: [], allowedProviders: [], allowedModels: [], maxSpend: null, maxAttemptsPerJob: 1, minimizeUploads: true },
+        budget: { currency: 'CNY', authorized: 100, reserved: 0, actual: 0, unsettled: 0, unknownInFlight: 0 },
+        planVersion: 1, snapshotCursor: 0, stages: [], gates: [], jobs, artifacts,
+        generationPlan: { operationId: runId, state: 'submitted', candidate, shots: [{ shotId: 'shot-1', role: 'shot', candidate, updatedAt: now }], updatedAt: now },
+        createdAt: now, updatedAt: now,
+      }
+
+      const payload = buildMaterializeShotsPayload(productionRun, { projectRoot })!
+      expect(payload.shots[0]!.results).toBeUndefined()
+      const landed = await materializeShots(payload as MaterializeShotsPayload)
+      const videoNodeId = landed.bindings[0].nodeId
+      expect(videoNodeId).not.toBe('legacy-img-node')
+
+      const nodes = useGenerationCanvasStore.getState().nodes
+      expect(nodes).toHaveLength(2)
+      expect(nodes.find((candidateNode) => candidateNode.id === 'legacy-img-node')).toEqual(legacyBefore)
+      const videoNode = nodes.find((candidateNode) => candidateNode.id === videoNodeId)!
+      expect(videoNode.kind).toBe('video')
+      expect(videoNode.result).toBeUndefined()
+
+      const exec = deriveNodeRowExec(videoNode)
+      expect(exec.status).toBe('ready')
+      const batch = deriveStoryboardBatch([{ shot: { id: 'shot-1' } as never, exec }])
+      expect(batch.runnable).toHaveLength(1)
+      expect(batch.doneCount).toBe(0)
+
+      // Backward compatibility: re-landing as image still reuses the legacy raw-stamped image node.
+      const replayImage = await materializeShots({
+        materializationOperationId,
+        runId,
+        shots: [{ shotId: 'shot-1', role: 'shot', kind: 'image', prompt: '旧图' }],
+      })
+      expect(replayImage.createdNodeIds).toEqual([])
+      expect(replayImage.bindings[0].nodeId).toBe('legacy-img-node')
+      expect(useGenerationCanvasStore.getState().nodes).toHaveLength(2)
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
   })
 })

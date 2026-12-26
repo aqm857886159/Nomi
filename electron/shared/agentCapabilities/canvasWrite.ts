@@ -4,7 +4,10 @@ import { resolveModelIdentity, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
-import { cameraMoveParamsObjectSchema, stagingReferenceParamsSchema, storyboardPlanParamsSchema } from "./canvasModelShapes";
+import { cameraMoveParamsObjectSchema, stagingReferenceParamsSchema, STORYBOARD_INPUT_BATCH_LIMIT, storyboardPlanParamsSchema } from "./canvasModelShapes";
+
+// A saved plan can grow across calls. Only explicit input arrays consume the batch budget.
+export const changedShotIndexesSchema = z.array(z.number().int().min(1));
 
 const canonicalIdSchema = z.string().trim().min(1);
 const changeIdSchema = z.string().trim().min(1).max(200).describe("Versioned reversible change id returned by this write.");
@@ -214,7 +217,7 @@ const storyboardPatchShotsInputSchema = z
         // ——那两处只进内部模型面，对 MCP 载荷是 0 字节。这不是省略，是把话说在
         // 不会顶穿别人预算的那一层。
         kind: z.enum(["all", "indexes"]),
-        indexes: jsonTolerantArray(z.array(z.number().int().min(1).max(24)).min(1).max(24)).describe("One-based, only for kind=indexes.").optional(),
+        indexes: jsonTolerantArray(changedShotIndexesSchema.min(1).max(STORYBOARD_INPUT_BATCH_LIMIT)).describe("One-based, only for kind=indexes.").optional(),
       })
       .strict()
       .superRefine((value, context) => {
@@ -595,7 +598,7 @@ export const canvasWriteResultSchema = z.union([
       proposalId: canonicalIdSchema,
       changeId: changeIdSchema,
       operation: z.literal("patch_shots"),
-      changedShotIndexes: z.array(z.number().int().min(1)).max(24),
+      changedShotIndexes: changedShotIndexesSchema,
       changedFields: z.array(z.string().trim().min(1)).max(8),
       result: z.unknown(),
       reconciliation: reconciliationSchema,

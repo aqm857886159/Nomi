@@ -53,6 +53,45 @@ describe('storyboardPatchShots scoped production coverage', () => {
     expect(result.nextPlan.shots[1].modelKey).toBe('old-model')
   })
 
+  it('resets incompatible fields on kind change before applying explicit overrides', () => {
+    const image = { ...basePlan.shots[1], shotKind: 'image' as const, durationSec: 0 }
+    const plan = { ...basePlan, shots: [image] }
+    const select = { kind: 'all' } as const
+    const video = previewStoryboardPatchShots(plan, input({ select, patch: { shotKind: 'video' } })).nextPlan.shots[0]
+    expect(video).toMatchObject({ shotKind: 'video', durationSec: 5 })
+    expect(video.modelKey).toBeUndefined()
+    expect(video.modelVendor).toBeUndefined()
+    expect(video.modeId).toBeUndefined()
+    expect(video.params).toBeUndefined()
+
+    const patch = { shotKind: 'video' as const, durationSec: 9, modelKey: 'movie', modelVendor: 'studio', aspectRatio: '9:16' }
+    const explicit = previewStoryboardPatchShots(plan, input({ select, patch })).nextPlan.shots[0]
+    expect(explicit).toMatchObject({ shotKind: 'video', durationSec: 9, modelKey: 'movie', modelVendor: 'studio' })
+    expect(explicit.params).toEqual({ aspect_ratio: '9:16' })
+    expect(explicit.modeId).toBeUndefined()
+
+    const keyed = { ...explicit, keyframe: { enabled: true, prompt: '首帧' } }
+    const keyedPlan = { ...plan, shots: [keyed] }
+    const unchanged = previewStoryboardPatchShots(keyedPlan, input({ select, patch: { shotKind: 'video' } }))
+    expect(unchanged.nextPlan.shots[0]).toEqual(keyed)
+    const back = previewStoryboardPatchShots(keyedPlan, input({ select, patch: { shotKind: 'image' } }))
+    expect(back.nextPlan.shots[0].keyframe).toBeUndefined()
+    expect(back.nextPlan.shots[0].modelKey).toBeUndefined()
+  })
+
+  it.each([
+    ['', '雨天'],
+    ['街口', '街口，雨天'],
+    ['街口雨天', '街口雨天'],
+    ['雨天街口', '雨天街口，雨天'],
+  ])('replays promptAppend once for "%s"', (prompt, expected) => {
+    const plan = { ...basePlan, shots: [{ ...basePlan.shots[0], prompt }] }
+    const request = input({ select: { kind: 'all' }, patch: { promptAppend: '雨天' } })
+    const first = previewStoryboardPatchShots(plan, request).nextPlan
+    expect(first.shots[0].prompt).toBe(expected)
+    expect(previewStoryboardPatchShots(first, request).nextPlan).toEqual(first)
+  })
+
   it('deduplicates selected indexes, replaces prompt, and clears prompt segment metadata', () => {
     const result = previewStoryboardPatchShots(basePlan, input({
       select: { kind: 'indexes', indexes: [3, 1, 3] },
@@ -93,6 +132,11 @@ describe('storyboardPatchShots scoped production coverage', () => {
       basePlan,
       input({ select: { kind: 'indexes', indexes: [] } as never, patch: { promptAppend: '无选中' } }),
     )).toThrow(/没有可修改的镜头/)
+
+    expect(() => previewStoryboardPatchShots(
+      basePlan,
+      input({ select: { kind: 'indexes', indexes: [1.5] }, patch: { promptAppend: '非法镜号' } }),
+    )).toThrowError(StoryboardPatchShotsError)
 
     expect(() => previewStoryboardPatchShots(
       basePlan,

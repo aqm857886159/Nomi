@@ -10,10 +10,12 @@
 import { readEditEffects, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
 import { shotAuthorFields, type ShotAuthorFields } from "../shared/generationShotEnvelope";
 import { generationShotKind, type GenerationShotKind } from "../shared/generationShotKind";
+import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
+import { archetypeIdForModel, builtInModeManifest } from "../shared/modelArchetypes";
 import { resolveOwnedArtifactFile, safeProjectRelativePath } from "./artifactProjection";
 import { localAssetUrl } from "../assets/assetPaths";
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
-import type { ProductionRun, ProductionGenerationShot } from "./productionRunTypes";
+import type { ProductionRun, ProductionGenerationShot, ProductionJob } from "./productionRunTypes";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { MaterializeShotCandidateWire } from "../shared/canvas/materializeShotCandidate";
 import { logInfo, logWarn } from "../logging/logger";
@@ -92,9 +94,170 @@ export type MaterializeShotsWirePayload = {
   existingOnly?: boolean;
 };
 
-/** 没有 result 的一镜，在节点上该挂什么运行状态（判定只有一份：`deriveProductionShotState`）。 */
-function shotGeneration(run: ProductionRun, shotId: string): MaterializeShotGenerationWire {
-  const state = deriveProductionShotState(run, shotId);
+/** 可选节点种类解析口（供调用方按画布真实节点识别缺 taskKind 的旧作业种类）。 */
+export type ResolveLandingNodeKind = (nodeId: string) => GenerationShotKind | undefined;
+
+function mediaKindFromTaskKind(value: unknown): GenerationShotKind | undefined {
+  const kind = typeof value === "string" && value.trim() ? modelKindForTaskKind(value.trim()) : undefined;
+  return kind === "image" || kind === "video" ? kind : undefined;
+}
+
+function mediaKindFromModel(model: string | undefined): GenerationShotKind | undefined {
+  const normalized = model?.trim().toLowerCase();
+  // Bare media-kind placeholders ("image" / "video") are not model identifiers and must fail closed
+  // instead of matching a slash-suffixed archetype pattern like "kling-3.0/video" via lastSegment.
+  if (!normalized || normalized === "image" || normalized === "video") return undefined;
+  const archetypeId = archetypeIdForModel(model);
+  const manifest = archetypeId ? builtInModeManifest(archetypeId) : undefined;
+  if (!manifest) return undefined;
+  const kinds = new Set(
+    Object.values(manifest.modes)
+      .map((taskKind) => mediaKindFromTaskKind(taskKind))
+      .filter((kind): kind is GenerationShotKind => Boolean(kind)),
+  );
+  return kinds.size === 1 ? [...kinds][0] : undefined;
+}
+
+/**
+ * 推断一笔作业所属的媒体种类（图 / 视频）。
+ * 优先读显式声明（job.taskKind → 授权门信封 mode）；旧作业缺 taskKind 时再依次看
+ * 产物 kind → 画布节点 kind（resolveNodeKind）→ metadata → 模型单一档案。
+ * 仍无法确认则返回 undefined：未知旧作业不得跨种类污染目标节点。
+ */
+function inferJobKind(
+  run: ProductionRun,
+  job: ProductionJob,
+  resolveNodeKind?: ResolveLandingNodeKind,
+): GenerationShotKind | undefined {
+  const declared = mediaKindFromTaskKind(job.taskKind);
+  if (declared) return declared;
+  for (const gate of run.gates) {
+    const authorized = gate.authorizationEnvelope?.jobs?.find((entry) => entry.jobId === job.jobId);
+    const fromGate = authorized ? mediaKindFromTaskKind(authorized.mode) : undefined;
+    if (fromGate) return fromGate;
+  }
+  const artifactKinds = new Set(
+    run.artifacts
+      .filter((artifact) => artifact.jobId === job.jobId)
+      .map((artifact) => artifact.kind)
+      .filter((kind): kind is GenerationShotKind => kind === "image" || kind === "video"),
+  );
+  if (artifactKinds.size === 1) return [...artifactKinds][0];
+  if (job.nodeId && resolveNodeKind) {
+    const fromNode = resolveNodeKind(job.nodeId);
+    if (fromNode === "image" || fromNode === "video") return fromNode;
+  }
+  const meta = job.metadata;
+  if (meta) {
+    const fromMetaTask = mediaKindFromTaskKind(meta.taskKind) ?? mediaKindFromTaskKind(meta.mode);
+    if (fromMetaTask) return fromMetaTask;
+    const rawKind = meta.kind ?? meta.shotKind ?? meta.nodeKind;
+    if (rawKind === "image" || rawKind === "video") return rawKind;
+  }
+  return mediaKindFromModel(job.model);
+}
+
+function jobBelongsToShot(job: ProductionJob, shotId: string, multiShot: boolean): boolean {
+  return job.stageId === "generate" && (!multiShot || job.metadata?.shotId === shotId);
+}
+
+/** 单一归属判定：一笔作业是否匹配目标镜的当前种类（完成结果投影与运行态投影共用）。 */
+function jobMatchesShotKind(
+  run: ProductionRun,
+  job: ProductionJob,
+  shot: ProductionGenerationShot,
+  kind: GenerationShotKind,
+  resolveNodeKind?: ResolveLandingNodeKind,
+): boolean {
+  if (!mediaKindFromTaskKind(job.taskKind) && job.nodeId && shot.nodeId && job.nodeId !== shot.nodeId) {
+    return false;
+  }
+  return inferJobKind(run, job, resolveNodeKind) === kind;
+}
+
+function isNewerJob(candidate: ProductionJob, current: ProductionJob): boolean {
+  if (candidate.attempt !== current.attempt) return candidate.attempt > current.attempt;
+  const candidateAt = Date.parse(candidate.createdAt);
+  const currentAt = Date.parse(current.createdAt);
+  if (Number.isFinite(candidateAt) && Number.isFinite(currentAt) && candidateAt !== currentAt) {
+    return candidateAt > currentAt;
+  }
+  return true;
+}
+
+function latestReadyJobForShot(
+  run: ProductionRun,
+  shot: ProductionGenerationShot,
+  kind: GenerationShotKind,
+  multiShot: boolean,
+  resolveNodeKind?: ResolveLandingNodeKind,
+): ProductionJob | undefined {
+  let latest: ProductionJob | undefined;
+  for (const job of run.jobs) {
+    if (job.status !== "ready" && job.status !== "adopted") continue;
+    if (!jobBelongsToShot(job, shot.shotId, multiShot)) continue;
+    if (!jobMatchesShotKind(run, job, shot, kind, resolveNodeKind)) continue;
+    if (!latest || isNewerJob(job, latest)) latest = job;
+  }
+  return latest;
+}
+
+function projectReadyJobResults(
+  run: ProductionRun,
+  job: ProductionJob,
+  kind: GenerationShotKind,
+  projectRoot: string,
+): { results: MaterializeShotResultWire[]; mediaDimensions?: { width: number; height: number } } | undefined {
+  // 这笔作业账上的每一份同种产物都投（一次出几张就几张）；异种产物不越界落到当前镜种。
+  const results: MaterializeShotResultWire[] = [];
+  let mediaDimensions: { width: number; height: number } | undefined;
+  for (const { id, artifact } of productionJobResults(run.artifacts, job.jobId)) {
+    if (artifact.kind !== kind) continue;
+    const mediaPath = safeProjectRelativePath(artifact.projectRelativePath);
+    if (!mediaPath) continue;
+    try {
+      // 文件真的在项目里（拒越界 / 符号链接 / 缺失）才投。
+      resolveOwnedArtifactFile(projectRoot, mediaPath);
+      const posterPath = safeProjectRelativePath(artifact.thumbnailRelativePath);
+      const createdAt = Date.parse(artifact.createdAt);
+      const type = artifact.kind === "image" ? "image" : "video";
+      // 节点结果用素材库那条**永久**地址（与普通生成落地的 nomi-local://asset 同一种）。
+      // 以前这里用的是 production-preview 签名链：5 分钟过期，而且优先指向缩略图——
+      // 视频节点的 result.url 是一张封面图，过 5 分钟连封面也打不开。
+      const url = localAssetUrl(run.projectId, mediaPath);
+      // 预览两栏和时长只走落盘回执的那一个投影；旧产物没有事实时只带独立小图（由打开后补预览补齐）。
+      const preview = canvasPreviewFieldsFromReceipt(type, {
+        thumbnailUrl: posterPath ? localAssetUrl(run.projectId, posterPath) : undefined,
+        previewState: artifact.previewState, durationSeconds: artifact.durationSeconds,
+      }, url);
+      results.push({
+        id,
+        type,
+        url,
+        ...preview,
+        // 用产物自己的时刻：同一份产物每次投影都是同一个结果（幂等），「已保存」回执也不会在重开项目时再冒一次。
+        createdAt: Number.isFinite(createdAt) ? createdAt : 0,
+      });
+      if (artifact.width && artifact.height) mediaDimensions = { width: artifact.width, height: artifact.height };
+    } catch {
+      // 文件缺失/越界 → 跳过这一份（占位仍落，其余照投），不阻断整批。
+    }
+  }
+  return results.length > 0 ? { results, ...(mediaDimensions ? { mediaDimensions } : {}) } : undefined;
+}
+
+/** 没有 result 的一镜，在节点上该挂什么运行状态（先按 (shotId, kind) 过滤作业，再由唯一判定 `deriveProductionShotState` 选最新）。 */
+function shotGeneration(
+  run: ProductionRun,
+  shot: ProductionGenerationShot,
+  kind: GenerationShotKind,
+  resolveNodeKind?: ResolveLandingNodeKind,
+): MaterializeShotGenerationWire {
+  const multiShot = Boolean(run.generationPlan?.shots?.length);
+  const scopedJobs = run.jobs.filter((job) =>
+    !jobBelongsToShot(job, shot.shotId, multiShot) || jobMatchesShotKind(run, job, shot, kind, resolveNodeKind),
+  );
+  const state = deriveProductionShotState({ ...run, jobs: scopedJobs }, shot.shotId);
   const job = state?.job;
   if (state?.phase === "generating" && job) {
     return { state: "running", runRecordId: productionRunRecordId(job.jobId), startedAt: Date.parse(job.createdAt) || Date.now() };
@@ -116,6 +279,7 @@ function shotGeneration(run: ProductionRun, shotId: string): MaterializeShotGene
 export function materializeShotsSignature(payload: MaterializeShotsWirePayload): string {
   return JSON.stringify(payload.shots.map((shot) => [
     shot.shotId,
+    shot.kind ?? null,
     shot.results?.map((result) => result.id) ?? null,
     shot.mediaDimensions ? [shot.mediaDimensions.width, shot.mediaDimensions.height] : null,
     shot.generation ? [shot.generation.state, "runRecordId" in shot.generation ? shot.generation.runRecordId : null] : null,
@@ -254,7 +418,7 @@ function shotKind(shot: ProductionGenerationShot): GenerationShotKind {
  */
 export function buildMaterializeShotsPayload(
   run: ProductionRun,
-  deps: { projectRoot: string | null; planName?: string; existingOnly?: boolean; placeDocumentPlan?: true; resolveReferenceUrl?: ResolveLandingReferenceUrl },
+  deps: { projectRoot: string | null; planName?: string; existingOnly?: boolean; placeDocumentPlan?: true; resolveReferenceUrl?: ResolveLandingReferenceUrl; resolveNodeKind?: ResolveLandingNodeKind },
 ): MaterializeShotsWirePayload | null {
   const plan = run.generationPlan;
   if (!plan) return null;
@@ -263,67 +427,28 @@ export function buildMaterializeShotsPayload(
   // through the same materialize-shots owner so the resident flow gets one
   // real canvas node instead of an answer-only receipt. A detached single
   // plan follows the same existing-only rule as a detached shot.
-  const sourceShots: ProductionGenerationShot[] = plan.shots && plan.shots.length > 0
-    ? plan.shots
-    : [{ shotId: plan.candidate.candidateId, candidate: plan.candidate, updatedAt: plan.updatedAt, ...(plan.nodeId ? { nodeId: plan.nodeId } : {}), ...(plan.canvasDetached ? { canvasDetached: true } : {}) }]
+  const multiShot = Boolean(plan.shots && plan.shots.length > 0);
+  const sourceShots: ProductionGenerationShot[] = multiShot
+    ? plan.shots!
+    : [{ shotId: plan.candidate.candidateId, candidate: plan.candidate, updatedAt: plan.updatedAt, ...(plan.nodeId ? { nodeId: plan.nodeId } : {}), ...(plan.canvasDetached ? { canvasDetached: true } : {}) }];
   if (sourceShots.length === 0) return null;
 
-  // shotId → 已完成镜的本地 result（从 artifacts 投影）。job 谱系：job.metadata.shotId → job → artifact.jobId。
-  const jobByShot = new Map<string, string>();
-  const singleShotId = !plan.shots || plan.shots.length === 0 ? plan.candidate.candidateId : undefined;
-  for (const job of run.jobs) {
-    const shotId = typeof job.metadata?.shotId === "string" ? job.metadata.shotId : undefined;
-    const resolvedShotId = shotId || singleShotId;
-    if (resolvedShotId && (job.status === "ready" || job.status === "adopted")) jobByShot.set(resolvedShotId, job.jobId);
-  }
-  const resultsByShot = new Map<string, MaterializeShotResultWire[]>();
-  const dimensionsByShot = new Map<string, { width: number; height: number }>();
-  if (deps.projectRoot) {
-    for (const [shotId, jobId] of jobByShot.entries()) {
-      // 这笔作业账上的每一份产物都投（一次出几张就几张）。
-      const results: MaterializeShotResultWire[] = [];
-      for (const { id, artifact } of productionJobResults(run.artifacts, jobId)) {
-        const mediaPath = safeProjectRelativePath(artifact.projectRelativePath);
-        if (!mediaPath) continue;
-        try {
-          // 文件真的在项目里（拒越界 / 符号链接 / 缺失）才投。
-          resolveOwnedArtifactFile(deps.projectRoot, mediaPath);
-          const posterPath = safeProjectRelativePath(artifact.thumbnailRelativePath);
-          const createdAt = Date.parse(artifact.createdAt);
-          const type = artifact.kind === "image" ? "image" : "video";
-          // 节点结果用素材库那条**永久**地址（与普通生成落地的 nomi-local://asset 同一种）。
-          // 以前这里用的是 production-preview 签名链：5 分钟过期，而且优先指向缩略图——
-          // 视频节点的 result.url 是一张封面图，过 5 分钟连封面也打不开。
-          const url = localAssetUrl(run.projectId, mediaPath);
-          // 预览两栏和时长只走落盘回执的那一个投影；旧产物没有事实时只带独立小图（由打开后补预览补齐）。
-          const preview = canvasPreviewFieldsFromReceipt(type, {
-            thumbnailUrl: posterPath ? localAssetUrl(run.projectId, posterPath) : undefined,
-            previewState: artifact.previewState, durationSeconds: artifact.durationSeconds,
-          }, url);
-          results.push({
-            id,
-            type,
-            url,
-            ...preview,
-            // 用产物自己的时刻：同一份产物每次投影都是同一个结果（幂等），「已保存」回执也不会在重开项目时再冒一次。
-            createdAt: Number.isFinite(createdAt) ? createdAt : 0,
-          });
-          if (artifact.width && artifact.height) dimensionsByShot.set(shotId, { width: artifact.width, height: artifact.height });
-        } catch {
-          // 文件缺失/越界 → 跳过这一份（占位仍落，其余照投），不阻断整批。
-        }
-      }
-      if (results.length) resultsByShot.set(shotId, results);
-    }
-  }
-
+  // 同一镜切过种类后（图 ↔ 视频），已完成结果与运行态共用唯一归属判定 jobMatchesShotKind：
+  // 跨节点 / 异种 / 未知种类的历史作业既不得冒充当前镜种的完成结果，也不得覆盖目标节点的真实运行态。
   const shots: MaterializeShotWire[] = sourceShots.map((shot) => {
-    const results = resultsByShot.get(shot.shotId);
-    const generation = results ? undefined : shotGeneration(run, shot.shotId);
+    const kind = shotKind(shot);
+    const readyJob = deps.projectRoot
+      ? latestReadyJobForShot(run, shot, kind, multiShot, deps.resolveNodeKind)
+      : undefined;
+    const projected = readyJob && deps.projectRoot
+      ? projectReadyJobResults(run, readyJob, kind, deps.projectRoot)
+      : undefined;
+    const results = projected?.results;
+    const generation = results ? undefined : shotGeneration(run, shot, kind, deps.resolveNodeKind);
     return {
       shotId: shot.shotId,
       ...(shot.role ? { role: shot.role } : {}),
-      kind: shotKind(shot),
+      kind,
       ...(shot.role === "anchor" && shot.anchorKind ? { anchorKind: shot.anchorKind } : {}),
       ...(shot.role !== "anchor" ? shotAuthorFields(shot) : {}),
       ...(shot.role !== "anchor" && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
@@ -331,8 +456,8 @@ export function buildMaterializeShotsPayload(
       ...(shotLabel(shot) ? { title: shotLabel(shot) } : {}),
       prompt: shot.candidate?.prompt ?? "",
       ...(shot.candidate ? { candidate: candidateWire(shot.candidate, { projectId: run.projectId, ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}) }) } : {}),
-      ...(results ? { results, runRecordId: productionRunRecordId(jobByShot.get(shot.shotId)!) } : {}),
-      ...(results && dimensionsByShot.get(shot.shotId) ? { mediaDimensions: dimensionsByShot.get(shot.shotId) } : {}),
+      ...(results && readyJob ? { results, runRecordId: productionRunRecordId(readyJob.jobId) } : {}),
+      ...(projected?.mediaDimensions ? { mediaDimensions: projected.mediaDimensions } : {}),
       ...(generation ? { generation } : {}),
       ...(shot.canvasDetached ? { existingOnly: true as const } : {}),
       ...(shot.nodeId ? { nodeId: shot.nodeId } : {}),
@@ -370,6 +495,8 @@ export type CanvasLandingDeps = {
   placeDocumentPlan?: true;
   /** 候选参考 → 项目素材地址（见 `ResolveLandingReferenceUrl`）。 */
   resolveReferenceUrl?: ResolveLandingReferenceUrl;
+  /** 可选画布节点种类解析口（见 `ResolveLandingNodeKind`）。 */
+  resolveNodeKind?: ResolveLandingNodeKind;
 };
 
 /**
@@ -397,6 +524,7 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
     ...(deps.existingOnly ? { existingOnly: true } : {}),
     ...(deps.placeDocumentPlan ? { placeDocumentPlan: true as const } : {}),
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
+    ...(deps.resolveNodeKind ? { resolveNodeKind: deps.resolveNodeKind } : {}),
   });
   if (!payload) return false;
   if (deps.isCurrent && !deps.isCurrent()) return false;
