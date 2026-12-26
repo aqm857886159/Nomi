@@ -71,7 +71,7 @@ for (const transition of timeline.transitions) {
   const from = timeline.clips.findIndex((clip) => clip.shotId === transition.fromShotId)
   const to = timeline.clips.findIndex((clip) => clip.shotId === transition.toShotId)
   assert.equal(to, from + 1, 'authored transitions must connect adjacent shots')
-  assert.ok(['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan'].includes(transition.type))
+  assert.ok(['cut', 'dissolve', 'fade'].includes(transition.type))
 }
 
 const streams = probe.streams || []

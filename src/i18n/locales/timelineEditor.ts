@@ -145,13 +145,11 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
       fade: '淡入淡出',
-      match_cut: '匹配剪辑',
-      whip_pan: '甩镜',
     },
     reasons: {
       missing_endpoint: '端点片段不存在',
@@ -162,7 +160,6 @@ export const zhTimelineEditor = {
       not_contiguous: '两个片段之间有空隙',
       invalid_duration: '时长必须短于两端片段',
       duplicate_connection: '片段已有同方向转场',
-      unsupported_type: '预览与导出暂不支持，将保持硬切',
     },
   },
   track: {
@@ -345,13 +342,11 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',
       fade: 'Fade',
-      match_cut: 'Match cut',
-      whip_pan: 'Whip pan',
     },
     reasons: {
       missing_endpoint: 'A transition endpoint is missing',
@@ -362,7 +357,6 @@ export const enTimelineEditor = {
       not_contiguous: 'There is a gap between the clips',
       invalid_duration: 'Duration must be shorter than both clips',
       duplicate_connection: 'The clip already has a transition in this direction',
-      unsupported_type: 'Preview and export do not support this effect; it remains a hard cut',
     },
   },
   track: {
