@@ -9,7 +9,7 @@
 //    要有一行「交接处：<名字>，读了 <全图路径>」或「交接处：<名字>，不算同一处：<理由>」；表外路径照旧。
 // ⑩ 实现线和验收线的目标合同：做完只按「目标：」那句判，判据要能失败——写明目标测试在「什么都不做」「全部拦下」两个没做成的版本上都红
 //    （全部拦下确无意义可写「全部拦下不适用：<理由>」，什么都不做不许豁免）；实现线另要一句「新测试在主线上是红的」；
-//    碰扣钱、权限放行、存盘格式、用户文件的，改成在自验里写反例，最多三条、不要日志（明确纯测试 / 文档 / 配置任务免这一项）。
+//    碰规则 COORD 那四类的，改成在自验里写反例，最多三条、不要日志（明确纯测试 / 文档 / 配置任务免这一项）。
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
 //    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用），改模型看得见的工具、改默认值的再写「凭什么是它：」；界面验收要真点；起真窗要提 verify-nomi；
@@ -263,7 +263,7 @@ export function goalContractProblems(text, { implementation = false } = {}) {
   if (touched.length && !FEW_COUNTEREXAMPLES.every((re) => re.test(briefSection(body, '自验')))) {
     missing.push(`自验里「反例最多三条，改坏必须红：① … ② …」（这份碰到${touched.join('、')}；不用交日志）`)
   } else if (implementation && !realCheckOnly && !touched.length && !body.split(/[。\n]/).some((sentence) => ONLY_RED_ON_MAIN.every((re) => re.test(sentence)))) {
-    missing.push('一句「新测试在主线上是红的」（这份不碰扣钱、权限放行、存盘格式、用户文件，不要求反例）')
+    missing.push('一句「新测试在主线上是红的」（这份不碰规则 COORD 那四类，不要求反例）')
   }
   return missing.length ? [`缺目标合同（做完只按目标判，判据要能失败）：${missing.join('；')}`] : []
 }
