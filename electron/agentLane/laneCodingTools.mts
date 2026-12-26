@@ -227,11 +227,24 @@ export async function createLaneCodingTools(
       const params = args[1] as { path: string };
       const logical = isSkillLogicalLocation(params.path);
       const skillPath = logical ? await paths.readSkill(params.path) : undefined;
-      const raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
+      let raw: Awaited<ReturnType<typeof annotated.execute>>;
+      try {
+        raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
+      } catch (err) {
+        if (logical && skillPath) {
+          const message = err instanceof Error ? redactSkillHostPath(err.message, skillPath, params.path) : 'Skill read failed.';
+          const sanitized = new Error(message) as NodeJS.ErrnoException;
+          if (err && typeof err === 'object' && 'code' in err && typeof (err as NodeJS.ErrnoException).code === 'string') {
+            sanitized.code = (err as NodeJS.ErrnoException).code;
+          }
+          throw sanitized;
+        }
+        throw err;
+      }
       const result = logical && skillPath ? redactSkillHostPath(raw, skillPath, params.path) : raw;
       const resolved = skillPath ?? await paths.readSkill(path.resolve(projectDir, params.path)).catch(() => undefined);
       if (!resolved || path.basename(resolved) !== 'SKILL.md') return result;
-      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: path.basename(path.dirname(resolved)), path: resolved } } };
+      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: path.basename(path.dirname(resolved)), path: logical ? params.path : resolved } } };
     } };
   });
 }
