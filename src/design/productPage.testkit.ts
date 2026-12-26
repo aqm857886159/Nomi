@@ -28,7 +28,7 @@ export async function bundleProduct(contents: string, { nodeEnv = 'development',
     loader: LOADERS, plugins,
     define: { 'process.env.NODE_ENV': JSON.stringify(nodeEnv), 'import.meta.url': JSON.stringify(PAGE_URL), 'import.meta.env': '{"DEV":false,"PROD":true,"MODE":"test"}', global: 'globalThis' },
   })
-  const urlOf = (file: string) => new URL(path.relative(OUT_DIR, file).replaceAll('\\', '/'), BUNDLE_URL).href
+  const urlOf = (file: string) => new URL(path.relative(OUT_DIR, file).split(path.sep).join('/'), BUNDLE_URL).href
   return { entry: urlOf(path.join(OUT_DIR, 'entry.js')), files: new Map(result.outputFiles.map((file) => [urlOf(file.path), file.text])) }
 }
 
