@@ -144,14 +144,17 @@ function sample(run, script = prompts) {
     for (const request of turn.requests) {
       const usage = checkedUsage(request)
       if (!['gemini', 'openai'].includes(protocol) || request.protocol !== protocol) throw Error('Changed wire protocol')
+      const body = request.body
+      const delta = prev && firstDifference(prev, body)
+      if (delta) breaks.push({ request: count + 1, afterCompaction: Boolean(request.afterCompaction), ...delta })
       const promptTokens = usage.input + usage.cacheRead + usage.cacheWrite
       if (request.startedAt !== undefined) posts.push({ turn: i + 1, kind: request.summary?.type ?? 'dialogue',
+        sentOffsetMs: turn.sentAt - turns[0].sentAt, prefixChanged: Boolean(delta),
         startedMs: request.startedAt - turn.sentAt, endedMs: request.endedAt === null ? null : request.endedAt - turn.sentAt,
-        ...(script === photoPrompts ? { ...request.upload, promptTokens,
-          cacheRead: request.cacheReported ? usage.cacheRead : null,
-          cacheHitRatio: request.cacheReported ? usage.cacheRead / promptTokens : null } : {}),
-        costSource: usage.cost.totalFromProvider === true ? 'provider' : 'pi' })
-      const body = request.body
+        ...(script === photoPrompts ? request.upload : {}),
+        promptTokens, cacheRead: request.cacheReported ? usage.cacheRead : null,
+        cacheHitRatio: request.cacheReported ? usage.cacheRead / promptTokens : null,
+        usageUsd: usage.cost.total, costSource: usage.cost.totalFromProvider === true ? 'provider' : 'pi' })
       const sequence = body.messages ?? body.contents ?? body.input
       if (!Array.isArray(sequence) || !sequence.length) throw Error('Missing request history')
       if (count === 0) {
@@ -173,10 +176,6 @@ function sample(run, script = prompts) {
         if ((!compacted && script.some((p, j) => text.split(p).length - 1 !== Number(j <= i))) ||
           (firstDialogue && !text.includes(turn.prompt))) throw Error('Wrong, combined or repeated user history')
         firstDialogue = false
-      }
-      if (prev) {
-        const delta = firstDifference(prev, body)
-        if (delta) breaks.push({ request: count + 1, afterCompaction: Boolean(request.afterCompaction), ...delta })
       }
       prev = body
       count++

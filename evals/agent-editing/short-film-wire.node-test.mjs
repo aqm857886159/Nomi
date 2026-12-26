@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as film from './short-film.mjs'
+import { meterRehearsal } from './short-film-wire.mjs'
 import { compareShortFilmReports, createShortFilmCap } from './short-film-cap.mjs'
 import { defaultModel, digest, prompts } from './short-film-metrics.mjs'
 
@@ -52,12 +53,14 @@ test('a numeric quote cannot enable the real route, even before the first trial'
 
 test('one batch for the film, a separate continuation with the exact opening history', async () => {
   const result = await film.rehearseSeries('short-film', projects())
+  checkBalance(result)
   assert.equal(result.medians.all.firstTextMs, 70)
   assert.equal(result.medians.all.requests, 5)
   assert.equal(result.medians.all.summaryRequests, 1)
   assert.equal(result.budget.reservedMicroUsd, 15)
   assert.deepEqual(result.samples.flatMap(s => s.posts.map(p => p.seq)), Array.from({ length: 15 }, (_, i) => i + 1))
   const mid = await film.rehearseSeries('mid-chat', projects())
+  checkBalance(mid)
   assert.equal(mid.medians.turns.length, 2)
   assert.equal(mid.medians.all.requests, 3)
   assert.deepEqual(mid.samples[0].posts.map(p => p.turn), [1, 2, 2])
@@ -69,6 +72,8 @@ test('one batch for the film, a separate continuation with the exact opening his
 test('synthetic photo and control carry distinct evidence, no raw content or invented charge', async () => {
   const photo = await film.rehearseSeries('phone-photo')
   const control = await film.rehearseSeries('photo-control')
+  checkBalance(photo)
+  checkBalance(control)
   assert.equal(photo.mode, 'rehearsal')
   assert.equal(photo.via, 'rehearsal-vendor')
   assert.equal(photo.budget.status, 'complete')
@@ -119,4 +124,95 @@ test('do not replace incomplete runs, relabel imports, or collapse incompatible 
     await assert.rejects(film.rehearseSeries('mid-chat', rows))
   }
   await assert.rejects(film.rehearseSeries('fetch', projects()))
+})
+
+async function stopped(promise, completed, trial, phase) {
+  let report
+  await assert.rejects(promise, error => {
+    report = error.report
+    assert.equal(report?.status, 'stopped')
+    assert.equal(report.completedTrials, completed)
+    assert.equal(report.samples.length, completed)
+    assert.equal(report.failure.trial, trial)
+    assert.equal(report.failure.phase, phase)
+    assert.match(report.failure.code, /^[a-z_]+$/)
+    assert.equal(report.budget.billedUsd, null)
+    assert.ok(!('medians' in report))
+    assert.equal(compareShortFilmReports(report, report).label, '不可比')
+    const out = [], err = []
+    assert.equal(film.writeFailure(error, { log: s => out.push(s), error: s => err.push(s) }), 1)
+    assert.equal(out.length, 1)
+    assert.deepEqual(JSON.parse(out[0]), report)
+    assert.doesNotMatch([out, err, error.message].join(), /PRIVATE|inlineData|base64|still|body|浴室|护手霜|response|clip-/i)
+    return true
+  })
+  return report
+}
+
+test('batch failure before transport keeps the failed cut index and never invents a hold', async () => {
+  const rows = projects()
+  rows[1].turns[2].timeline.textClips[1].text = 'PRIVATE'
+  const report = await stopped(film.rehearseSeries('short-film', rows), 0, 2, 'cut')
+  assert.deepEqual(report.budget.trials, [])
+  assert.equal(report.budget.reservedMicroUsd, 0)
+  const broken = projects()
+  Object.defineProperty(broken[0], 'mode', { get() { throw Error('PRIVATE') } })
+  await stopped(film.rehearseSeries('mid-chat', broken), 0, 1, 'input')
+})
+
+test('batch failure in the second stream retains settled and failed holds and stops immediately', async t => {
+  const read = Response.prototype.arrayBuffer
+  let calls = 0
+  t.mock.method(Response.prototype, 'arrayBuffer', function () {
+    if (++calls === 7) return Promise.reject(Error('PRIVATE'))
+    return read.call(this)
+  })
+  const report = await stopped(film.rehearseSeries('short-film', projects()), 1, 2, 'exchange')
+  assert.equal(calls, 7)
+  assert.equal(report.failure.turn, 1)
+  assert.equal(report.failure.seq, 7)
+  assert.equal(report.budget.reason, 'missing_receipt')
+  assert.equal(report.budget.reservedMicroUsd, 7)
+  assert.equal(report.budget.trials.length, 2)
+  assert.deepEqual(report.budget.trials[1].attempts.map(a => [a.seq, a.status]), [[6, 'settled'], [7, 'failed']])
+  assert.deepEqual(report.samples[0].posts.map(p => p.seq), [1, 2, 3, 4, 5])
+  assert.equal(report.samples[0].session, report.budget.trials[0].session)
+  assert.ok(!report.balance)
+})
+
+test('batch fixture failure stops before the next reservation and retains two independent receipts', async () => {
+  const rows = projects()
+  rows[2].turns[2].requests[0].cacheReported = false
+  const report = await stopped(film.rehearseSeries('mid-chat', rows), 2, 3, 'fixture')
+  assert.equal(report.budget.trials.length, 2)
+  assert.deepEqual(report.samples.flatMap(s => s.posts.map(p => p.seq)), [1, 2, 3, 4, 5, 6])
+  assert.ok(!report.balance)
+})
+
+test('batch stale second observation rejects the three-run result without dropping any receipts', async () => {
+  const report = await stopped(meterRehearsal('photo-control', { revision: 'a'.repeat(40) }, undefined,
+    { secondReadAgeMs: 1 }), 3, null, 'balance')
+  assert.equal(report.failure.code, 'stale_balance')
+  assert.equal(report.budget.status, 'complete')
+  assert.equal(report.budget.reservedMicroUsd, 6)
+  assert.ok(!report.balance)
+})
+
+function checkBalance(report) {
+  const { balance, budget } = report
+  assert.equal(balance?.synthetic, true)
+  assert.equal(balance.afterSeq, budget.trials[2].attempts.at(-1).seq)
+  assert.equal(balance.elapsedMs, 60_000)
+  assert.equal(balance.fetchedAt.length, 2)
+  assert.ok(balance.fetchedAt[1] - balance.fetchedAt[0] >= 60_000)
+  assert.ok(balance.firstUsd < balance.secondUsd)
+  assert.equal(balance.billedUsd, null)
+}
+
+test('batch balance uses a virtual minute after three trials without borrowing the host timer', async () => {
+  const timer = globalThis.setTimeout, clock = performance.now
+  const result = await film.rehearseSeries('photo-control')
+  checkBalance(result)
+  assert.equal(globalThis.setTimeout, timer)
+  assert.equal(performance.now, clock)
 })

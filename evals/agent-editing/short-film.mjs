@@ -9,7 +9,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { measuredFixtureUsage } from '../../tests/ux/agent-runtime-fixture.mjs'
 import { requireRealMediaAssets } from '../../tests/ux/fixtures/realMedia.mjs'
 import { compareShortFilmReports } from './short-film-cap.mjs'
-import { meterRehearsal } from './short-film-wire.mjs'
+import { meterRehearsal, RehearsalFailure } from './short-film-wire.mjs'
 import { captureFilm } from './short-film-capture.mjs'
 import { normalizeUsage } from './budget.mjs'
 import { editOf, loadTimeline, saveTimeline } from './fixture.mjs'
@@ -81,9 +81,10 @@ function checkCut(turns) {
   }))
 }
 
-export function summarizeFilm(trials) {
+export function summarizeFilm(trials, progress) {
   const report = summarizeRuns(trials)
-  for (const run of trials) {
+  for (const [i, run] of trials.entries()) {
+    if (progress) Object.assign(progress, { phase: 'cut', trial: i + 1 })
     const cut = checkCut(run.turns)
     report.startingCut ??= cut
     if (report.startingCut !== cut) throw Error('Different starting cut, caption, title or framing')
@@ -162,7 +163,7 @@ export function dryTrials() {
 // Generate a local export in precisely the format read from the host. Include
 // an asynchronous tool result, an extra model POST and a charged compaction.
 // Neither this raw rehearsal nor the unredacted imported files go in the report.
-export function writeRehearsal(root) {
+export function writeRehearsal(root, progress) {
   const assets = fixtures(root)
   const clips = assets.nodes.map(n => 'assets/imported/' + path.basename(n.result.url))
   const image = 'reference.webp'
@@ -172,6 +173,7 @@ export function writeRehearsal(root) {
   fs.writeFileSync(path.join(root, image), Buffer.from(assets.image.split(',')[1], 'base64'), { flag: 'wx', mode: 0o600 })
   write(path.join(root, 'manifest.json'), { version: 1, revision: revision(), image, clips, projects, mode: 'rehearsal' })
   for (const [index, name] of projects.entries()) {
+    if (progress) progress.trial = index + 1
     const run = rehearsal(assets, root, index)
     const dir = path.join(root, name), folder = path.join(dir, '.nomi/agent-sessions/film')
     fs.mkdirSync(folder, { recursive: true })
@@ -224,26 +226,46 @@ export function writeRehearsal(root) {
 
 export const captureSeries = (root, options) => summarizeFilm(captureFilm(root, options))
 
-function replay() {
+function replay(progress) {
   const root = makeTempDir('film-replay-')
   try {
-    writeRehearsal(root)
+    writeRehearsal(root, progress)
+    if (progress) Object.assign(progress, { phase: 'capture', trial: null })
     return captureFilm(root)
   } finally { cleanupTestTemp(root) }
 }
 
 // Imported logs and probe results remain read-only diagnostics.
 export async function rehearseSeries(task, fixtures) {
-  if (task === 'phone-photo' || task === 'photo-control') {
-    if (fixtures !== undefined) throw Error('No external photo input')
-    return meterRehearsal(task, { revision: revision() })
+  if (!['short-film', 'mid-chat', 'phone-photo', 'photo-control'].includes(task)) throw Error('Unknown rehearsal')
+  const progress = { phase: 'input', trial: null }
+  let base, runs
+  try {
+    if (task === 'phone-photo' || task === 'photo-control') {
+      if (fixtures !== undefined) throw Error('No external photo input')
+      base = { revision: revision() }
+    } else {
+      if (fixtures == null) progress.phase = 'generate'
+      runs = fixtures ?? replay(progress)
+      progress.phase = 'input'
+      if (!Array.isArray(runs) || runs.length !== 3) throw Error('Expected three generated projects')
+      for (const [i, run] of runs.entries()) {
+        progress.trial = i + 1
+        if (run.mode !== 'rehearsal' || run.via !== 'rehearsal-vendor') throw Error('Unexpected project source')
+      }
+      Object.assign(progress, { phase: 'summary', trial: null })
+      base = summarizeFilm(runs, progress)
+    }
+  } catch {
+    throw new RehearsalFailure(task, progress)
   }
-  if (!['short-film', 'mid-chat'].includes(task)) throw Error('Unknown rehearsal')
-  const runs = fixtures ?? replay()
-  if (runs.length !== 3 || runs.some(run => run.mode !== 'rehearsal' || run.via !== 'rehearsal-vendor')) {
-    throw Error('Expected three generated projects')
-  }
-  return meterRehearsal(task, summarizeFilm(runs), runs)
+  return meterRehearsal(task, base, runs)
+}
+
+export function writeFailure(error, output = console) {
+  if (error instanceof RehearsalFailure) output.log(JSON.stringify(error.report, null, 2))
+  output.error(error.code || error instanceof SyntaxError ? 'Invalid or incomplete private export' : error.message)
+  return 1
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
@@ -268,7 +290,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
     }
     console.log(JSON.stringify(report, null, 2))
   } catch (error) {
-    console.error(error.code || error instanceof SyntaxError ? 'Invalid or incomplete private export' : error.message)
-    process.exitCode = 1
+    process.exitCode = writeFailure(error)
   }
 }

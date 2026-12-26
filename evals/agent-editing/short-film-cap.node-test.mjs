@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compareShortFilmReports, createShortFilmCap, readBalancePair } from './short-film-cap.mjs'
+import { defaultModel, digest, prompts, summarizeRuns } from './short-film-metrics.mjs'
+import { meterRehearsal } from './short-film-wire.mjs'
 
 const identity = { provider: 'apimart', model: 'fixture-chat', protocol: 'gemini', via: 'rehearsal-vendor' }
 const create = () => createShortFilmCap({ ...identity, modelKey: identity.model })
@@ -129,40 +131,124 @@ test('two synthetic balances are sampled a full minute apart even if a timer ret
 })
 
 const fingerprint = id => id.toString(16).padStart(64, '0')
-function report(seed, task = 'short-film') {
-  const photo = task === 'phone-photo'
-  const rounds = task === 'short-film' ? 3 : 2
-  const cap = create()
-  for (let i = 0; i < 3; i++) {
-    const trial = cap.startTrial(i + 1, fingerprint(seed * 10 + i))
-    for (let j = 0; j < rounds; j++) trial.reserve(request(1)).settle({ estimatedMicroUsd: 1 })
-    trial.finish()
-  }
-  const stats = n => ({ firstTextMs: 56, wallMs: 99 * n, requests: n, usageUsd: n * 0.02,
-    promptTokens: 20 * n, cacheRead: 5 * n, cacheHitRatio: 0.25, billedUsd: null })
-  const options = photo ? { arm: 'photo' } : { startingCut: fingerprint(17) }
-  return {
-    task, synthetic: true, source: 'wire', budget: cap.snapshot(), ...identity, mode: 'rehearsal', revision: seed.toString(16).padStart(40, '0'),
-    ...options, ...(task === 'mid-chat' ? { historyDigest: fingerprint(18) } : {}),
-    medians: { turns: Array.from({ length: rounds }, () => stats(1)), all: stats(rounds) },
-    media: photo ? [fingerprint(20)] : [20, 21, 22, 23].map(fingerprint),
-    promptDigests: Array.from({ length: rounds }, (_, i) => fingerprint(30 + i)),
-    samples: Array.from({ length: 3 }, (_, j) => ({
-      session: fingerprint(seed * 10 + j), protocol: 'gemini', system: fingerprint(1),
-      tools: fingerprint(2), thinking: fingerprint(3),
-      turns: Array.from({ length: rounds }, () => stats(1)),
-      all: stats(rounds),
-      mode: 'rehearsal', via: identity.via, ...(photo ? { arm: 'photo' } : {}),
-      posts: Array.from({ length: rounds }, (_, i) => ({ turn: i + 1, seq: j * rounds + i + 1,
-        startedMs: 1, endedMs: 90, requestBytes: 100, costSource: 'pi',
-        ...(photo ? { sameOpeningImage: i ? true : null, imageBytes: 10, openingImageBytes: 10,
-          promptTokens: 20, cacheRead: 5, cacheHitRatio: 0.25 } : {}) })),
-    })),
-  }
+// Exercise the real in-memory collector and its metered stand-in. The third
+// turn varies between an ordinary reply, compaction and a branch summary.
+function project(n) {
+  const contents = []
+  const turns = prompts.map((prompt, i) => {
+    const sentAt = 1000 * i
+    const usage = { input: 90, cacheRead: 10, cacheWrite: 0, output: 1,
+      cost: { input: 0.001, output: 0, cacheWrite: 0, cacheRead: 0, total: 0.001 } }
+    contents.push({ role: 'user', parts: [{ text: prompt }] })
+    const requests = []
+    function add(summary) {
+      const startedAt = sentAt + 10 + requests.length * 20
+      const body = { contents: summary ? [{ role: 'user', parts: [{ text: 'summary' }] }] : structuredClone(contents) }
+      requests.push({ startedAt, endedAt: startedAt + 10, body, protocol: 'gemini', cacheReported: true,
+        ...(summary ? { summary: { type: summary, usage } }
+          : { assistant: { role: 'assistant', model: defaultModel, provider: 'apimart', timestamp: startedAt, usage } }) })
+    }
+    if (i === 2 && n !== 1) add(n ? 'branch_summary' : 'compaction')
+    add()
+    if (!i) {
+      contents.push({ role: 'user', parts: [{ functionResponse: { name: 'look', response: { ok: true } } }] })
+      add()
+      contents.pop() // Continuation starts after the tool response was removed from the old prefix.
+    }
+    contents.push({ role: 'model', parts: [{ text: 'reply' }] })
+    return { prompt, requests, sentAt, firstVisibleAt: sentAt + 60 + n, endedAt: sentAt + 100, savedAt: sentAt + 120 }
+  })
+  return { mode: 'rehearsal', via: identity.via, revision: 'a'.repeat(40), session: digest('run' + n),
+    media: [20, 21, 22, 23].map(fingerprint), turns }
 }
 
-test('comparison keeps qualified like-for-like data and explicitly rejects mismatches without reporting a gain', () => {
-  for (const task of ['short-film', 'mid-chat', 'phone-photo']) {
+let fixtures
+async function collect() {
+  const runs = [0, 1, 2].map(project)
+  const base = { ...summarizeRuns(runs), startingCut: fingerprint(17) }
+  const reports = new Map()
+  for (const task of ['short-film', 'mid-chat', 'phone-photo', 'photo-control']) {
+    reports.set(task, await meterRehearsal(task, base, runs))
+  }
+  return { report(seed, task) {
+    const result = structuredClone(reports.get(task))
+    result.revision = seed.toString(16).padStart(40, '0')
+    result.samples.forEach((s, i) => {
+      s.session = result.budget.trials[i].session = fingerprint(seed * 10 + i)
+    })
+    return result
+  } }
+}
+const comparisons = () => (fixtures ??= collect())
+
+test('comparison rejects missing receipts and contradictory individual measurements', async () => {
+  const { report } = await comparisons()
+  const accepted = []
+  function reject(task, change) {
+    const a = report(7, task), b = report(8, task)
+    change(b, b.samples[0])
+    if (compareShortFilmReports(a, b).comparable) accepted.push(String(change))
+  }
+  for (const change of [
+    (_, s) => { delete s.posts[3].kind },
+    (_, s) => { s.posts[3].kind = 'dialogue' },
+    (_, s) => { s.posts[0].kind = 'retry' },
+    (_, s) => { delete s.breaks },
+    (_, s) => { s.breaks = [] },
+    (_, s) => { s.breaks.pop() },
+    (_, s) => { delete s.posts[1].prefixChanged },
+    (_, s) => { delete s.breaks[0].field },
+    (_, s) => { s.breaks[0].request = 99 },
+    (_, s) => { delete s.all.waste },
+    (_, s) => { s.turns[0].waste.missedCost++ },
+    (_, s) => { s.posts[1].endedMs = s.turns[0].wallMs + 1 },
+    (_, s) => { s.turns[1].firstTextMs = 1 },
+    (_, s) => { s.posts[2].sentOffsetMs = 1 },
+    (_, s) => { s.posts[3].sentOffsetMs++ },
+    (_, s) => { s.turns[2].persistedMs = 1 },
+    (_, s) => { s.posts[4].endedMs = Infinity },
+    (_, s) => { delete s.turns[0].waitingMs },
+    (_, s) => { s.turns[1].usageUsd++ },
+    (_, s) => { s.edits.cacheRead++ },
+    (_, s) => { s.all.waitingMs++ },
+    (_, s) => { s.all.wallMs++ },
+    (_, s) => { s.edits.persistedMs++ },
+    (_, s) => { s.all.usageUsd++ },
+    (_, s) => { s.turns[2].summaryRequests-- },
+    (_, s) => { s.turns[2].summaryUsd = 0 },
+    (_, s) => { s.posts[3].usageUsd = 1e-12 },
+    (_, s) => { delete s.posts[4].usageUsd },
+    (_, s) => { s.posts[2].cacheRead = 11 },
+    (_, s) => { delete s.posts[1].cacheHitRatio },
+    r => { delete r.medians.edits },
+    r => { r.medians.turns[1].waste.missCount++ },
+    r => { r.medians.all.summaryUsd++ },
+    r => { delete r.medians.all.persistedMs },
+    r => { delete r.balance },
+    r => { r.balance.synthetic = false },
+    r => { r.balance.afterSeq-- },
+    r => { r.balance.fetchedAt[1] = r.balance.fetchedAt[0] + 59_999 },
+    r => { r.balance.elapsedMs = 59_999 },
+    r => { r.balance.firstUsd = -1 },
+    r => { r.balance.secondUsd = Infinity },
+    r => { r.balance.billedUsd = 0 },
+    r => { r.status = 'stopped' },
+  ]) reject('short-film', change)
+  reject('mid-chat', (_, s) => { s.edits.usageUsd++ })
+  reject('phone-photo', (_, s) => { s.posts[0].requestBytes = 4_000_000 })
+  reject('phone-photo', (_, s) => { s.posts[0].sameOpeningImage = true })
+  reject('phone-photo', (_, s) => { s.posts[0].usageUsd = 1e-12 })
+  reject('phone-photo', (_, s) => { for (const p of s.posts) p.imageBytes = p.openingImageBytes = 10 })
+  reject('photo-control', (_, s) => { s.posts[0].imageBytes = 2 })
+  const old = [report(7, 'short-film'), report(8, 'short-film')]
+  for (const r of old) r.model = r.budget.model = 'old'
+  if (compareShortFilmReports(...old).comparable) accepted.push('old model on both sides')
+  assert.deepEqual(accepted, [])
+})
+
+test('comparison keeps qualified like-for-like data and explicitly rejects mismatches without reporting a gain', async () => {
+  const { report } = await comparisons()
+  for (const task of ['short-film', 'mid-chat', 'phone-photo', 'photo-control']) {
     assert.deepEqual(compareShortFilmReports(report(7, task), report(8, task)), { comparable: true, label: '可比' })
   }
   for (const [task, change] of [
@@ -171,7 +257,7 @@ test('comparison keeps qualified like-for-like data and explicitly rejects misma
     ['short-film', r => { r.media.reverse() }],
     ['short-film', r => { r.provider = 'another' }],
     ['short-film', r => { r.samples[0].via = 'fetch' }],
-    ['short-film', r => { r.samples[1].posts[1].turn = 1 }],
+    ['short-film', r => { r.samples[1].posts.find(p => p.turn === 2).turn = 1 }],
     ['short-film', r => { r.samples.pop() }],
     ['short-film', r => { r.samples[0].session = r.samples[1].session }],
     ['short-film', r => { r.samples[0].session = fingerprint(70) }],
