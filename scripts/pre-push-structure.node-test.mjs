@@ -682,7 +682,7 @@ test('扫描型守卫：仓库里每个「遍历源码并对全集断言」的�
   const tracked = gitPaths(['ls-files'], { cwd: repoRoot })
   const problems = scanGuardProblems(scanGuardInputs(repoRoot, tracked, pkg))
   assert.deepEqual(problems, [], `\n${problems.join('\n')}\n`)
-  assert.ok(SCAN_GUARDS.length >= 4 && SCAN_GUARDS.length <= 8, `本地推送前扫描型底线守卫应保持 4–8 条，实际：${SCAN_GUARDS.length}`)
+  assert.ok(SCAN_GUARDS.length >= 4 && SCAN_GUARDS.length <= 9, `本地推送前扫描型底线守卫应保持 4–9 条，实际：${SCAN_GUARDS.length}`)
 })
 
 test('扫描型守卫登记：每条的测试文件、扫描目录、固定文件真实存在（改名或挪目录后这里红，不会悄悄不跑）；批量门岗按改动只带该带的', () => {

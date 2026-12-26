@@ -25,7 +25,7 @@ const ELECTRON = ['electron']
 const TEST_STYLE_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|^vitest(?:\.\w+)?\.config\.[cm]?[jt]s$/
 
 /**
- * 推送前跑的扫描型守卫（Bucket-1 底线守卫精简至 <= 8 条，< 4s 总耗时；其余全仓扫描守卫在 Cloud CI Unit/Contracts 完整运行）。字段：
+ * 推送前跑的扫描型守卫（Bucket-1 底线守卫精简至 <= 9 条，< 4s 总耗时；其余全仓扫描守卫在 Cloud CI Unit/Contracts 完整运行）。字段：
  *   file   测试文件（唯一键）；.node-test.mjs 用 node:test 跑，其余用 vitest；
  *   roots  它实际遍历的目录；改到这些目录下的文件就跑；
  *   exts   这些目录里哪些扩展名算输入（默认代码类；'*' = 任意）；
@@ -46,6 +46,8 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'tests/system/walks-never-trash-projects.test.mjs', roots: ['tests/ux', 'tests/system', 'scripts', 'evals', 'docs/evidence'] },
   // 全仓每个测试样式文件都必须被某条车道认领（<1s）
   { file: 'scripts/vitest-lanes.test.ts', match: TEST_STYLE_FILE },
+  // 识别器认到的 readdirSync 在它 import 的 Windows 执行器里（列被测的安装目录，只在 Windows 作业里跑），普查本身不遍历仓库目录（<1 秒）
+  { file: 'tests/installer/installerScenarios.test.mjs', files: ['build/installer.nsh', 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'package.json', 'pnpm-lock.yaml', '.github/workflows/win-installer.yml', '.github/workflows/desktop-rc.yml', '.github/workflows/desktop-release.yml', 'docs/plan/2026-10-29-installer-keep-user-files.md', 'electron/runtimePaths.ts'] },
 ])
 
 /**
@@ -172,7 +174,6 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'tests/ux/design-lab/labFailureTriage.test.mjs',
       'tests/ux/design-lab/labPage.test.mjs',
       'tests/ux/full-walk/limitsRegistry.test.mjs',
-      'tests/installer/installerScenarios.test.mjs',
     ],
   },
   {
