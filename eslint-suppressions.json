@@ -121,7 +121,7 @@
   },
   "electron/configFileStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 8
+      "count": 7
     }
   },
   "electron/durability.ts": {
