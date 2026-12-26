@@ -165,9 +165,14 @@ export function orderedReferenceUrls(bindings: ReferenceBindingMap | undefined):
   return Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url))
 }
 
+/** 所有槽里还绑着的 url（同一张图可能同时在两个槽里）。 */
+export function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
+  return new Set(orderedReferenceUrls(bindings))
+}
+
 /** 提示词里有它的 @、参考列里却没有的图（按字里的顺序）：发出去的只有参考列里摆着的，这几张出片时不会用。 */
 export function unlinkedMentionUrls(shot: Pick<PlanShot, 'prompt' | 'referenceBindings'>): string[] {
-  const linked = new Set(orderedReferenceUrls(shot.referenceBindings))
+  const linked = boundUrls(shot.referenceBindings)
   return mentionUrlsInOrder(shot.prompt).filter((url) => !linked.has(url))
 }
 

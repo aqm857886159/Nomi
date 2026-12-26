@@ -268,7 +268,8 @@ export function resolvePlanPatch(input: {
   }
   // 判的是**归一之后**的候选：变体别名（`fast-face` → `fast`）要先被认成正名，
   // 否则合法的别名会被自己的变体清单拒掉。
-  if (userPatch.parameters !== undefined || (reseed && normalizedCandidate.derivedVideoAspectKey)) {
+  // 点名的档位同样要过准入：不归视频归一管的模型以前只改档位时没有人核过，写错的档位会原样落盘。
+  if (userPatch.parameters !== undefined || userPatch.variantId !== undefined || (reseed && normalizedCandidate.derivedVideoAspectKey)) {
     // 只做**准入**那一趟，不做提示词投影：plan 这条路拿不到 `referenceSourceUrls`，
     // 整份合同编译一遍会让任何一份 prompt 里带 `@[asset:…]` 的草稿改一次参数就被
     // 「投影不出 @image1」打回。判据与 preview/gate_request 是同一趟（`admitPlanCandidate`）。

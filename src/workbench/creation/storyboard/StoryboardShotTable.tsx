@@ -114,7 +114,7 @@ function ShotRowWithMention({
 }): JSX.Element {
   const orderedVendorKeys = useVendorPreferenceOrder()
   const { shot, modelOptions, onUpdate } = rowProps
-  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot.modeId)?.mode ?? null
+  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot)?.mode ?? null
   // @ 一个素材 = 往这一行的参考列里放一张。这一行当前模式没有能收它的槽（如文生图）就不假装：拒绝插入。
   const onBindReference = React.useCallback((reference: ShotReferencePick): number | null => {
     const landed = onUpdate((latest) => {

@@ -27,11 +27,11 @@ import { appendBinding } from '../shotRow/shotReferenceSlots'
  * 判断「名字包含」时用方案里**全部**参考卡的名字（不只出了图的那几张），见 `insertAutoMentions` 的 `knownNames`。
  */
 
-type ReadyAnchorImage = { anchorId: string; name: string; url: string }
+export type ReadyAnchorImage = { anchorId: string; name: string; url: string }
 
 function shotArchetype(shot: PlanShot): ModelArchetype | null {
   if (!shot.modelKey) return null
-  return resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor ?? null }, { variant: { variantId: undefined, modelId: shot.modelKey } })
+  return resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor ?? null }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
 }
 
 function currentMode(archetype: ModelArchetype, shot: PlanShot): ArchetypeMode | undefined {
@@ -61,6 +61,12 @@ export function imageReferenceMode(archetype: ModelArchetype | null | undefined)
     && candidate.slots.every((slot) => slot.kind === 'image_ref' || slot.min === 0)) ?? null
 }
 
+/** 这一镜的文字里提到、又还没补过 @ 的那几张卡。补 @ 和「先出哪几张卡」用同一把尺。 */
+export function mentionedAnchorImages(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[]) {
+  const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
+  return insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
+}
+
 /**
  * 一镜（调用方保证它还没出结果）：补 @ + 绑参考（+ 必要时切模式）。没有变化就原样返回同一个对象。
  * `knownNames` = 方案里全部参考卡的名字。
@@ -72,8 +78,7 @@ export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorIma
   const mode = referenceMode(archetype, shot)
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
-  const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
-  const result = insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
+  const result = mentionedAnchorImages(shot, ready, knownNames)
   let prompt = result.prompt
   let bindings = shot.referenceBindings
   const applied = new Set(result.applied)

@@ -18,7 +18,7 @@ const pos = (p: StoryboardPlan, a: Args) => a.pick % (p.shots.length || 1)
 const EDIT_REGISTRY: Record<string, Transform> = {
   updateTitle: (p, a) => edits.updateTitle(p, a.text),
   addAnchor: (p, a) => edits.addAnchor(p, a.kind),
-  updateAnchor: (p, a) => edits.updateAnchor(p, anchorId(p, a), { name: a.text, description: a.text, staticFeatures: a.text, dynamicFeatures: a.text, variants: [a.text], modelKey: a.text, modelVendor: a.text, modeId: a.text, params: { text: a.text, number: a.sec } }),
+  updateAnchor: (p, a) => edits.updateAnchor(p, anchorId(p, a), { name: a.text, description: a.text, staticFeatures: a.text, dynamicFeatures: a.text, variants: [a.text], modelKey: a.text, modelVendor: a.text, variantId: a.text, modeId: a.text, params: { text: a.text, number: a.sec } }),
   rememberAnchorReferenceUrl: (p, a) => edits.rememberAnchorReferenceUrl(p, anchorId(p, a), a.text ? 'https://example.test/reference.png' : ''),
   addExternalReferenceAnchor: (p, a) => edits.addExternalReferenceAnchor(p, { id: 'external', name: a.text, url: 'https://example.test/reference.png', kind: 'image' }).plan,
   editShot: (p, a) => edits.editShot(p, p.shots[pos(p, a)] ? stableShotId(p.shots[pos(p, a)]!) : 'absent', () => ({ prompt: a.text, referenceBindings: { image_ref: [{ url: 'https://example.test/reference.png' }] } })),
@@ -29,7 +29,7 @@ const EDIT_REGISTRY: Record<string, Transform> = {
   addShot: p => edits.addShot(p),
   insertShotAt: (p, a) => edits.insertShotAt(p, pos(p, a)),
   duplicateShotAt: (p, a) => edits.duplicateShotAt(p, pos(p, a)),
-  updateShotAt: (p, a) => edits.updateShotAt(p, pos(p, a), { prompt: a.text, durationSec: a.sec, modelKey: a.text, modelVendor: a.text, params: { text: a.text, number: a.sec }, keyframe: { enabled: true, prompt: a.text } }),
+  updateShotAt: (p, a) => edits.updateShotAt(p, pos(p, a), { prompt: a.text, durationSec: a.sec, modelKey: a.text, modelVendor: a.text, variantId: a.text, params: { text: a.text, number: a.sec }, keyframe: { enabled: true, prompt: a.text, modelKey: a.text, modelVendor: a.text, variantId: a.text } }),
   removeShotAt: (p, a) => edits.removeShotAt(p, pos(p, a)),
   moveShot: (p, a) => edits.moveShot(p, pos(p, a), (a.pick + 1) % (p.shots.length || 1)),
   addScene: (p, a) => edits.addScene(p, a.text),
@@ -42,7 +42,7 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
 }
 
 const READ_ONLY_EDITS = ['planModelSelection', 'defaultCarrierForKind', 'makeAnchorId', 'makeSceneId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch', 'shotPositionOf']
-const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'foldRatioIntoSlot']
+const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot']
 const STORE_REGISTRY = ['setStoryboardPlan', 'editStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }
 const summary = { id: 'property-project', name: 'Property', createdAt: 1, updatedAt: 1 }

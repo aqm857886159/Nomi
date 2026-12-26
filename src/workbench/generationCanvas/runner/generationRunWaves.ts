@@ -59,7 +59,7 @@ export async function runGenerationNodesByPlan(
       useGenerationQueueStore.getState().markSettled(batchId, nodeId, 'cancelled', { countsTowardBrake: false })
     }
     const isWaitingReason = (reason: GenerationScopeBlockReason): boolean =>
-      reason === 'unfrozen-anchor' || reason === 'missing-upstream'
+      reason === 'missing-upstream'
     for (const blocked of plan.blocked) {
       if (isWaitingReason(blocked.reason)) await waitNode(blocked.nodeId)
       else await failNode(blocked.nodeId, blocked.detail) // cycle 等结构错误 = 真失败桶（红），可单独处理

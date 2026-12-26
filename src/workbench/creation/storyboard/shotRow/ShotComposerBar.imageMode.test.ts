@@ -26,11 +26,11 @@ vi.mock('../../../../design', async (importOriginal) => ({
   NomiSelect: (props: SelectProps) => { selects.push(props); return null },
 }))
 
-type ParamsProps = { onModelChange: (modelKey: string, vendor?: string) => void }
+type ParamsProps = React.ComponentProps<typeof import('./StoryboardComposerParams').default>
 const bars: ParamsProps[] = []
 vi.mock('./StoryboardComposerParams', async (importOriginal) => {
   const real = await importOriginal<typeof import('./StoryboardComposerParams')>()
-  return { ...real, default: (props: React.ComponentProps<typeof real.default>) => { bars.push(props); return React.createElement(real.default, props) } }
+  return { ...real, default: (props: ParamsProps) => { bars.push(props); return React.createElement(real.default, props) } }
 })
 
 const GPT_IMAGE = { value: 'gpt-image-2', label: 'GPT Image 2', vendor: 'apimart', modelKey: 'gpt-image-2', kind: 'image' } as ModelOption
@@ -78,7 +78,7 @@ describe('换模型', () => {
     renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
       shot, modelOptions: [veo, GPT_IMAGE], aspect: '16:9', onChangeAspect: () => {}, onUpdate: (edit) => patches.push(edit(shot)),
     })))
-    bars[0]!.onModelChange('veo-3.1', 'kie')
+    bars[0]!.onModelChange({ modelKey: 'veo-3.1', modelVendor: 'kie' })
     expect(patches[0]).toMatchObject({ modelKey: 'veo-3.1' })
     expect(patches[0]).not.toHaveProperty('keyframe')
     expect(patches[0]).not.toHaveProperty('shotKind')

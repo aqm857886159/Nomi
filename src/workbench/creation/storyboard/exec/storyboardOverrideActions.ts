@@ -24,7 +24,7 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
     const landed = store.editStoryboardPlan({ documentId: design.documentId, designId: design.id }, latest => editShot(latest, stableShotId(shot), current => {
       if (field.startsWith('params.')) return { params: { ...current.params, [field.slice(7)]: value } }
       if (field === 'prompt') return { prompt: value as string, promptSegments: undefined }
-      if (field === 'modelKey') return { modelKey: value as string, modelVendor: current.modelVendor }
+      if (field === 'modelKey') return { modelKey: value as string, modelVendor: current.modelVendor, variantId: current.variantId }
       return { [field]: value }
     }))
     if (!landed) return
@@ -32,9 +32,11 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
     return
   }
   pushUndoSnapshot(canvas)
-  if (field === 'modelKey' || field === 'modelVendor' || field === 'modeId') {
+  if (field === 'modelKey' || field === 'modelVendor' || field === 'modeId' || field === 'variantId') {
     const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{ value: shot.modelKey, label: shot.modelKey, vendor: shot.modelVendor, kind: shot.shotKind ?? 'video' }] : []))
-    const cleared = { ...node, meta }
+    // 放弃画布上选的档位：节点上那一档先拿掉，方案里没写就回默认档（留着的话会被当成「行上没写、画布已选好」又带回来）。
+    const archetype = field === 'variantId' ? { archetype: { ...(meta.archetype as object), variantId: undefined } } : {}
+    const cleared = { ...node, meta: { ...meta, ...archetype } }
     const patch = projectShotNode(design.plan, shot, cleared, 'shot', entries)
     canvas.updateNode(nodeId, patch, { origin: 'storyboard-projection', history: false })
     return
@@ -43,9 +45,6 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
   if (field === 'prompt') {
     canvas.updateNode(nodeId, { prompt: renderShotNodePrompt(design.plan, shot), meta }, { origin: 'storyboard-projection', history: false })
   } else {
-    const restored: Record<string, unknown> = { ...meta }
-    if (field === 'modeId') restored.archetype = { ...(meta.archetype as object), modeId: value }
-    else restored[field.startsWith('params.') ? field.slice(7) : field] = value
-    canvas.updateNode(nodeId, { meta: restored }, { origin: 'storyboard-projection', history: false })
+    canvas.updateNode(nodeId, { meta: { ...meta, [field.startsWith('params.') ? field.slice(7) : field]: value } }, { origin: 'storyboard-projection', history: false })
   }
 }
