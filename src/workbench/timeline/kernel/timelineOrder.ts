@@ -1,3 +1,4 @@
+import { withDefaultLook } from '../textLayout'
 import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
 import { trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { bringIn, refuse, requireClip, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
@@ -53,7 +54,7 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
       const id = freeId(taken, caption.id)
       taken.add(id)
       captioned.add(caption.sourceNodeId)
-      captions.push(bringIn({ ...caption, id, startFrame: landed.startFrame, endFrame: landed.endFrame }))
+      captions.push(bringIn(withDefaultLook({ ...caption, id, startFrame: landed.startFrame, endFrame: landed.endFrame })))
     }
     return landed
   })

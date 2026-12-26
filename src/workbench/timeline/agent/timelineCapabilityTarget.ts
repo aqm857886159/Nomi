@@ -28,6 +28,7 @@ import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
 import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
+import { isPortrait } from '../kernel/timelineReading'
 import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
@@ -176,8 +177,8 @@ function compactClip(clip: TimelineClip, aspect: TimelineState['aspect']): JsonR
   }
 }
 
-function compactTextClip(clip: TimelineTextClip): JsonRecord {
-  const { position, scale } = resolveOverlayTransform(clip)
+function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord {
+  const { position, scale } = resolveOverlayTransform(clip, portrait)
   const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
   const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
   return {
@@ -185,6 +186,7 @@ function compactTextClip(clip: TimelineTextClip): JsonRecord {
     sourceNodeId: clip.sourceNodeId,
     text: clip.text,
     style: clip.style,
+    ...(clip.look ? { look: clip.look } : {}),
     ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
     ...(scale !== 1 ? { scale } : {}),
     ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
@@ -206,7 +208,7 @@ function projectedItemsOf({ tracks, textClips, aspect }: TimelineState, shown: (
       kind: 'textClips',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactTextClip(clip),
+      item: compactTextClip(clip, isPortrait(aspect)),
     })),
   ]
   return items.sort((left, right) =>
