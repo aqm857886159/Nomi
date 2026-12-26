@@ -45,6 +45,17 @@
 归谁：我们唯一的主人：`src/workbench/generationCanvas/agent/plannedNodeMeta.ts:191`（`plannedNodeMetaOf`）；行编辑写回是 `src/workbench/creation/storyboard/exec/storyboardProjection.ts` 的 `projectShotNode`，报价是 `quoteFinalRequest`（见 2026-12-15 那份）。
 我们哪里绕开了它：`src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts:76`（`draftNodeFromPlanNode` 自己拼 `meta`），`:171`（`shotRowPrice` 只给建过的节点套行编辑，没建过的直接拿草稿问），`electron/shared/storyboard/storyboardSubjectAdapter.ts:96`（没有放档位的格子也收下）。三处这次都删掉或改成不可能发生。
 
+推上去以后单测红了一条，顺着又查出「节点上记着哪一档」的两处绕开（主人是 `electron/shared/modelArchetypes/entry.ts` 的 `archetypeChoiceInMeta`，请求里是 `electron/catalog/taskParams.ts` 的 `variantFromRequestExtras`）：
+
+| 哪里 | 绕开成什么样 | 这次怎么改 |
+|---|---|---|
+| `electron/capabilityCore/nodeModelIdentity.class.test.ts` 的假数据 | 把档位平铺在 `meta` 上。产品里没有人这么写，真发也不认：平铺写 Mini，发出去是 Fast | 假数据挪进 `meta.archetype`，期望值不动。不补读回：只有读回认，助手会说 Mini、扣的是 Fast 的钱 |
+| `electron/catalog/customCallDispatch.ts:81` | 自定义脚本派发前查方式，读的是没人写的 `extras.variantId`，永远当默认档 | 改用 `variantFromRequestExtras`，和真发同一个读法 |
+
+以后写不出来：`archetypeSingleEntry.structure.test.ts` 不许生产代码从平铺的键读档位；`landingProjectionParity.test.ts` 拿读回的和真发的直接比，平铺的键两边都得当没写过。
+
+**推送前为什么没跑到这一条**：推送前的快检一次最多挑 40 个相关单测。这份改到 `canvasRead.ts` 和 `electron/shared` 里很多人用的文件，相关的有 236 个，截掉了 196 个，它就在截掉的里面；单独改 `canvasRead.ts` 时只有 29 个相关，它会被挑中。截掉的个数印了，没说是哪些；作者另外跑的两组相关测试也没有它。这一步归「推一次少等一半」那条线改：截掉的要点名，直接引用被改文件的测试先跑。
+
 **成熟实现对照**
 
 | 层 | 谁 | 怎么避免 | 我们用上的 |

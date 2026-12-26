@@ -21,6 +21,7 @@
     "electron/capabilityCore/generationDraftAdmission.ts",
     "electron/capabilityCore/generationPlanPatch.ts",
     "electron/capabilityCore/mcpGenerationPlanning.ts",
+    "electron/catalog/customCallDispatch.ts",
     "electron/shared/agentCapabilities/canvasModelShapes.ts",
     "electron/shared/agentCapabilities/canvasRead.ts",
     "electron/shared/agentCapabilities/generationPlanSchemas.ts",
@@ -138,6 +139,18 @@
       "evidence": "入参表的键由 StoredBy<PlanShot> 在编译期判：方案里没有的键写不进来；台词、字幕、转场三格产品本来就不存，已从入参表拿掉。"
     },
     {
+      "path": "electron/catalog/customCallDispatch.ts",
+      "entry_point": "runCustomCallTask",
+      "disposition": "enforced",
+      "evidence": "派发前查方式读的是没人写的 extras.variantId，改用真发同一个读法 variantFromRequestExtras；archetypeSingleEntry.structure.test.ts 不许生产代码再从平铺的键读档位。"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "entry_point": "create_canvas_nodes",
+      "disposition": "not-affected",
+      "evidence": "外部助手直接建节点只写模型和供应商，不写平铺键；读回来的和真发的是同一档（landingProjectionParity.test.ts）。它填的方式、档位、参数会被丢掉，是另一个问题，记在 residual_risks。"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
       "entry_point": "priceCandidateOf",
       "disposition": "not-affected",
@@ -151,6 +164,7 @@
     "same_class_scan": [
       "git grep draftNodeFromPlanNode / patchStoryboardSubject / patchStoryboardAuthoring：11 个文件逐个核过。",
       "git grep meta.params / meta.modeId / meta.variantId：画布读取和分镜覆盖标记两处读错的键已改到 archetypeChoiceInMeta。",
+      "git grep extras.variantId：只剩自定义脚本派发一处读，已改到 variantFromRequestExtras。",
       "铁律 ⑪ 可达性矩阵：分镜行和参考卡的「变体」两类缺口从登记表删掉。"
     ]
   },
@@ -172,6 +186,8 @@
     "electron/parity/storyboardQuoteParity.matrix.test.ts",
     "src/workbench/creation/storyboard/unknownParameterKeys.docPlan.test.ts",
     "electron/parity/paramValueType.parity.test.ts",
+    "electron/parity/landingProjectionParity.test.ts",
+    "electron/shared/modelArchetypes/archetypeSingleEntry.structure.test.ts",
     "src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts"
   ],
   "class_regression_tests": [
@@ -195,6 +211,7 @@
   "residual_risks": [
     "对拍比的是两份请求，不比真扣的钱；真扣多少由协调用真项目发一条最便宜的来核。",
     "点确认时还没有绑定是哪一份请求，下一刀做。",
-    "外部 patch_shots 没有单改档位的格，写了会被拒，要重新交整份方案。"
+    "外部 patch_shots 没有单改档位的格，写了会被拒，要重新交整份方案。",
+    "外部 create_canvas_nodes 收下方式、档位和参数，但不写进节点，也不说；节点按默认档走。单独修。"
   ]
 }
