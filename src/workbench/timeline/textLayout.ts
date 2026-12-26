@@ -15,7 +15,9 @@ export const CAPTION_PRESETS = [
   { preset: 'soft-glow-nobg', color: colors.white, weight: 600, outline: 0.05, spacing: 0.02 },
   { preset: 'legacy-bar', color: colors.ink, weight: 600, outline: 0, spacing: 0 },
 ] as const
-export const DEFAULT_CAPTION_LOOK = { preset: CAPTION_PRESETS[0].preset }
+/** 新建字幕没带外观就给默认样子。接在最后：和读盘那份的字段次序一致，自己写的文件自己读回来一字不差。 */
+export const withDefaultLook = (clip: TimelineTextClip): TimelineTextClip =>
+  clip.style === 'caption' && !clip.look ? { ...clip, look: { preset: CAPTION_PRESETS[0].preset } } : clip
 export function captionPreset(clip: TimelineTextClip) {
   const id = clip.style === 'caption' ? clip.look?.preset : undefined
   return id === undefined ? CAPTION_PRESETS[4] : CAPTION_PRESETS.find(p => p.preset === id) ?? CAPTION_PRESETS[0]
@@ -29,8 +31,6 @@ export function resolveOverlayTransform(clip: TimelineTextClip, portrait = false
     rotation: clip.rotation ?? 0,
   }
 }
-
-export type ResolvedTextBox = ReturnType<typeof resolveTextBox>
 
 export function resolveTextBox(clip: TimelineTextClip, width: number, height: number) {
   const w = Math.max(1, width), h = Math.max(1, height)

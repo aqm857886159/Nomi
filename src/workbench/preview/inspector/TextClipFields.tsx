@@ -68,7 +68,23 @@ export function TextClipFields({ clip, portrait, single = false }: { clip: Timel
           <WorkbenchIconButton className="h-6 w-6" label={t('timelinePreview.textStyle.increase')} icon={<IconPlus size={13} />} onClick={() => applyScale(scale + 0.1)} />
         </span>
       </label>
-      {caption ? <>
+      <label className={row}>
+        <span>{t('timelinePreview.textStyle.font')}</span>
+        <NomiSelect
+          ariaLabel={t('timelinePreview.textStyle.font')}
+          size="xs"
+          value={clip.fontFamily ?? DEFAULT_TEXT_FONT_ID}
+          options={TEXT_FONTS.map((font) => ({
+            value: font.id,
+            label: t(`timelinePreview.textStyle.fonts.${font.id}` as 'timelinePreview.textStyle.fonts.default'),
+          }))}
+          onChange={(value) => {
+            if (caption) update(clip.id, applyToAll, { fontFamily: value as TextFontId })
+            else updateFont(clip.id, value as TextFontId)
+          }}
+        />
+      </label>
+      {caption && <>
         <label className={row}>{t('timelinePreview.textStyle.color')}
           <input type="color" className="h-6 w-12 cursor-pointer bg-transparent" value={clip.look?.color ?? preset.color}
             onChange={event => update(clip.id, applyToAll, { color: event.currentTarget.value })} />
@@ -79,19 +95,7 @@ export function TextClipFields({ clip, portrait, single = false }: { clip: Timel
         <div className={row}>{t('timelinePreview.textStyle.all')}
           <DesignSwitch color="gray" size="xs" aria-label={t('timelinePreview.textStyle.all')} checked={applyToAll} onChange={e => setAll(e.currentTarget.checked)} />
         </div>
-      </> : <label className={row}>
-        <span>{t('timelinePreview.textStyle.font')}</span>
-        <NomiSelect
-          ariaLabel={t('timelinePreview.textStyle.font')}
-          size="xs"
-          value={clip.fontFamily ?? DEFAULT_TEXT_FONT_ID}
-          options={TEXT_FONTS.map((font) => ({
-            value: font.id,
-            label: t(`timelinePreview.textStyle.fonts.${font.id}` as 'timelinePreview.textStyle.fonts.default'),
-          }))}
-          onChange={(value) => updateFont(clip.id, value as TextFontId)}
-        />
-      </label>}
+      </>}
     </>
   )
 }

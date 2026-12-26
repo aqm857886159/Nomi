@@ -231,3 +231,25 @@ it('defaults to all captions, switches to one on selection and batches changes i
   expect(presets()).toEqual(['soft-glow-nobg', 'soft-glow-nobg', undefined])
   expect(undoSteps()).toBe(3)
 })
+
+it('字幕能换字体：换字体不动样子，没换过样子的老字幕也不会因此换画法', () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  Element.prototype.scrollIntoView = () => {}
+  const textClips = [
+    { id: 'old', style: 'caption', text: 'hello', startFrame: 0, endFrame: 30 },
+    { id: 'styled', style: 'caption', text: 'hello', startFrame: 30, endFrame: 60, look: { preset: 'punch-yellow-stroke' } },
+  ]
+  act(() => useWorkbenchStore.setState({ timeline: loadTimeline({ textClips }).timeline }))
+  const pickFont = (clipId: string, at: number) => {
+    act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: [clipId] }))
+    act(() => document.querySelector<HTMLElement>('[aria-label="字体"], [aria-label="Font"]')!.click())
+    act(() => document.querySelectorAll<HTMLElement>('[role="option"]')[at].click())
+    return store().timeline.textClips.find((clip) => clip.id === clipId)!
+  }
+  const styled = pickFont('styled', 1)
+  expect(styled.fontFamily).toBeTruthy()
+  expect(styled.look).toEqual({ preset: 'punch-yellow-stroke' })
+  const old = pickFont('old', 1)
+  expect(old.fontFamily).toBe(styled.fontFamily)
+  expect(old).not.toHaveProperty('look')
+})

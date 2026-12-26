@@ -4,7 +4,8 @@ import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAud
 import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { isPortrait } from './timelineReading'
-import { DEFAULT_CAPTION_LOOK, resolveOverlayTransform } from '../textLayout'
+import { resolveOverlayTransform, withDefaultLook } from '../textLayout'
+import type { TextFontId } from '../textFonts'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { allClipIds, bringIn, choose, findClip, listed, placeAudioClip, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
@@ -19,7 +20,7 @@ import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackId?: string }
 
 /** 只有我们自己代码能用的操作和参数。给模型的那张表里没有它们，模型填了会在解析时被拒。 */
-export type CaptionEdit = { preset: string } | { color: string } | { scale: number } | { y: number }
+export type CaptionEdit = { preset: string } | { color: string } | { scale: number } | { y: number } | { fontFamily: TextFontId }
 
 type HostOperations = {
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
@@ -270,6 +271,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return applyTextLayout(timeline, clip => {
       if (clip.style !== 'caption' || (!applyToAll && clip.id !== clipId)) return
       if ('preset' in edit || 'color' in edit) return { look: edit }
+      if ('fontFamily' in edit) return { fontFamily: edit.fontFamily }
       return 'y' in edit ? { position: { y: edit.y } } : { scale: edit.scale }
     })
   },
@@ -279,7 +281,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
       if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already used`)
       requireTextRange(startFrame, endFrame)
-      const added = bringIn<TimelineTextClip>({ id, text, style, ...(style === 'caption' ? { look: DEFAULT_CAPTION_LOOK } : {}), ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) })
+      const added = bringIn(withDefaultLook({ id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) }))
       return layout({ ...timeline, textClips: [...timeline.textClips, added] }, id)
     }
     const id = operation.clipId
