@@ -4,13 +4,15 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { locateLocalAssets } from "../../assets/localAssetFile";
+import { desktopT } from "../../desktopStrings";
 import { logError, logWarn } from "../../logging/logger";
 import { getSettingsRoot } from "../../settings/settingsRoot";
 import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
 import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
+import { probeExportAsset, probeUnavailable } from "../exportAssetProbe";
 import { resolveFfmpegPath } from "../ffmpegRunner";
 import { isDiskFull } from "../renderFilm";
-import { probeMediaMetadata, resolveFfprobePath, runBoundedProcess } from "../mediaProbe";
+import { resolveFfprobePath, runBoundedProcess } from "../mediaProbe";
 import {
   assertDiskSpace,
   capcutCompileRunner,
@@ -25,7 +27,7 @@ import {
   type CompileRunner,
   type Owned,
 } from "./jianyingDraft";
-import { buildJianyingSpec, type JianyingSource } from "./jianyingSpec";
+import { buildJianyingSpec, sourceFrames, type JianyingSource } from "./jianyingSpec";
 
 let running: AbortController | null = null;
 
@@ -87,21 +89,28 @@ export async function sendToJianying(
       if (file?.state !== "present") missing.add(assetId);
       else assets[assetId] = { id: assetId, kind: asset.kind, absolutePath: file.absolutePath };
     });
-    if (missing.size > 0) return { ok: false, code: "asset_missing", clipIds: clipIdsUsing(raw, missing) };
+    const lost = raw.timeline.tracks.flatMap((track) => track.clips)
+      .filter((clip) => !clip.assetId || missing.has(clip.assetId) || !raw.assets[clip.assetId]).map((clip) => clip.id);
+    if (lost.length > 0) return { ok: false, code: "asset_missing", clipIds: lost };
     const manifest: NomiRenderManifestV1 = { ...(raw as unknown as NomiRenderManifestV1), assets };
     assertValidManifest(manifest);
 
+    // 查素材走成片导出的同一个入口；读不出的全部查完再一起点名。
     const sources: Record<string, JianyingSource> = {};
+    const broken = new Map<string, unknown>();
     for (const [assetId, asset] of Object.entries(assets)) {
-      signal.throwIfAborted();
       try {
-        sources[assetId] = await probeMediaMetadata(asset.absolutePath, { signal });
+        signal.throwIfAborted();
+        sources[assetId] = await probeExportAsset(asset, signal);
       } catch (error) {
         signal.throwIfAborted();
         logError("export", "jianying_probe_failed", error, { projectId: request.projectId });
-        return { ok: false, code: "asset_unreadable", clipIds: clipIdsUsing(raw, new Set([assetId])) };
+        broken.set(assetId, error);
       }
     }
+    // 组件起不来不是哪一段的错。
+    if ([...broken.values()].some(probeUnavailable)) return { ok: false, code: "failed", sentence: desktopT("export.probeUnavailable") };
+    if (broken.size > 0) return { ok: false, code: "asset_unreadable", clipIds: clipIdsUsing(raw, new Set(broken.keys())) };
 
     recordPath = path.join(getSettingsRoot(), "jianying-staging.json");
     await tolerate(removeRecordedLeftover(recordPath));
@@ -115,7 +124,17 @@ export async function sendToJianying(
     await recordOwned(owned, recordPath);
     const blackImagePath = path.join(staging, "nomi-black.png");
     await writeBlackImage(blackImagePath, manifest.profile.width, manifest.profile.height, signal);
-    const { spec, differences } = buildJianyingSpec({ name, manifest, sources, textLayers: request.textLayers, blackImagePath });
+    const lastFrames: Record<string, string> = {};
+    for (const [index, asset] of Object.values(assets).entries()) {
+      const available = sourceFrames(asset.kind, sources[asset.id], manifest.timeline.fps);
+      const runsPast = available !== undefined && asset.kind === "video" && manifest.timeline.tracks.some((track) =>
+        track.clips.some((clip) => clip.assetId === asset.id && (clip.sourceStartFrame ?? 0) + clip.endFrame - clip.startFrame > available));
+      if (!runsPast) continue;
+      lastFrames[asset.id] = path.join(staging, `nomi-last-${index + 1}.png`);
+      // 从结尾前一秒起逐帧覆盖同一张图，留下的就是最后一帧。
+      await runFfmpeg(["-ss", String(Math.max(0, available / manifest.timeline.fps - 1)), "-i", asset.absolutePath, "-map", "0:v:0", "-update", "1", lastFrames[asset.id]], signal);
+    }
+    const { spec, differences } = buildJianyingSpec({ name, manifest, sources, textLayers: request.textLayers, blackImagePath, lastFrames });
     await publishDraft({ staging, draftsDir: home.draftsDir, name, spec, compile: deps.compile ?? defaultCompileRunner(), signal });
     return { ok: true, draftName: name, differences };
   } catch (error) {

@@ -3,6 +3,7 @@
 // 取数只从成片导出的清单（加字幕的框）——两条路看同一份数据，内核改时间轴内存形状也不牵连这里。
 import type { JianyingDifference, JianyingDifferenceCode, JianyingTextLayer } from "../../shared/contracts/jianyingTypes";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "../exportManifest";
+import { MISSING_PICTURE_SECONDS } from "../exportAssetProbe";
 import { collectVisualTransitionGroups } from "../ffmpegFiltergraph";
 
 // 清单里的每个字段都要有去处：成片清单新增字段而这里没表态，类型检查就不过。
@@ -19,7 +20,17 @@ const everyFieldHandled: [
 ] = [true, true, true, true, true];
 void everyFieldHandled;
 
-export type JianyingSource = { durationSeconds?: number; width?: number; height?: number; hasAudio: boolean };
+export type JianyingSource = { durationSeconds?: number; pictureSeconds?: number; width?: number; height?: number; hasAudio: boolean };
+
+/**
+ * 素材能放到第几帧。视频按画面算：画面比整个文件短半秒以上（声音拖得长）就按画面的长度，
+ * 和成片导出判「画面少了」同一个阈值。图片没有长度。
+ */
+export function sourceFrames(kind: NomiRenderAsset["kind"], { durationSeconds, pictureSeconds }: JianyingSource, fps: number): number | undefined {
+  if (kind === "image" || durationSeconds === undefined) return undefined;
+  const cut = kind === "video" && pictureSeconds !== undefined && durationSeconds - pictureSeconds >= MISSING_PICTURE_SECONDS;
+  return Math.floor((cut ? pictureSeconds : durationSeconds) * fps + 0.01 * fps);
+}
 
 type SpecItem = Record<string, unknown>;
 export type JianyingSpec = {
@@ -33,8 +44,6 @@ export type JianyingSpec = {
 
 /** 剪映字号 1 ≈ 短边 1080 时的 10 像素。按试通草稿 8 号字估的，没在剪映里量过。 */
 const PX_PER_JIANYING_SIZE = 10;
-/** 素材比放的位置短这么多帧以内，当取整误差处理，不告诉用户。 */
-const ROUNDING_SHORTFALL_FRAMES = 2;
 /** 和 textOverlayCanvas 画成片字幕的两个颜色一致。 */
 const CAPTION_INK = "#1D1D1F";
 const CAPTION_BACKDROP = { bgColor: "#F8F7F3", bgAlpha: 0.86, bgStyle: 1, bgRoundRadius: 0.32 };
@@ -60,8 +69,10 @@ export function buildJianyingSpec(input: {
   textLayers: readonly JianyingTextLayer[];
   /** 画幅大小的纯黑图：填主轨空隙，让剪映的主轨吸附无缝可合。 */
   blackImagePath: string;
+  /** 放的比画面长的视频素材，各自的最后一帧：成片导出在那里停住，草稿也停住。 */
+  lastFrames: Readonly<Record<string, string>>;
 }): { spec: JianyingSpec; differences: JianyingDifference[] } {
-  const { manifest, sources, blackImagePath } = input;
+  const { manifest, sources, blackImagePath, lastFrames } = input;
   const { width, height } = manifest.profile;
   const fps = manifest.timeline.fps;
   const seconds = (frames: number): number => frames / fps;
@@ -73,30 +84,28 @@ export function buildJianyingSpec(input: {
   };
   const operations: JianyingSpec["operations"] = [];
 
+  // 一段都不许丢：时间轴上的每一段都要有素材，缺了是上游的错，当场停。
   const placed: Placed[] = manifest.timeline.tracks.flatMap((track, trackIndex) =>
-    track.clips.flatMap((clip) => {
+    track.clips.map((clip) => {
       const asset = clip.assetId ? manifest.assets[clip.assetId] : undefined;
       const source = clip.assetId ? sources[clip.assetId] : undefined;
-      return asset && source ? [{ clip, asset, source, track, trackIndex }] : [];
+      if (!asset || !source) throw new Error(`clip ${clip.id} has no checked media`);
+      return { clip, asset, source, track, trackIndex };
     }),
   );
   const visual = placed.filter((entry) => entry.asset.kind !== "audio");
 
-  /** 一段媒体 → 一个清单项；素材不够长时缩短，返回实际结束帧。 */
-  const mediaItem = (entry: Placed): { item: SpecItem; endFrame: number } => {
+  /** 一段媒体 → 一个清单项；`frames` 是素材真能放的帧数（视频可能是 0：从头就超出了画面）。 */
+  const mediaItem = (entry: Placed): { item: SpecItem; frames: number } => {
     const { clip, asset, source } = entry;
     const wanted = clip.endFrame - clip.startFrame;
     let sourceStart = clip.sourceStartFrame ?? 0;
-    let frames = wanted;
-    if (asset.kind !== "image" && source.durationSeconds !== undefined) {
-      const available = Math.floor(source.durationSeconds * fps + 0.01 * fps);
-      const short = sourceStart + wanted - available;
-      if (short > 0 && short <= ROUNDING_SHORTFALL_FRAMES && sourceStart >= short) {
-        sourceStart -= short;
-      } else if (short > 0) {
-        frames = Math.max(1, available - sourceStart);
-        if (short > ROUNDING_SHORTFALL_FRAMES) note(asset.kind === "audio" ? "audioShort" : "sourceShort", clip.id);
-      }
+    const available = sourceFrames(asset.kind, source, fps);
+    let frames = available === undefined ? wanted : Math.max(0, Math.min(wanted, available - sourceStart));
+    if (asset.kind === "audio" && available !== undefined && frames < wanted) {
+      note("audioShort", clip.id);
+      sourceStart = Math.min(sourceStart, Math.max(0, available - 1));
+      frames = Math.max(1, frames);
     }
     const item: SpecItem = { ref: clip.id, path: asset.absolutePath, start: seconds(clip.startFrame), duration: seconds(frames) };
     if (asset.kind !== "image" && sourceStart > 0) item.sourceStart = seconds(sourceStart);
@@ -105,15 +114,17 @@ export function buildJianyingSpec(input: {
       const volume = audio.muted ? 0 : 10 ** (audio.gainDb / 20);
       if (volume !== 1) item.volume = volume;
     }
-    return { item, endFrame: clip.startFrame + frames };
+    return { item, frames };
   };
 
-  const visualItem = (entry: Placed): { item: SpecItem; startFrame: number; endFrame: number } => {
-    const { item, endFrame } = mediaItem(entry);
+  /** 画面上的一段。素材不够长时后面接一张末帧图，整段仍占满时间轴上那么长。 */
+  const visualItem = (entry: Placed): { items: SpecItem[]; startFrame: number } => {
+    const { item, frames } = mediaItem(entry);
     const { clip, asset, source } = entry;
     item.type = asset.kind === "image" ? "photo" : "video";
-    if (source.width) item.width = source.width;
-    if (source.height) item.height = source.height;
+    const look: SpecItem = {};
+    if (source.width) look.width = source.width;
+    if (source.height) look.height = source.height;
     const framing = clip.transform as { fit?: string; scale?: number; offsetX?: number; offsetY?: number } | undefined;
     if (framing) {
       // 剪映 scale=1 就是「适应」；铺满再乘两个方向缩放比之差。位移单位是半个画布，向上为正。
@@ -126,7 +137,7 @@ export function buildJianyingSpec(input: {
       const y = 0 - (framing.offsetY ?? 0) * 2;
       // 和默认摆法一样（铺满但比例相同也算）就不用提。
       if (Math.abs(scale - 1) > 0.001 || x !== 0 || y !== 0) {
-        Object.assign(item, { scale, x, y });
+        Object.assign(look, { scale, x, y });
         note("framing", clip.id);
       }
     }
@@ -134,28 +145,33 @@ export function buildJianyingSpec(input: {
     if (audio && asset.kind === "video" && source.hasAudio && !audio.muted && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
       note("videoAudioFade", clip.id);
     }
-    return { item, startFrame: clip.startFrame, endFrame };
+    Object.assign(item, look);
+    const hold = clip.endFrame - clip.startFrame - frames;
+    if (asset.kind !== "video" || hold <= 0) return { items: [item], startFrame: clip.startFrame };
+    note("sourceShort", clip.id);
+    // 声音比画面长的那一截没地方放了。
+    if (source.hasAudio && !audio?.muted && (source.durationSeconds ?? 0) * fps >= (clip.sourceStartFrame ?? 0) + frames + 1) note("audioShort", clip.id);
+    // 转场接在这一段的末尾，引用跟着最后一块走。
+    delete item.ref;
+    const still: SpecItem = { ref: clip.id, path: lastFrames[asset.id], type: "photo", start: seconds(clip.startFrame + frames), duration: seconds(hold), ...look };
+    return { items: frames > 0 ? [item, still] : [still], startFrame: clip.startFrame };
   };
 
   /** 主轨从头到尾不留缝：空处放黑场（成片里那里本来就是黑的）。 */
   const withBlack = (entries: Placed[]): SpecItem[] => {
     const items: SpecItem[] = [];
     let cursor = 0;
-    let previousShortBy = 0;
     const black = (from: number, to: number): void => {
       if (to <= from) return;
       items.push({ path: blackImagePath, type: "photo", start: seconds(from), duration: seconds(to - from), width, height });
     };
     for (const entry of [...entries].sort((a, b) => a.clip.startFrame - b.clip.startFrame)) {
       const next = visualItem(entry);
-      // 上一段因取整短了一两帧：不插黑场（会闪一下）。
-      if (next.startFrame - cursor > previousShortBy) black(cursor, next.startFrame);
-      items.push(next.item);
-      cursor = next.endFrame;
-      const shortBy = entry.clip.endFrame - next.endFrame;
-      previousShortBy = shortBy <= ROUNDING_SHORTFALL_FRAMES ? shortBy : 0;
+      black(cursor, next.startFrame);
+      items.push(...next.items);
+      cursor = entry.clip.endFrame;
     }
-    if (manifest.timeline.durationFrames - cursor > previousShortBy) black(cursor, manifest.timeline.durationFrames);
+    black(cursor, manifest.timeline.durationFrames);
     return items;
   };
 
@@ -167,7 +183,7 @@ export function buildJianyingSpec(input: {
     const [bottom, ...above] = [...new Set(visual.map((entry) => entry.trackIndex))].sort((a, b) => a - b);
     tracks.push({ type: "video", name: "main", items: withBlack(visual.filter((entry) => entry.trackIndex === bottom)) });
     above.forEach((trackIndex) => {
-      const items = visual.filter((entry) => entry.trackIndex === trackIndex).map((entry) => visualItem(entry).item);
+      const items = visual.filter((entry) => entry.trackIndex === trackIndex).flatMap((entry) => visualItem(entry).items);
       tracks.push({ type: "video", name: `over-${trackIndex}`, items });
     });
   } else if (visual.length > 0) {

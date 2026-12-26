@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { readJsonFileAsync, renameWithRetry, writeJsonFileAtomicAsync } from "../../jsonFile";
+import type { JianyingSpec } from "./jianyingSpec";
 
 export const STAGING_PREFIX = ".nomi-jianying-staging-";
 const DISK_MARGIN_BYTES = 100 * 1024 * 1024;
@@ -186,8 +187,8 @@ export async function relocateDraft(stagedDraft: string, stagingRoot: string, fi
   }
 }
 
-/** 移入前的最后一关：没有一处还指着临时目录，素材都在草稿文件夹里且真的在。 */
-export async function assertPublishable(stagedDraft: string, stagingRoot: string, finalDraft: string): Promise<void> {
+/** 移入前的最后一关：段数和要写的一样多，没有一处还指着临时目录，素材都在草稿文件夹里且真的在。 */
+export async function assertPublishable(stagedDraft: string, stagingRoot: string, finalDraft: string, segments: number): Promise<void> {
   for (const file of (await filesUnder(stagedDraft)).filter((name) => !name.includes(`${path.sep}assets${path.sep}`))) {
     if ((await fs.promises.readFile(file, "utf8")).includes(stagingRoot)) {
       throw new Error(`draft still points at the staging folder: ${path.basename(file)}`);
@@ -195,7 +196,10 @@ export async function assertPublishable(stagedDraft: string, stagingRoot: string
   }
   const info = JSON.parse(await fs.promises.readFile(path.join(stagedDraft, "draft_info.json"), "utf8")) as {
     materials?: Record<string, Array<{ path?: unknown }>>;
+    tracks?: Array<{ segments?: unknown[] }>;
   };
+  const written = (info.tracks ?? []).reduce((total, track) => total + (track.segments?.length ?? 0), 0);
+  if (written !== segments) throw new Error(`draft holds ${written} segments, the timeline needs ${segments}`);
   const materials = [...(info.materials?.videos ?? []), ...(info.materials?.audios ?? [])];
   for (const material of materials) {
     const target = typeof material.path === "string" ? material.path : "";
@@ -210,7 +214,7 @@ export async function publishDraft(input: {
   staging: string;
   draftsDir: string;
   name: string;
-  spec: unknown;
+  spec: JianyingSpec;
   compile: CompileRunner;
   signal: AbortSignal;
 }): Promise<string> {
@@ -227,7 +231,7 @@ export async function publishDraft(input: {
   await input.compile({ specPath, outDir: stagedDraft, homeDir, signal });
   const finalDraft = path.join(draftsDir, name);
   await relocateDraft(stagedDraft, workRoot, finalDraft);
-  await assertPublishable(stagedDraft, staging, finalDraft);
+  await assertPublishable(stagedDraft, staging, finalDraft, input.spec.tracks.reduce((total, track) => total + track.items.length, 0));
   signal.throwIfAborted();
   // 换进先占下的空目录：里面一旦有了别的东西，改名会失败（ENOTEMPTY），不会盖掉。
   await renameWithRetry(stagedDraft, finalDraft);

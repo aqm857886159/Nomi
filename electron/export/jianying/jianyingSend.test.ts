@@ -398,6 +398,77 @@ describe("a disk that fills up", () => {
   }, 60_000);
 });
 
+describe("media checks before writing", () => {
+  const draftOf = (): Draft => JSON.parse(fs.readFileSync(path.join(draftsDir, newDrafts()[0], "draft_info.json"), "utf8")) as Draft;
+  const videoSegments = (draft: Draft) => draft.tracks.filter((track) => track.type === "video").flatMap((track) => track.segments);
+
+  it.each([2, 40])("holds the last frame like the MP4 when a video is %i frames short, and says so", async (short) => {
+    const result = await sendToJianying(
+      request({
+        video: [clip("v1", "a", 0, 120 + short), clip("v2", "b", 120 + short, 180 + short)],
+        image: [],
+        transitions: [{ fromClipId: "v1", toClipId: "v2", type: "dissolve", durationFrames: 15 }],
+      }),
+      { compile, now: NOW },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.differences.find((d) => d.code === "sourceShort")?.clipIds).toEqual(["v1"]);
+    const draft = draftOf();
+    const pathOf = new Map(draft.materials.videos.map((material) => [material.id, material.path]));
+    const [head, hold] = videoSegments(draft);
+    expect(path.basename(pathOf.get(hold.material_id)!)).toContain("nomi-last-");
+    expect(hold.target_timerange.start).toBe(head.target_timerange.start + head.target_timerange.duration);
+    expect(head.target_timerange.duration + hold.target_timerange.duration).toBeCloseTo(((120 + short) / FPS) * 1_000_000, -3);
+  }, 60_000);
+
+  it("takes the picture's length, not the container's, when the sound runs much longer", async () => {
+    files.set("nomi-local://shortpicture", make("short-picture.mp4", ["-f", "lavfi", "-i", "color=c=red:s=320x180:r=30:d=0.75", "-f", "lavfi", "-i", "sine=d=2", "-pix_fmt", "yuv420p"]));
+    const input = request({ video: [clip("v1", "shortpicture", 0, 60)], image: [], transitions: [] });
+    (input.manifest as { assets: Record<string, unknown> }).assets.shortpicture = { id: "shortpicture", kind: "video", url: "nomi-local://shortpicture" };
+    const result = await sendToJianying(input, { compile, now: NOW });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.differences.map((d) => d.code)).toEqual(expect.arrayContaining(["sourceShort", "audioShort"]));
+  }, 60_000);
+
+  it("refuses a video that has no picture", async () => {
+    const input = request();
+    (input.manifest as { assets: Record<string, { url: string }> }).assets.a.url = "nomi-local://music";
+    await expect(sendToJianying(input, { compile, now: NOW })).resolves.toEqual({ ok: false, code: "asset_unreadable", clipIds: ["v1", "v3"] });
+    expect(newDrafts()).toEqual([]);
+  });
+
+  it("blames the component, not the files, when the probe cannot start", async () => {
+    const broken = path.join(root, "not-a-program");
+    fs.writeFileSync(broken, "");
+    vi.stubEnv("NOMI_FFPROBE_PATH", broken);
+    const result = await sendToJianying(request(), { compile, now: NOW });
+    expect(result).toMatchObject({ ok: false, code: "failed" });
+    expect(!result.ok && result.sentence).toContain("重新安装");
+  });
+
+  it("refuses a clip that points at no media instead of leaving it out", async () => {
+    const orphan = { id: "v2", startFrame: 60, endFrame: 120, sourceStartFrame: 0, sourceEndFrame: 60 };
+    await expect(sendToJianying(request({ video: [clip("v1", "a", 0, 60), orphan], transitions: [] }), { compile, now: NOW }))
+      .resolves.toEqual({ ok: false, code: "asset_missing", clipIds: ["v2"] });
+  });
+
+  it("does not call it done when the draft holds fewer segments than the timeline", async () => {
+    const result = await sendToJianying(request(), {
+      compile: async (input) => {
+        await compile(input);
+        const file = path.join(input.outDir, "draft_info.json");
+        const info = JSON.parse(fs.readFileSync(file, "utf8")) as Draft;
+        info.tracks[0].segments.pop();
+        fs.writeFileSync(file, JSON.stringify(info));
+      },
+      now: NOW,
+    });
+    expect(result).toMatchObject({ ok: false, code: "failed" });
+    expect(newDrafts()).toEqual([]);
+  }, 60_000);
+});
+
 describe("what a run may delete", () => {
   const folder = (dir: string): string => {
     fs.mkdirSync(dir, { recursive: true });
@@ -530,9 +601,9 @@ describe("draft safety checks", () => {
     const write = (target: string): void =>
       fs.writeFileSync(path.join(staged, "draft_info.json"), JSON.stringify({ materials: { videos: [{ path: target }] } }));
     write(path.join(staged, "assets/a.mp4"));
-    await expect(assertPublishable(staged, staged, final)).rejects.toThrow(/staging/);
+    await expect(assertPublishable(staged, staged, final, 0)).rejects.toThrow(/staging/);
     write("/elsewhere/a.mp4");
-    await expect(assertPublishable(staged, path.join(root, "unused-staging"), final)).rejects.toThrow(/outside/);
+    await expect(assertPublishable(staged, path.join(root, "unused-staging"), final, 0)).rejects.toThrow(/outside/);
   });
 
   it("keeps folder names free of separators and colons", async () => {
