@@ -139,6 +139,8 @@ export interface VerbDeclaration {
   readonly profileReason?: VerbProfileReason;
   /** 「外部才有」的传输字段（`documentId`）。不进语义输入，不进指纹。 */
   readonly mcpTransportFields?: Readonly<Record<string, JsonSchemaObject>>;
+  /** 只有应用内助手能填的字段（要先当面问过创作者的那类），不投到外部清单。 */
+  readonly inAppOnlyFields?: readonly string[];
   /** 同效果组（一个动词可以在多个组里），见 `VerbEffectGroup`。 */
   readonly effectGroups?: readonly VerbEffectGroup[];
   /** pi 官方的容忍钩子，在 ajv 校验之前跑。 */

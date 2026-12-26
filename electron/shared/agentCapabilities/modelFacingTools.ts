@@ -334,6 +334,7 @@ export function projectMcpTool(
     }
     const published = toRuntimeJsonSchema(spec.schema);
     for (const [field, schema] of Object.entries(propertiesOf(published))) {
+      if (spec.inAppOnlyFields?.includes(field)) continue;
       const existing = fields.get(field);
       if (!existing) {
         fields.set(field, { schema, aliases: [spec.name] });

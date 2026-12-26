@@ -215,13 +215,14 @@ export function readVerbs(): VerbDeclaration[] {
   const readTranscript: VerbDeclaration = {
     name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
-      useWhen: "You need spoken lines, frame bounds, or whether dialogue is cached or absent.",
+      does: "Timestamped dialogue of a video or audio asset on project frames; listens if needed.",
+      useWhen: "You need spoken lines, frame bounds, or whether anyone speaks.",
       notWhen: "Not for keyword search (use find_transcript) or waveforms (use look_at_media).",
-      params: "Optional sourceAssetId, fromFrame, toFrame, maxSegments (default 200).",
+      params: "Optional sourceAssetId, fromFrame, toFrame, maxSegments.",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,
+    inAppOnlyFields: ["allowDownload"],
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.read },
     examples: [{ when: "Read transcript page:", arguments: { fromFrame: 0, toFrame: 900 } }],
     prepareArguments: modelArgumentTolerance({}),

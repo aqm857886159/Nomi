@@ -239,7 +239,8 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
     }
   }
 
-  const inflightKey = `${projectId}::${sourceAssetId}::${sourceFingerprint}::${language}::${leg.vendorKey}:${leg.modelKey}`;
+  // 一段素材不管谁先听（拆解、助手、字幕）只听一次：按素材和文件版本认，不按语言和档位认。
+  const inflightKey = `${projectId}::${sourceAssetId}::${sourceFingerprint}`;
   if (!forceRerun) {
     const existing = inflightTranscriptions.get(inflightKey);
     if (existing) return existing;
@@ -309,6 +310,12 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
       return { asset: completeAsset, segments: projectTranscriptSegments(segments, fps), language: detectedLang, hasAudio: true, fromCache: false, cachedPath };
     } catch (error) {
       if (signal.aborted) throw new TranscriptCancelledError();
+      // 「听完了，没人说话」是一个结论，不是失败：落进缓存，下次读直接给，不重听。
+      if (isLocalSpeechSilence(error)) {
+        const silent = buildAssetEnvelope({ ...base, durationSeconds: track.durationSeconds }, { hasAudio: true, status: "complete", complete: true, segments: [] });
+        const cachedPath = persistCache ? persistCachedTranscriptAsset(projectId, silent) : undefined;
+        return { asset: silent, segments: [], language, hasAudio: true, fromCache: false, cachedPath };
+      }
       logError("tasks", "deconstruct.transcribe-failed", error, { projectId });
       const failureKind = error instanceof Error && error.name === "LocalSpeechError" ? ("local-speech" as const) : undefined;
       const failedAsset = buildAssetEnvelope(
@@ -405,6 +412,10 @@ export async function transcribeProjectAsset(options: TranscribeProjectAssetOpti
   });
 }
 
+function isLocalSpeechSilence(error: unknown): boolean {
+  return error instanceof Error && error.name === "LocalSpeechError" && (error as { reason?: string }).reason === "empty-result";
+}
+
 /** Read-only, range-sliced & paginated view of a project video/audio transcript. */
 export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult {
   const { projectId, sourceAssetId, fromFrame, toFrame } = input;
@@ -438,7 +449,7 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
       returnedSegments: 0,
       truncated: false,
       segments: [],
-      note: "No valid transcript cached for the current source file. Transcribe or deconstruct this video first.",
+      note: "Not listened to yet. Do not claim there is no speech.",
     };
   }
 
@@ -507,6 +518,7 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
     truncated,
     ...(nextFromFrame !== undefined ? { nextFromFrame } : {}),
     segments,
+    ...(projected.length === 0 ? { note: "Listened to the whole file: nobody speaks." } : {}),
   };
 }
 
@@ -583,7 +595,7 @@ export function findTranscript(input: FindTranscriptInput): FindTranscriptResult
   const matches = truncated ? allMatches.slice(0, maxMatches) : allMatches;
   const hints: string[] = [];
   if (truncated) hints.push(`Showing first ${maxMatches} of ${allMatches.length} matches; narrow query or pass sourceAssetId.`);
-  if (untranscribedCount > 0) hints.push(`${untranscribedCount} asset(s) have no cached transcript yet and were skipped.`);
+  if (untranscribedCount > 0) hints.push(`${untranscribedCount} asset(s) not listened to yet and were skipped; read_transcript listens to one.`);
 
   return {
     operation: "find_transcript",

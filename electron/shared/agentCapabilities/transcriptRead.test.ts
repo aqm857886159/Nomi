@@ -209,9 +209,9 @@ describe("transcript.read capability & MCP/Lane projection", () => {
       await adapter.tryExecute({ toolCallId: "tc-3", toolName: "read_transcript", args: {} }, abortedController.signal),
     ).toEqual({ ok: false, code: "capability_cancelled", message: "capability_cancelled" });
 
-    expect(
-      executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }),
-    ).toMatchObject({ operation: "find_transcript", totalMatches: 1 });
+    await expect(
+      executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }, { canAskUser: true }),
+    ).resolves.toMatchObject({ operation: "find_transcript", totalMatches: 1 });
 
     adapter.dispose();
     expect(

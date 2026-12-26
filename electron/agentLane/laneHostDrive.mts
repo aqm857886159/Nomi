@@ -453,6 +453,15 @@ export function createLaneHostDrive(deps: {
       trace.onToolStart({ runId, toolCallId: event.toolCallId, toolName: toolField(event.toolName) || 'unknown' });
       return;
     }
+    if (event.type === 'tool_execution_update') {
+      const block = (event.partialResult as { content?: readonly { type?: string; text?: string }[] } | undefined)?.content?.[0];
+      const note = block?.type === 'text' ? block.text : undefined;
+      if (liveOperation && note) {
+        liveOperation.runningTools = liveOperation.runningTools.map((t) => (t.toolCallId === event.toolCallId ? { ...t, note } : t));
+        publish();
+      }
+      return;
+    }
     if (event.type === 'tool_execution_end') {
       toolInput.endPreparingCall(event.toolCallId);
       trace.onToolEnd({ runId, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });

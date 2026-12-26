@@ -79,6 +79,11 @@ export function pendingLocalSpeechBytes(tier: LocalSpeechTier, engine: LocalSpee
   return modelBytes + engineBytes;
 }
 
+/** 识别文件（几百 MB 那一份）在不在盘上。不在就得先告诉创作者要下多大、他点头才下。 */
+export function isLocalSpeechModelCached(tier: LocalSpeechTier): boolean {
+  return isVerifiedAssetCached(LOCAL_SPEECH_CACHE_FAMILY, tier.model);
+}
+
 function sha256File(filePath: string): string {
   return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
 }

@@ -72,7 +72,7 @@ function validateTranscriptRange(
 }
 
 export const readTranscriptPiInputSchema = z
-  .object(readTranscriptFields)
+  .object({ ...readTranscriptFields, allowDownload: z.boolean().optional() })
   .strict()
   .superRefine(validateTranscriptRange);
 

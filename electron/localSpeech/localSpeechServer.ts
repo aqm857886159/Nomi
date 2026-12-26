@@ -23,6 +23,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { hardenedFetch } from "../hardenedFetch";
 import { logInfo, logWarn } from "../logging/logger";
+import { registerQuitDrain } from "../quitTeardown";
 import { localSpeechFailure } from "./localSpeechErrors";
 
 /** 起进程后最多等这么久才认为它没起来（冷启要读几百 MB 权重，给足）。 */
@@ -75,6 +76,10 @@ export function buildServerArgs(input: { modelPath: string; vadModelPath: string
   ];
 }
 
+/** 还活着的引擎进程。软件退出时 `finally` 跑不到——不收，就留下一个吃几百 MB 的孤儿进程。 */
+const liveServers = new Set<LocalSpeechServer>();
+registerQuitDrain("local-speech-engine", () => { for (const server of liveServers) server.stop(); }, { required: false, timeoutMs: 500 });
+
 export class LocalSpeechServer {
   private child: ChildProcess | null = null;
   private stderrTail = "";
@@ -98,6 +103,7 @@ export class LocalSpeechServer {
     const args = buildServerArgs({ modelPath: input.modelPath, vadModelPath: input.vadModelPath, port });
     const child = spawn(input.executablePath, args, { windowsHide: true });
     server.child = child;
+    liveServers.add(server);
     child.stderr?.on("data", (chunk) => {
       server.stderrTail = `${server.stderrTail}${String(chunk)}`.slice(-2000);
     });
@@ -175,6 +181,7 @@ export class LocalSpeechServer {
   stop(): void {
     const child = this.child;
     this.child = null;
+    liveServers.delete(this);
     if (!child || child.killed) return;
     try {
       child.kill("SIGTERM");

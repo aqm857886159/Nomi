@@ -22,6 +22,7 @@ import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
+import { LOCAL_SPEECH_VENDOR_KEY } from "../../catalog/localSpeech";
 import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
 
 /**
@@ -341,13 +342,13 @@ function quoteUserCatalogPrice(
  * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
  *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
  * ③ 渲染报文：只有官方价目那一支要（`renderSelectionForSnapshot`，把 ② 的同一份参数渲染成报文，按入仓带日期快照报）。
- * 本机跑的供应商（本地 ComfyUI）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
+ * 本机跑的供应商（本地 ComfyUI、本机听写）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
  * null = 这条连接不走官方公开价目（中转站 / 无快照家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
  * 官方快照连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   const vendorName = typeof payload?.vendorKey === "string" ? vendorDisplayName(payload.vendorKey, catalog) : undefined;
-  if (typeof payload?.vendorKey === "string" && isComfyuiVendor({ key: payload.vendorKey })) {
+  if (typeof payload?.vendorKey === "string" && (isComfyuiVendor({ key: payload.vendorKey }) || payload.vendorKey === LOCAL_SPEECH_VENDOR_KEY)) {
     return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
   }
   const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;

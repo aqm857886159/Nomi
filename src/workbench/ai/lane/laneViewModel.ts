@@ -195,7 +195,8 @@ function receiptFor(
   const toolName = toolCall.name ?? toolCall.title
   const args = toolCall.rawInput
   const status = toolCall.status ?? 'pending'
-  const summary = labels.toolSummary(toolName, args)
+  // 还在跑的工具报了进度（「在听 xx，约还要 40 秒」），那一行就写进度。
+  const summary = (status === 'in_progress' && laneToolMetaOf(toolCall)?.progressNote) || labels.toolSummary(toolName, args)
   return {
     toolCallId: toolCall.toolCallId,
     label: labels.toolLabel(toolName, args),

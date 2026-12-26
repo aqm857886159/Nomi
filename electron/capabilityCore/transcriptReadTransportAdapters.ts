@@ -8,10 +8,11 @@ import {
   type TranscriptReadResult,
 } from "../shared/agentCapabilities/transcriptRead";
 import { findTranscript, readTranscript, TranscriptServiceError } from "../video/understanding";
+import { listenToProjectAsset, type ListenResult } from "../video/transcriptListening";
 import { RpcError } from "./rpcError";
 
 export type PiTranscriptReadTransportAdapter = Readonly<{
-  tryExecute(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision | null>;
+  tryExecute(call: RuntimeToolCall, signal: AbortSignal, onNote?: (text: string) => void): Promise<RuntimeToolDecision | null>;
   dispose(): void;
 }>;
 
@@ -19,24 +20,47 @@ function failure(code: string, message = code): Extract<RuntimeToolDecision, { o
   return { ok: false, code, message };
 }
 
+export type TranscriptReadContext = Readonly<{
+  /** 应用内助手能问创作者；外部助手没有这张嘴。 */
+  canAskUser: boolean;
+  allowDownload?: boolean;
+  signal?: AbortSignal;
+  onNote?: (text: string) => void;
+}>;
+
+/** 没听完时给模型的那句话。「没听过」写在每一句里：没听过就不能说这段没有声音。 */
+function notListenedNote(heard: Exclude<ListenResult, { state: "heard" }>, canAskUser: boolean): string {
+  const lead = "Not listened to yet; do not claim there is no speech.";
+  if (heard.state === "listening") return `${lead} Listening now, ${heard.secondsLeft > 0 ? `about ${heard.secondsLeft}s left` : "taking longer than estimated"}${heard.detail ? ` (${heard.detail})` : ""}. Call read_transcript again; do not ask the user to transcribe.`;
+  if (heard.state === "failed") return `${lead} Listening failed: ${heard.reason}`;
+  return canAskUser
+    ? `${lead} The free on-device speech file is not downloaded: about ${heard.megabytes} MB, roughly ${heard.minutes} min. Ask once with ask_user, then call read_transcript with allowDownload: true.`
+    : `${lead} 本机还没下载，请在 Nomi 里让助手听一次。`;
+}
+
 /**
  * Single execution core shared by Internal Lane and External MCP `transcript.read` transports.
+ * 读一份没听过的素材 = 当场去听（本机、免费），听完接着给稿子。
  */
-export function executeTranscriptReadCapability(
+export async function executeTranscriptReadCapability(
   projectId: string,
   input: TranscriptReadInput,
-): TranscriptReadResult {
+  context: TranscriptReadContext,
+): Promise<TranscriptReadResult> {
   if (input.operation === "read_transcript") {
-    return projectTranscriptReadResult(
-      "read_transcript",
-      readTranscript({
+    const query = { projectId, sourceAssetId: input.sourceAssetId, fromFrame: input.fromFrame, toFrame: input.toFrame, maxSegments: input.maxSegments };
+    let result = readTranscript(query);
+    if (result.status === "untranscribed") {
+      const heard = await listenToProjectAsset({
         projectId,
-        sourceAssetId: input.sourceAssetId,
-        fromFrame: input.fromFrame,
-        toFrame: input.toFrame,
-        maxSegments: input.maxSegments,
-      }),
-    );
+        sourceAssetId: result.sourceAssetId,
+        allowDownload: context.canAskUser && context.allowDownload === true,
+        signal: context.signal,
+        onNote: context.onNote,
+      });
+      result = heard.state === "heard" ? readTranscript(query) : { ...result, note: notListenedNote(heard, context.canAskUser) };
+    }
+    return projectTranscriptReadResult("read_transcript", result);
   }
   return projectTranscriptReadResult(
     "find_transcript",
@@ -53,10 +77,10 @@ export function executeTranscriptReadCapability(
  * MCP dispatcher entry for `transcript.read`: strips transport lease/projectId envelope and enforces
  * canonical Zod validation + structured `RpcError` mapping before calling `executeTranscriptReadCapability`.
  */
-export function dispatchTranscriptRead(
+export async function dispatchTranscriptRead(
   projectId: string,
   params: Record<string, unknown>,
-): TranscriptReadResult {
+): Promise<TranscriptReadResult> {
   const { leaseHandle: _leaseHandle, projectId: _projectId, ...semanticParams } = params;
   const parsed = transcriptReadSemanticInputSchema.safeParse(semanticParams);
   if (!parsed.success) {
@@ -67,7 +91,7 @@ export function dispatchTranscriptRead(
     });
   }
   try {
-    return executeTranscriptReadCapability(projectId, parsed.data);
+    return await executeTranscriptReadCapability(projectId, parsed.data, { canAskUser: false });
   } catch (error) {
     if (error instanceof TranscriptServiceError) {
       const code =
@@ -92,7 +116,7 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
   let disposed = false;
 
   return Object.freeze({
-    async tryExecute(call, signal) {
+    async tryExecute(call, signal, onNote) {
       if (disposed) return failure("capability_surface_unavailable");
       if (signal.aborted) return failure("capability_cancelled");
       if (call.toolName !== TRANSCRIPT_READ_ALIASES.read && call.toolName !== TRANSCRIPT_READ_ALIASES.find) {
@@ -100,8 +124,10 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
       }
 
       let semanticInput: TranscriptReadInput | undefined;
+      // `allowDownload` 只有应用内助手能给（问过创作者之后），不进外部清单用的语义入参。
+      const { allowDownload, ...args } = (call.args ?? {}) as Record<string, unknown>;
       try {
-        semanticInput = transcriptReadInputForAlias(call.toolName, call.args);
+        semanticInput = transcriptReadInputForAlias(call.toolName, args);
       } catch (error) {
         return failure(
           "capability_input_invalid",
@@ -111,7 +137,7 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
       if (!semanticInput) return null;
 
       try {
-        const result = executeTranscriptReadCapability(projectId, semanticInput);
+        const result = await executeTranscriptReadCapability(projectId, semanticInput, { canAskUser: true, allowDownload: allowDownload === true, signal, onNote });
         return { ok: true, result, silent: true };
       } catch (error) {
         if (error instanceof TranscriptServiceError) {
