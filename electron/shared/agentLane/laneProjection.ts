@@ -417,6 +417,11 @@ export function projectLaneSnapshot(
     const nextSeq = (snapshot.transcript.at(-1)?.seq ?? 0) + 1;
     pushAssistantParts(streaming, nextSeq, true, runningToolCallIds, parts, toolIndexById);
   }
+  for (const tool of running) {
+    const index = tool.note ? toolIndexById.get(tool.toolCallId) : undefined;
+    const part = index === undefined ? undefined : parts[index];
+    if (part?.kind === 'tool') parts[index!] = { ...part, toolCall: withLaneToolMeta(part.toolCall, { progressNote: tool.note }) };
+  }
   const usage = snapshot.stats.usage;
   const walk = walkUsage(snapshot);
   // 重试三元组原样带出来。**不换算成百分比、不算倒计时**：那两件事各有一个更靠近用户的

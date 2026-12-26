@@ -244,6 +244,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   const nonGenerationRows: TaskCenterProjection[] = [...productionRows, ...exportRows]
   const allRows: TaskCenterProjection[] = [...view.rows, ...nonGenerationRows]
   const summary = summarizeTaskCenterRows(allRows, view.summary.pausedBatchId)
+  const networkPaused = summary.pausedBatchId && batches[summary.pausedBatchId]?.pauseReason === 'network'
   const isActiveFailedRow = (row: TaskCenterProjection): boolean =>
     row.outcome === 'error' && !row.recoverable && !row.historical
   const activeFilter = summary.failed > 0 ? filter : 'all'
@@ -476,9 +477,9 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           <div className="flex flex-col gap-1 border-b border-nomi-line bg-nomi-ink-05 px-3 py-2">
             <div className="flex items-start gap-1.5 text-caption text-nomi-ink">
               <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-danger" aria-hidden="true" />
-              <span>{t('taskCenter.brake.title')}</span>
+              <span>{networkPaused ? t('taskCenter.networkBrake.title') : t('taskCenter.brake.title')}</span>
             </div>
-            <div className="text-micro leading-relaxed text-nomi-ink-60">{t('taskCenter.brake.hint')}</div>
+            <div className="text-micro leading-relaxed text-nomi-ink-60">{networkPaused ? t('taskCenter.networkBrake.hint') : t('taskCenter.brake.hint')}</div>
             <div className="flex gap-1.5">
               <WorkbenchButton size="sm" onClick={() => useGenerationQueueStore.getState().resumeBatch(summary.pausedBatchId!)}>
                 {t('taskCenter.brake.resume')}

@@ -31,13 +31,17 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
+      "allowDownload": {
+        "description": "User agreed to download.",
+        "type": "boolean"
+      },
       "fromFrame": {
-        "description": "Start frame (inclusive, >= 0) at project fps.",
+        "description": "First frame.",
         "minimum": 0,
         "type": "integer"
       },
       "maxSegments": {
-        "description": "Max segments per page (default 200, max 500).",
+        "description": "Default 200 per page.",
         "maximum": 500,
         "minimum": 1,
         "type": "integer"
@@ -48,7 +52,7 @@
         "type": "string"
       },
       "toFrame": {
-        "description": "End frame (exclusive, > fromFrame) at project fps.",
+        "description": "End frame, exclusive.",
         "exclusiveMinimum": 0,
         "type": "integer"
       }

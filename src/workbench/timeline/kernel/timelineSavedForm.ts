@@ -1,3 +1,4 @@
+import equal from 'fast-deep-equal'
 import { captionLookSchema } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { TRANSITION_TYPES } from '../../../../electron/shared/timeline/transitionTypes'
 import {
@@ -16,9 +17,10 @@ import {
   type SavedRow,
 } from '../../project/savedFormMerge'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming, type ClipFraming } from '../clipFraming'
-import { resolveCompositionAspect, type Composition } from '../composition'
+import { cleanFraming, type ClipFraming, type ClipFramings } from '../clipFraming'
+import { primaryAspect, viewedAspect, type Composition } from '../composition'
 import { clampScale } from '../overlayTransform'
 import { DEFAULT_TIMELINE_PROFILE, toFiniteNonNegativeInteger } from '../timelineMath'
 import {
@@ -45,13 +47,22 @@ export type KernelTimeline = TimelineState & KernelStamp
 
 /** 文件里的一条轨：可能是别的版本写的，所以字段都可能没有。要读内容先过 loadTimeline。 */
 type SavedTimelineTrack = { id?: string; type?: string; label?: string; audioRole?: string; clips?: unknown[] }
-export type SavedTimeline = Omit<Composition, 'tracks' | 'textClips' | 'transitions'> & {
+type SavedSettings = Omit<Composition, 'aspects' | 'viewAspect' | 'tracks' | 'textClips' | 'transitions' | 'unseen'> & {
+  /** 主画幅。老版本只认得这一种。 */
+  aspect: PreviewAspectRatio
+  /** 另外还留着哪几种，正在看哪种（看着主画幅不写）。只有一种画幅的项目没有这两样，和老版本写的一模一样。 */
+  otherAspects?: PreviewAspectRatio[]
+  viewAspect?: PreviewAspectRatio
+}
+/** 文件里的一段。framing 是主画幅里的黑边、大小、位置（老版本认得的那份），framingIn 是别的画幅的。 */
+type SavedClip = Omit<TimelineClip, 'framings'> & { framing?: ClipFraming; framingIn?: ClipFramings }
+export type SavedTimeline = SavedSettings & {
   tracks: SavedTimelineTrack[]
   textClips: unknown[]
   transitions?: unknown[]
 }
 
-type SavedTrackRow = { raw: unknown; key: string; clips: SavedRow<TimelineClip>[] }
+type SavedTrackRow = { raw: unknown; key: string; clips: SavedRow<SavedClip>[] }
 
 /** 打开时文件的原样，存盘时照它写回。界面只看 unrecognized。 */
 export type UnreadTimelineContent = {
@@ -76,7 +87,29 @@ function readFps(value: unknown): number {
   return Number.isFinite(next) && next > 0 ? next : DEFAULT_TIMELINE_FPS
 }
 
-function readClip(input: unknown, fallbackType: TimelineClipType): TimelineClip | null {
+const readFraming = (value: unknown): ClipFraming | undefined => value && typeof value === 'object' ? cleanFraming(value as Partial<ClipFraming>) : undefined
+
+function readFramingIn(value: unknown): ClipFramings | undefined {
+  const known = Object.entries(asRecord(value) ?? {}).flatMap(([key, saved]) => {
+    const framing = key === 'every' || isPreviewAspectRatio(key) ? readFraming(saved) : undefined
+    return framing ? [[key, framing]] : []
+  })
+  return known.length ? Object.fromEntries(known) : undefined
+}
+
+/** 主画幅的那份写在老字段里，老版本才看得到；只有几种共用的那份时，老字段也照抄一份。 */
+function clipToSaved({ framings, ...clip }: TimelineClip, primary: PreviewAspectRatio): SavedClip {
+  const { [primary]: own, ...framingIn } = framings ?? {}
+  const framing = own ?? framingIn.every
+  return { ...clip, ...(framing ? { framing } : {}), ...(Object.keys(framingIn).length ? { framingIn } : {}) }
+}
+
+function clipFromSaved({ framing, framingIn, ...clip }: SavedClip, primary: PreviewAspectRatio): TimelineClip {
+  const framings = { ...framingIn, ...(framing && !equal(framing, framingIn?.every) ? { [primary]: framing } : {}) }
+  return { ...clip, ...(Object.keys(framings).length ? { framings } : {}) }
+}
+
+function readClip(input: unknown, fallbackType: TimelineClipType): SavedClip | null {
   const raw = asRecord(input)
   const id = trimmed(raw?.id)
   const sourceNodeId = trimmed(raw?.sourceNodeId)
@@ -85,6 +118,8 @@ function readClip(input: unknown, fallbackType: TimelineClipType): TimelineClip 
   const startFrame = toFiniteNonNegativeInteger(raw.startFrame, 0)
   const rawFrameCount = toFiniteNonNegativeInteger(raw.frameCount, 0)
   const endFrame = Math.max(startFrame, toFiniteNonNegativeInteger(raw.endFrame, startFrame + rawFrameCount))
+  const framing = readFraming(raw.framing)
+  const framingIn = readFramingIn(raw.framingIn)
   return {
     id,
     type,
@@ -105,9 +140,8 @@ function readClip(input: unknown, fallbackType: TimelineClipType): TimelineClip 
       ? { audio: resolveClipAudio(raw.audio as TimelineClipAudio, endFrame - startFrame) }
       : {}),
     // 取景随时间轴落盘：有才挂，缺省不挂 → 切项目 / 重载不蒸发。
-    ...(raw.framing && typeof raw.framing === 'object'
-      ? { framing: resolveClipFraming({ framing: raw.framing as Partial<ClipFraming> }, undefined) }
-      : {}),
+    ...(framing ? { framing } : {}),
+    ...(framingIn ? { framingIn } : {}),
   }
 }
 
@@ -157,7 +191,7 @@ function readTransition(input: unknown): TimelineTransition | null {
 }
 
 /** 这条轨收的片段。 */
-const readOwnClip = (type: TimelineClipType) => (input: unknown): TimelineClip | null => {
+const readOwnClip = (type: TimelineClipType) => (input: unknown): SavedClip | null => {
   const clip = readClip(input, type)
   return clip?.type === type ? clip : null
 }
@@ -182,10 +216,11 @@ function claimTracks(rows: unknown[]): Map<number, TrackDefinition> {
   return claimed
 }
 
-const readSettings = (raw: SavedRecord): Omit<Composition, 'tracks' | 'textClips' | 'transitions' | 'unseen'> => ({
+/** 读成的字段和次序就是存盘的字段和次序。 */
+const readSettings = (raw: SavedRecord): SavedSettings => ({
   version: 1,
   fps: readFps(raw.fps),
-  aspect: isPreviewAspectRatio(raw.aspect) ? raw.aspect : DEFAULT_TIMELINE_PROFILE.aspect,
+  ...readAspects(raw),
   aspectAuthority: raw.aspectAuthority === 'explicit' || raw.aspectAuthority === 'storyboard' ||
     raw.aspectAuthority === 'auto-first-visual' ? raw.aspectAuthority : DEFAULT_TIMELINE_PROFILE.aspectAuthority,
   resolution: raw.resolution === '720p' ? '720p' : DEFAULT_TIMELINE_PROFILE.resolution,
@@ -193,6 +228,19 @@ const readSettings = (raw: SavedRecord): Omit<Composition, 'tracks' | 'textClips
   scale: Math.max(0.1, Number.isFinite(Number(raw.scale)) ? Number(raw.scale) : 1),
   playheadFrame: toFiniteNonNegativeInteger(raw.playheadFrame, 0),
 })
+
+function readAspects(raw: SavedRecord): Pick<SavedSettings, 'aspect' | 'otherAspects' | 'viewAspect'> {
+  const aspect = isPreviewAspectRatio(raw.aspect) ? raw.aspect : DEFAULT_TIMELINE_PROFILE.aspects[0]
+  const others = [...new Set(asArray(raw.otherAspects))].filter(isPreviewAspectRatio).filter((other) => other !== aspect)
+  const view = others.find((other) => other === raw.viewAspect)
+  return { aspect, ...(others.length ? { otherAspects: others } : {}), ...(view ? { viewAspect: view } : {}) }
+}
+
+/** 以后的版本可能有这一版没见过的画幅：改有哪几种的时候也留着。 */
+const withUnknownAspects = (settings: SavedSettings, file: SavedRecord): SavedSettings => {
+  const unknown = asArray(file.otherAspects).filter((aspect) => !isPreviewAspectRatio(aspect)) as PreviewAspectRatio[]
+  return unknown.length ? { ...settings, otherAspects: [...settings.otherAspects ?? [], ...unknown] } : settings
+}
 
 /** 读入唯一入口。legacy：旧项目没有画幅字段时用来推断画幅的两份旧数据，只在缺字段时用一次。 */
 export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown; storyboardAspect?: unknown } = {}): LoadedTimeline {
@@ -223,9 +271,11 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
 
   // 轨的编号、类型和显示名由程序给，版本号不拿来判断：这几样和这一版不同不算认不出。
   const { version: _version, tracks: _tracks, textClips: _textClips, transitions: _transitions, ...fileSettings } = file
-  const settings = readSettings(file)
+  // 先定主画幅，再读片段：老字段里的黑边记的是主画幅的，早年的项目没有画幅字段，要从旧数据里推出来。
+  const fileProfile = readSettings(file)
+  const { aspect: primary, otherAspects = [], viewAspect, ...settings } = file.aspect === undefined || file.aspect === null ? inferLegacyAspect(fileProfile, legacy) : fileProfile
   const unseen = [
-    ...unseenIn(fileSettings, settings),
+    ...unseenIn(fileSettings, fileProfile),
     ...trackRows.flatMap(({ raw, key, clips }) => {
       if (!key) return unseenIn(raw, null)
       const { id: _id, type: _type, label: _label, audioRole: rawRole, clips: _clips, ...rest } = raw as SavedRecord
@@ -265,7 +315,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
   const tracks: TimelineTrack[] = [
     ...TIMELINE_TRACK_DEFINITIONS.map(({ savedType: _savedType, ...track }) => {
       const row = trackRows.find((item) => item.key === track.id)
-      return { ...track, ...(track.type === 'audio' ? rowRole(row) : {}), clips: known(row?.clips ?? []) }
+      return { ...track, ...(track.type === 'audio' ? rowRole(row) : {}), clips: known(row?.clips ?? []).map((clip) => clipFromSaved(clip, primary)) }
     }),
     ...trackRows
       .filter((row) => row.key && !builtInIds.has(row.key))
@@ -274,7 +324,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
         type: 'audio' as const,
         label: trimmed(asRecord(row.raw)?.label) || row.key,
         ...rowRole(row),
-        clips: known(row.clips),
+        clips: known(row.clips).map((clip) => clipFromSaved(clip, primary)),
       })),
   ]
   const textClips = known(textRows).reduce<TimelineTextClip[]>((placed, clip) => {
@@ -287,12 +337,14 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
 
   const composition: Composition = {
     ...settings,
+    aspects: [primary, ...otherAspects],
+    ...(viewAspect ? { viewAspect } : {}),
     tracks,
     textClips,
     ...(transitions.length ? { transitions } : {}),
     ...(unseenIds.length ? { unseen: unseenIds } : {}),
   }
-  const timeline = (file.aspect === undefined || file.aspect === null ? inferLegacyAspect(composition, legacy) : composition) as Composition & KernelTimeline
+  const timeline = composition as Composition & KernelTimeline
   // 文件里现有的每一项，这一版自己写出来都逐字节相同：不用记原样（缺的项照常补上）。
   const ours = Object.fromEntries(Object.entries(saveTimeline(timeline, null)).filter(([key]) => key in file))
   if (malformed.length === 0 && unseen.length === 0 && JSON.stringify(ours) === JSON.stringify(file)) return { timeline, unread: null }
@@ -301,25 +353,27 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
 }
 
 /** Only old records need inference. Reopening a saved composition must not replay storyboard edits. */
-function inferLegacyAspect(timeline: Composition, legacy: { previewAspect?: unknown; storyboardAspect?: unknown }): Composition {
+function inferLegacyAspect(settings: SavedSettings, legacy: { previewAspect?: unknown; storyboardAspect?: unknown }): SavedSettings {
   const preview = asRecord(legacy.previewAspect)
   if (preview?.source === 'manual' && isPreviewAspectRatio(preview.ratio)) {
-    return resolveCompositionAspect({ kind: 'explicit', current: timeline, aspectRatio: preview.ratio })
+    return { ...settings, aspect: preview.ratio, aspectAuthority: 'explicit' }
   }
   if (isPreviewAspectRatio(legacy.storyboardAspect)) {
-    return resolveCompositionAspect({ kind: 'storyboard', current: timeline, aspectRatio: legacy.storyboardAspect })
+    return settings.aspectAuthority === 'explicit' ? settings : { ...settings, aspect: legacy.storyboardAspect, aspectAuthority: 'storyboard' }
   }
   if (preview?.source === 'auto' && isPreviewAspectRatio(preview.ratio)) {
-    return { ...timeline, aspect: preview.ratio, aspectAuthority: 'auto-first-visual' }
+    return { ...settings, aspect: preview.ratio, aspectAuthority: 'auto-first-visual' }
   }
-  return timeline
+  return settings
 }
 
 export const createDefaultTimeline = (): Composition & KernelTimeline => loadTimeline().timeline
 
 /** 写回旧格式。没有认不出的内容时，字段名、顺序和以前一样；有就照文件的行和字段写，轨也按文件里的次序。 */
 export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineContent | null, scale = (timeline as Composition).scale): SavedTimeline {
-  const { tracks: _tracks, textClips: _textClips, transitions: _transitions, unseen: _unseen, ...settings } = timeline as Composition & KernelTimeline
+  const { fps, aspectAuthority, resolution, quality, playheadFrame, aspects } = timeline as Composition & KernelTimeline
+  const primary = primaryAspect(timeline)
+  const viewAspect = viewedAspect(timeline)
   const file = unread?.file ?? {}
   const rows = unread?.tracks ?? []
   const writeTrack = (track: TimelineTrack, row?: SavedTrackRow): SavedTimelineTrack => {
@@ -331,7 +385,7 @@ export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineCon
     }
     // 换了画面类型的那一段换过轨：文件原样照它原来的类型读，认得的旧设置才去得掉。
     const read = (raw: unknown) => readClip(raw, savedTrackType(track))
-    return { ...saved, clips: orMalformed(writeRows(row?.clips ?? [], track.clips, read, idOf), saved.clips) }
+    return { ...saved, clips: orMalformed(writeRows(row?.clips ?? [], track.clips.map((clip) => clipToSaved(clip, primary)), read, idOf), saved.clips) }
   }
   const tracks = [
     ...rows.map((row) => {
@@ -341,13 +395,18 @@ export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineCon
     ...timeline.tracks.filter((track) => !rows.some((row) => row.key === track.id)).map((track) => writeTrack(track)),
   ]
   const transitions = writeRows(unread?.transitions ?? [], timeline.transitions ?? [], readTransition, seamOf)
+  const settings: SavedSettings = {
+    version: 1, fps, aspect: primary,
+    ...(aspects?.length > 1 ? { otherAspects: aspects.slice(1) } : {}),
+    ...(viewAspect === primary ? {} : { viewAspect }),
+    aspectAuthority, resolution, quality, scale, playheadFrame,
+  }
   const now = {
-    ...settings,
-    scale,
+    ...withUnknownAspects(settings, file),
     tracks: orMalformed(tracks, file.tracks, timeline.tracks.every((track) => track.clips.length === 0)),
     textClips: orMalformed(writeRows(unread?.textClips ?? [], timeline.textClips, readTextClip, idOf), file.textClips),
     ...(timeline.transitions || file.transitions ? { transitions: orMalformed(transitions, file.transitions) } : {}),
   }
-  const before = Object.fromEntries(Object.entries(readSettings(file)).filter(([key]) => key in file))
+  const before = Object.fromEntries(Object.entries(withUnknownAspects(readSettings(file), file)).filter(([key]) => key in file))
   return patch(file, before, now) as SavedTimeline
 }

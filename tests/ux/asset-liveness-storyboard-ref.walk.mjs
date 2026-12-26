@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { openPlus } from './_composerPlus.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { collapseAgentPanel, backToLibrary, canvasZoomPercent, openRailDrawer, canvasFitViewButton, canvasSetZoomPercent, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -86,7 +87,8 @@ const urlOf = (version) => `nomi-local://asset/${projectId}/${relativeOf(version
 const result = (version) => ({ id: `liveness-r${version}`, type: 'image', url: urlOf(version), thumbnailUrl: urlOf(version), previewState: 'ready', versionNo: version, createdAt: version })
 const sourceNode = {
   id: 'liveness-node', kind: 'image', title: '雨夜巷口', prompt: '雨夜巷口，霓虹倒影', categoryId: 'shots', references: [], runs: [],
-  result: result(2), history: [result(2), result(1)], status: 'success',
+  // 节点参考要钉的是文件本身：主图是第 1 版时，第 2 版在「+」列表的「素材库」一组里；主图就是它的话，列表给的是这张卡，参考会跟着卡换图。
+  result: result(usage === 'node' ? 1 : 2), history: [result(2), result(1)], status: 'success',
   position: { x: 120, y: 120 }, size: { width: 320, height: 180 }, meta: { imageWidth: 320, imageHeight: 180, imageAspectRatio: 16 / 9 },
 }
 // 镜头用带有 image_ref 参考槽的 Seedance「全能参考」模式（挂载在零付费本地回环供应商上，
@@ -333,10 +335,8 @@ try {
     await clickOrFail(canvasFitViewButton(win), 'Fit canvas')
     if (usage === 'node') {
       await clickOrFail(win.locator('.generation-canvas-v2-node[data-node-id="reference-node"]'), 'Select reference consumer')
-      await clickOrFail(win.locator('.generation-canvas-v2-node__composer [data-reference-add-entry]').first(), 'Add node reference')
-      const picker = win.locator('[data-testid="asset-picker"]').last()
-      await clickOrFail(picker.locator('button', { has: win.locator('img[src*="liveness-v2"]') }).first(), 'Pick version 2')
-      await win.keyboard.press('Escape')
+      expect(await openPlus(win.locator('.generation-canvas-v2-node__composer').first(), 'Add node reference')).toBe('list')
+      await clickOrFail(win.locator('[data-mention-list] [data-mention-group="library"]', { has: win.locator('img[src*="liveness-v2"]') }).first(), 'Pick version 2')
     } else {
       await expandResidentPanel(win)
       await clickOrFail(win.locator(`${CANVAS_PANEL} [data-reference-entry]`), 'Pick assistant reference')

@@ -371,35 +371,34 @@ describe('hasSettledAgentConversation', () => {
     ...overrides,
   })
 
+  function turnSnapshot(turn: Pick<LaneWorkspaceProjection['active'], 'running' | 'parts'>) {
+    const snapshot = baseSnapshot()
+    return { ...snapshot, active: { ...snapshot.active, ...turn } }
+  }
+
   it('returns false for a blank single-lane project', () => {
     expect(hasSettledAgentConversation(baseSnapshot())).toBe(false)
   })
 
   it('returns false while an assistant turn is still running or streaming or interrupted', () => {
-    const runningSnapshot = baseSnapshot()
-    runningSnapshot.active = {
-      ...runningSnapshot.active,
+    const runningSnapshot = turnSnapshot({
       running: true,
-      parts: [{ kind: 'assistant-text', sequence: 1, text: 'hello', streaming: true }],
-    }
+      parts: [{ kind: 'assistant-text', sequence: 1, entrySeq: 1, contentIndex: 0, text: 'hello', streaming: true }],
+    })
     expect(hasSettledAgentConversation(runningSnapshot)).toBe(false)
 
-    const interruptedSnapshot = baseSnapshot()
-    interruptedSnapshot.active = {
-      ...interruptedSnapshot.active,
+    const interruptedSnapshot = turnSnapshot({
       running: false,
-      parts: [{ kind: 'assistant-text', sequence: 1, text: 'partial', streaming: false, interrupted: true }],
-    }
+      parts: [{ kind: 'assistant-text', sequence: 1, entryId: 'interrupted', entrySeq: 1, contentIndex: 0, text: 'partial', streaming: false, interrupted: true }],
+    })
     expect(hasSettledAgentConversation(interruptedSnapshot)).toBe(false)
   })
 
   it('returns true once an assistant turn finishes cleanly or multiple historical threads exist', () => {
-    const completedSnapshot = baseSnapshot()
-    completedSnapshot.active = {
-      ...completedSnapshot.active,
+    const completedSnapshot = turnSnapshot({
       running: false,
-      parts: [{ kind: 'assistant-text', sequence: 1, text: 'Done.', streaming: false }],
-    }
+      parts: [{ kind: 'assistant-text', sequence: 1, entryId: 'completed', entrySeq: 1, contentIndex: 0, text: 'Done.', streaming: false }],
+    })
     expect(hasSettledAgentConversation(completedSnapshot)).toBe(true)
 
     const multiThreadSnapshot = baseSnapshot({
