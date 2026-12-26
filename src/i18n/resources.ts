@@ -179,6 +179,11 @@ export const zhCN = {
       title: '没有在跑的任务',
       hint: '框选镜头点「生成」就会出现在这里',
     },
+    networkBrake: {
+      title: '网络连接异常，队列已暂停',
+      hint: '剩余镜头尚未提交。网络恢复后，点「继续」生成剩余镜头。',
+      toast: '网络连接异常，队列已暂停。打开「任务」可在网络恢复后继续，或全部取消。',
+    },
     brake: {
       title: '连续 3 个失败，队列已暂停',
       toast: '连续 3 个失败，队列已暂停——剩下的还没提交。打开「任务」决定继续还是取消。',
@@ -692,6 +697,11 @@ export const en = {
     empty: {
       title: 'No tasks running',
       hint: 'Select shots and hit Generate — they will show up here',
+    },
+    networkBrake: {
+      title: 'Queue paused due to a network issue',
+      hint: 'The remaining shots haven’t been submitted. Select Continue when your network connection is back.',
+      toast: 'Network issue detected. The queue is paused. Open Tasks to continue when you’re back online or cancel all.',
     },
     brake: {
       title: '3 failures in a row, queue paused',
