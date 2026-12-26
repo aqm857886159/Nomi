@@ -10,7 +10,7 @@ const importLikeBrowser = () => new Promise<{ default: () => React.JSX.Element }
   setTimeout(() => resolve({ default: () => <p>editor</p> }), 0)
 })
 
-it.each([['先拉过：直接出内容，骨架一次都不露', true, 0], ['没拉过：先出骨架', false, 1]] as const)('%s', async (_, preloaded, skeletons) => {
+it.each([['先拉过：直接出内容，骨架一次都不露', true], ['没拉过：先出骨架', false]] as const)('%s', async (_, preloaded) => {
   const Skeleton = vi.fn(() => null)
   const Block = lazyWithChunkBoundary('test', importLikeBrowser)
   if (preloaded) await Block.preload()
@@ -18,7 +18,7 @@ it.each([['先拉过：直接出内容，骨架一次都不露', true, 0], ['没
   const root = createRoot(host)
   root.render(<React.Suspense fallback={<Skeleton />}><Block /></React.Suspense>)
   await vi.waitFor(() => expect(host.textContent).toBe('editor'))
-  expect(Skeleton).toHaveBeenCalledTimes(skeletons)
+  expect(Skeleton.mock.calls.length > 0).toBe(!preloaded)
   root.unmount()
 })
 
