@@ -1257,11 +1257,6 @@
       "count": 1
     }
   },
-  "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": {
     "complexity": {
       "count": 1

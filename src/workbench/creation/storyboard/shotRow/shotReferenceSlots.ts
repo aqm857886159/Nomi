@@ -1,5 +1,5 @@
 import type { AssetSlot } from '../../../assets/AssetReference'
-import { assetKindOf, type AssetKind } from '../../../assets/assetTypes'
+import type { AssetKind } from '../../../assets/assetTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanReferenceBinding, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import {
@@ -10,7 +10,7 @@ import {
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { removeMention } from '../../../assets/promptMentions'
-import { mediaKindFromExtension } from '../../../../../electron/assets/mediaTypes'
+import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'
 
 /**
  * 分镜行的**按槽参考绑定**层（纯函数，可单测）。
@@ -174,7 +174,7 @@ export type ShotReferencePick = PlanReferenceBinding & { kind: AssetKind }
 
 /** 只有地址时按扩展名认种类；认不出当图片。 */
 export function referenceFromAddress(url: string): ShotReferencePick {
-  return { url, kind: assetKindOf(mediaKindFromExtension(url.split(/[?#]/)[0] ?? '')) ?? 'image' }
+  return { url, kind: dropKindFromFile({ name: url.split(/[?#]/)[0] }) ?? 'image' }
 }
 
 /** 这几张图的绑定在所有槽里都拿走；没有变化 → 原样返回同一个对象。 */
