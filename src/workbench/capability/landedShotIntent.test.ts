@@ -368,25 +368,37 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     })
   })
 
-  it.each(['picked', 'explicit', 'incompatible'])('D135 %s 换型号时核对前的手选时长按新档案准入', async phase => {
+  it.each([
+    { phase: 'picked', initial: undefined, picked: 12, next: undefined, expected: 12, kept: true },
+    { phase: 'explicit', initial: undefined, picked: undefined, next: 12, expected: 12, kept: false },
+    { phase: 'incompatible', initial: undefined, picked: 20, next: undefined, expected: 5, kept: false },
+    { phase: 'carried', initial: 8, picked: 12, next: 8, expected: 12, kept: true },
+    { phase: 'explicit-edit', initial: 8, picked: 12, next: 10, expected: 10, kept: false },
+    { phase: 'explicit-reset', initial: 8, picked: 12, next: undefined, expected: 5, kept: false },
+  ])('D135 $phase 换型号时核对前的手选时长按新档案准入', async ({ phase, initial, picked, next, expected, kept }) => {
     const magi = { vendor: 'apimart', modelKey: 'magi-2' }
     const reverse = phase === 'incompatible'
-    await land([shot(1, reverse ? magi : {})])
-    if (phase !== 'explicit') userSets('duration', reverse ? 20 : 12)
+    const from = reverse ? magi : {}
+    await land([shot(1, initial === undefined ? from : { ...from, parameters: { duration: initial } })])
+    expect(landedNode().meta?.duration).toBe(initial ?? 5)
+    if (picked !== undefined) userSets('duration', picked)
     const node = landedNode()
     const duration = landedNodeLive(node, [])['parameters.duration']
-    expect(duration).toBe(reverse ? 20 : phase === 'explicit' ? 5 : 12)
-    // 与宿主换型交接一致：连隐式控件一起采样，包含刚手调的 12，而非起草时的 5。
+    expect(duration).toBe(picked ?? initial ?? 5)
+    // 换型核对带上现场值。两版候选都写 8 时，第二版只沿用旧稿，没有点名修改时长。
     const fields = { model: nodeModelSelection(node.meta).modelStamp, 'parameters.duration': stamp(duration) }
     const result = await land([shot(2, {
-      ...(reverse ? {} : magi), parameters: phase === 'explicit' ? { duration: 12 } : {},
+      ...(reverse ? {} : magi), parameters: next === undefined ? {} : { duration: next },
     }, { checked: { nodeId: node.id, shotId: 'shot-1', prior: 1, revision: 2, fields } })])
     expect(landedNode()).toMatchObject({ id: node.id, meta: {
-      modelKey: reverse ? 'bytedance/seedance-2' : magi.modelKey, duration: reverse ? 5 : 12,
+      modelKey: reverse ? 'bytedance/seedance-2' : magi.modelKey, duration: expected,
     } })
-    const kept = result.editEffects?.some(effect => effect.effect === 'kept' && effect.fields?.includes('parameters.duration'))
-    expect(kept ?? false).toBe(phase === 'picked')
-    expect(result.wrote?.[0].fields.includes('parameters.duration')).toBe(phase !== 'picked')
+    const retained = result.editEffects?.some(effect => effect.effect === 'kept' && effect.fields?.includes('parameters.duration'))
+    expect(retained ?? false).toBe(kept)
+    const write = result.wrote![0]
+    expect(write.fields.includes('parameters.duration')).toBe(!kept)
+    if (kept) expect(Object.hasOwn(write.live, 'parameters.duration')).toBe(false)
+    else expect(write.live['parameters.duration']).toBe(expected)
   })
 
   it.each(['untouched', 'queue', 'catalog'])('E135 %s 只换模型，隐式默认值不能盖掉手选时长', async phase => {

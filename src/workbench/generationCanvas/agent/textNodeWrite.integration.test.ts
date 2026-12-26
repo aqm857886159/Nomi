@@ -496,12 +496,12 @@ describe('Text visible to the model versus the canonical canvas', () => {
     expect(store().nodes.find(node => node.id === id)?.contentJson?.content?.[0]).toEqual(block)
   })
 
-  async function textChat(selected: string[]) {
+  async function textChat(selected: string[], contextWindow?: number) {
     const { projectDir, tools, toolLifecycle } = await openTextLane(selected)
     const http = await createHttpFixture()
     cleanupCanvasLanes.push(http.close)
     const lane = await openLane({ fetch: globalThis.fetch, projectDir, tools, toolLifecycle, systemPrompt: '文字',
-      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      model: { ...(contextWindow ? { contextWindow } : {}), kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
       input: {
         capture: () => ({ approvalPolicy: { mode: 'direct' }, target: { kind: 'canvas', nodeIds: [...selected] } }),
         activate: () => undefined, rewritePayload: payload => payload,
@@ -510,11 +510,210 @@ describe('Text visible to the model versus the canonical canvas', () => {
       approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) },
     })
     cleanupCanvasLanes.push(() => lane.close())
-    return { http, lane }
+    return { http, lane, projectDir }
   }
   const finish = { type: 'text' as const, text: '结束' }
   const write = (id: string, nodeId: string, text: string) =>
     ({ type: 'tool' as const, calls: [{ id, name: 'write_node_text', arguments: { nodeId, text } }] })
+
+  async function recordedRows(projectDir: string) {
+    const root = path.join(projectDir, '.nomi', 'agent-sessions')
+    const files = (await fs.readdir(root, { recursive: true })).filter(file => file.endsWith('.jsonl'))
+    expect(files.length).toBeGreaterThan(0)
+    const rows = await Promise.all(files.map(file => fs.readFile(path.join(root, file), 'utf8')))
+    return rows.flatMap(raw => raw.trim().split('\n').filter(Boolean).flatMap(line => {
+      const row = JSON.parse(line)
+      return Array.isArray(row) ? row : [row]
+    }))
+  }
+
+  for (const variant of ['selection-hand', 'read-hand', 'read-same', 'own-same', 'read-reselect'] as const) {
+    it('C19 整理后的正文与首次落笔 ' + variant, async () => {
+      const original = '街口，保留纸鹤K19'
+      const newer = '街口，保留纸鹤K19，她戴着蓝手套S19'
+      const own = variant === 'own-same'
+      const initial = own ? '街口，未写纸鹤' : original
+      const id = addTextNode(initial).id
+      const selected = [id]
+      store().selectNodes(selected.slice())
+      const { http, lane, projectDir } = await textChat(selected, 1_000_000)
+      const sawTool = !own && variant !== 'selection-hand'
+      const reselect = variant === 'read-reselect'
+      const live = own || variant === 'read-same' ? original : newer
+      const prompt = '记下这张卡的位置'
+      if (own) http.push(write('c19own', id, original))
+      if (sawTool) http.push({ type: 'tool', calls: [{ id: 'c19look', name: 'look_at_canvas', arguments: {} }] })
+      http.push(finish)
+      await lane.execute({ kind: 'prompt', text: prompt })
+      expect(http.requests[0].raw).toContain('selectedText')
+      expect(http.requests[0].raw).toContain(initial)
+      const already = own ? 1 : 0
+      expect(bodyOf(id)).toBe(original)
+      expect(receiptHarness.commits).toHaveLength(already)
+      if (sawTool) {
+        const msgs = http.requests[1].body.messages as Array<{ role: string; tool_call_id?: string }>
+        const read = msgs.find(m => m.role === 'tool' && m.tool_call_id === 'c19look')
+        expect(read).toBeDefined()
+        expect(JSON.stringify(read)).toContain(original)
+      }
+      selected.length = 0
+      store().selectNodes([])
+      const before = await recordedRows(projectDir)
+      const inputRow = before.find(r => r.type === 'message' && r.message?.role === 'nomi.input' && r.message.content === prompt)
+      expect(inputRow).toBeDefined()
+      // 工具回执与用户原话分开保存。
+      expect(inputRow.message.content).toBe(prompt)
+      expect(inputRow.message.context.target.nodeIds).toEqual([id])
+      expect(JSON.stringify(inputRow)).not.toContain(initial)
+      expect(before.some(r => r.type === 'compaction')).toBe(false)
+      http.push(
+        { type: 'text', text: '历史材料。'.repeat(18000), usage: { input: 81000, output: 100 } },
+        // The cut falls within a turn, so pi summarizes history and the turn prefix separately.
+        { type: 'text', text: 'SUMMARY_C19', usage: { input: 1200, output: 40 } },
+        { type: 'text', text: 'PREFIX_C19', usage: { input: 1200, output: 40 } },
+      )
+      await lane.execute({ kind: 'prompt', text: '整理与场景无关的资料' })
+      const records = await recordedRows(projectDir)
+      expect(records.some(r => r.type === 'compaction' && String(r.summary).includes('SUMMARY_C19'))).toBe(true)
+      if (live !== original) store().writeNodeBody(id, tiptapDocFromPlainText(live), { persist: false })
+      if (reselect) { selected.push(id); store().selectNodes([id]) }
+      expect(bodyOf(id)).toBe(live)
+      const offset = http.requests.length
+      http.push(write('c19edit', id, reselect ? '夜里，' + live : '夜里，街口'), finish)
+      await lane.execute({ kind: 'prompt', text: '把刚才那张卡改成夜景' })
+      const decision = http.requests[offset]
+      expect(decision.raw).toContain('SUMMARY_C19')
+      if (reselect) {
+        expect(decision.raw).toContain(newer)
+        expect(bodyOf(id)).toBe('夜里，' + newer)
+        expect(receiptHarness.commits).toHaveLength(1)
+        return
+      }
+      // 摘要带原文、原回执仍在、重新采样均不构成本反例。
+      expect(decision.raw).not.toContain('K19')
+      expect(decision.raw).not.toContain('S19')
+      expect(decision.raw).not.toContain('selectedText')
+      expect.soft(receiptHarness.commits).toHaveLength(already)
+      expect.soft(bodyOf(id)).toBe(live)
+      const reply = http.requests[offset + 1].body.messages as Array<{ role: string; tool_call_id?: string }>
+      const feedback = reply.find(m => m.role === 'tool' && m.tool_call_id === 'c19edit')
+      expect(feedback).toBeDefined()
+      expect(JSON.stringify(feedback)).toContain(live)
+      expect(JSON.stringify(feedback).includes('You have not seen this yet')).toBe(variant !== 'read-hand')
+      http.push(write('c19retry', id, '夜里，' + live), finish)
+      await lane.execute({ kind: 'prompt', text: '继续' })
+      expect(receiptHarness.commits).toHaveLength(already + 1)
+      expect(bodyOf(id)).toBe('夜里，' + live)
+    })
+  }
+
+  for (const own of [false, true]) {
+    it(own ? 'C20 新摘要替掉旧回执，仍在请求里的自写全文可接着改'
+      : 'C20 新摘要顶替旧工具全文后，不能沿用同值的全文依据', async () => {
+      const marker = '留住纸鹤K20'
+      const full = '墙'.repeat(90) + marker
+      const id = addTextNode(own ? first : full).id
+      const selected = [id]
+      store().selectNodes([id])
+      const { http, lane } = await textChat(selected)
+      if (own) http.push(write('own20', id, full))
+      http.push({ type: 'tool', calls: [{ id: 'full20', name: 'look_at_canvas', arguments: {} }] }, finish)
+      await lane.execute({ kind: 'prompt', text: '看画布' })
+      const firstMessages = http.requests.at(-1)!.body.messages as Array<{ role: string; tool_call_id?: string }>
+      const oldRead = firstMessages.find(m => m.role === 'tool' && m.tool_call_id === 'full20')
+      expect(oldRead).toBeDefined()
+      expect(JSON.stringify(oldRead)).toContain(marker)
+      selected.length = 0
+      store().selectNodes([])
+      http.push({ type: 'tool', calls: [{ id: 'short20', name: 'look_at_canvas', arguments: {} }] }, finish)
+      await lane.execute({ kind: 'prompt', text: '再看画布' })
+      const short = http.requests.at(-1)!.raw
+      expect(short).toContain('Earlier look_at_canvas result omitted')
+      expect(short).toContain('墙'.repeat(20))
+      if (own) {
+        expect(short.split(marker)).toHaveLength(2)
+        http.push(write('edit20', id, '夜里，' + full), finish)
+        await lane.execute({ kind: 'prompt', text: '改成夜景' })
+        expect(http.requests.at(-2)!.raw).toContain(marker)
+        expect(bodyOf(id)).toBe('夜里，' + full)
+        expect(receiptHarness.commits).toHaveLength(2)
+        return
+      }
+      expect(short).not.toContain(marker)
+      http.push(write('edit20', id, '夜里的墙'), finish)
+      await lane.execute({ kind: 'prompt', text: '改成夜景' })
+      expect(http.requests.at(-2)!.raw).not.toContain(marker)
+      expect.soft(bodyOf(id)).toBe(full)
+      expect.soft(receiptHarness.commits).toHaveLength(0)
+      expect(http.requests.at(-1)!.raw).toContain(marker)
+      http.push(write('retry20', id, '夜里，' + full), finish)
+      await lane.execute({ kind: 'prompt', text: '继续' })
+      expect(bodyOf(id)).toBe('夜里，' + full)
+      expect(receiptHarness.commits).toHaveLength(1)
+    })
+  }
+
+  it('K21 同值全文回执与连续两次追加仍在，取消选中后可直接整段改', async () => {
+    const original = '街口，保留纸鹤K21'
+    const id = addTextNode(original).id
+    const selected = [id]
+    store().selectNodes([id])
+    const { http, lane } = await textChat(selected)
+    const append = (callId: string, text: string) => ({ type: 'tool' as const, calls: [
+      { id: callId, name: 'write_node_text', arguments: { nodeId: id, text, mode: 'append' } },
+    ] })
+    http.push({ type: 'tool', calls: [{ id: 'base21', name: 'look_at_canvas', arguments: {} }] },
+      append('first21', '纸灯亮起'), append('last21', '尾声'), finish)
+    await lane.execute({ kind: 'prompt', text: '看画布，接着往下写两段' })
+    const full = [original, '纸灯亮起', '尾声'].join('\n')
+    expect(bodyOf(id)).toBe(full)
+    expect(receiptHarness.commits).toHaveLength(2)
+    selected.length = 0
+    store().selectNodes([])
+    const offset = http.requests.length
+    http.push(write('night21', id, '夜里，' + full), finish)
+    await lane.execute({ kind: 'prompt', text: '改成夜景' })
+    const decision = http.requests[offset].raw
+    expect(decision).not.toContain('selectedText')
+    expect(decision.split(original)).toHaveLength(2)
+    for (const part of ['base21', 'first21', '纸灯亮起', 'last21', '尾声']) expect(decision).toContain(part)
+    expect(bodyOf(id)).toBe('夜里，' + full)
+    expect(receiptHarness.commits).toHaveLength(3)
+  })
+
+  it('K21 只保留追加参数时，整段替换必须先看到原文和尾声', async () => {
+    const original = '街口，保留纸鹤K21'
+    const full = original + '\n尾声'
+    const id = addTextNode(original).id
+    const selected = [id]
+    store().selectNodes([id])
+    const { http, lane } = await textChat(selected)
+    http.push({ type: 'tool', calls: [{ id: 'append21', name: 'write_node_text',
+      arguments: { nodeId: id, text: '尾声', mode: 'append' } }] }, finish)
+    await lane.execute({ kind: 'prompt', text: '在这张卡后面加一段' })
+    expect(http.requests[0].raw).toContain(original)
+    expect(bodyOf(id)).toBe(full)
+    expect(receiptHarness.commits).toHaveLength(1)
+
+    selected.length = 0
+    store().selectNodes([])
+    const offset = http.requests.length
+    http.push(write('replace21', id, '夜里，街口'), finish)
+    await lane.execute({ kind: 'prompt', text: '改成夜景' })
+    const decision = http.requests[offset].raw
+    expect(decision).toContain('append21')
+    expect(decision).toContain('尾声')
+    expect(decision).not.toContain('K21')
+    expect.soft(receiptHarness.commits).toHaveLength(1)
+    expect.soft(bodyOf(id)).toBe(full)
+    const messages = http.requests[offset + 1].body.messages as Array<{ role: string; tool_call_id?: string; content: string }>
+    const feedback = messages.find(m => m.role === 'tool' && m.tool_call_id === 'replace21')
+    expect(feedback?.content).toContain(full)
+    http.push(write('retry21', id, '夜里，' + full), finish)
+    await lane.execute({ kind: 'prompt', text: '继续' })
+    expect(bodyOf(id)).toBe('夜里，' + full)
+    expect(receiptHarness.commits).toHaveLength(2)
+  })
 
   for (const changed of [false, true]) {
     it(changed ? 'C18 查时间轴时又手改，纠正交付后可以续写' : 'C17 查时间轴后仍按选中的手改正文续写', async () => {

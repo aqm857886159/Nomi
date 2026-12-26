@@ -3,14 +3,15 @@
   "id": "2026-12-25-landing-interleaved-edits",
   "problem_type": "overlapping-canvas-projection-overwrites-creator-edit",
   "symptom": "A creator edits an existing shot while the next projection is queued or resolving models. A delayed edit can overwrite the newer text or tell the assistant that the proposed title and duration landed despite the node retaining its own values. A manual first/last frame swap or a valid 12-second choice can be lost. An assistant-only reorder can report success without changing the slots.",
-  "direct_cause": "The renderer admitted a revision before asynchronous work, after time in the host queue, and assumed each bound node reflected the whole proposed candidate. The tool receipt repeated that assumption. Local uploads omitted edge-only changes, set differences erased order, and explicit patch keys omitted controls rewritten by a model switch. A reset to the same displayed value left only the draft side of the observation.",
-  "class_root": "A candidate revision orders operations. It cannot establish that the live fields of the receiving node have remained unchanged during projection.",
+  "direct_cause": "The renderer admitted a revision before asynchronous work, after time in the host queue, and assumed each bound node reflected the whole proposed candidate. The tool receipt repeated that assumption. Local uploads omitted edge-only changes, set differences erased order, and explicit patch keys omitted controls rewritten by a model switch. A reset to the same displayed value left only the draft side of the observation. When a model switch reapplied an unchanged parameter, a matching inspection stamp concealed a manual edit made before inspection.",
+  "class_root": "A candidate revision orders operations. It cannot establish that the live fields of the receiving node have remained unchanged during projection. An unchanged candidate field can still cause a replacement when a different model rebuilds its controls.",
   "context": {
     "kind": "runtime-stale",
     "evidence": "R01, R04 and R05 exercise renderer timing. Q01 delays a real landing reply, Q02 compares the actual canvas values to a model receipt, and Q10–Q13 cover cleared fields, single-shot plans, unchanged declarations and rebound nodes. E135 covers stale and refreshed frame order, implicit defaults and unchanged resets. E135-host checks size handoff separately. The queued duration test supplies only a model stamp. The final focused run covered the omitted-role, title receipt and queued duration cases."
   },
   "affected_population": [
-    "Creators editing a bound canvas shot while another draft revision is being projected."
+    "Creators editing a bound canvas shot while another draft revision is being projected.",
+    "Creators who edit a compatible setting before the host inspects a shot for a model-only change."
   ],
   "scope_paths": [
     "src/workbench/generationCanvas/model/referenceInputSlots.ts",
@@ -60,7 +61,7 @@
     "Receipts and own-write memory must exclude candidate values the renderer preserved for the creator. Generation delivery effects remain independently visible.",
     "Compare uploads and effective edge fills in slot order, including role, position, URL, source and edge mode. Consume each owned occurrence once. When a replacement is deferred, retain prior ownership and avoid replaying the request on a title change.",
     "Checked model controls are comparison inputs. Only a confirmed write can advance own-write evidence. Preserve an intervening choice when valid for the target control. A reset with an unchanged displayed value needs a matching prior intent and stable live value.",
-    "Switching only the model must retain a non-default live value omitted from both plans when the target mode accepts it. Observing it does not make it an assistant write."
+    "On a model-only switch, preserve compatible manual settings that differ from the prior declared value or, when omitted in both plans, from the old default. An observation cannot authorize a rewrite. A changed or removed declaration still follows the checked edit path."
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/capability/landedShotIntent.ts",
@@ -284,7 +285,7 @@
       "path": "src/workbench/capability/landedShotIntent.ts",
       "entry_point": "applyAgentRevision",
       "disposition": "enforced",
-      "evidence": "E135 preserves the swapped B,A pair or the repeated A,A source against a delayed C,D replacement while the title lands. E135-order verifies AB to BA and AB to CB in actual slots, then a fresh replacement after a preserved request and a title edit."
+      "evidence": "E135 preserves the swapped B,A pair or the repeated A,A source against a delayed C,D replacement while the title lands. E135-order verifies AB to BA and AB to CB in actual slots, then a fresh replacement after a preserved request and a title edit. D135 carried starts at 8, inspects a manual 12 and keeps 12 without recording a duration write. D135 explicit-edit and explicit-reset require the checked revision to write 10 and the new default 5 respectively."
     },
     {
       "path": "electron/productionRun/canvasLandingHost.ts",
@@ -343,7 +344,7 @@
     "invariant": "A delayed revision can update only the bound fields that still match what was checked or a verified intervening self-write. A kept field cannot be claimed in the draft summary.",
     "failure_mode": "A stale reference replacement before commit requires a fresh observation. During projection a conflicting field stays on the node and is reported as kept. Compatible fields can still land. Kept values confer no permission for a later overwrite.",
     "exception_policy": "none",
-    "strategy": "Use the active run queue for revision-specific field stamps. Recheck binding, revision and live edits once at synchronous projection. Reuse the existing edit receipt to tell the model to reread a partially applied shot. Match prior reference keys against current slots before removal, place the requested group in order and check the resulting slots. Validate implicit controls with resolveModelParams as in node creation.",
+    "strategy": "Use the active run queue for revision-specific field stamps. Recheck binding, revision and live edits once at synchronous projection. Reuse the existing edit receipt to tell the model to reread a partially applied shot. Match prior reference keys against current slots before removal, place the requested group in order and check the resulting slots. Validate implicit controls with resolveModelParams as in node creation. Compare an unchanged declared control against the prior intent before accepting a stable inspection. Keep the existing default comparison for undeclared controls.",
     "artifacts": [
       "src/workbench/generationCanvas/model/referenceInputSlots.ts",
       "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",

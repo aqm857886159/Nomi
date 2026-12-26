@@ -36,6 +36,10 @@ export class UnseenEdit extends Error {
 export type OwnWrites = { origin: Origin; writes: readonly Evidence[] }
 type Permit = { origin: Origin; writes: Evidence[]; changedElsewhere: Reference[]; overwritten: Reference[] }
 type Conflict = Reference & { why: 'unseen' | 'incomplete' | 'changed' | 'exists' }
+// A dropped source can still reveal a change, but a matching value needs only a fresh view.
+const outOfContext = Symbol()
+// Local to the ledger. An append call contains only the suffix, not the body it extends.
+const appendedTo = Symbol()
 
 export const key = ({ target, field }: Reference) => JSON.stringify([target, field])
 const ref = ({ target, field }: Reference): Reference => ({ target, field })
@@ -68,11 +72,12 @@ export function checkSeenWrite(origin: Origin, basis: Basis, edits: readonly Edi
     } else if (origin.kind === 'external') {
       if (edit.effect === 'replace' && edit.stamp !== null) permit.overwritten.push(ref(edit))
     } else if (!matches || !(seen?.coverage === 'full' || (edit.effect === 'append' && seen?.coverage === 'partial'))) {
-      conflicts.push({ ...ref(edit), why: !seen ? 'unseen' : !matches ? 'changed' : 'incomplete' })
+      conflicts.push({ ...ref(edit), why: !seen ? 'unseen' : !matches ? 'changed' : outOfContext in seen ? 'unseen' : 'incomplete' })
     }
     if ('next' in edit) {
       const full = edit.result === 'exact' && (edit.effect !== 'append' || seen?.coverage === 'full')
-      permit.writes.push({ ...ref(edit), stamp: edit.next, coverage: full ? 'full' : 'partial' })
+      permit.writes.push({ ...ref(edit), stamp: edit.next, coverage: full ? 'full' : 'partial',
+        ...(full && edit.effect === 'append' ? { [appendedTo]: edit.stamp } : {}) })
     }
   }
   return conflicts.length
@@ -82,25 +87,70 @@ export function checkSeenWrite(origin: Origin, basis: Basis, edits: readonly Edi
 
 export function createSeenWriteMemory(scope: Scope, maxEntries = 2048) {
   const origin: Origin = { kind: 'desktop', scope }
-  const known = new BoundedCache<string, { field: Evidence; input?: symbol }>({ maxEntries, order: 'write' })
-  function remember(field: Evidence, input?: symbol) {
+  type Entry = { field: Evidence; input?: symbol; sources?: Map<symbol, Evidence['coverage'] | 'append'> }
+  const known = new BoundedCache<string, Entry>({ maxEntries, order: 'write' })
+  function refresh(entry: Entry) {
+    const levels = new Set(entry.sources?.values())
+    const coverage = levels.has('full') ? 'full' : levels.has('partial') || levels.has('append') ? 'partial' : 'notice-only'
+    if (entry.field.coverage === coverage) return
+    const field: Evidence = { ...ref(entry.field), stamp: entry.field.stamp, coverage }
+    entry.field = levels.size ? field : Object.assign(field, { [outOfContext]: true })
+  }
+  function remember(field: Evidence, input?: symbol, source?: symbol) {
     const id = key(field)
     const prior = known.get(id)
-    // A full tool result or own write outlives a transient selection, even at the same value.
-    if (prior?.field.coverage === 'full' && prior.field.stamp === field.stamp
-      && (!prior.input || field.coverage !== 'full')) return
-    known.set(id, { field, input })
+    const same = prior?.field.stamp === field.stamp ? prior : undefined
+    if (same?.field.coverage === 'full' && !same.input && !same.sources) return
+    if (!source && !input) {
+      if (!same?.input || field.coverage === 'full') known.set(id, { field })
+      return
+    }
+    const base = source && appendedTo in field ? field[appendedTo] : undefined
+    const entry: Entry = prior && base === prior.field.stamp ? prior : same ?? { field }
+    const sources = entry.sources ??= new Map<symbol, Evidence['coverage'] | 'append'>()
+    if (input) {
+      if (entry.input) sources.delete(entry.input)
+      entry.input = input
+      sources.set(input, field.coverage)
+    }
+    if (source) sources.set(source, base !== undefined ? 'append' : field.coverage)
+    if (base !== undefined) entry.field = { ...ref(field), stamp: field.stamp, coverage: field.coverage }
+    refresh(entry)
+    known.set(id, entry)
   }
   return {
     origin,
-    delivered(fields: readonly Evidence[]) { for (const field of fields) remember(field) },
+    delivered(fields: readonly Evidence[], source?: symbol) { for (const field of fields) remember(field, undefined, source) },
+    retain(visible: ReadonlySet<symbol>) {
+      for (const entry of known.values()) {
+        if (!entry.sources?.size) continue
+        const before = entry.sources.size
+        for (const [source, kind] of entry.sources) {
+          if (source === entry.input || visible.has(source)) continue
+          // A missing suffix invalidates every earlier base. A later full read stands alone.
+          if (kind === 'append') {
+            for (const earlier of entry.sources.keys()) {
+              if (earlier === source) break
+              if (earlier === entry.input) delete entry.input
+              entry.sources.delete(earlier)
+            }
+          }
+          entry.sources.delete(source)
+        }
+        if (entry.sources.size !== before) refresh(entry)
+      }
+    },
     forInput(fields: readonly Evidence[]) {
       const input = Symbol()
       for (const field of fields) remember(field, input)
       return () => {
         for (const field of fields) {
           const id = key(field)
-          if (known.peek(id)?.input === input) known.delete(id)
+          const entry = known.peek(id)
+          if (entry?.input !== input || !entry.sources?.delete(input)) continue
+          delete entry.input
+          if (entry.sources.size) refresh(entry)
+          else known.delete(id)
         }
       }
     },

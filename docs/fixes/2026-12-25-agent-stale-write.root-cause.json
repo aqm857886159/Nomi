@@ -77,7 +77,9 @@
     "Independent user edits survive. Consecutive writes on unchanged targets remain possible. Structural revision and approval fences still apply.",
     "An existing document owns the body even when empty. Only a missing document permits reading a prior result or prompt. Compensation restores that distinction.",
     "Attach the frozen selection to its original input across tools and retries. Retire only temporary evidence owned by that input when the input is lost, replaced or finished. A later full read or confirmed write survives release.",
-    "A delivered range supplies a revision and the text clips it lists. Compare every projected field of each explicitly removed text clip, but only affected fields for edits. Normalize omitted layout defaults on reads only. Neither a sibling write nor an internal page grants new text evidence."
+    "A delivered range supplies a revision and the text clips it lists. Compare every projected field of each explicitly removed text clip, but only affected fields for edits. Normalize omitted layout defaults on reads only. Neither a sibling write nor an internal page grants new text evidence.",
+    "A full value must still be visible in this request. A retained call ID after context editing is not the original result. An append argument proves the suffix only. Unless a separate full view survives, a full replacement after append requires the prefix evidence and the suffix arguments together.",
+    "Dropping all sources must not hide a genuine user edit. A matching stamp without usable text asks for the current value. A different stamp still indicates a conflict. A fresh full view allows one subsequent write."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/agentCapabilities/seenWrite.ts",
@@ -548,12 +550,32 @@
       "kind": "write",
       "path": "src/workbench/NomiStudioApp.tsx",
       "symbol": "executeTimelineWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "createLaneEditMemory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "createSeenWriteMemory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "modelInput"
     }
   ],
   "door_reduction": {
     "before": 34,
-    "after": 91,
-    "why_not": "The original count predates the wider scan of existing body, layout and input consumers. Editor writes, compensation, prompt assembly and model delivery need the same body. Range reads and paged lookups serve different purposes. All three domains retain their own commit checks and share checkSeenWrite."
+    "after": 95,
+    "why_not": "The original count predates the wider scan of existing body, layout and input consumers. Editor writes, compensation, prompt assembly and model delivery need the same body. Range reads and paged lookups serve different purposes. All three domains retain their own commit checks and share checkSeenWrite. The model input scan also counts the existing host and desktop forwarding calls separately from the declaration and the shared ledger. No extra persistence or mutation path is introduced."
   },
   "generality_proof": "The same comparison checks actual mutations and required dependencies against a conversation's visible observations. The emitting boundary holds back partial reads and results produced after a model request. Commits record only exact fields that their own operation established.",
   "shared_boundaries": [
@@ -727,10 +749,10 @@
     "Reference corrections expose ordered opaque binding identities only. A clipped correction must not authorize a whole-list replacement. Live model delivery has not been verified.",
     "The new cases still need integrated desktop close and reopen verification. The timeline fixture restores a serialized payload. Canvas compensation was checked in memory, without disk replay.",
     "The projection after commit is covered by the landing contract. The integrated desktop flow, including the new split authoring tools, still needs independent verification.",
-    "Plain text comparison does not detect link-only or formatting-only changes. The local HTTP fixture verifies request contents and write outcomes, not model intent or actual compaction."
+    "Plain text comparison does not detect link-only or formatting-only changes. Local HTTP fixtures exercise SDK history compaction and context editing with scripted responses. They do not establish how a live model will choose to proceed or whether the selected attachment will be replayed after reopening a session."
   ],
   "context": {
     "kind": "runtime-stale",
-    "evidence": "A creator edit can postdate what reached the model. S16 checks the mirrored canvas value against a refreshed operation, C02 covers a clipped read and T07 covers retry within a single response. Internal reads cannot replace observed evidence. C16–C18 cover an explicit clear, a tool between selection and writing, and later edits. I135-range covers stale removal, unchanged deletion, sparse receipts and layout defaults."
+    "evidence": "A creator edit can postdate what reached the model. S16 checks the mirrored canvas value against a refreshed operation, C02 covers a clipped read and T07 covers retry within a single response. Internal reads cannot replace observed evidence. C16–C18 cover an explicit clear, a tool between selection and writing, and later edits. I135-range covers stale removal, unchanged deletion, sparse receipts and layout defaults. C19 and C20 cover loss of an observation or a prior write when the model request is shortened. C21 covers a successful append whose prefix is no longer in the next request."
   }
 }

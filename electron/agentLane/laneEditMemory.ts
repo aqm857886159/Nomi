@@ -18,14 +18,18 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     projectGeneration: binding?.projectGeneration ?? 0, sessionId: session ?? 'direct' })
   let ledger = create()
   const pending = new Map<string, Observation & { expected: string }>()
+  // pi reuses unedited messages. A context_edit keeps the call id but replaces the message.
+  const sources = new WeakMap<object, symbol>()
+  const writtenCalls = new Map<string, symbol>()
+  let executing: string | undefined
   let changes: Change[] = []
   let seen: string | undefined
   let turnId: string | undefined
   const forget = (changeId: string) => { changes = changes.filter((change) => change.changeId !== changeId) }
 
-  function delivered(observation: Observation, thread = session) {
+  function delivered(observation: Observation, thread = session, source?: symbol) {
     if (thread !== session) return
-    ledger.delivered(observation.fields)
+    ledger.delivered(observation.fields, source)
     if (observation.revision) seen = observation.revision
   }
   function offer(id: string, expected: string, observation: Observation) {
@@ -38,7 +42,11 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     if (origin !== ledger.origin || !fields.length) return
     const changed = new Set(fields.map(key))
     for (const item of pending.values()) item.fields = item.fields.filter(cell => !changed.has(key(cell)))
-    ledger.delivered(fields)
+    if (session !== undefined && executing) {
+      const source = writtenCalls.get(executing) ?? Symbol()
+      writtenCalls.set(executing, source)
+      ledger.delivered(fields, source)
+    } else ledger.delivered(fields)
   }
   function record(tool: string, details: unknown): void {
     const { operation, revision, baseRevision, changeId, unchanged } = (details ?? {}) as Partial<Record<string, unknown>>
@@ -65,19 +73,38 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
         session = id
         ledger = create()
         pending.clear()
+        writtenCalls.clear()
+        executing = undefined
         changes = []
         seen = undefined
         turnId = undefined
       }
-      if (!pending.size) return
+      const visible = new Set<symbol>()
+      const batch = writtenCalls.size ? messages.filter(message => message.role === 'assistant').at(-1) : undefined
       for (const message of messages) {
+        const content = Array.isArray(message.content) ? message.content : []
+        if (message.role === 'assistant') {
+          for (const part of content) {
+            if (part?.type !== 'toolCall') continue
+            const source = sources.get(part) ?? (message === batch ? writtenCalls.get(part.id) : undefined)
+            if (source) { sources.set(part, source); visible.add(source) }
+          }
+        }
         if (message.role !== 'toolResult' || !message.toolCallId) continue
+        const retained = sources.get(message)
+        if (retained) { visible.add(retained); continue }
         const item = pending.get(message.toolCallId)
         if (!item) continue
-        const content = Array.isArray(message.content) ? message.content : []
-        if (content.some(part => part?.type === 'text' && typeof part.text === 'string' && part.text.includes(item.expected))) delivered(item)
+        if (content.some(part => part?.type === 'text' && typeof part.text === 'string' && part.text.includes(item.expected))) {
+          const source = Symbol()
+          sources.set(message, source)
+          visible.add(source)
+          delivered(item, id, source)
+        }
       }
+      ledger.retain(visible)
       pending.clear()
+      writtenCalls.clear()
     },
     reader(callId: string): EditReader {
       const history = ledger
@@ -117,13 +144,17 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     /** 画布和时间轴的结果都从这里过一次，记在这一处。 */
     watch: (tool: LaneToolDescriptor): LaneToolDescriptor => ({ ...tool, async execute(args, context) {
       const current = ledger
-      const outcome = await tool.execute(args, context)
-      if (outcome.ok && !context.signal.aborted && current === ledger && !seenFirstText(outcome.details)) {
-        if (isShotWrite(tool.name)) written({ origin: current.origin, writes: writtenDraftFields(outcome.details) })
-        record(tool.name, outcome.details)
-        if (outcome.observed) offer(context.toolCallId, outcome.text, outcome.observed)
-      }
-      return outcome
+      // The host executes one tool at a time. Its result may arrive after the conversation changes.
+      executing = context.toolCallId
+      try {
+        const outcome = await tool.execute(args, context)
+        if (outcome.ok && !context.signal.aborted && current === ledger && !seenFirstText(outcome.details)) {
+          if (isShotWrite(tool.name)) written({ origin: current.origin, writes: writtenDraftFields(outcome.details) })
+          record(tool.name, outcome.details)
+          if (outcome.observed) offer(context.toolCallId, outcome.text, outcome.observed)
+        }
+        return outcome
+      } finally { if (current === ledger) executing = undefined }
     } }),
   }
 }

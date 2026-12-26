@@ -337,9 +337,11 @@ export function applyAgentRevision(
         const implicit = parameter && targetMode?.params.some(control => control.key === field) && !changed.has(intentKey)
         const queued = checked !== undefined && (changed.has(intentKey) || implicit)
           && (observed === undefined ? !own && (prior !== undefined || current !== null) : observed !== current)
-        // 核对前已手调的控件也会与现场戳相符。两版都没指定它时，只让旧默认跟着换成新默认。
+        // 核对前的手调也与现场戳相符。沿用旧参数时比上次意图，两版均缺省时比旧默认。
         const oldControl = implicit && prior === undefined ? oldMode?.params.find(control => control.key === field) : undefined
-        const picked = oldControl && current !== null && current !== fieldStamp(oldControl.defaultValue)
+        const picked = implicit && current !== null && (prior === undefined
+          ? oldControl && current !== fieldStamp(oldControl.defaultValue)
+          : field !== input?.derivedVideoAspectKey && !own)
         if (!picked && !queued && fieldStamp(start[field]) === current) continue
         if (implicit && targetMode && field in live) {
           // 与 buildPlannedNodeMeta 使用相同的档案准入。发送前的方式切换会剥离时长，不能拿来判断时长是否合法。
