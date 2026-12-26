@@ -104,11 +104,11 @@ test('a deliberately red gate in the full suite appends one schema-valid line (r
   const dir = makeTempDir('block-events-e2e-')
   t.after(() => cleanupTestTemp(dir))
   const file = path.join(dir, 'events.jsonl')
-  // check:pr-judgement 拿到一份空正文（NOMI_PR_BODY=''）= 设计卡都没有 → 红；这是真门岗、真汇总出口
+  // check:pr-judgement 拿到一份带本机路径泄露的正文 → 红；这是真门岗、真汇总出口
   const result = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/run-gates-contracts.mjs'), 'check:pr-judgement'], {
     cwd: repoRoot,
     encoding: 'utf8',
-    env: { ...process.env, CI: '', GITHUB_ACTIONS: '', NOMI_PR_BODY: '', NOMI_BLOCK_EVENTS_FILE: file },
+    env: { ...process.env, CI: '', GITHUB_ACTIONS: '', NOMI_PR_BODY: '泄露路径 /Users/alice/secret', NOMI_BLOCK_EVENTS_FILE: file },
     timeout: 240_000,
   })
   assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
