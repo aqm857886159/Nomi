@@ -209,11 +209,12 @@ try {
   }, { timeout: stationTimeout(), message: '插入上传 @ 胶囊后 referenceBindings 未持久化 upload.png' }).toBe(true)
   const mentionChips = row.locator('[data-storyboard-mention-chip="true"]')
   const thumbs = row.locator('[data-storyboard-ref-thumb]')
-  await expect(mentionChips, '提示词里应有 3 枚 @ 胶囊（某镜结果 / 素材库 / 上传）').toHaveCount(3)
+  // 「主角」是自动引用连上的（参考卡出了图、字里有他的名字），另外三枚是刚才 @ 的。
+  await expect(mentionChips, '提示词里应有 4 枚 @ 胶囊（主角 / 某镜结果 / 素材库 / 上传）').toHaveCount(4)
   await expect(thumbs, '参考栏应是原来那张加上 @ 选的三张').toHaveCount(4)
-  const chipsBefore = 3
+  const chipsBefore = 4
   const thumbsBefore = 4
-  await snap('05-three-mention-chips.png')
+  await snap('05-four-mention-chips.png')
   await clickOrFail(mentionChips.last(), '选中最后插入的上传胶囊')
   await win.keyboard.press('Backspace')
   await expect(mentionChips, '删胶囊后提示词里的 @ 胶囊没有少一枚').toHaveCount(chipsBefore - 1)
@@ -227,7 +228,7 @@ try {
 
   // 7) 再 @ 回来、改一个字，关掉重开：参考还是四张。然后生成，看供应商收到的那一份。
   await openAtMenu(row, '把刚删的图再 @ 回来')
-  await clickOrFail(uploadList.locator('[data-mention-item^="library:"]', { hasText: 'upload' }).first(), '选刚才上传的那张')
+  await clickOrFail(uploadList.locator('[data-mention-item^="library:"]', { hasText: 'upload.png' }).first(), '选刚才上传的那张')
   await win.keyboard.type('，雨停了')
   await expect(thumbs, '再 @ 一次，参考栏又是四张').toHaveCount(4)
   await expect.poll(() => {
@@ -243,7 +244,7 @@ try {
   }
   await reopen('zh-CN')
   await expect(thumbs, '重开以后参考栏少了图').toHaveCount(4)
-  await expect(mentionChips, '重开以后提示词里少了图').toHaveCount(3)
+  await expect(mentionChips, '重开以后提示词里少了图').toHaveCount(4)
   await snap('07-reopened-four-references.png')
 
   // 8) 老项目那一镜：打开只说一句、方案没动；按一下补进参考。
