@@ -30,17 +30,14 @@ try {
   await win.locator(COLLAPSED_DOCK).first().click()
   await expect(win.locator(AGENT_PANEL)).toBeVisible()
 
-  // 2. Loading / in-progress state via real draft_shots + generate + held apimart poll.
+  // 2. Loading / in-progress state via real add_shots + generate + held apimart poll.
   walk.fixture.holdTasks(true)
   const loadingTurn = await present(walk, win, {
     locale: 'zh-CN',
-    kind: 'image',
+    kind: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '16:9',
     shots: (tag) => [{
       title: `${tag} 晨雾林`,
       prompt: `${tag} 清晨森林逆光摄影`,
-      taskKind: 'text_to_image',
-      model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
-      parameters: { aspect_ratio: '16:9' },
     }],
   })
   // 生成中的样子住在收据那组节点指向上（Agent 任务卡 2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）。
@@ -81,13 +78,10 @@ try {
   walk.fixture.setMediaBehavior(() => ({ fail: { message: '生成服务暂时无法返回结果' } }))
   const failedTurn = await present(walk, win, {
     locale: 'zh-CN',
-    kind: 'image',
+    kind: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '16:9',
     shots: (tag) => [{
       title: `${tag} 失败镜头`,
       prompt: `${tag} 暴雨夜晚霓虹街道`,
-      taskKind: 'text_to_image',
-      model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
-      parameters: { aspect_ratio: '16:9' },
     }],
   })
   await pressPrimary(failedTurn.card, '确认生成触发真实失败回执')

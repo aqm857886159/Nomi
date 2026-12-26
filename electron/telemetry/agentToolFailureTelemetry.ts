@@ -3,6 +3,7 @@
 // 用户反馈「经常参数不合法 然后重试」；修完以后线上要能数出来：哪个工具、哪种失败、连到第几次、熔断拦没拦、
 // 用的是哪一类模型。lane 在入参边界和 `after_tool` 各报一次失败事实（`OpenLaneOptions.onToolFailure`），
 // 这里把它压成五格标识符——不带入参、不带正文、不带模型 id。
+import { isShotWriter, shotDiagnosticField } from '../shared/agentCapabilities/shotDiagnosticFields'
 import { isTimelineFailureCause, isTimelineFailureOperation, type TimelineFailureRecord } from '../shared/agentLane/timelineFailureRecord'
 import { builtinVendorKeyOfKey } from '../shared/builtinVendorIdentity'
 import { builtinVendorSeed, isLocalSeed } from '../catalog/builtinVendorSeeds'
@@ -18,7 +19,7 @@ import { generationIdentity, type NomiProblemIdentity } from '../shared/observab
 import { isGenerationProblemCode } from '../shared/generationProblem'
 
 /** `reason` = 起草期被拒的闭合原因码（`generationProblem.ts`），只有 `generation_input_invalid` 那一档才有。 */
-export type AgentToolFailureFact = Readonly<{ toolName: string; code: string; attempt: number; breakerTripped: boolean; reason?: string; record?: TimelineFailureRecord }>
+export type AgentToolFailureFact = Readonly<{ toolName: string; code: string; attempt: number; breakerTripped: boolean; reason?: string; issues?: readonly string[]; record?: TimelineFailureRecord }>
 
 export type AgentTurnCompletedFact = Readonly<{
   result: TelemetryResult
@@ -40,7 +41,7 @@ export function modelClassOfVendor(vendorKey: string | undefined): ModelClass {
 }
 
 /**
- * 失败事实 → 事件的五格（+ 有闭合原因时的第六格 `reason`）。
+ * 失败事实 → 事件的标识符和按需附带的闭合原因与字段。
  *
  * 工具名的闭合表在构造上：只有这条 lane **注册过**的工具会报失败（入参边界只包注册的工具，pi 也只对
  * 找得到的工具跑 `after_tool`），而注册的全是我们自己的名字（目录里的动词 + 编码工具 + `list_models` 这类原生工具）。
@@ -56,6 +57,7 @@ export function agentToolFailedProps(fact: AgentToolFailureFact, input: Readonly
     toolName, failureCode, attempt, breakerTripped: fact.breakerTripped, modelClass: modelClassOfVendor(input.vendorKey),
     // 不在码表里的原因不记（宁可少一格，也不让一个表外字符串出门）。
     ...(isGenerationProblemCode(fact.reason) ? { reason: fact.reason } : {}),
+    ...(isShotWriter(toolName) && fact.issues?.length ? { field: shotDiagnosticField(fact.issues[0]!) } : {}),
     ...(isTimelineFailureOperation(fact.record?.operation) ? { operation: fact.record.operation } : {}),
   }
 }

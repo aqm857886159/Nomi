@@ -232,7 +232,7 @@ async function sendExternal(row: Row, modeId: string, parameters: Record<string,
   if (!provider) return { body: {}, failure: "configured_provider" };
   try {
     const mode = modeOf(row, modeId);
-    const candidate = normalizeAuthoredCandidate({
+    const { candidate } = normalizeAuthoredCandidate({
       candidateId: "param-value-type", revision: 1, moduleId: "generation.single-shot",
       providerId: row.vendor, modelId: row.modelKey, mode: modeTransportFor(mode, row.archetype, row.vendor) ?? "text_to_video", modeId,
       prompt: PROMPT, parameters, references: [],

@@ -59,7 +59,7 @@ const timelineOf = (clips: TimelineClip[], extra: Partial<Pick<TimelineState, 't
 function open(timeline: KernelTimeline): KernelTimeline {
   useWorkbenchStore.setState({
     timeline, timelinePlayheadFrame: timeline.playheadFrame, timelineHistory: createTimelineHistory(),
-    selectedTimelineClipIds: [], selectedTextClipId: '', detachedTimelineClips: {},
+    selectedTimelineClipIds: [], detachedTimelineClips: {},
   })
   return timeline
 }
@@ -197,7 +197,7 @@ describe('删除', () => {
   const byKey = (ripple: boolean) => () => {
     useWorkbenchStore.setState({ selectedTimelineClipIds: ['b'] })
     if (ripple) store().removeTimelineClips(['b'], true)
-    else store().removeSelectedTimelineClips()
+    else store().removeTimelineClips(store().selectedTimelineClipIds, false)
   }
 
   it.each([['留空隙', false, 150], ['合拢空隙', true, 90]] as const)('%s：手动和 Agent 一样，一步撤销回到原样', async (_name, ripple, cStart) => {
@@ -217,7 +217,7 @@ describe('切开', () => {
     const split = manual(faded, () => store().splitTimelineClip('a', 20))
     expect(videoClips(split).map((item) => [item.startFrame, item.endFrame])).toEqual([[0, 20], [20, 90], [90, 150]])
     expect(problems(split)).toEqual([])
-    store().removeTimelineClips(['b'])
+    store().removeTimelineClips(['b'], false)
     expect(find(live(), 'b')).toBeUndefined()
   })
 
@@ -298,7 +298,7 @@ describe('字幕和配音跟着镜头走', () => {
       (node) => moveClipNode(node, 'clip-a', 300), { tb: 60, tc: 110, ta: 210, voice: 10 }],
     ['拖到某一镜前面', () => gesture(() => store().dragTimelineClipTo('c', 100)), ['move_clips', { moves: [{ clipId: 'c', beforeClipId: 'b' }] }],
       (node) => moveClipNode(node, 'clip-c', 100), { ta: 10, tc: 110, tb: 260, voice: 210 }],
-    ['右键靠拢删', () => rightClick('a', 'ripple-delete'), ['remove_clips', { clipIds: ['a'], ripple: true }],
+    ['右键靠拢删', () => rightClick('a', 'delete'), ['remove_clips', { clipIds: ['a'], ripple: true }],
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
     ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
       (node) => resizeClipNode(node, 'clip-b', 'right', -50), { ta: 10, tb: 120, tc: 210, voice: 110 }],
@@ -340,7 +340,7 @@ describe('一步撤销', () => {
     const [, original, copy] = live().textClips
     expect(copy).toEqual({ ...original, id: 't2-copy', startFrame: 90, endFrame: 120 })
     expect(copy).toMatchObject({ text: '第二句', scale: 1.5, unseen: { outline: { width: 2 } } })
-    expect(store().selectedTextClipId).toBe('t2-copy')
+    expect(store().selectedTimelineClipIds).toEqual(['t2-copy'])
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(styled))
   })
@@ -415,7 +415,7 @@ describe('同一份素材放两次', () => {
     const placed = live().tracks.flatMap((track) => track.clips)
     expect(placed.map((item) => item.startFrame)).toEqual([0, 90])
     expect(new Set(placed.map((item) => item.id)).size).toBe(2)
-    store().removeTimelineClips([placed[0].id])
+    store().removeTimelineClips([placed[0].id], false)
     expect(live().tracks.flatMap((track) => track.clips)).toHaveLength(1)
   })
 

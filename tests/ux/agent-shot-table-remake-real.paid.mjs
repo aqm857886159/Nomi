@@ -177,7 +177,7 @@ try {
             if (part?.type !== 'toolCall' || seen.has(key + part.id)) continue
             seen.add(key + part.id)
             record.calls.push({ tool: part.name, args: JSON.stringify(part.arguments ?? {}).slice(0, 1200) })
-            if (part.name === 'draft_shots') draftArgs.push(part.arguments ?? {})
+            if (part.name === 'add_shots') draftArgs.push(part.arguments ?? {})
           }
         } else if (message.role === 'toolResult' && !seen.has(key + message.toolCallId)) {
           seen.add(key + message.toolCallId)
@@ -188,17 +188,17 @@ try {
     }
     modelCalls += record.modelCalls
     const tools = record.calls.map((call) => call.tool)
-    const firstDraft = tools.indexOf('draft_shots')
+    const firstDraft = tools.indexOf('add_shots')
     record.readTable = tools.includes('look_at_canvas') && (firstDraft < 0 || tools.indexOf('look_at_canvas') < firstDraft)
     // 这一轮起草的镜：盘上新出现的 Run 里的镜头提示词（宿主真正会派发的那一份）。
     const fresh = readProductionRuns(projectRoot).filter((run) => !seenRuns.has(run.runId))
     for (const run of fresh) seenRuns.add(run.runId)
     const shots = fresh.flatMap((run) => run.generationPlan?.shots ?? []).filter((shot) => shot.role !== 'anchor')
-    // 盘上读不出提示词（Run 形状变了 / 草稿被拒）时退到 draft_shots 的参数：那是模型亲手写的那一份。
+    // 盘上读不出提示词（Run 形状变了 / 草稿被拒）时退到 add_shots 的参数：那是模型亲手写的那一份。
     const fromRun = shots.map((shot) => String(shot.prompt ?? shot.candidate?.prompt ?? shot.candidate?.parameters?.prompt ?? ''))
     const fromArgs = draftArgs.flatMap((args) => (Array.isArray(args.shots) ? args.shots : []).filter((shot) => shot?.role !== 'anchor').map((shot) => String(shot?.prompt ?? '')))
     const prompts = fromRun.some(Boolean) ? fromRun : fromArgs
-    record.promptSource = fromRun.some(Boolean) ? 'run' : fromArgs.length ? 'draft_shots-args' : 'none'
+    record.promptSource = fromRun.some(Boolean) ? 'run' : fromArgs.length ? 'add_shots-args' : 'none'
     record.drafted = prompts.map((prompt) => prompt.slice(0, 160))
     const matchedShots = (prompt) => MARKERS.filter((marker) => marker.pattern.test(prompt)).map((marker) => marker.shot)
     record.draftShotMatches = prompts.map(matchedShots)

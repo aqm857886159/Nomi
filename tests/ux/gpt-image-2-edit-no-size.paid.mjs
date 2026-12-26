@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 真实付费核对 · gpt-image-2（APIMart）带本地参考图改图、选「自动」比例不发 size、且关着第三方托管开关零碰第三方图床（#1556 + #1531）。**只写脚本与免费演练，由协调来跑真付费。**
+// 真实付费核对 · gpt-image-2（APIMart）带本地参考图改图、选「自动」随首图发比例、且关着第三方托管开关零碰第三方图床（#1556 + #1531）。**只写脚本与免费演练，由协调来跑真付费。**
 //
 //   pnpm build
 //   NOMI_PAID_REHEARSAL=no-key node tests/ux/gpt-image-2-edit-no-size.paid.mjs   # 免费演练（一分钱不花）
@@ -9,7 +9,7 @@
 // 判据：
 //   - 第三方公共临时托管开关保持关闭（默认 ask），确认框无托管告知、账本对第三方主机请求数 = 0（排除供应商自身 API、托管中转与登记过的成品下载域名）；
 //   - 发往 api.apimart.ai 的 POST /v1/images/generations 恰好 1 次；
-//   - 请求体**不含 `size` 键**（omitAuto 生效，由上游按原图比例输出）、带 `image_urls`（1 张非 nomi-local:// URL）；
+//   - 请求体的 `size` 为首图 720×1280 对应的 9:16、带 `image_urls`（1 张非 nomi-local:// URL）；
 //   - 真付费时：成图落盘解码且保持竖图比例（height > width）、镜头恰好 1 次提交且带供应商任务号。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -61,7 +61,7 @@ async function main() {
     await collapseAgentPanel(win)
     await win.waitForFunction(() => Boolean(window.__nomiCanvasStore), null, { timeout: stationTimeout({ operations: 2 }) })
 
-    // 竖屏 9:16 本地参考图：省略 size 时上游按首张输入图比例出图，真付费后可据此验证成图竖屏。
+    // 本地参考图正好命中 9:16。核对真实请求的 size 和最终成图方向。
     const assetDir = path.join(projectRoot, 'assets', 'imported')
     fs.mkdirSync(assetDir, { recursive: true })
     execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=720x1280:r=1', '-frames:v', '1', path.join(assetDir, 'ref-9x16.png')], { stdio: 'pipe' })
@@ -71,7 +71,7 @@ async function main() {
       const source = state.addNode({ kind: 'image', title: 'ref-9x16.png', prompt: '', position: { x: -520, y: 0 }, meta: { imageWidth: 720, imageHeight: 1280 } }).id
       const result = { id: `${source}-r`, type: 'image', url, createdAt: 1 }
       state.updateNode(source, { status: 'success', result, history: [result] })
-      const shot = state.addNode({ kind: 'image', title: 'GPT Image 2 本地参考改图（不发 size）', prompt: '把背景改成黄昏暖橙色天际线，保持原有竖幅构图与主体位置', position: { x: 0, y: 0 }, meta }).id
+      const shot = state.addNode({ kind: 'image', title: 'GPT Image 2 本地参考改图（自动比例）', prompt: '把背景改成黄昏暖橙色天际线，保持原有竖幅构图与主体位置', position: { x: 0, y: 0 }, meta }).id
       state.connectNodes(source, shot, 'reference')
       state.selectNode(shot)
       return shot
@@ -191,11 +191,11 @@ export function judgeLedger(entries, { relayAllowed = null } = {}) {
   if (thirdPartyRequests.length > 0) problems.push(`关着第三方托管却向第三方主机发了请求：${thirdPartyRequests.map((item) => hostOf(item) || '(unknown)').join('、')}`)
   if (!body) problems.push('没读到图片创建请求的请求体')
   else {
-    if (Object.hasOwn(body, 'size')) problems.push(`请求体带着 size=${JSON.stringify(body.size)}（gpt-image-2 改图选 auto 时应省略 size）`)
+    if (body.size !== '9:16') problems.push(`请求体 size=${JSON.stringify(body.size)}，720×1280 首图自动比例应为 9:16`)
     if (!Array.isArray(body.image_urls) || body.image_urls.length !== 1) problems.push(`image_urls 不是 1 张：${JSON.stringify(body.image_urls)}`)
     else if (/^nomi-local:\/\//.test(String(body.image_urls[0] ?? ''))) problems.push('image_urls 仍是 nomi-local:// 未上传')
   }
-  return { problems, createRequests: creates.length, thirdPartyRequests: thirdPartyRequests.length, keys: body ? Object.keys(body).sort() : null, model: body?.model ?? null, hasSize: body ? Object.hasOwn(body, 'size') : null }
+  return { problems, createRequests: creates.length, thirdPartyRequests: thirdPartyRequests.length, keys: body ? Object.keys(body).sort() : null, model: body?.model ?? null, hasSize: body ? Object.hasOwn(body, 'size') : null, size: body?.size ?? null }
 }
 
 function resolveLocalAssetFile(projectRoot, projectId, localUrl) {

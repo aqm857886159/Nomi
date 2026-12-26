@@ -1,4 +1,6 @@
 import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
+import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
+import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -19,7 +21,7 @@ import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
-import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentImageReferenceUrls, orderedSentMediaReferenceUrls, sendArchetypeMode, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
 import { projectPromptForSend } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
 import {
@@ -57,7 +59,7 @@ import {
 import { waitForCatalogTaskResult } from './catalogTaskPolling'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import { isLocalTaskJobId } from '../../../../electron/shared/contracts/localTaskJobId'
-import { collectLocalAssetUrls } from './referenceUrl'
+import { collectLocalAssetUrls, resultUrl } from './referenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
@@ -103,33 +105,19 @@ function parameterReferenceInputs(
     .map((slot) => [slot.key, references.parameterReferenceUrls![slot.key]]))
 }
 
-function usesComfyParameterContract(meta: Record<string, unknown>): boolean {
-  return Boolean(comfyParameterContract(meta))
-}
-
 function buildReferenceExtras(
   meta: Record<string, unknown>,
   references: Partial<ResolvedGenerationReferences>,
   sendMode: { archetype: ModelArchetype; mode: ArchetypeMode } | null,
 ): Record<string, unknown> {
   const parameterInputs = parameterReferenceInputs(meta, references)
-  const exactComfyParameters = usesComfyParameterContract(meta)
-  const referenceImages = uniqueStrings([
-    ...readStringArray(meta.referenceImages),
-    ...(references.referenceImages || []),
-  ])
-  const styleReferenceImages = uniqueStrings([
-    ...readStringArray(meta.styleReferenceImages),
-    ...(references.styleReferenceImages || []),
-  ])
-  const characterReferenceImages = uniqueStrings([
-    ...readStringArray(meta.characterReferenceImages),
-    ...(references.characterReferenceImages || []),
-  ])
-  const compositionReferenceImages = uniqueStrings([
-    ...readStringArray(meta.compositionReferenceImages),
-    ...(references.compositionReferenceImages || []),
-  ])
+  const exactComfyParameters = comfyParameterContract(meta)
+  const collectImages = (key: 'referenceImages' | 'styleReferenceImages' | 'characterReferenceImages' | 'compositionReferenceImages') =>
+    uniqueStrings([...readStringArray(meta[key]), ...(references[key] || [])])
+  const referenceImages = collectImages('referenceImages')
+  const styleReferenceImages = collectImages('styleReferenceImages')
+  const characterReferenceImages = collectImages('characterReferenceImages')
+  const compositionReferenceImages = collectImages('compositionReferenceImages')
   // 认得档案的模型 → renderer 据**当前模式**把参考值打成完整 snake input（含 per-mode enum），放进
   // extras.archetypeInput，runtime 原样铺进 params（M1/M2/M3）。别的模式的残留键根本不进结果（互斥）。
   // 认不出 → 现有无条件带首/尾帧（非档案模型走老路）。
@@ -137,21 +125,14 @@ function buildReferenceExtras(
     const { mode } = sendMode
     // 档案节点的上传图只住节点那一份有序参考列表（旧的 meta.referenceImages 已在 readReferenceList 里归一进去），
     // 这里的 referenceImages 只剩画布边——上传图由 buildArchetypeInputParams 按当前方式落槽，和参考行同一个推导。
-    const edgeReferenceImages = uniqueStrings(references.referenceImages || [])
     const edgeReferences = {
       firstFrameUrl: asTrimmedString(references.firstFrameUrl) || null,
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
-      referenceImages: edgeReferenceImages,
+      referenceImages: uniqueStrings(references.referenceImages || []),
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
-    const archetypeInput = buildArchetypeInputParams(meta, mode, {
-      ...edgeReferences,
-      // 切片1：把画布边产出的实时参考图喂进档案 image 槽（此前只读 meta，边的角色图被丢）。
-      // B4：连线进来的视频/音频参考喂进 video_ref/audio_ref 槽（此前只收 meta 上传）。
-      referenceVideos: references.referenceVideos || [],
-      referenceAudios: references.referenceAudios || [],
-    })
+    const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
     // 标准参考面（camelCase firstFrameUrl/lastFrameUrl/referenceImages）**与档案投影并存**——
     // electron 侧的标准键（reference_images/chat_image_parts/image_url…）由它派生，通用中转模板
     // 只认标准键。旧实现档案分支把 firstFrameUrl/lastFrameUrl 丢掉、archetypeInput 独占参考通道 →
@@ -175,9 +156,9 @@ function buildReferenceExtras(
     // 截到槽上限；orderedSentMediaReferenceUrls 的图片部分同样走 uploadPlacementForMode）。当前方式没有这种槽 → 空 → 不发。
     const sent: Record<'image' | 'video' | 'audio', string[]> = { image: [], video: [], audio: [] }
     for (const ref of orderedSentMediaReferenceUrls(meta, mode, {
-      image: edgeReferenceImages,
-      video: references.referenceVideos || [],
-      audio: references.referenceAudios || [],
+      image: edgeReferences.referenceImages,
+      video: edgeReferences.referenceVideos,
+      audio: edgeReferences.referenceAudios,
     })) sent[ref.kind].push(ref.url)
     const within = (values: unknown, allowed: readonly string[]) => {
       const kept = uniqueStrings(readStringArray(values).filter((url) => allowed.includes(url)))
@@ -305,16 +286,13 @@ export function buildCatalogTaskRequest(
   // N = url 在「连线在前+上传」有序数组里的位置——**与实际发送的 reference_image 数组逐位一致**。此前只读
   // meta.referenceImageUrls，把连线进来的参考图当成「不在数组里」直接把 @ 标记删成空串（连线图 @ 不到/被
   // 删空的根因）。纯文字 prompt 无标记 → 原样(no-op)。无档案模型回退旧口径（仅上传）。
-  const orderedReferenceUrls = sendMode
-    ? orderedSentImageReferenceUrls(meta, sendMode.mode, references.referenceImages || [])
-    : readStringArray(meta.referenceImageUrls)
   const orderedPromptReferences = sendMode
     ? orderedSentMediaReferenceUrls(meta, sendMode.mode, {
       image: references.referenceImages || [],
       video: references.referenceVideos || [],
       audio: references.referenceAudios || [],
     })
-    : orderedReferenceUrls
+    : readStringArray(meta.referenceImageUrls)
   const prompt = projectPromptForSend(rawPrompt, orderedPromptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
   // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
@@ -335,7 +313,7 @@ export function buildCatalogTaskRequest(
   const seed = asFiniteNumber(meta.seed)
   const referenceExtras = buildReferenceExtras(meta, references, sendMode)
   const productionMeta = productionMetaOf(node)
-  const extras = {
+  const extras: Record<string, unknown> = {
     ...meta,
     ...(productionMeta?.runId ? { productionRunId: productionMeta.runId } : {}),
     ...(productionMeta?.shotId ? { productionShotId: productionMeta.shotId } : {}),
@@ -351,8 +329,29 @@ export function buildCatalogTaskRequest(
     ...(node.result || (node.history && node.history.length > 0) ? { forceRerun: true } : {}),
     ...referenceExtras,
   }
+  // APIMart GPT 改图省略比例可能回方图。只改本次自动档，首张实发图尺寸未知就仍省略。
+  if (kind === 'image_edit' && builtinVendorKeyOfKey(vendor) === 'apimart' && sendMode?.archetype.family === 'gpt-image') {
+    const params = sendMode.mode.params
+    const key = aspectRatioControlKey(params)
+    const control = params.find(param => param.key === key)
+    const first = readStringArray(referenceExtras.referenceImages)[0]
+    if (first && control && isAutoOptionValue(extras[control.key] ?? control.defaultValue)) {
+      const source = options.referenceContext?.nodes?.find(n => n.result?.type === 'image' && resultUrl(n.result) === first)?.meta
+      const ratio = parseAspectRatioValue(imageDimensionRatio(source?.imageWidth, source?.imageHeight))
+      let best = Infinity
+      for (const { value } of control.options) {
+        const candidate = parseAspectRatioValue(value)
+        if (!ratio || !candidate) continue
+        const distance = Math.abs(Math.log(candidate / ratio)) // 横竖互换时裁切损失相同
+        if (distance < best) {
+          best = distance
+          extras[control.key] = value
+        }
+      }
+    }
+  }
   const activeAssetUrls = Array.from(collectLocalAssetUrls(extras))
-  const exactParameterInputs = usesComfyParameterContract(meta)
+  const exactParameterInputs = comfyParameterContract(meta)
     ? parameterReferenceInputs(meta, references)
     : {}
 

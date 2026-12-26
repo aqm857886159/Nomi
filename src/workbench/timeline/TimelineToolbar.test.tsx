@@ -70,7 +70,7 @@ beforeEach(async () => {
     textClips: [{ id: 'line', style: 'caption', text: '有人吗', startFrame: 100, endFrame: 150 }],
   })
   useWorkbenchStore.setState({
-    timeline, timelinePlayheadFrame: 120, timelinePlaying: false, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], selectedTextClipId: '',
+    timeline, timelinePlayheadFrame: 120, timelinePlaying: false, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [],
     storyboardDesignsByDocumentId: { doc: [{ id: 'design', title: '夜班', plan: { title: '夜班', anchors: [], shots: [1, 2].map((index) => ({ index, shotId: `shot-${index}` })) } } as unknown as StoryboardDesign] },
   })
   useGenerationCanvasStore.setState({ nodes: [node(1), node(2)], edges: [] })
@@ -88,7 +88,7 @@ afterEach(() => {
 
 describe('没选中任何一段', () => {
   it('从左到右就是样图那几颗，没有「重新生成」；分割能点，删除灰着并说为什么', () => {
-    expect(items()).toEqual(['undo', 'redo', 'split', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
+    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(item('split').disabled).toBe(false)
     expect(item('delete').disabled).toBe(true)
     expect(hint('delete')).toBe(i18n.t('timelineEditor.toolbar.selectFirst'))
@@ -129,7 +129,7 @@ describe('没选中任何一段', () => {
 describe('选中一段', () => {
   it('镜头：中间出「重新生成镜 02」，点了就是它；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
     select('2')
-    expect(items()).toEqual(['undo', 'redo', 'split', 'delete', 'regenerate', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
+    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'regenerate', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(item('regenerate').textContent).toBe('重新生成镜 02')
     press('regenerate')
     expect(regenerate).toHaveBeenCalledWith('2')
@@ -152,10 +152,10 @@ describe('选中一段', () => {
   })
 
   it('选中的是字幕：删除说的是字幕', () => {
-    act(() => useWorkbenchStore.setState({ selectedTextClipId: 'line' }))
+    act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['line'] }))
     expect(hint('delete')).toBe('删除这条字幕（⌫）')
     press('delete')
-    expect(run).toHaveBeenCalledWith({ type: 'remove-text-selection' })
+    expect(run).toHaveBeenCalledWith({ type: 'remove-selection' })
   })
 })
 

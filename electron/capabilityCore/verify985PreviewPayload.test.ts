@@ -124,7 +124,7 @@ describe("V-3b: where does a 3D-BOX preview mp4 land in the sealed provider body
 
   const identity = { contentHash: "a".repeat(64), version: 1 };
 
-  it("draft_shots: model gives only assetId, host pins hash+version AND the asset's own kind -> mp4 lands in video_urls", () => {
+  it("add_shots: model gives only assetId, host pins hash+version AND the asset's own kind -> mp4 lands in video_urls", () => {
     const pinned = pinAssetReference({ assetId: "asset-pre" }, () => ({ ...identity, kind: "video" as const })) as Record<string, unknown>;
     expect(pinned.kind).toBe("video");
     const b = body(pinned);

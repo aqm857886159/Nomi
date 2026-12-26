@@ -27,8 +27,7 @@ function sources(overrides: {
     document: { id: 'doc-1', revision: 3, anchor, title: '文稿' },
     workbench: {
       timeline: { fps: 30, tracks: [{ clips: overrides.tracks ?? [media('a', '片段A'), media('b', '片段B')] }], textClips: overrides.textClips ?? [text('t', '标题')] },
-      selectedTimelineClipIds: overrides.selectedClips ?? [],
-      selectedTextClipId: overrides.selectedText ?? '',
+      selectedTimelineClipIds: [...(overrides.selectedClips ?? []), ...(overrides.selectedText ? [overrides.selectedText] : [])],
     },
     canvas: {
       persistRevision: 8,
@@ -116,7 +115,7 @@ describe('助手这一轮的选区只算一遍：目标、快照、芯片是同�
     const selection = resolveResidentSelection(residentSelectionInput('preview', {
       workbench: state, canvas: { persistRevision: 1, nodes: [], selectedNodeIds: [] }, readTimelineRevision: () => 'r',
     }))
-    expect(state.selectedTextClipId).toBe(id)
+    expect(state.selectedTimelineClipIds).toEqual([id])
     expect(selection.timelineClipIds).toEqual([id])
     expect(selection.snapshot.handles).toHaveLength(1)
   })

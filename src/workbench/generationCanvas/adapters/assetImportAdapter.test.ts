@@ -347,6 +347,39 @@ describe('拖多少进多少（2026-12-24）', () => {
     expect(readPeak).toBeLessThanOrEqual(4)
   })
 
+  it('一批占位同时带尺寸与进度，回执乱序也保留文件顺序，失败只影响原卡', async () => {
+    const files = [...many(5), makeVideoFile()]
+    const gate = deferred<null>()
+    const snapshots: number[] = []
+    const stop = useGenerationCanvasStore.subscribe((state, previous) => {
+      if (state.nodes.length !== previous.nodes.length) snapshots.push(state.nodes.length)
+    })
+    try {
+      const firstWave = deferred<null>()
+      const pending = run(files, vi.fn(async (file: File) => {
+        if (file === files[0]) await gate.promise
+        if (file === files[5]) { firstWave.resolve(null); return null }
+        return { ...asset, id: file.name }
+      }), { readImageDimensions: async () => ({ width: 640, height: 360 }) })
+      await Promise.race([firstWave.promise, pending])
+      const current = useGenerationCanvasStore.getState().nodes
+      expect(current[0].meta).toMatchObject({ fileName: files[0].name, uploadStatus: 'uploading' })
+      expect(current[0].size?.width).toBeGreaterThan(0)
+      gate.resolve(null)
+      const result = await pending
+      const nodes = useGenerationCanvasStore.getState().nodes
+      expect(nodes.map(node => node.title)).toEqual(files.map(file => file.name))
+      expect(result.succeededNodeIds).toEqual(nodes.slice(0, 5).map(node => node.id))
+      expect(nodes.slice(0, 5).map(node => node.result?.assetId)).toEqual(files.slice(0, 5).map(file => file.name))
+      expect(nodes[5]).toMatchObject({ status: 'error', meta: { retryableImport: true } })
+      expect(result.failedCount).toBe(1)
+      expect(snapshots).toEqual([files.length])
+    } finally {
+      gate.resolve(null)
+      stop()
+    }
+  })
+
   it('整次导入是一步撤销（拖入 / 导入钮不传事务也一样），重做全回来', async () => {
     await run(many(12), vi.fn(async () => asset))
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(12)

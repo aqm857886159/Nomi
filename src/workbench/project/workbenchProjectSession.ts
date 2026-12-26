@@ -30,7 +30,7 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
     payload.activeDocumentId ?? null,
   )
   useWorkbenchStore.setState({
-    timelineHistory: createTimelineHistory(), detachedTimelineClips: {},
+    timelineHistory: createTimelineHistory(), detachedTimelineClips: {}, timelineClipboard: null,
     categoryViewports: payload.categoryViewports ?? {},
   })
   useWorkbenchStore.getState().setTimeline(payload.timeline)

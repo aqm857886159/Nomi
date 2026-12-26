@@ -109,6 +109,9 @@ describe('timeline composite read', () => {
       expect(() => build({ target, ...lease, startFrame: 9, endFrame: 9 }), 'empty range').toThrow()
       expect(() => build({ target, ...lease, frame: 0 }), 'the retired single frame').toThrow()
     }
+    expect(build({ target: 'timeline', ...lease, offset: 0 })).toEqual({ ...lease, operation: 'read_timeline', offset: 0 })
+    expect(() => build({ target: 'timeline_picture', ...lease, offset: 0 }), 'offset is read_timeline only').toThrow()
+    expect(() => build({ target: 'timeline', ...lease, offset: 0, startFrame: 0 }), 'offset cannot mix with half range').toThrow()
   })
 
   it.each(['supported', 'unknown'] as const)('gives the same picture and the same findings inside and outside (%s)', async support => {

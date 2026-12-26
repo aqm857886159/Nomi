@@ -28,6 +28,7 @@
 // 排队的第二镜也被放出去（从点卡到走完 15 秒上下，余量够）。
 //
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
+import { operationIdOf } from './full-walk/brain.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -177,10 +178,10 @@ try {
   const planner = walk.fixture.expectText({
     label: 'the agent drafts two image shots',
     match: (body) => flattenRequestText(body).includes('S_QUEUE_ASK'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [
-        { title: '窗台', prompt: '一只橘猫在窗台上晒太阳', taskKind: 'text_to_image', model },
-        { title: '沙发', prompt: '一只橘猫在沙发上打盹', taskKind: 'text_to_image', model },
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model, shots: [
+        { title: '窗台', prompt: '一只橘猫在窗台上晒太阳' },
+        { title: '沙发', prompt: '一只橘猫在沙发上打盹' },
       ],
     } },
   })
@@ -190,7 +191,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result || flattenRequestText(body).includes('S_QUEUE_GO')) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'text', text: 'S_QUEUE_HOLD_DONE：两镜都建好了，等你说一声就生成。' },

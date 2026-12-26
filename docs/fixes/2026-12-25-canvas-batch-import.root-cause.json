@@ -1,0 +1,342 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-canvas-batch-import",
+  "problem_type": "Repeated per-file work on a multi-file canvas import",
+  "symptom": "After the first card, 100 small images took nearly ten more seconds to become usable on a 60-card Windows canvas.",
+  "direct_cause": "Every placeholder was inserted and patched separately. Preview attachment started a metadata process even for bounded static PNGs. Each upload descended into every other hash directory and repeatedly parsed the same project manifests. The local bytes path reread newly published metadata synchronously to derive dimensions.",
+  "class_root": "A single user action was decomposed before publishing the ordered canvas batch and before identifying images that already fit the preview boundary. The hash index and unchanged, already-verified manifest bytes were not used to narrow repeated work.",
+  "affected_population": [
+    "Creators dropping, pasting or selecting multiple local assets, especially on Windows."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+    "electron/assets/assetPreview.ts",
+    "electron/assets/localFileImport.ts",
+    "electron/assets/uploadContentStore.ts",
+    "electron/assets/assetWriteContext.ts",
+    "electron/workspace/workspaceManifest.ts"
+  ],
+  "entry_points": [
+    "Canvas file drop, clipboard and asset picker",
+    "Local upload bytes and native file preview",
+    "Content-addressed upload lookup and per-write workspace validation"
+  ],
+  "external_sources": [
+    {
+      "url": "https://www.electronjs.org/docs/latest/api/native-image",
+      "kind": "official-doc",
+      "checked_at": "2026-12-25",
+      "purpose": "Decode a guarded buffer with the existing Electron image implementation."
+    },
+    {
+      "url": "https://www.w3.org/TR/png-3/",
+      "kind": "official-doc",
+      "checked_at": "2026-12-25",
+      "purpose": "Check the fixed PNG header and defer animation and orientation-bearing input to the full media path."
+    },
+    {
+      "url": "https://github.com/tldraw/tldraw/blob/main/packages/tldraw/src/lib/defaultExternalContentHandlers.ts",
+      "kind": "source-code",
+      "checked_at": "2026-12-25",
+      "purpose": "Compare selecting a group of inserted shapes in one action."
+    },
+    {
+      "url": "https://github.com/excalidraw/excalidraw/blob/master/packages/excalidraw/data/blob.ts",
+      "kind": "source-code",
+      "checked_at": "2026-12-25",
+      "purpose": "Compare deciding from image dimensions before deriving a second image."
+    }
+  ],
+  "invariants": [
+    "Publish ordered placeholders with their original IDs and upload state as a batch before file completion. Every successful file still needs its own durable receipt.",
+    "Only real bounded static PNG pixels may avoid the external metadata process. Reuse the canonical thumbnail publication and cancellation boundary.",
+    "Use the hash directory to select candidates. Check bytes and provenance before reuse, including legacy assets. Never overwrite external edits.",
+    "Read and authorize both manifest paths on every check. Reuse a validated snapshot only for the same write context and an exact match of both source buffers in order.",
+    "Local PNG dimensions come from bounded, decoded bytes. Records missing those dimensions retain the existing sidecar repair path."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+    "tests": [
+      "src/workbench/generationCanvas/adapters/assetImportAdapter.test.ts",
+      "electron/assets/assetPreview.test.ts",
+      "electron/assets/projectAssetImportDedup.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/assets/assetPreview.ts",
+      "symbol": "boundedPngSize"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/assetWriteContext.ts",
+      "symbol": "createWorkspaceManifestSnapshotReader"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "boundedPngSize"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/localizeTaskAsset.ts",
+      "symbol": "canvasPreviewFieldsFromReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "findStoredUpload"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "attachStoredAssetPreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "canvasPreviewFieldsFromReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "canvasPreviewFieldsFromReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "readWorkspaceManifestSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "createWorkspaceManifestSnapshotReader"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "readWorkspaceManifestSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/assetUploadApi.ts",
+      "symbol": "canvasPreviewFieldsFromReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
+      "symbol": "canvasPreviewFieldsFromReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "canvasPreviewFieldsFromReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/assetPreview.ts",
+      "symbol": "createStoredAssetPreview"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/assetsIpc.ts",
+      "symbol": "importLocalFile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileCopy.ts",
+      "symbol": "importLocalFile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "attachStoredAssetPreview"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "createStoredAssetPreview"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "attachStoredAssetPreview"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "persistUploadBytes"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "persistUploadFile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "attachStoredAssetPreview"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/core.ts",
+      "symbol": "importLocalFile"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "symbol": "importLocalMediaFilesToGenerationCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+      "symbol": "importFilesInProject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/adapters/clipboardImagePaste.ts",
+      "symbol": "importLocalMediaFilesToGenerationCanvas"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/canvasStageDrop.ts",
+      "symbol": "importLocalMediaFilesToGenerationCanvas"
+    }
+  ],
+  "door_reduction": {
+    "before": 25,
+    "after": 28,
+    "why_not": "The existing manifest reader delegates to the same validation as repeated asset checks. Native and byte uploads share one dimension reader. All existing authorization and publication checks remain."
+  },
+  "generality_proof": "All three canvas input paths enter one ordered import. The preview owner accepts actual local files only, before deciding whether a thumbnail is needed. Other consumers retain the same receipt format.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+      "symbol": "importLocalMediaFilesToGenerationCanvas",
+      "responsibility": "Create a single ordered batch in the existing undo transaction."
+    },
+    {
+      "path": "electron/assets/assetPreview.ts",
+      "symbol": "createStoredAssetPreview",
+      "responsibility": "Resolve local preview dimensions while preserving cancellation and the canonical full media probe."
+    },
+    {
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "findStoredUpload",
+      "responsibility": "Match content-addressed candidates and walk legacy upload directories."
+    },
+    {
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "createWorkspaceManifestSnapshotReader",
+      "responsibility": "Validate a pair of project manifests without relying on modification times."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/components/canvasStageDrop.ts",
+      "entry_point": "importLocalMediaFilesToGenerationCanvas",
+      "disposition": "enforced",
+      "evidence": "Dropping files uses the same canvas import owner."
+    },
+    {
+      "path": "src/workbench/generationCanvas/adapters/clipboardImagePaste.ts",
+      "entry_point": "importLocalMediaFilesToGenerationCanvas",
+      "disposition": "enforced",
+      "evidence": "Pasted images share the same ordered placeholder writer."
+    },
+    {
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "entry_point": "importLocalMediaFilesToGenerationCanvas",
+      "disposition": "enforced",
+      "evidence": "Asset picker imports share the undo transaction."
+    },
+    {
+      "path": "electron/assets/localFileImport.ts",
+      "entry_point": "importLocalFile",
+      "disposition": "enforced",
+      "evidence": "Only the main process can opt a real local file into the bounded-image check."
+    },
+    {
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "entry_point": "attachStoredAssetPreview",
+      "disposition": "not-affected",
+      "evidence": "Generated media requires its own validation and does not request local import behavior."
+    },
+    {
+      "path": "electron/assets/assetWriteContext.ts",
+      "entry_point": "captureAssetWriteContext",
+      "disposition": "enforced",
+      "evidence": "One isolated reader per captured project. All interaction, root and file identity checks remain active."
+    },
+    {
+      "path": "electron/assets/projectAssetStore.ts",
+      "entry_point": "writeAsset",
+      "disposition": "enforced",
+      "evidence": "Both byte and native uploads use the same hash lookup."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every user importing a new batch repeated work proportional to its size.",
+    "same_class_scan": [
+      "Ran door-map for importLocalMediaFilesToGenerationCanvas, importLocalFile, createStoredAssetPreview, attachStoredAssetPreview and canvasPreviewFieldsFromReceipt.",
+      "Checked the project binding gate, upload cancellation, native preview adoption, undo history and the canonical receipt projection.",
+      "Ran door-map also for findStoredUpload, persistUploadBytes, persistUploadFile and readWorkspaceManifestSnapshot. On 100 uploads the original store issued 4,863 directory reads plus 4,667 stat calls.",
+      "Updated the post-change door count with createWorkspaceManifestSnapshotReader and importFilesInProject.",
+      "A new local file incurred one synchronous sidecar read before a separate preview update. In one 100-image diagnostic, those initial reads consumed 1,192ms.",
+      "Checked both local call sites of boundedPngSize after moving the byte check before publication."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+    "invariant": "All selected files enter the existing ordered addNodes action together with their sized upload metadata.",
+    "failure_mode": "A partial per-file receipt cannot reorder the batch. Unverified dimensions never create a source-sized receipt.",
+    "exception_policy": "none",
+    "strategy": "Replace the placeholder loop with one batch action. Derive small PNG dimensions from the exact bytes and publish them with the original. Narrow repeated work without bypassing project validation.",
+    "artifacts": [
+      "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+      "electron/assets/assetPreview.ts",
+      "electron/assets/localFileImport.ts",
+      "electron/assets/uploadContentStore.ts",
+      "electron/assets/assetWriteContext.ts",
+      "electron/workspace/workspaceManifest.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/adapters/assetImportAdapter.test.ts",
+    "electron/assets/assetPreview.test.ts",
+    "electron/assets/projectAssetImportDedup.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/adapters/assetImportAdapter.test.ts",
+    "electron/assets/assetPreview.test.ts",
+    "electron/assets/projectAssetImportDedup.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/adapters/assetImportAdapter.ts"
+    ],
+    "rationale": "Deleted individual add-then-update operations at the canvas import boundary."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The application chooses how to group writes and when to invoke the built-in image decoder. No third-party package behavior needs a change.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema or identity changes. Existing sidecars, previews and generation records keep their readers.",
+  "residual_risks": [
+    "OS-specific decoding and large or animated media use different costs. Validate the performance budget separately from correctness and retain the mixed-file measurement.",
+    "A user who moved unrelated bytes into another canonical hash directory may see a second copy under the correct address. Original files are never overwritten."
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

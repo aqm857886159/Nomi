@@ -1,0 +1,90 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-root-cause-batch-baseline",
+  "change_kind": "corrective",
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-25",
+  "recurrence_of": null,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "合同数量增加时，读取基线的 Git 进程数同步增加。"
+  },
+  "problem_type": "批量历史校验反复启动进程",
+  "symptom": "Windows 上一次核对 1204 份合同需要 296.63 秒。",
+  "direct_cause": "列出文件后，每条路径都重新运行 git show 读取同一版本。",
+  "class_root": "实现时把批量历史输入拆成了单文件读取。原来只验历史规则，未验证读取次数。",
+  "affected_population": ["本地推送及持续集成中需要核验根因合同历史的维护者"],
+  "scope_paths": ["scripts/check-root-cause-contracts.mjs"],
+  "entry_points": ["scripts/check-root-cause-contracts.mjs#readBaseContracts"],
+  "external_sources": [],
+  "internal_only_reason": "复用仓内已按对象号读取清单和正文的入口，沿用现有历史继承和判分逻辑。",
+  "invariants": [
+    "同一基线的合同正文只批读一次。同一对象出现在多个路径时保留每条记录。",
+    "工作区和基线用原始文本计算摘要。无法读取或解析的历史记录阻断校验。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-root-cause-contracts.mjs",
+    "tests": ["scripts/check-root-cause-contracts.node-test.mjs"]
+  },
+  "doors": [
+    { "kind": "read", "path": "scripts/check-root-cause-contracts.mjs", "symbol": "readBaseContracts" }
+  ],
+  "door_reduction": { "before": 1, "after": 1 },
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每份新增合同原本都会让所有后续检查多启动一次 Git。",
+    "same_class_scan": [
+      "scripts/lib/walkthroughBaselineGuard.mjs 的 readTreeSnapshot 已按对象号去重并按路径返回。",
+      "scripts/check-root-cause-contracts.mjs 的 v1 摘要表是单一文件，首次引入有单独的本地回读语义。"
+    ]
+  },
+  "generality_proof": "基线合同经一次目录枚举按对象号批读。文件名、数量、正文相同与否不影响 Git 进程数。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/check-root-cause-contracts.mjs",
+      "symbol": "readBaseContracts",
+      "responsibility": "从同一棵树取齐合同，将每个路径的正文交给与工作区相同的解析和摘要逻辑。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-root-cause-contracts.mjs",
+      "entry_point": "readBaseContracts",
+      "disposition": "enforced",
+      "evidence": "用 readTreeSnapshot 枚举和批读，逐路径检查正文存在。"
+    },
+    {
+      "path": "scripts/check-root-cause-contracts.mjs",
+      "entry_point": "legacyBaselineRelativePath",
+      "disposition": "not-affected",
+      "evidence": "只读一份历史摘要表，保留旧版本缺少摘要表时的现有处理。"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/check-root-cause-contracts.mjs",
+    "invariant": "遍历合同只使用快照中的路径和正文。",
+    "failure_mode": "对象缺失、正文非法或旧合同摘要改变时，历史检查失败。",
+    "exception_policy": "none",
+    "strategy": "清单和正文由共享快照读取器提供。真实命令行测试核对 Git 调用和历史校验结果。",
+    "artifacts": ["scripts/check-root-cause-contracts.mjs"]
+  },
+  "regression_tests": ["scripts/check-root-cause-contracts.node-test.mjs", "scripts/check-quality-gate-workflow.node-test.mjs"],
+  "class_regression_tests": ["scripts/check-root-cause-contracts.node-test.mjs"],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "同一入口替换读取方式，删除循环中的 git show，未迁移或新增存储路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "直接复用已有批读器、Git 与 Node 标准库。",
+    "exit_criteria": []
+  },
+  "migration": "历史文件、摘要表、规则和例外均保持原样。",
+  "residual_risks": [
+    "批量正文受共享读取器缓冲区限制。2027-01-25 在 Windows 复查，预期一批读取且该门禁用时低于 30 秒，超出时重新分析。"
+  ]
+}

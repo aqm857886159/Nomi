@@ -15,7 +15,6 @@ const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
   timeline: { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' } as const,
   selectedTimelineClipIds: ['clip-video'] as string[],
-  selectedTextClipId: null as string | null,
   setCompositionAspect: vi.fn(),
   setTimelineClipFraming: vi.fn(),
   setTimelineClipAudio: vi.fn(),

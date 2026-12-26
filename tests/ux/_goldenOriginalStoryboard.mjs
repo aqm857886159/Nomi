@@ -17,9 +17,9 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   prompts, titles, newPrompt, instruction, planCall, patchCall, shotId, targetAssertion, positiveControl }) {
   const plan = walk.fixture.expectText({ label: 'Original document selection creates a saved storyboard',
     match: body => flattenRequestText(body).includes('GOLDEN_SCRIPT') && !hasToolResult(body, planCall),
-    reply: { type: 'tool', id: planCall, name: 'draft_shots', args: {
-      shots: prompts.map((prompt, index) => ({ title: titles[index], taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE,
-        modeId: 't2i', parameters: { size: '1024x1024' }, prompt })),
+    reply: { type: 'tool', id: planCall, name: 'add_shots', args: {
+      media: 'image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', options: [{ name: 'size', value: '1024x1024' }],
+      shots: prompts.map((prompt, index) => ({ title: titles[index], prompt })),
     } } })
   const done = walk.fixture.expectText({ label: 'Original storyboard save returns through the same Agent turn',
     match: body => hasToolResult(body, planCall), reply: { type: 'text', text: 'GOLDEN_PLAN_DONE：三镜方案已保存。' } })
@@ -108,7 +108,7 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   const beforeViewport = await viewport.evaluate(element => getComputedStyle(element).transform)
   const patch = walk.fixture.expectText({ label: 'Agent patches the same saved Run and exact second shot',
     match: body => flattenRequestText(body).includes(instruction) && !hasToolResult(body, patchCall),
-    reply: { type: 'tool', id: patchCall, name: 'draft_shots', args: { operationId: designId, shots: [{ shotId, prompt: newPrompt }] } } })
+    reply: { type: 'tool', id: patchCall, name: 'update_shots', args: { operationId: designId, items: [{ shotId, prompt: newPrompt }] } } })
   const patched = walk.fixture.expectText({ label: 'Exact storyboard patch returns through original SDK',
     match: body => hasToolResult(body, patchCall), reply: { type: 'text', text: 'GOLDEN_PATCH_DONE：第二镜已更新。' } })
   await win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`).fill(instruction)
@@ -155,7 +155,7 @@ export async function runOriginalStoryboardGolden({ walk, win, projectId, projec
   expect(sessions).toHaveLength(1)
   const originalMessages = laneMessages(sessions[0])
   expect(originalMessages.filter(message => message.role === 'toolResult' && [planCall, patchCall].includes(message.toolCallId))
-    .map(message => [message.toolCallId, message.toolName, message.isError])).toEqual([[planCall, 'draft_shots', false], [patchCall, 'draft_shots', false]])
+    .map(message => [message.toolCallId, message.toolName, message.isError])).toEqual([[planCall, 'add_shots', false], [patchCall, 'update_shots', false]])
   const requestsBefore = walk.fixture.requests.length
   await walk.stopApp()
   const projectFile = path.join(projectRoot, '.nomi/project.json')

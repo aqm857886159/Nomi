@@ -49,7 +49,10 @@ const MARK = EN
   ? { creation: 'PB05-CREATE', canvas: 'PB05-GENERATE', stop: 'PB05-STOP' }
   : { creation: 'PB05-创作', canvas: 'PB05-生成', stop: 'PB05-停' }
 const draftSteps = (closing = EN ? 'All three shots are generating.' : '三镜都开始生成了。') => [
-  { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: EN ? `Shot ${index + 1}` : `镜头 ${index + 1}`, prompt, taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` })) } },
+  { name: 'add_shots', args: {
+    media: 'video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}`,
+    shots: SHOTS.map((prompt, index) => ({ title: EN ? `Shot ${index + 1}` : `镜头 ${index + 1}`, prompt })),
+  } },
   { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
   { text: closing },
 ]

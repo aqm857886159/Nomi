@@ -3,20 +3,14 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
-import { isTimelineBlank, resolveActiveClipsAtFrame } from './timelineMath'
+import { isTimelineBlank } from './timelineMath'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
-import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
-import { VideoPlaybackStatusOverlay } from '../../media/VideoPlaybackStatusOverlay'
-import { usePreviewVideoPlayheadSync } from '../preview/usePreviewVideoPlayheadSync'
-import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from './timelineTransition'
-import { TimelineTransitionLayer } from '../preview/TimelineTransitionLayer'
-import { recordVideoPlaybackState } from '../../media/videoPlaybackTelemetry'
-import { withProjectAction } from '../project/projectCanvasReadSurface'
+import { PreviewVideoStage } from '../preview/PreviewVideoStage'
+import { usePreviewStagePlan } from '../preview/usePreviewVideoPlayheadSync'
+import { usePlayableTimeline } from './timelinePlaybackUrl'
 import { PlayheadNotice } from '../preview/PlayheadNotice'
-import { useClipState } from './useClipState'
 import { useDockCollapsed } from '../generation/useDockCollapsed'
 
 function selectHasAnyClip(state: { timeline: TimelineState }): boolean {
@@ -40,7 +34,7 @@ function TimelineMiniPreviewPill({ onExpand }: { onExpand: () => void }): JSX.El
       type="button"
       className={cn(
         'workbench-timeline-minipreview__pill',
-        'absolute bottom-3 right-3 z-[8] inline-flex items-center gap-1.5',
+        'pointer-events-auto inline-flex items-center gap-1.5',
         'rounded-full border border-[var(--workbench-border)] bg-nomi-paper px-2.5 py-1.5',
         'text-micro font-medium text-nomi-ink-60 shadow-workbench-pop cursor-pointer',
         'hover:bg-nomi-ink-05 hover:text-nomi-ink',
@@ -55,6 +49,9 @@ function TimelineMiniPreviewPill({ onExpand }: { onExpand: () => void }): JSX.El
   )
 }
 
+// 小窗只跟随主播放器，局部加载或播放失败不能改全局播放状态。
+const keepPlaying = () => undefined
+
 function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JSX.Element {
   const { t } = useTranslation()
   const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
@@ -63,50 +60,18 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const timeline = useWorkbenchStore((state) => state.timeline)
   const { fps } = timeline
   const isEmpty = isTimelineBlank(timeline)
-  const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(timeline, playheadFrame), [timeline, playheadFrame])
-  const activeTransitions = React.useMemo(
-    () => resolveTimelineTransitionsAtFrame(timeline, playheadFrame),
-    [playheadFrame, timeline],
-  )
-  const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
-  const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
-  const videoClip = activeClips.find((clip) => clip.type === 'video') ?? null
-  const imageClip = activeClips.find((clip) => clip.type === 'image') ?? null
-
-  const videoRef = React.useRef<HTMLVideoElement | null>(null)
-  const videoUrl = useClipState(videoClip).url
-  const imageUrl = useClipState(imageClip).url
-  const heal = useVideoPlaybackHeal({ rawUrl: videoUrl })
-  const syncPlayback = React.useCallback((media: HTMLMediaElement) => {
-    if (!playing) {
-      if (!media.paused) media.pause()
-      return
-    }
-    // 小窗只跟随时间轴，起播失败也不改变全局播放态。
-    void media.play().catch(() => undefined)
-  }, [playing])
-  usePreviewVideoPlayheadSync(videoRef, {
-    videoClip: videoTransition ? null : videoClip,
-    videoUrl: videoTransition ? '' : heal.playbackUrl,
-    playheadFrame,
-    fps,
-    playing,
-    seekEpoch,
-    syncPlayback,
-  })
-
+  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), playheadFrame, playing)
   const timecode = timelineTimecodePrecise(playheadFrame, fps)
 
   return (
     <div
       className={cn(
         'workbench-timeline-minipreview',
-        'absolute bottom-3 right-3 z-[8] w-[248px] overflow-hidden',
+        'pointer-events-auto w-[248px] overflow-hidden',
         'rounded-nomi border border-[var(--workbench-border)]',
         'bg-nomi-paper shadow-workbench-pop',
       )}
-      // 常驻底部：画布上的选择浮条得让开这一块（量法见
-      // generationCanvas/reactFlow/useCanvasBottomDockRects.ts）。
+      // 常驻底部：选择浮条避让（见 useCanvasBottomDockRects.ts）。
       data-canvas-bottom-dock="true"
       aria-label={t('timelineEditor.miniPreview.title')}
     >
@@ -125,54 +90,21 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }} onClick={heal.playAgain}>
-        {imageUrl && !imageTransition ? (
-          <NomiImage className="absolute inset-0 z-[1] h-full w-full object-contain" src={imageUrl} alt="" />
-        ) : null}
-        {imageTransition ? (
-          <TimelineTransitionLayer
-            resolved={imageTransition}
-            playheadFrame={playheadFrame}
-            fps={fps}
-            playing={playing}
-            seekEpoch={seekEpoch}
-            zIndex={1}
-          />
-        ) : null}
-        {videoUrl && !videoTransition ? (
-          <video
-            ref={videoRef}
-            className="absolute inset-0 z-[2] h-full w-full object-contain"
-            src={heal.playbackUrl}
-            crossOrigin="use-credentials"
-            muted
-            playsInline
-            preload="metadata"
-            onError={(event) => {
-              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'error', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState, mediaErrorCode: event.currentTarget.error?.code })
-              heal.onError(event)
-            }}
-            onLoadedMetadata={(event) => {
-              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'metadata', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })
-              heal.onLoadedMetadata(event)
-            }}
-            onCanPlay={(event) => recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'canplay', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })}
-          />
-        ) : null}
-        {videoTransition ? null : <VideoPlaybackStatusOverlay healingText={heal.healingText} failureText={heal.failureText} className="bg-nomi-paper" />}
-        {videoTransition ? (
-          <TimelineTransitionLayer
-            resolved={videoTransition}
-            playheadFrame={playheadFrame}
-            fps={fps}
-            playing={playing}
-            seekEpoch={seekEpoch}
-            zIndex={2}
-          />
-        ) : null}
-        {!videoUrl && !imageUrl && !videoTransition && !imageTransition ? (
+      <div className="relative aspect-video w-full overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }}>
+        <PreviewVideoStage
+          plan={plan}
+          fps={fps}
+          seekEpoch={seekEpoch}
+          stageSize={null}
+          compact
+          muted
+          volume={0}
+          onPlaybackStop={keepPlaying}
+          onPlaybackResume={keepPlaying}
+        />
+        {!hasMedia ? (
           <div className="absolute inset-0 grid place-items-center">
-            <PlayheadNotice clip={videoClip ?? imageClip} empty={isEmpty} compact />
+            <PlayheadNotice clip={visibleMediaClip} empty={isEmpty} compact />
           </div>
         ) : null}
       </div>

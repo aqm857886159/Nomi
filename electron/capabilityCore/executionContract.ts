@@ -340,6 +340,13 @@ export function admitPlanCandidate(
 ): { module: ResolvedModule; parameters: Record<string, unknown>; warnings: string[] } {
   if (!Number.isInteger(candidate.revision) || candidate.revision < 1) throw new ContractCompilationError("Candidate revision must be a positive integer");
   if (!candidate.prompt.trim()) throw new ContractCompilationError("Prompt is required");
+  return admitDraftSettings(candidate, registry, options);
+}
+
+/** Empty, hand-added storyboard rows can be configured before the prompt is written. */
+export function admitDraftSettings(
+  candidate: PlanCandidate, registry: Parameters<typeof admitPlanCandidate>[1], options: ExecutionContractCompileOptions,
+) {
   if (candidate.variantId !== undefined && !candidate.variantId.trim()) throw new ContractCompilationError("Variant id must not be empty");
   if (candidate.variantId !== undefined && options.allowedVariantIds !== undefined
     && !options.allowedVariantIds.includes(candidate.variantId.trim())) {

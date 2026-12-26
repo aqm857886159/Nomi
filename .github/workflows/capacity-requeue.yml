@@ -2,7 +2,7 @@ name: Capacity Requeue
 
 # Quality Gate 里有 job 被 GitHub 调度器以「排不上托管机」取消（注解 "The job was not acquired by Runner of type hosted
 # even after multiple attempts"）时，自动 rerun-failed-jobs。判定只认这一种取消，规则在 scripts/ci/capacityRequeue.mjs：
-# 有真红（failure / timed_out）、被新推送顶掉、step 跑过一部分、head 已不是当前头、离第一次开跑已过 8 小时——一律不重排。
+# 有真红（failure / timed_out）、被新推送顶掉、step 跑过一部分、head 已不是当前头、离第一次开跑已过 18 小时——一律不重排。
 #
 # 为什么只能事后重排：根因是托管 macOS arm64 池在美国白天的容量，不在我们手里；换 Intel 机器（慢 1.5–2 倍、官方 2027 年停）、
 # 像素搬 Linux（字体栈不同）、付费大机器 / 自托管都已量过否掉。
