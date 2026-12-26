@@ -11,9 +11,23 @@ import { NodeStageSurface } from './NodeStageSurface'
 import { NodeBelowFailureStrip } from './sampleRow/NodeSampleRow'
 
 const openModelAccessMock = vi.hoisted(() => vi.fn())
+const removeBackgroundBlobMock = vi.hoisted(() => vi.fn())
+const persistNodeImageBlobMock = vi.hoisted(() => vi.fn())
 vi.mock('../../observability/failureActionPorts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../observability/failureActionPorts')>()),
   openModelAccess: openModelAccessMock,
+}))
+vi.mock('../../../lib/removeBackground', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/removeBackground')>()),
+  removeBackgroundBlob: removeBackgroundBlobMock,
+}))
+vi.mock('../adapters/persistNodeImage', () => ({
+  persistNodeImageBlob: persistNodeImageBlobMock,
+}))
+vi.mock('../../project/projectCanvasReadSurface', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../project/projectCanvasReadSurface')>()),
+  withProjectAction: (run: (project: { binding: { projectId: string }; assertCurrent: () => void; signal: AbortSignal }) => unknown) =>
+    run({ binding: { projectId: 'p-1' }, assertCurrent() {}, signal: new AbortController().signal }),
 }))
 vi.mock('@xyflow/react', () => ({
   useViewportStore: () => false,
@@ -26,6 +40,9 @@ vi.mock('@xyflow/react', () => ({
 }))
 
 import BaseGenerationNode from './BaseGenerationNode'
+import { useNodeImageEditing, type NodeInlineFailure } from './useNodeImageEditing'
+import { GenerationListDetail } from '../../generation/list/GenerationListDetail'
+import type { GenerationListCard } from '../../generation/list/generationListModel'
 
 const goodImageNode = (overrides: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode => ({
   id: 'img-1',
@@ -212,5 +229,148 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
       useGenerationCanvasStore.getState().connectNodes('img-1', 'vid-1', 'first_frame')
     })
     expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'img-1')?.error).toBeUndefined()
+  })
+
+  it('real useNodeImageEditing cutout failure renders Retry in below-card strip and Retry re-runs cutout to success', async () => {
+    const node = goodImageNode()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+    removeBackgroundBlobMock
+      .mockRejectedValueOnce(new Error('network timeout'))
+      .mockResolvedValueOnce(new Blob(['png'], { type: 'image/png' }))
+    persistNodeImageBlobMock.mockResolvedValue({ media: { url: 'nomi-local://asset/p/cutout.png' }, localOnly: true })
+
+    function Harness() {
+      const liveNode = useGenerationCanvasStore((s) => s.nodes.find((n) => n.id === 'img-1')!)
+      const [feedback, setFeedback] = React.useState<string | null>(null)
+      const [inlineFailure, setInlineFailure] = React.useState<NodeInlineFailure | null>(null)
+      const editing = useNodeImageEditing(
+        liveNode,
+        { width: 320, height: 180 },
+        setFeedback,
+        () => setFeedback(null),
+        setInlineFailure,
+      )
+      return (
+        <div>
+          <button type="button" data-testid="trigger-cutout" onClick={() => void editing.handleRemoveBackground()}>cutout</button>
+          <NodeBelowFailureStrip
+            node={liveNode}
+            failure={inlineFailure}
+            onDismissFailure={() => setInlineFailure(null)}
+            info={feedback}
+            onDismissInfo={() => setFeedback(null)}
+          />
+        </div>
+      )
+    }
+
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <Harness />
+        </MantineProvider>,
+      )
+    })
+
+    // First cutout fails -> red below-card failure strip with real Retry button.
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="trigger-cutout"]')!.click()
+    })
+    expect(removeBackgroundBlobMock).toHaveBeenCalledTimes(1)
+    const strip = container.querySelector<HTMLElement>('[data-node-below-failure-strip="true"]')
+    expect(strip).not.toBeNull()
+    const retryBtn = Array.from(strip!.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === i18n.t('generationCommon.observability.action.retry.main'),
+    )
+    expect(retryBtn).toBeDefined()
+
+    // Clicking Retry re-invokes removeBackgroundBlob, clears the failure strip, and appends the cutout version!
+    await act(async () => {
+      retryBtn!.click()
+    })
+    expect(removeBackgroundBlobMock).toHaveBeenCalledTimes(2)
+    expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.url).toBe('nomi-local://asset/p/cutout.png')
+  })
+
+  it('renders benign info feedback outside the red failure strip and reports its height via onSpace so composer never overlaps it', async () => {
+    const node = goodImageNode()
+    const onSpace = vi.fn()
+    const onDismissInfo = vi.fn()
+    const originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 28 })
+    try {
+      await act(async () => {
+        root.render(
+          <MantineProvider env="test">
+            <NodeBelowFailureStrip
+              node={node}
+              failure={null}
+              info="已保存到本地"
+              onDismissInfo={onDismissInfo}
+              onSpace={onSpace}
+            />
+          </MantineProvider>,
+        )
+      })
+      expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+      const infoStrip = container.querySelector<HTMLElement>('[data-node-below-info-strip="true"]')
+      expect(infoStrip).not.toBeNull()
+      expect(infoStrip!.className).not.toContain('text-nomi-danger-ink')
+      expect(infoStrip!.textContent).toContain('已保存到本地')
+      // Reported space includes gap + measured strip height (28px).
+      expect(onSpace).toHaveBeenCalledWith(expect.any(Number))
+      expect(onSpace.mock.calls.at(-1)?.[0]).toBeGreaterThan(28)
+
+      const closeBtn = infoStrip!.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('common.close')}"]`)
+      expect(closeBtn).not.toBeNull()
+      await act(async () => closeBtn!.click())
+      expect(onDismissInfo).toHaveBeenCalledOnce()
+    } finally {
+      if (originalOffsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', originalOffsetHeight)
+      else delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight
+    }
+  })
+
+  it('GenerationListDetail clears version A inline failure strip immediately when switching to version B', async () => {
+    const v1 = { id: 'r-1', type: 'image' as const, url: 'nomi-local://asset/p/v1.png', createdAt: 1 }
+    const v2 = { id: 'r-2', type: 'image' as const, url: 'nomi-local://asset/p/v2.png', createdAt: 2 }
+    const node = goodImageNode({ result: v2, history: [v2, v1] })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+    removeBackgroundBlobMock.mockRejectedValueOnce(new Error('cutout boom'))
+
+    const card: GenerationListCard = {
+      key: node.id,
+      nodeId: node.id,
+      variant: 'generation',
+      storyboardShotNumber: null,
+      storyboardScope: null,
+      title: node.title,
+      status: 'done',
+      referenceNodeIds: [],
+    }
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <GenerationListDetail card={card} onBack={vi.fn()} />
+        </MantineProvider>,
+      )
+    })
+
+    // Trigger real cutout action in GenerationListDetail's shared stage toolbar.
+    const removeBgBtn = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${i18n.t('generationCommon.imageToolbar.removeBackground')}"]`,
+    )
+    expect(removeBgBtn).not.toBeNull()
+    await act(async () => {
+      removeBgBtn!.click()
+    })
+    expect(container.querySelector('[data-node-below-failure-strip="true"]')).not.toBeNull()
+
+    // Switch active version from v2 to v1 -> version v2's failure strip must vanish immediately!
+    await act(async () => {
+      useGenerationCanvasStore.getState().setNodeMainResult(node.id, 'r-1')
+    })
+    expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
   })
 })

@@ -9,6 +9,7 @@ import React from 'react'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { CanvasMutationOptions } from '../store/canvasGuards'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { clientXToFrame } from '../../timeline/kernel/timelineGeometry'
 import { adoptGenerationNode } from '../../adoption/adoptGenerationNode'
@@ -302,7 +303,7 @@ export function useNodeDragResize({
       commitPersistedChange()
     } else if (resize && draft.current?.size && (draft.current.size.width !== resize.width || draft.current.size.height !== resize.height)) {
       const current = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
-      captureHistory()
+      if (useWhiteboardSession.getState().nodeId !== node.id) captureHistory()
       updateNode(node.id, { ...draft.current, meta: { ...current?.meta, userResized: true, previewHeight: draft.current.size.height } }, { history: false })
     }
     if (dragStart && !dragStart.dragging && dragStart.collapseSelectionOnClick) {

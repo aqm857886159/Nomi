@@ -78,6 +78,7 @@ export default function InlineWhiteboard({
   const draftTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const abortedRef = React.useRef(false)
   const initialSnapshotRef = React.useRef({
+    position: sourceNode?.position ? { ...sourceNode.position } : undefined,
     size: sourceNode?.size ? { ...sourceNode.size } : undefined,
     meta: sourceNode?.meta ? { ...sourceNode.meta } : undefined,
   })
@@ -146,7 +147,7 @@ export default function InlineWhiteboard({
           if (initial.meta && key in initial.meta) nextMeta[key] = initial.meta[key]
           else delete nextMeta[key]
         }
-        updateNode(nodeId, { size: initial.size, meta: nextMeta }, { history: false })
+        updateNode(nodeId, { ...(initial.position ? { position: initial.position } : {}), size: initial.size, meta: nextMeta }, { history: false })
       }
     }
     onClose()
@@ -227,6 +228,7 @@ export default function InlineWhiteboard({
       draftIdentityRef.current = snapshotResult.id
       const savedNode = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
       initialSnapshotRef.current = {
+        position: savedNode?.position ? { ...savedNode.position } : undefined,
         size: savedNode?.size ? { ...savedNode.size } : undefined,
         meta: savedNode?.meta ? { ...savedNode.meta } : undefined,
       }

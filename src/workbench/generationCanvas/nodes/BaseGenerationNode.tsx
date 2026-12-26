@@ -30,9 +30,6 @@ import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
 import { NodeShotLabel } from '../../generation/list/CanvasListLinks'
 import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { hasEmptyCardLabel } from './render/emptyCardLabel'
-import { useTranslation } from 'react-i18next'
-import { IconX } from '@tabler/icons-react'
-import { ICON_TIERS } from '../../../design'
 import { useNodeVideoPreviewIntent } from './useNodeVideoPreviewIntent'
 import { NodeStageSurface } from './NodeStageSurface'
 import type { NodeInlineFailure } from './useNodeImageEditing'
@@ -54,7 +51,6 @@ function BaseGenerationNodeImpl({
   focusFlash = false,
   appear = false,
 }: BaseGenerationNodeProps): JSX.Element {
-  const { t } = useTranslation()
   const [feedback, setFeedback] = React.useState<string | null>(null)
   const [inlineFailure, setInlineFailure] = React.useState<NodeInlineFailure | null>(null)
   const reportFeedback = React.useCallback((message: string) => {
@@ -226,29 +222,12 @@ function BaseGenerationNodeImpl({
         node={node}
         failure={inlineFailure}
         onDismissFailure={dismissInlineFailure}
+        info={feedback}
+        onDismissInfo={dismissFeedback}
         readOnly={readOnly}
         offsetTop={sampleRowSpace}
         onSpace={composerWanted ? setFailureStripSpace : undefined}
       />
-      {feedback?.trim() && !inlineFailure && !nodePreservedResultFailure(node) ? (
-        <div
-          role="status"
-          data-node-below-info-strip="true"
-          className="absolute inset-x-0 z-[4] flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm"
-          style={{ top: `calc(100% + ${8 + sampleRowSpace}px)`, visibility: outsideRowsHidden ? 'hidden' : undefined }}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{feedback}</span>
-          <button
-            type="button"
-            onClick={(event) => { event.stopPropagation(); dismissFeedback() }}
-            aria-label={t('common.close')}
-            className="-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-          >
-            <IconX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
-          </button>
-        </div>
-      ) : null}
 
       {showHoverTimelineHandle ? <NodeHoverTimelineHandle nodeId={node.id} readOnly={readOnly} /> : null}
       <ProductionShotOverlays reportFeedback={reportFeedback} node={node} selected={selected && !isMultiSelectActive} />

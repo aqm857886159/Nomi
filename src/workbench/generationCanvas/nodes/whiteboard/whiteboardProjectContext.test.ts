@@ -467,6 +467,7 @@ it('InlineWhiteboard abort cancels non-empty pending 250ms draft flush, skips un
     const restoreCall = fixture.update.mock.calls.at(-1)!
     expect(restoreCall[0]).toBe('source')
     expect(restoreCall[1]).toEqual({
+      position: { x: 0, y: 0 },
       size: { width: 400, height: 225 },
       meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'untouched' },
     })

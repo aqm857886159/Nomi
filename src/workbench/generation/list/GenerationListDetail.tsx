@@ -185,16 +185,26 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
   )
   const dismissFeedback = React.useCallback(() => setFeedback(null), [])
   const dismissInlineFailure = React.useCallback(() => setInlineFailure(null), [])
+  const resultKey = `${node?.id ?? ''}:${node?.result?.id ?? ''}:${node?.result?.url ?? ''}`
+  const prevResultKeyRef = React.useRef(resultKey)
   React.useEffect(() => {
-    if (!node) return
-    if (node.status === 'queued' || node.status === 'running' || whiteboardOpen) {
+    const resultChanged = resultKey !== prevResultKeyRef.current
+    prevResultKeyRef.current = resultKey
+    if (!node) {
+      if (resultChanged) {
+        setFeedback(null)
+        setInlineFailure(null)
+      }
+      return
+    }
+    if (node.status === 'queued' || node.status === 'running' || whiteboardOpen || resultChanged) {
       setFeedback(null)
       setInlineFailure(null)
       if (whiteboardOpen && nodePreservedResultFailure(node)) {
         useGenerationCanvasStore.getState().dismissNodeError(node.id)
       }
     }
-  }, [node, whiteboardOpen])
+  }, [node, resultKey, whiteboardOpen])
   const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined

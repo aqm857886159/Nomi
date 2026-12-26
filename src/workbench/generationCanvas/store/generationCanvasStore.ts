@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { removeNodes } from '../model/graphOps'
-import { bumpPersistRevision } from './canvasGuards'
+import { bumpPersistRevision, stripEphemeralNodeViewState } from './canvasGuards'
 import { bindCanvasHistoryDocument, getHistoryFlags, pushUndoSnapshot } from '../events/canvasPatchHistory'
 import {
   buildSelectedClipboard,
@@ -207,11 +207,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     // 持久化视图(S5-b-0 session 摘除):选区与版本叠展态是会话态,不进项目文件(tldraw document/session 分离)
     const state = get()
     return {
-      nodes: state.nodes.map((node) => {
-        if (node.resultStackOpen === undefined && node.resultStackSide === undefined) return node
-        const { resultStackOpen: _open, resultStackSide: _side, ...persisted } = node
-        return persisted
-      }),
+      nodes: state.nodes.map(stripEphemeralNodeViewState),
       edges: state.edges,
       groups: state.groups,
       workflowTemplates: state.workflowTemplates,

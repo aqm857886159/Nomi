@@ -52,6 +52,8 @@ export function NodeBelowFailureStrip({
   node,
   failure,
   onDismissFailure,
+  info,
+  onDismissInfo,
   inFlow = false,
   readOnly = false,
   offsetTop = 0,
@@ -60,6 +62,8 @@ export function NodeBelowFailureStrip({
   node: GenerationCanvasNode
   failure?: NodeInlineFailure | null
   onDismissFailure?: () => void
+  info?: string | null
+  onDismissInfo?: () => void
   inFlow?: boolean
   readOnly?: boolean
   offsetTop?: number
@@ -70,7 +74,9 @@ export function NodeBelowFailureStrip({
   const stripRef = React.useRef<HTMLDivElement>(null)
   const regenFailure = nodePreservedResultFailure(node)
   const inlineFailure = failure?.message.trim() ? failure : null
-  const active = Boolean(inlineFailure || regenFailure)
+  const hasFailure = Boolean(inlineFailure || regenFailure)
+  const infoMessage = !hasFailure && info?.trim() ? info : null
+  const active = hasFailure || Boolean(infoMessage)
 
   React.useLayoutEffect(() => {
     if (!onSpace) return
@@ -84,9 +90,37 @@ export function NodeBelowFailureStrip({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
     observer?.observe(element)
     return () => { observer?.disconnect(); onSpace(0) }
-  }, [active, onSpace])
+  }, [active, hasFailure, onSpace])
 
   if (!active) return null
+
+  if (infoMessage) {
+    return (
+      <div
+        ref={stripRef}
+        role="status"
+        data-node-below-info-strip="true"
+        className={cn(
+          'flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm',
+          inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+        )}
+        style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
+        {onDismissInfo ? (
+          <button
+            type="button"
+            onClick={(event) => { event.stopPropagation(); onDismissInfo() }}
+            aria-label={t('common.close')}
+            className="-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+          >
+            <IconX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
+          </button>
+        ) : null}
+      </div>
+    )
+  }
 
   const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
   const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null

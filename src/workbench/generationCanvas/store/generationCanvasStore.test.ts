@@ -6,6 +6,7 @@ import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { MEDIA_DIMENSION_UPDATE_OPTIONS } from '../nodes/nodeSizing'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
+import { captureCanvasWorkflowTemplate, instantiateCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 
 /** 这次真发的方式（方式按输入现算，连线不写方式，2026-11-12）。 */
 function sendModeOf(nodeId: string): string {
@@ -1133,5 +1134,49 @@ describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下（纯�
     expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
     expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
     expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('edited prompt')
+  })
+
+  it('旧项目快照与工作流模板保存/实例化统一摘除 resultStackOpen / resultStackSide', () => {
+    const store = useGenerationCanvasStore.getState()
+    const v1 = imageResult('v1', 'https://cdn/v1.png')
+    const v2 = imageResult('v2', 'https://cdn/v2.png')
+    // Legacy snapshot on disk that still had resultStackOpen / resultStackSide persisted
+    store.restoreSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1], resultStackOpen: true, resultStackSide: 'left' }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+    })
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
+
+    // Capturing a workflow template while the stack is open strips ephemeral view state
+    store.setNodeResultStackOpen('n', true, 'right')
+    const captured = captureCanvasWorkflowTemplate(
+      useGenerationCanvasStore.getState().nodes,
+      [],
+      ['n'],
+      'demo',
+      'tpl-1',
+    )
+    expect(captured?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(captured?.nodes[0]?.node.resultStackSide).toBeUndefined()
+
+    // Instantiating a legacy template that still had resultStackOpen / resultStackSide strips them too
+    const legacyTemplate = {
+      ...captured!,
+      nodes: captured!.nodes.map((entry) => ({
+        ...entry,
+        node: { ...entry.node, resultStackOpen: true, resultStackSide: 'left' as const },
+      })),
+    }
+    const instantiated = instantiateCanvasWorkflowTemplate(
+      legacyTemplate,
+      { x: 100, y: 100 },
+      () => 'n-copy',
+      () => 'e-copy',
+    )
+    expect(instantiated.nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(instantiated.nodes[0]?.resultStackSide).toBeUndefined()
   })
 })

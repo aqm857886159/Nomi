@@ -408,7 +408,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           if (!origin || (origin.x === geometry.x && origin.y === geometry.y && origin.width === geometry.width && origin.height === geometry.height)) return
           const latest = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
           if (!latest) return
-          captureHistory()
+          if (useWhiteboardSession.getState().nodeId !== node.id) captureHistory()
           updateNode(node.id, {
             position: { x: geometry.x, y: geometry.y },
             size: { width: geometry.width, height: geometry.height },
