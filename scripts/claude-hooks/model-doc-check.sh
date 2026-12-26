@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse(Write|Edit)：改 wire 契约/模型档案文件时软注入 R5.1 三段核心流程提醒（每个 session_id + 文件只提示一次）。
+# PreToolUse(Write|Edit)：改 wire 契约 / 模型档案文件时提醒 R5.1 三段（每个会话每个文件一次）。
 set +e
 INPUT="$(cat)"
 case "$INPUT" in
@@ -48,10 +48,10 @@ if sid and root:
     except Exception:
         pass
 msg = (
-    f"【R5 · 模型/供应商 wire 契约三段核心流程】你正在改 {name}。"
+    f"【R5.1 · 模型 / 供应商 wire 契约三段】你正在改 {name}。"
     "【一·文档给依据】先抓真实官方现役文档（WebFetch/Context7，禁凭记忆），{变体×模式×参数}逐字段对账；"
     "【二·零额度给覆盖】合同测试 + 请求构造干跑逐字段比对文档 + 免费探针覆盖全部模式；"
-    "【三·付费给封印】前两段全绿后每个模型一发最小真实生成，双验提示词与参考特征。"
+    "【三·付费给封印】前两段全绿、且这笔花费批过，每个模型才发一次最小真实生成，双验提示词与参考特征；没批过就停在离线，写未封印。"
     "官方能力默认全暴露（R5.1，docs/engineering/rules.json），未交付在 ## 模型接入 矩阵写原因和后续。"
 )
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}))

@@ -3,7 +3,7 @@
 > 📎 教训 · 首次记录 2026-09-07 · 状态：现行
 > **触发场景**：你要接入 / 升级一个框架、SDK、运行时，**或者要用它一个此前没用过的层**；或你在写一份「这个框架能干什么」的调研；或你接到的任务书只说「实现 X」，没告诉你 X 是不是框架已经有的。
 
-**结论**：框架调研的交付物不是文档，是**四列表 + 一条门岗规则**。文档只有写它的人会读——下一个 agent 不会去 grep 一份自己不知道存在的调研。把「我们另写了 / 我们拆散了」两列翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `pnpm run check:framework-boundary`，研究才算做完（R29）。
+**结论**：框架调研的交付物不是文档，是**四列表 + 一条门岗规则**。文档只有写它的人会读——下一个 agent 不会去 grep 一份自己不知道存在的调研。把后两列翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `pnpm run check:framework-boundary`，研究才算做完（R29）。
 
 ## 四列表模板
 
@@ -17,7 +17,7 @@
 | `SessionManager` 会话落盘/追加/恢复<br>`pi-coding-agent/dist/core/session-manager.d.ts:184` | — | `snapshot.mts` 自研快照信封（版本锁+sha256）<br>`electron/harness/runtime/pi/snapshot.mts:64`<br>**为什么**：当时只想要一个临时工作缓存 | `SessionManager.inMemory()` 只取内存那一半，落盘与版本迁移丢了<br>`electron/harness/runtime/pi/session.mts:27`<br>**代价**：pi 升版时迁移要我们自己跟 |
 | `AgentSession.steer()/followUp()` 按流式状态插队<br>`dist/core/agent-session.d.ts:377/385` | — | 宿主自建 `steering: Map<turnId, string>` + 把指令拼进下一次 prompt<br>`projectAgentExecutionCoordinator.ts:191`、`projectAgentExecutionHelpers.ts:62` | 「流式中插队 vs 排到下一回合」的区分整个没了 |
 
-**结论落点**：以上「我们另写了 / 我们拆散了」两列 → `docs/engineering/framework-boundaries.json` 的 N 条规则；
+**结论落点**：以上后两列 → `docs/engineering/framework-boundaries.json` 的 N 条规则；
 存量登记为债（`scripts/framework-boundary-baseline.json`），绑收敛方案 `<plan>` 与到期日 `<date>`。
 ```
 

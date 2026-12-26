@@ -438,7 +438,7 @@
 
 **用户价值：** 用户在真实组件出现前就能确认层级、密度、信息优先级和状态设计，减少静态稿与真实工作流脱节；实现后还能在 Electron/package 中确认视觉没有退化。
 
-**当前 main / PR / merge SHA：** `docs/design/nomi-design-flow-image2-gate.md` 与 `docs/design/agent-ui-state-coverage-gaps.md` 当前由 PR #453 分支承载，尚未属于 `origin/main`；本 feature 没有产品 merge SHA。审计依据 `docs/qa/2026-09-04-pr454-storyboard-agent-audit.md`：#454 旧 anchor 方向已 rejected。
+**当前 main / PR / merge SHA：** `docs/design/nomi-design-flow-image2-gate.md`（2026-12-26 已删，见 `docs/engineering/design-pipeline.md`）与 `docs/design/agent-ui-state-coverage-gaps.md` 当前由 PR #453 分支承载，尚未属于 `origin/main`；本 feature 没有产品 merge SHA。审计依据 `docs/qa/2026-09-04-pr454-storyboard-agent-audit.md`：#454 旧 anchor 方向已 rejected。
 
 **依赖 / 不重复：** 依赖真实 shell/current screenshot、用户任务、featureId 和相关功能的状态矩阵；不从旧 HTML/mockup 继续实现，不用 image2 图替代真实交互/持久化/Agent/MCP/canvas/provider 证据。
 

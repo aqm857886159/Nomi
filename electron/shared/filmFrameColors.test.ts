@@ -12,7 +12,8 @@ const sites = [
   ['src/workbench/preview/TimelineTransitionLayer.tsx', 'background background background'],
   ['src/workbench/generationCanvas/nodes/ClipNodePreview.tsx', 'background'],
   ['src/workbench/timeline/TimelineMiniPreview.tsx', 'background'],
-  ['src/workbench/timeline/textOverlayCanvas.ts', 'pill stroke text'],
+  ['src/workbench/timeline/textLayout.ts', 'caption'],
+  ['src/workbench/timeline/textOverlayCanvas.ts', 'pill caption stroke text caption caption caption caption'],
   ['electron/export/ffmpegFiltergraph.ts', 'background background'],
 ] as const
 
@@ -24,6 +25,10 @@ function checkPaint(source: string, fields: string) {
 describe('Film frame palette across preview, film export and the film sheet', () => {
   it('pins the exported palette independent of the editor theme', () => {
     expect(filmFrame).toEqual({
+      caption: {
+        white: '#ffffff', yellow: '#ffe14d', ink: '#1d1d1f', outline: '#000000', punchOutline: '#0a0a0c',
+        box: 'rgba(14,14,17,0.78)', glow: 'rgba(0,0,0,0.88)', subtle: 'rgba(0,0,0,0.48)',
+      },
       background: 'black', gapHint: 'white',
       pill: 'rgba(248, 247, 243, 0.86)', stroke: 'rgba(29, 29, 31, 0.10)', text: 'rgb(29, 29, 31)',
     })
