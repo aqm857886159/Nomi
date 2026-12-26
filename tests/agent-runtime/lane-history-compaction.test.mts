@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createLaneFixture } from './laneFixture.mjs';
+import { createLaneFixture, readFixtureNativeEntries } from './laneFixture.mjs';
 import { openLaneSession } from '../../electron/agentLane/laneSession.mjs';
 import { isLaneInputMessage } from '../../electron/shared/agentLane/laneInputMessage.js';
 import { prepareLaneSkillContext } from '../../electron/agentLane/laneInputPreparation.js';
@@ -65,7 +65,7 @@ test('R02 actual SDK compaction retains original branch IDs and visible skill hi
   ]);
   const input = { capture: () => ({ approvalPolicy: { mode: 'request' as const }, skillKey: 'storyboard' }),
     activate: () => {}, providerContent: async (m: { content: string }) => m.content, rewritePayload: (p: unknown) => p };
-  const lane = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 1000000 } });
+  const lane = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 96_000 } });
   await lane.execute({ kind: 'prompt', text: 'Only three characters' });
   await lane.execute({ kind: 'prompt', text: 'Continue' });
   const visible = lane.projection().parts.filter(p => p.kind === 'user');
@@ -73,7 +73,7 @@ test('R02 actual SDK compaction retains original branch IDs and visible skill hi
   const opened = await openLaneSession({ projectDir: f.projectDir });
   f.after(async () => { await opened.release(); });
   const entries = opened.session.findBranchEntries({ order: 'oldestFirst' });
-  assert.ok(entries.some(e => e.type === 'compaction'), 'real pi compact lifecycle ran');
+  assert.equal(entries.filter(e => e.type === 'compaction').length, 1, 'real pi compact lifecycle ran');
   const originals = entries.filter(e => e.type === 'message' && isLaneInputMessage(e.message));
   t.diagnostic(JSON.stringify({ originalIds: originals.map(e => e.id), visible }));
   assert.equal(visible.length, originals.length, 'compaction is not a UI history cutoff');
@@ -87,9 +87,10 @@ test('R04 current operation original intent remains in requests when automatic c
     { type: 'text', text: 'summary intentionally omits user constraints' },
     { type: 'text', text: 'done' },
   ]);
-  const lane = await f.openLane({ ...f.options, model: { ...f.options.model, contextWindow: 1000000 } });
+  const lane = await f.openLane({ ...f.options, model: { ...f.options.model, contextWindow: 96_000 } });
   await lane.execute({ kind: 'prompt', text: 'Earlier unrelated job' });
   await lane.execute({ kind: 'prompt', text: 'ONLY_THREE_CHARACTERS_CURRENT_JOB' });
+  assert.equal((await readFixtureNativeEntries(f.projectDir)).filter(e => e.type === 'compaction').length, 1, 'one actual SDK compaction');
   const body = f.http.requests.at(-1)!.body as { messages: Array<{ role: string; content: unknown }> };
   const systemText = body.messages.filter(m => m.role === 'system').map(m => JSON.stringify(m.content)).join('\n');
   const nonSummaryMessages = body.messages
@@ -140,7 +141,7 @@ test('R04 active run intent and skill survive two summaries that omit both', asy
     prepare: (context: LaneComposerContext) => prepareLaneSkillContext(context,
       { resolve: async () => skill, render: async resolved => resolved.content }),
     activate: () => {}, providerContent: async (m: { content: string }) => m.content, rewritePayload: (p: unknown) => p };
-  const lane = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 1000000 } });
+  const lane = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 96_000 } });
   await lane.execute({ kind: 'prompt', text: 'ONLY_THREE_CHARACTERS' });
   const assistantRequests = f.http.requests.filter(r => Array.isArray(r.body.tools) && r.body.tools.length);
   assert.ok(assistantRequests.length >= 2);
@@ -176,17 +177,17 @@ test('S25 explicit Continue still addresses the original stopped entry after com
   let reference: string | undefined = undefined;
   const input = { capture: () => ({ approvalPolicy: { mode: 'request' as const }, continueFromEntryId: reference }),
     activate: () => {}, providerContent: async (m: { content: string }) => m.content, rewritePayload: (p: unknown) => p };
-  const host = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 1000000 } });
+  const host = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 96_000 } });
   await host.execute({ kind: 'prompt', text: 'Another job' });
   await host.close();
 
   const inspect = await openLaneSession({ projectDir: f.projectDir });
   const activeTranscript = inspect.session.activeTranscript();
-  assert.ok(activeTranscript.some(e => e.type === 'compaction'));
+  assert.equal(activeTranscript.filter(e => e.type === 'compaction').length, 1);
   assert.ok(!activeTranscript.some(e => e.id === id));
   await inspect.release();
 
-  const resumed = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 1000000 } });
+  const resumed = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 96_000 } });
   reference = id;
   await resumed.execute({ kind: 'prompt', text: 'Continue the selected stopped response' });
   assert.match(JSON.stringify(f.http.requests.at(-1)!.body), /STOPPED_ORIGINAL/);
@@ -204,7 +205,7 @@ test('independent R04 live lifecycle: short steer survives two lossy SDK compact
     { type: 'text', text: 'finished' },
   ]);
   const input = { capture: () => ({ approvalPolicy: { mode: 'request' as const }, skillKey: 'storyboard' }), activate: () => {}, providerContent: async (m: { content: string }) => m.content, rewritePayload: (p: unknown) => p };
-  const host = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 1000000 } });
+  const host = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 96_000 } });
   let queued: ReturnType<typeof host.execute> | undefined;
   await host.execute({ kind: 'prompt', text: 'ORIGINAL_LONG_MANUSCRIPT ' + 'x'.repeat(17000) }, { onAccepted: () => { queued = host.execute({ kind: 'steer', text: 'LATEST_SCOPE_ONLY_THREE_CHARACTERS' }); } });
   await queued;

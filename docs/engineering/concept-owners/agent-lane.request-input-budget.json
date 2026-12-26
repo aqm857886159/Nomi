@@ -21,14 +21,19 @@
     },
     {
       "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "dropOldestPictures"
+    },
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
       "symbol": "maybeCompactLaneSession"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
     "electron/agentLane/laneHost.mts",
-    "electron/agentLane/laneHostDrive.mts"
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneHostRecovery.mts"
   ],
   "since": "2026-10-01",
-  "notes": "预算数字与它换算成 pi 压缩配置（reserveTokens / keepRecentTokens）只住 laneCompactionSettings；压缩本身（切点、摘要、保留尾巴）全是 pi 的，我们不写第二份。2026-11-28（升 pi 1.7.0）：回合内反复读同一资源的旧快照由 recordSupersededReadEdits 经 SessionManager.appendContextEdit 原生写入持久投影（原始转录不改，模型投影与压缩预估原生生效），同提交删掉自写 laneSupersededReads.mts。"
+  "notes": "什么时候整理只看模型窗口，换算成 pi 压缩配置（reserveTokens / keepRecentTokens）只住 laneCompactionSettings；压缩本身（切点、摘要、保留尾巴）全是 pi 的，我们不写第二份。工具结果里的图按体积从最旧的去、只去图留文字，只住 dropOldestPictures（pi 没有这一步，2026-12-27 起取代按张数、回合、画面版本分的那几条）。2026-11-28（升 pi 1.7.0）：回合内反复读同一资源的旧快照由 recordSupersededReadEdits 经 SessionManager.appendContextEdit 原生写入持久投影（原始转录不改，模型投影与压缩预估原生生效），同提交删掉自写 laneSupersededReads.mts。"
 }

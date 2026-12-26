@@ -35,7 +35,7 @@ function seedProject(projectsDir) {
 
 async function exercise(ctx, mcp, leaseHandle) {
   const { createTimelineLaneTools } = load('../../../electron/agentLane/laneTimelineTools.ts', import.meta.url)
-  const { previewMetadataSchema, previewResultSchema } = load('../../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
+  const { previewResultSchema, splitPreview } = load('../../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
   const { FILM_IMAGE_MAX_BASE64, filmSheetLayout } = load('../../../electron/shared/agentCapabilities/filmSheet.ts', import.meta.url)
   const { timelineTimecodePrecise } = load('../../../src/workbench/timeline/timelineTimecode.ts', import.meta.url)
   const read = args => mcp.callToolOrThrow('nomi_read', { leaseHandle, ...args })
@@ -49,7 +49,8 @@ async function exercise(ctx, mcp, leaseHandle) {
     const [image] = images
     assert.ok(!JSON.stringify(response.structuredContent).includes(image.data))
     assert.ok(response.content.filter(b => b.type === 'text').every(b => !b.text.includes(image.data)))
-    return { facts: previewMetadataSchema.parse(response.structuredContent), image }
+    const { picture, ...rest } = response.structuredContent
+    return { facts: splitPreview(previewResultSchema.parse({ ...rest, picture: { ...picture, image } })).metadata, image }
   }
   // Use the real Agent tool with a lease-backed port. Each invocation issues its own live read.
   const tool = createTimelineLaneTools({ read: async ({ operation, ...range }) => {

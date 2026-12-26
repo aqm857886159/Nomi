@@ -27,13 +27,14 @@ export const requiresSpendOptIn = true;
 
 /**
  * 每条大概花多少 token（只算 Agent 大脑；生成不发）。依据：一个起草回合通常 2–4 次模型请求
- * （list_models / add_shots / 回复），每次输入受 electron/agentLane/laneContextBudget.mts 的
- * LANE_CONTEXT_TOKEN_BUDGET（8 万）约束。常见值是估算、未实测（unverified），首次真跑后用 scores.json 的 tokensTotal 更新。
+ * （list_models / add_shots / 回复），每次输入受 electron/agentLane/laneContextBudget.mts 的 laneCompactionSettings 约束：
+ * 只看模型的窗口，百万窗口的 36 万处整理，加越线那一趟的 2 万余量，约 38 万；窗口小的更少（没登记窗口的按 12.8 万算）。
+ * 上限按最大的那种报。常见值是估算、未实测（unverified），首次真跑后用 scores.json 的 tokensTotal 更新。
  */
 export const TOKEN_ESTIMATE = Object.freeze({
   perCaseTypical: 90_000,
-  perCaseUpperBound: 320_000,
-  basis: "2–4 次请求 × 每次输入预算 80k（上限）；常见按 3 次 × 3 万估，unverified",
+  perCaseUpperBound: 1_520_000,
+  basis: "2–4 次请求 × 每次输入最多约 38 万（百万窗口的模型；窗口小的更少）；常见按 3 次 × 3 万估，unverified",
 });
 
 const zh = (id, description, message, draft, split = "train") => ({ id, lang: "zh", split, description, input: { message }, expect: { draft } });

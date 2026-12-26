@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools'
-import { FILM_IMAGE_MAX_BASE64, noPicture } from '../shared/agentCapabilities/filmSheet'
-import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
+import { noPicture } from '../shared/agentCapabilities/filmSheet'
+import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
 import { openLaneSession, type LaneSession } from './laneSession.mjs'
 
@@ -159,29 +159,98 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
   })
 })
 
-it('bounds projected preview count and bytes while keeping revision and range comparisons', async () => {
-  const preview = (id: string, revision: string, startFrame = 0, size = 8): AgentMessage => ({
-    role: 'toolResult', toolName: 'preview_timeline', toolCallId: id, timestamp: 0, isError: false,
-    details: { operation: 'preview_timeline', projectId: 'p', revision, aspectRatio: '16:9', fps: 30,
-      startFrame, endFrame: 90, captionsChecked: 0, findings: [], findingsOmitted: 0,
-      picture: size ? { given: true, width: 768, height: 432, cells: [{ frame: startFrame }] } : noPicture('No image input.') },
-    content: size ? [{ type: 'image', mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }] : [{ type: 'text', text: id }],
+describe('pictures the model has looked at', () => {
+  const args = (n: number) => ({ startFrame: n * 90, endFrame: n * 90 + 90 })
+  /** 一次看片：同样的参数就是同一段；`size` 为 0 = 这次没给图，只有逐段结论。 */
+  const look = (id: string, n: number, size: number, revision = 'a', name = 'preview_timeline'): AgentMessage[] => [
+    call(id, name, args(n)),
+    { role: 'toolResult', toolName: name, toolCallId: id, timestamp: 0, isError: false,
+      details: { operation: 'preview_timeline', projectId: 'p', revision, aspectRatio: '16:9', fps: 30,
+        ...args(n), captionsChecked: 0, findings: [], findingsOmitted: 0,
+        picture: size ? { given: true, width: 768, height: 432, cells: [{ frame: n * 90 }] } : noPicture('No image input.') },
+      content: [{ type: 'text', text: `findings ${id}` },
+        ...(size ? [{ type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }] : [])] } as AgentMessage,
+  ]
+  // 真会话里创作者那句话就是这个形状，不是 role: 'user'。
+  const said = { role: 'nomi.input', content: '按画面剪一版', timestamp: 0, context: { approvalPolicy: { mode: 'request' } } } as AgentMessage
+  // 真宿主交进来的就是两份目录合起来；`preview_timeline` 在延迟披露的那一份里。
+  const specs = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
+  const looks = (count: number, size: number) => Array.from({ length: count }, (_, n) => look(String(n), n, size)).flat()
+  const pictures = (messages: readonly AgentMessage[]) => messages.flatMap(message => message.role === 'toolResult'
+    ? message.content.flatMap(part => part.type === 'image' ? [{ id: message.toolCallId, size: part.data.length }] : []) : [])
+  const bytes = (messages: readonly AgentMessage[]) => pictures(messages).reduce((sum, picture) => sum + picture.size, 0)
+  /** 逐条落进真会话，每落一条量一次下一次请求会带多少图。 */
+  const replay = (messages: readonly AgentMessage[]) => withSession(async session => {
+    let most = 0
+    const editsAfterEach: number[] = []
+    for (const message of messages) {
+      const id = await session.appendMessage(message)
+      if (message.role !== 'toolResult') continue
+      await recordSupersededReadEdits(session, specs, id)
+      most = Math.max(most, bytes(session.buildSessionContext().messages))
+      editsAfterEach.push(editedTargets(session).length)
+    }
+    const projected = session.buildSessionContext().messages
+    return { most, editsAfterEach, texts: texts(projected), kept: pictures(projected).map(picture => picture.id), projected }
   })
-  const visible = (messages: readonly AgentMessage[]) => messages.flatMap(msg =>
-    msg.role === 'toolResult' && msg.content.some(part => part.type === 'image') ? [msg.toolCallId] : [])
-  const { projected, rawBranch, targets } = await projectAfterRecording([
-    preview('old', 'a', 3), preview('other', 'a', 2), preview('duplicate', 'a'),
-    preview('before', 'a'), preview('after', 'b'), preview('next', 'b', 1),
-  ], [])
-  expect(visible(projected)).toEqual(['other', 'before', 'after', 'next'])
-  expect(targets).toHaveLength(2)
-  expect(visible(rawBranch)).toHaveLength(6)
-  const full = await projectAfterRecording([
-    preview('old', 'a'), preview('before', 'b', 0, FILM_IMAGE_MAX_BASE64), preview('after', 'c', 0, FILM_IMAGE_MAX_BASE64),
-  ], [])
-  expect(visible(full.projected)).toEqual(['before', 'after'])
-  // 没给图的那次也是一次有效的看片：逐段结果留着，同一截再看一次才让位。
-  const blind = await projectAfterRecording([preview('stale', 'a', 0, 0), preview('kept', 'a', 0, 0), preview('later', 'b', 0, 0)], [])
-  expect(blind.targets).toHaveLength(1)
-  expect(texts(blind.projected).slice(1)).toEqual(['kept', 'later'])
+  const findings = (count: number) => Array.from({ length: count }, (_, n) => `findings ${n}`)
+
+  it('42 stretches at 500 KB each never send more than 10 MB, and every finding is still there', async () => {
+    const { most, texts: said42, kept, projected } = await replay([said, ...looks(42, 500_000)])
+    expect(most).toBeLessThanOrEqual(10_000_000)
+    expect(said42).toEqual(findings(42))
+    expect(kept.at(-1)).toBe('41')
+    expect(kept).toEqual(findings(42).slice(-kept.length).map(text => text.split(' ')[1]))
+    expect(kept.length).toBeGreaterThanOrEqual(12)
+    const dropped = projected.find(message => message.role === 'toolResult')
+    expect(dropped?.role === 'toolResult' && JSON.stringify(dropped.content)).toMatch(/already looked/)
+  })
+
+  it('42 stretches at 180 KB each all stay in view', async () => {
+    const { kept, editsAfterEach } = await replay([said, ...looks(42, 180_000)])
+    expect(kept).toHaveLength(42)
+    expect(editsAfterEach.at(-1)).toBe(0)
+  })
+
+  it('drops enough in one go, so the next looks do not drop again', async () => {
+    const { editsAfterEach } = await replay([said, ...looks(24, 500_000)])
+    const moved = editsAfterEach.flatMap((count, i) => count !== (editsAfterEach[i - 1] ?? 0) ? [i] : [])
+    expect(moved).toEqual([20])
+  })
+
+  it('the same stretch looked at before and after an edit keeps both findings', async () => {
+    const { texts: both, kept } = await replay([said, ...look('before', 0, 8, 'a'), ...look('after', 0, 8, 'b')])
+    expect(both).toEqual(['findings before', 'findings after'])
+    expect(kept).toEqual(['before', 'after'])
+  })
+
+  it('a later look without a picture does not take away the earlier one', async () => {
+    const { texts: both, kept } = await replay([said, ...look('seen', 0, 8, 'a'), ...look('blind', 0, 0, 'b')])
+    expect(both).toEqual(['findings seen', 'findings blind'])
+    expect(kept).toEqual(['seen'])
+  })
+
+  it('a model that only reads text keeps both of its looks at the same stretch', async () => {
+    const { texts: both } = await replay([said, ...look('first', 0, 0, 'a'), ...look('second', 0, 0, 'b')])
+    expect(both).toEqual(['findings first', 'findings second'])
+  })
+
+  it('ten looks at the same stretch keep all ten findings', async () => {
+    const { texts: ten, editsAfterEach } = await replay([said, ...Array.from({ length: 10 }, (_, n) => look(String(n), 0, 180_000, `r${n}`)).flat()])
+    expect(ten).toEqual(findings(10))
+    expect(editsAfterEach.at(-1)).toBe(0)
+  })
+
+  it('counts pictures from any tool, and also when the newest result is a failure', async () => {
+    const other = Array.from({ length: 20 }, (_, n) => look(`other-${n}`, n, 500_000, 'a', 'read')).flat()
+    const { most } = await replay([said, ...other, ...look('film', 99, 500_000)])
+    expect(most).toBeLessThanOrEqual(10_000_000)
+    await withSession(async session => {
+      for (const message of [said, ...looks(21, 500_000)]) await session.appendMessage(message)
+      await session.appendMessage(call('x', 'read_script', {}))
+      const failed = await session.appendMessage(result('x', 'read_script', 'refused', true))
+      expect(await recordSupersededReadEdits(session, specs, failed)).toBe(true)
+      expect(bytes(session.buildSessionContext().messages)).toBeLessThanOrEqual(10_000_000)
+    })
+  })
 })

@@ -467,6 +467,8 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
           getTipId: () => 'tip-1',
           appendMessage: async (msg: unknown) => { appended.push(msg); return `e-${appended.length}`; },
           getEntry: (id: string) => ({ id }),
+          manager: { buildSessionProjection: () => ({ entries: [] }) },
+          activeTranscript: () => [],
         } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['session'],
         history: { append: (item: unknown) => { historyItems.push(item); } } as unknown as Parameters<typeof replayInterruptedToolCalls>[0]['history'],
         interrupted: {
