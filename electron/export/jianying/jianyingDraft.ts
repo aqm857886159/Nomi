@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { renameWithRetry } from "../../jsonFile";
+import { readJsonFileAsync, renameWithRetry, writeJsonFileAtomicAsync } from "../../jsonFile";
 
 export const STAGING_PREFIX = ".nomi-jianying-staging-";
 const DISK_MARGIN_BYTES = 100 * 1024 * 1024;
@@ -90,14 +90,30 @@ export async function assertDiskSpace(sourcePaths: readonly string[], targetDir:
   if (free < needed) throw new JianyingDiskFullError(Math.ceil((needed - free) / (1024 * 1024)));
 }
 
+/** 这一次在盘上占的两处：临时目录，和草稿文件夹里先占下的空目录。 */
+export type Owned = { staging?: string; claim?: string };
+
+/**
+ * 只删 Nomi 自己建的那两处，从不按名字找别人的目录。占下的目录用 rmdir：里面有东西（已经发布成草稿，
+ * 或别人放了文件）就删不掉。临时目录删不掉时记录留着，下次再清。
+ */
+export async function removeOwned({ staging, claim }: Owned, recordPath: string): Promise<void> {
+  if (claim) await fs.promises.rmdir(claim).catch(() => undefined);
+  if (staging && path.basename(staging).startsWith(STAGING_PREFIX)) await fs.promises.rm(staging, { recursive: true, force: true });
+  await fs.promises.rm(recordPath, { force: true });
+}
+
+/** 上次没走到收尾（崩了、断电）留下的，靠那次记下的路径清。 */
+export async function removeRecordedLeftover(recordPath: string): Promise<void> {
+  const record = await readJsonFileAsync(recordPath).catch(() => null);
+  if (record) await removeOwned(record as Owned, recordPath);
+}
+
+export const recordOwned = (owned: Owned, recordPath: string): Promise<void> => writeJsonFileAtomicAsync(recordPath, owned);
+
 /** 临时目录放在草稿文件夹旁边：同一个盘（能克隆、能原子改名），又不在剪映扫描的文件夹里。 */
 export async function createStaging(draftsDir: string): Promise<string> {
-  const parent = path.dirname(await fs.promises.realpath(draftsDir));
-  for (const entry of await fs.promises.readdir(parent)) {
-    // 上次退出没清掉的残留；只认我们自己的前缀。
-    if (entry.startsWith(STAGING_PREFIX)) await fs.promises.rm(path.join(parent, entry), { recursive: true, force: true });
-  }
-  return fs.promises.mkdtemp(path.join(parent, STAGING_PREFIX));
+  return fs.promises.mkdtemp(path.join(path.dirname(await fs.promises.realpath(draftsDir)), STAGING_PREFIX));
 }
 
 export type CompileRunner = (input: { specPath: string; outDir: string; homeDir: string; signal: AbortSignal }) => Promise<void>;

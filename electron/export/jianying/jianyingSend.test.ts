@@ -14,7 +14,7 @@ vi.mock("../../assets/localAssetFile", () => ({
     return absolutePath && fs.existsSync(absolutePath) ? { state: "present", absolutePath } : { state: "missing" };
   }),
 }));
-vi.mock("../../logging/logger", () => ({ logError: vi.fn() }));
+vi.mock("../../logging/logger", () => ({ logError: vi.fn(), logWarn: vi.fn() }));
 
 import type { JianyingSendRequest } from "../../shared/contracts/jianyingTypes";
 import { resolveFfmpegPath } from "../ffmpegRunner";
@@ -59,6 +59,7 @@ beforeEach(() => {
   fs.mkdirSync(path.join(draftsDir, "别人的草稿"), { recursive: true });
   fs.writeFileSync(path.join(draftsDir, "root_meta_info.json"), "{\"keep\":true}");
   vi.stubEnv("NOMI_JIANYING_DRAFTS_DIR", draftsDir);
+  vi.stubEnv("NOMI_SETTINGS_DIR", fs.mkdtempSync(path.join(root, "settings-")));
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -317,6 +318,35 @@ describe("sendToJianying", () => {
 });
 
 // 补丁（patches/capcut-cli）没装上时成片草稿一样能出，只是每份素材整份拷一遍（实测 2.2GB）。这里断言行为，不看补丁文件在不在。
+describe("what a run may delete", () => {
+  const folder = (dir: string): string => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "keep.txt"), "x");
+    return dir;
+  };
+
+  it("never touches a folder it did not record, even one that carries our prefix", async () => {
+    const sibling = folder(path.join(path.dirname(draftsDir), `${STAGING_PREFIX}someone-else`));
+    const prefixed = folder(path.join(path.dirname(draftsDir), `${STAGING_PREFIX}root`, "drafts"));
+    const root = folder(path.join(path.dirname(draftsDir), `${STAGING_PREFIX}my-drafts`));
+    for (const target of [draftsDir, root]) {
+      vi.stubEnv("NOMI_JIANYING_DRAFTS_DIR", target);
+      await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true });
+    }
+    for (const kept of [sibling, prefixed, root]) expect(fs.existsSync(path.join(kept, "keep.txt"))).toBe(true);
+  });
+
+  it("removes the leftover it recorded when an earlier run never cleaned up", async () => {
+    const leftover = folder(path.join(path.dirname(fs.realpathSync(draftsDir)), `${STAGING_PREFIX}crashed`));
+    const claim = path.join(draftsDir, "上次占下的名字");
+    fs.mkdirSync(claim);
+    fs.writeFileSync(path.join(process.env.NOMI_SETTINGS_DIR!, "jianying-staging.json"), JSON.stringify({ staging: leftover, claim }));
+    await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true });
+    expect(fs.existsSync(leftover)).toBe(false);
+    expect(fs.existsSync(claim)).toBe(false);
+  });
+});
+
 describe("installed capcut-cli copies media the way our patch says", () => {
   type CopyAsset = (source: string, assetsDir: string, fallbackName: string) => string;
   const load = async (): Promise<CopyAsset> => {

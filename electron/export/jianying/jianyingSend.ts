@@ -6,7 +6,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { locateLocalAssets } from "../../assets/localAssetFile";
-import { logError } from "../../logging/logger";
+import { logError, logWarn } from "../../logging/logger";
+import { getSettingsRoot } from "../../settings/settingsRoot";
 import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
 import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
 import { resolveFfmpegPath } from "../ffmpegRunner";
@@ -19,7 +20,11 @@ import {
   findJianying,
   JianyingDiskFullError,
   publishDraft,
+  recordOwned,
+  removeOwned,
+  removeRecordedLeftover,
   type CompileRunner,
+  type Owned,
 } from "./jianyingDraft";
 import { buildJianyingSpec, type JianyingSource } from "./jianyingSpec";
 
@@ -57,7 +62,8 @@ export async function sendToJianying(
   const controller = new AbortController();
   running = controller;
   const { signal } = controller;
-  let staging: string | null = null;
+  const owned: Owned = {};
+  let recordPath: string | null = null;
   // 草稿文件夹的位置不进日志：报错文字里出现就抹掉。
   let draftsDir: string | null = null;
   try {
@@ -92,7 +98,11 @@ export async function sendToJianying(
       }
     }
 
-    staging = await createStaging(home.draftsDir);
+    recordPath = path.join(getSettingsRoot(), "jianying-staging.json");
+    await removeRecordedLeftover(recordPath);
+    const staging = await createStaging(home.draftsDir);
+    owned.staging = staging;
+    await recordOwned(owned, recordPath);
     await assertDiskSpace(Object.values(assets).map((asset) => asset.absolutePath), staging);
     const name = await draftNameFor(request.title, deps.now ?? new Date(), home.draftsDir);
     const blackImagePath = path.join(staging, "nomi-black.png");
@@ -108,7 +118,7 @@ export async function sendToJianying(
     logError("export", "jianying_send_failed", new Error(detail), { projectId: request.projectId });
     return { ok: false, code: "failed", detail };
   } finally {
-    if (staging) await fs.promises.rm(staging, { recursive: true, force: true });
+    if (recordPath) await removeOwned(owned, recordPath);
     if (running === controller) running = null;
   }
 }
