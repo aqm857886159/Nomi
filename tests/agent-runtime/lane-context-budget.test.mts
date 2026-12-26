@@ -8,6 +8,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createLaneFixture, readFixtureNativeEntries } from './laneFixture.mjs';
 import { createLaneNativeAssembly } from '../../electron/agentLane/laneNativeAssembly.mjs';
+import { createTimelineLaneTools } from '../../electron/agentLane/laneTimelineTools.js';
 import type { LaneComposerContext } from '../../electron/shared/agentLane/laneDesktopContracts.js';
 const require = createRequire(import.meta.url);
 const { buildSync } = createRequire(require.resolve('vite/package.json'))('esbuild');
@@ -66,27 +67,22 @@ test('C58 resident read loads a Skill but refuses project files without coding',
   await assert.rejects(call('src/secret.ts'), /coding|Skill/);
 });
 
-test('C61 native compaction uses the cost budget even with a million-token model window', async (t) => {
+test('C61 native compaction runs once the conversation reaches the end of the model window', async (t) => {
   const fixture = await createLaneFixture(t, [
     { type: 'text', text: '第 1 镜的节点 id 是 node-opening。' + '历史材料。'.repeat(18000), usage: { input: 81000, output: 100 } },
     { type: 'text', text: '任务摘要：第 1 镜 = node-opening，已建节点待试拍。', usage: { input: 1200, output: 40 } },
     { type: 'text', text: '继续第 1 镜。' },
   ]);
-  const lane = await fixture.openLane({ ...fixture.options, model: { ...fixture.options.model, contextWindow: 1000000 } });
+  const lane = await fixture.openLane({ ...fixture.options, model: { ...fixture.options.model, contextWindow: 96_000 } });
   await lane.execute({ kind: 'prompt', text: '建第 1 镜，保留它的引用。' });
   await lane.execute({ kind: 'prompt', text: '第 1 镜继续。' });
   assert.equal(fixture.http.requests.length, 3, 'An upstream summary request must precede the second assistant call (pi 1.7.0 skips empty-prefix LLM call)');
   const last = JSON.stringify(fixture.http.requests.at(-1)?.body.messages);
   assert.match(last, /node-opening/);
   assert.match(last, /任务摘要/);
-  const { readdir, readFile } = await import('node:fs/promises');
-  const root = path.join(fixture.projectDir, '.nomi', 'agent-sessions');
-  const files = await readdir(root, { recursive: true });
-  const rows = (await Promise.all(files.filter(file => file.endsWith('.jsonl')).map(file => readFile(path.join(root, file), 'utf8'))))
-    .flatMap(text => text.trim().split('\n').flatMap(line => { const row = JSON.parse(line); return Array.isArray(row) ? row : [row]; }));
-  assert.ok(rows.some(row => row.type === 'compaction'), 'Actual pi compaction entry, not just rewritten request text');
+  const entries = await readFixtureNativeEntries(fixture.projectDir);
+  assert.equal(entries.filter(entry => entry.type === 'compaction').length, 1, 'Actual pi compaction entry, not just rewritten request text');
 });
-
 
 test('C59 the 24 recorded user turns reduce total input by 60 percent and add under 2k tokens per turn', async (t) => {
   const recorded = JSON.parse(readFileSync(path.resolve('tests/agent-runtime/fixtures/lane-context-20260909.json'), 'utf8'));
@@ -180,21 +176,6 @@ test('C59 on-demand models returns every mode contract and follows the latest ca
   assert.deepEqual(JSON.parse((await tool.execute('invalid', { kind: 'audio' })).content[0]!.text), { models: [] });
 });
 
-test('C61 configured cost thresholds retain the real small-window safety margin and reject invalid budgets', async () => {
-  const { laneCompactionSettings } = await import('../../electron/agentLane/laneContextBudget.mjs');
-  const { shouldCompact } = await import('@earendil-works/pi-coding-agent');
-  for (const window of [128000, 1000000]) {
-    const settings = laneCompactionSettings(window, 40000);
-    // trigger = 3/4 of the per-request budget (headroom for the turn that crosses it)
-    assert.equal(shouldCompact(30000, window, settings), false);
-    assert.equal(shouldCompact(30001, window, settings), true);
-  }
-  const small = laneCompactionSettings(32000);
-  assert.ok(shouldCompact(25000, 32000, small));
-  assert.equal(small.keepRecentTokens <= 5000, true);
-  for (const invalid of [0, -1, NaN, Infinity, 1.5]) assert.throws(() => laneCompactionSettings(128000, invalid));
-});
-
 test('C58 reopening an older lane adds resident read without requiring a group request', async (t) => {
   const fixture = await createLaneFixture(t, [{ type: 'text', text: '继续。' }]);
   const first = await fixture.openLane(fixture.options);
@@ -266,15 +247,34 @@ test('NF-0928-0003 one user turn that keeps re-reading a long script carries onl
   }
 });
 
-test('a registered window with cheaper cached reads reaches the running lane, so 81k does not tidy up', async (t) => {
-  const fixture = await createLaneFixture(t, [
-    { type: 'text', text: 'history '.repeat(18000), usage: { input: 81000, output: 100 } },
-    { type: 'text', text: 'continued' },
-  ]);
-  const lane = await fixture.openLane({ ...fixture.options, model: { ...fixture.options.model,
-    contextWindow: 1000000, tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12 } } });
-  await lane.execute({ kind: 'prompt', text: 'Read it' });
-  await lane.execute({ kind: 'prompt', text: 'Continue' });
-  const entries = await readFixtureNativeEntries(fixture.projectDir);
-  assert.equal(entries.filter(entry => entry.type === 'compaction').length, 0);
-});
+// 创作者的长片：看完 5 段、一次请求 60,281 token，再说一句话。模型有没有缓存价、窗口登没登记，都不该让他看过的画面少掉。
+const LOOKED = { type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' };
+const lookAtFilm = createTimelineLaneTools({ read: async (input) => ({
+  operation: 'preview_timeline', projectId: 'p', revision: 'a', aspectRatio: '16:9', fps: 30,
+  startFrame: 'startFrame' in input ? input.startFrame : 0, endFrame: 'endFrame' in input ? input.endFrame : 90,
+  captionsChecked: 0, findings: [], findingsOmitted: 0,
+  picture: { given: true, width: 768, height: 432, cells: [{ frame: 0, clipId: 'c' }], image: LOOKED } }) });
+const price = { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12 };
+for (const [name, facts] of [
+  ['cheaper cached reads', { contextWindow: 1_048_576, tokenPricing: { ...price, cacheReadPerMTokUsd: 0.12 } }],
+  ['no cached price', { contextWindow: 1_048_576, tokenPricing: price }],
+  ['window not registered', {}],
+] as const) {
+  test(`five looks at the film are all still there at 60,281 tokens: ${name}`, async (t) => {
+    const fixture = await createLaneFixture(t, [
+      ...Array.from({ length: 5 }, (_, n) => ({ type: 'tool' as const, usage: { input: n === 4 ? 60_181 : 12_000 * (n + 1), output: 100 },
+        calls: [{ id: `look-${n}`, name: 'preview_timeline', arguments: { startFrame: n * 90, endFrame: n * 90 + 90 } }] })),
+      ...Array.from({ length: 4 }, () => ({ type: 'text' as const, text: 'ok' })),
+    ]);
+    const lane = await fixture.openLane({ ...fixture.options, tools: [...fixture.options.tools, ...lookAtFilm],
+      model: { ...fixture.options.model, ...facts } });
+    await lane.execute({ kind: 'prompt', text: '从头看一遍' });
+    await lane.execute({ kind: 'prompt', text: '接着剪' });
+    const last = JSON.stringify(fixture.http.requests.at(-1)!.body);
+    const entries = await readFixtureNativeEntries(fixture.projectDir);
+    t.diagnostic(JSON.stringify({ requests: fixture.http.requests.length, pictures: last.split('data:image/jpeg').length - 1,
+      compactions: entries.filter(entry => entry.type === 'compaction').length }));
+    assert.equal(last.split('data:image/jpeg').length - 1, 5);
+    assert.equal(entries.filter(entry => entry.type === 'compaction').length, 0);
+  });
+}

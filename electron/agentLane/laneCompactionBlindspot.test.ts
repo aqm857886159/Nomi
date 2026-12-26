@@ -42,7 +42,7 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
     const projectDir = makeTempDir('nomi-p0-compact-blindspot-');
     tempDirs.push(projectDir);
     const opened = await openLaneSession({ projectDir, laneName: 'main' });
-    const { faux, models, model } = makeFauxSetup(128_000);
+    const { faux, models, model } = makeFauxSetup(76_384);
     const docSpec = LANE_MODEL_TOOL_CATALOG.find((s) => s.name === 'read_script')!;
     const options: OpenLaneOptions = {
       projectDir,
@@ -59,7 +59,7 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
     };
     try {
       const { session } = opened;
-      // Older turn (large enough to exceed keepRecentTokens=5_000 and be summarized)
+      // Older turn (large enough to exceed keepRecentTokens=7_500 and be summarized)
       await session.appendMessage(makeInput('OLD_SCRIPT_BRIEF '.repeat(2_000)));
       await session.appendMessage({
         ...fauxAssistantMessage([fauxToolCall('read_script', {}, { id: 'c1' })], { stopReason: 'toolUse' }),
@@ -74,8 +74,8 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
         isError: false,
         timestamp: Date.now(),
       });
-      // Recent turn (~5,500 tokens) kept intact after cut
-      await session.appendMessage(makeInput('RECENT_CREATOR_REQUEST '.repeat(1_000)));
+      // Recent turn (~8,000 tokens) kept intact after cut
+      await session.appendMessage(makeInput('RECENT_CREATOR_REQUEST '.repeat(1_400)));
       await session.appendMessage({
         ...fauxAssistantMessage([fauxToolCall('read_script', {}, { id: 'c2' })], { stopReason: 'toolUse' }),
         usage: { input: 62_500, output: 150, cacheRead: 0, cacheWrite: 0, totalTokens: 63_150, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
@@ -94,12 +94,12 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
       expect(edited).toBe(true);
 
       faux.setResponses([fauxAssistantMessage('Compacted cleanly.')]);
-      // Budget 80k -> threshold 60k. Without systemTokens (48k) + nomi.input (~14.5k), fallback collapses far below 60k!
+      // Window 76_384 -> threshold 60k. Without systemTokens (48k) + nomi.input (~16.5k), fallback collapses far below 60k!
       const compacted = await maybeCompactLaneSession({
         session,
         model,
         options,
-        settings: laneCompactionSettings(128_000, 80_000),
+        settings: laneCompactionSettings(76_384),
         streamFn: createLaneStreamFn(models, options, { rewritePayload: false }),
         retry: { enabled: false, maxRetries: 0, baseDelayMs: 0 },
         systemTokens: 48_000,
@@ -226,36 +226,15 @@ describe('Compaction nomi.input + system-prompt blindspot, cut-point, stale inde
       await opened.release();
     }
   });
-
-  it('makes KEEP_RECENT_TOKENS (5_000) reachable at default 80k budget (threshold 60k)', () => {
-    const settings = laneCompactionSettings(128_000, 80_000);
-    expect(settings.keepRecentTokens).toBe(5_000);
-    const smaller = laneCompactionSettings(128_000, 40_000);
-    expect(smaller.keepRecentTokens).toBe(Math.floor(30_000 / 8));
-  });
 });
 
 describe('when to tidy up older conversation', () => {
-  const cachedPrice = { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12 };
-  const line = (window: number, settings: { reserveTokens: number }) => window - settings.reserveTokens;
-
-  it('follows the window when the window is registered and cached reads are cheaper', () => {
-    for (const [window, threshold, keep] of [[1_048_576, 360_000, 20_000], [200_000, 160_000, 20_000], [128_000, 102_400, 20_000], [32_000, 24_000, 6_000]] as const) {
-      const settings = laneCompactionSettings(window, undefined, { contextWindow: window, tokenPricing: cachedPrice });
-      expect([line(window, settings), settings.keepRecentTokens]).toEqual([threshold, keep]);
+  it('waits until the model window is nearly full, whatever the model costs', () => {
+    for (const [window, line, keep] of [
+      [1_048_576, 360_000, 20_000], [272_000, 255_616, 20_000], [128_000, 111_616, 20_000], [64_000, 48_000, 6_000], [32_000, 24_000, 3_000],
+    ] as const) {
+      const settings = laneCompactionSettings(window);
+      expect([window - settings.reserveTokens, settings.keepRecentTokens], `window ${window}`).toEqual([line, keep]);
     }
-  });
-
-  it('keeps the 60k line when every request is billed at full price', () => {
-    const { cacheReadPerMTokUsd: _cache, ...uncached } = cachedPrice;
-    for (const tokenPricing of [uncached, { ...cachedPrice, cacheReadPerMTokUsd: 2.4 }, undefined]) {
-      const settings = laneCompactionSettings(1_048_576, undefined, { contextWindow: 1_048_576, tokenPricing });
-      expect([line(1_048_576, settings), settings.keepRecentTokens]).toEqual([60_000, 5_000]);
-    }
-  });
-
-  it('does not guess a window that is not registered', () => {
-    const settings = laneCompactionSettings(128_000, undefined, { tokenPricing: cachedPrice });
-    expect([line(128_000, settings), settings.keepRecentTokens]).toEqual([60_000, 5_000]);
   });
 });

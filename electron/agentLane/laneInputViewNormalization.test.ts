@@ -24,7 +24,8 @@ afterEach(() => {
 })
 
 const LARGE_TEXT = 'x'.repeat(120_004)
-const CONTEXT_WINDOW = 128_000
+// 76_384 − 16_384 = 60_000：整理线正好落在下面几条算式用的 6 万上。
+const CONTEXT_WINDOW = 76_384
 
 const makeInputMessage = (content: string, timestamp: number): LaneInputMessage => ({
   role: 'nomi.input',

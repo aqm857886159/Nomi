@@ -171,17 +171,14 @@ export function loadLimits() {
   if (cachedLimits) return cachedLimits
   const base = import.meta.url
   const { GENERATION_PHASE_DEADLINE } = tsxRequire('../../../src/workbench/generationCanvas/runner/generationPhaseDeadline.ts', base)
-  const { LANE_CONTEXT_TOKEN_BUDGET, laneCompactionSettings } = tsxRequire('../../../electron/agentLane/laneContextBudget.mts', base)
+  const { laneCompactionSettings } = tsxRequire('../../../electron/agentLane/laneContextBudget.mts', base)
   const { modelContextWindow } = tsxRequire('../../../electron/shared/modelContextWindow.ts', base)
-  const { APIMART_TEXT_MODELS } = tsxRequire('../../../electron/catalog/apimartTexts.ts', base)
-  // 整理线按模型算；越线的那一趟还能多带一截，大小和默认的一样（预算减默认整理线）。窗口没登记的就是预算本身。
+  // 没登记窗口的按 laneModelProvider.mts 的默认 128_000（那份只能走 import，这里同步读不了）；
+  // 越过整理线的那一趟最多再带一份「最近原样留着的」，但装不过窗口。
   const inputLimit = (modelId) => {
-    const contextWindow = modelContextWindow(undefined, modelId)
-    if (!contextWindow) return LANE_CONTEXT_TOKEN_BUDGET
-    const tokenPricing = APIMART_TEXT_MODELS.find((row) => row.modelKey === modelId)?.tokenPricing
-    const line = (settings) => contextWindow - settings.reserveTokens
-    const headroom = LANE_CONTEXT_TOKEN_BUDGET - line(laneCompactionSettings(contextWindow))
-    return line(laneCompactionSettings(contextWindow, undefined, { contextWindow, tokenPricing })) + headroom
+    const contextWindow = modelContextWindow(undefined, modelId) ?? 128_000
+    const { reserveTokens, keepRecentTokens } = laneCompactionSettings(contextWindow)
+    return Math.min(contextWindow, contextWindow - reserveTokens + keepRecentTokens)
   }
   cachedLimits = Object.freeze({
     generationPhaseDeadline: Object.freeze({
@@ -197,7 +194,7 @@ export function loadLimits() {
     }),
     agentInputTokensPerRequest: Object.freeze({
       value: inputLimit,
-      source: 'electron/agentLane/laneContextBudget.mts laneCompactionSettings（按模型的窗口与缓存价）',
+      source: 'electron/agentLane/laneContextBudget.mts laneCompactionSettings（按模型的窗口）',
       why: 'pi 到整理线就整理旧对话，让每一次请求的输入落在它之下。'
         + '一次请求的输入超过它再加一趟的余量 = 压缩没守住（或一次工具结果就把它撑爆），这正是用户看到「一回合几十万 token」的那一族。',
     }),

@@ -9,8 +9,6 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
-import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
-import { previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -174,18 +172,7 @@ async function projectCompactionMessages(
   };
 }
 
-export const LANE_CONTEXT_TOKEN_BUDGET = 80_000;
 const LANE_SUMMARY_MAX_OUTPUT_TOKENS = 5_120;
-const KEEP_RECENT_TOKENS = 5_000;
-const TRIGGER_FRACTION_OF_BUDGET = 0.75;
-// 模型登记了窗口、缓存读又比原价便宜时，旧内容重发几乎不花钱，而整理要停一分钟、断缓存、丢画面，所以按窗口定线：
-// 窗口的八成；封顶 36 万（Claude Code 一百万窗口的模型约 36.7 万整理，code.claude.com/docs/en/model-config）；
-// 最近原样留 2 万（pi 1.10.0 `DEFAULT_COMPACTION_SETTINGS.keepRecentTokens`）。
-const CACHED_WINDOW_TRIGGER_FRACTION = 0.8;
-const CACHED_WINDOW_TRIGGER_CEILING = 360_000;
-const CACHED_WINDOW_KEEP_RECENT_TOKENS = 20_000;
-// 小窗口装不下 2 万原文：留下的不超过整理线的四分之一，否则整理完还是快到线。
-const CACHED_WINDOW_KEEP_RECENT_SHARE = 0.25;
 
 function clampOutputTokenField(target: Record<string, unknown>, key: string, cap: number): void {
   const existing = target[key];
@@ -230,32 +217,15 @@ export function capCompactionStreamFn(
 }
 
 /**
- * 什么时候整理旧对话，换算成 pi 的公开设置，不改模型的窗口事实。
- * 窗口与缓存价都读模型配置（窗口来自 `shared/modelContextWindow.ts`，价目来自模型行）；
- * 缺任何一样，或显式给了 `budget`，仍按预算封顶（默认 6 万处整理、最近留 5 千），因为每一趟都按原价重发。
+ * 什么时候整理旧对话：只看模型的窗口，换算成 pi 的公开设置。窗口快满了才整理，中间那些不去动它。
+ * 留 16,384 给回复、整理完留最近 2 万，都是 pi 1.10.0 的默认（`DEFAULT_COMPACTION_SETTINGS`）；
+ * 百万窗口的模型封顶 36 万，和 Claude Code 同一档（约 36.7 万，code.claude.com/docs/en/model-config）。
  */
-export function laneCompactionSettings(
-  window: number,
-  budget?: number,
-  model?: Pick<NomiModelConfig, 'contextWindow' | 'tokenPricing'>,
-): CompactionSettings {
-  if (budget !== undefined && (!Number.isSafeInteger(budget) || budget <= 0)) throw new Error('Lane context token budget must be a positive integer.');
-  const price = model?.tokenPricing;
-  const cached = price?.cacheReadPerMTokUsd !== undefined && price.cacheReadPerMTokUsd < price.inputPerMTokUsd;
-  const byWindow = budget === undefined && cached && model?.contextWindow !== undefined;
-  const line = byWindow
-    ? Math.min(Math.floor(window * CACHED_WINDOW_TRIGGER_FRACTION), CACHED_WINDOW_TRIGGER_CEILING)
-    : Math.floor((budget ?? LANE_CONTEXT_TOKEN_BUDGET) * TRIGGER_FRACTION_OF_BUDGET);
-  // 小窗口照旧给回复留出空。
-  const threshold = Math.min(line, Math.max(1, window - Math.min(16_384, Math.floor(window / 4))));
-  const settings: CompactionSettings = {
-    enabled: true,
-    reserveTokens: window - threshold,
-    keepRecentTokens: byWindow
-      ? Math.min(CACHED_WINDOW_KEEP_RECENT_TOKENS, Math.floor(threshold * CACHED_WINDOW_KEEP_RECENT_SHARE))
-      : Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 8)),
-  };
-  return settings;
+export function laneCompactionSettings(window: number): CompactionSettings {
+  const reserveTokens = Math.max(Math.min(16_384, Math.floor(window / 4)), window - 360_000);
+  const line = window - reserveTokens;
+  // 系统提示加工具表约 3 万、摘要约 8 千：窗口小就少留，否则整理完马上又到线。
+  return { enabled: true, reserveTokens, keepRecentTokens: line >= 100_000 ? 20_000 : Math.floor(line / 8) };
 }
 
 function stableJson(value: unknown): string {
@@ -285,23 +255,32 @@ export function supersededReadNote(toolName: string): string {
 export interface SupersededReadEdit {
   readonly targetId: string;
   readonly note: string;
-  /** 留在原处的部分：看画面只去图，逐段结论和格子文字还在。 */
-  readonly kept?: ReadonlyArray<{ type: 'text'; text: string }>;
 }
 
-// 协议里整个请求上限最小的是 Gemini 内联图片 20 MB（ai.google.dev/gemini-api/docs/image-understanding），画面过一半才清；
+// 协议里整个请求上限最小的是 Gemini 内联图片 20 MB（ai.google.dev/gemini-api/docs/image-understanding），图过一半才清；
 // 一次清到 6 MB（opencode `session/model-request.ts` 25→15 MiB 的同一比例），不每步挪一张打断缓存。
-export const FILM_PICTURES_HIGH_WATER = 10_000_000;
-export const FILM_PICTURES_LOW_WATER = 6_000_000;
-export const FILM_PICTURE_DROPPED_NOTE = '[Pictures of this earlier look dropped.]';
+const PICTURES_HIGH_WATER = 10_000_000;
+const PICTURES_LOW_WATER = 6_000_000;
+const PICTURE_DROPPED_NOTE = '[You already looked at this picture. It was dropped only to keep the request small; what you concluded from it still holds.]';
 
-/** 本回合从上一段回复收场后的那句话开始；回复进行中插进来的话不算。 */
-function currentTurnStart(branch: ReadonlyArray<{ readonly message?: AgentMessage }>): number {
-  const said = branch.flatMap(({ message }, index) => (message ? [{ message, index }] : []));
-  return said.filter(({ message }, at) => {
-    const before = said[at - 1]?.message;
-    return (message.role === 'user' || isLaneInputMessage(message)) && before?.role === 'assistant' && before.stopReason !== 'toolUse';
-  }).pop()?.index ?? 0;
+/**
+ * 工具结果里的图加起来过线，才从最旧的开始去图、留文字（pi 1.10.0 按固定 1,200 token 估一张图，看不见字节，也不会自己去旧图）。
+ * 每次都从 pi 的投影重新数，不记账；落盘用 pi 的 context_edit，原始转录一字不改。
+ */
+async function dropOldestPictures(session: LaneSession): Promise<boolean> {
+  const looks = session.manager.buildSessionProjection().entries.flatMap(({ sourceEntry, messages: [message] }) => {
+    if (message?.role !== 'toolResult') return [];
+    const size = message.content.reduce((sum, part) => sum + (part.type === 'image' ? part.data.length : 0), 0);
+    return size ? [{ id: sourceEntry.id, size, kept: message.content.filter((part) => part.type === 'text') }] : [];
+  });
+  let total = looks.reduce((sum, look) => sum + look.size, 0);
+  if (total <= PICTURES_HIGH_WATER) return false;
+  for (const look of looks) {
+    if (total <= PICTURES_LOW_WATER) break;
+    await session.appendContextEdit(look.id, { content: [...look.kept, { type: 'text', text: PICTURE_DROPPED_NOTE }] });
+    total -= look.size;
+  }
+  return true;
 }
 
 export function collectSupersededReadEdits(
@@ -324,30 +303,10 @@ export function collectSupersededReadEdits(
     if (entry.type === 'context_edit' && typeof entry.targetId === 'string') editedTargets.add(entry.targetId);
   }
   if (editedTargets.has(latestEntry.id)) return [];
-  // Two revisions of one range can be a before/after pair: key on what came back, not the arguments.
-  if (latestEntry.message.toolName === 'preview_timeline') {
-    const upToLatest = branch.slice(0, branch.indexOf(latestEntry) + 1);
-    const turnStart = currentTurnStart(upToLatest);
-    const looks = upToLatest.flatMap((entry, index) => {
-      const msg = entry.message;
-      if (msg?.role !== 'toolResult' || msg.isError || msg.toolName !== 'preview_timeline' || editedTargets.has(entry.id)) return [];
-      const size = msg.content.reduce((sum, part) => sum + (part.type === 'image' ? part.data.length : 0), 0);
-      if (!size) return [];
-      const meta = previewMetadataSchema.safeParse(msg.details);
-      const key = meta.success ? stableJson([meta.data.projectId, meta.data.revision, meta.data.aspectRatio, meta.data.startFrame, meta.data.endFrame]) : entry.id;
-      return [{ id: entry.id, index, size, key, kept: msg.content.filter(part => part.type === 'text') }];
-    });
-    const newest = new Map(looks.map(look => [look.key, look]));
-    const dropped = new Set(looks.filter(look => newest.get(look.key) !== look));
-    let total = looks.reduce((sum, look) => sum + (dropped.has(look) ? 0 : look.size), 0);
-    for (const look of total > FILM_PICTURES_HIGH_WATER ? looks : []) {
-      if (total <= FILM_PICTURES_LOW_WATER || look.index >= turnStart) break;
-      if (!dropped.has(look)) { dropped.add(look); total -= look.size; }
-    }
-    return [...dropped].map(look => ({ targetId: look.id, note: FILM_PICTURE_DROPPED_NOTE, kept: look.kept }));
-  }
   // Verb assembly ties alwaysAsksUser to the question card in both directions.
-  const snapshots = specs.filter((spec): spec is SnapshotRead => spec.effect === 'read' && spec.nextAction === 'none');
+  // 看片不是读数：改片前后各看一次是对比，两次的结论都留；它的图只归 dropOldestPictures 按体积管。
+  const snapshots = specs.filter((spec): spec is SnapshotRead => spec.effect === 'read' && spec.nextAction === 'none'
+    && spec.name !== 'preview_timeline');
   const byName = new Map(snapshots.map(spec => [spec.name, spec]));
   if (!byName.has(latestEntry.message.toolName)) return [];
   const keyByCall = new Map<string, string>();
@@ -375,7 +334,7 @@ export function collectSupersededReadEdits(
 }
 
 /**
- * 当一条读动词的成功 `toolResult` 落入 `SessionManager` 分支时，将同一语义资源的更早成功读取结果
+ * 每条 `toolResult` 落入 `SessionManager` 分支时：先看图有没有过线，再将同一语义资源的更早成功读取结果
  * 通过原生 `SessionManager.appendContextEdit` 标记为简短引用说明：
  *   - 原始转录（`getEntries` / `getBranch`）一字不改，UI 历史与轨迹仍见完整原文；
  *   - 模型投影（`buildSessionProjection` / `buildSessionContext`）与压缩预估（`estimateProjectedContextTokens`）原生生效。
@@ -385,11 +344,12 @@ export async function recordSupersededReadEdits(
   specs: readonly ModelFacingToolSpec[],
   latestToolResultEntryId: string,
 ): Promise<boolean> {
+  const dropped = await dropOldestPictures(session);
   const edits = collectSupersededReadEdits(session.activeTranscript(), specs, latestToolResultEntryId);
   for (const edit of edits) {
-    await session.appendContextEdit(edit.targetId, { content: [...(edit.kept ?? []), { type: 'text', text: edit.note }] });
+    await session.appendContextEdit(edit.targetId, { content: [{ type: 'text', text: edit.note }] });
   }
-  return edits.length > 0;
+  return dropped || edits.length > 0;
 }
 
 const CREATOR_UTTERANCE_MAX_CHARS = 600;
