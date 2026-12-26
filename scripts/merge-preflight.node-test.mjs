@@ -23,8 +23,8 @@ import {
   renderReport,
   resolveJudgementStage,
 } from './pr-body-criteria.mjs'
-import { checkProtectedScope, extractSameRepoCommentBody, extractSection, main as preflightMain, readReportRef, repoSlugOfOrigin, sameRepoCommentEndpoint } from './merge-preflight.mjs'
-import { APPROVAL_ENV, selfWrittenLocApprovalSubject } from './lib/coordApprovals.mjs'
+import { checkProtectedScope, extractSameRepoCommentBody, extractSection, main as preflightMain, selfWrittenCapacityCheckVerdict, readReportRef, repoSlugOfOrigin, sameRepoCommentEndpoint } from './merge-preflight.mjs'
+import { APPROVAL_ENV, localApprovals, selfWrittenLocApprovalSubject } from './lib/coordApprovals.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -342,7 +342,7 @@ function copyEmptyPair(dir) {
 }
 
 // 一次 fast-import 把两份真实提交直接写进临时远端。按 UTF-8 字节计长，二进制、换行和中文路径都不经过工作区转换。
-function fixtureCommit(ref, mark, files) {
+function fixtureCommit(ref, mark, files, modes = {}) {
   const message = mark === 1 ? 'base\n' : 'pr\n'
   const lines = [`commit ${ref}`, `mark :${mark}`, 'committer t <t@t> 1700000000 +0000', `data ${Buffer.byteLength(message)}`, message]
   if (mark === 2) lines.push('from :1')
@@ -353,13 +353,25 @@ function fixtureCommit(ref, mark, files) {
       continue
     }
     const text = typeof value === 'string' ? value : `${JSON.stringify(value, null, 2)}\n`
-    lines.push(`M 100644 inline ${name}`, `data ${Buffer.byteLength(text)}`, text)
+    lines.push(`M ${modes[file] ?? '100644'} inline ${name}`, `data ${Buffer.byteLength(text)}`, text)
   }
   return [...lines, '', `get-mark :${mark}`].join('\n')
 }
 
+const SINGLE = 'docs/engineering/self-written.json'
+const LIMIT = 'scripts/self-written-loc-baseline.json'
+const SAMPLE = {
+  _comment: ['A 对照样例'], enforceFrom: '2026-01-01', genericZones: [],
+  domainRoots: [{ path: 'src/shot.ts', reason: '只表达本产品镜头的领域规则' }],
+  entries: [{
+    id: 'sample-glue', capability: '镜头接线', status: 'justified', paths: ['src/glue.ts'],
+    alternativesChecked: [{ name: 'Git', source: 'https://git-scm.com/docs/git-cat-file' }],
+    whyNotIntegrated: '本产品镜头归属需要领域判定', revisitWhen: '出现等价领域实现',
+  }],
+}
+
 /** base / head：{ 路径: 文本 | 对象（写成 JSON） | null（在 head 里删掉） }。 */
-function prRepo(t, { base = {}, head = {}, amendTree } = {}) {
+function prRepo(t, { base = {}, head = {}, amendTree, modes } = {}) {
   const dir = makeTempDir('merge-preflight-')
   t.after(() => cleanupTestTemp(dir))
   const origin = path.join(dir, 'origin.git')
@@ -368,8 +380,12 @@ function prRepo(t, { base = {}, head = {}, amendTree } = {}) {
   const pull = `refs/pull/${PR}/head`
   copyEmptyPair(dir)
   const input = [
-    fixtureCommit(main, 1, { 'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [], ...base }),
-    fixtureCommit(pull, 2, head),
+    fixtureCommit(main, 1, {
+      'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [],
+      'src/shot.ts': 'shot\n', 'src/glue.ts': 'a\nb\n',
+      [SINGLE]: SAMPLE, [LIMIT]: { maxLoc: 3, increases: [] }, ...base,
+    }),
+    fixtureCommit(pull, 2, head, modes),
     'done\n',
   ].join('\n')
   const [baseSha, stagedHead] = runGit(origin, ['fast-import', '--quiet', '--done'], input).trim().split('\n')
@@ -985,15 +1001,12 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
 })
 
 test('合并前扫描检查合并后自写源码容量：base 之后收紧上限且合并树超限必拦（#2181+#2182 旧案），未超限放行（正例）', (t) => {
-  const registry = {
-    enforceFrom: '2026-01-01',
-    domainRoots: [],
-    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
-  }
+  const registry = SAMPLE
   const baseline = 'scripts/self-written-loc-baseline.json'
   const repo = prRepo(t, {
     base: {
       'docs/engineering/self-written.json': registry,
+      [baseline]: null,
       'src/glue.ts': 'a\nb\n',
     },
     head: {
@@ -1026,11 +1039,7 @@ test('合并前扫描检查合并后自写源码容量：base 之后收紧上限
 })
 
 test('合并前扫描检查合并后自写源码容量：PR 自行调大 maxLoc 必拦', (t) => {
-  const registry = {
-    enforceFrom: '2026-01-01',
-    domainRoots: [],
-    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
-  }
+  const registry = SAMPLE
   const baseline = 'scripts/self-written-loc-baseline.json'
   const repo = prRepo(t, {
     base: {
@@ -1050,11 +1059,7 @@ test('合并前扫描检查合并后自写源码容量：PR 自行调大 maxLoc 
 })
 
 test('合并前扫描检查合并后自写源码容量：台账 + 协调确认记录（self-written-loc-increase）全部 5 种情形', (t) => {
-  const registry = {
-    enforceFrom: '2026-01-01',
-    domainRoots: [],
-    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
-  }
+  const registry = SAMPLE
   const baseline = 'scripts/self-written-loc-baseline.json'
   const prBody = `${FULL_CARD}\n\n## 碰到的规则与门岗\n- ${baseline}`
   const ledgerEntry = (lines) => ({
@@ -1121,4 +1126,225 @@ test('合并前扫描检查合并后自写源码容量：台账 + 协调确认�
   }), { body: prBody })
   assert.equal(r5.code, 0, r5.out)
   assert.match(r5.out, /^结论：✅/m)
+})
+
+const DIR = 'docs/engineering/self-written'
+const ROOTS = DIR + '/roots.src.json'
+const ENTRY = DIR + '/entry.sample-glue.json'
+const META = DIR + '/_meta.json'
+const MOVE = {
+  [SINGLE]: null,
+  [META]: { _comment: ['A 对照样例'], enforceFrom: '2026-01-01', genericZones: [], schemaVersion: 1 },
+  [ROOTS]: SAMPLE.domainRoots,
+  [ENTRY]: SAMPLE.entries[0],
+}
+
+function capacity(repo, git = args => runGit(repo.origin, args), approvals) {
+  return selfWrittenCapacityCheckVerdict({
+    git, root: repo.origin, baseSha: repo.baseSha, forkSha: repo.baseSha, approvals,
+    headSha: repo.headSha, today: '2026-12-26',
+  })
+}
+
+test('A2 无唯一共同祖先或合并不成立时拒绝', (t) => {
+  const repo = prRepo(t, { head: { 'README.md': 'valid' } })
+  for (const answer of ['', repo.baseSha + '\n' + repo.headSha]) {
+    const result = runPreflight(repo, {
+      body: FULL_CARD, git: args => args[0] === 'merge-base' ? answer : repo.git(args),
+    })
+    assert.equal(result.code, 1)
+    assert.match(result.out, /唯一.*共同祖先/)
+  }
+  const invalid = capacity(repo, args => args[0] === 'merge-tree' ? repo.headSha : runGit(repo.origin, args))
+  assert.equal(invalid.ok, false)
+  assert.match(invalid.line, /tree 对象/)
+  const conflict = capacity(repo, args => {
+    if (args[0] === 'merge-tree') throw Object.assign(new Error('模拟冲突'), { stdout: repo.headSha })
+    return runGit(repo.origin, args)
+  })
+  assert.equal(conflict.ok, false)
+  assert.match(conflict.line, /合并冲突/)
+})
+
+test('A3 现代 M/T 各自缺表和坏表都拒绝，普通登记修改仍可合', (t) => {
+  for (const [base, head, why] of [
+    [{ [LIMIT]: null }, {}, /M.*缺少.*baseline/],
+    [{ [LIMIT]: null }, { [LIMIT]: { maxLoc: 3 } }, /M.*缺少.*baseline/],
+    [{ [SINGLE]: null }, { [SINGLE]: SAMPLE }, /M.*缺少.*self-written/],
+    [{}, { [SINGLE]: null }, /T.*缺少.*self-written/],
+    [{ [SINGLE]: '{' }, { [SINGLE]: SAMPLE }, /M.*JSON/],
+    [{}, { [SINGLE]: { ...SAMPLE, domainRoots: [] } }, /T.*domainRoots/],
+    [{}, { [LIMIT]: '{' }, /T.*baseline.*JSON/],
+    [{}, { [SINGLE]: { ...SAMPLE, entries: [...SAMPLE.entries, SAMPLE.entries[0]] } }, /重复.*sample-glue/],
+    [MOVE, { [SINGLE]: SAMPLE }, /M.*单体/],
+  ]) {
+    const verdict = capacity(prRepo(t, { base, head }))
+    assert.equal(verdict.ok, false, verdict.line)
+    assert.match(verdict.line, why)
+  }
+  const ok = capacity(prRepo(t, { head: { [SINGLE]: { ...SAMPLE, _comment: ['普通修订'] } } }))
+  assert.equal(ok.ok, true, ok.line)
+  assert.equal(ok.loc, 2)
+})
+
+test('A4 真实 Git 树中的切换要求同基线、同上限、同生产树和唯一来源', (t) => {
+  for (const [extra, why] of [
+    [{ [SINGLE]: SAMPLE }, /双存/],
+    [{ [META]: null }, /_meta/],
+    [{ [LIMIT]: '{"maxLoc":3,"increases":[]}\n' }, /上限.*blob/],
+    [{ 'src/other.ts': 'new' }, /生产树.*src/],
+    [{ [ENTRY]: null }, /缺.*sample-glue/],
+    [{ [ENTRY]: { ...MOVE[ENTRY], capability: '改变' } }, /改.*sample-glue/],
+    [{ [DIR + '/entry.other.json']: { ...MOVE[ENTRY], id: 'other' } }, /多.*other/],
+    [{ [ENTRY]: null, [DIR + '/entry.other.json']: { ...MOVE[ENTRY], id: 'other' } }, /缺.*sample-glue.*多.*other/],
+    [{ [DIR + '/nested/a.json']: {} }, /子目录/],
+  ]) {
+    const result = capacity(prRepo(t, { head: { ...MOVE, ...extra } }))
+    assert.equal(result.ok, false, Object.keys(extra).join(',') + ' 预期 ' + why + '：' + result.line)
+    assert.match(result.line, why)
+  }
+  const repo = prRepo(t, { head: MOVE })
+  const work = repo.checkoutBase()
+  fs.writeFileSync(path.join(work, 'README.md'), 'main advanced')
+  runGit(work, ['commit', '-qam', 'advance'])
+  runGit(repo.origin, ['fetch', '-q', work, 'HEAD:refs/heads/main'])
+  const result = runPreflight(repo, { body: FULL_CARD + '\n## 碰到的规则与门岗\n- ' + SINGLE + ' 删除：等价搬迁' })
+  assert.equal(result.code, 1)
+  assert.match(result.out, /F=M/)
+})
+
+test('A4 只有 mode 改变也不能随目录切换', (t) => {
+  for (const [file, content, why] of [
+    ['src/glue.ts', 'a\nb\n', /生产树.*mode/],
+    [LIMIT, { maxLoc: 3, increases: [] }, /上限.*mode/],
+  ]) {
+    const verdict = capacity(prRepo(t, { head: { ...MOVE, [file]: content }, modes: { [file]: '100755' } }))
+    assert.equal(verdict.ok, false)
+    assert.match(verdict.line, why)
+  }
+})
+
+test('A5 同一源码两个 ID 仍只量一次，首尾空行和中文原样保留', (t) => {
+  const entries = [...SAMPLE.entries, { ...SAMPLE.entries[0], id: 'second' }]
+  for (const [value, lines] of [['\n中文\n\n', 3], ['中文', 1]]) {
+    const result = capacity(prRepo(t, { head: { [SINGLE]: { ...SAMPLE, entries }, 'src/glue.ts': value } }))
+    assert.equal(result.ok, true, result.line)
+    assert.equal(result.loc, lines)
+    assert.match(result.line, /1 个文件/)
+  }
+})
+
+test('A7 审批核实增量、原主题、编号与只追加历史', (t) => {
+  const base = { maxLoc: 3, increases: [] }
+  const raise = lines => ({
+    maxLoc: base.maxLoc + lines,
+    increases: [{ id: 'growth', capability: '接线', lines,
+      alternativesChecked: [{ name: 'Git', source: 'https://git-scm.com/' }], whyNotIntegrated: '领域约束' }],
+  })
+  const records = (lines, pr = 99) => localApprovals({
+    pr: 99, env: { [APPROVAL_ENV]: 'fake' },
+    readFile: () => JSON.stringify({ pr, kind: 'self-written-loc-increase', name: LIMIT,
+      sha256: selfWrittenLocApprovalSubject(base, raise(lines)).fingerprint }),
+  })
+  const growth = (lines, loc) => prRepo(t, { head: { [LIMIT]: raise(lines), 'src/glue.ts': 'x\n'.repeat(loc) } })
+  const small = capacity(growth(2, 5), undefined, records(2))
+  assert.equal(small.ok, true, small.line)
+  assert.match(small.line, /实测 \+3 行/)
+  const padded = capacity(growth(40, 41), undefined, records(40))
+  assert.equal(padded.ok, false)
+  assert.match(padded.line, /申报新增 40 行.*实际测量增量 39 行/)
+  const enough = growth(40, 42)
+  for (const approval of [records(36), records(40, 98), null]) {
+    const verdict = capacity(enough, undefined, approval)
+    assert.equal(verdict.ok, false)
+    assert.match(verdict.line, /缺少协调确认/)
+  }
+  for (const pr of [99, null]) {
+    const verdict = capacity(enough, undefined, records(40, pr))
+    assert.equal(verdict.ok, true, verdict.line)
+  }
+  for (const [limit, why] of [[base, /删除了历史/], [raise(3), /改写了历史/]]) {
+    const verdict = capacity(prRepo(t, { base: { [LIMIT]: raise(2) }, head: { [LIMIT]: limit } }))
+    assert.equal(verdict.ok, false)
+    assert.match(verdict.line, why)
+  }
+})
+
+test('A4 外层重排可过，嵌套数组换序与未知字段丢失均拒绝', (t) => {
+  const one = { ...SAMPLE.entries[0], paths: ['src/glue.ts', 'src/shot.ts'], detail: { keep: true } }
+  const other = { ...one, id: 'another' }
+  const base = { [SINGLE]: { ...SAMPLE, entries: [one, other] } }
+  for (const [entry, ok] of [
+    [one, true],
+    [{ ...one, paths: one.paths.toReversed() }, false],
+    [{ ...one, detail: undefined }, false],
+  ]) {
+    const head = { ...MOVE, [ENTRY]: entry, [DIR + '/entry.another.json']: other }
+    const result = capacity(prRepo(t, { base, head }))
+    assert.equal(result.ok, ok, result.line)
+    if (!ok) assert.match(result.line, /改 sample-glue/)
+    else assert.equal(result.loc, 2)
+  }
+})
+
+test('A4 真实 Git 树中并列 Self-Written 与 self-written，检出前拒绝别名', (t) => {
+  // Windows 的 fast-import 可折叠只差大小写的同级目录。直接写树并在判定前核对两个名字。
+  const repo = prRepo(t, {
+    head: MOVE,
+    amendTree(origin, head) {
+      const entries = ref => runGit(origin, ['ls-tree', '-z', ref]).split('\0').filter(Boolean)
+      const write = lines => runGit(origin, ['mktree', '-z'], lines.join('\0') + '\0').trim()
+      const engineering = entries(head + ':docs/engineering')
+      const item = engineering.find(line => line.endsWith('\tself-written'))
+      const tree = write([...engineering, item.replace('\tself-written', '\tSelf-Written')])
+      const docs = write(['040000 tree ' + tree + '\tengineering'])
+      return write([...entries(head).filter(line => !line.endsWith('\tdocs')), '040000 tree ' + docs + '\tdocs'])
+    },
+  })
+  const names = runGit(repo.origin, ['ls-tree', '-z', '--name-only', repo.headSha + ':docs/engineering']).split('\0')
+  assert.ok(names.includes('Self-Written') && names.includes('self-written'))
+  const result = capacity(repo)
+  assert.equal(result.ok, false, result.line)
+  assert.match(result.line, /别名/)
+})
+
+test('复核 A 上限只接受一次解码后的对象，拒绝顶层字符串和重键', (t) => {
+  const outcomes = [
+    JSON.stringify('{"maxLoc":3}'),
+    JSON.stringify('{"maxLoc":9,"maxLoc":3}'),
+    '{"maxLoc":9,"\\u006daxLoc":3}',
+    '{"maxLoc":3,"increases":[]}',
+  ].map(raw => capacity(prRepo(t, { head: { [LIMIT]: raw } })))
+  assert.deepEqual(outcomes.map(result => result.ok), [false, false, false, true], outcomes.map(r => r.line).join('\n'))
+  for (const result of outcomes.slice(0, 2)) assert.match(result.line, /T@.*self-written-loc-baseline.*容量基线必须是 JSON 对象/)
+  assert.match(outcomes[2].line, /T@.*重复成员 maxLoc/)
+  assert.equal(outcomes[3].loc, 2)
+  assert.equal(outcomes[3].maxLoc, 3)
+})
+
+test('复核 A 仅切换时禁止并列 Src 或 Electron 生产根别名', (t) => {
+  const verdicts = []
+  for (const alias of ['Src', 'Electron']) {
+    const canonical = alias.toLowerCase()
+    const repo = prRepo(t, {
+      base: { 'electron/glue.ts': 'original\n' },
+      head: MOVE,
+      amendTree(origin, head) {
+        const write = (args, input) => runGit(origin, args, input).trim()
+        const tree = rows => write(['mktree', '-z'], rows.join('\0') + '\0')
+        const blob = write(['hash-object', '-w', '--stdin'], 'other content\n')
+        const extra = tree(['100644 blob ' + blob + '\tglue.ts'])
+        const rows = runGit(origin, ['ls-tree', '-z', head]).split('\0').filter(Boolean)
+        return tree([...rows, '040000 tree ' + extra + '\t' + alias])
+      },
+    })
+    const names = runGit(repo.origin, ['ls-tree', '-z', '--name-only', repo.headSha]).split('\0')
+    assert.ok(names.includes(canonical) && names.includes(alias))
+    assert.equal(runGit(repo.origin, ['rev-parse', repo.baseSha + ':' + canonical]), runGit(repo.origin, ['rev-parse', repo.headSha + ':' + canonical]))
+    assert.equal(runGit(repo.origin, ['show', repo.headSha + ':' + alias + '/glue.ts']), 'other content\n')
+    verdicts.push(capacity(repo))
+  }
+  assert.deepEqual(verdicts.map(result => result.ok), [false, false], verdicts.map(r => r.line).join('\n'))
+  assert.match(verdicts[0].line, /生产根.*Src.*别名/)
+  assert.match(verdicts[1].line, /生产根.*Electron.*别名/)
 })

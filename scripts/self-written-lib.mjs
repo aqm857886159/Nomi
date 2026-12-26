@@ -16,6 +16,10 @@
 //
 // 判据住在 lib 里，是为了能被 node-test 喂假仓库（R17：先证明它会咬人）。
 
+import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+
+import { META_FILE, assemble, formatEntryJson } from './lib/entryDirectory.mjs'
 import { countTextLines } from './lib/gitPaths.mjs'
 
 /** 登记表在仓库里的位置（门岗、prior-art、周期审计三处共用，不各抄一份路径）。 */
@@ -110,7 +114,7 @@ export function pathMatches(pattern, path) {
     return file === p
   }
   // glob：`**` 跨目录、`*` 不跨目录、`[A-Z]` 字符类；以 / 结尾 = 该目录整棵子树
-  const body = p.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')
+  const body = p.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replaceAll('\u0000', '.*')
   const tail = p.endsWith('/') ? '.*' : ''
   return new RegExp(`^${body}${tail}$`).test(file)
 }
@@ -132,18 +136,28 @@ export function hasSource(text) {
 
 /** 统计指定 git 提交/树对象中「登记的非领域生产源码」文件数与物理行数（check-self-written / merge-preflight / coord-approve 共用）。 */
 export function measureTreeSelfWrittenLoc({ git, ref, registry }) {
-  const { registered, inDomain } = selfWrittenScope(registry)
-  const files = git(['ls-tree', '-r', '-z', ref, '--', 'src', 'electron'])
-    .split('\0')
-    .filter(Boolean)
-    .map((entry) => {
+  const rows = git(['ls-tree', '-r', '-z', ref, '--', 'src', 'electron'])
+    .split('\0').filter(Boolean).map(entry => {
       const tab = entry.indexOf('\t')
-      const meta = entry.slice(0, tab).split(' ')
-      return { type: meta[1], oid: meta[2], file: entry.slice(tab + 1) }
+      const [, type, oid] = entry.slice(0, tab).split(' ')
+      return [entry.slice(tab + 1), { type, oid }]
     })
-    .filter((item) => item.type === 'blob' && isProductionCode(item.file) && registered(item.file) && !inDomain(item.file))
-  const loc = files.reduce((sum, item) => sum + countTextLines(git(['cat-file', 'blob', item.oid])), 0)
-  return { files: files.length, loc }
+  const paths = countedPaths(rows, registry)
+  const objects = new Map(rows)
+  const loc = paths.reduce((sum, file) => sum + countTextLines(git(['cat-file', 'blob', objects.get(file).oid])), 0)
+  return { files: paths.length, loc }
+}
+
+function countedPaths(rows, registry) {
+  const { registered, inDomain } = selfWrittenScope(registry)
+  return Array.from(rows, ([file, row]) =>
+    row.type === 'blob' && isProductionCode(file) && registered(file) && !inDomain(file) ? file : null).filter(Boolean)
+}
+
+export function measureRegistration(tree, registry) {
+  const paths = countedPaths(tree.rows, registry)
+  const lines = Array.from(tree.read(paths), ([file, text]) => [file, countTextLines(text)])
+  return { lines, files: lines.length, loc: lines.reduce((sum, [, n]) => sum + n, 0) }
 }
 
 // 目录前缀和跨目录 glob 只供 genericZones、exclude、entries 等使用。
@@ -402,4 +416,174 @@ export function staticPrefixOf(pattern) {
   if (wildcard === -1) return value.replace(/\/$/, '')
   const prefix = value.slice(0, wildcard)
   return prefix.endsWith('/') ? prefix.replace(/\/$/, '') : prefix.slice(0, Math.max(0, prefix.lastIndexOf('/')))
+}
+
+// 合并预检只准当前单体和一次等价切换。目录只读自锁定的 Git 对象。
+const DIR = SELF_WRITTEN_FILE.slice(0, -5)
+const topKeys = ['_comment', 'enforceFrom', 'genericZones', 'domainRoots', 'entries']
+const by = field => (a, b) => a[field] < b[field] ? -1 : a[field] > b[field] ? 1 : 0
+
+// JSON.parse 会覆盖同名成员。按对象作用域检查原文中的键，转义名也按解码后的值比较。
+export function parseRegistrationJson(label, text) {
+  try {
+    const scopes = []
+    for (const [token] of text.matchAll(/"(?:\\.|[^"\\])*"\s*:?|[{}]/g)) {
+      if (token === '{') scopes.push(new Set())
+      else if (token === '}') scopes.pop()
+      else if (token.endsWith(':')) {
+        const key = JSON.parse(token.slice(0, -1))
+        const keys = scopes.at(-1)
+        if (keys?.has(key)) throw new Error(`重复成员 ${key}`)
+        keys?.add(key)
+      }
+    }
+    return JSON.parse(text)
+  } catch (error) {
+    throw new Error(`${label} JSON 无效：${error.message}`, { cause: error })
+  }
+}
+
+function checkFields(label, object, expected) {
+  if (!object || typeof object !== 'object' || Array.isArray(object)) throw new Error(`${label} 必须是对象`)
+  const keys = Object.keys(object)
+  const diff = [...expected.filter(k => !keys.includes(k)), ...keys.filter(k => !expected.includes(k))]
+  if (diff.length) throw new Error(`${label} 字段不符：${diff.join('、')}`)
+}
+
+function checkIdentities(items, section, field) {
+  if (!Array.isArray(items)) throw new Error(`${section} 必须是数组`)
+  const seen = new Set()
+  for (const item of items) {
+    const key = item?.[field]
+    if (typeof key !== 'string' || !key.trim()) throw new Error(`${section} 缺 ${field}`)
+    const normalized = section === 'domainRoots' ? key.replaceAll('\\', '/') : key
+    if (seen.has(normalized)) throw new Error(`${section} 重复 ${key}`)
+    seen.add(normalized)
+  }
+}
+
+function rootGroup(root, groups) {
+  const value = root?.path?.replaceAll('\\', '/') ?? ''
+  if (value.split('/').some(part => !part || part === '..' || part === '.')) throw new Error(`领域路径非法：${value}`)
+  const parts = path.posix.dirname(value).split('/').slice(0, 3)
+  if (parts.some(part => !/^[a-zA-Z0-9_-]+$/.test(part))) throw new Error(`无法编码领域路径：${value}`)
+  const original = parts.join('.')
+  const group = original.toLowerCase()
+  if (groups.has(group) && groups.get(group) !== original) throw new Error(`领域组大小写碰撞：${original} 与 ${groups.get(group)}`)
+  groups.set(group, original)
+  return `roots.${group}.json`
+}
+
+function assembleRegistration(tree) {
+  const names = []
+  for (const [file, row] of tree.rows) {
+    if (!file.startsWith(DIR + '/')) continue
+    const name = file.slice(DIR.length + 1)
+    if (name.includes('/') || row.type === 'tree') throw new Error(`不允许子目录 ${file}`)
+    if (row.type !== 'blob' || !['100644', '100755'].includes(row.mode)) throw new Error(`${file} 必须是普通文件`)
+    if (name !== META_FILE && !/^(entry|roots)\..+\.json$/.test(name)) throw new Error(`未知分片 ${file}`)
+    names.push(name)
+  }
+  const texts = tree.read(names.map(name => DIR + '/' + name))
+  const { meta, entries: parts } = assemble(DIR, names, name => texts.get(DIR + '/' + name), (label, text) => {
+    const value = parseRegistrationJson(label, text)
+    if (formatEntryJson(value) !== text) throw new Error(`${label} 请使用 formatEntryJson`)
+    return value
+  })
+  checkFields(META_FILE, meta, [...topKeys.slice(0, 3), 'schemaVersion'])
+  if (meta.schemaVersion !== 1) throw new Error('_meta.json 的 schemaVersion 必须是 1')
+  const entries = []
+  const domainRoots = []
+  const groups = new Map()
+  for (const { name, value } of parts) {
+    if (name.startsWith('entry.')) {
+      if (typeof value?.id !== 'string' || !/^[a-z0-9-]+$/.test(value.id)) throw new Error(`${name} id 非法`)
+      const expected = `entry.${value.id}.json`
+      if (name !== expected) throw new Error(`${name} 应为 ${expected}`)
+      entries.push(value)
+    } else {
+      if (!Array.isArray(value) || !value.length) throw new Error(`${name} 不能是空组`)
+      for (const root of value) {
+        const expected = rootGroup(root, groups)
+        if (name !== expected) throw new Error(`${name} 中 ${root.path} 应放在 ${expected}`)
+        domainRoots.push(root)
+      }
+    }
+  }
+  return {
+    _comment: meta._comment, enforceFrom: meta.enforceFrom, genericZones: meta.genericZones,
+    entries: entries.sort(by('id')), domainRoots: domainRoots.sort(by('path')),
+  }
+}
+
+export function registrationShape({ rows }) {
+  const reserved = ['docs', 'docs/engineering', DIR, SELF_WRITTEN_FILE, 'scripts', SELF_WRITTEN_LOC_FILE]
+  for (const file of rows.keys()) {
+    const original = reserved.find(key => key === file.toLowerCase())
+    if (original && file !== original) throw new Error(`${file} 是 ${original} 的大小写别名`)
+  }
+  if (rows.has(DIR) && rows.has(SELF_WRITTEN_FILE)) throw new Error(`${DIR} 与 ${SELF_WRITTEN_FILE} 双存`)
+  if (rows.has(DIR) && rows.get(DIR).type !== 'tree') throw new Error(`${DIR} 必须是目录`)
+  return rows.has(DIR) ? 'directory' : 'single'
+}
+
+export function decodeSelfWrittenTree(tree) {
+  const label = registrationShape(tree) === 'directory' ? DIR : SELF_WRITTEN_FILE
+  if (!tree.rows.has(label)) throw new Error(`缺少 ${label}`)
+  const registry = label === DIR ? assembleRegistration(tree)
+    : parseRegistrationJson(label, tree.read([label]).get(label))
+  checkFields(label, registry, topKeys)
+  if (!Array.isArray(registry._comment)) throw new Error(`${label} 缺 _comment 数组`)
+  checkIdentities(registry.entries, 'entries', 'id')
+  checkIdentities(registry.domainRoots, 'domainRoots', 'path')
+  checkIdentities(registry.genericZones, 'genericZones', 'path')
+  for (const entry of registry.entries) {
+    if (!Array.isArray(entry.paths) || !entry.paths.every(p => typeof p === 'string' && p.trim())) throw new Error(`${entry.id} paths 非法`)
+  }
+  const { errors } = validateRegistry(registry, {
+    exists: pattern => tree.rows.has(staticPrefixOf(pattern)),
+    isDirectory: file => tree.rows.get(file)?.type === 'tree',
+  })
+  if (errors.length) throw new Error(`${label}：${errors.join('；')}`)
+  return registry
+}
+
+function differences(before, after, field) {
+  const index = items => new Map(items.map(item => [item[field], item]))
+  const a = index(before)
+  const b = index(after)
+  return [
+    ...[...a.keys()].filter(key => !b.has(key)).map(key => `缺 ${key}`),
+    ...[...b.keys()].filter(key => !a.has(key)).map(key => `多 ${key}`),
+    ...[...a.keys()].filter(key => b.has(key) && !isDeepStrictEqual(a.get(key), b.get(key))).map(key => `改 ${key}`),
+  ]
+}
+
+export function verifyRegistrationMove(before, after, today) {
+  const a = before.registry
+  const b = after.registry
+  const changes = [
+    ...differences(a.entries, b.entries, 'id'),
+    ...differences(a.domainRoots, b.domainRoots, 'path'),
+    ...differences(a.genericZones, b.genericZones, 'path'),
+    ...topKeys.slice(0, 3).filter(key => !isDeepStrictEqual(a[key], b[key])).map(key => `改 ${key}`),
+  ]
+  if (changes.length) throw new Error(`登记不等：${changes.join('、')}`)
+  const original = before.tree.rows
+  const moved = after.tree.rows
+  if (!isDeepStrictEqual(original.get(SELF_WRITTEN_LOC_FILE), moved.get(SELF_WRITTEN_LOC_FILE))) {
+    throw new Error(`上限 ${SELF_WRITTEN_LOC_FILE} blob 或 mode 改变`)
+  }
+  // 目录 OID 覆盖所有后代，同时列出具体路径以便修正纯改名和 chmod。
+  for (const file of new Set([...original.keys(), ...moved.keys()])) {
+    if (/^(src|electron)$/i.test(file) && file !== file.toLowerCase()) {
+      throw new Error(`生产根 ${file} 是 ${file.toLowerCase()} 的大小写别名`)
+    }
+    if (/^(src|electron)(\/|$)/.test(file) && !isDeepStrictEqual(original.get(file), moved.get(file))) {
+      throw new Error(`生产树 ${file} 的 mode、类型或 OID 改变`)
+    }
+  }
+  if (!isDeepStrictEqual(before.measurement, after.measurement)) throw new Error('生产归属或物理行数改变')
+  const review = reg => dueForReview(reg, today).sort(by('id'))
+  if (!isDeepStrictEqual(review(a), review(b)) || registryChanges(a, b).changed) throw new Error('复查或 H8 登记差异改变')
 }

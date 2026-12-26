@@ -10,14 +10,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { collectRelativeDeps } from '../evals/t-text/scriptClosure.mjs'
 import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
-import { PreflightDataError, runPreflight } from './merge-preflight.mjs'
+import { PreflightDataError, repoSlugOfOrigin, runPreflight } from './merge-preflight.mjs'
 import { ROUTING_FILE } from './pr-judgement-lib.mjs'
 
 export { verifyChecksGreen }
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const SHA_RE = /^[0-9a-f]{40,64}$/
-const PR_VIEW_FIELDS = 'headRefOid,state,isDraft,mergeStateStatus,statusCheckRollup'
+const SHA_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+const PR_VIEW_FIELDS = 'headRefOid,baseRefName,state,isDraft,mergeStateStatus,statusCheckRollup'
 
 export const DEFAULT_GUARD_ENTRIES = Object.freeze(['scripts/merge-preflight.mjs', 'scripts/merge-pr.mjs'])
 export const DEFAULT_GUARD_DATA = Object.freeze([
@@ -67,29 +67,29 @@ export function checkCheckoutFresh({
   }
   const files = [...new Set([...missingEntries, ...closureFiles, ...dataFiles.map(toPosix)])].sort()
   const drifted = []
-  for (const rel of files) {
-    const abs = path.resolve(root, rel)
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-      drifted.push(`${rel}（本机缺失）`)
-      continue
+  let version
+  try {
+    version = SHA_RE.test(ref) ? ref : git(['rev-parse', '--verify', `${ref}^{commit}`]).trim()
+    if (!SHA_RE.test(version)) throw new Error('无效闭包基线')
+    const available = files.filter(rel => {
+      if (fs.lstatSync(path.resolve(root, rel), { throwIfNoEntry: false })?.isFile()) return true
+      drifted.push(`${rel}（本机缺失或非普通文件）`)
+      return false
+    })
+    if (available.length) {
+      const expected = new Map()
+      for (const line of git(['ls-tree', '-z', version, '--', ...available]).split('\0').filter(Boolean)) {
+        const match = /^100(?:644|755) blob ([a-f0-9]+)\t(.+)$/s.exec(line)
+        if (match) expected.set(match[2], match[1])
+      }
+      const actual = git(['hash-object', '--', ...available]).trim().split('\n')
+      if (actual.length !== available.length) throw new Error('本机闭包哈希数不符')
+      available.forEach((rel, index) => {
+        if (!SHA_RE.test(actual[index]) || expected.get(rel) !== actual[index]) drifted.push(`${rel}（与 ${version} 不一致）`)
+      })
     }
-    let expectedOid
-    try {
-      expectedOid = git(['rev-parse', '--verify', `${ref}:${rel}`]).trim()
-    } catch {
-      drifted.push(`${rel}（${ref} 上不存在）`)
-      continue
-    }
-    let actualOid
-    try {
-      actualOid = git(['hash-object', '--', abs]).trim()
-    } catch {
-      drifted.push(`${rel}（无法计算本机哈希）`)
-      continue
-    }
-    if (expectedOid !== actualOid) {
-      drifted.push(`${rel}（与 ${ref} 不一致：local ${actualOid.slice(0, 9)} ≠ ${ref} ${expectedOid.slice(0, 9)}）`)
-    }
+  } catch (error) {
+    drifted.push(`无法核对闭包：${error.message.split('\n')[0]}`)
   }
   if (drifted.length > 0) {
     return {
@@ -98,7 +98,7 @@ export function checkCheckoutFresh({
       line: `✖ 本机检出与 ${ref} 不一致，拒绝用过期/已改动的合并脚本运行：\n${drifted.map((item) => `  - ${item}`).join('\n')}\n请切到已同步最新 ${ref} 的 worktree 后重跑 pnpm run merge:pr`,
     }
   }
-  return { ok: true, drifted: [], files, line: `✅ 本机合并脚本闭包（${files.length} 个文件）与 ${ref} 一致` }
+  return { ok: true, version, drifted: [], files, line: `✅ 本机合并脚本闭包（${files.length} 个文件）与 ${version} 一致` }
 }
 
 /** 严格解析 CLI 参数：只允许 <PR 号>、[--repo owner/name]、[--dry-run]，拒绝任何合并策略或绕过参数。 */
@@ -112,6 +112,7 @@ export function parseMergePrArgs(argv) {
     if (token === '--dry-run') {
       dryRun = true
     } else if (token === '--repo') {
+      if (repo !== undefined) return { ok: false, error: '只接受一个 --repo 参数' }
       const value = args[i + 1]
       if (!value || value.startsWith('-')) return { ok: false, error: '--repo 需要 owner/name 参数' }
       repo = value
@@ -137,7 +138,8 @@ function readPrView(execRead, pr, repoArgs, root) {
 function checkOpenNonDraft(view, stage) {
   const state = String(view.state ?? '').toUpperCase()
   if (state !== 'OPEN') return `✖ ${stage}：PR 状态是 ${state || '未知'}（仅允许合并 OPEN 状态的 PR）`
-  if (view.isDraft === true) return `✖ ${stage}：PR 仍为 draft，拒绝合并`
+  if (view.baseRefName !== 'main') return `✖ ${stage}：目标分支必须是 main`
+  if (view.isDraft !== false) return `✖ ${stage}：PR 仍为 draft，拒绝合并`
   if (!SHA_RE.test(String(view.headRefOid ?? ''))) return `✖ ${stage}：PR headRefOid 无效（${String(view.headRefOid ?? '')}）`
   return null
 }
@@ -149,6 +151,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     execWrite = execGhWriteSync,
     git = (args) => realGit(args, root),
     root = repoRoot,
+    binary, today = new Date().toISOString().slice(0, 10),
     preflight = runPreflight,
     guardEntries = DEFAULT_GUARD_ENTRIES,
     guardData = DEFAULT_GUARD_DATA,
@@ -162,7 +165,26 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     return 2
   }
   const { pr, repo, dryRun } = parsed
-  const repoArgs = repo ? ['--repo', repo] : []
+  // 只允许 origin 指定证据仓。临时本地仓仅供同时注入 gh 读写的离线测试。
+  let originUrl
+  try {
+    originUrl = git(['remote', 'get-url', 'origin']).trim()
+  } catch {
+    err('✖ 无法确定 origin 对应的仓库，拒绝继续')
+    return 1
+  }
+  const target = repoSlugOfOrigin(originUrl)
+  const localTest = execRead !== execGhReadSync && execWrite !== execGhWriteSync
+    && (path.isAbsolute(originUrl) || originUrl.startsWith('file://'))
+  const conflict = [repo, process.env.GH_REPO].some(value =>
+    value && value.toLowerCase().replace(/^github\.com\//, '') !== target?.toLowerCase())
+  if ((!target && !localTest) || conflict || (process.env.GH_HOST && process.env.GH_HOST.toLowerCase() !== 'github.com')) {
+    err('✖ origin 无法绑定同一 GitHub 仓库，请核对 origin、--repo、GH_REPO 和 GH_HOST')
+    return 1
+  }
+  const repoArgs = target ? ['--repo', target] : []
+  const env = target ? { ...process.env, GH_HOST: 'github.com', GH_REPO: target } : process.env
+  const read = (args, options) => execRead(args, { ...options, env })
 
   // Step 1: 刷新 origin/main（显式 refspec 兼容窄/单分支克隆，fail-closed）
   try {
@@ -173,9 +195,17 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   }
 
   // Step 2: 拒绝过期或被改动过的本地合并脚本闭包
-  const fresh = checkCheckoutFresh({ git, root, ref: 'origin/main', entryFiles: guardEntries, dataFiles: guardData })
+  let expectedBase
+  try {
+    expectedBase = git(['rev-parse', '--verify', 'refs/remotes/origin/main^{commit}']).trim()
+    if (!SHA_RE.test(expectedBase)) throw new Error('无效提交号')
+  } catch (error) {
+    err(`✖ 无法固定 origin/main M0：${error.message}`)
+    return 1
+  }
+  const fresh = checkCheckoutFresh({ git, root, ref: expectedBase, entryFiles: guardEntries, dataFiles: guardData })
   if (!fresh.ok) {
-    err(fresh.line)
+    err(`✖ 与 origin/main 不一致（M0=${expectedBase}）\n${fresh.line}`)
     return 1
   }
   log(fresh.line)
@@ -183,7 +213,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   // Step 3: 读取扫描前 PR headRefOid
   let initialView
   try {
-    initialView = readPrView(execRead, pr, repoArgs, root)
+    initialView = readPrView(read, pr, repoArgs, root)
   } catch (error) {
     err(`✖ 读取 PR #${pr} 信息失败：${String(error?.message ?? error).split('\n')[0]}`)
     return 1
@@ -198,7 +228,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   // Step 4: 复用 merge-preflight.mjs 完整扫描（不复制判据逻辑）
   let result
   try {
-    result = preflight([pr, ...repoArgs], execRead, git, root)
+    result = preflight([pr, ...repoArgs], read, git, root, { expectedBase, expectedHead: initialHeadOid, expectedRepo: target, today, binary })
   } catch (error) {
     if (error instanceof PreflightDataError) {
       err(`✖ ${error.message}——取数不全，拒绝合并`)
@@ -207,7 +237,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     err(`✖ merge-preflight 执行异常，拒绝合并：${String(error?.message ?? error).split('\n')[0]}`)
     return 1
   }
-  if (!result || result.code !== 0 || result.blocked) {
+  if (!result || result.code !== 0 || result.blocked !== false) {
     err(`✖ PR #${pr} 未通过 merge-preflight，拒绝合并`)
     return 1
   }
@@ -215,12 +245,17 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     err(`✖ PR #${pr} head 在扫描期间变化或无效（扫描前 ${initialHeadOid.slice(0, 12)}，扫描得 ${String(result.headSha ?? 'null').slice(0, 12)}），拒绝合并`)
     return 1
   }
+  if (result.baseSha !== expectedBase || result.verifiedBase !== expectedBase || result.today !== today
+    || !SHA_RE.test(result.forkSha) || !SHA_RE.test(result.treeOid)) {
+    err(`✖ 缺少有效基线或扫描证据不符，M0=${expectedBase} M1=${result.baseSha ?? '未取得'}，拒绝合并`)
+    return 1
+  }
   const scannedSha = result.headSha
 
   // Step 5: 合并前一刻复核 PR head 未移动、mergeStateStatus 为 CLEAN、全部检查通过
   let finalView
   try {
-    finalView = readPrView(execRead, pr, repoArgs, root)
+    finalView = readPrView(read, pr, repoArgs, root)
   } catch (error) {
     err(`✖ 合并前复核 PR #${pr} 信息失败：${String(error?.message ?? error).split('\n')[0]}`)
     return 1
@@ -245,12 +280,12 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     return 1
   }
   log(checksVerdict.line)
-  if (!SHA_RE.test(String(result.baseSha ?? ''))) {
-    err(`✖ 扫描结果缺少有效基线提交（baseSha: ${String(result.baseSha ?? 'null')}），拒绝合并`)
-    return 1
-  }
   let currentBaseSha
   try {
+    if (target && repoSlugOfOrigin(git(['remote', 'get-url', 'origin']))?.toLowerCase() !== target.toLowerCase()) {
+      err('✖ 合并前 origin 仓库发生变化，拒绝合并')
+      return 1
+    }
     const lsRemote = retryTransientSync(() => git(['ls-remote', 'origin', 'refs/heads/main']), { retryTimeouts: true })
     const row = lsRemote.split('\n').find((line) => line.trim().endsWith('\trefs/heads/main'))
     currentBaseSha = row ? row.split('\t')[0].trim() : ''
@@ -267,13 +302,15 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     return 1
   }
 
+  log(`UTC=${today} M0=${expectedBase} M1=${result.baseSha} M2=${currentBaseSha} F=${result.forkSha} H=${scannedSha} T=${result.treeOid}`)
+
   // Step 6: 仅合并已扫描的精确提交 SHA（禁裸 merge、禁 squash、禁 admin）
   const mergeArgs = ['pr', 'merge', pr, '--merge', '--match-head-commit', scannedSha, ...repoArgs]
   if (dryRun) {
     log(`DRY-RUN: gh ${mergeArgs.join(' ')}`)
     return 0
   }
-  execWrite(mergeArgs, { cwd: root, stdio: 'inherit' })
+  execWrite(mergeArgs, { cwd: root, stdio: 'inherit', env })
   log(`✅ 已合并 PR #${pr}（精确提交 ${scannedSha}）`)
   return 0
 }

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import {
   SELF_WRITTEN_FILE,
   SELF_WRITTEN_LOC_FILE,
+  decodeSelfWrittenTree,
   dueForReview,
   evaluateReviewDeadlines,
   evaluateSelfWritten,
@@ -807,4 +808,44 @@ test('端到端：check-self-written CLI + coord-approve --self-written-loc 覆�
   git(root, 'commit', '-qam', 'lower maxLoc')
   const r5 = run()
   assert.equal(r5.status, 0, r5.stderr)
+})
+
+test('A5 登记身份、组路由及边界数量，空 entries 不等于空根', () => {
+  const dir = 'docs/engineering/self-written'
+  const root = { path: 'src/shot.ts', reason: '只表达本产品镜头的领域规则' }
+  const meta = { _comment: ['test'], enforceFrom: '2026-01-01', schemaVersion: 1, genericZones: [] }
+  const encode = value => JSON.stringify(value, null, 2) + '\n'
+  function decode(extra, mode = '100644') {
+    const files = { '_meta.json': meta, 'roots.src.json': [root], ...extra }
+    const rows = new Map([[dir, { mode: '040000', type: 'tree' }]])
+    const texts = new Map()
+    for (const [name, value] of Object.entries(files)) {
+      const file = dir + '/' + name
+      rows.set(file, { mode, type: mode === '160000' ? 'commit' : 'blob' })
+      texts.set(file, typeof value === 'string' ? value : encode(value))
+    }
+    return decodeSelfWrittenTree({ rows, read: () => texts })
+  }
+  for (const count of [1, 3, 538, 539]) {
+    const roots = Array.from({ length: count }, (_, i) => ({ ...root, path: 'src/shot' + i + '.ts' }))
+    const reg = decode({ 'roots.src.json': roots })
+    assert.equal(reg.domainRoots.length, count)
+    assert.deepEqual(reg.entries, [])
+  }
+  const one = { ...ENTRY, id: 'one' }
+  const two = { ...ENTRY, id: 'two' }
+  assert.deepEqual(decode({ 'entry.two.json': two, 'entry.one.json': one }).entries, [one, two])
+  for (const [extra, reason] of [
+    [{ 'roots.src.json': [] }, /空组/],
+    [{ 'roots.src.json': [root, root] }, /重复.*shot/],
+    [{ 'roots.other.json': [root] }, /roots.src.json/],
+    [{ 'roots.src.json': [{ ...root, path: 'src/../escape.ts' }] }, /路径/],
+    [{ 'roots.src.a.json': ['A', 'a'].map(part => ({ ...root, path: 'src/' + part + '/shot.ts' })) }, /碰撞/],
+    [{ 'entry.not-one.json': one }, /entry.one.json/],
+    [{ 'entry.one.json': '{"id":"x","\\u0069d":"one"}' }, /重复.*id/],
+    [{ '_meta.json': { ...meta, entries: [] } }, /entries/],
+    [{ '_meta.json': { ...meta, schemaVersion: 2 } }, /schemaVersion/],
+    [{ 'rogue.json': {} }, /rogue/],
+  ]) assert.throws(() => decode(extra), reason)
+  for (const mode of ['120000', '160000']) assert.throws(() => decode({}, mode), /普通文件/)
 })

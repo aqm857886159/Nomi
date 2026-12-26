@@ -4,7 +4,6 @@ import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +17,7 @@ import {
   subjectOfFileName,
 } from './concept-registry-lib.mjs'
 import { ESCAPE_LEDGER_DIR, RETIRED_ESCAPE_LEDGER_FILE, loadEscapeLedger } from './escape-ledger-lib.mjs'
-import { META_FILE, formatEntryJson, readEntryDirectory } from './lib/entryDirectory.mjs'
+import { META_FILE, formatEntryJson, parseCatFileBatch, readEntryDirectory, readEntryDirectoryAtRef, readGitTree } from './lib/entryDirectory.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -125,4 +124,43 @@ test('墓碑：工作树里还留着拆分前的大文件 → 两个加载函数
   assert.throws(() => loadEscapeLedger(root), /escapeLedger\.json 已拆成一条一个文件的目录/)
   assert.equal(fs.existsSync(path.join(repoRoot, RETIRED_CONCEPT_OWNERS_FILE)), false, '仓库里旧大文件已删')
   assert.equal(fs.existsSync(path.join(repoRoot, RETIRED_ESCAPE_LEDGER_FILE)), false, '仓库里旧大文件已删')
+})
+
+test('A6 批读严格核原始字节和完整帧，普通 commit:path 仍可缺失', () => {
+  const oid = 'a'.repeat(40)
+  const value = '\n中文\n\n'
+  const frame = Buffer.from(oid + ' blob 9\n' + value + '\n')
+  const strict = (bytes, ids = [oid]) => parseCatFileBatch(bytes, ids, { strict: true })
+  assert.equal(strict(frame).get(oid), value)
+  const loose = parseCatFileBatch(Buffer.concat([frame, Buffer.from('HEAD:no missing\n')]), ['HEAD:yes', 'HEAD:no'])
+  assert.equal(loose.get('HEAD:yes'), value)
+  assert.equal(loose.get('HEAD:no'), null)
+  for (const [bad, reason] of [
+    [Buffer.from(oid + ' missing\n'), /missing/],
+    [Buffer.from(frame.toString().replace(oid, 'b'.repeat(40))), /OID/],
+    [Buffer.from(frame.toString().replace('blob', 'tree')), /blob/],
+    [Buffer.from(frame.toString().replace('9', '9x')), /长度/],
+    [Buffer.from(frame.toString().replace('9', '99')), /截断/],
+    [frame.subarray(0, -1), /截断/],
+    [Buffer.concat([frame.subarray(0, -1), Buffer.from('!')]), /帧尾/],
+    [Buffer.concat([frame, frame]), /多余/],
+    [Buffer.concat([Buffer.from(oid + ' blob 1\n'), Buffer.from([255, 10])]), /UTF-8/i],
+  ]) assert.throws(() => strict(bad), reason)
+  assert.throws(() => strict(frame, [oid, oid]), /帧头/)
+})
+
+test('A6 指定仓的裸树，重复 OID 只批读一次，提交接口拒裸树', (t) => {
+  for (const value of ['中文', '\n中文\n\n']) {
+    const root = tempRepo(t)
+    git(root, 'init', '-q')
+    for (const name of ['a', 'b']) fs.writeFileSync(path.join(root, name), value)
+    git(root, 'add', '-A')
+    const tree = git(root, 'write-tree').stdout.trim()
+    const snapshot = readGitTree(root, tree)
+    const paths = ['a', 'b']
+    assert.equal(snapshot.rows.get('a').oid, snapshot.rows.get('b').oid)
+    assert.deepEqual([...snapshot.read(paths).values()], [value, value])
+    assert.throws(() => readEntryDirectoryAtRef(root, tree, 'anything'), /读不到提交/)
+    assert.throws(() => readGitTree(root, tree, () => Buffer.from('invalid')), /NUL/)
+  }
 })

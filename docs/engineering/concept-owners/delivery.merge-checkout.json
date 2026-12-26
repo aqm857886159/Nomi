@@ -1,0 +1,26 @@
+{
+  "name": "合入程序和规则是否对应本轮固定的主干版本",
+  "subject": "delivery.merge-checkout",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/merge-pr.mjs",
+    "symbol": "checkCheckoutFresh"
+  },
+  "write_api": [
+    {
+      "path": "scripts/merge-pr.mjs",
+      "symbol": "checkCheckoutFresh"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/merge-pr.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/merge-pr.mjs"
+  ],
+  "since": "2026-12-26",
+  "notes": "检查本机入口、可解析的相对导入和守护数据与首次刷新选定的主干提交一致。预检和写前复核分别比对同一基准，外部检查结果继续由 delivery.merge-check-gate 判断。"
+}

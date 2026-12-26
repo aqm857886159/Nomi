@@ -32,12 +32,16 @@ import { mergedTypecheckCheckVerdict } from './lib/mergedTypecheckCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
-import { dueSoonReportLines } from './lib/datedDebts.mjs'
+import { readGitTree } from './lib/entryDirectory.mjs'
+import { dueSoonReportLines, todayUtc } from './lib/datedDebts.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } from './lib/prEvidenceInputs.mjs'
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { RULES_INTRODUCED_BY_PR, evaluatePrBody, ledgerChanges, mergeReport, settledContracts } from './pr-body-criteria.mjs'
 import { SCENARIO_DIR, knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
-import { SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, measureTreeSelfWrittenLoc } from './self-written-lib.mjs'
+import {
+  SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, decodeSelfWrittenTree,
+  measureRegistration, parseRegistrationJson, registrationShape, verifyRegistrationMove,
+} from './self-written-lib.mjs'
 import {
   GENERATED_ALLOWLIST_FILE,
   loadRoutingTable,
@@ -84,7 +88,7 @@ function must(what, run) {
 function fetchPrCommits(git, pr, baseBranch) {
   retryTransientSync(() => git(['fetch', '--quiet', '--no-tags', '--write-fetch-head', 'origin', `refs/heads/${baseBranch}`, `refs/pull/${pr}/head`]), { retryTimeouts: true })
   const rows = fs.readFileSync(git(['rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD']).trim(), 'utf8').split('\n').map((line) => line.split('\t'))
-  const shaOf = (name) => rows.find(([sha, , what]) => /^[0-9a-f]{40,64}$/.test(sha ?? '') && String(what ?? '').startsWith(`${name} of `))?.[0] ?? null
+  const shaOf = (name) => rows.find(([sha, , what]) => OID.test(sha ?? '') && String(what ?? '').startsWith(`${name} of `))?.[0] ?? null
   const baseSha = shaOf(`branch '${baseBranch}'`)
   const headSha = shaOf(`'refs/pull/${pr}/head'`)
   if (!baseSha || !headSha) throw new Error(`FETCH_HEAD 里认不出 ${[baseSha ? null : baseBranch, headSha ? null : `pull/${pr}/head`].filter(Boolean).join('、')}（同一工作树里有别的 fetch 同时在跑？）`)
@@ -154,97 +158,80 @@ export function readReportRef(ref, readRepoFile, readLocal = (file) => fs.readFi
 }
 
 /** 本机 git（fetch、diff、读提交里的文件）；测试注入临时仓库。stderr 要接住：瞬断重试靠它认出网络错误。 */
-const realGit = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
+const realGit = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
 export const WORKERS_BUILD_CHECK_NAME = 'Workers Builds: nomi'
 
-function readOptionalBlob(git, ref, file) {
-  let oid
+const OID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
+
+function readSide(role, tree) {
   try {
-    oid = git(['rev-parse', '--verify', '--quiet', `${ref}:${file}`]).trim()
+    const shape = registrationShape(tree)
+    if (role === 'M' && shape !== 'single') throw new Error('可信主干必须只有单体登记')
+    if (!tree.rows.has(SELF_WRITTEN_LOC_FILE)) throw new Error(`缺少 ${SELF_WRITTEN_LOC_FILE}`)
+    const raw = tree.read([SELF_WRITTEN_LOC_FILE]).get(SELF_WRITTEN_LOC_FILE)
+    const value = parseRegistrationJson(SELF_WRITTEN_LOC_FILE, raw)
+    // parseLocBaseline 兼容直接传入原文，禁止把已解码的字符串再解析一层。
+    if (typeof value === 'string') throw new Error(`${SELF_WRITTEN_LOC_FILE} 容量基线必须是 JSON 对象`)
+    const baseline = parseLocBaseline(value)
+    const registry = decodeSelfWrittenTree(tree)
+    return { shape, tree, baseline, registry, measurement: measureRegistration(tree, registry) }
   } catch (error) {
-    if (error?.status === 1) return null
-    throw error
+    throw new Error(`${role}@${tree.ref}：${error.message}`, { cause: error })
   }
-  return git(['cat-file', 'blob', oid])
 }
 
-/**
- * 合并树自写源码容量核验（复用 self-written-lib.mjs 与 coordApprovals.mjs 的唯一判据，不另写计数口径）：
- * 防止两个并行 PR 各自在旧基线上绿灯、合入后叠加突破 scripts/self-written-loc-baseline.json（如 #2181 + #2182），
- * 并核验任何 maxLoc 上调都同时具备 increases 台账（delta ≤ ledgerLines ≤ actualIncrease）与协调确认记录（self-written-loc-increase）。
- */
-export function selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, approvals = null }) {
+/** 始终按 M→T 核 #2181 + #2182 形状及原上调主题。只有一次等价切换另核 F→H。 */
+export function selfWrittenCapacityCheckVerdict({
+  git, root = repoRoot, binary, baseSha, forkSha, headSha, approvals = null, today = todayUtc(),
+}) {
   let treeOid
   try {
-    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).trim()
   } catch (error) {
-    return {
-      ok: false,
-      state: 'conflict',
-      line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${String(error?.message ?? error).split('\n')[0]}`,
-    }
+    return { ok: false, state: 'conflict', line: `✖ 合并树检查失败（合并冲突或无法合并）：${String(error.message).split('\n')[0]}` }
   }
-  const mergedBaselineRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_LOC_FILE)
-  if (mergedBaselineRaw === null) return { ok: true, state: 'absent', line: null }
-  let headBaseline
   try {
-    headBaseline = parseLocBaseline(mergedBaselineRaw)
-  } catch (error) {
-    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
-  }
-  const maxLoc = headBaseline.maxLoc
-  const baseBaselineRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_LOC_FILE)
-  let baseBaseline = null
-  if (baseBaselineRaw !== null) {
-    try {
-      baseBaseline = parseLocBaseline(baseBaselineRaw)
-    } catch (error) {
-      return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
-    }
-  }
-  const registryRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_FILE)
-  if (registryRaw === null) return { ok: false, state: 'invalid', line: `✖ 合并后缺少 ${SELF_WRITTEN_FILE}，无法核对自写源码容量` }
-  let registry
-  try {
-    registry = JSON.parse(registryRaw)
-  } catch (error) {
-    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
-  }
-  const { files: fileCount, loc } = measureTreeSelfWrittenLoc({ git, ref: treeOid, registry })
-  let increaseLine = null
-  if (baseBaseline !== null) {
-    let baseLoc = null
-    if (headBaseline.maxLoc > baseBaseline.maxLoc) {
-      const baseRegistryRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_FILE)
-      if (baseRegistryRaw === null) {
-        return { ok: false, state: 'invalid', line: `✖ 基线缺少 ${SELF_WRITTEN_FILE}，无法核验自写源码实际增量` }
+    if (!OID.test(treeOid) || git(['cat-file', '-t', treeOid]).trim() !== 'tree') throw new Error(`T=${treeOid} 不是 tree 对象`)
+    const treeAt = ref => readGitTree(root, ref, binary)
+    const main = readSide('M', treeAt(baseSha))
+    const merged = readSide('T', treeAt(treeOid))
+    const moving = merged.shape === 'directory'
+    const headTree = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
+    if (moving) {
+      if (forkSha !== baseSha) throw new Error('切换登记必须 F=M，请同步主干后重新生成')
+      const head = readSide('H', treeAt(headSha))
+      if (head.shape !== 'directory') throw new Error('H 必须只有目录登记')
+      for (const [pair, target] of [['F→H', head], ['M→T', merged]]) {
+        try { verifyRegistrationMove(main, target, today) }
+        catch (error) { throw new Error(`${pair}@${target.tree.ref}：${error.message}`, { cause: error }) }
       }
-      let baseRegistry
-      try {
-        baseRegistry = JSON.parse(baseRegistryRaw)
-      } catch (error) {
-        return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
+      if (headTree !== treeOid) throw new Error(`切换时 H 树 ${headTree} 与 T 不同`)
+    } else if (headTree !== treeOid) {
+      const head = treeAt(headSha)
+      if (registrationShape(head) !== 'single' || !head.rows.has(SELF_WRITTEN_FILE)) throw new Error('日常 H 必须只有单体登记')
+      if (!head.rows.has(SELF_WRITTEN_LOC_FILE) && treeAt(forkSha).rows.has(SELF_WRITTEN_LOC_FILE)) {
+        throw new Error(`H 删除了 ${SELF_WRITTEN_LOC_FILE}`)
       }
-      baseLoc = measureTreeSelfWrittenLoc({ git, ref: baseSha, registry: baseRegistry }).loc
     }
-    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc, approvals })
-    if (!increase.ok) {
-      return { ok: false, state: increase.state, line: `✖ 合并后 ${increase.lines.join('；')}` }
+    const { files, loc } = merged.measurement
+    const { maxLoc } = merged.baseline
+    const increase = evaluateSelfWrittenCapacityIncrease({
+      baseBaseline: main.baseline, headBaseline: merged.baseline, baseLoc: main.measurement.loc, headLoc: loc, approvals,
+    })
+    if (!increase.ok) return { ok: false, treeOid, state: increase.state, line: `✖ 合并后 ${increase.lines.join('；')}` }
+    if (loc > maxLoc) {
+      return {
+        ok: false, treeOid, state: 'exceeded', loc, maxLoc,
+        line: `✖ 合并后自写登记的非领域生产源码 ${files} 个文件 · ${loc} 行（上限 ${maxLoc}），超出 ${loc - maxLoc} 行：请先合入最新 main 并缩减自写代码后再合`,
+      }
     }
-    if (increase.lines.length > 0) increaseLine = increase.lines.join('；')
+    const summary = `✅ 合并后自写登记容量：${files} 个文件 · ${loc} 行 / 上限 ${maxLoc}`
+    const line = [summary, ...increase.lines, moving ? '✅ 登记切换 F→H 和 M→T 等价' : ''].filter(Boolean).join('\n')
+    return { ok: true, treeOid, state: 'ok', loc, maxLoc, line }
+  } catch (error) {
+    return { ok: false, treeOid, state: 'invalid', line: `✖ 合并树 T=${treeOid}：${error.message}。请修复登记或同步后重试` }
   }
-  if (loc > maxLoc) {
-    return {
-      ok: false,
-      state: 'exceeded',
-      loc,
-      maxLoc,
-      line: `✖ 合并后自写登记的非领域生产源码 ${fileCount} 个文件 · ${loc} 行（上限 ${maxLoc}），超出 ${loc - maxLoc} 行：请先合入最新 main 并缩减自写代码后再合`,
-    }
-  }
-  const baseLine = `✅ 合并后自写登记容量：${fileCount} 个文件 · ${loc} 行 / 上限 ${maxLoc}`
-  return { ok: true, state: 'ok', loc, maxLoc, line: increaseLine ? `${baseLine}\n${increaseLine}` : baseLine }
 }
 
 const checkTimestamp = (value) => {
@@ -299,7 +286,7 @@ export function workersBuildCheckVerdict(rollup) {
 }
 
 /** 对外入口：任何取数失败都收成一行「结论：✖」，退出码 1。exec（gh）、git 与仓库根（读整本逃逸账本用）可注入（测试用）。 */
-export function main(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot) {
+export function main(argv = process.argv.slice(2), exec = execGhReadSync, git, root = repoRoot) {
   try {
     return runPreflight(argv, exec, git, root).code
   } catch (error) {
@@ -311,8 +298,11 @@ export function main(argv = process.argv.slice(2), exec = execGhReadSync, git = 
 }
 
 /** 结构化入口（供 merge-pr.mjs 复用同一套判据与取数结果，不复制逻辑）：返回 { code, blocked, headSha, baseSha, report }。 */
-export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot) {
-  const gh = (args, { repo } = {}) => exec(repo ? [...args, '--repo', repo] : args, { cwd: repoRoot, maxBuffer: 64 * 1024 * 1024 })
+export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync, git, root = repoRoot, {
+  expectedBase, expectedHead, expectedRepo, binary, today = todayUtc(),
+} = {}) {
+  git ??= args => realGit(root, args)
+  const gh = (args, { repo } = {}) => exec(repo ? [...args, '--repo', repo] : args, { cwd: root, maxBuffer: 64 * 1024 * 1024 })
   const prArg = argv.find((arg) => /^\d+$/.test(arg))
   const repoIndex = argv.indexOf('--repo')
   const repo = repoIndex >= 0 ? argv[repoIndex + 1] : undefined
@@ -332,8 +322,15 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
 
   // 「这个 PR 改了什么」只来自本地 git：fetch 基线分支末端和 PR head，本地算 merge-base 与 diff。
   // 判据代码与政策表仍取本检出（main），数据取 PR 头 / 本 PR 的 diff（「政策取 main、数据取 PR 头」不变）。
-  const baseBranch = view.baseRefName || 'main'
+  const baseBranch = view.baseRefName
+  if (baseBranch !== 'main') throw new PreflightDataError('目标分支 main')
   const { baseSha, headSha } = must('PR head 与基线分支的提交（git fetch）', () => fetchPrCommits(git, prArg, baseBranch))
+  if (expectedBase !== undefined && baseSha !== expectedBase) {
+    throw new PreflightDataError('与闭包一致的主干', new Error(`M0=${expectedBase}，M1=${baseSha}，请同步后重新运行`))
+  }
+  if (expectedHead !== undefined && headSha !== expectedHead) {
+    throw new PreflightDataError('与扫描前一致的 PR head', new Error(`${expectedHead} → ${headSha}`))
+  }
   // fetch 到的必须就是正文对应的那一版：取数这几秒里 PR 又推了，就不拿新 head 去判旧正文
   if (headSha !== view.headRefOid) {
     throw new PreflightDataError('和正文同一版的 PR head', new Error(`fetch 到的 pull/${prArg}/head 是 ${headSha.slice(0, 12)}，gh pr view 给的是 ${String(view.headRefOid).slice(0, 12)}（取数这几秒里 PR 又推了？）`))
@@ -342,7 +339,8 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   if (must('本机仓库是不是浅克隆', () => git(['rev-parse', '--is-shallow-repository']).trim()) === 'true') {
     throw new PreflightDataError('完整的提交历史', new Error('本机仓库是浅克隆，merge-base 算不准'))
   }
-  const forkSha = must('merge-base', () => git(['merge-base', baseSha, headSha]).trim())
+  const forkSha = must('唯一最佳共同祖先（merge-base --all）', () => git(['merge-base', '--all', baseSha, headSha]).trim())
+  if (!OID.test(forkSha)) throw new PreflightDataError('唯一最佳共同祖先，请同步主干后重试')
   const table = loadRoutingTable()
   const { files, addedByFile, removedByFile } = must('PR 改动（本地 git diff）', () => prChanges({ git, base: forkSha, head: headSha, contentScope: table.abortSignal?.scope }))
 
@@ -421,6 +419,9 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const originRepo = (() => {
     try { return repoSlugOfOrigin(git(['remote', 'get-url', 'origin']).trim()) } catch { return null }
   })()
+  if (expectedRepo && originRepo?.toLowerCase() !== expectedRepo.toLowerCase()) {
+    throw new PreflightDataError('与扫描前 origin 一致的仓库')
+  }
   const sameRepo = originRepo && repo && originRepo.toLowerCase() !== repo.toLowerCase() ? null : (originRepo ?? repo ?? null)
   const readComment = (endpoint, expectedPath) => extractSameRepoCommentBody(JSON.parse(gh(['api', endpoint])), expectedPath)
   const approvals = localApprovals({ pr: Number(prArg) })
@@ -462,10 +463,11 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
       baseSuppressions: () => must('base 上的 eslint-suppressions.json', () => suppressionsAt({ git, sha: forkSha })),
     },
   })
-  const capacityCheck = must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, approvals }))
+  const capacityCheck = must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, root, binary, baseSha, headSha, forkSha, today, approvals }))
   const lockfileCheck = must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha }))
   const typecheckCheck = must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, root }))
   const checkLines = [
+    `· ${expectedBase ? '闭包 M0=' + expectedBase : '独立只读，未核闭包'} UTC=${today} M1=${baseSha} F=${forkSha} H=${headSha} T=${capacityCheck.treeOid ?? '未取得'}`,
     prBodyCheck.line,
     checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
@@ -475,11 +477,12 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
-    lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
+    lines: [...dueSoonReportLines(root, today), ...judged.lines, ...checkLines],
     blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
   })
   console.log(report.text)
-  return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }
+  return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report,
+    forkSha, treeOid: capacityCheck.treeOid, verifiedBase: expectedBase, today }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main()

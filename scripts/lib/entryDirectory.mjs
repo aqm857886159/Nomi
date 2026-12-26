@@ -31,17 +31,17 @@ function parse(label, text) {
   try {
     return JSON.parse(text)
   } catch (error) {
-    throw new Error(`${label} 不是合法 JSON：${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`${label} 不是合法 JSON：${error instanceof Error ? error.message : String(error)}`, { cause: error })
   }
 }
 
-function assemble(label, names, readText) {
+export function assemble(label, names, readText, parseItem = parse) {
   if (!names.includes(META_FILE)) throw new Error(`${label}/${META_FILE} 不存在（账本顶层字段住在这里）`)
-  const meta = parse(`${label}/${META_FILE}`, readText(META_FILE))
+  const meta = parseItem(`${label}/${META_FILE}`, readText(META_FILE))
   const entries = names
     .filter((name) => name !== META_FILE && name.endsWith('.json'))
     .sort()
-    .map((name) => ({ name, value: parse(`${label}/${name}`, readText(name)) }))
+    .map((name) => ({ name, value: parseItem(`${label}/${name}`, readText(name)) }))
   return { meta, entries }
 }
 
@@ -56,23 +56,83 @@ export function readEntryDirectory(absDir) {
 }
 
 /** 解析 `git cat-file --batch` 的输出：`<sha> <type> <size>\n<内容>\n`，缺失的是 `<spec> missing\n`。 */
-export function parseCatFileBatch(buffer, specs) {
+export function parseCatFileBatch(buffer, specs, { strict = false } = {}) {
   const out = new Map()
   let offset = 0
   for (const spec of specs) {
     const newline = buffer.indexOf(0x0a, offset)
-    if (newline === -1) break
+    if (newline === -1) {
+      if (strict) throw new Error(`${spec} 缺少批读帧头`)
+      break
+    }
     const header = buffer.subarray(offset, newline).toString('utf8')
     offset = newline + 1
-    if (header.endsWith(' missing')) {
+    if (!strict && header.endsWith(' missing')) {
       out.set(spec, null)
       continue
     }
-    const size = Number(header.split(' ')[2])
-    out.set(spec, buffer.subarray(offset, offset + size).toString('utf8'))
+    const [oid, type, length, extra] = header.split(' ')
+    const size = Number(length)
+    if (strict) {
+      if (oid !== spec || !OID.test(oid)) throw new Error(`OID 不符：${spec} 收到 ${oid}`)
+      if (type !== 'blob') throw new Error(`${spec} 需要 blob，收到 ${type}`)
+      if (extra !== undefined || !/^(0|[1-9]\d*)$/.test(length) || !Number.isSafeInteger(size)) throw new Error(`${spec} 长度无效`)
+      if (offset + size >= buffer.length) throw new Error(`${spec} 帧截断`)
+      if (buffer[offset + size] !== 10) throw new Error(`${spec} 帧尾缺 LF`)
+    }
+    const bytes = buffer.subarray(offset, offset + size)
+    out.set(spec, strict ? decode(bytes, spec) : bytes.toString('utf8'))
     offset += size + 1
   }
+  if (strict && offset !== buffer.length) throw new Error('批读响应有多余字节')
   return out
+}
+
+const OID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
+const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+function decode(bytes, label) {
+  try { return decoder.decode(bytes) } catch { throw new Error(`${label} 不是有效 UTF-8`) }
+}
+
+function gitBytes(root, args, input) {
+  const result = spawnSync('git', args, { cwd: root, input, maxBuffer: 256 * 1024 * 1024 })
+  if (result.error) throw result.error
+  if (result.status !== 0) throw new Error(`git ${args[0]} 失败：${String(result.stderr)}`)
+  return result.stdout
+}
+
+function readBatch(root, specs, binary, strict) {
+  const bytes = binary(root, ['cat-file', '--batch'], Buffer.from(specs.join('\n') + '\n'))
+  return parseCatFileBatch(bytes, specs, { strict })
+}
+
+// 已锁定的提交或裸树。保留目录和非普通项，交给各账本核对身份，不能先过滤掉别名或链接。
+export function readGitTree(root, ref, binary = gitBytes) {
+  if (!OID.test(ref)) throw new Error(`无效对象号 ${ref}`)
+  const bytes = binary(root, ['ls-tree', '-r', '-t', '-z', '--full-tree', ref])
+  const rows = new Map()
+  for (const line of decode(bytes, ref).split('\0').slice(0, -1)) {
+    const tab = line.indexOf('\t')
+    const [mode, type, oid, extra] = line.slice(0, tab).split(' ')
+    const file = line.slice(tab + 1)
+    if (tab < 0 || !file || extra !== undefined || !OID.test(oid) || rows.has(file)
+      || !['040000 tree', '100644 blob', '100755 blob', '120000 blob', '160000 commit'].includes(mode + ' ' + type)) {
+      throw new Error(`${ref} 树条目无效或重复：${line}`)
+    }
+    rows.set(file, { mode, type, oid })
+  }
+  if (bytes.length && bytes.at(-1) !== 0) throw new Error(`${ref} 缺 NUL 结束符`)
+  function read(paths) {
+    if (!paths.length) return new Map()
+    const ids = paths.map(file => {
+      const row = rows.get(file)
+      if (row?.type !== 'blob' || row.mode === '120000') throw new Error(`${file} 必须是普通文件`)
+      return row.oid
+    })
+    const texts = readBatch(root, [...new Set(ids)], binary, true)
+    return new Map(paths.map((file, index) => [file, texts.get(ids[index])]))
+  }
+  return { ref, rows, read }
 }
 
 /**
@@ -88,8 +148,6 @@ export function readEntryDirectoryAtRef(repoRoot, ref, relDir) {
   if (paths.length === 0) return null
   const names = paths.map((file) => file.slice(dir.length + 1)).filter((name) => name && !name.includes('/'))
   const specs = names.map((name) => `${commit}:${dir}/${name}`)
-  const result = spawnSync('git', ['cat-file', '--batch'], { cwd: repoRoot, input: `${specs.join('\n')}\n`, maxBuffer: 256 * 1024 * 1024 })
-  if (result.status !== 0) throw new Error(`git cat-file 失败：${String(result.stderr)}`)
-  const texts = parseCatFileBatch(result.stdout, specs)
+  const texts = readBatch(repoRoot, specs, gitBytes, false)
   return assemble(`${ref}:${dir}`, names, (name) => texts.get(`${commit}:${dir}/${name}`) ?? '')
 }

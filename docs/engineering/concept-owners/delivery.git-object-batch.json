@@ -1,0 +1,32 @@
+{
+  "name": "批量读取 Git 对象时核对每个响应和对应的请求",
+  "subject": "delivery.git-object-batch",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/lib/entryDirectory.mjs",
+    "symbol": "parseCatFileBatch"
+  },
+  "write_api": [
+    {
+      "path": "scripts/lib/entryDirectory.mjs",
+      "symbol": "parseCatFileBatch"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/entry-directory.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/merge-pr.mjs",
+    "scripts/merge-preflight.mjs",
+    "scripts/self-written-lib.mjs",
+    "scripts/lib/walkthroughBaselineGuard.mjs",
+    "scripts/concept-owners-scan.mjs",
+    "scripts/concept-registry-lib.mjs",
+    "scripts/escape-ledger-lib.mjs"
+  ],
+  "since": "2026-12-26",
+  "notes": "按请求次序核对 Git 批次里的对象、类型、字节数和结束位置。严格读取后再解释登记文件，不把缺失或截断的数据当成有效条目。普通读者保持既有缺项语义。"
+}

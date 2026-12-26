@@ -49,7 +49,9 @@ const GLUE_PR = {
 
 const SELF_WRITTEN_REGISTRY = {
   enforceFrom: '2026-01-01',
-  domainRoots: [],
+  _comment: ['A 对照样例'],
+  domainRoots: [{ path: 'src/shot.ts', reason: '只表达本产品镜头的领域规则' }],
+  genericZones: [],
   entries: [{
     id: 'sample-glue',
     capability: 'sample',
@@ -60,6 +62,18 @@ const SELF_WRITTEN_REGISTRY = {
     revisitWhen: 'later',
   }],
 }
+
+const SINGLE = 'docs/engineering/self-written.json'
+const LIMIT = 'scripts/self-written-loc-baseline.json'
+const DIR = 'docs/engineering/self-written'
+const MOVE = {
+  [SINGLE]: null,
+  [DIR + '/_meta.json']: { _comment: ['A 对照样例'], enforceFrom: '2026-01-01', genericZones: [], schemaVersion: 1 },
+  [DIR + '/roots.src.json']: [{ path: 'src/shot.ts', reason: '只表达本产品镜头的领域规则' }],
+  [DIR + '/entry.sample-glue.json']: SELF_WRITTEN_REGISTRY.entries[0],
+  'scripts/sample-reader.mjs': 'export const version = 1\n',
+}
+const MOVE_BODY = FULL_CARD + '\n\n## 碰到的规则与门岗\n- ' + SINGLE + ' 删除：逐项无损迁入目录\n- ' + LIMIT + ' 删除：验证拒绝缺失上限'
 
 const GREEN_CHECKS = [
   {
@@ -97,8 +111,12 @@ const runGit = (cwd, args) => execFileSync('git', args, {
 function writeFiles(dir, files) {
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(dir, rel)
+    if (content === null) {
+      fs.rmSync(abs, { force: true })
+      continue
+    }
     fs.mkdirSync(path.dirname(abs), { recursive: true })
-    fs.writeFileSync(abs, typeof content === 'string' ? content : JSON.stringify(content, null, 2))
+    fs.writeFileSync(abs, typeof content === 'string' ? content : JSON.stringify(content, null, 2) + '\n')
   }
 }
 
@@ -125,18 +143,21 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
   for (const rel of [...guardClosure, ...DEFAULT_GUARD_DATA]) {
     seed[rel] = fs.readFileSync(path.join(realRepoRoot, rel), 'utf8')
   }
-  writeFiles(work, { ...seed, ...base })
+  writeFiles(work, {
+    ...seed, [SINGLE]: SELF_WRITTEN_REGISTRY, [LIMIT]: { maxLoc: 3, increases: [] },
+    'src/shot.ts': 'shot\n', 'src/glue.ts': 'a\nb\n', ...base,
+  })
   runGit(work, ['add', '-A'])
   runGit(work, ['commit', '-q', '-m', 'base'])
   const baseSha = runGit(work, ['rev-parse', 'HEAD']).trim()
-  runGit(work, ['push', '-q', 'origin', 'main'])
+  runGit(origin, ['fetch', '-q', work, 'main:refs/heads/main'])
 
   runGit(work, ['checkout', '-q', '-b', 'pr-branch'])
   writeFiles(work, head)
   runGit(work, ['add', '-A'])
   runGit(work, ['commit', '-q', '-m', 'pr'])
   const headSha = runGit(work, ['rev-parse', 'HEAD']).trim()
-  runGit(origin, ['fetch', '-q', work, `${headSha}:refs/pull/42/head`])
+  runGit(origin, ['fetch', '-q', work, `${headSha}:refs/pull/42/head`, `${headSha}:refs/pull/99/head`])
 
   // 回到 main，让 origin/main 与 work 同步；如有 postForkMain 则模拟并行 PR 先合入 main
   runGit(work, ['checkout', '-q', 'main'])
@@ -144,7 +165,7 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
     writeFiles(work, postForkMain)
     runGit(work, ['add', '-A'])
     runGit(work, ['commit', '-q', '-m', 'main advances'])
-    runGit(work, ['push', '-q', 'origin', 'main'])
+    runGit(origin, ['fetch', '-q', work, 'main:refs/heads/main'])
   }
   runGit(work, ['fetch', '-q', 'origin', 'main'])
 
@@ -216,6 +237,7 @@ function captureLogs() {
 test('反例 1：合并树超过 self-written-loc-baseline.json 必拒，永不调用 gh pr merge', (t) => {
   const fixture = createMergeFixture(t, {
     base: {
+      [LIMIT]: null,
       'docs/engineering/self-written.json': SELF_WRITTEN_REGISTRY,
       'src/glue.ts': 'a\nb\n',
     },
@@ -695,4 +717,179 @@ test('反例 4：origin/main 在扫描与合并之间变动或 ls-remote 失败 
   assert.equal(failCode, 1, outFail.text())
   assert.deepEqual(ghFail.writes, [], 'ls-remote 失败后绝不能调用 gh pr merge')
   assert.match(outFail.text(), /合并前复核 origin\/main 失败/)
+})
+
+function attempt(fixture, options = {}) {
+  const gh = makeFakeGh({ headSha: fixture.headSha, body: MOVE_BODY })
+  const out = captureLogs()
+  const code = mergePrMain(['99'], {
+    root: fixture.work, git: fixture.git, execRead: gh.execRead, execWrite: gh.execWrite,
+    log: out.log, err: out.err, today: '2026-12-26', ...options,
+  })
+  return { code, writes: gh.writes, reads: gh.reads, text: out.text() }
+}
+
+test('A1 两次刷新之间只改主干规则，M0≠M1=M2，头不变也禁止写', (t) => {
+  const repo = createMergeFixture(t, { head: { 'docs/a.md': 'valid\n' } })
+  let next
+  const result = attempt(repo, { git(args) {
+    if (args.includes('--write-fetch-head')) {
+      fs.appendFileSync(path.join(repo.work, 'docs/engineering/design-card.md'), '\nupdated\n')
+      runGit(repo.work, ['commit', '-qam', 'advance rules'])
+      next = runGit(repo.work, ['rev-parse', 'HEAD']).trim()
+      runGit(repo.origin, ['fetch', '-q', repo.work, 'main:refs/heads/main'])
+      runGit(repo.work, ['checkout', '-q', '--detach', repo.baseSha])
+    }
+    return repo.git(args)
+  } })
+  assert.notEqual(next, repo.baseSha)
+  assert.equal(runGit(repo.origin, ['rev-parse', 'main']).trim(), next)
+  assert.deepEqual(result.writes, [], result.text)
+  assert.equal(result.code, 1)
+  assert.match(result.text, /M0.*M1/)
+})
+
+test('A3 当前合并树删上限，不能以历史缺表放过', (t) => {
+  const repo = createMergeFixture(t, { head: { [LIMIT]: null } })
+  assert.equal(repo.git(['ls-tree', repo.headSha, '--', LIMIT]), '')
+  const lines = []
+  t.mock.method(console, 'log', line => lines.push(line))
+  const result = attempt(repo)
+  assert.deepEqual(result.writes, [], result.text)
+  assert.equal(result.code, 1)
+  assert.match(lines.join('\n'), /T.*缺少.*self-written-loc-baseline/)
+})
+
+test('A4 A 主干验证无损目录与读者改动，精确写一次', (t) => {
+  const repo = createMergeFixture(t, { head: MOVE })
+  assert.equal(repo.git(['ls-tree', repo.headSha, '--', SINGLE]), '')
+  const result = attempt(repo)
+  assert.equal(result.code, 0, result.text)
+  assert.deepEqual(result.writes, [['pr', 'merge', '99', '--merge', '--match-head-commit', repo.headSha]])
+  t.diagnostic(result.text)
+})
+
+test('A1 缺少完整的受信结果、正文头或末次分支变化均不写', (t) => {
+  const repo = createMergeFixture(t, { head: { 'docs/a.md': 'valid\n' } })
+  const good = {
+    code: 0, blocked: false, headSha: repo.headSha, baseSha: repo.baseSha, verifiedBase: repo.baseSha,
+    forkSha: repo.baseSha, treeOid: repo.git(['rev-parse', repo.headSha + '^{tree}']).trim(), today: '2026-12-26',
+  }
+  for (const key of ['baseSha', 'verifiedBase', 'forkSha', 'treeOid', 'today', 'headSha']) {
+    const result = attempt(repo, { preflight: () => ({ ...good, [key]: undefined }) })
+    assert.deepEqual(result.writes, [])
+    assert.equal(result.code, 1)
+    assert.match(result.text, /缺少有效基线|head 在扫描期间/)
+  }
+  for (const [step, change, reason] of [
+    [1, { headRefOid: repo.baseSha }, /与扫描前一致/],
+    [2, { headRefOid: repo.baseSha }, /和正文同一版/],
+    [3, { baseRefName: 'other' }, /目标分支必须是 main/],
+  ]) {
+    const gh = makeFakeGh({ headSha: repo.headSha, body: FULL_CARD })
+    const result = attempt(repo, { execRead(args) {
+      const view = JSON.parse(gh.execRead(args))
+      return JSON.stringify(gh.reads.length === step ? { ...view, ...change } : view)
+    } })
+    assert.deepEqual(result.writes, [])
+    assert.equal(result.code, 1)
+    assert.match(result.text, reason)
+  }
+})
+
+test('A2 闭包使用固定 SHA，严格读树模块和政策脏改均在预检前拒绝', (t) => {
+  const repo = createMergeFixture(t, { head: { 'docs/a.md': 'valid\n' } })
+  const pinned = checkCheckoutFresh({ root: repo.work, git(args) {
+    const result = repo.git(args)
+    if (args[0] === 'rev-parse') repo.git(['update-ref', 'refs/remotes/origin/main', repo.headSha])
+    if (args[0] === 'ls-tree') assert.ok(args.includes(repo.baseSha))
+    return result
+  } })
+  assert.equal(pinned.version, repo.baseSha, pinned.line)
+  for (const name of ['scripts/lib/entryDirectory.mjs', 'docs/engineering/design-card.md']) {
+    const file = path.join(repo.work, name)
+    const saved = fs.readFileSync(file)
+    fs.appendFileSync(file, '\ndirty\n')
+    const result = attempt(repo)
+    assert.equal(result.code, 1)
+    assert.deepEqual(result.reads, [])
+    assert.deepEqual(result.writes, [])
+    assert.ok(result.text.includes(name), result.text)
+    fs.writeFileSync(file, saved)
+  }
+})
+
+test('A4 少一条登记，即使合并人的工作树仍有旧表也拒绝写入', (t) => {
+  const repo = createMergeFixture(t, { head: { ...MOVE, [DIR + '/entry.sample-glue.json']: null } })
+  const lines = []
+  t.mock.method(console, 'log', line => lines.push(line))
+  const result = attempt(repo)
+  assert.equal(result.code, 1)
+  assert.deepEqual(result.writes, [])
+  assert.match(lines.join('\n'), /F→H.*缺 sample-glue/)
+})
+
+test('复核 A 同号同头也按 origin 锁定 gh 读写仓库', (t) => {
+  const fixture = createMergeFixture(t, { head: { 'docs/target.md': 'same head\n' } })
+  const saved = { GH_REPO: process.env.GH_REPO, GH_HOST: process.env.GH_HOST }
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+  delete process.env.GH_HOST
+  function run(cli, env, origin = 'git@github.com:team/source.git') {
+    if (env) process.env.GH_REPO = env
+    else delete process.env.GH_REPO
+    const out = captureLogs()
+    const gh = makeFakeGh({ headSha: fixture.headSha })
+    // git fetch / ls-remote 仍只到临时本地仓，只有远端名称查询模拟 GitHub。
+    const git = args => {
+      if (args[0] !== 'remote' || args[1] !== 'get-url') return fixture.git(args)
+      return Array.isArray(origin) ? origin.shift() : origin
+    }
+    const targets = []
+    const capture = exec => (args, options) => {
+      targets.push([options.env?.GH_HOST, options.env?.GH_REPO])
+      return exec(args, options)
+    }
+    const code = mergePrMain(['99', ...(cli ? ['--repo', cli] : [])], {
+      git, root: fixture.work, execRead: capture(gh.execRead), execWrite: capture(gh.execWrite), log: out.log, err: out.err,
+    })
+    return { code, reads: gh.reads, writes: gh.writes, text: out.text(), env, targets }
+  }
+  const conflicts = [run('other/target'), run(null, 'other/target')]
+  assert.deepEqual(conflicts.map(r => r.writes.length), [0, 0], JSON.stringify(conflicts.map(r => [r.env, r.writes])))
+  process.env.GH_HOST = 'other.example'
+  const wrongHost = run('team/source')
+  delete process.env.GH_HOST
+  assert.equal(parseMergePrArgs(['99', '--repo', 'other/target', '--repo', 'team/source']).ok, false)
+  for (const rejected of [
+    ...conflicts, wrongHost, run('team/source', 'other/target'), run('other/target', null, fixture.origin),
+    run(null, null, 'https://other.example/team/source.git'),
+  ]) {
+    assert.equal(rejected.code, 1)
+    assert.equal(rejected.reads.length, 0)
+    assert.equal(rejected.writes.length, 0)
+    assert.match(rejected.text, /origin.*仓库/)
+  }
+  const source = 'git@github.com:team/source.git'
+  const other = 'git@github.com:other/target.git'
+  for (const urls of [[source, other, source], [source, source, other]]) {
+    const drift = run(null, null, urls)
+    assert.equal(drift.code, 1, drift.text)
+    assert.match(drift.text, /origin.*仓库/)
+    assert.deepEqual(drift.writes, [])
+  }
+  for (const accepted of [run(null, null), run('Team/Source', 'github.com/team/source')]) {
+    assert.equal(accepted.code, 0, accepted.text)
+    assert.equal(accepted.reads.length, 3)
+    assert.deepEqual(accepted.targets, Array(4).fill(['github.com', 'team/source']))
+    for (const args of accepted.reads) assert.deepEqual(args.slice(-2), ['--repo', 'team/source'])
+    assert.deepEqual(accepted.writes, [['pr', 'merge', '99', '--merge', '--match-head-commit', fixture.headSha, '--repo', 'team/source']])
+  }
+  const local = run(null, null, fixture.origin)
+  assert.equal(local.code, 0, local.text)
+  assert.deepEqual(local.writes, [['pr', 'merge', '99', '--merge', '--match-head-commit', fixture.headSha]])
 })

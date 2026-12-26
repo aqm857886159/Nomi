@@ -1,0 +1,209 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-verified-registration-transition",
+  "problem_type": "合并预检证据版本不一致或不完整",
+  "symptom": "合并人可能用旧脚本判断新主干，缺上限放行，等价搬表却报缺表。",
+  "direct_cause": "多次刷新使用可变引用，单体与容量缺失时没有按提交角色验证来源。",
+  "class_root": "合并入口未把程序、规则数据、两侧提交和实际合并树绑定为同一轮完整证据。",
+  "affected_population": [
+    "使用合并入口和只读预检的协调人员及所有在途候选改动"
+  ],
+  "scope_paths": [
+    "scripts/merge-pr.mjs",
+    "scripts/merge-preflight.mjs",
+    "scripts/lib/entryDirectory.mjs",
+    "scripts/self-written-lib.mjs"
+  ],
+  "entry_points": [
+    "merge:pr 核对可信程序、预检结果与写前主干和候选头",
+    "merge-preflight 读取固定 Git 对象的登记与容量"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "仅修复本仓程序闭包、登记身份与审批语义的对应关系，Git 对象协议不负责合并放行条件。",
+  "invariants": [
+    "合并入口在首次核验、取数和末查使用相同完整主干提交，正文、扫描与写入指向相同候选头。",
+    "主干和实际合并树必须有唯一登记与上限，切换还要在两对对象上分别证明无损。",
+    "读取和请求合入的仓库必须与固定主干的 origin 相同。不同仓库即使 PR 号和候选提交一致，也不能共用这次核验。",
+    "上限必须是 JSON 对象，不能从顶层字符串二次解码。迁移不得在 src 或 electron 旁新增仅大小写不同的根。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/self-written-lib.mjs",
+    "tests": [
+      "scripts/merge-pr.node-test.mjs",
+      "scripts/merge-preflight.node-test.mjs",
+      "scripts/entry-directory.node-test.mjs",
+      "scripts/check-self-written.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "generality_proof": "固定提交并逐键核对树内对象，不依赖登记数量、候选检出、分支命名或工作树大小写，旧分叉仍须按合并结果量容量。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/merge-pr.mjs",
+      "symbol": "checkCheckoutFresh",
+      "responsibility": "首次刷新固定闭包版本"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "selfWrittenCapacityCheckVerdict",
+      "responsibility": "绑定预检树和登记及容量判据"
+    },
+    {
+      "path": "scripts/lib/entryDirectory.mjs",
+      "symbol": "parseCatFileBatch",
+      "responsibility": "逐帧校验严格批读响应"
+    },
+    {
+      "path": "scripts/self-written-lib.mjs",
+      "symbol": "selfWrittenScope",
+      "responsibility": "维持登记与生产源码计量同源"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/merge-pr.mjs",
+      "entry_point": "main",
+      "disposition": "enforced",
+      "evidence": "按 origin 识别写入仓，调用 runPreflight 后再核仓库、主干、候选头和外部结果。重复指定不同目标不会产生合入请求。"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "runPreflight",
+      "disposition": "enforced",
+      "evidence": "取数后固定提交与树，两种入口共用 selfWrittenCapacityCheckVerdict。"
+    },
+    {
+      "path": "scripts/check-self-written.mjs",
+      "entry_point": "measureTreeSelfWrittenLoc",
+      "disposition": "not-affected",
+      "evidence": "本地工作树预览不决定合并，原登记和上限保持单体。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一主干刷新时序和任一缺失上限或新增身份的候选都可触发。",
+    "same_class_scan": [
+      "git grep 追踪 checkCheckoutFresh、runPreflight 与 selfWrittenCapacityCheckVerdict，覆盖只读预检和唯一合并入口。",
+      "查 parseCatFileBatch、readEntryDirectoryAtRef 的概念、逃逸及走查调用，保留普通批读契约。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/merge-preflight.mjs",
+    "invariant": "主干登记、候选与合并树共用同一严格读取与身份验证入口，容量不再允许缺证据成功。",
+    "failure_mode": "任何缺项、漂移、冲突或不等价都令预检无有效写入结果，打印失败原因。",
+    "exception_policy": "none",
+    "strategy": "删除缺上限即成功分支，固定提交后再解析闭包。使用真实合并树按既有核验身份、计量与审批。",
+    "artifacts": [
+      "scripts/merge-pr.mjs",
+      "scripts/merge-preflight.mjs",
+      "scripts/lib/entryDirectory.mjs",
+      "scripts/self-written-lib.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/merge-pr.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/entry-directory.node-test.mjs",
+    "scripts/check-self-written.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/merge-pr.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/entry-directory.node-test.mjs",
+    "scripts/check-self-written.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/merge-pr.mjs",
+      "scripts/merge-preflight.mjs"
+    ],
+    "rationale": "移除逐件解析可变引用和现代合并树缺上限返回 absent 的分支。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "未引入依赖或更改 Git 协议，放行依据由本仓管理。",
+    "exit_criteria": []
+  },
+  "migration": "当前主干继续只用单体，没有数据迁移，后续目录切换须另验读者和回退。",
+  "residual_risks": [
+    "末次检查与远端写入之间仍有竞态，必须核对合并双亲、树和覆盖落地提交的主干收据。",
+    "合入写前重新核对主干、候选、仓库和外部结果。标题或正文被单独修改而提交号未变时，末查未独立比较最新文本。"
+  ],
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/concept-registry-lib.mjs",
+      "symbol": "readEntryDirectoryAtRef"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/escape-ledger-lib.mjs",
+      "symbol": "readEntryDirectoryAtRef"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/merge-pr.mjs",
+      "symbol": "runPreflight"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/check-concept-owners.node-test.mjs",
+      "symbol": "parseCatFileBatch"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/concept-owners-scan.mjs",
+      "symbol": "parseCatFileBatch"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/lib/entryDirectory.mjs",
+      "symbol": "parseCatFileBatch"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/lib/walkthroughBaselineGuard.mjs",
+      "symbol": "parseCatFileBatch"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-pr.mjs",
+      "symbol": "checkCheckoutFresh"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-pr.node-test.mjs",
+      "symbol": "checkCheckoutFresh"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "runPreflight"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "selfWrittenCapacityCheckVerdict"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.node-test.mjs",
+      "symbol": "runPreflight"
+    }
+  ],
+  "door_reduction": {
+    "before": 12,
+    "after": 12,
+    "why_not": "合并和只读预检、概念和逃逸及走查普通批读以及回归夹具均须保留原入口，删除的是错误的取信和放行路径。"
+  },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "合并程序先读移动的主干引用，取数却以第二次刷新的提交为准，主干版本和程序不再一致。"
+  }
+}
