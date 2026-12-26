@@ -7,6 +7,7 @@ import i18n from '../../i18n'
 import { TooltipProvider } from '../../design/tooltip'
 import { useWorkbenchStore } from '../workbenchStore'
 import { ClipTransitionFields } from '../preview/inspector/ClipTransitionFields'
+import { withTimelineView } from './kernel/timelineKernel'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import TimelineTrack from './TimelineTrack'
@@ -27,13 +28,14 @@ const reachable = (button: HTMLElement) => !button.className.includes('pointer-e
 
 /** 一条画面轨，每段写「从哪一帧到哪一帧」；画出来再从屏幕上读。 */
 async function draw(ranges: ReadonlyArray<readonly [number, number]>, { scale = 2, transitions = [] as TimelineTransition[], inspect = -1 } = {}) {
-  useWorkbenchStore.setState({ timeline: { ...loadTimeline({
+  const { timeline } = loadTimeline({
     version: 1, fps: 30, playheadFrame: 0, textClips: [], transitions,
     tracks: [{ id: 'video', type: 'video', label: '', clips: ranges.map(([startFrame, endFrame], index) => ({
       id: 'abcdef'[index], type: 'video', sourceNodeId: `node-${index}`, label: '', url: `nomi-local://${index}`,
       startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
     })) }],
-  }).timeline, scale } })
+  })
+  useWorkbenchStore.setState({ timeline: withTimelineView(timeline, { scale }) })
   await redraw(inspect)
 }
 async function redraw(inspect = -1) {

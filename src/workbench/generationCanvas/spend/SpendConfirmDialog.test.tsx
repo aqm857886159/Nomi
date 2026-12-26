@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import i18n from '../../../i18n'
+import { resources } from '../../../i18n/resources'
 import React, { act } from 'react'
 import { MantineProvider } from '@mantine/core'
 import { createRoot } from 'react-dom/client'
@@ -66,7 +67,8 @@ it.each(['zh-CN', 'en'] as const)('#189 (%s): unretrieved resend copy tells the 
  const server=useSpendConfirmStore.getInitialState(),saved=server.pending
  server.pending=useSpendConfirmStore.getState().pending
  try {
-  const expected=i18n.t('generationCommon.spend.resend.unretrieved')
+  const expected=resources[locale].translation.generationCommon.spend.resend.unretrieved
+  expect(i18n.t('generationCommon.spend.resend.unretrieved')).toBe(expected)
   expect(expected.split('\n')).toHaveLength(2)
   const html=renderToStaticMarkup(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>)
   const text=new DOMParser().parseFromString(html,'text/html').body.textContent??''
