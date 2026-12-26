@@ -40,7 +40,6 @@ import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const VIDEO_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/canvas-follow-hand-1080p15.mp4')
-const EVIDENCE_DIR = path.join(repoRoot, 'docs/evidence/2026-10-11-canvas-ux-8/paid')
 const VISION_CAP = 4
 const RATE_LIMIT_TEXT = "You've reached the API rate limit for free users"
 
@@ -117,12 +116,6 @@ let failure
 try {
   const { win, app } = await walk.start({ first: true })
   if (paid) await paid.lockToAuthorizedModels(win)
-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
-  const snap = async (label) => {
-    const file = await walk.snap(label)
-    fs.copyFileSync(file, path.join(EVIDENCE_DIR, `${FIXTURE ? 'fixture' : 'paid'}-${path.basename(file)}`))
-    return file
-  }
 
   // ① 新建项目 + 导入真实短视频（走真 IPC，和用户拖进来同一条路）
   await win.evaluate(() => localStorage.setItem('__nomiE2E', '1'))
@@ -250,7 +243,7 @@ try {
     }
     if (FIXTURE) expect(counts.vision, '计数器 = 夹具实际收到的请求数（地面真值）').toBe(walk.fixture.requests.length)
     else expect(counts.vision, '计数器看到了读图请求（不是 0）').toBeGreaterThan(0)
-    await snap(RATE_PROBE ? 'result-rate-limit' : 'result')
+    await walk.snap(RATE_PROBE ? 'result-rate-limit' : 'result')
     if (RATE_PROBE) {
       expect(finalState.rows.every((row) => row.visionFailed), '限流探针：每一镜都没读出').toBe(true)
       expect(summaryText ?? '', '限流探针：顶上一行是供应商原话（429 / 限流）').toMatch(/rate limit|429|限流/i)

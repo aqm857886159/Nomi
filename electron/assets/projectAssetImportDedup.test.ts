@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { writeWorkspaceManifest } from '../workspace/workspaceManifest'
+import { workspaceProjectBackupFile, workspaceProjectFile } from '../workspace/workspacePaths'
+import { captureAssetWriteContext } from './assetWriteContext'
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-import-dedup-')))
 // sanitizeName 用真的：假替身不截断，落盘名的截断规则在这里就测不到（2026-09-26 `.bin` 扩展名）。
 vi.mock('../projects/repository', async (importOriginal) => ({
@@ -23,6 +25,42 @@ beforeEach(() => {
 })
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 describe('project upload content identity', () => {
+  it('does not descend into unrelated hash directories, but rechecks bytes in the matching directory', async () => {
+    const first = await write()
+    const reads = vi.spyOn(fs.promises, 'readdir')
+    try {
+      await write('one', Buffer.alloc(bytes.length, 65))
+      expect(reads.mock.calls.map(([dir]) => String(dir))).not.toContain(path.dirname(first.data.absolutePath))
+      fs.writeFileSync(first.data.absolutePath, Buffer.alloc(bytes.length, 66))
+      expect((await write()).id).not.toBe(first.id)
+      expect(fs.readFileSync(first.data.absolutePath)).toEqual(Buffer.alloc(bytes.length, 66))
+    } finally { reads.mockRestore() }
+  })
+  it.each(['main', 'backup'])('rechecks %s for same-size, same-millisecond edits', async file => {
+    const directory = path.join(root, 'one')
+    const main = workspaceProjectFile(directory)
+    const backup = workspaceProjectBackupFile(directory)
+    fs.copyFileSync(main, backup)
+    const target = file === 'main' ? main : backup
+    const timestamp = new Date(1735689600000)
+    fs.utimesSync(target, timestamp, timestamp)
+    const context = await captureAssetWriteContext('one')
+    const before = fs.statSync(target)
+    const text = fs.readFileSync(target, 'utf8').replace('11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222')
+    fs.writeFileSync(target, text)
+    fs.utimesSync(target, timestamp, timestamp)
+    expect(fs.statSync(target)).toMatchObject({ size: before.size, mtimeMs: before.mtimeMs })
+    expect(context.assertCurrent).toThrow('project_binding_stale')
+  })
+  it('refuses the replacement workspace even if it carries identical manifest bytes', async () => {
+    const current = path.join(root, 'one')
+    const previous = path.join(root, 'moved')
+    const context = await captureAssetWriteContext('one')
+    fs.renameSync(current, previous)
+    fs.cpSync(previous, current, { recursive: true })
+    expect(context.assertCurrent).toThrow('project_binding_stale')
+    expect(fs.existsSync(path.join(current, 'assets/imported/sha256'))).toBe(false)
+  })
   it('reuses the same bytes across successive imports and different filenames', async () => {
     const first = await write()
     expect((await write('one', bytes, 'renamed.png')).id).toBe(first.id)

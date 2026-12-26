@@ -12,7 +12,7 @@ import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_NON_APIMART
 import { require as tsxRequire } from 'tsx/cjs/api'
 
 const { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } = tsxRequire('../../electron/agentLane/laneToolCatalog.ts', import.meta.url)
-const { LANE_CODING_TOOL_NAMES } = tsxRequire('../../electron/agentLane/laneCodingTools.mts', import.meta.url)
+const { laneCodingToolNames } = tsxRequire('../../electron/agentLane/laneCodingTools.mts', import.meta.url)
 
 // ── 面板选择器：v4 契约的**唯一**一份 ────────────────────────────────────────
 //
@@ -59,6 +59,8 @@ export const ASSISTANT_MESSAGE = '[data-v4-block="assistant"]'
 export const THINKING_LINE = '[data-v4-block="thinking"]'
 export const SUGGESTION = '[data-v4-block="suggestion"]'
 export const TOOL_RECEIPT = '[data-v4-block="tool"]'
+/** 没做成的那一步下面的红条：说为什么。 */
+export const TOOL_ERROR = '[data-v4-block="tool-error"]'
 /**
  * 过程行：一段工作（工具调用 + 思考）折成的那一块 `<details>`，**默认收起**
  * （33b30b851，2026-09-09「One process per work stretch」——单个工具调用也折）。
@@ -81,7 +83,6 @@ export const EMPTY_STARTER = '[data-v4-starter]'
  * `approval-reversible` / `approval-irreversible` / `spend` / `question` / `plan` / `credential`。
  */
 export const APPROVAL_CARD = '[data-v4-block="intervention"]'
-export const INTERVENTION_SLOT = APPROVAL_CARD
 export const INTERVENTION_CONFIRM = '[data-v4-control="confirm"]'
 /**
  * 卡上的否定动作。2026-09-22 换壳时锚点从 `reject` 改成 `slot-dismiss`；2026-10-07 起它是决定栏里
@@ -163,8 +164,18 @@ export const COMPOSER_CHIP = '[data-v4-chip]'
 
 /** 弹层：一次只开一个。权限档在 `permission` 弹层里，`[data-tier][data-active]`。 */
 export const MODEL_POPOVER = '[data-v4-popover="model"]'
-export const SKILL_POPOVER = '[data-v4-popover="skill"]'
-export const SKILL_SEARCH = '[data-v4-control="skill-search"]'
+// BodyPortal mounts outside the panel. Verify the focused editor owns this list.
+export async function agentSlashMenu(scope, query = '') {
+  const input = scope.locator(COMPOSER_INPUT + ':focus')
+  const page = input.page()
+  const menu = page.locator('[data-v4-popover="skill"]')
+  await expect(menu).toBeVisible()
+  await expect(input).toHaveAttribute('aria-controls', /.+/)
+  await expect(menu.getByRole('listbox')).toHaveAttribute('id', await input.getAttribute('aria-controls'))
+  if (query) await page.keyboard.insertText(query)
+  return menu
+}
+
 export const PERMISSION_POPOVER = '[data-v4-popover="permission"]'
 export const permissionTier = (tier) => `${PERMISSION_POPOVER} [data-tier="${tier}"]`
 export const ACTIVE_PERMISSION_TIER = `${PERMISSION_POPOVER} [data-tier][data-active="true"]`
@@ -175,7 +186,7 @@ export const HISTORY_BUTTON = '[data-v4-control="history"]'
 /** The real desktop assembly publishes domain and native schemas from the first request. */
 export function residentToolNames() {
   return [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map(tool => tool.name)
-    .concat([...LANE_CODING_TOOL_NAMES, 'list_models', 'nomi_request_tools']).sort()
+    .concat([...laneCodingToolNames(), 'list_models', 'nomi_request_tools']).sort()
 }
 
 export function toolNames(body) {

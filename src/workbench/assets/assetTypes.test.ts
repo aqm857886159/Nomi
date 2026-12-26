@@ -77,6 +77,20 @@ describe('canvasNodeToAssetRefs', () => {
   })
 })
 
+describe('素材带着存过的时长', () => {
+  it('生成时记的优先；没记就用节点上量到的，只算当前这一份；都没有就不写', () => {
+    const video = (result: object, meta = {}) => canvasNodeToAssetRefs(canvasNode({ kind: 'video', meta, result: { id: 'r', type: 'video', url: 'nomi-local://asset/p/a.mp4', ...result } as never })).map((asset) => asset.durationSeconds)
+    expect(video({ durationSeconds: 5 }, { videoDuration: 5.04 })).toEqual([5])
+    expect(video({}, { videoDuration: 7.5 })).toEqual([7.5])
+    expect(video({})).toEqual([undefined])
+    const older = canvasNodeToAssetRefs(canvasNode({
+      kind: 'audio', meta: { durationSec: 91.4 }, result: { id: 'now', type: 'audio', url: 'nomi-local://asset/p/now.mp3' } as never,
+      history: [{ id: 'old', type: 'audio', url: 'nomi-local://asset/p/old.mp3' }] as never,
+    }))
+    expect(older.map((asset) => [asset.ownerResultId, asset.durationSeconds])).toEqual([['now', 91.4], ['old', undefined]])
+  })
+})
+
 describe('workspaceNodeToAssetRef', () => {
   it('derives a nomi-local url and keeps project origin', () => {
     const ref = workspaceNodeToAssetRef(wsNode({ name: 'a.png', relativePath: 'refs/a.png', kind: 'image' }), 'proj1')

@@ -11,7 +11,7 @@
 > **这份文档要回答三个「确定性」问题（v2 起每节都对齐这三问）：**
 > 1. **它长什么样？** — 不只给 token 名，给**真实色值 + 一句话视觉描述**（§2）。
 > 2. **从哪 import / 在哪定义？** — 每个组件给文件路径（§3、§4）。
-> 3. **谁在用它 / 我该照谁抄？** — 给**调用点地图**（§0.5 全景 + §3.9 logo 逐个调用点）。新做一个东西先去看现有调用点照着抄，别另起一套。
+> 3. **谁在用它 / 我该照谁抄？** — 看 §0.5 全景；品牌位置看登记表 `src/design/brandPlaces.mts`（§3.9）。新做一个东西先去真源查，别另起一套。
 
 ---
 
@@ -227,7 +227,7 @@ Script → Generate → Edit → Preview → Export
 
 | 手法 | 做什么 | 可达性代价 |
 |---|---|---|
-| **分组** | 控件一个不少，只是有了边界和名字 | 0 |
+| **分组** | 控件一个不少，排好次序、拉开距离 | 0 |
 | **去重** | 同功能的多个入口收成一个 | 0（减的是真冗余）|
 | **归位** | 放错地方的搬回它该在的地方 | 0 |
 | **就近** | 情境控件搬到它作用的那个对象旁边 | 0（且常驻条不再抖）|
@@ -235,7 +235,8 @@ Script → Generate → Edit → Preview → Export
 
 配套两条：
 - **动作不许压在内容上。** 半透明浮层按钮盖在图 / 视频 / 画布上 = 永久遮挡用户要看的东西。动作归浮条（浮在卡片*上方*）、归工具栏，别归内容角落。
-- **分段要有名字。** 一条 toolbar 里塞了多类心智时，光加 `w-px` 分隔线不够（实测真机上淡到看不见）——要有底色或标签，让人知道每段管什么。尤其**作用域不同的控件**（改整片 vs 改当前这一段）必须视觉可分。
+- **分组靠次序、距离和看得见的细线，不加带字的盒子。** 只管一段的按钮怎么交代对象，见 C3。
+- **一个面板最多两级底。** 同级的行共用一条很淡的底：贴紧、铺满，看着是一整块。
 
 ### 1.5.4 反例（真实踩过，别重来）
 
@@ -300,11 +301,10 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 
 ### C3 不同作用域不混排
 
-整体级与对象级控件不得在同一条无标签的行里长成同款。跨作用域**必须分组、每组带名字**，
-对象级那组还要**写出当前对象名**（如「这一段 · 镜 3」）、没有对象时整组禁用。
-参考 `PreviewControlBar.tsx`：传输 / 整片 / 这一段 / 叠加 四组。
+整体级与对象级控件分开排，中间隔一根看得见的细线。只对一段起作用的，**没选中就禁用并说原因**；
+作用看不出来的，**把对象写在按钮上**（如「重新生成镜 05」）。参考 `TimelineToolbar.tsx`。
 
-> 真机实测教训：光加 `w-px` 分隔线不够——那 5 道线在真机上淡到基本看不见，等于没分。
+> 细线要在真窗口截图里认得出：`nomi-line` 对白底只有 1.31:1，等于没分；用 `nomi-ink-30`。
 
 ### C4 禁用不做沟通死路
 
@@ -433,6 +433,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 **规则 3 · 文字标签的硬约束。**
 动词开头 · **≤4 字** · 不带「请 / 我的 / 使用 / 一下」· **不解释**（解释进 tooltip 或空态）·
 **同一个动作全 app 一个词**（规范词进 [`docs/GLOSSARY.md`「动作词」表](../GLOSSARY.md#动作词按钮--菜单文案的规范动词)）。
+例外只有一颗：空时间轴正中的「按顺序排好 N 个镜头」（协调 2026-12-23）。那里一整块都空着，只有这一颗；怎么排、排几个就是它的后果，得写全。
 
 **规则 4 · 否定动作只有两种画法（2026-10-07 用户拍板，取代 09-10 的「一律 ×」）。**
 ① **标题栏 / 卡片右上角的 ×** = 「关掉这个窗口、不做决定」（等同 Esc），不是「取消」；② **决定栏里文字「取消」**（有主动作的地方必须有它，放在主动作左边，见 §1.9）。不许「不要」「不用」「算了」「No」这类口语词再画第三种。
@@ -452,7 +453,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 | ✅ 正例 | 为什么对 |
 |---|---|
 | 付费卡：一组指向元素 + 一行只读摘要；动作行 `取消 · 生成 3 段`（有段已交出去时主按钮说 `生成剩下 2 段`；「不生成 ×」长在每个指向元素上，悬停 / 聚焦时露出；2026-10-25 方案一）| 一张卡一颗确认：主按钮自己说清这一下管几段，数量不在页脚重复出现|
-| 时间轴工具条：分割 / 复制 / 删除 / 撤销 / 重做全是 icon，名字在 hover（`TimelinePanel.tsx:349`）| 五个动作都有公认图形（规则 2 左栏），写字只会把工具条撑长 |
+| 时间轴工具条：撤销 / 重做 / 分割 / 删除 / 吸附 / 看全片全是 icon，名字在 hover，灰着时停上去说为什么；选中才出的「重新生成镜 05」落在左右两组中间的空当里，别的钮一像素不挪（`TimelineToolbar.tsx`）| 都有公认图形（规则 2 左栏），写字只会把工具条撑长；重新生成要说清是哪一镜，才写字 |
 | 弹窗右上角 `×` 只负责关窗口；决定栏里有文字「取消」+ 主动作（§1.9） | 规则 4：否定动作两种画法各管一件事，用户学一次 |
 
 | ❌ 反例 | 错在哪 | 该怎么做 |
@@ -633,8 +634,8 @@ Mantine 组件的 `color` prop 收的是**色板名**（`red` / `grape` / `teal`
 | `--nomi-track-text` | = `--nomi-accent` | 蓝紫 | 文字轨（与 accent 同源）|
 | `--nomi-track-image` | `oklch(0.7 0.13 200)` | 青蓝 | 图片轨 |
 | `--nomi-track-video` | `oklch(0.65 0.13 150)` | 绿 | 视频轨 |
-| `--nomi-snap` | `oklch(0.72 0.18 30)` | 暖橙 | 时间轴吸附反馈（与 accent 蓝互补、对比最大；仅拖动中临时出现）|
-| `--nomi-snap-tag` | `oklch(0.45 0.18 30)` | 深橙 | 吸附标签 |
+| `--nomi-snap` | `oklch(0.67 0.18 30)`（暗 `0.78`）| 暖橙 | 时间轴吸附线（与 accent 蓝互补、对比最大；仅拖动中临时出现）。线上的字用 ink 底 paper 字 |
+| `--nomi-snap-tag` | `oklch(0.45 0.18 30)` | 深橙 | 确认框危险按钮的底（时间轴不再用它）|
 | `--workbench-text` | `oklch(0.56 0.17 305)` | 紫 | 预览时间轴文字轨（字幕/标题卡），与图片轨蓝、视频轨青区分 |
 
 #### 2.1.4 工作区语义色（定义在 tailwind.config.ts addBase `:root`，② 层）
@@ -649,6 +650,10 @@ Mantine 组件的 `color` prop 收的是**色板名**（`red` / `grape` / `teal`
 | `--workbench-danger` / `-soft` / `-ink` | `var(--nomi-danger)` / `-soft` / `-ink` | 错误语义（① 层别名）|
 | `--workbench-warning` / `-soft` / `-ink` | `var(--nomi-warning)` / `-soft` / `-ink` | 警示语义（① 层别名）|
 | `--workbench-video` / `-soft` | `#00a886` / `rgba(0,168,134,.11)` | 视频轨青 |
+| `--workbench-lane` | ink 2.4% 兑 paper | 时间轴一行的底 |
+| `--workbench-video-head` / `-wave-bg` / `-wave` | 视频轨青 26% / 11% 兑 paper；波形亮色 70% 兑 ink、暗色 78% 兑 paper | 画面片段：名字条 / 声音层底 / 波形 |
+| `--workbench-audio-head` / `-wave-bg` / `-wave` | 配乐紫 40% / 20% 兑 paper；波形 80% 兑 ink（暗色兑白）| 配乐片段：名字条 / 声音层底 / 波形 |
+| `--workbench-text-head` | 字幕紫 30% 兑 paper | 字幕片段的底 |
 | `--workbench-hover` | `rgba(60,60,67,.06)` | 通用 hover 底 |
 | `--workbench-pressed` | `rgba(60,60,67,.09)` | 通用按下底 |
 | `--workbench-backdrop` | `rgba(29,29,31,.16)` | 弹层遮罩 |
@@ -711,7 +716,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 > ⚠️ **13px 这档类名是 `text-body-sm`（连字符），不是 `text-bodySm`（驼峰）。** Tailwind 配置里只有 `body-sm`；写成驼峰 `text-bodySm` 是个**不存在的类、静默回退 16px**（2026-06-15 抓出全仓 19 处此 bug，已修）。token 名是 `bodySm`，但**类名必须连字符**。
 
-**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块例外保持普通换行）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。
+**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块例外保持普通换行）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格查能换行的字生效的是不是这一条，再量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。
 
 **不允许：** `text-[13.7px]`、`leading-[15px]`、`text-2xl`（除非映射到 token）；`text-bodySm`（驼峰，无效类 → 16px）。
 
@@ -824,7 +829,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 | 组件 | 用途 | 采纳现状（2026-11-29 核实）|
 |---|---|---|
-| `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 4 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
+| `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 3 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge`）|
 | `StatusBadge` | 同一套 tone 词表，`radius='md'` + `size='sm'` + 字距，用于凭据/状态胶囊 | 1 个生产文件（`ModelSettingsHome.tsx`）。与 `DesignBadge` 共用 tone 词表，新增徽章二选一、不手写裸色胶囊 |
 | `DesignProgress` | 进度条 | 5 个文件（含任务中心 `TaskCenterPanel`）|
 | `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 11 个文件（库页/面板族 + `TaskCenterPanel` + `GenerationListParts`）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |
@@ -833,9 +838,11 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 ### 3.4 表单 forms
 
-`DesignCheckbox` / `DesignTextInput` / `DesignTextarea` / `DesignNumberInput` / `DesignSegmentedControl` / `DesignSwitch`。Mantine-backed 一致风格。
+`DesignCheckbox` / `DesignTextInput` / `DesignTextarea` / `DesignNumberInput` / `DesignSegmentedControl` / `DesignSwitch` / `DesignSlider`。Mantine-backed 一致风格。
 **没有 `DesignSelect`**（旧文列过，它从不存在）——选择器用 `NomiSelect`（27 个文件在用）。
 2026-09-07 删除 `DesignFileInput`：生产 0 调用，而全仓 13 处文件选择走的是「隐藏 `<input type="file">` + 自己的按钮」，与 Mantine 的可见文本框不是同一形态。
+
+**`DesignSlider`**（`design/forms.tsx`，Mantine Slider）：2 像素细轨 + 12 的圆钮，整条 24 高都按得到；宽度经 className 给，数值由调用方写在旁边，不弹气泡。属性栏的滑杆都用它；预览条音量和画布上还有约 10 处原生 `<input type="range">` 没换。一行里标签不折行，窄了先让滑杆变短，读数和数字框不缩。
 
 **`DesignSearchInput`**（`design/searchInput.tsx`）：搜索框（搜索图标 + pill 描边 + accent 聚焦光环），**7 个文件已收口**；另有 3 处更小的内嵌过滤框（`ModelEnableEditor.tsx:92` / `ComfyuiTemplateLibrary.tsx:144` / `AssetPicker.tsx:79`）尚未收口——它们比 `size='sm'` 还矮，要收得先加一档更紧凑的 size。`size='sm'`(h-[30px] 紧凑面板)/`'md'`(h-9 宽松页)；宽度经 className 给。（注：Mantine 的 `DesignTextInput` 没有搜索图标，不适合做搜索框——用这个。`tc-*` 残留钩子已于 2026-09-07 全数删除，只留走查锚点 `tc-action-card`。）
 
@@ -885,9 +892,54 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 那时才有真实调用点来验它（`DesignPagination` 此前就是因为没人用，坏了整整一轮都没人发现——
 实验室基线 `ps-13` 里 `value=1` 和 `value=4` 渲染完全一样）。
 
-### 3.9 Logo & 品牌身份 identity（全部出自 `src/design/identity.tsx`）
+### 3.9 品牌规则：每个新画面答一题（登记表 `src/design/brandPlaces.mts`，组件 `src/design/identity.tsx`）
 
-> 这是 Nomi 的脸。**所有「Nomi」字样、logo、加载动画都必须用这里的组件**，禁止手画 svg、禁止手写 `No<span>m</span>i`、禁止用通用 logo/羽毛/火花图标冒充（违 P1 + 2026-06-20 用户已纠）。从 `../../design` import。
+> 这是 Nomi 的脸。**所有「Nomi」字样、logo、纸人、加载动画都必须用 `src/design/identity.tsx` 的组件**，禁止手画 svg、禁止手写 `No<span>m</span>i`、禁止用通用 logo/羽毛/火花图标冒充（违 P1 + 2026-06-20 用户已纠）。从 `../../design` import。**每个地方放什么看登记表 `src/design/brandPlaces.mts`**（软件和官网读同一份；没有登记行的地方放不了形象）。
+
+#### 一题三问
+
+按顺序问，第一个答得出的就停：
+
+1. **创作者这一刻在担心吗？**（花钱、出错、东西可能丢了、填密钥）是 → 什么都不放。走错网页不算，他什么都没丢。
+2. **这一屏已经有一个纸人了吗？** 是 → 不放第二个。按钮里的小图标不算。
+3. **这里是谁在说话？**
+   - 软件自己（我是谁、装我、升级我、正在加载）→ **N**
+   - 助手（我来干、我在干、我干完了、第一次见你）→ **纸人**
+   - 只需要叫出名字 → **Nomi 字标**
+   - 都不是，只是内容或工具 → **什么都不放**。这是默认，不用道歉。
+
+外面的画面多一条：**第一次见面的人看得到的地方（官网、封面、README、社媒），纸人旁边一定有 Nomi 这个名字。** 只见脸不见名，记住的是一个可爱的纸人，不是我们。
+
+#### 什么能变，什么不能
+
+| | 内容 | 谁能改 |
+|---|---|---|
+| 不变 | N 的形；纸人的脸（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头）；一个画面一个纸人 | 用户 |
+| 可选 | 四档大小、六种姿势、从哪条边探头 | 按登记表挑，做的人自己定，另一方看图 |
+| 会长 | 新页面、新封面、新功能、节日和联名 | 先答上面那一题，登记一行再画 |
+
+节日、联名只加手里的东西或背景，不改脸。要新姿势，先问现有六种能不能说清。
+
+**例外出现第二次，就改规则，不开第二个例外。** 官网首页的主画面和「不变」那一行，改之前给用户看图。
+
+#### 一份登记表
+
+看登记表 [`src/design/brandPlaces.mts`](../../src/design/brandPlaces.mts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、哪一档、为什么。`none` 也要写为什么。
+
+#### 三道闸，都接在现成的检查上，不新开检查名
+
+| 什么时候 | 接在哪 | 拦什么 |
+|---|---|---|
+| 画图时 | `check:board-parity`（R18，2026-12-27 起的板） | 样张清单没写 `brand: { shows, place 或 why }` → 红。报错里直接印上面三问 |
+| 写码时 | 类型：纸人组件只收 `place`，大小由登记表给，不收 `size`（#125 第二步落地） | 没登记的地方编译不过。图片素材只许 `identity.tsx` 引，别处引 → `check:concept-owners` 红 |
+| 上官网时 | `check:site`（用现成的 `listSitePages` 数页面族） | 新页面族没登记 → 红；页面上有纸人而登记写 `none`，或反过来 → 红；有纸人没有 Nomi 名字 → 红 |
+
+#### 依据
+
+- 品牌资产看两样：多少人一见就想到你，是不是只想到你。所以脸不改，外面见面时带着名字：Romaniuk，[Leaning on meaning could undermine your distinctive assets](https://www.marketingweek.com/jenni-romaniuk-meaning-distinctive-assets/0/)
+- GitHub：吉祥物不当标志，不碰钱、安全、道歉，不拿来填空：[吉祥物规范](https://brand.github.com/graphic-elements/mascots)
+- Notion：一张脸几种大小，软件图标另用方块 N：[做法](https://buck.co/work/notion-ai)
+- Mailchimp：吉祥物和公司名放在一起出现，不许改图：[品牌素材](https://mailchimp.com/about/brand-assets/)
 
 #### 3.9.0 Logo mark 解剖（设计不变量）
 
@@ -910,18 +962,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；状态槽位归它：待确认条数传 `count`（画数字、封顶 9+），其余点 / 色由姿态定，点和数字同一时刻只一个；点色表在 `src/design/NomiAgentSlot.ts`，入口不自画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=28`（舞台边长，右下 36×36 圆角方里，2026-12-16 NomiCornerEntry 板：只留形象，整句只在悬停 / 读屏）；mark `size=16` | 右下收起入口（`ShellAgentHost`）、面板头形象、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
-
-#### 3.9.2 调用点地图（「logo 在哪里调用」——做新东西照这些抄）
-
-| 组件 | 真实调用点（file:line）|
-|---|---|
-| `NomiBrand` | 顶栏 [NomiAppBar.tsx:81](src/ui/app-shell/NomiAppBar.tsx:81)、开屏标版 [SplashIntro.tsx:382](src/workbench/onboarding/SplashIntro.tsx:382) |
-| `NomiLogoMark` | 关于弹层 [AboutNomiPopover.tsx:83](src/ui/app-shell/AboutNomiPopover.tsx:83)、项目库标题 [ProjectLibraryPage.tsx:85](src/workbench/library/ProjectLibraryPage.tsx:85)、助手发言头 [AssistantMessageView.tsx:20](src/workbench/ai/AssistantMessageView.tsx:20)、画布助手 [CanvasAssistantPanel.tsx:603](src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:603)、创作 AI 面板 [CreationAiPanel.tsx:402](src/workbench/creation/CreationAiPanel.tsx:402)、提示词优化按钮 [NodePromptOptimizer.tsx:109](src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx:109) |
-| `NomiWordmark` | 项目库标题、助手身份行、关于弹层、提示词库 [PromptLibraryPanel.tsx:100](src/workbench/promptLibrary/PromptLibraryPanel.tsx:100)（字标唯一真相源，已全仓收口）|
-| `NomiAILabel` | 画布助手头 [CanvasAssistantPanel.tsx:558](src/workbench/generationCanvas/components/CanvasAssistantPanel.tsx:558)（suffix 生成）、创作区头 [CreationWorkspace.tsx:53](src/workbench/creation/CreationWorkspace.tsx:53)（suffix 创作）|
-| `NomiLoadingMark` | 路由加载、画布/壳加载、节点生成中 [CardCommon.tsx:134](src/workbench/generationCanvas/nodes/render/CardCommon.tsx:134)、附件上传、导出忙、AssetPicker、按钮 loading 态（`actions.tsx` 内置）等 10+ 处 |
-| `NomiStepper` | 顶栏 [NomiAppBar.tsx:173](src/ui/app-shell/NomiAppBar.tsx:173)（唯一处）|
+| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.mts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 
@@ -1104,7 +1145,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 - 用：Agent 的话或聊天卡（起草结果、付费卡的每一镜、完成收据）里提到画布上的某一个 / 一批镜头——凡是「指着画布上那个节点说话」。
 - 不用：要在聊天里改参数 / 播放预览 → 点过去在节点里做（§1.0：聊天卡片不许引用编辑器组件）；指的不是画布节点（素材库里的素材、时间轴片段）→ 用它们各自的卡；画布上的节点自己 → 用节点。
 
-可访问性：整张指向元素就是一颗原生 `<button>`（Tab 可达，Enter / Space 定位），不嵌套别的可交互元素。读屏名 = 镜号 + 名字 + 状态（失败时再念宿主给的结局）+「点了在画布上定位」；已删除念「X，已删除」、占位念「X，现在还定位不到」，二者 `aria-disabled`；「还有 N 个」`aria-expanded="false"`、点了全部展开；行尾状态图标 `aria-hidden`，状态文字另在读屏名里。**焦点环只用全局那一份**（§8「焦点环」）：组件不自己加 `focus-visible:ring-*` / `outline-*`（`pointerDoors.test.ts` 守）；「回到对话」`useOverlayEscape` 接 Esc。
+可访问性：整张指向元素就是一颗原生 `<button>`（Tab 可达，Enter / Space 定位），不嵌套别的可交互元素。读屏名 = 镜号 + 名字 + 状态（失败时再念宿主给的结局）+「点了在画布上定位」；已删除念「X，已删除」、占位念「X，现在还定位不到」，二者 `aria-disabled`；「还有 N 个」`aria-expanded="false"`、点了全部展开；行尾状态图标 `aria-hidden`，状态文字另在读屏名里。**焦点环只用全局那一份**（§8「焦点环」）：组件不自己加 `focus-visible:ring-*` / `outline-*`（`pointerDoors.test.ts` 守）；「回到对话」经 `useModalEscapeHandler` 接 Esc，画布不在前台或有模态时让位。
 
 ---
 
@@ -1292,6 +1333,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 模型是谁家的（模型菜单每行 + 底栏模型格）| **品牌图标，不是 Tabler**：`@lobehub/icons-static-svg`（MIT）单色 svg，一张「模型家族 → 图标」表（`src/config/modelFamilyIcons.ts`），表里没有的显示名字首字母方块；组件里不按供应商 / 模型名分支 | 模型菜单行（28px 方块，`NomiIdentityIcon` `size="lg"`）与底栏模型格（同一枚 sm / md，底栏挤时参数格先让、模型名最后让、图标永不让）。**只认档案里写明的家族**——自定义模型不借别家的脸；单色图标暗色下反相。品牌图是「身份」不是「动作」，不进 `check:icon-semantics` 词典，也不能拿来当按钮图标（2026-11-14，样张 K6）|
 | 你的项目和素材留在本机、这次操作不动它（一句保证，放在动作前的说明行里）| `IconShieldCheck` | 应用内更新弹窗 `UpdateDialog` 的「项目和素材都在你电脑上，更新只换 Nomi 本身」那一行（2026-10-09）。词典里没有现成的：`IconLock` 已是「自动化与权限 / 受限」的语义，在这里会读成「被锁住」；`IconFolder` 读成「文件夹入口」而不是「保证」；`IconCircleCheck` 只表状态完成，不表保护。|
 | 剪辑（取视频的一段，拖入点 / 出点）| `IconCut` | 视频节点浮条「剪辑」钮（样张 `video-node-next`，2026-10-09 待拍板）。与剪辑节点「分割片段」同一把刀：都是在时间轴上切 |
+| 裁掉播放头一侧（时间轴工具条「向左裁剪 / 向右裁剪」两颗）| `IconBoxAlignRight`（向左裁剪）/ `IconBoxAlignLeft`（向右裁剪） | `TimelineToolbar.tsx`（2026-12-24）。图形画的是裁完留下的那一半。词典里没有现成的：`IconCut`、`IconScissors` 是「切开」，两半都留着 |
 | 拆解（把一条视频按镜头分开）| `IconLayoutRows` | 视频节点浮条「拆解▾」及其「按镜头拆」项（同上样张）。取分镜分类图标（§7 shots）：拆出来的产物就是分镜，不再用剪刀，免得和「剪辑」并排两把剪刀；创作区选区浮条「拆成镜头」（2026-11-12 用户拍板样张 B，替掉读作「视频」的胶片 `IconMovie`，钮挪到「AI 编辑」右边，不和图片 / 视频排在「生成」组里） |
 | 指向的目标已不在画布上（聊天里的指向元素「已删除」，只在指向元素上有）| `IconLinkOff` | `NodePointer` 已删除态的圆托与 P2 行尾（NodePointer 板 `pointer.deleted`，2026-10-23 D2）。词典里没有现成的：`IconTrash` 是「删除」这个动作的按钮，放在一个不可点的状态上会读成「点了删掉」；断开的链才说得出「指着的那个东西没了」 |
 | 定位到画布上的那个节点（动作「去定位」与结果「已定位」同一个图形）| `IconFocus2` | 分镜行菜单「定位」（`StoryboardShotRow`，`storyboardEditor.rowMenu.locateInCanvas`：定位到画布上那一镜）；`NodePointer` 左上「已定位」小标与 P2 行尾（NodePointer 板 `pointer.located`，2026-10-23 D2；点过、画布定位过去的那一项，回到对话后仍标着）。同一个「定位」语义全仓一个图标，不另选：`IconPointer` 是鼠标点选、`IconTarget` 不在词典里；圆心一点的取景框说得出「对准了某个东西」 |
@@ -1301,6 +1343,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 生成方式：全能参考（图 / 视频 / 音频一起参考）| `IconStack2` | 同上。叠层 = 好几样东西一起放进去；和编组 / 图层用的同一个图形，那几处说的也是「一摞东西」，不冲突 |
 | 图层分离（一张图拆成底图 + 透明图层）| `IconStack2` | 图片节点浮条「改图 ▾」里「图层分离」一项、派生节点生成框的那一格、拆完节点下方的「N 层」状态行（板 `2026-11-26-layer-split`，裁定 C-E8：三处同一个图形）。叠层 = 拆出来的一摞层，和画板图层说的是同一件事。和视频方式菜单「全能参考」同图形：两处一个在图片节点、一个在视频节点，不同时出现在同一个菜单里，读法都是「一摞东西」，不另选 |
 | 让 AI / 系统替你自动选择 | `IconSparkles` | 模型菜单的自动选：`AgentPanelV4ModelPopover` 图片/视频默认首行「自动选 / Auto」，2026-12-13 定，取代与「定位」冲突的 `IconFocus2`；同词义复用见 `StoryboardPlanStrategyPanel`、`CustomCallEditor` |
+| 在提示词里引用参考（`@` 触发）| `IconAt` | 生成节点浮框 B 簇常驻 `@` 引用按钮 `NodeMentionTools`（`NodePromptToolCluster.tsx`，板 `PromptAutoReference` `mention.trigger`，2026-12-23）。词典里没有现成的：`IconLink` 已用于一键连线、`IconFocus2` 用于画布定位；`@` 字形与键入的触发符一致，遮住文字也一眼认得出是引用参考 |
 
 ### 选图规则
 

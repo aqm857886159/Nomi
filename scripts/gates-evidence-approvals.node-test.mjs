@@ -16,6 +16,7 @@ import { buildApproval } from './coord-approve.mjs'
 import { checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
 import { boardApprovalSubject, checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef } from './lib/prEvidenceInputs.mjs'
 import { knownScenarios, scenarioPolicyHash } from './perf-scenarios-lib.mjs'
 import { evidenceJudgementEnforced } from './pr-judgement-lib.mjs'
@@ -278,6 +279,28 @@ function ancestryRepo(t) {
   const addEvidence = (file, content) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), content); g('add', '-A'); g('commit', '-q', '-m', `evidence ${file}`) }
   return { g, git: gitFn, root, accepted, addEvidence, check: () => checkHeadAncestry({ git: gitFn, accepted, head: g('rev-parse', 'HEAD') }) }
 }
+
+test('批量取证：真实提交里的空文本、中文、空格、制表符和换行，缺失对象不能错配到下一项', (t) => {
+  const { g, root } = ancestryRepo(t)
+  const body = '甲\n乙\n'
+  fs.writeFileSync(path.join(root, 'input'), body)
+  const blob = g('hash-object', '-w', '--no-filters', 'input')
+  const empty = g('hash-object', '-w', '--stdin')
+  // Windows 文件系统放不下这些名字。直接用 Git 树对象，不检出，不改本机路径设置。
+  const odd = '中 文\t一\n二.json'
+  const files = [[odd, blob], ['z.json', empty], ['duplicate.json', blob]]
+  const tree = (list) => {
+    const input = list.map(([name, oid]) => '100644 blob ' + oid + '\t' + name + '\0').join('')
+    const result = spawnSync('git', ['mktree', '-z', '--missing'], { cwd: root, encoding: 'utf8', input })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout.trim()
+  }
+  const collect = (list) => readTreeTexts(root, tree(list), [], /\.json$/)
+  assert.deepEqual(new Map(collect(files).map(({ path: name, text }) => [name, text])), new Map([
+    [odd, body], ['z.json', ''], ['duplicate.json', body],
+  ]))
+  assert.throws(() => collect([...files, ['absent.json', 'f'.repeat(blob.length)]]), /missing|读取|对象|git cat-file/)
+})
 
 // 走真实的 Git 取证入口，不能在夹具里预先替被测代码分好 __artboardBlobs。
 const boardDir = 'docs/design/boards/2026-12-11-site-pages'
@@ -612,11 +635,11 @@ test('artboardChanged · __hasArtboard 只参与锚点校验，不进入合同�
   assertArtboardChange('Info', base, head, false)
 })
 
-test('S1·验收后只附 docs/evidence 下的图片 / 数据 / 文本 → 绿；附可执行类型（.mjs / .js / .html / .sh）→ 红', (t) => {
+test('S1·验收后只附 docs/evidence 下的文本数据 → 绿；附图片或可执行类型 → 红', (t) => {
   const r = ancestryRepo(t)
-  for (const file of ['docs/evidence/shot.png', 'docs/evidence/r.json', 'docs/evidence/r.md', 'docs/evidence/n.txt', 'docs/evidence/d.csv', 'docs/evidence/run.log']) r.addEvidence(file, 'x\n')
+  for (const file of ['docs/evidence/r.json', 'docs/evidence/r.md', 'docs/evidence/n.txt', 'docs/evidence/d.csv', 'docs/evidence/run.log']) r.addEvidence(file, 'x\n')
   assert.equal(r.check().ok, true, JSON.stringify(r.check()))
-  for (const file of ['docs/evidence/runtime.mjs', 'docs/evidence/a.js', 'docs/evidence/p.html', 'docs/evidence/s.sh']) {
+  for (const file of ['docs/evidence/shot.png', 'docs/evidence/shot.jpg', 'docs/evidence/shot.jpeg', 'docs/evidence/shot.webp', 'docs/evidence/shot.gif', 'docs/evidence/runtime.mjs', 'docs/evidence/a.js', 'docs/evidence/p.html', 'docs/evidence/s.sh']) {
     const repo = ancestryRepo(t)
     repo.addEvidence(file, 'export const v = 2\n')
     const result = repo.check()

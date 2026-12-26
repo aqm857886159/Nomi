@@ -2,11 +2,10 @@ import React, { type JSX } from 'react'
 import { workspacePanelFrame, workspacePanelHeader } from '../WorkspacePanelFrame'
 import { CreationDocumentSwitcher } from './CreationDocumentSwitcher'
 import { useTranslation } from 'react-i18next'
-import { EditorContent, useEditorState, type Editor, type JSONContent } from '@tiptap/react'
+import { EditorContent, type Editor, type JSONContent } from '@tiptap/react'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
 import SelectionGeneratePopover from './SelectionGeneratePopover'
 import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
-import { rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction, setRewriteLabelProvider } from './aiRewrite/rewriteSession'
-import { useOpenProjectId } from '../project/useOpenProjectId'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
@@ -14,9 +13,12 @@ import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiO
 import { toMenuItem } from './editorToolbarMenuItem'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
+import { takeTypewriterBaseline, typewriterStart } from '../onboarding/journeyTypewriter'
+import { docToPlainText, type TiptapDocShape } from '../../../electron/shared/canvas/textNodeBody'
+import { normalizeWorkbenchContentJson } from '../../../electron/shared/document/documentContent'
+import type { WorkbenchDocument } from '../workbenchTypes'
 import { useTransientScrollingClass } from './useTransientScrollingClass'
-import { useNomiRichTextEditor, RICH_TEXT_FEATURE_EXTENSIONS, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
+import { useNomiRichTextEditor, useEditorValue, isEditorReady, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
 import { RichTextActionButton } from '../common/RichTextActionButton'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -34,8 +36,8 @@ import { sameDocumentContent } from './sameDocumentContent'
 // 5 簇封顶（§1.5 硬规则），每个簇都是往已有语义里补成员，不新增平铺簇。
 // 窄时（2026-11-07 窄窗拍板 WindowNarrow / creation.toolbar-overflow）：格式簇放不下的按钮从右往左收进「⋯」，
 // 只按「量出来放不下」收，不按窗口宽写断点；撤销 / 重做不在可收的那一排里，永远钉在右端。
-const NOT_READ = Symbol('not-read')
-const EMPTY_DOCUMENT: JSONContent = { type: 'doc', content: [] }
+/** 离开一篇时留下的撤销记录，回来接着用（怎么认、什么时候放掉见 NomiEditorOwner.leftUndo）。 */
+const leftUndo = new WeakMap<object, EditorState>()
 
 const TOOLBAR_LEFT_GROUPS: readonly (readonly string[])[] = [
   ['bold', 'italic', 'strike', 'highlight'],
@@ -64,7 +66,7 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
   storyboardPlannerLauncher: ((text: string) => void) | null
 }): JSX.Element {
   const { t } = useTranslation()
-  const hasText = useEditorState({ editor, selector: () => Boolean(editor?.getText().trim()) })
+  const hasText = useEditorValue(editor, (current) => Boolean(current?.getText().trim()))
   const actions = useRichTextActions(editor)
   const byId = new Map(actions.map((action) => [action.id, action]))
   const pick = (ids: readonly string[]) => ids.map((id) => byId.get(id)).filter((a): a is RichTextAction => Boolean(a))
@@ -83,7 +85,7 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
     >
       {/* 创作内容树住左栏「文稿」抽屉；这一行最左是「当前文稿名 ▾」，换文稿不必开抽屉（10-08 外壳重设计）。 */}
       <CreationDocumentSwitcher />
-      <ToolbarDivider />
+      {editor ? <ToolbarDivider /> : null}
       <TooltipProvider delayDuration={250} disableHoverableContent>
         <NomiOverflowRow
           groups={leftGroups}
@@ -111,9 +113,34 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
 
 type DocumentsState = Pick<ReturnType<typeof useWorkbenchStore.getState>, 'workbenchDocuments' | 'activeDocumentId'>
 
-/** 当前激活文档（多文档：编辑器内容跟随 activeDocumentId）。渲染和编辑器 owner 读的是同一个选择。 */
+/** 当前激活文档（多文档：编辑器跟随 activeDocumentId，换篇就换一个实例）。 */
 function activeDocumentOf(state: DocumentsState): WorkbenchDocument {
   return state.workbenchDocuments.find((d) => d.id === state.activeDocumentId) ?? state.workbenchDocuments[0]
+}
+
+const documentOf = (id: string): WorkbenchDocument | undefined =>
+  useWorkbenchStore.getState().workbenchDocuments.find((item) => item.id === id)
+
+/** 一篇文稿正文的 owner：按文稿号读、按文稿号写，不管此刻激活的是哪篇。这篇已经删掉就不写，删了的不会被写回来。 */
+function documentBodyOwner(id: string): NomiEditorOwner<JSONContent> {
+  // store 里的正文写进去时已经规整过，直接用那个对象；这篇删掉以后停在最后那一版。
+  let last: JSONContent = { type: 'doc', content: [] }
+  return {
+    id,
+    leftUndo,
+    replayBaseline: () => takeTypewriterBaseline(id) as JSONContent | undefined,
+    externalWriteStart: () => typewriterStart(id),
+    subscribe: useWorkbenchStore.subscribe,
+    getSnapshot: () => (last = (documentOf(id)?.contentJson as JSONContent | undefined) ?? last),
+    write: (contentJson) => {
+      const current = documentOf(id)
+      // Tiptap can emit an initialization update even when its JSON is
+      // unchanged. Opening a draft must not mutate its source revision or mark
+      // every attached storyboard as needing synchronization.
+      if (!current || sameDocumentContent(normalizeWorkbenchContentJson(current.contentJson), contentJson)) return
+      useWorkbenchStore.getState().setWorkbenchDocument({ ...current, contentJson, updatedAt: Date.now() })
+    },
+  }
 }
 
 /**
@@ -122,7 +149,7 @@ function activeDocumentOf(state: DocumentsState): WorkbenchDocument {
  * 不能依赖 Tiptap `editor.isEmpty`（其对无字表格/代码块仍返回 `true`）。
  */
 function isBlankCreationDoc(editor: Editor | null): boolean {
-  if (!editor) return true
+  if (!editor) return false
   const { doc } = editor.state
   return (
     doc.childCount === 0 ||
@@ -142,34 +169,16 @@ function isScrollbarHit(host: HTMLDivElement, clientX: number, clientY: number):
 
 export default function WorkbenchEditor(): JSX.Element {
   const { t } = useTranslation()
-  const setWorkbenchDocument = useWorkbenchStore((state) => state.setWorkbenchDocument)
   const storyboardPlannerLauncher = useWorkbenchStore((state) => state.storyboardPlannerLauncher)
   const [selectionState, setSelectionState] = React.useState({ text: '', version: 0 })
   const scrollRef = useTransientScrollingClass<HTMLDivElement>('workbench-scrollbar-visible')
-  const workbenchDocument = useWorkbenchStore(activeDocumentOf)
-  const workbenchDocumentRef = React.useRef(workbenchDocument)
-
-  React.useEffect(() => {
-    workbenchDocumentRef.current = workbenchDocument
-  }, [workbenchDocument])
-
-  const handleChange = React.useCallback(
-    (contentJson: JSONContent) => {
-      const currentDocument = workbenchDocumentRef.current
-      const currentContent = normalizeWorkbenchContentJson(currentDocument.contentJson)
-      // Tiptap can emit an initialization update even when its JSON is
-      // unchanged. Opening a draft must not mutate its source revision or mark
-      // every attached storyboard as needing synchronization.
-      if (sameDocumentContent(currentContent, contentJson)) return
-      setWorkbenchDocument({ ...currentDocument, contentJson, updatedAt: Date.now() })
-    },
-    [setWorkbenchDocument],
-  )
+  const documentId = useWorkbenchStore((state) => activeDocumentOf(state).id)
 
   const handleSelectionChange = React.useCallback(
-    (text: string) => {
+    (selection: { text: string } | null) => {
+      const text = selection?.text ?? ''
       setSelectionState((current) => {
-        if (!current.text && !text.trim()) return current
+        if (!current.text && !text) return current
         return { text, version: current.version + 1 }
       })
     },
@@ -180,36 +189,16 @@ export default function WorkbenchEditor(): JSX.Element {
     setSelectionState((current) => ({ text: '', version: current.version + 1 }))
   }, [])
 
-  // 编辑器的 owner：store 里此刻激活的那篇文稿正文（不是这次渲染拿到的副本）。
-  // getSnapshot 按原始 contentJson 的引用记住规整结果，同一份正文每次读到同一个对象。
-  const editorOwner = React.useMemo<NomiEditorOwner<JSONContent>>(() => {
-    let lastRaw: unknown = NOT_READ
-    let lastContent = EMPTY_DOCUMENT
-    return {
-      subscribe: useWorkbenchStore.subscribe,
-      getSnapshot: () => {
-        const raw = activeDocumentOf(useWorkbenchStore.getState())?.contentJson
-        if (raw !== lastRaw) {
-          lastRaw = raw
-          lastContent = normalizeWorkbenchContentJson(raw) as JSONContent
-        }
-        return lastContent
-      },
-      write: (next) => handleChange(next),
-    }
-  }, [handleChange])
+  const editorOwner = React.useMemo(() => documentBodyOwner(documentId), [documentId])
 
   const { editor, tools } = useNomiRichTextEditor({
     owner: editorOwner,
     onSelectionChange: handleSelectionChange,
-    featureExtensions: RICH_TEXT_FEATURE_EXTENSIONS,
+    aiRewrite: true,
     sanitizePaste: true,
     persistentSelection: true,
   })
-  const isDocumentEmpty = useEditorState({
-    editor,
-    selector: ({ editor: current }) => isBlankCreationDoc(current),
-  })
+  const isDocumentEmpty = useEditorValue(editor, isBlankCreationDoc)
   const pointerGestureOriginRef = React.useRef<'inside' | 'scrollbar' | 'gutter' | null>(null)
 
   const focusEditorFromGutter = React.useCallback(
@@ -279,44 +268,47 @@ export default function WorkbenchEditor(): JSX.Element {
     [editor, focusEditorFromGutter],
   )
 
-  const rewrite = useAiRewrite(editor, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
-  // 编辑器会被不同文稿复用（正文一样时连同步事务都没有）：改写会话只认「打开它的那篇文稿」，换了就作废。
-  const openProjectId = useOpenProjectId()
-  const rewriteIdentity = rewriteDocumentIdentity(openProjectId, workbenchDocument.id)
-  React.useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return
-    editor.view.dispatch(setRewriteDocumentIdentityTransaction(editor.state, rewriteIdentity))
-  }, [editor, rewriteIdentity])
-  // 文档里的 ✓ ✕ 是裸 DOM 小部件，文案在挂载时从 i18n 取（语言切换后下一次画就是新语言）。
-  React.useEffect(() => {
-    setRewriteLabelProvider(() => ({
-      accept: t('creationAi.rewrite.accept'),
-      discard: t('creationAi.rewrite.discard'),
-      acceptHint: t('creationAi.rewrite.acceptHint'),
-      discardHint: t('creationAi.rewrite.discardHint'),
-    }))
-  }, [t])
+  const rewrite = useAiRewrite(editor, documentId, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
 
   // 编辑器挂载时用**增强版**覆盖项目会话层的文稿端口（多了光标/选区锚与选区读），卸载时退回基线。
   // 基线本身随项目在（documentSessionPort），这里不是「有没有文稿能力」的开关。
   React.useEffect(() => {
-    if (!editor) return
+    if (!isEditorReady(editor)) return
     const documentReader = (): DocumentTextReader => ({
       contentSize: editor.state.doc.content.size,
       textBetween: (from, to, blockSeparator) => editor.state.doc.textBetween(from, to, blockSeparator),
     })
-    // 写完立刻读 state 要拿到 store 里刚落的那一份（onUpdate 同步写 store，ref 要等下一次渲染）。
+    // 写完立刻读 state 要拿到 store 里刚落的那一份（onUpdate 同步写 store）。
     const liveDocument = () => {
-      const state = useWorkbenchStore.getState()
-      return state.workbenchDocuments.find((item) => item.id === workbenchDocumentRef.current.id) ?? workbenchDocumentRef.current
+      const current = documentOf(documentId)
+      if (!current) throw new SurfacePortWireError('surface_port_stale')
+      return current
+    }
+    // 编辑器生来就带一个位置，那不是创作者的光标：得到过焦点才算。换一篇就是换一个编辑器，自然重新算。
+    let cursorPlaced = false
+    const trackCursor = ({ transaction }: { transaction: Transaction }) => {
+      if (transaction.getMeta('focus') || transaction.getMeta('preventUpdate')) cursorPlaced = editor.isFocused
+    }
+    editor.on('transaction', trackCursor)
+    // 写成没写成，只由写进稿子那一步说了算。滚到眼前等结果交出去以后、下一帧单独做，出什么错都改不了结果。
+    let frame = 0
+    const showNextFrame = (end: number) => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        // 他正在这篇里写，画面不动。
+        if (editor.view.hasFocus()) return
+        const { node } = editor.view.domAtPos(end)
+        ;(node instanceof Element ? node : node.parentElement)?.scrollIntoView?.({ block: 'nearest' })
+      })
     }
     const enhanced: DocumentSessionPort = {
       readFullText: tools.readFullText,
       readSelectionText: tools.readSelectionText,
       // revision / contentHash 与基线同源（store 里的文档），只有锚是编辑器独有的。
-      readState: () => documentSessionState(liveDocument(), captureDocumentAnchor(documentReader(), editor.state.selection)),
+      readState: () => documentSessionState(liveDocument(),
+        cursorPlaced ? captureDocumentAnchor(documentReader(), editor.state.selection) : undefined),
       applyDocumentWrite: (input) => {
-        if (input.target.kind !== 'document' || input.target.documentId !== workbenchDocumentRef.current.id) {
+        if (input.target.kind !== 'document' || input.target.documentId !== documentId) {
           throw new SurfacePortWireError('surface_port_stale')
         }
         assertDocumentWritePreconditions(input.preconditions.document, enhanced.readState())
@@ -327,13 +319,15 @@ export default function WorkbenchEditor(): JSX.Element {
             : input.operation === 'replace' ? { from: 0, to: size }
               : (() => { throw new SurfacePortWireError('document_position_unavailable') })()
           : resolveDocumentWriteRange(documentReader(), input.target.anchor, input.operation)
-        tools.applyAtRange(input.content, range)
-        const next = enhanced.readState()
-        return Object.freeze({ applied: true as const, revision: next.revision, contentHash: next.contentHash })
+        const end = tools.applyAtRange(input.content, range)
+        const { revision, contentHash } = documentSessionState(liveDocument())
+        if (end !== null) showNextFrame(end)
+        return Object.freeze({ applied: true as const, revision, contentHash })
       },
     }
-    return overrideDocumentSessionPort(enhanced)
-  }, [editor, tools])
+    const restore = overrideDocumentSessionPort(enhanced)
+    return () => { editor.off('transaction', trackCursor); cancelAnimationFrame(frame); restore() }
+  }, [documentId, editor, tools])
 
   return (
     <section
@@ -371,7 +365,14 @@ export default function WorkbenchEditor(): JSX.Element {
         onMouseDown={handleScrollAreaMouseDown}
         onClick={handleScrollAreaClick}
       >
-        <EditorContent editor={editor} />
+        {editor ? <EditorContent editor={editor} /> : (
+          <div data-document-unread>
+            <div className="workbench-editor__content cursor-default select-text whitespace-pre-wrap break-words">
+              <p className="select-none text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
+              {docToPlainText(editorOwner.getSnapshot() as TiptapDocShape)}
+            </div>
+          </div>
+        )}
         {isDocumentEmpty ? (
           <div
             data-board="u3.creation.empty-starter"

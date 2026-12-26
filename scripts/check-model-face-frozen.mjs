@@ -18,86 +18,81 @@
  * 与文案在满足那些规则的前提下变化。这道门量的是「变了没有」：快照进仓库，改了要显式
  * `--update-baseline` 并在 PR 里说清为什么。两件事不是同一件。
  *
+ * 基线在 `scripts/model-face-baseline/`：一个工具一份文件，`_meta.json` 的 `order` 是手写的名单。
+ * 加工具、删工具、换先后，都先改名单再重算；有几个工具从名单数，不另写一个总数。
+ *
  * 用法：
- *   pnpm run check:model-face-frozen                     校验
- *   pnpm run check:model-face-frozen -- --update-baseline 改基线（要在 PR 里逐条说明模型看到的什么变了）
+ *   pnpm exec tsx scripts/check-model-face-frozen.mjs                     校验
+ *   pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline   改基线（要在 PR 里逐条说明模型看到的什么变了）
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { pathToFileURL } from 'node:url'
 
-import { captureModelFace, serializeModelFace } from './model-face-snapshot.mjs'
-import { cancellationVerbs } from '../electron/shared/agentCapabilities/verbs/cancellationVerbs.ts'
-import { onboardingVerbs } from '../electron/shared/agentCapabilities/verbs/onboardingVerbs.ts'
+import { repoRoot } from './lib/repoPaths.mjs'
+import { assemblyProblems, captureModelFace, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const baselinePath = path.join(repoRoot, 'scripts', 'model-face-baseline.json')
+const VERBS_DIR = 'electron/shared/agentCapabilities/verbs'
+const UPDATE = 'pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline'
+
+function fail(title, lines, next) {
+  console.error(`✖ ${title}`)
+  for (const line of lines) console.error(`  · ${line}`)
+  for (const line of next) console.error(`  → ${line}`)
+  process.exit(1)
+}
 
 /**
- * 内部面冻结为 25 个；对外专属数量从声明源派生，独立于装配结果，漏装配仍 fail-closed。
- *
- * 20 → 21（2026-09-21）：新增 `ask_user`。这个数是**手写的**而不是从装配结果数出来的，
- * 23 → 25（2026-12-13 Slice 2B）：新增 `read_transcript` 与 `find_transcript`。
- * 理由正是「漏装配仍要红」——所以每次动它都等于一次「我知道模型面多了/少了一个工具」的签名。
+ * 声明了哪些工具：把 `verbs/` 里每个文件导出的 `…Verbs()` 都叫一遍 → Map(工具名 → 声明它的文件)。
+ * 不经过装配入口（`verbDeclarations.ts`），所以装配漏了谁，和这份一对就看得出来。
  */
-const EXPECTED_INTERNAL_VERB_COUNT = 25
-const isMcpOnly = (verb) => verb.profiles?.length === 1 && verb.profiles[0] === 'mcp'
-const expectedMcpOnlyCount = [...onboardingVerbs(), ...cancellationVerbs()].filter(isMcpOnly).length
+async function declaredVerbs() {
+  const declared = new Map()
+  for (const name of fs.readdirSync(path.join(repoRoot, VERBS_DIR)).sort()) {
+    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue
+    const module = await import(pathToFileURL(path.join(repoRoot, VERBS_DIR, name)).href)
+    for (const [key, family] of Object.entries(module)) {
+      if (!key.endsWith('Verbs') || typeof family !== 'function') continue
+      for (const verb of family()) if (!declared.has(verb.name)) declared.set(verb.name, `${VERBS_DIR}/${name}`)
+    }
+  }
+  return declared
+}
 
-const face = await captureModelFace()
-const internalVerbCount = face.tools.filter((verb) => !isMcpOnly(verb)).length
-if (internalVerbCount !== EXPECTED_INTERNAL_VERB_COUNT) {
-  console.error(`✖ 内部面只扫到 ${internalVerbCount} 个动词，设计正本说是 ${EXPECTED_INTERNAL_VERB_COUNT} 个——门岗等于没跑（fail-closed）`)
-  process.exit(1)
+let baseline
+try {
+  baseline = readModelFaceBaseline(repoRoot)
+} catch (error) {
+  fail('读不了模型面基线', [error.message], [])
 }
-if (face.verbCount !== internalVerbCount + expectedMcpOnlyCount) {
-  console.error(`✖ 只扫到 ${face.verbCount} 个动词，应为内部面 ${internalVerbCount} + 声明中的对外专属 ${expectedMcpOnlyCount} 个——模块没加载全（fail-closed）`)
-  process.exit(1)
+const tools = await captureModelFace()
+
+const assembly = assemblyProblems(await declaredVerbs(), tools)
+if (assembly.length > 0) {
+  fail(`声明的工具和装配出来的对不上（${assembly.length} 处）：`, assembly, [
+    '改名单、重算都过不了这一条：漏装的补进装配；真不要的工具，连声明一起删。',
+  ])
 }
-const current = serializeModelFace(face)
+
+const roster = rosterProblems(baseline.order, tools)
+if (roster.length > 0) {
+  fail(`工具名单和装配出来的对不上（名单 ${baseline.order.length} 个，装配出 ${tools.length} 个）：`, roster, [
+    '顺序是合同：它是提示词与 tools/list 的前缀，上游靠稳定前缀保住 KV-cache。',
+    `确认是有意的：先手改 ${MODEL_FACE_DIR}/_meta.json 的 order，再跑 \`${UPDATE}\`，并在 PR 正文里说明。`,
+  ])
+}
 
 if (process.argv.includes('--update-baseline')) {
-  fs.writeFileSync(baselinePath, current)
-  console.log(`✅ 已重算模型面基线（${face.verbCount} 个动词）。PR 正文里逐条写清模型看到的什么变了、为什么。`)
+  writeModelFaceEntries(repoRoot, tools)
+  console.log(`✅ 已重算模型面基线（${tools.length} 个动词）。PR 正文里逐条写清模型看到的什么变了、为什么。`)
   process.exit(0)
 }
 
-if (!fs.existsSync(baselinePath)) {
-  console.error('✖ 没有模型面基线文件——先跑一次 --update-baseline 并把它提交上去')
-  process.exit(1)
+const changed = entryProblems(baseline.entries, tools)
+if (changed.length > 0) {
+  fail(`模型看到的工具面变了（${changed.length} 处）：`, changed, [
+    '这不是自动就该放行的事：模型面上多一个必填字段，就是多一个模型可能根本填不出来的值。',
+    `确认是有意的：跑 \`${UPDATE}\`，并在 PR 正文里逐条说明。`,
+  ])
 }
-
-const baseline = fs.readFileSync(baselinePath, 'utf8')
-if (baseline === current) {
-  console.log(`✅ ${face.verbCount} 个动词的模型面与基线逐字节相同。`)
-  process.exit(0)
-}
-
-// 逐动词报差异：整份 JSON 的 diff 对人没用，「哪个工具的哪一面变了」才有用。
-const byName = (text) => new Map(JSON.parse(text).tools.map((tool) => [tool.name, JSON.stringify(tool, null, 2)]))
-const before = byName(baseline)
-const after = byName(current)
-const changed = []
-for (const [name, body] of after) {
-  if (!before.has(name)) { changed.push(`+ ${name}（新工具）`); continue }
-  if (before.get(name) !== body) changed.push(`~ ${name}`)
-}
-for (const name of before.keys()) if (!after.has(name)) changed.push(`- ${name}（工具没了）`)
-
-if (changed.length === 0) {
-  // 每个工具逐字节相同，整份快照却不同 ⇒ **顺序变了**。目录顺序是合同不是审美：它进系统提示词与
-  // `tools/list`，是 prompt/KV-cache 的前缀（`verbDeclarations.ts` 文件头）。漏报这一种等于这道门
-  // 在「模型看到的东西」上留了一个洞。
-  console.error('✖ 每个工具都没变，但目录**顺序**变了。')
-  console.error(`  基线顺序：${[...before.keys()].join(' → ')}`)
-  console.error(`  现在顺序：${[...after.keys()].join(' → ')}`)
-  console.error('\n  → 顺序是合同：它是提示词与 tools/list 的前缀，上游靠稳定前缀保住 KV-cache。')
-  console.error('    确认是有意的之后跑 `pnpm run check:model-face-frozen -- --update-baseline`，并在 PR 正文里说明。')
-  process.exit(1)
-}
-
-console.error(`✖ 模型看到的工具面变了（${changed.length} 个工具）：`)
-for (const line of changed) console.error(`  · ${line}`)
-console.error('\n  → 这不是自动就该放行的事：模型面上多一个必填字段，就是多一个模型可能根本填不出来的值。')
-console.error('    确认是有意的之后跑 `pnpm run check:model-face-frozen -- --update-baseline`，并在 PR 正文里逐条说明。')
-process.exit(1)
+console.log(`✅ ${tools.length} 个动词的模型面与基线逐字节相同。`)

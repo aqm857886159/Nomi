@@ -1,6 +1,6 @@
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
 import { stopHasNothingToRecall } from "./canvasShotRunApi";
-import { DRAFT_CANVAS_LANDING_KEY, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
+import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_SHOT_IDS, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
 import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
@@ -14,7 +14,7 @@ import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssue
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { GENERATION_METHODS, GENERATION_METHOD_NAMES, isGenerationMethodName, type GenerationMethodName } from "../shared/agentCapabilities/generation";
-import { generationPlanInputSchema, generationStatusInputSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationPlanInputSchema, generationStatusInputSchema, lanePlanSchemaFor } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { DispatchContext } from "./dispatcher";
@@ -92,7 +92,7 @@ export type GenerationTransportAdapterDependencies = Readonly<{
   readRun?: (projectId: string, operationId: string) => ProductionRun | undefined;
   /**
    * 草稿建好 / 改完之后问宿主：落地落完了没有、这份草稿此刻在画布上吗（`canvasLandingHost.draftLandingOutcome`）。
-   * 结果写进草稿结果的 `canvasLanding` 格，`draft_shots` 的回执只渲染它；缺席（外部宿主 / 夹具）= 不报，回执就不提画布。
+   * 结果写进草稿结果的 `canvasLanding` 格，`add_shots` 的回执只渲染它；缺席（外部宿主 / 夹具）= 不报，回执就不提画布。
    */
   draftLanding?: (projectId: string, operationId: string) => Promise<DraftCanvasLanding | undefined>;
   /**
@@ -103,7 +103,7 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 }>;
 
 // 路由白名单**只有一个来源**：契约层的方法词表（`GENERATION_METHODS`）。模型可见的动词名
-// （`draft_shots` / `generate` / `check_job` / `cancel_job`）不在这里——lane 先经 `laneVerbTransport` 翻成
+// （`add_shots` / `generate` / `check_job` / `cancel_job`）不在这里——lane 先经 `laneVerbTransport` 翻成
 // 方法名再进来；适配器认的是方法，不是动词（根因合同 2026-09-11-agent-generation-second-door）。
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
@@ -200,14 +200,11 @@ function refusalProblem(value: unknown): GenerationProblem {
  * 按 `operation` 字面量取分支而不是按下标（`options[1]`）：下标会因为联合重排而**静默指到别的分支**，
  * 那正是这条 fix 要消灭的失效方式。取不到就抛——宁可装配期炸，也不要悄悄退回一个更窄的形状。
  */
-const PLAN_BRANCH_FOR_METHOD: Readonly<Record<string, string>> = {
-  [GENERATION_METHODS.create]: "create",
-  [GENERATION_METHODS.patch]: "patch",
-  [GENERATION_METHODS.present]: "present",
-  [GENERATION_METHODS.preview]: "preview",
-  [GENERATION_METHODS.context]: "context",
-  [GENERATION_METHODS.extend]: "extend",
-};
+const PLAN_OPERATION_METHOD: Readonly<Record<string, GenerationMethodName>> = Object.freeze({
+  context: GENERATION_METHODS.context, create: GENERATION_METHODS.create, patch: GENERATION_METHODS.patch,
+  present: GENERATION_METHODS.present, preview: GENERATION_METHODS.preview, extend: GENERATION_METHODS.extend,
+});
+const PLAN_BRANCH_FOR_METHOD = Object.fromEntries(Object.entries(PLAN_OPERATION_METHOD).map(([action, method]) => [method, action]));
 
 function branchByOperation(
   union: typeof generationPlanInputSchema | typeof generationStatusInputSchema,
@@ -218,9 +215,7 @@ function branchByOperation(
   return found;
 }
 
-export function legacyMethodSchemaForTest(toolName: string): z.ZodObject {
-  return legacyMethodSchema(toolName);
-}
+export { legacyMethodSchema as legacyMethodSchemaForTest };
 
 function legacyMethodSchema(toolName: string): z.ZodObject {
   const planOperation = PLAN_BRANCH_FOR_METHOD[toolName];
@@ -233,7 +228,7 @@ function legacyMethodSchema(toolName: string): z.ZodObject {
 
 function parsedArgs(call: RuntimeToolCall): Record<string, unknown> {
   const semanticSchema = call.toolName === GENERATION_METHODS.plan
-    ? generationPlanInputSchema
+    ? lanePlanSchemaFor(call.args)
     : call.toolName === GENERATION_METHODS.status
       ? generationStatusInputSchema
       : undefined;
@@ -254,10 +249,6 @@ function parsedArgs(call: RuntimeToolCall): Record<string, unknown> {
 }
 
 /** 语义入口的 `operation` → 方法名。两张小表都只引用 `GENERATION_METHODS`，不再出现字符串字面量。 */
-const PLAN_OPERATION_METHOD: Readonly<Record<string, GenerationMethodName>> = Object.freeze({
-  context: GENERATION_METHODS.context, create: GENERATION_METHODS.create, patch: GENERATION_METHODS.patch,
-  present: GENERATION_METHODS.present, preview: GENERATION_METHODS.preview, extend: GENERATION_METHODS.extend,
-});
 const STATUS_OPERATION_METHOD: Readonly<Record<string, GenerationMethodName>> = Object.freeze({
   read: GENERATION_METHODS.read, cancel: GENERATION_METHODS.cancel, reconcile: GENERATION_METHODS.reconcile,
 });
@@ -275,12 +266,8 @@ function canonicalGenerationCall(call: RuntimeToolCall, args: Record<string, unk
 /** 方法名 → planning 的 capability 名（`mcpGenerationTools.ts` 那张 if 链认的词）。 */
 const CAPABILITY_BY_METHOD: Readonly<Partial<Record<GenerationMethodName, string>>> = Object.freeze({
   [GENERATION_METHODS.start]: "start",
-  [GENERATION_METHODS.context]: "context",
-  [GENERATION_METHODS.create]: "create",
+  ...PLAN_BRANCH_FOR_METHOD,
   [GENERATION_METHODS.patch]: "plan",
-  [GENERATION_METHODS.present]: "present",
-  [GENERATION_METHODS.preview]: "preview",
-  [GENERATION_METHODS.extend]: "extend",
   [GENERATION_METHODS.read]: "read",
   [GENERATION_METHODS.cancel]: "cancel",
   [GENERATION_METHODS.reconcile]: "reconcile",
@@ -323,12 +310,10 @@ function receiptFromConfirmation(
   throw Object.assign(new Error("generation_approval_required"), { code: "generation_approval_required" });
 }
 
-/** planning 返回的 `operation.cardHidden`：草稿建好但卡还没摆出来（`draft_shots` 建的那种）。 */
-function planCardHidden(result: unknown): boolean {
-  const operation = result && typeof result === "object" && !Array.isArray(result)
-    ? (result as { operation?: { cardHidden?: unknown } }).operation
+function draftedOperation(result: unknown) {
+  return result && typeof result === "object" && !Array.isArray(result)
+    ? (result as { operation?: { cardHidden?: unknown; operationId?: unknown } }).operation
     : undefined;
-  return operation?.cardHidden === true;
 }
 
 function confirmed(value: unknown): boolean {
@@ -346,21 +331,13 @@ function trialFirst(value: unknown): boolean {
  * `patch` 的在入参里。两处都读不到就抛——**不许拿一个猜出来的 id 去开付费门**。
  */
 function draftedOperationId(drafted: unknown, args: Record<string, unknown>): string {
-  const operation = drafted && typeof drafted === "object" && !Array.isArray(drafted)
-    ? (drafted as { operation?: { operationId?: unknown } }).operation
-    : undefined;
+  const operation = draftedOperation(drafted);
   const fromResult = operation && typeof operation.operationId === "string" ? operation.operationId.trim() : "";
   if (fromResult) return fromResult;
   return operationId(args);
 }
 
-/**
- * 同 `draftedOperationId`，但读不出来就回 `undefined`。
- *
- * 它只用在一个地方：占「这一笔由档位代答」那个位（T-AG-04）。那里读不出 id **不能抛**——
- * 抛了就会把一次本来能成的建草稿变成失败。读不出的后果只是这一笔少了一层占位，
- * 决门那一步照旧用会抛的那一份（`draftedOperationId`），不许拿猜的 id 去开付费门。
- */
+/** 仅供结果定位和占位。付费决门仍须用 draftedOperationId，缺号不许代答。 */
 function draftedOperationIdOrNone(drafted: unknown, args: Record<string, unknown>): string | undefined {
   try { return draftedOperationId(drafted, args); } catch { return undefined; }
 }
@@ -401,6 +378,7 @@ export function createPiGenerationTransportAdapter(
       params: { ...args },
       lease: currentLease,
       origin: { host: "nomi", actorId: "project-agent-host", ...(context?.sourceDocument ? { sourceDocument: context.sourceDocument } : {}) },
+      ...(context?.turnId ? { turnId: context.turnId } : {}),
       ...(context?.storyboardTarget ? { storyboardTarget: context.storyboardTarget } : {}),
       ...(context?.modelNames ? { modelNames: context.modelNames } : {}),
       ...(deps.approvalPolicy ? { approvalPolicy: deps.approvalPolicy() } : {}),
@@ -534,6 +512,17 @@ export function createPiGenerationTransportAdapter(
     }
   };
 
+  const withLanding = async (result: unknown, id: string | undefined, changed: unknown[], projectId: string) => {
+    if (!id || !deps.draftLanding || !result || typeof result !== "object" || Array.isArray(result)) return result;
+    const landing = await deps.draftLanding(projectId, id);
+    if (!landing) return result;
+    if (landing.state !== "placed" || !landing.editEffects) return { ...result, [DRAFT_CANVAS_LANDING_KEY]: landing };
+    const { editEffects, ...placement } = landing;
+    const single = landing.shotCount === 1 && changed.length === 1 && changed[0] === undefined;
+    const current = readEditEffects(editEffects, single ? undefined : new Set(changed));
+    return { ...result, [DRAFT_CANVAS_LANDING_KEY]: current.length ? { ...placement, editEffects: current } : placement };
+  };
+
   return Object.freeze({
     async tryExecute(call, signal, context) {
       if (!GENERATION_TOOL_NAMES.has(call.toolName)) return null;
@@ -549,17 +538,12 @@ export function createPiGenerationTransportAdapter(
         addressed = typeof args.operationId === "string" && args.operationId.trim() ? args.operationId.trim() : undefined;
         const currentLease = await lease(signal);
         const storyboardTarget = context?.storyboardTarget;
-        // A document-admitted storyboard call may only address a plan that already belongs to
-        // this document. The plan the model names is its own choice (see
-        // `formatStoryboardRequestTarget`); the host only refuses a plan that is not on the list.
-        // 「这份方案属于这份文稿」有两种证法：它在这条消息发出时那张清单上；或者**就是这条 lane
-        // 刚刚从这份文稿起草出来的**（`draftedFromDocument`）。2026-09-22 之前只认前一种——
-        // 而清单是用户按发送那一刻拍下来的，**本轮新起草的方案不可能在上面**。后果（run2 的 A10）：
-        // `draft_shots` 成功返回 `op-9b2c…`，用户在反问卡上答了「现在生成」，紧接着对**同一个 id**
-        // 调 `generate`，被我们回「That plan is not one of the storyboard plans this request covers」。
-        // 从文稿面起草再生成，是这条 lane 上最常走的一步，它在结构上走不通。
-        // 停和查一个任务不挑分镜方案（2026-12-22）：创作者在任何一页说「停」都要停得到。起草 / 出价仍只认清单上的。
+        // 本轮清单加上同一 lane 此后在这篇文稿建的草稿。停和查在任何页面都可用。
+        // 选区检查和本次编辑的排队回执都按这一组目标，不能把同方案内的别镜算进来。
         const capability = isGenerationMethodName(canonicalCall.toolName) ? CAPABILITY_BY_METHOD[canonicalCall.toolName] : undefined;
+        const changed = capability === "plan"
+          ? (Array.isArray(args.patches) ? args.patches : [args]).map((item: { shotId?: unknown }) => item.shotId)
+          : [];
         if (storyboardTarget && (storyboardTarget.projectId !== binding.projectId
           || (capability !== 'cancel' && capability !== 'read' && typeof args.operationId === 'string'
             && !storyboardTarget.plans.some((plan) => plan.id === args.operationId)
@@ -575,8 +559,20 @@ export function createPiGenerationTransportAdapter(
             : { ok: true, result, silent: true };
         }
         if (!capability) throw Object.assign(new Error("generation_input_invalid"), { code: "generation_input_invalid" });
+        if (capability === "plan" && Array.isArray(args.items)) {
+          const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget?.sourceDocumentId ? [{ id, title: "" }] : []);
+          const scoped = storyboardTarget ? { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } } : context;
+          const edit = await plan(capability, args, currentLease, signal, scoped) as {
+            revised: { operationId: string; [WRITTEN_SHOT_IDS]?: string[] }[]; unchanged: string[];
+          };
+          const revised = await Promise.all(edit.revised.map(row => withLanding(row, row.operationId, row[WRITTEN_SHOT_IDS] ?? [], currentLease.projectId)));
+          return { ok: true, result: revised.length === 1 && !edit.unchanged.length ? revised[0] : { revised, unchanged: edit.unchanged } };
+        }
         if (storyboardTarget?.shotIds) {
-          if (capability === 'plan' && (typeof args.shotId !== 'string' || !storyboardTarget.shotIds.includes(args.shotId))) refuseArgument(`This request covers only these shots: ${storyboardTarget.shotIds.join(', ')}. Name one of them in shotId.`);
+          const allowed = storyboardTarget.shotIds;
+          if (capability === 'plan' && (!changed.length || changed.some(id => typeof id !== 'string' || !allowed.includes(id)))) {
+            refuseArgument(`This request covers only these shots: ${allowed.join(', ')}. Next: use only these shotIds.`, { field: 'shotId', allowed });
+          }
           // 用户的选择就是这一次的范围（没有出价账）：不点名 = 选中的全部，点名只认选中的；规则与 generate 是同一条。
           if (capability === 'present') args.shotIds = resolveUndecidedGenerationShotScope({ door: 'present', planShotIds: storyboardTarget.shotIds, requested: args.shotIds, currentOffer: NO_CURRENT_OFFER, offerable: storyboardTarget.shotIds });
           // The selection names its plan, so a call that addresses a different one is refused
@@ -596,7 +592,7 @@ export function createPiGenerationTransportAdapter(
           // 代答只发生在出价时：`present`，或建草稿时直接出价（`cardHidden` 不为 true）。
           // 修改已出价的草稿只更新候选。下一次代答仍要从 `present` 进。
           const cardShown = capability === "present"
-            || (capability === "create" && !planCardHidden(result));
+            || (capability === "create" && args.cardHidden !== true && draftedOperation(result)?.cardHidden !== true);
           const verdict = cardShown ? policyVerdict(result, args, currentLease) : undefined;
           if (verdict && !verdict.decided && verdict.brake && deps.markPolicyDecisionFailed) {
             // 刹车成立：这一次不代答。把这份出价标成「要人工决定」，报价卡立刻摆出来（否则它会一直藏到代答期限过完），
@@ -615,12 +611,8 @@ export function createPiGenerationTransportAdapter(
             policyDecisionAttempt = undefined;
             if (decided) return { ok: true, result: decided };
           }
-          // 草稿写（建 / 改）成功：等落地落完，把「此刻在画布上吗」随结果交出去（回执据它说话）。
-          if ((capability === "create" || capability === "plan") && deps.draftLanding && addressed) {
-            const landing = await deps.draftLanding(currentLease.projectId, addressed);
-            if (landing && result && typeof result === "object" && !Array.isArray(result)) {
-              return { ok: true, result: { ...result as Record<string, unknown>, [DRAFT_CANVAS_LANDING_KEY]: landing } };
-            }
+          if (capability === "create" || capability === "plan" || capability === "extend") {
+            return { ok: true, result: await withLanding(result, addressed, changed, currentLease.projectId), silent: false };
           }
           return { ok: true, result, silent: capability === "context" || capability === "read" };
       } catch (error) {

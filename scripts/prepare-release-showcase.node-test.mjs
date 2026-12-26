@@ -20,12 +20,16 @@ import { classifyReleaseCommit, extractBuiltinVendors, extractBuiltinVendorsFrom
 import { loadReleaseEntries } from './marketing/changelog-page.mjs'
 import { METADATA, planMetadata } from './release-rollout.mjs'
 
+const { publishedShowcase } = tsRequire('../electron/shared/releaseShowcase.ts', import.meta.url)
 const { digestReleaseNotesHtml } = tsRequire('../electron/shared/releaseNotesDigest.ts', import.meta.url)
 const source = fileURLToPath(new URL('../docs/release-notes/v0.25.1.showcase.json', import.meta.url))
 const cli = fileURLToPath(new URL('./prepare-release-showcase.mjs', import.meta.url))
 const run = (...args) => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(path.dirname(cli), '.showcase-'))
+  // 门岗会被拷进来跑，要能往上找到仓里的依赖；`.tmp/` 不进仓，也不会被扫脚本的测试撞见半删的目录。
+  const scratch = path.join(path.dirname(cli), '..', '.tmp')
+  fs.mkdirSync(scratch, { recursive: true })
+  const dir = fs.mkdtempSync(path.join(scratch, 'showcase-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const file = path.join(dir, path.basename(source))
   const data = readShowcase(source)
@@ -115,6 +119,7 @@ test('rejects engineering copy, missing locales, traversal and version mismatche
   const original = structuredClone(data)
   for (const change of [
     () => { data.hero.en.summary = 'refactor(ui): rebuild the IPC handler' },
+    () => { data.hero.zh.summary = '修复导出（#2193）' },
     () => { delete data.highlights[0].action.label.en },
     () => { data.hero.media.src = 'v0.25.1/../../secret.png' },
     () => { data.version = '0.25.2' },
@@ -194,6 +199,7 @@ test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes w
   const parsed = JSON.parse(jsonCli.stdout)
   assert.ok(Array.isArray(parsed.addedVendors) && parsed.addedVendors.some((v) => v.key === 'metaso'))
   assert.ok(parsed.commits && Array.isArray(parsed.commits.vendorsAndModels))
+  assert.ok(Object.values(parsed.commits).flat().some((c) => c.pr === 2179 && c.kinds.includes('产品')))
 
   // All 21 real seeds in v0.25.1 (including cross-file key imports comfyui & antigravity) must resolve.
   const v0251Vendors = extractBuiltinVendors(repoRoot, 'v0.25.1')
@@ -241,4 +247,74 @@ test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes w
   // Noisy merge/docs/chore commits must not pollute vendorsAndModels.
   assert.equal(classifyReleaseCommit({ sha: 'f', subject: "Merge remote-tracking branch 'origin/main' into release/0.25.1", files: ['docs/x.md'] }), 'internal')
   assert.equal(classifyReleaseCommit({ sha: 'g', subject: 'Merge pull request #1874 from org/docs/sponsor-metaso', files: ['docs/media/x.png', 'README.md'] }), 'internal')
+})
+
+test('PR audit uses real merge diffs for every latest changelog item, never the popup copy', () => {
+  const repoRoot = path.resolve(path.dirname(cli), '..')
+  const prevTag = 'v0.25.1'
+  const targetRef = '8cdd30e9fea0'
+  const showcase = { ...readShowcase(source), version: '0.25.3' }
+  const audit = (items, version = '0.25.3') => auditReleaseHighlights({
+    repoRoot, prevTag, targetRef, showcase: { ...showcase, version },
+    changelog: `## 未发布\n- 草稿\n\n## v${version} — 新版\n\n${items}\n\n## v0.25.1\n- 历史说明\n`,
+  })
+  const valid = audit('- 修复导出（#2193、#2198）')
+  assert.equal(valid.ok, true, JSON.stringify(valid.prErrors))
+  const popup = publishedShowcase(showcase, showcase.version)
+  assert.ok(popup)
+  const markdown = releaseMarkdown(showcase)
+  const digest = digestReleaseNotesHtml(marked.parse(markdown), showcase.version)
+  assert.doesNotMatch(markdown + JSON.stringify([popup, digest, changelogEntry(showcase)]), /#\d+/)
+  assert.equal(audit('- 旧版不追溯', '0.25.2').ok, true)
+  const invalid = audit('- 动画（#2193、#2185）\n- 门岗 (#2181)\n- 流程 #2184\n- 缺编号\n- 区间外 #2169\n- 不存在 #999999')
+  assert.equal(invalid.ok, false)
+  const errors = invalid.prErrors.join('\n')
+  assert.match(errors, /#2185.*测试.*canvas-drag-pan-gestures\.walk\.mjs/)
+  assert.match(errors, /#2181.*门岗.*check-pr-judgement\.mjs/)
+  assert.match(errors, /#2184.*文档.*release-showcase-playbook\.md/)
+  assert.match(errors, /缺少 PR.*缺编号/)
+  for (const pr of [2169, 999999]) assert.ok(errors.includes(`#${pr} 不在 ${prevTag}..${targetRef}`))
+  const md = run('--audit-highlights', prevTag, targetRef)
+  const [candidates, internal] = md.split('## 内部工程')
+  for (const pr of [2181, 2184, 2185]) {
+    assert.ok(!candidates.includes('#' + pr))
+    assert.ok(internal.includes('#' + pr))
+  }
+  assert.match(candidates, /#2193.*electron\/export\/ffmpegFiltergraph\.ts/)
+  assert.match(candidates, /#2198.*electron\/agentLane\//)
+})
+
+test('check-release-notes gates a changelog without a showcase and pins the tagged range', (t) => {
+  const { dir } = fixture(t)
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+    '-c', 'commit.gpgSign=false', ...args], { cwd: dir, stdio: 'pipe' })
+  const commit = (file, title) => {
+    const dest = path.join(dir, file)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, file.endsWith('builtinVendorSeeds.ts') ? 'const BUILTIN_VENDOR_SEEDS = []' : title)
+    git('add', file)
+    git('commit', '-m', title)
+  }
+  git('init', '-q')
+  commit('electron/catalog/builtinVendorSeeds.ts', 'base')
+  git('tag', 'v0.25.2')
+  commit('src/画布.ts', 'Improve canvas (#41)')
+  commit('electron/catalog/model.test.ts', 'feat: add model (#42)')
+  commit('scripts/check-catalog.mjs', 'feat: add model (#44)')
+  git('tag', 'v0.25.3')
+  commit('electron/render.ts', 'Later (#43)')
+  fs.mkdirSync(path.join(dir, 'docs/release-notes'), { recursive: true })
+  const check = (items) => {
+    fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), `## v0.25.3\n${items}\n## v0.25.2\n- 历史条目`)
+    return spawnSync(process.execPath, ['--import', 'tsx', path.join(path.dirname(cli), 'check-release-notes.ts')],
+      { cwd: dir, encoding: 'utf8' })
+  }
+  const invalid = check('- 漏写\n  - 画布 #41\n- 测试 #42\n- 后续版本 #43、#44')
+  assert.equal(invalid.status, 1)
+  assert.match(invalid.stderr, /缺少 PR.*漏写/)
+  assert.match(invalid.stderr, /#42.*测试.*model\.test\.ts/)
+  assert.match(invalid.stderr, /#43.*v0\.25\.2\.\.v0\.25\.3/)
+  assert.match(invalid.stderr, /#44.*门岗.*check-catalog\.mjs/)
+  const valid = check('- 画布更新\n  （#41）')
+  assert.equal(valid.status, 0, valid.stderr)
 })

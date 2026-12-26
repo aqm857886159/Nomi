@@ -47,13 +47,14 @@ try {
   // Codex 卡：配置写入失败原地显示，重试成功清掉旧错，不弹全局通知。
   await open('codex')
   await page.getByRole('button', { name: /启用|接入|开启/ }).last().click()
-  await expect(page.getByRole('status')).toContainText('配置文件暂时无法写入')
+  const configError = page.getByRole('status').filter({ hasText: '配置文件暂时无法写入' })
+  await expect(configError).toBeVisible()
   await expectAbsent(notification, { provenBy: notificationProof, message: '原地反馈或已处理通知不应残留全局提示' })
   await screenshotSettled(page, { path: path.join(output, 'after-codex-inline.png') })
-  const errorProof = await proveProbe(page.getByRole('status'), '配置失败已在本卡显示')
+  const errorProof = await proveProbe(configError, '配置失败已在本卡显示')
   await page.evaluate(() => window.__notificationFixture.recoverCodex())
   await page.getByRole('button', { name: /启用|接入|开启/ }).last().click()
-  await expectAbsent(page.getByRole('status'), { provenBy: errorProof, message: '成功重试清除配置错误' })
+  await expectAbsent(configError, { provenBy: errorProof, message: '成功重试清除配置错误' })
   await expect(page.getByRole('button', { name: /关闭/ })).toBeVisible()
   await expectAbsent(notification, { provenBy: notificationProof, message: '原地反馈或已处理通知不应残留全局提示' })
   await screenshotSettled(page, { path: path.join(output, 'after-codex-retry.png') })
@@ -75,11 +76,13 @@ try {
   await open('timeline')
   const transfer = await page.evaluateHandle(() => {
     const dt = new DataTransfer()
+    dt.setData('application/x-nomi-timeline-audio-0', '')
     dt.setData('application/x-nomi-asset-ref', JSON.stringify({ kind: 'audio', name: 'music.mp3', renderUrl: 'nomi-local://asset/other/assets/music.mp3', origin: { source: 'project', projectId: 'other', relativePath: 'assets/music.mp3' } }))
     return dt
   })
-  await page.locator('.workbench-timeline-track__clips').dispatchEvent('drop', { dataTransfer: transfer })
-  await expect(page.locator('[data-timeline-track-feedback]')).not.toBeEmpty()
+  await page.locator('.workbench-timeline__tracks').dispatchEvent('dragenter', { dataTransfer: transfer })
+  await page.locator('[data-track-type="audio"] .workbench-timeline-track__clips').dispatchEvent('drop', { dataTransfer: transfer })
+  await expect(page.locator('[data-timeline-action-feedback]')).not.toBeEmpty()
   await expectAbsent(notification, { provenBy: notificationProof, message: '原地反馈或已处理通知不应残留全局提示' })
   await screenshotSettled(page, { path: path.join(output, 'after-timeline-inline.png') })
 

@@ -1,76 +1,121 @@
-// Exercise Chromium's real paused decoder and the production Canvas2D compositor.
-// The fixture generator only encodes three solid source frames, never the timeline.
-import { writeFileSync } from 'node:fs'
+#!/usr/bin/env node
+// 看成片和导出是不是同一张画面：同一份清单，一边真导出成 MP4，一边画联系表，逐格比像素。
+// 素材是仓库里登记过的真录屏和真 AI 镜头，切点、溶解、空隙都有。每轮换一份新拷贝，量素材的记忆用不上，量到的是第一次看的耗时。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import { cpus, loadavg } from 'node:os'
-import { parseArgs } from 'node:util'
-import { execFileSync } from 'node:child_process'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { build } from 'vite'
-import { chromium } from 'playwright'
-import ffmpegPath from 'ffmpeg-static'
+import { parseArgs } from 'node:util'
+import 'tsx/cjs'
+import { ffmpegRun, nowMs } from '../perf/video-experience/capabilities.mjs'
+import { productionCommand } from '../perf/video-experience/exportM1.mjs'
+import { fixture, withTempDir } from '../perf/video-experience/fixtures.mjs'
 
+// 用无命名空间的 CJS 加载器，避免 @ffprobe-installer 的 require.resolve 给可执行文件路径带上 ?namespace=。
+const require = createRequire(import.meta.url)
+const { filmSheetLayout, pickFilmCells } = require('../../electron/shared/agentCapabilities/filmSheet.ts')
+const { makeFilmSheet } = require('../../electron/export/filmSheet.ts')
+const { resolveFfmpegPath } = require('../../electron/export/ffmpegRunner.ts')
+
+// 和设计卡、集成测试同一条线：亮度平均差小于 1 级是同一张，大于 3 级是另一张。
+const SAME = 1, OTHER = 3
 const { values } = parseArgs({ options: { runs: { type: 'string' }, out: { type: 'string' } } })
-const underLoad = () => loadavg()[0] >= cpus().length
-const busyAtStart = underLoad()
+// 吵不吵：负载只看开始那一刻，它自己就要用满处理器，跑完再看，量到的是自己。中途有人来抢，看几次之间差多少。
+const busyAtStart = loadavg()[0] >= cpus().length
+const UNEVEN = 1.3
 const runs = Number(values.runs ?? 1)
-const responseMs = Array(runs).fill(0)
-const failures = []
-const entry = fileURLToPath(new URL('../../src/workbench/export/timelineWebmExport.ts', import.meta.url))
-const bundle = await build({
-  configFile: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
-  build: { lib: { entry, formats: ['iife'], name: 'framesApi' }, write: false },
-})
-const browser = await chromium.launch()
-try {
-  const page = await browser.newPage()
-  await page.addScriptTag({ content: bundle[0].output[0].code })
-  for (const fps of [30, 60]) {
-    const bytes = execFileSync(ffmpegPath, [
-      '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '64x64', '-r', String(fps),
-      '-i', 'pipe:0', '-c:v', 'libvpx', '-pix_fmt', 'yuv420p', '-f', 'webm', 'pipe:1',
-    ], { input: Buffer.from([0, 1, 2].flatMap(channel => Array.from({ length: 64 * 64 * 3 }, (_, i) => i % 3 === channel ? 255 : 0))) })
-    const results = await page.evaluate(async ({ fps, src, runs }) => {
-      const signal = new AbortController().signal
-      const clip = { id: 'a', type: 'video', startFrame: 0, endFrame: 3, offsetStartFrame: 0, url: src }
-      const timeline = { fps, tracks: [{ type: 'video', clips: [clip] }], textClips: [] }
-      const canvas = document.createElement('canvas')
-      const ctx = canvas.getContext('2d')
-      const samples = []
-      for (let index = 0; index < runs * 3; index++) {
-        const frame = index % 3
-        const start = performance.now()
-        const { image } = await window.framesApi.renderTimelineFrame(timeline, frame, '16:9', signal)
-        const elapsed = performance.now() - start
-        const decoded = new Image()
-        decoded.src = 'data:image/jpeg;base64,' + image.data
-        await decoded.decode()
-        ctx.drawImage(decoded, decoded.width / 2, decoded.height / 2, 1, 1, 0, 0, 1, 1)
-        samples.push({ elapsed, rgb: [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3) })
-      }
-      return samples
-    }, { fps, runs, src: 'data:video/webm;base64,' + bytes.toString('base64') })
-    console.log({ fps, samples: JSON.stringify(results) })
-    if (results.length !== runs * 3) {
-      throw new Error(`Expected ${runs * 3} decoded frame samples at ${fps} fps, got ${results.length}`)
-    }
-    results.forEach(({ rgb, elapsed }, index) => {
-      const frame = index % 3
-      if (frame === 0 && rgb.every(v => v > 200)) {
-        failures.push(`blank white first frame at ${fps} fps: ${JSON.stringify(rgb)}`)
-      } else if (!rgb.every((value, i) => i === frame ? value > 220 : value < 40)) {
-        failures.push(`wrong RGB sample at ${fps} fps frame ${frame}: ${JSON.stringify(rgb)}`)
-      }
-      const run = Math.floor(index / 3)
-      responseMs[run] = Math.max(responseMs[run], elapsed)
-    })
+const shot = fileURLToPath(new URL('./fixtures/real-shot-640x360.mp4', import.meta.url))
+const fps = 24
+const small = { width: 160, height: 90 }
+const { signal } = new AbortController()
+const ffmpeg = resolveFfmpegPath()
+
+/** 录屏 → 镜头，溶解进录屏，空 12 帧，再两段。 */
+function film(screen, scene) {
+  const pieces = [['screen-1', screen, 0, 72, 30], ['scene-1', scene, 72, 120, 0], ['screen-2', screen, 120, 192, 200],
+    ['scene-2', scene, 204, 252, 24], ['screen-3', screen, 252, 300, 300]]
+  return {
+    version: 1, projectId: 'film-readback', createdAt: '2026-12-23T00:00:00.000Z',
+    timeline: {
+      fps, durationFrames: 300, range: { startFrame: 0, endFrame: 300 },
+      transitions: [{ fromClipId: 'scene-1', toClipId: 'screen-2', type: 'dissolve', durationFrames: 12 }],
+      tracks: [{ id: 'visual', kind: 'visual', clips: pieces.map(([id, file, startFrame, endFrame, sourceStartFrame]) => ({
+        id, assetId: path.basename(file), startFrame, endFrame, sourceStartFrame, sourceEndFrame: sourceStartFrame + endFrame - startFrame })) }],
+    },
+    profile: { preset: 'publish', container: 'mp4', videoCodec: 'h264', audioCodec: 'none', audioMode: 'mute',
+      width: 1920, height: 1080, fps, pixelFormat: 'yuv420p', quality: 'high' },
+    assets: Object.fromEntries([screen, scene].map(file => [path.basename(file), { id: path.basename(file), kind: 'video', absolutePath: file }])),
   }
-  if (failures.length > 0) {
-    throw new Error(`Timeline frame readback mismatches (${failures.length}):\n${failures.join('\n')}`)
-  }
-} finally {
-  await browser.close()
 }
+
+async function rgbOf(file, filter) {
+  const { stdout } = await ffmpegRun(ffmpeg, ['-i', file, '-an', '-vf', `${filter}scale=${small.width}:${small.height}:flags=area+accurate_rnd+full_chroma_int,format=rgb24`,
+    '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'], signal)
+  return stdout
+}
+
+const PIXELS = small.width * small.height
+/** 亮度平均差，和每个颜色通道整体偏了多少：整格发暗、偏色，平均差里看不出来，偏移里看得出。 */
+function compare(cell, exported) {
+  let luma = 0
+  const shift = [0, 0, 0]
+  for (let at = 0; at < cell.length; at += 3) {
+    const [r, g, b] = [0, 1, 2].map(channel => cell[at + channel] - exported[at + channel])
+    luma += Math.abs(0.299 * r + 0.587 * g + 0.114 * b)
+    shift[0] += r; shift[1] += g; shift[2] += b
+  }
+  return { luma: luma / PIXELS, shift: Math.max(...shift.map(sum => Math.abs(sum / PIXELS))) }
+}
+
+const responseMs = []
+await withTempDir(async dir => {
+  const copies = run => [fixture, shot].map((file, index) => {
+    const copy = path.join(dir, `${run}-${index}.mp4`)
+    fs.copyFileSync(file, copy)
+    return copy
+  })
+  const manifest = film(...copies('export'))
+  const mp4 = path.join(dir, 'export.mp4')
+  await ffmpegRun(ffmpeg, productionCommand(manifest, mp4).args, signal)
+  const size = PIXELS * 3
+  const exported = await rgbOf(mp4, '')
+  assert.equal(exported.length, 300 * size)
+  const frameOf = frame => exported.subarray(frame * size, (frame + 1) * size)
+
+  const range = { startFrame: 0, endFrame: 300 }
+  const cells = pickFilmCells(manifest.timeline.tracks, range)
+  const layout = filmSheetLayout(manifest.profile, cells.length)
+  assert.equal(cells.length, 6)
+  const labelsPath = path.join(dir, 'labels.png')
+  await ffmpegRun(ffmpeg, ['-f', 'lavfi', '-i', `color=black@0:size=${layout.width}x${layout.height},format=rgba`, '-frames:v', '1', labelsPath], signal)
+
+  for (let run = 0; run < runs; run += 1) {
+    const mine = film(...copies(run))
+    const start = nowMs()
+    const { picture, findings } = await makeFilmSheet({ manifest: mine, range, cells, textOverlays: [], textBoxes: [], labelsPath })
+    responseMs.push(nowMs() - start)
+    assert.ok(picture.given, picture.why)
+    assert.deepEqual(findings.filter(row => row.verdict !== 'usable').map(row => [row.clipId, row.startFrame, row.endFrame, row.verdict]),
+      [[undefined, 192, 204, 'broken']], '只有那 12 帧空隙是坏的，真素材一处都不许误报')
+    const sheet = path.join(dir, `${run}.jpg`)
+    fs.writeFileSync(sheet, Buffer.from(picture.image.data, 'base64'))
+    const scores = []
+    for (const [index, { frame }] of cells.entries()) {
+      const { left, top } = layout.at(index)
+      const cell = await rgbOf(sheet, `crop=${layout.cellWidth}:${layout.cellHeight}:${left}:${top},`)
+      const { luma, shift } = compare(cell, frameOf(frame))
+      // 每一格都是一段的最后一帧，下一帧已经是别的画面，错一帧就过不了。溶解的第 0 格进度是 0，和前一帧本来就是同一张。
+      const next = frame + 1 < 300 && frame + 1 !== 120 ? compare(cell, frameOf(frame + 1)).luma : null
+      scores.push([frame, luma, shift, next].map(value => value && +value.toFixed(2)))
+      assert.ok(luma < SAME && shift < SAME, `frame ${frame} differs from the exported frame: luma ${luma}, colour shift ${shift}`)
+      assert.ok(next === null || next > OTHER, `frame ${frame} cannot be told from frame ${frame + 1}: ${next}`)
+    }
+    console.log({ run, ms: Math.round(responseMs.at(-1)), 'frame, luma, shift, next': JSON.stringify(scores) })
+  }
+})
 if (values.out) {
-  const noisy = busyAtStart || underLoad()
-  writeFileSync(values.out, JSON.stringify({ runs, noisy, metrics: { response: responseMs } }))
+  const noisy = busyAtStart || Math.max(...responseMs) > Math.min(...responseMs) * UNEVEN
+  fs.writeFileSync(values.out, JSON.stringify({ runs, noisy, metrics: { response: responseMs } }))
 }

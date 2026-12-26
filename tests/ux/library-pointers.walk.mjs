@@ -15,7 +15,7 @@ import { expect, clickOrFail, proveProbe, expectAbsent, applyColorSchemeForShot,
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, closeRailDrawer, switchWorkspace, setAppLanguage, canvasAddBar, canvasAddMoreMenu } from './_shell.mjs'
-import { COMPOSER_SKILL, SKILL_POPOVER, clearComposerText } from './agent-runtime-walk-support.mjs'
+import { COMPOSER_SKILL, agentSlashMenu, clearComposerText, expectComposerText } from './agent-runtime-walk-support.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
@@ -58,7 +58,6 @@ const shot = async (name) => {
 }
 
 const composerInput = () => page.locator('[data-v4-block="composer"] [data-v4-control="input"]').first()
-const skillPopover = () => page.locator(SKILL_POPOVER).first()
 
 async function addImageNode() {
   const toolbar = canvasAddBar(page)
@@ -86,21 +85,16 @@ try {
   // ── 2. 输入 `/` 弹出 Agent「/」弹层（zh-CN · light）
   await composerInput().click()
   await page.keyboard.type('/')
-  await expect(skillPopover(), 'board:LibraryPointers/pointers.agent-slash.panel').toBeVisible()
-  await expect(skillPopover().locator('[data-library-picker]')).toHaveAttribute('aria-label', zh('agentPanelV4.skillMenuAria'))
-
-  // 搜索框占位与搜索（board:LibraryPointers/pointers.agent-slash.search）
-  const slashSearch = skillPopover().locator('[data-library-search]')
-  await expect(slashSearch, 'board:LibraryPointers/pointers.agent-slash.search').toHaveAttribute('placeholder', zh('agentPanelV4.skillSearch'))
-
-  // 分类严格为 3 项：全部 / 技能 / 提示词（board:LibraryPointers/pointers.agent-slash.categories）
-  const slashCategoryButtons = skillPopover().locator('button[aria-pressed]')
-  await expect(slashCategoryButtons, 'board:LibraryPointers/pointers.agent-slash.categories').toHaveCount(3)
-  const zhSlashCats = await slashCategoryButtons.allTextContents()
-  expect(zhSlashCats).toEqual([zh('agentPanelV4.skillAll'), zh('agentPanelV4.sectionSkills'), zh('agentPanelV4.sectionPrompts')])
+  const skillPopover = await agentSlashMenu(page)
+  await expect(skillPopover, 'board:LibraryPointers/pointers.agent-slash.panel').toBeVisible()
+  const list = skillPopover.getByRole('listbox')
+  await expect(list).toHaveAttribute('aria-label', zh('agentPanelV4.skillMenuAria'))
+  await expect(composerInput()).toBeFocused()
+  await expect(list.getByText(zh('agentPanelV4.sectionSkills'), { exact: true })).toBeVisible()
+  await expect(list.locator('[data-v4-command^="skill:"]').first()).toBeVisible()
 
   // 底部「去 Skill 库」（board:LibraryPointers/pointers.agent-slash.footer）
-  const footerBtn = skillPopover().locator('[data-v4-skill-footer="true"]')
+  const footerBtn = skillPopover.locator('[data-v4-skill-footer="true"]')
   await expect(footerBtn, 'board:LibraryPointers/pointers.agent-slash.footer').toHaveText(zh('agentPanelV4.goToSkillLibrary'))
 
   // 拍 zh-CN light 默认 `/` 弹层
@@ -108,13 +102,21 @@ try {
 
   // 输入关键字过滤（同步从输入框继续打字）+ 键盘上下选态
   await page.keyboard.type('分镜')
-  const plannerRow = skillPopover().locator('[data-v4-command="skill:workbench-storyboard-planner"], [data-v4-command*="storyboard"]').first()
+  const plannerRow = skillPopover.locator('[data-v4-command="skill:workbench-storyboard-planner"]').first()
   await expect(plannerRow, 'board:LibraryPointers/pointers.agent-slash.row').toBeVisible()
   // 行内不再印内部 `/id` <code>
-  await expect(plannerRow.locator('code')).toHaveCount(0)
+  await expectAbsent(plannerRow.locator('code'), {
+    provenBy: await proveProbe(plannerRow, '分镜技能行已显示'), message: '技能行露出内部命令',
+  })
   // 键盘下键移动高亮态，并确认缩略图已真实解码（非空框）
+  const active = list.locator('[aria-selected="true"]')
+  const firstId = await active.getAttribute('id')
   await page.keyboard.press('ArrowDown')
-  await expect(skillPopover().locator('[data-library-active="true"]')).toBeVisible()
+  await expect(active).toBeVisible()
+  await expect(active).not.toHaveAttribute('id', firstId)
+  await page.keyboard.press('ArrowUp')
+  await expect(active).toHaveAttribute('id', firstId)
+  await expect(composerInput()).toHaveAttribute('aria-activedescendant', firstId)
   await expect.poll(
     () => plannerRow.locator('img[data-skill-media="image"]').evaluate((img) => img.complete && img.naturalWidth > 0),
     { message: 'Agent / 技能行缩略图应真实解码显示' },
@@ -123,7 +125,7 @@ try {
 
   // 回车确认选中 → 挂上技能芯片（IconBooks），清掉 `/` 草稿并关闭弹层
   await page.keyboard.press('Enter')
-  await expect(skillPopover()).toBeHidden()
+  await expect(skillPopover).toBeHidden()
   const skillChip = page.locator('[data-v4-chip="skill"]').first()
   await expect(skillChip, 'board:LibraryPointers/pointers.agent-chip').toBeVisible()
   await expect(skillChip.locator('[data-v4-chip-icon="skill"]')).toBeVisible()
@@ -131,31 +133,36 @@ try {
   await shot('chip-skill-zh-light')
 
   // 点芯片 × 移除
+  const chipProof = await proveProbe(skillChip, '已选技能芯片')
   await skillChip.locator('button').click()
-  await expect(page.locator('[data-v4-chip="skill"]')).toHaveCount(0)
+  await expectAbsent(page.locator('[data-v4-chip="skill"]'), { provenBy: chipProof, message: '移除后仍显示技能芯片' })
 
   // 验证空结果态与 Esc 关闭
   await composerInput().click()
   await page.keyboard.type('/no-such-skill-prompt-991827')
-  await expect(skillPopover().locator('[data-v4-skill-empty="true"]')).toBeVisible()
+  await expect(list.getByRole('status')).toHaveText(zh('agentPanelV4.skillNoMatch'))
+  const skillPopoverProof = await proveProbe(skillPopover, '输入 / 后技能弹层可见')
   await page.keyboard.press('Escape')
-  await expect(skillPopover()).toBeHidden()
+  await expect(skillPopover).toBeHidden()
   await clearComposerText(composerInput())
 
   // 验证与 `@` 引用互不打架
   await page.keyboard.type('@')
-  await expect(skillPopover()).toHaveCount(0)
+  await expectComposerText(composerInput(), '@', '输入框已收到 @ 引用触发符')
+  await expectAbsent(skillPopover, { provenBy: skillPopoverProof, message: '输入 @ 时不应弹出技能菜单' })
   await page.keyboard.press('Escape')
   await clearComposerText(composerInput())
 
-  // 点击底栏「Skill」钮切到「提示词」分类，验证效果归提示词并挂上提示词芯片（IconBulb）
+  // 点击底栏「Skill」钮搜索提示词，验证效果归提示词并挂上提示词芯片（IconBulb）
   await skillBtn.click()
-  await expect(skillPopover()).toBeVisible()
-  await slashCategoryButtons.nth(2).click()
-  await slashSearch.fill('人物三视图')
-  const effectRow = skillPopover().locator('[data-v4-command="prompt:effect-character-three-view"]').first()
+  await expect(skillPopover).toBeVisible()
+  await page.keyboard.insertText('人物三视图')
+  await expect(list.getByText(zh('generationCommon.slash.builtin'), { exact: true })).toBeVisible()
+  const effectRow = skillPopover.locator('[data-v4-command="prompt:effect-character-three-view"]').first()
   await expect(effectRow).toBeVisible()
-  await expect(effectRow.locator('code')).toHaveCount(0)
+  await expectAbsent(effectRow.locator('code'), {
+    provenBy: await proveProbe(effectRow, '人物三视图提示词行已显示'), message: '提示词行露出内部命令',
+  })
   await effectRow.click()
   const promptChip = page.locator('[data-v4-chip="prompt"]').first()
   await expect(promptChip).toBeVisible()
@@ -166,9 +173,9 @@ try {
 
   // 点底部「去 Skill 库」打开左栏 Skill 抽屉
   await skillBtn.click()
-  await expect(skillPopover()).toBeVisible()
+  await expect(skillPopover).toBeVisible()
   await footerBtn.click()
-  await expect(skillPopover()).toBeHidden()
+  await expect(skillPopover).toBeHidden()
   await expect(page.locator('[data-shell-drawer="skills"]')).toBeVisible()
   await closeRailDrawer(page, 'skills', '关闭 Skill 抽屉')
 
@@ -176,26 +183,23 @@ try {
   await applyColorSchemeForShot(page, 'dark')
   await composerInput().click()
   await page.keyboard.type('/分镜')
-  await expect(skillPopover()).toBeVisible()
+  await expect(skillPopover).toBeVisible()
   await shot('slash-zh-dark')
   await page.keyboard.press('Escape')
   await clearComposerText(composerInput())
 
-  // ── 4. 英文模式（en · light & dark）：`/` 弹层分类、搜索占位、底部文案无中文串味
+  // ── 4. 英文模式（en · light & dark）：`/` 弹层分组、搜索、底部文案无中文串味
   await applyColorSchemeForShot(page, 'light')
   await setAppLanguage(page, 'en')
   await composerInput().click()
   await page.keyboard.type('/')
-  await expect(skillPopover()).toBeVisible()
-  await expect(skillPopover().locator('[data-library-search]')).toHaveAttribute('placeholder', en('agentPanelV4.skillSearch'))
-  await expect(skillPopover().locator('[data-v4-skill-footer="true"]')).toHaveText(en('agentPanelV4.goToSkillLibrary'))
-  const enSlashCats = await skillPopover().locator('button[aria-pressed]').allTextContents()
-  expect(enSlashCats).toEqual([en('agentPanelV4.skillAll'), en('agentPanelV4.sectionSkills'), en('agentPanelV4.sectionPrompts')])
-  // 英文弹层分组头零中文字符防回退（涵盖 builtin-expressions → Expressions 等内置/公开来源）
-  const enGroupHeaders = await skillPopover().locator('[data-library-group] > summary, [data-library-group] > h3').allTextContents()
-  expect(enGroupHeaders.length).toBeGreaterThan(0)
-  expect(enGroupHeaders.filter((label) => /[\u4e00-\u9fff]/.test(label)), '英文弹层分组头不得含中文').toEqual([])
-  expect(enGroupHeaders.some((label) => label.includes('Prompts · Expressions'))).toBe(true)
+  await expect(skillPopover).toBeVisible()
+  await expect(list).toHaveAttribute('aria-label', en('agentPanelV4.skillMenuAria'))
+  await expect(skillPopover.locator('[data-v4-skill-footer="true"]')).toHaveText(en('agentPanelV4.goToSkillLibrary'))
+  await expect(list.getByText(en('agentPanelV4.sectionSkills'), { exact: true })).toBeVisible()
+  await page.keyboard.insertText('Smile')
+  await expect(list.getByText(en('generationCommon.slash.builtin'), { exact: true })).toBeVisible()
+  await expect(list.locator('[data-v4-command="prompt:builtin-expr-joy-1"]')).toBeVisible()
   await shot('slash-en-light')
   await applyColorSchemeForShot(page, 'dark')
   await shot('slash-en-dark')

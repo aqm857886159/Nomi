@@ -14,6 +14,7 @@ export {
   DesignCheckbox,
   DesignNumberInput,
   DesignSegmentedControl,
+  DesignSlider,
   DesignSwitch,
   DesignTextInput,
   DesignTextarea,
@@ -69,7 +70,6 @@ export {
   useFloatingOutsideDismiss,
 } from './overlayLayers'
 
-export { useOverlayEscape } from './useOverlayEscape'
 
 
 export { ICON_TIER_CLASSES, ICON_TIERS } from './iconTiers'

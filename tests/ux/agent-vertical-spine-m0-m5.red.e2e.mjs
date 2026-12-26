@@ -19,7 +19,7 @@ import { makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from './_mcpJo
 import {
   AGENT_PANEL, APPROVAL_CARD, ASSISTANT_MESSAGE, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER,
   COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, COMPOSER_SKILL, ERROR_BAR,
-  INTERVENTION_CONFIRM_REJECT, INTERVENTION_REJECT, MODEL_POPOVER, SKILL_POPOVER, SKILL_SEARCH,
+  INTERVENTION_CONFIRM_REJECT, INTERVENTION_REJECT, MODEL_POPOVER, agentSlashMenu,
   USER_BUBBLE,
 } from './agent-runtime-walk-support.mjs'
 import { newProjectEntry } from './_shell.mjs'
@@ -166,16 +166,21 @@ async function waitForAgentTurnTerminalOrPendingProposal(panel, userText) {
   ])
 }
 
-/** v4 的拒绝是两下（渐进披露）：「不要」摊开原因，「确认不要」才真的回给宿主。 */
+/** #281 起三类拒绝流：付费条（V4SpendBar）两步确认（slot-dismiss → confirm-reject）；reject-reason 挂载即展开确认行，直点 confirm-reject；其余 V4Intervention 一击即拒（slot-dismiss）。 */
 async function denyPendingProposalForRevision(panel) {
   const pending = panel.locator(APPROVAL_CARD).first()
   await pending.waitFor({ state: 'visible', timeout: 5_000 })
-  const deny = pending.locator(INTERVENTION_REJECT).first()
-  await deny.waitFor({ state: 'visible', timeout: 5_000 })
-  await deny.click()
+  const kind = await pending.getAttribute('data-kind')
+  if (kind !== 'reject-reason') {
+    const deny = pending.locator(INTERVENTION_REJECT).first()
+    await deny.waitFor({ state: 'visible', timeout: 5_000 })
+    await deny.click()
+    if (kind !== 'spend') return `${APPROVAL_CARD} ${INTERVENTION_REJECT}`
+  }
   const confirmDeny = pending.locator(INTERVENTION_CONFIRM_REJECT).first()
   await confirmDeny.waitFor({ state: 'visible', timeout: 5_000 })
   await confirmDeny.click()
+  return `${APPROVAL_CARD} ${INTERVENTION_CONFIRM_REJECT}`
 }
 
 async function reopenProjectThroughVisibleLibrary(win, projectId, projectName, projectDir, expectedRevision) {
@@ -375,10 +380,8 @@ async function runPhase(phase, executablePath = undefined) {
     await panel.waitFor({ state: 'visible', timeout: 10_000 })
     // 2026-09-06 拍板①③：工作方式三档已删；技能与提示词并进 composer 的 `/` 命令菜单。
     await panel.locator(COMPOSER_SKILL).click()
-    const skillMenu = panel.locator(SKILL_POPOVER)
-    await skillMenu.waitFor({ state: 'visible', timeout: 10_000 })
-    await skillMenu.locator(SKILL_SEARCH).fill('')
-    const skill = skillMenu.locator('[data-v4-command="skill:workbench.storyboard.planner"]').first()
+    const skillMenu = await agentSlashMenu(panel, 'workbench-storyboard-planner')
+    const skill = skillMenu.locator('[data-v4-command="skill:workbench-storyboard-planner"]').first()
     await skill.waitFor({ state: 'visible', timeout: 10_000 })
     await skill.click()
     // 选中的技能落成 composer 上方那颗 chip（v4 三种 chip 同一形态）。
@@ -389,7 +392,7 @@ async function runPhase(phase, executablePath = undefined) {
     await model.waitFor({ state: 'visible', timeout: 10_000 })
     const modelIdentity = (await model.innerText()).replace(/\s+/g, ' ').trim()
     await model.click()
-    steps.push({ id: 'M3.select-skill-and-model', status: 'passed', evidence: { skill: 'workbench.storyboard.planner', modelIdentity } })
+    steps.push({ id: 'M3.select-skill-and-model', status: 'passed', evidence: { skill: 'workbench-storyboard-planner', modelIdentity } })
 
     currentStep = 'M3.agent-reads-selection-context'
     // v4 的 composer chip 只有 file / skill / clip 三种（agentPanelV4Types.ts:V4ChipKind）——
@@ -417,9 +420,9 @@ async function runPhase(phase, executablePath = undefined) {
         // action with the visible Deny control before submitting R3.  Never
         // auto-approve a pending write or turn it into a green effect claim.
         if (turn.turn !== 'R2') throw new Error(`Agent natural turn ${turn.turn} left a proposal awaiting user approval`)
-        await denyPendingProposalForRevision(panel)
+        const deniedSelector = await denyPendingProposalForRevision(panel)
         terminalStatus = await waitForAgentTurnTerminal(panel, turn.user)
-        steps.push({ id: 'M3.R2.pending-proposal-denied', status: 'passed', evidence: { action: 'visible-click', selector: `${APPROVAL_CARD} ${INTERVENTION_CONFIRM_REJECT}`, reason: 'R3 changed the requested posture to preview-before-confirmation' } })
+        steps.push({ id: 'M3.R2.pending-proposal-denied', status: 'passed', evidence: { action: 'visible-click', selector: deniedSelector, reason: 'R3 changed the requested posture to preview-before-confirmation' } })
       }
       // v4 助手三态：complete（说完了）/ interrupted（被打断或被拒后停在这里）/ 错误条 failed。
       if (terminalStatus !== 'complete' && !(turn.turn === 'R2' && terminalStatus === 'interrupted')) throw new Error(`Agent natural turn ${turn.turn} reached terminal status ${terminalStatus}`)

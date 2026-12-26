@@ -54,6 +54,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
   persistRevision: 0,
   // 初始画布走默认快照单一真相源（勿再内联一份节点/边，见审计 A4）。
   ...createDefaultGenerationCanvasSnapshot(),
+  unreadCanvasContent: null,
   workflowTemplates: [],
   selectedNodeIds: [],
   pendingConnectionSourceId: '',
@@ -116,7 +117,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     if (!nextClipboard) return
     const removedIds = [...currentState.selectedNodeIds]
     const removedNodes = currentState.nodes.filter((node) => removedIds.includes(node.id))
-    const { groups: nextGroups, removedGroupIds } = removeGroupsEmptiedByNodeDeletion(currentState.groups, removedIds)
+    const { groups: nextGroups, events } = removeGroupsEmptiedByNodeDeletion(currentState.groups, removedIds)
     setClipboard(nextClipboard)
     pushUndoSnapshot(currentState)
     set((state) => {
@@ -128,10 +129,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags(), { hasClipboard: true })
     })
-    emitCanvasGesture([
-      ...removedGroupIds.map((groupId) => ({ type: 'canvas.group.removed' as const, payload: { groupId, releasedNodeIds: [] } })),
-      ...removedIds.map((nodeId) => ({ type: 'canvas.node.removed' as const, payload: { nodeId } })),
-    ])
+    emitCanvasGesture(events)
     emitProductionCanvasSignal({ kind: 'detach', projectId: currentState.projectId, nodes: removedNodes })
     reconcileTimelineForDeletedNodes(removedIds)
   },
@@ -277,6 +275,7 @@ declareStoreLifetime({
     projectId: 'project',
     edges: 'project',
     groups: 'project',
+    unreadCanvasContent: 'project',
     isReady: 'project',
     selectedNodeIds: 'project',
     pendingConnectionSourceId: 'project',
@@ -298,6 +297,7 @@ declareStoreLifetime({
       nodes: empty.nodes,
       edges: empty.edges,
       groups: empty.groups,
+      unreadCanvasContent: null,
       selectedNodeIds: [],
       pendingConnectionSourceId: '',
       pendingConnectionSourceSide: 'right',

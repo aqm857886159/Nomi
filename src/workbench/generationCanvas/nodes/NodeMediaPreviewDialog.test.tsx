@@ -4,6 +4,7 @@ import { ReactFlow } from '@xyflow/react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import NodeMediaPreviewDialog from './NodeMediaPreviewDialog'
 import { escapeBelongsToVersionGrid } from './versionCards/versionGridCoverage'
 
@@ -39,6 +40,24 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
     host.remove()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it.each([[480, 832], [1920, 1080], [0, 0]])('fits the preview to %i × %i metadata', (width, height) => {
+    act(() => root.render(
+      <NodeMediaPreviewDialog mediaType="video" url="nomi-local://clip.mp4" title="Shot" onClose={vi.fn()} />
+    ))
+    const video = canvasViewport.querySelector('video')!
+    Object.defineProperties(video, { videoWidth: { value: width }, videoHeight: { value: height } })
+    act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
+    const style = video.parentElement!.style
+    expect(style.aspectRatio).toBe(width ? String(width / height) : '')
+    if (width) {
+      expect(style.width).toContain('cqh')
+      expect(video.classList.contains('size-full')).toBe(true)
+    } else {
+      expect(style.width).toBe('')
+      expect(video.classList.contains('size-full')).toBe(false)
+    }
   })
 
   // A8d 的灯箱 portal 在画布格，合成键盘事件仍然会传回选中节点的 NodeWrapper。
@@ -139,7 +158,7 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
       )
     })
 
-    const topLayer = openModalInputLayer(null, { onEscape: topClose })
+    const topLayer = openModalInputLayer(null, { onEscape: topClose, priority: NOMI_OVERLAY_Z_INDEX.dialog })
     try {
       act(() => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
@@ -180,7 +199,7 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
 
     const keydownAddsAfterMount = addSpy.mock.calls.filter(([type]) => type === 'keydown').length
     const keydownRemovesAfterMount = removeSpy.mock.calls.filter(([type]) => type === 'keydown').length
-    expect(keydownAddsAfterMount).toBe(1)
+    expect(keydownAddsAfterMount).toBe(2)
     expect(keydownRemovesAfterMount).toBe(0)
 
     const closeButton = canvasViewport.querySelector<HTMLButtonElement>('button')
@@ -198,7 +217,7 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
 
     const keydownAddsAfterStep = addSpy.mock.calls.filter(([type]) => type === 'keydown').length
     const keydownRemovesAfterStep = removeSpy.mock.calls.filter(([type]) => type === 'keydown').length
-    expect(keydownAddsAfterStep).toBe(1)
+    expect(keydownAddsAfterStep).toBe(2)
     expect(keydownRemovesAfterStep).toBe(0)
     expect(focusSpy).not.toHaveBeenCalled()
   })

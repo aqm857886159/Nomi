@@ -43,12 +43,16 @@ export type AssetRef = {
   updatedAt?: string
   /** 渲染地址：界面展示用（nomi-local:// 或 http），不保证 vendor 可达。 */
   renderUrl: string
+  /** 从哪条网页链接存下来的；片段上写的可能还是它。 */
+  originalUrl?: string
   /** 可选小预览，缺省回落 renderUrl。 */
   thumbUrl?: string
   /** 已知的媒体内在尺寸；缺省时展示层会保留自己的安全占位比例。 */
   dimensions?: AssetDimensions
   /** 由 sidecar/节点元数据提供的比例（没有完整像素尺寸时的轻量回退）。 */
   aspectRatio?: number
+  /** 已经存着的时长（秒）；项目文件没存，要读文件才知道。 */
+  durationSeconds?: number
   /** 跨项目素材详情里使用的显示名称；不进入 origin，也不用于传输授权。 */
   sourceProjectName?: string
   /** 画布节点中的单个生成结果；同一节点多图时用于精确设主图/删除。 */
@@ -150,6 +154,12 @@ export function assetAspectRatio(asset: Pick<AssetRef, 'dimensions' | 'aspectRat
   return finiteAspectRatio(fromDimensions ?? asset.aspectRatio)
 }
 
+/** 这份结果存着多长：生成时记在结果上；上传、播放时量到的记在节点上，只算当前这一份。 */
+function storedDurationSeconds(node: GenerationCanvasNode, result: GenerationNodeResult): number | undefined {
+  const measured = result.url === node.result?.url ? node.meta?.[result.type === 'audio' ? 'durationSec' : 'videoDuration'] : undefined
+  return [result.durationSeconds, measured].find((value): value is number => typeof value === 'number' && value > 0)
+}
+
 /** 画布节点 → 全部媒体 AssetRef；主结果与 history 去重展开，同一节点多图不再只露主图。 */
 export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
   return listNodeMediaResults(node).filter(isAssetResult).map((result) => {
@@ -163,6 +173,7 @@ export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
     const aspectRatio = dimensions
       ? dimensions.width / dimensions.height
       : mediaMetadata.aspectRatio ?? resultMetadata.aspectRatio ?? rawMetadata.aspectRatio
+    const durationSeconds = storedDurationSeconds(node, result)
     return {
       id: `${node.id}:${identity}`,
       kind: result.type,
@@ -173,6 +184,7 @@ export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
       thumbUrl: thumbUrl || undefined,
       ...(dimensions ? { dimensions } : {}),
       ...(aspectRatio !== undefined ? { aspectRatio } : {}),
+      ...(durationSeconds ? { durationSeconds } : {}),
       ownerResultId: identity,
       source: 'canvas',
       origin: { source: 'canvas', nodeId: node.id, resultId: identity },

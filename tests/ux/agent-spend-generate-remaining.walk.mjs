@@ -57,9 +57,9 @@ async function snapCard(walk, win, card, label) {
 async function remainingRound(walk, win, { projectId, projectRoot }, locale) {
   const tag = locale === 'en' ? 'en' : 'zh'
   const round = await present(walk, win, {
-    locale, kind: 'video',
+    locale, kind: 'video', model: VIDEO,
     shots: (prefix) => [1, 2, 3].map((index) => ({
-      title: `${prefix} 纸船 ${index}`, prompt: `${prefix} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`, taskKind: 'text_to_video', model: VIDEO,
+      title: `${prefix} 纸船 ${index}`, prompt: `${prefix} 纸船第 ${index} 镜：雨后清晨，纸船顺着水流漂`,
     })),
   })
   const { card } = round
@@ -76,7 +76,9 @@ async function remainingRound(walk, win, { projectId, projectRoot }, locale) {
   await expect.poll(() => walk.fixture.videos.length - videosBefore, { message: `${tag}：节点上点 ↑ 发出一笔`, timeout: stationTimeout({ operations: 4 }) }).toBe(1)
   await expect(card.locator('[data-v4-control="confirm"]'), `${A.generate}：画布接走第 1 镜之后，主按钮是「生成剩下 2 段」`)
     .toHaveText(new RegExp(escape(primaryLabel(locale, { count: 2, kind: 'video', remaining: true }))), { timeout: stationTimeout({ operations: 4 }) })
-  await expect(card.locator(CARD_TITLE), `${tag}：确认条不画标题问话（按钮已经说了剩下几段）`).toHaveCount(0)
+  await expectAbsent(card.locator(CARD_TITLE), {
+    provenBy: await proveProbe(card.locator('[data-v4-control="confirm"]'), '剩余段数确认按钮'), message: `${tag}：确认条不画标题问话（按钮已经说了剩下几段）`,
+  })
   facts = await cardFacts(win)
   expect(facts.pointers.map((pointer) => pointer.id), `${tag}：三个指向元素都还在（第 1 镜跟着节点说它在生成）`).toEqual(nodes.map((shot) => shot.nodeId))
   expect(facts.toggles.filter((toggle) => toggle.row === nodes[0].nodeId), `${tag}：画布接走的那一镜没有「不生成 ×」`).toEqual([])
@@ -121,8 +123,15 @@ async function remainingRound(walk, win, { projectId, projectRoot }, locale) {
   const actors = [...new Set(gestures.flatMap((entry) => entry.receipts.map((receipt) => receipt.humanActor)))]
   expect(actors, `${tag}：节点 ↑ 和卡上「生成」铸的收据，humanActor 逐字相同`).toHaveLength(1)
   expect(actors[0], `${tag}：humanActor 是这个窗口里的手势`).toMatch(/^web_contents:\d+:\d+:/)
-  const receiptRow = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}`).last()
-  await expect(receiptRow, `${tag}：对话流那一行指着这一次生成的三段（画布接走的也算）`).toContainText(say(locale, 'agentPanelV4.spendCard.receiptSentVideo', { count: 3 }), { timeout: stationTimeout() })
+  const receiptRow = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}[data-operation-id="${round.operationId}"]`)
+  // 第一轮放开出片后，第二轮画布接走的那一段可能先完成。按本轮三镜的实时结果核对。
+  await expect.poll(async () => {
+    const shots = await shotNodes(win, projectId, round.operationId)
+    const completed = shots.filter(shot => shot.node?.status === 'success').length
+    const key = completed === 3 ? 'agentPanelV4.spendCard.receiptGeneratedVideo' : 'agentPanelV4.spendCard.receiptGeneratingVideo'
+    const lines = await receiptRow.locator('[data-v4-block="generation-receipt-line"]').allTextContents()
+    return shots.length === 3 && lines.length === 1 && lines[0] === say(locale, key, { count: 3, completed })
+  }, { message: `${tag}：回执进度与三段画布节点一致（画布接走的也算）`, timeout: stationTimeout() }).toBe(true)
   walk.fixture.releaseVideos()
   // 读画布 store（不读 DOM）：第二轮画布上已经有六个节点，React Flow 不渲染视口外的节点，DOM 里找不到它们。
   await expect.poll(async () => (await shotNodes(win, projectId, round.operationId)).map((shot) => `${shot.title}=${shot.node?.status ?? 'missing'}`), {

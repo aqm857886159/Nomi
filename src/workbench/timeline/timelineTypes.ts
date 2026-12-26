@@ -1,9 +1,11 @@
+import type { TimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
 import type { ClipFraming } from './clipFraming'
 
-// 三轨：图片 / 视频 / 音频。audio 自 2026-06-25 起有独立音频轨（此前寄生 video 轨、跟视频抢位）。
-export type TimelineTrackType = 'image' | 'video' | 'audio'
+/** 轨道只分画面和声音；一条轨具体收哪种素材由下面的 TIMELINE_TRACK_DEFINITIONS 决定。 */
+export type TimelineTrackType = 'visual' | 'audio'
+export type TimelineAudioRole = 'voiceover' | 'bgm' | 'sfx' | 'other'
 export type TimelineClipType = 'image' | 'video' | 'audio'
 
 /**
@@ -12,10 +14,16 @@ export type TimelineClipType = 'image' | 'video' | 'audio'
  * must distinguish an authored cut from an omitted transition so an Agent
  * cannot claim that arbitrary clip boundaries were planned.
  */
-export type TimelineTransitionType = 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
+export type { TimelineTransitionType }
+
+/**
+ * 片段、字幕、转场在文件里的原样，只在带着这一版认不出的内容时有。
+ * 它长在东西自己身上，跟着切开、复制、换接缝走；存盘照它写回，界面和 Agent 都看不到。
+ */
+type FromFile = { unseen?: Record<string, unknown> }
 
 /** Explicit visual transition metadata between adjacent media clips. */
-export type TimelineTransition = {
+export type TimelineTransition = FromFile & {
   fromClipId: string
   toClipId: string
   type: TimelineTransitionType
@@ -31,7 +39,7 @@ export type TimelineClipAudio = {
   fadeOutFrames?: number
 }
 
-export type TimelineClip = {
+export type TimelineClip = FromFile & {
   id: string
   type: TimelineClipType
   sourceNodeId: string
@@ -48,7 +56,7 @@ export type TimelineClip = {
   sourceAspectRatio?: number
   /** Valid for audio clips and the source audio carried by video clips. */
   audio?: TimelineClipAudio
-  // 取景（适应/填充 + 缩放 + 平移）。缺省 = DEFAULT_CLIP_FRAMING（contain/1/0/0）。
+  // 取景（适应/填充 + 缩放 + 平移）。未设时由 resolveClipFraming 按素材和成片画幅计算，不写回。
   // 这是 P0-5「所见即所得」的关键：取景从预览局部 state 提升为时间轴数据，导出据此复现构图。
   framing?: ClipFraming
 }
@@ -58,12 +66,13 @@ export type TimelineTrack = {
   type: TimelineTrackType
   label: string
   clips: TimelineClip[]
+  audioRole?: TimelineAudioRole
 }
 
 // 文字叠加层：字幕 / 标题卡。独立于生成节点（无 sourceNodeId/url），是后期叠加的一等公民。
 export type TimelineTextStyle = 'caption' | 'title'
 
-export type TimelineTextClip = {
+export type TimelineTextClip = FromFile & {
   id: string
   /** Optional provenance for captions materialized from a storyboard shot. */
   sourceNodeId?: string
@@ -94,18 +103,38 @@ export type TimelineState = {
   tracks: TimelineTrack[]
   // 文字轨（字幕/标题卡）。独立层，不挂 tracks[]（它没有媒体 clip 心智）。
   textClips: TimelineTextClip[]
-  /** Optional for old projects; production export requires explicit non-cut entries. */
+  /** Only authored transitions are recorded. Ordinary clip boundaries need no entry. */
   transitions?: TimelineTransition[]
+  /** 项目文件里这一版看不到的内容占着的编号：新编号要避开它们。挂在时间轴上才跟着撤销、预览和深拷贝走；不存盘、不进版本号。 */
+  unseen?: readonly string[]
 }
 
-// 三轨对称命名。audio 自 2026-06-25 起独立成「音频轨」（配乐/BGM，不再跟视频抢位）。
-export const TIMELINE_TRACK_DEFINITIONS: Array<Pick<TimelineTrack, 'id' | 'type' | 'label'>> = [
-  { id: 'imageTrack', type: 'image', label: '图片轨' },
-  { id: 'videoTrack', type: 'video', label: '视频轨' },
-  { id: 'audioTrack', type: 'audio', label: '音频轨' },
-]
+/**
+ * 工作台默认的三条轨。「收什么」和「存盘时叫什么」只写在这一张表里：
+ * 存盘格式仍是 version 1，按 savedType 写旧名；轨道收不下的素材在写入时由内核按 trackAccepts 当场拒绝。
+ */
+export const TIMELINE_TRACK_DEFINITIONS = [
+  { id: 'imageTrack', type: 'visual', savedType: 'image', label: '图片轨' },
+  { id: 'videoTrack', type: 'visual', savedType: 'video', label: '视频轨' },
+  { id: 'audioTrack', type: 'audio', savedType: 'audio', label: '音频轨' },
+] as const satisfies ReadonlyArray<Pick<TimelineTrack, 'id' | 'type' | 'label'> & { savedType: TimelineClipType }>
 
-// clip type → 该挂哪条轨道（现在一一对应，audio 有独立轨）。
-export function getTrackTypeForClipType(clipType: TimelineClipType): TimelineTrackType {
-  return clipType
+type TrackIdentity = Pick<TimelineTrack, 'id' | 'type'>
+
+const definitionOf = (track: Pick<TimelineTrack, 'id'>) => TIMELINE_TRACK_DEFINITIONS.find((definition) => definition.id === track.id)
+
+/** 表里的轨只收 savedType 那一种；表外的轨（画布剪辑节点那条）按画面 / 声音收。 */
+export function trackAccepts(track: TrackIdentity, clipType: TimelineClipType): boolean {
+  const definition = definitionOf(track)
+  return definition ? definition.savedType === clipType : (track.type === 'audio') === (clipType === 'audio')
+}
+
+/** 这条轨对外的旧名：存盘、给模型看的结果、导出清单、界面标记都用它。 */
+export function savedTrackType(track: TrackIdentity): TimelineClipType {
+  return definitionOf(track)?.savedType ?? (track.type === 'audio' ? 'audio' : 'video')
+}
+
+/** 这种素材放哪条轨：第一条收它的轨。 */
+export function trackForClipType<T extends TimelineTrack>(timeline: { tracks: readonly T[] }, clipType: TimelineClipType): T | undefined {
+  return timeline.tracks.find((track) => trackAccepts(track, clipType))
 }

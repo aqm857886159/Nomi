@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { isTimelineTransitionType, type TimelineTransitionType } from "../shared/timeline/transitionTypes";
 import { type ExportProfile, isMp4ExportProfile } from "./exportTypes";
 
 export type NomiRenderManifestV1 = {
@@ -22,7 +23,7 @@ export type NomiRenderManifestV1 = {
 export type NomiRenderTransition = {
   fromClipId: string;
   toClipId: string;
-  type: "cut" | "dissolve" | "fade" | "match_cut" | "whip_pan";
+  type: TimelineTransitionType;
   durationFrames?: number;
 };
 
@@ -225,7 +226,7 @@ function assertValidTransitions(value: unknown, fieldName: string): asserts valu
     assertRecord(transition, path);
     assertNonEmptyString(transition.fromClipId, `${path}.fromClipId`);
     assertNonEmptyString(transition.toClipId, `${path}.toClipId`);
-    if (!["cut", "dissolve", "fade", "match_cut", "whip_pan"].includes(String(transition.type))) {
+    if (!isTimelineTransitionType(transition.type)) {
       throw new Error(`${path}.type must be a supported transition type`);
     }
     if (transition.durationFrames !== undefined) {
@@ -319,15 +320,4 @@ export function assertValidManifest(value: unknown): asserts value is NomiRender
   if (value.diagnostics !== undefined) {
     assertValidDiagnostics(value.diagnostics);
   }
-}
-
-export function serializeManifest(manifest: NomiRenderManifestV1): string {
-  assertValidManifest(manifest);
-  return JSON.stringify(manifest, null, 2);
-}
-
-export function parseManifestJson(json: string): NomiRenderManifestV1 {
-  const value: unknown = JSON.parse(json);
-  assertValidManifest(value);
-  return value;
 }

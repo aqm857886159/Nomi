@@ -8,7 +8,7 @@
 //
 // ── 两条纪律 ──
 //
-// 1. **一处生成、一处查**：列表行、索引、默认段、`draft_shots` 准入、拒收里「最像的几个」全走这里。
+// 1. **一处生成、一处查**：列表行、索引、默认段、`add_shots` 准入、拒收里「最像的几个」全走这里。
 //    别处自己拼 `${modelId}@${vendor}` 由结构测试拦（modelHandle.structure.test.ts）。
 // 2. **不解析这串字**：模型 id 里本来就有 `/`、`.`、`_`；自定义中转的 id 什么字符都可能有。查表是整串比较，
 //    万一两行生成了同一串（自定义 id 里真带 `@`），查到两行 → 当歧义拒，不靠字符集保证正确。
@@ -23,7 +23,7 @@ import {
   archetypeIdForModel,
   resolveModelArchetype,
 } from "../modelArchetypes";
-import { closestKey, foldKey } from "../agentLane/toolInputIssues";
+import { closeKeys, foldKey } from "../agentLane/toolInputIssues";
 
 /** 查表需要的最少事实。`AgentModelEntry` 天然满足。 */
 export type ModelHandleRow = Readonly<{
@@ -196,7 +196,7 @@ export function resolveModelForTask<T extends ModelHandleRow, K extends string>(
 export type ResolvedModelName = Readonly<ModelWireSelection & { written: string; model: string; note?: string }>;
 
 /**
- * 这次认名字要不要写进回执（lane 的 `draft_shots` 与宿主的 create 同一个判据）。一字不差的不写；
+ * 这次认名字要不要写进回执（lane 的 `add_shots` 与宿主的 create 同一个判据）。一字不差的不写；
  * 结构化写法（说了供应商）一字不差地落在那一行也不写。
  */
 export function resolvedModelNameOf<T extends ModelHandleRow>(
@@ -236,18 +236,17 @@ export function nearestModelHandles(rows: readonly ModelHandleRow[], written: st
     return stem.length > 0 && row.modelId.toLowerCase().startsWith(stem + "-");
   });
   const picked = uniqueHandles([...sameId, ...datedSibling, ...sameFamily]).slice(0, NEAREST_MODEL_HANDLE_LIMIT);
-  // 每行两个可比的串：完整名字和模型 id（模型多半只写了 id，或照旧格式写了 `供应商/模型`）。
+  // 每行最多三个可比的串：完整名字、模型 id、旧格式 `供应商/模型`；用同一个 `closeKeys` 一次拿全，按模型去重最多三个。
   const pool = rows.flatMap((row) => {
     const handle = modelHandleOf(row);
     return [{ key: handle, handle }, { key: row.modelId, handle }, ...(row.vendor ? [{ key: `${row.vendor}/${row.modelId}`, handle }] : [])];
-  });
-  let remaining = pool.filter((item) => !picked.includes(item.handle));
-  while (picked.length < NEAREST_MODEL_HANDLE_LIMIT && remaining.length > 0) {
-    const hit = closestKey(written, remaining.map((item) => item.key));
-    const handle = hit === undefined ? undefined : remaining.find((item) => item.key === hit)?.handle;
-    if (!handle) break;
-    picked.push(handle);
-    remaining = remaining.filter((item) => item.handle !== handle);
+  }).filter((item) => !picked.includes(item.handle));
+  const handlesByKey = new Map<string, string[]>();
+  for (const item of pool) {
+    const bucket = handlesByKey.get(item.key);
+    if (bucket) bucket.push(item.handle);
+    else handlesByKey.set(item.key, [item.handle]);
   }
-  return picked;
+  const fuzzy = closeKeys(written, [...handlesByKey.keys()]).flatMap((key) => handlesByKey.get(key) ?? []);
+  return [...new Set([...picked, ...fuzzy])].slice(0, NEAREST_MODEL_HANDLE_LIMIT);
 }

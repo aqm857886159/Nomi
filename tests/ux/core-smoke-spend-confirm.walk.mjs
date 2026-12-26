@@ -17,6 +17,7 @@
 // 用法：
 //   pnpm run build && pnpm run test:core-smoke -- --fixture empty
 //   pnpm run build && node tests/ux/core-smoke-spend-confirm.walk.mjs   （单跑，默认 empty + confirm 例）
+import { operationIdOf } from './full-walk/brain.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import {
   expectCanvasViewportHeld, recordCanvasViewportWrites, sameCanvasViewport, waitForCanvasViewportSettled,
@@ -60,8 +61,8 @@ try {
   const planner = fixture.expectText({
     label: 'the agent drafts a generation instead of spending on its own',
     match: (body) => flattenRequestText(body).includes('CORE_SMOKE_SPEND'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ prompt: PROMPT, taskKind: 'text_to_image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '16:9' } }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '16:9', shots: [{ prompt: PROMPT }],
     } },
   })
   let operationId
@@ -70,7 +71,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },
@@ -106,8 +107,8 @@ try {
   // 付费确认拆开（2026-11-15）：镜头住在对话里那一组（一行一个、指着节点），确认条只剩共同参数 + 按钮；
   // 要看要改就点那一行、去节点上——条上没有指向元素、没有提示词框、没有参数编辑。
   await expect(pointerFace(win, drafted.id), '对话里那一组指着草稿落下的那个节点').toBeVisible()
-  await expect(card.locator(POINTER), '确认条上不再放指向元素').toHaveCount(0)
-  await expect(card.locator(CARD_EDITORS), '卡上没有可改的东西').toHaveCount(0)
+  await expectAbsent(card.locator(POINTER), { provenBy: cardProof, message: '确认条上不再放指向元素' })
+  await expectAbsent(card.locator(CARD_EDITORS), { provenBy: cardProof, message: '卡上没有可改的东西' })
   expect(fixture.images, '卡还没答，一次媒体请求都不许发').toHaveLength(0)
   const nodesWithDraft = (await readProject(win, projectId)).payload.generationCanvas.nodes.map((entry) => entry.id).sort()
 

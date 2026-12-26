@@ -175,7 +175,8 @@ export function importBrowserAssetsToGenerationCanvas(
       const node = store.addNode({
         kind: 'text',
         title: asset.title.replace(/\.[^.]+$/, '') || i18n.t('generationCommon.defaultTitles.prompt'),
-        prompt,
+        // 拖进来的字就是正文。文字卡的 prompt 是「要怎么改」，他还没写。
+        prompt: '',
         position: positions[index],
         categoryId: options.categoryId,
         exactPosition: true,
@@ -395,7 +396,6 @@ export function importLocalFilesToGenerationCanvas(
     .then((result) => {
       if (result.cancelled) return []
       const notes: string[] = []
-      if (result.skippedOverLimitCount > 0) notes.push(i18n.t('generationCommon.canvas.importOverLimit', { count: result.skippedOverLimitCount }))
       for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
       if (result.failedCount > 0) notes.push(i18n.t('generationCommon.canvas.importFailedCount', { count: result.failedCount }))
       if (notes.length) reportCanvasFeedback(notes.join(i18n.t('assetLibrary.listSeparator')), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete' })

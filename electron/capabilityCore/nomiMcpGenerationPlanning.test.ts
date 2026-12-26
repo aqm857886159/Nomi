@@ -2,12 +2,18 @@ import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
+import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
 import { dispatch } from "./dispatcher";
 import type { McpConnectionContext } from "./mcpConnectionContext";
-import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler, type GenerationOperation } from "./mcpGenerationTools";
+import type { ScriptBatch } from "./mcpGenerationMultiShot";
+import { operationOutcome } from "./mcpOperationResult";
+import { MAX_SHOTS, planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
 import { createProjectLeaseAuthority } from "./projectLease";
@@ -240,8 +246,250 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+async function scriptPlanning() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-script-"));
+  roots.push(root);
+  const repository = createProductionRunRepository({ projectDirResolver: () => root });
+  const service = createProductionRunService({ repository, projectRootResolver: () => root });
+  const operations = createProductionGenerationOperationStore(service);
+  const authority = makeAuthority(root);
+  const lease = await makeLease(authority, ["generation:create"]);
+  const defaults = {
+    registry: videoEditableRegistry, operations, planStoryboard: planStoryboardFromScript,
+    defaultModelForTaskKind: () => ({
+      moduleId: "generation.single-shot", providerId: "video-provider", modelId: "video-model", mode: "text-to-video",
+    }),
+  };
+  return { service, operations, authority, lease, defaults };
+}
+
 describe("MCP semantic generation planning journey", () => {
-  it("tools/call create → edit → preview → cancel reaches one durable Run and never reaches runTask", async () => {
+  it("advertises the optional script cursor and never routes a continuation as an edit", async () => {
+    const harness = new McpJourneyHarness(async () => { throw new Error("invalid request reached dispatch"); });
+    await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
+    const listed = await harness.call(2, "tools/list", {});
+    const { tools } = listed.result as { tools: { name: string; inputSchema: { required: string[] } }[] };
+    const plan = tools.find(tool => tool.name === "nomi_operation_plan")!;
+    expect(plan.inputSchema).toMatchObject({ properties: {
+      startSegment: { type: "integer", description: expect.stringMatching(/scriptBatch\.nextStartSegment/) },
+      targetDurationSeconds: { type: "number" },
+    } });
+    expect(plan.inputSchema.required).not.toContain("startSegment");
+    const invalid = await harness.call(3, "tools/call", {
+      name: plan.name, arguments: { leaseHandle: "lease", operationId: "op", scriptText: "甲。乙。", startSegment: 2 },
+    });
+    expect(invalid.result).toMatchObject({ isError: true });
+    expect(harness.invoke).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { field: "scriptText", line: "分镜 #", count: MAX_SHOTS, target: undefined },
+    { field: "scriptText", line: "镜头 #", count: MAX_SHOTS + 1, target: undefined },
+    { field: "scriptText", line: "Scene # shows a sunrise", count: 49, target: undefined },
+    { field: "scriptText", line: "第#分镜。", count: 50, target: undefined },
+    { field: "scriptText", line: "Scene #", count: 100, target: 1_003 },
+    { field: "prompt", line: "分镜 #", count: MAX_SHOTS + 1, target: 251 },
+  ])("plans every $field segment once through tools/call ($count segments, $line)", async ({ field, line, count, target }) => {
+    const { service, operations, authority, lease, defaults } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog(defaults));
+    const leaseHandle = lease.token;
+    const harness = new McpJourneyHarness((method, params) => dispatch(method, params, {
+      runTask: async () => { throw new Error("planning cannot submit a job"); },
+      makeGateway: () => { throw new Error("planning cannot call providers"); },
+      productionRuns: service, origin: { host: "codex" },
+      projectSession: makeProjectSession(authority), generationPlanning: issueGenerationPlanningForTest(handler),
+    }));
+    await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
+    const segments = Array.from({ length: count }, (_, i) => line.replace("#", String(i + 1)));
+    const prompts: string[] = [];
+    let startSegment: number | undefined;
+    let duration = 0;
+    for (let offset = 0; offset < count; offset += MAX_SHOTS) {
+      const frame = await harness.call(offset + 2, "tools/call", {
+        name: "nomi_operation_plan",
+        arguments: {
+          leaseHandle, [field]: segments.join(line.endsWith("。") ? "" : "\n"),
+          ...(target ? { targetDurationSeconds: target } : {}),
+          ...(startSegment ? { startSegment } : {}),
+        },
+      });
+      const result = frame.result as {
+        isError?: boolean; content: { text: string }[];
+        structuredContent: { nomiOutcome: { operationId: string; scriptBatch: { nextStartSegment: number | null } } };
+      };
+      expect(result.isError, result.content[0].text).not.toBe(true);
+      const { operationId, scriptBatch } = result.structuredContent.nomiOutcome;
+      const shots = (await operations.read(projectIdentity.projectId, operationId))!.shots!;
+      const endSegment = Math.min(offset + MAX_SHOTS, count);
+      expect(shots).toHaveLength(endSegment - offset);
+      const hasMore = endSegment < count;
+      expect(result.structuredContent.nomiOutcome).toMatchObject({ nextActions: [hasMore ? "nomi_operation_plan" : "preview"] });
+      expect(scriptBatch).toMatchObject({
+        startSegment: prompts.length + 1, endSegment, totalSegments: count, hasMore,
+        nextStartSegment: hasMore ? endSegment + 1 : null,
+      });
+      if (hasMore) expect(result.content[0].text).toContain(`startSegment=${endSegment + 1}`);
+      else expect(result.content[0].text).not.toContain("startSegment=");
+      startSegment = scriptBatch.nextStartSegment ?? undefined;
+      for (const { shotId, candidate } of shots) {
+        expect(shotId).toBe(`shot-${prompts.length + 1}`);
+        prompts.push(candidate.prompt);
+        duration += Number(candidate.parameters.duration ?? 0);
+      }
+    }
+    expect(prompts).toEqual(segments);
+    expect(duration).toBe(target ?? 0);
+  });
+
+  it("promotes a wrapped duration to a 300-second storyboard", async () => {
+    const { lease, defaults } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog(defaults));
+    const result = await handler({
+      capability: "create", lease: lease.lease, params: { taskKind: "text_to_video", prompt: "Make a 5\nminute video" },
+    }) as { operation: GenerationOperation; scriptBatch: ScriptBatch };
+    expect(result.scriptBatch).toMatchObject({ durationSeconds: 300, hasMore: false });
+    expect(result.operation.shots?.reduce((sum, shot) => sum + Number(shot.candidate.parameters.duration), 0)).toBe(300);
+  });
+
+  it("covers 390s across 49 MiniMax-Hailuo-2.3 shots with receipts matching each saved batch", async () => {
+    const { lease, operations } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates,
+      operations, planStoryboard: planStoryboardFromScript,
+    }));
+    const scriptText = Array.from({ length: 49 }, (_, i) => `Scene ${i + 1}`).join("\n");
+    const clips: number[] = [];
+    const receipts: number[] = [];
+    const saved: number[] = [];
+    for (const startSegment of [1, 49]) {
+      const { operation, scriptBatch } = await handler({
+        capability: "create", lease: lease.lease,
+        params: { scriptText, startSegment, targetDurationSeconds: 390, providerId: "apimart", modelId: "MiniMax-Hailuo-2.3" },
+      }) as { operation: GenerationOperation; scriptBatch: ScriptBatch };
+      expect(scriptBatch.nextStartSegment).toBe(startSegment === 1 ? 49 : null);
+      const shots = (await operations.read(projectIdentity.projectId, operation.operationId))!.shots!;
+      const seconds = shots.map(shot => Number(shot.candidate.parameters.duration));
+      clips.push(...seconds);
+      receipts.push(scriptBatch.durationSeconds!);
+      saved.push(seconds.reduce((sum, n) => sum + n, 0));
+    }
+    expect(receipts).toEqual(saved);
+    expect(clips).toHaveLength(49);
+    expect(clips.filter(n => n === 10)).toHaveLength(24);
+    expect(clips.filter(n => n === 6)).toHaveLength(25);
+    expect(saved[0] + saved[1]).toBe(390);
+  });
+
+  it("uses the saved model and its resolution limit before choosing how many shots to plan", async () => {
+    const { lease, operations } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates,
+      operations, planStoryboard: planStoryboardFromScript,
+      defaultModelForTaskKind: () => ({
+        moduleId: "generation.single-shot", providerId: "apimart", modelId: "MiniMax-Hailuo-2.3", mode: "text_to_video",
+      }),
+    }));
+    const result = await handler({
+      capability: "create", lease: lease.lease,
+      params: { scriptText: "Sunrise", targetDurationSeconds: 30, parameters: { resolution: "1080p" } },
+    }) as { operation: GenerationOperation; scriptBatch: ScriptBatch };
+    expect(result.operation.shots?.map(shot => shot.candidate.parameters.duration)).toEqual([6, 6, 6, 6, 6]);
+    expect(result.scriptBatch.durationSeconds).toBe(30);
+  });
+
+  it("checks coverage after normalization and receipts count only admitted, included shots", async () => {
+    const { lease, operations } = await scriptPlanning();
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates, operations,
+      planStoryboard: ({ targetDurationSeconds }) => ({
+        shots: [{ prompt: "Opening", durationSeconds: targetDurationSeconds }, { prompt: "Unused", durationSeconds: 10, included: false }],
+        scriptBatch: { startSegment: 1, endSegment: 1, totalSegments: 1, durationSeconds: targetDurationSeconds, hasMore: false, nextStartSegment: null },
+      }),
+    }));
+    const plan = (targetDurationSeconds: number) => handler({
+      capability: "create", lease: lease.lease,
+      params: { scriptText: "Sunrise", targetDurationSeconds, providerId: "apimart", modelId: "MiniMax-Hailuo-2.3" },
+    });
+    await expect(plan(9)).resolves.toMatchObject({ scriptBatch: { durationSeconds: 10 } });
+    await expect(plan(7)).rejects.toThrow(/未覆盖目标时长/);
+  });
+
+  it.each([
+    { count: 100, starts: [1, 49, 97], target: undefined },
+    { count: 49, starts: [1, 49], target: 390 },
+  ])("previews the renderer's complete $count-segment document plan after continuation", async ({ count, starts, target }) => {
+    const { lease, defaults } = await scriptPlanning();
+    const session = createProjectSessionTestHarness();
+    const store = useWorkbenchStore.getState();
+    onTestFinished(() => { useWorkbenchStore.setState(store); session.dispose(); });
+    await session.open(projectIdentity.projectId);
+    store.hydrateWorkbenchDocuments([{ id: "doc", version: 1, title: "Doc", updatedAt: 1, contentJson: { type: "doc", content: [] } }], "doc");
+    store.hydrateStoryboardDesigns({});
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      ...defaults,
+      ...(target ? { registry: realCatalogVideoRegistry, videoModelCandidates: realCatalogVideoModelCandidates } : {}),
+      requestRenderer: handleCapabilityApply,
+    }));
+    const segments = Array.from({ length: count }, (_, i) => `Scene ${i + 1}`);
+    const ids = new Set<string>();
+    for (const [i, startSegment] of starts.entries()) {
+      const result = await handler({
+        capability: "create", lease: lease.lease, params: {
+          scriptText: segments.join("\n"), startSegment,
+          ...(target ? { targetDurationSeconds: target, providerId: "apimart", modelId: "MiniMax-Hailuo-2.3" } : {}),
+        },
+        origin: { host: "codex", sourceDocument: { documentId: "doc", revision: 1, contentHash: "hash" } },
+        storyboardTarget: { projectId: projectIdentity.projectId, requestId: "request", targetKind: "storyboard",
+          sourceDocumentId: "doc", sourceDocumentRevision: 1, sourceDocumentContentHash: "hash", plans: [] },
+      }) as { operation: GenerationOperation; scriptBatch: ScriptBatch; nextAction: string };
+      ids.add(result.operation.operationId);
+      const next = starts[i + 1] ?? null;
+      expect(result.nextAction).toBe(next ? "nomi_operation_plan" : "preview");
+      expect(result.scriptBatch).toMatchObject({ startSegment, hasMore: !!next, nextStartSegment: next });
+      expect(result.operation.shots?.map(shot => shot.candidate.prompt)).toEqual(segments.slice(0, next ? next - 1 : count));
+      if (target) {
+        expect(result.scriptBatch.durationSeconds).toBe(i === 0 ? 384 : 6);
+        const receipt = operationOutcome("nomi_operation_plan", {}, result, "en");
+        expect.soft(receipt.outcome).toMatchObject({ mode: "text_to_video", variant: "standard" });
+      }
+    }
+    expect(ids.size).toBe(1);
+    const [operationId] = ids;
+    const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc;
+    expect(designs).toHaveLength(1);
+    expect(designs[0].plan.shots).toHaveLength(count);
+    const preview = () => handler({ capability: "preview", lease: lease.lease, params: { operationId } }) as
+      Promise<{ operation: GenerationOperation; nextAction: string; durationSeconds?: number }>;
+    const result = await preview();
+    expect(result.nextAction).toBe("present");
+    const shots = result.operation.shots!;
+    const receipt = operationOutcome("nomi_operation_preview", { operationId }, result, "en");
+    if (target) {
+      expect(shots.reduce((sum, shot) => sum + Number(shot.candidate.parameters.duration), 0)).toBe(390);
+      expect(result.durationSeconds).toBe(390);
+      expect(receipt.text).toContain("390s");
+      expect(receipt.outcome).toMatchObject({ mode: "text_to_video", variant: "standard" });
+    }
+    expect(receipt.outcome).toMatchObject({
+      operation: { shots: expect.arrayContaining([expect.objectContaining({ shotId: target ? "shot-49" : "shot-100" })]) },
+    });
+    expect(shots.map(shot => shot.shotId)).toEqual(segments.map((_, i) => `shot-${i + 1}`));
+    expect(shots.map(shot => shot.candidate.prompt)).toEqual(segments);
+
+    const plan = designs[0].plan;
+    store.setStoryboardPlan({ ...plan, shots: plan.shots.slice(1) }, "doc", operationId);
+    const edited = (await preview()).operation;
+    expect(edited.shots?.[0].shotId).toBe("shot-2");
+    expect(edited.candidate.prompt).toBe("Scene 2");
+    expect(edited.shots).toHaveLength(count - 1);
+    store.deleteStoryboardDesign(operationId, "doc");
+    await expect(preview()).rejects.toThrow("storyboard_design_missing");
+  });
+
+  it.each([
+    "开场镜头，联系手机 13812345678，邮箱 creator@example.com，参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。",
+    "Opening shot, phone 13812345678, email creator@example.com, reference https://example.com/ref.png?key=abc123def456, mood token: night, slow push.",
+  ])("tools/call create → read → edit → preview → cancel preserves the prompt (%s)", async (prompt) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-generation-journey-"));
     roots.push(root);
     const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => "2026-08-23T00:00:00.000Z" });
@@ -262,15 +510,19 @@ describe("MCP semantic generation planning journey", () => {
     const harness = new McpJourneyHarness((method, params) => dispatch(method, params, context));
 
     await harness.call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Codex", version: "1" } });
-    const created = await harness.call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, candidate: makeCandidate() } });
+    const created = await harness.call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, candidate: { ...makeCandidate(), prompt } } });
     expect(created.result).toBeTruthy();
     const operationId = [...(await repository.list("project-1"))][0]?.runId;
     expect(operationId).toMatch(/^op-/);
 
-    await harness.call(3, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, operationId, patch: { mode: "image-to-image", references: [{ assetId: "asset-1", contentHash: "hash-1", version: 1 }], parameters: { aspectRatio: "16:9", seed: 9 } } } });
+    const read = await harness.call(20, "tools/call", { name: "nomi_read", arguments: { target: "operation", leaseHandle: lease, operationId } });
+    const candidate = (read.result as { structuredContent: { nomiOutcome: { operation: { candidate: ReturnType<typeof makeCandidate> } } } }).structuredContent.nomiOutcome.operation.candidate;
+    expect(candidate.prompt).toBe(prompt);
+    const edited = candidate.prompt.replace(/开场镜头|Opening shot/, "Final shot");
+    await harness.call(3, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, operationId, patch: { prompt: edited, mode: "image-to-image", references: [{ assetId: "asset-1", contentHash: "hash-1", version: 1 }], parameters: { aspectRatio: "16:9", seed: 9 } } } });
     const preview = await harness.call(4, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
     expect(preview.result).toBeTruthy();
-    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "image-to-image" } });
+    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "image-to-image", prompt: edited } });
     expect(runTask).not.toHaveBeenCalled();
     // 面收敛：nomi_operation_preview 工具在 catalog 层路由到原内部 method 字面量 nomi_preview_execution（handler 不变）。
     expect(harness.invoke).toHaveBeenCalledWith("nomi_preview_execution", expect.objectContaining({ operationId }), expect.anything());
@@ -377,9 +629,7 @@ describe("MCP semantic generation planning journey", () => {
     const firstPayload = previewOutcome(firstPreview) as { recommendation: { recommendations: Array<{ modeId: string }> }; contract: { contractHash: string } };
     expect(firstPayload.recommendation.recommendations[0]?.modeId).toBe("omni");
 
-    // 调用方**点名**了一个这个模型不接受的参数（`trajectory`）。旧行为是静默丢掉它、计划照样成功
-    // ——于是模型以为自己控制了运镜，实际发出去的请求里根本没有这一项。
-    // 2026-09-22 起这一档在**点名那一刻**就拒（存量残留才走清理+上报，见 preview）。
+    // 调用方传了这个模型不接受的参数（`trajectory`）：不再整单拒绝，而是丢掉该未知键并在回执 `clearedParameters` 中明示。
     const named = await harness.call(24, "tools/call", {
       name: "nomi_operation_plan",
       arguments: {
@@ -395,19 +645,17 @@ describe("MCP semantic generation planning journey", () => {
         },
       },
     });
-    const rejectionText = JSON.stringify(named);
-    expect(rejectionText).toContain("trajectory");
-    expect(rejectionText).toContain("unknown_parameter");
-    // 合法键清单要跟着一起到模型眼前，否则它下一轮还得猜。
-    expect(rejectionText).toContain("allowedKeys");
+    const namedResult = named.result as { isError?: boolean; structuredContent?: { nomiOutcome?: Record<string, unknown> } };
+    expect(namedResult.isError).not.toBe(true);
+    expect(namedResult.structuredContent?.nomiOutcome).toMatchObject({ clearedParameters: ["trajectory"] });
     expect(runTask).not.toHaveBeenCalled();
 
-    // **拒了就不许落盘**：被拒的那一次 patch 不能留下半张脸（模式换了、参数没换那种）。
-    // 草稿原样停在上一次成功的样子，模型改对之后重发即可。
+    // 不接受的参数不能落盘：被清掉的键不会出现在草稿里，其余合法修改正常保存。
     const stored = repository.read("project-1", operationId!)!.generationPlan;
-    expect(stored).toMatchObject({ state: "draft", candidate: { revision: 1, mode: "image-to-video", parameters: { duration: 5 } } });
+    expect(stored).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "firstlast", parameters: { duration: 8 } } });
+    expect((stored as { candidate?: { parameters?: Record<string, unknown> } }).candidate?.parameters).not.toHaveProperty("trajectory");
 
-    // 改对之后同一条路照常放行——拒绝不是把这条草稿判死。
+    // 后续再次 patch 同一条路照常放行，revision 接着递增。
     const fixed = await harness.call(26, "tools/call", {
       name: "nomi_operation_plan",
       arguments: {
@@ -427,10 +675,10 @@ describe("MCP semantic generation planning journey", () => {
     const secondPreview = await harness.call(27, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
     const secondPayload = previewOutcome(secondPreview) as { recommendation: { recommendations: Array<{ modeId: string }> }; contract: { contractHash: string } };
     expect(secondPayload.recommendation.recommendations[0]?.modeId).toBe("firstlast");
-    expect(firstPayload.contract.contractHash).toBe("<redacted>");
-    expect(secondPayload.contract.contractHash).toBe("<redacted>");
+    expect(firstPayload.contract.contractHash).toBe(firstHash);
+    expect(secondPayload.contract.contractHash).toBe(await harness.lastPreviewHash());
     expect(await harness.lastPreviewHash()).not.toBe(firstHash);
-    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 2, mode: "firstlast" } });
+    expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: { revision: 3, mode: "firstlast" } });
   });
 
   it("walks the real GUI catalog profiles through model, mode, reference and parameter switches", async () => {
@@ -532,13 +780,14 @@ describe("MCP semantic generation planning journey", () => {
 
     await expect(handler({ capability: "plan", params: { operationId, patch: { variantId: "ghost" } }, lease: verifiedLease }))
       .rejects.toThrow("变体 ghost 不属于");
-    // `fast` 变体不支持 1080p。调用方**点名**了它，所以拒在点名那一刻（plan），
-    // 不再等到 preview —— 存量残留才走 preview 的清理+上报那一档。
+    // `fast` 变体不支持 1080p：不再在 plan 时整单拒绝，而是自动落到该变体可用的 720p 并在回执 `adjustments` 中明示。
     await expect(handler({
       capability: "plan",
       params: { operationId, patch: { variantId: "fast", parameters: { duration: 6, resolution: "1080p" } } },
       lease: verifiedLease,
-    })).rejects.toThrow("parameters.resolution");
+    })).resolves.toMatchObject({
+      adjustments: [expect.objectContaining({ field: "resolution", requested: "1080p", applied: "720p" })],
+    });
 
     await harness.call(338, "tools/call", {
       name: "nomi_operation_plan",
@@ -567,7 +816,7 @@ describe("MCP semantic generation planning journey", () => {
       expect.objectContaining({ modelKey: "veo3.1-fast", variantId: "fast", modeId: "reference" }),
     ]));
     expect(veo.contract).toMatchObject({ providerId: "apimart", modelId: "veo3.1-fast", variantId: "fast", mode: "image_to_video" });
-    expect(veo.contract.contractHash).toBe("<redacted>");
+    expect(veo.contract.contractHash).toBe(await harness.lastPreviewHash());
     expect(await harness.lastPreviewHash()).not.toBe(seedanceHash);
 
     await harness.call(36, "tools/call", {

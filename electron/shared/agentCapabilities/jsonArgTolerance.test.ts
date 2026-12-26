@@ -49,7 +49,7 @@ describe("契约层：数组与「数组的 JSON 文本」是同一个入参", (
     expect(parsed.edges).toHaveLength(1);
   });
 
-  it("整类覆盖：anchors / shots / nodeIds / indexes 同样收得下", () => {
+  it("整类覆盖：anchors / shots / indexes 同样收得下", () => {
     const plan = canvasWriteSemanticInputSchema.parse({
       operation: "propose_storyboard_plan",
       title: "重拆 10 镜",
@@ -58,13 +58,6 @@ describe("契约层：数组与「数组的 JSON 文本」是同一个入参", (
     });
     if (plan.operation !== "propose_storyboard_plan") throw new Error("分支不对");
     expect(plan.shots).toHaveLength(2);
-
-    const arrange = canvasWriteSemanticInputSchema.parse({
-      operation: "arrange_storyboard_to_timeline",
-      nodeIds: '["node-1","node-2"]',
-    });
-    if (arrange.operation !== "arrange_storyboard_to_timeline") throw new Error("分支不对");
-    expect(arrange.nodeIds).toEqual(["node-1", "node-2"]);
 
     const patch = canvasWriteSemanticInputSchema.parse({
       operation: "patch_shots",
@@ -149,10 +142,11 @@ describe("MCP 传输层：只广播结构化那一支", () => {
 
   it("不广播 ≠ 不容错：执行边界仍然收得下二次序列化的写法", () => {
     const parsed = canvasWriteSemanticInputSchema.parse({
-      operation: "arrange_storyboard_to_timeline",
-      nodeIds: '["node-1"]',
+      operation: "patch_shots",
+      select: { kind: "indexes", indexes: "[1]" },
+      patch: { durationSec: 4 },
     });
-    if (parsed.operation !== "arrange_storyboard_to_timeline") throw new Error("分支不对");
-    expect(parsed.nodeIds).toEqual(["node-1"]);
+    if (parsed.operation !== "patch_shots") throw new Error("分支不对");
+    expect(parsed.select).toEqual({ kind: "indexes", indexes: [1] });
   });
 });

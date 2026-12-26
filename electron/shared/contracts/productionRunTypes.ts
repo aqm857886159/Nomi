@@ -100,6 +100,8 @@ export type ProductionRunStop = {
   reason: ProductionRunStopReason;
   /** 停下的那一刻。 */
   at: string;
+  /** 写给创作者的整句：哪一段、为什么、怎么办（导出没做出来时有）。没有就用通用说明。 */
+  detail?: string;
 };
 
 export type ProductionJobStatus =
@@ -183,6 +185,8 @@ export type ProductionJob = {
   model: string;
   idempotencyKey: string;
   providerTaskId?: string;
+  /** Known only at the end of the original script attempt. A saved first reply alone is not proof. */
+  scriptWritesAnswered?: boolean;
   /** Last provider status observed through the provider's query/reconcile capability. */
   providerStatus?: string;
   /** Closed control-plane state derived from providerStatus; absent on legacy jobs. */
@@ -283,6 +287,8 @@ export type GenerationHandOverFailure = {
   kind: "parameter_rejected" | "not_sent";
   /** 语义码（如 `provider_rejected`、`director_preview_blocked`、`node_generation_in_flight`），只给卡选文案用。 */
   code: string;
+  /** 发送前拒发句子里要插的值（数字、模型名、参考种类名）。 */
+  params?: Record<string, string>;
 };
 
 /**
@@ -344,6 +350,8 @@ export type GenerationPresentation = {
   policyDecisionDeadlineAt?: string;
   /** 这一次摆到卡上的那几镜（按计划顺序；单镜旧形态 = 顶层候选的 candidateId）。 */
   shotIds: string[];
+  /** Shot candidate revisions captured when this presentation opened (guards idempotent observe re-entry). */
+  shotRevisions?: Record<string, number>;
   openedAt: string;
   /**
    * 这一次出价开出来时，Run 上已经有几道付费门（`spendAuthorizationGates` 的个数）。在它之后建的门才算「在这一次出价里点的」
@@ -487,6 +495,8 @@ export type ProductionArtifact = {
   previewState?: import("../canvas/canvasMediaPreview").CanvasPreviewState;
   width?: number;
   height?: number;
+  /** 视频 / 声音多长（落盘时量的）。旧产物没有这一栏。 */
+  durationSeconds?: number;
   createdAt: string;
   adoptedAt?: string;
 };

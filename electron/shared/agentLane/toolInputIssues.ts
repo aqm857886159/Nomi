@@ -13,7 +13,7 @@
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
 import type { z } from "zod";
 import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
-import { isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
+import { hasCredentialBearingDiagnostic, isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
 export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
@@ -39,6 +39,8 @@ type JsonSchemaNode = Readonly<{
   anyOf?: readonly JsonSchemaNode[];
   oneOf?: readonly JsonSchemaNode[];
   allOf?: readonly JsonSchemaNode[];
+  enum?: readonly unknown[];
+  const?: unknown;
 }>;
 
 // ── 近似键 ────────────────────────────────────────────────────────────────
@@ -65,34 +67,51 @@ export const foldKey = (key: string): string => key.toLowerCase().replace(/[_\-.
 const folded = foldKey;
 
 /**
- * 「你是不是想写这个」——**只在真的接近时才给**。给一个不相干的键会把模型带去第二个错误答案。
+ * 「你是不是想写这个」的**唯一判法**：返回这一档对得上的全部候选及距离，短的在前（编辑距离档先按距离、再按长度排；前两档算差 0）。
  *
- * 接近有三种，按这个顺序认：
+ * 接近有三种，按这个顺序认，命中一档就停：
  *   ① 只差大小写 / 下划线 / 连字符 / 点号（`aspect_ratio` ↔ `aspectRatio`）；
- *   ② 一个是另一个的前缀或后缀，且写的那个至少 4 个字（`duration` → `durationSec`、`ratio` → `aspectRatio`）；
+ *   ② 前后缀匹配且写的那个至少 4 个字（`duration` → `durationSec`、`ratio` → `aspectRatio`、`frame` → `endFrame` + `startFrame`）；
  *   ③ 编辑距离 ≤ 键长的 1/3（至少 1，最多 3）——准入层原来那条阈值，原样搬过来（它是唯一 owner 了）。
  */
-export function closestKey(written: string, candidates: readonly string[]): string | undefined {
+function rankedCloseKeys(written: string, candidates: readonly string[]): Array<{ key: string; distance: number }> {
   const target = folded(written);
-  if (!target) return undefined;
-  const exact = candidates.find((candidate) => folded(candidate) === target);
-  if (exact) return exact;
+  if (!target) return [];
+  const unique = [...new Set(candidates)];
+  const exact = unique
+    .filter((candidate) => folded(candidate) === target)
+    .sort((left, right) => left.length - right.length);
+  if (exact.length > 0) return exact.map((key) => ({ key, distance: 0 }));
   if (target.length >= 4) {
-    const contained = candidates
+    const contained = unique
       .filter((candidate) => {
         const other = folded(candidate);
-        return other.startsWith(target) || other.endsWith(target) || target.startsWith(other) && other.length >= 4;
+        return other.startsWith(target) || other.endsWith(target) || (other.length >= 4 && target.startsWith(other));
       })
-      .sort((left, right) => left.length - right.length)[0];
-    if (contained) return contained;
+      .sort((left, right) => left.length - right.length);
+    if (contained.length > 0) return contained.map((key) => ({ key, distance: 0 }));
   }
   const budget = Math.min(3, Math.max(1, Math.floor(written.length / 3)));
-  let best: { key: string; distance: number } | undefined;
-  for (const key of candidates) {
-    const distance = editDistance(written.toLowerCase(), key.toLowerCase());
-    if (distance <= budget && (!best || distance < best.distance)) best = { key, distance };
-  }
-  return best?.key;
+  return unique
+    .map((key) => ({ key, distance: editDistance(written.toLowerCase(), key.toLowerCase()) }))
+    .filter((entry) => entry.distance <= budget)
+    .sort((left, right) => left.distance - right.distance || left.key.length - right.key.length);
+}
+
+/** 模型名取法：返回这一档对得上的全部候选，短的在前（编辑距离档先按距离、再按长度排）。 */
+export function closeKeys(written: string, candidates: readonly string[]): string[] {
+  return rankedCloseKeys(written, candidates).map((entry) => entry.key);
+}
+
+/**
+ * 字段提示取法：只取明显最近的那个，第二个和它一样近就不猜——前两档都算差 0，所以 `frame` 对 `startFrame` / `endFrame` 仍不猜。
+ * 模型名要「最像的几个」，直接用 `closeKeys`（同一个判法、两种取法）。
+ */
+export function closestKey(written: string, candidates: readonly string[]): string | undefined {
+  const hits = rankedCloseKeys(written, candidates);
+  if (hits.length === 0) return undefined;
+  if (hits.length > 1 && hits[1]!.distance === hits[0]!.distance) return undefined;
+  return hits[0]!.key;
 }
 
 // ── 小工具 ────────────────────────────────────────────────────────────────
@@ -129,34 +148,47 @@ function schemaBranches(node: JsonSchemaNode): JsonSchemaNode[] {
   return [node, ...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])];
 }
 
-/** 沿实例路径走模型可见的 JSON Schema，拿到那一层的对象 schema。 */
-function schemaNodeAt(schema: unknown, segments: readonly (string | number)[]): JsonSchemaNode | undefined {
+const fixedValues = ({ enum: values, const: only }: JsonSchemaNode): readonly unknown[] => values ?? (only === undefined ? [] : [only]);
+
+/** 几种填法里模型写的是哪一种：排在 `segment` 前面的固定词要对得上。一种都对不上，就都算。 */
+function writtenBranches(node: JsonSchemaNode, value: unknown, segment?: string): JsonSchemaNode[] {
+  const branches = schemaBranches(node).filter((branch) => segment === undefined || fieldOf(branch, segment));
+  const written = branches.filter((branch) => {
+    const keys = Object.keys(branch.properties ?? {});
+    return keys.slice(0, segment !== undefined && keys.includes(segment) ? keys.indexOf(segment) : undefined).every((key) => {
+      const fixed = fixedValues(branch.properties![key]!);
+      const got = valueAt(value, [key]);
+      return got === undefined || fixed.length === 0 || fixed.includes(got);
+    });
+  });
+  return written.some((branch) => branch !== node) ? written : branches;
+}
+
+function fieldOf(branch: JsonSchemaNode, segment: string): JsonSchemaNode | undefined {
+  if (branch.properties && Object.prototype.hasOwnProperty.call(branch.properties, segment)) return branch.properties[segment];
+  if (/^\d+$/.test(segment) && branch.items && typeof branch.items === "object" && !Array.isArray(branch.items)) return branch.items as JsonSchemaNode;
+  return branch.additionalProperties && typeof branch.additionalProperties === "object" ? branch.additionalProperties as JsonSchemaNode : undefined;
+}
+
+/** 沿实例路径走模型可见的 JSON Schema，拿到那一层的 schema。同一格在几种填法里都有，就并在一起。 */
+function schemaNodeAt(schema: unknown, segments: readonly (string | number)[], args: unknown): JsonSchemaNode | undefined {
   let node = schema as JsonSchemaNode | undefined;
-  for (const raw of segments) {
+  for (const [depth, raw] of segments.entries()) {
     if (!node) return undefined;
-    const segment = String(raw);
-    let next: JsonSchemaNode | undefined;
-    for (const branch of schemaBranches(node)) {
-      if (branch.properties && Object.prototype.hasOwnProperty.call(branch.properties, segment)) { next = branch.properties[segment]; break; }
-      if (/^\d+$/.test(segment) && branch.items && typeof branch.items === "object" && !Array.isArray(branch.items)) { next = branch.items as JsonSchemaNode; break; }
-      if (branch.additionalProperties && typeof branch.additionalProperties === "object") { next = branch.additionalProperties as JsonSchemaNode; break; }
-    }
-    node = next;
+    const found: JsonSchemaNode[] = writtenBranches(node, valueAt(args, segments.slice(0, depth)), String(raw)).map((branch) => fieldOf(branch, String(raw))!);
+    node = found.length > 1 ? { anyOf: found.flatMap(schemaBranches) } : found[0];
   }
   return node;
 }
 
 /** 那一层能填的字段名（声明顺序）。 */
-function fieldsAt(schema: unknown, segments: readonly (string | number)[]): string[] {
-  const node = schemaNodeAt(schema, segments);
-  if (!node) return [];
-  const names = new Set<string>();
-  for (const branch of schemaBranches(node)) for (const key of Object.keys(branch.properties ?? {})) names.add(key);
-  return [...names];
+function fieldsAt(schema: unknown, segments: readonly (string | number)[], args: unknown): string[] {
+  const node = schemaNodeAt(schema, segments, args);
+  return node ? [...new Set(writtenBranches(node, valueAt(args, segments)).flatMap((branch) => Object.keys(branch.properties ?? {})))] : [];
 }
 
-function unknownFieldIssue(objectPath: readonly (string | number)[], key: string, schema: unknown): ToolInputIssue {
-  const allowed = schema === undefined ? [] : fieldsAt(schema, objectPath);
+function unknownFieldIssue(objectPath: readonly (string | number)[], key: string, schema: unknown, args: unknown): ToolInputIssue {
+  const allowed = schema === undefined ? [] : fieldsAt(schema, objectPath, args);
   const nearest = allowed.length > 0 ? closestKey(key, allowed) : undefined;
   return {
     path: joinPath([...objectPath, key]), kind: "unknown_field",
@@ -222,7 +254,7 @@ export function issuesFromZod(zodIssues: readonly z.core.$ZodIssue[], args: unkn
         break;
       }
       case "unrecognized_keys":
-        for (const key of issue.keys ?? []) out.push(unknownFieldIssue(segments, key, schema));
+        for (const key of issue.keys ?? []) out.push(unknownFieldIssue(segments, key, schema, args));
         break;
       case "too_small":
         if (issue.origin === "array") out.push({ path, kind: "too_few", ...(typeof issue.minimum === "number" ? { min: issue.minimum } : {}) });
@@ -259,31 +291,10 @@ export type PiSchemaLikeError = Readonly<{
   message: string;
 }>;
 
-function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], message: string): string[] {
-  const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
-  if (node) {
-    const choices = schemaBranches(node).flatMap((branch) => {
-      const rule = branch as Record<string, unknown>;
-      if (Array.isArray(rule.enum)) return rule.enum.map(String);
-      return rule.const === undefined ? [] : [String(rule.const)];
-    });
-    if (choices.length > 0) return [...new Set(choices)];
-  }
-  if (segments.length > 0) {
-    const parent = schemaNodeAt(schema, segments.slice(0, -1)) as Record<string, unknown> | undefined;
-    const tagKey = segments[segments.length - 1]!;
-    if (parent) {
-      const tagged: string[] = [];
-      for (const branch of [...(Array.isArray(parent.anyOf) ? parent.anyOf : []), ...(Array.isArray(parent.oneOf) ? parent.oneOf : [])]) {
-        const props = branch && typeof branch === "object" ? (branch as Record<string, unknown>).properties : undefined;
-        const prop = props && typeof props === "object" ? (props as Record<string, unknown>)[tagKey] : undefined;
-        if (prop && typeof prop === "object" && Object.prototype.hasOwnProperty.call(prop, "const")) {
-          tagged.push(String((prop as Record<string, unknown>).const));
-        }
-      }
-      if (tagged.length > 0) return tagged;
-    }
-  }
+function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], args: unknown, message: string): string[] {
+  const node = schemaNodeAt(schema, segments, args);
+  const choices = node ? schemaBranches(node).flatMap(fixedValues).map(String) : [];
+  if (choices.length > 0) return [...new Set(choices)];
   const match = /^expected one of (\[[\s\S]*\])$/.exec(message);
   if (match) {
     try {
@@ -298,49 +309,27 @@ function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], mes
   return [];
 }
 
-function schemaNumberAt(schema: unknown, segments: readonly string[], keyword: string): number | undefined {
-  const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
-  if (node) {
-    for (const branch of schemaBranches(node as JsonSchemaNode)) {
-      const candidate = (branch as Record<string, unknown>)[keyword];
-      if (typeof candidate === "number") return candidate;
-    }
-  }
-  return undefined;
+function schemaNumberAt(schema: unknown, segments: readonly string[], args: unknown, keyword: string): number | undefined {
+  const node = schemaNodeAt(schema, segments, args);
+  const limits = node ? schemaBranches(node).map((branch) => (branch as Record<string, unknown>)[keyword]) : [];
+  return limits.find((limit) => typeof limit === "number");
 }
 
 export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: unknown, schema: unknown): ToolInputIssue[] {
   const out: ToolInputIssue[] = [];
   for (const error of errors) {
     const segments = pointerSegments(error.path);
-    let wrappedNonArrayPrefix: { path: string; receivedType: string; received?: string } | undefined;
-    for (let index = 0; index < segments.length; index += 1) {
-      if (!/^\d+$/.test(segments[index]!)) continue;
-      const parentSegments = segments.slice(0, index);
-      const parentValue = valueAt(args, parentSegments);
-      if (parentValue === undefined || Array.isArray(parentValue)) continue;
-      const parentNode = schemaNodeAt(schema, parentSegments);
-      const expectsArray = parentNode
-        ? schemaBranches(parentNode).some((branch) => branch.type === "array" || (Array.isArray(branch.type) && branch.type.includes("array")))
-        : false;
-      if (expectsArray) {
-        const parentReceived = receivedOf(parentValue);
-        wrappedNonArrayPrefix = {
-          path: joinPath(parentSegments),
-          receivedType: typeNameOf(parentValue),
-          ...(parentReceived ? { received: parentReceived } : {}),
-        };
-        break;
-      }
-    }
-    if (wrappedNonArrayPrefix) {
-      out.push({
-        path: wrappedNonArrayPrefix.path,
-        kind: "wrong_type",
-        expected: "array",
-        receivedType: wrappedNonArrayPrefix.receivedType,
-        ...(wrappedNonArrayPrefix.received ? { received: wrappedNonArrayPrefix.received } : {}),
-      });
+    // 该给一串、却只给了一个：报那一格本身，不报它里面的第几项。
+    const wrapped = segments.findIndex((segment, index) => {
+      const holder = segments.slice(0, index);
+      const given = /^\d+$/.test(segment) ? valueAt(args, holder) : undefined;
+      const node = given === undefined || Array.isArray(given) ? undefined : schemaNodeAt(schema, holder, args);
+      return node !== undefined && schemaBranches(node).some(({ type }) => type === "array" || (Array.isArray(type) && type.includes("array")));
+    });
+    if (wrapped >= 0) {
+      const given = valueAt(args, segments.slice(0, wrapped));
+      const received = receivedOf(given);
+      out.push({ path: joinPath(segments.slice(0, wrapped)), kind: "wrong_type", expected: "array", receivedType: typeNameOf(given), ...(received ? { received } : {}) });
       continue;
     }
     const path = joinPath(segments);
@@ -354,14 +343,15 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       case "additionalProperties":
       case "unevaluatedProperties":
         if (segments.length > 0) {
-          out.push(unknownFieldIssue(segments.slice(0, -1), segments[segments.length - 1]!, schema));
+          out.push(unknownFieldIssue(segments.slice(0, -1), segments[segments.length - 1]!, schema, args));
         } else {
           out.push({ path, kind: "invalid" });
         }
         break;
       case "enum":
       case "const": {
-        const allowed = schemaAllowedValuesAt(schema, segments, error.message);
+        const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
+        if (typeof value === "string" && allowed.includes(value)) break; // 值本身没错，错的是前面选了哪一种，那一格自己会报
         const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         break;
@@ -369,7 +359,7 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       case "anyOf":
       case "oneOf": {
         if (error.message.startsWith("expected one of ")) {
-          const allowed = schemaAllowedValuesAt(schema, segments, error.message);
+          const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
           const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
           out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         } else {
@@ -383,29 +373,29 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
         break;
       }
       case "minItems": {
-        const min = schemaNumberAt(schema, segments, "minItems") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const min = schemaNumberAt(schema, segments, args, "minItems") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "too_few", ...(min !== undefined ? { min } : {}) });
         break;
       }
       case "maxItems": {
-        const max = schemaNumberAt(schema, segments, "maxItems") ?? (/expected at most (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const max = schemaNumberAt(schema, segments, args, "maxItems") ?? (/expected at most (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "too_many", ...(max !== undefined ? { max } : {}) });
         break;
       }
       case "minimum":
       case "exclusiveMinimum": {
-        const min = schemaNumberAt(schema, segments, error.keyword) ?? (/expected >=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const min = schemaNumberAt(schema, segments, args, error.keyword) ?? (/expected >=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "out_of_range", ...(min !== undefined ? { min } : {}), ...(received ? { received } : {}) });
         break;
       }
       case "maximum":
       case "exclusiveMaximum": {
-        const max = schemaNumberAt(schema, segments, error.keyword) ?? (/expected <=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const max = schemaNumberAt(schema, segments, args, error.keyword) ?? (/expected <=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push({ path, kind: "out_of_range", ...(max !== undefined ? { max } : {}), ...(received ? { received } : {}) });
         break;
       }
       case "minLength": {
-        const limit = schemaNumberAt(schema, segments, "minLength") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        const limit = schemaNumberAt(schema, segments, args, "minLength") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
         out.push(limit === 1 ? { path, kind: "missing", expected: "string" } : { path, kind: "invalid" });
         break;
       }
@@ -488,7 +478,9 @@ export function renderToolInputIssue(raw: ToolInputIssue): string {
     case "out_of_range":
       line = issue.min !== undefined && issue.max !== undefined ? `must be between ${issue.min} and ${issue.max}${got}.`
         : issue.min !== undefined ? `must be at least ${issue.min}${got}.`
-          : issue.max !== undefined ? `must be at most ${issue.max}${got}.` : `is out of range${got}.`;
+          : issue.max !== undefined ? `must be at most ${issue.max}${got}.`
+            : issue.expected ? `is out of range (expected ${issue.expected})${got}.`
+              : `is out of range${got}.`;
       break;
     case "too_few":
       line = `needs at least ${issue.min ?? 1} item(s).`;
@@ -510,7 +502,8 @@ export function publicToolInputIssues(issues: readonly ToolInputIssue[]): LaneTo
 
 /** Both SDKs and RPC use this closed set of facts. Do not spread a validator issue. */
 export function safeToolIssue(issue: ToolInputIssue): ToolInputIssue {
-  const clean = sanitizeCapabilityErrorText;
+  const clean = (value: string | undefined, max?: number) =>
+    value && hasCredentialBearingDiagnostic(value) ? "" : sanitizeCapabilityErrorText(value, max);
   const choices = Array.isArray(issue.allowed) ? issue.allowed.map(item => clean(item, 160)).filter(Boolean) : [];
   const expected = clean(issue.expected, 240);
   const received = clean(issue.received, 64);
@@ -550,17 +543,39 @@ export function issuesFromJsonSchema(
       if (required) out.push({ path: joinPath([...segments, required[1]!]), kind: "missing" });
       else if (rule === "must NOT have additional properties") {
         const value = valueAt(args, segments);
-        const keys = fieldsAt(schema, segments);
+        const keys = fieldsAt(schema, segments, args);
         const unknown = value && typeof value === "object" ? Object.keys(value).filter(key => !keys.includes(key)) : [];
-        for (const key of unknown.slice(0, 3)) out.push(unknownFieldIssue(segments, key, schema));
+        for (const key of unknown.slice(0, 3)) out.push(unknownFieldIssue(segments, key, schema, args));
         if (!unknown.length) out.push({ path, kind: "unknown_field", allowed: keys });
       } else if (rule === "must be equal to one of the allowed values" || rule === "must be equal to constant") {
-        const allowed = schemaAllowedValuesAt(schema, segments, "");
+        const allowed = schemaAllowedValuesAt(schema, segments, args, "");
         const value = valueAt(args, segments);
         const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
       } else if (type) out.push({ path, kind: "wrong_type", expected: type[1]! });
-      else if (range || length) out.push({ path, kind: "out_of_range", expected: range?.[1] ?? (length?.[1] === "more" ? "≤ " : "≥ ") + length?.[2] });
+      else if (range || length) {
+        if (range) {
+          const boundMatch = /^([<>]=?)\s+(-?[\d.]+)$/.exec(range[1]!);
+          const op = boundMatch?.[1];
+          const num = boundMatch ? Number(boundMatch[2]) : Number.NaN;
+          out.push({
+            path,
+            kind: "out_of_range",
+            expected: range[1]!,
+            ...(op === ">=" && Number.isFinite(num) ? { min: num } : {}),
+            ...(op === "<=" && Number.isFinite(num) ? { max: num } : {}),
+          });
+        } else {
+          const num = Number(length![2]);
+          const isMore = length![1] === "more";
+          out.push({
+            path,
+            kind: "out_of_range",
+            expected: `${isMore ? "≤ " : "≥ "}${length![2]}`,
+            ...(Number.isFinite(num) ? (isMore ? { max: num } : { min: num }) : {}),
+          });
+        }
+      }
       else out.push({ path, kind: "invalid" });
     }
   }

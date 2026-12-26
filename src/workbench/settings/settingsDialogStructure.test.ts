@@ -70,7 +70,8 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   // 2026-12-13（Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（删直接 IPC 与空 catch，失败保留 stale），零界面布局变动；正向断言见 keeps the last catalog when a read fails。
   'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
   // 2026-12-13（Meta-Rules Wave A + Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（来自 `config/useModelOptions`，删直接 IPC 与空 catch，失败保留 stale），初始化异常走 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
-  'AiModelsSection.tsx': '5e5f449ed4a6f8bd79b5494ef9ab1ce54ef7c9d3543d435d99c1efa9eb6acdc3',
+  // #2118 方案 A：管理入口复用整理子页，普通 AI 页签仍从首页打开。见 modelMenuActions.dom.test.tsx。
+  'AiModelsSection.tsx': '2af88b0248ecba42450160313d4c59edd6547907e99adc5cff25b5ed10fcb35b',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
   // 2026-12-21：关于可重看当前版本亮点，入口行为见 AboutSection.test.tsx；收窄冗余守卫对齐 check:controls。
@@ -475,7 +476,7 @@ describe('settings dialog structure', () => {
     expect(settingsSource).toContain("id: 'application'")
     expect(controllerSource).toContain("window.addEventListener('nomi-open-settings', handleOpenSettings)")
     expect(controllerSource).toContain("window.addEventListener('nomi-open-model-catalog', handleOpenModelCatalog)")
-    for (const section of ["'automation'", "'ai-models'", "'tikhub-connector'"]) {
+    for (const section of ["'automation'", "'ai-models'", "'model-box-subpage'", "'tikhub-connector'"]) {
       expect(controllerSource).toContain(`section === ${section}`)
     }
     expect(controllerSource).toContain("useState<SettingsTab>('general')")
@@ -565,6 +566,5 @@ describe('settings dialog structure', () => {
 
     const previewBar = readCode(path.join(process.cwd(), 'src/workbench/preview/PreviewControlBar.tsx'))
     expect(previewBar).not.toContain('-top-[7px]')
-    expect(previewBar).toContain('bg-nomi-ink-05/70')
   })
 })

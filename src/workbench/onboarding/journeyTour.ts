@@ -30,7 +30,7 @@ export type TourBeat = {
   kind: TourBeatKind
   /**
    * spotlight 目标选择器（按序取第一个命中且可见的）；cinematic 不需要。
-   * 画布节点目标用 `[data-tour-target="…"]`——demoProject 建节点时打这个标，稳过节点 id。
+   * 目标用 `[data-tour-target="…"]`：画布节点在 demoProject 建节点时打，按钮写在按钮上。别认叫法，改个字就指空了。
    */
   selectors?: string[]
 }
@@ -85,13 +85,7 @@ export const TOUR_BEATS: TourBeat[] = [
     id: 'captions',
     mode: 'preview',
     kind: 'spotlight',
-    selectors: [
-      '[data-tour-target="captions"]',
-      '[aria-label="添加字幕"]',
-      '[aria-label="Add caption"]',
-      '[aria-label="文字"]',
-      '[aria-label="Text"]',
-    ],
+    selectors: ['[data-tour-target="captions"]'],
   },
   {
     id: 'export',

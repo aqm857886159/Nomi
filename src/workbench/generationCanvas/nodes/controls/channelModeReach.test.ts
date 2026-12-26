@@ -104,9 +104,10 @@ describe('archetypeModeIsVisible — 模式栏收窄判据', () => {
     expect(archetypeModeIsVisible(mode('t2v', []), undefined)).toBe(true)
   })
 
-  it('body 完全不引用任何参数（纯静态）→ 判不出来，不收窄（与第三闸同口径）', () => {
+  it('body 完全不引用任何参数（纯静态）→ 确知无法携带参考，收窄隐藏（与第三闸同口径）；无 body 仍 fail-open', () => {
     const omni = mode('omni', [{ kind: 'image_ref', label: '角色参考', min: 1, max: 10 }])
-    expect(archetypeModeIsVisible(omni, channel({ model: 'x', prompt: 'literal' }))).toBe(true)
+    expect(archetypeModeIsVisible(omni, channel({ model: 'x', prompt: 'literal' }))).toBe(false)
+    expect(archetypeModeIsVisible(omni, channel(undefined))).toBe(true)
   })
 })
 

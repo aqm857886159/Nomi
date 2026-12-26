@@ -27,8 +27,10 @@ import type { CanvasFrameInteraction } from '../components/GroupFrame'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { ConnectionAnchorSide } from '../store/canvasStoreTypes'
 import { getSelectedBounds } from '../components/generationCanvasGeometry'
+import { useGenerationPageLayerActive } from '../../generation/pageLayerContext'
 import type { CanvasGroupToolbarModel } from '../components/CanvasGroupToolbar'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import type { GraphViewport } from '../../workbenchStore'
 import { canvasViewportFromFlow, isFiniteFlowViewport } from './generationCanvasReactFlowAdapter'
 import { selectFlowZoom } from './canvasViewportScale'
 import { edgeTypes, nodeTypes } from './GenerationCanvasReactFlowNodes'
@@ -44,6 +46,10 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { selectSelectedContactSheetCount } from '../components/useCanvasGroupActions'
 import { useGenerationCanvasReactFlowProjection, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
+
+// 内核自己接的键只在画布在台前时开着：它挂在 document 上、藏起来照样拦默认动作（剪辑页按空格曾因此放不了）。
+// 在台前时空格平移、⌘ 缩放用内核默认值；删除键恒关（deleteKeyCode），归画布自己那套。
+const OFF_STAGE_KERNEL_KEYS = { selectionKeyCode: null, multiSelectionKeyCode: null, panActivationKeyCode: null, zoomActivationKeyCode: null }
 
 type GenerationCanvasReactFlowViewportProps = {
   /** 投影的结构输入（不含选区）：选区在这一层自己订阅，画布壳不因选中重渲。 */
@@ -74,11 +80,11 @@ type GenerationCanvasReactFlowViewportProps = {
   onViewportFrame?: (viewport: Viewport) => void
   onViewportSettled: (viewport: Viewport) => void
   activeCategoryId: string
-  rememberCategoryViewport: (categoryId: string, viewport: { zoom: number; offset: { x: number; y: number } }) => void
+  rememberCategoryViewport: (categoryId: string, viewport: GraphViewport) => void
   healViewport: (broken: Viewport) => void
   /** 我们自己的视口动画此刻是否在逐帧直写（useReactFlowViewportAnimation）。 */
   isViewportAnimating: () => boolean
-  /** 这次无来源事件的移动是不是「store → React Flow」同步的回声（值出自 store 或 1:1 兜底，不是新视角）。 */
+  /** 已同步的手动操作或由 store 还原视角产生的回声。 */
   isStoreSyncEcho: (viewport: Viewport) => boolean
   cancelViewportAnimation: () => void
   groupBoxes: readonly CanvasGroupBox[]
@@ -252,6 +258,7 @@ export function GenerationCanvasReactFlowViewport({
   const wheelGestures = canvasWheelGestureProps(useCanvasGestureScheme())
   const occlusion = useCanvasChromeOcclusionController()
   const kernelAriaLabels = useCanvasKernelAriaLabels()
+  const onStage = useGenerationPageLayerActive()
   return (
     <ReactFlow
           style={CANVAS_LAYER_CSS_VARS}
@@ -279,6 +286,7 @@ export function GenerationCanvasReactFlowViewport({
       connectOnClick={false}
       selectionKeyCode="Shift"
       multiSelectionKeyCode="Shift"
+      {...(onStage ? null : OFF_STAGE_KERNEL_KEYS)}
       // 扫到就算选中（2026-06-14 §B2 拍板的 AABB 相交语义）。内核默认是 Full＝必须整张卡
       // 落进框里，用户得把框拉得比卡还大——迁移时漏传这颗，走查还被改写去迁就它。
       selectionMode={SelectionMode.Partial}
@@ -344,15 +352,17 @@ export function GenerationCanvasReactFlowViewport({
           return
         }
         if (!event && isViewportAnimating()) return
-        if (!event && isStoreSyncEcho(nextViewport)) {
+        if (isStoreSyncEcho(nextViewport) && !event) {
           viewportGestureCategoryRef.current = null
           return
         }
         onViewportSettled(nextViewport)
         // 记到**这次手势开始时那个分类**头上：被中断、或收尾正好落在切分类之后，都不许写到别人账上。
+        const settled = canvasViewportFromFlow(nextViewport)
         rememberCategoryViewport(
           viewportGestureCategoryRef.current ?? activeCategoryId,
-          canvasViewportFromFlow(nextViewport),
+          // 手动命令已在发起或动画结束时记过。剩下的无来源移动（如开场适应）仅供本次会话使用。
+          event ? settled : { ...settled, automatic: true },
         )
         viewportGestureCategoryRef.current = null
       }}

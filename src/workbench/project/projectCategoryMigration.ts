@@ -1,4 +1,6 @@
 import { getDefaultCategoryForNodeKind, type CategoryId, type GenerationCanvasEdge, type GenerationCanvasNode, type GenerationCanvasSnapshot, type NodeGroup } from '../generationCanvas/model/generationCanvasTypes'
+import { isGenerationNodeKind } from '../generationCanvas/model/generationNodeKinds'
+import { isLegacyScene3DNode } from '../generationCanvas/nodes/director/migration/migrateScene3dNode'
 import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { cloneBuiltinCategories } from './projectCategories'
 
@@ -133,6 +135,10 @@ export function migrateGenerationCanvasSnapshot(
   const nextNodes: GenerationCanvasNode[] = []
 
   for (const node of snapshot.nodes) {
+    if (!isGenerationNodeKind(node.kind) && !isLegacyScene3DNode(node)) {
+      nextNodes.push(node)
+      continue
+    }
     const categoryId = migrateNodeToCategoryId(node, snapshot.edges)
     if (!categoryId) {
       removedCategoryIds.push(readCategoryId(node) || '(uncategorized)')

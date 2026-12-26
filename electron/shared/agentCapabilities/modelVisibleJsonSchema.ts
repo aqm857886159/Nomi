@@ -48,6 +48,11 @@ export function toRuntimeJsonSchema(schema: ZodType): JsonSchemaObject {
       // A JSON object already has string keys. Keep constrained key schemas.
       if (isObject(jsonSchema.propertyNames) && jsonSchema.propertyNames.type === "string"
         && Object.keys(jsonSchema.propertyNames).length === 1) delete jsonSchema.propertyNames;
+      // JS safe-integer sentinels are implicit for JSON integers; keep explicit bounds.
+      if (jsonSchema.type === "integer") {
+        if (jsonSchema.minimum === Number.MIN_SAFE_INTEGER) delete jsonSchema.minimum;
+        if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
+      }
     },
   });
 }

@@ -1,6 +1,6 @@
 import { taskDomainSchema } from '../taskReference';
 // 模型看到的那一面 = 宿主契约 schema 的**投影**。20 个动词里有 11 个的模型面在这里从宿主那一份派生
-// 出来，而不是在动词声明里再手写一遍（`draft_shots` 是第 12 个，但它有损，住在
+// 出来，而不是在动词声明里再手写一遍（`add_shots, add_anchors or update_shots` 是第 12 个，但它有损，住在
 // `draftShotsProjection.ts`）。剩下 8 个投不了，原因在文件末尾「投影覆盖不到什么」里逐类写明。
 //
 // ── 它在解决哪个真实摩擦（一句大白话）──
@@ -40,7 +40,7 @@ import { taskDomainSchema } from '../taskReference';
 //   · **双域**（`check_job` / `cancel_job` 的生成域）：同一个模型面字段要落到另一份 schema 的另一个名字上。
 //     投影只会藏字段和覆写描述，**故意**没有「改名」这个动作 → `verbDualDomain.ts` 留一份带领域理由的
 //     声明映射。（这两个动词的模型面本身仍是投影——投在**导出域**上，那一半零 rename。）
-//   · **结构有损**（`draft_shots`）：嵌套层级变了、嵌套被拍平、参考素材的身份由宿主补
+//   · **结构有损**（`add_shots, add_anchors or update_shots`）：嵌套层级变了、嵌套被拍平、参考素材的身份由宿主补
 //     → `draftShotsProjection.ts` 的显式变换，每个模型字段都解构、剩下的落进 `Record<string, never>`。
 //   · **模型面是构造出来的**（6 个）：`write_script` 的 `where`→`operation` 是**值**重映射；
 //     `read_timeline` / `look_at_media` 按「给了哪些参数」派生走宿主的哪一支；
@@ -60,8 +60,7 @@ import { generationPlanInputSchema } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
 import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
-import { timelineEditPlanModelSchema } from "../timelineRead";
-import { TIMELINE_WRITE_ALIASES, timelineWriteSemanticInputSchema, undoTimelineEditInputBaseSchema } from "../timelineWrite";
+import { TIMELINE_WRITE_ALIASES, undoTimelineEditInputBaseSchema } from "../timelineWrite";
 
 /**
  * 宿主补的那份值的类型：**宿主面减模型面**。
@@ -197,41 +196,21 @@ export const startModelSetupModelSchema = modelSetupOpenInputSchema.extend({
 
 const undoHostSchema = undoTimelineEditInputBaseSchema.extend({ operation: z.literal("undo_timeline_edit") });
 
-/**
- * `operation` 与 `reason` 是宿主字段；内部模型面只收统一的 `changeId`。
- */
-export const undoModelSchema = undoHostSchema.omit({ operation: true, reason: true }).extend({
-  changeId: undoHostSchema.shape.changeId.describe("The changeId returned by the reversible write you are reverting."),
-  expectedRevision: undoHostSchema.shape.expectedRevision.describe("Current timeline revision from read_timeline."),
+/** 模型只在要撤更早一次画布改动时写 `changeId`；不写就是最近一次，由那条对话补（`laneEditMemory`）。 */
+export const undoModelSchema = undoHostSchema.pick({ changeId: true }).extend({
+  changeId: undoHostSchema.shape.changeId.describe("The changeId a canvas write returned. Omit for your last change.").optional(),
 });
 
 export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSchema> = {
   operation: TIMELINE_WRITE_ALIASES.undo,
 };
 
-// ── edit_timeline · timeline.write ───────────────────────────────────────────
-
-// The host supplies planId. Nested operations retain the same strict branches as the MCP plan.
-export const editTimelineModelSchema = timelineEditPlanModelSchema.omit({ planId: true }).extend({
-  baseRevision: timelineEditPlanModelSchema.shape.baseRevision
-    .describe("Current revision from read_timeline."),
-});
-
-/** 幂等键的算法只有这一处；`editTimelineHostFill` 与传输层都从它来。 */
-export const editTimelinePlanId = (toolCallId: string): string => `plan-${toolCallId}`;
-
-export function editTimelineHostFill(
-  toolCallId: string,
-): HostFill<(typeof timelineWriteSemanticInputSchema.options)[0], typeof editTimelineModelSchema> {
-  return { planId: editTimelinePlanId(toolCallId), operation: TIMELINE_WRITE_ALIASES.applyPlan };
-}
-
 // ── generate · generation.plan（present 分支）────────────────────────────────
 
 const generateHostSchema = generationPlanInputSchema.options[4];
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("The operationId returned by draft_shots."),
+  operationId: generateHostSchema.shape.operationId.describe("The operationId returned by add_shots, add_anchors or update_shots."),
   shotIds: generateHostSchema.shape.shotIds.describe("Shots for the card. Omit: only shots still undecided on the latest card (first card: all not yet generated). Name shots to retry or add others."),
 });
 

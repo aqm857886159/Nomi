@@ -1,0 +1,94 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-follow-first-image-aspect",
+  "change_kind": "corrective",
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-25",
+  "recurrence_of": null,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "同一张 720×1280 首图在画布选自动，请求携带清晰度但省略比例，实付成图为 1024×1024。"
+  },
+  "problem_type": "参考图自动比例缺少实际发送尺寸的约束",
+  "symptom": "APIMart GPT Image 2 改竖图得到方图，画面两侧被扩展。",
+  "direct_cause": "画布将自动档原样传给省略规则，即使已知首图尺寸也没有给出明确比例。",
+  "class_root": "把不发送参数等同于保证输出构图。原验证只检查字段缺席，无法区分遵循参考图和供应商回退默认值。",
+  "affected_population": ["在画布用 APIMart GPT Image 2、2.5 或 2.6 参考改图并选择自动比例的创作者"],
+  "scope_paths": ["src/workbench/generationCanvas/runner/catalogTaskActions.ts"],
+  "entry_points": ["src/workbench/generationCanvas/runner/catalogTaskActions.ts#buildCatalogTaskRequest"],
+  "external_sources": [
+    { "kind": "official-doc", "url": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md", "checked_at": "2026-12-25", "purpose": "核对 GPT Image 2 支持的比例和改图省略 size 的说明" },
+    { "kind": "official-doc", "url": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.5/generation.md", "checked_at": "2026-12-25", "purpose": "核对 GPT Image 2.5 支持的比例和改图省略 size 的说明" },
+    { "kind": "official-doc", "url": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md", "checked_at": "2026-12-25", "purpose": "核对 GPT Image 2.6 支持的比例和改图省略 size 的说明" }
+  ],
+  "invariants": [
+    "手选比例优先。自动只看实际发送的第一张参考图，按当前模式的可用比例选择相对裁切量最小的一档。",
+    "首图尺寸缺失或无效时仍省略，不能从第二张补值。本次派生不改节点存储。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "tests": ["electron/parity/apimartDocsBatch1Wire.test.ts"]
+  },
+  "doors": [
+    { "kind": "read", "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts", "symbol": "buildCatalogTaskRequest" }
+  ],
+  "door_reduction": { "before": 1, "after": 1 },
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "三个代际的五个模型共用改图自动省略语义，控件名有 aspect_ratio 和 size 两种。",
+    "same_class_scan": [
+      "GPT Image 2、2.5、2.6 的画布改图按当前方式的实际选项取档，文生图保留原值。",
+      "Muse 图片、Muse 视频、Grok 视频和可灵 4.0 Flash 共享省略规则但协议不同。可灵改视频实测跟随，其余未从文档推定实测结果。"
+    ]
+  },
+  "generality_proof": "从同一份实发列表取首图，从当前模式取唯一比例控件。用比例商的对数绝对值比较，旋转参考图后同样的裁切率得到同样的距离。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest",
+      "responsibility": "在有序实发参考和控件确定后，把自动比例投影到本次画布改图请求。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "entry_point": "buildCatalogTaskRequest",
+      "disposition": "enforced",
+      "evidence": "生成和重新提交共用此处。模拟供应商出口检查首图顺序、自动档、手选档和无尺寸回退。"
+    },
+    {
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "entry_point": "createCatalogGenerationProvider",
+      "disposition": "not-affected",
+      "evidence": "独立无头请求的素材引用未声明首图像素尺寸，不从第二张或模型默认值推断。"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "invariant": "自动比例只在该供应商图像家族的画布改图提交中派生。首图可读时只落当前控件给出的比例。",
+    "failure_mode": "手选被覆盖、取错参考图、始终省略或固定发方形均由实际请求断言拦截。",
+    "exception_policy": "none",
+    "strategy": "让实发列表和控件决定本次比例，在替身出站请求和付费走查账本独立校验。",
+    "artifacts": ["src/workbench/generationCanvas/runner/catalogTaskActions.ts"]
+  },
+  "regression_tests": ["electron/parity/apimartDocsBatch1Wire.test.ts", "tests/ux/_paidNetwork.test.mjs"],
+  "class_regression_tests": ["electron/parity/apimartDocsBatch1Wire.test.ts"],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "沿用原有画布提交通道、字段转换和缺失省略规则。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "使用已有图像尺寸和比例控件解析函数，无新依赖。",
+    "exit_criteria": []
+  },
+  "migration": "没有存盘变更。已存自动档仍为自动。",
+  "residual_risks": [
+    "只有网址、历史图缺少对应尺寸或直接无头发包时保留省略，最终比例由上游决定。",
+    "替身只能证明发包。实际成图仍需按预算分别复验三个代际。2027-01-25 复查首图方向与实付结果。"
+  ]
+}

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
 
+import { laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { LANE_DIR_MODE, LANE_FILE_MODE } from '../../electron/agentLane/laneFileSystem.mjs';
 import { upgradeV4SessionFileIfNeeded } from '../../electron/agentLane/laneSessionV4Migration.mjs';
@@ -137,7 +138,11 @@ test('G-02 · a tool failure throws, so pi records an errored result instead of 
   const lane = await fixture.openLane({ ...fixture.options, tools: [failing, succeeding] });
   await lane.execute({ kind: 'prompt', text: 'Try both.' });
 
-  const results = lane.projection().parts.filter((part) => part.kind === 'tool-result');
+  const results = lane.projection().parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{ toolCallId: part.toolCall.toolCallId, isError: part.toolCall.status === 'failed', text: laneToolTextOf(part.toolCall) }]
+      : []
+  ));
   const bad = results.find((part) => part.toolCallId === 'bad');
   const good = results.find((part) => part.toolCallId === 'good');
 

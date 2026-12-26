@@ -33,6 +33,7 @@ export const GATE_INPUTS = Object.freeze({
   // check-i18n-visible-text.mjs（check:i18n 里的整库「界面可见文案」扫描，本机 1–2 秒）：src / electron 下的 ts / tsx（含 locales 词典）+ electron 收缩基线。
   // 2026-12-17：#2020 第一轮把报错写成中文模板串，推送前只跑了 check:i18n 里「测试抄文案」一段，CI 才红
   'check:i18n-visible-text': { roots: ['src', 'electron'], exts: ['ts', 'tsx'], files: ['scripts/i18n-electron-baseline.json'], entries: ['scripts/check-i18n-visible-text.mjs'] },
+  'check:desktop-strings-single-home': { roots: ['electron'], exts: ['ts', 'tsx'], entries: ['scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'] },
   // check-root-cause-contracts.mjs（只验合同 schema + 路径，本机约 12 秒；整套连 54 条单测 > 90 秒只在 CI）：触发 = 任何根因合同改动
   // 2026-12-17：#2021 合同列了不在本次 diff 里的路径，推送前不跑、CI 判 schema 不合法
   'check:root-cause-contracts': { roots: [], exts: [], files: [], entries: ['scripts/check-root-cause-contracts.mjs'], match: /^docs\/fixes\/[^/]+\.root-cause\.json$/ },
@@ -91,48 +92,54 @@ const CANDIDATE_EXTS = ['', '.mjs', '.js', '.cjs', '.mts', '.cts', '.ts', '.tsx'
 // TS 的写法：import './x.js' 实际指向 x.ts（.mjs → .mts，.cjs → .cts）
 const JS_TO_TS = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
 
-function resolveImport(fromFile, spec, root) {
+// 钩子和 closureOf 只服务本轮固定的源码快照。显式给根目录时，调用方可能在两次遍历之间
+// 补齐文件、改后缀或移走文件，引用它的文件时间和大小都不变。那种图只能在本次遍历内复用。
+function importGraph(root) {
+  return { root, imports: new Map(), resolutions: new Map() }
+}
+const pushGraph = importGraph(repoRoot)
+
+function resolveImport(fromFile, spec, graph) {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec))
+  if (graph.resolutions.has(base)) return graph.resolutions.get(base)
   const extension = path.posix.extname(base)
   const swapped = (JS_TO_TS[extension] ?? []).map((replacement) => `${base.slice(0, -extension.length)}${replacement}`)
+  let resolved = null
   for (const candidate of [...CANDIDATE_EXTS.map((suffix) => `${base}${suffix}`), ...swapped]) {
-    try { if (fs.statSync(path.join(root, candidate)).isFile()) return candidate } catch { /* 下一个候选 */ }
+    try {
+      if (fs.statSync(path.join(graph.root, candidate), { throwIfNoEntry: false })?.isFile()) {
+        resolved = candidate
+        break
+      }
+    } catch { /* 下一个候选 */ }
   }
-  return null
+  graph.resolutions.set(base, resolved)
+  return resolved
 }
 
-/**
- * 单个文件的相对 import（已解析成仓库相对路径），按 路径 + mtime + 大小 缓存：推送前登记了几十个扫描型守卫测试，
- * 每个的闭包都要走一遍 electron / src 的生产模块，不缓存的话选一次门岗要把同一批文件读几十遍。
- */
-const importCache = new Map()
-function importsOf(file, root) {
-  const absolute = path.join(root, file)
-  let stat
-  try { stat = fs.statSync(absolute) } catch { return [] }
-  const key = `${root}|${file}`
-  const cached = importCache.get(key)
-  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.imports
-  let text = ''
-  try { text = fs.readFileSync(absolute, 'utf8') } catch { return [] }
+function importsOf(file, graph) {
+  if (graph.imports.has(file)) return graph.imports.get(file)
+  let text
+  try { text = fs.readFileSync(path.join(graph.root, file), 'utf8') } catch { return [] }
   const imports = []
   for (const match of text.matchAll(IMPORT)) {
-    const resolved = resolveImport(file, match[1], root)
+    const resolved = resolveImport(file, match[1], graph)
     if (resolved) imports.push(resolved)
   }
-  importCache.set(key, { mtimeMs: stat.mtimeMs, size: stat.size, imports })
+  graph.imports.set(file, imports)
   return imports
 }
 
 /** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径）。 */
-export function implementationFiles(entries, root = repoRoot) {
+export function implementationFiles(entries, root) {
+  const graph = root === undefined ? pushGraph : importGraph(root)
   const seen = new Set()
   const queue = [...entries]
   while (queue.length) {
     const file = queue.pop()
     if (seen.has(file)) continue
     seen.add(file)
-    queue.push(...importsOf(file, root))
+    queue.push(...importsOf(file, graph))
   }
   return seen
 }
@@ -141,12 +148,12 @@ export function implementationFiles(entries, root = repoRoot) {
 export const DERIVED_INPUT_GATES = Object.freeze(['typecheck'])
 
 /** 某道门岗的选择器：改动里有任何一个文件落在它的输入范围里就选中。 */
-export function touchesGateInputs(name, changedFiles, root = repoRoot) {
+export function touchesGateInputs(name, changedFiles, root) {
   if (name === 'typecheck') {
     // typecheck 自己的入口脚本及其 import 闭包（typecheck.mjs / check-test-types.mjs / lib/typecheckProjects.mjs）：改了它们 CI 会红，必须选中
     const impl = implementationFiles(['scripts/typecheck.mjs', 'scripts/check-test-types.mjs'], root)
     const normalized = changedFiles.map((file) => file.split(path.win32.sep).join('/'))
-    return touchesTypecheck(normalized, root) || normalized.some((file) => impl.has(file))
+    return touchesTypecheck(normalized, root ?? repoRoot) || normalized.some((file) => impl.has(file))
   }
   const input = GATE_INPUTS[name]
   if (!input) throw new Error(`没有登记输入范围的门岗：${name}`)

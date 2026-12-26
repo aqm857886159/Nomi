@@ -34,9 +34,11 @@ vi.mock("../i18n", () => ({
     vars ? `${key}:${JSON.stringify(vars)}` : key,
 }));
 
-vi.mock("../logging/logger", () => ({
+vi.mock("../logging/logger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../logging/logger")>()),
   logError: vi.fn(),
   logInfo: vi.fn(),
+  logWarn: vi.fn(),
 }));
 
 vi.mock("../localSpeech/localSpeechProgressBus", () => ({
@@ -70,7 +72,8 @@ vi.mock("./extractVideoFrame", () => ({
   })),
 }));
 
-vi.mock("../export/mediaProbe", () => ({
+vi.mock("../export/mediaProbe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../export/mediaProbe")>()),
   probeMediaMetadata: vi.fn(async () => ({ durationSeconds: 8, hasAudio: state.nextTrack.hasAudio })),
 }));
 

@@ -232,7 +232,8 @@ describe('lane stop visibility', () => {
       abortedLane([{ type: 'toolCall', id: 'call-1', name: 'look_at_canvas', arguments: {} }]),
       { pricing: 'unpriced', supportedThinkingLevels: ['off'] },
     )
-    expect(projection.parts.map((part) => part.kind)).toEqual(['tool-call', 'assistant-text'])
+    expect(projection.parts.map((part) => part.kind)).toEqual(['tool', 'assistant-text'])
+    expect(projection.parts[0]).toMatchObject({ kind: 'tool', toolCall: { toolCallId: 'call-1', name: 'look_at_canvas', status: 'pending' } })
     expect(projection.parts.at(-1)).toMatchObject({ kind: 'assistant-text', text: '', interrupted: true })
   })
 
@@ -246,8 +247,103 @@ describe('lane stop visibility', () => {
   })
 })
 
+describe('ACP ToolCall unified row contract (S4)', () => {
+  it('maps 1 tool call = 1 row across all four ACP statuses and preserves _meta.nomi', () => {
+    const snapshot: LaneSnapshot = {
+      lane: 'main',
+      tipId: 'r2',
+      operation: {
+        status: 'open',
+        runningTools: [{ toolCallId: 'c-running', toolName: 'read', args: { path: 'a.txt' }, startedAt: 2 }],
+      } as unknown as LaneSnapshot['operation'],
+      queues: [],
+      faulted: false,
+      configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+      stats: { messageCount: 3, usage },
+      transcript: [
+        { id: 'a1', parentId: null, seq: 1, timestamp: 1, type: 'message', message: {
+          role: 'assistant', api: 'openai-completions', provider: 'fixture', model: 'fixture', usage, stopReason: 'toolUse', timestamp: 1,
+          content: [
+            { type: 'toolCall', id: 'c-pending', name: 'look_at_canvas', arguments: {} },
+            { type: 'toolCall', id: 'c-running', name: 'read', arguments: { path: 'a.txt' } },
+            { type: 'toolCall', id: 'c-ok', name: 'generate', arguments: { prompt: 'cat' } },
+            { type: 'toolCall', id: 'c-fail', name: 'bash', arguments: { command: 'false' } },
+          ],
+        } } as unknown as LaneSnapshot['transcript'][number],
+        { id: 'r1', parentId: 'a1', seq: 2, timestamp: 2, type: 'message', message: {
+          role: 'toolResult', toolCallId: 'c-ok', toolName: 'generate', isError: false, timestamp: 2,
+          content: [{ type: 'text', text: 'Started.' }],
+          details: { nextAction: { kind: 'none', userSees: 'started', operationId: 'op-42' } },
+        } } as unknown as LaneSnapshot['transcript'][number],
+        { id: 'r2', parentId: 'r1', seq: 3, timestamp: 3, type: 'message', message: {
+          role: 'toolResult', toolCallId: 'c-fail', toolName: 'bash', isError: true, timestamp: 3,
+          content: [{ type: 'text', text: 'exit 1' }],
+          details: { failure: { code: 'tool_execution_failed', recoveryAction: 'feedback' } },
+        } } as unknown as LaneSnapshot['transcript'][number],
+      ],
+    }
+
+    const projection = projectLaneSnapshot(snapshot, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
+    const toolParts = projection.parts.filter((part) => part.kind === 'tool')
+    expect(toolParts).toHaveLength(4)
+    expect(toolParts.map((part) => [part.toolCall.toolCallId, part.toolCall.status, part.toolCall.kind])).toEqual([
+      ['c-pending', 'pending', 'other'],
+      ['c-running', 'in_progress', 'read'],
+      ['c-ok', 'completed', 'other'],
+      ['c-fail', 'failed', 'execute'],
+    ])
+    expect(toolParts[2]!.toolCall.content).toEqual([{ type: 'content', content: { type: 'text', text: 'Started.' } }])
+    expect(toolParts[2]!.toolCall._meta?.nomi).toMatchObject({
+      resultEntryId: 'r1', resultEntrySeq: 2, nextAction: { kind: 'none', operationId: 'op-42' },
+    })
+    expect(toolParts[3]!.toolCall.content).toEqual([{ type: 'content', content: { type: 'text', text: 'exit 1' } }])
+    expect(toolParts[3]!.toolCall._meta?.nomi).toMatchObject({
+      resultEntryId: 'r2', resultEntrySeq: 3, failure: { code: 'tool_execution_failed' },
+    })
+  })
+
+  it('marks an orphan toolResult without a preceding toolCall as resultOnly in _meta.nomi', () => {
+    const projection = projectLaneSnapshot({
+      lane: 'main',
+      tipId: 'orphan-r1',
+      operation: null,
+      queues: [],
+      faulted: false,
+      configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+      stats: { messageCount: 1, usage },
+      transcript: [
+        { id: 'orphan-r1', parentId: null, seq: 1, timestamp: 1, type: 'message', message: {
+          role: 'toolResult', toolCallId: 'c-orphan', toolName: 'read_script', isError: false, timestamp: 1,
+          content: [{ type: 'text', text: 'scene 1' }],
+          details: { nextAction: { kind: 'none', userSees: 'read script', operationId: 'op-99' } },
+        } } as unknown as LaneSnapshot['transcript'][number],
+      ],
+    }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
+
+    expect(projection.parts).toHaveLength(1)
+    const part = projection.parts[0]
+    expect(part?.kind).toBe('tool')
+    if (part?.kind !== 'tool') throw new Error('expected tool part')
+    expect(part.toolCall).toMatchObject({
+      toolCallId: 'c-orphan',
+      title: 'read_script',
+      name: 'read_script',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: 'scene 1' } }],
+      _meta: {
+        nomi: {
+          resultOnly: true,
+          resultEntryId: 'orphan-r1',
+          resultEntrySeq: 1,
+          nextAction: { kind: 'none', userSees: 'read script', operationId: 'op-99' },
+        },
+      },
+    })
+  })
+})
+
 describe('trimLaneProjectionForIpc', () => {
-  it('strips large text on successful tool-result while preserving error text, nextAction, and failure envelopes', () => {
+  it('strips large content on completed tool rows while preserving failed content, nextAction, and failure envelopes', () => {
     const base = projectLaneSnapshot({
       lane: 'main', tipId: 'tip', operation: null, queues: [], faulted: false,
       configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
@@ -259,7 +355,7 @@ describe('trimLaneProjectionForIpc', () => {
           details: { nextAction: { kind: 'none', userSees: 'read canvas', operationId: 'op-1' } },
         } } as unknown as LaneSnapshot['transcript'][number],
         { id: 'r2', parentId: 'r1', seq: 2, timestamp: 2, type: 'message', message: {
-          role: 'toolResult', toolCallId: 'c2', toolName: 'draft_shots', isError: true, timestamp: 2,
+          role: 'toolResult', toolCallId: 'c2', toolName: 'add_shots', isError: true, timestamp: 2,
           content: [{ type: 'text', text: 'durationSec: expected number' }],
           details: { failure: { code: 'generation_input_invalid', scope: 'tool-input', retryable: true } },
         } } as unknown as LaneSnapshot['transcript'][number],
@@ -267,10 +363,24 @@ describe('trimLaneProjectionForIpc', () => {
     }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
 
     const trimmed = trimLaneProjectionForIpc(base)
-    expect(trimmed.parts[0]).toMatchObject({ kind: 'tool-result', toolCallId: 'c1', isError: false, text: '',
-      nextAction: { kind: 'none', userSees: 'read canvas', operationId: 'op-1' } })
-    expect(trimmed.parts[1]).toMatchObject({ kind: 'tool-result', toolCallId: 'c2', isError: true,
-      text: 'durationSec: expected number', failure: { code: 'generation_input_invalid' } })
+    expect(trimmed.parts[0]).toMatchObject({
+      kind: 'tool',
+      toolCall: {
+        toolCallId: 'c1',
+        status: 'completed',
+        _meta: { nomi: { nextAction: { kind: 'none', userSees: 'read canvas', operationId: 'op-1' } } },
+      },
+    })
+    expect(trimmed.parts[0]?.kind === 'tool' ? trimmed.parts[0].toolCall.content : 'wrong').toBeUndefined()
+    expect(trimmed.parts[1]).toMatchObject({
+      kind: 'tool',
+      toolCall: {
+        toolCallId: 'c2',
+        status: 'failed',
+        content: [{ type: 'content', content: { type: 'text', text: 'durationSec: expected number' } }],
+        _meta: { nomi: { failure: { code: 'generation_input_invalid' } } },
+      },
+    })
     // 幂等：已裁剪的投影返回同一引用
     expect(trimLaneProjectionForIpc(trimmed)).toBe(trimmed)
   })

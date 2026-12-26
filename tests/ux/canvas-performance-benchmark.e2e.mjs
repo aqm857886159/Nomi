@@ -2,7 +2,7 @@ import { captureScenarioFailure } from './canvas-perf/failureDiagnostics.mjs'
 import { prepareWaitingFx, sampleWaitingFx, cleanupWaitingFx } from './canvas-perf/waitingFxScenario.mjs'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
-import { expect } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { closeCanvasViewOptions, openCanvasViewOptions } from './_shell.mjs'
 import fs from 'node:fs'
 import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
@@ -1115,15 +1115,17 @@ async function runAction(page, scenario, fixture, app) {
     await dispatchMediaError(nodeId)
     await failure.waitFor({ timeout: 10_000 })
     const retryFailure = (await page.locator(failureSelector).count()) === 1
+    const failureProof = await proveProbe(failure, '重试后媒体错误仍可见')
     await failure.getByRole('button', { name: '重试' }).click()
     const recoveredMedia = await waitForMountedMedia(nodeId)
     await recoveredMedia.evaluate((element) => element.dispatchEvent(new Event('load')))
     await failure.waitFor({ state: 'detached', timeout: 10_000 })
+    await expectAbsent(page.locator(failureSelector), { provenBy: failureProof, message: '媒体恢复后错误提示应消失' }, stationTimeout())
     return {
       explicitFailures: Number(initialFailure) + Number(retryFailure),
       initialFailure,
       retryFailure,
-      recoverySuccess: (await page.locator(failureSelector).count()) === 0,
+      recoverySuccess: await recoveredMedia.evaluate((element) => element.isConnected),
       retryCompleted: true,
     }
   }

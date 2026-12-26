@@ -2,9 +2,11 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAgentTraceDirectory } from '../../../desktop/useAgentTraceDirectory'
 import { cn } from '../../../utils/cn'
+import { hiddenLaneIds, laneMenuOrder, subscribeLaneDeletes } from '../lane/pendingLaneDeletes'
 
 export type ResidentThreadEntry = Readonly<{
   laneName: string
+  sessionId: string
 }>
 
 export function ResidentThreadMenu({
@@ -24,6 +26,8 @@ export function ResidentThreadMenu({
 }): JSX.Element {
   const { t } = useTranslation()
   const trace = useAgentTraceDirectory()
+  const hidden = React.useSyncExternalStore(subscribeLaneDeletes, hiddenLaneIds, hiddenLaneIds)
+  const [visibleRows] = React.useState(() => laneMenuOrder(lanes))
   return (
     <div
       className="absolute right-2 top-10 z-50 w-[280px] rounded-nomi border border-nomi-line bg-nomi-paper p-1 shadow-nomi-lg"
@@ -36,7 +40,7 @@ export function ResidentThreadMenu({
           {t('agentResident.newThread')}
         </button>
       </div>
-      {lanes.map((thread) => (
+      {visibleRows(lanes, hidden).map((thread) => (
         <div
           key={thread.laneName}
           className={cn('flex items-center gap-1 rounded-nomi-sm px-2 py-1', thread.laneName === activeLane && 'bg-nomi-accent-soft')}
@@ -44,6 +48,7 @@ export function ResidentThreadMenu({
           <button
             type="button"
             className="min-w-0 flex-1 truncate text-left text-caption"
+            aria-current={thread.laneName === activeLane ? 'true' : undefined}
             onClick={() => { onActivateThread(thread.laneName); onClose() }}
           >
             {thread.laneName === 'main' ? t('agentResident.untitledThread') : thread.laneName}

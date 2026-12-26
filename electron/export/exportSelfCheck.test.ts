@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildWorld } from "../../tests/world";
 import { runTechnicalCheck } from "../review/technicalCheck";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
-import { finishExportTempInput, getExportJobStatus, startExportJob, subscribeExportJobEvents, verifyExportJob } from "./exportJobs";
+import { getExportJobStatus, listExportJobs, startExportJob, subscribeExportJobEvents, verifyExportJob, waitForExportJob } from "./exportJobs";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 
 let root: string;
@@ -92,7 +92,7 @@ it.each([
     const file = path.join(dir, fs.readdirSync(dir).find((name) => name.endsWith(".mp4"))!);
     fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size));
   });
-  const result = await finishExportTempInput(identity, { jobId }).finally(stop);
+  const result = await waitForExportJob(identity, jobId).finally(stop);
   const snapshot = getExportJobStatus(identity, jobId);
   expect(snapshot.status).toBe("succeeded");
   expect(snapshot.result?.selfCheck).toEqual(result.selfCheck);
@@ -107,4 +107,39 @@ it.each([
   expect(verifyExportJob(identity, jobId)).toMatchObject({ verified: true, contentDecoded: true, selfCheck: result.selfCheck });
   fs.truncateSync(result.absolutePath, 3);
   expect(verifyExportJob(identity, jobId)).toMatchObject({ verified: false, contentDecoded: false });
+});
+
+// 改前实测：坏 PNG 带着「循环」交给 FFmpeg，永远不结束，导出一直停在进行中。
+it("两张坏图：开始前就一次点名，不建任务，也不卡住；换掉以后同一条时间轴能导出", async () => {
+  const projectId = "bad-images";
+  buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
+    projects: [{ id: projectId, rootPath: root, name: "坏图", version: 1 }] });
+  const identity = await ensureWorkspaceProjectIdentity(root);
+  const dir = path.join(root, "assets", "imported");
+  fs.mkdirSync(dir, { recursive: true });
+  const picture = (name: string) => execFileSync(resolveFfmpegPath(), ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180", "-frames:v", "1", path.join(dir, name)]);
+  for (const name of ["good.png", "half.png"]) picture(name);
+  fs.truncateSync(path.join(dir, "half.png"), 200);
+  fs.writeFileSync(path.join(dir, "page.png"), "<html>404</html>");
+  const names = ["good", "half", "page"];
+  const start = () => startExportJob({ projectId, manifest: {
+    version: 1, projectId, createdAt: "2026-12-23T00:00:00.000Z",
+    timeline: { fps: 24, durationFrames: 72, range: { startFrame: 0, endFrame: 72 }, tracks: [{ id: "t", kind: "image",
+      clips: names.map((name, index) => ({ id: name, assetId: name, startFrame: index * 24, endFrame: (index + 1) * 24 })) }] },
+    profile: { preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute", width: 160, height: 90, fps: 24, pixelFormat: "yuv420p", quality: "small" },
+    assets: Object.fromEntries(names.map((name) => [name, { id: name, kind: "image", url: `nomi-local://asset/${projectId}/assets/imported/${name}.png` }])),
+    clipNames: Object.fromEntries(names.map((name) => [name, `「镜头 ${name}」`])),
+    diagnostics: { warnings: [] },
+  } }, identity);
+
+  const refused = await start().then(() => null, (error: Error) => error);
+  expect(refused).toMatchObject({ name: "ExportClipError", code: "asset_unreadable" });
+  expect(refused?.message).toContain("「镜头 half」");
+  expect(refused?.message).toContain("「镜头 page」");
+  expect(refused?.message).not.toContain("镜头 good");
+  expect(listExportJobs(identity)).toEqual([]);
+
+  for (const name of ["half.png", "page.png"]) picture(name);
+  const { jobId } = await start();
+  expect((await waitForExportJob(identity, jobId)).selfCheck).toMatchObject({ contentDecoded: true, durationSeconds: 3 });
 });

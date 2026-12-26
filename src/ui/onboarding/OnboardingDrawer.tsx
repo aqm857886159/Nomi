@@ -21,9 +21,8 @@ import { useAntigravityModelWorkspace } from './useAntigravityModelWorkspace'
 import { getAntigravityModelVariant } from '../../../electron/shared/antigravityModelVariants'
 import { ANTIGRAVITY_VENDOR_KEY } from '../../../electron/shared/antigravity'
 import { projectOnboardingConnections } from './onboardingDrawerConnections'
-import { getDesktopBridge } from '../../desktop/bridge'
-import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
 import { confirmDialog } from '../../design'
+import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
 import { notify } from '../notificationPolicy'
 import {
   ConnectionWorkspacePage,
@@ -42,7 +41,8 @@ import { useProviderAdapterTasks } from './useProviderAdapterTasks'
 import { adapterRunsRequiringCatalogRefresh } from './adapterTaskVisibility'
 import { isAdapterRunTerminal } from './adapterVerificationViewModel'
 import { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
-import { useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
+import { getDesktopBridge } from '../../desktop/bridge'
+import { executeModelAdaptation, resolveSelfCheckBackNavigation, useIntegrationHandoffNavigation, useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { canConfigureModelRequestScript } from './modelRequestScriptAvailability'
 import { ModelSettingsHome } from './ModelSettingsHome'
@@ -64,8 +64,6 @@ import {
   openModelSettingsConnectionPage,
   openModelSettingsPage,
   replaceModelSettingsPage,
-  resolveSelfCheckBackNavigation,
-  type SelfCheckReturnOrigin,
   type ModelSettingsPage,
 } from './modelSettingsNavigation'
 import { useModelPageRequest, type ModelPageRequest } from './useModelPageRequest'
@@ -78,8 +76,6 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const { t } = useTranslation()
   const adaptationIntentKey = React.useRef(new CertificationIntentKey())
   const [navigation, setNavigation] = React.useState(createModelSettingsNavigation)
-  const selfCheckReturnOriginRef = React.useRef<SelfCheckReturnOrigin | null>(null)
-  const workflowOpenRequestRef = React.useRef(0)
   const page = currentModelSettingsPage(navigation)
   const feedbackOwner = JSON.stringify(page)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
@@ -93,7 +89,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     setNavigation((current) => openModelSettingsPage(current, next))
   }, [])
   useModelPageRequest(pageRequest, openPage, dataSourceRequested)
-  const goBack = React.useCallback(() => setNavigation((current) => backModelSettingsPage(current)), [])
+  const goBack = React.useCallback(() => {
+    // A late save can only pop the page that started it.
+    setNavigation(current => currentModelSettingsPage(current) === page ? backModelSettingsPage(current) : current)
+  }, [page])
   useModelSettingsPageFocus(page, goBack)
   const openWizard = React.useCallback(
     (preset?: string, existingVendorKey?: string, initialScreen?: 'form' | 'scriptDraft') => {
@@ -112,13 +111,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     reloadFromError,
     refresh,
   } = useOnboardingDrawerCatalog()
-  const { integrationHandoffs, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
+  const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
-  const openVerificationHandoff = React.useCallback((origin?: SelfCheckReturnOrigin) => {
-    selfCheckReturnOriginRef.current = origin ?? null
-    setNavigation({ stack: [{ type: 'home' }] })
-    void reloadIntegrationHandoffs()
-  }, [reloadIntegrationHandoffs])
+  const { selfCheckReturnOriginRef, workflowOpenRequestRef, verificationHandoff, openVerificationHandoff, clearReturnOrigin } =
+    useIntegrationHandoffNavigation({ page, integrationHandoffs, setNavigation, reloadIntegrationHandoffs })
   const leaveIntegrationSelfCheck = React.useCallback(({ modelKey, baseUrl, requestId }: SelfCheckBackPayload) => {
     setIntegrationHandoffs((cur) => cur.filter((item) => item.requestId !== requestId))
     const origin = selfCheckReturnOriginRef.current
@@ -130,7 +126,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     selfCheckReturnOriginRef.current = null
     void reloadIntegrationHandoffs()
     refresh()
-  }, [models, vendorMeta, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
+  }, [models, vendorMeta, selfCheckReturnOriginRef, workflowOpenRequestRef, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
   const [selectedVariants, setSelectedVariants] = React.useState<Record<string, string>>({})
   const antigravitySession = useAntigravitySettings(
     'vendorKey' in page && page.vendorKey === ANTIGRAVITY_VENDOR_KEY,
@@ -204,63 +200,24 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   }, [adapterRuns, refresh])
 
   const startModelAdaptation = React.useCallback(
-    async (model: ChipModel): Promise<void> => {
-      reportError('adaptation', '')
-      const alreadyRunning = adapterRuns.find(
-        (run) =>
-          run.vendorKey === model.vendorKey &&
-          run.selectedModelKeys.includes(model.modelKey) &&
-          !isAdapterRunTerminal(run.stage),
-      )
-      if (alreadyRunning) {
-        openPage({ type: 'verification', runId: alreadyRunning.id })
-        return
-      }
-      const adapt = getDesktopBridge()?.onboarding?.httpCertificationStartExisting
-      if (!adapt) {
-        reportError('adaptation', t('onboardingProviders.workspace.adapter.unavailable'))
-        return
-      }
-      const confirmed = await confirmDialog({
-        title: t('onboardingProviders.workspace.adapter.consentTitle'),
-        message: t('onboardingProviders.workspace.adapter.consentMessage'),
-        confirmLabel: t('onboardingProviders.workspace.adapter.consentConfirm'),
-      })
-      if (!confirmed) return
-      const identity = `${model.vendorKey}/${model.modelKey}`
-      setAdaptStartingModel(identity)
-      try {
-        const result = await adapt({
-          entryPoint: 'manual-ui',
-          idempotencyKey: adaptationIntentKey.current.for({
-            action: 'start',
-            vendorKey: model.vendorKey,
-            models: [{ modelKey: model.modelKey, kind: model.kind }],
-          }),
-          vendorKey: model.vendorKey,
-          models: [
-            {
-              modelKey: model.modelKey,
-              labelZh: model.labelZh,
-              kind: model.kind,
-            },
-          ],
-        })
-        if (!result.ok) {
-          adaptationIntentKey.current.rotate()
-          throw new CertificationUiError(result.code)
-        }
-        adaptationIntentKey.current.rotate()
-        recordAdapterRun(result.run)
-        refresh()
-        openPage({ type: 'verification', runId: result.run.id })
-      } catch (error) {
-        reportError('adaptation', error instanceof CertificationUiError
-          ? certificationFailureMessage(t, error.code) : t('modelSetup.saveFailedHint'))
-      } finally {
-        setAdaptStartingModel((current) => (current === identity ? null : current))
-      }
-    },
+    (model: ChipModel): Promise<void> =>
+      executeModelAdaptation({
+        model,
+        adapt: getDesktopBridge()?.onboarding?.httpCertificationStartExisting,
+        adapterRuns,
+        adaptationIntentKey: adaptationIntentKey.current,
+        confirmConsent: () => confirmDialog({
+          title: t('onboardingProviders.workspace.adapter.consentTitle'),
+          message: t('onboardingProviders.workspace.adapter.consentMessage'),
+          confirmLabel: t('onboardingProviders.workspace.adapter.consentConfirm'),
+        }),
+        openPage,
+        recordAdapterRun,
+        refresh,
+        reportError,
+        setAdaptStartingModel,
+        t,
+      }),
     [adapterRuns, openPage, recordAdapterRun, refresh, reportError, t],
   )
 
@@ -275,7 +232,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     antigravityEnabled,
     connectionTitle,
     homeConnections,
-    accounts, previous, localOptions, moreBuiltinPlatforms,
+    groups, localOptions, moreBuiltinPlatforms,
   } = projectOnboardingConnections({
     models,
     vendorMeta,
@@ -406,9 +363,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     )
   }
 
-  if (page.type === 'add') {
+  const renderWizard = (page: Extract<ModelSettingsPage, { type: 'add' }>): JSX.Element => {
     return (
       <OnboardingWizard
+        key={page.integrationSessionId ?? page.existingVendorKey ?? page.preset ?? 'add'}
         opened
         presentation="page"
         onClose={goBack}
@@ -430,7 +388,28 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     )
   }
 
-  const verificationHandoff = integrationHandoffs.find((item) => item.target === 'verification')
+  const handoff = page.type === 'add' && page.integrationSessionId ? page : null
+  const interrupted = handoff ? navigation.stack.at(-2) : page
+  if (handoff || interrupted?.type === 'add' || interrupted?.type === 'connection') {
+    // Keep the interrupted form (manual add, picker state, or saved connection)
+    // in its own React slot. The active page comes first for Back/Escape dispatch.
+    return (
+      <>
+        {handoff && renderWizard(handoff)}
+        {interrupted?.type === 'add' && (
+          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
+            {renderWizard(interrupted)}
+          </div>
+        )}
+        {interrupted?.type === 'connection' && (
+          <div hidden={!!handoff} inert={!!handoff} className={handoff ? undefined : 'contents'}>
+            {renderConnectionWorkspace(interrupted.vendorKey, interrupted.focus)}
+          </div>
+        )}
+      </>
+    )
+  }
+
   if (page.type === 'home' && verificationHandoff) {
     return (
       <IntegrationSelfCheckPanel
@@ -438,7 +417,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
         handoff={verificationHandoff as IntegrationVerificationHandoff}
         onBack={leaveIntegrationSelfCheck}
         onDone={() => {
-          selfCheckReturnOriginRef.current = null
+          clearReturnOrigin()
           void reloadIntegrationHandoffs()
           refreshAfterIntegrationVerification()
         }}
@@ -547,10 +526,6 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     )
   }
 
-  if (page.type === 'connection') {
-    return renderConnectionWorkspace(page.vendorKey, page.focus)
-  }
-
   if (page.type === 'model') {
     const model = models.find((item) => item.vendorKey === page.vendorKey && item.modelKey === page.modelKey)
     const canUseScript = canConfigureModelRequestScript(model)
@@ -628,8 +603,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     footer={comfyuiConnected.length > 0 && <AddComfyuiInstanceButton onAdded={refresh} />} />
   return (
     <ModelSettingsHome
+      assistedSession={assistedSession}
       connections={homeConnections}
-      accounts={accounts} previous={previous}
+      groups={groups}
+      onOpenModel={openModelPage}
       onUsage={vendorKey => openPage({ type: 'usage', vendorKey })}
       onReplaceKey={vendorKey => openPage({ type: 'connection', vendorKey, focus: { target: 'apiKey', requestId: Date.now() } })}
       onAddress={vendorKey => openPage({ type: 'connection', vendorKey, focus: { target: 'baseUrl', requestId: Date.now() } })}

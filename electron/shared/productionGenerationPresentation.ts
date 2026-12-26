@@ -21,6 +21,7 @@ import type {
   ProductionRun,
   ProductionShotClaim,
 } from "../productionRun/productionRunTypes";
+import { sumBudgetAmounts } from "../productionRun/budgetLedger";
 import { spendAuthorizationGates } from "./productionSpendAuthority";
 import { jobEndedBeforeAcceptance, jobsForShot } from "./productionShotJobs";
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from "./agentCapabilities/capabilityApprovalPolicy";
@@ -28,8 +29,24 @@ import { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "./projectAgentPreparingDead
 
 type PlanView = Pick<ProductionGenerationPlan, "state" | "candidate" | "shots" | "presentations" | "claim" | "canvasDetached">;
 
-/** Agent lane 自己发起的那条路（`generationTransportAdapters` 的 `plan()` 盖的章）。面板里的付费卡只服务它。 */
+/** Direct canvas user-click origin host (never opens a panel spend card). */
+export const CANVAS_ORIGIN_HOST = "canvas";
+/** Same key shape as AuthenticatedMcpClient (security.ts), kept electron-free for renderer imports. */
+const SPEND_CARD_ORIGIN_HOST_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** Agent lane 自己发起的那条路（`generationTransportAdapters` 的 `plan()` 盖的章）。 */
 export const IN_APP_AGENT_ORIGIN_HOST = "nomi";
+
+/**
+ * Whether a Run initiated by `originHost` uses the single-owner PendingSpendConfirm card
+ * and D2 Step 3 canvas hand-over flow (shared by the built-in agent panel and all MCP/ACP hosts).
+ * Direct canvas clicks (`"canvas"`) and malformed/empty host strings return `false`.
+ */
+export function usesPendingSpendCard(originHost: string | undefined | null): boolean {
+  return typeof originHost === "string"
+    && originHost !== CANVAS_ORIGIN_HOST
+    && SPEND_CARD_ORIGIN_HOST_PATTERN.test(originHost);
+}
 
 /** 「直接生成」档替用户决的那一镜，收据上记的决定者宿主面（策略交接只有 Agent lane 写得出）。 */
 export const IN_APP_AGENT_POLICY_SURFACE = "agent-lane";
@@ -66,7 +83,10 @@ export function draftCardHidden(plan: Pick<ProductionGenerationPlan, "state" | "
 }
 
 /** 计划里每一镜的 id（单镜旧形态只有顶层候选那一镜）。 */
-export function planShotIds(plan: Pick<ProductionGenerationPlan, "candidate" | "shots">): string[] {
+export function planShotIds(plan: Readonly<{
+  candidate: Pick<ProductionGenerationPlan["candidate"], "candidateId">;
+  shots?: readonly Readonly<{ shotId: string }>[];
+}>): string[] {
   return plan.shots?.length ? plan.shots.map((shot) => shot.shotId) : [plan.candidate.candidateId];
 }
 
@@ -178,7 +198,7 @@ export type OfferShotState = "undecided" | "removed" | "taken_by_canvas" | "hand
 export type OfferShot = Readonly<{ shotId: string; state: OfferShotState; handOver?: GenerationHandOver }>;
 
 /** 这一镜的节点被用户从画布上删掉了（显式的节点删除事件写成 `canvasDetached`）：卡上「已删除」，算作不生成。 */
-function shotDetached(plan: PlanView, shotId: string): boolean {
+export function shotDetached(plan: PlanView, shotId: string): boolean {
   if (plan.shots?.length) return shotOf(plan, shotId)?.canvasDetached === true;
   return shotId === plan.candidate.candidateId && plan.canvasDetached === true;
 }
@@ -278,14 +298,14 @@ export function everyShotRemoved(shots: readonly OfferShot[]): boolean {
 
 /**
  * 这一次出价是不是该自己关了：开着，而且每一镜都定了（去掉 / 画布接手 / 交到了 / 制作批过）。没发出去、结果未知的留在卡上等人。
- * Agent 面板的出价（`origin.host === "nomi"`）全部去掉时也留着（卡上还能恢复）；画布批量卡那一份同意去掉了就是收回，照旧自己关。
+ * 付费卡出价（`usesPendingSpendCard`：内置 Agent 与 MCP / ACP 宿主共用）全部去掉时也留着（卡上还能恢复）；画布批量卡那一份同意去掉了就是收回，照旧自己关。
  */
 export function presentationResolved(run: Pick<ProductionRun, "gates" | "generationPlan" | "origin">): boolean {
   const plan = run.generationPlan;
   const presentation = currentPresentation(plan);
   if (!plan || !presentation || presentation.closed) return false;
   const shots = offerShotsIn(run, plan, presentation);
-  if (run.origin.host === IN_APP_AGENT_ORIGIN_HOST && everyShotRemoved(shots)) return false;
+  if (usesPendingSpendCard(run.origin.host) && everyShotRemoved(shots)) return false;
   return shots.every((shot) => shot.state === "removed" || shot.state === "taken_by_canvas"
     || shot.state === "sent" || shot.state === "approved");
 }
@@ -339,6 +359,261 @@ function failedBeforeSendingIn(run: Pick<ProductionRun, "gates" | "generationPla
   const digests = new Set(spendAuthorizationGates(run).slice(presentation.fromGate).map((gate) => gate.authorizationDigest));
   const jobs = jobsForShot(run, shotId).filter((job) => job.authorizationDigest !== undefined && digests.has(job.authorizationDigest));
   return jobs.length > 0 && jobs.every(jobEndedBeforeAcceptance);
+}
+
+/** 对外预算口径：不知道 = null，绝不写成 0（从 productionRunProjections 搬来作为唯一主人）。 */
+export type KnownRunBudget = { currency: string; authorized: number | null; actual: number | null };
+
+export function knownRunBudget(run: Pick<ProductionRun, "budget" | "gates">): KnownRunBudget {
+  const { currency, authorized, reserved, actual, unsettled, unknownInFlight } = run.budget;
+  const unknownPriceApproved = run.gates.some((gate) =>
+    gate.status === "approved" && (gate.authorizationEnvelope?.budget.unknownJobCount ?? 0) > 0);
+  const everyEntrySettled = reserved === 0 && unsettled === 0 && unknownInFlight === 0;
+  return {
+    currency,
+    authorized: unknownPriceApproved || unknownInFlight !== 0 ? null : authorized,
+    actual: everyEntrySettled ? actual : null,
+  };
+}
+
+export type HandedOverShotProgress = Readonly<{
+  shotId: string;
+  nodeId?: string;
+  canvasRunId?: string;
+  title?: string;
+}>;
+
+export const HANDED_OVER_BATCH_STATES = [
+  "awaiting_user",
+  "not_started",
+  "running",
+  "needs_attention",
+  "partial",
+  "completed",
+] as const;
+
+export type HandedOverBatchState = (typeof HANDED_OVER_BATCH_STATES)[number];
+
+const HANDED_OVER_BATCH_STATE_SET: ReadonlySet<string> = new Set<string>(HANDED_OVER_BATCH_STATES);
+
+export function isHandedOverBatchState(value: string): value is HandedOverBatchState {
+  return HANDED_OVER_BATCH_STATE_SET.has(value);
+}
+
+export type HandedOverBatchProgress = Readonly<{
+  state: HandedOverBatchState;
+  executionState: "awaiting_user" | "not_started" | "submitted" | "needs_attention" | "partial" | "succeeded";
+  nextAction: "await_user" | "present" | "observe" | "review_in_nomi" | "place_on_timeline" | "view_output";
+  totalShots: number;
+  completedShots: readonly HandedOverShotProgress[];
+  inFlightShots: readonly HandedOverShotProgress[];
+  attentionShots: readonly HandedOverShotProgress[];
+  unsubmittedShots: readonly string[];
+  /** 出好了、还没排上时间轴的镜头。 */
+  readyNodeIds: readonly string[];
+  budget: Readonly<{ currency: string; authorized: number | null; actual: number | null; anySpent: boolean }>;
+  notice?: string;
+}>;
+
+type CanvasRunProgressView = Pick<ProductionRun, "status" | "origin" | "budget" | "gates" | "artifacts">;
+
+/**
+ * 交给画布的批次「做到哪了」的**唯一主人**：
+ * `nomi_read(target="run")` 与 `nomi_read(target="operation")` 都只读它，不再各自数 `handOvers`
+ * 或拿旧制作流程阶段报「草稿 / 定创意方向（尚未花费）」。
+ * 没有出价记录的普通草稿与旧制作流程 Run 一律返回 undefined，行为零变化。
+ */
+type HandedOverBatchPlanView = Readonly<{
+  state: ProductionGenerationPlan["state"];
+  candidate: Pick<ProductionGenerationPlan["candidate"], "candidateId">;
+  shots?: readonly Readonly<{
+    shotId: string;
+    included?: boolean;
+    nodeId?: string;
+    title?: string;
+  }>[];
+  presentations?: readonly GenerationPresentation[];
+  nodeId?: string;
+}>;
+
+export function projectHandedOverBatchProgress(input: Readonly<{
+  plan: HandedOverBatchPlanView | undefined;
+  currency?: string;
+  readCanvasRun?: (canvasRunId: string) => CanvasRunProgressView | null | undefined;
+  canvasRunStatusOf?: (canvasRunId: string) => string | undefined;
+  /** 已经排在时间轴上的镜头；必填，读不到的调用方要自己写明 undefined。 */
+  nodesOnTimeline: (() => ReadonlySet<string>) | undefined;
+}>): HandedOverBatchProgress | undefined {
+  const { plan, readCanvasRun, canvasRunStatusOf } = input;
+  const currency = input.currency || "CNY";
+  if (!plan || plan.state !== "draft" || !plan.presentations?.length) return undefined;
+  const includedIds = plan.shots?.length
+    ? plan.shots.filter((shot) => shot.included !== false).map((shot) => shot.shotId)
+    : [plan.candidate.candidateId];
+  const latest = plan.presentations.at(-1)!;
+  if (!latest.closed) {
+    return {
+      state: "awaiting_user",
+      executionState: "awaiting_user",
+      nextAction: "await_user",
+      totalShots: includedIds.length,
+      completedShots: [],
+      inFlightShots: [],
+      attentionShots: [],
+      unsubmittedShots: [],
+      readyNodeIds: [],
+      budget: { currency, authorized: 0, actual: 0, anySpent: false },
+    };
+  }
+  const latestByShot = new Map<string, NonNullable<typeof latest.handOvers>[number]>();
+  for (const presentation of plan.presentations) {
+    for (const entry of presentation.handOvers ?? []) latestByShot.set(entry.shotId, entry);
+  }
+  if (latestByShot.size === 0) {
+    return {
+      state: "not_started",
+      executionState: "not_started",
+      nextAction: "present",
+      totalShots: includedIds.length,
+      completedShots: [],
+      inFlightShots: [],
+      attentionShots: [],
+      unsubmittedShots: includedIds,
+      readyNodeIds: [],
+      budget: { currency, authorized: 0, actual: 0, anySpent: false },
+    };
+  }
+
+  const order = new Map(planShotIds(plan).map((shotId, index) => [shotId, index]));
+  const handOvers = [...latestByShot.values()].sort(
+    (left, right) => (order.get(left.shotId) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.shotId) ?? Number.MAX_SAFE_INTEGER),
+  );
+  const completedShots: HandedOverShotProgress[] = [];
+  const inFlightShots: HandedOverShotProgress[] = [];
+  const attentionShots: HandedOverShotProgress[] = [];
+  const childBudgets: KnownRunBudget[] = [];
+  const expectedBudgetCount = handOvers.length;
+  let anySpent = false;
+  const hasLiveStatusPort = Boolean(readCanvasRun || canvasRunStatusOf);
+
+  const nodeIdFor = (shotId: string, canvasRun: CanvasRunProgressView | undefined): string | undefined => {
+    const planNode = plan.shots?.length
+      ? plan.shots.find((shot) => shot.shotId === shotId)?.nodeId
+      : shotId === plan.candidate.candidateId ? plan.nodeId : undefined;
+    return planNode ?? canvasRun?.origin?.nodeId;
+  };
+  const titleFor = (shotId: string): string | undefined => {
+    const shot = plan.shots?.length ? plan.shots.find((candidate) => candidate.shotId === shotId) : undefined;
+    const raw = shot?.title;
+    return typeof raw === "string" && raw ? raw : undefined;
+  };
+
+  for (const entry of handOvers) {
+    const canvasRun = entry.canvasRunId && readCanvasRun ? readCanvasRun(entry.canvasRunId) ?? undefined : undefined;
+    if (canvasRun) childBudgets.push(knownRunBudget(canvasRun));
+    if (entry.canvasRunId || entry.settled?.outcome === "accepted") anySpent = true;
+    const ref: HandedOverShotProgress = {
+      shotId: entry.shotId,
+      ...(nodeIdFor(entry.shotId, canvasRun) ? { nodeId: nodeIdFor(entry.shotId, canvasRun) } : {}),
+      ...(entry.canvasRunId ? { canvasRunId: entry.canvasRunId } : {}),
+      ...(titleFor(entry.shotId) ? { title: titleFor(entry.shotId) } : {}),
+    };
+    if (!entry.settled) {
+      inFlightShots.push(ref);
+      continue;
+    }
+    if (entry.settled.outcome !== "accepted") {
+      attentionShots.push(ref);
+      continue;
+    }
+    if (entry.canvasRunId && hasLiveStatusPort) {
+      const status = canvasRun?.status ?? canvasRunStatusOf?.(entry.canvasRunId);
+      if (status === "completed" || (status as string) === "succeeded") {
+        completedShots.push(ref);
+      } else if (status === undefined || status === "needs_attention" || status === "cancelled" || status === "failed" || status === "paused") {
+        attentionShots.push(ref);
+      } else {
+        inFlightShots.push(ref);
+      }
+    } else {
+      completedShots.push(ref);
+    }
+  }
+
+  const unsubmittedShots = includedIds.filter((shotId) => latestByShot.get(shotId)?.settled?.outcome !== "accepted");
+  const hasUnsubmitted = unsubmittedShots.length > 0;
+  const budgetCurrency = childBudgets[0]?.currency || currency;
+  const completeBudget = childBudgets.length === expectedBudgetCount
+    && childBudgets.every((item) => item.currency === budgetCurrency);
+  const authorized = completeBudget && childBudgets.every((item) => typeof item.authorized === "number")
+    ? sumBudgetAmounts(childBudgets.map((item) => item.authorized as number))
+    : null;
+  const actual = completeBudget && childBudgets.every((item) => typeof item.actual === "number")
+    ? sumBudgetAmounts(childBudgets.map((item) => item.actual as number))
+    : null;
+  const budget = { currency: budgetCurrency, authorized, actual, anySpent };
+
+  if (inFlightShots.length > 0) {
+    return {
+      state: "running",
+      executionState: "submitted",
+      nextAction: "observe",
+      totalShots: includedIds.length,
+      completedShots,
+      inFlightShots,
+      attentionShots,
+      unsubmittedShots: [],
+      readyNodeIds: [],
+      budget,
+    };
+  }
+  const notice = hasUnsubmitted
+    ? `${completedShots.length > 0 ? `Succeeded: ${completedShots.map((shot) => shot.shotId).join(", ")}. ` : ""}Not submitted (still in draft): ${unsubmittedShots.join(", ")}.`
+    : undefined;
+  if (attentionShots.length > 0) {
+    return {
+      state: "needs_attention",
+      executionState: "needs_attention",
+      nextAction: "review_in_nomi",
+      totalShots: includedIds.length,
+      completedShots,
+      inFlightShots: [],
+      attentionShots,
+      unsubmittedShots,
+      readyNodeIds: [],
+      budget,
+      ...(notice ? { notice } : {}),
+    };
+  }
+  if (hasUnsubmitted) {
+    return {
+      state: "partial",
+      executionState: "partial",
+      nextAction: "present",
+      totalShots: includedIds.length,
+      completedShots,
+      inFlightShots: [],
+      attentionShots: [],
+      unsubmittedShots,
+      readyNodeIds: [],
+      budget,
+      ...(notice ? { notice } : {}),
+    };
+  }
+  const placed = input.nodesOnTimeline?.();
+  const readyNodeIds = completedShots.flatMap(({ nodeId }) => (nodeId && !placed?.has(nodeId) ? [nodeId] : []));
+  return {
+    state: "completed",
+    executionState: "succeeded",
+    nextAction: readyNodeIds.length > 0 ? "place_on_timeline" : "view_output",
+    totalShots: includedIds.length,
+    completedShots,
+    inFlightShots: [],
+    attentionShots: [],
+    unsubmittedShots: [],
+    readyNodeIds,
+    budget,
+  };
 }
 
 /**

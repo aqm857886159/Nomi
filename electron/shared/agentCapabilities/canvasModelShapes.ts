@@ -18,6 +18,7 @@
 // **恰好卡在上限**（实测 28047 / max 28047，零余量）——把 typed 形状接进共享契约会让
 // `tools/list` 当场顶穿。它由 `check:model-schema` 登记成身份式债，到阶段 4（工具数量
 // 收敛腾出字节）归零。登记不是防线，但它至少让这条债不会被忘掉（R28）。
+import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { z } from "zod";
 
 import { jsonTolerantArray } from "./jsonArgTolerance";
@@ -96,8 +97,8 @@ const storyboardShotSchema = z.object({
     .describe("Speaker and exact line."),
   transition: z
     .object({
-      type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]),
-      durationFrames: z.int().positive().optional(),
+      type: z.enum(TRANSITION_TYPES).describe("Transition type."),
+      durationFrames: z.int().positive().describe("Duration in frames.").optional(),
     })
     .optional()
     .describe("To next shot. cut is hard. Omit if unspecified."),

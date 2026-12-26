@@ -1,17 +1,18 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { isShotNumberedNode } from '../model/shotNumbering'
+import { isShotCategoryId, isShotNumberedNode } from '../model/shotNumbering'
+import { DEFAULT_CATEGORY_ID } from '../../project/projectCategories'
 import i18n from '../../../i18n'
 
 /**
- * 把一张「分镜画布」规划成「时间轴排片清单」——给 Agent 的 arrange_storyboard_to_timeline
- * 工具和手动「发送到时间轴」共用的**纯函数**（同输入必同输出，无 store 依赖，易单测）。
+ * 把一张「分镜画布」规划成「时间轴排片清单」——预览页「按顺序排好」用的**纯函数**（同输入必同输出，无 store 依赖，易单测）。
  *
  * 排序信号 = `shotIndex` 镜号（拆镜头时按提交顺序写死 = 剧本时序，是存储身份、
  * 拖动不变）。**绝不靠 LLM 读 prompt/标题猜顺序，也不靠坐标/连线**（都不稳）。
  *
  * 排片单位以**视频节点**为镜位：
  * - 视频已生成 → 放视频本身（role: 'video'）
+ * - 视频未生成、节点里自己有一张图 → 用这张图占位（role: 'placeholder'）
  * - 视频未生成但有关键帧图 → 用关键帧占位（role: 'placeholder'，占该视频的镜位），保成片不断档
  * - 都没有 → 跳过并回报原因
  * - 关键帧被某视频引用的 → 不再独立成片（dedup，由视频镜位代表）
@@ -38,6 +39,8 @@ export type StoryboardTimelinePlan = {
 export type StoryboardTimelineScope = {
   nodeIds?: readonly string[]
   storyboardDesignId?: string
+  /** 当前画布分页 id；非分镜页（角色 / 场景 / 道具 / 声音）与缺省值统一落回「分镜」页。 */
+  categoryId?: string
 }
 
 export type StoryboardTimelineScopeError = 'ambiguous_storyboard_scope' | 'mixed_storyboard_scope'
@@ -73,16 +76,35 @@ function emptyScopePlan(scopeError: StoryboardTimelineScopeError): StoryboardTim
   return { units: [], skipped: [], scopeError }
 }
 
+function normalizePageCategoryId(categoryId?: string | null): string {
+  return (categoryId ?? DEFAULT_CATEGORY_ID).trim() || DEFAULT_CATEGORY_ID
+}
+
+/** 按钮计数与排片规划器共用的单源分页判据：非分镜页与缺省值统一回退到「分镜」页。 */
+export function resolveStoryboardPageCategoryId(activeCategoryId?: string | null): string {
+  const normalized = normalizePageCategoryId(activeCategoryId)
+  return isShotCategoryId(normalized) ? normalized : DEFAULT_CATEGORY_ID
+}
+
+export function isStoryboardPageShot(
+  node: Pick<GenerationCanvasNode, 'kind' | 'categoryId' | 'meta'>,
+  activeCategoryId?: string | null,
+): boolean {
+  const pageCategoryId = resolveStoryboardPageCategoryId(activeCategoryId)
+  return isShotNumberedNode(node) && normalizePageCategoryId(node.categoryId) === pageCategoryId
+}
+
 export function planStoryboardTimeline(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
   scope: StoryboardTimelineScope = {},
 ): StoryboardTimelinePlan {
   const byId = new Map(nodes.map((node) => [node.id, node]))
-  const allShots = nodes.filter(isShotNumberedNode)
   const requestedNodeIds = scope.nodeIds?.length ? new Set(scope.nodeIds) : null
   const requestedDesignId = scope.storyboardDesignId?.trim() || undefined
-  const selectedShots = requestedNodeIds ? allShots.filter((node) => requestedNodeIds.has(node.id)) : allShots
+  const selectedShots = requestedNodeIds
+    ? nodes.filter((node) => isShotNumberedNode(node) && requestedNodeIds.has(node.id))
+    : nodes.filter((node) => isStoryboardPageShot(node, scope.categoryId))
   const selectedDesignIds = new Set(selectedShots.map(storyboardDesignIdOf).filter(Boolean))
 
   if (requestedNodeIds && selectedDesignIds.size > 1) return emptyScopePlan('mixed_storyboard_scope')
@@ -136,6 +158,11 @@ export function planStoryboardTimeline(
       units.push({ nodeId: video.id, shotIndex: shotOrder(video), role: 'video' })
       continue
     }
+    // 自己还没有视频、只有一张图：先拿这张图占着，比上游的关键帧更贴这一镜。
+    if (video.result?.type === 'image' && hasUsableResult(video)) {
+      units.push({ nodeId: video.id, shotIndex: shotOrder(video), role: 'placeholder' })
+      continue
+    }
     const keyframe = firstFrameOf(video)
     if (keyframe && hasUsableResult(keyframe)) {
       // 占位沿用视频的镜位（shotIndex），保证它落在该镜头应在的剧本位置。
@@ -177,8 +204,10 @@ export function planActiveStoryboardTimeline(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
   activeStoryboardDesignId: string | null,
+  activeCategoryId?: string | null,
 ): StoryboardTimelinePlan {
-  return planStoryboardTimeline(nodes, edges, activeStoryboardDesignId
-    ? { storyboardDesignId: activeStoryboardDesignId }
-    : {})
+  return planStoryboardTimeline(nodes, edges, {
+    ...(activeStoryboardDesignId ? { storyboardDesignId: activeStoryboardDesignId } : {}),
+    ...(activeCategoryId ? { categoryId: activeCategoryId } : {}),
+  })
 }

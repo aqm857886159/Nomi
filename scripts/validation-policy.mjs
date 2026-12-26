@@ -9,7 +9,7 @@ export const CORE_SMOKE_FIXTURES = Object.freeze(['empty', 'used'])
 // 阻断门只有 empty（2026-09-22 用户拍板）。used 照跑、照传证据，但**不判**：
 // 实测同一份代码连跑 5 次只有 1 次全绿，三种失败都出自还没修的小窗布局问题
 // （批量栏压住缩放条 / 托盘贴边被 clamp / toast 盖住弹窗钮），
-// 证据见 docs/evidence/2026-09-22-core-smoke-negative-control/。把一条 5 次绿 1 次的检查
+// 实测见 9b5f715cd 的 2026-09-22-core-smoke-negative-control 记录。把一条 5 次绿 1 次的检查
 // 装成必过门 + 合后收据的 success-only，等于把假红制度化，这正是本防线要根除的东西。
 // **升阻断的条件**：那三条布局 bug 修完，且 used 连跑 5 次全绿——届时把 'used' 加进下面这行即可，
 // CI 的 continue-on-error 与合后收据都从它派生，不必再改别处。
@@ -199,7 +199,7 @@ const VISUAL_PATTERNS = [
   /^src\//,
   /^(?:tailwind\.config\.ts|postcss\.config\.js|design-lab\.html)$/,
   /^tests\/ux\/design-lab\//,
-  /^scripts\/(?:check-design-lab|design-lab-accept)\.mjs$/,
+  /^scripts\/(?:check-design-lab|design-lab-accept|lib\/orphanLineProbe)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
@@ -292,6 +292,28 @@ const PERFORMANCE_INSTRUMENT_PATTERNS = [
   /^tests\/ux\/canvas-performance-benchmark(?:\.|$)/,
   /^scripts\/(?:canvas-performance-verdict|validation-policy)(?:\.|$)/,
 ]
+
+// Pure test files and colocated non-runtime markdown docs cannot change shipped runtime,
+// visual rendering, canvas layout, packaging, or Electron main-process behavior.
+// They still run in `unit=focused` on pull_request, while push/merge_group keep full
+// safety, and explicit harness/instrument dirs, agent-runtime suites, and runtime
+// skill/prompt markdown stay on their full risk lanes.
+const PURE_TEST_PATTERN = /(?:^|\/)__tests__\/|\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/i
+const NON_RUNTIME_DOC_PATTERN = /\.md$/i
+const RUNTIME_DOC_OVERRIDE_PATTERNS = [
+  /^skills\//,
+  /^agent-skills\//,
+  /^electron\/promptLibrary\//,
+  /^tests\/agent-runtime\//,
+  /^tests\/ux\/packaged-mcp-smoke/,
+  /^tests\/ux\/canvas-performance/,
+  /^tests\/ux\/design-lab\//,
+]
+
+function isPureTestOrDocFile(path) {
+  if (matchesAny(path, RUNTIME_DOC_OVERRIDE_PATTERNS)) return false
+  return PURE_TEST_PATTERN.test(path) || NON_RUNTIME_DOC_PATTERN.test(path)
+}
 
 function normalizePath(file) {
   return String(file || '')
@@ -403,6 +425,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
     }
+    if (eventName === 'pull_request' && isPureTestOrDocFile(path)) continue
     // 视觉道是并行的一条，不进 reasons：reason 取 reasons[0]，下游（核心冒烟的 docs_only 判据等）读它，
     // 普通 src 改动的 reason 仍应是 isolated_change。
     if (matchesAny(path, VISUAL_PATTERNS)) policy.visual = true

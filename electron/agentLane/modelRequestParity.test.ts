@@ -1,7 +1,7 @@
 // 出网请求逐字节对拍（设计卡 docs/plan/2026-11-22-model-meta-declaration.md ★9「保险」）。
 //
 // 抓在出网那一层：本机假上游收到的原始请求——网址（路径 + 查询）、方法、请求头（只去掉下面 EXCLUDED_HEADERS 里
-// 机器相关的几格）、请求体原字节。金样在主线上录（`recordedFrom` 写主线提交），之后每次跑都必须一字不差。
+// 机器相关的几格）、请求体原字节。金样在主线上录（有意改模型看得到的话时，在自己分支单独一个提交录），之后每次跑都必须一字不差。
 //
 // 每一行都从**目录读出来的那一行**进门（`readCatalog` → `nomiModelConfigFor`），不手搭配置：
 //   · 内置：空设置目录跑一次启动种子，全部内置文本行；
@@ -11,7 +11,7 @@
 // 拆解读图那一格：3 帧 + 温度 + 上限 + 不重试）、流式文本（`nomi:tasks:text:stream`，画布文本节点连图那一格：3 帧 + 温度 + 上限）；
 // 另有 PDF 附件一组（Agent 一次性提问的真门 `runLaneSingleShot`）。
 //
-// 录：NOMI_RECORD_MODEL_REQUEST_PARITY=<金样文件绝对路径> NOMI_RECORD_COMMIT=<主线完整提交号>，只在干净主线检出上录。
+// 录：NOMI_RECORD_MODEL_REQUEST_PARITY=<金样文件绝对路径> NOMI_RECORD_COMMIT=<已并进来的主线完整提交号>，工作树干净时录。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,6 +73,7 @@ const EXCLUDED_HEADERS: Record<string, string> = {
   "x-stainless-os": "SDK 报的操作系统（Mac / Linux CI 不同）",
   "x-stainless-arch": "SDK 报的 CPU 架构（arm64 / x64 不同）",
   "x-stainless-runtime-version": "SDK 报的 Node 小版本（本机与 CI 不同）",
+  "x-goog-api-client": "Google GenAI SDK 报的 Node 小版本（本机与 CI 不同）",
   "user-agent": "pi 报的操作系统版本与 CPU 架构（本机与 CI 不同）",
 };
 /** 每次跑都会变、但结构要比的值：换成占位符再比（同一次运行里同一个值始终换成同一个号，复用关系照样在比）。 */

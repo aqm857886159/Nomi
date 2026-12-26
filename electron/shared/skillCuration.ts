@@ -4,10 +4,14 @@ import { skillProviderKindSchema } from "./skillProvider";
 const localMediaPath = z.string().regex(/^(?:assets|references)\/[a-zA-Z0-9_./-]+\.(?:png|jpe?g|webp|mp4|webm)$/)
   .refine((value) => !value.split("/").some((part) => part === ".." || part === "." || !part));
 const localizedText = z.strictObject({ "zh-CN": z.string().min(1), en: z.string().min(1) });
+export const skillIndexTierSchema = z.enum(["resident", "search-only"]);
+export type SkillIndexTier = z.infer<typeof skillIndexTierSchema>;
 
 /** One curation contract for both a reusable Skill and a one-click effect. */
 export const skillCurationSchema = z.strictObject({
   kind: z.enum(["skill", "effect"]),
+  /** Whether a creator-visible Skill stays resident in `<available_skills>` or is discovered on demand via `search_library`. Defaults to `"resident"`. */
+  indexTier: skillIndexTierSchema.optional(),
   summary: localizedText,
   title: localizedText,
   appliesTo: z.array(skillProviderKindSchema).min(1)
@@ -36,6 +40,12 @@ const licensedCurationSchema = skillCurationSchema.extend({
   license: z.enum(["MIT", "Apache-2.0", "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "AGPL-3.0-only"]),
 });
 export type SkillCuration = z.infer<typeof licensedCurationSchema>;
+
+export function resolveSkillIndexTier(
+  record: { curation?: Pick<SkillCuration, "indexTier"> },
+): SkillIndexTier {
+  return record.curation?.indexTier ?? "resident";
+}
 
 /** Ordinary private/official Skills need no license. Only curated redistribution opts in. */
 export function readSkillCuration(values: Record<string, unknown>): SkillCuration | undefined {

@@ -278,6 +278,17 @@ export const MCP_COLD_START_BUDGET_MS = 60_000
  * No spend escape hatch exists for these journeys to set: paid generation is released only by the
  * main-process receipt gate (productionRun/productionRunApprovalReceipt.ts createGateApprovalOwner).
  */
+function readLiveMcpHttpPort(capabilityDir) {
+  try {
+    const endpoint = JSON.parse(fs.readFileSync(path.join(capabilityDir, 'mcp-http.json'), 'utf8'))
+    if (!Number.isInteger(endpoint?.port) || endpoint.port <= 0 || !Number.isInteger(endpoint?.pid) || endpoint.pid <= 0) return null
+    process.kill(endpoint.pid, 0)
+    return endpoint.port
+  } catch {
+    return null
+  }
+}
+
 export function spawnMcpStdioClient({
   settingsDir, userDataDir, projectsDir, capabilityDir, clientInfo, capabilities, env, captureStderr = false,
   tracePath, elicitationAction = 'accept', syntheticCredentialStorage, runtime = null,
@@ -295,6 +306,8 @@ export function spawnMcpStdioClient({
   })
   // Packaged helper is a Node transport to the GUI owner; it never opens safeStorage itself.
   const nodeTransport = credential.env.ELECTRON_RUN_AS_NODE === '1'
+  const explicitHttpPort = Object.hasOwn(credential.env, 'NOMI_MCP_HTTP_PORT') || Object.hasOwn(selectedRuntime.env || {}, 'NOMI_MCP_HTTP_PORT')
+  const discoveredHttpPort = !explicitHttpPort && capabilityDir ? readLiveMcpHttpPort(capabilityDir) : null
   const child = spawn(selectedRuntime.command, nodeTransport ? selectedRuntime.args : ['-r', CREDENTIAL_STORAGE_MODULE, ...credential.args], {
     cwd: selectedRuntime.cwd || repoRoot,
     env: {
@@ -310,6 +323,7 @@ export function spawnMcpStdioClient({
       NOMI_ELECTRON_USER_DATA_DIR: userDataDir,
       NOMI_PROJECTS_DIR: projectsDir,
       NOMI_CAPABILITY_DIR: capabilityDir,
+      ...(discoveredHttpPort ? { NOMI_MCP_HTTP_PORT: String(discoveredHttpPort) } : {}),
 
       ...seedMcpClientIdentityEnv(capabilityDir),
       ...credential.env,
@@ -510,11 +524,11 @@ export function parseToolResult(result) {
   const imageBlocks = content.filter((block) => block?.type === 'image' && typeof block.data === 'string' && block.data).length
   let json = null
   if (textBlock && typeof textBlock.text === 'string') {
-    // Generate/read results embed JSON in the text; try direct parse, else the first {...} slice.
-    // Assumes the embedded object is the outermost/only brace pair (prose may wrap it, but not a second
-    // sibling JSON object) — true for every tool result these journeys read.
+    // Results are either pure JSON, or prose with one JSON block that starts on its own line (artifact content).
+    // JSON in the middle of a sentence is an example call for the model to copy (`plan.operations=[{…}]`), not the
+    // result: read `outcome` for that.
     try { json = JSON.parse(textBlock.text) } catch {
-      const start = textBlock.text.indexOf('{')
+      const start = textBlock.text.search(/^\{/m)
       const end = textBlock.text.lastIndexOf('}')
       if (start >= 0 && end > start) {
         try { json = JSON.parse(textBlock.text.slice(start, end + 1)) } catch { json = null }
@@ -535,11 +549,11 @@ export function makeIsolatedDirs(prefix = 'nomi-mcp-journey-') {
   const tempRoot = makeTempDir(prefix)
   const dirs = {
     tempRoot,
-    settingsDir: tempRoot,
+    settingsDir: path.join(tempRoot, 'settings'),
     userDataDir: path.join(tempRoot, 'user-data'),
     projectsDir: path.join(tempRoot, 'projects'),
     capabilityDir: path.join(tempRoot, 'capability'),
   }
-  for (const dir of [dirs.userDataDir, dirs.projectsDir, dirs.capabilityDir]) fs.mkdirSync(dir, { recursive: true })
+  for (const dir of [dirs.settingsDir, dirs.userDataDir, dirs.projectsDir, dirs.capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   return dirs
 }

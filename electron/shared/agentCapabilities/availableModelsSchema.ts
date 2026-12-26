@@ -16,6 +16,7 @@ const agentParamShape = {
   key: text, label: text, type: z.enum(['select', 'number', 'text', 'boolean', 'image-url']),
   mediaKind: z.enum(['image', 'video', 'audio']).optional(),
   options: z.array(z.strictObject(agentParamOptionShape)).max(1024),
+  sharedSlotBudget: z.strictObject({ slot: z.enum(ARCHETYPE_REFERENCE_SLOT_KINDS), max: z.int().positive() }).optional(),
   optionConstraints: z.array(z.strictObject({
     // 参数 ↔ 参数，或参数 ↔ 参考槽（`slotEmpty`：这个槽没放东西时只剩 values；判定只在 crossFieldConstraints）。
     when: z.union([z.strictObject({ key: text, value }), z.strictObject({ slotEmpty: z.enum(ARCHETYPE_REFERENCE_SLOT_KINDS) })]),

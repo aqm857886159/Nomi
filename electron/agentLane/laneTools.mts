@@ -39,10 +39,11 @@ class LaneToolFailure extends LaneDomainFailure {
   }
 }
 
-const pendingToolFailures = new Map<string, LaneToolPublicFailure>();
+// Keep the model instruction until settlement knows whether the retry breaker tripped.
+const pendingToolFailures = new Map<string, LaneToolFailureShape>();
 
-function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape): void {
-  pendingToolFailures.set(toolCallId, laneToolPublicFailure(failure));
+export function rememberToolFailure(toolCallId: string, failure: LaneToolFailureShape): void {
+  pendingToolFailures.set(toolCallId, safeLaneFailure(failure));
 }
 
 /** pi keeps only Error.message. Preserve the same typed decision for afterToolCall and replay. */
@@ -51,10 +52,15 @@ export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailur
   throw new LaneToolFailure(failure);
 }
 
-export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure | undefined {
+export function takePendingToolFailure(toolCallId: string): LaneToolFailureShape | undefined {
   const failure = pendingToolFailures.get(toolCallId);
   if (failure) pendingToolFailures.delete(toolCallId);
   return failure;
+}
+
+export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure | undefined {
+  const failure = takePendingToolFailure(toolCallId);
+  return failure && laneToolPublicFailure(failure);
 }
 
 interface LaneOutputTruncation {
@@ -71,14 +77,6 @@ function truncateForModel(text: string): { text: string; truncation?: LaneOutput
     maxBytes: LANE_MODEL_OUTPUT_MAX_BYTES,
   });
   if (!result.truncated || result.truncatedBy === null) return { text };
-  if (result.firstLineExceedsLimit) {
-    const bytes = Buffer.from(text, 'utf8');
-    let end = LANE_MODEL_OUTPUT_MAX_BYTES;
-    while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end -= 1;
-    result.content = bytes.subarray(0, end).toString('utf8');
-    result.outputBytes = end;
-    result.outputLines = 1;
-  }
   const note = `\n\n[Truncated: showing the first ${result.outputLines} of ${result.totalLines} lines `
     + `(${formatSize(result.outputBytes)} of ${formatSize(result.totalBytes)}). `
     + 'The rest was not sent, so do not assume the content ends here. '

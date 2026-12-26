@@ -1,0 +1,32 @@
+{
+  "name": "模型雷达默认纯查清单与显式付费探活",
+  "subject": "delivery.model-radar",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/model-radar.ts",
+    "symbol": "runModelRadar"
+  },
+  "write_api": [
+    {
+      "path": "scripts/model-radar.ts",
+      "symbol": "runModelRadar"
+    },
+    {
+      "path": "scripts/model-liveness.ts",
+      "symbol": "probeWeeklyModels"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/model-radar.test.ts",
+  "allowed_consumers": [
+    "scripts/daily-radar-session.mjs",
+    "scripts/model-radar.node-test.mjs",
+    "scripts/model-liveness.test.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-model-radar-no-implicit-spend.root-cause.json：radar:models 默认仅读取公开索引，不读本机资料目录、不发付费探活；带鉴权目录查询需显式开关且仅用环境变量；付费探活仅经 radar:models:probe 并带 --spend-ok。"
+}

@@ -23,6 +23,7 @@ import { applyGenerationSeal, isShotIncluded } from "./productionGenerationSeal"
 import { applyDispatchConsentRenewal } from "./productionDispatchConsentEdits";
 import { budgetExceeds, sumBudgetAmounts } from "./budgetLedger";
 import {
+  appendToGenerationPlan,
   applyGenerationCandidatePatch,
   revokeWaitingAndUnseal,
   revokeWaitingGenerationAuthorization,
@@ -211,6 +212,8 @@ export function applyProductionCommand(
       const stageId = text(command.payload, "stageId");
       return { run: { ...current, stageId, updatedAt: now }, eventType: "run.stage.changed", message: stageId };
     }
+    case "generation.append":
+      return { run: appendToGenerationPlan(current, command, now), eventType: "generation.plan.updated", message: current.runId };
     case "generation.patch": {
       const currentPlan = current.generationPlan;
       if (!currentPlan || currentPlan.state !== "draft")
@@ -436,7 +439,7 @@ export function applyProductionCommand(
         jobId,
         (job) => job.jobId,
         (job) => ({
-          ...transitionJob(job, status, now),
+          ...transitionJob(job, status, now, patch),
           ...patch,
           jobId: job.jobId,
           status,

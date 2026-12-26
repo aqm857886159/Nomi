@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
-import { createDefaultTimeline } from '../timelineMath'
-import { applyMediaToolCall, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { loadTimeline } from '../kernel/timelineSavedForm'
+import { useSavedLinks } from '../timelinePlaybackUrl'
+import { applyMediaToolCall, resolveCanvasAssetIdsOp, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
 
 const videoAsset: DesktopAssetDto = {
   id: 'stable-video-id',
@@ -37,17 +41,16 @@ const audioAsset: DesktopAssetDto = {
 }
 
 function runtime(): MediaToolRuntime {
-  const timeline = createDefaultTimeline()
-  timeline.tracks = timeline.tracks.map((track) => track.type === 'video'
-    ? {
-        ...track,
-        clips: [{
-          id: 'clip-video', type: 'video', sourceNodeId: 'asset:assets/imported/interview.mp4', label: 'Interview',
-          startFrame: 30, endFrame: 90, frameCount: 120, offsetStartFrame: 20, offsetEndFrame: 40,
-          url: 'nomi-local://project-1/assets/imported/interview.mp4',
-        }],
-      }
-    : track)
+  const { timeline } = loadTimeline({
+    tracks: [{
+      id: 'videoTrack', type: 'video',
+      clips: [{
+        id: 'clip-video', type: 'video', sourceNodeId: 'asset:assets/imported/interview.mp4', label: 'Interview',
+        startFrame: 30, endFrame: 90, frameCount: 120, offsetStartFrame: 20, offsetEndFrame: 40,
+        url: 'nomi-local://project-1/assets/imported/interview.mp4',
+      }],
+    }],
+  })
   return {
     listProjectAssets: vi.fn(async () => [videoAsset, audioAsset]),
     inspectAsset: vi.fn(async (asset) => asset.id === videoAsset.id
@@ -97,9 +100,27 @@ describe('project-scoped media Agent tools', () => {
     }, runtime())
     expect(result).toMatchObject({
       assetId: 'stable-video-id', valid: true, knownSourceFrames: 120,
-      usages: [{ clipId: 'clip-video', trackId: 'videoTrack', sourceWindow: { startFrame: 20, endFrame: 80 } }],
+      usages: [{ clipId: 'clip-video', sourceWindow: { startFrame: 20, endFrame: 80 } }],
       semanticInspection: 'not_performed',
     })
+  })
+
+  it('片段上写的还是网页链接，放的是存下来的这份：答得出用在哪（真运行时，不注入）', async () => {
+    const webUrl = 'https://cdn.test/interview.mp4'
+    const { timeline } = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{
+      id: 'clip-web', type: 'video', sourceNodeId: 'gone', label: 'Interview', startFrame: 0, endFrame: 60, frameCount: 60,
+      offsetStartFrame: 0, offsetEndFrame: 0, url: webUrl,
+    }] }] })
+    useWorkbenchStore.getState().setTimeline(timeline)
+    useSavedLinks.setState({ local: new Map([[webUrl, { url: String(videoAsset.data.url) }]]) })
+    vi.stubGlobal('window', { nomiDesktop: { assets: { list: async () => ({ items: [videoAsset], cursor: null }) } } })
+    try {
+      expect(await applyMediaToolCall('inspect_source_range', { assetId: videoAsset.id, projectId: 'project-1', startFrame: 0, endFrame: 30 }))
+        .toMatchObject({ totalUsageCount: 1, usages: [{ clipId: 'clip-web' }] })
+    } finally {
+      useSavedLinks.setState({ local: new Map() })
+      vi.unstubAllGlobals()
+    }
   })
 
   it('returns bounded real waveform values through the decoder runtime', async () => {
@@ -119,6 +140,142 @@ describe('project-scoped media Agent tools', () => {
   it('requires an explicit project and rejects cross-project records', async () => {
     await expect(applyMediaToolCall('search_media', {}, runtime())).rejects.toThrow('project_scope_required')
     await expect(applyMediaToolCall('get_media', { assetId: 'stable-video-id', projectId: 'project-2' }, runtime())).rejects.toThrow('media_not_found')
+  })
+
+  // 应用内那条路按打开的项目走，查不到别的项目；外部 Agent 会带着别的项目来。
+  it('does not recognise a shot of the open project when another project is searched', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    useGenerationCanvasStore.setState({ nodes: [{ id: 'node-d', kind: 'video', title: '备选', position: { x: 0, y: 0 } }] })
+    const refused = (projectId: string) => applyMediaToolCall('get_media', { assetId: 'node-d', projectId }, runtime()).catch((error: Error) => error.message)
+    const msg = await refused('project-1')
+    expect(msg).toContain('node-d is canvas shot node-d "备选"')
+    expect(msg).toContain('sourceId')
+    expect(msg).toContain('references')
+    expect(msg).not.toContain('It needs no lookup:')
+    expect(await refused('project-2')).toContain('Nothing is called node-d')
+    useGenerationCanvasStore.setState({ nodes: [] })
+    session.dispose()
+  })
+
+  it('matches canvas node titles in search_media and resolves exact canvas version IDs within the open project', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    const deps = runtime()
+    const ownedVideo: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-owned', name: 'raw-take-01.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', ownerNodeId: 'node-d', url: 'nomi-local://project-1/assets/take-01.mp4' },
+    }
+    const oldVersionVideo: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-old-take', name: 'raw-take-00.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', ownerNodeId: 'node-d', url: 'nomi-local://project-1/assets/take-00.mp4' },
+    }
+    const linkedByRef: DesktopAssetDto = {
+      ...audioAsset, id: 'asset-ref', name: 'generated-sfx.wav',
+      data: { mediaType: 'audio', contentType: 'audio/wav', url: 'nomi-local://project-1/assets/sfx.wav' },
+    }
+    const otherProjectOwned: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-p2-owned', projectId: 'project-2', name: 'raw-other.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', ownerNodeId: 'node-d', url: 'nomi-local://project-2/assets/other.mp4' },
+    }
+    deps.listProjectAssets = vi.fn(async () => [oldVersionVideo, ownedVideo, linkedByRef, otherProjectOwned])
+    useGenerationCanvasStore.setState({ nodes: [
+      {
+        id: 'node-d', kind: 'video', title: '雨夜开场', position: { x: 0, y: 0 },
+        result: { id: 'node-d-r2', type: 'video', url: 'nomi-local://project-1/assets/take-01.mp4', createdAt: 2 },
+        history: [{ id: 'node-d-r1', type: 'video', url: 'nomi-local://project-1/assets/take-00.mp4', createdAt: 1 }],
+      },
+      {
+        id: 'node-s', kind: 'audio', title: '雨夜旁白', position: { x: 1, y: 0 },
+        result: { id: 'node-s-r1', type: 'audio', assetId: 'asset-ref', createdAt: 1 },
+      },
+    ] })
+    try {
+      const byTitle = await applyMediaToolCall('search_media', { projectId: 'project-1', query: '雨夜开场' }, deps) as { media: { id: string }[] }
+      expect(byTitle.media.map(({ id }) => id).sort()).toEqual(['asset-old-take', 'asset-owned'])
+      const byRefTitle = await applyMediaToolCall('search_media', { projectId: 'project-1', query: '雨夜旁白', kinds: ['audio'] }, deps) as { media: { id: string }[] }
+      expect(byRefTitle.media.map(({ id }) => id)).toEqual(['asset-ref'])
+      const otherKind = await applyMediaToolCall('search_media', { projectId: 'project-1', query: '雨夜旁白', kinds: ['video'] }, deps) as { total: number }
+      expect(otherKind.total).toBe(0)
+      const otherProject = await applyMediaToolCall('search_media', { projectId: 'project-2', query: '雨夜开场' }, deps) as { total: number }
+      expect(otherProject.total).toBe(0)
+      await expect(applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'node-d-r1' }, deps))
+        .resolves.toMatchObject({ media: { id: 'asset-old-take' } })
+      await expect(applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'node-d:node-d-r2' }, deps))
+        .resolves.toMatchObject({ media: { id: 'asset-owned' } })
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: [] })
+      session.dispose()
+    }
+  })
+
+  it('resolves canvas version IDs to library asset IDs and reports unhosted versions honestly', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    const deps = runtime()
+    const importedAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-imported-1', name: 'ref.png',
+      data: { mediaType: 'image', contentType: 'image/png', url: 'nomi-local://project-1/assets/ref.png' },
+    }
+    const stagingAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-staging-1', name: 'staging.png',
+      data: { mediaType: 'image', contentType: 'image/png', url: 'nomi-local://project-1/assets/staging.png' },
+    }
+    const trimAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-trim-1', name: 'trim.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', url: 'nomi-local://project-1/assets/trim.mp4' },
+    }
+    const panoAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-pano-1', name: 'pano.png',
+      data: { mediaType: 'image', contentType: 'image/png', url: 'nomi-local://project-1/assets/pano.png' },
+    }
+    deps.listProjectAssets = vi.fn(async () => [importedAsset, stagingAsset, trimAsset, panoAsset])
+    useGenerationCanvasStore.setState({ nodes: [
+      {
+        id: 'gen-v2-image-1', kind: 'image', title: '参考图', position: { x: 0, y: 0 },
+        result: { id: 'asset-gen-v2-image-1-asset-imported-1', type: 'image', assetId: 'asset-imported-1', url: 'nomi-local://project-1/assets/ref.png', createdAt: 1 },
+        history: [{ id: 'staging-shot-gen-v2-image-1-100', type: 'image', assetRefId: 'asset-staging-1', createdAt: 1 }],
+      },
+      {
+        id: 'gen-v2-video-1', kind: 'video', title: '裁剪视频', position: { x: 1, y: 0 },
+        result: { id: 'video-trim-200', type: 'video', url: 'nomi-local://project-1/assets/trim.mp4', createdAt: 2 },
+        history: [{ id: 'panorama-asset-300', type: 'image', assetId: 'asset-pano-1', createdAt: 3 }],
+      },
+      {
+        id: 'gen-v2-image-unhosted', kind: 'image', title: '未落库版本', position: { x: 2, y: 0 },
+        result: { id: 'remote-result-400', type: 'image', url: 'https://example.com/temp.png', createdAt: 4 },
+      },
+    ] })
+    try {
+      const result = await resolveCanvasAssetIdsOp({
+        projectId: 'project-1',
+        ids: [
+          'asset-gen-v2-image-1-asset-imported-1',
+          'staging-shot-gen-v2-image-1-100',
+          'video-trim-200',
+          'gen-v2-video-1:panorama-asset-300',
+          'remote-result-400',
+          'gen-v2-image-1',
+          'does-not-exist',
+        ],
+      }, deps)
+      expect(result).toEqual({
+        resolved: {
+          'asset-gen-v2-image-1-asset-imported-1': 'asset-imported-1',
+          'staging-shot-gen-v2-image-1-100': 'asset-staging-1',
+          'video-trim-200': 'asset-trim-1',
+          'gen-v2-video-1:panorama-asset-300': 'asset-pano-1',
+        },
+        unhosted: ['remote-result-400'],
+      })
+      const unhostedMsg = await applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'remote-result-400' }, deps).catch((error: Error) => error.message)
+      expect(unhostedMsg).toContain('remote-result-400 is a version of canvas shot gen-v2-image-unhosted "未落库版本"')
+      expect(unhostedMsg).toContain('no library asset')
+      expect(unhostedMsg).toContain('sourceId')
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: [] })
+      session.dispose()
+    }
   })
 
   // 2026-09-06 根因回归：素材库按 projectId 寻址，跟 GUI 打开哪个项目无关。只认显式 projectId

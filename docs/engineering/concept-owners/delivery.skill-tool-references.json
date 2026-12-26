@@ -1,0 +1,26 @@
+{
+  "name": "仓库技能中的工具引用与时间轴操作校验",
+  "subject": "delivery.skill-tool-references",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/skill-tool-references.ts",
+    "symbol": "findInvalidSkillReferences"
+  },
+  "write_api": [
+    {
+      "path": "scripts/skill-tool-references.ts",
+      "symbol": "findInvalidSkillReferences"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-skill-tool-binding.realSchema.test.ts",
+  "allowed_consumers": [
+    "scripts/check-skill-tool-binding.ts"
+  ],
+  "since": "2026-12-23",
+  "notes": "check:skill-tool-binding 对 skills 和 agent-skills 的声明与正文共用此入口，按注册表与时间轴操作 schema 核对引用。原来还拒绝「把镜头放上时间轴」这类说法，因为操作表里没有这个操作；有了 place 以后这条删掉了（2026-12-23）。"
+}

@@ -6,18 +6,19 @@ import { enPreviewSource, zhPreviewSource } from '../../i18n/locales/previewSour
 import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineEditor'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timeline/timelineTypes'
+import { TOUR_BEATS } from '../onboarding/journeyTour'
 import { PanelRail } from './PanelRail'
-import { ControlGroup } from './PreviewControlBar'
+import { PreviewControlBar } from './PreviewControlBar'
 import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
   timeline: { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' } as const,
   selectedTimelineClipIds: ['clip-video'] as string[],
-  selectedTextClipId: null as string | null,
   setCompositionAspect: vi.fn(),
   setTimelineClipFraming: vi.fn(),
   setTimelineClipAudio: vi.fn(),
+  shiftTimelineClipAudioGain: vi.fn(),
   setCompositionResolution: vi.fn(),
   setCompositionQuality: vi.fn(),
   setTimelineTransition: vi.fn(),
@@ -56,7 +57,7 @@ const SAMPLE_TIMELINE: TimelineState = {
   tracks: [
     {
       id: 'videoTrack',
-      type: 'video',
+      type: 'visual',
       label: 'video',
       clips: [
         {
@@ -86,6 +87,26 @@ function renderInspector(collapsed: boolean, locale: 'en' | 'zh' = 'en'): string
     </MantineProvider>,
   )
 }
+
+describe('「60 秒看 Nomi 怎么出片」讲加字幕那一步', () => {
+  it.each(['en', 'zh'] as const)('%s：指着的就是画面下面那颗「添加文字」', (locale) => {
+    mockState.locale = locale
+    const nothing = () => {}
+    const markup = renderToStaticMarkup(
+      <MantineProvider>
+        <PreviewControlBar
+          playing={false} isEmpty={false} onTogglePlayback={nothing} onStepFrame={nothing} totalTime="0:15.00"
+          muted={false} onMutedChange={nothing} volume={1} onVolumeChange={nothing} isFullscreen={false} onToggleFullscreen={nothing}
+          textMenuRef={{ current: null }} textMenuOpen={false} onTextMenuOpenChange={nothing} onAddText={nothing}
+        />
+      </MantineProvider>,
+    )
+    const [target] = TOUR_BEATS.find(({ id }) => id === 'captions')!.selectors!
+    const button = (markup.match(/<button[^>]*>/g) ?? []).filter((tag) => tag.includes(target.slice(1, -1)))
+    expect(button).toHaveLength(1)
+    expect(button[0]).toContain(locale === 'en' ? 'aria-label="Add text"' : 'aria-label="添加文字"')
+  })
+})
 
 describe('preview and timeline copy', () => {
   it('points to both paths for adding a shot', () => {
@@ -149,39 +170,52 @@ describe('preview and timeline copy', () => {
   it('uses parallel track labels in both languages', () => {
     const labels = (locale: typeof enTimelineEditor | typeof zhTimelineEditor) => [
       locale.track.railImageLabel, locale.track.railVideoLabel, locale.textTrack.title,
-      locale.track.railAudioLabel, locale.secondary.caption,
+      locale.track.railAudioLabel, locale.textTrack.caption,
     ]
     expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
-    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Subtitles'])
+    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Caption'])
   })
 
-  it('renders ControlGroup as a calm tonal pill with an inline section label instead of a cutout fieldset border', () => {
-    const plain = renderToStaticMarkup(
-      <ControlGroup label={zhTimelineEditor.toolbar.wholeFilm}>
-        <button type="button">Undo</button>
-      </ControlGroup>,
-    )
-    expect(plain).toContain('bg-nomi-ink-05/70')
-    expect(plain).toContain(`aria-label="${zhTimelineEditor.toolbar.wholeFilm}"`)
-    expect(plain).toContain('data-control-scope="film"')
-    expect(plain).not.toContain('-top-[7px]')
+  it('shows time and audio controls for selected audio clips while hiding framing and transitions', () => {
+    const audioTimeline: TimelineState = {
+      ...SAMPLE_TIMELINE,
+      tracks: [
+        ...SAMPLE_TIMELINE.tracks,
+        {
+          id: 'audioTrack-2', type: 'audio', label: 'VO', audioRole: 'voiceover',
+          clips: [{
+            id: 'clip-vo', type: 'audio', sourceNodeId: 'node-vo', label: 'Narration',
+            startFrame: 0, endFrame: 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0,
+            audio: { gainDb: -3, muted: false, fadeInFrames: 5, fadeOutFrames: 10 },
+          }],
+        },
+      ],
+    }
+    const previous = mockState.selectedTimelineClipIds
+    mockState.selectedTimelineClipIds = ['clip-vo']
+    try {
+      mockState.locale = 'en'
+      const enHtml = renderToStaticMarkup(
+        <MantineProvider>
+          <PreviewInspector timeline={audioTimeline} collapsed={false} onExpand={() => {}} onCollapse={() => {}} />
+        </MantineProvider>,
+      )
+      expect(enHtml).toContain('data-object-type="audio"')
+      expect(enHtml).toContain(enTimelinePreview.previewInspector.types.audio)
+      expect(enHtml).toContain(enTimelinePreview.previewInspector.groups.time)
+      expect(enHtml).toContain(enTimelinePreview.previewInspector.groups.audio)
+      expect(enHtml).not.toContain(enTimelinePreview.previewInspector.fit)
+      expect(enHtml).not.toContain(enTimelinePreview.previewInspector.groups.transition)
 
-    const clipDisabled = renderToStaticMarkup(
-      <ControlGroup label={zhTimelineEditor.toolbar.thisSegment} tone="clip" disabled disabledReason="Select a clip first">
-        <button type="button" disabled>Split</button>
-      </ControlGroup>,
-    )
-    expect(clipDisabled).toContain('title="Select a clip first"')
-    expect(clipDisabled).toContain('data-control-scope="clip"')
-    expect(clipDisabled).toContain('opacity-45')
-    expect(clipDisabled).toContain('bg-nomi-ink-05/70')
-
-    const clipActive = renderToStaticMarkup(
-      <ControlGroup label={zhTimelineEditor.toolbar.thisSegment} tone="clip">
-        <button type="button">Split</button>
-      </ControlGroup>,
-    )
-    expect(clipActive).toContain('bg-workbench-accent-soft')
-    expect(clipActive).toContain('text-workbench-accent')
+      mockState.locale = 'zh'
+      const zhHtml = renderToStaticMarkup(
+        <MantineProvider>
+          <PreviewInspector timeline={audioTimeline} collapsed={false} onExpand={() => {}} onCollapse={() => {}} />
+        </MantineProvider>,
+      )
+      expect(zhHtml).toContain(zhTimelinePreview.previewInspector.types.audio)
+    } finally {
+      mockState.selectedTimelineClipIds = previous
+    }
   })
 })

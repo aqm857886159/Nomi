@@ -16,7 +16,9 @@ import {
   type LocalProjectSummary,
 } from './library/localProjectStore'
 import type { WorkbenchProjectPersistenceService } from './project/projectPersistenceService'
-import { useProjectLeaveAction, useProjectWindowLifecycle } from './project/useProjectWindowLifecycle'
+import {
+  releaseProjectSession, saveBeforeProjectExit, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle,
+} from './project/useProjectWindowLifecycle'
 import { useWorkspaceEvents } from './useWorkspaceEvents'
 import { useWorkbenchStore, type WorkspaceMode } from './workbenchStore'
 import {
@@ -34,7 +36,7 @@ import {
 import { canvasDeleteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasDelete'
 import { isNodeTargetedWriteOperation } from '../../electron/shared/agentCapabilities/canvasWrite'
 import { directorWriteSemanticInputSchema, isDirectorWriteOperation } from '../../electron/shared/agentCapabilities/directorWrite'
-import { readTimelineSurface } from './timeline/agent/timelineFrameRead'
+import { readTimelineSurface } from './timeline/agent/timelineFilm'
 import {
   executeTimelineWriteTarget,
   type TimelineWriteTargetExecution,
@@ -49,7 +51,6 @@ import { laneReceiptClient } from './ai/lane/laneReceiptClient'
 import { initReviewEventBridge } from './generationCanvas/reviewEventBridge'
 import { initComfyuiProgressBridge } from './generationCanvas/comfyuiProgressBridge'
 import { initResultMediaBackfillBridge } from './generationCanvas/resultMediaBackfillBridge'
-import { initCanvasAutoReferenceBridge } from './generationCanvas/store/canvasAutoReference'
 import { setCanvasEventProjectIdProvider } from './generationCanvas/events/canvasEventEmitter'
 import { handleCapabilityApply, registerCapabilityApplyHandler } from './capability/capabilityApplyHandler'
 import { cn } from '../utils/cn'
@@ -60,24 +61,24 @@ import { toast } from '../ui/toast'
 import { logRendererError, logRendererWarn } from '../desktop/rendererLog'
 import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailure'
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
-import { useHasTextModel } from './library/useHasTextModel'
+import { TextModelAvailability, useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import { ensureTelemetryMigrated, hasSeenJourneyTour } from './onboarding/onboardingState'
 import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
+import { markLibraryUsed } from './library/libraryDiscovery'
 import { lazyWithChunkBoundary } from '../ui/chunkBoundary'
 import { releaseWorkbenchProjectRuntimeState } from './project/releaseWorkbenchProjectSession'
 import { readDocumentThroughSessionPort, writeDocumentThroughSessionPort } from './project/documentSessionPort'
 import { SpendConfirmHost } from './generationCanvas/spend/SpendConfirmDialog'
 import { runAssetSurfaceMigrations } from './assets/assetSurfaceMigration'
 import { ProductionCanvasLandingHost } from './production/ProductionCanvasLandingHost'
-import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface } from './project/projectCanvasReadSurface'
+import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface, type ProjectHydrationEpoch } from './project/projectCanvasReadSurface'
 import { openCreatedProject, shareInFlight, type ProjectCreationOutcome } from './project/projectCreationFlight'
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
-import { runProjectAssetHealthCheck } from './generationCanvas/runner/projectAssetHealthCheck'
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
@@ -161,6 +162,7 @@ export default function NomiStudioApp(): JSX.Element {
   const { hasTextModel, refresh: refreshModelStatus } = useHasTextModel()
   const hydratingProjectRef = React.useRef(false)
   const hydrationSequenceRef = React.useRef(0)
+  const openingProjectIdRef = React.useRef<string | null>(null)
   const activeProjectIdRef = React.useRef<string | null>(null)
   const initialHydrationAttemptedRef = React.useRef(false)
   const projectPersistenceModuleRef = React.useRef<ProjectPersistenceModule | null>(null)
@@ -180,7 +182,7 @@ export default function NomiStudioApp(): JSX.Element {
     browserOpenedRef.current = browserOpened
   }, [browserOpened])
 
-  useProjectWindowLifecycle()
+  useProjectWindowLifecycle(activeProject?.id)
 
   // 素材面收敛一次性迁移（幂等）：旧素材盒 localStorage 提示词卡并入主提示词库；同步迁移 0.24 遥测本地标记。
   React.useEffect(() => {
@@ -237,8 +239,6 @@ export default function NomiStudioApp(): JSX.Element {
   React.useEffect(() => initReviewEventBridge(), [])
   React.useEffect(() => initComfyuiProgressBridge(), [])
   React.useEffect(() => initResultMediaBackfillBridge(), [])
-  // 自动引用（画布侧）：节点出图 → 提示词里写了它标题的未出图节点补 @ + 建参考边（owner = insertAutoMentions）。
-  React.useEffect(() => initCanvasAutoReferenceBridge(), [])
   React.useEffect(() => setCanvasEventProjectIdProvider(() => activeProjectIdRef.current ?? null), [])
   React.useEffect(() => registerCapabilityApplyHandler(), [])
   // B4 只读 Surface 端口复用同一 coordinator binding，不复制项目真相。
@@ -300,22 +300,20 @@ export default function NomiStudioApp(): JSX.Element {
 
   const hydrateProject = React.useCallback(
     async (projectId: string, options: { replaceUrl?: boolean } = {}) => {
-      // This call synchronously invokes Surface suspend. Its ACK is deliberately
-      // the first await: neither a lazy import nor readLocalProjectAsync may run
-      // while the outgoing project's main route is still executable.
       markProjectOpenStart()
-      const surfaceEpoch = projectSurface.beginHydration()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
+      openingProjectIdRef.current = projectId
       // The old/new Canvas must not accept user writes between disk hydration
       // and receipt recovery. React unmounts the studio before the first await;
       // it is exposed again only after lane open + pending compensation finish.
       setView('library')
       setFeedback(null)
+      let opening: ProjectHydrationEpoch | null = null
       try {
-        await surfaceEpoch.waitUntilSuspended()
+        const surfaceEpoch = opening = await suspendProjectSession(projectSurface,
+          () => hydrationSequence === hydrationSequenceRef.current, projectPersistenceUnbindRef.current)
         surfaceEpoch.assertCurrent()
-        if (laneClient.context()) await laneClient.close()
         abandonPendingCanvasWrite()
         clearCommittedProposal()
         const { module, service } = await ensureProjectPersistenceService()
@@ -345,12 +343,10 @@ export default function NomiStudioApp(): JSX.Element {
           // The lane projection is the sole conversation display source.
         }
         surfaceEpoch.assertCurrent()
+        markLibraryUsed('project', hydrated.id)
         setView('studio')
         markProjectOpenMoment('studio-visible')
         navigate(buildStudioUrl(hydrated.id), { replace: options.replaceUrl ?? false })
-        // Only start background repairs after main has acknowledged the exact
-        // committed Surface; the guard prevents any late write after a switch.
-        void runProjectAssetHealthCheck(hydrated.id, surfaceEpoch).catch((error) => logRendererWarn('project-asset-health-check-failed', { projectId: hydrated.id }, error))
         module.consumeCategoryMigrationDiagnostic(surfaceEpoch)
         // 旧版（0.23.1 及更早）画布里的分镜表节点这次被收掉了：只说一句（镜头都还在、在哪看写在文案里），不放按钮：切换只有顶栏那一个图标。
         const retiredTables = module.consumeRetiredStoryboardTableCount(surfaceEpoch)
@@ -371,7 +367,11 @@ export default function NomiStudioApp(): JSX.Element {
           ? laneFailureText(error, t) : projectOperationFailureText('restore', error, t))
         return false
       } finally {
-        if (hydrationSequenceRef.current === hydrationSequence) hydratingProjectRef.current = false
+        if (hydrationSequenceRef.current === hydrationSequence) {
+          hydratingProjectRef.current = false
+          openingProjectIdRef.current = null
+        }
+        await opening?.releaseUnlessCommitted().catch((error: unknown) => logRendererWarn('project-opening-release-failed', undefined, error))
       }
       return true
     },
@@ -380,6 +380,7 @@ export default function NomiStudioApp(): JSX.Element {
 
   const openProject = React.useCallback(
     (projectId: string) => {
+      if (openingProjectIdRef.current === projectId) return
       // 常规打开默认落「生成」画布。显式设，避免继承上一个示例残留的 creation
       // （WorkbenchShell 挂载在 URL 无 step 时会沿用 store 当前模式）。
       useWorkbenchStore.getState().setWorkspaceMode('generation')
@@ -495,10 +496,7 @@ export default function NomiStudioApp(): JSX.Element {
         platform: getDesktopBridge()?.platform,
         confirm: confirmDialog,
         isActive: (projectId) => activeProjectIdRef.current === projectId,
-        releaseActive: async () => {
-          await projectSurface.releaseCurrent()
-          if (laneClient.context()) await laneClient.close()
-        },
+        releaseActive: () => releaseProjectSession(projectSurface),
         leaveToLibrary: () => {
           activeProjectIdRef.current = null
           setActiveProject(null)
@@ -612,17 +610,14 @@ export default function NomiStudioApp(): JSX.Element {
   const leaveProject = React.useCallback(async () => {
     const unbindPersistence = projectPersistenceUnbindRef.current
     try {
-      const { persistActiveWorkbenchProjectNow } = await import('./project/workbenchProjectSession')
-      await persistActiveWorkbenchProjectNow()
-      await unbindPersistence?.()
+      await saveBeforeProjectExit(unbindPersistence)
     } catch (error: unknown) {
       setActiveProject((project) => project ? { ...project } : project)
       throw error
     }
     if (projectPersistenceUnbindRef.current === unbindPersistence) projectPersistenceUnbindRef.current = null
     try {
-      await projectSurface.releaseCurrent()
-      if (laneClient.context()) await laneClient.close()
+      await releaseProjectSession(projectSurface)
     } catch (error: unknown) {
       logRendererError('project-release-failed', error)
       return
@@ -712,7 +707,7 @@ export default function NomiStudioApp(): JSX.Element {
             <React.Suspense fallback={<GenerationCanvasLoading />}>
               {/* relative 包一层:S2b 计划 overlay 与画布同坐标系,且不喂巨壳 */}
               <div className={cn('relative w-full h-full')}>
-                <GenerationCanvas />
+                <TextModelAvailability value={hasTextModel}><GenerationCanvas /></TextModelAvailability>
                 {/* P4 S5 画布落地 host（跟着画布常驻）：poll 活跃多镜 Run 喂占位三态 + 进度通知 + 删节点上报 detach。 */}
                 <ProductionCanvasLandingHost projectId={activeProject?.id ?? null} />
                 {/* 拆解面板宿主：为占着右槽的源视频渲染就近停靠面板（互斥共占，收起态状态留槽不丢）。 */}

@@ -6,9 +6,10 @@ import { WorkbenchIconButton } from '../../../design/actions'
 import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { cn } from '../../../utils/cn'
 import { resolveActiveClipsAtFrame } from '../../timeline/timelineMath'
+import { usePlayableTimeline } from '../../timeline/timelinePlaybackUrl'
 import type { TimelineState } from '../../timeline/timelineTypes'
 import { usePreviewVideoPlayheadSync } from '../../preview/usePreviewVideoPlayheadSync'
-import { formatClipNodeDuration } from './clipNodeVisual'
+import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 
 type ClipNodePreviewProps = {
   timeline: TimelineState
@@ -22,7 +23,7 @@ type ClipNodePreviewProps = {
 }
 
 export default function ClipNodePreview({
-  timeline,
+  timeline: source,
   playheadFrame,
   playing,
   seekEpoch = 0,
@@ -32,6 +33,7 @@ export default function ClipNodePreview({
   className,
 }: ClipNodePreviewProps): JSX.Element {
   const { t } = useTranslation()
+  const timeline = usePlayableTimeline(source)
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const [muted, setMuted] = React.useState(true)
   const fps = Math.max(1, timeline.fps || 30)
@@ -43,7 +45,7 @@ export default function ClipNodePreview({
 
   usePreviewVideoPlayheadSync(videoRef, {
     videoClip,
-    videoUrl: rawVideoUrl,
+    videoUrl: heal.playbackUrl,
     playheadFrame,
     fps,
     playing,
@@ -62,6 +64,7 @@ export default function ClipNodePreview({
 
   const togglePlaying = (): void => {
     if (durationFrame <= 0) return
+    if (!playing) heal.playAgain()
     if (!playing && playheadFrame >= durationFrame) onPlayheadChange(0)
     onPlayingChange(!playing)
   }
@@ -118,8 +121,8 @@ export default function ClipNodePreview({
           className="shrink-0 bg-nomi-bg text-nomi-ink hover:bg-nomi-accent-soft hover:text-nomi-accent"
           onClick={() => setMuted((value) => !value)}
         />
-        <span className="w-[88px] shrink-0 text-center font-mono text-micro text-nomi-ink-60">
-          {formatClipNodeDuration(playheadFrame, fps)} / {formatClipNodeDuration(durationFrame, fps)}
+        <span className="w-[124px] shrink-0 text-center font-mono text-micro text-nomi-ink-60">
+          {timelineTimecodePrecise(playheadFrame, fps)} / {timelineTimecodePrecise(durationFrame, fps)}
         </span>
         <input
           type="range"

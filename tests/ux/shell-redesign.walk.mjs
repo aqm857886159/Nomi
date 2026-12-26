@@ -102,7 +102,6 @@ async function launch(label, projectsDir, root) {
     name: `shell-redesign-${label}-${tail}`,
     tempRoot: root,
     projectsDir,
-    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
     timeout: 300000,
     settleMs: 1200,
     viewportSize: { width, height },
@@ -645,13 +644,13 @@ try {
     const panel = win.locator('.workbench-generation__timeline .workbench-timeline').first()
     await expect(panel, '#44 窄条展开后没有时间轴面板').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const toolbar = panel.locator('[data-timeline-toolbar-row]')
-    const labels = await toolbar.locator('button').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label') || ''))
-    for (const want of [/在播放头处分割/, /创建副本/, /^删除$/, /AI 拼片/, /撤销时间轴编辑/, /重做时间轴编辑/, /吸附/, /缩小时间轴/, /重置缩放/, /放大时间轴/]) {
-      expect(labels.some((label) => want.test(label)), `#44 时间轴工具条缺「${want.source}」（实际：${labels.join(' / ')}）`).toBe(true)
+    const tools = await panel.locator('[data-toolbar-item]').evaluateAll((nodes) => nodes.map((node) => node.dataset.toolbarItem))
+    for (const want of ['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more']) {
+      expect(tools, `#44 时间轴工具条缺「${want}」`).toContain(want)
     }
     const clip = panel.locator('[data-testid="timeline-clip"]').first()
     await clickOrFail(clip, '#44 选中片段')
-    await expect(toolbar.locator('button[aria-label="在播放头处分割"]'), '#44 选中片段后分割仍不可用').toBeEnabled({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(toolbar.locator('[data-toolbar-item="delete"]'), '#44 选中片段后删除仍不可用').toBeEnabled({ timeout: DEFAULT_TIMEOUT_MS })
     await clip.click({ button: 'right' })
     const contextMenu = win.locator('[data-testid="timeline-context-menu"]')
     await expect(contextMenu, '#45 片段右键菜单没出来').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -671,7 +670,7 @@ try {
     await win.keyboard.up('Shift')
     const after = await playhead.evaluate((node) => Math.round(node.getBoundingClientRect().left))
     expect(Math.abs(after - before), `#45 拖标尺播放头没动（before=${before} after=${after} ruler=${JSON.stringify(ruler)}）`).toBeGreaterThan(40)
-    parity.timeline = { toolbar: labels.length, contextItems, playheadMoved: after - before }
+    parity.timeline = { toolbar: tools.length, contextItems, playheadMoved: after - before }
     await clickOrFail(panel.locator('[data-timeline-collapse]').first(), '#44 收起时间轴')
 
     // #11 抽屉右缘拖宽：六个抽屉都能拖，关掉再开宽度还在。
@@ -970,7 +969,10 @@ try {
     await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute') }), '#33 解除静音')
     await clickOrFail(bar.getByRole('button', { name: '全屏' }), '#33 全屏')
     await expect.poll(() => win.evaluate(() => Boolean(document.fullscreenElement)), { message: '#33 全屏没进去', timeout: stationTimeout() }).toBe(true)
-    await win.evaluate(() => document.exitFullscreen?.())
+    expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((one) => one.isFullScreen())), '#33 走查占走了整块屏幕（_quietWalk.cjs 该拦住）').toBe(false)
+    // 不等 exitFullscreen 的承诺（它可能永远不回来），按「退没退出来」判，到点就红。
+    await expect.poll(() => win.evaluate(() => { if (document.fullscreenElement) void document.exitFullscreen(); return Boolean(document.fullscreenElement) }), { message: '#33 全屏退不出来', timeout: stationTimeout() }).toBe(false)
+    await expect(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.fullscreen'), exact: true }), '#33 退出全屏后按钮没翻回来').toBeVisible({ timeout: stationTimeout() })
     parity2.player = { timeBeforeStep: t0, timeAfterStep: await timeText() }
 
     // #34 文字层：加一条字幕、在画面上拖动、双击改字。

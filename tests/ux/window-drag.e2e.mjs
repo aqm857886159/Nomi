@@ -10,12 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { newProjectEntry } from './_shell.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 // 平台守卫：titleBarOverlay 只在 Windows 生效（mac 是 hiddenInset 红绿灯，Linux 保留原生框）。
 // 非 Windows 机器干净跳过（exit 0），不误报红。
 if (process.platform !== "win32") {
   console.log("[window-drag] 跳过：非 Windows 平台用原生窗口 chrome，无自绘标题栏可测。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");

@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import type { ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 import { isAnchorCheckpointGate } from '../productionRun/anchorCheckpoint'
@@ -34,26 +35,20 @@ export async function elicitCreativeGateDecision(
   const title = typeof gate.title === 'string' && gate.title.trim() ? gate.title.trim() : gateId
   const summary = typeof gate.summary === 'string' ? gate.summary.trim() : ''
   const choiceText = typeof choice?.title === 'string' ? choice.title.trim() : choiceKey
-  const isEnglish = locale() === 'en'
-  const decisionText = approved ? (isEnglish ? 'Approve and continue' : '批准并继续') : (isEnglish ? 'Reject and stop here' : '否决并停在这里')
-  const details = [title, choiceText ? `${isEnglish ? 'Choice' : '选择'}: ${choiceText}` : '', summary].filter(Boolean).join('\n')
+  const language = locale()
+  const decisionText = approved ? desktopT('creative.approve', {}, language) : desktopT('creative.reject', {}, language)
+  const details = [title, choiceText ? `${desktopT('creative.choice', {}, language)}: ${choiceText}` : '', summary].filter(Boolean).join('\n')
   return elicitBooleanConfirm({
     message: `${decisionText}?\n${details}`,
     title: isCheckpoint
-      ? (isEnglish ? 'Confirm you reviewed the stills — start the shots' : '确认定妆照已过目、可以开拍')
+      ? desktopT('creative.checkpointTitle', {}, language)
       : isFreeze
-        ? (isEnglish ? 'Confirm you have reviewed and frozen these cards' : '确认这些卡已过目并冻结')
-        : (isEnglish ? 'Confirm this creative decision' : '确认这次创意决定'),
+        ? desktopT('creative.freezeTitle', {}, language)
+        : desktopT('creative.title', {}, language),
     description: isCheckpoint
-      ? (isEnglish
-          ? 'Approve = the look is right; the remaining shots generate within the budget you already confirmed (no new authorization). Reject = stay at the checkpoint; the stills are kept and can be regenerated. Review the stills in Nomi (or have the assistant show them) first.'
-          : '批准 = 认可这批定妆照，剩余镜头在你确认卡上已批的预算内继续生成（不新增授权）；否决 = 停在检查点，定妆照保留、可重出形象后再来。请先在 Nomi 画布过目定妆照，或让助手展示给你看。')
+      ? desktopT('creative.checkpointDetail', {}, language)
       : isFreeze
-        ? (isEnglish
-            ? 'Freezing locks these character/scene cards as the identity baseline for every shot. Review them in Nomi first. Spending and export approvals still happen in Nomi.'
-            : '冻结会把这些角色/场景卡锁成每个镜头的身份基准，请先在 Nomi 里过目。支出与导出仍必须在 Nomi 中确认。')
-        : (isEnglish
-            ? 'Only this reversible creative gate will be decided. Spending and export approvals remain in Nomi.'
-            : '只会决定这道可逆创意门；支出与导出仍必须在 Nomi 中确认。'),
+        ? desktopT('creative.freezeDetail', {}, language)
+        : desktopT('creative.detail', {}, language),
   }, signal)
 }

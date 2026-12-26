@@ -111,9 +111,9 @@ async function sample(scenario: Scenario, tier: Tier, liveModel: NomiModelConfig
     const lane = await openLane({
       projectDir, model, tools, fetch: meteredFetch, limits: { maxModelRequests: requestLimit },
       approval: {
-        hasUserInterface: false, policy: () => ({ mode: 'direct' }),
+        hasUserInterface: false, spendPolicy: () => ({ mode: 'direct' }),
         // The only effect here is appending to executed. Real export and question handlers
-        // require a UI even in direct mode and must never be bound to this probe.
+        // require a UI and must never be bound to this probe.
         resolveSubject: ({ toolName }) => targets.has(toolName) ? {
           subject: { toolName, capabilityId: 'probe:' + toolName, effect: 'reversible_write',
             effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },
@@ -124,10 +124,9 @@ async function sample(scenario: Scenario, tier: Tier, liveModel: NomiModelConfig
     try {
       await lane.execute({ kind: 'prompt', text: '请调用 ' + scenario.id + '，参数为 ' + JSON.stringify(scenario.args) });
       const projection = lane.projection();
-      const calls = projection.parts.filter(p => p.kind === 'tool-call');
-      const results = projection.parts.filter(p => p.kind === 'tool-result');
-      result.toolWriteCorrect = calls.length === 1 && calls[0].toolName === scenario.id
-        && results.length === 1 && results[0].toolCallId === calls[0].toolCallId && !results[0].isError
+      const calls = projection.parts.filter(p => p.kind === 'tool');
+      result.toolWriteCorrect = calls.length === 1 && (calls[0].toolCall.name ?? calls[0].toolCall.title) === scenario.id
+        && calls[0].toolCall.status === 'completed'
         && isDeepStrictEqual(executed, [{ name: scenario.id, args: scenario.args }]);
       result.turnSucceeded = result.toolWriteCorrect && result.replayed && result.requestCount >= 2
         && attempts === result.statuses.length && result.statuses.every(status => status === 200)

@@ -36,13 +36,13 @@ const catalog: { vendors: Array<{ key: string; enabled: boolean; authType: strin
   ],
   models: [
     { vendorKey: 'moonshot', modelKey: 'kimi-k2', kind: 'text', enabled: true },
-    { vendorKey: 'kie', modelKey: 'suno-v5.5', kind: 'audio', enabled: true },
+    { vendorKey: 'kie', modelKey: 'suno-v6', kind: 'audio', enabled: true },
     { vendorKey: 'apimart', modelKey: 'nomi-audio', kind: 'audio', enabled: true },
     { vendorKey: 'elevenlabs', modelKey: 'scribe_v2', kind: 'audio', enabled: true },
     { vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', kind: 'audio', enabled: true },
   ],
   mappings: [
-    { vendorKey: 'kie', modelKey: 'suno-v5.5', taskKind: 'text_to_audio', enabled: true },
+    { vendorKey: 'kie', modelKey: 'suno-v6', taskKind: 'text_to_audio', enabled: true },
     { vendorKey: 'apimart', modelKey: 'nomi-audio', taskKind: 'text_to_audio', enabled: true },
     { vendorKey: 'apimart', modelKey: 'nomi-audio', taskKind: 'transcribe', enabled: true },
     { vendorKey: 'elevenlabs', modelKey: 'scribe_v2', taskKind: 'transcribe', enabled: true },
@@ -111,8 +111,8 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
 
   it('点名一个不是转写模型的 → requested-unavailable 带原因，不悄悄换别家', async () => {
     const { resolveTranscribeLeg } = await import('./deconstructVideo')
-    const leg = resolveTranscribeLeg({ vendorKey: 'kie', modelKey: 'suno-v5.5' })
-    expect(leg).toMatchObject({ ok: false, reason: 'requested-unavailable', requested: { vendorKey: 'kie', modelKey: 'suno-v5.5' } })
+    const leg = resolveTranscribeLeg({ vendorKey: 'kie', modelKey: 'suno-v6' })
+    expect(leg).toMatchObject({ ok: false, reason: 'requested-unavailable', requested: { vendorKey: 'kie', modelKey: 'suno-v6' } })
     expect(leg.ok ? '' : 'detail' in leg ? leg.detail : '').toMatch(/does not serve transcribe/)
   })
 
@@ -174,7 +174,7 @@ describe('转写腿点名不可用：与读图腿同一条规矩（编排本体�
   }
 
   it.each([
-    ['不是转写模型（只出音乐）', { vendorKey: 'kie', modelKey: 'suno-v5.5' }, /does not serve transcribe/],
+    ['不是转写模型（只出音乐）', { vendorKey: 'kie', modelKey: 'suno-v6' }, /does not serve transcribe/],
     ['没配钥匙的 Scribe', { vendorKey: 'elevenlabs', modelKey: 'scribe_v2' }, /API key missing: elevenlabs/],
     ['目录里不存在', { vendorKey: 'apimart', modelKey: 'no-such-stt' }, /no-such-stt/],
   ])('%s → 整次拒绝：零报价、零付费调用、原因带模型名', async (_label, transcribe, detail) => {

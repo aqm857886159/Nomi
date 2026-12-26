@@ -53,7 +53,7 @@ export function mustConfirm(input: { toolNames?: readonly string[]; hasUserInter
   const toolNames = new Set(input.toolNames ?? ['write_script']);
   return {
     hasUserInterface: input.hasUserInterface ?? true,
-    policy: () => ({ mode: 'request' }),
+    spendPolicy: () => ({ mode: 'request' }),
     resolveSubject: (request) => toolNames.has(request.toolName) ? {
       subject: {
         toolName: request.toolName, capabilityId: `fixture-must-confirm:${request.toolName}`,
@@ -65,7 +65,7 @@ export function mustConfirm(input: { toolNames?: readonly string[]; hasUserInter
   };
 }
 
-/** 一个最小但**真**的文稿端口：写进去的东西读得回来，revision 会涨。 */
+/** 一个最小但**真**的文稿端口：写进去的东西读得回来，revision 会涨；有选区时，写完光标停在新写的字后面（和编辑器一样）。 */
 export function createDocumentPort(initial = 'The opening scene.', selection?: { from: number; to: number }) {
   let text = initial;
   let revision = 0;
@@ -75,15 +75,13 @@ export function createDocumentPort(initial = 'The opening scene.', selection?: {
       text: scope === 'full' ? text : selection ? text.slice(selection.from, selection.to) : '',
     }),
     write: async (intent: DocumentWriteInput): Promise<DocumentWriteResult> => {
-      const { input, anchor } = bindDocumentWrite(
-        intent,
-        selection ? { kind: 'range', ...selection, selectedTextHash: `hash-${revision}` } : null,
-      );
-      if (input.operation === 'append') text = `${text}${input.content}`;
-      else if (input.operation === 'insert') text = `${input.content}${text}`;
-      else if (anchor.kind === 'range') text = text.slice(0, anchor.from) + input.content + text.slice(anchor.to);
-      else text = input.content;
-      selection = undefined;
+      const { input } = bindDocumentWrite(intent, !selection ? null : selection.from < selection.to
+        ? { kind: 'range', ...selection, selectedTextHash: `hash-${revision}` }
+        : { kind: 'cursor', position: selection.from, beforeHash: `before-${revision}`, afterHash: `after-${revision}` });
+      const whole = { from: input.operation === 'append' ? text.length : 0, to: text.length };
+      const { from, to } = input.operation === 'append' || !selection ? whole : selection;
+      text = text.slice(0, from) + input.content + text.slice(to);
+      if (selection) selection = { from: from + input.content.length, to: from + input.content.length };
       revision += 1;
       return { applied: true, revision, contentHash: `hash-${revision}` };
     },

@@ -37,6 +37,20 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'output-unreadable': false,
   'submission-unknown': true,
   'output-retrieval-failed': false,
+  // 发送前守卫：请求还没发出去，每一道守卫自己说得出为什么（2026-12-23）。
+  'api-key-missing': true,
+  'model-not-published': true,
+  'reference-limit-exceeded': true,
+  'reference-unsendable': true,
+  'custom-script-failed': true,
+  'custom-script-stalled-local': true,
+  // 回话已经到手、重放脚本停不下来：请求早发出去了。
+  'custom-script-stalled': false,
+  'model-disabled': true,
+  'request-header-invalid': true,
+  'network-not-ready': true,
+  'connector-invalid': true,
+  'reference-missing': true,
   'local-processing': false,
   'retrieval-query': false,
   'retrieval-parse': false,
@@ -45,14 +59,55 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'retrieval-unavailable': false,
 }
 
+/** 发送前守卫给出的原因：花钱卡按这张表认「为什么没发出去」，和节点卡读同一个码。 */
+export const PRE_SEND_REASON_CODES: ReadonlySet<string> = new Set<NomiErrorCode>([
+  'api-key-missing', 'model-not-published', 'model-disabled', 'reference-limit-exceeded', 'reference-unsendable',
+  'reference-missing', 'custom-script-failed', 'custom-script-stalled-local', 'request-header-invalid', 'network-not-ready', 'connector-invalid', 'asset-invalid', 'asset-upload-failed', 'asset-too-large',
+])
+
 const MARKER_PREFIX = 'NOMI_ERR::'
 const MARKER_SUFFIX = '::'
 // 码只用 [a-z-]，标记形如 `NOMI_ERR::asset-too-large:: <人话>`；正则据此从任意位置抠出码。
-const MARKER_RE = /NOMI_ERR::([a-z-]+)::/
+const MARKER_RE = /NOMI_ERR::([a-z-]+)(?:\?([^:\s]*))?::/
 
 /** throw 端：给人话消息前缀一段稳定码标记。返回的字符串照旧可读（标记在最前，人话紧随）。 */
-export function tagNomiError(code: NomiErrorCode, humanMessage: string): string {
-  return `${MARKER_PREFIX}${code}${MARKER_SUFFIX} ${humanMessage}`
+export function tagNomiError(code: NomiErrorCode, humanMessage: string, params?: Readonly<Record<string, string>>): string {
+  // 插值跟着码走在同一段标记里（编码后不含冒号和空白），于是 IPC、任务账、节点存盘带的都是同一份。
+  const suffix = params ? `?${encodeURIComponent(JSON.stringify(params))}` : ''
+  return `${MARKER_PREFIX}${code}${suffix}${MARKER_SUFFIX} ${humanMessage}`
+}
+
+/**
+ * 把一段文本按同一个改写过一遍，标记里编码着的插值先解开再改写（抹除核用：编码后的路径 / 链接 / 密钥按形状认不出来）。
+ * 插值没被改就原字节不动；读不出（被长度上限截断）整段换成 `unreadable`。
+ */
+export function mapNomiErrorText(text: string, map: (plain: string) => string, unreadable: string): string {
+  const params = (encoded: string): string => {
+    try {
+      let changed = false
+      const next = Object.entries(JSON.parse(decodeURIComponent(encoded)) as Record<string, unknown>).map(([key, value]) => {
+        const mapped = typeof value === 'string' ? map(value) : value
+        changed ||= mapped !== value
+        return [key, mapped]
+      })
+      return changed ? encodeURIComponent(JSON.stringify(Object.fromEntries(next))) : encoded
+    } catch {
+      return unreadable
+    }
+  }
+  // 奇数段是捕获到的插值。
+  return text.split(/(?<=NOMI_ERR::[a-z-]+\?)([^:\s"\\]+)/).map((part, index) => (index % 2 ? params(part) : map(part))).join('')
+}
+
+/** 标记里带的插值；没有 / 读不出 = 空。 */
+export function nomiErrorParams(message: string): Record<string, string> {
+  const encoded = MARKER_RE.exec(String(message || ''))?.[2]
+  if (!encoded) return {}
+  try {
+    return JSON.parse(decodeURIComponent(encoded)) as Record<string, string>
+  } catch {
+    return {}
+  }
 }
 
 /** 「这一次问不了」那一句（查询方抛、账本存都用它）：固定英文，不带任何外部原文。给人看的话在词表里，按码选。 */
@@ -107,3 +162,9 @@ export function stripNomiErrorCode(message: string): string {
 export function isRetrievalStageCode(code: NomiErrorCode | null): code is Extract<NomiErrorCode, `retrieval-${string}`> {
   return code !== null && code.startsWith('retrieval-')
 }
+
+/** 停止试跑的提示（渲染层）和取回时脚本停不下来的卡（主进程）说的是同一句话。 */
+export const MAY_STILL_BE_BILLED = {
+  "zh-CN": "请求如果已经发出，服务商可能照常计费。",
+  en: "If the request was already sent, the provider may still charge for it.",
+} as const

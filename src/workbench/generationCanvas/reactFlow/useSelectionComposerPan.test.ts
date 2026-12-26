@@ -4,6 +4,7 @@ import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
+import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
@@ -147,7 +148,8 @@ function renderFit(props: Parameters<typeof useCanvasEditingFit>[0]) {
   return fitView
 }
 
-function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLeft?: number) {
+function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLeft?: number,
+  groupBoxes: Parameters<typeof useCanvasEditingFit>[0]['groupBoxes'] = []) {
   viewportMockState.useRealHelpers = true
   vi.stubGlobal('CSS', { escape: (value: string) => value })
   const dock = {
@@ -172,11 +174,13 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     querySelectorAll: () => [],
   } as unknown as HTMLDivElement
   useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds })
+  const rememberManualViewport = vi.fn()
   const fitView = renderFit({
+    rememberManualViewport,
     hostRef: { current: host },
     nodes,
     nodeById: new Map(nodes.map(node => [node.id, node])),
-    groupBoxes: [],
+    groupBoxes,
     activeCategoryId: 'shots',
     hasRememberedViewport: true,
     ready: true,
@@ -188,7 +192,7 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     animateViewportTo: vi.fn(),
     cancelViewportAnimation: vi.fn(),
   })
-  return { fitView, host }
+  return { fitView, host, rememberManualViewport }
 }
 
 const largeBounds = { x: 80, y: 80, width: 3800, height: 2600 }
@@ -199,9 +203,61 @@ const largeNodes = [
 
 /** 全览 = 在现量空地里按留白 0.12 框住内容（getViewportForBounds 算的是空地自己的坐标，再平移到空地所在处）。 */
 function overviewIn(view: ReturnType<typeof editingView>, bounds: typeof largeBounds) {
-  const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
+  const withLabels = { ...bounds, y: bounds.y - 34, height: bounds.height + 34 }
+  const inView = getViewportForBounds(withLabels, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
   return { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
 }
+
+it('records an instant manual fit but leaves opening fit ephemeral', () => {
+  const { fitView, rememberManualViewport } = setupFit([imageNode], [])
+  fitView(false, false)
+  expect(rememberManualViewport).toHaveBeenCalledExactlyOnceWith(flowMock.getViewport())
+  fitView(false, true)
+  expect(rememberManualViewport).toHaveBeenCalledOnce()
+})
+
+it('fits the outer label at the target zoom, independently of the starting zoom', () => {
+  const bounds = { x: 100, y: -80, width: 340, height: 1200 }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const { fitView, host } = setupFit([imageNode], [])
+  const view = editingView(host)
+  for (const zoom of [0.25, 2]) {
+    vi.spyOn(flowMock, 'getViewport').mockReturnValue({ x: 0, y: 0, zoom })
+    fitView()
+    const result = flowMock.setViewport.mock.lastCall![0] as Viewport
+    expect(result.zoom).toBeLessThan(1)
+    const topGap = result.y + (bounds.y - 34) * result.zoom - view.top
+    const bottomGap = view.top + view.height - result.y - (bounds.y + bounds.height) * result.zoom
+    expect(topGap).toBeGreaterThan(0)
+    expect(bottomGap).toBeGreaterThan(0)
+    expect(result).toEqual(overviewIn(view, bounds))
+  }
+})
+
+it('does not add another label above an existing group header', () => {
+  const group = { id: 'g', name: 'Header', createdAt: 1, updatedAt: 1, categoryId: 'shots', nodeIds: [imageNode.id] }
+  const frame = { x: 76, y: 28, width: 388, height: 436 }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue({ ...imageNode.position, ...imageNode.size })
+  const { fitView, host } = setupFit([imageNode], [], undefined, [{
+    group, left: frame.x, top: frame.y, width: frame.width, height: frame.height, memberCount: 1, empty: false,
+  }])
+  fitView()
+  const view = editingView(host)
+  const expected = getViewportForBounds(frame, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(expected, { duration: 0 })
+})
+
+it('focuses only the requested frame even with other nodes above it and a selected editor', () => {
+  const group = { id: 'g', name: 'Header', createdAt: 1, updatedAt: 1, categoryId: 'shots', nodeIds: ['bottom-right'] }
+  const frame = { group, left: 3516, top: 2268, width: 388, height: 436, memberCount: 1, empty: false }
+  const { fitView, host } = setupFit(largeNodes, ['top-left'], undefined, [frame])
+  const view = editingView(host)
+  const bounds = { x: frame.left, y: frame.top, width: frame.width, height: frame.height }
+  fitView(false, false, frame)
+  expect(fitEditingBounds).not.toHaveBeenCalled()
+  const expected = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(expected, { duration: 0 })
+})
 
 it('caps Fit View at 100% for a single unselected node in overview', () => {
   const bounds = { ...imageNode.position, ...imageNode.size }
@@ -330,4 +386,32 @@ it('suppresses auto-pan while a marquee selection box is mounted or pane pointer
     delete mutableHost.querySelector
     dispose()
   }
+})
+
+it('keeps pan and zoom unchanged when the toolbar adds and selects a card', () => {
+  const { tick, animate, callbacks, dispose } = setupSelection()
+  try {
+    const card = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual([card.id])
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+    expect(callbacks.size).toBe(0)
+  } finally { dispose() }
+})
+
+it.each(['batch', 'agent'] as const)('keeps a wired %s addition still even when connected before the first frame', (kind) => {
+  const { tick, animate, source, dispose } = setupSelection()
+  try {
+    const store = useGenerationCanvasStore.getState()
+    const input = { kind: 'image' as const, categoryId: 'shots' as const }
+    const target = kind === 'batch'
+      ? store.addNodes([input, input])[1]!
+      : withCanvasGestureContext({ source: 'agent', txnId: 'plan' }, () => store.addNode(input))
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual([target.id])
+    useGenerationCanvasStore.setState({ edges: [{ id: 'plan', source: source.id, target: target.id }] })
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+  } finally { dispose() }
 })

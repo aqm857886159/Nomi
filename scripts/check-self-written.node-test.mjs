@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 
 import {
   SELF_WRITTEN_FILE,
+  SELF_WRITTEN_LOC_FILE,
   dueForReview,
   evaluateReviewDeadlines,
   evaluateSelfWritten,
@@ -22,6 +23,15 @@ import {
   staticPrefixOf,
   validateRegistry,
 } from './self-written-lib.mjs'
+import {
+  APPROVAL_ENV,
+  ciApprovals,
+  evaluateSelfWrittenCapacityIncrease,
+  localApprovals,
+  parseLocBaseline,
+  selfWrittenLocApprovalSubject,
+} from './lib/coordApprovals.mjs'
+import { buildApproval } from './coord-approve.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
@@ -566,8 +576,8 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  const run = (extraEnv = {}) => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
-    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: '2026-12-12', ...extraEnv },
+  const run = (...flags) => spawnSync(process.execPath, [...flags, path.join(here, 'check-self-written.mjs')], {
+    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: '2026-12-12' },
   })
 
   write('electron/capabilityCore/legacyBridge.ts', 'export const a = 1\nexport const b = 2\nexport const c = 3\nexport const d = 4\nexport const e = 5\n')
@@ -580,14 +590,16 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   assert.match(blocked.stderr, /接官方 SDK 代理后整体删掉/)
 
   // fail-closed: git diff --numstat 失败时必须退出 1，不把“算不出来”当通过
-  const shimBin = path.join(root, '.test-bin')
-  fs.mkdirSync(shimBin, { recursive: true })
-  const realGit = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim()
-  const fakeGit = path.join(shimBin, 'git')
-  fs.writeFileSync(fakeGit, `#!/bin/sh\nfor arg in "$@"; do [ "$arg" = "--numstat" ] && exit 128; done\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
-  const failClosed = run({ PATH: `${shimBin}:${process.env.PATH}` })
+  // 只在这个子进程让真实 Git 拒绝 numstat，前置的 name-only、show 等照常执行。
+  write('fail-numstat.cjs', `
+    const cp = require('node:child_process'), exec = cp.execFileSync
+    cp.execFileSync = (cmd, args, ...rest) => exec(cmd, cmd === 'git' && args[0] === 'diff' && args.includes('--numstat')
+      ? ['diff', '--invalid-numstat-fixture'] : args, ...rest)
+    require('node:module').syncBuiltinESMExports()
+  `)
+  const failClosed = run('--require', path.join(root, 'fail-numstat.cjs'))
   assert.equal(failClosed.status, 1)
-  assert.match(failClosed.stderr, /fail-closed/)
+  assert.match(failClosed.stderr, /git diff --numstat 失败，fail-closed.*invalid-numstat-fixture/)
 
   // 同 PR 更新 revisitWhen 后放行
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...entry, revisitWhen: '下周按 PR#999 彻底删除' }] })))
@@ -602,4 +614,197 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   const shrunk = run()
   assert.equal(shrunk.status, 0, shrunk.stderr)
   assert.doesNotMatch(shrunk.stderr, /to-replace 增厚阻断/)
+})
+
+const LEDGER_ENTRY = (overrides = {}) => ({
+  id: 'new-generic-cap',
+  capability: '新通用能力台账测试',
+  lines: 2,
+  alternativesChecked: [{ name: 'existing-lib', source: 'https://example.com/lib' }],
+  whyNotIntegrated: '领域约束：需保留画布配对 id',
+  ...overrides,
+})
+
+test('maxLoc 台账与协调确认判据（单测）：覆盖全部 5 种核心情形及防篡改/只许追加', () => {
+  const baseBaseline = parseLocBaseline({ maxLoc: 10, increases: [] })
+  const makeApprovals = (records, pr = 42) => localApprovals({
+    pr,
+    env: { [APPROVAL_ENV]: 'approvals.jsonl' },
+    readFile: () => records.map((r) => JSON.stringify(r)).join('\n'),
+  })
+
+  // 1. 无台账抬高 maxLoc → RED
+  const noLedger = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: parseLocBaseline({ maxLoc: 12, increases: [] }),
+    baseLoc: 10,
+    headLoc: 12,
+    approvals: makeApprovals([]),
+  })
+  assert.equal(noLedger.ok, false)
+  assert.match(noLedger.lines.join('\n'), /只许往下调.*increases/)
+
+  // 2. 台账申报 lines > 实测增量（虚报余量）→ RED（即使有审批也不放行）
+  const paddedHead = parseLocBaseline({ maxLoc: 13, increases: [LEDGER_ENTRY({ lines: 3 })] })
+  const paddedSubject = selfWrittenLocApprovalSubject(baseBaseline, paddedHead)
+  const padded = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: paddedHead,
+    baseLoc: 10,
+    headLoc: 12,
+    approvals: makeApprovals([{ pr: 42, kind: 'self-written-loc-increase', name: SELF_WRITTEN_LOC_FILE, sha256: paddedSubject.fingerprint }]),
+  })
+  assert.equal(padded.ok, false)
+  assert.match(padded.lines.join('\n'), /申报新增 3 行.*超过实际测量增量 2 行.*禁止虚报余量/)
+
+  // 2b. maxLoc 增量 > 台账申报 lines（未覆盖部分）→ RED
+  const underCoveredHead = parseLocBaseline({ maxLoc: 13, increases: [LEDGER_ENTRY({ lines: 2 })] })
+  const underCovered = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: underCoveredHead,
+    baseLoc: 10,
+    headLoc: 13,
+    approvals: makeApprovals([]),
+  })
+  assert.equal(underCovered.ok, false)
+  assert.match(underCovered.lines.join('\n'), /上调 3 行.*超过 increases 台账申报的 2 行/)
+
+  // 3. 合法台账但缺协调确认记录 → RED（本机模式） / 警告放行（CI 模式）
+  const validHead = parseLocBaseline({ maxLoc: 12, increases: [LEDGER_ENTRY({ lines: 2 })] })
+  const noApproval = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: validHead,
+    baseLoc: 10,
+    headLoc: 12,
+    approvals: makeApprovals([]),
+  })
+  assert.equal(noApproval.ok, false)
+  assert.match(noApproval.lines.join('\n'), /缺少协调确认记录.*self-written-loc-increase/)
+  const ciPending = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: validHead,
+    baseLoc: 10,
+    headLoc: 12,
+    approvals: ciApprovals,
+  })
+  assert.equal(ciPending.ok, true)
+  assert.equal(ciPending.state, 'pending-approval')
+  assert.match(ciPending.lines.join('\n'), /待协调确认/)
+
+  // 4. 合法台账 + 匹配协调确认记录（lines <= actual）→ GREEN
+  const validSubject = selfWrittenLocApprovalSubject(baseBaseline, validHead)
+  const approved = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: validHead,
+    baseLoc: 10,
+    headLoc: 12,
+    approvals: makeApprovals([{ pr: 42, kind: 'self-written-loc-increase', name: SELF_WRITTEN_LOC_FILE, sha256: validSubject.fingerprint }]),
+  })
+  assert.equal(approved.ok, true)
+  assert.equal(approved.state, 'approved')
+  assert.match(approved.lines.join('\n'), /协调已确认/)
+
+  // 4b. 审批后改动台账内容 → 哈希不匹配 → RED
+  const tamperedHead = parseLocBaseline({ maxLoc: 12, increases: [LEDGER_ENTRY({ lines: 2, whyNotIntegrated: '改了理由' })] })
+  const tampered = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: tamperedHead,
+    baseLoc: 10,
+    headLoc: 12,
+    approvals: makeApprovals([{ pr: 42, kind: 'self-written-loc-increase', name: SELF_WRITTEN_LOC_FILE, sha256: validSubject.fingerprint }]),
+  })
+  assert.equal(tampered.ok, false)
+  assert.match(tampered.lines.join('\n'), /缺少协调确认记录/)
+
+  // 5. 下调 maxLoc（无台账、无协调确认）→ GREEN
+  const lowered = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline,
+    headBaseline: parseLocBaseline({ maxLoc: 8, increases: [] }),
+    baseLoc: 10,
+    headLoc: 8,
+    approvals: makeApprovals([]),
+  })
+  assert.equal(lowered.ok, true)
+  assert.equal(lowered.state, 'ok')
+
+  // 附加：历史台账只许追加，删除或改写 → RED
+  const withHistory = parseLocBaseline({ maxLoc: 12, increases: [LEDGER_ENTRY({ id: 'hist-1', lines: 2 })] })
+  const deleted = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline: withHistory,
+    headBaseline: parseLocBaseline({ maxLoc: 10, increases: [] }),
+  })
+  assert.equal(deleted.ok, false)
+  assert.match(deleted.lines.join('\n'), /删除了历史 increases 台账条目 hist-1/)
+  const mutated = evaluateSelfWrittenCapacityIncrease({
+    baseBaseline: withHistory,
+    headBaseline: parseLocBaseline({ maxLoc: 10, increases: [LEDGER_ENTRY({ id: 'hist-1', lines: 1 })] }),
+  })
+  assert.equal(mutated.ok, false)
+  assert.match(mutated.lines.join('\n'), /改写了历史 increases 台账条目 hist-1/)
+  assert.throws(() => parseLocBaseline({ maxLoc: 10, increases: [LEDGER_ENTRY({ lines: 0 })] }), /正整数/)
+  assert.throws(() => parseLocBaseline({ maxLoc: 10, increases: [LEDGER_ENTRY({ alternativesChecked: [{ name: 'lib', source: '口头说查过' }] })] }), /没有出处/)
+})
+
+test('端到端：check-self-written CLI + coord-approve --self-written-loc 覆盖全部 5 种情形', (t) => {
+  const { root, write } = fixture(t, 2)
+  const file = 'electron/agentLane/ledgerCapSample.ts'
+  write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...ENTRY, paths: [file] }] })))
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
+  write(file, 'export const a = 1\nexport const b = 2\n')
+  git(root, 'add', '-A')
+  git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  git(root, 'update-ref', 'refs/remotes/origin/main', base)
+  const approvalsFile = path.join(root, '.local-approvals.jsonl')
+  const run = (extraEnv = {}) => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
+    encoding: 'utf8',
+    env: { ...process.env, CI: '', [APPROVAL_ENV]: '', SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, ...extraEnv },
+  })
+  const gitAt = (args) => git(root, ...args)
+
+  // 1. 抬高 maxLoc 但无台账 → RED
+  write(file, 'export const a = 1\nexport const b = 2\nexport const c = 3\nexport const d = 4\n')
+  write(baseline, JSON.stringify({ maxLoc: 4, increases: [] }))
+  git(root, 'commit', '-qam', 'raise without ledger')
+  const r1 = run()
+  assert.equal(r1.status, 1)
+  assert.match(r1.stderr, /只许往下调.*increases/)
+
+  // 2. 有台账但虚报 lines > 实测增量 → RED（coord-approve 同样拒绝签发）
+  write(baseline, JSON.stringify({ maxLoc: 5, increases: [LEDGER_ENTRY({ lines: 3 })] }))
+  git(root, 'commit', '-qam', 'raise with padded ledger')
+  const r2 = run()
+  assert.equal(r2.status, 1)
+  assert.match(r2.stderr, /申报新增 3 行.*超过实际测量增量 2 行/)
+  assert.throws(
+    () => buildApproval({ argv: ['--pr', '99', '--self-written-loc', '--head', git(root, 'rev-parse', 'HEAD').trim()], git: gitAt, fetch: false }),
+    /超过实际测量增量 2 行/,
+  )
+
+  // 3. 合法台账（lines == actual == 2），无协调确认 → RED
+  write(baseline, JSON.stringify({ maxLoc: 4, increases: [LEDGER_ENTRY({ lines: 2 })] }))
+  git(root, 'commit', '-qam', 'raise with valid ledger')
+  const headSha = git(root, 'rev-parse', 'HEAD').trim()
+  const r3 = run()
+  assert.equal(r3.status, 1)
+  assert.match(r3.stderr, /缺少协调确认记录/)
+  // CI 读不到本机文件 → 打印待协调确认警告，不硬拦 CI
+  const r3Ci = run({ CI: 'true', [APPROVAL_ENV]: '' })
+  assert.equal(r3Ci.status, 0, r3Ci.stderr)
+  assert.match(r3Ci.stderr, /待协调确认/)
+
+  // 4. 协调签发匹配记录后 → GREEN
+  const record = buildApproval({ argv: ['--pr', '99', '--self-written-loc', '--head', headSha, '--note', 'approved'], git: gitAt, fetch: false })
+  assert.equal(record.kind, 'self-written-loc-increase')
+  fs.writeFileSync(approvalsFile, `${JSON.stringify(record)}\n`)
+  const r4 = run({ [APPROVAL_ENV]: approvalsFile, SELF_WRITTEN_PR: '99' })
+  assert.equal(r4.status, 0, r4.stderr)
+  assert.match(r4.stderr, /协调已确认/)
+
+  // 5. 下调 maxLoc（无台账、无审批）→ GREEN
+  write(file, 'export const a = 1\n')
+  write(baseline, JSON.stringify({ maxLoc: 1, increases: [] }))
+  git(root, 'commit', '-qam', 'lower maxLoc')
+  const r5 = run()
+  assert.equal(r5.status, 0, r5.stderr)
 })

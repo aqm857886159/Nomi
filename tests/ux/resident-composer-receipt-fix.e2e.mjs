@@ -13,8 +13,8 @@ import { parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, DOCUMENT, INTERVENTION_CONFIRM, INTERVENTION_CONFIRM_REJECT,
-  INTERVENTION_ESCALATE, INTERVENTION_REJECT, INTERVENTION_REJECT_REASON,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, DOCUMENT, INTERVENTION_CONFIRM,
+  INTERVENTION_ESCALATE, INTERVENTION_REJECT,
   clearComposerText, createRuntimeWalk, hasToolResult, openCanvas, readProject, recorded, sendCanvas, toolNames,
 } from './agent-runtime-walk-support.mjs'
 import { backToLibrary } from './_shell.mjs'
@@ -221,10 +221,18 @@ try {
       args: { nodeIds: [fixtureNodeId], reason: 'journey approval gate' },
     },
   })
+  const REJECT_NOTE = '这次先不删，保留镜头待复核。'
   const rejectedFollowup = walk.fixture.expectText({
     label: 'Agent receives the real denied gated-action result',
-    match: (body) => hasToolResult(body, 'resident-receipt-fix-rejected'),
+    match: (body) => hasToolResult(body, 'resident-receipt-fix-rejected')
+      && !flattenRequestText(body).includes(REJECT_NOTE),
     reply: { type: 'text', text: '已记录拒绝，本次没有删除画布内容。' },
+  })
+  const rejectedNoteFollowup = walk.fixture.expectText({
+    label: 'Agent receives the optional reject follow-up note',
+    match: (body) => hasToolResult(body, 'resident-receipt-fix-rejected')
+      && flattenRequestText(body).includes(REJECT_NOTE),
+    reply: { type: 'text', text: '已收到拒绝原因，保留镜头待复核。' },
   })
   await sendCanvas(win, '请提出一个需要拒绝的删除动作，不要自行删除。')
   const deletionWire = await recorded(rejectedRequest.received, 'the real gated-action proposal')
@@ -232,20 +240,30 @@ try {
   const rejectedApprovalCard = win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`).last()
   // 删节点是不可逆的：v4 把这件事写在槽的 data-kind 上（fail-closed 到 irreversible）。
   await expect(rejectedApprovalCard).toHaveAttribute('data-kind', 'approval-irreversible')
-  await proveProbe(rejectedApprovalCard, 'Resident Composer shows a real irreversible approval')
+  const rejectionProof = await proveProbe(rejectedApprovalCard, 'Resident Composer shows a real irreversible approval')
   // 授权范围只有「仅这一次」：不可逆的动作永远逐次问，所以「不再问 →」这颗钮不该存在
   // （旧 data-agent-approval-scope=session/always 两档在 v4 里连按钮都没有）。
   await expect(rejectedApprovalCard).toContainText('范围：仅这一次')
-  await expect(rejectedApprovalCard.locator(INTERVENTION_ESCALATE)).toHaveCount(0)
+  await expectAbsent(rejectedApprovalCard.locator(INTERVENTION_ESCALATE), {
+    provenBy: rejectionProof, message: '不可逆审批不提供扩大授权范围的入口',
+  })
   // 人工批准边界 = 槽底那两颗钮真的在（能确认、也能拒绝），不是一张只读卡。
   await expect(rejectedApprovalCard.locator(INTERVENTION_CONFIRM)).toBeVisible()
-  // v4 的拒绝是**两下**（渐进披露）：先「不要」摊开原因，填完再「确认不要」才回给宿主。
-  await clickOrFail(rejectedApprovalCard.locator(INTERVENTION_REJECT), '摊开拒绝原因')
-  await rejectedApprovalCard.locator(INTERVENTION_REJECT_REASON).fill('这次先不删，保留镜头待复核。')
-  await walk.snap('irreversible-approval-with-reason')
-  await clickOrFail(rejectedApprovalCard.locator(INTERVENTION_CONFIRM_REJECT), '用户拒绝 Resident 删除提案')
+  // #281 起非付费确认卡（V4Intervention）一击即拒，拒绝后出现可选追问条（V4RejectFollowUp）。
+  await clickOrFail(rejectedApprovalCard.locator(INTERVENTION_REJECT), '用户一击拒绝 Resident 删除提案')
   await recorded(rejectedFollowup.received, 'the denied gated-action result')
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(0)
+  await expectAbsent(approval, { provenBy: rejectionProof, message: '拒绝后审批卡消失' })
+  const followUpBox = win.locator(`${CREATION_PANEL} [data-v4-block="reject-follow-up"]`)
+  const followUpInput = followUpBox.locator('[data-v4-control="reject-follow-up"]')
+  await expect(followUpInput).toBeVisible()
+  const followUpProof = await proveProbe(followUpBox, '一击拒绝后出现追问条')
+  await followUpInput.fill(REJECT_NOTE)
+  await walk.snap('irreversible-approval-with-reason')
+  await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
+  await clickOrFail(followUpBox.locator('[data-v4-control="reject-follow-up-submit"]'), '提交拒绝追问说明')
+  await recorded(rejectedNoteFollowup.received, 'the reject follow-up note turn')
+  await expectAbsent(followUpBox, { provenBy: followUpProof, message: '提交追问后追问条消失' })
+  await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
   await walk.snap('irreversible-rejection-receipt')
   // The same persisted artifact remains visible through the real locale UI.
   await clickOrFail(win.getByRole('button', { name: '设置', exact: true }), '打开语言设置')
@@ -270,8 +288,11 @@ try {
   expect(laneResults.find(message => message.toolCallId === 'resident-receipt-fix-1')?.isError).toBe(false)
   const refusedResult = laneResults.find(message => message.toolCallId === 'resident-receipt-fix-rejected')
   expect(refusedResult?.isError).toBe(true)
-  expect(laneMessageText(refusedResult)).toContain('这次先不删')
-  walk.report.matrix.E = { status: 'passed', evidence: ['irreversible action -> real approval card -> refusal -> no project mutation'] }
+  expect(laneMessageText(refusedResult)).toContain('The user declined this action.')
+  await expect.poll(() => readLaneTranscripts(projectRoot).flatMap(laneMessages)
+    .some(message => message.role === 'nomi.input' && laneMessageText(message).includes(REJECT_NOTE)),
+  { message: '拒绝追问说明必须作为用户消息落在真实 lane JSONL', timeout: stationTimeout({ operations: 2 }) }).toBe(true)
+  walk.report.matrix.E = { status: 'passed', evidence: ['irreversible action -> real approval card -> one-click refusal + follow-up note -> no project mutation'] }
   await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '返回创作工作区')
 
   // Exercise visible tools on the real creation surface, before any coding unlock.
@@ -364,17 +385,20 @@ try {
   })
   await sendCanvas(win, abandonedIntent)
   await recorded(abandonedRequest.received, 'approval before project switch')
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(1)
+  await expect(approval).toHaveCount(1)
+  const pendingProof = await proveProbe(approval, '离开项目 A 前有待处理的审批')
   await backToLibrary(win, { label: '离开有待审批的项目 A' })
   const otherProject = await walk.newProject()
   expect(otherProject.projectId).not.toBe(projectId)
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(0)
+  await expect(win.locator(CREATION_PANEL)).toBeVisible()
+  await expectAbsent(approval, { provenBy: pendingProof, message: '项目 B 不继承项目 A 的审批' })
   expect((await readProject(win, otherProject.projectId)).payload.generationCanvas?.nodes ?? []).toHaveLength(0)
   await backToLibrary(win, { label: '离开项目 B' })
   await clickOrFail(win.locator(`[data-project-card="true"][data-project-id="${projectId}"]`), '返回项目 A')
   await openCanvas(win)
   await expect(fixtureNode).toBeVisible()
-  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)).toHaveCount(0)
+  await expect(win.locator(CREATION_PANEL)).toBeVisible()
+  await expectAbsent(approval, { provenBy: pendingProof, message: '返回项目 A 后不恢复已失效的审批' })
   expect((await readProject(win, projectId)).payload.generationCanvas.nodes.map(node => node.id)).toContain(fixtureNodeId)
   walk.report.projectSwitch = { status: 'passed', originalProjectId: projectId, otherProjectId: otherProject.projectId,
     evidence: ['pending approval -> leave A -> B stays empty -> return A without revived approval or deletion'] }

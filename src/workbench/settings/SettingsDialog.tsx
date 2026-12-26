@@ -3,11 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconPlugConnected, IconShieldCheck, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { confirmDialog, DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
-import {
-  getSettingsEscapeOwnership,
-  settingsEscapeTargetWasRemoved,
-  shouldYieldSettingsEscape,
-} from '../../design/overlayLayers'
+import { useSettingsEscape } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAutomationPolicyWrite } from './automationPolicyWrite'
 import { useNomiColorScheme } from '../../theme/colorScheme'
@@ -46,7 +42,7 @@ const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese',
 // 保留 6 个页签 ID 与全部深链兼容，理顺左栏顺序为：通用 / 模型 / AI 策略 / 自动化与权限 / 文件 / 关于；
 // 窗口尺寸永久锁定 800×600px（data-settings-frame="fixed"，Δheight === 0px），删除动态撑缩与 yOffset。
 export type SettingsTab = 'file' | 'models' | 'ai' | 'automation' | 'general' | 'about'
-export type SettingsInitialSection = 'automation' | 'ai-models' | 'tikhub-connector' | 'telemetry' | null
+export type SettingsInitialSection = 'automation' | 'ai-models' | 'model-box-subpage' | 'tikhub-connector' | 'telemetry' | null
 
 type TabEntry = { id: SettingsTab; icon: typeof IconFolder; labelKey: string }
 type TabGroup = { id: 'preferences' | 'connections' | 'application'; labelKey: string; tabs: TabEntry[] }
@@ -94,7 +90,8 @@ export function SettingsDialog({
 }): JSX.Element {
   const { t } = useTranslation()
   const { colorScheme, preference, setColorSchemePreference } = useNomiColorScheme()
-  const [tab, setTab] = React.useState<SettingsTab>(initialTab)
+  // 手动切页只打开页签首页，不能重放最初的整理页深链。
+  const [{ tab, section }, setPage] = React.useState({ tab: initialTab, section: initialSection })
   const [modelsMounted, setModelsMounted] = React.useState(initialTab === 'models')
   // 「去配置 KIE」这类请求：切到模型 tab 还不够，得让模型工作区直接落到那家的 Key 输入页。
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(initialModelPageRequest)
@@ -128,12 +125,14 @@ export function SettingsDialog({
     }
   }, [onClose, t])
 
-  const selectTab = React.useCallback((nextTab: SettingsTab): void => {
+  const selectTab = React.useCallback((nextTab: SettingsTab, nextSection: SettingsInitialSection = null): void => {
     if (nextTab === 'models') setModelsMounted(true)
-    setTab(nextTab)
+    setPage((current) => current.tab === nextTab && current.section === nextSection
+      ? current
+      : { tab: nextTab, section: nextSection })
   }, [])
 
-  React.useEffect(() => selectTab(initialTab), [initialTab, selectTab])
+  React.useEffect(() => selectTab(initialTab, initialSection), [initialTab, initialSection, selectTab])
 
   React.useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -151,12 +150,12 @@ export function SettingsDialog({
   // 深链：那一节可能还没挂出来（「模型」页懒加载），每帧试到焦点真的进了那一节为止（settingsSectionFocus）。
   // 等自动化策略读完再开始：那之前「自动化」那一节的控件全是禁用的，落不上。
   React.useEffect(() => {
-    if (!initialSection || !automationPolicyLoaded) return undefined
+    if (!section || !automationPolicyLoaded) return undefined
     return focusSettingsSectionWhenReady({
       dialog: () => dialogRef.current,
-      section: () => contentRef.current?.querySelector<HTMLElement>(`[data-settings-section="${initialSection}"]`) ?? null,
+      section: () => contentRef.current?.querySelector<HTMLElement>(`[data-settings-section="${section}"]`) ?? null,
     })
-  }, [automationPolicyLoaded, initialSection, tab])
+  }, [automationPolicyLoaded, section, tab])
 
   React.useEffect(() => {
     let active = true
@@ -178,61 +177,14 @@ export function SettingsDialog({
     }
   }, [])
 
-  // 目标控件先处理 Esc；document 冒泡仍早于画布的 window 快捷键，所以不会误触画布。
-  React.useEffect(() => {
-    const delegatedEscapes = new WeakSet<KeyboardEvent>()
-    const externalEscapes = new WeakSet<KeyboardEvent>()
-
-    const markDelegatedEscape = (event: KeyboardEvent): void => {
-      const dialog = dialogRef.current
-      if (event.key !== 'Escape' || !dialog) return
-      if (event.isComposing) {
-        delegatedEscapes.add(event)
-        return
-      }
-      const ownership = getSettingsEscapeOwnership(dialog, event.target)
-      // A later dialog owns the complete event path, including its own document/window handler.
-      if (ownership.dialogAbove) {
-        externalEscapes.add(event)
-        return
-      }
-      if (shouldYieldSettingsEscape(ownership)) delegatedEscapes.add(event)
+  const escape = useSettingsEscape(dialogRef, (dialog) => {
+    // 模型子页先返回一层，首页和其余页签走原有的未保存确认。
+    if (tab === 'models' && dialog.querySelector('[data-model-settings-page]:not([data-model-settings-page="home"])')) {
+      window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
+      return
     }
-
-    const onKeyBubble = (event: KeyboardEvent): void => {
-      const dialog = dialogRef.current
-      if (event.key !== 'Escape' || !dialog) return
-      if (externalEscapes.has(event)) return
-      if (getSettingsEscapeOwnership(dialog, event.target).dialogAbove) return
-
-      const ownership = {
-        dialogAbove: false,
-        openPopup: delegatedEscapes.has(event),
-        targetOwnsEscape: event.defaultPrevented,
-        targetWasRemoved: settingsEscapeTargetWasRemoved(event.target),
-      }
-      if (shouldYieldSettingsEscape(ownership)) {
-        event.stopPropagation()
-        return
-      }
-
-      event.stopPropagation()
-      // 模型抽屉是下钻式的：站在子页上时 Esc 先退一层。排掉首页，保证首页按 Esc 可正常关闭设置。
-      if (tab === 'models' && dialog.querySelector('[data-model-settings-page]:not([data-model-settings-page="home"])')) {
-        event.preventDefault()
-        window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
-        return
-      }
-      void requestClose()
-    }
-
-    window.addEventListener('keydown', markDelegatedEscape, true)
-    document.addEventListener('keydown', onKeyBubble)
-    return () => {
-      window.removeEventListener('keydown', markDelegatedEscape, true)
-      document.removeEventListener('keydown', onKeyBubble)
-    }
-  }, [requestClose, tab])
+    void requestClose()
+  })
 
   const { update: updateAutomationPolicy, error: automationPolicyError } = useAutomationPolicyWrite(automationPolicy, setAutomationPolicy, automationPolicyLoaded)
 
@@ -251,7 +203,7 @@ export function SettingsDialog({
       size={800}
       padding={0}
       innerScroll
-      closeOnEscape={false}
+      {...escape}
       trapFocus={false}
       returnFocus={false}
       zIndex={NOMI_OVERLAY_Z_INDEX.applicationModal}
@@ -335,7 +287,7 @@ export function SettingsDialog({
             >
               {/* 本地 Suspense 保住懒加载边界；没有访问模型页时仍不会下载接入模块。 */}
               <React.Suspense fallback={<div className="px-5 py-4 pr-14 text-caption text-nomi-ink-40">{t('settings.automation.loading')}</div>}>
-                <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={initialSection === 'tikhub-connector'} />
+                <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={section === 'tikhub-connector'} />
               </React.Suspense>
             </div>
           ) : null}
@@ -439,6 +391,7 @@ export function SettingsDialog({
             >
               {automationPolicyBanner}
               <AiModelsSection
+                initialView={section === 'model-box-subpage' ? 'model-box' : 'main'}
                 settings={automationPolicy}
                 onChange={updateAutomationPolicy}
               />

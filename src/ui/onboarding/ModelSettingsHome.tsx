@@ -1,9 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
+import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
-import { confirmDialog, DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark, StatusBadge, VendorLogoImage } from '../../design'
+import { confirmDialog, DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark, VendorLogoImage } from '../../design'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import type { ModelCatalogReadOnlyDto } from '../../workbench/api/modelCatalogApi'
@@ -15,7 +14,8 @@ import { CatalogStatusNotices } from './ModelCatalogNotices'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelStatusMark } from './ModelStatusMark'
 import { connectionHomeStatus } from './modelSettingsHomeState'
-import { QuotedUiNames } from './QuotedUiNames'
+import type { ConnectionGroups, VendorMaintenance } from './onboardingDrawerConnections'
+import { VendorMaintenanceBadge } from './VendorMaintenanceBadge'
 
 export type ModelSettingsHomeConnection = {
   vendorKey: string
@@ -27,6 +27,8 @@ export type ModelSettingsHomeConnection = {
   glyph?: string
   /** 这家要 key 而没有（本地 / 会员 / 不需要 key 的家不给）——连接级「待接入」只认这一条事实。 */
   keyMissing?: boolean
+  savedOnly?: boolean
+  maintenance?: VendorMaintenance
   onOpen: () => void
 }
 
@@ -51,9 +53,12 @@ function ConnectionMark({ connection }: { connection: ModelSettingsHomeConnectio
 
 const BANNER_SEEN = 'nomi:model-settings:legacy-notice:v1'
 
+const MODEL_PREVIEW_LIMIT = 12
+
 type Props = {
-  accounts: ModelSettingsHomeConnection[]
-  previous: ModelSettingsHomeConnection[]
+  assistedSession?: IntegrationHandoff | null
+  groups: ConnectionGroups
+  onOpenModel: (model: ChipModel) => void
   connections: ModelSettingsHomeConnection[]
   loaded: boolean
   bridgeMissing: boolean
@@ -71,8 +76,9 @@ type Props = {
 }
 
 export function ModelSettingsHome({
-  accounts,
-  previous,
+  assistedSession = null,
+  groups,
+  onOpenModel,
   connections,
   loaded,
   bridgeMissing,
@@ -90,6 +96,7 @@ export function ModelSettingsHome({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const [search, setSearch] = React.useState('')
+  const [expanded, setExpanded] = React.useState(false)
   const [seen, setSeen] = React.useState(() => {
     try { return localStorage.getItem(BANNER_SEEN) === '1' } catch { return false }
   })
@@ -113,30 +120,37 @@ export function ModelSettingsHome({
     } catch (e) { setError(t('onboardingProviders.vendorCard.disconnectFailed', { message: String(e) })) }
   }
 
-  // 常驻紧凑搜索框：只要已接入 ≥1 个平台即显示（不再等老连接 > 4）。
-  const showSearch = connections.length >= 1 || accounts.length >= 1 || previous.length >= 1
+  const accounts = groups.apimart.filter(c => !c.savedOnly)
+  const sections = [
+    { id: 'apimart', title: t('settings.modelsHome.platform'), rows: groups.apimart.filter(c => c.savedOnly) },
+    { id: 'local', title: t('settings.modelsHome.local'), rows: groups.local },
+    { id: 'custom', title: t('settings.modelsHome.custom'), rows: groups.custom },
+    { id: 'legacyBuiltin', title: t('settings.modelsHome.legacy'), rows: groups.legacyBuiltin },
+  ]
+  const all = Object.values(groups).flat()
+  const showSearch = all.length > 0
   const query = showSearch ? search.trim().toLocaleLowerCase() : ''
-  const matchesConnection = (c: ModelSettingsHomeConnection) => {
-    if (!query) return true
-    return [c.name, translateModelDisplayText(c.name), c.vendorKey, ...c.models.flatMap(m => [m.modelKey, m.labelZh])]
-      .some(value => value.toLocaleLowerCase().includes(query))
-  }
+  const matches = (value: string) => value.toLocaleLowerCase().includes(query)
+  const matchedConnections = new Set<ModelSettingsHomeConnection>()
+  const matchingModels = query ? all.flatMap(connection => {
+    const vendorMatch = [connection.name, translateModelDisplayText(connection.name), connection.vendorKey].some(matches)
+    const rows = connection.models.filter(m => vendorMatch ||
+      [m.modelKey, m.labelZh, translateModelDisplayText(m.labelZh)].some(matches))
+    if (vendorMatch || rows.length) matchedConnections.add(connection)
+    return rows.map(model => ({ connection, model }))
+  }) : []
+  const matchesConnection = (c: ModelSettingsHomeConnection) => !query || matchedConnections.has(c)
   const filteredAccounts = accounts.filter(matchesConnection)
-  const filteredPrevious = previous.filter(matchesConnection)
-  const matchingModels = React.useMemo(() => {
-    if (!query) return []
-    const all = [...accounts, ...previous]
-    return all.flatMap((c) =>
-      c.models
-        .filter((m) => [m.modelKey, m.labelZh, c.name, translateModelDisplayText(c.name)].some((v) => v.toLocaleLowerCase().includes(query)))
-        .map((m) => ({ connection: c, model: m })),
-    ).slice(0, 12)
-  }, [accounts, previous, query])
+  const visibleSections = sections.map(section => ({
+    ...section, rows: section.rows.filter(matchesConnection),
+  })).filter(section => section.rows.length > 0)
+  const visibleModels = expanded ? matchingModels : matchingModels.slice(0, MODEL_PREVIEW_LIMIT)
+  const remaining = matchingModels.length - visibleModels.length
 
   const models = accounts.flatMap(c => c.models).filter(m => m.availability?.usable)
   const counts = Object.fromEntries(['image', 'video', 'audio', 'text'].map(kind => [kind, models.filter(m => m.kind === kind).length]))
   const subtitle = [
-    previous.length ? t('settings.modelsHome.legacyCount', { count: previous.length }) : '',
+    groups.legacyBuiltin.length ? t('settings.modelsHome.legacyCount', { count: groups.legacyBuiltin.length }) : '',
     accounts.length ? t('settings.modelsHome.accountConnected') : t('settings.modelsHome.disconnected'),
     accounts.length ? t('settings.modelsHome.counts', counts) : '',
   ].filter(Boolean).join(' · ')
@@ -201,7 +215,10 @@ export function ModelSettingsHome({
                 <DesignSearchInput
                   className="w-full"
                   value={search}
-                  onChange={setSearch}
+                  onChange={value => {
+                    setSearch(value)
+                    setExpanded(false)
+                  }}
                   placeholder={t('settings.modelsHome.searchPlaceholder')}
                   ariaLabel={t('onboardingProviders.drawer.home.search')}
                 />
@@ -210,26 +227,31 @@ export function ModelSettingsHome({
 
             {query && matchingModels.length > 0 ? (
               <SettingsGroup title={t('onboardingProviders.drawer.home.search')}>
-                {matchingModels.map(({ connection, model }) => (
+                {visibleModels.map(({ connection, model }) => (
                   <SettingsRow
-                    key={`${connection.vendorKey}/${model.modelKey}`}
+                    key={`${model.vendorKey}/${model.modelKey}`}
                     title={translateModelDisplayText(model.labelZh || model.modelKey)}
                     subtitle={`${translateModelDisplayText(connection.name)} · ${model.modelKey}`}
                     chevron
-                    onClick={connection.onOpen}
+                    onClick={() => onOpenModel(model)}
                   />
                 ))}
+                {remaining > 0 && (
+                  <DesignButton variant="subtle" className="w-full" onClick={() => setExpanded(true)}>
+                    {t('settings.modelsHome.showMoreModels', { count: remaining })}
+                  </DesignButton>
+                )}
               </SettingsGroup>
             ) : null}
 
-            {query && filteredAccounts.length === 0 && filteredPrevious.length === 0 && matchingModels.length === 0 ? (
+            {query && matchedConnections.size === 0 ? (
               <DesignEmptyState title={t('onboardingProviders.drawer.home.noResults')} className="py-4" />
             ) : null}
 
             {taskCount > 0 && <section data-model-home-task-strip>{taskContent}</section>}
 
             <SettingsGroup title={t('settings.modelsHome.others')}>
-              <AiAssistedOnboardingSection connections={connections} runs={adapterRuns} />
+              <AiAssistedOnboardingSection session={assistedSession} connections={connections} runs={adapterRuns} />
               <SettingsRow
                 data-model-home-action="other-ways"
                 title={t('settings.modelsHome.waysTitle')}
@@ -240,40 +262,43 @@ export function ModelSettingsHome({
               />
             </SettingsGroup>
 
-            {previous.length > 0 && (
+            {visibleSections.length > 0 && (
               <div className="space-y-3" data-model-home-connected>
-                {!seen && (
-                  <div data-legacy-notice className="rounded-nomi-sm bg-nomi-info-soft p-3 text-caption text-nomi-info-ink">
-                    <p className="m-0">{t('settings.modelsHome.banner')}</p>
-                    <DesignButton type="button" size="xs" variant="subtle" className="mt-1 text-nomi-info-ink" onClick={dismiss}>
-                      {t('settings.modelsHome.dismiss')}
-                    </DesignButton>
-                  </div>
-                )}
-                <SettingsGroup
-                  title={t('settings.modelsHome.legacy')}
-                  headerRight={t('settings.modelsHome.connections', { count: previous.length })}
-                >
-                  {filteredPrevious.map(c => (
-                    <SettingsRow
-                      key={c.vendorKey}
-                      title={translateModelDisplayText(c.name)}
-                      leadingLogo={<ConnectionMark connection={c} />}
-                      trailing={(
-                        <span className="inline-flex items-center gap-2">
-                          <StatusBadge tone={builtinVendorKeyOfKey(c.vendorKey) === 'kie' ? 'success' : 'warning'} className="normal-case">
-                            <QuotedUiNames text={t(builtinVendorKeyOfKey(c.vendorKey) === 'kie' ? 'settings.modelsHome.kie' : 'settings.modelsHome.maintenance')} />
-                          </StatusBadge>
-                          <ModelStatusMark status={connectionHomeStatus(c)} variant="row" />
-                        </span>
-                      )}
-                      chevron
-                      onClick={c.onOpen}
-                      dataAttrs={{ 'data-model-home-connection': c.vendorKey }}
-                    />
-                  ))}
-                  {!filteredPrevious.length && <p className="p-3 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>}
-                </SettingsGroup>
+                {visibleSections.map(({ id, title, rows }) => (
+                  <React.Fragment key={id}>
+                    {id === 'legacyBuiltin' && !seen && (
+                      <div data-legacy-notice className="rounded-nomi-sm bg-nomi-info-soft p-3 text-caption text-nomi-info-ink">
+                        <p className="m-0">{t('settings.modelsHome.banner')}</p>
+                        <DesignButton type="button" size="xs" variant="subtle" className="mt-1 text-nomi-info-ink" onClick={dismiss}>
+                          {t('settings.modelsHome.dismiss')}
+                        </DesignButton>
+                      </div>
+                    )}
+                    <SettingsGroup
+                      title={title}
+                      sectionId={id}
+                      boardAnchor={id === 'legacyBuiltin' ? 'settings.legacy-group' : undefined}
+                      headerRight={t('settings.modelsHome.connections', { count: rows.length })}
+                    >
+                      {rows.map(c => (
+                        <SettingsRow
+                          key={c.vendorKey}
+                          title={translateModelDisplayText(c.name)}
+                          leadingLogo={<ConnectionMark connection={c} />}
+                          trailing={(
+                            <>
+                              {c.maintenance && <VendorMaintenanceBadge status={c.maintenance} />}
+                              <ModelStatusMark status={connectionHomeStatus(c)} variant="row" />
+                            </>
+                          )}
+                          chevron
+                          onClick={c.onOpen}
+                          dataAttrs={{ 'data-model-home-connection': c.vendorKey }}
+                        />
+                      ))}
+                    </SettingsGroup>
+                  </React.Fragment>
+                ))}
               </div>
             )}
           </>

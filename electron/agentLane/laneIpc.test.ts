@@ -10,6 +10,7 @@ vi.mock('electron', () => ({ ipcMain: {
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: vi.fn() }))
 
 import { registerAgentLaneIpc } from './laneIpc'
+import { LaneAttachmentError } from './laneDesktopAttachments'
 
 describe('desktop lane lifecycle', () => {
   it.each([
@@ -130,10 +131,18 @@ describe('desktop lane lifecycle', () => {
       active: {
         lane: 'main',
         parts: [
-          { sequence: 0, entryId: 'e1', entrySeq: 1, contentIndex: 0, kind: 'tool-result', toolCallId: 'ok-call', toolName: 'look_at_canvas',
-            text: hugeJson, isError: false, nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } },
-          { sequence: 1, entryId: 'e2', entrySeq: 2, contentIndex: 0, kind: 'tool-result', toolCallId: 'err-call', toolName: 'draft_shots',
-            text: 'aspectRatio: expected 16:9', isError: true, failure: { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9'] }] } },
+          { sequence: 0, entryId: 'e1', entrySeq: 1, contentIndex: 0, kind: 'tool',
+            toolCall: {
+              toolCallId: 'ok-call', title: 'look_at_canvas', name: 'look_at_canvas', kind: 'other', status: 'completed',
+              content: [{ type: 'content', content: { type: 'text', text: hugeJson } }],
+              _meta: { nomi: { nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } } },
+            } },
+          { sequence: 1, entryId: 'e2', entrySeq: 2, contentIndex: 0, kind: 'tool',
+            toolCall: {
+              toolCallId: 'err-call', title: 'add_shots', name: 'add_shots', kind: 'other', status: 'failed',
+              content: [{ type: 'content', content: { type: 'text', text: 'aspectRatio: expected 16:9' } }],
+              _meta: { nomi: { failure: { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9'] }] } } },
+            } },
         ],
         running: false, queues: [],
         usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
@@ -158,12 +167,20 @@ describe('desktop lane lifecycle', () => {
       const pushed = sender.send.mock.calls.at(-1)?.[1] as LaneWorkspaceProjection
       const okPart = pushed.active.parts[0]
       const errPart = pushed.active.parts[1]
-      expect(okPart).toMatchObject({ kind: 'tool-result', toolCallId: 'ok-call', isError: false, text: '',
-        nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } })
-      expect(errPart).toMatchObject({ kind: 'tool-result', toolCallId: 'err-call', isError: true,
-        text: 'aspectRatio: expected 16:9', failure: { code: 'generation_input_invalid' } })
+      expect(okPart).toMatchObject({ kind: 'tool', toolCall: {
+        toolCallId: 'ok-call', status: 'completed',
+        _meta: { nomi: { nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } } },
+      } })
+      expect(okPart?.kind === 'tool' ? okPart.toolCall.content : 'wrong').toBeUndefined()
+      expect(errPart).toMatchObject({ kind: 'tool', toolCall: {
+        toolCallId: 'err-call', status: 'failed',
+        content: [{ type: 'content', content: { type: 'text', text: 'aspectRatio: expected 16:9' } }],
+        _meta: { nomi: { failure: { code: 'generation_input_invalid' } } },
+      } })
       // 主进程原始投影未被就地篡改
-      expect(initial.active.parts[0]?.kind === 'tool-result' ? initial.active.parts[0].text : '').toBe(hugeJson)
+      const initialFirst = initial.active.parts[0]
+      expect(initialFirst?.kind === 'tool' ? initialFirst.toolCall.content : undefined)
+        .toEqual([{ type: 'content', content: { type: 'text', text: hugeJson } }])
     } finally { await registration.dispose() }
   })
 
@@ -280,6 +297,20 @@ describe('desktop lane lifecycle', () => {
         expect(result.ok, JSON.stringify(wire)).toBe(false)
         expect(LANE_ERROR_CODES as readonly string[], JSON.stringify(wire)).toContain(result.code)
       }
+    } finally { await registration.dispose() }
+  })
+
+  it('附件用不了时，把是哪几个素材一起带过桥', async () => {
+    const sender = { id: 1, send: vi.fn(), isDestroyed: () => false, once: vi.fn(), removeListener: vi.fn() }
+    const workspace = { captureInputSignal: () => new AbortController().signal, projection: () => ({ lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', parts: [] } }),
+      subscribe: () => () => {}, close: vi.fn(),
+      execute: vi.fn(async () => { throw new LaneAttachmentError('gone', ['asset-1']) }) } as unknown as LaneWorkspaceHandle
+    const registration = registerAgentLaneIpc({ openWorkspace: async () => workspace,
+      validate: vi.fn(), configure: vi.fn(), receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), restoreInput: vi.fn() })
+    const send = (wire: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, wire)
+    try {
+      const { workspaceId } = await send({ kind: 'workspace-open', binding: { projectId: 'one' } }) as { workspaceId: string }
+      expect(await send({ kind: 'prompt', text: '看看', workspaceId, expectedLane: 'main', expectedSessionId: 'session-main' })).toEqual({ ok: false, code: 'agent_lane_attachment_gone', diagnostic: 'agent_lane_attachment_gone', assetIds: ['asset-1'] })
     } finally { await registration.dispose() }
   })
 

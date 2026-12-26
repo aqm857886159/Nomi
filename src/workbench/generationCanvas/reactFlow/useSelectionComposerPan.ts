@@ -7,10 +7,11 @@ import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
 import { useGenerationViewStore } from '../../generation/list/generationViewStore'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
-import { editingBoundsFitInView, editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
 export function useSelectionComposerPan(
@@ -58,6 +59,9 @@ export function useSelectionComposerPan(
       const [id] = state.selectedNodeIds
       if (state.selectedNodeIds === previous.selectedNodeIds ||
         (state.selectedNodeIds.length === 1 && previous.selectedNodeIds.length === 1 && previous.selectedNodeIds[0] === id)) return
+      // Read the synchronous gesture before plan wiring can look like a user derivation.
+      const added = state.nodes.length - previous.nodes.length
+      if (added > 1 || (added === 1 && (getActiveCanvasGestureContext()?.source ?? 'user') !== 'user')) return
       stop()
       if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
       const previousNodes = renderedNodesRef.current
@@ -107,7 +111,7 @@ type OpenFit = Pick<Parameters<typeof useAutoFitOnLoad>[0], 'nodes' | 'activeCat
 
 export function useCanvasEditingFit({
   hostRef, nodes, nodeById, groupBoxes, activeCategoryId, hasRememberedViewport, ready, readOnly, zoomRange: [minZoom, maxZoom],
-  draggingRef, zoomRef, offsetRef, animateViewportTo, cancelViewportAnimation,
+  draggingRef, zoomRef, offsetRef, animateViewportTo, cancelViewportAnimation, rememberManualViewport,
 }: OpenFit & {
   hostRef: React.RefObject<HTMLDivElement | null>
   nodeById: ReadonlyMap<string, GenerationCanvasNode>
@@ -116,12 +120,12 @@ export function useCanvasEditingFit({
   zoomRange: readonly [min: number, max: number]
   draggingRef: React.RefObject<boolean>
   animateViewportTo: (zoom: number, offset: Viewport, duration: number) => void
+  rememberManualViewport: (settled: Viewport) => void
   cancelViewportAnimation: () => void
 }) {
   const flow = useReactFlow()
   const flowStore = useReactFlowStoreApi()
-  // 「适应视图」框住的是**节点 ∪ 框**，不只是节点：框的标签带比成员外接盒高 52px，
-  // 只按节点 fit 会把用户刚起的框名切在舞台外（裁决与理由见 model/canvasFitBounds.ts）。
+  // 全览计入节点外置标题，定位单组只取组框。框名已包含在框内，编辑模式另量标题和浮条。
   // 「适应」= 让我看全（09-07），所以每一支都框进同一块现量空地 editingView(host)：舞台扣掉此刻的底部停靠条和浮动 Agent 窗。
   // 手动适应时，先用 getViewportForBounds 在这块空地里按留白 0.12 算出 overview。无单选编辑器时保留全览。
   // 多节点画布若全览缩放低于 LIGHTWEIGHT_NODE_ZOOM_THRESHOLD（isZoomedOutForLightweight），
@@ -133,12 +137,14 @@ export function useCanvasEditingFit({
     if (!host) return
     const view = editingView(host)
     if (!view.width || !view.height) return
+    const nodeBounds = frame ? null : flow.getNodesBounds(flow.getNodes())
     const bounds = frame ? { x: frame.left, y: frame.top, width: frame.width, height: frame.height } : unionCanvasFitBounds([
-      flow.getNodesBounds(flow.getNodes()),
+      nodeBounds,
       ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
     ])
     if (!bounds) return
-    const inView = getViewportForBounds(bounds, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
+    const target = nodeBounds ? overviewBounds(bounds, nodeBounds) : bounds
+    const inView = getViewportForBounds(target, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
     const overview = { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
     const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
@@ -153,7 +159,8 @@ export function useCanvasEditingFit({
       return
     }
     void flow.setViewport(next, { duration: 0 })
-  }, [animateViewportTo, cancelViewportAnimation, flow, groupBoxes, hostRef, maxZoom, minZoom, nodeById, nodes.length])
+    if (!opening) rememberManualViewport(flow.getViewport())
+  }, [animateViewportTo, cancelViewportAnimation, flow, groupBoxes, hostRef, maxZoom, minZoom, nodeById, nodes.length, rememberManualViewport])
   useAutoFitOnLoad({
     ready,
     nodes,

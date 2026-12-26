@@ -223,6 +223,21 @@ it('a malformed persisted layout is quarantined as one item and never reaches wo
 })
 
 
+it('quarantines a corrupt viewport map like layout, retaining only a valid previous version', () => {
+  const shots = { offset: { x: 21, y: -30 }, zoom: 0.5 }
+  const previous = { categoryViewports: { shots } }
+  for (const categoryViewports of [null, [], 'bad', { shots, cast: {} }, { shots: { ...shots, offset: { x: NaN, y: 2 } } },
+    { shots: { ...shots, offset: { x: 0, y: Infinity } } }, ...[0, -1, 0.1, 4, Infinity, '1'].map(zoom => ({ shots: { ...shots, zoom } }))]) {
+    const input = { ...createDefaultWorkbenchProjectPayload(), categoryViewports }
+    const opened = normalizePayloadWithQuarantine(input)
+    expect(opened.payload.categoryViewports).toBeUndefined()
+    expect(opened.quarantined).toMatchObject([{ container: 'categoryViewports', raw: categoryViewports, keptPreviousVersion: false }])
+    const saved = normalizePayloadWithQuarantine(input, { previous })
+    expect(saved.payload.categoryViewports).toEqual(previous.categoryViewports)
+    expect(saved.quarantined).toMatchObject([{ container: 'categoryViewports', keptPreviousVersion: true }])
+  }
+})
+
 it('keeps the existing immutable workspace identity through the original record normalizer', () => {
   const summary = { id: 'original-project', name: 'Original', createdAt: 1, updatedAt: 1 }
   const identity = { immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 4 }
@@ -246,4 +261,15 @@ it('round-trips a generated text body with its exact run/result identity and sin
   expect(reopened.runs?.[0].projectId).toBe(run.projectId)
   expect(reopened.runs?.[0].resultId).toBe(reopened.result?.id)
   expect(reopened.history?.[0].id).toBe(result.id)
+})
+
+it('没换上的那份字跟着运行记录存下、原样读回来；还没写完的也一样', () => {
+  const run = { id: 'text-run', status: 'cancelled', startedAt: 1, updatedAt: 2 }
+  const kept = [{ text: '写好的一版', into: 'whole', before: 'abc', done: true }, { text: '写到一半', into: { from: 1, to: 3, text: '原文' }, before: '' }]
+  const input = { id: 'project-text', name: 'text', version: 1, createdAt: 1, updatedAt: 2,
+    payload: { ...createDefaultWorkbenchProjectPayload(), generationCanvas: { nodes: kept.map((writing, index) => ({
+      id: `text-${index}`, kind: 'text', title: '', position: { x: 0, y: 0 }, runs: [{ ...run, writing }],
+    })), edges: [], groups: [], selectedNodeIds: [] } } }
+  const reopened = normalizeRecord(input, JSON.parse(JSON.stringify(input))).payload.generationCanvas.nodes
+  expect(reopened.map((node) => node.runs?.[0].writing)).toEqual(kept)
 })

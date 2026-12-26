@@ -1,4 +1,5 @@
-import type { TimelineClip, TimelineState, TimelineTrackType } from '../timeline/timelineTypes'
+import type { TimelineOperation } from '../timeline/kernel/timelineOperationRules'
+import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineAgentUndoMetadata } from '../history/historyMiddleware'
 
 /**
@@ -26,12 +27,8 @@ export type AdoptionProposalKey = {
   destination: string
 }
 
-/** 一个待落轴的单位：clip 本体 + 它该去哪条轨、哪一帧。 */
-export type AdoptionPlacement = {
-  clip: TimelineClip
-  trackType: TimelineTrackType
-  startFrame: number
-}
+/** 采纳落轴的那一步：一串连着排，或者拖到哪就放哪的一段。和 Agent 用的是内核同一个操作。 */
+export type AdoptionPlace = Extract<TimelineOperation, { kind: 'place' }>
 
 /**
  * 落点语义。回执文案**从它派生**，不各自 hardcode：
@@ -84,9 +81,9 @@ export type AdoptionOutcome =
 
 /** apply 需要的全部外界能力。注入而非直连 store —— 纯函数才测得动补偿路径。 */
 export type AdoptionApplyPorts = {
-  readTimeline: () => TimelineState
+  readTimeline: () => KernelTimeline
   /** 原子写入：整批一次落定 + 压**一层**撤销栈。 */
-  commitTimeline: (next: TimelineState, base: TimelineState, metadata?: TimelineAgentUndoMetadata) => void
+  commitTimeline: (next: KernelTimeline, base: KernelTimeline, metadata?: TimelineAgentUndoMetadata) => void
   /** 补偿：把轴放回 base。返回 false 表示补不回去 → needs_recovery。 */
-  restoreTimeline: (base: TimelineState) => boolean
+  restoreTimeline: (base: KernelTimeline) => boolean
 }

@@ -10,11 +10,16 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
+      - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
+      - preview_timeline
     required-providers:
       - text
       - image
@@ -36,7 +41,9 @@ metadata:
         goal: 把产品文案拆成一份宣传片分镜方案（3 秒钩子 → 每个卖点一镜 → 使用场景 → 行动号召），交用户在创作区审阅修改。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - script
         pause: true
@@ -51,7 +58,9 @@ metadata:
         goal: 把确认后的分镜方案落成画布节点，建好产品/风格锚的参考边。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - storyboard
@@ -74,8 +83,11 @@ metadata:
         goal: 把生成好的镜头按镜序排到时间轴，节奏收紧、CTA 收尾，准备预览导出。
         tools:
           - look_at_canvas
+          - look_at_media
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_clip_properties
+          - preview_timeline
         depends-on:
           - generate
         pause: true
@@ -99,7 +111,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/brand-promo/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library metadata and clarifies timeline handoff.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/brand-promo/SKILL.md
       preview:
@@ -120,10 +132,10 @@ license: AGPL-3.0-only
 五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：
 
 1. **script 剧本审阅** —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。**不碰画布、不花额度。**
-2. **storyboard 拆镜头** —— 基于已确认脚本，用 `draft_shots` 一次产出整份分镜方案，交给用户审阅。
-3. **build 落画布** —— 用户确认方案后，用 `draft_shots` 把镜头排成节点、`arrange_canvas` 把产品/风格锚连成参考边。
+2. **storyboard 拆镜头**　从已确认的脚本提取产品和风格，用 `add_anchors` 保存需要复用的参考卡。用 `add_shots` 写入镜头，引用返回的真实卡号，交给用户审阅。
+3. **build 落画布**　用户确认后沿用原镜头。用 `update_shots` 改指定字段，额外连线交给 `arrange_canvas`。
 4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。
-5. **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 把已生成的镜头按镜序排入时间轴，收紧前 3 秒钩子与收尾行动号召的节奏。
+5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。
 
 ## 按需查阅方法论技能
 
@@ -178,9 +190,9 @@ anchors（跨镜头一致）：
 
 ## 视频剪辑
 
-- 按镜序（shotIndex）排到时间轴，**整体收紧到 15–30 秒**，广告不拖。
+- 按分镜号排，**总长 15–30 秒**，广告不拖。
 - 钩子镜留足（别被切短），卖点镜可快切，CTA 尾镜给足停留让人记住品牌。
-- 音乐/节拍若有，卡点对齐镜头切换（本阶段先排片占位，配乐是后续）。
+- 有音乐就一起放上，从头开始，结尾淡出。现在还不能和旁白同时响，两样都有时先问要哪个。
 - 排完提示用户去预览区看流，确认后进导出。
 
 ## 输入

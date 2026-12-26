@@ -1,0 +1,128 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-canvas-log-damage-repair",
+  "problem_type": "存坏的素材地址没有被当成坏的：打开时照样显示加载失败，生成时照样发或悄悄跳过",
+  "symptom": "被 0.25.0 / 0.25.1 弄坏并存进项目文件的画布，打开后图全是「加载失败」，提示词里的电话、邮箱、网址是 «redacted»；带着坏参考点生成，有的原样发给服务商，即梦会员和 Codex 少一张照样提交。",
+  "direct_cause": "readWorkspaceProject 把项目文件里的 <path> 当普通地址交给画布；materializeAssetToPath 读不到文件时返回空路径，两个调用方各自跳过它。",
+  "class_root": "「读不到这个文件」用一个空返回值表示，要不要停由每个调用方自己记得判断，于是新加一个本机跑的供应商就多一处会漏图照发的地方。坏地址又没有自己的样子，读的一头认不出它是坏的。",
+  "context": { "kind": "not-context-related", "evidence": "坏的是项目文件里的内容和本机读文件那一步，和模型上下文无关；不碰 Agent、直接打开坏项目就能看到。" },
+  "affected_population": [
+    "0.25.0 和 0.25.1 上强退、死机、断电或停手后按 ⌘R，又接着改过、把坏内容存回项目文件的用户",
+    "用即梦会员或 Codex 出图、参考图文件已经不在本机的用户"
+  ],
+  "scope_paths": [
+    "electron/catalog/assetLocalization.ts",
+    "electron/catalog/codexCli.ts",
+    "electron/catalog/dreaminaInputFiles.ts",
+    "electron/catalog/processOperation.ts",
+    "electron/desktopStrings.ts",
+    "electron/productionRun/multiShotCanvasLanding.ts",
+    "electron/shared/canvas/canvasLogDamage.ts",
+    "electron/shared/productionShotPhase.ts",
+    "electron/workspace/canvasLogDamageRepair.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "src/ui/toast.tsx",
+    "src/workbench/project/lostTextNotice.ts",
+    "src/workbench/project/projectPersistenceService.ts"
+  ],
+  "entry_points": [
+    "打开项目：readWorkspaceProject 和 readWorkspaceProjectAsync 先过 repairCanvasLogDamage 再交给画布；项目列表的封面走 coverWithoutDamage",
+    "走网络的供应商：assertLocalAssetTransportReady 在花钱之前读每一张本机参考",
+    "本机跑的即梦会员和 Codex：materializeAssets 是取参考文件的唯一入口"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "坏内容是我们自己两个旧版本写出来的，占位字和备份文件的格式都只有这个仓库定义；取参考文件也是我们自己的代码。",
+  "invariants": [
+    "修补只用对得上的来源：备份里同一张卡、同一个结果，按旧规则遮一遍正好等于现在的坏值，或文件记录能认出是哪个文件；对不上就照实显示加载失败，不猜",
+    "只打开、不改动，项目文件一个字节都不变",
+    "任何一张参考读不到，都在花钱和上传之前停住，不会少一张照样提交"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/catalog/dreaminaInputFiles.ts",
+    "tests": ["electron/catalog/dreaminaInputFiles.test.ts"]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-15",
+  "doors": [
+    { "kind": "write", "path": "electron/catalog/codexCli.ts", "symbol": "materializeAssets" },
+    { "kind": "write", "path": "electron/catalog/dreaminaInputFiles.ts", "symbol": "materializeAssets" },
+    { "kind": "write", "path": "electron/workspace/canvasLogDamageRepair.ts", "symbol": "repairCanvasLogDamage" },
+    { "kind": "write", "path": "electron/workspace/workspaceRepository.ts", "symbol": "repairCanvasLogDamage" }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "即梦会员按参数名取文件、Codex 直接取一组图，两处都要各自调用，但都只剩 materializeAssets 一个入口；修补只在读项目那一处，同步和异步两个读法共用。"
+  },
+  "generality_proof": "materializeAssetToPath 不再导出，返回类型里也没有「空路径」这种结果：取得到就是一个真路径，取不到就抛。以后新加本机跑的供应商，只能经 materializeAssets 拿路径，没有空值可以跳过。",
+  "shared_boundaries": [
+    {
+      "path": "electron/catalog/dreaminaInputFiles.ts",
+      "symbol": "materializeAssets",
+      "responsibility": "把一组参考取成本机文件。有一张取不到就停，并把这次已经写下的临时文件一起删掉。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/codexCli.ts",
+      "entry_point": "startCodexImageOperation",
+      "disposition": "enforced",
+      "evidence": "以前自己循环、空路径跳过；现在整组交给 materializeAssets，测试改回悄悄漏掉会红。"
+    },
+    {
+      "path": "electron/catalog/processOperation.ts",
+      "entry_point": "executeProcessOperation",
+      "disposition": "enforced",
+      "evidence": "经 materializeInputFiles 进 materializeAssets，读不到就抛，不启动即梦子进程。"
+    },
+    {
+      "path": "electron/catalog/assetLocalization.ts",
+      "entry_point": "assertLocalAssetTransportReady",
+      "disposition": "not-affected",
+      "evidence": "原来就在花钱之前抛错；修补把 <path> 换成不存在的本机文件地址以后，它认得出、停得住。这次只把那句话抽成 unreadableLocalAsset 给两条路共用。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每多一个在本机跑的供应商，就多一处自己取参考文件的地方；空路径靠调用方记得判断，漏一处就是少一张图照样花钱。",
+    "same_class_scan": [
+      "搜 materializeAssetToPath、materializeAssets、materializeInputFiles 的全部调用：只有 codexCli.ts 和 processOperation.ts 两处，都已改",
+      "搜 readWorkspaceProject 的读法：同步、异步、列表封面三处，都过修补"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/dreaminaInputFiles.ts",
+    "invariant": "取参考文件只有 materializeAssets 一个出口，结果里没有空路径。",
+    "failure_mode": "读不到就抛「参考素材本身有问题」，请求不发出去；改回跳过，两条路的测试都会红。",
+    "exception_policy": "none",
+    "strategy": "单张的取法不再导出，成组的取法要么全给、要么抛错并收拾临时文件。",
+    "artifacts": ["electron/catalog/dreaminaInputFiles.ts", "electron/catalog/codexCli.ts"]
+  },
+  "regression_tests": [
+    "electron/catalog/dreaminaInputFiles.test.ts",
+    "electron/workspace/canvasLogDamageRepair.test.ts",
+    "electron/workspace/canvasLogDamageRepair.oldUser.test.ts",
+    "src/workbench/project/lostTextNotice.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts"
+  ],
+  "class_regression_tests": ["electron/catalog/dreaminaInputFiles.test.ts"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["electron/catalog/dreaminaInputFiles.ts", "electron/catalog/codexCli.ts"],
+    "rationale": "单张取文件的导出、返回空路径的写法，和两个调用方各自跳过空路径的循环，一起删了。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "读写都是我们自己的代码，不由第三方依赖决定。",
+    "exit_criteria": []
+  },
+  "migration": "已经坏进项目文件的，打开时在内存里修补（electron/workspace/canvasLogDamageRepair.ts），跟着下一笔改动存盘，只打开不写盘。修补、提醒和文案从 0.30.0 起整块删。写坏的原因在 2026-12-24-canvas-log-as-is 里已经修掉。",
+  "residual_risks": [
+    "备份已经换过、图又没有编号可对的，照实显示加载失败；电话、邮箱找不回来的，提醒创作者自己补",
+    "直接放在卡上、没有连线的参考不从备份猜，等创作者重放"
+  ]
+}

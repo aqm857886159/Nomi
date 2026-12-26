@@ -1,4 +1,5 @@
-import { mintDocumentId, type WorkbenchDocument } from '../workbenchTypes'
+import { mintDocumentId } from '../../../electron/shared/document/documentContent'
+import type { WorkbenchDocument } from '../workbenchTypes'
 
 export type TryNowExample = {
   id: 'manga' | 'product-demo' | 'travel-vlog'
@@ -73,23 +74,18 @@ export const TRY_NOW_EXAMPLES: TryNowExample[] = [
  * normalizer in `workbenchTypes` understands.
  */
 export function buildStoryDocument(story: string, title = ''): WorkbenchDocument {
+  return { id: mintDocumentId(), version: 1, title, contentJson: storyContent(story), updatedAt: Date.now() }
+}
+
+export function storyContent(story: string): WorkbenchDocument['contentJson'] {
   const paragraphs = story
     .split(/\n{2,}/g)
     .map((line) => line.trim())
     .filter(Boolean)
   return {
-    id: mintDocumentId(),
-    version: 1,
-    title,
-    contentJson: {
-      type: 'doc',
-      content: paragraphs.length === 0
-        ? [{ type: 'paragraph' }]
-        : paragraphs.map((text) => ({
-            type: 'paragraph',
-            content: [{ type: 'text', text }],
-          })),
-    },
-    updatedAt: Date.now(),
+    type: 'doc',
+    content: paragraphs.length === 0
+      ? [{ type: 'paragraph' }]
+      : paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
   }
 }

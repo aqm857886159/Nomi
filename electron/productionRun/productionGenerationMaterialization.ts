@@ -4,7 +4,10 @@ import { vendorFailureFacts } from "../logging/diskSafeFailure";
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
 import { encodeStructuredErrorMessage } from "../shared/vendorFailure";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
-import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionRun } from "./productionRunTypes";
+import { isReferenceFetchRefusal } from "../shared/assets/referenceFetchRefusal";
+import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
+import type { ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
+import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun } from "./productionRunTypes";
 
 export type GenerationSubmissionMaterializeResult = {
   operationId: string;
@@ -96,6 +99,44 @@ export function classifyProviderStatus(status: string): ProviderPollStatusClass 
   return "unknown";
 }
 
+/** 查询只描述作业变化。账户未确认、回执补登与真正写入仍由提交入口决定。 */
+export function polledJobChange(
+  job: Pick<ProductionJob, "jobId" | "status" | "providerStatus" | "provider" | "providerTaskId">,
+  poll: NonNullable<ProductionRunRuntimeEnvelope["lastPoll"]>,
+  localFailure?: string,
+) {
+  const { status: providerStatus, observedAt } = poll;
+  const statusClass = classifyProviderStatus(providerStatus);
+  const changed = job.providerStatus !== providerStatus;
+  const nextStatus = statusClass === "pending" ? "polling"
+    : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : job.status;
+  if (statusClass === "pending" && !changed && nextStatus === job.status) return null;
+
+  // 只把本地校验器在同一笔任务上给出的诊断原样落账，任务号留着，可以免费再取。供应商原文仍走安全投影。
+  const result = statusClass === "failed" ? localizedCanvasResult(job.provider, poll.raw) : undefined;
+  const retrieval = result?.errorCode === OUTPUT_RETRIEVAL_FAILED && result.id === job.providerTaskId && result.error;
+  const failure = statusClass === "failed" && !retrieval && !localFailure ? taskFailureMessageFromResponse(poll.raw, null) : "";
+  const patch = {
+    providerStatus,
+    lastPollAt: observedAt,
+    ...(changed ? { lastVendorStateChangeAt: observedAt } : {}),
+    ...(retrieval ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: retrieval }
+      : statusClass === "failed" && localFailure
+      ? { errorCode: OUTPUT_RETRIEVAL_FAILED, errorMessage: localFailure, providerTaskId: "" }
+      : statusClass === "failed"
+        ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
+        : statusClass === "unknown"
+          ? { errorCode: "provider_status_unknown", errorMessage: "供应商返回了未识别的任务状态，需要人工核对" }
+          : {}),
+  };
+  const transition = nextStatus !== job.status;
+  return {
+    statusClass,
+    type: transition ? "job.status" : "job.patch",
+    payload: { jobId: job.jobId, ...(transition ? { status: nextStatus } : {}), patch },
+  };
+}
+
 export function isPendingProviderStatus(status: string): boolean {
   return classifyProviderStatus(status) === "pending";
 }
@@ -124,7 +165,7 @@ export function catchUpJobToArtifact(
 }
 
 /** 落地门交回的回执（一份产物落盘后的事实）。 */
-export type GenerationMaterializationReceipt = Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height">;
+export type GenerationMaterializationReceipt = Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height" | "durationSeconds">;
 
 /** 回执 → 账上一份 ready 产物；缺号、缺内容哈希、缺项目内路径的回执不收。 */
 export function artifactFromMaterializationReceipt(receipt: GenerationMaterializationReceipt, jobId: string, createdAt: string): ProductionArtifact {
@@ -134,5 +175,5 @@ export function artifactFromMaterializationReceipt(receipt: GenerationMaterializ
   if (!artifactId || !contentHash || !projectRelativePath) throw new GenerationMaterializationError("Asset store returned an incomplete materialization receipt");
   return { artifactId, stageId: "generate", jobId, kind: receipt.kind, status: "ready", source: "external-mcp", contentHash, projectRelativePath,
     ...(receipt.thumbnailRelativePath ? { thumbnailRelativePath: receipt.thumbnailRelativePath } : {}), ...(receipt.previewState ? { previewState: receipt.previewState } : {}),
-    ...(receipt.width && receipt.height ? { width: receipt.width, height: receipt.height } : {}), createdAt };
+    ...(receipt.width && receipt.height ? { width: receipt.width, height: receipt.height } : {}), ...(receipt.durationSeconds ? { durationSeconds: receipt.durationSeconds } : {}), createdAt };
 }

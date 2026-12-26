@@ -2,9 +2,10 @@
 //   · 服务商原始 JSON 形状；
 //   · 内部 id 形状；
 //   · 价格 / 预算字样（现在全走中转，价格未知是常态，界面不该出现这些词）。
-// 纯函数、无运行时依赖：监视器（现场判）、单测（红 / 零误报）、欠账表（到期红）都读它。
+// 纯函数：监视器（现场判）、单测（红 / 零误报）、欠账表（到期红）都读它。
 // 用户自己写的内容（[data-user-content] 与 Agent 面板里「用户那一条」[data-v4-block=user]）在取文字时就剔掉，不进这里。
 
+import { desktopT } from '../_desktopStrings.mjs'
 const J = (...parts) => new RegExp(parts.join(''), 'i')
 
 /** 原始 JSON 形状：带引号的键紧跟冒号，或 OpenAI 系错误类型名。一句人话里不会出现 `"code":`。 */
@@ -27,7 +28,7 @@ const INTERNAL_ID = [
 /** 价格 / 预算字样词表（zh / en 各一份）。词表本身是「检测用的」，不是界面文案；单测拿整本真实词典核对：除例外键外零命中。 */
 // 「价未知」不在此列：用户 12-15 拍板（1a）发送键就印这三个字，随价目日期与原因一起说；「价格未知」那类断言句仍禁。
 export const PRICE_WORDING = Object.freeze({
-  'zh-CN': ['价格未知', '预算已用完', '预算用完', '提额', '提高预算', '额度已用完', '未计费'],
+  'zh-CN': [desktopT('spend.unknownPrice', {}, 'zh-CN'), '预算已用完', '预算用完', '提额', '提高预算', '额度已用完', '未计费'],
   en: ['price unknown', 'budget ran out', 'budget exhausted', 'raise budget', 'raise the budget', 'out of budget', 'not charged'],
 })
 
@@ -85,7 +86,7 @@ export const NOT_MONEY = Object.freeze({
   'knownVendors.replicate.promoText': '服务商账户前置条件与用量、计费由 Replicate 账户决定，不是 Nomi 对某一步花费的断言',
 })
 /**
- * 结果不明时的扣费风险提示：只说「可能」，不断言扣没扣。用户 2026-11-03 拍板保留，只限下面这几个键。
+ * 结果不明时的扣费风险提示：只说「可能」，不断言扣没扣。用户 2026-11-03 拍板保留，按键精确放行，只限下面这几个键。
  * 精确原句锁在 check:i18n（scripts/check-i18n-no-cost-claims.mjs 的 CHARGE_RISK_DISCLOSURE_EXACT）：值一改就红；
  * 走查监视器按同一批键从词典取值豁免。
  */
@@ -94,7 +95,11 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.observability.error.nodeInFlight.reason',
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',
   'generationCommon.spend.resend.unknown',
+  // 沿用 2026-11-03 拍板：只说动作事实与「可能再扣一次钱」，不写「免费」。
+  'generationCommon.spend.resend.unretrieved',
   'generationCommon.spend.resend.waiting',
+  // 协调 2026-12-24 登记；依据用户 11-03 定的「结果不明的扣费提示保留原句、按键精确放行」和 11-15 定的「不断言实扣」。
+  'onboardingProviders.customCall.testCancelled',
 ])
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([
@@ -109,6 +114,7 @@ export const NON_MONEY_KEYS = Object.freeze([
   'director.timelineInspector.freeOrientation',
   'director.camera.captureNeedsFree',
   'generationCommon.production.canvasLanding.actionFailure.ledgerWriteFailed',
+  'runtime.export.media.freeSpace',
 ])
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

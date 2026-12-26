@@ -66,11 +66,10 @@ try {
     if(await expand.isVisible())await expand.click()
     await win.locator(`[data-document-row="${documentId}"] button[data-document-id="${documentId}"]`).click()
     const before=new Set((await designsOf(win,documentId)).map(design=>design.id))
-    // 图片镜不带 durationSec：起草时就核时长（bd587cab4，2026-10-05），这个图片模式没有时长参数，带了会被当场拒（generation_input_invalid）。
-    const creationRequest=fixture.expectText({label:`create ${label}`,reply:{type:'tool',id:`create-${label}`,name:'draft_shots',args:{shots:[{
-      title:`Plan ${label}`,prompt:`Prompt ${label}`,taskKind:'text_to_image',model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`,modeId:'t2i',parameters:{size:'1024x1024'},
-      storyboard:{anchorIds:[],keyframe:{enabled:false,prompt:`Frame ${label}`}},
-    }]}}})
+    const creationRequest=fixture.expectText({label:`create ${label}`,reply:{type:'tool',id:`create-${label}`,name:'add_shots',args:{
+      media:'image', model:`${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, modeId:'t2i', options: [{ name: 'size', value: '1024x1024' }],
+      shots:[{ title:`Plan ${label}`, prompt:`Prompt ${label}`, anchorIds:[] }],
+    }}})
     fixture.expectText({label:`created ${label}`,reply:{type:'text',text:`DONE ${label}`}})
     await sendCreation(win, `为当前文稿新建一份分镜方案，标题 Plan ${label}，保留已有方案。`)
     await recorded(creationRequest.received,`actual Agent request creating ${label}`)
@@ -189,7 +188,10 @@ try {
   await restoredEditor.locator('[data-storyboard-row="1"] [data-storyboard-composer-bar]').getByRole('button',{name:'生成镜 1',exact:true}).click()
   // 用户自己点的单份生成不弹付费确认卡；若中间弹卡而不点，请求永远发不出去——下面 frame done + 恰好 1 次提交就是证据。
   await expect(restoredEditor.locator('[data-storyboard-frame]').first()).toHaveAttribute('data-storyboard-frame','done',{timeout:stationTimeout({operations:1})})
-  await expect(spendDialog).toHaveCount(0)
+  await expectAbsent(spendDialog, {
+    provenBy: await proveProbe(restoredEditor.locator('[data-storyboard-frame="done"]').first(), 'Single shot finished'),
+    message: 'Single-shot generation needs no confirmation',
+  })
   assert.equal(fixture.images.length,submissionsBefore+1,'Single-shot action submits exactly one loopback image request without a confirmation card')
   assert.match(fixture.images.at(-1).body.prompt,/Edited A1/)
   const generated = await canvasNodes()
@@ -209,9 +211,13 @@ try {
   // 点了才落节点、才发（ad7ae74a7 推迟到批准之后）。这里原先写「1 镜的批量不弹卡」是那之前的形状，origin/main 上同样停在卡上（#1139 验收对照）。
   await expect(spendDialog).toBeVisible({timeout:stationTimeout({operations:1})})
   assert.equal(fixture.images.length,submissionsBefore+1,'Nothing is submitted while the checklist waits')
+  const batchProof = await proveProbe(spendDialog, 'Batch generation opened the checklist')
   await spendDialog.locator('[data-spend-confirm-action="confirm"]').first().click()
   await expect(batchEditor.locator('[data-storyboard-frame]').first()).toHaveAttribute('data-storyboard-frame','done',{timeout:stationTimeout({operations:1})})
-  await expect(spendDialog).toHaveCount(0)
+  await expectAbsent(spendDialog, {
+    provenBy: batchProof,
+    message: 'Batch confirmation closes after approval',
+  })
   assert.equal(fixture.images.length,submissionsBefore+2,'One eligible shot in the batch produces one request')
   assert.match(fixture.images.at(-1).body.prompt,/Prompt a2/)
   check(true,'Original batch asks once, then creates its node on demand without requiring explicit placement')

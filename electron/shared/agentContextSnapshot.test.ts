@@ -345,7 +345,7 @@ describe('formatAgentContextSnapshot · 选区投影的账', () => {
   it('空快照什么都不出', () => {
     expect(formatAgentContextSnapshot(undefined)).toBe('')
     expect(formatAgentContextSnapshot({ version: 1, handles: [] })).toBe('')
-    expect(projectAgentContextSnapshot(undefined)).toEqual({ text: '', total: 0, listed: 0, omitted: 0, truncated: false })
+    expect(projectAgentContextSnapshot(undefined)).toEqual({ text: '', total: 0, listed: 0, listedHandles: [], omitted: 0, truncated: false })
   })
 })
 
@@ -355,6 +355,7 @@ describe('projectAgentContextSnapshot · 给渲染层的事实', () => {
     const projection = projectAgentContextSnapshot(snapshot)
     expect(projection).toMatchObject({ total: 12, listed: 12, omitted: 0, truncated: false })
     expect(projection.text).toBe(formatAgentContextSnapshot(snapshot))
+    expect(projection.listedHandles).toEqual(payloadOf(projection.text).handles)
   })
 
   it('截断时给出 total / listed / omitted，且与文本里写的数一致；列出的是快照的前 listed 条', () => {
@@ -364,6 +365,7 @@ describe('projectAgentContextSnapshot · 给渲染层的事实', () => {
     expect(projection.truncated).toBe(true)
     expect(projection.total).toBe(256)
     expect(projection.listed).toBe(payload.listed)
+    expect(projection.listedHandles).toEqual(payload.handles)
     expect(projection.omitted).toBe(payload.omitted)
     expect(projection.listed + projection.omitted).toBe(256)
   })

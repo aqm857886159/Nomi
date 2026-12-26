@@ -107,8 +107,8 @@ export function registerFeedbackIpc(): void {
     return sendFeedbackReport(report)
   })
 
-  setIntakePrepareHandler('feedback', prepareFeedbackReport)
-  setIntakeTooLargeHandler('feedback', shrinkFeedbackReport)
+  setIntakePrepareHandler(prepareFeedbackReport)
+  setIntakeTooLargeHandler(shrinkFeedbackReport)
   // 上次没发出去的在这里补发掉（App 起来时注册一次就够）。失败无声——用户已经拿到过回执。
-  void flushIntakeQueue('feedback')
+  void flushIntakeQueue()
 }

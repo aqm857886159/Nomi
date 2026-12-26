@@ -468,6 +468,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     const commonRowProps = {
       shot,
       promptSource: {
+        id: shotKey,
         subscribe: planSource.subscribe,
         getSnapshot: () => planSource.getSnapshot()?.shots.find((candidate) => stableShotId(candidate) === shotKey)?.prompt ?? '',
       },

@@ -40,7 +40,11 @@ const safeOutputReceiptSchema = z
     bytes: z.int().nonnegative().optional(),
     durationMs: z.number().nonnegative().optional(),
   });
-const safeFailureSchema = z.strictObject({ category: z.string().trim().min(1).max(64) });
+const safeFailureSchema = z.strictObject({
+  category: z.string().trim().min(1).max(64),
+  /** 给创作者看的整句：哪一段、为什么、怎么办。 */
+  message: z.string().trim().min(1).max(4_000).optional(),
+});
 
 export const exportReadResultSchema = z.discriminatedUnion("operation", [
   z
@@ -86,7 +90,9 @@ export const exportWriteResultSchema = z.union([
     .strictObject({
       operation: z.literal("export_timeline"),
       accepted: z.literal(false),
-      code: z.enum(["stale_revision", "empty_timeline"]),
+      code: z.enum(["stale_revision", "media_unavailable", "media_saving", "cannot_export"]),
+      /** 给创作者看的整句：哪几段、为什么、怎么办。 */
+      message: z.string().trim().min(1).max(4_000).optional(),
       expectedRevision: revisionSchema.optional(),
       currentRevision: revisionSchema,
     }),
@@ -96,7 +102,6 @@ export const exportWriteResultSchema = z.union([
       accepted: z.literal(true),
       taskRef: taskReferenceSchema.optional(),
       jobId: exportJobIdSchema,
-      backend: z.enum(["filtergraph", "webm"]),
       timelineRevision: revisionSchema,
       durationFrames: z.int().positive(),
       profile: z

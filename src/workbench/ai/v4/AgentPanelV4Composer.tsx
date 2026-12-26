@@ -1,5 +1,4 @@
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
-import { LibraryPicker, type LibraryPickerHandle, type LibraryPickerKeyEvent, type LibraryPickerRow } from '../../library/LibraryPicker'
 import { V4Row } from './AgentPanelV4Row'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
@@ -21,7 +20,8 @@ import { V4Row } from './AgentPanelV4Row'
 import PromptEditor, { type PromptEditorProps } from '../../assets/PromptEditor'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
-import { SuggestionPluginKey } from '@tiptap/suggestion'
+import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
+import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import AssetReferenceButton from '../../assets/AssetReferenceButton'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
@@ -133,7 +133,7 @@ export type AgentPanelV4ComposerProps = {
   thinking?: LaneThinking
   /** 当前打开的弹层；一次只开一个（定稿）。 */
   openPopover?: ComposerPopover | null
-  onTogglePopover?: (popover: ComposerPopover) => void
+  onTogglePopover?: (popover: ComposerPopover, open?: boolean) => void
   /** 弹层本体。由容器渲染（它才知道模型/技能清单），composer 只负责定位。 */
   popover?: React.ReactNode
   /** 收起坞（结果全屏）：同一个 composer 落到画面下沿，上限 6 行。 */
@@ -153,12 +153,11 @@ export type AgentPanelV4ComposerProps = {
   mentionReferences?: PromptEditorProps['mentionReferences']
   mentionSearch?: PromptEditorProps['mentionSearch']
   onMentionSelect?: PromptEditorProps['onMentionSelect']
-  /** 打开「/」技能弹层且 `@` 补全未激活时，将方向键 / Enter / Esc 转交给弹层导航。 */
-  onPopoverKeyDown?: (event: LibraryPickerKeyEvent) => boolean
+  onPopoverKeyDown?: SuggestionKeys['onKeyDown']
 }
 
 /** 没交草稿 owner：空框、只读（只从类型上引用入口模块，几份测试只替换了入口那一个导出）。 */
-const EMPTY_DRAFT: NomiEditorOwner<string> = { subscribe: () => () => undefined, getSnapshot: () => '', write: () => undefined }
+const EMPTY_DRAFT: NomiEditorOwner<string> = { id: 'empty', subscribe: () => () => undefined, getSnapshot: () => '', write: () => undefined }
 
 export function AgentPanelV4Composer({
   panelHeight = 620,
@@ -192,8 +191,16 @@ export function AgentPanelV4Composer({
   const referenceNameSignature = useGenerationCanvasStore((state) => referenceNameKey(mentionUrls, state.nodes))
   const referenceNames = React.useMemo(() => referenceNamesFromKey(referenceNameSignature), [referenceNameSignature])
   const hardRows = Math.max(1, value.split('\n').length)
+  const slashMenu: PromptEditorProps['slashMenu'] = onPopoverKeyDown && onTogglePopover ? {
+    host: 'agent',
+    content: openPopover === 'skill' ? popover : null,
+    onOpenChange: open => onTogglePopover('skill', open),
+    onKeyDown: onPopoverKeyDown,
+  } : undefined
   const editorRef = React.useRef<Editor | null>(null)
   const [editorElement, setEditorElement] = React.useState<HTMLElement | null>(null)
+  const editable = !draftReadOnly && draft !== EMPTY_DRAFT
+  const skillDisabledReason = !slashMenu || !editable ? t('agentPanelV4.skillUnavailable') : !editorElement ? t('common.loading') : undefined
   const [measuredRows, setMeasuredRows] = React.useState(hardRows)
   const handleEditorReady = React.useCallback((editor: Editor) => {
     editorRef.current = editor
@@ -234,6 +241,7 @@ export function AgentPanelV4Composer({
       )}
       style={{ minHeight: height, maxHeight: cap }}
       data-v4-block="composer"
+      data-board="slash.agent.enter-guard"
       {...TEXT_ACTION_INTENT_PROPS}
       data-mode={mode}
       data-height={height}
@@ -243,7 +251,7 @@ export function AgentPanelV4Composer({
     >
       {/* 弹层挂在 composer 上沿：它必须能盖出框外，所以这一层不能 `overflow-hidden`。
           内部滚动由 textarea 自己的 `overflow-y-auto` 管，两者不冲突。 */}
-      {popover ? (
+      {popover && openPopover !== 'skill' ? (
         <div className="absolute bottom-full left-0 z-30 mb-1.5 max-w-full" data-v4-popover-anchor="true">
           {popover}
         </div>
@@ -262,21 +270,21 @@ export function AgentPanelV4Composer({
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>
       <PromptEditor
-        owner={draft} editable={!draftReadOnly && draft !== EMPTY_DRAFT}
-        onReady={handleEditorReady}
+        owner={draft} editable={editable}
+        onReady={handleEditorReady} slashMenu={slashMenu}
         inputAttributes={COMPOSER_INPUT_ATTRIBUTES}
         mentionReferences={mentionReferences} mentionSearch={mentionSearch} onMentionSelect={onMentionSelect}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
-          if (event.defaultPrevented || (editorRef.current && SuggestionPluginKey.getState(editorRef.current.state)?.active)) return
-          if (onPopoverKeyDown?.(event)) return
+          if (isPromptCompositionKey(event.nativeEvent)) return
+          if (event.defaultPrevented || (editorRef.current && isAnySuggestionOpen(editorRef.current.state))) return
           if (shouldSubmitComposer({ key:event.key, shiftKey:event.shiftKey, isComposing:event.nativeEvent.isComposing })) {
             event.preventDefault()
             event.stopPropagation()
+            if (event.repeat) return
             if (canSend) {
               onSubmit?.(event.altKey ? 'secondary' : 'primary')
             } else if (!admitting && !openPopover && !chips?.length && draft.getSnapshot() === ''
-              && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
+              && !event.altKey && !event.metaKey && !event.ctrlKey) {
               onEmptyEnter?.()
             }
           }
@@ -320,10 +328,13 @@ export function AgentPanelV4Composer({
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="inline-flex shrink-0">
+              <span title={skillDisabledReason} className="inline-flex shrink-0" style={skillDisabledReason ? { display: 'contents' } : undefined}>
                 <V4Row as="button"
+                  disabled={Boolean(skillDisabledReason)}
                   type="button"
-                  onClick={() => onTogglePopover?.('skill')}
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
+                  aria-haspopup="listbox"
                   aria-expanded={openPopover === 'skill'}
                   className={cn(
                     'h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
@@ -338,7 +349,7 @@ export function AgentPanelV4Composer({
                 </V4Row>
               </span>
             </TooltipTrigger>
-            <TooltipContent side="top" data-v4-skill-hint>{t('agentPanelV4.skill')}</TooltipContent>
+            <TooltipContent side="top" data-v4-skill-hint>{skillDisabledReason ?? t('agentPanelV4.skill')}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
 
@@ -408,76 +419,27 @@ export function AgentPanelV4Composer({
   )
 }
 
-export type V4CommandRow = LibraryPickerRow
+export type V4CommandRow = PromptSlashRow
 
-/**
- * `/` 命令弹层：搜索 + 分类 chip + 列表（名称 + /命令 + 一句描述）。
- *
- * **提示词库并进了这里**（拍板 ⑤）。理由是同一个问题：现役底栏有「Skill」和「提示词」
- * 两个钮，而用户那一刻想的是同一件事——「给这次对话装一套说法」。两个入口意味着
- * 用户得先学会我们对「技能」和「提示词」的区分，才能开始干活。合成一个菜单、两段有名字，
- * 分不清的人照样能用搜索找到，分得清的人一眼看到分段。
- */
-export function V4SkillPopover({
-  rows,
-  categories,
-  activeCategory,
-  query,
-  loading = false,
-  autoFocus = false,
-  onQueryChange,
-  onSelectCategory,
-  onSelect,
-  onClose,
-  onManage,
-  pickerRef,
-}: {
-  rows: readonly V4CommandRow[]
-  categories: readonly string[]
-  activeCategory?: string
-  query?: string
-  loading?: boolean
-  autoFocus?: boolean
-  onQueryChange?: (value: string) => void
-  onSelectCategory?: (category: string) => void
-  onSelect?: (row: V4CommandRow) => void
-  onClose?: () => void
-  onManage?: () => void
-  pickerRef?: React.Ref<LibraryPickerHandle>
-}): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <div data-v4-popover="skill">
-      <LibraryPicker
-        rows={rows}
-        categories={categories}
-        activeCategory={activeCategory}
-        query={query}
-        autoFocus={autoFocus}
-        onQueryChange={onQueryChange}
-        onSelectCategory={onSelectCategory}
-        onSelect={onSelect}
-        onClose={onClose}
-        pickerRef={pickerRef}
-        panelLabel={t('agentPanelV4.skillMenuAria')}
-        searchLabel={t('agentPanelV4.skillSearch')}
-        status={loading ? <p role="status" className="px-2.5 py-2 text-caption text-nomi-ink-60">{t('common.loading')}</p> : null}
-        empty={!loading ? <p role="status" data-v4-skill-empty="true" className="px-2.5 py-3 text-caption text-nomi-ink-60">{t('agentPanelV4.skillNoMatch')}</p> : null}
-        rowAttributes={(row) => ({ 'data-v4-command': row.id })}
-        previewAttributes={(row) => ({ 'data-skill-hover': row.id })}
-        footer={
-          <button
-            type="button"
-            onClick={onManage}
-            data-v4-skill-footer="true"
-            className="flex w-full items-center border-t border-nomi-line-soft px-2.5 py-2 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05"
-          >
-            {t('agentPanelV4.goToSkillLibrary')}
-          </button>
-        }
-      />
-    </div>
-  )
+/** The resident slot supplies data and chip actions. The editor owns positioning, query and selection. */
+export function V4SkillPopover({ rows, loading, pickerRef, onSelect, onManage }: {
+  rows: (query: string) => readonly V4CommandRow[]
+  loading: boolean
+  pickerRef: React.Ref<SuggestionKeys>
+  onSelect(row: V4CommandRow): void
+  onManage(): void
+  onClose(): void
+  categories?: never
+  query?: never
+  onQueryChange?: never
+  autoFocus: boolean
+}) {
+  const active = React.useContext(AgentSuggestionContext)
+  if (!active) return null
+  const { editor, match } = active
+  return <PromptSuggestionList key={match.query} host="agent" editor={editor} rows={rows(match.query)} loading={loading}
+    ref={pickerRef} onManage={() => { dismissSuggestion(editor); onManage() }}
+    onSelect={row => selectSlashRow(editor, match, { host: 'agent', onSelect }, row, [])} />
 }
 
 /**

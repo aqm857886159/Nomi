@@ -7,8 +7,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { SELF_WRITTEN_LOC_FILE, hasSource } from '../self-written-lib.mjs'
+
 export const APPROVAL_ENV = 'NOMI_COORD_APPROVALS'
-export const APPROVAL_KINDS = Object.freeze(['board', 'perf-policy', 'eslint-suppressions', 'generated-allowlist'])
+export const APPROVAL_KINDS = Object.freeze(['board', 'perf-policy', 'eslint-suppressions', 'generated-allowlist', 'self-written-loc-increase'])
 
 /** 键排序的规范化 JSON：同一份内容永远同一个哈希。 */
 export function canonicalJson(value) {
@@ -91,6 +93,7 @@ function jsonReferences(value, add, addArtboard, addSource, key = '') {
 }
 
 const boardsRoot = 'docs/design/boards/'
+export const BOARD_TEXT_ASSET = /\.(?:html?|svg|css|json)$/i
 export const BOARD_ASSET_PATH = /^(docs\/design\/boards\/.+?)\/((?:source|preview)\/.+)$/
 const sourceName = (id) => path.posix.extname(id) ? id : id + '.dc.html'
 
@@ -195,7 +198,7 @@ export function collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readT
   }
   for (const name of [...declared]) declared.add(sourceName(name))
   for (const file of files.keys()) {
-    if (previews.has(file) || !/\.(?:html?|svg|css|json)$/i.test(file)) continue
+    if (previews.has(file) || !BOARD_TEXT_ASSET.test(file)) continue
     const text = readText(file)
     const relative = (ref, key) => add(ref, file, key)
     const refs = referencesAt(file)
@@ -276,6 +279,193 @@ export function describeBoardDiff(subject) {
 // 确认绑定的是**上涨的那部分 diff**：每个 (文件, 规则) 冻结数比 base 多的条目。之后再多冻一处，哈希就对不上；只减少不影响。
 export const SUPPRESSIONS_FILE = 'eslint-suppressions.json'
 export const GENERATED_ALLOWLIST_PATH = 'docs/engineering/generated-allowlist.json'
+
+// ── 自写非领域生产源码容量上限（scripts/self-written-loc-baseline.json）──
+// maxLoc 默认只许往下调；确需上调必须同时具备：
+//   1. increases 台账条目（id / capability / lines / alternativesChecked / whyNotIntegrated），且 delta ≤ sum(lines) ≤ actualIncrease；
+//   2. 匹配的协调确认记录（kind: 'self-written-loc-increase'，哈希绑定 baseMaxLoc、headMaxLoc 与新增台账条目）。
+export function parseLocBaseline(raw) {
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('容量基线必须是 JSON 对象')
+  }
+  const { maxLoc } = parsed
+  if (!Number.isSafeInteger(maxLoc) || maxLoc < 0) {
+    throw new Error('maxLoc 必须是非负整数')
+  }
+  const rawIncreases = parsed.increases === undefined ? [] : parsed.increases
+  if (!Array.isArray(rawIncreases)) {
+    throw new Error('increases 必须是数组')
+  }
+  const seenIds = new Set()
+  const increases = rawIncreases.map((entry, index) => {
+    const label = `increases[${index}]`
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      throw new Error(`${label} 必须是对象`)
+    }
+    if (typeof entry.id !== 'string' || !entry.id.trim()) {
+      throw new Error(`${label} 缺 id`)
+    }
+    if (seenIds.has(entry.id)) {
+      throw new Error(`${label} id 重复：${entry.id}`)
+    }
+    seenIds.add(entry.id)
+    if (typeof entry.capability !== 'string' || !entry.capability.trim()) {
+      throw new Error(`increases[${entry.id}] 缺 capability`)
+    }
+    if (!Number.isSafeInteger(entry.lines) || entry.lines <= 0) {
+      throw new Error(`increases[${entry.id}] 的 lines 必须是正整数`)
+    }
+    if (!Array.isArray(entry.alternativesChecked) || entry.alternativesChecked.length === 0) {
+      throw new Error(`increases[${entry.id}] 的 alternativesChecked 至少一条`)
+    }
+    for (const alt of entry.alternativesChecked) {
+      if (typeof alt?.name !== 'string' || !alt.name.trim()) {
+        throw new Error(`increases[${entry.id}] 的 alternativesChecked 条目缺 name`)
+      }
+      if (!hasSource(alt.source)) {
+        throw new Error(`increases[${entry.id}] 的现成方案「${alt.name}」没有出处（URL、file:line 或仓库路径）`)
+      }
+    }
+    if (typeof entry.whyNotIntegrated !== 'string' || !entry.whyNotIntegrated.trim()) {
+      throw new Error(`increases[${entry.id}] 缺 whyNotIntegrated`)
+    }
+    return {
+      id: entry.id,
+      capability: entry.capability,
+      lines: entry.lines,
+      alternativesChecked: entry.alternativesChecked.map((alt) => ({ name: alt.name, source: alt.source })),
+      whyNotIntegrated: entry.whyNotIntegrated,
+    }
+  })
+  return { maxLoc, increases }
+}
+
+/** 计算 base → head 的 maxLoc 上调确认主题与绑定哈希。 */
+export function selfWrittenLocApprovalSubject(baseBaseline, headBaseline) {
+  const baseIds = new Set((baseBaseline?.increases ?? []).map((entry) => entry.id))
+  const addedIncreases = (headBaseline?.increases ?? [])
+    .filter((entry) => !baseIds.has(entry.id))
+    .sort((a, b) => a.id.localeCompare(b.id))
+  const baseMaxLoc = baseBaseline?.maxLoc ?? 0
+  const headMaxLoc = headBaseline?.maxLoc ?? 0
+  const delta = headMaxLoc - baseMaxLoc
+  const ledgerLines = addedIncreases.reduce((sum, entry) => sum + entry.lines, 0)
+  return {
+    needsApproval: delta > 0,
+    baseMaxLoc,
+    headMaxLoc,
+    delta,
+    addedIncreases,
+    ledgerLines,
+    fingerprint: sha256Of({ subject: SELF_WRITTEN_LOC_FILE, baseMaxLoc, headMaxLoc, addedIncreases }),
+  }
+}
+
+export function describeSelfWrittenLocIncrease(subject) {
+  const ids = subject.addedIncreases.map((entry) => `${entry.id}(+${entry.lines})`).join('、')
+  return `maxLoc ${subject.baseMaxLoc}→${subject.headMaxLoc}（+${subject.delta} 行，台账 ${ids || '无'}，合计 +${subject.ledgerLines} 行）`
+}
+
+/**
+ * 自写源码容量上限变更的唯一判据（check-self-written、merge-preflight 共用）：
+ *   · 历史 increases 条目只许追加、不许删除或改写；
+ *   · maxLoc 下调或不变：直接放行（无需台账、无需协调确认）；
+ *   · maxLoc 上调：
+ *       1. 必须至少新增 1 条有效 increases 台账条目；
+ *       2. 台账 lines 合计必须满足 delta ≤ ledgerLines ≤ actualIncrease（禁止虚报余量，也禁止未覆盖上调）；
+ *       3. 必须存在哈希匹配的协调确认记录（self-written-loc-increase）；仅 CI 读不到本机文件时打警告放行，merge-preflight 与本机无记录一律判红。
+ */
+export function evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc = null, headLoc = null, approvals = null } = {}) {
+  if (!baseBaseline) return { ok: true, state: 'first', needsApproval: false, lines: [] }
+  const headById = new Map((headBaseline.increases ?? []).map((entry) => [entry.id, entry]))
+  for (const prev of baseBaseline.increases ?? []) {
+    const next = headById.get(prev.id)
+    if (!next) {
+      return { ok: false, state: 'invalid', needsApproval: false, lines: [`${SELF_WRITTEN_LOC_FILE} 删除了历史 increases 台账条目 ${prev.id}（台账只许追加）`] }
+    }
+    if (canonicalJson(prev) !== canonicalJson(next)) {
+      return { ok: false, state: 'invalid', needsApproval: false, lines: [`${SELF_WRITTEN_LOC_FILE} 改写了历史 increases 台账条目 ${prev.id}（台账只许追加）`] }
+    }
+  }
+  const subject = selfWrittenLocApprovalSubject(baseBaseline, headBaseline)
+  if (!subject.needsApproval) {
+    return { ok: true, state: 'ok', needsApproval: false, delta: subject.delta, lines: [] }
+  }
+  const command = approvalCommand(approvals?.pr, 'self-written-loc-increase')
+  if (subject.addedIncreases.length === 0) {
+    return {
+      ok: false,
+      state: 'raised',
+      needsApproval: true,
+      delta: subject.delta,
+      lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 从 ${subject.baseMaxLoc} 调大到 ${subject.headMaxLoc}，只许往下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated）并附协调确认记录（${command}）`],
+    }
+  }
+  if (!Number.isSafeInteger(baseLoc) || !Number.isSafeInteger(headLoc)) {
+    return {
+      ok: false,
+      state: 'invalid',
+      needsApproval: true,
+      delta: subject.delta,
+      lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 从 ${subject.baseMaxLoc} 调大到 ${subject.headMaxLoc}，但无法计算实际行数增量（baseLoc/headLoc 缺失）`],
+    }
+  }
+  const actualIncrease = Math.max(0, headLoc - baseLoc)
+  if (subject.ledgerLines > actualIncrease) {
+    return {
+      ok: false,
+      state: 'raised',
+      needsApproval: true,
+      delta: subject.delta,
+      ledgerLines: subject.ledgerLines,
+      actualIncrease,
+      lines: [`${SELF_WRITTEN_LOC_FILE} 的 increases 台账申报新增 ${subject.ledgerLines} 行，超过实际测量增量 ${actualIncrease} 行（${baseLoc} → ${headLoc}），禁止虚报余量`],
+    }
+  }
+  if (subject.delta > subject.ledgerLines) {
+    return {
+      ok: false,
+      state: 'raised',
+      needsApproval: true,
+      delta: subject.delta,
+      ledgerLines: subject.ledgerLines,
+      actualIncrease,
+      lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 上调 ${subject.delta} 行（${subject.baseMaxLoc} → ${subject.headMaxLoc}），超过 increases 台账申报的 ${subject.ledgerLines} 行，请补齐台账或下调 maxLoc`],
+    }
+  }
+  if (approvals?.lookup?.('self-written-loc-increase', SELF_WRITTEN_LOC_FILE, subject.fingerprint) === true) {
+    return {
+      ok: true,
+      state: 'approved',
+      needsApproval: true,
+      delta: subject.delta,
+      ledgerLines: subject.ledgerLines,
+      actualIncrease,
+      lines: [`✅ ${SELF_WRITTEN_LOC_FILE}：${describeSelfWrittenLocIncrease(subject)}，实测 +${actualIncrease} 行——协调已确认（哈希对上）`],
+    }
+  }
+  if (approvals?.mode === 'ci') {
+    return {
+      ok: true,
+      state: 'pending-approval',
+      needsApproval: true,
+      delta: subject.delta,
+      ledgerLines: subject.ledgerLines,
+      actualIncrease,
+      lines: [`⚠ ${SELF_WRITTEN_LOC_FILE}：${describeSelfWrittenLocIncrease(subject)}，实测 +${actualIncrease} 行——待协调确认（合并前扫描会核；确认命令 ${command}）`],
+    }
+  }
+  return {
+    ok: false,
+    state: 'raised',
+    needsApproval: true,
+    delta: subject.delta,
+    ledgerLines: subject.ledgerLines,
+    actualIncrease,
+    lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 从 ${subject.baseMaxLoc} 调大到 ${subject.headMaxLoc}（台账已申报 +${subject.ledgerLines} 行 / 实测 +${actualIncrease} 行），但缺少协调确认记录（self-written-loc-increase）${approvals?.unavailable ? `（${approvals.unavailable}）` : ''}。请协调复核后跑 ${command}`],
+  }
+}
 
 export function allowlistApprovalSubject(baseAllowlist, headAllowlist) {
   const baseGlobs = new Set(Array.isArray(baseAllowlist) ? baseAllowlist.map((entry) => String(entry?.glob ?? '').trim()).filter(Boolean) : [])
@@ -365,7 +555,7 @@ export function localApprovals({ pr, env = process.env, readFile = (file) => fs.
  * 那时还没有号，记录的 pr 为空——所以两边任一边没号都算对上，两边都有号才要求相等。
  */
 function samePr(kind, recordPr, pr) {
-  if ((kind === 'eslint-suppressions' || kind === 'generated-allowlist') && (recordPr == null || pr == null)) return true
+  if ((kind === 'eslint-suppressions' || kind === 'generated-allowlist' || kind === 'self-written-loc-increase') && (recordPr == null || pr == null)) return true
   return Number(recordPr) === Number(pr)
 }
 
@@ -416,5 +606,6 @@ export const ciApprovals = Object.freeze({ mode: 'ci', lookup: () => false })
 export function approvalCommand(pr, kind, name) {
   if (kind === 'eslint-suppressions') return `node scripts/coord-approve.mjs${pr ? ` --pr ${pr}` : ''} --suppressions`
   if (kind === 'generated-allowlist') return `node scripts/coord-approve.mjs${pr ? ` --pr ${pr}` : ''} --allowlist`
+  if (kind === 'self-written-loc-increase') return `node scripts/coord-approve.mjs${pr ? ` --pr ${pr}` : ''} --self-written-loc`
   return `node scripts/coord-approve.mjs --pr ${pr ?? '<号>'} ${kind === 'board' ? '--board' : '--perf'} ${name}`
 }

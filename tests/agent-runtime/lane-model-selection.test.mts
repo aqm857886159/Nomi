@@ -103,5 +103,5 @@ test('model rebinding retains persisted active tools on the branch without activ
   const body = fixture.http.requests[0]!.body as { model: string; tools: Array<{ function: { name: string } }> };
   assert.equal(body.model, 'replacement-model');
   assert.deepEqual(body.tools.map((tool) => tool.function.name), ['read_script', 'write_script']);
-  assert.ok(host.projection().parts.some((part) => part.kind === 'tool-result' && part.toolCallId === 'use-selection' && !part.isError));
+  assert.ok(host.projection().parts.some((part) => part.kind === 'tool' && part.toolCall.toolCallId === 'use-selection' && part.toolCall.status === 'completed'));
 });

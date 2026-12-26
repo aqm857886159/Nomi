@@ -34,18 +34,14 @@ export type PreviewExportState = {
 
 export const PREVIEW_EXPORT_IDLE: PreviewExportState = { status: 'idle', progress: 0, cancelling: false }
 
-/** 忙 = 这三个阶段。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
+/** 忙 = 这两个阶段。判据只此一处，顶栏与预览共用（此前只有 TimelinePreview 私有一份）。 */
 export function isPreviewExportBusy(status: PreviewExportStatus): boolean {
-  return status === 'preparing' || status === 'recording' || status === 'converting'
+  return status === 'preparing' || status === 'converting'
 }
 
-/**
- * 阶段 → i18n key。顶栏的忙态说明与预览的进度文案读同一张表，
- * 免得「转码中」在两个地方各写一遍、日后只改一边。
- */
+/** 顶栏导出动作的阶段说明。 */
 const PREVIEW_EXPORT_STAGE_KEYS = {
   preparing: 'timelinePreview.exportStage.preparing',
-  recording: 'timelinePreview.exportStage.recording',
   converting: 'timelinePreview.exportStage.converting',
 } as const
 
@@ -105,6 +101,18 @@ export function registerPreviewExportCancelHandler(handler: () => void): () => v
 
 export function requestPreviewExport(): void {
   window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT))
+}
+
+/** 快捷键 ⇧⌘F → 预览画面全屏。同步派发，浏览器认得出是用户按的。 */
+export const PREVIEW_FULLSCREEN_EVENT = 'nomi-preview-fullscreen'
+export function requestPreviewFullscreen(): void {
+  window.dispatchEvent(new Event(PREVIEW_FULLSCREEN_EVENT))
+}
+
+/** 时间轴上双击字幕 → 预览画面里打开那一条改字。 */
+export const PREVIEW_TEXT_EDIT_EVENT = 'nomi-preview-text-edit'
+export function requestPreviewTextEdit(textClipId: string): void {
+  window.dispatchEvent(new CustomEvent<string>(PREVIEW_TEXT_EDIT_EVENT, { detail: textClipId }))
 }
 
 export function requestPreviewExportCancel(): void {

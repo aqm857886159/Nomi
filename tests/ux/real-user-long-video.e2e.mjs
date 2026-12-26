@@ -14,7 +14,7 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import {
   ASSISTANT_MESSAGE, COMPOSER, COMPOSER_INPUT, COMPOSER_MODEL,
-  COMPOSER_SEND, COMPOSER_SKILL, ERROR_BAR, MODEL_POPOVER, SKILL_POPOVER, SKILL_SEARCH,
+  COMPOSER_SEND, COMPOSER_SKILL, ERROR_BAR, MODEL_POPOVER, agentSlashMenu,
 } from './agent-runtime-walk-support.mjs'
 import {
   REAL_USER_LONG_VIDEO_MANIFEST,
@@ -23,13 +23,14 @@ import {
   runRealUserLongVideoJourney,
 } from './real-user-long-video.runner.mjs'
 import { canvasAddBar, ensureAgentPanelOpen, newProjectEntry, openRailDrawer } from './_shell.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const FIXTURE_VIDEO = path.join(repoRoot, REAL_USER_LONG_VIDEO_MANIFEST.sample.path)
 const FIXTURE_VENDOR = 'real-user-loopback-vision'
 const FIXTURE_MODEL = 'real-user-loopback-model'
 // v4 的模型弹层按**显示名**列行（没有 per-row 挂点），和下面 catalog 里的 labelZh 是同一个串。
 const FIXTURE_MODEL_LABEL = '本地长视频视觉 fixture'
-const FIXTURE_SKILL = 'workbench.storyboard.planner'
+const FIXTURE_SKILL = 'workbench-storyboard-planner'
 const NOW = '2026-09-04T00:00:00.000Z'
 
 function json(res, status, value) {
@@ -176,14 +177,12 @@ function buildUiDriver({ appRef, winRef, profile, samplePath, loopback }) {
       const panel = await openAgent(win)
       // 2026-09-06 拍板①③：工作方式三档已删；技能与提示词并进 composer 的 `/` 命令菜单。
       await panel.locator(COMPOSER_SKILL).click()
-      const skillMenu = panel.locator(SKILL_POPOVER)
-      await skillMenu.waitFor({ state: 'visible', timeout: 10_000 })
-      await skillMenu.locator(SKILL_SEARCH).fill('')
+      const skillMenu = await agentSlashMenu(panel, FIXTURE_SKILL)
       const item = skillMenu.locator(`[data-v4-command="skill:${FIXTURE_SKILL}"]`).first()
       if (!(await item.isVisible().catch(() => false))) {
         return {
           status: 'blocked', evidenceState: 'blocked-live',
-          detail: 'skill_not_exposed_in_current_agent_menu: workbench.storyboard.planner is filtered from the visible Skill list; refusing hidden/internal injection',
+          detail: 'skill_not_exposed_in_current_agent_menu: workbench-storyboard-planner is filtered from the visible Skill list; refusing hidden/internal injection',
           evidence: { requestedSkill: FIXTURE_SKILL },
         }
       }
@@ -372,11 +371,11 @@ async function run(mode) {
 const args = new Set(process.argv.slice(2))
 if (!process.env.NOMI_LONG_VIDEO_UI_E2E) {
   console.log(JSON.stringify({ status: 'skipped', evidenceState: 'blocked-live', detail: 'set NOMI_LONG_VIDEO_UI_E2E=1 to opt in; CI default is off' }, null, 2))
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 if (!args.has('--loopback') && !args.has('--live')) {
   console.log(JSON.stringify({ status: 'blocked', evidenceState: 'blocked-live', detail: 'choose --loopback or --live explicitly' }, null, 2))
-  process.exit(0)
+  process.exit(WALK_SKIPPED_EXIT_CODE)
 }
 run(args.has('--live') ? 'live' : 'loopback').catch((error) => {
   console.error(error.stack || error.message)

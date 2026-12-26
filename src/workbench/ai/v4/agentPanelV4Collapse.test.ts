@@ -4,6 +4,7 @@
 // 「创建或修改镜头卡」连续失败 6 次，中间夹着模型的三段自我纠正，最后它放弃工具改口。
 import { describe, expect, it } from 'vitest'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import type { ToolReceipt, V4FlowItem, V4ToolStatus } from './agentPanelV4Types'
 
@@ -65,6 +66,16 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant'])
   })
 
+  it('时间轴改动那一行留在原处：改了哪几处、撤销和「已撤销」不用展开就看得见', () => {
+    const edit = tool('改时间轴', 'output-available')
+    if (edit.kind !== 'tool') throw new Error('not a tool')
+    const live = { kind: 'tool' as const, receipt: { ...edit.receipt, ownRow: true, undoable: true } }
+    const flow = collapseV4Flow([tool('读时间轴', 'output-available'), live, assistant('改好了')], t)
+    expect(flow.map(item => item.kind)).toEqual(['process', 'tool', 'assistant'])
+    // 没有这一项的旧回执（这次会话之外的）照常收进过程。
+    expect(collapseV4Flow([edit, assistant('改好了')], t).map(item => item.kind)).toEqual(['process', 'assistant'])
+  })
+
   it('不同工具不合并：相邻同名才是一段', () => {
     const flow = collapseV4Flow(
       [tool('读取文稿', 'output-available'), tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '必须是数组')],
@@ -87,6 +98,32 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
     if (group.kind !== 'tool-group') throw new Error('应折成一组')
     expect(group.trailing).toBe('agentPanelV4.toolGroupSomeFailed(1)')
     expect(group.status).toBe('output-available')
+  })
+
+  it('被拒绝的工具组不写「全部完成」：区分全拒绝、混拒绝、混失败与已回答', () => {
+    const allDenied = collapseV4Flow([tool(zhAgentResident.toolShell, 'output-denied'), tool(zhAgentResident.toolShell, 'output-denied')], t)
+    const allDeniedGroup = allDenied[0]?.kind === 'process' ? allDenied[0].details?.[0]?.item : undefined
+    expect(allDeniedGroup).toMatchObject({ kind: 'tool-group', status: 'output-denied', trailing: 'agentPanelV4.toolGroupAllDenied' })
+
+    const mixedDenied = collapseV4Flow([tool(zhAgentResident.toolShell, 'output-available'), tool(zhAgentResident.toolShell, 'output-denied')], t)
+    const mixedDeniedGroup = mixedDenied[0]?.kind === 'process' ? mixedDenied[0].details?.[0]?.item : undefined
+    expect(mixedDeniedGroup).toMatchObject({ kind: 'tool-group', status: 'output-denied', trailing: 'agentPanelV4.toolGroupSomeDenied(1)' })
+    expect(mixedDeniedGroup?.kind === 'tool-group' && mixedDeniedGroup.trailing).not.toBe('agentPanelV4.toolGroupAllDone')
+
+    const mixedErrDenied = collapseV4Flow([tool(zhAgentResident.toolShell, 'output-error'), tool(zhAgentResident.toolShell, 'output-denied')], t)
+    const mixedErrDeniedGroup = mixedErrDenied[0]?.kind === 'process' ? mixedErrDenied[0].details?.[0]?.item : undefined
+    expect(mixedErrDeniedGroup).toMatchObject({
+      kind: 'tool-group',
+      status: 'output-denied',
+      trailing: 'agentPanelV4.toolGroupSomeFailed(1) · agentPanelV4.toolGroupSomeDenied(1)',
+    })
+
+    const answered = collapseV4Flow([
+      { kind: 'tool', receipt: { ...receipt('已回答', 'output-denied'), answered: true as const } },
+      { kind: 'tool', receipt: { ...receipt('已回答', 'output-denied'), answered: true as const } },
+    ], t)
+    const answeredGroup = answered[0]?.kind === 'process' ? answered[0].details?.[0]?.item : undefined
+    expect(answeredGroup).toMatchObject({ kind: 'tool-group', status: 'output-available', trailing: 'agentPanelV4.toolGroupAllDone' })
   })
 })
 
@@ -338,7 +375,7 @@ it('forces running=false on historical and crashed turns when projection.running
   const crashed: V4FlowItem[] = [
     { kind: 'user', text: '历史轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
-    tool('edit_timeline', 'input-available'),
+    tool('move_clips', 'input-available'),
     { kind: 'error', reason: zhAgentPanelV4.capErrSurfacePortStaleSummary, failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' } },
     { kind: 'user', text: '新一轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },

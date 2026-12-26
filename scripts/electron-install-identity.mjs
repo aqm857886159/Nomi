@@ -126,11 +126,18 @@ export function inspectElectronInstallIdentity(repoRoot, options = {}) {
   const distVersion = normalizeVersion(readText(path.join(electronRoot, 'dist', 'version')))
   const runtimeExecutable = resolveRuntimeExecutable(electronRoot)
   const externalElectronLink = externalElectronPath(electronRoot, nodeModulesPath, runtimeExecutable)
-  const mayProbeRuntime = modulesKind === 'directory' && !externalElectronLink
+  // electron/index.js honors this override even when path.txt and dist/version
+  // both exist. Never verify one binary and let require('electron') launch another.
+  const override = process.env.ELECTRON_OVERRIDE_DIST_PATH
+  const redirected = override && path.resolve(override) !== path.join(electronRoot, 'dist')
+  const mayProbeRuntime = modulesKind === 'directory' && !externalElectronLink && !redirected
   const runtimeVersion =
     mayProbeRuntime && runtimeExecutable ? normalizeVersion(probeRuntimeVersion(runtimeExecutable)) : null
   const problems = []
 
+  if (redirected) {
+    problems.push(problem('runtime-path-override', 'Unset ELECTRON_OVERRIDE_DIST_PATH to use this worktree’s verified Electron dist'))
+  }
   if (modulesKind === 'symlink') {
     problems.push(problem('shared-node-modules', 'top-level node_modules is a symbolic link or junction'))
   } else if (modulesKind !== 'directory') {
@@ -198,6 +205,9 @@ export function formatElectronInstallError(identity) {
     `node_modules=${identity.nodeModulesKind}`,
   ].join(' · ')
   const details = identity.problems.map((entry) => `  - [${entry.code}] ${entry.detail}`).join('\n')
+  if (identity.problems.some((entry) => entry.code === 'runtime-path-override')) {
+    return `Electron 安装身份不一致（${facts}）：\n${details}\n清除 ELECTRON_OVERRIDE_DIST_PATH 后重新运行。`
+  }
   const repair = identity.problems.some((entry) => entry.code === 'shared-node-modules')
     ? '只删除当前 worktree 顶层的 node_modules 链接（macOS/Linux: `unlink node_modules`；PowerShell: `Remove-Item node_modules`），再执行 `pnpm install --frozen-lockfile --prefer-offline`。'
     : '把当前 worktree 的 node_modules 移到备份目录，再执行 `pnpm install --frozen-lockfile --prefer-offline`。'

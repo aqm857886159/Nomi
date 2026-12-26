@@ -1,5 +1,4 @@
 import { markInterruptedSingleShotUnknown } from './singleShotRunLifecycle'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -14,7 +13,7 @@ import {
 import { buildProductionDeepLink } from './productionDeepLink'
 import { applyRunControl } from './productionRunControl'
 import { isStillAtProvider, runWantsDriver, settleRunLifecycle } from './productionRunLifecycle'
-import { createDriverOps, isSemanticMultiShotRun } from './productionRunDriverOps'
+import { createDriverOps, isSemanticMultiShotRun, type DriverOpsDeps } from './productionRunDriverOps'
 import { isShotGate, isSpendGate } from './productionRunGateIdentity'
 import { withEventTap } from './productionRunEventTap'
 import { assertStoryboardSourceFresh, createArtifactOperations } from './productionRunArtifactOperations'
@@ -33,9 +32,7 @@ import { retryJobRetrieval } from './productionRetrievalReopen'
 import { renewDispatchConsent } from './productionDispatchConsentEdits'
 import { recoverStoryboardContentHashes } from './productionRunStoryboardHashRecovery'
 import type { ApprovalReceiptAuthority } from '../capabilityCore/approvalReceipt'
-import {
-  storyboardMetadata,
-} from './productionRunArtifactHelpers'
+import { buildPlanAttachPayload } from './productionRunArtifactHelpers'
 import type {
   AutomationPolicy,
   CreateProductionRunInput,
@@ -47,12 +44,12 @@ import type {
   RunCommandResult,
 } from './productionRunTypes'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
+import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { runProjection } from './productionRunProjections'
 import type { ProductionRunProjection } from './productionRunProjections'
 // 投影类型的公共 API 位置不变：外部调用方仍从本模块 import。
 export type {
   ProductionRunProjection,
-  ProductionEventProjection,
   ProductionArtifactProjection,
   MaterializeStoryboardResult,
 } from './productionRunProjections'
@@ -65,8 +62,8 @@ type ServiceDeps = {
   sleep?: (delayMs: number) => Promise<void>
   projectRootResolver?: (projectId: string) => string | null
   previewSecret?: string
-  requestRenderer?: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>
-  executeProductionExport?: (input: { projectId: string; runId: string; outputName: string }) => Promise<{ relativePath: string; size: number; jobId?: string }>
+  requestRenderer?: DriverOpsDeps['requestRenderer']
+  executeProductionExport?: DriverOpsDeps['executeProductionExport']
   policyResolver?: () => Partial<AutomationPolicy>
   reconcileProviderTask?: (job: ProductionRun['jobs'][number]) => Promise<{
     status?: string
@@ -104,16 +101,10 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   })
 
   const executeProductionExport = deps.executeProductionExport ?? (async (input) => {
-    const prepared = await requestRenderer('production.export', input, 5 * 60_000) as { manifest?: unknown }
+    const prepared = await requestRenderer('production.export', input, 30 * 60_000) as { manifest?: unknown; stopped?: string } // 含先把网页素材下到本机
+    if (prepared?.stopped) throw new ExportFailedError('asset_unreadable', prepared.stopped)
     const exports = await import('../export/exportJobs')
-    return exports.executeProductionRunExport({
-      ...input,
-      manifest: prepared?.manifest,
-      captureWebm: async () => {
-        const captured = await requestRenderer('production.capture-export', input, 30 * 60_000) as { webmBytes?: unknown }
-        return captured?.webmBytes
-      },
-    })
+    return exports.executeProductionRunExport({ ...input, manifest: prepared?.manifest })
   })
   const policyResolver = deps.policyResolver ?? (() => {
     const settings = readAutomationPolicySettings()
@@ -278,12 +269,16 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     directionsInFlight,
   })
 
-  /**
-   * 叫醒干这个 Run 的活的那一方——「谁来驱动」只在这里判：多镜批次的派发归批次调度器（批次收齐后它自己交给
-   * driveGeneration 收尾），其余归 driveGeneration。Run 从停着被放回 running（任务卡 / 画布 / MCP 的「继续」都经
-   * run.control）后经这里，入口自己不用知道该踢谁；以前「继续」只踢 driveGeneration，多镜批次状态回到 running 却一镜都不派。
-   */
+  // 方向获批后，第一份脚本落盘才会离开 direction。重开项目和手动继续都不能越过这一步。
+  function driveScriptPlanning(run: ProductionRun): boolean {
+    if (run.stageId !== 'direction') return false
+    void proposeScript(run)
+    return true
+  }
+
+  /** 任务卡、画布和 MCP 的「继续」共用。多镜批次仍由调度器派发，收齐后交给 driveGeneration。 */
   function wakeRunDriver(run: ProductionRun): void {
+    if (driveScriptPlanning(run)) return
     if (isSemanticMultiShotRun(run)) kickBatchSchedulerForRun(run.projectId, run.runId)
     else void driveGeneration(run)
   }
@@ -412,59 +407,19 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       if (artifact.status !== 'adopted' || (artifact.reviewStatus !== undefined && artifact.reviewStatus !== 'approved')) throw new Error('Approved storyboard artifact required before attach')
       assertStoryboardSourceApproved(current, artifact.artifactId)
       const source = assertStoryboardSourceFresh(projectRootResolver, current, artifact, runCommand.payload)
-      const bindings = Array.isArray(runCommand.payload.bindings) ? runCommand.payload.bindings : []
-      const jobs = bindings.map((value, index) => {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid storyboard binding ${index}`)
-        const binding = value as Record<string, unknown>
-        const nodeId = typeof binding.nodeId === 'string' ? binding.nodeId.trim() : ''
-        const provider = typeof binding.provider === 'string' ? binding.provider.trim() : ''
-        const model = typeof binding.model === 'string' ? binding.model.trim() : ''
-        const stageId = typeof binding.stageId === 'string' && binding.stageId.trim() ? binding.stageId.trim() : 'generate'
-        if (!nodeId || !provider || !model) throw new Error('Every production shot must have a provider and model before approval')
-        const metadata = storyboardMetadata(binding.metadata ?? binding)
-        return {
-          jobId: `job:${safeRunId}:${nodeId}`,
-          stageId,
-          status: 'authorization_required' as const,
-          attempt: 0,
-          provider,
-          model,
-          idempotencyKey: `production:${safeRunId}:${nodeId}`,
-          nodeId,
-          ...(source.artifactId ? { sourceScriptArtifactId: source.artifactId } : {}),
-          ...(source.version ? { sourceScriptVersion: source.version } : {}),
-          ...(source.hash ? { sourceScriptHash: source.hash } : {}),
-          ...(metadata ? { metadata } : {}),
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        }
-      })
-      const maxSpend = current.policy.maxSpend
-      const gate = {
-        gateId: `gate-contract-v${current.planVersion}`,
-        scope: 'budget_envelope' as const,
-        status: 'waiting' as const,
-        planHash: typeof runCommand.payload.planHash === 'string' ? runCommand.payload.planHash : crypto.createHash('sha256').update(JSON.stringify(runCommand.payload.bindings)).digest('hex'),
-        jobIds: jobs.map((job) => job.jobId),
-        title: 'Approve production contract and budget',
-        summary: 'Review shots, models, and the hard spend limit before Nomi submits any paid generation.',
+      const payload = buildPlanAttachPayload({
+        runId: safeRunId,
+        current,
         artifactId,
-        artifactVersion: artifact.version || 1,
-        contract: {
-          specs: { durationSeconds: current.brief?.durationSeconds, shotCount: jobs.length },
-          claims: (current.brief?.sellingPoints || []).map((text, index) => ({ text, evidenceIds: [`brief-${index + 1}`] })),
-          evidence: (current.brief?.sellingPoints || []).map((label, index) => ({ evidenceId: `brief-${index + 1}`, label })),
-          // 取**本 run 的** playbook 名（W4：此前硬编码 'brand.promo'——换任何 playbook 都会在合同里谎报技能名）。
-          skills: [{ name: current.playbook.name, version: current.playbook.version }],
-          ...(maxSpend !== null ? { estimatedCost: { currency: current.budget.currency, minimum: 0, maximum: maxSpend } } : {}),
-        },
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      }
+        artifact,
+        source,
+        bindings: runCommand.payload.bindings,
+        planHash: runCommand.payload.planHash,
+      })
       const result = repository.execute(safeProjectId, safeRunId, {
         ...runCommand,
         type: 'plan.attach',
-        payload: { artifactId, jobs, gate },
+        payload,
       })
       return result
     }
@@ -512,7 +467,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       const approved = runCommand.payload.status === 'approved'
       const gateId = runCommand.payload.gateId
       const planVersion = result.run.planVersion
-      if (approved && gateId === 'gate-direction-v1') void proposeScript(result.run)
+      if (approved && gateId === 'gate-direction-v1') driveScriptPlanning(result.run)
       if (approved && gateId === `gate-contract-v${planVersion}`) void driveGeneration(result.run)
       const decidedGate = result.run.gates.find((gate) => gate.gateId === gateId)
       if (approved && runCommand.humanGesture === true && decidedGate?.authorizationDigest && isSemanticMultiShotRun(result.run)) {
@@ -584,7 +539,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     if (recoveryInFlight.has(safeProjectId)) return
     recoveryInFlight.add(safeProjectId)
     try {
-      const summaries = typeof repository.list === 'function' ? repository.list(safeProjectId) : []
+      const summaries = typeof repository.listRunsForRecovery === 'function'
+        ? repository.listRunsForRecovery(safeProjectId).map((run) => ({ runId: run.runId }))
+        : typeof repository.list === 'function' ? repository.list(safeProjectId) : []
       for (const summary of summaries) {
         let current = repository.read(safeProjectId, summary.runId)
         // 要不要处理只问生命周期 owner：停稳了而手上没有交给供应商的活就跳过。以前这里自己按状态挑、已取消一律跳过——
@@ -637,12 +594,13 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
         if (current.status === 'exporting') {
           try { current = executeInternal(safeProjectId, current.runId, current, 'run.status', { status: 'needs_attention', reason: 'restart_recovery' }, `recovery-${current.runId}-export-attention-${current.revision}`).run } catch { /* preserve exporting state for inspection */ }
         }
-        // B1/B3：草稿建好时 GUI 关着 → 重开时补动作。budget_only 自动批准方向门，其余补拟候选（gate 还 waiting 且无候选才跑）。
-        if (current.status === 'awaiting_direction') {
-          if (trustLevelOf(current.policy) === 'budget_only') void autoApproveGate(current.projectId, current.runId, 'gate-direction-v1')
-          else void proposeDirections(current)
-        }
-        if (current.status === 'running' && current.stageId === 'direction') void proposeScript(current)
+        // B1/B3：草稿建好时 GUI 关着 → 重开时补动作。budget_only 自动批准方向门；方向、脚本、分镜停在哪一步没拟成
+        // （项目没打开时窗口不替它拟），就从哪一步接着拟。三个各自核对此刻该不该自己拟，不该就什么都不做。
+        if (current.status === 'awaiting_direction' && trustLevelOf(current.policy) === 'budget_only') {
+          void autoApproveGate(current.projectId, current.runId, 'gate-direction-v1')
+        } else void proposeDirections(current)
+        if (driveScriptPlanning(current)) continue
+        void proposeStoryboard(current)
         const qaStage = current.stages.find((stage) => stage.stageId === 'qa')
         const resumableProductionStage = current.status === 'running'
           && (current.stageId === 'qa' || current.stageId === 'assemble' || current.stageId === 'generate' && qaStage?.status !== 'completed')
@@ -660,7 +618,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   }
 
   function readProjection(projectId: string, runId: string): ProductionRunProjection {
-    return runProjection(requireRun(projectId, runId), projectRootResolver, previewSecret)
+    return runProjection(requireRun(projectId, runId), projectRootResolver, previewSecret, repository.read)
   }
 
   function readFull(projectId: string, runId: string): ProductionRun {

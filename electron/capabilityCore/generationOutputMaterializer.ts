@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { copyAssetFile } from "../assets/projectAssetStore";
+import { broadcastAssetLocalizationStarted } from "../assets/assetEvents";
 import { captureAssetWriteContext } from "../assets/assetWriteContext";
 import { createUploadStagingDir, removeScratchAfterUse } from "../assets/scratchCleanup";
 import { requestMediaFile } from "../vendor/vendorHttp";
@@ -32,7 +33,7 @@ import type { GenerationProviderOutput } from "./generationRuntimeAdapter";
 
 type StoredAsset = {
   id?: unknown;
-  data?: { relativePath?: unknown; thumbnailRelativePath?: unknown; previewState?: unknown; contentType?: unknown; width?: unknown; height?: unknown };
+  data?: { relativePath?: unknown; thumbnailRelativePath?: unknown; previewState?: unknown; contentType?: unknown; width?: unknown; height?: unknown; durationSeconds?: unknown };
 };
 
 export type GenerationOutputMaterializerDependencies = {
@@ -113,6 +114,7 @@ export type GenerationOutputMaterializationReceipt = {
   previewState?: CanvasPreviewState;
   width?: number;
   height?: number;
+  durationSeconds?: number;
 };
 
 function extensionFor(kind: GenerationProviderOutput["kind"]): string {
@@ -209,6 +211,7 @@ export function createGenerationOutputMaterializer(deps: GenerationOutputMateria
     const storedPreviewState = isCanvasPreviewState(stored.data?.previewState) ? stored.data.previewState : undefined;
     const width = typeof stored.data?.width === "number" && Number.isFinite(stored.data.width) ? stored.data.width : undefined;
     const height = typeof stored.data?.height === "number" && Number.isFinite(stored.data.height) ? stored.data.height : undefined;
+    const { durationSeconds } = canvasPreviewFieldsFromReceipt(input.output.kind, stored.data, "");
     if (!artifactId || !projectRelativePath) throw new Error("Asset store returned an incomplete generation receipt");
     let posterPath = thumbnailRelativePath;
     let previewState: CanvasPreviewState | undefined = input.output.kind === "image" || input.output.kind === "video"
@@ -243,6 +246,7 @@ export function createGenerationOutputMaterializer(deps: GenerationOutputMateria
       ...(posterPath ? { thumbnailRelativePath: posterPath } : {}),
       ...(previewState ? { previewState } : {}),
       ...(width && height ? { width, height } : {}),
+      ...(durationSeconds ? { durationSeconds } : {}),
     };
   }
 
@@ -288,15 +292,15 @@ async function materializeProfileMediaResult(input: {
   const temporary = await createUploadStagingDir(context.root);
   const filePath = path.join(temporary, "output.mp4");
   try {
+    if (input.nodeId) await broadcastAssetLocalizationStarted({ projectId: input.projectId, nodeId: input.nodeId });
     await requestMediaFile({ ...input, consume: (response, signal, progress) => streamProfileMediaToFile(response, filePath, signal, undefined, progress) });
     input.signal?.throwIfAborted();
     const stored = await copyAssetFile(input.projectId, filePath, "generation-output.mp4", "video/mp4", {
       kind: "generated", source: "provider", providerTaskId: input.providerTaskId, ownerNodeId: input.nodeId || null,
-    }, "video", context) as { id: string; name: string; data: { url: string; thumbnailUrl?: string; previewState?: string; width?: number; height?: number } };
-    const preview = canvasPreviewFieldsFromReceipt("video", stored.data, stored.data.url);
+    }, "video", context) as { id: string; name: string; data: { url: string; thumbnailUrl?: string; previewState?: string; width?: number; height?: number; durationSeconds?: number } };
+    const { thumbnailUrl, ...facts } = canvasPreviewFieldsFromReceipt("video", stored.data, stored.data.url);
     return { kind: "materialized-media", asset: { type: "video", url: stored.data.url, assetId: stored.id,
-      assetName: stored.name, thumbnailUrl: preview.thumbnailUrl ?? null,
-      ...(preview.previewState ? { previewState: preview.previewState } : {}),
+      assetName: stored.name, thumbnailUrl: thumbnailUrl ?? null, ...facts,
       ...(stored.data.width && stored.data.height ? { width: stored.data.width, height: stored.data.height } : {}),
     } };
   } finally {

@@ -22,7 +22,7 @@ import { mergeChannelDuration, projectChannelFacts, type ChannelDuration } from 
 import { MODEL_ARCHETYPES } from "../../electron/shared/modelArchetypes/builtInCatalog.ts";
 import { dedupeModelOptions, modelCatalogLifecycle } from "../../src/config/modelIdentity.ts";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers.ts";
-import { isReleasedForSite, readCommittedReleasedVersion } from "./released-version.mjs";
+import { isReleasedForSite, readSiteRelease } from "./released-version.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT_JSON = path.join(root, "marketing/data/site-data.json");
@@ -33,14 +33,6 @@ const MEDIA_WIDTHS = [640, 1280] as const;
 const checkOnly = process.argv.includes("--check");
 /** 只打印会导出的技能名（不写文件），给测试 / 人工核对用。 */
 const listNamesOnly = process.argv.includes("--names");
-
-/**
- * 最新已发布版本：生成与 --check 一律只读已提交 site-data.json 的 releasedVersion，不读 git 标签或环境变量。
- * 版本刷新只经显式步骤 pnpm run site:refresh-releases。
- */
-export function releasedVersionForExport(siteDataFile = OUT_JSON): string {
-  return readCommittedReleasedVersion(siteDataFile);
-}
 
 type Localized = { "zh-CN": string; en: string };
 
@@ -220,11 +212,15 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
     const curation = record.curation!;
     const licenseFile = ["LICENSE.txt", "LICENSE", "LICENSE.md"].map((name) => path.join(record.packageDir, name)).find((file) => fs.existsSync(file));
     const illustration = curation.kind === "skill" && curation.preview?.provenance === "illustration";
-    if (curation.kind === "skill" && curation.preview?.provenance !== "local-output" && !illustration) {
-      throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration`);
+    const upstreamPreview = curation.kind === "skill" && curation.preview?.provenance === "upstream-output";
+    if (upstreamPreview && !curation.preview?.sourceUrl) {
+      throw new Error(`${record.directoryName}: upstream-output skill preview requires sourceUrl`);
     }
-    // Genuine app output can remain in its skill package. Only illustrated skill previews go on the site.
-    const publicMedia = curation.kind === "effect" || illustration ? curation.preview : undefined;
+    if (curation.kind === "skill" && curation.preview?.provenance !== "local-output" && !illustration && !upstreamPreview) {
+      throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration or attributed upstream-output`);
+    }
+    // Genuine app output remains in its skill package; illustrated and attributed upstream-output previews go on the site.
+    const publicMedia = curation.kind === "effect" || illustration || upstreamPreview ? curation.preview : undefined;
     const previewFile = publicMedia ? path.join(record.packageDir, publicMedia.path) : null;
     const artworkFile = illustration ? path.join(record.packageDir, "assets/cover.svg") : undefined;
     if (illustration) {
@@ -317,14 +313,15 @@ async function main() {
     previousMedia = new Map(prior.map((entry) => [entry.source, entry]));
   }
   const media: MediaEntry[] = [];
-  const releasedVersion = releasedVersionForExport();
+  const release = readSiteRelease(JSON.parse(fs.readFileSync(OUT_JSON, "utf8")));
+  const { releasedVersion } = release;
   if (listNamesOnly) {
     console.log(JSON.stringify(await exportedSkillNames(releasedVersion)));
     return;
   }
   const data = {
     schemaVersion: 1,
-    ...(releasedVersion ? { releasedVersion } : {}),
+    ...release,
     models: exportModels(),
     library: await exportLibrary(media, releasedVersion),
     collections: exportCollections(),

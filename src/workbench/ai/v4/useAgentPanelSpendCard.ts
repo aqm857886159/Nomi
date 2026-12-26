@@ -119,6 +119,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const summary = nodePointerSummaryFacts(node, option?.label ?? '')
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
+    const pricedItem = node ? priced?.[index] : undefined
     return {
       // 画布还没载入完 / 不是这个项目的画布：不知道就不说已删除（按「在」算，交接那一步会再判一遍）。
       present: canvasReady ? Boolean(node) : true,
@@ -128,7 +129,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       durationSec: summary.durationSec,
       resolution: summary.resolution,
       selected: address?.modelKey ? { providerId: address.vendorKey, modelId: address.modelKey } : null,
-      price: node ? priced?.[index]?.price ?? null : null,
+      ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
+      price: pricedItem?.price ?? null,
       ...(precheck ? { blocked: precheck } : {}),
     }
   }), [shots, nodes, canvasReady, designs, optionOf, blocked, priced, t])

@@ -9,6 +9,8 @@ import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerCon
 import { projectDomainProblem, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
+import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
+import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -20,10 +22,13 @@ import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailur
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
 import { runProposalUndo, getCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
-import { undoableLaneToolCallId } from '../lane/laneReceiptUndo'
+import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
+import { timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
+import { showTimelineReceiptChange, undoTimelineReceipt } from '../resident/timelineReceipt'
 import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
+import { attachmentNames } from './agentPanelV4Intervention'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
@@ -33,8 +38,8 @@ export type AgentPanelV4ActionFailure = ProjectedLaneFailure
 
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
-export function projectActionFailure(caught: unknown, t: FailureTranslate): AgentPanelV4ActionFailure {
-  return projectLaneCommandFailure(caught, t)
+export function projectActionFailure(caught: unknown, t: FailureTranslate, attachments: Parameters<typeof attachmentNames>[1] = []): AgentPanelV4ActionFailure {
+  return projectLaneCommandFailure(caught, t, caught instanceof LaneCommandFailure ? attachmentNames(caught.assetIds, attachments, t) : undefined)
 }
 
 /** 面板顶部错误条与对话流水错误行共用同一个反馈入口：项目身份在点击当下由唯一签发口 withProjectAction 给出。 */
@@ -90,6 +95,8 @@ export type AgentPanelV4Actions = Readonly<{
   activateThread: (threadId: string) => void
   removeThread: (threadId: string) => void
   undoTool: (toolCallId: string) => void
+  /** 去剪辑面看这一次时间轴改动。 */
+  showTool: (toolCallId: string) => void
   selectedLibraryPrompt: LibraryPrompt | null
   setSelectedLibraryPrompt: (prompt: LibraryPrompt | null) => void
   permission: PermissionTier
@@ -187,7 +194,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
-    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic)
+    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
     if (result.restoredInput?.length && visibleAddress && owner) {
       const current = laneClient.conversation()
       restoreProjectAgentInputs(owner.binding.immutableProjectUuid, visibleAddress, result.restoredInput, current?.workspaceId === visibleAddress.workspaceId
@@ -320,7 +327,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     } catch (caught) {
       if (pendingAdmission.current?.id === admissionId
         && !(caught instanceof LaneCommandFailure && caught.laneCode === 'agent_lane_input_cancelled')) {
-        setFailure(projectActionFailure(caught, t))
+        setFailure(projectActionFailure(caught, t, capturedAttachments))
       }
       return false
     }
@@ -388,21 +395,29 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     queueInterrupt: (index) => run(() => cancelQueued(index)),
     newThread: () => run(() => checked(laneClient.createLane(newLaneName()))),
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
-    removeThread: (name) => run(async () => {
-      if (laneClient.projection().lane === name) {
-        const other = laneClient.lanes().find((lane) => lane.laneName !== name)
-        await checked(other ? laneClient.selectLane(other.laneName) : laneClient.createLane(newLaneName()))
-      }
-      await checked(laneClient.deleteLane(name))
+    removeThread: (name) => deleteLaneWithUndo({
+      name, client: laneClient, newLaneName, checked, showUndoToast,
+      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {
       const current = laneClient.context()
       if (!owner || current?.subscriptionId !== owner.subscriptionId
         || laneClient.projection().lane !== data.snapshot.active.lane) return
+      const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
+      // 只有本次会话里记过改动的时间轴回执才走时间轴撤销；别的回执照旧走补偿事务。
+      if (receiptId && timelineAgentEditOf(receiptId)) {
+        undoTimelineReceipt(receiptId)
+        return
+      }
       const record = getCommittedProposal()
       if (record && undoableLaneToolCallId(laneClient.projection().parts, record) === toolCallId) {
         run(() => runProposalUndo(record))
       }
+    },
+    showTool: (toolCallId) => {
+      const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
+      if (receiptId) showTimelineReceiptChange(receiptId)
     },
     selectedLibraryPrompt, setSelectedLibraryPrompt,
     permission: approvalPolicy.mode,

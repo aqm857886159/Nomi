@@ -17,6 +17,9 @@ const card = [
   '- CLAUDE.md：更新并行纪律',
 ].join('\n')
 
+// A call that slips past the test double must not reach a real account. Leave PATH alone: on Linux git lives next to gh.
+const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:gh_.*|github_token)$/i.test(key)))
+
 function fixture() {
   const cwd = makeTempDir('pr-open-')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -34,22 +37,69 @@ function fixture() {
   commit()
 
   const calls = path.join(cwd, 'calls')
-  fs.writeFileSync(path.join(cwd, 'gh'), `#!/usr/bin/env node
+  const preload = path.join(cwd, 'use fake gh.cjs')
+  fs.writeFileSync(preload, `
+const cp = require('node:child_process'), exec = cp.execFileSync
+cp.execFileSync = (bin, args, options) => bin === 'gh'
+  ? exec(process.execPath, [require.resolve('./fake gh.cjs'), ...args], options)
+  : exec(bin, args, options)
+require('node:module').syncBuiltinESMExports()
+`)
+  fs.writeFileSync(path.join(cwd, 'fake gh.cjs'), `
 require('node:fs').appendFileSync(process.env.GH_CALLS, JSON.stringify(process.argv.slice(2)) + '\\n')
 process.exitCode = Number(process.env.GH_EXIT)
-`, { mode: 0o755 })
-  return (body, args, exit = 0) => {
+`)
+  const run = (body, args, exit = 0) => {
     fs.writeFileSync(path.join(cwd, 'draft file.md'), body)
     fs.writeFileSync(calls, '')
-    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
+    const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
       cwd, encoding: 'utf8',
-      env: { ...process.env, PATH: cwd + path.delimiter + process.env.PATH, GH_CALLS: calls, GH_EXIT: String(exit),
+      env: { ...isolated, GH_CONFIG_DIR: cwd, GH_TOKEN: 'no-account', GH_CALLS: calls, GH_EXIT: String(exit),
         PR_JUDGEMENT_REPO_ROOT: cwd, NOMI_PR_BODY: card, PR_JUDGEMENT_CREATED_AT: '2020-01-01' },
     })
     return { status: result.status, output: result.stdout + result.stderr,
       calls: fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) }
   }
+  // 用户报的问题：根因合同 + 账本条目。编号还没有，条目只能停在 reviewed。
+  run.commitLedger = (overrides) => {
+    const contract = 'docs/fixes/2026-10-12-fixture.root-cause.json'
+    const check = 'tests/ux/fixture.walk.mjs'
+    const write = (file, value) => {
+      fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
+      fs.writeFileSync(path.join(cwd, file), typeof value === 'string' ? value : JSON.stringify(value))
+    }
+    write(contract, { detected_by: 'user', prevention: { kind: 'centralized-boundary' }, class_regression_tests: [check] })
+    write(check, 'const matrix = []; for (const row of matrix) verify(row)')
+    write('tests/ux/full-walk/escapeLedger/FB-fixture.json', { id: 'FB-fixture', status: 'reviewed', manualReview: 'reviewed',
+      rootCauseContract: contract, classCheck: { kind: 'matrix', file: check }, evidence: ['real task receipt'],
+      completionCommits: [git('rev-parse', 'origin/main').trim()], ...overrides })
+    commit()
+  }
+  return run
 }
+
+test('pr:open create admits a reviewed escape entry because no PR number exists yet; edit does not', () => {
+  const run = fixture()
+  run.commitLedger()
+  const created = run(card, ['create'])
+  assert.equal(created.status, 0, created.output)
+  assert.deepEqual(created.calls, [['pr', 'create', '--body-file', 'draft file.md']])
+  const edited = run(card, ['edit', '2134'])
+  assert.equal(edited.status, 1, edited.output)
+  assert.deepEqual(edited.calls, [])
+  assert.match(edited.output, /转成 fixed/)
+})
+
+test('pr:open create still rejects an escape entry without a real commit or a class check, before any gh call', () => {
+  for (const missing of [{ completionCommits: [] }, { classCheck: undefined }]) {
+    const run = fixture()
+    run.commitLedger(missing)
+    const result = run(card, ['create'])
+    assert.equal(result.status, 1, `${JSON.stringify(missing)}\n${result.output}`)
+    assert.deepEqual(result.calls, [])
+    assert.match(result.output, /转成 fixed/)
+  }
+})
 
 test('pr:open replays #2134 and a merge-only rejection before any gh call', () => {
   const run = fixture()

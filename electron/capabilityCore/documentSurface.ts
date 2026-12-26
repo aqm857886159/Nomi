@@ -1,69 +1,71 @@
-import crypto from 'node:crypto'
-
-import { readProject, saveProject } from '../projects/repository'
-
-type DocumentRecord = { id: string; contentJson?: unknown; updatedAt?: number }
+// 盘上那份剧本的读和写（项目没在窗口里打开时）。正文怎么读、怎么写不在这里定：和窗口共用
+// shared/document/documentContent，这里只负责「哪一篇」和「放回整份记录」。写只由网关在写盘队列里调用，见 gateway.ts。
+import { documentContentHash, documentPlainText, mintDocumentId, storedDocuments, writeDocumentContent } from '../shared/document/documentContent'
+import type { DocumentWholeWrite, DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
+import { readProject, type ProjectRecord } from '../projects/repository'
+import { normalizeSnapshot } from './canvasGraph'
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-function textOf(value: unknown): string {
-  const node = record(value)
-  if (node.type === 'text' && typeof node.text === 'string') return node.text
-  return Array.isArray(node.content) ? node.content.map(textOf).filter(Boolean).join('\n') : ''
+function notFound(): Error {
+  return Object.assign(new Error('Creation document not found'), { code: 'document_not_found' })
 }
 
-function contentFor(text: string): unknown {
-  return {
-    type: 'doc',
-    content: text.split('\n').map((line) => ({
-      type: 'paragraph',
-      ...(line ? { content: [{ type: 'text', text: line }] } : {}),
-    })),
-  }
+/** 点名的那一篇；没点名、或点的不在，是当前那一篇，再不然第一篇。 */
+function locate(payload: Record<string, unknown>, documentId: string | undefined): { documents: unknown[]; at: number } {
+  const documents = storedDocuments(payload)
+  return { documents, at: Math.max(0, documents.findIndex((item) => record(item).id === (documentId || payload.activeDocumentId))) }
 }
 
-function projectDocument(projectId: string, documentId?: string): { project: Record<string, unknown>; document: DocumentRecord; text: string } {
+function projectOf(projectId: string): ProjectRecord {
   const project = readProject(projectId)
   if (!project) throw Object.assign(new Error(`Project not found: ${projectId}`), { code: 'project_not_found' })
-  const payload = record(project.payload)
-  const documents = Array.isArray(payload.workbenchDocuments) ? payload.workbenchDocuments as DocumentRecord[] : []
-  const selectedId = documentId || (typeof payload.activeDocumentId === 'string' ? payload.activeDocumentId : documents[0]?.id)
-  const document = documents.find((candidate) => candidate && candidate.id === selectedId) || documents[0]
-  if (!document) throw Object.assign(new Error('Creation document not found'), { code: 'document_not_found' })
-  return { project: project as unknown as Record<string, unknown>, document, text: textOf(document.contentJson) }
+  return project
 }
 
-export function readProjectDocument(projectId: string, documentId: string | undefined, scope: 'full' | 'selection') {
-  const { document, text } = projectDocument(projectId, documentId)
-  // MCP has no editor cursor. A selection request therefore reads the current document
-  // rather than inventing a range; renderer Host calls still own real selection anchors.
-  void document
-  void scope
-  return { text }
+/** 问创作者同不同意写之前，说得出写进哪个项目。 */
+export function documentWriteTarget(projectId: string): { projectName: string } {
+  return { projectName: projectOf(projectId).name }
 }
 
-export async function writeProjectDocument(
-  projectId: string,
+/** 外部没有光标：要选区也按整篇读，不编一个范围。真的选区由窗口里的编辑器回答。 */
+export function readProjectDocument(projectId: string, documentId: string | undefined): { text: string } {
+  const { documents, at } = locate(record(projectOf(projectId).payload), documentId)
+  if (at >= documents.length) throw notFound()
+  return { text: documentPlainText(record(documents[at]).contentJson) }
+}
+
+/** 在锁内现值上改一篇剧本，返回要写回去的整份记录和回执。只动这一篇的正文和时间，别的原样。 */
+export function withDocumentWritten(
+  current: ProjectRecord,
   documentId: string | undefined,
-  operation: 'insert' | 'replace' | 'append',
-  content: string,
-) {
-  const { project, document, text } = projectDocument(projectId, documentId)
-  const nextText = operation === 'replace' ? content : operation === 'append' ? `${text}${text ? '\n' : ''}${content}` : `${content}${text ? '\n' : ''}${text}`
-  const payload = record(project.payload)
-  // projectDocument already rejected a missing/non-array document collection;
-  // keep the write path on that same validated collection instead of carrying
-  // an unreachable fallback that can never preserve the selected document.
-  const documents = (payload.workbenchDocuments as DocumentRecord[]).map((candidate) => {
-    const item = record(candidate)
-    return item.id === document.id ? { ...item, contentJson: contentFor(nextText), updatedAt: Date.now() } : candidate
-  })
-  const saved = await saveProject(projectId, { ...project, payload: { ...payload, workbenchDocuments: documents, activeDocumentId: document.id } })
+  mutation: DocumentWholeWrite,
+): { record: ProjectRecord; receipt: DocumentWriteResult } {
+  const payload = record(current.payload)
+  const { documents, at } = locate(payload, documentId)
+  // 读可以退到当前那一篇，写不行：点名的那篇不在，就不往别的篇里写。
+  if (documentId && record(documents[at]).id !== documentId) throw notFound()
+  const document = record(documents[at])
+  // 外部新建、还没打开过的项目一篇都没有：写进来的就是第一篇。
+  const id = typeof document.id === 'string' && document.id.trim() ? document.id : mintDocumentId()
+  const contentJson = writeDocumentContent(documents[at] === document ? document.contentJson : documents[at], mutation)
+  const written = { version: 1, title: '', ...document, id, contentJson, updatedAt: Date.now() }
+  const next = [...documents]
+  next[at] = written
   return {
-    applied: true as const,
-    revision: Number(saved.revision ?? 0),
-    contentHash: crypto.createHash('sha256').update(nextText, 'utf8').digest('hex'),
+    record: {
+      ...current,
+      payload: {
+        ...payload,
+        // 打开项目时没有画布的记录会被当成「还没用过」整份换成空项目，刚写进去的剧本就没了。
+        generationCanvas: payload.generationCanvas ?? normalizeSnapshot(undefined),
+        workbenchDocuments: next,
+        activeDocumentId: id,
+      },
+    },
+    // 和窗口回的是同一种回执（documentSessionPort 的 documentSessionState）。
+    receipt: { applied: true, revision: written.updatedAt, contentHash: documentContentHash(documentPlainText(contentJson)) },
   }
 }

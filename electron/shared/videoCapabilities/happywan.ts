@@ -26,21 +26,44 @@ const RESOLUTION: ModelParameterControl = {
   options: opt(["480P", "720P", "1080P"]),
   defaultValue: "1080P",
 };
+// 2026-12-25 核 https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md：
+// 仅 happywan-prime 支持 4K 与 dynamic_range（sdr 默认 / hdr 须配 resolution="4K"）。
+const RESOLUTION_PRIME: ModelParameterControl = {
+  key: "resolution",
+  label: "清晰度",
+  type: "select",
+  options: opt(["480P", "720P", "1080P", "4K"]),
+  defaultValue: "1080P",
+  // Constraint lives on resolution (same pattern as veo31 enable_gif -> resolution) so HDR remains visible & selectable at default 1080P.
+  optionConstraints: [{ when: { key: "dynamic_range", value: "hdr" }, values: ["4K"] }],
+};
+const DYNAMIC_RANGE_PRIME: ModelParameterControl = {
+  key: "dynamic_range",
+  label: "动态范围",
+  type: "select",
+  options: [
+    { value: "sdr", label: "SDR" },
+    { value: "hdr", label: "HDR" },
+  ],
+  defaultValue: "sdr",
+};
 const DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 2, max: 45, defaultValue: 5 };
 const AUDIO: ModelParameterControl = { key: "audio", label: "生成音频", type: "boolean", options: [], defaultValue: true };
 const WATERMARK: ModelParameterControl = { key: "watermark", label: "水印", type: "boolean", options: [], defaultValue: false };
 const RETURN_LAST_FRAME: ModelParameterControl = { key: "return_last_frame", label: "返回尾帧", type: "boolean", options: [], defaultValue: false };
 const NSFW_CHECK: ModelParameterControl = { key: "nsfw_check", label: "提交前内容审核", type: "boolean", options: [], defaultValue: false };
 
-const BASE_PARAMS: ModelParameterControl[] = [ASPECT, RESOLUTION, DURATION, AUDIO, WATERMARK, RETURN_LAST_FRAME, NSFW_CHECK];
-// 首/尾帧、续写比例固定或跟随输入：不声明比例选择控件。
-const FRAME_PARAMS: ModelParameterControl[] = BASE_PARAMS.filter((param) => param.key !== "aspect_ratio");
-// 编辑：比例只认 adaptive（fixedParams 钉死）、时长只认 -1 或省略（官方明确禁止其他时长）。
-const EDIT_PARAMS: ModelParameterControl[] = [RESOLUTION, AUDIO, WATERMARK, RETURN_LAST_FRAME, NSFW_CHECK];
-
 const SOURCE_URL = "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md";
 
 function happyWan(modelId: "happywan" | "happywan-prime", label: string): ModelArchetype {
+  const isPrime = modelId === "happywan-prime";
+  const resolution = isPrime ? RESOLUTION_PRIME : RESOLUTION;
+  const dynamicRange = isPrime ? [DYNAMIC_RANGE_PRIME] : [];
+  const BASE_PARAMS: ModelParameterControl[] = [ASPECT, resolution, ...dynamicRange, DURATION, AUDIO, WATERMARK, RETURN_LAST_FRAME, NSFW_CHECK];
+  // 首/尾帧、续写比例固定或跟随输入：不声明比例选择控件。
+  const FRAME_PARAMS: ModelParameterControl[] = BASE_PARAMS.filter((param) => param.key !== "aspect_ratio");
+  // 编辑：比例只认 adaptive（fixedParams 钉死）、时长只认 -1 或省略（官方明确禁止其他时长）。
+  const EDIT_PARAMS: ModelParameterControl[] = [resolution, ...dynamicRange, AUDIO, WATERMARK, RETURN_LAST_FRAME, NSFW_CHECK];
   return {
     id: modelId,
     family: "happywan",
@@ -51,16 +74,17 @@ function happyWan(modelId: "happywan" | "happywan-prime", label: string): ModelA
     identifierPatterns: [modelId],
     sources: [{
       url: SOURCE_URL,
-      checkedAt: "2026-12-10",
+      checkedAt: "2026-12-25",
       vendorKey: "apimart",
       covers:
-        `POST /v1/videos/generations 扁平 body，model \`${modelId}\`（与另一档参数相同）；` +
+        `POST /v1/videos/generations 扁平 body，model \`${modelId}\`；` +
         "文生省略 omni_reference_task_type；首/尾帧 generation_type=frame，image_with_roles 的 role 为 first_frame|last_frame；" +
         "全能参考 generation_type=reference 且 omni_reference_task_type=reference，image_urls 最多 50、video_urls 最多 10、audio_urls 最多 10；" +
         "视频编辑 omni_reference_task_type=edit + video_urls 最多 10 + aspect_ratio=adaptive（省略 duration）；" +
         "视频续写 omni_reference_task_type=extend + video_urls 最多 10 + aspect_ratio=adaptive（禁传 audio_urls）+ duration 2–45；" +
         "aspect_ratio adaptive(默认)|21:9|16:9|4:3|1:1|3:4|9:16（size 是别名，不双发）；" +
-        "resolution 480P|720P|1080P 默认 1080P；duration 整数 2–45 默认 5；" +
+        (isPrime ? "resolution 480P|720P|1080P|4K 默认 1080P；dynamic_range sdr(默认)|hdr（hdr 须配 4K）；" : "resolution 480P|720P|1080P 默认 1080P；") +
+        "duration 整数 2–45 默认 5；" +
         "audio 默认 true，关声音不改单价；watermark 默认 false；return_last_frame 默认 false；nsfw_check 默认 false；" +
         "按秒计费，单价随型号和清晰度变，输入视频时长另计，图片和音频不计；文档不支持 seed；响应 data[0].task_id。",
     }],

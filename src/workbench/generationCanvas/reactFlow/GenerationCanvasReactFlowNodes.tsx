@@ -12,6 +12,7 @@ import {
   useConnectionStore,
   useNodesStore,
   useOptionsStore,
+  useViewportStore,
   type EdgeProps,
   type InternalNode,
   type NodeProps,
@@ -19,6 +20,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { IconPlus, IconX } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../../design'
+import { selectionOutline, selectFlowZoom } from './canvasViewportScale'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { getGenerationNodeComponentForNode } from '../nodes/renderRegistry'
@@ -28,7 +30,15 @@ import { CARD_FIXED_WIDTH, getNodeResizeBounds, readNodeMediaAspectRatio, resolv
 import { LightweightGenerationNode } from '../components/LightweightGenerationNode'
 import { shouldRenderFullNodeContent } from '../components/canvasNodeLevelOfDetail'
 import { generationNodeKindOwnsZoomTiers } from '../model/generationNodeKinds'
-import { externalHighlightShellClass, type GenerationFlowEdge, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import {
+  FLOW_SOURCE_LEFT,
+  FLOW_SOURCE_RIGHT,
+  FLOW_TARGET_LEFT,
+  FLOW_TARGET_RIGHT,
+  externalHighlightShellClass,
+  type GenerationFlowEdge,
+  type GenerationFlowNode,
+} from './generationCanvasReactFlowAdapter'
 import {
   GenerationFlowNodeScope,
   useCanvasNodeActions,
@@ -229,6 +239,38 @@ function GenerationFlowConnectionHandle({
   )
 }
 
+const READ_ONLY_ANCHOR_STYLE: React.CSSProperties = {
+  width: 1,
+  height: 1,
+  opacity: 0,
+  border: 0,
+  padding: 0,
+  minWidth: 0,
+  minHeight: 0,
+  background: 'transparent',
+  pointerEvents: 'none',
+}
+
+/**
+ * 只读画布仍需挂载 1×1 不可交互的锚点：@xyflow/system 在 DOM 测量后会把 handleBounds 写成
+ * `{ source, target }`（即使为空也真值），不再回退到 node.handles，缺 Handle 会报 008 并丢掉整条只读边。
+ */
+function ReadOnlyEdgeAnchorHandle({ id, type, position }: { id: string; type: 'source' | 'target'; position: Position }): JSX.Element {
+  return (
+    <Handle
+      id={id}
+      type={type}
+      position={position}
+      isConnectable={false}
+      isConnectableStart={false}
+      isConnectableEnd={false}
+      aria-hidden="true"
+      tabIndex={-1}
+      style={READ_ONLY_ANCHOR_STYLE}
+    />
+  )
+}
+
 /**
  * 卡片上只有显式标了 draggable 的元素（拖进时间轴的把手、版本托盘条目）能起原生拖放。文字选区、图片这类隐式拖放
  * 一旦开始，浏览器就不再派发 pointerup / mouseup，React Flow 的节点拖动收不到松手（2026-09-25 粘鼠标实测）。
@@ -273,6 +315,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   const isMultiSelectActive = storeMultiSelectActive
   // 细节准入（components/canvasNodeLevelOfDetail.ts）：由外层 NodeOutsideRowsViewport 统一订阅缩放阈值，
   // 画布上一共几个节点不是输入——缩远了 60 张图和 600 张图一样都只画轻量卡。
+  const outlineZoom = useViewportStore(state => selected && !groupPort ? selectFlowZoom(state) : 1)
   const zoomedOut = useNodeOutsideRowsHidden()
   const singleSelected = selected ? !storeMultiSelectActive : data.primarySelection
   const primarySelection = singleSelected && !multiSelectionActive
@@ -307,12 +350,14 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   return (
     <div
       className={cn(
-        'generation-canvas-react-flow__node-shell',
+        // @ 推荐悬停/方向键照亮来源节点：沿用 externalHighlightShellClass('hover') 的中性 ink 描边约定（10-10「蓝色描边都删掉」，门岗白名单为 0）。
+        'generation-canvas-react-flow__node-shell data-[mention-hover-highlight]:rounded-nomi data-[mention-hover-highlight]:[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)]',
         pickable === true && 'cursor-pointer rounded-nomi ring-1 ring-nomi-ink-40 ring-offset-2 ring-offset-workbench-bg hover:ring-nomi-ink',
         pickable === false && 'opacity-40 grayscale',
         // 画布外面点名了这张卡（D2 指向元素，2026-10-23）：中性样式，不用强调色描边（10-10「蓝色描边都删掉」）。
         externalHighlightShellClass(data.externalHighlight),
       )}
+      data-mention-source={node.id}
       data-pick={pickable === null ? undefined : pickable ? 'eligible' : 'ineligible'}
       data-external-highlight={data.externalHighlight ?? undefined}
       onDragStart={blockImplicitNativeDrag}
@@ -323,6 +368,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         width: size.width,
         height: size.height,
         pointerEvents: groupPort ? 'none' : undefined,
+        ...selectionOutline(outlineZoom),
         '--generation-flow-node-height': `${size.height}px`,
       } as React.CSSProperties}
       aria-hidden={groupPort || undefined}
@@ -375,7 +421,12 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="target" affordance="hidden" active={isPendingConnectionTarget} label={targetConnectionLabel} />
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="target" affordance="hidden" active={isPendingConnectionTarget} label={targetConnectionLabel} />
         </>
-      ) : null}
+      ) : (
+        <>
+          <ReadOnlyEdgeAnchorHandle id={FLOW_TARGET_LEFT} type="target" position={Position.Left} />
+          <ReadOnlyEdgeAnchorHandle id={FLOW_TARGET_RIGHT} type="target" position={Position.Right} />
+        </>
+      )}
       {!groupPort ? (
         <GenerationFlowNodeScope>
           <NodeEmptyStateProvider engaged={primarySelection} readOnly={data.readOnly}>
@@ -423,7 +474,12 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="right" type="source" affordance={rightAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />
         </>
-      ) : null}
+      ) : (
+        <>
+          <ReadOnlyEdgeAnchorHandle id={FLOW_SOURCE_LEFT} type="source" position={Position.Left} />
+          <ReadOnlyEdgeAnchorHandle id={FLOW_SOURCE_RIGHT} type="source" position={Position.Right} />
+        </>
+      )}
     </div>
   )
 }

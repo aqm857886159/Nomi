@@ -17,7 +17,7 @@ vi.mock("../assets/localAssetFile", async () => (await import("../../tests/fixtu
 vi.mock("../runtime", async () => (await import("../../tests/fixtures/textTasks/textTaskCallerState")).runtimeMock());
 vi.mock("../agentLane/laneProviderGuard.mjs", async (importOriginal) => ({
   ...await importOriginal<typeof import("../agentLane/laneProviderGuard.mjs")>(),
-  LANE_STREAM_WATCHDOG: Object.freeze({ firstResponseMs: 400, firstTokenMs: 400, idleMs: 300 }),
+  LANE_STREAM_WATCHDOG: Object.freeze({ firstTokenMs: 400, idleMs: 300 }),
   MODEL_CALL_CEILING_MS: 900,
 }));
 
@@ -25,12 +25,12 @@ import { CALLERS, rendererFailureKind, runCaller } from "../../tests/fixtures/te
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
 
 const STALLS = [
-  { name: "连响应头都没有（first-response）", script: () => reply.silent(), says: /没有回应|no response/ },
-  { name: "响应头之后一个事件都没有（first-token）", script: () => reply.hangAfterHeaders(), says: /思考了|thought for/ },
+  { name: "连响应头都没有（first-token）", script: () => reply.silent(), says: /还没开始回答|had not started answering/ },
+  { name: "响应头之后一个事件都没有（first-token）", script: () => reply.hangAfterHeaders(), says: /还没开始回答|had not started answering/ },
   { name: "出字中途停住（idle）", script: () => ({ type: "stream" as const, steps: [{ kind: "text" as const, text: "半" }, { kind: "hang" as const }] }), says: /中途停了|stalled/ },
 ];
 
-// 预热：第一次调用要现装 pi 的协议模块，冷装本身就可能超过缩小后的 400ms 首字节预算（生产预算 90s，与此无关）。
+// 预热：第一次调用要现装 pi 的协议模块，冷装本身就可能超过缩小后的 400ms 首字预算（生产预算 300s，与此无关）。
 beforeAll(async () => {
   await runCaller(CALLERS[0]!, "openai-compatible", () => reply.text("热身"));
 });
@@ -42,7 +42,7 @@ describe.each(CALLERS)("$id", (caller) => {
     expect(seen.ok).toBe(false);
     expect(seen.error).toMatch(says);
     expect(parseVendorErrorFromMessage(seen.error)).toMatchObject({ category: "network", retryable: true });
-    expect(rendererFailureKind(seen.error)).toBe("network");
+    expect(rendererFailureKind(seen.error)).toBe("no-complete-reply");
     // 看门狗开火 = 我们这一侧真的取消了那次 HTTP 请求（交给传输层的 signal 已 abort），不是只是不再等它。
     // 不断言「假上游看见连接关了」：那一步在 undici 里异步发生，约 2% 的运行 3 秒内看不到（与本迁移无关，lane 同样如此），
     // 记在 PR 的残留风险里。
@@ -59,7 +59,7 @@ describe.each(CALLERS)("$id", (caller) => {
     if (caller.door === "one-shot") {
       expect(seen.ok).toBe(false);
       expect(seen.error).toMatch(/分钟还没结束|min without finishing/);
-      expect(rendererFailureKind(seen.error)).toBe("network");
+      expect(rendererFailureKind(seen.error)).toBe("no-complete-reply");
     } else {
       expect(seen).toMatchObject({ ok: true, error: "" });
       expect(seen.text).toBe(Array.from({ length: 14 }, (_, index) => `段${index}`).join(""));

@@ -13,7 +13,7 @@ const timeline = (endFrame: number): TimelineState => ({
   playheadFrame: 0,
   tracks: [{
     id: 'clip-node-track',
-    type: 'video',
+    type: 'visual',
     label: '剪辑轴',
     clips: [
       { id: 'clip-a', type: 'video', sourceNodeId: 'a', label: 'A', startFrame: 0, endFrame: 150, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: 0 },

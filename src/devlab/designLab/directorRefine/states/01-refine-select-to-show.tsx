@@ -26,27 +26,22 @@ const PICK_CAMERA: readonly LabStep[] = [
   { clickText: { selector: '[data-testid="director-outliner-row"]', text: CAMERA } },
   OPEN_SCENE_MENU,
 ]
-const tab = (label: string): LabStep => ({ clickText: { selector: '[data-testid="director-context-card"] [role="radio"]', text: label } })
-const menuItem = (label: string): LabStep => ({ clickText: { selector: '[data-nomi-escape-layer="director-popover"] button', text: label } })
+const CARD_TAB = '[data-testid="director-context-card"] [role="radio"]'
 const OPEN_ADD_MENU: LabStep = { click: '[data-testid="director-add-menu"]' }
 const OPEN_ASSETS: readonly LabStep[] = [OPEN_ADD_MENU, { click: '[data-testid="director-open-assets"]' }]
 const ENTER_REFINE: LabStep = { click: '[data-testid="director-view-header"] button[aria-pressed="false"]' }
-/** 时间轴「＋ 添加轨道」把侍卫放上时间轴（AI 编出的工程没有轨道，S1 线在修），再按下他的走路片段 */
+/** 庭院计划已编出两人的轨道，两人都有 Walk_Loop。按侍卫的动作片段 id 限定到他的轨道。 */
 const PICK_GUARD_CLIP: readonly LabStep[] = [
-  { clickText: { selector: '[data-testid="director-timeline-tracks-header"] button', text: '添加轨道' } },
-  menuItem(GUARD),
-  { pointer: { selector: '[data-testid="director-timeline-lanes"] [data-clip-id]', text: 'standard_walk' } },
+  { pointer: { selector: '[data-testid="director-timeline-lanes"] [data-clip-id^="actor:guard-action-"]', text: 'Walk_Loop' } },
 ]
 /** 窄格：Agent 面板 520 → 壳 728（真机最小窗 1100 × 默认 Agent 时的壳宽） */
 const NARROW_AGENT = 520
 // 每格的步骤都是模块级常量：取景台按引用比较步骤，渲染里现拼数组会让它每帧重新驱动一遍
-const GUARD_POSE: readonly LabStep[] = [...PICK_GUARD, tab('姿态')]
-const GUARD_SKELETON: readonly LabStep[] = [...PICK_GUARD, tab('骨骼')]
-const CAMERA_POV_ZH: readonly LabStep[] = [...PICK_CAMERA, { clickText: { selector: 'button', text: '进入视角' } }]
-const CAMERA_POV_EN: readonly LabStep[] = [...PICK_CAMERA, { clickText: { selector: 'button', text: 'Enter POV' } }]
+const GUARD_POSE: readonly LabStep[] = [...PICK_GUARD, { clickLabel: { selector: CARD_TAB, key: 'director.character.tabPose' } }]
+const GUARD_SKELETON: readonly LabStep[] = [...PICK_GUARD, { clickLabel: { selector: CARD_TAB, key: 'director.character.tabSkeleton' } }]
+const CAMERA_POV: readonly LabStep[] = [...PICK_CAMERA, { clickLabel: { selector: 'button', key: 'director.camera.enterPov' } }]
 const SCENE_MENU_ONLY: readonly LabStep[] = [OPEN_SCENE_MENU]
-const SCENE_SETTINGS_ZH: readonly LabStep[] = [OPEN_SCENE_MENU, menuItem('场景设置')]
-const SCENE_SETTINGS_EN: readonly LabStep[] = [OPEN_SCENE_MENU, menuItem('Scene settings')]
+const SCENE_SETTINGS: readonly LabStep[] = [OPEN_SCENE_MENU, { clickLabel: { selector: '[data-nomi-escape-layer="director-popover"] button', key: 'director.topbar.sceneSettings' } }]
 const ADD_MENU_ONLY: readonly LabStep[] = [OPEN_ADD_MENU]
 const VIEW_MENU_ONLY: readonly LabStep[] = [{ click: '[data-testid="director-view-menu"]' }]
 const OUTPUTS_MENU_ONLY: readonly LabStep[] = [{ click: '[data-testid="director-outputs"]' }]
@@ -132,7 +127,7 @@ export const REFINE_SELECT_TO_SHOW_STATES: readonly LabState[] = [
     coverage: 'shell',
     scheme: 'dark',
     capture: 'viewport',
-    render: () => <Director3dBoxLazyStage locale="zh-CN" fixture="courtyard" drive="shot-2-refine" steps={CAMERA_POV_ZH} />,
+    render: () => <Director3dBoxLazyStage locale="zh-CN" fixture="courtyard" drive="shot-2-refine" steps={CAMERA_POV} />,
   },
   {
     id: 'd3a-camera-pov-en',
@@ -141,11 +136,11 @@ export const REFINE_SELECT_TO_SHOW_STATES: readonly LabState[] = [
     coverage: 'shell',
     scheme: 'dark',
     capture: 'viewport',
-    render: () => <Director3dBoxLazyStage locale="en" fixture="courtyard" drive="shot-2-refine" steps={CAMERA_POV_EN} />,
+    render: () => <Director3dBoxLazyStage locale="en" fixture="courtyard" drive="shot-2-refine" steps={CAMERA_POV} />,
   },
   {
     id: 'd3a-clip-zh',
-    name: '精修 · 加轨道后选中侍卫的片段 · 中文',
+    name: '精修 · 选中侍卫的走路片段 · 中文',
     source: SOURCE,
     coverage: 'shell',
     scheme: 'dark',
@@ -177,7 +172,7 @@ export const REFINE_SELECT_TO_SHOW_STATES: readonly LabState[] = [
     coverage: 'shell',
     scheme: 'dark',
     capture: 'viewport',
-    render: () => <Director3dBoxLazyStage locale="zh-CN" fixture="courtyard" drive="shot-2-refine" steps={SCENE_SETTINGS_ZH} />,
+    render: () => <Director3dBoxLazyStage locale="zh-CN" fixture="courtyard" drive="shot-2-refine" steps={SCENE_SETTINGS} />,
   },
   {
     id: 'd3a-scene-settings-en',
@@ -186,7 +181,7 @@ export const REFINE_SELECT_TO_SHOW_STATES: readonly LabState[] = [
     coverage: 'shell',
     scheme: 'dark',
     capture: 'viewport',
-    render: () => <Director3dBoxLazyStage locale="en" fixture="courtyard" drive="shot-2-refine" steps={SCENE_SETTINGS_EN} />,
+    render: () => <Director3dBoxLazyStage locale="en" fixture="courtyard" drive="shot-2-refine" steps={SCENE_SETTINGS} />,
   },
   {
     id: 'd3a-add-menu-zh',

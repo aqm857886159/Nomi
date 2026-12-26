@@ -1,4 +1,5 @@
 import type { TranslationKey } from '../../../i18n/translationKey'
+import { TIMELINE_TOOLS } from '../../../../electron/shared/timeline/timelineTools'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -27,10 +28,11 @@ const READABLE_PARAMETER_LABELS = {
 type ParameterLabelKey = (typeof READABLE_PARAMETER_LABELS)[keyof typeof READABLE_PARAMETER_LABELS]
 
 const TOOL_CONTEXT_KEYS = new Set([
+  ...Object.values(TIMELINE_TOOLS).flatMap(({ source }) => Object.keys(source)),
   'model', 'modelKey', 'modelId', 'providerId', 'moduleId', 'variantId', 'prompt', 'text', 'content',
   'nodes', 'edges', 'nodeIds', 'clientId', 'title', 'kind', 'summary', 'parameters', 'candidate', 'patch',
   'shots', 'references', 'scriptText', 'operationId', 'taskKind', 'mode', 'modeId', 'leaseHandle', 'operation',
-  'baseRevision', 'expectedRevision', 'planId', 'operations', 'clipId', 'clipIds', 'trackId', 'changeId',
+  'baseRevision', 'expectedRevision', 'planId', 'clipId', 'clipIds', 'trackId', 'changeId',
   'shotId', 'shotIds', 'nodeId', 'projectId', 'documentId', 'scope', 'section', 'query',
   'kinds', 'limit', 'dirName', 'skillMarkdown', 'fileType', 'sourceClientId', 'targetClientId', 'jobId',
   'runId', 'assetId', 'offsetStartFrame', 'offsetEndFrame', 'gainDb', 'muted', 'fadeInFrames', 'fadeOutFrames',

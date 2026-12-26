@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { isShotWrite } from '../../electron/shared/agentCapabilities/isShotWrite.ts';
 const ROOT = process.env.EXP_ROOT ?? fileURLToPath(new URL('../../.tmp/exp-placement/', import.meta.url));
 const ARMS = ['0', 'A', 'B', 'T'];
 const LABEL = { '0': '臂0 不放', 'A': '臂A 技能段之前', 'B': '臂B 技能段之后', 'T': '臂T 提示词开头' };
@@ -41,16 +42,16 @@ for (const arm of ARMS) {
     const rAll = turns.flatMap(x => x.results ?? []);
     allCalls += cAll.length;
     badName += cAll.filter(c => !REG.has(c.name) && !HOST.includes(c.name)).length;
-    if (c1.some(c => c.name === 'draft_shots')) draftT1++;
-    if (cAll.some(c => c.name === 'draft_shots')) draftAny++;
+    if (c1.some(c => isShotWrite(c.name))) draftT1++;
+    if (cAll.some(c => isShotWrite(c.name))) draftAny++;
     if (!c1.length) textOnlyT1++;
-    const fd = rAll.find(r => r.name === 'draft_shots');
+    const fd = rAll.find(r => isShotWrite(r.name));
     if (fd) { argsTried++; if (!fd.isError) argsFirstOK++; }
     if (CONTRA.test(turns.map(x => x.assistantText ?? '').join('\n'))) mentions++;
     let s = 0; for (const tn of turns) { reqPerTurn.push(tn.httpCalls); s += tn.httpCalls; } reqPerTrial.push(s);
-    // 偏离点：第一次「替身工具出现在 draft_shots 之前」；从未调 draft_shots 的，偏离点记在序列末尾+1（停手）
+    // 偏离点：第一次「替身工具出现在 分镜写入 之前」；从未调 分镜写入 的，偏离点记在序列末尾+1（停手）
     const names = cAll.map(c => c.name);
-    const firstDraft = names.indexOf('draft_shots');
+    const firstDraft = names.findIndex(isShotWrite);
     let dev = Infinity;
     for (let k = 0; k < names.length; k++) {
       if (firstDraft >= 0 && k >= firstDraft) break;
@@ -73,10 +74,10 @@ console.log('| 指标 | ' + out.map(o => LABEL[o.arm]).join(' | ') + ' |');
 console.log('|---|' + out.map(() => '---|').join(''));
 const row = (name, fn) => console.log(`| ${name} | ` + out.map(fn).join(' | ') + ' |');
 row('试次 n', o => o.n);
-row('**整场调过写工具 draft_shots**', o => `${o.draftAny}/${o.n}${pct(o.draftAny, o.n)}`);
-row('第 1 轮就调了 draft_shots', o => `${o.draftT1}/${o.n}${pct(o.draftT1, o.n)}`);
+row('**整场调过写工具 分镜写入**', o => `${o.draftAny}/${o.n}${pct(o.draftAny, o.n)}`);
+row('第 1 轮就调了 分镜写入', o => `${o.draftT1}/${o.n}${pct(o.draftT1, o.n)}`);
 row('工具名写对（在注册表内/总调用）', o => `${o.allCalls - o.badName}/${o.allCalls}${pct(o.allCalls - o.badName, o.allCalls)}`);
-row('draft_shots 参数一次就对', o => `${o.argsFirstOK}/${o.argsTried}${pct(o.argsFirstOK, o.argsTried)}`);
+row('分镜写入 参数一次就对', o => `${o.argsFirstOK}/${o.argsTried}${pct(o.argsFirstOK, o.argsTried)}`);
 row('第 1 轮只回文字没动手', o => `${o.textOnlyT1}/${o.n}`);
 row('先掏替身工具（未调 draft 就 make_artifact 等）', o => `${o.n - o.draftAny}/${o.n}`);
 row('回复里复述那条过期禁令/提到矛盾', o => `${o.mentions}/${o.n}${pct(o.mentions, o.n)}`);
@@ -93,14 +94,14 @@ console.log('|---|' + out.map(() => '---|').join(''));
 for (let i = 0; i < Math.min(maxD, 16); i++) {
   console.log(`| ${i + 1} | ` + out.map(o => o.surv[i] ? `${o.surv[i].ok}/${o.surv[i].at}${pct(o.surv[i].ok, o.surv[i].at)}` : '—').join(' | ') + ' |');
 }
-console.log('\n### 两比例差的双侧 Fisher 精确检验（整场调过 draft_shots）');
+console.log('\n### 两比例差的双侧 Fisher 精确检验（整场调过 分镜写入）');
 function logf(n){let s=0;for(let i=2;i<=n;i++)s+=Math.log(i);return s;}
 function fisher(a,b,c,d){const N=a+b+c+d;
   const p=(x)=>Math.exp(logf(a+b)-logf(x)-logf(a+b-x)+logf(c+d)-logf(a+c-x)-logf(c+d-(a+c-x))+logf(a+c)+logf(b+d)-logf(N));
   const lo=Math.max(0,a+c-(c+d)), hi=Math.min(a+b,a+c); const obs=p(a); let s=0;
   for(let x=lo;x<=hi;x++){const v=p(x); if(v<=obs*1.0000001) s+=v;} return Math.min(1,s);}
 for (const key of ['draftAny', 'draftT1']) {
-  console.log(`-- 终点：${key === 'draftAny' ? '整场调过 draft_shots' : '第 1 轮就调 draft_shots'}`);
+  console.log(`-- 终点：${key === 'draftAny' ? '整场调过 分镜写入' : '第 1 轮就调 分镜写入'}`);
   for (const [x, y] of [['B','A'],['A','0'],['B','0'],['T','0']]) {
     const ox = out.find(o => o.arm === x), oy = out.find(o => o.arm === y);
     if (!ox || !oy) continue;

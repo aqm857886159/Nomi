@@ -3,7 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 真实用户任务链路（每步一张证据截图 → outputs/canvas-s5-walkthrough/）：
 //   01 空白新项目 → 添加图片节点（节点上屏）
-//   02 点选该节点（左右 29px 磁吸把手出现）
+//   02 点选该节点（左右 32px 磁吸把手出现）
 //   03 拖动该节点一段（跟手、松手落位）
 //   04 再建一个节点并连线（edge 出现）
 //   05 拖动画布平移
@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
+import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasAddBar, canvasFitViewButton, newProjectEntry, addCanvasNode, switchWorkspace } from './_shell.mjs'
 
@@ -111,9 +111,8 @@ async function addNode(kind) {
   await getWin().waitForTimeout(700)
 }
 
-async function edgeCount() {
-  return getWin().evaluate(() => document.querySelectorAll('.react-flow__edge, .generation-canvas-v2__edge-path').length)
-}
+const edges = () => getWin().locator('.react-flow__edge, .generation-canvas-v2__edge-path')
+const edgeCount = () => edges().count()
 
 const pageErrors = []
 _initialWin.on('pageerror', (error) => pageErrors.push(String(error)))
@@ -159,7 +158,7 @@ try {
   await expectVisible(getWin().locator('.generation-canvas-v2-node').first(), '图片节点已上屏可见')
   await snap('01-create.png')
 
-  // ── 步骤 02：点选该节点 → 左右 29px 磁吸把手出现 ───────────────────────
+  // ── 步骤 02：点选该节点 → 左右 32px 磁吸把手出现 ───────────────────────
   const node0 = getWin().locator('.generation-canvas-v2-node').first()
   await node0.click({ position: { x: 24, y: 12 } })
   await getWin().waitForTimeout(350)
@@ -167,7 +166,7 @@ try {
   assert(nodes[0].selected, '点一下节点会选中它')
 
   // 磁吸把手（左右各一）：R23 React Flow 单内核后，live 把手是 __handle--source.--magnetic，
-  // 选中图片节点(primarySelection)后 affordance='magnetic'，两侧各浮出一个 28px 的 IconPlus 磁吸把手。
+  // 选中图片节点(primarySelection)后 affordance='magnetic'，两侧各浮出一个「+」磁吸把手。
   const handles = getWin().locator('.generation-canvas-react-flow__handle--source.generation-canvas-react-flow__handle--magnetic')
   await expect(handles, '选中图片节点后左右磁吸把手都出现').toHaveCount(2, { timeout: 5000 })
   const handleFacts = await getWin().evaluate(() => {
@@ -191,10 +190,10 @@ try {
   assert(leftH && rightH, '左右两侧各有一个磁吸把手', JSON.stringify(handleFacts.map((h) => h.side)))
   assert(leftH.visible && rightH.visible, '左右把手图标都可见', JSON.stringify(handleFacts))
   assert(leftH.hasPlus && rightH.hasPlus, '左右把手都是「+」连线图标（磁吸态）', JSON.stringify(handleFacts.map((h) => h.hasPlus)))
-  // 渲染盒 = 28px base + 2px 边框，取整到 29px（任务规格「29px」量的就是这个可见盒）。
+  // #2196 只放大图标。getBoundingClientRect 量到的是缩放后的图标外框，29px × 1.12 取整为 32px。
   assert(
-    leftH.iconW === 29 && leftH.iconH === 29 && rightH.iconW === 29 && rightH.iconH === 29,
-    '磁吸把手图标是 29px 见方（左右磁吸；live 渲染盒 29px = 28px CSS + 边框）',
+    [leftH, rightH].every((handle) => handle.iconW === 32 && handle.iconH === 32),
+    '左右磁吸把手图标的渲染尺寸均为 32×32px（取整）',
     JSON.stringify({ left: [leftH.iconW, leftH.iconH], right: [rightH.iconW, rightH.iconH] }),
   )
   await snap('02-select-handles.png')
@@ -225,8 +224,10 @@ try {
   )
 
   // ── 步骤 04：再建一个节点并连线（edge 出现）──────────────────────────
+  const nodeProof = await proveProbe(getWin().locator('.generation-canvas-v2-node'), '连线前画布上已有节点')
+  await expectAbsent(edges(), { provenBy: nodeProof, message: '连线前画布上没有边' })
   const edgesBefore = await edgeCount()
-  assert(edgesBefore === 0, '连线前画布上没有边', String(edgesBefore))
+  assert(!edgesBefore, '连线前画布上没有边', String(edgesBefore))
   await addNode('video')
   await getWin().waitForTimeout(500)
   nodes = await nodeInfo()

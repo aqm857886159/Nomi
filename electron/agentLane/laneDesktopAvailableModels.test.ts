@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import fsSync from 'node:fs'
 import path from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import { laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 
 const ipcState = vi.hoisted(() => ({
   dir: '',
@@ -46,6 +47,7 @@ import { parseLaneComposerContext, createDesktopLaneInput } from './laneDesktopI
 import { formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
 import { replayLaneInput } from './laneOriginalInput.mjs'
 import { openLane } from './laneHost.mjs'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 
 const cleanups: Array<() => Promise<unknown> | unknown> = []
@@ -202,9 +204,9 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     })
     try {
       await lane.execute({ kind: 'prompt', text: '帮我规划镜头' })
-      const listResult = lane.projection().parts.find((part) => part.kind === 'tool-result' && part.toolName === 'list_models')
-      expect(listResult && listResult.kind === 'tool-result' ? listResult.isError : true).toBe(false)
-      const parsedList = listResult && listResult.kind === 'tool-result' ? JSON.parse(listResult.text) as { models: Array<{ model: string }> } : { models: [] }
+      const listResult = lane.projection().parts.find((part) => part.kind === 'tool' && part.toolCall.name === 'list_models')
+      expect(listResult && listResult.kind === 'tool' ? listResult.toolCall.status : 'failed').toBe('completed')
+      const parsedList = listResult && listResult.kind === 'tool' ? JSON.parse(laneToolTextOf(listResult.toolCall)) as { models: Array<{ model: string }> } : { models: [] }
       const expectedVideos = refreshed.filter((entry) => entry.kind === 'video')
       expect(parsedList.models.length).toBe(expectedVideos.length)
     } finally {
@@ -242,6 +244,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     const generationTryExecute = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, result: { operation: { operationId: 'op-1' } } }))
     const portsInput: LaneExtendedDesktopPortsInput = {
       binding: { projectId: 'proj-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 },
+      memory: createLaneEditMemory(),
       timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
       timelineWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       canvasWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
@@ -256,15 +259,14 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
       availableModels: readLaneAvailableModels,
     }
     const ports = createLaneExtendedDesktopPorts(portsInput)
-    const draftTool = ports.tools.find((tool) => tool.name === 'draft_shots')!
+    const draftTool = ports.tools.find((tool) => tool.name === 'add_shots')!
     const wireCall: RuntimeToolCall = {
       toolCallId: 'call-draft-1',
-      toolName: 'draft_shots',
+      toolName: 'add_shots',
       args: {
-        shots: [{
-          prompt: '雨夜街角',
-          model: `${usableVideo.modelId}@${usableVideo.vendor}`,
-        }],
+        media: 'video',
+        model: `${usableVideo.modelId}@${usableVideo.vendor}`,
+        shots: [{ prompt: '雨夜街角' }],
       },
     }
     const signal = new AbortController().signal
@@ -317,5 +319,60 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     )
     expect(replayed.context.availableModels).toBeUndefined()
     expect('availableModels' in replayed.context).toBe(false)
+  })
+
+  it('preserves unknown_model_identity error payload and isError through openLane and settleLaneToolResult', async () => {
+    const world = setupLargeBuiltinCatalogWorld()
+    const root = await makeTempDirAsync('nomi-list-models-miss-')
+    cleanups.push(() => cleanupTestTemp(root))
+    const failureEvents: Array<{ toolName: string; code: string; attempt: number }> = []
+    const context = parseLaneComposerContext({ approvalPolicy: { mode: 'request' } })
+    const http = await createHttpFixture([
+      { type: 'tool', calls: [{ id: 'call-miss-1', name: 'list_models', arguments: { model: 'does-not-exist@no-vendor' } }] },
+      { type: 'text', text: '未找到该模型。' },
+    ])
+    cleanups.push(() => http.close())
+
+    const input = createDesktopLaneInput({
+      projectId: 'proj-miss',
+      capture: () => context,
+      prepare: async (captured) => captured,
+      activate: () => undefined,
+      model: () => ({ model: { modelKey: 'text-1' } as CatalogState['models'][number], kind: 'openai-compatible' }),
+    })
+    const lane = await openLane({
+      projectDir: root,
+      fetch: globalThis.fetch,
+      native: { settingsRoot: world.settingsDir, skills: [] },
+      model: {
+        kind: 'openai-compatible',
+        providerId: 'fixture',
+        modelId: 'fixture-text',
+        baseURL: http.baseURL,
+        authType: 'api-key',
+        apiKey: 'fixture-key',
+      },
+      systemPrompt: 'Base prompt',
+      tools: [],
+      input,
+      availableModels: readLaneAvailableModels,
+      onToolFailure: (event) => { failureEvents.push({ toolName: event.toolName, code: event.code, attempt: event.attempt }) },
+    })
+    try {
+      await lane.execute({ kind: 'prompt', text: '查询不存在的模型' })
+      const missPart = lane.projection().parts.find((part) => part.kind === 'tool' && part.toolCall.name === 'list_models')
+      expect(missPart?.kind).toBe('tool')
+      if (!missPart || missPart.kind !== 'tool') throw new Error('expected list_models tool part')
+      expect(missPart.toolCall.status).toBe('failed')
+      const payload = JSON.parse(laneToolTextOf(missPart.toolCall)) as { model: null; errorCode: string; candidates: string[]; recoveryActions: string[] }
+      expect(payload.model).toBeNull()
+      expect(payload.errorCode).toBe('unknown_model_identity')
+      expect(Array.isArray(payload.candidates)).toBe(true)
+      expect(payload.recoveryActions.length).toBeGreaterThan(0)
+      expect(laneToolMetaOf(missPart.toolCall)?.failure?.code).toBe('unknown_model_identity')
+      expect(failureEvents).toEqual([{ toolName: 'list_models', code: 'unknown_model_identity', attempt: 1 }])
+    } finally {
+      await lane.close()
+    }
   })
 })

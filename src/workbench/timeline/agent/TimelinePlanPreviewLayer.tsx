@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { cn } from '../../../utils/cn'
-import { frameToPixel } from '../timelineEdit'
-import type { TimelinePlanPreviewBand } from './timelinePlanPreview'
+import { frameToPixel } from '../kernel/timelineGeometry'
+import type { TimelineMark } from './timelineChanges'
 
 /**
  * Read-only visual projection of a proposed plan. It never mutates the
@@ -16,7 +16,7 @@ export function TimelinePlanPreviewLayer({
   scale,
   label,
 }: {
-  bands: readonly TimelinePlanPreviewBand[]
+  bands: readonly TimelineMark[]
   scale: number
   label: string
 }): JSX.Element | null {
@@ -28,7 +28,8 @@ export function TimelinePlanPreviewLayer({
         'absolute bottom-0 top-0 border border-dashed',
         'left-[var(--workbench-timeline-label-width)]',
         band.kind === 'removed' && 'border-nomi-danger bg-nomi-danger-soft',
-        band.kind === 'added' && 'border-nomi-accent bg-nomi-accent-soft',
+        // 只描边不铺底：改完以后新内容就在底下，不透明的淡底会把它整个盖掉。
+        band.kind === 'added' && 'border-2 border-nomi-accent',
         band.kind === 'changed' && 'border-nomi-accent',
       )}
       style={{

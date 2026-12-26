@@ -2,6 +2,7 @@ import pLimit from "p-limit";
 import { LRUCache } from "lru-cache";
 import { withVideoImportScratchDir } from "./videoImportNormalize";
 import fs from "node:fs";
+import { nativeImage } from "electron";
 import path from "node:path";
 import { renameSyncOnce, renameSyncWithRetry } from "../jsonFile";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
@@ -117,7 +118,38 @@ function throwIfCancelled(signal: AbortSignal | undefined): void {
 }
 
 /** 派生的取消信号（可选）：一路传到 ffprobe / ffmpeg 子进程，取消即杀进程（runBoundedProcess）。 */
-export type AssetPreviewOptions = { signal?: AbortSignal };
+export type AssetPreviewOptions = { signal?: AbortSignal; localImport?: boolean };
+
+const PNG_HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const PNG_END = Buffer.from("0000000049454e44ae426082", "hex");
+const boundedPngBytes = (size: number) => size >= 45 && size <= PREVIEW_LONG_EDGE_PX ** 2 * 4;
+
+/** 只在本机导入时检查原件。先限制读入量和解码像素，再让 Electron 核实，动画和方向信息仍交给媒体探测。 */
+export function boundedPngSize(bytes: Buffer): { width: number; height: number } | undefined {
+  if (!boundedPngBytes(bytes.length) || !bytes.subarray(0, 16).equals(PNG_HEADER)
+    || !bytes.subarray(-12).equals(PNG_END) || bytes.includes("acTL") || bytes.includes("eXIf")) return;
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  if (!isBoundedImage(width, height)) return;
+  try {
+    const decoded = nativeImage.createFromBuffer(bytes).getSize();
+    if (decoded.width === width && decoded.height === height) return { width, height };
+  } catch { /* 解码器不可用时照常走媒体探测。 */ }
+}
+
+async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
+  const file = await fs.promises.open(filePath, "r");
+  try {
+    const { size } = await file.stat();
+    if (!boundedPngBytes(size)) return;
+    const bytes = Buffer.allocUnsafe(size);
+    if ((await file.read(bytes)).bytesRead !== size) return;
+    throwIfCancelled(signal);
+    return boundedPngSize(bytes);
+  } finally {
+    await file.close();
+  }
+}
 
 async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<boolean> {
   const ffmpegPath = resolveFfmpegPath();
@@ -132,7 +164,7 @@ async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<b
 }
 
 /**
- * 为一份图片/视频派生画布预览。拿不到预览就返回不带 previewPath 的结果；唯一会抛的是取消
+ * 为一份图片/视频派生画布预览，视频和声音顺带量出时长（文件多长只有这里量）。拿不到预览就返回不带 previewPath 的结果；唯一会抛的是取消
  * （options.signal 已中止：杀掉子进程、删掉没写完的产物，抛 AssetPreviewCancelledError）。
  *
  * `previewOwnerPath` 让预览落在「源以外的地方」：本地导入在**拷贝开始前**就要先出一帧，
@@ -146,11 +178,16 @@ export async function createStoredAssetPreview(
 ): Promise<StoredAssetPreview> {
   const { signal } = options;
   throwIfCancelled(signal);
-  // 能派生预览的只有图和视频；kind 本身不在这里判（mediaTypes 单源），这里只收窄到这两种。
+  // 图和视频派生预览，声音只量时长；kind 本身不在这里判（mediaTypes 单源），这里只收窄到这三种。
   const mediaKind = mediaKindFromContentType(contentType);
-  const kind = mediaKind === "image" || mediaKind === "video" ? mediaKind : null;
+  const kind = mediaKind === "image" || mediaKind === "video" || mediaKind === "audio" ? mediaKind : null;
   if (!kind || !absolutePath || !fs.existsSync(absolutePath)) return {};
   let probe: MediaProbeMetadata;
+  if (options.localImport && contentType === "image/png") {
+    const size = await readBoundedPngSize(absolutePath, signal).catch(() => undefined);
+    throwIfCancelled(signal);
+    if (size) return size;
+  }
   try {
     probe = await probeMediaMetadata(absolutePath, signal ? { signal } : {});
   } catch {
@@ -160,7 +197,8 @@ export async function createStoredAssetPreview(
   }
   throwIfCancelled(signal);
   const dimensions = probe.width && probe.height ? { width: probe.width, height: probe.height } : {};
-  const duration = kind === "video" && probe.durationSeconds ? { durationSeconds: probe.durationSeconds } : {};
+  const duration = kind !== "image" && probe.durationSeconds ? { durationSeconds: probe.durationSeconds } : {};
+  if (kind === "audio") return duration;
   if (kind === "image" && (!probe.width || !probe.height || Math.max(probe.width, probe.height) <= PREVIEW_LONG_EDGE_PX)) {
     return { ...dimensions };
   }
@@ -257,23 +295,27 @@ export async function attachStoredAssetPreview<T>(record: T, prepared?: StoredAs
   if (!absolutePath || !relativePath || !projectId || !contentType) return record as WithStoredAssetPreview<T>;
   const mediaKind = mediaKindFromContentType(contentType);
   const visual = mediaKind === "image" || mediaKind === "video";
-  const sidecar = readAssetSidecarMeta(absolutePath);
+  // 已落盘的尺寸与本次本机解码结果一致时，回执已带齐字段。旧记录缺尺寸仍读回并补写。
+  const sidecar = options.localImport && prepared?.width && stored.data?.width === prepared.width && stored.data.height === prepared.height
+    ? stored.data : readAssetSidecarMeta(absolutePath);
   const cachedThumbnail = typeof sidecar.thumbnailRelativePath === "string" ? sidecar.thumbnailRelativePath : "";
   const cachedWidth = typeof sidecar.width === "number" ? sidecar.width : undefined;
   const cachedHeight = typeof sidecar.height === "number" ? sidecar.height : undefined;
+  const durationSeconds = typeof sidecar.durationSeconds === "number" ? sidecar.durationSeconds : undefined;
   // 预览永远与源同目录：只认「源旁边那份」，不信 sidecar 里可能过期的目录。
   if (cachedThumbnail && fs.existsSync(path.join(path.dirname(absolutePath), path.basename(cachedThumbnail)))) {
-    return withPreviewFields(record, projectId, { thumbnailRelativePath: cachedThumbnail, width: cachedWidth, height: cachedHeight, ...(visual ? { previewState: "ready" as const } : {}) });
+    return withPreviewFields(record, projectId, { thumbnailRelativePath: cachedThumbnail, width: cachedWidth, height: cachedHeight, durationSeconds, ...(visual ? { previewState: "ready" as const } : {}) });
   }
+  if (mediaKind === "audio" && durationSeconds) return withPreviewFields(record, projectId, { durationSeconds });
   // 源本身就有界（上次探测过的尺寸 ≤ 上限，或是矢量图）：不必再起一次 ffprobe。
   if (mediaKind === "image" && (isVectorImage(contentType) || isBoundedImage(cachedWidth, cachedHeight))) {
     return withPreviewFields(record, projectId, { width: cachedWidth, height: cachedHeight, previewState: "source" });
   }
   if (options.readOnly) {
-    if (!visual) return record as WithStoredAssetPreview<T>;
+    if (!visual) return withPreviewFields(record, projectId, await createStoredAssetPreview(absolutePath, contentType, options));
     const preview = await readMemoryPreview(absolutePath, contentType, options.signal);
     return { ...record, data: {
-      ...stored.data, previewState: preview.previewState,
+      ...stored.data, previewState: preview.previewState, ...(durationSeconds ? { durationSeconds } : {}),
       ...(preview.previewState === "ready" ? { thumbnailUrl: localAssetUrl(projectId, relativePath) + CANVAS_PREVIEW_QUERY } : {}),
     } } as WithStoredAssetPreview<T>;
   }

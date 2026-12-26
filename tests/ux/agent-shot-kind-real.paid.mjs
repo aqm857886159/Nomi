@@ -4,7 +4,7 @@
 //   NOMI_SPEND_OK=1 node tests/ux/agent-shot-kind-real.paid.mjs （NOMI_REAL_LABEL=branch / main 可选）
 //
 // 为什么要它：第 9 条删掉了「按提示词关键词猜图还是视频」，建镜头时种类只从点名的模型 + 明写的种类来，两样都没有
-// 宿主就请 Agent 写明（多一次来回），`draft_shots` 的工具说明也随之改了。工具说明一改，「外观绿」不等于接好了：
+// 宿主就请 Agent 写明（多一次来回），`add_shots` 的工具说明也随之改了。工具说明一改，「外观绿」不等于接好了：
 // 这条走查拿同一批话在改动前（main）和改动后（本分支）各跑一遍，比三个数。
 //
 // 只花文本模型的 token：大脑是真模型（APIMart 的 DeepSeek V3.2）；图片 / 视频模型只是被授权「出现在目录里」，
@@ -142,7 +142,7 @@ try {
             seen.add(key + part.id)
             const args = JSON.stringify(part.arguments ?? {})
             record.calls.push({ tool: part.name, args: args.slice(0, 600) })
-            if (part.name === 'draft_shots' && record.kindStated === null) record.kindStated = /"(taskKind|mode|modeId)"\s*:/.test(args)
+            if (part.name === 'add_shots' && record.kindStated === null) record.kindStated = ['image', 'video'].includes(part.arguments?.media)
           }
         } else if (message.role === 'toolResult' && !seen.has(key + message.toolCallId)) {
           seen.add(key + message.toolCallId)

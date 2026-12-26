@@ -1,0 +1,301 @@
+{
+  "$comment": "#281 命令确认卡（bash / powershell）已拍板并已实现清单。stage=built，manifestOnly=true。",
+  "board": "CommandConfirm",
+  "stage": "built",
+  "manifestOnly": true,
+  "approvedOn": "2026-12-25",
+  "approval": {
+    "status": "已拍板",
+    "approvedOn": "2026-12-25",
+    "approver": "Mac 协调",
+    "source": "#281",
+    "note": "已按 #281 拍板落地 4 项：1) 一击即拒仅作用于 V4Intervention（V4SpendBar 保留两步确认）；2) 拒绝即停并留可选单行「补一句」追问条（autoFocus，Escape/提交/切换会话收起）；3) 模型提供 optional summary（空时回落诚实默认文案）+ 默认折叠原样命令与不符声明；4) 命令确认卡展示层强制不可逆徽章与单次范围（不动 laneCodingTools 沙箱策略），且被拒工具组不再在红 × 旁印「全部完成」。"
+  },
+  "designIntent": "创作者在 Agent 面板遇到 bash / powershell 命令确认时，第一行用人话说明这件事要做什么（不再只写「执行操作」或直接丢一段脚本）；原始命令默认折叠、可展开只读核对（禁止卡内编辑）；风险徽章如实标「不可逆」（禁止标「可撤销」、禁止显示「不再问 →」）；拒绝动作支持一键拒绝并可选填写原因（焦点自动落到可选原因框，避免静默两步点击拦截）；被拒绝的工具组回执用红 × 配合如实文案，绝不在红 × 旁印「全部完成」。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-25 检索 docs.tapnow.ai 与 liblib.tv 公开页面：TapNow Agent 文档仅描述「本地文件整理确认卡」（批量列出拟移动/重命名的路径与名称，支持整批确认与失败回滚），没有本地 shell / bash 命令执行确认卡；liblib.tv 公开检索未见同类 shell 命令确认界面（仅见外部 CLI skill 接入讨论），且应用内需登录，本轮未查看登录态页面（缺口）。"
+    },
+    {
+      "url": "https://code.claude.com/docs/en/permissions",
+      "layer": "interaction-ui",
+      "takeaway": "Claude Code 的 Bash 确认提示先给出简短标题与动作描述，再展示待执行命令，并提供单次允许 / 拒绝等明确选项。",
+      "decisionImpact": "确认了「人话描述在前、命令细节可核对」的信息层级（command.confirm.summary 与 command.confirm.raw-disclosure）。",
+      "whatNotCopied": "不照搬「Yes, and don't ask again」写进 .claude/settings.local.json 永久白名单、settings.json 规则表达式、Shift+Tab 五档权限切换或自动分类器，守住 Nomi 两档权限（请求批准 / 直接生成）与不可逆必问原则。"
+    },
+    {
+      "url": "https://github.com/openai/codex",
+      "layer": "interaction-ui",
+      "takeaway": "OpenAI Codex CLI 把命令审批策略与执行边界拆开，拒绝时支持向模型返回反馈原因以便改写下一步方案。",
+      "decisionImpact": "确认了拒绝后附带可选原因反馈给模型的闭环（command.confirm.single-click-reject），避免用户只能无声终止。",
+      "whatNotCopied": "不照搬 CLI 启动参数、~/.codex/config.toml、default.rules 前缀规则 DSL 或 /approvals 开发者命令，创作者不该读规则语法或配配置文件。"
+    },
+    {
+      "url": "https://cursor.com/docs",
+      "layer": "interaction-ui",
+      "takeaway": "Cursor 的终端命令审批卡在对话流内就地呈现 Run / Reject 操作，并把命令行详情与拒绝状态留在原位置。",
+      "decisionImpact": "确认了内联就地确认与拒绝结果原地留痕（command.confirm.raw-disclosure 与 command.receipt.denied-group）。",
+      "whatNotCopied": "不照搬卡内直接编辑命令行（违背 Nomi 2026-09-06 决定：介入槽不做内联编辑器）、.cursor/permissions.json 规则文件与多档 Run Modes 设置。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "确认卡首行人话摘要 · 超长操作描述",
+      "max": "单句约 60–90 字符（英文命令目标路径或长参数名折行）",
+      "source": "Agent 浮窗最窄宽度 320px（agentFormStore / ProjectAgentResidentShell.tsx narrow <= 320）与英文长文案样例",
+      "layout": "标题与首行摘要允许自然折行，右端保留「不可逆 / Irreversible」徽章不挤压换行截断",
+      "board": "CommandConfirm",
+      "element": "command.confirm.summary"
+    },
+    {
+      "where": "原始命令折叠区 · 超长单行 / 多行命令",
+      "max": "多行脚本或 >200 字符的连续路径/参数（含引号与环境变量）",
+      "source": "electron/shared/agentLane/laneToolContract.ts shell 工具（bash / powershell）参数上限由执行器承载，UI 按有界滚动区渲染",
+      "layout": "默认折叠为单行触发条；展开后只读 pre 等宽块，使用 whitespace-pre-wrap + break-all/[overflow-wrap:anywhere]，max-h 约 160px 内部滚动，不撑爆确认卡页脚",
+      "board": "CommandConfirm",
+      "element": "command.confirm.raw-disclosure"
+    },
+    {
+      "where": "最窄面板 320px 下页脚动作行与可选拒绝原因框",
+      "max": "面板内容宽约 296px（320 − 2×12）",
+      "source": "ProjectAgentResidentShell.tsx（size.width <= 320）与 AgentPanelV4SlotShell.tsx 内边距 px-2.5",
+      "layout": "动作行 flex-wrap 保持主次按钮一组靠右；展开可选原因输入后占满整行，不裁切「确认」/「拒绝」按钮",
+      "board": "CommandConfirm",
+      "element": "command.confirm.single-click-reject"
+    },
+    {
+      "where": "被拒绝工具组汇总行 · 连续多次命令被拒或长原因摘要",
+      "max": "同类动作连续 ×N 条被拒（含 1 条失败/被拒 + 若干成功混合态），英文长原因 >60 字符",
+      "source": "src/workbench/ai/v4/agentPanelV4Collapse.ts#toolGroupFor 与 AgentPanelV4Receipt.tsx#V4ToolGroup",
+      "layout": "行中原因 line-clamp-1 并带 title 悬停全文；行尾状态与 × 图标 shrink-0 保持可见，红 × 旁绝不出现「全部完成 / all done」",
+      "board": "CommandConfirm",
+      "element": "command.receipt.denied-group"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "Agent 面板介入槽（bash / powershell 命令确认卡）",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "CommandConfirm",
+      "element": "command.confirm.summary"
+    },
+    {
+      "place": "Agent 面板对话流收据与工具组（被拒绝的命令回执）",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "CommandConfirm",
+      "element": "command.receipt.denied-group"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4AskCard.tsx",
+      "reason": "反问卡只复用 V4SlotShell 外壳与 V4Pager，不渲染 shell 命令确认或工具组回执。"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx",
+      "reason": "付费确认条复用 V4SlotShell / SlotContent / useSlotReject / SlotRejectActions，用于花钱出价确认；若后续修改共享 useSlotReject 交互，须同步评审付费条是否跟随。"
+    },
+    {
+      "file": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "reason": "设计实验室付费卡夹具，无独立产品入口。"
+    },
+    {
+      "file": "src/devlab/designLab/storyboardBatch/storyboardBatchLabKit.tsx",
+      "reason": "设计实验室分镜批量夹具，无独立产品入口。"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "reason": "设计实验室词汇样例页，仅静态展示现有组件。"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室对话流样例页，仅静态展示现有组件。"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
+      "reason": "设计实验室自动模式提醒样例页，无独立命令确认入口。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "介入槽共用外壳 V4SlotShell：纸面底 bg-nomi-paper + 发丝描边 + 无右上角 ×（否定动作在决定栏），按钮统一 WorkbenchButton size=\"sm\"。",
+      "source": "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx（2026-09-21/22 卡族换壳）",
+      "stillValid": "算数：命令确认卡直接复用 V4SlotShell，不另起第二套卡片外观。"
+    },
+    {
+      "what": "不可逆与未知操作 fail-closed 到 approval-irreversible，永不显示「不再问 →」（canStopAskingFor 仅放行 reversible_local）。",
+      "source": "src/workbench/ai/v4/AgentPanelV4Cards.tsx 与 src/workbench/ai/v4/agentPanelV4Intervention.ts（2026-09-06 拍板 ②）",
+      "stillValid": "算数：bash / powershell 命令风险默认不可逆，绝不显示「可撤销」徽章或「不再问 →」。"
+    },
+    {
+      "what": "否定动作走 useSlotReject 渐进披露：当 data.reasonPlaceholder 存在时，第一次点「取消」仅展开原因输入框，第二次点「确认拒绝」才真正提交。",
+      "source": "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx#useSlotReject（V4Intervention 与 V4SpendBar 共用）",
+      "stillValid": "已拍板调整（2026-12-25 #281）：V4Intervention 改为一键拒绝（mode='one-click'）并在卸载后提供可选单行「补一句」追问条（V4RejectFollowUp，autoFocus）；付费确认条 V4SpendBar 保持默认两步确认不变。"
+    },
+    {
+      "what": "output-denied 回执用红色 ×（text-nomi-danger + ToolStatusIcon），答完的反问经 receipt.answered 豁免为灰字勾；拒绝原因不重复打红警报三角。",
+      "source": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx 与 src/workbench/ai/v4/AgentPanelV4Icons.tsx#ToolStatusIcon",
+      "stillValid": "算数：被拒命令回执保留红 ×，但需补齐 V4ToolGroup / toolGroupFor 的尾标语义，杜绝红 × 旁印「全部完成」。"
+    },
+    {
+      "what": "readableToolName 对 bash 目前返回通用 agentResident.toolGeneric（「执行操作」/「Run action」），避免把 shell 实现细节当动词暴露给创作者。",
+      "source": "src/workbench/ai/resident/residentToolDisplay.ts:197 与 residentToolDisplay.test.ts:31",
+      "stillValid": "已拍板更新（2026-12-25 #281）：bash / powershell 标题改为 agentResident.toolShell，首行摘要取模型 optional summary（为空时回落 toolShellFallbackSummary），原样命令默认折叠核对并附声明；测试契约同步更新。"
+    },
+    {
+      "what": "权限档位只有两档（请求批准 / 直接生成），不可逆操作在两档下都必须逐次问。",
+      "source": "docs/design/boards/2026-10-16/AgentPermissionTiers.board.json（2026-10-12 用户拍板）",
+      "stillValid": "算数：命令确认卡不新增第三档权限，也不提供命令白名单设置入口。"
+    },
+    {
+      "what": "介入槽不放内联编辑器，只做确认 / 拒绝（要改内容回到对象自己的家）。",
+      "source": "src/workbench/ai/v4/agentPanelV4Intervention.ts 文件头裁决 ③（2026-09-06 拍板）",
+      "stillValid": "算数：展开后的原始命令严格只读，不提供卡内编辑。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "command.confirm.summary",
+      "label": "bash / powershell 命令确认卡首行：用人话说明这次命令要做什么（替代笼统的「执行操作」或直接堆 raw shell 文本）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "#281",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ]
+    },
+    {
+      "id": "command.confirm.raw-disclosure",
+      "label": "可折叠的原始命令只读核对区：默认折叠，展开显示完整 bash / powershell 等宽原文（支持换行与有界内滚，禁止内联编辑）",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "#281",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ]
+    },
+    {
+      "id": "command.confirm.irreversible-badge",
+      "label": "诚实风险徽章：命令默认标「不可逆 / Irreversible」，绝不标「可撤销 / Undoable」，且不显示「不再问 →」",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "#281",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    },
+    {
+      "id": "command.confirm.single-click-reject",
+      "label": "一键拒绝与可选自动聚焦原因输入：提供清晰的一次点击拒绝路径，不把拒绝变成静默两步；原因框可选、自动聚焦且回车不误发",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "#281",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4SlotShell.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    },
+    {
+      "id": "command.receipt.denied-group",
+      "label": "被拒绝工具组尾标与回执：红 × 搭配如实文案（如「已拒绝 / Declined」或「{{count}} 次被拒」），绝不与「全部完成 / all done」并存",
+      "anchor": "未定",
+      "status": "implemented",
+      "owner": "#281",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "error",
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "命令确认首行动作标题",
+      "before": "readableToolName('bash') 固定显示通用「执行操作 / Run action」",
+      "after": "command.confirm.summary",
+      "placement": "direct",
+      "ifRemoved": "创作者不知道 Agent 到底要运行什么命令，只能盲目点确认或取消"
+    },
+    {
+      "function": "原始 bash / powershell 命令全文",
+      "before": "没有独立的只读折叠区（或混在普通摘要里难以区分）",
+      "after": "command.confirm.raw-disclosure",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "Claude Code / Cursor 在命令确认卡内默认折叠或收在独立代码块供点开核对",
+      "ifRemoved": "遇到危险参数、路径或删除命令时无法核实实际执行的原文"
+    },
+    {
+      "function": "不可逆风险徽章与作用域提示",
+      "before": "approval-irreversible 虽无「不再问 →」，但部分能力若误判或沿用可撤销标签会导致风险低估",
+      "after": "command.confirm.irreversible-badge",
+      "placement": "direct",
+      "ifRemoved": "创作者可能误以为本地命令行改动可以 ⌘Z 撤销而草率放行"
+    },
+    {
+      "function": "拒绝命令并可选补充原因",
+      "before": "useSlotReject 在有 reasonPlaceholder 时首击只展开空输入框，须二次点击「确认拒绝」",
+      "after": "command.confirm.single-click-reject",
+      "placement": "direct",
+      "ifRemoved": "想快速拦住危险命令却要多点一次，易造成卡顿或误以为按钮无响应"
+    },
+    {
+      "function": "被拒绝工具组汇总尾标",
+      "before": "toolGroupFor 只统计 output-error，导致 output-denied 结尾时红 × 旁误印「全部完成 / all done」",
+      "after": "command.receipt.denied-group",
+      "placement": "direct",
+      "ifRemoved": "创作者看到红 × 和「全部完成」自相矛盾，误判被拦下的命令已经执行"
+    },
+    {
+      "function": "卡内直接编辑命令行",
+      "before": "无（2026-09-06 决定已禁止介入槽内联编辑器）",
+      "after": "command.confirm.raw-disclosure",
+      "placement": "dropped"
+    }
+  ]
+}

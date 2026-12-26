@@ -6,20 +6,27 @@
  * 认名在合成器里经名字主人（`modelHandle.ts`）发生；`noteResolvedModelName` 只是把「这次不是一字不差
  * 落下的名字」交回给调用方装进回执，这里不判名字、不挑方式。
  */
+import { shotAuthorFields } from "../shared/generationShotEnvelope";
+import { storyboardAuthorFieldsSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { desktopT } from "../desktopStrings";
 import { admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
-import type { AssertReferencesResolvable, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import { refuseArgument } from "./transportFailure";
+import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type AuthoredCandidate, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraftShot, ScriptBatch } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
 import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation } from "./semanticGenerationCandidate";
 import type { StoryboardSavedFact } from "./generationDocumentPlan";
-import { refuseArgument } from "./transportFailure";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
-import { referenceDemandForRole, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
+import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
+import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
+import type { GenerationOperationStore } from "./generationOperationTypes";
 
 /** 视觉锚才有 `anchorKind`：会落成参考卡的角色 / 场景 / 道具。文本锚（carrier:'text'）和 style 不写，也就不会被连边。 */
 function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "storyboard">): VisualAnchorKind | undefined {
@@ -27,34 +34,13 @@ function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "st
   return visualAnchorKindOfPlan(shot.storyboard) ?? undefined;
 }
 
-/** 同计划里 `storyboard.anchorIds` 引用的非文本锚点折算成参考输入需求（供显式 `modeId` 准入与改稿共用）。 */
-function anchorReferenceDemandsForShot(
-  shot: Pick<GenerationOperationDraftShot, "storyboard"> | undefined,
-  planShots: readonly GenerationOperationDraftShot[],
-): ReferenceDemand[] {
-  const anchorIds = shot?.storyboard?.anchorIds;
-  if (!anchorIds?.length) return [];
-  const anchorsById = new Map(
-    planShots.filter((item) => item.role === "anchor").map((item) => [item.shotId, item] as const),
-  );
-  const demands: ReferenceDemand[] = [];
-  for (const anchorId of anchorIds) {
-    const anchor = anchorsById.get(anchorId);
-    if (!anchor || anchor.storyboard?.carrier === "text") continue;
-    const mode = anchor.candidate.mode.toLowerCase();
-    const asset = mode.includes("audio") ? "audio" : mode.includes("video") ? "video" : "image";
-    demands.push(referenceDemandForRole(undefined, asset));
-  }
-  return demands;
-}
-
 type DraftRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
 type NoteResolvedModelName = (entry: ResolvedModelName) => void;
-type NoteAdjustment = (entry: DraftParameterAdjustment) => void;
+export type DraftNamesReceipt = DraftSettingReceipt & {
+  modelNamesResolved?: readonly ResolvedModelName[];
+  scriptBatch?: ScriptBatch;
+};
 
-function readableErrorOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 export type DraftAdmissionDependencies = {
   registry: DraftRegistry;
@@ -69,7 +55,8 @@ export type DraftAdmissionDependencies = {
     params: Record<string, unknown>,
     registry: DraftRegistry,
     noteResolvedModelName?: NoteResolvedModelName,
-  ) => Promise<GenerationOperationDraftShot[] | undefined>;
+    previous?: readonly GenerationOperationDraftShot[],
+  ) => Promise<ComposedShots | undefined>;
 };
 
 export function createDraftAdmission(deps: DraftAdmissionDependencies) {
@@ -89,10 +76,10 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     registry: DraftRegistry = deps.registry,
     noteResolvedModelName?: NoteResolvedModelName,
     existingShots: readonly GenerationOperationDraftShot[] = [],
-    noteAdjustment?: NoteAdjustment,
-  ): Promise<GenerationOperationDraftShot[] | undefined> => {
-    const draftShots = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName);
-    if (!draftShots) return undefined;
+  ): Promise<{ shots: GenerationOperationDraftShot[]; receipt: DraftNamesReceipt } | undefined> => {
+    const composed = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName, existingShots);
+    if (!composed) return undefined;
+    const { shots: draftShots, indices, failures, scriptBatch, targetDurationSeconds } = composed;
     // 锚种类 / 锚 id 在这里读一次、写进信封（锚先于镜：同一次起草的锚也认得到）。
     const kinded = draftShots.map((shot) => {
       const anchorKind = anchorKindOfDraft(shot);
@@ -105,26 +92,43 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       return anchorIds.length > 0 ? { ...shot, anchorIds } as GenerationOperationDraftShot : shot;
     });
     const normalizedShots: GenerationOperationDraftShot[] = [];
-    const failures: Array<{ index: number; shotId: string; error: unknown }> = [];
+    const receipts: Array<{ shotId: string } & DraftSettingReceipt> = [];
     for (const [index, shot] of linked.entries()) {
       try {
-        const candidate = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
-          extraReferenceDemands: anchorReferenceDemandsForShot(shot, allShots),
-          ...(noteAdjustment ? { noteAdjustment: (adj) => noteAdjustment({ ...adj, shotId: shot.shotId }) } : {}),
+        const { candidate, storyboard, ...receipt } = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
+          role: shot.role, storyboard: shot.storyboard,
+          resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
+          // 已保存的锚只留 anchorKind。和落地连边用同一批视觉锚，文字说明不能填图片槽。
+          extraReferenceDemands: shot.role === "anchor" ? [] : shot.anchorIds?.map(() => referenceDemandForRole(undefined, "image")),
         });
         admitShotIdentity(candidate, registry, shot.role);
         admitDraftParameters(candidate, registry);
-        normalizedShots.push({ ...shot, candidate });
+        normalizedShots.push({ ...shot, candidate, ...(storyboard ? { storyboard } : {}),
+          ...(shot.role !== "anchor" ? shotAuthorFields(storyboard) : {}) });
+        if (shot.role !== "anchor") noteUnlinkedCards(receipt, shot.storyboard?.anchorIds, shot.anchorIds);
+        receipts.push({ shotId: shot.shotId, ...receipt });
       } catch (error) {
-        failures.push({ index, shotId: shot.shotId, error });
+        failures.push({ index: indices[index]!, shotId: shot.shotId, error });
       }
     }
-    if (failures.length === 1) throw failures[0]!.error;
-    if (failures.length > 1) {
-      const detail = failures.map((item) => `shots[${item.index}] (${item.shotId}): ${readableErrorOf(item.error)}`).join("; ");
-      refuseArgument(`${failures.length} shots failed validation (nothing was saved — fix all listed shots in one call): ${detail}`);
+    rejectInvalidShots(failures);
+    const receipt = settingReceipt(receipts);
+    // A mode may snap a proposed duration to a legal tier. Only admitted clips
+    // can establish coverage, including for planners without a batch cursor.
+    if (!scriptBatch && targetDurationSeconds === undefined) return { shots: normalizedShots, receipt };
+    const wholeScript = !scriptBatch || (scriptBatch.startSegment === 1 && !scriptBatch.hasMore);
+    const requiredDurationSeconds = wholeScript ? targetDurationSeconds ?? scriptBatch?.durationSeconds
+      : scriptBatch.durationSeconds ?? targetDurationSeconds;
+    const durations = normalizedShots
+      .filter(shot => shot.role !== "anchor" && shot.included !== false)
+      .map(shot => paramSeconds(shot.candidate.parameters) ?? 0);
+    const durationSeconds = durations.length > 0 && durations.every(value => value > 0)
+      ? durations.reduce((sum, value) => sum + value, 0) : undefined;
+    if (requiredDurationSeconds !== undefined && (durationSeconds === undefined || durationSeconds < requiredDurationSeconds)) {
+      refuseArgument(`拟镜未覆盖目标时长 ${requiredDurationSeconds} 秒；每个视频镜头必须带有效 duration`);
     }
-    return normalizedShots;
+    const batch = scriptBatch && durationSeconds !== undefined ? { ...scriptBatch, durationSeconds } : scriptBatch;
+    return { shots: normalizedShots, receipt: { ...receipt, ...(batch ? { scriptBatch: batch } : {}) } };
   };
 
   /** 单镜起草（一句话生成一张图）的准入。新建单镜草稿与「补一镜到这一请求的方案」共用。 */
@@ -134,8 +138,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     params: Record<string, unknown>,
     registry: DraftRegistry = deps.registry,
     noteResolvedModelName?: NoteResolvedModelName,
-    noteAdjustment?: NoteAdjustment,
-  ): PlanCandidate => {
+  ): AuthoredCandidate => {
     // A natural-language create request only needs `prompt`.  Keep the
     // explicit candidate path intact, but compile the short path at this
     // boundary so the model never has to invent internal candidate IDs or
@@ -157,23 +160,83 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       deps.assertReferencesResolvable(projectId, singleCandidate.references);
     }
     const normalizedSingle = normalizeAuthoredCandidate(singleCandidate, registry, deps.videoModelCandidates, undefined, {
-      ...(noteAdjustment ? { noteAdjustment: (adj) => noteAdjustment({ ...adj, shotId: "shot-1" }) } : {}),
+      storyboard: params.storyboard === undefined ? undefined : storyboardAuthorFieldsSchema.parse(params.storyboard),
+      resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
     });
-    admitShotIdentity(normalizedSingle, registry);
-    admitDraftParameters(normalizedSingle, registry);
+    admitShotIdentity(normalizedSingle.candidate, registry);
+    admitDraftParameters(normalizedSingle.candidate, registry);
     return normalizedSingle;
   };
 
   return { admitDraftShots, admitSingleCandidate };
 }
 
+export function draftContinuationNextAction(names: DraftNamesReceipt) {
+  return names.scriptBatch?.hasMore ? "nomi_operation_plan" : "preview";
+}
+
+/** Persist a draft, save its document plan (when scoped), and build its receipt with any in-flight duplicate notice. */
+export async function persistCreatedDraft(input: {
+  operations: Pick<GenerationOperationStore, "create" | "findGeneratingDuplicate">;
+  saveDocumentPlan: (
+    projectId: string,
+    sourceDocument: NonNullable<Parameters<GenerationOperationStore["create"]>[0]["origin"]>["sourceDocument"],
+    operationId: string,
+    shots: readonly GenerationOperationDraftShot[],
+    storyboardTarget?: GenerationInvocationContext["storyboardTarget"],
+    turnId?: string,
+  ) => Promise<StoryboardSavedFact | undefined>;
+  operationId: string;
+  projectId: string;
+  candidate: PlanCandidate;
+  shots?: readonly GenerationOperationDraftShot[];
+  planShots: readonly GenerationOperationDraftShot[];
+  now: string;
+  origin?: Parameters<GenerationOperationStore["create"]>[0]["origin"];
+  storyboardTarget?: GenerationInvocationContext["storyboardTarget"];
+  turnId?: string;
+  cardHidden?: boolean;
+  policySnapshot?: ProjectAgentApprovalPolicy;
+  namesReceipt: DraftNamesReceipt;
+  deviations: readonly DeclaredDefaultDeviation[];
+  anchorsOnly?: boolean;
+}): Promise<Record<string, unknown>> {
+  const operation = await input.operations.create({
+    operationId: input.operationId,
+    projectId: input.projectId,
+    candidate: input.candidate,
+    ...(input.shots ? { shots: input.shots } : {}),
+    now: input.now,
+    origin: input.origin,
+    ...(input.cardHidden === true ? { cardHidden: true } : {}),
+    ...(input.policySnapshot ? { policySnapshot: input.policySnapshot } : {}),
+  });
+  const savedPlan = await input.saveDocumentPlan(
+    input.projectId,
+    input.origin?.sourceDocument,
+    operation.operationId,
+    input.planShots,
+    input.storyboardTarget,
+    input.turnId,
+  );
+  return buildCreatedDraftReceipt({
+    operation,
+    savedPlan,
+    namesReceipt: input.namesReceipt,
+    deviations: input.deviations,
+    anchorsOnly: input.anchorsOnly,
+    duplicateRunId: input.operations.findGeneratingDuplicate?.(input.projectId, operation),
+  });
+}
+
 /** 构造新建草稿（多镜或单镜）的统一回执（含默认偏离提示、仅参考卡提示、模型名解析与参数吸附回执）。 */
 export function buildCreatedDraftReceipt(input: {
   operation: { operationId: string };
   savedPlan?: StoryboardSavedFact;
-  namesReceipt: { modelNamesResolved?: readonly ResolvedModelName[]; adjustments?: readonly DraftParameterAdjustment[] };
+  namesReceipt: DraftNamesReceipt;
   deviations: readonly DeclaredDefaultDeviation[];
   anchorsOnly?: boolean;
+  duplicateRunId?: string;
 }): Record<string, unknown> {
   const { deviations } = input;
   const anchorsNote = input.savedPlan
@@ -182,10 +245,11 @@ export function buildCreatedDraftReceipt(input: {
   return {
     operation: input.operation,
     taskRef: generationTaskReference(input.operation.operationId),
-    nextAction: "preview",
+    nextAction: draftContinuationNextAction(input.namesReceipt),
     ...(input.savedPlan ? { storyboardSaved: input.savedPlan } : {}),
     ...input.namesReceipt,
     ...(deviations.length ? { modelDeviatesFromUserDefault: deviations, defaultDeviationNote: DECLARED_DEFAULT_DEVIATION_NOTE } : {}),
     ...(input.anchorsOnly ? { note: anchorsNote } : {}),
+    ...(input.duplicateRunId ? { notice: desktopT("operation.duplicateGenerating", { operationId: input.duplicateRunId }) } : {}),
   };
 }

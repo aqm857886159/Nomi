@@ -1,4 +1,5 @@
 import { useResidentComposerContext } from './resident/ResidentComposerContext'
+import { isPromptCompositionKey } from '../assets/promptSuggestionMenu'
 import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 常驻 Agent 面板的容器。
 //
@@ -27,7 +28,7 @@ import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/u
 import { useResidentActivityStore } from './residentActivity'
 import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
-import { useTimelinePlanPreview } from './resident/timelineAgentSurface'
+import { useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
@@ -109,7 +110,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const activeSkill = useWorkbenchStore((state) => state.creationActiveSkill)
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
   const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
-  const timeline = useWorkbenchStore((state) => state.timeline)
 
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
@@ -201,6 +201,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       : {
         onConfirm: confirmLaneSlot,
         onReject: actions.reject,
+        onRejectFollowUp: (note) => { void actions.send(note) },
         onEscalate: actions.stopAsking,
         onAnswer: actions.answerQuestion,
         onAlternate: () => openApimartConnect(),
@@ -283,19 +284,21 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [popover, slashMenu])
   const attachmentApi = useComposerAttachments({ attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
-  const mentions = useAgentReferenceMentions({ projectId: openProjectId,
-    conversationKey: `${openProjectId}:${data.activeThreadId}`, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
+  const conversationId = `${openProjectId}:${data.activeThreadId}`
+  const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
+  // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
   // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件），并同步「/」弹层状态。
   const mentionsOnChange = mentions.onChange
   const handleSlashDraftWrite = slashMenu.handleDraftWrite
   const draftOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
+    id: conversationId,
     subscribe: useWorkbenchStore.subscribe,
     getSnapshot: () => useWorkbenchStore.getState().projectAgentDraft,
     write: (next, previous) => {
       mentionsOnChange(next, previous())
       handleSlashDraftWrite(next)
     },
-  }), [handleSlashDraftWrite, mentionsOnChange])
+  }), [conversationId, handleSlashDraftWrite, mentionsOnChange])
   const addInlineReference = mentions.addReference
   const pickReferenceOnCanvas = () => {
     setPopover(null)
@@ -325,12 +328,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       if (asset) addInlineReference(asset)
     } })
   }, [pendingReferencePick, surface, openProjectId, data.activeThreadId, addInlineReference])
-  const timelinePlanPreviewPortal = useTimelinePlanPreview(
-    surface,
-    data.pendingRecords,
-    timeline,
-    t('agentResident.timelinePlanPreview'),
-  )
+  const timelineEditHighlight = useTimelineAgentEditHighlight(surface, t('agentResident.timelineEditHighlight'))
 
   // 常驻 Agent 是分镜启动器的**唯一** owner。桥只在创作面活着，切面时立刻摘掉，
   // 免得一个隐藏的创作坞在之后接到点击。
@@ -421,11 +419,17 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 监听里把重试那句话填进 composer。异常卡随 v4 接线删掉之后，那个事件就只剩监听方——
    * 一个永远打不开的入口。这里把同一件事改成**直接调用**：动作就长在渲染它的那一行旁边，
    * 没有中间人，也就不会有「监听还在、派发没了」这种半截接线。
-   * 填进 composer 而不是直接重发：重试要花钱，该由用户按下发送。
+   * 有 `turnId` 时直接按原输入重放（与回复气泡上的重试同一个原语；文本回合重放不会绕过
+   * `spendConfirmGrant`）。没有 `turnId` 时退回把上一句填进 composer 并聚焦，交给用户发送。
    */
   const recoverFromFailure = React.useCallback((index: number) => {
-    const previousUser = flow.slice(0, index).reverse().find(row => row.kind === 'user')
+    const target = flow[index]
     actions.clearError()
+    if (target?.kind === 'error' && target.turnId) {
+      void actions.send(t('agentPanelV4.retry'), { retryFromEntryId: target.turnId })
+      return
+    }
+    const previousUser = flow.slice(0, index).reverse().find(row => row.kind === 'user')
     setDraft(previousUser?.kind === 'user' ? previousUser.text : t('agentResident.editPlanPrompt'))
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
@@ -493,7 +497,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
             raw={panelFailure.raw}
             identity={panelFailure.identity}
             action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionFailure ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }}
+            onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
+              actions.clearError()
+              if (draft.trim()) submit()
+              else requestResidentComposerFocus()
+            }}
             onDismiss={!connectionFailure ? actions.clearError : undefined}
             onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
           />
@@ -547,7 +555,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-surface={surface}
       data-agent-approval-mode={actions.permission}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
           if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
             return
@@ -558,7 +566,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       }}
     >
       <TimelineAgentReceiptEffect />
-      {timelinePlanPreviewPortal}
+      {timelineEditHighlight}
       {attachmentInput}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
@@ -606,6 +614,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
             void actions.send(t('agentPanelV4.continue'), { continueFromEntryId: item.continuationEntryId })
           },
           onUndoTool: actions.undoTool,
+          onShowTool: actions.showTool,
           onErrorAction: recoverFromFailure,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。

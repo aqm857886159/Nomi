@@ -1,0 +1,36 @@
+{
+  "name": "交给画布的批次进度投影（run / operation 共用一份）",
+  "subject": "production.handed-over-batch-progress",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "shared",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/productionGenerationPresentation.ts",
+    "symbol": "projectHandedOverBatchProgress"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "projectHandedOverBatchProgress"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "symbol": "formatBatchProgressLines"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/capabilityCore/handedOverBatchProgress.test.ts",
+  "allowed_consumers": [
+    "electron/shared/productionGenerationPresentation.ts",
+    "electron/productionRun/productionRunProjections.ts",
+    "electron/capabilityCore/generationGateProjections.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/mcpToolResultsRunHints.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/capabilityCore/mcpOperationResult.ts"
+  ],
+  "since": "2026-12-24",
+  "notes": "合同 docs/fixes/2026-12-24-external-batch-progress-single-owner.root-cause.json。交给画布的批次做到哪了（awaiting_user / not_started / running / needs_attention / partial / completed）、各子画布 Run 预算聚合以及全完成后的 nomi_timeline_edit（place）下一步指引，全部由 projectHandedOverBatchProgress 唯一算出；指引只点名还没排上时间轴的镜头（electron/productionRun/nodesOnTimeline.ts 读存盘的项目）；双语转述统一走 formatBatchProgressLines。nomi_read(target=run) 与 nomi_read(target=operation) 共用同一份结果，不再各自数 handOvers 或回退报旧制作流程草稿文案。"
+}

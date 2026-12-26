@@ -60,6 +60,16 @@ describe('planStoryboardTimeline', () => {
     expect(skipped).toEqual([])
   })
 
+  it('视频节点自己有一张图、还没有视频：用自己的图占位，不去借上游关键帧', () => {
+    const nodes = [
+      node('kf1', 'image', undefined, { type: 'image', url: 'file://kf1.png' }),
+      node('v1', 'video', 2, { type: 'image', url: 'file://v1.png' }),
+    ]
+    const { units, skipped } = planStoryboardTimeline(nodes, [edge('kf1', 'v1', 'first_frame')])
+    expect(units).toEqual([{ nodeId: 'v1', shotIndex: 2, role: 'placeholder' }])
+    expect(skipped).toEqual([])
+  })
+
   it('dedups: a keyframe feeding a generated video is not placed independently', () => {
     const nodes = [
       node('kf1', 'image', 1, { type: 'image', url: 'file://kf1.png' }),
@@ -149,5 +159,44 @@ describe('planStoryboardTimeline', () => {
       { nodeId: 'v1', shotIndex: 2, role: 'video' },
       { nodeId: 'kf2', shotIndex: 4, role: 'placeholder' },
     ])
+  })
+
+  it('copy-to-备选: excludes copied shot on custom page so 「分镜」 stays 3 shots (not 4)', () => {
+    const nodes = [
+      node('s1', 'video', 1, { type: 'video' }),
+      node('s2', 'video', 2, { type: 'video' }),
+      node('s3', 'video', 3, { type: 'video' }),
+      { ...node('s1-alt', 'video', 4, { type: 'video' }), categoryId: 'cat-6', derivedFrom: 's1' },
+    ]
+    expect(planActiveStoryboardTimeline(nodes, [], null, 'shots').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planStoryboardTimeline(nodes, []).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    for (const nonShotPage of ['cast', 'scene', 'prop', 'audio']) {
+      expect(planActiveStoryboardTimeline(nodes, [], null, nonShotPage).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    }
+  })
+
+  it('multi-episode: scopes to the active custom page and returns only 「第二集」 2 shots', () => {
+    const nodes = [
+      node('ep1-1', 'video', 1, { type: 'video' }),
+      node('ep1-2', 'video', 2, { type: 'video' }),
+      node('ep1-3', 'video', 3, { type: 'video' }),
+      { ...node('ep2-1', 'video', 4, { type: 'video' }), categoryId: 'cat-6' },
+      { ...node('ep2-2', 'video', 5, { type: 'video' }), categoryId: 'cat-6' },
+    ]
+    expect(planActiveStoryboardTimeline(nodes, [], null, 'cat-6').units.map((u) => u.nodeId)).toEqual(['ep2-1', 'ep2-2'])
+    expect(planStoryboardTimeline(nodes, [], { nodeIds: ['ep1-1', 'ep2-1'] }).units.map((u) => u.nodeId)).toEqual(['ep1-1', 'ep2-1'])
+  })
+
+  it('single-page legacy project unchanged (shots and omitted categoryId)', () => {
+    const { categoryId: _omitted, ...legacyWithoutCategory } = node('s2', 'video', 2, { type: 'video' })
+    const nodes: GenerationCanvasNode[] = [
+      node('s1', 'video', 1, { type: 'video' }),
+      legacyWithoutCategory,
+      node('s3', 'image', 3, { type: 'image', url: 'file://s3.png' }),
+      { ...node('char-1', 'image', undefined, { type: 'image', url: 'file://char.png' }), categoryId: 'cast' },
+    ]
+    expect(planStoryboardTimeline(nodes, []).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planActiveStoryboardTimeline(nodes, [], null, 'shots').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planActiveStoryboardTimeline(nodes, [], null, 'cast').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
   })
 })

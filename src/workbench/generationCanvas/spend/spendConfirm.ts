@@ -309,6 +309,8 @@ export async function confirmStoryboardPlanBatch(opts: {
 /** Explicitly resending an unfinished request always requires the existing spend card. */
 export async function confirmGenerationResend(input: {
   resultUnknown: boolean
+  /** True only when an existing order still has a providerTaskId and can be retrieved for free. */
+  unretrieved?: boolean
   kind: string
   /**
    * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
@@ -331,7 +333,11 @@ export async function confirmGenerationResend(input: {
   return useSpendConfirmStore.getState().requestConfirm({
     kind: 'generation',
     title: kind === 'image' ? i18n.t('generationCommon.spend.resend.title.image') : kind === 'video' ? i18n.t('generationCommon.spend.resend.title.video') : i18n.t('generationCommon.spend.resend.title.other'),
-    message: input.resultUnknown ? i18n.t('generationCommon.spend.resend.unknown') : i18n.t('generationCommon.spend.resend.waiting'),
+    message: input.unretrieved
+      ? i18n.t('generationCommon.spend.resend.unretrieved')
+      : input.resultUnknown
+        ? i18n.t('generationCommon.spend.resend.unknown')
+        : i18n.t('generationCommon.spend.resend.waiting'),
     confirmLabel: i18n.t('generationCommon.observability.action.releaseRegenerate.main'),
     cancelLabel: i18n.t('common.cancel'),
   })
@@ -404,9 +410,10 @@ function etaMinutes(count: number, kind: GenerationCostKind, context?: Generatio
 }
 
 /** 件数 + 额度提示；文本耗时无可靠估计，不沿用媒体的固定时长。 */
-export function describeGenerationCost(count: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext): string {
+export function describeGenerationCost(runs: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext, price: readonly PriceCandidate[] = []): string {
+  const count = runs + price.reduce((extra, candidate) => extra + (candidate.outputCount ?? 1) - 1, 0)
   if (kind === 'text') return i18n.t('generationCommon.spend.cost.text', { count })
-  const minutes = etaMinutes(count, kind, context)
+  const minutes = etaMinutes(runs, kind, context)
   const unit = i18n.t(`generationCommon.spend.cost.units.${kind}`, { count })
   return i18n.t('generationCommon.spend.cost.media', { count, unit, minutes })
 }
@@ -420,7 +427,7 @@ export function describeGenerationCost(count: number, kind: GenerationCostKind =
  * await，任务卡就此停在「等待确认」）。所以这里逐个 `resolve(false)`：
  * 离开项目 = 没有人会去答这张卡了，那就是「不确认」。
  */
-export const spendConfirmStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useSpendConfirmStore',
   fields: { pending: 'project', queue: 'project' },
   releaseProject: () => {

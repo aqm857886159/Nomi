@@ -22,8 +22,9 @@ import {
   type McpCapabilityAdapter,
 } from "./mcpCapabilityProjection";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
-import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
+import { createMcpProtocol, validateToolArguments, type McpTransport } from "./mcpProtocol";
 import { RpcTransportError } from "./mcpRpcError";
+import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
 type RpcMessage = {
   id?: unknown;
@@ -166,6 +167,22 @@ describe("canvas.read MCP capability projection", () => {
       CANVAS_READ_MCP_ADAPTER.parseCall({ leaseHandle: "lease-a", scopeSet: ["generation:submit"] }),
     ).toThrow();
     expect(canvasReadSemanticInputSchema.safeParse({ projectId: "project-a" }).success).toBe(false);
+  });
+
+  // 字幕永远跟着镜头走以后没有 includeText 了。外部 Agent 还传它就照常被拒，拒绝的话里点出参数名，它自己能改。
+  it("rejects the retired includeText by name and no longer publishes it", () => {
+    const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
+    const ripple = { kind: "ripple", fromFrame: 30, deltaFrame: 15 };
+    // 和 mcpProtocol 收到调用时同一个顺序：先整理参数，再校验。
+    const check = (operation: object) => {
+      const args = { leaseHandle: "lease-a", operation: "apply", plan: { planId: "plan-a", baseRevision: "revision-1", summary: "后移", operations: [operation] } };
+      return validateToolArguments(tool.name, tool.runtimeInputSchema, tool.prepareArguments?.(args) ?? args);
+    };
+    expect(check(ripple)).toBeNull();
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(buildToolErrorOutcome(tool.name, check({ ...ripple, includeText: true }), locale).text).toContain("includeText");
+    }
+    expect(JSON.stringify(tool.inputSchema)).not.toContain("includeText");
   });
 
   it("registers only the explicitly project-session-authorized canvas.read adapter", () => {
@@ -357,7 +374,7 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     const readOnly = createMcpCapabilityResolver([CANVAS_READ_MCP_ADAPTER]);
     expect(readOnly.list()[0]!.presentResult(canonical).content).toHaveLength(1);
     const range = { startFrame: 0, endFrame: 1 };
-    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, tracks: [], textClips: [] };
+    const snapshot = { operation: "inspect_timeline_range", revision: "abc", ...range, pictures: [], sounds: [], textClips: [] };
     harness.invoke.mockResolvedValueOnce(snapshot);
     const timeline = await harness.call(3, "tools/call", {
       name: "nomi_read", arguments: { target: "timeline", leaseHandle: "lease-a", ...range },
@@ -370,7 +387,7 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     expect(JSON.parse(projected.content[0]!.text)).toEqual(snapshot);
     expect(projected.structuredContent).toEqual(snapshot);
     expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview requires plan");
-    expect(MCP_TOOL_RESOLVER.resolve("nomi_read")!.description).toContain("frame alone");
+    expect(MCP_TOOL_RESOLVER.resolve("nomi_read")!.description).toContain("For target=timeline_picture: ");
     const exportDescription = MCP_CAPABILITY_RESOLVER.resolve("nomi_export_job")!.description;
     expect(exportDescription).toMatch(/status.*verify/);
     expect(exportDescription).not.toMatch(/generation/i);

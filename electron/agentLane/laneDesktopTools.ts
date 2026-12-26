@@ -29,6 +29,7 @@ import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSe
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
 import { requestRenderer } from '../capabilityCore/rendererBridge'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { toSemanticInput } from '../shared/agentCapabilities/modelFacingTools'
 import { createAskUserLaneTools } from './laneAskUserTool'
@@ -88,13 +89,11 @@ export function createDesktopLaneTools(input: {
   /** 回合等付费卡时问「这一次出价关了没有」的地方（`laneDesktopSpend.whenCardCloses`，直接看 Run 账本）。 */
   spendCard: LaneExtendedDesktopPortsInput['spendCard']
   /**
-   * 用户此刻选的审批档位。和 `laneHost` 的 `approval.policy` **同一个来源**（宿主持有的
-   * `composer.approvalPolicy`），因为它们回答的是同一个问题的两半：工具审批那一半问
-   * 「这一步要不要停下来问」，这一半问「这笔钱要不要停下来问」。两半读同一份快照，
-   * 用户就不会遇到「档位在一处生效、在另一处没生效」。
+   * 用户此刻选的审批档位，只回答「这笔钱要不要停下来问」。工具那一步要不要问不看档位
+   * （两档一样，见 `capabilityMayReuseSafeApproval`）；审批闸的 `spendPolicy` 读同一份，只用来告诉模型会不会先问。
    */
   approvalPolicy(): ProjectAgentApprovalPolicy
-  /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`draft_shots` 同名多家时只多看它（U1）。 */
+  /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`add_shots` 同名多家时只多看它（U1）。 */
   modelDefaults: LaneExtendedDesktopPortsInput['modelDefaults']
   /** 主进程目录投影的可用模型读源；当本轮消息省略 `availableModels` 时由这里直接提供。 */
   availableModels?: LaneExtendedDesktopPortsInput['availableModels']
@@ -237,7 +236,8 @@ export function createDesktopLaneTools(input: {
   }
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
-  const extended = createLaneExtendedDesktopPorts({ binding: input.binding,
+  const memory = createLaneEditMemory()
+  const extended = createLaneExtendedDesktopPorts({ binding: input.binding, memory,
     timelineRead, timelineWrite, canvasWrite, phase4, transcriptRead, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
     generation: () => {
       const factory = input.generationFactory()
@@ -256,7 +256,7 @@ export function createDesktopLaneTools(input: {
     },
   })
   return {
-    tools: [...tools, ...extended.tools],
+    tools: [...tools, ...extended.tools].map(memory.watch),
     toolLifecycle: {
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },

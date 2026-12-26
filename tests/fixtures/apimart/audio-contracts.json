@@ -1,7 +1,7 @@
 {
   "music": {
-    "url": "https://docs.apimart.ai/en/api-reference/audios/suno/generation.md",
-    "checkedAt": "2026-11-07",
+    "url": "https://docs.apimart.ai/en/api-reference/audios/music/generation.md",
+    "checkedAt": "2026-12-25",
     "fields": [
       "model",
       "custom",
@@ -25,8 +25,8 @@
     ]
   },
   "sounds": {
-    "url": "https://docs.apimart.ai/en/api-reference/audios/suno/sounds.md",
-    "checkedAt": "2026-11-07",
+    "url": "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md",
+    "checkedAt": "2026-12-25",
     "fields": [
       "model",
       "version",

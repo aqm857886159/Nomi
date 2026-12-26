@@ -44,12 +44,13 @@ export type ProfileOperationStage = AntigravityProcessStage | "result";
 // 任务执行复用 catalog 状态（readCatalog）；
 // catalogStore 反向复用本文件任务引擎 → 运行期循环引用（CommonJS 安全）。
 import { readCatalog } from "./catalog/catalogStore";
+import { withFixtureVendorBase } from "./catalog/userVendorBase";
 import { unlocalizedTaskAsset } from "./tasks/unlocalizedTaskAsset";
 import type { BillingModelKind, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catalog/types";
 import { billingKindForTaskKind, selectTaskMapping } from "./catalog/types";
 import { applyHeadlessParamDefaults, dispatchedCreateBody, sendRouteFor } from "./catalog/taskParams";
 import { projectOutboundPrompt } from "./catalog/taskParamsReferences";
-import { imageEditGuardError } from "./catalog/taskParamsGuard"; import { assertNoReferenceResidueBeforeSend } from "./tasks/referenceResidueGuard";
+import { imageEditGuardRefusal } from "./catalog/taskParamsGuard"; import { assertNoReferenceResidueBeforeSend } from "./tasks/referenceResidueGuard";
 import { modelModeBodies, modelReferenceSelection } from "./catalog/modelCatalogListing";
 import { runCustomCallTask } from "./catalog/customCallDispatch";
 import { resolveCustomCallExecution } from "./catalog/customCallMode";
@@ -74,10 +75,8 @@ export {
   getExportJobStatus,
   listExportJobs,
   cancelExportJob,
-  writeExportTempInput,
-  finishExportTempInput,
+  waitForExportJob,
   subscribeExportJobEvents,
-  startTimelineMp4Export,
   showExportInFolder,
 } from "./export/exportJobs";
 export {
@@ -176,10 +175,11 @@ export async function executeProfileOperation(input: {
   localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
   beforeSend?: () => void | Promise<void>;
 }): Promise<{ response: unknown; request: unknown }> {
+  input = { ...input, vendor: withFixtureVendorBase(input.vendor) };
   const declaration = input.stage === "create" ? input.operation.idempotency : undefined;
   const retry = declaration ? {
     idempotencyKey: requireBoundIdempotencyKey(input.idempotencyKey ?? input.request.extras?.idempotencyKey, `${input.vendor.key} ${input.model.modelKey} create`),
-    idempotencyHeader: declaration.header,
+    idempotencyDeclaration: declaration,
     retryOnIdempotentFailure: true as const,
   } : undefined;
   const mediaResponseHandler = profileMediaResponseHandler(input);
@@ -203,7 +203,8 @@ export async function executeProfileOperation(input: {
     });
   }
   const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
-  const options = retry ? { maxResponseBytes, ...retry } : { maxResponseBytes };
+  const submit = { maxResponseBytes, paidSubmit: input.stage === "create" };
+  const options = retry ? { ...submit, ...retry } : submit;
   if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options));
   const uploadCatalog = readCatalog();
   const localized = stageSubmitsReferences(input.stage) ? await localizeForSend(
@@ -328,8 +329,8 @@ async function dispatchTask(
   request.prompt = projectOutboundPrompt(request.prompt, request.extras);
   // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不扣令牌（projectFileResult）。
   if (!projectId && resultOnlyLandsAsProjectFile(kind, mapping, customCallScript)) throw new Error(desktopT("tasks.resultNeedsProject"));
-  const guardError = imageEditGuardError(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(readCatalog().mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection);
-  if (guardError) throw new Error(guardError);
+  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(readCatalog().mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection);
+  if (guardError) throw guardError;
   if (customCallScript)
     return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, grantId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
   if (usesSynchronousAudioRunner(wantedKind, mapping)) {

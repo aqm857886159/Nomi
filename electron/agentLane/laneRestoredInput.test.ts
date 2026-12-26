@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { draftInputFromMessage } from '../shared/agentLane/laneInputMessage'
 import { restoreLaneDraftInputs } from './laneRestoredInput'
-import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef } from '../shared/workbenchInput'
+import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 
 const missing = { assetId: 'missing', version: 1 }
 const ready = { assetId: 'ready', version: 1 }
 const display = { url: 'nomi-local://asset/project/ready.png', fileName: 'ready.png', contentType: 'image/png', sizeBytes: 42, kind: 'image' as const }
-function resolve(claims: readonly ProjectAgentAttachmentClaim[]): readonly ProjectAgentAttachmentRef[] {
-  return claims.map(claim => {
-    if (claim.assetId === missing.assetId) throw new Error('project_agent_attachment_invalid')
-    return { ...claim, contentHash: 'a'.repeat(64), display }
-  })
+function resolve(claims: readonly ProjectAgentAttachmentClaim[]): readonly ProjectAgentAttachmentResolution[] {
+  return claims.map(claim => claim.assetId === missing.assetId ? { ...claim, missing: 'gone' } : { ...claim, contentHash: 'a'.repeat(64), display })
 }
 
 describe('cancelled input desktop restoration', () => {
@@ -34,6 +31,6 @@ describe('cancelled input desktop restoration', () => {
       { text: 'First input.', skillKey: 'first', attachments: [missing] },
       { text: 'Second input.', skillKey: 'second', attachments: [ready] },
     ]
-    expect(restoreLaneDraftInputs(inputs, () => { throw new Error('asset index unavailable') })).toEqual(inputs)
+    expect(restoreLaneDraftInputs(inputs, claims => claims.map(claim => ({ ...claim, missing: 'unread' })))).toEqual(inputs)
   })
 })

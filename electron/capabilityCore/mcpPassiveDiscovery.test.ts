@@ -42,7 +42,7 @@ describe('Nomi 关着时本地答的被动帧 = 活着的 Nomi 答的，逐字�
           type: 'object', properties: { operation: { enum: expect.any(Array) } }, required: expect.arrayContaining(['operation']),
         })
       }
-      // Internal list_models, edit_timeline and export_video do not describe these aggregate public results.
+      // Internal list_models, the timeline tools and export_video do not describe these aggregate public results.
       for (const name of ['nomi_read', 'nomi_timeline_edit', 'nomi_export_job', 'nomi_try_model']) {
         expect(schemas.get(name), name).toBeUndefined()
       }

@@ -17,12 +17,12 @@ function Doors({ group, nodes }: { group: NodeGroup; nodes: GenerationCanvasNode
   const { openFrameMenu, frameMenu, runFrameAction, handleFrameMenuAction } = useCanvasFrameActions({ readOnly: false, stageRef })
   const model = useCanvasGroupToolbar({
     selectedGroup: group, allNodes: nodes, visibleNodeIds: new Set(group.nodeIds), canvasZoom: 1,
-    canvasOffsetX: 0, canvasOffsetY: 0, stageWidth: 1200, stageHeight: 800, readOnly: false, runFrameAction,
+    canvasOffsetX: 0, canvasOffsetY: 0, stageWidth: 700, stageHeight: 720, readOnly: false, runFrameAction,
   })
   return <div ref={stageRef}>
     <button onClick={() => openFrameMenu(group.id, { x: 0, y: 0 })}>Open</button>
     {model && <CanvasGroupToolbar {...model} placement={{ side: 'above', offset: 8 }}
-      horizontal={{ frameLeft: 0, frameWidth: 400, offsetX: 0, stageWidth: 1200 }} />}
+      horizontal={{ frameLeft: 0, frameWidth: 400, offsetX: 0, stageWidth: model.stageWidth }} />}
     {frameMenu && <FrameContextMenu {...frameMenu} onAction={handleFrameMenuAction} />}
   </div>
 }
@@ -47,7 +47,7 @@ describe.each(['zh-CN', 'en'])('group timeline feedback (%s)', locale => {
     const rootEl = document.body.appendChild(document.createElement('div'))
     const root = createRoot(rootEl)
     const previous = useGenerationCanvasStore.getState()
-    const group: NodeGroup = { id: 'g', name: 'Group', categoryId: 'shots', createdAt: 1, updatedAt: 1, nodeIds: nodes.map(node => node.id) }
+    const group: NodeGroup = { id: 'g', name: 'Long group title '.repeat(12), categoryId: 'shots', createdAt: 1, updatedAt: 1, nodeIds: nodes.map(node => node.id) }
     useGenerationCanvasStore.setState({ nodes: [...nodes], groups: [group] })
     // The toolbar is hidden for a truly empty selection. A stale member id still resolves to an empty plan.
     const selection = nodes.length ? group : { ...group, nodeIds: ['removed'] }
@@ -66,6 +66,16 @@ describe.each(['zh-CN', 'en'])('group timeline feedback (%s)', locale => {
       }
       expect(toolbar.parentElement?.getAttribute('data-group-timeline-reason')).toBe(key ? 'true' : null)
       expect(toolbar.getAttribute('title')).toBe(key ? null : label)
+      if (locale === 'en' && key === 'timelineEditor.frameDisabled.mixed') {
+        const bar = toolbar.closest<HTMLElement>('[data-group-toolbar]')!
+        expect(bar.style.maxWidth).toBe('684px')
+        expect(bar.classList.contains('flex-wrap')).toBe(true)
+        expect(bar.classList.contains('w-max')).toBe(false)
+        expect(bar.querySelector('[data-group-toolbar-count] .min-w-0.truncate')?.textContent).toBe(group.name)
+        for (const key of ['generationCommon.canvas.group.toolbarGenerate', 'generationCommon.canvas.group.toolbarTimeline', 'generationCommon.canvas.group.toolbarDissolve']) {
+          expect(bar.querySelector(`button[aria-label="${i18n.t(key)}"]`)).toBeTruthy()
+        }
+      }
       if (key === 'timelineEditor.frameDisabled.mixed') {
         // A new result from the reactive props must enable placement even before the store snapshot changes.
         await act(async () => root.render(<MantineProvider env="test"><Doors group={selection} nodes={[image, ready]} /></MantineProvider>))

@@ -1,20 +1,21 @@
-import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
-import { getLocalizedKnownVendors } from '../../config/knownVendors'
+import { APIMART_MIRROR_DOMAINS } from '../../../electron/shared/vendorDomains'
+import { APIMART_REGISTER_URL } from '../../config/knownVendors'
 import { readChecklist, trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
 
 export const NOMI_OPEN_APIMART_CONNECT_EVENT = 'nomi-open-apimart-connect'
 
-const APIMART_PROMO_URL =
-  getLocalizedKnownVendors().find((entry) => builtinVendorKeyOfKey(entry.vendorKey) === 'apimart')?.promo?.url
-  ?? 'https://apimart.ai/register?aff=t55VtP'
+export { APIMART_MIRROR_DOMAINS, APIMART_REGISTER_URL }
 
-export const APIMART_REGISTER_URL = APIMART_PROMO_URL
-
-export const APIMART_MIRROR_DOMAINS = ['apib.ai', 'aiuxu.com', 'aishuch.com'] as const
+export function buildApimartUrl(path: '/keys' | '/billing'): string {
+  const url = new URL(APIMART_REGISTER_URL)
+  url.pathname = path
+  return url.href
+}
 
 export function buildApimartMirrorUrl(domain: (typeof APIMART_MIRROR_DOMAINS)[number]): string {
-  const inviteQuery = new URL(APIMART_REGISTER_URL).search
-  return `https://${domain}/register${inviteQuery}`
+  const url = new URL(APIMART_REGISTER_URL)
+  url.hostname = domain
+  return url.href
 }
 
 export const ONBOARDING_DEMO_RUNTIME_URLS = {

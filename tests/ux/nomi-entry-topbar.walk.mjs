@@ -69,8 +69,9 @@ const BOARD = {
 }
 
 // 「最挤」那几行该走到第几步（对照表 E1–E10；E5 / E6 是 Windows，这台机器量不到，记 unverified）。
+// 中文 700 是第 ③ 步：「预览」后面的时长写全到 12:13.33，比只写到秒宽约 16px，和英文、Windows 一样要把数字收起来。
 const CROWDED_STEPS = {
-  'zh-CN': { 700: 2, 900: 2, '900-installFailed': 2 },
+  'zh-CN': { 700: 3, 900: 2, '900-installFailed': 2 },
   en: { 700: 3, 900: 2, '900-installFailed': 3 },
 }
 
@@ -412,12 +413,17 @@ async function runRound({ locale, scheme, tag, projectName }) {
         return
       }
       try {
+        const capsule = win.locator('[data-shell-agent-collapsed-capsule]')
+        const capsuleProof = await proveProbe(capsule, '生成页点入口前显示收起胶囊')
         await entry.click({ timeout: 3000 })
         await win.waitForTimeout(300)
         const pressed = await entry.getAttribute('aria-pressed', { timeout: 2000 }).catch(() => null)
         const opened = await win.locator(AGENT_PANEL).first().isVisible().catch(() => false)
-        const capsuleGone = (await win.locator('[data-shell-agent-collapsed-capsule]').count().catch(() => 0)) === 0
-        check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下、收起胶囊卸载`, opened && pressed === 'true' && capsuleGone, `面板 ${opened} / 按下 ${pressed} / 胶囊退场 ${capsuleGone}`)
+        await expectAbsent(capsule, {
+          provenBy: capsuleProof,
+          message: `${label}：面板打开后收起胶囊卸载`,
+        })
+        check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下、收起胶囊卸载`, opened && pressed === 'true', `面板 ${opened} / 按下 ${pressed}`)
       } catch (error) {
         check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下、收起胶囊卸载`, false, `点不动：${String(error?.message ?? error).split('\n')[0]}`)
       } finally {
@@ -524,11 +530,14 @@ async function runRound({ locale, scheme, tag, projectName }) {
     }
     // 分镜页收起态不挂右下胶囊（避免压住底栏「+ 添加镜头 / 生成剩余 / 连接模型」）。
     {
+      const livePersona = win.locator('[data-persona-stage="live"]')
+      const liveProof = await proveProbe(livePersona, '生成页收起胶囊中有活小人')
       await goPage('creation')
       await collapseAll()
       await setAgent({ pending: 2 })
       const bar = await measureBar(win)
-      check(`${BOARD.uncovered} 分镜页收起态不挂右下胶囊，顶栏开关保留 warning 点`, bar.capsule === null && bar.entry?.shape === 'toggle' && bar.entry?.dot === 'needs-confirm' && bar.livePersonaCount === 0, JSON.stringify({ capsule: bar.capsule, entry: bar.entry, live: bar.livePersonaCount }))
+      await expectAbsent(livePersona, { provenBy: liveProof, message: '分镜页收起态不挂活小人' })
+      check(`${BOARD.uncovered} 分镜页收起态不挂右下胶囊，顶栏开关保留 warning 点`, bar.capsule === null && bar.entry?.shape === 'toggle' && bar.entry?.dot === 'needs-confirm', JSON.stringify({ capsule: bar.capsule, entry: bar.entry, live: bar.livePersonaCount }))
       await goPage('generation')
       await collapseAll()
     }

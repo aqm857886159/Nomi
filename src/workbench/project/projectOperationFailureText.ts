@@ -58,9 +58,16 @@ const SHOT_FIELD_KEYS: Readonly<Record<string, string>> = {
   motionDesc: 'studio.quarantineFieldDescription',
 }
 
+/** 时间轴只坏了这一张列表：镜头都在，提示只说它，不说时间轴没放进来。 */
+const TIMELINE_LIST_KEYS: Readonly<Record<string, string>> = { transitions: 'studio.quarantineTransitions', textClips: 'studio.quarantineCaptions' }
+
 function quarantineWhere(t: TFunction, item: QuarantineNoticeInput['item']): string {
+  if (item.container === 'document' || item.container === 'documentPart') {
+    const title = item.title?.trim() || t('studio.quarantineUntitled')
+    return t(item.container === 'document' ? 'studio.quarantineWhereDocument' : 'studio.quarantineWhereDocumentPart', { title })
+  }
   if (item.container === 'storyboardDesign') {
-    const title = item.title?.trim() || t('studio.quarantineUntitledStoryboard')
+    const title = item.title?.trim() || t('studio.quarantineUntitled')
     const shot = /^plan\.shots\[(\d+)\](?:\.([A-Za-z]+))?/.exec(item.field)
     if (shot) {
       const number = Number(shot[1]) + 1
@@ -77,7 +84,13 @@ function quarantineWhere(t: TFunction, item: QuarantineNoticeInput['item']): str
     const name = item.raw && typeof item.raw === 'object' ? (item.raw as { name?: unknown }).name : undefined
     return typeof name === 'string' && name.trim() ? t('studio.quarantineWhereCategory', { name: name.trim() }) : t('studio.quarantineWhereCategoryUnnamed')
   }
+  if (item.container === 'categoryViewports') return t('studio.quarantineWhereViewports')
   if (item.container === 'editingPanelLayout') return t('studio.quarantineWhereLayout')
+  if (item.container === 'timeline') {
+    const list = TIMELINE_LIST_KEYS[item.field]
+    if (list) return t('studio.quarantineWhereTimelineList', { list: t(list) })
+    return t(item.field.startsWith('tracks[') ? 'studio.quarantineWhereTimelineTrack' : 'studio.quarantineWhereTimeline')
+  }
   return t('studio.quarantineWhereOther')
 }
 
@@ -85,6 +98,8 @@ export function projectQuarantineNoticeText(t: TFunction, items: readonly Quaran
   const where = quarantineWhere(t, items[0]!.item)
   const onOpenOnly = items.every((entry) => entry.origin === 'open')
   if (items.length === 1) {
+    const list = items[0]!.item.container === 'timeline' ? TIMELINE_LIST_KEYS[items[0]!.item.field] : undefined
+    if (list) return t('studio.quarantineTimelineList', { list: t(list) }) as UserText
     if (onOpenOnly) return t('studio.quarantineOpenOne', { where }) as UserText
     return t(items[0]!.item.keptPreviousVersion ? 'studio.quarantineSaveOneKept' : 'studio.quarantineSaveOneMissing', { where }) as UserText
   }

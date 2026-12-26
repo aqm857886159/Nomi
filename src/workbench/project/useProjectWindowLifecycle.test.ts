@@ -2,6 +2,8 @@ import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from '../../../electron/shared/con
 import { IpcResultError } from '../../../electron/shared/contracts/ipcResult'
 import { projectSaveFailure } from '../../../electron/shared/contracts/projectSaveFailure'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deleteLaneWithUndo, flushLaneDeletes } from '../ai/lane/pendingLaneDeletes'
+import { EMPTY_LANE_PROJECTION } from '../ai/lane/laneClient'
 const deps = vi.hoisted(() => ({
   closeRequest: null as null | ((payload: { requestId: string }) => void),
   confirm: vi.fn(), save: vi.fn(), closed: vi.fn(), cancelled: vi.fn(), reload: vi.fn(), toast: vi.fn(), logReport: vi.fn(),
@@ -9,7 +11,10 @@ const deps = vi.hoisted(() => ({
   cleanups: [] as Array<() => void>,
 }))
 vi.mock('react', () => ({ useCallback: (callback: unknown) => callback, useRef: (current: unknown) => ({ current }), useEffect: (effect: () => void | (() => void)) => { const cleanup = effect(); if (cleanup) deps.cleanups.push(cleanup) } }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: deps.t }) }))
+vi.mock('react-i18next', async (original) => ({
+  ...await original<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: deps.t }),
+}))
 vi.mock('../../design', () => ({ confirmDialog: deps.confirm }))
 vi.mock('../../ui/toast', () => ({ toast: deps.toast }))
 vi.mock('./workbenchProjectSession', () => ({ persistActiveWorkbenchProjectNow: deps.save }))
@@ -18,10 +23,126 @@ vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => ({
   app: { hardReloadWindow: deps.reload },
   log: { report: deps.logReport },
 }) }))
-import { useProjectLeaveAction, useProjectWindowLifecycle } from './useProjectWindowLifecycle'
+import { releaseProjectSession, suspendProjectSession, useProjectLeaveAction, useProjectWindowLifecycle } from './useProjectWindowLifecycle'
 beforeEach(() => { vi.clearAllMocks(); deps.confirm.mockResolvedValue(true); vi.spyOn(console, 'error').mockImplementation(() => {}); vi.stubGlobal('window', new EventTarget()) })
 afterEach(() => { for (const cleanup of deps.cleanups.splice(0)) cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 const reloadKey = () => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'F5' }))
+
+const fakeEpoch = () => ({
+  signal: new AbortController().signal, assertCurrent: vi.fn(), waitUntilSuspended: vi.fn(), readProject: vi.fn(),
+  commitCanvasRead: vi.fn(), release: vi.fn(), releaseUnlessCommitted: vi.fn(),
+})
+
+describe('switching straight from one open project to another', () => {
+  it('finishes saving the outgoing project before main hears it has left the window', async () => {
+    const order: string[] = []
+    deps.save.mockImplementationOnce(async () => { order.push('saved') })
+    const unbind = vi.fn(async () => { order.push('unbound') })
+    const beginHydration = vi.fn(() => { order.push('left'); return fakeEpoch() })
+    await suspendProjectSession({ beginHydration }, () => true, unbind)
+    expect(order).toEqual(['saved', 'unbound', 'left'])
+  })
+
+  it('still opens the next project when the outgoing save fails (the save itself reports it)', async () => {
+    const beginHydration = vi.fn(fakeEpoch)
+    await suspendProjectSession({ beginHydration }, () => true, async () => { throw new Error('disk full') })
+    expect(beginHydration).toHaveBeenCalledOnce()
+  })
+
+  it('does not take the window back from a newer opening that began while it was saving', async () => {
+    const beginHydration = vi.fn(fakeEpoch)
+    await expect(suspendProjectSession({ beginHydration }, () => false, async () => {})).rejects.toThrow()
+    expect(beginHydration).not.toHaveBeenCalled()
+  })
+
+  it('takes the window at once when nothing is open', () => {
+    const beginHydration = vi.fn(fakeEpoch)
+    void suspendProjectSession({ beginHydration }, () => true, null)
+    expect(beginHydration).toHaveBeenCalledOnce()
+  })
+})
+
+describe('pending conversation deletes at project and window boundaries', () => {
+  function stageDelete() {
+    const deleteLane = vi.fn(async (_name: string) => ({ ok: true as const }))
+    deleteLaneWithUndo({
+      name: 'old', message: 'old', newLaneName: () => 'new', showUndoToast: vi.fn(), onError: vi.fn(),
+      checked: command => command,
+      client: {
+        context: () => ({ subscriptionId: 'a', binding: { projectId: 'a', immutableProjectUuid: 'a', projectGeneration: 1 } }),
+        lanes: () => ['main', 'old'].map(laneName => ({ laneName, sessionId: laneName, createdAt: 0, updatedAt: 0 })),
+        projection: () => EMPTY_LANE_PROJECTION, selectLane: vi.fn(), createLane: vi.fn(), deleteLane,
+      },
+    })
+    expect(deleteLane).not.toHaveBeenCalled()
+    return deleteLane
+  }
+  afterEach(async () => { await flushLaneDeletes() })
+
+  it('flushes before direct project hydration can revoke the old lane', async () => {
+    const remove = stageDelete()
+    const beginHydration = vi.fn(fakeEpoch)
+    const leaving = suspendProjectSession({ beginHydration }, () => true)
+    expect(remove).toHaveBeenCalledExactlyOnceWith('old')
+    expect(beginHydration).not.toHaveBeenCalled()
+    await leaving
+    expect(beginHydration).toHaveBeenCalledOnce()
+  })
+
+  it('keeps project authority until the outgoing workspace deletion settles', async () => {
+    const remove = stageDelete()
+    let finish!: () => void
+    remove.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true }) }))
+    const releaseCurrent = vi.fn(async () => {})
+    const leaving = releaseProjectSession({ releaseCurrent })
+    expect(remove).toHaveBeenCalledExactlyOnceWith('old')
+    expect(releaseCurrent).not.toHaveBeenCalled()
+    finish()
+    await leaving
+    expect(releaseCurrent).toHaveBeenCalledOnce()
+  })
+
+  it('flushes when the outgoing project effect unmounts on a workspace switch', () => {
+    useProjectWindowLifecycle('a')
+    const remove = stageDelete()
+    for (const cleanup of deps.cleanups.splice(0)) cleanup()
+    useProjectWindowLifecycle('b')
+    expect(remove).toHaveBeenCalledExactlyOnceWith('old')
+  })
+
+  it.each(['beforeunload', 'pagehide'])('dispatches synchronously on window %s, even when both fire', first => {
+    useProjectWindowLifecycle('a')
+    const remove = stageDelete()
+    window.dispatchEvent(new Event(first))
+    expect(remove).toHaveBeenCalledExactlyOnceWith('old')
+    window.dispatchEvent(new Event(first === 'beforeunload' ? 'pagehide' : 'beforeunload'))
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
+  it.each(['window-close', 'app-quit'])('holds the shared %s confirmation until deletion is acknowledged', async requestId => {
+    useProjectWindowLifecycle('a')
+    const remove = stageDelete()
+    let finish!: () => void
+    remove.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true }) }))
+    deps.closeRequest?.({ requestId })
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith('old'))
+    expect(deps.closed).not.toHaveBeenCalled()
+    finish()
+    await vi.waitFor(() => expect(deps.closed).toHaveBeenCalledWith(requestId))
+    window.dispatchEvent(new Event('beforeunload'))
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
+  it('leaves Undo available when the user cancels quitting', async () => {
+    useProjectWindowLifecycle('a')
+    const remove = stageDelete()
+    deps.confirm.mockResolvedValueOnce(false)
+    deps.closeRequest?.({ requestId: 'cancel' })
+    await vi.waitFor(() => expect(deps.cancelled).toHaveBeenCalledWith('cancel'))
+    expect(remove).not.toHaveBeenCalled()
+  })
+})
+
 describe('project window save receipts', () => {
   it('shares a pending library exit across repeated calls and allows retry after a failed save', async () => {
     let reject!: (error: Error) => void
@@ -48,6 +169,7 @@ describe('project window save receipts', () => {
     useProjectWindowLifecycle()
     deps.closeRequest?.({ requestId: 'close-1' })
     await vi.waitFor(() => expect(deps.save).toHaveBeenCalledOnce())
+    expect(deps.save).toHaveBeenCalledWith('close')
     expect(deps.closed).not.toHaveBeenCalled()
     finish()
     await vi.waitFor(() => expect(deps.closed).toHaveBeenCalledWith('close-1'))

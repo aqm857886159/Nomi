@@ -5,15 +5,22 @@ import {
 } from '../composition'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
 import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exportTypes'
+import { isExportSentence } from '../../../../electron/shared/contracts/exportTypes'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { exportTimelineToMp4 } from '../../export/exportApi'
+import { exportTimelineToMp4, isExportCancelledError, readExportFailure } from '../../export/exportApi'
+import { saveTimelineMedia, TimelineMediaError } from '../../export/timelineMedia'
+import i18n from '../../../i18n'
 import { exportCheckReceipt } from '../../export/exportCopy'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
+import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineState } from '../timelineTypes'
+
+/** 写类工具 60 秒没回就算失败（verbDeclaration 的 MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE）：给存素材这么久，剩下的留给开任务。 */
+const SAVE_MEDIA_WITHIN_MS = 40_000
 
 type ExportProfileInput = {
   aspectRatio: PreviewAspectRatio
@@ -30,7 +37,9 @@ export type ExportToolRuntime = {
     timeline: TimelineState
     expectedRevision: string
     profile: ExportProfileInput
-  }): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }>
+    /** 只管开任务之前那一段；任务开了归 cancel_job。 */
+    signal?: AbortSignal
+  }): Promise<{ jobId: string }>
   getJob(jobId: string): Promise<ExportJobSnapshot>
   verifyJob(jobId: string): Promise<ExportJobVerification>
   cancelJob(jobId: string): Promise<{ ok: boolean }>
@@ -70,20 +79,22 @@ function scopeProjectId(boundProjectId?: unknown): string {
   return requireCapabilityProjectId(boundProjectId, 'project_scope_required: an active project is required')
 }
 
-function failureCategory(snapshot: ExportJobSnapshot): string | null {
-  if (snapshot.status === 'cancelled') return 'cancelled'
-  if (snapshot.status !== 'failed') return null
-  const message = `${snapshot.error?.name ?? ''} ${snapshot.error?.message ?? ''}`.toLowerCase()
-  if (message.includes('restart') || message.includes('interrupted')) return 'interrupted'
-  if (message.includes('space') || message.includes('disk')) return 'storage'
-  if (message.includes('ffmpeg') || message.includes('codec') || message.includes('encode') || message.includes('mux')) return 'render_engine'
-  return 'export_failed'
+/** 整句只取写给创作者的；0.25.1 及以前的记录里是带路径的原话，只给类别。 */
+function jobFailure({ status, error }: ExportJobSnapshot): { category: string; message?: string } | null {
+  if (status === 'cancelled') return { category: 'cancelled' }
+  if (status !== 'failed') return null
+  const text = `${error?.name ?? ''} ${error?.code ?? ''} ${error?.message ?? ''}`
+  const category = /restart|interrupted/i.test(text) ? 'interrupted'
+    : /space|disk|ENOSPC/i.test(text) ? 'storage'
+      : /ffmpeg|codec|encode|mux|render_failed/i.test(text) ? 'render_engine' : 'export_failed'
+  return { category, ...(isExportSentence(error) ? { message: error.message.slice(0, 4_000) } : {}) }
 }
 
 function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
   const outputBytes = snapshot.result?.bytes
   const check = snapshot.status === 'succeeded' ? snapshot.result?.selfCheck : undefined
   const receipt = check && exportCheckReceipt(check)
+  const failure = jobFailure(snapshot)
   return {
     jobId: snapshot.id,
     taskRef: { domain: 'export', jobId: snapshot.id },
@@ -104,7 +115,7 @@ function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
     },
     warningCount: (snapshot.manifest.diagnostics?.warnings.length ?? 0) + (receipt?.warningCount ?? 0),
     ...(snapshot.manifestIntegrity ? { manifestIntegrity: snapshot.manifestIntegrity } : {}),
-    ...(failureCategory(snapshot) ? { failure: { category: failureCategory(snapshot) } } : {}),
+    ...(failure ? { failure } : {}),
   }
 }
 
@@ -115,19 +126,21 @@ async function scopedJob(runtime: ExportToolRuntime, jobId: string, boundProject
   return snapshot
 }
 
-function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, input: Parameters<ExportToolRuntime['startExport']>[0]): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }> {
+async function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, input: Parameters<ExportToolRuntime['startExport']>[0]): Promise<{ jobId: string }> {
+  const generationNodes = runtime.readGenerationNodes()
+  const timeline = await saveTimelineMedia({ ...input, generationNodes })
   let started = false
-  let resolveStarted!: (value: { jobId: string; backend: 'filtergraph' | 'webm' }) => void
+  let resolveStarted!: (value: { jobId: string }) => void
   let rejectStarted!: (error: unknown) => void
-  const receipt = new Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }>((resolve, reject) => {
+  const receipt = new Promise<{ jobId: string }>((resolve, reject) => {
     resolveStarted = resolve
     rejectStarted = reject
   })
   const completion = exportTimelineToMp4({
     projectId: input.projectId,
-    timeline: input.timeline,
+    timeline,
     ...input.profile,
-    generationNodes: runtime.readGenerationNodes(),
+    generationNodes,
     onJobStarted: (job) => {
       started = true
       resolveStarted(job)
@@ -167,6 +180,7 @@ export async function applyExportToolCall(
   toolName: string,
   args: unknown,
   runtime: ExportToolRuntime = defaultRuntime(),
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const input = asRecord(args)
   if (toolName === 'export_timeline') {
@@ -177,16 +191,30 @@ export async function applyExportToolCall(
     if (expectedRevision !== currentRevision) {
       return { operation: toolName, accepted: false, code: 'stale_revision', expectedRevision, currentRevision }
     }
-    const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
-    if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
+    const durationFrames = computeTimelineDuration(timeline)
     const profile = exportProfile(input, timeline)
-    const started = await runtime.startExport({ projectId, timeline, expectedRevision, profile })
+    const saveInTime = AbortSignal.timeout(SAVE_MEDIA_WITHIN_MS)
+    let started: Awaited<ReturnType<ExportToolRuntime['startExport']>>
+    try {
+      started = await runtime.startExport({ projectId, timeline, expectedRevision, profile, signal: signal ? AbortSignal.any([signal, saveInTime]) : saveInTime })
+    } catch (error) {
+      signal?.throwIfAborted()
+      const refused = { operation: toolName, accepted: false, currentRevision }
+      const { sentence } = readExportFailure(error, timeline, normalizeKernelTimeline(runtime.readTimeline()))
+      if (sentence) return { ...refused, code: error instanceof TimelineMediaError ? 'media_unavailable' : 'cannot_export', message: sentence.slice(0, 4_000) }
+      if (isExportCancelledError(error)) return { ...refused, code: 'media_saving', message: i18n.t('runtime.export.media.stillSaving') }
+      throw error
+    }
+    if (signal?.aborted) {
+      // 任务刚开就点了停：任务一起停掉，不留半个文件。
+      await runtime.cancelJob(started.jobId)
+      signal.throwIfAborted()
+    }
     return {
       operation: toolName,
       accepted: true,
       jobId: started.jobId,
       taskRef: { domain: 'export', jobId: started.jobId },
-      backend: started.backend,
       timelineRevision: currentRevision,
       durationFrames,
       profile: {

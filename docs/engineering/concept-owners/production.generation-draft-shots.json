@@ -18,6 +18,10 @@
     {
       "path": "electron/productionRun/productionGenerationPlanEdits.ts",
       "symbol": "applyGenerationCandidatePatch"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "appendToGenerationPlan"
     }
   ],
   "forbidden_derivations": [],
@@ -27,5 +31,5 @@
     "electron/productionRun/productionRunReducer.ts"
   ],
   "since": "2026-12-19",
-  "notes": "两个宿主的制作操作在创建 Run 前写入非空镜表。只传候选时沿用 candidateId 作为唯一 shotId。单镜改稿有无 shotId 都写同一镜，顶层预览跟随执行候选。补丁内容仍由 generation.candidate-patch-merge 决定。画布直接派发与提交意图各自创建的平铺 Run 不经过制作操作存储。"
+  "notes": "两个宿主的制作操作在创建 Run 前写入非空镜表。只传候选时沿用 candidateId 作为唯一 shotId。追加镜头只写仍为草稿的同一份计划，存量镜头身份、顺序和已写字段不变。单镜改稿有无 shotId 都写同一镜，顶层预览跟随执行候选。补丁内容仍由 generation.candidate-patch-merge 决定。画布直接派发与提交意图各自创建的平铺 Run 不经过制作操作存储。"
 }

@@ -1,3 +1,4 @@
+import { desktopT } from '../_desktopStrings.mjs'
 import fs from 'node:fs'
 import ffmpegPath from 'ffmpeg-static'
 import path from 'node:path'
@@ -137,10 +138,10 @@ export async function createDryScheduler(root, settingsDir, mediaDir, report) {
     async assertNoGeneration(expect) { expect(fixture.calls).toEqual([]) },
     preparePlan() {
     plan = fixture.text.expectText({ label: 'C0 full script -> plan',
-      match: (body) => flattenRequestText(body).includes('小禾') && flattenRequestText(body).includes('可用模型')
+      match: (body) => flattenRequestText(body).includes('小禾') && flattenRequestText(body).includes(desktopT('models.usable', {}, 'zh-CN').split('{{count}}')[0].trim())
         && fixture.availableModels.every((entry) => flattenRequestText(body).includes(`modelKey=${entry.modelKey}`)) && !hasToolResult(body, planId),
-      reply: { type: 'tool', id: planId, name: 'draft_shots', args: {
-        shots: shots.map((prompt, index) => ({ title: `日落前的一分钟 · ${index + 1}`, prompt, taskKind: 'text_to_image' })),
+      reply: { type: 'tool', id: planId, name: 'add_shots', args: {
+        media: 'image', shots: shots.map((prompt, index) => ({ title: `日落前的一分钟 · ${index + 1}`, prompt })),
       } },
     })
     done = fixture.text.expectText({ label: 'C0 approved plan terminal', match: (body) => hasToolResult(body, planId),

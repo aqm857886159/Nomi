@@ -20,6 +20,13 @@ export type CanvasResendDecidePayload = {
  */
 export type CanvasOpenRunEntry = { runId: string; runRecordId: string; startedAt: number; jobId?: string; reason: "in_flight" | "needs_reconcile"; hasTaskId: boolean; nodeId: string };
 
+/** 停止等待仍可取回。只有用户在待取回卡明确标记失败，才带上对应节点和任务号。 */
+export type CanvasReleasePayload = {
+  projectId: string;
+  runRecordId: string;
+  dismiss?: { nodeId: string; taskId: string };
+};
+
 export type CanvasResendDecision =
   | { action: "send" }
   | { action: "refuse"; code: "node_generation_in_flight" }
@@ -27,4 +34,4 @@ export type CanvasResendDecision =
    * 问人；人确认后只放行 `release` 列出的那几笔、带着号去提交。
    * `open` 只供同步节点显示：渲染层不许拿它算放行或要不要再问（放行只认号和 `release`）。
    */
-  | { action: "ask"; decisionId: string; resultUnknown: boolean; release: Array<{ runId: string; jobId: string }>; readonly open: ReadonlyArray<Readonly<CanvasOpenRunEntry>> };
+  | { action: "ask"; decisionId: string; resultUnknown: boolean; /** True only when an existing order still has a providerTaskId and can be retrieved for free. */ unretrieved?: boolean; release: Array<{ runId: string; jobId: string }>; readonly open: ReadonlyArray<Readonly<CanvasOpenRunEntry>> };

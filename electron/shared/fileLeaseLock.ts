@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
+import { fsyncDirectoryIfDurable } from "../durability";
 import { ignoreExpectedError } from "./expectedError";
 import {
   isSharingViolation, readJsonFile, readJsonFileAsync, renameOnce, renameSyncOnce,
@@ -50,7 +50,7 @@ type LeaseErrors = {
 };
 
 /**
- * 本进程此刻真正持有的锁（按 nonce）。取锁成功时登记，释放（无论成败）时注销。
+ * 本进程此刻真正持有、或正在取的锁（按 nonce）。生成记录时登记，没取成或释放（无论成败）时注销。
  *
  * 为什么要它（2026-09-24 Windows 用户反馈）：释放锁要把锁目录改名挪走，而同步盘 / 杀毒软件
  * 恰好会在 owner.json 刚写出来时打开它——Windows 上这会让改名失败（EPERM），锁目录留在原地，
@@ -286,6 +286,8 @@ export function createDirectoryLeaseLock({
         ownerId: options.ownerId?.trim() || `${ownerPrefix}-${pid}-${randomId()}`,
         nonce: randomId(), host, pid, processStartedAtMs, createdAtMs: nowMs(),
       };
+      // 先登记、后落盘：记录一露面就认得出是自己正拿着的，取锁中途别处来抢只会等，不会当残留拆掉。没拿成由取锁方注销。
+      liveLeaseNonces.add(owner.nonce);
       return { owner, candidateDir: path.join(nomiDir, `${candidatePrefix}${pathToken(`${owner.ownerId}:${owner.nonce}`)}`) };
     };
     return { randomId, nowMs, initializationGraceMs, lockDir, recovery, createOwner };
@@ -341,22 +343,24 @@ export function createDirectoryLeaseLock({
     removeRecoverableQuarantines(ctx.recovery());
 
     const { owner, candidateDir } = ctx.createOwner();
-    fs.mkdirSync(candidateDir);
     try {
+      fs.mkdirSync(candidateDir);
       writeJsonFileAtomic(ownerFile(candidateDir), owner);
       verifyCandidateOwner(parseOwner(candidateDir), owner);
       fsyncDirectoryIfDurable(candidateDir);
       try { renameSyncOnce(candidateDir, ctx.lockDir); } catch (error) { classifyPublishFailure(error, fs.existsSync(ctx.lockDir)); }
       fsyncDirectoryIfDurable(nomiDir);
+      const lease = { lockDir: ctx.lockDir, owner };
+      assertOwned(lease);
+      return lease;
+    } catch (error) {
+      liveLeaseNonces.delete(owner.nonce);
+      throw error;
     } finally {
       if (fs.existsSync(candidateDir)) {
         try { fs.rmSync(candidateDir, { recursive: true, force: true }); } catch { /* 留给下次按年龄回收 */ }
       }
     }
-    const lease = { lockDir: ctx.lockDir, owner };
-    assertOwned(lease);
-    liveLeaseNonces.add(owner.nonce);
-    return lease;
   }
 
   function assertOwned(lease: DirectoryLease): void {
@@ -453,22 +457,24 @@ export function createDirectoryLeaseLock({
     await removeRecoverableQuarantinesAsync(ctx.recovery());
 
     const { owner, candidateDir } = ctx.createOwner();
-    await fs.promises.mkdir(candidateDir);
     try {
+      await fs.promises.mkdir(candidateDir);
       await writeJsonFileAtomicAsync(ownerFile(candidateDir), owner);
       verifyCandidateOwner(await parseOwnerAsync(candidateDir), owner);
       fsyncDirectoryIfDurable(candidateDir);
       try { await renameOnce(candidateDir, ctx.lockDir); } catch (error) { classifyPublishFailure(error, await pathExistsAsync(ctx.lockDir)); }
       fsyncDirectoryIfDurable(nomiDir);
+      const lease = { lockDir: ctx.lockDir, owner };
+      await assertOwnedAsync(lease);
+      return lease;
+    } catch (error) {
+      liveLeaseNonces.delete(owner.nonce);
+      throw error;
     } finally {
       if (await pathExistsAsync(candidateDir)) {
         try { await fs.promises.rm(candidateDir, { recursive: true, force: true }); } catch (error) { ignoreExpectedError("lease-candidate-cleanup-deferred", error); }
       }
     }
-    const lease = { lockDir: ctx.lockDir, owner };
-    await assertOwnedAsync(lease);
-    liveLeaseNonces.add(owner.nonce);
-    return lease;
   }
 
   async function releaseAsync(lease: DirectoryLease): Promise<void> {
@@ -488,190 +494,4 @@ export function createDirectoryLeaseLock({
   }
 
   return { acquire, acquireAsync, assertOwned, assertOwnedAsync, release, releaseAsync };
-}
-
-type ExpiringLeaseOptions<T extends { nonce: string }> = {
-  filePath: string;
-  leaseMs: number;
-  parse: (value: unknown) => T | null;
-  create: (expiresAtMs: number) => T;
-  expiresAtMs: (record: T) => number;
-  extend: (record: T, expiresAtMs: number) => T;
-  sameOwner: (current: T, expected: T) => boolean;
-  errors: LeaseErrors;
-  /** Persist a caller-owned fence after the exclusive create, before returning the lease. */
-  onAcquire?: (record: T) => void;
-  nowMs?: () => number;
-  durability?: "durable" | "ephemeral";
-  /** Omit for callers that explicitly renew at their own checkpoints. */
-  heartbeatMs?: number;
-};
-
-/**
- * JSON file leases for local, cooperating processes. Use the same mutation guard
- * for every writer: wx excludes competing creates, while the guard keeps an owner
- * read and its subsequent rename or unlink in the same critical section.
- */
-export function createExpiringFileLeaseLock<T extends { nonce: string }>(options: ExpiringLeaseOptions<T>) {
-  const { filePath, leaseMs, heartbeatMs, errors, nowMs = Date.now } = options;
-  if (!Number.isSafeInteger(leaseMs) || leaseMs <= 0) throw new RangeError("Lease duration must be a positive integer");
-  if (heartbeatMs !== undefined && (!Number.isSafeInteger(heartbeatMs) || heartbeatMs <= 0 || heartbeatMs >= leaseMs)) {
-    throw new RangeError("Heartbeat interval must be positive and shorter than the lease");
-  }
-  const parentDir = path.dirname(filePath);
-  const durable = options.durability !== "ephemeral";
-  const guard = createDirectoryLeaseLock({
-    stem: `${path.basename(filePath)}.mutation`,
-    ownerPrefix: "file-lease",
-    label: "File lease mutation",
-    errors: { ...errors, publish: (cause) => errors.busy(undefined, { cause }) },
-  });
-
-  function read(): T | null {
-    try {
-      return options.parse(retryOnSharingViolation(() => readJsonFile(filePath)));
-    } catch (error) {
-      if (error instanceof SyntaxError || (error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
-      throw error;
-    }
-  }
-
-  function mutate<R>(operation: () => R): R {
-    const lease = guard.acquire(parentDir, {});
-    let result: R;
-    try {
-      result = operation();
-    } catch (error) {
-      try {
-        guard.release(lease);
-      } catch {
-        // Cleanup must preserve the mutation's original failure.
-      }
-      throw error;
-    }
-    guard.release(lease);
-    return result;
-  }
-
-  function reclaim(current: T | null): void {
-    if (current) {
-      if (nowMs() < options.expiresAtMs(current)) throw errors.busy();
-    } else {
-      // A crashed writer can leave an empty file after wx. Give it a full lease
-      // window before treating a corrupt record as abandoned.
-      try {
-        const age = nowMs() - fs.statSync(filePath).mtimeMs;
-        if (age < leaseMs) throw errors.busy("File lease record is still initializing");
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return;
-        throw error;
-      }
-    }
-    const stale = `${filePath}.stale.${crypto.randomUUID()}`;
-    try {
-      renameSyncOnce(filePath, stale);
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return;
-      throw errors.busy("File lease changed during recovery", { cause });
-    }
-    fs.rmSync(stale, { force: true });
-    if (durable) fsyncDirectoryIfDurable(parentDir);
-  }
-
-  function acquire(): T {
-    fs.mkdirSync(parentDir, { recursive: true });
-    return mutate(() => {
-      reclaim(read());
-      const record = options.create(nowMs() + leaseMs);
-      let fd: number;
-      try {
-        fd = fs.openSync(filePath, "wx");
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException)?.code === "EEXIST") throw errors.busy(undefined, { cause });
-        throw cause;
-      }
-      try {
-        try {
-          fs.writeFileSync(fd, `${JSON.stringify(record)}\n`, "utf8");
-          if (durable) fsyncIfDurable(fd);
-        } finally {
-          fs.closeSync(fd);
-        }
-        options.onAcquire?.(record);
-        if (durable) fsyncDirectoryIfDurable(parentDir);
-      } catch (error) {
-        try {
-          retryOnSharingViolation(() => fs.rmSync(filePath, { force: true }));
-        } catch {
-          // Preserve the publication error. The abandoned record can expire.
-        }
-        throw error;
-      }
-      return record;
-    });
-  }
-
-  function readOwned(expected: T): T {
-    const current = read();
-    if (!current || current.nonce !== expected.nonce || !options.sameOwner(current, expected)) throw errors.lost();
-    if (nowMs() >= options.expiresAtMs(current)) throw errors.lost("File lease expired");
-    return current;
-  }
-
-  function assertOwned(expected: T): void {
-    readOwned(expected);
-  }
-
-  function renew(expected: T): T {
-    return mutate(() => {
-      const current = readOwned(expected);
-      const renewed = options.extend(current, nowMs() + leaseMs);
-      writeJsonFileAtomic(filePath, renewed);
-      if (durable) fsyncDirectoryIfDurable(parentDir);
-      return renewed;
-    });
-  }
-
-  function release(expected: T): void {
-    mutate(() => {
-      assertOwned(expected);
-      try {
-        retryOnSharingViolation(() => fs.rmSync(filePath, { force: true }));
-      } catch (error) {
-        if (!isSharingViolation(error)) throw error;
-        // Leave the verified record in place until expiration if Windows keeps it open.
-        return;
-      }
-      if (durable) fsyncDirectoryIfDurable(parentDir);
-    });
-  }
-
-  async function withLock<R>(work: (record: T) => R | Promise<R>): Promise<R> {
-    let record = acquire();
-    let heartbeatFailure: { error: unknown } | undefined;
-    const timer = heartbeatMs === undefined ? undefined : setInterval(() => {
-      try {
-        record = renew(record);
-      } catch (error) {
-        clearInterval(timer);
-        heartbeatFailure = { error };
-      }
-    }, heartbeatMs);
-    timer?.unref?.();
-    try {
-      const result = await work(record);
-      if (heartbeatFailure) throw heartbeatFailure.error;
-      if (heartbeatMs !== undefined) assertOwned(record);
-      return result;
-    } finally {
-      clearInterval(timer);
-      try {
-        release(record);
-      } catch {
-        // Cleanup may lose ownership. Preserve the result of the fenced operation.
-      }
-    }
-  }
-
-  return { acquire, assertOwned, renew, release, withLock };
 }

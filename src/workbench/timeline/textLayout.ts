@@ -1,5 +1,3 @@
-import i18n from '../../i18n'
-
 import type { TimelineTextClip, TimelineTextStyle } from './timelineTypes'
 import { clampScale, type OverlayTransform, type Vec2 } from './overlayTransform'
 import { resolveFontStack } from './textFonts'
@@ -22,11 +20,16 @@ type TextLayoutSpec = {
   lineHeight: number
 }
 
+export const DEFAULT_TEXT_POSITION: Readonly<Record<TimelineTextStyle, Vec2>> = {
+  caption: { x: 0.5, y: 0.86 },
+  title: { x: 0.5, y: 0.5 },
+}
+
 function getTextLayoutSpec(style: TimelineTextStyle): TextLayoutSpec {
   if (style === 'title') {
-    return { fontSizeFrac: 0.062, maxWidthFrac: 0.86, defaultCenter: { x: 0.5, y: 0.5 }, hasBackdrop: true, fontWeight: 600, lineHeight: 1.2 }
+    return { fontSizeFrac: 0.062, maxWidthFrac: 0.86, defaultCenter: DEFAULT_TEXT_POSITION.title, hasBackdrop: true, fontWeight: 600, lineHeight: 1.2 }
   }
-  return { fontSizeFrac: 0.04, maxWidthFrac: 0.82, defaultCenter: { x: 0.5, y: 0.86 }, hasBackdrop: true, fontWeight: 600, lineHeight: 1.3 }
+  return { fontSizeFrac: 0.04, maxWidthFrac: 0.82, defaultCenter: DEFAULT_TEXT_POSITION.caption, hasBackdrop: true, fontWeight: 600, lineHeight: 1.3 }
 }
 
 /** 解析 clip 的有效变换：position/scale 缺省 → 用 style 预设。rotation 预留默认 0。 */
@@ -145,7 +148,3 @@ export function wrapTextToWidth(
 
 /** 字幕默认时长（秒）——加一条字幕/标题卡时的默认可见区间。 */
 export const DEFAULT_TEXT_CLIP_SECONDS = 3
-
-export function defaultTextForStyle(style: TimelineTextStyle): string {
-  return i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
-}

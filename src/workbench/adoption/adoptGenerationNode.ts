@@ -1,8 +1,8 @@
 import type { CapabilitySlot, TimelineAdoptedSource } from '../../../electron/shared/contracts/telemetry'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
-import { findAppendFrame } from '../timeline/timelineMath'
-import { getTrackTypeForClipType, type TimelineClip } from '../timeline/timelineTypes'
+import { appendFrame, withClipStartFrame } from '../timeline/kernel/timelineGeometry'
+import type { TimelineClip } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 import { applyAdoption } from './adoptionApply'
@@ -60,7 +60,6 @@ type AdoptGenerationNodePlacement =
 type AdoptGenerationNodeOptions = {
   placement?: AdoptGenerationNodePlacement
   ports?: AdoptionApplyPorts
-  source?: Extract<TimelineAdoptedSource, 'canvas' | 'agent'>
 }
 
 let appendChain: Promise<void> = Promise.resolve()
@@ -69,7 +68,6 @@ async function runAdoptGenerationNode(
   node: GenerationCanvasNode,
   ports: AdoptionApplyPorts,
   placement: AdoptGenerationNodePlacement,
-  source: Extract<TimelineAdoptedSource, 'canvas' | 'agent'>,
 ): Promise<AdoptionOutcome> {
   const result = node.result
   if (!result || !result.url) {
@@ -77,16 +75,13 @@ async function runAdoptGenerationNode(
   }
 
   const timeline = ports.readTimeline()
-  // 先按 0 帧确定 clip 类型，再据类型定轨、据轨定落点——
-  // 落点依赖轨道，轨道依赖 clip 类型，顺序不能反。
+  // 先按 0 帧确定 clip 类型：加到末尾时，画面和声音落点不同。
   const probe = buildClipFromGenerationNode(node, { fps: timeline.fps, startFrame: 0 })
   if (!probe) {
     return { status: 'nothing_to_adopt', skipped: [{ nodeId: node.id, reason: 'clip_unavailable' }] }
   }
-  const trackType = getTrackTypeForClipType(probe.type)
-  const initialTrack = timeline.tracks.find((candidate) => candidate.type === trackType)
   const initialStartFrame = placement.kind === 'append'
-    ? (initialTrack ? findAppendFrame(initialTrack) : 0)
+    ? appendFrame(timeline, probe.type)
     : Math.max(0, Math.floor(placement.startFrame))
 
   const probedClip = await buildGenerationNodeTimelineClip(node, { fps: timeline.fps, startFrame: initialStartFrame })
@@ -95,32 +90,12 @@ async function runAdoptGenerationNode(
   }
 
   const live = ports.readTimeline()
-  const liveTrack = live.tracks.find((candidate) => candidate.type === trackType)
   const startFrame = placement.kind === 'append'
-    ? (liveTrack ? findAppendFrame(liveTrack) : 0)
+    ? appendFrame(live, probe.type)
     : initialStartFrame
-  const rebased = startFrame === initialStartFrame
-    ? probedClip
-    : buildClipFromGenerationNode(node, { fps: live.fps, startFrame })
-  if (!rebased) {
-    return { status: 'nothing_to_adopt', skipped: [{ nodeId: node.id, reason: 'clip_unavailable' }] }
-  }
-  const clip = startFrame === initialStartFrame
-    ? probedClip
-    : {
-        ...rebased,
-        frameCount: probedClip.frameCount,
-        endFrame: startFrame + probedClip.frameCount,
-        offsetStartFrame: probedClip.offsetStartFrame,
-        offsetEndFrame: probedClip.offsetEndFrame,
-        ...(probedClip.sourceAspectRatio ? { sourceAspectRatio: probedClip.sourceAspectRatio } : {}),
-      }
+  const clip = withClipStartFrame(probedClip, startFrame)
 
-  const destination = destinationOf(
-    placement.kind === 'append'
-      ? { kind: 'append', trackType, startFrame }
-      : { kind: 'frame', trackType, startFrame },
-  )
+  const destination = destinationOf({ kind: placement.kind, trackType: probe.type, startFrame })
   // 键在**构建之后**才算：baseRevision 要读的是「真正准备写的那一刻」的轴。
   const key = proposalKeyForNode(node, result, live, destination)
 
@@ -147,7 +122,7 @@ async function runAdoptGenerationNode(
     return { status: 'needs_attention', proposal: lookup.proposal, reason: 'artifact_version_changed' }
   }
 
-  const applied = applyAdoption(ports, [{ clip, trackType, startFrame }])
+  const applied = applyAdoption(ports, { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: 'refuse' })
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: placement.kind,
@@ -155,7 +130,7 @@ async function runAdoptGenerationNode(
       placedCount: 1,
       appliedRevision: timelineRevisionOf(applied.timeline),
     })
-    trackTimelineAdopted(capabilityOfAdoptedNode(node, clip.type), source)
+    trackTimelineAdopted(capabilityOfAdoptedNode(node, clip.type), 'canvas')
     return { status: 'applied', proposal, replayed: false }
   }
   const status = applied.recovered ? 'failed' : 'needs_recovery'
@@ -171,11 +146,10 @@ export async function adoptGenerationNode(
 ): Promise<AdoptionOutcome> {
   const ports = options.ports || createWorkbenchAdoptionPorts()
   const placement = options.placement || { kind: 'append' }
-  const source = options.source || 'canvas'
   if (placement.kind !== 'append') {
-    return runAdoptGenerationNode(node, ports, placement, source)
+    return runAdoptGenerationNode(node, ports, placement)
   }
-  const task = appendChain.then(() => runAdoptGenerationNode(node, ports, placement, source))
+  const task = appendChain.then(() => runAdoptGenerationNode(node, ports, placement))
   appendChain = task.then(() => undefined, () => undefined)
   return task
 }

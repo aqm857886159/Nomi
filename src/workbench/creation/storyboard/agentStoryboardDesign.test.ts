@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
-import { createDefaultComposition } from '../../timeline/composition'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -21,7 +21,7 @@ const upsert = (designId: string, value: StoryboardPlan, initiator: 'user' | 'ag
 
 beforeEach(() => {
   context.projectId = 'p'; context.current = true
-  useWorkbenchStore.setState({ timeline: createDefaultComposition() })
+  useWorkbenchStore.setState({ timeline: createDefaultTimeline() })
   const store = useWorkbenchStore.getState()
   store.hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
   store.hydrateStoryboardDesigns({})
@@ -30,7 +30,7 @@ beforeEach(() => {
 
 describe('the agent writes into the same plan list a hand-made plan lives in', () => {
   it('creates one ordinary plan whose id is the draft id the model holds', () => {
-    expect(upsert('op-1', plan('Seaside', 'A'))).toEqual({ status: 'saved', designId: 'op-1' })
+    expect(upsert('op-1', plan('Seaside', 'A'))).toMatchObject({ status: 'saved', designId: 'op-1', savedRows: [{ shotId: 'shot-1', title: 'A' }] })
     expect(designs()).toHaveLength(1)
     expect(designs()[0]).toMatchObject({ id: 'op-1', documentId: 'doc', title: 'Seaside', committed: false, status: 'draft' })
     // 用户手建的方案有的能力，这一条也必须有：它就是同一种东西。
@@ -54,7 +54,7 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
       { index: 2, shotId: 'shot-2', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: 'B' },
     ] })
     expect(patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-1', patch: { prompt: 'A at dusk' } }))
-      .toEqual({ status: 'saved', shotId: 'shot-1' })
+      .toMatchObject({ status: 'saved', shotId: 'shot-1', savedRows: [{ shotId: 'shot-1', title: 'A at dusk', modelId: 'm', providerId: 'v' }] })
     expect(designs()[0].plan.shots[0]).toMatchObject({ prompt: 'A at dusk', modelKey: 'm', modelVendor: 'v' })
     expect(designs()[0].plan.shots[1].prompt).toBe('B')
   })
@@ -67,7 +67,9 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
       { index: 0, shotId: 'pending', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: 'B' },
       { id: 'pending-anchor', kind: 'scene', carrier: 'visual', name: 'Alley', description: 'neon' },
     ] })
-    expect(reply).toEqual({ status: 'saved', designId: 'op-1', added: [{ role: 'shot', id: 'shot-2', row: 2 }, { role: 'anchor', id: 'anchor-2', title: 'Alley' }] })
+    expect(reply).toMatchObject({ status: 'saved', designId: 'op-1', plan: designs()[0].plan, durationSeconds: 6,
+      savedRows: [{ shotId: 'shot-2', title: 'B' }, { shotId: 'anchor-2', title: 'Alley' }],
+      added: [{ role: 'shot', id: 'shot-2', row: 2 }, { role: 'anchor', id: 'anchor-2', title: 'Alley' }] })
     expect(designs()).toHaveLength(1)
     expect(designs()[0].plan.shots.map(shot => [shot.index, shot.shotId, shot.prompt])).toEqual([[1, 'shot-1', 'A'], [2, 'shot-2', 'B']])
     expect(designs()[0].plan.anchors.map(anchor => anchor.id)).toEqual(['anchor-1', 'anchor-2'])
@@ -311,7 +313,13 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
         { shotId: 'shot-2', patch: { prompt: 'Clean 2', parameters: { duration: 5 } } },
       ],
     })
-    expect(saved).toEqual({ status: 'saved', shotIds: ['shot-1', 'shot-2'] })
+    expect(saved).toEqual({
+      status: 'saved', shotIds: ['shot-1', 'shot-2'],
+      savedRows: [1, 2].map(index => ({
+        index, shotId: `shot-${index}`, role: 'shot', title: `Clean ${index}`,
+        aspect: '16:9', durationSec: 5, parameters: { duration: 5 }, anchors: 0, references: 0,
+      })),
+    })
     expect(spy).toHaveBeenCalledTimes(1)
     expect(designs()[0]!.plan.shots.map((s) => [s.prompt, s.durationSec])).toEqual([
       ['Clean 1', 5],

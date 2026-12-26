@@ -71,6 +71,10 @@ function fsyncDirectory(filePath: string): void {
   fsyncDirectoryIfDurable(path.dirname(filePath));
 }
 
+function removeTemporaryLockFile(filePath: string): void {
+  fs.rmSync(filePath, { force: true });
+}
+
 function parseEpoch(filePath: string): number {
   if (!fs.existsSync(filePath)) return 0;
   try {
@@ -206,7 +210,7 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     try {
       // One atomic attempt per stale-owner check. A later attempt must read the lease again.
       renameSyncOnce(deps.filePath, quarantinePath);
-      fs.rmSync(quarantinePath, { force: true });
+      removeTemporaryLockFile(quarantinePath);
       fsyncDirectory(deps.filePath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;
@@ -275,9 +279,17 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
       ...lease,
       expiresAt: new Date(Date.parse(now()) + leaseMs).toISOString(),
     };
-    // Heartbeats must not expose a partially written lock to a reclaiming
-    // process; use the same temp+rename primitive as other durable metadata.
-    writeJsonFileAtomic(deps.filePath, renewed);
+    // Staging and syncing can outlast the lease. Never retry the final rename
+    // against a path that may now belong to another generation.
+    const staged = `${deps.filePath}.${crypto.randomUUID()}.tmp`;
+    try {
+      writeJsonFileAtomic(staged, renewed);
+      assertOwned(lease);
+      renameSyncOnce(staged, deps.filePath);
+    } catch (error) {
+      removeTemporaryLockFile(staged);
+      throw error;
+    }
     if (durable) fsyncDirectory(deps.filePath);
     return renewed;
   }
@@ -288,11 +300,23 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     if (durable) fsyncDirectory(deps.filePath);
   }
 
-  async function withLock<T>(callback: (lease: ProductionRunLockLease) => Promise<T> | T): Promise<T> {
-    const lease = acquire();
+  /**
+   * 拿着锁干活只走这里：干多久续多久，干完才放，调用方没有「忘了续」这一步。`lease` 只给先要自己抢到锁的人（要等待、
+   * 要清死锁文件）。续不上（被别人接走、睡过了租期）不复活，由 `assertOwned` 在下一次写之前说。
+   */
+  async function withLock<T>(callback: (lease: ProductionRunLockLease) => Promise<T> | T, lease: ProductionRunLockLease = acquire()): Promise<T> {
+    const heartbeat = setInterval(() => {
+      try {
+        renew(lease);
+      } catch {
+        // 丢了就丢了；一时的读写错误下一拍再试。定时器里抛出去是未捕获异常。
+      }
+    }, Math.ceil(leaseMs / 3));
+    heartbeat.unref();
     try {
       return await callback(lease);
     } finally {
+      clearInterval(heartbeat);
       try {
         release(lease);
       } catch {
@@ -301,7 +325,20 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     }
   }
 
-  return { acquire, assertOwned, renew, release, withLock };
+  /** Only the immediate successor of our own expired durable lease may finish its pending receipt. */
+  async function recoverExpired<T>(previous: ProductionRunLockLease, finish: () => T): Promise<T> {
+    const current = parseLease(deps.filePath);
+    if (!durable || !current || !sameLease(current, previous) || Date.parse(now()) < Date.parse(current.expiresAt)) {
+      throw new ProductionRunLockLostError();
+    }
+    return withLock((fresh) => {
+      if (fresh.fencingEpoch !== previous.fencingEpoch + 1) throw new ProductionRunLockLostError();
+      assertOwned(fresh);
+      return finish();
+    });
+  }
+
+  return { acquire, assertOwned, renew, release, withLock, recoverExpired };
 }
 
 export type ProductionRunLock = ReturnType<typeof createProductionRunLock>;

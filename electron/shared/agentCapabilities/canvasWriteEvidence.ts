@@ -163,8 +163,6 @@ function requestedReferenceIds(
     case "propose_storyboard_plan":
     case "patch_shots":
       return [];
-    case "arrange_storyboard_to_timeline":
-      return [...input.nodeIds];
     case "create_staging_reference":
     case "create_camera_move":
       return input.shotClientId ? [input.shotClientId] : [];

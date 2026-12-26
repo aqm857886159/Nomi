@@ -102,6 +102,7 @@ import { generateText } from "../../src/workbench/generationCanvas/runner/textAc
 import { runGenerationNode } from "../../src/workbench/generationCanvas/runner/generationRunController";
 import { runWorkbenchTextTaskStream } from "../../src/workbench/api/taskApi";
 import { requestTaskCancel, clearTaskCancel, isLocalTaskCancelledError } from "../../src/workbench/generationCanvas/runner/localTaskControl";
+import { docToPlainText } from "../../src/workbench/generationCanvas/runner/textGenerationDocument";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 
@@ -127,27 +128,29 @@ beforeEach(async () => {
 });
 afterEach(() => session.dispose());
 
+const SELECTED = "他缓缓地展开了那张纸条。";
 function rewriteNode() {
   const store = useGenerationCanvasStore.getState();
   const created = store.addNode({ kind: "text", title: "", prompt: "更口语一点", position: { x: 0, y: 0 } });
   store.updateNode(created.id, {
-    meta: { modelVendor: "fixture-text", modelKey: "fixture-model", textGenMode: "rewrite", textGenSelection: "他缓缓地展开了那张纸条。" },
-    contentJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "他缓缓地展开了那张纸条。" }] }] },
+    meta: { modelVendor: "fixture-text", modelKey: "fixture-model", textGenMode: "rewrite", textGenSelection: { from: 1, to: 1 + SELECTED.length, text: SELECTED } },
   });
+  store.writeNodeBody(created.id, { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: SELECTED }] }] });
   return useGenerationCanvasStore.getState().nodes.find((node) => node.id === created.id)!;
 }
 
-const pendingApply = (nodeId: string) =>
-  useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.textPendingSelectionApply;
+const bodyOf = (nodeId: string) => docToPlainText(useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.contentJson);
+const runNode = (nodeId: string) => runGenerationNode(nodeId, { target: projectTarget, executor: (node, context) => generateText(node, { ...context }) });
 
 describe("#1 文本节点续写：真 IPC", () => {
-  it("逐段写流式草稿、定稿；走文本流式门", async () => {
+  it("写完接在原文后面；走文本流式门", async () => {
     script = () => ({ type: "stream", steps: [{ kind: "text", text: "第二段" }, { kind: "text", text: "接着写。", afterMs: 20 }, { kind: "finish" }] });
     const node = rewriteNode();
     const store = useGenerationCanvasStore.getState();
-    store.updateNode(node.id, { meta: { ...(node.meta || {}), textGenMode: "append", textGenSelection: "" } });
-    const [result] = await generateText(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)!, { projectTarget });
+    store.updateNode(node.id, { meta: { ...(node.meta || {}), textGenMode: "append", textGenSelection: null } });
+    const result = await runNode(node.id);
     expect(result.text).toBe("第二段接着写。");
+    expect(bodyOf(node.id)).toBe(`${SELECTED}\n第二段接着写。`);
     expect(ipc.invoked).toContain("nomi:tasks:text:stream");
     expect(ipc.invoked).not.toContain("nomi:tasks:run");
   });
@@ -169,28 +172,25 @@ describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
   it("拿到改写结果、交编辑器一次性替换选区；走文本流式门，不走付费令牌闸", async () => {
     script = () => reply.thinkThenText(2, 20, "他慢慢展开纸条。");
     const node = rewriteNode();
-    const [result] = await generateText(node, { projectTarget });
+    const result = await runNode(node.id);
     expect(result.text).toBe("他慢慢展开纸条。");
-    expect(pendingApply(node.id)).toBe(result.id);
+    expect(bodyOf(node.id)).toBe("他慢慢展开纸条。");
     expect(upstream.requests).toHaveLength(1);
     expect(ipc.invoked).toContain("nomi:tasks:text:stream");
     expect(ipc.invoked).not.toContain("nomi:tasks:run");
   });
 
-  it("流式期间不往画布写增量草稿（选区只在编辑器里，数据层不碰正文）", async () => {
+  it("写的时候正文一直是原文，写完一次换掉", async () => {
     script = () => ({ type: "stream", steps: [{ kind: "text", text: "他慢慢" }, { kind: "text", text: "展开纸条。", afterMs: 30 }, { kind: "finish" }] });
     const node = rewriteNode();
-    const before = JSON.stringify(node.contentJson);
-    const seen: string[] = [];
-    const unsubscribe = useGenerationCanvasStore.subscribe((state) => {
-      seen.push(JSON.stringify(state.nodes.find((candidate) => candidate.id === node.id)?.contentJson));
-    });
+    const seen = new Set<string>();
+    const unsubscribe = useGenerationCanvasStore.subscribe(() => { seen.add(bodyOf(node.id)); });
     try {
-      await generateText(node, { projectTarget });
+      await runNode(node.id);
     } finally {
       unsubscribe();
     }
-    expect(seen.every((content) => content === before)).toBe(true);
+    expect([...seen]).toEqual([SELECTED, "他慢慢展开纸条。"]);
   });
 
   it("点停止：主进程那条 HTTP 真断，渲染层按取消收尾，选区不动", async () => {
@@ -211,7 +211,7 @@ describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
     requestTaskCancel(live, () => undefined);
     await expect(running).rejects.toSatisfy(isLocalTaskCancelledError);
     await closed;
-    expect(pendingApply(node.id)).toBeFalsy();
+    expect(bodyOf(node.id)).toBe(SELECTED);
     expect(ipc.invoked).toContain("nomi:tasks:text:cancel");
     clearTaskCancel(node.id);
   });
@@ -223,7 +223,7 @@ describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
 describe("重试事实不串台：真运行控制器 + 真 HTTP 次数", () => {
   // 原话带「rate limit」：旧版曾因关键词串台再次生成（独立验收复现的就是这条）。
   const RATE_LIMIT = (status: number) => reply.http(status, { error: { message: `initial rate limit (${status})` } }, { "retry-after-ms": "1" });
-  const run = (nodeId: string) => runGenerationNode(nodeId, { target: projectTarget, executor: generateText })
+  const run = (nodeId: string) => runGenerationNode(nodeId, { target: projectTarget, executor: (node, context) => generateText(node, { ...context }) })
     .then((result) => ({ ok: true as const, text: result.text }), (error: unknown) => ({ ok: false as const, error: String(error) }));
 
   it.each([429, 503])("%i → 重试成功出字后断流：与只有断流时同一个结局（失败、不自动重提），上游一共 2 次", async (status) => {

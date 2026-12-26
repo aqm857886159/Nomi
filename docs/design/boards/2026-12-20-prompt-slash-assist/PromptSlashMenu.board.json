@@ -1,11 +1,12 @@
 {
   "board": "PromptSlashMenu",
   "approvedOn": "2026-12-20",
-  "stage": "explored",
+  "stage": "built",
   "approval": {
-    "status": "待拍板",
-    "approver": "用户（提示词框是主路径，协调线 PR #2081 评论 2026-12-20：拍板图出好后交用户看，用户点头再动码）",
-    "quote": "「提示词框是主路径，『/ 浮层』和『帮写叠在原文上』这两张拍板图出好后交用户看，用户点头再动码。」（Mac 协调，PR #2081）。拍板前 stage=explored，元素全部 missing。",
+    "status": "已拍板",
+    "approver": "用户",
+    "quote": "按推荐定",
+    "source": "#2108（2026-12-20 五项拍板）",
     "canvas": "设计画布「Nomi 提示词框 · / 浮层与帮写叠在原文上」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter + PingFang SC）"
   },
   "artboards": [
@@ -44,7 +45,7 @@
     {
       "url": "https://github.com/ueberdosis/tiptap-docs/blob/main/content/docs/editor/api/utilities/suggestion.mdx",
       "takeaway": "一个编辑器可挂多个 Suggestion，各给插件键；新版本由库负责挂载与定位",
-      "decisionImpact": "改了：@ 与 / 共用一个内核工厂，手写定位与 zIndex 60 交给库（升级在 S1 单独提交）"
+      "decisionImpact": "@ 与 / 共用 Suggestion 工厂，独立插件键。当前锁定版本用已安装的 Floating UI 负责光标定位，层级走 z-popover。编辑器升级另交。"
     },
     {
       "url": "https://help.runwayml.com/hc/en-us/articles/50012632982163-Enhancing-your-Prompts",
@@ -83,10 +84,10 @@
       "id": "slash.kernel.panel",
       "label": "@ 与 / 共用的浮层外壳：光标处弹出、分组头、28 缩略图 + 名字 + 一句描述、选中淡蓝底；最大 320 高内滚",
       "anchor": "[data-board=\"slash.kernel.panel\"]",
-      "status": "missing",
-      "owner": "S1 浮层同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
-        "file": "src/workbench/assets/promptSuggestionMenu.ts",
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
         "action": "create"
       },
       "states": [
@@ -101,10 +102,10 @@
       "id": "slash.canvas.groups",
       "label": "画布节点生成框 / 浮层分组：工具 / 我的提示词 / 内置提示词；句中任意位置唤起",
       "anchor": "[data-board=\"slash.canvas.groups\"]",
-      "status": "missing",
-      "owner": "S3 / 短语（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
-        "file": "src/workbench/assets/promptSuggestionMenu.ts",
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
         "action": "create"
       },
       "states": [
@@ -117,10 +118,10 @@
       "id": "slash.canvas.tool-assist",
       "label": "工具组「帮写」「翻译」两项；没配文本模型时置灰并写「先连接一个文本模型」",
       "anchor": "[data-board=\"slash.canvas.tool-assist\"]",
-      "status": "missing",
-      "owner": "S3 / 短语（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
-        "file": "src/workbench/assets/promptSuggestionMenu.ts",
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
         "action": "create"
       },
       "states": [
@@ -132,11 +133,11 @@
       "id": "slash.agent.groups",
       "label": "Agent 320 浮窗 / 浮层：技能 / 我的提示词 / 内置提示词，不放帮写；行首以外也能唤起；选中挂芯片",
       "anchor": "[data-board=\"slash.agent.groups\"]",
-      "status": "missing",
-      "owner": "S3 / 短语（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
-        "file": "src/workbench/ai/resident/agentSlashMenu.ts",
-        "action": "modify"
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
       },
       "states": [
         "selected",
@@ -150,11 +151,11 @@
       "id": "slash.agent.footer",
       "label": "浮层底部「去 Skill 库」一行（沿用 10-24 拍板）",
       "anchor": "[data-board=\"slash.agent.footer\"]",
-      "status": "missing",
-      "owner": "S3 / 短语（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
-        "file": "src/workbench/ai/resident/agentSlashMenu.ts",
-        "action": "modify"
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
       },
       "states": [
         "narrow"
@@ -164,8 +165,8 @@
       "id": "slash.agent.enter-guard",
       "label": "浮层开着时 Enter 只选中不发消息；组字（输入法未上屏）期间浮层不开不关、Enter 只上屏",
       "anchor": "[data-board=\"slash.agent.enter-guard\"]",
-      "status": "missing",
-      "owner": "S1 浮层同核（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
         "action": "modify"
@@ -178,10 +179,10 @@
       "id": "slash.empty-match",
       "label": "没有匹配：保留「帮写」+ 一行「没有匹配的提示词」",
       "anchor": "[data-board=\"slash.empty-match\"]",
-      "status": "missing",
-      "owner": "S3 / 短语（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
-        "file": "src/workbench/assets/promptSuggestionMenu.ts",
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
         "action": "create"
       },
       "states": [
@@ -190,10 +191,10 @@
     },
     {
       "id": "slash.placeholder-hint",
-      "label": "空框占位提示：「打 @ 引用参考，打 / 插入提示词或工具」",
+      "label": "画布空框按节点类型展示内容占位词（12-23 方案 B，@ 改为常驻按钮）",
       "anchor": "[data-board=\"slash.placeholder-hint\"]",
-      "status": "missing",
-      "owner": "S3 / 短语（#2081 设计卡 §6；用户拍板后由协调排期立项）",
+      "status": "implemented",
+      "owner": "#2108",
       "component": {
         "file": "src/workbench/assets/PromptEditor.tsx",
         "action": "modify"
@@ -250,13 +251,16 @@
   ],
   "components": [
     "src/workbench/assets/PromptEditor.tsx",
-    "src/workbench/ai/resident/agentSlashMenu.ts"
+    "src/workbench/ai/resident/agentSlashMenu.ts",
+    "src/workbench/assets/promptSuggestionMenu.ts",
+    "src/workbench/assets/PromptSuggestionPanel.tsx"
   ],
   "appearsIn": [
     {
       "place": "画布节点生成框",
       "files": [
-        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+        "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
       ],
       "board": "PromptSlashMenu",
       "element": "slash.canvas.groups"
@@ -275,13 +279,17 @@
     {
       "file": "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx",
       "reason": "分镜镜头行：S4 另出一张板（#2081 设计卡 §6），本板不画"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/02-composer.tsx",
+      "reason": "设计实验室用生产列表展示同一个 Agent 浮层样例，没有独立的产品入口。"
     }
   ],
   "priorDecisions": [
     {
       "what": "Agent「/」弹层 = 搜索框 + 「全部 / 技能 / 提示词」分类 + 行脸（缩略图 + 名字 + 一句）+ 底部「去 Skill 库」；底栏 Skill 钮打开它",
       "source": "docs/design/boards/2026-10-24/LibraryPointers.board.json（2026-10-24 用户按默认全选）",
-      "stillValid": "部分：行脸与「去 Skill 库」保留；搜索框与分类按 #2081 裁决 1（@ 与 / 共用一个浮层内核）改掉，列为拍板对比项 ①②，等用户点头"
+      "stillValid": "行脸与「去 Skill 库」保留。#2108 将独立搜索框和分类改为编辑器内过滤与分组头。"
     },
     {
       "what": "提示词联想按 / 唤起、@ 与 / 共用浮层内核、只读本地数据不调模型；Agent 320 浮窗只给同一浮层、不放帮写",

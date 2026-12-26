@@ -85,7 +85,6 @@ const technicalMetadataSchema = z
 const sourceUsageSchema = z
   .strictObject({
     clipId: assetIdSchema,
-    trackId: assetIdSchema,
     timelineRange: z.strictObject({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }),
     sourceWindow: z.strictObject({ startFrame: nonNegativeIntegerSchema, endFrame: positiveIntegerSchema }),
   });

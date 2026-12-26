@@ -18,13 +18,3 @@ export async function measureProjectOpenMainStage<T>(stage: ProjectOpenMainStage
     performance.measure(`${PROJECT_OPEN_MAIN_PREFIX}${stage}`, { start, end: performance.now() });
   }
 }
-
-export function measureProjectOpenMainStageSync<T>(stage: ProjectOpenMainStage, run: () => T): T {
-  if (!enabled) return run();
-  const start = performance.now();
-  try {
-    return run();
-  } finally {
-    performance.measure(`${PROJECT_OPEN_MAIN_PREFIX}${stage}`, { start, end: performance.now() });
-  }
-}

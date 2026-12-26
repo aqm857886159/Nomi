@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Agent 工具入参边界的开销量具（设计卡 docs/plan/2026-11-07-agent-tool-failure-boundary.md ★7）。
-// 真函数：electron/agentLane/laneToolInputBoundary.mts#createLaneToolInputBoundary 包住真的 draft_shots 工具
+// 真函数：electron/agentLane/laneToolInputBoundary.mts#createLaneToolInputBoundary 包住真的 add_shots 工具
 // （electron/agentLane/laneExtendedTools.ts#createExtendedLaneTools → laneTools.mts#createLaneTools，和 openLane 同一条装配），熔断用真的 laneRepeatedFailure。
 // 不起模型、不连网、零花费：只量这条边界自己在一个回合里多花的那段 CPU。
 //
-// 最坏规模：一个回合 50 次 draft_shots 调用、每次 12 个镜头，其中 20 次被拒——
+// 最坏规模：一个回合 50 次 add_shots 调用、每次 12 个镜头，其中 20 次被拒——
 //   12 次是形状错（第 i 个镜头把 duration 写在镜头上，pi 的 TypeBox 尺子拒），
-//   8 次是工具自己的准备步骤拒（第 i 个镜头的 parameters 里写了 aspectRatio，比例只有一个家）。
+//   8 次是准备步骤拒绝 12 镜数组的 JSON 字符串缺结束括号。
 // 被拒和通过交替，模拟宿主 after_tool 里「这个工具成功一次就清墙」，所以 20 次都拿到完整拒收正文、没有一次被拦。
 //
 // 量什么：
@@ -54,24 +54,25 @@ const { createLaneRepeatedFailureTracker } = await import(pathToFileURL(path.joi
 const { createExtendedLaneTools } = require(path.join(distLane, 'laneExtendedTools.js'))
 const { createLaneTools } = await import(pathToFileURL(path.join(distLane, 'laneTools.mjs')).href)
 
-const shot = (index, extra = {}, parameters = {}) => ({
+const shot = (index, extra = {}) => ({
   title: `镜头 ${index + 1}`,
   prompt: `第 ${index + 1} 个镜头：一只纸船在雨后的水洼里慢慢漂，清晨的光从屋檐斜照下来，水面有细小的涟漪`,
-  taskKind: 'text_to_video',
-  model: 'doubao-seedance-2.0@apimart',
-  parameters: { duration: 5, resolution: '720p', generate_audio: false, ...parameters },
+  durationSec: 5,
   ...extra,
 })
-const shots = (bad) => ({ shots: Array.from({ length: SHOTS }, (_unused, index) => bad(index) ?? shot(index)) })
+const shots = (bad) => ({
+  media: 'video', model: 'doubao-seedance-2.0@apimart',
+  options: [{ name: 'resolution', value: '720p' }, { name: 'generate_audio', value: 'false' }],
+  shots: Array.from({ length: SHOTS }, (_unused, index) => bad(index) ?? shot(index)),
+})
 
 /** 一个回合的 50 次调用：被拒和通过交替，前 40 次里 20 次被拒，后 10 次全过。 */
 function turnCalls() {
   const calls = []
   for (let n = 0; n < REJECTED; n += 1) {
     const at = n % SHOTS
-    calls.push(n < SHAPE_REJECTIONS
-      ? shots((index) => (index === at ? { ...shot(index), duration: 5 } : undefined))
-      : shots((index) => (index === at ? shot(index, {}, { aspectRatio: '16:9' }) : undefined)))
+    const args = shots(index => index === at && n < SHAPE_REJECTIONS ? shot(index, { duration: 5 }) : undefined)
+    calls.push(n < SHAPE_REJECTIONS ? args : { ...args, shots: JSON.stringify(args.shots).slice(0, -1) })
     calls.push(shots(() => undefined))
   }
   while (calls.length < CALLS) calls.push(shots(() => undefined))
@@ -86,19 +87,20 @@ let failure
 
 function oneTurn() {
   // 和 openLane 一样：每条 lane 新建工具描述 → pi 工具（createLaneTools，TypeBox 参数在这一步生成）→ 熔断和边界。
-  const descriptors = createExtendedLaneTools({ execute: noop }).filter((tool) => tool.name === 'draft_shots')
+  const descriptors = createExtendedLaneTools({ execute: noop }).filter((tool) => tool.name === 'add_shots')
   const failures = createLaneRepeatedFailureTracker()
-  let over = false
-  const boundary = createLaneToolInputBoundary({ failures, specs: descriptors, turn: { isOver: () => over, end: () => { over = true } } })
+  const turn = { batch: failures.forMessage([]), over: false, isOver: () => turn.over, end: () => { turn.over = true } }
+  const boundary = createLaneToolInputBoundary({ specs: descriptors, turn })
   const [tool] = boundary.wrap(createLaneTools(descriptors))
-  if (!tool) throw new Error('draft_shots is not in the extended lane tools')
+  if (!tool) throw new Error('add_shots is not in the extended lane tools')
   const calls = turnCalls()
   const rejected = []
   const startedAt = performance.now()
   for (const args of calls) {
+    turn.batch = failures.forMessage([tool.name])
     try {
       tool.prepareArguments(args)
-      failures.note(tool.name, false)
+      turn.batch.note(tool.name, false)
     } catch (error) {
       rejected.push({ args, text: error instanceof Error ? error.message : String(error) })
     }
@@ -112,7 +114,7 @@ function oneTurn() {
   const projectionMs = performance.now() - projectionStartedAt
   // 量具自检：量的是该量的那两类拒收，不是别的什么错。
   const codes = envelopes.map((envelope) => envelope?.code)
-  const expected = [...Array(SHAPE_REJECTIONS).fill('tool_arguments_invalid'), ...Array(PREPARE_REJECTIONS).fill('wrong_verb')]
+  const expected = [...Array(SHAPE_REJECTIONS).fill('tool_arguments_invalid'), ...Array(PREPARE_REJECTIONS).fill('tool_arguments_invalid')]
   if (codes.join() !== expected.join()) throw new Error(`Unexpected envelope codes: ${codes.join(', ')}`)
   const unnamedShape = rejected.slice(0, SHAPE_REJECTIONS).filter(({ text }, n) => !text.includes(`- shots.${n % SHOTS}.duration:`))
   if (unnamedShape.length > 0) throw new Error(`A shape rejection does not name its field: ${unnamedShape[0].text.slice(0, 300)}`)
@@ -135,7 +137,7 @@ try {
 }
 
 const report = {
-  scope: `${CALLS} draft_shots calls of ${SHOTS} shots each in one turn, ${REJECTED} rejected (${SHAPE_REJECTIONS} shape, ${PREPARE_REJECTIONS} prepare-step); real input boundary + real repeated-failure tracker, no model, no network`,
+  scope: `${CALLS} add_shots calls of ${SHOTS} shots each in one turn, ${REJECTED} rejected (${SHAPE_REJECTIONS} shape, ${PREPARE_REJECTIONS} prepare-step); real input boundary + real repeated-failure tracker, no model, no network`,
   date: new Date().toISOString(),
   machine: currentPerfMachine(),
   node: process.version,

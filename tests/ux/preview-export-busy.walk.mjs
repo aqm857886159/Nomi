@@ -6,9 +6,9 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 // 钉死五件事，每件都带阳性对照：
 //   ① 空闲态：单胶囊可点，可见文字外显「导出 MP4 · 1080p」，同时 aria-label 保持「导出 MP4」，悬停仅一层应用提示带画幅与分辨率。
 //   ② 忙态翻面：点导出后同一颗胶囊原地翻面为可点击的「导出中 N% · 取消」（不新增第 2 颗按钮，不 disabled），aria-label 说清阶段、百分比与点击取消。
-//   ③ 真实取消：忙态期间点击该胶囊触发真实取消，不重发第二次导出请求，主进程杀掉编码子进程并清理 .partial.mp4（exports 目录 0 产出），不弹红报错。
+//   ③ 真实取消：忙态期间点击该胶囊触发真实取消，不重发第二次导出请求，主进程杀掉编码子进程并清掉没做完的那部（exports 目录 0 产出），不弹红报错。
 //   ④ 恢复与重导：取消完成后立即恢复空闲「导出 MP4 · 1080p」，再次点击完整导出成功产出 1 个非空 MP4。
-//   ⑤ 进度条渲染阶段文案，且带 role=progressbar 的 aria-valuenow。
+//   ⑤ 顶栏动作显示阶段与百分比，运行中的导出任务有进度条，播放条上方不再重复。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -130,7 +130,7 @@ const check = (ok, message, detail = '') => {
   evidence.push(message)
 }
 
-const EXPORT_BUTTON = '[data-export-busy]'
+const EXPORT_BUTTON = '[data-shell-topbar] [data-shell-export]'
 
 function listExportEntries() {
   const dir = path.join(projectRoot, 'exports')
@@ -139,11 +139,14 @@ function listExportEntries() {
 }
 
 function countFinalMp4Exports() {
-  return listExportEntries().filter((name) => name.endsWith('.mp4') && !name.endsWith('.partial.mp4')).length
+  return listExportEntries().filter((name) => name.endsWith('.mp4')).length
 }
 
-function countPartialMp4Exports() {
-  return listExportEntries().filter((name) => name.includes('.partial')).length
+/** 没做完的那部待在任务自己的 work 目录里，任务一有结局整个目录就没了。 */
+function countUnfinishedFilms() {
+  const dir = path.join(projectRoot, '.nomi', 'jobs')
+  if (!fs.existsSync(dir)) return 0
+  return fs.readdirSync(dir).filter((job) => fs.existsSync(path.join(dir, job, 'work'))).length
 }
 
 let app = null
@@ -241,7 +244,10 @@ try {
     const snapshot = () => {
       const el = document.querySelector(selector)
       if (!el) return
-      const bar = document.querySelector('[role="progressbar"][aria-valuenow]')
+      const task = document.querySelector('[data-nomi-right-panel="tasks"] [data-task-id^="export-job:"][data-task-group="running"]')
+      const bar = task?.querySelector('[role="progressbar"][aria-valuenow]')
+      const taskVisible = bar?.checkVisibility() ?? false
+      const player = document.querySelector('.workbench-preview-player')
       window.__nomiExportSamples.push({
         at: Date.now(),
         pillCount: document.querySelectorAll('[data-shell-topbar] [data-shell-export]').length,
@@ -253,9 +259,10 @@ try {
         label: el.getAttribute('aria-label'),
         text: el.textContent?.trim() ?? '',
         hasSpinMark: Boolean(el.querySelector('svg.animate-spin')) && el.dataset.exportBusy === 'true',
-        progressNow: bar?.getAttribute('aria-valuenow') ?? null,
-        progressText: bar?.getAttribute('aria-valuetext') ?? null,
-        stageText: document.querySelector('.workbench-preview-player__export-progress span')?.textContent?.trim() ?? null,
+        progressNow: taskVisible ? bar.getAttribute('aria-valuenow') : null,
+        taskId: task?.getAttribute('data-task-id') ?? null,
+        stageText: task?.textContent?.trim() ?? null,
+        playerProgress: player?.querySelectorAll('.workbench-preview-player__export-progress, [role="progressbar"]').length ?? null,
       })
     }
     snapshot()
@@ -329,8 +336,8 @@ try {
     JSON.stringify(afterCancel),
   )
   check(
-    countFinalMp4Exports() === exportsBefore && countPartialMp4Exports() === 0,
-    '③真实中止子进程并清理半截文件：取消后 exports 目录 0 新增成片、0 残留 .partial.mp4',
+    countFinalMp4Exports() === exportsBefore && countUnfinishedFilms() === 0,
+    '③真实中止子进程并清理半截文件：取消后 exports 目录 0 新增成片、任务目录里 0 个没做完的',
     `entries=${JSON.stringify(listExportEntries())} settleMs=${cancelSettledMs}`,
   )
   check(
@@ -348,6 +355,8 @@ try {
     EXPORT_BUTTON,
     { timeout: stationTimeout({ operations: 2 }) },
   )
+  await win.locator('[data-task-center-trigger="true"]').click()
+  await expectVisible(win.locator('[data-nomi-right-panel="tasks"]'), '打开任务列表查看第二次导出')
   await win.waitForFunction(
     (selector) => document.querySelector(selector)?.dataset.exportBusy === 'false',
     EXPORT_BUTTON,
@@ -370,26 +379,34 @@ try {
   const busySamples = samples.filter((sample) => sample.busy === 'true')
 
   check(
-    exportRequests === 2 && cancelRequests === 1 && countFinalMp4Exports() === exportsBefore + 1 && countPartialMp4Exports() === 0,
-    '④取消后二次导出完整成功：产出一个非空 MP4 且无 .partial 残留',
+    exportRequests === 2 && cancelRequests === 1 && countFinalMp4Exports() === exportsBefore + 1 && countUnfinishedFilms() === 0,
+    '④取消后二次导出完整成功：产出一个非空 MP4，没有没做完的留下',
     `exports=${JSON.stringify(listExportEntries())}`,
   )
   const mp4Name = listExportEntries().find((name) => name.endsWith('.mp4'))
   const mp4Size = mp4Name ? fs.statSync(path.join(projectRoot, 'exports', mp4Name)).size : 0
   check(mp4Size > 0, '④二次导出的 MP4 文件字节数 > 0', `${mp4Name} (${mp4Size} bytes)`)
 
-  const stages = [...new Set(busySamples.map((s) => (s.label ?? '').match(/（(.+?) ·/)?.[1]).filter(Boolean))]
+  const reporting = busySamples.filter(sample => sample.cancelling !== 'true')
   check(
-    stages.length > 0 && stages.every((stage) => ['准备素材', '录制画面', '转码封装'].includes(stage)),
-    '⑤忙态说明带真实阶段名（准备素材 / 录制画面 / 转码封装）',
-    JSON.stringify(stages),
+    reporting.length > 0 && reporting.every(sample => {
+      const label = sample.label?.match(/^正在导出（(准备素材|转码封装) · (\d+)%）· 点击取消导出$/)
+      return label && Number(label[2]) <= 100 && sample.text === '导出中 ' + label[2] + '% · 取消'
+    }) && reporting.some(sample => sample.label?.includes('转码封装')),
+    '⑤顶栏按钮可见百分比和读屏名一致，阶段含转码封装',
+    JSON.stringify(reporting.at(-1) ?? null),
   )
-  const withProgress = busySamples.filter((sample) => sample.progressNow !== null)
+  const withProgress = busySamples.filter(sample => sample.progressNow !== null)
   check(
-    withProgress.length > 0 && withProgress.every((sample) => Number.isFinite(Number(sample.progressNow)))
-      && withProgress.some((sample) => /准备素材|录制画面|转码封装/.test(sample.stageText ?? '')),
-    '⑤进度条带 role=progressbar 的 aria-valuenow 与阶段文案',
+    withProgress.length > 0 && withProgress.every(sample => sample.progressNow.trim() !== ''
+      && Number(sample.progressNow) >= 0 && Number(sample.progressNow) <= 100)
+      && withProgress.some(sample => /准备素材|规划导出|渲染画面|编码成片|合成音视频|完成导出/.test(sample.stageText ?? '')),
+    '⑤运行中的导出任务有阶段文案和可读进度',
     JSON.stringify(withProgress[0] ?? null),
+  )
+  check(
+    busySamples.length > 0 && busySamples.every(sample => sample.playerProgress === 0),
+    '⑤播放器在忙态期间不再覆盖第二条导出进度',
   )
 
   const idleAfterSecond = await exportButton.evaluate((el) => ({

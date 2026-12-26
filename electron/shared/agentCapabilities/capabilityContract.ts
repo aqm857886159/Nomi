@@ -39,22 +39,10 @@ export type CapabilityContract<Input, Output> = {
   readonly undoable?: boolean;
   readonly operationEffectClasses?: Readonly<Record<string, CapabilityEffectClass>>;
   /**
-   * This capability's payload is a plan the user has to *read* before it runs,
-   * so it never rides in on a policy default: the first call of an execution
-   * always asks, and later ones are reused only after the user's own
-   * "this session" / "always" answer. Reserved for reversible local writes
-   * whose effect is not visible from the call itself — a timeline edit plan is
-   * a multi-operation transaction against a compare-and-swap revision, and its
-   * whole review surface (highlight, then approve) is pointless if the Host
-   * commits it before the highlight is drawn.
+   * Operations whose payload is a plan the user has to read before it runs: they ask every
+   * time, in every mode, and no earlier approval covers them (canvas storyboard plan / shot patch).
    */
-  readonly requiresPlanReview?: boolean;
-  /**
-   * Operation-specific review. Its presence requires review; false forbids reusing any prior approval.
-   * When the contract also sets `requiresPlanReview`, a recognised operation missing from this map is NOT
-   * reviewed (timeline.write: the edit plan is, undo is not); an unrecognised one falls back to the contract flag.
-   */
-  readonly operationPlanReview?: Readonly<Record<string, Readonly<{ allowReuse: boolean }>>>;
+  readonly operationPlanReview?: readonly string[];
   /**
    * 这个能力的**全部内容就是问用户一句话**，所以没有任何档位、任何会话级授权能替他答。
    *

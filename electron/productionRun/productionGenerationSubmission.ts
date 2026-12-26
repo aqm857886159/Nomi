@@ -1,4 +1,4 @@
-import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledFailureMessage, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
+import { readyJobMedia, localizedCanvasResult, isSettledTranscript, artifactFromMaterializationReceipt, type GenerationMaterializationReceipt, catchUpJobToArtifact, GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError, deterministicRetrievalFailure, polledJobChange, classifyProviderStatus, isPendingProviderStatus, isSuccessfulProviderStatus, isFailedProviderStatus, type GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
 import { addressedGenerationAttempt, readGenerationExecution, requiredGenerationContract } from "./productionGenerationHistory";
 export { addressedGenerationAttempt } from "./productionGenerationHistory";
 import path from "node:path";
@@ -18,10 +18,11 @@ import {
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/productionDispatchConsent";
 import { prepareProviderOrLandRefusal, type JobRefusalPatch } from "./productionProviderPreparation";
+import { LOCAL_REPLAY_FAILURE, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { productionRunPaths } from "./productionRunPaths";
-import { createProductionRunLock } from "./productionRunLock";
+import { createProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import {
@@ -29,14 +30,14 @@ import {
   SubmissionReceiptUnknownError,
   SubmissionReconciliationRequiredError,
   createSubmissionOutbox,
+  markSubmissionUnconfirmed,
+  recoverFencedSubmission,
   submissionFailureOutcome,
 } from "./submissionOutbox";
 import { ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
-import { tagNomiError } from "../shared/nomiErrorCodes";
-import { isReferenceFetchRefusal } from "../shared/assets/referenceFetchRefusal";
-import { taskFailureMessageFromResponse } from "../tasks/responseParsing";
-import { restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
+import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
+import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
 import { assertShotAdmission, type LandedShotAdmission } from "./shotLandingAdmission";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 
@@ -128,7 +129,7 @@ function requiredRun(repository: ProductionRunRepository, projectId: string, run
 }
 
 
-export function createProductionGenerationSubmission(deps: ProductionGenerationSubmissionDependencies) {
+export function createProductionGenerationSubmission(deps: ProductionGenerationSubmissionDependencies): ProductionGenerationSubmission {
   const now = deps.now ?? (() => new Date().toISOString());
   const providers = deps.providers ?? (deps.provider ? [deps.provider] : []);
   if (providers.length === 0) throw new Error("At least one generation provider is required");
@@ -319,7 +320,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
    * **只给新派发**（花钱那一下）。每一次都先过准入（#1139 N1）：这一镜此刻在画布上没有节点、或准入是伪造 / 过期的，
    * 什么都不写、不交。已经受理过的那一次不再从这里回「观察」——那是 observeAccepted 的事，它不收准入。
    */
-  async function start(input: GenerationSubmissionDispatchInput): Promise<GenerationSubmissionResult> {
+  async function startGenerationSubmission(input: GenerationSubmissionDispatchInput): Promise<GenerationSubmissionResult> {
     const shotId = input.shotId;
     let run = requiredRun(deps.repository, input.projectId, input.operationId);
     assertShotAdmission(run, shotId, input.admission);
@@ -339,7 +340,9 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       throw new SubmissionReconciliationRequiredError();
     }
     const runLock = lock(run.runId);
-    return runLock.withLock(async (lease) => {
+    let sentUnder: ProductionRunLockLease | undefined;
+    let pending: { providerTaskId: string; acceptance?: PaidSubmissionReceipt; rawReceipt?: unknown } | undefined;
+    return runLock.withLock<GenerationSubmissionResult>(async (lease) => {
       run = requiredRun(deps.repository, input.projectId, input.operationId);
       // 锁里再按最新的耐久 Run 复核一次：等锁期间节点可能被删（detached）。
       assertShotAdmission(run, shotId, input.admission);
@@ -368,6 +371,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           // 或交出去的全在连上之前就失败了。它和「写出去了不知道结果」性质完全不同：前者供应商那边什么都没发生，
           // 后者可能已经在扣费。判据只有一个 owner：`outboundDispatchEvidence.ts`；证明不了一律是后者。
           const transport = providers.find((provider) => provider.providerId === lockedContract.providerId)?.networkTransport;
+          sentUnder = lease;
           const observed = await observeSubmissionHandoffs(transport, () => adapter.submit({
             contract: lockedContract,
             binding: currentBinding,
@@ -376,6 +380,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           }));
           if (observed.ok) {
             rawReceipt = observed.value.raw;
+            pending = { providerTaskId: observed.value.providerTaskId, rawReceipt };
             return { providerTaskId: observed.value.providerTaskId };
           }
           const { error } = observed;
@@ -384,7 +389,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
               ? (error as { code: string }).code
               : undefined;
             throw Object.assign(
-              new SubmissionNotDispatchedError(error instanceof Error ? error.message : String(error), observed.notDispatched),
+              new SubmissionNotDispatchedError(error instanceof Error ? error : new Error(String(error)), observed.notDispatched),
               rawCode === "generation_reference_scope_changed" ? { code: rawCode } : {},
             );
           }
@@ -392,12 +397,15 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           // 回答里但本机落地失败（落地门的正证据）——信封留在封好的状态（它没有「答了但没有任务号」这一态，耐久的结局记在
           // Run 的 job 上），由出口按同一个封闭结局落盘。
           if (submissionFailureOutcome(error, false) !== "unknown") throw error;
+          runLock.assertOwned(lease);
           prepared.envelope.markSubmittedUnknown();
           throw error;
         },
+        onFencedReceipt: (receipt) => { pending = { providerTaskId: receipt.taskId, acceptance: receipt }; },
         persistAcceptance: (receipt) => { prepared.envelope.markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt }); },
         afterDispatch: (result) => {
           prepared.envelope.markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt });
+          pending = undefined;
         },
       });
       const result = await outbox.submit({
@@ -421,9 +429,21 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       });
       run = result.run;
       await deps.afterProviderAcceptance?.({ providerTaskId: result.providerTaskId, run });
-      if (run.generationPlan?.state !== "submitted") run = command(run, "generation.submit", {}, `plan-submit:v${run.planVersion}`);
+      if (run.generationPlan?.state !== "submitted") {
+        runLock.assertOwned(lease);
+        run = command(run, "generation.submit", {}, `plan-submit:v${run.planVersion}`);
+      }
       return { operationId: run.runId, runId: run.runId, jobId, providerTaskId: result.providerTaskId, attempt: lockedAttempt, rawReceipt, nextAction: "observe" };
-    });
+    }).catch((error: unknown) =>
+      recoverFencedSubmission(error, runLock, sentUnder, () => {
+        const job = requiredRun(deps.repository, input.projectId, input.operationId).jobs.find(value => value.jobId === jobId);
+        if (pending && job?.status === "submitting" && !job.providerTaskId) {
+          envelope(input.operationId, jobId).markProviderAccepted(pending);
+        }
+        markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
+        return observeAccepted(input);
+      }),
+    );
   }
 
   async function poll(input: GenerationSubmissionPollInput): Promise<GenerationSubmissionPollResult> {
@@ -460,27 +480,23 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     // 这笔任务的模型 / 模式从冻结合同里读、随查询递下去：供应商实例是每次新建的，
     // 它自己内存里记的「这笔任务用的哪个模型」活不过观察窗重踢 / 重开项目 / 重启（见 GenerationProviderTaskContext）。
     const envelopeStore = envelope(run.runId, job.jobId);
-    const onChanged = (next: ProductionRunRuntimeEnvelope) => {
+    const onChanged = (next: ProductionRunRuntimeEnvelope, localFailure?: string) => {
       let current = requiredRun(deps.repository, input.projectId, input.operationId);
       let currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
       if (!currentJob.providerTaskId && stored) {
         current = restoreEnvelopeAcceptance(deps.repository, current, currentJob, stored, now);
         currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
       }
-      const providerStatus = next.lastPoll!.status;
-      const statusClass = classifyProviderStatus(providerStatus);
-      const observedAt = next.lastPoll!.observedAt;
-      const statusChanged = currentJob.providerStatus !== providerStatus;
-      const nextStatus = statusClass === "pending" ? "polling" : statusClass === "failed" || statusClass === "unknown" ? "needs_attention" : currentJob.status;
-      const failure = statusClass === "failed" ? taskFailureMessageFromResponse(next.lastPoll!.raw, null) : "";
-      const patch = { providerStatus, lastPollAt: observedAt,
-        ...(statusChanged ? { lastVendorStateChangeAt: observedAt } : {}),
-        ...(statusClass === "failed" ? { errorCode: "provider_task_failed", errorMessage: isReferenceFetchRefusal({ text: failure }) ? failure : polledFailureMessage(failure) }
-          : statusClass === "unknown" ? { errorCode: "provider_status_unknown", errorMessage: "供应商返回了未识别的任务状态，需要人工核对" } : {}),
-      };
-      if (statusClass !== "pending" || statusChanged || nextStatus !== currentJob.status) command(current, nextStatus === currentJob.status ? "job.patch" : "job.status", {
-        jobId: currentJob.jobId, ...(nextStatus === currentJob.status ? { patch } : { status: nextStatus, patch }),
-      }, `poll:${current.revision}:${providerStatus}`);
+      const poll = next.lastPoll!;
+      const change = polledJobChange(currentJob, poll, localFailure);
+      if (!change) return;
+      // Replaying the first saved answer cannot prove the original script received every answer.
+      if (change.statusClass === "failed" && localFailure && matchNomiErrorCode(localFailure) === "custom-script-stalled"
+        && stored.acceptance?.source === "script" && currentJob.scriptWritesAnswered !== true) {
+        markSubmissionUnconfirmed(deps.repository, current, currentJob, now(), "unconfirmed_script");
+        return;
+      }
+      command(current, change.type, change.payload, `poll:${current.revision}:${poll.status}`);
     };
     const pollOutcome = await (async () => {
       let observation: { status: string; raw?: unknown } | { error: unknown };
@@ -488,11 +504,13 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
         const result = await adapter.query({ providerId: job.provider, providerTaskId, context: { modelId: contract.modelId, mode: contract.mode, parameters: contract.parameters, acceptance: stored.acceptance, rawReceipt: stored.rawReceipt } });
         observation = { status: result.providerStatus, raw: result.raw };
       } catch (error) { observation = { error }; }
+      // Read only local evidence before the envelope clones the reply. A provider string cannot supply it.
+      const localFailure = "raw" in observation ? (observation.raw as { [LOCAL_REPLAY_FAILURE]?: string } | null)?.[LOCAL_REPLAY_FAILURE] : undefined;
       return envelopeStore.markPolled({
         observed: stored,
         ...(input.transient ? { transient: true } : {}),
         ...observation,
-      }, onChanged);
+      }, (next) => onChanged(next, localFailure));
     })();
     const statusClass = classifyProviderStatus(pollOutcome.providerStatus);
     return {
@@ -590,7 +608,12 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     }
   }
 
-  return { start, observeAccepted, poll, materialize };
+  return { start: startGenerationSubmission, observeAccepted, poll, materialize };
 }
 
-export type ProductionGenerationSubmission = ReturnType<typeof createProductionGenerationSubmission>;
+export type ProductionGenerationSubmission = {
+  start: (input: GenerationSubmissionDispatchInput) => Promise<GenerationSubmissionResult>;
+  observeAccepted: (input: GenerationSubmissionStartInput) => GenerationSubmissionResult | null;
+  poll: (input: GenerationSubmissionPollInput) => Promise<GenerationSubmissionPollResult>;
+  materialize: (input: GenerationSubmissionStartInput) => Promise<GenerationSubmissionMaterializeResult>;
+};

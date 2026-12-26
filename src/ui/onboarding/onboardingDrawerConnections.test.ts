@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ChipModel } from './ModelChipGroups'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
-import { projectOnboardingConnections } from './onboardingDrawerConnections'
+import { classifyConnection, projectOnboardingConnections } from './onboardingDrawerConnections'
 
 function project(enabled: boolean, ids = ['auto']) {
   const vendorMeta = new Map<string, OnboardingVendorMeta>([['antigravity-cli', {
@@ -16,6 +16,40 @@ function project(enabled: boolean, ids = ['auto']) {
 }
 
 describe('model settings connection projection', () => {
+  it('classifies local kinds before preset metadata and keeps AI candidates separate from their roots', () => {
+    const vendorMeta = new Map<string, OnboardingVendorMeta>()
+    for (const key of ['apimart', 'apimart--mini', 'comfyui-local', 'comfyui-local-2', 'local-text', 'local-speech',
+      'codex-local', 'antigravity-cli', 'kie', 'fal', 'custom', 'apimart--candidate-1234']) {
+      const local = ['comfyui-local', 'comfyui-local-2', 'local-text', 'local-speech', 'codex-local', 'antigravity-cli'].includes(key)
+      vendorMeta.set(key, {
+        name: key, enabled: true, baseUrl: '', authType: local ? 'none' : 'bearer', customCallOnly: false,
+        builtinPreset: !key.includes('--') && key !== 'custom' && key !== 'comfyui-local-2',
+        hasApiKey: !local && key !== 'fal',
+        raw: key === 'apimart--candidate-1234' ? { adapterCandidateSourceVendorKey: 'apimart' } : undefined,
+      })
+    }
+    const { groups, moreBuiltinPlatforms, localOptions } = projectOnboardingConnections({
+      vendorMeta, openPage: vi.fn(),
+      models: [{ vendorKey: 'local-text', modelKey: 'ollama-qwen', kind: 'text', labelZh: 'Qwen', enabled: true }],
+      dreaminaStatus: { installed: true, loggedIn: true, totalCredit: null, vipLevel: '', notMaestroVip: false },
+      localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' },
+    })
+    expect(groups.apimart.map(c => c.vendorKey)).toEqual(['apimart', 'apimart--mini'])
+    expect(groups.local.map(c => [c.vendorKey, c.kind])).toEqual([
+      ['comfyui-local', 'local'], ['comfyui-local-2', 'local'], ['dreamina-member', 'account'],
+      ['codex-local', 'local'], ['local-text', 'local'], ['antigravity-cli', 'local'],
+    ])
+    expect(localOptions.map(c => c.vendorKey)).toContain('local-speech')
+    expect(groups.custom.map(c => c.vendorKey)).toEqual(['custom', 'apimart--candidate-1234'])
+    expect(groups.legacyBuiltin.map(c => c.vendorKey)).toEqual(['kie'])
+    for (const row of [...groups.local, ...groups.custom, ...groups.apimart]) expect(row.maintenance).toBeUndefined()
+    const platform = (key: string) => moreBuiltinPlatforms.find(item => item.vendorKey === key)!
+    expect(platform('dreamina-member')).not.toHaveProperty('maintenance')
+    expect(platform('kie').maintenance).toBe(groups.legacyBuiltin[0].maintenance)
+    expect(platform('fal').maintenance).toEqual({ labelKey: 'settings.modelsHome.maintenance', tone: 'warning' })
+    expect(classifyConnection({ kind: 'api', vendorKey: 'unknown' }, undefined)).toBe('custom')
+  })
+
   it.each([false, true])('routes the local CLI entry to its dedicated card when enabled=%s', (enabled) => {
     const result = project(enabled)
     expect(result.otherVendorGroups).toEqual([])
@@ -42,6 +76,8 @@ it('keeps a saved key on a switched-off platform visible in the available row, w
       baseUrl: 'http://127.0.0.1:1', authType: 'bearer', customCallOnly: false }]]),
   })
   expect(result.homeConnections).toEqual([])
+  expect(result.groups.apimart).toMatchObject([{ vendorKey: 'apimart', savedOnly: true }])
+  expect(result.groups.legacyBuiltin).toEqual([])
   const row = result.availableHomeConnections.find(item => item.vendorKey === 'apimart')
   expect(row).toMatchObject({ vendorKey: 'apimart', name: 'APIMart' })
   expect(row).not.toHaveProperty('credentialVerificationPending')

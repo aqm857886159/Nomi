@@ -61,6 +61,7 @@ export type UpdateDialogCardProps = {
   onOpenDownload?: () => void
   onInstall?: () => void
   onRetry?: () => void
+  opened?: boolean
 }
 
 /** 弹窗身体（`role=dialog` 的那块 section）。纯展示：设计实验室用夹具直接渲染它，生产由 UpdateDialog 接状态。 */
@@ -83,6 +84,7 @@ export function UpdateDialogCard({
   onOpenDownload,
   onInstall,
   onRetry,
+  opened = true,
 }: UpdateDialogCardProps): JSX.Element {
   const { t } = useTranslation()
   const noop = (): void => undefined
@@ -104,6 +106,7 @@ export function UpdateDialogCard({
     const download = t(canAutoInstall ? 'updateReminder.dialog.download' : 'updateReminder.dialog.goDownload')
     return (
       <ReleaseShowcaseView
+        opened={opened}
         title={title}
         showcase={showcase}
         localMedia={localMedia}
@@ -147,7 +150,7 @@ export function UpdateDialogCard({
 
   return (
     <DesignModal
-      opened
+      opened={opened}
       onClose={onClose ?? noop}
       centered
       size={540}
@@ -177,9 +180,9 @@ export function UpdateDialogCard({
             <DecisionBar
               leading={(
                 <WorkbenchButton
+                  variant="text"
                   size="sm"
                   iconTier="corner"
-                  className="border-0 bg-transparent px-0 text-nomi-ink-60 hover:bg-transparent hover:text-nomi-ink"
                   onClick={onOpenDownload}
                 >
                   {t('updateReminder.dialog.reopenDownload')}
@@ -259,7 +262,7 @@ export function UpdateDialogCard({
   )
 }
 
-/** 挂在应用根：自己决定显示什么，没被请求时什么都不渲染。 */
+/** 详情可用时保持宿主挂载，只有用户请求才打开。 */
 export function UpdateDialog(): JSX.Element | null {
   const updater = useUpdater()
   const macStepsShown = useUpdateStore((state) => state.macStepsShown)
@@ -267,14 +270,15 @@ export function UpdateDialog(): JSX.Element | null {
   // 把「画布这边还有几个排队 / 生成中的任务」报给主进程；能不能立刻重启安装由主进程判（这里只负责提示）。
   const reportBusy = getDesktopBridge()?.update?.reportBusy
   React.useEffect(() => { void reportBusy?.(runningTasks)?.catch(() => undefined) }, [reportBusy, runningTasks])
-  const view = deriveDialogView({ dialogOpen: updater.dialogOpen, phase: updater.phase, errorStage: updater.errorStage, canAutoInstall: updater.canAutoInstall, macStepsShown })
+  const view = deriveDialogView({ phase: updater.phase, errorStage: updater.errorStage, canAutoInstall: updater.canAutoInstall, macStepsShown })
   const version = updater.latestVersion
-  const showcase = React.useMemo(() => updater.dialogOpen && version
-    ? showcaseForRelease(version, updater.notes) : null, [updater.dialogOpen, updater.notes, version])
+  const showcase = React.useMemo(() => version
+    ? showcaseForRelease(version, updater.notes) : null, [updater.notes, version])
   if (!view || !showcase) return null
 
   return (
     <UpdateDialogCard
+      opened={updater.dialogOpen}
       view={view}
       key={showcase.version}
       showcase={showcase}

@@ -12,7 +12,8 @@ import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilit
 import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { deriveGenerationList, shotLabel } from './generationListModel'
 import { NodeShotLabel } from './CanvasListLinks'
-import { timelineClipDisplayName } from './storyboardLabels'
+import { timelineClipName } from './storyboardLabels'
+import { fullClipName } from '../../timeline/timelineClipFace'
 
 // i18n 实例自己 import react-i18next：mock 工厂里不能再 import 它（循环等待会挂死 worker），改成调用时再取。
 const holder = vi.hoisted(() => ({ t: null as null | ((key: string, options?: Record<string, unknown>) => string) }))
@@ -40,10 +41,24 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
     const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
     const saved = server.storyboardDesignsByDocumentId
     server.storyboardDesignsByDocumentId = designs
-    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node: shot, shotRole: 'image' }))
+    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node: shot, canvas: true }))
     server.storyboardDesignsByDocumentId = saved
     expect(html).toContain('雨夜 · 镜 03')
     expect(html).not.toContain('镜头 7')
+  })
+
+  it('canvas: shows the storyboard number and editable name without a role tag', () => {
+    const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
+    const saved = server.storyboardDesignsByDocumentId
+    try {
+      server.storyboardDesignsByDocumentId = { doc: [design('rain', '雨夜', 3)] }
+      const html = renderToStaticMarkup(React.createElement(NodeShotLabel, {
+        node: { ...shot, kind: 'video', title: '有伞吗' }, canvas: true, children: '有伞吗',
+      }))
+      expect(html.replace(/<[^>]+>/g, '')).toBe('镜 03 · 有伞吗')
+    } finally {
+      server.storyboardDesignsByDocumentId = saved
+    }
   })
 
   it('list: the card is 「雨夜 · 镜 03」', () => {
@@ -63,7 +78,7 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
   })
 
   it('timeline: the clip of that node is named 「雨夜 · 镜 03」', () => {
-    const name = timelineClipDisplayName({ label: '镜头 3', sourceNodeId: shot.id }, shot, storyboardLabelSourceFromDesigns(designs), (key, options) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`))
+    const name = fullClipName(timelineClipName({ label: '镜头 3', sourceNodeId: shot.id }, shot, storyboardLabelSourceFromDesigns(designs), (key, options) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)))
     expect(name).toBe('雨夜 · 镜 03')
   })
 
@@ -91,7 +106,7 @@ describe('no global shot number on any surface when the node is not on a storybo
     const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
     const saved = server.storyboardDesignsByDocumentId
     server.storyboardDesignsByDocumentId = designs
-    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, shotRole: 'image' }))
+    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, canvas: true }))
     server.storyboardDesignsByDocumentId = saved
     expect(html).not.toMatch(globalNumber)
     expect(html).not.toContain('data-shot-number')
@@ -112,30 +127,30 @@ describe('no global shot number on any surface when the node is not on a storybo
   })
 
   it.each(cases)('timeline: %s with a persisted old 「镜头 7」 label → only the node name', (_name, node) => {
-    expect(timelineClipDisplayName({ label: '镜头 7', sourceNodeId: node.id }, node, source, t)).toBe('雨棚草图')
+    expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: node.id }, node, source, t))).toBe('雨棚草图')
     const untitled = { ...node, title: '' } as GenerationCanvasNode
-    expect(timelineClipDisplayName({ label: '镜头 7', sourceNodeId: node.id }, untitled, source, t)).toBe('')
+    expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: node.id }, untitled, source, t))).toBe('')
   })
 
   it('timeline: the node is gone → the old 「镜头 7」 / 「Shot 7」 text is not shown, an ordinary name is', () => {
-    expect(timelineClipDisplayName({ label: '镜头 7', sourceNodeId: 'deleted' }, undefined, source, t)).toBe('')
-    expect(timelineClipDisplayName({ label: 'Shot 7', sourceNodeId: 'deleted' }, undefined, source, t)).toBe('')
-    expect(timelineClipDisplayName({ label: '雨棚草图', sourceNodeId: 'deleted' }, undefined, source, t)).toBe('雨棚草图')
-    expect(timelineClipDisplayName({ label: '导入的配乐' }, undefined, source, t)).toBe('导入的配乐')
+    expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: 'deleted' }, undefined, source, t))).toBe('')
+    expect(fullClipName(timelineClipName({ label: 'Shot 7', sourceNodeId: 'deleted' }, undefined, source, t))).toBe('')
+    expect(fullClipName(timelineClipName({ label: '雨棚草图', sourceNodeId: 'deleted' }, undefined, source, t))).toBe('雨棚草图')
+    expect(fullClipName(timelineClipName({ label: '导入的配乐' }, undefined, source, t))).toBe('导入的配乐')
   })
 })
 
-it('keeps the editable title and prints a default video role only once', async () => {
+it('keeps the editable title and drops video role badges in both languages', async () => {
   const render = (title: string) => renderToStaticMarkup(React.createElement(NodeShotLabel, {
-    node: { ...shot, kind: 'video', title, meta: {} }, shotRole: 'video',
+    node: { ...shot, kind: 'video', title, meta: {} }, canvas: true,
     children: React.createElement('span', { 'data-edit-title': true }, title),
   })).replace(/<[^>]+>/g, '')
   expect(render('视频')).toBe('视频')
   expect(render('Video')).toBe('Video')
-  expect(render('海边')).toBe('视频海边')
+  expect(render('海边')).toBe('海边')
   await i18n.changeLanguage('en')
   try {
     expect(render('视频')).toBe('视频')
-    expect(render('海边')).toBe('Video海边')
+    expect(render('海边')).toBe('海边')
   } finally { await i18n.changeLanguage('zh-CN') }
 })

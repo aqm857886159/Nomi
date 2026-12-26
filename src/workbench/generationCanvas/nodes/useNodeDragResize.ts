@@ -7,9 +7,10 @@
 // 不进 React：可见性是 CSS 的事，位移本身仍走 ref + rAF。
 import React from 'react'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { CanvasMutationOptions } from '../store/canvasGuards'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { clientXToFrame } from '../../timeline/timelineEdit'
+import { clientXToFrame } from '../../timeline/kernel/timelineGeometry'
 import { adoptGenerationNode } from '../../adoption/adoptGenerationNode'
 import { reportAdoptionOutcome } from '../../adoption/adoptionReceipt'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
@@ -27,7 +28,7 @@ import {
   type ResizeDirection,
 } from './nodeSizing'
 
-type StoreUpdate = (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: { persist?: boolean; history?: boolean }) => void
+type StoreUpdate = (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: CanvasMutationOptions) => void
 
 type UseNodeDragResizeArgs = {
   reportFeedback: (message: string) => void
@@ -42,9 +43,9 @@ type UseNodeDragResizeArgs = {
   moveNode: (
     nodeId: string,
     position: { x: number; y: number },
-    options?: { persist?: boolean; emit?: boolean },
+    options?: CanvasMutationOptions,
   ) => void
-  moveSelectedNodes: (delta: { x: number; y: number }, options?: { persist?: boolean; emit?: boolean }) => void
+  moveSelectedNodes: (delta: { x: number; y: number }, options?: CanvasMutationOptions) => void
   updateNode: StoreUpdate
   commitPersistedChange: () => void
 }

@@ -6,8 +6,8 @@
 // （`pi/model.mts` 仍导出 `createNomiModelRuntime`，那是旧路 `session.mts` 的专属接缝，
 // 随本目录一起死），**不是第二份实现**（P1）。
 import { createAssistantMessageEventStream, createProvider, InMemoryCredentialStore, isContextOverflow, isRecoverableLength, type Api, type AssistantMessage,
-  type AssistantMessageEventStream, type Model, type ProviderHeaders, type ProviderStreams,
-  type StreamOptions } from '@earendil-works/pi-ai';
+  type AssistantMessageEventStream, type Model, type ProviderHeaders, type ProviderResponse, type ProviderStreams,
+  type StreamOptions, type TranscriptContext } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { fitModelImages } from './laneModelImages.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
@@ -119,16 +120,13 @@ export async function prewarmProviderProtocols(protocols: readonly NomiModelConf
   await yieldToMain();
 }
 
+function isBalanceFailure(failure: Error): boolean {
+  return failure instanceof VendorRequestError && failure.structured.category === 'balance';
+}
+
 /**
- * 一次调用以 `stopReason: 'error'` 收场、而这次调用最后一次尝试是 **HTTP 非 2xx** → 按文本任务同一个映射
- * （`modelCallFailure` → `describeAgentError`，即 `NOMI_VENDOR_ERR_B64` 载荷）铸好，挂到 pi 的 `diagnostics` 上。
- *
- * 为什么载荷不进 `errorMessage`：pi 的重试判据是对整段 `errorMessage` 跑一条无词边界的正则（`retry.js` 里的 "429" / "500" /
- * "502"…），上下文溢出也读它；把 base64 塞进去，随机出现的数字串就能把一次确定的 404 变成三轮重试。
- * `errorMessage` 只多一样东西：归类是**余额**（状态码 + 上游自己给的 `error.code` / `error.type`，`categorizeVendorFailure`）时
- * 贴上 pi「别重试」那张表认得的标记——pi 的重试没有开关，这是唯一的口子（`laneProviderGuard.withClassifierMarker`）。
- * 别的失败（200 里 SSE 报错、连不上、看门狗、断流、用户停）不挂：它们各有事实（pi 的瞬时判定、`fault`），
- * 「最后一次尝试是 HTTP 失败」才是「服务商回了状态码与原话」的证据（上一次尝试的 429 不许串到这一次，见 modelCallFetch）。
+ * 将最后一次 HTTP / SSE 失败或本机拒发挂在 diagnostics，避免 pi 从编码后的载荷里误读状态码。
+ * 只有余额失败需要给回合重试判据附加停止标记。用户看到的是诊断里的原话和共享类别。
  */
 function withVendorFailure(message: AssistantMessage, vendorKey: string, recorder: ModelCallRecorder): AssistantMessage {
   if (message.stopReason !== 'error') return message;
@@ -138,9 +136,8 @@ function withVendorFailure(message: AssistantMessage, vendorKey: string, recorde
   try {
     const failure = modelCallFailure({ vendorKey, errorMessage: message.errorMessage, attempt, redact: recorder.redact });
     const payload = describeAgentError(failure);
-    const balance = failure instanceof VendorRequestError && failure.structured.category === 'balance';
     return { ...message,
-      ...(balance ? { errorMessage: withClassifierMarker(message.errorMessage ?? '', BALANCE_CLASSIFIER_MARKER) } : {}),
+      ...(isBalanceFailure(failure) ? { errorMessage: withClassifierMarker(message.errorMessage ?? '', BALANCE_CLASSIFIER_MARKER) } : {}),
       diagnostics: [...(message.diagnostics ?? []),
       { type: LANE_VENDOR_FAILURE_DIAGNOSTIC, timestamp: Date.now(), details: { message: payload } }] };
   } catch (error) {
@@ -190,13 +187,13 @@ function truncatedToolCallFailure(message: AssistantMessage, intendedOutputLimit
  */
 function settleTerminal(
   chosen: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
-  start: () => AssistantMessageEventStream,
+  start: () => AssistantMessageEventStream | Promise<AssistantMessageEventStream>,
   settle: (message: AssistantMessage) => AssistantMessage,
 ): AssistantMessageEventStream {
   const output = createAssistantMessageEventStream();
   void (async () => {
     try {
-      const stream = start();
+      const stream = await start();
       let settled: AssistantMessage | undefined;
       for await (const event of stream) {
         if (event.type === 'error') {
@@ -327,13 +324,22 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     headers.Authorization = null;
   }
   const native = protocol.streams();
-  const requestOptions = <T extends StreamOptions>(options: T | undefined, fetch: typeof globalThis.fetch) => ({
+  const requestOptions = <T extends StreamOptions>(options: T | undefined, recorder: ModelCallRecorder) => ({
     ...options,
     // pi requires a nonempty constructor key, even for keyless servers. This is
     // NOT a credential: the public null header suppression removes it on wire.
     ...(config.authType === 'none' ? { apiKey: 'nomi-keyless-constructor-only' } : {}),
     headers: { ...options?.headers, ...headers },
-    fetch: config.kind === 'anthropic' ? anthropicFetch(baseUrl, fetch) : fetch,
+    fetch: config.kind === 'anthropic' ? anthropicFetch(baseUrl, recorder.fetch) : recorder.fetch,
+    // pi 的 retryProviderRequest 先等 onResponse 再按状态码退避。此时还没生成终止消息，
+    // 只靠 withVendorFailure 的回合标记挡不住单次模型调用内部的重发。
+    onResponse: async (response: ProviderResponse, selected: Model<Api>) => {
+      await options?.onResponse?.(response, selected);
+      const attempt = recorder.lastAttempt();
+      if (!options?.maxRetries || attempt?.kind !== 'http') return;
+      const failure = modelCallFailure({ vendorKey: config.providerId, attempt, redact: recorder.redact });
+      if (isBalanceFailure(failure)) throw failure;
+    },
     onPayload: async (payload: unknown, selected: Model<Api>) => {
       if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error('Expected a provider request object');
@@ -377,7 +383,8 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     if (config.authType === 'api-key' && config.apiKey) outgoing.Authorization = config.apiKey;
     return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
   };
-  const observed = (chosen: Model<Api>, options: StreamOptions | undefined, send: (fetch: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
+  const observed = (chosen: Model<Api>, context: TranscriptContext, options: StreamOptions | undefined,
+    send: (recorder: ModelCallRecorder, context: TranscriptContext) => AssistantMessageEventStream): AssistantMessageEventStream => {
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
     const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
     // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
@@ -388,14 +395,14 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
       return settleTerminal(chosen, () => { throw new Error(HEADER_GUARD_TEXT); }, settle);
     }
     const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
-    return settleTerminal(chosen, () => send(recorder.fetch), (message) =>
+    return settleTerminal(chosen, async () => send(recorder, await fitModelImages(context)), (message) =>
       withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, options, (fetch) =>
-      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), context, requestOptions(options, fetch))),
-    streamSimple: (chosen, context, options) => observed(chosen, options, (fetch) =>
-      native.streamSimple(sdkModelForCall(chosen, true), context, requestOptions(options, fetch))),
+    stream: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), fitted, requestOptions(options, recorder))),
+    streamSimple: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.streamSimple(sdkModelForCall(chosen, true), fitted, requestOptions(options, recorder))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;
   const provider = createProvider({

@@ -1,5 +1,7 @@
 import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
+import { namesAField } from "../shared/agentCapabilities/capabilityErrorProjection";
+import { TIMELINE_REFUSAL_CODES } from "../shared/timeline/timelineOperations";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
   timelineReadInputForAlias,
@@ -18,30 +20,18 @@ import {
   type VerifiedCapabilityInvocation,
 } from "./verifiedCapabilityInvocation";
 
-// C4：共同底座从 owner 派生，只保留时间轴自己独有的四个码。
+// C4：共同底座从 owner 派生，操作做不成的码从操作表派生，这里只写表以外的。
 // 这一份以前少了 `project_identity_unavailable`。
 const PUBLIC_FAILURE_CODES = new Set([
   ...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
+  ...TIMELINE_REFUSAL_CODES,
   "project_scope_required",
   "plan_id_conflict",
   "undo_token_invalid",
   "undo_stale_revision",
   "undo_conflict",
   "timeline_plan_invalid",
-  "move_overlap",
   "stale_revision",
-  "clip_not_found",
-  "text_clip_not_found",
-  "track_not_found",
-  "ripple_overlap",
-  "ripple_before_zero",
-  "ripple_inside_clip",
-  "source_window_overlap",
-  "source_window_invalid",
-  "source_window_out_of_range",
-  "source_window_unsupported",
-  "transition_type_required",
-  "transition_duration_invalid",
 ]);
 
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
@@ -150,7 +140,7 @@ export function createPiTimelineWriteTransportAdapter(input: Readonly<{
           const code = typeof result.code === "string" && PUBLIC_FAILURE_CODES.has(result.code)
             ? result.code
             : diagCode ?? "capability_execution_failed";
-          const issues = diagnostics.slice(0, 8).map((diag) => ({
+          const issues = diagnostics.filter(namesAField).slice(0, 8).map((diag) => ({
             path: diag.path || "(root)",
             kind: "invalid" as const,
             note: `${diag.code}: ${diag.message}`,

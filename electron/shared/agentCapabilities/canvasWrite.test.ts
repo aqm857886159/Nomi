@@ -45,16 +45,12 @@ describe("canvas.write canonical contract", () => {
         tidy_canvas: "reversible_local",
         propose_storyboard_plan: "reversible_local",
         patch_shots: "reversible_local",
-        arrange_storyboard_to_timeline: "reversible_local",
         create_staging_reference: "reversible_local",
         create_camera_move: "reversible_local",
         set_node_prompt: "reversible_local",
         set_node_text: "reversible_local",
       },
-      operationPlanReview: {
-        propose_storyboard_plan: { allowReuse: false },
-        patch_shots: { allowReuse: false },
-      },
+      operationPlanReview: ["propose_storyboard_plan", "patch_shots"],
       execution: { port: "canvas", availability: "renderer_required" },
       exposure: "mcp_safe",
       requiredScope: "canvas:write",
@@ -245,15 +241,12 @@ describe("canvas.write canonical contract", () => {
 
   it("keeps storyboard-side tools inside the canonical executable capability", () => {
     const plan = canvasWritePiInputSchemaForAlias("propose_storyboard_plan");
-    const arrange = canvasWritePiInputSchemaForAlias("arrange_storyboard_to_timeline");
     const staging = canvasWritePiInputSchemaForAlias("create_staging_reference");
     const camera = canvasWritePiInputSchemaForAlias("create_camera_move");
     expect(plan?.safeParse({ title: "猫", anchors: [], shots: [{ index: 1, durationSec: 0, anchorIds: [], prompt: "猫在窗台上" }] }).success).toBe(true);
-    expect(arrange?.safeParse({ nodeIds: ["shot-1"] }).success).toBe(true);
     expect(staging?.safeParse({ characters: [{ name: "猫" }] }).success).toBe(true);
     expect(camera?.safeParse({ shotClientId: "shot-1", move: "push_in" }).success).toBe(true);
     expect(canvasWriteOperationForAlias("propose_storyboard_plan")).toBe("propose_storyboard_plan");
-    expect(canvasWriteOperationForAlias("arrange_storyboard_to_timeline")).toBe("arrange_storyboard_to_timeline");
     expect(canvasWriteOperationForAlias("create_staging_reference")).toBe("create_staging_reference");
     expect(canvasWriteOperationForAlias("create_camera_move")).toBe("create_camera_move");
     expect(plan?.safeParse({ title: "猫", anchors: [], shots: [{ index: 1 }], extra: true }).success).toBe(false);

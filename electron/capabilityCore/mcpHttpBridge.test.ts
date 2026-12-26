@@ -1,6 +1,7 @@
 // 转发口的失败分类（2026-10-18）：Nomi 同端口重启后，连接池里指向旧进程的空闲连接被对面复位（ECONNRESET），
 // 旧写法第一次复位就判「Nomi 没开」，宿主看到「请先打开 Nomi」——Nomi 明明开着。满负荷下 mcpHostReliability 的重启用例
 // 12/12 复现；这里用假的上游把两种失败的真实形状（undici 的 `fetch failed` + cause）钉死，不依赖机器忙不忙。
+import { desktopT } from '../desktopStrings'
 import { once } from 'node:events'
 import http from 'node:http'
 import { setImmediate as nextTurn } from 'node:timers/promises'
@@ -397,8 +398,8 @@ describe('转发口状态表：Nomi 没开时被动帧本地答，真调用才�
     emit(HOST_INITIALIZE)
     await reply(1)
     emit(toolCall(2))
-    release(new Error('Nomi 在 60 秒内未能启动，请手动打开后重试。'))
-    expect((await reply(2)).error?.message).toBe('Nomi 在 60 秒内未能启动，请手动打开后重试。')
+    release(new Error(desktopT('launcher.notStarted', {}, 'zh-CN')))
+    expect((await reply(2)).error?.message).toBe(desktopT('launcher.notStarted', {}, 'zh-CN'))
     expect(sent).toEqual([])
   })
 
@@ -536,5 +537,29 @@ describe('转发口状态表：Nomi 没开时被动帧本地答，真调用才�
     expect((await reply(2)).result).toEqual({ local: 'tools/list' })
     expect(answered).toEqual(['tools/list'])
     expect(boots).toEqual([])
+  })
+})
+
+describe('onClose：断连时报告仍在飞的请求数', () => {
+  it('有在途请求时断连报告准确计数，空闲断连报告 0', async () => {
+    const busyCounts: number[] = []
+    const busyUpstream = fakeUpstream({ 'tools/call': ['stream'] })
+    const busyHost = fakeHost()
+    const busyDone = bridgeStdioToHttp(busyHost.host, busyUpstream.upstream, { onClose: (count) => busyCounts.push(count) })
+    await busyHost.started
+    busyHost.host.onmessage?.(toolCall(1))
+    await nextTurn()
+    busyHost.host.onclose?.()
+    await busyDone
+    expect(busyCounts).toEqual([1])
+
+    const idleCounts: number[] = []
+    const idleUpstream = fakeUpstream({})
+    const idleHost = fakeHost()
+    const idleDone = bridgeStdioToHttp(idleHost.host, idleUpstream.upstream, { onClose: (count) => idleCounts.push(count) })
+    await idleHost.started
+    idleHost.host.onclose?.()
+    await idleDone
+    expect(idleCounts).toEqual([0])
   })
 })

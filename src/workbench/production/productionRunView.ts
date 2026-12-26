@@ -6,6 +6,7 @@ import type {
   ProductionRunStatus,
   ProductionRunSummary,
 } from '../../../electron/shared/contracts/productionRunTypes'
+import { latestJobForShot } from '../../../electron/shared/productionShotJobs'
 import { jobAwaitsRetrieval } from '../../../electron/shared/productionShotPhase'
 import { isBuiltinMcpClient } from '../../../electron/shared/mcpClientRegistry'
 import type { QaStageReport } from '../../../electron/shared/productionQaVerdict'
@@ -45,6 +46,8 @@ export type ProductionRunView = {
   playbookLabelKey: TranslationKey
   titleKey: TranslationKey
   descriptionKey: TranslationKey
+  /** 停下的那一方写好的整句（哪一段、为什么、怎么办）：有就说它，不说通用说明。 */
+  detail?: string
   percent?: number
   primaryAction: ProductionRunPrimaryAction
   /** 面板情境控制行：running → 暂停+取消；paused/pausing → 取消（继续走 primaryAction）。 */
@@ -142,6 +145,21 @@ function latestJob(run: ProductionRun): ProductionJob | undefined {
   return [...run.jobs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
 }
 
+function latestUnretrievedJob(run: ProductionRun): ProductionJob | undefined {
+  const shots = run.generationPlan?.shots
+  if (shots?.length) {
+    for (const shot of shots) {
+      const latest = latestJobForShot(run, shot.shotId)
+      if (latest && jobAwaitsRetrieval(latest)) return latest
+    }
+    return undefined
+  }
+  const single = latestJobForShot(run)
+  if (single) return jobAwaitsRetrieval(single) ? single : undefined
+  const fallback = latestJob(run)
+  return fallback && jobAwaitsRetrieval(fallback) ? fallback : undefined
+}
+
 function validPercent(value: number | undefined): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : undefined
 }
@@ -164,7 +182,8 @@ export function buildProductionRunView(
   const job = latestJob(run)
   const unknown = run.jobs.find((value) => value.status === 'submission_unknown')
   // 已生成、取回失败（#975 A2）：结果在服务商那边，丢的只是下载——唯一的下一步是「重新取回」（不重新生成）。
-  const unretrieved = run.jobs.find((value) => jobAwaitsRetrieval(value))
+  // 只看每一镜的最新尝试，避免被已重试/已覆盖的旧失败拖回待取回。
+  const unretrieved = latestUnretrievedJob(run)
   const waitingGate = run.gates.find((value) => value.status === 'waiting')
   const skills = [...new Map(
     run.gates.flatMap((gate) => gate.contract?.skills ?? [])
@@ -217,18 +236,6 @@ export function buildProductionRunView(
       targetId: unknown.jobId,
       // 给用户拿去和服务商后台比对的三项：提交时间、模型、服务商。
       unknownJob: { provider: unknown.provider, model: unknown.model, at: unknown.updatedAt },
-    }
-  }
-  if (unretrieved) {
-    const copy = unretrievedCopyKeys(unretrieved.errorMessage)
-    return {
-      ...base,
-      group: 'attention',
-      tone: 'attention',
-      titleKey: copy.title,
-      descriptionKey: copy.description,
-      primaryAction: 'retry-retrieval',
-      targetId: unretrieved.jobId,
     }
   }
   // 历史遗留坏 Run：draft 且一个阶段一道门都没有——起草时的 playbook 没实现，流水线没建起来
@@ -306,6 +313,18 @@ export function buildProductionRunView(
       ...(waitingGate ? { targetId: waitingGate.gateId } : {}),
     }
   }
+  if (unretrieved) {
+    const copy = unretrievedCopyKeys(unretrieved.errorMessage)
+    return {
+      ...base,
+      group: 'attention',
+      tone: 'attention',
+      titleKey: copy.title,
+      descriptionKey: copy.description,
+      primaryAction: 'retry-retrieval',
+      targetId: unretrieved.jobId,
+    }
+  }
   const rejectedContract = run.status === 'awaiting_contract'
     ? [...run.gates].reverse().find((value) => value.scope === 'budget_envelope' && value.status === 'rejected')
     : undefined
@@ -364,6 +383,7 @@ export function buildProductionRunView(
       tone: 'danger',
       titleKey: 'generationCommon.production.status.needsAttention',
       descriptionKey: 'generationCommon.production.description.needsAttention',
+      ...(run.status === 'needs_attention' && run.stop?.detail ? { detail: run.stop.detail } : {}),
       primaryAction: 'open-stage',
       targetId: job?.jobId ?? run.stageId,
     }

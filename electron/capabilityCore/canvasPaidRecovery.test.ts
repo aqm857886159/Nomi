@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
+import { canvasRunIdFor, markCanvasRunOpen, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
 import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { SubmissionNotDispatchedError } from "../productionRun/submissionOutbox";
 import { VendorRequestError } from "../vendor/vendorHttp";
@@ -61,6 +61,71 @@ function fixture(result = paid) {
 }
 
 describe("paid canvas result recovery", () => {
+  async function awaitingPickup() {
+    const f = fixture();
+    await f.submit(f.host, "first");
+    f.query.mockReturnValueOnce({ ...paid, assets: [], raw: {} });
+    await f.poll(f.host, "first");
+    const job = f.run("first").jobs[0]!;
+    expect(job).toMatchObject({ status: "needs_attention", errorCode: "output_retrieval_failed", providerTaskId: "order-1" });
+    expect(job.scriptWritesAnswered).toBeUndefined();
+    expect(f.post).toHaveBeenCalledTimes(1);
+    return f;
+  }
+
+  it("an orphaned card can require consent but cannot give an agent permission to resend", () => {
+    const { runs, senderId } = fixture().host;
+    const scope = { projectId, nodeId, senderId, initiator: "agent", resend: true, resultUnknown: true };
+    expect(runs.resend.decideResend(scope)).toMatchObject({ action: "refuse" });
+    expect(runs.resend.decideResend({ ...scope, initiator: "user" })).toMatchObject({ action: "ask", resultUnknown: true, open: [], release: [] });
+    expect(runs.resend.decideResend({ ...scope, resend: false, resultUnknown: false })).toEqual({ action: "send" });
+  });
+
+  it("a saved order pending retrieval still needs consent on direct Generate before the first retrieval", async () => {
+    const f = await awaitingPickup();
+    // The old desktop wrote an open marker. Reproduce its exact state even if this host cleared it.
+    const first = canvasRunIdFor("first");
+    markCanvasRunOpen(f.host.root, first, nodeId);
+    const saved = () => openCanvasRuns(f.host.root, nodeId).map(entry => entry.runId);
+    const h = f.restart();
+    const scope = { projectId, nodeId, initiator: "user", resend: false, senderId: h.senderId };
+    h.runs.recoverOrphans(projectId);
+    expect(h.runs.canvasOpenRuns(scope)).toEqual([]);
+    expect.soft(saved()).toEqual([first]);
+    expect.soft(h.runs.resend.decideResend(scope)).toMatchObject({ action: "ask", resultUnknown: true, open: [], release: [] });
+    expect.soft(h.runs.resend.decideResend({ ...scope, initiator: "agent" }).action).toBe("refuse");
+    expect(h.runs.resend.decideResend({ ...scope, nodeId: "other" }).action).toBe("send");
+    expect(h.runs.canvasOpenRuns(scope)).toEqual([]);
+    const blocked = { code: "node_generation_in_flight", reason: "resend_confirmation_required" };
+    await expect.soft(f.submit(h, "bypass")).rejects.toMatchObject(blocked);
+    expect(f.post).toHaveBeenCalledTimes(1);
+
+    const next = f.restart();
+    next.runs.recoverOrphans(projectId);
+    const permit = next.runs.resend.decideResend({ ...scope, senderId: next.senderId });
+    if (permit.action !== "ask") throw new Error("lost the first order after declining");
+    expect(saved()).toEqual([first]);
+    await f.submit(next, "second", plain, permit.decisionId);
+    expect(f.post).toHaveBeenCalledTimes(2);
+    expect(saved()).toEqual([canvasRunIdFor("second")]);
+    await f.submit(next, "second", plain, permit.decisionId);
+    expect(f.post).toHaveBeenCalledTimes(2);
+    await expect(f.submit(next, "third", plain, permit.decisionId)).rejects.toMatchObject({ code: "node_generation_in_flight" });
+    expect(f.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not lose the paid order at settlement; retrieval reads the same order and retires it", async () => {
+    const f = await awaitingPickup();
+    const h = f.restart();
+    const scope = { projectId, nodeId, initiator: "user", resend: false, senderId: h.senderId };
+    expect.soft(openCanvasRuns(h.root, nodeId)).toEqual([{ runId: canvasRunIdFor("first") }]);
+    expect.soft(h.runs.resend.decideResend(scope)).toMatchObject({ action: "ask", release: [], open: [] });
+    await expect(f.poll(h, "first")).resolves.toEqual(paid);
+    expect(openCanvasRuns(h.root, nodeId)).toEqual([]);
+    expect(h.runs.resend.decideResend(scope)).toEqual({ action: "send" });
+    expect(f.post).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["online", "background"] as const)("returns the complete paid result after %s settlement and restart", async (route) => {
     const f = fixture();
     await f.submit(f.host, "first");
@@ -159,7 +224,7 @@ describe.each(["draft_task_id", "source_task_id"])("paid derivation from %s", (s
 
   it.each(["provider_not_reached", "provider_rejected"])("replaces a %s owner and attaches to the replacement", async (errorCode) => {
     const f = fixture();
-    const failure = errorCode === "provider_not_reached" ? new SubmissionNotDispatchedError("offline", "never_reached_network")
+    const failure = errorCode === "provider_not_reached" ? new SubmissionNotDispatchedError(new Error("offline"), "never_reached_network")
       : new VendorRequestError("policy refused", { vendorKey: "acme", method: "POST", url: "x", httpStatus: 400, upstreamMsg: "refused", category: "input", retryable: false },
         { httpStatus: 400, envelopeFailure: false, taskIdReturned: false });
     const notSent = errorCode === "provider_not_reached";

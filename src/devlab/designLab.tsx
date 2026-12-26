@@ -35,13 +35,15 @@ import '@fontsource-variable/fraunces/wght.css'
 // 要单份样式请确认它**不在**整包里；`@mantine/notifications` 是独立包，不在整包内，故保留。
 import '@mantine/notifications/styles.css'
 import '../styles/index.css'
+import { setAppLocale, type AppLocale } from '../i18n'
+import { releaseWorkbenchProjectRuntimeState } from '../workbench/project/releaseWorkbenchProjectSession'
 import { NomiAppProviders } from '../NomiAppProviders'
 import { NomiColorSchemeProvider } from '../theme/NomiColorSchemeProvider'
 import { persistColorScheme, primeNomiColorScheme } from '../theme/colorScheme'
 import { findLabScreen, findLabState, LAB_SCREENS } from './designLab/labScreens'
 import type { LabScreen, LabState } from './designLab/labScreen'
 import { designLabHoldCount } from './designLab/labReadyHold'
-import { pendingSuspenseBoundaryCount } from './designLab/labSuspenseProbe'
+import { missingPictures, pendingSuspenseBoundaryCount } from './designLab/labSuspenseProbe'
 
 const params = new URL(window.location.href).searchParams
 const screen = findLabScreen(params.get('screen'))
@@ -221,7 +223,9 @@ function DesignLabApp(): JSX.Element {
  *   ① 格子登记的持有全部释放（`labReadyHold.ts`：3D 场景、打开弹窗的点击序列这类异步落定的格子自己说什么时候好）；
  *   ② 没有 Suspense 边界还在显示 fallback（`labSuspenseProbe.ts`：应用里 React.lazy 的块都到了）；
  *   ③ 字体落地（`document.fonts.ready`）；
- *   ④ 页面里的图片加载完（`<img>` 的 load / error 事件）；
+ *   ④ 图都画出来了（`labSuspenseProbe.ts`：页面上的 `<img>`，和画布卡片上还在排队的图）。等满 8 秒还不齐就不举旗，
+ *     改成谁读旗谁报错，报错里写明是哪张。刻意不用 img.decode()：它会把图换到另一条解码路径，
+ *     缩小画的品牌小标因此和平常差 190 个像素（实测：对每张图都 decode 后三趟一致地和基线不符）；
  *   ⑤ 脚本驱动的动画（framer-motion）直接落终态，见下面 MotionGlobalConfig；CSS 动画由截图时的 animations:'disabled' 快进。
  * 三、四两步是异步的，等完再回头查一遍 ①②（字体 / 图片到了可能又触发新的提交），
  * 都还成立才两帧 rAF 让提交 + 布局落定后举旗。
@@ -236,26 +240,29 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()))
 }
 
-async function waitAssetsLoaded(): Promise<void> {
-  await document.fonts.ready
-  // 图片等它自己的 load / error 事件。刻意不用 img.decode()：它会把图换到另一条解码路径，
-  // 缩小画的品牌小标因此和平常差 190 个像素（实测：对每张图都 decode 后三趟一致地和基线不符）。
-  const pending = [...document.images].filter((image) => !image.complete && image.loading !== 'lazy')
-  await Promise.all(pending.map((image) => new Promise<void>((resolve) => {
-    image.addEventListener('load', () => resolve(), { once: true })
-    image.addEventListener('error', () => resolve(), { once: true })
-  })))
-}
+/** 产品自己给一张图的加载时限也是 8 秒（deferredNodeMediaQueue.ts），再等不会等出来。 */
+const PICTURE_LIMIT_MS = 8_000
 
 async function markReady(): Promise<void> {
+  // 走查会把页面的时钟换成假的，这里要的是真过去了多久：渲染时间轴不归假时钟管。
+  const realNow = () => Number(document.timeline.currentTime)
+  let pictureDeadline: number | null = null
   for (;;) {
     while (!settledNow()) await nextFrame()
     await nextFrame()
-    await waitAssetsLoaded()
+    await document.fonts.ready
+    const missing = await missingPictures()
+    if (missing.length > 0) {
+      pictureDeadline ??= realNow() + PICTURE_LIMIT_MS
+      if (realNow() < pictureDeadline) continue
+      const message = `等了 8 秒还有图没画出来，不能截图：${missing.join('、')}`
+      Object.defineProperty(window, '__designLabReady', { configurable: true, get() { throw new Error(message) } })
+      return
+    }
     if (!settledNow()) continue
     await nextFrame()
     await nextFrame()
-    if (settledNow()) break
+    if (settledNow() && (await missingPictures()).length === 0) break
   }
   ;(window as unknown as { __designLabReady?: boolean }).__designLabReady = true
 }
@@ -264,13 +271,6 @@ async function markReady(): Promise<void> {
 // framer-motion 是脚本逐帧驱动的，那一招管不到它（开屏动画那一格截到的是卡片缩放到一半）。
 // 用 framer-motion 自带的测试开关让它直接落到终态——框架给的现成办法，不数毫秒。
 MotionGlobalConfig.skipAnimations = true
-
-// 实验室**永远显式钉死**明暗档：App 的默认是「天黑自动暗」（按本地时间），
-// 视觉基线要是跟着钟走，同一份代码上午绿、晚上红。默认浅色，`?scheme=dark` 手动看暗色。
-// 状态自己也能钉（`LabState.scheme`）——暗色 token 只定义在 `:root[data-mantine-color-scheme]` 上，
-// 「暗色板」那一格必须由这里翻，组件内部翻不动（翻不动的后果是一张浅色的「暗色」基线）。
-persistColorScheme(forcedScheme === 'dark' ? 'dark' : (findLabState(screen, stateId)?.scheme ?? 'light'))
-primeNomiColorScheme()
 
 // 让走查能从**活页面**读到注册表，而不是只信 `labStates.mjs` 的源码正则。
 // 两边对不上 = 解析器漂了，走查当场红——这是那把正则唯一的活性证据。
@@ -284,10 +284,39 @@ declareLabCanvasInputHost(container)
 // 刻意不套 StrictMode：它会 mount→cleanup→mount 双跑一遍 effect，把实验室灌进
 // projection store 的夹具在第二次挂载前清掉，面板于是渲染成空态——一张骗人的「面板是空的」基线。
 // StrictMode 的价值是逼出副作用不纯，那属于生产壳的测试，不属于这台取景台。
-createRoot(container).render(
-  <NomiColorSchemeProvider>
-    <NomiAppProviders>
-      <DesignLabApp />
-    </NomiAppProviders>
-  </NomiColorSchemeProvider>,
-)
+const initialBridge = window.nomiDesktop
+function mountCell(container: HTMLElement) {
+  // 实验室**永远显式钉死**明暗档：App 的默认是「天黑自动暗」（按本地时间），
+  // 视觉基线要是跟着钟走，同一份代码上午绿、晚上红。默认浅色，`?scheme=dark` 手动看暗色。
+  // 状态自己也能钉（`LabState.scheme`）——暗色 token 只定义在 `:root[data-mantine-color-scheme]` 上，
+  // 「暗色板」那一格必须由这里翻，组件内部翻不动（翻不动的后果是一张浅色的「暗色」基线）。
+  persistColorScheme(forcedScheme === 'dark' ? 'dark' : (findLabState(screen, stateId)?.scheme ?? 'light'))
+  primeNomiColorScheme()
+  const root = createRoot(container)
+  root.render(
+    <NomiColorSchemeProvider>
+      <NomiAppProviders>
+        <DesignLabApp />
+      </NomiAppProviders>
+    </NomiColorSchemeProvider>,
+  )
+  return root
+}
+
+let root = mountCell(container)
+if (frameMode && params.get('orphan') === '1') {
+  // 夹具有的自己钉语言，有的会点击并记住「以后再说」。第二轮要重新挂载并重新等 SingleState，
+  // 仅改 i18n 会留下上一轮的交互状态，也会绕过夹具自己的语言选择。
+  const lab = window as Window & { __designLabReady?: boolean; __designLabSetLocale?: (locale: AppLocale) => void }
+  lab.__designLabSetLocale = (locale) => {
+    lab.__designLabReady = false
+    root.unmount()
+    // 例如导入进度在卸载后仍记得已结束的节点，必须释放项目态才会接受同一节点的新进度。
+    releaseWorkbenchProjectRuntimeState()
+    window.nomiDesktop = initialBridge
+    localStorage.clear()
+    sessionStorage.clear()
+    setAppLocale(locale)
+    root = mountCell(container)
+  }
+}

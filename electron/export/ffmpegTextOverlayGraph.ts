@@ -4,13 +4,11 @@
 
 import {
   FfmpegFiltergraphError,
-  loopedStillInput,
   placeOnTimeline,
-  secondsFromFrames,
   type FfmpegFiltergraphPlanInput,
 } from "./ffmpegGraphPrimitives";
 
-/** 字幕/标题卡叠加：已渲染成全画幅透明 PNG 的临时文件 + 可见区间。 */
+/** 字幕/标题卡叠加：已渲染成全画幅透明 PNG 的文件（渲染时才写进工作目录，这里是相对它的名字）+ 可见区间。 */
 export type FfmpegTextOverlayInput = {
   path: string;
   startFrame: number;
@@ -18,8 +16,7 @@ export type FfmpegTextOverlayInput = {
 };
 
 /**
- * 每条 overlay PNG 作为新输入，**只生成它自己可见的那一段**（`loopedStillInput`，末端夹到片尾），
- * 再由 `placeOnTimeline` 落到 [startFrame, endFrame)，和预览 `resolveActiveTextClipsAtFrame` 同一批帧。
+ * 每条 overlay PNG 作为新输入，只读一次，由 `placeOnTimeline` 停住并落到 [startFrame, endFrame)，和预览 `resolveActiveTextClipsAtFrame` 同一批帧。
  * PNG 是全画幅透明 → overlay=0:0 对齐。接在视觉链尾（最上层）。返回新增滤镜行 + 输入 + 最终视频 label。
  */
 export function buildTextOverlayGraph(
@@ -27,7 +24,6 @@ export function buildTextOverlayGraph(
   assetInputCount: number,
   baseVideoLabel: string,
   fps: number,
-  timelineFrames: number,
   pixelFormat: string,
 ): { filters: string[]; inputs: FfmpegFiltergraphPlanInput[]; videoLabel: string } {
   const filters: string[] = [];
@@ -45,8 +41,7 @@ export function buildTextOverlayGraph(
       );
     }
     const inputIndex = assetInputCount + index;
-    const visibleFrames = Math.max(1, Math.min(overlay.endFrame, timelineFrames) - overlay.startFrame);
-    inputs.push(loopedStillInput(`text_overlay_${index}`, overlay.path, secondsFromFrames(visibleFrames, fps)));
+    inputs.push({ assetId: `text_overlay_${index}`, path: overlay.path, kind: "image", inputArgs: [] });
     const placedLabel = `vtxtsrc${index}`;
     filters.push(placeOnTimeline(overlay, `[${inputIndex}:v]`, fps, placedLabel));
     const isLast = index === textOverlays.length - 1;

@@ -8,8 +8,11 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { cn } from '../../utils/cn'
 import { TIPTAP_PLACEHOLDER_CLASSES } from './tiptapPlaceholderClasses'
 import { AssetMention } from './AssetMentionNode'
-import { createAssetMentionSuggestion, type MentionSelection } from './AssetMentionSuggestion'
-import type { MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
+import type { MentionSelection } from './AssetMentionSuggestion'
+import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
+import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
+import { PromptSuggestionPanel } from './PromptSuggestionPanel'
+import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rewriteSession'
 import { promptToContent, contentToPrompt } from './promptEditorContent'
 import { useNomiTiptapEditor, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { promptRangeToDocRanges, promptRunsFromDocument, type PromptEditorSegment } from './promptEditorSkeleton'
@@ -19,6 +22,7 @@ import { promptRangeToDocRanges, promptRunsFromDocument, type PromptEditorSegmen
 // 纯文字 prompt 完全等价于以前的 textarea 体验;只有插入 chip 时才出现内联媒体块。
 
 export type PromptEditorProps = {
+  slashMenu?: PromptSlashSource
   inputAttributes?: Record<string, string>
   onKeyDownCapture?: React.KeyboardEventHandler<HTMLDivElement>
   onFocus?: () => void
@@ -45,8 +49,8 @@ export type PromptEditorProps = {
   mentionSearch?: (query: string) => MentionSuggestionItem[] | Promise<MentionSuggestionItem[]>
   /** 选中候选：负责真的建立引用（建边/落上传槽），返回最终 chip 编号；返回 null = 没插成。 */
   onMentionSelect?: (item: MentionSuggestionItem) => MentionSelection
-  /** @ 面板沿用 composer 附件上传管线；上传完成后作为 upload 来源重新出现在列表。 */
-  mentionUpload?: MentionUploadControls
+  /** 分镜提供附件入口，画布提供点选与上传动作。 */
+  mentionUpload?: MentionUploadControls | CanvasMentionActions
   /** S6-4 节点锁:false=只读(Tiptap 官方 editable/setEditable);缺省可编辑。 */
   editable?: boolean
   /** 可选的提示词内联结构标注；标注是易失视图，不参与 prompt 持久化。 */
@@ -89,28 +93,25 @@ function createPromptSkeletonPlugin(options: {
   })
 }
 
-export default function PromptEditor({ owner, placeholder, ariaLabel, className, onBlur, onReady, mentionCandidates, mentionReferences, mentionSearch, onMentionSelect, mentionUpload, editable, promptSegments, onPromptSegmentClick, inputAttributes, onKeyDownCapture, onFocus }: PromptEditorProps): JSX.Element {
-  // @ suggestion 的两个回调用 ref 喂(扩展只在 editor 创建时配一次,靠 ref 读最新实现)。
-  const searchRef = React.useRef(mentionSearch)
-  React.useEffect(() => { searchRef.current = mentionSearch }, [mentionSearch])
-  const selectRef = React.useRef(onMentionSelect)
-  React.useEffect(() => { selectRef.current = onMentionSelect }, [onMentionSelect])
-  const uploadRef = React.useRef(mentionUpload)
-  React.useEffect(() => { uploadRef.current = mentionUpload }, [mentionUpload])
+export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel, className, onBlur, onReady, mentionCandidates, mentionReferences, mentionSearch, onMentionSelect, mentionUpload, editable, promptSegments, onPromptSegmentClick, inputAttributes, onKeyDownCapture, onFocus }: PromptEditorProps): JSX.Element {
+  const listRef = React.useRef<SuggestionKeys | null>(null)
+  const slashRef = React.useRef(slashMenu)
+  slashRef.current = slashMenu
+  const enabled = React.useRef({ '@': false, '/': false })
+  enabled.current = { '@': Boolean(mentionSearch), '/': Boolean(slashMenu) }
   const promptSegmentsRef = React.useRef<PromptEditorSegment[]>(promptSegments ?? [])
   React.useEffect(() => { promptSegmentsRef.current = promptSegments ?? [] }, [promptSegments])
   const promptSegmentClickRef = React.useRef(onPromptSegmentClick)
   React.useEffect(() => { promptSegmentClickRef.current = onPromptSegmentClick }, [onPromptSegmentClick])
   // placeholder 同理走 ref：扩展只在 editor 创建时配一次，直接把 prop 传进 configure 的话，
-  // 调用方**后来**改的 placeholder 永远不生效——「已有参考图才提示打 @」正是这种后来才成立的条件。
+  // 切换语言后也要读到最新占位词。
   // 官方类型允许传函数（PlaceholderOptions.placeholder: ((props) => string) | string），
   // 函数在每次装饰重算时被调用，于是 ref 一更新就能读到最新值。
   const placeholderRef = React.useRef(placeholder ?? '')
   const suggestionExt = React.useMemo(
-    () => createAssetMentionSuggestion({
-      getCandidates: (query) => searchRef.current?.(query) ?? [],
-      onSelect: (item) => selectRef.current?.(item) ?? null,
-      getUpload: () => uploadRef.current,
+    () => createPromptSuggestionMenu({
+      enabled: char => enabled.current[char],
+      list: char => char === '/' && slashRef.current?.host === 'agent' ? slashRef.current : listRef.current,
     }),
     [],
   )
@@ -128,13 +129,15 @@ export default function PromptEditor({ owner, placeholder, ariaLabel, className,
   )
   // 传给 useEditor 的选项必须引用稳定：tiptap 按引用比较 extensions 的每一项以及 editorProps，
   // 变了就 setOptions + view.updateState——原来每次渲染（每敲一个字）都白做一遍（2026-09-25 画布跟手）。
+  const canvas = slashMenu?.host === 'canvas'
   const extensions = React.useMemo(() => [
     StarterKit.configure({ heading: false, bulletList: false, orderedList: false, blockquote: false, codeBlock: false, horizontalRule: false }),
-    Placeholder.configure({ placeholder: () => placeholderRef.current }),
+    Placeholder.configure({ placeholder: ({ editor }) => getRewriteSession(editor.state)?.status === 'result' ? '' : placeholderRef.current }),
     AssetMention,
+    ...(canvas ? [AiRewriteExtension] : []),
     suggestionExt,
     promptSkeletonExt,
-  ], [suggestionExt, promptSkeletonExt])
+  ], [canvas, suggestionExt, promptSkeletonExt])
   const editorProps = React.useMemo(
     () => ({ attributes: { class: 'generation-canvas-v2-node__prompt-input outline-0', ...(ariaLabel ? { 'aria-label': ariaLabel } : {}), ...inputAttributes } }),
     [ariaLabel, inputAttributes],
@@ -153,7 +156,7 @@ export default function PromptEditor({ owner, placeholder, ariaLabel, className,
     extensions,
     editable: editable !== false,
     editorProps,
-  })
+  }, [canvas])
 
   React.useEffect(() => {
     if (!editor || !onReady) return
@@ -216,15 +219,30 @@ export default function PromptEditor({ owner, placeholder, ariaLabel, className,
   }, [editor, promptSegments])
 
   return (
-    <EditorContent
-      editor={editor}
-      onBlur={onBlur}
-      onFocus={onFocus}
-      onKeyDownCapture={onKeyDownCapture}
-      data-prompt-box="true"
-      aria-readonly={editable === false}
-      data-placeholder={placeholder}
-      className={cn('text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror]:min-h-[38px] [&_.ProseMirror_p]:m-0', TIPTAP_PLACEHOLDER_CLASSES, '[&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink', className)}
-    />
+    <>
+      <EditorContent
+        editor={editor}
+        onBlur={onBlur}
+        onFocus={onFocus}
+        onKeyDownCapture={event => {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || editor?.view.composing) {
+            // Leave the native default to the IME. Neither the editor keymap nor a host action owns this key.
+            event.stopPropagation()
+            return
+          }
+          onKeyDownCapture?.(event)
+        }}
+        data-prompt-box="true"
+        data-board={slashMenu?.host === 'canvas' ? 'slash.placeholder-hint' : undefined}
+        onCompositionEnd={() => queueMicrotask(() => {
+          if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('promptCompositionEnd', true))
+        })}
+        aria-readonly={editable === false}
+        data-placeholder={placeholder}
+        className={cn('text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror]:min-h-[38px] [&_.ProseMirror_p]:m-0', TIPTAP_PLACEHOLDER_CLASSES, '[&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink', className)}
+      />
+      {editor && editable !== false && (slashMenu || mentionSearch) && <PromptSuggestionPanel editor={editor} listRef={listRef} slashMenu={slashMenu} mentionReferences={mentionReferences}
+        mentionSearch={mentionSearch} mentionUpload={mentionUpload} onMentionSelect={onMentionSelect} />}
+    </>
   )
 }

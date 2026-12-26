@@ -6,12 +6,14 @@
  */
 import { ipcRenderer } from "electron";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
+import type { CapabilityApplyOutcome } from "../shared/capabilityApplyReply";
+import type { CanvasRecoveryEvent } from "../shared/canvas/canvasRecoveryEvent";
 import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
 import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
 import type { LaneDesktopCommand } from '../shared/agentLane/laneDesktopContracts';
 
-type CapabilityApplyHandler = (op: string, payload: unknown) => unknown | Promise<unknown>;
+type CapabilityApplyHandler = (op: string, payload: unknown) => Promise<CapabilityApplyOutcome>;
 
 /**
  * A 模式实时桥的渲染层一端：一份文档一个处理器槽（主进程那一端是 electron/capabilityCore/rendererBridge.ts）。
@@ -35,14 +37,10 @@ function bindCapabilityApplyListener(): void {
     }
     void (async () => {
       try {
-        const result = await handler(String(message?.op || ""), message?.payload);
-        ipcRenderer.send("nomi:capability:apply-reply", { id, ok: true, result });
+        ipcRenderer.send("nomi:capability:apply-reply", { ...(await handler(String(message?.op || ""), message?.payload)), id });
       } catch (error) {
-        ipcRenderer.send("nomi:capability:apply-reply", {
-          id,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
+        // 办没办成由处理器自己写在结果里；走到这里是结果过不了桥（不能拷贝）。
+        ipcRenderer.send("nomi:capability:apply-reply", { id, ok: false, error: error instanceof Error ? error.message : String(error) });
       }
     })();
   });
@@ -127,8 +125,8 @@ export const runtimeBridge = {
         count: number;
         lastSeq: number;
       }>,
-    read: (projectId: string, fromSeq: number) =>
-      ipcRenderer.invoke("nomi:events:read", { projectId, fromSeq }) as Promise<{ ok: boolean; events: unknown[] }>,
+    recoveryTail: (projectId: string, afterSeq: number) =>
+      ipcRenderer.invoke("nomi:events:recovery-tail", { projectId, afterSeq }) as Promise<CanvasRecoveryEvent[]>,
     // 付费确认卡的预计耗时：异步取（以前 sendSync，主进程忙着落地结果时点「生成」会冻住渲染层）。
     generationEtaStats: (projectId: string) =>
       ipcRenderer.invoke("nomi:events:generation-eta-stats", { projectId }) as Promise<{ ok: boolean; stats: unknown[] }>,

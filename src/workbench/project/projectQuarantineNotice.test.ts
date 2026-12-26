@@ -3,7 +3,9 @@ import { resolve } from 'node:path'
 import { createInstance, type TFunction } from 'i18next'
 import { describe, expect, it } from 'vitest'
 import { resources } from '../../i18n/resources'
+import { normalizePayloadWithQuarantine } from './projectNormalize'
 import { projectQuarantineNoticeText, type QuarantineNoticeInput } from './projectOperationFailureText'
+import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
 
 /**
  * 有项被隔离时创作者读到的那一句话（2026-11-13 独立验收 C3）：说清哪份分镜、第几镜（从 1 数）、哪一项（界面叫法）、
@@ -18,6 +20,9 @@ const TITLE = '雨夜追逐：主角在霓虹街巷里第一次看见那辆没�
 const item = (field: string, keptPreviousVersion: boolean, origin: 'open' | 'save' = 'save'): QuarantineNoticeInput => ({
   origin, item: { container: 'storyboardDesign', field, title: TITLE, keptPreviousVersion },
 })
+/** 走真实的读取：文件里这样坏，打开时到底报哪几处。 */
+const quarantinedBy = (timeline: unknown): QuarantineNoticeInput[] =>
+  normalizePayloadWithQuarantine({ ...createDefaultWorkbenchProjectPayload(), timeline }).quarantined.map((entry) => ({ origin: 'open', item: entry }))
 const CODE_PATH = /plan\.|shots\[|\[\d+\]|sourceNodeId|referenceBindings|durationSec/
 
 describe('quarantine notice sentence', () => {
@@ -45,11 +50,51 @@ describe('quarantine notice sentence', () => {
     expect(projectQuarantineNoticeText(t, [item('status', true)])).toContain(`分镜《${TITLE}》格式不对`)
   })
 
+  it.each([
+    ['zh-CN', 'document', '雨夜', '文稿《雨夜》的正文'], ['zh-CN', 'documentPart', '雨夜', '文稿《雨夜》里的一部分内容'], ['zh-CN', 'document', '', '文稿《未命名》的正文'],
+    ['en', 'document', 'Rain', 'the text of script “Rain”'], ['en', 'documentPart', 'Rain', 'part of script “Rain”'], ['en', 'documentPart', undefined, 'part of script “Untitled”'],
+  ] as const)('%s: a %s says which script it is', async (lng, container, title, where) => {
+    const text = projectQuarantineNoticeText(await translator(lng), [{ origin: 'open', item: { container, field: 'contentJson.content[3].type', title, keptPreviousVersion: false } }])
+    expect(text).toContain(where)
+    expect(text).not.toMatch(/contentJson|\[3\]/)
+    expect(text).toContain(lng === 'en' ? 'kept as a separate copy' : '另存了一份')
+  })
+
   it('opening: says it was left out when the project opened and will not be in the project from now on', async () => {
     const t = await translator('zh-CN')
     const text = projectQuarantineNoticeText(t, [item('status', false, 'open')])
     expect(text).toContain('打开时没能放进项目')
     expect(text).toContain('另存了一份')
+  })
+
+  it.each([['zh-CN', '时间轴格式不对，打开时没能放进项目'], ['en', 'the timeline']] as const)('%s: a timeline that could not be read is named in the creator\'s words', async (lng, expected) => {
+    const text = projectQuarantineNoticeText(await translator(lng), [{ origin: 'open', item: { container: 'timeline', field: 'tracks', keptPreviousVersion: false } }])
+    expect(text).toContain(expected)
+    expect(text).not.toContain('tracks')
+  })
+
+  it.each([
+    ['zh-CN', 'transitions', '时间轴上的转场读不出来，镜头和其他内容都在。原来的转场另存了一份，可在文件夹里找到。'],
+    ['zh-CN', 'textClips', '时间轴上的字幕读不出来，镜头和其他内容都在。原来的字幕另存了一份，可在文件夹里找到。'],
+    ['en', 'transitions', 'Nomi couldn\'t read the transitions on the timeline. Your shots and everything else are still there. The original transitions are kept as a separate copy in the folder.'],
+    ['en', 'textClips', 'Nomi couldn\'t read the captions on the timeline. Your shots and everything else are still there. The original captions are kept as a separate copy in the folder.'],
+  ] as const)('%s: only %s is unreadable → says exactly that, never that the timeline was left out', async (lng, field, sentence) => {
+    const broken = quarantinedBy({ [field]: { 'shot-1': {} } })
+    expect(broken).toHaveLength(1)
+    expect(projectQuarantineNoticeText(await translator(lng), broken)).toBe(sentence)
+  })
+
+  it.each([
+    ['zh-CN', { tracks: [{ type: 'video', clips: {} }] }, '时间轴上的一条轨格式不对'],
+    ['zh-CN', { transitions: {}, textClips: {} }, '有 2 处内容格式不对'],
+    ['zh-CN', 'gone', '时间轴格式不对，打开时没能放进项目'],
+    ['en', { tracks: [{ type: 'video', clips: {} }] }, 'couldn\'t read a track on the timeline'],
+    ['en', 'gone', 'couldn\'t read the timeline because'],
+  ] as const)('%s: a broken timeline %j names the part that broke', async (lng, timeline, where) => {
+    const text = projectQuarantineNoticeText(await translator(lng), quarantinedBy(timeline))
+    expect(text).toContain(where)
+    expect(text).not.toMatch(/textClips|tracks\[|\(root\)/)
+    if (typeof timeline !== 'string') expect(text).not.toMatch(/时间轴格式不对|时间轴）|couldn't read the timeline|the timeline\)/)
   })
 
   it.each([2, 25])('%i items merge into one sentence with the count, not one sentence each', async (count) => {

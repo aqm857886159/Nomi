@@ -58,7 +58,11 @@ describe('nodeKindDomain 等价性（electron 镜像 === src registry 单一真�
     const cases: Array<{ kind: string; categoryId?: string; meta?: Record<string, unknown> }> = []
     for (const kind of GENERATION_NODE_KINDS) {
       cases.push({ kind, categoryId: 'shots' })
+      cases.push({ kind, categoryId: 'cat-6' })
       cases.push({ kind, categoryId: 'cast' })
+      cases.push({ kind, categoryId: 'scene' })
+      cases.push({ kind, categoryId: 'prop' })
+      cases.push({ kind, categoryId: 'audio' })
       cases.push({ kind, categoryId: 'shots', meta: { referenceSheet: true } })
       cases.push({ kind, categoryId: 'shots', meta: { storyboardKeyframe: true } })
       cases.push({ kind }) // categoryId 缺省

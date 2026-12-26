@@ -53,12 +53,14 @@ const DRAFTED_OTHER = Object.freeze({ providerId: 'apimart', modelId: 'kling-3.0
  * 用户在目录里给 Seedance 那一行填的价（点数）。卡上的价从桌面桥 `vendorPricePreview` 来（和生产同一个取数口，
  * 主进程价目主人 `quoteFinalRequest` 按用户填的价报），实验室只替主人回这一份：
  *   · flat：只有基价——每段同价，页脚印「N 段」、不出逐镜明细（板 ②）；
- *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，0.7 / 0.88 积分，和发送键同一种写法）。
+ *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，0.7 / 0.88 积分，和发送键同一种写法）；
+ *   · partial：5 秒档无价——已知印 ≈、未知印 —（无硬币），底行印仅含已知项的小计并接「另有 N 项没有价格」。
  * 缺席 = 目录里没有价目（多数模型的常态）：合计整行不印（板 ⑦）。
  */
-const PRICING: Record<'flat' | 'by-duration', Readonly<{ base: number; perDuration?: Readonly<Record<number, number>> }>> = {
+const PRICING: Record<'flat' | 'by-duration' | 'partial', Readonly<{ base: number; perDuration?: Readonly<Record<number, number>>; unknownDurations?: readonly number[] }>> = {
   flat: { base: 0.7 },
   'by-duration': { base: 0.7, perDuration: { 5: 0.18 } },
+  partial: { base: 0.7, unknownDurations: [5] },
 }
 /** APIMart 的点数换美元（入仓快照 `creditsPerUsd`），主人报目录价时一并带上。 */
 const CREDITS_PER_USD = 10
@@ -81,7 +83,7 @@ export type SpendLabShot = Readonly<{
   offer: PendingSpendShot['offer']
   failure?: GenerationHandOverFailure
   /** 节点自己在画布上的样子（交出去的那几镜在画布上跑）。缺席 = 空闲。 */
-  node?: 'submitting' | 'generating' | 'done'
+  node?: 'submitting' | 'queued' | 'generating' | 'recoverable' | 'done' | { error: string }
   /** 正在交（handing_over）的这一镜已经绑上了画布那一次运行；缺席 = 还在排队等交。 */
   bound?: boolean
   /** 节点已经从画布上删了。 */
@@ -94,6 +96,7 @@ export type SpendLabScenario = Readonly<{
   shots: readonly SpendLabShot[]
   /** 方案一样张的用户原话；有它时用用户气泡 + 真实工具收据布景。 */
   message?: readonly [string, string]
+  closing?: readonly [string, string]
   brake?: NonNullable<PendingSpendConfirm['brake']>['reason']
   /** 读不到待决出价（那张会说话的缺卡）。 */
   unreadable?: boolean
@@ -160,7 +163,19 @@ function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
     prompt: shot.emptyPrompt ? '' : L(locale, promptOf(shot.shot)[0], promptOf(shot.shot)[1]),
     position: { x: 0, y: 0 },
     size: portrait ? { width: 192, height: 340 } : { width: 340, height: 192 },
-    status: shot.node === 'done' ? 'success' : shot.node ? 'running' : 'idle',
+    ...(typeof shot.node === 'object'
+      ? { status: 'error', error: shot.node.error }
+      : {
+          status: shot.node === 'done'
+            ? 'success'
+            : shot.node === 'queued'
+              ? 'queued'
+              : shot.node === 'recoverable'
+                ? 'recoverable'
+                : shot.node
+                  ? 'running'
+                  : 'idle',
+        }),
     // 「提交中」= 节点自己的运行记录走到把任务发给模型那一步（状态条读的就是这一格）；不带开始时间，截图不随墙钟变。
     ...(shot.node === 'submitting' ? { progress: { heartbeat: { phase: 'requesting' as const, updatedAt: 1 }, updatedAt: 1 } } : {}),
     // 无头 Chromium 不解 H.264：结果给成首帧图（指向元素读的也正是这一张）。
@@ -201,7 +216,7 @@ function claimOf(shot: SpendLabShot) {
 }
 
 /** 落地投影缓存里的那份 Run：出价（开着 / 已关）、去掉了哪几镜、交到哪一步——节点上的小标、收据下那几镜从它派生。 */
-function labRun(scenario: SpendLabScenario) {
+function labRun(scenario: SpendLabScenario, locale: Locale) {
   const first = scenario.shots[0]
   const kind = first ? shotKind(first) : 'video'
   const model = first ? shotModel(first) : DRAFTED
@@ -211,8 +226,11 @@ function labRun(scenario: SpendLabScenario) {
     generationPlan: {
       operationId: OPERATION_ID, state: 'draft', candidate, nodeId: 'lab-spend-plan', updatedAt: AT,
       shots: scenario.shots.map((shot) => ({
-        shotId: shotIdOf(shot), nodeId: spendLabNodeId(shot.shot), candidate: { ...candidate, candidateId: shotIdOf(shot) }, updatedAt: AT,
-        ...(shot.deleted ? { canvasDetached: true } : {}),
+        shotId: shotIdOf(shot),
+        ...(shot.deleted ? { canvasDetached: true } : { nodeId: spendLabNodeId(shot.shot) }),
+        title: shot.title ? L(locale, shot.title[0], shot.title[1]) : L(locale, titleOf(shot.shot)[0], titleOf(shot.shot)[1]),
+        candidate: { ...candidate, candidateId: shotIdOf(shot) },
+        updatedAt: AT,
         ...claimOf(shot),
       })),
       presentations: [{
@@ -253,7 +271,9 @@ function installSpendCatalog(pricing: (typeof PRICING)[keyof typeof PRICING] | u
     const extras = payload.request.extras ?? {}
     const modelKey = extras.modelKey
     if (!pricing || (modelKey !== DRAFTED.modelId && modelKey !== IMAGE_MODEL.modelId)) return null
-    const credits = pricing.base + (pricing.perDuration?.[Number(extras.duration)] ?? 0)
+    const duration = Number(extras.duration)
+    if (pricing.unknownDurations?.includes(duration)) return null
+    const credits = pricing.base + (pricing.perDuration?.[duration] ?? 0)
     return {
       kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / CREDITS_PER_USD, credits,
       creditsConversionAsOf: '2026-11-23', source: `catalog:${payload.vendorKey}/${String(modelKey)}`,
@@ -355,7 +375,7 @@ export function SpendCardStage({ scenario, locale: pinned = 'zh-CN', scene = {},
     useWorkbenchStore.setState({ activeCategoryId: 'shots', storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [design(locale)] } })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT_ID)
     useGenerationCanvasStore.setState({ nodes: scenario.shots.filter((shot) => !shot.deleted).map((shot) => labNode(shot, locale)), edges: [], groups: [] })
-    useProductionCanvasLandingStore.getState().setRuns(PROJECT_ID, { [RUN_ID]: labRun(scenario) } as never)
+    useProductionCanvasLandingStore.getState().setRuns(PROJECT_ID, { [RUN_ID]: labRun(scenario, locale) } as never)
     useNodeExternalHighlightStore.setState({ hoverNodeId: null, claims: [], flashNodeIds: [] })
     // 「已定位」只能由真点击立起来（走查点一下格子）：实验室不预置，免得拍出一张没人点过的「已定位」。
     useNodePointerStore.setState({ locatedNodeId: null, returnTo: null })
@@ -409,8 +429,7 @@ function useSpendLaneLabels() {
 }
 
 /**
- * 真面板：上面对话流（Agent 那一句 + 那一批镜头一行一个；完成态是那一轮——用户那句话、收起的过程行、过程行下面露着的那一组与
- * 「✓ 已发出 N 段」）、输入框上方那一条确认、下面输入框。条与那一组都由生产件从夹具现算（`useAgentPanelSpendCard`、
+ * 真面板：上面对话流（Agent 那一句 + 那一批镜头一行一个；完成态是那一轮——用户那句话、收起的过程行、助手结语和末尾那一组实时回执）、输入框上方那一条确认、下面输入框。条与那一组都由生产件从夹具现算（`useAgentPanelSpendCard`、
  * `laneViewModel`、`collapseV4Flow`），这里一个字都不手写。
  */
 export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer, contextUsed = 36000 }: {
@@ -432,9 +451,13 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   const lead = React.useMemo<readonly V4FlowItem[]>(() => {
     if (flow) return flow
     // 和真面板同一条路：两层投影出流水，再按回合把工作折成一行过程（生成记录在折起来的那一行里，那一组与回执露在外面）。
-    if (scenario.done) return collapseV4Flow(laneFlowItems(laneSnapshotGenerateDone(OPERATION_ID, scenario.shots.map(shotIdOf), locale === 'en'), laneLabels), t)
+    if (scenario.done) {
+      const closing = scenario.closing && L(locale, ...scenario.closing)
+      const snapshot = laneSnapshotGenerateDone(OPERATION_ID, scenario.shots.map(shotIdOf), locale === 'en', closing)
+      return collapseV4Flow(laneFlowItems(snapshot, laneLabels), t)
+    }
     // 等确认：真面板里 `generate` 停在预检期等人、还没回包，那一条生成记录是「进行中」、还没带出价号（号在回包里，laneViewModel 才给），
-    // 那一组由面板画在它后面（`SpendOfferRowsWithoutRecord`）。这里照这个样子摆，不画一条假的「完成」。
+    // 那一组由面板画在它后面（`flowWithReceipts`）。这里照这个样子摆，不画一条假的「完成」。
     const prepare: V4FlowItem = {
       kind: 'tool',
       receipt: { label: L(locale, '准备生成', 'Prepare generation'), action: scenario.shots[0]?.kind === 'image' ? 'image' : 'video', status: 'input-available' },

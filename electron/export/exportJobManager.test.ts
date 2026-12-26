@@ -1,13 +1,16 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { desktopT } from "../desktopStrings";
+import { ExportFailedError } from "../shared/contracts/exportTypes";
 import {
   createExportJobExecutionEvidence,
   ExportJobManager,
   type ExportJobEvent,
 } from "./exportJobManager";
-import type { ExportAuditManifestV1 } from "./exportAuditManifest";
+import { ExportJobStore } from "./exportJobStore";
+import type { ExportAuditManifestV1, NewExportAuditManifest } from "./exportAuditManifest";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
 import { deriveCanonicalWorkspaceRootIdentity } from "../workspace/workspaceProjectIdentity";
 
@@ -25,7 +28,7 @@ afterEach(() => {
   }
 });
 
-function makeManifest(projectId = "project-1"): ExportAuditManifestV1 {
+function makeManifest(projectId = "project-1"): NewExportAuditManifest {
   return {
     version: 1,
     projectId,
@@ -49,7 +52,7 @@ function makeManifest(projectId = "project-1"): ExportAuditManifestV1 {
       quality: "standard",
     },
     assets: {},
-    execution: { backend: "webm" },
+    execution: { backend: "filtergraph" },
   };
 }
 
@@ -73,7 +76,7 @@ function successfulResult(projectDir: string, manifest: ExportAuditManifestV1, c
     relativeOutputPath: "exports/video.mp4",
     bytes: Buffer.byteLength(contents),
     selfCheck: decoded,
-    execution: createExportJobExecutionEvidence(manifest, { kind: "webm", sha256: "a".repeat(64), bytes: 5 }),
+    execution: createExportJobExecutionEvidence(manifest),
   };
 }
 
@@ -142,7 +145,7 @@ describe("ExportJobManager", () => {
     });
     const reaped = m2.getJob("job-1");
     expect(reaped?.status).toBe("failed");
-    expect(reaped?.error?.message).toMatch(/restart/i);
+    expect(reaped?.error).toMatchObject({ code: "interrupted", message: desktopT("export.interrupted") });
 
     // 不再死锁：能创建新 job（旧版会 throw "Cannot create export job while active …"）。
     const fresh = m2.createJob({ projectIdentity, projectDir, manifest: makeManifest() });
@@ -183,7 +186,7 @@ describe("ExportJobManager", () => {
     const manager = new ExportJobManager({ idGenerator: () => "job-1", clock: () => "2026-05-24T01:00:00.000Z" });
     manager.createJob({ projectIdentity, projectDir, manifest: makeManifest() });
 
-    expect(() => manager.createJob({ projectIdentity, projectDir, manifest: makeManifest() })).toThrow(/active export job/i);
+    expect(() => manager.createJob({ projectIdentity, projectDir, manifest: makeManifest() })).toThrow(ExportFailedError);
   });
 
   it("allows concurrent active jobs across different projects (per-project lock, not global)", () => {
@@ -202,7 +205,7 @@ describe("ExportJobManager", () => {
     expect(jobA.status).toBe("queued");
     expect(jobB.status).toBe("queued");
     // 同项目再起仍被拒（锁仍生效，只是范围收到 project 维度）。
-    expect(() => manager.createJob({ projectIdentity: identityFor("project-A"), projectDir: projectDirA, manifest: makeManifest("project-A") })).toThrow(/active export job/i);
+    expect(() => manager.createJob({ projectIdentity: identityFor("project-A"), projectDir: projectDirA, manifest: makeManifest("project-A") })).toThrow(ExportFailedError);
   });
 
   it("reaps a persisted orphan active job on restart instead of deadlocking (createJob-triggered hydrate)", () => {
@@ -231,6 +234,35 @@ describe("ExportJobManager", () => {
     expect(failed.error).toMatchObject({ code: "ENOSPC" });
     expect(restartedManager.getJob("job-1")).toEqual(failed);
     expect(restartedManager.listJobs("project-1")).toEqual([failed]);
+  });
+
+  it("settles a failure or a cancel in memory when the full disk will not take the record, and never fakes a success", async () => {
+    const projectDir = makeTempDir();
+    const store = new ExportJobStore();
+    const manager = new ExportJobManager({ store });
+    const manifest = makeManifest();
+    const start = () => manager.createJob({ projectIdentity, projectDir, manifest }).id;
+    const full = Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    const whenFull = (settle: (id: string) => unknown) => {
+      const id = start();
+      const save = vi.spyOn(store, "save").mockImplementation(() => { throw full; });
+      return { id, settled: (async () => settle(id))().finally(() => save.mockRestore()) };
+    };
+
+    const failing = whenFull((id) => manager.failJob(id, full));
+    await failing.settled;
+    expect(manager.getJob(failing.id)).toMatchObject({ status: "failed", error: { code: "ENOSPC" } });
+
+    const cancelling = whenFull((id) => manager.cancelJob(id));
+    await cancelling.settled;
+    expect(manager.getJob(cancelling.id)?.status).toBe("cancelled");
+
+    const finishing = whenFull((id) => manager.completeJob(id, successfulResult(projectDir, manifest)));
+    await expect(finishing.settled).rejects.toBe(full);
+    expect(manager.getJob(finishing.id)?.status).toBe("queued");
+
+    // 磁盘上还写着「没做完」：重开后都按没做完收。
+    expect(new ExportJobManager({ projectDirs: [projectDir] }).listJobs().map((job) => job.status)).toEqual(["failed", "failed", "failed"]);
   });
 
   it("marks job cancelled", async () => {
@@ -333,7 +365,7 @@ describe("ExportJobManager", () => {
     const recovered = manager.getJob("legacy-job")!;
 
     expect(recovered.status).toBe("failed");
-    expect(recovered.error?.message).toMatch(/restart/i);
+    expect(recovered.error).toMatchObject({ code: "interrupted", message: desktopT("export.interrupted") });
     expect(recovered.manifestIntegrity).toBe("legacy_incomplete");
     expect(recovered.projectIdentity).toBeNull();
     expect(recovered.manifest.execution).toEqual({ backend: "webm" });
@@ -382,7 +414,7 @@ describe("ExportJobManager", () => {
       outputPath: fs.realpathSync.native(path.join(projectDir, "exports", "video.mp4")),
       relativeOutputPath: "exports/video.mp4",
       bytes: 5,
-      execution: { input: { kind: "webm" } },
+      execution: { input: { kind: "filtergraph" } },
     });
   });
 
@@ -391,7 +423,7 @@ describe("ExportJobManager", () => {
     const outsideDir = makeTempDir();
     const manager = new ExportJobManager({ idGenerator: () => "job-1", clock: () => "2026-05-24T01:00:00.000Z" });
     const job = manager.createJob({ projectIdentity, projectDir, manifest: makeManifest() });
-    const execution = createExportJobExecutionEvidence(job.manifest, { kind: "webm", sha256: "b".repeat(64), bytes: 8 });
+    const execution = createExportJobExecutionEvidence(job.manifest);
     const missingPath = path.join(projectDir, "exports", "missing.mp4");
 
     const result = { outputPath: missingPath, execution, selfCheck: decoded };

@@ -1,16 +1,16 @@
 // Model-list text and counts project the canonical usability rows.
+import { desktopT, type DesktopTranslationKey } from "../desktopStrings";
 import type { ResultLocale, ToolOutcome } from "./mcpToolResults";
 
 type Ctx = { locale: ResultLocale };
-const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === "en" ? en : zh);
 const str = (value: unknown): string => (typeof value === "string" ? value : "");
 const rec = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 
-const KEY_STATUS_LABEL: Record<string, { zh: string; en: string }> = {
-  ok: { zh: "可用", en: "usable" },
-  missing: { zh: "未配 Key", en: "no API key" },
-  locked: { zh: "Key 解不开", en: "key locked" },
+const KEY_STATUS_LABEL: Record<string, DesktopTranslationKey> = {
+  ok: "models.ok",
+  missing: "models.missing",
+  locked: "models.locked",
 };
 
 /** 一个模型的参考能力压成一句短标签（只在真能带参考时出，纯文生模型不占字）。 */
@@ -18,10 +18,10 @@ const KEY_STATUS_LABEL: Record<string, { zh: string; en: string }> = {
 function acceptsTag(ctx: Ctx, accepts: Record<string, unknown>): string {
   const kinds: string[] = [];
   if (accepts.image)
-    kinds.push(L(ctx, accepts.multiImage ? "多图" : "图", accepts.multiImage ? "multi-image" : "image"));
-  if (accepts.video) kinds.push(L(ctx, "视频", "video"));
-  if (accepts.audio) kinds.push(L(ctx, "音频", "audio"));
-  return kinds.length ? `${L(ctx, "参考", "refs")}:${kinds.join("+")}` : "";
+    kinds.push(desktopT(accepts.multiImage ? "models.imageMulti" : "models.image", {}, ctx.locale));
+  if (accepts.video) kinds.push(desktopT("models.video", {}, ctx.locale));
+  if (accepts.audio) kinds.push(desktopT("models.audio", {}, ctx.locale));
+  return kinds.length ? `${desktopT("models.refs", {}, ctx.locale)}:${kinds.join("+")}` : "";
 }
 
 /** Model-list presentation consumes the canonical usable flag without re-deriving it from credentials. */
@@ -31,11 +31,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
   const fingerprint = typeof value.fingerprint === "string" ? { fingerprint: value.fingerprint } : {};
   if (models.length === 0) {
     return {
-      text: L(
-        ctx,
-        "没有已启用的模型。请先在 Nomi 应用的模型接入里添加并配置 API Key。",
-        "No enabled models. Add and configure one in Nomi settings first.",
-      ),
+      text: desktopT("models.empty", {}, ctx.locale),
       outcome: { kind: "model_list", ...fingerprint, total: 0, usable: 0, models: [] },
     };
   }
@@ -45,49 +41,37 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
       m.usable === true
         ? KEY_STATUS_LABEL.ok
         : status === "ok"
-          ? { zh: "不可用", en: "unavailable" }
+          ? "models.unavailable"
           : KEY_STATUS_LABEL[status] || KEY_STATUS_LABEL.missing;
     const modes = Array.isArray(m.modeIds) && m.modeIds.length ? `@${(m.modeIds as string[]).join("/")}` : "";
     const refTag = acceptsTag(ctx, rec(m.accepts)) + modes;
     const variants =
       Array.isArray(m.variantIds) && m.variantIds.length
-        ? ` · ${L(ctx, "变体", "variants")}:${(m.variantIds as string[]).join("/")}`
+        ? ` · ${desktopT("models.variants", {}, ctx.locale)}:${(m.variantIds as string[]).join("/")}`
         : "";
     const head = `${str(m.model)}（${str(m.label)}, ${str(m.kind)}）${variants}`;
     const tail =
       m.usable === true
-        ? `✓ ${L(ctx, label.zh, label.en)}${refTag ? " · " + refTag : ""}`
-        : `✗ ${L(ctx, label.zh, label.en)}——${str(m.statusReason)}`;
+        ? `✓ ${desktopT(label, {}, ctx.locale)}${refTag ? " · " + refTag : ""}`
+        : `✗ ${desktopT(label, {}, ctx.locale)}——${str(m.statusReason)}`;
     return `  ${head} ${tail}`;
   };
   const usable = models.filter((m) => m.usable === true);
   const blocked = models.filter((m) => m.usable !== true);
   const needsCredentials = blocked.some((m) => str(m.keyStatus) !== "ok");
   const text = [
-    L(
-      ctx,
-      `可用模型 ${usable.length} 个（usable=true，选型只挑这些）。要参数/取值/参考槽，用 nomi_read{target:"model", model} 查那一个：`,
-      `${usable.length} usable model(s) (usable=true — pick from these). For parameters, values and reference slots call nomi_read{target:"model", model}:`,
-    ),
-    ...(usable.length ? [L(ctx, "按用途比较画幅、时长、速度和画质，以各模式可选值为准。", "Compare speed, quality, aspect ratio and duration using each mode’s actual options.")] : []),
+    desktopT("models.usable", { count: usable.length }, ctx.locale),
+    ...(usable.length ? [desktopT("models.compare", {}, ctx.locale)] : []),
     ...(usable.length
       ? usable.map(line)
       : [
           needsCredentials
-            ? L(ctx, "  （无——请先配置 API Key）", "  (none — configure an API key first)")
-            : L(
-                ctx,
-                "  （无——请用 nomi_read target=model 检查模型接入状态）",
-                "  (none — inspect model setup with nomi_read target=model)",
-              ),
+            ? desktopT("models.noKey", {}, ctx.locale)
+            : desktopT("models.inspect", {}, ctx.locale),
         ]),
     ...(blocked.length
       ? [
-          L(
-            ctx,
-            `另有 ${blocked.length} 个已列出但暂不可用（原因见各模型）：`,
-            `${blocked.length} listed but not usable (see each model's reason):`,
-          ),
+          desktopT("models.blocked", { count: blocked.length }, ctx.locale),
           ...blocked.map(line),
         ]
       : []),
@@ -125,7 +109,7 @@ export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>
   const variants = Array.isArray(value.variants) ? value.variants.map(rec) : [];
   const lines = [
     [value.label, value.model, value.statusReason].filter(Boolean).join(" · "),
-    L(ctx, "★ 默认值。变体差异见下方，按所选模式检查参数限制。", "★ default. Check mode constraints and variant changes below."),
+    desktopT("models.default", {}, ctx.locale),
   ];
   for (const mode of modes) {
     lines.push([mode.modeId, mode.vendorTerm, mode.hint].filter(Boolean).join(" · "));
@@ -134,10 +118,11 @@ export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>
       [slot.label, slot.kind, slot.max != null ? "× " + slot.max : ""].filter(Boolean).join(" · ")));
   }
   for (const variant of variants) {
-    lines.push([variant.id, variant.label, variant.id === value.defaultVariantId ? "★" : ""].filter(Boolean).join(" · "));
+    const modeSuffix = Array.isArray(variant.modeIds) && variant.modeIds.length ? `@${(variant.modeIds as string[]).join("/")}` : "";
+    lines.push([variant.id, variant.label, variant.id === value.defaultVariantId ? "★" : "", modeSuffix].filter(Boolean).join(" · "));
     for (const [mode, changes] of Object.entries(rec(variant.parameterOverridesByMode))) {
       for (const [key, control] of Object.entries(rec(changes))) {
-        lines.push(mode + " · " + (control ? controlChoices(control) : key + L(ctx, " 不可用", " unavailable")));
+        lines.push(mode + " · " + (control ? controlChoices(control) : key + desktopT("models.unavailableSuffix", {}, ctx.locale)));
       }
     }
   }

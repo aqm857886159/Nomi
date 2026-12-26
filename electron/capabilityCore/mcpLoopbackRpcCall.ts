@@ -1,14 +1,10 @@
-// 两份 MCP 启动器（裸 Node 的 mcpNodeLauncher / Electron 内的 mcpStdioServer）转发给活 Nomi 的**唯一**一跳：
-// 请求体、超时、取消、错误解析全在这里。此前两边各抄一份，launcher 那份漏转 documentConfirmed，
-// 用户点了同意文稿编辑仍被 403（rpcServer 的 document.write 要求它）。只有「用哪个 fetch」由调用方注入：
-// stdio 用带代理策略的 appFetch，裸 Node launcher 没有 Electron，用原生 fetch（见设计卡对代理的评估）。
+// MCP 的 HTTP 会话经回环 RPC 调用桌面进程，统一处理请求体、超时、取消与错误解析。
 // 本模块必须保持 electron-free（mcpLauncherClosure.test.ts 钉死）。
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { createMcpLoopbackRpcRequest } from './mcpLoopbackRpcRequest'
 import { rpcErrorFromPayload } from './mcpRpcError'
 import { outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
-import { ignoreExpectedError } from '../shared/expectedError'
 
 // 传输兜底超时：须 ≥ 服务端最长合法耗时（core.ts 视频轮询 300s）才不误杀真生成；默认 360s，可经 env 调。
 function mcpRpcTimeoutMs(): number {
@@ -110,17 +106,6 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
 
 type RpcIfOpen = (method: string, params: Record<string, unknown>) => Promise<unknown> | undefined
 
-/** 只转展示名。主进程从回环请求的签名头认人，实例退出不影响 stdio 握手。 */
-export function createLoopbackClientConnected(rpcIfOpen: RpcIfOpen) {
-  return async (_client: string, reportedName: string | undefined): Promise<void> => {
-    try {
-      await rpcIfOpen('nomi_mcp_client_connected', { reportedName })
-    } catch (error) {
-      ignoreExpectedError('mcp-stdio-connection-report', error)
-    }
-  }
-}
-
 type GateVerdict = { confirmed: boolean; receiptId?: string; receiptToken?: string }
 type GateChallenge = { handoff?: Record<string, unknown> }
 /** 客户端确认框里人的原话：elicitation 的 action，与表单里「是否确认」那一格。 */
@@ -137,7 +122,7 @@ function gateVerdict(result: unknown): GateVerdict {
 
 /**
  * 付费门的两条回环确认（「落 Nomi 兜底卡」与「客户端已同意 → 主进程验证并铸收据」）只有一份实现，
- * 三个装配点（裸 Node 启动器 / Electron stdio / 本机 HTTP）都用它；收据只由主进程铸，这里只转话。
+ * 收据只由主进程铸，这里只转话。
  * `rpcIfOpen` 在没有活 Nomi 时返回 undefined——确认绝不为了问一句而冷启动 Nomi。
  */
 export function createLoopbackGenerationConfirmation(deps: {
@@ -171,28 +156,5 @@ export function createLoopbackGenerationConfirmation(deps: {
         : undefined
       return pending ? gateVerdict(await pending) : { confirmed: false }
     },
-  }
-}
-
-/**
- * Electron stdio 宿主（mcpStdioServer）的客户端确认校验入口：
- * GUI 开着 → 回环交给 GUI 主进程验证并铸收据；GUI 关着（headless）→ 直接用本进程权威验证并铸收据，
- * 避免 headless 下用户点了确认仍被 `rpcIfOpen === undefined` 永久锁死。
- */
-export function createStdioClientGateVerifier(deps: Readonly<{
-  hasLiveGui: () => boolean
-  verifyViaLoopback: (challenge: GateChallenge, answer: ClientAnswer) => Promise<GateVerdict>
-  verifyInProcess: (input: { challengeToken: string; authenticatedClient: string; answer?: ClientAnswer }) => Promise<GateVerdict>
-  authenticatedClient: () => string | null
-}>) {
-  return async (challenge: GateChallenge, answer: unknown): Promise<GateVerdict> => {
-    const typedAnswer = answer && typeof answer === 'object' ? (answer as ClientAnswer) : undefined
-    if (deps.hasLiveGui()) return deps.verifyViaLoopback(challenge, typedAnswer)
-    const challengeToken = challenge.handoff && typeof challenge.handoff.challengeToken === 'string'
-      ? challenge.handoff.challengeToken
-      : ''
-    const client = deps.authenticatedClient()
-    if (!challengeToken || !client) return { confirmed: false }
-    return deps.verifyInProcess({ challengeToken, authenticatedClient: client, answer: typedAnswer })
   }
 }

@@ -18,7 +18,10 @@
 > attachCameraMoveForNode.ts: 挂接的唯一入口（出成片 / 预演写回 / 运镜小片 Host 都只调它）：读此刻目标节点与连到它的视频边，交给纯核；attachDoors.guard.test.ts 拦生产代码直接调核
 > createStagingReferenceNode.ts: 站位参考建节点入口：buildStagingSceneAudited → migrateScene3DState → create_nodes(kind director, meta directorProject + stagingAutoCapture)；readStagingAutoCapture。站位图接目标镜头的唯一判据与写边门：stagingAttachForTarget（与写边总闸同一条规则预判 none / missing / connect / rejected）→ stagingAttachReceipt（Agent 回执照预判说，接不上不许说「连到镜头」）；attachStagingReference（Host 出图后唯一写 composition_ref 边，连完再读画布：connected / not_connected 带一句提示）；attachDoors.guard.test.ts 拦别处直接写这条边
 > createCameraMoveReferenceNode.ts: 运镜参考建节点入口（create_camera_move 唯一调用方）：buildCameraMoveScene → 迁移 → create_nodes(kind director, meta directorProject + cameraMoveAutoCapture{targetNodeId, fps 24, frameCount, move})；readCameraMoveAutoCapture
-> DirectorHeadlessCapture.tsx: 离屏出片器：隐藏 FencedCanvas + 独立 store，只装环境 / 实体 / 播放求值 / CaptureBinder；等角色 GLB 落地（对象表里出现 characterMount）→ 按时刻序列逐帧 seek + 等两帧 → 机位 1 出片 → 一次回调 frames[]；短边可封顶（参考视频 720p）
+> DirectorHeadlessCapture.tsx: 离屏出片器：隐藏 FencedCanvas + 独立 store，只装环境 / 实体 / 播放求值 / CaptureBinder；等角色 GLB 落地（对象表里出现 characterMount）→ 按时刻序列逐帧 seek + 等两帧 → 机位 1 出片 → 一次回调 frames[]；短边可封顶（参考视频 720p）；永不烧录角色标签
+> describeCharacterPositions.ts: 无烧录标签出片配套辅助：复用 buildCaptureCamera 投影可见角色 → 画面左右顺序与近远关系的简洁文案（zh / en），供站位图与 3D-BOX 预演提示词使用
+> stagingCapturePersist.ts: StagingCaptureHost 的非组件落盘辅助（使用出片时刻冻结的场景快照计算站位位置并写回画布）
+> directorPreviewPersist.ts: CameraMoveCaptureHost 的非组件预演落盘辅助（使用采帧时刻冻结的场景快照计算首帧角色位置并写回 ready）
 > StagingCaptureHost.tsx: 常驻 Host（画布壳按 components/directorCaptureHostActivation 懒挂）：扫 stagingAutoCapture → 出一张 → persistDirectorScreenshot → image 节点（stagingComposition 标记）+ director→image(reference) + 经 attachStagingReference 接镜头（composition_ref；接不上不留假边，图留在画布上，经 hostNotice 后台提示 +「定位节点」）→ 截图写回工程 outputs.screenshots → 清标志
 > CameraMoveCaptureHost.tsx: 常驻 Host（运镜小片 + 3D-BOX 整段预演两种请求，同一套重试 / 看门狗 / 落盘）：扫 cameraMoveAutoCapture → 沿机位 1 路径片段区间采 frameCount 帧（720p 封顶）→ persistDirectorFramesVideo 拼 mp4 → 写回 meta.cameraMoveVideo + 工程 outputs.videos → attachCameraMoveForNode 喂目标镜头（挂接提示经 hostNotice：后台档 +「定位节点」对准目标镜头）→ 清标志；看门狗 + 重试（attempt 当挂载 key 整棵重挂）；E2E 桥仅 localStorage 打标时暴露
 > hostNotice.ts: 两个 Host 的唯一提示出口 notifyHostOutcome：notify 后台档 + 「定位节点」（FOCUS_GENERATION_NODE_EVENT 对准提示说的那个节点；图和目标镜头常在视口外）；attachDoors.guard.test.ts 拦 Host 自己 toast / notify / 发定位事件

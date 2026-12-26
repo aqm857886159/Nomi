@@ -36,7 +36,8 @@ import { sealAndApproveProductionGeneration } from "./productionGenerationAuthor
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 import { landedAdmission } from "./landFirstTestUtils";
-import type { CatalogState, Vendor } from "../catalog/types";
+import type { CatalogState, Model, Vendor } from "../catalog/types";
+import { CustomCallScriptError, runCustomCallScript } from "../catalog/customCallRunner";
 import { requestJson } from "../vendor/vendorHttp";
 import { runDreaminaCli } from "../catalog/dreaminaCli";
 import { deriveCredentialBinding } from "../catalog/credentialBinding";
@@ -92,7 +93,7 @@ type Kind = {
   /** 第一次尝试的回环行为（网络类）；本机类第一次根本到不了回环。 */
   server: Behaviour;
   /** 第一次尝试在本机怎么失败（只用于本机类）；第二次尝试一律正常。 */
-  local?: "credential-origin" | "illegal-header" | "credential-missing" | "fetch-layer-blocked" | "write-then-refused"
+  local?: "credential-origin" | "illegal-header" | "credential-missing" | "fetch-layer-blocked" | "write-then-refused" | "script-before-send" | "script-before-send-stall" | "script-after-send" | "script-after-send-missing-ref" | "script-after-send-stall"
     | "cli-timeout" | "cli-killed" | "cli-nonzero" | "cli-not-installed";
   expect: "released" | "reconcile" | "rejected";
   /** 失败面的分类（classifyGenerationError 的 kind）。 */
@@ -101,13 +102,19 @@ type Kind = {
 
 const KINDS: Kind[] = [
   { id: "credential-origin", label: "密钥要去的地址不是保存时确认的那个（凭据绑定拦）", server: "accept", local: "credential-origin", expect: "released", face: "outbound-blocked-credential-origin" },
-  { id: "illegal-header", label: "本机准入拒（请求头不合法）", server: "accept", local: "illegal-header", expect: "released", face: "submission-not-sent" },
+  { id: "illegal-header", label: "本机准入拒（请求头不合法）", server: "accept", local: "illegal-header", expect: "released", face: "request-header-invalid" },
   { id: "credential-missing", label: "凭据缺失", server: "accept", local: "credential-missing", expect: "released", face: "submission-not-sent" },
   { id: "fetch-layer-blocked", label: "出网闸在连上之前拒（走查闸 / 防火墙）", server: "accept", local: "fetch-layer-blocked", expect: "released", face: "network" },
   { id: "reset-after-read", label: "发出后网络断", server: "reset-after-read", expect: "reconcile", face: "submission-unknown" },
   { id: "server-error", label: "供应商 5xx", server: "server-error", expect: "reconcile", face: "submission-unknown" },
   { id: "reject-400", label: "供应商明确拒绝（400）", server: "reject-400", expect: "rejected", face: "" },
   { id: "write-then-refused", label: "先发出一笔、再在本机被拦（自定义脚本多步）", server: "accept", local: "write-then-refused", expect: "reconcile", face: "submission-unknown" },
+  { id: "script-before-send", label: "自定义脚本还没发请求就抛错", server: "accept", local: "script-before-send", expect: "released", face: "custom-script-failed" },
+  { id: "script-before-send-stall", label: "自定义脚本发出第一笔之前被中断", server: "accept", local: "script-before-send-stall", expect: "released", face: "custom-script-stalled-local" },
+  { id: "script-after-send", label: "自定义脚本发出一笔之后抛错", server: "accept", local: "script-after-send", expect: "reconcile", face: "submission-unknown" },
+  // 脚本抛的话和本机缺参考图那句一字不差：单子已经出门，仍按「结果未知」，不许按字面认成「添加参考图」。
+  { id: "script-after-send-missing-ref", label: "自定义脚本发出一笔之后抛出缺参考图那句话", server: "accept", local: "script-after-send-missing-ref", expect: "reconcile", face: "submission-unknown" },
+  { id: "script-after-send-stall", label: "自定义脚本发出一笔之后死循环被中断", server: "accept", local: "script-after-send-stall", expect: "reconcile", face: "submission-unknown" },
   // 即梦 / Antigravity 这类 CLI 执行器：子进程自己出网，不经 appFetch（V-1047 B1）。跑起来了就算可能已交出去。
   { id: "cli-timeout", label: "CLI 子进程跑起来后超时被杀", server: "accept", local: "cli-timeout", expect: "reconcile", face: "submission-unknown" },
   { id: "cli-killed", label: "CLI 子进程被杀", server: "accept", local: "cli-killed", expect: "reconcile", face: "submission-unknown" },
@@ -185,6 +192,16 @@ function engineATransport(origin: string): CanvasTransport {
         await requestJson(vendor(origin), apiKey, "POST", `${origin}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt, step: 1 });
         base = "https://api.elsewhere-vendor.test";
       }
+      if (local?.startsWith("script-")) {
+        // 真脚本执行器：抛错的是脚本自己。runtime 拆掉外壳、抛 causeError（customCallDispatch），这里照做。
+        if (local?.startsWith("script-after-send")) await requestJson(vendor(origin), apiKey, "POST", `${origin}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt, step: 1 });
+        // 死循环那一格拨快时钟，不真等满连续计算上限。
+        let now = Date.now();
+        const clock = local.endsWith("-stall") ? vi.spyOn(Date, "now").mockImplementation(() => (now += 100)) : undefined;
+        await runCustomCallScript({ vendor: vendor(origin), model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey, script: clock ? "while (true) {}" : local === "script-after-send-missing-ref" ? "throw new Error('图生图缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成，或切回「文生图」。')" : "throw new TypeError('x is undefined')", prompt: payload.request.prompt, params: {}, taskKind: "text_to_image" })
+          .catch((error: unknown) => { throw error instanceof CustomCallScriptError ? error.causeError ?? error : error; })
+          .finally(() => clock?.mockRestore());
+      }
       const body = await requestJson(vendor(base), apiKey, "POST", `${base}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt }) as { data: Array<{ task_id: string }> };
       const id = body.data[0].task_id;
       return { id, kind: payload.request.kind, status: "queued", assets: [], raw: body };
@@ -221,7 +238,7 @@ function reservationOf(repository: ReturnType<typeof setupCanvasShots>["reposito
 const ENTRIES = [
   {
     id: "canvas-node",
-    label: "画布节点",
+    label: "单镜画布节点",
     extras: (_model: string) => ({}),
   },
   {
@@ -269,12 +286,34 @@ describe.each(ENTRIES)("入口：$label", (entry) => {
     if (kind.expect === "released") {
       expect(firstReceived, "确定没离开本机：供应商一笔都没收到").toBe(kind.local === "write-then-refused" ? 1 : 0);
       expect(surface.kind, "失败面说清原因").toBe(kind.face);
+      if (kind.local === "script-before-send-stall") {
+        expect(surface).toMatchObject({ primary: "open-script", secondary: null });
+        expect(job?.scriptWritesAnswered).toBeUndefined();
+      }
+      if (kind.local === "script-before-send") expect(surface.secondary).toBe("retry");
       expect(surface.primary, "下一步：处理好直接重试（凭据绑定这一类先去模型接入重新保存）").not.toBe("reconcile");
     }
     // 用户直接重试（参考卡这一格还换了模型）：认领放行，这一次真的发出去，供应商只多收一笔。
     const retried = await fx.submit(node, "rr-2", "林薇，短发风衣", entry.extras("img-model"));
     expect(retried.id).toMatch(/^task-/);
     expect(submissions(), "重试只发一笔").toBe(firstReceived + 1);
+  });
+});
+
+// 没修就按重试：认领放行、真的又走一遍，又在本机被拦——还是那个原因，一个请求都没出去，没花钱。
+describe("没修好就直接重试", () => {
+  it.each(KINDS.filter((kind) => kind.expect === "released" && kind.local !== "write-then-refused"))("$label", async (kind) => {
+    const vendor = await loopbackVendor(kind.server);
+    const fx = setupCanvasShots({ transport: engineATransport(vendor.origin) });
+    phase.failing = true;
+    phase.local = kind.local;
+    const first = await surfaceOf(fx.submit("node-unfixed", "rr-1", "林薇，短发风衣", {}));
+    const again = await surfaceOf(fx.submit("node-unfixed", "rr-2", "林薇，短发风衣", {}));
+    phase.failing = false;
+    expect({ kind: again.kind, reason: again.reason }).toEqual({ kind: first.kind, reason: first.reason });
+    expect(vendor.received.length + cliRuns.count, "两次都没出本机").toBe(0);
+    const run = canvasRunOf(fx.repository, "rr-2") ?? canvasRunOf(fx.repository, "rr-1");
+    expect(reservationOf(fx.repository, run), "预留照样释放").toBe("released");
   });
 });
 
@@ -314,7 +353,7 @@ describe("入口：Agent 付费卡（交给画布）", () => {
     expect(offer()).toMatchObject(kind.expect === "rejected"
       ? { offer: "not_sent", failure: { kind: "parameter_rejected", code: "provider_rejected" } }
       : { offer: "not_sent", failure: { kind: "not_sent" } });
-    expect(firstReceived, "确定没离开本机：一笔都没收到；明确拒绝：只有被拒的那一笔").toBe(kind.expect === "rejected" || kind.local === "write-then-refused" ? 1 : 0);
+    expect(firstReceived, "确定没离开本机：一笔都没收到；明确拒绝：只有被拒的那一笔").toBe(kind.expect === "rejected" || kind.local === "write-then-refused" || kind.local?.startsWith("script-after-send") ? 1 : 0);
     const canvasRun = world.repository.read(PROJECT_ID, handOver.canvasRunId!)!;
     expect(reservationOf(world.repository, canvasRun), "预留 provider-safe 释放，不是挂成 unsettled").toBe("released");
     // 卡上「再试一次」（参数被拒的那一格是改好之后）：再交一次，这一次真的发出去，供应商只多收一笔。
@@ -399,7 +438,7 @@ function approvedExternalRun(provider: GenerationProvider) {
 }
 
 /** 引擎 B 的替身不带凭据绑定、没有多步脚本、也没有 CLI 子进程：这几格不适用，矩阵里如实标出来。 */
-const ENGINE_B_KINDS = KINDS.filter((kind) => kind.local !== "credential-origin" && kind.local !== "write-then-refused" && !kind.local?.startsWith("cli-"));
+const ENGINE_B_KINDS = KINDS.filter((kind) => kind.local !== "credential-origin" && kind.local !== "write-then-refused" && !kind.local?.startsWith("script-") && !kind.local?.startsWith("cli-"));
 
 describe("入口：外部宿主开跑（制作提交出口）", () => {
   it.each(ENGINE_B_KINDS)("$label", async (kind) => {

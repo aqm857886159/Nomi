@@ -84,7 +84,7 @@ export function declaredNumericOptions(control: Pick<ModelParameterControl, "opt
 }
 
 /** 时长这一族键（视频档案全叫 `duration`；`durationSeconds` 是旧目录配置绑定的键）。读的顺序就是这个顺序。 */
-const SECONDS_KEYS = ["duration", "durationSeconds"] as const;
+export const SECONDS_KEYS = ["duration", "durationSeconds"] as const;
 
 /**
  * 从参数袋里读出秒数的**唯一取值函数**（节点 meta、候选 parameters、分镜 params 都用它）：`duration` 优先、

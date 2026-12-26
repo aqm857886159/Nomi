@@ -2,7 +2,7 @@
 //
 // 大脑按真实模型会做的那样出牌：读用户这一句 → 调工具 → 读工具结果 → 再调工具或说话。
 // 每一轮是一串「期望」（agent-runtime-fixture 的 expectText），第 k 个期望认的是第 k-1 次工具调用的结果，
-// 所以参数可以从上一次的结果里算（例如 generate 要的 operationId 来自 draft_shots 的结果）。
+// 所以参数可以从上一次的结果里算（例如 generate 要的 operationId 来自 add_shots 的结果）。
 //
 // 大脑说的话由剧本给——它不是被测对象。被测的是**宿主递给大脑的东西**（工具结果 / 回执），监视器从夹具请求里读它们。
 import { expect } from '../_assert.mjs'
@@ -21,11 +21,13 @@ export function lastUserText(body) {
   return flattenRequestText({ messages: users.slice(-1) })
 }
 
+const receiptText = content => Array.isArray(content) ? content.map(part => part?.text ?? '').join('\n') : String(content ?? '')
+
 /** 某次工具调用的结果正文（宿主递给模型的原话）。 */
 export function toolResultText(body, callId) {
   const message = (body?.messages ?? []).find((entry) => entry?.role === 'tool' && entry.tool_call_id === callId)
   if (!message) return null
-  return typeof message.content === 'string' ? message.content : (message.content ?? []).map((part) => part?.text ?? '').join('\n')
+  return receiptText(message.content)
 }
 
 /** 最后一条消息是不是某次工具调用的结果（「轮到大脑读这个结果了」）。 */
@@ -87,9 +89,15 @@ export function scriptTurn(fixture, { label, marker, steps }) {
   return { callIds, arrivals, done: arrivals.at(-1) }
 }
 
-/** 从工具结果里取 operationId（draft_shots / generate 的结果都带它）。 */
+/** 写镜头的简版回执在标题里给出方案号；generate 仍返回完整结果。 */
 export function operationIdOf(text) {
-  return /"operationId":"([^"]+)"/.exec(String(text ?? ''))?.[1] ?? null
+  const receipt = receiptText(text)
+  return /^(?:Saved|Landed) draft summary operationId=(\S+)/m.exec(receipt)?.[1]
+    ?? /"operationId":"([^"]+)"/.exec(receipt)?.[1] ?? null
+}
+
+export function draftShotIdsOf(text) {
+  return [...receiptText(text).matchAll(/^- (?:Shot|Anchor)\b.* \(shotId=([^,)]+)(?:, nodeId=[^)]*)?\):/gm)].map(match => match[1])
 }
 
 /**

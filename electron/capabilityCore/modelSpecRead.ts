@@ -72,9 +72,12 @@ export function requireModelSpecDetail(modelId: string, vendor: unknown, state: 
  * 在**装配期**调一次；`modelAdmissionSchema` 自己是纯函数、不读盘。
  */
 export function installCatalogRowLookup(): void {
-  setCatalogRowLookup((providerId, modelId) => {
-    const model = readCatalog().models.find((row) => row.vendorKey === providerId && row.modelKey === modelId)
-    return model ? { modelAlias: model.modelAlias ?? null, meta: model.meta } : undefined
+  setCatalogRowLookup(() => {
+    const { models } = readCatalog()
+    return (providerId, modelId) => {
+      const model = models.find((row) => row.vendorKey === providerId && row.modelKey === modelId)
+      return model ? { modelAlias: model.modelAlias ?? null, meta: model.meta } : undefined
+    }
   })
 }
 

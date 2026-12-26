@@ -66,14 +66,15 @@ async function snap(walk, id, label, card) {
 /** 这一轮的几镜（标题 `${tag}-N`，提示词里带「第 N 镜」，供应商那一笔按它认回）。 */
 const shotsOf = (count, kind) => (tag) => [...Array(count).keys()].map((index) => ({
   title: `${tag}-${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：渔港清晨`,
-  ...(kind === 'video'
-    ? { taskKind: 'text_to_video', model: VIDEO, durationSec: 4, parameters: { resolution: '480p', generate_audio: false } }
-    : { taskKind: 'text_to_image', model: IMAGE }),
+  ...(kind === 'video' ? { durationSec: 4 } : {}),
 }))
 
 /** 起草 `count` 镜、`generate` 把它们摆上卡；顺带读回每一镜落在画布上的节点。 */
 async function presentShots(walk, win, projectId, locale, count, kind = 'image') {
-  const round = await present(walk, win, { locale: LOCALE[locale], kind, shots: shotsOf(count, kind) })
+  const round = await present(walk, win, {
+    locale: LOCALE[locale], kind, shots: shotsOf(count, kind), model: kind === 'video' ? VIDEO : IMAGE,
+    options: kind === 'video' ? [{ name: 'resolution', value: '480p' }, { name: 'generate_audio', value: 'false' }] : undefined,
+  })
   const nodes = await shotNodes(win, projectId, round.operationId)
   if (!nodes.every((shot) => shot.nodeId)) throw new Error(`${round.tag}：有镜没落到画布上`)
   return { ...round, nodes }
@@ -103,12 +104,17 @@ async function runLocale(walk, win, projectId, locale) {
     const before = walk.fixture.images.length
     const { card, tag, turnDone, receipt, operationId, nodes } = await presentShots(walk, win, projectId, locale, 2)
     await row(R(1), '2 张图：对话里两行、确认条没有标题也没有指向元素、「生成 2 张」；没有翻页、没有可改的东西、没有「仍要生成」和价格未知', async () => {
-      await expect(card.locator(CARD_TITLE)).toHaveCount(0)
-      await expect(card.locator(POINTER)).toHaveCount(0)
-      await expect(offerRows(card).locator(POINTER)).toHaveCount(2)
+      const pointers = offerRows(card).locator(POINTER)
+      await expect(pointers).toHaveCount(2)
       await expect(card.locator(CARD_PRIMARY)).toContainText(primaryLabel(L, { count: 2, kind: 'image' }))
-      await expect(card.locator(PAGER)).toHaveCount(0)
-      await expect(card.locator(CARD_EDITORS)).toHaveCount(0)
+      const primaryProof = await proveProbe(card.locator(CARD_PRIMARY), `${locale}：两张图的生成按钮已渲染`)
+      const pointerProof = await proveProbe(pointers, `${locale}：对话里有两镜的指向元素`)
+      await Promise.all([
+        expectAbsent(card.locator(CARD_TITLE), { provenBy: primaryProof, message: '确认条不画标题' }),
+        expectAbsent(card.locator(POINTER), { provenBy: pointerProof, message: '确认条不重复对话里的指向元素' }),
+        expectAbsent(card.locator(PAGER), { provenBy: primaryProof, message: '两张图不翻页' }),
+        expectAbsent(card.locator(CARD_EDITORS), { provenBy: primaryProof, message: '确认条不提供编辑控件' }),
+      ])
       const text = await card.innerText()
       if (RETIRED.test(text)) throw new Error(`卡上还有退役的话：${text.replace(/\s+/g, ' ').slice(0, 160)}`)
       return text.replace(/\s+/g, ' ').slice(0, 120)
@@ -231,8 +237,9 @@ async function runLocale(walk, win, projectId, locale) {
     const before = walk.fixture.images.length
     const { card, turnDone, tag } = await presentShots(walk, win, projectId, locale, 1)
     await row(R(10), '只有 1 张：没有翻页；主按钮就是「生成」', async () => {
-      await expect(card.locator(PAGER)).toHaveCount(0)
       await expect(card.locator(CARD_PRIMARY)).toContainText(primaryLabel(L, { count: 1, kind: 'image', single: true }))
+      const primaryProof = await proveProbe(card.locator(CARD_PRIMARY), `${locale}：单图生成按钮已渲染`)
+      await expectAbsent(card.locator(PAGER), { provenBy: primaryProof, message: '单图不翻页' })
       return 'ok'
     })
     await snap(walk, R(10), 'card', card)
@@ -261,8 +268,9 @@ async function runLocale(walk, win, projectId, locale) {
     const before = walk.fixture.videos.length
     const { card, turnDone, tag } = await presentShots(walk, win, projectId, locale, 1, 'video')
     await row(R(12), '视频的确认：不画标题，主按钮「生成」；点了就发这一段', async () => {
-      await expect(card.locator(CARD_TITLE)).toHaveCount(0)
       await expect(card.locator(CARD_PRIMARY)).toContainText(primaryLabel(L, { count: 1, kind: 'video', single: true }))
+      const primaryProof = await proveProbe(card.locator(CARD_PRIMARY), `${locale}：视频生成按钮已渲染`)
+      await expectAbsent(card.locator(CARD_TITLE), { provenBy: primaryProof, message: '视频确认条不画标题' })
       return (await card.innerText()).replace(/\s+/g, ' ').slice(0, 120)
     })
     await snap(walk, R(12), 'card', card)

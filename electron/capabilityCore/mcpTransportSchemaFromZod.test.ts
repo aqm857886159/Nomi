@@ -87,9 +87,9 @@ describe("the published canvas.write transport schema is derived, not hand-writt
     expect(nodePrompt?.description).toContain(plannedNodeSchema.shape.prompt.description);
     expect(nodePrompt?.description).toContain("maxLength=262144");
     expect(nodePrompt?.description).toMatch(/Generation prompt/);
-    // 20 动词：镜头提示词只由 `draft_shots` 写（`generation.plan`），跨字段的写作指引随它进系统提示词；
+    // 20 动词：镜头提示词只由 `add_shots` 写（`generation.plan`），跨字段的写作指引随它进系统提示词；
     // 对外 `nomi_canvas_edit` 仍靠字段级 Zod 描述带指引（外部画布面按动词拆名与 #754 同一刀定）。
-    const draftShots = modelFacingToolSpecs('internal').find(item => item.name === 'draft_shots');
+    const draftShots = modelFacingToolSpecs('internal').find(item => item.name === 'add_shots');
     for (const guideline of CANVAS_NODE_PROMPT_GUIDELINES) expect(draftShots?.promptGuidelines).toContain(guideline);
     expect(MCP_TOOL_RESOLVER.list().find(item => item.name === 'nomi_canvas_edit')?.description).toMatch(/canvas/i);
     const edgeMode = ((properties.edges?.items as Record<string, unknown>)?.properties as Record<string, { description?: string }>)?.mode;

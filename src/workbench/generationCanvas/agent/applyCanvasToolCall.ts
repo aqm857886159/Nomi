@@ -3,20 +3,19 @@ import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { captureCurrentProjectCanvasReadSurfaceBinding } from '../../project/projectCanvasReadSurface'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type {
-  BuiltinCanvasCategoryId,
   GenerationCanvasEdgeMode,
   GenerationNodeKind,
 } from '../model/generationCanvasTypes'
-import { CATEGORY_IDS } from '../model/generationCanvasTypes'
-import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
+import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle, getNodeBaseSize } from '../model/generationNodeKinds'
 import { ANCHOR_META_KEYS } from '../model/anchorBibleKeys'
 import {
   generationCanvasTools,
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
-import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { listAvailableModelsForAgent } from './availableModels'
+import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
@@ -24,7 +23,6 @@ import { withCanvasGestureContext, type CanvasGestureContext } from '../events/c
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
-import { arrangeStoryboardToTimeline } from './sendStoryboardToTimeline'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
 import { selectCompositionAspectRatio } from '../../timeline/composition'
@@ -232,7 +230,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError('capability_input_invalid', undefined, issues.map((issue) => `${issue.path} ${issue.problem}`).join('; '))
+  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
 }
 
 export async function applyCanvasToolCall(
@@ -288,18 +286,19 @@ export async function applyCanvasToolCall(
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
     const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
+    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
     const targetStoryboardId = storyboardId
       ?? store.activeStoryboardId
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
     const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      preview.nextPlan,
+      nextPlan,
       targetDocumentId,
       targetStoryboardId,
       true,
       false,
     ))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(preview.nextPlan)
+      throwIfPlanNotWritable(nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
@@ -323,9 +322,9 @@ export async function applyCanvasToolCall(
     const canvasGeneration = getUndoJournalGeneration()
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
-    const parsedPlan = parseStoryboardPlan(authorPlan)
+    const parsedPlan = await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
-      ? normalizeStoryboardAnchorDefaults(parsedPlan, await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+      ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
     const store = useWorkbenchStore.getState()
     const currentDocument = store.workbenchDocuments.find(document => document.id === targetDocumentId)
@@ -369,8 +368,8 @@ export async function applyCanvasToolCall(
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map(node => typeof node?.model === 'string'
-      ? { ...node, ...plannedNodeIdentity(models, node.model) } : node)
+    const requested = nodes.map((node, index) => typeof node?.model === 'string'
+      ? { ...node, ...plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`), ...(node.modeId && { modeId: node.modeId }) } : node)
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
@@ -413,31 +412,14 @@ export async function applyCanvasToolCall(
     // 其余（agent 直接建卡）→ 原轨迹分层布局。两者都从已有节点包围盒下方起、不压旧内容。
     // 整批强制分类（分镜方案落画布用，用户拍板 A）：角色/场景/镜头落进同一分类，参考边
     // 同屏可见可连。仅程序化调用方（storyboardPlanToCreateNodesArgs）会设；agent 直接建卡
-    // 不带 → 走 kind 默认。只认白名单分类，挡住脏值把节点丢进不存在的分类而消失。
-    const groupCategoryId =
-      typeof record.groupCategoryId === 'string' && (CATEGORY_IDS as readonly string[]).includes(record.groupCategoryId)
-        ? (record.groupCategoryId as BuiltinCanvasCategoryId)
+    // 不带 → 走 kind 默认。只认当前项目存在的分类，挡住脏值/幻觉 id 把节点丢进不存在的页而消失。
+    const requestedGroupCategoryId =
+      typeof record.groupCategoryId === 'string' ? record.groupCategoryId.trim() : ''
+    const groupCategoryId: string | null =
+      requestedGroupCategoryId &&
+      useWorkbenchStore.getState().categories.some((category) => category.id === requestedGroupCategoryId)
+        ? requestedGroupCategoryId
         : null
-    const existingCanvasNodes = readGenerationCanvasSnapshot().nodes
-    const storyboardAnchorCount = requestedAnchorCount === null ? null : retainedAnchorCount
-    const plannedLayout =
-      storyboardAnchorCount !== null
-        ? layoutStoryboardNodes(plannedKinds, storyboardAnchorCount, existingCanvasNodes)
-        : layoutPlannedNodes(plannedKinds, existingCanvasNodes)
-    // 整批尽量搬进用户此刻看得见的地方（块内相对位置不动）：以前整批落在「全部已有内容下方」、再请求
-    // 适应全图把画布挪过去——那一挪就是「闪一下、找不到」（2026-09-25）。装不下或会压到已有节点就留在
-    // 原处，由画布边缘提示指路。只在整批落同一个分类时搬（跨分类的批次各分类视口不同，没有同一个「可见区」）。
-    const plannedCategories = new Set(plannedKinds.map((kind) => groupCategoryId ?? getDefaultCategoryForNodeKind(kind)))
-    const layout = plannedCategories.size === 1
-      ? (() => {
-          const categoryId = [...plannedCategories][0]
-          const sizes = plannedKinds.map((kind) => resolveNodeVisualSize({ kind } as Parameters<typeof resolveNodeVisualSize>[0]))
-          const occupied = existingCanvasNodes
-            .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
-            .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
-          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
-        })()
-      : plannedLayout
     // agent-artifact 交付：Agent 手写的内容必须先落盘为项目资产（nomi-local://）才能建节点——
     // 节点不塞内联源码（meta.artifact.url 引用资产文件）。落盘是纯 IO，先全部完成再进 store 事务，
     // 任一失败即整批中止（一个计划一次意志；不建「指向不存在文件」的半截节点）。
@@ -462,15 +444,13 @@ export async function applyCanvasToolCall(
       })
       assertWritable()
       if (!delivered.ok) {
-        throw new SurfacePortWireError(delivered.failure.code, delivered.failure.reason)
+        throw new SurfacePortWireError(delivered.failure)
       }
       artifactUrlByInputIndex.set(index, { fileType, url: delivered.url })
     }
     const inputs: CreateGenerationNodeToolInput[] = incoming.map((raw, index) => {
       const node = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
       const kind = plannedKinds[index]
-      const positionRecord =
-        node.position && typeof node.position === 'object' ? (node.position as Record<string, unknown>) : null
       const plannedMeta = buildPlannedNodeMeta(node, entryByKey)
       // 参考卡身份透传（分镜方案的角色/场景/道具锚）→ node.meta.referenceSheet，编号分配处据此跳过。
       // 首帧图身份同机制 → node.meta.storyboardKeyframe：创建时不领号，随后共用所属视频的镜号（见下）。
@@ -498,14 +478,6 @@ export async function applyCanvasToolCall(
         structuredMetadata || Object.keys(identityMarks).length
           ? { ...(plannedMeta ?? {}), ...(structuredMetadata ?? {}), ...identityMarks }
           : plannedMeta
-      // 单节点：尊重 agent 指定位置（增量添加可能要贴近某节点），否则同走避让布局。
-      const position =
-        total > 1
-          ? layout[index]
-          : {
-              x: typeof positionRecord?.x === 'number' ? positionRecord.x : layout[index].x,
-              y: typeof positionRecord?.y === 'number' ? positionRecord.y : layout[index].y,
-            }
       // agent-artifact：不走模型/生成 meta，meta.artifact = 落盘资产引用（内容已在上面 deliver 阶段落盘）。
       // 标题由 agent 给（手艺产物的名字就是用户在画布上看到的）；无 prompt（不调模型）。
       if (kind === 'agent-artifact') {
@@ -523,7 +495,6 @@ export async function applyCanvasToolCall(
           title: typeof node.title === 'string' && node.title.trim()
             ? node.title.trim()
             : i18n.t('runtime.nodeRegistry.agent-artifact.indexedTitle', { index: index + 1 }),
-          position,
           ...(total > 1 ? { exactPosition: true } : {}),
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
@@ -539,9 +510,37 @@ export async function applyCanvasToolCall(
             ? node.title.trim()
             : `${getGenerationNodeDefaultTitle(kind)} ${index + 1}`,
         prompt: typeof node.prompt === 'string' ? node.prompt : '',
-        position,
         ...(total > 1 ? { exactPosition: true } : {}),
         ...(meta ? { meta } : {}),
+      }
+    })
+    const existingCanvasNodes = readGenerationCanvasSnapshot().nodes
+    const storyboardAnchorCount = requestedAnchorCount === null ? null : retainedAnchorCount
+    const plannedLayout =
+      storyboardAnchorCount !== null
+        ? layoutStoryboardNodes(inputs, storyboardAnchorCount, existingCanvasNodes)
+        : layoutPlannedNodes(inputs, existingCanvasNodes)
+    // 整批尽量搬进用户此刻看得见的地方（块内相对位置不动）：以前整批落在「全部已有内容下方」、再请求
+    // 适应全图把画布挪过去——那一挪就是「闪一下、找不到」（2026-09-25）。装不下或会压到已有节点就留在
+    // 原处，由画布边缘提示指路。只在整批落同一个分类时搬（跨分类的批次各分类视口不同，没有同一个「可见区」）。
+    const plannedCategories = new Set(plannedKinds.map((kind) => groupCategoryId ?? getDefaultCategoryForNodeKind(kind)))
+    const layout = plannedCategories.size === 1
+      ? (() => {
+          const categoryId = [...plannedCategories][0]
+          const sizes = inputs.map(card => resolveNodeVisualSize({ ...card, size: getNodeBaseSize(card) }))
+          const occupied = existingCanvasNodes
+            .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
+            .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
+          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
+        })()
+      : plannedLayout
+    // 单节点：尊重 agent 指定位置（增量添加可能要贴近某节点），否则同走避让布局。
+    const single = total === 1 ? incoming[0] as { position?: { x?: unknown; y?: unknown } } : null
+    const requestedPosition = single?.position
+    inputs.forEach((input, index) => {
+      input.position = {
+        x: typeof requestedPosition?.x === 'number' ? requestedPosition.x : layout[index].x,
+        y: typeof requestedPosition?.y === 'number' ? requestedPosition.y : layout[index].y,
       }
     })
     assertWritable()
@@ -710,29 +709,6 @@ export async function applyCanvasToolCall(
       : []
     const deleted = inCtx(() => generationCanvasTools.delete_nodes(nodeIds))
     return { deletedNodeIds: deleted }
-  }
-
-  if (operation === 'arrange_storyboard_to_timeline') {
-    // 排序/选片全在纯函数(planStoryboardTimeline)里——LLM 只触发,顺序按 shotIndex 镜序确定。
-    // 不走 inCtx 手势上下文(那是画布事件域);时间轴变更是 workbenchStore 的事。
-    const rawIds = Array.isArray(record.nodeIds)
-      ? record.nodeIds.map((id) => resolveNodeId(String(id || '').trim())).filter(Boolean)
-      : undefined
-    const result = await arrangeStoryboardToTimeline({
-      ...(rawIds && rawIds.length ? { nodeIds: rawIds } : {}),
-      assertCanApply: assertWritable,
-    })
-    if (result.scopeError) throw new Error(result.scopeError)
-    if (!result.ok && result.total === 0) {
-      throw new Error('No shots to arrange. Provide a generated video or a placeholder keyframe.')
-    }
-    return {
-      arranged: result.sent.length,
-      total: result.total,
-      // 回报每镜落点(role: video/placeholder/still),供 LLM 向用户复述"镜N用视频/用关键帧占位"。
-      placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
-      ...(result.skipped.length ? { skipped: result.skipped } : {}),
-    }
   }
 
   if (operation === 'tidy_canvas') {

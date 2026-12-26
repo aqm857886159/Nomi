@@ -1,17 +1,21 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { readAssetSidecarMeta } from "../assets/assetSidecar";
+import { isCanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
 import { canvasProviderId, isCanvasProviderId } from "./canvasTransportProvider";
 import type { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import type { PlanCandidate } from "./executionContract";
 import type { GenerationProviderOutput } from "./generationRuntimeAdapter";
+import { logWarn } from "../logging/logger";
+import { openCanvasRunsForRecovery, type OpenCanvasRun } from "../productionRun/canvasShotRunIndex";
 import type { AutomationPolicy, ProductionArtifact, ProductionRun } from "../productionRun/productionRunTypes";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import { generationPresentationOutcome, planShotIds, presentationIsOpen, queuedHandOversOfClosedPresentations, shotEverSent, undecidedShotIds } from "../shared/productionGenerationPresentation";
 import type { CanvasConsentShot, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { installResendDecisions, type CanvasResendDecideInput } from "./canvasResendDecision";
-import type { CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
+import type { CanvasReleasePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
 
 let active: CanvasShotRuns | null = null;
 
@@ -56,8 +60,12 @@ export function followCanvasShotChange(run: ProductionRun): void {
   active?.followRunChange(run);
 }
 
-export function releaseCanvasShot(input: { projectId: string; runRecordId: string }): Promise<void> | undefined {
+export function releaseCanvasShot(input: CanvasReleasePayload): Promise<void> | undefined {
   return active?.release(input);
+}
+
+export function listRecoverableCanvasRuns(projectDir: string, projectId: string): OpenCanvasRun[] {
+  return openCanvasRunsForRecovery(projectDir, (error) => logWarn("production-run", "canvas-shot-open-index-unreadable", { projectId }, error));
 }
 
 /** 排队的那几镜被去掉 / 整批 ×：收回还没交的同意。 */
@@ -172,7 +180,7 @@ export function canvasLocalArtifactReceipt(input: {
   output: GenerationProviderOutput;
   /** 这一单的第几份产物（从 0 起）：第一份号不变，第 k 份加 `-k`，同一单的几份各有自己的号。 */
   outputIndex: number;
-}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath"> | null {
+}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height"> | null {
   const prefix = `nomi-local://asset/${encodeURIComponent(input.projectId)}/`;
   if (!input.output.url.startsWith(prefix)) return null;
   let relative: string;
@@ -192,6 +200,13 @@ export function canvasLocalArtifactReceipt(input: {
     return null;
   relative = path.relative(root, absolute).split(path.sep).join("/");
   const contentHash = input.output.contentHash ?? rehashLandedArtifact(absolute);
+  const sidecar = readAssetSidecarMeta(absolute);
+  const thumbnailRelativePath = typeof sidecar.thumbnailRelativePath === "string" && sidecar.thumbnailRelativePath.trim()
+    ? sidecar.thumbnailRelativePath.trim()
+    : undefined;
+  const previewState = isCanvasPreviewState(sidecar.previewState) ? sidecar.previewState : undefined;
+  const width = typeof sidecar.width === "number" && Number.isFinite(sidecar.width) ? sidecar.width : undefined;
+  const height = typeof sidecar.height === "number" && Number.isFinite(sidecar.height) ? sidecar.height : undefined;
   return {
     artifactId: input.outputIndex > 0
       ? `${`canvas-artifact-${input.providerTaskId}`.slice(0, 150)}-${input.outputIndex + 1}`
@@ -199,6 +214,9 @@ export function canvasLocalArtifactReceipt(input: {
     kind: input.output.kind,
     contentHash,
     projectRelativePath: relative,
+    ...(thumbnailRelativePath ? { thumbnailRelativePath } : {}),
+    ...(previewState ? { previewState } : {}),
+    ...(width && height ? { width, height } : {}),
   };
 }
 

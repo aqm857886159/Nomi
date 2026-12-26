@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { LaneHandle } from '../shared/agentLane/laneContracts'
+import { laneToolTextOf, type LaneHandle } from '../shared/agentLane/laneContracts'
 import type { CanvasWritePort, DocumentWritePort } from '../capabilityCore/capabilityExecutorRegistry'
 import type { DesktopCanvasReadRuntime } from '../capabilityCore/canvasReadMainRuntime'
 import type { CanvasWriteRawEvidence } from '../shared/agentCapabilities/canvasWriteEvidence'
@@ -15,6 +15,7 @@ import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuth
 import { openLane } from './laneHost.mjs'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 // Replace only the GUI's global registry with an actual temporary Surface registry.
 // Verified invocation factories, capability executor, lane, approvals and G5 service stay real.
@@ -56,7 +57,7 @@ async function fixture(
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'fixture-root-digest' }) })
   const suspended = registry.suspend(owner, { surfaceInstanceId: 'fixture-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension: suspended })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension: suspended })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const order: string[] = []
@@ -114,10 +115,14 @@ async function fixture(
         reconciliation: { ok: true, deviationCount: 0 } }
     },
   }
+  const timelineWrites: unknown[] = []
   let captures = 0
   const capture = () => { captures += 1; return registry.captureProjectSessionPort(session) }
   const executor = createMainCapabilityExecutorRegistry({ resolveCanvasReadPort: async () => ({ read: async () => ({}) }),
-    resolveDocumentWritePort: async () => documentPort, resolveCanvasWritePort: async () => { capture(); return canvasPort } })
+    resolveDocumentWritePort: async () => documentPort, resolveCanvasWritePort: async () => { capture(); return canvasPort },
+    resolveTimelineReadPort: async () => ({ read: async () => ({ operation: 'read_timeline', revision: 'timeline-now', fps: 30, scale: 1,
+      playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] }) }),
+    resolveTimelineWritePort: async () => ({ write: async ({ input }) => { timelineWrites.push(input); throw new Error('recorded') } }) })
   const surface = { executor, surfaceCapture: {},
     surfacePortRuntime: { createCanvasWritePort: () => { capture(); return canvasPort } } } as unknown as DesktopCanvasReadRuntime
   const policy = { mode: 'request' as const }
@@ -141,7 +146,7 @@ async function fixture(
   const lane: LaneHandle = await openLane({ fetch: globalThis.fetch, projectDir: root, model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
     baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' }, systemPrompt: 'Receipt fixture.',
     tools: assembly.tools, toolLifecycle: assembly.toolLifecycle,
-    approval: { hasUserInterface: true, policy: () => policy,
+    approval: { hasUserInterface: true, spendPolicy: () => policy,
       // 「每步问」档已删：可撤销的写入在两档下都不弹卡。这些用例要量的是收据 / 批准机器本身，
       // 所以用宿主「这一次必须当次确认」的事实（`forceConfirmation`，逃逸命令走的同一条）把它拦进批准路径；删除本来就问。
       ...(kind === 'delete' ? {} : { resolveSubject: (request: { toolName: string }) => ({ forceConfirmation: true as const, subject: { toolName: request.toolName, capabilityId: request.toolName, effect: 'reversible_write' as const, effectClass: 'reversible_local' as const, requiresPlanReview: false, destructiveHint: false } }) }) } })
@@ -157,7 +162,7 @@ async function fixture(
     run.then(() => { throw new Error(`Fixture finished before approval: ${JSON.stringify(lane.projection().parts)}`) }),
   ])
   return { lane: owned, revoke: () => registry.revokeProjectSession(session), closedPromise, onClosed, receipts, order, pending, root, assembly, toolName, args, documentFile, canvasFile,
-    captures: () => captures, sawQueuedAuthority: () => sawQueuedAuthority }
+    timelineWrites, captures: () => captures, sawQueuedAuthority: () => sawQueuedAuthority }
 }
 
 describe('desktop lane verified writes and durable receipts', () => {
@@ -207,7 +212,7 @@ describe('desktop lane verified writes and durable receipts', () => {
     await run
     expect(f.order.filter(item => item === 'canvas-write')).toHaveLength(1)
     expect(f.sawQueuedAuthority()).toBe(true)
-    expect(f.lane.projection().parts.find(part => part.kind === 'tool-result')).toMatchObject({ isError: false })
+    expect(f.lane.projection().parts.find(part => part.kind === 'tool')).toMatchObject({ toolCall: { status: 'completed' } })
     const tool = f.assembly.tools.find(candidate => candidate.name === f.toolName)!
     expect(await tool.execute(f.args, { toolCallId: 'fixture-call', signal: new AbortController().signal })).toMatchObject({ ok: false })
   })
@@ -219,8 +224,9 @@ describe('desktop lane verified writes and durable receipts', () => {
     await f.lane.execute({ kind: 'approval', toolCallId: 'fixture-call', action: 'allow-once' })
     await run
     expect(f.receipts.read()).toBeNull()
-    expect(f.lane.projection().parts.find(part => part.kind === 'tool-result')).toMatchObject({ isError: true,
-      text: expect.stringContaining('capability_receipt_unresolved') })
+    const failedPart = f.lane.projection().parts.find(part => part.kind === 'tool')
+    expect(failedPart?.kind === 'tool' ? failedPart.toolCall.status : '').toBe('failed')
+    expect(failedPart?.kind === 'tool' ? laneToolTextOf(failedPart.toolCall) : '').toContain('capability_receipt_unresolved')
   })
 
   it('prepares and approves one document write, commits its real G5 receipt and preserves both on reopen', async () => {
@@ -237,7 +243,7 @@ describe('desktop lane verified writes and durable receipts', () => {
     expect(receipt).toMatchObject({ lifecycle: 'committed', revision: 2, proposal: {
       hostApprovalId: expect.stringMatching(/^approval-/), hostActionHash: expect.any(String) } })
     expect(createProjectAgentProposalReceiptService({ projectRoot: f.root, binding }).read()).toEqual(receipt)
-    expect(f.lane.projection().parts.find((part) => part.kind === 'tool-result')).toMatchObject({ isError: false })
+    expect(f.lane.projection().parts.find((part) => part.kind === 'tool')).toMatchObject({ toolCall: { status: 'completed' } })
     const tool = f.assembly.tools.find((candidate) => candidate.name === f.toolName)!
     expect(await tool.execute(f.args, { toolCallId: 'fixture-call', signal: new AbortController().signal })).toMatchObject({ ok: false })
     expect(await fs.readFile(f.documentFile, 'utf8')).toBe('Original fixture document. Appended fixture.')
@@ -254,7 +260,21 @@ describe('desktop lane verified writes and durable receipts', () => {
     expect(f.order).toEqual(['canvas-capture', 'canvas-write', 'canvas-preparing', 'canvas-committed'])
     expect(JSON.parse(await fs.readFile(f.canvasFile, 'utf8')).node.id).toBe('node-fixture')
     expect(f.receipts.read()).toMatchObject({ lifecycle: 'committed', revision: 2 })
-    expect(f.lane.projection().parts.find((part) => part.kind === 'tool-result')).toMatchObject({ isError: false })
+    expect(f.lane.projection().parts.find((part) => part.kind === 'tool')).toMatchObject({ toolCall: { status: 'completed' } })
+  })
+
+  it('画布上刚改完就说「撤掉」：不用点名，撤的是画布那一笔，版本用现在的', async () => {
+    const f = await fixture('canvas')
+    const run = f.lane.execute({ kind: 'prompt', text: 'Update the fixture prompt.' })
+    await f.pending(run)
+    await f.lane.execute({ kind: 'approval', toolCallId: 'fixture-call', action: 'allow-once' })
+    await run
+    const { signal } = new AbortController()
+    const call = { toolCallId: 'undo-call', toolName: 'undo', args: {} }
+    await f.assembly.toolLifecycle.prepare(call, signal)
+    await f.assembly.toolLifecycle.approved(call, async () => undefined, { turnId: 'turn-undo' } as Parameters<typeof f.assembly.toolLifecycle.approved>[2])
+    await f.assembly.tools.find(({ name }) => name === 'undo')!.execute(call.args, { toolCallId: call.toolCallId, signal })
+    expect(f.timelineWrites).toEqual([{ operation: 'undo_timeline_edit', changeId: `canvas:v1:${f.receipts.read()?.proposal?.proposalId}`, expectedRevision: 'timeline-now' }])
   })
 
   it('recaptures the canvas write port at prepare and again at execute, instead of keeping either freeze', async () => {
@@ -267,7 +287,7 @@ describe('desktop lane verified writes and durable receipts', () => {
     await f.lane.execute({ kind: 'approval', toolCallId: 'fixture-call', action: 'allow-once' })
     await run
     expect(f.captures(), 'execute must ask for the current surface, not reuse the prepare souvenir').toBeGreaterThan(afterPrepare)
-    expect(f.lane.projection().parts.find((part) => part.kind === 'tool-result')).toMatchObject({ isError: false })
+    expect(f.lane.projection().parts.find((part) => part.kind === 'tool')).toMatchObject({ toolCall: { status: 'completed' } })
   })
 
   it('refuses to report canvas success if the renderer omits its committed G5 receipt', async () => {
@@ -277,8 +297,9 @@ describe('desktop lane verified writes and durable receipts', () => {
     await f.lane.execute({ kind: 'approval', toolCallId: 'fixture-call', action: 'allow-once' })
     await run
     expect(f.receipts.read()).toBeNull()
-    expect(f.lane.projection().parts.find((part) => part.kind === 'tool-result')).toMatchObject({ isError: true,
-      text: expect.stringContaining('capability_receipt_unresolved') })
+    const failedPart = f.lane.projection().parts.find((part) => part.kind === 'tool')
+    expect(failedPart?.kind === 'tool' ? failedPart.toolCall.status : '').toBe('failed')
+    expect(failedPart?.kind === 'tool' ? laneToolTextOf(failedPart.toolCall) : '').toContain('capability_receipt_unresolved')
   })
 
   it('rejects a mismatched renderer approval before either the receipt or canvas changes', async () => {
@@ -289,7 +310,7 @@ describe('desktop lane verified writes and durable receipts', () => {
     await run
     expect(f.receipts.read()).toBeNull()
     expect(JSON.parse(await fs.readFile(f.canvasFile, 'utf8')).nodes[0].prompt).toBe('Original fixture prompt')
-    expect(f.lane.projection().parts.find((part) => part.kind === 'tool-result')).toMatchObject({ isError: true })
+    expect(f.lane.projection().parts.find((part) => part.kind === 'tool')).toMatchObject({ toolCall: { status: 'failed' } })
   })
 
   it('cannot execute a prepared document write without approval', async () => {
@@ -311,9 +332,11 @@ it('tells the Agent the import failure and recovery action instead of requesting
   await f.pending(run)
   await f.lane.execute({ kind: 'approval', toolCallId: 'fixture-call', action: 'allow-once' })
   await run
-  const result = f.lane.projection().parts.find(part => part.kind === 'tool-result')
-  expect(result).toMatchObject({ isError: true, text: expect.stringContaining('insufficient free space') })
-  expect(result).toMatchObject({ text: expect.stringContaining('Free space on the project disk') })
+  const result = f.lane.projection().parts.find(part => part.kind === 'tool')
+  expect(result?.kind === 'tool' ? result.toolCall.status : '').toBe('failed')
+  const resultText = result?.kind === 'tool' ? laneToolTextOf(result.toolCall) : ''
+  expect(resultText).toContain('insufficient free space')
+  expect(resultText).toContain('Free space on the project disk')
   expect(JSON.stringify(result)).not.toContain('/private/provider-token')
   expect(JSON.stringify(result)).not.toContain('Read the current surface again')
 })

@@ -285,7 +285,7 @@ describe('接线：仓库 eslint 配置在真实路径上报，名单 / 测试 /
     expect(await hits(repo, source, file.replace(/\.ts$/, '.test.ts'))).toBe(0)
   })
   it('同一段放进名单里的外部输入解析文件：不报', async () => {
-    expect(await hits(repo, source, 'electron/shared/agentCapabilities/verbs/writeVerbs.ts')).toBe(0)
+    expect(await hits(repo, source, 'electron/capabilityCore/modelAdmissionSchema.ts')).toBe(0)
   })
   it('供应商出口编码（目录外）：不报', async () => {
     expect(await hits(repo, `export const f = (params) => typeof params.duration === 'number' ? String(params.duration) : params.duration`, 'electron/catalog/paramTranslate.ts')).toBe(0)

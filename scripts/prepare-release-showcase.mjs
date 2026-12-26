@@ -9,6 +9,7 @@ import {
   auditReleaseHighlights,
   findPreviousReleaseTag,
   formatHighlightAuditMarkdown,
+  requiresPrAudit,
   resolveGitRef,
 } from './lib/releaseHighlightAudit.mjs'
 
@@ -173,21 +174,23 @@ function runAuditCli(args) {
     : null
   const allowOmit = allowOmitRaw.split(',').map((s) => s.trim()).filter(Boolean)
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, showcase, allowOmit })
+  const changelog = requiresPrAudit(showcase?.version) ? fs.readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8') : undefined
+  const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, showcase, allowOmit, changelog })
   if (json) {
     const compact = {
       ...report,
       commits: Object.fromEntries(
         Object.entries(report.commits).map(([bucket, list]) => [
           bucket,
-          list.map(({ sha, subject, files }) => ({ sha, subject, fileCount: files.length })),
+          list.map(({ files, ...commit }) => ({ ...commit, fileCount: files.length })),
         ]),
       ),
     }
     process.stdout.write(JSON.stringify(compact, null, 2) + '\n')
   } else process.stdout.write(formatHighlightAuditMarkdown(report))
   if (check && !report.ok) {
-    console.error(`✖ 亮点清单漏掉新增内置供应商：${report.missingVendors.map((v) => `${v.name}(${v.key})[${v.missingIn.join('/')}]`).join('、')}`)
+    for (const error of report.prErrors) console.error(`✖ ${error}`)
+    if (report.missingVendors.length) console.error(`✖ 亮点清单漏掉新增内置供应商：${report.missingVendors.map((v) => `${v.name}(${v.key})[${v.missingIn.join('/')}]`).join('、')}`)
     process.exitCode = 1
   }
 }

@@ -105,10 +105,11 @@ async function clearSelection() {
 const FIT_MARGIN = 56
 
 async function readNodeFit() {
+  await proveProbe(getWin().locator(CANVAS_STAGE_SELECTOR), '测量节点前画布舞台已挂载')
   return getWin().evaluate(({ stageSelector, margin }) => {
     const stage = document.querySelector(stageSelector)?.getBoundingClientRect()
     const nodes = Array.from(document.querySelectorAll('.generation-canvas-v2-node')).map((el) => el.getBoundingClientRect())
-    if (!stage || nodes.length === 0) return null
+    if (!stage || !nodes.length) return null
     const union = nodes.reduce((acc, r) => ({
       x1: Math.min(acc.x1, r.x), y1: Math.min(acc.y1, r.y),
       x2: Math.max(acc.x2, r.right), y2: Math.max(acc.y2, r.bottom),

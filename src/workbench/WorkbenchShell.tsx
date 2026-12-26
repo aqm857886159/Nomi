@@ -14,6 +14,7 @@ import { cancelCanvasDraggingWithin } from "./generationCanvas/components/canvas
 import { getGenerationNodeExecutionKind } from "./generationCanvas/model/generationNodeKinds";
 import { workspaceModeCarriesCreationResourceTree } from "./creation/creationResourceTreeModes";
 import { computeTimelineDuration } from "./timeline/timelineMath";
+import { timelineTimecodePrecise } from "./timeline/timelineTimecode";
 import { lazyWithChunkBoundary } from "../ui/chunkBoundary";
 import ProjectAgentResidentShell from './ai/ProjectAgentResidentShell';
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore';
@@ -152,14 +153,8 @@ function writeWorkspaceModeToUrl(mode: WorkspaceMode): void {
     window.history.replaceState(null, "", url.toString());
 }
 
-/** m:ss（顶栏「预览 0:26」）。 */
-function formatDuration(seconds: number): string {
-    const whole = Math.max(0, Math.round(seconds));
-    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}
-
 /**
- * 顶栏阶段段后面的真实进度（10-08 外壳拍板稿「生成 5/6」「预览 0:26」）：
+ * 顶栏阶段段后面的真实进度（10-08 外壳拍板稿「生成 5/6」「预览 0:26.00」）：
  * 生成 = 画布上出了结果的生成节点 / 全部生成节点（图 / 视频 / 声音）；预览 = 时间轴总时长。没有就不显示。
  */
 function useStepperMeta(): Partial<Record<"creation" | "generation" | "preview", string>> {
@@ -178,7 +173,7 @@ function useStepperMeta(): Partial<Record<"creation" | "generation" | "preview",
     const preview = React.useMemo(() => {
         const clips = (timeline.tracks ?? []).reduce((sum, track) => sum + (track.clips?.length ?? 0), 0);
         if (clips === 0) return "";
-        return formatDuration(computeTimelineDuration(timeline) / Math.max(1, timeline.fps));
+        return timelineTimecodePrecise(computeTimelineDuration(timeline), timeline.fps);
     }, [timeline]);
     return React.useMemo(() => ({
         ...(generation ? { generation } : {}),
@@ -230,6 +225,7 @@ export default function WorkbenchShell({
     const agentDock = agentDockTargets[agentSurface];
     // 浮窗的坐标系：生成页给画布那一格（让开底边时间轴），其余页用整块内容区。
     const [generationAgentLayer, setGenerationAgentLayer] = React.useState<HTMLDivElement | null>(null);
+    const [generationAgentCorner, setGenerationAgentCorner] = React.useState<HTMLDivElement | null>(null);
     // Agent 占不占右栏由这一页的形态决定（停靠才占）。
     const agentForm = useShownForm(agentSurface);
     const workspaceAiCollapsed = agentForm !== 'dock';
@@ -310,7 +306,7 @@ export default function WorkbenchShell({
             ) : null}
             {mountedWorkspaceModes.includes("generation") ? (
                 <WorkspaceSlot active={generationActive} label={t("workspace.generation")}>
-                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} />
+                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} agentCornerRef={setGenerationAgentCorner} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("preview") ? (
@@ -357,6 +353,7 @@ export default function WorkbenchShell({
                                     surface={agentSurface}
                                     dockTarget={agentDock}
                                     layerTarget={agentSurface === 'generation' ? generationAgentLayer : null}
+                                    cornerTarget={agentSurface === 'generation' ? generationAgentCorner : null}
                                     agent={<ProjectAgentResidentShell surface={agentSurface} />}
                                 />
                             </div>

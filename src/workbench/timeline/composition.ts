@@ -1,7 +1,7 @@
 import type { ExportQuality, ExportResolution } from '../export/exportTypes'
-import { closestPreviewAspectRatio, isPreviewAspectRatio } from '../preview/previewAspectRatios'
+import { closestPreviewAspectRatio } from '../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { DEFAULT_TIMELINE_PROFILE, normalizeTimeline, timelineHasVisualClips } from './timelineMath'
+import { DEFAULT_TIMELINE_PROFILE, timelineHasVisualClips } from './timelineMath'
 import type { TimelineClip, TimelineState } from './timelineTypes'
 
 export type CompositionAspectAuthority = 'explicit' | 'storyboard' | 'auto-first-visual' | 'default'
@@ -14,35 +14,10 @@ export type Composition = TimelineState & {
   quality: CompositionQuality
 }
 
-export function createDefaultComposition(): Composition {
-  return normalizeTimeline()
-}
-
 type CompositionState = { timeline: TimelineState }
 export const selectCompositionAspectRatio = ({ timeline }: CompositionState) => timeline.aspect ?? DEFAULT_TIMELINE_PROFILE.aspect
 export const selectCompositionResolution = ({ timeline }: CompositionState) => timeline.resolution ?? DEFAULT_TIMELINE_PROFILE.resolution
 export const selectCompositionQuality = ({ timeline }: CompositionState) => timeline.quality ?? DEFAULT_TIMELINE_PROFILE.quality
-
-/** Only old records need inference. Reopening a saved composition must not replay storyboard edits. */
-export function normalizeComposition(
-  input: unknown,
-  legacy: { previewAspect?: unknown; storyboardAspect?: unknown } = {},
-): Composition {
-  const timeline = normalizeTimeline(input)
-  if (input && typeof input === 'object' && 'aspect' in input && isPreviewAspectRatio(input.aspect)) return timeline
-  const old = legacy.previewAspect
-  const preview = old && typeof old === 'object' && 'ratio' in old && 'source' in old ? old : undefined
-  if (preview?.source === 'manual' && isPreviewAspectRatio(preview.ratio)) {
-    return resolveCompositionAspect({ kind: 'explicit', current: timeline, aspectRatio: preview.ratio })
-  }
-  if (isPreviewAspectRatio(legacy.storyboardAspect)) {
-    return resolveCompositionAspect({ kind: 'storyboard', current: timeline, aspectRatio: legacy.storyboardAspect })
-  }
-  if (preview?.source === 'auto' && isPreviewAspectRatio(preview.ratio)) {
-    return { ...timeline, aspect: preview.ratio, aspectAuthority: 'auto-first-visual' }
-  }
-  return timeline
-}
 
 type AspectEvent =
   | { kind: 'visual-commit'; previous: TimelineState; next: TimelineState }
@@ -96,7 +71,7 @@ export function resolveCompositionAspect(event: AspectEvent): Composition {
   if (event.kind === 'travel') {
     const traveled = complete(event.traveled)
     const rank = priority[current.aspectAuthority]
-    const keep = rank >= priority.storyboard && rank > priority[traveled.aspectAuthority]
+    const keep = rank >= priority.storyboard && rank >= priority[traveled.aspectAuthority]
     if (!keep && traveled.resolution === current.resolution && traveled.quality === current.quality) return traveled
     const { aspect, aspectAuthority } = keep ? current : traveled
     return { ...traveled, aspect, aspectAuthority, resolution: current.resolution, quality: current.quality }

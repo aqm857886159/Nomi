@@ -3,16 +3,20 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MantineProvider } from "@mantine/core";
-import type { TiptapEditorHTMLElement } from "@tiptap/core";
+import type { Editor, TiptapEditorHTMLElement } from "@tiptap/core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { captureResidentSendContext } from "../../src/workbench/ai/resident/ResidentComposerContext";
 import WorkbenchEditor from "../../src/workbench/creation/WorkbenchEditor";
-import { markdownToTiptapContent } from "../../src/workbench/creation/markdownToTiptap";
+import { markdownToTiptapContent } from "../shared/document/markdownToTiptap";
+import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
 import { getDocumentSessionPort, writeDocumentThroughSessionPort } from "../../src/workbench/project/documentSessionPort";
-import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
+import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import type { WorkbenchProjectRecordV1 } from "../../src/workbench/project/projectRecordSchema";
+import { setActiveWorkbenchProjectSaveTarget } from "../../src/workbench/project/workbenchProjectSession";
+import { useWorkbenchStore, type WorkspaceMode } from "../../src/workbench/workbenchStore";
 import { createDefaultWorkbenchDocument } from "../../src/workbench/workbenchTypes";
 import { createDesktopLaneTools } from "../agentLane/laneDesktopTools";
 import type { LaneToolOutcome } from "../agentLane/laneRuntimePort";
@@ -23,6 +27,7 @@ import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority, type Canv
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import { createProjectAgentProposalReceiptService } from "./projectAgentProposalReceiptStore";
 import { resolveVerifiedCapabilityExecutionTarget } from "./verifiedCapabilityInvocation";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 // Give the desktop lane a real registry scoped to this test's project.
 const desktop = vi.hoisted(() => ({ registry: undefined as CanvasReadSurfaceRegistry | undefined }));
@@ -33,7 +38,7 @@ const rewritten = "para1\n\nrevised\n\npara3";
 const script = (text: string) => ({ type: "doc", content: markdownToTiptapContent(text) });
 const stored = () => useWorkbenchStore.getState().workbenchDocuments[0].contentJson;
 
-async function selectMiddleParagraph() {
+async function openScript(text = original) {
   // jsdom has no layout for the editor toolbar or selection popover.
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -50,7 +55,7 @@ async function selectMiddleParagraph() {
   }
 
   const previous = useWorkbenchStore.getState();
-  const draft = { ...createDefaultWorkbenchDocument(), contentJson: script(original), updatedAt: 1000 };
+  const draft = { ...createDefaultWorkbenchDocument(), contentJson: script(text), updatedAt: 1000 };
   useWorkbenchStore.setState({ workspaceMode: "creation", workbenchDocuments: [draft], activeDocumentId: draft.id });
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -62,16 +67,27 @@ async function selectMiddleParagraph() {
   });
   await act(async () => root.render(createElement(MantineProvider, { env: "test", children: createElement(WorkbenchEditor) })));
   const editor = host.querySelector<TiptapEditorHTMLElement>(".tiptap")!.editor!;
-  expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
-  const from = editor.state.doc.child(0).nodeSize + 1;
-  const to = from + editor.state.doc.child(1).content.size;
-  act(() => { editor.commands.setTextSelection({ from, to }); });
-  expect(getDocumentSessionPort().readSelectionText()).toBe("para2");
-  expect(getDocumentSessionPort().readState().anchor).toMatchObject({ kind: "range", from, to });
   return { editor, host, unmount: () => act(async () => root.render(null)) };
 }
 
-async function writeSelection(captured: ReturnType<typeof captureResidentSendContext>): Promise<LaneToolOutcome> {
+/** The creator clicks into the script (and may drag), then goes elsewhere to ask. */
+function clickInto(editor: Editor, from: number, to = from) {
+  act(() => { editor.view.dom.focus(); editor.commands.setTextSelection({ from, to }); editor.view.dom.blur(); });
+}
+
+async function selectMiddleParagraph() {
+  const opened = await openScript();
+  const { editor } = opened;
+  expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+  const from = editor.state.doc.child(0).nodeSize + 1;
+  const to = from + editor.state.doc.child(1).content.size;
+  clickInto(editor, from, to);
+  expect(getDocumentSessionPort().readSelectionText()).toBe("para2");
+  expect(getDocumentSessionPort().readState().anchor).toMatchObject({ kind: "range", from, to });
+  return opened;
+}
+
+async function writeScript(captured: ReturnType<typeof captureResidentSendContext>, args = { where: "selection", content: "revised" }): Promise<LaneToolOutcome> {
   const projectRoot = mkdtempSync(join(tmpdir(), "nomi-script-selection-"));
   onTestFinished(() => rmSync(projectRoot, { recursive: true, force: true }));
   mkdirSync(join(projectRoot, ".nomi"));
@@ -85,7 +101,7 @@ async function writeSelection(captured: ReturnType<typeof captureResidentSendCon
     resolveProjectIdentity: async () => ({ ...binding, canonicalRootPath: projectRoot, canonicalRootDigest: "root" }),
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface" });
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension });
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension });
   const session = registry.openProjectSession(owner, committed.binding);
   desktop.registry = registry;
 
@@ -115,7 +131,7 @@ async function writeSelection(captured: ReturnType<typeof captureResidentSendCon
     approvalPolicy: () => policy, generationFactory: () => undefined, modelDefaults: undefined,
     spendCard: { whenCardCloses: () => { throw new Error("Unexpected spend"); } },
   });
-  const call = { toolName: "write_script", toolCallId: "edit", args: { where: "selection", content: "revised" } };
+  const call = { toolName: "write_script", toolCallId: "edit", args };
   const signal = new AbortController().signal;
   try {
     const tool = lane.tools.find((candidate) => candidate.name === call.toolName);
@@ -135,6 +151,28 @@ async function writeSelection(captured: ReturnType<typeof captureResidentSendCon
   }
 }
 
+/** The window side of an outside Agent's write: the real handler over the same mounted editor. `saved` is the way to disk. */
+async function connectOutside() {
+  const projectId = "script";
+  const session = createProjectSessionTestHarness();
+  await session.open(projectId);
+  const saved = vi.fn(async () => ({ id: projectId, revision: 2 }) as WorkbenchProjectRecordV1);
+  setActiveWorkbenchProjectSaveTarget({ projectId, canPersist: () => true, persist: saved });
+  onTestFinished(() => { setActiveWorkbenchProjectSaveTarget(null); session.dispose(); });
+  const write = async (operation: string, content = "new") => {
+    let reply: unknown;
+    await act(async () => { reply = await handleCapabilityApply("document.write", { projectId, operation, content }).catch((error: unknown) => error); });
+    return reply;
+  };
+  return { write, saved };
+}
+
+/** WorkbenchShell hides a previously opened creation workspace, keeping its editor mounted. */
+function goTo(host: HTMLElement, page: WorkspaceMode) {
+  host.hidden = page !== "creation";
+  act(() => { useWorkbenchStore.getState().setWorkspaceMode(page); });
+}
+
 function expectSafeRefusal(result: LaneToolOutcome) {
   expect(stored()).toEqual(script(original));
   expect(result.ok).toBe(false);
@@ -149,24 +187,20 @@ describe('P0-A1 · write_script where="selection"', () => {
     const { editor } = await selectMiddleParagraph();
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
     expect(turn.context.target).toMatchObject({ kind: "document", anchor: { kind: "range" } });
-    const result = await writeSelection(turn);
+    const result = await writeScript(turn);
     expect(result).toMatchObject({ ok: true, details: { applied: true } });
     expect(editor.getText({ blockSeparator: "\n\n" })).toBe(rewritten);
     expect(stored()).toEqual(script(rewritten));
   });
 
-  it("never widens a canvas turn to a whole-script replacement", async () => {
+  it.each(["storyboard", "generation", "preview"] as const)("does not touch a selection left behind when the turn is sent from %s", async (page) => {
     const { editor, host } = await selectMiddleParagraph();
-    // WorkbenchShell hides a previously opened creation workspace, keeping its editor mounted.
-    host.hidden = true;
-    act(() => { useWorkbenchStore.getState().setWorkspaceMode("generation"); });
-    const turn = captureResidentSendContext("generation", "Rewrite the selection", []);
-    expect(turn.context.target.kind).toBe("canvas");
-    expect(turn.documentState.anchor.kind).toBe("range");
-    const result = await writeSelection(turn);
-    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(result.ok ? rewritten : original);
-    if (result.ok) expect(stored()).toEqual(script(rewritten));
-    else expectSafeRefusal(result);
+    goTo(host, page);
+    expect(getDocumentSessionPort().readState().anchor.kind).toBe("range");
+    const turn = captureResidentSendContext(page, "Rewrite the selection", []);
+    expect(turn.documentState.anchor).toEqual({ kind: "whole-document" });
+    expectSafeRefusal(await writeScript(turn));
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
   });
 
   it("preserves the script when the editor is already absent at capture", async () => {
@@ -174,7 +208,7 @@ describe('P0-A1 · write_script where="selection"', () => {
     await unmount();
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
     expect(turn.context.target).toMatchObject({ kind: "document", anchor: { kind: "whole-document" } });
-    expectSafeRefusal(await writeSelection(turn));
+    expectSafeRefusal(await writeScript(turn));
   });
 
   it("does not turn a collapsed selection into an insertion", async () => {
@@ -182,7 +216,7 @@ describe('P0-A1 · write_script where="selection"', () => {
     act(() => { editor.commands.setTextSelection(editor.state.selection.from); });
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
     expect(turn.documentState.anchor.kind).toBe("cursor");
-    expectSafeRefusal(await writeSelection(turn));
+    expectSafeRefusal(await writeScript(turn));
     expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
   });
 
@@ -191,7 +225,7 @@ describe('P0-A1 · write_script where="selection"', () => {
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
     const document = useWorkbenchStore.getState().workbenchDocuments[0];
     act(() => { useWorkbenchStore.setState({ workbenchDocuments: [{ ...document, updatedAt: document.updatedAt + 1 }] }); });
-    expectSafeRefusal(await writeSelection(turn));
+    expectSafeRefusal(await writeScript(turn));
     expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
   });
 
@@ -200,8 +234,155 @@ describe('P0-A1 · write_script where="selection"', () => {
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
     expect(turn.context.target).toMatchObject({ kind: "document", anchor: { kind: "range" } });
     await unmount();
-    const result = await writeSelection(turn);
+    const result = await writeScript(turn);
     expect(stored()).toEqual(script(original));
     expect(result).toMatchObject({ ok: false, failure: { code: "document_position_unavailable" } });
   });
+});
+
+/** Both ways in: the in-app Agent's write_script, and an outside Agent's write reaching the window. */
+const entrances = ["in the app", "from outside"] as const;
+async function openEntrance(entrance: (typeof entrances)[number]) {
+  const outside = entrance === "from outside" ? await connectOutside() : undefined;
+  return async (where: "cursor" | "selection" | "end", content: string): Promise<string> => {
+    if (outside) {
+      const reply = await outside.write({ cursor: "insert", selection: "replace_selection", end: "append" }[where], content) as { applied?: true; code: string };
+      return reply.applied ? "applied" : reply.code;
+    }
+    const result = await writeScript(captureResidentSendContext("creation", "Write", []), { where, content });
+    return result.ok ? "applied" : result.failure.code;
+  };
+}
+
+describe('where="cursor" needs a cursor the creator can see', () => {
+  it.each(entrances)("asked %s about a script nobody has clicked into: nothing changes; after a click it works", async (entrance) => {
+    const { editor } = await openScript();
+    const write = await openEntrance(entrance);
+    for (const where of ["cursor", "selection"] as const) expect(await write(where, "new")).toBe("document_position_unavailable");
+    expect(stored()).toEqual(script(original));
+    clickInto(editor, 3);
+    expect(await write("cursor", "new")).toBe("applied");
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe("panewra1\n\npara2\n\npara3");
+  });
+
+  it.each(entrances)("asked %s twice after one click, with a save in between: the second goes after the first", async (entrance) => {
+    const { editor } = await openScript();
+    const write = await openEntrance(entrance);
+    clickInto(editor, 3);
+    expect(await write("cursor", "one")).toBe("applied");
+    await act(async () => { useWorkbenchStore.setState((state) => ({ workbenchDocuments: structuredClone(state.workbenchDocuments) })); });
+    act(() => editor.view.dom.blur());
+    expect(await write("cursor", "two")).toBe("applied");
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe("paonetwora1\n\npara2\n\npara3");
+  });
+
+  it.each(entrances)("asked %s to add at the end, a script nobody has clicked into takes it", async (entrance) => {
+    const { editor } = await openScript();
+    const write = await openEntrance(entrance);
+    expect(await write("end", "new")).toBe("applied");
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(`${original}\n\nnew`);
+  });
+
+  it.each(entrances)("asked %s: the page fails to scroll to the new words, and the write still counts as written, once", async (entrance) => {
+    const scroll = vi.fn(() => { throw new Error("cannot scroll"); });
+    Object.assign(Element.prototype, { scrollIntoView: scroll });
+    const reported: unknown[] = [];
+    const report = (event: ErrorEvent) => { reported.push(event.error); };
+    window.addEventListener("error", report);
+    onTestFinished(() => { Reflect.deleteProperty(Element.prototype, "scrollIntoView"); window.removeEventListener("error", report); });
+    const { editor } = await openScript();
+    const write = await openEntrance(entrance);
+    expect(await write("end", "new")).toBe("applied");
+    // It did try, and failed out loud, after the answer had left.
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+    expect(reported).toEqual([new Error("cannot scroll")]);
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(`${original}\n\nnew`);
+    expect(stored()).toEqual(script(`${original}\n\nnew`));
+  });
+
+  it("a cursor belongs to the script it was placed in, not to the next one opened", async () => {
+    const { editor, host } = await openScript();
+    clickInto(editor, 3);
+    const first = useWorkbenchStore.getState().workbenchDocuments[0];
+    const second = { ...first, id: "second", contentJson: script("other1\n\nother2") };
+    const show = (id: string) => act(async () => { useWorkbenchStore.setState({ workbenchDocuments: [first, second], activeDocumentId: id }); });
+    expect(getDocumentSessionPort().readState().anchor.kind).toBe("cursor");
+    await show(second.id);
+    expect(host.querySelector<TiptapEditorHTMLElement>(".tiptap")!.editor!.getText({ blockSeparator: "\n\n" })).toBe("other1\n\nother2");
+    expect(getDocumentSessionPort().readState().anchor.kind).toBe("whole-document");
+    await show(first.id);
+    expect(getDocumentSessionPort().readState().anchor.kind).toBe("whole-document");
+  });
+
+  // The editor behind another page still reports the last cursor and selection; the creator cannot see either.
+  it.each([
+    ["the cursor", "insert", "para1\n\npara2\n\nnew\n\npara3"],
+    ["the selection", "replace_selection", "para1\n\nnew\n\npara3"],
+  ])("an outside Agent asks for %s while the creator is on the canvas: nothing changes; back on the script page it works", async (_label, operation, expected) => {
+    const { editor, host } = await selectMiddleParagraph();
+    if (operation === "insert") clickInto(editor, editor.state.selection.to);
+    const { write, saved } = await connectOutside();
+    const before = useWorkbenchStore.getState().workbenchDocuments;
+    goTo(host, "generation");
+    expect(await write(operation)).toMatchObject({ code: "document_position_unavailable" });
+    expect(useWorkbenchStore.getState().workbenchDocuments).toBe(before);
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+    expect(saved).not.toHaveBeenCalled();
+
+    goTo(host, "creation");
+    expect(await write(operation)).toMatchObject({ applied: true });
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(expected);
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it("an outside Agent can still add at the end while the creator is on the canvas", async () => {
+    const { editor, host } = await selectMiddleParagraph();
+    const { write } = await connectOutside();
+    goTo(host, "generation");
+    expect(await write("append")).toMatchObject({ applied: true });
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(`${original}\n\nnew`);
+  });
+});
+
+// | is the cursor, « » the selection. What is left of a split block keeps its own kind; plain words stay in their paragraph.
+const SCENE = "## Scene two\n\nShe said **stay**.\n\n- wind\n- neon\n\n| Shot | Size |\n| --- | --- |\n| 2 | close |";
+describe.each(entrances)("what a write asked %s leaves on the page", (entrance) => {
+  it.each([
+    ["a phrase inside a sentence", "# One\n\naa|bb\n\nend", "X", "# One\n\naaXbb\n\nend"],
+    ["a paragraph after a finished one", "aa|\n\nend", "X", "aa\n\nX\n\nend"],
+    ["a scene inside a sentence", "aa|bb\n\nend", SCENE, `aa\n\n${SCENE}\n\nbb\n\nend`],
+    ["a paragraph before one", "|aa", "X", "X\n\naa"],
+    ["a paragraph before a heading", "aa\n\n# |One\n\nbb", "X", "aa\n\nX\n\n# One\n\nbb"],
+    ["a scene before a heading", "# |One\n\naa", SCENE, `${SCENE}\n\n# One\n\naa`],
+    ["a word for another", "# One\n\naa«bb»cc", "X", "# One\n\naaXcc"],
+    ["the words of a heading", "# «One»\n\naa", "X", "# X\n\naa"],
+    ["a word for a scene", "aa«bb»cc", SCENE, `aa\n\n${SCENE}\n\ncc`],
+    ["half a heading and half a paragraph for a scene", "# On«e\n\naa»bb\n\nend", SCENE, `# On\n\n${SCENE}\n\nbb\n\nend`],
+    ["half a heading and half a paragraph for a sentence", "# On«e\n\naa»bb\n\nend", "X", "# On\n\nXbb\n\nend"],
+    ["a heading and half a paragraph for a scene", "# «One\n\naa»bb", SCENE, `${SCENE}\n\nbb`],
+    ["a heading and its paragraph for a scene", "# «One\n\naa»\n\nend", SCENE, `${SCENE}\n\nend`],
+    ["a heading and its paragraph for a paragraph", "# «One\n\naa»\n\nend", "X", "X\n\nend"],
+    ["two half paragraphs for a sentence", "aa«bb\n\ncc»dd", "X", "aaXdd"],
+    ["two half paragraphs for two", "aa«bb\n\ncc»dd", "X\n\nY", "aaX\n\nYdd"],
+  ])("%s, and one undo brings the script back", async (_label, marked, content, expected) => {
+    const { editor } = await openScript(marked.replace(/[|«»]/g, ""));
+    const at: Record<string, number> = {};
+    editor.schema.nodeFromJSON(script(marked)).descendants((node, pos) => {
+      for (const [index, char] of [...(node.text ?? "")].entries()) if ("|«»".includes(char)) at[char] = pos + index;
+    });
+    const before = editor.getJSON();
+    if (at["|"]) clickInto(editor, at["|"]);
+    else clickInto(editor, at["«"], at["»"] - 1);
+    const write = await openEntrance(entrance);
+    expect(await write(at["|"] ? "cursor" : "selection", content)).toBe("applied");
+    expect(editor.getJSON()).toEqual(editor.schema.nodeFromJSON(script(expected)).toJSON());
+    act(() => { editor.commands.undo(); });
+    expect(editor.getJSON()).toEqual(before);
+  });
+});
+
+it("replacing the whole script does not turn a paragraph into the old heading", async () => {
+  const { editor } = await openScript("# One");
+  expect(await (await connectOutside()).write("replace", "X")).toMatchObject({ applied: true });
+  expect(editor.getJSON()).toEqual(script("X"));
 });

@@ -9,7 +9,9 @@ import {
 import { resolveModelHandle } from '../shared/agentCapabilities/modelHandle.js';
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry.js';
 import { laneExecutionFields, laneToolModelDescription, type LaneToolSpec } from '../shared/agentLane/laneToolContract.js';
-import type { LaneNativeTool } from './laneTools.mjs';
+import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import { redactKernel } from '../shared/redaction/redactKernel.js';
+import { rememberToolFailure, type LaneNativeTool } from './laneTools.mjs';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
 
 /** 注册表里那份声明（`modelCatalogReadSpec`，按契约与分组认，不手写名字）。找不到或不唯一当场抛。 */
@@ -48,7 +50,7 @@ export function createLaneModelRead(
   resolve: () => readonly AgentModelEntry[],
   availabilityOf: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined,
 ) {
-  return { ...laneModelReadDefinition, execute: async (_id, raw) => {
+  return { ...laneModelReadDefinition, execute: async (toolCallId, raw) => {
     const kind = typeof raw === 'object' && raw !== null && 'kind' in raw && typeof raw.kind === 'string'
       ? raw.kind
       : undefined;
@@ -58,33 +60,48 @@ export function createLaneModelRead(
     const args = { ...(kind === undefined ? {} : { kind }), ...(model === undefined ? {} : { model }) };
     const all = resolve();
     if (args.model !== undefined) {
-      // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `draft_shots` 同一张表、同一个查法。
+      // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `写镜头工具` 同一张表、同一个查法。
       const found = resolveModelHandle(all, args.model);
-      const detail = found.ok ? modelSpecDetail(found.row, availabilityOf(found.row)) : null;
-      if (detail?.variants) detail.variants = detail.variants.map(({ modelKey: _modelKey, ...variant }) => variant);
-      const payload = found.ok
-        ? { model: detail,
-          ...(found.via === 'handle' && found.handle === args.model ? {} : { resolvedFrom: args.model }) }
-        : found.reason === 'ambiguous'
-          // 只写了模型 id、而它有好几家：**不许替调用方挑**，列出那几个完整名字。
-          ? {
-              model: null,
-              errorCode: 'ambiguous_model_vendor',
-              error: `Ambiguous model: ${args.model} is carried by ${found.handles.length} providers`,
-              candidates: found.handles,
-              recoveryActions: [`Retry with one of: ${found.handles.join(', ')} — the same model id under two providers is two different models.`],
-            }
-          : {
-              model: null,
-              errorCode: 'unknown_model_identity',
-              error: `Unknown model: ${args.model}`,
-              // 拒绝自带出路：最像的几个完整名字；一个都不像就指向薄名单。
-              candidates: found.nearest,
-              recoveryActions: [found.nearest.length
-                ? `Retry with one of: ${found.nearest.join(', ')}.`
-                : 'Call list_models for the thin list, then copy one full name exactly.'],
-            };
-      return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
+      if (found.ok) {
+        const detail = modelSpecDetail(found.row, availabilityOf(found.row));
+        if (detail?.variants) detail.variants = detail.variants.map(({ modelKey: _modelKey, ...variant }) => variant);
+        const payload = {
+          model: detail,
+          ...(found.via === 'handle' && found.handle === args.model ? {} : { resolvedFrom: args.model }),
+        };
+        return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
+      }
+      const safeModel = hasCredentialBearingDiagnostic(args.model) ? '<redacted>' : redactKernel(args.model);
+      const payload = found.reason === 'ambiguous'
+        // 只写了模型 id、而它有好几家：**不许替调用方挑**，列出那几个完整名字。
+        ? {
+            model: null,
+            errorCode: 'ambiguous_model_vendor',
+            error: `Ambiguous model: ${safeModel} is carried by ${found.handles.length} providers`,
+            candidates: found.handles,
+            recoveryActions: [`Retry with one of: ${found.handles.join(', ')} — the same model id under two providers is two different models.`],
+          }
+        : {
+            model: null,
+            errorCode: 'unknown_model_identity',
+            error: `Unknown model: ${safeModel}`,
+            // 拒绝自带出路：最像的几个完整名字；一个都不像就指向薄名单。
+            candidates: found.nearest,
+            recoveryActions: [found.nearest.length
+              ? `Retry with one of: ${found.nearest.join(', ')}.`
+              : 'Call list_models for the thin list, then copy one full name exactly.'],
+          };
+      rememberToolFailure(toolCallId, {
+        code: payload.errorCode,
+        message: payload.error,
+        nextAction: payload.recoveryActions[0]!,
+        ...(payload.candidates.length > 0 ? { allowed: payload.candidates } : {}),
+      });
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+        details: payload,
+        isError: true,
+      };
     }
     const rows = all
       .filter(entry => args.kind === undefined || entry.kind === args.kind)

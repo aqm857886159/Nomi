@@ -5,7 +5,6 @@
 import { alternativesPages } from './alternatives-page.mjs'
 import { calculatorPages } from './calculator-page.mjs'
 import { changelogPages } from './changelog-page.mjs'
-import { locales } from './content.mjs'
 import { docsPages } from './docs-site.mjs'
 import { faqPages } from './faq-page.mjs'
 import { featurePages } from './features.mjs'
@@ -15,7 +14,8 @@ import { skillPages } from './library/skills-pages.mjs'
 import { alternateLinks } from './metadata.mjs'
 import { contentHash, nextPageDates } from './page-dates.mjs'
 import { pricingPages } from './pricing-page.mjs'
-import { routeFromOutputPath } from './routes.mjs'
+import { watchPages } from './watch-pages.mjs'
+import { baseRoute, localizedRoutes, outputPathFromRoute, routeFromOutputPath } from './routes.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 
 /**
@@ -34,44 +34,44 @@ export function sitePages(siteData) {
     ...faqPages(),
     ...alternativesPages(siteData),
     ...featurePages(),
+    ...watchPages(),
     ...modelPages(siteData),
     ...promptPages(siteData),
     ...skillPages(siteData),
     // 教程站（Astro Starlight）：内容由 build-marketing-docs.mjs 落盘，这里只把它们并进清单（见 docs-site.mjs）。
     ...docsPages(),
-  ]
+  ].map((page) => {
+    const { ja } = localizedRoutes(routeFromOutputPath(page.output['zh-CN']))
+    if (!ja || page.prebuilt) return page
+    return { ...page, output: { ...page.output, ja: outputPathFromRoute(ja) } }
+  })
 }
 
 /**
  * 每个 {page, locale} 渲染一次：写 HTML 文件、算 sitemap 哈希，两边都从这一份结果出。
- * `alternates` 是这一页各语言版本的地址（`{ 'zh-CN': '/models', en: '/en/models' }`），从两种语言的落盘路径推出。
+ * `alternates` 是这一页各语言版本的地址（`{ 'zh-CN': '/models', en: '/en/models' }`），从各语言的落盘路径推出。
  */
-export function renderSiteOutputs(siteData, runtimeFacts, localeList = locales) {
+export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
   const pages = sitePages(siteData)
   // 路由表：全部页面的干净地址。依赖「某页是否存在」的内容（比如对比页的「在线试玩」只在 /try 上线后才出现）读它，不手写开关。
-  const routes = new Set(pages.flatMap(({ output }) => localeList.map((locale) => routeFromOutputPath(output[locale]))))
+  const routes = new Set(pages.flatMap(({ output }) => Object.values(output).map(routeFromOutputPath)))
   return pages.flatMap(({ render, output, prebuilt = false }) => {
-    const alternates = Object.fromEntries(localeList.map((locale) => {
+    const languages = localeList ?? Object.keys(output)
+    const alternates = Object.fromEntries(languages.map((locale) => {
       if (!output[locale]) throw new Error(`No output path for locale: ${locale}`)
       return [locale, routeFromOutputPath(output[locale])]
     }))
-    return localeList.map((locale) => ({ relativePath: output[locale], route: alternates[locale], locale, alternates, prebuilt, contents: render(locale, runtimeFacts, { routes }) }))
+    return languages.map((locale) => ({ relativePath: output[locale], route: alternates[locale], locale, alternates, prebuilt, contents: render(locale, runtimeFacts, { routes }) }))
   })
 }
 
-const HOME_ROUTES = new Set(['/', '/en/'])
-const SECOND_TIER_ROUTES = new Set([
-  '/quickstart', '/en/quickstart',
-  '/pricing', '/en/pricing',
-  '/tools/ai-video-cost-calculator', '/en/tools/ai-video-cost-calculator',
-  '/changelog', '/en/changelog',
-  '/faq', '/en/faq',
-])
-const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/en/docs', '/features', '/en/features', '/models', '/en/models', '/models/compare', '/en/models/compare', '/prompts', '/en/prompts', '/skills', '/en/skills'])
+const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/tools/ai-video-cost-calculator', '/changelog', '/faq'])
+const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/features', '/models', '/models/compare', '/prompts', '/skills'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */
-export function classifyRoute(route) {
-  if (HOME_ROUTES.has(route)) return { changefreq: 'weekly', priority: '1.0' }
+export function classifyRoute(path) {
+  const route = baseRoute(path)
+  if (route === '/') return { changefreq: 'weekly', priority: '1.0' }
   if (SECOND_TIER_ROUTES.has(route)) return { changefreq: 'weekly', priority: '0.9' }
   if (LIBRARY_INDEX_ROUTES.has(route)) return { changefreq: 'weekly', priority: '0.8' }
   return { changefreq: 'monthly', priority: '0.6' }

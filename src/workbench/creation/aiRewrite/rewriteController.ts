@@ -1,4 +1,7 @@
 import type { EditorState, Transaction } from '@tiptap/pm/state'
+import type { PromptIntent } from '../../assets/promptRewrite'
+import { promptTextBetween, translateRange } from '../../assets/promptTranslateDoc'
+import { rangeText, trimmedRange } from '../../common/richTextContent'
 import { runRewriteModel } from './rewriteModel'
 import {
   acceptRewrite,
@@ -7,8 +10,7 @@ import {
   getRewriteSession,
   openRewriteTransaction,
   patchRewriteTransaction,
-  rangeText,
-  trimmedRange,
+  rewriteSourceMatches,
   type RewriteRequirement,
   type RewriteSession,
 } from './rewriteSession'
@@ -23,7 +25,7 @@ export type RewriteHost = {
 
 export type RewriteController = {
   /** 用当前选区开一次 AI 编辑。没有可改的字返回 false。 */
-  open(): boolean
+  open(promptIntent?: PromptIntent): boolean
   /** 提交一条要求（点常用改法 / 回车）。 */
   submit(requirement: RewriteRequirement): void
   /** ↻：用会话里记着的原要求、同一段原文再来一次。 */
@@ -52,7 +54,7 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
     if (!inflight) return
     const current = session()
     // 会话没了 / 换了一个：这次调用的结果无处可去，直接让它停（不再花时间、不再占网络）。
-    if (!current || current.id !== inflight.id) {
+    if (!current || current.id !== inflight.id || current.status !== 'running') {
       inflight.abort.abort()
       inflight = null
     }
@@ -75,38 +77,43 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
   const run = (requirement: RewriteRequirement): void => {
     const current = session()
     if (!current || current.status === 'running') return
+    if (!requirement.instruction.trim() && (!current.promptIntent || !current.original.trim())) return
+    if (!rewriteSourceMatches(host.state, current)) return
     const id = current.id
     const abort = new AbortController()
     inflight = { id, abort }
-    host.dispatch(patchRewriteTransaction(host.state, id, { status: 'running', requirement, result: null, failure: null, failureRaw: null }))
+    host.dispatch(patchRewriteTransaction(host.state, id, { status: 'running', requirement, result: null, failure: null, failureRaw: null, failureCode: undefined }))
     // 注意：永远用会话里记着的 original（打开那一刻的原文），不用上一版结果。
-    void runRewriteModel({ original: current.original, requirement, signal: abort.signal }).then((outcome) => {
+    void runRewriteModel({ original: current.original, promptIntent: current.promptIntent, requirement, signal: abort.signal }).then((outcome) => {
       if (inflight?.id === id && inflight.abort === abort) inflight = null
       if (abort.signal.aborted || (!outcome.ok && outcome.aborted)) return
       const live = session()
       // 回来时会话已经不是它了、或原文已被改过：结果无处可写，丢掉。
       if (!live || live.id !== id || live.status !== 'running') return
-      if (rangeText(host.state.doc, live.from, live.to) !== live.original) return
+      if (!rewriteSourceMatches(host.state, live)) return
       host.dispatch(
         outcome.ok
           ? patchRewriteTransaction(host.state, id, { status: 'result', result: outcome.text, failure: null, failureRaw: null })
-          : patchRewriteTransaction(host.state, id, { status: 'failed', result: null, failure: outcome.reason, failureRaw: outcome.raw ?? null }),
+          : patchRewriteTransaction(host.state, id, { status: 'failed', result: null, failure: outcome.reason, failureRaw: outcome.raw ?? null, failureCode: outcome.code }),
       )
+      if (outcome.ok && live.promptIntent === 'translate') acceptRewrite(host)
     })
   }
 
   return {
-    open() {
-      const { from, to, empty } = host.state.selection
-      if (empty || from === to) return false
-      const range = trimmedRange(host.state.doc, from, to)
+    open(promptIntent) {
+      const { doc, selection } = host.state
+      const range = promptIntent === 'translate' ? translateRange(host.state)
+        : promptIntent ? { from: 1, to: doc.content.size - 1 }
+        : trimmedRange(doc, selection.from, selection.to)
       if (!range) return false
       host.dispatch(openRewriteTransaction(host.state, {
         id: nextSessionId++,
         documentId: getRewriteDocumentId(host.state),
         from: range.from,
         to: range.to,
-        original: range.text,
+        promptIntent,
+        original: promptIntent ? promptTextBetween(doc, range.from, range.to) : rangeText(doc, range.from, range.to),
         status: 'menu',
         requirement: null,
         result: null,
@@ -116,7 +123,6 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
       return true
     },
     submit(requirement) {
-      if (!requirement.instruction.trim()) return
       run(requirement)
     },
     retry() {

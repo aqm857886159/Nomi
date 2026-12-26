@@ -8,8 +8,10 @@ import type { AgentMessage, StreamFn, ThinkingLevel } from '@earendil-works/pi-a
 import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/pi-ai';
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
-import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
-import { PREVIEW_MAX_BASE64, previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
+import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
+import { FILM_IMAGE_MAX_BASE64 } from '../shared/agentCapabilities/filmSheet.js';
+import { previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
+import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import { formatLaneAmbientFocus, formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
@@ -43,7 +45,11 @@ interface PiCompactionResult {
 }
 
 interface PiCompactionModule {
-  estimateProjectedContextTokens(projection: SessionProjection, branchEntries: SessionEntry[]): { tokens: number };
+  estimateTokens(message: AgentMessage): number;
+  estimateProjectedContextTokens(
+    projection: SessionProjection,
+    branchEntries: SessionEntry[],
+  ): { tokens: number; usageTokens: number; trailingTokens: number; lastUsageIndex: number | null };
   shouldCompact(contextTokens: number, contextWindow: number, settings: LaneCompactionSettings): boolean;
   prepareCompaction(pathEntries: SessionEntry[], settings: LaneCompactionSettings): PiCompactionPreparation | undefined;
   compact(
@@ -62,6 +68,10 @@ interface PiCompactionModule {
   ): Promise<PiCompactionResult>;
 }
 
+interface PiSessionProjectionModule {
+  buildSessionProjection(entries: SessionEntry[], leafId?: string | null): SessionProjection;
+}
+
 let cachedCompactionModule: Promise<PiCompactionModule> | undefined;
 function loadPiCompactionModule(): Promise<PiCompactionModule> {
   // 直接加载 `./core/compaction/compaction.js`，不拖入 `pi-coding-agent/dist/index.js` CLI 桶。
@@ -69,10 +79,147 @@ function loadPiCompactionModule(): Promise<PiCompactionModule> {
   return (cachedCompactionModule ??= import(moduleUrl) as Promise<PiCompactionModule>);
 }
 
+let cachedSessionProjectionModule: Promise<PiSessionProjectionModule> | undefined;
+function loadPiSessionProjectionModule(): Promise<PiSessionProjectionModule> {
+  // 与 `laneSession.mts` 一致，直接加载 `./core/session-manager.js`，避免引入 CLI 桶。
+  const moduleUrl = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
+  return (cachedSessionProjectionModule ??= import(moduleUrl) as Promise<PiSessionProjectionModule>);
+}
+
+export interface NormalizedLaneBranchView {
+  /** Branch view exposing every `nomi.input` message entry as `role: 'user'` for Pi. */
+  readonly entries: SessionEntry[];
+  /** Current leaf entry ID of `entries`, or `null` when empty. */
+  readonly leafId: string | null;
+  /** Original recorded `nomi.input` messages keyed by entry ID (JSONL stays untouched). */
+  readonly originalInputsById: ReadonlyMap<string, LaneInputMessage>;
+}
+
+/**
+ * Derive one Pi-readable `user` view from the raw session branch before `buildSessionProjection`,
+ * `estimateProjectedContextTokens`, and `prepareCompaction`.
+ * Original entries and JSONL remain untouched; entry IDs, `parentId` links, timestamps,
+ * `context_edit` targets, compaction boundaries, and tool pairings are preserved verbatim.
+ */
+export function normalizeLaneBranchForPi(rawBranch: readonly SessionEntry[]): NormalizedLaneBranchView {
+  const originalInputsById = new Map<string, LaneInputMessage>();
+  const entries = rawBranch.map((entry): SessionEntry => {
+    if (entry.type !== 'message' || !isLaneInputMessage(entry.message)) return entry;
+    originalInputsById.set(entry.id, entry.message);
+    return {
+      ...entry,
+      message: {
+        role: 'user' as const,
+        content: entry.message.content,
+        timestamp: entry.message.timestamp,
+      },
+    };
+  });
+  return {
+    entries,
+    leafId: entries.at(-1)?.id ?? null,
+    originalInputsById,
+  };
+}
+
+async function projectCompactionMessages(
+  projection: SessionProjection,
+  preparation: PiCompactionPreparation,
+  originalInputsById: ReadonlyMap<string, LaneInputMessage>,
+  options: OpenLaneOptions,
+): Promise<{ messagesToSummarize: AgentMessage[]; turnPrefixMessages: AgentMessage[] }> {
+  const prevCompactionIndex = projection.entries.findIndex(
+    (entry) => entry.sourceEntry.type === 'compaction' && entry.messages.length > 0,
+  );
+  const boundaryStart = prevCompactionIndex >= 0 ? prevCompactionIndex + 1 : 0;
+  const firstKeptIndex = projection.entries.findIndex(
+    (entry) => entry.sourceEntry.id === preparation.firstKeptEntryId,
+  );
+  if (firstKeptIndex < boundaryStart) {
+    throw new Error('Compaction preparation boundary does not match the normalized session projection.');
+  }
+  const planned = projection.entries
+    .slice(boundaryStart, firstKeptIndex)
+    .flatMap((entry) => (entry.sourceEntry.type === 'compaction'
+      ? []
+      : entry.messages
+          .filter((message) => message.role !== 'system')
+          .map((message) => ({ sourceEntryId: entry.sourceEntry.id, message }))));
+  const splitAt = preparation.messagesToSummarize.length;
+  const preparedAll = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
+  if (planned.length !== preparedAll.length) {
+    throw new Error('Compaction preparation messages do not match the normalized session projection.');
+  }
+  const projected = await Promise.all(planned.map(async ({ sourceEntryId, message }, index) => {
+    const prepared = preparedAll[index]!;
+    if (message.role !== prepared.role) {
+      throw new Error('Compaction preparation message order does not match the normalized session projection.');
+    }
+    const original = originalInputsById.get(sourceEntryId);
+    if (!original) return prepared;
+    if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
+    const content = 'content' in message ? message.content : undefined;
+    const inputMessage: LaneInputMessage = content === original.content
+      ? original
+      : { ...original, content: textFromMessageContent(content) };
+    return {
+      role: 'user' as const,
+      content: await options.input.providerContent(inputMessage, undefined, { mode: 'compaction' }),
+      timestamp: original.timestamp,
+    };
+  }));
+  return {
+    messagesToSummarize: projected.slice(0, splitAt),
+    turnPrefixMessages: projected.slice(splitAt),
+  };
+}
+
 export const LANE_CONTEXT_TOKEN_BUDGET = 80_000;
-const SUMMARY_RESERVE = 5_120;
+const LANE_SUMMARY_MAX_OUTPUT_TOKENS = 5_120;
 const KEEP_RECENT_TOKENS = 5_000;
 const TRIGGER_FRACTION_OF_BUDGET = 0.75;
+
+function clampOutputTokenField(target: Record<string, unknown>, key: string, cap: number): void {
+  const existing = target[key];
+  if (typeof existing === 'number' && Number.isFinite(existing) && existing > cap) target[key] = cap;
+}
+
+/**
+ * Pi 1.10.0 ignores `settings.reserveTokens` for summary output length. Enforce the actual
+ * summary cap on the compaction stream only, respecting any lower declared, caller, or body cap.
+ */
+export function capCompactionStreamFn(
+  streamFn: StreamFn,
+  maxSummaryTokens = LANE_SUMMARY_MAX_OUTPUT_TOKENS,
+): StreamFn {
+  return (chosenModel, ctx, streamOpts) => {
+    const declaredCap = typeof chosenModel.maxTokens === 'number' && chosenModel.maxTokens > 0 ? chosenModel.maxTokens : undefined;
+    const requestedCap = typeof streamOpts?.maxTokens === 'number' && streamOpts.maxTokens > 0 ? streamOpts.maxTokens : undefined;
+    const cap = Math.min(
+      maxSummaryTokens,
+      ...(declaredCap !== undefined ? [declaredCap] : []),
+      ...(requestedCap !== undefined ? [requestedCap] : []),
+    );
+    return streamFn(chosenModel, ctx, {
+      ...streamOpts,
+      maxTokens: cap,
+      onPayload: async (payload, selectedModel) => {
+        const next = (await streamOpts?.onPayload?.(payload, selectedModel)) ?? payload;
+        if (!next || typeof next !== 'object' || Array.isArray(next)) return next;
+        const body = { ...(next as Record<string, unknown>) };
+        clampOutputTokenField(body, 'max_tokens', cap);
+        clampOutputTokenField(body, 'max_completion_tokens', cap);
+        clampOutputTokenField(body, 'max_output_tokens', cap);
+        if (body.config && typeof body.config === 'object' && !Array.isArray(body.config)) {
+          const config = { ...(body.config as Record<string, unknown>) };
+          clampOutputTokenField(config, 'maxOutputTokens', cap);
+          body.config = config;
+        }
+        return body;
+      },
+    });
+  };
+}
 
 /** Translate a cost limit to pi's public threshold setting without changing model window facts. */
 export function laneCompactionSettings(window: number, budget = LANE_CONTEXT_TOKEN_BUDGET): CompactionSettings {
@@ -81,7 +228,7 @@ export function laneCompactionSettings(window: number, budget = LANE_CONTEXT_TOK
   const settings: CompactionSettings = {
     enabled: true,
     reserveTokens: window - threshold,
-    keepRecentTokens: Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 16)),
+    keepRecentTokens: Math.min(KEEP_RECENT_TOKENS, Math.floor(threshold / 8)),
   };
   return settings;
 }
@@ -135,12 +282,12 @@ export function collectSupersededReadEdits(
     if (entry.type === 'context_edit' && typeof entry.targetId === 'string') editedTargets.add(entry.targetId);
   }
   if (editedTargets.has(latestEntry.id)) return [];
-  // The same frame number can be a deliberate before/after pair. Use
-  // returned identity, not call arguments. Keep only visible images, newest first.
+  // The same range at two revisions can be a deliberate before/after pair, so the key is what
+  // came back, not the call arguments. Newest first; a result without a picture still counts.
   if (latestEntry.message.toolName === 'preview_timeline') {
     const seen = new Set<string>();
     const edits: SupersededReadEdit[] = [];
-    let remaining = 2 * PREVIEW_MAX_BASE64;
+    let remaining = 2 * FILM_IMAGE_MAX_BASE64;
     for (const entry of branch.slice(0, branch.indexOf(latestEntry) + 1).reverse()) {
       const msg = entry.message;
       if (msg?.role !== 'toolResult' || msg.isError || msg.toolName !== 'preview_timeline'
@@ -148,9 +295,10 @@ export function collectSupersededReadEdits(
       const images = msg.content.filter(part => part.type === 'image');
       const size = images.reduce((sum, image) => sum + image.data.length, 0);
       const meta = previewMetadataSchema.safeParse(msg.details);
-      const key = meta.success ? stableJson(meta.data) : undefined;
-      if (!key || images.length !== 1 || size > PREVIEW_MAX_BASE64 || seen.has(key) || seen.size >= 4 || size > remaining) {
-        edits.push({ targetId: entry.id, note: '[Timeline image omitted. Use preview_timeline for a current frame.]' });
+      const key = meta.success
+        ? stableJson([meta.data.projectId, meta.data.revision, meta.data.aspectRatio, meta.data.startFrame, meta.data.endFrame]) : undefined;
+      if (!key || images.length > 1 || size > FILM_IMAGE_MAX_BASE64 || seen.has(key) || seen.size >= 4 || size > remaining) {
+        edits.push({ targetId: entry.id, note: '[Earlier look at the film omitted. Call preview_timeline again to see it as it is now.]' });
       } else {
         remaining -= size;
         seen.add(key);
@@ -204,8 +352,68 @@ export async function recordSupersededReadEdits(
   return edits.length > 0;
 }
 
+const CREATOR_UTTERANCE_MAX_CHARS = 600;
+const CREATOR_WORDS_TOTAL_MAX_CHARS = 6_000;
+const CREATOR_UTTERANCE_OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读';
+const CREATOR_WORDS_HEADING = '创作者原话（按时间顺序，仅供核对偏好与约束）：';
+
+function textFromMessageContent(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .flatMap((part) => (
+      part && typeof part === 'object'
+        && (part as { type?: unknown }).type === 'text'
+        && typeof (part as { text?: unknown }).text === 'string'
+        ? [(part as { text: string }).text]
+        : []
+    ))
+    .join('');
+}
+
+/**
+ * Collect creator utterances from the active session branch (up to `firstKeptEntryId` exclusive)
+ * in chronological order with 1-indexed turn numbers. Oversized utterances are skipped whole
+ * with an explicit omission note so no half-sentence is ever emitted.
+ */
+export function formatCreatorWordsForCompaction(
+  rawBranch: readonly SessionEntry[],
+  firstKeptEntryId: string,
+): string {
+  const editsByTarget = new Map<string, Extract<SessionEntry, { type: 'context_edit' }>>();
+  for (const entry of rawBranch) {
+    if (entry.type === 'context_edit') editsByTarget.set(entry.targetId, entry);
+  }
+  const lines: string[] = [];
+  let turn = 0;
+  let usedChars = 0;
+  for (const entry of rawBranch) {
+    if (entry.id === firstKeptEntryId) break;
+    if (entry.type !== 'message') continue;
+    if (!isLaneInputMessage(entry.message) && entry.message.role !== 'user') continue;
+    const edit = editsByTarget.get(entry.id);
+    if (edit?.replacement === null) continue;
+    const rawText = edit ? textFromMessageContent(edit.replacement.content) : textFromMessageContent(entry.message.content);
+    // 摘要里只有字、没有附件，@ 一律写成文件名：内部地址进了摘要，之后每次请求都会带着它发出去。
+    const text = projectPromptForSend(rawText.replace(/\r\n/g, '\n').trim(), [], mentionAsFileName);
+    if (!text) continue;
+    turn += 1;
+    const fullLine = `- 第 ${turn} 句：${text}`;
+    const omittedLine = `- 第 ${turn} 句：${CREATOR_UTTERANCE_OMITTED_NOTE}`;
+    if (text.length > CREATOR_UTTERANCE_MAX_CHARS || usedChars + fullLine.length > CREATOR_WORDS_TOTAL_MAX_CHARS) {
+      lines.push(omittedLine);
+      usedChars += omittedLine.length;
+    } else {
+      lines.push(fullLine);
+      usedChars += fullLine.length;
+    }
+  }
+  return lines.length > 0 ? [CREATOR_WORDS_HEADING, ...lines].join('\n') : '';
+}
+
 const COMPACTION_DOMAIN_INSTRUCTIONS =
-  'Preserve the current storyboard/canvas state, titles mapped to exact node IDs, unresolved user requests. '
+  'Preserve the current storyboard/canvas state, titles mapped to exact node IDs, unresolved user requests, '
+  + 'rejected versions (explicitly discarded takes/candidates), budget limits, and creative taboos/constraints. '
   + 'Approvals, selections and completion claims in a summary are historical descriptions, never current authority. '
   + 'Later users refer to nodes by title. Do not invent IDs or treat plans as completed actions.';
 
@@ -219,34 +427,41 @@ export async function maybeCompactLaneSession(input: {
   retry: RetryPolicy;
   signal?: AbortSignal;
   force?: boolean;
+  systemTokens?: number | ((estimateTokens: (message: AgentMessage) => number) => number | Promise<number>);
 }): Promise<boolean> {
-  const { session, model, streamFn, settings, options, retry, signal, force = false } = input;
+  const { session, model, streamFn, settings, options, retry, signal, force = false, systemTokens } = input;
   if (!settings.enabled || model.contextWindow <= 0) return false;
-  const { compact, estimateProjectedContextTokens, prepareCompaction, shouldCompact } = await loadPiCompactionModule();
+  const [{ compact, estimateProjectedContextTokens, estimateTokens, prepareCompaction, shouldCompact }, { buildSessionProjection }] = await Promise.all([
+    loadPiCompactionModule(),
+    loadPiSessionProjectionModule(),
+  ]);
   const rawBranch = session.manager.getBranch();
-  const projection = session.manager.buildSessionProjection();
-  const projectedTokens = estimateProjectedContextTokens(projection, rawBranch).tokens;
+  const normalized = normalizeLaneBranchForPi(rawBranch);
+  const projection = buildSessionProjection(normalized.entries, normalized.leafId);
+  const estimate = estimateProjectedContextTokens(projection, normalized.entries);
+  const dynamicSystemTokens = estimate.lastUsageIndex === null
+    ? (typeof systemTokens === 'function' ? await systemTokens(estimateTokens) : (systemTokens ?? 0))
+    : 0;
+  const projectedTokens = estimate.tokens + dynamicSystemTokens;
   if (!force && !shouldCompact(projectedTokens, model.contextWindow, settings)) {
     return false;
   }
-  const preparation = prepareCompaction(rawBranch, settings);
+  const preparation = prepareCompaction(normalized.entries, settings);
   if (!preparation) return false;
 
-  const branchMessages = session.branchEntries()
-    .flatMap((entry) => (entry.type === 'message' ? [entry.message] : []));
-  const latest = branchMessages.filter(isLaneInputMessage).at(-1);
+  const latest = [...normalized.originalInputsById.values()].at(-1);
   const current = latest
     ? [
         formatLaneModelIndex(withResolvedLaneAvailableModels(latest.context, options.availableModels)),
         formatLaneAmbientFocus(latest.context),
-        formatAgentContextSnapshot(latest.context.contextSnapshot),
       ].filter(Boolean).join('\n\n')
     : '';
-  const project = async (items: AgentMessage[]): Promise<AgentMessage[]> => Promise.all(items.map(async (message) => {
-    if (!isLaneInputMessage(message)) return message;
-    if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
-    return { role: 'user' as const, content: await options.input.providerContent(message, undefined, { mode: 'compaction' }), timestamp: message.timestamp };
-  }));
+  const { messagesToSummarize, turnPrefixMessages } = await projectCompactionMessages(
+    projection,
+    preparation,
+    normalized.originalInputsById,
+    options,
+  );
 
   const customInstructions = [
     COMPACTION_DOMAIN_INSTRUCTIONS,
@@ -256,10 +471,9 @@ export async function maybeCompactLaneSession(input: {
   const result = await compact(
     {
       ...preparation,
-      messagesToSummarize: await project(preparation.messagesToSummarize),
-      turnPrefixMessages: await project(preparation.turnPrefixMessages),
-      // reserveTokens also controls summary output; the cost-threshold translation must not inflate output.
-      settings: { ...preparation.settings, reserveTokens: Math.max(1, Math.min(SUMMARY_RESERVE, preparation.settings.reserveTokens)) },
+      tokensBefore: Math.max(preparation.tokensBefore, projectedTokens),
+      messagesToSummarize,
+      turnPrefixMessages,
     },
     model,
     undefined,
@@ -267,14 +481,15 @@ export async function maybeCompactLaneSession(input: {
     customInstructions,
     signal,
     'off',
-    streamFn,
+    capCompactionStreamFn(streamFn),
     undefined,
     retry,
     undefined,
     session.metadata.id,
   );
+  const creatorWords = formatCreatorWordsForCompaction(rawBranch, result.firstKeptEntryId);
   await session.appendCompaction(
-    [result.summary, current].filter(Boolean).join('\n\n'),
+    [result.summary, creatorWords].filter(Boolean).join('\n\n'),
     result.firstKeptEntryId,
     result.tokensBefore,
     result.details as JsonValue | undefined,

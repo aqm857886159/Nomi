@@ -95,7 +95,7 @@ export function describeSurfaceFailure(message: string, transient?: boolean) {
   const defaults = narrateGenerationError(problem.kind)
   const reason = 'key' in problem.reason && !problem.reason.params?.detail ? narrateFailureText(problem.reason) : defaults.reason
   const hintText = problem.detailsHint ?? problem.hint
-  const hint = 'key' in hintText ? narrateFailureText(hintText) : defaults.hint
+  const hint = 'key' in hintText || hintText.ours ? narrateFailureText(hintText) : defaults.hint
   return {
     identity: { class: problem.class, code: problem.code } as NomiProblemIdentity,
     kind: problem.kind,
@@ -104,6 +104,7 @@ export function describeSurfaceFailure(message: string, transient?: boolean) {
     /** 动作表给这一类的主次（与节点卡同一份）；错误条按自己接得上的动作用 pickFailureButtons 退让，不在出口再认一遍。 */
     primary: problem.primary,
     secondary: problem.secondary,
+    unchangedResend: problem.unchangedResend,
     raw: problem.raw || message,
   }
 }

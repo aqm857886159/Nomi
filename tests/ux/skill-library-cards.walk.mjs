@@ -3,7 +3,7 @@ import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { COMPOSER_SKILL, SKILL_POPOVER, clearComposerText } from './agent-runtime-walk-support.mjs'
+import { COMPOSER_SKILL, COMPOSER_INPUT, agentSlashMenu, clearComposerText } from './agent-runtime-walk-support.mjs'
 import { newProjectEntry, openRailDrawer, setAppLanguage } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 const output = walkEvidenceDir()
@@ -11,9 +11,6 @@ const run = await launchNomiApp({ name: 'skill-library-cards', settleMs: 0,
   env: process.env.NOMI_SKILL_UI_DEV_URL ? { NOMI_RENDERER_URL: process.env.NOMI_SKILL_UI_DEV_URL, VITE_DEV_SERVER_URL: process.env.NOMI_SKILL_UI_DEV_URL } : {},
   initialLocalStorage: { 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
 })
-async function expandGroups(host) {
-  while (await host.locator('details:not([open]) > summary').count()) await host.locator('details:not([open]) > summary').first().click()
-}
 // 技能库 / 提示词库 2026-10-24 改版：技能库只列技能（类型筛选删了，Q1），首页每组露一行——用搜索找到要的那张；
 // 效果住在提示词库，「用到节点」删了（Q4），效果经提示词库「放上画布」新建节点。
 const page = run.win
@@ -24,7 +21,7 @@ try {
   await newProjectEntry(page).click()
   const skillButton = page.locator(COMPOSER_SKILL).first()
   await skillButton.click()
-  const picker = page.locator(SKILL_POPOVER).first()
+  const picker = await agentSlashMenu(page)
   await picker.locator('[data-v4-skill-footer="true"]').click()
   const gallery = page.locator('[data-skill-drop-zone]')
   await proveProbe(gallery.locator('[data-skill-card]'), '真实技能卡片已加载')
@@ -50,7 +47,7 @@ try {
     await setAppLanguage(page, locale)
     const text = intake[locale]
     await page.locator(COMPOSER_SKILL).first().click()
-    await page.locator(SKILL_POPOVER).first().locator('[data-v4-skill-footer="true"]').click()
+    await picker.locator('[data-v4-skill-footer="true"]').click()
     const library = page.locator('[data-skill-drop-zone]')
     await proveProbe(library.locator('[data-skill-card]'), '真实技能卡片已加载')
     await library.locator('input[type="search"]').fill(text.search)
@@ -72,24 +69,26 @@ try {
     await page.screenshot({ path: path.join(output, `08-seedance-attached.${locale}.png`) })
   }
   await page.locator(COMPOSER_SKILL).first().click()
-  const selectedPicker = page.locator(SKILL_POPOVER).first()
-  await expandGroups(selectedPicker)
-  const promptProof = await proveProbe(selectedPicker.locator('[data-v4-command^="prompt:"]'), '全部分面显示提示词')
-  const skillProof = await proveProbe(selectedPicker.locator('[data-v4-command^="skill:"]'), '全部分面显示技能')
-  await selectedPicker.getByRole('button', { name: '技能', exact: true }).click()
-  await expectAbsent(selectedPicker.locator('[data-v4-command^="prompt:"]'), { provenBy: promptProof })
-  await selectedPicker.locator('[data-v4-control="skill-search"]').fill('跨镜一致性')
-  await selectedPicker.locator('[data-v4-command="skill:director-consistency"]').hover()
-  await expect(page.locator('[data-skill-hover="skill:director-consistency"]').first()).toBeVisible()
+  const selectedPicker = await agentSlashMenu(page)
+  const input = page.locator(COMPOSER_INPUT + ':focus')
+  const skills = selectedPicker.locator('[data-v4-command^="skill:"]')
+  const promptsInMenu = selectedPicker.locator('[data-v4-command^="prompt:"]')
+  const skillProof = await proveProbe(skills, '技能列表显示技能')
+  await page.keyboard.insertText('人物三视图')
+  await expect(selectedPicker.locator('[data-v4-command="prompt:effect-character-three-view"]')).toBeVisible()
+  const promptProof = await proveProbe(promptsInMenu, '搜索提示词有结果')
+  await expectAbsent(skills, { provenBy: skillProof })
+  await clearComposerText(input)
+  await page.keyboard.insertText('/director-consistency')
+  const row = selectedPicker.locator('[data-v4-command="skill:director-consistency"]')
+  await expect(row).toBeVisible()
+  await expectAbsent(promptsInMenu, { provenBy: promptProof })
+  await row.hover()
+  await expect(row).toHaveAttribute('aria-selected', 'true')
+  await expect(row.locator('img[data-skill-media="image"]')).toBeVisible()
   await page.screenshot({ path: path.join(output, '03-composer-preview.png') })
   await page.keyboard.press('Escape')
-  await page.locator(COMPOSER_SKILL).first().click()
-  await selectedPicker.locator('[data-v4-control="skill-search"]').fill('')
-  await selectedPicker.getByRole('button', { name: '提示词', exact: true }).click()
-  await expectAbsent(selectedPicker.locator('[data-v4-command^="skill:"]'), { provenBy: skillProof })
-  await expandGroups(selectedPicker)
-  await expect(selectedPicker.locator('[data-v4-command="prompt:effect-character-three-view"]')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await clearComposerText(input)
   const prompts = await openRailDrawer(page, 'prompts', '左栏「提示词」')
   await prompts.locator('input[type="search"]').fill('人物三视图')
   await prompts.locator('[data-prompt-card="effect-character-three-view"] button').first().click()
@@ -97,7 +96,9 @@ try {
   // 「已填」不再有自己的标记（生成框只在空节点时出推荐那一行）：新节点带着效果正文、推荐行不出现，就是放上去了。
   const editor = page.locator('.generation-canvas-v2-node__composer [contenteditable="true"]').first()
   await expect(editor, '放上画布后新节点没带上效果正文').not.toHaveText('')
-  await expect(page.locator('[data-node-effect-chips="empty"]'), '有正文时不该出空节点推荐').toHaveCount(0)
+  await expectAbsent(page.locator('[data-node-effect-chips="empty"]'), {
+    provenBy: await proveProbe(editor, '生成框已有正文'), message: '有正文时不该出空节点推荐',
+  })
   await clearComposerText(editor)
   await expect(page.locator('[data-node-effect-chips="empty"] [data-effect-chip]')).toHaveCount(4)
   const chipsProof = await proveProbe(page.locator('[data-effect-chip]'), '空节点四个常用效果')

@@ -132,7 +132,11 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
   },
   document_position_unavailable: {
     zh: '当前文稿没有可用的光标或选区', en: 'No cursor or selection is available for this document',
-    recover: [{ zh: '读取全文用 scope=full。需要选区时请用户在创作页选中文字', en: 'Use scope=full to read the document. For a selection, ask the user to select text in the editor' }],
+    recover: [{ zh: '不需要指定位置的新内容，用 where="end" 加在文末。需要光标或选区时，请用户在创作页点好光标或选中文字。读取全文用 scope=full', en: 'Use where="end" to add new text that needs no exact position. For a cursor or selection, ask the user to place the cursor or select text on the creation page. Use scope=full to read the document' }],
+  },
+  media_not_found: {
+    zh: '素材库里没有这个编号', en: 'The media library has nothing with this id',
+    recover: [{ zh: '画布镜头的编号不用在这里查，放上时间轴时直接写进 sourceId。要找素材就按名字搜', en: 'A canvas shot needs no lookup here: write its id as sourceId when you put it on the timeline. To find media, search by name' }],
   },
   project_identity_unavailable: {
     zh: '无法核实项目身份', en: 'The project identity could not be verified',
@@ -222,15 +226,18 @@ const TOOL_USER_ACTION_HINT: Record<string, { action: string; zh: string; en: st
   lease_revoked: { action: 'reselect_project', zh: '项目连接已撤销，请重新选择当前项目。', en: 'The project connection was revoked; select the current project again.' },
 }
 
+/** 模型名认不出、又没有可选的几个时指的那一步（`nomi_operation_plan` 与方案写入口同一句）。 */
+export const MODEL_NAME_CHECK_HINT = {
+  zh: '用 nomi_read（target=models）核对 model 完整名称',
+  en: 'Check the full model name with nomi_read (target=models)',
+}
+
 export function toolErrorHint(code: string, toolName?: string) {
   if (!isToolHintCode(code)) return undefined
   const hint = TOOL_ERROR_HINT[code]
   // Drafts use the exact name printed in the model list.
   if (code !== 'capability_input_invalid' || toolName !== 'nomi_operation_plan') return hint
-  return { ...hint, recover: [...hint.recover, {
-    zh: '用 nomi_read（target=models）核对 model 完整名称',
-    en: 'Check the full model name with nomi_read (target=models)',
-  }] }
+  return { ...hint, recover: [...hint.recover, MODEL_NAME_CHECK_HINT] }
 }
 
 export function toolUserActionHint(code: string) {
@@ -243,15 +250,15 @@ export function toolUserActionHint(code: string) {
  * 这里给不暗示能取回的那一版：动作按「有没有任务号」选（主动作重试 = 重新生成），说明换成 hintWithoutTask 词条。
  * 不在表里的类照默认。守门：narrateWithoutTask.test 遍历全部类别。
  */
-const WITHOUT_TASK_BY_KIND: Readonly<Partial<Record<GenerationReason, Pick<NomiProblemDetails, 'primary' | 'secondary'> & { hintKey: string }>>> = {
-  'retrieval-incomplete': { primary: 'retry', secondary: null, hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
-  'output-retrieval-failed': { primary: 'retry', secondary: null, hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
+const WITHOUT_TASK_BY_KIND: Readonly<Partial<Record<GenerationReason, Pick<NomiProblemDetails, 'primary' | 'secondary' | 'unchangedResend'> & { hintKey: string }>>> = {
+  'retrieval-incomplete': { primary: 'retry', secondary: null, unchangedResend: 'same-request', hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
+  'output-retrieval-failed': { primary: 'retry', secondary: null, unchangedResend: 'same-request', hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
 }
 
 /** 这一类失败在「没有可以再查的任务」时的说明键与动作；`null` = 照默认。 */
-export function withoutTaskOfKind(kind: GenerationReason): { hintKey: string; primary: GenerationErrorAction; secondary: GenerationErrorAction | null } | null {
+export function withoutTaskOfKind(kind: GenerationReason): (Pick<NomiProblemDetails, 'primary' | 'secondary' | 'unchangedResend'> & { hintKey: string }) | null {
   const entry = WITHOUT_TASK_BY_KIND[kind]
-  return entry ? { hintKey: entry.hintKey, primary: entry.primary, secondary: entry.secondary } : null
+  return entry ?? null
 }
 
 export type FailureRunFacts = Readonly<{ taskId?: string; productionRunId?: string; isProductionRecord: boolean }>
@@ -261,9 +268,9 @@ export type FailureRunFacts = Readonly<{ taskId?: string; productionRunId?: stri
  * 没有可再查的任务（无任务号、也不是制作记录）→ 用无任务那一版；有任务号且不是制作 Run → 把「去任务面板」换成「去重新取回」。
  */
 export function failureActionsFor(
-  decision: Pick<NomiProblemDetails, 'kind' | 'primary' | 'secondary'>,
+  decision: Pick<NomiProblemDetails, 'kind' | 'primary' | 'secondary' | 'unchangedResend'>,
   run?: FailureRunFacts,
-): { primary: GenerationErrorAction; secondary: GenerationErrorAction | null; hintKey: string | null } {
+): Pick<NomiProblemDetails, 'primary' | 'secondary' | 'unchangedResend'> & { hintKey: string | null } {
   const hasTask = Boolean(run?.taskId?.trim())
   const withoutTask = decision.primary !== 'release-regenerate' && !hasTask && !run?.isProductionRecord
     ? withoutTaskOfKind(decision.kind) : null
@@ -272,6 +279,7 @@ export function failureActionsFor(
   return {
     primary: primary === 'view-task' && hasTask && !run?.productionRunId ? 'open-recoverable' : primary,
     secondary,
+    unchangedResend: withoutTask?.unchangedResend ?? decision.unchangedResend,
     hintKey: withoutTask?.hintKey ?? null,
   }
 }
@@ -284,6 +292,20 @@ type FailureButtons = Readonly<{ primary: GenerationErrorAction; secondary: Gene
  */
 export function offersPaidRerun(actions: FailureButtons): boolean {
   return actions.primary === 'retry' || actions.secondary === 'retry'
+}
+
+/** 对话条上表里没有可摆的动作时，还给不给「重试」：要改节点参考才能过的不给（那里没有改参考的去处，原样再按不会成）。 */
+export function allowsFallbackRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
+  return unchangedResend !== 'trimmed-request'
+}
+
+/**
+ * 整组「重试失败的 N 个」和任务中心「全部重试」带不带上。只读表里那一句「原样再发会怎样」，不按按钮名猜：
+ * 发同一份的、还会停在本机的带上（后者一个请求都不发）；会改少了再发的不带——批量一点就少发几张参考还照常收钱，
+ * 创作者事先看不到。那种节点改好参考后在节点上点「生成」，或在「整组生成」的勾选卡里勾上。
+ */
+export function joinsBatchRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
+  return unchangedResend === 'same-request' || unchangedResend === 'stops-here'
 }
 
 /**

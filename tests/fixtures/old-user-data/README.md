@@ -71,7 +71,13 @@
 | `projects/v0.24.0-library` | 0.24.0（清单带 `immutableProjectUuid`、`projectGeneration`） | 在 0.24.0 的导出里跑 `generators/zzProjectLibraryGen.ts.txt` | `userData/`（登记与默认位置设置）+ 三个项目：建在当时默认位置「文稿/Nomi Projects」里的、打开过的别处文件夹、建在应用数据目录下面的（默认位置最终停在那里，那时的版本没有任何拦截）；`manifest.json` 记着各项目的 id、文件夹、角色 |
 | `projects/v0.20.0-library` | 0.20.0（清单没有上面那两个字段） | 同上，在 0.20.0 的导出里跑 | 同上 |
 | `projects/v0.24.1-storyboard` | 0.24.1（源码提交见 manifest.json） | 在 v0.24.1 导出里跑 `generators/zzStoryboardGen.ts.txt`，真实编辑 store → normalizePayload → createProject/saveProject | 两镜、5/8秒、模型供应商、9:16整片与16:9逐镜覆盖、场、参考锚/绑定、首帧开关和草稿；由 `electron/projects/storyboard.oldUser.test.ts` 走真实读取和 hydration，核对不写项目盘 |
+| `projects/v0.25.0-timeline`、`projects/v0.25.1-timeline` | 0.25.0、0.25.1（源码提交见各自的 manifest.json） | 在那一版的导出里跑 `generators/zzTimelineGen.ts.txt`：那一版自己的素材转片段函数 → 真实编辑 store → normalizePayload → createProject/saveProject | 剪过的时间轴：三镜视频、一张压在视频下的图片、一张跨三镜的背景图、一张自己算一镜的图片、一段配乐、一段配音（只有一条声音轨，被旧版自己排到配乐后面）、三句字幕、一个转场，带素材文件；由 `electron/projects/timelineKeepOriginal.test.ts` 走真实打开、改一刀、存盘 |
+| `projects/v0.25.1-multipage` | 0.25.1（源码提交见 manifest.json） | 在 v0.25.1 导出里跑 `generators/zzMultipageGen.ts.txt`：真实 `addCategory` / `addNodes` / `createGroup` / `buildClipFromAssetRef` → `normalizePayload` → `createProject`/`saveProject` | 默认「分镜」3 张视频卡（镜号 1–3）、自建页「第二集」（`cat-6`）2 张视频卡（无镜号）加 1 个包住两卡的组框（`categoryId: 'cat-6'`）、时间轴 2 段视频（`0-60`、`60-120`）；由 `electron/projects/v0251LegacyRoundtrip.oldUser.test.ts` 走打开 → 保存 → 重开，核对组框可见、分镜镜号与时间轴不变、第二集续号 4–5 且新增分镜为 6 不重号 |
+| `projects/v0.24.1-multiturn-session` | 0.24.1（已发版打包 `Nomi.app`，Pi v4 会话格式，`header.v=4`、`storageVersion=1`） | 隔离临时 `userData/settings/projects` + 本机回环零花费假服务（`authType=none`），真实窗口新建项目完成 4 轮 Agent 对话后拷出 `.nomi/agent-sessions/` 的 jsonl（不含 trace 目录、字节未改，见 `manifest.json`） | 42 行、73,386 字节：1 条 v4 header + 17 条数组事务行 + 24 条单条记录，共 4 `nomi.input` + 4 `assistant` + 4 `nomi.ui.trace`（含否掉第 2 版、50 块预算、禁用霓虹色与俯拍修改）；由 `electron/agentLane/laneInputViewNormalization.test.ts` 重开，核对条数、字数、顺序、`normalizeLaneBranchForPi` 投影及追加跟进回合 |
 | `projects/main-77d70f23d-agent-task-card` | main 77d70f23d（不是发布标签；写这条记录的代码 v0.25.0..77d70f23d 无差异，核对命令见 manifest.json） | 在 77d70f23d 的源码上构建，跑 pb05 走查中文轨（隔离 profile、回环夹具、零花费），走查进行中把项目的 `.nomi/agent-sessions/` 拷出，只留会话 jsonl，字节未改 | 一份 Agent 会话：创作页和生成页各让 Agent 起草三镜并生成，`nomi.ui.task`（Agent 任务卡，2026-12-18 删）两条，挂在对话链中间；由 `tests/agent-runtime/lane-retired-task-note.test.mts` 重开，核对不投任务段、对话链不断、旧行原样留在盘上 |
+| `projects/v0.25.1-canvas-log-damage` | 0.25.1（已发标签的源码构建，提交见 manifest.json） | 隔离资料目录、模拟钥匙串、不联网的真窗口：导入四张图，一张连到图片卡，另放两张画布上没有的进这张卡的参考区；三张图片卡写带电话、邮箱的提示词并改名；正常退出再打开，改名 0.3 秒后强行退出，重开后再改一次名，正常存盘；整个项目文件夹拷出，去掉小预览 | 被那一版弄坏的样子：四张图和卡上两张参考的地址是 `<path>`，电话、邮箱是 `«redacted»`；备份停在加后两张卡之前；图都还在盘上。`electron/workspace/canvasLogDamageRepair.oldUser.test.ts` 经真的读取打开（有备份、没备份各一遍），核对图、参考和字、不写盘；`tests/ux/canvas-log-repair.walk.mjs` 在真窗口里从打开一直走到补好出图。0.30.0 起随修补一起删 |
+| `projects/v0.25.1-canvas-log-damage-edits` | 同上 | 同上，隔离真窗口：裁剪、旋转、翻转、切四格、拼总览图、在画板里放一张图画几笔，正常退出再打开，改名 0.3 秒后强行退出，重开后再改几次名，正常退出；整个项目文件夹拷出，去掉小预览 | 在 Nomi 里改出来的图和画板被弄坏的样子：这些图没有素材编号，备份停在做这些之前，只能靠文件名认。同一个测试和同一条走查读它：每张图各回到自己那个文件，画板如实显示丢失。0.30.0 起随修补一起删 |
+| `projects/v0.25.1-text-node` | 0.25.1 正式版的真窗口（隔离资料、本机替身当模型、零花费） | 项目由脚本铺好；画布上的文本节点在窗口里新建、手打两句、点「续写」，关窗后把项目文件夹拷出，除根路径外一字未改 | 四个项目：续写写回待办 `todo`、高亮 `highlight`、表格 `table` 后没再碰的（那一版画面是空的，两句原文和续写都还在盘上），和变空以后打了一个字的 `typed-after-blank`（盘上只剩那个字，找不回来）；由 `src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts` 打开，核对看得见、接着打字一个字不少；真窗口走 `tests/ux/canvas-text-node-rich-blocks.walk.mjs` |
 
 绝对路径落盘后统一换成占位符 `__OLD_USER_ROOT__`，测试把目录拷到临时位置时换回来，仓库里的文件从不被改动。生成器不带两样东西：锁文件（临时物），和同步基线 `workspace-sync-baseline.json`——它存的是清单内容的哈希，而清单里写着这台机器的绝对路径，换了根目录就对不上，只会在项目库里凭空报"另一台电脑改过"；基线只是缓存，缺了是正常状态。
 
@@ -152,6 +158,12 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 
 升级测试：`pnpm exec vitest run electron/projects/storyboard.oldUser.test.ts`。把夹具拷到临时目录后经真实主进程项目读取、renderer repository、hydration/service/store 打开；比较每镜与参考，项目文件字节和 mtime 不变，保存入口零调用。删除一个 durationSec 应红，恢复后绿。
 
+### 时间轴夹具生成与升级复验
+
+把 `generators/zzTimelineGen.ts.txt` 复制到 v0.25.0（或 v0.25.1）导出的 `electron/projects/zzTimelineGen.test.ts`，在那份导出里装好依赖，设 `V_OUT` 为产物目录、`V_RELEASE` 为 `v0.25.0`（或 `v0.25.1`）、`V_SOURCE_REPO` 为含这两个 tag 的仓库，运行该文件。项目文件由那一版的仓库直接写进 `V_OUT`，脚本自己一个字不写；跑完用 `perl -pi -e 's{\Q$ENV{V_OUT}\E/library}{__OLD_USER_ROOT__/projects}g' "$V_OUT"/project/.nomi/*.json` 把里面记的本机目录换成占位符。每一段的位置、长短、排法都是那一版自己算的，素材是 `tests/ux/fixtures` 里的测试文件，不发送请求、不含凭据。
+
+升级测试：`pnpm exec vitest run electron/projects/timelineKeepOriginal.test.ts src/workbench/timeline/kernel/timelineSavedForm.test.ts`。前一份拷到临时目录后经真实打开和自动保存改一刀，没改到的逐字节相同，存十次旁边也不多出原文件；后一份逐份核对读进来再存回去不变。真窗口里打开不写盘见 `tests/ux/open-writes-nothing.walk.mjs`。
+
 ## 匿名统计的同意与待发队列（`telemetry/`）
 
 `telemetry/v0.24.1-outbox` 由 0.24.1（`21beebc789803925e2540d1eb4bd3e6255790673`）自己的 `writeTelemetrySettings` 与 `recordTelemetryEvent` 落盘：在 0.24.1 的 `electron/` 导出里用 tsx 跑 `generators/zzTelemetryOutboxGen.ts.txt`（显式临时设置目录、不配接收地址，什么都不发出去）。里面是开着统计、同意过告知范围 2 的设置文件，和 6 条当时各发送口形状的待发事件（生成完成带写死的 `attemptCountBucket`、没有补丁位）；`manifest.json` 记来源。没有内容、没有凭据，会话 id 是生成时随机的。回放在 `electron/telemetry/telemetryOutbox.test.ts` 的「0.24.1 开着统计」一条：升级后不重新确认、旧形状待发读出即丢不抛、新事件照常入队。
@@ -166,3 +178,13 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 | `generation-defaults/main-by-scene` | 主线 #1761 起、2026-12-05 删「按场景细分」之前的版本（未发版；提交见 manifest.json） | 在那一版的仓库根跑 `generators/zzGenerationDefaultsGen.ts.txt` | `schemaVersion: 2`，图片 / 视频两行手选过，另带「按场景细分」里选的改图、图片出视频（`byTaskKind`，没有读者用它挑模型） |
 
 用法：`electron/settings/generationModelDefaults.oldUser.test.ts`（读设置的结果、读盘不回写、下次保存后的样子）；`src/workbench/settings/DefaultGenerationModelsSection.test.tsx`（`main-by-scene` 的文件经桥进渲染层，设置页只出两行、显示原值）。界面上看：`node tests/ux/ui.mjs up --vendor fake-apimart --data main-by-scene`，再 `goto model-settings` 点「AI 策略」。
+
+## 导出任务（`export-jobs/`）
+
+升级前留在项目里的导出记录，用旧版本自己的真实函数落盘，不是手写的形状。0.25.1 有一条「录屏导出」的路（渲染层录 WebM，再转成 MP4），新版删掉了；这份证明升级后老记录有明确的结局。
+
+| 目录 | 谁落的 | 怎么落的 | 里面有什么 |
+|---|---|---|---|
+| `export-jobs/v0.25.1-screen-recorded` | 0.25.1（提交见 manifest.json） | 在 0.25.1 的导出里把 `generators/zzExportJobsGen.ts.txt` 放成 `electron/export/zzExportJobsGen.test.ts` 跑（`V_OUT` 是落到哪、`V_COMMIT` 是那一版的提交）：一次录屏导出真的转完，一次在录到一半时停住 | `manifest.json`（当时的项目目录、项目号、两个任务号）、`jobs/<任务号>/`（两份任务记录；没做完那份还有录到一半的 `input.webm`）、`exports/` 下做完的那份 MP4 |
+
+用法：`electron/export/exportJobs.oldUser.test.ts` 把它拷进一个真项目，换掉项目目录、项目身份和成片的修改时间，再用新版打开：没做完的变成「失败，可以重新导出」，做完的照样在，之后还能再导一次。

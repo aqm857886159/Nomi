@@ -85,11 +85,11 @@ export function renderBreadcrumbs(crumbs, locale) {
     const label = escapeText(crumb.name)
     return `<li>${last ? `<span aria-current="page">${label}</span>` : `<a href="${escapeAttr(localizedPath(locale, crumb.path))}">${label}</a>`}</li>`
   }).join('')
-  return `<nav class="crumbs" aria-label="breadcrumb"><ol>${items}</ol></nav>`
+  return `<nav class="crumbs" aria-label="${locale === 'ja' ? 'パンくずリスト' : 'breadcrumb'}"><ol>${items}</ol></nav>`
 }
 
 /** 两段标题之间：中文不留空格（「23 条运镜提示词」），英文留（「Models at … price」前面要有空格）。页头和下载条共用。 */
-const titleJoiner = (locale) => (locale === 'zh-CN' ? '' : ' ')
+const titleJoiner = (locale) => (locale === 'en' ? ' ' : '')
 
 /** 库页页头：比首页首屏矮一截。`anchors` 是分组锚点条 [{ id, label, count }]。 */
 export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], actions = [], crumbs, locale }) {
@@ -103,7 +103,7 @@ export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anc
   return `<section class="lib-hero">
   <div class="wrap">
     ${crumbs ? renderBreadcrumbs(crumbs, locale) : ''}
-    <p class="eyebrow">${escapeText(eyebrow)}</p>
+    ${eyebrow ? `<p class="eyebrow">${escapeText(eyebrow)}</p>` : ''}
     <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>
     ${lede ? `<p class="lede">${escapeText(lede)}</p>` : ''}
     ${actionRow}

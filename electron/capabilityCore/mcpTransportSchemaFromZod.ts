@@ -47,7 +47,7 @@ function branchesOf(node: JsonRecord): JsonRecord[] | null {
 }
 
 function uniqueDescription(left: unknown, right: unknown): string | undefined {
-  const parts = [left, right].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const parts = [left, right].flatMap((value) => typeof value === "string" && value.trim() ? value.split("\n") : []);
   if (parts.length === 0) return undefined;
   return [...new Set(parts)].join("\n");
 }

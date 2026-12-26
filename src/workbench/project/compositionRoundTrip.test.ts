@@ -62,6 +62,8 @@ describe('composition upgrade and 0.25 rollback', () => {
     ['v0.24.1-pending-asset', 1, 0],
     ['v0.24.1-readonly-open', 3, 4],
     ['v0.24.1-storyboard', 1, 0],
+    ['v0.25.0-timeline', 1, 11],
+    ['v0.25.1-timeline', 1, 11],
   ] as const)('opens %s without writes and saves every clip under timeline', async (group, projects, clipCount) => {
     const rootDir = makeTempDir('nomi-composition-')
     // Standalone projects ship without the library's settings folder.
@@ -94,7 +96,7 @@ describe('composition upgrade and 0.25 rollback', () => {
         const revision = useWorkbenchStore.getState().persistRevision
         save.mockClear()
         const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: key => key === id })
-        const project = await service.hydrateProject(id, { signal: new AbortController().signal, assertCurrent: () => {} })
+        const project = await service.hydrateProject(id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async key => ({ record: await readProjectAsync(key) }) })
         expect(project).not.toBeNull()
         const dispose = service.bindProjectPersistence({
           project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: error => { throw error },

@@ -1,0 +1,91 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-apimart-verification-recovery",
+  "problem_type": "APIMart verification and balance displays lose the action associated with a reading",
+  "symptom": "A funded creator with zero key quota sees only a warning mark. Settings can retain stale zero credits over a new amount and hide billing during an outage.",
+  "direct_cause": "The page selected checks, notices and Enter separately. The settings cache retained only credits and the row made retry mutually exclusive with billing.",
+  "class_root": "The UI had no exhaustive stage projection and interpreted the same endpoint reading differently at each surface.",
+  "affected_population": ["Creators saving or rechecking APIMart keys and reading their account in settings"],
+  "scope_paths": [
+    "src/ui/onboarding/ApimartConnectPage.tsx",
+    "src/ui/onboarding/ApimartConnectedHint.tsx",
+    "src/ui/onboarding/useApimartVerification.ts",
+    "src/ui/onboarding/ApimartCheckCard.tsx",
+    "src/ui/onboarding/ApimartTopUpNotice.tsx",
+    "src/ui/onboarding/apimartConnectRoute.ts",
+    "src/config/knownVendors.ts",
+    "src/ui/onboarding/apimartBalance.ts",
+    "src/ui/onboarding/ModelAccountCard.tsx",
+    "src/i18n/locales/apimartVerification.ts",
+    "electron/ai/onboarding/vendorAccountBalance.ts",
+    "electron/shared/contracts/modelSettingsAccount.ts"
+  ],
+  "entry_points": ["Save a key, recheck after returning from APIMart, or refresh the account row."],
+  "external_sources": [],
+  "internal_only_reason": "The existing parser, registration URL and credential check already supply the necessary values. These are renderer and IPC presentation decisions.",
+  "invariants": [
+    "Every stage specifies its feedback and empty Enter behavior. An exhausted key needs a dashboard action and a way to recheck without resaving.",
+    "An amount without credits replaces the previous reading and carries an unspecified unit. Missing or stale readings keep billing available.",
+    "When neither endpoint has a reading the saved key can still return with a visible explanation."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/ApimartConnectPage.tsx",
+    "tests": ["src/ui/onboarding/ApimartRecovery.test.tsx"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-17",
+  "doors": [
+    { "kind": "read", "path": "electron/ai/onboarding/onboardingIpc.ts", "symbol": "readModelSettingsAccount" },
+    { "kind": "read", "path": "src/ui/onboarding/ApimartConnectedHint.tsx", "symbol": "APIMART_CONNECTED_EVENT" },
+    { "kind": "read", "path": "src/ui/onboarding/ApimartConnectPage.tsx", "symbol": "useApimartVerification" },
+    { "kind": "read", "path": "src/ui/onboarding/ModelAccountCard.tsx", "symbol": "modelAccount" },
+    { "kind": "read", "path": "src/ui/onboarding/useApimartVerification.ts", "symbol": "APIMART_CONNECTED_EVENT" },
+    { "kind": "write", "path": "src/ui/onboarding/useApimartVerification.ts", "symbol": "receivedStage" }
+  ],
+  "door_reduction": {
+    "before": 6, "after": 6,
+    "why_not": "The hook decides completion and emits the return event for the composer. The page owns keyboard and notice behavior. The settings IPC and account card read the same account independently of the connection page."
+  },
+  "generality_proof": "Both new and saved credentials reach the same stage switch. Both cards format parsed readings identically and all recovery destinations preserve the registration query.",
+  "shared_boundaries": [
+    { "path": "src/ui/onboarding/ApimartConnectPage.tsx", "symbol": "stageFeedback", "responsibility": "Pair each verification stage with visible feedback and its Enter action." },
+    { "path": "src/ui/onboarding/apimartBalance.ts", "symbol": "formatApimartBalance", "responsibility": "Distinguish unlimited quota, credits, unspecified amounts and missing readings." },
+    { "path": "src/ui/onboarding/apimartConnectRoute.ts", "symbol": "buildApimartUrl", "responsibility": "Derive dashboard destinations from the registration URL." }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/ui/onboarding/ApimartConnectPage.tsx", "entry_point": "ApimartConnectPage", "disposition": "enforced", "evidence": "Both explicit recheck and empty Enter consume the same retry callback." },
+    { "path": "src/ui/onboarding/ModelAccountCard.tsx", "entry_point": "ModelAccountCard", "disposition": "enforced", "evidence": "The account row uses the shared formatter and keeps the billing destination through stale and unavailable states." },
+    { "path": "electron/ai/onboarding/vendorAccountBalance.ts", "entry_point": "readVendorAccountBalance", "disposition": "not-affected", "evidence": "Send-side pricing uses a separate credit conversion contract." }
+  ],
+  "recurrence_of": null,
+  "context": { "kind": "multi-source-drift", "evidence": "Verification checks, notices, Enter retry, and ModelAccountCard each projected endpoint readings independently instead of through shared stage/balance helpers." },
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any creator with a zero key limit, partial balance response or failed refresh can encounter these states.",
+    "same_class_scan": [
+      "door-map receivedStage --read=useApimartVerification,readModelSettingsAccount,modelAccount,APIMART_CONNECTED_EVENT located the page, account IPC and composer.",
+      "Searching accountCredits, reportedBalance and accountStaleSince exposed the stale credit substitution. The November quota contract covered completion and credential identity only."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/ApimartConnectPage.tsx",
+    "invariant": "The same stage decision supplies the recovery UI and its keyboard action.",
+    "failure_mode": "An added stage fails the exhaustive switch at compile time until feedback is specified.",
+    "exception_policy": "none",
+    "strategy": "Remove independent stage lists and use the same reading formatter and debounced dashboard routes across cards.",
+    "artifacts": ["src/ui/onboarding/ApimartConnectPage.tsx", "src/ui/onboarding/apimartBalance.ts", "src/ui/onboarding/apimartConnectRoute.ts"]
+  },
+  "regression_tests": ["src/ui/onboarding/ApimartRecovery.test.tsx", "electron/ai/onboarding/t6aModelUsage.test.ts"],
+  "class_regression_tests": ["src/ui/onboarding/ApimartRecovery.test.tsx", "electron/ai/onboarding/t6aModelUsage.test.ts"],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Both components remain in use. The shared recovery flow replaced inline notice, Enter and retry branches in place."
+  },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "Only Nomi owns these stage and balance presentation rules.", "exit_criteria": [] },
+  "migration": "The settings cache is in memory and is rebuilt on restart. No persisted credentials change.",
+  "residual_risks": ["The targeted tests use simulated bridge responses. Packaged desktop rendering and live APIMart navigation remain unverified."]
+}

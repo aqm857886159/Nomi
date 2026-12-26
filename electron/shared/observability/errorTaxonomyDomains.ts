@@ -5,11 +5,19 @@ import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 // 每类的主动作 + 次动作都写在表里（2026-09-29 起）。次动作默认是「另一个最可能有用的」：主动作不是重试 →
 // 次给重试（想试还能试，不堵死用户）；主动作就是重试 → 次给换模型（等不及就换一家）。下面三个常量就是这条
 // 默认；不走默认的类（fix-model-kind、model-retired）在表里直接写出来，不在函数里另开例外。
-export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>
-const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model' }
-const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry' }
-const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
-
+/** `actionContext`：同一个动作按原因换一个更准的按钮字（i18n 的 context 后缀；动作和去处不变）。 */
+export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; unchangedResend: UnchangedResend; actionContext?: string }>
+/** 什么都不改原样再发一次会怎样（漏填类型检查就红；批量重试只读它）：同一份请求 / 仍停在本机，改好才发得出 /
+ * 画布会截掉超上限参考再发 / 本来就不给原样重发。 */
+export type UnchangedResend = 'same-request' | 'stops-here' | 'trimmed-request' | 'not-offered'
+const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model', unchangedResend: 'same-request' }
+const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry', unchangedResend: 'same-request' }
+const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry', unchangedResend: 'same-request' }
+// 发出之前就拦下的原因，按一条规矩给不给「重试」：同一份请求，人去别处修好（密钥、发布、脚本、接入）以后原样再发就能成的，
+// 次按钮留「重试」；得改这个节点自己的内容才能成的（参考超上限 / 发不出），不给。人已经修好了，按钮字是「重试」不是「仍要重试」。
+function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewhere'): GenerationErrorActions {
+  return { primary, secondary: 'retry', unchangedResend: 'stops-here', actionContext }
+}
 
 /**
  * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
@@ -36,17 +44,23 @@ export type ProviderQuotePlacement = 'body' | 'details'
 function generation<const C extends NomiProblemClass>(problemClass: C, copyKey: string, actions: GenerationErrorActions, vendorSide: boolean, quote: ProviderQuotePlacement = 'details') {
   return { class: problemClass, copyKey, actions, vendorSide, quote }
 }
+// 同一段脚本再跑还会卡住。是否已经发出影响付款提示，两种情况都先改脚本。
+const STALLED_SCRIPT = generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null, unchangedResend: 'not-offered' }, false)
+
 export const GENERATION = {
   auth: generation('account', 'auth', ACCESS_FIRST, true),
   balance: generation('account', 'balance', ACCESS_FIRST, true),
   quota: generation('vendor', 'quota', RETRY_FIRST, true),
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
+  'network-not-ready': generation('network', 'networkNotReady', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
+  // 请求出了门（或证明不了没出门）、回复没收全：连接断了、等太久、说到一半停了。
+  'no-complete-reply': generation('network', 'noCompleteReply', RETRY_FIRST, true),
   'model-config': generation('user', 'modelConfig', ACCESS_FIRST, false),
-  'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model' }, false),
+  'model-kind-mismatch': generation('ours', 'modelKindMismatch', { primary: 'fix-model-kind', secondary: 'switch-model', unchangedResend: 'not-offered' }, false),
   'model-not-open': generation('account', 'modelNotOpen', ACCESS_FIRST, true),
-  'model-unavailable-upstream': generation('vendor', 'modelUnavailableUpstream', { primary: 'switch-same-capability', secondary: 'switch-model' }, true),
-  'model-retired': generation('user', 'modelRetired', { primary: 'switch-model', secondary: null }, false),
+  'model-unavailable-upstream': generation('vendor', 'modelUnavailableUpstream', { primary: 'switch-same-capability', secondary: 'switch-model', unchangedResend: 'not-offered' }, true),
+  'model-retired': generation('user', 'modelRetired', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
   'image-route-disabled': generation('account', 'imageRouteDisabled', ACCESS_FIRST, true),
   'account-gate': generation('account', 'accountGate', ACCESS_FIRST, true),
   'content-policy': generation('content', 'contentPolicy', RETRY_FIRST, true),
@@ -60,24 +74,43 @@ export const GENERATION = {
   'outbound-blocked-credential-origin': generation('account', 'outboundBlockedCredentialOrigin', ACCESS_FIRST, false),
   'credential-redirect': generation('account', 'credentialRedirect', ACCESS_FIRST, false),
   server: generation('vendor', 'server', RETRY_FIRST, true),
-  // 服务商的码点名了参数：原样重发必然再被拒 → 主动作不是「重试」（确定性失败给「换个模型」，见文件头那条默认）；
-  // 改好参数再点次动作「重试」。
+  // 服务商的码点名了参数：原样重发必然再被拒 → 主动作不是「重试」（确定性失败给「换个模型」，见文件头那条默认）；改好参数再点次动作「重试」。
   input: generation('user', 'input', SWITCH_FIRST, true, 'body'),
   // 服务商回了 4xx 却没点名参数：原因我们不知道，谁的问题也不知道（可能是参数，也可能是我们发错了请求）→ class unknown，
   // 不猜「参数不被接受」；主动作同样不是「重试」（原样重发多半还是被拒，红色重试等于暗示重试能好）。
   'request-rejected': generation('unknown', 'requestRejected', SWITCH_FIRST, true, 'body'),
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
-  'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null }, false),
-  'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile' }, false),
+  'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
+  'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' }, false),
   // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
   // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
   'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
-  'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null }, false),
-  'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
-  'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),
-  'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null }, false),
+  'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
+  'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
+  'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
+  'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
+  'api-key-missing': generation('account', 'apiKeyMissing', fixElsewhere('open-model-access', 'apiKey'), false),
+  'model-not-published': generation('user', 'modelNotPublished', fixElsewhere('open-model-access', 'publish'), false),
+  'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null, unchangedResend: 'trimmed-request' }, false),
+  'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references', unchangedResend: 'stops-here' }, false),
+  'custom-script-failed': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
+  'custom-script-stalled-local': STALLED_SCRIPT,
+  'custom-script-stalled': STALLED_SCRIPT,
+  'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
+  'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
+  'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
 } as const
+
+/** 素材没存成的原因，创作者的下一步各不相同：换一条、等网络好、腾空间、换小一点的。 */
+export const ASSET_IMPORT_FAILURE_REASONS = [
+  'unsupported-kind',
+  'no-disk-space',
+  'over-hard-cap',
+  'link-expired',
+  'link-unreachable',
+  'import-failed',
+] as const
 
 /**
  * lane 命令可能失败的全部原因。**新增一种失败必须在这里加一个码**，并在
@@ -119,6 +152,12 @@ export const LANE_ERROR_CODES = [
   /** Stop cancelled this input before pi accepted it. The unsent draft remains editable. */
   'agent_lane_input_cancelled',
   'agent_lane_original_media_unavailable',
+  /** 这次要发的附件，文件已经不在项目里了（以前发过的不走这里：那条照发、照实说）。 */
+  'agent_lane_attachment_gone',
+  /** 这次要发的附件没读到，不知道文件还在不在。 */
+  'agent_lane_attachment_unread',
+  /** 这句话里 @ 的素材没有对应的附件。 */
+  'project_agent_attachment_invalid',
   /** 项目身份在命令飞行途中变了（切项目/重新绑定）。 */
   'project_binding_stale',
   /** 拿不到项目目录。 */
@@ -170,6 +209,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_input_invalid",
   // 入参边界：同一工具自上次成功以来连败 3 次后又被调用，这一次没执行、这一轮结束（`laneToolInputBoundary.mts`）。
   "tool_retry_stopped",
+  // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
+  "export_not_started",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
@@ -230,6 +271,7 @@ const MCP_HINT_CLASSES = {
   generation_input_invalid: 'user',
   asset_not_localized: 'user',
   capability_input_invalid: 'user',
+  media_not_found: 'user',
   renderer_or_provider_unknown: 'unknown',
 } as const
 
@@ -244,6 +286,9 @@ const DOMAIN_PROBLEM_CLASSES = {
     agent_lane_input_reference_invalid: 'user',
     agent_lane_input_cancelled: 'user',
     agent_lane_original_media_unavailable: 'user',
+    agent_lane_attachment_gone: 'user',
+    agent_lane_attachment_unread: 'user',
+    project_agent_attachment_invalid: 'user',
     agent_lane_conversation_exists: 'user',
     agent_lane_conversation_in_use: 'user',
     agent_lane_busy_running: 'user',
@@ -259,6 +304,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
+    export_not_started: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',
@@ -280,6 +326,18 @@ const DOMAIN_PROBLEM_CLASSES = {
     'submission-unknown': GENERATION['submission-unknown'].class,
     'output-retrieval-failed': GENERATION['output-retrieval-failed'].class,
     'local-processing': GENERATION['local-processing'].class,
+    'api-key-missing': GENERATION['api-key-missing'].class,
+    'model-not-published': GENERATION['model-not-published'].class,
+    'reference-limit-exceeded': GENERATION['reference-limit-exceeded'].class,
+    'reference-unsendable': GENERATION['reference-unsendable'].class,
+    'custom-script-failed': GENERATION['custom-script-failed'].class,
+    'custom-script-stalled-local': GENERATION['custom-script-stalled-local'].class,
+    'custom-script-stalled': GENERATION['custom-script-stalled'].class,
+    'model-disabled': GENERATION['model-disabled'].class,
+    'request-header-invalid': GENERATION['request-header-invalid'].class,
+    'network-not-ready': GENERATION['network-not-ready'].class,
+    'connector-invalid': GENERATION['connector-invalid'].class,
+    'reference-missing': GENERATION.input.class,
     'retrieval-query': 'unknown',
     'retrieval-parse': 'vendor',
     'retrieval-download': 'network',
@@ -440,8 +498,7 @@ export type DomainProblemIdentity = {
 /** Project only an already-decoded, closed wire code. Identical spellings in different protocols retain their identity. */
 export function projectDomainProblem<D extends ProblemDomain, C extends DomainWireCode<D>>(domain: D, wireCode: C) {
   // The class and code come from this exact table cell, including when the caller has a union of wire codes.
-  return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as
-    DomainProjection<D, C>
+  return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as DomainProjection<D, C>
 }
 
 /** Look up a serialized identity using the same table that assigned its class. */
