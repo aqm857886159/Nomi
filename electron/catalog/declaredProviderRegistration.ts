@@ -173,7 +173,6 @@ export function registerDeclaredProvider(input: DeclaredRegistrationInput): Decl
     }
     // 内置连接：连接行一格都不写（地址、鉴权、素材上传方式都跟种子和设置页），卡只加模型。
     if (!builtinSeed) tx.upsertVendor({
-      ...(existing || {}),
       key: vendorKey,
       name: input.vendorName?.trim() || existing?.name || vendorKey,
       enabled: true,
@@ -184,6 +183,7 @@ export function registerDeclaredProvider(input: DeclaredRegistrationInput): Decl
       ...(card.provider.authQueryParam ? { authQueryParam: card.provider.authQueryParam } : {}),
       ...(card.provider.providerKind ? { providerKind: card.provider.providerKind } : {}),
       ...(card.assetIngestion ? { assetIngestion: card.assetIngestion } : {}),
+      networkCredentials: { mode: "preserve" },
     });
 
     const models: DeclaredRegistrationResult["models"] = [];

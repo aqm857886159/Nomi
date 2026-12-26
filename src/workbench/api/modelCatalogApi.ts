@@ -34,6 +34,7 @@ type ModelCatalogHealthIssueDto = {
  */
 export type ModelCatalogReadOnlyDto =
   | { reason: 'newer_on_disk'; diskVersion: number; appVersion: number }
+  | { reason: 'invalid_schema'; detail: string }
   | { reason: 'unreadable_file'; detail: string; quarantinedPath: string | null }
 
 export type ModelCatalogHealthDto = {

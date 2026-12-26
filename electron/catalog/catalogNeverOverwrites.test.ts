@@ -113,3 +113,155 @@ describe("a forward migration leaves the pre-migration file behind", () => {
     expect(JSON.parse(fs.readFileSync(snapshot, "utf8")).vendors[0].key).toBe("mine");
   });
 });
+
+describe("invalid catalog schemas fail closed in place without quarantine or overwrite", () => {
+  const invalidPayloads: Array<[string, unknown]> = [
+    ["missing version", { vendors: [], models: [], mappings: [], apiKeysByVendor: {} }],
+    ["version 0", { version: 0, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }],
+    ["negative version", { version: -2, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }],
+    ["decimal version", { version: 13.5, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }],
+    ["string version", { version: "13", vendors: [], models: [], mappings: [], apiKeysByVendor: {} }],
+    ["root null", null],
+    ["root array", []],
+    ["vendors not array", { version: 13, vendors: {}, models: [], mappings: [], apiKeysByVendor: {} }],
+    ["vendors contains null", { version: 13, vendors: [null], models: [], mappings: [], apiKeysByVendor: {} }],
+    ["models contains empty object", { version: 13, vendors: [], models: [{}], mappings: [], apiKeysByVendor: {} }],
+    ["mappings contains null", { version: 13, vendors: [], models: [], mappings: [null], apiKeysByVendor: {} }],
+    ["v13 mapping missing create", { version: 13, vendors: [], models: [], mappings: [{ vendorKey: "acme" }], apiKeysByVendor: {} }],
+    ["v13 missing apiKeysByVendor", { version: 13, vendors: [], models: [], mappings: [] }],
+    ["apiKeysByVendor contains null", { version: 13, vendors: [], models: [], mappings: [], apiKeysByVendor: { acme: null } }],
+  ];
+
+  it.each(invalidPayloads)(
+    "preserves raw bytes in place across consecutive reads, seeding, and writes for %s",
+    async (_label, payload) => {
+      const rawBytes = `${JSON.stringify(payload, null, 2)}\n`;
+      fs.writeFileSync(catalogFile(), rawBytes, "utf8");
+      const store = await import("./catalogStore");
+      const broadcast = vi.fn();
+      store.registerCatalogBroadcaster(broadcast);
+
+      // Consecutive two reads: empty runtime fallback, zero quarantine, bytes unchanged.
+      expect(store.readCatalog().vendors).toEqual([]);
+      expect(store.readCatalog().vendors).toEqual([]);
+      expect(siblings(/\.broken-/)).toEqual([]);
+      expect(siblings(/\.bak\.json$/)).toEqual([]);
+      expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawBytes);
+
+      // Read-only status reports invalid_schema (not misleading unreadable_file / locked).
+      const status = store.modelCatalogReadOnlyStatus();
+      expect(status?.reason).toBe("invalid_schema");
+      expect(store.getModelCatalogHealth().readOnly?.reason).toBe("invalid_schema");
+      expect(store.getModelCatalogSnapshot().health.readOnly?.reason).toBe("invalid_schema");
+
+      // Seeding skips quietly without touching bytes.
+      expect(() => store.ensureBuiltinModelSeeds()).not.toThrow();
+      expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawBytes);
+
+      // Any write is refused fail-closed, leaves raw bytes untouched, creates no .bak, and broadcasts nothing.
+      expect(() => store.upsertModelCatalogVendor({ key: "mine", name: "Mine" })).toThrow(/CATALOG_INVALID_SCHEMA_READ_ONLY/);
+      expect(() => store.mutateCatalog((tx) => tx.upsertVendor({ key: "mine", name: "Mine" }))).toThrow(/CATALOG_INVALID_SCHEMA_READ_ONLY/);
+      expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawBytes);
+      expect(siblings(/\.broken-/)).toEqual([]);
+      expect(siblings(/\.bak\.json$/)).toEqual([]);
+      expect(broadcast).not.toHaveBeenCalled();
+    },
+  );
+
+  it("recovers automatically after an invalid_schema file is externally repaired on disk", async () => {
+    const brokenSchema = JSON.stringify({ version: 0, vendors: [null], models: [], mappings: [] });
+    fs.writeFileSync(catalogFile(), brokenSchema, "utf8");
+    const store = await import("./catalogStore");
+    const { CURRENT_CATALOG_VERSION } = await import("./types");
+
+    expect(store.readCatalog().vendors).toEqual([]);
+    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
+    expect(() => store.upsertModelCatalogVendor({ key: "mine", name: "Mine" })).toThrow(/CATALOG_INVALID_SCHEMA_READ_ONLY/);
+
+    // External repair replaces the file with a valid catalog.
+    const repaired = {
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [{ key: "restored", name: "Restored", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {},
+    };
+    fs.writeFileSync(catalogFile(), JSON.stringify(repaired, null, 2), "utf8");
+
+    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["restored"]);
+    expect(() => store.upsertModelCatalogVendor({ key: "added", name: "Added" })).not.toThrow();
+    expect(store.readCatalog().vendors.map((v) => v.key).sort()).toEqual(["added", "restored"]);
+  });
+
+  it("keeps a quarantined corrupt_json catalog from being overwritten on a second read", async () => {
+    const original = '{"version":13,"vendors":[broken';
+    fs.writeFileSync(catalogFile(), original, "utf8");
+    const store = await import("./catalogStore");
+
+    expect(store.readCatalog().vendors).toEqual([]);
+    expect(store.readCatalog().vendors).toEqual([]);
+    expect(fs.existsSync(catalogFile())).toBe(false);
+    const kept = siblings(/^model-catalog\.broken-.*\.json$/);
+    expect(kept).toHaveLength(1);
+    expect(fs.readFileSync(path.join(root, kept[0]), "utf8")).toBe(original);
+    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("unreadable_file");
+    expect(() => store.ensureBuiltinModelSeeds()).not.toThrow();
+    expect(fs.existsSync(catalogFile())).toBe(false);
+  });
+
+  it("handles an incompatible future catalog skeleton without crashing, quarantining, or writing", async () => {
+    const { CURRENT_CATALOG_VERSION } = await import("./types");
+    const futureIncompatible = {
+      version: CURRENT_CATALOG_VERSION + 10,
+      vendors: { byId: { v1: { title: "v23 layout" } } },
+      models: [null],
+      mappings: "graph-v23",
+    };
+    const bytes = `${JSON.stringify(futureIncompatible, null, 2)}\n`;
+    fs.writeFileSync(catalogFile(), bytes, "utf8");
+    const store = await import("./catalogStore");
+
+    expect(() => store.readCatalog()).not.toThrow();
+    expect(store.readCatalog().vendors).toEqual([]);
+    expect(store.modelCatalogReadOnlyStatus()).toEqual({
+      reason: "newer_on_disk",
+      diskVersion: CURRENT_CATALOG_VERSION + 10,
+      appVersion: CURRENT_CATALOG_VERSION,
+    });
+    expect(() => store.ensureBuiltinModelSeeds()).not.toThrow();
+    expect(() => store.upsertModelCatalogVendor({ key: "mine", name: "Mine" })).toThrow(/read-only/i);
+    expect(siblings(/\.broken-/)).toEqual([]);
+    expect(siblings(/\.bak\.json$/)).toEqual([]);
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(bytes);
+  });
+
+  it("normalizes omitted apiKeysByVendor on valid legacy v1 catalogs and migrates forward", async () => {
+    const { CURRENT_CATALOG_VERSION } = await import("./types");
+    const legacyV1 = {
+      version: 1,
+      vendors: [{ key: "legacy", name: "Legacy", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [],
+    };
+    fs.writeFileSync(catalogFile(), JSON.stringify(legacyV1), "utf8");
+    const store = await import("./catalogStore");
+
+    const loaded = store.readCatalog();
+    expect(loaded.version).toBe(CURRENT_CATALOG_VERSION);
+    expect(loaded.vendors.map((v) => v.key)).toEqual(["legacy"]);
+    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+  });
+
+  it("fails closed in migrateCatalogForward when version is invalid instead of returning defaults", async () => {
+    const { migrateCatalogForward } = await import("./catalogMigrations");
+    const write = vi.fn((s) => s);
+
+    expect(() => migrateCatalogForward({ version: 0, vendors: [], models: [], mappings: [], apiKeysByVendor: {} } as never, write)).toThrow(/invalid version/i);
+    expect(() => migrateCatalogForward({ vendors: [], models: [], mappings: [], apiKeysByVendor: {} } as never, write)).toThrow(/invalid version/i);
+    expect(() => migrateCatalogForward({ version: 2.5, vendors: [], models: [], mappings: [], apiKeysByVendor: {} } as never, write)).toThrow(/invalid version/i);
+    expect(write).not.toHaveBeenCalled();
+  });
+});

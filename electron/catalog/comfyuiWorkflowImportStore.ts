@@ -2,6 +2,8 @@
 // 纯解析/建图/建 model+mapping 在 comfyuiWorkflowImport（可测、零副作用）；这里只接 store 写 + 生成唯一
 // modelKey + 把异常包成 { ok:false, error } 供 IPC 透传。独立成文件是为了不把 catalogStore 顶破 800 行门。
 import { mutateCatalog, readCatalog } from "./catalogStore";
+import { metaWithoutExtraHeaders } from "./networkConfigStore";
+import { isJsonRecord } from "../jsonUtils";
 import {
   parseComfyApiWorkflow,
   analyzeComfyWorkflow,
@@ -279,20 +281,23 @@ function stageComfyWorkflow(input: StageComfyInput): ImportWorkflowResult {
   parseComfyApiWorkflow(input.text);
   const revisionId = newCandidateRevisionId("comfy");
   const identity = isolatedIdentity(input, revisionId);
-  const before = readCatalog();
-  const sourceVendor = before.vendors.find((vendor) => vendor.key === identity.sourceVendorKey)
-    || before.vendors.find((vendor) => vendor.key === input.sourceVendorKey);
-  return mutateCatalog((tx) => {
+  return mutateCatalog((tx, persistedState) => {
+    const sourceVendor = persistedState.vendors.find((vendor) => vendor.key === identity.sourceVendorKey)
+      || persistedState.vendors.find((vendor) => vendor.key === input.sourceVendorKey);
+    const sourceMeta = metaWithoutExtraHeaders(sourceVendor?.meta);
     // A newer save supersedes only unpublished staged vendors. The active predecessor is never in this list.
     for (const superseded of identity.supersededVendorKeys) tx.deleteVendor(superseded);
     const vendor = tx.upsertVendor({
-      ...(sourceVendor || {}),
       key: identity.vendorKey,
       name: sourceVendor?.name || "本地 ComfyUI",
       enabled: false,
       baseUrlHint: sourceVendor?.baseUrlHint || "http://127.0.0.1:8188",
       authType: "none",
-      meta: { ...(sourceVendor?.meta && typeof sourceVendor.meta === "object" ? sourceVendor.meta : {}), ...candidateLineageMeta(identity) },
+      ...(sourceVendor?.providerKind ? { providerKind: sourceVendor.providerKind } : {}),
+      ...(sourceVendor?.assetIngestion ? { assetIngestion: sourceVendor.assetIngestion } : {}),
+      ...(sourceVendor?.network?.proxyEnabled !== undefined ? { network: { proxyEnabled: sourceVendor.network.proxyEnabled } } : {}),
+      networkCredentials: sourceVendor ? { mode: "copy_from_vendor", sourceVendorKey: sourceVendor.key } : { mode: "preserve" },
+      meta: { ...(isJsonRecord(sourceMeta) ? sourceMeta : {}), ...candidateLineageMeta(identity) },
     });
     const r = importComfyWorkflow(
       {

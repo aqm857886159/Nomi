@@ -81,7 +81,7 @@ describe("one-time legacy recovery", () => {
    {...model, modelKey: "no-route", kind: "video", enabled: false}
   ], mappings: [mapping], apiKeysByVendor: {relay: {apiKey: "fixture", enabled: true}}};
   const write = vi.fn((value) => value);
-  const migrated = migrateCatalogForward(state as never, () => {throw Error("unexpected default");}, write);
+  const migrated = migrateCatalogForward(state as never, write);
   expect(CURRENT_CATALOG_VERSION).toBe(13);
   expect(migrated.version).toBe(13);
   return {migrateCatalogForward, migrated, write};
@@ -89,7 +89,7 @@ describe("one-time legacy recovery", () => {
  it("does not rewrite a deferred legacy secret migration", async () => {
   const old = {version: 8, vendors: [{key: "relay", enabled: true, meta: {customConfig: {token: "legacy"}}}], models: [], mappings: [], apiKeysByVendor: {}};
   const write = vi.fn(value => value);
-  const result = migrateCatalogForward(old as never, () => {throw Error("unexpected default");}, write);
+  const result = migrateCatalogForward(old as never, write);
   expect(result.version).toBe(8);
   expect(write).not.toHaveBeenCalled();
  });
@@ -116,7 +116,7 @@ describe("one-time legacy recovery", () => {
   const {migrateCatalogForward, migrated, write} = await legacy();
   migrated.models[0].enabled = false;
   write.mockClear();
-  const reopened = migrateCatalogForward(migrated, () => {throw Error("unexpected default");}, write);
+  const reopened = migrateCatalogForward(migrated, write);
   expect(reopened.models[0].enabled).toBe(false);
   expect(write).not.toHaveBeenCalled();
  });

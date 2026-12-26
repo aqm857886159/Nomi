@@ -5,6 +5,8 @@ import { sanitizeName } from "../projects/repository";
 import * as config from "../configFileStore";
 import * as file from "./catalogFileAccess";
 export { modelCatalogReadOnlyStatus, type ModelCatalogReadOnlyStatus } from "./catalogFileAccess";
+export type { CatalogVersion, PersistedCatalogState, ProjectedCatalogState } from "./types";
+export type { ExplicitNetworkCredentialOp, VendorBasePatch, VendorUpsertInput } from "./networkConfigStore";
 import * as secrets from "./secrets";
 import { humanizeModelKey } from "./modelLabel";
 import { applyModelDeletion } from "./modelDeletion";
@@ -14,8 +16,17 @@ import { extractVendorExtraHeaders } from "./vendorExtraHeaders";
 export { extractVendorExtraHeaders };
 import { migrateCatalogForward } from "./catalogMigrations";
 import { metaForUpsert, withModelDeclarationDefaults } from "./modelDeclarationDefaults";
-import type { AiSdkProviderKind, BillingModelKind, CatalogState, Mapping, Model, ProfileKind, Vendor } from "./types";
-import { CURRENT_CATALOG_VERSION } from "./types";
+import type {
+  AiSdkProviderKind,
+  BillingModelKind,
+  CatalogState,
+  Mapping,
+  Model,
+  PersistedCatalogState,
+  ProfileKind,
+  ProjectedCatalogState,
+  Vendor,
+} from "./types";
 import { normalizeCustomCall } from "./customCallMode";
 import { sealUpsertDraft } from "./upsertDraft";
 import { derivePublishedExecution } from "../shared/modelPublication";
@@ -42,34 +53,33 @@ export type { CustomCallConfigPatchEntry, CustomCallConfigPublicEntry } from "./
 export { migrateRelayImageEditProtocols } from "./relayImageEditMigration";
 export { migrateRelayVideoImageToVideo } from "./relayVideoI2vMigration";
 export { migrateRelayImageEditCapability, migrateRelayParamMaps } from "./relayLegacyMigrations";
-function defaultCatalog(): CatalogState {
-  // v0.8: empty catalog. Fresh users add their own models via the Wizard.
-  // No more phantom seed entries (chatfire/sora/gpt-4o-mini) that have no keys.
-  return {
-    version: CURRENT_CATALOG_VERSION,
-    unverifiedUsableRecovered: true,
-    modelDeclarationDefaultsApplied: true,
-    vendors: [],
-    models: [],
-    mappings: [],
-    apiKeysByVendor: {},
-  };
+function asPersisted(state: CatalogState): PersistedCatalogState {
+  return state as PersistedCatalogState;
 }
 
-// 读缓存（2026-09-25 画布跟手实测）：画布上选中一张卡，提示词面板经同步 IPC 连读十几次目录，每次都重新
-// 解析、迁移、逐家解密，渲染线程被卡 29–61 ms。盘上字节没变就复用上一次的结果——键是路径 + 原始字节，
-// 不是 mtime（同一毫秒两次写会漏），本进程 commitCatalogChange、别的实例、手改文件都自然失效。
-// 有密钥解不开（钥匙串锁着）时不缓存：解锁后下一次读必须重新解密，行为与无缓存时一致。
-// 两个读口：readCatalog() 给深拷贝，供「读 → 就地改 → commitCatalogChange」的写流程；readCatalogShared() 直接交出
-// 冻结的缓存本体，供纯读接口（列表）——300 KB 的目录每次整份深拷贝再过滤，一次同步 IPC 仍要约 4 ms（二轮实测）。
-// 缓存本体深冻结：哪个读口的调用方误改了它，严格模式下当场抛，而不是静默污染下一次读。
-let catalogReadCache: { path: string; bytes: string; state: CatalogState } | null = null;
+// 读缓存（2026-09-25 画布跟手实测，拆持久态/投影态双缓存）：盘上字节没变就复用，
+// 写路径只从 persisted 克隆起步，投影态（解密代理/附加头）永不回流进写盘；钥匙串锁着时不缓存 projected。
+let catalogReadCache: {
+  path: string;
+  bytes: string;
+  persisted: Readonly<PersistedCatalogState>;
+  projected: Readonly<ProjectedCatalogState> | null;
+  readOnly: file.ModelCatalogReadOnlyStatus | null;
+} | null = null;
 const catalogReadStats = { byteReads: 0, parses: 0, clones: 0 };
 export const __catalogReadStatsForTests = () => ({ ...catalogReadStats });
 
 export function readCatalog(): CatalogState {
   catalogReadStats.clones += 1;
   return structuredClone(readCatalogShared());
+}
+
+export function readPersistedCatalogSnapshot(): Readonly<PersistedCatalogState> {
+  return readPersistedEntry().persisted;
+}
+
+function readPersistedCatalog(): PersistedCatalogState {
+  return structuredClone(readPersistedEntry().persisted) as PersistedCatalogState;
 }
 
 /**
@@ -81,101 +91,70 @@ export function catalogRevisionToken(): object {
   return readCatalogShared();
 }
 
-// 可用的字节既是缓存键也是解析输入。缺失、不可读、坏形状和故障恢复都交给配置读口记账或销账。
-function catalogFromBytes(bytes: string | null, path: string) {
-  if (bytes !== null && !config.configReadFailure(path)) {
-    try {
-      const value: unknown = JSON.parse(bytes);
-      if (isJsonRecord(value)) return { status: "ok" as const, value: value as CatalogState };
-    } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
-    }
-  }
-  return file.readCatalogFile();
-}
-
 // 只保留本目录上一版仍在用的密文。API key 只记成功，网络明文的寿命与内部 vendor 投影一致。
 let credentials = { path: "", keys: new Set<string>(), network: new Map<string, string>() };
 const probeKey: secrets.KeyStatusProbe = (key) =>
   key?.enc === "safeStorage" && secrets.credentialRecordCounts(key) && credentials.keys.has(key.apiKey)
     ? "ok" : secrets.apiKeyDecryptStatus(key);
 
-function readCatalogShared(): Readonly<CatalogState> {
+type PersistedReadEntry = {
+  persisted: Readonly<PersistedCatalogState>;
+  readOnly: file.ModelCatalogReadOnlyStatus | null;
+  cacheKeyBytes: string | null;
+  cacheable: boolean;
+};
+
+function readPersistedEntry(): PersistedReadEntry {
   const cachePath = file.catalogPath();
   catalogReadStats.byteReads += 1;
   const bytes = file.readCatalogFileBytes();
-  if (credentials.path !== cachePath || bytes === null) credentials = { path: cachePath, keys: new Set(), network: new Map() };
+  if (credentials.path !== cachePath || bytes === null) {
+    credentials = { path: cachePath, keys: new Set(), network: new Map() };
+  }
   if (bytes !== null && catalogReadCache?.path === cachePath && catalogReadCache.bytes === bytes && !config.configReadFailure(cachePath)) {
-    return catalogReadCache.state;
+    return { persisted: catalogReadCache.persisted, readOnly: catalogReadCache.readOnly, cacheKeyBytes: bytes, cacheable: true };
   }
   catalogReadCache = null;
   catalogReadStats.parses += 1;
-  const outcome = catalogFromBytes(bytes, cachePath);
-  if (outcome.status === "missing") {
-    const initial = defaultCatalog();
-    writeCatalog(initial);
-    return initial;
-  }
-  if (outcome.status === "failed") {
-    // **绝不覆盖**：读不出来的文件原样留在盘上（语法损坏的那一份改名留底），本次会话以空目录
-    // 运行且 commitCatalogChange 会一路拒绝落盘。旧代码在这里写 defaultCatalog()，一次读失败就把用户
-    // 全部模型配置永久抹平。状态由 file.modelCatalogReadOnlyStatus() 向界面交代。
-    config.quarantineUnreadableConfigFile(file.catalogPath());
-    return defaultCatalog();
-  }
-  const parsed = outcome.value;
-
-  // Migrate forward. v1 → v2 tags pre-existing keys as plaintext-encoded;
-  // reads preserve those records so catalog access never opens the OS keychain.
-  let cacheable = bytes !== null;
-  const migrated = migrateCatalogForward(file.snapshotBeforeMigration(parsed), defaultCatalog, state => {
-    cacheable = false;
-    return writeCatalog(state);
-  });
-
-  const apiKeysByVendor = migrated.apiKeysByVendor || {};
-  const keys = new Set<string>();
-  const network = new Map<string, string>();
-  const unlock = (secret?: secrets.EncryptedSecretValue) => {
-    if (!secret?.value) return "";
-    const text = network.get(secret.value) ?? credentials.network.get(secret.value) ?? secrets.decryptCustomSecretValue(secret);
-    if (text) network.set(secret.value, text);
-    else cacheable = false;
-    return text;
-  };
-  const state: CatalogState = {
-    ...migrated,
-    vendors: migrated.vendors.map((stored) => {
-      // 0.24.1 把派生的「待验证」也落了盘（D-1117-delete-verification 后没有这一档）：在唯一读口丢掉，
-      // 任何 DTO / 导出都拿不到它，下一次写盘就从文件里消失。
-      const { credentialVerificationPending: _legacyPending, ...vendor } = stored as Vendor & { credentialVerificationPending?: unknown };
-      const key = apiKeysByVendor[vendor.key];
-      const keyStatus = probeKey(key);
-      if (keyStatus === "locked") cacheable = false;
-      if (keyStatus === "ok") keys.add(key.apiKey);
-      const base: Vendor = {
-        ...vendor,
-        providerKind: normalizeProviderKind(vendor.providerKind),
-        hasApiKey: keyStatus === "ok",
-        credentialMaterialSaved: secrets.credentialMaterialSaved(apiKeysByVendor[vendor.key]),
-      };
-      // 只覆盖成功解出的字段。解不开仍留旧字段供显式迁移，公开投影继续由 custom.publicVendor 剥离。
-      const proxyUrl = unlock(key?.networkConfig?.proxyUrl);
-      if (proxyUrl) base.network = { ...vendor.network, proxyUrl };
-      const headers: Record<string, string> = {};
-      for (const [name, secret] of Object.entries(key?.networkConfig?.extraHeaders ?? {})) {
-        const value = unlock(secret);
-        if (value && name.trim()) headers[name.trim()] = value;
-      }
-      if (Object.keys(headers).length) base.meta = { ...(isJsonRecord(vendor.meta) && vendor.meta), extraHeaders: headers };
-      return base;
+  const loaded = file.loadPersistedCatalogFromBytes(bytes, {
+    writeCatalog,
+    migrate: migrateCatalogForward,
+    reconcile: (migrated) => networkConfig.reconcilePersistedCatalogNetworkConfig(migrated, (secret) => {
+      const cached = credentials.network.get(secret.value);
+      if (cached) return cached;
+      const plain = secrets.decryptCustomSecretValue(secret);
+      if (plain) credentials.network.set(secret.value, plain);
+      return plain;
     }),
-    apiKeysByVendor,
-  };
-  // 迁移可能刚把文件写了一遍：字节变了就先不缓存，下一次读再缓存新的那份。
-  credentials = { path: cachePath, keys, network };
-  if (cacheable && bytes !== null) catalogReadCache = { path: cachePath, bytes, state };
-  return deepFreeze(state);
+  });
+  const persisted = deepFreeze(loaded.persisted);
+  if (loaded.cacheable && bytes !== null) {
+    catalogReadCache = { path: cachePath, bytes, persisted, projected: null, readOnly: loaded.readOnly };
+  }
+  return { persisted, readOnly: loaded.readOnly, cacheKeyBytes: loaded.cacheable ? bytes : null, cacheable: loaded.cacheable };
+}
+
+function readProjectedEntry(): { projected: Readonly<ProjectedCatalogState>; readOnly: file.ModelCatalogReadOnlyStatus | null } {
+  const cachePath = file.catalogPath();
+  const entry = readPersistedEntry();
+  if (entry.cacheKeyBytes !== null && catalogReadCache?.path === cachePath && catalogReadCache.bytes === entry.cacheKeyBytes && catalogReadCache.projected !== null) {
+    return { projected: catalogReadCache.projected, readOnly: catalogReadCache.readOnly };
+  }
+  const result = networkConfig.projectPersistedCatalogState(entry.persisted, {
+    normalizeProviderKind,
+    probeKey,
+    cachedNetwork: credentials.network,
+  });
+  const projected = deepFreeze(result.projected);
+  credentials = { path: cachePath, keys: result.unlockedKeys, network: result.unlockedNetwork };
+  if (entry.cacheable && !result.hadLockedSecret && entry.cacheKeyBytes !== null && catalogReadCache?.path === cachePath && catalogReadCache.bytes === entry.cacheKeyBytes) {
+    catalogReadCache = { ...catalogReadCache, projected };
+  }
+  return { projected, readOnly: entry.readOnly };
+}
+
+function readCatalogShared(): Readonly<ProjectedCatalogState> {
+  return readProjectedEntry().projected;
 }
 
 /**
@@ -185,23 +164,29 @@ function readCatalogShared(): Readonly<CatalogState> {
  */
 export function ensureBuiltinModelSeeds(): void {
   const outcome = file.readCatalogFile();
-  // 读不出来 / 盘上版本比本应用新 → 这一次不对账。种子对账是**写**，而写不出去的两种情形
-  // 都必须安静跳过，不许抛：它此前挂在四条只读 IPC 上，抛出去就是渲染层那个空白设置页
-  // （rootcause-config-loss-on-reinstall.md §0）。真正的只读状态由 file.modelCatalogReadOnlyStatus() 报。
-  if (outcome.status === "failed") return;
-  if (outcome.status === "ok" && typeof outcome.value?.version === "number" && outcome.value.version > CURRENT_CATALOG_VERSION) return;
-  const current = outcome.status === "ok" ? outcome.value : null;
-  const base = current ? migrateCatalogForward(file.snapshotBeforeMigration(current), defaultCatalog, writeCatalog) : defaultCatalog();
+  if (outcome.kind !== "missing" && outcome.kind !== "ok") return;
+  if (outcome.kind === "missing" && config.configQuarantineNotice(file.catalogPath())) return;
+  const current = outcome.kind === "ok" ? outcome.raw : null;
+  const base = current
+    ? networkConfig.reconcilePersistedCatalogNetworkConfig(
+        migrateCatalogForward(file.snapshotBeforeMigration(current), (next) => writeCatalog(asPersisted(next))),
+      ).state
+    : file.defaultCatalogState();
   const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString(), { isFreshCatalog: current === null });
-  if (!current || changed) commitCatalogChange(state);
+  if (!current || changed) commitCatalogChange(asPersisted(state));
 }
 
 let catalogBroadcaster: ((channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void) | undefined;
 let catalogSnapshotRevision = 1;
 let lastSnapshotToken: object | null = null;
 export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void): void { catalogBroadcaster = broadcast; }
-function writeCatalog(state: CatalogState): CatalogState { file.assertCatalogWritable(); config.writeConfigFileAtomic(file.catalogPath(), state); return state; }
-function commitCatalogChange(state: CatalogState): void {
+function writeCatalog(state: PersistedCatalogState): PersistedCatalogState {
+  file.assertCatalogWritable();
+  networkConfig.assertNoEncryptedNetworkPlaintextLeak(state);
+  config.writeConfigFileAtomic(file.catalogPath(), state);
+  return state;
+}
+function commitCatalogChange(state: PersistedCatalogState): void {
   writeCatalog(state);
   catalogReadCache = null;
   catalogSnapshotRevision += 1;
@@ -209,12 +194,12 @@ function commitCatalogChange(state: CatalogState): void {
   if (catalogBroadcaster) catalogBroadcaster("nomi:model-catalog:changed", getModelCatalogSnapshot());
 }
 export function getModelCatalogSnapshot(): renderer.RendererCatalogSnapshotPayload {
-  const token = readCatalogShared();
+  const { projected: token, readOnly } = readProjectedEntry();
   if (lastSnapshotToken !== null && lastSnapshotToken !== token) catalogSnapshotRevision += 1;
   lastSnapshotToken = token;
   return renderer.buildRendererCatalogSnapshot({
     revision: catalogSnapshotRevision, vendors: token.vendors,
-    models: projectModels(token), mappings: token.mappings, health: catalogHealth(token),
+    models: projectModels(token), mappings: token.mappings, health: catalogHealth(token, readOnly),
   });
 }
 
@@ -262,7 +247,7 @@ function projectModels(state: CatalogState, params?: unknown) {
 }
 
 // 型号名来源表（./modelNameSource，同一份冻结状态只算一次）：用最近一次读出的那份，不每问一次就读盘。主进程的档案解析问它。
-const currentModelNameSources = () => modelNameSourceTable(catalogReadCache && catalogReadCache.path === file.catalogPath() ? catalogReadCache.state : readCatalogShared());
+const currentModelNameSources = () => modelNameSourceTable(catalogReadCache && catalogReadCache.path === file.catalogPath() && catalogReadCache.projected ? catalogReadCache.projected : readCatalogShared());
 installModelNameSourceLookup((vendorKey, modelKey) => currentModelNameSources().get(modelNameSourceKey(vendorKey, modelKey)));
 export function listModelCatalogMappings(params?: unknown): readonly Readonly<Mapping>[] {
   return filterByParams(readCatalogShared().mappings as Mapping[], params);
@@ -329,14 +314,15 @@ export function resolveOnboardingAgentFromCatalog(): OnboardingAgent | null {
   return listOnboardingAgentCandidates()[0] ?? null;
 }
 const healthByState = new WeakMap<CatalogState, unknown>();
-function catalogHealth(state: CatalogState) {
+function catalogHealth(state: CatalogState, readOnly: file.ModelCatalogReadOnlyStatus | null) {
   const health = healthByState.get(state) ?? deriveModelCatalogHealth(state);
   healthByState.set(state, health);
-  const path = file.catalogPath();
-  const protectedFile = config.configReadFailure(path) || config.configQuarantineNotice(path) || state.version > CURRENT_CATALOG_VERSION;
-  return { ...(health as JsonRecord), readOnly: protectedFile ? file.modelCatalogReadOnlyStatus() : null };
+  return { ...(health as JsonRecord), readOnly };
 }
-export const getModelCatalogHealth = () => renderer.projectRendererCatalogHealth(catalogHealth(readCatalogShared()));
+export const getModelCatalogHealth = () => {
+  const { projected, readOnly } = readProjectedEntry();
+  return renderer.projectRendererCatalogHealth(catalogHealth(projected, readOnly));
+};
 /**
  * 把一次 vendor upsert 应用到内存 state，不读盘不写盘。
  * 事务化导入与单条公开 upsert 共用它，避免两份合并逻辑漂移。
@@ -365,15 +351,8 @@ function applyVendorUpsert(state: CatalogState, payload: unknown): Vendor {
   if (!hasIncomingCustomConfig && custom.hasLegacyCustomConfigField(existing) && raw.meta !== undefined) {
     incomingMeta = { ...(isJsonRecord(raw.meta) && raw.meta), customConfig: existingMeta?.customConfig };
   }
-  // Credential-bearing network config is encrypted into ApiKeyRecord; omitted fields migrate legacy plaintext.
-  const networkIncoming = networkConfig.resolveNetworkConfigForWrite(raw, incomingMeta, existing, state.apiKeysByVendor[key]);
-  if (networkIncoming.proxyUrl !== undefined || networkIncoming.extraHeaders !== undefined) {
-    networkConfig.applyPlainNetworkConfig(state, key, networkIncoming);
-  }
-  const rawNetwork = isJsonRecord(raw.network) ? raw.network : undefined;
-  const proxyEnabled = typeof rawNetwork?.proxyEnabled === "boolean"
-    ? rawNetwork.proxyEnabled
-    : existing?.network?.proxyEnabled;
+  // Credential-bearing network config is encrypted into ApiKeyRecord (or preserved/copied explicitly).
+  const { network, meta } = networkConfig.applyVendorNetworkCredentials(state, key, raw, incomingMeta, existing);
   // 整份覆写：Vendor 的每个字段都要有一条裁决，漏一个编译红（见 upsertDraft.ts 的类根因说明）。
   const vendor = sealUpsertDraft<Vendor>({
     key,
@@ -389,10 +368,10 @@ function applyVendorUpsert(state: CatalogState, payload: unknown): Vendor {
     providerKind: normalizeProviderKind(raw.providerKind, existing?.providerKind ?? "openai-compatible"),
     // 绑定只从 existing 继承、永不从 payload 读（§6.1）：改地址不会顺手把绑定改掉。
     credentialBinding: existing?.credentialBinding,
-    network: proxyEnabled !== undefined ? { proxyEnabled } : undefined,
+    network,
     // 用户数据（这家怎么传参考图）：不带该键=保留，显式 null=清除。三态同 Model.customCall。
     assetIngestion: raw.assetIngestion === null ? undefined : ((raw.assetIngestion as Vendor["assetIngestion"]) ?? existing?.assetIngestion),
-    meta: networkConfig.metaWithoutExtraHeaders(incomingMeta),
+    meta,
     createdAt: existing?.createdAt || t,
     updatedAt: t,
   });
@@ -404,7 +383,7 @@ function applyVendorUpsert(state: CatalogState, payload: unknown): Vendor {
   return vendor;
 }
 export function upsertModelCatalogVendor(payload: unknown): Vendor {
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   const key = String((payload as JsonRecord)?.key || "").trim();
   const existing = state.vendors.find((vendor) => vendor.key === key);
   const vendor = applyVendorUpsert(state, payload);
@@ -457,7 +436,7 @@ function applyApiKeyUpsert(state: CatalogState, vendorKey: string, payload: unkn
  */
 export const builtinVendorDeletedUntilKeySaved = (vendorKey: string): boolean => vendorDeletedUntilKeySaved(vendorKey, readCatalogShared);
 export function upsertModelCatalogVendorApiKey(vendorKey: string, payload: unknown): unknown {
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   applyApiKeyUpsert(state, vendorKey, payload);
   commitCatalogChange(state);
   const key = String(vendorKey || "").trim();
@@ -466,7 +445,7 @@ export function upsertModelCatalogVendorApiKey(vendorKey: string, payload: unkno
   return { vendorKey: key, hasApiKey: true, enabled: rec.enabled, createdAt: rec.createdAt, updatedAt: rec.updatedAt };
 }
 export function clearModelCatalogVendorApiKey(vendorKey: string): unknown {
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   const key = String(vendorKey || "").trim();
   const t = nowIso();
   const existing = state.apiKeysByVendor[key];
@@ -492,13 +471,13 @@ export function listModelCatalogCustomCallConfig(vendorKey: string): custom.Cust
   ]);
   return [...names].sort((left, right) => left.localeCompare(right)).map((name) => ({ name, hasValue: true }));
 }
-function migrateLegacyCustomConfigForWrite(state: CatalogState): CatalogState {
+function migrateLegacyCustomConfigForWrite(state: PersistedCatalogState): PersistedCatalogState {
   if (!state.vendors.some(custom.hasLegacyCustomConfigField)) return state;
   const migrated = custom.migrateLegacyCustomConfigSecrets(state);
   if (!migrated) {
     throw new Error("系统安全存储不可用，无法迁移旧版自定义配置；目录未写入。请解锁本机安全存储后重试。");
   }
-  return migrated;
+  return asPersisted(migrated);
 }
 /**
  * Replace the named secret set atomically. `keepFrom` copies an existing
@@ -506,7 +485,7 @@ function migrateLegacyCustomConfigForWrite(state: CatalogState): CatalogState {
  * new plaintext. Missing rows are explicit deletions.
  */
 export function upsertModelCatalogCustomCallConfig(vendorKey: string, payload: unknown): custom.CustomCallConfigPublicEntry[] {
-  const state = migrateLegacyCustomConfigForWrite(readCatalog());
+  const state = migrateLegacyCustomConfigForWrite(readPersistedCatalog());
   const result = custom.replaceCustomCallConfig(state, vendorKey, payload);
   commitCatalogChange(state);
   return result;
@@ -548,7 +527,7 @@ function applyModelUpsert(state: CatalogState, payload: unknown): Model {
   return model;
 }
 export function upsertModelCatalogModel(payload: unknown): Model {
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   const model = applyModelUpsert(state, payload);
   commitCatalogChange(state);
   return model;
@@ -613,13 +592,13 @@ function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
   return mapping;
 }
 export function upsertModelCatalogMapping(payload: unknown): Mapping {
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   const mapping = applyMappingUpsert(state, payload);
   commitCatalogChange(state);
   return mapping;
 }
 export function deleteModelCatalogMapping(id: string): void {
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   state.mappings = state.mappings.filter((mapping) => mapping.id !== id);
   commitCatalogChange(state);
 }
@@ -685,7 +664,7 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
   // 和「补上我缺的那几家」。反过来默认覆盖，就会在用户只想补一家时安静改掉他调好的另一家——
   // 那又是一次「我的配置自己变了」。要覆盖必须是用户在确认那一步显式选的（conflictPolicy: 'replace'）。
   const keepExisting = (options?.conflictPolicy ?? "keep") === "keep";
-  const state = readCatalog();
+  const state = readPersistedCatalog();
   let vendors = 0;
   let models = 0;
   let mappings = 0;
@@ -746,7 +725,7 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
 }
 
 export type CatalogMutation = {
-  upsertVendor: (payload: unknown) => Vendor;
+  upsertVendor: (payload: networkConfig.VendorUpsertInput) => Vendor;
   upsertApiKey: (vendorKey: string, payload: unknown) => void;
   deleteApiKey: (vendorKey: string) => void;
   deleteVendor: (vendorKey: string) => void;
@@ -758,14 +737,14 @@ export type CatalogMutation = {
 };
 
 /**
- * 单次「读-改-写」事务（P2·根治多步落盘留半截）：读一份内存 state，把 apply* 暴露给 fn 在其上
+ * 单次「读-改-写」事务（P2·根治多步落盘留半截）：读一份内存持久态，把 apply* 暴露给 fn 在其上
  * 攒齐，fn 正常返回才一次性 commitCatalogChange；fn 抛错则整体不写（磁盘保持原样）。与
  * importModelCatalogPackage 共用同一套「全有或全无」边界——单条手动接入（commitOnboardedModelToCatalog
  * 的 vendor+key+model+mapping 四步）复用它，不再四次独立落盘、不再留「vendor 写了 model 没写成」的半接入空壳。
  */
 export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<CatalogState>) => T): T {
-  const before = readCatalogShared();
-  const state: CatalogState = structuredClone(before);
+  const before = readPersistedEntry().persisted;
+  const state = structuredClone(before) as PersistedCatalogState;
   const invalidatedVendors = new Set<string>();
   const tx: CatalogMutation = {
     upsertVendor: (payload) => applyVendorUpsert(state, payload),
