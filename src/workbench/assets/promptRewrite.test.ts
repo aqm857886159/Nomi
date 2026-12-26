@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildWritePrompt, preparePromptRewrite } from './promptRewrite'
+import { encodeMention } from './promptMentions'
 
 // 提示词帮写此前是**纯自由文本改写**——不读任何铁律，模型看到「望向」照样强行出正脸，
 // 把用户要的背影镜毁掉（盘点 D#5）。这里钉死「污染词铁律真的进了指令」，不是加了句口号。
@@ -33,7 +34,7 @@ describe('buildWritePrompt · 写法要求', () => {
 })
 
 describe('preparePromptRewrite · 接着往下写', () => {
-  const cat = '@[asset:local:cat]'
+  const cat = encodeMention('local:cat')
   const read = (original: string, raw: string) => preparePromptRewrite(original, '', 'video')!.read(raw)
 
   it('只要接下去的字；模型把前文抄了一遍也只留后面的', () => {

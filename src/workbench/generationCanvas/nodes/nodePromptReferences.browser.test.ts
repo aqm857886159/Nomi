@@ -40,6 +40,7 @@ import { createProjectSessionTestHarness } from './src/workbench/project/project
 import { canvasSlashMenu, useNodePromptAssist } from './src/workbench/generationCanvas/nodes/nodePromptRewrite'
 import { NodePromptOptimizer } from './src/workbench/generationCanvas/nodes/NodePromptOptimizer'
 import { NodePromptAssistNotice } from './src/workbench/generationCanvas/nodes/NodePromptAssistNotice'
+import { TooltipProvider } from './src/design/tooltip'
 import oldCanvas from './tests/fixtures/old-user-data/canvas/v0.24.1-mode-nodes/canvas.json'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -130,7 +131,7 @@ async function openCard({ focus = true, host = {} } = {}) {
   const element = document.createElement('div')
   document.body.appendChild(element)
   const rig = { editor: null, writes: [], mentions: canvasMentions(), host: { ...nodePromptReferences(cardId, access, called), ...host } }
-  flushSync(() => createRoot(element).render(React.createElement(React.Fragment, null,
+  flushSync(() => createRoot(element).render(React.createElement(TooltipProvider, null,
     React.createElement('button', { id: 'before' }, '前'), React.createElement(Box, { rig }), React.createElement('button', { id: 'after' }, '后'))))
   await settle()
   if (focus) rig.editor.commands.focus('end')
@@ -717,7 +718,7 @@ const chip = (id: string) => encodeMention(`nomi-local://asset/${id}.png`)
 
 beforeAll(async () => {
   browser = await chromium.launch()
-  page = await browser.newPage()
+  page = await browser.newPage(); page.on('pageerror', e => console.log('PAGEERR', e.message.slice(0,600))); page.on('console', m => m.type() === 'error' && console.log('PAGECON', m.text().slice(0,600))) // 临时
   const cdp = await page.context().newCDPSession(page)
   await page.exposeFunction('pressKey', (key: string) => page.keyboard.press(key))
   await page.exposeFunction('typeText', (text: string) => page.keyboard.insertText(text))
