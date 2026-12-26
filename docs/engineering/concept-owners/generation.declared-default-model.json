@@ -43,7 +43,7 @@
     "src/workbench/settings/DefaultGenerationModelsSection.tsx",
     "electron/settings/generationModelDefaultsIpc.ts",
     "electron/agentLane/laneDesktopRuntime.ts",
-    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/mcpGenerationPlanning.ts",
     "electron/agentLane/laneHost.mts",
     "electron/agentLane/laneContextBudget.mts"
   ],

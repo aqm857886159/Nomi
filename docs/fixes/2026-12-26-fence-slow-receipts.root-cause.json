@@ -1,0 +1,196 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-fence-slow-receipts",
+  "problem_type": "续租和提交回执在耗时操作之前校验，发布时可能已经换主",
+  "symptom": "慢请求遇到接管时旧写手仍可改信封，准入等待期间失锁仍可能发单",
+  "direct_cause": "先保存回执再核锁，失锁恢复只排除了其他活进程，心跳原子替换之前没有复核",
+  "class_root": "校验没有覆盖异步返回与耐久发布之间的边界",
+  "affected_population": [
+    "长时间等待准入、回图或磁盘同步的生成任务"
+  ],
+  "scope_paths": [
+    "electron/productionRun/productionRunLock.ts",
+    "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/productionRun/submissionOutbox.ts"
+  ],
+  "entry_points": [
+    "准入后派发",
+    "付费检查点与最终回执",
+    "定时续租"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "不变量是本仓库自有的磁盘租约锁格式与花钱账的落盘顺序；proper-lockfile 不接入的理由已登记在 self-written.json",
+  "invariants": [
+    "有主时慢回复只交一次，失锁不能写入接管者的信封或账本",
+    "仅在自己的租约过期且无人接管时重新取锁恢复结果",
+    "续租发布前须仍持有原租约"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/productionRunLock.ts",
+    "tests": [
+      "electron/productionRun/productionRunLockRenewal.test.ts",
+      "electron/productionRun/productionGenerationSubmissionLock.test.ts",
+      "electron/productionRun/submissionOutbox.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-23",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunLock.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/approvalReceiptRuntime.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/operationLedger.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/promotionJournal.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "createSubmissionOutbox"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createSubmissionOutbox"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createProductionRunLock"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "withPaidReceiptWriter"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/store.ts",
+      "symbol": "createProductionRunLock"
+    }
+  ],
+  "door_reduction": {
+    "before": 13,
+    "after": 13,
+    "why_not": "各锁分别保护独立文件，两处发件箱服务画布与独立提交，共用相同的归属校验。"
+  },
+  "generality_proof": "所有持锁发件箱共用派发和回执检查，持锁者共用同一续租实现。按租约身份隔离写手，同进程换主也受保护。",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/productionRunLock.ts",
+      "symbol": "createProductionRunLock",
+      "responsibility": "续租发布前须仍持有原租约"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "start",
+      "responsibility": "仅在自己的租约过期且无人接管时重新取锁恢复结果"
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "submitOnce",
+      "responsibility": "有主时慢回复只交一次，失锁不能写入接管者的信封或账本"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "entry_point": "start",
+      "disposition": "enforced",
+      "evidence": "同步返回与付费检查点都必须在取得写权限后落盘"
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "entry_point": "submitOnce",
+      "disposition": "enforced",
+      "evidence": "准入等待返回和供应商回话之后都复核归属"
+    }
+  ],
+  "recurrence_of": "2026-12-23-lease-without-renewal",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意异步等待都可能跨过换主时刻。旧测试只看作业状态，漏查信封字节和同进程接管。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs createProductionRunLock createSubmissionOutbox withPaidReceiptWriter --roots=electron",
+      "git grep -n checkpointPaidResponse -- electron"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/productionRunLock.ts",
+    "invariant": "发布前检查当前持有者，过期恢复必须持新锁",
+    "failure_mode": "换主后停止写入，已发单的交给结果未知核对入口",
+    "exception_policy": "none",
+    "strategy": "续租暂存后复核，派发与回执共用锁校验，恢复按原租约身份和新代次隔离",
+    "artifacts": [
+      "electron/productionRun/productionRunLock.ts",
+      "electron/productionRun/productionGenerationSubmission.ts",
+      "electron/productionRun/submissionOutbox.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/productionRunLockRenewal.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts",
+    "electron/productionRun/submissionOutbox.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/productionRunLockRenewal.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts",
+    "electron/productionRun/submissionOutbox.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/productionRun/productionGenerationSubmission.ts"
+    ],
+    "rationale": "删除按活进程推断当前写权限的恢复分支"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "租约锁是自有实现，无第三方依赖决定这条不变量",
+    "exit_criteria": []
+  },
+  "migration": "磁盘格式不变；老任务停在 submitting 的由打开项目时的恢复路处理，有收据的取回，没收据的记结果未知",
+  "residual_risks": [
+    "跨进程文件校验与最终改名不是单个系统调用。",
+    "静态审计，需在隔离窗口复核慢回图和落盘。"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

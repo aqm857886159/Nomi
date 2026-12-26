@@ -4,6 +4,7 @@ import { z } from "zod";
 import { METASO_SOURCE } from "../shared/catalog/metasoH3";
 import type { VendorSeed } from "./builtinVendorSeeds";
 import { assertTransportDeliveryContract, type TransportAbandonDisposition } from "./transportDelivery";
+import type { WireIdempotencyShape } from "../shared/generationIdempotencyKey";
 import type { HttpOperation, ProfileKind } from "./types";
 
 const balancePath = "/api/minimax/v2/credits/balance";
@@ -80,11 +81,12 @@ export function metasoMappings(modelKey: string, tasks: readonly ProfileKind[], 
   query: HttpOperation;
   statusMapping: Record<string, string[]>;
   abandon: TransportAbandonDisposition;
+  idempotencyShape?: WireIdempotencyShape;
 }) {
-  const { endpoint, transform, body, ...poll } = operation;
+  const { endpoint, transform, body, idempotencyShape, ...poll } = operation;
   const create: HttpOperation = {
     method: "POST", path: "/api/minimax/v2/" + endpoint, headers: { "Content-Type": "application/json" },
-    idempotency: { header: "Idempotency-Key" }, body, request_transform: transform,
+    idempotency: { header: "Idempotency-Key", ...(idempotencyShape ? { shape: idempotencyShape } : {}) }, body, request_transform: transform,
     response_mapping: { task_id: "task_id" }, provider_meta_mapping: { task_id: "task_id" },
   };
   return tasks.map(taskKind => {

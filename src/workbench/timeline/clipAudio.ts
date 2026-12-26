@@ -20,6 +20,22 @@ function nonNegativeInteger(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) ? Math.max(0, value) : 0
 }
 
+/** Clamp clip gain (dB) to [MIN_CLIP_GAIN_DB, MAX_CLIP_GAIN_DB]; non-finite values fall back to 0 dB. */
+export function clampClipGainDb(gainDb: unknown): number {
+  return Math.max(MIN_CLIP_GAIN_DB, Math.min(MAX_CLIP_GAIN_DB, finiteNumber(gainDb, 0)))
+}
+
+/** Loudest gainDb across clips, or 0 dB when empty. */
+export function resolveClipsMaxGainDb(clips: readonly TimelineClip[]): number {
+  if (clips.length === 0) return DEFAULT_CLIP_AUDIO.gainDb
+  let maxGainDb = MIN_CLIP_GAIN_DB
+  for (const clip of clips) {
+    const gainDb = resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame).gainDb
+    if (gainDb > maxGainDb) maxGainDb = gainDb
+  }
+  return maxGainDb
+}
+
 /** Normalize persisted/foreign audio settings without changing old projects. */
 export function resolveClipAudio(
   audio: TimelineClipAudio | null | undefined,
@@ -29,7 +45,7 @@ export function resolveClipAudio(
   const fadeInFrames = Math.min(duration, nonNegativeInteger(audio?.fadeInFrames))
   const fadeOutFrames = Math.min(duration - fadeInFrames, nonNegativeInteger(audio?.fadeOutFrames))
   return {
-    gainDb: Math.max(MIN_CLIP_GAIN_DB, Math.min(MAX_CLIP_GAIN_DB, finiteNumber(audio?.gainDb, 0))),
+    gainDb: clampClipGainDb(audio?.gainDb),
     muted: audio?.muted === true,
     fadeInFrames,
     fadeOutFrames,

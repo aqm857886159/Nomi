@@ -5,7 +5,7 @@ const modelKey = "MiniMax-H3-Image";
 export const METASO_IMAGE_MODELS = [{
   modelKey, labelZh: "MiniMax H3 Image", kind: "image" as const, archetypeId: "minimax-h3-image-metaso",
   mappings: metasoMappings(modelKey, ["text_to_image", "image_edit"], {
-    endpoint: "image_generation", transform: "metaso-h3-image-body",
+    endpoint: "image_generation", transform: "metaso-h3-image-body", idempotencyShape: "uuid", // 秘塔文档：出图口「要求严格 UUID 格式」
     body: {
       prompt: "{{request.prompt}}", images: "{{request.params.images}}", size: "{{request.params.size}}",
       aspect_ratio: "{{request.params.aspect_ratio}}", resolution: "{{request.params.resolution}}",

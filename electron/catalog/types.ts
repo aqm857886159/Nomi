@@ -5,6 +5,7 @@ import type { ApiKeyRecord } from "./secrets";
 import type { ParamMap } from "./paramTranslate";
 import type { WireModelDeclaration } from "../shared/modelArchetypes/wireModelIdentity";
 import type { TransportAbandonDisposition, TransportDelivery } from "./transportDelivery";
+import type { WireIdempotencyShape } from "../shared/generationIdempotencyKey";
 import { catalogKeyForVendorAlias } from "../shared/catalog/vendorModelAliases";
 import catalogVersion from "./catalogVersion.json";
 import { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS } from "../shared/contracts/modelAccessCapabilities";
@@ -408,6 +409,8 @@ export type HttpOperation = {
      * derivation of the bound identity key (`deriveWireIdempotencyKey`), never the internal identity key itself.
      */
     header?: string;
+    /** 供应商限定的写法（缺省 hex）。秘塔出图口只收 UUID，视频口收任意 1–256 字符。 */
+    shape?: WireIdempotencyShape;
   };
   mediaResponse?: MediaResponse;
   method: string;

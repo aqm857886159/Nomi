@@ -95,7 +95,7 @@ describe('NodePointer · one face read from the node', () => {
 
   it('row drops the ratio for landscape, keeps it for portrait; a single portrait card puts the summary beside the frame', () => {
     expect(renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1' }} density="row" />)).toContain('Seedance 2 · 4s')
-    expect(renderToStaticMarkup(<NodePointer subject={{ nodeId: 'tall' }} density="row" />)).toContain('Seedance 2 · 9:16 · 5s')
+    expect(renderToStaticMarkup(<NodePointer subject={{ nodeId: 'tall' }} density="row" />)).toContain('Seedance 2 · 9:16 · 480p · 5s')
     const side = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'tall' }} />)
     expect(side).toContain('9:16 · 5s · 480p')
     expect(side).toContain('aspect-ratio:0.5625')

@@ -20,6 +20,7 @@ import type { StoryboardPlan } from '../agent/storyboardPlan'
 import { storyboardRows } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from '../../../../electron/shared/agentLane/draftCanvasLanding'
 import { runGenerationNodesByPlan } from './generationRunWaves'
+import { projectConnectedTextInputs } from './connectedTextPrompt'
 import { LocalTaskCancelledError } from './localTaskControl'
 import { canvasOpenRuns } from '../../api/taskApi'
 import { QUEUE_BRAKE_THRESHOLD, useGenerationQueueStore } from './generationQueueStore'
@@ -351,6 +352,139 @@ describe('生成队列外化', () => {
         return [{ id: 'r', type: 'text', text: '新的', createdAt: 1 }] as const
       } })
       expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({ failures: [], successes: [], skipped: [{ nodeId: text, because: 'text-kept' }] })
+    })
+
+    it.each(['text-first', 'image-first'] as const)('先文字后图片（选择顺序 %s）：文字未完成前图片不发，替换正文后图片只发一次并收到新字', async (order) => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('OLD'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const selection = order === 'text-first' ? [text, image] : [image, text]
+      const plan = planFor(selection, { edges: state().edges })
+      expect(plan.waves).toEqual([[text], [image]])
+
+      let markTextStarted!: () => void
+      const textStarted = new Promise<void>((resolve) => { markTextStarted = resolve })
+      let releaseText!: () => void
+      const textGate = new Promise<void>((resolve) => { releaseText = resolve })
+      const sent: string[] = []
+      let imageCalls = 0
+      const received: string[][] = []
+
+      const runPromise = runGenerationNodesByPlan(plan, {
+        target: projectTarget,
+        concurrency: 2,
+        executor: async (node, context) => {
+          sent.push(node.id)
+          if (node.id === text) {
+            markTextStarted()
+            await textGate
+            context.onTextDelta?.('NEW')
+            return [{ id: 'r-text', type: 'text', text: 'NEW', createdAt: 1 }] as const
+          }
+          imageCalls += 1
+          received.push(projectConnectedTextInputs(node, context).map((input) => input.text))
+          return [fakeResult(node.id)] as const
+        },
+      })
+
+      await textStarted
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(imageCalls).toBe(0)
+      expect(sent).toEqual([text])
+
+      releaseText()
+      const result = await runPromise
+      expect(imageCalls).toBe(1)
+      expect(sent).toEqual([text, image])
+      expect(received).toEqual([['NEW']])
+      expect(result.failures).toEqual([])
+      expect(result.skipped).toEqual([])
+    })
+
+    it('文字写完了、原文改过没替换（text-kept）：下游图片一次都不发并标 upstream 跳过', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('原文'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(planFor([text, image], { edges: state().edges }), {
+        target: projectTarget,
+        executor: async (node, context) => {
+          sent.push(node.id)
+          if (node.id === text) {
+            context.onTextDelta?.('新的')
+            store.writeNodeBody(text, body('原文改过'))
+            return [{ id: 'r', type: 'text', text: '新的', createdAt: 1 }] as const
+          }
+          return [fakeResult(node.id)] as const
+        },
+      })
+      expect(sent).toEqual([text])
+      expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({
+        failures: [],
+        successes: [],
+        skipped: [{ nodeId: text, because: 'text-kept' }, { nodeId: image, because: 'upstream' }],
+      })
+      expect(statusOf(image)).toBe('idle')
+    })
+
+    it('文字被主动停止（!textKept）：下游 gives=words 图片一次都不发并标 upstream 跳过', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('原文'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const sent: string[] = []
+      const result = await runGenerationNodesByPlan(planFor([text, image], { edges: state().edges }), {
+        target: projectTarget,
+        executor: async (node) => {
+          sent.push(node.id)
+          if (node.id === text) throw new LocalTaskCancelledError(false)
+          return [fakeResult(node.id)] as const
+        },
+      })
+      expect(sent).toEqual([text])
+      expect({ failures: result.failures, successes: result.successes, skipped: result.skipped }).toEqual({
+        failures: [],
+        successes: [],
+        skipped: [{ nodeId: text, because: 'stopped' }, { nodeId: image, because: 'upstream' }],
+      })
+      expect(statusOf(image)).toBe('idle')
+    })
+
+    it('单选图片且上游文字未入选：不拉起文字节点，图片立即用现有正文生成', async () => {
+      const store = useGenerationCanvasStore.getState()
+      const text = store.addNode({ kind: 'text', prompt: '' }).id
+      const body = (words: string) => ({ type: 'doc' as const, content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+      store.writeNodeBody(text, body('EXISTING'))
+      store.updateNode(text, { meta: { textGenMode: 'replace' } })
+      const [image] = addImageNodes(1)
+      store.connectNodes(text, image, 'reference')
+      const plan = planCanvasGenerationScope('single', [image], { nodes: state().nodes, edges: state().edges })
+      expect(plan.waves).toEqual([[image]])
+      const sent: string[] = []
+      const received: string[][] = []
+      const result = await runGenerationNodesByPlan(plan, {
+        target: projectTarget,
+        executor: async (node, context) => {
+          sent.push(node.id)
+          received.push(projectConnectedTextInputs(node, context).map((input) => input.text))
+          return [fakeResult(node.id)] as const
+        },
+      })
+      expect(sent).toEqual([image])
+      expect(received).toEqual([['EXISTING']])
+      expect(result.failures).toEqual([])
+      expect(result.skipped).toEqual([])
     })
 
     it('文字写失败：只有它算失败，等着用这段字的图一次都没发、再往后的也算没生成', async () => {

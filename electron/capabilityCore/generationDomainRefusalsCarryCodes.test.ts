@@ -23,6 +23,7 @@ import { describe, expect, it } from 'vitest'
 /** 扫描范围：模型可见的生成动词（add_shots / generate / check_job / cancel_job）会走到的域文件。 */
 const SCANNED = [
   'electron/capabilityCore/mcpGenerationTools.ts',
+  'electron/capabilityCore/mcpGenerationPlanning.ts',
   'electron/capabilityCore/generationDraftAdmission.ts',
   'electron/capabilityCore/generationPlanPatch.ts',
   'electron/capabilityCore/mcpGenerationMultiShot.ts',

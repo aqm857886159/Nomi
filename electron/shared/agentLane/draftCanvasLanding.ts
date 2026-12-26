@@ -192,20 +192,70 @@ function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>
   return required.length ? required.join(", ") : "required reference input";
 }
 
-function anchorDemandsForDraftShot(shot: DraftShotLike, allShots: readonly DraftShotLike[], onCanvas?: (anchorShotId: string) => boolean): ReferenceDemand[] {
+function anchorDemandsForDraftShot(
+  shot: DraftShotLike,
+  allShots: readonly DraftShotLike[],
+  onCanvas?: (anchorShotId: string) => boolean,
+): { demands: ReferenceDemand[]; unresolvedExternalIds: string[]; usedAnchorNodeIds: Set<string> } {
   const anchorIds = shot.storyboard?.anchorIds;
-  if (!Array.isArray(anchorIds) || anchorIds.length === 0) return [];
+  if (!Array.isArray(anchorIds) || anchorIds.length === 0) {
+    return { demands: [], unresolvedExternalIds: [], usedAnchorNodeIds: new Set() };
+  }
   const anchors = new Map(allShots.filter((item) => item.role === "anchor").map((item) => [item.shotId, item] as const));
   const demands: ReferenceDemand[] = [];
+  const unresolvedExternalIds: string[] = [];
+  const usedAnchorNodeIds = new Set<string>();
   for (const id of anchorIds) {
     const anchor = anchors.get(id);
-    if (!anchor || anchor.storyboard?.carrier === "text") continue;
+    if (!anchor) {
+      if (!onCanvas) unresolvedExternalIds.push(id);
+      continue;
+    }
+    if (anchor.storyboard?.carrier === "text") continue;
     if (onCanvas && !onCanvas(id)) continue;
+    usedAnchorNodeIds.add(id);
     const mode = (anchor.candidate.mode ?? "").toLowerCase();
     const asset = mode.includes("audio") ? "audio" : mode.includes("video") ? "video" : "image";
     demands.push(referenceDemandForRole(undefined, asset));
   }
-  return demands;
+  return { demands, unresolvedExternalIds, usedAnchorNodeIds };
+}
+
+function editedShotsOf(record: Record<string, unknown>): Array<{ shotId: string; changedFields: string[]; changeset?: Record<string, unknown> }> {
+  const raw = Array.isArray(record.editedShots) ? record.editedShots : [];
+  if (raw.length > 0) {
+    return raw.flatMap((entry) => {
+      if (!isRecord(entry) || typeof entry.shotId !== "string" || !entry.shotId.trim()) return [];
+      const changedFields = Array.isArray(entry.changedFields) ? entry.changedFields.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
+      return [{ shotId: entry.shotId.trim(), changedFields, ...(isRecord(entry.changeset) ? { changeset: entry.changeset } : {}) }];
+    });
+  }
+  const changesets = Array.isArray(record.changesets) ? record.changesets : [];
+  return changesets.flatMap((entry) => {
+    if (!isRecord(entry) || typeof entry.shotId !== "string" || !entry.shotId.trim()) return [];
+    return [{ shotId: entry.shotId.trim(), changedFields: [], changeset: entry }];
+  });
+}
+
+function formatEditDiff(entry: { shotId: string; changedFields: string[]; changeset?: Record<string, unknown> }): string {
+  const parts = [...entry.changedFields];
+  const changeset = entry.changeset;
+  if (changeset && Array.isArray(changeset.changedParameters)) {
+    for (const item of changeset.changedParameters) {
+      if (!isRecord(item) || typeof item.key !== "string") continue;
+      const diff = `${item.key}: ${JSON.stringify(item.before)} -> ${JSON.stringify(item.after)}`;
+      const idx = parts.indexOf(item.key);
+      if (idx >= 0) parts[idx] = diff;
+      else parts.push(diff);
+    }
+  }
+  if (changeset?.modelChanged && typeof changeset.nextModel === "string") {
+    const idx = parts.indexOf("model");
+    const diff = `model: ${String(changeset.previousModel ?? "")} -> ${changeset.nextModel}`;
+    if (idx >= 0) parts[idx] = diff;
+    else parts.push(diff);
+  }
+  return parts.length ? `${entry.shotId} [${parts.join(", ")}]` : `${entry.shotId}`;
 }
 
 function draftParameterAdjustmentsOf(result: unknown): Array<{ shotId?: string; field: string; requested: unknown; applied: unknown; reason?: string }> {
@@ -245,7 +295,9 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   const rows = document?.[SAVED_STORYBOARD_ROWS];
   const allShots = rows ? [] : draftShotsFromResult(result);
   const written = (record as { [WRITTEN_SHOT_IDS]?: readonly string[] })[WRITTEN_SHOT_IDS];
-  const ids = written?.length && allShots.length > 1 ? new Set(written) : undefined;
+  const editedShots = editedShotsOf(record);
+  const effectiveWritten = written?.length ? written : editedShots.map((entry) => entry.shotId);
+  const ids = effectiveWritten.length && allShots.length > 1 ? new Set(effectiveWritten) : undefined;
   // 只报告实际写到的镜头。引用仍向完整的计划查，保留原来的镜号。
   const shots = allShots.flatMap((shot, index) => !ids || ids.has(shot.shotId) ? [{ shot, index }] : []);
   const id = operationId ?? operation.operationId;
@@ -254,7 +306,9 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   const adjustments = draftParameterAdjustmentsOf(result);
   const nodeByShot = new Map(landing?.state === "placed" ? landing.nodes.map((node) => [node.shotId, node.nodeId] as const) : []);
   // 已经落在画布上的草稿：锚算不算参考，看画布上有没有那条边（创作者删了边 = 不再参考）；没落的草稿、以及宿主没报边的（老 Run / 重启后，edges 缺省）按计划里的意图数——「不知道」与「报了零条」不是一回事。
-  const connected = landing?.state === "placed" && landing.edges ? new Set(landing.edges.map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
+  const landingEdges = landing?.state === "placed" ? landing.edges : undefined;
+  const connected = landingEdges ? new Set(landingEdges.map((edge) => `${edge.anchorNodeId}\u0000${edge.shotNodeId}`)) : undefined;
+  const editDiffByShot = new Map(editedShots.map((entry) => [entry.shotId, formatEditDiff(entry)] as const));
   const lines = rows ? rows.map(row => {
     const model = row.modelId && row.providerId ? modelHandleOf({ vendor: row.providerId, modelId: row.modelId }) : row.modelId ?? "not selected";
     const facts = [
@@ -272,17 +326,40 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const handle = modelHandleOf({ vendor: candidate.providerId, modelId: candidate.modelId });
     const modelHandle = candidate.variantId ? `${handle} (variant=${candidate.variantId})` : handle;
     const stored = candidate.parameters ?? {};
+    const refsKnown = candidate.references !== undefined;
     const refs = candidate.references ?? [];
-    const anchorDemands = anchorDemandsForDraftShot(shot, allShots, connected ? (anchorId) => connected.has(`${nodeByShot.get(anchorId) ?? ""}\u0000${nodeByShot.get(shot.shotId) ?? ""}`) : undefined);
-    const demands = [...referenceDemandsForCandidate(refs), ...anchorDemands];
+    const anchorInfo = anchorDemandsForDraftShot(shot, allShots, connected ? (anchorId) => connected.has(`${nodeByShot.get(anchorId) ?? ""}\u0000${nodeByShot.get(shot.shotId) ?? ""}`) : undefined);
+    const samePlanAnchorNodeIds = new Set([...anchorInfo.usedAnchorNodeIds].map((anchorId) => nodeByShot.get(anchorId)).filter((value): value is string => Boolean(value)));
+    const externalEdgeDemands: ReferenceDemand[] = landingEdges && nodeId
+      ? landingEdges
+          .filter((edge) => edge.shotNodeId === nodeId && !samePlanAnchorNodeIds.has(edge.anchorNodeId))
+          .map(() => referenceDemandForRole(undefined, "image"))
+      : [];
+    const demands = [...referenceDemandsForCandidate(refs), ...anchorInfo.demands, ...externalEdgeDemands];
+    const totalRefs = demands.length;
+    const refsAreUnknown = totalRefs === 0 && (anchorInfo.unresolvedExternalIds.length > 0 || (!refsKnown && !landingEdges));
+    const editDiff = editDiffByShot.get(shot.shotId);
+    const diffSuffix = editDiff ? `, changed=${editDiff}` : "";
     const archetype = resolveModelArchetype(
       { modelKey: candidate.modelId, vendorKey: candidate.providerId },
       { variant: { variantId: candidate.variantId, modelId: candidate.modelId } },
     );
     if (!archetype) {
       const explicitEntries = Object.entries(stored).filter(([, value]) => value !== undefined);
-      const refText = refs.length === 0 ? "references=0 (none attached)" : `references=${refs.length}`;
-      return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, mode=${candidate.modeId ?? candidate.mode ?? "unknown"}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}`;
+      const refText = refsAreUnknown
+        ? `references=unknown${anchorInfo.unresolvedExternalIds.length ? ` (${anchorInfo.unresolvedExternalIds.length} external ref(s) not in this plan)` : " (references not reported)"}`
+        : totalRefs === 0
+          ? "references=0 (none attached)"
+          : `references=${totalRefs}`;
+      return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, mode=${candidate.modeId ?? candidate.mode ?? "unknown"}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}${diffSuffix}`;
+    }
+    if (refsAreUnknown) {
+      const explicitEntries = Object.entries(stored).filter(([, value]) => value !== undefined);
+      const refText = anchorInfo.unresolvedExternalIds.length
+        ? `references=unknown (${anchorInfo.unresolvedExternalIds.length} external ref(s) not in this plan)`
+        : "references=unknown (references not reported)";
+      const modeText = candidate.modeId ? `mode=${candidate.modeId}` : "effectiveMode=unknown (references not reported)";
+      return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, ${modeText}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}${diffSuffix}`;
     }
     const modeResult = modeForInputs(
       archetype,
@@ -307,7 +384,6 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
       .filter(([, count]) => typeof count === "number" && count > 0)
       .map(([kind, count]) => `${kind}:${count}`)
       .join(", ");
-    const totalRefs = refs.length + anchorDemands.length;
     const refText = totalRefs === 0
       ? "references=0 (none attached)"
       : slotBreakdown
@@ -316,7 +392,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const needsInput = modeResult.status === "needsInput"
       ? `, NEEDS_INPUT: missing required ${missingSlotText(effectiveMode, effectiveParams, counts)} before generation`
       : "";
-    return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}`;
+    return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
   });
   const placed = shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));
   const heading = `${placed ? "Landed" : "Saved"} draft summary${id ? ` operationId=${id}` : ""}`;

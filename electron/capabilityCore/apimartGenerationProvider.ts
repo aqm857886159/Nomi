@@ -374,7 +374,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    submit?: { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyHeader?: string; retryOnIdempotentFailure?: true },
+    submit?: { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
@@ -491,7 +491,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
     const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, {
       paidSubmit: true,
-      ...(boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey, idempotencyHeader: declaration?.header, retryOnIdempotentFailure: true as const } : {}),
+      ...(boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey, idempotencyDeclaration: declaration, retryOnIdempotentFailure: true as const } : {}),
     });
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;
     const remote = profileAcceptanceIdentity(payload, selection.mapping.create, "").taskId;

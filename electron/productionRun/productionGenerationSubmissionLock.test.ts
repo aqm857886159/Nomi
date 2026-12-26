@@ -9,6 +9,8 @@ import { SubmissionReceiptUnknownError, createProductionGenerationSubmission } f
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { landedAdmission } from "./landFirstTestUtils";
+import { checkpointPaidResponse } from "./paidSubmissionReceipt";
+import { envelopeRefFor } from "./productionGenerationBinding";
 import { productionRunPaths } from "./productionRunPaths";
 
 /** 目标：图出得慢也交得到账上；请求出去以后丢了锁，结局只能是「拿到了」或「不知道」，且只交一次。 */
@@ -27,7 +29,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-async function setup() {
+async function setup(imageReply?: unknown) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-slow-submit-"));
   roots.push(root);
   const now = () => new Date().toISOString();
@@ -49,7 +51,15 @@ async function setup() {
   /** 供应商：回不回、什么时候回由用例定。 */
   let answer!: (value: { providerTaskId: string }) => void;
   let fail!: (error: Error) => void;
-  const submit = vi.fn(() => new Promise<{ providerTaskId: string }>((resolve, reject) => { answer = resolve; fail = reject; }));
+  const submit = vi.fn(async () => {
+    const result = await new Promise<{ providerTaskId: string }>((resolve, reject) => { answer = resolve; fail = reject; });
+    if (imageReply) checkpointPaidResponse({
+      vendor: { key: "fixture-provider", name: "Fixture", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://fixture.example" },
+      model: { vendorKey: "fixture-provider", modelKey: "fixture-model", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+      modeId: "text_to_image", source: "catalog", taskId: result.providerTaskId, remoteTaskId: null, rawAcceptance: imageReply,
+    });
+    return result;
+  });
   const submission = createProductionGenerationSubmission({
     repository, projectRoot: root, immutableProjectUuid: "uuid-1", projectGeneration: 1, intentMacKey: "test-intent-key",
     beforeDispatch: () => undefined, now,
@@ -66,13 +76,13 @@ const lockFile = (root: string) => productionRunPaths(root, "op-1").lock;
 /** 合盖睡过去：钟跳过一个租期，定时器没机会跑。 */
 const sleepPastLease = () => vi.setSystemTime(Date.now() + 5 * 60_000);
 /** 别的活着的进程接走了锁。 */
-const takeOver = (root: string) => fs.writeFileSync(lockFile(root), JSON.stringify({
-  schemaVersion: 1, ownerId: "another-host", pid: process.ppid, acquiredAt: new Date().toISOString(),
+const takeOver = (root: string, pid = process.ppid) => fs.writeFileSync(lockFile(root), JSON.stringify({
+  schemaVersion: 1, ownerId: "another-host", pid, acquiredAt: new Date().toISOString(),
   expiresAt: new Date(Date.now() + 30_000).toISOString(), fencingEpoch: 99, nonce: "theirs",
 }));
 
 describe("slow synchronous provider", () => {
-  it.each([20, 35, 45, 100])("records the acceptance after %i seconds and sends once", async (seconds) => {
+  it.each([20, 35, 40, 45, 100])("records the acceptance after %i seconds and sends once", async (seconds) => {
     const run = await setup();
     await vi.advanceTimersByTimeAsync(seconds * 1000);
     run.answer();
@@ -91,6 +101,23 @@ describe("slow synchronous provider", () => {
 });
 
 describe("the lock is lost after the request left", () => {
+  it.each([{ url: "https://fixture.example/result.png" }, { b64_json: "aW1hZ2U=" }])(
+    "preserves the paid checkpoint across sleep under a fresh lease (%j)", async (image) => {
+      const reply = { data: [image] };
+      const run = await setup(reply);
+      const paths = productionRunPaths(run.root, input.operationId);
+      const epoch = () => JSON.parse(fs.readFileSync(paths.lockEpoch, "utf8")).fencingEpoch;
+      const before = epoch();
+      sleepPastLease();
+      run.answer();
+      expect((await run.outcome).value).toMatchObject({ providerTaskId: "task-1" });
+      expect(epoch()).toBe(before + 1);
+      const file = path.join(run.root, envelopeRefFor(input.operationId, run.job().jobId));
+      expect(JSON.parse(fs.readFileSync(file, "utf8")).acceptance.rawAcceptance).toEqual(reply);
+      expect(run.submit).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("recovers the accepted result from the envelope when the lease slept past", async () => {
     const run = await setup();
     sleepPastLease();
@@ -109,11 +136,23 @@ describe("the lock is lost after the request left", () => {
     expect(run.submit).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a newer lease in the same process alone", async () => {
+    const run = await setup();
+    takeOver(run.root, process.pid);
+    run.answer();
+    expect((await run.outcome).error).toBeInstanceOf(SubmissionReceiptUnknownError);
+    expect(run.job().status).toBe("submitting");
+  });
+
   it.each(["answered", "failed"] as const)("writes nothing once another live process holds the lock (%s)", async (how) => {
     const run = await setup();
+    const file = path.join(run.root, envelopeRefFor(input.operationId, run.job().jobId));
+    const sealed = fs.readFileSync(file, "utf8");
     takeOver(run.root);
     if (how === "answered") run.answer(); else run.fail(new Error("socket hang up"));
     expect((await run.outcome).error).toBeInstanceOf(SubmissionReceiptUnknownError);
+    expect((await run.outcome).error).toMatchObject({ message: expect.stringContaining("NOMI_ERR::submission-unknown::") });
+    expect(fs.readFileSync(file, "utf8")).toBe(sealed);
     expect(run.job().status).toBe("submitting");
     expect(run.submit).toHaveBeenCalledTimes(1);
   });

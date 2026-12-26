@@ -93,15 +93,19 @@ afterEach(() => {
 
 // 真模型那几次：Agent 拿画布给的编号去查素材库，只收到「这一步没做成」和一句付费提醒，就停下来问人了。
 describe('look_at_media 查素材库里没有的编号', () => {
+  const versionHelp = 'It has no library asset, so it cannot be passed in shot references yet — save or re-import it to the library first, or use a library assetId from look_at_media.'
+  const shotHelp = "Shot references only accept library assetIds from look_at_media (or a canvas version id linked to one); to reuse another card's look across shots, pass its id in anchorIds."
+
   it.each([
-    ['node-d-r1', 'node-d-r1 is a version of canvas shot node-d "备选"'],
-    ['node-d', 'node-d is canvas shot node-d "备选"'],
-    ['node-d:node-d-r1', 'node-d:node-d-r1 is a version of canvas shot node-d "备选"'],
-  ])('%s：说出它是画布上的哪个镜头、编号该写到哪', async (assetId, which) => {
+    ['node-d-r1', 'node-d-r1 is a version of canvas shot node-d "备选"', versionHelp],
+    ['node-d', 'node-d is canvas shot node-d "备选"', shotHelp],
+    ['node-d:node-d-r1', 'node-d:node-d-r1 is a version of canvas shot node-d "备选"', versionHelp],
+  ])('%s：说出它是画布上的哪个镜头、编号该写到哪', async (assetId, which, help) => {
     const failure = await whatTheAgentReads(assetId)
     expect(failure.code).toBe('media_not_found')
-    expect(failure.message).toContain(which)
-    expect(failure.message).toContain(`write ${assetId} as sourceId when you put it on the timeline`)
+    expect(failure.message).toContain(
+      `${which}, not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). ${help}`,
+    )
     expect(JSON.stringify(failure)).not.toMatch(/paid|付费|不要重复提交|approval|capability_execution_failed/i)
   })
 

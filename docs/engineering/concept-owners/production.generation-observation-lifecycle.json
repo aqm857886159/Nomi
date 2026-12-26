@@ -28,6 +28,14 @@
       "symbol": "createProductionGenerationSubmission"
     },
     {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "start"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "startGenerationSubmission"
+    },
+    {
       "path": "electron/productionRun/productionGenerationMaterialization.ts",
       "symbol": "polledFailureMessage"
     },

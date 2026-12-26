@@ -194,7 +194,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   ['unknown-top-field-ratio', write({}, { ratio: '16:9' }),
     { says: /- ratio: no such field here; did you mean "aspectRatio"\?/, code: 'tool_arguments_invalid', path: 'ratio' }],
   ['unknown-top-level', write({}, { bogus: '16:9' }),
-    { says: /- bogus: no such field here; remove it\. Fields allowed here: shots, media, model, variantId, modeId, aspectRatio, options, firstFrameModel, operationId\./, code: 'tool_arguments_invalid', path: 'bogus' }],
+    { says: /- bogus: no such field here; remove it\. Fields allowed here: shots, media, durationSec, model, variantId, modeId, aspectRatio, options, firstFrameModel, operationId\./, code: 'tool_arguments_invalid', path: 'bogus' }],
   ['shots-empty', write({}, { shots: [] }), { says: /- shots: needs at least 1 item/, code: 'tool_arguments_invalid', path: 'shots' }],
   ['shots-as-object', write({}, { shots: shot() }), { accepted: true, why: '工具的容忍步骤把单个对象包成数组（arrayFields）' }],
   ['options-json-string', write({}, { options: '{"duration":4}' }),

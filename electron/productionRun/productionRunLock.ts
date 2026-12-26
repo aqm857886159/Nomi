@@ -71,6 +71,10 @@ function fsyncDirectory(filePath: string): void {
   fsyncDirectoryIfDurable(path.dirname(filePath));
 }
 
+function removeTemporaryLockFile(filePath: string): void {
+  fs.rmSync(filePath, { force: true });
+}
+
 function parseEpoch(filePath: string): number {
   if (!fs.existsSync(filePath)) return 0;
   try {
@@ -206,7 +210,7 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     try {
       // One atomic attempt per stale-owner check. A later attempt must read the lease again.
       renameSyncOnce(deps.filePath, quarantinePath);
-      fs.rmSync(quarantinePath, { force: true });
+      removeTemporaryLockFile(quarantinePath);
       fsyncDirectory(deps.filePath);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException)?.code;
@@ -275,9 +279,17 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
       ...lease,
       expiresAt: new Date(Date.parse(now()) + leaseMs).toISOString(),
     };
-    // Heartbeats must not expose a partially written lock to a reclaiming
-    // process; use the same temp+rename primitive as other durable metadata.
-    writeJsonFileAtomic(deps.filePath, renewed);
+    // Staging and syncing can outlast the lease. Never retry the final rename
+    // against a path that may now belong to another generation.
+    const staged = `${deps.filePath}.${crypto.randomUUID()}.tmp`;
+    try {
+      writeJsonFileAtomic(staged, renewed);
+      assertOwned(lease);
+      renameSyncOnce(staged, deps.filePath);
+    } catch (error) {
+      removeTemporaryLockFile(staged);
+      throw error;
+    }
     if (durable) fsyncDirectory(deps.filePath);
     return renewed;
   }
@@ -313,7 +325,20 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
     }
   }
 
-  return { acquire, assertOwned, renew, release, withLock };
+  /** Only the immediate successor of our own expired durable lease may finish its pending receipt. */
+  async function recoverExpired<T>(previous: ProductionRunLockLease, finish: () => T): Promise<T> {
+    const current = parseLease(deps.filePath);
+    if (!durable || !current || !sameLease(current, previous) || Date.parse(now()) < Date.parse(current.expiresAt)) {
+      throw new ProductionRunLockLostError();
+    }
+    return withLock((fresh) => {
+      if (fresh.fencingEpoch !== previous.fencingEpoch + 1) throw new ProductionRunLockLostError();
+      assertOwned(fresh);
+      return finish();
+    });
+  }
+
+  return { acquire, assertOwned, renew, release, withLock, recoverExpired };
 }
 
 export type ProductionRunLock = ReturnType<typeof createProductionRunLock>;

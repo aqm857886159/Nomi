@@ -1,0 +1,26 @@
+{
+  "name": "取不回自己文件链接的服务商域名判定",
+  "subject": "asset.unreachable-own-file",
+  "lifecycle": "catalog",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/catalog/assetIngestionRegistry.ts",
+    "symbol": "isUnreachableOwnFile"
+  },
+  "write_api": [
+    {
+      "path": "electron/catalog/assetIngestionRegistry.ts",
+      "symbol": "isUnreachableOwnFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/catalog/assetTransportRuntime.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/assetTransportRuntime.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-metaso-documented-input-rules.root-cause.json：OWN_FILES_UNREACHABLE 登记取不回自己文件链接的服务商域名（如 metaso → metaso.cn），isUnreachableOwnFile 严格按域名判断；referenceLinkPolicy 命中即判 dead，不向用户电脑探测也不原样递回，改走图片本体或上传通道。"
+}
