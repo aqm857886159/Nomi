@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 const bridge = vi.hoisted(() => ({ run: vi.fn(), cancel: vi.fn(async () => undefined) }))
 
 import { MAY_STILL_BE_BILLED } from '../../../electron/shared/nomiErrorCodes'
+import { useToastStore } from '../toast'
 import { useCustomCallTestRun } from './useCustomCallTestRun'
 
 window.nomiDesktop = { modelCatalog: { customCallTestRun: bridge.run, customCallTestCancel: bridge.cancel } } as unknown as typeof window.nomiDesktop
@@ -16,8 +17,9 @@ const target = { vendorKey: 'acme', modelKey: 'm' } as never
 function open() {
   const hook = { result: {} as { current: ReturnType<typeof useCustomCallTestRun> } }
   function Probe() { hook.result.current = useCustomCallTestRun({ target, script: 'return 1', selectedMode: null }); return null }
-  act(() => createRoot(document.createElement('div')).render(createElement(Probe)))
-  return hook
+  const root = createRoot(document.createElement('div'))
+  act(() => root.render(createElement(Probe)))
+  return Object.assign(hook, { close: () => act(() => root.unmount()) })
 }
 const transcriptOf = (state: unknown) => (state as { transcript?: unknown }).transcript
 
@@ -50,5 +52,20 @@ describe('试跑的请求记录', () => {
     const hook = open()
     await act(() => hook.result.current.runTest())
     expect(transcriptOf(hook.result.current.test)).toEqual([])
+  })
+
+  it('试跑中关掉编辑器：停下来，并说清可能已经扣了钱', async () => {
+    bridge.run.mockReturnValueOnce(new Promise(() => undefined))
+    const hook = open()
+    act(() => { void hook.result.current.runTest() })
+    hook.close()
+    expect(bridge.cancel).toHaveBeenCalled()
+    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual([expect.stringContaining(MAY_STILL_BE_BILLED['zh-CN'])])
+  })
+
+  it('没在试跑时关掉：什么都不说', () => {
+    useToastStore.setState({ toasts: [] })
+    open().close()
+    expect(useToastStore.getState().toasts).toEqual([])
   })
 })

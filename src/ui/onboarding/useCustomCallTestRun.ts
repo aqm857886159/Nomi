@@ -1,7 +1,9 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CustomCallTestResult } from '../../desktop/modelCatalogBridgeTypes'
+import i18n from '../../i18n'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { notify } from '../notificationPolicy'
 import { readCatalogModelByIdentity } from '../../config/modelCatalogCache'
 import type { CustomCallTarget } from './CustomCallEditor'
 import type { CustomCallCatalogModel, CustomCallScriptMode } from './customCallScriptModes'
@@ -70,16 +72,23 @@ export function useCustomCallTestRun({
   const identityKey = `${target?.vendorKey ?? ''}\0${target?.modelKey ?? ''}\0${selectedMode?.id ?? ''}\0${script}`
 
   React.useEffect(() => {
-    generationRef.current += 1
-    const activeRunId = activeRunIdRef.current
-    activeRunIdRef.current = null
-    if (activeRunId) void bridge?.modelCatalog.customCallTestCancel?.({ runId: activeRunId })
     setTest({ phase: 'idle' })
     return () => {
       const staleRunId = activeRunIdRef.current
       activeRunIdRef.current = null
       generationRef.current += 1
-      if (staleRunId) void bridge?.modelCatalog.customCallTestCancel?.({ runId: staleRunId })
+      if (!staleRunId) return
+      void bridge?.modelCatalog.customCallTestCancel?.({ runId: staleRunId })
+      // 编辑器关掉了，停下来的那句话没地方写，只能送到外面说：这一单可能已经扣了钱。
+      notify({
+        identity: `custom-call-test:${staleRunId}`,
+        reason: 'cancelled',
+        level: 'background',
+        type: 'warning',
+        message: i18n.t('onboardingProviders.customCall.testCancelled'),
+        actionLabel: i18n.t('appBar.openModelAccess'),
+        onAction: () => window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } })),
+      })
     }
   }, [bridge, identityKey])
 

@@ -426,7 +426,7 @@ export function CustomCallEditor({
             </>
           ),
           onPrimary: () => { void runOrCancelTest() },
-          primaryDisabled: Boolean(unsupportedScopeReason) || test.phase === 'cancelling' || (!testBusy && !script.trim()),
+          primaryDisabled: Boolean(unsupportedScopeReason) || test.phase === 'cancelling' || (!testBusy && (aiRunning || !script.trim())),
           ...(testPrimaryHint ? { primaryHint: testPrimaryHint } : {}),
           ...(testBusy ? { tone: 'danger' as const } : {}),
         })}
@@ -443,6 +443,7 @@ export function CustomCallEditor({
             modes={scriptModes}
             selectedModeId={selectedModeId}
             savedScripts={savedScripts}
+            disabled={testBusy}
             onSelect={(modeId) => { void selectMode(modeId) }}
           />
 
@@ -464,6 +465,7 @@ export function CustomCallEditor({
                   label: t(`onboardingProviders.customCall.template.${tpl.id}` as 'onboardingProviders.customCall.template.openaiImage'),
                 }))}
                 onChange={insertTemplate}
+                disabled={testBusy}
                 ariaLabel={t('onboardingProviders.customCall.templatesMenu')}
                 placeholder={t('onboardingProviders.customCall.templatesMenu')}
                 size="xs"
@@ -482,6 +484,8 @@ export function CustomCallEditor({
                 name: target.label,
                 scope: selectedScopeLabel,
               })}
+              // 试跑中改了脚本，跑着的就不是眼前这份了：先停，再改。
+              readOnly={testBusy}
               value={script}
               onChange={(e) => setScriptForMode(selectedModeId, e.currentTarget.value)}
             />
@@ -652,6 +656,7 @@ export function CustomCallEditor({
                 <DesignButton
                   variant={aiRunning ? 'light' : 'filled'}
                   onClick={() => void runAi()}
+                  disabled={testBusy}
                   leftSection={<IconSparkles size={14} stroke={1.8} aria-hidden="true" />}
                 >
                   {aiRunning ? t('onboardingProviders.customCall.aiStop') : t('onboardingProviders.customCall.aiGenerate')}

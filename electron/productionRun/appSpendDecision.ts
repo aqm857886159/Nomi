@@ -5,7 +5,7 @@ import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog } from "../catalog/catalogStore";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
-import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
+import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
@@ -17,7 +17,7 @@ export async function askForAppSpend(
   newAttemptRequiresUserConfirmation: boolean,
 ) {
   const { vendor, model: modelKey, source } = order;
-  if (source?.kind === "text") return true;
+  if (source?.kind === "text" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
   const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog());
@@ -27,7 +27,7 @@ export async function askForAppSpend(
     ...pending,
     projectId: browser?.projectId,
     nodeId: pending.operationId, vendor, modelKey, callCount: 1,
-    intent: browser ? PROMPT_EXTRACTION_SPEND_INTENT : order.priorOutcomeUnknown ? UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT : "generation",
+    intent: browser ? PROMPT_EXTRACTION_SPEND_INTENT : source?.kind === "script-trial" ? SCRIPT_TRIAL_SPEND_INTENT : order.priorOutcomeUnknown ? UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT : "generation",
     prompt: browser?.subject ?? "",
     ...(browser ? { legs: [{ role: "vision", vendor, modelKey }] } : {}),
     quote: { quoteId: pending.quoteId, lines, totals: sumPricesByUnit(lines) },

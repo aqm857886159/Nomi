@@ -178,6 +178,9 @@ export const zhRuntime = {
   },
   modelTrial: {
     uncertainPrior: '上一笔结果不确定，不知道扣没扣钱，再试可能多扣一次。确认后将生成。',
+    scriptOrderTitle: '脚本要再下一单，继续吗？',
+    scriptOrderMessage: '这次试跑已经下过一单。再下一单可能再扣一次钱。',
+    scriptOrderConfirm: '再下一单',
   },
   export: {
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
@@ -406,6 +409,9 @@ export const enRuntime = {
   },
   modelTrial: {
     uncertainPrior: "The previous attempt's result is uncertain, and we don't know whether it was charged. Trying again may cost you twice. Confirm to start generation.",
+    scriptOrderTitle: 'Let the script place another order?',
+    scriptOrderMessage: 'This test run has already placed one order. Another one may be charged again.',
+    scriptOrderConfirm: 'Place another order',
   },
   export: {
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',

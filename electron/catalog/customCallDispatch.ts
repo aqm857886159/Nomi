@@ -21,6 +21,7 @@ import { assertLayerSplitNotScriptRouted, taskTemplateParams, variantFromRequest
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { CustomCallScriptError, isScriptWrite } from "./customCallScriptError";
 import { VendorRequestError } from "../shared/vendorFailure";
 import { readCatalog } from "./catalogStore";
@@ -139,6 +140,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
       apiKey,
       customConfig,
       script,
+      admission: WHOLE_SCRIPT_APPROVED,
       onHttpResponse: (call, response) => {
         if (!isScriptWrite(call.method)) return;
         const create = input.operation;
