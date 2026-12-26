@@ -199,6 +199,7 @@ export function createLaneTools(
   descriptors: readonly LaneToolDescriptor[],
   approvalDecision?: LaneApprovalDecisionReader,
   approvalAnswer?: LaneApprovalAnswerReader,
+  options?: { readonly includeExamples?: boolean },
 ): (AgentTool<Record<string, unknown>, unknown> & LaneExecutionFields)[] {
   const names = new Set<string>();
   return descriptors.map((descriptor) => {
@@ -227,7 +228,7 @@ export function createLaneTools(
       ...metadata,
       name: descriptor.name,
       label: descriptor.name,
-      description: laneToolModelDescription(descriptor),
+      description: laneToolModelDescription(descriptor, options),
       parameters,
       constrainedSampling: deriveConstrainedSampling(parameters),
       executionMode,

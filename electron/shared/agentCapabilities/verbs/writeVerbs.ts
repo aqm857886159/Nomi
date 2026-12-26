@@ -33,39 +33,39 @@ const names = z.array(text);
 const title = text.max(120);
 const prompt = z.string().min(1).max(8_000);
 const planId = text.max(160);
-const newPlan = planId.optional().describe("Plan to add to, or \"new\" for a separate one; default this request's plan");
+const newPlan = planId.optional().describe("Plan id, or \"new\" (default current plan)");
 const media = z.enum(["image", "video"]);
 const option = z.object({
-  name: text.describe("As list_models prints it"),
-  value: z.string().describe("As text"),
+  name: text.describe("From list_models"),
+  value: z.string().describe("String value"),
 }).strict();
 export const shotModelSettings = {
-  model: text.optional().describe("Full model name; default the user's own"),
+  model: text.optional().describe("Full model name (default user's)"),
   variantId: text.optional().describe("From list_models"),
-  modeId: text.optional().describe("From list_models; default fits the references"),
-  aspectRatio: text.optional().describe("Such as 16:9, or auto"),
-  options: z.array(option).optional().describe("Other settings of the model, such as resolution"),
+  modeId: text.optional().describe("From list_models (default matches refs)"),
+  aspectRatio: text.optional().describe("e.g. 16:9 or auto"),
+  options: z.array(option).optional().describe("Model options (e.g. resolution)"),
 };
 const cardDetails = z.object({
-  staticFeatures: z.string().optional().describe("Looks that never change"),
-  dynamicFeatures: z.string().optional().describe("Clothes and state"),
+  staticFeatures: z.string().optional().describe("Unchanging features"),
+  dynamicFeatures: z.string().optional().describe("Clothes/state"),
   variants: names.optional().describe("Other looks"),
-  carrier: z.enum(["visual", "text"]).optional().describe("A picture, or words only"),
-  scope: z.enum(["all", "selective"]).optional().describe("Every shot, or only shots naming it"),
+  carrier: z.enum(["visual", "text"]).optional().describe("Image or text-only"),
+  scope: z.enum(["all", "selective"]).optional().describe("All or named shots"),
 }).strict();
 const references = names.max(30).optional().describe("Asset ids from look_at_media");
 const shotFields = {
-  title: title.optional().describe("Short, in the user's language"),
-  prompt: prompt.describe("What is seen, how it moves and is shot, in the user's language"),
+  title: title.optional().describe("Short title (user language)"),
+  prompt: prompt.describe("Visual, motion & camera prompt (user language)"),
   durationSec: z.number().optional().describe("Seconds"),
   references,
-  anchorIds: names.optional().describe("Cards from add_anchors this shot shows"),
-  firstFramePrompt: prompt.optional().describe("Make this still first, then animate it"),
-  sceneId: text.optional().describe("Same for shots of one scene"),
+  anchorIds: names.optional().describe("Card ids from add_anchors"),
+  firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
+  sceneId: text.optional().describe("Shared scene id"),
 };
 export const addShotsSchema = z.object({
   shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
-  media: media.describe("Stills or clips"),
+  media: media.describe("image or video"),
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
@@ -73,8 +73,8 @@ export const addShotsSchema = z.object({
 }).strict();
 export const addAnchorsSchema = z.object({
   anchors: z.array(z.object({
-    kind: z.enum(["character", "scene", "prop", "style"]).describe("What it is"),
-    title: title.describe("Name in the story"),
+    kind: z.enum(["character", "scene", "prop", "style"]).describe("Card kind"),
+    title: title.describe("Name"),
     prompt: prompt.describe("Plain look, no action"),
     ...cardDetails.shape, references,
   }).strict()).min(1).max(40).describe("Cards"),
@@ -82,21 +82,21 @@ export const addAnchorsSchema = z.object({
 }).strict();
 export const updateShotsSchema = z.object({
   items: z.array(z.object({
-    shotId: text.describe("Shot, card or canvas node id"),
+    shotId: text.describe("Shot, card or node id"),
     title: title.optional().describe("New title"),
-    prompt: prompt.optional().describe("Whole new prompt"),
+    prompt: prompt.optional().describe("New prompt"),
     durationSec: shotFields.durationSec,
-    references: references.describe("Whole new list"),
-    anchorIds: names.optional().describe("Whole new list"),
-    firstFramePrompt: prompt.optional().describe("Make this still first"),
-    firstFrameModel: text.optional().describe("Image model for that still"),
-    sceneId: text.optional().describe("Scene"),
-    media: media.optional().describe("Turn into a still or a clip"),
+    references: references.describe("Replacement list"),
+    anchorIds: names.optional().describe("Replacement list"),
+    firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
+    firstFrameModel: text.optional().describe("Image model for first frame"),
+    sceneId: text.optional().describe("Scene id"),
+    media: media.optional().describe("image or video"),
     ...shotModelSettings,
-    card: cardDetails.optional().describe("Only for cards"),
-    reset: names.optional().describe("Fields or settings"),
+    card: cardDetails.optional().describe("Card fields only"),
+    reset: names.optional().describe("Fields/settings to reset"),
   }).strict()).min(1).max(40).describe("One per shot"),
-  operationId: planId.optional().describe("Plan the ids belong to; not needed for node ids"),
+  operationId: planId.optional().describe("Plan id (omit for canvas node ids)"),
 }).strict();
 
 /**
@@ -147,10 +147,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const writeScript: VerbDeclaration = {
     name: "write_script", contractId: "document.write", effect: "reversible_local", nextAction: "none",
     describe: {
-      does: "Write prose at the cursor, over the selection or at document end.",
-      useWhen: "The user asks you to write, rewrite, tighten or extend script text.",
-      notWhen: "Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (add_shots, add_anchors, update_shots). Read the selection first (read_script) unless the user told you exactly what to replace.",
-      params: "content is the exact text; where is cursor, selection or end.",
+      does: "Write prose at cursor, over selection, or at document end.",
+      useWhen: "Writing, rewriting, tightening or extending script text.",
+      notWhen: "No diffs, summaries or plans. Not for shots (add_shots, add_anchors, update_shots). Read selection first (read_script) unless told verbatim.",
     },
     promptGuidelines: ["Write finished prose. Never send a diff, summary or plan."],
     schema: z.object({
@@ -171,10 +170,10 @@ export function writeVerbs(): VerbDeclaration[] {
   const addShots: VerbDeclaration = {
     ...writing, name: "add_shots", schema: addShotsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Write new shots, stills or clips, as drafts in a plan.",
-      useWhen: "The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan.",
-      notWhen: "Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn.",
-      params: "One item per shot in story order. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user.",
+      does: "Draft new shots (stills or clips) in a plan.",
+      useWhen: "Creating new shots or splitting text into shots.",
+      notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
+      params: "Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both).",
     },
     examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
@@ -182,10 +181,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const addAnchors: VerbDeclaration = {
     ...writing, name: "add_anchors", schema: addAnchorsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Write reference cards for a character, place, prop or style that several shots share.",
-      useWhen: "Before the shots that show them; then name the returned ids in anchorIds of add_shots.",
-      notWhen: "For a one-off, describe it in the shot with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot).",
-      params: "Each card is one picture; carrier text keeps it as words. Settings beside anchors apply to all of them.",
+      does: "Create reference cards for recurring characters, places, props or styles.",
+      useWhen: "Before add_shots; pass returned ids in anchorIds.",
+      notWhen: "One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot.",
     },
     examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景","staticFeatures":"齐肩黑发，左眉有一颗痣"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["anchors"] }),
@@ -193,10 +191,10 @@ export function writeVerbs(): VerbDeclaration[] {
   const updateShots: VerbDeclaration = {
     ...writing, name: "update_shots", schema: updateShotsSchema,
     describe: {
-      does: "Change written shots or cards.",
-      useWhen: "The user asks to change the prompt, title, length, ratio, model, settings or references of one shot or many.",
-      notWhen: "New shots go through add_shots. Links and layout go through arrange_canvas, words in a text node through write_node_text.",
-      params: "Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name.",
+      does: "Edit existing shots or reference cards.",
+      useWhen: "Changing prompt, title, duration, ratio, model, settings or references.",
+      notWhen: "New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text.",
+      params: "Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name.",
     },
     examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),
@@ -205,10 +203,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const generate: VerbDeclaration = {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
-      does: "Request generation of a draft under the user's approval policy and report whether generation started.",
-      useWhen: `After add_shots, add_anchors or update_shots, when the user asked to generate; or when they ask to generate existing drafts ("run all six": name them in shotIds).`,
-      notWhen: `Never to get a price — look_at_canvas already carries unit prices. Never when the user said "don't generate yet". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use update_shots.`,
-      params: "operationId is the plan id from add_shots, add_anchors or update_shots; shotIds names the shots for the card.",
+      does: "Request generation of drafted shots under the user's approval policy.",
+      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds).",
+      notWhen: "Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
@@ -223,10 +220,10 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "arrange_canvas", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Link existing nodes as references or tidy layout.",
-      useWhen: "The user asks to connect, link or tidy.",
-      notWhen: "It cannot create shots or any generating node — such a request is rejected and points to add_shots or add_anchors. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot).",
-      params: "links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
+      does: "Link existing nodes as references or tidy canvas layout.",
+      useWhen: "Connecting nodes or tidying layout.",
+      notWhen: "Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_shot).",
+      params: "Give either links[] (ids from look_at_canvas) or tidy: true.",
     },
     promptGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
     schema: z.object({
@@ -259,10 +256,9 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "make_artifact", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Add your own SVG, HTML, Markdown, table or text to the canvas.",
-      useWhen: "The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model.",
-      notWhen: "Not for images or video that need a model (add_shots or add_anchors), not for links or layout (arrange_canvas), not for staging references (stage_shot).",
-      params: "fileType, title and content; the content is the whole file.",
+      does: "Add hand-authored SVG, HTML, Markdown, table or text to the canvas.",
+      useWhen: "Creating a chart, table, diagram or board without a generation model.",
+      notWhen: "Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_shot).",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
     schema: z.object({
@@ -279,10 +275,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const writeNodeText: VerbDeclaration = {
     name: "write_node_text", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     describe: {
-      does: "Replace or append node text for free without generation.",
-      useWhen: "The user asks you to write or revise the words inside a text node.",
-      notWhen: "Not for shot prompts (add_shots, add_anchors, update_shots), the script (write_script) or new nodes (make_artifact); never to start generation.",
-      params: "nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
+      does: "Replace or append text inside an existing canvas text node.",
+      useWhen: "Revising words inside a text node.",
+      notWhen: "Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
     schema: z.object({
@@ -301,10 +296,10 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "stage_shot", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "director.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video.",
-      useWhen: "The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview.",
-      notWhen: "Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits (update_shots) or creating shots and cards (add_shots, add_anchors), links or layout (arrange_canvas), or hand-made artifacts (make_artifact).",
-      params: "Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
+      does: "Build or change a 3D-BOX director plan for blocking and camera reference video.",
+      useWhen: "Describing 3D scene blocking/cameras or patching an existing preview.",
+      notWhen: "Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
+      params: "Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits.",
     },
     promptGuidelines: DIRECTOR_PLAN_MODEL_GUIDELINES,
     schema: directorStageShotModelSchema,
@@ -346,8 +341,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "undo", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.undo },
     describe: {
-      does: "Take back your last change; everything on the timeline from one user request goes together.",
-      params: "changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
+      does: "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
     },
     // 不写 changeId = 这条对话里最近那处还没撤的，由宿主记着（`laneEditMemory.ts`）。
     schema: undoModelSchema,
@@ -358,10 +352,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const deleteFromCanvas: VerbDeclaration = {
     name: "delete_from_canvas", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.delete", effect: "irreversible", nextAction: "user_sees_confirm_card", internalGroup: "maintenance",
     describe: {
-      does: "Delete exact nodes (shots, artifacts, director references) from the canvas.",
-      useWhen: "The user names what to delete.",
-      notWhen: "Never to clean up on your own initiative (arrange_canvas tidies without removing); never for nodes you did not read in look_at_canvas.",
-      params: "nodeIds are exact current ids from look_at_canvas; stale ids are rejected.",
+      does: "Delete specific nodes from the canvas.",
+      useWhen: "The user names nodes to delete.",
+      notWhen: "Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas).",
     },
     // `canvas.delete` 的宿主面就定义成这份 pi schema `.extend({ operation })`——模型面与宿主面只有一份
     // 定义，宿主自补的那个值在 `verbProjections.ts` 的 `DELETE_FROM_CANVAS_HOST_FILL` 里显式声明。
@@ -373,10 +366,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const exportVideo: VerbDeclaration = {
     name: "export_video", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "export.write", effect: "irreversible", nextAction: "job_running", internalGroup: "media",
     describe: {
-      does: "Start exporting the timeline to an MP4 file at one exact revision.",
-      useWhen: "The user asks to export, render out or save the video.",
-      notWhen: "Not before reading the current timeline (read_timeline); stale revisions and empty timelines are rejected. To stop a running export use cancel_job; to follow it use check_job.",
-      params: "expectedRevision from read_timeline; outputName, aspectRatio, resolution and quality are optional.",
+      does: "Export the timeline to MP4 at an exact revision.",
+      useWhen: "The user asks to export or render the video.",
+      notWhen: "Read timeline first (read_timeline). Stop with cancel_job; track with check_job.",
     },
     // 模型面 = `export.write` 的 `export_timeline` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: exportVideoModelSchema,
@@ -391,10 +383,10 @@ export function writeVerbs(): VerbDeclaration[] {
     effect: "irreversible", nextAction: "user_sees_confirm_card", internalGroup: "media",
     effectGroups: ["job-status-cancel"],
     describe: {
-      does: "Cancel one running generation or export job.",
-      useWhen: "The user asks to stop it.",
-      notWhen: "Not for drafts (delete_from_canvas) and not for cards (the user closes them). Read it first with check_job; credit already spent is not refunded.",
-      params: "Copy domain and jobId from taskRef returned by generate, export_video, check_job or look_at_canvas. Never guess a task ID from a node ID or retry cancellation in another domain.",
+      does: "Cancel a running generation or export job.",
+      useWhen: "The user asks to stop a running job.",
+      notWhen: "Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded.",
+      params: "Copy domain and jobId from taskRef (never guess from node IDs).",
     },
     // **投影原型（2026-09-18，只有这一个动词）**：模型面不再手写，而是从它声明的那份宿主契约 schema
     // 派生——`.omit()` 掉宿主自补的分支判别值，只覆写描述。宿主字段改名时这里是 tsc 红。
@@ -409,9 +401,8 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "save_skill", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "skill.write", effect: "reversible_local", nextAction: "none", internalGroup: "skills",
     describe: {
       does: "Save a validated skill package to the user's library.",
-      useWhen: "The user asks to save this way of working as a skill.",
-      notWhen: "Not for one-off instructions; to find existing skills or prompt recipes use search_library, and read an installed skill file with the read tool.",
-      params: "dirName is an ASCII slug; skillMarkdown is the whole SKILL.md (frontmatter plus body).",
+      useWhen: "The user asks to save a reusable workflow as a skill.",
+      notWhen: "Not for one-offs; find existing skills with search_library, read files with read.",
     },
     // 模型面 = `skill.write` 宿主面减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: saveSkillModelSchema,
@@ -422,10 +413,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const startModelSetup: VerbDeclaration = {
     name: "start_model_setup", profiles: ["internal"], profileReason: "headlessHost", contractId: "model.setup.open", effect: "reversible_local", nextAction: "user_sees_panel",
     describe: {
-      does: "Open Nomi's model settings for one provider so the user can connect it.",
-      useWhen: "The user asks to connect, add or set up a model or provider.",
-      notWhen: "It never accepts, asks for, or stores an API key; keys are typed by the user in that panel only. To see what is already connected use list_models.",
-      params: "provider is an optional hint (free text is fine).",
+      does: "Open model settings for a provider so the user can connect it.",
+      useWhen: "The user asks to connect or set up a model/provider.",
+      notWhen: "Never accept or store API keys (entered only in that panel). Inspect connected models with list_models.",
     },
     // 模型面 = `model.setup.open` 宿主面 + 一句描述覆写；宿主一个字段都不补（`verbProjections.ts`）。
     schema: startModelSetupModelSchema,

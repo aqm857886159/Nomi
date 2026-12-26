@@ -95,6 +95,7 @@ metadata:
           - kind: video
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 品牌宣传片
         en: Brand promo

@@ -160,7 +160,7 @@ function walkSchemas(node: unknown, visit: (schema: JsonSchemaObject, path: stri
 function shareRepeatedSchemas(root: JsonSchemaObject, targets: string[]): void {
   const groups = new Map<string, Set<JsonSchemaObject>>();
   walkSchemas(root, (node, path) => {
-    if (node === root || !("properties" in node || "anyOf" in node || "items" in node)) return;
+    if (node === root || !("properties" in node || "anyOf" in node || "items" in node || "enum" in node)) return;
     // A pointer into this subtree must still be able to walk through its ancestors.
     if (targets.some(target => target.startsWith(path + "/"))) return;
     const key = stableStringify(node);

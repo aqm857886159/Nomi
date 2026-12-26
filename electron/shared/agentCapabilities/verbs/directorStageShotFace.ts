@@ -17,54 +17,66 @@ import { modelArgumentTolerance } from "../modelArgumentTolerance";
  * 相悖，也是整份 schema 里最大的一块（约 2k 字符，工具面预算 10k token 卡在它身上）。宿主照收
  * （旧数据 / 评测仍可带），只是不再请模型写。
  */
-const planModel = directorPlanModelSchema.extend({
-  scene: directorPlanModelSchema.shape.scene.omit({ dressing: true }).describe("Setting, lighting, and scene objects."),
-}).describe("Full plan for a new preview.");
-const planShape = planModel.shape;
-const shotModel = planShape.shots.element;
-const actorModel = planShape.actors.element;
-const setPieceModel = planShape.scene.shape.setPieces.removeDefault().element;
-const blockingModel = planShape.blocking.removeDefault().element;
+const basePlan = directorPlanModelSchema.shape;
+const shotEntity = basePlan.shots.element.partial({ id: true }).strict();
+const actorEntity = basePlan.actors.element.partial({ id: true }).strict();
+const setPieceEntity = basePlan.scene.shape.setPieces.removeDefault().element.partial({ id: true }).strict();
+const blockingEntity = basePlan.blocking.removeDefault().element.partial({ actor: true }).strict();
 
-/** 补丁值：标量、字符串 / 数字列表，或运镜对象 / 整件镜头 / 角色 / 场景件 / 一个角色的走位列表 / 机位角度。 */
+const planModel = directorPlanModelSchema.extend({
+  scene: basePlan.scene.omit({ dressing: true }).extend({
+    setPieces: z.array(setPieceEntity).default([]).describe("Named scene objects."),
+  }).strict().describe("Setting, lighting and set pieces."),
+  actors: z.array(actorEntity).min(1).describe("Brief subjects."),
+  blocking: z.array(blockingEntity).default([]).describe("Timed actor movement."),
+  shots: z.array(shotEntity).min(1).describe("Ordered shots."),
+}).strict().describe("Full plan for a new preview.");
+
+/** 补丁值：与 plan 共用实体定义（shareRepeatedSchemas 收进 $defs，避免重复发两份）。 */
 const editValueModel = z.union([
   z.string(),
   z.number(),
   z.boolean(),
   z.array(z.string()),
   z.array(z.number()),
-  shotModel.shape.move,
-  shotModel.partial({ id: true }),
-  actorModel.partial({ id: true }),
-  setPieceModel.partial({ id: true }),
-  z.array(blockingModel.partial({ actor: true })),
-  shotModel.shape.angle,
+  shotEntity.shape.move,
+  shotEntity,
+  actorEntity,
+  setPieceEntity,
+  z.array(blockingEntity),
+  shotEntity.shape.angle,
 ]);
 
 export const directorStageShotModelSchema = z.object({
   target: z.object({
     shotId: z.string().trim().min(1).max(160).optional()
-      .describe("Attach preview to this look_at_canvas or add_shots shot."),
+      .describe("Attach preview to this shot."),
     directorNodeId: z.string().trim().min(1).max(160).optional()
       .describe("3D-BOX node to edit."),
   }).strict().optional()
-    .describe("One target only. Omit for standalone previews."),
+    .describe("One target, or omit for standalone."),
   // 描述只挂在 planModel 上一处：外层再 describe 会盖掉内层，模型面就丢了一句契约声明的话（laneToolSchema 的无损断言）。
   plan: planModel.optional(),
   baseRevision: z.string().trim().min(1).max(64).optional()
-    .describe("Current node revision for edits."),
+    .describe("Current revision for edits."),
   edits: z.array(z.object({
-    op: z.enum(DIRECTOR_PLAN_EDIT_OPS).describe("Change to a named item or field."),
+    op: z.enum(DIRECTOR_PLAN_EDIT_OPS).describe("Patch op."),
     path: z.string().trim().min(2).max(240)
-      .describe("/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>. Append exact fields as in /shots/intro/move/kind."),
-    value: editValueModel.optional().describe("Whole item or field value ([start,end] for /window, string for /move/kind). Omit for remove."),
+      .describe("/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>, plus subfields like /shots/intro/move/kind."),
+    value: editValueModel.optional().describe("Item or field value; omit for remove."),
   }).strict()).min(1).max(64).optional()
-    .describe("Requested changes in order."),
+    .describe("Ordered patches."),
 }).strict().superRefine((value, context) => {
   const creates = value.plan !== undefined;
   const edits = (value.edits?.length ?? 0) > 0;
   if (creates === edits) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan"], message: "give exactly one of plan (create a preview) or edits (change an existing one)" });
+  }
+  if (value.plan) {
+    value.plan.actors.forEach((a, i) => { if (!a.id) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "actors", i, "id"], message: "actor id is required in plan" }); });
+    value.plan.scene.setPieces.forEach((p, i) => { if (!p.id) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "scene", "setPieces", i, "id"], message: "setPiece id is required in plan" }); });
+    value.plan.blocking.forEach((b, i) => { if (!b.actor) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "blocking", i, "actor"], message: "blocking actor is required in plan" }); });
+    value.plan.shots.forEach((s, i) => { if (!s.id) context.addIssue({ code: z.ZodIssueCode.custom, path: ["plan", "shots", i, "id"], message: "shot id is required in plan" }); });
   }
   if (value.target?.shotId && value.target.directorNodeId) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["target"], message: "target is either shotId or directorNodeId, not both" });

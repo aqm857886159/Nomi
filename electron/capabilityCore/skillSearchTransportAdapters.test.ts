@@ -9,6 +9,7 @@ import {
   LIBRARY_SEARCH_KINDS,
   MAX_SEARCH_LIBRARY_TOTAL_BYTES,
 } from "../shared/agentCapabilities/librarySearch";
+import { resolveSkillIndexTier } from "../shared/skillCuration";
 import { SKILL_PACKAGE_VERSION } from "../skills/skillPackage";
 import type { SkillRecord } from "../skills/skillStore";
 import {
@@ -535,5 +536,51 @@ describe("search_library capability transport adapter", () => {
     expect(empty.result.totalMatches).toBe(0);
     expect(empty.result.truncated).toBe(false);
     expect(empty.result.message).toMatch(/未在.*库中找到/);
+  });
+
+  it("discovers every default search-only built-in creator skill on demand via search_library(kind=skill)", async () => {
+    const { records } = await discoverSkillRecords([{ path: path.resolve(process.cwd(), "skills"), origin: "builtin" }]);
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [],
+      readUserPrompts: () => [],
+      readSkills: async () => records,
+      getLocale: () => "zh-CN",
+    });
+
+    const onDemandCases: ReadonlyArray<readonly [string, string]> = [
+      ["director-action", "跑酷 追逐 动作编排"],
+      ["director-guzhuang", "古装 服饰 建筑形制"],
+      ["director-keyframe-review", "参考图 审查 设定图"],
+      ["director-performance", "文戏 表演 微表情 肢体"],
+      ["director-sound", "声音设计 音效 配乐"],
+      ["director-staging", "多角色调度 站位 视线"],
+      ["director-style-otomo-wright", "大友启史 埃德加 动作剪辑风格"],
+      ["director-transitions", "创意转场 遮挡 甩镜"],
+      ["writer-adaptation", "小说 改编 剧本"],
+      ["writer-behavior-psychology", "行为心理学 角色心理"],
+      ["writer-dialogue", "对白 台词 潜台词"],
+      ["writer-improv", "即兴 对白 台词"],
+      ["writer-incubation", "创意孵化 故事根系"],
+      ["writer-novel-digester", "小说消化 原著拆解"],
+      ["writer-review", "剧本审查 导演视角"],
+      ["writer-songfangjin", "宋方金 生活质感"],
+      ["writer-structure", "故事结构 Truby 骨架"],
+      ["writer-style-schrader", "保罗 施拉德 克制叙事"],
+      ["skill-author", "AI 写技能 转写 Nomi 技能"],
+    ];
+
+    for (const [skillId, query] of onDemandCases) {
+      const record = records.find((item) => item.directoryName === skillId);
+      expect(record, `missing builtin skill ${skillId}`).toBeDefined();
+      expect(resolveSkillIndexTier(record!), `${skillId} should default to search-only`).toBe("search-only");
+      const res = await adapter.tryExecute({
+        toolCallId: `search-${skillId}`,
+        toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+        args: { query, kind: "skill" },
+      });
+      expect(res?.ok, `${skillId} search failed`).toBe(true);
+      if (!res || !res.ok) continue;
+      expect(res.result.items.map((item) => item.id), `${skillId} not found for "${query}"`).toContain(skillId);
+    }
   });
 });

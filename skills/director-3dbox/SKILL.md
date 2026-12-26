@@ -18,6 +18,7 @@ metadata:
       - video
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 3D-BOX 预演
         en: 3D-BOX previs

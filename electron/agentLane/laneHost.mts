@@ -156,6 +156,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         options.tools,
         (toolCallId) => gateRef.current?.decisionFor(toolCallId),
         (toolCallId) => gateRef.current?.answerFor(toolCallId),
+        { includeExamples: !model.reasoning },
       ),
       ...(native?.tools ?? []),
     ]);

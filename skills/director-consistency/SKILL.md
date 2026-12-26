@@ -6,6 +6,7 @@ metadata:
     selectable-in-workbench: true
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 跨镜一致性
         en: Shot consistency

@@ -69,14 +69,28 @@ test('每个示例都能通过它自己工具的 schema', () => {
   }
 });
 
-test('examples and complete guidance move losslessly from schema into the system prompt', () => {
+test('tool descriptions live once in the tool schema; system prompt carries only one-line menu + deduplicated guidelines', () => {
   for (const spec of LANE_MODEL_TOOL_CATALOG) {
-    const rendered = laneToolModelDescription(spec);
-    assert.ok(spec.description.startsWith(rendered));
+    assert.equal(laneToolModelDescription(spec), spec.description);
+    assert.ok(!laneToolModelDescription(spec).includes('\nExample'), `${spec.name} omits examples by default (reasoning models)`);
+    const withExamples = laneToolModelDescription(spec, { includeExamples: true });
+    for (const example of spec.examples) assert.ok(withExamples.includes(JSON.stringify(example.arguments)));
     const prompt = renderLanePromptSections([spec]);
-    assert.ok(prompt.includes(spec.description));
-    for (const example of spec.examples) assert.ok(prompt.includes(JSON.stringify(example.arguments)));
+    assert.ok(prompt.includes(`- ${spec.name}: ${spec.promptSnippet}`));
+    assert.ok(!prompt.includes('Tool usage:'), 'System prompt must not duplicate full tool descriptions');
+    for (const example of spec.examples) assert.ok(!prompt.includes(JSON.stringify(example.arguments)));
   }
+  // stage_shot deduplicates entity subschemas via $defs and still enforces required ids in plan.
+  const stageShot = LANE_MODEL_TOOL_CATALOG.find((spec) => spec.name === 'stage_shot')!;
+  const stageJson = toPublishedJsonSchema(stageShot.schema);
+  assert.ok(JSON.stringify(stageJson).length < 7_500, `stage_shot schema must stay compact (got ${JSON.stringify(stageJson).length})`);
+  assert.equal(stageShot.schema.safeParse({
+    plan: {
+      scene: { environment: 'day', template: 'room', tags: ['room'] },
+      actors: [{ kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }],
+      shots: [{ id: 's1', window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
+    },
+  }).success, false, 'plan must still require actor.id');
 });
 
 test('工具预算是一条会挡人的规则，不是一句注释', () => {

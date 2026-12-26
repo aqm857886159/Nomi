@@ -7,6 +7,7 @@ metadata:
     rewrite-in-place: false
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 专业编剧
         en: Screenwriting

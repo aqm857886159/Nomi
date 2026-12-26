@@ -45,16 +45,16 @@ export const askUserOptionSchema = z.object({
    * 留着它是因为答案要带一个结构化的「他点的是哪一颗」，而 `label` 会重复。
    */
   id: z.string().trim().min(1).optional()
-    .describe("Your id for this option, echoed back on pick. Omit and Nomi numbers them."),
+    .describe("Optional option id echoed on pick."),
   label: z.string().trim().min(1)
-    .describe("Chip text. Picking it sends exactly these words back."),
+    .describe("Button text returned on pick."),
   description: z.string().trim().min(1).optional()
-    .describe("One short line on what picking means; omit rather than restate the label."),
+    .describe("Short detail; omit if redundant."),
   // `z.literal(true)` 生成的是 `const`，而 Google 的 OpenAPI 3.03 路径不认它
   // （`check:model-schema` 的 `const-instead-of-enum`：这一族只有真模型会用一次失败告诉你）。
   // 所以这里是真 boolean，`false` 与缺席同义——「这一项我不特别推荐」本来就没有第三种意思。
   recommended: z.boolean().optional()
-    .describe("True on at most one option, the one you would pick. Only a mark: nothing is preselected or answered for him."),
+    .describe("Mark at most one option as recommended."),
 }).strict();
 
 export type AskUserOption = z.infer<typeof askUserOptionSchema>;
@@ -68,13 +68,13 @@ export type AskUserOption = z.infer<typeof askUserOptionSchema>;
  */
 export const askUserQuestionSchema = z.object({
   question: z.string().trim().min(1)
-    .describe("One sentence in the user's language, answerable on its own."),
+    .describe("One self-contained sentence in the user's language."),
   options: z.array(askUserOptionSchema).optional()
-    .describe("Two to four one-click answers; omit if there is no short list (he can always type)."),
+    .describe("2-4 clickable choices; omit for free text."),
   multiSelect: z.boolean().optional()
-    .describe("True when he may pick several. Default is one answer, submitted on pick."),
+    .describe("Allow multiple picks (default single)."),
   note: z.string().trim().min(1).optional()
-    .describe("Optional: why you ask. Not a second question."),
+    .describe("Optional brief context."),
 }).strict();
 
 export type AskUserQuestion = z.infer<typeof askUserQuestionSchema>;
@@ -93,7 +93,7 @@ export const ASK_USER_QUESTION_RANGE = Object.freeze({ min: 1, max: 3 });
 
 export const askUserInputSchema = z.object({
   questions: z.array(askUserQuestionSchema).min(1)
-    .describe("One to three questions on one card, one at a time. Put related questions in a single call, not ask-wait-ask."),
+    .describe("1-3 related questions shown one at a time on one card."),
 }).strict();
 
 type AskUserInput = z.infer<typeof askUserInputSchema>;
