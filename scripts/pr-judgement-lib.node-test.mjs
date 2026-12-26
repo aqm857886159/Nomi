@@ -535,7 +535,7 @@ test('端到端：临时 git 仓库里跑 CI 脚本——碰底线无通过红�
   const head = git(root, 'rev-parse', 'HEAD').trim()
   const run = (body, env = {}) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
+    env: { ...process.env, CI: '', PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
   })
   const fiveLine = '1. 做了什么：修扣费\n2. 创作者感觉到什么：不重复扣费\n3. 怎么验的（带图）：单测绿\n4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱\n5. 删了什么：无\n'
   // 合并档缺通过 → 红
