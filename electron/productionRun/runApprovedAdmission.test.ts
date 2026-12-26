@@ -1,18 +1,18 @@
 // 一次任务凭什么能发：批的是哪一份，发的就得是哪一份。
 // 核的地方是 `runTask` 的门口（进门先核，一个字节都没出去）和付费闸（同一张准入只放行一次）。
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
-import { CURRENT_CATALOG_VERSION, type CatalogState } from "../catalog/types";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildWorld } from "../../tests/world";
+import { readCatalog } from "../catalog/catalogStore";
 
-const catalog = applyBuiltinSeeds({ version: CURRENT_CATALOG_VERSION, vendors: [], models: [], mappings: [], apiKeysByVendor: {}, deletedVendorKeys: [], deletedModelIds: [] } as unknown as CatalogState,
-  "2026-12-27T00:00:00.000Z").state;
 vi.mock("electron", () => ({ app: { getPath: () => "/nonexistent-nomi-test", getAppPath: () => process.cwd(), isPackaged: false }, safeStorage: { isEncryptionAvailable: () => false }, webContents: { getAllWebContents: () => [] }, BrowserWindow: { getAllWindows: () => [] }, ipcMain: { on: () => undefined, handle: () => undefined } }));
-vi.mock("../catalog/catalogStore", async (importOriginal) => ({ ...await importOriginal<typeof import("../catalog/catalogStore")>(), readCatalog: () => structuredClone(catalog) }));
 
 import { runTask } from "../runtime";
 import { admitApprovedRequest, approvedRequestDigest, assertApprovedPayload, LOCAL_ONLY_ADMISSION, stoppableAdmission, type TaskCharge } from "./runApprovedAdmission";
 
-const paid = catalog.models.find((model) => model.vendorKey === "apimart" && model.kind === "video")!;
+const world = buildWorld({ projects: [] });
+const leave = world.activate();
+afterAll(() => { leave(); world.cleanup(); });
+const paid = readCatalog().models.find((model) => model.vendorKey === "apimart" && model.kind === "video")!;
 const shot = (resolution: string) => ({ vendor: "apimart", request: { kind: "text_to_video" as const, prompt: "一辆车开过雨夜", extras: { modelKey: paid.modelKey, resolution } } });
 const chargeOf = (vendorKey: string, modelKey: string): TaskCharge => ({ vendorKey, modelKey, request: { kind: "text_to_video", prompt: "x", extras: { modelKey } } }) as TaskCharge;
 

@@ -102,7 +102,6 @@ export {
 export {
   commitOnboardedModelToCatalog,
   fetchModelCatalogDocs,
-  testModelCatalogMapping,
 } from "./catalog/catalogCommit";
 // 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
 export type { CachedTask, TaskRequest } from "./taskTypes";

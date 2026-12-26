@@ -69,7 +69,6 @@ import { probeProviderLink, resetProviderLinkProbes } from "../assets/providerMe
 import { createProject, executeProfileOperation, runTask } from "../runtime";
 import { readNomiLocalAsset } from "../assets/localAssetFile";
 import { resolveProjectRelativePath } from "../projects/repository";
-import { testModelCatalogMapping } from "./catalogCommit";
 import { tryModel } from "../capabilityCore/modelOnboarding/tryModel";
 import { runCustomCallTask } from "./customCallDispatch";
 import { resolveProductionReferenceUrls, reworkReferenceUrls } from "../capabilityCore/productionReferenceUrls";
@@ -614,7 +613,7 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
       expect(customCall.runScript).not.toHaveBeenCalled();
     });
 
-    it.each(['mapping-trial', 'assistant-try-model'])('hosting off: %s executes the real entry and sends zero anonymous bytes', async entry => {
+    it('hosting off: assistant-try-model executes the real entry and sends zero anonymous bytes', async () => {
       hostingSetting.value = 'deny';
       const { vendor, model } = prepare(source());
       vendor.authType = 'none';
@@ -622,26 +621,19 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
       const mapping = { id: 'hosting-trial', vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', enabled: true, create: { ...generateOperation, assetIngestion: ingestion } };
       customCall.catalog.current = { version: 13, vendors: [vendor], models: [model], mappings: [mapping], apiKeysByVendor: { [vendor.key]: { vendorKey: vendor.key, apiKey: Buffer.from("fixture-only-key").toString("base64"), enc: "safeStorage", enabled: true } } };
       if (scenario === 'range-denied') {
-        if (entry === 'mapping-trial') await testModelCatalogMapping(mapping.id, { execute: true, modelKey: model.modelKey, extras: { referenceImages: [reference()] } });
-        else await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
+        await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
           vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', prompt: 'keep the boat', params: { referenceImages: [reference()] },
         });
         expect(generated.map(request => request.body.image)).toEqual([source()]);
         expect(uploads).toHaveLength(0);
         return;
       }
-      if (entry === 'mapping-trial') {
-        const failure = await testModelCatalogMapping(mapping.id, { execute: true, modelKey: model.modelKey, extras: { referenceImages: [reference()] } }).catch((error: Error) => error);
-        expect(failure).toBeInstanceOf(Error);
-        expect(matchNomiErrorCode(String(failure))).toBe('asset-upload-failed');
-      } else {
-        const result = await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
-          vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', prompt: 'keep the boat', params: { referenceImages: [reference()] },
-        });
-        expect(result, JSON.stringify(result)).toMatchObject({ ok: false, code: 'provider_failed' });
-        if (result.ok) throw new Error('trial unexpectedly succeeded');
-        expect(result.message).toMatch(/设置|Settings/);
-      }
+      const result = await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
+        vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', prompt: 'keep the boat', params: { referenceImages: [reference()] },
+      });
+      expect(result, JSON.stringify(result)).toMatchObject({ ok: false, code: 'provider_failed' });
+      if (result.ok) throw new Error('trial unexpectedly succeeded');
+      expect(result.message).toMatch(/设置|Settings/);
       expect(uploads).toHaveLength(0);
       expect(generated).toHaveLength(0);
     });

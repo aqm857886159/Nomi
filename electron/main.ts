@@ -535,11 +535,6 @@ function registerIpc(): void {
     void shell.openPath(rootPath);
     return { ok: true };
   });
-  ipcMain.handle("nomi:model-catalog:mapping:test", async (event, id, payload) => {
-    assertTrustedSender(event);
-    const { testModelCatalogMapping } = await import("./catalog/catalogCommit");
-    return testModelCatalogMapping(id, payload);
-  });
   ipcMain.handle("nomi:assets:list", async (event, payload) => {
     assertTrustedUiSender(event); // UI 面：素材盒界面长在浮层窗里，理由见 ipcSenderGuard#assertTrustedUiSender
     const { listProjectAssets } = await loadRuntimeModule();

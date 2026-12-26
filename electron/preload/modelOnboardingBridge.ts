@@ -53,7 +53,6 @@ export const modelOnboardingBridge = {
     deleteMapping: (id: string) => invokeSync("nomi:model-catalog:mapping:delete", id),
     exportPackage: () => invokeSync("nomi:model-catalog:export"),
     importPackage: (payload: unknown, options?: unknown) => invokeSync("nomi:model-catalog:import", payload, options),
-    testMapping: (id: string, payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:mapping:test", id, payload),
     fetchDocs: (payload: unknown) => ipcRenderer.invoke("nomi:model-catalog:docs:fetch", payload),
     probeComfyui: (baseUrl?: string) => ipcRenderer.invoke("nomi:model-catalog:comfyui:probe", baseUrl),
     // 本地文本模型（Ollama / LM Studio / LocalAI）：探端口 + 能力预检。旧 preload 无此口 → UI 兜住 undefined。
