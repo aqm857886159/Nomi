@@ -1,6 +1,6 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 58002,
+  "maxLoc": 58007,
   "increases": [
     {
       "id": "timeline-copy-paste-and-keys",
@@ -41,6 +41,26 @@
         }
       ],
       "whyNotIntegrated": "预览、样式缩略图和导出要画进同一张 Canvas2D 并让旧字幕像素不变：Konva 要另起一套 Stage，JASSUB 只吃 ASS 文件、另走一条渲染线，canvas-txt 只管折行和描边（说明里没有底条和阴影）。"
+    },
+    {
+      "id": "prompt-undo-carries-reference-line",
+      "capability": "在提示词框里撤销或重做时，画布上那条参考线和跟着它变的设置一起退回、一起回来",
+      "lines": 5,
+      "alternativesChecked": [
+        {
+          "name": "ProseMirror · prosemirror-history",
+          "source": "https://prosemirror.net/docs/ref/#history"
+        },
+        {
+          "name": "Tiptap · custom extensions",
+          "source": "https://tiptap.dev/docs/editor/extensions/custom-extensions"
+        },
+        {
+          "name": "VS Code · Inline Suggestions",
+          "source": "https://code.visualstudio.com/docs/editing/ai-powered-suggestions"
+        }
+      ],
+      "whyNotIntegrated": "文字怎么撤销用的是 ProseMirror 自带的 history，它只记文字，不知道画布上的线。画布文档按规矩只能从 canvasDocumentCommit 这一个口子写，这里多一种写法共 15 行，现有余量放不下其中 5 行；下一份去掉提示词小输入框时会净减，合入时把上限调回。"
     }
   ]
 }
