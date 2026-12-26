@@ -42,3 +42,29 @@ describe("content saves never overwrite fields the renderer does not own", () =>
     expect(saved.payload).toEqual({ draft: 3 });
   });
 });
+
+describe("generated project names", () => {
+  it("numbers collisions from the registry and consumes the first title after draft promotion", async () => {
+    const repo = deps();
+    const record = { name: "Untitled project 10:00", draft: true, autoName: true, payload: {} };
+    const create = () => createWorkspaceProject({ rootPath: makeTempDir(), record }, repo);
+    const first = create();
+    expect(create().name).toBe(record.name + " (2)");
+    expect(create().name).toBe(record.name + " (3)");
+    await saveWorkspaceProject(first.id, { payload: {} }, repo);
+    const save = (title: string) => saveWorkspaceProject(first.id, { payload: { workbenchDocuments: [{ id: "a", title }] } }, repo);
+    expect((await save("  Sky  ")).name).toBe("Sky");
+    expect((await save("Cloud")).name).toBe("Sky");
+    expect(readWorkspaceProject(first.id, repo)?.name).toBe("Sky");
+  });
+
+  it("ignores stale eligibility after a manual rename even to another default-looking name", async () => {
+    const repo = deps();
+    const record = { name: "Untitled project 10:00", autoName: true, payload: {} };
+    const { id } = createWorkspaceProject({ rootPath: makeTempDir(), record }, repo);
+    const name = "未命名项目 10:01";
+    await saveWorkspaceProject(id, { name, payload: {} }, repo);
+    const payload = { workbenchDocuments: [{ title: "Sky" }] };
+    expect((await saveWorkspaceProject(id, { autoName: true, payload }, repo)).name).toBe(name);
+  });
+});
