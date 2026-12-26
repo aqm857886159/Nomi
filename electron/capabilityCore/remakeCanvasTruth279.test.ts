@@ -149,8 +149,11 @@ describe("#279 remake canvas truth", () => {
     await expect(operations.present(lease.projectId, "op-other", "2026-12-26T00:00:04.000Z", undefined))
       .resolves.toMatchObject({ operationId: "op-other" });
 
-    // Canvas card lookup resolves strictly to the current plan/shot owner.
-    const matches = operations.canvasShots?.(lease.projectId, ["node-a4cb"]) ?? [];
+    // Superseded plan is excluded from canvasShots; active unrelated plan stays present with empty nodeIds.
+    const allShots = operations.canvasShots?.(lease.projectId, ["node-a4cb"]) ?? [];
+    expect(allShots.map((entry) => entry.operationId)).toEqual(["op-a4cb", "op-other"]);
+    // Canvas card lookup resolves strictly to the current plan/shot owner bound to node-a4cb.
+    const matches = allShots.filter((entry) => entry.nodeIds.includes("node-a4cb"));
     expect(matches.map((entry) => entry.operationId)).toEqual(["op-a4cb"]);
     expect(matches[0]).toMatchObject({ operationId: "op-a4cb", shotId: "shot-1", nodeIds: ["node-a4cb"] });
 
