@@ -7,13 +7,13 @@
 import crypto from "node:crypto";
 
 import type { ProductionRun } from "../productionRun/productionRunTypes";
-import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
+import type { CanvasAdmission, CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
 import { deriveProductionShotState, jobAwaitsRetrieval, productionJobOpenAs, productionShotIdForNode } from "../shared/productionShotPhase";
 
 export type CanvasResendDecideInput = CanvasResendDecidePayload & { senderId: number };
 export type { CanvasOpenRunEntry };
 /** A previous order with no local result requires separate consent, even when no job is running. */
-export type CanvasAdmission = CanvasOpenRunEntry | { reason: "unretrieved"; runId: string; jobId: string };
+export type { CanvasAdmission };
 
 type ResendDecisionScope = { projectId: string; nodeId?: string; senderId: number };
 
@@ -103,7 +103,12 @@ export function createCanvasShotResend(
      */
     decideResend(input: CanvasResendDecideInput): CanvasResendDecision {
       const admissions = input.nodeId ? openRuns({ projectId: input.projectId, nodeId: input.nodeId }) : [];
-      if (input.initiator !== "user") return admissions.length || (input.resend && input.resultUnknown) ? { action: "refuse", code: "node_generation_in_flight" } : { action: "send" };
+      if (input.initiator !== "user") {
+        if (admissions.some(entry => entry.reason === "unretrieved") || (input.resend && input.resultUnknown)) {
+          return { action: "refuse", code: "node_generation_in_flight", reason: "resend_confirmation_required" };
+        }
+        return admissions.length ? { action: "refuse", code: "node_generation_in_flight" } : { action: "send" };
+      }
       if (!input.resend && admissions.length === 0) return { action: "send" };
       const open = admissions.filter(entry => entry.reason !== "unretrieved");
       const unretrieved = new Map(admissions.filter(entry => entry.reason === "unretrieved").map(entry => [entry.runId, entry.jobId]));

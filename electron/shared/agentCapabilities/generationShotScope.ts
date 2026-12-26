@@ -192,6 +192,8 @@ export type ScopeItemFacts = Readonly<{
   frozen: boolean;
   /** 已提交、钱已花、本地没接住结果——出路是免费找回，不是再生成。 */
   recoverable: boolean;
+  /** A paid script stopped after receiving its reply, without a task handle for free retrieval. */
+  unretrieved?: boolean;
   /** 此刻在排队 / 生成，或被别处占着。 */
   busy: boolean;
   /** 上一次生成真的失败了。 */
@@ -241,7 +243,7 @@ export const SCOPE_INTENT_TABLE: Readonly<Record<GenerationScopeIntent, Readonly
   "hand-over": { idleWithResult: "checked", settledWithResult: "checked", failedWithResult: "checked", frozenWithResult: "follow", expandUngeneratedUpstream: false },
 };
 
-export type ScopeRowReason = "ready" | "failed" | "done" | "generating" | "recoverable" | "frozen" | "missing-required";
+export type ScopeRowReason = "ready" | "failed" | "done" | "generating" | "recoverable" | "unretrieved" | "frozen" | "missing-required";
 
 /** 候选行：checked / unchecked 可勾；disabled 灰着带原因；excluded 不上卡（原因给计数）。 */
 export type ScopeRow = Readonly<{ id: string; state: "checked" | "unchecked" | "disabled" | "excluded"; reason: ScopeRowReason }>;
@@ -250,6 +252,7 @@ function scopeRowOf(intent: GenerationScopeIntent, item: ScopeItemFacts): ScopeR
   const cells = SCOPE_INTENT_TABLE[intent];
   const row = (state: ScopeRow["state"], reason: ScopeRowReason): ScopeRow => ({ id: item.id, state, reason });
   if (item.busy) return row("disabled", "generating");
+  if (item.unretrieved) return row("disabled", "unretrieved");
   if (item.recoverable) return row("disabled", "recoverable");
   if (item.frozen && item.hasResult && cells.frozenWithResult !== "follow") return row(cells.frozenWithResult, "frozen");
   if (item.failed) return row(item.hasResult ? cells.failedWithResult : "checked", "failed");

@@ -42,6 +42,7 @@ const ASIDE_KEY: Readonly<Record<ScopeRowReason, string>> = {
   ready: 'shotTable.status.ready',
   done: 'shotTable.status.done',
   recoverable: 'shotTable.status.recoverable',
+  unretrieved: 'generationCommon.batchPlan.unretrieved',
   // 分镜里定了妆的行的词（组生成意图不看定妆，这一格在画布卡上不会出现）
   frozen: 'shotTable.status.locked',
   'missing-required': 'shotTable.status.missing-required',

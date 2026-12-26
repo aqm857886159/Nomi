@@ -1,6 +1,7 @@
 // 五个入口对拍：同一张画布、同一组事实，「生成这一组」在每个入口给出同一种结论——生成中 / 可找回的谁都不发，能发的谁都发。
 // 每个入口都走它真实的函数，只替换付费边界（确认卡、真正派发）；任务中心「重试失败」是组件里的一行调用，这里照那一行问。
 // 修复前：组生成卡把可找回的行列成可勾（已经付过钱、再付一次），分镜批量的参考卡也会列进来；交接与分镜表各自判一遍。
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { batchPlacement } from '../components/batchPlacement'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -104,4 +105,14 @@ describe('五个入口对同一组事实给同一种结论', () => {
     expect(plan.rows.find((row) => row.id === 'done')?.state).toBe('excluded')
     expect(plan.rows.filter((row) => row.state === 'disabled').map((row) => row.id)).toEqual(['running', 'recoverable'])
   })
+})
+
+it('separates a paid script stall from ordinary failed rows before selection and agent handover', () => {
+  const stalled = node('paid', { status: 'error', error: tagNomiError('custom-script-stalled', 'stopped') })
+  const local = node('local', { status: 'error', error: tagNomiError('custom-script-stalled-local', 'stopped') })
+  const graph = { nodes: [stalled, local], edges: [] }
+  const plan = planCanvasGenerationScope('retry-failed', ['paid', 'local'], graph)
+  expect(plan.members).toEqual(['local'])
+  expect(plan.rows).toContainEqual({ id: 'paid', state: 'disabled', reason: 'unretrieved' })
+  expect(handOverPrecheck(['paid'], graph).get('paid')?.code).toBe('resend_confirmation_required')
 })

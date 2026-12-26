@@ -12,7 +12,7 @@ type AdmissionSources = {
   settledOutside: (projectRoot: string, runId: string, run: ProductionRun | null) => void;
 };
 
-/** 画布占用和再发确认从同一次读取取数。尚未取到的结果只参与再发判断，不列入在途任务。 */
+/** 画布占用和再发确认从同一次读取取数。尚未取到的结果参与批量筛选和再发判断，单列为未取回。 */
 export function createCanvasAdmissionReader({ identity, repository, nodesInFlight, settledOutside }: AdmissionSources) {
   function readCanvasAdmissions(input: { projectId: string; nodeId?: string }, projectRoot = identity(input.projectId).projectRoot) {
     const { projectId, nodeId } = input;
@@ -30,7 +30,13 @@ export function createCanvasAdmissionReader({ identity, repository, nodesInFligh
       if (!reason) {
         if (!consentedDraft(run)) settledOutside(projectRoot, runId, run);
         const unretrieved = unretrievedJob(run);
-        if (unretrieved && run?.origin.nodeId === nodeId) entries.push({ runId, jobId: unretrieved.jobId, reason: "unretrieved" });
+        if (unretrieved && run?.origin.nodeId && (!nodeId || run.origin.nodeId === nodeId)) {
+          entries.push({
+            runId, runRecordId: canvasRunRecordIdOf(runId), startedAt: Date.parse(run.createdAt),
+            nodeId: run.origin.nodeId, jobId: unretrieved.jobId, reason: "unretrieved",
+            hasTaskId: Boolean(unretrieved.providerTaskId),
+          });
+        }
         continue;
       }
       const job = run ? latestJob(run) : undefined;
@@ -44,7 +50,7 @@ export function createCanvasAdmissionReader({ identity, repository, nodesInFligh
   }
 
   function canvasOpenRuns(input: { projectId: string; nodeId?: string }) {
-    return readCanvasAdmissions(input).filter(entry => entry.reason !== "unretrieved");
+    return readCanvasAdmissions(input);
   }
 
   return { readCanvasAdmissions, canvasOpenRuns };

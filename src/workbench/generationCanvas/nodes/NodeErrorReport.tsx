@@ -236,7 +236,11 @@ export function NodeErrorReport({
     'view-task': handleReconcile,
     'open-recoverable': canvasRetrievable ? handleOpenRecoverable : undefined,
     // 画布在继续时向主进程查询占用；制作镜沿用元数据里的 Run。
-    'release-regenerate': nodeId ? (event?: StopEvent) => { event?.stopPropagation(); void confirmAndRunNode(nodeId, { initiator: 'user', resend: true }) } : undefined,
+    'release-regenerate': nodeId ? (event?: StopEvent) => {
+      event?.stopPropagation()
+      requestNodePromptFocus(nodeId, 'caret')
+      void confirmAndRunNode(nodeId, { initiator: 'user', resend: true })
+    } : undefined,
   }
   // 主动作点不了（例：同能力里没有另一个）时退到次动作，再不行才去模型接入。
   // 「已提交、没取回」那一类的去处按任务来源分：制作 Run 去「查看制作任务」（任务中心里那一笔）；画布任务回到可找回面板
@@ -437,20 +441,30 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
   summaryVisible?: boolean
 }) {
   const productionRetry = useProductionNodeRetry(node, onFeedback)
+  const delegatedRetry = productionRetry ?? localStepRedoOf(node, onFeedback)
   if (node.status === 'error' && node.error) return <NodeErrorReport
     summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
     onDismiss={() => {
       useGenerationCanvasStore.getState().dismissNodeError(node.id)
-      // 按下的 × 跟着这张卡一起没了，字又露出来：键盘给正文，不掉到页面上（那时按退格删的是整张卡）。
-      if (node.kind === 'text') requestNodePromptFocus(node.id, 'caret')
+      // 按下的 × 跟着这张卡一起没了：键盘回到正文或提示词框，不掉到页面上（那时按退格删的是整张卡）。
+      requestNodePromptFocus(node.id, 'caret')
     }}
     onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
-      : productionRetry ?? localStepRedoOf(node, onFeedback)
-        ?? (() => { void (node.kind === 'text' ? writeFromPress(node.id) : confirmAndRunNode(node.id, { initiator: 'user' })) })}
+      : () => {
+          if (delegatedRetry) {
+            requestNodePromptFocus(node.id, 'caret')
+            delegatedRetry()
+            return
+          }
+          if (node.kind === 'text') { void writeFromPress(node.id); return }
+          requestNodePromptFocus(node.id, 'caret')
+          void confirmAndRunNode(node.id, { initiator: 'user' })
+        }}
   />
   if (node.status === 'recoverable') return <NodeRecoverableReport node={node}
     onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}
     onReleaseRegenerate={() => {
+      requestNodePromptFocus(node.id, 'caret')
       void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch((error) => {
         onFeedback(error instanceof Error ? error.message : String(error))
       })

@@ -119,6 +119,7 @@ export async function waitForCatalogTaskResult(
   const softTimeoutMs = options.pollTimeoutMs ?? budget.softMs
   const hardTimeoutMs = options.pollTimeoutMs ?? budget.hardMs
   const startedAt = Date.now()
+  const deadline = startedAt + hardTimeoutMs
   const fetchResult = options.fetchTaskResult || canvasFetcher || fetchWorkbenchTaskResultByVendor
 
   // ⚠️ 钱安全铁律：到这里 runTask 已成功、付费已发生(initialResult.id 是真任务)。本轮询【只查不提交】，
@@ -136,21 +137,18 @@ export async function waitForCatalogTaskResult(
   while (!isTerminalTaskStatus(current.status)) {
     // P 轨遮罩取消：/interrupt 已发（免费幂等），这里把免费轮询也即刻停掉，不等 20min 硬超时。
     if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
-    const elapsedMs = Date.now() - startedAt
-    if (elapsedMs > hardTimeoutMs) {
-      // 超时≠失败：上游可能仍在跑/已出片 → 抛可找回错误，节点落 recoverable，给「重新拉取」入口。
-      // 最后一次查结果成功（只是还没跑完）时 lastPollError 已清空，这才是真的「超时」。
-      throw recoverableTimeout(lastPollError)
-    }
-    // S2:每个轮询 tick 回报进度(人话 + 已等秒数),不再静默吞掉 status。软超时后切「仍在生成·已超常规时长」。
-    // 这一报同时给阶段时钟重新起算：下面这一次查结果的时限从这里开始（generationPhaseDeadline）。
+    const now = Date.now()
+    if (now >= deadline) throw recoverableTimeout(lastPollError)
+    const elapsedMs = now - startedAt
     const overSoft = elapsedMs > softTimeoutMs
-    // 心跳只说「还活着、已等多久」；百分比是上游的事，不在这一报里（它写不进报数那一栏）。
     options.onProgress?.({
       taskId: initialResult.id,
       heartbeat: { phase: overSoft ? 'still-generating' : 'generating', message: narrateProgress(overSoft ? 'still-generating' : 'generating', { elapsedMs }) },
     })
-    await awaitUnlessCancelled(delay(nextPollDelayMs(pollIntervalMs, rateLimitStreak, options.pollRandom)), guard.cancelled)
+    const waitMs = Math.min(nextPollDelayMs(pollIntervalMs, rateLimitStreak, options.pollRandom), deadline - now)
+    await awaitUnlessCancelled(delay(waitMs), guard.cancelled)
+    if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
+    if (Date.now() >= deadline) throw recoverableTimeout(lastPollError)
     try {
       // 这次查结果有时限（这一格的时限；主进程开始落地时换成落地的时限），用户点停止也立刻不再等。
       const response = await awaitWithinPhase(fetchResult({
@@ -181,7 +179,7 @@ export async function waitForCatalogTaskResult(
       lastPollError = error
       const now = Date.now()
       if (pollFailureStreakStartedAt == null) pollFailureStreakStartedAt = now
-      if (now - pollFailureStreakStartedAt > POLL_FAILURE_GRACE_MS || now - startedAt > hardTimeoutMs) {
+      if (now - pollFailureStreakStartedAt > POLL_FAILURE_GRACE_MS || now >= deadline) {
         throw recoverableTimeout(error)
       }
       // 仍在 grace 内：回报「仍在生成」(对用户=后台还在等)，继续下一轮免费查询。
