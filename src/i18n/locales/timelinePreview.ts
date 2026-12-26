@@ -157,14 +157,14 @@ export const enTimelinePreview = {
   timelineRegion: 'Preview timeline',
   seconds: '{{value}} s',
   previewInspector: {
-    close: 'Back to chat', bars: 'Bars', barsOn: 'Keep', barsOff: 'Remove', barsAll: 'Same for all {{count}} shots',
+    close: 'Back to chat', bars: 'Bars', barsOn: 'Keep', barsOff: 'Remove', barsAll: 'Match all {{count}}',
     scale: 'Size', reset: 'Back to original', volume: 'Volume', fadeIn: 'Fade in', fadeOut: 'Out', ownSound: 'Sound in {{name}}', music: 'Music · {{name}}',
     start: 'Appears', duration: 'Stays', sourceWindow: 'Source', groups: { transition: 'Transition' },
     transitionIn: 'In', transitionOut: 'Out', addTransition: 'Add transition', changeTransition: 'Change this transition',
     takes: 'Takes', takeAgain: 'New take', takeBusy: 'Making it', was: 'Was {{value}}',
   },
   rightCard: {
-    label: 'Details and chat', wholeFilm: 'Whole film', many: '{{count}} clips selected', floating: 'The chat is in its own window', dock: 'Put it back',
+    label: 'Details and chat', wholeFilm: 'Whole film', many: '{{count}} clips selected', floating: 'The chat is in its own window', dock: 'Dock here',
     askFilm: 'Tell Nomi what to change', askShot: 'Tell Nomi what to change in {{name}}', askCaption: 'Tell Nomi what to change here', askMusic: 'Tell Nomi how to change the music', askRunning: 'Anything else to change?',
   },
   previewLayout: {

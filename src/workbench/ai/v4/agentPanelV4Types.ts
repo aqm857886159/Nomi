@@ -8,6 +8,7 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
+import type { ReactNode } from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
@@ -352,3 +353,16 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
+
+/**
+ * 剪辑页右边只有一张卡：什么都没选，头上写片子多长，下面是对话；选中一段，换成 `side`（那一段的属性，自带头），
+ * 对话流和它的头藏在后面不卸载，读到哪、展开了什么都还在，这次说的话在属性下面露着。
+ */
+export type V4PanelCard = Readonly<{
+  title: string
+  detail?: string
+  /** 头右边那颗「×」：选中好几段时退回整条片子。 */
+  close?: Readonly<{ label: string; onClose: () => void }>
+  side?: ReactNode
+  placeholder: string
+}>

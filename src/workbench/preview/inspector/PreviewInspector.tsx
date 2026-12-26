@@ -78,7 +78,7 @@ function ClipBars({ clip }: { clip: TimelineClip }): JSX.Element | null {
         options={(['contain', 'cover'] as const).map((value) => ({
           value,
           label: <>
-            <span className="overflow-hidden rounded-[3px]" style={{ width: frame, height: Math.round(frame * height / width), background: filmFrame.background }}>
+            <span className="overflow-hidden rounded-sm" style={{ width: frame, height: Math.round(frame * height / width), background: filmFrame.background }}>
               {clip.thumbnailUrl ? <img src={clip.thumbnailUrl} alt="" draggable={false} className={cn('block size-full', value === 'cover' ? 'object-cover' : 'object-contain')} /> : null}
             </span>
             {t(value === 'cover' ? 'timelinePreview.previewInspector.barsOff' : 'timelinePreview.previewInspector.barsOn')}

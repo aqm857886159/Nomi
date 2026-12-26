@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlus } from '@tabler/icons-react'
+import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useComposerGraph } from '../../generationCanvas/nodes/composerGraphSnapshot'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
@@ -17,7 +18,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { ShotCover } from '../PreviewSourcePanel'
 import { InspectorRow } from './InspectorRow'
 
-const TILE = 'flex w-max min-w-[52px] flex-none flex-col items-center border-0 bg-transparent p-0 text-caption leading-[18px] whitespace-nowrap'
+const TILE = 'w-max min-w-[52px] flex-none flex-col justify-start gap-0 rounded-nomi-sm text-caption font-normal leading-[18px] disabled:opacity-100'
 const FACE = 'relative mb-[5px] h-[84px] w-full overflow-hidden rounded-nomi-sm'
 
 /** 再出一版：和画布上「重新生成」同一条路，先写要花多少（和画布「生成」钮同一个数）。 */
@@ -27,8 +28,8 @@ function NextTake({ clip, node }: { clip: TimelineClip; node: GenerationCanvasNo
   const busy = state.kind === 'generating'
   const cost = useSendCost(node, useComposerGraph(node.id), { idle: !busy })
   const label = t(busy ? 'timelinePreview.previewInspector.takeBusy' : 'timelinePreview.previewInspector.takeAgain')
-  return <button
-    type="button" className={cn(TILE, 'text-nomi-ink-80 disabled:text-nomi-ink-40')} disabled={busy} data-clip-take="new"
+  return <WorkbenchButton
+    variant="text" className={cn(TILE, 'text-nomi-ink-80 disabled:text-nomi-ink-40')} disabled={busy} data-clip-take="new"
     aria-label={[label, cost.credits].filter(Boolean).join(' ')} title={busy ? state.detail : cost.description}
     onClick={() => { void import('../../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(node.id, { initiator: 'user' })) }}
   >
@@ -39,7 +40,7 @@ function NextTake({ clip, node }: { clip: TimelineClip; node: GenerationCanvasNo
       </>}
     </span>
     {label}
-  </button>
+  </WorkbenchButton>
 }
 
 /**
@@ -64,17 +65,17 @@ export function ClipVersions({ clip }: { clip: TimelineClip }): JSX.Element | nu
       {takes.map((take) => {
         const id = resultIdentity(take)
         const on = id === usedId
-        return <button
-          key={id} type="button" aria-pressed={on} data-clip-take={take.versionNo}
+        return <WorkbenchButton
+          key={id} variant="text" aria-pressed={on} data-clip-take={take.versionNo}
           ref={on ? usedTile : undefined}
-          className={cn(TILE, on ? 'font-semibold text-nomi-ink' : 'text-nomi-ink-60 hover:text-nomi-ink')}
+          className={cn(TILE, on && 'font-semibold text-nomi-ink')}
           onClick={() => { if (!on) setTake(clip.id, take) }}
         >
           <span className={cn(FACE, on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}>
             <ShotCover source={{ mediaType: clip.type === 'image' ? 'image' : 'video', url: take.url ?? '', thumbnailUrl: take.thumbnailUrl }} fit="cover" />
           </span>
           {isSampleFinalResult(take) ? t('generationCommon.sample.finalLabel') : t('generationCommon.versionCards.versionShort', { n: take.versionNo })}
-        </button>
+        </WorkbenchButton>
       })}
     </div>
   </InspectorRow>

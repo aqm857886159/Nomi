@@ -30,7 +30,7 @@ export function aspectName(t: TFunction, aspect: PreviewAspectRatio): string {
 /** 按这种画幅画的一小格，里面是片子现在这一镜。 */
 export function AspectThumb({ aspect, clip, height }: { aspect: PreviewAspectRatio; clip: TimelineClip | null | undefined; height: number }): JSX.Element {
   const ratio = previewRatioOf(aspect)
-  return <span aria-hidden="true" className="block flex-none overflow-hidden rounded-[3px]" style={{ width: Math.round(height * ratio.width / ratio.height), height, background: filmFrame.background }}>
+  return <span aria-hidden="true" className="block flex-none overflow-hidden rounded-sm" style={{ width: Math.round(height * ratio.width / ratio.height), height, background: filmFrame.background }}>
     {clip?.thumbnailUrl ? <img src={clip.thumbnailUrl} alt="" draggable={false} className={cn('block size-full', resolveClipFraming(clip, aspect).fit === 'cover' ? 'object-cover' : 'object-contain')} /> : null}
   </span>
 }

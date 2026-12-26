@@ -11,6 +11,9 @@ import { clampScale } from '../../timeline/overlayTransform'
 import { useTimelineSlider } from '../../timeline/timelineGesture'
 import { InspectorGroup, InspectorRow } from './InspectorRow'
 
+/** 只有西文字形的那款拿它当字样，哪种界面语言都一样。 */
+const LATIN_GLYPH = 'Aa'
+
 /** 这句写的什么。回车、点「改好了」、点到别处、转去选别的，都算改好；按 Esc 不要刚打的。 */
 function Words({ clip, was }: { clip: TimelineTextClip; was?: string }): JSX.Element {
   const { t } = useTranslation()
@@ -29,7 +32,7 @@ function Words({ clip, was }: { clip: TimelineTextClip; was?: string }): JSX.Ele
     <textarea
       aria-label={t('timelinePreview.textStyle.words')} data-inspector-words="true" value={draft ?? clip.text}
       title={was ? t('timelinePreview.previewInspector.was', { value: was }) : undefined}
-      className={cn('block h-[84px] w-full resize-none rounded-panel border-0 px-3.5 py-3 pb-8 text-title leading-6 shadow-[inset_0_0_0_1px_var(--nomi-ink-20)] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--nomi-accent)]', was ? CHANGED_VALUE_TONE : 'bg-nomi-paper text-nomi-ink')}
+      className={cn('block h-[84px] w-full resize-none rounded-panel border-0 px-3.5 py-3 pb-8 text-title leading-6 shadow-[inset_0_0_0_1px_var(--nomi-ink-20)] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--nomi-ink-40)]', was ? CHANGED_VALUE_TONE : 'bg-nomi-paper text-nomi-ink')}
       onChange={(event) => write(event.currentTarget.value)}
       onBlur={() => { keep(); setDraft(null) }}
       onKeyDown={(event) => {
@@ -68,21 +71,21 @@ export function TextClipFields({ clip, was, portrait, children }: { clip: Timeli
     <div className="grid grid-cols-5 gap-1.5 px-4 pb-2" role="group" aria-label={t('timelinePreview.textStyle.font')}>
       {TEXT_FONTS.map(({ id, stack }) => {
         const picked = (clip.fontFamily ?? DEFAULT_TEXT_FONT_ID) === id
-        return <button key={id} type="button" aria-pressed={picked} data-text-font={id}
-          className={cn('flex h-[60px] min-w-0 flex-col items-center justify-center rounded-nomi border-0 text-nomi-ink', picked ? 'bg-nomi-paper shadow-[inset_0_0_0_2px_var(--nomi-ink)]' : 'bg-nomi-ink-05 hover:bg-nomi-ink-10')}
+        return <WorkbenchButton key={id} variant="text" aria-pressed={picked} data-text-font={id}
+          className={cn('h-[60px] min-w-0 flex-col gap-0 rounded-nomi font-normal text-nomi-ink', picked ? 'bg-nomi-paper shadow-[inset_0_0_0_2px_var(--nomi-ink)]' : 'bg-nomi-ink-05 hover:bg-nomi-ink-10')}
           onClick={() => { if (caption) updateCaptions(clip.id, applyToAll, { fontFamily: id }); else updateFont(clip.id, id) }}
         >
-          <span className="text-h2 font-medium leading-[26px]" style={{ fontFamily: stack }}>{id === 'serif-en' ? 'Aa' : t('timelinePreview.textStyle.glyph')}</span>
+          <span className="text-h2 font-medium leading-[26px]" style={{ fontFamily: stack }}>{id === 'serif-en' ? LATIN_GLYPH : t('timelinePreview.textStyle.glyph')}</span>
           <span className={cn('max-w-full truncate text-caption leading-4', !picked && 'text-nomi-ink-60')}>{t(`timelinePreview.textStyle.fonts.${id}`)}</span>
-        </button>
+        </WorkbenchButton>
       })}
     </div>
     <InspectorRow label={size}>
       <DesignSlider filled aria-label={size} min={0.5} max={2} step={0.05} value={scale} className="flex-1" {...slide} />
       <DesignPercentInput aria-label={size} value={Math.round(scale * 100)} was={before && Math.round(before.scale * 100)} onCommit={(percent) => setScale(percent / 100)} />
     </InspectorRow>
-    {caption ? <InspectorRow label={all}>
-      <DesignSwitch className="ml-auto" color="gray" size="xs" aria-label={all} checked={applyToAll} onChange={(event) => setAll(event.currentTarget.checked)} />
+    {caption ? <InspectorRow label={all} end>
+      <DesignSwitch color="gray" size="xs" aria-label={all} checked={applyToAll} onChange={(event) => setAll(event.currentTarget.checked)} />
     </InspectorRow> : null}
     {children}
     {caption ? <InspectorGroup title={t('timelinePreview.textStyle.look')}>
@@ -103,12 +106,12 @@ export function TextClipFields({ clip, was, portrait, children }: { clip: Timeli
           </WorkbenchButton>
         ))}
       </div>
-      <InspectorRow label={t('timelinePreview.textStyle.color')}>
-        <input type="color" aria-label={t('timelinePreview.textStyle.color')} className="ml-auto h-6 w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-nomi-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-nomi-ink-20" value={clip.look?.color ?? preset.color}
+      <InspectorRow label={t('timelinePreview.textStyle.color')} end>
+        <input type="color" aria-label={t('timelinePreview.textStyle.color')} className="h-6 w-12 cursor-pointer appearance-none border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-nomi-sm [&::-webkit-color-swatch]:border [&::-webkit-color-swatch]:border-solid [&::-webkit-color-swatch]:border-nomi-ink-20" value={clip.look?.color ?? preset.color}
           onChange={(event) => updateCaptions(clip.id, applyToAll, { color: event.currentTarget.value })} />
       </InspectorRow>
-      <InspectorRow label={t('timelinePreview.textStyle.position')}>
-        <DesignPercentInput className="ml-auto" aria-label={t('timelinePreview.textStyle.position')} value={Math.round(position.y * 100)} was={before && Math.round(before.position.y * 100)} onCommit={(percent) => updateCaptions(clip.id, applyToAll, { y: Math.min(1, percent / 100) })} />
+      <InspectorRow label={t('timelinePreview.textStyle.position')} end>
+        <DesignPercentInput aria-label={t('timelinePreview.textStyle.position')} value={Math.round(position.y * 100)} was={before && Math.round(before.position.y * 100)} onCommit={(percent) => updateCaptions(clip.id, applyToAll, { y: Math.min(1, percent / 100) })} />
       </InspectorRow>
     </InspectorGroup> : null}
   </>

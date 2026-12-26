@@ -28,7 +28,8 @@ import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './Agen
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
-import { V4ChangesUndo, V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
+import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
+import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
@@ -36,7 +37,7 @@ import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOff
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
-import { V4Row } from './AgentPanelV4Row'
+import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
@@ -50,6 +51,7 @@ import {
   QueueRowData,
   V4ComposerReference,
   V4FlowItem,
+  type V4PanelCard,
 } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
@@ -146,19 +148,6 @@ export type AgentPanelV4PanelProps = {
   /** 剪辑页右边那张卡。不给 = 另外三页的样子。 */
   card?: V4PanelCard
 }
-
-/**
- * 剪辑页右边只有一张卡：什么都没选，头上写片子多长，下面是对话；选中一段，换成 `side`（那一段的属性，自带头），
- * 对话流和它的头藏在后面不卸载，读到哪、展开了什么都还在，这次说的话在属性下面露着。
- */
-export type V4PanelCard = Readonly<{
-  title: string
-  detail?: string
-  /** 头右边那颗「×」：选中好几段时退回整条片子。 */
-  close?: Readonly<{ label: string; onClose: () => void }>
-  side?: React.ReactNode
-  placeholder: string
-}>
 
 /** 对话流里的一条 = 一个积木；哪个积木由 kind 决定，壳不认识内容。 */
 function V4FlowRowImpl({
@@ -323,14 +312,7 @@ export function AgentPanelV4Panel({
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
   const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
-  // 选中一段时，属性下面只露这次说的那一问一答；打开项目前的旧话不露，点「×」回到对话才看得到。
   const quiet = Boolean(card?.side)
-  const running = composer?.mode === 'running'
-  const [spokenIn, setSpokenIn] = React.useState<Readonly<{ key?: string }> | null>(null)
-  React.useEffect(() => {
-    if (running) setSpokenIn({ key: conversationKey })
-  }, [conversationKey, running])
-  const lastAskAt = quiet && spokenIn && spokenIn.key === conversationKey ? rows.map((row) => 'item' in row && row.item.kind).lastIndexOf('user') : -1
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
     if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
     const { item, index } = row
@@ -341,21 +323,6 @@ export function AgentPanelV4Panel({
         {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
       </React.Fragment>
     )
-  }
-  // 那一问一答里只留说的话：做完的过程不露，刚改的那几处收成最后一行「撤销」（设计图 06）；没做成的、还在做的照原样。
-  const drawLastExchange = (): JSX.Element[] => {
-    const undo: JSX.Element[] = []
-    const said = rows.slice(lastAskAt).filter((row) => {
-      if (!('item' in row)) return true
-      const { item } = row
-      if (item.kind === 'tool' && item.receipt.changes && (item.receipt.undoable || item.receipt.undone)) {
-        const { receipt } = item
-        undo.push(<V4ChangesUndo key={`undo-${receipt.toolCallId}`} receipt={receipt} onUndo={() => { if (receipt.toolCallId) stableFlowHandlers?.onUndoTool?.(receipt.toolCallId) }} />)
-        return false
-      }
-      return item.kind !== 'process' || Boolean(item.running || item.failed || flowItemNotices(item).length)
-    })
-    return [...said.map(drawRow), ...undo]
   }
   // 跟到底交给现成库 use-stick-to-bottom（StackBlitz，MIT）：它看的是**内容高度**——流式长字、卡片展开、
   // 图片撑高都算，不看条目数；人往上翻（滚轮 / 拖滚动条 / 拖选文字）就松开不拽他，滚回离底 70px 以内自己重新跟上。
@@ -554,27 +521,7 @@ export function AgentPanelV4Panel({
             <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
           </span>
           )}
-          {personaStatus === 'needs-confirm' && personaPending > 0 ? (
-            <span
-              className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-pill bg-nomi-warning-soft px-2 text-caption font-medium tabular-nums leading-none text-nomi-warning-ink ring-1 ring-inset ring-nomi-warning-edge"
-              data-v4-header-status="needs-confirm"
-              data-v4-header-pending={personaPending}
-            >
-              {labels.headerStatus.needsConfirm(personaPending)}
-            </span>
-          ) : personaStatus === 'running' ? (
-            <span className="truncate text-caption font-normal text-nomi-accent" data-v4-header-status="running">
-              {labels.headerStatus.running}
-            </span>
-          ) : personaStatus === 'done' ? (
-            <span className="whitespace-nowrap text-caption font-normal text-nomi-ink-60" data-v4-header-status="done">
-              {labels.headerStatus.done}
-            </span>
-          ) : personaStatus === 'failed' ? (
-            <span className="whitespace-nowrap text-caption font-medium text-nomi-danger" data-v4-header-status="failed">
-              {labels.headerStatus.failed}
-            </span>
-          ) : card?.detail ? <span className="truncate font-normal tabular-nums text-nomi-ink-60">{card.detail}</span> : null}
+          <V4HeaderStatus status={personaStatus} pending={personaPending} labels={labels.headerStatus} detail={card?.detail} />
           <span className="flex-1" />
           {card?.close ? (
             <WorkbenchIconButton size="sm" icon={<IconX />} label={card.close.label} onClick={card.close.onClose} />
@@ -591,26 +538,7 @@ export function AgentPanelV4Panel({
           </span>
           )}
         </header>
-        {headerSlot?.dockDragHint && !quiet ? (
-          <V4Row
-            as="div"
-            role="status"
-            aria-live="polite"
-            data-agent-dock-drag-hint="true"
-            className="shrink-0 gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
-          >
-            <span className="min-w-0 flex-1">{headerSlot.dockDragHint.text}</span>
-            <WorkbenchIconButton
-              size="sm"
-              iconTier="corner"
-              icon={<IconX />}
-              label={headerSlot.dockDragHint.dismissLabel}
-              onClick={headerSlot.dockDragHint.onDismiss}
-              data-agent-dock-drag-hint-dismiss="true"
-              className="size-5 shrink-0 text-nomi-info-ink opacity-80 hover:bg-nomi-ink-05 hover:text-nomi-info-ink hover:opacity-100"
-            />
-          </V4Row>
-        ) : null}
+        {headerSlot?.dockDragHint && !quiet ? <V4DockDragHint hint={headerSlot.dockDragHint} /> : null}
         {legacyNotice && !quiet ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className={cn('relative flex min-h-0 flex-1 flex-col', quiet && 'hidden')}>
           <div
@@ -640,11 +568,16 @@ export function AgentPanelV4Panel({
             />
           )}
         </div>
-        {lastAskAt < 0 ? null : (
-          <div className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
-            {drawLastExchange()}
-          </div>
-        )}
+        {card ? (
+          <V4LastExchange
+            shown={quiet}
+            rows={rows}
+            running={composer?.mode === 'running'}
+            conversationKey={conversationKey}
+            drawRow={drawRow}
+            onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
+          />
+        ) : null}
         <V4InterventionSlot
           slot={slot}
           slotBody={slotBody}

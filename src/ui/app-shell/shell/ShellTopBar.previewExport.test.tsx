@@ -404,7 +404,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       exportTimelineToMp4Mock.mockResolvedValue(done('one'))
       await act(async () => button().click())
       await act(async () => row('9:16').click())
-      expect(startButton()!.textContent).toBe('导出 MP4')
+      expect(startButton()!.textContent).toBe(i18n.t('timelinePreview.exportMp4'))
       await act(async () => row('16:9').click())
       expect(startButton()!.disabled).toBe(true)
       await act(async () => row('16:9').click())

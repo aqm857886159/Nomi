@@ -29,7 +29,7 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { ActionIcon, IconArrowBackUp, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
+import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
 import type { ToolReceipt, V4FlowItem } from './agentPanelV4Types'
 
 // The base :root :focus-visible selector is more specific than a utility class.
@@ -148,20 +148,6 @@ export function V4ToolReceipt({
     {hint}
     </>
   )
-}
-
-/** 选中一段时，属性下面那一问一答的最后一行：刚才那几处一下撤掉（设计图 06）。改了什么，改到的数自己标着。 */
-export function V4ChangesUndo({ receipt, onUndo }: { receipt: ToolReceipt; onUndo: () => void }): JSX.Element | null {
-  const { t } = useTranslation()
-  const [asked, setAsked] = React.useState(false)
-  if (receipt.undone) return <p className="m-0 text-body-sm text-nomi-ink-40" data-v4-changes-undone="true">{receipt.trailing}</p>
-  if (!receipt.undoable) return null
-  return <div>
-    <WorkbenchButton size="sm" variant="text" className="-ml-2 px-2 text-body-sm font-semibold text-nomi-ink" data-v4-changes-undo="true" onClick={() => { setAsked(true); onUndo() }}>
-      <IconArrowBackUp />{t('agentPanelV4.undoChanges', { count: receipt.changes })}
-    </WorkbenchButton>
-    {asked && receipt.undoHint ? <p className="m-0 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{receipt.undoHint}</p> : null}
-  </div>
 }
 
 /** 宿主确定性给出的那句提示（ToolReceipt.notice），画在流水行外面、不随过程行收起。 */

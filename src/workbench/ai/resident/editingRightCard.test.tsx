@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core'
 import React, { act, type JSX } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import '../../../i18n'
+import i18n from '../../../i18n'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -67,7 +67,7 @@ afterEach(() => {
 describe('剪辑页右边那张卡', () => {
   it('不选是对话，选中就是那一段的属性，「×」回来还是原来那些话', async () => {
     await draw()
-    const heading = () => [...document.querySelectorAll('h3')].find((title) => title.textContent === '整条片子')!
+    const heading = () => [...document.querySelectorAll('h3')].find((title) => title.textContent === i18n.t('timelinePreview.rightCard.wholeFilm'))!
     expect(covered(heading())).toBe(false)
     expect(heading().parentElement?.textContent).toContain('9.00 秒')
     expect(one('[data-testid="preview-inspector-object"]')).toBeNull()

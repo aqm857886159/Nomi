@@ -51,7 +51,7 @@ export function ShotCover({ source, fit }: { source: Pick<CanvasShotSource, 'med
   return <div className="absolute inset-0 bg-nomi-ink-05" aria-hidden="true" />
 }
 
-const CHIP = 'absolute h-[18px] rounded-[5px] px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
+const CHIP = 'absolute h-[18px] rounded-field px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
 
 const ShotCard = React.memo(function ShotCard({ source, name, ratio, fit, on }: { source: CanvasShotSource; name: { number: string; text: string }; ratio: string; fit: 'cover' | 'contain'; on: boolean }): JSX.Element {
   const { t } = useTranslation()
@@ -71,7 +71,7 @@ const ShotCard = React.memo(function ShotCard({ source, name, ratio, fit, on }: 
       onClick={() => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) }}
     >
       <span
-        className={cn('relative block overflow-hidden rounded-nomi-sm group-hover:brightness-95 group-focus-visible:ring-2 group-focus-visible:ring-nomi-accent', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
+        className={cn('relative block overflow-hidden rounded-nomi-sm group-hover:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
         style={{ aspectRatio: ratio, background: filmFrame.background }}
       >
         <ShotCover source={source} fit={fit} />

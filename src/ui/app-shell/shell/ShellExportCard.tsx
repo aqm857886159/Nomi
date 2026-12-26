@@ -41,7 +41,7 @@ export function ShellExportCard({ anchorRef, onClose }: { anchorRef: React.RefOb
             <DesignCheckbox checked={picked.includes(aspect)} onChange={() => setLeft(picked.includes(aspect) ? [...left, aspect] : left.filter((item) => item !== aspect))} />
             <span className="grid flex-none place-items-center" style={{ width: box }}><AspectThumb aspect={aspect} clip={clip} height={thumbHeight(aspect)} /></span>
             <b className="font-semibold">{aspectName(t, aspect)}</b>
-            {aspect === '1:1' ? null : <span className="ml-auto text-caption text-nomi-ink-60">{t(`timelinePreview.aspect.notes.${aspect.replace(':', 'x') as '16x9'}`)}</span>}
+            {aspect === '1:1' ? null : <span className="flex-1 text-right text-caption text-nomi-ink-60">{t(`timelinePreview.aspect.notes.${aspect.replace(':', 'x') as '16x9'}`)}</span>}
           </label>
         ))}
         <div className={line}><span>{t('timelinePreview.exportCard.resolution')}</span>

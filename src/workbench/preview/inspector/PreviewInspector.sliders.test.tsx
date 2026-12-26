@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import '../../../i18n'
+import i18n from '../../../i18n'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -100,7 +100,7 @@ it('还没有配乐：没有滑杆，直接说还没有', () => {
   expect(slider()).not.toBeNull()
   setTracks([])
   expect(slider()).toBeNull()
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain('还没有配乐')
+  expect(document.querySelector('[role="dialog"]')!.textContent).toContain(i18n.t('timelinePreview.noMusic'))
 })
 
 it('拖到一半按 Esc：音量回到按下之前，不留撤销', () => {
