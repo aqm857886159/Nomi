@@ -3,9 +3,9 @@ import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryb
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { createEmptyStoryboardPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { createEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { StoryboardDesign } from '../../workbenchTypes'
-import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { overriddenAspectCount, planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 
 const context = vi.hoisted(() => ({ projectId: 'p', current: true }))
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -206,33 +206,108 @@ describe('项目里只有一份方案：助手写进那份没人动过的起手�
   })
 })
 
-describe('程序 / Agent 新建的方案不替用户打开', () => {
-  const view = () => { const s = useWorkbenchStore.getState(); return { doc: s.activeDocumentId, design: s.activeStoryboardId } }
+/**
+ * 左边跟不跟着助手翻过去，只在他这句话开始写分镜的那一刻判一次：左边空着就打开、边写边长；
+ * 他在写字、在看别的、在画布或剪辑页，一点不动。一律不打开、一律抢过去，下面都有一条会红。
+ */
+describe('助手写分镜时左边跟不跟：空着就打开，他在用就不动', () => {
+  const state = () => useWorkbenchStore.getState()
+  const view = () => ({ page: state().workspaceMode, doc: state().activeDocumentId, design: state().activeStoryboardId })
+  const wrote = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '他写的一句' }] }] }
+  const begin = (askedAt?: number, turnId = 'turn-1') => state().beginStoryboardWriting({ turnId, documentId: 'doc', ...(askedAt === undefined ? {} : { askedAt }) })
+  const extend = (designId: string) => extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, subjects: plan('', '补的一镜').shots })
+  beforeEach(() => {
+    state().endStoryboardWriting()
+    state().hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
+    state().setWorkspaceMode('creation')
+  })
 
-  it('Agent 新建一份：进列表，用户正在看的那份不变（原来正看着的是原稿）', () => {
+  it('左边空着：一开始写就翻到分镜页，落地时他看着的就是助手写的那一份', () => {
+    begin()
+    expect(view()).toMatchObject({ page: 'storyboard', design: designs()[0].id })
+    expect(isUntouchedStarterPlan(designs()[0].plan)).toBe(true)
+    expect(upsert('op-1', plan('护手霜', 'A'))).toMatchObject({ status: 'saved', open: true })
+    expect(designs()).toHaveLength(1)
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-1' })
+  })
+
+  it.each<[string, () => void]>([
+    ['纸上有字', () => state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })],
+    ['在看另一篇', () => { state().addWorkbenchDocument() }],
+    ['在看另一份分镜', () => {
+      const his = state().addStoryboardDesign({ initiator: 'user', documentId: 'doc', source: plan('他的', '他写的') })!
+      state().openStoryboardDesign(his.id, 'doc')
+    }],
+    ['在画布页', () => state().setWorkspaceMode('generation')],
+    ['在剪辑页', () => state().setWorkspaceMode('preview')],
+  ])('他%s：从开始写到写完，左边一点不动，分镜照样写好', (_name, using) => {
+    using()
     const before = view()
-    upsert('op-1', plan('Seaside', 'A'))
-    expect(designs().map(design => design.id)).toEqual(['op-1'])
+    begin()
     expect(view()).toEqual(before)
-    expect(before.design).toBeNull()
+    expect(upsert('op-1', plan('护手霜', 'A'))).toMatchObject({ status: 'saved', open: false })
+    expect(extend('op-1')).toMatchObject({ status: 'saved', open: false })
+    expect(view()).toEqual(before)
+    expect(designs().find(design => design.id === 'op-1')?.plan.shots).toHaveLength(2)
   })
 
-  it('用户正看着 A 方案，Agent 再新建 B：还在看 A', () => {
-    upsert('op-a', plan('A', 'a'))
-    useWorkbenchStore.getState().setActiveStoryboardId('op-a', 'doc')
-    upsert('op-b', plan('B', 'b'))
-    expect(designs()).toHaveLength(2)
-    expect(view().design).toBe('op-a')
+  it('只判一次：开始写之后他去了别处，后面再写几次也不把他拉回来；下一句话重新判', () => {
+    begin()
+    upsert('op-1', plan('护手霜', 'A'))
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin()
+    expect(extend('op-1')).toMatchObject({ open: false })
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+    state().endStoryboardWriting()
+    begin(undefined, 'turn-2')
+    extend('op-1')
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-1' })
   })
 
-  it('用户点「新建方案」：新方案被打开（用户的动作才能打开）', () => {
-    const design = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
-    expect(view()).toEqual({ doc: 'doc', design: design.id })
+  it('只判一次：开始写的时候他在写字，写到一半他删空了，也不抢过去', () => {
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
+    begin()
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: { type: 'doc', content: [] } })
+    upsert('op-1', plan('护手霜', 'A'))
+    expect(view()).toMatchObject({ page: 'creation', design: null })
   })
 
-  it('用户亲手点「拆分镜」发起的方案：照常替他打开（谁发起决定，不是经不经过 Agent 工具）', () => {
-    upsert('op-btn', plan('Button', 'a'), 'user')
-    expect(view()).toEqual({ doc: 'doc', design: 'op-btn' })
+  it('他点「拆成镜头」：纸上有字也打开，那一刻之后又改过稿子就不动', () => {
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
+    const asked = state().workbenchDocuments[0].updatedAt
+    begin(asked)
+    expect(upsert('op-btn', plan('拆出来的', 'a'), 'user')).toMatchObject({ open: true })
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-btn' })
+    state().endStoryboardWriting()
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin(asked - 1, 'turn-2')
+    expect(upsert('op-btn-2', plan('又拆一次', 'a'), 'user')).toMatchObject({ open: false })
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+  })
+
+  it('已经有写过的方案时不猜写进哪份：开始写先不动，落下来是哪份就打开哪份', () => {
+    upsert('op-old', plan('上一条', 'A'))
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin()
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+    upsert('op-new', plan('这一条', 'B'))
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-new' })
+  })
+
+  it('外部助手直接写进来（没有这句话）：按此刻判，同一条规矩', () => {
+    expect(upsert('op-1', plan('Seaside', 'A'))).toMatchObject({ open: true })
+    upsert('op-2', plan('B', 'b'))
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-1' })
+  })
+
+  it('他自己点「新建方案」、点开一份：看的就是那份', () => {
+    const his = state().addStoryboardDesign({ initiator: 'user', documentId: 'doc' })!
+    expect(view().design).toBe(his.id)
+    upsert('op-1', plan('Seaside', 'A'))
+    state().openStoryboardDesign('op-1', 'doc')
+    expect(view()).toEqual({ page: 'storyboard', doc: 'doc', design: 'op-1' })
+    state().openStoryboardDesign('不在了', 'doc')
+    expect(view().design).toBe('op-1')
   })
 
   it('发起人缺了或不认识：拒绝，不猜', () => {
@@ -241,19 +316,40 @@ describe('程序 / Agent 新建的方案不替用户打开', () => {
     expect(designs()).toEqual([])
   })
 
-  it('用户点开 Agent 写好的方案：正常打开', () => {
-    upsert('op-1', plan('Seaside', 'A'))
-    useWorkbenchStore.getState().setActiveStoryboardId('op-1', 'doc')
-    expect(view()).toEqual({ doc: 'doc', design: 'op-1' })
+  it('另一扇门：setStoryboardPlan 新建分支同一个判断', () => {
+    state().setWorkspaceMode('generation')
+    const agent = state().setStoryboardPlan(plan('Agent 的', 'x'), 'doc', undefined, true, 'agent')!
+    expect(designs().map(design => design.id)).toEqual([agent.id])
+    expect(view()).toMatchObject({ page: 'generation', design: null })
+    const user = state().setStoryboardPlan(plan('用户的', 'y'), 'doc', undefined, true, 'user')!
+    expect(view().design).toBe(user.id)
+  })
+})
+
+describe('先写参考卡、再写镜头：整片画幅跟着第一批镜头', () => {
+  const vertical = (index: number, ratio = '9:16') => ({ index, shotId: 'pending', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: `第 ${index} 镜`, params: { aspect_ratio: ratio } })
+  const cards = (): StoryboardPlan => ({ title: '', shots: [], anchors: [{ id: 'anchor-1', kind: 'prop', carrier: 'visual', name: '护手霜', description: '磨砂铝管' }] })
+  const extend = (...subjects: unknown[]) => extendAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', subjects })
+
+  it('三镜都是竖屏：整片就是竖屏，没有一镜算「和整片不一样」，预览也跟着竖过来', () => {
+    upsert('op-1', cards())
+    expect(planDefaultAspect(designs()[0].plan)).toBe('16:9')
+    extend(vertical(1), vertical(2), vertical(3))
+    expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['9:16', 0])
+    expect(useWorkbenchStore.getState().timeline.aspect).toBe('9:16')
   })
 
-  it('另一扇门：setStoryboardPlan 新建分支同样服从发起人（Agent 新建不打开，用户新建打开）', () => {
-    const store = useWorkbenchStore.getState()
-    const agent = store.setStoryboardPlan(plan('Agent 的', 'x'), 'doc', undefined, true, 'agent')!
-    expect(designs().map(design => design.id)).toEqual([agent.id])
-    expect(view().design).toBeNull()
-    const user = useWorkbenchStore.getState().setStoryboardPlan(plan('用户的', 'y'), 'doc', undefined, true, 'user')!
-    expect(view().design).toBe(user.id)
+  it('已经有镜头了再加一镜竖的：整片不变，那一镜是例外', () => {
+    upsert('op-1', cards())
+    extend(vertical(1), vertical(2))
+    extend(vertical(3, '16:9'))
+    expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['9:16', 1])
+  })
+
+  it('这批镜头没说画幅、或说得不一样：整片保持原来的', () => {
+    upsert('op-1', cards())
+    extend(vertical(1), vertical(2, '1:1'))
+    expect(planDefaultAspect(designs()[0].plan)).toBe('16:9')
   })
 })
 
@@ -398,7 +494,7 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
       ],
     })
     expect(saved).toEqual({
-      status: 'saved', shotIds: ['shot-1', 'shot-2'],
+      status: 'saved', shotIds: ['shot-1', 'shot-2'], open: false,
       savedRows: [1, 2].map(index => ({
         index, shotId: `shot-${index}`, role: 'shot', title: `Clean ${index}`,
         aspect: '16:9', durationSec: 5, parameters: { duration: 5 }, anchors: 0, references: 0,

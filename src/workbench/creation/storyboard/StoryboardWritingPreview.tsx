@@ -1,0 +1,37 @@
+import type { JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { StatusSpinner } from '../../ai/v4/AgentPanelV4Icons'
+import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { frameMediaBox } from './shotRow/shotFrameGeometry'
+import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
+import { StoryboardRowsBox } from './shotRow/storyboardRowDensity'
+import type { StoryboardBeingWritten } from './useStoryboardBeingWritten'
+
+/** 写到哪了：「正在写第 2 镜」。分镜表的标题旁和聊天里那条指向说的是同一句。 */
+export function StoryboardWritingProgress({ writing, className }: { writing: StoryboardBeingWritten; className?: string }): JSX.Element {
+  const { t } = useTranslation()
+  const shot = writing.shots.at(-1)
+  return (
+    <span role="status" className={`inline-flex shrink-0 items-center gap-1 ${className ?? ''}`} data-storyboard-writing="true">
+      <StatusSpinner size={11} />
+      {shot ? t('storyboardEditor.writing.shot', { index: shot.index })
+        : t(writing.cards.length ? 'storyboardEditor.writing.anchors' : 'storyboardEditor.writing.start')}
+    </span>
+  )
+}
+
+/** 正在写的那几镜。和分镜表快速滚动时先挂的是同一种行，只是还不能点。 */
+export function StoryboardWritingRows({ writing, plan }: { writing: StoryboardBeingWritten; plan: StoryboardPlan }): JSX.Element | null {
+  if (writing.shots.length === 0) return null
+  const frameBox = frameMediaBox(writing.aspectRatio ?? planDefaultAspect(plan))
+  return (
+    <StoryboardRowsBox className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper" data-storyboard-writing-rows="true" data-streaming="true">
+      {writing.shots.map((shot, at) => (
+        <div key={shot.index} className={at > 0 ? 'border-t border-nomi-line-soft' : undefined}>
+          <StoryboardShotRowPlaceholder shot={shot} frameBox={frameBox} />
+        </div>
+      ))}
+    </StoryboardRowsBox>
+  )
+}

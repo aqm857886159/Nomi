@@ -34,6 +34,7 @@ import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
+import { useFollowStoryboardWriting } from './useFollowStoryboardWriting'
 import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
@@ -111,6 +112,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
   const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
 
+  useFollowStoryboardWriting()
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
   const actions = useAgentPanelV4Actions(surface, data)

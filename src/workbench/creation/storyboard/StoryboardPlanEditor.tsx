@@ -29,6 +29,8 @@ import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
 import StoryboardFilmAspect from './StoryboardFilmAspect'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
+import { StoryboardWritingProgress, StoryboardWritingRows } from './StoryboardWritingPreview'
+import { useStoryboardBeingWritten } from './useStoryboardBeingWritten'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
   deriveAnchorCardRuntimes,
@@ -80,6 +82,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const activeDesign = useWorkbenchStore(selectActiveStoryboardDesign)
   const plan = activeDesign?.plan ?? null
   const designId = activeDesign?.id ?? ''
+  const writing = useStoryboardBeingWritten(activeDesign)
   const legacySetStoryboardPlan = useWorkbenchStore((s) => s.setStoryboardPlan)
   const setStoryboardPlan = React.useCallback(
     (next: StoryboardPlan) => activeDesign ? legacySetStoryboardPlan(next, activeDesign.documentId, activeDesign.id) : null,
@@ -281,7 +284,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 不是「你做错了」，而是「你还没开始」——在用户动手之前先给一片红，是把起点说成了失败。
   // 拦截不变：`issues` 仍然拦住生成（下面的生成动作照读它），只是**不在这一刻冲他喊**。
   const untouched = isEmptyStoryboardPlan(plan)
-  const visibleIssues = untouched ? [] : issues
+  const visibleIssues = untouched || writing ? [] : issues
   const emptyPromptShots = new Set(visibleIssues.filter((i) => i.kind === 'empty-shot-prompt').map((i) => i.shotIndex))
   const noNameAnchorIds = new Set(visibleIssues.filter((i) => i.kind === 'anchor-no-name').map((i) => i.anchorId))
 
@@ -465,7 +468,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             placeholder={t('storyboardEditor.titlePlaceholder')}
             className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
           />
-          <span className="shrink-0 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full">{t('storyboardEditor.shotCount', { count: plan.shots.length })}</span>
+          {writing ? <StoryboardWritingProgress writing={writing} className="rounded-full bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60" />
+            : <span className="shrink-0 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full">{t('storyboardEditor.shotCount', { count: plan.shots.length })}</span>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
@@ -482,7 +486,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
         <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={setStoryboardPlan} />
         <StoryboardAnchorZone
-          cards={anchorCards}
+          // 正在写的参考卡只进收起条：它还不能改、不能生成。
+          cards={writing && !anchorsExpanded ? [...anchorCards, ...writing.cards] : anchorCards}
           pendingActions={pendingActions}
           aspect={planDefaultAspect(plan)}
           imageModelOptions={imageModelOptions}
@@ -498,13 +503,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           onRecoverAnchor={onRecoverAnchor}
           onToggleFrozenAnchor={onToggleFrozenAnchor}
           onOpenPreviewAnchor={onOpenPreviewAnchor}
-          onFilterByAnchor={setFilterAnchorId}
+          onFilterByAnchor={(anchorId) => { if (plan.anchors.some((anchor) => anchor.id === anchorId)) setFilterAnchorId(anchorId) }}
           onAddAnchor={() => setStoryboardPlan(addAnchor(plan))?.plan.anchors.at(-1)?.id}
         />
 
         <section>
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className="text-body-sm font-medium text-nomi-ink-80">{t('storyboardEditor.storyboardHeading', { count: filterAnchorId ? visibleRows.length : plan.shots.length })}</div>
+            <div className="text-body-sm font-medium text-nomi-ink-80">{t('storyboardEditor.storyboardHeading', { count: filterAnchorId ? visibleRows.length : (writing?.starting ? 0 : plan.shots.length) + (writing?.shots.length ?? 0) })}</div>
             <button
               type="button"
               onClick={() => onStartPlayback(rows)}
@@ -537,7 +542,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           })() : null}
           {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
           <div className="flex flex-col gap-2">
-            <StoryboardShotTable
+            {writing && (writing.starting || plan.shots.length === 0) ? null : <StoryboardShotTable
               plan={plan}
               appendRevealRef={appendRevealRef}
               reservedShotIds={reservedShotIds}
@@ -578,7 +583,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onPlayGroup={onStartPlayback}
               filterAnchorId={filterAnchorId}
               scrollRef={scrollRef}
-            />
+            />}
+            {writing ? <StoryboardWritingRows writing={writing} plan={plan} /> : null}
           </div>
         </section>
       </div>

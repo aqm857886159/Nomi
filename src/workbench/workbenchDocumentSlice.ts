@@ -12,6 +12,7 @@ import {
   type StoryboardDesign,
   type WorkbenchDocument,
 } from './workbenchTypes'
+import { isEmptyDocument } from './creation/sameDocumentContent'
 import { storyboardDesignIssues } from './creation/storyboard/storyboardDesignSchema'
 import { reconcilePlanShotDurations } from '../../electron/shared/storyboard/storyboardPlanSchema'
 import { logRendererWarn } from '../desktop/rendererLog'
@@ -38,19 +39,47 @@ function designWritable(design: StoryboardDesign, door: string): boolean {
 }
 
 /**
- * 谁发起了这次「新建方案」。**这是决定要不要替用户打开它的唯一输入**：
- * 只有用户自己的动作（点「新建方案」、点「复制」）能改变他正在看的那份方案；
- * Agent / 程序新建的东西只进列表，打开是用户的下一个动作（与「程序不挪画布」同一条）。
- * 必须由调用方显式说出来——没有默认值，忘了写编译不过，而不是悄悄替用户切了界面。
+ * 谁发起了这次「新建方案」：'user' = 他自己点了「新建方案」「复制」；'agent' = 助手写的。
+ * 必须由调用方显式说出来——没有默认值，忘了写编译不过。
  */
 export type StoryboardInitiator = 'user' | 'agent'
 
+/** 打开一份分镜 = 选中它并翻到分镜页。全仓库只有这一种写法。 */
+function openedStoryboard(documentId: string, designId: string) {
+  return { activeDocumentId: documentId, activeStoryboardId: designId, workspaceMode: 'storyboard' as const }
+}
+
 /**
- * 新建方案之后，「用户正在看的那份」要不要跟着变。**唯一**决定它的地方（`addStoryboardDesign` 与
- * `setStoryboardPlan` 的新建分支共用），不许各调用方自己记得传不传。
+ * 左边空着吗：他在创作页、看的就是这篇、纸上没字、光标也不在纸上。只有这时助手写分镜才可以把左边翻过去；
+ * 他在写字、在看另一份分镜、在画布或剪辑页，一律不动（2026-12-27）。
+ * `askedAt` = 他自己点「拆成镜头」那一刻文稿的版本：纸上当然有字，之后没再改过就算空着。
  */
-function activationAfterCreate(initiator: StoryboardInitiator, documentId: string, designId: string): { activeDocumentId: string; activeStoryboardId: string } | Record<string, never> {
-  return initiator === 'user' ? { activeDocumentId: documentId, activeStoryboardId: designId } : {}
+function leftSideIsFree(state: WorkbenchState, documentId: string, askedAt?: number): boolean {
+  if (state.workspaceMode !== 'creation' || state.activeDocumentId !== documentId) return false
+  const paper = state.workbenchDocuments.find((item) => item.id === documentId)
+  if (!paper) return false
+  return askedAt === undefined ? isEmptyDocument(paper.contentJson) && !caretOnPaper() : paper.updatedAt === askedAt
+}
+
+const caretOnPaper = (): boolean => typeof document !== 'undefined'
+  && Boolean(document.activeElement?.closest('[data-creation-editor] [contenteditable="true"]'))
+
+/**
+ * 助手写进了这份分镜，他要不要跟着看到它。**唯一**决定的地方（新建、补镜、改镜共用）。
+ * 这句话开始写那一刻判过的照那次的；没判过（外部助手直接写进来）就按此刻。已经打开过、或判成不动的，后面都不再动他。
+ */
+function followAssistant(state: WorkbenchState, documentId: string, designId: string): Partial<WorkbenchState> {
+  const follow = state.storyboardFollow
+  if (follow && !follow.waiting) return {}
+  return {
+    ...(leftSideIsFree(state, documentId, follow?.askedAt) ? openedStoryboard(documentId, designId) : {}),
+    ...(follow ? { storyboardFollow: { ...follow, waiting: false } } : {}),
+  }
+}
+
+/** 新建方案之后他看哪份：自己新建的就看那份；助手写的，看左边空不空。 */
+function activationAfterCreate(state: WorkbenchState, initiator: StoryboardInitiator, documentId: string, designId: string): Partial<WorkbenchState> {
+  return initiator === 'user' ? { activeDocumentId: documentId, activeStoryboardId: designId } : followAssistant(state, documentId, designId)
 }
 
 /** 创作文档 + 分镜方案的状态与 action（P2/P4）。从 workbenchStore 拆出，守 R9/R12 巨壳门。 */
@@ -64,6 +93,19 @@ export type WorkbenchDocumentSlice = {
   activeStoryboardId: string | null
   storyboardRowFocus: { designId: string; rowId: string } | null
   setStoryboardRowFocus: (focus: { designId: string; rowId: string } | null) => void
+  /**
+   * 他这句话（`turnId`）里，左边跟不跟着助手走：开始写那一刻判一次就记住。`waiting` = 左边空着、还不知道写进哪一份，
+   * 知道了就打开；false = 已经打开过，或者他在用左边，不动。只在这句话里有用，不存盘。
+   */
+  storyboardFollow: Readonly<{ turnId: string; waiting: boolean; askedAt?: number }> | null
+  /** 助手为他这句话开始写分镜了：判一次左边跟不跟（同一句话再报不重判），能打开就当场打开。 */
+  beginStoryboardWriting: (input: { turnId: string; documentId: string; askedAt?: number }) => void
+  /** 这句话做完了，刚才那次判断作废。 */
+  endStoryboardWriting: () => void
+  /** 助手往已有的一份里写了（补镜、改镜、整份换）：左边该不该跟过去，由这里定。 */
+  followStoryboardWrite: (documentId: string, designId: string) => void
+  /** 打开一份分镜（选中它、翻到分镜页）。侧栏、文稿菜单、生成页、聊天里的指向都走这里。 */
+  openStoryboardDesign: (id: string, documentId: string) => void
   /** 更新某篇文档（按 id 定位），并 bump 持久化。 */
   setWorkbenchDocument: (document: WorkbenchDocument) => void
   /** 新增一篇原稿（默认空白），返回新文档并设为激活。 */
@@ -81,7 +123,7 @@ export type WorkbenchDocumentSlice = {
    * 传了 identity 就按模型给的标题原样命名（不追加序号——给「海边日落」加个 2 是胡说）；
    * 有一份没人动过的起手式在等，就写进它（`waitingStarter`），正看着它的人跟着看到新的这份。
    *
-   * `initiator` 必填：`'user'` 才会把新方案设为用户正在看的那份，`'agent'` 只入列表。
+   * `initiator` 必填：`'user'` 新建了就看那份；`'agent'` 看左边空不空（`followAssistant`）。
    */
   addStoryboardDesign: (input: { initiator: StoryboardInitiator; documentId?: string; source?: StoryboardPlan; identity?: { id: string; title: string } }) => StoryboardDesign | null
   /** 复制只会由用户的菜单动作发起，所以复制出来的那份会被打开。 */
@@ -113,6 +155,7 @@ export type WorkbenchDocumentSlice = {
 type WorkbenchState = {
   persistRevision: number
   activeDocumentId: string
+  workspaceMode: 'creation' | 'storyboard' | 'generation' | 'preview'
   timeline: TimelineState
 } & WorkbenchDocumentSlice
 
@@ -202,6 +245,20 @@ export const createWorkbenchDocumentSlice = (
   activeStoryboardId: null,
   storyboardRowFocus: null,
   setStoryboardRowFocus: (storyboardRowFocus) => set({ storyboardRowFocus }),
+  storyboardFollow: null,
+  beginStoryboardWriting: ({ turnId, documentId, askedAt }) => {
+    const state = get()
+    if (state.storyboardFollow?.turnId === turnId) return
+    const free = leftSideIsFree(state, documentId, askedAt)
+    set({ storyboardFollow: { turnId, waiting: free, ...(askedAt === undefined ? {} : { askedAt }) } })
+    // 有写过的方案时，这次可能是接着写它、也可能另写一份，等落下来再打开，不猜。
+    if (!free || (state.storyboardDesignsByDocumentId[documentId] ?? []).some((design) => !isUntouchedStarterPlan(design.plan))) return
+    const paper = waitingStarter(state, documentId) ?? get().addStoryboardDesign({ initiator: 'user', documentId })
+    if (paper) set((current) => followAssistant(current, documentId, paper.id))
+  },
+  endStoryboardWriting: () => { if (get().storyboardFollow) set({ storyboardFollow: null }) },
+  followStoryboardWrite: (documentId, designId) => set((state) => followAssistant(state, documentId, designId)),
+  openStoryboardDesign: (id, documentId) => set((state) => (findDesign(state, id, documentId) ? openedStoryboard(documentId, id) : state)),
   setWorkbenchDocument: (workbenchDocument) => {
     const normalized = normalizeWorkbenchDocument(workbenchDocument)
     set((state) => {
@@ -314,7 +371,7 @@ export const createWorkbenchDocumentSlice = (
           [target]: starter ? designs.map((item) => (item.id === starter.id ? design : item)) : [...designs, design],
         },
         ...(starter && current.activeStoryboardId === starter.id ? { activeStoryboardId: design.id } : {}),
-        ...activationAfterCreate(initiator, target, design.id),
+        ...activationAfterCreate(current, initiator, target, design.id),
         timeline: syncStoryboardAspect(current.timeline, plan),
         persistRevision: current.persistRevision + 1,
       }
@@ -425,14 +482,12 @@ export const createWorkbenchDocumentSlice = (
       if (!designWritable(nextDesign, 'setStoryboardPlan')) return state
       appliedDesign = nextDesign
       const nextDesigns = active ? designs.map((design) => (design.id === active.id ? nextDesign : design)) : [...designs, nextDesign]
-      // 只有「这一笔新建了一份方案」才存在打开谁的问题；改已有方案不动用户正在看的那份。
-      // 发起人不说（`createNew` 缺省）= 用户在编辑器里直接动手，沿用老行为。
-      const created = !active
-      const reveal = created && state.activeDocumentId === target && state.activeStoryboardId === null
+      // 助手写的（新建、或写进起手式）看左边空不空；没说发起人 = 他在编辑器里直接动手，新建了就看那份，改已有的不动。
+      const reveal = createNew === 'agent' || (!active && state.activeDocumentId === target && state.activeStoryboardId === null)
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
         timeline: syncStoryboardAspect(state.timeline, storyboardPlan),
-        ...(reveal ? activationAfterCreate(createNew || 'user', target, nextDesign.id) : {}),
+        ...(reveal ? activationAfterCreate(state, createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
       }
     })

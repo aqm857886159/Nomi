@@ -46,8 +46,7 @@ export function batchPlacement(origin: Origin): BatchPlacement {
       const workbench = useWorkbenchStore.getState()
       switch (origin.kind) {
         case 'storyboard':
-          workbench.setActiveStoryboardId(origin.designId, origin.documentId)
-          workbench.setWorkspaceMode('storyboard')
+          workbench.openStoryboardDesign(origin.designId, origin.documentId)
           return
         case 'list':
           useGenerationViewStore.setState({ view: 'list', inspectorKey: null, reveal: { view: 'list', key: origin.key } })
