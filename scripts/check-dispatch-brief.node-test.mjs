@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import * as work from './brief-work.mjs'
 import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
 import { loadSeams, seamUnits } from './fix-churn-units.mjs'
@@ -78,8 +79,8 @@ describe('删除决策与归属范围', () => {
     ['V-a.md', '# 验收线任务\n实现线另见其它任务', false],
   ]) {
     test(`实现线分类：${file} ${text.split('\n')[0]}`, () => {
-      assert.equal(typeof checker.isImplementationBrief, 'function')
-      assert.equal(checker.isImplementationBrief(text, file), expected)
+      assert.equal(typeof work.isImplementationBrief, 'function')
+      assert.equal(work.isImplementationBrief(text, file), expected)
     })
   }
   test('直接指令搜到就删应拦截', () => {
@@ -223,7 +224,7 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
   test('要交代码、设计、验收结论的线贴「只读」不算', () => {
     const text = SAMPLES.走一遍
     for (const [name, missing] of [['I-a.md', /缺「删掉：」/], ['D-a.md', /缺「归谁：」/], ['V-a.md', /缺目标合同/], ['L-a.md', /缺不碰清单/]]) {
-      const kind = { implementation: checker.isImplementationBrief(text, name), acceptance: checker.isAcceptanceBrief(text, name) }
+      const kind = { implementation: work.isImplementationBrief(text, name), acceptance: checker.isAcceptanceBrief(text, name) }
       assert.match(run(text, name, kind).join('\n'), missing, name)
     }
     assert.match(run(text.replace('# 逐屏找毛病', '# 修一处（Mac，Claude 实现线，只读）')).join('\n'), /缺「删掉：」/)
@@ -298,7 +299,7 @@ describe('调用方作答', () => {
     ['R-a.md', '# a（Mac，Opus 只读调研线）：查事实', false],
     ['V-a.md', '# a（Mac，验收线）：验收设计线的产物', false],
   ]) {
-    test(`设计类分类：${file} ${text}`, () => assert.equal(checker.isDesignBrief(text, file), expected))
+    test(`设计类分类：${file} ${text}`, () => assert.equal(work.isDesignBrief(text, file), expected))
   }
 })
 
@@ -825,8 +826,8 @@ describe('现在谁在改同样的文件：派工时自动写进末尾，只摆�
       assert.equal(result.status, 0, result.stderr)
       assert.equal(read(), text)
     }
-    assert.deepEqual(checker.workPlaces('范围：只改 `src/quote/price.ts`，设计系统照 docs/design/nomi-design-system.md', 'I-x.md'), ['src/quote/price.ts'])
-    assert.deepEqual(checker.workPlaces('范围：`scripts/` 里和 index.ts、fix-churn.mjs、electron/agentLane/', 'I-x.md'), ['fix-churn.mjs', 'electron/agentLane/'], '一整层和谁家都有的名字太宽')
+    assert.deepEqual(work.workPlaces('范围：只改 `src/quote/price.ts`，设计系统照 docs/design/nomi-design-system.md', 'I-x.md'), ['src/quote/price.ts'])
+    assert.deepEqual(work.workPlaces('范围：`scripts/` 里和 index.ts、fix-churn.mjs、electron/agentLane/', 'I-x.md'), ['fix-churn.mjs', 'electron/agentLane/'], '一整层和谁家都有的名字太宽')
   })
   test('任务书放在别的目录、是 .txt 也写上，不多拦；顺带提到的材料不写', () => {
     const root = others()
@@ -878,7 +879,7 @@ describe('调用到它的地方', () => {
       // 报告里不认对象键时是 2/3；`burnLabels: true` 这种键也算一处之后三处全中。
       ['ffb06948f4', 'burnLabels', ['CameraMoveCaptureHost', 'StagingCaptureHost', 'useDirectorOutputs'], 3],
     ]) {
-      const sites = await checker.callerSites([name], sourcesAt(sha))
+      const sites = await work.callerSites([name], sourcesAt(sha))
       assert.equal(missed.filter((owner) => sites.some((site) => site.endsWith(`:${owner}`))).length, found, sites.join('\n'))
       assert.ok(sites.length <= 40, sites.join('\n'))
     }
@@ -886,7 +887,7 @@ describe('调用到它的地方', () => {
 
   test('点到的函数和文件各有几处：太多只给个数；没人这么叫的不占行', async () => {
     const then = sourcesAt('e298514816', ['src', 'electron', 'scripts'])
-    const said = (scope, callers = '不改已有函数的行为') => checker.placesText(`范围：${scope}\n调用方：${callers}\n`, 'I-a.md', then)
+    const said = (scope, callers = '不改已有函数的行为') => work.placesText(`范围：${scope}\n调用方：${callers}\n`, 'I-a.md', then)
     // 旧案：按 Tab 连参考图那份任务书手写的数法，漏掉的正是这两个（它们经 autoReferenceFromCanvas 绕了一道）
     const file = await said('storyboardAutoReference.ts')
     assert.match(file, /^- 引用 `src\/workbench\/creation\/storyboard\/exec\/storyboardAutoReference\.ts` 的有 \d+ 个文件：/)
@@ -902,13 +903,13 @@ describe('调用到它的地方', () => {
   })
 
   test('写进任务书末尾：跑两次仍是一段；改几个函数就认几个，不改行为的不查', () => {
-    const once = checker.withCallerSites('目标：甲\n', '- a.ts:f')
-    assert.equal(checker.withCallerSites(once, '- a.ts:f'), once)
+    const once = work.withCallerSites('目标：甲\n', '- a.ts:f')
+    assert.equal(work.withCallerSites(once, '- a.ts:f'), once)
     assert.match(once, /## 调用到它的地方（自动）\n\n- a\.ts:f\n$/)
-    assert.deepEqual(checker.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x'), ['buildWorld', 'cleanup'])
-    assert.deepEqual(checker.callerNames('调用方：改 foo_bar；数法 x'), ['foo_bar'])
-    assert.deepEqual(checker.callerNames('调用方：改 draftNode、patchSubject 和 fooBar.ts 里的 record；数法 x'), ['draftNode', 'patchSubject'])
-    assert.deepEqual(checker.callerNames('调用方：不改已有函数的行为'), [])
+    assert.deepEqual(work.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x'), ['buildWorld', 'cleanup'])
+    assert.deepEqual(work.callerNames('调用方：改 foo_bar；数法 x'), ['foo_bar'])
+    assert.deepEqual(work.callerNames('调用方：改 draftNode、patchSubject 和 fooBar.ts 里的 record；数法 x'), ['draftNode', 'patchSubject'])
+    assert.deepEqual(work.callerNames('调用方：不改已有函数的行为'), [])
   })
 })
 
