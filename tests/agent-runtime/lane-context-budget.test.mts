@@ -278,4 +278,3 @@ test('a registered window with cheaper cached reads reaches the running lane, so
   const entries = await readFixtureNativeEntries(fixture.projectDir);
   assert.equal(entries.filter(entry => entry.type === 'compaction').length, 0);
 });
-
