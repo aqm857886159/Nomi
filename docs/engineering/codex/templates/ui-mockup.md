@@ -4,14 +4,14 @@
 
 - **worktree / 分支**：`<worktree>`（`<branch>`，基于最新 `origin/main`），先 `pnpm install`。
 - **先读**：`docs/design/nomi-design-system.md`、`Design.md`、目标界面的真实当前外壳组件与截图。
+- **给谁用**：<谁>，此刻卡在<哪>，这页让他往前走到<哪>（出处）
 - **难在哪**：<一句话，不带我们这行的词；跟谁学由做的人去找>
 - **谁批（P5 / AUTO）**：<没写这份改动的人：名字 / 命中 AUTO 停下清单，交用户：哪一条>。
 
-## 四步流程（严格按 `design-pipeline.md`）
-1. **对标 + 旧功能普查**：照规则 P5「动手前想清楚怎么做到最好」找对标，真图和说明放设计资料库，板清单 `priorArt` 写一行指路；附旧功能普查（`functionCensus`：去处 / 频次 / 对标放哪 / `ifRemoved`）与边界表（`boundarySheet`）。
-2. **Claude Design 高保真稿**：在 Claude Design 画布按设计系统 token 与真实内容出高保真稿（含光 / 暗、中 / 英与边界最大值态）。**跳过画布直接拼组件不进拍板**（手写 HTML / widget 只算 `exploration`）。
-3. **归档板清单**：拍板后归档 `docs/design/boards/<日期>/<板名>.board.json`（含 `elements`、`priorArt`、`boundarySheet`、`components`、`appearsIn`、`priorDecisions`），跑 `pnpm run check:board-parity`。
-4. **生产组件验证**：在设计实验室用生产组件和真实宿主数据照板复刻，逐态出「拍板图 | 真截图」并排图与索引（zh/en、光/暗、1440×900），逐张亲眼 Read；不要在 devlab 另画一套 JSX 替身。
+## 流程（做法只看 `docs/engineering/design-pipeline.md`，这里只列要交什么）
+1. **出图**：照流程第 1 步做完四件：给谁用、查全、放进真页面画、两道生人关；交整屏图、盲评名次、三份试走记录，和对标放在一起。你画的图，盲评和试走都由别人来做。
+2. **归档板清单**：拍板后归档 `docs/design/boards/<日期>/<板名>.board.json`（含 `elements`、`priorArt`、`boundarySheet`、`components`、`appearsIn`、`priorDecisions`），跑 `pnpm run check:board-parity`。
+3. **生产组件验证**：在设计实验室用生产组件和真实宿主数据照板复刻，逐态出「拍板图 | 真截图」并排图与索引（zh/en、光/暗、1440×900），逐张亲眼 Read；不要在 devlab 另画一套 JSX 替身。
 
 ## 交付要求
 - 截图落任务行指定目录（不往 `docs/evidence/` 提交二进制），附每张图一句话说明与 `data-board` 对账结论。
