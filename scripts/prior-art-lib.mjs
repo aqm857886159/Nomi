@@ -18,7 +18,6 @@
 // 判据住在 lib 里是为了能被 node-test 喂假仓库：门岗自己的测试如果只能跑真实文档，
 // 它就只测得到「今天的存量」，测不到「明天新增一份没查就写的方案会不会红」（R17）。
 
-import fs from 'node:fs'
 import { isProductionCode, selfWrittenScope } from './self-written-lib.mjs'
 
 /** 旧卡、旧方案里这一节的标题；设计卡不再出表格，名字在这里认。 */
