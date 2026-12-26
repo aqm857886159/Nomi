@@ -1,0 +1,34 @@
+{
+  "id": "USER-20261226-canvas-card-geometry",
+  "since": "2026-12-26",
+  "source": "用户反馈 #316、#50、#271",
+  "category": "interaction-semantics",
+  "problem": "画布缩到总览时看不清选区，手动新增的卡片跑到视口外，竖版卡片互相重叠。从任务中心给屏外卡片换模型时，下拉菜单没有出现。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "工具栏新增和后台计划保持视口不动，屏外新卡沿用 CanvasArrivalHint。排布时只看卡片种类，未按最终宽高避让。打开模型菜单时，视口还没平移到目标卡片。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-26-canvas-card-geometry.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+  },
+  "evidence": [
+    "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+  ],
+  "completionCommits": [
+    "d8ddb3d4623d6b308b50a9f9769b9e0449769468",
+    "b07998ea3fb11b2563f36dbc621aeb6d123d6131",
+    "3f83ef4ba511fa6d3738ef2cf03c8b9c099e7eaa"
+  ],
+  "fixedInPr": 2384
+}

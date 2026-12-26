@@ -46,6 +46,8 @@ describe('Canvas history at the user write boundary', () => {
     canvas().appendNodeRun('paid', { id: 'run-paid', status: 'running', projectId: 'history-a', startedAt: 10 })
     for (let step = 1; step <= 6; step++) editPrompt('draft ' + step)
     canvas().updateNode('paid', { meta: { aspectRatio: '1:1' } })
+    const positionBeforeMove = node('paid')!.position
+    expect(positionBeforeMove).toEqual({ x: 140, y: -254 })
     canvas().captureHistory()
     canvas().moveNode('paid', { x: 451, y: 82 })
     canvas().startConnection('other')
@@ -64,7 +66,7 @@ describe('Canvas history at the user write boundary', () => {
       expect(node('paid')).toMatchObject({
         result: landed.result, history: [landed.result], resultVersionMax: 1, runs: landed.runs,
         status: 'success', meta: { imageWidth: 1200, imageHeight: 800 },
-        position: step < 3 ? { x: 451, y: 82 } : shot('paid').position,
+        position: step < 3 ? { x: 451, y: 82 } : step === 3 ? positionBeforeMove : shot('paid').position,
         prompt: step < 5 ? 'draft 6' : step === 10 ? 'original' : 'draft ' + (10 - step),
       })
       expect(node('other')).toBeDefined()

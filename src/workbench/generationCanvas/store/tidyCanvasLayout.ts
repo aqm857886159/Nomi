@@ -1,20 +1,19 @@
-// 画布「一键整理」布局（方案 A，2026-06-19）。纯函数：把当前分类节点重排成 storyboard 结构。
+// 画布「一键整理」布局（方案 A，2026-06-19）。纯函数：同点堆叠用 storyboard 网格，已有布局仅解开碰撞。
 //
 // 为什么需要它：落点系统每处都「局部合理」（螺旋避让/切片紧凑/批量分层），但**没有全局组织**，
 // 节点只在诞生那刻摆一次，多批 agent + 手拖 + 切片累积成毛线球，且回不到整齐。整理是按需 action，
-// 把整屏收纳成：材料行（顶）→ 镜头网格（按 shotIndex 阅读序，随宽折行）→ 切片贴父镜头成簇。
+// 同点堆叠时收纳成：材料行（顶）→ 镜头网格（按 shotIndex 阅读序，随宽折行）→ 切片贴父镜头成簇。
 //
 // 散节点和分组框都按实际渲染尺寸排版，间距统一用 NODE_RENDER_SAFETY。
 import { getGenerationNodeFootprintSize, NODE_RENDER_SAFETY } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { overlaps } from '../../../../electron/shared/canvas/canvasNodeLayout'
+import { occupiedSize, partitionCardCollisions } from './resolveInsertionPosition'
+import { FRAME_CONTENT_PADDING, FRAME_HEADER_RESERVE, frameBoundsFromMembers, unionFrameBounds, type CanvasFrameRect } from '../model/canvasFrameBounds'
 
 export type TidyNode = Pick<GenerationCanvasNode,
   'id' | 'kind' | 'position' | 'size' | 'shotIndex' | 'derivedFrom' | 'meta' | 'renderKind' | 'categoryId' | 'result'
-> & {
-  /** 整块（一个分组框）：足迹 = 框矩形 + 同样的安全余量，不看 kind。只由 tidyCanvasBlocks 造。 */
-  blockSize?: { width: number; height: number }
-}
+>
 export type TidyEdge = { source: string; target: string }
 
 type Point = { x: number; y: number }
@@ -25,7 +24,6 @@ const ORIGIN_Y = 160
 const LANE_GAP = 80 // 材料区与镜头区之间的分隔
 
 function footprint(node: TidyNode): Size {
-  if (node.blockSize) return { width: node.blockSize.width + NODE_RENDER_SAFETY, height: node.blockSize.height + NODE_RENDER_SAFETY }
   return getGenerationNodeFootprintSize(node.kind, node.size)
 }
 
@@ -216,67 +214,101 @@ export function tidyCanvasLayout(
   return result
 }
 
-// ───────────────────────── 整块整理（分组框当一块搬）─────────────────────────
-// 框的位置有两份真相（frameBounds 矩形 + 成员各自的位置），必须同一事务走同样远（canvasGroupMoveActions）。
-// 所以整理的输出类型里**根本没有「某个成员的新坐标」**：成员只能跟着它的框一起走，写不出走散。
-
 export type TidyGroupBlock = {
   id: string
-  /** 画布上此刻画出来的那个框（resolveGroupFrameRect）。 */
-  rect: { x: number; y: number; w: number; h: number }
+  rect: CanvasFrameRect
   memberIds: readonly string[]
 }
 
-export type TidyBlocksResult = {
-  /** 没入组的节点 → 新坐标。 */
-  loose: Map<string, Point>
-  /** 分组 → 框左上角的目标坐标（调用方按差值整块平移框与成员）。 */
-  groups: Map<string, Point>
-}
+type Box = { position: Point; size: Size }
 
-const BLOCK_PREFIX = '\u0000group:'
+/** Keep each column and its reading order. Every jump clears at least one obstacle. */
+function belowObstacles(start: Point, size: Size, fixed: readonly Box[], gap = NODE_RENDER_SAFETY): Point {
+  let position = start
+  for (const box of [...fixed].sort((a, b) => a.position.y - b.position.y)) {
+    if (overlaps(position, size, box.position, box.size)) {
+      position = { x: start.x, y: Math.ceil(box.position.y + box.size.height + gap) }
+    }
+  }
+  return position
+}
 
 export function tidyCanvasBlocks(
   nodes: readonly TidyNode[],
   edges: readonly TidyEdge[],
   groups: readonly TidyGroupBlock[],
   targetAspect: number,
-): TidyBlocksResult {
-  const blockOfNode = new Map<string, string>()
-  for (const group of groups) {
-    for (const memberId of group.memberIds) if (!blockOfNode.has(memberId)) blockOfNode.set(memberId, BLOCK_PREFIX + group.id)
+) {
+  const positions = new Map<string, Point>()
+  const frames = new Map<string, CanvasFrameRect>()
+  const ordered = [...nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+  const { fixed, pending } = partitionCardCollisions(ordered)
+  const obstacles: Box[] = [...fixed]
+  const headerSpace = FRAME_CONTENT_PADDING + FRAME_HEADER_RESERVE
+  const owner = new Map(groups.flatMap(group => group.memberIds.map(id => [id, group.id] as const)))
+  const occupiedFrames = new Map(groups.filter(group => group.memberIds.length).map(group => [group.id, group.rect]))
+  const frameBox = (rect: CanvasFrameRect): Box => ({ position: rect, size: { width: rect.w, height: rect.h } })
+  // A pile dropped on one point has no row order. Use the graph grid only for that pile.
+  const piles = new Map<string, typeof pending>()
+  for (const card of pending) {
+    const key = JSON.stringify([owner.get(card.node.id), card.position.x, card.position.y])
+    const pile = piles.get(key) ?? []
+    pile.push(card)
+    piles.set(key, pile)
   }
-  const nodeById = new Map(nodes.map((node) => [node.id, node]))
-  const loose = nodes
-    .filter((node) => !blockOfNode.has(node.id))
-    .map((node) => ({ ...node, size: resolveNodeVisualSize(node) }))
-  const blocks: TidyNode[] = groups.map((group) => {
-    const shotIndexes = group.memberIds
-      .map((memberId) => nodeById.get(memberId)?.shotIndex)
-      .filter((index): index is number => typeof index === 'number')
-    return {
-      id: BLOCK_PREFIX + group.id,
-      kind: 'text',
-      position: { x: group.rect.x, y: group.rect.y },
-      blockSize: { width: group.rect.w, height: group.rect.h },
-      ...(shotIndexes.length ? { shotIndex: Math.min(...shotIndexes) } : {}),
+  const grid = new Map<string, Point>()
+  for (const pile of piles.values()) {
+    if (pile.length < 2) continue
+    const origin = pile[0].position
+    const stacked = pile.map(({ node }) => ({ ...node, size: occupiedSize(node) }))
+    for (const [id, point] of tidyCanvasLayout(stacked, edges, targetAspect)) {
+      grid.set(id, { x: origin.x + point.x - ORIGIN_X, y: origin.y + point.y - ORIGIN_Y })
     }
-  })
-  const mapped: TidyEdge[] = []
-  for (const edge of edges) {
-    const source = blockOfNode.get(edge.source) ?? edge.source
-    const target = blockOfNode.get(edge.target) ?? edge.target
-    if (source !== target) mapped.push({ source, target })
   }
-  const placed = tidyCanvasLayout([...loose, ...blocks], mapped, targetAspect)
-  const result: TidyBlocksResult = { loose: new Map(), groups: new Map() }
-  for (const node of loose) {
-    const point = placed.get(node.id)
-    if (point) result.loose.set(node.id, point)
+  for (const card of pending) {
+    const { node } = card
+    const start = grid.get(node.id) ?? card.position
+    const groupId = owner.get(node.id)
+    const outside = [...occupiedFrames].flatMap(([id, rect]) => id === groupId ? [] : [frameBox(rect)])
+    const gap = groupId ? Math.max(headerSpace, NODE_RENDER_SAFETY) : NODE_RENDER_SAFETY
+    const position = belowObstacles(start, card.size, [...obstacles, ...outside], gap)
+    obstacles.push({ position, size: card.size })
+    if (position.x === card.position.x && position.y === card.position.y) continue
+    positions.set(node.id, position)
+    if (groupId) {
+      // The original rendered frame already includes all stationary members.
+      const content = frameBoundsFromMembers([{ ...position, ...card.size }])
+      const rect = unionFrameBounds(occupiedFrames.get(groupId), content)!
+      frames.set(groupId, rect)
+      occupiedFrames.set(groupId, rect)
+    }
   }
+
+  // Avoid leaving the old empty header over the references after the first row moved.
+  // A stationary member limits the shift, even if it was placed manually in the margin.
+  const byId = new Map(nodes.map(node => [node.id, node]))
   for (const group of groups) {
-    const point = placed.get(BLOCK_PREFIX + group.id)
-    if (point) result.groups.set(group.id, point)
+    const frame = frames.get(group.id)
+    if (!frame) continue
+    const top = Math.min(...group.memberIds.map(id => (positions.get(id) ?? byId.get(id)?.position)?.y ?? Infinity)) - headerSpace
+    const blocked = fixed.some(card => owner.get(card.node.id) !== group.id
+      && card.position.y + card.size.height <= top
+      && overlaps(frame, frameBox(frame).size, card.position, card.size))
+    if (blocked && top > frame.y) {
+      const rect = { ...frame, y: top, h: Math.max(group.rect.h, frame.h - (top - frame.y)) }
+      frames.set(group.id, rect)
+      occupiedFrames.set(group.id, rect)
+    }
   }
-  return result
+
+  // An empty frame has no member to anchor it. Move the frame itself off occupied space.
+  obstacles.push(...Array.from(occupiedFrames.values(), frameBox))
+  for (const { id, rect, memberIds } of groups) {
+    if (memberIds.length) continue
+    const size = { width: rect.w, height: rect.h }
+    const position = belowObstacles(rect, size, obstacles)
+    if (position.y !== rect.y) frames.set(id, { ...rect, ...position })
+    obstacles.push({ position, size })
+  }
+  return { positions, frames }
 }

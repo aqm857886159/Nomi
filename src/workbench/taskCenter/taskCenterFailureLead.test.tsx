@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '../../i18n'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
+import { FOCUS_GENERATION_NODE_EVENT } from '../generationCanvas/nodes/nodeSizing'
 import { createGenerationNode } from '../generationCanvas/model/graphOps'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 import { buildTaskCenterView } from './taskCenterEntries'
@@ -122,6 +123,40 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
       expect(confirmAndRunNode).toHaveBeenCalledWith(nodeId, { initiator: 'user' })
     })
   }
+
+  it('waits for an offscreen task to finish panning before opening its model picker', async () => {
+    const { row, nodeId } = await mountFailedRow('guard')
+    const stage = document.body.appendChild(document.createElement('section'))
+    stage.className = 'generation-canvas-v2__stage'
+    stage.setAttribute('data-fixture-canvas-node', '')
+    stage.getBoundingClientRect = () => new DOMRect(0, 0, 900, 640)
+    const card = stage.appendChild(document.createElement('article'))
+    card.dataset.nodeId = nodeId
+    let top = 3000
+    card.getBoundingClientRect = () => new DOMRect(200, top, 300, 240)
+    const button = card.appendChild(document.createElement('button'))
+    button.setAttribute('aria-label', tx('generationCommon.parameters.model'))
+    const opened = vi.fn()
+    button.onclick = () => opened(top)
+    const pan = vi.fn((event: Event) => {
+      if ((event as CustomEvent).detail.nodeId !== nodeId) return
+      stage.dataset.viewportAnimating = 'true'
+      top = 500
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        top = 120
+        delete stage.dataset.viewportAnimating
+      }))
+    })
+    window.addEventListener(FOCUS_GENERATION_NODE_EVENT, pan)
+    try {
+      await act(async () => buttonsNamed(row, label.switchModel())[0].click())
+      expect(pan).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => expect(opened.mock.calls).toEqual([[120]]))
+      expect(confirmAndRunNode).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener(FOCUS_GENERATION_NODE_EVENT, pan)
+    }
+  })
 
   it('#19 429：保持「重试」（行动作 retry_generation），没有「仍要重试」与「换个模型」领头', async () => {
     const { row } = await mountFailedRow('ratelimit')

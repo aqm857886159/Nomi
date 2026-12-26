@@ -339,7 +339,6 @@
     "src/workbench/generationCanvas/nodes/director/timeline/TrackLanes.tsx": 1,
     "src/workbench/generationCanvas/nodes/director/timeline/TrackList.tsx": 16,
     "src/workbench/generationCanvas/nodes/render/CardCommon.tsx": 1,
-    "src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx": 2,
     "src/workbench/generationCanvas/nodes/shotTable/ShotTableToolbar.tsx": 3,
     "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx": 5,
     "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardCardBody.tsx": 1,
