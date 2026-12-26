@@ -12,7 +12,10 @@ import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilit
 import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { deriveGenerationList, shotLabel } from './generationListModel'
 import { NodeShotLabel } from './CanvasListLinks'
-import { timelineClipName } from './storyboardLabels'
+import { selectFrameOwner } from './useDisplayShotLabel'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { ShotGrid } from '../../preview/PreviewSourcePanel'
+import { resolveDisplayShotLabel, timelineClipName } from './storyboardLabels'
 import { fullClipName } from '../../timeline/timelineClipFace'
 
 // i18n 实例自己 import react-i18next：mock 工厂里不能再 import 它（循环等待会挂死 worker），改成调用时再取。
@@ -75,20 +78,87 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
   })
 })
 
-// 用户定的是「只留分镜号」：没挂在分镜上的节点**不显示镜号**（只显示节点名），不是退回显示全局号。
-// 三种负例 × 四个面：没有分镜元数据、元数据错配（分镜 / 镜头都不存在）、时间轴里持久化的旧「镜头 N」文字。
-describe('no global shot number on any surface when the node is not on a storyboard', () => {
+describe('direct display numbers never grant storyboard membership or repair a broken binding', () => {
   const t = (key: string, options?: Record<string, unknown>) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)
   const source = storyboardLabelSourceFromDesigns(designs)
   const base = { id: 'plain', kind: 'image', title: '雨棚草图', prompt: 'p', position: { x: 0, y: 0 }, status: 'success', categoryId: 'shots', shotIndex: 7, result: { id: 'r', type: 'image', url: 'https://example.test/a.png', createdAt: 1 } }
-  const cases: Array<[string, GenerationCanvasNode]> = [
-    ['no storyboard metadata', { ...base } as GenerationCanvasNode],
+  const direct = { ...base } as GenerationCanvasNode
+  const broken: Array<[string, GenerationCanvasNode]> = [
+    ['missing shot id', { ...direct, meta: { storyboardDesignId: 'rain' } }],
     ['mismatched metadata (unknown storyboard)', { ...base, meta: { storyboardDesignId: 'gone', shotId: 'rain-s3' } } as GenerationCanvasNode],
     ['mismatched metadata (unknown shot)', { ...base, meta: { storyboardDesignId: 'rain', shotId: 'nope' } } as GenerationCanvasNode],
   ]
+  const cases: Array<[string, GenerationCanvasNode]> = [['no storyboard metadata', direct], ...broken]
   const globalNumber = /镜头\s?7|镜\s?0?7\b|Shot\s?7\b/
 
-  it.each(cases)('canvas: %s → title row has no number', (_name, node) => {
+  it.each([{}, { productionShotId: 'p9' }, { shotId: 'rain-s3' }])('uses the direct identity even with two designs and metadata %j', (meta) => {
+    const node = { ...direct, kind: 'video' as const, meta, shotIndex: 9, title: '外面没下雨' }
+    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, shotRole: 'video' }, node.title))
+    expect(html).toContain('镜 09')
+    expect(html).toContain(node.title)
+    expect(html).not.toContain('data-storyboard-shot-label')
+    expect(fullClipName(timelineClipName({ sourceNodeId: node.id }, node, source, t))).toBe('镜 09 · 外面没下雨')
+    expect(resolveDisplayShotLabel(node, [])?.number).toBe(9)
+  })
+
+  it('does not infer identity from a title, reference card, invalid number or stale frame index', () => {
+    for (const shotIndex of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      const named = { ...direct, title: 'Shot 99', shotIndex }
+      expect(resolveDisplayShotLabel(named, source)).toBeNull()
+    }
+    for (const categoryId of ['cast', 'prop', 'scene', 'audio']) {
+      expect(resolveDisplayShotLabel({ ...direct, categoryId }, source)).toBeNull()
+    }
+    expect(resolveDisplayShotLabel({ ...shot, meta: { ...shot.meta, referenceSheet: true } }, source)).toBeNull()
+    const frame = { ...direct, meta: { storyboardKeyframe: true } }
+    expect(resolveDisplayShotLabel(frame, source)).toBeNull()
+    const owner = { ...direct, id: 'owner', kind: 'video' as const, shotIndex: 4 }
+    const nodes = [frame, owner, { ...owner, id: 'other', shotIndex: 5 }]
+    const link = { id: 'link', source: frame.id, target: owner.id, mode: 'first_frame' as const }
+    const unique = selectFrameOwner({ nodes, edges: [link] }, frame)
+    expect(resolveDisplayShotLabel(frame, source, unique)).toMatchObject({ firstFrame: true, number: 4 })
+    const ambiguous = selectFrameOwner({ nodes, edges: [link, { ...link, id: 'link2', target: 'other' }] }, frame)
+    expect(resolveDisplayShotLabel(frame, source, ambiguous)).toBeNull()
+    expect(resolveDisplayShotLabel(frame, source, { ...owner, meta: shot.meta })).toMatchObject({ firstFrame: true, number: 3, designTitle: '雨夜' })
+  })
+
+  it('bin: uses the same compact and spoken number and drops a stale binding without changing the result', () => {
+    const canvas = useGenerationCanvasStore.getInitialState()
+    const workbench = useWorkbenchStore.getInitialState()
+    const saved = { nodes: canvas.nodes, designs: workbench.storyboardDesignsByDocumentId }
+    const grid = (node: GenerationCanvasNode) => {
+      canvas.nodes = [node]
+      return renderToStaticMarkup(React.createElement(ShotGrid))
+    }
+    try {
+      workbench.storyboardDesignsByDocumentId = designs
+      expect(grid(direct)).toContain('镜 07 · 雨棚草图')
+      expect(grid(direct)).toContain('>7</span>')
+      expect(grid({ ...direct, meta: shot.meta })).toContain('雨夜 · 镜 03')
+      for (const [, node] of broken) expect(grid(node)).not.toMatch(/镜 0[37]|>[37]<\/span>/)
+      expect(grid({ ...direct, meta: { referenceSheet: true } })).not.toContain('>7</span>')
+    } finally {
+      canvas.nodes = saved.nodes
+      workbench.storyboardDesignsByDocumentId = saved.designs
+    }
+  })
+
+  it('keeps a direct default name editable without duplicating the number', async () => {
+    const node = { ...direct, title: '镜头 7' }
+    const html = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, shotRole: 'image', editable: true }, node.title))
+    expect(html).toContain('data-node-inline-title')
+    expect(html).toContain('镜 07')
+    expect(html).not.toContain('镜头 7')
+    expect(node.title).toBe('镜头 7')
+    await i18n.changeLanguage('en')
+    try {
+      const english = renderToStaticMarkup(React.createElement(NodeShotLabel, { node, shotRole: 'image' }, node.title))
+      expect(english).toContain('Shot 07')
+      expect(english).not.toContain(node.title)
+    } finally { await i18n.changeLanguage('zh-CN') }
+  })
+
+  it.each(broken)('canvas: %s → title row has no number', (_name, node) => {
     const server = useWorkbenchStore.getInitialState() as unknown as Record<string, unknown>
     const saved = server.storyboardDesignsByDocumentId
     server.storyboardDesignsByDocumentId = designs
@@ -112,7 +182,7 @@ describe('no global shot number on any surface when the node is not on a storybo
     expect(formatCanvasForAgent(read)).not.toMatch(globalNumber)
   })
 
-  it.each(cases)('timeline: %s with a persisted old 「镜头 7」 label → only the node name', (_name, node) => {
+  it.each(broken)('timeline: %s with a persisted old 「镜头 7」 label → only the node name', (_name, node) => {
     expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: node.id }, node, source, t))).toBe('雨棚草图')
     const untitled = { ...node, title: '' } as GenerationCanvasNode
     expect(fullClipName(timelineClipName({ label: '镜头 7', sourceNodeId: node.id }, untitled, source, t))).toBe('')
@@ -128,7 +198,7 @@ describe('no global shot number on any surface when the node is not on a storybo
 
 it('keeps the editable title and prints a default video role only once', async () => {
   const render = (title: string) => renderToStaticMarkup(React.createElement(NodeShotLabel, {
-    node: { ...shot, kind: 'video', title, meta: {} }, shotRole: 'video',
+    node: { ...shot, kind: 'video', title, meta: {}, shotIndex: undefined }, shotRole: 'video',
     children: React.createElement('span', { 'data-edit-title': true }, title),
   })).replace(/<[^>]+>/g, '')
   expect(render('视频')).toBe('视频')

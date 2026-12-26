@@ -1,36 +1,47 @@
 // 画布节点标题行上的镜头号（用户 10-10：页面里不再有「去列表」入口，切换只在顶栏那一个图标）：
-//   - 镜头号：分镜镜头只显示分镜号（「镜 03」/「<分镜名> · 镜 03」，2026-10-08 用户「只留分镜里的号」），
-//     不再显示画布全局号「镜头 N」；默认标题「镜头 N」也不再重复一遍。不是分镜镜头的节点照旧。
+//   - 挂表只显示分镜号；无表真镜沿用创建时的号。两者共用一枚标签。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { ShotPreviewOverlays } from '../../generationCanvas/nodes/ConvertShotToVideoButton'
+import { EditableNodeTitle } from '../../generationCanvas/nodes/render/EditableNodeTitle'
 import { SUPPORTED_LOCALES } from '../../../i18n'
 import { getGenerationNodeDefaultTitle } from '../../generationCanvas/model/generationNodeKinds'
 import { cn } from '../../../utils/cn'
-import { formatStoryboardShotLabel, isAutoStoryboardShotTitle, useStoryboardShotLabel } from './storyboardLabels'
+import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from './storyboardLabels'
+import { useDisplayShotLabel } from './useDisplayShotLabel'
 
 /**
  * 节点框外标题行里的镜头号 + 标题（`children` = 标题件）。
  * 分镜镜头：分镜号一枚（同 ShotPreviewOverlays 的样子），标题是落画布时的默认「镜头 N」就不再显示；
- * 其余节点：没有镜号，只剩 ShotPreviewOverlays 的角色标签（首帧图 / 视频）；画布全局 shotIndex 只作内部排序键。
+ * 没有可靠身份时只显示原有角色与标题。
  */
-export function NodeShotLabel({ node, shotRole, children }: {
+export function NodeShotLabel({ node, shotRole, children, editable }: {
   node: GenerationCanvasNode
   shotRole?: ShotIdentity['shotRole']
+  editable?: boolean
   children?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
-  const label = useStoryboardShotLabel(node)
-  if (!label) {
+  const label = useDisplayShotLabel(node)
+  // 只有画布宿主传入 shotRole。聊天里的历史节点指向沿用原有分镜名和标题。
+  if (!label || (!shotRole && !('designId' in label))) {
     const titleShowsRole = children && shotRole === 'video' && SUPPORTED_LOCALES.some(locale => node.title?.trim() === getGenerationNodeDefaultTitle('video', locale))
     return <>{!titleShowsRole && <ShotPreviewOverlays shotRole={shotRole} />}{children}</>
   }
+  const autoTitle = isAutoStoryboardShotTitle(node.title, label.number)
+  const text = formatStoryboardShotLabel(t, label)
   return (
     <>
-      <ShotNumberPill attributes={{ 'data-shot-number': 'true', 'data-storyboard-shot-label': String(label.number) }}>{formatStoryboardShotLabel(t, label)}</ShotNumberPill>
-      {isAutoStoryboardShotTitle(node.title, label.number) ? null : children}
+      <ShotNumberPill attributes={{ 'data-shot-number': 'true', 'data-storyboard-shot-label': 'designId' in label && node.meta?.storyboardDesignId ? String(label.number) : undefined }}>
+        {editable && autoTitle && children && !('designId' in label) ? (
+          <span className="pointer-events-auto" data-node-inline-title="true" onPointerDown={event => event.stopPropagation()}>
+            <EditableNodeTitle nodeId={node.id} value={node.title || ''} displayValue={text} className="text-[length:inherit] font-normal" />
+          </span>
+        ) : text}
+      </ShotNumberPill>
+      {autoTitle ? null : children}
     </>
   )
 }

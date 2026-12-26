@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import type { ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
 import { useTranslation } from 'react-i18next'
 
-/** 首帧图 / 视频的角色标签（由框外 NodeLabelRow 定位）。**不再有镜号**：分镜镜头的号只来自 storyboardShotLabel，没挂在分镜上的节点没有镜号。 */
+/** 没有可显示镜号时保留首帧图 / 视频角色（由框外 NodeLabelRow 定位）。 */
 export function ShotPreviewOverlays({
   shotRole,
 }: {

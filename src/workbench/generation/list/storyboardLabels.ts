@@ -5,6 +5,8 @@ import React from 'react'
 import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardDesign } from '../../workbenchTypes'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { isShotNumberedNode, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import {
   resolveStoryboardShotLabel,
   storyboardLabelSourceFromDesigns,
@@ -24,6 +26,31 @@ export function storyboardLabelSource(designsByDocumentId: DesignsByDocumentId):
   const source = storyboardLabelSourceFromDesigns(designsByDocumentId)
   sourceCache.set(designsByDocumentId, source)
   return source
+}
+
+type DisplayNode = Pick<GenerationCanvasNode, 'kind' | 'categoryId' | 'meta' | 'shotIndex'>
+type DisplayShotLabel = StoryboardShotLabel | {
+  number: number
+  scoped: false
+  designTitle: ''
+  firstFrame: boolean
+}
+
+/** 只给人看的号。只要声明过所属表，就不能因表或镜已删而改用画布号。
+ * 无表的首帧只跟唯一关联的视频走，绝不取图上残留的旧号。 */
+export function resolveDisplayShotLabel(
+  node: DisplayNode | undefined,
+  source: StoryboardLabelSource,
+  frameOwner?: DisplayNode,
+): DisplayShotLabel | null {
+  if (!node || node.meta?.referenceSheet === true) return null
+  if (node.meta?.storyboardDesignId !== undefined) return resolveStoryboardShotLabel(node, source)
+  if (node.meta?.storyboardKeyframe === true) {
+    const owner = frameOwner?.kind === 'video' ? resolveDisplayShotLabel(frameOwner, source) : null
+    return owner && { ...owner, firstFrame: true }
+  }
+  if (!isShotNumberedNode(node) || !isValidShotIndex(node.shotIndex)) return null
+  return { number: node.shotIndex, scoped: false, designTitle: '', firstFrame: false }
 }
 
 /** 「镜 03」/「雨夜 · 镜 03」（首帧图再加「 · 首帧图」）。 */
@@ -72,7 +99,7 @@ function isPersistedGlobalShotText(value: string | undefined): boolean {
 export type TimelineClipName = {
   /** 分镜名：项目里不止一份分镜时才有。 */
   storyboard: string
-  /** 「镜 03」。不是分镜镜头就没有。 */
+  /** 「镜 03」。无表的独立镜头也用同一写法。 */
   shot: string
   /** 「03」。片段很窄时只写得下它。 */
   number: string
@@ -83,18 +110,19 @@ export type TimelineClipName = {
 /**
  * 时间轴片段的名字，按能单独丢掉的几截给：每次都按 resolver 重新算，不拿持久化的旧文字当真。
  *   - 来自分镜镜头：分镜号（+ 用户改过的标题）；
- *   - 来自别的节点（没挂分镜 / 元数据对不上）：只显示节点名，**没有镜号**；
+ *   - 无表真镜读已有身份，挂表断链、无身份的素材只显示名字；
  *   - 节点没了：片段自己的名字，但「镜头 N」这种老全局号不显示；
  *   - 不是节点生成的片段（导入的素材 / 文字片段）：照旧用片段自己的名字。
  */
 export function timelineClipName(
   clip: { label?: string; text?: string; sourceNodeId?: string },
-  node: { title?: string; meta?: Record<string, unknown> | null } | undefined,
+  node: GenerationCanvasNode | undefined,
   source: StoryboardLabelSource,
   t: Translate,
+  frameOwner?: GenerationCanvasNode,
 ): TimelineClipName {
   const own = clip.label || clip.text || ''
-  const label = node ? resolveStoryboardShotLabel(node, source) : null
+  const label = resolveDisplayShotLabel(node, source, frameOwner)
   if (label && node) {
     const custom = isAutoStoryboardShotTitle(node.title, label.number) ? '' : (node.title || '').trim()
     return {

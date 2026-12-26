@@ -13,8 +13,8 @@ import { addGenerationNodeToTimelineEnd } from '../timeline/addNodeToTimelineEnd
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { NomiImage } from '../../design/media'
 import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
-import { storyboardLabelSource } from '../generation/list/storyboardLabels'
-import { resolveStoryboardShotLabel } from '../../../electron/shared/canvas/storyboardShotLabel'
+import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../generation/list/storyboardLabels'
+import { useDisplayShotLabel } from '../generation/list/useDisplayShotLabel'
 
 const AssetLibraryContent = lazyWithChunkBoundary('i18n:sidebar.assetLibrary', () =>
   import('../assets/AssetLibraryPanel').then((module) => ({ default: module.AssetLibraryContent })),
@@ -55,12 +55,52 @@ function ShotCover({ source }: { source: CanvasShotSource }): JSX.Element {
   return <div className="absolute inset-0 bg-nomi-ink-05" aria-hidden="true" />
 }
 
-/** 角标上的号 = 分镜里的镜序（画布全局镜号不显示；没挂在分镜上的镜头没有号）。 */
-function shotNumberOf(source: CanvasShotSource, labelSource: ReturnType<typeof storyboardLabelSource>): number | null {
-  if (!source.storyboard) return null
-  return resolveStoryboardShotLabel({ meta: { storyboardDesignId: source.storyboard.designId, shotId: source.storyboard.shotId } }, labelSource)?.number ?? null
+function ShotGridItem({ source }: { source: CanvasShotSource }): JSX.Element {
+  const { t } = useTranslation()
+  const label = useDisplayShotLabel(source.nodeId)
+  const name = label
+    ? [formatStoryboardShotLabel(t, label), isAutoStoryboardShotTitle(source.label, label.number) ? '' : source.label].filter(Boolean).join(' · ')
+    : source.label
+  const hint = t('previewSource.shots.itemHint', { name })
+  return (
+    <button
+      type="button"
+      draggable
+      // 走查靠 nodeId 定位这张卡：它的可见文字只有角标序号，名字只活在 aria-label/title 里，
+      // 按文字找必然落空（拖拽腿曾因此从未真正跑到过）。按翻译串找又会随文案漂。
+      data-testid="preview-source-shot"
+      data-node-id={source.nodeId}
+      className={cn(
+        'group relative aspect-video overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05',
+        'cursor-grab p-0 text-left active:cursor-grabbing',
+        'hover:border-nomi-ink-30',
+      )}
+      title={hint}
+      aria-label={hint}
+      onDragStart={(event) => {
+        const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
+        if (node) startGenerationNodeDrag(event.dataTransfer, node)
+      }}
+      onClick={() => {
+        const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
+        if (node) void addGenerationNodeToTimelineEnd(node)
+      }}
+    >
+      <ShotCover source={source} />
+      {label ? (
+        <span
+          className={cn(
+            'absolute left-1 top-1 rounded-nomi-sm px-1 py-px',
+            'bg-[color-mix(in_oklch,var(--nomi-ink)_62%,transparent)] text-nomi-paper',
+            'text-micro font-medium tabular-nums backdrop-blur-[6px]',
+          )}
+        >
+          {label.number}
+        </span>
+      ) : null}
+    </button>
+  )
 }
-
 
 /** 剪辑页的「镜头」也进左栏「目录」抽屉（10-08 外壳重设计，协调裁决第 32 项）：抽屉在预览页复用这一格，可拖进时间轴 / 点击追加。 */
 export function ShotGrid(): JSX.Element {
@@ -70,7 +110,6 @@ export function ShotGrid(): JSX.Element {
   // 顺序不更新）。selectCanvasShotSourcesFromStore 读真 state.nodes 但按输出稳定 memo：位置无
   // 关的拖动帧产出同一列表引用 → 面板不重渲（保住 S3 画布外零重渲）；真发生重排才发新引用。
   const sources = useGenerationCanvasStore(selectCanvasShotSourcesFromStore)
-  const labelSource = storyboardLabelSource(useWorkbenchStore((state) => state.storyboardDesignsByDocumentId))
 
   if (sources.length === 0) {
     return (
@@ -85,45 +124,7 @@ export function ShotGrid(): JSX.Element {
 
   return (
     <div className="grid grid-cols-2 gap-1.5 p-2">
-      {sources.map((source) => (
-        <button
-          key={source.nodeId}
-          type="button"
-          draggable
-          // 走查靠 nodeId 定位这张卡：它的可见文字只有角标序号，名字只活在 aria-label/title 里，
-          // 按文字找必然落空（拖拽腿曾因此从未真正跑到过）。按翻译串找又会随文案漂。
-          data-testid="preview-source-shot"
-          data-node-id={source.nodeId}
-          className={cn(
-            'group relative aspect-video overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05',
-            'cursor-grab p-0 text-left active:cursor-grabbing',
-            'hover:border-nomi-ink-30',
-          )}
-          title={t('previewSource.shots.itemHint', { name: source.label })}
-          aria-label={t('previewSource.shots.itemHint', { name: source.label })}
-          onDragStart={(event) => {
-            const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
-            if (node) startGenerationNodeDrag(event.dataTransfer, node)
-          }}
-          onClick={() => {
-            const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
-            if (node) void addGenerationNodeToTimelineEnd(node)
-          }}
-        >
-          <ShotCover source={source} />
-          {shotNumberOf(source, labelSource) != null ? (
-            <span
-              className={cn(
-                'absolute left-1 top-1 rounded-nomi-sm px-1 py-px',
-                'bg-[color-mix(in_oklch,var(--nomi-ink)_62%,transparent)] text-nomi-paper',
-                'text-micro font-medium tabular-nums backdrop-blur-[6px]',
-              )}
-            >
-              {shotNumberOf(source, labelSource)}
-            </span>
-          ) : null}
-        </button>
-      ))}
+      {sources.map(source => <ShotGridItem key={source.nodeId} source={source} />)}
     </div>
   )
 }

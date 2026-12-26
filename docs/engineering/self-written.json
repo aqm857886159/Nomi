@@ -2506,6 +2506,10 @@
       ]
     },
     {
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "reason": "选中时间轴片段的只读缩略图，按所用版本、裁剪起点和画布镜号复用现有播放与选区投影"
+    },
+    {
       "path": "src/workbench/ai/resident/timelineAgentSurface.tsx",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
@@ -5352,6 +5356,10 @@
     {
       "path": "src/workbench/generation/list/nodeFallbackName.ts",
       "reason": "生成相关的界面状态"
+    },
+    {
+      "path": "src/workbench/generation/list/useDisplayShotLabel.ts",
+      "reason": "画布节点和剪辑片库共用镜号订阅，首帧只跟随唯一视频的身份"
     },
     {
       "path": "src/workbench/generation/list/storyboardLabels.ts",
