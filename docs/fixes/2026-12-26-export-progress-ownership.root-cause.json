@@ -25,7 +25,7 @@
     "The running export job remains visible in the task center. Errors can still reach the player."
   ],
   "invariant_owner_layer": {
-    "layer": "src/workbench/preview/TimelinePreview.tsx",
+    "layer": "src/workbench/preview/previewExportRequest.ts",
     "tests": [
       "src/workbench/preview/previewExportLayout.test.tsx"
     ]
@@ -111,9 +111,9 @@
   "generality_proof": "Removing the player subscription and markup excludes duplicate progress in every busy phase, without affecting the job stream or mounting a second header action.",
   "shared_boundaries": [
     {
-      "path": "src/workbench/preview/TimelinePreview.tsx",
-      "symbol": "handleExport",
-      "responsibility": "Guard reentry against current progress and publish changes without rendering them over playback."
+      "path": "src/workbench/preview/previewExportRequest.ts",
+      "symbol": "publishPreviewExportState",
+      "responsibility": "Hold the one progress that the header button and the task list show, and that a new export checks before it starts."
     }
   ],
   "same_class_entry_points": [
@@ -149,7 +149,7 @@
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "route-deletion",
-    "enforcement_path": "src/workbench/preview/TimelinePreview.tsx",
+    "enforcement_path": "src/workbench/preview/previewExportRequest.ts",
     "invariant": "A player has no foreground export progress rendering path.",
     "failure_mode": "Reentrant requests are ignored while the previous job is active. Failures retain their dedicated banner and cancellation remains available in the header.",
     "exception_policy": "none",
@@ -186,5 +186,8 @@
   "migration": "No persisted data changes. Walkthroughs observe the existing header action and running export task instead of the removed overlay.",
   "residual_risks": [
     "The desktop walkthrough must still confirm zero player overlays while the header displays numeric progress, the job row reports progress, and cancel then retry yields one MP4."
-  ]
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
 }

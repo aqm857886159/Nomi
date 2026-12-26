@@ -211,11 +211,36 @@
       "kind": "write",
       "path": "src/workbench/workbenchStore.ts",
       "symbol": "withTimelineView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "symbol": "timelineEditView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+      "symbol": "resolveTimelineRulerEndFrame"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "withTimelineView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/timelineClipWritesSlice.ts",
+      "symbol": "timelineEditView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "clampTimelinePlayhead"
     }
   ],
   "door_reduction": {
-    "before": 34,
-    "after": 34,
+    "before": 39,
+    "after": 39,
     "why_not": "Input gestures, commands, media clocks and snapshot readers serve distinct consumers. They share the view bounds while retaining separate subscriptions for steady playback."
   },
   "generality_proof": "Every live seek and reconstructed view stops at the end of the complete composition, and both previews draw its last frame there. This includes trailing audio or titles without snapping across gaps or shortening export duration.",
@@ -328,5 +353,8 @@
   "migration": "No file format change. Existing saved positions are bounded on workbench open. Future snapshots carry the live frame through the existing field.",
   "residual_risks": [
     "Regression cases and real-window playback have not run. Recheck the 1711-frame project, both clock paths, gap notices, edits and replay by 2027-01-09. Reopen on any out-of-range frame or missed replay."
-  ]
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
 }

@@ -351,5 +351,8 @@
   "migration": "No format change or write on read. Existing framing remains authoritative. Missing framing follows the requested composition on each read.",
   "residual_risks": [
     "Verify real rendered edges and transition frames against preview at both output resolutions. At follow-up, expect zero added rows on the portrait fixture and unchanged explicit-fit geometry."
-  ]
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
 }

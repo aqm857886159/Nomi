@@ -78,7 +78,7 @@ function finiteOr(value: unknown, fallback: number): number {
 }
 
 /** 从 clip.transform 读出取景（缺省补默认、清洗、缩放 clamp[0.25,4]，与 src 端 resolveClipFraming 同语义）。 */
-function resolveClipFraming(transform: NomiRenderClip["transform"]): ClipFraming {
+function readManifestFraming(transform: NomiRenderClip["transform"]): ClipFraming {
   if (!transform || typeof transform !== "object") return { ...DEFAULT_FRAMING };
   const raw = transform as Record<string, unknown>;
   const scale = finiteOr(raw.scale, DEFAULT_FRAMING.scale);
@@ -418,7 +418,7 @@ function buildTransitionClipFrame(
   const backgroundLabel = labelForClip(clipKey, "background");
   const fullLabel = labelForClip(clipKey, "full");
   const duration = secondsFromFrames(resolved.clip.endFrame - resolved.clip.startFrame, fps);
-  const framing = resolveClipFraming(resolved.clip.transform);
+  const framing = readManifestFraming(resolved.clip.transform);
 
   filters.push(placeOnTimeline(resolved.clip, sourceLabel, fps, segmentLabel, 0));
   filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
@@ -496,7 +496,7 @@ function buildVisualGraph(
       const segmentLabel = labelForClip(first.clip.id, "segment");
       const fittedLabel = labelForClip(first.clip.id, "fitted");
       // 取景：按 contain/cover×scale 缩放（不补边），位置由下方 overlay 居中+偏移决定。
-      const framing = resolveClipFraming(first.clip.transform);
+      const framing = readManifestFraming(first.clip.transform);
       filters.push(placeOnTimeline(first.clip, sourceLabelForVisual(first), fps, segmentLabel));
       filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
       const { x, y } = framingOverlayPosition(framing);
