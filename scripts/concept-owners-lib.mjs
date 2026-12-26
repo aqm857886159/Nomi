@@ -669,7 +669,7 @@ export function validateBaseline(baseline, { conceptsByName }) {
 
 // ─── 未登记的合同边界：冻结存量，只减不增（2026-10-06）────────────────────────
 // 受管合同里声明的共享边界还没登记成概念的写接口：存量债冻进基线（unregistered_boundaries），
-// 新增的直接红；登记、退役或合同删除后基线里对应条目必须删（陈旧也红）。登记 owner 要人判断，机器补不了。
+// 新增的直接红；登记、退役或合同删除后基线里对应条目必须删（陈旧也红）。新增的由 register-boundaries.mjs 在提交时补。
 
 export const boundaryKey = (entry) => `${entry.contract}|${normalizePath(entry.path)}|${entry.symbol}`
 
