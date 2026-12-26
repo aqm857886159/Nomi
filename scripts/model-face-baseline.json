@@ -5,7 +5,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.read",
-      "description": "Read canvas nodes, shot rows, links, groups and selection. Before editing shots, links or groups, or when resolving shot numbers. Not for script (read_script), timeline (read_timeline) or media (look_at_media). No arguments. Source of all canvas ids. Nothing changes; it only reads.",
+      "description": "Read canvas nodes, shot rows, links, groups and selection. Before editing shots, links or groups, or when resolving shot numbers. Not for script (read_script), timeline (read_timeline) or media (look_at_media). No arguments. Source of all canvas ids.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -18,15 +18,14 @@
         "timeoutMs": 30000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "look_at_canvas",
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Read canvas nodes, shot rows, links, groups and selection.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -37,7 +36,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.read",
-      "description": "Read the creation document or current selection as plain text. Before editing/splitting the script, or when the user on the creation page says \"this\" (scope selection). Not for canvas shots (look_at_canvas). Ask if selection is empty. scope: full (default) or selection. Truncated to 2000 lines or 50KB if longer. Nothing changes; it only reads.",
+      "description": "Read the creation document or current selection as plain text. Before editing/splitting the script, or when the user on the creation page says \"this\" (scope selection). Not for canvas shots (look_at_canvas). Ask if selection is empty. scope: full (default) or selection. Truncated to 2000 lines or 50KB if longer.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -56,6 +55,9 @@
         "timeoutMs": 30000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": {
         "documentId": {
           "description": "Defaults to the active creation document.",
@@ -67,10 +69,6 @@
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Read the creation document or current selection as plain text.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -90,7 +88,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted. Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither; page with offset=nextOffset (mutually exclusive with frame range; restart if revision changes). Defaults omitted.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -110,15 +108,14 @@
         "timeoutMs": 30000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "read_timeline",
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Read timeline metadata and revision, optionally by frame range.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -145,7 +142,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings. After editing before declaring ready, or to inspect a stretch closely. Not for clip ids, text or revision (read_timeline). Both startFrame and endFrame, or neither. findings report measured facts (broken/usable/unchecked); let the user decide fixes (never auto-delete/crop). Visual judgments only \"look like\" it; if no picture was given, you have not seen the film. Nothing changes; it only reads.",
+      "description": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings. After editing before declaring ready, or to inspect a stretch closely. Not for clip ids, text or revision (read_timeline). Both startFrame and endFrame, or neither. findings report measured facts (broken/usable/unchecked); let the user decide fixes (never auto-delete/crop). Visual judgments only \"look like\" it; if no picture was given, you have not seen the film.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -165,13 +162,12 @@
         "timeoutMs": 30000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "preview_timeline",
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": null,
-      "promptSnippet": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -193,7 +189,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "asset.read",
-      "description": "Search project media or inspect one asset's metadata, frame range or waveform. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, assetId+range, or assetId+waveform. Nothing changes; it only reads.",
+      "description": "Search project media or inspect one asset's metadata, frame range or waveform. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, assetId+range, or assetId+waveform.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -225,15 +221,14 @@
         "timeoutMs": 30000
       },
       "internalGroup": "media",
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "look_at_media",
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Search project media or inspect one asset's metadata, frame range or waveform.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -306,7 +301,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.context.read",
-      "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name. Nothing changes; it only reads.",
+      "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -321,6 +316,9 @@
         "timeoutMs": 30000
       },
       "internalGroup": "models",
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "list_models",
       "nextAction": "none",
@@ -328,10 +326,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Read connected models: modes, allowed parameter values and reference slots.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -359,7 +353,7 @@
         "export.read"
       ],
       "contractId": "generation.run.read",
-      "description": "Read a generation or export job's stage, progress, result ref and cost. Checking job status/cost or before cancel_job. Never starts or retries work; not for stopping a job (cancel_job). Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs. Nothing changes; it only reads.",
+      "description": "Read a generation or export job's stage, progress, result ref and cost. Checking job status/cost or before cancel_job. Never starts or retries work; not for stopping a job (cancel_job). Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
       "effect": "read",
       "effectGroups": [
         "job-status-cancel"
@@ -377,6 +371,9 @@
         "timeoutMs": 30000
       },
       "internalGroup": "generation",
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "check_job",
       "nextAction": "none",
@@ -384,10 +381,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Read a generation or export job's stage, progress, result ref and cost.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -416,7 +409,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "skill.read",
-      "description": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches). Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file. Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read. Nothing changes; it only reads.",
+      "description": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches). Looking for prompt recipes, camera moves, styles or on-demand creator skills before drafting or reading a full skill file. Not for project media (look_at_media) or models (list_models); save new skills with save_skill, read full skill files with read.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -432,6 +425,7 @@
         "timeoutMs": 30000
       },
       "internalGroup": "skills",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "search_library",
       "nextAction": "none",
@@ -439,8 +433,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Search Nomi's prompt library and creator skills by keyword (up to 5 matches).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -484,7 +476,7 @@
       },
       "alsoCovers": null,
       "contractId": "transcript.read",
-      "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media). Nothing changes; it only reads.",
+      "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media).",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -500,15 +492,14 @@
         "timeoutMs": 30000
       },
       "internalGroup": "media",
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "read_transcript",
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -543,7 +534,7 @@
       },
       "alsoCovers": null,
       "contractId": "transcript.read",
-      "description": "Search cached transcripts for spoken phrases and frame ranges. Finding when a phrase was spoken in project media. Not for paging dialogue (read_transcript) or media files (look_at_media). Nothing changes; it only reads.",
+      "description": "Search cached transcripts for spoken phrases and frame ranges. Finding when a phrase was spoken in project media. Not for paging dialogue (read_transcript) or media files (look_at_media).",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -558,15 +549,14 @@
         "timeoutMs": 30000
       },
       "internalGroup": "media",
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation."
+      ],
       "mcpTransportFields": null,
       "name": "find_transcript",
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation."
-      ],
-      "promptSnippet": "Search cached transcripts for spoken phrases and frame ranges.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -613,6 +603,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Write finished prose. Never send a diff, summary or plan."
+      ],
       "mcpTransportFields": {
         "documentId": {
           "description": "Defaults to the active creation document.",
@@ -624,10 +617,6 @@
       "nextAction": "none",
       "profileReason": null,
       "profiles": null,
-      "promptGuidelines": [
-        "Write finished prose. Never send a diff, summary or plan."
-      ],
-      "promptSnippet": "Write prose at cursor, over selection, or at document end.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -657,7 +646,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). The user can take it back with Cmd+Z / Ctrl+Z; undo cannot.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -693,6 +682,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "generation",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "add_shots",
       "nextAction": "none",
@@ -700,11 +690,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation.",
-        "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
-      ],
-      "promptSnippet": "Draft new shots (stills or clips) in a plan.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -841,7 +826,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. The user can take it back with Cmd+Z / Ctrl+Z; undo cannot.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -865,6 +850,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "generation",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "add_anchors",
       "nextAction": "none",
@@ -872,11 +858,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation.",
-        "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
-      ],
-      "promptSnippet": "Create reference cards for recurring characters, places, props or styles.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1017,7 +998,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. The user can take it back with Cmd+Z / Ctrl+Z; undo cannot.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1042,6 +1023,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "generation",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "update_shots",
       "nextAction": "none",
@@ -1049,11 +1031,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation.",
-        "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
-      ],
-      "promptSnippet": "Edit existing shots or reference cards.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1237,7 +1214,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "generation.plan",
-      "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+      "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; that alone does not prove canvas placement.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -1252,6 +1229,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "generation",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "generate",
       "nextAction": "user_sees_spend_card",
@@ -1259,8 +1237,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Request generation of drafted shots under the user's approval policy.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1313,6 +1289,10 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Read before you write: use only IDs read in this conversation.",
+        "Local and reversible. Report only what userSees confirms."
+      ],
       "mcpTransportFields": null,
       "name": "arrange_canvas",
       "nextAction": "none",
@@ -1320,11 +1300,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Read before you write: use only IDs read in this conversation.",
-        "Local and reversible. Report only what userSees confirms."
-      ],
-      "promptSnippet": "Link existing nodes as references or tidy canvas layout.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1401,6 +1376,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Local and reversible. Report only what userSees confirms."
+      ],
       "mcpTransportFields": null,
       "name": "make_artifact",
       "nextAction": "none",
@@ -1408,10 +1386,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Local and reversible. Report only what userSees confirms."
-      ],
-      "promptSnippet": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1465,6 +1439,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Local and reversible. Report only what userSees confirms."
+      ],
       "mcpTransportFields": null,
       "name": "write_node_text",
       "nextAction": "none",
@@ -1472,10 +1449,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Local and reversible. Report only what userSees confirms."
-      ],
-      "promptSnippet": "Replace or append text inside an existing canvas text node.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1509,7 +1482,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "director.write",
-      "description": "Build or change a 3D-BOX director plan for blocking and camera reference video. Describing 3D scene blocking/cameras or patching an existing preview. Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact). Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits.",
+      "description": "Build or change a 3D-BOX director plan for blocking and camera reference video. Describing 3D scene blocking/cameras or patching an existing preview. Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact). Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. Director plans state intent only (who, where, actions, framing, camera moves); never write coordinates or distances. Copy named subjects/places verbatim; reuse their ids in blocking, shots[].subject and placement refs. Template anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal. Order shots by second-based windows without gaps; use transitionIn continuous only to carry camera motion; keep one side of the axis for two-person coverage. Report measured cuts, reorderedOverrides (undoable), and changedEntities (kept).",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -1610,6 +1583,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "stage_shot",
       "nextAction": "none",
@@ -1617,14 +1591,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Director plans state intent only (who, where, actions, framing, camera moves); never write coordinates or distances.",
-        "Copy named subjects/places verbatim into actors[].desc, scene.tags or scene.setPieces[].kind with readable ASCII ids, and reuse those ids in blocking, shots[].subject and placement refs.",
-        "Template anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal.",
-        "Order shots by second-based windows without gaps; use transitionIn continuous only to carry camera motion; keep one side of the axis for two-person coverage.",
-        "Patch existing plans by name (/shots/<name>/size, /actors/<name>/placement); if unchanged, say so. Report measured cuts, reorderedOverrides (undoable), and changedEntities (kept)."
-      ],
-      "promptSnippet": "Build or change a 3D-BOX director plan for blocking and camera reference video.",
       "publishedJsonSchema": {
         "$defs": {
           "d0": {
@@ -2227,6 +2193,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "add_clips",
       "nextAction": "none",
@@ -2234,10 +2203,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Append shots or assets to the timeline in order.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2297,6 +2262,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "insert_clips",
       "nextAction": "none",
@@ -2304,10 +2272,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Insert shots or assets before a clip, shifting later clips.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2368,6 +2332,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "move_clips",
       "nextAction": "none",
@@ -2375,10 +2342,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Move clips.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2433,6 +2396,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "remove_clips",
       "nextAction": "none",
@@ -2440,10 +2406,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Remove clips, captions or titles by id.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2483,6 +2445,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "split_clips",
       "nextAction": "none",
@@ -2490,10 +2455,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Split clips in two without moving anything.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2561,6 +2522,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "set_clip_properties",
       "nextAction": "none",
@@ -2568,10 +2532,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Patch clip length, audio or framing (only supplied fields change).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2669,6 +2629,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "swap_clip_media",
       "nextAction": "none",
@@ -2676,10 +2639,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Replace a clip's source media or source offset, keeping position, length and framing.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2719,6 +2678,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "set_transitions",
       "nextAction": "none",
@@ -2726,10 +2688,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Set transitions on cuts between neighbouring clips.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2797,6 +2755,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "add_texts",
       "nextAction": "none",
@@ -2804,10 +2765,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Add captions or titles (use caption for subtitles; title only when asked).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2902,6 +2859,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": [
+        "Use integer frames at the timeline fps for all positions and durations."
+      ],
       "mcpTransportFields": null,
       "name": "update_texts",
       "nextAction": "none",
@@ -2909,10 +2869,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "Use integer frames at the timeline fps for all positions and durations."
-      ],
-      "promptSnippet": "Patch captions or titles (supplied fields only; remove with remove_clips).",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3014,6 +2970,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "timeline",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "undo",
       "nextAction": "none",
@@ -3021,8 +2978,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3039,7 +2994,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.delete",
-      "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first, in every approval mode.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
@@ -3057,6 +3012,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "maintenance",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "delete_from_canvas",
       "nextAction": "user_sees_confirm_card",
@@ -3064,8 +3020,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Delete specific nodes from the canvas.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3094,7 +3048,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "export.write",
-      "description": "Export the timeline to MP4 at an exact revision. The user asks to export or render the video. Read timeline first (read_timeline). Stop with cancel_job; track with check_job. After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
+      "description": "Export the timeline to MP4 at an exact revision. The user asks to export or render the video. Read timeline first (read_timeline). Stop with cancel_job; track with check_job. After the user confirms, the job runs; it cannot be undone.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
@@ -3110,6 +3064,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "media",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "export_video",
       "nextAction": "job_running",
@@ -3117,8 +3072,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Export the timeline to MP4 at an exact revision.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3175,7 +3128,7 @@
         "generation.control"
       ],
       "contractId": "export.write",
-      "description": "Cancel a running generation or export job. The user asks to stop a running job. Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded. Copy domain and jobId from taskRef (never guess from node IDs). The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Cancel a running generation or export job. The user asks to stop a running job. Not for drafts (delete_from_canvas). Inspect first with check_job; spent credit is not refunded. Copy domain and jobId from taskRef (never guess from node IDs). The user always sees a confirmation card first, in every approval mode. Once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": [
         "job-status-cancel"
@@ -3193,6 +3146,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "media",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "cancel_job",
       "nextAction": "user_sees_confirm_card",
@@ -3200,8 +3154,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Cancel a running generation or export job.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3230,7 +3182,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "skill.write",
-      "description": "Save a validated skill package to the user's library. The user asks to save a reusable workflow as a skill. Not for one-offs; find existing skills with search_library, read files with read. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Save a validated skill package to the user's library. The user asks to save a reusable workflow as a skill. Not for one-offs; find existing skills with search_library, read files with read. This local change cannot be undone in Nomi.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3246,6 +3198,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": "skills",
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "save_skill",
       "nextAction": "none",
@@ -3253,8 +3206,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Save a validated skill package to the user's library.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3295,6 +3246,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "start_model_setup",
       "nextAction": "user_sees_panel",
@@ -3302,8 +3254,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Open model settings for a provider so the user can connect it.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3335,6 +3285,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Pass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile."
+      ],
       "mcpTransportFields": null,
       "name": "nomi_operation_cancel",
       "nextAction": "none",
@@ -3342,10 +3295,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Pass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile."
-      ],
-      "promptSnippet": "Cancel one generation draft.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3381,6 +3330,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Pass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause."
+      ],
       "mcpTransportFields": null,
       "name": "nomi_run_cancel",
       "nextAction": "none",
@@ -3388,10 +3340,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Pass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause."
-      ],
-      "promptSnippet": "Cancel a production run.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3479,6 +3427,7 @@
         "timeoutMs": 30000
       },
       "internalGroup": null,
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "ask_user",
       "nextAction": "user_sees_question_card",
@@ -3486,10 +3435,6 @@
       "profiles": [
         "internal"
       ],
-      "promptGuidelines": [
-        "When asking with ask_user: combine related questions into one call; name the choice directly with 2-4 non-overlapping user-facing options (never cancel/skip/other, never internal ids or snake_case names)."
-      ],
-      "promptSnippet": "Ask 1-3 related questions on one card and wait for answers.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3590,6 +3535,10 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Start with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.",
+        "Free. Only the user confirms the key destination in Nomi."
+      ],
       "mcpTransportFields": null,
       "name": "connect_model_provider",
       "nextAction": "user_sees_panel",
@@ -3597,11 +3546,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Start with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.",
-        "Free. Only the user confirms the key destination in Nomi."
-      ],
-      "promptSnippet": "Open provider key setup.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3658,6 +3602,10 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
+        "Correct rejected fields per source docs and resend the whole card."
+      ],
       "mcpTransportFields": null,
       "name": "submit_model_declaration",
       "nextAction": "none",
@@ -3665,11 +3613,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
-        "Correct rejected fields per source docs and resend the whole card."
-      ],
-      "promptSnippet": "Register provider and models from a full card.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3716,6 +3659,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Keys are never returned. Check presence via nomi_read target=models."
+      ],
       "mcpTransportFields": null,
       "name": "set_provider_key",
       "nextAction": "none",
@@ -3723,10 +3669,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Keys are never returned. Check presence via nomi_read target=models."
-      ],
-      "promptSnippet": "Save a user-provided key.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3774,6 +3716,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "show_provider_models",
       "nextAction": "none",
@@ -3781,8 +3724,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Set picker visibility.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3836,6 +3777,7 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": null,
       "mcpTransportFields": null,
       "name": "cancel_model_setup",
       "nextAction": "none",
@@ -3843,8 +3785,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": null,
-      "promptSnippet": "Cancel pending setup.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3881,6 +3821,9 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Use the redacted provider reply to identify invalid card fields."
+      ],
       "mcpTransportFields": null,
       "name": "try_model",
       "nextAction": "user_sees_spend_card",
@@ -3888,10 +3831,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Use the redacted provider reply to identify invalid card fields."
-      ],
-      "promptSnippet": "Run or observe a trial and get its durable ID and provider reply.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3943,7 +3882,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.onboarding.remove",
-      "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Use management.vendorKey and management.modelKey from nomi_read target=models. Copy fingerprint to ifUnchanged. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Use management.vendorKey and management.modelKey from nomi_read target=models. Copy fingerprint to ifUnchanged. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode. Once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
@@ -3971,6 +3910,10 @@
         "timeoutMs": 60000
       },
       "internalGroup": null,
+      "mcpGuidelines": [
+        "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
+        "Nomi asks in-app. No deletion if closed, cancelled or declined."
+      ],
       "mcpTransportFields": null,
       "name": "remove_model_provider",
       "nextAction": "user_sees_confirm_card",
@@ -3978,11 +3921,6 @@
       "profiles": [
         "mcp"
       ],
-      "promptGuidelines": [
-        "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
-        "Nomi asks in-app. No deletion if closed, cancelled or declined."
-      ],
-      "promptSnippet": "Propose deletion in Nomi.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
