@@ -39,7 +39,7 @@ const SHAPES: ReadonlyArray<{ name: string; statuses: Status[]; text?: Partial<G
 
 function seed({ statuses, text }: (typeof SHAPES)[number]): NodeGroup {
   const nodes = statuses.map((_, index) => ({ ...createGenerationNode({ id: `n${index}`, kind: text ? 'text' : 'image' }), categoryId: 'shots', ...text }))
-  const group: NodeGroup = { id: GROUP_ID, name: 'G', categoryId: 'shots', nodeIds: nodes.map((node) => node.id) }
+  const group: NodeGroup = { id: GROUP_ID, name: 'G', categoryId: 'shots', nodeIds: nodes.map((node) => node.id), createdAt: 1, updatedAt: 1 }
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes, edges: [], groups: [group], selectedNodeIds: [] })
   // 载入会把「存盘时在跑」的收敛掉；这里要的是此刻的状态，直接写 store。
   // 组也直接写（载入时会把这种最小形状的组整理掉；这里要的只是「这组成员是谁」）。

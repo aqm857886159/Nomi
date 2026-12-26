@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core'
 import { expect, it, vi } from 'vitest'
 import { RETIRED_MODELS } from '../../../../electron/shared/modelRetirement'
 import i18n from '../../../i18n'
-import { nomiTheme } from '../../../theme/nomiTheme'
+import { buildNomiTheme } from '../../../theme/nomiTheme'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import InlineParameterBar from './InlineParameterBar'
 import NodeParameterControls from './NodeParameterControls'
@@ -14,16 +14,22 @@ import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 
 import { beforeAll } from 'vitest'
-const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image') => ({ vendorKey, modelKey, labelZh, kind, enabled: false, createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
-beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('relay', 'seedream-4-0', 'Seedream 4.0')]))
+const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image'): ModelCatalogModelDto => ({
+  vendorKey, modelKey, labelZh, kind, enabled: false, published: false, publishedModes: [],
+  availability: { usable: false, reason: 'vendor_disabled' }, createdAt: '2026-01-01', updatedAt: '2026-01-01',
+})
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] }, [], [row('relay', 'seedream-4-0', 'Seedream 4.0')]))
 
 const sendLabel = i18n.t('generationCommon.composer.generateAsset')
 
 function renderImageFooter(meta: GenerationCanvasNode['meta']) {
   const node: GenerationCanvasNode = { id: 'shot', kind: 'image', title: 'Shot', position: { x: 0, y: 0 }, prompt: 'Still life', meta }
-  return renderToStaticMarkup(<MantineProvider theme={nomiTheme}>
+  return renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>
     <NodeParameterControls node={node} section="parameters" graph={{ nodes: [node], edges: [] }}
-      modelOptionsState={{ options: [], status: 'kind_empty', statusMessage: '', health: null, loading: false, error: null, healthError: null }}
+      modelOptionsState={{
+        options: [], status: 'kind_empty', statusMessage: '', health: null, loading: false, error: null, healthError: null,
+        catalogState: { status: 'confirmed_empty', reason: 'kind_empty', revision: 1 },
+      }}
       readMappings={() => undefined} footer={{ send: { ariaLabel: sendLabel, onClick: vi.fn() } }} />
   </MantineProvider>)
 }

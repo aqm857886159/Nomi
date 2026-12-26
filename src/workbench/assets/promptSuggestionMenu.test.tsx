@@ -79,7 +79,7 @@ function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(edit
     promptItems: [], userPromptItems: [], selectedPromptId: null, activeSkillKey: null,
     getDraft: owner.getSnapshot, clearSlashDraft: () => { throw Error('whole draft cleared') }, focusComposer: vi.fn(),
   })
-  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous) { owner.write(next, previous); source.handleDraftWrite(next) } }}
+  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous, mapping) { owner.write(next, previous, mapping); source.handleDraftWrite(next) } }}
     onEditorReady={ready} onSubmit={submit} openPopover={popover} onTogglePopover={source.togglePopover}
     onPopoverKeyDown={source.handleComposerKeyDown}
     popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false} autoFocus={false}
@@ -113,13 +113,13 @@ it.each([
   await type('雨')
   await act(async () => { editor.commands.setTextSelection({ from, to }) })
   const input = editor.view.dom
-  expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT('zh-CN')('agentPanelV4.message'))
+  expect(input.getAttribute('aria-label')).toBe(i18n.t('agentPanelV4.message', { lng: 'zh-CN' }))
 
   for (const locale of ['en', 'zh-CN'] as const) {
     await act(async () => { await i18n.changeLanguage(locale) })
     expect(document.querySelector('.tiptap.ProseMirror[data-v4-control="input"]')).toBe(input)
     expect(input.getAttribute('contenteditable')).toBe('true')
-    expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT(locale)('agentPanelV4.message'))
+    expect(input.getAttribute('aria-label')).toBe(i18n.t('agentPanelV4.message', { lng: locale }))
     expect(input.getAttribute('aria-multiline')).toBe('true')
     expect(input.textContent).toBe('开头雨结尾')
     expect(draft).toBe('开头雨结尾')

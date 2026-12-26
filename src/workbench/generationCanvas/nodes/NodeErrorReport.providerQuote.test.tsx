@@ -41,7 +41,7 @@ afterEach(async () => {
 
 async function renderCard(message: string) {
   await act(async () => root.render(<MantineProvider env="test">
-    <NodeErrorReport message={message} onRetry={vi.fn()} onSwitchModel={vi.fn()} />
+    <NodeErrorReport message={message} nodeId="failed-shot" onRetry={vi.fn<() => void>()} />
   </MantineProvider>))
   const card = host.querySelector('[role="alert"]') as HTMLElement
   const body = card.querySelector('.nowheel.overflow-y-auto') as HTMLElement

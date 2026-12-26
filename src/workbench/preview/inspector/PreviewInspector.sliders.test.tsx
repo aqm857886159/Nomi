@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core'
-import { act } from 'react'
+import { act, type JSX } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import '../../../i18n'
@@ -19,7 +19,7 @@ const song = (id: string, startFrame: number, gainDb = 0) => ({
   ...(gainDb !== 0 ? { audio: { gainDb, muted: false, fadeInFrames: 0, fadeOutFrames: 0 } } : {}),
 })
 const setTracks = (tracks: Array<Record<string, unknown>>) => act(() => {
-  useWorkbenchStore.setState({ timeline: loadTimeline({ tracks }).timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [], selectedTextClipId: '' })
+  useWorkbenchStore.setState({ timeline: loadTimeline({ tracks }).timeline, timelineHistory: createTimelineHistory(), selectedTimelineClipIds: [] })
 })
 const thumb = () => slider.querySelector<HTMLElement>('[role="slider"]')!
 const volumes = () => store().timeline.tracks.flatMap((track) => track.clips).map((clip) => clip.audio?.gainDb ?? 0)

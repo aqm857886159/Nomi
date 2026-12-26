@@ -1,6 +1,7 @@
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
+import type { LaneClient } from '../lane/laneClient'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
 import { createReactTestRenderer } from './testReactRenderer'
@@ -31,7 +32,6 @@ const hoisted = vi.hoisted(() => {
     lanes: [{ laneName: 'main', sessionId: 'session-heal', createdAt: 1, updatedAt: 1 }],
     active: {
       lane: 'main',
-      sessionId: 'session-heal',
       running: false,
       parts: [],
       queues: [],
@@ -41,12 +41,12 @@ const hoisted = vi.hoisted(() => {
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
         totalTokens: 0,
-        contextTokens: { state: 'unknown' },
-        reasoningTokens: { state: 'unknown' },
-        cost: { state: 'unknown' },
+        contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        cost: { state: 'unknown', reason: 'no-settled-turn' },
       },
-      thinking: { level: 'off', supportedLevels: ['off'] },
-      history: { loaded: 0, hasMore: false },
+      thinking: { level: 'off', supportedLevels: ['off'], canTurnOff: true },
+      history: { hasMore: false },
     },
   }
   const owner = {
@@ -76,8 +76,8 @@ const hoisted = vi.hoisted(() => {
     workbenchDocuments: [{ id: 'doc-heal', title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }],
     creationAiModeId: 'default',
   }
-  const say = vi.fn(async () => ({ ok: true as const }))
-  const setModel = vi.fn(async () => ({ ok: true as const }))
+  const say = vi.fn<LaneClient['say']>().mockResolvedValue({ ok: true })
+  const setModel = vi.fn<LaneClient['setModel']>().mockResolvedValue({ ok: true })
   const listVendors = vi.fn<() => Promise<ModelCatalogVendorDto[]>>()
   const listModels = vi.fn<(query?: { kind?: string; enabled?: boolean }) => Promise<ModelCatalogModelDto[]>>()
   return { workspace, owner, storeState, say, setModel, listVendors, listModels }

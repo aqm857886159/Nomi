@@ -110,9 +110,22 @@ it.each([true, false])('starts the 500ms review after Mod+J (button in viewport 
       slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} } }} />
   }
-  const pressEnter = () => editor.onKeyDownCapture!({
-    key: 'Enter', nativeEvent: {}, preventDefault: vi.fn(), stopPropagation: vi.fn(),
-  } as React.KeyboardEvent<HTMLDivElement>)
+  const pressEnter = () => {
+    // The probe has no DOM. Exercise the composer's own capture handler with an unmodified Enter.
+    type Key = React.KeyboardEvent<HTMLDivElement>
+    const event: Pick<Key, 'key' | 'repeat' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'
+      | 'defaultPrevented' | 'preventDefault' | 'stopPropagation'> & {
+      nativeEvent: Pick<Key['nativeEvent'], 'keyCode' | 'isComposing'>
+    } = {
+      key: 'Enter', repeat: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false,
+      nativeEvent: { keyCode: 13, isComposing: false },
+      defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true },
+      stopPropagation: vi.fn(),
+    }
+    editor.onKeyDownCapture!(event as Key)
+    expect(event.defaultPrevented).toBe(true)
+  }
   try {
     probe = await bootProbe({ narrow: false, page: 'creation', forms: { creation: 'dock' }, agent: <Panel /> })
     pressEnter()

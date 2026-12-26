@@ -34,8 +34,8 @@ const MODEL_PICKER = () => `[aria-label="${tx('generationCommon.parameters.model
 
 let host: HTMLDivElement
 let root: Root
-let onClose: ReturnType<typeof vi.fn>
-let onRevealNode: ReturnType<typeof vi.fn>
+let onClose: ReturnType<typeof vi.fn<() => void>>
+let onRevealNode: ReturnType<typeof vi.fn<(nodeId: string) => void>>
 beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -46,8 +46,8 @@ beforeEach(async () => {
   vi.mocked(confirmAndRunNode).mockClear()
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
-  onClose = vi.fn()
-  onRevealNode = vi.fn()
+  onClose = vi.fn<() => void>()
+  onRevealNode = vi.fn<(nodeId: string) => void>()
 })
 afterEach(async () => {
   await act(async () => root.unmount())

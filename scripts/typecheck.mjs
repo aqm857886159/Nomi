@@ -5,14 +5,9 @@
 // 合成一次 tsc」。账本数据：这两项是 Contracts 里最贵的两项（55 秒 + 50 秒，各自串行，约占单次 394 秒的 27%），
 // 而且两个都在编译同一批 src 文件。
 //
-// 为什么合不成**一个 TS program**：app（Vite 打包面）、electron（CommonJS 主进程，`noEmit:false` 会产出
-// dist-electron）、pi（ESM / NodeNext）、测试（ESM + 顶层 await）四份 tsconfig 的 module / moduleResolution / types
-// 互不兼容——强合只会炸出一批纯配置形状错（tsconfig.test.json 抬头里记过 112 个）。
-// 所以「合成一次」做在**调度**这一层：只有一个入口、一次汇总，四份检查**并发**跑，墙钟取最慢的那份，
-// 而不是四份加起来。判据一份没动：同样的 tsconfig、同样的棘轮基线、同样的失败即红。
-//
-// check:test-types 仍可单独跑（`pnpm run check:test-types`），它自己也把两份测试工程并发；
-// 这里只是把它和三份生产类型检查一起拉起来，所以它不再单列进 gates:contracts。
+// app、CommonJS 主进程、NodeNext 岛、浏览器夹具和两类测试对 module / moduleResolution / types 的要求不同。
+// 一个入口调度五份检查，check:test-types 并发运行两类测试工程，也能单独用 pnpm run check:test-types 重跑。
+// 六个工程都只查类型。dist-electron 仍由 build-electron.mjs 使用兼容版编译器生成。
 import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -71,15 +66,14 @@ export function typecheckJobsFor(changedFiles, { root = repoRoot, programFilesOf
 export const rerunJobsCommand = (jobs) => `node scripts/typecheck.mjs --incremental --jobs ${JSON.stringify(jobs.map((job) => job.name).join(','))}`
 
 /**
- * 增量模式（推送前钩子用：`node scripts/typecheck.mjs --incremental`）：每份 tsc 加 --incremental，缓存放 node_modules/.cache/nomi-typecheck；
- * 三份生产 tsc 另加 --noEmit（electron 那份平时会产出 dist-electron，推送前不该写产物）。判据（tsconfig、棘轮基线、失败即红）一字未动。
+ * 推送前仅复用这一版编译器的工程缓存。普通检查和增量检查都不写构建产物。
  */
-export const INCREMENTAL_DIR = path.join(repoRoot, 'node_modules', '.cache', 'nomi-typecheck')
+export const INCREMENTAL_DIR = path.join(repoRoot, 'node_modules', '.cache', 'nomi-typecheck', 'ts7')
 
 function commandOf(job, incremental = false) {
   if (job.kind === 'tsc') {
-    const extra = incremental ? ['--noEmit', '--incremental', '--tsBuildInfoFile', path.join(INCREMENTAL_DIR, `${job.name.replace(/[^A-Za-z0-9]+/g, '-')}.tsbuildinfo`)] : []
-    return tscCommand([...job.args, ...extra])
+    const extra = incremental ? ['--incremental', '--tsBuildInfoFile', path.join(INCREMENTAL_DIR, `${job.name.replace(/[^A-Za-z0-9]+/g, '-')}.tsbuildinfo`)] : []
+    return tscCommand([...job.args, ...extra], 'check')
   }
   return [process.execPath, [path.join(repoRoot, job.script)]]
 }
@@ -92,8 +86,8 @@ function spawnJob(job) {
     const env = incremental ? { ...process.env, NOMI_TSC_BUILDINFO_DIR: INCREMENTAL_DIR } : process.env
     const child = spawn(command, args, { cwd: repoRoot, env })
     let output = ''
-    child.stdout.on('data', (chunk) => { output += chunk })
-    child.stderr.on('data', (chunk) => { output += chunk })
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk })
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk })
     child.on('error', (error) => resolve({ name: job.name, code: 1, output: `${output}\n${error.message}`, ms: Date.now() - startedAt }))
     child.on('close', (code) => resolve({ name: job.name, code: code ?? 1, output, ms: Date.now() - startedAt }))
   })

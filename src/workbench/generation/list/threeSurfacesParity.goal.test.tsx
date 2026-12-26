@@ -286,8 +286,8 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       expect(gridContainer.querySelectorAll('[data-add-intent]')).toHaveLength(0)
 
       // 首行为画布分组（右侧有「生成全部」兜位）时，严格使用默认 align="start" 左缘对齐
-      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1', categoryId: 'shots' })
-      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2', categoryId: 'shots' })
+      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1' })
+      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2' })
       await act(async () => {
         useGenerationCanvasStore.getState().restoreSnapshot({
           nodes: [groupedNode1, groupedNode2],
@@ -484,7 +484,7 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
   it('4a. [B1/B2] ImageCropGridActionBar renders inline in list-detail (never clipped off-viewport) and TextDocumentNode uses flex-col containment for focused formatting toolbar', async () => {
     const fakeEditing: NodeImageEditing = {
       editGrid: { rows: 1, cols: 1 },
-      draft: { x: 0.1, y: 0.1, width: 0.8, height: 0.8 },
+      draft: { rect: { x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, cols: [], rows: [] },
       imageOpBusy: false,
       openEdit: () => {},
       cancelEdit: () => {},
