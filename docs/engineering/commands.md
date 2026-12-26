@@ -58,6 +58,6 @@
 | `pnpm run perf:scenarios` | 性能场景统一跑法（需先 `pnpm run build`）：按 `tests/perf/scenarios/` 登记表逐个跑，每个 ≥5 次取中位数和 p95，对照预算和基线出表；`--id` / `--runs` / `--list` / `--smoke` / `--update-baseline [--noisy]` / `--out`。规矩与登记流程 `docs/engineering/perf-scenarios.md` |
 | `pnpm run check:perf-scenarios` | 性能场景登记表结构门岗（id 唯一、script 存在且是现有量具、budget / baseline 齐全且是数字）；PR 里的 `perf-scenario` 证据行由 `check:pr-judgement` 判 |
 | `pnpm run check:board-parity` | 校验元素清单、状态、责任人和功能去处；真窗按画板分镜在对应走查核对。 |
-| `pnpm run check:pr-judgement` | PR 正文判据（CI Contracts + push 前）：按功能分类推路由——设计卡 `### 功能分类` 必须覆盖路径推出的类别、`## 验收证据` 逐项有证据或「未验证：原因」；并判规则与门岗改动范围（`## 碰到的规则与门岗` 逐个点名）。路由表 `docs/engineering/test-routing.json`；`--gaps` 列出工具缺口 |
+| `node scripts/check-pr-judgement.mjs --pr --stage=push` | PR 正文判据（推送前钩子 + CI「PR Body」；`pnpm run check:pr-judgement` 只跑判据自己的测试）：按功能分类推路由——设计卡 `### 功能分类` 必须覆盖路径推出的类别、`## 验收证据` 逐项有证据或「未验证：原因」；并判规则与门岗改动范围（`## 碰到的规则与门岗` 逐个点名）。路由表 `docs/engineering/test-routing.json`；`--gaps` 列出工具缺口 |
 | `rg --no-ignore-dot <pattern> docs/` | 检索被根 `.rgignore` 忽略的归档计划 / 审计 / 证据文档（**勿用 `--no-ignore`**，否则会同时绕过 `.gitignore` 去扫 `node_modules/`） |
 `pnpm run test:mcp-real-client` builds the app, runs the unit contract, then uses the locally authenticated Codex CLI against isolated temporary Nomi directories; it may consume Codex quota. Use `node tests/system/mcp-real-client.mjs --client claude --dry-run` to inspect the manual Claude command without spending Claude quota.

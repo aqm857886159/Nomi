@@ -242,16 +242,16 @@ test('T-8 第 1 类：命中界面候选路径（无论增删改或纯注释）�
   assert.equal(tierOf([M('tests/ux/gpt-image-2-edit-no-size.paid.mjs')]).tier, PROCESS_TIERS.SHORT)
 })
 
-test('四入口接线契约：推送前 / CI check:pr-judgement / PR Body 工作流 / merge-preflight 全传 prChanges 真实文件列表', () => {
+test('三入口接线契约：推送前 / PR Body 工作流 / merge-preflight 全传 prChanges 真实文件列表', () => {
   const root = path.resolve(here, '..')
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
-  // ① 推送前入口 → check-pr-judgement.mjs；② CI check:pr-judgement → check-pr-judgement.mjs --stage=push；③ PR Body 工作流 → check-pr-judgement.mjs --stage=merge
+  // ① 推送前入口 → check-pr-judgement.mjs；② PR Body 工作流 → check-pr-judgement.mjs --stage=merge
   assert.match(read('scripts/pre-push-contracts.mjs'), /check-pr-judgement\.mjs/)
   assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs --stage=merge/)
   const judgeCli = read('scripts/check-pr-judgement.mjs')
   assert.match(judgeCli, /prChanges\s*\(/)
   assert.match(judgeCli, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)
-  // ④ 合并前扫描 → merge-preflight.mjs
+  // ③ 合并前扫描 → merge-preflight.mjs
   const preflight = read('scripts/merge-preflight.mjs')
   assert.match(preflight, /prChanges\s*\(/)
   assert.match(preflight, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)
