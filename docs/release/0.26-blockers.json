@@ -15,7 +15,7 @@
     { "pr": 2130, "title": "Gate promotion on Nightly and blocker PRs" },
     { "pr": 2131, "title": "Use shot addresses for gate decisions" },
     { "pr": 2148, "title": "Require the full interaction checkup receipt before promotion" },
-    { "id": "A-mcp-sdk", "status": "pending", "title": "Finish the official MCP SDK migration and verify conformance in CI. The HTTP bridge still builds JSON-RPC frames by hand." },
+    { "pr": 2380, "title": "Reuse official MCP SDK primitives in the HTTP bridge and server" },
     { "pr": 2182, "title": "Converge agent tool design on mature references" },
     { "pr": 2181, "title": "Gate fixes in generic self-written zones on open-source precedent" },
     { "pr": 2192, "title": "Upgrade Electron 43 to 45 before 43 reaches end of support" },
