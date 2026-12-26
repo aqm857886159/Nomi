@@ -8,7 +8,7 @@ import { planModelSelection } from '../../../generationCanvas/agent/storyboardPl
 import { resolveArchetypeForOption, resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { isParameterControl, type DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
-import { aspectRatioControlKey, aspectRatioControlsOf } from '../../../../../electron/shared/aspectRatioValue'
+import { aspectRatioControlsOf, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 
 /**
@@ -84,15 +84,15 @@ export type ComposerChange =
   | Readonly<{ kind: 'param'; key: string; value: string | number | boolean | null }>
 
 /**
- * 控件 → 分镜字段。比例控件按「这个模式唯一的比例控件」判（`aspectRatioControlKey`，落地那一层同一把尺），
- * 不按键名猜：Z-Image 的比例叫 `size`，Agnes 叫 `ratio`。
+ * 控件 → 分镜字段。定画面形状的那个控件按选项判（`shapeControlKey`，落地那一层同一把尺），
+ * 不按键名猜：Z-Image 的比例叫 `size`，Agnes 叫 `ratio`，Seedream 选 `1440x2560` 也就是选了竖屏。
  */
 export function storyboardComposerChange(
   control: Pick<ModelParameterControl, 'key' | 'type' | 'options'>,
   raw: string,
   controls: readonly DynamicModelControl[],
 ): ComposerChange {
-  const ratioKey = aspectRatioControlKey(aspectRatioControlsOf(controls.filter(isParameterControl)))
+  const ratioKey = shapeControlKey(aspectRatioControlsOf(controls.filter(isParameterControl)))
   if (control.key === ratioKey) return { kind: 'aspect', value: raw }
   const value = control.type ? parseControlInput(control as ModelParameterControl, raw) : raw
   // 视频时长只有一个家 durationSec：值过门（admitNumber），读得出秒数就写那里，不按 typeof 分流——

@@ -251,7 +251,7 @@ const SCENARIOS: Scenario[] = [
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
     plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
     card: ["Seedance 2.0 Mini · 480p"],
-    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
+    sends: ["gpt-image-2 · t2i · 1K · 9:16", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
     plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
     card: ["Seedance 2.0 Mini · 480p"],

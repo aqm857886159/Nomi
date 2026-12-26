@@ -15,7 +15,7 @@ import { buildAnchorSheetPrompt, compileShotOutbound } from '../../../generation
 import { ANCHOR_META_KEYS } from '../../../generationCanvas/model/anchorBibleKeys'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
 import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from '../../../generationCanvas/agent/storyboardShotScope'
-import { aspectRatioControlKey, aspectRatioControlsOf, placeAspectRatio } from '../../../../../electron/shared/aspectRatioValue'
+import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../generationCanvas/nodes/aspectExplicit'
 
@@ -85,7 +85,7 @@ export function projectShotNode(
     const ratioControls = controls ? aspectRatioControlsOf(controls) : []
     const placed = controls ? placeAspectRatio(rowParams, ratioControls).parameters : rowParams
     // 写进来的哪个键是这个模式的比例控件按控件的选项判（与落画布那一处 buildPlannedNodeMeta 同一个判据），不按键名。
-    const ratioKey = aspectRatioControlKey(ratioControls)
+    const ratioKey = shapeControlKey(ratioControls)
     for (const [key, value] of Object.entries(placed)) {
       if (!PRIMITIVE.has(typeof value)) continue
       meta[key] = value

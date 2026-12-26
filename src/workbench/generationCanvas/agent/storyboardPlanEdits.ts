@@ -2,6 +2,7 @@ import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAn
 import { effectiveShotDurationSec, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planModelChoiceOf } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { authoredPlanAnchorSchema } from './storyboardPlanSchema'
+import { keepOwnAspect, shotAspectOverride } from '../../../../electron/shared/storyboard/storyboardShotScope'
 import { nextStoryboardSubjectIds, renumberStoryboardShots } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 
 /**
@@ -94,7 +95,7 @@ export function addAnchor(plan: StoryboardPlan, kind: AnchorCardKind = 'characte
 
 export function updateAnchor(plan: StoryboardPlan, id: string, patch: PlanAnchorPatch): StoryboardPlan {
   const paired = pairModelIdentity(patch)
-  return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? { ...anchor, ...paired } : anchor)) }
+  return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? keepOwnAspect(anchor, { ...anchor, ...paired }) : anchor)) }
 }
 
 /** 记录 @ token 对应的 URL，绑定关系仍由镜头的 anchorIds 唯一持有。 */
@@ -160,7 +161,7 @@ export function addShot(plan: StoryboardPlan, reservedShotIds?: readonly string[
   const last = plan.shots[plan.shots.length - 1]
   const lastKind = last?.shotKind
   const lastKeyframeEnabled = last?.keyframe?.enabled === true
-  const lastAspect = last?.params?.aspect_ratio
+  const lastAspect = last && shotAspectOverride(last)
   const [shotId] = nextStoryboardSubjectIds(plan, [{ role: 'shot' }], reservedShotIds)
   const shot: PlanShot = {
     shotId,
@@ -170,7 +171,7 @@ export function addShot(plan: StoryboardPlan, reservedShotIds?: readonly string[
     ...(lastKind === 'video' && lastKeyframeEnabled ? { keyframe: { enabled: true, prompt: '' } } : {}),
     ...(last ? inheritedModelChoice(last) : {}),
     // 画幅继承但不拷整份 params——其余参数（负向词/清晰度…）是那一镜的创作选择，新镜从默认起。
-    ...(lastAspect !== undefined ? { params: { aspect_ratio: lastAspect } } : {}),
+    ...(lastAspect ? { params: { aspect_ratio: lastAspect } } : {}),
     // 时长继承（图片镜=停留时长语义，经 effectiveShotDurationSec 吃掉旧数据的 0）。
     durationSec: last ? effectiveShotDurationSec(last) || DEFAULT_VIDEO_DURATION_SEC : DEFAULT_VIDEO_DURATION_SEC,
     anchorIds: [],
@@ -182,6 +183,7 @@ export function addShot(plan: StoryboardPlan, reservedShotIds?: readonly string[
 /** D3 行间插镜：只继承上一镜的生成血统，内容保持空白，避免复制出用户未要求的 prompt/引用。 */
 export function insertShotAt(plan: StoryboardPlan, pos: number, reservedShotIds?: readonly string[]): StoryboardPlan {
   const previous = plan.shots[pos - 1] ?? plan.shots[pos]
+  const previousAspect = previous && shotAspectOverride(previous)
   const [shotId] = nextStoryboardSubjectIds(plan, [{ role: 'shot' }], reservedShotIds)
   const next: PlanShot = previous
     ? {
@@ -189,7 +191,7 @@ export function insertShotAt(plan: StoryboardPlan, pos: number, reservedShotIds?
         ...(previous.shotKind ? { shotKind: previous.shotKind } : {}),
         ...(previous.sceneId ? { sceneId: previous.sceneId } : {}),
         ...inheritedModelChoice(previous),
-        ...(previous.params?.aspect_ratio !== undefined ? { params: { aspect_ratio: previous.params.aspect_ratio } } : {}),
+        ...(previousAspect ? { params: { aspect_ratio: previousAspect } } : {}),
         durationSec: effectiveShotDurationSec(previous) || DEFAULT_VIDEO_DURATION_SEC,
         anchorIds: [],
         prompt: '',
@@ -213,7 +215,7 @@ export function duplicateShotAt(plan: StoryboardPlan, pos: number, reservedShotI
 
 export function updateShotAt(plan: StoryboardPlan, pos: number, patch: PlanShotPatch): StoryboardPlan {
   const paired = pairModelIdentity(patch)
-  return { ...plan, shots: plan.shots.map((shot, i) => (i === pos ? { ...shot, ...paired } : shot)) }
+  return { ...plan, shots: plan.shots.map((shot, i) => (i === pos ? keepOwnAspect(shot, { ...shot, ...paired }) : shot)) }
 }
 
 export function removeShotAt(plan: StoryboardPlan, pos: number): StoryboardPlan {

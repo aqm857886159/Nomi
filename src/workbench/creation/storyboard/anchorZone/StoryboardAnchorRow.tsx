@@ -21,6 +21,7 @@ import type { ModelOption } from '../../../../config/models'
 import { AutoGrowTextarea } from '../../../ai/composer/AutoGrowTextarea'
 import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
 import { ANCHOR_KINDS, type AnchorCardKind, type PlanAnchorPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { shotAspectOverride, withOwnAspect } from '../../../generationCanvas/agent/storyboardShotScope'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
@@ -267,9 +268,9 @@ export default function StoryboardAnchorRow({
                   onModelChange={(picked) => onUpdate(storyboardModelPick(anchor, modelOption, picked, 'image'))}
                   onModeChange={(modeId) => onUpdate({ modeId })}
                   onChange={(change) => {
-                    // 锚没有整片默认那一段：比例就写进它自己的参数（语义槽 aspect_ratio，落地时按模式翻成真实键）。
-                    const key = change.kind === 'param' ? change.key : 'aspect_ratio'
-                    onUpdate({ params: { ...(anchor.params ?? {}), [key]: change.value } })
+                    // 锚没有整片默认那一段：比例就写进它自己的参数，落地时按模式翻成真实键。
+                    if (change.kind === 'aspect') onUpdate({ params: withOwnAspect(anchor, change.value).params })
+                    else if (change.kind === 'param') onUpdate({ params: { ...(anchor.params ?? {}), [change.key]: change.value } })
                   }}
                   footer={{
                     attrs: { 'data-storyboard-composer-bar': 'anchor' },
@@ -309,8 +310,7 @@ function AnchorFace({
   const { t } = useTranslation()
   const narrow = useStoryboardRowNarrow()
   const box = densityBox(frameMediaBox(filmAspect), narrow)
-  const raw = runtime.anchor.params?.aspect_ratio
-  const anchorAspect = typeof raw === 'string' ? raw : null
+  const anchorAspect = shotAspectOverride(runtime.anchor)
   const ownAspect = Boolean(anchorAspect) && !sameAspectAsBox(box, anchorAspect)
   const aspectTag = ownAspect ? (
     <span className="absolute bottom-1 left-1 z-[3] rounded-nomi-sm bg-nomi-overlay-chip px-1 text-micro tabular-nums text-nomi-media-ink" data-storyboard-aspect-tag={anchorAspect ?? ''}>

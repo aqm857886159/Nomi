@@ -144,8 +144,8 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
     if (!(key in rowSchema.shape) || key in model) refuseRowField(['storyboard', key], `is not a field of a ${found.kind === 'anchor' ? 'reference card' : 'storyboard shot'}`)
   }
   const kind = patch.taskKind === undefined ? undefined : patch.taskKind.includes('video') ? 'video' as const : 'image' as const
-  // 改一镜 = 只改点名的参数（null 删键），与宿主改草稿同一个函数；比例收进分镜的比例槽。
-  const params = patch.parameters === undefined ? {} : { params: foldRatioIntoSlot(mergeNamedParameters(subject.params ?? {}, patch.parameters), model) }
+  // 改一镜 = 只改点名的参数（null 删键），与宿主改草稿同一个函数；比例收进分镜的比例槽（原来那份先收，点名的才盖得住它）。
+  const params = patch.parameters === undefined ? {} : { params: foldRatioIntoSlot(mergeNamedParameters(foldRatioIntoSlot(subject.params ?? {}, subject), patch.parameters), model) }
   const common = { ...authored, ...model, ...params, ...(references ? { referenceBindings: references } : {}) }
   if (found.kind === 'anchor') {
     if (kind === 'video') refuseRowField(['taskKind'], 'must be an image kind, because a reference card is always a picture')
@@ -163,7 +163,7 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
     ...(authored?.durationSec === undefined && duration !== undefined ? { durationSec: duration } : {}),
     ...(authored?.keyframe ? { keyframe: { ...shot.keyframe, ...authored.keyframe,
       ...patchedModelChoice(shot.keyframe ?? {}, authored.keyframe, ['storyboard', 'keyframe']),
-      ...(authored.keyframe.params ? { params: { ...shot.keyframe?.params, ...authored.keyframe.params } } : {}) } } : {}),
+      ...(authored.keyframe.params ? { params: { ...foldRatioIntoSlot(shot.keyframe?.params ?? {}, shot.keyframe ?? {}), ...authored.keyframe.params } } : {}) } } : {}),
     ...(kind ? { shotKind: kind } : {}),
   })
 }

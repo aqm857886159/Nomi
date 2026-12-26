@@ -1,6 +1,7 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { changedShotIndexesSchema, type CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import { withOwnAspect } from '../../../../electron/shared/storyboard/storyboardShotScope'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import { shotKindPatch, updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
 
@@ -57,7 +58,7 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
   }
   if (patch.durationSec !== undefined) next.durationSec = patch.durationSec
   if (patch.aspectRatio !== undefined) {
-    next.params = { ...(changingKind ? next.params : shot.params), aspect_ratio: patch.aspectRatio }
+    next.params = withOwnAspect({ ...shot, ...next }, patch.aspectRatio).params
   }
   // The capability schema already requires modelKey and modelVendor together; the pair is written as one
   // value here too (PlanShotPatch forbids a lone half). A model identity change cannot reuse a mode chosen

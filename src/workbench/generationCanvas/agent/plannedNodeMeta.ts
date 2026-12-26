@@ -13,7 +13,7 @@ import {
 } from "../../../../electron/shared/modelArchetypes";
 import type { ModelParameterControl } from "../../../../electron/shared/videoCapabilities/types";
 import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
-import { aspectRatioControlKey, aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio } from "../../../../electron/shared/aspectRatioValue";
+import { aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio, shapeControlKey } from "../../../../electron/shared/aspectRatioValue";
 import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
 import { ANCHOR_META_KEYS } from "../model/anchorBibleKeys";
 import { landedSeconds } from "../../../../electron/shared/storyboard/storyboardShotScope";
@@ -169,7 +169,7 @@ export function buildPlannedNodeMeta(
   ).parameters;
   // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
   // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
-  const ratioKey = aspectRatioControlKey(ratioControls);
+  const ratioKey = shapeControlKey(ratioControls);
   const resolved = resolveModelParams({
     controls: mode.params, intent: {}, previousParams: rawParams,
     policy: { author: 'Agent', invalid: '静默丢换默认' },
@@ -210,7 +210,7 @@ export function plannedNodeMetaOf(
 /**
  * 切换模式时的参数规整（与 `buildPlannedNodeMeta` 共用唯一主人 `resolveModelParams`）：
  * 保留目标模式合法参数、夹紧越界数值、回退非法枚举、丢弃旧模式专属未知键；
- * 若入参使用语义键 `aspect_ratio` 且目标比例控件键名不同（如 `size` / `ratio`），在合法落位后保留语义键。
+ * 语义槽 `aspect_ratio` 里是创作者的原话，原样留着：目标方式没有这一档，也只在落地时取最接近的，不改写他说的。
  */
 export function reconcileModeSwitchParams(
   controls: readonly ModelParameterControl[],
@@ -218,25 +218,17 @@ export function reconcileModeSwitchParams(
 ): Record<string, unknown> | undefined {
   if (!currentParams || Object.keys(currentParams).length === 0) return undefined;
   if (!controls.length) return { ...currentParams };
-  const ratioControls = aspectRatioControlsOf(controls);
-  const placement = placeAspectRatio({ ...currentParams }, ratioControls);
+  const { aspect_ratio: aspect, ...rest } = currentParams;
   const { params } = resolveModelParams({
     controls,
     intent: {},
-    previousParams: placement.parameters,
+    previousParams: rest,
     policy: { author: '发送复查', invalid: '钳+说明', durationRange: null },
   });
-  const ratioKey = aspectRatioControlKey(ratioControls);
-  if ('aspect_ratio' in currentParams && ratioKey && ratioKey !== 'aspect_ratio' && ratioKey in params) {
-    const mapped = params[ratioKey];
-    if (
-      placement.outcome === 'placed' &&
-      Object.is(mapped, placement.parameters[ratioKey]) &&
-      typeof currentParams.aspect_ratio === 'string'
-    ) {
-      delete params[ratioKey];
-      params.aspect_ratio = currentParams.aspect_ratio;
-    }
+  const ratioKey = shapeControlKey(aspectRatioControlsOf(controls));
+  if (typeof aspect === 'string' && aspect) {
+    if (ratioKey) delete params[ratioKey];
+    params.aspect_ratio = aspect;
   }
   return Object.keys(params).length > 0 ? params : undefined;
 }

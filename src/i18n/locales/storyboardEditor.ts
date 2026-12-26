@@ -160,8 +160,8 @@ export const zhStoryboardEditor = {
     modelDefault: '按模型默认',
     bulkHint_one: '已覆盖画幅的 {{count}} 镜不跟着变',
     bulkHint_other: '已覆盖画幅的 {{count}} 镜不跟着变',
-    unsupportedHint_one: '{{count}} 镜的模型不吃整片画幅，按它自己的尺寸或参考图走',
-    unsupportedHint_other: '{{count}} 镜的模型不吃整片画幅，按它自己的尺寸或参考图走',
+    unsupportedHint_one: '{{count}} 镜的模型没有这个画幅：用最接近的，或按它自己的尺寸、参考图走',
+    unsupportedHint_other: '{{count}} 镜的模型没有这个画幅：用最接近的，或按它自己的尺寸、参考图走',
   },
   composerBar: {
     doneTag: '已生成',
@@ -488,8 +488,8 @@ export const enStoryboardEditor = {
     modelDefault: 'Model default',
     bulkHint_one: '1 shot has a custom aspect ratio and will keep it',
     bulkHint_other: '{{count}} shots with an overridden aspect stay as they are',
-    unsupportedHint_one: '1 shot uses a model that does not support the film aspect ratio. It follows the model’s own size or reference image.',
-    unsupportedHint_other: '{{count}} shots run a model that does not take the film aspect; they follow its own size or reference image',
+    unsupportedHint_one: '1 shot uses a model without this aspect ratio: it takes the closest one, or its own size or reference image',
+    unsupportedHint_other: '{{count}} shots use a model without this aspect ratio: they take the closest one, or their own size or reference image',
   },
   composerBar: {
     doneTag: 'Generated',

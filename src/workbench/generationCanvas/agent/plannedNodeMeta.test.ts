@@ -70,10 +70,10 @@ describe("buildPlannedNodeMeta", () => {
 
   it("非法参数值被丢弃，保留默认", () => {
     const meta = buildPlannedNodeMeta(
-      { modelKey: "seedance-2", params: { aspect_ratio: "999:1" } },
+      { modelKey: "seedance-2", params: { aspect_ratio: "宽屏" } },
       entryByKey(),
     );
-    expect(meta!.aspect_ratio).toBe("16:9"); // 非法 → 回默认
+    expect(meta!.aspect_ratio).toBe("16:9"); // 读不出比例 → 回默认
   });
 
   it("非标量参数值被忽略", () => {
@@ -174,10 +174,16 @@ describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBeUndefined();
   });
 
-  it("写了非法比例（丢弃、回档案默认）→ 不记", () => {
-    const meta = metaOf("seedance-2", { aspect_ratio: "999:1" });
+  it("写了读不出的比例（丢弃、回档案默认）→ 不记", () => {
+    const meta = metaOf("seedance-2", { aspect_ratio: "宽屏" });
     expect(meta.aspect_ratio).toBe("16:9");
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBeUndefined();
+  });
+
+  it("写的比例这个模型没有、落到同方向最接近的 → 记（连线时的产品默认不能再改它）", () => {
+    const meta = metaOf("seedance-2", { aspect_ratio: "2:3" });
+    expect(meta.aspect_ratio).toBe("3:4");
+    expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(true);
   });
 
   it("比例控件不叫 aspect_ratio（Seedance 2.5 的比例叫 size）：写了它 → 记", () => {
@@ -202,7 +208,7 @@ describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
 
 describe("批准的 = 执行的：落节点这一步", () => {
   it("节点上的模型就是计划里那一对 (vendor, modelKey)，非法参数折成默认", () => {
-    const meta = buildPlannedNodeMeta({ modelKey: "seedance-2", params: { aspect_ratio: "999:1" } }, entryByKey())!;
+    const meta = buildPlannedNodeMeta({ modelKey: "seedance-2", params: { aspect_ratio: "宽屏" } }, entryByKey())!;
     expect(meta.modelKey).toBe("seedance-2");
     expect(meta.aspect_ratio).toBe("16:9");
   });
