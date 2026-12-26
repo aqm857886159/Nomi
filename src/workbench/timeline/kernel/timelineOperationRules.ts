@@ -97,7 +97,8 @@ function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: TimelineTextCl
     const { position, scale, fontFamily, look } = patch
     const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily, look })
     if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
-    const next = { ...clip, ...written({ scale, fontFamily, look }) }
+    const next = { ...clip, ...written({ scale, fontFamily }) }
+    if (look) next.look = { preset: look.preset ?? clip.look?.preset ?? 'legacy-bar', ...(look.color ? { color: look.color } : {}) }
     return position ? { ...next, position: { ...resolveOverlayTransform(next, isPortrait(timeline.aspect)).position, ...written(position) } } : next
   })
   return { ...timeline, textClips }
@@ -268,8 +269,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   'caption-look'(timeline, { clipId, applyToAll, edit }) {
     return applyTextLayout(timeline, clip => {
       if (clip.style !== 'caption' || (!applyToAll && clip.id !== clipId)) return
-      if ('preset' in edit) return { look: { preset: edit.preset } }
-      if ('color' in edit) return { look: { preset: clip.look?.preset ?? 'legacy-bar', color: edit.color } }
+      if ('preset' in edit || 'color' in edit) return { look: edit }
       return 'y' in edit ? { position: { y: edit.y } } : { scale: edit.scale }
     })
   },
