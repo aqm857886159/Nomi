@@ -179,7 +179,7 @@ export async function executeProfileOperation(input: {
   const declaration = input.stage === "create" ? input.operation.idempotency : undefined;
   const retry = declaration ? {
     idempotencyKey: requireBoundIdempotencyKey(input.idempotencyKey ?? input.request.extras?.idempotencyKey, `${input.vendor.key} ${input.model.modelKey} create`),
-    idempotencyHeader: declaration.header,
+    idempotencyDeclaration: declaration,
     retryOnIdempotentFailure: true as const,
   } : undefined;
   const mediaResponseHandler = profileMediaResponseHandler(input);

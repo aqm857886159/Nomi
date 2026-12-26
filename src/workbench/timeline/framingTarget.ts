@@ -40,8 +40,9 @@ export function isFramableClip(clip: TimelineClip): boolean {
  * 与其猜一个，不如诚实地不给——用户选单个即可编辑。
  */
 export function resolveFramingTarget(
-  timeline: Pick<TimelineState, 'tracks'>,
+  timeline: Pick<TimelineState, 'tracks' | 'aspect'>,
   selectedClipIds: readonly string[],
+  aspect = timeline.aspect,
 ): FramingTarget | null {
   if (selectedClipIds.length !== 1) return null
   const clipId = String(selectedClipIds[0] || '').trim()
@@ -50,7 +51,7 @@ export function resolveFramingTarget(
     const clip = track.clips.find((candidate) => candidate.id === clipId)
     if (!clip) continue
     if (!isFramableClip(clip)) return null
-    return { clipId: clip.id, clip, framing: resolveClipFraming(clip) }
+    return { clipId: clip.id, clip, framing: resolveClipFraming(clip, aspect) }
   }
   return null
 }

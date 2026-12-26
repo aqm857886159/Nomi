@@ -4,13 +4,14 @@
 //
 // 节点是镜头参数的唯一 owner：卡只读节点，发出也只读节点。以前候选一变新，落地就用「档案默认 ⊕ 候选」把整个节点
 // 盖掉（`rebindLandedShots`，2026-10-22 落地默认值核查）：用户在节点上改过的时长、声音、比例，Agent 一改提示词就全回去了。
-// 可直接删掉它也不行——Agent 改稿（`draft_shots` 带 shotId）今天就靠这一步落到节点上，删了「把第二段改成竖版」会静默不生效。
+// 可直接删掉它也不行——Agent 改稿（`update_shots` 带 shotId）今天就靠这一步落到节点上，删了「把第二段改成竖版」会静默不生效。
 //
 // 所以换成：落地那一刻在节点上记下「这一次是从起草写进来的哪几样」的指纹；候选再变新时，**只把 Agent 这次真改了的那几样**
 // 写进节点（模型身份、方式、变体、参数逐键，提示词、标题、参考），Agent 没碰的键一个不动——不管用户在节点上改没改过。
 // 参考的增删走画布那一条规则（`planReferenceProjection`：画布上已有的图连真边，其余进节点那一份参考列表）。
 //
 // 指纹只存比较用的摘要（参考存地址，删一张要知道删的是哪张），不存第二份参数：发出永远读节点本身。
+import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
@@ -27,7 +28,7 @@ import { resolveMentionReference } from '../generationCanvas/model/canvasReferen
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
-type LandedShotIntent = Readonly<{ candidate?: LandedShotCandidate; prompt?: string; title?: string }>
+type LandedShotIntent = Readonly<ShotAuthorFields & { candidate?: LandedShotCandidate; prompt?: string; title?: string }>
 
 /** 节点上记着的指纹：字段 → 摘要；参考另存地址（删一张要知道是哪张）。 */
 type IntentStamp = Readonly<{
@@ -228,7 +229,7 @@ export function applyAgentRevision(
   inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
     ...(changed.has('prompt') && typeof intent.prompt === 'string' ? { prompt: intent.prompt } : {}),
     ...(changed.has('title') && title ? { title } : {}),
-    meta: { ...meta, ...stamp, ...intentStampMeta(intent, previous?.anchors) },
+    meta: { ...meta, ...shotAuthorFields(intent), ...stamp, ...intentStampMeta(intent, previous?.anchors) },
   }))
   if (!changed.has('references')) return
   const before = new Set(previous?.references ?? [])

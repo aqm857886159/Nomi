@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { generationNodeStatusSchema } from '../../../../electron/shared/canvas/generationNodeStatus'
-import { CATEGORY_IDS } from './generationCanvasTypes'
 import { GENERATION_NODE_KINDS } from './generationNodeKinds'
 import { CANVAS_PREVIEW_STATES } from '../../../../electron/shared/canvas/canvasMediaPreview'
 
@@ -9,7 +8,7 @@ const generationNodeKindSchema = z.enum(GENERATION_NODE_KINDS)
 export { generationNodeStatusSchema }
 const generationNodeTaskKindSchema = z.enum(['text', 'image', 'video', 'audio', 'model3d', 'workflow', 'asset', 'unknown'])
 export const generationNodeRunStatusSchema = generationNodeStatusSchema.exclude(['idle']).or(z.literal('cancelled'))
-const categoryIdSchema = z.enum(CATEGORY_IDS)
+const categoryIdSchema = z.string().trim().min(1)
 
 const generationNodeProgressSchema = z.object({
   runId: z.string().optional(),
@@ -90,6 +89,14 @@ export const generationNodeRunRecordSchema = z.object({
   durationSeconds: z.number().optional(),
 })
 
+export const generationNodeRenderKindSchema = z.enum([
+  'shot-frame',
+  'character-card',
+  'scene-card',
+  'prop-card',
+  'audio-strip',
+])
+
 export const generationCanvasNodeSchema = z.object({
   id: z.string().min(1),
   kind: generationNodeKindSchema,
@@ -131,15 +138,13 @@ export const generationCanvasNodeSchema = z.object({
   // E.2C-15 新增字段
   regeneratedFrom: z.string().optional(),
   shotIndex: z.number().int().nonnegative().optional(),
-  renderKind: z
-    .enum(['shot-frame', 'character-card', 'scene-card', 'prop-card', 'audio-strip'])
-    .optional(),
+  renderKind: generationNodeRenderKindSchema.optional(),
   // Phase C5: Tiptap document body for inline-editable text nodes. passthrough so
   // unknown marks/attrs survive; optional so legacy nodes without it still parse.
   contentJson: tiptapDocJsonSchema.optional(),
 })
 
-const generationCanvasEdgeModeSchema = z.enum([
+export const generationCanvasEdgeModeSchema = z.enum([
   'reference',
   'first_frame',
   'last_frame',

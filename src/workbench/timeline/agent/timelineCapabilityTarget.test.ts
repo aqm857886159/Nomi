@@ -3,6 +3,7 @@ import { timelineEditBands } from './timelinePlanPreview'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
 import { timelineReadResultSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { TIMELINE_RECEIPT_LIMIT, timelineWriteResultSchema } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { editTimeline, timelineRevision } from '../kernel/timelineKernel'
@@ -202,18 +203,56 @@ describe('canonical Timeline capability target', () => {
     expect(await executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', changeId: first.changeId, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
   })
 
-  it('projects effective layout and framing in full, range and proposed reads without pinning defaults', async () => {
-    const base = fixture([{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }])
+  it('reports the same portrait fit in full and range reads without authoring it', () => {
+    const timeline = fixture()
+    timeline.aspect = '9:16'
+    const [first, second] = timeline.tracks.flatMap(track => track.clips)
+    first.sourceAspectRatio = 480 / 832
+    second.sourceAspectRatio = 480 / 832
+    second.framing = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
+    useWorkbenchStore.setState({ timeline })
+    for (const read of [
+      executeTimelineReadTarget({ operation: 'read_timeline' }),
+      executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 54 }),
+    ]) {
+      const result = timelineReadResultSchema.parse(read)
+      expect(result).toMatchObject({ pictures: [{ id: first.id, framing: { fit: 'cover' } }, { id: second.id }] })
+      expect(result).not.toHaveProperty('pictures.1.framing')
+    }
+    expect(first.framing).toBeUndefined()
+  })
+
+  it('omits default layout, framing and audio while preserving non-default values in full, range and proposed reads', async () => {
+    const base = fixture(
+      [{ id: 'c', style: 'caption', text: 'Caption', startFrame: 0, endFrame: 20, fontFamily: 'old CSS stack' }],
+      [
+        {
+          id: 'clip-a', type: 'video', sourceNodeId: 'node-a', label: 'A', startFrame: 0,
+          endFrame: 24, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
+          audio: { gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 0 },
+          url: 'nomi://project/project-a/assets/private.mp4',
+        },
+        {
+          id: 'clip-b', type: 'video', sourceNodeId: 'node-b', label: 'B', startFrame: 30,
+          endFrame: 54, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
+          audio: { gainDb: -6, muted: false, fadeInFrames: 0, fadeOutFrames: 0 },
+          url: '/private/fixtures/project-b.mp4',
+        },
+      ],
+    )
     useWorkbenchStore.setState({ timeline: base })
     const full = executeTimelineReadTarget({ operation: 'read_timeline' })
-    const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 20 })
+    const range = executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 0, endFrame: 54 })
     for (const read of [full, range]) {
-      expect(timelineReadResultSchema.parse(read)).toMatchObject({
-        pictures: expect.arrayContaining([expect.objectContaining({
-          id: 'clip-a', framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 },
-        })]),
-        textClips: [{ position: { x: 0.5, y: 0.86 }, scale: 1, fontFamily: 'default' }],
-      })
+      const parsed = timelineReadResultSchema.parse(read) as Extract<ReturnType<typeof timelineReadResultSchema.parse>, { operation: 'read_timeline' | 'inspect_timeline_range' }>
+      const clipA = parsed.pictures.find((clip) => clip.id === 'clip-a')!
+      const clipB = parsed.pictures.find((clip) => clip.id === 'clip-b')!
+      expect(clipA).not.toHaveProperty('framing')
+      expect(clipA).not.toHaveProperty('audio')
+      expect(clipB.audio).toEqual({ gainDb: -6, muted: false, fadeInFrames: 0, fadeOutFrames: 0 })
+      expect(parsed.textClips[0]).not.toHaveProperty('position')
+      expect(parsed.textClips[0]).not.toHaveProperty('scale')
+      expect(parsed.textClips[0]).not.toHaveProperty('fontFamily')
     }
     const proposal = await previewTimelineEditPlan({
       planId: 'style', summary: 'Center title', baseRevision: timelineRevision(base),
@@ -222,15 +261,184 @@ describe('canonical Timeline capability target', () => {
         { kind: 'clip-framing', clipId: 'clip-a', framing: { fit: 'cover', offsetY: -0.3 } },
       ],
     }, executionGuard)
-    expect(timelineReadResultSchema.parse(proposal)).toMatchObject({
+    const parsedProposal = timelineReadResultSchema.parse(proposal)
+    expect(parsedProposal).toMatchObject({
       ok: true, preview: {
-        textClips: [{ style: 'title', position: { x: 0.5, y: 0.5 }, scale: 2, fontFamily: 'yuanti' }],
+        textClips: [{ style: 'title', scale: 2, fontFamily: 'yuanti' }],
         pictures: expect.arrayContaining([expect.objectContaining({
           id: 'clip-a', framing: { fit: 'cover', scale: 1, offsetX: 0, offsetY: -0.3 },
         })]),
       },
     })
+    if (parsedProposal.operation === 'propose_edit_plan') {
+      expect(parsedProposal.preview?.textClips[0]).not.toHaveProperty('position')
+    }
     expect(useWorkbenchStore.getState().timeline.textClips[0]).not.toHaveProperty('position')
+  })
+
+  it('paginates a 400-clip timeline with spanning BGM and caption within the byte budget without duplicates or broken JSON', () => {
+    const encoder = new TextEncoder()
+    const totalShots = 400
+    const shots = Array.from({ length: totalShots }, (_, index) => {
+      const id = `clip-${String(index).padStart(3, '0')}`
+      return {
+        id,
+        type: 'video' as const,
+        sourceNodeId: `node-${String(index).padStart(3, '0')}`,
+        label: `镜头 ${String(index).padStart(3, '0')} · 雨夜追逐开场长标题场景描述`,
+        startFrame: index * 30,
+        endFrame: (index + 1) * 30,
+        frameCount: 30,
+        offsetStartFrame: 0,
+        offsetEndFrame: 0,
+        url: `nomi://project/project-a/assets/${id}.mp4`,
+      }
+    })
+    const bgm = {
+      id: 'bgm-span',
+      type: 'audio' as const,
+      sourceNodeId: 'node-bgm',
+      label: '贯穿背景音乐',
+      startFrame: 0,
+      endFrame: 36000,
+      frameCount: 36000,
+      offsetStartFrame: 0,
+      offsetEndFrame: 0,
+      audio: { gainDb: -12, muted: false, fadeInFrames: 30, fadeOutFrames: 60 },
+      url: 'nomi://project/project-a/assets/bgm.mp3',
+    }
+    const caption = {
+      id: 'caption-span',
+      style: 'caption' as const,
+      text: '全片贯穿字幕 · Spanning caption',
+      startFrame: 0,
+      endFrame: 36000,
+    }
+    const large = loadTimeline({
+      tracks: [
+        { id: 'videoTrack', type: 'video', clips: shots },
+        { id: 'audioTrack', type: 'audio', clips: [bgm] },
+      ],
+      textClips: [caption],
+      transitions: [{ fromClipId: 'clip-000', toClipId: 'clip-001', type: 'dissolve', durationFrames: 6 }],
+    }).timeline
+    useWorkbenchStore.setState({ timeline: large })
+
+    const seenIds: string[] = []
+    const pages: Array<Extract<ReturnType<typeof timelineReadResultSchema.parse>, { operation: 'read_timeline' }>> = []
+    let offset = 0
+    for (let guard = 0; guard < 50; guard++) {
+      const raw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline', ...(offset > 0 ? { offset } : {}) }))
+      expect(encoder.encode(raw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+      const parsed = timelineReadResultSchema.parse(JSON.parse(raw))
+      if (parsed.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+      pages.push(parsed)
+      for (const item of [...parsed.pictures, ...parsed.sounds, ...parsed.textClips]) seenIds.push(item.id)
+      if (parsed.nextOffset === undefined) {
+        expect(parsed.remainingCount).toBeUndefined()
+        break
+      }
+      expect(parsed.remainingCount).toBeGreaterThan(0)
+      expect(parsed.nextOffset).toBeGreaterThan(offset)
+      offset = parsed.nextOffset
+    }
+
+    const expectedIds = new Set([...shots.map((clip) => clip.id), 'bgm-span', 'caption-span'])
+    expect(pages.length).toBeGreaterThanOrEqual(2)
+    expect(pages[0]!.transitions).toHaveLength(1)
+    for (const page of pages.slice(1)) expect(page.transitions).toEqual([])
+    expect(seenIds).toHaveLength(expectedIds.size)
+    expect(new Set(seenIds)).toEqual(expectedIds)
+  })
+
+  it('bounds 700 transitions on page 0 within the byte budget and still advances clip pagination', () => {
+    const encoder = new TextEncoder()
+    const totalShots = 701
+    const shots = Array.from({ length: totalShots }, (_, index) => {
+      const id = `clip-${String(index).padStart(3, '0')}`
+      return {
+        id,
+        type: 'video' as const,
+        sourceNodeId: `node-${String(index).padStart(3, '0')}`,
+        label: `Shot ${index}`,
+        startFrame: index * 30,
+        endFrame: (index + 1) * 30,
+        frameCount: 30,
+        offsetStartFrame: 0,
+        offsetEndFrame: 0,
+        url: `nomi://project/project-a/assets/${id}.mp4`,
+      }
+    })
+    const transitions = Array.from({ length: totalShots - 1 }, (_, index) => ({
+      fromClipId: `clip-${String(index).padStart(3, '0')}`,
+      toClipId: `clip-${String(index + 1).padStart(3, '0')}`,
+      type: 'dissolve' as const,
+      durationFrames: 6,
+    }))
+    useWorkbenchStore.setState({
+      timeline: loadTimeline({
+        tracks: [{ id: 'videoTrack', type: 'video', clips: shots }],
+        textClips: [],
+        transitions,
+      }).timeline,
+    })
+
+    const raw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline' }))
+    expect(encoder.encode(raw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+    const parsed = timelineReadResultSchema.parse(JSON.parse(raw))
+    if (parsed.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+    expect(parsed.transitions.length).toBeGreaterThan(0)
+    expect(parsed.transitions.length).toBeLessThan(transitions.length)
+    expect(parsed.diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'read_page_truncated', severity: 'warning', path: 'transitions' }),
+    ]))
+    expect(parsed.pictures.length).toBeGreaterThan(0)
+    expect(parsed.nextOffset).toBeGreaterThan(0)
+  })
+
+  it('bounds a single oversized text clip and orders equal startFrame deterministically by code unit', () => {
+    const encoder = new TextEncoder()
+    const oversized = {
+      id: 'B-giant',
+      style: 'caption' as const,
+      text: '字'.repeat(30_000),
+      startFrame: 0,
+      endFrame: 60,
+    }
+    const normal = {
+      id: 'a-small',
+      type: 'audio' as const,
+      sourceNodeId: 'node-a',
+      label: 'After B',
+      startFrame: 0,
+      endFrame: 60,
+      frameCount: 60,
+      offsetStartFrame: 0,
+      offsetEndFrame: 0,
+      url: 'nomi://project/project-a/assets/a.mp3',
+    }
+    useWorkbenchStore.setState({
+      timeline: loadTimeline({
+        tracks: [{ id: 'audioTrack', type: 'audio', clips: [normal] }],
+        textClips: [oversized],
+      }).timeline,
+    })
+
+    const firstRaw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline' }))
+    expect(encoder.encode(firstRaw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+    const first = timelineReadResultSchema.parse(JSON.parse(firstRaw))
+    if (first.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+    expect(first.textClips[0]?.id).toBe('B-giant')
+    expect(first.textClips[0]?.text.endsWith('…[truncated]')).toBe(true)
+    expect(first.sounds).toEqual([])
+    expect(first.nextOffset).toBe(1)
+
+    const secondRaw = JSON.stringify(executeTimelineReadTarget({ operation: 'read_timeline', offset: 1 }))
+    expect(encoder.encode(secondRaw).length).toBeLessThanOrEqual(LANE_MODEL_OUTPUT_MAX_BYTES)
+    const second = timelineReadResultSchema.parse(JSON.parse(secondRaw))
+    if (second.operation !== 'read_timeline') throw new Error('expected read_timeline result')
+    expect(second.sounds.map((clip) => clip.id)).toEqual(['a-small'])
+    expect(second.nextOffset).toBeUndefined()
   })
 
   it('lists pictures and sounds in play order and never names a track', async () => {

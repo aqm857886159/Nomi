@@ -71,13 +71,11 @@ vi.mock('../../../workbench/project/projectCanvasReadSurface', () => ({
 const state = vi.hoisted(() => ({
   timeline: { version: 1, fps: 30, scale: 1, playheadFrame: 0, tracks: [], textClips: [] } as TimelineState,
   storyboardDesignsByDocumentId: {},
-  selectedTextClipId: '',
   selectedTimelineClipIds: [] as string[],
   timelinePlaying: false,
   addTimelineTextClip: () => 'txt-1',
   updateTimelineTextClip: () => undefined,
   updateTimelineTextClipTransform: () => undefined,
-  selectTimelineTextClip: () => undefined,
   setTimelineClipFraming: () => undefined,
   setTimelineSelection: () => undefined,
   setTimelinePlaying: () => undefined,

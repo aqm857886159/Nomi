@@ -22,8 +22,13 @@ import { TIMELINE_READ_ALIASES, type TimelineReadInput } from "../timelineRead";
  * 跨字段约束（`readVerbs.ts` 的 `rangeRefinement`），到这里两端只可能同时在或同时不在。
  */
 export function timelineReadInputOf(args: unknown): TimelineReadInput {
-  const { startFrame, endFrame } = args as { startFrame?: number; endFrame?: number };
-  if (startFrame === undefined || endFrame === undefined) return { operation: TIMELINE_READ_ALIASES.read } as TimelineReadInput;
+  const { startFrame, endFrame, offset } = args as { startFrame?: number; endFrame?: number; offset?: number };
+  if (startFrame === undefined || endFrame === undefined) {
+    return {
+      operation: TIMELINE_READ_ALIASES.read,
+      ...(offset !== undefined ? { offset } : {}),
+    } as TimelineReadInput;
+  }
   return { operation: TIMELINE_READ_ALIASES.inspectRange, startFrame, endFrame } as TimelineReadInput;
 }
 

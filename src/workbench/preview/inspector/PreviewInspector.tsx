@@ -4,8 +4,8 @@ import { IconAdjustments, IconChevronDown, IconMovie, IconMusic, IconPhoto, Icon
 import { DesignNumberInput, DesignSlider, DesignSwitch, DesignTextInput, NomiSegmented, NomiSelect, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { resolveClipAudio } from '../../timeline/clipAudio'
-import { resolveClipFraming } from '../../timeline/clipFraming'
+import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio, resolveClipsMaxGainDb } from '../../timeline/clipAudio'
+import { resolveClipFraming, usesAutomaticFit } from '../../timeline/clipFraming'
 import { useTimelineEditSession } from '../../timeline/timelineGesture'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 // 时码只有一份实现（合同 §2.8：用户读时码和秒）。本文件原来自带第三份手抄的 MM:SS，
@@ -137,9 +137,10 @@ function InspectorTimeInput({ frames, fps, ariaLabel, onCommit }: { frames: numb
   )
 }
 
-function TypeIcon({ type }: { type: 'video' | 'image' | 'text' }): JSX.Element {
+function TypeIcon({ type }: { type: 'video' | 'image' | 'audio' | 'text' }): JSX.Element {
   if (type === 'video') return <IconMovie size={16} />
   if (type === 'image') return <IconPhoto size={16} />
+  if (type === 'audio') return <IconMusic size={16} />
   return <IconSubtitles size={16} />
 }
 
@@ -156,32 +157,31 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
   const aspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
   const setAspectRatio = useWorkbenchStore((state) => state.setCompositionAspect)
   const selectedIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  const selectedTextId = useWorkbenchStore((state) => state.selectedTextClipId)
   const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
   const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
+  const shiftAudioGain = useWorkbenchStore((state) => state.shiftTimelineClipAudioGain)
   const exportResolution = useWorkbenchStore(selectCompositionResolution)
   const exportQuality = useWorkbenchStore(selectCompositionQuality)
   const setCompositionResolution = useWorkbenchStore((state) => state.setCompositionResolution)
   const setCompositionQuality = useWorkbenchStore((state) => state.setCompositionQuality)
   const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => selectedIds.includes(entry.id)) ?? null, [selectedIds, timeline])
-  const textClip = timeline.textClips.find((entry) => entry.id === selectedTextId) ?? null
-  const objectType: 'video' | 'image' | 'text' | null = textClip ? 'text' : clip?.type === 'video' ? 'video' : clip?.type === 'image' ? 'image' : null
-  const framing = resolveClipFraming(clip ?? undefined)
+  const textClip = clip ? null : timeline.textClips.find((entry) => selectedIds.includes(entry.id)) ?? null
+  const objectType: 'video' | 'image' | 'audio' | 'text' | null = textClip ? 'text' : clip ? clip.type : null
+  const framing = resolveClipFraming(clip ?? undefined, aspectRatio)
   const audio = resolveClipAudio(clip?.audio, clip ? clip.endFrame - clip.startFrame : 0)
   const fps = timeline.fps || 30
   const target = textClip ?? clip
   const objectName = target ? (clip?.label || textClip?.text || '') : t('timelinePreview.previewInspector.wholeFilm')
   const objectKind = objectType
-    ? t(({ video: 'timelinePreview.previewInspector.types.video', image: 'timelinePreview.previewInspector.types.image', text: 'timelinePreview.previewInspector.types.text' } as const)[objectType])
+    ? t(({ video: 'timelinePreview.previewInspector.types.video', image: 'timelinePreview.previewInspector.types.image', audio: 'timelinePreview.previewInspector.types.audio', text: 'timelinePreview.previewInspector.types.text' } as const)[objectType])
     : t('timelinePreview.previewInspector.project')
-  // 「配乐音量」写的是音频轨每一段的 clip.audio.gainDb（合同 §2.3）。上一版这条滑杆是
-  // `defaultValue={0}` 且**没有 onChange**：拖得动、什么都不改。空轨时它现在明着禁用并说明
-  // 为什么，而不是让人拖半天再去猜是不是坏了。
-  const musicClips = React.useMemo(
+  // 「整体音量」按相对 dB 差值调整所有音频轨片段的 clip.audio.gainDb（锚点为最响一段，
+  // 手势内基于 gestureBase() 重算以保留触底拉回后的相对差）。空轨时明着禁用并说明为什么。
+  const audioClips = React.useMemo(
     () => timeline.tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips),
     [timeline],
   )
-  const musicGainDb = musicClips.length ? Math.round(resolveClipAudio(musicClips[0].audio, musicClips[0].endFrame - musicClips[0].startFrame).gainDb) : 0
+  const overallGainDb = Math.round(resolveClipsMaxGainDb(audioClips))
   const durationFrames = target ? target.endFrame - target.startFrame : computeTimelineDuration(timeline)
   // 收起态与素材栏共用同一个 PanelRail：宽度由面板系统的 collapsedSize 决定，组件里不再各写一个 w-8。
   if (collapsed) return <PanelRail icon={<IconAdjustments size={16} />} label={t('timelinePreview.previewInspector.railLabel')} title={t('timelinePreview.previewInspector.expand')} horizontalLabel onClick={onExpand} />
@@ -191,7 +191,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
       {/* 类型色条用**现役轨道色相**：视频 = --workbench-video，字幕 = --workbench-text，
           图片与整片 = --workbench-accent（图片轨的点就是 accent，没有 --workbench-image 这个 token）。 */}
       <div className="flex items-center gap-2 border-b border-[var(--workbench-border)] px-3 py-2" data-testid="preview-inspector-object" data-object-type={objectType ?? 'film'}>
-        <span className={cn('h-6 w-1 rounded-pill', objectType === 'video' ? 'bg-[var(--workbench-video)]' : objectType === 'text' ? 'bg-[var(--workbench-text)]' : 'bg-[var(--workbench-accent)]')} />
+        <span className={cn('h-6 w-1 rounded-pill', objectType === 'video' ? 'bg-[var(--workbench-video)]' : objectType === 'audio' ? 'bg-[var(--workbench-audio)]' : objectType === 'text' ? 'bg-[var(--workbench-text)]' : 'bg-[var(--workbench-accent)]')} />
         {objectType ? <TypeIcon type={objectType} /> : <IconMusic size={16} />}
         {/* 「对象名 + 类型·时长」（合同 §2.3）。整片态的类型写「项目」而不是再写一遍「整片」——
             名字已经是「整片」了，副行重复一次是白噪音；时长给整条时间轴的长度，比一个死词有用。 */}
@@ -203,35 +203,38 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
       {!objectType ? <>
         <Section title={t('timelinePreview.previewInspector.groups.display')}><Field label={t('timelinePreview.previewInspector.aspectRatio')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.aspectRatio')} size="xs" value={aspectRatio} options={PREVIEW_RATIOS.map((ratio) => ({ value: ratio.value, label: ratio.label }))} onChange={(value) => setAspectRatio(value as PreviewAspectRatio)} /></Field></Section>
         <Section title={t('timelinePreview.previewInspector.groups.export')}><Field label={t('timelinePreview.previewInspector.resolution')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.resolution')} size="xs" value={exportResolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={(value) => setCompositionResolution(value as '720p' | '1080p')} /></Field><Field label={t('timelinePreview.previewInspector.quality')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.quality')} size="xs" value={exportQuality} options={[{ value: 'small', label: t('timelinePreview.previewInspector.qualities.small') }, { value: 'standard', label: t('timelinePreview.previewInspector.qualities.standard') }, { value: 'high', label: t('timelinePreview.previewInspector.qualities.high') }]} onChange={(value) => setCompositionQuality(value as 'small' | 'standard' | 'high')} /></Field></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.musicVolume')} hint={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')}><TimelineSlider aria-label={t('timelinePreview.previewInspector.musicVolume')} min={-60} max={0} step={1} value={musicGainDb} disabled={musicClips.length === 0} title={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')} className="w-24" data-inspector-music-volume="true" onChange={(gainDb) => setAudio(musicClips.map((entry) => entry.id), { gainDb })} /><span className="w-10 flex-none text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: musicGainDb })}</span></Field></Section>
+        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.overallVolume')} hint={audioClips.length ? undefined : t('timelinePreview.previewInspector.overallVolumeEmpty')}><TimelineSlider aria-label={t('timelinePreview.previewInspector.overallVolume')} min={MIN_CLIP_GAIN_DB} max={MAX_CLIP_GAIN_DB} step={1} value={overallGainDb} disabled={audioClips.length === 0} title={audioClips.length ? undefined : t('timelinePreview.previewInspector.overallVolumeEmpty')} className="w-24" data-inspector-music-volume="true" onChange={(gainDb) => shiftAudioGain(audioClips.map((entry) => entry.id), gainDb)} /><span className="w-10 flex-none text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: overallGainDb })}</span></Field></Section>
       </> : objectType === 'text' && textClip ? <>
         <Section title={t('timelinePreview.previewInspector.groups.text')}><TextClipFields clip={textClip} /></Section>
         <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.endFrame - textClip.startFrame, fps)}</span></Field></Section>
       </> : clip ? <>
-        <Section title={t('timelinePreview.previewInspector.groups.display')}>
-          <Field label={t('timelinePreview.previewInspector.fit')}>
-            <NomiSegmented
-              ariaLabel={t('timelinePreview.previewInspector.fit')}
-              density="compact"
-              fit="content"
-              className="gap-0.5 p-0.5"
-              itemClassName="px-2 py-0.5 text-micro"
-              value={framing.fit}
-              options={[
-                { value: 'contain', label: t('timelinePreview.contain') },
-                { value: 'cover', label: t('timelinePreview.cover') },
-              ]}
-              onChange={(value) => setFraming(clip.id, { fit: value as 'contain' | 'cover' })}
-            />
-          </Field>
-          <Field label={t('timelinePreview.previewInspector.scale')}>
-            <TimelineSlider aria-label={t('timelinePreview.previewInspector.scale')} min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(scale) => setFraming(clip.id, { scale })} />
-            <span className="w-10 flex-none text-right tabular-nums">{Math.round(framing.scale * 100)}%</span>
-          </Field>
-          <Field label={t('timelinePreview.previewInspector.reset')}>
-            <WorkbenchButton className="h-6 px-2 text-micro" onClick={() => setFraming(clip.id, { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 })}>{t('timelinePreview.previewInspector.reset')}</WorkbenchButton>
-          </Field>
-        </Section>
+        {clip.type !== 'audio' ? (
+          <Section title={t('timelinePreview.previewInspector.groups.display')}>
+            <Field label={t('timelinePreview.previewInspector.fit')}>
+              <NomiSegmented
+                ariaLabel={t('timelinePreview.previewInspector.fit')}
+                density="compact"
+                fit="content"
+                className="gap-0.5 p-0.5"
+                itemClassName="px-2 py-0.5 text-micro"
+                value={framing.fit}
+                allowReselect={usesAutomaticFit(clip)}
+                options={[
+                  { value: 'contain', label: t('timelinePreview.contain') },
+                  { value: 'cover', label: t('timelinePreview.cover') },
+                ]}
+                onChange={(value) => setFraming(clip.id, { fit: value as 'contain' | 'cover' })}
+              />
+            </Field>
+            <Field label={t('timelinePreview.previewInspector.scale')}>
+              <TimelineSlider aria-label={t('timelinePreview.previewInspector.scale')} min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(scale) => setFraming(clip.id, { scale })} />
+              <span className="w-10 flex-none text-right tabular-nums">{Math.round(framing.scale * 100)}%</span>
+            </Field>
+            <Field label={t('timelinePreview.previewInspector.reset')}>
+              <WorkbenchButton className="h-6 px-2 text-micro" onClick={() => setFraming(clip.id, { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 })}>{t('timelinePreview.previewInspector.reset')}</WorkbenchButton>
+            </Field>
+          </Section>
+        ) : null}
         <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(clip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}</span></Field>{clip.type !== 'image' && (clip.offsetStartFrame > 0 || clip.offsetEndFrame > 0) ? <Field label={t('timelinePreview.previewInspector.sourceWindow')}><span className="tabular-nums text-micro" data-inspector-source-window="true">{timelineTimecodePrecise(clip.offsetStartFrame, fps)} – {timelineTimecodePrecise(clip.frameCount - clip.offsetEndFrame, fps)}</span></Field> : null}</Section>
         {clip.type !== 'image' ? (
           <Section title={t('timelinePreview.previewInspector.groups.audio')}>
@@ -263,7 +266,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
             </Field>
           </Section>
         ) : null}
-        <Section title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip} timeline={timeline} /></Section>
+        {clip.type !== 'audio' ? <Section title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip} timeline={timeline} /></Section> : null}
       </> : null}
     </div>
   </aside>

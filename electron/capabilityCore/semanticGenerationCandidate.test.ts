@@ -6,6 +6,7 @@ import {
   admitShotIdentity,
   declaredModeForModel,
   isLongFormGenerationRequest,
+  pinAssetReference,
   requestedVideoDurationSeconds,
   semanticCandidateFromParams,
   shotTaskKind,
@@ -42,6 +43,22 @@ function parse(value: unknown): PlanCandidate {
 }
 
 describe("semantic generation candidate", () => {
+  it.each([
+    "Scene 1\nHours later, the storm clears.",
+    "镜头 1\n分屏展示城市",
+    "  SHOT 12  \r\nMinutes later, the sky brightens.",
+    "场景 2\n秒针开始转动",
+  ])("keeps standalone scene and shot numbers out of duration parsing: %s", (scriptText) => {
+    expect(requestedVideoDurationSeconds({ scriptText })).toBeUndefined();
+    expect(isLongFormGenerationRequest({ taskKind: "text_to_video", prompt: scriptText })).toBe(false);
+    expect(requestedVideoDurationSeconds({ scriptText: scriptText + "\nMake a 5\nminute video" })).toBe(300);
+  });
+
+  it("keeps ordinary wrapped units in a prompt", () => {
+    expect(requestedVideoDurationSeconds({ prompt: "Make a 5\nminute video" })).toBe(300);
+    expect(requestedVideoDurationSeconds({ prompt: "制作一个 5\n分钟视频" })).toBe(300);
+  });
+
   it("recognizes minute-scale video goals without confusing a five-second clip parameter", () => {
     expect(requestedVideoDurationSeconds({ prompt: "帮我做一个5分钟品牌视频", parameters: { duration: 5 } })).toBe(300);
     expect(isLongFormGenerationRequest({ prompt: "帮我做一个5分钟品牌视频", parameters: { duration: 5 } })).toBe(true);
@@ -299,5 +316,28 @@ describe("semantic generation candidate", () => {
       params: { prompt: "生成一张图", providerId: "fixture", modelId: "not-in-catalog" },
       candidateFrom: parse, registry,
     })).toThrow(/not-in-catalog is not in the model catalog/);
+  });
+
+  describe("canvas version/result ID hints in pinAssetReference", () => {
+    it.each([
+      "asset-gen-v2-image-abc-asset-1234",
+      "staging-shot-node-1-1700000000",
+      "video-trim-1700000000",
+      "panorama-asset-1700000000",
+    ])("gives an actionable canvas-version hint when %s has no library asset", (canvasId) => {
+      expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/版本\/结果 id/);
+      expect(() => pinAssetReference({ assetId: canvasId }, () => undefined)).toThrow(/look_at_media/);
+    });
+
+    it("keeps the shot/node hint for bare canvas node ids and the plain hint for nonexistent ids", () => {
+      expect(() => pinAssetReference({ assetId: "gen-v2-image-abc" }, () => undefined)).toThrow(/镜头\/节点 id/);
+      expect(() => pinAssetReference({ assetId: "asset-does-not-exist" }, () => undefined)).toThrow(/不在这个项目的素材库里/);
+    });
+
+    it("pins when the canvas id resolves directly to a library identity", () => {
+      const identity = { contentHash: "e".repeat(64), version: 1, kind: "image" as const };
+      expect(pinAssetReference({ assetId: "asset-gen-v2-image-abc-asset-1234" }, (id) => (id === "asset-gen-v2-image-abc-asset-1234" ? identity : undefined)))
+        .toEqual({ assetId: "asset-gen-v2-image-abc-asset-1234", ...identity });
+    });
   });
 });

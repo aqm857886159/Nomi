@@ -3,10 +3,44 @@ import { modelKindForTaskKind } from '../capabilityModeManifest'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
 import { planAnchorSchema, planShotSchema } from './storyboardPlanSchema'
-import { foldRatioIntoSlot } from './storyboardShotScope'
+import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
 import { mergeNamedParameters } from '../generationParameterPatch'
 import { StoryboardSubjectNotFoundError, storyboardSubjectAt } from './storyboardSubjectIdentity'
 import { paramSeconds } from '../videoCapabilities/paramValue'
+
+/** 编辑前后都读编辑器实际写入的行。引用只计数，原图链接和完整提示词不进回执。 */
+function storyboardRow(plan: StoryboardPlan, shotId: string) {
+  const found = storyboardSubjectAt(plan, shotId)
+  if (found.kind === 'missing') return found
+  const row = found.kind === 'anchor' ? found.anchor : found.shot
+  const title = found.kind === 'anchor' ? found.anchor.name : found.shot.prompt
+  const saved = {
+    shotId, role: found.kind, title: title.replace(/\s+/g, ' ').trim().slice(0, 36),
+    providerId: row.modelVendor, modelId: row.modelKey, modeId: row.modeId, parameters: row.params ?? {},
+    references: Object.values(row.referenceBindings ?? {}).reduce((total, slot) => total + slot.length, 0),
+    ...(found.kind === 'shot' ? {
+      index: found.shot.index, aspect: effectiveShotAspect(plan, found.shot), anchors: found.shot.anchorIds.length,
+      ...(found.shot.shotKind !== 'image' && found.shot.durationSec > 0 ? { durationSec: found.shot.durationSec } : {}),
+    } : {}),
+  }
+  return { ...found, saved }
+}
+
+export function storyboardRows(plan: StoryboardPlan, ids: readonly string[]) {
+  return [...new Set(ids)].flatMap(id => {
+    const entry = storyboardRow(plan, id)
+    return entry.kind === 'missing' ? [] : [entry]
+  })
+}
+export type SavedStoryboardRows = ReturnType<typeof storyboardRows>[number]['saved'][]
+
+export function storyboardPatchBasis(plan: StoryboardPlan, shotId: string) {
+  const row = storyboardRow(plan, shotId)
+  if (row.kind === 'missing') return row
+  return { ...row.saved, kind: row.kind, prompt: row.kind === 'anchor' ? row.anchor.description : row.shot.prompt }
+}
+export type StoryboardPatchBasis = ReturnType<typeof storyboardPatchBasis>
+export type StoryboardPatchRead = { status: 'inspected'; updatedAt: number; rows: StoryboardPatchBasis[] }
 
 /**
  * 一个 Agent 草稿镜头 ↔ 原编辑器契约（`StoryboardPlan`）之间的**纯适配层**。
@@ -67,6 +101,7 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, pat
   const authored=patch.storyboard as StoryboardAuthorFields | undefined
   const duration = paramSeconds(patch.parameters as Record<string, unknown> | undefined)
   const merged = {...subject,...authored,
+    ...('description' in subject && patch.title !== undefined ? { name: patch.title } : {}),
     ...(!('description' in subject) && patch.prompt !== undefined && patch.prompt !== subject.prompt
       && authored?.promptSegments === undefined ? {promptSegments:undefined} : {}),
     // Match creation: an explicit author duration overrides the candidate parameter.

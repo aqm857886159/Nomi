@@ -583,8 +583,8 @@ body.mp-lock { overflow: hidden; }
 <p>五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：</p>
 <ol>
 <li><strong>script 剧本审阅</strong> —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。<strong>不碰画布、不花额度。</strong></li>
-<li><strong>storyboard 拆镜头</strong> —— 基于已确认脚本，用 <code>draft_shots</code> 一次产出整份分镜方案，交给用户审阅。</li>
-<li><strong>build 落画布</strong> —— 用户确认方案后，用 <code>draft_shots</code> 把镜头排成节点、<code>arrange_canvas</code> 把产品/风格锚连成参考边。</li>
+<li><strong>storyboard 拆镜头</strong>　从已确认的脚本提取产品和风格，用 <code>add_anchors</code> 保存需要复用的参考卡。用 <code>add_shots</code> 写入镜头，引用返回的真实卡号，交给用户审阅。</li>
+<li><strong>build 落画布</strong>　用户确认后沿用原镜头。用 <code>update_shots</code> 改指定字段，额外连线交给 <code>arrange_canvas</code>。</li>
 <li><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。</li>
 <li><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。</li>
 </ol>

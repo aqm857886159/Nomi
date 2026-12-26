@@ -7,11 +7,16 @@ import {
   timelineEditPlanModelSchema,
   timelineEditPlanSchema,
   projectTimelineReadResult,
+  readTimelineArgs,
   timelineReadResultSchema,
   timelineReadInputForAlias,
   timelineReadPiInputSchemaForAlias,
 } from "./timelineRead";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
+import { executeTimelineReadTarget } from "../../../src/workbench/timeline/agent/timelineCapabilityTarget";
+import { loadTimeline } from "../../../src/workbench/timeline/kernel/timelineSavedForm";
+import { useWorkbenchStore } from "../../../src/workbench/workbenchStore";
+import { readVerbs } from "./verbs/readVerbs";
 
 describe("timeline.read capability contract", () => {
   it("owns the four strict Pi projections", () => {
@@ -28,6 +33,22 @@ describe("timeline.read capability contract", () => {
       "propose_edit_plan",
     ]);
     expect(timelineReadInputForAlias("read_timeline", {})).toEqual({ operation: "read_timeline" });
+    expect(timelineReadInputForAlias("read_timeline", { offset: 0 })).toEqual({ operation: "read_timeline", offset: 0 });
+    expect(timelineReadInputForAlias("read_timeline", { offset: 42 })).toEqual({ operation: "read_timeline", offset: 42 });
+    expect(() => timelineReadInputForAlias("read_timeline", { offset: -1 })).toThrow();
+    expect(() => timelineReadInputForAlias("read_timeline", { offset: 1.5 })).toThrow();
+    expect(() => timelineReadInputForAlias("preview_timeline", { offset: 0 })).toThrow();
+    expect(readTimelineArgs.safeParse({ offset: 10 }).success).toBe(true);
+    expect(readTimelineArgs.safeParse({ offset: Number.MAX_SAFE_INTEGER + 1 }).success).toBe(false);
+    expect(readTimelineArgs.safeParse({ startFrame: 0, endFrame: 24 }).success).toBe(true);
+    expect(readTimelineArgs.safeParse({ startFrame: 0, endFrame: 24, offset: 10 }).success).toBe(false);
+    for (const half of [{ offset: 10, startFrame: 0 }, { offset: 10, endFrame: 24 }]) {
+      const parsed = readTimelineArgs.safeParse(half);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues.some((issue) => issue.message === "offset applies to whole-timeline reads; omit startFrame and endFrame")).toBe(true);
+      }
+    }
     expect(
       timelineReadInputForAlias("inspect_timeline_range", { startFrame: 12, endFrame: 24 }),
     ).toEqual({ operation: "inspect_timeline_range", startFrame: 12, endFrame: 24 });
@@ -133,8 +154,16 @@ describe("timeline.read capability contract", () => {
         sourceAvailable: true,
       }],
       sounds: [],
-      textClips: [],
+      textClips: [{
+        id: "caption-1",
+        text: "Hello",
+        style: "caption" as const,
+        startFrame: 0,
+        endFrame: 24,
+      }],
       transitions: [],
+      remainingCount: 12,
+      nextOffset: 2,
     };
     expect(projectTimelineReadResult(result, "read_timeline")).toEqual(result);
     expect(timelineReadResultSchema.safeParse({ ...result, path: "/private/project" }).success).toBe(false);
@@ -151,5 +180,92 @@ describe("timeline.read capability contract", () => {
       sounds: [],
       textClips: [],
     }, "read_timeline")).toThrow("timeline operation mismatch");
+  });
+
+  it("changes revision and duplicates or skips shots when inserting or deleting before offset", () => {
+    const readVerb = readVerbs().find((verb) => verb.name === "read_timeline");
+    expect(readVerb?.describe.params).toContain("Continue with offset=nextOffset, no range. If revision changes, discard pages and restart.");
+
+    const makeShot = (id: string, index: number) => ({
+      id,
+      type: "video" as const,
+      sourceNodeId: `node-${id}`,
+      label: `镜头 ${id} · 长标题场景描述`,
+      startFrame: index * 30,
+      endFrame: (index + 1) * 30,
+      frameCount: 30,
+      offsetStartFrame: 0,
+      offsetEndFrame: 0,
+      url: `nomi://project/project-a/assets/${id}.mp4`,
+    });
+    const shots = Array.from({ length: 500 }, (_, index) =>
+      makeShot(`clip-${String(index).padStart(4, "0")}`, index),
+    );
+    const readPage = (offset?: number) => {
+      const parsed = timelineReadResultSchema.parse(
+        executeTimelineReadTarget({ operation: "read_timeline", ...(offset !== undefined ? { offset } : {}) }),
+      );
+      if (parsed.operation !== "read_timeline") throw new Error("expected read_timeline result");
+      return parsed;
+    };
+
+    const previousTimeline = useWorkbenchStore.getState().timeline;
+    try {
+      useWorkbenchStore.setState({
+        timeline: loadTimeline({
+          tracks: [{ id: "videoTrack", type: "video", clips: shots }],
+          textClips: [],
+        }).timeline,
+      });
+
+      const page0 = readPage();
+      expect(page0.nextOffset).toBeGreaterThan(0);
+      const nextOffset = page0.nextOffset!;
+      const lastPage0Id = page0.pictures.at(-1)!.id;
+      const expectedNextId = shots[nextOffset]!.id;
+      const expectedSkippedToId = shots[nextOffset + 1]!.id;
+
+      // Baseline: same revision continues cleanly with no duplicate or skip.
+      const unchangedPage1 = readPage(nextOffset);
+      expect(unchangedPage1.revision).toBe(page0.revision);
+      expect(unchangedPage1.pictures[0]!.id).toBe(expectedNextId);
+
+      // Insert before offset: revision changes and offset re-reads the last item of page 0.
+      const insertedShots = [
+        makeShot("clip-inserted", 0),
+        ...shots.map((clip, index) => ({
+          ...clip,
+          startFrame: (index + 1) * 30,
+          endFrame: (index + 2) * 30,
+        })),
+      ];
+      useWorkbenchStore.setState({
+        timeline: loadTimeline({
+          tracks: [{ id: "videoTrack", type: "video", clips: insertedShots }],
+          textClips: [],
+        }).timeline,
+      });
+      const afterInsert = readPage(nextOffset);
+      expect(afterInsert.revision).not.toBe(page0.revision);
+      expect(afterInsert.pictures[0]!.id).toBe(lastPage0Id);
+
+      // Delete before offset: revision changes and offset skips the next item after page 0.
+      const deletedShots = shots.slice(1).map((clip, index) => ({
+        ...clip,
+        startFrame: index * 30,
+        endFrame: (index + 1) * 30,
+      }));
+      useWorkbenchStore.setState({
+        timeline: loadTimeline({
+          tracks: [{ id: "videoTrack", type: "video", clips: deletedShots }],
+          textClips: [],
+        }).timeline,
+      });
+      const afterDelete = readPage(nextOffset);
+      expect(afterDelete.revision).not.toBe(page0.revision);
+      expect(afterDelete.pictures[0]!.id).toBe(expectedSkippedToId);
+    } finally {
+      useWorkbenchStore.setState({ timeline: previousTimeline });
+    }
   });
 });

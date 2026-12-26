@@ -144,7 +144,7 @@ test('the paid smoke also exercises the reported canvas task without approving m
   expect(source).toContain('INTERVENTION_CONFIRM')
   expect(source).toContain('No media generation or unrelated tool may be requested')
   expect(source).toContain('nodes: 2, edges: 1')
-  // 付费那条路不在白名单里：真模型碰 `draft_shots` / `generate` 这一幕就红。
+  // 付费那条路不在白名单里：真模型碰 `add_shots` / `generate` 这一幕就红。
   expect(source).toContain("const allowedTools = ['read_script', 'write_script', 'look_at_canvas', 'make_artifact', 'arrange_canvas']")
   expect(source).toContain("receipt.getByRole('button', { name: '撤销', exact: true })")
   // 2026-10-12 两档：「请求批准」下能撤销的文稿写入直接做（原来靠已删的「每步问」弹卡再批准）。
@@ -170,7 +170,7 @@ test('the real acceptance assertions reject a generating node kind', async () =>
 })
 
 test('the real acceptance assertions reject a paid verb standing in for the link', async () => {
-  await expect(canvasEvidence({ linkVerb: 'draft_shots' })).rejects.toThrow()
+  await expect(canvasEvidence({ linkVerb: 'add_shots' })).rejects.toThrow()
 })
 
 test.each([

@@ -517,6 +517,16 @@ test('选择规则：改动的测试自己、同名测试、按引号提到它�
   assert.ok(MAX_RELATED_FILES >= 10)
 })
 
+test('参数键矩阵三个供应商组都由原命令和共用量具的相关单测收集', () => {
+  const prefix = 'electron/parity/paramsKeysByMode'
+  assert.ok(pkg.scripts['test:parity-matrix'].split(/\s+/).includes(prefix), '完整命令不能只点一个文件')
+  const selection = relatedTests(['tests/parity/paramsKeysByMode.testkit.ts'], { root: repoRoot })
+  for (const group of ['', '.apimart', '.runway-kie']) {
+    const file = `${prefix}${group}.matrix.test.ts`
+    assert.ok(selection.vitest.includes(file), `改共用量具必须选中 ${file}`)
+  }
+})
+
 test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
   const selection = relatedTests(['scripts/pre-push-contracts.mjs'], { root: repoRoot })
   assert.ok(!selection.node.includes('scripts/pre-push-contracts.node-test.mjs'))
@@ -524,7 +534,6 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
 
   const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
   for (const matrixFile of [
-    'electron/parity/paramsKeysByMode.matrix.test.ts',
     'electron/parity/officialWire.matrix.test.ts',
     'electron/parity/paramValueType.parity.test.ts',
     'electron/parity/draftNodeSendParity.test.ts',
@@ -617,10 +626,16 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
   assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
-  assert.ok(selectGates(['src/ui/A.tsx']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(selectGates(['scripts/foo.mjs']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(!selectGates(['docs/engineering/x.md']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(selectGates(null).includes(RELATED_TESTS_GATE.name))
+  for (const platform of ['darwin', 'linux']) {
+    assert.ok(selectGates(['src/ui/A.tsx'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(selectGates(['scripts/foo.mjs'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(!selectGates(['docs/engineering/x.md'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(selectGates(null, platform).includes(RELATED_TESTS_GATE.name))
+  }
+  // Windows 只少相关单测这一项，类型、lint、合同一项不少
+  for (const files of [['src/ui/A.tsx'], ['scripts/foo.mjs'], null]) {
+    assert.deepEqual(selectGates(files, 'win32'), selectGates(files, 'linux').filter((name) => name !== RELATED_TESTS_GATE.name))
+  }
   const entry = read('scripts/pre-push-contracts.mjs')
   assert.match(entry, /runRelatedGate\(files, selected\)/, '入口没接相关单测')
   assert.match(entry, /select\(files, \{ root: repoRoot, exclude \}\)[\s\S]{0,80}run\(selection, runNode\)/, '相关单测这道门要先挑再跑')

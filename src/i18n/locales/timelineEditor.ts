@@ -36,9 +36,15 @@ export const zhTimelineEditor = {
   empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
   snapToggle: '吸附',
   context: {
-    split: '在播放头处分割', duplicate: '创建副本', delete: '删除', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
+    split: '在播放头处分割', copy: '复制', cut: '剪切', paste: '粘贴', duplicate: '创建副本', delete: '删除', deleteKeepGap: '删除，留空当', trimLeft: '向左裁剪', trimRight: '向右裁剪', trimNeedsPlayhead: '先把播放头放到这一段里', closeGap: '合上空当', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
   },
-  shortcuts: { title: '快捷键', toggleSnap: '切换吸附', toggleAssistant: '收起 / 展开 Nomi', zoom: '缩小 / 放大 / 看全片', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / ＋ / 0' },
+  shortcuts: { title: '快捷键', rows: {
+    play: '播放 / 暂停', step: '前后一帧', stepTen: '前后 10 帧', cut: '上 / 下一个剪切点', ends: '片头 / 片尾',
+    splitAtPlayhead: '在播放头处分割', split: '分割选中片段', selectMode: '选择工具', splitMode: '分割工具',
+    selectAll: '全选', selectSide: '选中播放头左 / 右侧', copy: '复制', cutClips: '剪切', paste: '粘贴', duplicate: '创建副本', delete: '删除', deleteKeepGap: '删除，留空当',
+    trimLeft: '向左裁剪', trimRight: '向右裁剪', nudge: '微移选中', snap: '切换吸附', zoom: '缩小 / 放大', fit: '看全片',
+    export: '导出', fullscreen: '全屏预览', undo: '撤销', redo: '重做', assistant: '收起 / 展开 Nomi', help: '快捷键面板',
+  } },
   ruler: '时间刻度',
   dragPlayhead: '拖动播放头',
   dragToTimeline: '加入时间轴（点击贴尾 · 拖拽自选位置）',
@@ -139,13 +145,11 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
       fade: '淡入淡出',
-      match_cut: '匹配剪辑',
-      whip_pan: '甩镜',
     },
     reasons: {
       missing_endpoint: '端点片段不存在',
@@ -156,12 +160,14 @@ export const zhTimelineEditor = {
       not_contiguous: '两个片段之间有空隙',
       invalid_duration: '时长必须短于两端片段',
       duplicate_connection: '片段已有同方向转场',
-      unsupported_type: '预览与导出暂不支持，将保持硬切',
     },
   },
   track: {
     mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音',
     placeAt: '放到 {{timecode}}',
+    copyAt: '复制到 {{timecode}}',
+    withCaptions_one: '带 {{count}} 条字幕',
+    withCaptions_other: '带 {{count}} 条字幕',
     // rail*Label = 轨道头图标的名字（悬停和读屏用，屏上不写字）；
     // *Label = 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
     railImageLabel: '图片',
@@ -228,9 +234,15 @@ export const enTimelineEditor = {
   empty: { title: 'No finished shots yet', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
   snapToggle: 'Snapping',
   context: {
-    split: 'Split at playhead', duplicate: 'Duplicate', delete: 'Delete', rippleDelete: 'Ripple delete', deleteLeft: 'Delete left of playhead', deleteRight: 'Delete right of playhead', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
+    split: 'Split at playhead', copy: 'Copy', cut: 'Cut', paste: 'Paste', duplicate: 'Duplicate', delete: 'Delete', deleteKeepGap: 'Delete, leave gap', trimLeft: 'Trim left', trimRight: 'Trim right', trimNeedsPlayhead: 'Move the playhead inside this clip first', closeGap: 'Close gap', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
   },
-  shortcuts: { title: 'Keyboard shortcuts', toggleSnap: 'Toggle snapping', toggleAssistant: 'Collapse / expand Nomi', zoom: 'Zoom out / in / fit', splitKey: 'S', duplicateKey: '⌘D', deleteKey: '⌫', rippleKey: '⇧⌫', leftKey: 'Q', rightKey: 'W', undoKey: '⌘Z', redoKey: '⇧⌘Z', snapKey: 'N', assistantKey: '⌘\\', zoomKey: '− / + / 0' },
+  shortcuts: { title: 'Keyboard shortcuts', rows: {
+    play: 'Play / pause', step: 'One frame', stepTen: '10 frames', cut: 'Previous / next cut', ends: 'Start / end',
+    splitAtPlayhead: 'Split at playhead', split: 'Split selected clip', selectMode: 'Select tool', splitMode: 'Split tool',
+    selectAll: 'Select all', selectSide: 'Select left / right of playhead', copy: 'Copy', cutClips: 'Cut', paste: 'Paste', duplicate: 'Duplicate', delete: 'Delete', deleteKeepGap: 'Delete, leave gap',
+    trimLeft: 'Trim left', trimRight: 'Trim right', nudge: 'Nudge selection', snap: 'Toggle snapping', zoom: 'Zoom out / in', fit: 'Fit timeline',
+    export: 'Export', fullscreen: 'Fullscreen preview', undo: 'Undo', redo: 'Redo', assistant: 'Collapse / expand Nomi', help: 'This panel',
+  } },
   ruler: 'Time ruler',
   dragPlayhead: 'Drag playhead',
   dragToTimeline: 'Add to timeline (click appends · drag to place)',
@@ -330,13 +342,11 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',
       fade: 'Fade',
-      match_cut: 'Match cut',
-      whip_pan: 'Whip pan',
     },
     reasons: {
       missing_endpoint: 'A transition endpoint is missing',
@@ -347,12 +357,14 @@ export const enTimelineEditor = {
       not_contiguous: 'There is a gap between the clips',
       invalid_duration: 'Duration must be shorter than both clips',
       duplicate_connection: 'The clip already has a transition in this direction',
-      unsupported_type: 'Preview and export do not support this effect; it remains a hard cut',
     },
   },
   track: {
     mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track',
     placeAt: 'Place at {{timecode}}',
+    copyAt: 'Copy to {{timecode}}',
+    withCaptions_one: 'with {{count}} caption',
+    withCaptions_other: 'with {{count}} captions',
     // rail*Label: names of the track-head icons (tooltip and screen readers only, never drawn).
     // *Label (no rail prefix): descriptive names used inside sentences (e.g. wrongType), kept readable.
     railImageLabel: 'Images',

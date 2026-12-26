@@ -9,6 +9,7 @@
 // 修后：这类记录只归制作投影管，重开之后两镜都还是「生成中」；↑ 与「生成全部」本来就由制作 Run 判归属（#875），一直关着。
 //
 // 只有远端供应商是 loopback 夹具（零额度，视频任务默认压在 processing）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -177,10 +178,10 @@ try {
   const planner = walk.fixture.expectText({
     label: 'the agent drafts two video shots',
     match: (body) => flattenRequestText(body).includes('S_INFLIGHT_ASK'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [
-        { title: '渔港', prompt: '清晨的渔港，几只小船轻轻晃', taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` },
-        { title: '码头猫', prompt: '码头上一只橘猫在晒太阳', taskKind: 'text_to_video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}` },
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'video', model: `${VIDEO_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [
+        { title: '渔港', prompt: '清晨的渔港，几只小船轻轻晃' },
+        { title: '码头猫', prompt: '码头上一只橘猫在晒太阳' },
       ],
     } },
   })
@@ -190,7 +191,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result || flattenRequestText(body).includes('S_INFLIGHT_GO')) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'text', text: 'S_INFLIGHT_HOLD_DONE：两镜都建好了。' },

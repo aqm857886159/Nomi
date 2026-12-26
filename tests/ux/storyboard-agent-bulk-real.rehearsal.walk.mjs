@@ -7,12 +7,12 @@ let design
 let shotIds
 walk.fixture.respond({
   label: 'storyboard bulk edit rehearsal',
-  match: body => Boolean(design) && toolNames(body).includes('draft_shots'),
+  match: body => Boolean(design) && toolNames(body).includes('update_shots'),
   reply: body => {
     const shotId = shotIds.find(id => !hasToolResult(body, `storyboard-bulk-edit-${id}`))
-    return shotId ? { type: 'tool', id: `storyboard-bulk-edit-${shotId}`, name: 'draft_shots', args: {
+    return shotId ? { type: 'tool', id: `storyboard-bulk-edit-${shotId}`, name: 'update_shots', args: {
       operationId: design.id,
-      shots: [{ shotId, taskKind: 'text_to_video', model: 'doubao-seedance-2.0@apimart', aspectRatio: '9:16' }],
+      items: [{ shotId, media: 'video', model: 'doubao-seedance-2.0@apimart', aspectRatio: '9:16' }],
     } } : { type: 'text', text: '已修改选中的镜头，未请求生成。' }
   },
 })

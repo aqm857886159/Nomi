@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelineClip } from './timelineTypes'
 import {
+  clampClipGainDb,
   clipAudioGainAtFrame,
   gainFromDecibels,
   isDefaultClipAudio,
   resolveClipAudio,
+  resolveClipsMaxGainDb,
   resolvePreviewMediaVolume,
 } from './clipAudio'
 
@@ -64,5 +66,16 @@ describe('clip audio semantics', () => {
     expect(resolvePreviewMediaVolume(subject, 20, 2, false)).toBeCloseTo(gainFromDecibels(-6), 6)
     expect(resolvePreviewMediaVolume(subject, 20, 0.8, true)).toBe(0)
     expect(resolvePreviewMediaVolume(clip({ muted: true }), 20, 0.8, false)).toBe(0)
+  })
+
+  it('clamps clip gain dB and picks the loudest clip across a group', () => {
+    expect(clampClipGainDb(-100)).toBe(-60)
+    expect(clampClipGainDb(12)).toBe(0)
+    expect(clampClipGainDb(-9.5)).toBe(-9.5)
+    expect(clampClipGainDb(Number.NaN)).toBe(0)
+    expect(resolveClipsMaxGainDb([])).toBe(0)
+    expect(resolveClipsMaxGainDb([clip({ gainDb: -12 }), clip({ gainDb: -6 }), clip({ gainDb: -24 })])).toBe(-6)
+    expect(resolveClipsMaxGainDb([clip({ gainDb: -12 }), clip()])).toBe(0)
+    expect(resolveClipsMaxGainDb([clip({ gainDb: -100 }), clip({ gainDb: -80 })])).toBe(-60)
   })
 })

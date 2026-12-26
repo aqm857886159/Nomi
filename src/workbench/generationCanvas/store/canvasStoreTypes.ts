@@ -20,6 +20,7 @@ import type { CanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 import type { WorkbenchAiMessage } from '../../ai/workbenchAiTypes'
 import type { EdgeCapabilityResult } from '../agent/referenceEdgeCapability'
 import type { CanvasMutationOptions } from './canvasGuards'
+import type { UnreadCanvasContent } from './canvasSavedForm'
 import type { HeldNodeOutcome } from './nodeRunOutcome'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import type { CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
@@ -205,6 +206,8 @@ export type GenerationCanvasState = {
   nodes: GenerationCanvasNode[]
   edges: GenerationCanvasEdge[]
   groups: NodeGroup[]
+  /** 项目文件里这一版认不出的画布内容：界面不显示，存盘时原样放回。只有载入项目会写它。 */
+  unreadCanvasContent: UnreadCanvasContent | null
   workflowTemplates: CanvasWorkflowTemplate[]
   selectedNodeIds: string[]
   pendingConnectionSourceId: string

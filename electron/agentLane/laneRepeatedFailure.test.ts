@@ -130,17 +130,17 @@ describe('lane repeated-failure tracker', () => {
   // 同参连错 2 次立即止损；每次改换字段允许渐进纠错最多 5 次；自身成功一次清零。
   it('allows up to 5 progressive distinct-arg attempts while blocking after 2 identical failing calls, and clears only on own success', () => {
     const tracker = createLaneRepeatedFailureTracker();
-    expect(singleCall(tracker, 'draft_shots', true, { code: 'tool_arguments_invalid', issues: [{ path: 'shots.0.bogus_a' }] }, { a: 1 })).toBe(1);
-    expect(singleCall(tracker, 'draft_shots', true, { code: 'tool_arguments_invalid', issues: [{ path: 'shots.0.bogus_b' }] }, { a: 2 })).toBe(2);
-    expect(tracker.block('draft_shots')).toBeNull();
-    expect(singleCall(tracker, 'draft_shots', true, { code: 'generation_input_invalid', issues: [{ path: 'parameters.resolution' }] }, { a: 3 })).toBe(3);
-    expect(tracker.block('draft_shots')).toBeNull();
-    expect(singleCall(tracker, 'draft_shots', true, { code: 'generation_input_invalid', issues: [{ path: 'parameters.duration' }] }, { a: 4 })).toBe(4);
-    expect(tracker.block('draft_shots')).toBeNull();
-    expect(singleCall(tracker, 'draft_shots', true, { code: 'generation_input_invalid', issues: [{ path: 'shots.0.kind' }] }, { a: 5 })).toBe(5);
-    expect(tracker.block('draft_shots')).not.toBeNull();
-    expect(singleCall(tracker, 'draft_shots', false)).toBe(0);
-    expect(tracker.block('draft_shots')).toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, { code: 'tool_arguments_invalid', issues: [{ path: 'shots.0.bogus_a' }] }, { a: 1 })).toBe(1);
+    expect(singleCall(tracker, 'add_shots', true, { code: 'tool_arguments_invalid', issues: [{ path: 'shots.0.bogus_b' }] }, { a: 2 })).toBe(2);
+    expect(tracker.block('add_shots')).toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, { code: 'generation_input_invalid', issues: [{ path: 'parameters.resolution' }] }, { a: 3 })).toBe(3);
+    expect(tracker.block('add_shots')).toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, { code: 'generation_input_invalid', issues: [{ path: 'parameters.duration' }] }, { a: 4 })).toBe(4);
+    expect(tracker.block('add_shots')).toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, { code: 'generation_input_invalid', issues: [{ path: 'shots.0.kind' }] }, { a: 5 })).toBe(5);
+    expect(tracker.block('add_shots')).not.toBeNull();
+    expect(singleCall(tracker, 'add_shots', false)).toBe(0);
+    expect(tracker.block('add_shots')).toBeNull();
   });
 
   // ── 2026-09-22 · 三条都来自 docs/evidence/2026-09-21-askback-real-model 的真实轨迹 ──
@@ -148,31 +148,31 @@ describe('lane repeated-failure tracker', () => {
   it('A6：同一个错的正文每次长得不一样（id / 镜头数 / 字段值），同参 2 次即拦、计数不归零', () => {
     const tracker = createLaneRepeatedFailureTracker();
     const wall = { code: 'generation_input_invalid', issues: [{ path: 'shots.0.prompt' }] };
-    expect(singleCall(tracker, 'draft_shots', true, wall, { shots: [{ prompt: '' }] })).toBe(1);
-    expect(singleCall(tracker, 'draft_shots', true, wall, { shots: [{ prompt: '' }] })).toBe(2);
-    expect(tracker.block('draft_shots'), '两次同参连败还不拦 = 死循环白烧请求').not.toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, wall, { shots: [{ prompt: '' }] })).toBe(1);
+    expect(singleCall(tracker, 'add_shots', true, wall, { shots: [{ prompt: '' }] })).toBe(2);
+    expect(tracker.block('add_shots'), '两次同参连败还不拦 = 死循环白烧请求').not.toBeNull();
   });
 
   it('A3：换个工具不该把上一个工具的连败冲掉（那 27 次就是在三个工具之间来回）', () => {
     const tracker = createLaneRepeatedFailureTracker();
     const wall = { code: 'generation_input_invalid' };
-    singleCall(tracker, 'draft_shots', true, wall, { same: true });
+    singleCall(tracker, 'add_shots', true, wall, { same: true });
     singleCall(tracker, 'generate', true, { code: 'generation_approval_unavailable' });
-    expect(singleCall(tracker, 'draft_shots', true, wall, { same: true })).toBe(2);
-    expect(tracker.block('draft_shots')).not.toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, wall, { same: true })).toBe(2);
+    expect(tracker.block('add_shots')).not.toBeNull();
   });
 
   it('A3 seq 30：一次无关的读成功，不证明那条连败结束了', () => {
     const tracker = createLaneRepeatedFailureTracker();
     const wall = { code: 'generation_input_invalid' };
-    singleCall(tracker, 'draft_shots', true, wall, { same: true });
+    singleCall(tracker, 'add_shots', true, wall, { same: true });
     singleCall(tracker, 'list_models', false);
-    expect(singleCall(tracker, 'draft_shots', true, wall, { same: true }),
-      'list_models 成功把 draft_shots 的连撞抹平了——真机上它正是这么逃掉熔断的').toBe(2);
-    expect(tracker.block('draft_shots')).not.toBeNull();
-    // 阳性对照：draft_shots **自己**成功了，它自己的连败才归零。
-    singleCall(tracker, 'draft_shots', false);
-    expect(tracker.block('draft_shots')).toBeNull();
+    expect(singleCall(tracker, 'add_shots', true, wall, { same: true }),
+      'list_models 成功把 add_shots 的连撞抹平了——真机上它正是这么逃掉熔断的').toBe(2);
+    expect(tracker.block('add_shots')).not.toBeNull();
+    // 阳性对照：add_shots **自己**成功了，它自己的连败才归零。
+    singleCall(tracker, 'add_shots', false);
+    expect(tracker.block('add_shots')).toBeNull();
   });
 
   // 2026-09-17：用户照着 Agent 的建议去点开文稿页也救不回来——熔断只认工具结果。现在用户再说一句话就解除。
@@ -192,9 +192,9 @@ describe('lane repeated-failure tracker', () => {
   it('撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
     const tracker = createLaneRepeatedFailureTracker();
     for (let index = 0; index < LANE_IDENTICAL_FAILURE_BLOCK; index += 1) {
-      singleCall(tracker, 'draft_shots', true, ['9:16', '16:9', '1:1'], { same: true });
+      singleCall(tracker, 'add_shots', true, ['9:16', '16:9', '1:1'], { same: true });
     }
-    const blocked = tracker.block('draft_shots');
+    const blocked = tracker.block('add_shots');
     expect(blocked?.reason).toMatch(/ask_user/);
     expect(blocked?.reason).toMatch(/9:16, 16:9, 1:1/);
   });
@@ -212,10 +212,10 @@ describe('lane repeated-failure tracker', () => {
   it('exhausted() 只在真的撞满之后才说话——没撞满时那张卡不该盖「试了 N 次」', () => {
     const tracker = createLaneRepeatedFailureTracker();
     expect(tracker.exhausted()).toBeUndefined();
-    singleCall(tracker, 'draft_shots', true, ['9:16', '16:9'], { step: 1 });
-    singleCall(tracker, 'draft_shots', true, ['9:16', '16:9'], { step: 2 });
+    singleCall(tracker, 'add_shots', true, ['9:16', '16:9'], { step: 1 });
+    singleCall(tracker, 'add_shots', true, ['9:16', '16:9'], { step: 2 });
     expect(tracker.exhausted(), '渐进纠错才两次就盖上「试了 N 次」是提前掐断').toBeUndefined();
-    singleCall(tracker, 'draft_shots', true, ['9:16', '16:9'], { step: 2 });
+    singleCall(tracker, 'add_shots', true, ['9:16', '16:9'], { step: 2 });
     expect(tracker.exhausted()).toEqual({ attempts: 3, allowed: ['9:16', '16:9'] });
     // 用户又说了一句话 = 回合边界：这一条和 block() 用的是同一个归零点，不许各归各的。
     tracker.reset();
@@ -224,23 +224,23 @@ describe('lane repeated-failure tracker', () => {
 
   it('exhausted() keeps blocked tool A attribution when unblocked tool B fails next, and falls back when newer blocked tool C succeeds', () => {
     const tracker = createLaneRepeatedFailureTracker();
-    singleCall(tracker, 'draft_shots', true, ['9:16', '16:9'], { same: true });
-    singleCall(tracker, 'draft_shots', true, ['9:16', '16:9'], { same: true });
+    singleCall(tracker, 'add_shots', true, ['9:16', '16:9'], { same: true });
+    singleCall(tracker, 'add_shots', true, ['9:16', '16:9'], { same: true });
     expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
 
-    // An unrelated single failure on another tool must not erase draft_shots's exhausted attribution.
+    // An unrelated single failure on another tool must not erase add_shots's exhausted attribution.
     singleCall(tracker, 'generate', true, WALL_FAILURE, { once: true });
     expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
 
-    // If a second tool also trips and later succeeds, attribution returns to draft_shots.
+    // If a second tool also trips and later succeeds, attribution returns to add_shots.
     singleCall(tracker, 'read_script', true, ['part-1'], { part: 1 });
     singleCall(tracker, 'read_script', true, ['part-1'], { part: 1 });
     expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['part-1'] });
     singleCall(tracker, 'read_script', false);
     expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
 
-    // Once draft_shots itself succeeds, exhausted() clears.
-    singleCall(tracker, 'draft_shots', false);
+    // Once add_shots itself succeeds, exhausted() clears.
+    singleCall(tracker, 'add_shots', false);
     expect(tracker.exhausted()).toBeUndefined();
   });
 });

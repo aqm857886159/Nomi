@@ -1,6 +1,6 @@
 import { taskDomainSchema } from '../taskReference';
 // 模型看到的那一面 = 宿主契约 schema 的**投影**。20 个动词里有 11 个的模型面在这里从宿主那一份派生
-// 出来，而不是在动词声明里再手写一遍（`draft_shots` 是第 12 个，但它有损，住在
+// 出来，而不是在动词声明里再手写一遍（`add_shots, add_anchors or update_shots` 是第 12 个，但它有损，住在
 // `draftShotsProjection.ts`）。剩下 8 个投不了，原因在文件末尾「投影覆盖不到什么」里逐类写明。
 //
 // ── 它在解决哪个真实摩擦（一句大白话）──
@@ -40,7 +40,7 @@ import { taskDomainSchema } from '../taskReference';
 //   · **双域**（`check_job` / `cancel_job` 的生成域）：同一个模型面字段要落到另一份 schema 的另一个名字上。
 //     投影只会藏字段和覆写描述，**故意**没有「改名」这个动作 → `verbDualDomain.ts` 留一份带领域理由的
 //     声明映射。（这两个动词的模型面本身仍是投影——投在**导出域**上，那一半零 rename。）
-//   · **结构有损**（`draft_shots`）：嵌套层级变了、嵌套被拍平、参考素材的身份由宿主补
+//   · **结构有损**（`add_shots, add_anchors or update_shots`）：嵌套层级变了、嵌套被拍平、参考素材的身份由宿主补
 //     → `draftShotsProjection.ts` 的显式变换，每个模型字段都解构、剩下的落进 `Record<string, never>`。
 //   · **模型面是构造出来的**（6 个）：`write_script` 的 `where`→`operation` 是**值**重映射；
 //     `read_timeline` / `look_at_media` 按「给了哪些参数」派生走宿主的哪一支；
@@ -215,7 +215,7 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 const generateHostSchema = generationPlanInputSchema.options[4];
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("The operationId returned by draft_shots."),
+  operationId: generateHostSchema.shape.operationId.describe("The operationId returned by add_shots, add_anchors or update_shots."),
   shotIds: generateHostSchema.shape.shotIds.describe("Shots for the card. Omit: only shots still undecided on the latest card (first card: all not yet generated). Name shots to retry or add others."),
 });
 

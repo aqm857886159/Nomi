@@ -40,21 +40,36 @@ function retryKey(receipt: ToolReceipt): string {
  */
 function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowItem {
   const failures = receipts.filter((receipt) => receipt.status === 'output-error')
+  const denials = receipts.filter((receipt) => receipt.status === 'output-denied' && !receipt.answered)
   const allFailed = failures.length === receipts.length
-  const status: V4ToolStatus = allFailed ? 'output-error' : receipts[receipts.length - 1]!.status
+  const allDenied = denials.length === receipts.length
+  const last = receipts[receipts.length - 1]!
+  const normalizedLastStatus: V4ToolStatus = last.status === 'output-denied' && last.answered ? 'output-available' : last.status
+  const status: V4ToolStatus = allFailed
+    ? 'output-error'
+    : allDenied
+      ? 'output-denied'
+      : normalizedLastStatus
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
   const reason = failures[0]?.summary
+  const trailing = allFailed
+    ? t('agentPanelV4.toolGroupAllFailed')
+    : allDenied
+      ? t('agentPanelV4.toolGroupAllDenied')
+      : failures.length && denials.length
+        ? `${t('agentPanelV4.toolGroupSomeFailed', { count: failures.length })} · ${t('agentPanelV4.toolGroupSomeDenied', { count: denials.length })}`
+        : failures.length
+          ? t('agentPanelV4.toolGroupSomeFailed', { count: failures.length })
+          : denials.length
+            ? t('agentPanelV4.toolGroupSomeDenied', { count: denials.length })
+            : t('agentPanelV4.toolGroupAllDone')
   return {
     kind: 'tool-group',
     label: receipts[0]!.label,
     action: receipts[0]!.action,
     status,
     count: receipts.length,
-    trailing: allFailed
-      ? t('agentPanelV4.toolGroupAllFailed')
-      : failures.length
-        ? t('agentPanelV4.toolGroupSomeFailed', { count: failures.length })
-        : t('agentPanelV4.toolGroupAllDone'),
+    trailing,
     ...(reason ? { reason } : {}),
     receipts,
   }

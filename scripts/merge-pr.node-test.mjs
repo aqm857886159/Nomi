@@ -655,3 +655,44 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
   assert.equal(qgVerdict.ok, false)
   assert.deepEqual(qgVerdict.failed, ['Quality Gate / Quality Gate (FAILURE)'])
 })
+
+test('反例 4：origin/main 在扫描与合并之间变动或 ls-remote 失败 → 必拒，永不调用 gh pr merge', (t) => {
+  const fixture = createMergeFixture(t, {
+    base: { 'docs/a.md': 'a\n' },
+    head: { 'docs/a.md': 'b\n' },
+  })
+  const movedBase = 'e'.repeat(40)
+  const ghMoved = makeFakeGh({ headSha: fixture.headSha })
+  const outMoved = captureLogs()
+  const movedCode = mergePrMain(['42'], {
+    execRead: ghMoved.execRead,
+    execWrite: ghMoved.execWrite,
+    git: (args) => {
+      if (args[0] === 'ls-remote') return `${movedBase}\trefs/heads/main\n`
+      return fixture.git(args)
+    },
+    root: fixture.work,
+    log: outMoved.log,
+    err: outMoved.err,
+  })
+  assert.equal(movedCode, 1, outMoved.text())
+  assert.deepEqual(ghMoved.writes, [], 'origin/main 移动后绝不能调用 gh pr merge')
+  assert.match(outMoved.text(), /origin\/main 在扫描与合并之间发生了变动/)
+
+  const ghFail = makeFakeGh({ headSha: fixture.headSha })
+  const outFail = captureLogs()
+  const failCode = mergePrMain(['42'], {
+    execRead: ghFail.execRead,
+    execWrite: ghFail.execWrite,
+    git: (args) => {
+      if (args[0] === 'ls-remote') throw new Error('ls-remote timeout')
+      return fixture.git(args)
+    },
+    root: fixture.work,
+    log: outFail.log,
+    err: outFail.err,
+  })
+  assert.equal(failCode, 1, outFail.text())
+  assert.deepEqual(ghFail.writes, [], 'ls-remote 失败后绝不能调用 gh pr merge')
+  assert.match(outFail.text(), /合并前复核 origin\/main 失败/)
+})

@@ -108,6 +108,20 @@ async function barFacts(page) {
         open: perShot.open,
         label: perShot.querySelector('summary')?.textContent?.trim() ?? '',
         rows: [...perShot.querySelectorAll(':scope > div > div')].map((row) => [...row.children].map((cell) => cell.textContent ?? '')),
+        units: [...perShot.querySelectorAll('[data-v4-price-amount]')].map((cell) => ({
+          unit: cell.getAttribute('data-v4-price-amount'),
+          text: cell.textContent?.trim() ?? '',
+          hasCoin: Boolean(cell.querySelector('svg')),
+        })),
+        subtotal: (() => {
+          const el = perShot.querySelector('[data-v4-price-subtotal]')
+          if (!el) return null
+          return {
+            text: el.textContent?.trim() ?? '',
+            amount: el.querySelector('[data-v4-price-subtotal-amount]')?.textContent?.trim() ?? '',
+          }
+        })(),
+        summary: perShot.querySelector('[data-v4-price-unknown-summary]')?.textContent?.trim() ?? null,
       } : null,
       text: bar.textContent ?? '',
       textOutsidePerShot: outside.textContent ?? '',
@@ -472,6 +486,14 @@ async function expectSpendCardState(page, state, record) {
       if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
       const rows = bar.perShot?.rows ?? []
       if (rows.length !== 3 || rows.some((row) => !/\d/.test(row[1] ?? ''))) record(`${state.id} ${A.perShot}: 展开后每镜一行带每镜价：${JSON.stringify(rows)}`)
+      const est = tr(locale, 'generationCommon.batchPlan.estCost')
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≈') || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 全部有价应印已知小计（${est} ≈…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      }
+      if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
+        record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)
+      }
+      if (bar.perShot?.summary) record(`${state.id} ${A.perShot}: 全部有价时不该出未知项说明：${bar.perShot.summary}`)
       break
     }
     case 'spend-exclude-focus': {
@@ -573,7 +595,35 @@ async function expectSpendCardState(page, state, record) {
       if (!(group.rows[1]?.detail ?? '').includes(reason)) record(`${state.id} ${A.note}: 发不出去的那一行第二行应写原因「${reason}」：${group.rows[1]?.detail}`)
       break
     }
-    case 'spend-price-unknown': {
+    case 'spend-price-partial':
+    case 'spend-price-partial-en-dark': {
+      await expectDecide(page, state, record, bar, { confirm: all(3), perShot: true, paramsHas: ['Seedance', '16:9', '480p'], paramsLacks: ['4s', '5s'] })
+      expectRows(state, record, group, { total: 3, details: ['4s', '5s', '4s'] })
+      const label = tr(locale, 'agentPanelV4.spendParamsPerItem')
+      if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
+      const units = bar.perShot?.units ?? []
+      if (
+        units.length !== 3
+        || units[0]?.unit === 'none' || !units[0]?.text.includes('≈')
+        || units[1]?.unit !== 'none' || units[1]?.text !== '—' || units[1]?.hasCoin
+        || units[2]?.unit === 'none' || !units[2]?.text.includes('≈')
+      ) {
+        record(`${state.id} ${A.perShot}: 部分有价应印 ≈ / —（无硬币）/ ≈：${JSON.stringify(units)}`)
+      }
+      const est = tr(locale, 'generationCommon.batchPlan.estCost')
+      const summary = tr(locale, 'agentPanelV4.spendPriceUnknownMore', { count: 1 })
+      if (!bar.perShot?.subtotal || !bar.perShot.subtotal.text.startsWith(est) || !bar.perShot.subtotal.amount.includes('≈') || bar.perShot.subtotal.amount.includes('≥') || !/\d/.test(bar.perShot.subtotal.amount)) {
+        record(`${state.id} ${A.perShot}: 部分有价应印已知小计（${est} ≈…）：${JSON.stringify(bar.perShot?.subtotal)}`)
+      }
+      if (/总价|\btotal\b/i.test(bar.perShot?.subtotal?.text ?? '')) {
+        record(`${state.id} ${A.perShot}: 小计不许写成总价 / Total：${bar.perShot?.subtotal?.text}`)
+      }
+      if (bar.perShot?.summary !== summary) record(`${state.id} ${A.perShot}: 底行应接「${summary}」，实际「${bar.perShot?.summary}」`)
+      if (!bar.perShot?.subtotal?.text.endsWith(summary)) record(`${state.id} ${A.perShot}: 小计行应接上未知项说明「${summary}」，实际「${bar.perShot?.subtotal?.text}」`)
+      break
+    }
+    case 'spend-price-unknown':
+    case 'spend-price-unknown-en-dark': {
       await expectDecide(page, state, record, bar, { confirm: all(3) })
       if (MONEY.test(bar.text) || /\b0\.0+\b/.test(bar.text)) record(`${state.id} ${A.total}: 算不出价时条上一个钱字都不许印（更不许是 0）：${bar.text}`)
       break

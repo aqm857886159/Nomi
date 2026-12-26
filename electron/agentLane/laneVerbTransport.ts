@@ -3,9 +3,9 @@
 // **这个文件里没有一条对应关系了。** 这条路上经过的动词，模型面要么是它自己那份宿主契约 schema 的
 // 投影（`verbs/verbProjections.ts`：`generate` / `undo` / `export_video` /
 // `delete_from_canvas` / `search_library` / `save_skill` / `check_job` / `cancel_job` 的导出域），字段名两边
-// 逐字相同；要么是 `draft_shots` 那一份**有损**投影（`verbs/draftShotsProjection.ts`，全链仅此一个）。
+// 逐字相同；要么是 写镜头 那一份**有损**投影（`verbs/draftShotsProjection.ts`，全链仅此一个）。
 // 改时间轴的那几个工具转成哪几步，写在工具表里（`shared/timeline/timelineTools.ts`）。
-// 所以这里只剩下三样真正的逻辑：走哪条 lane / 哪个方法、`draft_shots` 那三支的分支判断（改草稿 /
+// 所以这里只剩下三样真正的逻辑：走哪条 lane / 哪个方法、写镜头 那三支的分支判断（改草稿 /
 // 单镜摊平 / 多镜），以及两个**双域**动词在生成域那一半的唯一一条改名（`verbs/verbDualDomain.ts`，
 // 理由是两个域各有一份持久化）。
 //
@@ -41,10 +41,9 @@ import {
   undoModelSchema, type CancelJobModelArgs,
 } from '../shared/agentCapabilities/verbs/verbProjections'
 import { cancelJobGenerationArgs, checkJobGenerationArgs } from '../shared/agentCapabilities/verbs/verbDualDomain'
-import {
-  draftShotsPatchEnvelope, draftShotToCandidatePatch, draftShotToFlatCreate, draftShotToPlanShot,
-  resolveDraftShotModels, withDraftShotsDefaults, type DraftShot, type DraftShotModelDefaults, type DraftShotsArgs, type ResolvedModelName,
-} from '../shared/agentCapabilities/verbs/draftShotsProjection'
+import { projectShotWrite, type DraftShotModelDefaults, type ResolvedModelName } from '../shared/agentCapabilities/verbs/draftShotsProjection'
+import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
+import type { ShotRevision } from '../shared/agentCapabilities/generationPlanSchemas'
 import type { ModelHandleRow } from '../shared/agentCapabilities/modelHandle'
 
 type Args = Record<string, unknown>
@@ -55,7 +54,7 @@ type Args = Record<string, unknown>
  * 2026-09-18 的交接文档把 `RuntimeToolCall.args: unknown` 叫作「整个问题的物理原因」：类型一旦抹平，
  * 两份 schema 就永远不可能在编译期对上账。原型那一刀只在 `cancel_job` 一条路上收窄，理由是当时只有
  * 那一个动词是投影。现在 19 个都是了，所以这里重新判：**生成 lane 值得收，而且收得最狠**——
- * 它是花钱那条路，载荷不是透传而是真被拼出来的（`draft_shots` 三支各拼一份），而「拼出一份宿主 union
+ * 它是花钱那条路，载荷不是透传而是真被拼出来的（写镜头 三支各拼一份），而「拼出一份宿主 union
  * 里根本没有的形状」正是 2026-09-18 C 类缺陷的定义。收窄之后那件事是 tsc 红，不是一次付费运行的失败。
  *
  * 时间轴那条也收：版本和要撤哪一步只有开着的那条对话知道，这里给出的参数**还差**这两样，
@@ -69,6 +68,7 @@ type Args = Record<string, unknown>
  */
 type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
+  | ShotRevision
   | z.infer<typeof generationStatusInputSchema>
 
 type PlanInput = z.infer<typeof inAppTimelineEditPlanSchema>
@@ -86,7 +86,7 @@ export function withTimelineHost(
 /** 一次翻译的结果：走哪条传输、方法名与方法参数。生成 lane 的方法名与**参数形状**都按宿主收窄。 */
 export type VerbTransportCall =
   | Readonly<{ lane: 'generation'; call: RuntimeToolCall<GenerationTransportArgs> & { toolName: GenerationMethodName };
-    /** `draft_shots` 里 Agent 写的不是完整名字、被认出来的那几个（回执告诉它落成了谁）。 */
+    /** 写镜头 里 Agent 写的不是完整名字、被认出来的那几个（回执告诉它落成了谁）。 */
     resolvedModels?: readonly ResolvedModelName[] }>
   | Readonly<{ lane: 'timeline'; call: TimelineVerbCall }>
   | Readonly<{ lane: 'canvas' | 'export' | 'media' | 'transcript' | 'librarySearch' | 'skillWrite'; call: RuntimeToolCall }>
@@ -97,76 +97,15 @@ function generationCall(base: { toolCallId: string }, toolName: GenerationMethod
   return { lane: 'generation', call: { ...base, toolName, args }, ...(resolvedModels.length ? { resolvedModels } : {}) }
 }
 
-/**
- * `draft_shots` 带 operationId 时，这一批是「补新镜头」还是「改一镜」：一镜都没写 shotId，并且不止一镜、
- * 或者带着只有新建才有的信封（标题 / 角色）——那就是新镜头。只写一镜、没 shotId、没信封的，照旧是改单镜草稿
- * 的顶层候选（画布上一句话生成的那张图就是这么改的）；文稿方案收到它会如实说「补新镜头要带标题」。
- */
-function addsNewShots(shots: readonly DraftShot[]): boolean {
-  if (shots.some((shot) => shot.shotId !== undefined)) return false
-  return shots.length > 1 || shots.some((shot) => shot.title !== undefined || shot.role !== undefined)
-}
 
-/**
- * 把一个延迟组动词调用翻成传输层调用。返回 `undefined` = 这个动词不走延迟组（常驻工具自己绑执行）。
- * 参数在这里**只改形状不改语义**：schema 已由 pi 的 ajv 验过。
- *
- * `models` 必传：`draft_shots` 点名模型用完整名字，要在**这条消息带上来的同一份可用模型清单**里查表
- * （模型在索引与 list_models 里看到的就是它）。不给可选：可选的注入点 = 可选的真相，漏接时每个名字都会「查不到」。
- * `defaults`：用户给每一种任务设的默认（同名多家时名字主人只多看这一个事实，U1）；没有就是空表——多家同名照旧拒。
- */
 export function verbToTransportCall(call: RuntimeToolCall, models: readonly (ModelHandleRow & Readonly<{ kind?: string }>)[], defaults: DraftShotModelDefaults = {}): VerbTransportCall | undefined {
   const args = (call.args && typeof call.args === 'object' ? call.args : {}) as Args
   const base = { toolCallId: call.toolCallId }
+  if (isCurrentShotWrite(call.toolName)) {
+    const { params, resolved } = projectShotWrite(call.toolName, args, models, defaults)
+    return generationCall(base, GENERATION_METHODS.plan, params, resolved)
+  }
   switch (call.toolName) {
-    case 'draft_shots': {
-      // 唯一**结构有损**的那个动词：三处形状真的变了（嵌套层级 / 拍平 / 参考素材的身份由宿主补），
-      // 投影里故意没有「改形状」这个动作，所以它有自己的显式变换（`draftShotsProjection.ts`）。
-      const draft = { ...args, shots: Array.isArray(args.shots) ? args.shots : [] } as unknown as DraftShotsArgs
-      // 顶层缺省折进每一镜；逐镜自己写的优先。
-      const shots = draft.shots.map((shot) => withDraftShotsDefaults(draft, shot))
-      // 完整名字 → 宿主的两件身份；查不到 / 有歧义当场拒收（带完整名字），什么都没跑。
-      const { models: identities, resolved } = resolveDraftShotModels(shots, models, defaults)
-      const planShots = () => shots.map((shot, index) => draftShotToPlanShot(shot, identities[index]!))
-      // 分支判断是真逻辑（改草稿 / 单镜摊平 / 多镜），不是字段名单——它留在这里。
-      if (draft.operationId !== undefined && addsNewShots(shots)) {
-        // 带 operationId 的**新**镜头（不带 shotId，带标题或角色、或不止一镜）：补到那份方案后面——
-        // 「先立角色、再补镜头」「再加两镜」落在同一份上，不再新建一份（用户 10-05「建了好几个方案」）。
-        return generationCall(base, GENERATION_METHODS.plan, {
-          operation: 'extend', operationId: draft.operationId, shots: planShots(),
-        }, resolved)
-      }
-      if (draft.operationId !== undefined) {
-        // 修改已有草稿：单镜走 `{ operation: 'patch', operationId, shotId?, patch }`（与旧契约逐字节兼容）；
-        // 多镜（每镜带 `shotId`）走 `{ operation: 'patch', operationId, patches }` 一次原子批量改多镜。
-        if (shots.length > 1) {
-          return generationCall(base, GENERATION_METHODS.plan, {
-            operation: 'patch',
-            operationId: draft.operationId,
-            patches: shots.map((shot, index) => {
-              if (!shot.shotId) throw new Error('draft_shots: 批量改多镜要求每一镜都带 shotId');
-              return { shotId: shot.shotId, patch: draftShotToCandidatePatch(shot, identities[index] ?? {}) };
-            }),
-          }, resolved)
-        }
-        const first = shots[0] ?? ({} as DraftShot)
-        return generationCall(base, GENERATION_METHODS.plan, {
-          ...draftShotsPatchEnvelope(draft, first), operation: 'patch', patch: draftShotToCandidatePatch(first, identities[0] ?? {}),
-        }, resolved)
-      }
-      // 新草稿先保存且隐藏报价卡（`cardHidden`）；文稿方案不自动落画布，放置由现有落地入口负责。
-      if (shots.length === 1 && !shots[0]?.role && !shots[0]?.title) {
-        // 单镜：走单镜 create（宿主从 prompt/taskKind 合成候选），与「一句话生成一张图」同一条路。
-        // **带 role 或 title 的不走这条**：这两个都是镜头信封上的字段，而顶层没有它们的位置。
-        // 摊平就只能悄悄丢掉——那正是这一整条链的病根。
-        return generationCall(base, GENERATION_METHODS.plan, {
-          operation: 'create', ...draftShotToFlatCreate(shots[0]!, identities[0]!), cardHidden: true, ...(draft.newPlan ? { newPlan: true } : {}),
-        }, resolved)
-      }
-      return generationCall(base, GENERATION_METHODS.plan, {
-        operation: 'create', shots: planShots(), cardHidden: true, ...(draft.newPlan ? { newPlan: true } : {}),
-      }, resolved)
-    }
     case 'generate':
       // 投影：模型面就是 `present` 分支减掉 `operation`，字段名逐字相同。
       return generationCall(base, GENERATION_METHODS.plan, { operation: 'present', ...generateModelSchema.parse(args) })

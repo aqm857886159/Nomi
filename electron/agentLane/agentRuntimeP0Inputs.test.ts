@@ -40,7 +40,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     it('marks generation.plan, model.setup.open, and skill.write explicitly undoable: false', () => {
       expect(capabilitySupportsUndo('generation.plan')).toBe(false);
       expect(capabilitySupportsUndo('generate')).toBe(false);
-      expect(capabilitySupportsUndo('draft_shots')).toBe(false);
+      expect(capabilitySupportsUndo('add_shots')).toBe(false);
       expect(capabilitySupportsUndo('model.setup.open')).toBe(false);
       expect(capabilitySupportsUndo('start_model_setup')).toBe(false);
       expect(capabilitySupportsUndo('skill.write')).toBe(false);
@@ -700,12 +700,12 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     });
 
     it('replaces trailing Next action with stop in settleLaneToolResult when breaker trips', () => {
-      const failure = toolArgumentsRejected('draft_shots', [{ path: 'shots.0', kind: 'invalid' }]);
+      const failure = toolArgumentsRejected('add_shots', [{ path: 'shots.0', kind: 'invalid' }]);
       const body = renderLaneToolFailure(failure);
       rememberToolFailure('c1', failure);
-      const stop = 'draft_shots has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
+      const stop = 'add_shots has failed 2 times with identical arguments since it last succeeded. Do not send it again in this turn.';
       const settled = settleLaneToolResult({
-        toolCall: { id: 'c1', name: 'draft_shots' },
+        toolCall: { id: 'c1', name: 'add_shots' },
         args: { shots: [] },
         result: { content: [{ type: 'text', text: body }] },
         isError: true,
@@ -714,9 +714,9 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         directlyApplied: new Set(),
         toolInput: { settle: () => ({ consecutive: 2, stop }) },
       });
-      expect(settled?.content?.[0]?.text).toContain('Validation failed for tool "draft_shots"');
+      expect(settled?.content?.[0]?.text).toContain('Validation failed for tool "add_shots"');
       expect(settled?.content?.[0]?.text).toContain('Do not send it again in this turn');
-      expect(settled?.content?.[0]?.text).not.toMatch(/call draft_shots again/i);
+      expect(settled?.content?.[0]?.text).not.toMatch(/call add_shots again/i);
     });
 
     it('preserves message, issues, and problem on generation_not_started', () => {
@@ -784,7 +784,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     });
 
     it('uses lane transport wording inside toolArgumentsRejected / renderLaneToolFailure', () => {
-      const f = toolArgumentsRejected('draft_shots', [{ path: 'shots.0.x', kind: 'out_of_range', expected: '<= 10' }]);
+      const f = toolArgumentsRejected('add_shots', [{ path: 'shots.0.x', kind: 'out_of_range', expected: '<= 10' }]);
       expect(renderLaneToolFailure(f)).toContain('<= 10');
     });
   });

@@ -11,6 +11,7 @@ import { ASSET_LIBRARY_DRAG_MIME } from '../assets/assetLibraryDrag'
 import { appendFrame, clientXToFrame, frameToPixel, nearestLegalStart } from './kernel/timelineGeometry'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
+import { TimelineDragHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
 import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
@@ -195,9 +196,7 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null, onFeed
               className={cn('workbench-timeline-track__drop-caret', 'pointer-events-none absolute inset-y-0 z-[2] min-w-0.5 rounded-nomi-sm bg-nomi-ink-10 shadow-[inset_0_0_0_1px_var(--nomi-ink-60)]')}
               style={{ left: frameToPixel(landing.start, scale), width: frameToPixel(landing.length, scale) }}
             >
-              <span className="absolute left-1.5 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] tabular-nums text-nomi-paper" data-timeline-track-feedback>
-                {t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(landing.start, fps) })}
-              </span>
+              <TimelineDragHint>{t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(landing.start, fps) })}</TimelineDragHint>
             </div>
           ) : null}
           {gestureActive || trackType === 'audio' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[trackType]} onFailure={presentFeedback} />}

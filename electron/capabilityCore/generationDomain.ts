@@ -145,7 +145,7 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     ...(host.renderer ? { requestRenderer: host.renderer.request, requestRendererDecision: host.renderer.requestDecision } : {}),
     resolveStoryboardReferenceUrl: resolveIndexedReferencePreview,
     // 参考素材的身份（内容哈希 + 版本）归项目素材库管，模型只给 assetId。
-    // 2026-09-22：应用内那个宿主漏接过这一行，`draft_shots` 只要带参考就必定被拒，而且没有任何东西会红。
+    // 2026-09-22：应用内那个宿主漏接过这一行，`add_shots` 只要带参考就必定被拒，而且没有任何东西会红。
     resolveAssetReferenceIdentity: (projectId, assetId) => resolveProjectAssetReferenceIdentity(projectId, assetId),
     planStoryboard: planStoryboardFromScript,
     recommendVideoGeneration,

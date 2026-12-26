@@ -259,15 +259,14 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
       availableModels: readLaneAvailableModels,
     }
     const ports = createLaneExtendedDesktopPorts(portsInput)
-    const draftTool = ports.tools.find((tool) => tool.name === 'draft_shots')!
+    const draftTool = ports.tools.find((tool) => tool.name === 'add_shots')!
     const wireCall: RuntimeToolCall = {
       toolCallId: 'call-draft-1',
-      toolName: 'draft_shots',
+      toolName: 'add_shots',
       args: {
-        shots: [{
-          prompt: '雨夜街角',
-          model: `${usableVideo.modelId}@${usableVideo.vendor}`,
-        }],
+        media: 'video',
+        model: `${usableVideo.modelId}@${usableVideo.vendor}`,
+        shots: [{ prompt: '雨夜街角' }],
       },
     }
     const signal = new AbortController().signal

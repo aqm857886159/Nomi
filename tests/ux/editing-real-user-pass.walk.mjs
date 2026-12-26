@@ -244,7 +244,7 @@ try {
   await snap('01-opened-empty-timeline')
   note('第一眼', '时间轴是空的，中间一句话说还没有生成好的镜头、一颗按钮带去画布。')
 
-  // ══ 第 2 步：空音频轨时，整片属性里的「配乐音量」必须是禁用+说明，而不是拖得动却没用 ══
+  // ══ 第 2 步：空音频轨时，整片属性里的「整体音量」必须是禁用+说明，而不是拖得动却没用 ══
   const inspectorPanel = win.getByTestId('editing-surface-inspector')
   await expectVisible(inspectorPanel, '预览没有挂载属性栏')
   const expandInspector = inspectorPanel.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.previewInspector.expand'), exact: true })
@@ -256,9 +256,9 @@ try {
   await showInspector()
   const musicSlider = inspector.locator('[data-inspector-music-volume="true"]')
   const musicSliderOff = async () => await musicSlider.getAttribute('data-disabled') === 'true'
-  await expectVisible(musicSlider, '整片态没有「配乐音量」')
-  check('空音频轨时「配乐音量」禁用并说明为什么（不再是拖得动却不生效的死滑杆）',
-    await musicSliderOff() && /还没有配乐/.test(await musicSlider.getAttribute('title') ?? ''),
+  await expectVisible(musicSlider, '整片态没有「整体音量」')
+  check('空音频轨时「整体音量」禁用并说明为什么（不再是拖得动却不生效的死滑杆）',
+    await musicSliderOff() && (await musicSlider.getAttribute('title') ?? '') === uiText('zh-CN', 'timelinePreview.previewInspector.overallVolumeEmpty'),
     `disabled=${await musicSliderOff()} title=${await musicSlider.getAttribute('title')}`)
 
   // ══ 第 3 步：按顺序排好 3 个镜头 —— 空时间轴正中那颗按钮 ═════════════════════════════
@@ -379,8 +379,8 @@ try {
   await expectVisible(shortcuts, '快捷键面板没打开')
   const shortcutsProof = await proveProbe(shortcuts, '快捷键面板')
   const shortcutText = (await shortcuts.innerText()).replace(/\s+/g, ' ')
-  check('快捷键面板列出吸附 N / 缩放 −＋0 / 收起 Nomi ⌘\\',
-    /切换吸附 N/.test(shortcutText) && /− \/ ＋ \/ 0/.test(shortcutText) && /收起 \/ 展开 Nomi ⌘\\/.test(shortcutText), shortcutText)
+  check('快捷键面板列出吸附 N / 缩放与适配 / 收起 Nomi ⌘\\',
+    /切换吸附 N/.test(shortcutText) && /缩小 \/ 放大 \S*− \/ − \/ \S*＋ \/ ＋/.test(shortcutText) && /看全片 ⇧?\S*Z \/ 0/.test(shortcutText) && /收起 \/ 展开 Nomi (⌘|Ctrl\+)\\/.test(shortcutText), shortcutText)
   await snap('06-shortcuts')
   await win.keyboard.press('Escape')
 
@@ -443,37 +443,43 @@ try {
   await win.waitForTimeout(500)
   note('快捷键', '面板上写的键位现在按下去都真的是那件事了；之前 ⌘\\ 会同时翻吸附和收面板，完全不知道自己干了什么。')
 
-  // ══ 第 9 步：右键菜单四件事（分割 / 涟漪删除 / 删左 / 删右）+ ⌘Z 还原 ═══════════════
+  // ══ 第 9 步：右键菜单四件事（分割 / 裁剪 / 删除 / 删除留空当）+ ⌘Z 还原 ═══════════════
   await clickOrFail(clipTwo, '重新选中第 2 镜')
   await clipTwo.click({ button: 'right' })
   const menu = win.locator('[role="menu"]').last()
   await expectVisible(menu, '片段右键菜单没打开')
-  const menuText = (await menu.innerText()).replace(/\s+/g, ' ')
-  check('片段右键 8 项全是动词，涟漪删除写 ⇧⌫', /涟漪删除 ⇧⌫/.test(menuText), menuText)
-  await clickOrFail(menu.getByRole('menuitem', { name: /涟漪删除/ }), '涟漪删除第 2 镜')
+  const mac = process.platform === 'darwin'
+  const keepGapKey = mac ? '⇧⌫' : 'Shift+⌫'
+  const undoKey = mac ? '⌘Z' : 'Ctrl+Z'
+  const menuItems = (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.trim().replace(/\s+/g, ' '))
+  check(`片段右键 11 项，删除写 ⌫、留空当写 ${keepGapKey}`,
+    menuItems.length === 11 && menuItems.includes(`${uiText('zh-CN', 'timelineEditor.context.delete')} ⌫`)
+      && menuItems.includes(`${uiText('zh-CN', 'timelineEditor.context.deleteKeepGap')} ${keepGapKey}`),
+    menuItems.join(' · '))
+  await clickOrFail(menu.getByRole('menuitem', { name: /^删除 ?⌫/ }), '删除第 2 镜')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '涟漪删除没生效', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+    { message: '删除没生效', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const rippled = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('涟漪删除把后面的镜头前移补空（不是留个洞）', rippled[1].startFrame === rippled[0].endFrame,
+  check('删除把后面的镜头前移补空（不是留个洞）', rippled[1].startFrame === rippled[0].endFrame,
     rippled.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' '))
-  await win.keyboard.press('Meta+z')
+  await win.keyboard.press('ControlOrMeta+z')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '一次 ⌘Z 没把涟漪删除还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
-  check('一次 ⌘Z 就把涟漪删除整个还原', true)
+    { message: `一次 ${undoKey} 没把删除还原`, timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
+  check(`一次 ${undoKey} 就把删除整个还原`, true)
 
-  // ⇧⌫ 现在必须**真的**是涟漪删除（以前它只是普通删除，留个洞）
+  // ⇧⌫ 只删这一段、空当留着（和菜单上写的一样）
   await clickOrFail(timelinePanel.locator(`[data-clip-id="${clipB}"]`).first(), '再选中第 2 镜')
   await win.keyboard.press('Shift+Backspace')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '⇧⌫ 没删掉片段', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+    { message: `${keepGapKey} 没删掉片段`, timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const afterShiftDelete = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('⇧⌫ 真的是涟漪删除（菜单上写的那件事），不再只是普通删除留个洞',
-    afterShiftDelete[1].startFrame === afterShiftDelete[0].endFrame,
+  check(`${keepGapKey} 删掉这一段、后面的镜头原地不动（留空当）`,
+    afterShiftDelete[1].startFrame > afterShiftDelete[0].endFrame,
     afterShiftDelete.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' '))
-  await win.keyboard.press('Meta+z')
+  await win.keyboard.press('ControlOrMeta+z')
   await expect.poll(async () => videoClips(await persisted()).length, { timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
-  await snap('08-context-menu-and-ripple')
-  note('右键', '八项全是动词，读得懂；⇧⌫ 终于和菜单上写的一致了。')
+  await snap('08-context-menu-and-delete')
+  note('右键', `⌫ 靠拢、${keepGapKey} 留空当，按一次 ${undoKey} 还原。`)
 
   // ══ 第 10 步：轨道空白处右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════
   // 空着的行不出现，所以在画面那一行的片尾后面右键。
@@ -491,7 +497,7 @@ try {
   check('轨道空白处右键「从素材库添加…」真的把左栏切到素材页（原来点了没反应）', true)
   await snap('09-assets-tab')
 
-  // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 配乐音量滑杆解禁并写盘 ══════════════════
+  // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 整体音量滑杆解禁并写盘 ══════════════════
   await clickOrFail(win.locator('.workbench-preview-source [role="tab"]').nth(0), '左栏切回镜头')
   await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '点「更多」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText('zh-CN', 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
@@ -517,17 +523,17 @@ try {
   // 窄窗打开素材栏后，布局可以收起属性栏。先把它展开，再验证取消选择手势。
   await showInspector()
   // 点轨道区空白处取消选中，回到整片属性。选中过之后回不到整片属性，就等于画幅 / 导出分辨率
-  // / 配乐音量这三样再也改不了——这条手势是它们唯一的回头路。
+  // / 整体音量这三样再也改不了——这条手势是它们唯一的回头路。
   await clickTimelineBlank(win)
   await expect(inspector.locator('[data-testid="preview-inspector-object"]'),
     '点轨道空白处应当取消选中、回到整片属性').toHaveAttribute('data-object-type', 'film')
   check('点轨道空白处能取消选中、回到整片属性（原来选中后再也回不去）', true)
-  check('有了配乐之后「配乐音量」不再禁用', !(await musicSliderOff()))
+  check('有了音频片段之后「整体音量」不再禁用', !(await musicSliderOff()))
   await musicSlider.getByRole('slider').focus()
   for (let step = 0; step < 12; step++) await win.keyboard.press('ArrowLeft')
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.audio?.gainDb ?? null,
-    { message: '「配乐音量」滑杆没有写进 clip.audio', timeout: DEFAULT_TIMEOUT_MS }).toBe(-12)
-  check('「配乐音量」滑杆真的改配乐音量（原来它连 onChange 都没有）', true)
+    { message: '「整体音量」滑杆没有写进 clip.audio', timeout: DEFAULT_TIMEOUT_MS }).toBe(-12)
+  check('「整体音量」滑杆真的改音频音量（原来它连 onChange 都没有）', true)
   await snap('10-music-track')
   note('配乐', '拖进去就成了一条轨，静音钮在轨道头一眼看得到；空轨时那颗静音钮是灰的并写明原因，不用怀疑自己点错了。')
 
@@ -575,10 +581,10 @@ try {
   // 只认最终产物，否则走查会把「还没写完」误判成「导出坏了」。
   // 导出要等多久是**机器**说了算（1080p 比 720p 慢，本机同时还跑着别的 worktree 的套件），
   // 所以别拿墙钟去猜「应该导完了」——那种等法单跑绿、机器一忙就红（R18 拦的正是这一族）。
-  // 判据换成产品自己的信号：进度条还在 = 还在导，就接着等；进度条没了还没出文件，才是真失败。
-  const exportBusy = async () => (await win.locator('.workbench-preview-player__export-progress').count()) > 0
+  // 判据换成产品自己的信号：顶栏导出按钮忙就接着等，恢复空闲还没出文件才算失败。
+  const exportBusy = async () => win.locator('[data-shell-topbar] [data-shell-export][data-export-busy="true"]').isVisible()
   const findExport = async (since) => {
-    // 进度条起来之前先给几轮宽限，别把「还没开始」当成「已经结束」。
+    // 进入忙态之前先给几轮宽限，别把「还没开始」当成「已经结束」。
     let idleRounds = 0
     for (let attempt = 0; attempt < 400; attempt += 1) {
       await win.waitForTimeout(1500)
@@ -594,7 +600,7 @@ try {
       }
       scan(projectsDir)
       if (found.length) return found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]
-      // 文件是导完之后才落盘的，进度条消失与文件出现之间有一小段空窗——
+      // 文件是导完之后才落盘的，按钮恢复空闲与文件出现之间有一小段空窗——
       // 所以「不忙」要连着数轮成立才算数，一帧的空窗不作数。
       idleRounds = (await exportBusy()) ? 0 : idleRounds + 1
       if (attempt >= 8 && idleRounds >= 6) return null

@@ -235,6 +235,10 @@
       "reason": "生成的领域面：派发、报价与花钱判决、计划补丁、输出落地、恢复投影、默认模型"
     },
     {
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+      "reason": "单次生成调用的分镜起草、补镜、方案修订、报价与多镜密封共用同一版模型目录和执行合同"
+    },
+    {
       "path": "electron/capabilityCore/semanticAspectRatio*",
       "reason": "镜头参数语义：用户说的画面比例落到所选模式的哪个参数键、哪一档（含像素档按同档挑），翻不了就拒——按镜头花钱的领域规则；名字与格式照 Vercel AI SDK 的 aspectRatio，翻译按档案写（docs/plan/2026-10-05-agent-aspect-ratio-semantic.md「先查别人」）"
     },
@@ -459,6 +463,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/isShotWrite.ts",
+      "reason": "能力契约与动词：统一识别镜头起草、参考卡、改稿与历史对话里的写镜记录"
+    },
+    {
       "path": "electron/shared/agentCapabilities/jsonArgTolerance.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -517,6 +525,10 @@
     {
       "path": "electron/shared/agentCapabilities/registry.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/shotDiagnosticFields.ts",
+      "reason": "写镜拒绝的诊断词表只认三个动词和随包模型档案中的字段，不采集用户设置名或值"
     },
     {
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
@@ -2558,10 +2570,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3766,10 +3774,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -4098,6 +4102,10 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/runner/generationEditEffects.ts",
+      "reason": "画布改镜后按实际派发与审批快照区分排队、已派发和未提交，决定本次改稿回执"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
@@ -4272,6 +4280,10 @@
     {
       "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
       "reason": "画布节点的状态仓"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasSavedForm.ts",
+      "reason": "画布存盘未知内容保留：与 timelineSavedForm 共用 savedFormMerge，读时保留、写时合并"
     },
     {
       "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
@@ -5264,6 +5276,10 @@
     {
       "path": "src/workbench/project/releaseWorkbenchProjectSession.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/savedFormMerge.ts",
+      "reason": "时间轴与画布共用的存盘原样合并核（三方合并 / 未知内容收集 / 按行写回），避免第二份实现"
     },
     {
       "path": "src/workbench/project/storeLifetime.ts",
@@ -7251,7 +7267,8 @@
         "src/workbench/api/textActionIntent.ts",
         "electron/ai/modelCallBridge.ts",
         "electron/ai/modelCallFetch.ts",
-        "electron/ai/modelImageInput.ts"
+        "electron/ai/modelImageInput.ts",
+        "electron/agentLane/laneModelImages.mts"
       ],
       "alternativesChecked": [
         {
@@ -7269,6 +7286,10 @@
         {
           "name": "pi-ai 的图片入参 ImageContent（只收 base64，不取 URL）",
           "source": "node_modules/@earendil-works/pi-ai/dist/types.d.ts:251"
+        },
+        {
+          "name": "pi-coding-agent 的 resizeImage（缩图本身用它，不自写；仓内只留「在唯一出口调它、同一张图只缩一次」）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/utils/image-resize.js:69"
         },
         {
           "name": "pi-ai 的子路径导出（createModels / createProvider / InMemoryCredentialStore 只在入口 index 导出，冷装约 2s，无法按需只装用得到的部分）",
@@ -7730,7 +7751,7 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（3 处 jsonrpc: '2.0' 字面量：行 142/160/162），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，仅复用 mcpProtocol.ts 的 jsonRpcErrorResponse），待后续切片替换/收口；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 7 处（mcpProtocol.ts:99 1 处 + mcpHttpBridge.ts:142,160,162 3 处 + mcpAppWidget.ts:376,377,484 3 处；mcpHttpServer.ts 为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
+      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（复用 SDK 的 JSONRPC_VERSION、isJSONRPCRequest 与 isJSONRPCResponse），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，使用 SDK toWebRequest 限制请求体大小、transport.sessionId 跟踪会话，复用 mcpProtocol.ts 的 jsonRpcErrorResponse），保留签名身份绑定、握手前容量检查与在途请求保护；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 4 处（mcpProtocol.ts:99 1 处 + mcpAppWidget.ts:376,377,484 3 处；mcpHttpServer.ts 为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
       "revisitWhen": "mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、mcpHttpServer.ts 完成后续切片替换收口、3 行薄壳 mcpNodeLauncher.ts 按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
     },
     {
@@ -7756,7 +7777,7 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（377 行，含 1 处 jsonrpc: '2.0' 字面量，位于共用 jsonRpcErrorResponse，mcpProtocol.ts:99）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（80 行，唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
+      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（377 行，含 1 处 jsonrpc: '2.0' 字面量，位于共用 jsonRpcErrorResponse，mcpProtocol.ts:99）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
       "revisitWhen": "官方 MCP SDK 原生提供校验前参数钩子、统一付费审批拦截或全部调用方迁至 ProtocolError 后可移除 jsonRpcErrorResponse；或各外部宿主不再需要 stdio 转发壳与库指纹冷启发现时复查删除对应模块"
     },
     {
@@ -8015,6 +8036,7 @@
       "status": "justified",
       "paths": [
         "src/design/Nomi*",
+        "src/design/brandPlaces.mts",
         "src/design/iconTiers.ts",
         "src/design/motion.ts",
         "src/theme/"
@@ -9235,6 +9257,7 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "electron/shared/timeline/timelineTools.ts",
+        "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
@@ -9243,6 +9266,7 @@
         "src/workbench/timeline/kernel/timelineKernel.ts",
         "src/workbench/timeline/kernel/timelineOperationRules.ts",
         "src/workbench/timeline/kernel/timelineOrder.ts",
+        "src/workbench/timeline/kernel/timelinePaste.ts",
         "src/workbench/timeline/kernel/timelineReading.ts",
         "src/workbench/timeline/kernel/timelineSavedForm.ts",
         "src/workbench/timeline/kernel/timelineShown.ts",
@@ -9274,6 +9298,8 @@
         "src/workbench/timeline/TimelineClip.tsx",
         "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
+        "src/workbench/timeline/useTimelineViewport.ts",
+        "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
@@ -9341,7 +9367,8 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/timeline/timelineClipWritesSlice.ts",
-        "src/workbench/timeline/timelineGesture.ts"
+        "src/workbench/timeline/timelineGesture.ts",
+        "src/workbench/timeline/snapping/dragSnapSwitch.ts"
       ],
       "alternativesChecked": [
         {

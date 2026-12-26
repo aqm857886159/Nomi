@@ -81,8 +81,8 @@ try {
     reply: {
       type: 'tool',
       id: ATTEMPTS[0],
-      name: 'draft_shots',
-      args: { shots: BROKEN_ATTEMPTS[0] },
+      name: 'add_shots',
+      args: { media: 'image', shots: BROKEN_ATTEMPTS[0] },
     },
   })
   // 第二、三次：**同一条消息里既说话又调工具**——真实模型就是这么写的，
@@ -93,9 +93,9 @@ try {
     reply: {
       type: 'tool',
       id,
-      name: 'draft_shots',
+      name: 'add_shots',
       text: SELF_TALK[index],
-      args: { shots: BROKEN_ATTEMPTS[index + 1] },
+      args: { media: 'image', shots: BROKEN_ATTEMPTS[index + 1] },
     },
   }))
   const giveUp = walk.fixture.expectText({
@@ -145,7 +145,7 @@ try {
   const calls = messages.filter(message => message.role === 'assistant')
     .flatMap(message => message.content).filter(part => part.type === 'toolCall')
   expect(calls.filter(call => ATTEMPTS.includes(call.id)).map(call => [call.name, call.arguments.shots]))
-    .toEqual(BROKEN_ATTEMPTS.map(shots => ['draft_shots', shots]))
+    .toEqual(BROKEN_ATTEMPTS.map(shots => ['add_shots', shots]))
   const results = messages.filter(message => message.role === 'toolResult' && ATTEMPTS.includes(message.toolCallId))
   expect(results.every(message => message.isError && laneMessageText(message).length > 0)).toBe(true)
   expect(messages.filter(message => message.role === 'assistant').map(laneMessageText).filter(Boolean))

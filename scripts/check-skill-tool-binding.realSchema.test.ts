@@ -1,5 +1,4 @@
-// 字段名对账对着**真** schema 跑（node-test 里是假 schema，证不了剥壳读得进 `z.lazy`、证不了真 draft_shots 收不收）。
-// 2026-12-13 轨迹 a0065655：技能教 `storyboard.keyframe.modelKey` / 每镜 `modelId`，真模型面只收 `model`，13 镜里 8 镜被拒。
+// 用三个已发布的写镜头 schema 核对技能里教的字段，再把实际示例送过准备和解析两层。
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -20,21 +19,21 @@ const unknownNamesIn = (source: string) => {
 describe('技能字段名 ↔ 真模型面 schema', () => {
   const planner = readSkill('workbench-storyboard-planner')
 
-  it('正例：现在的分镜技能一个字段名都对得上（含 storyboard.keyframe.* 那一段 z.lazy）', () => {
+  it('分镜技能覆盖三个动词，字段与当前模型面一致', () => {
+    expect(declaredToolsOf(planner)).toEqual(expect.arrayContaining(['add_anchors', 'add_shots', 'update_shots']))
     expect(unknownNamesIn(planner)).toEqual([])
   })
 
-  it('反例 1：把技能改回 `storyboard.keyframe.modelKey` → 红；还原 → 绿', () => {
-    const broken = planner.replace('`storyboard.keyframe.model`', '`storyboard.keyframe.modelKey`')
+  it('在某镜里误放首帧模型，即便整批允许，仍是错误路径', () => {
+    const broken = planner.replace('`shots[].prompt`', '`shots[].firstFrameModel`')
     expect(broken).not.toBe(planner)
-    expect(unknownNamesIn(broken).some((hit) => hit.startsWith('path:storyboard.keyframe.modelKey'))).toBe(true)
-    expect(unknownNamesIn(planner)).toEqual([])
+    expect(unknownNamesIn(broken).some(hit => hit.startsWith('path:shots.firstFrameModel'))).toBe(true)
   })
 
-  it('反例 1b：每镜写回 `modelId` / 花括号形状写回 modelKey / modelVendor / params → 都红', () => {
-    expect(unknownNamesIn(planner.replace('- `model` / `modeId` / `parameters`', '- `modelId` / `modeId` / `parameters`')).length).toBeGreaterThan(0)
-    const shape = planner.replace('{ enabled: true, prompt, model?, modeId? }', '{ enabled: true, prompt, modelKey?, modelVendor?, modeId?, params? }')
-    expect(new Set(unknownNamesIn(shape).map((hit) => hit.split('@')[0]))).toEqual(
+  it('写回宿主私有身份和参数字段能报出每个旧名', () => {
+    expect(unknownNamesIn(planner.replace('**`model` / `modeId`', '**`modelId` / `modeId`')).length).toBeGreaterThan(0)
+    const shape = planner.replace('{ name, value }', '{ name, value, modelKey?, modelVendor?, params? }')
+    expect(new Set(unknownNamesIn(shape).map(hit => hit.split('@')[0]))).toEqual(
       new Set(['retired:modelKey', 'retired:modelVendor', 'retired:params']))
   })
 
@@ -55,14 +54,12 @@ describe('技能字段名 ↔ 真模型面 schema', () => {
 
 describe('13 镜最小输入：按技能写法走真 prepareArguments → schema.safeParse', () => {
   const planner = readSkill('workbench-storyboard-planner')
-  const draft = VERB_DECLARATIONS.find((verb) => verb.name === 'draft_shots')!
-
-  /** 13 镜，后 8 镜（序号 5–12）填关键帧模型；键名取自技能正文里写的 `storyboard.keyframe.<键>`。 */
-  const thirteenShots = (keyframeKey: string, shotKey: string) => ({
+  const draft = VERB_DECLARATIONS.find(verb => verb.name === 'add_shots')!
+  const thirteenShots = (first: string, model: string) => ({
+    media: 'video', [model]: 'wan-2-5@apimart', [first]: 'z-image@kie',
     shots: Array.from({ length: 13 }, (_, i) => ({
-      title: `镜头 ${i + 1}`, prompt: '海平面升起太阳，固定机位', taskKind: 'text_to_video', durationSec: 4,
-      [shotKey]: 'wan-2-5@apimart',
-      storyboard: { keyframe: { enabled: true, prompt: '日出前的海平线', ...(i >= 5 ? { [keyframeKey]: 'z-image@kie' } : {}) } },
+      title: `镜头 ${i + 1}`, prompt: '海平面升起太阳，固定机位', durationSec: 4,
+      ...(i >= 5 ? { firstFramePrompt: '日出前的海平线' } : {}),
     })),
   })
   const issuesOf = (args: unknown) => {
@@ -71,29 +68,42 @@ describe('13 镜最小输入：按技能写法走真 prepareArguments → schema
     return result.success ? [] : result.error.issues
   }
 
-  it('技能正文教的键 = 模型面的键：照它写，0 条 issue', () => {
-    const keyframeKey = /`storyboard\.keyframe\.(\w+)`/.exec(planner)![1]!
-    const shotKey = /\*\*`(\w+)` \/ `modeId` \/ `parameters`\*\*/.exec(planner)![1]!
-    expect(issuesOf(thirteenShots(keyframeKey, shotKey))).toEqual([])
+  it('技能里给的批量模型键和首帧模型键能写入 13 镜，八镜有首帧', () => {
+    const first = /首帧图片模型填 `(\w+)`/.exec(planner)![1]!
+    const model = /视频模型填 `(\w+)`/.exec(planner)![1]!
+    expect(issuesOf(thirteenShots(first, model))).toEqual([])
   })
 
-  it('旧技能写法：关键帧写 modelKey、每镜写 modelId → 与轨迹一致：关键帧 8 条、每镜 13 条，全是 unrecognized_keys', () => {
-    const issues = issuesOf(thirteenShots('modelKey', 'modelId'))
-    const paths = issues.map((issue) => issue.path.join('.'))
-    for (let i = 5; i <= 12; i += 1) expect(paths).toContain(`shots.${i}.storyboard.keyframe`)
-    expect(issues.every((issue) => issue.code === 'unrecognized_keys')).toBe(true)
+  it('三段示例逐段通过自己所用的真实工具', () => {
+    const examples = [...planner.matchAll(/```json\s+([\s\S]*?)```/g)]
+    expect(examples).toHaveLength(3)
+    for (const [i, name] of ['add_anchors', 'add_shots', 'update_shots'].entries()) {
+      const verb = VERB_DECLARATIONS.find(entry => entry.name === name)!
+      const args = JSON.parse(examples[i]![1]!)
+      expect(verb.schema.safeParse(verb.prepareArguments?.(args) ?? args).success, name).toBe(true)
+    }
   })
 
-  it('拒收正文：旧名写进关键帧 / 每镜，第一条就带最近的合法键（modelKey → model），走真 JSON schema', () => {
-    const jsonSchema = toRuntimeJsonSchema(draft.schema)
-    const args = thirteenShots('modelKey', 'modelId')
+  it('逐镜写入旧模型名及旧首帧对象，13 个位置全部拒绝，八个旧首帧也报到具体的镜头', () => {
+    const sample = thirteenShots('firstFrameModel', 'model')
+    const args = { ...sample, shots: sample.shots.map((row, i) => ({ ...row, modelId: 'other',
+      ...(i >= 5 ? { storyboard: { keyframe: { modelKey: 'x' } } } : {}) })) }
     const issues = issuesOf(args)
-    const rendered = issuesFromZod(issues as never, draft.prepareArguments ? draft.prepareArguments(args) : args, jsonSchema)
-    const keyframe = rendered.find((issue) => issue.path === 'shots.5.storyboard.keyframe.modelKey')
-    expect(keyframe, JSON.stringify(rendered.slice(0, 3))).toMatchObject({ kind: 'unknown_field', nearest: 'model' })
-    expect(renderToolInputIssue(keyframe!)).toContain('model')
-    const shot = rendered.find((issue) => issue.path === 'shots.0.modelId')
-    expect(shot, 'modelId 写在每镜上').toMatchObject({ kind: 'unknown_field', nearest: 'model' })
+    expect(issues.every(issue => issue.code === 'unrecognized_keys')).toBe(true)
+    const rendered = issuesFromZod(issues as never, args, toRuntimeJsonSchema(draft.schema))
+    const paths = issues.flatMap(issue => issue.code === 'unrecognized_keys' ? issue.keys.map(key => [...issue.path, key].join('.')) : [])
+    expect(paths.filter(key => key.endsWith('.modelId'))).toEqual(sample.shots.map((_, i) => `shots.${i}.modelId`))
+    expect(paths.filter(key => key.endsWith('.storyboard'))).toEqual(sample.shots.slice(5).map((_, i) => `shots.${i + 5}.storyboard`))
+    expect(rendered).toHaveLength(8) // The model gets the bounded list, not all 21 errors.
+    expect(renderToolInputIssue(rendered.find(issue => issue.path === 'shots.5.storyboard')!)).toContain('shots.5.storyboard')
+  })
+
+  it('顶层错误模型名要给可用的近似键', () => {
+    const args = thirteenShots('firstFrameModell', 'modell')
+    const rendered = issuesFromZod(issuesOf(args) as never, args, toRuntimeJsonSchema(draft.schema))
+    for (const name of ['firstFrameModel', 'model']) {
+      expect(rendered.find(issue => issue.path === name + 'l')).toMatchObject({ kind: 'unknown_field', nearest: name })
+    }
   })
 })
 

@@ -307,7 +307,7 @@ describe('laneViewModel', () => {
         meta: { nextAction: { kind: 'none', userSees: 'x', operationId: 'op-8' } },
       }),
       toolRow({
-        toolCallId: 'd1', toolName: 'draft_shots', status: 'completed', text: 'Drafted.',
+        toolCallId: 'd1', toolName: 'add_shots', status: 'completed', text: 'Drafted.',
         meta: { nextAction: { kind: 'none', userSees: 'drafted', operationId: 'op-9' } },
       }),
     ]), labels)

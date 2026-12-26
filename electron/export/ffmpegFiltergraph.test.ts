@@ -54,12 +54,12 @@ describe("compileFfmpegFiltergraph", () => {
     // 黑底（WYSIWYG，与预览舞台一致）
     expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
-    // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
-    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
+    // 默认取景 contain×1：等比放进框里，不补边
+    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w=1920:h=1080:force_original_aspect_ratio=decrease[clip_clip_1_fitted]");
     // 居中 overlay（offset 0），定型 format 收口链尾一次
     expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
-    expect(plan.filterComplex).not.toContain("force_original_aspect_ratio");
+    expect(plan.filterComplex).not.toMatch(/[^t]pad=/);
     expect(plan.filterComplex).not.toContain("color=white");
     expect(plan.videoOutputLabel).toBe("[vout]");
   });
@@ -76,7 +76,7 @@ describe("compileFfmpegFiltergraph", () => {
         },
       }),
     });
-    expect(plan.filterComplex).toContain("scale=w='max(1920/iw\\,1080/ih)*1.5*iw':h='max(1920/iw\\,1080/ih)*1.5*ih'");
+    expect(plan.filterComplex).toContain("scale=w=2880:h=1620:force_original_aspect_ratio=increase");
     expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0.2)*main_w':y='(main_h-overlay_h)/2+(-0.1)*main_h'");
   });
 
@@ -97,7 +97,7 @@ describe("compileFfmpegFiltergraph", () => {
 
     expect(plan.inputs).toEqual([{ assetId: "video1", path: "/media/source.mov", kind: "video", inputArgs: [] }]);
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=30:end_frame=90,setpts=N+0[clip_clip_1_segment]");
-    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
+    expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w=1920:h=1080:force_original_aspect_ratio=decrease[clip_clip_1_fitted]");
     expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
   });
 
@@ -307,6 +307,32 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).not.toContain("normalize=");
   });
 
+  it("多轨配乐 + 旁白 + 音效并发 → 全部参与 amix 混音", () => {
+    const plan = compileFfmpegFiltergraph({
+      manifest: manifest({
+        profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
+        assets: {
+          bgm: { id: "bgm", kind: "audio", absolutePath: "/media/bgm.wav", durationSeconds: 10 },
+          vo: { id: "vo", kind: "audio", absolutePath: "/media/vo.wav", durationSeconds: 4 },
+          sfx: { id: "sfx", kind: "audio", absolutePath: "/media/sfx.wav", durationSeconds: 1 },
+        },
+        timeline: {
+          fps: 30, durationFrames: 300, range: { startFrame: 0, endFrame: 300 },
+          tracks: [
+            { id: "audioTrack", kind: "audio", clips: [{ id: "bgm-1", assetId: "bgm", startFrame: 0, endFrame: 300 }] },
+            { id: "audioTrack-2", kind: "audio", clips: [{ id: "vo-1", assetId: "vo", startFrame: 30, endFrame: 150 }] },
+            { id: "audioTrack-3", kind: "audio", clips: [{ id: "sfx-1", assetId: "sfx", startFrame: 60, endFrame: 90 }] },
+          ],
+        },
+      }),
+    });
+    expect(plan.audioOutputLabel).toBe("[aout]");
+    expect(plan.filterComplex).toContain("adelay=0|0,apad,atrim=end=10[clip_bgm_1_audio0]");
+    expect(plan.filterComplex).toContain("adelay=1000|1000,apad,atrim=end=10[clip_vo_1_audio1]");
+    expect(plan.filterComplex).toContain("adelay=2000|2000,apad,atrim=end=10[clip_sfx_1_audio2]");
+    expect(plan.filterComplex).toContain("amix=inputs=3:duration=longest:dropout_transition=0,volume=3[aout]");
+  });
+
   it("从自带音轨的 video clip 提取源音轨（hasAudio）", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
@@ -514,7 +540,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.warnings).toEqual([]);
   });
 
-  it("uses a bounded default fade duration and reports unsupported transition types", () => {
+  it("uses a bounded default fade duration and leaves the following hard cut unblended", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -537,7 +563,7 @@ describe("compileFfmpegFiltergraph", () => {
           }],
           transitions: [
             { fromClipId: "clip-first", toClipId: "clip-second", type: "fade" },
-            { fromClipId: "clip-second", toClipId: "clip-third", type: "whip_pan", durationFrames: 6 },
+            { fromClipId: "clip-second", toClipId: "clip-third", type: "cut" },
           ],
         },
       }),
@@ -548,8 +574,7 @@ describe("compileFfmpegFiltergraph", () => {
     // 留在 YUV 会把 U/V 拉向 0 而不是 128 的中性值，接缝上渲出一道亮绿闪帧
     // （2026-09-06 真实用户导出走查实测到 rgb(0,138,0)）。
     expect(plan.filterComplex.match(/format=gbrp\[/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
-    expect(plan.warnings).toEqual([
-      expect.stringContaining("clip-second->clip-third"),
-    ]);
+    expect(plan.filterComplex.match(/blend=all_expr/g)).toHaveLength(1);
+    expect(plan.warnings).toEqual([]);
   });
 });

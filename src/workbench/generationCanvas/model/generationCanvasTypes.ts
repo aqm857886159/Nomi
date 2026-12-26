@@ -1,7 +1,7 @@
 import type { ProgressNarrationContext, RunLifecyclePhase } from '../../observability/narrate'
 import type { TaskCancelRoute } from './taskCancelRoute'
 import type { GenerationNodeKind } from './generationNodeKinds'
-import type { NodeRenderKind } from '../../project/projectCategories'
+import type { BuiltinCategoryId, NodeRenderKind } from '../../project/projectCategories'
 import type { GenerationNodeStatus as SharedGenerationNodeStatus } from '../../../../electron/shared/canvas/generationNodeStatus'
 import type { CanvasPluginNodeState } from '../plugins/canvasPluginTypes'
 import type { CanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
@@ -17,10 +17,8 @@ export type GenerationResultType = 'image' | 'video' | 'text' | 'audio' | 'model
 
 export type GenerationNodeTaskKind = 'text' | 'image' | 'video' | 'audio' | 'model3d' | 'workflow' | 'asset' | 'unknown'
 
-export const CATEGORY_IDS = ['shots', 'cast', 'scene', 'prop', 'audio'] as const
-
-/** 内置 5 分类 id（闭合）。自定义顶层分类用任意字符串 id，故 CategoryId 放宽为 string。 */
-export type BuiltinCanvasCategoryId = (typeof CATEGORY_IDS)[number]
+/** 内置 5 分类 id（闭合）。真源在 `project/projectCategories.ts`；自定义顶层分类用任意字符串 id，故 CategoryId 放宽为 string。 */
+export type { BuiltinCategoryId as BuiltinCanvasCategoryId } from '../../project/projectCategories'
 
 export type CategoryId = string
 
@@ -34,7 +32,7 @@ export type CategoryId = string
  * - 其余（image/video/keyframe/shot/output/text…）→ 'shots'（分镜）
  * prop/audio 无独占 kind，由各自创建流程显式指定，不在此推断。
  */
-export function getDefaultCategoryForNodeKind(kind: GenerationNodeKind): BuiltinCanvasCategoryId {
+export function getDefaultCategoryForNodeKind(kind: GenerationNodeKind): BuiltinCategoryId {
   switch (kind) {
     case 'character':
       return 'cast'
@@ -263,9 +261,8 @@ export type GenerationCanvasNode = {
    */
   regeneratedFrom?: string
   /**
-   * E.2C-15 新增：分镜分类自动编号（仅 shots 分类用）。
-   * 由 store selector 按 (categoryId='shots', position.y 升序) 计算并写入。
-   * 拖动后重新计算。其它分类节点不写入此字段。
+   * E.2C-15 新增：分镜自动编号（所有分镜帧页面共用——'shots' 及自定义页；排除 cast/scene/prop/audio）。
+   * 由 store / electron/shared/canvas/shotNumbering.ts 分配与维护，不依赖单一 'shots' 分类 id。
    */
   shotIndex?: number
   /**

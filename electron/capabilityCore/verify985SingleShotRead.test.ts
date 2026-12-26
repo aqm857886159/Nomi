@@ -63,7 +63,7 @@ function candidate(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("V-3b: preflight candidate read on a SINGLE-shot draft (what draft_shots with one plain shot creates)", () => {
+describe("V-3b: preflight candidate read on a SINGLE-shot draft (what add_shots with one plain shot creates)", () => {
   it("readShotCandidateFacts on a real single-shot operation", async () => {
     const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: createInMemoryGenerationOperationStore(), now: () => "2026-08-23T00:00:00.000Z" }));
     const created = await handler({ capability: "create", params: { candidate: candidate() }, lease });

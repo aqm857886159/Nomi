@@ -1,0 +1,157 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-agent-keeps-out-of-project-file",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "This is a filesystem write-boundary defect in the OS sandbox policy and in-process coding path guard, not stale model or runtime context."
+  },
+  "problem_type": "Agent writable project boundary allowed mutations to Nomi-owned project data under .nomi/",
+  "symptom": "During a real project session, the assistant modified .nomi/project.json directly and later overwrote it with an older backup using shell commands without prompting. On macOS with a symlinked projectDir (such as /var/folders/...), a brand-new project without an existing .nomi/ directory also let sandboxed commands run mkdir .nomi && echo bad > .nomi/project.json.",
+  "direct_cause": "sandboxPolicyFor() omitted workspaceNomiDir(projectDir) from denyWrite and did not canonicalize projectDir before passing it to sandbox-runtime (whose normalizePathForSandbox skips realpathSync on ENOENT, leaving absent denyWrite paths un-canonicalized under Seatbelt). Meanwhile createLaneCodingPaths() checked only whether write targets stayed inside projectDir, not outside workspaceNomiDir(project.canonical).",
+  "class_root": "Project-root write authority was granted as a flat directory without excluding the application-owned state subtree from both execution surfaces (OS sandbox and in-process file tools) using canonical paths derived from workspaceNomiDir.",
+  "affected_population": [
+    "All creators using the agent coding tools (bash, write, edit) on macOS, Linux, and Windows",
+    "Brand-new projects whose .nomi/ directory does not exist yet under symlinked parent directories (such as macOS /var/folders/... or symlinked project folders)"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneCodingPaths.mts",
+    "electron/agentLane/laneCodingSandbox.mts"
+  ],
+  "entry_points": [
+    "OS-sandboxed shell execution via sandboxPolicyFor() -> openLaneSandbox() in electron/agentLane/laneNativeDesktop.mts",
+    "In-process write/edit tools via createLaneCodingPaths() in electron/agentLane/laneCodingTools.mts"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/anthropic-experimental/sandbox-runtime",
+      "checked_at": "2026-12-25",
+      "purpose": "Confirm filesystem.denyWrite takes precedence over allowWrite in sandbox-runtime."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://code.claude.com/docs/en/sandbox-reference.md",
+      "checked_at": "2026-12-25",
+      "purpose": "Confirm shell sandboxing and file-edit tools require separate boundary enforcement for protected workspace directories."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://code.visualstudio.com/docs/copilot/chat/review-code-edits",
+      "checked_at": "2026-12-25",
+      "purpose": "Confirm editor edit-tool rules do not govern terminal commands."
+    }
+  ],
+  "invariants": [
+    "Sandboxed shell commands and in-process write/edit tools can read .nomi/ as needed, but cannot create, overwrite, rename, delete, or symlink-replace .nomi/ or files inside it.",
+    "sandboxPolicyFor() canonicalizes an existing projectDir with realpathSync so denyWrite for a not-yet-existing .nomi/ matches the kernel canonical path prefix used by Seatbelt."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneCodingSandbox.mts",
+    "tests": [
+      "tests/agent-runtime/lane-coding-tools.test.mts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-08",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneCodingTools.mts",
+      "symbol": "createLaneCodingPaths"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeDesktop.mts",
+      "symbol": "sandboxPolicyFor"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "Two execution surfaces exist by architecture: shell commands run in an OS child process governed by Seatbelt/bubblewrap via sandboxPolicyFor(), while write/edit tools run in-process governed by createLaneCodingPaths(). Both derive the protected path from the single owner workspaceNomiDir()."
+  },
+  "generality_proof": "Every agent-lane write to project files enters through either the OS sandbox created from sandboxPolicyFor() or the file operations wrapped by createLaneCodingPaths(). Both enforce denial on the canonical workspaceNomiDir(projectDir) path regardless of command spelling, relative traversal, symlinks, staging from sibling or in-project directories, or whether .nomi/ already exists. (Pre-existing external hardlinks and the upstream bare-/tmp symlink issue in 0.0.83 are explicitly recorded in residual_risks.)",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneCodingSandbox.mts",
+      "symbol": "sandboxPolicyFor",
+      "responsibility": "Canonicalizes existing projectDir via realpathSync (falling back to path.resolve when absent) and includes workspaceNomiDir(projectDir) in filesystem.denyWrite."
+    },
+    {
+      "path": "electron/agentLane/laneCodingPaths.mts",
+      "symbol": "createLaneCodingPaths",
+      "responsibility": "Resolves write targets through canonicalTarget() (rejecting dangling symlinks) and denies writes inside workspaceNomiDir(project.canonical) with LaneProjectDataWriteError."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneNativeDesktop.mts",
+      "entry_point": "openLaneNativeDesktop",
+      "disposition": "enforced",
+      "evidence": "Calls openLaneSandbox(sandboxPolicyFor(input), ...), so every sandboxed shell command receives the canonicalized workspaceNomiDir denyWrite rule."
+    },
+    {
+      "path": "electron/agentLane/laneCodingTools.mts",
+      "entry_point": "createLaneCodingTools",
+      "disposition": "enforced",
+      "evidence": "Routes edit and write tool readFile/writeFile/access/mkdir operations through paths.write() from createLaneCodingPaths()."
+    },
+    {
+      "path": "electron/agentLane/laneCodingTools.mts",
+      "entry_point": "read/grep/find/ls",
+      "disposition": "not-affected",
+      "evidence": "Read-only tools call paths.read() / paths.readExists(); reading .nomi/ remains intentionally permitted."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Whenever the assistant lacks a dedicated project mutation tool, it can attempt shell commands or file tools against .nomi/. Any new project under a symlinked directory also hits sandbox-runtime's ENOENT realpath fallback unless projectDir is canonicalized first.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs createLaneCodingPaths sandboxPolicyFor -> 2 write doors (laneCodingTools.mts, laneNativeDesktop.mts)",
+      "grep -rn \"sandboxPolicyFor\\|createLaneCodingPaths\\|workspaceNomiDir\" electron/agentLane/ src/ -> no other agent writable policy or path-guard entry points exist"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/agentLane/laneCodingSandbox.mts",
+    "invariant": "Both OS sandbox denyWrite and in-process file-tool write checks derive the excluded path from workspaceNomiDir() on the canonical project root.",
+    "failure_mode": "Kernel Seatbelt denies file-write*/unlink/create with EPERM, and createLaneCodingPaths() throws LaneProjectDataWriteError (or dangling-symlink error) before touching the filesystem.",
+    "exception_policy": "none",
+    "strategy": "Deny writes to the canonical workspaceNomiDir(projectDir) at both shared boundaries (OS sandbox policy and coding path guard) instead of matching command text with regexes or prompting users to read shell commands.",
+    "artifacts": [
+      "electron/agentLane/laneCodingSandbox.mts",
+      "electron/agentLane/laneCodingPaths.mts"
+    ]
+  },
+  "regression_tests": [
+    "tests/agent-runtime/lane-coding-tools.test.mts"
+  ],
+  "class_regression_tests": [
+    "tests/agent-runtime/lane-coding-tools.test.mts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "No parallel fallback or legacy allowlist was introduced; denyWrite and paths.write() directly tighten the existing two boundaries."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@anthropic-ai/sandbox-runtime@0.0.83",
+    "target": "Upstream @anthropic-ai/sandbox-runtime release that resolves parent symlinks for absent denyWrite paths (e.g. applying inBothSpellings in generateWriteRules) and accepts bare /tmp in isSymlinkOutsideBoundary",
+    "rationale": "Installed 0.0.83 leaves absent denyWrite entries un-canonicalized when normalizePathForSandbox hits ENOENT (sandbox-utils.js:483-492) and macos-sandbox-utils.js generateWriteRules does not emit both spellings. Canonicalizing projectDir in sandboxPolicyFor() closes the .nomi/ bypass on 0.0.83 without replacing the library.",
+    "exit_criteria": [
+      "Upgrade @anthropic-ai/sandbox-runtime when upstream emits canonicalized SBPL rules for absent denyWrite paths under symlinked parents and bare /tmp.",
+      "Re-run tests/agent-runtime/lane-coding-tools.test.mts on macOS sandbox-exec after upgrading."
+    ]
+  },
+  "migration": "No data migration is needed. Existing and newly created projects both inherit the write restriction automatically once the agent lane opens.",
+  "residual_risks": [
+    "Writing through a pre-existing hardlink created outside the sandbox that shares an inode with .nomi/project.json cannot be blocked by path-based Seatbelt rules or realpath checks; creating a new hardlink from .nomi/project.json inside the sandbox is blocked and tested.",
+    "Windows has no OS-level sandbox in 0.0.83 (active: false), so shell commands continue to require per-command confirmation while write/edit tools remain blocked by createLaneCodingPaths().",
+    "Pre-existing @anthropic-ai/sandbox-runtime@0.0.83 issue: isSymlinkOutsideBoundary rejects bare /tmp (checks startsWith('/tmp/')), so writes directly to /tmp inside the macOS sandbox fail with Operation not permitted. allowWrite was intentionally not widened in this fix.",
+    "Linux bubblewrap behavior was not executed on this macOS host."
+  ]
+}

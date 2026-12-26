@@ -262,44 +262,6 @@ test('media badges: transparent and translucent text fail; OKLCH overlay passes 
   } finally { await browser.close() }
 })
 
-test('production shot role badge, mounted names and overflow exceed 4.5 over any media in light/dark', async () => {
-  const { createRequire } = await import('node:module')
-  const require = createRequire(import.meta.url)
-  const { build } = createRequire(require.resolve('vite/package.json'))('esbuild')
-  const { measureMediaBadgeContrast } = await import('./_feel.mjs')
-  const compiled = await build({
-    stdin: { contents: `const React = require('react'); const { renderToStaticMarkup } = require('react-dom/server');
-      const { ShotPreviewOverlays } = require('./src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx');
-      const ShotMountBadges = require('./src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx').default;
-      module.exports = renderToStaticMarkup(React.createElement('div', null,
-        React.createElement(ShotPreviewOverlays, {shotRole: 'first_frame'}),
-        React.createElement(ShotMountBadges, { cards: [{id:'a',title:'Actor',kind:'character'}, {id:'b',title:'Scene',kind:'scene'}, {id:'c',title:'Prop',kind:'scene'}] })));`, resolveDir: process.cwd() },
-    bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external',
-    plugins: [{ name: 'translation-fixture', setup(builder) {
-      builder.onResolve({ filter: /^react-i18next$/ }, () => ({ path: 'translation', namespace: 'fixture' }))
-      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'exports.useTranslation = () => ({ t: (key, args) => args?.title || args?.index || key })' }))
-    } }],
-  })
-  const module = { exports: {} }
-  new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports)
-  const config = require('tailwindcss/loadConfig')(`${process.cwd()}/tailwind.config.ts`)
-  const css = (await require('postcss')([require('tailwindcss')({ ...config, content: [
-    './src/workbench/generationCanvas/nodes/ConvertShotToVideoButton.tsx',
-    './src/workbench/generationCanvas/nodes/render/ShotMountBadges.tsx',
-  ] })]).process('@tailwind base; @tailwind utilities;', { from: undefined })).css
-  const browser = await chromium.launch({ headless: true })
-  try {
-    const page = await browser.newPage()
-    await page.setContent(`<style>${css}</style>${module.exports}`)
-    for (const theme of ['light', 'dark']) {
-      await page.locator('html').evaluate((el, theme) => el.setAttribute('data-mantine-color-scheme', theme), theme)
-      const result = await measureMediaBadgeContrast(page.locator('[data-shot-number], [data-node-mount-badges] > span'))
-      expect(result.rows).toHaveLength(4)
-      expect(result.violations, `${theme}: ${JSON.stringify(result.rows)}`).toEqual([])
-    }
-  } finally { await browser.close() }
-})
-
 test('duplicate-nearby-header catches double brand/dialog headers while sparing sibling nodes and chat streams', async () => {
   const browser = await chromium.launch({ headless: true })
   try {

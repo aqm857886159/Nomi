@@ -58,7 +58,6 @@ export type ResidentContextCaptureInput = Readonly<{
     selectedClipIds: readonly string[]
     /** Text overlays are timeline clips the user can select too; they ride the same selection. */
     textClips?: readonly ResidentTimelineTextSelection[]
-    selectedTextClipId?: string
   }> | null
 }>
 
@@ -154,7 +153,7 @@ function selectTimeline(timeline: TimelineInput | null | undefined): TimelineMem
     }
   })
   const textById = new Map((timeline.textClips ?? []).filter((clip) => nonEmpty(clip.id)).map((clip) => [clip.id.trim(), clip]))
-  const text = uniqueExistingIds(timeline.selectedTextClipId ? [timeline.selectedTextClipId] : [], new Set(textById.keys()))
+  const text = uniqueExistingIds(timeline.selectedClipIds, new Set(textById.keys()))
     .filter((id) => !clipsById.has(id))
     .map((id): TimelineMember => {
       const clip = textById.get(id)!
@@ -273,7 +272,6 @@ export type ResidentSelectionSources = Readonly<{
       textClips: readonly ResidentTimelineTextSelection[]
     }>
     selectedTimelineClipIds: readonly string[]
-    selectedTextClipId: string
   }>
   canvas: Readonly<{
     persistRevision: string | number
@@ -302,7 +300,6 @@ export function residentSelectionInput(surface: ResidentSurface, sources: Reside
           clips: workbench.timeline.tracks.flatMap((track) => track.clips),
           selectedClipIds: workbench.selectedTimelineClipIds,
           textClips: workbench.timeline.textClips,
-          selectedTextClipId: workbench.selectedTextClipId,
         }
       : null,
   }
