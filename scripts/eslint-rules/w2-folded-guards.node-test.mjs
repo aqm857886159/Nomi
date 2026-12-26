@@ -51,11 +51,16 @@ test('w2-heavy-path/zero-debt blocks main-process sync child processes and ffmpe
   assert.ok(loop.includes('w2-heavy-path/zero-debt'), JSON.stringify(loop))
 })
 
-test('w2-ffmpeg-owner/single-owner blocks direct ffmpeg spawn outside owner/baseline', async () => {
-  const red = await lintErrors('electron/video/probeFfmpeg.ts', 'import { spawn } from "node:child_process"; export const run = () => spawn("ffmpeg", ["-version"]);\n')
-  assert.ok(red.includes('w2-ffmpeg-owner/single-owner'), JSON.stringify(red))
-  const owner = await lintErrors('electron/export/mediaProbe.ts', 'import { spawn } from "node:child_process"; export const run = () => spawn("ffmpeg", ["-version"]);\n')
-  assert.ok(!owner.includes('w2-ffmpeg-owner/single-owner'))
+test('w2-ffmpeg-owner/single-owner blocks direct ffmpeg/ffprobe spawn across matrix outside owner registry', async () => {
+  const matrix = [
+    { file: 'electron/video/probeFfmpeg.ts', code: 'import { spawn } from "node:child_process"; export const run = () => spawn("ffmpeg", ["-version"]);\n', expectBlocked: true },
+    { file: 'electron/assets/probeFfprobe.ts', code: 'import { execFile } from "node:child_process"; export const run = () => execFile("ffprobe", ["-version"]);\n', expectBlocked: true },
+    { file: 'electron/export/mediaProbe.ts', code: 'import { spawn } from "node:child_process"; export const run = () => spawn("ffmpeg", ["-version"]);\n', expectBlocked: false },
+  ]
+  for (const row of matrix) {
+    const hits = await lintErrors(row.file, row.code)
+    assert.equal(hits.includes('w2-ffmpeg-owner/single-owner'), row.expectBlocked, `${row.file}: ${JSON.stringify(hits)}`)
+  }
 })
 
 test('w2-canvas-edges/single-owner blocks unowned .edges writes', async () => {
