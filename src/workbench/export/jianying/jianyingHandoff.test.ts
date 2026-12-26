@@ -71,6 +71,18 @@ describe('startJianyingHandoff', () => {
     ])
   })
 
+  it('sends the aspect being looked at with its own framing, not the main one', async () => {
+    const framing = (scale: number) => ({ fit: 'cover' as const, scale, offsetX: 0, offsetY: 0 })
+    const { timeline } = useWorkbenchStore.getState()
+    useWorkbenchStore.setState({ timeline: { ...timeline, aspects: ['9:16', '16:9'], viewAspect: '16:9',
+      tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((item) => ({ ...item, framings: { '9:16': framing(1), '16:9': framing(2) } })) })) } })
+    importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
+    await startJianyingHandoff('片子')
+    const { manifest } = send.mock.calls[0][0]
+    expect(manifest.profile.width).toBeGreaterThan(manifest.profile.height)
+    expect(manifest.timeline.tracks.flatMap((track: { clips: { transform: { scale: number } }[] }) => track.clips.map((item) => item.transform.scale))).toEqual([2, 2])
+  })
+
   it('is the one export running while it sends: the MP4 entry sees busy, and it does not start during an MP4 export', async () => {
     let finish: (value: unknown) => void = () => {}
     importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })

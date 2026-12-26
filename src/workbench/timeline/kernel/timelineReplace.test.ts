@@ -57,6 +57,21 @@ describe('replace：片段换上新的产物', () => {
     expect(a.offsetEndFrame).toBe(80) // 收回的 80 帧记进 offsetEnd（video 模型）
   })
 
+  it('换上更长的一版，后面有空当：这一段不变长，画面怎么放还照它原来调的，不带新片自己的', () => {
+    const placed = state([
+      clip({ id: 'a', sourceNodeId: 'n1', startFrame: 0, endFrame: 100 }),
+      clip({ id: 'b', sourceNodeId: 'n1', startFrame: 200, endFrame: 300 }),
+    ])
+    const s = editTimeline(placed, [{ kind: 'clip-framing', clipId: 'a', framing: { fit: 'contain', scale: 1.5 } }]).timeline
+    const mine = videoClips(s)[0].framings
+    expect(mine).toMatchObject({ '16:9': { fit: 'contain', scale: 1.5 } })
+    const theirs = { '9:16': { fit: 'cover' as const, scale: 3, offsetX: 0.2, offsetY: 0 } }
+    const [a, b] = videoClips(replace(s, 'n1', (c) => ({ ...c, endFrame: c.startFrame + 160, frameCount: 160, framings: theirs })))
+    expect([a.startFrame, a.endFrame, b.startFrame, b.endFrame]).toEqual([0, 100, 200, 300])
+    expect(a.framings).toEqual(mine)
+    expect(b).not.toHaveProperty('framings')
+  })
+
   it('新产物自带的编号、位置不算数：编号和起点还是原来那段的', () => {
     const s = state([clip({ id: 'a', sourceNodeId: 'n1', startFrame: 40, endFrame: 140 })])
     const next = replace(s, 'n1', () => clip({ id: 'fresh', sourceNodeId: 'n1', startFrame: 0, endFrame: 60, frameCount: 60, url: 'new.mp4' }))
