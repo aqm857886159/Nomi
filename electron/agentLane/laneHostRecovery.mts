@@ -303,7 +303,7 @@ export async function replayInterruptedToolCalls(input: {
         timestamp: Date.now(),
       };
       const id = await session.appendMessage(toolResultMsg);
-      if (call.name === 'preview_timeline' && !isError) await recordSupersededReadEdits(session, [], id);
+      await recordSupersededReadEdits(session, [], id);
       const persisted = session.getEntry(id);
       if (persisted) history.append(persisted);
     }
