@@ -319,6 +319,58 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     expect(decision).toMatchObject({ ok: true });
     expect(create).toHaveBeenCalledTimes(1);
   });
+
+  it("显式 modeId=t2v 且带 references → 当场拒收（点名 t2v 并提示改用吃图方式或删参考），0 草稿落地", async () => {
+    const { create, draftShots } = harness();
+    const decision = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart", modeId: "t2v",
+      shots: [{ prompt: "推进镜头", references: ["asset-store"] }] });
+    expect(decision).toMatchObject({ ok: false });
+    if (!decision || decision.ok) throw new Error("Expected draft rejection");
+    expect(decision.message).toContain('Mode "t2v"');
+    expect(decision.message).toMatch(/Use modeId "[^"]+" instead|Use one of:|Drop the references/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("显式 modeId=t2v 引用锚点：视觉锚点当场拒收，纯文字锚点仍放行", async () => {
+    for (const carrier of ["visual", "text"]) {
+      const { create, draftShots } = harness();
+      const anchors = await draftShots({ model: "gpt-image-2@apimart",
+        anchors: [{ title: "小林", kind: "character", carrier, prompt: "穿着便利店围裙的年轻女孩小林" }] });
+      expect(anchors).toMatchObject({ ok: true });
+      const operationId = create.mock.calls[0]![0].operationId;
+      const reply = await draftShots({ media: "video", operationId, model: "doubao-seedance-2.0@apimart", modeId: "t2v",
+        shots: [{ title: "镜1", prompt: "小林抬头微笑", durationSec: 5, anchorIds: ["anchor-1"] }] });
+      if (carrier === "visual") {
+        expect(reply).toMatchObject({ ok: false });
+        if (!reply || reply.ok) throw new Error("Expected draft rejection");
+        expect(reply.message).toContain('Mode "t2v"');
+        expect(reply.message).toContain("visual anchor(s)");
+      } else {
+        expect(reply).toMatchObject({ ok: true });
+      }
+      expect(create).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("已有带参考图的草稿切到 modeId=t2v → 当场拒收且原草稿不动", async () => {
+    const { direct, draftShots, operations } = harness();
+    const decision = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart", modeId: "firstlast",
+      shots: [{ prompt: "镜头从便利店推近到小林", durationSec: 5, references: ["asset-store", "asset-xiaolin"] }] });
+    expect(decision).toMatchObject({ ok: true });
+    const operationId = /"operationId":"([^"]+)"/.exec(JSON.stringify(decision))![1]!;
+    const before = await operations.read("project-1", operationId);
+    await expect(direct("plan", { operationId, patch: { modeId: "t2v" } }))
+      .rejects.toThrow(/Mode "t2v" .*takes no references/i);
+    expect(await operations.read("project-1", operationId)).toEqual(before);
+  });
+
+  it("显式 modeId=t2v 且 references=[] → 仍放行", async () => {
+    const { create, draftShots } = harness();
+    const decision = await draftShots({ media: "video", model: "doubao-seedance-2.0@apimart", modeId: "t2v",
+      shots: [{ prompt: "海边日落慢镜头", durationSec: 5, references: [] }] });
+    expect(decision).toMatchObject({ ok: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("I2V aspect parity across MCP, Agent and canvas", () => {
