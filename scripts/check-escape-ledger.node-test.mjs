@@ -105,6 +105,13 @@ test('合格的 fixed（根因合同 + 类级检查 + PR 号）：绿', () => {
   assert.deepEqual(check([{ ...ironLaw, rootCauseContract: CONTRACT }]).errors.filter((m) => !/没有点名这条类检查/.test(m)), [])
 })
 
+test('合同归了档，账本写归档后的位置照样绿；写归档目录外的别处不认', () => {
+  const archived = 'docs/fixes/archive/2026-10/2026-10-05-x.root-cause.json'
+  FILES.set(archived, CONTRACT_SOURCE)
+  assert.deepEqual(check([fixed({ rootCauseContract: archived })]).errors, [])
+  assert.match(check([fixed({ rootCauseContract: 'docs/plan/2026-10-05-x.root-cause.json' })]).errors.join('\n'), /必须带根因合同/)
+})
+
 test('咬人：fixed 缺根因合同 / 缺类检查 / 缺 PR 号，各自红', () => {
   assert.match(check([fixed({ rootCauseContract: undefined })]).errors.join('\n'), /必须带根因合同/)
   assert.match(check([fixed({ rootCauseContract: 'docs/fixes/missing.root-cause.json' })]).errors.join('\n'), /根因合同不存在/)

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { makeTempDir } from './_test-temp.mjs'
+import { contractsOnDisk } from './contract-files.mjs'
 import { ensureEditTimeIndexCache, readEditTimeIndexCache } from './edit-time-index.mjs'
 import { decideEditTimeReminder } from './edit-time-reminder.mjs'
 
@@ -118,7 +119,7 @@ function replay(root, group, sha, rows, memo) {
       const visible = {}
       for (const kind of categories) {
         visible[kind] = row['expected_' + kind].filter(name => fs.existsSync(path.join(root,
-          kind === 'history' ? 'docs/fixes/' + name + '.root-cause.json' : name)))
+          kind === 'history' ? contractsOnDisk(root).get('docs/fixes/' + name + '.root-cause.json') ?? 'docs/fixes/' + name : name)))
         if (group === 'pre_fix' || sha === audit.baseline) assert.deepEqual(visible[kind], row['visible_at_' + group][kind])
       }
       const before = measure(root, file, old, env)

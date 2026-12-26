@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { contractName, movedContracts } from './contract-files.mjs'
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
 import { mergedLockfileCheckVerdict } from './lib/mergedLockfileCheck.mjs'
@@ -364,7 +365,8 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     .filter(([meta]) => meta.split(' ')[1] === 'blob').map(([, file]) => file.slice(dir.length + 1)))
 
   const contracts = []
-  for (const file of files.filter((entry) => entry.status !== 'D' && /^docs\/fixes\/.+\.root-cause\.json$/.test(entry.path))) {
+  const moved = must('原样搬家的合同（本地 git diff）', () => movedContracts(git, forkSha, headSha))
+  for (const file of files.filter((entry) => entry.status !== 'D' && contractName(entry.path) && !moved.has(entry.path))) {
     const text = showAt(headSha, file.path)
     try {
       contracts.push({ file: file.path, added: file.status === 'A', detected_by: text ? JSON.parse(text).detected_by : undefined })

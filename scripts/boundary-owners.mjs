@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
+import { contractPaths, contractsOnDisk } from "./contract-files.mjs";
 import { readEntryDirectory, readEntryDirectoryAtRef, refuseRetiredFile } from "./lib/entryDirectory.mjs";
 
 // 懒加载 concept-owners-scan.mjs（含 10 MB typescript 编译器），让只调 readLedger 的轻量钩子零 AST 冷启动开销。
@@ -243,11 +244,10 @@ export function moveResolver(ledger) {
   };
 }
 
-/** docs/fixes 里读得懂的合同 → [{ file, contract }]；坏 JSON 由 check:root-cause-contracts 报，这里跳过。 */
-function contractsOnDisk(repoRoot) {
-  const dir = path.join(repoRoot, "docs", "fixes");
-  return (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter((name) => name.endsWith(".root-cause.json")).flatMap((name) => {
-    try { return [{ file: `docs/fixes/${name}`, contract: JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")) }]; } catch { return []; }
+/** 读得懂的合同 → [{ file, contract }]；坏 JSON 由 check:root-cause-contracts 报，这里跳过。 */
+function readContracts(repoRoot) {
+  return [...contractsOnDisk(repoRoot)].flatMap(([file, at]) => {
+    try { return [{ file, contract: JSON.parse(fs.readFileSync(path.join(repoRoot, at), "utf8")) }]; } catch { return []; }
   });
 }
 
@@ -259,7 +259,7 @@ export function declaredOwnerHomes(repoRoot) {
   let homes;
   return {
     test(file) {
-      homes ??= new Set(declaredBoundaries(contractsOnDisk(repoRoot)).map((entry) => cleanBoundaryPath(entry.path)));
+      homes ??= new Set(declaredBoundaries(readContracts(repoRoot)).map((entry) => cleanBoundaryPath(entry.path)));
       for (let at = file; at !== "."; at = path.posix.dirname(at)) if (homes.has(at)) return true;
       return false;
     },
@@ -271,7 +271,7 @@ export function movedErrors(repoRoot, ledger) {
   const errors = [];
   if (!ledger?.moved?.length) return errors;
   const referenced = new Set();
-  for (const { contract: data } of contractsOnDisk(repoRoot)) {
+  for (const { contract: data } of readContracts(repoRoot)) {
     for (const scope of Array.isArray(data?.scope_paths) ? data.scope_paths : []) referenced.add(`${scope}::`);
     for (const row of [...(Array.isArray(data?.doors) ? data.doors : []), ...(Array.isArray(data?.shared_boundaries) ? data.shared_boundaries : [])]) {
       for (const part of row?.symbol ? splitSymbol(row.symbol) : [""]) referenced.add(`${row?.path}::${part}`);
@@ -311,7 +311,9 @@ export function retirementHasProof(row, { retiredAtRef, source }) {
   if (retiredAtRef.has(boundaryIdentity(row))) return true;
   const atRef = source();
   let contract;
-  try { contract = JSON.parse(atRef.read(row.contract) ?? "null"); } catch { return false; }
+  // 那时它可能还没归档，或已经归档：按名字找那个提交上的位置
+  const at = contractPaths(atRef.listAll()).get(row.contract);
+  try { contract = JSON.parse((at && atRef.read(at)) ?? "null"); } catch { return false; }
   const declared = (Array.isArray(contract?.shared_boundaries) ? contract.shared_boundaries : [])
     .some((boundary) => boundary?.path === row.path && boundary?.symbol === row.symbol);
   if (!declared) return false;

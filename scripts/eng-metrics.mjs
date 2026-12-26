@@ -38,6 +38,7 @@ import {
 import { contractFileDate } from './lib/root-cause-contract-helpers.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
 import { REGISTRY_FILE, computeExpiringPins } from './check-supply-chain-pins.mjs'
+import { contractsOnDisk } from './contract-files.mjs'
 import { resolveRecurrenceRef } from './root-cause-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -123,18 +124,16 @@ function dateInWindow(date, from, to) {
 }
 
 function readContractsWithMeta(repo, { from = null, to = null, datedOnly = false } = {}) {
-  const dir = path.join(repo, 'docs', 'fixes')
   const contracts = []
   const moves = readMoves(repo)
   let parseErrors = 0
-  if (!fs.existsSync(dir)) return { contracts, parseErrors }
-  for (const name of fs.readdirSync(dir)) {
-    if (!name.endsWith('.root-cause.json')) continue
+  for (const [contract, file] of contractsOnDisk(repo)) {
+    const name = path.basename(contract)
     const date = contractFileDate(name)
     if ((!date && datedOnly) || !dateInWindow(date, from, to)) continue
     let data
     try {
-      data = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
+      data = JSON.parse(fs.readFileSync(path.join(repo, file), 'utf8'))
     } catch {
       parseErrors++
       continue

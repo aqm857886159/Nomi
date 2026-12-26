@@ -651,12 +651,32 @@ test('退役凭据：只认参照提交上声明过、主人当时在位的边�
   const GHOST_CONTRACT = 'docs/fixes/2026-10-31-ghost.root-cause.json'
   const declares = (path, symbol) => ({ schema_version: 3, shared_boundaries: [{ path, symbol, responsibility: 'test' }] })
   const ghostRow = { contract: GHOST_CONTRACT, path: 'electron/shared/landing.ts', symbol: 'ghostOwnerThatNeverExisted' }
+  const archived = { [MOVED.contract]: null, [MOVED.contract.replace('docs/fixes/', 'docs/fixes/archive/2026-10/')]: REANCHOR_FILES[MOVED.contract] }
   const cases = [
     {
       name: '有凭据：参照提交上合同声明过、主人在位，这次改动删了主人并记退役',
       base: { ...REANCHOR_FILES, [MOVED.path]: owner },
       work: { [MOVED.path]: null, [LEDGER]: retire(MOVED) },
       status: 0, owner: /退役 1 ｜/, concept: /✅ 概念 owner 门岗/,
+    },
+    // 合同归档只换位置、不换名字：台账那一行一个字不用动，凭据照旧找得到
+    {
+      name: '有凭据：同一次改动里合同归了档',
+      base: { ...REANCHOR_FILES, [MOVED.path]: owner },
+      work: { [MOVED.path]: null, ...archived, [LEDGER]: retire(MOVED) },
+      status: 0, owner: /退役 1 ｜/, concept: /✅ 概念 owner 门岗/,
+    },
+    {
+      name: '有凭据：参照提交上合同已经在归档里',
+      base: { ...REANCHOR_FILES, ...archived, [MOVED.path]: owner },
+      work: { [MOVED.path]: null, [LEDGER]: retire(MOVED) },
+      status: 0, owner: /退役 1 ｜/, concept: /✅ 概念 owner 门岗/,
+    },
+    {
+      name: '归档的合同照样读：它点过名的主人没了、又没登记 → 照报',
+      base: { ...REANCHOR_FILES, ...archived, [MOVED.path]: owner },
+      work: { [MOVED.path]: null },
+      status: 1, owner: /合同声明过的主人不在了：docs\/fixes\/2026-10-16-moved\.root-cause\.json/, concept: /createOldRegistry 不是任何登记概念的写接口/,
     },
     {
       name: '历史：参照提交的台账已经记着这一行（主人早就没了）',

@@ -21,6 +21,7 @@ import {
   normalizeContextAttribution,
   validateContextAttribution,
 } from './lib/context-attribution.mjs'
+import { CONTRACTS_DIR, contractName } from './contract-files.mjs'
 import { META_FILE, readEntryDirectory, readEntryDirectoryAtRef, refuseRetiredFile } from './lib/entryDirectory.mjs'
 
 // ── 存储形状（2026-10-07）：一条一个文件 ─────────────────────────────────────────────────────────
@@ -87,7 +88,6 @@ export const CANDIDATE_MAX_DAYS = 14
 
 export const STATUS_VALUES = Object.freeze(['candidate', 'reviewed', 'fixed'])
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
-const CONTRACT_PATH = /^docs\/fixes\/[^/]+\.root-cause\.json$/
 const DETECTED_BY = ['user', 'post-release', 'walkthrough', 'ci', 'review']
 
 /** 三条新铁律各自的检查文件；原来九条（invariants）统一在 invariants.mjs。 */
@@ -141,8 +141,8 @@ export function classCheckErrors(entry, { exists, read }) {
 export function contractErrors(entry, { exists, read }) {
   const label = `entries[${entry.id}]`
   const file = entry.rootCauseContract
-  if (typeof file !== 'string' || !CONTRACT_PATH.test(file)) return [`${label}: fixed 必须带根因合同（rootCauseContract: docs/fixes/<日期>-<名字>.root-cause.json）`]
-  if (!exists(file)) return [`${label}: 根因合同不存在：${file}`]
+  if (typeof file !== 'string' || !contractName(file)) return [`${label}: fixed 必须带根因合同（rootCauseContract: docs/fixes/<日期>-<名字>.root-cause.json）`]
+  if (!exists(file)) return [`${label}: 根因合同不存在：${file}（老合同按月收在 ${CONTRACTS_DIR}/archive/<年-月>/ 下）`]
   let contract
   let source
   try {

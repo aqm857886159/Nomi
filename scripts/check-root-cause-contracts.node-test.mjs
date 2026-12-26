@@ -9,6 +9,11 @@ import { makeTempDir } from './_test-temp.mjs'
 import './fixtures/root-cause-change-cases.mjs'
 import './fixtures/root-cause-door-cases.mjs'
 import { completeContract, structuralContract, validateStructural } from './fixtures/root-cause-contract.mjs'
+import { movedContracts } from './contract-files.mjs'
+import { buildEditTimeIndex } from './edit-time-index.mjs'
+import { readContracts } from './eng-metrics.mjs'
+import { touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { changedScopeEnv } from './pre-push-contracts.mjs'
 import * as api from './root-cause-contracts.mjs'
 
 const {
@@ -20,32 +25,42 @@ const {
   validateRootCauseChange,
 } = api
 
-test('旧合同按对象批读，中文路径和同内容的两份合同都继承，改掉其中一份仍阻断', () => {
-  const cwd = makeTempDir('root-cause-history-')
-  const git = (...args) => execFileSync('git', args, { cwd })
+/** 一个已提交的小仓库，跑的是真入口。只链接依赖，避免把 node_modules 或脚本本身算进改动。scope：推送前给的范围标记。 */
+function gateRepo(files) {
+  const cwd = makeTempDir('root-cause-gate-')
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
+    fs.writeFileSync(path.join(cwd, file), text)
+  }
+  const commit = () => {
+    git('add', '-A')
+    git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'step')
+    return git('rev-parse', 'HEAD').trim()
+  }
   git('init', '-q')
-  fs.mkdirSync(path.join(cwd, 'docs/fixes'), { recursive: true })
-  fs.mkdirSync(path.join(cwd, 'scripts'))
-  fs.writeFileSync(path.join(cwd, 'scripts/root-cause-contract-v1-baseline.json'), '{}')
-  const first = 'docs/fixes/旧 合同.root-cause.json'
-  const second = 'docs/fixes/copy.root-cause.json'
-  const raw = '{"schema_version":2,"note":"历史"}\n'
-  for (const file of [first, second]) fs.writeFileSync(path.join(cwd, file), raw)
-  git('add', '.')
-  git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base')
-
-  // 用真入口读夹具仓库。只链接依赖，避免把 node_modules 或脚本本身算进改动。
+  for (const [file, text] of Object.entries({ 'scripts/root-cause-contract-v1-baseline.json': '{}', ...files })) put(file, text)
+  const base = commit()
   fs.appendFileSync(path.join(cwd, '.git/info/exclude'), '\n/scripts/\n/node_modules/\n')
-  for (const file of ['check-root-cause-contracts.mjs', 'root-cause-contracts.mjs', 'door-map.mjs']) {
+  for (const file of ['check-root-cause-contracts.mjs', 'contract-files.mjs', 'root-cause-contracts.mjs', 'door-map.mjs']) {
     fs.copyFileSync(new URL(file, import.meta.url), path.join(cwd, 'scripts', file))
   }
   for (const dir of ['scripts/lib', 'node_modules']) {
     fs.symlinkSync(fileURLToPath(new URL('../' + dir, import.meta.url)), path.join(cwd, dir), 'junction')
   }
-  const trace = path.join(cwd, '.git', 'events.jsonl')
-  const run = () => spawnSync(process.execPath, ['scripts/check-root-cause-contracts.mjs'], {
-    cwd, encoding: 'utf8', env: { ...process.env, ROOT_CAUSE_BASE_REF: 'HEAD', GIT_TRACE2_EVENT: trace },
+  const run = (env = {}) => spawnSync(process.execPath, ['scripts/check-root-cause-contracts.mjs'], {
+    cwd, encoding: 'utf8', env: { ...process.env, NOMI_CONTRACT_SCOPE: '', ROOT_CAUSE_BASE_REF: base, ...env },
   })
+  return { cwd, git, put, commit, base, run }
+}
+
+test('旧合同按对象批读，中文路径和同内容的两份合同都继承，改掉其中一份仍阻断', () => {
+  const first = 'docs/fixes/旧 合同.root-cause.json'
+  const second = 'docs/fixes/copy.root-cause.json'
+  const raw = '{"schema_version":2,"note":"历史"}\n'
+  const { cwd, run: runGate } = gateRepo({ [first]: raw, [second]: raw })
+  const trace = path.join(cwd, '.git', 'events.jsonl')
+  const run = () => runGate({ GIT_TRACE2_EVENT: trace })
   const ok = run()
   assert.equal(ok.status, 0, ok.stderr)
   const commands = fs.readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
@@ -57,6 +72,111 @@ test('旧合同按对象批读，中文路径和同内容的两份合同都继�
   const changed = run()
   assert.equal(changed.status, 1)
   assert.ok(changed.stderr.includes(first + ': legacy history changed'), changed.stderr)
+})
+
+const OLD = 'docs/fixes/2026-09-01-old.root-cause.json'
+const OLD_ARCHIVED = 'docs/fixes/archive/2026-09/2026-09-01-old.root-cause.json'
+const RECENT = 'docs/fixes/2026-12-01-recent.root-cause.json'
+const LEGACY = (note) => JSON.stringify({ schema_version: 2, note }) + '\n'
+
+test('归档只换位置不换名字：原样搬是绿的，全看和只看改到的一个结论；搬的时候改一个字、丢一份、留两份、放错月份都红', () => {
+  // 每一行：在提交过的几份老合同上动什么 → 报什么（null = 绿）
+  const LOOSE = 'docs/fixes/2026-09-04-loose.root-cause.json'
+  const cases = [
+    ['原样搬进归档', ({ git }) => git('mv', OLD, OLD_ARCHIVED), null],
+    ['原样搬一份过不了今天规则的老合同：没改就不重审', ({ git }) => git('mv', LOOSE, 'docs/fixes/archive/2026-09/'), null],
+    ['搬的时候碰了它，就按今天的规则审', ({ git, put }) => { git('mv', LOOSE, 'docs/fixes/archive/2026-09/'); put('docs/fixes/archive/2026-09/2026-09-04-loose.root-cause.json', '{"schema_version":3,"note":"改"}') }, /id is required/],
+    ['一边搬一边改', ({ git, put }) => { git('mv', OLD, OLD_ARCHIVED); put(OLD_ARCHIVED, LEGACY('改了')) }, /2026-09-01-old\.root-cause\.json: legacy history changed/],
+    ['搬丢了', ({ git }) => git('rm', '-q', OLD), /2026-09-01-old\.root-cause\.json: legacy history baseline points to a missing contract/],
+    ['归档了、原处还留着一份', ({ put }) => put(OLD_ARCHIVED, LEGACY('旧')), /同一份根因合同有两处/],
+    ['放错了月份', ({ git, cwd }) => { fs.mkdirSync(path.join(cwd, 'docs/fixes/archive/2026-10')); git('mv', OLD, 'docs/fixes/archive/2026-10/') }, /根因合同放错了地方/],
+    ['塞进别的目录', ({ put }) => put('docs/fixes/misc/2026-12-02-x.root-cause.json', '{}'), /根因合同放错了地方/],
+  ]
+  for (const [name, change, expected] of cases) {
+    const repo = gateRepo({ [OLD]: LEGACY('旧'), [LOOSE]: '{"schema_version":3}', [RECENT]: LEGACY('近') })
+    fs.mkdirSync(path.join(repo.cwd, 'docs/fixes/archive/2026-09'), { recursive: true })
+    change(repo)
+    for (const scope of ['', 'changed']) {
+      const { status, stderr } = repo.run({ NOMI_CONTRACT_SCOPE: scope })
+      assert.equal(status, expected ? 1 : 0, `${name}（${scope || '全看'}）：${stderr}`)
+      if (expected) assert.match(stderr, expected, name)
+      else assert.doesNotMatch(stderr, /2026-09-01-old/, name)
+    }
+  }
+})
+
+test('推送前只读这次碰到的合同：没碰的老合同坏了，推送前不读、PR 上照旧红；碰到了，推送前也红', () => {
+  const repo = gateRepo({ [OLD]: '{坏的', [RECENT]: LEGACY('近') })
+  repo.put('docs/plan/a.md', '无关的改动\n')
+  const changed = () => repo.run({ NOMI_CONTRACT_SCOPE: 'changed' })
+  assert.equal(changed().status, 0, changed().stderr)
+  assert.match(repo.run().stderr, /无法解析根因合同 docs\/fixes\/2026-09-01-old/)
+  repo.put(OLD, '{还是坏的')
+  assert.match(changed().stderr, /无法解析根因合同 docs\/fixes\/2026-09-01-old/)
+  assert.deepEqual(changedScopeEnv('check:root-cause-contracts', ['docs/plan/a.md']), { NOMI_CONTRACT_SCOPE: 'changed' })
+  assert.deepEqual(changedScopeEnv('check:root-cause-contracts', null), {}, '算不出改动就全看')
+})
+
+test('归档以后还写着旧位置的文档：点名文件、行号和新位置；还没归档的、写对了的不管', () => {
+  const line = `见 ${OLD}、${RECENT}\n`
+  const relative = '[旧案](../fixes/2026-09-01-old.root-cause.json)\n'
+  const sibling = '[旧案](2026-09-01-old.root-cause.json)\n'
+  const concept = 'docs/engineering/concept-owners/boundaries/a.json'
+  const repo = gateRepo({ [OLD]: LEGACY('旧'), [RECENT]: LEGACY('近'), 'docs/plan/中文 计划.md': `# 标题\n${line}${relative}`, 'docs/fixes/a.md': sibling, [concept]: JSON.stringify({ notes: OLD }) })
+  fs.mkdirSync(path.join(repo.cwd, 'docs/fixes/archive/2026-09'), { recursive: true })
+  assert.equal(repo.run().status, 0)
+  repo.git('mv', OLD, OLD_ARCHIVED)
+  const red = repo.run()
+  assert.equal(red.status, 1)
+  assert.deepEqual(red.stderr.split('\n').filter((row) => row.includes('已经归档')).sort(), [
+    `${concept}:1`, 'docs/fixes/a.md:1', 'docs/plan/中文 计划.md:2', 'docs/plan/中文 计划.md:3',
+  ].map((at) => `  - ${at} 引用的根因合同已经归档，改成新位置：${OLD_ARCHIVED}`))
+  const fixed = (text) => text.replaceAll(/(fixes\/|\]\()(2026-09-01)/g, '$1archive/2026-09/$2')
+  repo.put('docs/plan/中文 计划.md', `# 标题\n${fixed(line + relative)}`)
+  repo.put('docs/fixes/a.md', fixed(sibling))
+  repo.put(concept, fixed(JSON.stringify({ notes: OLD })))
+  assert.equal(repo.run().status, 0)
+})
+
+test('正文判据认得搬家：原样搬的不算新写的合同；一边搬一边改、换了名字的照算', () => {
+  const repo = gateRepo({ [OLD]: LEGACY('旧'), 'docs/fixes/2026-09-02-edited.root-cause.json': LEGACY('一行\n'.repeat(40)), 'docs/fixes/2026-09-03-renamed.root-cause.json': LEGACY('换名') })
+  fs.mkdirSync(path.join(repo.cwd, 'docs/fixes/archive/2026-09'), { recursive: true })
+  repo.git('mv', OLD, OLD_ARCHIVED)
+  repo.git('mv', 'docs/fixes/2026-09-02-edited.root-cause.json', 'docs/fixes/archive/2026-09/')
+  repo.put('docs/fixes/archive/2026-09/2026-09-02-edited.root-cause.json', LEGACY('一行\n'.repeat(41)))
+  repo.git('mv', 'docs/fixes/2026-09-03-renamed.root-cause.json', 'docs/fixes/archive/2026-09/2026-09-03-other.root-cause.json')
+  assert.deepEqual([...movedContracts((args) => repo.git(...args), repo.base, repo.commit())], [OLD_ARCHIVED])
+})
+
+test('归档的合同在各道检查里还是根因合同：改到它照样触发推送前两道检查，正文判据不要求重新结账，也不当成超重的机器产出', () => {
+  for (const gate of ['check:root-cause-contracts', 'check:concept-owners']) assert.ok(touchesGateInputs(gate, [OLD_ARCHIVED]), gate)
+  const allowlist = fs.readFileSync(new URL('../docs/engineering/generated-allowlist.json', import.meta.url), 'utf8')
+  const user = (note) => JSON.stringify({ schema_version: 3, detected_by: 'user', notes: [...Array(1100).fill('一行'), note] }, null, 2)
+  const repo = gateRepo({ [OLD]: user('旧'), 'docs/engineering/generated-allowlist.json': allowlist, 'docs/engineering/self-written.json': '{"entries":[]}', 'docs/engineering/test-routing.json': fs.readFileSync(new URL('../docs/engineering/test-routing.json', import.meta.url), 'utf8') })
+  const judge = () => {
+    repo.commit()
+    return spawnSync(process.execPath, [fileURLToPath(new URL('check-pr-judgement.mjs', import.meta.url))], { encoding: 'utf8', env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: repo.cwd, PR_JUDGEMENT_BASE_REF: repo.base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: '老合同归档', GITHUB_EVENT_NAME: '', GITHUB_EVENT_PATH: '', CI: '1' } }).stdout
+  }
+  fs.mkdirSync(path.join(repo.cwd, 'docs/fixes/archive/2026-09'), { recursive: true })
+  repo.git('mv', OLD, OLD_ARCHIVED)
+  const moved = judge()
+  assert.match(moved, /没有让任何逃逸账本条目转成 fixed，合同检查跳过/, moved)
+  assert.doesNotMatch(moved, /机器产出/)
+  repo.put(OLD_ARCHIVED, user('改过'))
+  assert.match(judge(), /根因合同声明 detected_by 为用户/)
+})
+
+test('提示索引和工程指标：合同归档前后读出来一模一样', () => {
+  const contract = { ...completeContract, detected_by: 'ci' }
+  const make = (at) => {
+    const { cwd } = gateRepo({ [at]: JSON.stringify(contract), [RECENT]: JSON.stringify(contract) })
+    const index = buildEditTimeIndex(cwd, { light: true, targetRel: contract.scope_paths[0] })
+    return { metrics: readContracts(cwd), slugs: index.contracts.map((item) => item.slug), byContract: index.byContract }
+  }
+  const flat = make(OLD)
+  assert.equal(flat.metrics.length, 2)
+  assert.equal(flat.slugs.length, 2)
+  assert.deepEqual(make(OLD_ARCHIVED), flat)
 })
 
 // 2026-10-02：检查降为警告档，只对 schema 不合法阻断；v3 加 detected_by / recurrence_check_on。

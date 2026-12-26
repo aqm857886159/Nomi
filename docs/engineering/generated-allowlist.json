@@ -5,7 +5,7 @@
     "owner": "工程治理"
   },
   {
-    "glob": "docs/fixes/*.root-cause.json",
+    "glob": "docs/fixes/**/*.root-cause.json",
     "reason": "P2 根因合同由门岗核对",
     "owner": "根因合同维护者"
   },

@@ -20,6 +20,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { contractName, movedContracts } from './contract-files.mjs'
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
@@ -141,8 +142,9 @@ function main() {
       hasCommit: (commit) => { try { git(['cat-file', '-e', `${commit}^{commit}`]); git(['merge-base', '--is-ancestor', commit, 'HEAD']); return true } catch { return false } },
     })
   }
+  const moved = movedContracts(git, base, 'HEAD')
   const contracts = files
-    .filter((file) => file.status !== 'D' && /^docs\/fixes\/.+\.root-cause\.json$/.test(file.path))
+    .filter((file) => file.status !== 'D' && contractName(file.path) && !moved.has(file.path))
     .map((file) => {
       let detectedBy
       try { detectedBy = JSON.parse(show('HEAD', file.path)).detected_by } catch { detectedBy = undefined }

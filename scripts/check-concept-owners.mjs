@@ -62,11 +62,11 @@ import {
   workingTreeSource,
 } from './concept-owners-scan.mjs'
 import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
+import { CONTRACTS_DIR, contractPaths } from './contract-files.mjs'
 import { todayUtc } from './lib/datedDebts.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
-const CONTRACTS_DIR = 'docs/fixes'
 
 const RULE_TEXT = {
   'registry-invalid': ['登记表结构不对', '按 docs/engineering-rules.md R33.4 的字段表补齐；结构坏了不能当放行。'],
@@ -187,17 +187,12 @@ export function loadReference(repoRoot, environment) {
 }
 
 function listContracts(source, repoRoot, sourceRef) {
-  let files
-  if (sourceRef) {
-    files = source.listAll().filter((file) => file.startsWith(`${CONTRACTS_DIR}/`))
-  } else {
-    files = trackedFiles({ cwd: repoRoot, roots: [CONTRACTS_DIR] }).filter((file) => path.posix.dirname(file) === CONTRACTS_DIR)
-  }
+  const files = sourceRef ? source.listAll() : trackedFiles({ cwd: repoRoot, roots: [CONTRACTS_DIR] })
   const contracts = []
   const errors = []
-  for (const file of files.filter((name) => name.endsWith('.root-cause.json')).sort()) {
+  for (const [file, at] of contractPaths(files)) {
     try {
-      contracts.push({ file, contract: JSON.parse(source.read(file) ?? 'null') })
+      contracts.push({ file, contract: JSON.parse(source.read(at) ?? 'null') })
     } catch (error) {
       errors.push(`无法解析根因合同 ${file}：${error instanceof Error ? error.message : String(error)}`)
     }

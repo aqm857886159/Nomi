@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CONTRACTS_DIR, contractName, contractPaths, staleLinks } from "./contract-files.mjs";
 import { DOOR_MAP_SINCE, classifyFindings, inheritLegacyContractHashes, validateRootCauseChange, validateRootCauseHistory } from "./root-cause-contracts.mjs";
 import { contractFileDate } from "./lib/root-cause-contract-helpers.mjs";
 import { doorsForTargets } from "./door-map.mjs";
@@ -37,14 +38,14 @@ function parseContract(file, raw) {
 }
 
 function readBaseContracts(ref) {
-  const pattern = /\.root-cause\.json$/;
-  const { entries, texts } = readTreeSnapshot(repoRoot, ref, ["docs/fixes"], pattern);
+  // 读树的函数只拿 pattern 问「这个文件要不要取内容」，所以这里把范围一起答了：没碰到的合同不从旧提交里取。
+  const { entries, texts } = readTreeSnapshot(repoRoot, ref, [CONTRACTS_DIR], { test: (file) => Boolean(contractName(file)) && inScope(contractName(file)) });
   const contracts = [];
   // 逐路径继承。相同内容的合同仍是两条，非 blob 的同名项不能被静默跳过。
-  for (const file of entries.keys()) {
-    if (!pattern.test(file)) continue;
-    if (!texts.has(file)) throw new Error(`无法读取基线合同：${ref}:${file}`);
-    contracts.push(parseContract(file, texts.get(file)));
+  for (const [name, at] of contractPaths(entries.keys())) {
+    if (!inScope(name)) continue;
+    if (!texts.has(at)) throw new Error(`无法读取基线合同：${ref}:${at}`);
+    contracts.push(parseContract(name, texts.get(at)));
   }
   return contracts;
 }
@@ -78,20 +79,30 @@ try {
   console.error(`✖ 根因合同门禁无法确定可信基线：${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 }
-const changedFiles = new Set(gitPaths(["diff", "--no-renames", "--name-only", baseRef, "--"], { cwd: repoRoot }));
-for (const file of gitPaths(["ls-files", "--others", "--exclude-standard"], { cwd: repoRoot })) changedFiles.add(file);
-const existingFiles = new Set(gitPaths(["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: repoRoot }));
+const changedPaths = gitPaths(["diff", "--no-renames", "--name-only", baseRef, "--"], { cwd: repoRoot });
+changedPaths.push(...gitPaths(["ls-files", "--others", "--exclude-standard"], { cwd: repoRoot }));
+// 合同一律按名字认（contract-files.mjs），归档前后是同一份
+const changedFiles = new Set(changedPaths.map((file) => contractName(file) ?? file));
+
+// 推送前只读这次碰到的合同（pre-push-contracts.mjs 给的 NOMI_CONTRACT_SCOPE=changed）：没碰的那些和基线一字不差，历史校验必然过。
+// PR 上（CI）和手动跑不带这个标记，照旧全读。
+const changedOnly = process.env.NOMI_CONTRACT_SCOPE === "changed";
+const inScope = (name) => !changedOnly || changedFiles.has(name);
 
 // 文件清单只认 git（已跟踪 + 未忽略的新文件），与推送前同一口径，不走磁盘遍历
-const contractFiles = trackedFiles({ cwd: repoRoot, roots: ["docs/fixes"] })
-  .filter((file) => path.posix.dirname(file) === "docs/fixes" && file.endsWith(".root-cause.json"))
-  .sort();
-const contracts = contractFiles.map((file) => {
-  const absolutePath = path.join(repoRoot, file);
+let contractFiles;
+try {
+  contractFiles = contractPaths(trackedFiles({ cwd: repoRoot, roots: [CONTRACTS_DIR] }));
+} catch (error) {
+  console.error(`✖ ${error instanceof Error ? error.message : String(error)}`);
+  process.exit(1);
+}
+const existingFiles = new Set([...gitPaths(["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: repoRoot }), ...contractFiles.keys()]);
+const contracts = [...contractFiles].filter(([name]) => inScope(name)).map(([name, at]) => {
   try {
-    return parseContract(file, fs.readFileSync(absolutePath, "utf8"));
+    return parseContract(name, fs.readFileSync(path.join(repoRoot, at), "utf8"));
   } catch (error) {
-    console.error(`✖ 无法解析根因合同 ${path.relative(repoRoot, absolutePath)}：${error instanceof Error ? error.message : String(error)}`);
+    console.error(`✖ 无法解析根因合同 ${at}：${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   }
 });
@@ -107,9 +118,13 @@ try {
     // Bootstrap only: before schema v2 reaches main, the trusted base has no baseline file yet.
     baselineRaw = fs.readFileSync(legacyBaselinePath, "utf8");
   }
-  legacyHashes = new Map(Object.entries(JSON.parse(baselineRaw)));
+  legacyHashes = new Map(Object.entries(JSON.parse(baselineRaw)).filter(([name]) => inScope(name)));
 
-  legacyHashes = inheritLegacyContractHashes(legacyHashes, readBaseContracts(baseRef));
+  const baseContracts = readBaseContracts(baseRef);
+  legacyHashes = inheritLegacyContractHashes(legacyHashes, baseContracts);
+  // 只挪了地方、一个字没改的，不算这次改动
+  const before = new Map(baseContracts.map((contract) => [contract.__file, contract.__contentHash]));
+  for (const contract of contracts) if (before.get(contract.__file) === contract.__contentHash) changedFiles.delete(contract.__file);
 } catch (error) {
   console.error(`✖ 无法读取根因合同 v1 只读基线或可信 base 历史：${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
@@ -142,6 +157,8 @@ function loadFileContent(candidate) {
 for (const file of changedFiles) loadFileContent(file);
 
 for (const contract of contracts) {
+  // 只有这次改到的合同才逐条核对，别的不必装正文
+  if (!changedFiles.has(contract.__file)) continue;
   // 门表（R21，2026-09-11）：每条 door 的 path + symbol 都要拿真实文件核对一遍。
   for (const door of Array.isArray(contract.doors) ? contract.doors : []) loadFileContent(door?.path);
   if (contract.change_kind !== "structural") continue;
@@ -174,7 +191,7 @@ for (const contract of contracts) {
   contract.doors = doors;
   doorFillNotes.push(`${contract.__file}: 门表缺失，door-map 数出 ${doors.length} 扇（${targets.length} 个改动文件）${fixDoors ? "，已写回" : "，加 --fix-doors 写回"}`);
   if (fixDoors) {
-    const absolute = path.join(repoRoot, contract.__file);
+    const absolute = path.join(repoRoot, contractFiles.get(contract.__file));
     const raw = JSON.parse(fs.readFileSync(absolute, "utf8"));
     raw.doors = doors;
     fs.writeFileSync(absolute, `${JSON.stringify(raw, null, 2)}
@@ -192,9 +209,10 @@ const result = validateRootCauseChange({
 });
 // 只对 schema 不合法阻断，其余发现降为警告（见 root-cause-contracts.mjs 的 classifyFindings）。
 const { blocking, warnings } = classifyFindings(result.errors);
+blocking.push(...staleLinks({ root: repoRoot, contractFiles }).map(({ file, line, at }) => `${file}:${line} 引用的根因合同已经归档，改成新位置：${at}`));
 for (const warning of warnings) console.error(`⚠ ${warning}`);
 if (blocking.length > 0) {
-  console.error(`✖ 根因合同门禁失败（schema 不合法 ${blocking.length} 处；触发 ${result.triggeredFiles.length} 个高风险生产文件）`);
+  console.error(`✖ 根因合同门禁失败（${blocking.length} 处；触发 ${result.triggeredFiles.length} 个高风险生产文件）`);
   for (const error of blocking) console.error(`  - ${error}`);
   process.exit(1);
 }

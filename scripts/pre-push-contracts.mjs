@@ -43,6 +43,13 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 /** 这一次被拦在哪一档、哪几道（main 一路填，命令行入口在阻断出口写一条本机记录，见 scripts/lib/blockEvents.mjs）。 */
 const blockContext = { stage: 'quick', gates: [] }
 
+/** 只看这次改到的那几道，范围从这里交过去；算不出改动（files 为 null）就不交，检查自己看全部。CI 不走这里，照旧全看。 */
+export function changedScopeEnv(name, files) {
+  if (files === null) return {}
+  if (name === 'check:filesize') return { NOMI_FILESIZE_PATHS: JSON.stringify(files) }
+  return name === 'check:root-cause-contracts' ? { NOMI_CONTRACT_SCOPE: 'changed' } : {}
+}
+
 /** 同时跑几个门岗：mjs-parse 自己就开 8 个子进程，再叠太多反而更慢。 */
 export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2))
 /** 多进程重门岗（test:related / test:node-scan-guards / test:scan-guards / typecheck）同时最多跑几个：避免 4 个一起起大量子进程把 CPU 打满、饿死 75s 的相关单测。 */
@@ -523,10 +530,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
         const started = Date.now()
         let last = { status: 0, output: '' }
         for (const commandArgv of gateCommands(script, changed)) {
-          const gateEnv = gate.name === 'check:filesize' && files !== null
-            ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
-            : {}
-          last = await runNode(commandArgv, gateEnv, { name: gate.name })
+          last = await runNode(commandArgv, changedScopeEnv(gate.name, files), { name: gate.name })
           if (last.status !== 0) break
         }
         return { name: gate.name, status: last.status, output: last.output, ms: Date.now() - started }

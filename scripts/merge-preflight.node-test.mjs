@@ -547,6 +547,15 @@ test('逃逸账本条目文件改名：文件表里是「旧路径 D + 新路径
   ])
 })
 
+test('老合同归档：原样搬家不算新写的用户合同；一边搬一边改，照旧要进账本', (t) => {
+  const flat = 'docs/fixes/2026-10-05-x.root-cause.json'
+  const archived = 'docs/fixes/archive/2026-10/2026-10-05-x.root-cause.json'
+  const contract = { detected_by: 'user', symptom: '老案卷' }
+  const scan = (value) => runPreflight(prRepo(t, { base: { [flat]: contract }, head: { [flat]: null, [archived]: value } })).out
+  assert.doesNotMatch(scan(contract), /根因合同声明 detected_by 为用户/)
+  assert.match(scan({ ...contract, symptom: '改了' }), /根因合同声明 detected_by 为用户/)
+})
+
 test('取数失败 = 没有结论：fetch 不到、本机缺对象、合同内容读不出来、浅克隆——都是「结论：✖ 取不到」，也不退回 GitHub API', (t) => {
   const repo = prRepo(t, { base: { 'src/a.ts': 'a\n' }, head: { 'src/a.ts': 'b\n', [CONTRACT]: { detected_by: 'user' } } })
   const failing = (when, message) => (args) => {

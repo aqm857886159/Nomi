@@ -4,6 +4,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { loadConceptRegistry, CONCEPT_OWNERS_DIR } from './concept-registry-lib.mjs'
+import { contractsOnDisk } from './contract-files.mjs'
 import { FRONTEND_RUNTIME_PACKAGES } from './build-capability-index.mjs'
 import { isFixSubject, isRevertOfFix, loadHistory } from './fix-churn.mjs'
 import { conceptUnits, selfWrittenUnits } from './fix-churn-units.mjs'
@@ -20,6 +21,7 @@ const safe = (read, fallback) => { try { return read() ?? fallback } catch { ret
 const list = values => Array.isArray(values) ? values.filter(Boolean) : []
 const names = (root, dir, ext) => safe(() => fs.readdirSync(path.join(root, dir))
   .filter(name => name.endsWith(ext)).sort(), [])
+const contractFiles = root => safe(() => [...contractsOnDisk(root)], [])
 const hash = value => createHash('sha256').update(value).digest('hex')
 
 export function normalizePath(value, root) {
@@ -65,7 +67,7 @@ export function computeInputFingerprint(root) {
   const files = [architecture, routing, frameworks, selfWritten, 'package.json',
     ...names(root, CONCEPT_OWNERS_DIR, '.json').map(n => CONCEPT_OWNERS_DIR + '/' + n),
     ...names(root, BOUNDARIES_DIR, '.json').map(n => BOUNDARIES_DIR + '/' + n),
-    ...names(root, fixes, suffix).map(n => fixes + '/' + n)]
+    ...contractFiles(root).map(([, file]) => file)]
   return hash(files.map(file => {
     const stat = fs.statSync(path.join(root, file), { throwIfNoEntry: false })
     return [file, stat?.size, stat?.mtimeMs, stat?.ctimeMs, stat?.ino].join(':')
@@ -145,11 +147,11 @@ export function buildEditTimeIndex(root = process.cwd(), { light = false, target
   const moves = safe(() => moveResolver(readLedger(root)), { follow: () => [], sources: () => [] })
   const origins = targetRel ? moves.sources(targetRel) : []
   const contracts = []
-  for (const name of names(root, fixes, suffix).reverse()) {
+  for (const [name, file] of contractFiles(root).reverse()) {
     if (performance.now() >= deadline) break
-    const raw = read(fixes + '/' + name)
+    const raw = read(file)
     if (light && targetRel && !raw.includes(targetRel) && !origins.some(file => raw.includes(file)) && !raw.includes('\\')) continue
-    const item = safe(() => readContract(JSON.parse(raw), name.slice(0, -suffix.length)))
+    const item = safe(() => readContract(JSON.parse(raw), path.basename(name, suffix)))
     if (item) contracts.push(item)
   }
   const targets = new Set([

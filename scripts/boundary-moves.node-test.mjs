@@ -9,10 +9,12 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { boundaryLedgerFiles } from './_test-boundary-ledger.mjs'
 import { evaluate, moveResolver, movedErrors, readLedger } from './boundary-owners.mjs'
+import { contractsOnDisk } from './contract-files.mjs'
 import { buildEditTimeIndex } from './edit-time-index.mjs'
 import { readContracts } from './eng-metrics.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const REAL_CONTRACTS = contractsOnDisk(repo)
 const FAMILY = 'electron/catalog/apimartVideosKling.ts'
 const OLD_VIDEOS = 'electron/catalog/apimartVideos.ts'
 const REPLAY_SLUGS = [
@@ -26,7 +28,7 @@ const ROW_DOORS = { from: 'src/workbench/creation/storyboard/exec/storyboardRowA
 function sandbox(moved, contracts = REPLAY_SLUGS, extraFiles = {}) {
   const root = makeTempDir('boundary-moves-')
   fs.mkdirSync(path.join(root, 'docs/fixes'), { recursive: true })
-  for (const slug of contracts) fs.copyFileSync(path.join(repo, 'docs/fixes', `${slug}.root-cause.json`), path.join(root, 'docs/fixes', `${slug}.root-cause.json`))
+  for (const name of contracts.map((slug) => `docs/fixes/${slug}.root-cause.json`)) fs.copyFileSync(path.join(repo, REAL_CONTRACTS.get(name)), path.join(root, name))
   for (const [rel, body] of Object.entries({ ...boundaryLedgerFiles({ moved }), ...extraFiles })) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     fs.writeFileSync(path.join(root, rel), body)

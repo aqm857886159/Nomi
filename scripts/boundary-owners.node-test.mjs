@@ -9,6 +9,7 @@ import { boundaryLedgerFiles } from "./_test-boundary-ledger.mjs";
 import { BOUNDARIES_DIR, RETIRED_LEDGER_FILE, VERDICT, auditBoundaries, checkBoundary, declaredBoundaries, evaluate, hasWord, ownerDefinedAt, readLedger, reanchorResolver, resolveSymbol } from "./boundary-owners.mjs";
 import { evaluateOwnership } from "./concept-owners-lib.mjs";
 import { collectDefinitions } from "./concept-owners-scan.mjs";
+import { contractsOnDisk } from "./contract-files.mjs";
 import { touchesGateInputs } from "./pre-push-gate-inputs.mjs";
 
 function sandbox(files) {
@@ -224,8 +225,7 @@ test("合并放行不等于放过坏条目：合进来的那条指着不存在�
 // ─── 推送前挑门：主人住在哪，改到哪就跑 ───────────────────────────────────────────────────
 test("推送前：合同声明过的主人住在哪个文件（测试、工作流、配置文件也算），改到它就跑这道检查；没人声明过的文档不跑", () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const contracts = fs.readdirSync(path.join(repoRoot, "docs/fixes")).filter((name) => name.endsWith(".root-cause.json"))
-    .map((name) => ({ file: `docs/fixes/${name}`, contract: JSON.parse(fs.readFileSync(path.join(repoRoot, "docs/fixes", name), "utf8")) }));
+  const contracts = [...contractsOnDisk(repoRoot)].map(([file, at]) => ({ file, contract: JSON.parse(fs.readFileSync(path.join(repoRoot, at), "utf8")) }));
   const homes = [...new Set(declaredBoundaries(contracts).map((entry) => entry.path.replace(/\/(?:\*\*)?$/, "")))];
   assert.ok(homes.length > 1000, `只数到 ${homes.length} 个`);
   assert.deepEqual(homes.filter((file) => !touchesGateInputs("check:concept-owners", [file])), []);
