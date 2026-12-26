@@ -38,6 +38,10 @@
       "src/workbench/creation/storyboard/exec/storyboardProjection.test.ts"
     ]
   },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "分镜行用 shotKind 区分图和视频，节点绑定与物化章却只按镜号匹配，批改也绕过了行编辑的 shotKindPatch 清理规则。"
+  },
   "detected_by": "review",
   "recurrence_check_on": "2027-01-09",
   "doors": [
@@ -90,12 +94,37 @@
       "kind": "read",
       "path": "electron/capabilityCore/capabilityExecutorRegistry.ts",
       "symbol": "canvasWriteResultSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasModelShapes.ts",
+      "symbol": "storyboardPlanParamsSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "canvasWriteResultSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "symbol": "indexMaterializedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "symbol": "patchShot"
     }
   ],
   "door_reduction": {
-    "before": 10,
-    "after": 10,
-    "why_not": "状态、草稿、投影、动作校验、文稿认领、时间轴与 Agent 各有独立消费者，物化、提交及主进程解码分属不同步骤。"
+    "before": 15,
+    "after": 15,
+    "why_not": "行状态、草稿、投影、动作校验、文稿认领、时间轴与落画布共用节点查找。旧章索引、物化、批改预览与逐行更新各有职责，模型输入校验与主进程回执解码分别约束输入批次和实际选区。"
   },
   "generality_proof": "所有行消费者按稳定镜号和有效镜种找本体，旧章从节点种类恢复身份。全选和指定行共用一次预览与回执镜号约束，行数不依赖模型一次能写多少镜。",
   "shared_boundaries": [
