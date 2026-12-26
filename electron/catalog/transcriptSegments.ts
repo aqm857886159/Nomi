@@ -14,15 +14,21 @@
 // 声音事件（`type: "audio_event"`，如「(笑声)」）不是台词，不进句段。
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 
-export type TimedSegment = { start: number; end: number; text: string };
+export type TimedWord = { start: number; end: number; text: string };
+/** `words` 只在引擎给了逐词时间时有。本机与云端同一个形状。 */
+export type TimedSegment = { start: number; end: number; text: string; words?: TimedWord[] };
 
 const PAUSE_SECONDS = 0.8;
 export const MAX_SEGMENT_SECONDS = 12;
 const SENTENCE_END = /[。！？!?．.…]["'”’」』)）]*$/u;
+/** 分句内部的停顿标点：长句要拆时优先在它后面拆。 */
+const CLAUSE_END = /[，,、；;：:]["'”’」』)）]*$/u;
+/** 长句里没有标点时，至少要有这么长的换气才算能拆的地方。 */
+const BREATH_SECONDS = 0.15;
 
-type TimedWord = { text: string; start: number; end: number; speaker: string; spacing: boolean };
+type RawWord = TimedWord & { speaker: string; spacing: boolean };
 
-function wordsOf(raw: unknown): TimedWord[] {
+function wordsOf(raw: unknown): RawWord[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((item) => {
     if (!isJsonRecord(item)) return [];
@@ -35,29 +41,54 @@ function wordsOf(raw: unknown): TimedWord[] {
   });
 }
 
-/** 逐词 → 句段（纯函数）。没有可用的逐词时间戳返回空数组。 */
+// `type` 缺省的逐词（OpenAI `word`）之间没有显式空白：英文要补空格，中文不补。
+const needsSpace = (prev: string, next: string) => /[\p{L}\p{N}\p{P}]$/u.test(prev) && /^[\p{L}\p{N}]/u.test(next)
+  && !/[\p{Script=Han}\u3000-\u303f\uff00-\uffef]$/u.test(prev) && !/^\p{Script=Han}/u.test(next)
+  && !/[("'“‘「『（-]$/u.test(prev);
+
+function sentenceOf(words: readonly RawWord[]): TimedSegment | null {
+  let text = "";
+  for (const word of words) text += !word.spacing && needsSpace(text, word.text) ? ` ${word.text}` : word.text;
+  const spoken = words.filter((word) => !word.spacing);
+  if (!text.trim() || !spoken.length) return null;
+  return {
+    start: spoken[0].start,
+    end: Math.max(...spoken.map((word) => word.end)),
+    text: text.trim(),
+    words: spoken.map((word) => ({ start: word.start, end: word.end, text: word.text.trim() })),
+  };
+}
+
+/** 一句超长了在哪拆：最后一处分句标点；没有就最长的那口换气；都没有只能在当前词前硬拆。 */
+function overflowCut(words: readonly RawWord[]): number {
+  for (let i = words.length - 1; i > 0; i -= 1) if (CLAUSE_END.test(words[i - 1].text.trim())) return i;
+  let cut = words.length;
+  let longest = BREATH_SECONDS;
+  for (let i = 1; i < words.length; i += 1) {
+    const gap = words[i].start - words[i - 1].end;
+    if (gap > longest) [cut, longest] = [i, gap];
+  }
+  return cut;
+}
+
+/** 逐词 → 句段（纯函数）。句子只断在标点和停顿上。没有可用的逐词时间戳返回空数组。 */
 export function segmentsFromWords(raw: unknown): TimedSegment[] {
   const segments: TimedSegment[] = [];
-  let current: { start: number; end: number; parts: string[]; speaker: string } | null = null;
-  const flush = () => {
-    const text = current?.parts.join("").trim();
-    if (current && text) segments.push({ start: current.start, end: current.end, text });
-    current = null;
+  let current: RawWord[] = [];
+  const flush = (count = current.length) => {
+    const sentence = sentenceOf(current.slice(0, count));
+    if (sentence) segments.push(sentence);
+    current = current.slice(count);
   };
-  // `type` 缺省的逐词（OpenAI `word`）之间没有显式空白：英文要补空格，中文不补。
-  const needsSpace = (prev: string, next: string) => /[\p{L}\p{N}]$/u.test(prev) && /^[\p{L}\p{N}]/u.test(next)
-    && !/\p{Script=Han}$/u.test(prev) && !/^\p{Script=Han}/u.test(next);
   for (const word of wordsOf(raw)) {
     if (word.spacing) {
-      if (current) current.parts.push(word.text);
+      if (current.length) current.push(word);
       continue;
     }
-    if (current && (word.start - current.end > PAUSE_SECONDS || word.speaker !== current.speaker || word.end - current.start > MAX_SEGMENT_SECONDS)) flush();
-    if (!current) current = { start: word.start, end: word.end, parts: [], speaker: word.speaker };
-    const last = current.parts.at(-1) ?? "";
-    if (last && needsSpace(last, word.text)) current.parts.push(" ");
-    current.parts.push(word.text);
-    current.end = Math.max(current.end, word.end);
+    const last = current.filter((item) => !item.spacing).at(-1);
+    if (last && (word.start - last.end > PAUSE_SECONDS || word.speaker !== last.speaker)) flush();
+    else if (current.length && word.end - current[0].start > MAX_SEGMENT_SECONDS) flush(overflowCut(current));
+    current.push(word);
     if (SENTENCE_END.test(word.text.trim())) flush();
   }
   flush();

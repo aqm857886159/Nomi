@@ -6,13 +6,12 @@ import { buildServerArgs } from "./localSpeechServer";
  * 所以它们必须由测试盯着，不能只写在注释里（R17）。
  */
 describe("本地转写 sidecar 启动参数", () => {
-  const args = buildServerArgs({ modelPath: "/m/ggml.bin", vadModelPath: "/m/ggml-silero.bin", port: 51234 });
+  const args = buildServerArgs({ modelPath: "/m/ggml.bin", alignmentPreset: "large.v3.turbo", port: 51234 });
 
-  it("VAD 必须常开且带上模型路径——关掉它，片头静音会让引擎幻听并复读，把后面的真人讲话一起吞掉", () => {
-    expect(args).toContain("--vad");
-    const at = args.indexOf("--vad-model");
-    expect(at).toBeGreaterThanOrEqual(0);
-    expect(args[at + 1]).toBe("/m/ggml-silero.bin");
+  it("词时间靠对齐：-dtw 带预设、关掉和它冲突的 flash-attn，静音过滤不开（它会把词时间挪歪）", () => {
+    expect(args[args.indexOf("-dtw") + 1]).toBe("large.v3.turbo");
+    expect(args).toContain("-nfa");
+    expect(args.join(" ")).not.toContain("--vad");
   });
 
   it("语言必须 auto——CLI 默认值是 en，兜底当英文处理就是对中文输入的静默错误（硬约束①②）", () => {

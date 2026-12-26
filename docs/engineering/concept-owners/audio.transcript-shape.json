@@ -18,6 +18,10 @@
     {
       "path": "electron/catalog/transcriptSegments.ts",
       "symbol": "withTimedSegments"
+    },
+    {
+      "path": "electron/catalog/transcriptSegments.ts",
+      "symbol": "segmentsFromWords"
     }
   ],
   "forbidden_derivations": [

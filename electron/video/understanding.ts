@@ -181,7 +181,9 @@ function normalizeWhisperSegments(raw: unknown): TranscriptSegment[] {
     const end = Number(item.end);
     const text = firstString(item.text);
     if (!Number.isFinite(start) || !text.trim()) return [];
-    return [{ start, end: Number.isFinite(end) ? end : start, text }];
+    const words = Array.isArray(item.words) ? item.words.flatMap((word) => (isJsonRecord(word) && typeof word.text === "string"
+      && Number.isFinite(word.start) && Number.isFinite(word.end) ? [{ start: word.start as number, end: word.end as number, text: word.text }] : [])) : [];
+    return [{ start, end: Number.isFinite(end) ? end : start, text, ...(words.length ? { words } : {}) }];
   });
 }
 

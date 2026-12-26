@@ -13,7 +13,7 @@ describe("转写结果统一成带时间戳句段", () => {
       { text: "(笑声)", start: 1.7, end: 2.0, type: "audio_event" },
       w("This", 2.1, 2.3), sp(2.3), w("is", 2.3, 2.4), sp(2.4), w("great!", 2.4, 2.8),
     ];
-    expect(segmentsFromWords(words)).toEqual([
+    expect(segmentsFromWords(words).map(({ start, end, text }) => ({ start, end, text }))).toEqual([
       { start: 0.1, end: 1.6, text: "大家好，今天聊聊Nomi。" },
       { start: 2.1, end: 2.8, text: "This is great!" },
     ]);
