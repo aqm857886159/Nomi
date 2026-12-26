@@ -9,15 +9,13 @@
 // 外壳底色（--nomi-chrome）包住顶栏、左栏和工作面四周，层次靠底色、不靠分割线。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useShallow } from 'zustand/react/shallow'
-import { IconArrowLeft, IconBrowser, IconChevronDown, IconChevronRight, IconDownload, IconLayoutSidebarLeftExpand, IconLoader2, IconSettings } from '@tabler/icons-react'
+import { IconArrowLeft, IconBrowser, IconChevronDown, IconChevronRight, IconLayoutSidebarLeftExpand, IconSettings } from '@tabler/icons-react'
 import {
   ICON_TIERS,
   ICON_TIER_CLASSES,
   NomiLogoMark,
   NomiStepper,
   TooltipProvider,
-  WorkbenchButton,
   WorkbenchMenu,
   type WorkbenchMenuNode,
 } from '../../../design'
@@ -26,20 +24,13 @@ import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbe
 import { TaskCenterButton } from '../../../workbench/taskCenter/TaskCenterButton'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import EditingLayoutMenu from '../../../workbench/preview/EditingLayoutMenu'
-import { selectViewedAspect, selectCompositionResolution } from '../../../workbench/timeline/composition'
-import {
-  canExportPreviewTimeline,
-  isPreviewExportBusy,
-  previewExportStageKey,
-  PREVIEW_EXPORT_CARD_EVENT,
-  requestPreviewExportCancel,
-  usePreviewExportState,
-} from '../../../workbench/preview/previewExportRequest'
+import { selectCompositionResolution } from '../../../workbench/timeline/composition'
+import { isPreviewExportBusy, usePreviewExportState } from '../../../workbench/preview/previewExportRequest'
 import { useLocalProjects } from '../../../workbench/library/localProjectStore'
 import { useOnboardingProgress } from '../../../workbench/onboarding/onboardingProgress'
 import { BAR_ACTIONS_GROUP, BAR_ICON_BUTTON } from './barIconButton'
 import { DotMark } from './DotMark'
-import { ShellExportCard } from './ShellExportCard'
+import { ShellExportButton } from './ShellExportButton'
 import { BarTooltip } from './BarTooltip'
 import { NomiEntryButton } from './ShellNomiEntry'
 import { useNomiEntry } from './useNomiEntry'
@@ -294,39 +285,7 @@ export function ShellTopBar({
   const platform = shellChromePlatform()
   const onboarding = useOnboardingProgress()
   const previewExport = usePreviewExportState()
-  const exportBusy = isPreviewExportBusy(previewExport.status)
-  const exportCancelling = exportBusy && Boolean(previewExport.cancelling)
-  const exportContent = useWorkbenchStore(useShallow(state => workspaceMode === 'preview'
-    ? { tracks: state.timeline.tracks, textClips: state.timeline.textClips } : null))
-  const exportEmpty = exportContent !== null && !canExportPreviewTimeline(exportContent)
-  const exportDisabled = exportEmpty || exportCancelling
-  const exportAspect = useWorkbenchStore(selectViewedAspect)
   const exportResolution = useWorkbenchStore(selectCompositionResolution)
-  const exportStageKey = previewExportStageKey(previewExport.status)
-  const exportPercent = Math.round(previewExport.progress * 100)
-  const exportLabel = exportCancelling
-    ? t('timelinePreview.exportCancelling')
-    : exportBusy && exportStageKey
-      ? t('timelinePreview.exportBusyReason', { stage: t(exportStageKey), percent: exportPercent })
-      : t('timelinePreview.exportMp4')
-  const exportText = exportCancelling
-    ? t('timelinePreview.exportCancelling')
-    : exportBusy
-      ? previewExport.part ? t('timelinePreview.exportingPart', { ...previewExport.part, percent: exportPercent }) : t('timelinePreview.exporting', { percent: exportPercent })
-      : t('timelinePreview.exportMp4WithResolution', { resolution: exportResolution })
-  const exportButtonRef = React.useRef<HTMLButtonElement>(null)
-  const [exportCardAsked, setExportCardAsked] = React.useState(false)
-  // 在导、没东西可导、离开剪辑页：卡都不在。
-  const exportCardOpen = exportCardAsked && workspaceMode === 'preview' && !exportBusy && !exportEmpty
-  if (exportCardAsked && !exportCardOpen) setExportCardAsked(false)
-  React.useEffect(() => {
-    const open = (): void => setExportCardAsked(true)
-    window.addEventListener(PREVIEW_EXPORT_CARD_EVENT, open)
-    return () => window.removeEventListener(PREVIEW_EXPORT_CARD_EVENT, open)
-  }, [])
-  const exportTooltip = exportBusy ? exportLabel
-    : exportEmpty ? t('timelinePreview.exportEmptyReason')
-      : `${exportLabel} · ${exportAspect} · ${exportResolution}`
   const updateKey = useUpdateStore((state) => `${state.updater.phase}:${state.updater.errorStage ?? ''}`)
   const headerRef = React.useRef<HTMLElement | null>(null)
   const leftRef = React.useRef<HTMLDivElement | null>(null)
@@ -334,7 +293,7 @@ export function ShellTopBar({
   const toolbarRef = React.useRef<HTMLDivElement | null>(null)
   const measureRefs = React.useMemo(() => ({ header: headerRef, left: leftRef, segment: segmentRef, toolbar: toolbarRef }), [])
   const hasSegment = Boolean(workspaceMode && onWorkspaceModeChange)
-  const yieldState = useTopbarYield(hasSegment, `${i18n.language}|${workspaceMode ?? ''}|${railCollapsed ? 1 : 0}|${updateKey}|${exportBusy ? 1 : 0}${previewExport.part ? 1 : 0}|${exportResolution}`, measureRefs)
+  const yieldState = useTopbarYield(hasSegment, `${i18n.language}|${workspaceMode ?? ''}|${railCollapsed ? 1 : 0}|${updateKey}|${isPreviewExportBusy(previewExport.status) ? 1 : 0}${previewExport.part ? 1 : 0}|${exportResolution}`, measureRefs)
   const { step, shift } = yieldState
   const exportCompact = step >= 1
   // 左簇右沿跟着分段走：离分段左沿留 12（第 ② 步分段左挪，项目名跟着变短，放不下两个字就藏）。没量过时用旧的保守宽。
@@ -424,38 +383,7 @@ export function ShellTopBar({
           {workspaceMode === 'preview' ? (
             <>
               <span className="app-no-drag"><EditingLayoutMenu /></span>
-              <BarTooltip label={exportTooltip}>
-                <span
-                  className={cn('app-no-drag inline-flex', exportDisabled && 'cursor-not-allowed')}
-                  tabIndex={exportDisabled ? 0 : undefined}
-                >
-                  <WorkbenchButton
-                    ref={exportButtonRef}
-                    className={cn(
-                      'app-no-drag mx-1 inline-flex h-8 items-center gap-1.5 rounded-pill border-0 text-caption font-medium',
-                      exportCardOpen ? 'bg-nomi-ink-10 text-nomi-ink' : 'bg-nomi-ink text-nomi-paper hover:bg-nomi-ink-80',
-                      'disabled:pointer-events-none disabled:opacity-60',
-                      // 第 ① 步：同一颗钮只留图标（32 圆），悬停出字（外面那层 BarTooltip）。
-                      exportCompact ? 'w-8 justify-center px-0' : 'px-3',
-                    )}
-                    iconTier="tool"
-                    aria-label={exportLabel}
-                    aria-busy={exportCancelling || undefined}
-                    data-export-busy={exportBusy ? 'true' : 'false'}
-                    data-export-cancelling={exportCancelling ? 'true' : undefined}
-                    data-shell-export
-                    data-shell-export-compact={exportCompact ? 'true' : undefined}
-                    disabled={exportDisabled}
-                    aria-haspopup={exportBusy ? undefined : 'dialog'}
-                    aria-expanded={exportBusy ? undefined : exportCardOpen}
-                    onClick={exportBusy ? requestPreviewExportCancel : () => setExportCardAsked((open) => !open)}
-                  >
-                    {exportBusy ? <IconLoader2 className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <IconDownload />}
-                    <span className={cn('whitespace-nowrap', exportCompact && 'hidden')}>{exportText}</span>
-                  </WorkbenchButton>
-                </span>
-              </BarTooltip>
-              {exportCardOpen ? <ShellExportCard anchorRef={exportButtonRef} onClose={() => setExportCardAsked(false)} /> : null}
+              <ShellExportButton compact={exportCompact} />
             </>
           ) : null}
           {/* 更新胶囊（#1135）：只由主进程更新状态决定出不出；窄于 900 或挤到第 ④ 步收成带点图标，点开的弹窗由 NomiStudioApp 全局挂一份。 */}

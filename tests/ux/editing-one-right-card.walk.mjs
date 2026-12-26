@@ -8,7 +8,8 @@
 //   ④ 只有人亲手拖才记宽：片库的宽跟项目走，右边那张卡的宽只留在这台电脑；
 //   ⑤ 布局菜单四种都点一遍，⌘Z 能撤回；助手自己关了再开，看得见；
 //   ⑥ 竖的、横的、两种一起：按钮在角上还是在下面都不压画面，两种的小图都看得全；
-//   ⑦ 页面藏着时改窗口宽，再回来三块卡还对（面板库 4.12.3 在页面藏着时把宽套错列，2026-11）。
+//   ⑦ 页面藏着时改窗口宽，再回来三块卡还对（面板库 4.12.3 在页面藏着时把宽套错列，2026-11）；
+//   ⑧ 一镜在竖的里放大、在方的里去掉黑边，两边互不动；关掉重开，几种画幅和两边的摆法都在。
 // 不花钱：片子是仓库里那段真拍素材拼的，助手一句话都不发。
 // Run: pnpm run build && node tests/ux/editing-one-right-card.walk.mjs [--out <目录>]
 //      英文、深色：NOMI_WALK_LOCALE=en NOMI_WALK_SCHEME=dark
@@ -35,6 +36,7 @@ const check = (name, ok, detail = '') => {
 
 const project = timelineProject('editing-one-right-card', (projectRoot) => longTimeline({ projectId: 'editing-one-right-card', projectRoot, locale: LOCALE, shotCount: 12 }), [], { width: 1440, height: 900 })
 const { app, win } = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
+let reopened = null
 win.on('pageerror', (error) => failures.push(`页面报错：${error.message}`))
 
 const CARD = '#editing-surface-assistant'
@@ -292,11 +294,44 @@ try {
   await resizeWindow(app, win, 1440)
   if (await win.locator(NOMI_ENTRY_COLLAPSED).count()) await summon()
   await expectRow('回到 1440', ROWS[1440])
+
+  console.log('\n── 竖的里放大一镜，方的里去掉黑边，关掉重开 ──')
+  const bars = (page, name) => page.locator(CARD).getByRole('radio', { name: words(`timelinePreview.previewInspector.${name}`), exact: true })
+  const size = (page) => page.locator(`${CARD} input[inputmode="numeric"][aria-label="${words('timelinePreview.previewInspector.scale')}"]`)
+  const third = (page) => page.locator('.workbench-preview [data-track-type="video"] [data-testid="timeline-clip"]:visible').nth(2)
+  const look = async (page, aspect, label) => {
+    await clickOrFail(page.locator(`[data-aspect-view="${aspect}"]:visible`), `${label}：看 ${aspect}`)
+    await expectVisible(size(page), `${label}：${aspect} 的大小`)
+    return { size: await size(page).inputValue(), full: await bars(page, 'barsOff').isChecked() }
+  }
+  const expectLook = async (page, label) => {
+    const [tall, square] = [await look(page, '9:16', label), await look(page, '1:1', label)]
+    check(`${label}：竖的还是放大到 150%、留着黑边`, tall.size === '150%' && !tall.full, JSON.stringify(tall))
+    check(`${label}：方的还是去掉黑边`, square.full, JSON.stringify(square))
+  }
+  await aspectMenu('9:16', '加一种竖的')
+  await clickOrFail(third(win), '点第 3 镜')
+  await size(win).fill('150')
+  await size(win).press('Enter')
+  await aspectMenu('1:1', '再加一种方的')
+  await clickOrFail(third(win), '点第 3 镜')
+  await clickOrFail(bars(win, 'barsOff'), '方的里去掉黑边')
+  await expectLook(win, '来回看')
+  await snapTo(win, '07-three-aspects')
+  await expect.poll(() => { const now = project.savedTimeline(); return [now.aspect, ...(now.otherAspects ?? [])].sort().join() }, { timeout: stationTimeout({ operations: 2 }) }).toBe('16:9,1:1,9:16')
+  await app.close()
+  reopened = await project.open('[data-track-type="video"]', { __nomiE2E: '1' })
+  await resizeWindow(reopened.app, reopened.win, 1440)
+  check('关掉重开：还是三种画幅', (await reopened.win.locator('[data-aspect-view]:visible').count()) === 3)
+  await clickOrFail(third(reopened.win), '重开后点第 3 镜')
+  await expectLook(reopened.win, '关掉重开')
+  await snapTo(reopened.win, '08-reopened')
 } catch (error) {
   failures.push(`走到一半停了：${String(error?.stack || error).slice(0, 900)}`)
   await snapTo(win, '99-stopped').catch(() => {})
 } finally {
   await app.close().catch(() => {})
+  await reopened?.app.close().catch(() => {})
 }
 
 if (failures.length > 0) {

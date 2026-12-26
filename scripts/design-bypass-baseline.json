@@ -191,7 +191,6 @@
     "src/workbench/timeline/TimelineTransitionPicker.tsx": 5
   },
   "loadingSpinners": {
-    "src/ui/app-shell/shell/ShellTopBar.tsx": 1,
     "src/ui/browser/popover/BrowserAssetPopoverParts.tsx": 2,
     "src/workbench/ai/pointer/NodePointer.tsx": 1,
     "src/workbench/ai/v4/AgentPanelV4Icons.tsx": 1,

@@ -9568,6 +9568,7 @@
         "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
+        "src/workbench/preview/ShotCover.tsx",
         "src/workbench/preview/editingPanelLayoutSlice.ts",
         "src/workbench/preview/inspector/PreviewInspector.tsx",
         "src/workbench/preview/panelLayout.ts",

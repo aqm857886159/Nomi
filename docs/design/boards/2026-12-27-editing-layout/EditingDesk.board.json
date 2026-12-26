@@ -2,7 +2,7 @@
   "$comment": "剪辑页四块卡（2026-12-27）。整屏的图不进公开仓库，这里只登记元素。",
   "board": "EditingDesk",
   "approvedOn": "2026-12-26",
-  "stage": "explored",
+  "stage": "built",
   "manifestOnly": true,
   "brand": {
     "shows": "figure",
@@ -147,12 +147,20 @@
       "element": "stage.time"
     },
     {
-      "place": "剪辑页 · 顶栏的「布局」和「导出」",
+      "place": "剪辑页 · 顶栏的「布局」",
       "files": [
         "src/ui/app-shell/shell/ShellTopBar.tsx"
       ],
       "board": "EditingDesk",
       "element": "layout.menu"
+    },
+    {
+      "place": "剪辑页 · 顶栏的「导出」",
+      "files": [
+        "src/ui/app-shell/shell/ShellExportButton.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "export.card"
     },
     {
       "place": "剪辑页 · 最左一列「目录」抽屉里的镜头，和片库同一格",
@@ -373,7 +381,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/PreviewWorkspace.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -391,7 +399,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/panelLayout.ts 的 resolveEditingStageFrame",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -409,7 +417,7 @@
         "dark"
       ],
       "component": "src/workbench/preview/PreviewControlBar.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -427,7 +435,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/PreviewControlBar.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -445,7 +453,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/previewStageLayout.ts + src/workbench/preview/PreviewControlBar.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -465,7 +473,7 @@
         "max-count"
       ],
       "component": "src/workbench/preview/PreviewControlBar.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -485,7 +493,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/PreviewControlBar.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -504,7 +512,7 @@
         "empty"
       ],
       "component": "src/workbench/ai/resident/timelineAgentSurface.tsx + src/workbench/ai/v4/AgentPanelV4Panel.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -525,7 +533,7 @@
         "max-count"
       ],
       "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -543,7 +551,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -562,7 +570,7 @@
         "loading"
       ],
       "component": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -583,7 +591,7 @@
         "error"
       ],
       "component": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -601,7 +609,7 @@
         "narrow"
       ],
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -619,7 +627,7 @@
         "hover"
       ],
       "component": "src/workbench/AssistantPane.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -637,7 +645,7 @@
         "selected"
       ],
       "component": "src/workbench/preview/EditingLayoutMenu.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -656,7 +664,7 @@
         "max-count"
       ],
       "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -675,7 +683,7 @@
         "disabled"
       ],
       "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -699,7 +707,7 @@
         "narrow"
       ],
       "component": "src/workbench/preview/PreviewSourcePanel.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -720,7 +728,7 @@
         "max-count"
       ],
       "component": "src/workbench/preview/PreviewSourcePanel.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -738,7 +746,7 @@
         "hover"
       ],
       "component": "src/workbench/preview/PreviewWorkspace.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -758,7 +766,7 @@
         "max-count"
       ],
       "component": "src/ui/app-shell/shell/ShellExportCard.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -778,7 +786,7 @@
         "max-count"
       ],
       "component": "src/workbench/preview/TimelinePreview.tsx + src/workbench/preview/previewExportRequest.ts",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -797,7 +805,7 @@
         "max-count"
       ],
       "component": "src/workbench/preview/inspector/ClipVersions.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -817,7 +825,7 @@
         "long-text"
       ],
       "component": "src/workbench/preview/inspector/ClipVersions.tsx + src/workbench/generationCanvas/spend/SendCostAmount.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -835,7 +843,7 @@
         "selected"
       ],
       "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
@@ -854,7 +862,7 @@
         "disabled"
       ],
       "component": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
