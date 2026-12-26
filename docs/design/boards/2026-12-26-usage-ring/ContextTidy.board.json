@@ -42,7 +42,7 @@
       "where": "圈点开后的那一栏 · 英文最长",
       "max": "占位字「What to keep (optional)」加按钮「Summarizing…」",
       "source": "src/i18n/locales/agentPanelV4.ts（tidyRemember / tidyBusy）",
-      "layout": "弹窗宽 264，输入格占剩下的宽，按钮不折行；面板更窄时弹窗跟着面板收",
+      "layout": "弹窗宽 288，输入格占剩下的宽，按钮不折行；面板更窄时弹窗跟着面板收",
       "board": "ContextTidy",
       "element": "tidy.form"
     },
@@ -134,7 +134,7 @@
     {
       "what": "用量圈点开的卡片在输入框上面，不盖正在打的字",
       "source": "docs/design/boards/2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar.board.json",
-      "stillValid": "算数：卡片的位置和收法没动，只在最下面加一栏，宽度从 230 加到 264 好放下英文"
+      "stillValid": "算数：卡片的位置和收法没动，只在最下面加一栏，宽度从 230 加到 288（和拍板图一样宽），好放下英文"
     },
     {
       "what": "占比不知道就不写百分比，也不画空圈",

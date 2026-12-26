@@ -44,7 +44,7 @@ type ContextRingProps = {
 }
 
 /** 放得下英文的「What to keep (optional)」和旁边那颗钮。 */
-const POPOVER_WIDTH = 264
+const POPOVER_WIDTH = 288
 
 export function V4ContextRing(props: ContextRingProps): JSX.Element | null {
   const { usage, labels, expanded } = props
@@ -191,7 +191,7 @@ function V4TidyForm({ labels, busy, disabled, onTidy }: {
   const locked = busy || disabled
   return (
     <form
-      className="grid gap-1.5 border-t border-nomi-line p-2.5"
+      className="grid grid-cols-1 gap-1.5 border-t border-nomi-line p-2.5"
       data-v4-block="tidy-form"
       onSubmit={(event) => {
         event.preventDefault()
@@ -210,7 +210,7 @@ function V4TidyForm({ labels, busy, disabled, onTidy }: {
           placeholder={labels.remember}
           aria-label={labels.remember}
           data-v4-control="tidy-remember"
-          className="h-7 min-w-0 flex-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-40"
+          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-40"
         />
         <WorkbenchButton type="submit" variant="primary" size="sm" className="shrink-0" disabled={locked} data-v4-control="tidy-now">
           {busy ? labels.busy : labels.now}

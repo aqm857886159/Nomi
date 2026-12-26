@@ -59,6 +59,10 @@
 
 退回旧版的人，在旧版里看不到换过之后说的话；换来的是以后 pi 修好的，升个版本就有。
 
+## 附：「现在整理」那一栏的英文按钮
+
+提交钩子数到助手面板这个目录近 14 天修过很多次，所以单独看过：这一处不是旧毛病再犯，是这份请求自己新加的那一栏，还没进主干。根因是那一栏的网格列按内容撑宽，输入格不肯让，英文按钮就被挤出弹窗；弹窗也比拍板图窄 24 像素。改法是列宽跟着弹窗走（`grid-cols-1`），弹窗改回图上的宽度。样品原来的格子也矮了一截，把弹窗最下面一行截掉，所以加高；以后英文撑出去，三格样品的基线图会红。
+
 ## 特征测试清单
 
 `electron/agentLane/laneOldConversation.test.ts`、`electron/agentLane/laneInputViewNormalization.test.ts`、`electron/agentLane/laneTraceRecorder.test.ts`、`electron/agentLane/laneDriveFailure.test.ts`、`electron/agentLane/lanePiSession.test.ts`、`electron/agentLane/laneWholeRequest.test.ts`、`electron/agentLane/laneStopSpending.test.ts`、`electron/agentLane/laneTidyCommand.test.ts`、`electron/agentLane/laneLateNote.test.ts`、`electron/agentLane/laneHostRecovery.test.ts`、`tests/agent-runtime/lane-v4-session-migration.test.mts`、`tests/agent-runtime/lane-history-compaction.test.mts`。

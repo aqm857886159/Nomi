@@ -256,7 +256,7 @@ function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unk
   return (
     <Piece>
       {/* 展开态的卡是绝对定位的，给它留出下方空间才截得到整张。 */}
-      <div style={{ height: expanded ? 260 : 24 }}>
+      <div style={{ height: tidy ? 320 : expanded ? 260 : 24 }}>
         <V4ContextRing
           usage={usage}
           labels={labels.context}
