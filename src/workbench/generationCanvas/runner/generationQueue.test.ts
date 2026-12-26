@@ -1,3 +1,5 @@
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { en, zhCN } from '../../../i18n/resources'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 // 队列外化后的三条不变量（方案 docs/plan/2026-08-02-task-center-queue.md）：
 //   ① 取消排队中的条目 = **零 vendor 调用**（这是「取消不产生费用」的唯一凭据，不能靠嘴说）
@@ -518,14 +520,49 @@ describe('生成队列外化', () => {
     })
   })
 
+  it.each(['TypeError: fetch failed', tagNomiError('network-not-ready', 'Network settings unavailable')])(
+    '首镜网络失败暂停，继续只提交剩余镜头各一次：%s', async message => {
+      const ids = addImageNodes(3)
+      const sent: string[] = []
+      const queue = useGenerationQueueStore.getState
+      const run = runGenerationNodesByPlan(planOf([ids]), {
+        target: projectTarget, concurrency: 1,
+        executor: async node => {
+          sent.push(node.id)
+          if (node.id === ids[0]) throw new Error(message)
+          return [fakeResult(node.id)] as const
+        },
+      })
+      await vi.waitFor(() => expect(Object.values(queue().batches)[0]).toMatchObject({ paused: true, pauseReason: 'network' }))
+      const batchId = queue().entries[0]!.batchId
+      expect(queue().entries.map(entry => entry.state)).toEqual(['error', 'queued', 'queued'])
+      expect(sent).toEqual([ids[0]])
+      queue().resumeBatch(batchId)
+      expect(queue().batches[batchId].pauseReason).toBeUndefined()
+      const result = await run
+      expect(sent).toEqual(ids)
+      expect(result.successes.map(entry => entry.nodeId)).toEqual(ids.slice(1))
+      expect(result.failures.map(entry => entry.nodeId)).toEqual([ids[0]])
+    },
+  )
+
+  it.each([zhCN.taskCenter.networkBrake, en.taskCenter.networkBrake])('网络暂停提示说明网络问题：$title', copy => {
+    for (const text of [copy.title, copy.hint, copy.toast]) {
+      expect(text).toMatch(/网络|network/i)
+      expect(text).not.toMatch(/连续 3 个失败|3 failures in a row/i)
+    }
+  })
+
   it('不变量②：连续失败达阈值 → 队列暂停挂起，用户选「全部取消」才收工，剩下的一次都没提交', async () => {
     const ids = addImageNodes(8)
-    let attempts = 0
+    const pauses: boolean[] = []
     const plan = planOf([ids])
     const runPromise = runGenerationNodesByPlan(plan, { target: projectTarget,
       concurrency: 1,
+      onNodeResult: () => {
+        pauses.push(Object.values(useGenerationQueueStore.getState().batches)[0]!.paused)
+      },
       executor: async () => {
-        attempts += 1
         // 模拟上游整体挂掉（apimart Imagen 404 那种必死场景）。
         throw new Error('上游模型不可用')
       },
@@ -533,13 +570,14 @@ describe('生成队列外化', () => {
     // 刹车后 worker 会一直挂着等人拿主意（这正是「暂停并问我」的语义）——这里替用户点「全部取消」。
     await vi.waitFor(() => {
       const batch = Object.values(useGenerationQueueStore.getState().batches)[0]
-      expect(batch?.paused).toBe(true)
+      expect(batch).toMatchObject({ paused: true, pauseReason: 'consecutive-failures' })
     })
     const batchId = Object.values(useGenerationQueueStore.getState().batches)[0]?.id as string
     useGenerationQueueStore.getState().cancelBatchRemaining(batchId)
+    expect(useGenerationQueueStore.getState().batches[batchId].pauseReason).toBeUndefined()
     await runPromise
     // 刹车前最多跑 QUEUE_BRAKE_THRESHOLD 个，绝不会把 8 个全烧完。
-    expect(attempts).toBe(QUEUE_BRAKE_THRESHOLD)
+    expect(pauses).toEqual([false, false, true])
     expect(useGenerationQueueStore.getState().entries.filter((entry) => entry.state === 'cancelled')).toHaveLength(
       ids.length - QUEUE_BRAKE_THRESHOLD,
     )

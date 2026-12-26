@@ -49,8 +49,9 @@ export type GenerationQueueBatch = {
   total: number
   /** 用户点了「取消排队」：worker 取任务前据此跳出，已提交的不动。 */
   cancelRequested: boolean
-  /** 连续失败刹车：暂停后等用户决定继续 / 全部取消。 */
+  /** 断网或连续失败暂停后等用户决定继续 / 全部取消。 */
   paused: boolean
+  pauseReason?: 'consecutive-failures' | 'network'
   consecutiveFailures: number
   finishedAt?: number
   /**
@@ -63,8 +64,8 @@ export type GenerationQueueBatch = {
 }
 
 function clearBrakeNotification(batch: GenerationQueueBatch | undefined): void {
-  if (!batch) return
-  notify({ identity: `queue:${batch.projectId}:${batch.id}`, reason: 'consecutive-failures', level: 'status', message: '' })
+  if (!batch?.pauseReason) return
+  notify({ identity: `queue:${batch.projectId}:${batch.id}`, reason: batch.pauseReason, level: 'status', message: '' })
 }
 
 /** 连续失败几个就刹车。用户 2026-08-02 拍板：3 个。 */
@@ -102,7 +103,7 @@ type GenerationQueueState = {
     batchId: string,
     nodeId: string,
     state: Extract<QueueEntryState, 'success' | 'error' | 'cancelled'>,
-    options?: { error?: string; countsTowardBrake?: boolean },
+    options?: { error?: string; countsTowardBrake?: boolean; pauseReason?: 'network' },
   ) => void
   /** 记下这一批要花钱的节点在主进程开好的出价（批量卡确认之后、开跑之前）。 */
   attachCanvasConsent: (batchId: string, runRecordIds?: ReadonlyMap<string, string>, inspectApproval?: ReadApproval) => void
@@ -170,17 +171,22 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           : entry,
       )
       const batch = state.batches[batchId]
-      if (!batch) return { entries }
-      // 刹车计数只认「真执行失败」：任一成功清零，达阈值即暂停（剩下的不再提交）。
+      if (!batch || batch.cancelRequested || batch.finishedAt) return { entries }
+      // 已提交的并发任务仍会结算，保留首次暂停原因直到用户处理。
       const consecutiveFailures = nextState === 'success' ? 0 : countsTowardBrake ? batch.consecutiveFailures + 1 : batch.consecutiveFailures
-      const paused = batch.paused || consecutiveFailures >= QUEUE_BRAKE_THRESHOLD
-      return { entries, batches: { ...state.batches, [batchId]: { ...batch, consecutiveFailures, paused } } }
+      const networkPause = nextState === 'error' && options?.pauseReason === 'network'
+        && entries.some(entry => entry.batchId === batchId && entry.state === 'queued')
+      const pauseReason = batch.pauseReason ?? (networkPause ? 'network'
+        : consecutiveFailures >= QUEUE_BRAKE_THRESHOLD ? 'consecutive-failures' : undefined)
+      return { entries, batches: { ...state.batches, [batchId]: { ...batch, consecutiveFailures, paused: !!pauseReason, pauseReason } } }
     })
     // 刹车刚刚踩下 → 必须主动喊一声。否则 worker 静静挂起等用户决定，而用户没开面板压根不知道要去点，
     // 只会觉得「卡住了」。这条 toast 是那个悬停状态的唯一出口。
-    if (!wasPaused && get().batches[batchId]?.paused) {
-      const projectId = get().batches[batchId].projectId
-      notify({ identity: `queue:${projectId}:${batchId}`, reason: 'consecutive-failures', level: 'background', type: 'warning', message: i18n.t('taskCenter.brake.toast'), actionLabel: i18n.t('taskCenter.title'), onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) } })
+    const batch = get().batches[batchId]
+    if (!wasPaused && batch?.pauseReason) {
+      const { projectId, pauseReason } = batch
+      const message = pauseReason === 'network' ? i18n.t('taskCenter.networkBrake.toast') : i18n.t('taskCenter.brake.toast')
+      notify({ identity: `queue:${projectId}:${batchId}`, reason: pauseReason, level: 'background', type: 'warning', message, actionLabel: i18n.t('taskCenter.title'), onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) } })
     }
   },
 
@@ -217,14 +223,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
       const runRecordIds = pending.map((entry) => consented.canvasRunRecordIds![entry.nodeId]).filter((value): value is string => Boolean(value))
       withdrawCanvasShots({ projectId: consented.projectId, runRecordIds, by: 'user_closed' })
     }
-    if (pending.length === 0) {
-      // 没有待取消条目也要落 cancelRequested：被刹车挂起的 worker 靠它跳出。
-      set((state) => {
-        const batch = state.batches[batchId]
-        return batch ? { batches: { ...state.batches, [batchId]: { ...batch, cancelRequested: true, paused: false } } } : {}
-      })
-      return 0
-    }
+    // 即使没有排队项也要清除暂停并标记取消，让等待中的 worker 退出。
     const now = Date.now()
     const cancelled = new Set(pending.map((entry) => entry.id))
     set((state) => {
@@ -234,7 +233,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           cancelled.has(entry.id) ? { ...entry, state: 'cancelled', endedAt: now } : entry,
         ),
         ...(batch
-          ? { batches: { ...state.batches, [batchId]: { ...batch, cancelRequested: true, paused: false } } }
+          ? { batches: { ...state.batches, [batchId]: { ...batch, cancelRequested: true, paused: false, pauseReason: undefined } } }
           : {}),
       }
     })
@@ -246,7 +245,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     set((state) => {
       const batch = state.batches[batchId]
       if (!batch) return {}
-      return { batches: { ...state.batches, [batchId]: { ...batch, paused: false, consecutiveFailures: 0 } } }
+      return { batches: { ...state.batches, [batchId]: { ...batch, paused: false, pauseReason: undefined, consecutiveFailures: 0 } } }
     })
   },
 
@@ -260,7 +259,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
       const settled = state.entries.filter((entry) => isSettledState(entry.state)).slice(-SETTLED_KEEP)
       return {
         entries: [...settled, ...live],
-        batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false } },
+        batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false, pauseReason: undefined } },
       }
     })
   },

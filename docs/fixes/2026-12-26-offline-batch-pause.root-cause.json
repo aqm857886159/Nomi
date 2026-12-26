@@ -1,0 +1,156 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-offline-batch-pause",
+  "problem_type": "批量生成丢失影响调度的失败类别",
+  "symptom": "断网后仍逐张提交，直到连续三次失败才暂停。",
+  "direct_cause": "控制器只传是否计数，队列只根据次数暂停，提示固定为三连败。",
+  "class_root": "结算时未保留可决定是否继续派发的错误类别，通知和面板也无法知道暂停原因。",
+  "affected_population": [
+    "批量生成期间断网或网络设置未就绪的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/i18n/resources.ts"
+  ],
+  "entry_points": [
+    "生成剩余镜头的批量执行器",
+    "任务中心继续与取消"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "批次暂停时机和文案由应用内部的错误分类与调度规则决定。",
+  "invariants": [
+    "网络失败后排队项零派发，继续后每项仅派发一次，普通失败仍连续三次才暂停。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+    "tests": [
+      "src/workbench/generationCanvas/runner/generationQueue.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
+      "symbol": "markSettled"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "symbol": "markSettled"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "markSettled"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "finishBatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "waitForQueueGate"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "markSettled"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "finishBatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "cancelBatchRemaining"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "resumeBatch"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "执行器、波次和撤回分别结算真实执行、依赖和取消，设计实验室复用结算，任务中心提供继续和取消，均须保留。"
+  },
+  "generality_proof": "两种网络分类都经 markSettled 写入同一个批次，所有后续 worker 经过 waitForQueueGate，通知和面板读取同一原因。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "symbol": "markSettled",
+      "responsibility": "同时写入结算结果、暂停原因和暂停状态。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "entry_point": "runGenerationNode",
+      "disposition": "enforced",
+      "evidence": "真实执行错误经 classifyGenerationError 分类后交给队列决定暂停。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "entry_point": "runGenerationNodesByPlan",
+      "disposition": "not-affected",
+      "evidence": "上游连带跳过显式传 countsTowardBrake 为 false，未调用执行器。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意批次遇到网络中断都可复发，原测试仅覆盖连续普通失败和上游连带。",
+    "same_class_scan": [
+      "检索 markSettled 与 waitForQueueGate，核对控制器、波次和队列撤回。",
+      "检索 pausedBatchId 和 taskCenter.brake，核对任务中心与通知。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+    "invariant": "队列根据分类和连续失败次数统一产生暂停原因，并据此阻止新派发。",
+    "failure_mode": "网络错误首次结算即关闭后续派发，继续或取消清除原因。",
+    "exception_policy": "none",
+    "strategy": "在共享结算点保留网络信号并从原因派生暂停状态。复查两种网络错误的剩余调用数应为零，恢复后各一次，普通错误第三次才暂停，偏离即重开。",
+    "artifacts": [
+      "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "src/workbench/taskCenter/TaskCenterPanel.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/runner/generationQueue.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/runner/generationQueue.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "src/workbench/taskCenter/TaskCenterPanel.tsx"
+    ],
+    "rationale": "移除仅凭次数决定暂停和固定显示三连败的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "无需变更依赖，分类和派发均由仓内逻辑控制。",
+    "exit_criteria": []
+  },
+  "migration": "队列仅存在内存，新增可选原因无需持久化迁移。",
+  "residual_risks": [
+    "已并发提交的任务继续执行。按任务约束未运行测试及真实断网走查。"
+  ]
+}

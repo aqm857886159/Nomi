@@ -322,8 +322,11 @@ export async function runGenerationNode(
     // runs classifyGenerationError over it, and a plain string needs no persisted-shape migration.
     const settlement = readTaskSettlementErrorMeta(error)
     await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'error', error: rawMessage, ...settlement })
-    // 真执行失败 → 计入刹车（连续 3 个即暂停队列，防上游整体挂掉时把剩下的额度一路烧完）。
-    queue.markSettled(batchId, id, 'error', { error: rawMessage, countsTowardBrake: countsTowardGenerationBrake(kind) })
+    queue.markSettled(batchId, id, 'error', {
+      error: rawMessage,
+      countsTowardBrake: countsTowardGenerationBrake(kind),
+      pauseReason: kind === 'network' || kind === 'network-not-ready' ? 'network' : undefined,
+    })
     throw error
   } finally {
     releaseActiveRun()
@@ -384,7 +387,7 @@ export async function runGenerationNodesBatch(
 
   async function worker(): Promise<void> {
     while (cursor < queue.length) {
-      // 闸一：批次被整体取消 → 跳出；被连续失败刹车暂停 → 在此挂起，等用户「继续」或「全部取消」。
+      // 闸一：批次被整体取消 → 跳出；因网络或连续失败暂停 → 在此挂起，等用户「继续」或「全部取消」。
       // 不传 batchId 时恒 'go'，退化回接队列前的行为。
       if ((await waitForQueueGate(options.batchId)) === 'stop') {
         while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
