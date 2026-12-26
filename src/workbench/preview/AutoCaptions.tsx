@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconSubtitlesAi, IconX } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton } from '../../design'
+import { IconSubtitles, IconX } from '@tabler/icons-react'
+import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'
 import { startAutoCaptions, stopAutoCaptions, useAutoCaptions, type AutoCaptions } from '../timeline/autoCaptions'
@@ -15,11 +15,9 @@ export function AutoCaptionsButton({ onClick, ...props }: React.ButtonHTMLAttrib
   const listening = useAutoCaptions((state) => state.kind === 'listening')
   const silent = React.useMemo(() => !getDesktopBridge() || speakingClips(timeline).length === 0, [timeline])
   return (
-    <span className="contents" title={listening ? t('timelinePreview.autoCaptions.busy') : silent ? t('timelinePreview.autoCaptions.noSound') : undefined}>
-      <button type="button" {...props} disabled={listening || silent} onClick={(event) => { onClick?.(event); startAutoCaptions() }}>
-        <IconSubtitlesAi size={14} /><span>{t('timelinePreview.autoCaptions.action')}</span>
-      </button>
-    </span>
+    <WorkbenchButton iconTier="corner" {...props} disabled={listening || silent} title={listening ? t('timelinePreview.autoCaptions.busy') : silent ? t('timelinePreview.autoCaptions.noSound') : undefined} onClick={(event) => { onClick?.(event); startAutoCaptions() }}>
+      <IconSubtitles /><span>{t('timelinePreview.autoCaptions.action')}</span>
+    </WorkbenchButton>
   )
 }
 
@@ -63,7 +61,7 @@ function noticeOf(state: Exclude<AutoCaptions, { kind: 'idle' }>, t: ReturnType<
     detail: missed, title: missed,
     actions: <>
       {missed ? <WorkbenchButton className={cn(TEXT_BUTTON, 'font-medium text-workbench-ink')} onClick={() => startAutoCaptions()}>{t('timelinePreview.autoCaptions.retry')}</WorkbenchButton> : null}
-      <WorkbenchIconButton className="size-6 shrink-0 border-0 bg-transparent text-workbench-muted hover:bg-workbench-hover" label={t('timelinePreview.autoCaptions.close')} icon={<IconX size={13} />} onClick={stopAutoCaptions} />
+      <WorkbenchIconButton className="size-6 shrink-0 border-0 bg-transparent text-workbench-muted hover:bg-workbench-hover" label={t('timelinePreview.autoCaptions.close')} icon={<IconX {...ICON_TIERS.corner} />} onClick={stopAutoCaptions} />
     </>,
   }
 }

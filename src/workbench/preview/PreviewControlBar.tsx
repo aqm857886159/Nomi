@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlayerSkipForward, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton } from '../../design'
+import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -86,8 +86,8 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
             <IconSubtitles size={14} /><span className="[@container_(max-width:440px)]:hidden">{t('timelinePreview.text')}</span><IconChevronDown size={12} />
           </WorkbenchButton>
           {textMenuOpen ? <div className="absolute bottom-full right-0 z-[5] mb-1 min-w-[148px] rounded-[var(--nomi-radius)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] p-1 shadow-workbench-pop" role="menu">
-            <AutoCaptionsButton role="menuitem" className={TEXT_MENU_ITEM} onClick={() => onTextMenuOpenChange(false)} />
-            {(['caption', 'title'] as const).map((style) => <button key={style} type="button" role="menuitem" className={TEXT_MENU_ITEM} onClick={() => onAddText(style)}><IconLetterCase size={14} /><span>{style === 'caption' ? t('timelinePreview.caption') : t('timelinePreview.titleCard')}</span></button>)}
+            <AutoCaptionsButton role="menuitem" className={cn(TEXT_MENU_ITEM, 'h-auto justify-start border-0 bg-transparent font-normal')} onClick={() => onTextMenuOpenChange(false)} />
+            {(['caption', 'title'] as const).map((style) => <button key={style} type="button" role="menuitem" className={TEXT_MENU_ITEM} onClick={() => onAddText(style)}><IconLetterCase {...ICON_TIERS.corner} /><span>{style === 'caption' ? t('timelinePreview.caption') : t('timelinePreview.titleCard')}</span></button>)}
           </div> : null}
         </div>
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={muted ? t('timelinePreview.unmute') : t('timelinePreview.mute')} title={muted ? t('timelinePreview.unmute') : t('timelinePreview.mute')} icon={muted ? <IconVolumeOff size={15} /> : <IconVolume size={15} />} onClick={() => onMutedChange(!muted)} />

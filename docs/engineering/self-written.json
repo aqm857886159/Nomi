@@ -1963,6 +1963,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/shared/localSpeech/listenResult.ts",
+      "reason": "听一份素材的回话长什么样：助手读稿和剪辑页自动字幕认同一份"
+    },
+    {
       "path": "electron/video/transcriptListening.ts",
       "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
     },
@@ -4980,6 +4984,18 @@
     {
       "path": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
+    },
+    {
+      "path": "src/workbench/timeline/autoCaptions.ts",
+      "reason": "剪辑页点一下自动字幕：按时间轴现在的样子一份一份听、报听到哪了、随时能停、听完一次上齐；听写走 transcriptListening，落字走时间轴内核"
+    },
+    {
+      "path": "src/workbench/timeline/spokenCaptions.ts",
+      "reason": "把素材里说的话对到成片时间轴的哪一镜哪一帧、分成一行一条、跳过已经有字幕的地方；分词用系统自带的 Intl.Segmenter，镜头与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/preview/AutoCaptions.tsx",
+      "reason": "自动字幕的那一下和听到哪了的提示条，和 autoCaptions 同一件事的界面，按钮用设计系统的"
     },
     {
       "path": "src/workbench/timeline/clipState.ts",
