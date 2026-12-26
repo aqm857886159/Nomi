@@ -7,7 +7,7 @@
   "id": "2026-12-26-canvas-card-geometry",
   "problem_type": "Canvas actions ignore final rendered geometry",
   "symptom": "Selected and newly added cards disappear at overview scale, offscreen model changes lose the menu and portrait cards overlap.",
-  "direct_cause": "Kind-only rows, independent resize patches and transient DOM visibility omit final card and viewport bounds.",
+  "direct_cause": "Kind-only rows, independent resize patches and transient DOM visibility omit final card and viewport bounds. Rigid translation preserved internal collisions. Reference and role badges displaced names, and the preview flex box lacked the decoded aspect ratio.",
   "class_root": "Placement and interaction decisions were made before the destination geometry was known.",
   "affected_population": [
     "Creators adding or revising canvas cards and switching a failed task model"
@@ -24,7 +24,20 @@
     "src/workbench/generationCanvas/store/generationCanvasStore.ts",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
-    "electron/shared/canvas/canvasNodeLayout.ts"
+    "electron/shared/canvas/canvasNodeLayout.ts",
+    "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+    "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+    "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+    "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+    "src/workbench/generationCanvas/hooks/useNodeRelationships.ts",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+    "src/workbench/generation/list/CanvasListLinks.tsx",
+    "src/i18n/locales/generationCommon.ts",
+    "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+    "src/workbench/generationCanvas/nodes/NodeLayerSplitStatus.tsx",
+    "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+    "src/design/status.tsx",
+    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts"
   ],
   "entry_points": [
     "Manual canvas add and selection",
@@ -35,7 +48,10 @@
   "external_sources": [],
   "internal_only_reason": "The card projection, placement safety margin and user versus agent reveal policy are owned by this application.",
   "invariants": [
-    "Fit manual additions together without moving the viewport for agent batches. Only move resized or new cards. Open the picker on the settled target."
+    "Fit manual additions together without moving the viewport for agent batches. Only move resized or new cards. Open the picker on the settled target.",
+    "Reserve untouched cards before repairing collisions inside and outside groups.",
+    "Fit the viewport to the decoded video dimensions for every preview source.",
+    "Canvas headers reserve the editable name and storyboard number for the creator, with generation status outside the title."
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
@@ -188,11 +204,46 @@
       "kind": "write",
       "path": "src/workbench/observability/failureActionPorts.ts",
       "symbol": "visibleNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "tidyCanvasBlocks"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useTidyCanvas.ts",
+      "symbol": "tidyCategory"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "tidyCategory"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/useNodeMediaPreview.tsx",
+      "symbol": "NodeMediaPreviewDialog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+      "symbol": "NodeMediaPreviewDialog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "NodeShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "symbol": "NodeShotLabel"
     }
   ],
   "door_reduction": {
-    "before": 28,
-    "after": 28,
+    "before": 36,
+    "after": 35,
     "why_not": "Parameter controls and agent plans express different edits. Selection, arrival hints and failure controls consume the same canvas geometry for distinct actions."
   },
   "generality_proof": "The store handles individual and batch ratio changes before publishing patches. Shared layout consumes occupied sizes for every kind. The flow shell and focus wait apply independently of card content.",
@@ -221,6 +272,21 @@
       "path": "src/workbench/observability/failureActionPorts.ts",
       "symbol": "openNodeModelPickerWhenReady",
       "responsibility": "Wait for the focused canvas control to settle before opening it"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "tidyCanvasBlocks",
+      "responsibility": "Reserve untouched cards before repairing collisions inside and outside groups."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "symbol": "NodeMediaPreviewDialog",
+      "responsibility": "Fit the viewport to the decoded video dimensions for every preview source."
+    },
+    {
+      "path": "src/workbench/generation/list/CanvasListLinks.tsx",
+      "symbol": "NodeShotLabel",
+      "responsibility": "Both canvas detail levels use the same number and name without mounted references or media role tags."
     }
   ],
   "same_class_entry_points": [
@@ -260,7 +326,8 @@
     "classification": "recurring",
     "reason": "Every aspect change or virtualized offscreen target can repeat these failures.",
     "same_class_scan": [
-      "Checked landedShotIntent.applyAgentRevision, NodeParameterControls and create_canvas_nodes. Existing trajectoryLayout tests use default dimensions and miss vertical metadata."
+      "Checked landedShotIntent.applyAgentRevision, NodeParameterControls and create_canvas_nodes. Existing trajectoryLayout tests use default dimensions and miss vertical metadata.",
+      "Checked tidyCategory from the toolbar and agent, the full and lightweight title rows, and both the double-click and version preview portals."
     ]
   },
   "prevention": {
@@ -284,20 +351,28 @@
       "src/workbench/generationCanvas/store/generationCanvasStore.ts",
       "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
       "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
-      "electron/shared/canvas/canvasNodeLayout.ts"
+      "electron/shared/canvas/canvasNodeLayout.ts",
+      "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "src/workbench/generation/list/CanvasListLinks.tsx",
+      "src/workbench/generationCanvas/agent/plannedNodeMeta.ts"
     ]
   },
   "regression_tests": [
     "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
     "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
     "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
-    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx",
+    "src/workbench/generation/list/storyboardShotLabel.surfaces.test.ts"
   ],
   "class_regression_tests": [
     "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
     "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
     "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
-    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx",
+    "src/workbench/generation/list/storyboardShotLabel.surfaces.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
