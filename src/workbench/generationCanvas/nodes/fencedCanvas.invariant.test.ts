@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FencedCanvas } from './fencedCanvas'
 
 const WORKBENCH_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..', 'workbench')
 const ALLOWED = new Set(['generationCanvas/nodes/fencedCanvas.tsx'])
@@ -30,5 +31,16 @@ describe('FencedCanvas 不变量', () => {
       if (!ALLOWED.has(rel)) offenders.push(rel)
     }
     expect(offenders, '裸 <Canvas> 会在初始化 suspend 时把宿主表面整棵 display:none，改用 FencedCanvas').toEqual([])
+  })
+
+  it('always measures unscaled layout dimensions via offsetSize so entrance-scaled dialogs never leave a gap', () => {
+    const defaultCanvas = FencedCanvas({ children: null }).props.children
+    expect(defaultCanvas.props.resize).toMatchObject({ offsetSize: true })
+
+    const mergedCanvas = FencedCanvas({ children: null, resize: { scroll: false } }).props.children
+    expect(mergedCanvas.props.resize).toMatchObject({ offsetSize: true, scroll: false })
+
+    const enforcedCanvas = FencedCanvas({ children: null, resize: { offsetSize: false, debounce: 16 } }).props.children
+    expect(enforcedCanvas.props.resize).toMatchObject({ offsetSize: true, debounce: 16 })
   })
 })
