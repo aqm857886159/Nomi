@@ -2,14 +2,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 分镜表 v5 Phase C 走查（R13/R16）：只走真实 Electron/IPC/渲染/项目文件源，零生成额度。
 // 覆盖 @ 入口与四类候选来源、绑定（插胶囊）/解绑（删胶囊）、文本顺序、骨架预设。
 // 12-27（nomi-collab #461）：@ 选的三张图参考栏里都在、关掉重开还在、发给供应商的那一份里都有；
-// 老项目里字里有图、参考栏没有的镜头：说一句，按一下补进参考。供应商是本机回环夹具，看它收到了什么。
+// 字里多一枚图（粘贴、撤销回来）参考栏跟着多一张；老项目打开不改一个字。供应商是本机回环夹具，看它收到了什么。
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
-import { clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { leaveProjectIfOpen } from './_shell.mjs'
@@ -235,33 +235,40 @@ try {
     const shot = readSavedPlan().shots[0]
     return shot.prompt.includes('雨停了') ? shot.referenceBindings?.image_ref?.length : 0
   }, { timeout: stationTimeout(), message: '加参考和接着改的字没有一起存盘' }).toBe(4)
-  const reopen = async (locale) => {
-    await leaveProjectIfOpen(win, '关掉这个项目')
-    await win.evaluate((value) => localStorage.setItem('nomi:locale:v1', value), locale)
-    await win.reload()
-    await card.dblclick()
-    await openStoryboardEditor(win, designId, '重开这份分镜')
-  }
-  await reopen('zh-CN')
+  await leaveProjectIfOpen(win, '关掉这个项目')
+  await win.reload()
+  await card.dblclick()
+  await openStoryboardEditor(win, designId, '重开这份分镜')
   await expect(thumbs, '重开以后参考栏少了图').toHaveCount(4)
   await expect(mentionChips, '重开以后提示词里少了图').toHaveCount(4)
   await snap('07-reopened-four-references.png')
 
-  // 8) 老项目那一镜：打开只说一句、方案没动；按一下补进参考。
+  // 8) 老项目那一镜：打开不改一个字。把带图的字粘进来，图进参考栏；删掉那枚图再撤销，参考栏也跟着。
   const oldRow = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="3"]').first()
-  const unlinked = oldRow.locator('[data-storyboard-unlinked]')
-  await expectVisible(unlinked, '字里有图、参考栏没有，应该说一句')
-  if (readSavedPlan().shots[2].referenceBindings) failures.push('只是打开项目，不该替他改老镜头的参考')
-  await snap('08-old-shot-says-unlinked.png')
-  await reopen('en')
-  await expectText(unlinked, /not a reference/, '英文界面也说这一句')
-  await snap('08-old-shot-says-unlinked.en.png')
-  await reopen('zh-CN')
-  const unlinkedShown = await proveProbe(unlinked, '补之前那句话在')
-  await clickOrFail(unlinked.getByRole('button'), '把字里那张图补进参考')
-  await expect(oldRow.locator('[data-storyboard-ref-thumb]'), '按了以后参考栏该有这张图').toHaveCount(1)
-  await expectAbsent(unlinked, { provenBy: unlinkedShown, message: '补上以后那句话就没了' })
-  await snap('09-old-shot-linked.png')
+  const oldChips = oldRow.locator('[data-storyboard-mention-chip="true"]')
+  const oldThumbs = oldRow.locator('[data-storyboard-ref-thumb]')
+  await expect(oldChips, '老镜头字里原来那枚图还在').toHaveCount(1)
+  if (JSON.stringify(readSavedPlan().shots[2]) !== JSON.stringify(plan.shots[2])) failures.push('只是打开项目，不该改老镜头')
+  await clickOrFail(oldRow.locator('.ProseMirror'), '光标放进第 3 镜')
+  await win.keyboard.press('ControlOrMeta+End')
+  await win.keyboard.press('End')
+  // 走合成事件，不碰这台电脑的剪贴板。
+  await oldRow.locator('.ProseMirror').evaluate((box, html) => {
+    const data = new DataTransfer()
+    data.setData('text/html', html)
+    box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  }, `<p>跟着<span data-asset-mention="" data-kind="image" data-url="${url('result.png')}"></span></p>`)
+  await expect(oldThumbs, '粘进来的图该在参考栏里').toHaveCount(1)
+  await oldRow.scrollIntoViewIfNeeded()
+  await snap('08-pasted-picture-is-reference.png')
+  await win.keyboard.press('Backspace')
+  await expect(oldThumbs, '删掉字里那枚图，参考栏也少一张').toHaveCount(0)
+  await win.keyboard.press('ControlOrMeta+z')
+  await expect(oldChips, '撤销以后字里的图回来').toHaveCount(2)
+  await expect(oldThumbs, '撤销以后参考栏也回来').toHaveCount(1)
+  await snap('09-undo-brings-reference-back.png')
+  await expect.poll(() => (readSavedPlan().shots[2].referenceBindings?.image_ref ?? []).map((binding) => [binding.url, binding.name]), { timeout: stationTimeout(), message: '粘进来的图没有存进参考' })
+    .toEqual([[url('result.png'), '某镜结果']])
 
   await clickOrFail(row.getByRole('button', { name: '生成镜 1' }), '生成第 1 镜')
   await expect(row.locator('[data-storyboard-frame]').first(), '第 1 镜没有出图').toHaveAttribute('data-storyboard-frame', 'done', { timeout: stationTimeout({ operations: 2 }) })
@@ -286,7 +293,7 @@ const report = [
   '',
   `result: ${failures.length ? 'failed' : 'passed'}`,
   `screenshots: ${screenshots.join(', ')}`,
-  'covers: @ picker/current/shot-result/library/upload, insert capsule, no-reference disabled, skeleton preset, unbind by deleting the @ chip, references survive reopen and reach the provider, old shots with unlinked chips.',
+  'covers: @ picker/current/shot-result/library/upload, insert capsule, no-reference disabled, skeleton preset, unbind by deleting the @ chip, references survive reopen and reach the provider, a picture pasted into the words (or brought back by undo) becomes a reference, old shots open untouched.',
   'order evidence: promptMentions + storyboardPlan conversion tests assert first @ occurrence -> anchorIds -> edge.order.',
   `skeleton DOM: segment is ${segmentInsidePromptBox ? '' : 'not '}a descendant of [data-prompt-box="true"] (decoration is rendered inside .ProseMirror).`,
   failures.length ? `failures: ${failures.join(' | ')}` : 'failures: none',
