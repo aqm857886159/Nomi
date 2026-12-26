@@ -14,6 +14,10 @@
     {
       "path": "scripts/skill-tool-references.ts",
       "symbol": "findInvalidSkillReferences"
+    },
+    {
+      "path": "scripts/skill-tool-binding-lib.mjs",
+      "symbol": "findFalsePairs"
     }
   ],
   "forbidden_derivations": [],
@@ -22,5 +26,5 @@
     "scripts/check-skill-tool-binding.ts"
   ],
   "since": "2026-12-23",
-  "notes": "check:skill-tool-binding 对 skills 和 agent-skills 的声明与正文共用此入口，按注册表与时间轴操作 schema 核对引用。原来还拒绝「把镜头放上时间轴」这类说法，因为操作表里没有这个操作；有了 place 以后这条删掉了（2026-12-23）。"
+  "notes": "check:skill-tool-binding 对 skills 和 agent-skills 的声明与正文共用此入口，按注册表与时间轴操作 schema 核对引用。原来还拒绝「把镜头放上时间轴」这类说法，因为操作表里没有这个操作；有了 place 以后这条删掉了（2026-12-23）。2026-12-27：findFalsePairs 核对正文里写的「参数 = 取值」在工具表里真有，同一道门岗里跑。"
 }

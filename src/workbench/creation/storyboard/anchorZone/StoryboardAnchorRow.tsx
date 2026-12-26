@@ -11,6 +11,7 @@ import {
   IconPalette,
   IconPhoto,
   IconRefresh,
+  IconTypography,
   IconUser,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
@@ -132,7 +133,7 @@ export default function StoryboardAnchorRow({
           icon: KIND_ICON[kind],
           label: t(`storyboardEditor.anchor.kind.${kind}` as 'storyboardEditor.anchor.kind.character'),
         })),
-        ...(runtime.visual ? [] : [{ id: 'kind-text', value: 'text', icon: KIND_ICON.style, label: anchor.kind === 'style' ? t('storyboardEditor.anchor.kind.style') : t('storyboardEditor.anchor.text') }]),
+        ...(runtime.visual ? [] : [{ id: 'kind-text', value: 'text', ...(anchor.kind === 'style' ? { icon: KIND_ICON.style, label: t('storyboardEditor.anchor.kind.style') } : { icon: IconTypography, label: t('storyboardEditor.anchor.text') }) }]),
       ],
     },
     { kind: 'separator', id: 'sep-delete' },

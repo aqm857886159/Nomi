@@ -461,6 +461,7 @@ describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
     // #170: nomi_operation_plan adds a schema-valid JSON example and nomi_operation_control meets the 120-char floor; redundant external tool prose trimmed to stay under 47174B.
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("17e1654e5ecfc461612044a75f8d5918be549853da5892a91ab340e7bb91e82e");
+    // 2026-12-27：nomi_operation_plan 的参考卡没有 kind=style、carrier、scope 了：那种卡的字不会发给出片的模型，风格写进每一镜的提示词。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("172fc9dede6a9b1be4a4ffb955634a84d7358825a437be5bb993f5772370ef0d");
   });
 });
