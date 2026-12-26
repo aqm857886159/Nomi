@@ -254,7 +254,7 @@ export interface OpenLaneOptions {
    */
   watchdog?: { firstTokenMs?: number; idleMs?: number }
   /** 一个回合最多几次模型请求。**缺省不设**（见 `LANE_MAX_MODEL_REQUESTS` 的注释）；设了才拦。 */
-  limits?: { maxModelRequests?: number; contextTokenBudget?: number }
+  limits?: { maxModelRequests?: number }
   /**
    * 每一次工具失败（入参被拒、执行失败、被熔断拦下）报给宿主一次——桌面装配层拿它发匿名遥测。
    * 只有工具名、码、第几次、是否已拦下：**不带入参、不带正文、不带用户文字**。
