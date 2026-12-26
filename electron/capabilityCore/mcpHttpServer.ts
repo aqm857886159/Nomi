@@ -13,15 +13,15 @@ import crypto from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOriginValidation } from '@modelcontextprotocol/node'
+import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOriginValidation, toWebRequest } from '@modelcontextprotocol/node'
 import {
-  DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, isJsonContentType, isJSONRPCRequest, isJSONRPCResponse,
-  parseJSONRPCMessage, type JSONRPCMessage,
+  isInitializeRequest, isJsonContentType, isJSONRPCRequest, isJSONRPCResponse,
+  ProtocolErrorCode,
 } from '@modelcontextprotocol/server'
 
 import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpConnectionContext } from './mcpConnectionContext'
 import { ignoreExpectedError } from '../shared/expectedError'
-import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
+import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME, mcpHttpUrl } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
 import { createNomiMcpServer, jsonRpcErrorResponse, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
 import { SUPPORTED_PROTOCOL_VERSIONS, isPassiveRequest } from './mcpPassiveDiscovery'
@@ -60,32 +60,14 @@ function sendJson(res: http.ServerResponse, status: number, payload: unknown): v
   res.end(body)
 }
 
-async function readJsonBody(req: http.IncomingMessage): Promise<{ ok: true; value: unknown } | { ok: false; status: number; message: string }> {
-  const chunks: Buffer[] = []
-  let size = 0
-  for await (const chunk of req) {
-    size += (chunk as Buffer).length
-    if (size > DEFAULT_MAX_REQUEST_BODY_SIZE) return { ok: false, status: 413, message: 'Request body too large. Send a smaller request.' }
-    chunks.push(chunk as Buffer)
-  }
-  try {
-    return { ok: true, value: JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null') }
-  } catch {
-    return { ok: false, status: 400, message: 'Parse error. Send valid JSON.' }
-  }
-}
-
 /** 一帧（或一批）客户端消息里每个请求都回 -32001；只有通知 / 响应的批次回 202（规范：无需回内容）。 */
 function rejectUnauthenticated(res: http.ServerResponse, method: string | undefined, body: unknown): void {
   if (method !== 'POST') {
     sendJson(res, 403, jsonRpcErrorResponse(null, -32001, new McpConnectionAuthenticationError().message))
     return
   }
-  const messages = (Array.isArray(body) ? body : [body]) as Array<Partial<JSONRPCMessage> | null>
-  const replies = messages
-    .filter((message): message is JSONRPCMessage & { id: string | number; method: string } =>
-      Boolean(message && typeof message === 'object' && 'method' in message && 'id' in message && (typeof message.id === 'string' || typeof message.id === 'number')))
-    .map((message) => mcpUnauthenticatedResponse(message.id))
+  const messages: unknown[] = Array.isArray(body) ? body : [body]
+  const replies = messages.filter(isJSONRPCRequest).map((message) => mcpUnauthenticatedResponse(message.id))
   if (replies.length === 0) {
     res.writeHead(202).end()
     return
@@ -97,13 +79,7 @@ function rejectUnauthenticated(res: http.ServerResponse, method: string | undefi
 function canAdmitSession(req: http.IncomingMessage, body: unknown): boolean {
   const accept = req.headers.accept
   if (!accept?.includes('application/json') || !accept.includes('text/event-stream')) return false
-  if (!isJsonContentType(req.headers['content-type'])) return false
-  try {
-    const parsed = parseJSONRPCMessage(body)
-    return isJSONRPCRequest(parsed) && isInitializeRequest(parsed)
-  } catch {
-    return false
-  }
+  return isJsonContentType(req.headers['content-type']) && isJSONRPCRequest(body) && isInitializeRequest(body)
 }
 
 /**
@@ -142,14 +118,12 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     }
     const connection = createMcpConnectionContext({ client, proof })
     const nomi = options.sessionFor({ connection, proof })
-    let sessionId: string | undefined
     const reportedName = (body as { params?: { clientInfo?: { name?: unknown } } } | null)?.params?.clientInfo?.name
     const probe = reportedName === MCP_VERIFY_PROBE_NAME
     const transport = new NodeStreamableHTTPServerTransport({
-      sessionIdGenerator: () => crypto.randomUUID(),
+      sessionIdGenerator: crypto.randomUUID,
       supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
       onsessioninitialized: (id) => {
-        sessionId = id
         sessions.set(id, { transport, nomi, client, proof, lastSeen: Date.now(), probe })
         if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       },
@@ -160,9 +134,10 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       },
     })
     // SDK 仅在 DELETE 时调用 onsessionclosed，直接关闭 Server 也要释放会话。
-    nomi.onClose(() => { if (sessionId) sessions.delete(sessionId) })
+    nomi.onClose(() => { if (transport.sessionId) sessions.delete(transport.sessionId) })
     const previousOnError = nomi.server.onerror
     nomi.server.onerror = (error) => {
+      const { sessionId } = transport
       previousOnError?.call(nomi.server, error)
       if (options.onSessionError) options.onSessionError(error, { client, sessionId })
       else process.stderr.write(`[nomi-mcp-http] mcp-http-transport-error ${JSON.stringify({ client, sessionId, message: error.message })}\n`)
@@ -171,7 +146,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       await nomi.connect(transport)
       await transport.handleRequest(req, res, body)
     } finally {
-      if (!sessionId) await nomi.close().catch(() => undefined)
+      if (!transport.sessionId) await nomi.close().catch(() => undefined)
     }
   }
 
@@ -184,12 +159,17 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     }
     let body: unknown
     if (req.method === 'POST') {
-      const read = await readJsonBody(req)
-      if (!read.ok) {
-        sendJson(res, read.status, jsonRpcErrorResponse(null, read.status === 400 ? -32700 : -32000, read.message))
+      try {
+        const request = await toWebRequest(req)
+        body = request.body ? await request.json() : null
+      } catch (error) {
+        if (error instanceof SyntaxError) {
+          sendJson(res, 400, jsonRpcErrorResponse(null, ProtocolErrorCode.ParseError, 'Parse error. Send valid JSON.'))
+        } else if (error instanceof Error && error.name === 'RequestBodyTooLargeError') {
+          sendJson(res, 413, jsonRpcErrorResponse(null, -32000, 'Request body too large. Send a smaller request.'))
+        } else throw error
         return
       }
-      body = read.value
     }
     const client = firstHeader(req.headers[MCP_HTTP_CLIENT_HEADER])
     const proof = firstHeader(req.headers[MCP_HTTP_CLIENT_PROOF_HEADER])
@@ -221,7 +201,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
 
   const server = http.createServer((req, res) => {
     handle(req, res).catch(() => {
-      sendJson(res, 500, jsonRpcErrorResponse(null, -32603, 'Nomi could not complete the request. Check the current state before retrying.'))
+      sendJson(res, 500, jsonRpcErrorResponse(null, ProtocolErrorCode.InternalError, 'Nomi could not complete the request. Check the current state before retrying.'))
     })
   })
 
@@ -233,7 +213,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       const port = (server.address() as AddressInfo).port
       resolve({
         port,
-        url: `http://127.0.0.1:${port}${MCP_HTTP_PATH}`,
+        url: mcpHttpUrl(port),
         sessionCount: () => sessions.size,
         close: async () => {
           const open = [...sessions.values()]
@@ -276,18 +256,18 @@ export function createLoopbackMcpHttpSession(deps: Readonly<{
       ...(options || requestSignal ? { options: { ...options, ...(requestSignal ? { signal: requestSignal } : {}) } } : {}),
     })
   }
+  const getAuthenticatedClient = () => deps.identity.connection.authenticatedClient
   const generationConfirmation = createLoopbackGenerationConfirmation({
     rpcIfOpen: (method, params) => (deps.rpc() ? call(method, params) : undefined),
-    authenticatedClient: () => deps.identity.connection.authenticatedClient,
+    authenticatedClient: getAuthenticatedClient,
   })
   return createNomiMcpServer({
     invoke: call,
     // 本进程就是活着的 Nomi：被动发现也可以直接问它。
     invokeIfOpen: call,
     isAppOpen: () => true,
-    getAuthenticatedClient: () => deps.identity.connection.authenticatedClient,
-    confirmGenerationInNomi: generationConfirmation.confirmGenerationInNomi,
-    verifyClientGenerationConfirmation: generationConfirmation.verifyClientGenerationConfirmation,
+    getAuthenticatedClient,
+    ...generationConfirmation,
     getLocale: deps.getLocale,
     onClientDetected: (name) => deps.onClientDetected?.(name),
     onClientConnected: null,
