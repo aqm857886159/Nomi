@@ -151,6 +151,20 @@ export const ANON_UPLOAD_CHAIN: AssetIngestion = {
   ttlSeconds: 60 * 60,
 };
 
+/**
+ * 取不回自己文件的服务商 → 它的文件域名。这些链接从用户电脑上打得开，在它自己机房里却解析成内网地址、被它的安全规则拒掉
+ * （秘塔真跑原话「media URL cannot access a private address」；官方文档让自家出的图走图片本体或文件编号）。
+ */
+const OWN_FILES_UNREACHABLE: Readonly<Record<string, string>> = { metaso: "metaso.cn" };
+
+/** 这条链接是目标服务商自己的文件，而它取不回来：不能原样递回去。 */
+export function isUnreachableOwnFile(vendorKey: string, link: string): boolean {
+  const domain = OWN_FILES_UNREACHABLE[vendorKey];
+  if (!domain || !URL.canParse(link)) return false;
+  const { hostname } = new URL(link);
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
+
 /** 取某 vendor 的主吞入策略：优先持久化声明，回退 curated 注册表。 */
 export function resolveAssetIngestion(vendor: { key?: string; assetIngestion?: AssetIngestion; baseUrlHint?: string | null } | null | undefined): AssetIngestion | null {
   if (!vendor) return null;
