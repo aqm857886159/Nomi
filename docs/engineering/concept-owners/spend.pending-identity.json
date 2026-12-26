@@ -73,7 +73,6 @@
     "src/workbench/ai/v4/agentPanelSpendCard.ts",
     "electron/spendConfirmGrant.ts",
     "electron/tasks/taskSpend.ts",
-    "electron/parity/generationParityTestUtils.ts",
     "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
     "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
     "electron/video/deconstructSpend.ts",

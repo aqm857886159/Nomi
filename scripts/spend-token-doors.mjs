@@ -1,6 +1,6 @@
 // runTask / runWorkbenchTaskByVendor 的全量入口，由 door-map 计数。
 // 每扇门都要有实际准入来源。Run 批准与旧令牌互斥，视频两条调用仍共用 deconstructSpend。
-// run-task-grant 的单调用约束已迁至 TaskRequest 类型和 ESLint，IPC 直调另由 task-run-bridge 拦截。
+// 「没说凭什么能发」由 runTask 必填的准入（electron/productionRun/runApprovedAdmission.ts）在编译期拦，IPC 直调另由 task-run-bridge 拦截。
 
 /**
  * @typedef {{ kind: string, path: string, symbol: string }} SpendTokenDoor door-map 数出来的一扇门。
@@ -54,24 +54,21 @@ export const SPEND_TOKEN_DOORS = [
 
   // ── 不核令牌的：批准住在 Run 的门上 / 本地 ComfyUI 不花钱 ──
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
-    why: '画布单镜 Run 的传输：RUN_APPROVED_ADMISSION，批准住在单镜 Run 的门上（主进程手势收据）。' },
+    why: '画布单镜 Run 的传输：批准住在单镜 Run 的门上（主进程手势收据），准入里带着批的那份请求的指纹。' },
   { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
     why: 'ComfyUI 候选试跑沿用 local 报价。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
 
-  // ── 渲染层经 nomi:tasks:run 的门：没有调用方带令牌，所以只有本地 ComfyUI 能真跑起来 ──
-  // 生产渲染层没有铸令牌接口，给 nomi:tasks:run 的请求不带 grantId。
-  // 付费种类过不了主进程的闸：electron/tasks/taskSpend.ts 的 consumeTaskSpend 只对 ComfyUI 放行，其余走
-  // assertAndConsumeQuotedSpend，没有令牌直接抛 SpendNotAuthorizedError（electron/spendGrant.ts），走不到「问人」那一步。
+  // ── 渲染层经 nomi:tasks:run 的门：主进程只给 LOCAL_ONLY_ADMISSION，价目主人说本机跑的才放行，付费种类一律拒 ──
   { door: 'write|electron/tasks/taskIpcHandlers.ts|runTask', role: 'free-local',
-    why: 'nomi:tasks:run 的主进程那一端：只转发渲染层的 payload，不铸令牌。渲染层没有任何调用方给它带令牌，所以付费种类在 electron/spendGrant.ts 被拒（SpendNotAuthorizedError），只有本地 ComfyUI（electron/tasks/taskSpend.ts 放行）能真跑起来。' },
+    why: 'nomi:tasks:run 的主进程那一端：只给 LOCAL_ONLY_ADMISSION，付费种类在闸里被拒，只有本地 ComfyUI 能真跑起来。' },
   { door: 'write|src/workbench/generationCanvas/runner/catalogTaskActions.ts|runTask', role: 'free-local',
-    why: '画布节点 runner 的局部函数（不是 runtime 的 runTask）：Run 路走 canvasRunSubmitter，非 Run 路落到 runWorkbenchTaskByVendor（nomi:tasks:run），那条路上没有人带令牌：付费种类在 electron/spendGrant.ts 被拒，本地 ComfyUI 放行。' },
+    why: '画布节点 runner 的局部函数（不是 runtime 的 runTask）：Run 路走 canvasRunSubmitter，非 Run 路落到 runWorkbenchTaskByVendor（nomi:tasks:run），那条路只放行本地 ComfyUI。' },
   { door: 'read|src/workbench/generationCanvas/runner/catalogTaskActions.ts|runTask', role: 'free-local', why: '同上，选哪个提交函数的那一行。' },
   { door: 'read|src/workbench/generationCanvas/runner/catalogTaskActions.ts|runWorkbenchTaskByVendor', role: 'free-local',
-    why: '画布非 Run 路，经 nomi:tasks:run：渲染层没有调用方带令牌，付费种类在 electron/spendGrant.ts 被拒（SpendNotAuthorizedError），本地 ComfyUI 放行。runWorkbenchTaskByVendor 只剩这一扇门；渲染层直调 desktop.tasks.run 由 eslint.config.mjs 的 task-run-bridge 规则拦。' },
+    why: '画布非 Run 路，经 nomi:tasks:run：只放行本地 ComfyUI，付费种类被拒。runWorkbenchTaskByVendor 只剩这一扇门；渲染层直调 desktop.tasks.run 由 eslint.config.mjs 的 task-run-bridge 规则拦。' },
 
   // ── 测试工具 ──
-  { door: 'write|electron/parity/generationParityTestUtils.ts|runTask', role: 'test-utility', why: '对等矩阵的测试工具，自己铸令牌、不进产品路径。' },
+  { door: 'write|electron/parity/generationParityTestUtils.ts|runTask', role: 'test-utility', why: '对等矩阵的测试工具，自己造准入、不进产品路径。' },
   { door: 'read|electron/capabilityCore/externalAgentGateTestUtils.ts|runTask', role: 'test-utility', why: '外部 Agent 过门测试的装配工具：照宿主把 runTask 递给工具调度，测试只走到门回确认，不铸令牌、不进产品路径。' },
 ]
 

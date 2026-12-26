@@ -646,10 +646,30 @@
       "path": "scripts/check-run-task-grant.mjs",
       "symbol": "check:run-task-grant",
       "anchor": {
-        "path": "electron/runtime.ts",
-        "symbol": "RunTaskPayload / GrantedTaskRequest"
+        "path": "electron/productionRun/runApprovedAdmission.ts",
+        "symbol": "TaskAdmission / admitApprovedRequest / assertApprovedPayload"
       },
-      "reason": "2026-11-28 SM-gates-B1：check:run-task-grant 退役并由 electron/runtime.ts runTask(RunTaskPayload / GrantedTaskRequest) 编译期必填 grantId 与 eslint.config.mjs run-task-grant AST 选择器双层接管，原独立脚本及单测同提交删除。"
+      "reason": "2026-12-27：runTask 的准入改成必填，只在 runApprovedAdmission 里造，里面写着批过那份请求的指纹，进门先核；「忘了带 grantId」这一类不再写得出来，编译期的 grantId 必填与 run-task-grant 选择器同提交删除，换成 eslint.config.mjs 的 run-task-admission（不许拿断言冒充准入）。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-05-canvas-paid-into-production-run.root-cause.json",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "RUN_APPROVED_ADMISSION",
+      "anchor": {
+        "path": "electron/productionRun/runApprovedAdmission.ts",
+        "symbol": "admitApprovedRequest"
+      },
+      "reason": "2026-12-27：一律放行的常量换成按批过那份请求的指纹造的准入（放行一次、对不上不发）；画布单镜仍是「批准住在 Run 的门上」，只是现在核得出批的是不是手里这一份。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-27-deconstruct-cancel.root-cause.json",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "stoppableAdmission",
+      "anchor": {
+        "path": "electron/productionRun/runApprovedAdmission.ts",
+        "symbol": "stoppableAdmission"
+      },
+      "reason": "2026-12-27：付费闸外层的「停」搬到准入主人那里（taskSpend 只剩令牌路，视频拆解和转写搬进 Run 之后整份删）；判停的时机一处没变。"
     },
     {
       "contract": "docs/fixes/2026-09-12-storyboard-plan-defaults-passthrough.root-cause.json",

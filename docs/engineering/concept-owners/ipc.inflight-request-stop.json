@@ -16,7 +16,7 @@
       "symbol": "createIpcRequestRegistry"
     },
     {
-      "path": "electron/tasks/taskSpend.ts",
+      "path": "electron/productionRun/runApprovedAdmission.ts",
       "symbol": "stoppableAdmission"
     }
   ],

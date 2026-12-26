@@ -1,20 +1,8 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 let userDataRoot = "";
 
@@ -79,16 +67,15 @@ describe("async provider request-id guard", () => {
     const fetchFn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ status: "IN_QUEUE" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchFn);
 
-    const { mintSpendGrant } = await import("./spendGrant");
     const { runTask } = await import("./runtime");
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "missing-id-provider",
       request: {
         kind: "text_to_video",
         prompt: "one request only",
-        extras: { modelKey: "async-video", grantId: mintSpendGrant({ nodeIds: [] }) },
+        extras: { modelKey: "async-video" },
       },
-    });
+    }));
 
     expect(result.status).toBe("failed");
     expect(result.error).toMatch(/task ID|任务编号/);

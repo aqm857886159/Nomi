@@ -30,6 +30,7 @@ vi.mock("./comfyCandidateTest", () => ({
 }));
 import { VendorRequestError } from "../shared/vendorFailure";
 import { registerTaskIpcHandlers } from "./taskIpcHandlers";
+import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { installQuitTeardown, resetQuitTeardownForTests } from "../quitTeardown";
 
 /** The real quit owner driven by a stand-in Electron app. */
@@ -152,7 +153,7 @@ describe("task IPC local operation lifecycle", () => {
     expect(call("comfy-candidate-cancel", owner, payload.candidate)).toEqual({ ok: true });
     expect(mocks.runCandidate).toHaveBeenCalledWith(payload, { runTask: expect.any(Function), fetchTaskResult: runtime.fetchTaskResult });
     await mocks.runCandidate.mock.calls[0][1].runTask(payload, new AbortController().signal);
-    expect(runtime.runTask).toHaveBeenCalledWith(payload);
+    expect(runtime.runTask).toHaveBeenCalledWith(payload, LOCAL_ONLY_ADMISSION);
     expect(mocks.cancelCandidate).toHaveBeenCalledWith(payload.candidate);
   });
   it("returns structured failure and exact cleanup when runtime loading throws before the executor guard", async () => {

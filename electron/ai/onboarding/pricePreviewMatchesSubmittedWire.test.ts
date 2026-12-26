@@ -13,6 +13,7 @@ import { archetypeForNode } from '../../shared/canvas/edgeAdmission'
 import type { VendorPricePreview, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { __resetSpendGrantsForTests, mintSpendGrant } from '../../spendGrant'
+import { TOKEN_ADMISSION } from '../../tasks/taskSpend'
 import { quoteSpendLine } from '../../spendQuote'
 import { quoteFinalRequest, quoteReferenceSpec } from './vendorPricePreview'
 import { priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
@@ -101,7 +102,7 @@ async function submit(node: ReturnType<typeof video>, price: VendorPricePreview)
   function runWithBudget(budget: VendorPricePreview) {
     const lines = [{ vendorKey, modelKey, price: budget }]
     const grantId = mintSpendGrant({ nodeIds: [node.id], maxAttemptsPerNode: 1, quote: { lines, totals: sumPricesByUnit(lines) } })
-    return runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId } } })
+    return runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId } } }, TOKEN_ADMISSION)
   }
 
   // Integer catalog credits: one credit short requires fresh consent (no renderer here).

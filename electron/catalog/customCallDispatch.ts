@@ -11,7 +11,7 @@ import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import crypto from "node:crypto";
 import { buildNormalizedRecipe, buildTaskProvenance } from "../vendor/provenance";
 import { readCachedTaskResult, recipeFingerprint, rememberTaskResult } from "../vendor/fingerprintCache";
-import type { consumeTaskSpend } from "../tasks/taskSpend";
+import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { traceVendorCompleted, traceVendorRequested } from "../events/vendorCallTrace";
 import { assertLocalAssetTransportReady, resolveAssetIngestionWithFallback } from "./assetLocalization";
 import { decryptApiKeyRecord } from "./secrets";
@@ -50,8 +50,8 @@ export type CustomCallDispatchInput = {
   nodeId: string;
   grantId: string;
   taskId: string;
-  /** 发出去之前的付费闸（令牌路核销令牌；Run 路批准已在 Run 的门上）。由 runtime 注入，这里不自己选。 */
-  spendGate: typeof consumeTaskSpend;
+  /** 发出去之前的付费闸。由 runtime 注入，这里不自己选。 */
+  spendGate: TaskAdmission["spendGate"];
   beforeSend?: () => void | Promise<void>;
   /** runtime 内部的资产落地（注入避免循环依赖）。 */
   localizeTaskAsset: (

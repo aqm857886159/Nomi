@@ -55,7 +55,7 @@ import { modelModeBodies, modelReferenceSelection } from "./catalog/modelCatalog
 import { runCustomCallTask } from "./catalog/customCallDispatch";
 import { resolveCustomCallExecution } from "./catalog/customCallMode";
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
-import { TOKEN_ADMISSION, type RunApprovedAdmission, type TaskAdmission } from "./tasks/taskSpend"; // runTask 缺省走令牌路；画布单镜 Run 传 RUN_APPROVED_ADMISSION
+import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
@@ -105,9 +105,9 @@ export {
   testModelCatalogMapping,
 } from "./catalog/catalogCommit";
 // 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
-export type { CachedTask, GrantedTaskRequest, RunTaskPayload, TaskRequest } from "./taskTypes";
+export type { CachedTask, TaskRequest } from "./taskTypes";
 import { observeGenerationSubmit } from "./tasks/generationSettlement";
-import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
+import type { CachedTask, TaskRequest, TaskResultAsset } from "./taskTypes";
 export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
   id: string;
   idempotencyKey?: string;
@@ -287,12 +287,14 @@ export async function buildProfileTaskResult(input: {
   };
 }
 
-export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSION>(
-  payload: T & (A extends RunApprovedAdmission ? unknown : RunTaskPayload<T>),
-  admission: A = TOKEN_ADMISSION as A,
+/** `admission` 是这一次凭什么能发，必填：批过的那一份和手里这份先对上，才碰请求（后面会往里补默认值）。 */
+export async function runTask(
+  payload: unknown,
+  admission: TaskAdmission,
   options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
+  assertApprovedPayload(raw, admission);
   return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
 }
 

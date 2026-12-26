@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const runTaskSpy = vi.fn(async (payload: unknown) => ({ payload, status: "succeeded" }));
 const fetchTaskResultSpy = vi.fn(async (payload: unknown) => ({ result: { payload, status: "succeeded" } }));
-import { RUN_APPROVED_ADMISSION } from "../tasks/taskSpend";
+import { approvedSend } from "../tasks/approvedRunTestUtils";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 
 vi.mock("../runtime", () => ({
@@ -42,7 +42,8 @@ describe("integration session runtime install", () => {
 
     const task = { vendor: "comfyui-local", request: { kind: "text_to_image" } };
     const options = { idempotencyKey: bindIdempotencyKey("op:job:1") };
-    await deps.runTask(task, RUN_APPROVED_ADMISSION, options);
+    const [, admission] = approvedSend(task);
+    await deps.runTask(task, admission as never, options);
     await deps.fetchTaskResult({
       taskId: "prompt-1",
       vendor: "comfyui-local",
@@ -50,7 +51,7 @@ describe("integration session runtime install", () => {
       prompt: "",
       modelKey: "comfyui-txt2img",
     } as never);
-    expect(runTaskSpy).toHaveBeenCalledWith(task, RUN_APPROVED_ADMISSION, options);
+    expect(runTaskSpy).toHaveBeenCalledWith(task, admission, options);
     expect(runTaskSpy).toHaveBeenCalledTimes(1);
     expect(fetchTaskResultSpy).toHaveBeenCalledTimes(1);
   });

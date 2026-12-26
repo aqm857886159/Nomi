@@ -68,7 +68,7 @@ export const GENERATION_ENTRANCES: readonly GenerationEntrance[] = [
     userAction: "在画布节点上按生成（收敛后：经单镜 Run 的提交出口，批准 = 这一下点击）",
     engine: "canvas-run",
     entrySite: "electron/capabilityCore/appIntegrationCanvasShot.ts createCanvasShotRuns",
-    dispatchSite: "electron/capabilityCore/canvasTransportProvider.ts: lazyCanvasTransport → runtime runTask（RUN_APPROVED_ADMISSION）",
+    dispatchSite: "electron/capabilityCore/canvasTransportProvider.ts: lazyCanvasTransport → runtime runTask（admitApprovedRequest）",
     projectsPromptMentions: true,
     appendsRetryDirective: false,
     dispatchProfile: "runtime+projection",

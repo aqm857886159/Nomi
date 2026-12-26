@@ -654,7 +654,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
   }
 
-  const submitOnce = createCanvasShotSubmitter({
+  const sendShot = createCanvasShotSubmitter({
     projectRoot: id => {
       const root = deps.resolveProjectRoot(id);
       if (!root) throw coded(`Project is unavailable: ${id}`, "project_unavailable", "project_unavailable");
@@ -763,12 +763,12 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     },
     /** 渲染层「交」：同一次意图（同一个运行记录号）只交一次，之后照 Run 账本回话。 */
     submit: async (input: CanvasShotSubmitInput): Promise<CanvasTaskResult> => {
-      if ("fill" in input) return submitOnce(await approvedDispatch(input));
+      if ("fill" in input) return sendShot(await approvedDispatch(input));
       // 单节点 ↑：这一下点击同意的就是它带的这一份。拿着点过头的那一镜的号另递一份请求进来，不是同意过的那一份。
       const runId = canvasRunIdFor(input.runRecordId);
       if (stillConsented(input.projectId, runId, repository().read(input.projectId, runId)))
         return refuseSubmit(input.projectId, runId, "generation_input_changed", "not_the_approved_request");
-      return submitOnce(input);
+      return sendShot(input);
     },
     /** 渲染层「查」：每一次都经 Run（poll → 出片就 materialize）；没有这个 Run 回 null（旧项目的旧运行记录，照旧路查）。 */
     async poll(input: { projectId: string; runRecordId: string; senderId: number; transient?: boolean }): Promise<CanvasTaskResult | null> {

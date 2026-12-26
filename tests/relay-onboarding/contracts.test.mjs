@@ -20,6 +20,7 @@ import { tryModel } from '../../electron/capabilityCore/modelOnboarding/tryModel
 import { upsertRendererCatalogVendorApiKey } from '../../electron/catalog/rendererCatalogMutation.ts'
 import { catalogModelAvailability } from '../../electron/catalog/catalogModelAvailability.ts'
 import { defaultCatalog } from '../../electron/providerAdapter/serviceCatalog.ts'
+import { approvedSend } from '../../electron/tasks/approvedRunTestUtils.ts'
 
 vi.mock('electron', async (original) => ({ ...await original(), safeStorage: {
   isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`test:${s}`), decryptString: (s) => s.toString().replace(/^test:/, ''),
@@ -105,7 +106,7 @@ describe('relay onboarding reproducible gaps', () => {
   it('a frame-only declaration refuses missing image before any provider POST', async () => {
     const { row } = await register({ frameOnly: true })
     upsertModelCatalogVendorApiKey(row.vendorKey, { apiKey: FAKE_RELAY_KEY, enabled: true })
-    await expect(runTask({ vendor: row.vendorKey, request: { kind: 'image_to_video', prompt: request.prompt, extras: { modelKey: row.modelKey } } })).rejects.toThrow(/参考|图片|reference|image/i)
+    await expect(runTask(...approvedSend({ vendor: row.vendorKey, request: { kind: 'image_to_video', prompt: request.prompt, extras: { modelKey: row.modelKey } } }))).rejects.toThrow(/参考|图片|reference|image/i)
     expect(relay.hits.filter((h) => h.method === 'POST')).toHaveLength(0)
   })
 

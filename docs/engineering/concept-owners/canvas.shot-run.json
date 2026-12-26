@@ -36,8 +36,8 @@
       "symbol": "markCanvasRunSettled"
     },
     {
-      "path": "electron/tasks/taskSpend.ts",
-      "symbol": "RUN_APPROVED_ADMISSION"
+      "path": "electron/productionRun/runApprovedAdmission.ts",
+      "symbol": "admitApprovedRequest"
     },
     {
       "path": "electron/productionRun/singleShotRunLifecycle.ts",

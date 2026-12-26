@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 // 画布付费口（appIntegrationCanvasShot）的测试装配：真仓库、真 Run 服务、真收据机构、真提交出口、真派发闸；
-// 只有画布那台的传输（runtime.runTask(…, RUN_APPROVED_ADMISSION) / fetchTaskResult）换成进程内的假供应商。
+// 只有画布那台的传输（runtime.runTask(…, admitApprovedRequest(…)) / fetchTaskResult）换成进程内的假供应商。
 // 单节点 ↑、批量卡、双扣地图的端到端测试共用这一份，免得每份测试各搭一套、各漏一处真实边界。
 
 import { createApprovalReceiptAuthority } from "./approvalReceipt";

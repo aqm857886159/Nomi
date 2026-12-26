@@ -13,7 +13,6 @@ import { createRunOwnedGenerationSubmission } from "./generationSubmission";
 import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { RunTaskFn } from "../capabilityCore/core";
-import type { RunApprovedAdmission } from "../tasks/taskSpend";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
@@ -387,8 +386,11 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const request = { kind: order.kind as import("../taskTypes").TaskRequest["kind"], prompt: order.prompt,
       extras: { ...order.params, modelKey, modelAlias: modelKey, nodeId: runId } };
     let confirmed = false;
+    let requestDigest = "";
     try {
-      const { askForAppSpend } = await import("./appSpendDecision");
+      const [{ askForAppSpend }, { approvedRequestDigest }] = await Promise.all([import("./appSpendDecision"), import("./runApprovedAdmission")]);
+      // 问他之前记下指纹：他点头的就是这一份。
+      requestDigest = approvedRequestDigest({ vendor, request });
       const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation);
       confirmed = agreed && (isActive?.() ?? true);
     } finally { decide(claimed, confirmed); }
@@ -397,14 +399,9 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const submission = createRunOwnedGenerationSubmission({
       repository, envelopeFor: ({ jobId }) => envelopeFor(runId, jobId), safeRetryLimit: 0,
       dispatch: async ({ idempotencyKey }) => {
-        let used = false;
-        const { RUN_APPROVED_ADMISSION } = await import("../tasks/taskSpend");
-        const admission: RunApprovedAdmission = { ...RUN_APPROVED_ADMISSION, spendGate: async (charge) => {
-          if (used || charge.nodeId !== runId || charge.vendorKey !== vendor || charge.modelKey !== modelKey || charge.request.kind !== order.kind) {
-            throw new Error("Task does not match approved Run");
-          }
-          used = true;
-        } };
+        const { admitApprovedRequest } = await import("./runApprovedAdmission");
+        const admission = admitApprovedRequest(requestDigest, (charge) => charge.nodeId === runId && charge.vendorKey === vendor
+          && charge.modelKey === modelKey && charge.request.kind === order.kind);
         const observed = await observeSubmissionHandoffs(input.networkTransport, () =>
           dispatch({ vendor, request }, admission, { idempotencyKey: bindIdempotencyKey(idempotencyKey) }));
         if (!observed.ok) {

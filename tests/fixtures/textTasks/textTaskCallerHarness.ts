@@ -54,7 +54,7 @@ export const CALLERS: readonly Caller[] = [
   { id: "#8 MCP 试跑文本模型", door: "one-shot", kind: "chat",
     entry: { from: "main", gap: "MCP 工具层（tryModel）经 capabilityCore 的 runTask 发起，准入随工具调度；本线未补真入口测试" } },
   { id: "#9 画布单镜 Run 文本", door: "one-shot", kind: "chat",
-    entry: { from: "main", gap: "制作流程单镜 Run 经 canvasTransportProvider 以 RUN_APPROVED_ADMISSION 发起；本线未补真入口测试" } },
+    entry: { from: "main", gap: "制作流程单镜 Run 经 canvasTransportProvider 以 admitApprovedRequest 发起；本线未补真入口测试" } },
 ];
 export const STREAM_CALLERS = CALLERS.filter((caller) => caller.door === "stream");
 /** 渲染层发起、却只登记了缺口的调用方——只许这几条（各有到期 / 另线），新增的必须带真入口测试。 */

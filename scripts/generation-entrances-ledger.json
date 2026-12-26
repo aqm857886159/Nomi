@@ -13,7 +13,7 @@
       "site": "electron/capabilityCore/canvasTransportProvider.ts::runTask",
       "count": 1,
       "entrances": ["canvas-node-run"],
-      "note": "画布单节点 ↑ 收敛后的那条路：单镜 Run 的提交出口 → 画布传输执行器 → 这里（lazyCanvasTransport）带 RUN_APPROVED_ADMISSION 调运行时的 runTask（同一段传输，批准在 Run 的门上）。"
+      "note": "画布单节点 ↑ 收敛后的那条路：单镜 Run 的提交出口 → 画布传输执行器 → 这里（lazyCanvasTransport）带批准那份请求的指纹调运行时的 runTask（同一段传输，批准在 Run 的门上，进门先核是不是批过的那一份）。"
     },
     {
       "site": "src/workbench/generationCanvas/runner/catalogTaskActions.ts::runTask",

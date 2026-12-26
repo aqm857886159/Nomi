@@ -27,6 +27,7 @@ import { catalogPath } from "./catalog/catalogFileAccess";
 import { runTask } from "./runtime";
 import { runTextTaskStream } from "./textTaskRunner";
 import { defaultCatalog } from "./providerAdapter/serviceCatalog";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 const requests: string[] = [];
 const server = http.createServer((req, res) => {
@@ -68,7 +69,7 @@ it.each(["unverified", "failed", "verified"])("all entry points send without pre
   const loaded = await defaultCatalog.load("relay", ["image", "text"]);
   expect(loaded?.models).toHaveLength(2);
   expect(requests).toEqual([]);
-  const image = await runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "local", extras: { modelKey: "image", grantId: "test-grant" } } }, { spendGate: async () => {} });
+  const image = await runTask(...approvedSend({ vendor: "relay", request: { kind: "text_to_image", prompt: "local", extras: { modelKey: "image" } } }));
   expect(image.status).toBe("succeeded");
   expect(requests).toEqual(["POST /v1/images/generations"]);
   requests.length = 0;

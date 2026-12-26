@@ -12,7 +12,8 @@ import { firstString, isJsonRecord, trim } from "../jsonUtils";
 import { logError } from "../logging/logger";
 import { runTask } from "../runtime";
 import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettings";
-import { stoppableAdmission, TOKEN_ADMISSION, type TaskAdmission } from "../tasks/taskSpend";
+import { stoppableAdmission, type TaskAdmission } from "../productionRun/runApprovedAdmission";
+import { TOKEN_ADMISSION } from "../tasks/taskSpend";
 import { extractAudioTrack } from "./extractAudioTrack";
 import {
   DEFAULT_FIND_MAX_MATCHES,

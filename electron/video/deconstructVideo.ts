@@ -35,7 +35,8 @@ import { firstString, isJsonRecord, parseLooseJsonObject, trim } from "../jsonUt
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
 import { resolveVisionLeg, type VisionLegIdentity } from "./deconstructVisionLeg";
 import { runTask } from "../runtime";
-import { TOKEN_ADMISSION, stoppableAdmission, type TaskAdmission } from "../tasks/taskSpend";
+import { stoppableAdmission, type TaskAdmission } from "../productionRun/runApprovedAdmission";
+import { TOKEN_ADMISSION } from "../tasks/taskSpend";
 import { findExecutableModel } from "../catalog/executableModel";
 import { desktopT } from "../i18n";
 import { isSpendAuthorizationError } from "../spendGrant";

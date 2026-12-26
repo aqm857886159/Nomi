@@ -3,6 +3,7 @@ import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { approvedFillSchema, approvedRequestSchema, sendableRequestSchema } from "../shared/canvas/approvedRequestSchema";
 import { canvasScopeStampSchema } from "../shared/canvas/canvasNodeScopeSnapshot";
+import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { runTaskWithIdempotency } from "../submissionLedger";
 import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
@@ -28,14 +29,14 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     sender.once("destroyed", () => { owners.delete(owner); void antigravityImageJobs.cancelOwner(owner); void loadCore().then((core) => core.releaseCanvasShotSender(owner)).catch(() => undefined); });
   };
 
-  // 不花钱的渲染层调用（本地 ComfyUI、文本）：同 idempotencyKey 的提交内核在进程内只执行一次。
+  // 不花钱的渲染层调用（本地 ComfyUI）：同 idempotencyKey 的提交内核在进程内只执行一次。
   // 画布的付费生成不走这里（走 canvas-submit，钱只从制作流程那一个口子出去）。
   ipcMain.handle("nomi:tasks:run", (event, payload) => {
     assertTrustedSender(event);
     trackOwner(event.sender);
     return runTaskIpcGuard(payload, async () => {
       const { runTask } = await loadRuntimeModule();
-      return withTaskOwner(event.sender.id, () => runTaskWithIdempotency(payload, () => runTask(payload)));
+      return withTaskOwner(event.sender.id, () => runTaskWithIdempotency(payload, () => runTask(payload, LOCAL_ONLY_ADMISSION)));
     });
   });
 
@@ -174,7 +175,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       return await runTaskIpcGuard(payload, async () => {
         const { runTask, fetchTaskResult } = await loadRuntimeModule();
         if (ownerDestroyed) return failComfyCandidateEnvelope(payload, "candidate_cancelled");
-        return withTaskOwner(event.sender.id, () => runComfyCandidateTest(payload, { runTask: (task) => runTask(task), fetchTaskResult }));
+        return withTaskOwner(event.sender.id, () => runComfyCandidateTest(payload, { runTask: (task) => runTask(task, LOCAL_ONLY_ADMISSION), fetchTaskResult }));
       });
     } catch (error) {
       // 绑住这个 error：空 catch 曾把上游真因（含我们自己的出站策略拒绝）整个丢掉，
