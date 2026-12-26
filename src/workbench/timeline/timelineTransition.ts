@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
+import { savedTrackType, type TimelineClip, type TimelineState, type TimelineTransition } from './timelineTypes'
 import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
 
 export type ResolvedTimelineTransition = {
@@ -40,9 +40,12 @@ export function resolveTimelineTransitionsAtFrame(
   timeline: TimelineState,
   frame: number,
 ): ResolvedTimelineTransition[] {
-  if (!Number.isFinite(frame)) return []
+  return transitionsAt(collectRenderableTransitionEdges(timeline), frame)
+}
 
-  return collectRenderableTransitionEdges(timeline).flatMap(({ transition, from, to, durationFrames }) => {
+function transitionsAt(edges: ReturnType<typeof collectRenderableTransitionEdges>, frame: number): ResolvedTimelineTransition[] {
+  if (!Number.isFinite(frame)) return []
+  return edges.flatMap(({ transition, from, to, durationFrames }) => {
     const startFrame = to.startFrame
     const endFrame = startFrame + durationFrames
     if (frame < startFrame || frame >= endFrame) return []
@@ -62,9 +65,34 @@ export function resolveTimelineTransitionsAtFrame(
   })
 }
 
-export function findTimelineTransitionForClipType(
-  transitions: ResolvedTimelineTransition[],
-  type: 'image' | 'video',
-): ResolvedTimelineTransition | null {
-  return transitions.find((transition) => transition.toClip.type === type) ?? null
+export type VisualLayer = { clip: TimelineClip; transition: ResolvedTimelineTransition | null }
+
+// 和成片的 visual units 同序。连有转场的几段算一组，整组都以第一段为准，不能到入片时跳层。
+export function createTimelineLayerReader(timeline: TimelineState, edges = collectRenderableTransitionEdges(timeline)) {
+  const next = new Map(edges.map(({ from, to }) => [from.id, to]))
+  const incoming = new Set(edges.map(({ to }) => to.id))
+  const units = timeline.tracks.flatMap(track => {
+    if (track.type === 'audio') return []
+    const main = savedTrackType(track) === 'video'
+    return track.clips.filter(clip => !incoming.has(clip.id)).map(first => {
+      const clips = [first]
+      for (let to = next.get(first.id); to; to = next.get(to.id)) clips.push(to)
+      const id = clips.length > 1 ? `transition_${first.id}` : first.id
+      return { main, id, start: first.startFrame, end: clips.at(-1)!.endFrame, clips }
+    }).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
+  })
+  return (frame: number) => {
+    const transitions = transitionsAt(edges, frame)
+    const backdrops: VisualLayer[] = []
+    let foreground: VisualLayer | undefined
+    for (const unit of units) {
+      if (unit.start > frame || unit.end <= frame) continue
+      const clip = unit.clips.find(item => item.startFrame <= frame && frame < item.endFrame)
+      if (!clip) continue
+      const layer = { clip, transition: transitions.find(item => item.toClip.id === clip.id) ?? null }
+      if (unit.main) foreground = layer
+      else backdrops.push(layer)
+    }
+    return { backdrops, foreground }
+  }
 }
