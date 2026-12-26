@@ -3,7 +3,7 @@
   "id": "2026-12-26-custom-mode-references",
   "problem_type": "手填模型的执行方式、素材角色和实际可发数量在不同入口被重新解释",
   "symptom": "登记图生视频可用零到三张图和零到一段视频，重开后连两张图或一图一视频却提示这次发不出，超限又可能悄悄截掉最后一件。",
-  "direct_cause": "发布和运行分别只让通用脚本接手模型类别的最小任务。图生视频退回旧单图模板，画布也按该模板收窄。发出前的投影在没有模板时提前返回，画布的按槽截取还会抹掉超量事实。 同一份参考还可能被再次当成首帧或源视频，扁平地址没有保留素材角色，直接调用的同义字段可以互相冲突。原样模板只会发送一部分素材，助手试用先看了映射才检查实际调用。",
+  "direct_cause": "发布和运行分别只让通用脚本接手模型类别的最小任务。图生视频退回旧单图模板，画布也按该模板收窄。发出前的投影在没有模板时提前返回，画布的按槽截取还会抹掉超量事实。 同一份参考还可能被再次当成首帧或源视频，扁平地址没有保留素材角色，直接调用的同义字段可以互相冲突。原样模板只会发送一部分素材，助手试用先看了映射才检查实际调用。 首帧已由连线占用时，标准参考数组仍按空帧重新落格。脚本从合并键或同名参数猜角色时，会遗漏数组首帧、标量视频，也会把扁平合并中的视频当成图。",
   "class_root": "缺少一份由已验证的方式身份直接决定的脚本执行计划，消费者把传输名称、旧模板或已截取的素材当成了本次调用的依据。",
   "affected_population": [
     "在设置中手填能力和自定义调用的创作者，包括已有目录行、重新打开后的画布和没有画布的直接调用。"
@@ -24,13 +24,16 @@
     "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
     "electron/catalog/customCallContract.ts",
     "electron/capabilityCore/modelOnboarding/tryModel.ts",
-    "electron/shared/generationLowering/headlessReferences.ts"
+    "electron/shared/generationLowering/headlessReferences.ts",
+    "electron/catalog/customCallDispatch.ts",
+    "electron/catalog/customCallRunner.ts"
   ],
   "entry_points": [
     "模型目录发布和可用参考汇总",
     "画布方式提示、连线和请求组装",
     "运行时按方式选择脚本、检查必需输入与超量",
-    "编辑器内置模板、源素材与参考素材同时使用、无画布直调和只靠脚本发布的助手试用。"
+    "编辑器内置模板、源素材与参考素材同时使用、无画布直调和只靠脚本发布的助手试用。",
+    "脚本派发的素材预检、本地地址替换和沙箱 references 投影。"
   ],
   "external_sources": [],
   "internal_only_reason": "问题取决于 Nomi 自己的所有模式选项、目录方式身份和本地脚本参数投影。供应商协议无法代替这些内部事实。",
@@ -39,7 +42,9 @@
     "画布截取前和实际调用前各按声明核量，同一批参考的标准键与槽投影不重复相加。",
     "旧模型、真实模板、分层限制和消费授权沿用原路径。",
     "每个槽只接收实际落格的素材。重叠字段内容和顺序必须相同。扁平合并需能从各槽原始输入按声明重现。",
-    "原样内置模板只能发送其真实读取的槽，已经改写的内容不猜测。无映射试用也需有匹配的登记方式，先检查原单和可用性，再按既有规则批准。"
+    "原样内置模板只能发送其真实读取的槽，已经改写的内容不猜测。无映射试用也需有匹配的登记方式，先检查原单和可用性，再按既有规则批准。",
+    "首尾帧连线占格后，标准数组、档案参数和提示词编号须按同一顺序保留其余上传图。",
+    "实际脚本的 references 从已经核准且完成地址替换的角色分组取值。原始 params 的数组或标量形状按手填声明保留，调用者不能提供内部角色。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/capabilityModeManifest.ts",
@@ -47,10 +52,16 @@
       "electron/runtime.referenceSelection.test.ts",
       "electron/shared/modelPublication.test.ts",
       "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
-      "electron/runtime.referenceLoopback.test.ts"
+      "electron/runtime.referenceLoopback.test.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+      "electron/runtime.referenceRoles.test.ts"
     ]
   },
   "detected_by": "user",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "目录读回仍允许三张图和一段视频，发布和派发却各自判断通用调用的适用方式，图生视频走了旧的单图模板。"
+  },
   "recurrence_check_on": "2027-01-09",
   "doors": [
     {
@@ -442,12 +453,47 @@
       "kind": "write",
       "path": "electron/shared/generationLowering/headlessReferences.ts",
       "symbol": "lowerGenerationIntent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallIpc.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "runCustomCallTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "scriptTransportExtras"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "referencesViewFromParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "declaredScriptInputs"
     }
   ],
   "door_reduction": {
-    "before": 69,
-    "after": 78,
-    "why_not": "保留登记、画布、参数和试用的现有入口。删掉发布与派发各自判断通用调用的分叉，改为发布、试用、派发、目录和选项同读一个计划。画布截取前核对连线，主进程在授权前依同一声明核对实际槽位和原样模板。两个入口分别能看到截取前数量与最终参数，缺一不可。"
+    "before": 74,
+    "after": 85,
+    "why_not": "保留登记、画布、参数和试用的现有入口。删掉发布与派发各自判断通用调用的分叉，改为发布、试用、派发、目录和选项同读一个计划。画布截取前核对连线，主进程在授权前依同一声明核对实际槽位和原样模板。两个入口分别能看到截取前数量与最终参数，缺一不可。 脚本派发、编辑器试跑和旧任务读回都使用同一执行器。只有实际派发经过本次角色核量，预检和地址替换前只展开一次，不改造旧回执。"
   },
   "generality_proof": "共享执行计划按验证过的方式取值，不匹配供应商名或固定数量。改成两张上限、没有模板或直接传参都沿用该方式自己的数量，真实映射仍按其请求体核可达性。",
   "shared_boundaries": [
@@ -480,6 +526,16 @@
       "path": "electron/shared/generationLowering/headlessReferences.ts",
       "symbol": "lowerDeclaredHeadlessReferences",
       "responsibility": "在现有放置主人内将逐槽素材交给声明编译器，调用侧只合并已验证的结果。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "uploadPlacementForMode",
+      "responsibility": "保留已连线的首尾帧和源视频占位，按现有落格结果分配上传图。"
+    },
+    {
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "referencesViewFromParams",
+      "responsibility": "手填脚本按核准的素材角色生成便捷视图，历史回执缺少角色分组时保留旧参数读法。"
     }
   ],
   "same_class_entry_points": [
@@ -517,7 +573,7 @@
       "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
       "entry_point": "buildCatalogTaskRequest",
       "disposition": "enforced",
-      "evidence": "在画布按槽截取前验量，保留已安排给首尾帧和用户先放一边的图。"
+      "evidence": "在画布按槽截取前验量，保留已安排给首尾帧和用户先放一边的图。 已占用首帧或首尾帧后新增的两张图同时进入标准数组和档案数组，提示词按数组顺序编号。"
     },
     {
       "path": "electron/runtime.ts",
@@ -554,6 +610,18 @@
       "entry_point": "lowerDeclaredHeadlessReferences",
       "disposition": "enforced",
       "evidence": "已有的无画布入口按用户声明的绑定顺序、角色及原始上限投影。旧的无声明模板分支不变。"
+    },
+    {
+      "path": "electron/catalog/customCallDispatch.ts",
+      "entry_point": "runCustomCallTask",
+      "disposition": "enforced",
+      "evidence": "预检和地址替换使用受控的角色分组副本，授权检查仍使用原请求。本机回环核对上传一次且首帧已替换。"
+    },
+    {
+      "path": "electron/catalog/customCallRunner.ts",
+      "entry_point": "runCustomCallScript",
+      "disposition": "enforced",
+      "evidence": "从核准分组生成 references 并从交给脚本的参数中移除内部字段。数组首帧、标量视频、扁平混合和自定义角色在真实回环逐项核对。"
     }
   ],
   "recurrence_of": null,
@@ -563,7 +631,8 @@
     "same_class_scan": [
       "检索 resolveCapabilityModeEvidence、defaultCustomCallTaskKind、derivePublishedExecution、resolveCustomCallExecution 核对发布与发送的不同判断。",
       "检索 sendRouteFor、applyHeadlessParamDefaults、imageEditGuardRefusal、useChannelCreateBodies、referenceSupportForModel 核对两端投影与原模板检查。",
-      "复核 resolveReferencePlacement、sentValueForSingleSlot、referencesViewFromParams、CUSTOM_CALL_TEMPLATES、tryModel。原收包断言没有把同类媒体放进两个不同槽，也没有同时检查脚本读取面和模板实际发送面。"
+      "复核 resolveReferencePlacement、sentValueForSingleSlot、referencesViewFromParams、CUSTOM_CALL_TEMPLATES、tryModel。原收包断言没有把同类媒体放进两个不同槽，也没有同时检查脚本读取面和模板实际发送面。",
+      "按首帧连线加两张上传、首尾帧占用加两张上传，以及数组、标量、带角色或扁平合并，核对标准参数、档案、提示词和脚本实际请求。同一角色名跨类别重用、未知角色和缺地址在授权前拒绝。同类多件保留原序。"
     ]
   },
   "prevention": {
@@ -585,20 +654,26 @@
       "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
       "electron/catalog/customCallContract.ts",
       "electron/capabilityCore/modelOnboarding/tryModel.ts",
-      "electron/shared/generationLowering/headlessReferences.ts"
+      "electron/shared/generationLowering/headlessReferences.ts",
+      "electron/catalog/customCallDispatch.ts",
+      "electron/catalog/customCallRunner.ts"
     ]
   },
   "regression_tests": [
     "electron/runtime.referenceSelection.test.ts",
     "electron/shared/modelPublication.test.ts",
     "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
-    "electron/runtime.referenceLoopback.test.ts"
+    "electron/runtime.referenceLoopback.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "electron/runtime.referenceRoles.test.ts"
   ],
   "class_regression_tests": [
     "electron/runtime.referenceSelection.test.ts",
     "electron/shared/modelPublication.test.ts",
     "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
-    "electron/runtime.referenceLoopback.test.ts"
+    "electron/runtime.referenceLoopback.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "electron/runtime.referenceRoles.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -619,6 +694,8 @@
   "migration": "读取已有目录中的方式和调用内容，不改保存格式、不重写用户数据，旧模板和旧脚本继续沿原规则使用。",
   "residual_risks": [
     "本机回环只验证原样模板和指定测试脚本的实际请求。不能保证任意第三方脚本会使用全部素材。",
-    "未接真实服务、未付费，也未在此任务中打开真实窗口。"
+    "未接真实服务、未付费，也未在此任务中打开真实窗口。",
+    "目录与助手的模型说明仍可能按声明列出原样模板无法接收的素材。实际发送仍在授权前拒绝。",
+    "未验证带角色参数的旧任务跨版本重放。助手试用沿用标量参数限制。"
   ]
 }

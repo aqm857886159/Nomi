@@ -123,7 +123,7 @@ describe("多参考落格和本机回环", () => {
     const run = (extras: Record<string, unknown>, grant = true) => runTask({ vendor: vendorKey, request: {
       kind: taskKind, prompt: "move", extras: { ...extras, modelKey, nodeId: target.id, grantId: grant ? mintSpendGrant({ nodeIds: [target.id] }) : "" },
     } });
-    const send = (uploads: Record<string, unknown>, inputs: Array<[string, "image" | "video", "reference" | "first_frame"]>) => {
+    const send = (uploads: Record<string, unknown>, inputs: Array<[string, "image" | "video", "reference" | "first_frame" | "last_frame"]>) => {
       const node = { ...target, meta: { ...target.meta, ...uploads } };
       const sources = inputs.map(([url, type], i): GenerationCanvasNode => ({
         ...target, id: "input" + i, kind: type, meta: {}, result: { id: "result" + i, type, url, createdAt: 0 },
@@ -156,6 +156,23 @@ describe("多参考落格和本机回环", () => {
     const { send } = setup([first, { ...images, min: 1, max: 1 }]);
     await send({ referenceImageUrls: [cast] }, [[frame, "image", "first_frame"]]);
     expect(requests.map((r) => r.body)).toEqual([{ first: frame, images: [cast], videos: [] }]);
+  });
+
+  it("双图实收 首帧连线与两张上传图同一次送达", async () => {
+    const scene = "https://assets.example.test/scene.png";
+    await setup([first, images]).send({ referenceImageUrls: [cast, scene] }, [[frame, "image", "first_frame"]]);
+    expect(requests).toEqual([{ method: "POST", path: "/manual", body: { first: frame, images: [cast, scene], videos: [] } }]);
+  });
+
+  it("双图实收 首尾帧连线与两张上传图同一次送达", async () => {
+    const end = "https://assets.example.test/end.png";
+    const scene = "https://assets.example.test/scene.png";
+    const last = { kind: "last_frame", min: 1, max: 1, label: "尾帧" };
+    const script = "await request({ method: 'POST', url: '/manual', body: { first: references.firstFrame, last: references.lastFrame, images: references.images } }); return 'data:video/mp4;base64,eA=='";
+    await setup([first, last, images], { script }).send({ referenceImageUrls: [cast, scene] }, [
+      [frame, "image", "first_frame"], [end, "image", "last_frame"],
+    ]);
+    expect(requests).toEqual([{ method: "POST", path: "/manual", body: { first: frame, last: end, images: [cast, scene] } }]);
   });
 
   it("补充反例 一张首帧不能兼作另一张必需图", async () => {

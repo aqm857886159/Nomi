@@ -59,5 +59,13 @@
 
 ## 特征测试清单（动结构前先锁住）
 
+逃逸账本 `FB-20261226-custom-mode-references` 按下方原计划补了矩阵，实际结账检查是 `electron/runtime.referenceSelection.test.ts`。测试从登记行读回声明，逐项核对合法组合的出站顺序与次数，并检查画布和直调超限时均未发出请求。
+
 - 已有 `electron/catalog/customCapabilityContractUpsert.test.ts:60`、`electron/catalog/customCallMode.test.ts:87`、`electron/runtime.customCall.test.ts:127,138` 分测保存、方式、缺图和旧模板，保留 `electron/runtime.referenceSelection.test.ts:165,174,221` 的 8/9 张与无参考位反例，型号看 `electron/parity/vendorScopedModelId.matrix.test.ts`。
 - 待补 `electron/runtime.customCall.test.ts`。隔离目录两次 upsert 后重读，走 `buildCatalogTaskRequest → runTask`，仅本地替身收包。空、A、AB、V、AV、ABCV 每项恰一次且数组逐项相同。ABCD、AVW 在画布添入和直接传参两处都报 `reference-limit-exceeded`，中英文上限分别为 3、1，零消费、零执行。改上限为 2 后三图须拒。全拦、全放、静默截断均不能过。此组为测试设计，未执行。
+
+### 独验暴露的两组补充反例
+
+- 首帧或首尾帧已经连线时，再上传两张图。旧标准数组会失去第一张上传图。修后两种输入在本机各收到一次完整请求，顺序与档案一致。另用 runner 断言检查标准数组和提示词编号。对应 electron/runtime.referenceLoopback.test.ts 和 src/workbench/generationCanvas/runner/catalogTaskActions.test.ts。
+- 数组首帧、标量视频、扁平混合和带角色的合并参数分别核对脚本看到的 references 和实际请求。对应 electron/runtime.referenceRoles.test.ts 的 6 项有效与 11 项拒绝，拒绝项均未进入调用授权或发送。在临时目录用回环服务核对，未接真实供应商。
+- 这些反例只覆盖发送和拒绝。读取模型说明时，原样模板的可接收角色仍可能被高估。没有验证真实外部助手传数组、实窗或断点重放。

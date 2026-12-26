@@ -17,7 +17,7 @@ import { assertLocalAssetTransportReady, resolveAssetIngestionWithFallback } fro
 import { decryptApiKeyRecord } from "./secrets";
 import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "../assets/localAssetFile";
 import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
-import { assertLayerSplitNotScriptRouted, taskTemplateParams } from "./taskParams";
+import { assertLayerSplitNotScriptRouted, scriptTransportExtras, taskTemplateParams } from "./taskParams";
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
@@ -91,8 +91,9 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
   const uploadCatalog = readCatalog();
   const automationSettings = readAutomationPolicySettings();
   const localizationOptions = assetLocalizationOptions(vendor, request.extras, automationSettings);
+  const transportExtras = scriptTransportExtras(request.extras);
   assertLocalAssetTransportReady(
-    request.extras,
+    transportExtras,
     (mediaKind) => resolveAssetIngestionWithFallback(
       vendor,
       uploadCatalog.vendors,
@@ -105,7 +106,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
   await spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：本地资产/上传策略预检通过后才消费
   traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
   const localized = await localizeForSend(
-    request.extras,
+    transportExtras,
     (mediaKind) =>
       resolveAssetIngestionWithFallback(
         vendor,
@@ -120,8 +121,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     putBinaryForAssetUpload,
   );
   await input.beforeSend?.();
-  const effectiveRequest =
-    localized.uploaded > 0 ? { ...request, extras: localized.value as TaskRequest["extras"] } : request;
+  const effectiveRequest = { ...request, extras: localized.uploaded > 0 ? localized.value as TaskRequest["extras"] : transportExtras };
   const type: "image" | "video" | "audio" | "model3d" =
     wantedKind === "video"
       ? "video"

@@ -201,6 +201,12 @@ export function applyHeadlessParamDefaults(
   const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
   const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
   const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
+  // 内部角色只由下方核量生成，直接调用和嵌套投影都不能提供或覆盖。
+  if (route.sends === "script" && (withDefaults?.$nomiReferenceRoles !== undefined ||
+    (isJsonRecord(encodedNested) && encodedNested.$nomiReferenceRoles !== undefined))) {
+    const subject = route.declared?.slots.map((slot) => slot.label).join(" / ") || taskKind;
+    throw new PreSendError("reference-unsendable", desktopT("modeInput.routeMissing", { mode: route.declared?.vendorTerm ?? taskKind, slot: subject }), { subject });
+  }
   // 手填方式由脚本直接读取 params。即使没有旧模板也要核对声明，不能让旧模板裁掉或改写脚本的输入。
   if (route.sends === "script" && route.declared) {
     if (!modeSelection || modeSelection.modeId !== route.declared.id) {
@@ -296,6 +302,13 @@ export function dispatchedCreateBody(route: SendRoute, createBody: unknown): unk
   return route.sends === "script" ? undefined : createBody;
 }
 
+// 角色随核量结果走，不能进入配方指纹、报价或项目溯源。只在脚本本地化时放入内部参数袋。
+const scriptRoles = Symbol("declaredScriptRoles");
+export function scriptTransportExtras(extras?: JsonRecord & { [scriptRoles]?: JsonRecord }): JsonRecord | undefined {
+  const roles = extras?.[scriptRoles];
+  return roles ? { ...extras, $nomiReferenceRoles: roles } : extras;
+}
+
 /** 手填脚本只核一次实际交给它的素材。标准字段、显式槽键、合并键是同一组素材的不同写法。 */
 function declaredScriptInputs(
   mode: CustomCapabilityModeV1,
@@ -310,6 +323,7 @@ function declaredScriptInputs(
   const byKind = new Map<ArchetypeReferenceSlotKind, string[]>();
   const record = (kind: ArchetypeReferenceSlotKind, raw: unknown) => {
     const urls = (Array.isArray(raw) ? raw : [raw]).flatMap((value) => typeof value === "string" && value.trim() ? [value.trim()] : []);
+    if (Array.isArray(raw) && urls.length !== raw.length) refuse(kind);
     if (!urls.length) return;
     if (!mode.slots.some((slot) => slot.kind === kind)) refuse(kind);
     const previous = byKind.get(kind);
@@ -317,6 +331,14 @@ function declaredScriptInputs(
     byKind.set(kind, urls);
   };
   const combined = combineForMode(mode);
+  // 先按声明认领整组，不能按槽过滤以后才核量。每项只有一个主人，同一角色可有多件。
+  const roles = new Map<string, ArchetypeReferenceSlotKind>();
+  if (combined && !combined.flat) {
+    for (const { role, kind } of combined.roleSlots) {
+      if (roles.has(role)) refuse(kind);
+      roles.set(role, kind);
+    }
+  }
   for (const source of sources) {
     const read = (kind: ArchetypeReferenceSlotKind, ...keys: string[]) => {
       for (const key of keys) if (key !== combined?.key) record(kind, source[key]);
@@ -327,19 +349,30 @@ function declaredScriptInputs(
     read("image_ref", "referenceImages", "referenceImageUrls", "reference_images", "reference_image_urls");
     read("video_ref", "referenceVideoUrls", "reference_video_urls");
     read("audio_ref", "referenceAudioUrls", "reference_audio_urls");
+    if (!combined) continue;
+    const entries = source[combined.key];
+    if (entries == null) continue;
+    const subject = combined.roleSlots[0]!.kind;
+    if (!Array.isArray(entries)) return refuse(subject);
+    if (combined.flat) {
+      if (combined.roleSlots.length === 1) record(subject, entries);
+      continue;
+    }
+    const group = new Map<ArchetypeReferenceSlotKind, string[]>();
+    for (const entry of entries) {
+      if (!isJsonRecord(entry) || typeof entry.role !== "string") return refuse(subject);
+      const kind = roles.get(entry.role);
+      if (!kind || typeof entry.url !== "string" || !entry.url.trim()) return refuse(kind ?? subject);
+      const urls = group.get(kind) ?? [];
+      urls.push(entry.url);
+      group.set(kind, urls);
+    }
+    for (const [kind, urls] of group) record(kind, urls);
   }
   const counts: ReferenceCounts = {};
   const lowered = lowerDeclaredHeadlessReferences(mode, ({ kind, target }) => {
-    for (const source of sources) {
-      if (target.select === "declared") record(kind, source[target.key]);
-      if (target.select === "combined") {
-        const entries = source[target.key];
-        if (combined?.flat) {
-          if (combined.roleSlots.length === 1) record(kind, entries);
-        } else if (Array.isArray(entries)) {
-          record(kind, entries.flatMap((entry) => isJsonRecord(entry) && entry.role === target.role ? [entry.url] : []));
-        }
-      }
+    if (target.select === "declared") {
+      for (const source of sources) record(kind, source[target.key]);
     }
     const urls = byKind.get(kind) ?? [];
     counts[kind] = urls.length;
@@ -348,27 +381,31 @@ function declaredScriptInputs(
   for (const problem of lowered.problems) {
     if (problem.code === "reference_over_capacity") assertReferenceCapacity(SLOT_ACCEPTS[problem.kind][0]!, problem.max, problem.count);
   }
-  // 扁平合并已经丢失角色。只有按原输入和同一份声明重新投影仍一致时，才知道每种各几件。
-  if (combined?.flat) {
+  // 带角色的每组已逐类核过顺序和地址，还须防整类缺失。扁平数组则要逐项重现。
+  if (combined) {
     const actual = lowered.snapshot()[combined.key];
     for (const source of sources) {
       const raw = source[combined.key];
-      if (referenceValueCount(raw) && JSON.stringify(raw) !== JSON.stringify(actual)) refuse(mode.slots[0]!.kind);
+      if (raw == null) continue;
+      const matches = combined.flat
+        ? JSON.stringify(raw) === JSON.stringify(actual ?? [])
+        : referenceValueCount(raw) === referenceValueCount(actual);
+      if (!matches) refuse(mode.slots[0]!.kind);
     }
   }
   for (const kind of byKind.keys()) if (templateSlots && !templateSlots.includes(kind)) refuse(kind);
-  const params = withLoweredReferences(values, lowered);
-  // references 与 params 都取核过的同一份。源视频不能借用参考视频的第一段。
+  // 与原参数一起做地址替换、序列化和回执重放。$ 不在声明键的字符集，脚本只看到 references。
   const images = byKind.get("image_ref");
-  if (images) {
-    params.referenceImages = images;
-    params.referenceImageUrls = images;
-  }
-  if (byKind.has("video_ref")) params.referenceVideoUrls = byKind.get("video_ref");
-  if (byKind.has("audio_ref")) params.referenceAudioUrls = byKind.get("audio_ref");
-  if (byKind.has("first_frame")) params.firstFrameUrl = byKind.get("first_frame")![0];
-  if (byKind.has("last_frame")) params.lastFrameUrl = byKind.get("last_frame")![0];
-  if (byKind.has("source_video")) params.source_video_url = byKind.get("source_video")![0];
+  const params = withLoweredReferences({
+    ...values,
+    ...(images ? { referenceImages: images, referenceImageUrls: images } : {}),
+    ...(byKind.has("video_ref") ? { referenceVideoUrls: byKind.get("video_ref") } : {}),
+    ...(byKind.has("audio_ref") ? { referenceAudioUrls: byKind.get("audio_ref") } : {}),
+    ...(byKind.has("first_frame") ? { firstFrameUrl: byKind.get("first_frame")![0] } : {}),
+    ...(byKind.has("last_frame") ? { lastFrameUrl: byKind.get("last_frame")![0] } : {}),
+    ...(byKind.has("source_video") ? { source_video_url: byKind.get("source_video")![0] } : {}),
+  }, lowered);
+  Object.defineProperty(params, scriptRoles, { value: Object.fromEntries(byKind) });
   return { params, counts };
 }
 
