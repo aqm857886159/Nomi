@@ -1,6 +1,6 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 57957,
+  "maxLoc": 58002,
   "increases": [
     {
       "id": "timeline-copy-paste-and-keys",
@@ -25,7 +25,7 @@
     {
       "id": "caption-look-presets",
       "capability": "五套字幕样子的参数和画法",
-      "lines": 18,
+      "lines": 79,
       "alternativesChecked": [
         {
           "name": "Konva · Label / Tag",
