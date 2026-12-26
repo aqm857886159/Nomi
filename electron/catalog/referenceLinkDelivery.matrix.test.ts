@@ -563,7 +563,7 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     await runCustomCallTask({
       vendor, model, apiKey: "sk-test", customConfig: {}, script: "return {}", taskKind: "image_edit",
       request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
-      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", grantId: "g", taskId: "t",
+      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", taskId: "t",
       spendGate: vi.fn(async () => undefined) as never, localizeTaskAsset: vi.fn(),
     } as unknown as Parameters<typeof runCustomCallTask>[0]);
     const params = JSON.stringify(customCall.runScript.mock.calls[0][0].params);
@@ -591,7 +591,7 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
         : entry === 'custom-script' ? runCustomCallTask({
           vendor, model, apiKey: 'sk-test', customConfig: {}, script: 'return {}', taskKind: 'image_edit',
           request: { kind: 'image_edit', prompt: 'keep the boat', extras: { modelKey: model.modelKey, referenceImages: [reference()], anonymousAssetHostingConsent: 'allow' } },
-          kind: 'image_edit', wantedKind: 'image', projectId: 'p', nodeId: 'n', grantId: 'g', taskId: 't',
+          kind: 'image_edit', wantedKind: 'image', projectId: 'p', nodeId: 'n', taskId: 't',
           spendGate: vi.fn(async () => undefined) as never, localizeTaskAsset: vi.fn(),
         } as unknown as Parameters<typeof runCustomCallTask>[0])
         : entry === 'semantic' ? resolveProductionReferenceUrls(input)

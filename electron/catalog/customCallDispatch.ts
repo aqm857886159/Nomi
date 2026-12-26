@@ -49,7 +49,6 @@ export type CustomCallDispatchInput = {
   wantedKind: BillingModelKind;
   projectId: string;
   nodeId: string;
-  grantId: string;
   taskId: string;
   /** 发出去之前的付费闸。由 runtime 注入，这里不自己选。 */
   spendGate: TaskAdmission["spendGate"];
@@ -75,7 +74,7 @@ export async function saveCustomCallMedia(input: Pick<CustomCallDispatchInput, "
 }
 
 export async function runCustomCallTask(input: CustomCallDispatchInput): Promise<TaskResult> {
-  const { vendor, model, apiKey, customConfig, script, taskKind, modeId, request, kind, wantedKind, projectId, nodeId, grantId, taskId, spendGate } = input;
+  const { vendor, model, apiKey, customConfig, script, taskKind, modeId, request, kind, wantedKind, projectId, nodeId, taskId, spendGate } = input;
   const resolvedMode = modeId === LAYER_SPLIT_MODE_ID
     ? { layerSplit: { maxLayers: 1 } }
     : modeId
@@ -103,7 +102,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     readNomiLocalAsset,
     localizationOptions,
   );
-  await spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：本地资产/上传策略预检通过后才消费
+  await spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 本地资产/上传策略预检通过后才过付费闸
   traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
   const localized = await localizeForSend(
     request.extras,

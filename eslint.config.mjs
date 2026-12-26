@@ -1506,7 +1506,7 @@ export default tseslint.config(
   {
     // `runTask` 凭什么能发（准入，必填）只在 runApprovedAdmission 里造；自己写一个放行的闸，字面量过不了类型，断言在这里红。
     files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
-    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/productionRun/runApprovedAdmission.ts', 'electron/tasks/taskSpend.ts'],
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/productionRun/runApprovedAdmission.ts'],
     plugins: { 'run-task-admission': boundaryPlugin('no-restricted-syntax') },
     rules: {
       'run-task-admission/no-restricted-syntax': ['error',

@@ -59,7 +59,7 @@ beforeEach(async () => {
   notifyModelOptionsRefresh()
   calls.execute.mockReset().mockImplementation(async (node, execution) => {
     expect(execution.projectTarget?.projectId).toBe('project-a')
-    // 批量卡点了确认 = 卡上每一镜在主进程开好的出价；每一镜交的时候带它自己那一份运行记录号（不铸令牌）。
+    // 批量卡点了确认 = 卡上每一镜在主进程开好的出价；每一镜交的时候带它自己那一份运行记录号。
     expect(execution.canvasRun?.runRecordId).toBe(consentedRecordFor(node.id))
     if (node.kind === 'video') {
       expect(resolveGenerationReferences(node, execution).firstFrameUrl).toBe('https://fixture.invalid/frame.jpg')

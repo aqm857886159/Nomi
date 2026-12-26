@@ -4,7 +4,7 @@
 // （进程内转发，形状照 Electron：主进程 rejection 包一层 "Error invoking remote method"）、目录（一条假的文本模型）、项目盘。
 //
 // 为什么要它（2026-10-21）：调用方矩阵（textTaskCallers.integration.test.ts）直接调执行器，绕过了 runtime 的准入。
-// 改写选区走 `nomi:tasks:run` 一次性门，撞上令牌付费闸（TOKEN_ADMISSION），而画布自「发动机收敛第一刀」起不再铸令牌——
+// 改写选区走 `nomi:tasks:run` 一次性门，撞上当时的付费闸，而画布自「发动机收敛第一刀」起不再给它授权——
 // 每次改写都 SpendNotAuthorizedError，矩阵全绿、整机演练才暴露。paidNodeLedger 早已定了「文本不进 Run、不要授权、
 // 走它自己的流式口」，改写只是没对齐。这里从按钮背后那个函数一路走到 HTTP，任何一层把文本送错门都会红。
 // 调用方矩阵的每一行都要在 entry 里写明它的真入口测试（就是这份）或缺口——见 textTaskCallerHarness 的 CALLERS。
@@ -163,7 +163,7 @@ describe("#1 文本节点续写：真 IPC", () => {
 });
 
 describe("#3 #4 #5 提示词优化 / 翻译 / AI 起草脚本：真 IPC", () => {
-  it("三者共用的 runWorkbenchTextTaskStream 逐段收到正文、拿到结果；不走付费令牌闸", async () => {
+  it("三者共用的 runWorkbenchTextTaskStream 逐段收到正文、拿到结果；不走一次性付费闸", async () => {
     script = () => reply.thinkThenText(1, 10, "a cat unrolls a note");
     const deltas: string[] = [];
     const result = await runWorkbenchTextTaskStream("fixture-text", { kind: "prompt_refine", prompt: "猫展开纸条", extras: { modelKey: "fixture-model" } },
@@ -175,7 +175,7 @@ describe("#3 #4 #5 提示词优化 / 翻译 / AI 起草脚本：真 IPC", () => 
 });
 
 describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
-  it("拿到改写结果、交编辑器一次性替换选区；走文本流式门，不走付费令牌闸", async () => {
+  it("拿到改写结果、交编辑器一次性替换选区；走文本流式门，不走一次性付费闸", async () => {
     script = () => reply.thinkThenText(2, 20, "他慢慢展开纸条。");
     const node = rewriteNode();
     const result = await runNode(node.id);

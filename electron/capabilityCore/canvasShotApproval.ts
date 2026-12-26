@@ -21,12 +21,6 @@ export function requestOfRun(run: ProductionRun | null): CanvasWireRequest | nul
   return vendor && request ? { vendor, request } : null;
 }
 
-const samePrice = (left: ShotPrice, right: ShotPrice): boolean =>
-  left.known ? right.known && left.amount === right.amount : !right.known;
-
-/** 占位填上之后重新报的价还是不是他点头时看到的那个。点头时就估不出的，产物落地后算得出了也不算变：请求别处一个字节都没动。 */
-export const priceStillApproved = (approved: ShotPrice, now: ShotPrice): boolean => !approved.known || samePrice(approved, now);
-
 const invalid = (nodeId: string, why: string): Error =>
   Object.assign(new Error(`canvas_consent_invalid: ${nodeId}: ${why}`), { code: "canvas_consent_invalid", reason: "invalid" });
 

@@ -33,7 +33,7 @@ function ensureIpc() {
 }
 
 /**
- * 真入口：这个矩阵从执行器 / IPC handler 往下测，**看不见入口之上的准入**——2026-10-21 改写选区每次都被令牌付费闸挡下，
+ * 真入口：这个矩阵从执行器 / IPC handler 往下测，**看不见入口之上的准入**——2026-10-21 改写选区每次都被付费闸挡下，
  * 矩阵全绿、整机演练才暴露。所以每一行还要写明：谁发起（渲染层 / 主进程）、从真入口经准入一路走到 HTTP 的测试是哪份；
  * 没有就写缺口（谁跟、到哪天）。渲染层发起的调用方不许只有缺口（登记的例外除外），见 textTaskCallers.integration.test.ts。
  */
@@ -51,9 +51,9 @@ export const CALLERS: readonly Caller[] = [
   { id: "#5 AI 起草脚本", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#6 视频拆解读图", door: "one-shot", kind: "image_to_prompt",
     extras: { temperature: 0.2, maxTokens: 1200, referenceImages: ["nomi-local://frame-1.png", "nomi-local://frame-2.png", "nomi-local://frame-3.png"] },
-    entry: { from: "main", gap: "主进程内发起，令牌由拆解开跑前的确认铸出（deconstructSpend）；整机演练补（2026-10-21 本机磁盘满，unverified）" } },
+    entry: { from: "main", test: "electron/video/deconstructSpend.test.ts" } },
   { id: "#7 浏览器提取提示词", door: "one-shot", kind: "image_to_prompt", extras: { temperature: 0.35, maxTokens: 1600, referenceImages: [DATA_PNG] },
-    // 2026-10-27 起整次提取在主进程（browser:prompt-extraction:run）：每次弹卡问人、铸令牌、再发；真入口测试从渲染层 runner 走到本机假上游。
+    // 2026-10-27 起整次提取在主进程（browser:prompt-extraction:run）：每次弹卡问人、在账上领这一单、再发；真入口测试从渲染层 runner 走到本机假上游。
     entry: { from: "renderer", test: "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts" } },
   { id: "#8 MCP 试跑文本模型", door: "one-shot", kind: "chat",
     entry: { from: "main", gap: "MCP 工具层（tryModel）经 capabilityCore 的 runTask 发起，准入随工具调度；本线未补真入口测试" } },

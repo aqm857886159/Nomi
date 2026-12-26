@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
-import { TOKEN_ADMISSION } from "../tasks/taskSpend";
+import { admitApprovedRequest, approvedRequestDigest } from "../productionRun/runApprovedAdmission";
+import type { TaskRequest } from "../taskTypes";
 
 const state = vi.hoisted(() => ({
   locale: "en" as "zh" | "en",
@@ -67,8 +68,8 @@ vi.mock("./extractVideoFrame", () => ({
     const filePath = path.join(projectsRoot, projectId, clean.startsWith("assets/") ? clean : path.join("assets", path.basename(clean)));
     return { filePath, cleanup: () => undefined };
   }),
-  extractVideoFrameToAsset: vi.fn(async ({ which }: { which: number }) => ({
-    url: `nomi-local://frame/${which}.jpg`,
+  extractVideoFrameToAsset: vi.fn(async ({ which, projectId }: { which: number; projectId: string }) => ({
+    url: `nomi-local://asset/${projectId}/assets/frame-${which}.jpg`,
   })),
 }));
 
@@ -77,30 +78,17 @@ vi.mock("../export/mediaProbe", async (importOriginal) => ({
   probeMediaMetadata: vi.fn(async () => ({ durationSeconds: 8, hasAudio: state.nextTrack.hasAudio })),
 }));
 
-vi.mock("../spendGrant", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../spendGrant")>();
-  return {
-    ...actual,
-    assertAndConsumeQuotedSpend: vi.fn(),
-  };
-});
-
 vi.mock("../audioTaskRunner", () => ({
   runAudioTask: vi.fn(async (input: unknown) => {
     state.audioTaskCalls.push(input);
     if (state.nextError) throw state.nextError;
-    return {
-      vendor: "local-speech",
-      taskId: "task-audio-1",
-      raw: state.nextRaw,
-    };
+    return { id: "task-audio-1", kind: "transcribe", status: "succeeded", assets: [], raw: state.nextRaw };
   }),
 }));
 
 vi.mock("../textTaskRunner", () => ({
   executeTextTask: vi.fn(async () => ({
-    vendor: "test-vision",
-    taskId: "task-vision-1",
+    id: "task-vision-1", kind: "image_to_prompt", status: "succeeded", assets: [],
     raw: {
       choices: [
         {
@@ -130,10 +118,17 @@ import {
   projectTranscriptSegments,
   readTranscript,
   resetTranscriptCacheForTests,
+  runTranscription,
   secondsToFrame,
-  transcribeProjectAsset,
   transcribeVideo,
 } from "./understanding";
+
+const LEG = { vendorKey: "local-speech", modelKey: "whisper-cpp-local" };
+/** 已经点过头的那一单：发这一份，照真的准入走一遍。 */
+const sendApproved = (projectId: string) => async (file: string) => {
+  const payload = { vendor: LEG.vendorKey, request: { kind: "transcribe", prompt: "", extras: { projectId, file, modelKey: LEG.modelKey } } as TaskRequest };
+  return { kind: "answered" as const, reply: await runTranscription(payload, admitApprovedRequest(approvedRequestDigest(payload))) };
+};
 
 let world: World | null = null;
 let deactivateWorld: (() => void) | null = null;
@@ -240,8 +235,8 @@ describe("understanding.ts · single transcription owner", () => {
       projectId: project.id,
       videoUrl: video.url,
       sourceAssetId: video.id,
-      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
-      admission: TOKEN_ADMISSION,
+      leg: LEG,
+      send: sendApproved(project.id),
       signal: controller.signal,
     });
 
@@ -265,8 +260,8 @@ describe("understanding.ts · single transcription owner", () => {
       projectId: project.id,
       videoUrl: video.url,
       sourceAssetId: video.id,
-      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
-      admission: TOKEN_ADMISSION,
+      leg: LEG,
+      send: sendApproved(project.id),
       signal: controller.signal,
     });
     expect(second.fromCache).toBe(true);
@@ -280,17 +275,20 @@ describe("understanding.ts · single transcription owner", () => {
     const video = writeVideoAsset(project.id, "talk.mp4", "initial-video-bytes-v1");
 
     const controller = new AbortController();
-    const first = await transcribeProjectAsset({
+    const transcribe = () => transcribeVideo({
       projectId: project.id,
+      videoUrl: video.url,
       sourceAssetId: video.id,
+      leg: LEG,
+      send: sendApproved(project.id),
       signal: controller.signal,
-      authorizeSpend: async () => ({ grantId: "grant-1", nodeId: "node-1" }),
     });
+    const first = await transcribe();
 
     expect(first.fromCache).toBe(false);
     expect(first.hasAudio).toBe(true);
     expect(first.asset.status).toBe("complete");
-    expect(first.cachedPath).toContain(`${path.sep}.nomi${path.sep}cache${path.sep}transcripts${path.sep}`);
+    expect(fs.readdirSync(path.join(projectDirById(project.id)!, ".nomi", "cache", "transcripts"))).not.toEqual([]);
 
     await setProjectFps(project.id, 60);
     const at60fps = readTranscript({ projectId: project.id, sourceAssetId: video.id });
@@ -311,12 +309,7 @@ describe("understanding.ts · single transcription owner", () => {
       language: "en",
       segments: [{ start: 0, end: 1.5, text: "Updated dialogue" }],
     };
-    const recomputed = await transcribeProjectAsset({
-      projectId: project.id,
-      sourceAssetId: video.id,
-      signal: controller.signal,
-      authorizeSpend: async () => ({ grantId: "grant-2", nodeId: "node-2" }),
-    });
+    const recomputed = await transcribe();
     expect(recomputed.fromCache).toBe(false);
     expect(recomputed.segments[0].text).toBe("Updated dialogue");
     expect(state.audioTaskCalls).toHaveLength(2);
@@ -331,16 +324,17 @@ describe("understanding.ts · single transcription owner", () => {
     fs.mkdirSync(cacheRoot, { recursive: true });
     fs.writeFileSync(path.join(cacheRoot, "transcripts"), "in the way");
 
-    const ask = () => transcribeProjectAsset({
+    const ask = () => transcribeVideo({
       projectId: project.id,
+      videoUrl: video.url,
       sourceAssetId: video.id,
+      leg: LEG,
+      send: sendApproved(project.id),
       signal: new AbortController().signal,
-      authorizeSpend: async () => ({ grantId: "grant-1", nodeId: "node-1" }),
     });
     const first = await ask();
     expect(first.asset.status).toBe("complete");
     expect(first.segments.length).toBeGreaterThan(0);
-    expect(first.cachedPath).toBeUndefined();
     // Asking again must not pay again.
     expect((await ask()).fromCache).toBe(true);
     expect(state.audioTaskCalls).toHaveLength(1);
@@ -356,8 +350,8 @@ describe("understanding.ts · single transcription owner", () => {
       projectId: project.id,
       videoUrl: video.url,
       sourceAssetId: video.id,
-      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
-      admission: TOKEN_ADMISSION,
+      leg: LEG,
+      send: sendApproved(project.id),
       signal: controller.signal,
     });
 
@@ -390,8 +384,8 @@ describe("understanding.ts · single transcription owner", () => {
       projectId: project.id,
       videoUrl: video.url,
       sourceAssetId: video.id,
-      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
-      admission: TOKEN_ADMISSION,
+      leg: LEG,
+      send: sendApproved(project.id),
       signal: controller.signal,
     });
 
@@ -440,6 +434,7 @@ describe("understanding.ts · single transcription owner", () => {
   it("shares the single transcription owner cleanly with deconstructVideo", async () => {
     const project = setupProjectWorld();
     const video = writeVideoAsset(project.id, "deconstruct.mp4", "deconstruct-video-bytes");
+    state.nextTrack = { ...state.nextTrack, url: `nomi-local://asset/${project.id}/assets/audio.mp3` };
     state.nextRaw = {
       language: "en",
       segments: [
@@ -457,7 +452,7 @@ describe("understanding.ts · single transcription owner", () => {
       },
       {
         signal: new AbortController().signal,
-        authorizeSpend: async () => "grant-deconstruct",
+        origin: { kind: "nomi-ui-click" },
       },
     );
 

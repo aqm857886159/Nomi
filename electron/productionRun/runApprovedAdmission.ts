@@ -1,4 +1,4 @@
-import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import { quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { readCatalog } from "../catalog/catalogStore";
 import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { assertProductionGenerationPayloadHash, productionGenerationPayloadHash } from "./productionGenerationAuthorization";
@@ -6,10 +6,10 @@ import { assertProductionGenerationPayloadHash, productionGenerationPayloadHash 
 // 一次任务凭什么能发（`runTask` 的第二个参数，必填）：
 // - 花钱的：它的 Run 批过的那一份请求。准入里写着那一份的指纹，`runTask` 进门先核，对不上一个字节都不出去；
 // - 不花钱的：只放行价目主人说「本机跑」的那种。
-// 准入只在这里造（令牌那一张在 `tasks/taskSpend`，视频拆解和转写搬进 Run 之后一起删）：别处自己写一个放行的闸，编译不过。
+// 准入只在这里造：别处自己写一个放行的闸，编译不过。
 
 /** 到了真要发的那一刻报给闸的这一笔：模型是执行时解出来的目录行（别名已解开）。 */
-export type TaskCharge = SpendQuoteInput & { grantId?: string; nodeId?: string; projectId?: string };
+export type TaskCharge = SpendQuoteInput & { nodeId?: string; projectId?: string };
 
 declare const admitted: unique symbol;
 export type TaskAdmission = { readonly [admitted]: true; readonly spendGate: (charge: TaskCharge) => Promise<void> };
@@ -33,9 +33,8 @@ export function admitApprovedRequest(requestDigest: string, expected: (charge: T
 }
 
 /** 渲染层直接发的那条路（本机 ComfyUI）：不花钱的才放行，要花钱的一律不从这里走。 */
-export const LOCAL_ONLY_ADMISSION = { spendGate: async ({ vendorKey, modelKey, request }) => {
-  const price = quoteFinalRequest({ vendorKey, request: { ...request, extras: { ...request.extras, modelKey } } }, readCatalog());
-  if (price?.kind !== "local") throw new Error("This task costs money and has no approved Run");
+export const LOCAL_ONLY_ADMISSION = { spendGate: async (charge) => {
+  if (quoteSpendLine(charge, readCatalog()).price?.kind !== "local") throw new Error("This task costs money and has no approved Run");
 } } as TaskAdmission;
 
 /** 手里这份是不是批过的那一份。 */

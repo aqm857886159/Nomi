@@ -37,7 +37,7 @@ vi.mock("../../src/workbench/generationCanvas/runner/relayFrameResolver", async 
 });
 
 import { buildWorld } from "../../tests/world";
-import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { approvedRequestProblem, awaitedFrameOf, fillApprovedRequest, matchApprovedRequest } from "../shared/canvas/approvedRequest";
 import { tiptapDocFromPlainText } from "../shared/canvas/textNodeBody";
@@ -45,7 +45,7 @@ import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArc
 import { aspectRatioControlKey, aspectRatioControlsOf, isAutoOptionValue } from "../shared/aspectRatioValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
-import { quoteSpendLine } from "../spendQuote";
+import { quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
@@ -138,7 +138,7 @@ async function requestNow(runRecordId: string) {
 }
 
 const onWire = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-const priceOf = (row: Row, request: Parameters<typeof quoteSpendLine>[0]["request"]) => quoteSpendLine({ vendorKey: VENDOR, modelKey: row.modelKey, request }).price;
+const priceOf = (row: Row, request: Parameters<typeof quoteSpendLine>[0]["request"]) => quoteSpendLine({ vendorKey: VENDOR, modelKey: row.modelKey, request }, readCatalog()).price;
 
 describe("点头封好的那一份，填上产物以后 = 真要发的那一份", () => {
   let session: ProjectSessionTestHarness;

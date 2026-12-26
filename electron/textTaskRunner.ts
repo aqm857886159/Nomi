@@ -65,7 +65,7 @@ export async function executeTextTask(input: {
   abortSignal?: AbortSignal;
 }): Promise<TaskResult> {
   const { extras } = input.request;
-  await input.admission.spendGate({ grantId: trim(extras?.grantId), nodeId: trim(extras?.nodeId), projectId: trim(extras?.projectId),
+  await input.admission.spendGate({ nodeId: trim(extras?.nodeId), projectId: trim(extras?.projectId),
     vendorKey: input.vendor.key, modelKey: input.model.modelKey, request: input.request });
   // image_to_prompt 走**多图**：视频拆解一次喂一镜的 3 帧（单帧会漏掉「出现又消失」的字幕/角标，
   // 实测同一镜 3 帧里下载弹窗只在第 3 帧）。单图调用方（浏览器「画面复刻」）传的 referenceImages 只有

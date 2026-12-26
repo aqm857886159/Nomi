@@ -420,15 +420,14 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/preload.ts',
     ])
     // 价格只有一个主人：按最终请求体报价的函数只在价目主人文件里定义；调它的只有 IPC（发送键 / Agent 卡 / 批量条经这一条）
-    // 和引擎 A 的令牌金额（A2.1）。数的是 import 与调用，注释里点名主人不算。
-    expect(users(/\bquoteFinalRequest\s*\(|import\s*\{[^}]*\bquoteFinalRequest\b[^}]*\}/)).toEqual([
+    // 和主进程发之前再核的那几处。数的是 import 与调用，注释里点名主人不算。
+    expect(users(/\bquote(?:FinalRequest|SpendLine)\s*\(|import\s*\{[^}]*\bquote(?:FinalRequest|SpendLine)\b[^}]*\}/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
-      // A3-PR1 过渡期两处并列，A3-PR2 再删除 electron/spendQuote.ts。
-      'electron/productionRun/appSpendDecision.ts',
       // 主进程自己拿到的那份请求再报一次：和点头时的价对不上就不发。
+      'electron/capabilityCore/appIntegration.ts',
+      'electron/productionRun/appSpendDecision.ts',
       'electron/productionRun/runApprovedAdmission.ts',
-      'electron/spendQuote.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([
       'src/workbench/generationCanvas/spend/useVendorBalance.ts',

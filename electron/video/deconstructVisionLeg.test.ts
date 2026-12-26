@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { detectShotCuts } from "./detectShotCuts";
 
 // 2026-10-11 走查 §1：拆解表拆不出画面 / 景别。读图腿由代码自动挑模型（免费限流的那家排第一），
@@ -9,7 +10,9 @@ import { detectShotCuts } from "./detectShotCuts";
 // 方案卡：docs/plan/2026-10-11-canvas-ux-8-issues.md §11。
 
 const runTask = vi.hoisted(() => vi.fn());
+const ask = vi.hoisted(() => vi.fn(async (_op: string, _card: { legs: Array<{ role: string; vendor: string; modelKey: string }> }) => ({ confirmed: true })));
 vi.mock("../runtime", () => ({ runTask }));
+vi.mock("../capabilityCore/rendererBridge", () => ({ requestRendererDecision: ask }));
 vi.mock("./detectShotCuts", () => ({
   detectShotCuts: vi.fn(async () => ({
     cuts: [{ seconds: 3, score: 0.9 }],
@@ -40,6 +43,7 @@ const catalog = {
     { vendorKey: "my-relay", modelKey: "my-gpt", kind: "text", enabled: true, published: true, updatedAt: "1" },
     { vendorKey: "apimart", modelKey: "deepseek-v4-pro", kind: "text", enabled: true, published: true, updatedAt: "1" },
   ] as Array<Record<string, unknown>>,
+  mappings: [],
   apiKeysByVendor: { agnes: { enabled: true }, gem: { enabled: true }, ds: { enabled: true }, "my-relay": { enabled: true }, apimart: { enabled: true } },
 };
 vi.mock("../catalog/catalogStore", () => ({ readCatalog: () => catalog, normalizeProviderKind: (v: string) => v, mutateCatalog: vi.fn() }));
@@ -49,18 +53,23 @@ vi.mock("../catalog/catalogModelAvailability", () => ({
   createCatalogAvailability: () => ({ of: () => ({ usable: true, reason: null }) }),
 }));
 
-const okReply = { raw: { choices: [{ message: { content: '{"shotSize":"特写","visual":"一只狗"}' } }] } };
+const okReply = { id: "task-1", kind: "image_to_prompt", status: "succeeded", assets: [], raw: { choices: [{ message: { content: '{"shotSize":"特写","visual":"一只狗"}' } }] } };
 
 async function run(payloadExtra: Record<string, unknown>) {
   const { deconstructVideo } = await import("./deconstructVideo");
-  type DeconstructSpendPlan = import("./deconstructVideo").DeconstructSpendPlan;
-  const authorizeSpend = vi.fn(async (_plan: DeconstructSpendPlan) => "grant-1" as string | null);
   const result = await deconstructVideo(
     { videoUrl: "nomi-local://asset/p/v.mp4", projectId: "p", framesPerShot: 1, ...payloadExtra } as never,
-    { authorizeSpend, signal: new AbortController().signal },
+    { origin: { kind: "remote" }, signal: new AbortController().signal },
   ).catch((error: unknown) => error as Error);
-  return { result, authorizeSpend };
+  return { result };
 }
+
+/** 报价卡上写的读图模型（不是他亲手点的那种，一次也问，所以每一例都有卡）。 */
+const visionOnCard = () => ask.mock.calls[0]?.[1].legs.map(({ role, vendor, modelKey }) => ({ role, vendorKey: vendor, modelKey }));
+const reads = (vendorKey: string, modelKey: string) => [{ role: "vision", vendorKey, modelKey }];
+
+// 每一例一本新账：上一例读到的不会被下一例接着用。
+beforeEach(() => { vi.stubEnv("NOMI_SETTINGS_DIR", makeTempDir("nomi-vision-leg-")); ask.mockClear(); });
 
 describe("拆解读图腿的模型身份", () => {
   beforeEach(() => {
@@ -69,13 +78,13 @@ describe("拆解读图腿的模型身份", () => {
   });
 
   it("默认（不给 vision）：沿用自动挑——目录序第一个能读图的（旧行为，不是回归）", async () => {
-    const { authorizeSpend } = await run({});
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "agnes", modelKey: "agnes-flash" });
+    await run({});
+    expect(visionOnCard()).toEqual(reads("agnes", "agnes-flash"));
   });
 
   it("显式 vision：报价卡与每一次真实调用都用它，不用自动挑的那个", async () => {
-    const { authorizeSpend } = await run({ vision: { vendorKey: "gem", modelKey: "gem-flash" } });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "gem", modelKey: "gem-flash" });
+    await run({ vision: { vendorKey: "gem", modelKey: "gem-flash" } });
+    expect(visionOnCard()).toEqual(reads("gem", "gem-flash"));
     expect(runTask).toHaveBeenCalled();
     for (const [call] of runTask.mock.calls) {
       expect(call.vendor).toBe("gem");
@@ -84,30 +93,30 @@ describe("拆解读图腿的模型身份", () => {
   });
 
   it("显式 vision 不可用（已停用 / 不存在）：整次拒绝，零报价、零付费调用，不悄悄换别家", async () => {
-    const { result, authorizeSpend } = await run({ vision: { vendorKey: "gem", modelKey: "no-such-model" } });
+    const { result } = await run({ vision: { vendorKey: "gem", modelKey: "no-such-model" } });
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).name).toBe("DeconstructError");
     expect((result as Error).message).toContain("no-such-model");
-    expect(authorizeSpend).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
     expect(runTask).not.toHaveBeenCalled();
   });
 
   it("软偏好 visionPreferred：它能读图就用它（复用用户在 Agent 面板选的脑）", async () => {
-    const { authorizeSpend } = await run({ visionPreferred: { vendorKey: "gem", modelKey: "gem-flash" } });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "gem", modelKey: "gem-flash" });
+    await run({ visionPreferred: { vendorKey: "gem", modelKey: "gem-flash" } });
+    expect(visionOnCard()).toEqual(reads("gem", "gem-flash"));
   });
 
   it("软偏好不能读图（纯文本脑）：回到自动挑，不报错也不用它", async () => {
-    const { authorizeSpend } = await run({ visionPreferred: { vendorKey: "ds", modelKey: "ds-chat" } });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "agnes", modelKey: "agnes-flash" });
+    await run({ visionPreferred: { vendorKey: "ds", modelKey: "ds-chat" } });
+    expect(visionOnCard()).toEqual(reads("agnes", "agnes-flash"));
   });
 
   it("显式 vision 优先于软偏好", async () => {
-    const { authorizeSpend } = await run({
+    await run({
       vision: { vendorKey: "agnes", modelKey: "agnes-flash" },
       visionPreferred: { vendorKey: "gem", modelKey: "gem-flash" },
     });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "agnes", modelKey: "agnes-flash" });
+    expect(visionOnCard()).toEqual(reads("agnes", "agnes-flash"));
   });
 });
 
@@ -123,40 +132,40 @@ describe("读图腿按声明核能力：只拒「不能」", () => {
     { label: "显式声明不能读图", vision: { vendorKey: "ds", modelKey: "ds-chat" } },
     { label: "内置纯文本种子（没声明）", vision: { vendorKey: "apimart", modelKey: "deepseek-v4-pro" } },
   ])("显式 vision 指向$label的模型：开拆前拒，零报价、零调用", async ({ vision }) => {
-    const { result, authorizeSpend } = await run({ vision });
+    const { result } = await run({ vision });
     expect(result).toBeInstanceOf(Error);
     expect((result as Error).name).toBe("DeconstructError");
     expect((result as Error).message).toContain(vision.modelKey);
     expect((result as Error).message).toContain("Model does not accept image input");
-    expect(authorizeSpend).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
     expect(runTask).not.toHaveBeenCalled();
   });
 
   it("显式 vision 指向没声明的自配模型（不知道）：照拆，报价与每次调用都用它", async () => {
-    const { authorizeSpend } = await run({ vision: { vendorKey: "my-relay", modelKey: "my-gpt" } });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "my-relay", modelKey: "my-gpt" });
+    await run({ vision: { vendorKey: "my-relay", modelKey: "my-gpt" } });
+    expect(visionOnCard()).toEqual(reads("my-relay", "my-gpt"));
     expect(runTask).toHaveBeenCalled();
     for (const [call] of runTask.mock.calls) expect(call.vendor).toBe("my-relay");
   });
 
   it("软偏好是没声明的自配模型（不知道）：采用它，不回到自动挑", async () => {
-    const { authorizeSpend } = await run({ visionPreferred: { vendorKey: "my-relay", modelKey: "my-gpt" } });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "my-relay", modelKey: "my-gpt" });
+    await run({ visionPreferred: { vendorKey: "my-relay", modelKey: "my-gpt" } });
+    expect(visionOnCard()).toEqual(reads("my-relay", "my-gpt"));
   });
 
   it("软偏好是内置纯文本种子（不能）：回到自动挑", async () => {
-    const { authorizeSpend } = await run({ visionPreferred: { vendorKey: "apimart", modelKey: "deepseek-v4-pro" } });
-    expect(authorizeSpend.mock.calls[0]?.[0].vision).toEqual({ vendorKey: "agnes", modelKey: "agnes-flash" });
+    await run({ visionPreferred: { vendorKey: "apimart", modelKey: "deepseek-v4-pro" } });
+    expect(visionOnCard()).toEqual(reads("agnes", "agnes-flash"));
   });
 
   it("自动挑：目录里只剩「不能」的文本模型 → 没有读图模型，零报价、零调用", async () => {
     const saved = catalog.models;
     catalog.models = saved.filter((model) => model.vendorKey === "ds" || model.vendorKey === "apimart");
     try {
-      const { result, authorizeSpend } = await run({});
+      const { result } = await run({});
       expect(result).toBeInstanceOf(Error);
       expect((result as Error).name).toBe("DeconstructError");
-      expect(authorizeSpend).not.toHaveBeenCalled();
+      expect(ask).not.toHaveBeenCalled();
       expect(runTask).not.toHaveBeenCalled();
     } finally {
       catalog.models = saved;
@@ -180,7 +189,7 @@ describe("拆解失败原话落进结果", () => {
   });
 
   it("模型回了非 JSON：也要说一句人话原因，不是空白", async () => {
-    runTask.mockResolvedValue({ raw: { choices: [{ message: { content: "我不想说话" } }] } });
+    runTask.mockResolvedValue({ ...okReply, raw: { choices: [{ message: { content: "我不想说话" } }] } });
     const { result } = await run({});
     const shots = (result as { shots: Array<{ visionFailed?: boolean; failureReason?: string }> }).shots;
     for (const shot of shots) {

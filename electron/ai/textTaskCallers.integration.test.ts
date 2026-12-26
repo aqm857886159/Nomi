@@ -26,7 +26,7 @@ vi.mock("../runtime", async () => (await import("../../tests/fixtures/textTasks/
 
 import { CALLERS, RENDERER_ENTRY_GAP_EXCEPTIONS, STREAM_CALLERS, rendererFailureKind, runCaller } from "../../tests/fixtures/textTasks/textTaskCallerHarness";
 
-// 本矩阵从执行器 / IPC handler 往下测，看不见入口之上的准入（2026-10-21 改写选区被令牌闸挡、矩阵全绿的教训）。
+// 本矩阵从执行器 / IPC handler 往下测，看不见入口之上的准入（2026-10-21 改写选区被付费闸挡、矩阵全绿的教训）。
 // 每个调用方必须写明真入口测试或缺口；渲染层发起的只能有真入口测试（登记的例外除外）。新增调用方不填 → 这里红。
 describe("真入口登记", () => {
   it.each(CALLERS)("$id：写明从真入口经准入走到 HTTP 的测试，或缺口", (caller) => {

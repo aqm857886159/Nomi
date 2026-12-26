@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import crypto from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
@@ -115,57 +114,31 @@ test('task IPC keeps submissions and canvas consent but exposes no renderer gran
   assert.doesNotMatch(read('src/workbench/api/taskApi.ts'), /\bmintSpendGrant\b/)
 })
 
-test('paid drivers require one quoted decision for the submitted request, with no reuse', async () => {
-  const deps = {
-    'node:crypto': crypto,
-    './shared/contracts/vendorPriceTotals': load('electron/shared/contracts/vendorPriceTotals.ts', {}),
-  }
-  const grants = load('electron/spendGrant.ts', deps)
-  const request = { kind: 'text_to_audio', prompt: 'test', extras: { modelKey: 'audio', nodeId: 'n', projectId: 'p' } }
-  const quotes = load('electron/spendQuote.ts', {
-    ...deps,
-    './catalog/catalogStore': { readCatalog: () => ({}) },
-    './ai/onboarding/vendorPriceRequest': { priceModelOf: () => ({ modelKey: 'audio' }) },
-    './ai/onboarding/vendorPricePreview': { quoteFinalRequest(input) {
-      assert.deepEqual(structuredClone(input), { vendorKey: 'vendor', request })
-      return { unit: 'usd', usd: 1 }
-    } },
-  })
+test('paid drivers send only what was confirmed, once, and never approve it themselves', async () => {
+  const request = { kind: 'text_to_audio', prompt: 'test', extras: { modelKey: 'audio', projectId: 'p' } }
   const decisions = [false, true]
-  const approval = load('electron/spendConfirmGrant.ts', {
-    './spendGrant': grants,
-    './spendQuote': quotes,
-    './capabilityCore/rendererBridge': { requestRendererDecision(op, card) {
-      assert.equal(op, 'spend.confirm')
-      assert.equal(card.callCount, 1)
-      assert.equal(card.nodeId, 'n')
-      assert.equal(card.projectId, 'p')
-      assert.equal(card.quote.totals.subtotals[0].usd, 1)
-      return { confirmed: decisions.shift() }
+  const claimed = []
+  const sent = []
+  const modules = {
+    'build/dist-electron/productionRun/appSpendDecision.js': { claimAppTask(operationId, order) {
+      claimed.push({ operationId, order: structuredClone(order) })
+      return { submit: async (runTask) => {
+        if (!decisions.shift()) throw new Error('Submission was not confirmed')
+        return runTask(order)
+      } }
     } },
-  })
-  // Playwright serializes these functions into different processes. No closures cross over.
+    'build/dist-electron/runtime.js': { runTask: async (order) => { sent.push(structuredClone(order)); return { id: 'task-1' } } },
+  }
+  // Playwright serializes this function into another process. No closures cross over.
   const app = { evaluate: (fn, input) => vm.runInNewContext('(' + fn + ')(electron, input)', {
     electron: { app: { getAppPath: () => 'build' } }, input: structuredClone(input),
-    process: { mainModule: { require(id) {
-      assert.equal(id, 'build/dist-electron/spendConfirmGrant.js')
-      return approval
-    } } },
+    process: { mainModule: { require: (id) => modules[id] } },
   }) }
-  const submissions = []
-  const win = { evaluate: (fn, input) => vm.runInNewContext('(' + fn + ')(input)', {
-    input: structuredClone(input), window: { nomiDesktop: { tasks: { run: (task) => submissions.push(task) } } },
-  }) }
-  await assert.rejects(runQuotedTask({ app, win }, 'vendor', request), /not confirmed/)
-  assert.equal(submissions.length, 0)
-  assert.equal(grants.__spendGrantCountForTests(), 0)
-  await runQuotedTask({ app, win }, 'vendor', request)
-  assert.equal(decisions.length, 0)
-  assert.equal(submissions.length, 1)
-  const { grantId } = submissions[0].request.extras
-  assert.deepEqual(submissions[0], { vendor: 'vendor', request: { ...request, extras: { ...request.extras, grantId } } })
-  const charge = { vendorKey: 'vendor', modelKey: 'audio', price: { unit: 'usd', usd: 1 } }
-  const consume = () => grants.assertAndConsumeQuotedSpend(grantId, 'n', charge, () => assert.fail('quote missing'))
-  await consume()
-  await assert.rejects(consume(), { name: 'SpendNotAuthorizedError' })
+  await assert.rejects(runQuotedTask({ app }, 'vendor', request), /not confirmed/)
+  assert.equal(sent.length, 0)
+  assert.deepEqual(await runQuotedTask({ app }, 'vendor', request), { id: 'task-1' })
+  const order = { vendor: 'vendor', model: 'audio', kind: 'text_to_audio', prompt: 'test', params: { projectId: 'p' } }
+  assert.deepEqual(claimed.map((entry) => entry.order), [order, order])
+  assert.notEqual(claimed[0].operationId, claimed[1].operationId)
+  assert.deepEqual(sent, [order])
 })

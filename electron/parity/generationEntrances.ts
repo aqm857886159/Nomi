@@ -11,7 +11,7 @@
  *   · `provider` ＝ `createGenerationProviderBootstrap()` 造出来的 provider；参数先过
  *                  `executionContract.ts:111 compileParameters` 的闭合白名单。
  *   · `canvas-run` ＝ 画布单节点 ↑ 收敛后的路（发动机收敛第一刀）：单镜 Run 的冻结合同 → 画布传输执行器
- *                  （`canvasTransportProvider`）→ 同一个 `runtime.runTask`，只是批准不再是令牌。
+ *                  （`canvasTransportProvider`）→ 同一个 `runtime.runTask`，批准认的是 Run 封好的那一份请求。
  */
 
 type ParityEngine = "runtime" | "provider" | "canvas-run";

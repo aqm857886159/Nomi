@@ -104,7 +104,7 @@ const cases = ONLY.length ? pool.filter((c) => ONLY.includes(c.id)) : pool;
 const results = [];
 
 // **两段式 + 一条用例一个短命实例**（2026-09-18 用户要求 + 本机现实）：
-//   ① 提交段：为每条用例单独起一个实例，铸令牌 → createTask → **立刻退出**（窗口只存活几秒）；
+//   ① 提交段：为每条用例单独起一个实例，在账上领一单 → createTask → **立刻退出**（窗口只存活几秒）；
 //   ② 取件段：所有任务提交完后，再起一个实例统一轮询取结果。
 // 两个理由：用户正在用这台机器，验收实例不许长时间占前台；而且这台机器当下磁盘 99% 满、
 // load ~10、29 个 Electron 进程，长跑的实例会在轮询中途被系统压力干掉——那不是产品缺陷，
@@ -133,7 +133,7 @@ async function submitCase(c) {
       return await withApp(`submit-${c.id}`, async (win, vendors, app) => {
         const cred = (vendors || []).find((x) => x.key === c.vendor || x.vendorKey === c.vendor);
         if (!(cred?.hasApiKey ?? cred?.enabledApiKey)) throw new Error(`${c.vendor} 没有可用 key`);
-        // 钱的闸照旧走：一条用例一颗令牌、maxAttempts 1，绝不铸大令牌让整批随便烧。
+        // 钱的闸照旧走：一条用例一单、一单只发一次，绝不让整批共用一次点头。
         const nodeId = `paid-0918-${c.id}`;
         // createTask 挂住时**取证再放弃**：截一张图 + 扒一段 DOM 文本。2026-09-18 这条挂住查了半天，
         // 光看日志分不清是「请求发不出去」还是「界面上弹了个框在等人点」——证据比猜快。

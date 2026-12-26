@@ -1,7 +1,6 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../../tests/world";
-import { TOKEN_ADMISSION } from "../../tasks/taskSpend";
 
 vi.mock("electron", () => ({
   app: {
@@ -38,28 +37,6 @@ vi.mock("../../video/extractVideoFrame", () => ({
 
 vi.mock("../../localSpeech/localSpeechProgressBus", () => ({
   registerLocalSpeechProgressSink: vi.fn(() => () => {}),
-}));
-
-vi.mock("../../spendGrant", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../spendGrant")>();
-  return {
-    ...actual,
-    assertAndConsumeQuotedSpend: vi.fn(),
-  };
-});
-
-vi.mock("../../audioTaskRunner", () => ({
-  runAudioTask: vi.fn(async () => ({
-    vendor: "local-speech",
-    taskId: "task-cap-1",
-    raw: {
-      language: "en",
-      segments: [
-        { start: 0, end: 2, text: "First hook sentence" },
-        { start: 2, end: 4, text: "Discount price offer" },
-      ],
-    },
-  })),
 }));
 
 import { writeAsset } from "../../assets/projectAssetStore";
@@ -168,8 +145,20 @@ describe("transcript.read capability & MCP/Lane projection", () => {
       projectId: project.id,
       videoUrl: video.data.url,
       sourceAssetId: video.id,
-      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
-      admission: TOKEN_ADMISSION,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local" },
+      send: async () => ({
+        kind: "answered",
+        reply: {
+          id: "task-cap-1", kind: "transcribe", status: "succeeded", assets: [],
+          raw: {
+            language: "en",
+            segments: [
+              { start: 0, end: 2, text: "First hook sentence" },
+              { start: 2, end: 4, text: "Discount price offer" },
+            ],
+          },
+        },
+      }),
       signal: new AbortController().signal,
     });
 

@@ -2,10 +2,10 @@ import { logWarn } from "../logging/logger";
 import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { fillApprovedRequest, type ApprovedRequest, type ApprovedRequestFill } from "../shared/canvas/approvedRequest";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import { priceStillApproved, type ShotPrice } from "../shared/contracts/shotPricingRule";
 import type { TaskRequest } from "../taskTypes";
 import type { CanvasShotDeps, CanvasShotDispatchInput, CanvasShotRequest, CanvasShotSubmitInput } from "./appIntegrationCanvasShot";
-import { modelKeyOf, priceStillApproved, requestOfRun, upstreamOutputs } from "./canvasShotApproval";
+import { modelKeyOf, requestOfRun, upstreamOutputs } from "./canvasShotApproval";
 import type { ConsentEnd } from "./canvasShotHandover";
 import type { CanvasTaskResult } from "./canvasTransportProvider";
 

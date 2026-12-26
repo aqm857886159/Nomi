@@ -669,7 +669,37 @@
         "path": "electron/productionRun/runApprovedAdmission.ts",
         "symbol": "stoppableAdmission"
       },
-      "reason": "2026-12-27：付费闸外层的「停」搬到准入主人那里（taskSpend 只剩令牌路，视频拆解和转写搬进 Run 之后整份删）；判停的时机一处没变。"
+      "reason": "2026-12-27：付费闸外层的「停」搬到准入主人那里；视频拆解和转写搬进 Run 之后，令牌路连同 taskSpend 整份删掉；判停的时机一处没变。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-09-quote-bound-spend.root-cause.json",
+      "path": "electron/spendGrant.ts",
+      "symbol": "assertAndConsumeQuotedSpend",
+      "anchor": {
+        "path": "electron/productionRun/runApprovedAdmission.ts",
+        "symbol": "admitApprovedRequest"
+      },
+      "reason": "2026-12-27：视频拆解和转写搬进记账那扇门以后，令牌没有使用者了，整份删掉。「每次付费都要有一份他看过的报价」没变：放行按批过那份请求的指纹造，只放行一次，对不上不发。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-12-run-task-grant-class.root-cause.json",
+      "path": "electron/spendConfirmGrant.ts",
+      "symbol": "confirmSpendAndMintGrant",
+      "anchor": {
+        "path": "electron/productionRun/appSpendDecision.ts",
+        "symbol": "askForAppSpend / askForAppBatch"
+      },
+      "reason": "2026-12-27：「问人」那一段仍只有一处实现，从铸令牌的文件搬到 appSpendDecision；点头以后记的是一单，不再铸令牌。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-12-run-task-grant-class.root-cause.json",
+      "path": "electron/video/deconstructSpend.ts",
+      "symbol": "authorizeDeconstructSpend",
+      "anchor": {
+        "path": "electron/video/deconstructSpend.ts",
+        "symbol": "openDeconstructBatch"
+      },
+      "reason": "2026-12-27：视频拆解还是整批只问一次，换成先开整批、每镜各记一单；没点头就开不出这一批，后面发不出去。"
     },
     {
       "contract": "docs/fixes/2026-09-12-storyboard-plan-defaults-passthrough.root-cause.json",

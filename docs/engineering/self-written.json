@@ -1863,10 +1863,6 @@
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
     {
-      "path": "electron/tasks/taskSpend.ts",
-      "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
-    },
-    {
       "path": "electron/tasks/unlocalizedTaskAsset.ts",
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
@@ -2304,7 +2300,7 @@
     },
     {
       "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
-      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、按这一次调用铸令牌——按次花钱的领域语义（问人与铸令牌走现成的 confirmSpendAndMintGrant，不自写）"
+      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、这一次调用自己一个 Run——按次花钱的领域语义（问人与发送走现成的 claimAppTask，不自写）"
     },
     {
       "path": "src/workbench/ai/lane/laneClient.ts",

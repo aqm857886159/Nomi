@@ -27,7 +27,11 @@ export type AppSpendSource = { kind: "browser"; subject: string; projectId?: str
   /** 主窗口里他亲手点的查参考、贴链接：那一下点击就是同意，不另弹卡。 */
   | { kind: "connector" }
   /** 试跑请求脚本里会计费的第几单。第一单就是那一下「测试运行」批的，之后每一单都要问。 */
-  | { kind: "script-trial"; nth: number };
+  | { kind: "script-trial"; nth: number }
+  /** 拆一条片子里的一单（读一镜，或转写）：同意的是开拆那一下摆出来的一整批（`BatchAgreement`），逐单对得上才发。 */
+  | { kind: "deconstruct"; line: string };
+/** 回答留在账上的几种：读说明和拆片子，断了重来要接着用，不再花一次钱。别的来源只留结局，不留他的内容。 */
+const keepsAnswer = (source: AppSpendSource | undefined) => !source || source.kind === "adapter-compile" || source.kind === "deconstruct";
 export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
   /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
   priorOutcomeUnknown?: boolean;
@@ -386,7 +390,8 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     repository.executeBatch(projectId, runId, run.revision, commands);
   }
 
-  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean) {
+  /** `agreement`：他对一整批点过一次头的那种（拆片子），这一单在不在那一批里由它认。 */
+  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean, agreement?: import("./appSpendDecision").BatchAgreement) {
     assertCurrent(claimed);
     const { runId } = claimed.pending;
     const order = structuredClone(claimed.frozen);
@@ -399,7 +404,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       const [{ askForAppSpend }, { approvedRequestDigest }] = await Promise.all([import("./appSpendDecision"), import("./runApprovedAdmission")]);
       // 问他之前记下指纹：他点头的就是这一份。
       requestDigest = approvedRequestDigest({ vendor, request });
-      const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation);
+      const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation, agreement);
       confirmed = agreed && (isActive?.() ?? true);
     } finally { decide(claimed, confirmed); }
     if (!confirmed) throw new SubmissionDeclinedError("Submission was not confirmed");
@@ -420,7 +425,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
         }
         result = observed.value;
         if (!result.id) throw new Error("Provider result has no durable task identity");
-        return { providerTaskId: result.id, ...(order.source && order.source.kind !== "adapter-compile" ? {} : { result }) };
+        return { providerTaskId: result.id, ...(keepsAnswer(order.source) ? { result } : {}) };
       },
     });
     try {

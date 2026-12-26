@@ -1,49 +1,257 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// 拆一条片子的钱：一镜一单、整批只问一次。从 deconstructVideo 走到真 HTTP（本机假供应商），账是真账；
+// 只把切镜、抽帧、取音轨换成现成文件。真账、真目录、真发送：批没批、发没发几次，看供应商收到了什么。
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reply, startTextUpstream, type UpstreamReply, type UpstreamRequest } from "../../tests/fixtures/textTasks/textUpstream";
+import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState";
+import { buildWorld, type World } from "../../tests/world";
+import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 
-// 拆解的钱的闸（用户 2026-10-18 拍板「短片不弹，长片才弹」）：一共不超过 30 次调用，点「拆解」那一下就是确认、不弹卡；
-// 超过才弹报价卡。两种情况令牌都照铸、上限都等于报价的行数——跳过的只是问人那一步。
+type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
+const stand = vi.hoisted(() => ({ shots: 3, audio: false, say: true, cards: [] as unknown[], whileAsking: null as null | (() => void), projectDir: "", png: Buffer.alloc(0) }));
+vi.mock("electron", async (original) => ({ ...await original<typeof import("electron")>(), ipcMain: { handle: () => undefined, on: () => undefined }, webContents: { getAllWebContents: () => [] } }));
+vi.mock("../capabilityCore/rendererBridge", async (original) => ({
+  ...await original<typeof import("../capabilityCore/rendererBridge")>(),
+  requestRendererDecision: async (_op: string, card: unknown) => { stand.cards.push(card); stand.whileAsking?.(); return { confirmed: stand.say }; },
+}));
+// 「强退重开」要换一份全新的内存；共用的网络替身留着旧那份出网账，这里跟着换，否则断线会被记成「没发出去」。
+vi.mock("../appFetch", () => ({ appFetch: async (input: string, init?: RequestInit) =>
+  (await import("../outboundDispatchEvidence")).handOffToNetwork(input, init, () => globalThis.fetch(input, init)) }));
+// 每镜 2 秒，第 n 镜在 (2n-1) 秒抽一帧（framesPerShot = 1）。
+vi.mock("../export/mediaProbe", async (original) => ({ ...await original<typeof import("../export/mediaProbe")>(), probeMediaMetadata: async () => ({ durationSeconds: stand.shots * 2, hasAudio: stand.audio }) }));
+vi.mock("./detectShotCuts", () => ({ detectShotCuts: async () => ({
+  cuts: Array.from({ length: stand.shots - 1 }, (_, nth) => ({ seconds: (nth + 1) * 2, score: 0.9 })),
+  coverage: { detectedCuts: stand.shots - 1, keptCuts: stand.shots - 1, appliedThreshold: 0.1, capped: false, coveredSeconds: (stand.shots - 1) * 2, durationSeconds: stand.shots * 2 },
+}) }));
+const file = (name: string, bytes: Buffer) => { fs.writeFileSync(path.join(stand.projectDir, "assets", name), bytes); return `nomi-local://asset/film/assets/${name}`; };
+vi.mock("./extractVideoFrame", () => ({
+  resolveVideoLocalPath: async () => ({ filePath: "/unused.mp4", cleanup: () => undefined }),
+  extractVideoFrameToAsset: async ({ which }: { which: number }) => ({ url: file(`frame-${Math.ceil(which / 2)}.png`, stand.png) }),
+}));
+vi.mock("./extractAudioTrack", () => ({ extractAudioTrack: async () => ({ url: file("track.mp3", Buffer.from("ID3-audio")), hasAudio: true, durationSeconds: stand.shots * 2 }) }));
 
-const renderer = vi.hoisted(() => ({ requestRendererDecision: vi.fn() }))
-vi.mock('../capabilityCore/rendererBridge', () => renderer)
-vi.mock('../projects/repository', () => ({ readProject: () => ({ name: '雨夜' }) }))
-const grants = vi.hoisted(() => ({ mintSpendGrant: vi.fn(() => 'grant-1') }))
-vi.mock('../spendGrant', () => grants)
+const VISION = { vendorKey: "reader", modelKey: "eyes-1" };
+const SPEECH = { vendorKey: "reader", modelKey: "ears-1" };
+const VIDEO = "nomi-local://asset/film/assets/film.mp4";
+const reading = (request: UpstreamRequest) => reply.text(JSON.stringify({ shotSize: "中景", visual: `第 ${shotOf(request)} 镜` }));
+const SPOKEN: UpstreamReply = reply.http(200, { text: "你好", language: "zh", segments: [{ start: 0, end: 1, text: "你好" }] });
 
-import { authorizeDeconstructSpend } from './deconstructSpend'
-import { DECONSTRUCT_ASK_ABOVE_CALLS } from '../shared/canvas/shotTable'
+let world: World;
+let leave: () => void;
+let vendor: Awaited<ReturnType<typeof startTextUpstream>>;
+let answer: (request: UpstreamRequest, nth: number) => UpstreamReply;
 
-const vision = { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }
-const plan = (shots: number, transcribe = false) => ({
-  projectId: 'p', nodeId: 'table-1', shotCount: shots, vision,
-  transcribe: transcribe ? { vendorKey: 'local-speech', modelKey: 'whisper-large-v3-turbo' } : null,
-  lines: [
-    ...Array.from({ length: shots }, () => ({ ...vision, request: { kind: 'image_to_prompt' as const, prompt: '', extras: {} } })),
-    ...(transcribe ? [{ vendorKey: 'local-speech', modelKey: 'whisper-large-v3-turbo', request: { kind: 'transcribe' as const, prompt: '', extras: { language: 'zh' } } }] : []),
-  ],
-})
+const isSpeech = (request: UpstreamRequest) => request.path.endsWith("/audio/transcriptions");
+/** 供应商收到的是第几镜：认提示词里那句「第 N 个镜头」。 */
+const shotOf = (request: UpstreamRequest) => isSpeech(request) ? 0 : Number(/第 (\d+) 个镜头/.exec(JSON.stringify(request.body))?.[1]);
+/** 每一镜（0 = 转写）各发了几次。 */
+const sent = () => vendor.requests.map(shotOf).sort((a, b) => a - b);
+const upTo = (shots: number, speech = false) => Array.from({ length: shots + (speech ? 1 : 0) }, (_, nth) => nth + (speech ? 0 : 1));
+const cards = () => stand.cards as Card[];
+const ledgerDir = () => path.join(world.settingsDir, "app-executions", ".nomi", "runs");
 
-beforeEach(() => {
-  renderer.requestRendererDecision.mockReset()
-  grants.mintSpendGrant.mockClear()
-})
+beforeEach(async () => {
+  answer = (request) => isSpeech(request) ? SPOKEN : reading(request);
+  vendor = await startTextUpstream("openai-compatible", (request, nth) => answer(request, nth));
+  world = buildWorld({ projects: [{ id: "film", name: "雨夜" }], builtinSeeds: false, catalog: {
+    vendors: [{ key: "reader", name: "Reader", enabled: true, authType: "none", providerKind: "openai-compatible", baseUrlHint: vendor.baseURL }],
+    models: [{ ...VISION, kind: "text", enabled: true, selectable: true }, { ...SPEECH, kind: "audio", enabled: true }],
+    mappings: [{ id: "ears", vendorKey: "reader", modelKey: "ears-1", taskKind: "transcribe", name: "转写", enabled: true, create: {
+      method: "POST", path: `${vendor.baseURL}/audio/transcriptions`, multipart: {
+        fields: { model: "{{model.modelKey}}", language: "{{request.params.language}}" }, fileField: "file", fileSource: "{{request.params.file}}", fileKind: "audio", filename: "audio",
+      }, response_mapping: { text: "text" },
+    } }],
+  } });
+  leave = world.activate();
+  Object.assign(stand, { shots: 3, audio: false, say: true, cards: [], whileAsking: null, projectDir: await filmDir(), png: FIXTURE_PNG });
+  fs.mkdirSync(path.join(stand.projectDir, "assets"), { recursive: true });
+  file("film.mp4", Buffer.from("film"));
+});
+afterEach(async () => { await vendor.close(); leave(); world.cleanup(); vi.resetModules(); });
 
-describe('拆解：短片不弹卡，长片才弹', () => {
-  it(`一共 ≤${DECONSTRUCT_ASK_ABOVE_CALLS} 次调用：不问人，直接铸一颗只覆盖这一批的令牌`, async () => {
-    await expect(authorizeDeconstructSpend(plan(DECONSTRUCT_ASK_ABOVE_CALLS - 1, true))).resolves.toBe('grant-1')
-    expect(renderer.requestRendererDecision).not.toHaveBeenCalled()
-    expect(grants.mintSpendGrant).toHaveBeenCalledWith(expect.objectContaining({ nodeIds: ['table-1'], maxAttemptsPerNode: DECONSTRUCT_ASK_ABOVE_CALLS }))
-  })
+// 每条用例后都换一份全新的内存（等于重开软件），所以产品模块都在用的那一刻现取。
+const filmDir = async () => (await import("../projects/repository")).projectDirById("film");
+/** 设置页改价的那个口。 */
+const priceSetter = async () => {
+  const { upsertRendererCatalogModel } = await import("../catalog/rendererCatalogMutation");
+  return (cost: number) => { upsertRendererCatalogModel({ ...VISION, kind: "text", pricing: { cost, enabled: true, specCosts: [] } }); };
+};
+type Options = Partial<import("./deconstructVideo").DeconstructVideoOptions>;
+async function deconstruct(options: Options = {}, payload: Partial<import("./deconstructVideo").DeconstructVideoPayload> = {}) {
+  const { deconstructVideo } = await import("./deconstructVideo");
+  return deconstructVideo({ videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION, ...payload },
+    { origin: { kind: "nomi-ui-click" }, signal: new AbortController().signal, ...options });
+}
+const batchOf = async (signal: AbortSignal) => (await (await import("./deconstructSpend")).openDeconstructBatch({
+  projectId: "film", nodeId: "table-1", videoUrl: VIDEO, vision: VISION, transcribe: null, again: false, origin: { kind: "nomi-ui-click" }, signal,
+  shots: [{ index: 1, prompt: "第 1 个镜头", frameSeconds: [1] }], count: { quoted: () => undefined, admitted: () => undefined },
+}))!;
 
-  it(`超过 ${DECONSTRUCT_ASK_ABOVE_CALLS} 次：弹报价卡，卡上写调用次数；点确认才铸令牌`, async () => {
-    renderer.requestRendererDecision.mockResolvedValue({ confirmed: true })
-    await expect(authorizeDeconstructSpend(plan(DECONSTRUCT_ASK_ABOVE_CALLS + 1))).resolves.toBe('grant-1')
-    expect(renderer.requestRendererDecision).toHaveBeenCalledWith('spend.confirm', expect.objectContaining({ intent: 'deconstruct', callCount: DECONSTRUCT_ASK_ABOVE_CALLS + 1 }))
-    expect(grants.mintSpendGrant).toHaveBeenCalledWith(expect.objectContaining({ maxAttemptsPerNode: DECONSTRUCT_ASK_ABOVE_CALLS + 1 }))
-  })
+describe("问几次", () => {
+  it.each<[string, number, boolean, "nomi-ui-click" | "remote", number]>([
+    ["29 镜 + 转写 = 30 次，他亲手点的", 29, true, "nomi-ui-click", 0],
+    ["30 镜 = 30 次，他亲手点的", 30, false, "nomi-ui-click", 0],
+    ["30 镜 + 转写 = 31 次", 30, true, "nomi-ui-click", 1],
+    ["外部助手起的，1 次也问", 1, false, "remote", 1],
+  ])("%s", async (_name, shots, audio, kind, asked) => {
+    Object.assign(stand, { shots, audio });
+    const table = await deconstruct({ origin: { kind } });
+    expect(table).toMatchObject({ failedShotIndexes: [] });
+    expect(cards()).toHaveLength(asked);
+    // 每镜恰好一次，转写恰好一次；账上一单一本。
+    expect(sent()).toEqual(upTo(shots, audio));
+    expect(fs.readdirSync(ledgerDir())).toHaveLength(shots + (audio ? 1 : 0));
+    if (!asked) return;
+    expect(cards()[0]).toMatchObject({ intent: "deconstruct", projectName: "雨夜", nodeId: "table-1", callCount: sent().length,
+      legs: [{ role: "vision", vendor: "reader", modelKey: "eyes-1" }, ...(audio ? [{ role: "transcribe", vendor: "reader", modelKey: "ears-1" }] : [])] });
+    expect(cards()[0].quote.lines).toHaveLength(sent().length);
+  });
 
-  it('长片在卡上点取消：不铸令牌、一次都不发', async () => {
-    renderer.requestRendererDecision.mockResolvedValue({ confirmed: false })
-    await expect(authorizeDeconstructSpend(plan(DECONSTRUCT_ASK_ABOVE_CALLS + 5))).resolves.toBeNull()
-    expect(grants.mintSpendGrant).not.toHaveBeenCalled()
-  })
-})
+  it("他说不：一个请求都没发", async () => {
+    Object.assign(stand, { shots: DECONSTRUCT_ASK_ABOVE_CALLS + 1, say: false });
+    await expect(deconstruct()).rejects.toThrow("没有确认");
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("发出去的就是报过价的那一份", () => {
+  it("卡还开着时价变了：一单都不发，整件停下说清为什么", async () => {
+    const price = await priceSetter();
+    price(2);
+    stand.whileAsking = () => { price(9); };
+    await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow("价格变了");
+    expect(sent()).toEqual([]);
+    // 按新价再点一次：照常三镜各一次。
+    stand.whileAsking = null;
+    await deconstruct({ origin: { kind: "remote" } });
+    expect(sent()).toEqual([1, 2, 3]);
+  });
+
+  it("递进来的帧不是这个项目刚抽的：不发", async () => {
+    const batch = await batchOf(new AbortController().signal);
+    expect(await batch.readShot(1, ["https://elsewhere.example/a.png"])).toMatchObject({ kind: "not-accepted" });
+    expect(batch.broken).toBeInstanceOf(Error);
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("断了重来，不重买", () => {
+  it("读到一半软件被强退：重开后只发没读到的那几镜，字幕也不再买", async () => {
+    Object.assign(stand, { shots: 6, audio: true });
+    answer = (request) => isSpeech(request) ? SPOKEN : shotOf(request) > 4 ? { type: "silent" } : reading(request);
+    void deconstruct().catch(() => undefined);
+    await vi.waitFor(() => expect(sent()).toEqual(upTo(6, true)), 20_000);
+    await vi.waitFor(() => expect(fs.existsSync(path.join(stand.projectDir, ".nomi", "cache", "transcripts"))).toBe(true));
+
+    vi.resetModules();
+    vendor.requests.length = 0;
+    answer = reading;
+    const table = await deconstruct({ origin: { kind: "remote" } });
+    expect(sent()).toEqual([5, 6]);
+    expect(cards().at(-1)).toMatchObject({ callCount: 2 });
+    expect(table.shots.map((shot) => shot.visual)).toEqual(upTo(6).map((nth) => `第 ${nth} 镜`));
+    expect(table.shots[0].dialogue).toBe("你好");
+
+    // 全读过了：没有要花钱的事，不来问，也不发。
+    const asked = cards().length;
+    await deconstruct({ origin: { kind: "remote" } });
+    expect(cards()).toHaveLength(asked);
+    expect(sent()).toEqual([5, 6]);
+  });
+
+  it("字幕没能存进项目：这次照样有对白，下次也不再转写", async () => {
+    Object.assign(stand, { shots: 1, audio: true });
+    fs.mkdirSync(path.join(stand.projectDir, ".nomi", "cache"), { recursive: true });
+    fs.writeFileSync(path.join(stand.projectDir, ".nomi", "cache", "transcripts"), "in the way");
+    expect((await deconstruct()).shots[0].dialogue).toBe("你好");
+    vi.resetModules();
+    expect((await deconstruct()).shots[0].dialogue).toBe("你好");
+    expect(sent()).toEqual([0, 1]);
+  });
+
+  it("模型答了但读不出来的那一镜：下次重发，也算进报价；读到的不重发", async () => {
+    answer = (request) => shotOf(request) === 2 ? reply.text("我看不清") : reading(request);
+    expect(await deconstruct()).toMatchObject({ failedShotIndexes: [2] });
+    answer = reading;
+    expect(await deconstruct({ origin: { kind: "remote" } })).toMatchObject({ failedShotIndexes: [] });
+    expect(cards()).toMatchObject([{ callCount: 1 }]);
+    expect(sent()).toEqual([1, 2, 2, 3]);
+  });
+
+  it("点名重拆一镜：读到过也重读那一镜，别的不动", async () => {
+    await deconstruct();
+    await deconstruct({}, { shotIndexes: [2] });
+    expect(sent()).toEqual([1, 2, 2, 3]);
+  });
+
+  it("片子换过内容：每镜都是新的一单", async () => {
+    await deconstruct();
+    file("film.mp4", Buffer.from("another film"));
+    await deconstruct();
+    expect(sent()).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+});
+
+describe("点停与连点", () => {
+  it("连点两下：每镜还是只发一次，两边都拿到结果", async () => {
+    const tables = await Promise.all([deconstruct(), deconstruct()]);
+    expect(tables).toMatchObject([{ failedShotIndexes: [] }, { failedShotIndexes: [] }]);
+    expect(sent()).toEqual([1, 2, 3]);
+  });
+
+  it("点停：没发的都不发，已经发出去的照记；再点只发剩下的", async () => {
+    stand.shots = 6;
+    const stop = new AbortController();
+    answer = (request) => ({ type: "stream", steps: [{ kind: "text", text: JSON.stringify({ visual: `第 ${shotOf(request)} 镜` }), afterMs: 200 }, { kind: "finish" }] });
+    const first = deconstruct({ signal: stop.signal });
+    await vi.waitFor(() => expect(sent()).toEqual(upTo(4)), 20_000);
+    stop.abort();
+    await expect(first).rejects.toMatchObject({ name: "DeconstructCancelledError" });
+    expect(sent()).toEqual(upTo(4));
+    await deconstruct();
+    expect(sent()).toEqual(upTo(6));
+  });
+
+  it("停下马上重来，搭上的那一单其实没发出去：自己发一次，不把「没发」当结果", async () => {
+    const stop = new AbortController();
+    const [stopped, again] = [await batchOf(stop.signal), await batchOf(new AbortController().signal)];
+    const frames = [file("frame-1.png", stand.png)];
+    const first = stopped.readShot(1, frames);
+    const second = again.readShot(1, frames);
+    stop.abort();
+    expect((await first).kind).toBe("not-accepted");
+    expect((await second).kind).toBe("answered");
+    expect(sent()).toEqual([1]);
+  });
+});
+
+describe("说给他听的", () => {
+  it("进度只有一行：读到第几镜；项目里不冒出一堆任务，项目文件一个字节不变", async () => {
+    stand.audio = true;
+    const projectFiles = () => fs.readdirSync(stand.projectDir).filter((name) => name.endsWith(".json")).map((name) => fs.readFileSync(path.join(stand.projectDir, name), "utf8"));
+    const before = projectFiles();
+    const said: string[] = [];
+    await deconstruct({ onPhase: (_phase, detail) => { if (detail) said.push(detail); } });
+    expect(said).toEqual([1, 2, 3].map((nth) => `读到第 ${nth} 镜，共 3 镜`));
+    expect(projectFiles()).toEqual(before);
+    expect(fs.existsSync(path.join(stand.projectDir, ".nomi", "runs"))).toBe(false);
+  });
+
+  it.each<[string, UpstreamReply, string]>([
+    ["发出去以后断了：说清可能已经扣过一次", { type: "reset" }, "可能已经扣过一次"],
+    ["供应商当场拒了：只有它的原话，不说可能扣过", reply.http(400, { error: { message: "image too small" } }), "image too small"],
+  ])("%s", async (_name, vendorReply, words) => {
+    stand.shots = 1;
+    answer = () => vendorReply;
+    const [shot] = (await deconstruct()).shots;
+    expect(shot.failureReason).toContain(words);
+    expect(shot.failureReason!.includes("可能已经扣过一次")).toBe(words === "可能已经扣过一次");
+  });
+
+  it("片子里没人说话：照转写那句原话说，不说成「没等到结果」", async () => {
+    Object.assign(stand, { shots: 1, audio: true });
+    answer = (request) => isSpeech(request) ? reply.http(200, { text: "", segments: [] }) : reading(request);
+    expect((await deconstruct()).failureReason).toBe("转写失败：供应商未返回文本");
+  });
+});

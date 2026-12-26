@@ -7,8 +7,8 @@
 //     （NEWAPI_AUDIO_TTS_OP）、没有声明映射时的缺省 /v1/audio/speech；以及同一判据下的「视频结果是文件流」。
 //   · 有项目：本机回环假服务按声明回真音频字节（WAV / MP3、二进制 / JSON hex / NDJSON base64），
 //     落盘走 generatedAssetStaging 的真校验（ffmpeg 解码），读回文件核类型。
-//   · 没项目：三个入口（tasks:run 令牌路、画布单镜 Run 路、Agent 的 try_model）都在发生成请求之前拒——
-//     零生成请求、令牌不扣、不弹付费卡、try_model 不开单；待复验凭据仅允许一次 GET 模型列表。
+//   · 没项目：三个入口（tasks:run 一次性路、画布单镜 Run 路、Agent 的 try_model）都在发生成请求之前拒——
+//     零生成请求、准入不用掉、不弹付费卡、try_model 不开单；待复验凭据仅允许一次 GET 模型列表。
 //   · 同一类的另两处入口（2026-11-09，计划表 A4d）：自定义调用脚本用 saveFile 存字节、进程类（即梦 CLI、
 //     Codex 本机生图、Antigravity）的本地文件。有项目 → 走同一道生成产物关口、期望类型 = 任务种类；
 //     没项目 → 和上面一样在付费前拒。进程声明从内置目录枚举；「请求数」把本机进程也算进去。
@@ -51,7 +51,7 @@ vi.mock("../projects/repository", async (importOriginal) => ({
 }));
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));
 vi.mock("../assets/assetEvents", async (importOriginal) => ({ ...await importOriginal<typeof import("../assets/assetEvents")>(), broadcastAssetLocalizationStarted: vi.fn(async () => {}), broadcastAssetsUpdated: vi.fn() }));
-/** 付费确认卡：被叫到就记一笔（= 用户会看到一张卡）。这里替用户按「确认」，于是钱会不会花只看令牌和请求数。 */
+/** 付费确认卡：被叫到就记一笔（= 用户会看到一张卡）。这里替用户按「确认」，于是钱会不会花只看准入和请求数。 */
 const cards: string[] = [];
 vi.mock("../capabilityCore/rendererBridge", async (importOriginal) => ({
   ...await importOriginal<typeof import("../capabilityCore/rendererBridge")>(),
@@ -479,7 +479,7 @@ describe.each([
     expectNoGeneration();
   });
 
-  it("Agent 的 try_model：回 needs_input，不开单、不铸令牌、不弹卡、不发请求", async () => {
+  it("Agent 的 try_model：回 needs_input，不开单、不弹卡、不发请求", async () => {
     responder = noProjectResponder(cell);
     const intents = path.join(settingsRoot, "app-executions");
     const filesBefore = fs.existsSync(intents) ? fs.readdirSync(intents, { recursive: true }).length : 0;

@@ -79,7 +79,6 @@
     "electron/textTaskRunner.test.ts",
     "electron/video/deconstructCancellation.test.ts",
     "electron/video/deconstructLegResolution.test.ts",
-    "electron/video/deconstructSpend.test.ts",
     "electron/video/deconstructVisionLeg.test.ts",
     "src/ui/browser/prompt/browserPromptExtractionRunner.test.ts",
     "src/ui/community/FeedbackReportCard.test.tsx",

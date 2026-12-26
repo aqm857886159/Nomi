@@ -1,20 +1,20 @@
 // runTask / runWorkbenchTaskByVendor 的全量入口，由 door-map 计数。
-// 每扇门都要有实际准入来源。Run 批准与旧令牌互斥，视频两条调用仍共用 deconstructSpend。
+// 每扇门都要说清凭什么能发：它的 Run 批过，或者本机跑不花钱。旧的花钱令牌已整套删掉，哪个文件再铸一颗当场红。
 // 「没说凭什么能发」由 runTask 必填的准入（electron/productionRun/runApprovedAdmission.ts）在编译期拦，IPC 直调另由 task-run-bridge 拦截。
 
 /**
  * @typedef {{ kind: string, path: string, symbol: string }} SpendTokenDoor door-map 数出来的一扇门。
  * @typedef {{
  *   door: string, role: string, why: string,
- *   test?: string, mintIn?: string, gap?: string, owner?: string,
+ *   test?: string, gap?: string, owner?: string,
  * }} SpendTokenDoorRow 登记表的一行；各角色要写哪些字段见 judgeSpendTokenDoors。
  */
 
 /** 能发出一次付费调用的门（door-map 的目标符号）。 */
 export const SPEND_TOKEN_DOOR_SYMBOLS = ['runTask', 'runWorkbenchTaskByVendor']
-/** 铸令牌的门：同一文件里有它的写门，才算「这一路自己铸了令牌」。 */
+/** 删掉的旧路：问一次、铸一颗能花好几次的令牌。同意绑的是请求本身，不是一颗能带着走的令牌。 */
 export const MINT_SYMBOLS = ['mintSpendGrant', 'confirmSpendAndMintGrant']
-export const SPEND_TOKEN_DOOR_ROLES = ['mints', 'run-approved', 'free-local', 'test-utility', 'known-gap']
+export const SPEND_TOKEN_DOOR_ROLES = ['run-approved', 'free-local', 'test-utility', 'known-gap']
 
 const TRY_MODEL = 'write|electron/capabilityCore/modelOnboarding/tryModel.ts|runTask'
 const CERTIFICATION = 'write|electron/integrationCertification/integrationSession.ts|runTask'
@@ -22,7 +22,7 @@ const BROWSER_EXTRACTION = 'write|electron/browser/prompt/browserPromptExtractio
 
 /**
  * 一扇门一行，身份 = door-map 的 `kind|path|symbol`（不带行号）。
- * 这是概念 spend.pending-identity 的例外账的结构化形状（到期日在该概念的 exception_deadlines）：新增一行要协调会话批准。
+ * 新增一行要协调会话批准。
  * @type {ReadonlyArray<SpendTokenDoorRow>}
  */
 export const SPEND_TOKEN_DOORS = [
@@ -32,12 +32,10 @@ export const SPEND_TOKEN_DOORS = [
     why: '本次尝试的 Run 批准后发一次。全自动只可代答非显式新单且上单结果确定的试跑。' },
   { door: CERTIFICATION, role: 'run-approved', test: 'electron/integrationCertification/runtimeComfyReconcile.test.ts',
     why: '认证沿用 ComfyUI 预留的 Run 号和价目主人的 local 判定，不按主机地址另问。' },
-  { door: 'write|electron/video/deconstructVideo.ts|runTask', role: 'mints', mintIn: 'electron/video/deconstructSpend.ts',
-    test: 'electron/video/deconstructSpend.test.ts',
-    why: '视频拆解：开跑前在 deconstructSpend.ts 问人、铸一颗覆盖整批的令牌，逐镜带着发（例外 ③）；整条链的整机演练仍是缺口（文本矩阵 #6）。' },
-  { door: 'write|electron/video/understanding.ts|runTask', role: 'mints', mintIn: 'electron/video/deconstructSpend.ts',
-    test: 'electron/video/deconstructSpend.test.ts',
-    why: '视频语音转写唯一主人（Slice 2B，复用 deconstructSpend.ts 问人与铸令牌）。' },
+  { door: 'write|electron/video/deconstructSpend.ts|runTask', role: 'run-approved', test: 'electron/video/deconstructSpend.test.ts',
+    why: '视频拆解逐镜读图：一镜一个 Run，整批只问一次，每单只认报过价的那一份。' },
+  { door: 'write|electron/video/understanding.ts|runTask', role: 'run-approved', test: 'electron/video/deconstructSpend.test.ts',
+    why: '视频语音转写：和拆解同一批点头，自己一个 Run。' },
 
   // ── 把真 runTask 递下去，最后落到上面某一行 ──
   { door: 'read|electron/browser/prompt/browserPromptExtractionRun.ts|runTask', role: 'run-approved',
@@ -52,7 +50,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'write|electron/integrationCertification/integrationSessionRuntimeInstall.ts|runTask', role: 'run-approved',
     why: '把批准准入与幂等键一起传给认证运行时。' },
 
-  // ── 不核令牌的：批准住在 Run 的门上 / 本地 ComfyUI 不花钱 ──
+  // ── 画布单镜 / 本地 ComfyUI 不花钱 ──
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
     why: '画布单镜 Run 的传输：批准住在单镜 Run 的门上（主进程手势收据），准入里带着批的那份请求的指纹。' },
   { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
@@ -69,7 +67,7 @@ export const SPEND_TOKEN_DOORS = [
 
   // ── 测试工具 ──
   { door: 'write|electron/parity/generationParityTestUtils.ts|runTask', role: 'test-utility', why: '对等矩阵的测试工具，自己造准入、不进产品路径。' },
-  { door: 'read|electron/capabilityCore/externalAgentGateTestUtils.ts|runTask', role: 'test-utility', why: '外部 Agent 过门测试的装配工具：照宿主把 runTask 递给工具调度，测试只走到门回确认，不铸令牌、不进产品路径。' },
+  { door: 'read|electron/capabilityCore/externalAgentGateTestUtils.ts|runTask', role: 'test-utility', why: '外部 Agent 过门测试的装配工具：照宿主把 runTask 递给工具调度，测试只走到门回确认，不进产品路径。' },
 ]
 
 /** @param {SpendTokenDoor} door */
@@ -77,26 +75,28 @@ export function spendTokenDoorIdentity(door) {
   return `${door.kind}|${door.path}|${door.symbol}`
 }
 
-const pathOf = (identity) => String(identity).split('|')[1] ?? ''
 const text = (value) => typeof value === 'string' && value.trim().length > 0
 
 /**
- * 纯判定：`doors` = door-map 数出来的 runTask / runWorkbenchTaskByVendor 门，`mintDoors` = 铸令牌符号的门，
- * `exists(path)` = 仓库里有没有这个文件。返回 findings（空数组 = 全部登记、全部配对）。
- * @param {{ doors: SpendTokenDoor[], mintDoors: SpendTokenDoor[], table?: ReadonlyArray<SpendTokenDoorRow>, exists?: (path: string) => boolean }} input
+ * 纯判定：`doors` = door-map 数出来的门（能发付费调用的，连同铸令牌的旧符号），`exists(path)` = 仓库里有没有这个文件。
+ * 返回 findings（空数组 = 全部登记、没有旧令牌）。
+ * @param {{ doors: SpendTokenDoor[], table?: ReadonlyArray<SpendTokenDoorRow>, exists?: (path: string) => boolean }} input
  * @returns {Array<{ kind: string, door: string, message: string }>}
  */
-export function judgeSpendTokenDoors({ doors, mintDoors, table = SPEND_TOKEN_DOORS, exists = () => true }) {
+export function judgeSpendTokenDoors({ doors, table = SPEND_TOKEN_DOORS, exists = () => true }) {
   const findings = []
-  const live = new Set(doors.map(spendTokenDoorIdentity))
-  const minting = new Set(mintDoors.filter((door) => door.kind === 'write' && MINT_SYMBOLS.includes(door.symbol)).map((door) => door.path))
+  const isMint = (door) => MINT_SYMBOLS.includes(door.symbol)
+  for (const door of doors.filter(isMint)) {
+    findings.push({ kind: 'revived-mint', door: spendTokenDoorIdentity(door), message: '花钱令牌已整套删掉：要花钱就让它的 Run 批这一份请求（claimAppTask / openAppBatch / 画布单镜）' })
+  }
+  const live = new Set(doors.filter((door) => !isMint(door)).map(spendTokenDoorIdentity))
   const rows = new Map()
   for (const row of table) {
     if (rows.has(row.door)) findings.push({ kind: 'invalid-row', door: row.door, message: '同一扇门登记了两行' })
     rows.set(row.door, row)
   }
   for (const identity of live) {
-    if (!rows.has(identity)) findings.push({ kind: 'unregistered', door: identity, message: '令牌路上多了一扇付费门，表里没说令牌从哪来' })
+    if (!rows.has(identity)) findings.push({ kind: 'unregistered', door: identity, message: '多了一扇付费门，表里没说凭什么能发' })
   }
   for (const row of table) {
     if (!live.has(row.door)) findings.push({ kind: 'stale', door: row.door, message: '表里登记的门在代码里已经没了（删掉这一行）' })
@@ -105,31 +105,12 @@ export function judgeSpendTokenDoors({ doors, mintDoors, table = SPEND_TOKEN_DOO
       continue
     }
     if (!text(row.why)) findings.push({ kind: 'invalid-row', door: row.door, message: '每一行都要写 why' })
-    if (row.role === 'mints') {
-      const mintIn = text(row.mintIn) ? row.mintIn : pathOf(row.door)
-      if (!minting.has(mintIn)) findings.push({ kind: 'mints-without-mint', door: row.door, message: `${mintIn} 里没有铸令牌的写门（${MINT_SYMBOLS.join(' / ')}）` })
-      if (!text(row.test) || !/\.test\.[cm]?[jt]sx?$/.test(row.test) || !exists(row.test)) {
-        findings.push({ kind: 'invalid-row', door: row.door, message: `mints 行必须点名一份存在的真入口测试：${row.test ?? '（没写）'}` })
-      }
-    }
-    if (row.role === 'run-approved' && minting.has(pathOf(row.door))) {
-      findings.push({ kind: 'dual-admission', door: row.door, message: 'Run 批准口不得再铸令牌' })
-    }
     if (row.role === 'run-approved' && row.test && !exists(row.test)) {
       findings.push({ kind: 'invalid-row', door: row.door, message: 'Run 准入测试不存在' })
     }
     if (row.role === 'known-gap' && (!text(row.gap) || !text(row.owner))) {
       findings.push({ kind: 'invalid-row', door: row.door, message: 'known-gap 行必须写缺什么（gap）、谁跟（owner）' })
     }
-  }
-  // Also catch a mint hidden behind a helper which never calls runTask itself.
-  const sources = new Set(['electron/spendConfirmGrant.ts'])
-  for (const row of table) {
-    if (row.role === 'mints') sources.add(row.mintIn ?? pathOf(row.door))
-    if (row.role === 'test-utility' || row.role === 'run-approved') sources.add(pathOf(row.door))
-  }
-  for (const path of minting) {
-    if (!sources.has(path)) findings.push({ kind: 'unregistered-mint', door: path, message: '未登记的铸令牌入口' })
   }
   return findings
 }

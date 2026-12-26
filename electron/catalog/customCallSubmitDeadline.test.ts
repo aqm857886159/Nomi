@@ -32,7 +32,7 @@ const vendor = { key: "relay", name: "relay", enabled: true, authType: "none", b
 const input = (wantedKind: "image" | "audio" | "text", kind: string): CustomCallDispatchInput => ({
   vendor: vendor as never, model: { modelKey: "m", vendorKey: "relay", kind: wantedKind } as never, apiKey: "", customConfig: {},
   script: "return await http.post('/generate', { prompt })", taskKind: kind as never, kind: kind as never, wantedKind,
-  request: { kind, prompt: "p", extras: {} } as never, projectId: "", nodeId: "", grantId: "g", taskId: `task-${wantedKind}`,
+  request: { kind, prompt: "p", extras: {} } as never, projectId: "", nodeId: "", taskId: `task-${wantedKind}`,
   spendGate: (async () => undefined) as never, localizeTaskAsset: (async () => { throw new Error("no project"); }) as never,
 });
 

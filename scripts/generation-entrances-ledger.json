@@ -106,7 +106,7 @@
       "reason": "ComfyUI 候选工作流自检，不产出用户作品。"
     },
     {
-      "site": "electron/video/deconstructVideo.ts::runTask",
+      "site": "electron/video/deconstructSpend.ts::runTask",
       "count": 1,
       "reason": "视频拆解（抽帧描述），不是生成入口。"
     },
