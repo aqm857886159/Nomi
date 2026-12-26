@@ -22,6 +22,7 @@ import { GenerationOperationNotFoundError } from '../productionRun/productionRun
 import type { DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
 import type { DraftSettingReceipt } from './generationAuthoredSettings';
 import { resolveShotParams } from '../shared/storyboard/storyboardShotScope';
+import { catalogRowFor } from './modelAdmissionSchema';
 import { documentReceipt, refuseIfStoryboardRejected, STORYBOARD_RENDERER_TIMEOUT_MS, type RequestRenderer, type ResolveUrl } from './generationDocumentPlanPatch';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument, refuseGeneration } from './transportFailure';
@@ -123,7 +124,8 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
   const candidate = (subject: PlanAnchor | PlanShot) => {
     const { modelKey: modelId, modelVendor: providerId, modeId } = subject;
     const variant = { modelId, variantId: undefined };
-    const archetype = resolveModelArchetype({ modelKey: modelId, vendorKey: providerId }, { variant });
+    const row = providerId && modelId ? catalogRowFor(providerId, modelId) : undefined;
+    const archetype = resolveModelArchetype({ modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta }, { variant });
     const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
     return {
       modelId, providerId, modeId, variantId,

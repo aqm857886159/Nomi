@@ -841,7 +841,7 @@ export const zhGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
+    resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。', unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
     agentNotice: '经 AI 助手驱动 · 需你确认生成',
     agentNoticePlan: '经 AI 助手驱动 · 需你确认生成',
     cancel: '取消',
@@ -2962,7 +2962,7 @@ export const enGenerationCommon = {
     },
   },
   spend: {
-    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'The last request got no result and may have been charged.\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
+    resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'The last request got no result and may have been charged.\nSending it again may charge you again.', unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
     agentNotice: 'Started by an AI assistant · Your approval is required before generating',
     agentNoticePlan: 'Started by an AI assistant · Your approval is required before generating',
     cancel: 'Cancel',
