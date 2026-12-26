@@ -6,6 +6,7 @@
 export const DEFAULT_DRAG_RADIUS_PX = 90
 export const MIN_DRAG_RADIUS_PX = 24
 export const SELECTION_OVERLAY_SELECTOR = '.react-flow__nodesselection-rect'
+export const LOW_ZOOM_TOLERANCE = 0.015
 
 const COARSE_RATIOS = Object.freeze([0.5, 0.3, 0.7, 0.15, 0.85])
 const NODE_RATIOS = Object.freeze([
@@ -248,10 +249,297 @@ export function pickSelectionOverlayGrabPoint({
 }
 
 /**
- * Main-thread paint/composite/non-JS remainder derived from CDP Performance.getMetrics delta:
- * `max(0, TaskDuration - ScriptDuration - RecalcStyleDuration - LayoutDuration)`.
+ * Build ordered grab candidates for single-node drag (`drag-nodes-1`).
+ * When `requiredNodeId` is set (e.g. `I200STAR60` central hub), ONLY candidates on that
+ * exact node are produced — never silently fall back to an ordinary node.
  */
-export function derivePaintMs(cdpDelta) {
+export function buildTargetNodeCandidates(
+  nodes,
+  calmFree,
+  { requiredNodeId = null, maxRadius = DEFAULT_DRAG_RADIUS_PX, minRadius = MIN_DRAG_RADIUS_PX } = {},
+) {
+  const list = Array.isArray(nodes) ? nodes : []
+  const targetNodes = requiredNodeId
+    ? list.filter((node) => node && node.id === requiredNodeId)
+    : list
+  if (requiredNodeId && !targetNodes.length) {
+    return { candidates: [], missingRequired: true }
+  }
+  const full = []
+  const adaptive = []
+  const seen = new Set()
+  const ratios = requiredNodeId ? NODE_RATIOS : [[0.5, 0.5]]
+  for (const node of targetNodes) {
+    if (!node || !(node.width > 0 && node.height > 0)) continue
+    for (const [rx, ry] of ratios) {
+      const x = Math.round(node.left + node.width * rx)
+      const y = Math.round(node.top + node.height * ry)
+      const key = `${node.id}:${x},${y}`
+      if (seen.has(key)) continue
+      const radius = computeSafeDragRadius({ x, y }, calmFree, maxRadius)
+      if (radius < minRadius) continue
+      seen.add(key)
+      const candidate = { id: node.id || '', x, y, radius }
+      if (radius >= maxRadius) full.push(candidate)
+      else adaptive.push(candidate)
+    }
+  }
+  adaptive.sort((a, b) => b.radius - a.radius)
+  return { candidates: [...full, ...adaptive], missingRequired: false }
+}
+
+/**
+ * Pure decision function for single-node / star-hub grab targeting.
+ * `hitTest(x, y, candidate)` returns `{ nodeId }` when a `.react-flow__node` is hit
+ * or `{ blocker }` describing what occluded that coordinate.
+ * Fails closed whenever `requiredNodeId` is missing, outside `calmFree`, or occluded.
+ */
+export function pickTargetNodeGrabPoint({
+  nodes = [],
+  calmFree,
+  requiredNodeId = null,
+  hitTest,
+  maxRadius = DEFAULT_DRAG_RADIUS_PX,
+  minRadius = MIN_DRAG_RADIUS_PX,
+}) {
+  const { candidates, missingRequired } = buildTargetNodeCandidates(nodes, calmFree, {
+    requiredNodeId,
+    maxRadius,
+    minRadius,
+  })
+  if (requiredNodeId && missingRequired) {
+    return { blocked: true, via: `missing-required-node:${requiredNodeId}` }
+  }
+  if (requiredNodeId && !candidates.length) {
+    return { blocked: true, via: `required-node-outside-safe-area:${requiredNodeId}` }
+  }
+  let firstBlocker = null
+  for (const candidate of candidates) {
+    const hit = hitTest(candidate.x, candidate.y, candidate)
+    const hitNodeId = typeof hit === 'string' ? hit : hit?.nodeId
+    if (hitNodeId && (!requiredNodeId || hitNodeId === requiredNodeId) && (!candidate.id || hitNodeId === candidate.id)) {
+      return { x: candidate.x, y: candidate.y, radius: candidate.radius, nodeId: hitNodeId }
+    }
+    if (!firstBlocker) {
+      if (hitNodeId && requiredNodeId && hitNodeId !== requiredNodeId) firstBlocker = `other-node:${hitNodeId}`
+      else if (hit && typeof hit === 'object' && hit.blocker) firstBlocker = String(hit.blocker)
+    }
+  }
+  if (requiredNodeId) {
+    return {
+      blocked: true,
+      via: `blocked-required-node:${requiredNodeId}:${firstBlocker || 'occluded'}`,
+    }
+  }
+  return null
+}
+
+/**
+ * Enforce that `--low-zoom` actually settled within tight tolerance of its target zoom
+ * before any benchmark sampling begins.
+ */
+export function validateLowZoomReached({ targetZoom, actualZoom, tolerance = LOW_ZOOM_TOLERANCE }) {
+  if (!Number.isFinite(targetZoom) || targetZoom <= 0) {
+    return { ok: false, reason: `无效的目标低缩放：${targetZoom}` }
+  }
+  if (!Number.isFinite(actualZoom) || actualZoom <= 0) {
+    return { ok: false, reason: `无法读取当前视口缩放（期望 --low-zoom ${targetZoom} ± ${tolerance}）` }
+  }
+  if (Math.abs(actualZoom - targetZoom) > tolerance) {
+    return {
+      ok: false,
+      reason: `低缩放前提未满足：实际 zoom=${actualZoom}，未落入目标 ${targetZoom} ± ${tolerance}`,
+    }
+  }
+  return { ok: true, zoom: actualZoom }
+}
+
+/**
+ * Verify canvas selection preconditions from authoritative canvas store state
+ * (`window.__nomiCanvasStore.getState()`), never letting a 2-node selection pass a 200-node
+ * select-all or full-group scenario.
+ */
+export function validateSelectionPrecondition({
+  scenario,
+  want,
+  nodeTotal,
+  canvasState,
+  exact = false,
+  minSelected = null,
+}) {
+  if (!canvasState?.hasStore) {
+    return { ok: false, reason: `${scenario}：画布 store 桥（__nomiCanvasStore）不可用，无法核验选区前提` }
+  }
+  if (Number.isFinite(nodeTotal) && Number.isFinite(canvasState.totalNodes) && canvasState.totalNodes !== nodeTotal) {
+    return {
+      ok: false,
+      reason: `${scenario}：画布节点总数不匹配（状态 ${canvasState.totalNodes}，夹具期望 ${nodeTotal}）`,
+    }
+  }
+  const selectedCount = Number.isFinite(canvasState.selectedCount) ? canvasState.selectedCount : 0
+  if (exact) {
+    const required = Number.isFinite(want) ? want : nodeTotal
+    if (selectedCount !== required) {
+      return {
+        ok: false,
+        reason: `${scenario}：全选前提未满足（画布状态选中 ${selectedCount}/${required} 张卡）`,
+      }
+    }
+    return { ok: true, selectedCount }
+  }
+  const floor = Number.isFinite(minSelected)
+    ? minSelected
+    : Math.min(
+      Number.isFinite(nodeTotal) ? nodeTotal : want,
+      Math.max(2, Number.isFinite(want) ? Math.ceil(want * 0.5) : 2),
+    )
+  if (selectedCount < floor) {
+    return {
+      ok: false,
+      reason: `${scenario}：选区前提未满足（画布状态仅选中 ${selectedCount} 张卡，要求至少 ${floor} 张）`,
+    }
+  }
+  return { ok: true, selectedCount }
+}
+
+/**
+ * Verify from canvas store state that Cmd/Ctrl+G created a group containing the required
+ * member count (exact `nodeTotal` for full-canvas group scenarios like `drag-group-frame-200`)
+ * and that its group box is rendered in the DOM.
+ */
+export function validateGroupFramePrecondition({
+  scenario = 'drag-group-frame',
+  want,
+  nodeTotal,
+  expectedMembers = null,
+  beforeGroupIds = [],
+  canvasState,
+}) {
+  if (!canvasState?.hasStore) {
+    return { ok: false, reason: `${scenario}：画布 store 桥（__nomiCanvasStore）不可用，无法核验建组前提` }
+  }
+  const previous = beforeGroupIds instanceof Set ? beforeGroupIds : new Set(beforeGroupIds || [])
+  const groups = Array.isArray(canvasState.groups) ? canvasState.groups : []
+  const created = groups.filter((group) => group && group.id && !previous.has(group.id))
+  if (!created.length) {
+    return { ok: false, reason: `${scenario}：画布状态未新增任何组（按 Cmd/Ctrl+G 后无新建组）` }
+  }
+  const exactFull = Number.isFinite(want) && Number.isFinite(nodeTotal) && want >= nodeTotal
+  const requiredMembers = exactFull
+    ? nodeTotal
+    : Math.max(2, Number.isFinite(expectedMembers) ? expectedMembers : Math.ceil((want || 2) * 0.5))
+  const domIds = new Set(Array.isArray(canvasState.domGroupIds) ? canvasState.domGroupIds : [])
+  const matched = created.find((group) => (
+    exactFull ? group.memberCount === requiredMembers : group.memberCount >= requiredMembers
+  ))
+  if (!matched) {
+    const counts = created.map((group) => `${group.id}:${group.memberCount}`).join(', ')
+    return {
+      ok: false,
+      reason: `${scenario}：组内成员数前提未满足（新建组 ${counts}，要求${exactFull ? '精确' : '至少'} ${requiredMembers} 张卡）`,
+    }
+  }
+  if (!domIds.has(matched.id)) {
+    return { ok: false, reason: `${scenario}：画布状态已建组 ${matched.id}（${matched.memberCount} 张卡），但 DOM 未渲染对应组框` }
+  }
+  return { ok: true, groupId: matched.id, memberCount: matched.memberCount }
+}
+
+/**
+ * Reject incomplete round sets across ALL scenarios so failed/skipped rounds never
+ * silently produce valid benchmark stats from a partial subset.
+ */
+export function validateRoundCompleteness({
+  scale,
+  scenario,
+  requestedRuns,
+  completedRuns,
+  roundFailures = [],
+  launchError = null,
+}) {
+  if (!Number.isInteger(requestedRuns) || requestedRuns < 1) {
+    return { ok: false, reason: `${scale} ${scenario}：无效的采样轮数 ${requestedRuns}` }
+  }
+  if (launchError) {
+    return { ok: false, reason: `${scale} ${scenario}：采样中断（已完成 ${completedRuns}/${requestedRuns} 轮）：${launchError}` }
+  }
+  if (completedRuns !== requestedRuns) {
+    const detail = roundFailures.length
+      ? `（${roundFailures.map((entry) => `run${entry.runIndex}:${entry.reason}`).join('；')}）`
+      : ''
+    return {
+      ok: false,
+      reason: `${scale} ${scenario} 只完成 ${completedRuns}/${requestedRuns} 轮，拒绝用不完整样本判预算${detail}`,
+    }
+  }
+  return { ok: true }
+}
+
+/**
+ * Normalize the zoom/scenario variant of a scale benchmark row so regular `I200` and
+ * `--low-zoom` / `--gesture-zoom` runs never collide during result summarization.
+ */
+export function scaleResultVariant(row, payload = null) {
+  const lowZoom = Number.isFinite(row?.lowZoom)
+    ? row.lowZoom
+    : (Number.isFinite(payload?.lowZoom) ? payload.lowZoom : null)
+  if (lowZoom !== null) return `low-zoom:${lowZoom}`
+  const gestureZoom = Number.isFinite(row?.gestureZoom)
+    ? row.gestureZoom
+    : (Number.isFinite(payload?.gestureZoom) ? payload.gestureZoom : null)
+  if (gestureZoom !== null) return `gesture-zoom:${gestureZoom}`
+  if (typeof row?.variant === 'string' && row.variant.trim()) return row.variant.trim()
+  if (typeof payload?.label === 'string' && /low[-_]?zoom/i.test(payload.label)) {
+    const zoom = Number.isFinite(row?.viewport?.zoom) ? row.viewport.zoom : 'label'
+    return `low-zoom:${zoom}`
+  }
+  return 'default'
+}
+
+export function scaleResultDedupKey(row, payload = null) {
+  return `${row?.scenario ?? ''}::${row?.scale ?? ''}::${scaleResultVariant(row, payload)}`
+}
+
+/**
+ * Merge multiple `canvas-scale-bench` JSON payloads, deduplicating by
+ * `(scenario, scale, zoomVariant)` and keeping the entry with the highest `runs`.
+ */
+export function mergeScaleResultPayloads(payloads) {
+  const rowsByKey = new Map()
+  const profiles = []
+  let machine = null
+  for (const payload of payloads) {
+    if (!payload || !Array.isArray(payload.results)) continue
+    machine = machine || payload.machineDetails || payload.machine || null
+    for (const rawRow of payload.results) {
+      if (!rawRow || rawRow.skipped) continue
+      const variant = scaleResultVariant(rawRow, payload)
+      const row = {
+        ...rawRow,
+        ...(rawRow.lowZoom === undefined && Number.isFinite(payload.lowZoom) ? { lowZoom: payload.lowZoom } : {}),
+        ...(rawRow.gestureZoom === undefined && Number.isFinite(payload.gestureZoom) ? { gestureZoom: payload.gestureZoom } : {}),
+        variant,
+      }
+      if (Array.isArray(row.profileTop) && row.profileTop.length) {
+        profiles.push(row)
+      }
+      const key = scaleResultDedupKey(row, payload)
+      const existing = rowsByKey.get(key)
+      if (!existing || (row.runs || 0) > (existing.runs || 0)) {
+        rowsByKey.set(key, row)
+      }
+    }
+  }
+  return { machine, rows: [...rowsByKey.values()], profiles }
+}
+
+/**
+ * Residual main-thread busy time derived from CDP Performance.getMetrics delta:
+ * `max(0, TaskDuration - ScriptDuration - RecalcStyleDuration - LayoutDuration)`.
+ * Includes paint, composite, event dispatch, image decode dispatch, and other browser
+ * work not broken out separately by CDP Performance.getMetrics (NOT pure paint time).
+ */
+export function deriveMainThreadOtherMs(cdpDelta) {
   if (!cdpDelta) return null
   const { taskMs, scriptMs, styleMs, layoutMs } = cdpDelta
   if (![taskMs, scriptMs, styleMs, layoutMs].every(Number.isFinite)) return null
@@ -277,7 +565,7 @@ export function summarizeCanvasDiagnostics(samples, { crossRoundQuantile }) {
     distinctTouchedEdges: pick('distinctTouchedEdges'),
     measurementCount: pick('measurementCount'),
     jsMs: pick('jsMs'),
-    paintMs: pick('paintMs'),
+    mainThreadOtherMs: pick('mainThreadOtherMs'),
     perRoundFrameGapP95,
     crossRoundMedianFrameGapP95,
     crossRoundP95FrameGapP95,

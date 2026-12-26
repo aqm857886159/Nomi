@@ -49,11 +49,15 @@ import {
   SELECTION_OVERLAY_SELECTOR,
   buildSelectedNodeCandidates,
   buildSelectionOverlayCandidates,
+  buildTargetNodeCandidates,
   computeCalmFreeBox,
-  computeSafeDragRadius,
   computeSafeGrabArea,
-  derivePaintMs,
+  deriveMainThreadOtherMs,
   summarizeCanvasDiagnostics,
+  validateGroupFramePrecondition,
+  validateLowZoomReached,
+  validateRoundCompleteness,
+  validateSelectionPrecondition,
 } from './canvas-scale/selectionOverlayGrab.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -513,7 +517,7 @@ async function zoomToLowScale(page, target = 0.21) {
   await page.mouse.move(stage.x + stage.width * 0.45, stage.y + stage.height * 0.4)
   let previousZoom = null
   let stagnant = 0
-  for (let tick = 0; tick < 40; tick += 1) {
+  for (let tick = 0; tick < 60; tick += 1) {
     const { zoom } = await readViewport(page)
     if (zoom !== null && zoom <= target) break
     if (previousZoom !== null && zoom !== null && Math.abs(zoom - previousZoom) < 0.001) {
@@ -523,7 +527,8 @@ async function zoomToLowScale(page, target = 0.21) {
       stagnant = 0
     }
     previousZoom = zoom
-    await page.mouse.wheel(0, 120)
+    const deltaY = zoom !== null && zoom <= target * 1.15 ? 25 : 120
+    await page.mouse.wheel(0, deltaY)
     await sleep(page, 60)
   }
   await sleep(page, 500)
@@ -568,8 +573,47 @@ async function marqueeSelectAll(page, options = {}) {
   return marqueeRect(page, options)
 }
 
+async function readCanvasStateCounts(page) {
+  return page.evaluate(() => {
+    const store = window.__nomiCanvasStore?.getState?.()
+    const domSelected = document.querySelectorAll('.react-flow__node.selected').length
+    const domGroupIds = Array.from(document.querySelectorAll('.generation-canvas-v2__group-box[data-group-id]'))
+      .map((el) => el.getAttribute('data-group-id'))
+      .filter(Boolean)
+    if (!store) {
+      return {
+        hasStore: false,
+        totalNodes: null,
+        selectedCount: null,
+        selectedNodeIds: [],
+        domSelected,
+        groups: [],
+        domGroupIds,
+      }
+    }
+    const nodes = Array.isArray(store.nodes) ? store.nodes : []
+    const selectedNodeIds = Array.isArray(store.selectedNodeIds) ? [...new Set(store.selectedNodeIds)] : []
+    const groups = Array.isArray(store.groups)
+      ? store.groups.map((group) => ({
+        id: group.id,
+        memberCount: Array.isArray(group.nodeIds) ? new Set(group.nodeIds).size : 0,
+      }))
+      : []
+    return {
+      hasStore: true,
+      totalNodes: nodes.length,
+      selectedCount: selectedNodeIds.length,
+      selectedNodeIds,
+      domSelected,
+      groups,
+      domGroupIds,
+    }
+  })
+}
+
 async function selectedCount(page) {
-  return page.evaluate(() => document.querySelectorAll('.react-flow__node.selected').length)
+  const state = await readCanvasStateCounts(page)
+  return state.hasStore ? state.selectedCount : state.domSelected
 }
 
 /**
@@ -662,44 +706,48 @@ async function selectedNodeGrabPoint(page, { requireOverlay = false } = {}) {
   }, { overlaySelector: SELECTION_OVERLAY_SELECTOR, overlayCandidates, nodeCandidates, requireOverlay })
 }
 
-/** 对照组用：优先抓指定节点（星形高出度夹具的中心枢纽卡），否则随便找一张能点到的卡。 */
-async function anyNodeGrabPoint(page, preferredNodeId = null) {
+/**
+ * 单卡拖动抓手：如果指定了 `requiredNodeId`（如星形高出度夹具 `I200STAR60` 的中心枢纽），
+ * 强制只命中该节点，绝不静默回退到普通节点；未指定时在安全区内找任意一张可点到的卡。
+ */
+async function anyNodeGrabPoint(page, requiredNodeId = null) {
   const calmFree = await calmFreeArea(page)
-  const area = await grabSafeArea(page)
-  const nodes = await page.evaluate((preferredId) => {
-    const all = Array.from(document.querySelectorAll('.react-flow__node'))
-    all.sort((a, b) => {
-      const aPref = preferredId && a.getAttribute('data-id') === preferredId ? 0 : 1
-      const bPref = preferredId && b.getAttribute('data-id') === preferredId ? 0 : 1
-      return aPref - bPref
-    })
-    return all.map((el) => {
-      const r = el.getBoundingClientRect()
-      return { id: el.getAttribute('data-id') || '', left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
-    })
-  }, preferredNodeId)
+  const nodes = await page.evaluate(() => Array.from(document.querySelectorAll('.react-flow__node')).map((el) => {
+    const r = el.getBoundingClientRect()
+    return { id: el.getAttribute('data-id') || '', left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+  }))
 
-  const candidates = []
-  for (const node of nodes) {
-    const x = Math.round(node.left + node.width * 0.5)
-    const y = Math.round(node.top + node.height * 0.5)
-    const inDefault = x >= area.minX && x <= area.maxX && y >= area.minY && y <= area.maxY
-    const radius = inDefault ? DRAG_RADIUS_PX : computeSafeDragRadius({ x, y }, calmFree, DRAG_RADIUS_PX)
-    if (radius < MIN_DRAG_RADIUS_PX) continue
-    candidates.push({ id: node.id, x, y, radius, preferred: Boolean(preferredNodeId && node.id === preferredNodeId) })
+  const { candidates, missingRequired } = buildTargetNodeCandidates(nodes, calmFree, {
+    requiredNodeId,
+    maxRadius: DRAG_RADIUS_PX,
+    minRadius: MIN_DRAG_RADIUS_PX,
+  })
+  if (requiredNodeId && missingRequired) {
+    return { blocked: true, via: `missing-required-node:${requiredNodeId}` }
   }
-  candidates.sort((a, b) => (Number(b.preferred) - Number(a.preferred)) || (b.radius - a.radius))
+  if (requiredNodeId && !candidates.length) {
+    return { blocked: true, via: `required-node-outside-safe-area:${requiredNodeId}` }
+  }
 
-  return page.evaluate((list) => {
+  return page.evaluate(({ list, targetId }) => {
+    let firstBlocker = null
     for (const candidate of list) {
       const hit = document.elementFromPoint(candidate.x, candidate.y)
       const node = hit?.closest?.('.react-flow__node')
-      if (node && (!candidate.id || node.getAttribute('data-id') === candidate.id)) {
-        return { x: candidate.x, y: candidate.y, radius: candidate.radius, nodeId: candidate.id }
+      const hitNodeId = node?.getAttribute('data-id') || ''
+      if (node && (!targetId || hitNodeId === targetId) && (!candidate.id || hitNodeId === candidate.id)) {
+        return { x: candidate.x, y: candidate.y, radius: candidate.radius, nodeId: hitNodeId }
+      }
+      if (!firstBlocker) {
+        if (hitNodeId && targetId && hitNodeId !== targetId) firstBlocker = `other-node:${hitNodeId}`
+        else if (hit) firstBlocker = String(hit.className || hit.tagName)
       }
     }
+    if (targetId) {
+      return { blocked: true, via: `blocked-required-node:${targetId}:${firstBlocker || 'occluded'}` }
+    }
     return null
-  }, candidates)
+  }, { list: candidates, targetId: requiredNodeId })
 }
 
 /** 2 秒匀速圆弧拖动：真手不会走直线，圆弧还能保证不撞舞台边（撞边会触发自动平移，另一族现象）。 */
@@ -737,11 +785,14 @@ async function groupSelected(page) {
  * 比卡片本身还好找）。所以这里不按比例粗扫，而是按屏幕像素密扫一遍整个框，
  * 第一个 elementFromPoint 命中框本体的点就用它。扫不到要说清楚命中的是谁。
  */
-async function groupFrameGrabPoint(page) {
+async function groupFrameGrabPoint(page, groupId = null) {
   const calmFree = await calmFreeArea(page)
   const area = await grabSafeArea(page)
-  return page.evaluate(({ area, calmFree, maxRadius, minRadius }) => {
-    const frame = document.querySelector('.generation-canvas-v2__group-box[data-group-id]')
+  return page.evaluate(({ area, calmFree, maxRadius, minRadius, targetGroupId }) => {
+    const frame = targetGroupId
+      ? Array.from(document.querySelectorAll('.generation-canvas-v2__group-box[data-group-id]'))
+        .find((el) => el.getAttribute('data-group-id') === targetGroupId) || null
+      : document.querySelector('.generation-canvas-v2__group-box[data-group-id]')
     if (!frame) return null
     const rect = frame.getBoundingClientRect()
     const inSafeArea = (x, y) => (
@@ -771,7 +822,7 @@ async function groupFrameGrabPoint(page) {
     if (fallbackHit) return fallbackHit
     const top = [...blockers.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([key, n]) => `${key}×${n}`)
     return { blocked: true, via: `组框全被挡：${top.join(' | ') || '框不在安全区内'}` }
-  }, { area, calmFree, maxRadius: DRAG_RADIUS_PX, minRadius: MIN_DRAG_RADIUS_PX })
+  }, { area, calmFree, maxRadius: DRAG_RADIUS_PX, minRadius: MIN_DRAG_RADIUS_PX, targetGroupId: groupId })
 }
 
 async function wheelZoom(page) {
@@ -861,8 +912,9 @@ async function readViewport(page) {
  * 手势前后各读一次 CDP Performance 指标，差值就是这段手势里的
  * 「JS 跑了多久 / 样式重算多久 / 布局多久」。这条比 CPU profile 便宜得多（两次同步调用），
  * 所以每次采样都开着——帧时间只告诉你「卡了」，这三个数才告诉你「卡在哪一层」。
- * 注意它是**累计计数器**，只有差值有意义；Paint/Composite 不在里面，
- * 所以「帧时间 − Script − Style − Layout」才是剩给绘制与合成的那块。
+ * 注意它是**累计计数器**，只有差值有意义；绘制、合成、事件派发、图片解码派发与其它浏览器内部工作
+ * 没有单独计数器，所以「TaskDuration − Script − Style − Layout」记为 `mainThreadOtherMs`（主线程其它忙），
+ * 不能解读为纯绘制耗时。
  */
 async function readCdpMetrics(cdp) {
   const response = await cdp.send('Performance.getMetrics').catch(() => null)
@@ -900,17 +952,28 @@ async function runScenario(page, scenario, fixture, workbench = null) {
   if (scenario === 'drag-nodes-1') {
     await page.keyboard.press('Escape')
     await sleep(page, 200)
-    const grab = await anyNodeGrabPoint(page, fixture.summary.starHubNodeId ?? null)
+    const requiredNodeId = fixture.summary.starHubNodeId ?? null
+    const grab = await anyNodeGrabPoint(page, requiredNodeId)
     if (!grab) return { skipped: '找不到可抓取的节点' }
+    if (grab.blocked) return { skipped: `指定星形枢纽节点不可抓取：${grab.via}` }
+    if (requiredNodeId && grab.nodeId !== requiredNodeId) {
+      return { skipped: `星形枢纽节点不匹配：期望 ${requiredNodeId}，实际 ${grab.nodeId}` }
+    }
     await page.mouse.click(grab.x, grab.y)
     await sleep(page, 300)
+    if (requiredNodeId) {
+      const state = await readCanvasStateCounts(page)
+      if (!state.hasStore || !state.selectedNodeIds.includes(requiredNodeId)) {
+        return { skipped: `点击后未选中指定星形枢纽节点 ${requiredNodeId}（当前选中 ${state.selectedNodeIds.join(',') || '无'}）` }
+      }
+    }
     const viewport = await readViewport(page)
     const raw = await arcDrag(page, grab, { radius: grab.radius ?? DRAG_RADIUS_PX })
     return {
       selected: await selectedCount(page),
       raw,
       viewport,
-      path: fixture.summary.starHubNodeId && grab.nodeId === fixture.summary.starHubNodeId
+      path: requiredNodeId
         ? `react-flow-kernel (star-hub:${grab.nodeId})`
         : 'react-flow-kernel (single node · 对照组)',
     }
@@ -918,10 +981,13 @@ async function runScenario(page, scenario, fixture, workbench = null) {
   if (scenario === 'drag-selection-overlay') {
     await page.keyboard.press('Escape')
     await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
-    const selection = await marqueeSelectCount(page, Math.min(20, nodeTotal))
+    const want = Math.min(20, nodeTotal)
+    const selection = await marqueeSelectCount(page, want)
     if (!selection.ok) return { skipped: selection.reason }
-    const selected = await selectedCount(page)
-    if (selected < 2) return { skipped: `框选只选中 ${selected} 个` }
+    const canvasState = await readCanvasStateCounts(page)
+    const selCheck = validateSelectionPrecondition({ scenario, want, nodeTotal, canvasState, exact: false })
+    if (!selCheck.ok) return { skipped: selCheck.reason }
+    const selected = selCheck.selectedCount
     const grab = await selectedNodeGrabPoint(page, { requireOverlay: true })
     if (!grab) return { skipped: '一个选中的节点都没有' }
     if (grab.blocked) return { skipped: `选区罩子抓手被挡：${grab.via}` }
@@ -932,20 +998,23 @@ async function runScenario(page, scenario, fixture, workbench = null) {
   if (scenario.startsWith('drag-nodes-')) {
     const suffix = scenario.slice('drag-nodes-'.length)
     const want = suffix === 'all' ? nodeTotal : Number(suffix)
+    const exactAll = suffix === 'all' || want >= nodeTotal
     await page.keyboard.press('Escape')
     await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
     // 全选走 Cmd+A（产品里真有这条路，useCanvasShortcuts.ts），框选够不到屏外的卡。
     let selection
-    if (suffix === 'all') {
+    if (exactAll) {
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
       await sleep(page, 500)
-      selection = { ok: true, selected: await selectedCount(page) }
+      selection = { ok: true }
     } else {
       selection = await marqueeSelectCount(page, want)
     }
     if (!selection.ok) return { skipped: selection.reason }
-    const selected = await selectedCount(page)
-    if (selected < 2) return { skipped: `框选只选中 ${selected} 个` }
+    const canvasState = await readCanvasStateCounts(page)
+    const selCheck = validateSelectionPrecondition({ scenario, want, nodeTotal, canvasState, exact: exactAll })
+    if (!selCheck.ok) return { skipped: selCheck.reason }
+    const selected = selCheck.selectedCount
     const grab = await selectedNodeGrabPoint(page)
     if (!grab) return { skipped: '一个选中的节点都没有' }
     if (grab.blocked) return { skipped: `抓手被挡：${grab.via}` }
@@ -955,33 +1024,52 @@ async function runScenario(page, scenario, fixture, workbench = null) {
   }
   if (scenario.startsWith('drag-group-frame-')) {
     const want = Number(scenario.slice('drag-group-frame-'.length))
+    const exactAll = want >= nodeTotal
     await page.keyboard.press('Escape')
     await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
     let selection
-    if (want >= nodeTotal) {
+    if (exactAll) {
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+a' : 'Control+a')
       await sleep(page, 500)
-      selection = { ok: true, selected: await selectedCount(page) }
+      selection = { ok: true }
     } else {
       selection = await marqueeSelectCount(page, Math.min(want, nodeTotal))
     }
     if (!selection.ok) return { skipped: selection.reason }
-    const selected = await selectedCount(page)
-    if (selected < 2) return { skipped: `框选只选中 ${selected} 个` }
+    const beforeGroupState = await readCanvasStateCounts(page)
+    const selCheck = validateSelectionPrecondition({
+      scenario,
+      want: exactAll ? nodeTotal : want,
+      nodeTotal,
+      canvasState: beforeGroupState,
+      exact: exactAll,
+    })
+    if (!selCheck.ok) return { skipped: selCheck.reason }
+    const beforeGroupIds = new Set(beforeGroupState.groups.map((group) => group.id))
     const frames = await groupSelected(page)
     if (!frames) return { skipped: '按 Cmd+G 没有建出组框' }
+    const afterGroupState = await readCanvasStateCounts(page)
+    const groupCheck = validateGroupFramePrecondition({
+      scenario,
+      want,
+      nodeTotal,
+      expectedMembers: selCheck.selectedCount,
+      beforeGroupIds,
+      canvasState: afterGroupState,
+    })
+    if (!groupCheck.ok) return { skipped: groupCheck.reason }
     // 建完组先点空白清掉选中：否则 React Flow 的选区罩子（.react-flow__nodesselection-rect）
     // 整个盖在组框上面，抓到的是罩子不是框，量的就成了另一条路。用户先建组、再点别处、
     // 然后去搬这个框，也正是这个顺序。
     const blank = await findCanvasBlankPoint(page, { preference: 'top-left', inset: 24 })
     if (blank) await page.mouse.click(blank.x, blank.y)
     await sleep(page, 400)
-    const grab = await groupFrameGrabPoint(page)
-    if (!grab) return { skipped: '画布上找不到组框元素' }
+    const grab = await groupFrameGrabPoint(page, groupCheck.groupId)
+    if (!grab) return { skipped: `画布上找不到组框元素 ${groupCheck.groupId}` }
     if (grab.blocked) return { skipped: grab.via }
     const viewport = await readViewport(page)
     const raw = await arcDrag(page, grab, { radius: grab.radius ?? DRAG_RADIUS_PX })
-    return { selected, raw, viewport, path: `useCanvasSelectionDrag（组框拖动预览 · r=${grab.radius ?? DRAG_RADIUS_PX}）` }
+    return { selected: groupCheck.memberCount, raw, viewport, path: `useCanvasSelectionDrag（组框拖动预览 · r=${grab.radius ?? DRAG_RADIUS_PX}）` }
   }
   if (scenario === 'marquee-select-all') {
     await page.keyboard.press('Escape')
@@ -1069,6 +1157,11 @@ async function main() {
   }
   const results = []
   const videoOracleFailures = []
+  const incompleteFailures = []
+  const zoomMeta = {
+    ...(lowZoom !== null ? { lowZoom } : {}),
+    ...(gestureZoom !== null ? { gestureZoom } : {}),
+  }
   for (const scale of scales) {
     const fixtureRoot = makeTempDir(`nomi-canvas-scale-${scale}-`)
     const projectsDir = path.join(fixtureRoot, 'projects')
@@ -1094,6 +1187,7 @@ async function main() {
       // 组框场景会**改变项目状态**（建出一个组），所以它靠这一层的独立实例隔离，
       // 不会污染后面的场景。
       const samples = []
+      const roundFailures = []
       let meta = null
       let profileTop = null
       let launchError = null
@@ -1165,6 +1259,8 @@ async function main() {
             } else if (lowZoom) {
               const zoomedOut = await zoomToLowScale(page, lowZoom)
               console.log(`    · 低缩放：zoom=${zoomedOut.zoom} mounted=${zoomedOut.mountedNodes} edges=${zoomedOut.visibleEdges}`)
+              const zoomCheck = validateLowZoomReached({ targetZoom: lowZoom, actualZoom: zoomedOut.zoom })
+              if (!zoomCheck.ok) throw new Error(zoomCheck.reason)
             }
           }
           // 带样片的档（V200S50）：量之前节点下方那一行真画出来了（只有整卡画这一行，远看的轻量卡没有，所以在放大之后查），
@@ -1197,15 +1293,20 @@ async function main() {
           }
           if (scenarioResult.skipped) {
             console.log(`  [${scenario}] run${runIndex} 跳过：${scenarioResult.skipped}`)
+            if (counted) roundFailures.push({ runIndex, reason: scenarioResult.skipped })
             continue
           }
           const summary = summarize(scenarioResult.raw)
-          if (!summary) { console.log(`  [${scenario}] run${runIndex} 没有采到帧`); continue }
+          if (!summary) {
+            console.log(`  [${scenario}] run${runIndex} 没有采到帧`)
+            if (counted) roundFailures.push({ runIndex, reason: '没有采到帧' })
+            continue
+          }
           if (tileCounter) Object.assign(summary, { tileOomLines: tileCounter.at.length - tileBefore, layers: await countLayers(page).catch(() => null) })
           // profile 腿自己会抬高 script 时间（采样器开销），所以它的 CDP 差值不进中位数样本。
           Object.assign(summary, { machine, loadAvg1: Math.round(os.loadavg()[0] * 10) / 10 })
           if (!wantProfile) {
-            const paintMs = derivePaintMs(cdpDelta)
+            const mainThreadOtherMs = deriveMainThreadOtherMs(cdpDelta)
             Object.assign(summary, {
               cdpScriptMs: cdpDelta?.scriptMs ?? null,
               cdpStyleMs: cdpDelta?.styleMs ?? null,
@@ -1214,7 +1315,7 @@ async function main() {
               cdpLayoutCount: cdpDelta?.layoutCount ?? null,
               cdpStyleCount: cdpDelta?.styleCount ?? null,
               jsMs: cdpDelta?.scriptMs ?? null,
-              paintMs,
+              mainThreadOtherMs,
               jsHeapMb: cdpDelta?.jsHeapMb ?? null,
             })
           }
@@ -1224,7 +1325,7 @@ async function main() {
           if (counted) meta = { selected: scenarioResult.selected ?? null, path: scenarioResult.path, viewport: scenarioResult.viewport ?? null }
           if (counted && outcome.top) profileTop = outcome.top
           console.log(
-            `  [${scenario}] run${runIndex}${counted ? "" : "（预热，不计）"} sel=${scenarioResult.selected ?? '-'} zoom=${scenarioResult.viewport?.zoom ?? '-'} mounted=${summary.mountedNodes ?? scenarioResult.viewport?.mountedNodes ?? '-'} edges=${summary.visibleEdges ?? '-'}/${summary.mountedEdges ?? '-'} edgeRerender=${summary.edgeRerenders ?? '-'} measure=${summary.measurementCount ?? '-'} fps=${summary.fps} p50=${summary.frameP50Ms} p95=${summary.frameP95Ms} max=${summary.frameMaxMs} load=${summary.loadAvg1} js/paint=${summary.jsMs ?? '-'}/${summary.paintMs ?? '-'}ms script/style/layout=${cdpDelta?.scriptMs}/${cdpDelta?.styleMs}/${cdpDelta?.layoutMs}ms layouts=${cdpDelta?.layoutCount} 触碰/刷=${summary.medianTouchedPerFlush}/${summary.maxTouchedPerFlush} 长任务=${summary.longTasks}/${summary.longTaskMaxMs}ms${summary.responseMs !== undefined ? ` 响应=${summary.responseMs}ms` : ''}${summary.hoverResponseMs !== undefined ? `（悬停=${summary.hoverResponseMs}ms 点=${summary.clickResponseMs}ms 滑完=${summary.focusSettledMs ?? '-'}ms）` : ''}${summary.mainRoundTripMaxMs !== undefined ? ` 主进程往返峰值=${summary.mainRoundTripMaxMs}ms` : ''}${summary.videoPresentedFrames !== undefined ? ` rVFC帧=${summary.videoPresentedFrames}(totalΔ=${summary.videoTotalFramesDelta ?? '-'} dropped=${summary.videoDroppedFrames ?? '-'} maxGap=${summary.videoFrameMaxGapMs ?? '-'}ms distinct=${summary.videoDistinctMediaFrames ?? '-'}) 隐藏寻道(ct写=${summary.hiddenVideoCurrentTimeWrites ?? 0} seeking=${summary.hiddenVideoSeekingEvents ?? 0} miniVideo=${summary.hiddenMiniPreviewVideos ?? 0})` : ''}${scenarioResult.oracleControl !== undefined ? ` 缺块=${summary.blankCardPct ?? '量具没过阳性对照'}%（移动中 ${summary.blankCardPctMoving ?? '-'}%，组底缺 ${summary.groupMissingPct ?? '-'}%，判了 ${summary.scoredCards} 张，轻量 ${summary.lightweightCards}；20/35/55% = ${summary.blankPct20 ?? '-'}/${summary.blankPct35 ?? '-'}/${summary.blankPct55 ?? '-'}%）瓦片超限=${summary.tileOomLines ?? '-'} 每卡DOM 远/55%=${summary.farCardDom ?? '-'}/${summary.cardDom55 ?? '-'} 解码÷屏=${summary.decodedOverScreen ?? '-'} video=${summary.canvasVideos ?? '-'} 层 远/55%=${summary.layers ?? '-'}/${summary.layers55 ?? '-'} 帧p95 20/35/55%=${summary.frameP95At20 ?? '-'}/${summary.frameP95At35 ?? '-'}/${summary.frameP95At55 ?? '-'}${scenarioResult.blankNodeIds?.length ? ` 空卡=${scenarioResult.blankNodeIds.slice(0, 6).join(',')}` : ''}` : ''}`,
+            `  [${scenario}] run${runIndex}${counted ? "" : "（预热，不计）"} sel=${scenarioResult.selected ?? '-'} zoom=${scenarioResult.viewport?.zoom ?? '-'} mounted=${summary.mountedNodes ?? scenarioResult.viewport?.mountedNodes ?? '-'} edges=${summary.visibleEdges ?? '-'}/${summary.mountedEdges ?? '-'} edgeRerender=${summary.edgeRerenders ?? '-'} measure=${summary.measurementCount ?? '-'} fps=${summary.fps} p50=${summary.frameP50Ms} p95=${summary.frameP95Ms} max=${summary.frameMaxMs} load=${summary.loadAvg1} js/other=${summary.jsMs ?? '-'}/${summary.mainThreadOtherMs ?? '-'}ms script/style/layout=${cdpDelta?.scriptMs}/${cdpDelta?.styleMs}/${cdpDelta?.layoutMs}ms layouts=${cdpDelta?.layoutCount} 触碰/刷=${summary.medianTouchedPerFlush}/${summary.maxTouchedPerFlush} 长任务=${summary.longTasks}/${summary.longTaskMaxMs}ms${summary.responseMs !== undefined ? ` 响应=${summary.responseMs}ms` : ''}${summary.hoverResponseMs !== undefined ? `（悬停=${summary.hoverResponseMs}ms 点=${summary.clickResponseMs}ms 滑完=${summary.focusSettledMs ?? '-'}ms）` : ''}${summary.mainRoundTripMaxMs !== undefined ? ` 主进程往返峰值=${summary.mainRoundTripMaxMs}ms` : ''}${summary.videoPresentedFrames !== undefined ? ` rVFC帧=${summary.videoPresentedFrames}(totalΔ=${summary.videoTotalFramesDelta ?? '-'} dropped=${summary.videoDroppedFrames ?? '-'} maxGap=${summary.videoFrameMaxGapMs ?? '-'}ms distinct=${summary.videoDistinctMediaFrames ?? '-'}) 隐藏寻道(ct写=${summary.hiddenVideoCurrentTimeWrites ?? 0} seeking=${summary.hiddenVideoSeekingEvents ?? 0} miniVideo=${summary.hiddenMiniPreviewVideos ?? 0})` : ''}${scenarioResult.oracleControl !== undefined ? ` 缺块=${summary.blankCardPct ?? '量具没过阳性对照'}%（移动中 ${summary.blankCardPctMoving ?? '-'}%，组底缺 ${summary.groupMissingPct ?? '-'}%，判了 ${summary.scoredCards} 张，轻量 ${summary.lightweightCards}；20/35/55% = ${summary.blankPct20 ?? '-'}/${summary.blankPct35 ?? '-'}/${summary.blankPct55 ?? '-'}%）瓦片超限=${summary.tileOomLines ?? '-'} 每卡DOM 远/55%=${summary.farCardDom ?? '-'}/${summary.cardDom55 ?? '-'} 解码÷屏=${summary.decodedOverScreen ?? '-'} video=${summary.canvasVideos ?? '-'} 层 远/55%=${summary.layers ?? '-'}/${summary.layers55 ?? '-'} 帧p95 20/35/55%=${summary.frameP95At20 ?? '-'}/${summary.frameP95At35 ?? '-'}/${summary.frameP95At55 ?? '-'}${scenarioResult.blankNodeIds?.length ? ` 空卡=${scenarioResult.blankNodeIds.slice(0, 6).join(',')}` : ''}` : ''}`,
           )
           if (VIDEO_ORACLE_SCENARIOS.has(scenario)) printCutOracle(summary)
           // 组框场景建了组：撤销掉，下一次采样回到同一起点。
@@ -1251,14 +1352,20 @@ async function main() {
         await extras.close().catch((error) => console.log(`  [${scenario}] 假供应商收尾失败：${error?.message || error}`))
         try { cleanupTestTemp(scenarioRoot) } catch (error) { console.log(`  [${scenario}] 临时目录没删干净（不影响这一组的数）：${error?.message || error}`) }
       }
-      if (samples.length) {
-        if (DOCUMENT_TYPING_SIZES[scenario] && samples.length !== runs) {
-          throw new Error(`${scenario} 只完成 ${samples.length}/${runs} 轮，不能用不完整的按键样本判预算`)
-        }
+      const completeness = validateRoundCompleteness({
+        scale,
+        scenario,
+        requestedRuns: runs,
+        completedRuns: samples.length,
+        roundFailures,
+        launchError,
+      })
+      if (completeness.ok) {
         const pick = (key) => median(samples.map((sample) => sample[key]))
         const diagnostics = summarizeCanvasDiagnostics(samples, { crossRoundQuantile })
         results.push({
           machine, scale, scenario,
+          ...zoomMeta,
           nodes: fixture.summary.nodes,
           edges: fixture.summary.edges,
           ...meta,
@@ -1286,7 +1393,7 @@ async function main() {
           distinctTouchedEdges: diagnostics.distinctTouchedEdges,
           measurementCount: diagnostics.measurementCount,
           jsMs: diagnostics.jsMs,
-          paintMs: diagnostics.paintMs,
+          mainThreadOtherMs: diagnostics.mainThreadOtherMs,
           cdpScriptMs: pick('cdpScriptMs'),
           cdpStyleMs: pick('cdpStyleMs'),
           cdpLayoutMs: pick('cdpLayoutMs'),
@@ -1303,18 +1410,39 @@ async function main() {
           profileTop,
         })
       } else {
-        results.push({ machine, scale, scenario, nodes: fixture.summary.nodes, edges: fixture.summary.edges, runs: 0, skipped: true, error: launchError })
+        incompleteFailures.push({ scale, scenario, reason: completeness.reason })
+        results.push({
+          machine,
+          scale,
+          scenario,
+          ...zoomMeta,
+          nodes: fixture.summary.nodes,
+          edges: fixture.summary.edges,
+          runs: 0,
+          requestedRuns: runs,
+          completedRuns: samples.length,
+          skipped: true,
+          incomplete: true,
+          error: completeness.reason,
+        })
       }
-      fs.writeFileSync(outPath, JSON.stringify({ label, machine, machineDetails, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
+      fs.writeFileSync(outPath, JSON.stringify({ label, machine, machineDetails, ...zoomMeta, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
     }
   }
   console.log(`\n结果写入 ${outPath}`)
-  console.log('\n| scale | nodes | edges | scenario | selected | zoom | mounted | visibleEdges | edgeRerenders | measure | fps | p50 | crossMedian(p95) | crossP95(p95) | perRound p95 | max | js/paint ms | script/style/layout ms | layouts | 长任务(次/最长ms) | 每帧触碰节点(中位/峰值) | 响应 ms | 主进程往返峰值 ms |')
+  console.log('\n| scale | nodes | edges | scenario | selected | zoom | mounted | visibleEdges | edgeRerenders | measure | fps | p50 | crossMedian(p95) | crossP95(p95) | perRound p95 | max | js/other ms | script/style/layout ms | layouts | 长任务(次/最长ms) | 每帧触碰节点(中位/峰值) | 响应 ms | 主进程往返峰值 ms |')
   console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
   for (const row of results) {
     if (row.skipped) { console.log(`| ${row.scale} | ${row.nodes} | ${row.edges} | ${row.scenario} | - | - | - | - | - | - | 跳过 | | | | | | | | | | | | |`); continue }
     const perRound = Array.isArray(row.perRoundFrameGapP95) ? row.perRoundFrameGapP95.join('/') : '-'
-    console.log(`| ${row.scale} | ${row.nodes} | ${row.edges} | ${row.scenario} | ${row.selected ?? '-'} | ${row.viewport?.zoom ?? '-'} | ${row.mountedNodes ?? row.viewport?.mountedNodes ?? '-'} | ${row.visibleEdges ?? '-'} | ${row.edgeRerenders ?? '-'} | ${row.measurementCount ?? '-'} | ${row.fps} | ${row.frameP50Ms} | ${row.crossRoundMedianFrameGapP95 ?? row.frameP95Ms} | ${row.crossRoundP95FrameGapP95 ?? '-'} | ${perRound} | ${row.frameMaxMs} | ${row.jsMs ?? '-'}/${row.paintMs ?? '-'} | ${row.cdpScriptMs}/${row.cdpStyleMs}/${row.cdpLayoutMs} | ${row.cdpLayoutCount} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.medianTouchedPerFlush}/${row.maxTouchedPerFlush} | ${row.responseMs ?? '-'} | ${row.mainRoundTripMaxMs ?? '-'} |`)
+    console.log(`| ${row.scale} | ${row.nodes} | ${row.edges} | ${row.scenario} | ${row.selected ?? '-'} | ${row.viewport?.zoom ?? '-'} | ${row.mountedNodes ?? row.viewport?.mountedNodes ?? '-'} | ${row.visibleEdges ?? '-'} | ${row.edgeRerenders ?? '-'} | ${row.measurementCount ?? '-'} | ${row.fps} | ${row.frameP50Ms} | ${row.crossRoundMedianFrameGapP95 ?? row.frameP95Ms} | ${row.crossRoundP95FrameGapP95 ?? '-'} | ${perRound} | ${row.frameMaxMs} | ${row.jsMs ?? '-'}/${row.mainThreadOtherMs ?? '-'} | ${row.cdpScriptMs}/${row.cdpStyleMs}/${row.cdpLayoutMs} | ${row.cdpLayoutCount} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.medianTouchedPerFlush}/${row.maxTouchedPerFlush} | ${row.responseMs ?? '-'} | ${row.mainRoundTripMaxMs ?? '-'} |`)
+  }
+  if (incompleteFailures.length) {
+    console.error('\n✖ 场景采样不完整（拒绝用缺轮或跳过样本判预算）：')
+    for (const { scale, scenario, reason } of incompleteFailures) {
+      console.error(`  - ${scale} ${scenario}：${reason}`)
+    }
+    process.exitCode = 1
   }
   // 远看密集的结构预算是硬断言（不看显卡也判得稳）：任一计数样本超了就非 0 退出，统一跑法判 no-data（红），不交「看起来还行」的帧数。
   const structureFailures = results

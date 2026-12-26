@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -8,15 +10,25 @@ import { quantile as crossRoundQuantile, loadScenarios, validateScenarios } from
 import { CANVAS_PERF_SCALES, buildCanvasPerfEdges, selectStarHubIndex } from '../../ux/fixtures/canvas-performance-fixture.mjs'
 import {
   DEFAULT_DRAG_RADIUS_PX,
+  LOW_ZOOM_TOLERANCE,
   MIN_DRAG_RADIUS_PX,
   buildSelectedNodeCandidates,
   buildSelectionOverlayCandidates,
+  buildTargetNodeCandidates,
   computeCalmFreeBox,
   computeSafeDragRadius,
   computeSafeGrabArea,
-  derivePaintMs,
+  deriveMainThreadOtherMs,
+  mergeScaleResultPayloads,
   pickSelectionOverlayGrabPoint,
+  pickTargetNodeGrabPoint,
+  scaleResultDedupKey,
+  scaleResultVariant,
   summarizeCanvasDiagnostics,
+  validateGroupFramePrecondition,
+  validateLowZoomReached,
+  validateRoundCompleteness,
+  validateSelectionPrecondition,
 } from './selectionOverlayGrab.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -163,17 +175,17 @@ test('I200, I200E400, and I200STAR60 edge topologies have exact counts, no dupli
   assert.equal(star.edges.filter((edge) => edge.source === star.starHubNodeId).length, 60)
 })
 
-test('derivePaintMs and summarizeCanvasDiagnostics report exact per-round frameGapP95, cross-round median/p95, and diagnostics', () => {
-  assert.equal(derivePaintMs({ taskMs: 120.4, scriptMs: 70.1, styleMs: 15.2, layoutMs: 10.1 }), 25)
-  assert.equal(derivePaintMs({ taskMs: 50, scriptMs: 40, styleMs: 10, layoutMs: 5 }), 0)
-  assert.equal(derivePaintMs(null), null)
+test('deriveMainThreadOtherMs and summarizeCanvasDiagnostics report exact per-round frameGapP95, cross-round median/p95, and honest mainThreadOtherMs', () => {
+  assert.equal(deriveMainThreadOtherMs({ taskMs: 120.4, scriptMs: 70.1, styleMs: 15.2, layoutMs: 10.1 }), 25)
+  assert.equal(deriveMainThreadOtherMs({ taskMs: 50, scriptMs: 40, styleMs: 10, layoutMs: 5 }), 0)
+  assert.equal(deriveMainThreadOtherMs(null), null)
 
   const samples = [
-    { frameP95Ms: 12.4, mountedNodes: 200, visibleEdges: 98, mountedEdges: 100, edgeRerenders: 320, distinctTouchedEdges: 40, measurementCount: 14, jsMs: 42.1, paintMs: 8.5 },
-    { frameP95Ms: 18.2, mountedNodes: 200, visibleEdges: 100, mountedEdges: 100, edgeRerenders: 340, distinctTouchedEdges: 40, measurementCount: 16, jsMs: 48.0, paintMs: 10.2 },
-    { frameP95Ms: 15.0, mountedNodes: 200, visibleEdges: 99, mountedEdges: 100, edgeRerenders: 330, distinctTouchedEdges: 40, measurementCount: 15, jsMs: 45.5, paintMs: 9.1 },
-    { frameP95Ms: 24.6, mountedNodes: 200, visibleEdges: 100, mountedEdges: 100, edgeRerenders: 360, distinctTouchedEdges: 40, measurementCount: 18, jsMs: 55.2, paintMs: 12.0 },
-    { frameP95Ms: 16.8, mountedNodes: 200, visibleEdges: 100, mountedEdges: 100, edgeRerenders: 335, distinctTouchedEdges: 40, measurementCount: 15, jsMs: 46.2, paintMs: 9.4 },
+    { frameP95Ms: 12.4, mountedNodes: 200, visibleEdges: 98, mountedEdges: 100, edgeRerenders: 320, distinctTouchedEdges: 40, measurementCount: 14, jsMs: 42.1, mainThreadOtherMs: 8.5 },
+    { frameP95Ms: 18.2, mountedNodes: 200, visibleEdges: 100, mountedEdges: 100, edgeRerenders: 340, distinctTouchedEdges: 40, measurementCount: 16, jsMs: 48.0, mainThreadOtherMs: 10.2 },
+    { frameP95Ms: 15.0, mountedNodes: 200, visibleEdges: 99, mountedEdges: 100, edgeRerenders: 330, distinctTouchedEdges: 40, measurementCount: 15, jsMs: 45.5, mainThreadOtherMs: 9.1 },
+    { frameP95Ms: 24.6, mountedNodes: 200, visibleEdges: 100, mountedEdges: 100, edgeRerenders: 360, distinctTouchedEdges: 40, measurementCount: 18, jsMs: 55.2, mainThreadOtherMs: 12.0 },
+    { frameP95Ms: 16.8, mountedNodes: 200, visibleEdges: 100, mountedEdges: 100, edgeRerenders: 335, distinctTouchedEdges: 40, measurementCount: 15, jsMs: 46.2, mainThreadOtherMs: 9.4 },
   ]
   const diag = summarizeCanvasDiagnostics(samples, { crossRoundQuantile })
   assert.deepEqual(diag.perRoundFrameGapP95, [12.4, 18.2, 15.0, 24.6, 16.8])
@@ -186,7 +198,309 @@ test('derivePaintMs and summarizeCanvasDiagnostics report exact per-round frameG
   assert.equal(diag.distinctTouchedEdges, 40)
   assert.equal(diag.measurementCount, 15)
   assert.equal(diag.jsMs, 46.2)
-  assert.equal(diag.paintMs, 9.4)
+  assert.equal(diag.mainThreadOtherMs, 9.4)
+  assert.equal('paintMs' in diag, false)
+})
+
+test('star hub strict targeting never falls back to an ordinary node when requiredNodeId is missing, outside safe area, or occluded', () => {
+  const calmFree = { left: 48, top: 60, right: 1200, bottom: 868 }
+  const ordinaryNode = { id: 'canvas-perf-image-0', left: 300, top: 200, right: 460, bottom: 290, width: 160, height: 90 }
+  const hubNode = { id: 'canvas-perf-image-102', left: 520, top: 260, right: 680, bottom: 350, width: 160, height: 90 }
+  const offscreenHub = { id: 'canvas-perf-image-102', left: 10, top: 10, right: 30, bottom: 30, width: 20, height: 20 }
+
+  // 1. Missing required hub fails closed even when ordinary node is grabbable
+  const missing = pickTargetNodeGrabPoint({
+    nodes: [ordinaryNode],
+    calmFree,
+    requiredNodeId: 'canvas-perf-image-102',
+    hitTest: () => ({ nodeId: 'canvas-perf-image-0' }),
+  })
+  assert.equal(missing.blocked, true)
+  assert.equal(missing.via, 'missing-required-node:canvas-perf-image-102')
+
+  // 2. Required hub outside calmFree fails closed without falling back to ordinaryNode
+  const outside = pickTargetNodeGrabPoint({
+    nodes: [ordinaryNode, offscreenHub],
+    calmFree,
+    requiredNodeId: 'canvas-perf-image-102',
+    hitTest: () => ({ nodeId: 'canvas-perf-image-0' }),
+  })
+  assert.equal(outside.blocked, true)
+  assert.equal(outside.via, 'required-node-outside-safe-area:canvas-perf-image-102')
+
+  // 3. Occluded required hub (e.g. another node or floating toolbar on top) fails closed
+  const occluded = pickTargetNodeGrabPoint({
+    nodes: [ordinaryNode, hubNode],
+    calmFree,
+    requiredNodeId: 'canvas-perf-image-102',
+    hitTest: () => ({ nodeId: 'canvas-perf-image-0' }),
+  })
+  assert.equal(occluded.blocked, true)
+  assert.equal(occluded.via, 'blocked-required-node:canvas-perf-image-102:other-node:canvas-perf-image-0')
+
+  // 4. Candidate builder emits ONLY the required node when requiredNodeId is set
+  const built = buildTargetNodeCandidates([ordinaryNode, hubNode], calmFree, { requiredNodeId: 'canvas-perf-image-102' })
+  assert.equal(built.missingRequired, false)
+  assert.ok(built.candidates.length > 0)
+  assert.ok(built.candidates.every((candidate) => candidate.id === 'canvas-perf-image-102'))
+
+  // 5. Positive case: grabbable hub succeeds and hits the exact hub id
+  const hitHub = pickTargetNodeGrabPoint({
+    nodes: [ordinaryNode, hubNode],
+    calmFree,
+    requiredNodeId: 'canvas-perf-image-102',
+    hitTest: (_x, _y, candidate) => ({ nodeId: candidate.id }),
+  })
+  assert.equal(hitHub.blocked, undefined)
+  assert.equal(hitHub.nodeId, 'canvas-perf-image-102')
+  assert.equal(hitHub.radius, DEFAULT_DRAG_RADIUS_PX)
+
+  // 6. Control group (requiredNodeId: null) still grabs an ordinary node
+  const control = pickTargetNodeGrabPoint({
+    nodes: [ordinaryNode],
+    calmFree,
+    requiredNodeId: null,
+    hitTest: (_x, _y, candidate) => ({ nodeId: candidate.id }),
+  })
+  assert.equal(control.nodeId, 'canvas-perf-image-0')
+})
+
+test('scenario preconditions enforce exact 200-node select-all, exact 200-node group membership, and tight low-zoom target', () => {
+  // Select-all rejects partial selection (e.g. 2/200 or 199/200) and missing store bridge
+  const noStore = validateSelectionPrecondition({
+    scenario: 'drag-nodes-all',
+    want: 200,
+    nodeTotal: 200,
+    canvasState: { hasStore: false, selectedCount: null, totalNodes: null },
+    exact: true,
+  })
+  assert.equal(noStore.ok, false)
+
+  const onlyTwo = validateSelectionPrecondition({
+    scenario: 'drag-nodes-all',
+    want: 200,
+    nodeTotal: 200,
+    canvasState: { hasStore: true, totalNodes: 200, selectedCount: 2 },
+    exact: true,
+  })
+  assert.equal(onlyTwo.ok, false)
+
+  const exactAll = validateSelectionPrecondition({
+    scenario: 'drag-nodes-all',
+    want: 200,
+    nodeTotal: 200,
+    canvasState: { hasStore: true, totalNodes: 200, selectedCount: 200 },
+    exact: true,
+  })
+  assert.equal(exactAll.ok, true)
+  assert.equal(exactAll.selectedCount, 200)
+
+  // Group-frame-200 rejects a group with fewer than 200 members or missing DOM box
+  const shortGroup = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 200,
+    expectedMembers: 200,
+    beforeGroupIds: new Set(),
+    canvasState: {
+      hasStore: true,
+      groups: [{ id: 'g-1', memberCount: 180 }],
+      domGroupIds: ['g-1'],
+    },
+  })
+  assert.equal(shortGroup.ok, false)
+
+  const missingDomGroup = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 200,
+    expectedMembers: 200,
+    beforeGroupIds: new Set(),
+    canvasState: {
+      hasStore: true,
+      groups: [{ id: 'g-1', memberCount: 200 }],
+      domGroupIds: [],
+    },
+  })
+  assert.equal(missingDomGroup.ok, false)
+
+  const validGroup200 = validateGroupFramePrecondition({
+    scenario: 'drag-group-frame-200',
+    want: 200,
+    nodeTotal: 200,
+    expectedMembers: 200,
+    beforeGroupIds: new Set(['g-old']),
+    canvasState: {
+      hasStore: true,
+      groups: [{ id: 'g-old', memberCount: 5 }, { id: 'g-200', memberCount: 200 }],
+      domGroupIds: ['g-old', 'g-200'],
+    },
+  })
+  assert.equal(validGroup200.ok, true)
+  assert.equal(validGroup200.groupId, 'g-200')
+  assert.equal(validGroup200.memberCount, 200)
+
+  // Low-zoom enforces tight tolerance around target zoom
+  assert.equal(validateLowZoomReached({ targetZoom: 0.21, actualZoom: 0.21 }).ok, true)
+  assert.equal(validateLowZoomReached({ targetZoom: 0.21, actualZoom: 0.2 }).ok, true)
+  assert.equal(validateLowZoomReached({ targetZoom: 0.21, actualZoom: 0.21 + LOW_ZOOM_TOLERANCE + 0.01 }).ok, false)
+  assert.equal(validateLowZoomReached({ targetZoom: 0.21, actualZoom: 0.35 }).ok, false)
+  assert.equal(validateLowZoomReached({ targetZoom: 0.21, actualZoom: null }).ok, false)
+})
+
+test('validateRoundCompleteness rejects incomplete rounds across all scenarios (fail closed on < requestedRuns)', () => {
+  // 1 of 5 valid rounds MUST fail closed
+  const partial = validateRoundCompleteness({
+    scale: 'I200',
+    scenario: 'drag-selection-overlay',
+    requestedRuns: 5,
+    completedRuns: 1,
+    roundFailures: [
+      { runIndex: 1, reason: '选区罩子抓手被挡' },
+      { runIndex: 2, reason: '没有采到帧' },
+      { runIndex: 3, reason: '选区罩子抓手被挡' },
+      { runIndex: 4, reason: '选区罩子抓手被挡' },
+    ],
+  })
+  assert.equal(partial.ok, false)
+  assert.match(partial.reason, /1\/5/)
+
+  // 0 of 5 rounds MUST fail closed
+  const empty = validateRoundCompleteness({
+    scale: 'I200STAR60',
+    scenario: 'drag-nodes-1',
+    requestedRuns: 5,
+    completedRuns: 0,
+    roundFailures: [{ runIndex: 0, reason: 'missing-required-node:canvas-perf-image-102' }],
+  })
+  assert.equal(empty.ok, false)
+
+  // Launch error MUST fail closed even if samples reached count
+  const errored = validateRoundCompleteness({
+    scale: 'I200',
+    scenario: 'drag-nodes-all',
+    requestedRuns: 5,
+    completedRuns: 5,
+    launchError: '低缩放前提未满足',
+  })
+  assert.equal(errored.ok, false)
+
+  // Positive case: exact requestedRuns with no launch error passes
+  const complete = validateRoundCompleteness({
+    scale: 'I200',
+    scenario: 'drag-selection-overlay',
+    requestedRuns: 5,
+    completedRuns: 5,
+  })
+  assert.equal(complete.ok, true)
+})
+
+test('summarize-scale-results deduplication preserves both regular I200 and low-zoom I200 rows without key collision', () => {
+  const sample = {
+    elapsedMs: 2000,
+    frames: 120,
+    frameP50Ms: 16.6,
+    frameP95Ms: 18.0,
+    cdpTaskMs: 300,
+    cdpScriptMs: 180,
+    cdpStyleMs: 30,
+    cdpLayoutMs: 20,
+    cdpLayoutCount: 10,
+    domFlushes: 120,
+    nodeStyleWrites: 2400,
+    medianTouchedPerFlush: 20,
+    subtreeMutations: 2400,
+    jsHeapMb: 90,
+  }
+  const regularPayload = {
+    label: 'perf-scenarios-canvas-drag-200-edges-100',
+    machineDetails: { cpuModel: 'TestCPU', cpus: 8, memoryGb: 32, platform: 'darwin', build: 'dist' },
+    results: [{
+      scale: 'I200',
+      scenario: 'drag-selection-overlay',
+      nodes: 200,
+      selected: 20,
+      viewport: { zoom: 0.42, mountedNodes: 200 },
+      runs: 5,
+      fps: 60,
+      frameP50Ms: 16.6,
+      frameP95Ms: 18.0,
+      crossRoundMedianFrameGapP95: 18.0,
+      perRoundFrameGapP95: [17.8, 18.0, 18.2, 17.9, 18.1],
+      frameMaxMs: 21.0,
+      jsMs: 180,
+      mainThreadOtherMs: 70,
+      longTasks: 0,
+      longTaskMaxMs: 0,
+      loadAvg1: 1.2,
+      samples: [sample],
+    }],
+  }
+  const lowZoomPayload = {
+    label: 'perf-scenarios-canvas-drag-200-low-zoom',
+    lowZoom: 0.21,
+    machineDetails: regularPayload.machineDetails,
+    results: [{
+      scale: 'I200',
+      scenario: 'drag-selection-overlay',
+      lowZoom: 0.21,
+      nodes: 200,
+      selected: 20,
+      viewport: { zoom: 0.21, mountedNodes: 200 },
+      runs: 5,
+      fps: 58,
+      frameP50Ms: 17.2,
+      frameP95Ms: 22.4,
+      crossRoundMedianFrameGapP95: 22.4,
+      perRoundFrameGapP95: [22.0, 22.4, 22.6, 22.1, 22.5],
+      frameMaxMs: 27.0,
+      jsMs: 210,
+      mainThreadOtherMs: 85,
+      longTasks: 0,
+      longTaskMaxMs: 0,
+      loadAvg1: 1.3,
+      samples: [sample],
+    }],
+  }
+  const lowZoomFewerRunsPayload = {
+    ...lowZoomPayload,
+    results: [{ ...lowZoomPayload.results[0], runs: 3, frameP95Ms: 99.9 }],
+  }
+
+  assert.equal(scaleResultVariant(regularPayload.results[0], regularPayload), 'default')
+  assert.equal(scaleResultVariant(lowZoomPayload.results[0], lowZoomPayload), 'low-zoom:0.21')
+  assert.notEqual(
+    scaleResultDedupKey(regularPayload.results[0], regularPayload),
+    scaleResultDedupKey(lowZoomPayload.results[0], lowZoomPayload),
+  )
+
+  const merged = mergeScaleResultPayloads([regularPayload, lowZoomFewerRunsPayload, lowZoomPayload])
+  assert.equal(merged.rows.length, 2)
+  const regularRow = merged.rows.find((row) => row.variant === 'default')
+  const lowZoomRow = merged.rows.find((row) => row.variant === 'low-zoom:0.21')
+  assert.ok(regularRow)
+  assert.ok(lowZoomRow)
+  assert.equal(regularRow.frameP95Ms, 18.0)
+  assert.equal(lowZoomRow.runs, 5)
+  assert.equal(lowZoomRow.frameP95Ms, 22.4)
+
+  // End-to-end CLI verification on tests/perf/summarize-scale-results.mjs
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-summarize-scale-test-'))
+  try {
+    const fileA = path.join(tempDir, 'a.json')
+    const fileB = path.join(tempDir, 'b.json')
+    fs.writeFileSync(fileA, JSON.stringify(regularPayload))
+    fs.writeFileSync(fileB, JSON.stringify(lowZoomPayload))
+    const stdout = execFileSync(process.execPath, [path.join(repoRoot, 'tests/perf/summarize-scale-results.mjs'), fileA, fileB], {
+      encoding: 'utf8',
+    })
+    assert.match(stdout, /\| `drag-selection-overlay` \| I200 \|/)
+    assert.match(stdout, /\| `drag-selection-overlay` \| I200 \(low-zoom:0\.21\) \|/)
+    assert.match(stdout, /JS\/其它忙 ms/)
+    assert.doesNotMatch(stdout, /JS\/绘制 ms/)
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true })
+  }
 })
 
 test('I200 matrix and selection-overlay scenario registrations pass validateScenarios and use valid scales/scenarios', () => {
