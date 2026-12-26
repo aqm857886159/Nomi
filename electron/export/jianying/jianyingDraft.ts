@@ -119,7 +119,7 @@ export async function removeRecordedLeftover(recordPath: string): Promise<void> 
   if (record) await removeOwned(record as Owned, recordPath);
 }
 
-export const recordOwned = (owned: Owned, recordPath: string): Promise<void> => writeJsonFileAtomicAsync(recordPath, owned);
+export const recordOwned = async (owned: Owned, recordPath: string): Promise<void> => await writeJsonFileAtomicAsync(recordPath, owned);
 
 /** 临时目录放在草稿文件夹旁边：同一个盘（能克隆、能原子改名），又不在剪映扫描的文件夹里。 */
 export async function createStaging(draftsDir: string): Promise<string> {

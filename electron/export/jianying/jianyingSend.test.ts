@@ -19,7 +19,7 @@ vi.mock("../../logging/logger", () => ({ logError: vi.fn(), logWarn: vi.fn() }))
 import type { JianyingSendRequest } from "../../shared/contracts/jianyingTypes";
 import { resolveFfmpegPath } from "../ffmpegRunner";
 import { resolveFfprobePath } from "../mediaProbe";
-import { assertPublishable, capcutCompileRunner, claimDraftName, findJianying, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
+import { assertPublishable, capcutCompileRunner, claimDraftName, findJianying, recordOwned, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
 import { cancelJianyingSend, sendToJianying } from "./jianyingSend";
 
 const FPS = 30;
@@ -499,7 +499,7 @@ describe("what a run may delete", () => {
     const leftover = folder(path.join(path.dirname(fs.realpathSync(draftsDir)), `${STAGING_PREFIX}crashed`));
     const claim = path.join(draftsDir, "上次占下的名字");
     fs.mkdirSync(claim);
-    fs.writeFileSync(path.join(process.env.NOMI_SETTINGS_DIR!, "jianying-staging.json"), JSON.stringify({ staging: leftover, claim }));
+    await recordOwned({ staging: leftover, claim }, path.join(process.env.NOMI_SETTINGS_DIR!, "jianying-staging.json"));
     await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true });
     expect(fs.existsSync(leftover)).toBe(false);
     expect(fs.existsSync(claim)).toBe(false);

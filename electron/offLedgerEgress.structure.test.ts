@@ -23,7 +23,6 @@ const CHILD_ASYNC: Entry = { disposition: "ledger", reason: "异步子进程：�
 /** key = `相对路径#出网口`。 */
 const REGISTRY: Record<string, Entry> = {
   "electron/export/jianying/jianyingDraft.ts#child-process": { ...CHILD_ASYNC, reason: "capcut-cli 写剪映草稿：本机文件进、本机文件出，只从导出 IPC 起，不在付费派发里" },
-  "electron/export/jianying/jianyingSend.ts#child-process": { ...CHILD_ASYNC, reason: "随包 ffmpeg 画一张黑底图：纯本机，只从导出 IPC 起，不在付费派发里" },
   "electron/catalog/dreaminaCli.ts#child-process": { ...CHILD_ASYNC, reason: "即梦 CLI：runTask process 分支的付费出网口，靠 child_process 诊断通道记账（矩阵 CLI 各格）" },
   "electron/ai/antigravityProcess.ts#child-process": { ...CHILD_ASYNC, reason: "Antigravity CLI 执行：runTask process 分支的付费出网口，靠 child_process 诊断通道记账" },
   "electron/ai/antigravityConnection.ts#child-process": { ...CHILD_ASYNC, reason: "Antigravity 预检（版本 / 模型清单）；在付费派发里起的话也进账（只会更保守）" },
