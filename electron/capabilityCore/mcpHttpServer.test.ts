@@ -8,6 +8,7 @@ import path from 'node:path'
 import { PassThrough } from 'node:stream'
 
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { DEFAULT_MAX_REQUEST_BODY_SIZE } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -115,6 +116,21 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
       expect(await response.json()).toEqual({ jsonrpc: '2.0', id: 7, error: { code: -32001, message: 'A verified MCP client connection is required', data: { code: 'mcp_connection_unauthenticated' } } })
       expect(response.headers.get('mcp-session-id')).toBeNull()
     }
+  })
+
+  it('未验证的混合批次只拒绝请求，保留数字零和字符串 id，不开会话', async () => {
+    const notification = { jsonrpc: '2.0', method: 'notifications/initialized' }
+    const reply = { jsonrpc: '2.0', id: 1, result: {} }
+    const mixed = await post(JSON.stringify([
+      JSON.parse(initializeBody(0)), notification, reply, { jsonrpc: '2.0', id: 'ping', method: 'ping' },
+    ]))
+    expect(await mixed.json()).toMatchObject([
+      { id: 0, error: { code: -32001 } },
+      { id: 'ping', error: { code: -32001 } },
+    ])
+    const passive = await post(JSON.stringify([notification, reply]))
+    expect(passive.status).toBe(202)
+    expect(server.sessionCount()).toBe(0)
   })
 
   it('已开的会话不许换人：别的客户端拿着会话号来 → -32001', async () => {
@@ -245,6 +261,14 @@ describe('HTTP 会话满载时只允许合法握手替换空闲会话', () => {
     expect(server.sessionCount()).toBe(1)
     expect(await ping(original)).toBe(404)
     expect(await ping(replacement)).toBe(200)
+  })
+
+  it('SDK 拒绝超限请求后，原会话仍能 ping', async () => {
+    const original = await openSession('codex')
+    const rejected = await post(initializeBody(2).padEnd(DEFAULT_MAX_REQUEST_BODY_SIZE + 1), identity('claude'))
+    expect(rejected.status).toBe(413)
+    expect(await rejected.json()).toMatchObject({ id: null, error: { code: -32000 } })
+    expect(await ping(original)).toBe(200)
   })
 
   it('resources/read 未完成时新握手回 503，读完后才能替换会话', async () => {

@@ -42,6 +42,24 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
     vi.unstubAllGlobals()
   })
 
+  it.each([[480, 832], [1920, 1080], [0, 0]])('fits the preview to %i × %i metadata', (width, height) => {
+    act(() => root.render(
+      <NodeMediaPreviewDialog mediaType="video" url="nomi-local://clip.mp4" title="Shot" onClose={vi.fn()} />
+    ))
+    const video = canvasViewport.querySelector('video')!
+    Object.defineProperties(video, { videoWidth: { value: width }, videoHeight: { value: height } })
+    act(() => { video.dispatchEvent(new Event('loadedmetadata')) })
+    const style = video.parentElement!.style
+    expect(style.aspectRatio).toBe(width ? String(width / height) : '')
+    if (width) {
+      expect(style.width).toContain('cqh')
+      expect(video.classList.contains('size-full')).toBe(true)
+    } else {
+      expect(style.width).toBe('')
+      expect(video.classList.contains('size-full')).toBe(false)
+    }
+  })
+
   // A8d 的灯箱 portal 在画布格，合成键盘事件仍然会传回选中节点的 NodeWrapper。
   function renderSelectedNode(Preview: () => React.JSX.Element) {
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })

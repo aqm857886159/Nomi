@@ -107,6 +107,11 @@ describe('forwarderFetch：每个出站请求发出前重核，身份头只在�
     expect(live.seen).toEqual([{ method: 'POST', url: '/mcp', client: 'claude-desktop', proof }])
     await expect(send(mcpHttpUrl(stray.port), { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(ForwarderTargetRefused)
     await expect(send(`http://127.0.0.1:${live.port}/other`, { method: 'GET' })).rejects.toBeInstanceOf(ForwarderTargetRefused)
+    // 即使环境和端点记录同时改指另一个活端口，已建连接也不能跟着改送身份。
+    env.NOMI_MCP_HTTP_PORT = String(stray.port)
+    writeMcpHttpEndpoint(stray.port)
+    await expect(send(mcpHttpUrl(stray.port), { method: 'DELETE' })).rejects.toBeInstanceOf(ForwarderTargetRefused)
+    env.NOMI_MCP_HTTP_PORT = String(live.port)
     writeEndpoint(live.port, DEAD_PID)
     await expect(send(mcpHttpUrl(live.port), { method: 'POST', body: '{}' })).rejects.toBeInstanceOf(ForwarderTargetRefused)
     expect(stray.seen).toEqual([])

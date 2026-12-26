@@ -116,7 +116,10 @@ test('scope bootstraps before classification with the shared Git failure policy 
   assert.equal(checkout.if, undefined)
   assert.equal(checkout['continue-on-error'], undefined)
   assert.equal(checkout.shell, 'bash')
-  assert.deepEqual(checkout.env, { GITHUB_TOKEN: '${{ github.token }}' })
+  assert.deepEqual(checkout.env, {
+    GITHUB_TOKEN: '${{ github.token }}',
+    GITHUB_EVENT_NAME: '${{ github.event_name }}',
+  })
   assert.equal(batch.id, 'batch')
   assert.equal(batch.run, 'node scripts/ci/mainBatchBase.mjs')
   assert.equal(batch.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'")
@@ -243,6 +246,88 @@ test('scope checkout refuses HTTP 403 and invalid refs immediately without leaki
   }
 })
 
+test('scope checkout on pull_request fetches depth=2 and resolves head^1 so stale base.sha cannot inflate the diff', scopeFixtureOptions, (t) => {
+  const checkout = workflow.jobs.scope.steps.find((step) => step.id === 'checkout')
+  assert.match(checkout.run, /const fetchDepth = eventName === 'pull_request' \? '2' : '1'/)
+  const root = makeTempDir('scope-pr-merge-base-')
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }))
+  const remote = path.join(root, 'remote')
+  const work = path.join(root, 'work')
+  for (const dir of [remote, work]) fs.mkdirSync(dir)
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+  git(remote, 'init', '-q', '-b', 'main')
+  for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
+    'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
+    fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
+    fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
+  }
+  const commit = (message) => {
+    git(remote, 'add', '.')
+    git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qm', message)
+    return git(remote, 'rev-parse', 'HEAD')
+  }
+  const oldBase = commit('old base')
+  // Unrelated main commit after oldBase that would escalate to package/desktop/unit=full if diffed from stale base.sha.
+  fs.mkdirSync(path.join(remote, 'electron'), { recursive: true })
+  fs.writeFileSync(path.join(remote, 'electron/main.ts'), 'export const unrelated = true\n')
+  const freshMain = commit('unrelated main commit touching electron/main.ts')
+  // PR branch contains only a docs-only change branched from freshMain.
+  git(remote, 'checkout', '-qb', 'pr-branch', freshMain)
+  fs.mkdirSync(path.join(remote, 'docs'), { recursive: true })
+  fs.writeFileSync(path.join(remote, 'docs/only-doc.md'), '# doc only\n')
+  const prTip = commit('docs only PR commit')
+  git(remote, 'checkout', '-q', 'main')
+  git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'merge', '--no-ff', '-qm', 'Merge PR', prTip)
+  const mergeCommit = git(remote, 'rev-parse', 'HEAD')
+  assert.equal(git(remote, 'rev-parse', `${mergeCommit}^1`), freshMain)
+
+  const recordedArgs = path.join(root, 'fetch-args.json')
+  fs.writeFileSync(path.join(root, 'git'), `#!/usr/bin/env node
+const fs = require('node:fs')
+const { execFileSync } = require('node:child_process')
+const args = process.argv.slice(2)
+if (args.includes('fetch')) {
+  fs.writeFileSync(${JSON.stringify(recordedArgs)}, JSON.stringify(args))
+  args[args.indexOf('https://github.com/owner/repo.git')] = ${JSON.stringify(pathToFileURL(remote).href)}
+}
+execFileSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
+`, { mode: 0o755 })
+
+  const env = {
+    ...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}`,
+    GITHUB_TOKEN: 'scope-pr-fixture-token', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'owner/repo',
+    GITHUB_EVENT_NAME: 'pull_request', NOMI_VALIDATION_MODE: '', NOMI_BASE_SHA: oldBase, NOMI_HEAD_SHA: mergeCommit,
+    GITHUB_OUTPUT: path.join(root, 'output'),
+  }
+  const fetchResult = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', checkout.run], { cwd: work, env, encoding: 'utf8' })
+  assert.equal(fetchResult.status, 0, fetchResult.stdout + fetchResult.stderr)
+  assert.ok(JSON.parse(fs.readFileSync(recordedArgs, 'utf8')).includes('--depth=2'))
+
+  const profile = spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: work, env, encoding: 'utf8' })
+  assert.equal(profile.status, 0, profile.stderr)
+  const output = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
+  assert.equal(output.base_sha, freshMain, 'must resolve comparison base to mergeCommit^1, never stale oldBase')
+  assert.equal(output.changed_count, '1')
+  assert.equal(output.reason, 'docs_only')
+  assert.equal(output.unit, 'focused')
+  assert.equal(output.desktop, 'false')
+  assert.equal(output.package, 'false')
+  assert.equal(output.core_smoke, 'false')
+
+  // Fallback control: a non-merge 1-parent commit on pull_request still falls back to NOMI_BASE_SHA.
+  fs.rmSync(env.GITHUB_OUTPUT)
+  const fallback = spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], {
+    cwd: remote,
+    env: { ...env, NOMI_BASE_SHA: oldBase, NOMI_HEAD_SHA: freshMain },
+    encoding: 'utf8',
+  })
+  assert.equal(fallback.status, 0, fallback.stderr)
+  const fallbackOutput = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
+  assert.equal(fallbackOutput.base_sha, oldBase)
+  assert.equal(fallbackOutput.package, 'true')
+})
+
 test('scope checkout handles empty and all-zero bases with the existing full validation', scopeFixtureOptions, (t) => {
   for (const [noBase, event, release] of [['', 'workflow_dispatch', true], ['0'.repeat(40), 'push', true], ['', 'push', false]]) {
     const { result, log, attempts, work, git, base, env } = prepareScopeCheckout(t, 0, '', { noBase, event })
@@ -353,6 +438,42 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Contracts 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
   assert.equal(contracts.steps.find((step) => step.name === 'Contracts summary'), undefined)
+  const installIndex = contracts.steps.findIndex((step) => step.run === 'pnpm install --frozen-lockfile')
+  const staticStepIndex = contracts.steps.findIndex((step) => step.name === 'Static contracts, lint, and types')
+  const tsCacheIndex = contracts.steps.findIndex((step) => step.name === 'Cache typecheck incremental build info')
+  const eslintCacheIndex = contracts.steps.findIndex((step) => step.name === 'Cache ESLint results')
+  assert.ok(tsCacheIndex > installIndex && tsCacheIndex < staticStepIndex)
+  assert.ok(eslintCacheIndex > installIndex && eslintCacheIndex < staticStepIndex)
+  assert.equal(contracts.steps[tsCacheIndex].uses, 'actions/cache@v6')
+  assert.equal(contracts.steps[tsCacheIndex].with.path, 'node_modules/.cache/nomi-typecheck')
+  const tsRestoreLines = contracts.steps[tsCacheIndex].with['restore-keys'].trim().split('\n')
+  assert.equal(tsRestoreLines.length, 1, 'typecheck restore-keys must not include an unhashed fallback')
+  assert.match(tsRestoreLines[0], /hashFiles\(/)
+  assert.equal(contracts.steps[tsCacheIndex].with.key, `${tsRestoreLines[0]}\${{ github.sha }}`)
+  assert.equal(contracts.steps[eslintCacheIndex].uses, 'actions/cache@v6')
+  assert.equal(contracts.steps[eslintCacheIndex].with.path, '.tmp/eslintcache')
+  const eslintRestoreLines = contracts.steps[eslintCacheIndex].with['restore-keys'].trim().split('\n')
+  assert.equal(eslintRestoreLines.length, 1, 'eslint restore-keys must not include an unhashed fallback')
+  assert.match(eslintRestoreLines[0], /hashFiles\(/)
+  for (const input of [
+    "'pnpm-lock.yaml'",
+    "'eslint.config.*'",
+    "'scripts/eslint-rules/**'",
+    "'scripts/lib/motionTokenScan.mjs'",
+    "'scripts/model-status-one-home.mjs'",
+    "'scripts/canvas-store-subscriptions.mjs'",
+    "'scripts/ui-money-format.mjs'",
+    "'scripts/focus-by-tag-lookup.mjs'",
+    "'scripts/param-value-door-rule.mjs'",
+    "'scripts/resident-selection-owner.mjs'",
+    "'scripts/t8-structural-guards.mjs'",
+    "'docs/engineering/test-cold-import-baseline.json'",
+    "'tests/perf/scenarios/**'",
+  ]) {
+    assert.ok(eslintRestoreLines[0].includes(input), `eslint cache key must hash ${input}`)
+  }
+  assert.equal(contracts.steps[eslintCacheIndex].with.key, `${eslintRestoreLines[0]}\${{ github.sha }}`)
+  assert.equal(contracts.steps[staticStepIndex].env?.NOMI_TYPECHECK_INCREMENTAL, '1')
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
@@ -638,6 +759,38 @@ test('macOS package is selected independently and retains build, package, and si
   ])
 })
 
+test('the Design Lab trial selects once, captures small changes in place and gathers four disjoint packets', () => {
+  const pair = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/design-lab-pair.yml'), 'utf8'))
+  assert.deepEqual(pair.permissions, { contents: 'read' })
+  const { select, pair: split, review } = pair.jobs
+  assert.ok(select.if.includes('draft'))
+  assert.equal(split.if, "needs.select.outputs.parts == '4'")
+  assert.deepEqual(split.strategy.matrix.part, [1, 2, 3, 4])
+  assert.equal(split.strategy['fail-fast'], false)
+  assert.equal(review.needs, 'pair')
+  for (const job of [select, split]) {
+    assert.match(job.container.image, /@sha256:[a-f0-9]{64}$/)
+    assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
+    assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
+    assert.equal(job.steps[0].with['persist-credentials'], false)
+    assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
+  }
+  assert.deepEqual([select, split, review].map(job => runCommands(job).filter(cmd => cmd.includes('pnpm install')).length), [1, 0, 0])
+  for (const [job, artifact, mode] of [[split, 'lab-prepared', '--capture'], [review, 'lab-review-runtime', '--review']]) {
+    const upload = select.steps.find(step => step.with?.name === artifact)
+    assert.equal(upload.if, "steps.plan.outputs.parts == '4'")
+    assert.equal(upload.with['if-no-files-found'], 'error')
+    assert.ok(upload.with.path.trim().split('\n').every(file => /^outputs\/lab-prepared\/[\w*-]+\.tar$/.test(file)))
+    const download = job.steps.findIndex(step => step.with?.name === artifact)
+    assert.ok(download >= 0)
+    assert.equal(job.steps[download].uses, 'actions/download-artifact@v7')
+    const restore = job.steps.findIndex(step => step.run === 'node tests/ux/design-lab/pairedRuntime.mjs ' + mode)
+    const use = job.steps.findIndex(step => /localRelative.mjs --capture|relativeReview.mjs/.test(step.run))
+    assert.ok(download < restore && restore < use)
+  }
+  for (const job of [select, review]) assert.ok(runCommands(job).some(command => command.includes('relativeReview.mjs')))
+})
+
 test('design lab compares pixels on the pinned Mac and measures orphan lines on sharded Linux, without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) visual')
@@ -673,9 +826,10 @@ test('design lab compares pixels on the pinned Mac and measures orphan lines on 
   assert.deepEqual(runCommands(orphanLab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'sudo apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk',
+    'sudo bash scripts/ci-install-lab-fonts.sh',
     'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
+  assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
   assert.equal(orphanLab['timeout-minutes'], 40)
   // 片数按格数现算，分母取作业总数：格子加多了自己多开一片，合起来永远是全部格子。
   assert.deepEqual(orphanLab.strategy, { 'fail-fast': false, matrix: { shard: '${{ fromJSON(needs.scope.outputs.orphan_shards) }}' } })

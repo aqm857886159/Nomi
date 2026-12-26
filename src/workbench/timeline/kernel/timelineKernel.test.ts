@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { timelineOperationSchema } from '../../../../electron/shared/timeline/timelineOperations'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import {
   applyTimelineOperations,
@@ -225,11 +226,16 @@ describe('timeline kernel operations', () => {
     expect(result.timeline.tracks[0]?.clips[0]?.audio).toMatchObject({ gainDb: -6, fadeOutFrames: 5 })
   })
 
-  it('rejects invalid transition support and overlapping audio fades before commit', () => {
+  it('accepts exactly the renderable transition choices at the operation boundary', () => {
+    const accepts = (type: string) => timelineOperationSchema.safeParse({
+      kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type, durationFrames: 6,
+    }).success
+    for (const type of ['cut', 'dissolve', 'fade']) expect(accepts(type)).toBe(true)
+    for (const type of ['match_cut', 'whip_pan']) expect(accepts(type)).toBe(false)
+  })
+
+  it('rejects overlapping audio fades before commit', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 30, 60)])
-    const unsupported = applyTimelineOperation(state, { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'match_cut', durationFrames: 6 })
-    expect(unsupported.ok).toBe(false)
-    expect(unsupported.diagnostics[0]?.code).toBe('transition_unsupported_type')
     const overlap = applyTimelineOperation(state, { kind: 'clip-audio', clipId: 'a', audio: { fadeInFrames: 20, fadeOutFrames: 20 } })
     expect(overlap.ok).toBe(false)
     expect(overlap.diagnostics[0]?.code).toBe('clip_audio_fade_overlap')
