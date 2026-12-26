@@ -25,9 +25,14 @@
  *   pnpm exec tsx scripts/check-model-face-frozen.mjs                     校验
  *   pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline   改基线（要在 PR 里逐条说明模型看到的什么变了）
  */
-import { repoRoot } from './lib/repoPaths.mjs'
-import { assemblyProblems, captureModelFace, declaredVerbs, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
+import { repoRoot } from './lib/repoPaths.mjs'
+import { assemblyProblems, captureModelFace, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
+
+const VERBS_DIR = 'electron/shared/agentCapabilities/verbs'
 const UPDATE = 'pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline'
 
 function fail(title, lines, next) {
@@ -35,6 +40,23 @@ function fail(title, lines, next) {
   for (const line of lines) console.error(`  · ${line}`)
   for (const line of next) console.error(`  → ${line}`)
   process.exit(1)
+}
+
+/**
+ * 声明了哪些工具：把 `verbs/` 里每个文件导出的 `…Verbs()` 都叫一遍 → Map(工具名 → 声明它的文件)。
+ * 不经过装配入口（`verbDeclarations.ts`），所以装配漏了谁，和这份一对就看得出来。
+ */
+async function declaredVerbs() {
+  const declared = new Map()
+  for (const name of fs.readdirSync(path.join(repoRoot, VERBS_DIR)).sort()) {
+    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue
+    const module = await import(pathToFileURL(path.join(repoRoot, VERBS_DIR, name)).href)
+    for (const [key, family] of Object.entries(module)) {
+      if (!key.endsWith('Verbs') || typeof family !== 'function') continue
+      for (const verb of family()) if (!declared.has(verb.name)) declared.set(verb.name, `${VERBS_DIR}/${name}`)
+    }
+  }
+  return declared
 }
 
 let baseline
@@ -45,7 +67,7 @@ try {
 }
 const tools = await captureModelFace()
 
-const assembly = assemblyProblems(await declaredVerbs(repoRoot), tools)
+const assembly = assemblyProblems(await declaredVerbs(), tools)
 if (assembly.length > 0) {
   fail(`声明的工具和装配出来的对不上（${assembly.length} 处）：`, assembly, [
     '改名单、重算都过不了这一条：漏装的补进装配；真不要的工具，连声明一起删。',

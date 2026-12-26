@@ -11,13 +11,11 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 
 import { formatEntryJson, readEntryDirectory, refuseRetiredFile } from './lib/entryDirectory.mjs'
 
 export const MODEL_FACE_DIR = 'scripts/model-face-baseline'
 const RETIRED_FILE = 'scripts/model-face-baseline.json'
-const VERBS_DIR = 'electron/shared/agentCapabilities/verbs'
 
 /** 键序稳定：对象按键名排序递归重建，数组保持原序（目录顺序是合同，见 `verbDeclarations.ts` 文件头）。 */
 export function stableSort(value) {
@@ -69,32 +67,15 @@ export async function captureModelFace() {
 }
 
 /**
- * 声明了哪些工具：把 `verbs/` 里每个文件导出的 `…Verbs()` 都叫一遍 → Map(工具名 → 声明它的文件)。
- * 不经过装配入口（`verbDeclarations.ts`），所以装配漏了谁，和这份一对就看得出来。
- */
-export async function declaredVerbs(repoRoot) {
-  const declared = new Map()
-  for (const name of fs.readdirSync(path.join(repoRoot, VERBS_DIR)).sort()) {
-    if (!name.endsWith('.ts') || name.endsWith('.test.ts')) continue
-    const module = await import(pathToFileURL(path.join(repoRoot, VERBS_DIR, name)).href)
-    for (const [key, family] of Object.entries(module)) {
-      if (!key.endsWith('Verbs') || typeof family !== 'function') continue
-      for (const verb of family()) if (!declared.has(verb.name)) declared.set(verb.name, `${VERBS_DIR}/${name}`)
-    }
-  }
-  return declared
-}
-
-/**
  * 声明和装配逐名对账。名单是手写的，跟着错的装配一起改就看不出漏了谁（2026-12-26 #2396 复核：漏装两个取消工具、
  * 名单同步改，重算就放行了），所以这一条不看名单，重算之前也要过。反过来，装配出一个声明里数不到的，
- * 就是上面那个数法漏看了一处，同样点名。
+ * 就是数声明的那一处（check-model-face-frozen.mjs 的 declaredVerbs）漏看了，同样点名。
  */
 export function assemblyProblems(declared, tools) {
   const assembled = new Set(tools.map((tool) => tool.name))
   return [
     ...[...declared].filter(([name]) => !assembled.has(name)).map(([name, file]) => `- ${name}（${file} 里声明了，没装配上）`),
-    ...[...assembled].filter((name) => !declared.has(name)).map((name) => `+ ${name}（装配出来了，${VERBS_DIR}/ 里没有哪个 …Verbs() 声明它）`),
+    ...[...assembled].filter((name) => !declared.has(name)).map((name) => `+ ${name}（装配出来了，声明里数不到它）`),
   ]
 }
 
