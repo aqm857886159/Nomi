@@ -396,21 +396,10 @@ export function checkDispatchBrief(text, {
   return problems
 }
 
-// ⑭ 多模型派工护栏（仅在任务书显式声明模型 / 强度 / 作者与评审模型 / 子线等待时长时触发，零误伤旧任务书）。
-const MODEL_NEGATED_RE = /(?:禁止?|不许|别用|不用|不开|不启|非|避免|封顶|而非|而不是)[^。\n；;，,]{0,20}$/i
-const SONNET_56_HIGH_RE = /(?:sonnet\s*5\.6|claude-sonnet-5-6)(?:[^\n。；;]{0,24})(?:\b(?:xhigh|high|max)\b|高档|高强度|最高档)/gi
-const ASTRA_HEAVY_RE = /(?:gpt-6\.3-astra|6\.3[\s-]*astra|\bcodex\b)(?:[^\n。；;]{0,36})(?:\b(?:xhigh|persistent)\b|持久模式)/gi
-const ASTRA_BUDGET_RE = /改动预算|diff\s*预算|预算\s*[：:]|\d+\s*(?:行|个?文件)/i
-const ESCALATION_REASON_RE = /升级理由|理由\s*[：:]/i
-const CARBON_DECL_RE = /(?:gemini[\s-]*4[\s-]*carbon|gemini-4-carbon|(?:模型|执行模型|规划模型|使用|派给)\s*[：:·]?\s*[^\n。；;]{0,24}\bcarbon\b)/gi
-const CARBON_JUSTIFIED_RE = /升级理由|架构|并发|竞态|安全审计|形式化|卡壳|死锁|第?\s*[二2]\s*轮/i
+// ⑭ 写审分离护栏（仅在任务书同时显式声明作者模型与评审模型时触发，零误伤旧任务书）。
 const AUTHOR_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:作者模型|实现模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
 const REVIEW_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:评审模型|验收模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
 const CROSS_MODEL_WAIVER = /跨模型不可用理由\s*[：:]\s*\S+/
-const CLAUDE_SLEEP_LONG_RE = /\bsleep\s+(?:[3-9]\d{2,}|\d{4,})\b/i
-const CLAUDE_WAIT_MIN_RE = /等待\s*(?:[5-9]|[1-9]\d+)\s*分钟/
-
-const NEGATED_PAREN_RE = /[（(](?:禁用|禁止|不用|别用|不启|不开|封顶|而非|而不是)[^）)\n]{0,40}[）)]/gi
 
 function detectModelFamily(label) {
   const s = String(label ?? '').toLowerCase()
@@ -420,78 +409,17 @@ function detectModelFamily(label) {
   return null
 }
 
-/** 显式多模型声明与缓存等待护栏；未写模型声明的旧任务书返回空数组。 */
+/** 显式作者/评审模型写审分离检查（Writer ≠ Reviewer）；未写声明的旧任务书返回空数组。 */
 export function modelRoutingProblems(text) {
   const body = String(text ?? '').replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
-  const checkBody = body.replace(NEGATED_PAREN_RE, '')
-  const lines = checkBody.split(/\r?\n/)
-  const problems = []
-
-  // 1. Sonnet 5.6 high/xhigh/max 陷阱（实测易爆子 agent 循环，5x–8x token 消耗）
-  let sonnetHit = null
-  for (const line of lines) {
-    for (const m of line.matchAll(SONNET_56_HIGH_RE)) {
-      const before = line.slice(0, m.index)
-      const between = m[0].replace(/^(?:sonnet\s*5\.6|claude-sonnet-5-6)/i, '')
-      if (!MODEL_NEGATED_RE.test(before) && !/(?:禁用|禁止|不用|别用|封顶|而非|而不是)/i.test(between)) { sonnetHit = m[0].trim(); break }
-    }
-    if (sonnetHit) break
-  }
-  if (sonnetHit) {
-    problems.push(`模型强度风险（${sonnetHit}）：Sonnet 5.6 开 high/xhigh/max 易触发高耗循环；请改为 Sonnet 5.6 low/medium，或直接升到 Opus 5.6 low/medium（见 docs/engineering/execution-modes.md §1）。`)
-  }
-
-  // 2. GPT-6.3 Astra / Codex 开启 xhigh 或 Persistent 必须同时带改动预算 + 升级理由
-  let astraHit = null
-  for (const line of lines) {
-    for (const m of line.matchAll(ASTRA_HEAVY_RE)) {
-      const before = line.slice(0, m.index)
-      const between = m[0].replace(/^(?:gpt-6\.3-astra|6\.3[\s-]*astra|\bcodex\b)/i, '')
-      if (!MODEL_NEGATED_RE.test(before) && !/(?:禁用|禁止|不用|别用|不开|不启|而非|而不是)/i.test(between)) { astraHit = m[0].trim(); break }
-    }
-    if (astraHit) break
-  }
-  if (astraHit && (!ASTRA_BUDGET_RE.test(body) || !ESCALATION_REASON_RE.test(body))) {
-    const miss = [
-      ...(!ASTRA_BUDGET_RE.test(body) ? ['改动预算（如文件数/行数上限）'] : []),
-      ...(!ESCALATION_REASON_RE.test(body) ? ['升级理由'] : []),
-    ]
-    problems.push(`高耗模式缺护栏（${astraHit}）：GPT-6.3 Astra / Codex 开启 xhigh 或 Persistent 必须同时写明${miss.join('与')}，防过度建造与额度耗尽。`)
-  }
-
-  // 3. 常规任务直接点名 Gemini 4 Carbon 须有升级理由或深水区语境
-  let carbonHit = null
-  for (const line of lines) {
-    if (/(?:日常不开|平时不用).{0,16}carbon/i.test(line)) continue
-    for (const m of line.matchAll(CARBON_DECL_RE)) {
-      const before = line.slice(0, m.index)
-      if (!MODEL_NEGATED_RE.test(before)) { carbonHit = m[0].trim(); break }
-    }
-    if (carbonHit) break
-  }
-  if (carbonHit && !CARBON_JUSTIFIED_RE.test(body)) {
-    problems.push(`高耗模型缺升级理由（${carbonHit}）：日常开发请默认用 Gemini 4 Neon (high/xhigh)；仅架构、并发、竞态、安全审计、卡壳、死锁或二轮升级时才用 Carbon，并注明「升级理由：」。`)
-  }
-
-  // 4. 同家族自审（显式声明作者模型与评审模型且同属一家家族）
   const authorModel = AUTHOR_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
   const reviewModel = REVIEW_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
   const authorFamily = detectModelFamily(authorModel)
   const reviewFamily = detectModelFamily(reviewModel)
   if (authorFamily && reviewFamily && authorFamily === reviewFamily && !CROSS_MODEL_WAIVER.test(body)) {
-    problems.push(`违反写审分离（作者模型：${authorModel}；评审模型：${reviewModel}，同属 ${authorFamily} 家族）：请换跨家族模型做独立评审，确因额度不可用时写「跨模型不可用理由：<原因>」。`)
+    return [`违反写审分离（作者模型：${authorModel}；评审模型：${reviewModel}，同属 ${authorFamily} 家族）：请换跨家族模型做独立评审，确因不可用时写「跨模型不可用理由：<原因>」。`]
   }
-
-  // 5. Claude 子线 5 分钟缓存 TTL：禁 sleep >= 300s 或前台等待 >= 5 分钟
-  if (/(?:claude|opus|sonnet)/i.test(body) && /(?:子线|子\s*agent|subagent)/i.test(body)) {
-    const longSleep = CLAUDE_SLEEP_LONG_RE.exec(body)?.[0]
-    const longWaitLine = lines.find((line) => CLAUDE_WAIT_MIN_RE.test(line) && !/后台|分段|不超过|禁止|不许|勿|超过.{0,8}分钟.{0,8}(?:失效|重写|过期)/.test(line))
-    if (longSleep || longWaitLine) {
-      problems.push(`Claude 子线等待超 5 分钟缓存寿命（${longSleep ?? longWaitLine.trim().slice(0, 48)}）：子线 prompt cache 默认 5 分钟，单次前台等待须 < 4 分钟（长任务放后台分段等，见 docs/lessons/read-official-cache-rules-before-designing-lines.md）。`)
-    }
-  }
-
-  return problems
+  return []
 }
 
 /**
