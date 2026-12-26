@@ -12,7 +12,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 2412,
   "manualReview": "reviewed",
   "evidence": [
     "src/workbench/timeline/addAssetToTimeline.test.ts",

@@ -53,6 +53,20 @@ describe('storyboardPatchShots scoped production coverage', () => {
     expect(result.nextPlan.shots[1].modelKey).toBe('old-model')
   })
 
+  it('改镜头类型：模型、供应商、档位一起清；只是同一个模型再点一遍，档位还在', () => {
+    const shot = { ...basePlan.shots[1], variantId: 'pro' }
+    const plan = { ...basePlan, shots: [shot] }
+    const select = { kind: 'all' } as const
+    const image = previewStoryboardPatchShots(plan, input({ select, patch: { shotKind: 'image' } })).nextPlan.shots[0]
+    expect([image.modelKey, image.modelVendor, image.variantId]).toEqual([undefined, undefined, undefined])
+
+    const patch = { shotKind: 'video' as const, promptAppend: '跟拍', modelKey: 'old-model', modelVendor: 'old-vendor' }
+    const same = previewStoryboardPatchShots(plan, input({ select, patch })).nextPlan.shots[0]
+    expect(same).toMatchObject({ prompt: '跟拍', params: shot.params, modelKey: 'old-model', variantId: 'pro' })
+    const other = previewStoryboardPatchShots(plan, input({ select, patch: { ...patch, modelKey: 'new-model' } })).nextPlan.shots[0]
+    expect([other.modelKey, other.variantId]).toEqual(['new-model', undefined])
+  })
+
   it('resets incompatible fields on kind change before applying explicit overrides', () => {
     const image = { ...basePlan.shots[1], shotKind: 'image' as const, durationSec: 0 }
     const plan = { ...basePlan, shots: [image] }
