@@ -60,6 +60,8 @@ describe("extractTextFromBytes (hostile spreadsheets)", () => {
 
   // CVE-2024-22363：样式表里六十万个不闭合的注释开头。解析是同步的，旧版本要回溯两分钟以上，
   // 修过的版本几十毫秒；判分就是用例本身的超时，不另立一条耗时断言。
+  // 30 秒是 vitest 配置的用例默认超时：同一台机器上旧库（0.18.5）跑了 236 秒、修过的 0.20.3 几十毫秒，
+  // 差几千倍，机器快慢翻不了案；这是有意按超时判，别调大超时，也别缩小样本。
   it("does not stall on a backtracking payload", async () => {
     expect(await readSheet("redos.xlsx")).not.toBeNull();
   });
