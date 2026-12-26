@@ -20,8 +20,8 @@ export const framingPatchSchema = framingSchema.partial().refine(
 )
 
 export const captionLookSchema = z.object({
-  preset: z.string(),
-  color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  preset: z.string().describe('Caption preset ID'),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).describe('Text color override (#RRGGBB)').optional(),
 })
 export const textLayoutSchema = z.object({
   position: z.object({
@@ -29,7 +29,7 @@ export const textLayoutSchema = z.object({
     y: z.number().min(0).max(1).describe('Fraction of height from top'),
   }).strict().describe('Text center'),
   scale: z.number().finite().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX).describe('Text zoom'),
-  look: captionLookSchema,
+  look: captionLookSchema.describe('Caption appearance'),
   fontFamily: z.enum(TEXT_FONT_IDS).describe('Typeface'),
 }).strict()
 

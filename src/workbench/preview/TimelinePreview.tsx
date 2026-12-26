@@ -520,7 +520,6 @@ export default function TimelinePreview({
                 {canvas && <CaptionLayer clip={clip} {...frameSize(exportResolution, aspectRatio)} />}
                 {selected ? (
                   <OverlaySelectionBox
-                    key={clip.id}
                     centerNorm={transform.position}
                     scale={transform.scale}
                     stageWidth={stageSize.width}
@@ -535,7 +534,6 @@ export default function TimelinePreview({
                   </OverlaySelectionBox>
                 ) : (
                   <div
-                    key={clip.id}
                     className="workbench-preview-player__text-box absolute pointer-events-auto cursor-pointer select-none"
                     style={{ ...centerStyle, ...contentStyle }}
                     onPointerDown={(event) => { event.stopPropagation(); selectTimelineClip(clip.id) }}
