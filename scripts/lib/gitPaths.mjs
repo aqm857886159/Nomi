@@ -41,9 +41,10 @@ export const countTextLines = (text) => (!text ? 0 : text.split('\n').length - (
  * 跑一条列路径的 git 命令，返回未转义的路径数组。
  * 用法与原来一致，只是别自己写 `-z`：`gitPaths(['diff', '--name-only', base, head])`。
  */
-export function gitPaths(args, { cwd = process.cwd() } = {}) {
+export function gitPaths(args, { cwd = process.cwd(), stdio } = {}) {
   const stdout = execFileSync('git', withNulTermination(args), {
     cwd,
+    stdio,
     encoding: 'utf8',
     maxBuffer: PATH_LISTING_MAX_BUFFER,
   })

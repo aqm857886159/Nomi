@@ -5,8 +5,18 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { execGhWriteSync } from './lib/transientRetry.mjs'
+import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
 
-function open(argv) {
+/** 现在还有谁在改同样的文件：只告诉开请求的人，不拦；算不出来也照开。 */
+async function showOthers() {
+  try {
+    const root = openWorkRoot(process.cwd())
+    const others = await openWorkText(root, (work) => ownPlaces(root, work))
+    if (others) console.log(`\n[pr:open] 还有人在改同样的文件（只是告诉你，不拦）\n${others}\n`)
+  } catch (error) { console.log(`[pr:open] 没算出谁在改同样的文件（不影响开请求）：${String(error.message).split('\n')[0]}`) }
+}
+
+async function open(argv) {
   if (argv[0] === '--') argv.shift()
   const operation = argv[0] === 'edit' ? 'edit' : 'create'
   if (argv[0] === operation) argv.shift()
@@ -44,11 +54,12 @@ function open(argv) {
   for (const key of ['base', 'head', 'title', 'body-file']) {
     if (values[key] !== undefined) args.push('--' + key, values[key])
   }
+  if (operation === 'create') await showOthers()
   execGhWriteSync(args, { stdio: 'inherit' })
 }
 
 try {
-  open(process.argv.slice(2))
+  await open(process.argv.slice(2))
 } catch (error) {
   console.error('[pr:open]', error.message)
   process.exitCode = error.status || 1
