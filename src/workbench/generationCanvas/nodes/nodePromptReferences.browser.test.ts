@@ -508,7 +508,8 @@ describe('写到名字按 Tab 就连上', () => {
     const { before, linked, undone, redone } = await run('linkAll')
     expect(before.tag).toBe('连上tab｜全部 2 张⇧ tab')
     expect(linked.prompt).toBe(`林夏${chip('lin')}看着陈默${chip('chen')}`)
-    expect(sources(linked).sort()).toEqual(['chen', 'lin'])
+    // 标签停在「陈默」后面，参考那一排照字里的先后：林夏在前。
+    expect(sources(linked)).toEqual(['lin', 'chen'])
     expect(linked.undo).toBe(before.undo + 1)
     expect(truth(undone)).toEqual(truth(before))
     expect(truth(redone)).toEqual(truth(linked))

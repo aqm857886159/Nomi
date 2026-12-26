@@ -80,12 +80,13 @@ function choicesIn(sheet: PromptCallSheet, called: PromptReferenceHost['called']
 function take(editor: Editor, host: PromptReferenceHost, offer: PromptOffer, all: boolean): void {
   if (offer.kind === 'full') return
   const [first] = offer.picks
-  const picks = all || offer.kind === 'text' ? offer.picks : [first]
+  // 参考那一排的先后跟着字里的先后，不管标签停在哪个名字后面。
+  const picks = all || offer.kind === 'text' ? [...offer.picks].sort((a, b) => a.at - b.at) : [first]
   commitWithReferences(editor, () => host.connect(picks.map((pick) => pick.image)), (placed) => {
     if (placed.length !== picks.length) return
     const { schema, tr: transaction } = editor.state
     // 从后往前插，前面的位置不动。
-    for (const { image, at } of [...picks].sort((a, b) => b.at - a.at)) {
+    for (const { image, at } of [...picks].reverse()) {
       const chip = schema.nodes.assetMention!.create({ url: image.url, index: placed.find((item) => item.url === image.url)?.index ?? null, kind: 'image' })
       const written = image === first.image && offer.kind === 'name' ? offer.replace ? image.name : offer.complete : undefined
       const [from, to] = image === first.image && offer.kind === 'name' && offer.replace ? offer.replace : [at, at]
