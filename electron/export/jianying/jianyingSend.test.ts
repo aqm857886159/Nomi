@@ -441,8 +441,9 @@ describe("media checks before writing", () => {
   });
 
   it("blames the component, not the files, when the probe cannot start", async () => {
+    // A folder never starts on any system; Linux runs an empty file as a script and calls it a success.
     const broken = path.join(root, "not-a-program");
-    fs.writeFileSync(broken, "");
+    fs.mkdirSync(broken);
     vi.stubEnv("NOMI_FFPROBE_PATH", broken);
     const result = await sendToJianying(request(), { compile, now: NOW });
     expect(result).toMatchObject({ ok: false, code: "failed" });
