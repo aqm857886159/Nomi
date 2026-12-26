@@ -276,7 +276,7 @@ export async function runGenerationNode(
       const live = useGenerationCanvasStore.getState()
       const current = live.nodes.find(node => node.id === id)
       if (current?.result?.id !== latest.id) return
-      if (reconcilePrimaryChange(id, latest, { generated: prior?.result })) {
+      if (reconcilePrimaryChange(id, latest, { generated: prior?.result, priorMeta: prior?.meta })) {
         useGenerationCanvasStore.setState(getHistoryFlags())
       }
     })

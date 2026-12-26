@@ -30,6 +30,10 @@ const DEFAULT_PROBES: MediaProbes = {
   readAudioDuration: readAudioDurationSeconds,
 }
 
+function validDurationSeconds(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
 /** Normalize the drag contract back to the shared AssetRef contract. */
 export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): TimelineAssetRef | null {
   const renderUrl = typeof payload.renderUrl === 'string' ? payload.renderUrl.trim() : ''
@@ -37,11 +41,13 @@ export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): Timel
   if (payload.kind !== 'image' && payload.kind !== 'video' && payload.kind !== 'audio') return null
   const id = payload.origin.source === 'project' ? payload.origin.relativePath : payload.origin.nodeId
   if (!id) return null
+  const durationSeconds = validDurationSeconds(payload.durationSeconds)
   return {
     id,
     kind: payload.kind,
     name: payload.name,
     renderUrl,
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
     source: payload.origin.source === 'project' ? 'project' : 'canvas',
     origin: payload.origin,
   }
@@ -64,11 +70,17 @@ export async function buildAssetTimelineClip(
   probes: MediaProbes = DEFAULT_PROBES,
 ): Promise<TimelineClip | null> {
   if (asset.kind === 'model3d') return null
-  const video = asset.kind === 'video' ? await probes.readVideoMetadata(asset.renderUrl) : null
-  const durationSeconds = asset.kind === 'audio' ? await probes.readAudioDuration(asset.renderUrl) : video?.durationSeconds
-  if (asset.kind !== 'image' && !(typeof durationSeconds === 'number' && Number.isFinite(durationSeconds) && durationSeconds > 0)) {
-    return null
+  const knownDuration = validDurationSeconds(asset.durationSeconds)
+  let video: Awaited<ReturnType<MediaProbes['readVideoMetadata']>> = null
+  let probedDuration: number | null | undefined
+  try {
+    video = asset.kind === 'video' ? await probes.readVideoMetadata(asset.renderUrl) : null
+    probedDuration = asset.kind === 'audio' ? await probes.readAudioDuration(asset.renderUrl) : video?.durationSeconds
+  } catch (error) {
+    if (knownDuration === undefined) throw error
   }
+  const durationSeconds = validDurationSeconds(probedDuration) ?? knownDuration
+  if (asset.kind !== 'image' && durationSeconds === undefined) return null
   const sourceAspectRatio = asset.kind === 'image' ? await readImageAspectRatio(asset.renderUrl) : video?.aspectRatio
   const clip = buildClipFromAssetRef(asset, { ...options, durationSeconds })
   return clip && sourceAspectRatio ? { ...clip, sourceAspectRatio } : clip

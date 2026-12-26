@@ -2,7 +2,7 @@ import { refusalText } from '../../../../electron/shared/timeline/timelineOperat
 import { trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { bringIn, refuse, requireClip, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, openTime, shotsOf, uncovered, type TimeMap } from './timelineFollow'
-import { appendFrame, blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import { appendFrame, blocksOf, insertionFrame, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
 
 // 画面的先后只在这一个文件里定：插在谁前面、换次序时别人让到哪。拖动、点按钮、Agent 都走这里。
@@ -92,14 +92,13 @@ export function reorder(clip: Span, blocks: readonly Span[], index: number, want
 }
 
 /**
- * 把一段放到某一帧：落点是空位就原样放下，别的不动。压到别的片段，或到了片尾（正好等于片尾也算），看它的边到没到邻居的中点，
- * 到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾，往前挪看开头。
+ * 把一段放到某一帧：看它的边到没到邻居的中点，到了就排到那一侧（正好压在中点上也算到了）。
+ * 次序没变且落点是空位就原样放下；次序变了走 reorder 收旧洞、在落点开等长空位，保证带空隙轮换不漂移。
  */
 export function insertInOrder<C extends Span & { id: string }>(clips: readonly C[], clip: C, startFrame: number, duration = clip.endFrame - clip.startFrame): { clips: C[]; time?: TimeMap } {
   const endFrame = startFrame + duration
   const others = clips.filter((item) => item.id !== clip.id)
   const place = (at: number): C => ({ ...clip, startFrame: at, endFrame: at + duration })
-  if (startFrame < lastEndOf(others) && others.every((item) => startFrame >= item.endFrame || item.startFrame >= endFrame)) return { clips: [...others, place(startFrame)] }
   const blocks = blocksOf(others)
   const onward = startFrame > clip.startFrame
   const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length

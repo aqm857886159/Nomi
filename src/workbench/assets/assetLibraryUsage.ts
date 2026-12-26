@@ -84,12 +84,16 @@ export function assetToDragPayload(
   asset: AssetRef,
   dragAnchor?: AssetLibraryDragPayload['dragAnchor'],
 ): AssetLibraryDragPayload {
+  const durationSeconds = typeof asset.durationSeconds === 'number' && Number.isFinite(asset.durationSeconds) && asset.durationSeconds > 0
+    ? asset.durationSeconds
+    : undefined
   return {
     kind: asset.kind,
     name: asset.name,
     renderUrl: asset.renderUrl,
     ...(asset.thumbUrl && asset.thumbUrl !== asset.renderUrl ? { thumbUrl: asset.thumbUrl } : {}),
     ...(asset.dimensions ? { dimensions: asset.dimensions } : {}),
+    ...(durationSeconds !== undefined ? { durationSeconds } : {}),
     origin: asset.origin,
     ...(dragAnchor ? { dragAnchor } : {}),
   }

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
+import { serializeAssetLibraryDrag, type AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
+import { assetToDragPayload } from '../assets/assetLibraryUsage'
+import { canvasNodeToAssetRefs } from '../assets/assetTypes'
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
@@ -94,6 +96,66 @@ describe('asset timeline actions', () => {
     expect(await buildAssetTimelineClip(assetRefFromDragPayload(payload('video'))!, { fps: 30, startFrame: 0 }, aspectOnlyProbes)).toBeNull()
     const still = await buildAssetTimelineClip(assetRefFromDragPayload(payload('image'))!, { fps: 30, startFrame: 0 }, emptyProbes)
     expect(still?.frameCount).toBe(90)
+  })
+
+  it('preserves known canvas duration on Asset Library drag when probe fails, while still rejecting truly unknown video', async () => {
+    const store = useWorkbenchStore.getState
+    const timeline = createDefaultTimeline()
+    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
+    const readVideo = vi.mocked((await import('../../media/videoDurationProbe')).readVideoMetadata)
+    readVideo.mockReset().mockResolvedValue(null)
+
+    const knownNode = {
+      id: 'node-known-video',
+      kind: 'video',
+      title: 'Known 10s',
+      status: 'success',
+      position: { x: 0, y: 0 },
+      result: { id: 'res-known', type: 'video', url: 'nomi-local://asset/project-a/known.mp4', durationSeconds: 10, createdAt: 1 },
+    } as GenerationCanvasNode
+    const [knownAsset] = canvasNodeToAssetRefs(knownNode)
+    const knownPayload = assetToDragPayload(knownAsset)
+    expect(knownPayload.durationSeconds).toBe(10)
+
+    const onKnownFailure = vi.fn()
+    const dropKnown = tryAddAssetFromDragData(serializeAssetLibraryDrag([knownPayload]), {
+      fps: 30, startFrame: 0, targetTrackType: 'video', onFailure: onKnownFailure,
+    })
+    expect(dropKnown?.status).toBe('accept')
+    await vi.waitFor(() => expect(store().timeline.tracks.flatMap((track) => track.clips)).toHaveLength(1))
+    expect(onKnownFailure).not.toHaveBeenCalled()
+    expect(store().timeline.tracks.flatMap((track) => track.clips)[0]).toMatchObject({
+      startFrame: 0,
+      endFrame: 300,
+      frameCount: 300,
+    })
+
+    // Rejecting probe also falls back when known canvas duration is valid.
+    readVideo.mockReset().mockRejectedValue(new Error('probe unavailable'))
+    const clipFromRejectedProbe = await buildAssetTimelineClip(assetRefFromDragPayload(knownPayload)!, { fps: 30, startFrame: 0 })
+    expect(clipFromRejectedProbe?.frameCount).toBe(300)
+
+    // Truly unknown video (no durationSeconds) is still rejected when probe returns null.
+    readVideo.mockReset().mockResolvedValue(null)
+    const unknownNode = {
+      id: 'node-unknown-video',
+      kind: 'video',
+      title: 'Unknown',
+      status: 'success',
+      position: { x: 0, y: 0 },
+      result: { id: 'res-unknown', type: 'video', url: 'nomi-local://asset/project-a/unknown.mp4', createdAt: 1 },
+    } as GenerationCanvasNode
+    const [unknownAsset] = canvasNodeToAssetRefs(unknownNode)
+    const unknownPayload = assetToDragPayload(unknownAsset)
+    expect(unknownPayload.durationSeconds).toBeUndefined()
+
+    const onUnknownFailure = vi.fn()
+    tryAddAssetFromDragData(serializeAssetLibraryDrag([unknownPayload]), {
+      fps: 30, startFrame: 300, targetTrackType: 'video', onFailure: onUnknownFailure,
+    })
+    await vi.waitFor(() => expect(onUnknownFailure).toHaveBeenCalledTimes(1))
+    expect(store().timeline.tracks.flatMap((track) => track.clips)).toHaveLength(1)
+    readVideo.mockReset().mockResolvedValue({ durationSeconds: 2, aspectRatio: 16 / 9 })
   })
 
   it('delivers asynchronous media probe rejection to the supplied local feedback host', async () => {

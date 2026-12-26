@@ -2,6 +2,7 @@ import { getActiveCanvasGestureContext } from './canvasGestureContext'
 import { interruptPendingCanvasWrite } from './canvasWriteBoundary'
 import { emptyCanvasProjection, type CanvasProjection } from './canvasEventReducer'
 import { applyCanvasDocumentPatches, diffCanvasDocument, type CanvasPatchBatch, type PatchDirection } from './canvasDocumentPatches'
+import { withPriorResultMediaMeta } from '../../../../electron/shared/canvas/landedNodeFields'
 import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 import type { ProductionCanvasSignal } from '../../production/productionCanvasSignals'
 
@@ -151,12 +152,13 @@ export function observeCanvasHistoryGesture(events: readonly HistoryEvent[]): vo
 }
 
 export const canvasHistoryHead = (direction: 'undo' | 'redo'): object | undefined => (direction === 'undo' ? undo : redo).at(-1)
-/** 生成已经落账。撤销只切回先前的主图，版本历史和这次运行都留在节点上。 */
-export function recordPrimaryChange(nodeId: string, result: GenerationNodeResult): object | undefined {
-  const live = read(), before = { ...live, nodes: live.nodes.map(node => node.id === nodeId ? { ...node, result } : node) }
+export function sealUndoStep(step: object | undefined): void { if (step && active === step) active = previous = undefined }
+/** 生成已经落账。撤销只切回先前的主图与媒体元数据，版本历史和这次运行都留在节点上。 */
+export function recordPrimaryChange(nodeId: string, result: GenerationNodeResult, priorMeta?: Readonly<Record<string, unknown>>): object | undefined {
+  const live = read(), before = { ...live, nodes: live.nodes.map(node => node.id === nodeId ? withPriorResultMediaMeta({ ...node, result }, priorMeta, node.result?.type === 'audio' ? 'audio' : result.type) : node) }
   const step = pushUndoSnapshot(before)
   if (!active || active !== step) return
-  recordEdit(active, before, live); active = previous = undefined
+  recordEdit(active, before, live); sealUndoStep(step)
   return step
 }
 
@@ -217,15 +219,9 @@ export function dropUndoBarriersAfter(start: number) {
 }
 
 export function clearHistory() {
-  generation++
-  position = 0
-  active = undefined
-  previous = undefined
+  generation++; position = 0; active = previous = undefined
   undo.length = redo.length = 0
-  affectedSteps.clear()
-  changes.clear()
-  changesByObject.clear()
-  lastRestore = -1
+  affectedSteps.clear(); changes.clear(); changesByObject.clear(); lastRestore = -1
 }
 
 /** Read-only view for byte accounting and access probes outside the input path. */

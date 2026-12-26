@@ -71,3 +71,21 @@ export function withLiveNodeFacts<T extends object>(target: T, live: object): T 
   }
   return next as T
 }
+
+const AUDIO_LANDED_META_KEYS = ['durationSec'] as const
+
+/** 撤销重生成换主图时恢复先前主图自带的媒体尺寸/时长元数据，其余用户参数保留活的。 */
+export function withPriorResultMediaMeta<T extends { meta?: Record<string, unknown>; result?: { type?: string } }>(
+  node: T,
+  priorMeta: Readonly<Record<string, unknown>> | undefined,
+  resultType?: string,
+): T {
+  const keys: readonly string[] = resultType === 'audio' || node.result?.type === 'audio'
+    ? [...NODE_LANDED_META_KEYS, ...AUDIO_LANDED_META_KEYS]
+    : NODE_LANDED_META_KEYS
+  const liveMeta = metaOf(node as NodeRecord)
+  if (keys.every((key) => liveMeta?.[key] === priorMeta?.[key])) return node
+  const meta: Record<string, unknown> = { ...(liveMeta ?? {}) }
+  copyFields(meta, priorMeta ?? {}, keys)
+  return { ...node, meta }
+}

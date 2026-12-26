@@ -14,7 +14,7 @@ import { buildCanvasNode } from '../../../../electron/shared/canvas/canvasNodeFa
 import { RENDERER_NODE_FACTORY_DEPS } from './rendererNodeFactoryDeps'
 import { CLIPBOARD_OFFSET, createClipboardNodeId, createNodeId } from './canvasIds'
 import { bumpPersistRevision, isCategoryId, shouldEmitCanvasMutation, shouldPersistCanvasMutation } from './canvasGuards'
-import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot } from '../events/canvasPatchHistory'
+import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot, sealUndoStep } from '../events/canvasPatchHistory'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { reconcilePrimaryChange, reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
@@ -271,6 +271,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       Object.assign(state, getHistoryFlags())
     })
     emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
+    sealUndoStep(selected)
     if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected })
   },
   writeNodeBody: (nodeId, contentJson, options) => {

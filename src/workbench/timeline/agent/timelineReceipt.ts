@@ -103,6 +103,15 @@ function trimGot(before: TimelineState, done: TimelineState, { clipId }: { clipI
 function askedAndLanded(operations: readonly TimelineOperation[], states: readonly TimelineState[]): Map<string, Miss | undefined> {
   const after = states[states.length - 1]
   const said = new Map<string, Miss | undefined>()
+  const laneOf = (id: string) => after.textClips.some((clip) => clip.id === id) ? 'text'
+    : after.tracks.find((track) => track.type === 'audio')?.clips.some((clip) => clip.id === id) ? 'audio' : 'visual'
+  const takenLater = (fromIndex: number, target: Placed) => {
+    const lane = laneOf(target.id)
+    return operations.slice(fromIndex + 1).some((later, offset) => {
+      const next = placeAsked(later, states[fromIndex + 1 + offset])
+      return Boolean(next && next.id !== target.id && laneOf(next.id) === lane && next.startFrame < target.endFrame && next.endFrame > target.startFrame)
+    })
+  }
   operations.forEach((operation, index) => {
     const [before, done] = [states[index], states[index + 1]]
     const asked = placeAsked(operation, before)
@@ -111,7 +120,7 @@ function askedAndLanded(operations: readonly TimelineOperation[], states: readon
     if (asked) said.delete(asked.id)
     const canCloseUp = operation.kind === 'move' || (operation.kind === 'text' && operation.action !== 'add')
     if (asked && !landed) said.set(asked.id, undefined)
-    else if (asked && landed && missing(done)) said.set(asked.id, { kind: 'place', item: landed, asked, ...whoIsThere(after, asked, canCloseUp) })
+    else if (asked && landed && (missing(done) || !takenLater(index, asked))) said.set(asked.id, { kind: 'place', item: landed, asked, ...whoIsThere(after, asked, canCloseUp) })
     if (operation.kind !== 'trim') return
     const want = trimAsked(requireClip(before, operation.clipId).clip, operation)
     const wanted = want.edge === 'left' ? -want.deltaFrame : want.deltaFrame

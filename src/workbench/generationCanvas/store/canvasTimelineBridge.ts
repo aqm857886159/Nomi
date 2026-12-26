@@ -31,14 +31,14 @@ function timelineHead(direction: Direction) {
 export function reconcilePrimaryChange(
   nodeId: string,
   result: GenerationNodeResult,
-  change: { selected: object | undefined } | { generated: GenerationNodeResult | undefined },
+  change: { selected: object | undefined } | { generated: GenerationNodeResult | undefined; priorMeta?: Readonly<Record<string, unknown>> },
 ) {
   const previous = timelineHead('undo')
   reconciler?.getState().reconcileTimelineForUpdatedNodes(nodeId, result)
   const frame = timelineHead('undo')
   if (!frame || frame === previous) return
   const step = 'selected' in change ? change.selected
-    : change.generated && change.generated.id !== result.id && recordPrimaryChange(nodeId, change.generated)
+    : change.generated && change.generated.id !== result.id && recordPrimaryChange(nodeId, change.generated, change.priorMeta)
   if (!step) return
   primaryChanges.set(frame, step)
   return step
