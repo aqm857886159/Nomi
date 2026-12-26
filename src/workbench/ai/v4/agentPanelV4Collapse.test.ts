@@ -38,17 +38,18 @@ function errorsUnderRows(item: V4FlowItem | undefined): { after: string; reason:
 }
 
 describe('跑着的那一行', () => {
+  const READ = zhAgentResident.toolTranscriptRead
   const lineOf = (...receipts: ToolReceipt[]) => {
     const item = collapseV4Flow(receipts.map(entry => ({ kind: 'tool' as const, receipt: entry })), t, undefined, true)[0]
     return item?.kind === 'process' ? item.label : undefined
   }
   it('报了进度就把进度写在收起的那一行上，不用点开', () => {
-    const listening = { ...receipt('读取口播转写', 'input-available'), progress: '在听 口播.mp4，约还要 40 秒' }
+    const listening = { ...receipt(READ, 'input-available'), progress: '在听 口播.mp4，约还要 40 秒' }
     expect(lineOf(listening)).toBe('在听 口播.mp4，约还要 40 秒')
-    expect(lineOf(listening, receipt('查看画布', 'input-streaming'))).toBe('在听 口播.mp4，约还要 40 秒')
+    expect(lineOf(listening, receipt('look_at_canvas', 'input-streaming'))).toBe('在听 口播.mp4，约还要 40 秒')
   })
   it('没报进度的还是写工具名', () => {
-    expect(lineOf(receipt('读取口播转写', 'input-available'))).toBe('读取口播转写')
+    expect(lineOf(receipt(READ, 'input-available'))).toBe(READ)
   })
 })
 
