@@ -117,16 +117,21 @@ export async function writeWorkspaceSyncBaselineAsync(
   settingsRoot: string,
   projectId: string,
   baseline: WorkspaceSyncBaseline,
-  publication?: { beforeHash: string; beforeRevision?: number; publish: () => Promise<void>; registerIfMissing?: boolean },
-): Promise<void> {
+  operation?: { beforeHash: string; beforeRevision?: number; publish: () => Promise<void>; registerIfMissing?: boolean }
+    | { inspected: WorkspaceSyncBaseline | null },
+): Promise<boolean> {
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
   const target = baselinePath(settingsRoot);
+  // 同一项目正在发布时，查库不能排在自己等待的发布之后，也不能按旧登记写回。
+  const inspection = operation && "inspected" in operation ? operation : null;
+  if (inspection && activeAsyncBaselineWrites.get(target)?.id === id) return false;
+  const publication = operation && "publish" in operation ? operation : null;
   const limit = baselineAsyncQueues.get(target) ?? pLimit(1);
   baselineAsyncQueues.set(target, limit);
   return trackBaselineWrite((async () => {
     try {
-      await limit(async () => {
+      return await limit(async () => {
         const concurrentSync = new Map<string, WorkspaceSyncBaseline>();
         activeAsyncBaselineWrites.set(target, { id, changes: concurrentSync });
         try {
@@ -134,6 +139,7 @@ export async function writeWorkspaceSyncBaselineAsync(
           const registered = concurrentSync.get(id) ?? store.projects[id];
           const rootPath = path.resolve(baseline.rootPath);
           const { revision, contentHash } = baseline;
+          if (inspection && !isDeepStrictEqual(inspection.inspected, registered?.rootPath === rootPath ? registered : null)) return false;
           const persist = async (entry: WorkspaceSyncBaseline) => {
             store.projects[id] = entry;
             const mergeSync = () => {
@@ -157,8 +163,9 @@ export async function writeWorkspaceSyncBaselineAsync(
               ? { rootPath: registered.rootPath, ...registered.pending } : registered;
             if (!prior || prior.rootPath !== rootPath || prior.contentHash !== publication.beforeHash) {
               await publication.publish();
-              if (!prior && publication.registerIfMissing) await persist({ rootPath, revision, contentHash });
-              return;
+              if (prior || !publication.registerIfMissing) return false;
+              await persist({ rootPath, revision, contentHash });
+              return true;
             }
             // 旧登记保留到正本替换成功。中途退出时，只有这次计划写下的确切字节可被本机认领。
             const prepared = { ...prior, pending: { revision, contentHash } };
@@ -170,9 +177,11 @@ export async function writeWorkspaceSyncBaselineAsync(
               if (store.projects[id] === prepared) await persist(prior).catch(() => undefined);
               throw error;
             }
-            if (store.projects[id] !== prepared) return;
+            if (store.projects[id] !== prepared) return false;
           }
-          await persist({ rootPath, revision, contentHash });
+          const confirmed = { rootPath, revision, contentHash };
+          await persist(confirmed);
+          return store.projects[id] === confirmed;
         } finally {
           activeAsyncBaselineWrites.delete(target);
         }

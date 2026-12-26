@@ -171,6 +171,69 @@ describe("library after manifest replacement but before local sync acknowledgeme
     expect(await f.inspect()).toMatchObject({ status: "ready", observedRevision: 1 });
   });
 
+  it.each(["ready", "missing-assets", "external-change"])("reconciles a repair reread crossing the next publication (%s)", async expected => {
+    const f = setup();
+    await f.interrupt({ payload: { cut: 1 } });
+    let first = true;
+    const paused = new Promise<() => void>(resolve => {
+      beforeStage(f.baseline, () => {
+        if (!first) return;
+        first = false;
+        return new Promise<void>(resume => resolve(resume));
+      });
+    });
+    const asset = expected === "missing-assets" ? `nomi-local://asset/${f.id}/lost.png` : undefined;
+    const saving = saveWorkspaceProject(f.id, { payload: { cut: 2, asset } }, f.deps);
+    const release = await Promise.race([paused, saving.then(() => { throw new Error("Missing preparation"); })]);
+    let reads = 0;
+    try {
+      const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], {
+        rootPathOf: () => f.root,
+        inspect: async (...args) => {
+          if (++reads === 2) {
+            release();
+            await saving;
+            if (expected === "external-change") await f.replace({ ...f.read(), payload: { cut: 3 } });
+          }
+          return inspectWorkspaceSync(...args);
+        },
+      });
+      expect(reads).toBe(2);
+      expect(result[f.id]).toMatchObject({ status: expected, observedRevision: 2 });
+      const confirmed = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.id, f.root);
+      expect(confirmed?.contentHash === result[f.id]?.contentHash).toBe(expected !== "external-change");
+    } finally {
+      release();
+      await saving;
+    }
+  });
+
+  it("queues another project's first inspection without rewriting this preparation", async () => {
+    const f = setup();
+    const other = setup();
+    let preparations = 0;
+    let registration: ReturnType<typeof inspectProjectsSyncBatch> | undefined;
+    beforeStage(f.baseline, async () => {
+      if (f.read().revision || ++preparations !== 1) return;
+      await new Promise<void>(resolve => {
+        registration = inspectProjectsSyncBatch(f.deps.settingsRoot, [other.id], {
+          rootPathOf: () => other.root,
+          inspect: async (...args) => {
+            const seen = await inspectWorkspaceSync(...args);
+            setImmediate(resolve);
+            return seen;
+          },
+        });
+      });
+    });
+    await saveWorkspaceProject(f.id, { payload: { cut: 1 } }, f.deps);
+    const otherResult = (await registration)?.[other.id];
+    expect(otherResult?.status).toBe("ready");
+    expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, other.id, other.root)?.contentHash).toBe(otherResult?.contentHash);
+    expect(await f.inspect()).toMatchObject({ status: "ready", observedRevision: 1 });
+    expect(preparations).toBe(1);
+  });
+
   it.each([false, true])("keeps one inspection consistent during continuous local saves (missing asset: %s)", async missing => {
     const f = setup();
     let calls = 0;

@@ -42,7 +42,8 @@
     "A known local, uninterrupted or interrupted save opens with its latest committed data.",
     "Different installations, divergent source bytes, missing preparations and rollback retain external-change protection.",
     "Serialize the manifest once. Only local settings may hold an expected fingerprint and revision until acknowledgement.",
-    "A library repair cannot replace a newer in-flight preparation for the same project. Only the final staged manifest may publish under its receipt, including legacy revision zero and an in-root directory alias."
+    "A library repair cannot replace a newer in-flight preparation for the same project. Only the final staged manifest may publish under its receipt, including legacy revision zero and an in-root directory alias.",
+    "A delayed recheck compares the observed bytes with the newest local registration. Library updates share the settings queue with saves and validate their original registration after waiting."
   ],
   "invariant_owner_layer": {
     "layer": "electron/workspace/workspaceSyncBaseline.ts",
@@ -85,7 +86,7 @@
     {
       "kind": "write",
       "path": "electron/workspace/workspaceSyncIpc.ts",
-      "symbol": "writeWorkspaceSyncBaseline"
+      "symbol": "writeWorkspaceSyncBaselineAsync"
     }
   ],
   "door_reduction": {
@@ -175,6 +176,7 @@
   },
   "migration": "Existing project files keep their schema and unknown fields. Local settings retain the original three fields plus an optional pending record. An older reader ignores it and retains its previous warning behavior.",
   "residual_risks": [
+    "Synchronous desktop project creation cannot wait on the asynchronous settings queue. Its simultaneous registration can require an additional merge write to preserve both projects.",
     "Tests use distinct settings roots and previous release source. Physical device sync and a packaged prior release need separate verification. Settings are assumed to remain local.",
     "The extra durable local write exceeded the 5 ms median target on the Windows test volume. Its single fsync alone took a median of 16.37 ms in a separate diagnostic. Retain durability while reviewing the latency tradeoff."
   ]
