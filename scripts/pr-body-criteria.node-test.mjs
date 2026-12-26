@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+
+import { makeTempDir } from './_test-temp.mjs'
 
 import {
   PR_BODY_TEMPLATE,
@@ -201,7 +202,7 @@ test('阻断 4（密钥与本机个人路径）：明文 API key / token / 私�
 })
 
 test('基于内容的验收有效性（验过的东西不因提交号变了重验）：主干合并/rebase、合车 merge-tree、纯文档测试提交均放行；改产品代码必拦', (t) => {
-  const root = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'content-review-'))
+  const root = makeTempDir('content-review-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const runGit = (args) => execFileSync('git', args, {
     cwd: root,
