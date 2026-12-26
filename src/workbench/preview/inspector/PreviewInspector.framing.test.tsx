@@ -4,6 +4,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { host, makeTimeline, makeVideoClip, mountStage, unmountStage } from '../testSupport/previewPlayback.test.utils'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import PreviewInspector from './PreviewInspector'
 
@@ -13,7 +14,7 @@ const checked = () => bars()!.querySelector('[aria-checked="true"]')!
 const button = (value: 'On' | 'Off') => [...bars()!.querySelectorAll<HTMLButtonElement>('button')].find((entry) => entry.textContent === `timelinePreview.previewInspector.bars${value}`)!
 const clips = () => store().timeline.tracks.flatMap((track) => track.clips)
 function open(shots: TimelineClip[], aspect: '9:16' | '16:9') {
-  const timeline = { ...makeTimeline({ video: shots }), aspects: [aspect] as const }
+  const { timeline } = loadTimeline({ ...makeTimeline({ video: shots }), aspect })
   useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: [shots[0].id] })
   mountStage(<MantineProvider><PreviewInspector /></MantineProvider>)
 }
