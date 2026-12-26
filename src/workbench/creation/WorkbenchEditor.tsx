@@ -339,7 +339,7 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
         className={cn(
           'workbench-editor__scroll',
           '[container-type:size] [scrollbar-gutter:stable_both-edges]',
-          '[&_.workbench-editor__content]:!max-w-[804px] [&_.tiptap]:!pb-[50cqh]',
+          '[--writing-column:804px] [&_.tiptap]:!max-w-[var(--writing-column)] [&_.tiptap]:!pb-[50cqh]',
           'group/writing [&_.tiptap>p:only-child]:[anchor-name:--writing-line]',
           'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
@@ -349,7 +349,7 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
       >
         {editor ? <EditorContent editor={editor} /> : (
           <div data-document-unread>
-            <div className="workbench-editor__content cursor-default select-text whitespace-pre-wrap break-words">
+            <div className="workbench-editor__content !max-w-[var(--writing-column)] cursor-default select-text whitespace-pre-wrap break-words">
               <p className="select-none text-caption text-nomi-ink-60">{t('generationCommon.textDocument.unread')}</p>
               {docToPlainText(editorOwner.getSnapshot() as TiptapDocShape)}
             </div>

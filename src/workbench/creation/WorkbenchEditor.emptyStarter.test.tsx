@@ -159,6 +159,54 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     expect(container!.querySelector('.workbench-selection-popover')?.getAttribute('data-placement')).toBe('bottom')
   })
 
+  it('dock clearance: avoid the capsule only when it covers a button, without changing the selection', async () => {
+    const editor = await mountEditor()
+    act(() => { editor.commands.setContent('<p>ABC</p>') })
+    const shell = container!
+    shell.setAttribute('data-shell-content', '')
+    const layer = document.createElement('div')
+    layer.setAttribute('data-shell-agent-layer', '')
+    shell.append(layer)
+    const box = shell.querySelector<HTMLElement>('.workbench-editor')!
+    box.getBoundingClientRect = () => new DOMRect(60, 44, 632, 668)
+    box.querySelector('.workbench-editor__scroll')!.getBoundingClientRect = () => new DOMRect(60, 92, 632, 620)
+    editor.view.dom.firstElementChild!.getBoundingClientRect = () => new DOMRect(102, 90, 548, 700)
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(pos => new DOMRect(102 + pos, 330, 0, 20))
+    act(() => { editor.commands.setTextSelection({ from: 2, to: 3 }) })
+    const bar = box.querySelector<HTMLElement>('[data-placement="dock"]')!
+    const video = bar.querySelector<HTMLElement>('[data-selection-action="video"]')!
+    const corner = document.createElement('button')
+    corner.setAttribute('data-shell-agent-collapsed-capsule', '')
+    corner.getBoundingClientRect = () => new DOMRect(636, 656, 36, 36)
+
+    // zh01 14: the button centre still hits, but the rightmost 10.625px are covered.
+    bar.getBoundingClientRect = () => new DOMRect(100.375, 668, 551.25, 40)
+    video.getBoundingClientRect = () => new DOMRect(564.625, 673, 82, 30)
+    await act(async () => { layer.append(corner) })
+    const dx = Number.parseFloat(bar.style.translate)
+    expect(646.625 + dx).toBeLessThanOrEqual(636)
+    expect(100.375 + dx).toBeGreaterThanOrEqual(72)
+    await act(async () => { corner.remove() })
+    expect(bar.style.translate).toBe('')
+
+    // a01 14: the toolbar background overlaps, the wrapped actions do not.
+    bar.getBoundingClientRect = () => new DOMRect(72, 634, 608, 74)
+    video.getBoundingClientRect = () => new DOMRect(149, 673, 68, 30)
+    await act(async () => { layer.append(corner) })
+    expect(bar.style.translate).toBe('')
+    expect(bar.style.marginBottom).toBe('')
+
+    // No horizontal room: reserve vertical space, then release it on expansion.
+    await act(async () => { corner.remove() })
+    video.getBoundingClientRect = () => new DOMRect(590, 673, 82, 30)
+    await act(async () => { layer.append(corner) })
+    expect(bar.style.translate).toBe('')
+    expect(Number.parseFloat(bar.style.marginBottom)).toBeGreaterThanOrEqual(708 - 656)
+    await act(async () => { corner.remove() })
+    expect(bar.style.marginBottom).toBe('')
+    expect(editor.state.selection).toMatchObject({ from: 2, to: 3 })
+  })
+
   it.each([
     { width: 1024, lines: 3, wrap: 0, origin: 116, placement: 'bottom' },
     { width: 700, lines: 5, wrap: 28, origin: 116, placement: 'bottom' },

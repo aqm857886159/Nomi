@@ -337,19 +337,45 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   }, [focusShot, foldedScenes, filterAnchorId, workspaceMode])
   const selectedRows = rows.filter((runtime) => selectedShotIds.has(runtime.shot.shotId ?? `index:${runtime.shot.index}`))
   const toolbarVisible = selectedRows.length > 0
+  const lastItemKey = items.at(-1)?.key
+  const previousBarHeight = React.useRef(0)
   React.useLayoutEffect(() => {
     const scroll = scrollRef?.current
-    if (!scroll || !toolbarVisible) return
-    // Reveal the range endpoint or toggled shot, never another member of the selection.
-    const key = selectionTarget.current
-    const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
-    if (!row) return
-    // 新行出现时仅补足当前镜被挤出的部分。之后手动滚动不跟随选中行。
-    const viewport = scroll.getBoundingClientRect()
-    const bounds = row.getBoundingClientRect()
-    const overflow = Math.min(bounds.bottom - viewport.bottom, bounds.top - viewport.top)
-    if (overflow > 0) scroll.scrollTop += Math.ceil(overflow)
-  }, [itemElementOf, scrollRef, selectedShotIds, selectionHost, toolbarVisible])
+    if (!scroll || !toolbarVisible) {
+      previousBarHeight.current = 0
+      return
+    }
+    const reveal = (selectionChanged: boolean) => {
+      const height = selectionHost?.offsetHeight ?? 0
+      const growth = height - previousBarHeight.current
+      previousBarHeight.current = height
+      if (!selectionChanged && growth <= 0) return
+      const key = selectionTarget.current
+      const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
+      if (!row) return
+      const viewport = scroll.getBoundingClientRect()
+      const bounds = row.getBoundingClientRect()
+      const room = Math.floor(bounds.top - viewport.top)
+      if (room <= 0) return
+      let bottom = bounds.bottom
+      // 选镜条挤小列表前已在末尾时，尽量保住刚才能看全的末镜。
+      // 只量已挂载的末行，目标行放不下时仍优先当前编辑位置。
+      const remaining = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+      if (growth > 0 && remaining <= growth + 1 && lastItemKey && lastItemKey !== key) {
+        const last = itemElementOf(lastItemKey)?.querySelector('[data-storyboard-row]')?.getBoundingClientRect()
+        if (last && last.top >= viewport.top && last.bottom <= viewport.bottom + Math.min(growth, room)) {
+          bottom = Math.max(bottom, last.bottom)
+        }
+      }
+      const overflow = Math.min(Math.ceil(bottom - viewport.bottom), room)
+      if (overflow > 0) scroll.scrollTop += overflow
+    }
+    reveal(true)
+    if (!selectionHost || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => reveal(false))
+    observer.observe(selectionHost)
+    return () => observer.disconnect()
+  }, [itemElementOf, lastItemKey, scrollRef, selectedShotIds, selectionHost, toolbarVisible])
   const selectKeyOf = (shot: StoryboardRowRuntime['shot']): string => shot.shotId ?? `index:${shot.index}`
   const onSelectShot = (position: number, event: React.MouseEvent): void => {
     selectionTarget.current = shotKeyOf(rows[position].shot)
@@ -578,9 +604,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   ) : null
 
   return (
-    // 外层不裁切：多选浮条是 `sticky`，它的「粘住」只认**最近的滚动祖先**——放在 `overflow-hidden` 的框里，
-    // 那个框就成了它的滚动祖先（却永远不滚），浮条于是不跟屏、只在滚到最底时才出现。
-    // 浮条在行区外按实高占位。flow-root 保留末尾外边距，抵消 sticky 上移的 inset，行与浮条之间仍有间距。
+    // 选镜条由列表外的独立行承载。无宿主的样板仍就地渲染。
     <div className="flow-root">
     <div
       ref={tableRef}

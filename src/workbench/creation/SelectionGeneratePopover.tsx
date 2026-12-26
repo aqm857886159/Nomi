@@ -106,6 +106,33 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   return { left: 0, top: 0, placement: 'dock' }
 }
 
+// 先量未避让的底行。窄窗换行后，只有背景碰到助手角标时不用挪动按钮。
+function fitDock(bar: HTMLElement, layer: Element | null): number {
+  bar.style.translate = ''
+  bar.style.marginBottom = ''
+  const capsule = layer?.querySelector('[data-shell-agent-collapsed-capsule]')
+  if (!capsule || capsule.checkVisibility?.() === false || !bar.parentElement) return 0
+  const corner = capsule.getBoundingClientRect()
+  if (!corner.width || !corner.height) return 0
+  const bounds = bar.getBoundingClientRect()
+  if (bounds.right <= corner.left || bounds.bottom <= corner.top) return 0
+  const covered = Array.from(bar.querySelectorAll('button')).some(button => {
+    const rect = button.getBoundingClientRect()
+    return rect.left < corner.right && rect.right > corner.left && rect.top < corner.bottom && rect.bottom > corner.top
+  })
+  if (!covered) return 0
+
+  // 优先在同一行内平移，保留原有的左右 12px 窗边距。放不下才加高底行。
+  const shift = Math.ceil(bounds.right - corner.left)
+  if (bounds.left - shift >= bar.parentElement.getBoundingClientRect().left + 12) {
+    bar.style.translate = `-${shift}px`
+    return 0
+  }
+  const lift = Math.ceil(bounds.bottom - corner.top)
+  bar.style.marginBottom = `${(Number.parseFloat(getComputedStyle(bar).marginBottom) || 0) + lift}px`
+  return lift
+}
+
 export default function SelectionGeneratePopover({
   editor,
   selectedText,
@@ -124,7 +151,6 @@ export default function SelectionGeneratePopover({
 
   const composing = React.useRef(false)
   const dragging = React.useRef(false)
-  const dockHeight = React.useRef(0)
   const updatePosition = React.useCallback(() => {
     if (!editor || editor.isDestroyed || !normalizedText || dragging.current || composing.current || editor.view.composing || hidden) {
       setPosition(null)
@@ -172,31 +198,44 @@ export default function SelectionGeneratePopover({
     updatePosition()
   }, [selectionVersion, updatePosition])
 
-  // 只在新增或增高底行时补偿被挤掉的可见选区。手动滚动时不把人拉回来。
+  const placement = position?.placement
   React.useLayoutEffect(() => {
     const bar = rootRef.current
-    const scroll = bar?.parentElement?.querySelector('.workbench-editor__scroll')
-    const previous = dockHeight.current
-    dockHeight.current = position?.placement === 'dock' && bar ? bar.offsetHeight : 0
-    if (!scroll || !editor || dockHeight.current <= previous) return
-    const { from, to } = editor.state.selection
-    const start = editor.view.coordsAtPos(from)
-    const end = editor.view.coordsAtPos(to)
-    const viewport = scroll.getBoundingClientRect()
-    const overflow = Math.min(end.bottom - viewport.bottom, start.top - viewport.top)
-    if (overflow > 0) scroll.scrollTop += Math.ceil(overflow)
-  }, [editor, position])
-
-  const visible = Boolean(position) && !hidden && Boolean(normalizedText)
-  React.useLayoutEffect(() => {
-    const popover = rootRef.current
-    if (!visible || !popover) return
-    updatePosition()
-    const observer = new ResizeObserver(updatePosition)
-    observer.observe(popover)
-    if (popover.parentElement) observer.observe(popover.parentElement)
-    return () => observer.disconnect()
-  }, [visible, updatePosition])
+    const root = bar?.parentElement
+    if (!placement || !bar || !root || !editor) return
+    const layer = placement === 'dock' ? root.closest('[data-shell-content]')?.querySelector('[data-shell-agent-layer]') : null
+    let previous = 0
+    const layout = () => {
+      if (placement === 'dock') {
+        const height = bar.offsetHeight + fitDock(bar, layer ?? null)
+        const scroll = root.querySelector('.workbench-editor__scroll')
+        // 只补偿底行新增的高度，手动滚动时不把人拉回来。
+        if (scroll && height > previous && !editor.isDestroyed) {
+          const { from, to } = editor.state.selection
+          const start = editor.view.coordsAtPos(from)
+          const end = editor.view.coordsAtPos(to)
+          const viewport = scroll.getBoundingClientRect()
+          const overflow = Math.min(end.bottom - viewport.bottom, start.top - viewport.top)
+          if (overflow > 0) scroll.scrollTop += Math.ceil(overflow)
+        }
+        previous = height
+      }
+      updatePosition()
+    }
+    layout()
+    const observer = new ResizeObserver(layout)
+    observer.observe(bar)
+    observer.observe(root)
+    // 收起和浮窗互切时，写作区尺寸可能完全不变。
+    const form = layer ? new MutationObserver(layout) : null
+    if (layer) form?.observe(layer, { childList: true, attributes: true, attributeFilter: ['data-agent-form'] })
+    return () => {
+      observer.disconnect()
+      form?.disconnect()
+      bar.style.translate = ''
+      bar.style.marginBottom = ''
+    }
+  }, [editor, placement, updatePosition])
 
   React.useEffect(() => {
     if (!editor || !normalizedText) return

@@ -88,11 +88,11 @@ function creationGeometry(win) {
 }
 
 function assertCreationNarrow(g, round) {
-  // 编辑区宽 = 主区：右边不越过 Nomi 栏，正文不出横向滚动，正文宽 ≤ 804 且不越出编辑区。
+  // 编辑区宽 = 主区：右边不越过 Nomi 栏，正文不出横向滚动，正文足宽且不越出编辑区。
   expect(g.section.right, `${A.grid}（${round}）：编辑区右沿不压到 Nomi 栏`).toBeLessThanOrEqual(g.agent.left + 0.5)
   expect(g.scroll.scrollWidth, `${A.grid}（${round}）：正文没有横向溢出`).toBeLessThanOrEqual(g.scroll.clientWidth + 1)
   expect(g.content.right, `${A.grid}（${round}）：正文右沿在编辑区里`).toBeLessThanOrEqual(g.section.right)
-  expect(g.content.width, `${A.grid}（${round}）：正文宽 min(804, 主区)`).toBeLessThanOrEqual(804)
+  expect(Math.abs(g.content.width - Math.min(804, g.scroll.clientWidth)), `${A.grid}（${round}）：正文宽 min(804, 滚动区可用宽度)`).toBeLessThanOrEqual(1)
   expect(g.toolbar.right, `${A.grid}（${round}）：工具条右沿在编辑区里`).toBeLessThanOrEqual(g.section.right + 0.5)
   expect(Math.abs(g.content.left + g.content.right - g.section.left - g.section.right), `${A.grid}（${round}）：正文居中`).toBeLessThanOrEqual(2)
   expect(g.trigger, `${A.overflow}（${round}）：「⋯」在`).not.toBeNull()
