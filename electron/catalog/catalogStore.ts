@@ -178,9 +178,10 @@ let catalogBroadcaster: ((channel: string, snapshot?: renderer.RendererCatalogSn
 let catalogSnapshotRevision = 1;
 let lastSnapshotToken: object | null = null;
 export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void): void { catalogBroadcaster = broadcast; }
-function writeCatalog(state: PersistedCatalogState): PersistedCatalogState {
-  file.assertCatalogStateWritable(state);
+function writeCatalog(state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }): PersistedCatalogState {
+  const diskRaw = file.assertCatalogStateWritable(state);
   networkConfig.assertNoEncryptedNetworkPlaintextLeak(state);
+  if (diskRaw && !options?.skipPreMigrationSnapshot) file.snapshotBeforeMigration(diskRaw);
   config.writeConfigFileAtomic(file.catalogPath(), state);
   return state;
 }

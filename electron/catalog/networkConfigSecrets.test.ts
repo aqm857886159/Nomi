@@ -865,25 +865,93 @@ describe("credential-bearing network config secure persistence", () => {
     expect(importRes.errors.join("\n")).not.toContain(syntheticPathKey);
     expect(importRes.errors.join("\n")).not.toContain("alice");
 
-    // 3) Synthetic path string AND secret tokens in `payload.version` must be sanitized in both importModelCatalogPackage and importRendererCatalogPackage.
+    // 3) Synthetic path string, secret tokens, overlong (>48) tokens, and malformed pre-releases must be sanitized.
     const { importRendererCatalogPackage } = await import("./rendererCatalogMutation");
+    const { safePackageVersionLabel } = await import("./catalogPackageFormat");
     const syntheticVersionPath = ["", "Users", "secret", "path"].join("/");
-    for (const secretOrPathVersion of [syntheticVersionPath, "sk-1234567890abcdef", "nomi-sentinel-secret-value"]) {
+    const overlongVersion = `desktop-local-v${"9".repeat(40)}`;
+    for (const badVersion of [syntheticVersionPath, "sk-1234567890abcdef", "nomi-sentinel-secret-value", overlongVersion, "1-rc..."]) {
+      expect(safePackageVersionLabel(badVersion)).toBe("[unsupported-version]");
       for (const res of [
-        store2.importModelCatalogPackage({ version: secretOrPathVersion, vendors: [] }),
-        importRendererCatalogPackage({ version: secretOrPathVersion, vendors: [] }),
+        store2.importModelCatalogPackage({ version: badVersion, vendors: [] }),
+        importRendererCatalogPackage({ version: badVersion, vendors: [] }),
       ]) {
         expect(res.errors.length).toBeGreaterThan(0);
         const joined = res.errors.join("\n");
-        expect(joined).not.toContain(secretOrPathVersion);
+        expect(joined).not.toContain(badVersion);
         expect(joined).not.toContain("secret");
         expect(joined).not.toContain("1234567890abcdef");
         expect(joined).toContain("[unsupported-version]");
       }
     }
-    // Legitimate newer version token is still echoed cleanly.
-    const legitNewer = store2.importModelCatalogPackage({ version: "desktop-local-v2", vendors: [] });
-    expect(legitNewer.errors.join("\n")).toContain("desktop-local-v2");
+    // Legitimate version tokens are preserved cleanly.
+    for (const goodVersion of ["desktop-local-v2", "1.2.3-rc.1", "2.0.0-beta2"]) {
+      expect(safePackageVersionLabel(goodVersion)).toBe(goodVersion);
+      const res = store2.importModelCatalogPackage({ version: goodVersion, vendors: [] });
+      expect(res.errors.join("\n")).toContain(goodVersion);
+    }
+  });
+
+  it("preserves .v8.bak.json and .v11.bak.json original bytes across deferred migrations and subsequent .bak overwrites", async () => {
+    // 1) Deferred v8 custom-config migration -> explicit upsertModelCatalogCustomCallConfig -> subsequent writes overwrite .bak -> .v8.bak.json retains exact v8 bytes.
+    const v8Raw = JSON.stringify({
+      version: 8,
+      vendors: [vendor({ meta: { customConfig: { region: "cn-beijing", accessSecret: "legacy-v8-secret" } } }, "relay")],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {},
+    }, null, 2);
+    fs.writeFileSync(catalogFile(), v8Raw, "utf8");
+    const storeV8 = await import("./catalogStore");
+
+    expect(storeV8.readCatalog().version).toBe(8);
+    expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.v8.bak.json"))).toBe(false);
+
+    storeV8.upsertModelCatalogCustomCallConfig("relay", [
+      { key: "region", value: "cn-beijing", secret: false },
+      { key: "accessSecret", value: "new-v8-secret", secret: true },
+    ]);
+    // Trigger forward migration to v13 + subsequent writes that rotate model-catalog.bak.json.
+    expect(storeV8.readCatalog().version).toBe(CURRENT_CATALOG_VERSION);
+    storeV8.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "m1", labelZh: "M1", kind: "text", enabled: true });
+    storeV8.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "m2", labelZh: "M2", kind: "text", enabled: true });
+
+    const v8Snapshot = path.join(mockedUserDataRoot, "model-catalog.v8.bak.json");
+    expect(fs.existsSync(v8Snapshot)).toBe(true);
+    expect(fs.readFileSync(v8Snapshot, "utf8")).toBe(v8Raw);
+    expect(fs.readFileSync(path.join(mockedUserDataRoot, "model-catalog.bak.json"), "utf8")).not.toBe(v8Raw);
+
+    // 2) Deferred v11 network-config migration -> explicit upsertModelCatalogVendor -> subsequent writes overwrite .bak -> .v11.bak.json retains exact v11 bytes.
+    vi.resetModules();
+    fs.rmSync(mockedUserDataRoot, { recursive: true, force: true });
+    fs.mkdirSync(mockedUserDataRoot, { recursive: true });
+    const v11Raw = JSON.stringify({
+      version: 11,
+      vendors: [
+        vendor({
+          network: { proxyEnabled: true, proxyUrl: "http://u:legacy-v11-proxy@127.0.0.1:7897" },
+          meta: { extraHeaders: { Authorization: "Bearer legacy-v11-token" } },
+        }, "relay"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {},
+    }, null, 2);
+    fs.writeFileSync(catalogFile(), v11Raw, "utf8");
+    const storeV11 = await import("./catalogStore");
+
+    expect(storeV11.readCatalog().version).toBe(11);
+    expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.v11.bak.json"))).toBe(false);
+
+    storeV11.upsertModelCatalogVendor({ ...vendor({}, "relay"), name: "Relay Updated" });
+    expect(storeV11.readCatalog().version).toBe(CURRENT_CATALOG_VERSION);
+    storeV11.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "m1", labelZh: "M1", kind: "text", enabled: true });
+    storeV11.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "m2", labelZh: "M2", kind: "text", enabled: true });
+
+    const v11Snapshot = path.join(mockedUserDataRoot, "model-catalog.v11.bak.json");
+    expect(fs.existsSync(v11Snapshot)).toBe(true);
+    expect(fs.readFileSync(v11Snapshot, "utf8")).toBe(v11Raw);
+    expect(fs.readFileSync(path.join(mockedUserDataRoot, "model-catalog.bak.json"), "utf8")).not.toBe(v11Raw);
   });
 
   it("reads v12 auto-migration and v13 missing-repair-flag catalogs with conflicting encrypted headers without crashing, while keeping disk untouched and refusing explicit writes", async () => {

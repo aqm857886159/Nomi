@@ -21,7 +21,7 @@ import {
 } from "../configFileStore";
 import { CATALOG_FILE, getSettingsRoot } from "../runtimePaths";
 import { extractLegacyMappingRowStages } from "./legacyMappingMigration";
-import { assertNoEncryptedNetworkPlaintextLeak, isCatalogNetworkConflictError } from "./networkConfigStore";
+import { isCatalogNetworkConflictError } from "./networkConfigStore";
 import { CURRENT_CATALOG_VERSION, type CatalogState, type CatalogVersion, type PersistedCatalogState } from "./types";
 
 export function catalogPath(): string {
@@ -279,18 +279,19 @@ export function migrateReconciledCatalogNonFatal(
   deps: {
     reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
     migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
-    writeCatalog: (state: PersistedCatalogState) => PersistedCatalogState;
+    writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
   },
 ): { state: PersistedCatalogState; wroteOrRefused: boolean; writeRefused: boolean; hadLockedCheck: boolean } {
   const preReconciled = deps.reconcile(raw);
   let wroteOrRefused = false;
   let writeRefused = false;
+  let snapshotted = false;
   const migrated = deps.migrate(preReconciled.state, (next) => {
     wroteOrRefused = true;
     try {
-      assertNoEncryptedNetworkPlaintextLeak(next);
-      snapshotBeforeMigration(raw);
-      return deps.writeCatalog(next as PersistedCatalogState);
+      const written = deps.writeCatalog(next as PersistedCatalogState, { skipPreMigrationSnapshot: snapshotted });
+      snapshotted = true;
+      return written;
     } catch (error) {
       if (isCatalogNetworkConflictError(error)) {
         writeRefused = true;
@@ -314,7 +315,7 @@ export function migrateReconciledCatalogNonFatal(
 export function runCatalogStartupSeed(deps: {
   reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
   migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
-  writeCatalog: (state: PersistedCatalogState) => PersistedCatalogState;
+  writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
   applySeeds: (base: CatalogState, now: string, opts: { isFreshCatalog: boolean }) => { state: CatalogState; changed: boolean };
   commit: (state: PersistedCatalogState) => void;
 }): void {
@@ -343,7 +344,7 @@ export function runCatalogStartupSeed(deps: {
 export function loadPersistedCatalogFromBytes(
   bytes: string | null,
   deps: {
-    writeCatalog: (state: PersistedCatalogState) => PersistedCatalogState;
+    writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
     migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
     reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
   },
@@ -395,7 +396,7 @@ export function snapshotBeforeMigration(parsed: CatalogState): CatalogState {
  * 只读保护（唯一写前守门）：写盘前先看磁盘当前文件——若不可读、语法损坏、结构非法或高于本应用版本，
  * 一律拒绝写回（抛错），保留磁盘原字节。外部修好文件后 readCatalogFile 自动销账放行。
  */
-export function assertCatalogWritable(): void {
+export function assertCatalogWritable(): CatalogState | null {
   const outcome = readCatalogFile();
   if (outcome.kind === "invalid_schema") {
     throw new Error(
@@ -422,14 +423,16 @@ export function assertCatalogWritable(): void {
         + `CATALOG_UNREADABLE_READ_ONLY — the existing file is left untouched${failure.quarantinedPath ? ` (kept as ${failure.quarantinedPath})` : ""}.`,
     );
   }
+  return outcome.kind === "ok" ? outcome.raw : null;
 }
 
 /** Write-boundary guard: checks disk writability AND guarantees the outgoing catalog state satisfies disk schema. */
-export function assertCatalogStateWritable(state: PersistedCatalogState): void {
-  assertCatalogWritable();
+export function assertCatalogStateWritable(state: PersistedCatalogState): CatalogState | null {
+  const diskRaw = assertCatalogWritable();
   const shape = validateCatalogDiskShape(state);
   if (shape.kind !== "ok") {
     const reason = shape.kind === "invalid_schema" ? shape.detail : `version ${shape.version} exceeds ${CURRENT_CATALOG_VERSION}`;
     throw new Error(`[catalog] refusing to write invalid catalog shape (${reason}). CATALOG_WRITE_SCHEMA_INVALID`);
   }
+  return diskRaw;
 }

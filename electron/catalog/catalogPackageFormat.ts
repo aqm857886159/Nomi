@@ -57,12 +57,12 @@ export const emptyImportResult = (errors: string[]): CatalogImportResult => ({
   errors,
 });
 
-const SAFE_PACKAGE_VERSION_RE = /^(?:desktop-local-v\d+(?:\.\d+)*|nomi-catalog-v\d+(?:\.\d+)*|v?\d+(?:\.\d+){0,3}(?:-(?:alpha|beta|rc)[0-9.]*)?)$/i;
+const SAFE_PACKAGE_VERSION_RE = /^(?:desktop-local-v\d+(?:\.\d+)*|nomi-catalog-v\d+(?:\.\d+)*|v?\d+(?:\.\d+){0,3}(?:-(?:alpha|beta|rc)(?:\.\d+|\d+)?)?)$/i;
 
 /** Sanitize untrusted package version labels before echoing them in import errors. */
 export function safePackageVersionLabel(raw: string): string {
   const trimmed = raw.trim();
-  return SAFE_PACKAGE_VERSION_RE.test(trimmed) ? trimmed : "[unsupported-version]";
+  return trimmed.length <= 48 && SAFE_PACKAGE_VERSION_RE.test(trimmed) ? trimmed : "[unsupported-version]";
 }
 
 // 编译期桥：身份字段的名字与类型直接绑在 catalog 的 TS 类型上。
