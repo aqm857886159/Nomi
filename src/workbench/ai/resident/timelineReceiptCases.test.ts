@@ -174,7 +174,7 @@ describe('Agent 改完时间轴，创作者看到的', () => {
 
   // 新加一种操作却没有一条「创作者看到什么」，这里就红。
   it('应用内的每一种操作都在上面', () => {
-    const inApp = Object.entries(TIMELINE_OPERATIONS).filter(([, row]) => row.tool).map(([kind]) => kind)
+    const inApp = Object.entries(TIMELINE_OPERATIONS).filter(([, row]) => row.tools.length).map(([kind]) => kind)
     const covered = new Set(CASES.flatMap(({ does }) => does.map(({ kind }) => kind)))
     expect(inApp.filter((kind) => !covered.has(kind))).toEqual([])
   })

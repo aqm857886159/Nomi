@@ -29,6 +29,7 @@ import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSe
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
 import { requestRenderer } from '../capabilityCore/rendererBridge'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { toSemanticInput } from '../shared/agentCapabilities/modelFacingTools'
 import { createAskUserLaneTools } from './laneAskUserTool'
@@ -92,7 +93,7 @@ export function createDesktopLaneTools(input: {
    * （两档一样，见 `capabilityMayReuseSafeApproval`）；审批闸的 `spendPolicy` 读同一份，只用来告诉模型会不会先问。
    */
   approvalPolicy(): ProjectAgentApprovalPolicy
-  /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`draft_shots` 同名多家时只多看它（U1）。 */
+  /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`add_shots` 同名多家时只多看它（U1）。 */
   modelDefaults: LaneExtendedDesktopPortsInput['modelDefaults']
   /** 主进程目录投影的可用模型读源；当本轮消息省略 `availableModels` 时由这里直接提供。 */
   availableModels?: LaneExtendedDesktopPortsInput['availableModels']
@@ -235,7 +236,8 @@ export function createDesktopLaneTools(input: {
   }
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
-  const extended = createLaneExtendedDesktopPorts({ binding: input.binding,
+  const memory = createLaneEditMemory()
+  const extended = createLaneExtendedDesktopPorts({ binding: input.binding, memory,
     timelineRead, timelineWrite, canvasWrite, phase4, transcriptRead, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
     generation: () => {
       const factory = input.generationFactory()
@@ -254,7 +256,7 @@ export function createDesktopLaneTools(input: {
     },
   })
   return {
-    tools: [...tools, ...extended.tools],
+    tools: [...tools, ...extended.tools].map(memory.watch),
     toolLifecycle: {
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },

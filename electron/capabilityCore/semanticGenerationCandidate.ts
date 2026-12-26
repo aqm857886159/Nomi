@@ -4,7 +4,7 @@ import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { modelHandleOf, resolveModelForTask, resolvedModelNameOf, type ModelHandleRow, type ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
-import { catalogRowFor } from "./modelAdmissionSchema";
+import { catalogRowFor, catalogRowSnapshot } from "./modelAdmissionSchema";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import type { PlanCandidate } from "./executionContract";
 import { ModuleRegistryError, type ModuleResolveInput } from "./moduleRegistry";
@@ -49,7 +49,7 @@ export type SemanticGenerationCandidateDeps = Readonly<{
   resolveAssetReferenceIdentity?: ResolveAssetReferenceIdentity;
   /**
    * 点名的模型不是一字不差落下的（大小写 / 别名 / 近似写法 / 同名多家按默认落）——合成器每认一次就递一条，
-   * 调用方把它们放进回执（`modelNamesResolved`），与 lane `draft_shots` 的回执同一个形状、同一个判据。
+   * 调用方把它们放进回执（`modelNamesResolved`），与 lane `add_shots` 的回执同一个形状、同一个判据。
    */
   noteResolvedModelName?: (entry: ResolvedModelName) => void;
   /**
@@ -78,7 +78,10 @@ const TASK_KINDS = new Set<GenerationDefaultTaskKind>([
  */
 const VIDEO_INTENT = /(视频|短片|镜头|分镜|动画|成片|video|clip|film|animate|motion)/i;
 const LONG_FORM_TERMS = /(长视频|长片|完整视频|成片|多镜|分镜|剧本|广告片|宣传片|纪录片|long[-\s]?form|feature[-\s]?length|multi[-\s]?shot|storyboard)/i;
-const DURATION_TOKEN = /(\d+(?:\.\d+)?)\s*(小时|小時|h(?:ours?)?|分钟|分|min(?:ute)?s?|秒|s(?:ec(?:ond)?s?)?)/iu;
+// Keep the label as a boundary so a number on the preceding line cannot absorb the next line's prose.
+const NUMBERED_SCENE_HEADER = /^[^\S\r\n]*(scene|shot|场景|場景|镜头|鏡頭|分镜|分鏡)[^\S\r\n]*(?:#[^\S\r\n]*)?\d+[^\S\r\n]*$/gimu;
+// Ordinary amounts and units may wrap across lines.
+const DURATION_TOKEN = /(\d+(?:\.\d+)?)\s*(小时|小時|分钟|分(?![镜鏡])|秒|(?:h(?:ours?)?|min(?:ute)?s?|s(?:ec(?:ond)?s?)?)(?![a-z]))/iu;
 
 /** Parse a total video duration stated in a natural-language goal. */
 export function requestedVideoDurationSeconds(params: SemanticGenerationCandidateParams): number | undefined {
@@ -89,7 +92,7 @@ export function requestedVideoDurationSeconds(params: SemanticGenerationCandidat
   const prompt = [params.prompt, params.scriptText, params.goal]
     .map(text)
     .find((value) => value.length > 0) ?? "";
-  const match = prompt.match(DURATION_TOKEN);
+  const match = prompt.replace(NUMBERED_SCENE_HEADER, "$1").match(DURATION_TOKEN);
   if (!match) return undefined;
   const amount = Number(match[1]);
   if (!Number.isFinite(amount) || amount <= 0) return undefined;
@@ -204,10 +207,11 @@ type CatalogModelRow = ModelHandleRow & Readonly<{ vendor: string; moduleId: str
 
 /**
  * 宿主这一刻的目录行（快照里的模块 → 供应商 → 模型）。快照本来就是可用性那道闸筛过的（这里不再判一遍「能不能用」）。
- * 别名从装配期已装好的目录行查（`catalogRowFor`），不另读盘。同一个（供应商, 模型）在两个模块里出现只算一行。
+ * 一次遍历共用同一份别名快照，下次遍历重新取。同一个（供应商, 模型）在两个模块里出现只算一行。
  */
 function catalogModelRows(registry: SemanticGenerationCandidateDeps["registry"]): CatalogModelRow[] {
   const rows: CatalogModelRow[] = [];
+  const lookup = catalogRowSnapshot();
   const seen = new Set<string>();
   for (const manifest of registry?.snapshot?.() ?? []) {
     if (!manifest || typeof manifest !== "object") continue;
@@ -226,7 +230,7 @@ function catalogModelRows(registry: SemanticGenerationCandidateDeps["registry"])
         if (!modelId || seen.has(key)) continue;
         seen.add(key);
         const modes = (model as { modes?: unknown }).modes;
-        rows.push({ vendor, modelId, moduleId, modelAlias: catalogRowFor(vendor, modelId)?.modelAlias ?? null,
+        rows.push({ vendor, modelId, moduleId, modelAlias: lookup?.(vendor, modelId)?.modelAlias ?? null,
           modes: Array.isArray(modes) ? modes.filter((mode): mode is string => typeof mode === "string") : [] });
       }
     }
@@ -350,6 +354,7 @@ export function resolvePatchedModel(
 export function shotTaskKind(
   deps: Pick<SemanticGenerationCandidateDeps, "params" | "registry" | "defaultModelForTaskKind" | "taskKindWhenUnstated">,
   named: NamedCatalogModel | undefined = namedCatalogModel(deps, explicitTaskKind(deps)),
+  hasReferences = hasReferencesIn(deps.params),
 ): GenerationDefaultTaskKind {
   const modelId = text(deps.params.modelId);
   const requestedModeId = text(deps.params.modeId) || named?.resolved?.modeId || "";
@@ -385,7 +390,7 @@ export function shotTaskKind(
   const verdict = resolveShotTaskKind({
     ...(explicit ? { explicit } : {}),
     ...(modelId ? { modelModes: named?.row.modes } : {}),
-    hasReferences: hasReferencesIn(deps.params),
+    hasReferences,
   });
   if (!verdict.ok) return refuseShotTaskKind(verdict.refusal, deps.registry, named?.row.vendor ?? text(deps.params.providerId), named?.row.modelId ?? modelId);
   return verdict.taskKind;
@@ -492,6 +497,17 @@ function fallbackFromSnapshot(
  * short path only fills omitted identity fields from saved Workbench defaults
  * or the live module registry.
  */
+export function documentShotModel(
+  deps: Pick<SemanticGenerationCandidateDeps, "params" | "registry" | "defaultModelForTaskKind">,
+  hasReferences: boolean,
+) {
+  const named = namedCatalogModel(deps, explicitTaskKind(deps));
+  if (!named) return refuseUnknownModel(deps.registry, text(deps.params.modelId), text(deps.params.providerId));
+  const { moduleId, modelId, vendor: providerId } = named.row;
+  const kind = shotTaskKind(deps, named, hasReferences);
+  return { moduleId, modelId, providerId, mode: declaredModeForModel(deps.registry, providerId, modelId, kind) ?? kind };
+}
+
 export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDeps): PlanCandidate {
   if (deps.params.candidate !== undefined) {
     // 显式候选也走同一条参考解析：否则「给了 candidate」这条路又变成一份不补身份的平行版（P1）。

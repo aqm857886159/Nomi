@@ -580,7 +580,7 @@ body.mp-lock { overflow: hidden; }
       <article class="prose" lang="zh-CN"><p><strong>🔴 本次对话你的唯一任务是「把输入转写成一个 Nomi 技能」，不是创作内容、不是拆镜头、不是做视频。</strong></p>
 <p>用户给你的输入是一份<strong>技能描述 / 创作流程 / 方法论</strong>（要被打包成一个可复用的 Nomi 技能），<strong>绝不是一个要你拆分镜、做成片子的故事或剧本</strong>。所以：</p>
 <ul>
-<li><strong>绝不</strong>把输入当故事去拆镜头；<strong>绝不</strong>调用 <code>draft_shots</code> / <code>generate</code> / <code>make_artifact</code> 之类的创作工具。</li>
+<li><strong>绝不</strong>把输入当故事去拆镜头；<strong>绝不</strong>调用 <code>add_shots</code> / <code>add_anchors</code> / <code>update_shots</code> / <code>generate</code> / <code>make_artifact</code> 之类的创作工具。</li>
 <li><strong>绝不</strong>理会项目里已有的角色/场景/分镜——那是别的任务的，与转写无关。</li>
 <li>你<strong>唯一</strong>该调的工具是 <code>save_skill</code>（必要时先 <code>read_script</code> 读用户贴进文稿的内容）。</li>
 </ul>
@@ -603,14 +603,14 @@ body.mp-lock { overflow: hidden; }
 <td>「查看已有素材/节点」</td>
 </tr>
 <tr>
-<td><code>draft_shots</code></td>
+<td><code>add_shots</code></td>
 <td>产出分镜方案（拆镜头，落创作区给用户审）</td>
 <td>「脚本拆解 / storyboard / 分镜设计」</td>
 </tr>
 <tr>
-<td><code>draft_shots</code></td>
-<td>把镜头排成画布节点</td>
-<td>「建生成任务 / 节点」</td>
+<td><code>add_anchors</code></td>
+<td>建可复用的角色、场景、道具或风格参考卡</td>
+<td>「定妆 / 场景参考」</td>
 </tr>
 <tr>
 <td><code>arrange_canvas</code></td>
@@ -618,7 +618,7 @@ body.mp-lock { overflow: hidden; }
 <td>「绑定参考图 / reference」</td>
 </tr>
 <tr>
-<td><code>draft_shots</code></td>
+<td><code>update_shots</code></td>
 <td>改某节点提示词</td>
 <td>「编辑提示词」</td>
 </tr>
@@ -628,9 +628,14 @@ body.mp-lock { overflow: hidden; }
 <td>「批量生成 / 出图 / 出片」</td>
 </tr>
 <tr>
-<td><code>edit_timeline</code></td>
-<td>把镜头按序排到时间轴，再裁、移、换</td>
-<td>「合成 / 拼接 / 剪辑」</td>
+<td><code>add_clips</code></td>
+<td>把镜头按序排到时间轴</td>
+<td>「合成 / 拼接」</td>
+</tr>
+<tr>
+<td><code>set_clip_properties</code>、<code>move_clips</code>、<code>swap_clip_media</code></td>
+<td>裁、移、换</td>
+<td>「剪辑」</td>
 </tr>
 </tbody></table>
 <p><strong>映射原则</strong>：找语义最接近的 Nomi 工具替换，让整体效果和原来一致。</p>
@@ -657,7 +662,7 @@ metadata:
   nomi:                         # Nomi 独有的声明都住这里；别的宿主原样忽略
     version: &quot;1.0.0&quot;
     label: 音乐 MV               # 人话名，跟用户语言
-    tools: [read_script, draft_shots]   # 上面映射出的 Nomi 工具名
+    tools: [read_script, add_shots]   # 上面映射出的 Nomi 工具名
     required-providers: [text, image, video]       # 端到端需要的所有模态（含换不了的，让缺口浮现）
     stages:                     # 多步流程才给；单段技能整块省略
       - id: storyboard

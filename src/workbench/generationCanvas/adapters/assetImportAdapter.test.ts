@@ -5,6 +5,7 @@ import type { WorkbenchAssetDto } from '../../api/assetUploadApi'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as capacitySnapshot from '../../assets/storageCapacitySnapshot'
+import { diskFootprintMultiplier, IMPORT_DISK_RESERVE_BYTES } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 
 function currentProject(): ProjectExecutionContext {
@@ -92,10 +93,13 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
   it('handles a pending preparation rejection after project cancellation without leaking a rejection', async () => {
     let rejectDimensions!: (error: Error) => void
     const dimensions = new Promise<null>((_, reject) => { rejectDimensions = reject })
+    const readImageDimensions = vi.fn(() => dimensions)
     const pending = importLocalMediaFilesToGenerationCanvas([makeImageFile()], { projectContext: currentProject(),
       basePosition: { x: 0, y: 0 }, capacity: null, createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(),
-      readImageDimensions: () => dimensions,
+      readImageDimensions,
     })
+    // 读尺寸排在并发闸后面：等它真的开始了再换项目，才是「进行中的那一个后来才报错」。
+    await vi.waitFor(() => expect(readImageDimensions).toHaveBeenCalled())
     await switchProject('project-b')
     rejectDimensions(new Error('decoder cancelled'))
     await expect(pending).resolves.toMatchObject({ cancelled: true, created: [], failedCount: 0 })
@@ -310,10 +314,111 @@ describe('importLocalMediaFilesToGenerationCanvas · undoTxn (one undo step for 
     useGenerationCanvasStore.getState().undo()
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(0)
   })
+})
 
-  it('without undoTxn: the old behaviour (separate undo points) is untouched', async () => {
-    await run()
+describe('拖多少进多少（2026-12-24）', () => {
+  beforeEach(async () => {
+    coordinator = makeCoordinator(); unregister = registerProjectCanvasReadSurfaceCoordinator(coordinator)
+    await switchProject('project-a')
+    __resetGenerationCanvasHistoryForTests()
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
+  })
+  const many = (count: number) => Array.from({ length: count }, (_, index) => makeImageFile(`image-${index}.png`))
+  const run = (files: File[], uploadFile: ReturnType<typeof vi.fn>, extra: Record<string, unknown> = {}) =>
+    importLocalMediaFilesToGenerationCanvas(files, {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
+      uploadFile: uploadFile as never, ...extra,
+    })
+
+  it('45 个素材进 45 张卡，读尺寸和存文件都不超过 4 路并发，卡片在第一个文件存好之前就全部占位', async () => {
+    const gate = deferred<null>()
+    let active = 0; let peak = 0; let readActive = 0; let readPeak = 0
+    const uploadFile = vi.fn(async () => { active += 1; peak = Math.max(peak, active); await gate.promise; active -= 1; return asset })
+    const readImageDimensions = async () => { readActive += 1; readPeak = Math.max(readPeak, readActive); await Promise.resolve(); readActive -= 1; return null }
+    const pending = run(many(45), uploadFile, { readImageDimensions })
+    await vi.waitFor(() => expect(useGenerationCanvasStore.getState().nodes).toHaveLength(45))
+    await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(4))
+    gate.resolve(null)
+    const result = await pending
+    expect(result.succeededNodeIds).toHaveLength(45)
+    expect(useGenerationCanvasStore.getState().nodes.filter((node) => node.status === 'success')).toHaveLength(45)
+    expect(peak).toBe(4)
+    expect(readPeak).toBeLessThanOrEqual(4)
+  })
+
+  it('一批占位同时带尺寸与进度，回执乱序也保留文件顺序，失败只影响原卡', async () => {
+    const files = [...many(5), makeVideoFile()]
+    const gate = deferred<null>()
+    const snapshots: number[] = []
+    const stop = useGenerationCanvasStore.subscribe((state, previous) => {
+      if (state.nodes.length !== previous.nodes.length) snapshots.push(state.nodes.length)
+    })
+    try {
+      const firstWave = deferred<null>()
+      const pending = run(files, vi.fn(async (file: File) => {
+        if (file === files[0]) await gate.promise
+        if (file === files[5]) { firstWave.resolve(null); return null }
+        return { ...asset, id: file.name }
+      }), { readImageDimensions: async () => ({ width: 640, height: 360 }) })
+      await Promise.race([firstWave.promise, pending])
+      const current = useGenerationCanvasStore.getState().nodes
+      expect(current[0].meta).toMatchObject({ fileName: files[0].name, uploadStatus: 'uploading' })
+      expect(current[0].size?.width).toBeGreaterThan(0)
+      gate.resolve(null)
+      const result = await pending
+      const nodes = useGenerationCanvasStore.getState().nodes
+      expect(nodes.map(node => node.title)).toEqual(files.map(file => file.name))
+      expect(result.succeededNodeIds).toEqual(nodes.slice(0, 5).map(node => node.id))
+      expect(nodes.slice(0, 5).map(node => node.result?.assetId)).toEqual(files.slice(0, 5).map(file => file.name))
+      expect(nodes[5]).toMatchObject({ status: 'error', meta: { retryableImport: true } })
+      expect(result.failedCount).toBe(1)
+      expect(snapshots).toEqual([files.length])
+    } finally {
+      gate.resolve(null)
+      stop()
+    }
+  })
+
+  it('整次导入是一步撤销（拖入 / 导入钮不传事务也一样），重做全回来', async () => {
+    await run(many(12), vi.fn(async () => asset))
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(12)
     useGenerationCanvasStore.getState().undo()
-    expect(useGenerationCanvasStore.getState().nodes.length).toBeGreaterThan(0) // 一次撤不干净——这正是 undoTxn 要解决的
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(0)
+    useGenerationCanvasStore.getState().redo()
+    expect(useGenerationCanvasStore.getState().nodes.filter((node) => node.status === 'success')).toHaveLength(12)
+  })
+
+  it('进来的这一批整批选中（不等上传完）；单张照旧；撤销后选中也清掉', async () => {
+    const gate = deferred<null>()
+    const pending = run(many(17), vi.fn(async () => { await gate.promise; return asset }))
+    const selected = () => useGenerationCanvasStore.getState().selectedNodeIds
+    await vi.waitFor(() => expect(useGenerationCanvasStore.getState().nodes).toHaveLength(17))
+    await vi.waitFor(() => expect(selected()).toHaveLength(17))
+    gate.resolve(null)
+    expect((await pending).succeededNodeIds).toHaveLength(17)
+    expect(selected()).toHaveLength(17)
+    useGenerationCanvasStore.getState().undo()
+    expect(selected()).toEqual([])
+    await run(many(1), vi.fn(async () => asset))
+    expect(selected()).toEqual(useGenerationCanvasStore.getState().nodes.map((node) => node.id))
+  })
+
+  it('一批文件合起来装不下磁盘时，装不下的那几个照拒', async () => {
+    const result = await run(many(3), vi.fn(async () => asset), { capacity: { freeBytes: IMPORT_DISK_RESERVE_BYTES + 1024 * 2 * diskFootprintMultiplier('image') } })
+    expect(result.succeededNodeIds).toHaveLength(2)
+    expect(result.rejected.map((skip) => skip.rejection.reason)).toEqual(['no-disk-space'])
+  })
+
+  it('导入中途切项目：排队里的文件不再开始', async () => {
+    const gate = deferred<null>()
+    const uploadFile = vi.fn(async () => { await gate.promise; return asset })
+    const pending = run(many(45), uploadFile)
+    await vi.waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(4))
+    await switchProject('project-b')
+    gate.resolve(null)
+    expect(await pending).toMatchObject({ cancelled: true })
+    expect(uploadFile).toHaveBeenCalledTimes(4)
+    expect(useGenerationCanvasStore.getState().nodes).toEqual([])
   })
 })

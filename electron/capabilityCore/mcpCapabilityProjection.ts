@@ -74,6 +74,7 @@ export type McpCapabilityAdapter = {
   readonly outputSchema?: ZodTypeAny;
   /** A capability may have one semantic MCP intent per safe operation. */
   readonly mcpName?: string;
+  readonly description?: string;
   readonly operationGuidance?: string;
   readonly operationSchema?: SchemaLike;
 };
@@ -245,7 +246,7 @@ const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPi
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
 const timelineEditTransportSchema = transportSchemaFromZod(
-  flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Timeline action." }),
+  flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Action" }),
   { label: "timelineEdit", modelVisible: false },
 );
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
@@ -266,6 +267,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
+  description: "Apply one edit at the read revision.\nUndo your reversible change by returned changeId.\nUse integer frames at the timeline fps for all positions and durations.\nRead the timeline first. Plan from that read and pass its revision as baseRevision.",
   ...editPublication(timelineEditMcpInput, { detail: timelineOperationRequirements }),
   outputSchema: z.unknown(),
   parseCall(args) {
@@ -325,9 +327,9 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       const name = adapter.mcpName ?? adapter.contract.aliases.mcp;
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
-      // 也从同一批声明派生描述，不再读契约上的第二份文案。
+      // 也从同一批声明派生描述，不再读契约上的第二份文案。应用内外写法不同的（改时间轴），外部那段由适配器自己说。
       const specs = specsForCapability(adapter.contract.id);
-      const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specs)]
+      const description = [adapter.operationGuidance, adapter.description ?? mcpToolDescription(adapter.contract, specs)]
         .filter(Boolean).join("\n");
       const inputSchema = immutableSchemaSnapshot({ ...adapter.transportInputSchema, ...adapter.operationSchema });
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);
@@ -388,7 +390,7 @@ export const CANVAS_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(CANV
 //
 // 对外画布写面是**手写传输**（与 `nomi_timeline_edit` / `nomi_export_job` 同一族，`check:tool-face` 的
 // `mcp-transport-catalog` 棘轮登记）：一契约一工具，`operation` 是契约自己的判别字段（含分镜写入——它们在内部面
-// 归 `draft_shots`，MCP 侧的生成面还没收编，这里切了外部宿主就没地方写分镜），schema 从契约语义输入扁平派生；
+// 归 `add_shots`，MCP 侧的生成面还没收编，这里切了外部宿主就没地方写分镜），schema 从契约语义输入扁平派生；
 // 描述从 `arrange_canvas` / `make_artifact` / `stage_shot` 三个声明派生（`createMcpCapabilityResolver`）。
 // 外部画布面按动词拆名与 #754（接模型 4 工具）同一刀定，不在这里另造第 21 个动词声明去凑数。
 const canvasEditMcpInput = z.object({ ...leaseField }).passthrough();

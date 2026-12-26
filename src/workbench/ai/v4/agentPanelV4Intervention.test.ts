@@ -366,3 +366,64 @@ describe('同时多条待决时明着说，不静默藏起来', () => {
     expect(slot?.summary).toContain('agentPanelV4.interventionMore(2)')
   })
 })
+
+describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章', () => {
+  it('bash / powershell 走不可逆徽章，不给「可撤销」或「不再问」，且保留原样命令与不符声明', () => {
+    const rawCmd = 'rm -rf dist && echo "done"'
+    const slot = projectV4Intervention(
+      {
+        toolName: 'bash',
+        args: { command: rawCmd, summary: '清理构建目录' },
+        effectClass: 'irreversible',
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.title).toBe('agentResident.toolShell')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.badge).not.toBe(labels.reversible)
+    expect(slot.scope).toBe(labels.scopeOnce)
+    expect(slot.summary).toBe('清理构建目录')
+    expect(slot.command).toEqual({
+      text: rawCmd,
+      toggleLabel: 'agentPanelV4.commandShow',
+      disclaimer: 'agentPanelV4.commandReferenceOnly',
+    })
+  })
+
+  it('省略或空白摘要时回落到诚实默认文案，仍原样保留命令', () => {
+    const slot = projectV4Intervention(
+      {
+        toolName: 'powershell',
+        args: { command: 'Remove-Item -Recurse -Force build', summary: '  ' },
+        effectClass: undefined,
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.summary).toBe('agentResident.toolShellFallbackSummary')
+    expect(slot.command?.text).toBe('Remove-Item -Recurse -Force build')
+  })
+
+  it('即使宿主传入 reversible_local，bash 确认卡仍强制显示不可逆且范围仅这一次', () => {
+    const slot = projectV4Intervention(
+      {
+        toolName: 'bash',
+        args: { command: 'npm install left-pad', summary: '安装依赖' },
+        effectClass: 'reversible_local',
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.badge).not.toBe(labels.reversible)
+    expect(slot.scope).toBe(labels.scopeOnce)
+  })
+})

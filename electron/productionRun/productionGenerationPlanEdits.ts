@@ -16,8 +16,13 @@ import type {
   RunCommand,
 } from "./productionRunTypes";
 import { refuseArgument } from "../capabilityCore/transportFailure";
-import { withShotAnchorIds } from "../shared/generationShotEnvelope";
+import { z } from "zod";
+import { planShotSchema } from "../shared/storyboard/storyboardPlanSchema";
+import { generationShotEnvelopeOf, type GenerationShotEnvelope, withShotAuthorFields } from "../shared/generationShotEnvelope";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
+
+const authorPatch = planShotSchema.pick({ sceneId: true, keyframe: true, anchorIds: true }).partial()
+  .extend({ title: z.string().trim().min(1).max(120).optional() }).strict();
 
 /** Update one shot inside a plan by id; throws if the plan has no such shot. */
 function replaceShot(
@@ -34,6 +39,36 @@ function replaceShot(
   });
   if (!found) throw new Error(`Generation shot not found: ${shotId}`);
   return next;
+}
+
+type DraftShot = GenerationShotEnvelope & { candidate: ProductionGenerationShot["candidate"] };
+
+export function appendedGenerationShots<T extends DraftShot>(
+  plan: { state: string; shots?: readonly T[] } | undefined, additions: unknown, now: string,
+) {
+  if (plan?.state !== "draft" || !plan.shots?.length) throw new Error("new_draft_required: start a new draft");
+  if (!Array.isArray(additions) || !additions.length) throw new Error("New shots required");
+  const ids = new Set(plan.shots.map((shot) => shot.shotId));
+  const added = (additions as DraftShot[]).map((shot) => {
+    if (!shot?.shotId || ids.has(shot.shotId) || !shot.candidate?.providerId || !shot.candidate.modelId) {
+      throw new Error("Missing or duplicate generation shot");
+    }
+    ids.add(shot.shotId);
+    return { ...generationShotEnvelopeOf(shot), candidate: structuredClone(shot.candidate), updatedAt: now };
+  });
+  return [...plan.shots, ...added];
+}
+
+export function appendToGenerationPlan(current: ProductionRun, command: RunCommand, now: string): ProductionRun {
+  const plan = current.generationPlan;
+  if (!plan || current.origin.sourceDocument) throw new Error("new_draft_required: start a new canvas draft");
+  const shots = appendedGenerationShots(plan, command.payload.shots, now);
+  const added = shots.slice(plan.shots?.length);
+  const policy = { ...current.policy,
+    allowedModels: [...new Set([...current.policy.allowedModels, ...added.map((shot) => shot.candidate.modelId)])],
+    allowedProviders: [...new Set([...current.policy.allowedProviders, ...added.map((shot) => shot.candidate.providerId)])],
+  };
+  return { ...current, policy, generationPlan: { ...plan, shots, updatedAt: now }, updatedAt: now };
 }
 
 function record(payload: Record<string, unknown>, key: string): Record<string, unknown> {
@@ -136,11 +171,10 @@ export function applyGenerationCandidatePatch(
   };
   if (!shot) return { ...plan, candidate, updatedAt: now };
   const { included, envelope } = command.payload;
-  const anchorIds = envelope && typeof envelope === "object" && "anchorIds" in envelope ? envelope.anchorIds : undefined;
-  const anchorEnvelope = Array.isArray(anchorIds) ? { anchorIds: anchorIds.filter((id): id is string => typeof id === "string") } : undefined;
-  const shots = replaceShot(plan, shot.shotId, (row) => withShotAnchorIds({
+  const author = envelope === undefined ? undefined : authorPatch.parse(envelope);
+  const shots = replaceShot(plan, shot.shotId, (row) => withShotAuthorFields({
     ...row, candidate, ...(typeof included === "boolean" ? { included } : {}), updatedAt: now,
-  }, anchorEnvelope));
+  }, author));
   return { ...plan, shots, ...(mirrorsCandidate ? { candidate } : {}), updatedAt: now };
 }
 

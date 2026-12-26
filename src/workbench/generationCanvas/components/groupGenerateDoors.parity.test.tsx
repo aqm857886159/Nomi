@@ -25,7 +25,7 @@ type DoorAnswer = { disabled: boolean; title: string | undefined }
 const noop = () => undefined
 const GROUP_ID = 'g'
 
-const SHAPES: ReadonlyArray<{ name: string; statuses: Status[] }> = [
+const SHAPES: ReadonlyArray<{ name: string; statuses: Status[]; text?: Partial<GenerationCanvasNode> }> = [
   { name: 'all recoverable', statuses: ['recoverable', 'recoverable'] },
   { name: 'recoverable + generating', statuses: ['recoverable', 'running'] },
   { name: 'all generating', statuses: ['running', 'running'] },
@@ -33,10 +33,12 @@ const SHAPES: ReadonlyArray<{ name: string; statuses: Status[] }> = [
   { name: 'all done (can be re-ticked)', statuses: ['success', 'success'] },
   { name: 'failed + generating', statuses: ['error', 'running'] },
   { name: 'empty group', statuses: [] },
+  { name: 'text cards nobody asked to write', statuses: ['idle', 'idle'], text: {} },
+  { name: 'text cards with a written request', statuses: ['idle', 'idle'], text: { prompt: 'make it longer' } },
 ]
 
-function seed(statuses: readonly Status[]): NodeGroup {
-  const nodes = statuses.map((status, index) => ({ ...createGenerationNode({ id: `n${index}`, kind: 'image' }), categoryId: 'shots' }))
+function seed({ statuses, text }: (typeof SHAPES)[number]): NodeGroup {
+  const nodes = statuses.map((_, index) => ({ ...createGenerationNode({ id: `n${index}`, kind: text ? 'text' : 'image' }), categoryId: 'shots', ...text }))
   const group: NodeGroup = { id: GROUP_ID, name: 'G', categoryId: 'shots', nodeIds: nodes.map((node) => node.id) }
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes, edges: [], groups: [group], selectedNodeIds: [] })
   // 载入会把「存盘时在跑」的收敛掉；这里要的是此刻的状态，直接写 store。
@@ -120,7 +122,7 @@ describe('four「generate this group」doors give one answer for the same facts'
     for (const shape of SHAPES) {
       it(`${locale} · ${shape.name}: every door greys out (or not) with the owner's reason`, async () => {
         await i18n.changeLanguage(locale)
-        const group = seed(shape.statuses)
+        const group = seed(shape)
         const reason = groupGenerateDisabledReason(group.nodeIds)
         const expected: DoorAnswer = { disabled: reason !== undefined, title: reason }
         const answers = doors(group)
@@ -132,7 +134,7 @@ describe('four「generate this group」doors give one answer for the same facts'
 
   it('the shapes cover both answers (some greyed with a reason, some clickable)', async () => {
     await i18n.changeLanguage('zh')
-    const greyed = SHAPES.map((shape) => groupGenerateDisabledReason(seed(shape.statuses).nodeIds) !== undefined)
-    expect(greyed).toEqual([true, true, true, false, false, false, true])
+    const greyed = SHAPES.map((shape) => groupGenerateDisabledReason(seed(shape).nodeIds) !== undefined)
+    expect(greyed).toEqual([true, true, true, false, false, false, true, true, false])
   })
 })

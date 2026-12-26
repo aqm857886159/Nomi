@@ -295,9 +295,9 @@ async function verifyDirectHandover(win, projectId) {
   const baseline = walk.fixture.images.length
   const present = createPresenter('PFF_DIRECT')
   const direct = await present(walk, win, {
-    waitForCard: false,
+    waitForCard: false, model: imageModel,
     shots: tag => ['海面上的渔船', '码头上的海鸥'].map((prompt, index) => ({
-      title: `${tag} 镜${index + 1}`, prompt, taskKind: 'text_to_image', model: imageModel,
+      title: `${tag} 镜${index + 1}`, prompt,
     })),
   })
   await recorded(direct.turnDone.received, '直接生成完成逐镜交接', stationTimeout({ operations: 6 }))

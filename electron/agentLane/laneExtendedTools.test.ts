@@ -8,6 +8,7 @@ import { collectVendorCompatibilityFailures, toPublishedJsonSchema } from '../sh
 import { modelFacingToolSpecs } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET, LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
 import { VERB_DECLARATIONS } from '../shared/agentCapabilities/verbDeclarations'
+import { TIMELINE_TOOLS } from '../shared/timeline/timelineTools'
 import { objectFieldKeys } from '../shared/agentCapabilities/verbs/verbProjections'
 import { laneToolPublicFailure, renderLaneToolFailure, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
@@ -16,8 +17,8 @@ import {
   LANE_TOOL_NEXT_ACTION_REFS, renderLaneToolNextAction, type LaneToolNextAction,
 } from '../shared/agentLane/laneToolNextAction'
 
-const preserved = ['edit_timeline', 'undo', 'export_video',
-  'make_artifact', 'stage_shot', 'draft_shots', 'check_job',
+const preserved = [...Object.keys(TIMELINE_TOOLS), 'undo', 'export_video',
+  'make_artifact', 'stage_shot', 'add_shots', 'add_anchors', 'update_shots', 'check_job',
   'look_at_media', 'cancel_job', 'delete_from_canvas']
 
 describe('lane extended domain menu', () => {
@@ -39,13 +40,13 @@ it('every retained tool belongs to exactly one unlockable group', () => {
 })
 
 it('production parameter preparation preserves run/artifact identity and revision', () => {
-  const spec = LANE_DEFERRED_TOOL_CATALOG.find(tool => tool.name === 'draft_shots')!
-  const args = { shots: [{ prompt: 'Fixture shot', taskKind: 'text_to_image' }] }
+  const spec = LANE_DEFERRED_TOOL_CATALOG.find(tool => tool.name === 'add_shots')!
+    const args = { media: 'image', shots: [{ prompt: 'Fixture shot' }] }
   expect(spec.schema.parse(spec.prepareArguments!(JSON.stringify(args)))).toEqual(args)
 })
 
 it('generation read operations have read authority while cancel and reconcile remain writes', () => {
-  // check_job 按生成组延迟披露（与 draft_shots / generate 同组）。
+  // check_job 按生成组延迟披露（与 add_shots / generate 同组）。
   const status = LANE_DEFERRED_TOOL_CATALOG.find(tool => tool.name === 'check_job')!
   expect(modelToolCapabilityId(status, {})).toBe('generation.run.read')
 })
@@ -101,7 +102,7 @@ describe('domain failure message reaches the model', () => {
 // ── T-ED-02：回执必须从**真实的审批结论**派生，不许照静态表抄 ──────────────────
 //
 // 2026-09-12 真实会话：用户让 Agent 把素材「劈成两半」，模型回「请在确认卡里批准」，
-// 槽里一张卡都没有。成因是这一层对 `edit_timeline` 无条件回 `user_sees_review_card` ——
+// 槽里一张卡都没有。成因是这一层对改时间轴无条件回 `user_sees_review_card` ——
 // 而闸跑在 `before_tool`，回执写出来的那一刻，卡要么早被答完、要么这一档压根没出过。
 describe('工具回执从真实审批结论派生', () => {
   const signal = new AbortController().signal
@@ -116,13 +117,10 @@ describe('工具回执从真实审批结论派生', () => {
     }) as Promise<{ ok: boolean; nextAction?: LaneToolNextAction }>
   }
 
-  const editArgs = {
-    baseRevision: 'revision-1', summary: '劈成两半',
-    operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
-  }
+  const editArgs = { splits: [{ clipId: 'clip-1', atFrame: 30 }] }
 
   it.each(['auto-granted', 'granted-once'] as const)('时间轴改动的回执只说「已经应用、撤得回」，一个字不提确认（%s）', async (decision) => {
-    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, decision, editArgs)
+    const outcome = await runVerb('split_clips', { changeId: 'undo-1' }, decision, editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/is applied/)
     expect(outcome.nextAction?.userSees).toMatch(/undo/)
@@ -163,12 +161,14 @@ describe('工具回执从真实审批结论派生', () => {
     expect(bypass).toBeDefined()
   })
 
-  // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟 changeId 前缀走。
+  // 真实测试 ④：撤销一笔 3D-BOX 画布改动，回执却说「时间线回去了」。同一个动词撤两种面，回执跟结果里的编号走（模型多半没点名）。
   it('撤销的回执说的是被撤的那一面', async () => {
-    const canvas = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'canvas:v1:receipt-1' }, 'auto-granted', { changeId: 'canvas:v1:receipt-1' })
+    const canvas = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'canvas:v1:receipt-1' }, 'auto-granted')
+    expect(canvas.nextAction?.undone).toBe('canvas')
     expect(canvas.nextAction?.userSees).toMatch(/^The canvas is back/)
     expect(canvas.nextAction?.userSees).not.toMatch(/timeline/)
-    const timeline = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'timeline:v1:receipt-2' }, 'auto-granted', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })
+    const timeline = await runVerb('undo', { operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'r-1', changeId: 'timeline:v1:receipt-2' }, 'auto-granted')
+    expect(timeline.nextAction?.undone).toBe('timeline')
     expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
@@ -219,9 +219,10 @@ describe('工具回执从真实审批结论派生', () => {
   it.each(['document-create', 'document-patch', 'canvas-create'])('%s reports saved draft facts without inventing placement', async kind => {
     const result = { operation: { operationId: 'op-draft', state: 'draft',
       ...(kind.startsWith('document') ? { sourceDocumentId: 'doc-1' } : {}) } }
-    const args = { shots: [{ prompt: 'saved prompt' }],
-      ...(kind === 'document-patch' ? { operationId: 'op-draft' } : {}) }
-    const outcome = await runVerb('draft_shots', result, 'auto-granted', args)
+    const patch = kind === 'document-patch'
+    const args = patch ? { operationId: 'op-draft', items: [{ shotId: 'shot-1', prompt: 'saved prompt' }] }
+      : { media: 'image', shots: [{ prompt: 'saved prompt' }] }
+    const outcome = await runVerb(patch ? 'update_shots' : 'add_shots', result, 'auto-granted', args)
     expect(outcome.ok).toBe(true)
     expect(outcome.nextAction).toMatchObject({ kind: 'none', operationId: 'op-draft' })
     expect(outcome.nextAction?.userSees).toMatch(/saved in the project/)
@@ -230,9 +231,9 @@ describe('工具回执从真实审批结论派生', () => {
 
   // 回执从宿主**真实的落地结果**派生（2026-10-07）：以前写死「Saving does not imply canvas placement」，
   // 而画布 Agent 的草稿当场落成了节点，模型照着对用户说「画布上还没有节点」。
-  describe('draft_shots receipt follows the real canvas landing', () => {
+  describe('add_shots receipt follows the real canvas landing', () => {
     const operation = { operationId: 'op-land', state: 'draft', cardHidden: true }
-    const draftWith = (canvasLanding: unknown) => runVerb('draft_shots', { operation, canvasLanding }, 'auto-granted', { shots: [{ prompt: 'a' }] })
+    const draftWith = (canvasLanding: unknown) => runVerb('add_shots', { operation, canvasLanding }, 'auto-granted', { media: 'image', shots: [{ prompt: 'a' }] })
 
     it('canvas-origin draft that landed: says the nodes exist, names them, never "no nodes"', async () => {
       const outcome = await draftWith({ state: 'placed', shotCount: 2, nodes: [{ shotId: 's1', nodeId: 'n1' }, { shotId: 's2', nodeId: 'n2' }] })
@@ -267,15 +268,15 @@ describe('工具回执从真实审批结论派生', () => {
     })
 
     it('host did not report landing: no claim about the canvas either way', async () => {
-      const says = (await runVerb('draft_shots', { operation }, 'auto-granted', { shots: [{ prompt: 'a' }] })).nextAction?.userSees ?? ''
+      const says = (await runVerb('add_shots', { operation }, 'auto-granted', { media: 'image', shots: [{ prompt: 'a' }] })).nextAction?.userSees ?? ''
       expect(says).toMatch(/did not report whether the draft is on the canvas/)
       expect(says).not.toMatch(/already on the canvas|NOT on the canvas/)
     })
   })
 
   it('a previously presented draft patch reports the save and the user’s control over generation', async () => {
-    const outcome = await runVerb('draft_shots', { operation: { operationId: 'op-7', state: 'draft' } },
-      'auto-granted', { operationId: 'op-7', shots: [{ prompt: 'updated' }] })
+    const outcome = await runVerb('update_shots', { operation: { operationId: 'op-7', state: 'draft' } },
+      'auto-granted', { operationId: 'op-7', items: [{ shotId: 'shot-1', prompt: 'updated' }] })
     expect(outcome.nextAction).toMatchObject({ kind: 'none', operationId: 'op-7' })
     expect(outcome.nextAction?.userSees).toMatch(/saved in the project/)
     expect(outcome.nextAction?.userSees).toContain('Finish after saving edits to existing drafts')
@@ -285,8 +286,8 @@ describe('工具回执从真实审批结论派生', () => {
   })
 
   it('historical submitted state without a current spendDecision does not claim this edit started generation', async () => {
-    const outcome = await runVerb('draft_shots', { operation: { operationId: 'op-7', state: 'submitted' } },
-      'auto-granted', { operationId: 'op-7', shots: [{ prompt: 'updated' }] })
+    const outcome = await runVerb('update_shots', { operation: { operationId: 'op-7', state: 'submitted' } },
+      'auto-granted', { operationId: 'op-7', items: [{ shotId: 'shot-1', prompt: 'updated' }] })
     expect(outcome.nextAction).toMatchObject({ kind: 'none', operationId: 'op-7' })
     expect(outcome.nextAction?.userSees).not.toMatch(/generation has started|nothing has been spent/)
   })
@@ -323,8 +324,8 @@ describe('工具回执从真实审批结论派生', () => {
 // 「下一步要填的那个值在这里」。所以那一行里出现的每个名字，都必须是某个动词 schema 上**真的有**
 // 的字段——否则模型照着填就是一个未知字段，照着不填就得自己猜。
 //
-// 这条曾经抓到过：`edit_timeline` 的末行印 `changeId=`，而 `undo` 收的字段却叫 `undoToken`；
-// `draft_shots` 的末行把草稿 id 印成 `jobId=`，而下一步 `draft_shots` / `generate` 要求填 `operationId`。
+// 这条曾经抓到过：改时间轴的末行印 `changeId=`，而 `undo` 收的字段却叫 `undoToken`；
+// `add_shots` 的末行把草稿 id 印成 `jobId=`，而下一步 `add_shots` / `generate` 要求填 `operationId`。
 // 断言里没有写死任何期望名字——期望值从注册表里的动词 schema 取，动词改名这两条自己跟着走。
 describe('工具结果末行里的引用名 = 模型下一步真能填的字段名', () => {
   const signal = new AbortController().signal
@@ -342,22 +343,20 @@ describe('工具结果末行里的引用名 = 模型下一步真能填的字段�
     return outcome.nextAction!
   }
 
-  it('edit_timeline 的正文已带 canonical changeId，尾行不重复同一句柄', async () => {
-    const next = await nextActionOf('edit_timeline', { changeId: 'timeline:v1:undo-1' }, {
-      baseRevision: 'revision-1', summary: '劈成两半', operations: [{ kind: 'split', clipId: 'clip-1', atFrame: 30 }],
-    })
+  it('改时间轴的正文已带 canonical changeId，尾行不重复同一句柄', async () => {
+    const next = await nextActionOf('split_clips', { changeId: 'timeline:v1:undo-1' }, { splits: [{ clipId: 'clip-1', atFrame: 30 }] })
     expect(renderLaneToolNextAction(next)).not.toContain('changeId=timeline:v1:undo-1')
   })
 
-  it('draft_shots 交回的草稿 id，名字就是 draft_shots 与 generate 收的那个字段', async () => {
-    const next = await nextActionOf('draft_shots', { operation: { operationId: 'op-7' } }, {
-      shots: [{ prompt: '海上日出' }],
+  it('add_shots 交回的草稿 id，名字就是 add_shots 与 generate 收的那个字段', async () => {
+    const next = await nextActionOf('add_shots', { operation: { operationId: 'op-7' } }, {
+      media: 'image', shots: [{ prompt: '海上日出' }],
     })
     const rendered = renderLaneToolNextAction(next)
     const named = refNamesOf(next).filter(name => rendered.includes(`${name}=op-7`))
     expect(named.length).toBeGreaterThan(0)
     for (const name of named) {
-      expect(fieldsOf('draft_shots')).toContain(name)
+      expect(fieldsOf('add_shots')).toContain(name)
       expect(fieldsOf('generate')).toContain(name)
     }
   })
@@ -368,15 +367,37 @@ describe('工具结果末行里的引用名 = 模型下一步真能填的字段�
   })
 })
 
-describe('draft_shots 回执首行写实际落成状态（复用 effectiveModeParams + modeForInputs）', () => {
+describe('add_shots 回执首行写实际落成状态（复用 effectiveModeParams + modeForInputs）', () => {
   const signal = new AbortController().signal
-  const runDraft = async (result: unknown, args: Record<string, unknown> = { shots: [{ prompt: 'a' }] }) => {
+  const runDraft = async (result: unknown, args: Record<string, unknown> = { media: 'image', shots: [{ prompt: 'a' }] }) => {
     const tool = createExtendedLaneTools({ execute: async () => ({ ok: true, result }) })
-      .find(candidate => candidate.name === 'draft_shots')!
+      .find(candidate => candidate.name === 'add_shots')!
     return tool.execute(tool.schema.parse(args), { toolCallId: 'call-1', signal, approvalDecision: 'auto-granted' }) as Promise<{
       ok: boolean; text?: string; nextAction?: LaneToolNextAction
     }>
   }
+
+  it('只向模型回编辑结果和当前队列事实，省去宿主对象与没改的镜', async () => {
+    const outcome = await runDraft({
+      operation: { operationId: 'op-saved', privateHostValue: 'host-internal', shots: [
+        { shotId: 's3', title: 'Harbor', candidate: { providerId: 'apimart', modelId: 'z-image-turbo', mode: 'text_to_image', parameters: {} } },
+      ] },
+      adjustments: [{ shotId: 's3', field: 'durationSec', requested: 6, applied: 5, reason: 'offered values' }],
+      clearedParameters: ['seed'],
+      canvasLanding: { state: 'placed', shotCount: 1, nodes: [{ shotId: 's3', nodeId: 'n3' }], editEffects: [
+        { shotId: 's3', nodeId: 'n3', effect: 'withheld' },
+      ] },
+    })
+    const text = outcome.text ?? ''
+    for (const fact of ['operationId=op-saved', 'shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    expect(text).not.toContain('host-internal')
+    expect(outcome.nextAction?.userSees).toContain('This edit')
+    const restored = (await runDraft({ operationId: 'doc', editEffects: [{ shotId: 's3', nodeId: 'n3', effect: 'restored' }] })).text
+    expect(restored).toContain('will be charged')
+    const running = (await runDraft({ operationId: 'doc', editEffects: [{ shotId: 's3', nodeId: 'n3', effect: 'running' }] })).text
+    expect(running).toContain('next run')
+    expect(running).not.toContain('not charged')
+  })
 
   it('P06 正例 3：首行置顶暴露档案默认生效的 generate_audio: true 与 references=0；改成 false 后回执同步翻成 false', async () => {
     const baseShot = {
@@ -503,10 +524,10 @@ describe('the reminder about paid submissions', () => {
     expect(reminded.sort()).toEqual(canSubmit.filter(name => LANE_DEFERRED_TOOL_CATALOG.some(tool => tool.name === name)).sort())
     expect(reminded).toContain('generate')
     expect(reminded).not.toContain('look_at_media')
-    expect(reminded).not.toContain('edit_timeline')
+    expect(reminded).not.toContain('move_clips')
   })
 
   it('stays word for word for generate, whose outcome can be unknown', async () => {
-    expect(await nextStepOf('generate')).toBe('Read the current project state and review the current identifiers, revision and approval before requesting a new action. Do not repeat an unknown paid submission.')
+    expect(await nextStepOf('generate')).toBe('Read the current project state and review the current identifiers and approval before requesting a new action. Do not repeat an unknown paid submission.')
   })
 })

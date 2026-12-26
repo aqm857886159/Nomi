@@ -12,13 +12,24 @@
     "read_transcript",
     "find_transcript",
     "write_script",
-    "draft_shots",
+    "add_shots",
+    "add_anchors",
+    "update_shots",
     "generate",
     "arrange_canvas",
     "make_artifact",
     "write_node_text",
     "stage_shot",
-    "edit_timeline",
+    "add_clips",
+    "insert_clips",
+    "move_clips",
+    "remove_clips",
+    "split_clips",
+    "set_clip_properties",
+    "swap_clip_media",
+    "set_transitions",
+    "add_texts",
+    "update_texts",
     "undo",
     "delete_from_canvas",
     "export_video",
@@ -164,7 +175,7 @@
       ],
       "tools": [
         "read_script",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -247,7 +258,8 @@
       ],
       "tools": [
         "read_timeline",
-        "edit_timeline"
+        "set_clip_properties",
+        "add_texts"
       ]
     },
     {
@@ -345,7 +357,7 @@
       ],
       "tools": [
         "search_library",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -360,7 +372,7 @@
       ],
       "tools": [
         "read_script",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -375,7 +387,7 @@
       ],
       "tools": [
         "search_library",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -390,7 +402,7 @@
       ],
       "tools": [
         "search_library",
-        "draft_shots"
+        "add_anchors"
       ]
     },
     {
@@ -450,7 +462,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "draft_shots"
+        "update_shots"
       ]
     },
     {
@@ -465,7 +477,7 @@
       ],
       "tools": [
         "look_at_media",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -495,7 +507,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -510,7 +522,7 @@
       ],
       "tools": [
         "read_script",
-        "draft_shots"
+        "add_shots"
       ]
     },
     {
@@ -619,6 +631,94 @@
       ],
       "tools": [
         "find_transcript"
+      ]
+    },
+    {
+      "id": "U25",
+      "userSays": "把第三、四镜的视频按顺序接到时间轴最后",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "add_clips"
+      ]
+    },
+    {
+      "id": "U26",
+      "userSays": "把刚生成的空镜插到「推门」那段前面",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "read_timeline",
+        "insert_clips"
+      ]
+    },
+    {
+      "id": "U27",
+      "userSays": "最后一段挪到最前面",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "move_clips"
+      ]
+    },
+    {
+      "id": "U28",
+      "userSays": "把中间那段走路的删掉，后面接上",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "remove_clips"
+      ]
+    },
+    {
+      "id": "U29",
+      "userSays": "在第 3 秒切一刀，后半段换成新生成的那条",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "split_clips",
+        "look_at_canvas",
+        "swap_clip_media"
+      ]
+    },
+    {
+      "id": "U30",
+      "userSays": "前两段之间加个淡入淡出，字幕「回来了」改成「到家了」",
+      "firstTool": "read_timeline",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "read_timeline",
+        "set_transitions",
+        "update_texts"
       ]
     }
   ]

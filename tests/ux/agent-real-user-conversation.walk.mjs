@@ -8,9 +8,9 @@ import { stationTimeout } from './_station-budget.mjs'
 // 最后去剪辑面让 Nomi 加一条片头字幕。
 //
 // 这条走查同时是审批分档、队列/插队/停止、模式弹层单一语义 owner 三件事的运行时证据：
-//   · reversible_local 的 edit_timeline → 不出卡，直接落盘（2026-12-22 起不先问）；
+//   · reversible_local 的改时间轴 → 不出卡，直接落盘（2026-12-22 起不先问）；
 //   · irreversible（delete_from_canvas）→ 只给「这次」，并且必须画出边界行；
-//   · reversible_local 且不需读计划的（draft_shots 建草稿）→ safe-auto 下**不出卡**，
+//   · reversible_local 且不需读计划的（add_shots 建草稿）→ safe-auto 下**不出卡**，
 //     但写入必须真的发生（先证探针会亮，再断言它不亮，避免空洞通过）。
 //
 // 只有远端供应商是本机 loopback；渲染层、IPC、AgentLane、pi SDK、磁盘持久化全走生产路径。
@@ -72,7 +72,6 @@ const TIMELINE_READ_CALL = 'k-timeline-read-1'
 const TIMELINE_PLAN_CALL = 'k-timeline-plan-1'
 const TIMELINE_ASK = 'K_TL：片头加一条字幕「汤先到，人后到」，前两秒。'
 const TIMELINE_REPLY = 'K_TL_DONE：片头字幕加好了。'
-const CAPTION_ID = 'k-caption-1'
 const CAPTION_TEXT = '汤先到，人后到'
 
 const AFTER_DELETE_ASK = 'K_AFTER：旧对话删掉了，我还能接着跟你说话吗？'
@@ -87,14 +86,6 @@ function hasToolCall(body, id) {
 function toolResultText(body, toolCallId) {
   const message = (body.messages ?? []).find((entry) => entry.role === 'tool' && entry.tool_call_id === toolCallId)
   return typeof message?.content === 'string' ? message.content : JSON.stringify(message?.content ?? '')
-}
-
-/** 计划的 compare-and-swap 守卫要用真实读取结果的 revision，不能猜。 */
-function revisionFromToolResult(body, toolCallId) {
-  const text = toolResultText(body, toolCallId)
-  const match = /"revision"\s*:\s*"([^"]+)"/.exec(text)
-  if (!match) throw new Error(`read_timeline 的结果里没有 revision：${text.slice(0, 400)}`)
-  return match[1]
 }
 
 const walk = await createRuntimeWalk('agent-real-user-conversation')
@@ -324,14 +315,14 @@ try {
     label: 'canvas turn 1 proposes three shot nodes',
     match: (body) => flattenRequestText(body).includes('K_CANVAS1') && !hasToolResult(body, CREATE_CALL),
     reply: {
-      type: 'tool', id: CREATE_CALL, name: 'draft_shots',
-      // 20 动词：只有 draft_shots 能在画布上造出会生成的镜头（草稿落画布、不出卡、不花钱）。
+      type: 'tool', id: CREATE_CALL, name: 'add_shots',
+      // 新镜头只落画布，不出卡。
       // 点名模型：没设默认图片模型时宿主不替用户挑，回 generation_input_invalid（原因 no_default_model）。
       args: {
-        shots: [
-          { title: '招牌灯', prompt: '深夜街边招牌灯，暖光，中景', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
-          { title: '舀汤', prompt: '热气糊镜头，牛骨汤舀进碗，特写', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
-          { title: '多余的一个', prompt: '备用镜头，暂时用不上', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE },
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [
+          { title: '招牌灯', prompt: '深夜街边招牌灯，暖光，中景' },
+          { title: '舀汤', prompt: '热气糊镜头，牛骨汤舀进碗，特写' },
+          { title: '多余的一个', prompt: '备用镜头，暂时用不上' },
         ],
       },
     },
@@ -431,9 +422,9 @@ try {
     label: 'canvas turn 3 writes again under safe-auto',
     match: (body) => flattenRequestText(body).includes('K_CANVAS3') && !hasToolResult(body, REFILL_CALL),
     reply: {
-      type: 'tool', id: REFILL_CALL, name: 'draft_shots',
+      type: 'tool', id: REFILL_CALL, name: 'add_shots',
       args: {
-        shots: [{ title: '第一口', prompt: '她吸溜第一口，暖光特写', taskKind: 'text_to_image', model: FIXTURE_IMAGE_HANDLE }],
+        media: 'image', model: FIXTURE_IMAGE_HANDLE, shots: [{ title: '第一口', prompt: '她吸溜第一口，暖光特写' }],
       },
     },
   })
@@ -453,7 +444,7 @@ try {
   await expect.poll(shotNodeIds, { message: '不出卡不等于没写：这一笔必须真的落盘', timeout: stationTimeout({ operations: 2 }) })
     .toHaveLength(3)
   await walk.snap('09-safe-auto-write-without-card')
-  note('safe-auto 的 draft_shots 全程无卡，但草稿节点确实写进去了')
+  note('safe-auto 的 add_shots 全程无卡，但草稿节点确实写进去了')
 
   // ── 幕四·尾 · 一步没成功，必须不展开就看得见 ─────────────────────────────────────
   const failCall = walk.fixture.expectText({
@@ -610,21 +601,13 @@ try {
   note(`剪辑面工具目录：${toolNames(readWire.body).join(', ')}`)
   expect(toolNames(readWire.body), '剪辑面必须摆出时间轴读写链')
     .toContain('read_timeline')
-  // afe85411d8（2026-09-14，20 动词、不留别名）：`apply_edit_plan` → `edit_timeline`、`undo_timeline_edit` → `undo`（timeline.write）。
-  expect(toolNames(readWire.body), '时间轴写工具常驻，改动可撤、不先问').toContain('edit_timeline')
+  expect(toolNames(readWire.body), '时间轴写工具常驻，改动可撤、不先问').toContain('add_texts')
   const planWire = await recorded(planCall.received, 'timeline plan request')
-  expect(toolNames(planWire.body)).toEqual(expect.arrayContaining(['edit_timeline', 'undo']))
+  expect(toolNames(planWire.body)).toEqual(expect.arrayContaining(['add_texts', 'undo']))
   planCall.release({
-    // `planId` 不再由模型给：它是宿主按 toolCallId 派生的幂等键（`verbProjections.ts` 的 `editTimelinePlanId`）。
-    type: 'tool', id: TIMELINE_PLAN_CALL, name: 'edit_timeline',
-    args: {
-      baseRevision: revisionFromToolResult(planWire.body, TIMELINE_READ_CALL),
-      summary: '片头加一条字幕',
-      operations: [{
-        kind: 'text', action: 'add', id: CAPTION_ID, text: CAPTION_TEXT,
-        style: 'caption', startFrame: 0, endFrame: 60,
-      }],
-    },
+    // 编号、摘要、版本都由宿主补（`withTimelineHost`）。
+    type: 'tool', id: TIMELINE_PLAN_CALL, name: 'add_texts',
+    args: { texts: [{ text: CAPTION_TEXT, style: 'caption', startFrame: 0, endFrame: 60 }] },
   })
 
   const planResultWire = await recorded(planResult.received, 'timeline plan tool-result request')
@@ -710,7 +693,7 @@ try {
   }
   expect(await persistedCaptions(), '重启后落盘的片头字幕必须还在').toContain(CAPTION_TEXT)
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]'), '重启后进入剪辑面')
-  await expect(win.locator(`.workbench-timeline-text-clip[data-text-clip-id="${CAPTION_ID}"]`),
+  await expect(win.locator('.workbench-timeline-text-clip').filter({ hasText: CAPTION_TEXT }),
     '重启后片头字幕必须仍画在时间轴上').toContainText(CAPTION_TEXT)
   await walk.snap('14-cold-restart-state-survives')
   note(`冷重启：誊本、${nodesBeforeRestart.length} 个画布节点、片头字幕（UI + 落盘）全都还在`)

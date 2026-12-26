@@ -48,8 +48,7 @@ const UNION_USERS = [
   'electron/providerAdapter/promotionMeta.ts',
   'src/workbench/generationCanvas/model/storyboardOverrides.ts',
   // 名单层一行一模型（没分档的菜单行说的也是任一档）。
-  'electron/catalog/agentModelEntriesFromCatalog.ts',
-  'src/workbench/generationCanvas/agent/availableModels.ts',
+  'electron/shared/agentCapabilities/modelSpecProjection.ts',
   'src/workbench/common/useDedupedModelSelect.ts',
   // 存不下档、今天读的是全部档的参数：按档给要先定「镜头记不记档 / 指纹分不分档」，下一刀（设计卡「下一刀」）。
   'electron/catalog/apimartModelHealth.ts',

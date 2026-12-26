@@ -1,6 +1,6 @@
 // 读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
 // （`laneCanvasTools.ts` / `laneDocumentTools.ts` / `laneTimelineTools.ts` / `laneModelRead.mts` / `laneExtendedDesktopPorts.ts`）。
-import { rangeRefinement, timelineRangeArgs } from "../timelineRead";
+import { rangeRefinement, readTimelineArgs, timelineRangeArgs } from "../timelineRead";
 import {
   TRANSCRIPT_READ_ALIASES,
   findTranscriptPiInputSchema,
@@ -73,12 +73,12 @@ export function readVerbs(): VerbDeclaration[] {
     name: "read_timeline", contractId: "timeline.read", effect: "read", nextAction: "none",
     describe: {
       does: "Read timeline metadata and revision, optionally by startFrame and endFrame.",
-      useWhen: `Before edit_timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
+      useWhen: `Before editing the timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
       notWhen: "Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns.",
-      params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision).",
+      params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (both return revision). Default framing, audio, position, scale and fontFamily are omitted. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart.",
     },
     promptGuidelines: READ_GUIDELINES,
-    schema: timelineRangeArgs,
+    schema: readTimelineArgs,
     examples: [{ when: "Read the whole timeline and its revision:", arguments: {} }, { when: "Look at the fourth to sixth second at 30fps:", arguments: { startFrame: 120, endFrame: 180 } }],
     prepareArguments: modelArgumentTolerance({}),
     semanticInputOf: (args) => timelineReadInputOf(args) as unknown as Record<string, unknown>,
@@ -101,7 +101,7 @@ export function readVerbs(): VerbDeclaration[] {
     name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
       does: "Search project media or inspect one asset's record, codec, frame usage or waveform.",
-      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into edit_timeline.",
+      useWhen: "The user asks whether a kind of footage exists, or you need the id of library media. A canvas shot needs no lookup: its id from look_at_canvas goes straight into add_clips.",
       notWhen: "It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline).",
       params: "Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range.",
     },
@@ -168,20 +168,20 @@ export function readVerbs(): VerbDeclaration[] {
     name: "list_models", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.context.read", effect: "read", nextAction: "none", internalGroup: "models",
     describe: {
       does: "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
-      useWhen: "Before choosing a model or any parameter in draft_shots, and when the user asks which models can do something.",
+      useWhen: "Before choosing a model or any parameter in add_shots, add_anchors or update_shots, and when the user asks which models can do something.",
       notWhen: "It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here.",
       params: "kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full.",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: z.object({
       kind: z.enum(["image", "video", "audio"]).optional().describe("Only models that produce this kind of media."),
-      // 2026-11-15：入参与 draft_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
-      model: z.string().trim().min(1).optional().describe("Full name of one model to read in full — the same name this verb returns and draft_shots takes."),
+      // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
+      model: z.string().trim().min(1).optional().describe("Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes."),
     }).strict(),
     examples: [{ when: "Which models can make video:", arguments: { kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  // 任务读经 `laneVerbTransport` 走生成域→导出域两跳（`laneExtendedDesktopPorts.executeRead`），与 draft_shots / generate 同组延迟披露。
+  // 任务读经 `laneVerbTransport` 走生成域→导出域两跳（`laneExtendedDesktopPorts.executeRead`），与 add_shots, add_anchors or update_shots / generate 同组延迟披露。
   const checkJob: VerbDeclaration = {
     name: "check_job", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.run.read", alsoCovers: ["export.read"],
     domainCapabilityIds: { generation: "generation.run.read", export: "export.read" },

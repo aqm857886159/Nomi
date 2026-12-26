@@ -1,5 +1,4 @@
 import { BoundedCache } from '../../../electron/shared/boundedCache'
-import { parseVendorErrorFromMessage } from '../../../electron/shared/generationFailureWire'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 import { TELEMETRY_ERROR_TYPE_PATTERN, type CapabilitySlot, type GenerationMode, type TelemetryResult } from '../../../electron/shared/contracts/telemetry'
 import { generationModeOf, generationTrackPayload, type GenerationOutcomeDoor } from './generationTelemetry'
@@ -9,7 +8,7 @@ import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
 import { describeSurfaceFailure } from '../observability/classifyError'
-import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasOpenRunEntry, CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
@@ -301,7 +300,7 @@ export async function pollCanvasShotRun(input: { projectId: string; runRecordId:
 }
 
 /** 渲染层不再等这一次（点了停）：主进程把还在路上的交给观察者收完，钱花了的结果照样进项目。 */
-export async function releaseCanvasShotRun(input: { projectId: string; runRecordId: string }): Promise<void> {
+export async function releaseCanvasShotRun(input: CanvasReleasePayload): Promise<void> {
   await getDesktopBridge()?.tasks?.canvasRelease?.(input)
 }
 
@@ -380,10 +379,6 @@ export async function fetchWorkbenchTaskResultByVendor(
  */
 export function textTaskFailureText(error: unknown): string {
   if (!(error instanceof Error)) return ''
-  const structured = parseVendorErrorFromMessage(error.message)
-  if (structured?.category === 'network' && structured.reasonCode === 'response_timeout' && structured.upstreamMsg?.trim()) {
-    return structured.upstreamMsg.trim()
-  }
   const { reason, hint } = describeSurfaceFailure(error.message)
   return [reason, hint].join(' ')
 }

@@ -36,7 +36,8 @@ import { parseArgs } from 'node:util'
 import ffmpegPath from 'ffmpeg-static'
 import { expect } from './_assert.mjs'
 
-import { openPaidWalk } from './_paidRun.mjs'
+import { lockSpendToModels, openPaidWalk } from './_paidRun.mjs'
+import { evaluationMedia, evaluationModels, inspectEvaluationCatalog, requireEvaluationCatalog, requireEmptyPlan } from './agent-param-eval-catalog.mjs'
 import { ENV_KEY_VAR, assertNoSecretOnDisk } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { budget } from '../../evals/agent-editing/budget.mjs'
@@ -44,14 +45,15 @@ import { chatRelay } from '../../evals/agent-editing/chat.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
-import { draftFixture, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
+import { draftFixture, draftProbes, imageStart, requireDraftEdits, seedDraftFixture } from './agent-param-eval-fixtures.mjs'
 import { createCardDriver } from './agent-param-eval-cards.mjs'
-import { lastAssistantText, taskTrajectory, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
+import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { readDraftPlans, lastAssistantText, taskTrajectory, canvasSummary, readCanvasSummary, readRunJsons } from './agent-param-eval-collect.mjs'
 import { formatSummary, judgeTask, planShotsFromRuns, summarize } from './agent-param-eval-judge.mjs'
 import {
-  CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
+  STORYBOARD_PANEL, CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, DOCUMENT, MODEL_POPOVER, createRuntimeWalk, expandResidentPanel,
 } from './agent-runtime-walk-support.mjs'
-import { leaveProjectIfOpen, newProjectEntry, openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { leaveProjectIfOpen, openRailDrawer, switchWorkspace } from './_shell.mjs'
 
 /** 切页 / 导入后给渲染层喘口气的间隔；每一步之后都有观测（点得到 / 落盘数 / 编辑器文字），它不是完成信号。 */
 const POLL_MS = 1000
@@ -117,12 +119,17 @@ const report = {
   startedAt: new Date().toISOString(), cases: [], ledger,
 }
 const persist = () => fs.writeFileSync(path.join(outputDir, 'report.json'), JSON.stringify(report, null, 2))
-/** 不花钱时顶替大脑的回话：看一眼画布再说一句。干跑和付费路演练共用。 */
+/** 免费替身先读画布或文稿，有草稿再动笔。只在干跑和模拟转发时回复。 */
 function probeReply(body) {
   const lastUser = body.messages.findLastIndex((message) => message.role === 'user')
-  const sawCanvas = body.messages.slice(lastUser + 1).some((message) => message.role === 'tool')
-  return sawCanvas ? { type: 'text', text: 'Harness test stage reached.' }
-    : { type: 'tool', id: 'param-dry-canvas', name: 'look_at_canvas', args: {} }
+  const results = body.messages.slice(lastUser + 1).filter((message) => message.role === 'tool')
+  if (!results.length) return { type: 'tool', id: 'param-dry-canvas', name: trial.probe, args: {} }
+  const target = trial.edits[results.length - 1]
+  if (!target) return { type: 'text', text: 'Harness test stage reached.' }
+  const { operationId, ...item } = target
+  const split = body.tools.some((tool) => tool.function?.name === 'update_shots')
+  return { type: 'tool', id: 'param-dry-edit-' + results.length, name: split ? 'update_shots' : 'draft_shots',
+    args: split ? { operationId, items: [item] } : { operationId, shots: [item] } }
 }
 /** 当前这一题的账；转发层只认这一个对象，每题开头清零。 */
 const trial = {}
@@ -133,7 +140,8 @@ let app, win, iso, failure, paid, relay, fakeModel
 try {
   if (DRY_RUN) {
     iso = prepareIsolation(isoDir, { requireCatalog: false })
-    fakeModel = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: iso.settingsDir })
+    fakeModel = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: iso.settingsDir,
+      generationProvider: evaluationMedia[0].vendorKey, userDataDir: iso.chromiumDir, appName: 'nomi' })
     fakeModel.respond({ label: 'parameter harness test-stage probe', match: () => true, reply: probeReply })
     ;({ app, win } = await launchNomiApp({ name: 'agent-param-eval', userDataDir: iso.chromiumDir,
       projectsDir: iso.projectsDir, settingsDir: iso.settingsDir, capabilityDir: iso.capabilityDir, hostConfigDir: iso.hostConfigDir,
@@ -142,7 +150,7 @@ try {
   } else {
     fs.mkdirSync(path.join(isoDir, 'user-data'), { recursive: true })
     let launchEnv
-    paid = await openPaidWalk('agent-param-eval-real-model.walk.mjs', 'agent-param-eval', [{ vendorKey, modelKey }], {
+    paid = await openPaidWalk('agent-param-eval-real-model.walk.mjs', 'agent-param-eval', evaluationModels({ vendorKey, modelKey }), {
       // 这份脚本一直用本机保存的账号，壳里有 Key 也不改道。
       env: { ...process.env, [ENV_KEY_VAR]: '' },
       createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir: isoDir }) },
@@ -162,36 +170,33 @@ try {
     await paid.lockToAuthorizedModels(win)
   }
   await dismissSplashIfPresent(win)
+  await win.evaluate(() => window.localStorage.setItem('__nomiE2E', '1'))
+  if (DRY_RUN) await lockSpendToModels(win, evaluationMedia)
+  report.catalog = await inspectEvaluationCatalog(app)
+  persist()
+  requireEvaluationCatalog(report.catalog)
+  console.log('list_models', report.catalog)
   const assetFiles = TASKS.some((task) => task.fixture === 'assets') ? makeAssetFiles() : []
 
-  /** 回到项目库，开一个全新的空白项目，返回它的目录（用「新出现的目录」认，不靠位置）。 */
+  /** 项目库的「新建」会送两镜示例。题库从空计划开始，不能把示例计入模型答案。 */
+  const startsWithDraft = (task) => !['empty', 'script', 'assets'].includes(task.fixture)
   async function openFreshProject(task) {
     await leaveProjectIfOpen(win, 'back to library before a fresh project')
-    if (task.fixture.startsWith('drafts')) {
-      // 复用 project-save-draft-contract 的原生建项入口；新项目从未挂载，不会有退出保存覆盖夹具。
-      const { nodes } = draftFixture(Number(task.fixture.slice(6)))
-      const record = await win.evaluate(({ id, nodes }) => window.nomiDesktop.projects.create({
-        name: `Parameter fixture ${id}`, version: 2,
-        payload: { workbenchDocument: null, timeline: null,
-          generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [] } },
-      }), { id: task.id, nodes })
-      const projectDir = await win.evaluate((id) => window.nomiDesktop.projects.read(id).lastKnownRootPath, record.id)
-      if (!projectDir || !path.resolve(projectDir).startsWith(path.resolve(iso.projectsDir) + path.sep)) throw new Error('Fixture project is outside isolation')
-      const seeded = seedDraftFixture(projectDir, Number(task.fixture.slice(6)))
-      await win.reload()
-      await win.locator(`[data-project-card="true"][data-project-id="${record.id}"]`).click({ timeout: stationTimeout({ operations: 2 }) })
-      return { projectDir, seeded }
-    }
-    const known = new Set(fs.existsSync(iso.projectsDir) ? fs.readdirSync(iso.projectsDir) : [])
-    await newProjectEntry(win).click({ timeout: stationTimeout({ operations: 2 }) })
-    const deadline = Date.now() + stationTimeout({ operations: 2 })
-    while (Date.now() < deadline) {
-      const fresh = fs.readdirSync(iso.projectsDir).filter((name) => !known.has(name)
-        && fs.existsSync(path.join(iso.projectsDir, name, '.nomi', 'project.json')))
-      if (fresh.length === 1) return { projectDir: path.join(iso.projectsDir, fresh[0]) }
-      await win.waitForTimeout(300)
-    }
-    throw new Error('新建项目超时：项目目录未落盘')
+    // 复用 project-save-draft-contract 的原生建项入口；新项目从未挂载，不会有退出保存覆盖夹具。
+    const size = task.fixture.startsWith('drafts') ? Number(task.fixture.slice(6)) : task.fixture
+    const hasDraft = startsWithDraft(task)
+    const { nodes, payload } = hasDraft ? draftFixture(size) : { nodes: [], payload: { storyboardDesignsByDocumentId: {} } }
+    const record = await win.evaluate(({ id, nodes, payload }) => window.nomiDesktop.projects.create({
+      name: `Parameter fixture ${id}`, version: 2,
+      payload: { workbenchDocument: null, timeline: null, ...payload,
+        generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [] } },
+    }), { id: task.id, nodes, payload })
+    const projectDir = await win.evaluate((id) => window.nomiDesktop.projects.read(id).lastKnownRootPath, record.id)
+    if (!projectDir || !path.resolve(projectDir).startsWith(path.resolve(iso.projectsDir) + path.sep)) throw new Error('Fixture project is outside isolation')
+    const seeded = hasDraft ? seedDraftFixture(projectDir, size) : undefined
+    await win.reload()
+    await win.locator(`[data-project-card="true"][data-project-id="${record.id}"]`).click({ timeout: stationTimeout({ operations: 2 }) })
+    return { projectDir, seeded }
   }
 
   async function answerTelemetryConsentIfShown() {
@@ -230,10 +235,10 @@ try {
     return (await doc.innerText()).includes('阿桥')
   }
 
-  async function pickModel() {
+  async function pickModel(panel) {
     await expandResidentPanel(win)
-    await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
-    const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
+    await win.locator(`${panel} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
+    const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
     const value = `${encodeURIComponent(vendorKey)}/${encodeURIComponent(modelKey)}`
     const option = popover.locator(`[role="option"][data-v4-model-option="${value}"]`)
     await expect(option).toHaveCount(1, { timeout: stationTimeout({ operations: 2 }) }).catch(() => {
@@ -243,27 +248,28 @@ try {
     await win.waitForTimeout(800)
   }
 
-  const cards = createCardDriver({ win, panel: CANVAS_PANEL, outputDir })
+
 
   /** 在生成面板发一句话并答卡直到回合走完。 */
-  async function say(text, label, task, projectDir) {
+  async function say(text, label, task, projectDir, panel) {
+    const cards = createCardDriver({ win, panel, outputDir })
     const blocked = await cards.ensureComposerUsable()
     if (blocked === -1) throw new Error('这一句发出前 composer 就不可用（连按 Esc 也没解除）——仪器故障，不是产品结论')
-    const input = win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)
+    const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
     await input.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
     await input.fill(text)
-    await win.locator(`${CANVAS_PANEL} ${COMPOSER_SEND}`).click({ timeout: stationTimeout({ operations: 2 }) })
+    await win.locator(`${panel} ${COMPOSER_SEND}`).click({ timeout: stationTimeout({ operations: 2 }) })
     const turn = await cards.driveTurn(label, { task, pendingTool: () => readAlignedCalls(projectDir).findLast((call) => !call.hasResult)?.name })
     await win.waitForTimeout(POLL_MS)
     return turn
   }
 
-  const shotsOf = (projectDir) => planShotsFromRuns(readRunJsons(projectDir).runs)
+  const shotsOf = (projectDir) => planShotsFromRuns(readDraftPlans(projectDir).runs)
 
   for (const task of TASKS) {
     const row = { id: task.id, lang: task.lang, family: task.family, fixture: task.fixture, say: task.say }
     const started = Date.now()
-    Object.assign(trial, { spent: 0, usage: [], finishReasons: [] })
+    Object.assign(trial, { spent: 0, edits: [], usage: [], finishReasons: [] })
     let projectDir
     try {
       let seeded
@@ -279,40 +285,75 @@ try {
         row.scriptTyped = await writeScript()
         if (!row.scriptTyped) throw Object.assign(new Error('文稿没敲进编辑器'), { setup: true })
       }
-      await switchWorkspace(win, 'generation', '切到生成区')
+      const panel = seeded?.designId ? STORYBOARD_PANEL : CANVAS_PANEL
+      trial.probe = seeded?.designId ? 'read_script' : 'look_at_canvas'
+      if (seeded?.designId) {
+        await switchWorkspace(win, 'creation', '打开文稿分镜')
+        await openStoryboardEditor(win, seeded.designId)
+        await win.locator('[data-storyboard-editor="true"] [data-storyboard-row="3"]').first().waitFor({ state: 'visible' })
+      } else await switchWorkspace(win, 'generation', '切到生成区')
       await win.waitForTimeout(POLL_MS)
       const shotsBefore = shotsOf(projectDir).filter((shot) => shot.included && shot.role !== 'anchor')
       const preludeCalls = 0
       row.fixtureShots = shotsBefore.length
-      if (seeded && shotsBefore.length !== seeded.nodeIds.length) {
+      if (!seeded) requireEmptyPlan(shotsBefore)
+      if (task.fixture === 'independentImages') {
+        const { payload } = JSON.parse(fs.readFileSync(path.join(projectDir, '.nomi/project.json'), 'utf8'))
+        const nodes = payload.generationCanvas.nodes
+        if (nodes.length !== 3 || new Set(seeded.runIds).size !== 3 || !seeded.nodeIds.every((id, index) =>
+          nodes.some((node) => node.id === id && node.kind === 'image' && node.meta?.aspect_ratio === imageStart.aspect_ratio
+            && node.meta.resolution === imageStart.resolution
+            && node.meta.productionRunId === seeded.runIds[index]))) {
+          throw Object.assign(new Error('三份图片草稿与画布绑定不一致'), { setup: true })
+        }
+      }
+      if (seeded?.designId && (shotsBefore[2]?.operationId !== seeded.designId || shotsBefore[2].parameters.duration !== 5)) {
+        throw Object.assign(new Error('文稿缺少第三镜或初始时长有误'), { setup: true })
+      }
+      if (seeded && shotsBefore.length !== seeded.count) {
         throw Object.assign(new Error('固定草稿夹具读回数量不符'), { setup: true })
       }
-      await pickModel()
+      trial.edits = seeded && (DRY_RUN || REHEARSAL) ? draftProbes(task.fixture, shotsBefore) : []
+      await pickModel(panel)
       // ── 被测的那句话 ──
       relay?.start()
-      const turn = await say(task.say, task.id, task, projectDir)
+      const turn = await say(task.say, task.id, task, projectDir, panel)
       relay?.stop()
       if (DRY_RUN || REHEARSAL) {
-        const probe = readAlignedCalls(projectDir).find((call) => call.name === 'look_at_canvas' && call.hasResult && !call.isError)
+        const probe = readAlignedCalls(projectDir).find((call) => call.name === trial.probe && call.hasResult && !call.isError)
         row.testStageEntered = Boolean(probe)
         row.dryRunOk = !turn.timedOut && Boolean(probe)
-          && (!seeded || probe.resultText.includes(seeded.runId))
+          && (seeded?.designId ? probe.resultText.includes('清晨的街角') : (seeded?.runIds ?? []).every((id) => probe.resultText.includes(id)))
           && (seeded?.nodeIds ?? []).every((id) => probe.resultText.includes(id))
+        if (row.dryRunOk && task.fixture === 'independentImages') {
+          const lines = probe.resultText.split('\n')
+          row.dryRunOk = seeded.nodeIds.every((id, index) =>
+            lines.some((line) => line.includes(id + ' | image') && line.includes(seeded.runIds[index])))
+        }
         if (!row.dryRunOk) throw new Error('假模型没有读到测试段的完整起始态')
+        if (seeded) {
+          requireDraftEdits(trial.edits, readAlignedCalls(projectDir), shotsBefore, shotsOf(projectDir))
+          row.editedDrafts = trial.edits.length
+        }
       }
       row.cardsAnswered = turn.cardsAnswered
       row.timedOut = turn.timedOut
       const finalText = lastAssistantText(projectDir)
       const calls = readAlignedCalls(projectDir).slice(preludeCalls)
       const shotsAfter = shotsOf(projectDir)
-      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, cardsAnswered: turn.cardsAnswered })
+      const canvas = task.expect?.revision === 'links' ? await win.evaluate(canvasSummary) : readCanvasSummary(projectDir)
+      const judged = judgeTask({ task, calls, finalText, shotsBefore, shotsAfter, canvas, cardsAnswered: turn.cardsAnswered, timedOut: turn.timedOut })
       results.push(judged)
       row.judged = judged
       row.ms = Date.now() - started
-      writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls })
-      console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
+      writeOutcome(task, projectDir, { turns: [turn], finalText, shotsBefore, shotsAfter, judged, preludeCalls, canvas })
+      if (DRY_RUN || REHEARSAL) console.log(`${task.id} probe OK | saved edits=${row.editedDrafts ?? 0}`)
+      else console.log(`${task.id} ${judged.passed ? 'PASS' : 'FAIL'} calls=[${judged.calls.join(',')}] retries=${judged.retries}${judged.failed.length ? ` failed=${judged.failed.join(' | ')}` : ''}`)
     } catch (error) {
-      if (error.fatal) throw error
+      if (error.fatal || ((DRY_RUN || REHEARSAL) && startsWithDraft(task))) {
+        if (projectDir) writeOutcome(task, projectDir, { error: error.message })
+        throw error
+      }
       row.error = error.message
       if (error.setup) { row.unscorable = true; unscorable.push(task.id) } else { row.instrumentError = true; unscorable.push(task.id) }
       console.log(`${task.id} UNSCORABLE ${error.message}`)
@@ -333,7 +374,7 @@ try {
     const { runs, unreadable } = readRunJsons(projectDir)
     fs.writeFileSync(path.join(outputDir, `${task.id}.outcome.json`), JSON.stringify({
       id: task.id, say: task.say, ...extra,
-      runs: runs.map((item) => item.run ?? item), unreadableRuns: unreadable, canvas: readCanvasSummary(projectDir),
+      runs: runs.map((item) => item.run ?? item), unreadableRuns: unreadable, canvas: extra.canvas ?? readCanvasSummary(projectDir),
     }, null, 2))
   }
 

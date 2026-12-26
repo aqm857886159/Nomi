@@ -271,7 +271,6 @@ export const zhGenerationCommon = {
       },
     },
     audioToTimeline: '音频请拖到时间轴的「音频轨」当配乐',
-    importOverLimit: '超过 8 个，已忽略 {{count}} 个',
     importFailedCount: '{{count}} 个导入失败',
     importFailedAll: '导入没有完成，请再试一次',
     group: {
@@ -406,11 +405,15 @@ export const zhGenerationCommon = {
         reason: '生成超时',
         hint: '视频生成较慢，等待超过上限。任务可能仍在进行，请稍后重新生成，或换更快的模型（如 Seedance Fast）。',
       },
-      // 这桶同时装「超时」和「压根没连上」（ECONNREFUSED/ENOTFOUND/fetch failed），所以标题
-      // 不能写死「超时」。首要嫌疑是代理没覆盖到海外接口——和参考图图床那条同一个真凶。
+      // 能证明请求没出门的（ECONNREFUSED/ENOTFOUND 等）说这句，首要嫌疑是代理没覆盖到海外接口，和参考图图床
+      // 那条同一个真凶。证明不了的走下面 noCompleteReply；图片、视频还没说出没出门，暂时也落在这里。
       network: {
         reason: '连不上服务商',
         hint: '请求没发到服务商——多半是本机网络或代理没覆盖到它（海外接口尤其常见）。先检查网络和代理，再重试。',
+      },
+      noCompleteReply: {
+        reason: '没等到完整回复',
+        hint: '服务商还没回话，连接就断了。先检查网络和代理，再重试。',
       },
       modelConfig: { reason: '模型未配置', hint: '这个模型没配好，请去「设置 → 模型」检查。' },
       modelKindMismatch: {
@@ -501,14 +504,17 @@ export const zhGenerationCommon = {
         reason: '生成的文件没能读出来',
         hint: '服务商已经把结果发回来了，但 Nomi 没能读取这个文件（可能没传完整、文件损坏、格式暂不支持，或返回的根本不是图片 / 视频）。结果已经生成，只是 Nomi 没读出来；重试会重新生成一次，可以试一次；反复出现请点「反馈问题」，把技术详情发给我们。',
       },
-      // 付费提交发出后没拿到回复：只说事实（可能已被收下、Nomi 没法核对）和下一步（先去服务商后台看），不说花没花钱。
+      networkNotReady: {
+        reason: '网络设置还没就绪，请求没有发出去',
+        hint: '检查网络设置后再试一次。',
+      },
       submissionUnknown: {
         reason: '上一次没等到结果，可能已经扣费',
         hint: '',
       },
-      apiKeyMissing: { reason: '没填 {{subject}} 的密钥', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
+      apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
       modelNotPublished: { reason: '这个模型还没发布', hint: '到模型接入把 {{subject}} 发布，再生成。' },
-      modelDisabled: { reason: '{{subject}} 停用了', hint: '到模型接入把它打开，再生成。' },
+      modelDisabled: { reason: '{{subject}} 已停用', reason_removed: '{{subject}} 已删除', reason_removedProvider: '原来的服务商已删除', hint: '到模型接入把它打开，再生成。', hint_removed: '换一个模型，再生成。', hint_removedProvider: '换一个模型，再生成。' },
       requestHeaderInvalid: { reason: '密钥或请求头里有发不出去的字符', hint: '到模型接入检查密钥和请求头，改掉中文或全角字符。' },
       connectorInvalid: { reason: '这条接入的配置不完整', hint: '到模型接入补齐地址和请求写法，再生成。' },
       referenceLimitExceeded: { reason: '参考超过了上限', hint: '这个模型最多收 {{max}} 张参考，现在连了 {{count}} 张。', hint_video: '这个模型最多收 {{max}} 段参考视频，现在连了 {{count}} 段。', hint_audio: '这个模型最多收 {{max}} 段参考音频，现在连了 {{count}} 段。' },
@@ -887,6 +893,7 @@ export const zhGenerationCommon = {
     autoFollowsDefaultStrongest: '按设置里的默认 · 这件事现在最强的',
     autoStrongest: '这件事现在最强的',
     searchModels: '搜模型',
+    originalModel: '原来的模型',
     // 摘要 pill 的文案覆盖（画布节点 summary 形态）：导入的 ComfyUI 工作流参数名是作者随手起的，
     // 串当前值成 `15 · 24` 没人认得出那是自己勾的东西（群反馈 2026-08-20 G2#433），改成报名字+条数。
     workflowParams: '工作流参数 · {{count}} 项',
@@ -1049,6 +1056,13 @@ export const zhGenerationCommon = {
     label: '文本',
     // 节点底部和写作页同一句：正文里有这一版编辑器不认识的格式，只给看，不给写。
     unread: '有这一版不认识的格式，更新 Nomi 后再改',
+    // 模型写的字没换进正文：写完了但原文这段时间改过；没写完（停下、断线）。
+    edited: '原文刚才改过了，没有替换',
+    editedSelection: '选的那段刚才改过了，没有替换',
+    unfinished: '没写完，原文没有换',
+    unfinishedSelection: '没写完，选的那段没有换',
+    seeResult: '看结果',
+    copy: '复制',
   },
   // 节点生成浮框底栏 v1（样张 docs/design/2026-09-10-node-composer-bar-v1.md，2026-09-10 拍板的三类归位）。
   // A 类（决定出什么/花多少）留底栏；B 类（帮我写提示词）收成提示词框右上角一簇纯 icon；锁回节点浮条。
@@ -1597,6 +1611,11 @@ export const zhGenerationCommon = {
     noRunnableNodes: '没有可生成的节点',
     blockedTail: '；{{notice}}',
     completed: '已完成 {{count}} 个{{tail}}',
+    stopped: '停了 {{count}} 个',
+    textKept_one: '{{count}} 段写好了没替换',
+    textKept_other: '{{count}} 段写好了没替换',
+    upstreamNotMade_one: '接在后面的 {{count}} 个没生成',
+    upstreamNotMade_other: '接在后面的 {{count}} 个没生成',
     failed: '批量生成失败：{{count}} 个未完成{{tail}}',
     partiallyCompleted: '已完成 {{successes}} · 失败 {{failures}}{{tail}}',
     exception: '批量生成异常',
@@ -2098,7 +2117,6 @@ export const zhGenerationCommon = {
   },
   clipboard: {
     downloading: '下载中',
-    pasteOverLimit: '超过 8 个，已忽略 {{skipped}} 个',
     importFailed_one: '{{count}} 个媒体导入失败',
     importFailed_other: '{{count}} 个媒体导入失败',
     webMediaDownloadFailed: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
@@ -2115,7 +2133,6 @@ export const zhGenerationCommon = {
     relayNoExtractor: '视频接力失败：当前环境不支持抽帧（需桌面端）',
     relayNoLastFrame: '视频接力失败：未能从源视频取到尾帧',
     videoNodeNeedsUpstream: '视频节点缺少上游真实图片或视频资产 URL。请先生成或选择首帧/参考图后再生成视频。',
-    providerDisconnectedNoModel: '供应商「{{vendor}}」已断开，且该节点未记录模型。请重新连接，或在该节点上改选已连接供应商的模型。',
     noProviderForModel: '当前没有已连接的供应商提供「{{brand}}」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。',
     catalogResolveFailed: '模型目录解析失败：{{reason}}',
     catalogMissingVendorKey: '模型目录缺少 vendorKey：{{modelKey}}',
@@ -2398,7 +2415,6 @@ export const enGenerationCommon = {
       },
     },
     audioToTimeline: 'Drag audio to the timeline Audio track to use it as music',
-    importOverLimit: 'More than 8 files; {{count}} ignored',
     importFailedCount: '{{count}} failed to import',
     importFailedAll: 'The import did not finish. Try again.',
     group: {
@@ -2536,6 +2552,10 @@ export const enGenerationCommon = {
         reason: 'Cannot reach the provider',
         hint: 'The request never reached the provider — usually your network or proxy does not cover it (common for overseas endpoints). Check your network and proxy, then retry.',
       },
+      noCompleteReply: {
+        reason: 'No complete reply',
+        hint: 'The connection dropped before the provider replied. Check your network and proxy, then retry.',
+      },
       modelConfig: { reason: 'Model not configured', hint: 'Configure this model in Model access.' },
       modelKindMismatch: {
         reason: 'Model registered as the wrong type',
@@ -2626,13 +2646,17 @@ export const enGenerationCommon = {
         reason: 'The generated file could not be read',
         hint: 'The provider sent the result back, but Nomi could not read the file (it may be incomplete or damaged, in an unsupported format, or not an image / video at all). The result was generated, Nomi just could not read it; a retry generates a new one. You can try once; if it keeps happening, click “Report Issue” and send us the technical details.',
       },
+      networkNotReady: {
+        reason: 'Not sent. Network settings aren’t ready',
+        hint: 'Check your network settings, then try again.',
+      },
       submissionUnknown: {
         reason: 'The last request got no result and may have been charged.',
         hint: '',
       },
-      apiKeyMissing: { reason: 'No API key for {{subject}}', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
+      apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
       modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
-      modelDisabled: { reason: '{{subject}} is turned off', hint: 'Turn it on in model access, then generate.' },
+      modelDisabled: { reason: '{{subject}} is turned off', reason_removed: '{{subject}} was removed', reason_removedProvider: 'Its provider was removed', hint: 'Turn it on in model access, then generate.', hint_removed: 'Choose another model, then generate.', hint_removedProvider: 'Choose another model, then generate.' },
       requestHeaderInvalid: { reason: 'Bad characters in key or headers', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
       connectorInvalid: { reason: 'This connection is incomplete', hint: 'Complete its address and request format in model access, then generate.' },
       referenceLimitExceeded: { reason: 'Too many references', hint: 'This model accepts up to {{max}} reference images; {{count}} are linked.', hint_video: 'This model accepts up to {{max}} reference videos; {{count}} are linked.', hint_audio: 'This model accepts up to {{max}} reference audio clips; {{count}} are linked.' },
@@ -2993,6 +3017,7 @@ export const enGenerationCommon = {
     autoFollowsDefaultStrongest: 'Follows your default · Strongest for this task',
     autoStrongest: 'Strongest for this task',
     searchModels: 'Search models',
+    originalModel: 'Original model',
     workflowParams: 'Workflow params · {{count}}',
     configureModel: 'Configure a model',
     openModelCatalog: 'Open model setup',
@@ -3139,6 +3164,12 @@ export const enGenerationCommon = {
     dragAria: 'Drag text node',
     label: 'Text',
     unread: 'Unknown formatting. Update Nomi to edit.',
+    edited: 'You edited the text, so it was not replaced',
+    editedSelection: 'You edited the selected text, so it was not replaced',
+    unfinished: 'Not finished. The text is unchanged',
+    unfinishedSelection: 'Not finished. The selected text is unchanged',
+    seeResult: 'See result',
+    copy: 'Copy',
   },
   composerB3: {
     generateTip: 'Generate',
@@ -3675,6 +3706,11 @@ export const enGenerationCommon = {
     noRunnableNodes: 'No nodes are ready to generate',
     blockedTail: '. {{notice}}',
     completed: 'Completed {{count}}{{tail}}',
+    stopped: 'Stopped {{count}}',
+    textKept_one: '{{count}} written but not replaced',
+    textKept_other: '{{count}} written but not replaced',
+    upstreamNotMade_one: '1 connected after that was not generated',
+    upstreamNotMade_other: '{{count}} connected after that were not generated',
     failed: 'Batch generation failed: {{count}} unfinished{{tail}}',
     partiallyCompleted: 'Done {{successes}} · {{failures}} failed{{tail}}',
     exception: 'Batch generation failed unexpectedly',
@@ -4180,7 +4216,6 @@ export const enGenerationCommon = {
   },
   clipboard: {
     downloading: 'Downloading',
-    pasteOverLimit: 'More than 8 items — {{skipped}} ignored',
     importFailed_one: '{{count}} media item failed to import',
     importFailed_other: '{{count}} media items failed to import',
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
@@ -4196,7 +4231,6 @@ export const enGenerationCommon = {
     relayNoExtractor: 'Video relay failed: frame extraction isn\'t available here (needs the desktop app)',
     relayNoLastFrame: 'Video relay failed: couldn\'t get the last frame from the source video',
     videoNodeNeedsUpstream: 'This video node has no upstream image or video asset URL. Generate or pick a first frame or reference image first, then generate the video.',
-    providerDisconnectedNoModel: 'The provider "{{vendor}}" is disconnected and this node has no model recorded. Reconnect it, or pick a model from a connected provider on this node.',
     noProviderForModel: 'No connected provider offers the "{{brand}}" model. Reconnect the original provider, or pick a model from a connected provider on this node.',
     catalogResolveFailed: 'Couldn\'t load the model catalog: {{reason}}',
     catalogMissingVendorKey: 'The model catalog entry is missing a vendorKey: {{modelKey}}',

@@ -563,6 +563,24 @@ describe('preview audio output', () => {
     check(['standby', 'visible', 'visible'])
   })
 
+  it('plays all active audio tracks simultaneously and tears down only the ended lane', () => {
+    const timeline = makeTimeline()
+    timeline.tracks.push({
+      id: 'audioTrack-2', type: 'audio', label: 'VO', audioRole: 'voiceover',
+      clips: [clip('audio', 'vo', 0, 50)],
+    })
+    useWorkbenchStore.setState({ timeline, timelinePlaying: false, timelinePlayheadFrame: 0 })
+    mountStage()
+    expect(host.querySelectorAll('audio')).toHaveLength(2)
+    expect(host.querySelectorAll('audio')[0].src).toContain('a.mp3')
+    expect(host.querySelectorAll('audio')[1].src).toContain('vo.mp3')
+    const voElement = host.querySelectorAll('audio')[1]
+    tick(60)
+    expect(host.querySelectorAll('audio')).toHaveLength(1)
+    expect(host.querySelectorAll('audio')[0].src).toContain('b.mp3')
+    expect(contexts[0].sources.get(voElement)!.disconnect).toHaveBeenCalledOnce()
+  })
+
   it('keeps the renderer export API and FFmpeg sources independent of preview audio', () => {
     const directory = path.resolve('electron/export')
     const sources = fs.readdirSync(directory, { recursive: true, withFileTypes: true })

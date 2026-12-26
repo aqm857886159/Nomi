@@ -28,6 +28,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
 import { mergedLockfileCheckVerdict } from './lib/mergedLockfileCheck.mjs'
+import { mergedTypecheckCheckVerdict } from './lib/mergedTypecheckCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
@@ -463,17 +464,19 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   })
   const capacityCheck = must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, approvals }))
   const lockfileCheck = must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha }))
+  const typecheckCheck = must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, root }))
   const checkLines = [
     prBodyCheck.line,
     checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
     ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
+    ...(typecheckCheck.line ? [typecheckCheck.line] : []),
   ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
   })
   console.log(report.text)
   return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }

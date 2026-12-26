@@ -96,6 +96,19 @@ describe('laneViewModel', () => {
     expect(JSON.stringify(laneViewModel(projection(parts), labels).items)).not.toContain('undoable')
   })
 
+  it('没点名的撤销：结果回来之前不猜，回来之后说清撤的是哪一面', () => {
+    const translate = (key: string) => key
+    const display: LaneViewModelLabels = { ...labels, toolSummary: (name, args) => readableToolSummary(translate, name, args) }
+    const summaryOf = (settled: Partial<Parameters<typeof toolRow>[0]>) => {
+      const item = laneViewModel(projection([toolRow({ toolCallId: 'u1', toolName: 'undo', status: 'in_progress', ...settled })]), display).items[0]
+      return item.kind === 'tool' ? item.receipt.summary : null
+    }
+    expect(summaryOf({})).toBeUndefined()
+    for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary']] as const) {
+      expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', userSees: 'Back.', undone } } })).toBe(summary)
+    }
+  })
+
   it('keeps the actual canvas effect visible and replaces it on failure or refusal', () => {
     const translate = (key: string) => key
     const display: LaneViewModelLabels = {
@@ -294,7 +307,7 @@ describe('laneViewModel', () => {
         meta: { nextAction: { kind: 'none', userSees: 'x', operationId: 'op-8' } },
       }),
       toolRow({
-        toolCallId: 'd1', toolName: 'draft_shots', status: 'completed', text: 'Drafted.',
+        toolCallId: 'd1', toolName: 'add_shots', status: 'completed', text: 'Drafted.',
         meta: { nextAction: { kind: 'none', userSees: 'drafted', operationId: 'op-9' } },
       }),
     ]), labels)
@@ -792,7 +805,7 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
 
     const deniedResult = toolRow({
       toolCallId: 'denied-1',
-      toolName: 'edit_timeline',
+      toolName: 'move_clips',
       status: 'failed',
       text: 'surface_authority_denied: This action requires the preview surface.',
     })

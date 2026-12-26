@@ -6,7 +6,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { judgeWrite, parseStack } from './fsJudge'
 import { OWNER_MODULES, REPO_ROOT, isTestSideFile } from './ownerModules'
@@ -51,7 +51,7 @@ describe('夹具：坏写法红、好写法绿', () => {
     expectRed('hand-write-catalog.bad.node-test.ts', /world_file_hand_written: .*model-catalog\.json/s)
     expectRed('hand-write-catalog.bad.node-test.ts', /buildWorld.*seedOldUserData.*damageWorldFile/s)
   })
-  it('cpSync 拷一整个含主人文件的目录：红', () => expectRed('hand-write-catalog-copy.bad.node-test.ts', /world_file_hand_written/))
+  it('cpSync 拷一整个含主人文件的目录：红', () => expectRed('hand-write-catalog-copy.bad.node-test.ts', /world_file_hand_written: .*copied.*model-catalog\.json/))
   it('拿存盘原语 writeJsonFileAtomic 写手写内容：红', () => expectRed('hand-write-via-primitive.bad.node-test.ts', /world_file_hand_written/))
   it('测试直接调主人的写口（mutateCatalog）：红', () => expectRed('owner-write-path.bad.node-test.ts', /world_file_hand_written/))
   it('vi.mock 主人模块：登记那一刻红', () => expectRed('mock-owner.bad.node-test.ts', /owner_module_mock_refused: electron\/catalog\/catalogStore\.ts/))
@@ -129,6 +129,27 @@ describe('写盘判决（纯函数）', () => {
   it('parseStack 取绝对路径帧', () => {
     const frames = parseStack(`Error\n    at f (${REPO_ROOT}/a.ts:1:2)\n    at ${REPO_ROOT}/b.ts:3:4\n    at node:internal/x:1:1`)
     expect(frames.map((f) => path.basename(f.file))).toEqual(['a.ts', 'b.ts'])
+  })
+  it('保留 Windows 盘符、带空格和括号的路径、POSIX 及异步调用者，排除内部帧', () => {
+    const native = 'C:\\工作区 (1)\\a.test.ts'
+    const vite = 'C:/工作区 (1)/b.test.ts'
+    const posix = '/work (1)/c.test.ts'
+    const stack = ['Error', '    at f (' + native + ':1:2)', '    at async ' + vite + ':3:4', '    at ' + posix + ':5:6', '    at node:internal/x:7:8'].join('\n')
+    expect(parseStack(stack)).toEqual([
+      { file: path.normalize(native), fn: 'f' },
+      { file: path.normalize(vite), fn: '' },
+      { file: path.normalize(posix), fn: '' },
+    ])
+  })
+  it('主人身份在本机路径、Vite 路径和文件 URL 下相同，异步调用者仍受写锁约束', () => {
+    const owner = path.join(REPO_ROOT, 'electron/catalog/catalogStore.ts')
+    const caller = path.join(REPO_ROOT, 'electron/目录 (1)/a.test.ts')
+    for (const file of [owner, owner.split(path.sep).join('/'), pathToFileURL(owner).href]) {
+      const stack = ['Error', '    at save (' + file + ':1:2)', '    at async run (' + pathToFileURL(caller).href + ':3:4)'].join('\n')
+      const frames = parseStack(stack)
+      expect(frames).toEqual([{ file: owner, fn: 'save' }, { file: caller, fn: 'run' }])
+      expect(judgeWrite(frames)).toEqual({ block: true, reason: 'owner-write-path' })
+    }
   })
 })
 

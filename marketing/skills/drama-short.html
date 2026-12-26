@@ -598,8 +598,10 @@ body.mp-lock { overflow: hidden; }
 <li><strong>动态特征</strong>（服装/配饰——允许随剧情换）</li>
 <li><strong>禁改项</strong>（明确写出「这几样绝不能变」）</li>
 </ul>
-<p>然后按「钩子 → 升级 → 反转」切镜，用 <code>draft_shots</code> 一次产出整份方案。</p>
 </li>
+</ol>
+<p>然后按「钩子 → 升级 → 反转」切镜。用 <code>add_anchors</code> 建反复出现的角色与场景，拿到卡号后用 <code>add_shots</code> 写分镜。用户要求修改时用 <code>update_shots</code> 改已有镜头。</p>
+<ol start="3">
 <li><p><strong>build 落画布 + 冻结定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
 每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户冻结</strong>——
 冻结后整批镜头才放行。如果系统提示「未冻结锚拒发批量」，那是保护你：先让用户看过脸、点头，再往下走。</p>

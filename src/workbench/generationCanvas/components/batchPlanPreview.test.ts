@@ -165,6 +165,35 @@ describe('runPlanWithToasts concurrency', () => {
     expect(mocks.toastPush).not.toHaveBeenCalled()
   })
 
+  describe('跑完那句：有几样说几样，停了、没生成都不说成失败', () => {
+    const made = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `ok-${index}`, result: { id: `r-${index}`, type: 'image' as const, url: 'x', createdAt: 1 } }))
+    const unmade = (because: 'already-running' | 'stopped' | 'text-kept' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
+    const failed = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `bad-${index}`, error: new Error('offline') }))
+    afterEach(async () => { await i18n.changeLanguage('zh-CN') })
+
+    it.each([
+      ['一张不少', { successes: made(3), skipped: [], failures: [] }, 'success', '已完成 3 个', 'Completed 3'],
+      ['停了一张，后面两张没轮到', { successes: made(3), skipped: [...unmade('stopped', 1), ...unmade('upstream', 2)], failures: [] }, 'info',
+        '已完成 3 个 · 停了 1 个 · 接在后面的 2 个没生成', 'Completed 3 · Stopped 1 · 2 connected after that were not generated'],
+      ['一张都没完成', { successes: [], skipped: [...unmade('stopped', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
+        '停了 1 个 · 接在后面的 1 个没生成', 'Stopped 1 · 1 connected after that was not generated'],
+      ['又有失败又有停', { successes: made(1), skipped: unmade('stopped', 1), failures: failed(1) }, 'warning',
+        '已完成 1 · 失败 1 · 停了 1 个', 'Done 1 · 1 failed · Stopped 1'],
+      ['一段写好了，原文改过没替换', { successes: made(1), skipped: [...unmade('text-kept', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
+        '已完成 1 个 · 1 段写好了没替换 · 接在后面的 1 个没生成', 'Completed 1 · 1 written but not replaced · 1 connected after that was not generated'],
+      ['上一次还在跑，接在它后面的没生成', { successes: made(1), skipped: [...unmade('already-running', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
+        '已完成 1 个 · 接在后面的 1 个没生成 · 1 张上一次还没结束，这次跳过了。', 'Completed 1 · 1 connected after that was not generated · 1 previous request has not finished and was skipped this time.'],
+    ])('%s', async (_name, result, type, zh, en) => {
+      for (const [language, message] of [['zh-CN', zh], ['en', en]] as const) {
+        await i18n.changeLanguage(language)
+        mocks.toastPush.mockClear()
+        vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: 9, ...result })
+        await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
+        expect(mocks.toastPush.mock.calls.map(([notice]) => ({ type: notice.type, message: notice.message }))).toEqual([{ type, message }])
+      }
+    })
+  })
+
   it('never retries an old batch against the newly active project', async () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
       totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('failed') }],

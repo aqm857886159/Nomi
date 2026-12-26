@@ -21,6 +21,10 @@
     },
     {
       "path": "electron/shared/productionShotJobs.ts",
+      "symbol": "effectiveJobForShot"
+    },
+    {
+      "path": "electron/shared/productionShotJobs.ts",
       "symbol": "currentShotAttempt"
     },
     {

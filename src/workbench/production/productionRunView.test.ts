@@ -324,6 +324,40 @@ describe('production run view', () => {
     })
   })
 
+  it('unretrieved 只看每镜最新尝试，且不抢占 completed / cancelled / awaiting_rough_cut_review / awaiting_export', () => {
+    const candidate = {
+      candidateId: 's1', revision: 1, moduleId: 'generation.single-shot', providerId: 'tapcanvas',
+      modelId: 'seedance', mode: 'text-to-video', prompt: 'p', parameters: {}, references: [],
+    }
+    const supersededUnretrieved = {
+      ...run().jobs[0], jobId: 'job-1', stageId: 'generate', attempt: 1, status: 'needs_attention' as const,
+      providerTaskId: 'task-1', errorCode: 'output_retrieval_failed', metadata: { shotId: 's1' },
+      createdAt: '2026-08-08T08:00:00.000Z', updatedAt: '2026-08-08T08:01:00.000Z',
+    }
+    const newerAdopted = {
+      ...run().jobs[0], jobId: 'job-2', stageId: 'generate', attempt: 2, status: 'adopted' as const,
+      providerTaskId: 'task-2', metadata: { shotId: 's1' },
+      createdAt: '2026-08-08T08:02:00.000Z', updatedAt: '2026-08-08T08:03:00.000Z',
+    }
+    const plan = {
+      operationId: 'run-1', state: 'submitted' as const, candidate,
+      shots: [{ shotId: 's1', candidate, updatedAt: '2026-08-08T08:00:00.000Z' }],
+      updatedAt: '2026-08-08T08:00:00.000Z',
+    }
+    expect(buildProductionRunView(run({ generationPlan: plan, jobs: [supersededUnretrieved, newerAdopted] }), now).primaryAction)
+      .not.toBe('retry-retrieval')
+
+    for (const [status, expectedAction] of [
+      ['completed', null],
+      ['cancelled', null],
+      ['awaiting_rough_cut_review', 'review-rough-cut'],
+      ['awaiting_export', 'open-export'],
+    ] as const) {
+      const view = buildProductionRunView(run({ status, generationPlan: plan, jobs: [supersededUnretrieved] }), now)
+      expect(view.primaryAction, status).toBe(expectedAction)
+    }
+  })
+
   it('已取消的 Run 不再报「Nomi 正在继续制作」', () => {
     expect(buildProductionRunView(run({ status: 'cancelled' }), now)).toMatchObject({
       group: 'done', titleKey: 'generationCommon.production.status.cancelled', primaryAction: null,

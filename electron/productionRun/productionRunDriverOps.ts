@@ -9,11 +9,23 @@ import crypto from 'node:crypto'
 
 import { buildScriptProposal, isPendingScriptAttempt, scriptFailureCommands, scriptRetryDecision } from './productionRunScriptPlanning'
 import { desktopT } from '../i18n'
-import { adoptedGenerationShotNodeIds, buildQaRetryPlans, buildQaStageOutcome, buildQaStagePatch, type QaVerifyResponse } from './productionQaVerdict'
+import {
+  adoptedGenerationShotNodeIds,
+  buildQaRetryJob,
+  buildQaRetryPlans,
+  buildQaRunningStagePatch,
+  buildQaStageOutcome,
+  buildQaStagePatch,
+  buildQaUnavailableStagePatch,
+  formatQaVerdictSummary,
+  type QaVerifyResponse,
+} from './productionQaVerdict'
 import type { ProductionRunRepository } from './productionRunRepository'
+import { normalizeDirectionCandidates, planValue, scriptText } from './productionRunPlannerReply'
 import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
+import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from '../shared/vendorSubmitTimeout'
 import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
@@ -49,36 +61,6 @@ export type DriverOpsDeps = {
   reconciliationInFlight: Set<string>
   /** B1：方向拟案单飞集（与 inFlight 分开——方向阶段与生成/分镜阶段互斥不重叠，独立锁更清晰）。 */
   directionsInFlight: Set<string>
-}
-
-function planValue(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Storyboard planner returned no plan')
-  const record = value as Record<string, unknown>
-  const plan = record.plan
-  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Storyboard planner returned no structured plan')
-  return plan as Record<string, unknown>
-}
-
-/** B1：把 renderer 拟的方向候选清洗成 2-3 个安全条目（key 唯一/安全、title+oneLiner 非空截断）；
- * 不足 2 个或全废 → 抛错，让 driver 保持现状 gate（title/summary 兜底），不硬塞空候选。 */
-export function normalizeDirectionCandidates(value: unknown): Array<{ key: string; title: string; oneLiner: string }> {
-  const list = Array.isArray(value) ? value : []
-  const seen = new Set<string>()
-  const out: Array<{ key: string; title: string; oneLiner: string }> = []
-  for (let index = 0; index < list.length && out.length < 3; index += 1) {
-    const item = list[index]
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
-    const raw = item as Record<string, unknown>
-    const rawKey = typeof raw.key === 'string' ? raw.key.trim() : ''
-    const key = /^[A-Za-z0-9._-]{1,40}$/.test(rawKey) ? rawKey : `dir-${index + 1}`
-    const title = typeof raw.title === 'string' ? raw.title.trim() : ''
-    const oneLiner = typeof raw.oneLiner === 'string' ? raw.oneLiner.trim() : ''
-    if (!title || !oneLiner || seen.has(key)) continue
-    seen.add(key)
-    out.push({ key, title: title.slice(0, 80), oneLiner: oneLiner.slice(0, 200) })
-  }
-  if (out.length < 2) throw new Error('Direction planner returned fewer than two usable candidates')
-  return out
 }
 
 /**
@@ -158,7 +140,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     let response: QaVerifyResponse | null = null
     let verificationFailed = false
     try {
-      response = await requestRenderer('production.verify-shots', { projectId, runId, shotNodeIds }, 10 * 60_000) as QaVerifyResponse
+      response = await requestRenderer('production.verify-shots', { projectId, runId, shotNodeIds }, PAID_SUBMIT_OUTER_TIMEOUT_MS) as QaVerifyResponse
     } catch (error) {
       verificationFailed = true
       logError('production-run', 'shot-verify-failed-qa-skipped', error)
@@ -166,30 +148,21 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     if (verificationFailed && isSemanticMultiShotRun(current)) {
       current = requireRun(projectId, runId)
       current = executeInternal(projectId, runId, current, 'stage.upsert', {
-        stage: stageValue(current, 'qa', { status: 'needs_attention', qaSummary: '审片服务不可用，未继续组装；请重试审片' }),
+        stage: stageValue(current, 'qa', buildQaUnavailableStagePatch()),
       }, `driver-${runId}-qa-attention-${current.revision}`).run
       if (current.status === 'running') {
         current = executeInternal(projectId, runId, current, 'run.status', { status: 'needs_attention', reason: 'failed' }, `driver-${runId}-qa-attention-run-${current.revision}`).run
       }
       return current
     }
-    const outcome = buildQaStageOutcome(response)
+    const outcome = buildQaStageOutcome(response, shotNodeIds)
     current = requireRun(projectId, runId)
     const retryPlans = Array.isArray(response?.verdicts) ? buildQaRetryPlans(current, response.verdicts) : []
-    let verdictIndex = 0
-    for (const event of outcome.events) {
-      const verdict = response?.verdicts?.[verdictIndex]
-      const retry = verdict ? retryPlans.find((plan) => plan.shotNodeId === verdict.shotNodeId) : undefined
-      const retrySuffix = retry
-        ? retry.eligible
-          ? `；已安排定向重滚（第 ${retry.retryCount} 次）：${retry.retryReason}`
-          : `；未重滚（${retry.blockedReason === 'budget_exhausted' ? '重试预算已用尽' : '已达到重试上限'}）`
-        : ''
+    for (const [eventIndex, event] of outcome.events.entries()) {
       // The same shot can be reviewed again after a targeted retry. Include the current
       // revision in this durable command id so a later QA pass cannot replay an old verdict
       // snapshot and then hit a revision conflict while appending the stage summary.
-      current = executeInternal(projectId, runId, current, 'qa.verdict', { summary: `${event.summary}${retrySuffix}` }, `driver-${runId}-qa-verdict-${verdictIndex}-${current.revision}`).run
-      verdictIndex += 1
+      current = executeInternal(projectId, runId, current, 'qa.verdict', { summary: formatQaVerdictSummary(event, retryPlans) }, `driver-${runId}-qa-verdict-${eventIndex}-${current.revision}`).run
     }
     // Persist retry decisions as new jobs. Keeping the original job immutable makes the first
     // result and the targeted retry independently inspectable; the driver re-enters generation
@@ -197,29 +170,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     for (const retry of retryPlans.filter((plan) => plan.eligible)) {
       const parent = current.jobs.find((job) => job.jobId === retry.parentJobId)
       if (!parent || current.jobs.some((job) => job.parentJobId === retry.parentJobId && job.retryCount === retry.retryCount)) continue
-      const retryJob = {
-        ...parent,
-        jobId: `${parent.jobId}:retry-${retry.retryCount}`,
-        status: 'authorized' as const,
-        attempt: retry.nextAttempt,
-        idempotencyKey: `${parent.idempotencyKey}:retry-${retry.retryCount}`,
-        parentJobId: parent.jobId,
-        retryCount: retry.retryCount,
-        retryReason: retry.retryReason,
-        metadata: {
-          ...(parent.metadata || {}),
-          retryCount: retry.retryCount,
-          retryReason: retry.retryReason,
-          retryDirective: retry.retryDirective,
-          parentJobId: parent.jobId,
-        },
-        providerTaskId: undefined,
-        errorCode: undefined,
-        errorMessage: undefined,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      }
-      current = executeInternal(projectId, runId, current, 'qa.retry.schedule', { job: retryJob }, `driver-${runId}-qa-retry-${retry.shotNodeId}-${retry.retryCount}`).run
+      current = executeInternal(projectId, runId, current, 'qa.retry.schedule', { job: buildQaRetryJob(parent, retry) }, `driver-${runId}-qa-retry-${retry.shotNodeId}-${retry.retryCount}`).run
     }
     return executeInternal(projectId, runId, current, 'stage.upsert', {
       stage: stageValue(current, 'qa', buildQaStagePatch(outcome, retryPlans)),
@@ -240,7 +191,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         runId: run.runId,
         brief: run.brief,
         playbook: run.playbook,
-      }, 5 * 60_000)
+      }, PAID_SUBMIT_OUTER_TIMEOUT_MS)
       const candidates = normalizeDirectionCandidates((planResult as Record<string, unknown> | null)?.candidates)
       const current = requireRun(run.projectId, run.runId)
       const currentGate = current.gates.find((item) => item.gateId === 'gate-direction-v1' && item.status === 'waiting')
@@ -258,18 +209,6 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         if (latest) void driveGeneration(latest)
       }
     }
-  }
-
-  function scriptText(value: unknown): string {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Script planner returned no draft')
-    const record = value as Record<string, unknown>
-    const nested = record.script && typeof record.script === 'object' && !Array.isArray(record.script)
-      ? record.script as Record<string, unknown>
-      : undefined
-    const text = [record.text, record.content, nested?.text, nested?.content]
-      .find((candidate): candidate is string => typeof candidate === 'string' && candidate.trim().length > 0)
-    if (!text) throw new Error('Script planner returned no draft text')
-    return text
   }
 
   function resumeScriptAttempt(attempt: ProductionRun, hasDraft: boolean): ProductionRun | undefined {
@@ -306,7 +245,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       if (!active) return
       scriptRequests.set(runId, { projectId, retryRequested: false })
       const payload = { projectId, runId, brief: active.brief, playbook: active.playbook }
-      const planResult = await requestRenderer('production.plan-script', payload, 5 * 60_000)
+      const planResult = await requestRenderer('production.plan-script', payload, PAID_SUBMIT_OUTER_TIMEOUT_MS)
       scriptRequests.delete(runId)
       const content = scriptText(planResult)
       const hash = crypto.createHash('sha256').update(content).digest('hex')
@@ -354,7 +293,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       const planResult = await requestRenderer('production.plan-storyboard', {
         projectId: run.projectId, runId: run.runId, brief: run.brief, playbook: run.playbook,
         sourceScriptArtifactId: source.artifactId, sourceScriptVersion: source.version, sourceScriptHash: source.contentHash,
-      }, 5 * 60_000)
+      }, PAID_SUBMIT_OUTER_TIMEOUT_MS)
       const rawPlan = planValue(planResult)
       const plan = {
         ...rawPlan,
@@ -491,7 +430,9 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
       const qaWasCompleted = current.stages.find((stage) => stage.stageId === 'qa')?.status === 'completed'
       if (!qaWasCompleted) {
         current = executeInternal(run.projectId, run.runId, current, 'run.stage', { stageId: 'qa' }, `driver-${run.runId}-stage-qa-start-${current.revision}`).run
-        current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', { stage: stageValue(current, 'qa', { status: 'running', startedAt: new Date().toISOString() }) }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
+        current = executeInternal(run.projectId, run.runId, current, 'stage.upsert', {
+          stage: stageValue(current, 'qa', buildQaRunningStagePatch()),
+        }, `driver-${run.runId}-stage-qa-running-${current.revision}`).run
         current = await runQaStage(run.projectId, run.runId, current, shotNodeIds)
         if (current.status !== 'running') return
       }

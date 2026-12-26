@@ -15,7 +15,6 @@ const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
   timeline: { aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard' } as const,
   selectedTimelineClipIds: ['clip-video'] as string[],
-  selectedTextClipId: null as string | null,
   setCompositionAspect: vi.fn(),
   setTimelineClipFraming: vi.fn(),
   setTimelineClipAudio: vi.fn(),
@@ -174,5 +173,48 @@ describe('preview and timeline copy', () => {
     ]
     expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
     expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Caption'])
+  })
+
+  it('shows time and audio controls for selected audio clips while hiding framing and transitions', () => {
+    const audioTimeline: TimelineState = {
+      ...SAMPLE_TIMELINE,
+      tracks: [
+        ...SAMPLE_TIMELINE.tracks,
+        {
+          id: 'audioTrack-2', type: 'audio', label: 'VO', audioRole: 'voiceover',
+          clips: [{
+            id: 'clip-vo', type: 'audio', sourceNodeId: 'node-vo', label: 'Narration',
+            startFrame: 0, endFrame: 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0,
+            audio: { gainDb: -3, muted: false, fadeInFrames: 5, fadeOutFrames: 10 },
+          }],
+        },
+      ],
+    }
+    const previous = mockState.selectedTimelineClipIds
+    mockState.selectedTimelineClipIds = ['clip-vo']
+    try {
+      mockState.locale = 'en'
+      const enHtml = renderToStaticMarkup(
+        <MantineProvider>
+          <PreviewInspector timeline={audioTimeline} collapsed={false} onExpand={() => {}} onCollapse={() => {}} />
+        </MantineProvider>,
+      )
+      expect(enHtml).toContain('data-object-type="audio"')
+      expect(enHtml).toContain(enTimelinePreview.previewInspector.types.audio)
+      expect(enHtml).toContain(enTimelinePreview.previewInspector.groups.time)
+      expect(enHtml).toContain(enTimelinePreview.previewInspector.groups.audio)
+      expect(enHtml).not.toContain(enTimelinePreview.previewInspector.fit)
+      expect(enHtml).not.toContain(enTimelinePreview.previewInspector.groups.transition)
+
+      mockState.locale = 'zh'
+      const zhHtml = renderToStaticMarkup(
+        <MantineProvider>
+          <PreviewInspector timeline={audioTimeline} collapsed={false} onExpand={() => {}} onCollapse={() => {}} />
+        </MantineProvider>,
+      )
+      expect(zhHtml).toContain(zhTimelinePreview.previewInspector.types.audio)
+    } finally {
+      mockState.selectedTimelineClipIds = previous
+    }
   })
 })

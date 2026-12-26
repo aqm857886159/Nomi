@@ -29,10 +29,9 @@ test('这道门岗进了 contracts 档，不是一个没人跑的脚本', () => 
 })
 
 const MUTATIONS = [
-  ['A 类 · 拿掉动词那道拦截后，信封字段在改草稿那条路上必须当场被拒（不许静默消失）', [
-    ['electron/shared/agentCapabilities/verbs/writeVerbs.ts',
-      '        const index = value.operationId === undefined ? -1 : value.shots.findIndex((shot) => shot.shotId !== undefined && shot[field] !== undefined);',
-      '        const index = -1;'],
+  ['A 类 · 改镜头时吞掉信封上的标题', [
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "...(title && { title }), ...(prompt !== undefined",
+      "...(prompt !== undefined"],
   ]],
   ['B 类 · 宿主重新硬要模型拿不到的 contentHash / version', [
     ['electron/shared/agentCapabilities/generationPlanSchemas.ts',
@@ -44,19 +43,14 @@ const MUTATIONS = [
       '    semanticInputOf: (args) => ({ scope: (args as { scope?: DocumentReadInput["scope"] }).scope ?? READ_SCRIPT_SCOPE_DEFAULT }),\n', ''],
   ]],
   ['C 类 · 时长落在一个**存在但语义不对**的宿主字段上（类型看不出来，喂真值才红）', [
-    // 2026-10-05：时长与比例下沉进同一个 parameters 字面量之后，这一行拆成了多行；变异跟着打在新写法上：
-    // 时长从 parameters.duration 挪到宿主那个存在但语义不对的 `mode` 字段上。
-    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts',
-      "        ...(durationSec !== undefined ? { duration: durationSec } : {}),\n",
-      ""],
-    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts',
-      "        ...(aspectRatio !== undefined ? { [ASPECT_RATIO_SEMANTIC_KEY]: aspectRatio } : {}),\n      } }",
-      "        ...(aspectRatio !== undefined ? { [ASPECT_RATIO_SEMANTIC_KEY]: aspectRatio } : {}),\n      }, mode: String(durationSec) }"],
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "      parameters.duration = durationSec;",
+      "      void durationSec;"],
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "...identity, ...(modeId && { modeId })",
+      "...identity, ...(durationSec !== undefined && { mode: String(durationSec) }), ...(modeId && { modeId })"],
   ]],
   ['D 类 · 目录身份被静默丢掉（形状仍合法，值消失，只有逐字段探针看得见）', [
-    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts',
-      "    ...(models.shot ? { providerId: models.shot.providerId, modelId: models.shot.modelId } : {}),",
-      "    ...(models.shot ? { modelId: models.shot.modelId } : {}),"],
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "modelId: hit.row.modelId, kind: hit.row.kind,",
+      "kind: hit.row.kind,"],
   ]],
   ['R4 · 翻出一个没有传输适配器认的 lane', [
     ['electron/agentLane/laneVerbTransport.ts',
@@ -68,14 +62,12 @@ const MUTATIONS = [
   // 对照表删掉了，这条轴没有：R1 只保证「宿主要的，动词告诉过模型」，保证不了「模型拿得到那个值」。
   // 三条都打在**真实声明**上：装配期抛 → 门岗导入它就炸 → 红。
   ['来源 · 动词加了字段却没说清模型从哪拿到它', [
-    ['electron/shared/agentCapabilities/verbs/writeVerbs.ts',
-      'export const draftShotSchema = z.object({\n  shotId:',
-      'export const draftShotSchema = z.object({\n  cameraLens: z.string().trim().min(1).optional().describe("Lens note."),\n  shotId:'],
+    ['electron/shared/agentCapabilities/verbs/writeVerbs.ts', "export const addShotsSchema = z.object({",
+      "export const addShotsSchema = z.object({\n  cameraLens: text.optional().describe(\"Lens note.\"),"],
   ]],
   ['来源 · 声明成来自一个不返回这个字段的读动词（模型连拿到的机会都没有）', [
-    ['electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts',
-      '    "shots.references": ["from-read:look_at_media.assetId", "host-resolved"],',
-      '    "shots.references": ["from-read:look_at_canvas.contentHash"],'],
+    ['electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts', "\"from-read:look_at_media.assetId\", \"host-resolved\"] as const;",
+      "\"from-read:look_at_canvas.contentHash\", \"host-resolved\"] as const;"],
   ]],
   ['来源 · 指向一个返回形状根本没声明的动词，且没具名登记', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
@@ -96,14 +88,15 @@ const MUTATIONS = [
     ['electron/productionRun/productionRunRepository.ts',
       'import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";', ''],
   ]],
-  // 逐字段探针从最小实例出发，够不到「没有 operationId 就不合法」的 shotId；只有从示例出发才碰得到它。
-  // 2026-09-18 这个字段就是这样被「有意丢弃」而门岗全绿的（#813 查明：于是「改第 2 镜」永远改的是
-  // 顶层候选，用户在画布上什么都看不到）。投影化之后那条处置搬到了 `draftShotsPatchEnvelope`——
-  // 把它改回「丢掉」，门必须照样红。
-  ['R3 · 示例里给了值的寻址字段被翻译层吃掉（shotId 不再提到信封上）', [
-    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts',
-      "  return { operationId: args.operationId, ...(shot.shotId !== undefined ? { shotId: shot.shotId } : {}) };",
-      "  void shot;\n  return { operationId: args.operationId };"],
+  ['R3 · 改镜头时把指定的 shotId 改成其他编号，形状仍合法', [
+    ['electron/shared/agentCapabilities/verbs/draftShotsProjection.ts', "{ shotId, patch: project(fields, i) }",
+      "{ shotId: \"other\", patch: project(fields, i) }"],
+  ]],
+  // `swap_clip_media` 要求换素材和换起点至少写一样，又没有示例：过去这把尺子一个调用都造不出来，量不到它。
+  ['R3 · 「几项里至少写一项」的动词少转了一项（只填必填过不了它自己的 refine）', [
+    ['electron/shared/timeline/timelineTools.ts',
+      'toOperations: (args, step) => [step({ kind: "replace", ...args }, "")],',
+      'toOperations: ({ sourceStartFrame: _dropped, ...args }, step) => [step({ kind: "replace", ...args }, "")],'],
   ]],
   ['R2b · 跨字段约束搬回翻译层，靠替模型编造缺省端点（只有两字段组合能暴露）', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',

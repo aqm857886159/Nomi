@@ -10,12 +10,15 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
       - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
       - preview_timeline
     required-providers:
       - text
@@ -38,7 +41,9 @@ metadata:
         goal: 把产品文案拆成一份宣传片分镜方案（3 秒钩子 → 每个卖点一镜 → 使用场景 → 行动号召），交用户在创作区审阅修改。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - script
         pause: true
@@ -53,7 +58,9 @@ metadata:
         goal: 把确认后的分镜方案落成画布节点，建好产品/风格锚的参考边。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - storyboard
@@ -78,7 +85,8 @@ metadata:
           - look_at_canvas
           - look_at_media
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_clip_properties
           - preview_timeline
         depends-on:
           - generate
@@ -124,8 +132,8 @@ license: AGPL-3.0-only
 五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：
 
 1. **script 剧本审阅** —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。**不碰画布、不花额度。**
-2. **storyboard 拆镜头** —— 基于已确认脚本，用 `draft_shots` 一次产出整份分镜方案，交给用户审阅。
-3. **build 落画布** —— 用户确认方案后，用 `draft_shots` 把镜头排成节点、`arrange_canvas` 把产品/风格锚连成参考边。
+2. **storyboard 拆镜头**　从已确认的脚本提取产品和风格，用 `add_anchors` 保存需要复用的参考卡。用 `add_shots` 写入镜头，引用返回的真实卡号，交给用户审阅。
+3. **build 落画布**　用户确认后沿用原镜头。用 `update_shots` 改指定字段，额外连线交给 `arrange_canvas`。
 4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。
 5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。
 

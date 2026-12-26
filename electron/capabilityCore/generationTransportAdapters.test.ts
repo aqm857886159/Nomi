@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createCanvasHandOver } from "./canvasHandOver";
+import { landingThatBinds } from "../productionRun/landFirstTestUtils";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import { z } from "zod";
 
@@ -395,6 +401,27 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
 })
 
 describe("plan patch addressed to one shot survives the canonical seam", () => {
+  it("reports queue effects only for shots changed by this patch, and returns fresh node IDs for extensions", async () => {
+    const nodes = ["a", "b", "c"].map(shotId => ({ shotId, nodeId: "node-" + shotId }));
+    const effects = nodes.map(node => ({ ...node, revision: 2, effect: "withheld" as const }));
+    const adapter = createPiGenerationTransportAdapter(binding, {
+      planning: vi.fn().mockResolvedValue({ operation: { operationId: "op-1" } }), leaseFor: () => lease,
+      draftLanding: async () => ({ state: "placed", nodes, shotCount: nodes.length, editEffects: effects }),
+    });
+    const invoke = (args: Record<string, unknown>) => adapter.tryExecute(
+      call("nomi_generation_plan", { operationId: "op-1", ...args }), new AbortController().signal);
+    const change = (shotId: string) => ({ shotId, patch: { prompt: "sailing" } });
+    expect(await invoke({ operation: "patch", ...change("b") })).toMatchObject({
+      ok: true, result: { canvasLanding: { nodes, editEffects: [effects[1]] } },
+    });
+    expect(await invoke({ operation: "patch", patches: [change("b"), change("c")] })).toMatchObject({
+      ok: true, result: { canvasLanding: { nodes, editEffects: effects.slice(1) } },
+    });
+    const appended = await invoke({ operation: "extend", shots: [{ prompt: "at sea" }] });
+    expect(appended).toMatchObject({ ok: true, result: { canvasLanding: { nodes } } });
+    expect(appended).not.toHaveProperty("result.canvasLanding.editEffects");
+  });
+
   it("forwards shotId with the patch (the transport's only way to edit one shot of a multi-shot draft)", async () => {
     const planning = vi.fn(async ({ capability, params }) => ({ capability, params }));
     const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
@@ -432,7 +459,7 @@ describe('creation request target enforcement', () => {
     expect(await adapter.tryExecute(call('nomi_generation_plan', { operation: 'patch', operationId: 'op-existing', shotId: 's', patch: { prompt: 'second' } }), signal, context)).toMatchObject({ ok: true });
     expect(planning.mock.calls[1][0]).toMatchObject({ params: { operationId: 'op-existing' }, storyboardTarget: target });
   });
-  // 2026-09-22 · run2 的 A10 逐字：`draft_shots` 成功返回 op-9b2c…，用户在反问卡上答了「现在生成」，
+  // 2026-09-22 · run2 的 A10 逐字：`add_shots` 成功返回 op-9b2c…，用户在反问卡上答了「现在生成」，
   // 紧接着对**同一个 id** 调 `generate`，被回「That plan is not one of the storyboard plans this
   // request covers」。请求清单是发送那一刻拍下来的，本轮新起草的方案不可能在上面。
   it('lets the model generate the plan it just drafted from this document, in the same turn', async () => {
@@ -465,6 +492,19 @@ describe('creation request target enforcement', () => {
     expect(await adapter.tryExecute(call('nomi_generation_plan', { operation: 'create', prompt: 'first' }), signal, { storyboardTarget: { ...target, projectId: 'foreign-project' } })).toMatchObject({ ok: false });
     expect(planning).not.toHaveBeenCalled();
   });
+});
+
+it("checks every batch member against the user's selected shots before writing", async () => {
+  const planning = vi.fn().mockResolvedValue({ operation: { operationId: "run" } });
+  const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });
+  const context={storyboardTarget:{projectId:binding.projectId,sourceDocumentId:'doc',sourceDocumentRevision:1,sourceDocumentContentHash:'hash',targetKind:'storyboard' as const,requestId:'selected',plans:[{id:'run',title:'Plan'}],designId:'run',shotIds:['stable-b','stable-c']}}
+  const invoke = (ids: string[]) => adapter.tryExecute(call("nomi_generation_plan", {
+    operation: "patch", operationId: "run", patches: ids.map(shotId => ({ shotId, patch: { prompt: "sunset" } })),
+  }), new AbortController().signal, context);
+  expect(await invoke(["stable-b", "stable-a"])).toMatchObject({ ok: false, code: "generation_input_invalid" });
+  expect(planning).not.toHaveBeenCalled();
+  expect(await invoke(["stable-b", "stable-c"])).toMatchObject({ ok: true });
+  expect(planning).toHaveBeenCalledTimes(1);
 });
 
 it('selected stable shot scope refuses unrelated patches and narrows generate before the owner',async()=>{
@@ -524,5 +564,56 @@ describe("generate failure carries the ledger fact about whether anything reache
     const result = await adapterWith(failingPlanning(true))
       .tryExecute(call("nomi_generation_plan", { operation: "present", operationId: "op-1" }), new AbortController().signal);
     expect(result).toMatchObject({ ok: false, code: "generation_execution_failed", submissionStarted: true });
+  });
+});
+
+// 出图提交现在最多等 10 分钟；Agent 这一轮只等 2 分钟。等满了还在交的照「已开始」说，不说没成。
+describe("全自动档：服务商 200 秒才回话", () => {
+  it("这一轮说「已开始」，账上没有一镜被记成没发出去", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-slow-submit-"));
+    vi.useFakeTimers();
+    try {
+      const now = "2026-10-24T00:00:00.000Z";
+      const runId = "op-slow";
+      const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => now });
+      const candidate = { candidateId: "cand-s1", revision: 1, moduleId: "generation.single-shot" as const, providerId: "acme", modelId: "img-model", mode: "text_to_image" as const, prompt: "s1", parameters: {}, references: [] };
+      repository.createGenerationDraft({ operationId: runId, projectId: binding.projectId, origin: { host: "nomi" }, policySnapshot: { mode: "direct" }, candidate, shots: [{ shotId: "s1", candidate }] });
+      const read = () => repository.read(binding.projectId, runId)!;
+      const execute = (commandId: string, type: string, payload: unknown) =>
+        repository.execute(binding.projectId, runId, { commandId, expectedRevision: read().revision, issuedAt: now, type, payload } as never);
+      let submitAnswered = false;
+      const handOverToCanvas = createCanvasHandOver({
+        runs: { read: (projectId, id) => repository.read(projectId, id), execute: (projectId, id, command) => repository.execute(projectId, id, command) },
+        landShots: landingThatBinds(repository),
+        requestRenderer: async () => {
+          execute("bind", "generation.handover.bind", { bindings: [{ shotId: "s1", nodeId: "node-s1", canvasRunId: "canvas-s1" }] });
+          setTimeout(() => { submitAnswered = true; execute("settle", "generation.handover.settle", { shotId: "s1", canvasRunId: "canvas-s1", outcome: "accepted" }); }, 200_000);
+          return {};
+        },
+        subscribe: () => () => undefined,
+        now: () => now,
+      });
+      const adapter = createPiGenerationTransportAdapter(binding, {
+        planning: vi.fn(async () => ({ operation: { operationId: runId } })),
+        leaseFor: () => lease,
+        approvalPolicy: () => ({ mode: "direct" }),
+        readRun: () => read(),
+        requestGenerationGate: vi.fn(),
+        authorizeGeneration: vi.fn(),
+        approvalReceiptAuthority: authority(),
+        markPolicyDecisionFailed: vi.fn(),
+        handOverToCanvas,
+      });
+      const turn = adapter.tryExecute(call("nomi_generation_plan", { operation: "create", prompt: "slow cat" }), new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(120_000);
+      await expect(turn).resolves.toMatchObject({ ok: true, result: { spendDecision: { decidedBy: "policy:full_auto" }, started: { handedToCanvas: ["s1"] } } });
+      expect(submitAnswered).toBe(false);
+      expect(handOverToCanvas.outcome(binding.projectId, runId, ["s1"])).toEqual({ accepted: [], pending: ["s1"], failed: [] });
+      await vi.advanceTimersByTimeAsync(80_000);
+      expect(handOverToCanvas.outcome(binding.projectId, runId, ["s1"])).toEqual({ accepted: ["s1"], pending: [], failed: [] });
+    } finally {
+      vi.useRealTimers();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

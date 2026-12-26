@@ -70,7 +70,6 @@ const hoisted = vi.hoisted(() => {
     setProjectAgentApprovalPolicy: vi.fn(),
     timeline: { fps: 30, tracks: [], textClips: [] },
     selectedTimelineClipIds: [] as string[],
-    selectedTextClipId: '',
     activeDocumentId: 'doc-heal',
     storyboardDesignsByDocumentId: {},
     activeStoryboardId: null,

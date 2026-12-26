@@ -24,11 +24,12 @@
 // windows-install`（建 `srt-sandbox` 本地账户 + 装 WFP 出网过滤器）。我们不会替用户提权，
 // 所以那台机器上 `active` 就是 `false`，UI 明标「此平台无系统级沙箱」。R29 文档 §5 有实核表。
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { asarUnpackedJoin } from '../shared/asarUnpackedPath.js';
 import type { LaneSandboxInactiveCode } from '../shared/agentLane/laneContracts.js';
+import { workspaceNomiDir } from '../workspace/workspacePaths.js';
 
 /** pi 的 `BashOperations` 结构镜像（只镜像我们要实现的那一个方法，不 import 它的类型进 CJS 侧）。 */
 export interface LaneBashOperations {
@@ -90,7 +91,17 @@ export function sandboxPolicyFor(input: {
   settingsRoot: string
   allowedDomains?: readonly string[]
 }): LaneSandboxPolicy {
-  const projectDir = path.resolve(input.projectDir);
+  const resolved = path.resolve(input.projectDir);
+  let projectDir = resolved;
+  try {
+    // Canonicalize once so denyWrite for a not-yet-existing `.nomi` shares the real
+    // path prefix that Seatbelt compares against (sandbox-runtime@0.0.83 skips
+    // realpath on ENOENT, leaving e.g. `/var/...` unmatched under `/private/var/...`).
+    projectDir = realpathSync(resolved);
+  } catch (error) {
+    // Directory may not exist yet (e.g. policy unit tests); keep resolved spelling.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
   return {
     allowWrite: [projectDir, '/tmp'],
     denyRead: [
@@ -100,7 +111,9 @@ export function sandboxPolicyFor(input: {
     ],
     // `.env` 与私钥即使在项目里也不许写——覆盖它们是「悄悄换掉一个凭据」，
     // 而那件事没有任何创作理由（形状照 pi 示例的 `denyWrite`，清单是我们的）。
-    denyWrite: ['.env', '.env.*', '*.pem', '*.key', '.git/config', '.git/hooks'],
+    // `.nomi` 是 Nomi 自己存的工程文件、备份、会话和生成记录。应用开着时从外面改它，
+    // 要么被下一次保存盖掉，要么把刚做的盖掉；改项目只走工具（2026-12-25 真项目上发生过）。
+    denyWrite: ['.env', '.env.*', '*.pem', '*.key', '.git/config', '.git/hooks', workspaceNomiDir(projectDir)],
     allowedDomains: input.allowedDomains ?? [],
   };
 }

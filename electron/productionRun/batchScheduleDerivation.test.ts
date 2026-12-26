@@ -288,6 +288,35 @@ describe("P4 S4 deriveBatchPlan — anchor + checkpoint", () => {
     expect(result.anchorDispatch[0]?.attempt).toBe(2);
     expect(result.shotDispatch).toEqual([]);
   });
+
+  it("does not deadlock at pending_anchors when a rework attempt was rejected over an approved ready anchor", () => {
+    const result = deriveBatchPlan(baseInput({
+      plan: planWithAnchor({ attemptCount: 2 }),
+      jobs: [
+        anchorJobReady("anchor-1", 1),
+        { ...jobFor("anchor-1", ANCHOR_HASH, "detached", 2), errorCode: "production_gate_rejected" },
+        ...authorizedJobsFor(planWithAnchor().shots!.slice(1)),
+      ],
+      anchorGate: anchorCheckpointGate("approved"),
+    }));
+    expect(result.checkpoint.status).toBe("approved");
+    expect(result.checkpoint.readyAnchorJobIds).toEqual([anchorJobReady("anchor-1", 1).jobId]);
+    expect(result.shotDispatch.map((s) => s.shotId)).toEqual(["shot-a", "shot-b"]);
+  });
+
+  it("keeps checkpoint pending for non-rejection detached states over a prior ready anchor", () => {
+    const result = deriveBatchPlan(baseInput({
+      plan: planWithAnchor({ attemptCount: 2 }),
+      jobs: [
+        anchorJobReady("anchor-1", 1),
+        { ...jobFor("anchor-1", ANCHOR_HASH, "detached", 2), errorCode: "canvas_detached" },
+        ...authorizedJobsFor(planWithAnchor().shots!.slice(1)),
+      ],
+      anchorGate: anchorCheckpointGate("approved"),
+    }));
+    expect(result.checkpoint.status).toBe("pending_anchors");
+    expect(result.shotDispatch).toEqual([]);
+  });
 });
 
 // ── 2026-10-01 付费卡① 删掉了 Run 级的预算停批 ──
@@ -416,7 +445,7 @@ it("reports actual progress for a pure anchor batch and ignores an earlier batch
 
 // ── 2026-09-22 · 只有参考卡的批次 ────────────────────────────────────────────
 //
-// `draft_shots` 从今天起允许「只建几张参考卡、镜头下一轮再补」（用户 2026-09-21 亲自点名过
+// `add_anchors` 从今天起允许「只建几张参考卡、镜头下一轮再补」（用户 2026-09-21 亲自点名过
 // 那条拒绝）。这一组钉住的是：**调度器本来就支持这一支**，本次放行校验没有把它弄坏。
 // （原话在 `deriveBatchPlan`："Mixed batches retain their video progress; an anchor-only request
 // tracks its actual paid units"。）

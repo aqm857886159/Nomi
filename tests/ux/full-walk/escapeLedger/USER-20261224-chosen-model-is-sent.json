@@ -1,0 +1,34 @@
+{
+  "id": "USER-20261224-chosen-model-is-sent",
+  "since": "2026-12-24",
+  "source": "User report",
+  "category": "claims-and-outcomes",
+  "problem": "A shot kept showing the model the creator picked, but the request went to the default provider and was billed there.",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 2336,
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-24-chosen-model-is-sent.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts"
+  },
+  "evidence": [
+    "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx"
+  ],
+  "completionCommits": [
+    "1eb70eff603353a31f212a495fcafd68814e7a7a",
+    "cb6fe2efcad2f64a6db8d35131ef559b8ead9a0f",
+    "6052bbab06d4917be07db317c37e2ba80e3fd827",
+    "6e4bc9eab5fbcfa7db2e4fa321eb26b8ab3ab86c",
+    "b6b61e26723154e15c5b6b4d19b20c131ddb4dfb",
+    "263043124ce4940881c2945fcda2e8d35989f73d"
+  ]
+}

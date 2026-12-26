@@ -23,6 +23,7 @@ import path from 'node:path'
 import ts from 'typescript'
 import { fileURLToPath } from 'node:url'
 import { CAPABILITY_ALIAS_ENTRIES } from '../electron/shared/agentCapabilities/registry'
+import { SHOT_WRITES } from '../electron/shared/agentCapabilities/isShotWrite'
 import { VERB_DECLARATIONS } from '../electron/shared/agentCapabilities/verbDeclarations'
 import { listFilesRecursive } from './skills-format-lib.mjs'
 import { findInvalidSkillReferences } from './skill-tool-references'
@@ -71,7 +72,7 @@ if (vacuous.length > 0) {
 }
 
 // 第六类：字段名。每个动词的模型面字段树 + 宿主面字段树，全部从 Zod 取（`skill-tool-binding-faces.ts`）；退役词 = 宿主面有、该文字所属动词的模型面全无。
-if (retiredFor(new Map([['draft_shots', faceByTool.get('draft_shots')!]])).size === 0) {
+if (SHOT_WRITES.some(name => !faceByTool.has(name) || retiredFor(facesOf([name])).size === 0)) {
   console.error('❌ 退役词表是空的：宿主面或模型面读不出字段树，字段名对账会什么都不查就报绿。')
   process.exit(1)
 }
@@ -80,10 +81,10 @@ if (retiredFor(new Map([['draft_shots', faceByTool.get('draft_shots')!]])).size 
 // 名单只登记「哪份文件在对哪几个动词说话」，字段名一个不抄——对账用的键全从上面的 Zod 取。
 // 新增一处手写的模型面文字就加一行（动词声明文件自己的描述不在此列：它和 schema 同处一个文件）。
 const MODEL_FACING_TEXT_SOURCES: readonly { file: string; tools: readonly string[] }[] = [
-  { file: 'electron/agentLane/laneModelContext.ts', tools: ['draft_shots', 'list_models'] },
-  { file: 'electron/agentLane/laneContextBudget.mts', tools: ['draft_shots', 'list_models'] },
-  { file: 'electron/shared/generationProblem.ts', tools: ['draft_shots', 'list_models', 'generate'] },
-  { file: 'electron/shared/agentLane/laneFailureFromDecision.ts', tools: ['draft_shots', 'list_models', 'generate'] },
+  { file: 'electron/agentLane/laneModelContext.ts', tools: [...SHOT_WRITES, 'list_models'] },
+  { file: 'electron/agentLane/laneContextBudget.mts', tools: [...SHOT_WRITES, 'list_models'] },
+  { file: 'electron/shared/generationProblem.ts', tools: [...SHOT_WRITES, 'list_models', 'generate'] },
+  { file: 'electron/shared/agentLane/laneFailureFromDecision.ts', tools: [...SHOT_WRITES, 'list_models', 'generate'] },
 ]
 
 const skillFiles = ['skills', 'agent-skills'].flatMap(root => {
@@ -134,7 +135,7 @@ if (offenders.length > 0) {
   console.error(`✖ ${offenders.length} 处技能正文与注册表对不上（动词或时间轴操作不存在 / 复述了工具性质 / 给字段规定了收不下的值 / 教了模型面没有的字段名）：`)
   for (const offender of offenders) console.error(`  ${offender}`)
   console.error('')
-  console.error('  [verb] 核对动词注册表和 MCP 工具名。[edit_timeline] 核对编辑计划的 kind，操作表在 electron/shared/timeline/timelineOperations.ts。')
+  console.error('  [verb] 核对动词注册表和 MCP 工具名。[operation] 核对 nomi_timeline_edit 编辑计划的 kind，操作表在 electron/shared/timeline/timelineOperations.ts。')
   console.error('  读/写、要不要先问用户、花不花钱、可不可逆——这四件事住在 CapabilityContract 上，')
   console.error('  并且已经由 verbConsequence(effect, nextAction) 派生成模型读到的后果句')
   console.error('  （electron/shared/agentCapabilities/verbDeclaration.ts:140，全仓只此一份）。')

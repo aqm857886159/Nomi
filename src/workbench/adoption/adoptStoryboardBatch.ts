@@ -122,6 +122,8 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
   const planSkipped = [...(options.skipped || [])]
 
   const timeline = ports.readTimeline()
+  const baseRevision = timelineRevisionOf(timeline)
+  const baseFps = timeline.fps
   const nodesAtRequest = readNodes()
   // 先查整批身份，再按 sourceNodeId 去重。否则第二次点「一键拼片」时，旧实现会
   // 先看到所有镜头都已在轴上，直接返回 nothing_to_adopt，丢掉了原 Proposal。
@@ -162,9 +164,24 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
   }
   if (sequence.length === 0) return { status: 'nothing_to_adopt', skipped, total }
 
-  // ── 阶段 ②：查闸。键在算完之后才取 baseRevision —— 上面的 await 期间轴可能被别处动过。
-  const key = proposalKeyForBatch(placedNodes.flatMap(({ node }) => keyUnitOf(node)), ports.readTimeline())
-  const lookup = lookupAdoptionProposal(key, ports.readTimeline())
+  // ── 阶段 ②：提交前复核。上面 await 期间轴的 revision / fps 或参与镜头的产物版本可能被别处改动，先验后写。
+  const freshTimeline = ports.readTimeline()
+  const freshNodes = readNodes()
+  const key = proposalKeyForBatch(placedNodes.flatMap(({ node }) => keyUnitOf(node)), timeline)
+  const nodeVersionChanged = placedNodes.some(({ node }) => {
+    const freshNode = freshNodes.find((candidate) => candidate.id === node.id)
+    return JSON.stringify([freshNode?.result?.url ?? null, keyUnitOf(freshNode)])
+      !== JSON.stringify([node.result?.url ?? null, keyUnitOf(node)])
+  })
+  if (nodeVersionChanged) {
+    const proposal = registerAdoptionProposal(key, 'needs_attention', { placementKind: 'batch', placedCount: 0, skipped })
+    return { status: 'needs_attention', proposal, reason: 'artifact_version_changed', total }
+  }
+  if (timelineRevisionOf(freshTimeline) !== baseRevision || freshTimeline.fps !== baseFps) {
+    const proposal = registerAdoptionProposal(key, 'stale', { placementKind: 'batch', placedCount: 0, skipped })
+    return { status: 'stale', proposal, total }
+  }
+  const lookup = lookupAdoptionProposal(key, freshTimeline)
   if (lookup.kind === 'replay') return { status: 'applied', proposal: lookup.proposal, replayed: true, total }
   if (lookup.kind === 'stale') return { status: 'stale', proposal: lookup.proposal, total }
   if (lookup.kind === 'needs_attention') {

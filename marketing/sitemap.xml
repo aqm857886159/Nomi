@@ -178,7 +178,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/features</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/features" />
@@ -803,7 +803,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/brand-promo</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/brand-promo" />
@@ -830,7 +830,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/director-3dbox</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-3dbox" />
@@ -956,7 +956,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/drama-short</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/drama-short" />
@@ -1055,7 +1055,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/skill-author</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/skill-author" />
@@ -1091,7 +1091,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/workbench-fixation-planner</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/workbench-fixation-planner" />
@@ -1100,7 +1100,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/workbench-generation</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/workbench-generation" />
@@ -1109,7 +1109,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/workbench-storyboard-planner</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/workbench-storyboard-planner" />
@@ -1225,6 +1225,33 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/tools/ai-video-cost-calculator" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/en/watch/ai-unboxing</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/watch/ai-unboxing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/watch/ai-unboxing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/watch/ai-unboxing" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/watch/camera-angle</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/watch/camera-angle" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/watch/camera-angle" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/watch/camera-angle" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/watch/sound-bridge</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/watch/sound-bridge" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/watch/sound-bridge" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/watch/sound-bridge" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/faq</loc>
     <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
@@ -1236,7 +1263,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/features</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/features" />
@@ -1276,7 +1303,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/ja/features</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/features" />
@@ -1931,7 +1958,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/brand-promo</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/brand-promo" />
@@ -1958,7 +1985,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/director-3dbox</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-3dbox" />
@@ -2084,7 +2111,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/drama-short</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/drama-short" />
@@ -2183,7 +2210,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/skill-author</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/skill-author" />
@@ -2219,7 +2246,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/workbench-fixation-planner</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/workbench-fixation-planner" />
@@ -2228,7 +2255,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/workbench-generation</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/workbench-generation" />
@@ -2237,7 +2264,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/workbench-storyboard-planner</loc>
-    <lastmod>2026-12-24</lastmod>
+    <lastmod>2026-12-25</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/workbench-storyboard-planner" />
@@ -2351,5 +2378,32 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/tools/ai-video-cost-calculator" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/tools/ai-video-cost-calculator" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/tools/ai-video-cost-calculator" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/watch/ai-unboxing</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/watch/ai-unboxing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/watch/ai-unboxing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/watch/ai-unboxing" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/watch/camera-angle</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/watch/camera-angle" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/watch/camera-angle" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/watch/camera-angle" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/watch/sound-bridge</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/watch/sound-bridge" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/watch/sound-bridge" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/watch/sound-bridge" />
   </url>
 </urlset>

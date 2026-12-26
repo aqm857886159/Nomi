@@ -8,7 +8,6 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useToastStore } from '../../../ui/toast'
 import {
   candidateNoticeStillHolds,
-  disconnectionNoticeStillHolds,
   failedAttemptOf,
   failureDescribesCurrentSelection,
   failureNoticeStillHolds,
@@ -70,14 +69,6 @@ describe('the failure describes the card only while the card still points at the
     expect(failureNoticeStillHolds(failedNode({ status: 'success' }), failed)).toBe(false)
     expect(failureNoticeStillHolds(failedNode({ runs: [{ id: 'run-2', status: 'error', startedAt: 20, updatedAt: 30, attempt: A, error: 'x' }] }), failed)).toBe(false)
     expect(failureNoticeStillHolds(undefined, failed)).toBe(false)
-  })
-
-  it('the disconnection notice holds only while the pinned model is still missing and the card did not change', () => {
-    const node = failedNode({ status: 'idle', error: undefined })
-    expect(disconnectionNoticeStillHolds(node, A, true)).toBe(true)
-    expect(disconnectionNoticeStillHolds(node, A, false)).toBe(false) // 模型清单里又有它了
-    expect(disconnectionNoticeStillHolds(failedNode({ meta: { modelVendor: 'vendor-b', modelKey: A.modelKey } }), A, true)).toBe(false)
-    expect(disconnectionNoticeStillHolds(undefined, A, true)).toBe(false)
   })
 
   it('the candidate notice holds only while the card still has no model', () => {
@@ -194,24 +185,5 @@ describe('lifecycle on the real store and the real toast owner', () => {
     useToastStore.getState().push({ id: nodeRecoveryToastId(nodeId), occurrence: next.occurrence, reason: 'server', message: 'failed again', type: 'warning', ttl: false })
     expect(items()).toHaveLength(1)
     expect(items()[0]['data-notification-count']).toBe(1)
-  })
-
-  it('the model-list half of the premise (React state) reaches the owner through alsoRecheckOn', () => {
-    const node = store().addNode({ kind: 'image', prompt: 'x', meta: { modelVendor: A.vendorKey, modelKey: A.modelKey } })
-    let missing = true
-    const listeners = new Set<() => void>()
-    useToastStore.getState().push({
-      id: nodeRecoveryToastId(node.id), occurrence: 'disconnected', reason: 'provider-disconnected', message: 'vendor-a is unavailable', type: 'warning', ttl: false,
-      validWhile: nodeNoticeValidity({
-        nodeId: node.id,
-        holds: (current) => disconnectionNoticeStillHolds(current, A, missing),
-        alsoRecheckOn: (recheck) => { listeners.add(recheck); return () => { listeners.delete(recheck) } },
-      }),
-    })
-    expect(items()).toHaveLength(1)
-    missing = false // 供应商重新连上，下拉里又有这个模型
-    for (const recheck of [...listeners]) recheck()
-    expect(items()).toHaveLength(0)
-    expect(listeners.size).toBe(0)
   })
 })

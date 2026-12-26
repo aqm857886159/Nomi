@@ -3,7 +3,10 @@ import { autoReferenceFromCanvas } from '../creation/storyboard/exec/storyboardA
 import { mentionUrlsInOrder } from '../assets/promptMentions'
 vi.mock('../generationCanvas/runner/runProjectDelivery', async original => ({ ...await original<typeof import('../generationCanvas/runner/runProjectDelivery')>(), isRunTargetLoaded: () => true }))
 import { beforeEach, expect, it, vi } from 'vitest'
+const catalog = vi.hoisted(() => ({ vendors: vi.fn(), models: vi.fn(), agentModels: vi.fn() }))
+vi.mock('../api/modelCatalogApi', async original => ({ ...await original<typeof import('../api/modelCatalogApi')>(), listWorkbenchModelCatalogVendors: catalog.vendors, listWorkbenchModelCatalogModels: catalog.models }))
 import { presentStoryboard } from './storyboardPresent'
+import i18n from '../../i18n'
 import * as desktop from '../../desktop/bridge'
 vi.mock('../../desktop/bridge', async original => ({ ...await original<typeof desktop>(), getDesktopBridge: vi.fn(() => null) }))
 import { resolveGenerationPlan, type PlanShotInput } from '../../../electron/shared/videoCapabilities/planResolver'
@@ -22,7 +25,7 @@ vi.mock('../generationCanvas/components/batchPlanPreview', () => ({ confirmAndRu
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: calls.single, regenerateNodeInPlace: vi.fn() }))
 vi.mock('../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => { calls.defaults(); return {} }, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
+  resolveStoryboardImageDefault: async () => { calls.defaults(); return {} }, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => catalog.agentModels(),
 }))
 vi.mock('../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
@@ -50,6 +53,7 @@ const shotNodes = () => useGenerationCanvasStore.getState().nodes.filter(node =>
 beforeEach(() => {
   vi.clearAllMocks(); calls.current = true; calls.defaults.mockReset()
   calls.preload.mockResolvedValue([])
+  catalog.vendors.mockRejectedValue(new Error('no catalog')); catalog.models.mockResolvedValue([]); catalog.agentModels.mockReturnValue([])
   // The agent path shows the shared checklist before the paid batch runner.
   // Answer both gates explicitly and notify the handoff callback at consent time.
   calls.spend.mockResolvedValue(true)
@@ -84,14 +88,14 @@ it.each([
   ['merge', [0, 0, 0], 'duration_not_in_mode'],
   ['underflow', [2], 'duration_not_in_mode'],
   ['underflow', [0], 'duration_not_in_mode'],
-  ['model.missing', [5], 'unknown_model'],
+  ['model.unlisted', [5, 5], null],
   ['no.candidates', [5], 'no_default_model'],
   ['valid', [5], null],
   ['offline', [20], null],
 ] as const)('video plan through the real strategy gate and presentation receipt — %s', async (scenario, durations, code) => {
   editPlan(next => {
     next.shots = durations.map((durationSec, i) => ({ ...next.shots[0]!, shotId: `shot-${i + 1}`, index: i + 1, shotKind: 'video', durationSec,
-      ...(scenario === 'model.missing' ? { modelKey: 'absent' } : {}) }))
+      ...(scenario === 'model.unlisted' && i === 1 ? { modelKey: 'absent' } : {}) }))
   })
   const resolvePlan = vi.fn(async ({ shots }: { shots: PlanShotInput[] }) => {
     if (scenario === 'offline') throw new Error('offline')
@@ -115,10 +119,37 @@ it.each([
     } else {
       expect(calls.spend).toHaveBeenCalledOnce()
       expect(result).toMatchObject({ status: 'presented', decision: 'started', shotIds: scope })
+      // 整批里混一镜点了清单外的模型：闸不拦整批，其余照发；那一镜节点上记的仍是它点的那个，由发送那一步停下。
+      if (scenario === 'model.unlisted') {
+        expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual(shotNodes().map(node => node.id))
+        expect(shotNodes().map(node => node.meta?.modelKey)).toContain('absent')
+      }
     }
   } finally {
     bridge.mockReset()
   }
+})
+
+// 发不出去的镜头照常落下、状态仍是 presented，但回包要点名它们——否则 Agent 会说「都写好了」。
+it.each([
+  ['两镜的模型停用了', false, ['shot-2', 'shot-5']],
+  ['全部可用', true, []],
+] as const)('生成分镜的回包点名发不出去的镜头：%s', async (_, everyVendorOn, stopped) => {
+  const row = (vendorKey: string) => ({ vendorKey, modelKey: 'painter', labelZh: '画手', kind: 'image', enabled: true, availability: { usable: true } })
+  catalog.vendors.mockResolvedValue([{ key: 'on', name: '甲中转', enabled: true, authType: 'none' }, { key: 'off', name: '丙中转', enabled: everyVendorOn, authType: 'none' }])
+  catalog.models.mockImplementation(async ({ vendorKey }: { vendorKey: string }) => [row(vendorKey)])
+  catalog.agentModels.mockReturnValue([{ modelId: 'painter', vendor: 'on', kind: 'image', label: '画手', modes: [{ modeId: 'm', params: [], slots: [] }] }])
+  editPlan(next => {
+    next.shots = [1, 2, 3, 4, 5, 6].map(index => ({ ...next.shots[0]!, shotId: `shot-${index}`, index, modelKey: 'painter', modelVendor: stopped.length === 0 || index === 2 || index === 5 ? 'off' : 'on' }))
+  })
+  const scope = design().plan.shots.map(shot => shot.shotId!)
+  const receipt = await presentStoryboard(input(scope))
+  const reply = await presentStoryboardAuthoring('doc', 'p', 'run', scope, async () => structuredClone(receipt))
+  expect(reply).toMatchObject({ status: 'presented', shots: scope })
+  expect(shotNodes()).toHaveLength(6)
+  if (!stopped.length) expect(reply).not.toHaveProperty('unavailableShots')
+  else expect((reply as { unavailableShots?: unknown }).unavailableShots).toEqual(stopped.map(shotId => (
+    { shotId, field: `shots.${shotId}.modelKey`, reason: i18n.t('generationCommon.observability.error.modelDisabled.reason', { subject: '丙中转' }), allowedValues: ['painter@on'] })))
 })
 
 // ── 结局必须往回送（2026-09-22）─────────────────────────────────────────────────────

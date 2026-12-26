@@ -409,6 +409,7 @@ export type HandedOverBatchProgress = Readonly<{
   inFlightShots: readonly HandedOverShotProgress[];
   attentionShots: readonly HandedOverShotProgress[];
   unsubmittedShots: readonly string[];
+  /** 出好了、还没排上时间轴的镜头。 */
   readyNodeIds: readonly string[];
   budget: Readonly<{ currency: string; authorized: number | null; actual: number | null; anySpent: boolean }>;
   notice?: string;
@@ -440,6 +441,8 @@ export function projectHandedOverBatchProgress(input: Readonly<{
   currency?: string;
   readCanvasRun?: (canvasRunId: string) => CanvasRunProgressView | null | undefined;
   canvasRunStatusOf?: (canvasRunId: string) => string | undefined;
+  /** 已经排在时间轴上的镜头；必填，读不到的调用方要自己写明 undefined。 */
+  nodesOnTimeline: (() => ReadonlySet<string>) | undefined;
 }>): HandedOverBatchProgress | undefined {
   const { plan, readCanvasRun, canvasRunStatusOf } = input;
   const currency = input.currency || "CNY";
@@ -597,7 +600,8 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       ...(notice ? { notice } : {}),
     };
   }
-  const readyNodeIds = completedShots.map((shot) => shot.nodeId).filter((id): id is string => Boolean(id));
+  const placed = input.nodesOnTimeline?.();
+  const readyNodeIds = completedShots.flatMap(({ nodeId }) => (nodeId && !placed?.has(nodeId) ? [nodeId] : []));
   return {
     state: "completed",
     executionState: "succeeded",

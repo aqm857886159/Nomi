@@ -7,7 +7,7 @@ import { describeAgentError } from '../../../../electron/ai/agentError'
 import { modelCallFailure } from '../../../../electron/ai/runtimeVendorError'
 import { laneModelTimeoutMessage } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import { tagNomiError, stripNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
-import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
+import { VendorRequestError, encodeStructuredErrorMessage } from '../../../../electron/vendor/vendorHttp'
 import i18n from '../../../i18n'
 import type { GenerationReason } from '../../observability/narrate'
 import { actionsOfKind } from '../../../../electron/shared/observability/errorTaxonomy'
@@ -645,14 +645,14 @@ describe('每类错误都说得出「该干嘛」（2026-07-30 拍板：主按�
 describe('动作表：每类主 / 次动作都写在表里，改一类不许带动别的类', () => {
   // 穷举：漏写一类 → check:test-types 红（Record 要求每个 kind 都在）。
   const EVERY_KIND: Record<GenerationReason, true> = {
-    'local-refusal': true, auth: true, balance: true, quota: true, 'poll-timeout': true, network: true, 'model-config': true,
+    'local-refusal': true, auth: true, balance: true, quota: true, 'poll-timeout': true, network: true, 'no-complete-reply': true, 'model-config': true,
     'model-kind-mismatch': true, 'model-not-open': true, 'model-unavailable-upstream': true, 'model-retired': true,
     'image-route-disabled': true, 'account-gate': true, 'content-policy': true, 'input-image-blocked': true,
     'asset-upload-failed': true, 'asset-too-large': true, 'asset-invalid': true, 'reference-unfetchable': true, 'reference-not-in-use': true, 'aspect-ratio-unsupported': true,
     'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
-    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true,
-    'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true,
+    'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true, 'custom-script-stalled-local': true, 'custom-script-stalled': true,
+    'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true, 'network-not-ready': true,
   }
 
   it('已下线、读不出来以外的每一类，次动作都和改表前的规则一样（主动作是重试 / 一键改对 → 换个模型；其余 → 重试）', () => {
@@ -662,11 +662,12 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 已下线、读不出来：这两类不给第二个动作（重试必再撞同一张卡 / 换供应商不是解法）；
       // 结果未知：不给重试（可能重复提交），只指路去核对。
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
-      // 本机处理失败：没有模型参与，只留重试。
+      // 本机处理失败或应用网络设置未就绪：换模型无用，只留重试。
+      // 脚本停不下来：先改脚本。可能已计费的一笔从节点上再发还会先问。
       // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
       if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
-      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
+      expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'network-not-ready' || kind === 'local-refusal' || kind === 'custom-script-stalled-local' || kind === 'custom-script-stalled' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }
   })
 })
@@ -855,13 +856,61 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
   it('连不上服务商（断网/代理不通）：不甩锅给没被请求到的服务商', () => {
     // 传输层的 fetch 自己抛了（没拿到任何响应）：用户拆镜头时断网撞的就是这条。
     const message = describeAgentError(modelCallFailure({ vendorKey: VENDOR,
-      attempt: { kind: 'thrown', reason: 'fetch failed: connect ECONNREFUSED 127.0.0.1:443' } }))
+      attempt: { kind: 'thrown', neverSent: true, reason: 'fetch failed: connect ECONNREFUSED 127.0.0.1:443' } }))
     const report = classifyGenerationError(message)
     expect(parseVendorErrorFromMessage(message)?.category).toBe('network')
     expect(report.kind).toBe('network')
     expect(report.reason).toBe('连不上服务商')
     // 这句才是当初的病：把用户自己的网络问题说成服务商的额度/故障，还劝他重试（必再撞）。
     expect(report.hint).not.toMatch(/临时故障|额度问题/)
+  })
+
+  // 请求到底出没出门只看这一个事实，不看是文字、图片还是视频，也不看是哪家。
+  describe.each([
+    ['文字', { url: 'https://relay.example/v1/chat/completions' }],
+    ['图片', { url: 'https://relay.example/v1/images/generations' }],
+    ['视频', { url: 'https://relay.example/v1/videos' }],
+  ])('%s：没等到答复时怎么说', (_kind, request) => {
+    const shownFor = (neverSent: boolean | undefined, waited?: string) => {
+      const message = describeAgentError(new VendorRequestError(waited ?? '（请求失败）socket hang up', {
+        vendorKey: 'relay', method: 'POST', ...request, category: 'network', retryable: true,
+        upstreamMsg: waited ?? 'socket hang up', ...(waited ? { reasonCode: 'response_timeout' as const } : {}),
+        ...(neverSent === undefined ? {} : { neverSent }),
+      }))
+      const report = classifyGenerationError(message)
+      return { kind: report.kind, reason: report.reason, hint: report.hint, primary: report.primary, raw: report.raw }
+    }
+    const neverReached = classifyGenerationError('fetch failed')
+
+    it('能证明没出门：照旧说没发到', () => {
+      expect(shownFor(true)).toMatchObject({ kind: 'network', reason: neverReached.reason, hint: neverReached.hint })
+    })
+
+    it('没说这件事（图片、视频还没带，升级前存下的老错误）：和以前一样', () => {
+      expect(shownFor(undefined)).toMatchObject({ kind: 'network', reason: neverReached.reason, hint: neverReached.hint })
+    })
+
+    it.each(['zh-CN', 'en'])('%s：证明不了没出门，就不说「没发到」，动作还是先重试', async (language) => {
+      const previous = i18n.language
+      try {
+        await i18n.changeLanguage(language)
+        const never = shownFor(true)
+        const cut = desktopT('textTask.streamCut')
+        const halfway = shownFor(false, cut)
+        const silent = shownFor(false)
+        for (const shown of [halfway, silent]) {
+          expect(shown).toMatchObject({ kind: 'no-complete-reply', primary: 'retry' })
+          expect(shown.reason).not.toBe(never.reason)
+          expect(shown.hint).not.toBe(never.hint)
+        }
+        // 主进程说得清是哪一种，正文就用它那句；说不清的用我们自己的一句，抛出来的英文只进技术详情。
+        expect(halfway.hint).toBe(cut)
+        expect(silent.hint).not.toContain('socket hang up')
+        expect(silent.raw).toContain('socket hang up')
+      } finally {
+        await i18n.changeLanguage(previous)
+      }
+    })
   })
 
   it('上游人话（中转只把真原因放在 responseBody）跟着一起到错误卡', () => {
@@ -892,7 +941,7 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
     const message = describeAgentError(modelCallFailure({ vendorKey: VENDOR, attempt: null,
       errorMessage: laneModelTimeoutMessage(phase, 90_000) }))
     expect(parseVendorErrorFromMessage(message)?.category).toBe('network')
-    expect(classifyGenerationError(message).kind).toBe('network')
+    expect(classifyGenerationError(message).kind).toBe('no-complete-reply')
   })
 
   it('不是厂商请求失败的照旧走 legacy——空响应截断仍是 output-truncated，没被结构化抢走', () => {

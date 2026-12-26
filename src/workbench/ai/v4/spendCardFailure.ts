@@ -89,5 +89,5 @@ export function handOverFailureText(failure: GenerationHandOverFailure, t: (key:
   // 和节点卡同一个判定处出词条键（共享层那张表不在这里直读）。
   const problem = decideProblem(readGenerationFailureEvidence({ message: tagNomiError(failure.code as NomiErrorCode, '', failure.params), locale: 'en' }))
   if (!('key' in problem.hint)) return t(problem.titleKey, failure.params)
-  return t('agentPanelV4.spendCard.failure.withHint', { reason: t(problem.titleKey, failure.params), hint: t(problem.reasonKey, failure.params) })
+  return t('agentPanelV4.spendCard.failure.withHint', { reason: t(problem.titleKey, failure.params).replace(/\.$/, ''), hint: t(problem.reasonKey, failure.params) })
 }

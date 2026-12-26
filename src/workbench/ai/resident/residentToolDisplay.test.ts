@@ -12,6 +12,7 @@ import { enAgentResident, zhAgentResident } from '../../../i18n/locales/agentRes
 import { partitionResidentProposalFields } from './residentProposalDisplay'
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS } from '../../../../electron/shared/agentCapabilities/registry'
 import { modelFacingToolSpecs, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
+import { isTimelineTool } from '../../../../electron/shared/timeline/timelineTools'
 
 const translate = (key: string, options?: Record<string, unknown>): string => {
   if (!options) return key
@@ -27,7 +28,19 @@ describe('resident tool display projection', () => {
     expect(readableToolSummary(translate, 'nomi_canvas_write', { operation: 'create_canvas_nodes' })).toContain('agentResident.toolNoGeneration')
     expect(isReadOnlyToolName('read_full_text')).toBe(true)
     expect(readableToolName(translate, 'nomi_request_tools')).toBe('agentResident.toolPrepareTools')
-    expect(readableToolName(translate, 'bash')).toBe('agentResident.toolGeneric')
+    expect(readableToolName(translate, 'bash')).toBe('agentResident.toolShell')
+    expect(readableToolName(translate, 'powershell')).toBe('agentResident.toolShell')
+  })
+
+  it('uses model-supplied summary for shell commands with honest fallback and no command parsing', () => {
+    expect(readableToolSummary(translate, 'bash', { command: 'rm -rf build', summary: 'Clean build output' }))
+      .toBe('Clean build output')
+    expect(readableToolPreview(translate, 'bash', { command: 'rm -rf build', summary: 'Clean build output' }))
+      .toBe('Clean build output')
+    expect(readableToolSummary(translate, 'powershell', { command: 'Get-ChildItem', summary: '   ' }))
+      .toBe('agentResident.toolShellFallbackSummary')
+    expect(readableToolPreview(translate, 'bash', { command: 'rm -rf build' }))
+      .toBe('agentResident.toolShellFallbackSummary')
   })
 
   // 2026-10-09 真模型走查：Agent 调的是 write_node_text，面板回执却写「创建或修改镜头卡 · 把镜头卡写入当前画布」。
@@ -38,9 +51,11 @@ describe('resident tool display projection', () => {
     const clashes: string[] = []
     for (const spec of modelFacingToolSpecs('internal')) {
       const said = `${readableToolName(translate, spec.name)} | ${readableToolSummary(translate, spec.name, {})}`
+      // 改时间轴的那几个是一回事：都叫「调整时间线」，改了哪几处由回执那几行说。
+      const thing = isTimelineTool(spec.name) ? 'timeline edits' : spec.name
       const other = seen.get(said)
-      if (other) clashes.push(`${other} = ${spec.name}`)
-      seen.set(said, spec.name)
+      if (other && other !== thing) clashes.push(`${other} = ${thing}`)
+      seen.set(said, thing)
     }
     expect(clashes).toEqual([])
   })
@@ -78,8 +93,12 @@ describe('resident tool display projection', () => {
     expect(readableToolName(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndo')
     expect(readableToolSummary(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
     expect(readableToolPreview(translate, 'undo', { changeId: 'canvas:v1:receipt-1' })).toBe('agentResident.toolUndoCanvasSummary')
-    expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2', expectedRevision: 'r-2' })).toBe('agentResident.toolUndoTimelineSummary')
-    expect(readableToolName(translate, 'edit_timeline', { baseRevision: 'r-1', summary: 's', operations: [] })).toBe('agentResident.toolTimelineWrite')
+    expect(readableToolSummary(translate, 'undo', { changeId: 'timeline:v1:receipt-2' })).toBe('agentResident.toolUndoTimelineSummary')
+    // 没点名：撤的是哪一面等结果说；还不知道就不说，不猜成时间线。
+    expect(readableToolSummary(translate, 'undo', {})).toBe('')
+    expect(readableToolPreview(translate, 'undo', {})).toBe('agentResident.toolUndo')
+    expect(readableToolSummary(translate, 'undo', { undone: 'canvas' })).toBe('agentResident.toolUndoCanvasSummary')
+    expect(readableToolName(translate, 'edit_timeline', { operations: [] })).toBe('agentResident.toolTimelineWrite')
   })
 
   it('keeps the first layer compact while retaining generation intent', () => {
