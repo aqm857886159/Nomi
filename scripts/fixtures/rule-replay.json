@@ -191,7 +191,7 @@
       "rule": "COORD",
       "level": "always",
       "says": [
-        "只开 PR、不自己合并"
+        "该验的验过"
       ]
     },
     {

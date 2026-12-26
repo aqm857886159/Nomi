@@ -23,7 +23,7 @@ Nomi：本地优先 AI 视频创作工作台，主攻海外漫剧创作者。Ele
 
 **PAR 并行纪律** — 用干净 sibling worktree，新建先 `pnpm install`，开工先 `pnpm run delivery:preflight`；禁在共享主仓切分支、提交、解冲突，禁直推 `main`，文件用绝对路径。每轮只推一次任务分支；推前仅冲突或自 merge-base 起双方改过同一文件才 merge `origin/main`，**仅落后**不并；禁 reset、压缩、force-push。
 
-**COORD 多会话** — 接活和进度在**私有协作仓**，规矩看它的 AGENTS.md（机器上没有就问用户）；只开 PR、不自己合并，合并由协调做。
+**COORD 多会话** — 接活和进度在**私有协作仓**，规矩看它的 AGENTS.md（机器上没有就问用户）；**谁都能合**：全绿、该验的验过就跑 `merge:pr`。
 
 **R11 交付与状态** — 获授权才推任务分支、开 PR；推送钩子快检，完整门岗看 CI，派出的线不跑本机 `pnpm run gates`。合并只认 CI 绿 + `scripts/merge-preflight.mjs` 干净；main 收据等待有上限、可批验，任一收据红立停交人定修或回滚。**状态词只有**四档：已实现未推送 / **已推送待合入** / 已合入待验证 / 已解决（需覆盖 merge SHA 的 `delivery:verify-merged` 收据）。
 

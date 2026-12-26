@@ -99,7 +99,7 @@ const BLOCKS = [
   ['commands', /gates|check:|门岗|命令|pnpm run/i,
     '【命令全表】在 docs/engineering/commands.md；推送前快检与 CI 怎么分工见 docs/engineering/delivery-and-review.md｜门岗红了先看是哪一条，不许抬基线或预算挤 PR(R17)｜文件超行数按职责拆，压行或删注释不算(R9)\n'],
   ['delivery', /合并|merge|收据|verify-merged|preflight|开 ?PR|交工|推送/i,
-    '【交付 · R11/R22】先 pnpm run delivery:preflight｜合并只由协调会话做（开 PR 发号不自合）：CI 绿 + 扫描干净就合，等收据有上限，被取消的 main 运行可由首个全覆盖的绿色后继批验，收据红了立刻停、交人定修或回滚｜docs/engineering/delivery-and-review.md\n'],
+    '【交付 · R11/R22】先 pnpm run delivery:preflight｜谁来合见规则 COORD「多会话」：CI 绿 + 扫描干净就合，等收据有上限，被取消的 main 运行可由首个全覆盖的绿色后继批验，收据红了立刻停、交人定修或回滚｜docs/engineering/delivery-and-review.md\n'],
 ]
 
 const FOOTER = [

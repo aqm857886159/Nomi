@@ -189,8 +189,8 @@
       "id": "COORD",
       "title": "多会话",
       "aliases": ["S-MS"],
-      "rule": "接活和进度在**私有协作仓**，规矩看它的 AGENTS.md（机器上没有就问用户）；只开 PR、不自己合并，合并由协调做。",
-      "disease": "多会话各自合并、各自问用户",
+      "rule": "接活和进度在**私有协作仓**，规矩看它的 AGENTS.md（机器上没有就问用户）；**谁都能合**：全绿、该验的验过就跑 `merge:pr`。",
+      "disease": "两个人同时合撞在一起、没验过就合、各自问用户",
       "enforcement": [
         "coordinator-tool:scripts/merge-preflight.mjs"
       ],

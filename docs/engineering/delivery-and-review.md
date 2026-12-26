@@ -13,7 +13,7 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 
 ## 交付身份只走统一命令（R11）
 
-开工跑 `delivery:preflight`。只由协调会话合并，CI 绿且扫描干净即合（`strict=false`），待验上限见手册 §19.3。合完即在干净树跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
+开工跑 `delivery:preflight`。谁来合见规则 COORD「多会话」；CI 绿且扫描干净即合（`strict=false`），待验上限见手册 §19.3。合完即在干净树跑 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`。
 
 - 并发：同 PR 取消旧班；`main` push 同组排队（`cancel-in-progress: false`），不取消正在跑的主线班；队列和手动按 SHA 隔离。
 - 基线：main 选档、focused Unit、Contracts 比第一父链最近绿点（Quality Gate 绿且 Mac Package 绿/跳过）；缺绿则全量，Contracts 增量用 `contracts_base_sha` 比 `HEAD^1`，仅查本次作业。
