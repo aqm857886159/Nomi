@@ -411,6 +411,9 @@ export function createLaneHostDrive(deps: {
     if (liveOperation) liveOperation.overflowRecoveryAttempted = false;
     publish();
   };
+  const showRunningTool = (change: Parameters<typeof trackRunningTool>[1]) => {
+    if (trackRunningTool(liveOperation, change)) publish();
+  };
   const stopSubscription = agent.subscribe(async (event) => {
     const runId = liveOperation?.id ?? 'idle';
     if (event.type === 'message_start') {
@@ -451,14 +454,11 @@ export function createLaneHostDrive(deps: {
       trace.onToolStart({ runId, toolCallId: event.toolCallId, toolName: toolField(event.toolName) || 'unknown' });
       return;
     }
-    if (event.type === 'tool_execution_update') {
-      if (trackRunningTool(liveOperation, event)) publish();
-      return;
-    }
+    if (event.type === 'tool_execution_update') return showRunningTool(event);
     if (event.type === 'tool_execution_end') {
       toolInput.endPreparingCall(event.toolCallId);
       trace.onToolEnd({ runId, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
-      if (trackRunningTool(liveOperation, event)) publish();
+      showRunningTool(event);
       return;
     }
     if (event.type === 'message_end') {
