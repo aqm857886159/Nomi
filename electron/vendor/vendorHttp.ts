@@ -244,9 +244,13 @@ async function requestVendor(
   }
   const dispatcher = providerDispatcher(vendor);
   const canRetry = upperMethod !== "GET" && upperMethod !== "HEAD";
+  const submission = options.paidSubmit ?? (upperMethod === "POST");
+  const transportEvidence = submission ? { reasonCode: "submission_transport" as const } : {};
   let response: Response;
   let bytes: Buffer;
   let attempt = 0;
+  let allAttemptsNeverSent = true;
+  let firstAmbiguousError: unknown;
   try {
     while (true) {
       let received: Response | undefined;
@@ -286,9 +290,13 @@ async function requestVendor(
       } catch (error: unknown) {
         const cancellation = callerCancellation(signal);
         if (cancellation) throw cancellation;
+        const notWritten = !received && outboundRequestWasNeverWritten(error);
+        if (!notWritten) {
+          allAttemptsNeverSent = false;
+          firstAmbiguousError ??= error;
+        }
         // A server rejection is final even when its response stream breaks.
         if (attempt === 0 && canRetry && (!received || received.ok)) {
-          const notWritten = !received && outboundRequestWasNeverWritten(error);
           const isTimeoutAbort = controller.signal.aborted && controller.signal.reason?.name === "TimeoutError";
           if ((options.retryOnNotWritten && notWritten)
             || (options.retryOnIdempotentFailure
@@ -322,10 +330,12 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "network",
+            neverSent: allAttemptsNeverSent,
+            ...transportEvidence,
             retryable: true,
           },
             // 出站证据（建连前失败 / 写出后失败）只存在于 cause 链里；丢了它，`outboundRequestWasNeverWritten` 永远答「不知道」。
-            undefined, { cause: error });
+            undefined, { cause: allAttemptsNeverSent ? error : (firstAmbiguousError ?? error) });
         }
         if (received.status === 409) {
           throw new VendorRequestError("Provider request failed (HTTP 409)", {
@@ -357,8 +367,9 @@ async function requestVendor(
             url: diagnosticUrl,
             upstreamMsg,
             category: "timeout",
+            neverSent: false,
             retryable: true,
-            reasonCode: "response_timeout",
+            reasonCode: submission ? "submission_transport" : "response_timeout",
           });
         }
         if (error instanceof BoundedResponseError && error.code === "response_too_large") {
@@ -382,6 +393,8 @@ async function requestVendor(
           url: diagnosticUrl,
           upstreamMsg,
           category: "network",
+          neverSent: false,
+          ...transportEvidence,
           retryable: true,
         });
       } finally {

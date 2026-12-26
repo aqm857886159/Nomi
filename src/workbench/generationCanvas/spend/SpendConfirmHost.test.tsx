@@ -14,10 +14,11 @@ const state = vi.hoisted(() => ({
   togglePlanRow: () => undefined,
   requestConfirm: async () => true,
 }))
-vi.mock('./spendConfirm', () => {
+vi.mock('./spendConfirm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./spendConfirm')>()
   const useSpendConfirmStore = (select: (value: typeof state) => unknown) => select(state)
   useSpendConfirmStore.getState = () => state
-  return { useSpendConfirmStore }
+  return { ...actual, useSpendConfirmStore }
 })
 
 import { SpendConfirmHost } from './SpendConfirmDialog'

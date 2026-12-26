@@ -86,7 +86,7 @@ export function V4ToolReceipt({
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
-  const tone = receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+  const tone = receipt.generation?.stopped || receipt.answered || receipt.undone ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
   const row = (
     <>
       <span className="shrink-0 text-nomi-ink-40">
@@ -99,7 +99,7 @@ export function V4ToolReceipt({
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-        {receipt.undone ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
+        {receipt.undone || receipt.generation?.stopped ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
         {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={() => { setAsked(Boolean(receipt.undoHint)); onUndo?.() }} /> : null}
@@ -422,7 +422,9 @@ function projectFailureView(
   const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
     || (options.hasOnAction && allowsFallbackRetry(report) ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
-    ? (options.action || t('agentPanelV4.retry'))
+    ? table.primary === 'retry' && report.kind === 'submission-not-sent'
+      ? narrateErrorActionLabel('retry', 'primary')
+      : (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'
       ? t('generationCommon.error.feedback')
       : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary')

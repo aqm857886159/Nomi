@@ -58,6 +58,10 @@
     {
       "path": "src/workbench/generationCanvas/components/batchPlacement.ts",
       "symbol": "notifyBatchResult"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
+      "symbol": "spendBatch"
     }
   ],
   "forbidden_derivations": [],

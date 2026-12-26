@@ -32,7 +32,7 @@ export type VendorErrorStructured = {
    */
   category: VendorErrorCategory;
   retryable: boolean;
-  reasonCode?: "response_timeout";
+  reasonCode?: "response_timeout" | "submission_transport";
   /**
    * 没等到答复的那几种失败里，请求到底发出去没有。true = 能证明一个字节都没出门（`outboundRequestWasNeverWritten`）；
    * false = 证明不了，或者已经收到过字，这时不许对人说「没发到」。不看是文字、图片还是视频。

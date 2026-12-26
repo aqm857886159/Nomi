@@ -103,9 +103,9 @@ export type MultiShotPreviewProjection = {
 // ---------------------------------------------------------------------------------------------------
 
 /**
- * A single read-only shot row on the multi-shot confirmation card. Every field is already resolved
- * to what the card shows: `providerModelText` is the human-readable "model · mode" string built here
- * (the renderer never re-joins provider/model), while `degradations` stay STRUCTURED (code + params)
+ * A single read-only shot row on the multi-shot confirmation card. Only modelDisplay carries a
+ * resolved model · mode label for the renderer. Legacy providerModelText can contain internal keys
+ * and remains protocol-only. Degradations stay STRUCTURED (code + params)
  * so the renderer translates them via t() — never a pre-rendered string that would pierce the i18n gate.
  * Price/duration keep the S2 honest-unknown semantics (never a fabricated 0/"¥0").
  */
@@ -114,6 +114,7 @@ export type MultiShotGateShot = {
   index: number;
   sceneOneLiner: string;
   providerModelText: string;
+  modelDisplay?: { label: string; vendor: string };
   durationSeconds: number | null;
   price: ShotPrice;
   degradations: ShotDegradation[];
@@ -135,6 +136,7 @@ export type MultiShotGateProjection = {
     shotCount?: number | null;
   };
   shots: MultiShotGateShot[];
+  skippedCount?: number;
   currency?: string;
   hardLimit?: number | null;
   anchorChips?: Array<{ label: string; price: ShotPrice }>;
@@ -194,8 +196,9 @@ type GateShotInput = {
   shotId: string;
   /** One-line scene description shown on the card (from the candidate prompt). */
   sceneOneLiner: string;
-  /** Human "provider · model（mode）" string built by the caller — the renderer never re-joins it. */
+  /** Protocol summary built by the caller. The card only consumes the resolved modelDisplay. */
   providerModelText: string;
+  modelDisplay?: { label: string; vendor: string };
   candidate: ShotPricingCandidateInput & Pick<PlanCandidate, "references">;
   durationSeconds?: number;
   hasCharacter?: boolean;
@@ -230,6 +233,7 @@ export function buildMultiShotGateProjection(input: BuildMultiShotGateProjection
       index: index + 1,
       sceneOneLiner: shot.sceneOneLiner,
       providerModelText: shot.providerModelText,
+      ...(shot.modelDisplay ? { modelDisplay: shot.modelDisplay } : {}),
       durationSeconds: isFiniteNonNegative(seconds) ? seconds : null,
       price,
       degradations: shotDegradations(shot),

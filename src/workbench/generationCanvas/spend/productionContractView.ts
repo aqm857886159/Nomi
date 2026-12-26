@@ -1,3 +1,4 @@
+import { peekCatalogLabelByModelOnly, peekExactCatalogRowLabel } from '../../../config/modelCatalogCache'
 import type { ProductionGate, ProductionRun, TrustLevel } from '../../../../electron/shared/contracts/productionRunTypes'
 import { trustLevelOf } from '../../../../electron/shared/contracts/productionRunTypes'
 import {
@@ -16,11 +17,54 @@ import type {
  */
 type MultiShotContractShot = MultiShotGateShot
 
+// 计数和合计始终取自同一份可发清单。未勾选是用户的选择，不计入无法发送的镜数。
+// 两种卡的单位不同，分别沿用目录分桶与合同计价，不能把跨供应商点数直接相加。
+export function spendBatch<Row, Projection extends object>(
+  rows: readonly Row[],
+  scope: {
+    sendable?: (row: Row) => boolean
+    selected?: (row: Row) => boolean
+    skippedCount?: number
+  },
+  project: (selected: readonly Row[]) => Projection,
+) {
+  const available = scope.sendable ? rows.filter(scope.sendable) : rows
+  const selected = scope.selected ? available.filter(scope.selected) : available
+  return {
+    ...project(selected),
+    selected,
+    count: selected.length,
+    skippedCount: (scope.skippedCount ?? 0) + rows.length - available.length,
+  }
+}
+
+// 同一服务商的同名模型重复使用时，无需逐镜标注服务商。
+export function ambiguousModelLabels(models: readonly ({ label: string; vendor?: string } | undefined)[]) {
+  const firstVendor = new Map<string, string | undefined>()
+  const ambiguous = new Set<string>()
+  for (const model of models) {
+    if (!model?.label) continue
+    if (!firstVendor.has(model.label)) {
+      firstVendor.set(model.label, model.vendor)
+    } else if (firstVendor.get(model.label) !== model.vendor) {
+      ambiguous.add(model.label)
+    }
+  }
+  return ambiguous
+}
+
+// 旧合同只有标识，显示时只取目录名称，找不到由卡片翻译「原来的模型」。
+export function spendModelLabel(key: string, vendor?: string) {
+  const name = vendor ? peekExactCatalogRowLabel(vendor, key) : peekCatalogLabelByModelOnly(undefined, key)
+  return name && name !== key ? name : undefined
+}
+
 /** P4 S3a — 计划级多镜合同投影。挂在 {@link ProductionContractView.shotList} 上，有它即渲染多镜卡。 */
 export type MultiShotContractProjection = {
-  shots: MultiShotContractShot[]
-  /** 有提醒（降级）的镜数 → 汇总行「M 镜有提醒」。 */
-  reminderShotCount: number
+  shots: readonly MultiShotContractShot[]
+  count: number
+  /** 已排除的镜头不参与报价；仍会发送的降级镜保留行内提醒。 */
+  skippedCount: number
   /** 已知单价合计（S2 knownSubtotal）。 */
   knownSubtotal: number
   /** 未知价镜数（诚实「有 N 镜估不出价」）。 */
@@ -144,21 +188,30 @@ const EMPTY_POLICY: ProductionPolicyReadiness = {
 export function buildMultiShotContractView(payload: MultiShotGatePayload): ProductionContractView {
   const shots = Array.isArray(payload.shots) ? payload.shots : []
   const currency = payload.currency?.trim() || 'CNY'
-  const knownSubtotal = shots.reduce((sum, shot) => (shot.price.known ? sum + shot.price.amount : sum), 0)
-  const unknownShotCount = shots.reduce((count, shot) => (shot.price.known ? count : count + 1), 0)
-  const reminderShotCount = shots.reduce((count, shot) => (shot.degradations.length ? count + 1 : count), 0)
+  const batch = spendBatch(shots, { skippedCount: payload.skippedCount }, selected => {
+    let knownSubtotal = 0
+    let unknownShotCount = 0
+    for (const { price } of selected) {
+      if (price.known) knownSubtotal += price.amount
+      else unknownShotCount += 1
+    }
+    return { knownSubtotal, unknownShotCount }
+  })
+  const { knownSubtotal, unknownShotCount } = batch
   const hardLimit = finiteNonNegative(payload.hardLimit)
 
   const shotList: MultiShotContractProjection = {
-    shots,
-    reminderShotCount,
+    shots: batch.selected,
+    count: batch.count,
+    skippedCount: batch.skippedCount,
     knownSubtotal,
     unknownShotCount,
     currency,
     hardLimit,
     anchorChips: Array.isArray(payload.anchorChips) ? payload.anchorChips : [],
     waitSeconds: finiteNonNegative(payload.waitSeconds),
-    frozenItems: Array.isArray(payload.frozenItems) ? payload.frozenItems : [],
+    frozenItems: Array.isArray(payload.frozenItems) && payload.frozenItems.length
+      ? payload.frozenItems : ['shots', 'models', 'references', 'price'],
     expiresAt: typeof payload.expiresAt === 'string' && payload.expiresAt.trim() ? payload.expiresAt : null,
   }
 
@@ -170,7 +223,7 @@ export function buildMultiShotContractView(payload: MultiShotGatePayload): Produ
       durationSeconds: finiteNonNegative(payload.specs?.durationSeconds),
       aspectRatio: payload.specs?.aspectRatio?.trim() || null,
       language: null,
-      shotCount: finiteNonNegative(payload.specs?.shotCount) ?? shots.length,
+      shotCount: batch.count,
     },
     claims: [],
     skills: [],
@@ -179,7 +232,7 @@ export function buildMultiShotContractView(payload: MultiShotGatePayload): Produ
     maxAttemptsPerJob: 0,
     cost: {
       // 多镜卡的费用块从 shotList 读（knownSubtotal / hardLimit），这里维持诚实：有已知镜价即视为已知。
-      known: shots.length > 0 && unknownShotCount === 0,
+      known: batch.count > 0 && unknownShotCount === 0,
       currency,
       minimum: knownSubtotal,
       maximum: knownSubtotal,

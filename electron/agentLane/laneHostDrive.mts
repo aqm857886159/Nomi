@@ -18,8 +18,6 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { LANE_APPROVAL_NOTE_TYPE, type LaneApprovalNote, type LaneTracePublish, type LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
-
-const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import { appendLaneContinuation, laneContinuationText } from './laneContinuation.mjs';
 import {
@@ -30,6 +28,7 @@ import {
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import {
   continuationTurnId,
+  fallbackToolFailure,
   interruptedToolCalls,
   omitFailedAssistantAttempt,
   renderLaneAuthoritySection,
@@ -477,9 +476,7 @@ export function createLaneHostDrive(deps: {
           toolCallId: event.message.toolCallId,
           args: toolCallArgsInTranscript(session.activeTranscript(), event.message.toolCallId),
           text: toolResultText(event.message.content),
-        }) ?? (NATIVE_TOOL_ERROR_FALLBACK.has(event.message.toolName)
-          ? { code: 'tool_execution_failed', recoveryAction: 'feedback' as const }
-          : undefined);
+        }) ?? fallbackToolFailure(event.message.toolName, liveOperation?.abortRequested);
         if (!registeredToolNames.has(event.message.toolName)) {
           // Unknown tools never enter pi's prepare/execute hooks.
           persistedMessage = {

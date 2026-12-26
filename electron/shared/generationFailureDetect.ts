@@ -555,6 +555,7 @@ export function readGenerationFailureEvidence(input: {
   const providerMessage = cleanProviderMessage(upstream)
   const outboundCode = matchNomiErrorCode(raw)
   return {
+    submissionTransport: structured?.reasonCode === 'submission_transport',
     transport: { code: structured?.code, reason: structured?.reason, category: structured?.category, neverSent: structured?.neverSent },
     raw, outboundCode, providerMessage,
     refusalParams: nomiErrorParams(raw),

@@ -37,6 +37,7 @@ fs.mkdirSync(shotsDir, { recursive: true })
 // 不塞进 shots 投影（MultiShotGateProjection 本身不带项目名）。
 const MULTISHOT_PAYLOAD = {
   planVersion: 3,
+  skippedCount: 1,
   planHash: 'sha256:multishot-e2e',
   specs: { durationSeconds: 40, aspectRatio: '9:16', shotCount: 3 },
   currency: 'CNY',
@@ -45,7 +46,7 @@ const MULTISHOT_PAYLOAD = {
   frozenItems: ['shots', 'models', 'references', 'price'],
   anchorChips: [{ label: '主角 · 阿雨', price: { known: true, amount: 2 } }],
   shots: [
-    { shotId: 'shot-1', index: 1, sceneOneLiner: '雨夜，阿雨推开便利店玻璃门', providerModelText: 'APIMart · 即梦（文生图）', durationSeconds: 5, price: { known: true, amount: 4 }, degradations: [] },
+    { shotId: 'shot-1', index: 1, sceneOneLiner: '雨夜，阿雨推开便利店玻璃门', providerModelText: 'APIMart · 即梦（文生图）', modelDisplay: { vendor: 'apimart', label: '即梦（文生图）' }, durationSeconds: 5, price: { known: true, amount: 4 }, degradations: [] },
     { shotId: 'shot-2', index: 2, sceneOneLiner: '货架前，两人隔着冷柜对视', providerModelText: 'APIMart · 某视频模型（图生视频）', durationSeconds: 6, price: { known: true, amount: 6 }, degradations: [{ code: 'model_cannot_take_character_reference', params: { modelId: 'some-video' } }] },
     { shotId: 'shot-3', index: 3, sceneOneLiner: '收银台特写，硬币落进盒子', providerModelText: 'APIMart · 未定价模型', durationSeconds: null, price: { known: false }, degradations: [] },
   ],
@@ -115,15 +116,17 @@ try {
   check(['specDuration', 'specAspect', 'specShots', 'specWait'].every((key) => cardText.includes(batch(key))), '规格条 4 格齐（总时长/画幅/镜头数/预计等待）')
   // 主角形象 chips（含定妆照先行 + 锚参考费用）。
   check(cardText.includes(batch('anchorsTitle')) && cardText.includes(batch('anchorLeadIn')) && cardText.includes('阿雨'), '主角形象 chips 行含「定妆照先行」+ 主角名')
-  // 汇总行（共 N 镜 · M 镜有提醒）。
-  check(cardText.includes(batch('shotsSummaryReminder', { total: 3, reminder: 1 })), '清单上方汇总行：共 3 镜 · 1 镜有提醒')
+  // 降级镜仍可发送，跳过数只在合计旁出现一次。
+  check(await card.locator('[data-production-shots-summary]').innerText() === batch('shotsSummary', { total: 3 }), '清单上方只写共 3 镜')
+  const skipped = batch('skipped', { count: 1 })
+  check(cardText.split(skipped).length === 2 && (await card.locator('[data-production-estimate-total]').innerText()).includes(skipped), '只在合计旁报跳过数')
 
   // 逐镜清单：三行都在，画面一句 + 模型·模式 + 单价可见。
   const rows = card.locator('[data-production-shot-row]')
   check(await rows.count() === 3, '逐镜清单渲染出 3 行')
   check(cardText.includes('雨夜，阿雨推开便利店玻璃门') && cardText.includes('即梦（文生图）'), '逐镜行显示画面一句 + 模型·模式人话')
   const priceOf = (index) => rows.nth(index).locator('[data-production-shot-price]')
-  check(await priceOf(0).innerText() === batch('shotPrice', { amount: 4 }) && await priceOf(1).innerText() === batch('shotPrice', { amount: 6 }), '已定价镜显示单价（¥4 / ¥6）')
+  check(await priceOf(0).innerText() === batch('shotPrice', { amount: '¥4' }) && await priceOf(1).innerText() === batch('shotPrice', { amount: '¥6' }), '已定价镜显示单价（¥4 / ¥6）')
   // 估不出价的那镜说「还不知道」，不伪造 ¥0。
   check(await priceOf(2).getAttribute('data-production-shot-price') === 'unknown' && await priceOf(2).innerText() === batch('shotPriceUnknown') && !cardText.includes('¥0'), '未定价镜如实说还不知道，绝不伪造 ¥0')
 
@@ -140,7 +143,7 @@ try {
   const footer = card.locator('[data-production-footer]')
   check(await expect(footer).toHaveCount(1).then(() => true, () => false), '固定 footer 存在')
   const footerText = await footer.innerText()
-  check(footerText.includes(batch('estimateTotalWithUnknown', { amount: 10, count: 1 })), '费用块：汇总一行 + 明示有 1 镜还不知道价')
+  check(footerText.includes('¥10') && footerText.includes(batch('estimateTotalWithUnknown', { amount: '¥10', count: 1 })), '费用块：汇总一行含 ¥10 + 明示有 1 镜还不知道价')
   check(footerText.includes(batch('retryPromise')), '费用块含单镜返工承诺句')
   check(await footer.locator('[data-production-hard-limit="set"]').innerText() === batch('maxSpend', { amount: 30 }), '右侧写明上限 30')
   check(footerText.includes(batch('frozenLead')) && MULTISHOT_PAYLOAD.frozenItems.every((item) => footerText.includes(batch(`frozen.${item}`))), '冻结项一行：确认后不可再改 镜头清单/模型/参考/价格')

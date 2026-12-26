@@ -90,7 +90,8 @@ function shotPriceLines(projection: MultiShotGateProjection, locale: ResultLocal
   const currency = projection.currency || ''
   return projection.shots.map((shot) => {
     const price = shot.price.known ? `${currency}${shot.price.amount}` : desktopT('spend.unknownPrice', {}, locale)
-    return `#${shot.index} ${shot.sceneOneLiner || shot.shotId} · ${shot.providerModelText} · ${price}`
+    const scene = `#${shot.index} ${shot.sceneOneLiner || shot.shotId}`
+    return [scene, shot.providerModelText, price].filter(Boolean).join(' · ')
   })
 }
 

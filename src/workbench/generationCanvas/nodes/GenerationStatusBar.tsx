@@ -19,7 +19,7 @@ export function GenerationStatusBar({ feedback, overlay = false, action }: {
     return () => animation?.cancel()
   }, [reduced, feedback.active])
   const color = feedback.phase === 'failed' ? 'bg-nomi-danger'
-    : feedback.late ? 'bg-nomi-warning' : feedback.phase === 'queued' ? 'bg-nomi-ink-30' : 'bg-nomi-accent'
+    : feedback.phase === 'queued' ? 'bg-nomi-ink-30' : 'bg-nomi-accent'
   return (
     <span data-generation-status data-phase={feedback.phase} data-reduced-motion={reduced}
       className={cn('inline-flex min-w-0 max-w-full items-center gap-2 rounded-full px-2 py-1 text-caption font-medium leading-snug',

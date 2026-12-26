@@ -97,12 +97,10 @@ function ShotThumbnail({
 }
 
 function formatSettledCreditText(
-  failed: boolean,
   settledCredits: number | undefined,
   language: string,
   t: ReturnType<typeof useTranslation>['t'],
 ): string | null {
-  if (failed && settledCredits === 0) return t('taskCenter.row.settledRefunded')
   if (typeof settledCredits === 'number') {
     return t('taskCenter.row.settledCredits', { amount: formatCreditValue(settledCredits, language) })
   }
@@ -153,8 +151,8 @@ export function TaskRow({
   const hasHistory = Boolean(historyAttempts && historyAttempts.length > 0)
   const attemptCount = isGeneration ? row.attemptCount : undefined
 
-  const settledLabel = isGeneration && row.group === 'done'
-    ? formatSettledCreditText(failed, row.settledCredits, i18n.language, t)
+  const settledLabel = isGeneration && row.outcome === 'success'
+    ? formatSettledCreditText(row.settledCredits, i18n.language, t)
     : null
   const sampleExpiryLabel = isGeneration && row.group === 'done' && row.outcome === 'success' && row.sampleExpiry
     ? row.sampleExpiry.kind === 'expired'
@@ -378,7 +376,9 @@ export function TaskRow({
         >
           {historyAttempts!.map((attempt) => {
             const attemptFailed = attempt.outcome === 'error'
-            const creditText = formatSettledCreditText(attemptFailed, attempt.settledCredits, i18n.language, t)
+            const creditText = attempt.outcome === 'success'
+              ? formatSettledCreditText(attempt.settledCredits, i18n.language, t)
+              : null
             return (
               <div
                 key={attempt.id}

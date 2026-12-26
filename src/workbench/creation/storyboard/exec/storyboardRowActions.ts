@@ -1,5 +1,6 @@
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
+import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
@@ -13,7 +14,7 @@ import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAn
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { anchorCarriesOwnMaterial, isVisualAnchor, buildAnchorSheetPrompt } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { anchorCarriesOwnMaterial, compileShotOutbound, isVisualAnchor, buildAnchorSheetPrompt } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { stableShotId, storyboardAnchorToCreateNodesArgs, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -43,7 +44,9 @@ import {
 } from './storyboardRowDrafts'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
-import { missingRequiredSlots } from '../shotRow/shotRowModel'
+import { effectiveShotValue, missingRequiredSlots } from '../shotRow/shotRowModel'
+import { peekVendorDisplayName } from '../../../../config/modelCatalogCache'
+import { ambiguousModelLabels, spendBatch, spendModelLabel } from '../../../generationCanvas/spend/productionContractView'
 import { confirmStoryboardPlanBatch, planRowTicked } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
@@ -343,16 +346,50 @@ function storyboardBatchRows(ctx: RowActionContext, rows: readonly StoryboardRow
     id: `anchor:${anchor.id}`,
     label: anchor.name.trim() || anchor.id,
     checked: true,
-    group: i18n.t('storyboardEditor.batch.groupAnchors', { count: anchors.length }),
+    groupKey: 'storyboardEditor.batch.groupAnchors',
     aside: anchor.kind,
   }))
-  const shotRows: PlanRow[] = rows.map((row) => ({
-    id: `shot:${stableShotId(row.shot)}`,
-    label: i18n.t('storyboardEditor.batch.shotLabel', { index: row.shot.index, text: row.shot.prompt.trim() || row.shot.shotKind }),
-    checked: true,
-    group: i18n.t('storyboardEditor.batch.groupShots', { count: rows.length }),
-    aside: row.shot.modelKey || i18n.t('storyboardEditor.aspectScope.modelDefault'),
-  }))
+  const displayName = ({ shot, exec, modelOption }: StoryboardRowRuntime) => {
+    const key = effectiveShotValue(shot, exec.node, 'modelKey')
+    if (!key) return i18n.t('storyboardEditor.aspectScope.modelDefault')
+    const label = modelOption?.label.trim()
+    if (label && label !== key && label !== modelOption?.modelKey) return label
+    const vendor = effectiveShotValue(shot, exec.node, 'modelVendor')
+    return spendModelLabel(String(key), typeof vendor === 'string' ? vendor : undefined)
+      ?? i18n.t('generationCommon.parameters.originalModel')
+  }
+  const vendorName = (row: StoryboardRowRuntime) => {
+    if (row.modelOption?.vendorName) return row.modelOption.vendorName
+    const vendor = effectiveShotValue(row.shot, row.exec.node, 'modelVendor')
+    return typeof vendor === 'string' ? peekVendorDisplayName(vendor) : undefined
+  }
+  const shotRefThumbs = (shot: PlanShot): string[] => {
+    const seen = new Set<string>()
+    for (const bindings of Object.values(compileShotOutbound(shot, 'shot').referenceBindings)) {
+      for (const binding of bindings) {
+        const url = binding.url?.trim()
+        if (url) seen.add(url)
+      }
+    }
+    return [...seen]
+  }
+  const names = rows.map(displayName)
+  const ambiguous = ambiguousModelLabels(rows.map((row, index) => ({
+    label: names[index],
+    vendor: row.modelOption?.vendor,
+  })))
+  const shotRows: PlanRow[] = rows.map((row, index) => {
+    const refs = shotRefThumbs(row.shot)
+    const asideVendor = ambiguous.has(names[index]) ? vendorName(row) : undefined
+    return {
+      id: `shot:${stableShotId(row.shot)}`,
+      label: i18n.t('storyboardEditor.batch.shotLabel', { index: row.shot.index, text: row.shot.prompt.trim() || row.shot.shotKind }),
+      ...(refs.length ? { detail: i18n.t('storyboardEditor.batch.refCount', { count: refs.length }), thumbnails: refs.slice(0, 3) } : {}),
+      checked: true,
+      groupKey: 'storyboardEditor.batch.groupShots',
+      aside: asideVendor ? `${names[index]} · ${asideVendor}` : names[index],
+    }
+  })
   return { planRows: [...anchorRows, ...shotRows], selection: { rows: [...rows], anchors } }
 }
 
@@ -366,13 +403,29 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     skipped = [...occupied].filter(id => targets.has(id)).length
   }
   // 出卡前按主进程此刻占着的再问一次主人：首帧或镜头任一个不能勾（在生成 / 被占 / 可找回 / 定了妆），整镜不上卡。
-  rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
-  const { planRows, selection } = storyboardBatchRows(ctx, rows, occupied)
-  if (planRows.length === 0) return { rows: [], anchors: [], skipped }
+  // 占用按节点另报，一镜可能同时占用首帧和镜头，不能从镜数里减节点数。
+  const unoccupied = rows.filter(({ exec }) =>
+    ![exec.node, exec.keyframeNode].some(node => node && occupied.has(node.id)),
+  )
+  const batch = spendBatch(unoccupied, {
+    sendable: row => !row.unavailableModel && !row.exec.missingSlots.length
+      && [row.exec.node, row.exec.keyframeNode].every(node =>
+        !node || hasSelectableCanvasScope('shot-row', [node.id], [node])),
+  }, selected => storyboardBatchRows(ctx, selected, occupied))
+  const { planRows, selection } = batch
+  if (planRows.length === 0) {
+    if (projectId && batch.skippedCount > 0) {
+      reportCanvasFeedback(i18n.t('generationCommon.batchPlan.excluded', { count: batch.skippedCount }), 'warning', {
+        projectId,
+        identity: 'storyboard-batch-unavailable',
+        reason: 'generation-skipped',
+      })
+    }
+    return { rows: [], anchors: [], skipped }
+  }
   const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
   const ok = await confirmStoryboardPlanBatch({
-    title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
-    confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
+    skippedCount: batch.skippedCount,
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,
     onPlanToggle: (row, isChecked) => {

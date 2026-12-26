@@ -561,7 +561,7 @@ export function AgentPanelV4Panel({
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
               {rows.map(row => {
-                if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+                if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} stopped={row.stopped} />
                 const { item, index } = row
                 return (
                   <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>

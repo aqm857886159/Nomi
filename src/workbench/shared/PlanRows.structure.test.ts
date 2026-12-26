@@ -19,6 +19,6 @@ describe('PlanRows is the single plan-list renderer', () => {
     expect(cards).toContain('<SlotContent ')
     expect(cards).not.toContain('data.plan.map(')
     expect(spend).toContain("import { PlanRows } from '../../shared/PlanRows'")
-    expect(spend).toContain('<PlanRows rows={pending.planRows}')
+    expect(spend).toContain('<PlanRows rows={rows}')
   })
 })

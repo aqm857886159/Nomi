@@ -147,6 +147,8 @@ export type SpendConfirmRequest = {
   confirmCredits?: string
   /** 主按钮上那个价的单位（同发送键的显示单位）；积分才带硬币。缺省 = 积分。 */
   confirmCostUnit?: SendCostUnit
+  /** 镜头在报价前被排除的数量，和用户取消勾选分开。 */
+  skippedCount?: number
   /** Optional checklist for a batch whose entries are not materialized yet. */
   planRows?: readonly PlanRow[]
   /** Receives the user's checklist edits before the batch is materialized. */
@@ -259,7 +261,16 @@ export function spendConfirmationRequirement(input: {
  */
 export async function confirmGenerationSpend(
   nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
-  opts: { title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  opts: {
+    title: string
+    message: string
+    confirmLabel?: string
+    skippedCount?: number
+    initiator: SpendInitiator
+    price: readonly PriceCandidate[]
+    planRows?: readonly PlanRow[]
+    onPlanToggle?: (row: PlanRow, checked: boolean) => void
+  },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true
   const required = spendConfirmationRequirement({
@@ -270,6 +281,7 @@ export async function confirmGenerationSpend(
   return useSpendConfirmStore.getState().requestConfirm({
     title: opts.title,
     message: opts.message,
+    ...(opts.skippedCount ? { skippedCount: opts.skippedCount } : {}),
     ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
     price: opts.price,
     ...(opts.planRows?.length ? { planRows: opts.planRows, ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}) } : {}),
@@ -286,8 +298,7 @@ export async function confirmGenerationSpend(
  * docs/plan/2026-10-16-manuscript-plan-own-run.md）。返回 false = 用户取消。
  */
 export async function confirmStoryboardPlanBatch(opts: {
-  title: string
-  confirmLabel: string
+  skippedCount: number
   cancelLabel: string
   planRows: readonly PlanRow[]
   onPlanToggle: (row: PlanRow, checked: boolean) => void
@@ -295,10 +306,10 @@ export async function confirmStoryboardPlanBatch(opts: {
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
   return useSpendConfirmStore.getState().requestConfirm({
-    title: opts.title,
+    title: i18n.t('generationCommon.spend.startGeneration'),
     message: '',
     kind: 'generation',
-    confirmLabel: opts.confirmLabel,
+    skippedCount: opts.skippedCount,
     cancelLabel: opts.cancelLabel,
     planRows: opts.planRows,
     onPlanToggle: opts.onPlanToggle,
@@ -411,11 +422,25 @@ function etaMinutes(count: number, kind: GenerationCostKind, context?: Generatio
 
 /** 件数 + 额度提示；文本耗时无可靠估计，不沿用媒体的固定时长。 */
 export function describeGenerationCost(runs: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext, price: readonly PriceCandidate[] = []): string {
+  return generationBatchCopy(price, kind, context, runs).message
+}
+
+// 无勾选清单的整批卡，一笔报价对应一次运行，出图数只影响件数，不增加 ETA 波次。
+export function generationBatchCopy(
+  price: readonly PriceCandidate[],
+  kind: GenerationCostKind,
+  context?: GenerationCostContext,
+  runs = price.length,
+) {
   const count = runs + price.reduce((extra, candidate) => extra + (candidate.outputCount ?? 1) - 1, 0)
-  if (kind === 'text') return i18n.t('generationCommon.spend.cost.text', { count })
-  const minutes = etaMinutes(runs, kind, context)
-  const unit = i18n.t(`generationCommon.spend.cost.units.${kind}`, { count })
-  return i18n.t('generationCommon.spend.cost.media', { count, unit, minutes })
+  const message = kind === 'text'
+    ? i18n.t('generationCommon.spend.cost.text', { count })
+    : i18n.t('generationCommon.spend.cost.media', {
+        count,
+        unit: i18n.t(`generationCommon.spend.cost.units.${kind}`, { count }),
+        minutes: etaMinutes(runs, kind, context),
+      })
+  return { message, confirmLabel: i18n.t('generationCommon.batchPlan.generateCount', { count }) }
 }
 
 

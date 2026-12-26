@@ -120,6 +120,10 @@ export function buildTaskCenterView(input: {
   }
   const narrateCached = (state: GenerationQueueEntry['state'], recoverable: boolean): string =>
     recoverable ? outcomeCopy.recoverable : outcomeCopy[state]
+  const livePhase = (node: GenerationCanvasNode, queued: boolean) => {
+    const feedback = generationFeedback(node, now, queued)
+    return feedback?.phase === 'generating' && !feedback.late ? outcomeCopy.running : feedback?.message
+  }
   const errorReasonMemo = new Map<string, string>()
   const errorReasonFor = (raw: string): string => {
     let reason = errorReasonMemo.get(raw)
@@ -186,7 +190,7 @@ export function buildTaskCenterView(input: {
         ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
         ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
         phaseText: node && live
-          ? generationFeedback(node, now, group === 'queued')?.message ?? narrateCached(entry.state, recoverable)
+          ? livePhase(node, group === 'queued') ?? narrateCached(entry.state, recoverable)
           : outcome === 'error' && errorText && !recoverable
             ? errorReasonFor(errorText)
             : narrateCached(outcome ?? entry.state, recoverable),
@@ -261,7 +265,7 @@ export function buildTaskCenterView(input: {
           ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
           ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
           phaseText: live
-            ? generationFeedback(node, now, false)?.message ?? outcomeCopy.running
+            ? livePhase(node, false) ?? outcomeCopy.running
             : outcome === 'error' && run.error && !recoverable
               ? errorReasonFor(run.error)
               : narrateCached(outcome === 'error' ? 'error' : 'success', recoverable),

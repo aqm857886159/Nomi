@@ -24,6 +24,7 @@ const SDK_UNKNOWN = 'Cannot convert argument to a ByteString because the charact
 const tx = (key: string, options?: Record<string, unknown>) => String(i18n.t(key, options))
 const label = {
   switchModel: () => tx('generationCommon.observability.action.switchModel.main'),
+  retry: () => tx('generationCommon.observability.action.retry.main'),
   retryAnyway: () => tx('generationCommon.observability.action.retry.alt'),
   modelAccess: () => tx('generationCommon.observability.action.modelAccess.main'),
   agentRetry: () => tx('agentPanelV4.retry'),
@@ -69,7 +70,7 @@ async function renderBar(props: React.ComponentProps<typeof V4ErrorBar>) {
 }
 
 describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）', (locale) => {
-  it('#22/#23 标题中性；#24 说明 = T3 全文；#25 主「换个模型」打开输入框旁模型选择器；#26 次「仍要重试」走 onAction；按钮共 5 颗', async () => {
+  it('#22/#23 标题中性；#24 说明 = T3 全文；#25 主「重试」走 onAction；#26 次「换个模型」打开输入框旁模型选择器；按钮共 5 颗', async () => {
     await i18n.changeLanguage(locale)
     const onAction = vi.fn()
     const { bar, buttons, names } = await renderBar({ reason: raws.guard, raw: raws.guard, onAction })
@@ -82,14 +83,15 @@ describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 守卫拦下（%s）
     expect(hint).toBe(T3())
     for (const banned of ['处理好之后可以换个模型，或直接重试', '扣费', '收费', 'charge', label.details()]) expect(hint).not.toContain(banned)
 
-    expect(names).toEqual([label.switchModel(), label.retryAnyway(), label.copy(), label.feedback(), label.details()])
+    expect(names).toEqual([label.retry(), label.switchModel(), label.copy(), label.feedback(), label.details()])
     expect(buttons[0].className).toMatch(/\bbg-nomi-danger\b/)
-    for (const stale of [label.agentRetry(), label.openSettings()]) expect(names).not.toContain(stale)
+    expect(names).not.toContain(label.openSettings())
+    expect(names).not.toContain(label.retryAnyway())
 
-    await act(async () => buttons[0].click())
+    await act(async () => buttons[1].click())
     expect(modelTriggerClicks, '换个模型 = 打开输入框旁的模型选择器').toBe(1)
     expect(onAction, '换个模型不重来').not.toHaveBeenCalled()
-    await act(async () => buttons[1].click())
+    await act(async () => buttons[0].click())
     expect(onAction).toHaveBeenCalledTimes(1)
   })
 })
@@ -178,7 +180,7 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     const listener = (event: Event) => opened.push((event as CustomEvent).detail)
     window.addEventListener('nomi-open-settings', listener)
     try {
-      await act(async () => host.querySelector<HTMLButtonElement>('[data-v4-failure-primary="switch-model"]')!.click())
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-v4-failure-secondary="switch-model"]')!.click())
       expect(opened).toEqual([{ tab: 'models' }])
     } finally {
       window.removeEventListener('nomi-open-settings', listener)

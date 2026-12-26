@@ -1,0 +1,32 @@
+{
+  "id": "USER-20261226-four-state-copy",
+  "since": "2026-12-26",
+  "source": "用户反馈 #80",
+  "category": "interaction-semantics",
+  "problem": "停止后已交接图片显示失败，完成后聊天不更新。断线和慢等待也会误报。",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "原先只有成功工具返回操作号。等待中断后残留的失败回执不再读取画布后续结局。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-26-four-state-copy.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts"
+  },
+  "evidence": [
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
+    "electron/vendor/vendorHttp.test.ts"
+  ],
+  "completionCommits": [
+    "1d354b79bcba509ce042e3cd0bd77783cd0c70a6",
+    "44572053057df53c0e3f221630a84c631af8d8ca",
+    "1348e851dc105c346043322e6fd5830a0b2ff093"
+  ]
+}

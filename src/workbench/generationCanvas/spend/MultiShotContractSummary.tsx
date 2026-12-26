@@ -2,21 +2,17 @@ import { IconAlertTriangle } from '@tabler/icons-react'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
 import { cn } from '../../../utils/cn'
-import type { ShotDegradation, ShotPrice } from '../../../../electron/productionRun/shotPricing'
-import type { MultiShotContractProjection, ProductionContractView } from './productionContractView'
+import type { ShotDegradation } from '../../../../electron/productionRun/shotPricing'
+import { ContractShotPrice } from './PriceTotalsEstimate'
+import { ambiguousModelLabels, type MultiShotContractProjection, type ProductionContractView } from './productionContractView'
 
 // P4 S3a — 多镜确认卡的「可滚动内容区」：规格条 4 格 + 主角形象 chips + 汇总行 + 逐镜清单（随弹窗中间区滚动）。
 // 固定 footer（费用块 / 冻结项 / 按钮）不在这里——由 SpendConfirmDialog 的 contract 分支渲染，
 // 好让它不随清单滚动（NodeErrorReport 2026-07-31 同款「动作固定、内容滚动」教训）。
 // 逐镜行**只读**：改内容走「返回修改」（一功能一个家，卡内不加编辑控件）。
 // 术语零内部词（「锚/封存/物化/合同」不上卡）；降级从 S2 结构化 code 经 t() 翻人话。
-
-function formatShotPrice(price: ShotPrice, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  return price.known
-    ? t('generationCommon.production.batch.shotPrice', { amount: price.amount })
-    : t('generationCommon.production.batch.shotPriceUnknown')
-}
 
 function degradationText(
   degradations: ShotDegradation[],
@@ -52,7 +48,7 @@ function SpecStrip({ view, list }: { view: ProductionContractView; list: MultiSh
     {
       key: 'shots',
       label: t('generationCommon.production.batch.specShots'),
-      value: String(view.specs.shotCount ?? list.shots.length),
+      value: String(list.count),
     },
     {
       key: 'wait',
@@ -82,6 +78,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
   const { t } = useTranslation()
   const list = view.shotList
   if (!list) return <></>
+  const ambiguous = ambiguousModelLabels(list.shots.map(shot => shot.modelDisplay))
 
   return (
     <div className={cn('grid gap-4')} data-production-multishot-summary>
@@ -109,21 +106,16 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                 )}
               >
                 <span className={cn('truncate')}>{chip.label}</span>
-                <span className={cn('text-micro text-nomi-ink-60 tabular-nums')}>{formatShotPrice(chip.price, t)}</span>
+                <span className={cn('text-micro text-nomi-ink-60 tabular-nums')}><ContractShotPrice price={chip.price} currency={list.currency} /></span>
               </span>
             ))}
           </div>
         </div>
       ) : null}
 
-      {/* 汇总行（共 N 镜 · M 镜有提醒）——清单上方。 */}
+      {/* 清单上方只报镜数，跳过数只在合计旁显示。 */}
       <span className={cn('text-caption font-semibold text-nomi-ink')} data-production-shots-summary>
-        {list.reminderShotCount > 0
-          ? t('generationCommon.production.batch.shotsSummaryReminder', {
-              total: list.shots.length,
-              reminder: list.reminderShotCount,
-            })
-          : t('generationCommon.production.batch.shotsSummary', { total: list.shots.length })}
+        {t('generationCommon.production.batch.shotsSummary', { total: list.count })}
       </span>
 
       {/* 逐镜清单：随弹窗中间区滚动。只读行（镜号/画面一句/模型·模式/时长/单价）。 */}
@@ -132,6 +124,10 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
         className={cn('rounded-nomi-sm border border-nomi-line-soft divide-y divide-nomi-line-soft')}
       >
         {list.shots.map((shot) => {
+          const model = shot.modelDisplay
+          const vendor = model && ambiguous.has(model.label)
+            ? peekVendorDisplayName(model.vendor)
+            : undefined
           const degraded = shot.degradations.length > 0
           return (
             <div
@@ -149,7 +145,10 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
               </span>
               <div className={cn('min-w-0 grid gap-0.5')}>
                 <span className={cn('text-body-sm text-nomi-ink-80 leading-snug')}>{shot.sceneOneLiner}</span>
-                <span className={cn('text-micro text-nomi-ink-60 truncate')}>{shot.providerModelText}</span>
+                <span className={cn('text-micro text-nomi-ink-60 truncate')}>
+                  {model?.label || t('generationCommon.parameters.originalModel')}
+                  {vendor ? <span className="ml-1.5 text-nomi-ink-40">{vendor}</span> : null}
+                </span>
                 {degraded ? (
                   <span
                     data-production-shot-degrade-badge
@@ -173,7 +172,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                     shot.price.known ? 'text-nomi-ink' : 'text-nomi-warning',
                   )}
                 >
-                  {formatShotPrice(shot.price, t)}
+                  <ContractShotPrice price={shot.price} currency={list.currency} />
                 </span>
               </div>
             </div>

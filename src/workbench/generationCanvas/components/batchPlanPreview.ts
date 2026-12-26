@@ -10,7 +10,7 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
+import { confirmGenerationSpend, generationBatchCopy, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots, type CanvasConsentShot } from '../../api/taskApi'
 import { selectedModelKey, selectedVendor } from '../runner/catalogTaskResolve'
 import { createRunId } from '../store/canvasIds'
@@ -169,12 +169,12 @@ export async function confirmAndRunPlan(
     : await confirmGenerationSpend(ids.map((id) => nodesById.get(id)), {
       initiator: options.initiator,
       title: i18n.t('generationCommon.batchPlan.startTitle'),
-      message: describeGenerationCost(ids.length, deferred ? draftCostKind : spendCostKindForNodes(ids), await withGenerationEtaStats({
+      ...generationBatchCopy(price, deferred ? draftCostKind : spendCostKindForNodes(ids), await withGenerationEtaStats({
         ...generationCostContextForNodes(draftNodes, project.binding.projectId),
         concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
         waveSizes: executionPlan.waves.map((wave) => wave.length),
-      }), price),
-      confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
+      })),
+      skippedCount: skippedBeforeStart + executionPlan.blocked.length,
       // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
       price,
       ...(itemized ? {

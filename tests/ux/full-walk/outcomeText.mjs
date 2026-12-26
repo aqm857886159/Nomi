@@ -91,6 +91,8 @@ export const NOT_MONEY = Object.freeze({
  * 走查监视器按同一批键从词典取值豁免。
  */
 export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
+  'generationCommon.production.status.submissionUnknown',
+  'generationCommon.phaseDeadline.stalledMaybeCharged',
   'generationCommon.observability.error.submissionUnknown.reason',
   'generationCommon.observability.error.nodeInFlight.reason',
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',

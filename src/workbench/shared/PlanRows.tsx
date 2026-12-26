@@ -11,7 +11,9 @@ export type PlanRow = Readonly<{
   /** 锁住：不能勾也不能去掉（比如这一项正在生成，再派一次就是重复扣费）。 */
   disabled?: boolean
   group?: string
+  groupKey?: 'storyboardEditor.batch.groupAnchors' | 'storyboardEditor.batch.groupShots'
   aside?: string
+  thumbnails?: readonly string[]
 }>
 
 /** The single checklist row used by paid plan cards and storyboard batch confirmation. */
@@ -30,7 +32,12 @@ export function PlanRows({
     renderLabel ? renderLabel(row) : (
       <>
         {row.label}
-        {row.detail ? <span className="block text-micro text-nomi-ink-60">{row.detail}</span> : null}
+        {row.thumbnails?.length || row.detail ? (
+          <span className="mt-0.5 flex items-center gap-1 text-micro text-nomi-ink-60" data-v4-block="plan-refs">
+            {row.thumbnails?.map((url, idx) => <img key={idx} src={url} alt="" className="size-4 shrink-0 rounded-nomi-sm border border-nomi-line-soft object-cover" />)}
+            {row.detail ? <span>{row.detail}</span> : null}
+          </span>
+        ) : null}
       </>
     )
   return (

@@ -35,6 +35,7 @@ function deriveFeedback(node: GenerationCanvasNode, now: number, queued: boolean
     ? progress.phase : node.status === 'queued' ? 'queued' : 'generating'
   const startedAt = node.runs?.[0]?.startedAt ?? progress?.updatedAt
   const elapsedMs = startedAt === undefined ? undefined : Math.max(0, now - startedAt)
+  const late = active && stage !== 'queued' && (stage === 'still-generating' || Boolean(progress?.late))
   const phase = failed ? 'failed' : GENERATION_PHASE[stage]
   const percent = active && phase === 'generating' && typeof progress?.percent === 'number'
     && Number.isFinite(progress.percent) && progress.percent >= 0 && progress.percent <= 100
@@ -47,8 +48,8 @@ function deriveFeedback(node: GenerationCanvasNode, now: number, queued: boolean
     : i18n.t('generationCommon.observability.progress.preview')
   return {
     phase, active, percent, previewLabel,
-    late: active && (stage === 'still-generating' || Boolean(progress?.late)),
+    late,
     message: failed ? classifyGenerationError(node.error || '').reason
-      : narrateProgress(stage, { ...context, elapsedMs, ...(queueAhead === undefined || queueAhead === 0 ? {} : { queueAhead }) }),
+      : narrateProgress(late ? 'still-generating' : stage, { ...context, elapsedMs, ...(queueAhead === undefined || queueAhead === 0 ? {} : { queueAhead }) }),
   }
 }

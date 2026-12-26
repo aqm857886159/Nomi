@@ -9,6 +9,7 @@ import {
   BUILTIN_USD_TO_CNY_DATE,
   BUILTIN_USD_TO_CNY_RATE,
   builtinExchangeRatePair,
+  formatContractAmount,
   formatCreditValue,
   formatPriceAsOf,
   formatSendCostVendorName,
@@ -256,6 +257,18 @@ describe('约价怎么印（唯一一处格式化：积分与货币一样带 ≈
     expect(publicEstimateUsd({ ...amount, usd: 0.00000651 }, locale)).toBe('$0.0000065')
     expect(publicEstimateCny({ ...amount, usd: 0.2 }, locale)).toBe('¥1.34')
     expect(publicEstimateCny({ ...amount, usd: 0.0001 }, locale)).toBe('¥0.00067')
+  })
+
+  it.each(['zh-CN', 'en'])('%s：合同金额小额不印成 0，整数不带 .00，两位小数照常印', (locale) => {
+    expect(formatContractAmount(locale, 'USD', 0.003)).toBe('$0.003')
+    expect(formatContractAmount(locale, 'USD', 0.003)).not.toBe('$0.00')
+    expect(formatContractAmount(locale, 'CNY', 0.003)).toBe('¥0.003')
+    expect(formatContractAmount(locale, 'CNY', 0.003)).not.toBe('¥0.00')
+    expect(formatContractAmount(locale, 'USD', 0.0005)).toBe('$0.0005')
+    expect(formatContractAmount(locale, 'USD', 8)).toBe('$8')
+    expect(formatContractAmount(locale, 'CNY', 10)).toBe('¥10')
+    expect(formatContractAmount(locale, 'USD', 7.5)).toBe('$7.50')
+    expect(formatContractAmount(locale, 'CNY', 7.5)).toBe('¥7.50')
   })
 
   it('积分数：两位小数，一分以下按两位有效数字，不印成 0；估价一律带 ≈', () => {

@@ -68,6 +68,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_operation_not_found: 'agentToolFailure.generation_operation_not_found',
   production_run_not_found: 'agentToolFailure.production_run_not_found',
   generation_execution_failed: 'agentToolFailure.generation_execution_failed',
+  generation_cancelled: 'agentToolFailure.generation_cancelled',
   generation_not_started: 'agentToolFailure.generation_not_started',
   generation_provider_unavailable: 'agentToolFailure.generation_provider_unavailable',
   generation_input_invalid: 'agentToolFailure.generation_input_invalid',

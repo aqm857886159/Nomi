@@ -1,0 +1,211 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-four-state-copy",
+  "problem_type": "生成回执缺少提交证据",
+  "symptom": "停止后已交接图片显示失败，完成后聊天不更新。断线和慢等待也会误报。",
+  "direct_cause": "laneViewModel 只关联成功工具，供应商网络异常未保留是否写出，慢等待向下取整到零分钟。交接号带 canvas- 前缀，回执直接与节点记录号比较，测试两端却用了同一个裸号。查询和取消也漏标了非提交请求。",
+  "class_root": "把等待者的结束当成任务结局，没有沿用提交与运行记录。",
+  "affected_population": [
+    "从聊天生成后停止、重开项目或遇到断线的创作者"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/capabilityCore/generationRecoveryProjection.ts",
+    "electron/desktopStrings.ts",
+    "electron/shared/generationFailureDetect.ts",
+    "electron/shared/observability/errorTaxonomy.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
+    "electron/shared/vendorFailure.ts",
+    "electron/vendor/vendorHttp.ts",
+    "src/i18n/locales/agentPanelV4.ts",
+    "src/i18n/locales/agentToolFailure.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/i18n/resources.ts",
+    "src/workbench/ai/lane/laneViewModel.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
+    "src/workbench/ai/pointer/generationReceiptFacts.ts",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+    "src/workbench/ai/v4/agentPanelV4Types.ts",
+    "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+    "src/workbench/generationCanvas/nodes/NodeGeneratingOverlay.tsx",
+    "src/workbench/observability/generationFeedback.ts",
+    "src/workbench/observability/narrate.ts",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
+    "src/workbench/taskCenter/taskCenterEntries.ts",
+    "scripts/check-i18n-no-cost-claims.mjs",
+    "tests/ux/full-walk/outcomeText.mjs",
+    "electron/capabilityCore/apimartGenerationProvider.ts",
+    "electron/capabilityCore/canvasShotSettledBell.ts",
+    "electron/productionRun/canvasShotRunIndex.ts",
+    "electron/shared/canvas/canvasRunIdentity.ts",
+    "src/workbench/ai/lane/laneToolFailureText.ts"
+  ],
+  "entry_points": [
+    "generate 工具结算与回放",
+    "供应商请求错误跨 IPC 展示"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "操作号、交接账本与画布运行记录均由仓内协议定义。",
+  "invariants": [
+    "42 秒停止仍能看见已提交图片在出，200 秒同一运行成功自动显示出好了，重开一致。未发出时不冒充成功，未知时不提示直接重试。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+    "tests": [
+      "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts",
+      "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "laneViewModel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "receiptShots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "VendorRequestError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "persistedMessage"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "工具和网络分别产生操作身份与发送证据，回执与错误分类分别消费它们。"
+  },
+  "generality_proof": "所有聊天回放和实时回执按同一操作和交接记录读取画布结果，提交断线经同一分类器。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "receiptShots",
+      "responsibility": "按持久化交接记录绑定回执与实际运行。"
+    },
+    {
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "decideProblem",
+      "responsibility": "按出站证据区分未发送和未知。"
+    },
+    {
+      "path": "electron/shared/canvas/canvasRunIdentity.ts",
+      "symbol": "canvasRunRecordIdOf",
+      "responsibility": "交接、收尾通知和聊天回执按同一规则还原画布运行记录号。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "entry_point": "laneViewModel",
+      "disposition": "enforced",
+      "evidence": "回执按操作身份订阅画布，断线按结构化证据分类。"
+    },
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "entry_point": "receiptShots",
+      "disposition": "enforced",
+      "evidence": "回执按操作身份订阅画布，断线按结构化证据分类。"
+    },
+    {
+      "path": "electron/vendor/vendorHttp.ts",
+      "entry_point": "VendorRequestError",
+      "disposition": "enforced",
+      "evidence": "回执按操作身份订阅画布，断线按结构化证据分类。"
+    },
+    {
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "entry_point": "decideProblem",
+      "disposition": "enforced",
+      "evidence": "回执按操作身份订阅画布，断线按结构化证据分类。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次停止生成与重新打开对话都经过相同投影。",
+    "same_class_scan": [
+      "检索 generation_cancelled、receiptShots、neverSent，核对实时和回放入口。",
+      "原 laneViewModel.test.ts 只测成功工具恢复，失败一律不挂操作。新增停止后重开、旧图不串用、明确查询断线不报扣费三个判据。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+    "invariant": "停止等待不能覆盖已交接运行的结果。",
+    "failure_mode": "缺失运行证据时不把其他运行的成功投影为本次成功。",
+    "exception_policy": "none",
+    "strategy": "实时与重开都从同一操作、交接和画布运行投影，避免另存一份静态停止文案。",
+    "artifacts": [
+      "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "src/workbench/ai/lane/laneViewModel.ts",
+      "electron/shared/observability/errorTaxonomy.ts",
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/shared/canvas/canvasRunIdentity.ts",
+      "electron/productionRun/canvasShotRunIndex.ts",
+      "electron/capabilityCore/canvasShotSettledBell.ts",
+      "electron/capabilityCore/apimartGenerationProvider.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/generationRecoveryProjection.test.ts",
+    "electron/vendor/vendorHttp.test.ts",
+    "src/workbench/ai/lane/laneViewModel.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
+    "src/workbench/ai/v4/agentPanelV4ErrorBar.failureTable.test.tsx",
+    "src/workbench/creation/storyboard/failureActionsOneTable.test.tsx",
+    "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.test.ts",
+    "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts",
+    "src/workbench/observability/processFeedback.test.ts",
+    "src/workbench/taskCenter/TaskCenterRow.layout.test.tsx",
+    "src/workbench/taskCenter/taskCenterEntries.test.ts",
+    "src/workbench/taskCenter/taskCenterFailureLead.test.tsx",
+    "scripts/check-i18n-no-cost-claims.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
+    "src/workbench/ai/lane/laneViewModel.test.ts",
+    "electron/vendor/vendorHttp.test.ts",
+    "src/workbench/observability/processFeedback.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/ai/lane/laneViewModel.ts"
+    ],
+    "rationale": "删除停止生成丢弃操作身份的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "使用现有画布订阅和交接记录，无依赖变更。",
+    "exit_criteria": []
+  },
+  "migration": "旧记录复用已存的操作号和运行号。缺少证据时不推断已发出或未发出。",
+  "residual_risks": [
+    "未运行真机付费生成、关闭重开与自动化测试。",
+    "复查时按同一操作号逐项比对停止、完成和重开的回执，有一项不一致即重开。"
+  ],
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "原先只有成功工具返回操作号。等待中断后残留的失败回执不再读取画布后续结局。"
+  }
+}
