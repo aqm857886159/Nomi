@@ -166,17 +166,20 @@ export function mergedTypecheckCheckVerdict({
   baseSha,
   headSha,
   root,
+  treeOid: precomputedTreeOid = null,
   runTypecheck = defaultRunTypecheck,
   removeLink = removeSymlinkSafely,
 }) {
-  let treeOid
-  try {
-    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
-  } catch (error) {
-    return {
-      ok: false,
-      state: 'conflict',
-      line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${firstLine(error?.message ?? error)}`,
+  let treeOid = precomputedTreeOid
+  if (!treeOid) {
+    try {
+      treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+    } catch (error) {
+      return {
+        ok: false,
+        state: 'conflict',
+        line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${firstLine(error?.message ?? error)}`,
+      }
     }
   }
 

@@ -10,7 +10,7 @@ import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor }
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
 
 const { flowMock, viewportMockState } = vi.hoisted(() => ({
-  viewportMockState: { useRealHelpers: false, composerMounted: true },
+  viewportMockState: { useRealHelpers: false, composerMounted: true, multiSelectionActive: false },
   flowMock: {
     getNodesBounds: () => ({ x: 80, y: 80, width: 3800, height: 2600 }),
     getNodes: () => [],
@@ -24,7 +24,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   return {
     ...actual,
     useReactFlow: () => flowMock,
-    useReactFlowStoreApi: () => ({ nodesStore: { getState: () => ({ nodeLookup: new Map([['idle', {}]]) }) } }),
+    useReactFlowStoreApi: () => ({ optionsStore: { getState: () => viewportMockState }, nodesStore: { getState: () => ({ nodeLookup: new Map([['idle', {}]]) }) } }),
   }
 })
 
@@ -51,6 +51,7 @@ const mount = useSelectionComposerPan
 afterEach(() => {
   viewportMockState.useRealHelpers = false
   viewportMockState.composerMounted = true
+  viewportMockState.multiSelectionActive = false
   vi.mocked(fitEditingBounds).mockClear()
   flowMock.setViewport.mockClear()
   vi.restoreAllMocks()
@@ -131,6 +132,22 @@ it('pans an existing, previously unselected overflowing card once at its current
     useGenerationCanvasStore.setState({ selectedNodeIds: [source.id], nodes: [{ ...source, title: 'edit' }] })
     tick()
     expect(animate).toHaveBeenCalledTimes(1)
+    expect(callbacks.size).toBe(0)
+  } finally { dispose() }
+})
+
+// 真窗口里的坏法（2026-12-27）：按着 Shift 点第一张，编辑框挂上后画布右滑 157px，第二下落空，两张都没选上。
+it.each([['按着 Shift 点第一张：编辑框晚到，画布也不挪', true, 0], ['普通单选：编辑框一到就挪出来', false, 1]] as const)('%s', (_, shift, moves) => {
+  const { callbacks, tick, animate, source, dispose } = setupSelection()
+  try {
+    viewportMockState.composerMounted = false
+    viewportMockState.multiSelectionActive = shift
+    useGenerationCanvasStore.setState({ selectedNodeIds: [source.id] })
+    tick()
+    tick()
+    viewportMockState.composerMounted = true
+    tick()
+    expect(animate).toHaveBeenCalledTimes(moves)
     expect(callbacks.size).toBe(0)
   } finally { dispose() }
 })
