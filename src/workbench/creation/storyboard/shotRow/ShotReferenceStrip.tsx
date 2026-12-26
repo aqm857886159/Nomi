@@ -14,7 +14,7 @@ import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../.
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
 import { modeTakingReferences, placeReference, type ReferenceOwner, type RefusedReference } from './shotReferencePlacement'
-import type { ReferenceNotice } from './useShotReferences'
+import type { ReferenceNotice } from './shotReferenceEdits'
 import type { PlannedFirstFrame } from '../exec/storyboardRowStatus'
 import { IconPhoto } from '../../../../vendor/tablerIcons'
 import { useStoryboardRowNarrow } from './storyboardRowDensity'
