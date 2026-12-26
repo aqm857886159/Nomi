@@ -1,11 +1,11 @@
 // 设计实验室 · 短末行（孤字）检查：每一格在中文 / 英文 × 默认宽 / 最窄窗口四种取景下，
 // 每段能换行的字生效的都是根上那条换行规则，且最后一行不许只剩 1–2 个真字（两把量具与判据见 scripts/lib/orphanLineProbe.mjs）。
 //
-// 「基线待拍板」的屏也照量：孤字与像素基线无关，没拍板的图更不该带着丑换行。
-// 没有「没量到就跳过」：哪一格等不到就绪都是红（2026-12-23 起；以前待拍板屏的超时悄悄算跳过，6 格一直没量，没人知道）。
+// 登记的每一屏都量，拍没拍板都一样：没拍板的图更不该带着丑换行。
+// 没有「没量到就跳过」：哪一格等不到就绪都是红（2026-12-23 起；以前有的屏超时悄悄算跳过，6 格一直没量，没人知道）。
 // 修法归换行的唯一主人（tailwind.config.ts workbenchBasePlugin 里 body 的 text-wrap），不在这里放行、也不逐处手调。
 // 实验室没有白名单：应用里没有官网表格窄栏那种换行规则救不了的结构，排不好就改文案或容器（「全部放行」这条路不存在）。
-// 为什么与视觉基线分开跑：本机「与 merge-base 比」那一道只认像素错误，混进非像素断言会让它整道失效（localRelative.mjs）。
+// 为什么与画面对照分开跑：那一道只认像素错误，混进非像素断言会让它整道失效（localRelative.mjs）。
 import fs from 'node:fs'
 import { expect, test as base } from '@playwright/test'
 import { isListedOnly, probeOrphanLines, probeWrapOverrides, UNBALANCED_TEXT_SELECTOR } from '../../../scripts/lib/orphanLineProbe.mjs'
@@ -33,7 +33,7 @@ const test = base.extend({
   },
 })
 
-// 与视觉基线同一套 GPU 后端：导演台等 WebGL 格用软件着色会卡住页面、等不到就绪（design-lab.visual.spec.mjs 同款）。
+// 与画面对照同一套 GPU 后端：导演台等 WebGL 格用软件着色会卡住页面、等不到就绪（design-lab.visual.spec.mjs 同款）。
 // 线上 Linux 机器没有显卡，软件画 3D 要显式打开。
 test.use({ launchOptions: { args: [process.platform === 'darwin' ? '--use-angle=metal' : '--enable-unsafe-swiftshader'] } })
 const minimum = JSON.parse(fs.readFileSync(new URL('../../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
