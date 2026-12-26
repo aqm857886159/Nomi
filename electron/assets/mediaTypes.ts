@@ -15,6 +15,8 @@ export type MediaTypeEntry = {
   ext: string
   contentType: string
   kind: MediaKind
+  /** 这个 contentType 不够格反推扩展名（系统会拿它报别的格式）。 */
+  noReverseLookup?: true
 }
 
 /** Maximum prefix inspected for text masquerading as media. */
@@ -73,7 +75,8 @@ export const MEDIA_TYPES: readonly MediaTypeEntry[] = [
   // document
   { ext: '.pdf', contentType: 'application/pdf', kind: 'document' },
   { ext: '.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', kind: 'document' },
-  { ext: '.xls', contentType: 'application/vnd.ms-excel', kind: 'document' },
+  // Windows 装了 Excel 时把 .csv 也报成这个类型：拿它反推扩展名会把 .csv 改名成 .xls。
+  { ext: '.xls', contentType: 'application/vnd.ms-excel', kind: 'document', noReverseLookup: true },
   { ext: '.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', kind: 'document' },
 ]
 
@@ -82,7 +85,7 @@ const BY_EXT = new Map<string, MediaTypeEntry>(MEDIA_TYPES.map((e) => [e.ext, e]
 // 反查:同一 contentType 可能多扩展名(jpg/jpeg),取表中第一条作规范扩展名。
 const BY_CONTENT_TYPE = new Map<string, MediaTypeEntry>()
 for (const entry of MEDIA_TYPES) {
-  if (!BY_CONTENT_TYPE.has(entry.contentType)) BY_CONTENT_TYPE.set(entry.contentType, entry)
+  if (!entry.noReverseLookup && !BY_CONTENT_TYPE.has(entry.contentType)) BY_CONTENT_TYPE.set(entry.contentType, entry)
 }
 
 /** 规范化为带前导点的小写扩展名。接受 ".MP3" / "mp3" / "song.MP3" / "/a/b.flac" 等。 */

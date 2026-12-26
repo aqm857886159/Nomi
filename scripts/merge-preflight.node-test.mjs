@@ -1122,3 +1122,16 @@ test('合并前扫描检查合并后自写源码容量：台账 + 协调确认�
   assert.equal(r5.code, 0, r5.out)
   assert.match(r5.out, /^结论：✅/m)
 })
+
+test('改了依赖扫描路径：当前 head 上没有明确成功的扫描就结论红，有就绿', (t) => {
+  const repo = fixedCommitsPr(t, { base: { 'dependency-exceptions.json': '{}\n' }, head: { 'dependency-exceptions.json': '{ }\n' } })
+  const scan = (conclusion) => ({ ...QUALITY_GATE_RUN, name: 'Known vulnerabilities', workflowName: 'Dependency Security', conclusion })
+  const run = (extra) => runPreflight(repo, { body: FULL_CARD, checks: [QUALITY_GATE_RUN, prBodyRun(), ...extra] })
+  for (const extra of [[], [scan('SKIPPED')]]) {
+    const red = run(extra)
+    assert.equal(red.code, 1, red.out)
+    assert.match(red.out, /✖ 依赖漏洞扫描/)
+  }
+  const green = run([scan('SUCCESS')])
+  assert.equal(green.code, 0, green.out)
+})

@@ -189,3 +189,13 @@ it('takes an .xls spreadsheet through the composer entry the file picker offers 
   expect(fs.readFileSync(stored.data.absolutePath).equals(bytes)).toBe(true)
   await expect(extractTextFromBytes(bytes, stored.data.contentType, 'shots.xls')).resolves.toContain('开场')
 })
+
+// Windows 装了 Excel 时，浏览器把 .csv 也报成 application/vnd.ms-excel。
+it('keeps a .csv a .csv when the browser reports it with the Excel content type', async () => {
+  settings.root = temp()
+  const project = createProject({ rootPath: temp(), name: 'origin', payload: {} })
+  const bytes = Buffer.from('镜头,时长\n开场,3\n')
+  const stored = await importLocalFile({ projectId: project.id, fileName: 'shots.csv', contentType: 'application/vnd.ms-excel', surface: 'agent-composer', bytes }) as { data: { contentType: string; absolutePath: string } }
+  expect(path.extname(stored.data.absolutePath)).toBe('.csv')
+  await expect(extractTextFromBytes(bytes, stored.data.contentType, 'shots.csv')).resolves.toBe('镜头,时长\n开场,3\n')
+})
