@@ -20,7 +20,8 @@
   "fullWalkJourneys": [
     "J04-agent-multishot-spend"
   ],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 2417,
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-26-quote-is-the-request.root-cause.json",
   "classCheck": {
