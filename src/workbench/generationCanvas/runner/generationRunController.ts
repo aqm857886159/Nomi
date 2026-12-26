@@ -7,6 +7,7 @@ import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult }
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -657,6 +658,7 @@ export function generationNodeInputsReady(
   if (executionKind === 'text') return true
   if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
   if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
+  if (!hasUsableModelForGenerationNode(node, context)) return false
 
   const meta = node.meta || {}
   const archetype = resolveTaskArchetype(meta)

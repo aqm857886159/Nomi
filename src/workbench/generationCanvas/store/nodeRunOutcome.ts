@@ -100,9 +100,18 @@ export function projectNodeDisplay(node: Pick<GenerationCanvasNode, 'status' | '
   if (latest.status === 'success') return { status: 'success', error: undefined, progress: undefined }
   // 出高清没成不是这一镜失败：样片还在，节点照成功画；原因只挂在记录上，由节点下方那一行说（failedSampleFinalOf）。
   if (latest.status === 'error' && node.result && failedSampleFinalOf(runs)) return { status: 'success', error: undefined, progress: undefined }
+  // 已有成品时重新生成失败：保留原图与 success（顶部进度不回退、不盖粉红遮罩），错误由卡下方可关闭提示条呈现。
+  if (latest.status === 'error' && node.result?.url) return { status: 'success', error: latest.error || describeOpaqueFailure(null), progress: undefined }
   if (latest.status === 'error') return { status: 'error', error: latest.error || describeOpaqueFailure(null), progress: undefined }
   if (latest.status === 'recoverable') return { status: 'recoverable', error: latest.error || undefined, progress: undefined }
   return { status: 'idle', error: undefined, progress: undefined }
+}
+
+/** 已有成品（`result.url`）时保留在节点上的最近一次重生成失败，供卡下方可关闭提示条展示；运行中或可找回时不展示。 */
+export function nodePreservedResultFailure(node: Pick<GenerationCanvasNode, 'status' | 'error' | 'result'>): string | null {
+  if (!node.result?.url || !node.error) return null
+  if (node.status === 'queued' || node.status === 'running' || node.status === 'recoverable') return null
+  return node.error
 }
 
 /** Percent, narration and observation clocks are transient; task identity and takeover survive restart. */
@@ -264,10 +273,11 @@ function statusPatch(node: GenerationCanvasNode, outcome: StatusOutcome): NodeRu
         ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       }))
     : node.runs
-  if (!runId) return { ...body, status, error: target && status === 'running' ? undefined : nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
+  const preserveGoodResult = status === 'error' && Boolean(node.result?.url)
+  if (!runId) return { ...body, status: preserveGoodResult ? 'success' : status, error: target && status === 'running' ? undefined : nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
   if (target) return { ...body, ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
   // 记录里没有这个号：只有点下去还没准入、正占着显示的那一下能动显示。
-  return optimisticAttempt(node, runs) === runId ? { status, error: nextError, progress: undefined } : {}
+  return optimisticAttempt(node, runs) === runId ? { status: preserveGoodResult ? 'success' : status, error: nextError, progress: undefined } : {}
 }
 
 /**

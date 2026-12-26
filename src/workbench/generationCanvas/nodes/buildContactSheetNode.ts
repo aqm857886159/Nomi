@@ -11,8 +11,37 @@ import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { CONTACT_SHEET_DEFAULTS, computeContactSheetLayout, containRect } from './contactSheetLayout'
 import { computeMediaMetaPatch } from './nodeSizing'
+import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import i18n from '../../../i18n'
+
+function hasQuickActionMeta(node: Pick<GenerationCanvasNode, 'meta'>): boolean {
+  const raw = (node.meta as Record<string, unknown> | undefined)?.quickAction
+  if (!raw || typeof raw !== 'object') return false
+  const value = raw as { id?: unknown; sourceNodeId?: unknown }
+  return typeof value.id === 'string' && typeof value.sourceNodeId === 'string'
+}
+
+/**
+ * 顶栏阶段段后面的生成进度（生成 = 出了结果的生成节点 / 全部生成节点）：
+ * 辅助卡（总览图/联系表，以及快捷派生的未生成空白卡如高清/扩图/多机位）不抬高分母。
+ */
+export function computeGenerationStepperProgress(
+  nodes: readonly Pick<GenerationCanvasNode, 'kind' | 'status' | 'result' | 'meta'>[],
+): string {
+  let total = 0
+  let done = 0
+  for (const node of nodes) {
+    const kind = getGenerationNodeExecutionKind(node.kind)
+    if (kind !== 'image' && kind !== 'video' && kind !== 'audio') continue
+    if (node.meta?.source === 'contact-sheet' || node.result?.id?.startsWith('contact-sheet-')) continue
+    const completed = node.status === 'success' && Boolean(node.result?.url)
+    if (!completed && hasQuickActionMeta(node)) continue
+    total += 1
+    if (completed) done += 1
+  }
+  return total > 0 ? `${done}/${total}` : ''
+}
 
 /** 联系表的候选：选中的节点里**已经出图**的那些，按画布上的选中顺序。 */
 export function contactSheetSources(
@@ -104,33 +133,43 @@ export async function buildContactSheetNode(selectedNodeIds: readonly string[], 
         return false
       }
 
+      const createdAt = Date.now()
+      // 先落盘再建卡：落盘失败/切项目绝不留空卡；建卡 + 写结果合并进同一个撤销步（一次 ⌘Z 干净删掉总览图）。
+      // 落盘换 nomi-local:// 之后**只写一次** store：base64 进 store 会被事件层整段 JSON 深拷贝，
+      // 联系表这种大图一次就是十几 MB（同 useNodeImageEditing 的收敛，见 persistNodeImageBlob 注释）。
+      const stored = await persistNodeImageBlob(rendered.blob, `contact-sheet-${createdAt}`, `contact-sheet-${createdAt}.png`, project)
+      project.assertCurrent()
+
       // 放在选中区右侧，别压着原图。
-      const picked = store.nodes.filter((node) => selectedNodeIds.includes(node.id))
+      const latestStore = useGenerationCanvasStore.getState()
+      const picked = latestStore.nodes.filter((node) => selectedNodeIds.includes(node.id))
       const right = picked.reduce((max, node) => Math.max(max, node.position.x), 0)
       const top = picked.reduce((min, node) => Math.min(min, node.position.y), Number.POSITIVE_INFINITY)
-      const created = store.addNode({
+      const mediaMeta = computeMediaMetaPatch({
+        resultType: 'image',
+        meta: {},
+        width: rendered.width,
+        height: rendered.height,
+      })?.meta
+      const created = latestStore.addNode({
         kind: 'image',
         title: i18n.t('generationCommon.contactSheet.nodeTitle', { count: sources.length }),
         position: { x: Math.round(right + 560), y: Math.round(Number.isFinite(top) ? top : 0) },
         categoryId: picked[0]?.categoryId,
+        meta: {
+          ...(mediaMeta || {}),
+          source: 'contact-sheet',
+          localOnly: stored.localOnly,
+          ...(stored.localOnly ? {} : { uploadStatus: 'uploaded' as const }),
+        },
       })
-      const createdAt = Date.now()
+      const result = { id: `contact-sheet-${createdAt}`, type: 'image' as const, ...stored.media, createdAt }
+      useGenerationCanvasStore.getState().updateNode(
+        created.id,
+        { status: 'success', result, history: [result] },
+        { history: false },
+      )
       useGenerationCanvasStore.getState().selectNode(created.id)
-
-      // 落盘换 nomi-local:// 之后**只写一次** store：base64 进 store 会被事件层整段 JSON 深拷贝，
-      // 联系表这种大图一次就是十几 MB（同 useNodeImageEditing 的收敛，见 persistNodeImageBlob 注释）。
-      const stored = await persistNodeImageBlob(rendered.blob, created.id, `contact-sheet-${createdAt}.png`, project)
-      project.assertCurrent()
-      const mediaMeta = computeMediaMetaPatch({
-        resultType: 'image',
-        meta: created.meta || {},
-        width: rendered.width,
-        height: rendered.height,
-      })?.meta
-      useGenerationCanvasStore.getState().updateNode(created.id, {
-        result: { id: `contact-sheet-${createdAt}`, type: 'image', ...stored.media, createdAt },
-        meta: { ...(mediaMeta || {}), localOnly: stored.localOnly, ...(stored.localOnly ? {} : { uploadStatus: 'uploaded' as const }) },
-      })
 
       if (rendered.failed > 0) {
         reportFeedback(i18n.t('generationCommon.contactSheet.someMissing', { count: rendered.failed }))

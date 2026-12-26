@@ -157,8 +157,38 @@ describe('出高清没成：节点照成功画（样片还在），别的失败�
   it('最新一次是出高清且没成、手上有样片 → success、不挂错误（范围重试 / 分镜行 / 失败卡都不会按普通生成重发）', () => {
     expect(projectNodeDisplay({ status: 'error', result: sample }, [failedFinal])).toEqual({ status: 'success', error: undefined, progress: undefined })
   })
-  it('反例：普通失败、没有样片的出高清失败（老记录）照旧是 error', () => {
-    expect(projectNodeDisplay({ status: 'error', result: sample }, [failedPlain]).status).toBe('error')
+  it('已有成品时普通重生成失败 → 保留 success（不盖原图、顶部进度不回退）并记录 error 供卡下方提示条展示与关闭', () => {
+    expect(projectNodeDisplay({ status: 'error', result: sample }, [failedPlain])).toEqual({
+      status: 'success',
+      error: 'HTTP 500',
+      progress: undefined,
+    })
+
+    // statusPatch（带 runId 与不带 runId）同样保留 success + 原图，并可经 dismissNodeError 关闭。
+    const withGoodImage: GenerationCanvasNode = {
+      ...node(),
+      status: 'running',
+      result: imageResult,
+      runs: [{ id: 'regen-1', status: 'running', startedAt: 2, updatedAt: 2 }],
+    }
+    const patchWithRun = nodeRunOutcomePatch(withGoodImage, { kind: 'status', runId: 'regen-1', status: 'error', error: 'No model connected' })
+    expect(patchWithRun.status).toBe('success')
+    expect(patchWithRun.error).toBe('No model connected')
+
+    const patchDirect = nodeRunOutcomePatch({ ...node(), status: 'success', result: imageResult }, { kind: 'status', status: 'error', error: 'No model connected' })
+    expect(patchDirect.status).toBe('success')
+    expect(patchDirect.error).toBe('No model connected')
+
+    const store = useGenerationCanvasStore.getState()
+    store.restoreSnapshot({ nodes: [{ ...node(), status: 'success', result: imageResult, error: 'No model connected' }], edges: [], groups: [], selectedNodeIds: [] })
+    store.dismissNodeError('node-1')
+    const afterDismiss = useGenerationCanvasStore.getState().nodes[0]!
+    expect(afterDismiss.status).toBe('success')
+    expect(afterDismiss.result?.url).toBe(imageResult.url)
+    expect(afterDismiss.error).toBeUndefined()
+  })
+  it('反例：没有成品时的失败（含无样片的出高清老记录）照旧是 error', () => {
+    expect(projectNodeDisplay({ status: 'error' }, [failedPlain]).status).toBe('error')
     expect(projectNodeDisplay({ status: 'error' }, [failedFinal]).status).toBe('error')
   })
 })

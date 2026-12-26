@@ -405,3 +405,65 @@ it.each([{ dimensions: undefined, expectedHeight: 337.5 }, { dimensions: { width
   fixture.effects[0]()
   expect(fixture.update).toHaveBeenCalledWith('source', expect.objectContaining({ size: { width: 600, height: expectedHeight } }), { history: false, persist: false, emit: false })
 })
+
+it('Escape on a ready whiteboard cancels via onAbort instead of saving via onDone (Item 21)', () => {
+  fixture.initialImageStatus = 'ready'
+  const onDone = vi.fn(), onAbort = vi.fn()
+  const tree = WhiteboardDrawingTool({ ownerNodeId: 'source', initialImage: { url: 'nomi-local://source', aspectRatio: '16:9' }, onDone, onAbort })
+  const root = find(tree, node => typeof node.props.onKeyDownCapture === 'function')
+  ;(root.props.onKeyDownCapture as (event: unknown) => void)({ key: 'Escape', keyCode: 27, nativeEvent: {}, target: { closest: () => null }, preventDefault: vi.fn(), stopPropagation: vi.fn() })
+  expect(onAbort).toHaveBeenCalledOnce()
+  expect(onDone).not.toHaveBeenCalled()
+  // Positive contrast: clicking Done on the toolbar still saves.
+  const toolbar = find(tree, node => node.type === 'toolbar')
+  ;(toolbar.props.onDone as () => void)()
+  expect(onDone).toHaveBeenCalledOnce()
+})
+
+it('InlineWhiteboard abort cancels pending 250ms draft flush, skips unmount flush, and restores initial size/meta (Item 21)', () => {
+  vi.useFakeTimers()
+  try {
+    fixture.captureEffects = true
+    const originalResult = { id: 'orig-1', type: 'image' as const, url: 'nomi-local://orig', createdAt: 1 }
+    fixture.nodes = [{
+      ...source,
+      size: { width: 400, height: 225 },
+      result: originalResult,
+      meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'untouched' },
+    }]
+    const onClose = vi.fn()
+    const tree = InlineWhiteboard({ nodeId: 'source', sourceKind: 'image', initialImage: { url: 'nomi-local://orig', aspectRatio: '16:9' }, onClose })
+    const tool = find(tree, node => typeof node.props.onAbort === 'function' && typeof node.props.onDraftChange === 'function')
+    // Simulate a doodle draft scheduled in the 250ms debounce window AND a prior flushed draft on the node.
+    fixture.nodes = [{
+      ...fixture.nodes[0],
+      size: { width: 512, height: 512 },
+      meta: {
+        ...fixture.nodes[0].meta,
+        whiteboardState: createDefaultWhiteboardState(),
+        whiteboardHasUnsavedChanges: true,
+        userResized: true,
+      },
+    }]
+    ;(tool.props.onDraftChange as () => void)()
+    ;(tool.props.onAbort as () => void)()
+
+    // Unmount effect (flushDraft) and advancing past 250ms must NOT re-flush the cancelled draft.
+    const updatesAfterAbort = fixture.update.mock.calls.length
+    fixture.effects[1]?.()
+    vi.advanceTimersByTime(500)
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(fixture.persist).not.toHaveBeenCalled()
+    expect(fixture.update.mock.calls.length).toBe(updatesAfterAbort)
+    const restoreCall = fixture.update.mock.calls.at(-1)!
+    expect(restoreCall[0]).toBe('source')
+    expect(restoreCall[1]).toEqual({
+      size: { width: 400, height: 225 },
+      meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'untouched' },
+    })
+    expect(restoreCall[2]).toEqual({ history: false })
+  } finally {
+    vi.useRealTimers()
+  }
+})

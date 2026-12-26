@@ -21,7 +21,8 @@ import { useShouldMountGenerationComposer } from './generationComposerVisibility
 import { TechnicalReviewBadge } from './TechnicalReviewBadge'
 import { DerivedReadyBadge } from '../quickActions/DerivedReadyBadge'
 import { isDerivedPromptReady } from '../quickActions/deriveFromNode'
-import { NodeSampleRow } from './sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip, NodeSampleRow } from './sampleRow/NodeSampleRow'
+import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { getNodeResizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { NodeDerivedCopyBadge } from './NodeDerivedCopyBadge'
 import { NodeLabelRow } from './NodeLabelRow'
@@ -53,6 +54,7 @@ function BaseGenerationNodeImpl({
   const reportFeedback = React.useCallback((message: string) => {
     notify({ identity: `BaseGenerationNodeImpl:${node.id}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
   }, [node.id])
+  const dismissFeedback = React.useCallback(() => setFeedback(null), [])
   const {
     selectNode,
     captureHistory,
@@ -102,7 +104,34 @@ function BaseGenerationNodeImpl({
   const composerWanted = useShouldMountGenerationComposer(selected && !isMultiSelectActive && !readOnly ? node : undefined)
   useClearHiddenNodePromptFocus(node.id, composerWanted, readOnly)
   const composerMounted = React.useDeferredValue(composerWanted)
-  const [belowRowSpace, setBelowRowSpace] = React.useState(0)
+  const [sampleRowSpace, setSampleRowSpace] = React.useState(0)
+  const [failureStripSpace, setFailureStripSpace] = React.useState(0)
+  const belowRowSpace = sampleRowSpace + failureStripSpace
+  const hasBelowFailure = Boolean(feedback?.trim() || nodePreservedResultFailure(node))
+  const outgoingEdgeCount = useGenerationCanvasStore((state) => (
+    hasBelowFailure ? state.edges.filter((edge) => edge.source === node.id).length : 0
+  ))
+  const prevOutgoingEdgeCountRef = React.useRef<number | null>(null)
+  const prevResultKeyRef = React.useRef(`${node.result?.id ?? ''}:${node.result?.url ?? ''}`)
+  React.useEffect(() => {
+    const resultKey = `${node.result?.id ?? ''}:${node.result?.url ?? ''}`
+    const resultChanged = resultKey !== prevResultKeyRef.current
+    prevResultKeyRef.current = resultKey
+    if (status === 'queued' || status === 'running' || whiteboardOpen || resultChanged) {
+      setFeedback(null)
+    }
+  }, [status, whiteboardOpen, node.result?.id, node.result?.url])
+  React.useEffect(() => {
+    if (!hasBelowFailure) {
+      prevOutgoingEdgeCountRef.current = null
+      return
+    }
+    if (prevOutgoingEdgeCountRef.current !== null && outgoingEdgeCount > prevOutgoingEdgeCountRef.current) {
+      setFeedback(null)
+      if (nodePreservedResultFailure(node)) useGenerationCanvasStore.getState().dismissNodeError(node.id)
+    }
+    prevOutgoingEdgeCountRef.current = outgoingEdgeCount
+  }, [hasBelowFailure, outgoingEdgeCount, node])
   const [hovered, setHovered] = React.useState(false)
   const [focusedWithin, setFocusedWithin] = React.useState(false)
   const showHoverTimelineHandle = !readOnly && (hovered || focusedWithin)
@@ -147,7 +176,6 @@ function BaseGenerationNodeImpl({
       onPointerEnter={videoPreview.onPointerEnter}
       onPointerLeave={videoPreview.onPointerLeave}
     >
-      {feedback ? <p role="status" className="absolute inset-x-0 bottom-0 z-[15] m-0 bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
       <NodeLabelRow reserveTimelineHandle={showHoverTimelineHandle && !(selected && !isMultiSelectActive)}>
         <NodeShotLabel node={node} canvas>
           {(!isCardKind && !isTextKind) || hasEmptyCardLabel({ isCardKind, isTextKind, hasResult, contentJson: node.contentJson })
@@ -176,10 +204,19 @@ function BaseGenerationNodeImpl({
         videoPreviewRequested={videoPreview.requested}
         derivedReady={isDerivedPromptReady(node)}
         onFeedback={reportFeedback}
+        onDismissFeedback={dismissFeedback}
       />
       {!isCardKind && !isTextKind ? (
-        <NodeSampleRow node={node} onFeedback={reportFeedback} readOnly={readOnly} onSpace={composerWanted ? setBelowRowSpace : undefined} />
+        <NodeSampleRow node={node} onFeedback={reportFeedback} readOnly={readOnly} onSpace={composerWanted ? setSampleRowSpace : undefined} />
       ) : null}
+      <NodeBelowFailureStrip
+        node={node}
+        feedback={feedback}
+        onDismissFeedback={dismissFeedback}
+        readOnly={readOnly}
+        offsetTop={sampleRowSpace}
+        onSpace={composerWanted ? setFailureStripSpace : undefined}
+      />
 
       {showHoverTimelineHandle ? <NodeHoverTimelineHandle nodeId={node.id} readOnly={readOnly} /> : null}
       <ProductionShotOverlays reportFeedback={reportFeedback} node={node} selected={selected && !isMultiSelectActive} />

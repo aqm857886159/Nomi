@@ -128,12 +128,21 @@ export function useNodeImageEditing(
   node: GenerationCanvasNode,
   visualSize: { width: number; height: number },
   reportFeedback: (message: string) => void,
+  onDismissFeedback?: () => void,
 ): NodeImageEditing {
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
   const [editGrid, setEditGrid] = React.useState<CropGridSize | null>(null)
   const [draft, setDraft] = React.useState<CropGridResult | null>(null)
   const [imageOpBusy, setImageOpBusy] = React.useState(false)
-  const openEdit = React.useCallback((gridSize: CropGridSize) => setEditGrid(gridSize), [])
+  const clearPriorFailure = React.useCallback(() => {
+    onDismissFeedback?.()
+    const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
+    if (current?.result?.url && current.error) useGenerationCanvasStore.getState().dismissNodeError(node.id)
+  }, [node.id, onDismissFeedback])
+  const openEdit = React.useCallback((gridSize: CropGridSize) => {
+    clearPriorFailure()
+    setEditGrid(gridSize)
+  }, [clearPriorFailure])
   const cancelEdit = React.useCallback(() => {
     setEditGrid(null)
     setDraft(null)
@@ -284,6 +293,7 @@ export function useNodeImageEditing(
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       const grid = editGrid
       cancelEdit()
+      clearPriorFailure()
       if (!imageUrl || grid == null || imageOpBusy) return
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
@@ -377,7 +387,7 @@ export function useNodeImageEditing(
         }
       })
     },
-    [cancelEdit, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, nodeStatus, reportFeedback, splitIntoTiles, updateNode, visualWidth],
+    [cancelEdit, clearPriorFailure, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, nodeStatus, reportFeedback, splitIntoTiles, updateNode, visualWidth],
   )
 
   // 旋转 / 翻转：写回当前节点历史堆叠，并切换为当前主图。
@@ -385,6 +395,7 @@ export function useNodeImageEditing(
     async (op: ImageTransformOp) => {
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       if (!imageUrl || imageOpBusy) return
+      clearPriorFailure()
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
         const createdAt = Date.now()
@@ -440,11 +451,12 @@ export function useNodeImageEditing(
         }
       })
     },
-    [imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, reportFeedback, updateNode, visualWidth],
+    [clearPriorFailure, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, reportFeedback, updateNode, visualWidth],
   )
 
   const handleRemoveBackground = React.useCallback(async () => {
     reportFeedback('')
+    clearPriorFailure()
     const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
     if (!imageUrl || imageOpBusy) return
     await withProjectAction(async (project) => {
@@ -454,6 +466,7 @@ export function useNodeImageEditing(
       try {
         updateNode(nodeId, {
           status: 'running',
+          error: undefined,
           progress: {
             runId: `remove-bg-${nodeId}-${createdAt}`,
             taskKind: 'asset',
@@ -516,7 +529,7 @@ export function useNodeImageEditing(
         if (!project.signal.aborted) setImageOpBusy(false)
       }
     })
-  }, [imageOpBusy, latestNodeSnapshot, nodeId, nodeMeta, nodeResult, nodeStatus, reportFeedback, updateNode])
+  }, [clearPriorFailure, imageOpBusy, latestNodeSnapshot, nodeId, nodeMeta, nodeResult, nodeStatus, reportFeedback, updateNode])
 
   return {
     editGrid,

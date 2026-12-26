@@ -18,7 +18,7 @@ import { NODE_COMPOSER_WIDTH } from '../../generationCanvas/nodes/nodeSizing'
 import { NodeStageSurface } from '../../generationCanvas/nodes/NodeStageSurface'
 import { getNodeSurfaceContract } from '../../generationCanvas/nodes/nodeSurfaceContract'
 import { isCardRenderKind, nodeHasGenerationComposer, resolveNodeRenderKind } from '../../generationCanvas/nodes/resolveRenderKind'
-import { NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip, NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
 import { nodeVersionEntries } from '../../generationCanvas/nodes/versionCards/nodeVersionEntries'
 import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards/switchNodeMainVersion'
 import { docToPlainText } from '../../generationCanvas/runner/textGenerationDocument'
@@ -228,6 +228,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
+                <NodeBelowFailureStrip node={node} inFlow />
                 {nodeHasGenerationComposer(node.kind) ? (
                   <div className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
                     <LazyNodeGenerationComposer

@@ -1091,19 +1091,32 @@ describe('deleting the last node removes only groups emptied by that deletion', 
   })
 })
 
-describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下', () => {
+describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下（纯视图态，不占撤销步）', () => {
   beforeEach(() => {
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('n', 'shots')], edges: [], groups: [], selectedNodeIds: [] })
+    const v1 = imageResult('v1', 'https://cdn/v1.png')
+    const v2 = imageResult('v2', 'https://cdn/v2.png')
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1] }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+    })
   })
 
-  it('点开时连边一起存，收起时清掉；一次开合是一步撤销', () => {
+  it('点开时记下方向，收起时清掉；不入撤销栈，设主图后收起版本只需一次 ⌘Z 即可撤回主图切换', () => {
     const store = useGenerationCanvasStore.getState()
     store.setNodeResultStackOpen('n', true, 'left')
     expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ resultStackOpen: true, resultStackSide: 'left' })
+    expect(useGenerationCanvasStore.getState().canUndo).toBe(false)
+
+    store.setNodeMainResult('n', 'v1')
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.id).toBe('v1')
+
     store.setNodeResultStackOpen('n', false)
     expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBe(false)
     expect(useGenerationCanvasStore.getState().nodes[0]).not.toHaveProperty('resultStackSide')
+
     useGenerationCanvasStore.getState().undo()
-    expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ resultStackOpen: true, resultStackSide: 'left' })
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.id).toBe('v2')
   })
 })

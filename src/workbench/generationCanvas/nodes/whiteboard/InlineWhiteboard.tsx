@@ -76,6 +76,11 @@ export default function InlineWhiteboard({
   const lastDraftRef = React.useRef('')
   const pendingDraftRef = React.useRef<WhiteboardState | null>(null)
   const draftTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const abortedRef = React.useRef(false)
+  const initialSnapshotRef = React.useRef({
+    size: sourceNode?.size ? { ...sourceNode.size } : undefined,
+    meta: sourceNode?.meta ? { ...sourceNode.meta } : undefined,
+  })
   const [initialDimensions] = React.useState(() => initialState?.canvasDimensions ?? getCanvasDimensions(initialState?.activeRatio ?? initialImage?.aspectRatio ?? '16:9', 1280))
   const hostScaleRef = React.useRef(sourceNode ? resolveNodeVisualSize(sourceNode).width / initialDimensions.width : 1)
 
@@ -115,15 +120,37 @@ export default function InlineWhiteboard({
     draftTimerRef.current = null
     const draft = pendingDraftRef.current
     pendingDraftRef.current = null
-    if (draft) persistWhiteboardState(draft)
+    if (draft && !abortedRef.current) persistWhiteboardState(draft)
   }, [persistWhiteboardState])
   const scheduleDraft = React.useCallback(() => {
+    if (abortedRef.current) return
     // React detaches child handles before passive cleanup. Capture while the document is still mounted.
     pendingDraftRef.current = drawingRef.current?.getState() ?? null
     if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
     draftTimerRef.current = setTimeout(flushDraft, 250)
   }, [flushDraft])
   React.useEffect(() => flushDraft, [flushDraft])
+
+  const handleAbort = React.useCallback(() => {
+    if (savingRef.current) return
+    abortedRef.current = true
+    if (draftTimerRef.current) clearTimeout(draftTimerRef.current)
+    draftTimerRef.current = null
+    pendingDraftRef.current = null
+    if (!projectLifetime?.signal.aborted) {
+      const latest = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
+      if (latest) {
+        const initial = initialSnapshotRef.current
+        const nextMeta = { ...(latest.meta || {}) }
+        for (const key of ['whiteboardState', 'whiteboardHasUnsavedChanges', 'whiteboardResultIdentity', 'whiteboardFrameScale', 'previewHeight', 'userResized'] as const) {
+          if (initial.meta && key in initial.meta) nextMeta[key] = initial.meta[key]
+          else delete nextMeta[key]
+        }
+        updateNode(nodeId, { size: initial.size, meta: nextMeta }, { history: false })
+      }
+    }
+    onClose()
+  }, [nodeId, onClose, projectLifetime, updateNode])
 
   const resizeBoard = React.useCallback((dimensions: { width: number; height: number }) => {
     if (projectLifetime?.signal.aborted) return
@@ -198,6 +225,11 @@ export default function InlineWhiteboard({
       })
       savedStateRef.current = serializedState
       draftIdentityRef.current = snapshotResult.id
+      const savedNode = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
+      initialSnapshotRef.current = {
+        size: savedNode?.size ? { ...savedNode.size } : undefined,
+        meta: savedNode?.meta ? { ...savedNode.meta } : undefined,
+      }
       return true
     },
     [captureFile, nodeId, persistWhiteboardState, savedStateRef, t, updateNode],
@@ -356,7 +388,7 @@ export default function InlineWhiteboard({
         canvasImageItems={canvasImageItems} resultItems={resultItems} screenshotBusy={screenshotBusy}
         screenshotLabel={sourceKind === 'image' ? t('generationCommon.whiteboard.savePrimary') : t('generationCommon.whiteboard.screenshotAndCreateNode')}
         focusResultsOnScreenshot={sourceKind !== 'image'} onScreenshot={() => void handleCreateScreenshotNode()}
-        onDone={() => void handleClose()} onAbort={onClose} feedback={feedback}
+        onDone={() => void handleClose()} onAbort={handleAbort} feedback={feedback}
         onRasterBaseline={setRasterBaseline}
         onDraftChange={scheduleDraft}
         onBoardDimensionsChange={resizeBoard}

@@ -12,6 +12,7 @@ import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } f
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { resolveTaskKind } from '../runner/catalogTaskResolve'
+import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 
 export function findModelOptionByIdentifier(
   options: readonly ModelOption[],
@@ -76,5 +77,22 @@ export function peekGenerationNodeModelOptions(
 ): ModelOption[] | null {
   const requiredMode = requiredModeForGenerationNode(node, context)
   return peekCatalogModelOptions(toCatalogNodeKind(node.kind, requiredMode), requiredMode)
+}
+
+/**
+ * 目录已载入时，这个节点有没有可用的已连接模型（约价与生成可用性守卫共用同一份真值）：
+ * - 目录未载入（`null`）→ 不误判（返回 `true`，交由目录加载态或运行时校验）；
+ * - 当前类型下无任何已连接可用模型（`[]`）→ `false`；
+ * - 节点记录了具体 `modelKey`，但它不在当前可用模型清单中（断连 / 下架）→ `false`。
+ */
+export function hasUsableModelForGenerationNode(
+  node: GenerationCanvasNode,
+  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
+): boolean {
+  const options = peekGenerationNodeModelOptions(node, context)
+  if (options === null) return true
+  if (options.length === 0) return false
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
+  return !modelKey || Boolean(findModelOptionByIdentifier(options, modelKey, vendorKey))
 }
 

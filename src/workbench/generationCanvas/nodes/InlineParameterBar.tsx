@@ -185,7 +185,8 @@ export default function InlineParameterBar({
     selectedOption: selectedModelOption, vendorKey: savedModel?.vendorKey, modelKey: savedModel?.modelKey,
     modelAuto: savedModel?.modelAuto, candidateCount: modelOptions.length,
   })
-  const emptyCatalog = modelOptions.length === 0 && !unavailableModel
+  const noUsableModels = modelOptions.length === 0
+  const emptyCatalog = noUsableModels && !unavailableModel
   const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
   const retiredLabel = t('generationCommon.parameters.retired')
@@ -401,7 +402,7 @@ export default function InlineParameterBar({
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
-  const showFooterConnect = emptyCatalog && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
+  const showFooterConnect = noUsableModels && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
 
   /**
    * 有底栏就把参数格放进整条底栏（四处同一份排法）；没有就只交参数格。
@@ -433,7 +434,7 @@ export default function InlineParameterBar({
                   {...footer.send}
                   disabled={
                     footer.send.disabled
-                    || (emptyCatalog && (
+                    || (noUsableModels && (
                       modelCatalogStatus.status === 'loading'
                       || modelCatalogStatus.status === 'api_unreachable'
                       || modelCatalogStatus.status === 'incomplete'

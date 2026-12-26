@@ -571,7 +571,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
           if (event.key === 'Escape' && panel) { event.preventDefault(); event.stopPropagation(); setPanel(null); return }
           if (target.closest('input,textarea,select,[contenteditable=true]')) { event.stopPropagation(); return }
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); moveHistory(event.shiftKey ? 'forward' : 'back'); return }
-          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (panel) setPanel(null); else if (initialImageStatus === 'failed') onAbort?.(); else if (initialImageStatus === 'ready' && !uploading && !removeBgBusy) onDone?.(); return }
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (initialImageStatus === 'failed' || (!uploading && !removeBgBusy)) onAbort?.(); return }
           if (leaferCanvasRef.current?.handleKeyDown(event.nativeEvent)) { event.preventDefault(); event.stopPropagation() }
         }}
         onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('[data-whiteboard-stage]')) event.currentTarget.focus({ preventScroll: true }) }}>
