@@ -4,13 +4,13 @@ import type { ModelOption } from '../../../../config/models'
 import type { DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
-import { DURATION_OPTIONS_SEC, planModelSelection, shotKindPatch, shotTypeOf, type PlanShotPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { DURATION_OPTIONS_SEC, shotKindPatch, shotTypeOf, type PlanShotPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
-import { buildStoryboardModeChangeParams } from './storyboardComposerModel'
+import { buildStoryboardModeChangeParams, storyboardModelPick } from './storyboardComposerModel'
 
 /**
  * 镜头行提示词框下方的底栏：**左边是画布节点同一套参数区，右边是「生成」**。
@@ -28,6 +28,8 @@ const STAY_SECONDS_CONTROL_KEY = '__storyboard_stay_seconds'
 
 type Props = {
   shot: PlanShot
+  /** 这一行真会用的档位：行上写的，没写就是画布那张节点上已经选好的（`shotModelChoice`）。 */
+  variantId?: string | undefined
   modelOptions?: ModelOption[] | undefined
   /** 这一行**生效**的画幅（行覆盖 ?? 整片默认）——参数面板里比例那一组显示它。 */
   aspect: string
@@ -48,7 +50,7 @@ type Props = {
 }
 
 export default function ShotComposerBar({
-  shot, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
+  shot, variantId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const isImageShot = shotTypeOf(shot) === 'image'
@@ -60,15 +62,15 @@ export default function ShotComposerBar({
   )
   const modelGroupLabels = React.useMemo(() => ({ image: t('storyboardEditor.imageModels'), video: t('storyboardEditor.videoModels') }), [t])
 
-  // 发出去时携带的参数 = 行写着的 + 生效画幅（整片默认在这里合进来，与 `resolveShotParams` 同一语义）。
+  // 发出去时携带的参数 = 行写着的 + 生效画幅（整片默认在这里合进来，与 `resolveShotParams` 同一语义）+ 视频时长
+  // （它的家是 `durationSec`）。整份交给落画布那个构造器：面板上的秒数就是会发出去的秒数。
   const target = React.useMemo(() => ({
     modelKey: shot.modelKey,
     modelVendor: shot.modelVendor,
     modeId: shot.modeId,
-    params: { ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}) },
-  }), [shot.modelKey, shot.modelVendor, shot.modeId, shot.params, aspect])
-  // 视频时长的家是 `durationSec`（合计时长、时间轴都读它），落画布时也是它写进节点 duration。
-  const metaOverrides = React.useMemo(() => (isImageShot ? undefined : { duration }), [isImageShot, duration])
+    variantId,
+    params: { ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
+  }), [shot.modelKey, shot.modelVendor, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
   const stayControl = React.useMemo((): DynamicModelControl[] => {
     if (!isImageShot) return []
     const seconds = [...new Set([3, ...DURATION_OPTIONS_SEC, duration])].sort((a, b) => a - b)
@@ -90,16 +92,18 @@ export default function ShotComposerBar({
         kind={isImageShot ? 'image' : 'video'}
         modelGroupLabels={modelGroupLabels}
         modelOptions={modelOptions ?? []}
-        metaOverrides={metaOverrides}
         extraControls={stayControl}
-        onModelChange={(value, vendor) => {
-          const selected = modelOptions?.find(option => option.value === value && (!vendor || option.vendor === vendor))
+        onModelChange={(picked) => {
+          const selected = modelOptions?.find(option => option.value === picked.modelKey && (!picked.modelVendor || option.vendor === picked.modelVendor))
           const nextKind = selected?.kind === 'image' ? 'image' : selected?.kind === 'video' ? 'video' : undefined
-          onUpdate({ ...(value && nextKind && nextKind !== (isImageShot ? 'image' : 'video') ? shotKindPatch(shot, nextKind) : {}), ...planModelSelection(value, vendor) })
+          onUpdate({
+            ...(picked.modelKey && nextKind && nextKind !== (isImageShot ? 'image' : 'video') ? shotKindPatch(shot, nextKind) : {}),
+            ...storyboardModelPick(shot, currentOption, picked, isImageShot ? 'image' : 'video'),
+          })
         }}
         onModeChange={(modeId) => onUpdate({
           modeId,
-          params: buildStoryboardModeChangeParams(currentOption, shot.params, modeId, isImageShot ? 'image' : 'video'),
+          params: buildStoryboardModeChangeParams(currentOption, shot.params, { modeId, variantId }, isImageShot ? 'image' : 'video'),
         })}
         onChange={(change) => {
           if (change.kind === 'aspect') onChangeAspect(change.value)

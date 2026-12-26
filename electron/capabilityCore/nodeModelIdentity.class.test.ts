@@ -54,7 +54,7 @@ describe("canvas node model identity", () => {
     const { snapshot } = addNodes(emptySnapshot(), [{ kind: "video", modelKey: "doubao-seedance-2.0", vendor: "apimart" }], { assertModelIdentity });
     const withVariant = {
       ...snapshot,
-      nodes: snapshot.nodes.map((node) => ({ ...node, meta: { ...(node.meta as Record<string, unknown>), variantId: "mini", modeId: "t2v" } })),
+      nodes: snapshot.nodes.map((node) => ({ ...node, meta: { ...(node.meta as Record<string, unknown>), archetype: { id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" } } })),
     };
     const read = projectCanvasRead(withVariant);
     expect(read.nodes[0]).toMatchObject({

@@ -38,6 +38,9 @@ import type { CatalogState } from "../catalog/types";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
+import type { CanvasSnapshot } from "../capabilityCore/canvasGraph";
+import { dispatchCanvasWrite } from "../capabilityCore/dispatcherCanvas";
+import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant, type ModelArchetype } from "../shared/modelArchetypes";
 import { buildVideoModelCandidates, videoArchetypeIdFromMeta, type VideoModelCandidate } from "../shared/videoCapabilities";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
@@ -209,6 +212,56 @@ describe("APIMart：节点上点 ↑ 发出的 model === 宿主路发出的 mode
       }, 60_000);
     }
   }
+});
+
+/**
+ * 助手读回来的那一档，必须就是节点上点 ↑ 真发的那一档（2026-12-26，#2417）。
+ * 方式和档位只存在 `meta.archetype`；平铺在 meta 上的 `variantId` / `modeId` 发送不认，读回也就不许认——
+ * 只有一边认，助手会说 Mini、扣的却是 Fast 的钱。
+ */
+describe("Seedance 2.0：助手读回来的档位 === 节点上点 ↑ 真发的那一档", () => {
+  const { modelKey, archetype } = variantRows.find((row) => row.vendorKey === "apimart" && row.modelKey === "doubao-seedance-2.0")!;
+  const identity = { modelKey, modelAlias: modelKey, modelVendor: "apimart", vendor: "apimart" };
+  const readBack = (meta: Record<string, unknown>) => projectCanvasRead({ nodes: [{ id: "shot", kind: "video", meta }], edges: [] }).nodes[0]!;
+  const sentVariant = async (meta: Record<string, unknown>) => {
+    const body = await canvasWireBody(meta);
+    expect(typeof body, `请求真发出去了：${JSON.stringify(body)}`).toBe("object");
+    // 线上的型号名和目录里的不一样（APIMart 不带 doubao- 前缀）：按档案登记的全部名字整串对。
+    const sent = archetype.variants!.find((variant) => [variant.modelKey, ...(variant.identifierPatterns ?? [])].includes(String((body as Record<string, unknown>).model)));
+    expect(sent, `发出去的型号是这个模型的某一档：${JSON.stringify(body)}`).toBeTruthy();
+    return sent!.id;
+  };
+
+  it.each(archetype.variants!.map((variant) => variant.id))("选了 %s：读回来是它，发出去也是它", async (variantId) => {
+    const meta = { ...identity, archetype: { id: archetype.id, modeId: "t2v", variantId } };
+    expect(readBack(meta)).toMatchObject({ variantId, modeId: "t2v" });
+    expect(await sentVariant(meta)).toBe(variantId);
+  }, 60_000);
+
+  it("平铺的键两边都不算数：读回来和发出去的，都跟没写过一样", async () => {
+    const flat = { ...identity, variantId: "mini", modeId: "omni" };
+    expect(archetype.modes.map((mode) => mode.id)).toContain(flat.modeId);
+    expect(archetype.defaultVariantId).not.toBe(flat.variantId);
+    expect(readBack(flat)).toEqual(readBack(identity));
+    expect(await canvasWireBody(flat)).toEqual(await canvasWireBody(identity));
+    expect(await sentVariant(flat)).toBe(archetype.defaultVariantId);
+  }, 60_000);
+
+  // 外部助手直接建节点（`nomi_canvas_edit` 的 create_canvas_nodes）走主进程自己的写口，不经渲染层的落地。
+  it("外部助手直接建的节点：不写平铺键，读回来的和发出去的是同一档", async () => {
+    let canvas: CanvasSnapshot = { nodes: [], edges: [] };
+    const gateway = { readDoc: async () => canvas, apply: async (next: CanvasSnapshot) => { canvas = next; } };
+    await dispatchCanvasWrite({
+      operation: "create_canvas_nodes", summary: "一个镜头",
+      nodes: [{ clientId: "shot", kind: "video", title: "镜 1", prompt: PROMPT, model: `${modelKey}@apimart`, modeId: "t2v", variantId: "mini" }],
+    }, { makeGateway: () => gateway } as never, { projectId: "proj-landing" } as never);
+    const meta = canvas.nodes[0]!.meta as Record<string, unknown>;
+    expect(meta).toMatchObject(identity);
+    expect(meta).not.toHaveProperty("variantId");
+    expect(meta).not.toHaveProperty("modeId");
+    // 读回没写档位 = 助手知道的是「没选过」，发出去就该是默认那一档；写了就得是写的那一档。
+    expect(await sentVariant(meta)).toBe(readBack(meta).variantId ?? archetype.defaultVariantId);
+  }, 60_000);
 });
 
 /**

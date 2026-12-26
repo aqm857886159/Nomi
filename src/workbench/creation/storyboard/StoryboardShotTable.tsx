@@ -115,7 +115,7 @@ function ShotRowWithMention({
 }): JSX.Element {
   const orderedVendorKeys = useVendorPreferenceOrder()
   const { shot, modelOptions, onUpdate } = rowProps
-  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot.modeId)?.mode ?? null
+  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot)?.mode ?? null
   // @ 一个素材 = 往这一行的参考列里放一张。这一行当前模式没有能收它的槽（如文生图）就不假装：拒绝插入。
   const onBindReference = React.useCallback((reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }): boolean => {
     if (!resolvedMode) return false
@@ -501,7 +501,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       onSelect: (event: React.MouseEvent) => onSelectShot(pos, event),
       scenes: plan.scenes ?? [],
       onCopy: () => onChange(duplicateShotAt(plan, pos, reservedShotIds)),
-      onMoveToScene: (sceneId: string) => onChange(updateShotAt(plan, pos, sceneId === NO_SCENE_VALUE ? (() => { const { sceneId: _removed, ...rest } = shot; return rest })() : { sceneId })),
+      onMoveToScene: (sceneId: string) => onChange(updateShotAt(plan, pos, { sceneId: sceneId === NO_SCENE_VALUE ? undefined : sceneId })),
       onKeyboardMove: (direction: -1 | 1) => {
         const target = pos + direction
         if (target >= 0 && target < plan.shots.length) onChange(moveShot(plan, pos, target))

@@ -119,13 +119,13 @@ it('定了妆的参考卡不进分镜批量卡（定妆规则行为不变）', a
   expect(anchorRows()).toEqual(['anchor:castle'])
 })
 
-// 已知问题（现状钉住，另做）：参考卡成员按 anchorIds 算；这一镜提示词里没提它的名字时，它出图后自动引用不会把它绑进任何一镜
-// （storyboardAutoReference 按名字补），所以这一份钱白花。改法另议，这里只钉住今天的行为，改了这条会红、提醒去看待办。
-it('已知问题：anchorIds 里有、提示词没提名字的参考卡仍被列进批量卡（出图后不会被绑进任何一镜）', async () => {
+// 方案的 anchorIds 里写着、提示词却没提它名字的卡，出了图也不会被绑进任何一镜（storyboardAutoReference 按名字补），
+// 以前照样列进批量卡、照样扣钱。现在卡上只有随后真用得上的那几张。
+it('没有哪一镜用得上的参考卡不进批量卡：不出图、不扣钱（anchorIds 里写着也一样）', async () => {
   const current = twoAnchors('Hero stands alone in a field')
   seed(current)
   await runStoryboardBatch(context(current), rowsOf(current))
-  expect(anchorRows()).toEqual(['anchor:hero', 'anchor:castle'])
+  expect(anchorRows()).toEqual(['anchor:hero'])
 })
 
 // 分镜方案「生成未生成的 N 镜」卡上的预估（0.26 体检 M2）：卡上每一行都带着它要问的价（参考卡、镜头都按随后真发的草稿问），

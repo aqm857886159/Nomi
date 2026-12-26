@@ -52,7 +52,6 @@ const UNION_USERS = [
   'src/workbench/common/useDedupedModelSelect.ts',
   // 存不下档、今天读的是全部档的参数：按档给要先定「镜头记不记档 / 指纹分不分档」，下一刀（设计卡「下一刀」）。
   'electron/catalog/apimartModelHealth.ts',
-  'src/workbench/creation/storyboard/shotRow/shotRowModel.ts',
   'src/ui/onboarding/ModelCapabilityEditor.tsx',
   'src/ui/onboarding/customCallScriptModes.ts',
   'src/ui/onboarding/modelCapabilityProjection.ts',
@@ -108,6 +107,13 @@ describe('档案只有一个入口', () => {
       // 测试夹具（临时装一份改写、用完卸掉）不是读者。
       .filter((file) => !file.endsWith('/types.ts') && !file.endsWith('modelArchetypes/entry.ts') && file !== 'electron/parity/modeParamsVariantFixture.ts')
       .filter((file) => /\.paramOverrides\b|\bparamOverrides\s*\?\.|\[\s*['"]paramOverrides['"]\s*\]/.test(read(file)))
+    expect(offenders).toEqual([])
+  })
+
+  // 节点和请求里的档位只记在 `archetype.variantId`；平铺的 `meta.variantId` / `extras.variantId` 没有人写。
+  // 读它的地方拿到的永远是「没选」，再各自按默认档往下走（助手读回画布、自定义脚本派发各漏过一次，2026-12-26）。
+  it('档位不从平铺的键读：没有人写它', () => {
+    const offenders = production.filter((file) => /\b(?:meta|extras)\??\.variantId\b/.test(read(file)))
     expect(offenders).toEqual([])
   })
 

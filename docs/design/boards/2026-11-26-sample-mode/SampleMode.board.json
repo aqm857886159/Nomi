@@ -808,6 +808,10 @@
       "reason": "分镜行底栏只把「已生成 / 已定稿 / 可找回」状态小标交给让位清单的同一个组件，不渲染模型选择器或样片行"
     },
     {
+      "file": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "reason": "整批确认卡每行只取模型的显示名（样片行的名字随档案 label 走），不画模型行"
+    },
+    {
       "file": "src/devlab/designLab/vendorOrder/vendorOrderLabKit.tsx",
       "reason": "设计实验室的供应商排序样张，不画样片行"
     },

@@ -50,7 +50,7 @@ export function LayoutRows({ plan, width, execs = {}, models: catalog }: { plan:
         {plan.shots.map((planned) => {
           const shot = { ...planned, ...edits[planned.index] } as PlanShot
           const models = [...(shot.shotKind === 'image' ? catalog?.image ?? REUSE_IMAGE_MODELS : catalog?.video ?? REUSE_VIDEO_MODELS)]
-          const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot.modeId)?.mode ?? null
+          const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot)?.mode ?? null
           const exec = labExec({ missingSlots: missingRequiredSlots(mode, shot, plan.anchors), ...execs[shot.index] })
           return (
             <StoryboardShotRow

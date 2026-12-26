@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
 
@@ -7,6 +7,11 @@ const referenceBindingsSchema = z.record(z.array(z.object({
   url: z.string().min(1), name: z.string().optional(), sourceNodeId: z.string().min(1).optional(),
   anchorId: z.string().min(1).optional(), ignore: z.string().optional(),
 })))
+
+// 镜头、参考卡、首帧图选的模型是同一份形状（`PlanModelChoice`）：少登记一个字段，zod 就在存盘时把它静默丢掉。
+const planModelChoiceShape = {
+  modelKey: z.string().optional(), modelVendor: z.string().optional(), modeId: z.string().optional(), variantId: z.string().optional(),
+} satisfies Record<keyof PlanModelChoice, z.ZodOptional<z.ZodString>>
 
 // 草稿面只约束编辑器可往返的结构；模型/Agent 的必填内容仅在下方严格扩展中加入。
 // 两面都剥离历史未知键，绝不因新增键否决整个旧项目。
@@ -23,7 +28,7 @@ export const draftPlanAnchorSchema = z.object({
   referenceUrl: z.string().min(1).optional(),
   referenceKind: z.enum(['image', 'video', 'audio']).optional(),
   referenceSourceNodeId: z.string().min(1).optional(),
-  modelKey: z.string().optional(), modelVendor: z.string().optional(), modeId: z.string().optional(),
+  ...planModelChoiceShape,
   params: z.record(z.unknown()).optional(), referenceBindings: referenceBindingsSchema.optional(),
 })
 
@@ -57,9 +62,7 @@ export const planShotSchema = z.object({
   autoReferenced: z.array(z.string()).optional(),
   prompt: z.string(),
   promptSegments: z.array(promptSegmentRangeSchema).optional(),
-  modelKey: z.string().optional(),
-  modelVendor: z.string().optional(),
-  modeId: z.string().optional(),
+  ...planModelChoiceShape,
   params: z.record(z.unknown()).optional(),
   variationType: z.enum(['large', 'medium', 'small']).optional(),
   camIdx: z.number().int().min(0).optional(),
@@ -70,9 +73,7 @@ export const planShotSchema = z.object({
   keyframe: z.object({
     enabled: z.boolean().optional(),
     prompt: z.string().optional(),
-    modelKey: z.string().optional(),
-    modelVendor: z.string().optional(),
-    modeId: z.string().optional(),
+    ...planModelChoiceShape,
     params: z.record(z.unknown()).optional(),
   }).optional(),
 })

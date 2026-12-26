@@ -1,8 +1,10 @@
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFailureCopy'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import { listAvailableModelsForAgent } from './availableModels'
-import type { StoryboardPlan } from './storyboardPlan'
+import { canonicalArchetypeVariantId } from '../../../../electron/shared/modelArchetypes'
+import { listAvailableModelsForAgent, type AgentModelEntry } from './availableModels'
+import { entryArchetype } from './plannedNodeMeta'
+import type { PlanModelChoice, StoryboardPlan } from './storyboardPlan'
 
 /** 认名字（`plannedNodeIdentity`），认不出的按端口放行的拒绝退回：只带字段位置和目录里的名字，不回放对方写来的字。 */
 export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], model: string, vendor: string | undefined, field: string) {
@@ -16,24 +18,40 @@ export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentit
   }
 }
 
+/** 写来的档位换成这个模型自己的那个 id；没有这一档（或没点模型）就退回并列出有哪几档——落地时认不出的档位会按默认档发。 */
+export function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: PlanModelChoice, field: string): string | undefined {
+  if (!choice.variantId) return undefined
+  const entry = models.find((model) => model.modelId === choice.modelKey && (!choice.modelVendor || model.vendor === choice.modelVendor))
+  const archetype = entry && entryArchetype(entry, { variantId: choice.variantId, modelId: entry.modelId })
+  const variantId = archetype ? canonicalArchetypeVariantId(archetype, choice.variantId) : ''
+  if (variantId) return variantId
+  const allowed = archetype?.variants?.map((variant) => variant.id) ?? []
+  const fields = `${field}: ${!choice.modelKey ? 'name the model with it, the default model is still in use.'
+    : allowed.length ? `use one of: ${allowed.join(', ')}.` : 'this model has no variants, omit it.'}`
+  throw new SurfacePortWireError({ code: 'capability_input_invalid', fields })
+}
+
 /**
- * Agent 新写进方案的模型名换成目录里的标准身份；认不出的整份退回（字段位置 + 可选的几个）。
+ * Agent 新写进方案的模型名和档位换成目录里的标准身份；认不出的整份退回（字段位置 + 可选的几个）。
  * 原稿里已有的（用户选过、现在停用了）照旧留着。
  */
 export async function resolvePlanModelNames(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<StoryboardPlan> {
-  type Ref = { modelKey?: string; modelVendor?: string; modeId?: string }
-  const identityOf = (ref: Ref) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? ''])
-  const refs = (value?: StoryboardPlan): Ref[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
-    .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey))
+  const identityOf = (ref: PlanModelChoice) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? '', ref.variantId ?? ''])
+  const refs = (value?: StoryboardPlan): PlanModelChoice[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
+    .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
   const kept = new Set(refs(previous).map(identityOf))
   if (refs(plan).every((ref) => kept.has(identityOf(ref)))) return plan
   const models = await listAvailableModelsForAgent()
-  const resolved = <T extends Ref>(ref: T, path: string): T => {
-    if (!ref.modelKey || kept.has(identityOf(ref))) return ref
+  const named = <T extends PlanModelChoice>(ref: T, path: string): T => {
     // 只写了模型 id、没说哪家，id 本身一字不差：留着「没点名哪家」，发送时按用户的供应商顺序挑。
-    if (!ref.modelVendor && models.some((model) => model.modelId === ref.modelKey)) return ref
+    if (!ref.modelKey || (!ref.modelVendor && models.some((model) => model.modelId === ref.modelKey))) return ref
     const identity = plannedNameOrRefuse(models, ref.modelKey, ref.modelVendor, `${path}.modelKey`)
     return { ...ref, modelKey: identity.modelKey, modelVendor: identity.vendor, ...(identity.modeId && !ref.modeId ? { modeId: identity.modeId } : {}) }
+  }
+  const resolved = <T extends PlanModelChoice>(ref: T, path: string): T => {
+    if (!(ref.modelKey || ref.variantId) || kept.has(identityOf(ref))) return ref
+    const next = named(ref, path)
+    return next.variantId ? { ...next, variantId: plannedVariantOrRefuse(models, next, `${path}.variantId`) } : next
   }
   return {
     ...plan,

@@ -22,7 +22,7 @@ export default function StoryboardFilmAspect({ plan, imageModelOptions, videoMod
   const unsupported = useMemo(() => plan.shots.filter(shot => {
     if (!shot.modelKey) return false
     const option = findModelOptionByIdentifier(shot.shotKind === 'image' ? imageModelOptions : videoModelOptions, shot.modelKey, shot.modelVendor, orderedVendorKeys)
-    const resolved = resolveShotArchetypeMode(option, shot.modeId)
+    const resolved = resolveShotArchetypeMode(option, shot)
     return resolved ? unsupportedFilmDefaultKeys(plan, shot, resolved.mode.params).length > 0 : false
   }).length, [plan, imageModelOptions, videoModelOptions, orderedVendorKeys])
   const options = useMemo(() => storyboardBulkAspectOptions(projectAspectOptions(plan, imageModelOptions, videoModelOptions), aspect).map(option => option.value === '' ? { ...option, label: t('storyboardEditor.aspectScope.modelDefault') } : option), [plan, imageModelOptions, videoModelOptions, aspect, t])

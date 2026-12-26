@@ -55,7 +55,7 @@ function currentRefUrls(shot: PlanShot): string[] {
 /** 一行镜头：现役 `StoryboardShotRow`，props 与 `StoryboardShotTable` 递下去的同一组。 */
 export function ShotRow({ plan, shot, extra, models: modelsOverride }: { plan: StoryboardPlan; shot: PlanShot; extra?: Partial<React.ComponentProps<typeof StoryboardShotRow>>; models?: { image: ModelOption[]; video: ModelOption[] } }): JSX.Element {
   const models = modelsOverride ? (shot.shotKind === 'image' ? modelsOverride.image : modelsOverride.video) : modelsFor(shot)
-  const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot.modeId)?.mode ?? null
+  const mode = resolveShotArchetypeMode(findModelOptionByIdentifier(models, shot.modelKey, shot.modelVendor), shot)?.mode ?? null
   const exec = labExec({ missingSlots: missingRequiredSlots(mode, shot, plan.anchors) })
   const aspect = effectiveShotAspect(plan, shot)
   return (

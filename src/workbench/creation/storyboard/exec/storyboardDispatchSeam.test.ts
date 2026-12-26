@@ -317,10 +317,16 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     seed(current)
     const catalog = deferred(), upload = deferred()
     const model = { label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' as const }
-    vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
-    // Pause either before the batch reaches the last row, or inside that row's async projection.
-    if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
-    vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+    // 报价也读一次目录；这里停的是点了确认之后、写回镜头节点的那一次。
+    useSpendConfirmStore.setState({ requestConfirm: async (request: never) => {
+      confirmCards.push(request)
+      vi.mocked(listAvailableModelsForAgent).mockClear()
+      vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
+      // Pause either before the batch reaches the last row, or inside that row's async projection.
+      if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
+      vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+      return true
+    } } as never)
     calls.execute.mockImplementation(async (node: GenerationCanvasNode) => {
       if (node.meta?.shotId === 'shot-2') await upload.promise
       return imageRun(node.id)
@@ -332,7 +338,7 @@ describe('二-5 过滤之后到入队之间的缝', () => {
       const refreshed = readCurrentPlan()
       const reference = assetNode().result!.url
       expect(refreshed.shots[1].referenceBindings?.image_ref?.[0]?.url).toBe(reference)
-      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1].modeId)!.mode : null
+      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1])!.mode : null
       await new Promise(resolve => setTimeout(resolve, 0))
       click = editor(refreshed).clickRow('shot-2', mode)
       await vi.waitFor(() => expect(sends('shot-2')).toBe(1))

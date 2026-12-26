@@ -7,17 +7,16 @@ import type {
   GenerationNodeKind,
 } from '../model/generationCanvasTypes'
 import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle, getNodeBaseSize } from '../model/generationNodeKinds'
-import { ANCHOR_META_KEYS } from '../model/anchorBibleKeys'
 import {
   generationCanvasTools,
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { plannedNameOrRefuse, plannedVariantOrRefuse, resolvePlanModelNames } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
@@ -368,8 +367,12 @@ export async function applyCanvasToolCall(
     // materialization already carries catalog keys and uses the same metadata builder.
     const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map((node, index) => typeof node?.model === 'string'
-      ? { ...node, ...plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`), ...(node.modeId && { modeId: node.modeId }) } : node)
+    const requested = nodes.map((node, index) => {
+      if (typeof node?.model !== 'string') return node
+      const identity = plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`)
+      const variantId = plannedVariantOrRefuse(models, { modelKey: identity.modelKey, modelVendor: identity.vendor, variantId: node.variantId }, `nodes.${index}.variantId`)
+      return { ...node, ...identity, ...(node.modeId && { modeId: node.modeId }), ...(variantId && { variantId }) }
+    })
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
@@ -451,33 +454,7 @@ export async function applyCanvasToolCall(
     const inputs: CreateGenerationNodeToolInput[] = incoming.map((raw, index) => {
       const node = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
       const kind = plannedKinds[index]
-      const plannedMeta = buildPlannedNodeMeta(node, entryByKey)
-      // 参考卡身份透传（分镜方案的角色/场景/道具锚）→ node.meta.referenceSheet，编号分配处据此跳过。
-      // 首帧图身份同机制 → node.meta.storyboardKeyframe：创建时不领号，随后共用所属视频的镜号（见下）。
-      // W2 圣经：static/dynamic 特征也透传进 meta（键名走 anchorBibleKeys 单一常量，防 GUI/headless 漂移）——
-      // 身份轴对照读 meta.staticFeatures、冻结门/交付可显示；passthrough schema 自动持久化，零 schema 改动。
-      const staticFeatures =
-        typeof node.staticFeatures === 'string' && node.staticFeatures.trim() ? node.staticFeatures.trim() : ''
-      const dynamicFeatures =
-        typeof node.dynamicFeatures === 'string' && node.dynamicFeatures.trim() ? node.dynamicFeatures.trim() : ''
-      const identityMarks = {
-        ...(node.referenceSheet === true ? { referenceSheet: true } : {}),
-        ...(node.storyboardKeyframe === true ? { storyboardKeyframe: true } : {}),
-        ...(staticFeatures ? { [ANCHOR_META_KEYS.staticFeatures]: staticFeatures } : {}),
-        ...(dynamicFeatures ? { [ANCHOR_META_KEYS.dynamicFeatures]: dynamicFeatures } : {}),
-      }
-      // StoryboardPlan supplies structured provenance/shot-language under `metadata`.
-      // Keep this as a single generic passthrough so plan fields survive in the real
-      // canvas node (not only in the prompt); identity marks remain the authoritative
-      // values for their reserved keys.
-      const structuredMetadata =
-        node.metadata && typeof node.metadata === 'object' && !Array.isArray(node.metadata)
-          ? (node.metadata as Record<string, unknown>)
-          : undefined
-      const meta =
-        structuredMetadata || Object.keys(identityMarks).length
-          ? { ...(plannedMeta ?? {}), ...(structuredMetadata ?? {}), ...identityMarks }
-          : plannedMeta
+      const meta = plannedNodeMetaOf(node, entryByKey)
       // agent-artifact：不走模型/生成 meta，meta.artifact = 落盘资产引用（内容已在上面 deliver 阶段落盘）。
       // 标题由 agent 给（手艺产物的名字就是用户在画布上看到的）；无 prompt（不调模型）。
       if (kind === 'agent-artifact') {

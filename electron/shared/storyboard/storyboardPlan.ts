@@ -29,7 +29,34 @@ export type StoryboardProfile = {
 /** 可丢失的文本 range 标注；prompt 本身永远是唯一真相。 */
 export type PromptSegmentRange = { key: string; start: number; end: number }
 
-export type PlanAnchor = {
+/**
+ * 一行（镜头 / 参考卡 / 首帧图）选的模型：四个字段一起存、一起抄、一起清。
+ * 抄一行到另一处只用 `planModelChoiceOf`——逐字段手抄时少抄一个，就是「选了 Mini、发出去的是 Fast」（2026-12-26）。
+ */
+export type PlanModelChoice = {
+  /** 模型在目录里的 key；没选 → 落画布用默认模型兜底。 */
+  modelKey?: string
+  /**
+   * 所选模型的**供应商** key。身份唯一键是 `(vendor, modelKey)`——同名模型来自不同供应商是两个模型；
+   * 缺它时落画布只能按 key 反查、命中目录里第一家（2026-09-03 真实付费走查实测：选 APIMart 却发去 code-newcli-com）。
+   */
+  modelVendor?: string
+  /** 模型的生成方式 id（随 modelKey 一起）；没选 → 默认方式。 */
+  modeId?: string
+  /** 同一个模型的档位 id（标准 / Fast / Mini…）；没选 → 模型自己的默认档。只在选了 modelKey 时有意义。 */
+  variantId?: string
+}
+
+/** 只抄选过的字段（缺席的不写成 undefined，旧方案存回去一个字不多）。 */
+export function planModelChoiceOf(row: PlanModelChoice): PlanModelChoice {
+  const { modelKey, modelVendor, modeId, variantId } = row
+  return {
+    ...(modelKey ? { modelKey } : {}), ...(modelVendor ? { modelVendor } : {}),
+    ...(modeId ? { modeId } : {}), ...(variantId ? { variantId } : {}),
+  }
+}
+
+export type PlanAnchor = PlanModelChoice & {
   /** 稳定 id；落画布时直接当 create_canvas_nodes 的 clientId。 */
   id: string
   kind: PlanAnchorKind
@@ -62,11 +89,6 @@ export type PlanAnchor = {
   referenceKind?: 'image' | 'video' | 'audio'
   /** 某镜结果已是画布节点时直接复用该节点，不复制成新的参考卡。 */
   referenceSourceNodeId?: string
-  /** Image model used to render this visual anchor; explicit selection survives materialization. */
-  modelKey?: string
-  /** 该锚所选模型的供应商 key（与 modelKey 成对构成身份唯一键；同 PlanShot.modelVendor）。 */
-  modelVendor?: string
-  modeId?: string
   params?: Record<string, unknown>
   /**
    * 这张锚**自己生成时**要吃的参考（v6 §2.2：锚展开态与镜头行同一套解剖，参考列自然也同一套）。
@@ -97,7 +119,7 @@ export type PlanReferenceBinding = {
 /** 旧草稿里没写 shotKind 的镜头，落画布与算时长时按这个种类处理（既有行为；改它会改按镜头的花钱语义）。发给规划 LLM 的 schema 说明与落画布共用这一个常量。 */
 export const LEGACY_OMITTED_SHOT_KIND = 'video' as const
 
-export type PlanShot = {
+export type PlanShot = PlanModelChoice & {
   index: number
   /** Stable story-order identifier. Legacy plans may omit it; the converter derives `shot-${index}`. */
   shotId?: string
@@ -141,15 +163,6 @@ export type PlanShot = {
   prompt: string
   /** 片种骨架在 prompt 中的轻量标注；失效/丢失时不影响纯文本。 */
   promptSegments?: PromptSegmentRange[]
-  /** 用户在分镜编辑器为该镜选的视频模型 catalog key；没选 → 落画布用默认视频模型兜底。 */
-  modelKey?: string
-  /**
-   * 该镜所选模型的**供应商** key。身份唯一键是 `(vendor, modelKey)`——同名模型来自不同供应商是两个模型；
-   * 缺它时落画布只能按 key 反查、命中目录里第一家（2026-09-03 真实付费走查实测：选 APIMart 却发去 code-newcli-com）。
-   */
-  modelVendor?: string
-  /** 用户为该镜选的模型模式 id（随 modelKey 一起）；没选 → 默认模式。 */
-  modeId?: string
   /** 用户为该镜调的模型参数（archetype 控件键 → 值，如 aspect_ratio/resolution）；落画布铺进节点 meta。留空=用模型默认。 */
   params?: Record<string, unknown>
   /**
@@ -186,13 +199,9 @@ export type PlanShot = {
    * 图片+视频模式：逻辑上仍是一条 video shot，但落画布时先建一张首帧 image 节点，再用 first_frame
    * 边喂给视频节点。这样 shots[] 仍按真实镜头数计数，不用把「首帧图」伪装成另一条镜头。
    */
-  keyframe?: {
+  keyframe?: PlanModelChoice & {
     enabled?: boolean
     prompt?: string
-    modelKey?: string
-    /** 首帧图模型的供应商 key（与 modelKey 成对，身份唯一键）。 */
-    modelVendor?: string
-    modeId?: string
     params?: Record<string, unknown>
   }
 }

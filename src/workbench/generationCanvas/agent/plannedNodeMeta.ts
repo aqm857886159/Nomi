@@ -15,6 +15,9 @@ import type { ModelParameterControl } from "../../../../electron/shared/videoCap
 import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
 import { aspectRatioControlKey, aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio } from "../../../../electron/shared/aspectRatioValue";
 import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
+import { ANCHOR_META_KEYS } from "../model/anchorBibleKeys";
+import { landedSeconds } from "../../../../electron/shared/storyboard/storyboardShotScope";
+import { paramSeconds } from "../../../../electron/shared/videoCapabilities/paramValue";
 
 export type PlannedNodeModelInput = {
   modelKey?: unknown;
@@ -37,7 +40,7 @@ function nonBlankString(value: unknown): string {
 /** Resolve the curated archetype again at the write boundary so variant
  * parameter narrowing and the persisted `{ id, modeId, variantId }` namespace
  * use the same source as the canvas composer. */
-function entryArchetype(entry: AgentModelEntry, variant: ArchetypeVariantPick): ModelArchetype | null {
+export function entryArchetype(entry: AgentModelEntry, variant: ArchetypeVariantPick): ModelArchetype | null {
   if (!entry.archetypeId) return null;
   return resolveModelArchetype({
     modelKey: entry.modelId,
@@ -154,12 +157,14 @@ export function buildPlannedNodeMeta(
   };
   if (!mode) return meta;
 
-  // 比例翻到真实控件键，规整政策统一交给共享主人。
+  // 比例翻到真实控件键、秒数落到最近的一档，其余规整政策统一交给共享主人。
   const ratioControls = aspectRatioControlsOf(mode.params);
+  const authored = planned.params && typeof planned.params === "object" && !Array.isArray(planned.params)
+    ? (planned.params as Record<string, unknown>)
+    : {};
+  const seconds = paramSeconds({ duration: authored.duration });
   const rawParams = placeAspectRatio(
-    planned.params && typeof planned.params === "object" && !Array.isArray(planned.params)
-      ? (planned.params as Record<string, unknown>)
-      : {},
+    seconds ? { ...authored, duration: landedSeconds(mode.params, seconds) } : authored,
     ratioControls,
   ).parameters;
   // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
@@ -175,6 +180,31 @@ export function buildPlannedNodeMeta(
     meta[ASPECT_EXPLICIT_META_KEY] = true;
   }
   return meta;
+}
+
+/**
+ * 计划里的一个节点 → 画布节点 `meta` 的**整份**（模型那一段 + 方案带来的结构化出处 + 身份标记）。
+ * 参考卡身份（分镜方案的角色 / 场景 / 道具锚）→ `referenceSheet`，编号分配处据此跳过；首帧图身份同机制 → `storyboardKeyframe`。
+ * static / dynamic 特征键名走 anchorBibleKeys 单一常量（防 GUI / headless 漂移），身份轴对照与交付显示都读它。
+ * 方案的出处 / 镜头语言走 `metadata` 原样透传（计划字段不能只活在提示词里）；身份标记对自己的保留键说了算。
+ */
+export function plannedNodeMetaOf(
+  node: PlannedNodeModelInput & Record<string, unknown>,
+  entryByKey: ReadonlyMap<string, AgentModelEntry>,
+): Record<string, unknown> | undefined {
+  const planned = buildPlannedNodeMeta(node, entryByKey);
+  const staticFeatures = nonBlankString(node.staticFeatures);
+  const dynamicFeatures = nonBlankString(node.dynamicFeatures);
+  const identityMarks = {
+    ...(node.referenceSheet === true ? { referenceSheet: true } : {}),
+    ...(node.storyboardKeyframe === true ? { storyboardKeyframe: true } : {}),
+    ...(staticFeatures ? { [ANCHOR_META_KEYS.staticFeatures]: staticFeatures } : {}),
+    ...(dynamicFeatures ? { [ANCHOR_META_KEYS.dynamicFeatures]: dynamicFeatures } : {}),
+  };
+  const provenance = node.metadata && typeof node.metadata === "object" && !Array.isArray(node.metadata)
+    ? node.metadata as Record<string, unknown>
+    : undefined;
+  return provenance || Object.keys(identityMarks).length ? { ...planned, ...provenance, ...identityMarks } : planned;
 }
 
 /**

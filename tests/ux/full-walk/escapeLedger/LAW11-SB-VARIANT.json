@@ -16,10 +16,14 @@
   "fullWalkJourneys": [
     "J04-agent-multishot-spend"
   ],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "reviewed",
+  "manualReview": "reviewed",
   "evidence": [
-    "src/workbench/creation/storyboard/shotRow/shotRowModel.ts 的 resolveShotArchetypeMode 不读变体；画布节点用 archetypeVariantChoices"
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx 用画布参数栏同一个档位控件；shotRowModel.ts 按这一镜选的档位取参数",
+    "electron/parity/storyboardQuoteParity.matrix.test.ts",
+    "tests/experience-laws/parameterReachability.test.mjs"
   ],
-  "completionCommits": []
+  "completionCommits": [
+    "fe76ffc3203835f1762818a274d3b7875c9e1d00"
+  ]
 }

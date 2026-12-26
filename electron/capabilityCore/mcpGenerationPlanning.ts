@@ -6,6 +6,7 @@ import { shotsOnOffer } from "../shared/agentCapabilities/generationShotScope";
 import crypto from "node:crypto";
 import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { hasMentions } from "../shared/storyboard/promptMentions";
+import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
 import {
   compileExecutionContract,
   type PlanCandidate,
@@ -373,7 +374,8 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
     const assigned = new Map(shots.map((shot, index) => [shot.shotId, extended.storyboardExtended.added[index]!.id]));
     const adjustments = names.adjustments?.map(item => item.shotId
       ? { ...item, shotId: assigned.get(item.shotId) ?? item.shotId } : item);
-    return { ...receipt, ...extended, ...(adjustments ? { adjustments } : {}) };
+    const notes = [note, unsavedTitleNote(shots)].filter(Boolean);
+    return { ...receipt, ...extended, ...(notes.length ? { note: notes.join(" ") } : {}), ...(adjustments ? { adjustments } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in
   // mcpGenerationMultiShot.ts; wire them with this handler's shared derivations (all single source of truth).

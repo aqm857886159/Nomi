@@ -19,7 +19,7 @@ import { WorkbenchMenu, type WorkbenchMenuNode } from '../../../../design/menu'
 import type { ModelOption } from '../../../../config/models'
 import { AutoGrowTextarea } from '../../../ai/composer/AutoGrowTextarea'
 import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
-import { ANCHOR_KINDS, planModelSelection, type PlanAnchorPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { ANCHOR_KINDS, type PlanAnchorPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
@@ -28,6 +28,7 @@ import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
+import { storyboardModelPick } from '../shotRow/storyboardComposerModel'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
 import { containedBox, densityBox, frameMediaBox, isPortraitBox, sameAspectAsBox, visualColumnWidth } from '../shotRow/shotFrameGeometry'
 import { useStoryboardRowNarrow } from '../shotRow/storyboardRowDensity'
@@ -113,7 +114,7 @@ export default function StoryboardAnchorRow({
   const portrait = isPortraitBox(filmBox)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const modelOption = findModelOptionByIdentifier(modelOptions, anchor.modelKey, anchor.modelVendor, orderedVendorKeys)
-  const resolved = resolveShotArchetypeMode(modelOption, anchor.modeId)
+  const resolved = resolveShotArchetypeMode(modelOption, anchor)
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [menuAnchor, setMenuAnchor] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
   const menuTriggerRef = React.useRef<HTMLButtonElement>(null)
@@ -269,7 +270,7 @@ export default function StoryboardAnchorRow({
                   target={anchor}
                   kind="image"
                   modelOptions={modelOptions}
-                  onModelChange={(value, vendor) => onUpdate(planModelSelection(value, vendor))}
+                  onModelChange={(picked) => onUpdate(storyboardModelPick(anchor, modelOption, picked, 'image'))}
                   onModeChange={(modeId) => onUpdate({ modeId })}
                   onChange={(change) => {
                     // 锚没有整片默认那一段：比例就写进它自己的参数（语义槽 aspect_ratio，落地时按模式翻成真实键）。
