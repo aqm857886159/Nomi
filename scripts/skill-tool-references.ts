@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { LANE_CODING_TOOL_NAMES } from '../electron/agentLane/laneCodingTools.mts'
 import { LANE_TOOL_REQUEST_TOOL_NAME } from '../electron/agentLane/laneToolGroups.mts'
 import { plannedEdgeSchema } from '../electron/shared/agentCapabilities/canvasWrite'

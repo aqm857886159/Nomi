@@ -660,7 +660,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
     // 2) 显式传入合法 carrier='text'（如 C0 分镜规划纯文本风格锚）经 prepareArguments + schema 后原样保留直达分镜适配器
     const parsed = draftShotsVerb.schema.parse({
       anchors: [{ title: "统一色调", prompt: "暖色低对比", kind: "style", carrier: "text", scope: "all" }],
-    }) as { anchors: Array<{ kind: string; carrier?: string; scope?: string }> };
+    }) as { anchors: Array<{ kind: "character" | "scene" | "style" | "prop"; carrier?: "text" | "visual"; scope?: "all" | "selective" }> };
     const { kind, carrier, scope } = parsed.anchors[0]!;
     expect({ kind, carrier, scope }).toEqual({ kind: "style", carrier: "text", scope: "all" });
     const adaptedText = storyboardSubjectFromCandidate(
