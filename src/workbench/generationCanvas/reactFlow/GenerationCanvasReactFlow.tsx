@@ -62,6 +62,7 @@ import {
   flowViewportFromCanvas,
   canvasViewportFromFlow,
   isFiniteFlowViewport,
+  selectCategoryFlowEdges,
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
@@ -144,9 +145,10 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   // #4 引用稳定过滤 + #5 minimap 拖动冻结（抽到 useStableCategoryNodes，逐字等价）。
   const { nodes, minimapNodes } = useStableCategoryNodes(allNodes, activeCategoryId, nodeDragActive)
   const visibleNodeIds = React.useMemo(() => new Set(nodes.map((node) => node.id)), [nodes])
+  const allNodeIds = React.useMemo(() => new Set(allNodes.map((node) => node.id)), [allNodes])
   const edges = React.useMemo(
-    () => allEdges.filter((edge) => visibleNodeIds.has(edge.source) && visibleNodeIds.has(edge.target)),
-    [allEdges, visibleNodeIds],
+    () => selectCategoryFlowEdges(allEdges, allNodeIds, visibleNodeIds),
+    [allEdges, allNodeIds, visibleNodeIds],
   )
   const visibleGroups = React.useMemo(
     () => groups.filter((group) => group.categoryId === activeCategoryId),

@@ -8,7 +8,7 @@
  */
 import type { GenerationCanvasNode, NodeGroup } from './generationCanvasTypes'
 import { frameBoundsFromMembers, unionFrameBounds, type CanvasFrameRect } from './canvasFrameBounds'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
 export type GroupFrameRect = {
   rect: CanvasFrameRect
@@ -27,7 +27,8 @@ export function resolveGroupFrameRect(
   })
   const content = frameBoundsFromMembers(members.map((node) => {
     const size = resolveNodeVisualSize(node)
-    return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
+    const position = safeNodePosition(node)
+    return { x: position.x, y: position.y, width: size.width, height: size.height }
   }))
   const rect = unionFrameBounds(group.frameBounds, content)
   return rect ? { rect, members } : null

@@ -1,9 +1,10 @@
 import type { Edge as FlowEdge, Node as FlowNode, NodeChange, Viewport } from '@xyflow/react'
+import { BoundedCache } from '../../../../electron/shared/boundedCache'
 import type {
   GenerationCanvasEdge,
   GenerationCanvasNode,
 } from '../model/generationCanvasTypes'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { FALLBACK_NODE_VISUAL_SIZE, resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 import { readGroupPort } from '../model/groupPort'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { CANVAS_LAYER } from './canvasLayerOrder'
@@ -62,17 +63,29 @@ export const FLOW_SOURCE_RIGHT = 'source-right'
 export const FLOW_TARGET_LEFT = 'target-left'
 export const FLOW_TARGET_RIGHT = 'target-right'
 
-const FALLBACK_NODE_SIZE = { width: 320, height: 180 }
-const MAX_PROJECTION_WARN_KEYS = 200
-const loggedProjectionWarnings = new Set<string>()
+const FALLBACK_NODE_SIZE = FALLBACK_NODE_VISUAL_SIZE
+export const MAX_PROJECTION_WARN_KEYS = 512
+const loggedProjectionWarnings = new BoundedCache<string, true>({ maxEntries: MAX_PROJECTION_WARN_KEYS, order: 'access' })
 
 function logProjectionWarnOnce(key: string, event: string, fields: Record<string, string | number | boolean | undefined>, error?: unknown): void {
-  if (loggedProjectionWarnings.has(key)) return
-  if (loggedProjectionWarnings.size >= MAX_PROJECTION_WARN_KEYS) {
-    loggedProjectionWarnings.clear()
-  }
-  loggedProjectionWarnings.add(key)
+  if (loggedProjectionWarnings.get(key)) return
+  loggedProjectionWarnings.set(key, true)
   logRendererWarn(event, fields, error)
+}
+
+/**
+ * 只滤掉「两端都存在、但不全在当前分类」的跨页/他页正常边；
+ * 至少一端在全图里不存在的悬空边必须交到单点投影入口跳过并记一次去重告警，不能在上游静默吞掉。
+ */
+export function selectCategoryFlowEdges(
+  allEdges: readonly GenerationCanvasEdge[],
+  allNodeIds: ReadonlySet<string>,
+  visibleNodeIds: ReadonlySet<string>,
+): GenerationCanvasEdge[] {
+  return allEdges.filter((edge) =>
+    (!allNodeIds.has(edge.source) || visibleNodeIds.has(edge.source)) &&
+    (!allNodeIds.has(edge.target) || visibleNodeIds.has(edge.target)),
+  )
 }
 
 function safeNodeId(node: GenerationCanvasNode): string {
@@ -84,16 +97,7 @@ function safeNodeId(node: GenerationCanvasNode): string {
 }
 
 function safePosition(node: GenerationCanvasNode): { x: number; y: number } {
-  try {
-    const x = node?.position?.x
-    const y = node?.position?.y
-    return {
-      x: typeof x === 'number' && Number.isFinite(x) ? x : 0,
-      y: typeof y === 'number' && Number.isFinite(y) ? y : 0,
-    }
-  } catch {
-    return { x: 0, y: 0 }
-  }
+  return safeNodePosition(node)
 }
 
 /** 仅在内存里兜底单卡尺寸，绝不修改原节点或写回存盘。 */

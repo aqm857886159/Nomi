@@ -1,7 +1,7 @@
 import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import { CANVAS_MIN_ZOOM, unionCanvasFitBounds, type CanvasFitRect } from '../model/canvasFitBounds'
 import { composerCanvasPlacement, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { CANVAS_FOCUS_MAX_ZOOM, CANVAS_FOCUS_PADDING, resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
 
@@ -56,7 +56,7 @@ export function selectedEditor(host: HTMLElement, node: GenerationCanvasNode | u
     toolbarGap: toolbar ? Math.max(0, -toolbar.offsetTop - toolbar.offsetHeight) : initialAbove.toolbarGap,
     toolbarHeight: toolbar ? (toolbar.offsetTop < 0 ? toolbar.offsetHeight : 0) : initialAbove.toolbarHeight,
   }
-  return { node: { ...node.position, ...size }, above, composer: {
+  return { node: { ...safeNodePosition(node), ...size }, above, composer: {
     width: measured?.width || placement.width, height: measured?.height || footprint.height, initialHeight: footprint.height, gap: footprint.gap + belowRowSpace(card, size.height),
   } }
 }

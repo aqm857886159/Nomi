@@ -1,7 +1,7 @@
 import React from 'react'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { COMPOSER_ROOT_SELECTOR } from '../reactFlow/canvasLayerOrder'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 
 const SHADOW_MARGIN = 24
 type Rect = { left: number; top: number; right: number; bottom: number }
@@ -159,7 +159,8 @@ export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null
     const selected = state.nodes.find((candidate) => candidate.id === state.selectedNodeIds[0])
     if (!selected) return ''
     const size = resolveNodeVisualSize(selected)
-    return `${selected.id}:${selected.position.x},${selected.position.y},${size.width},${size.height}`
+    const position = safeNodePosition(selected)
+    return `${selected.id}:${position.x},${position.y},${size.width},${size.height}`
   })
 
   const coalescerRef = React.useRef<ReturnType<typeof createFrameCoalescer> | null>(null)

@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { useTranslation } from 'react-i18next'
+import { BoundedCache } from '../../../../electron/shared/boundedCache'
 import { WorkbenchButton } from '../../../design'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -56,9 +57,9 @@ export function ReadOnlyEdgeAnchorHandle({
 const UNREADABLE_FIELD = Symbol('unreadable-canvas-node-field')
 const FALLBACK_SHELL_WIDTH = 320
 const FALLBACK_SHELL_HEIGHT = 180
-const MAX_DEDUP_ENTRIES = 200
+const MAX_DEDUP_ENTRIES = 512
 
-const loggedCrashSignatureByNode = new Map<string, string>()
+const loggedCrashSignatureByNode = new BoundedCache<string, string>({ maxEntries: MAX_DEDUP_ENTRIES, order: 'access' })
 
 function safeRead<T>(reader: () => T): T | typeof UNREADABLE_FIELD {
   try {
@@ -82,9 +83,6 @@ function reportCanvasNodeCrash(
   const errMessage = error instanceof Error ? error.message : String(error)
   const signature = `${layer}:${errName}:${errMessage}`
   if (loggedCrashSignatureByNode.get(nodeId) === signature) return
-  if (loggedCrashSignatureByNode.size >= MAX_DEDUP_ENTRIES) {
-    loggedCrashSignatureByNode.clear()
-  }
   loggedCrashSignatureByNode.set(nodeId, signature)
   logRendererCrash('canvas-node-boundary', error, componentStack, {
     nodeId,

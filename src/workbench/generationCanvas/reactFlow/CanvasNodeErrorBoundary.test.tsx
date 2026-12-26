@@ -6,6 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { createCanvasKeydownHandler, registerCanvasHistoryShortcut, tabBelongsToCanvas } from '../components/useCanvasShortcuts'
+import { CanvasChromeOcclusionScope, useCanvasChromeOcclusion } from '../components/useCanvasChromeOcclusion'
+import { getSelectedBounds } from '../components/generationCanvasGeometry'
+import { projectCollapsedGroups } from '../model/canvasCardStackModel'
+import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
+import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { saveCanvas } from '../store/canvasSavedForm'
+import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import {
   __resetGenerationCanvasHistoryForTests,
   useGenerationCanvasStore,
@@ -15,8 +22,10 @@ import {
   FLOW_SOURCE_RIGHT,
   FLOW_TARGET_LEFT,
   FLOW_TARGET_RIGHT,
+  MAX_PROJECTION_WARN_KEYS,
   projectGenerationFlowEdges,
   projectGenerationFlowNodes,
+  selectCategoryFlowEdges,
   toGenerationFlowEdges,
   toGenerationFlowNode,
   toGenerationFlowNodes,
@@ -260,9 +269,10 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(host.querySelector('[data-healthy-node="bad-zoom"]')).not.toBeNull()
   })
 
-  it('supports retry button focus, keyboard accessibility, and manual recovery without bubbling click', () => {
+  it('allows forward Tab from a focused RF node shell into the error card Retry button without canvas shortcuts trapping it', () => {
     let shouldThrow = true
     const onParentClick = vi.fn()
+    const openAddNodeMenu = vi.fn()
     const bad = makeNode('retry-focus', 0, {
       meta: {
         previewHeight: 150,
@@ -272,25 +282,120 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
         },
       },
     })
-    const flowNodes = toGenerationFlowNodes([bad], new Set(), false)
+    const healthy = makeNode('healthy-tab', 360)
+    useGenerationCanvasStore.setState({
+      nodes: [bad, healthy],
+      edges: [],
+      selectedNodeIds: ['retry-focus'],
+    })
 
-    const host = mount(
-      <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
-        <div onClick={onParentClick}>
-          <GuardedNode {...toNodeProps(flowNodes[0])} />
+    function TabCanvasHarness() {
+      const nodes = useGenerationCanvasStore((s) => s.nodes)
+      const selectedNodeIds = useGenerationCanvasStore((s) => s.selectedNodeIds)
+      const stageRef = React.useRef<HTMLDivElement>(null)
+      const flowNodes = toGenerationFlowNodes(nodes, new Set(selectedNodeIds), false)
+
+      React.useEffect(() => {
+        const onKeyDown = createCanvasKeydownHandler({
+          stageRef,
+          selectedNodeCount: selectedNodeIds.length,
+          selectedGroupCount: 0,
+          activeCategoryId: 'shots',
+          setActiveEdge: () => {},
+          cancelConnection: () => {},
+          deleteSelectedNodes: () => {},
+          groupSelectedNodes: () => {},
+          ungroupSelectedNodes: () => {},
+          copySelectedNodes: () => {},
+          cutSelectedNodes: () => {},
+          pasteNodes: () => {},
+          zoomByStep: () => {},
+          undo: () => {},
+          redo: () => {},
+          duplicateSelectedNodes: () => {},
+          connectSelectedNodes: () => {},
+          openAddNodeMenu,
+          tidyCanvas: () => {},
+        })
+        window.addEventListener('keydown', onKeyDown)
+        return () => window.removeEventListener('keydown', onKeyDown)
+      }, [selectedNodeIds.length])
+
+      return (
+        <div
+          ref={stageRef}
+          data-canvas-stage="true"
+          data-workspace-input-active="true"
+          data-shortcut-surface="canvas"
+        >
+          <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
+            <div onClick={onParentClick}>
+              {flowNodes.map((flowNode) => (
+                <div
+                  key={flowNode.id}
+                  className="react-flow__node"
+                  data-id={flowNode.id}
+                  tabIndex={0}
+                >
+                  <GuardedNode {...toNodeProps(flowNode)} />
+                </div>
+              ))}
+            </div>
+          </ReactFlowProvider>
         </div>
-      </ReactFlowProvider>,
-    )
+      )
+    }
 
-    const retryBtn = host.querySelector<HTMLButtonElement>('[data-node-error-retry="retry-focus"]')
-    expect(retryBtn).not.toBeNull()
-    retryBtn!.focus()
+    const host = mount(<TabCanvasHarness />)
+    const badShell = host.querySelector<HTMLElement>('.react-flow__node[data-id="retry-focus"]')!
+    const healthyShell = host.querySelector<HTMLElement>('.react-flow__node[data-id="healthy-tab"]')!
+    const retryBtn = host.querySelector<HTMLButtonElement>('[data-node-error-retry="retry-focus"]')!
+    const deleteBtn = host.querySelector<HTMLButtonElement>('[data-node-error-delete="retry-focus"]')!
+
+    const pressForwardTab = (target: HTMLElement): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })
+      act(() => {
+        target.dispatchEvent(event)
+      })
+      if (!event.defaultPrevented) {
+        const tabbables = [...host.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        const index = tabbables.indexOf(document.activeElement as HTMLElement)
+        if (index >= 0 && index + 1 < tabbables.length) {
+          tabbables[index + 1].focus()
+        }
+      }
+      return event
+    }
+
+    // Focus the RF node shell of the broken card -> forward Tab must NOT be swallowed and must reach Retry.
+    badShell.focus()
+    expect(document.activeElement).toBe(badShell)
+    expect(tabBelongsToCanvas(badShell)).toBe(false)
+
+    const firstTab = pressForwardTab(badShell)
+    expect(firstTab.defaultPrevented).toBe(false)
+    expect(openAddNodeMenu).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(retryBtn)
     expect(tabBelongsToCanvas(document.activeElement)).toBe(false)
 
+    // Another forward Tab moves from Retry to Delete.
+    const secondTab = pressForwardTab(retryBtn)
+    expect(secondTab.defaultPrevented).toBe(false)
+    expect(document.activeElement).toBe(deleteBtn)
+
+    // Healthy RF node shell still hands Tab to canvas shortcut (unchanged behavior).
+    act(() => {
+      useGenerationCanvasStore.getState().selectNodes(['healthy-tab'])
+    })
+    healthyShell.focus()
+    expect(tabBelongsToCanvas(healthyShell)).toBe(true)
+    const healthyTab = pressForwardTab(healthyShell)
+    expect(healthyTab.defaultPrevented).toBe(true)
+
+    // Clicking Retry after fixing data recovers without bubbling click.
     shouldThrow = false
     act(() => {
-      retryBtn!.click()
+      retryBtn.click()
     })
     expect(onParentClick).not.toHaveBeenCalled()
     expect(host.querySelector('[data-node-error-card="retry-focus"]')).toBeNull()
@@ -451,24 +556,78 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(host.querySelector('[data-projected-edge-ids]')?.getAttribute('data-projected-edge-ids')).toBe('edge-ab')
   })
 
-  it('falls back strictly in-memory when node meta throws during projection or edges dangle, without writing back to store', () => {
+  it('falls back strictly in-memory when node meta/dimensions throw or edges dangle, without crashing chrome occlusion or writing back to store', () => {
     const healthy = makeNode('good-1', 0)
     const corruptMeta = {} as Record<string, unknown>
     Object.defineProperty(corruptMeta, 'previewHeight', {
       enumerable: true,
       get() {
+        throw new Error('corrupt previewHeight getter')
+      },
+    })
+    Object.defineProperty(corruptMeta, 'whiteboardFrameScale', {
+      enumerable: true,
+      get() {
         throw new Error('corrupt meta getter')
       },
     })
+    Object.freeze(corruptMeta)
     const corruptNode = makeNode('corrupt-meta', 360, { meta: corruptMeta })
+    const nanSizeNode = makeNode('nan-size', 720, {
+      position: { x: Number.NaN, y: Number.POSITIVE_INFINITY },
+      size: { width: Number.NaN, height: -40 },
+      meta: { previewHeight: Number.NaN },
+    })
     const validEdge: GenerationCanvasEdge = { id: 'edge-good-corrupt', source: 'good-1', target: 'corrupt-meta' }
     const danglingEdge: GenerationCanvasEdge = { id: 'edge-dangling', source: 'missing-node', target: 'good-1' }
 
     useGenerationCanvasStore.setState({
-      nodes: [healthy, corruptNode],
+      nodes: [healthy, corruptNode, nanSizeNode],
       edges: [validEdge, danglingEdge],
+      selectedNodeIds: ['corrupt-meta'],
     })
     const beforeRevision = useGenerationCanvasStore.getState().persistRevision
+
+    // Size readers (resolveNodeVisualSize, multi-select bounds, group frame bounds, snapshot normalizer)
+    // all survive corrupt previewHeight / NaN dimensions with finite positive in-memory fallbacks.
+    expect(resolveNodeVisualSize(corruptNode)).toEqual({ width: 320, height: 180 })
+    const nanVisual = resolveNodeVisualSize(nanSizeNode)
+    expect(Number.isFinite(nanVisual.width) && nanVisual.width > 0).toBe(true)
+    expect(Number.isFinite(nanVisual.height) && nanVisual.height > 0).toBe(true)
+
+    const multiBounds = getSelectedBounds([healthy, corruptNode, nanSizeNode], ['good-1', 'corrupt-meta', 'nan-size'])
+    expect(multiBounds).not.toBeNull()
+    expect(Number.isFinite(multiBounds!.width) && multiBounds!.width > 0).toBe(true)
+    expect(Number.isFinite(multiBounds!.height) && multiBounds!.height > 0).toBe(true)
+
+    const groupRect = resolveGroupFrameRect(
+      { nodeIds: ['good-1', 'corrupt-meta', 'nan-size'], categoryId: 'shots' },
+      new Map([healthy, corruptNode, nanSizeNode].map((item) => [item.id, item])),
+    )
+    expect(groupRect).not.toBeNull()
+    expect(Number.isFinite(groupRect!.rect.w) && groupRect!.rect.w > 0).toBe(true)
+    expect(Number.isFinite(groupRect!.rect.h) && groupRect!.rect.h > 0).toBe(true)
+
+    // Mounting useCanvasChromeOcclusion while selecting the corrupt previewHeight node must NEVER crash.
+    function OcclusionProbe() {
+      const dockRef = React.useRef<HTMLDivElement>(null)
+      useCanvasChromeOcclusion(dockRef)
+      return (
+        <div data-shortcut-surface="canvas">
+          <div ref={dockRef} data-chrome-dock="true" />
+        </div>
+      )
+    }
+    const occlusionHost = mount(
+      <CanvasChromeOcclusionScope>
+        <OcclusionProbe />
+      </CanvasChromeOcclusionScope>,
+    )
+    expect(occlusionHost.querySelector('[data-chrome-dock="true"]')).not.toBeNull()
+    act(() => {
+      useGenerationCanvasStore.getState().selectNodes(['nan-size'])
+    })
+    expect(occlusionHost.querySelector('[data-chrome-dock="true"]')).not.toBeNull()
 
     // Node projection falls back in-memory to default dimensions without throwing.
     const nodeProjection = projectGenerationFlowNodes(null, {
@@ -515,7 +674,7 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     expect(outerShell).not.toBeNull()
     expect(outerShell!.querySelectorAll('[data-handleid]')).toHaveLength(4)
 
-    // Persisted store document was NEVER mutated or bumped by projection/render fallback.
+    // Persisted store document was NEVER mutated or bumped by projection/render/occlusion fallback.
     const afterState = useGenerationCanvasStore.getState()
     expect(afterState.persistRevision).toBe(beforeRevision)
     expect(afterState.nodes[1]).toBe(corruptNode)
@@ -525,5 +684,172 @@ describe('CanvasNodeErrorBoundary (dual-layer single-node isolation)', () => {
     const directFallback = toGenerationFlowNode(corruptNode, false, false)
     expect(directFallback).toMatchObject({ id: 'corrupt-meta', width: 320, height: 180 })
     expect(useGenerationCanvasStore.getState().persistRevision).toBe(beforeRevision)
+  })
+
+  it('preserves raw bad card and raw dangling edges across healthy-card move/edit and save, while RF category projection skips dangling edges and warns once', () => {
+    const rawBadCard = { kind: 'image', title: 'Missing Id Raw Card', customRaw: 7 }
+    const rawUnknownCard = { id: 'future-1', kind: 'future-custom-kind', title: 'Future', position: { x: 800, y: 0 } }
+    const rawDanglingWithExtra = {
+      id: 'edge-dangling-extra',
+      source: 'missing-ghost',
+      target: 'healthy-shot',
+      mode: 'reference',
+      rawExtra: 'preserve-me',
+    }
+    const rawDanglingPlain = {
+      id: 'edge-dangling-plain',
+      source: 'ghost-a',
+      target: 'ghost-b',
+      mode: 'reference',
+    }
+    const rawUnknownEdge = { id: 'edge-to-future', source: 'healthy-shot', target: 'future-1', mode: 'reference' }
+    const rawCastEdge = { id: 'edge-cast-only', source: 'cast-1', target: 'cast-2', mode: 'reference' }
+    const rawFile = {
+      nodes: [
+        { id: 'healthy-shot', kind: 'image', title: 'Healthy Shot', categoryId: 'shots', position: { x: 10, y: 20 } },
+        { id: 'cast-1', kind: 'character', title: 'Cast 1', categoryId: 'cast', position: { x: 0, y: 0 } },
+        { id: 'cast-2', kind: 'character', title: 'Cast 2', categoryId: 'cast', position: { x: 300, y: 0 } },
+        rawBadCard,
+        rawUnknownCard,
+      ],
+      edges: [rawDanglingWithExtra, rawDanglingPlain, rawUnknownEdge, rawCastEdge],
+      groups: [],
+    }
+
+    const store = useGenerationCanvasStore.getState()
+    store.restoreSnapshot(rawFile as never, 'proj-preserve')
+
+    // Dangling edges stay in store; unknown-node edge stays in unreadCanvasContent.
+    expect(useGenerationCanvasStore.getState().edges.map((e) => e.id)).toEqual([
+      'edge-dangling-extra',
+      'edge-dangling-plain',
+      'edge-cast-only',
+    ])
+
+    // Move and edit the unrelated healthy card, then serialize via saveCanvas.
+    useGenerationCanvasStore.getState().moveNode('healthy-shot', { x: 420, y: 260 })
+    useGenerationCanvasStore.getState().updateNode('healthy-shot', { title: 'Moved Healthy Shot' })
+
+    const saved = saveCanvas(
+      useGenerationCanvasStore.getState().readDocumentSnapshot(),
+      useGenerationCanvasStore.getState().unreadCanvasContent,
+    ) as { nodes: unknown[]; edges: unknown[] }
+
+    expect(saved.nodes).toContainEqual(expect.objectContaining({
+      id: 'healthy-shot',
+      title: 'Moved Healthy Shot',
+      position: { x: 420, y: 260 },
+    }))
+    expect(saved.nodes).toContainEqual(rawBadCard)
+    expect(saved.nodes).toContainEqual(rawUnknownCard)
+    expect(saved.edges).toEqual([rawDanglingWithExtra, rawDanglingPlain, rawUnknownEdge, rawCastEdge])
+
+    // Also verify the clean-unread path (only healthy node + plain dangling edge, unread === null).
+    const plainDanglingOnly = {
+      nodes: [{ id: 'solo-shot', kind: 'image', title: 'Solo', categoryId: 'shots', position: { x: 0, y: 0 } }],
+      edges: [{ id: 'edge-dangling-solo', source: 'ghost-x', target: 'solo-shot', mode: 'reference' }],
+      groups: [],
+    }
+    const normalizedSolo = normalizeStoreSnapshot(plainDanglingOnly)
+    expect(normalizedSolo.edges.map((e) => e.id)).toEqual(['edge-dangling-solo'])
+    useGenerationCanvasStore.getState().restoreSnapshot(plainDanglingOnly as never, 'proj-preserve-plain')
+    expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
+    useGenerationCanvasStore.getState().moveNode('solo-shot', { x: 99, y: 88 })
+    const savedSolo = saveCanvas(
+      useGenerationCanvasStore.getState().readDocumentSnapshot(),
+      useGenerationCanvasStore.getState().unreadCanvasContent,
+    )
+    expect(savedSolo.edges).toEqual([expect.objectContaining({ id: 'edge-dangling-solo', source: 'ghost-x', target: 'solo-shot' })])
+
+    // Production RF edge path: selectCategoryFlowEdges hides other-category valid edges without warning,
+    // while routing dangling edges to the single adapter projection so the deduplicated warning fires.
+    useGenerationCanvasStore.getState().restoreSnapshot(rawFile as never, 'proj-preserve-rf')
+    const liveState = useGenerationCanvasStore.getState()
+    const shotsNodes = liveState.nodes.filter((n) => (n.categoryId || 'shots') === 'shots')
+    const allNodeIds = new Set(liveState.nodes.map((n) => n.id))
+    const visibleNodeIds = new Set(shotsNodes.map((n) => n.id))
+    const categoryEdges = selectCategoryFlowEdges(liveState.edges, allNodeIds, visibleNodeIds)
+    expect(categoryEdges.map((e) => e.id)).toEqual(['edge-dangling-extra', 'edge-dangling-plain'])
+
+    const collapsed = projectCollapsedGroups(shotsNodes, categoryEdges, [])
+    const projected = projectGenerationFlowEdges(null, {
+      edges: collapsed.visibleEdges,
+      nodeById: collapsed.edgeNodeById,
+      aggregateByEdgeId: collapsed.aggregateEdges,
+      readOnly: false,
+      selectedEdgeId: null,
+      incidentNodeId: null,
+    })
+    expect(projected.output).toEqual([])
+    expect(logRendererWarnMock).toHaveBeenCalledWith(
+      'canvas-edge-dangling-skipped',
+      { edgeId: 'edge-dangling-extra', sourceId: 'missing-ghost', targetId: 'healthy-shot' },
+      undefined,
+    )
+    expect(logRendererWarnMock).toHaveBeenCalledWith(
+      'canvas-edge-dangling-skipped',
+      { edgeId: 'edge-dangling-plain', sourceId: 'ghost-a', targetId: 'ghost-b' },
+      undefined,
+    )
+    expect(logRendererWarnMock).not.toHaveBeenCalledWith(
+      'canvas-edge-dangling-skipped',
+      expect.objectContaining({ edgeId: 'edge-cast-only' }),
+      undefined,
+    )
+  })
+
+  it('deduplicates 201 repeating dangling edges across renders without spamming and evicts LRU entries one-by-one', () => {
+    const anchor = makeNode('dedup-anchor', 0)
+    const dangling201: GenerationCanvasEdge[] = Array.from({ length: 201 }, (_, index) => ({
+      id: `dedup-201-edge-${index}`,
+      source: `dedup-201-missing-${index}`,
+      target: anchor.id,
+    }))
+
+    // Render 1 logs each of the 201 dangling edges once.
+    const first = projectGenerationFlowEdges(null, {
+      edges: dangling201,
+      nodeById: new Map([[anchor.id, anchor]]),
+      aggregateByEdgeId: undefined,
+      readOnly: false,
+      selectedEdgeId: null,
+      incidentNodeId: null,
+    })
+    expect(first.output).toEqual([])
+    expect(logRendererWarnMock).toHaveBeenCalledTimes(201)
+
+    // Render 2 & 3 with fresh nodeById maps (forcing full re-projection) must NOT spam warnings again.
+    logRendererWarnMock.mockClear()
+    projectGenerationFlowEdges(first, {
+      edges: [...dangling201],
+      nodeById: new Map([[anchor.id, { ...anchor }]]),
+      aggregateByEdgeId: undefined,
+      readOnly: false,
+      selectedEdgeId: null,
+      incidentNodeId: null,
+    })
+    projectGenerationFlowEdges(first, {
+      edges: [...dangling201],
+      nodeById: new Map([[anchor.id, { ...anchor }]]),
+      aggregateByEdgeId: undefined,
+      readOnly: false,
+      selectedEdgeId: null,
+      incidentNodeId: null,
+    })
+    expect(logRendererWarnMock).toHaveBeenCalledTimes(0)
+
+    // Exceeding MAX_PROJECTION_WARN_KEYS evicts only the oldest single entry instead of clearing all entries.
+    const overflowEdges: GenerationCanvasEdge[] = Array.from({ length: MAX_PROJECTION_WARN_KEYS + 1 }, (_, index) => ({
+      id: `dedup-lru-edge-${index}`,
+      source: `dedup-lru-missing-${index}`,
+      target: anchor.id,
+    }))
+    toGenerationFlowEdges(overflowEdges, new Map([[anchor.id, anchor]]))
+    expect(logRendererWarnMock).toHaveBeenCalledTimes(MAX_PROJECTION_WARN_KEYS + 1)
+
+    // Re-projecting the most recent MAX_PROJECTION_WARN_KEYS entries produces 0 warnings (cache was NOT wiped).
+    logRendererWarnMock.mockClear()
+    toGenerationFlowEdges(overflowEdges.slice(1), new Map([[anchor.id, anchor]]))
+    expect(logRendererWarnMock).toHaveBeenCalledTimes(0)
   })
 })

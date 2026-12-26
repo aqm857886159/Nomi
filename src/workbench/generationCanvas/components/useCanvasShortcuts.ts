@@ -92,13 +92,33 @@ export { shortcutLetter as canvasShortcutKey } from '../../shortcutSurface'
 const INTERACTIVE_FOCUS_SELECTOR =
   'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
 
+const ERROR_CARD_FOCUSABLE_SELECTOR = [
+  '[data-node-error-card] button:not([disabled])',
+  '[data-node-error-card] a[href]',
+  '[data-node-error-card] input:not([disabled])',
+  '[data-node-error-card] select:not([disabled])',
+  '[data-node-error-card] textarea:not([disabled])',
+  '[data-node-error-card] [tabindex]:not([tabindex="-1"])',
+].join(', ')
+
+const NODE_SHELL_SELECTOR = '.react-flow__node, .generation-canvas-react-flow__node-shell'
+
 /**
- * Tab 只在「焦点不在任何可交互控件上」时归画布；焦点在按钮 / 菜单 / 输入上时
- * Tab 仍是浏览器的焦点切换——键盘用户靠它走遍界面，画布不能把它吃掉。
+ * Tab 只在「焦点不在任何可交互控件上，且不在装着错误兜底卡可交互按钮的节点外壳上」时归画布；
+ * 焦点在按钮 / 菜单 / 输入上、或落在带重试按钮的坏卡外壳上时，Tab 仍是浏览器的焦点切换——
+ * 键盘用户靠它走遍界面与坏卡恢复按钮，画布不能把它吃掉。
  */
 export function tabBelongsToCanvas(activeElement: Element | null): boolean {
   if (!activeElement || activeElement === document.body) return true
-  return !activeElement.matches(INTERACTIVE_FOCUS_SELECTOR)
+  if (activeElement.matches(INTERACTIVE_FOCUS_SELECTOR)) return false
+  if (activeElement.closest?.('[data-node-error-card]')) return false
+  if (
+    activeElement.closest?.(NODE_SHELL_SELECTOR) &&
+    activeElement.querySelector?.(ERROR_CARD_FOCUSABLE_SELECTOR)
+  ) {
+    return false
+  }
+  return true
 }
 
 function shouldIgnoreCanvasShortcut(target: EventTarget | null, stageRef: React.RefObject<HTMLDivElement | null>): boolean {

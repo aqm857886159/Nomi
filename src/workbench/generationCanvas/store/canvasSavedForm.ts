@@ -234,6 +234,7 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
 
   const unseen: unknown[] = [...unknownEntriesOf(file, KNOWN_CANVAS_TOP_KEYS)]
   const unknownNodeIds = new Set<string>()
+  const retiredNodeIds = new Set<string>()
 
   const nodeRows: SavedRow<GenerationCanvasNode>[] = rawNodes.flatMap((raw, index): SavedRow<GenerationCanvasNode>[] => {
     const rawNode = asSavedRecord(raw)
@@ -241,7 +242,11 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
       malformed.push({ field: `nodes[${index}]`, raw })
       return [{ raw, before: null, key: '' }]
     }
-    if (isRetiredShotTableNode(rawNode)) return []
+    if (isRetiredShotTableNode(rawNode)) {
+      const retiredId = trimmedText(rawNode.id)
+      if (retiredId) retiredNodeIds.add(retiredId)
+      return []
+    }
     const id = trimmedText(rawNode.id)
     if (!id) {
       malformed.push({ field: `nodes[${index}]`, raw })
@@ -276,7 +281,7 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
       unseen.push(['edge', rawEdge])
       return [{ raw, before: null, key: '' }]
     }
-    if (!knownNodeIds.has(source) || !knownNodeIds.has(target)) {
+    if (retiredNodeIds.has(source) || retiredNodeIds.has(target)) {
       return []
     }
     let uniqueId = id

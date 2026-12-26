@@ -1,6 +1,6 @@
 import { unionCanvasFitBounds } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 import type { CanvasRect, StageRect } from '../store/canvasVisibleArea'
 
 /**
@@ -27,7 +27,8 @@ const categoryOf = (node: Pick<GenerationCanvasNode, 'categoryId'>): string => n
 
 function nodeRect(node: GenerationCanvasNode): CanvasRect {
   const size = resolveNodeVisualSize(node)
-  return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
+  const position = safeNodePosition(node)
+  return { x: position.x, y: position.y, width: size.width, height: size.height }
 }
 
 /** 节点中心在可见区里 = 看见了。 */
