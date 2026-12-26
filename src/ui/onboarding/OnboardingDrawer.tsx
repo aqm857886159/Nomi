@@ -427,9 +427,15 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
 
   if (page.type === 'verification') {
     const run = adapterRuns.find((item) => item.id === page.runId)
+    const savedKeys = new Set(models
+      .filter(model => model.vendorKey === run?.vendorKey && (!model.adapterRunId || model.adapterRunId === run?.id))
+      .map(model => model.modelKey))
     return renderInModelDialog(
       <AdapterTaskWorkspace
         run={run}
+        savedBaseUrlFor={modelKey => run && savedKeys.has(modelKey) ? vendorMeta.get(run.vendorKey)?.baseUrl : undefined}
+        assistedModelKey={page.assistedModelKey}
+        onAssistedConnect={modelKey => openPage({ ...page, assistedModelKey: modelKey })}
         onBack={goBack}
         onDone={() => setNavigation((current) => finishAdapterRunNavigation(current, run, (vendorKey) => vendorMeta.has(vendorKey)))}
         onCancel={() => {

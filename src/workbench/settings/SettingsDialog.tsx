@@ -34,6 +34,7 @@ const OnboardingDrawer = lazyWithChunkBoundary('模型', () =>
 )
 // 纯类型（`import type` 会被编译期抹掉），不会把上面那个 160KB chunk 拽进首屏。
 import type { ModelPageRequest } from '../../ui/onboarding/useModelPageRequest'
+import { AssistantConnectionContext, type AssistantCheckResults } from '../../ui/onboarding/assistantConnectionContext'
 
 // 语言用「母语名」直读，不随界面语言翻译——换语言时两个名字都稳定可认（沿用 PR#50 的判断）。
 const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese', en: 'common.english' }
@@ -93,6 +94,8 @@ export function SettingsDialog({
   // 手动切页只打开页签首页，不能重放最初的整理页深链。
   const [{ tab, section }, setPage] = React.useState({ tab: initialTab, section: initialSection })
   const [modelsMounted, setModelsMounted] = React.useState(initialTab === 'models')
+  const [results, setResults] = React.useState<AssistantCheckResults>({})
+  const assistantConnections = React.useMemo(() => ({ results, setResults }), [results])
   // 「去配置 KIE」这类请求：切到模型 tab 还不够，得让模型工作区直接落到那家的 Key 输入页。
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(initialModelPageRequest)
   React.useEffect(() => { if (initialModelPageRequest) setModelPageRequest(initialModelPageRequest) }, [initialModelPageRequest])
@@ -287,7 +290,9 @@ export function SettingsDialog({
             >
               {/* 本地 Suspense 保住懒加载边界；没有访问模型页时仍不会下载接入模块。 */}
               <React.Suspense fallback={<div className="px-5 py-4 pr-14 text-caption text-nomi-ink-40">{t('settings.automation.loading')}</div>}>
-                <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={section === 'tikhub-connector'} />
+                <AssistantConnectionContext.Provider value={assistantConnections}>
+                  <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={section === 'tikhub-connector'} />
+                </AssistantConnectionContext.Provider>
               </React.Suspense>
             </div>
           ) : null}
@@ -404,7 +409,9 @@ export function SettingsDialog({
               className="m-0 flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-0 p-0"
             >
               {automationPolicyBanner}
-              <AutomationPermissionsSection settings={automationPolicy} onChange={updateAutomationPolicy} />
+              <AssistantConnectionContext.Provider value={assistantConnections}>
+                <AutomationPermissionsSection settings={automationPolicy} onChange={updateAutomationPolicy} />
+              </AssistantConnectionContext.Provider>
             </fieldset>
           ) : tab === 'about' ? (
             <div className="flex h-full min-h-0 flex-col overflow-hidden" data-board="settings.about.unified">

@@ -38,6 +38,7 @@ import { AssistantStatusBox, type AssistantTestState } from './AssistantStatusBo
 import { useMcpUsage } from './useMcpUsage'
 import { genericMcpSnippet } from './mcpGenericSnippet'
 import { McpMigrationPrompt } from './McpMigrationPrompt'
+import { AssistantConnectionContext } from './assistantConnectionContext'
 import { mergeRetryResults, retryTargets } from './mcpMigrationFailureKeys'
 
 const GUIDE_URL = 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md'
@@ -141,7 +142,10 @@ export function ConnectAssistantCard({
   const [testState, setTestState] = React.useState<AssistantTestState>('idle')
   const [confirmingRevoke, setConfirmingRevoke] = React.useState(false)
   // 每个助手最近一次验证的结果：小圆点要给所有标签上色，不只是当前选中的那个。
-  const [phaseByClient, setPhaseByClient] = React.useState<Partial<Record<ClientKey, AssistantVerifyPhase>>>({})
+  const shared = React.useContext(AssistantConnectionContext)
+  const [localPhases, setLocalPhases] = React.useState<Partial<Record<ClientKey, AssistantVerifyPhase>>>({})
+  const phaseByClient = shared?.results ?? localPhases
+  const setPhaseByClient = shared?.setResults ?? setLocalPhases
   const [now, setNow] = React.useState(() => Date.now())
   const usageByClient = useMcpUsage()
   const [migration, setMigration] = React.useState<McpMigrationState | null>(null)
@@ -197,7 +201,7 @@ export function ConnectAssistantCard({
   // 已知过时的形状读配置就能判死，spawn 只会起一个错的 Nomi）。
   // checkNonce：接入/重连后配置没变成「未接入」，靠布尔值触发不了重验，故显式打点。
   const verifyBridge = capability?.verifyMcp
-  const targetInstalled = info?.clients[target]?.installed === true
+  const targetInstalled = info?.clients[target]?.installed === true && info.clients[target].appInstalled === true
   const targetStaleShape = info?.clients[target] ? STALE_CONFIG_I18N[info.clients[target].configState] ?? null : null
   const elsewhere = info?.clients[target]?.configState === 'launcher-elsewhere'
   React.useEffect(() => {
@@ -227,7 +231,7 @@ export function ConnectAssistantCard({
     return () => {
       alive = false
     }
-  }, [verifyBridge, target, targetInstalled, targetStaleShape, elsewhere, checkNonce])
+  }, [verifyBridge, target, targetInstalled, targetStaleShape, elsewhere, checkNonce, setPhaseByClient])
 
   // 加载中 / 老 preload（无 capability.mcpInfo）：整卡不显，避免坏入口。
   if (!capability?.mcpInfo || !info) return null

@@ -5,6 +5,9 @@ import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridge
 import { DesignButton, ICON_TIERS, IconActionButton, NomiLoadingMark } from '../../design'
 import { cn } from '../../utils/cn'
 import { AdapterVerificationScreen } from './AdapterVerificationScreen'
+import { adapterModelRecovery } from './adapterFailureAdvice'
+import { AiAssistedOnboardingSection } from './AiAssistedOnboardingSection'
+import { useConnectedModelAssistants } from './useConnectedModelAssistants'
 import { adapterRunProgress, isAdapterRunTerminal } from './adapterVerificationViewModel'
 import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
 
@@ -91,6 +94,9 @@ export function AdapterTaskList({
 
 export function AdapterTaskWorkspace({
   run,
+  savedBaseUrlFor,
+  assistedModelKey,
+  onAssistedConnect,
   onBack,
   onDone,
   onCancel,
@@ -99,6 +105,9 @@ export function AdapterTaskWorkspace({
   onRecoverConnection,
 }: {
   run?: DesktopHttpCertificationRun
+  savedBaseUrlFor: (modelKey: string) => string | undefined
+  assistedModelKey?: string
+  onAssistedConnect: (modelKey: string) => void
   onBack: () => void
   /** 底部「完成 / 后台运行」：任务成功后带人去模型落脚的那条连接（finishAdapterRunNavigation）；页头返回仍是退一层。 */
   onDone: () => void
@@ -108,18 +117,32 @@ export function AdapterTaskWorkspace({
   onRecoverConnection: (target: 'baseUrl' | 'apiKey') => void
 }): JSX.Element {
   const { t } = useTranslation()
+  const selected = assistedModelKey && run?.models.find(model => model.modelKey === assistedModelKey)
+  const { ref, clients } = useConnectedModelAssistants()
+  const task = run && selected && clients.length ? adapterModelRecovery(run, selected, savedBaseUrlFor(selected.modelKey))?.task : undefined
   return (
-    <div className="flex h-full min-h-0 flex-col" data-model-settings-page="verification" data-adapter-run-id={run?.id}>
+    <div ref={ref} className="flex h-full min-h-0 flex-col" data-model-settings-page="verification" data-adapter-run-id={run?.id}>
       <ModelSettingsPageHeader
         title={run?.vendorName || t('onboardingProviders.workspace.taskMissingTitle')}
-        subtitle={run ? t('onboardingProviders.workspace.taskSubtitle') : undefined}
+        subtitle={task ? t('onboardingProviders.assistedOnboarding.task.title') : undefined}
         backLabel={t('common.back')}
         onBack={onBack}
       />
       <div className="mx-auto w-full max-w-[760px] flex-1 overflow-y-auto p-5">
-        {run ? (
+        {task ? (
+          <>
+            <AiAssistedOnboardingSection key={`${run?.id}/${task.modelKey}`} session={null} task={{ ...task, clients }} />
+            <div className="mt-3 flex justify-end">
+              <DesignButton size="xs" variant="subtle" onClick={() => onSelfConnect(task.modelKey)}>
+                {t('onboardingProviders.adapterVerification.action.manualSetup')}
+              </DesignButton>
+            </div>
+          </>
+        ) : run ? (
           <AdapterVerificationScreen
             run={run}
+            savedBaseUrlFor={savedBaseUrlFor}
+            onAssistedConnect={clients.length ? onAssistedConnect : undefined}
             onClose={onDone}
             onCancel={onCancel}
             onRetry={onRetry}

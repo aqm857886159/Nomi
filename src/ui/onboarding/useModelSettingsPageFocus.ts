@@ -100,7 +100,7 @@ function modelSettingsPageFocusKey(page: ModelSettingsPage): string {
   if (page.type === 'model' || page.type === 'capability' || page.type === 'script') {
     return `${page.type}:${page.vendorKey}:${page.modelKey}`
   }
-  if (page.type === 'verification') return `${page.type}:${page.runId}`
+  if (page.type === 'verification') return JSON.stringify([page.type, page.runId, page.assistedModelKey])
   if (page.type === 'add') return `${page.type}:${page.preset ?? ''}:${page.existingVendorKey ?? ''}`
   return page.type
 }
