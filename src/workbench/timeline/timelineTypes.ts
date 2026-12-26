@@ -1,3 +1,4 @@
+import type { CaptionLook } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 import type { TimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
@@ -78,6 +79,8 @@ export type TimelineTextClip = FromFile & {
   sourceNodeId?: string
   text: string
   style: TimelineTextStyle
+  /** 缺省为旧版底条。尺寸、位置沿用下方变换，未知预设只在绘制时解析。 */
+  look?: CaptionLook
   startFrame: number
   endFrame: number
   // 通用变换（content-agnostic，见 overlayTransform.ts）。缺省 → 用 style 预设位/默认值。
