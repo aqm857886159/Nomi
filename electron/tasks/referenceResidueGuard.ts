@@ -7,8 +7,9 @@
 // 抛的错带机器码 reference-not-in-use：渲染层 classifyError 认码，给「没发出去、服务商没被请求到、重新点生成」的人话（中英词典）。
 // 单独成文件是为了不喂 runtime.ts 这个巨壳，也让渲染层可 import 的 archetypeInput 不碰 logger。
 //
-// 还守一样：别人那条片子切出来的画面和音轨（`.nomi/cache/`）只拿来看、拿来听。所有出图、改图、出片、配音、自定义脚本、
-// 多段表单都从 runTask 进来，这里又知道这一次是「看」还是「生成」，所以只在这一处拦，不在每条发送路上各堵一遍。
+// 还守一样：别人那条片子切出来的画面和音轨（`.nomi/cache/`）只拿来看、拿来听。这里是会替人上传本机文件的那条路
+// （出图、改图、出片、配音、自定义脚本、多段表单都从 runTask 进来），又知道这一次是「看」还是「生成」，所以只在这一处拦。
+// 报价卡那条路自己拼请求，不经过这里：它的参考按素材编号取，缓存里的文件没有编号；直接填地址的，本机地址一律不收。
 import type { JsonRecord } from "../jsonUtils";
 import { isProjectCacheUrl } from "../assets/projectCacheFile";
 import { findReferenceResidue } from "../catalog/archetypeInput";

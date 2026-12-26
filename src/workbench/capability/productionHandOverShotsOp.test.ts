@@ -90,6 +90,7 @@ describe('handOverShotsOp', () => {
     const { waves, options } = world.dispatches[0]!
     expect(waves).toEqual([['n1', 'n2']])
     expect(options.claimAdmittedByHost).toBe(true)
+    expect(options.keepsCut, '助手重拍的先给他看，不自己顶掉片子里那条').toBe(true)
     const recordIds = options.canvasRunRecordIds as Map<string, string>
     expect([...recordIds.keys()]).toEqual(['n1', 'n2'])
     expect([...recordIds.values()]).toEqual(world.consents[0]!.shots.map((consent) => consent.runRecordId))

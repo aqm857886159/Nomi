@@ -411,6 +411,8 @@ export type HandedOverBatchProgress = Readonly<{
   unsubmittedShots: readonly string[];
   /** 出好了、还没排上时间轴的镜头。 */
   readyNodeIds: readonly string[];
+  /** 出好了、片子里也排着的镜头。片子放的是当时给它的那一条，重拍的不自己顶掉：要他点头，再把那一段的画面换成新的。 */
+  inCutShots?: readonly HandedOverShotProgress[];
   budget: Readonly<{ currency: string; authorized: number | null; actual: number | null; anySpent: boolean }>;
   notice?: string;
 }>;
@@ -567,6 +569,8 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       budget,
     };
   }
+  const placed = input.nodesOnTimeline?.();
+  const inCutShots = completedShots.filter(({ nodeId }) => nodeId && placed?.has(nodeId));
   const notice = hasUnsubmitted
     ? `${completedShots.length > 0 ? `Succeeded: ${completedShots.map((shot) => shot.shotId).join(", ")}. ` : ""}Not submitted (still in draft): ${unsubmittedShots.join(", ")}.`
     : undefined;
@@ -581,6 +585,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       attentionShots,
       unsubmittedShots,
       readyNodeIds: [],
+      ...(inCutShots.length ? { inCutShots } : {}),
       budget,
       ...(notice ? { notice } : {}),
     };
@@ -596,11 +601,11 @@ export function projectHandedOverBatchProgress(input: Readonly<{
       attentionShots: [],
       unsubmittedShots,
       readyNodeIds: [],
+      ...(inCutShots.length ? { inCutShots } : {}),
       budget,
       ...(notice ? { notice } : {}),
     };
   }
-  const placed = input.nodesOnTimeline?.();
   const readyNodeIds = completedShots.flatMap(({ nodeId }) => (nodeId && !placed?.has(nodeId) ? [nodeId] : []));
   return {
     state: "completed",
@@ -612,6 +617,7 @@ export function projectHandedOverBatchProgress(input: Readonly<{
     attentionShots: [],
     unsubmittedShots: [],
     readyNodeIds,
+    ...(inCutShots.length ? { inCutShots } : {}),
     budget,
   };
 }

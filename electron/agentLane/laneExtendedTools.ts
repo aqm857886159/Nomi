@@ -176,14 +176,16 @@ function nextActionFor(
   }
 }
 
-/** 等出完那一次读回来之后怎么接：他插了话先答他；有没出来的，剪好的、点名问剩下的，不自己重拍。 */
+/** 等出完那一次读回来之后怎么接：他插了话先答他；有没出来的，剪好的、点名问剩下的，不自己重拍；重拍的已经在片子里，等他点头再换。 */
 function checkedJobAction(result: unknown): LaneToolNextAction | undefined {
   const read = (result ?? {}) as { waitEnded?: string; batchProgress?: HandedOverBatchProgress }
   if (read.waitEnded === 'user_wrote') return { kind: 'none',
     userSees: 'The user wrote a message, so the wait ended early. Nothing was stopped: everything already sent keeps running and will land on its own. Answer him first, then call check_job with untilDone again if he still wants the rest of the work done.' }
   const progress = read.batchProgress
-  if (!progress?.attentionShots.length || progress.inFlightShots.length) return undefined
+  if (!progress || progress.inFlightShots.length) return undefined
   const named = (shots: HandedOverBatchProgress['completedShots']) => shots.map((shot) => shot.title ?? shot.shotId).join(', ')
+  if (!progress.attentionShots.length) return progress.inCutShots?.length ? { kind: 'none',
+    userSees: `Already in the cut: ${named(progress.inCutShots)}. The cut keeps playing the take it was given. If you just made one of these again, show him the new take, and use swap_clip_media on its clip once he agrees.` } : undefined
   return { kind: 'none',
     userSees: `${progress.completedShots.length ? `Ready: ${named(progress.completedShots)}. Carry on with these.` : 'None of them is ready.'} Did not come out: ${named(progress.attentionShots)}. Name these to the user and ask whether to make them again; do not generate them again on your own.` }
 }

@@ -3,7 +3,6 @@ import type { ShotTableColumn } from '../../../../../electron/shared/canvas/shot
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { cn } from '../../../../utils/cn'
-import { ICON_TIERS } from '../../../../design/iconTiers'
 import { WorkbenchButton } from '../../../../design'
 import type { ShotTableRowView } from './selectShotTableRows'
 import { shotTableTotalSeconds } from './selectShotTableRows'

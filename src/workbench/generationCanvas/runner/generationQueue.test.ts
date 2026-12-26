@@ -554,7 +554,10 @@ describe('生成队列外化', () => {
     expect(useGenerationQueueStore.getState().batches[batchId]?.paused).toBe(false)
   })
 
-  it('批量成功后回填时间轴：引用该节点的 clip 换成新产物 URL（对齐单发路径）', async () => {
+  it.each([
+    ['他自己点的批量重新生成：片子里那段换成新的这一条', undefined, (id: string) => `https://example.com/${id}.png`],
+    ['助手替他重拍：新的先给他看，片子里还是原来那条', true as const, () => 'https://example.com/old.png'],
+  ])('%s', async (_name, keepsCut, playing) => {
     const [id] = addImageNodes(1)
     const staleClip = {
       id: 'c-batch-1', type: 'image', sourceNodeId: id, label: id, url: 'https://example.com/old.png',
@@ -568,13 +571,14 @@ describe('生成队列外化', () => {
 
     const result = await runGenerationNodesBatch([id], { target: projectTarget,
       concurrency: 1,
+      ...(keepsCut ? { keepsCut } : {}),
       executor: async () => [fakeResult(id)] as const,
     })
 
     expect(result.successes).toHaveLength(1)
+    expect(useGenerationCanvasStore.getState().nodes.find((node) => node.id === id)?.result?.url, '画布上都是新的').toBe(`https://example.com/${id}.png`)
     const clip = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === 'c-batch-1')
-    // 修复前：批量路径不回填，时间轴 clip 仍指旧 URL。
-    expect(clip?.url).toBe(`https://example.com/${id}.png`)
+    expect(clip?.url).toBe(playing(id))
   })
 
   it('不变量③：不传 batchId 时行为不变（退化路径 = 回滚保险）', async () => {

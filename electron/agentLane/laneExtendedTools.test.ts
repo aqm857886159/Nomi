@@ -139,6 +139,8 @@ describe('工具回执从真实审批结论派生', () => {
     const interrupted = await check({ waitEnded: 'user_wrote', batchProgress: progress(['刷牙'], ['挤一条'], []) })
     expect(interrupted).toMatch(/Nothing was stopped.*Answer him first/)
     expect(await check({ batchProgress: progress([], ['挤一条'], []) })).toBeUndefined()
+    const again = progress([], ['挤一条', '刷牙'], [])
+    expect(await check({ batchProgress: { ...again, inCutShots: [again.completedShots[1]] } })).toMatch(/^Already in the cut: 刷牙\. The cut keeps playing.*swap_clip_media on its clip once he agrees/)
   })
 
   it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {

@@ -348,6 +348,8 @@ export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'led
    * 不在这里的是不花钱的本地 / 文本节点。缺省 = 这一批没有要花钱的节点。
    */
   canvasRunRecordIds?: ReadonlyMap<string, string>
+  /** 片子里排着的那一条先不换：新的先给他看，他说行才换进去（助手替他重拍）。缺省 = 出好就换上（他自己点的重新生成）。 */
+  keepsCut?: true
   /** Maximum concurrent runs. Defaults to 6（用户拍板：同一波内尽量并行，框选 6 个镜头能一起跑，
    *  不再一个一个来）。有依赖的镜头仍按波次串行（锚先于镜头），这只调「同波内同时几个」。上限 8。 */
   concurrency?: number
@@ -357,8 +359,15 @@ export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'led
   ) => void
 }
 
-
-
+/**
+ * 片子里引用这个节点的那几段换成刚出好的这一条：位置不变，没排进片子就什么都不做。
+ * 只有它就是当前图才换（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
+ */
+function cutPlaysNewTake(target: RunProjectTarget, nodeId: string, result: GenerationNodeResult): void {
+  whenRunTargetLoaded(target, () => {
+    if (useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(nodeId, result)
+  })
+}
 
 /**
  * Run a batch of generation nodes with bounded concurrency. Each node
@@ -414,11 +423,7 @@ export async function runGenerationNodesBatch(
           ...(options.batchId ? { batchId: options.batchId } : {}),
         })
         successes.push({ nodeId, result })
-        // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
-        // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
-        whenRunTargetLoaded(options.target, () => {
-          if (useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(nodeId, result)
-        })
+        if (!options.keepsCut) cutPlaysNewTake(options.target, nodeId, result)
         options.onNodeResult?.({ ok: true, nodeId, result })
       } catch (error: unknown) {
         const normalizedError = error instanceof Error ? error : new Error(String(error))
@@ -596,9 +601,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
           target: project.binding,
           ...(opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}),
         })
-        whenRunTargetLoaded(project.binding, () => {
-          if (useGenerationCanvasStore.getState().nodes.find(node => node.id === runId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(runId, result)
-        })
+        cutPlaysNewTake(project.binding, runId, result)
         break
       } catch (error) {
         if (optimisticRunId) await clearAttempt()
