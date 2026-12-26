@@ -14,13 +14,18 @@
 //     边界挪走了（边界主人台账记了 reanchored）就核台账里的新锚——和 check:boundary-owners 经同一个改锚解析读台账；
 //     边界退役了（台账记了 retirements）只认有凭据的：参照提交上这份合同已经声明过它、主人当时确实在那个文件，或参照提交的台账已经记着这一行；
 //     否则按未登记报——否则「新合同声明一个不存在的符号 + 记一行退役」就能绕过这道闸；
-//   · 棘轮：基线存身份不存裸数字、只减不增；和参照提交比，已有概念的口子只许变少。
+//   · 棘轮：基线存身份不存裸数字、只减不增；和参照提交比，已有概念的口子只许变少；
+//   · 一件事的全部地方（登记里带 places 的，判据在 scripts/whole-map.mjs）：记着的一处没了、新代码拿了主人的答案却不在图里、答「无关」却在用，都是红。
 //
 // 用法：
 //   node scripts/check-concept-owners.mjs                      # 门岗（gates:contracts 跑的就是它）
 //   node scripts/check-concept-owners.mjs --map                # 另外打印「受管合同 → 碰到的概念」
 //   node scripts/check-concept-owners.mjs --source-ref <提交> --concept <名字或 subject> ...
 //        # 复验：拿现在这本账去判当年那份代码（先验会红，R17）。诊断模式不判合同与历史棘轮。
+//   node scripts/check-concept-owners.mjs --thing <名字> --answer '<文件>#<函数>' --as 一处|无关|没了 [--why '为什么']
+//        # 一件事新长出一处、搬了家或没了：答一句，名单自己改
+//   node scripts/check-concept-owners.mjs --commit <提交>
+//        # 这次提交碰了哪件事、还有哪几处没动；漏了就红
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -58,9 +63,11 @@ import {
   underRoots,
   workingTreeSource,
 } from './concept-owners-scan.mjs'
-import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
+import { CONCEPT_OWNERS_DIR, conceptFileName, loadConceptRegistry } from './concept-registry-lib.mjs'
 import { todayUtc } from './lib/datedDebts.mjs'
+import { formatEntryJson } from './lib/entryDirectory.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
+import { answerThing, claimsOf, droppedPlaces, evaluateThings, touchedThings, uniqueClaimsOf } from './whole-map.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
 const CONTRACTS_DIR = 'docs/fixes'
@@ -85,6 +92,10 @@ const RULE_TEXT = {
   'baseline-grew': ['基线比参照提交长了', '已登记概念的第二写口 / 冻结写门只许变少。修代码，别抬基线挤过门岗（R17.0 第 4 条）。'],
   'concept-dropped': ['概念从登记表里消失了，但主人还在', '撤销登记前先把主人收掉或并进别的概念；改名不算撤销（按名字、主人、计数键都能认出来）。'],
   'superseded-owner-retained': ['替换概念主人后旧实现仍在代码里（遗留双轨）', '推翻或调整旧决定做单源演进时，同提交删掉旧主人的定义（或在过渡期显式设为 pending 并写 migration_strategy），不留无主兼容双轨（P1 / R33）。'],
+  'map-place-gone': ['图里记着的一处找不到了', "搬家或改名 → --as 一处 答新地方；真没了 → --as 没了。答法：node scripts/check-concept-owners.mjs --thing <名字> --answer '<文件>#<函数>' --as …"],
+  'map-new-place': ['有代码用了这件事主人的答案，图里没有它', '照每条后面那句命令答一句：算一处，或者（只有文档能答）无关并写清为什么。'],
+  'map-false-unrelated': ['答了「无关」，其实在用', '改答 --as 一处；真无关的话，让它别再拿主人的答案。'],
+  'map-place-dropped': ['从图里悄悄拿掉了一处', "它不再是一处 → --as 无关 --why '为什么'；没这回事 → 把它写回去。"],
   'reference-unavailable': ['拿不到参照提交，证明不了棘轮没有回升', '设 CONCEPT_OWNERS_BASE_REF（或 ROOT_CAUSE_BASE_REF）指向 merge-base；拿不到参照就不放行（fail-closed）。'],
   'filter-unknown': ['--concept 点名的概念不存在', '用登记表里的 name 或 subject。'],
 }
@@ -102,7 +113,7 @@ function readOption(argv, name) {
 }
 
 export function parseArgs(argv) {
-  const known = new Set(['--repo-root', '--source-ref', '--concept', '--map'])
+  const known = new Set(['--repo-root', '--source-ref', '--concept', '--map', '--commit', '--thing', '--answer', '--as', '--why'])
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (!arg.startsWith('--')) continue
@@ -116,6 +127,10 @@ export function parseArgs(argv) {
     sourceRef,
     conceptFilter: readOption(argv, '--concept'),
     printMap: argv.includes('--map'),
+    commit: readOption(argv, '--commit').at(-1) ?? null,
+    answer: argv.includes('--answer')
+      ? { thing: readOption(argv, '--thing').at(-1), place: readOption(argv, '--answer').at(-1), as: readOption(argv, '--as').at(-1), why: readOption(argv, '--why').at(-1) }
+      : null,
   }
 }
 
@@ -170,6 +185,7 @@ export function loadReference(repoRoot, environment) {
     ref,
     baseline: baseline.missing ? null : baseline.value,
     concepts: sanitizeConcepts(registry?.concepts),
+    things: registry?.things ?? [],
     retirementEvidence: {
       retiredAtRef: new Set((Array.isArray(rowsAtRef) ? rowsAtRef : []).map(boundaryIdentity)),
       // 参照提交的整棵树只在有新退役行要核的时候才建
@@ -235,6 +251,11 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     return 1
   }
   const concepts = sanitizeConcepts(registry?.concepts)
+  const things = registry.things
+  // 图里的每一处也算有人认领：吸收进来的旧登记照样防第二份、照样接得住合同声明的边界。
+  const thingClaims = things.map(claimsOf)
+  const uniqueClaims = [...concepts, ...things.map((thing) => uniqueClaimsOf(thing, source.read))]
+  const claims = [...concepts, ...thingClaims]
   // 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
   const deadlines = evaluateExceptionDeadlines({ concepts, today: todayUtc(environment) })
   findings.push(...deadlines.findings)
@@ -262,14 +283,23 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
   // ③ 定义：写接口与旧形状的全部定义处（含参照登记表里主人的符号，用来判「概念消失但主人还在」）
   const files = source.listFiles()
   if (source.preload) source.preload(files.filter(isScannableSource))
-  const symbols = definitionSymbols(concepts)
+  const symbols = definitionSymbols(uniqueClaims)
   for (const concept of reference?.concepts ?? []) {
     if (concept?.owner && isIdentifierSymbol(concept.owner.symbol)) symbols.add(concept.owner.symbol)
   }
   const definitions = collectDefinitions({ files, read: source.read, symbols: [...symbols] })
 
-  const ownership = evaluateOwnership({ concepts, definitions, exists: source.exists, read: source.read })
-  for (const item of ownership.findings) if (include(item.concept)) findings.push(item)
+  const ownership = evaluateOwnership({ concepts: uniqueClaims, definitions, exists: source.exists, read: source.read })
+  const thingNames = new Set(things.map((thing) => thing.name))
+  // 图里的一处还在不在由下一步判（它认得文档的一节、登记的频道名，这里只认函数定义）。
+  for (const item of ownership.findings) if (include(item.concept) && !thingNames.has(item.concept)) findings.push(item)
+
+  // 一件事的全部地方。规矩文件要全仓的（文档不在 listFiles 里）。
+  if (!diagnostic && things.length) {
+    const ruleFiles = sourceRef ? source.listAll() : trackedFiles({ cwd: repoRoot })
+    findings.push(...evaluateThings({ things, concepts, files, ruleFiles, read: source.read }))
+    if (reference && !reference.error) findings.push(...droppedPlaces({ things, referenceThings: reference.things, read: source.read }))
+  }
 
   // ④ 门：pending 概念的写门冻结、例外账；reference 禁令
   const pendingWriteDoors = []
@@ -327,14 +357,14 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     const retirementStands = !reference
       ? () => true
       : reference.error ? () => false : (row) => retirementHasProof(row, reference.retirementEvidence)
-    const result = evaluateContracts({ concepts, contracts, ledger, retirementStands })
+    const result = evaluateContracts({ concepts: claims, contracts, ledger, retirementStands })
     unregisteredBoundaries.push(...result.findings.filter((item) => item.rule === 'unregistered-boundary'))
     findings.push(...result.findings.filter((item) => item.rule !== 'unregistered-boundary'))
     mapping = result.mapping
   }
 
   // ⑦ 基线：存身份，只减不增
-  const conceptsByName = new Map(concepts.map((concept) => [concept.name, concept]))
+  const conceptsByName = new Map(claims.map((concept) => [concept.name, concept]))
   const effectiveBaseline = baseline ?? { version: 1, second_write_ports: [], pending_write_doors: [] }
   if (!baseline) findings.push({ rule: 'baseline-invalid', message: `缺少 ${BASELINE_PATH}` })
   const baselineFindings = validateBaseline(effectiveBaseline, { conceptsByName })
@@ -365,6 +395,7 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
       concepts,
       referenceConcepts: reference.concepts,
       ownerStillDefined,
+      thingClaims,
     }))
   }
 
@@ -394,8 +425,42 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], printMap =
     + ` · 写接口 ${apiCount} 个 · 第二写口 0 新增（基线在册 ${effectiveBaseline.second_write_ports.length}）`
     + ` · pending 冻结写门 ${pendingWriteDoors.length}`
     + (diagnostic ? '' : ` · 身份比对 ${comparators.length} 处全部登记 · 受管合同 ${governedCount} 份，未登记的共享边界 ${effectiveBaseline.unregistered_boundaries?.length ?? 0} 处冻结在基线（只减不增）`)
-    + ` · parity_test ${parityCount}/${selected.length}${historyNote}`)
+    + ` · parity_test ${parityCount}/${selected.length}`
+    + (diagnostic ? '' : ` · 全图 ${things.map((thing) => `${thing.name} ${thing.places.length} 处`).join('、') || '还没有'}`)
+    + historyNote)
   return 0
+}
+
+/** 答一句，名单自己改。 */
+function answer({ repoRoot, answer: { thing: name, place, as, why }, log = console.log }) {
+  const { things } = loadConceptRegistry(repoRoot)
+  const thing = things.find((item) => item.name === name || item.subject === name)
+  if (!thing) throw new Error(`没有叫「${name ?? ''}」的事；现在有：${things.map((item) => item.name).join('、')}`)
+  const source = workingTreeSource(repoRoot)
+  const next = answerThing(thing, { place, as, why, files: source.listFiles(), ruleFiles: trackedFiles({ cwd: repoRoot }), read: source.read })
+  fs.writeFileSync(path.join(repoRoot, CONCEPT_OWNERS_DIR, conceptFileName(thing.subject)), formatEntryJson(next))
+  log(`✅「${thing.name}」现在 ${next.places.length} 处（${place}：${as}）`)
+  return 0
+}
+
+/** 一次提交碰了哪件事、还有哪几处没动。漏了就退 1。 */
+export function replay({ repoRoot, commit, things = loadConceptRegistry(repoRoot).things, log = console.log }) {
+  const diff = git(repoRoot, ['diff', '-U0', '--no-renames', '--no-color', `${commit}^`, commit])
+  if (diff.status !== 0) throw new Error(`读不到提交 ${commit}：${diff.stderr.trim()}`)
+  const tree = (ref) => {
+    const source = gitRefSource(repoRoot, ref)
+    const files = source.listFiles().filter(isScannableSource)
+    if (source.preload) source.preload(files)
+    return { files, read: source.read }
+  }
+  const touched = touchedThings({ things, before: tree(`${commit}^`), after: tree(commit), diff: diff.stdout })
+  for (const { thing, moved, left } of touched) {
+    log(`${left.length ? '✖' : '✅'}「${thing}」这次动了 ${moved.length} 处，还有 ${left.length} 处没动`)
+    for (const place of moved) log(`    动了 ${place.then ?? place.path}#${place.symbol}`)
+    for (const place of left) log(`    没动 ${place.then ?? place.path}#${place.symbol}`)
+  }
+  if (!touched.length) log('✅ 没碰到图里的任何一处')
+  return touched.some((item) => item.left.length) ? 1 : 0
 }
 
 function main() {
@@ -406,7 +471,12 @@ function main() {
     console.error(`✖ ${error instanceof Error ? error.message : String(error)}`)
     process.exit(2)
   }
-  process.exitCode = run(options)
+  try {
+    process.exitCode = options.answer ? answer(options) : options.commit ? replay(options) : run(options)
+  } catch (error) {
+    console.error(`✖ ${error instanceof Error ? error.message : String(error)}`)
+    process.exitCode = 1
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

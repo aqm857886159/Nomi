@@ -100,7 +100,7 @@
     "check:vocabularies": "node --test ./scripts/check-vocabularies*.node-test.mjs && node ./scripts/check-vocabularies.mjs",
     "check:store-lifetime": "node ./scripts/check-store-lifetime.mjs",
     "check:error-registries": "node ./scripts/check-error-registries.mjs",
-    "check:concept-owners": "node --test ./scripts/check-concept-owners.node-test.mjs ./scripts/concept-owners-approval.node-test.mjs && node ./scripts/check-concept-owners.mjs",
+    "check:concept-owners": "node --test ./scripts/check-concept-owners.node-test.mjs ./scripts/concept-owners-approval.node-test.mjs ./scripts/whole-map.node-test.mjs && node ./scripts/check-concept-owners.mjs",
     "check:read-path-writes": "node --test ./scripts/check-read-path-writes.node-test.mjs && node ./scripts/check-read-path-writes.mjs",
     "check:no-default-overwrite": "node ./scripts/check-no-default-overwrite.mjs",
     "gen:agents": "node ./scripts/gen-agents-md.mjs",

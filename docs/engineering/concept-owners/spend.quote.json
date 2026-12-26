@@ -1,0 +1,240 @@
+{
+  "name": "报价",
+  "subject": "spend.quote",
+  "says": [
+    "要花多少钱",
+    "多少积分",
+    "价格不对",
+    "价钱",
+    "约价",
+    "估价"
+  ],
+  "owner": {
+    "path": "electron/ai/onboarding/vendorPricePreview.ts",
+    "symbol": "quoteFinalRequest",
+    "through": [
+      {
+        "path": "electron/ai/onboarding/vendorPricePreview.ts",
+        "symbol": "quoteReferenceSpec"
+      },
+      {
+        "path": "electron/ai/onboarding/vendorPricePreview.ts",
+        "symbol": "resolveCatalogShotPrice"
+      },
+      {
+        "path": "electron/ai/onboarding/onboardingIpc.ts",
+        "symbol": "nomi:onboarding:vendor-price-preview"
+      },
+      {
+        "path": "electron/preload.ts",
+        "symbol": "vendorPricePreview"
+      },
+      {
+        "path": "electron/spendQuote.ts",
+        "symbol": "quoteSpendLine"
+      },
+      {
+        "path": "electron/spendQuote.ts",
+        "symbol": "prepareSpendQuote"
+      },
+      {
+        "path": "electron/capabilityCore/liveGenerationRuntime.ts",
+        "symbol": "resolveShotPrice"
+      },
+      {
+        "path": "electron/capabilityCore/appIntegration.ts",
+        "symbol": "resolveShotPrice"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "priceCandidateOf"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "readPricePreviewOnce"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "readPricedItems"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "usePriceCandidates"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "usePricePreview"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "useNodePricePreview"
+      },
+      {
+        "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "symbol": "useNodesPricePreview"
+      }
+    ]
+  },
+  "places": [
+    {
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "nomi:onboarding:model-unit-prices"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "priceFromSnapshot"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "classifyPriceKey"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromFinalRequest"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromRequest"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "renderSelectionForSnapshot"
+    },
+    {
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "quote"
+    },
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "dispatch"
+    },
+    {
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "buildMultiShotGateProjectionFor"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+      "symbol": "handleGateRequestOperation"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+      "symbol": "planningForCall"
+    },
+    {
+      "path": "electron/catalog/priceSnapshotShape.ts",
+      "symbol": "snapshotModelId"
+    },
+    {
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "askForAppSpend"
+    },
+    {
+      "path": "electron/productionRun/prepareProductionGenerationAuthorization.ts",
+      "symbol": "prepareProductionGenerationAuthorization"
+    },
+    {
+      "path": "electron/productionRun/prepareProductionGenerationAuthorization.ts",
+      "symbol": "prepareProductionGenerationReauthorization"
+    },
+    {
+      "path": "electron/productionRun/shotPricing.ts",
+      "symbol": "buildMultiShotGateProjection"
+    },
+    {
+      "path": "electron/productionRun/shotPricing.ts",
+      "symbol": "projectMultiShotPreview"
+    },
+    {
+      "path": "electron/shared/contracts/shotPricingRule.ts",
+      "symbol": "deriveShotPrice"
+    },
+    {
+      "path": "electron/shared/contracts/vendorPriceTotals.ts",
+      "symbol": "priceBucketAmount"
+    },
+    {
+      "path": "electron/shared/contracts/vendorPriceTotals.ts",
+      "symbol": "sumPricesByUnit"
+    },
+    {
+      "path": "electron/spendConfirmGrant.ts",
+      "symbol": "confirmSpendAndMintGrant"
+    },
+    {
+      "path": "electron/spendGrant.ts",
+      "symbol": "assertAndConsumeQuotedSpend"
+    },
+    {
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "consumeTaskSpend"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelSpendCard.ts",
+      "symbol": "projectSpendCard"
+    },
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+      "symbol": "useAgentPanelSpendCard"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "generateAnchorCard"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "draftNodeFromPlanNode"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "shotRowPrice"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "storyboardBatchPrice"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "confirmAndRunPlan"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useBatchPlanCost.ts",
+      "symbol": "useBatchPlanCost"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+      "symbol": "SpendConfirmEstimate"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "generationPriceCandidate"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "priceRequest"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "sampleFinalPriceRequest"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "symbol": "sampleFinalCredits"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "symbol": "useSampleFinalCost"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "symbol": "useSendCost"
+    },
+    {
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "retryFailedGenerationRows"
+    }
+  ]
+}

@@ -29,7 +29,7 @@
 | `pnpm run check:i18n` | 中英两边的键对得齐、单复数对、引用的键存在；按中文文案判错误类别的存量只减不增；不许写免费 / 没扣费这类断言 |
 | `pnpm run check:i18n-visible-text` | 用户看得见的字不许写死：`src/` 一处都不许有；`electron/` 还有存量清单，只减不增 |
 | `pnpm run check:framework-boundary` | 框架已经提供的能力不许再长一份自写版本；存量只减不增、绑方案、到期即红 |
-| `pnpm run check:concept-owners` / `check:boundary-owners` | 一个概念只有一个主人、第二个写口即红 / 合同里声明过的主人今天还在不在 |
+| `pnpm run check:concept-owners` / `check:boundary-owners` | 一个概念一个主人，一件事的几处不漏 / 合同声明过的主人还在不在 |
 | `pnpm run check:test-waits` | 测试里不许手写墙钟等待（截止时间轮询、写死的超时）；登记过的存量只减不增 |
 | `node scripts/door-map.mjs <符号或文件>` | 数门（列出一份状态的全部写/读入口，输出直接粘进根因合同 `doors`）|
 | `node scripts/goal-red-on-base.mjs -- <目标测试文件…>` / `--changed` | 目标测试在修前代码上红不红：生产文件退回合并基点、测试留分支版本，在临时副本里跑，逐条归「断言红 / 崩溃红 / 加载红 / 绿」；有加载红或全绿判不合格。实现线交回前跑，输出贴进交回报告 |
@@ -38,7 +38,7 @@
 | `pnpm run check:real-media-fixture` | 画布性能、导入、导出、走查各至少一条真素材测试，合成夹具只减不增；缺素材硬红，不许 skip；同时校验发版清单 |
 | `pnpm run check:rule-aliases` | 规矩自检：编号解析得到、执行点和写到的文件命令真的在、`rules.md` 和 CLAUDE.md 常驻段与正本一致、拿旧案重放每条都还有规则拦、字节只减不增 |
 | `node scripts/fix-churn.mjs <路径>` / `--staged` / `--range <base>..HEAD --warn` | 方向检查计数器：文件 / 目录 / concept-owners 概念 的 fix 与 revert-fix 数，命中就改派类根因复盘（几天几次算命中见规则 RW「反复修先停下看类根因」） |
-| `node scripts/check-dispatch-brief.mjs <任务书.md>` | 派工书检查：范围、不碰清单、停点（只读线只要范围和停点）；第 3 轮修补要引用复盘文档；改模型可见工具要引用 [`model-facing-tool-checklist.md`](model-facing-tool-checklist.md)；命中 [`seams.json`](seams.json) 14 天内修过的交接处，要有一行「交接处：」 |
+| `node scripts/check-dispatch-brief.mjs <任务书.md>` | 派工书检查：范围、不碰清单、停点（只读线只要范围和停点）；第 3 轮修补要引用复盘文档；改模型可见工具要引用 [`model-facing-tool-checklist.md`](model-facing-tool-checklist.md)；[`seams.json`](seams.json) 14 天内修过的要写「交接处：」；图里有的写「哪件事：」，全部地方自动附上 |
 | `pnpm run check:self-written` | 自写登记门岗（P0）：`src/`、`electron/` 里新增、在领域目录之外又没登记的代码文件就红（测试 / 类型声明 / 纯接线豁免）；`under-review` 过了 `reviewBy` 且这次改动碰它的文件就红，新登记 ≤30 天、最多续一次（`renewed` 记录），`to-replace` 的文件都没了就红「请删登记」|
 | `node scripts/self-written-review.mjs`（`pnpm run audit:self-written`） | 排版本计划时跑一遍，把到期清单（待替换 / 评估到期 / 复查日已到）给用户看，结论改回 `self-written.json` |
 | `pnpm run check:framework-surface` | 框架接触面门岗（登记框架公开的**每个字段**都要有一条裁决：派生/常量/不用/上游默认/带到期日的债；上游升级加字段即红）|

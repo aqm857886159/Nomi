@@ -1,4 +1,4 @@
 {
-  "_schema": "v2：concepts: [{ name, subject, lifecycle, authority_kind, trust_domain, fact_kind, migration_status, migration_strategy?, owner: { path, symbol }, write_api: [{ path, symbol }], forbidden_derivations: [{ symbol, kind, why }], identity_fields?, parity_test?, allowed_consumers: [path], since, notes }] · 字段表与判据见 docs/engineering-rules.md R33.4 · 门岗 pnpm run check:concept-owners",
+  "_schema": "v2：concepts: [{ name, subject, lifecycle, authority_kind, trust_domain, fact_kind, migration_status, migration_strategy?, owner: { path, symbol }, write_api: [{ path, symbol }], forbidden_derivations: [{ symbol, kind, why }], identity_fields?, parity_test?, allowed_consumers: [path], since, notes }] · 带 places 的是「一件事」的全部地方：{ name, subject, says: [说法], owner: { path, symbol, through?: [{ path, symbol }] } 或 \"没有\", places: [{ path, symbol }], unrelated?: [{ path, symbol, why }] }，判据 scripts/whole-map.mjs · 字段表与判据见 docs/engineering-rules.md R33.4 · 门岗 pnpm run check:concept-owners",
   "schema_version": 2
 }

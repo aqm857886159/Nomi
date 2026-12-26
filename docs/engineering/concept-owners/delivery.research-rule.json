@@ -1,0 +1,98 @@
+{
+  "name": "调研规矩",
+  "subject": "delivery.research-rule",
+  "says": [
+    "先查别人",
+    "找对标",
+    "怎么调研"
+  ],
+  "owner": {
+    "path": "docs/engineering/rules.json",
+    "symbol": "P5"
+  },
+  "places": [
+    {
+      "path": "docs/engineering-rules.md",
+      "symbol": "R5 找对标与接现成"
+    },
+    {
+      "path": "docs/engineering/agent-orchestration-playbook.md",
+      "symbol": "15. 调研派工"
+    },
+    {
+      "path": "docs/engineering/agent-orchestration-playbook.md",
+      "symbol": "16. 「先查别人」的机器强制"
+    },
+    {
+      "path": "docs/engineering/codex/templates/fact-finding.md",
+      "symbol": "找对标"
+    },
+    {
+      "path": "docs/engineering/codex/templates/ui-mockup.md",
+      "symbol": "界面设计稿 → 清单 → 生产组件验证"
+    },
+    {
+      "path": "docs/engineering/design-card.md",
+      "symbol": "填几格"
+    },
+    {
+      "path": "docs/engineering/design-pipeline.md",
+      "symbol": "从头到尾"
+    },
+    {
+      "path": "docs/engineering/design-pipeline.md",
+      "symbol": "清单格式"
+    },
+    {
+      "path": "docs/engineering/direction-check-template.md",
+      "symbol": "5. 这一整块归谁"
+    },
+    {
+      "path": "docs/lessons/prior-art-check-cannot-rely-on-memory.md",
+      "symbol": "查不查不能靠记性"
+    },
+    {
+      "path": "docs/research/TEMPLATE.md",
+      "symbol": "2.2 对标"
+    },
+    {
+      "path": "docs/research/TEMPLATE.md",
+      "symbol": "3. 反方视角"
+    },
+    {
+      "path": "scripts/check-board-parity.mjs",
+      "symbol": "checkPriorArt"
+    },
+    {
+      "path": "scripts/check-dispatch-brief.mjs",
+      "symbol": "hardPartProblems"
+    },
+    {
+      "path": "scripts/claude-hooks/self-check.sh",
+      "symbol": "【先查别人"
+    },
+    {
+      "path": "scripts/claude-hooks/self-check.sh",
+      "symbol": "【调研】"
+    },
+    {
+      "path": "scripts/pr-judgement-lib.mjs",
+      "symbol": "hasProtectionExit"
+    },
+    {
+      "path": "scripts/prior-art-lib.mjs",
+      "symbol": "evaluatePlan"
+    },
+    {
+      "path": "scripts/prior-art-lib.mjs",
+      "symbol": "evaluatePullRequest"
+    }
+  ],
+  "unrelated": [
+    {
+      "path": "docs/engineering/design-pipeline.md",
+      "symbol": "设计图流程：给谁用",
+      "why": "这一段只说样图由谁批，不讲怎么找对标"
+    }
+  ]
+}

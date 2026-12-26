@@ -1,0 +1,365 @@
+{
+  "name": "一镜的内容",
+  "subject": "storyboard.shot-content",
+  "says": [
+    "镜头内容",
+    "分镜内容",
+    "镜头表里改了",
+    "画布和分镜对不上"
+  ],
+  "owner": "没有",
+  "places": [
+    {
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "canvasCandidate"
+    },
+    {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "candidate"
+    },
+    {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "projectDocumentPlan"
+    },
+    {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "storyboardPlanFromDraftSubjects"
+    },
+    {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "storyboardSubjectsFromDrafts"
+    },
+    {
+      "path": "electron/capabilityCore/generationDraftAdmission.ts",
+      "symbol": "admitDraftShots"
+    },
+    {
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "executeCanvasPlanPatchBatch"
+    },
+    {
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "bindShotNodes"
+    },
+    {
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "CANDIDATE_LANDING_FIELDS"
+    },
+    {
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "buildMaterializeShotsPayload"
+    },
+    {
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "materializeShotsSignature"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "authorPatch"
+    },
+    {
+      "path": "electron/productionRun/productionRunArtifactHelpers.ts",
+      "symbol": "storyboardMetadata"
+    },
+    {
+      "path": "electron/productionRun/productionRunCanvasLandingReducer.ts",
+      "symbol": "bindShotNodes"
+    },
+    {
+      "path": "electron/productionRun/productionRunIpc.ts",
+      "symbol": "storyboardMetadata"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasModelShapes.ts",
+      "symbol": "storyboardShotSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "storyboardPatchShotsInputSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generation.ts",
+      "symbol": "generationResolveInputSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "symbol": "authorFieldDescriptions"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "symbol": "authorShape"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+      "symbol": "PlanShot"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+      "symbol": "project"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "addShotsSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "shotFields"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "updateShotsSchema"
+    },
+    {
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "summarizeDraftedShotsForModel"
+    },
+    {
+      "path": "electron/shared/canvas/canvasNodeFactory.ts",
+      "symbol": "buildCanvasNode"
+    },
+    {
+      "path": "electron/shared/generationShotEnvelope.ts",
+      "symbol": "withShotAuthorFields"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardPlan.ts",
+      "symbol": "PlanShot"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardPlanSchema.ts",
+      "symbol": "planShotSchema"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardPromptCompiler.ts",
+      "symbol": "compileShotOutbound"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardShotScope.ts",
+      "symbol": "resolveKeyframeParams"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardShotScope.ts",
+      "symbol": "resolveShotParams"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "candidateFields"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "patchStoryboardSubject"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "storyboardRow"
+    },
+    {
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "storyboardSubjectFromCandidate"
+    },
+    {
+      "path": "electron/shared/videoCapabilities/planResolver.ts",
+      "symbol": "PlanShotInput"
+    },
+    {
+      "path": "electron/shared/videoCapabilities/planResolver.ts",
+      "symbol": "resolveShot"
+    },
+    {
+      "path": "src/workbench/adoption/adoptStoryboardBatch.ts",
+      "symbol": "storyboardCaption"
+    },
+    {
+      "path": "src/workbench/adoption/adoptStoryboardBatch.ts",
+      "symbol": "storyboardCaptionText"
+    },
+    {
+      "path": "src/workbench/adoption/adoptStoryboardBatch.ts",
+      "symbol": "storyboardTransition"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "applyAgentRevision"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "intentStampMeta"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "placeLandedReferences"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "projectAnchorEdges"
+    },
+    {
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "adoptStoryboardNodes"
+    },
+    {
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "materializeShots"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
+      "symbol": "autoReferenceShot"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardOverrideActions.ts",
+      "symbol": "resolveStoryboardOverride"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "symbol": "projectPlanShotsOntoCreatedNodes"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "symbol": "projectShotNode"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "symbol": "projectShotOntoNodeByPlanMode"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "symbol": "projectStoryboardDesign"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "draftGraphOf"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "draftNodeFromPlanNode"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "shotRowArgs"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotPresentation.ts",
+      "symbol": "shotPresentation"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/shotRowModel.ts",
+      "symbol": "effectiveShotValue"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
+      "symbol": "storyboardComposerMeta"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "applyCanvasToolCall"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/candidateNodeMeta.ts",
+      "symbol": "plannedInputFromCandidate"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "buildPlannedNodeMeta"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "replacePlannedModel"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardAnchorPolicy.ts",
+      "symbol": "normalizeStoryboardAnchorDefaults"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "symbol": "patchShot"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "symbol": "previewStoryboardPatchShots"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "buildAnchorCardNode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "buildShotRowNodes"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "createEmptyStoryboardPlan"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "storyboardShotMetadata"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "addShot"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "duplicateShotAt"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "inheritedModelIdentity"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "insertShotAt"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "pairModelIdentity"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "planModelSelection"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "shotKindPatch"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardStrategy.ts",
+      "symbol": "mergeStoryboardShots"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardStrategy.ts",
+      "symbol": "splitStoryboardShot"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardStrategy.ts",
+      "symbol": "storyboardPlanToPlanShotInputs"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardTimelinePlan.ts",
+      "symbol": "planStoryboardTimeline"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardTimelinePlan.ts",
+      "symbol": "shotOrder"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts",
+      "symbol": "applyRegeneratedResultToClip"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts",
+      "symbol": "buildClipFromGenerationNode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "symbol": "overrideLabels"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "duplicateNodeForRegeneration"
+    },
+    {
+      "path": "src/workbench/project/projectOperationFailureText.ts",
+      "symbol": "SHOT_FIELD_KEYS"
+    }
+  ]
+}

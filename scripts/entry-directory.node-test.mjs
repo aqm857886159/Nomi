@@ -50,7 +50,8 @@ test('真实概念登记：每个文件名都恰好是 <subject>.json，subject 
   assert.equal(subjects.size, directory.entries.length, 'subject 不重复')
   assert.deepEqual(Object.keys(directory.meta).sort(), ['_schema', 'schema_version'])
   const registry = loadConceptRegistry(repoRoot)
-  assert.deepEqual(registry.concepts.map((concept) => concept.subject), [...subjects].sort(), '按 subject 排序（码位序）')
+  for (const list of [registry.concepts, registry.things]) assert.deepEqual(list.map((entry) => entry.subject), list.map((entry) => entry.subject).sort(), '按 subject 排序（码位序）')
+  assert.deepEqual([...registry.concepts, ...registry.things].map((entry) => entry.subject).sort(), [...subjects].sort(), '一份不漏：不是概念就是一件事')
 })
 
 test('真实逃逸账本：顶层字段都在 _meta.json，条目按 since + id 排序', () => {
@@ -79,7 +80,7 @@ test('概念登记：文件名和 subject 对不上 / 没有 subject / 文件坏
   assert.equal(loadConceptRegistry(root), null)
   const concept = { name: '甲', subject: 'catalog.alpha' }
   writeConcepts(root, [concept])
-  assert.deepEqual(loadConceptRegistry(root), { _schema: 'test', schema_version: 2, concepts: [concept] })
+  assert.deepEqual(loadConceptRegistry(root), { _schema: 'test', schema_version: 2, concepts: [concept], things: [] })
 
   fs.writeFileSync(path.join(root, CONCEPT_OWNERS_DIR, 'catalog.beta.json'), formatEntryJson({ name: '乙', subject: 'catalog.gamma' }))
   assert.throws(() => loadConceptRegistry(root), /catalog\.beta\.json：文件名必须是「<subject>\.json」/)

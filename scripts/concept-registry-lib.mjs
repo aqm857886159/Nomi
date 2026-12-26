@@ -31,7 +31,8 @@ export function subjectOfFileName(name) {
   return CONCEPT_SUBJECT_PATTERN.test(subject) ? subject : null
 }
 
-/** 目录内容 → 与原大文件同形的登记表 `{ ...meta, concepts }`（按 subject 排序）；文件名和 subject 对不上就抛错。 */
+/** 目录内容 → 登记表 `{ ...meta, concepts, things }`（各按 subject 排序）；文件名和 subject 对不上就抛错。
+ *  带 `places` 的是「一件事」（全部地方，scripts/whole-map.mjs 管判据），其余是概念（原来的形状不变）。 */
 export function assembleConceptRegistry(directory) {
   const problems = []
   for (const { name, value } of directory.entries) {
@@ -39,12 +40,12 @@ export function assembleConceptRegistry(directory) {
     else if (subjectOfFileName(name) !== value.subject) problems.push(`${name}：文件名必须是「<subject>.json」，这个概念的 subject 是 ${JSON.stringify(value.subject)}`)
   }
   if (problems.length) throw new Error(`${CONCEPT_OWNERS_DIR} 的概念文件不对：${problems.join('；')}`)
-  const concepts = directory.entries.map((entry) => entry.value).sort((left, right) => (left.subject < right.subject ? -1 : left.subject > right.subject ? 1 : 0))
-  return { ...directory.meta, concepts }
+  const entries = directory.entries.map((entry) => entry.value).sort((left, right) => (left.subject < right.subject ? -1 : left.subject > right.subject ? 1 : 0))
+  return { ...directory.meta, concepts: entries.filter((entry) => !Object.hasOwn(entry, 'places')), things: entries.filter((entry) => Object.hasOwn(entry, 'places')) }
 }
 
 /**
- * 唯一加载函数：工作树（不给 ref）或某个提交上的概念登记 → `{ _schema, schema_version, concepts }`。
+ * 唯一加载函数：工作树（不给 ref）或某个提交上的概念登记 → `{ _schema, schema_version, concepts, things }`。
  * 目录不存在 → null；文件坏了 / 文件名不对 → 抛错（门岗读到坏登记必须红）。
  */
 export function loadConceptRegistry(repoRoot, { ref = null } = {}) {

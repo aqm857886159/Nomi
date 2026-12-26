@@ -1,0 +1,263 @@
+{
+  "name": "生成状态",
+  "subject": "generation.status",
+  "says": [
+    "一直转圈",
+    "还在生成",
+    "卡在生成中",
+    "显示失败",
+    "显示完成",
+    "任务中心"
+  ],
+  "owner": "没有",
+  "places": [
+    {
+      "path": "electron/capabilityCore/mcpAppWidget.ts",
+      "symbol": "buildNomiRunFromProjection"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "isOperationTerminal"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "operationState"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "buildRunReadOutcome"
+    },
+    {
+      "path": "electron/capabilityCore/readTask.ts",
+      "symbol": "readTask"
+    },
+    {
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "shotGeneration"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "classifyProviderStatus"
+    },
+    {
+      "path": "electron/productionRun/productionNotifications.ts",
+      "symbol": "decideProductionNotice"
+    },
+    {
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "JOB_TRANSITIONS"
+    },
+    {
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "RUN_TRANSITIONS"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasReadCompact.ts",
+      "symbol": "projectCanvasForAgent"
+    },
+    {
+      "path": "electron/shared/canvas/generationNodeStatus.ts",
+      "symbol": "GENERATION_NODE_STATUSES"
+    },
+    {
+      "path": "electron/shared/contracts/taskStatus.ts",
+      "symbol": "isTerminalTaskStatus"
+    },
+    {
+      "path": "electron/shared/decideShotClaim.ts",
+      "symbol": "terminalStatus"
+    },
+    {
+      "path": "electron/shared/productionGenerationPresentation.ts",
+      "symbol": "projectHandedOverBatchProgress"
+    },
+    {
+      "path": "electron/shared/productionJobOpenAs.ts",
+      "symbol": "productionJobOpenAs"
+    },
+    {
+      "path": "electron/shared/productionRunStop.ts",
+      "symbol": "isStoppedRunStatus"
+    },
+    {
+      "path": "electron/shared/productionRunStop.ts",
+      "symbol": "runStopReason"
+    },
+    {
+      "path": "electron/shared/productionShotPhase.ts",
+      "symbol": "deriveProductionShotState"
+    },
+    {
+      "path": "electron/shared/productionShotPhase.ts",
+      "symbol": "isProductionJobInFlight"
+    },
+    {
+      "path": "electron/shared/productionShotPhase.ts",
+      "symbol": "productionJobPhase"
+    },
+    {
+      "path": "electron/shared/taskStatus.ts",
+      "symbol": "classifyUpstreamTaskStatus"
+    },
+    {
+      "path": "electron/tasks/responseParsing.ts",
+      "symbol": "resolveTaskStatus"
+    },
+    {
+      "path": "src/ui/app-shell/useRunningTaskCount.ts",
+      "symbol": "useRunningTaskCount"
+    },
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "receiptLine"
+    },
+    {
+      "path": "src/workbench/ai/pointer/nodePointerFace.ts",
+      "symbol": "nodePointerFace"
+    },
+    {
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "applyShotGeneration"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "isCanvasNodeActivelyGenerating"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+      "symbol": "deriveNodeRowExec"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+      "symbol": "deriveShotRowExec"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+      "symbol": "isNodeActive"
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/canvasProductionScope.ts",
+      "symbol": "isGenerationNodeBusy"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts",
+      "symbol": "isBlockedByActiveStatus"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/sampleFacts.ts",
+      "symbol": "sampleFinalRunOf"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/taskCancelRoute.ts",
+      "symbol": "taskCancelRoute"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+      "symbol": "GenerationStatusBar"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/ProductionShotPlaceholder.tsx",
+      "symbol": "ProductionShotPlaceholder"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/productionShotCorner.ts",
+      "symbol": "stoppedCopyOf"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "symbol": "SETTLED_STATES"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationScopeFacts.ts",
+      "symbol": "busyReader"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "landObservedCanvasRun"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+      "symbol": "isReferenceTargetBusy"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+      "symbol": "convergeStuckMidFlightNode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "isEndedRun"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "isLiveRun"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "statusPatch"
+    },
+    {
+      "path": "src/workbench/production/productionCanvasLandingStore.ts",
+      "symbol": "isTerminal"
+    },
+    {
+      "path": "src/workbench/production/productionRunStore.ts",
+      "symbol": "isActive"
+    },
+    {
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "buildProductionRunView"
+    },
+    {
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "isProductionRunTask"
+    },
+    {
+      "path": "src/workbench/production/productionRunView.ts",
+      "symbol": "productionRunStatusGroup"
+    },
+    {
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildBatchGroups"
+    },
+    {
+      "path": "src/workbench/taskCenter/productionRunTaskCenter.ts",
+      "symbol": "buildProductionRunTaskRows"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "symbol": "buildTaskCenterView"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
+      "symbol": "generationRowState"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
+      "symbol": "isRunStatusCompatibleWithEntry"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
+      "symbol": "persistedRunRowState"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
+      "symbol": "summarizeTaskCenterGeneration"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
+      "symbol": "summarizeTaskCenterRows"
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterProjection.ts",
+      "symbol": "TASK_CENTER_GROUPS"
+    },
+    {
+      "path": "src/workbench/timeline/clipState.ts",
+      "symbol": "clipStateKind"
+    }
+  ]
+}

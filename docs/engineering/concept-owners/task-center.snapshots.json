@@ -33,5 +33,5 @@
     "src/workbench/taskCenter/TaskCenterPanel.tsx"
   ],
   "since": "2026-12-16",
-  "notes": "制作仓库发布与列表相同的摘要，导出管理器发布已保存的任务快照。按钮与面板共享当前项目的初始列表和增量合并结果。任务分组由 task-center.grouping 决定。"
+  "notes": "制作仓库发布与列表相同的摘要，导出管理器发布已保存的任务快照。按钮与面板共享当前项目的初始列表和增量合并结果。任务分组见 generation.status 那几处。"
 }
