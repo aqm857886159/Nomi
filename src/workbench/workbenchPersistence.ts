@@ -1,4 +1,5 @@
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../electron/shared/canvas/shotTable'
+import { stripEphemeralNodeViewState, stripEphemeralTemplateViewState } from './generationCanvas/store/canvasGuards'
 import { normalizeWorkbenchDocument } from './workbenchTypes'
 import type { GenerationCanvasSnapshot } from './generationCanvas/model/generationCanvasTypes'
 
@@ -24,11 +25,17 @@ export function normalizeGenerationCanvasSnapshot(input: unknown): GenerationCan
   const alive = new Set(nodes.map((node) => node.id))
   return {
     ...input,
-    nodes: nodes.map((node) => node.kind === 'shot_table'
-      ? { ...node, meta: normalizeShotTableMeta(node.meta) }
-      : node),
+    nodes: nodes.map((node) => {
+      const cleaned = stripEphemeralNodeViewState(node)
+      return cleaned.kind === 'shot_table'
+        ? { ...cleaned, meta: normalizeShotTableMeta(cleaned.meta) }
+        : cleaned
+    }),
     edges: input.edges.filter((edge) => alive.has(edge.source) && alive.has(edge.target)),
     selectedNodeIds: (input.selectedNodeIds ?? []).filter((id) => alive.has(id)),
     groups: Array.isArray(input.groups) ? input.groups : [],
+    ...(Array.isArray(input.workflowTemplates)
+      ? { workflowTemplates: input.workflowTemplates.map(stripEphemeralTemplateViewState) }
+      : {}),
   }
 }

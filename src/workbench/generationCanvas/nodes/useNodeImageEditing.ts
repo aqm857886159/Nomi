@@ -201,7 +201,14 @@ export function useNodeImageEditing(
   // nodeMeta）只可用于发起前的同步读，await 后整体写回会覆盖丢新结果/历史（PR #710 根因）。
   const latestNodeSnapshot = React.useCallback(() => {
     const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    return { result: latest?.result, history: latest?.history, meta: latest?.meta }
+    return {
+      result: latest?.result,
+      history: latest?.history,
+      resultVersionMax: latest?.resultVersionMax,
+      meta: latest?.meta,
+      status: latest?.status,
+      progress: latest?.progress,
+    }
   }, [nodeId])
 
   // 切图（N 格）：每切好一格就**当场落一个节点**在画布上，一张接一张冒出来（用户拍板 2026-08-20）——
@@ -337,16 +344,19 @@ export function useNodeImageEditing(
         const cells = computeGridCells(confirmed.rect, confirmed.cols, confirmed.rows)
         const isSplit = cells.length > 1
         const createdAt = Date.now()
+        const editRunId = `image-edit-${nodeId}-${createdAt}`
         const previousStatus = nodeStatus || 'success'
+        const isOwnedEditRun = () => latestNodeSnapshot().progress?.runId === editRunId
         // 进度反馈走节点既有的 running + progress（与抠图同一套：图保留、加模糊呼吸），不新造 UI。
         // persist:false —— 这是转瞬即逝的中间态，不该把项目标脏触发存盘。
-        const reportProgress = (done: number) =>
+        const reportProgress = (done: number, initial = false) => {
+          if (!initial && !isOwnedEditRun()) return
           updateNode(
             nodeId,
             {
               status: 'running',
               progress: {
-                runId: `image-edit-${nodeId}-${createdAt}`,
+                runId: editRunId,
                 taskKind: 'asset',
                 report: {
                   phase: IMAGE_EDIT_PHASE,
@@ -359,14 +369,15 @@ export function useNodeImageEditing(
             },
             { persist: false },
           )
+        }
         try {
-          reportProgress(0)
+          reportProgress(0, true)
           // 切图 = 摊成 N 个节点（原图不动）；裁剪 = 原地改这张（进本节点堆叠）。
           if (isSplit) {
             const made = await splitIntoTiles(imageUrl, grid, cells, confirmed.rect.w, project)
             project.assertCurrent()
             if (made === 0) throw new Error('image split produced no tile')
-            updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
+            if (isOwnedEditRun()) updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
             return
           }
           const source = await decodeSourceBitmap(imageUrl)
@@ -389,6 +400,12 @@ export function useNodeImageEditing(
             createdAt,
           }
           const latest = latestNodeSnapshot()
+          const owned = latest.progress?.runId === editRunId
+          const versionPatch = appendNodeResultVersion(latest, result)
+          if (!owned) {
+            updateNode(nodeId, { history: versionPatch.history, resultVersionMax: versionPatch.resultVersionMax })
+            return
+          }
           const mediaMeta = computeMediaMetaPatch({
             resultType: result.type,
             meta: latest.meta || {},
@@ -398,7 +415,7 @@ export function useNodeImageEditing(
           const preferredWidth = clampNumber(visualWidth, MIN_NODE_WIDTH, MAX_NODE_WIDTH)
           const newSize = imageGridTileNodeSize(cropped.width, cropped.height, preferredWidth)
           updateNode(nodeId, {
-            ...appendNodeResultVersion(latest, result),
+            ...versionPatch,
             status: 'success',
             error: undefined,
             progress: undefined,
@@ -417,7 +434,9 @@ export function useNodeImageEditing(
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
           // 源图读不进画布（CORS/解码失败）时别再静默——用户点了确认什么都没发生，看起来就是「卡死」。
-          updateNode(nodeId, { status: previousStatus, progress: undefined })
+          const owned = isOwnedEditRun()
+          if (owned) updateNode(nodeId, { status: previousStatus, progress: undefined })
+          if (!owned) return
           const message = i18n.t('generationCommon.imageToolbar.editFailed')
           if (onInlineFailure) onInlineFailure({ message })
           else reportFeedback(message)
@@ -508,13 +527,15 @@ export function useNodeImageEditing(
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
         const createdAt = Date.now()
-        const previousStatus = nodeStatus || 'success'
+        const cutoutRunId = `remove-bg-${nodeId}-${createdAt}`
+        const previousStatus = latestBefore.status || nodeStatus || 'success'
+        const isOwnedCutoutRun = () => latestNodeSnapshot().progress?.runId === cutoutRunId
         try {
           updateNode(nodeId, {
             status: 'running',
             error: undefined,
             progress: {
-              runId: `remove-bg-${nodeId}-${createdAt}`,
+              runId: cutoutRunId,
               taskKind: 'asset',
               report: { phase: REMOVE_BACKGROUND_PHASE, message: i18n.t('generationCommon.imageToolbar.removingBackground'), percent: 0, updatedAt: createdAt },
               updatedAt: createdAt,
@@ -527,12 +548,13 @@ export function useNodeImageEditing(
           const blob = await removeBackgroundBlob(imageUrl, ({ key, current, total }) => {
             if (project.signal.aborted) return
             project.assertCurrent()
+            if (!isOwnedCutoutRun()) return
             const percent = total > 0 ? Math.round((current / total) * 100) : undefined
             updateNode(
               nodeId,
               {
                 progress: {
-                  runId: `remove-bg-${nodeId}-${createdAt}`,
+                  runId: cutoutRunId,
                   taskKind: 'asset',
                   report: { phase: REMOVE_BACKGROUND_PHASE, message: removeBackgroundProgressMessage(key), percent, updatedAt: Date.now() },
                   updatedAt: Date.now(),
@@ -551,26 +573,39 @@ export function useNodeImageEditing(
             createdAt,
           }
           const latest = latestNodeSnapshot()
-          updateNode(nodeId, {
-            ...appendNodeResultVersion(latest, result),
-            status: 'success',
-            error: undefined,
-            progress: undefined,
-            meta: {
-              ...(latest.meta || {}),
-              removeBackgroundSource: imageUrl,
-              localOnly: stored.localOnly,
-              uploadStatus: stored.localOnly ? undefined : 'uploaded',
-            },
-          })
+          const owned = latest.progress?.runId === cutoutRunId
+          const versionPatch = appendNodeResultVersion(latest, result)
+          if (owned) {
+            updateNode(nodeId, {
+              ...versionPatch,
+              status: 'success',
+              error: undefined,
+              progress: undefined,
+              meta: {
+                ...(latest.meta || {}),
+                removeBackgroundSource: imageUrl,
+                localOnly: stored.localOnly,
+                uploadStatus: stored.localOnly ? undefined : 'uploaded',
+              },
+            })
+          } else {
+            // 另一轮运行已接管该节点（如切版本后发起新生成）：只经唯一版本主人保留抠图产物，绝不覆写运行态与主图。
+            updateNode(nodeId, {
+              history: versionPatch.history,
+              resultVersionMax: versionPatch.resultVersionMax,
+            })
+          }
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
-          // 抠图失败（下载卡住 / 下载失败 / 图处理不了）：图恢复原样；若等待期间已切到别的版本，则吞掉过期失败条，绝不挂到新版本上。
-          updateNode(nodeId, {
-            status: previousStatus,
-            progress: undefined,
-          })
-          if (nodeActiveResultKey({ id: nodeId, result: latestNodeSnapshot().result }) !== sourceResultKey) return
+          // 抠图失败（下载卡住 / 下载失败 / 图处理不了）：仅在本次抠图仍持有节点运行权时恢复原状，绝不覆盖后续切版本或新一轮生成的运行态。
+          const owned = isOwnedCutoutRun()
+          if (owned) {
+            updateNode(nodeId, {
+              status: previousStatus,
+              progress: undefined,
+            })
+          }
+          if (!owned || nodeActiveResultKey({ id: nodeId, result: latestNodeSnapshot().result }) !== sourceResultKey) return
           const message = removeBackgroundFailureMessage(error)
           if (onInlineFailure) {
             onInlineFailure({

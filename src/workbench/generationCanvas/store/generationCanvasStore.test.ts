@@ -7,6 +7,7 @@ import { MEDIA_DIMENSION_UPDATE_OPTIONS } from '../nodes/nodeSizing'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { captureCanvasWorkflowTemplate, instantiateCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
+import { normalizeGenerationCanvasSnapshot } from '../../workbenchPersistence'
 import { throughDisk } from './testSupport/canvasEventDisk'
 
 /** 这次真发的方式（方式按输入现算，连线不写方式，2026-11-12）。 */
@@ -1204,5 +1205,18 @@ describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下（纯�
     expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('recovered')
     expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
     expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
+
+    // Lightweight snapshot normalizer (workbenchPersistence) also strips legacy resultStackOpen / resultStackSide on nodes & templates
+    const normalized = normalizeGenerationCanvasSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1], resultStackOpen: true, resultStackSide: 'left' }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+      workflowTemplates: [legacyTemplate],
+    })
+    expect(normalized.nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(normalized.nodes[0]?.resultStackSide).toBeUndefined()
+    expect(normalized.workflowTemplates?.[0]?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(normalized.workflowTemplates?.[0]?.nodes[0]?.node.resultStackSide).toBeUndefined()
   })
 })

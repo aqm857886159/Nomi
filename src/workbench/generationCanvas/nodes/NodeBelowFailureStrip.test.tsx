@@ -429,4 +429,76 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(useGenerationCanvasStore.getState().nodes[0]?.status).toBe('success')
     expect(removeBackgroundBlobMock).toHaveBeenCalledTimes(1)
   })
+
+  it('stale cutout progress and late failure from version A never clobber an active running generation on switched version B', async () => {
+    const v1 = { id: 'r-1', type: 'image' as const, url: 'nomi-local://asset/p/v1.png', createdAt: 1 }
+    const v2 = { id: 'r-2', type: 'image' as const, url: 'nomi-local://asset/p/v2.png', createdAt: 2 }
+    const node = goodImageNode({ result: v2, history: [v2, v1] })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+
+    let emitProgress!: (p: { key: string; current: number; total: number }) => void
+    let rejectCutout!: (error: Error) => void
+    removeBackgroundBlobMock.mockImplementationOnce(
+      (_url: string, onProgress: (p: { key: string; current: number; total: number }) => void) =>
+        new Promise<Blob>((_resolve, reject) => {
+          emitProgress = onProgress
+          rejectCutout = reject
+        }),
+    )
+
+    const card: GenerationListCard = {
+      key: node.id,
+      nodeId: node.id,
+      variant: 'generation',
+      storyboardShotNumber: null,
+      storyboardScope: null,
+      title: node.title,
+      status: 'done',
+      referenceNodeIds: [],
+    }
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <GenerationListDetail card={card} onBack={vi.fn()} />
+        </MantineProvider>,
+      )
+    })
+
+    // 1. Start cutout on version v2.
+    const removeBgBtn = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${i18n.t('generationCommon.imageToolbar.removeBackground')}"]`,
+    )
+    expect(removeBgBtn).not.toBeNull()
+    await act(async () => {
+      removeBgBtn!.click()
+    })
+    expect(removeBackgroundBlobMock).toHaveBeenCalledTimes(1)
+
+    // 2. Switch main version to v1 and start a new running generation on v1.
+    await act(async () => {
+      useGenerationCanvasStore.getState().setNodeMainResult(node.id, 'r-1')
+      useGenerationCanvasStore.getState().updateNode(node.id, {
+        status: 'running',
+        progress: {
+          runId: 'gen-v1',
+          taskKind: 'image',
+          report: { phase: 'generating', message: '生成中', percent: 42, updatedAt: Date.now() },
+          updatedAt: Date.now(),
+        },
+      })
+    })
+
+    // 3. Stale cutout emits progress, then rejects late -> must NOT overwrite v1's running status or progress.runId, and show zero failure strip.
+    await act(async () => {
+      emitProgress({ key: 'compute:inference', current: 1, total: 2 })
+      rejectCutout(new Error('late timeout on v2'))
+    })
+
+    const liveNode = useGenerationCanvasStore.getState().nodes[0]!
+    expect(liveNode.result?.id).toBe('r-1')
+    expect(liveNode.status).toBe('running')
+    expect(liveNode.progress?.runId).toBe('gen-v1')
+    expect(liveNode.progress?.report?.percent).toBe(42)
+    expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+  })
 })

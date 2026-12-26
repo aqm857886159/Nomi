@@ -2,10 +2,10 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDefaultWhiteboardState } from './whiteboardState'
+import { createDefaultWhiteboardState, readWhiteboardEditingState } from './whiteboardState'
 import type { CanvasStroke } from './whiteboardCanvasTypes'
 import type { WhiteboardState } from './whiteboardTypes'
-import { useWhiteboardSession } from './whiteboardSession'
+import { closeWhiteboard, openWhiteboard, useWhiteboardSession } from './whiteboardSession'
 
 const harness = vi.hoisted(() => ({
   draftState: null as WhiteboardState | null,
@@ -113,7 +113,7 @@ describe('Whiteboard Escape cancel with BODY focus & real-store undo integrity (
   })
 
   afterEach(async () => {
-    useWhiteboardSession.setState({ nodeId: null })
+    useWhiteboardSession.setState({ nodeId: null, cancelBaseline: null })
     await act(async () => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
@@ -420,6 +420,153 @@ describe('Whiteboard Escape cancel with BODY focus & real-store undo integrity (
     })
 
     // 5. Press Cmd+Z (undo): must undo n2's move ONLY, and NEVER resurrect n1's cancelled strokes or resized frame!
+    useGenerationCanvasStore.getState().undo()
+    const n1AfterUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')!
+    const n2AfterUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n2')!
+    expect(n2AfterUndo.position).toEqual({ x: 400, y: 0 })
+    expect(n1AfterUndo.position).toEqual({ x: 10, y: 20 })
+    expect(n1AfterUndo.size).toEqual({ width: 320, height: 180 })
+    expect(n1AfterUndo.result).toEqual(originalResult)
+    expect(n1AfterUndo.meta?.whiteboardState).toBeUndefined()
+    expect(n1AfterUndo.meta?.whiteboardHasUnsavedChanges).toBeUndefined()
+    expect(n1AfterUndo.meta?.userResized).toBeUndefined()
+    expect(n1AfterUndo.meta?.keepMe).toBe('ok')
+  })
+
+  it('survives viewport virtualization unmount/remount while session stays open: Esc still restores pre-session state and Undo only reverts interleaved edit on n2', async () => {
+    vi.useFakeTimers()
+    __resetGenerationCanvasHistoryForTests()
+    const originalResult = { id: 'orig-img', type: 'image' as const, url: 'nomi-local://asset/p/orig.png', createdAt: 1 }
+    const n1 = {
+      id: 'n1',
+      kind: 'image' as const,
+      title: 'shot-1',
+      prompt: 'before',
+      categoryId: 'shots' as const,
+      position: { x: 10, y: 20 },
+      size: { width: 320, height: 180 },
+      status: 'success' as const,
+      result: originalResult,
+      meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'ok' },
+    }
+    const n2 = {
+      id: 'n2',
+      kind: 'image' as const,
+      title: 'shot-2',
+      prompt: 'other',
+      categoryId: 'shots' as const,
+      position: { x: 400, y: 0 },
+      size: { width: 320, height: 180 },
+      status: 'idle' as const,
+    }
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [n1, n2],
+      edges: [],
+      groups: [],
+      selectedNodeIds: ['n1'],
+    }, 'p-1')
+
+    // Open session through real single owner so cancelBaseline is captured before any mount mutation.
+    await act(async () => {
+      await openWhiteboard('n1')
+    })
+    expect(useWhiteboardSession.getState().nodeId).toBe('n1')
+    expect(useWhiteboardSession.getState().cancelBaseline?.size).toEqual({ width: 320, height: 180 })
+
+    const renderWhiteboard = async () => {
+      const liveN1 = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')!
+      const flowNode = toGenerationFlowNode(liveN1, true, false, true)
+      const nodeProps = {
+        id: flowNode.id,
+        data: flowNode.data,
+        selected: true,
+        type: 'generation',
+        dragging: false,
+        draggable: true,
+        selectable: true,
+        deletable: true,
+        isConnectable: true,
+        zIndex: 5,
+        positionAbsoluteX: flowNode.position.x,
+        positionAbsoluteY: flowNode.position.y,
+        width: flowNode.width,
+        height: flowNode.height,
+      } as unknown as NodeProps<GenerationFlowNode>
+      harness.resizerProps = null
+      await act(async () => {
+        root.render(
+          <ReactFlowProvider initialNodes={[flowNode]} initialEdges={[]}>
+            <GenerationFlowNodeView {...nodeProps} />
+            <InlineWhiteboard
+              nodeId="n1"
+              sourceKind="image"
+              initialState={readWhiteboardEditingState(liveN1) ?? createDefaultWhiteboardState('16:9')}
+              onClose={() => closeWhiteboard('n1')}
+            />
+          </ReactFlowProvider>,
+        )
+      })
+    }
+
+    await renderWhiteboard()
+
+    // 1. Draw stroke + 300ms flush + resize (both board ratio resize and outer-frame drag).
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="commit-stroke"]')!.click()
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+    })
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="resize-board"]')!.click()
+    })
+    await act(async () => {
+      harness.resizerProps!.onResizeStart?.({}, { x: 10, y: 20, width: 256, height: 256 })
+      harness.resizerProps!.onResizeEnd?.({}, { x: 0, y: 0, width: 480, height: 270 })
+    })
+    expect((useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')?.meta?.whiteboardState as WhiteboardState | undefined)?.strokes.length).toBe(1)
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')?.size).toEqual({ width: 480, height: 270 })
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')?.position).toEqual({ x: 0, y: 0 })
+
+    // 2. Simulate React Flow onlyRenderVisibleElements unmounting InlineWhiteboard while session stays open.
+    await act(async () => {
+      root.render(null)
+    })
+    expect(useWhiteboardSession.getState().nodeId).toBe('n1')
+
+    // 3. Interleaved undoable edit on n2 while n1 is virtualized away.
+    useGenerationCanvasStore.getState().captureHistory()
+    useGenerationCanvasStore.getState().moveNodes([{ nodeId: 'n2', position: { x: 640, y: 80 } }])
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n2')?.position).toEqual({ x: 640, y: 80 })
+
+    // 4. Pan back: remount InlineWhiteboard with the already-mutated live node.
+    await renderWhiteboard()
+    // Remount must NOT overwrite the active in-session resized dimensions or recapture mutated state as cancel baseline.
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')?.size).toEqual({ width: 480, height: 270 })
+
+    // 5. Press Escape -> restores original pre-session position, size, and meta (zero strokes / no whiteboardState).
+    document.body.focus()
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(useWhiteboardSession.getState().nodeId).toBeNull()
+    expect(useWhiteboardSession.getState().cancelBaseline).toBeNull()
+
+    await act(async () => {
+      root.render(null)
+      vi.advanceTimersByTime(500)
+    })
+
+    const n1AfterCancel = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')!
+    expect(n1AfterCancel.position).toEqual({ x: 10, y: 20 })
+    expect(n1AfterCancel.size).toEqual({ width: 320, height: 180 })
+    expect(n1AfterCancel.result).toEqual(originalResult)
+    expect(n1AfterCancel.meta?.whiteboardState).toBeUndefined()
+    expect(n1AfterCancel.meta?.whiteboardHasUnsavedChanges).toBeUndefined()
+    expect(n1AfterCancel.meta?.userResized).toBeUndefined()
+    expect(n1AfterCancel.meta?.keepMe).toBe('ok')
+
+    // 6. Undo reverts ONLY n2 without resurrecting n1's cancelled draft or resize!
     useGenerationCanvasStore.getState().undo()
     const n1AfterUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')!
     const n2AfterUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n2')!

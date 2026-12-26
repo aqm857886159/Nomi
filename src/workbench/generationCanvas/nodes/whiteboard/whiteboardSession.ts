@@ -1,14 +1,110 @@
 import { create } from 'zustand'
+import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { declareStoreLifetime } from '../../../project/storeLifetime'
+import { resolveNodeVisualSize } from '../nodeSizing'
+import { getCanvasDimensions } from './lib/canvas'
+import {
+  inferWhiteboardAspectRatio,
+  readWhiteboardEditingState,
+  readWhiteboardState,
+  serializeWhiteboardState,
+  whiteboardDraftIdentity,
+} from './whiteboardState'
+import type { WhiteboardInitialImage, WhiteboardState } from './whiteboardTypes'
+
+export type WhiteboardCancelBaseline = {
+  nodeId: string
+  position?: { x: number; y: number }
+  size?: { width: number; height: number }
+  meta?: Record<string, unknown>
+  savedRasterBaseline: WhiteboardState | null
+  draftIdentity: string
+  initialDimensions: { width: number; height: number }
+  hostScale: number
+  frameInitialized: boolean
+}
+
+export type WhiteboardSessionState = {
+  nodeId: string | null
+  cancelBaseline: WhiteboardCancelBaseline | null
+}
 
 /** One active whiteboard, owned by the node rather than its selection-only toolbar. */
-export const useWhiteboardSession = create<{ nodeId: string | null }>(() => ({ nodeId: null }))
+export const useWhiteboardSession = create<WhiteboardSessionState>(() => ({
+  nodeId: null,
+  cancelBaseline: null,
+}))
 
 let finishCurrent: (() => Promise<boolean>) | null = null
 let opening: { generation: number } | null = null
 let projectGeneration = 0
 let unwatchCanvas: (() => void) | null = null
+
+export function captureWhiteboardCancelBaseline(
+  node: GenerationCanvasNode,
+  overrides?: { initialState?: WhiteboardState; initialImage?: WhiteboardInitialImage },
+): WhiteboardCancelBaseline {
+  const editingState = overrides && 'initialState' in overrides ? overrides.initialState : readWhiteboardEditingState(node)
+  const imageAspectRatio = overrides?.initialImage?.aspectRatio
+    ?? (node.result?.type === 'image' && node.result.url
+      ? inferWhiteboardAspectRatio(node.meta?.imageWidth, node.meta?.imageHeight)
+      : undefined)
+  const initialDimensions = editingState?.canvasDimensions
+    ?? getCanvasDimensions(editingState?.activeRatio ?? imageAspectRatio ?? '16:9', 1280)
+  const savedRasterBaseline = node.meta?.whiteboardHasUnsavedChanges === true
+    ? readWhiteboardState({
+        meta: {
+          whiteboardState:
+            node.result?.raw && typeof node.result.raw === 'object'
+              ? (node.result.raw as Record<string, unknown>).whiteboardState
+              : undefined,
+        },
+      }) ?? null
+    : editingState
+      ? serializeWhiteboardState(editingState)
+      : null
+  return {
+    nodeId: node.id,
+    position: node.position ? { ...node.position } : undefined,
+    size: node.size ? { ...node.size } : undefined,
+    meta: node.meta ? { ...node.meta } : undefined,
+    savedRasterBaseline,
+    draftIdentity: whiteboardDraftIdentity(node),
+    initialDimensions,
+    hostScale: resolveNodeVisualSize(node).width / initialDimensions.width,
+    frameInitialized: false,
+  }
+}
+
+/**
+ * Returns the session-owned cancel baseline for `nodeId`.
+ * Once captured at session open, remounts after React Flow virtualization read the original
+ * pre-session snapshot instead of re-capturing mutated draft/resize state.
+ */
+export function ensureWhiteboardCancelBaseline(
+  nodeId: string,
+  node: GenerationCanvasNode | null | undefined,
+  overrides?: { initialState?: WhiteboardState; initialImage?: WhiteboardInitialImage },
+): WhiteboardCancelBaseline | null {
+  const state = useWhiteboardSession.getState()
+  if (state.cancelBaseline?.nodeId === nodeId) return state.cancelBaseline
+  if (!node) return null
+  const captured = captureWhiteboardCancelBaseline(node, overrides)
+  if (state.nodeId === nodeId) {
+    useWhiteboardSession.setState({ cancelBaseline: captured })
+  }
+  return captured
+}
+
+export function patchWhiteboardCancelBaseline(
+  nodeId: string,
+  patch: Partial<Omit<WhiteboardCancelBaseline, 'nodeId'>>,
+): void {
+  const current = useWhiteboardSession.getState().cancelBaseline
+  if (!current || current.nodeId !== nodeId) return
+  useWhiteboardSession.setState({ cancelBaseline: { ...current, ...patch } })
+}
 
 function releaseSession(): void {
   projectGeneration += 1
@@ -16,7 +112,7 @@ function releaseSession(): void {
   finishCurrent = null
   unwatchCanvas?.()
   unwatchCanvas = null
-  useWhiteboardSession.setState({ nodeId: null })
+  useWhiteboardSession.setState({ nodeId: null, cancelBaseline: null })
 }
 
 /** The document owns invalidation, including while the editor is virtualized away. */
@@ -28,7 +124,7 @@ function watchSessionNode(nodeId: string, projectId: string | null): void {
   })
 }
 export const whiteboardSessionLifetime = declareStoreLifetime({
-  store: 'useWhiteboardSession', fields: { nodeId: 'project' },
+  store: 'useWhiteboardSession', fields: { nodeId: 'project', cancelBaseline: 'project' },
   releaseProject: releaseSession,
 })
 
@@ -54,9 +150,13 @@ export async function openWhiteboard(nodeId: string): Promise<void> {
   try {
     if (finishCurrent && !await finishCurrent()) return
     const canvas = useGenerationCanvasStore.getState()
-    if (generation === projectGeneration && canvas.projectId === projectId && canvas.nodes.some(node => node.id === nodeId)) {
+    const targetNode = canvas.nodes.find(node => node.id === nodeId)
+    if (generation === projectGeneration && canvas.projectId === projectId && targetNode) {
       watchSessionNode(nodeId, projectId)
-      useWhiteboardSession.setState({ nodeId })
+      useWhiteboardSession.setState({
+        nodeId,
+        cancelBaseline: captureWhiteboardCancelBaseline(targetNode),
+      })
     }
   } finally { if (opening === lease) opening = null }
 }
@@ -66,5 +166,5 @@ export function closeWhiteboard(nodeId: string): void {
   unwatchCanvas?.()
   unwatchCanvas = null
   finishCurrent = null
-  useWhiteboardSession.setState({ nodeId: null })
+  useWhiteboardSession.setState({ nodeId: null, cancelBaseline: null })
 }

@@ -44,7 +44,16 @@ vi.mock('@mantine/hooks', async () => {
 })
 vi.mock('./WhiteboardEditingToolbar', () => ({ WhiteboardEditingToolbar: 'toolbar' }))
 vi.mock('../nodeAttachedPanel', () => ({ useNodeAttachedPanel: () => {} }))
-vi.mock('./whiteboardSession', () => ({ registerWhiteboardFinish: () => () => {}, closeWhiteboard: () => {} }))
+vi.mock('./whiteboardSession', async (original) => {
+  const actual = await original<typeof import('./whiteboardSession')>()
+  return {
+    registerWhiteboardFinish: () => () => {},
+    closeWhiteboard: () => {},
+    useWhiteboardSession: { getState: () => ({ nodeId: null, cancelBaseline: null }) },
+    ensureWhiteboardCancelBaseline: actual.ensureWhiteboardCancelBaseline,
+    patchWhiteboardCancelBaseline: () => {},
+  }
+})
 vi.mock('react-dom', () => ({ createPortal: (element: unknown) => element }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../../../../i18n', () => ({ default: { t: (key: string) => key } }))
