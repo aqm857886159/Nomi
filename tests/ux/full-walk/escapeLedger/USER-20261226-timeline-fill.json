@@ -1,7 +1,7 @@
 {
   "id": "USER-20261226-timeline-fill",
   "since": "2026-12-26",
-  "source": "#192",
+  "source": "user-reported 48-shot timeline fill latency",
   "category": "performance-coverage",
   "problem": "48 镜时间轴填充约 1.44 秒，超过 1.27 秒的目标。屏外片段先占用抽条名额，无声视频也会触发波形解码。",
   "context": {

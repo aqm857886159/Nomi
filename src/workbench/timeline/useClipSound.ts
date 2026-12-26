@@ -24,8 +24,8 @@ export function useClipSound(clip: TimelineClip & { hasAudio?: boolean }, fps: n
   const tooLong = seconds > LONGEST_DECODED_SECONDS
   const video = clip.type === 'video'
   // 视频画不出波形，可能只是没有声轨：先问文件头。undefined 还在问，只有 null 才是问不出来、仍值得试解。
-  const probe = useSWRImmutable(video && url && typeof clip.hasAudio !== 'boolean' ? (['video-has-sound', url] as const) : null, ([, source]) => readVideoHasSound(source)).data
-  const hasSound = video ? clip.hasAudio ?? probe : undefined
+  const probe = useSWRImmutable(video && url && typeof clip.hasAudio !== 'boolean' ? (['video-has-sound', url] as const) : null, ([, source]) => Promise.resolve(source).then(readVideoHasSound).catch(() => null))
+  const hasSound = video ? clip.hasAudio ?? (probe.error !== undefined ? null : probe.data) : undefined
   const decoded = useAudioPeaks(!tooLong && (!video || hasSound === true || hasSound === null) ? url : '', Math.max(8, Math.round(seconds * PEAKS_PER_SECOND)), video ? seconds : undefined)
   const peaks = tooLong ? null : decoded
   if (peaks) return { wave: 'drawn', peaks }

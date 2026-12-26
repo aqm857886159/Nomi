@@ -11,7 +11,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-it('已完成样张写出时间轴可识别的绝对地址，时间轴立即画出结果图；换回根相对路径则变空 (#193)', async () => {
+it('已完成样张写出时间轴可识别的绝对地址，时间轴立即画出结果图；换回根相对路径则变空', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const host = document.createElement('div')
   document.body.appendChild(host)

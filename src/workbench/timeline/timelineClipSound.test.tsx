@@ -83,6 +83,18 @@ describe('平线只给真静音', () => {
     hasSound.mockResolvedValue(null)
     expect(await drawn('video')).toBe('unknown 没画线')
   })
+
+  it('探测音轨报错时退回未知，仍尝试解波形', async () => {
+    hasSound.mockRejectedValueOnce(new Error('probe failed'))
+    decode.mockReturnValue(SILENCE)
+    expect(await drawn('video')).toBe('drawn 平线')
+    expect(decode).toHaveBeenCalledTimes(1)
+
+    hasSound.mockRejectedValueOnce(new Error('probe failed'))
+    decode.mockReturnValue(null)
+    expect(await drawn('video')).toBe('unknown 没画线')
+    expect(decode).toHaveBeenCalledTimes(2)
+  })
 })
 
 it('缩放时间轴时波形那条线只拉伸，宽度翻一倍才重算', () => {
