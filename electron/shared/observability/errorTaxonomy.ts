@@ -8,9 +8,7 @@ import {
   projectDomainProblem,
   type DomainProblemIdentity,
   type GenerationErrorActions,
-  type NomiWireCode,
-  type ProviderQuotePlacement,
-  type UnchangedResend,
+  type NomiWireCode, type ProviderQuotePlacement, type UnchangedResend,
 } from './errorTaxonomyDomains'
 
 export {
@@ -82,8 +80,11 @@ export function shotClaimCopy(reason: ShotClaimReason | undefined): ShotClaimCop
 
 /** 词条插值值：普通字符串，或「这是一个模型类别，投影时翻成人话」。 */
 export type FailureCopyParam = string | { readonly modelKind: string }
-/** 一句话：要么是 i18n 词条键 + 插值，要么是从原文里抠出来的文字（认不出的失败标题等）。 */
-export type FailureText = { readonly key: string; readonly params?: Readonly<Record<string, FailureCopyParam>> } | { readonly text: string }
+/**
+ * 一句话：要么是 i18n 词条键 + 插值，要么是从原文里抠出来的文字（认不出的失败标题等）。
+ * `ours`：这句是主进程照自己的词典写好的（已经是界面语言），可以摆进正文；没标的只给不怕原文的界面看。
+ */
+export type FailureText = { readonly key: string; readonly params?: Readonly<Record<string, FailureCopyParam>> } | { readonly text: string; readonly ours?: true }
 
 type GenerationPresentation = {
   kind: GenerationReason
@@ -190,7 +191,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'model-not-published':
     case 'reference-limit-exceeded':
     case 'reference-unsendable':
-    case 'custom-script-failed':
+    case 'custom-script-failed': case 'custom-script-stalled-local': case 'custom-script-stalled':
     case 'model-disabled':
     case 'request-header-invalid':
     case 'connector-invalid':
@@ -202,6 +203,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'aspect-ratio-unsupported':
     case 'outbound-blocked-credential-origin':
     case 'credential-redirect':
+    case 'network-not-ready':
     case 'output-unreadable':
     case 'submission-unknown':
     case 'output-retrieval-failed':
@@ -332,6 +334,11 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   const category = transport.category
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {
     const kind = TRANSPORT_REASON[category as VendorErrorCategory]
+    // 「没发到服务商」只在能证明没出门时才说。证明不了、或者已经收到过字，说的是「没等到完整回复」。
+    if (kind === 'network' && transport.neverSent === false) {
+      const report = reportFor('no-complete-reply', facts.fullDisplayRaw)
+      return facts.waitingSentence ? { ...report, hint: { text: facts.waitingSentence, ours: true } } : report
+    }
     if (kind) return reportFor(kind === 'input' ? inputReason(facts) : kind, facts.fullDisplayRaw, providerMessage)
   }
   if (facts.webMediaDownloadFailed) {

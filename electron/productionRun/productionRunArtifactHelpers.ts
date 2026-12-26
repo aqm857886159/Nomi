@@ -1,4 +1,6 @@
-import { safeExternalText } from './productionRunProjectionSanitizer'
+import crypto from 'node:crypto'
+
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildProductionDeepLink } from './productionDeepLink'
 import { safeProjectRelativePath, type ArtifactProjection } from './artifactProjection'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
@@ -119,7 +121,7 @@ export function metadataProjection(run: ProductionRun, artifact: ProductionArtif
     ...(artifact.source ? { source: artifact.source } : {}),
     ...(artifact.parentArtifactId ? { parentArtifactId: artifact.parentArtifactId } : {}),
     ...(artifact.retryCount !== undefined ? { retryCount: artifact.retryCount } : {}),
-    ...(artifact.retryReason ? { retryReason: safeExternalText(artifact.retryReason) } : {}),
+    ...(artifact.retryReason ? { retryReason: sanitizeCapabilityErrorText(artifact.retryReason, 500) } : {}),
     ...(artifact.contentHash ? { contentHash: artifact.contentHash } : {}),
     ...(artifact.sourceArtifactId ? { sourceArtifactId: artifact.sourceArtifactId } : {}),
     ...(artifact.sourceVersion !== undefined ? { sourceVersion: artifact.sourceVersion } : {}),
@@ -137,4 +139,68 @@ export function metadataProjection(run: ProductionRun, artifact: ProductionArtif
     nomiUri: `nomi://project/${encodeURIComponent(run.projectId)}/run/${encodeURIComponent(run.runId)}/artifact/${encodeURIComponent(artifact.artifactId)}`,
     openInNomi: buildProductionDeepLink(run.projectId, run.runId, artifact.artifactId),
   }
+}
+
+export function buildPlanAttachPayload(input: {
+  runId: string
+  current: ProductionRun
+  artifactId: string
+  artifact: ProductionArtifact
+  source: ScriptProvenance
+  bindings: unknown
+  planHash?: unknown
+}) {
+  const { runId, current, artifactId, artifact, source } = input
+  const bindings = Array.isArray(input.bindings) ? input.bindings : []
+  const jobs = bindings.map((value, index) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid storyboard binding ${index}`)
+    const binding = value as Record<string, unknown>
+    const nodeId = typeof binding.nodeId === 'string' ? binding.nodeId.trim() : ''
+    const provider = typeof binding.provider === 'string' ? binding.provider.trim() : ''
+    const model = typeof binding.model === 'string' ? binding.model.trim() : ''
+    const stageId = typeof binding.stageId === 'string' && binding.stageId.trim() ? binding.stageId.trim() : 'generate'
+    if (!nodeId || !provider || !model) throw new Error('Every production shot must have a provider and model before approval')
+    const metadata = storyboardMetadata(binding.metadata ?? binding)
+    return {
+      jobId: `job:${runId}:${nodeId}`,
+      stageId,
+      status: 'authorization_required' as const,
+      attempt: 0,
+      provider,
+      model,
+      idempotencyKey: `production:${runId}:${nodeId}`,
+      nodeId,
+      ...(source.artifactId ? { sourceScriptArtifactId: source.artifactId } : {}),
+      ...(source.version ? { sourceScriptVersion: source.version } : {}),
+      ...(source.hash ? { sourceScriptHash: source.hash } : {}),
+      ...(metadata ? { metadata } : {}),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    }
+  })
+  const maxSpend = current.policy.maxSpend
+  const gate = {
+    gateId: `gate-contract-v${current.planVersion}`,
+    scope: 'budget_envelope' as const,
+    status: 'waiting' as const,
+    planHash: typeof input.planHash === 'string'
+      ? input.planHash
+      : crypto.createHash('sha256').update(JSON.stringify(input.bindings)).digest('hex'),
+    jobIds: jobs.map((job) => job.jobId),
+    title: 'Approve production contract and budget',
+    summary: 'Review shots, models, and the hard spend limit before Nomi submits any paid generation.',
+    artifactId,
+    artifactVersion: artifact.version || 1,
+    contract: {
+      specs: { durationSeconds: current.brief?.durationSeconds, shotCount: jobs.length },
+      claims: (current.brief?.sellingPoints || []).map((text, index) => ({ text, evidenceIds: [`brief-${index + 1}`] })),
+      evidence: (current.brief?.sellingPoints || []).map((label, index) => ({ evidenceId: `brief-${index + 1}`, label })),
+      // 取**本 run 的** playbook 名（W4：此前硬编码 'brand.promo'——换任何 playbook 都会在合同里谎报技能名）。
+      skills: [{ name: current.playbook.name, version: current.playbook.version }],
+      ...(maxSpend !== null ? { estimatedCost: { currency: current.budget.currency, minimum: 0, maximum: maxSpend } } : {}),
+    },
+    createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+  }
+  return { artifactId, jobs, gate }
 }

@@ -76,3 +76,12 @@ export function placeOnTimeline(
   return `${sourceLabel}settb=AVTB,setpts=PTS-501,fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,` +
     `trim=start_frame=${sourceStart}:end_frame=${sourceEnd},setpts=N+${firstFrame}[${outLabel}]`;
 }
+
+/**
+ * 跳到素材中间去取画面时，往前多跳这么多秒，多出来的由滤镜裁掉。
+ *
+ * 关键帧后面可以跟着显示时间比它更早的画面（开放式 GOP，手机和录屏的 HEVC 很常见）。直接跳到
+ * 那几张上，FFmpeg 会落在稍后的关键帧，它们解不出来，拿到的是晚几帧的画面。
+ * 这样的画面最多 16 张，1 秒够 16 帧/秒以上的素材用。
+ */
+export const SOURCE_LEAD_SECONDS = 1;

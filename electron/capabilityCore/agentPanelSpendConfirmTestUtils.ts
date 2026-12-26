@@ -314,6 +314,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
     ...(options.assets ? { resolveReferenceUrl: (projectId: string, reference: Parameters<typeof resolveIndexedReferencePreview>[1]) => resolveIndexedReferencePreview(projectId, reference, options.assets) } : {}),
   });
   const operations = createProductionGenerationOperationStore(owner, {
+    listRuns: repository.listRuns,
     onPlanChanged: (projectId, operationId) => canvasLanding.landDraftOnCanvas(projectId, operationId),
   }) as GenerationOperationStore;
   // 与 appIntegration 同一条订阅：Agent 那一次出价从哪条路关的，排队的交接都当场收回。
@@ -447,7 +448,7 @@ export async function draft(world: SpendWorld, modelId = "img-model", parameters
 export type DraftShot = Readonly<{ modelId?: string; parameters?: Record<string, unknown>; prompt?: string; references?: PlanCandidate["references"]; role?: "anchor" | "shot" }>;
 
 /**
- * Agent 起草的几镜（`draft_shots`：落画布、不出卡），然后 `generate` 把它们摆到卡上。缺省 = 三张纸船图。
+ * Agent 起草的几镜（`add_shots`：落画布、不出卡），然后 `generate` 把它们摆到卡上。缺省 = 三张纸船图。
  * `shots` 给了就按它起草（任务 B：两段竖版视频 + 一段横版）。
  */
 export async function shotsDraft(world: SpendWorld, shots: readonly DraftShot[] = [{}, {}, {}], present = true): Promise<void> {

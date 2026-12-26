@@ -9,7 +9,7 @@
   "owner": { "path": "scripts/electron-install-identity.mjs", "symbol": "inspectElectronInstallIdentity" },
   "write_api": [
     { "path": "scripts/electron-install-identity.mjs", "symbol": "inspectElectronInstallIdentity" },
-    { "path": "scripts/marketing/content.mjs", "symbol": "macFloorForElectron" }
+    { "path": "scripts/marketing/contentShared.mjs", "symbol": "macFloorForElectron" }
   ],
   "forbidden_derivations": [],
   "parity_test": "scripts/electron-install-identity.node-test.mjs",
@@ -22,5 +22,5 @@
     "scripts/marketing/shell.mjs"
   ],
   "since": "2026-12-20",
-  "notes": "package.json 的 devDependencies.electron 决定精确版本。桌面构建核对本工作树的包、下载目录和可执行文件。静态站按同一声明生成最低系统要求，无需安装桌面运行时。"
+  "notes": "package.json 的 devDependencies.electron 决定精确版本。桌面构建核对本工作树的包、下载目录和可执行文件。静态站只按 site.release-metadata 从正式版标签导出的 releasedElectronVersion 生成最低系统要求，独立于主干依赖。"
 }

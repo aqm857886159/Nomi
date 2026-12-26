@@ -23,11 +23,12 @@ import type { ParameterField } from "./moduleManifest";
 export type CatalogRowIdentity = { modelAlias?: string | null; meta?: unknown };
 /** 注入的「按 (providerId, modelId) 取目录行」缝——本模块不自己读目录（它是纯函数）。 */
 export type CatalogRowLookup = (providerId: string, modelId: string) => CatalogRowIdentity | undefined;
-let catalogRowLookup: CatalogRowLookup | undefined;
+let rowSource: (() => CatalogRowLookup | undefined) | undefined;
 /** 装配期注入（见 `modelSpecRead.installCatalogRowLookup`）。不注入 = 退回「没有目录行」，行为与注入前一致。 */
-export function setCatalogRowLookup(lookup: CatalogRowLookup | undefined): void { catalogRowLookup = lookup; }
+export function setCatalogRowLookup(source: typeof rowSource): void { rowSource = source; }
+export function catalogRowSnapshot() { return rowSource?.(); }
 export function catalogRowFor(providerId: string, modelId: string): CatalogRowIdentity | undefined {
-  return catalogRowLookup?.(providerId, modelId);
+  return catalogRowSnapshot()?.(providerId, modelId);
 }
 
 const normalized = (value: unknown): string =>

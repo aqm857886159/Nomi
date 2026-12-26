@@ -10,6 +10,7 @@ import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { readLaneSpend } from './_laneSpendProbe.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
+import { operationIdOf, toolResultText } from './full-walk/brain.mjs'
 import {
   CARD_CANCEL, CARD_EDITORS, NODE_COMPOSER, SPEND_CARD,
   cardFacts, editNodeParameter, nodeParams, pointerAway, pointerFace, primaryLabel, rowTextOf,
@@ -56,15 +57,20 @@ export async function checkSpendScopeJourney(walk, win) {
     const result = walk.fixture.expectText({ label: done, match: (body) => hasToolResult(body, id), reply: { type: 'text', text: done } })
     await sendCanvas(win, `${id}：执行这一条分镜操作，保留其他草稿。`)
     await recorded(request.received, id, bound)
-    await recorded(result.received, done, bound)
+    const receipt = toolResultText((await recorded(result.received, done, bound)).body, id)
+    expect(receipt, `${name} 要明确回报已落画布，不能在超时之后靠迟到的节点过关`).toMatch(/^Landed draft summary operationId=\S+/)
     await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: panel.getByText(done, { exact: true }), doneTimeout: bound })
+    return operationIdOf(receipt)
   }
-  const draft = async (shots) => {
+  const draft = async (shots, anchors = []) => {
     const before = new Set((await runs()).map((run) => run.runId))
-    await toolTurn('draft_shots', { shots }, stationTimeout({ turns: 1, operations: shots.length }))
-    await expect.poll(async () => (await runs()).filter((run) => !before.has(run.runId)).length).toBe(1)
-    // shotId 由宿主发（create 的 schema 故意不收调用方给的 shotId）。
-    return (await runs()).find((run) => !before.has(run.runId)).runId
+    const operationId = anchors.length
+      ? await toolTurn('add_anchors', { model: IMAGE, anchors, operationId: 'new' }, stationTimeout({ turns: 1, operations: anchors.length }))
+      : 'new'
+    const runId = await toolTurn('add_shots', { media: 'image', model: IMAGE, operationId, shots }, stationTimeout({ turns: 1, operations: shots.length }))
+    if (anchors.length) expect(runId, '分镜补进参考卡所在的同一份方案').toBe(operationId)
+    await expect.poll(async () => (await runs()).filter((run) => !before.has(run.runId)).map((run) => run.runId)).toEqual([runId])
+    return runId
   }
   // `generate` 等用户答完那张卡才返回：出卡这一步只等到「请求发出去、卡出现」；那一轮的结果要到卡被答掉之后才有。
   const present = async (operationId, shotIds) => {
@@ -83,13 +89,14 @@ export async function checkSpendScopeJourney(walk, win) {
     await clickOrFail(card.locator(CARD_CANCEL), label)
     await expectAbsent(card, { provenBy: proof, message: `${label}：卡退出介入槽` })
   }
-  const makeShot = (index, role = 'shot') => ({ role, title: `CJ1 ${role} ${index}`, prompt: `CJ1_${role}_${index} 原始画面`,
-    ...(role === 'anchor' ? { storyboard: { kind: 'character', carrier: 'visual' } } : {}),
-    taskKind: 'text_to_image', model: IMAGE })
+  const makeShot = (index, role = 'shot') => ({ title: `CJ1 ${role} ${index}`, prompt: `CJ1_${role}_${index} 原始画面` })
   const nodeOf = (graphNodes, operationId, shotId) => graphNodes.find((node) => node.meta?.productionRunId === operationId && node.meta?.productionShotId === shotId)
 
   const baselineGraph = await graph()
-  const operationId = await draft(Array.from({ length: 33 }, (_, index) => makeShot(index + 1, index < 3 ? 'anchor' : 'shot')))
+  const operationId = await draft(
+    Array.from({ length: 30 }, (_, index) => makeShot(index + 4)),
+    Array.from({ length: 3 }, (_, index) => ({ ...makeShot(index + 1, 'anchor'), kind: 'character', carrier: 'visual' })),
+  )
   const originalShots = (await readRun(operationId)).generationPlan.shots
   expect(originalShots).toHaveLength(33)
   expect(originalShots.filter((shot) => shot.role === 'anchor')).toHaveLength(3)
@@ -179,7 +186,9 @@ export async function checkSpendScopeJourney(walk, win) {
   await pointerAway(win)
   facts = await cardFacts(win)
   expect(facts.pointers.map((pointer) => pointer.id), '回来的卡指着同样那三个节点').toEqual(requestedNodeIds)
-  expect(await card.locator(CARD_EDITORS).count(), '回来的卡上同样没有编辑器').toBe(0)
+  await expectAbsent(card.locator(CARD_EDITORS), {
+    provenBy: await proveProbe(card, '重新出价的确认卡'), message: '回来的卡上同样没有编辑器',
+  })
   expect(await rowTextOf(win, second), '第 2 镜在节点上的改动还在，它那一行读得到').toBe(secondHover)
   expect((await liveNode(second)).prompt, '第 2 镜节点上改的提示词还在').toBe(editedPrompt)
   await expectPlanKept('重新出价之后（镜头、参数、锚点一个字不丢）')

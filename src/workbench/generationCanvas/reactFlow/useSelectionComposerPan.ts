@@ -107,7 +107,7 @@ type OpenFit = Pick<Parameters<typeof useAutoFitOnLoad>[0], 'nodes' | 'activeCat
 
 export function useCanvasEditingFit({
   hostRef, nodes, nodeById, groupBoxes, activeCategoryId, hasRememberedViewport, ready, readOnly, zoomRange: [minZoom, maxZoom],
-  draggingRef, zoomRef, offsetRef, animateViewportTo, cancelViewportAnimation,
+  draggingRef, zoomRef, offsetRef, animateViewportTo, cancelViewportAnimation, rememberManualViewport,
 }: OpenFit & {
   hostRef: React.RefObject<HTMLDivElement | null>
   nodeById: ReadonlyMap<string, GenerationCanvasNode>
@@ -116,6 +116,7 @@ export function useCanvasEditingFit({
   zoomRange: readonly [min: number, max: number]
   draggingRef: React.RefObject<boolean>
   animateViewportTo: (zoom: number, offset: Viewport, duration: number) => void
+  rememberManualViewport: (settled: Viewport) => void
   cancelViewportAnimation: () => void
 }) {
   const flow = useReactFlow()
@@ -154,7 +155,8 @@ export function useCanvasEditingFit({
       return
     }
     void flow.setViewport(next, { duration: 0 })
-  }, [animateViewportTo, cancelViewportAnimation, flow, groupBoxes, hostRef, maxZoom, minZoom, nodeById, nodes.length])
+    if (!opening) rememberManualViewport(flow.getViewport())
+  }, [animateViewportTo, cancelViewportAnimation, flow, groupBoxes, hostRef, maxZoom, minZoom, nodeById, nodes.length, rememberManualViewport])
   useAutoFitOnLoad({
     ready,
     nodes,

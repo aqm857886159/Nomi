@@ -1,117 +1,32 @@
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
-import { useTranslation } from 'react-i18next'
 import { NomiImage } from '../../design/media'
-import type { TimelineClip } from '../timeline/timelineTypes'
-import { resolveOpacities, type ResolvedTimelineTransition } from '../timeline/timelineTransition'
-import { resolveClipFraming } from '../timeline/clipFraming'
-import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
+import type { TimelineClip } from '../timeline/timelineTypes'
+import { resolveOpacities, type ResolvedTimelineTransition, type VisualLayer } from '../timeline/timelineTransition'
+import { resolveClipFraming } from '../timeline/clipFraming'
+import { useMissingFiles } from '../timeline/timelineFiles'
 import { useWorkbenchStore } from '../workbenchStore'
-import { framingToMediaStyle, mediaFitClass } from './previewMediaFraming'
-import { PreviewVideoHost } from './PreviewMediaHost'
-import { isPlayInterruption } from './previewMediaSync'
+import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
 import { videoStageOverlay } from './previewVideoStagePlan'
-import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageSize = { width: number; height: number } | null
 
-type TransitionFrameProps = {
-  clip: TimelineClip
-  opacity: number
-  sampleFrame: number
-  playheadFrame: number
-  fps: number
-  playing: boolean
-  seekEpoch: number
-  volume: number
-  muted: boolean
-  stageSize: StageSize
-  onPlaybackError?: (message: string) => void
-  onPlaybackStop?: () => void
-}
-
-function TransitionFrame({
-  clip,
-  opacity,
-  sampleFrame,
-  playheadFrame,
-  fps,
-  playing,
-  seekEpoch,
-  volume,
-  muted,
-  stageSize,
-  onPlaybackError,
-  onPlaybackStop,
-}: TransitionFrameProps): JSX.Element {
-  const { t } = useTranslation()
-  const videoRef = React.useRef<HTMLVideoElement | null>(null)
-  const heal = useVideoPlaybackHeal({ rawUrl: clip.type === 'video' ? clip.url ?? '' : '' })
+export function StageImage({ clip, stageSize, backdrop }: {
+  clip: TimelineClip; stageSize: StageSize; backdrop?: boolean
+}): JSX.Element | null {
+  const missing = useMissingFiles()
+  if (!clip.url || missing.has(clip.url)) return null
   const framing = resolveClipFraming(clip)
-  const mediaStyle = framingToMediaStyle(framing, stageSize)
-  const frame = playing ? playheadFrame : sampleFrame
-
-  const syncPlayback = React.useCallback((video: HTMLMediaElement) => {
-    if (!playing) {
-      if (!video.paused) video.pause()
-      return
-    }
-    void video.play().catch((error: unknown) => {
-      if (isPlayInterruption(error)) return
-      const message = error instanceof Error && error.message ? error.message : 'video play failed'
-      onPlaybackError?.(t('timelinePreview.videoPlayFailed', { message }))
-      onPlaybackStop?.()
-    })
-  }, [onPlaybackError, onPlaybackStop, playing, t])
-
-  usePreviewVideoPlayheadSync(videoRef, {
-    videoClip: clip.type === 'video' ? clip : null,
-    videoUrl: heal.playbackUrl,
-    playheadFrame: frame,
-    fps,
-    playing,
-    seekEpoch,
-    syncPlayback,
-  })
-
-  React.useEffect(() => {
-    if (heal.healingText) onPlaybackError?.(heal.healingText)
-    else if (heal.failureText) onPlaybackError?.(t('timelinePreview.videoLoadFailed', { message: heal.failureText }))
-  }, [heal.failureText, heal.healingText, onPlaybackError, t])
-
   return (
-    <div className="absolute inset-0" style={{ opacity, backgroundColor: filmFrame.background }} aria-hidden="true">
-      {clip.type === 'image' ? (
-        <NomiImage
-          eager
-          className={cn('absolute inset-0 h-full w-full select-none', mediaFitClass(framing))}
-          src={clip.url || clip.thumbnailUrl || ''}
-          alt=""
-          style={mediaStyle}
-        />
-      ) : heal.playbackUrl ? (
-        <PreviewVideoHost
-          ref={videoRef}
-          stageRole="visible"
-          clip={clip}
-          playing={playing}
-          playheadFrame={frame}
-          volume={volume}
-          muted={muted}
-          className={cn('absolute inset-0 h-full w-full select-none', mediaFitClass(framing))}
-          src={heal.playbackUrl}
-          playsInline
-          preload="auto"
-          style={mediaStyle}
-          onError={(event) => {
-            heal.onError(event)
-            onPlaybackStop?.()
-          }}
-          onLoadedMetadata={heal.onLoadedMetadata}
-        />
-      ) : null}
-    </div>
+    <NomiImage
+      eager
+      className={cn('workbench-preview-player__image absolute inset-0 h-full w-full bg-transparent select-none',
+        backdrop && 'z-[1]', hasNonIdentityFramingTransform(framing) && 'will-change-transform', mediaFitClass(framing))}
+      src={clip.url}
+      alt={clip.label || ''}
+      style={framingToMediaStyle(framing, stageSize)}
+    />
   )
 }
 
@@ -176,63 +91,20 @@ export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = f
   )
 }
 
-export type TimelineTransitionLayerProps = {
-  resolved: ResolvedTimelineTransition
-  playheadFrame: number
-  fps: number
-  playing?: boolean
-  seekEpoch?: number
-  volume?: number
-  muted?: boolean
-  stageSize?: StageSize
-  zIndex?: number
-  onPlaybackError?: (message: string) => void
-  onPlaybackStop?: () => void
-}
-
-export function TimelineTransitionLayer({
-  resolved,
-  playheadFrame,
-  fps,
-  playing = false,
-  seekEpoch = 0,
-  volume = 0,
-  muted = true,
-  stageSize = null,
-  zIndex = 1,
-  onPlaybackError,
-  onPlaybackStop,
-}: TimelineTransitionLayerProps): JSX.Element {
+export function BackdropLayer({ layer, playing, stageSize }: {
+  layer: VisualLayer; playing: boolean; stageSize: StageSize
+}): JSX.Element {
+  const { clip, transition } = layer
+  if (!transition) return <StageImage clip={clip} stageSize={stageSize} backdrop />
+  const frame = (image: TimelineClip, opacity: number) => (
+    <div className="absolute inset-0" style={{ opacity, backgroundColor: filmFrame.background }} aria-hidden="true">
+      <StageImage clip={image} stageSize={stageSize} />
+    </div>
+  )
   return (
-    <PreviewStageLayer resolved={resolved} playing={playing} zIndex={zIndex}>
-      <TransitionFrame
-        clip={resolved.fromClip}
-        opacity={resolved.outgoingOpacity}
-        sampleFrame={Math.max(resolved.fromClip.startFrame, resolved.fromClip.endFrame - 1)}
-        playheadFrame={playheadFrame}
-        fps={fps}
-        playing={false}
-        seekEpoch={seekEpoch}
-        volume={volume}
-        muted={muted}
-        stageSize={stageSize}
-        onPlaybackError={onPlaybackError}
-        onPlaybackStop={onPlaybackStop}
-      />
-      <TransitionFrame
-        clip={resolved.toClip}
-        opacity={resolved.incomingOpacity}
-        sampleFrame={playheadFrame}
-        playheadFrame={playheadFrame}
-        fps={fps}
-        playing={playing}
-        seekEpoch={seekEpoch}
-        volume={volume}
-        muted={muted}
-        stageSize={stageSize}
-        onPlaybackError={onPlaybackError}
-        onPlaybackStop={onPlaybackStop}
-      />
+    <PreviewStageLayer resolved={transition} playing={playing} zIndex={1}>
+      {frame(transition.fromClip, transition.outgoingOpacity)}
+      {frame(transition.toClip, transition.incomingOpacity)}
     </PreviewStageLayer>
   )
 }

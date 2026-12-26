@@ -104,11 +104,13 @@ const solidButtons = (locator) => locator.evaluate((root) => {
     const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
     return { r, g, b, a: a / 255 }
   }
-  return [...root.querySelectorAll('button')].filter((button) => {
+  const buttons = [...root.querySelectorAll('button')]
+  if (!buttons.length) throw new Error('测量实心按钮时容器内没有按钮')
+  return buttons.filter((button) => {
     if (!button.getBoundingClientRect().width) return false
     const { r, g, b, a } = rgba(getComputedStyle(button).backgroundColor)
     return a > 0.5 && (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.3
-  }).length
+  }).map((button) => button.getAttribute('aria-label') || button.textContent.trim())
 })
 
 // 文字对比度（WCAG）：文字色叠在它真实落上的底色上（逐层往上找背景、按 alpha 合成）。★9 第 7 条「卡面、文字 ≥4.5」的量具。
@@ -142,6 +144,13 @@ const contrastOf = (locator) => locator.evaluate((element) => {
 })
 const contrast = {}
 
+async function dismissDetail(dialog, label) {
+  await expect(dialog, label).toBeVisible()
+  const provenBy = await proveProbe(dialog, label)
+  await win.keyboard.press('Escape')
+  await expectAbsent(dialog, { provenBy, message: `按 Escape 后未关闭：${label}` })
+}
+
 try {
   // ═══ 提示词库页签（项目库，没开项目）════════════════════════════════════════════════
   await expect(win.locator('[data-shell-topbar]'), 'board:PromptLibrary/shell.topbar').toBeVisible()
@@ -155,17 +164,21 @@ try {
   await expect(error).toContainText(zh('libraries.prompt.fetchFailed'))
   await expect(error).toContainText('我的提示词不受影响')
   await expect(page.locator('[data-prompt-card="user-walk-qcard"]'), '读取失败时我的提示词照常在').toBeVisible()
+  const errorProof = await proveProbe(error, '提示词读取失败')
   await shot('states-error-zh-light')
   // LibraryStates「加载」：挂住这一次读取 → 加载标 +「正在读取提示词…」（技能那一半是另修 D-10，清单里 in-progress）。
   await readGate('hold')
   await clickOrFail(error.locator('[data-library-retry]'), '重试')
   const loading = page.locator('[data-library-loading]')
   await expect(loading, '点重试后没有加载态').toContainText(zh('libraries.prompt.fetching'))
+  const loadingProof = await proveProbe(loading, '重试时正在加载提示词')
   await shot('states-loading-zh-light')
   await readGate('pass')
   await expect(page.locator('[data-library-section="builtin:source:builtin-expressions"]'), '放行之后内置没读出来').toBeVisible()
-  await expect(error).toHaveCount(0)
-  await expect(loading).toHaveCount(0)
+  await Promise.all([
+    expectAbsent(error, { provenBy: errorProof, message: '重试成功后仍显示错误' }),
+    expectAbsent(loading, { provenBy: loadingProof, message: '重试成功后仍在加载' }),
+  ])
 
   // 页签行：「全部 / 图片 / 视频」分段（按内容宽、不竖成柱子）· 搜索 · 新建，和页签同一排。
   const tabsBox = await box(win.locator('[data-library-tab-button="prompts"]'))
@@ -184,13 +197,15 @@ try {
   await expect(toolbar('prompts').locator('[data-prompt-new]'), 'board:LibraryMine/mine.new').toBeEnabled()
   await expect(segment, 'board:LibraryMine/mine.type-segment').toBeVisible()
   await expect(promptSearch, 'board:LibraryMine/mine.search').toBeVisible()
-  expect(await solidButtons(libraryMain), '提示词库页上出现了实心按钮').toBe(0)
+  await proveProbe(libraryMain.locator('[data-prompt-new]'), '提示词库内有新建按钮')
+  expect(await solidButtons(libraryMain), '提示词库页上出现了实心按钮').toEqual([])
 
   // 左侧分类常驻三段：全部 / 我的；内置（表情预设、效果各组）；公开库（各来源）；都带计数。
   const nav = page.locator('[data-library-category-nav]')
   await expect(nav, 'board:PromptLibrary/prompt-lib.category-nav').toBeVisible()
   await expect(nav.locator('[data-library-category-segment="builtin"]')).toHaveText('内置')
   await expect(nav.locator('[data-library-category-segment="public"]')).toHaveText('公开库')
+  const publicProof = await proveProbe(nav.locator('[data-library-category-segment="public"]'), '提示词库有公开库分段')
   // 公开库离线：主进程用打包快照兜底（网络闸下来源数 = 快照里仍在用的来源数，从内容真源推出，不抄常数）。
   const { libraryContentTruth } = await import('./_libraryTruth.mjs')
   const truth = await libraryContentTruth()
@@ -219,10 +234,11 @@ try {
   expect(mounted.cards, '首页把没露出来的卡也挂上了').toBeLessThan(221)
   console.log(`[library-layout] prompt page home: visible cards ${mounted.visible}, mounted cards ${mounted.cards}, mounted media ${mounted.media}`)
   await shot('prompt-page-zh-light')
+  const moreProof = await proveProbe(more, '表情预设有全部入口')
   await clickOrFail(more, '表情预设「全部 25 ›」')
   await expect(nav.locator('[data-library-category="builtin:source:builtin-expressions"]')).toHaveAttribute('aria-current', 'true')
   await expect.poll(() => page.locator('[data-prompt-card]').count(), { message: '选中一组后没有全部摊开' }).toBe(25)
-  await expect(page.locator('[data-library-show-all]'), '选中一组后组头还在折叠').toHaveCount(0)
+  await expectAbsent(page.locator('[data-library-show-all]'), { provenBy: moreProof, message: '选中一组后组头还在折叠' })
 
   // 卡：封面只放图、封面上没有任何字和角标；标题、类型在封面下（标题悬停出全名）。
   const expressionCard = page.locator('[data-prompt-card="builtin-expr-joy-1"]')
@@ -280,10 +296,11 @@ try {
   await expect(copy).toHaveAttribute('aria-label', zh('libraries.prompt.preview.copyAria'))
   await clickOrFail(copy, '点复制')
   await expect(copy).toHaveAttribute('aria-label', zh('libraries.prompt.preview.copied'))
-  expect(await solidButtons(detail), '提示词详情不止一个实心主按钮').toBe(1)
+  expect(await solidButtons(detail), '提示词详情不止一个实心主按钮').toHaveLength(1)
   await shot('prompt-detail-zh-light')
+  const detailProof = await proveProbe(detail, '人物三视图详情已打开')
   await clickOrFail(detail.locator('[data-prompt-detail-close]'), '关详情')
-  await expect(detail).toHaveCount(0)
+  await expectAbsent(detail, { provenBy: detailProof, message: '点关闭后提示词详情仍在' })
   await promptSearch.fill('')
 
   // 我的提示词：同一张卡；有参考图显示参考图、没有用文字封面；卡下「来源标签 · 类型」；编辑 / 删除悬停或键盘聚焦才露出。
@@ -353,12 +370,15 @@ try {
   // 项目库页上没开项目：「新建」（用 AI 写）禁用并说原因（真机 J-01：以前芯片漏进下一个新建的项目）。
   await expect(newSkill).toBeDisabled()
   await expect(newSkill).toHaveAttribute('title', zh('libraries.layout.needsProject'))
-  expect(await solidButtons(libraryMain), '技能库页上出现了实心按钮').toBe(0)
+  await proveProbe(libraryMain.locator('[data-skill-new]'), '技能库内有新建按钮')
+  expect(await solidButtons(libraryMain), '技能库页上出现了实心按钮').toEqual([])
 
   const skillNav = page.locator('[data-library-category-nav]')
   await expect(skillNav, 'board:SkillLibrary/skill-lib.category-nav').toBeVisible()
   await expect(skillNav.locator('[data-library-category-segment="builtin"]')).toHaveText('内置')
-  await expect(skillNav.locator('[data-library-category-segment="public"]'), '技能库多出了公开库那一段').toHaveCount(0)
+  await expectAbsent(skillNav.locator('[data-library-category-segment="public"]'), {
+    provenBy: publicProof, message: '技能库多出了公开库那一段',
+  })
   await expect(skillNav.locator('[data-library-category="mine"]')).toContainText('0')
   // 技能库只列 kind: skill：卡片 id 全是 skill:…，没有效果、没有提示词（Q1）。
   const skillCards = page.locator('[data-skill-card]')
@@ -375,14 +395,15 @@ try {
   await expect(card.locator('[data-skill-media]'), 'board:SkillLibrary/skill-lib.card.cover').toBeVisible()
   await expect(card.locator('[data-library-entry-title]'), 'board:SkillLibrary/skill-lib.card.title').toBeVisible()
   await expect(card.locator('[data-library-entry-summary]'), 'board:SkillLibrary/skill-lib.card.summary').toHaveCSS('-webkit-line-clamp', '2')
-  expect(await card.locator('button').count(), '条卡里套了别的按钮').toBe(0)
+  const cardProof = await proveProbe(card, '技能库首页有技能条卡')
+  await expectAbsent(card.locator('button'), { provenBy: cardProof, message: '条卡里套了别的按钮' })
   contrast.lightSkillTitle = await contrastOf(card.locator('[data-library-entry-title]'))
   contrast.lightSkillSummary = await contrastOf(card.locator('[data-library-entry-summary]'))
   await shot('skill-page-zh-light')
   // 效果不在技能库：搜「人物三视图」技能库里没有，提示词库里有（上面已证）。
   await skillSearch.fill('人物三视图')
   await expect(page.getByText(zh('libraries.skill.noMatch')), '效果混进了技能库').toBeVisible()
-  await expect(page.locator('[data-skill-card]')).toHaveCount(0)
+  await expectAbsent(skillCards, { provenBy: cardProof, message: '搜索效果后仍显示技能卡' })
   await skillSearch.fill('')
   // 「全部 N ›」= 只看这一组、全部摊开。
   const groupId = await firstGroup.getAttribute('data-library-section')
@@ -396,7 +417,10 @@ try {
   const mineEmpty = page.locator('[data-library-mine-empty]')
   await expect(mineEmpty, 'board:LibraryMine/mine.empty').toContainText(zh('libraries.skill.noMine'))
   await expect(mineEmpty).toContainText('点右上「导入」')
-  expect(await mineEmpty.locator('button').count(), '空态里又放了一份按钮').toBe(0)
+  await expect(mineEmpty).toBeVisible()
+  await expectAbsent(mineEmpty.locator('button'), {
+    provenBy: await proveProbe(mineEmpty, '我的技能空态已显示'), message: '空态里又放了一份按钮',
+  })
   await shot('mine-empty-zh-light')
 
   // 拖放导入：拖着文件进来出现「松手就导入」，松手后进「我的」。
@@ -438,10 +462,14 @@ try {
   await expect(brokenDetail.locator('[data-skill-detail-add-to-chat]')).toHaveAttribute('title', zh('libraries.skill.invalidReason'))
   await shot('skill-detail-invalid-zh-light')
   // 我的技能：删除在底栏最左；删了可撤销，撤销能完整还原。
+  const brokenProof = await proveProbe(brokenDetail, '坏技能详情已打开')
+  const deleteButtonProof = await proveProbe(brokenDetail.locator('[data-skill-detail-delete]'), '我的技能有删除按钮')
   await clickOrFail(brokenDetail.locator('[data-skill-detail-delete]'), '删除坏技能')
-  await expect(brokenDetail).toHaveCount(0)
   const deleteProof = await proveProbe(mineSkill, '另一个我的技能还在')
-  await expectAbsent(brokenSkill, { provenBy: deleteProof, message: '删掉的技能还在' })
+  await Promise.all([
+    expectAbsent(brokenDetail, { provenBy: brokenProof, message: '删除后坏技能详情仍在' }),
+    expectAbsent(brokenSkill, { provenBy: deleteProof, message: '删掉的技能还在' }),
+  ])
   await clickOrFail(win.getByRole('button', { name: '撤销', exact: true }).last(), '撤销删除技能')
   await expect(brokenSkill, 'board:SkillDetail/skill-detail.delete').toBeVisible()
 
@@ -466,16 +494,18 @@ try {
   await expect(skillDetail.getByRole('heading', { name: '一、一致性的五个维度', exact: true }), 'board:SkillDetail/skill-detail.body').toBeVisible()
   await expect(skillDetail, '正文里漏出了 frontmatter').not.toContainText('metadata:')
   await expect(skillDetail.locator('[data-skill-detail-export]'), 'board:SkillDetail/skill-detail.export').toHaveAttribute('aria-label', zh('libraries.skill.exportPackage'))
-  await expect(skillDetail.locator('[data-skill-detail-delete]'), '内置技能不该有删除').toHaveCount(0)
+  await expectAbsent(skillDetail.locator('[data-skill-detail-delete]'), {
+    provenBy: deleteButtonProof, message: '内置技能不该有删除',
+  })
   const addToChat = skillDetail.locator('[data-skill-detail-add-to-chat]')
   await expect(addToChat).toHaveText(zh('libraries.skill.addToChat'))
   await expect(addToChat).toBeDisabled()
   await expect(addToChat).toHaveAttribute('title', zh('libraries.layout.needsProject'))
-  expect(await solidButtons(skillDetail), '技能详情不止一个实心主按钮').toBe(1)
+  expect(await solidButtons(skillDetail), '技能详情不止一个实心主按钮').toHaveLength(1)
   await shot('skill-detail-zh-light')
   // 只关详情、不关库：Esc 之后库还在。
-  await win.keyboard.press('Escape')
-  await expect(skillDetail).toHaveCount(0)
+  await dismissDetail(skillDetail, '跨镜一致性详情')
+
   await expect(page.locator('[data-skill-card="skill:director-consistency"]'), 'board:SkillDetail/skill-detail.close').toBeVisible()
   await skillSearch.fill('')
 
@@ -491,8 +521,8 @@ try {
   await clickOrFail(page.locator('[data-skill-card]').first(), '暗色里打开一张技能')
   await expect(win.getByRole('dialog', { name: darkSkillName, exact: true })).toBeVisible()
   await shot('skill-detail-zh-dark')
-  await win.keyboard.press('Escape')
-  await expect(win.getByRole('dialog', { name: darkSkillName, exact: true })).toHaveCount(0)
+  await dismissDetail(win.getByRole('dialog', { name: darkSkillName, exact: true }), darkSkillName)
+
   await clickOrFail(win.locator('[data-library-tab-button="prompts"]'), '提示词页签（暗）')
   await expect(page.locator('[data-prompt-card]').first()).toBeVisible()
   contrast.darkPromptTitle = await contrastOf(page.locator('[data-prompt-card-title]').first())
@@ -500,8 +530,8 @@ try {
   await clickOrFail(page.locator('[data-prompt-card] button').first(), '暗色里打开一张提示词')
   await expect(win.locator('[data-prompt-preview]')).toBeVisible()
   await shot('prompt-detail-zh-dark')
-  await win.keyboard.press('Escape')
-  await expect(win.locator('[data-prompt-preview]')).toHaveCount(0)
+  await dismissDetail(win.locator('[data-prompt-preview]'), '暗色提示词详情')
+
   await applyColorSchemeForShot(win, 'light')
   for (const [name, ratio] of Object.entries(contrast)) expect(ratio, `${name} 对比度 ${ratio} < 4.5`).toBeGreaterThanOrEqual(4.5)
 
@@ -595,17 +625,25 @@ try {
   // 以前这里断 src 是 data:image/jpeg，和真实存储对不上，等于没在验「是条目带来的那几张」。
   const newNodeId = await win.evaluate(() => window.__nomiCanvasStore.getState().selectedNodeIds[0])
   const storedReferences = () => win.evaluate((nodeId) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.referenceImageUrls ?? null, newNodeId)
-  await expect.poll(() => references.locator('[data-reference-row] img').count(), { message: '新节点没带上参考图（没连模型时一张都看不见）' }).toBe(qcardReferences.length)
-  const shownSrc = () => references.locator('[data-reference-row] img').evaluateAll((images) => images.map((image) => image.getAttribute('src')))
+  const referenceImages = references.locator('[data-reference-row] img')
+  await expect.poll(() => referenceImages.count(), { message: '新节点没带上参考图（没连模型时一张都看不见）' }).toBe(qcardReferences.length)
+  const shownSrc = () => referenceImages.evaluateAll((images) => images.map((image) => image.getAttribute('src')))
   const stored = await storedReferences()
   expect(stored, '新节点参考列表不是条目带来的 4 张').toHaveLength(qcardReferences.length)
   expect(await shownSrc(), '参考行显示的不是节点上那一份参考列表（或顺序乱了）').toEqual(stored)
-  await expect(references.locator('[data-reference-unused]'), '没连模型时参考图被画成「未用到」').toHaveCount(0)
   await expect(references.locator('[data-reference-add-entry]'), '没连模型时参考行少了「+」').toHaveCount(1)
   // 计数是复数键（count_one / count_other）；4 张读 count_other。
   await expect(references.locator('[data-reference-tail]'), '行尾不是「参考图 N 张 · 按图改」').toHaveText(`${zh('assetLibrary.refRow.count_other').replace('{{count}}', String(qcardReferences.length))} · ${zh('assetLibrary.refRow.imageEdit')}`)
   // 第 3 步（反例 2：全部拦下）：上面「放上画布」能点、没弹窗、节点数加 1 已断；这里再断没有拦人的对话框。
-  await expect(win.getByRole('alertdialog'), '放上画布弹了拦人的对话框').toHaveCount(0)
+  await Promise.all([
+    expectAbsent(references.locator('[data-reference-unused]'), {
+      provenBy: await proveProbe(referenceImages, '未连模型时参考行已加载图片'), message: '没连模型时参考图被画成「未用到」',
+    }),
+    expectAbsent(win.getByRole('alertdialog'), {
+      provenBy: await proveProbe(newComposer.locator('[data-node-composer-footer]'), '放上画布后新节点生成栏已出现'),
+      message: '放上画布弹了拦人的对话框',
+    }),
+  ])
   await shot('add-to-canvas-zh-light')
   // 第 4 步（反例 11）：没连模型时 @ 参考行里的图能落，编号对，不撤回、不报「已满」。
   const editor = newComposer.locator('[data-prompt-box] [contenteditable="true"]').first()
@@ -616,7 +654,10 @@ try {
   await expect(currentItem, '@ 菜单里没有参考行的第 2 张').toBeVisible()
   await clickOrFail(currentItem, '@ 参考行第 2 张')
   await expect(newComposer.locator('[data-asset-mention] [data-storyboard-mention-chip]'), '@ 没落进提示词（被撤回了）').toHaveCount(1)
-  await expect(win.getByText(zh('connection.referenceFull')), '没连模型时 @ 报「已满」').toHaveCount(0)
+  await expectAbsent(win.getByText(zh('connection.referenceFull')), {
+    provenBy: await proveProbe(newComposer.locator('[data-asset-mention] [data-storyboard-mention-chip]'), '@ 已插入参考图芯片'),
+    message: '没连模型时 @ 报「已满」',
+  })
   expect(await shownSrc(), '@ 之后参考行变了').toEqual(await storedReferences())
   expect(await storedReferences(), '@ 之后节点上的参考列表变了').toEqual(stored)
   // 反例 7：换上一个收参考图的模型（档案：GPT Image 2 图生图），4 张一张不丢、顺序不变。
@@ -630,7 +671,9 @@ try {
   }, newNodeId)
   await expect.poll(storedReferences, { message: '换上收参考图的模型后节点上的参考列表变了' }).toEqual(stored)
   await expect.poll(shownSrc, { message: '换上收参考图的模型后参考行变了（丢图或乱序）' }).toEqual(stored)
-  await expect(references.locator('[data-reference-unused]'), '换上收参考图的模型后有图被画成「未用到」').toHaveCount(0)
+  await expectAbsent(references.locator('[data-reference-unused]'), {
+    provenBy: await proveProbe(referenceImages, '换模型后参考行仍显示图片'), message: '换上收参考图的模型后有图被画成「未用到」',
+  })
   await clickOrFail(win.getByRole('button', { name: '撤销', exact: true }).last(), '撤销放上画布')
   await expect(win.locator('.react-flow__node'), '撤销没删掉新节点').toHaveCount(nodesBefore)
 
@@ -654,8 +697,8 @@ try {
   await expect(win.locator('[data-prompt-detail-add]')).toHaveText(en('libraries.prompt.preview.send'))
   expect(await win.locator('[data-prompt-detail-add]').evaluate((button) => button.scrollWidth <= button.clientWidth + 1), '英文「Add to canvas」被截断').toBe(true)
   await shot('prompt-detail-en-dark')
-  await win.keyboard.press('Escape')
-  await expect(win.locator('[data-prompt-preview]')).toHaveCount(0)
+  await dismissDetail(win.locator('[data-prompt-preview]'), '英文抽屉提示词详情')
+
   await applyColorSchemeForShot(win, 'light')
   await closeRailDrawer(win, 'prompts')
   // 中文抽屉暗色一张（对照英文那张）。
@@ -681,8 +724,8 @@ try {
   await shot('skill-detail-en-light')
   await applyColorSchemeForShot(win, 'dark')
   await shot('skill-detail-en-dark')
-  await win.keyboard.press('Escape')
-  await expect(win.getByRole('dialog', { name: enSkillName, exact: true })).toHaveCount(0)
+  await dismissDetail(win.getByRole('dialog', { name: enSkillName, exact: true }), enSkillName)
+
   await shot('skill-page-en-dark')
   await applyColorSchemeForShot(win, 'light')
   await clickOrFail(win.locator('[data-library-tab-button="prompts"]'), 'Prompts tab (en)')
@@ -695,8 +738,8 @@ try {
   await clickOrFail(page.locator('[data-prompt-card] button').first(), 'open a prompt on the page (en)')
   await expect(win.locator('[data-prompt-detail-add]')).toHaveAttribute('title', en('libraries.layout.needsProject'))
   await shot('prompt-detail-en-light')
-  await win.keyboard.press('Escape')
-  await expect(win.locator('[data-prompt-preview]')).toHaveCount(0)
+  await dismissDetail(win.locator('[data-prompt-preview]'), '英文库页提示词详情')
+
   await applyColorSchemeForShot(win, 'dark')
   await shot('prompt-page-en-dark')
   await applyColorSchemeForShot(win, 'light')

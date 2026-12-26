@@ -65,7 +65,7 @@ export const GENERATION_METHODS = Object.freeze({
   patch: "nomi_submit_generation_plan",
   /** `generate` 动词：把草稿的报价卡摆到用户面前（草稿不变，只翻 `cardHidden`）。 */
   present: "nomi_present_generation_plan",
-  /** `draft_shots` 带 operationId 的新镜头：补到那份文稿方案后面（只在内部面）。 */
+  /** 写镜头工具 带 operationId 的新镜头：补到那份文稿方案后面（只在内部面）。 */
   extend: "nomi_extend_generation_plan",
   preview: "nomi_preview_execution",
   resolve: "nomi_resolve_generation_plan",
@@ -104,18 +104,19 @@ export const GENERATION_CONTEXT_READ_CAPABILITY = {
 export const GENERATION_PLAN_CAPABILITY = {
   id: "generation.plan",
   version: 1,
-  aliases: { pi: "draft_shots" },
-  // `draft_shots` 建草稿（create / patch，卡先藏着）、`generate` 出卡（present）；`GENERATION_METHODS.plan` 是
+  aliases: { pi: "add_shots" },
+  // 写镜头工具 建草稿（create / patch，卡先藏着）、`generate` 出卡（present）；`GENERATION_METHODS.plan` 是
   // 传输层（generationTransportAdapters）的语义入口方法名。dispatcher 的方法名住 `method` surface：模型永远
   // 看不见它们，但 `resolveCapabilityAlias` 仍认。
   additionalAliases: Object.freeze({
-    pi: Object.freeze(["generate"]),
+    pi: Object.freeze(["add_anchors", "update_shots", "generate"]),
     method: Object.freeze([GENERATION_METHODS.plan, GENERATION_METHODS.create, GENERATION_METHODS.patch, GENERATION_METHODS.present, GENERATION_METHODS.preview, GENERATION_METHODS.extend]),
   }),
   inputSchema: generationPlanInputSchema,
   outputSchema: z.unknown(), // create/patch/present/preview 各有返回；GenerationOperation/ExecutionContractV1 尚无运行时结果 schema，待 owner 提供后复用。
   effect: "reversible_write",
   effectClass: "reversible_local",
+  undoable: false,
   execution: { port: "production-run", availability: "main_only" },
   exposure: "internal_only",
   requiredScope: "generation:plan",

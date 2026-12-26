@@ -11,13 +11,13 @@
 // （P1：不开并行版）。GPT Image 2 的视频形状坏 mapping repair 是 kie 历史包袱，仍 kie 专属。
 
 import type { CatalogState, HttpOperation, Mapping, Model, Vendor } from "./types";
-// 身份与分档表住在隔壁（表随模型雷达增删，对账逻辑几乎不动 —— 两者变更理由不同）。
-import { CANONICAL_MODEL_IDS, curatedCatalogLifecycle } from "./seedModelIdentity";
+import { initialModelMeta, modelMetaForReconciliation, type CuratedModel } from "./seedModelMeta";
 import { MODEL_DECLARATION_KEYS } from "./modelDeclaration";
 import { withModelDeclarationDefaults } from "./modelDeclarationDefaults";
 import {
   KIE_VENDOR_SEED,
   SEEDANCE_2_CREATE_OP,
+  SEEDANCE_2_MAPPING_IDS,
   SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING,
   SEEDANCE_2_TEXT_TO_VIDEO_MAPPING,
   SEEDANCE_2_MODEL_SEED,
@@ -64,7 +64,7 @@ import { MODELSCOPE_IMAGE_MODELS, MODELSCOPE_IMAGE_QUERY, MODELSCOPE_IMAGE_STATU
 import { MODELSCOPE_TEXT_MODELS } from "./modelscopeTexts";
 import { VOLCENGINE_VENDOR_SEED, VOLCENGINE_SPEECH_VENDOR_SEED } from "./volcengineVendor";
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed, type VendorSeed } from "./builtinVendorSeeds";
-import { pruneRetiredBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
+import { pruneRetiredBuiltins, purgeDiscontinuedBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
 import { RETIRED_MODELS } from "../shared/modelRetirement";
 import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 import { DREAMINA_CURATED_MODELS, DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
@@ -81,7 +81,6 @@ import { modelHasPublishedExecution } from "../shared/modelPublication";
 import { operationSelectsArchetypeWireModel, withoutArchetypeWireModel } from "../shared/modelArchetypes/wireModelIdentity";
 import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import { GEMINI_OMNI_11_MAPPINGS, GEMINI_OMNI_11_MODEL_SEED } from "./kieGeminiOmni11";
-import { KIE_SUNO_MUSIC_MAPPINGS, KIE_SUNO_MUSIC_MODEL_SEED, KIE_SUNO_SFX_MAPPING, KIE_SUNO_SFX_MODEL_SEED } from "./kieSunoAudio";
 import { METASO_VENDOR_SEED } from "./metasoVendor";
 import { METASO_VIDEO_MODELS } from "./metasoVideos";
 import { METASO_IMAGE_MODELS } from "./metasoImages";
@@ -94,24 +93,9 @@ import { HIGGSFIELD_VENDOR_SEED } from "./higgsfieldVendor";
 import { FAL_OFFICIAL_MODELS, FAL_VENDOR_SEED } from "./falOfficial";
 import { RUNWAY_OFFICIAL_MODELS, RUNWAY_VENDOR_SEED } from "./runwayOfficial";
 
-/** curated 模型/mapping 的内部类型（reconcile 两函数的输入）。 */
-type CuratedModel = {
-  modelKey: string;
-  labelZh: string;
-  kind: Model["kind"];
-  archetypeId?: string;
-  /** 代码所有的额外 meta（如 ComfyUI 长尾 workflow 的 parameters 动态控件）；与 archetypeId 合并进 meta。 */
-  meta?: Record<string, unknown>;
-  /** 按 token 计费的价目（USD / 每百万 token）。代码所有，随 seed 对账自愈。 */
-  tokenPricing?: Model["tokenPricing"];
-  /** 显式不按 token 计费。与 `tokenPricing` 互斥（`check:archetype-sources` 的价目段守着）。 */
-  free?: true;
-};
 type CuratedMapping = Omit<Mapping, "vendorKey" | "enabled" | "createdAt" | "updatedAt">;
 
 /** 稳定 id：按 (vendor, taskKind, model) 固定，便于幂等与排查。 */
-const SEEDANCE_MAPPING_ID = "seed-kie-seedance2-image_to_video";
-const SEEDANCE_T2V_MAPPING_ID = "seed-kie-seedance2-text_to_video";
 const HAPPYHORSE_MAPPING_ID = "seed-kie-happyhorse-text_to_video";
 const GPT_IMAGE_2_T2I_MAPPING_ID = "seed-kie-gpt-image-2-text_to_image";
 const GPT_IMAGE_2_I2I_MAPPING_ID = "seed-kie-gpt-image-2-image_edit";
@@ -146,15 +130,13 @@ const KIE_CURATED_MODELS: CuratedModel[] = [
   // 通用图片放大（Topaz / Recraft，2026-10-06）：浮条「高清」按能力找到它们。
   ...KIE_UPSCALE_MODELS.map((m) => ({ modelKey: m.modelKey, labelZh: m.labelZh, kind: "image" as const, archetypeId: m.archetypeId })),
   { ...GEMINI_OMNI_11_MODEL_SEED, archetypeId: "gemini-omni-1.1" },
-  { ...KIE_SUNO_MUSIC_MODEL_SEED, archetypeId: "suno-v5.5" },
-  { ...KIE_SUNO_SFX_MODEL_SEED, archetypeId: "suno-sfx-v5.5" },
 ];
 
 /** kie 的 curated mapping（单源；create/query/statusMapping = 代码所有，强制对账）。 */
 const KIE_CURATED_MAPPINGS: CuratedMapping[] = [
-  { id: SEEDANCE_MAPPING_ID, taskKind: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
+  { id: SEEDANCE_2_MAPPING_IDS.imageToVideo, taskKind: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_IMAGE_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
   // 文生视频（2026-06-30 补：kie 文档实证 Seedance 支持纯 prompt 出片，此前漏接 → 无文生视频 tab）。复用同 create/query op。
-  { id: SEEDANCE_T2V_MAPPING_ID, taskKind: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
+  { id: SEEDANCE_2_MAPPING_IDS.textToVideo, taskKind: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.taskKind, name: SEEDANCE_2_TEXT_TO_VIDEO_MAPPING.name, create: SEEDANCE_2_CREATE_OP, query: SEEDANCE_2_QUERY_OP },
   { id: HAPPYHORSE_MAPPING_ID, taskKind: HAPPYHORSE_MAPPING.taskKind, modelKey: HAPPYHORSE_MODEL_SEED.modelKey, name: HAPPYHORSE_MAPPING.name, create: HAPPYHORSE_CREATE_OP, query: HAPPYHORSE_QUERY_OP },
   { id: GPT_IMAGE_2_T2I_MAPPING_ID, taskKind: GPT_IMAGE_2_T2I_MAPPING.taskKind, name: GPT_IMAGE_2_T2I_MAPPING.name, create: GPT_IMAGE_2_T2I_MAPPING.create, query: GPT_IMAGE_2_T2I_MAPPING.query, statusMapping: GPT_IMAGE_2_T2I_MAPPING.statusMapping },
   { id: GPT_IMAGE_2_I2I_MAPPING_ID, taskKind: GPT_IMAGE_2_I2I_MAPPING.taskKind, name: GPT_IMAGE_2_I2I_MAPPING.name, create: GPT_IMAGE_2_I2I_MAPPING.create, query: GPT_IMAGE_2_I2I_MAPPING.query, statusMapping: GPT_IMAGE_2_I2I_MAPPING.statusMapping },
@@ -178,8 +160,6 @@ const KIE_CURATED_MAPPINGS: CuratedMapping[] = [
     })),
   ),
   ...GEMINI_OMNI_11_MAPPINGS,
-  ...KIE_SUNO_MUSIC_MAPPINGS,
-  KIE_SUNO_SFX_MAPPING,
 ];
 
 /** apimart 的 curated 模型 + mapping，从单源 APIMART_IMAGE_MODELS / APIMART_VIDEO_MODELS 派生。 */
@@ -402,18 +382,17 @@ function seedVendor(vendors: Vendor[], seed: VendorSeed, now: string): boolean {
  * 某供应商的 curated 模型 insert + 启动对账（供应商无关）。代码所有：kind + meta.archetypeId（漂移强制对账，
  * 否则模型套错能力）；用户所有：enabled/labelZh/createdAt 保留。返回是否变更。
  */
-function reconcileModels(models: Model[], vendorKey: string, curated: CuratedModel[], now: string, suppressed: CatalogState["suppressedBuiltinModels"]): boolean {
+function reconcileModels(
+  models: Model[],
+  vendorKey: string,
+  curated: CuratedModel[],
+  now: string,
+  suppressed: CatalogState["suppressedBuiltinModels"],
+  isFreshCatalog: boolean,
+): boolean {
   let changed = false;
   for (const c of curated) {
     if (suppressed?.some((row) => row.vendorKey === vendorKey && row.modelKey === c.modelKey)) continue;
-    const canonicalId = CANONICAL_MODEL_IDS[c.modelKey];
-    // 代码所有的 meta = archetypeId（能力档案指针）+ canonicalModelId（跨家去重键）+ c.meta 合并。
-    const curatedMeta: Record<string, unknown> = {
-      ...(c.archetypeId ? { archetypeId: c.archetypeId } : {}),
-      ...(canonicalId ? { canonicalModelId: canonicalId } : {}),
-      ...(c.meta || {}),
-      catalogLifecycle: curatedCatalogLifecycle(c.modelKey),
-    };
     // 价目是**代码所有**的事实（和 kind / archetypeId 同级），不是用户配置：官网调价后老装机
     // 必须跟着自愈，否则面板上会长期印一个过期金额，而过期金额比没有金额更难发现。
     const curatedPricing = {
@@ -422,9 +401,10 @@ function reconcileModels(models: Model[], vendorKey: string, curated: CuratedMod
     } as Pick<Model, "tokenPricing" | "free">;
     const i = models.findIndex((m) => m.modelKey === c.modelKey && m.vendorKey === vendorKey);
     if (i < 0) {
+      const insertMeta = initialModelMeta(c, vendorKey, isFreshCatalog);
       models.push({
         modelKey: c.modelKey, vendorKey, labelZh: c.labelZh, kind: c.kind, enabled: true,
-        meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: curatedMeta }),
+        meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: insertMeta }),
         ...curatedPricing,
         createdAt: now, updatedAt: now,
       });
@@ -433,12 +413,10 @@ function reconcileModels(models: Model[], vendorKey: string, curated: CuratedMod
     }
     const ex = models[i];
     const exMeta = (ex.meta || {}) as Record<string, unknown>;
-    // Compare every code-owned capability, including supportsImageInput added to existing text rows.
-    // Unrelated user metadata is not compared or removed.
-    // 文本行的能力声明初值（和写入口同一个函数算）也是代码所有的一格：差了就对账。
+    const reconcileMeta = modelMetaForReconciliation(c, exMeta);
     const declared = withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, modelAlias: ex.modelAlias,
-      meta: { ...exMeta, ...curatedMeta } }) as Record<string, unknown>;
-    const metaDrift = Object.entries(curatedMeta).some(([key, value]) => JSON.stringify(exMeta[key]) !== JSON.stringify(value))
+      meta: { ...exMeta, ...reconcileMeta } }) as Record<string, unknown>;
+    const metaDrift = Object.entries(reconcileMeta).some(([key, value]) => JSON.stringify(exMeta[key]) !== JSON.stringify(value))
       || MODEL_DECLARATION_KEYS.some((key) => JSON.stringify(exMeta[key]) !== JSON.stringify(declared[key]));
     // 撤价（curated 不再声明）也算漂移：留着一份没人维护的旧价目就是留一个会说谎的数字。
     const pricingDrift = JSON.stringify(ex.tokenPricing) !== JSON.stringify(c.tokenPricing)
@@ -492,7 +470,12 @@ function reconcileMappings(mappings: Mapping[], vendorKey: string, curated: Cura
   return changed;
 }
 
-export function applyBuiltinSeeds(state: CatalogState, now: string): { state: CatalogState; changed: boolean } {
+export function applyBuiltinSeeds(
+  state: CatalogState,
+  now: string,
+  options?: { isFreshCatalog?: boolean },
+): { state: CatalogState; changed: boolean } {
+  const isFreshCatalog = options?.isFreshCatalog === true;
   const vendors = [...state.vendors];
   const models = [...state.models];
   const mappings = [...state.mappings];
@@ -506,6 +489,7 @@ export function applyBuiltinSeeds(state: CatalogState, now: string): { state: Ca
 
   // 下架表里的行与路由摘掉（对老装机同样生效：种子不碰 enabled，那是用户数据；只有走 prune 才摘得掉已落盘的行）。
   if (pruneRetiredBuiltins(models, mappings, RETIRED_MODELS)) changed = true;
+  if (purgeDiscontinuedBuiltins(models, mappings)) changed = true;
   // Explicit one-time migration: keep user configuration, including manual re-enabling afterwards.
   // 2026-09-21：这里原来连 `enabled: false` 一起写——和上面那行「种子不碰 enabled（那是用户数据）」
   // 自相矛盾，也和后台对账是同一个毛病：把「供应商不再列出」当成「替用户停用」。现在只落旁注，
@@ -529,7 +513,7 @@ export function applyBuiltinSeeds(state: CatalogState, now: string): { state: Ca
   // 模型 insert + 对账（两家各跑同一套逻辑）。
   for (const contract of CURATED_VENDOR_CONTRACTS) {
     if (deletedVendors.has(contract.vendorKey)) continue;
-    if (reconcileModels(models, contract.vendorKey, contract.models, now, deletions.models)) changed = true;
+    if (reconcileModels(models, contract.vendorKey, contract.models, now, deletions.models, isFreshCatalog)) changed = true;
   }
 
   // kie 历史包袱 repair：把视频形状的坏 (kie, text_to_image) 替换成正确的 GPT Image 2 文生图契约

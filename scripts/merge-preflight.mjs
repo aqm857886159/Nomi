@@ -28,8 +28,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
 import { evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
 import { mergedLockfileCheckVerdict } from './lib/mergedLockfileCheck.mjs'
+import { mergedTypecheckCheckVerdict } from './lib/mergedTypecheckCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { prChanges } from './lib/prChanges.mjs'
+import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
 import { dueSoonReportLines } from './lib/datedDebts.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } from './lib/prEvidenceInputs.mjs'
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
@@ -318,12 +320,14 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     console.error('用法：node scripts/merge-preflight.mjs <PR 号> [--repo owner/name]')
     return { code: 2, blocked: true, headSha: null, baseSha: null, report: null }
   }
-  const view = must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
+  const view = must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'title,body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
+  if (typeof view.title !== 'string' || !view.title.trim()) throw new PreflightDataError('PR 标题')
   const body = view.body ?? ''
   // 检查列表和正文 / head 同一次取：下面核过 fetch 到的 head 就是 headRefOid，所以这份列表就是这个 head 上的。
   // 取不到（字段缺失、不是列表）= 取数失败，不当「没有检查」，更不当绿。
   if (!Array.isArray(view.statusCheckRollup)) throw new PreflightDataError('PR 当前 head 上的检查列表（statusCheckRollup）')
   const prBodyCheck = prBodyCheckVerdict(view.statusCheckRollup)
+  const checksVerdict = verifyChecksGreen(view.statusCheckRollup)
   const workersBuildCheck = workersBuildCheckVerdict(view.statusCheckRollup)
 
   // 「这个 PR 改了什么」只来自本地 git：fetch 基线分支末端和 PR head，本地算 merge-base 与 diff。
@@ -421,6 +425,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   const readComment = (endpoint, expectedPath) => extractSameRepoCommentBody(JSON.parse(gh(['api', endpoint])), expectedPath)
   const approvals = localApprovals({ pr: Number(prArg) })
   const judged = evaluatePrBody({
+    title: view.title,
     table,
     baseAllowlist,
     headAllowlist,
@@ -459,16 +464,19 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   })
   const capacityCheck = must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, approvals }))
   const lockfileCheck = must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha }))
+  const typecheckCheck = must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, root }))
   const checkLines = [
     prBodyCheck.line,
+    checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
     ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
+    ...(typecheckCheck.line ? [typecheckCheck.line] : []),
   ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
   })
   console.log(report.text)
   return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }

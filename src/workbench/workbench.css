@@ -177,7 +177,7 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  margin-top: 4px;
+  height: 1lh;
 }
 
 .workbench-editor__content li[data-type='taskItem'] > label input[type='checkbox'] {

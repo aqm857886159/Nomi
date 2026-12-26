@@ -1,0 +1,26 @@
+{
+  "name": "覆盖项目清单前原子留底原文件（非空才复用）",
+  "subject": "workspace.original-project-save",
+  "lifecycle": "project-data",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/workspace/workspaceRepository.ts",
+    "symbol": "keepOriginalProjectFile"
+  },
+  "write_api": [
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "keepOriginalProjectFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/projects/timelineKeepOriginal.test.ts",
+  "allowed_consumers": [
+    "electron/projects/repository.ts"
+  ],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-timeline-original-save.root-cause.json：新版时间轴或新版画布项目首次覆盖前，必须先原子复制覆盖前的项目字节到 .nomi/project.original-<reason>-<hash>.json（支持 timeline + canvas 多域并存，互不覆盖）；仅当已有留底非空时复用，复制失败中止覆盖。"
+}

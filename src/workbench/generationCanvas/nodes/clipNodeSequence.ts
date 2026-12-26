@@ -69,8 +69,8 @@ export function splitClipNode(meta: ClipNodeMeta, clipId: string, frame: number,
   return editClipNode(meta, { kind: 'split', clipId, atFrame: frame }, fps)
 }
 
-export function resizeClipNode(meta: ClipNodeMeta, clipId: string, edge: 'left' | 'right', deltaFrame: number, fps = DEFAULT_FPS): ClipNodeMeta {
-  return editClipNode(meta, { kind: 'trim', clipId, edge, deltaFrame }, fps)
+export function resizeClipNode(meta: ClipNodeMeta, clipId: string, edge: 'left' | 'right', deltaFrame: number, ripple = false, fps = DEFAULT_FPS): ClipNodeMeta {
+  return editClipNode(meta, { kind: 'trim', clipId, edge, deltaFrame, ripple }, fps)
 }
 
 export function removeClipNode(meta: ClipNodeMeta, clipId: string, fps = DEFAULT_FPS): ClipNodeMeta {
@@ -107,7 +107,7 @@ export function insertClipNodeSourceAt(meta: ClipNodeMeta, source: ClipNodeSourc
   const instance: ClipNodeSource = { ...source, id, sourceNodeId: source.sourceNodeId ?? source.id }
   const [clip] = clipNodeTimelineFromMeta({ ...meta, clips: [instance] }, fps).tracks[0].clips
   const startFrame = Math.max(0, Math.round(boundaryFrame))
-  return editClipNode(meta, { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: 'push' }, fps, {
+  return editClipNode(meta, { kind: 'place', sequence: [{ clip }], startFrame }, fps, {
     ...meta,
     clips: [...meta.clips, instance],
     excludedSourceNodeIds: (meta.excludedSourceNodeIds ?? []).filter((excluded) => excluded !== source.id && excluded !== source.sourceNodeId),

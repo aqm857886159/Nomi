@@ -9,6 +9,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { localApprovals } from './lib/coordApprovals.mjs'
+import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { evaluatePrBody } from './pr-body-criteria.mjs'
 import { deriveUiVerification, detectUiSurfaceDiff, evaluateProcessTier, inferRoutes, loadRoutingTable, PROCESS_TIERS } from './pr-judgement-lib.mjs'
 
@@ -349,8 +350,9 @@ test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没�
 
 const fixture = JSON.parse(fs.readFileSync(path.join(here, 'fixtures/process-tiering-replay.json'), 'utf8'))
 const replayFiles = (pr) => pr.files.map((entry) => ({ status: entry[0], path: entry.slice(2), added: (pr.added?.[entry.slice(2)] ?? []).join('\n') }))
-const replayJudge = (pr) => evaluatePrBody({
+const replayJudge = (pr, scenarios) => evaluatePrBody({
   body: '',
+  scenarios,
   files: replayFiles(pr).map(({ path: file, status }) => ({ path: file, status })),
   addedByFile: new Map(replayFiles(pr).map((file) => [file.path, file.added])),
   ledger: { transitions: pr.ledgerFixed ?? [] },
@@ -376,10 +378,12 @@ test('回放夹具的 diff 规则和 test-routing.json 对得上（规则变了�
 })
 
 test('回放护栏：夹具里每个 PR（空正文、无声明）新规判严 ⇔ 现行四类 inferRoutes(...).fourClass', (t) => {
+  // 本轮只换 PR 的文件清单与改动，整批用同一份真实检出，仍逐条走总入口。
+  const scenarios = knownScenarios({ baseEntries: loadScenarios(path.resolve(here, '..')) })
   const tally = { strict: 0, standard: 0, short: 0 }
   for (const pr of fixture.prs) {
     const expectedStrict = inferRoutes(replayFiles(pr), '', table).fourClass
-    const result = replayJudge(pr)
+    const result = replayJudge(pr, scenarios)
     tally[result.processTier.tier] += 1
     assert.equal(result.processTier.tier === PROCESS_TIERS.STRICT, expectedStrict, `#${pr.number}：新规判${result.processTier.tier}，现行四类 fourClass=${expectedStrict}\n${text(result.processTier)}`)
     assert.equal(result.classification.fourClass, expectedStrict, `#${pr.number}：总入口的四类与当场现算的不一致`)

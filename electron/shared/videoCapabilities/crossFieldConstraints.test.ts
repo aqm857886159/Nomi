@@ -3,7 +3,8 @@ import { HAILUO_2_3_ARCHETYPE } from './hailuo23';
 import { MINIMAX_H3_APIMART_ARCHETYPE } from './minimaxH3Apimart';
 import { MINIMAX_H3_MAX_ARCHETYPE } from './minimaxH3Max';
 import { KLING_4_FLASH_ARCHETYPE } from './kling4Flash';
-import { constrainParameterControls, normalizeConditionalParameters, remainingReferenceCapacity, validateModeConstraints } from './crossFieldConstraints';
+import { VEO_3_1_ARCHETYPE } from './veo31';
+import { constrainParameterControls, normalizeConditionalParameters, remainingReferenceCapacity, validateModeConstraints, variantAllowsMode } from './crossFieldConstraints';
 
 describe('cross-field capability constraints', () => {
   it.each(HAILUO_2_3_ARCHETYPE.modes)('$id rejects 1080p + 10 seconds and narrows options', (mode) => {
@@ -63,5 +64,32 @@ describe('输入核对：槽下限、requiresAnyOf、slotEmpty（2026-11-14）',
     expect(audio()).toEqual(['auto', 'origin']);
     expect(normalizeConditionalParameters(params, { audio_setting: 'origin' }, { image_ref: 1 })).toMatchObject({ audio_setting: 'auto' });
     expect(normalizeConditionalParameters(params, { audio_setting: 'origin' }, { video_ref: 1 })).toMatchObject({ audio_setting: 'origin' });
+  });
+});
+
+describe('Veo 3.1 Lite 门控与 GIF 分辨率互斥（2026-12-25）', () => {
+  const t2v = VEO_3_1_ARCHETYPE.modes.find(m => m.id === 't2v')!;
+  const lite = VEO_3_1_ARCHETYPE.variants!.find(v => v.id === 'lite')!;
+  const quality = VEO_3_1_ARCHETYPE.variants!.find(v => v.id === 'quality')!;
+  const fast = VEO_3_1_ARCHETYPE.variants!.find(v => v.id === 'fast')!;
+
+  it('lite 仅允许 t2v（含 veo3.1-lite-ext），quality 排除 reference，fast 保持全三模式', () => {
+    expect(variantAllowsMode(lite, 't2v')).toBe(true);
+    expect(variantAllowsMode(lite, 'reference')).toBe(false);
+    expect(variantAllowsMode(lite, 'frame')).toBe(false);
+    expect(lite.identifierPatterns).toContain('veo3.1-lite-ext');
+    expect(variantAllowsMode(quality, 't2v')).toBe(true);
+    expect(variantAllowsMode(quality, 'frame')).toBe(true);
+    expect(variantAllowsMode(quality, 'reference')).toBe(false);
+    expect(variantAllowsMode(fast, 'reference')).toBe(true);
+    expect(variantAllowsMode(fast, 'frame')).toBe(true);
+  });
+
+  it('enable_gif=true 时仅允许 720p，拒绝 1080p 与 4k', () => {
+    expect(constrainParameterControls(t2v.params, { enable_gif: true }).find(p => p.key === 'resolution')?.options.map(o => o.value)).toEqual(['720p']);
+    expect(validateModeConstraints(t2v, { enable_gif: true, resolution: '1080p' })?.kind).toBe('parameter');
+    expect(validateModeConstraints(t2v, { enable_gif: true, resolution: '4k' })?.kind).toBe('parameter');
+    expect(validateModeConstraints(t2v, { enable_gif: true, resolution: '720p' })).toBeNull();
+    expect(validateModeConstraints(t2v, { enable_gif: false, resolution: '4k' })).toBeNull();
   });
 });

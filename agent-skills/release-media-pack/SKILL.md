@@ -10,9 +10,14 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
+      - read_timeline
+      - add_clips
+      - set_transitions
     required-providers:
       - text
       - image
@@ -44,7 +49,9 @@ metadata:
         goal: 让故事先成立，再把核心版本变化作为剧情转折写入 3–4 段、60 秒内的分镜与声音/转场方案，交用户审阅。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - research
         pause: true
@@ -63,7 +70,9 @@ metadata:
         goal: 把获批分镜落成画布节点，连接角色、道具和风格锚，写入可直接生成且包含连续性出入点的提示词。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - story
@@ -90,9 +99,12 @@ metadata:
           - kind: image
           - kind: video
       - id: assemble
-        goal: 按故事顺序列出镜头，标明中央安全区、语义转场和声音提示，交接中英文后期。
+        goal: 把已生成镜头按故事顺序排入时间轴，保留中央安全区、语义转场和声音提示，分别准备中文与英文后期版本。
         tools:
           - look_at_canvas
+          - read_timeline
+          - add_clips
+          - set_transitions
         depends-on:
           - generate
         pause: true
@@ -128,7 +140,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/release-media-pack/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library metadata and clarifies timeline handoff.
+        changes: Nomi adds library metadata and lays the shots out with the timeline tool.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/release-media-pack/SKILL.md
       preview:
@@ -147,7 +159,7 @@ license: AGPL-3.0-only
 1. **先事实，后表达**：PR 标题不是发布事实。未核到准确版本/提交/安装包/上版基线的内容只能标 `unverified`，不能进公开文案。
 2. **先故事，后功能**：前五秒先让人物、冲突或荒诞事件成立；更新只作为世界变化的原因出现，不能把宣传片剪成功能 PPT。
 3. **中文、英文分成两支**：同一故事和镜头可复用，但 ZH 与 EN 的标题、断行、图文和文案必须独立校对；禁止中英翻译同屏混排。品牌/模型官方名不算混排。
-4. **不假装工具存在**：Nomi 能拆分镜、建节点、连参考、生成；本 Skill 不能直接排片、做 TikHub 联网、音乐/音效、HyperFrames/FFmpeg、本地打包、成片 QA 或上传。缺口进入 handoff，状态降级。
+4. **不假装工具存在**：Nomi 能拆分镜、建节点、连参考、生成、排时间轴；本 Skill 不能直接做 TikHub 联网、音乐/音效、HyperFrames/FFmpeg、本地打包、成片 QA 或上传。缺口进入 handoff，状态降级。
 5. **按波次推进**：证据、研究、故事和分镜先审，再调 `generate`；先跑锚点和代表镜头，然后才扩批。
 6. **不照抄样片**：只学习钩子、节奏、转场、标题、声音、证明方式和 CTA；不复刻完整故事、镜头顺序、台词、人物、音乐、Logo、画面或品牌视觉。
 
@@ -163,9 +175,7 @@ license: AGPL-3.0-only
 - 用户能感受到的变化、适用边界、已知限制；
 - 官网、GitHub、下载地址；下载链接未验证就留空。
 
-区分 `observed`（打包版本实测）、`inferred`（从代码/证据推断）和 `proposed`（传播表达）。只有 observed 或被发布负责人确认的 proposed wording 能进入成片和文案。
-
-涉及“素材、能力、CLI 身份在扣费前校验”时，必须写成 **CLI-backed 任务的保护**；APIMart 等普通 API 路线不受这条 CLI 身份校验阻断，不要把局部保护写成全局限制。
+区分 `observed`（打包版本实测）、`inferred`（从代码/证据推断）和 `proposed`（传播表达）。只有 observed 或被发布负责人确认的 proposed wording 能进入成片和文案。涉及“素材、能力、CLI 身份在扣费前校验”时，必须写成 **CLI-backed 任务的保护**；APIMart 等普通 API 路线不受这条 CLI 身份校验阻断，不要把局部保护写成全局限制。
 
 ### 2. research — TikHub 公开样片研究
 
@@ -206,11 +216,11 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 
 ## 媒体生成
 
-1. `draft_shots` 一次生成整份可审阅分镜。
-2. 用户确认后，用 `draft_shots` 落节点；角色/道具/风格锚用 `arrange_canvas` 共用，避免跨镜漂移。
+1. 先用 `add_anchors` 建跨镜复用的参考卡，再用 `add_shots` 写入分镜，交给用户审阅。
+2. 用户确认后沿用已经写好的镜头。需要修改时用 `update_shots`，只填指定的镜头和字段。
 3. 提示词只写该镜独有的动作、环境、光线、构图、运镜和时间演进；出入点要为相邻剪辑服务。
 4. `generate` 先跑一张锚和一个代表镜头；质量成立后再按依赖波次扩批。失败只返工受影响镜头。
-5. 把分镜按镜序排进时间轴**不在你的能力范围内**（无对应动词）——不要声称你排好了；时间轴改动只有 `edit_timeline`。
+5. 质量成立的镜头用 `add_clips` 按镜序放上时间轴，回执里说漏了哪一镜就补哪一镜；没放上去的不要说排好了。
 
 ## 视频剪辑
 
@@ -224,9 +234,7 @@ Nomi 当前没有 TikHub 工具。若用户已提供研究包，就读取并提�
 
 ## 素材包与文案
 
-交付根目录固定为 `Nomi-<version>-launch-media/`，至少有：
-
-`00-intake` 版本证据、`01-research` 样片索引、`02-story` brief/分镜、`03-generation` 任务记录、`04-edit` 后期方案、`05-video/zh-CN|en`、`06-social/zh-CN|en`、`07-copy`、`08-qa` 和 `manifest.json`。
+交付根目录固定为 `Nomi-<version>-launch-media/`，至少有：`00-intake` 版本证据、`01-research` 样片索引、`02-story` brief/分镜、`03-generation` 任务记录、`04-edit` 后期方案、`05-video/zh-CN|en`、`06-social/zh-CN|en`、`07-copy`、`08-qa` 和 `manifest.json`。
 
 微信中文版必须含：一句更新判断、3–5 条核心变化、官方网址、GitHub、已验证下载地址；APIMart 邀请链接只能做可选透明尾注。X 使用独立英文短帖/线程，含简要更新、官网和 GitHub。链接不能从记忆猜。
 

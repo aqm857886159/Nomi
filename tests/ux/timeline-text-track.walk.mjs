@@ -35,15 +35,15 @@ let session = await open()
 const captionAt = (id) => session.panel.locator(`[data-text-clip-id="${id}"]`)
 const box = (locator) => locator.boundingBox()
 
-// 只看屏幕：用没动过的第一镜当尺子，把字幕的像素位置换算成帧。
+// 只看屏幕：用没动过的第一镜当尺子，把字幕的像素位置换算成帧。每一段的右边留着 1 像素的缝，量长度时要算回来。
 async function frames() {
   const ruler = await box(session.panel.locator('[data-testid="timeline-clip"][data-clip-id="shot-1"]'))
-  const perFrame = ruler.width / SHOT_FRAMES
+  const perFrame = (ruler.width + 1) / SHOT_FRAMES
   const spans = {}
   for (const id of ['t1', 't2']) {
     if (!(await captionAt(id).count())) continue
     const b = await box(captionAt(id))
-    spans[id] = [Math.round((b.x - ruler.x) / perFrame), Math.round((b.x + b.width - ruler.x) / perFrame)]
+    spans[id] = [Math.round((b.x - ruler.x) / perFrame), Math.round((b.x + b.width + 1 - ruler.x) / perFrame)]
   }
   return { perFrame, ...spans }
 }
@@ -60,12 +60,12 @@ async function check(message, want) {
 }
 const snap = (name) => snapTo(session.win, name)
 
-/** 从字幕的某处按下，逐步拖 frames 帧；back 给了就先拖过头再拖回来；release=false 时停在按住。 */
-async function drag(id, at, deltaFrames, { back = 0, release = true } = {}) {
+/** 从字幕的某处按下，逐步拖 frames 帧；inside 是抓在离边多远的地方；back 给了就先拖过头再拖回来；release=false 时停在按住。 */
+async function drag(id, at, deltaFrames, { back = 0, release = true, inside = 2 } = {}) {
   const { mouse } = session.win
   const b = await box(captionAt(id))
   const { perFrame } = await frames()
-  const from = { x: at === 'left' ? b.x + 2 : at === 'right' ? b.x + b.width - 2 : b.x + b.width / 2, y: b.y + b.height / 2 }
+  const from = { x: at === 'left' ? b.x + inside : at === 'right' ? b.x + b.width - inside : b.x + b.width / 2, y: b.y + b.height / 2 }
   await mouse.move(from.x, from.y)
   await mouse.down()
   for (let step = 1; step <= 16; step += 1) await mouse.move(from.x + (deltaFrames * perFrame * step) / 16, from.y)
@@ -89,8 +89,31 @@ try {
   await undo()
   await check('按一次撤销，长度回来', START)
 
-  await drag('t1', 'right', 90, { back: 90 })
-  await check('拉过头再拖回按下的地方：长度和原来一样', START)
+  // 把手宽 6：抓在里侧、中间、外侧，拖同样远就该到同一帧，拖回按下的地方就该一帧不差。
+  const exact = async (id) => { const now = await box(captionAt(id)); return [now.x, now.width] }
+  for (const [edge, delta, want] of [['right', 20, { t1: [20, 90] }], ['right', -40, { t1: [20, 30] }], ['left', -16, { t1: [4, 70] }], ['left', 30, { t1: [50, 70] }]]) {
+    const ends = []
+    for (const [where, inside] of [['里侧', 5.5], ['中间', 3], ['外侧', 0.5]]) {
+      const before = await exact('t1')
+      await drag('t1', edge, delta, { inside, release: false })
+      await check(`抓住${edge === 'left' ? '左' : '右'}把手${where}拖 ${delta} 帧`, { ...want, t2: START.t2 })
+      ends.push(await exact('t1'))
+      await session.win.mouse.up()
+      await undo()
+      await check('　按一次撤销，回到原位', START)
+      await drag('t1', edge, delta, { inside, back: delta })
+      await expect.poll(() => exact('t1'), { message: '　拖出去再拖回按下的地方：一帧不差', timeout: stationTimeout({ operations: 1 }) }).toEqual(before)
+    }
+    expect(ends[1], '抓在把手哪里都到同一帧').toEqual(ends[0])
+    expect(ends[2], '抓在把手哪里都到同一帧').toEqual(ends[0])
+  }
+
+  await drag('t1', 'body', 30)
+  await check('先挪一次：t1 到 50–100', { t1: [50, 100], t2: START.t2 })
+  for (const inside of [5.5, 3, 0.5]) await drag('t1', 'right', 0, { inside })
+  await check('按住把手不拖就松手：长度没变', { t1: [50, 100], t2: START.t2 })
+  await undo()
+  await check('按下不拖没有记成一步：按一次撤销，退掉的是刚才那次挪', START)
 
   await drag('t2', 'left', -80)
   await check('往左拉也停在上一条的结尾：t2 到 70–170，t1 不动', { t1: START.t1, t2: [70, 170] })
@@ -123,11 +146,16 @@ try {
   await check('撤销删除：t2 回到原位', START)
 
   await drag('t1', 'body', 20)
-  await check('最后一次改动：t1 到 40–90', { t1: [40, 90], t2: START.t2 })
-  await expect.poll(() => project.savedTimeline().textClips.find((clip) => clip.id === 't1')?.startFrame, { message: '改动存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toBeLessThan(42)
+  const moved = { t1: [40, 90], t2: START.t2 }
+  await check('最后一次改动：t1 到 40–90，t2 不动', moved)
+  // 原来的起点 20 也小于 42。等同一次存盘里两条字幕的起止帧都正确再关窗。
+  await expect.poll(() => {
+    const { textClips } = project.savedTimeline()
+    return Object.fromEntries(textClips.map(({ id, startFrame, endFrame }) => [id, [startFrame, endFrame]]))
+  }, { message: '改后两条字幕的起止帧存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toEqual(moved)
   await session.app.close()
   session = await open()
-  await check('关掉重开：两条字幕都在改后的位置', { t1: [40, 90], t2: START.t2 })
+  await check('关掉重开：两条字幕都在改后的位置', moved)
   await snap('03-reopened')
   console.log(`\n✅ 字幕轨走查通过：${passed} 项`)
 } catch (error) {

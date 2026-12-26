@@ -3,7 +3,7 @@
  *          ./DirectorEditorContext、./scene/ViewportApiContext 的 ViewportApiRef 类型、./model/exportSize、./model/programCamera 的 programCameraIdAt、./model/timeGrid 的 entityClips、
  *          ./model/cameraLens 的 fovToFocalMm、./timeline/timelineCommands 的 seekTo、./OutputsContext 的类型
  * [OUTPUT]: 对外提供 useDirectorOutputs({ apiRef, ownerNodeId, onSendToCanvas }) → DirectorOutputsApi
- * [POS]: director 根的出片编排（清单 §4.7 P1/P2）：截图 = 当前视角（POV 用该机位，否则视口相机）在导出尺寸离屏渲染 → 烧标签 → PNG → 资产桥 → outputs.screenshots；
+ * [POS]: director 根的出片编排（清单 §4.7 P1/P2）：截图 = 当前视角（POV 用该机位，否则视口相机）在导出尺寸离屏渲染 → 无烧录标签 → PNG → 资产桥 → outputs.screenshots；
  *        录制 = 前置检查（有片段 / 有机位）→ 逐帧 seek + 等两帧让求值与骨骼管线跑到位 → 节目机位（无覆盖 = 黑场）→ 帧 dataURL[] → 帧转视频桥 → outputs.videos；任务锁跨采样与编码，关闭/取消后的迟到结果不登记。
  *        像素来自 ViewportApi.captureFrame（scene/capture），这里只做流程、命名、持久化与提示。无桌面运行时：截图退回 blob URL（仅本会话），录制明说无法编码。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -72,7 +72,7 @@ export function useDirectorOutputs({ apiRef, ownerNodeId, onSendToCanvas }: { ap
       ? t('director.timeline.screenshotNameCamera', { camera: camera.name, mm: fovToFocalMm(camera.fov), index })
       : t('director.timeline.screenshotNameFree', { index })
     try {
-      const frame = await api.captureFrame({ cameraId: camera ? camera.id : 'free', width, height, burnLabels: true })
+      const frame = await api.captureFrame({ cameraId: camera ? camera.id : 'free', width, height, burnLabels: false })
       if (!mountedRef.current) return false
       if (!frame) throw new Error('capture failed')
       const persisted = await persistDirectorScreenshot(frame.dataUrl, owner, name, project)
@@ -132,7 +132,7 @@ export function useDirectorOutputs({ apiRef, ownerNodeId, onSendToCanvas }: { ap
         if (cancelled()) return reportCancelled()
         const current = store.getState().activeScene()
         const cameraId = programCameraIdAt(time, current.cameras, current.timelineTrackOrder)
-        const frame = await api.captureFrame({ cameraId: cameraId ?? 'black', width, height, burnLabels: true })
+        const frame = await api.captureFrame({ cameraId: cameraId ?? 'black', width, height, burnLabels: false })
         if (cancelled()) return reportCancelled()
         if (!frame) throw new Error('capture failed')
         frames.push(frame.dataUrl)

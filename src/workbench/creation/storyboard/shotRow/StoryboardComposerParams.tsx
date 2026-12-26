@@ -63,8 +63,9 @@ export default function StoryboardComposerParams({
   )
   const modelControls = React.useMemo(() => storyboardComposerControls(option, meta, kind), [option, meta, kind])
   const controls: DynamicModelControl[] = React.useMemo(
-    () => (option ? [...modelControls, ...extraControls] : []),
-    [option, modelControls, extraControls],
+    // 记着的模型此刻不可用时，分镜自己的选项（停留时长）仍可改。
+    () => (option || target.modelKey ? [...modelControls, ...extraControls] : []),
+    [option, target.modelKey, modelControls, extraControls],
   )
   const extraKeys = React.useMemo(() => new Set(extraControls.map((control) => control.key)), [extraControls])
 

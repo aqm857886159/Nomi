@@ -9,8 +9,12 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ④ killed：渲染中 Nomi 被强行结束：重开后任务中心说「上次导出还没完成」，不转圈，再导一次就好。
 //   ⑤ deleted：渲染中素材文件被删：要么照样导出完整的成片，要么点名是哪一段，不会交一半。
 //   ⑥ disk-full：磁盘写满：说磁盘空间不够，不留半个文件；腾出空间再点一次就导出。
-//   ⑦ agent：让 Nomi 导出：做不出来时它拿到的是同一句原因，不会说「正在导出」；做得出来就真有成片，途中关掉窗口也跑完。
+//   ⑦ agent：让 Nomi 导出：做不出来时对话里那一步自己说没导成、为什么，它拿到的是同一句；做得出来就真有成片，途中关掉窗口也跑完。
+//      agent-empty：空时间轴一样说得清（英文界面）。
 //   ⑧ clip-card：从画布上的剪辑卡导出：做不出来，卡片上说的是同一句，没有英文技术前缀；换好文件再点一次就导出。
+//   ⑨ unfinished：没下载完的视频（只到了文件头、只到了前 5 秒）：点名是哪一段，不交画面定住、没声音的片子；
+//      按那句话裁到好的那一截，就导出。
+//   ⑩ edited：导出途中把那段删了：不再点一段已经不在的，说时间轴刚改过；再点一次就导出。中英各一份。
 //
 // 用法：pnpm run build && node tests/ux/export-outcomes.walk.mjs [--only <情形>]
 import { execFileSync } from 'node:child_process'
@@ -23,11 +27,14 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { MIN_WINDOW } from './_minWindow.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const { desktopT } = load('../../electron/desktopStrings.ts', import.meta.url)
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
@@ -40,6 +47,7 @@ const soundOnly = path.join(root, 'sound-only.mp4')
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', soundOnly])
 
 const FPS = 30, ID = 'export-outcomes'
+const WINDOW = { width: 1440, height: 900 }
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 /** 一段视频放多长（帧）。LONG：渲染要跑好几秒，来得及在途中刷新、关窗、强行结束。 */
 const SHORT = 60, LONG = 450, LONG_CLIPS = 4
@@ -61,7 +69,7 @@ async function until(label, read, operations = 12) {
   }
 }
 
-/** 片段：[类型, 本机文件名, 几帧]，一段接一段。 */
+/** 片段：[类型, 本机文件名, 几帧]，一段接一段。名字不带后缀：点名要说时间轴上的名字，不是盘上的文件名。 */
 function timelineOf(clips, textClips) {
   let at = 0
   const placed = clips.map(([type, file, frames], index) => {
@@ -69,7 +77,7 @@ function timelineOf(clips, textClips) {
     at += frames
     const source = type === 'image' ? frames : LONG
     return {
-      id: `c${index}`, type, sourceNodeId: `n${index}`, label: `镜头${index + 1}`, url: `nomi-local://asset/${ID}/assets/imported/${file}`,
+      id: `c${index}`, type, sourceNodeId: `n${index}`, label: path.parse(file).name, url: `nomi-local://asset/${ID}/assets/imported/${file}`,
       startFrame, endFrame: at, frameCount: source, offsetStartFrame: 0, offsetEndFrame: source - frames,
     }
   })
@@ -90,7 +98,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
   let app, win, failure
   const open = async () => {
     ({ app, win } = await launchNomiApp({
-      name: `export-outcomes-${name}`, world, viewportSize: { width: 1440, height: 900 }, settleMs: 1500,
+      name: `export-outcomes-${name}`, world, viewportSize: WINDOW, settleMs: 1500,
       initialLocalStorage: {
         'nomi:locale:v1': locale, 'nomi-color-scheme': 'light',
         'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
@@ -140,6 +148,19 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
         await button(false).waitFor({ timeout: stationTimeout({ operations: 2 }) })
         return (await line.innerText()).split('\n').filter(Boolean)
       },
+      /** 最小窗口里再看一眼：整句都在，不用滚。 */
+      narrow: async (label) => {
+        await win.setViewportSize(MIN_WINDOW)
+        const got = await win.locator('[data-preview-export-error]').first().evaluate((el) => {
+          const { left, right, top, bottom } = el.getBoundingClientRect(), text = el.firstElementChild
+          return { inside: left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight, needs: text.scrollHeight, shows: text.clientHeight }
+        })
+        check(got.inside && got.needs <= got.shows, `${name}：最小窗口里整句看得见`, got)
+        await screenshotSettled(win, { path: path.join(outDir, `${name}-${label}-narrow.png`) })
+        await win.setViewportSize(WINDOW)
+      },
+      /** 存进项目文件的时间轴里，这一段从第几帧到第几帧。 */
+      savedClip: (id) => JSON.parse(fs.readFileSync(path.join(home, '.nomi', 'project.json'), 'utf8')).payload.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === id),
       left: () => [...left(), ...halfMade()], app: () => app, reopen: open,
       shot: (label) => screenshotSettled(win, { path: path.join(outDir, `${name}-${label}.png`) }),
     })
@@ -166,13 +187,24 @@ function checkFilm(file, label, seconds) {
 const longFilm = Array.from({ length: LONG_CLIPS }, () => ['video', 'video.mp4', LONG])
 const LONG_SECONDS = LONG_CLIPS * LONG / FPS
 
+const at = (time, name) => uiTextWith('zh-CN', 'runtime.export.media.clip', { time, name })
+const unreadable = (clips) => desktopT('export.assetUnreadable', { clips, formats: desktopT('export.imageFormats', {}, 'zh-CN') }, 'zh-CN')
+/** 这一句写死原文，不从词典取：词典改错了、占位没填上，这里要红。别处从词典取，只看点的是不是那一段。 */
 const says = {
-  'zh-CN': '导出没有开始：0:02 处的「定妆照.png」、0:04 处的「夜景.mp4」（只有声音，没有画面）读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或重新导入后再导出。',
-  en: "The export did not start: Nomi can't read \"定妆照.png\" at 0:02, \"夜景.mp4\" at 0:04 (sound only, no picture). The file may be damaged, incomplete, or in an unsupported format (for images, use PNG, JPG, or WebP). Replace it on the timeline, or import it again, then export.",
+  'zh-CN': '视频没有导出：0:02 处的「定妆照」、0:04 处的「夜景」（只有声音，没有画面）读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或者重新生成、重新导入，再导出。',
+  en: "No video was exported: Nomi can't read \"定妆照\" at 0:02, \"夜景\" at 0:04 (sound only, no picture). The file may be damaged, incomplete, or in an unsupported format (for images, use PNG, JPG, or WebP). Replace it on the timeline, or regenerate or import it again, then export.",
 }
 
 const notAnImage = path.join(root, 'broken.png')
 fs.writeFileSync(notAnImage, fs.readFileSync(picture).subarray(0, 2_000))
+/** 下载断在半路的视频：文件头写着完整长度，画面只到第 `seconds` 秒，断在一帧半当中（真断线几乎都这样）；0 = 只有文件头。 */
+function stoppedAt(seconds) {
+  const { packets } = JSON.parse(execFileSync(ffprobe.path, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time,pos,size', '-of', 'json', video], { encoding: 'utf8', maxBuffer: 1e8 }))
+  const file = path.join(root, `stopped-at-${seconds}.mp4`)
+  const { pos, size } = packets.find(({ pts_time }) => Number(pts_time) >= seconds)
+  fs.writeFileSync(file, fs.readFileSync(video).subarray(0, Number(pos) + (seconds && Math.floor(size / 2))))
+  return file
+}
 
 let volume = null
 function detachVolume() {
@@ -186,19 +218,70 @@ try {
     await scene(`named-${locale}`, {
       locale, clips: [['video', 'video.mp4', SHORT], ['image', '定妆照.png', SHORT], ['video', '夜景.mp4', SHORT]],
       files: { '定妆照.png': notAnImage, '夜景.mp4': soundOnly },
-    }, async ({ imported, startExport, said, left, jobs, filmEnds, shot, win }) => {
+    }, async ({ imported, startExport, said, left, jobs, filmEnds, shot, narrow, win }) => {
       await startExport()
       const lines = await said()
       check(lines.join() === says[locale], `${locale}：没开始就一次点名两段，说清为什么、怎么办`, lines)
       check(left().length === 0 && jobs().length === 0, `${locale}：没有成片，也没建任务`, { left: left(), jobs: jobs() })
       await shot('said')
+      await narrow('said')
       fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
       fs.copyFileSync(video, path.join(imported, '夜景.mp4'))
       const error = await proveProbe(win().locator('[data-preview-export-error]').first(), '点名那一行在')
+      await win().locator('[data-clip-id="c1"]:visible').click()
+      await win().keyboard.press('Delete')
+      await expectAbsent(win().locator('[data-preview-export-error]'), { provenBy: error, message: '坏的那段已经删了，那句话还留着' })
+      check(true, `${locale}：改了片子，旧的那句就收掉`)
+      await win().keyboard.press('ControlOrMeta+z')
+      check((await said()).join() === says[locale], `${locale}：撤销回原样，那句又在：那份内容还是没导出来`)
       await startExport()
       checkFilm(await filmEnds(1), `${locale}：两个文件换好、再点一次`, 3 * SHORT / FPS)
       await expectAbsent(win().locator('[data-preview-export-error]'), { provenBy: error, message: '导出成功后，上一次的错还留着' })
       await shot('exported')
+    })
+  }
+
+  await scene('unfinished', { clips: [['video', 'video.mp4', 372], ['video', '雨夜.mp4', 240]], files: { '雨夜.mp4': stoppedAt(0) } }, async ({ win, imported, startExport, said, left, jobs, savedClip, filmEnds, shot }) => {
+    const busy = win().locator('[data-export-busy="true"]').first()
+    for (const [index, arrived] of [0, 5].entries()) {
+      fs.copyFileSync(stoppedAt(arrived), path.join(imported, '雨夜.mp4'))
+      await startExport()
+      await busy.waitFor({ timeout: stationTimeout({ operations: 1 }) })
+      await busy.waitFor({ state: 'detached', timeout: stationTimeout({ operations: 12 }) })
+      const lines = await said()
+      check(lines.join() === '视频没有导出：0:12 处的「雨夜」读不出来，文件可能损坏、不完整，或格式不支持。在时间轴上换掉，或者重新生成、重新导入，再导出。', `那段视频只下到第 ${arrived} 秒：点名是它，说怎么办`, lines)
+      check(left().length === 0 && jobs().length === index + 1 && jobs().every((job) => job.status === 'failed'), `那段视频只下到第 ${arrived} 秒：没有成片，也不说已导出`, { left: left(), jobs: jobs().map((job) => job.status) })
+      await shot(`said-${arrived}`)
+    }
+    const clip = win().locator('[data-clip-id="c1"]:visible').first()
+    await clip.click()
+    const { x, width } = await clip.boundingBox()
+    const edge = await clip.locator('.workbench-timeline-clip__handle--right').boundingBox()
+    await win().mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2)
+    await win().mouse.down()
+    await win().mouse.move(x + width * 0.5, edge.y + edge.height / 2, { steps: 12 })
+    await win().mouse.up()
+    await until('裁短了的那段存进项目', () => savedClip('c1').endFrame < 372 + 150, 2)
+    await shot('trimmed')
+    await startExport()
+    checkFilm(await filmEnds(1), '裁到好的那一截', savedClip('c1').endFrame / FPS)
+    await shot('exported')
+  })
+
+  for (const locale of ['zh-CN', 'en']) {
+    await scene(`edited-${locale}`, { locale, clips: [...longFilm.slice(2), ['video', '雨夜.mp4', 240]], files: { '雨夜.mp4': stoppedAt(5) } }, async ({ win, startExport, rendering, said, left, filmEnds, shot, narrow }) => {
+      await startExport()
+      await rendering()
+      await win().locator('[data-clip-id="c2"]:visible').first().click()
+      await win().keyboard.press('Delete')
+      await expectAbsent(win().locator('[data-clip-id="c2"]:visible'), { provenBy: await proveProbe(win().locator('[data-clip-id="c1"]:visible').first(), '前一段还在'), message: '导出途中删不掉那段' })
+      const lines = await said()
+      check(lines.join() === uiTextWith(locale, 'runtime.export.timelineChanged', {}), `${locale}：途中删了坏的那段：说时间轴刚改过，再导一次`, lines)
+      check(left().length === 0, `${locale}：途中删了坏的那段：没有成片`, left())
+      await shot('said')
+      await narrow('said')
+      await startExport()
+      checkFilm(await filmEnds(1), `${locale}：照说的再点一次`, 2 * LONG / FPS)
     })
   }
 
@@ -229,7 +312,7 @@ try {
     await exportCard()
     const line = node.getByRole('status').first()
     await line.waitFor({ timeout: stationTimeout({ operations: 4 }) })
-    check(await line.innerText() === '导出没有开始：0:00 处的「定妆照.png」读不出来，文件可能损坏、不完整，或格式不支持（图片请用 PNG、JPG 或 WebP）。在时间轴上换掉，或重新导入后再导出。', '剪辑卡上说的是同一句，没有技术前缀', await line.innerText())
+    check(await line.innerText() === unreadable(at('0:00', '定妆照')), '剪辑卡上说的是同一句，没有技术前缀', await line.innerText())
     check(left().length === 0, '剪辑卡：没有成片', left())
     await shot('said')
     fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
@@ -285,7 +368,7 @@ try {
     fs.rmSync(path.join(imported, 'video.mp4'))
     const ended = await Promise.race([filmEnds(1), said()])
     if (Array.isArray(ended)) {
-      check(ended.join() === '渲染到一半停了：0:00 处的「video.mp4」的文件找不到了，视频没有导出。把文件放回原处，或在时间轴上换掉，再导出一次。', '渲染中素材被删：点名是哪一段', ended)
+      check(ended.join() === desktopT('export.assetGone', { clips: at('0:00', 'video') }, 'zh-CN'), '渲染中素材被删：点名是哪一段', ended)
       check(left().length === 0, '渲染中素材被删：不留半个文件', left())
     } else {
       checkFilm(ended, '渲染中素材被删，FFmpeg 已经开着文件：照样导出完整的', LONG_SECONDS)
@@ -317,7 +400,8 @@ try {
     detachVolume()
   }
 
-  await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot }) => {
+  /** 打开 Nomi，叫它导出。 */
+  const nomi = async ({ win, fixture }, locale) => {
     const panel = win().locator(PREVIEW_PANEL)
     const entry = win().locator('[data-shell-topbar] [data-shell-nomi-entry][aria-pressed="false"]')
     if (await entry.count()) await clickOrFail(entry.first(), '打开 Nomi 面板')
@@ -328,13 +412,13 @@ try {
       return typeof content === 'string' ? content : JSON.stringify(content)
     }
     /** 用户说一句「导出」，Agent 先读时间轴再导出；要点头就点头。返回导出这一步交回给模型的结果。 */
-    const askToExport = async (turn, ask) => {
+    const ask = async (turn, words) => {
       const read = `read-${turn}`, start = `export-${turn}`
-      const reads = fixture.expectText({ label: `${turn}: read the timeline`, match: (body) => flattenRequestText(body).includes(ask) && !hasToolResult(body, read), reply: { type: 'tool', id: read, name: 'read_timeline', args: {} } })
+      const reads = fixture.expectText({ label: `${turn}: read the timeline`, match: (body) => flattenRequestText(body).includes(words) && !hasToolResult(body, read), reply: { type: 'tool', id: read, name: 'read_timeline', args: {} } })
       const starts = fixture.expectText({ label: `${turn}: export it`, match: (body) => hasToolResult(body, read) && !hasToolResult(body, start), reply: { type: 'hold' } })
       const ends = fixture.expectText({ label: `${turn}: the outcome returns`, match: (body) => hasToolResult(body, start), reply: { type: 'text', text: `WALK_${turn}_DONE` } })
-      await panel.locator(COMPOSER_INPUT).fill(ask)
-      await clickOrFail(panel.locator(COMPOSER_SEND), `发送：${ask}`)
+      await panel.locator(COMPOSER_INPUT).fill(words)
+      await clickOrFail(panel.locator(COMPOSER_SEND), `发送：${words}`)
       await recorded(reads.received, 'read_timeline')
       const { body } = await recorded(starts.received, 'export_video')
       starts.release({ type: 'tool', id: start, name: 'export_video', args: { expectedRevision: /"revision"\s*:\s*"([^"]+)"/.exec(resultOf(body, read))[1], resolution: '1080p' } })
@@ -346,15 +430,36 @@ try {
         return outcome
       })
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
-      return outcome
+      // 创作者不用等模型转述：对话里导出那一步自己是什么样。
+      const step = panel.locator(TOOL_RECEIPT).filter({ hasText: uiText(locale, 'agentResident.toolExport') }).last()
+      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR) }
     }
-    const refused = await askToExport('one', '把片子导出来')
-    check(refused.includes('0:15 处的「定妆照.png」读不出来') && refused.includes('The export did not start') && !refused.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', refused)
+    /** 做不出来：那一步标成没做成，红条不用点就看得见，说的和模型拿到的是同一句；点开是整句。 */
+    const refusedWith = async ({ outcome, step, reasons }, sentence) => {
+      check(outcome.startsWith(sentence) && !outcome.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', outcome)
+      check(step === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), '做不出来：对话里那一步是没做成，不是「完成」', step)
+      await clickOrFail(reasons.getByRole('button', { name: uiText(locale, 'agentPanelV4.expand') }), '展开原因')
+      check(await reasons.locator('pre').innerText() === sentence, '做不出来：点开是整句，哪一段、为什么、怎么办', await reasons.innerText())
+    }
+    return { ask, refusedWith }
+  }
+
+  await scene('agent-empty', { agent: true, locale: 'en' }, async ({ jobs, left, shot, ...host }) => {
+    const { ask, refusedWith } = await nomi(host, 'en')
+    await refusedWith(await ask('empty', uiText('en', 'agentPanelV4.starterExport')), desktopT('export.emptyTimeline', {}, 'en'))
+    check(jobs().length === 0 && left().length === 0, '空时间轴：没建任务，没有成片', { jobs: jobs(), left: left() })
+    await shot('refused')
+  })
+
+  await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot }) => {
+    const { ask, refusedWith } = await nomi({ win, fixture }, 'zh-CN')
+    await refusedWith(await ask('one', '把片子导出来'), unreadable(at('0:15', '定妆照')))
     check(jobs().length === 0 && left().length === 0, '做不出来：没建任务，没有成片', { jobs: jobs(), left: left() })
     await shot('refused')
     fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
-    const started = await askToExport('two', '图换好了，再导一次')
-    check(started.includes('The export is running'), '换好以后：Agent 说正在导出', started)
+    const { outcome, step, reasons } = await ask('two', '图换好了，再导一次')
+    check(outcome.includes('The export is running'), '换好以后：Agent 说正在导出', outcome)
+    check(step === 'output-available' && await reasons.count() === 1, '换好以后：对话里那一步是做成了，红条只有上一次那一条', step)
     await shot('started')
     await rendering()
     await win().close()

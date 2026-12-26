@@ -155,8 +155,9 @@ async function addNodeWithPrompt(win, kind, prompt) {
   // Agent 面板开着，两张大卡并排就放不下第二张）。人会点提示过去——走查照做。
   const arrivalHint = win.locator('[data-canvas-arrival-hint]')
   if (await arrivalHint.count()) {
+    const hintProof = await proveProbe(arrivalHint, '新卡落在屏外，画布给出方向提示')
     await arrivalHint.first().click()
-    await expect(arrivalHint).toHaveCount(0)
+    await expectAbsent(arrivalHint, { provenBy: hintProof, message: '跟随提示后提示消失' })
   }
   const nodes = win.locator(`[data-kind="${kind === '图片' ? 'image' : 'video'}"][data-node-id]`)
   const target = nodes.last()
@@ -237,8 +238,9 @@ async function openBatchBar(win, targetId, generateLabel) {
 
 async function cancelBatchBar(win, cancelName) {
   const planBar = win.locator('[data-batch-plan-overlay]')
+  const planProof = await proveProbe(planBar, '取消前批量计划已打开')
   await planBar.getByRole('button', { name: cancelName, exact: true }).click()
-  await expect(planBar).toHaveCount(0)
+  await expectAbsent(planBar, { provenBy: planProof, message: '取消后关闭批量计划' })
 }
 
 async function assertBatchBar(win, label, { oneLine = false } = {}) {
@@ -570,7 +572,10 @@ try {
   // 底部批量栏已删：画布底部只剩时间轴入口，且点得开。
   await clearSelection(win)
   const timelineHandle = win.getByRole('button', { name: '展开生成时间轴' })
-  await expect(win.locator('[data-batch-dock]')).toHaveCount(0)
+  await expectAbsent(win.locator('[data-batch-dock]'), {
+    provenBy: await proveProbe(timelineHandle, '画布底部时间轴入口在场'),
+    message: '底部不再出现旧批量栏',
+  })
   check(await expect(timelineHandle).toHaveCount(1).then(() => true, () => false), '底部没有批量栏盖住时间轴展开入口')
   await timelineHandle.click()
   await win.waitForTimeout(700)

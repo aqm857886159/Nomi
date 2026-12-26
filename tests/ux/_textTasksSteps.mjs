@@ -87,14 +87,14 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     summary(report, { entry: '#1 文本节点扩写（流式）', protocol, ...timing, result: 'ok', errorKind: null })
   }
 
-  // ── #2 文本节点「改写」选区（文本流式门，增量不往画布写，完成后一次性替换选区）────────────────────────
+  // ── #2 文本节点「改写」选区（文本流式门，写完才替换选区）────────────────────────
   // 2026-10-21 之前改写走一次性 nomi:tasks:run，撞上令牌付费闸、每次 SpendNotAuthorizedError（本演练发现，协调定 A：
   // 对齐 paidNodeLedger「文本不进 Run、不要授权」）。现在不该再出现任何付费确认框——出现即回归，当场红。
   {
     const { id, editor } = await addTextNode(win, `${MARK.rewrite} 她把纸条展开了，慢慢地，像是害怕它会碎掉一样小心翼翼。`)
     await clickOrFail(editor, '点进正文')
     await win.keyboard.press('ControlOrMeta+A')
-    await expect.poll(() => win.evaluate((nodeId) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.textGenSelection ?? '', id),
+    await expect.poll(() => win.evaluate((nodeId) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.textGenSelection?.text ?? '', id),
       { message: '选区已记进节点' }).toContain(MARK.rewrite)
     await clickOrFail(win.locator(`${COMPOSER} [data-text-composer="mode-menu"]:visible`).last(), label('「续写 / 改写」菜单', 'Revise menu'))
     await clickOrFail(win.getByRole('menuitemradio', { name: english ? 'Revise' : '改写', exact: true }).first(), label('选「改写」', 'Choose Revise'))
@@ -151,13 +151,14 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     summary(report, { entry: '#4 提示词翻译（流式）', protocol, ...timing, result: 'ok', errorKind: null })
 
     await clickOrFail(win.locator(`${COMPOSER} [data-prompt-tool="optimize"]`).first(), label('优化钮', 'Optimize button'))
-    await win.getByRole('textbox', { name: english ? /idea/i : /想法/ }).first().fill(`${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`)
-    const runOptimize = win.getByRole('button', { name: english ? /^Optimize Prompt$/i : /^优化提示$/ }).first()
-    await clickOrFail(runOptimize, label('「优化提示词」', 'Optimize prompt'))
-    const apply = win.getByRole('button', { name: english ? /^Apply/i : /^应用/ }).first()
+    // 优化条和写作页的改写条是同一条：写一句要求按回车，段尾出 ✓ ✕，点 ✓ 才换进提示词。
+    const bar = win.locator('[data-rewrite-status]').first()
+    await bar.getByRole('textbox').fill(`${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`)
+    await bar.getByRole('textbox').press('Enter')
+    const apply = win.locator('[data-rewrite-status="result"]').first()
     const optimizeTiming = await timed(async () => (await apply.count()) > 0, async () => (await apply.count()) > 0, { operations })
     await snap(`${english ? 'en' : 'zh'}-06-optimize-result`)
-    await clickOrFail(apply, label('「应用」', 'Apply'))
+    await clickOrFail(win.locator('[data-rewrite-action="accept"]').first(), label('「接受」✓', 'Accept'))
     if (expected.optimize) await expect.poll(async () => (await prompt.innerText()).trim(), { message: '#3 优化结果应用进提示词' }).toBe(expected.optimize)
     summary(report, { entry: '#3 提示词优化（流式）', protocol, ...optimizeTiming, result: 'ok', errorKind: null })
   }

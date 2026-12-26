@@ -50,10 +50,15 @@ const director = (id: string, args: Record<string, unknown>, semantic: { operati
     `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent. (changeId=${result.changeId})`,
   ].join('\n') };
 };
-const draftUserSees = (operationId: string) => 'Draft changes are saved in the project. Nothing was generated and nothing was spent. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate with operationId=' + operationId + ' only if the user explicitly asked to generate the media this turn.';
-/** `draft_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行按它下一步要填的名字印成 `operationId=`。 */
-const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call =>
-  domain(id, 'draft_shots', args, { operation: { operationId, state: 'draft', cardHidden: true } }, args, `${draftUserSees(operationId)} (operationId=${operationId})`);
+const draftUserSees = (operationId: string) => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate with operationId=' + operationId + ' only if the user explicitly asked to generate the media this turn.';
+/** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行按它下一步要填的名字印成 `operationId=`。 */
+const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call => {
+  const result = { operation: { operationId, state: 'draft', cardHidden: true } };
+  return {
+    id, name: 'items' in args ? 'update_shots' : 'add_shots', args, domainArgs: args, domainResult: result,
+    resultText: `Saved draft summary operationId=${operationId}\nUser sees: ${draftUserSees(operationId)} (operationId=${operationId})`,
+  };
+};
 const turn = (prompt: string, ...frames: L1Frame[]): L1Turn => ({ prompt, frames });
 const scenario = (id: string, family: L1Scenario['family'], title: string, turns: L1Turn[],
   extra: Partial<L1Scenario> = {}): L1Scenario => ({ id, family, title, turns, finalDocument: INITIAL_DOCUMENT, ...extra });
@@ -71,13 +76,12 @@ const SLOW_PUSH_IN_NORMALIZED = {
 };
 const emptyCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [] };
 const timeline = { operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1,
-  playheadFrame: 0, durationFrames: 0, valid: true, tracks: [], textClips: [], transitions: [] };
-const plan = { baseRevision: 'r1', summary: 'Move opening clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 30 }] };
-// draft_shots 的 parameters 是模型档案声明的标量表；嵌套结构由宿主按目录钳值，不进模型面。
-const nestedParameters = { seed: 7, aspect_ratio: '16:9', hd: true };
+  playheadFrame: 0, durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] };
+const plan = { moves: [{ clipId: 'clip-1', startFrame: 30 }] };
+const settings = { aspectRatio: '16:9', options: [{ name: 'seed', value: '7' }, { name: 'hd', value: 'true' }] };
 
 /** Five capability families × three concrete scripts, plus four interaction scripts — on the 20-verb face
- * (design 2026-09-11 §5): storyboard/generation go through `draft_shots`, the Run family is not on the model face.
+ * (design 2026-09-11 §5): storyboard/generation go through `add_shots`, the Run family is not on the model face.
  * Expected receipts and final states are fixture facts, never copied from a live projection.
  */
 export const L1_SCENARIOS: readonly L1Scenario[] = [
@@ -93,9 +97,9 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
   }, say('Both beats are written.'))], { finalDocument: 'Opening. One. Two.' }),
   scenario('C1', 'canvas', 'Inspect the canvas then draft an opening shot', [turn('Create an opening frame.',
     calls({ ...domain('read-c1', 'look_at_canvas', {}, emptyCanvas), resultText: '画布当前为空。' }),
-    calls(draft('write-c1', { shots: [{ title: 'Opening', prompt: 'Sunrise', taskKind: 'text_to_image' }] }, 'gen-c1')), say('The opening frame is drafted, nothing generated yet.'))]),
+    calls(draft('write-c1', { media: 'image', shots: [{ title: 'Opening', prompt: 'Sunrise' }] }, 'gen-c1')), say('The opening frame is drafted, nothing generated yet.'))]),
   scenario('C2', 'canvas', 'Draft an ordered two-shot storyboard', [turn('Make two shots from the scene.',
-    calls(draft('write-c2', { shots: [{ title: 'Sunrise', prompt: 'Sunrise', taskKind: 'text_to_image' }, { title: 'Open door', prompt: 'Open door', taskKind: 'text_to_image' }] }, 'gen-c2')), say('The two shots stay in story order.'))]),
+    calls(draft('write-c2', { media: 'image', shots: [{ title: 'Sunrise', prompt: 'Sunrise' }, { title: 'Open door', prompt: 'Open door' }] }, 'gen-c2')), say('The two shots stay in story order.'))]),
   scenario('C3', 'canvas', 'Slow push-in via a director plan for shot one', [turn('Use a slow push in for shot one.',
     calls(director('write-c3', { target: { shotId: 's1' }, plan: SLOW_PUSH_IN_PLAN },
       { operation: 'create_director_plan', shotNodeId: 's1', plan: SLOW_PUSH_IN_NORMALIZED })), say('The camera reference is attached.'))]),
@@ -103,25 +107,22 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
     calls(domain('read-t1', 'read_timeline', {}, timeline, { operation: 'read_timeline' })), say('The timeline is empty at revision r1.'))]),
   scenario('T2', 'timeline', 'Inspect a bounded frame interval', [turn('Inspect frames thirty through sixty.',
     calls(domain('read-t2', 'read_timeline', { startFrame: 30, endFrame: 60 },
-      { operation: 'inspect_timeline_range', revision: 'r1', startFrame: 30, endFrame: 60, tracks: [], textClips: [] },
+      { operation: 'inspect_timeline_range', revision: 'r1', startFrame: 30, endFrame: 60, pictures: [], sounds: [], textClips: [] },
       { operation: 'inspect_timeline_range', startFrame: 30, endFrame: 60 })), say('The requested interval has no clips.'))]),
-  scenario('T3', 'timeline', 'Apply a revision-bound plan through the review card', [turn('Move the opening clip.',
-    calls(domain('write-t3', 'edit_timeline', plan, { applied: true, revision: 'r2', changeId: 'timeline:v1:undo-1' }, plan,
-      // 这句以前写死「有一张卡在等用户」，还用括号补一句「全自动档其实已经应用了」——两种结论塞进一句话，
-      // 正是 T-ED-02 那条根因（回执不从真实批准派生）。现在 userSees 由本次调用的真实批准结论派生，
-      // 而本场景**没有**摆出批准动作，所以它断言的是「没问就直接改了」那一支。要覆盖「出了卡」那一支，
-      // 得在场景里真的摆一次批准，不是把话写死。
-      'The timeline edit applied directly \u2014 this approval mode did not ask, and no card is waiting for the user. It is reversible; call undo to take it back.')), say('The edit has a change id for undo.'))]),
+  scenario('T3', 'timeline', 'Apply a revision-bound timeline plan directly', [turn('Move the opening clip.',
+    calls(domain('write-t3', 'move_clips', plan, { applied: true, revision: 'r2', changeId: 'timeline:v1:undo-1' }, plan,
+      // 回执不提任何确认卡——时间轴改动直接应用。
+      'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.')), say('The edit has a change id for undo.'))]),
   scenario('G1', 'generation', 'Draft a shot without spending', [turn('Draft a sunrise image.',
-    calls(draft('create-g1', { shots: [{ prompt: 'Sunrise' }] }, 'gen-1')), say('The draft awaits the user; nothing was spent.'))]),
+    calls(draft('create-g1', { media: 'image', shots: [{ prompt: 'Sunrise' }] }, 'gen-1')), say('The draft awaits the user; nothing was spent.'))]),
   scenario('G2', 'generation', 'Read a submitted job then cancel it', [turn('Stop the existing generation.',
     calls(domain('read-g2', 'check_job', { domain: 'generation', jobId: 'gen-2' }, { operation: { operationId: 'gen-2', state: 'submitted' } })),
     calls(domain('cancel-g2', 'cancel_job', { domain: 'generation', jobId: 'gen-2' }, { operation: { operationId: 'gen-2', state: 'cancelled' } }, { domain: 'generation', jobId: 'gen-2' },
       // 同上：「after the user confirmed」原来是写死的，本场景没摆批准，断言的就该是不带这半句的那一支。
       'The job was cancelled; credit already spent is not refunded.')), say('Cancellation was requested once.'))]),
   scenario('G3', 'generation', 'Preserve scalar parameters while drafting and revising', [turn('Revise this structured draft.',
-    calls(draft('create-g3', { shots: [{ prompt: 'Sunrise', parameters: nestedParameters }] }, 'gen-3')),
-    calls(draft('patch-g3', { operationId: 'gen-3', shots: [{ prompt: 'Sunrise', parameters: nestedParameters }] }, 'gen-3')), say('Nested parameters survived the revision.'))]),
+    calls(draft('create-g3', { media: 'image', ...settings, shots: [{ prompt: 'Sunrise' }] }, 'gen-3')),
+    calls(draft('patch-g3', { operationId: 'gen-3', items: [{ shotId: 'shot-1', prompt: 'Sunrise', ...settings }] }, 'gen-3')), say('The settings survived the revision.'))]),
   scenario('F1', 'interaction', 'User steers the next step while a real read is running', [turn('Read then update the format.',
     calls(read('hold-f1')), calls(write('write-f1', 'append', ' Landscape.', 1)), say('The next step uses landscape.'))],
     { finalDocument: 'Opening. Landscape.', queue: { messages: ['Use landscape.'] } }),

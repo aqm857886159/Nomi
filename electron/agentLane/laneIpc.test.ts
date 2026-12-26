@@ -10,6 +10,7 @@ vi.mock('electron', () => ({ ipcMain: {
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: vi.fn() }))
 
 import { registerAgentLaneIpc } from './laneIpc'
+import { LaneAttachmentError } from './laneDesktopAttachments'
 
 describe('desktop lane lifecycle', () => {
   it.each([
@@ -138,7 +139,7 @@ describe('desktop lane lifecycle', () => {
             } },
           { sequence: 1, entryId: 'e2', entrySeq: 2, contentIndex: 0, kind: 'tool',
             toolCall: {
-              toolCallId: 'err-call', title: 'draft_shots', name: 'draft_shots', kind: 'other', status: 'failed',
+              toolCallId: 'err-call', title: 'add_shots', name: 'add_shots', kind: 'other', status: 'failed',
               content: [{ type: 'content', content: { type: 'text', text: 'aspectRatio: expected 16:9' } }],
               _meta: { nomi: { failure: { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9'] }] } } },
             } },
@@ -296,6 +297,20 @@ describe('desktop lane lifecycle', () => {
         expect(result.ok, JSON.stringify(wire)).toBe(false)
         expect(LANE_ERROR_CODES as readonly string[], JSON.stringify(wire)).toContain(result.code)
       }
+    } finally { await registration.dispose() }
+  })
+
+  it('附件用不了时，把是哪几个素材一起带过桥', async () => {
+    const sender = { id: 1, send: vi.fn(), isDestroyed: () => false, once: vi.fn(), removeListener: vi.fn() }
+    const workspace = { captureInputSignal: () => new AbortController().signal, projection: () => ({ lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', parts: [] } }),
+      subscribe: () => () => {}, close: vi.fn(),
+      execute: vi.fn(async () => { throw new LaneAttachmentError('gone', ['asset-1']) }) } as unknown as LaneWorkspaceHandle
+    const registration = registerAgentLaneIpc({ openWorkspace: async () => workspace,
+      validate: vi.fn(), configure: vi.fn(), receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), restoreInput: vi.fn() })
+    const send = (wire: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, wire)
+    try {
+      const { workspaceId } = await send({ kind: 'workspace-open', binding: { projectId: 'one' } }) as { workspaceId: string }
+      expect(await send({ kind: 'prompt', text: '看看', workspaceId, expectedLane: 'main', expectedSessionId: 'session-main' })).toEqual({ ok: false, code: 'agent_lane_attachment_gone', diagnostic: 'agent_lane_attachment_gone', assetIds: ['asset-1'] })
     } finally { await registration.dispose() }
   })
 

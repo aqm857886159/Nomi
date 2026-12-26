@@ -25,6 +25,7 @@
 //   ③ 换一种 announce 面（切档那张可撤销卡）→ 同样画得出来
 //   ④ 答掉之后槽清空——「没有」两边也要一致，否则会留下一个答不掉的幽灵计数
 //   ⑤ 整场零额度
+import { operationIdOf } from './full-walk/brain.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
@@ -47,14 +48,17 @@ try {
   const panelError = win.locator(`${CANVAS_PANEL} ${PANEL_ERROR}`)
   // 开发档里 `assertAnnouncedCardRendered` 一旦抛，这一格就会亮。整趟走查反复读它：
   // 它保持 0 才说明「announce 了却什么都没画」这条链一次都没有发生。
-  await expect(panelError, '起手面板就不该是错误态').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '起手面板就不该是错误态',
+  })
 
   const planner = walk.fixture.expectText({
     label: 'the agent drafts a generation that needs the user to decide',
     match: (body) => flattenRequestText(body).includes('S_CARD_ASK'),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      // 20 动词：draft_shots 建草稿（落画布、不出卡），generate 才把报价卡摆到用户面前。
-      shots: [{ prompt: '一个悬浮的六棱柱，柔和的演播室灯光', taskKind: 'text_to_image', model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, parameters: { size: '1024x1024' } }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, options: [{ name: 'size', value: '1024x1024' }],
+      shots: [{ prompt: '一个悬浮的六棱柱，柔和的演播室灯光' }],
     } },
   })
   let operationId
@@ -63,7 +67,7 @@ try {
     match: (body) => {
       const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === PLAN_CALL)
       if (!result) return false
-      operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+      operationId = operationIdOf(result.content)
       return true
     },
     reply: { type: 'hold' },
@@ -96,7 +100,10 @@ try {
   await walk.snap('missing-card-01-announced-and-rendered')
 
   // ② 面板没有整块变错误态 —— 那条硬断言没被触发。
-  await expect(panelError, '有一条在等用户时，面板必须仍然是可用的面板').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '有一条在等用户时，面板必须仍然是可用的面板',
+  })
 
   // ③ 换一种 announce 面：切档那张可撤销卡走的是 lane 那条链（不是付费投影那条）。
   // 两条链各自都可能长出「announce 了却没画」，所以两条都要看一眼。
@@ -107,7 +114,10 @@ try {
   await expect(switchCard, 'lane 那条链上的待决同样必须画得出来').toBeVisible()
   await walk.snap('missing-card-02-second-announce-surface')
   await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-  await expect(panelError, '答完一张卡之后面板仍然不该是错误态').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '答完一张卡之后面板仍然不该是错误态',
+  })
 
   // ④ 答掉之后两边一起归零。「没有」如果只有一边知道，用户就会盯着一个答不掉的计数。
   await expect(card, '已经在等的那张付费卡不因切档而消失（2026-09-11 用户拍板）').toBeVisible()
@@ -117,7 +127,10 @@ try {
   // Reject closes the pending presentation; the already-landed draft node remains on the canvas.
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
     { timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
-  await expect(panelError, '清空之后面板依然是可用的面板').toHaveCount(0)
+  await expectAbsent(panelError, {
+    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
+    message: '清空之后面板依然是可用的面板',
+  })
   await walk.snap('missing-card-03-cleared-on-both-sides')
 
   // ⑤ 整场零额度。

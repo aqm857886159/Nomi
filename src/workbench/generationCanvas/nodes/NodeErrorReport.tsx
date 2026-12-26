@@ -1,8 +1,10 @@
-import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, TextWriting } from '../model/generationCanvasTypes'
 import { confirmAndRunNode } from '../runner/generationRunController'
 import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTaskActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { localStepRedoOf } from './localStepRedo'
+import { requestNodePromptFocus } from './nodePromptFocus'
+import { writeFromPress } from './textProcessRun'
 import { useProductionNodeRetry } from './useProductionNodeRetry'
 import { NodeRecoverableReport } from './NodeRecoverableReport'
 import React, { type JSX } from 'react'
@@ -17,7 +19,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
@@ -29,6 +31,7 @@ import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapa
 import { productionMetaOf } from '../model/productionMeta'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { reopenRecoverableNode } from '../runner/recoverTaskActions'
+import { WrittenResult } from './render/TextWriting'
 
 /** 动作既从行内按钮点（带事件，要拦冒泡防选中节点），也从「⋯」菜单点（没有事件）。 */
 type StopEvent = { stopPropagation: () => void }
@@ -60,8 +63,9 @@ export function NodeErrorReport({
   /**
    * 这次运行的记录（节点 runs[0]）。`taskId` 是服务商那边的任务号：画布任务有它，「已提交、没取回」那一类才能回到可找回面板；
    * `id` 是记录号：制作投影写的记录没有任务号，任务住在制作 Run 里（任务中心那一笔）。
+   * `writing` 是文本运行断掉以前写的、没进正文的字。
    */
-  run?: Readonly<{ id?: string; taskId?: string }>
+  run?: Readonly<{ id?: string; taskId?: string; writing?: TextWriting }>
   /** False when the owning node already displays this same failure summary inline. */
   summaryVisible?: boolean
   onRetry?: () => void
@@ -75,6 +79,10 @@ export function NodeErrorReport({
   const { t } = useTranslation()
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
   const copy = describeSurfaceFailure(message)
+  const genericUnknownReason = t('generationCommon.observability.error.unknown.reason')
+  const displayReason = report.kind === 'unknown' && report.reason && report.reason !== genericUnknownReason
+    ? report.reason
+    : copy.reason
   const unknownResult = report.primary === 'release-regenerate'
   const showSummary = summaryVisible
   const taskId = run?.taskId
@@ -143,9 +151,9 @@ export function NodeErrorReport({
   const handleSwitchModel = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
-      openModelPickerIn(rootRef.current?.closest('[data-node-id]'))
+      if (nodeId) void openNodeModelPickerWhenReady(nodeId, { focus: (id) => useGenerationCanvasStore.getState().selectNode(id) })
     },
-    [],
+    [nodeId],
   )
 
   const handleEditReferences = React.useCallback((event?: StopEvent) => {
@@ -257,6 +265,9 @@ export function NodeErrorReport({
     }))
   }, [meta, report.kind, copy])
 
+  const written = run?.writing?.text.trim()
+  const actionRowRef = React.useRef<HTMLDivElement>(null)
+  const [seeingResult, setSeeingResult] = React.useState(false)
   const toggleRaw = React.useCallback(() => setShowRaw((value) => !value), [])
   const secondaryLabel = secondaryAction
     ? (unknownResult && secondaryAction === 'reconcile' ? t('generationCommon.observability.action.reconcile.main') : narrateErrorActionLabel(secondaryAction, 'secondary', actionLabelParams))
@@ -265,7 +276,16 @@ export function NodeErrorReport({
   const detailGroups: NomiOverflowRowGroup[] = [{
     id: 'failure-details',
     items: [
-      // 次动作排第一：同优先级时靠后的先收，所以它最后才进「⋯」（英文 240 窄卡「Set to image and retry · Switch model」一行放不下）。
+      ...(written ? [{
+        id: 'written',
+        node: (
+          <WorkbenchButton variant="text" size="sm" data-text-see-result aria-expanded={seeingResult} onClick={(event) => { event.stopPropagation(); setSeeingResult((open) => !open) }} className="shrink-0 font-normal">
+            {t('generationCommon.textDocument.seeResult')}
+          </WorkbenchButton>
+        ),
+        menuItem: { label: t('generationCommon.textDocument.seeResult'), onSelect: () => setSeeingResult(true) },
+      }] : []),
+      // 次动作排在最前（有写了一半的字时，「看结果」在它前面）：同优先级时靠后的先收，所以它最后才进「⋯」（英文 240 窄卡「Set to image and retry · Switch model」一行放不下）。
       ...(secondaryAction && secondaryHandler ? [{
         id: 'secondary',
         node: (
@@ -303,7 +323,7 @@ export function NodeErrorReport({
       ref={rootRef}
       data-model-access-entry={MODEL_ACCESS_ENTRY.failureRecovery}
       role={unknownResult ? "status" : "alert"}
-      aria-label={unknownResult ? copy.reason : t('generationCommon.error.failedAria', { reason: copy.reason })}
+      aria-label={unknownResult ? displayReason : t('generationCommon.error.failedAria', { reason: displayReason })}
       className={cn(
         'absolute inset-0 z-[5] flex flex-col rounded-nomi p-4',
         // 不透明浅红底：盖住下面的棋盘格占位，缩放时也一眼看出是失败态。
@@ -313,7 +333,7 @@ export function NodeErrorReport({
       // （用户真机反馈）。放行 → 节点可拖可选、参数框正常弹；复制错误详情走卡里的「复制详情」按钮（不靠划选）。
     >
       <div className={cn("flex items-start gap-2", !showSummary && !unknownResult && "justify-end")}>
-        {unknownResult ? <><IconClockSearch size={16} stroke={1.6} className="mt-[1px] shrink-0 text-nomi-warning-ink" /><span className="min-w-0 flex-1 select-text cursor-text text-body font-bold leading-snug text-nomi-ink">{copy.reason}</span></> : showSummary ? <GenerationStatusBar feedback={{ phase: 'failed', message: copy.reason, active: false, late: false, previewLabel: '' }} /> : null}
+        {unknownResult ? <><IconClockSearch size={16} stroke={1.6} className="mt-[1px] shrink-0 text-nomi-warning-ink" /><span className="min-w-0 flex-1 select-text cursor-text text-body font-bold leading-snug text-nomi-ink">{displayReason}</span></> : showSummary ? <GenerationStatusBar feedback={{ phase: 'failed', message: displayReason, active: false, late: false, previewLabel: '' }} /> : null}
         {/* 收起：失败卡是铺满正文的遮罩，节点先前生成的片子就压在它下面——没有这颗钮，用户「一直看不了
             原本的视频」（2026-08-24 用户反馈，并在截图上把 × 画在了这个位置）。§1.5：它是 L2 情境控件，
             只随失败卡存在，且长在卡自己的不透明表面上、不是压在画面内容上（§1.5.3 那条硬规则）。
@@ -378,17 +398,18 @@ export function NodeErrorReport({
           设计系统唯一的「放不下就收」——`NomiOverflowRow`（量出来放不下才从右往左收进「⋯」，不按卡宽写断点）。
           放得下时与原来一模一样：每颗之间 8px（项自带 pr-1 + 这里 mr-1），「技术详情」靠右（NomiOverflowRow 的 pushToEnd 占位；收起后「⋯」接着靠右）。
           每颗仍是 shrink-0 whitespace-nowrap：窄处整颗收起，不把字劈两半（2026-08-11「换个模/型」）。 */}
-      <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
+      <div ref={actionRowRef} data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {(() => {
           const PrimaryIcon = FAILURE_ACTION_ICON[primaryAction]
           const label = narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)
           return (
             <WorkbenchButton
               size="sm"
+              variant={unknownResult ? 'primary' : 'danger'}
               onClick={actionHandlers[primaryAction]}
               aria-label={label}
               data-board={successorTarget ? 'retired.fail-switch-successor' : undefined}
-              className={cn('shrink-0 whitespace-nowrap text-nomi-paper border-0', unknownResult ? 'bg-nomi-ink hover:bg-nomi-accent' : 'bg-workbench-danger hover:bg-workbench-danger-soft')}
+              className="shrink-0 whitespace-nowrap"
             >
               <PrimaryIcon size={13} stroke={1.6} />
               {label}
@@ -400,10 +421,11 @@ export function NodeErrorReport({
             groups={detailGroups}
             overflowLabel={t('generationCommon.error.moreActions')}
             overflowButtonClassName="size-6"
-            className="[&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
+            className="[&>[data-overflow-item=written]>*]:mr-1 [&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
           />
         </TooltipProvider>
       </div>
+      {written && seeingResult ? <WrittenResult text={written} anchorRef={actionRowRef} onClose={() => setSeeingResult(false)} /> : null}
     </div>
   )
 }
@@ -417,9 +439,14 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
   const productionRetry = useProductionNodeRetry(node, onFeedback)
   if (node.status === 'error' && node.error) return <NodeErrorReport
     summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
-    onDismiss={() => useGenerationCanvasStore.getState().dismissNodeError(node.id)}
+    onDismiss={() => {
+      useGenerationCanvasStore.getState().dismissNodeError(node.id)
+      // 按下的 × 跟着这张卡一起没了，字又露出来：键盘给正文，不掉到页面上（那时按退格删的是整张卡）。
+      if (node.kind === 'text') requestNodePromptFocus(node.id, 'caret')
+    }}
     onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
-      : productionRetry ?? localStepRedoOf(node, onFeedback) ?? (() => { void confirmAndRunNode(node.id, { initiator: 'user' }) })}
+      : productionRetry ?? localStepRedoOf(node, onFeedback)
+        ?? (() => { void (node.kind === 'text' ? writeFromPress(node.id) : confirmAndRunNode(node.id, { initiator: 'user' })) })}
   />
   if (node.status === 'recoverable') return <NodeRecoverableReport node={node}
     onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}

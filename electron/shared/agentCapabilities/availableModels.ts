@@ -34,7 +34,7 @@ export type AgentModelVariant = {
 
 export type AgentModelEntry = {
   /**
-   * 目录里这个模型的 id。**模型面与宿主面同名**（`draft_shots` 的 `shots[].modelId`、
+   * 目录里这个模型的 id。**模型面与宿主面同名**（`add_shots` 的 `model`、
    * `candidate.modelId`、宿主候选的 `modelId` 全是这一个词）——2026-09-18 之前这里叫 `modelKey`，
    * 而 `list_models` 把这份条目原样 JSON 给模型看（`laneModelRead.mts`），于是模型**读到 `modelKey`、
    * 必须填 `modelId`**：一个名字出来、另一个名字进去，中间没有任何提示。那正是当天挖到的 D 类。
@@ -67,6 +67,11 @@ export type AgentModelEntry = {
 };
 
 /** Shared instruction text for the full catalog and the stable discovery index. */
+/** 「能不能让 Agent 或自动默认挑它」的唯一判据：有模式可配。没有档案的媒体模型照列（身份和标签要查得到），但不在此列。 */
+export function isAgentConfigurableModel(entry: AgentModelEntry): boolean {
+  return entry.modes.length > 0;
+}
+
 export const MODEL_ANCHOR_GUIDANCE = [
   "引用视觉锚就必须显式选择能吃图片的模式，模型和模式都不能留空；未指定时优先该模型吃得下锚的模式。",
   "用户点名 t2v 就听用户，不自动改模式或删锚；方案摘要必须说明哪些镜的参考图不会被使用，并给出换同模型 i2v / 去掉视觉锚的纠正。",

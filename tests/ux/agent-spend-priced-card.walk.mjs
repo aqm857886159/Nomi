@@ -32,9 +32,9 @@ delete process.env.NOMI_WALK_UNPRICED_MODEL
 /** 目录里那一行价目的基价（`agent-runtime-fixture.mjs` 的 `APIMART_FIXTURE_PRICING`）。 */
 const BASE_PRICE = 0.3
 const present = createPresenter('S_PRICED')
+const IMAGE = `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`
 const teacups = (lines) => (tag) => lines.map((line, index) => ({
-  title: `${tag} 茶杯 ${index + 1}`, prompt: `${tag} ${line}`, taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: {},
+  title: `${tag} 茶杯 ${index + 1}`, prompt: `${tag} ${line}`,
 }))
 
 /**
@@ -60,7 +60,7 @@ async function pricedRow(card, tag) {
 
 /** ⑥ 两张一起摆、报得出价：看完就关（「取消」），让等这张卡的那个回合收尾。 */
 async function twoShotPricedCard(walk, win, locale, lines) {
-  const two = await present(walk, win, { locale, kind: 'image', shots: teacups(lines) })
+  const two = await present(walk, win, { locale, kind: 'image', model: IMAGE, shots: teacups(lines) })
   await pointerAway(win)
   const row = await pricedRow(two.card, `${locale} two`)
   expect(row.primary, `${locale}：主按钮「全部生成（2）」`).toBe(primaryLabel(locale, { count: 2, kind: 'image' }))
@@ -78,8 +78,10 @@ async function twoShotPricedCard(walk, win, locale, lines) {
  * 每一行比的是**看得见的字**：卡上那一行的数和单位记号 = 点那一镜、它的生成框打开后发送键上印的那一格。
  */
 async function perShotPricesMatchSendKeys(walk, win, locale, lines) {
-  const shots = (tag) => teacups(lines)(tag).map((shot, index) => (index === 1 ? { ...shot, parameters: { resolution: '2K' } } : shot))
-  const two = await present(walk, win, { locale, kind: 'image', shots })
+  const two = await present(walk, win, {
+    locale, kind: 'image', model: IMAGE, shots: teacups(lines),
+    revise: ids => [{ shotId: ids[1], options: [{ name: 'resolution', value: '2K' }] }],
+  })
   await pointerAway(win)
   const fold = two.card.locator(CARD_PER_SHOT)
   await expect(fold, `${locale}：两镜价不同，卡上出逐镜明细`).toBeVisible({ timeout: stationTimeout() })
@@ -142,7 +144,7 @@ try {
   await openCanvas(win)
 
   // ── ① 有价这一档，卡上不出金额 ──
-  const { card, operationId, turnDone } = await present(walk, win, { locale: 'zh-CN', kind: 'image', shots: teacups(['一只青瓷茶杯，晨光斜照']) })
+  const { card, operationId, turnDone } = await present(walk, win, { locale: 'zh-CN', kind: 'image', model: IMAGE, shots: teacups(['一只青瓷茶杯，晨光斜照']) })
   const cardProbe = await proveProbe(card, '有价的付费卡摆在介入槽里')
   // 新卡算不出价时整行不印（没有「暂时算不出价格」那一格可找）：有价这一档要证的是那一格真的在。
   await pointerAway(win)
@@ -187,7 +189,7 @@ try {
   // ── ⑤ 英文：同一档再摆一张新卡（按过的那张已经收起来了，看不到「待确认」的英文长相）──
   await win.evaluate(() => localStorage.setItem('nomi:locale:v1', 'en'))
   await win.reload()
-  const en = await present(walk, win, { locale: 'en', kind: 'image', shots: teacups(['A celadon teacup in slanting morning light']) })
+  const en = await present(walk, win, { locale: 'en', kind: 'image', model: IMAGE, shots: teacups(['A celadon teacup in slanting morning light']) })
   await pointerAway(win)
   const enRow = await pricedRow(en.card, 'en single')
   expect(enRow.primary, 'EN：Generate').toBe(primaryLabel('en', { count: 1, kind: 'image', single: true }))

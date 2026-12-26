@@ -1,301 +1,265 @@
-// S5-a 安全网:随机操作序列下 replay(events) ≡ store snapshot(总方案 §1.2 不变量)。
-// 这是 S5-b 翻正(日志当唯一真相源)的前置数学证明——影子期它在 CI 锁死
-// "store 直接变更"与"事件重放"两条路永远算出同一个画布。
-// 覆盖随接线扩展:目前 4 个已接 action(addNode/moveNode/updateNodePrompt/deleteNode)。
+// 断开重开的安全网：任意改动之后，「存过一次盘 + 从日志接回后面的」必须和「正常存盘再打开」一样。
+// 走真的写入、真的读回（store/testSupport/canvasEventDisk），存盘位置故意比存下的内容旧几笔——⌘R 时就是这样。
+// 每个会改项目文档的动作都在 DRIVE 里（类型逼着写全）：存了盘、没写日志的写法在这里现形。
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
-import { setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
-import { applyCanvasEvent, replayCanvasEvents } from './canvasEventReducer'
+import { beginCanvasEventSession, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
+import { startWriting } from '../runner/textGenerationDocument'
+import { openEventDisk } from '../store/testSupport/canvasEventDisk'
+import { applyCanvasEvent, replayCanvasEvents, type CanvasProjection } from './canvasEventReducer'
+import type { CanvasWriteAction } from './canvasWriteBoundary'
+import { archetypeForNode } from '../agent/referenceEdgeCapability'
+import { createEdgeId } from '../model/graphOps'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 import { normalizePayload } from '../../project/projectNormalize'
 import { createDefaultWorkbenchProjectPayload } from '../../project/projectRecordSchema'
 import { assertWorkbenchProjectMediaUrlsPersistable } from '../../project/projectMediaMigration'
 
-type Op =
-  | { kind: 'add'; title: string; prompt: string; nodeKind: 'image' | 'video' | 'text' }
-  | { kind: 'move'; pick: number; x: number; y: number }
-  | { kind: 'prompt'; pick: number; text: string }
-  | { kind: 'remove'; pick: number }
-  | { kind: 'patch'; pick: number; title: string }
-  | { kind: 'reassign'; pick: number; categoryId: string }
-  | { kind: 'duplicate'; pick: number }
-  | { kind: 'copyCat'; pick: number; categoryId: string }
-  | { kind: 'selectSome'; pick: number; pick2: number }
-  | { kind: 'moveSel'; dx: number; dy: number }
-  | { kind: 'delSel' }
-  | { kind: 'connect'; pickA: number; pickB: number; mode: 'reference' | 'first_frame' | 'style_ref' }
-  | { kind: 'connectPending'; pickA: number; pickB: number }
-  | { kind: 'edgeMode'; pickEdge: number; mode: 'reference' | 'last_frame' | 'character_ref' }
-  | { kind: 'disconnect'; pickEdge: number }
-  | { kind: 'groupCreate'; name: string }
-  | { kind: 'groupSelected'; name: string }
-  | { kind: 'rename'; pickGroup: number; name: string }
-  | { kind: 'setColor'; pickGroup: number; color: string }
-  | { kind: 'ungroup'; pickGroup: number }
-  | { kind: 'deleteGroup'; pickGroup: number; withNodes: boolean }
-  | { kind: 'moveToGroup'; pick: number; pickGroup: number }
-  | { kind: 'removeFromGroup'; pick: number }
-  | { kind: 'reorder'; pickGroup: number; pickGroup2: number }
-  | { kind: 'moveGroupNodes'; pickGroup: number; dx: number; dy: number }
-  | { kind: 'status'; pick: number; status: 'queued' | 'running' | 'success' | 'error' | 'idle' }
-  | { kind: 'appendRun'; pick: number }
-  | { kind: 'addResult'; pick: number; url: string }
-  | { kind: 'cut' }
-  | { kind: 'paste' }
-  | { kind: 'undo' }
-  | { kind: 'redo' }
+const store = () => useGenerationCanvasStore.getState()
+const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 
-const CATEGORIES = ['shots', 'characters', 'scenes'] as const
-const opArbitrary: fc.Arbitrary<Op> = fc.oneof(
-  fc.record({
-    kind: fc.constant<'add'>('add'),
-    title: fc.string({ maxLength: 24 }),
-    prompt: fc.string({ maxLength: 120 }),
-    nodeKind: fc.constantFrom<'image' | 'video' | 'text'>('image', 'video', 'text'),
-  }),
-  fc.record({ kind: fc.constant<'move'>('move'), pick: fc.nat(99), x: fc.integer({ min: -2000, max: 4000 }), y: fc.integer({ min: -2000, max: 4000 }) }),
-  fc.record({ kind: fc.constant<'prompt'>('prompt'), pick: fc.nat(99), text: fc.string({ maxLength: 120 }) }),
-  fc.record({ kind: fc.constant<'remove'>('remove'), pick: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'patch'>('patch'), pick: fc.nat(99), title: fc.string({ maxLength: 24 }) }),
-  fc.record({ kind: fc.constant<'reassign'>('reassign'), pick: fc.nat(99), categoryId: fc.constantFrom(...CATEGORIES) }),
-  fc.record({ kind: fc.constant<'duplicate'>('duplicate'), pick: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'copyCat'>('copyCat'), pick: fc.nat(99), categoryId: fc.constantFrom(...CATEGORIES) }),
-  fc.record({ kind: fc.constant<'selectSome'>('selectSome'), pick: fc.nat(99), pick2: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'moveSel'>('moveSel'), dx: fc.integer({ min: -300, max: 300 }), dy: fc.integer({ min: -300, max: 300 }) }),
-  fc.record({ kind: fc.constant<'delSel'>('delSel') }),
-  fc.record({ kind: fc.constant<'connect'>('connect'), pickA: fc.nat(99), pickB: fc.nat(99), mode: fc.constantFrom<'reference' | 'first_frame' | 'style_ref'>('reference', 'first_frame', 'style_ref') }),
-  fc.record({ kind: fc.constant<'connectPending'>('connectPending'), pickA: fc.nat(99), pickB: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'edgeMode'>('edgeMode'), pickEdge: fc.nat(99), mode: fc.constantFrom<'reference' | 'last_frame' | 'character_ref'>('reference', 'last_frame', 'character_ref') }),
-  fc.record({ kind: fc.constant<'disconnect'>('disconnect'), pickEdge: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'groupCreate'>('groupCreate'), name: fc.string({ maxLength: 12 }) }),
-  fc.record({ kind: fc.constant<'groupSelected'>('groupSelected'), name: fc.string({ maxLength: 12 }) }),
-  fc.record({ kind: fc.constant<'rename'>('rename'), pickGroup: fc.nat(99), name: fc.string({ minLength: 1, maxLength: 12 }) }),
-  fc.record({ kind: fc.constant<'setColor'>('setColor'), pickGroup: fc.nat(99), color: fc.constantFrom('red', 'blue', 'green') }),
-  fc.record({ kind: fc.constant<'ungroup'>('ungroup'), pickGroup: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'deleteGroup'>('deleteGroup'), pickGroup: fc.nat(99), withNodes: fc.boolean() }),
-  fc.record({ kind: fc.constant<'moveToGroup'>('moveToGroup'), pick: fc.nat(99), pickGroup: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'removeFromGroup'>('removeFromGroup'), pick: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'reorder'>('reorder'), pickGroup: fc.nat(99), pickGroup2: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'moveGroupNodes'>('moveGroupNodes'), pickGroup: fc.nat(99), dx: fc.integer({ min: -300, max: 300 }), dy: fc.integer({ min: -300, max: 300 }) }),
-  fc.record({ kind: fc.constant<'status'>('status'), pick: fc.nat(99), status: fc.constantFrom<'queued' | 'running' | 'success' | 'error' | 'idle'>('queued', 'running', 'success', 'error', 'idle') }),
-  fc.record({ kind: fc.constant<'appendRun'>('appendRun'), pick: fc.nat(99) }),
-  fc.record({ kind: fc.constant<'addResult'>('addResult'), pick: fc.nat(99), url: fc.constantFrom('https://cdn/a.png', 'https://cdn/b.mp4') }),
-  fc.record({ kind: fc.constant<'cut'>('cut') }),
-  fc.record({ kind: fc.constant<'paste'>('paste') }),
-  fc.record({ kind: fc.constant<'undo'>('undo') }),
-  fc.record({ kind: fc.constant<'redo'>('redo') }),
-)
+type Dice = Readonly<{ a: number; b: number; x: number; y: number; text: string; flag: boolean }>
+const diceArbitrary: fc.Arbitrary<Dice> = fc.record({
+  a: fc.nat(99), b: fc.nat(99), x: fc.integer({ min: -900, max: 900 }), y: fc.integer({ min: -900, max: 900 }), text: fc.string({ maxLength: 24 }), flag: fc.boolean(),
+})
+/** 单走一个动作时用的那一把：两次挑中的不是同一个。 */
+const DICE: Dice = { a: 0, b: 1, x: 40, y: -30, text: '风铃 hi@nomi.example', flag: true }
 
-function applyOp(op: Op): void {
-  const store = useGenerationCanvasStore.getState()
-  const nodes = store.nodes
-  const edges = store.edges
-  const groups = store.groups
-  const pickNode = (index: number) => (nodes.length ? nodes[index % nodes.length] : undefined)
-  const pickGroup = (index: number) => (groups.length ? groups[index % groups.length] : undefined)
-  switch (op.kind) {
-    case 'add':
-      store.addNode({ kind: op.nodeKind, title: op.title || 'n', prompt: op.prompt })
-      return
-    case 'move': {
-      const target = pickNode(op.pick)
-      if (target) store.moveNode(target.id, { x: op.x, y: op.y })
-      return
+const at = <T,>(items: readonly T[], index: number): T | undefined => items[index % Math.max(1, items.length)]
+const node = (d: Dice) => at(store().nodes, d.a)?.id ?? ''
+const other = (d: Dice) => at(store().nodes, d.b)?.id ?? ''
+const edge = (d: Dice) => at(store().edges, d.a)?.id ?? ''
+const group = (d: Dice) => at(store().groups, d.a)?.id ?? ''
+const media = (id: string, type: 'image' | 'video' = 'image') => ({ id, type, url: `nomi-local://asset/p/${id}`, createdAt: 2 }) as const
+const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] }) as never
+const liveRun = (id: string) => at(store().nodes.find((candidate) => candidate.id === id)?.runs ?? [], 0)?.id
+const pickTwo = (d: Dice) => store().selectNodes([node(d), other(d)])
+const modes = ['reference', 'first_frame', 'last_frame', 'style_ref', 'character_ref'] as const
+
+const DRIVE: Record<CanvasWriteAction, (d: Dice) => unknown> = {
+  captureHistory: () => store().captureHistory(),
+  cutSelectedNodes: (d) => { pickTwo(d); store().cutSelectedNodes() },
+  duplicateNodesForDrag: (d) => store().duplicateNodesForDrag([node(d), other(d)]),
+  duplicateSelectedNodes: (d) => { pickTwo(d); store().duplicateSelectedNodes() },
+  pasteNodes: (d) => { pickTwo(d); store().copySelectedNodes(); store().pasteNodes(d.flag ? { x: d.x, y: d.y } : undefined) },
+  addNode: (d) => store().addNode({ kind: at(['image', 'video', 'text'] as const, d.a)!, title: d.text, prompt: d.text }),
+  addNodes: (d) => store().addNodes([{ kind: 'image', prompt: d.text }, { kind: 'text', title: d.text }]),
+  updateNode: (d) => store().updateNode(node(d), { title: d.text, ...(d.flag ? { error: undefined, progress: undefined } : { meta: { note: d.text } }) }),
+  updateNodes: (d) => store().updateNodes([{ nodeId: node(d), patch: { title: d.text, size: undefined } }, { nodeId: other(d), patch: { meta: { note: d.text } } }]),
+  updateNodePrompt: (d) => store().updateNodePrompt(node(d), d.text, d.flag),
+  setNodeResultStackOpen: (d) => { store().setNodeResultStackOpen(node(d), true, 'left'); store().setNodeResultStackOpen(node(d), false) },
+  setNodeMainResult: (d) => { const old = at(store().nodes.find((candidate) => candidate.id === node(d))?.history ?? [], d.b); if (old) store().setNodeMainResult(node(d), old.id!) },
+  writeNodeBody: (d) => store().writeNodeBody(node(d), doc(d.text)),
+  restoreNodeBody: (d) => store().restoreNodeBody(node(d), d.flag ? null : doc(d.text)),
+  setNodeText: (d) => store().setNodeText(node(d), d.text, d.flag ? 'append' : 'replace'),
+  moveNode: (d) => store().moveNode(node(d), { x: d.x, y: d.y }),
+  moveNodes: (d) => store().moveNodes([{ nodeId: node(d), position: { x: d.x, y: d.y } }, { nodeId: other(d), position: { x: d.y, y: d.x } }]),
+  moveSelectedNodes: (d) => { pickTwo(d); store().moveSelectedNodes({ x: d.x, y: d.y }) },
+  tidyCategory: () => store().tidyCategory('shots', 16 / 9),
+  deleteSelectedNodes: (d) => { pickTwo(d); store().deleteSelectedNodes() },
+  duplicateNodeForRegeneration: (d) => store().duplicateNodeForRegeneration(node(d)),
+  reassignNodeCategory: (d) => store().reassignNodeCategory(node(d), at(['characters', 'scenes', 'shots'], d.b)!),
+  copyNodeToCategory: (d) => store().copyNodeToCategory(node(d), at(['characters', 'shots'], d.b)!),
+  deleteNode: (d) => store().deleteNode(node(d)),
+  saveSelectedAsWorkflowTemplate: (d) => { pickTwo(d); store().saveSelectedAsWorkflowTemplate(d.text) },
+  instantiateWorkflowTemplate: (d) => { pickTwo(d); const saved = store().saveSelectedAsWorkflowTemplate(d.text); if (saved) store().instantiateWorkflowTemplate(saved.id, { x: d.x, y: d.y }) },
+  instantiateWorkflowTemplateSnapshot: (d) => { pickTwo(d); const saved = store().saveSelectedAsWorkflowTemplate(d.text); if (saved) store().instantiateWorkflowTemplateSnapshot(saved, { x: d.x, y: d.y }) },
+  connectToNode: (d) => { store().clearSelection(); store().startConnection(node(d), d.flag ? 'right' : 'left'); store().connectToNode(other(d)) },
+  connectNodes: (d) => { if (node(d) !== other(d)) store().connectNodes(node(d), other(d), at(modes, d.x + 900), undefined, d.flag ? 0 : undefined) },
+  addDerivedOutput: (d) => store().addDerivedOutput({ sourceNodeId: store().nodes.find((candidate) => candidate.result?.type === 'video')?.id ?? '', kind: 'video-frame', node: { kind: 'image', title: d.text } }),
+  connectToGroup: (d) => { store().startConnection(node(d), d.flag ? 'right' : 'left'); store().connectToGroup(group(d)) },
+  updateEdgeMode: (d) => store().updateEdgeMode(edge(d), at(modes, d.b)!),
+  selectVideoGenerationMode: () => {
+    const shot = store().nodes.find((candidate) => candidate.id === 'shot')
+    const archetype = shot && archetypeForNode(shot)
+    if (archetype) store().selectVideoGenerationMode('shot', archetype, 'omni', null)
+  },
+  disconnectEdge: (d) => store().disconnectEdge(edge(d), d.flag ? { scope: 'parameter' } : undefined),
+  moveGroupNodes: (d) => store().moveGroupNodes(group(d), { x: d.x, y: d.y }),
+  duplicateGroupForDrag: (d) => store().duplicateGroupForDrag(group(d)),
+  createGroup: (d) => store().createGroup('shots', d.text, d.flag ? { nodeIds: [node(d), other(d)] } : undefined),
+  createFrame: (d) => store().createFrame('shots', { x: d.x, y: d.y, w: 200, h: 100 }, d.text, d.flag ? [node(d)] : undefined),
+  groupSelectedNodes: (d) => { pickTwo(d); store().groupSelectedNodes('shots', d.text) },
+  renameGroup: (d) => store().renameGroup(group(d), d.text),
+  setGroupDescription: (d) => store().setGroupDescription(group(d), d.text),
+  setGroupColor: (d) => store().setGroupColor(group(d), at(['red', 'blue', ''], d.b)!),
+  arrangeGroup: (d) => store().arrangeGroup(group(d), at(['horizontal', 'vertical', 'grid'] as const, d.b)!),
+  setGroupCollapsed: (d) => store().setGroupCollapsed(group(d), d.flag),
+  ungroup: (d) => store().ungroup(group(d)),
+  ungroupGroups: (d) => store().ungroupGroups([group(d), at(store().groups, d.b)?.id ?? '']),
+  deleteGroup: (d) => store().deleteGroup(group(d), d.flag),
+  moveNodeToGroup: (d) => store().moveNodeToGroup(node(d), at(store().groups, d.b)?.id ?? ''),
+  removeNodeFromGroup: (d) => store().removeNodeFromGroup(store().nodes.find((candidate) => candidate.groupId)?.id ?? node(d)),
+  reorderGroup: (d) => store().reorderGroup('shots', group(d), at(store().groups, d.b)?.id ?? ''),
+
+  applyRunOutcome: (d) => store().applyRunOutcome(node(d), { kind: 'status', status: 'recoverable', error: d.text, runId: liveRun(node(d)) }),
+  setNodeStatus: (d) => store().setNodeStatus(node(d), at(['error', 'running', 'success', 'idle', 'queued'] as const, d.b)!, d.text),
+  dismissNodeError: (d) => { store().setNodeStatus(node(d), 'error', d.text); store().dismissNodeError(node(d)) },
+  // 付费任务拿到编号的那一报：重开后找回结果全靠它。
+  setNodeProgress: (d) => { const run = store().appendNodeRun(node(d), { status: 'running', startedAt: d.a }); store().setNodeProgress(node(d), { runId: run.id, taskId: `task-${d.b}` }) },
+  appendNodeRun: (d) => store().appendNodeRun(node(d), { status: 'queued', startedAt: d.b }),
+  trackNodeRun: (d) => { const run = store().appendNodeRun(node(d), { status: 'running', startedAt: d.b }); store().trackNodeRun(node(d), run.id, { status: 'error', error: d.text }) },
+  addNodeResult: (d) => {
+    const target = at(store().nodes, d.a)
+    if (target?.kind === 'text') {
+      const run = store().appendNodeRun(target.id, { status: 'running', writing: startWriting(target) })
+      store().addNodeResult(target.id, { type: 'text', id: run.id, text: d.text, createdAt: 2 }, undefined, run.id)
+    } else {
+      store().addNodeResult(node(d), media(`${d.flag ? 'movie' : 'still'}-${d.b}`, d.flag ? 'video' : 'image'), { width: 640, height: 360 })
     }
-    case 'prompt': {
-      const target = pickNode(op.pick)
-      if (target) store.updateNodePrompt(target.id, op.text)
-      return
-    }
-    case 'remove': {
-      const target = pickNode(op.pick)
-      if (target) store.deleteNode(target.id)
-      return
-    }
-    case 'patch': {
-      const target = pickNode(op.pick)
-      if (target) store.updateNode(target.id, { title: op.title })
-      return
-    }
-    case 'reassign': {
-      const target = pickNode(op.pick)
-      if (target) store.reassignNodeCategory(target.id, op.categoryId)
-      return
-    }
-    case 'duplicate': {
-      const target = pickNode(op.pick)
-      if (target) store.duplicateNodeForRegeneration(target.id)
-      return
-    }
-    case 'copyCat': {
-      const target = pickNode(op.pick)
-      if (target) store.copyNodeToCategory(target.id, op.categoryId)
-      return
-    }
-    case 'selectSome': {
-      const a = pickNode(op.pick)
-      const b = pickNode(op.pick2)
-      if (a) store.selectNode(a.id)
-      if (b && b.id !== a?.id) store.selectNode(b.id, true)
-      return
-    }
-    case 'moveSel':
-      store.moveSelectedNodes({ x: op.dx, y: op.dy })
-      return
-    case 'delSel':
-      store.deleteSelectedNodes()
-      return
-    case 'connect': {
-      const a = pickNode(op.pickA)
-      const b = pickNode(op.pickB)
-      if (a && b && a.id !== b.id) store.connectNodes(a.id, b.id, op.mode)
-      return
-    }
-    case 'connectPending': {
-      const a = pickNode(op.pickA)
-      const b = pickNode(op.pickB)
-      if (a && b && a.id !== b.id) {
-        store.startConnection(a.id)
-        store.connectToNode(b.id)
-      }
-      return
-    }
-    case 'edgeMode': {
-      const edge = edges.length ? edges[op.pickEdge % edges.length] : undefined
-      if (edge) store.updateEdgeMode(edge.id, op.mode)
-      return
-    }
-    case 'disconnect': {
-      const edge = edges.length ? edges[op.pickEdge % edges.length] : undefined
-      if (edge) store.disconnectEdge(edge.id)
-      return
-    }
-    case 'groupCreate':
-      store.createGroup('shots', op.name)
-      return
-    case 'groupSelected':
-      store.groupSelectedNodes('shots', op.name)
-      return
-    case 'rename': {
-      const group = pickGroup(op.pickGroup)
-      if (group) store.renameGroup(group.id, op.name)
-      return
-    }
-    case 'setColor': {
-      const group = pickGroup(op.pickGroup)
-      if (group) store.setGroupColor(group.id, op.color)
-      return
-    }
-    case 'ungroup': {
-      const group = pickGroup(op.pickGroup)
-      if (group) store.ungroup(group.id)
-      return
-    }
-    case 'deleteGroup': {
-      const group = pickGroup(op.pickGroup)
-      if (group) store.deleteGroup(group.id, op.withNodes)
-      return
-    }
-    case 'moveToGroup': {
-      const target = pickNode(op.pick)
-      const group = pickGroup(op.pickGroup)
-      if (target && group) store.moveNodeToGroup(target.id, group.id)
-      return
-    }
-    case 'removeFromGroup': {
-      const target = pickNode(op.pick)
-      if (target) store.removeNodeFromGroup(target.id)
-      return
-    }
-    case 'reorder': {
-      const a = pickGroup(op.pickGroup)
-      const b = pickGroup(op.pickGroup2)
-      if (a && b && a.id !== b.id) store.reorderGroup('shots', a.id, b.id)
-      return
-    }
-    case 'moveGroupNodes': {
-      const group = pickGroup(op.pickGroup)
-      if (group) store.moveGroupNodes(group.id, { x: op.dx, y: op.dy })
-      return
-    }
-    case 'status': {
-      const target = pickNode(op.pick)
-      if (target) store.setNodeStatus(target.id, op.status, op.status === 'error' ? 'boom' : undefined)
-      return
-    }
-    case 'appendRun': {
-      const target = pickNode(op.pick)
-      if (target) store.appendNodeRun(target.id, { status: 'queued', startedAt: 1000, updatedAt: 1000 })
-      return
-    }
-    case 'addResult': {
-      const target = pickNode(op.pick)
-      if (target) store.addNodeResult(target.id, { id: `r-${target.id}-${op.url.length}`, url: op.url, createdAt: 2000 } as never)
-      return
-    }
-    case 'cut':
-      store.cutSelectedNodes()
-      return
-    case 'paste':
-      store.pasteNodes()
-      return
-    case 'undo':
-      store.undo()
-      return
-    case 'redo':
-      store.redo()
-      return
-  }
+  },
+  holdRunOutcome: (d) => { const id = node(d); store().deleteNode(id); store().holdRunOutcome(id, { kind: 'result', result: media(`late-${d.b}`) }); store().undo() },
+
+  undo: (d) => { store().renameGroup(group(d), `${d.text}!`); store().undo() },
+  redo: (d) => { store().renameGroup(group(d), `${d.text}!`); store().undo(); store().redo() },
+  applyExternalGraph: (d) => {
+    const base = plain(store().readDocumentSnapshot())
+    store().applyExternalGraph({ base, next: { ...base, nodes: base.nodes.map((candidate) => candidate.id === node(d) ? { ...candidate, prompt: `${d.text}?` } : candidate) } })
+  },
+  restoreGraph: (d) => {
+    const removed = plain(store().nodes.filter((candidate) => candidate.id === node(d)))
+    const edges = plain(store().edges.filter((candidate) => candidate.source === node(d) || candidate.target === node(d)))
+    store().deleteNode(node(d))
+    store().restoreGraph(removed, edges)
+  },
+  restoreNodeFields: (d) => store().restoreNodeFields(node(d), { note: d.text }, d.text),
+}
+const ACTIONS = Object.keys(DRIVE) as CanvasWriteAction[]
+/** 只进撤销栈 / 只存模板：不改画布，日志里没有它们是对的。模板跟着项目文件存，断开时最多回到上一次存盘。 */
+const NOT_ON_CANVAS: readonly CanvasWriteAction[] = ['captureHistory', 'saveSelectedAsWorkflowTemplate']
+
+const image = (id: string, extra: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode => ({
+  id, kind: 'image', title: id, prompt: '', categoryId: 'shots', position: { x: 0, y: 0 }, status: 'success', result: media(id), history: [media(id), media(`${id}-old`)], ...extra,
+})
+/** 打开的那个项目：每个动作都有东西可动（组里两张图、首尾帧连好的视频、一段成片、一张在跑的图）。 */
+const OPENED: CanvasProjection = {
+  nodes: [
+    image('one', { groupId: 'pair' }),
+    image('two', { groupId: 'pair', position: { x: 400, y: 0 } }),
+    { id: 'shot', kind: 'video', title: 'shot', prompt: '', categoryId: 'shots', position: { x: 800, y: 0 }, meta: { modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'firstlast' } } },
+    { id: 'film', kind: 'video', title: 'film', prompt: '', categoryId: 'shots', position: { x: 1200, y: 0 }, status: 'success', result: media('film', 'video') },
+    { id: 'words', kind: 'text', title: 'words', prompt: '', categoryId: 'shots', position: { x: 0, y: 500 } },
+    image('alone', { position: { x: 400, y: 500 }, groupId: undefined }),
+  ],
+  edges: [
+    { id: createEdgeId('one', 'shot', 0), source: 'one', target: 'shot', mode: 'first_frame', order: 0 },
+    { id: createEdgeId('two', 'shot', 1), source: 'two', target: 'shot', mode: 'last_frame', order: 1 },
+  ],
+  groups: [
+    { id: 'pair', name: 'pair', categoryId: 'shots', nodeIds: ['one', 'two'], frameBounds: { x: -20, y: -40, w: 800, h: 300 }, createdAt: 1, updatedAt: 1 },
+    { id: 'empty', name: 'empty', categoryId: 'shots', nodeIds: [], frameBounds: { x: 0, y: 900, w: 200, h: 100 }, createdAt: 1, updatedAt: 1 },
+  ],
 }
 
-describe('S5-a replay ≡ snapshot(属性测试,CI 安全网)', () => {
-  let captured: CanvasShadowEvent[] = []
+const live = (): CanvasProjection => plain({ nodes: store().nodes, edges: store().edges, groups: store().groups })
+/** 百分比、心跳和记账时钟是瞬态：每 1.5 秒一跳，不存盘也不进日志。 */
+const withoutTicks = ({ nodes, ...rest }: CanvasProjection): CanvasProjection => plain({
+  ...rest,
+  nodes: nodes.map(({ progress: _progress, runs, ...kept }) => ({ ...kept, ...(runs ? { runs: runs.map(({ progress: _tick, updatedAt: _at, durationSeconds: _spent, ...run }) => ({ ...run, updatedAt: 0 })) } : {}) })),
+})
 
-  beforeEach(() => {
-    captured = []
-    setCanvasEventSinkForTests((events) => captured.push(...events))
-  })
+describe('存了盘的都写进了日志：断开重开 = 正常存盘再打开', () => {
+  let disk: ReturnType<typeof openEventDisk>
+  let events: CanvasShadowEvent[] = []
+
+  beforeEach(() => { setCanvasEventProjectIdProvider(() => 'project') })
   afterEach(() => {
     setCanvasEventSinkForTests(null)
+    setCanvasEventProjectIdProvider(() => null)
+    disk?.close()
   })
 
-  it('任意操作序列下,事件重放与 store 投影逐字节一致', () => {
-    fc.assert(
-      fc.property(fc.array(opArbitrary, { maxLength: 40 }), (ops) => {
-        captured = []
-        __resetGenerationCanvasHistoryForTests()
-        useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
-        for (const op of ops) applyOp(op)
-        const state = useGenerationCanvasStore.getState()
-        const projection = { nodes: state.nodes, edges: state.edges, groups: state.groups }
-        const payload = normalizePayload({ ...createDefaultWorkbenchProjectPayload(), generationCanvas: state.readDocumentSnapshot() })
-        assertWorkbenchProjectMediaUrlsPersistable({ id: 'replay', name: 'Replay', createdAt: 1, updatedAt: 1, version: 1, payload })
-        const replayed = replayCanvasEvents(captured)
-        expect(JSON.parse(JSON.stringify(replayed))).toEqual(JSON.parse(JSON.stringify(projection)))
-      }),
-      { numRuns: 60 },
+  /** 每走一步：文档存了盘就必须有日志；记下这一步之后的画布和日志末尾。 */
+  async function walk(steps: readonly { action: CanvasWriteAction; dice: Dice }[]) {
+    disk?.close()
+    disk = openEventDisk()
+    __resetGenerationCanvasHistoryForTests()
+    store().restoreSnapshot(plain(OPENED), 'project')
+    beginCanvasEventSession('project', 0, live())
+    setCanvasEventSinkForTests((batch) => events.push(...batch))
+    let lastSeq = 0
+    const saves = [{ document: plain(store().readDocumentSnapshot()), lastSeq }]
+    for (const { action, dice } of steps) {
+      events = []
+      const revision = store().persistRevision
+      const before = live()
+      DRIVE[action](dice)
+      await null // 派生写（方式偏好、首帧补位）最晚在微任务里落下
+      if (store().persistRevision !== revision && JSON.stringify(withoutTicks(before)) !== JSON.stringify(withoutTicks(live()))) {
+        expect(events.length, `${action} 存了盘，没写日志`).toBeGreaterThan(0)
+      }
+      lastSeq = disk.write(events).at(-1)?.seq ?? lastSeq
+      saves.push({ document: plain(store().readDocumentSnapshot()), lastSeq })
+    }
+    return saves
+  }
+  /**
+   * 打开时会补老形状缺的字段（组框的大小），所以接完尾巴再开一次才和「正常存盘再打开」可比。
+   * 尾巴可能在更新的内容上再放一遍，「删掉又放回」的卡会排到末尾；存盘那刻在跑、没人接手的那次，打开时先记成取消。
+   * 所以这里按编号比、没跑完的记成一样；先后和状态由「从头重放」那条严格比。
+   */
+  function reopened(document: unknown, tail: ReturnType<typeof disk.readBack>) {
+    store().restoreSnapshot(document, 'project')
+    store().applyEventTail(tail)
+    store().restoreSnapshot(plain(store().readDocumentSnapshot()), 'project')
+    const { nodes, edges, groups } = withoutTicks(live())
+    const byId = <T extends { id: string }>(items: readonly T[]) => [...items].sort((left, right) => left.id < right.id ? -1 : 1)
+    const settled = nodes.map(({ runs, ...kept }) => ({ ...kept, runs: runs?.map((run) => ({ ...run, status: ['queued', 'running', 'cancelled'].includes(run.status) ? 'unfinished' : run.status })) }))
+    return { nodes: byId(settled), edges: byId(edges), groups }
+  }
+
+  it.each(ACTIONS)('%s', async (action) => {
+    const saves = await walk([{ action, dice: DICE }])
+    const last = saves[saves.length - 1]
+    if (!NOT_ON_CANVAS.includes(action)) expect(withoutTicks(live()), '这一步得真的改了画布').not.toEqual(withoutTicks(plain(OPENED)))
+    const tail = disk.readBack(0)
+    const expected = reopened(last.document, [])
+    expect(reopened(saves[0].document, tail)).toEqual(expected)
+    expect(reopened(last.document, tail), '尾巴在更新的内容上再放一遍').toEqual(expected)
+  })
+
+  it('任意一串操作、任意一次存盘、存盘位置落后几笔', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.record({ action: fc.constantFrom(...ACTIONS), dice: diceArbitrary }), { minLength: 1, maxLength: 30 }), fc.nat(99), fc.nat(3),
+        async (steps, savedAt, behind) => {
+          const saves = await walk(steps)
+          const projection = withoutTicks(live())
+          const last = saves[saves.length - 1]
+          assertWorkbenchProjectMediaUrlsPersistable({ id: 'replay', name: 'Replay', createdAt: 1, updatedAt: 1, version: 1, payload: normalizePayload({ ...createDefaultWorkbenchProjectPayload(), generationCanvas: last.document }) })
+          if (last.lastSeq) expect(withoutTicks(replayCanvasEvents(disk.readBack(0)))).toEqual(projection)
+          const at = savedAt % saves.length
+          const tail = disk.readBack(saves[Math.max(0, at - behind)].lastSeq)
+          expect(reopened(saves[at].document, tail)).toEqual(reopened(last.document, []))
+        },
+      ),
+      { numRuns: 200 },
     )
   })
 
-  it('applyEventTail 幂等:同一条尾巴重放两遍结果不变(S5-b-1 崩溃恢复的安全前提)', () => {
-    __resetGenerationCanvasHistoryForTests()
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
-    captured = []
-    const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', title: 'n', prompt: 'p' })
-    useGenerationCanvasStore.getState().moveNode(node.id, { x: 7, y: 9 })
-    useGenerationCanvasStore.getState().createGroup('shots', 'g')
-    const tail = captured.map((event) => ({ type: event.type, payload: event.payload }))
-    // 模拟崩溃恢复:回到空快照,重放尾巴一遍 vs 两遍
-    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] })
-    useGenerationCanvasStore.getState().applyEventTail(tail)
-    const once = JSON.parse(JSON.stringify({ n: useGenerationCanvasStore.getState().nodes, g: useGenerationCanvasStore.getState().groups }))
-    useGenerationCanvasStore.getState().applyEventTail(tail)
-    const twice = JSON.parse(JSON.stringify({ n: useGenerationCanvasStore.getState().nodes, g: useGenerationCanvasStore.getState().groups }))
-    expect(twice).toEqual(once)
-    expect(once.n).toHaveLength(1)
-    expect(once.g).toHaveLength(1)
+  it('文字随运行结果一起定稿，重放到旧快照或重放两次都只写一份', async () => {
+    const a = OPENED.nodes.findIndex((candidate) => candidate.id === 'words')
+    const saves = await walk([{ action: 'addNodeResult', dice: { ...DICE, a } }])
+    const tail = disk.readBack(0)
+    const expected = reopened(saves[1].document, [])
+    expect(expected.nodes.find((candidate) => candidate.id === 'words')?.contentJson).toEqual(doc(DICE.text))
+    expect(reopened(saves[0].document, tail)).toEqual(expected)
+    expect(reopened(saves[1].document, tail)).toEqual(expected)
   })
+
+  it('打开项目、还没动过手，付费结果先到：重开还在', async () => {
+    const saves = await walk([{ action: 'addNodeResult', dice: DICE }, { action: 'renameGroup', dice: DICE }])
+    const names = reopened(saves[1].document, disk.readBack(0)).nodes.find((candidate) => candidate.id === 'one')?.history?.map((entry) => entry.id)
+    expect(names).toContain('movie-1')
+  })
+})
+
+describe('重放函数', () => {
+  let captured: CanvasShadowEvent[] = []
+  beforeEach(() => { captured = []; setCanvasEventSinkForTests((batch) => captured.push(...batch)) })
+  afterEach(() => { setCanvasEventSinkForTests(null) })
 
   it('旧 connected 尾巴沿用旧 edge id，后续改标签与断开仍能命中', () => {
     const connected = applyCanvasEvent(

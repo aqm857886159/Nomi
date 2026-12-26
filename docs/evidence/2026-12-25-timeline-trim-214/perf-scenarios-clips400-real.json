@@ -1,0 +1,74 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 16GB",
+  "commit": "d86eea69f4",
+  "head": "d86eea69f41e6778f941fbee3d3afeb4a286e723",
+  "dirty": false,
+  "sourceTree": "279cbb3dbcd02b70465c7cac2236286625c7eba5",
+  "date": "2026-12-26",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-trim-script-400-real",
+      "machine": "darwin arm64 Apple M5 x10 / 16GB",
+      "metrics": {
+        "scriptMs": {
+          "runs": 5,
+          "median": 269.5,
+          "p95": 270.3
+        },
+        "frameGapP95": {
+          "runs": 5,
+          "median": 28,
+          "p95": 28.1
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          28.1,
+          28.1,
+          27.7,
+          27.7,
+          28
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          264.3,
+          270.3,
+          255.9,
+          269.5,
+          270.3
+        ],
+        "response": [],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 450,
+      "baseline": {
+        "median": 262,
+        "p95": 273.1,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 16GB",
+        "date": "2026-12-25",
+        "commit": "be54c5ff4b"
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}

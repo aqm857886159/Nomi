@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 //   · 状态在渲染时读一次 isActive，而编辑器关掉了按事务重渲（useNomiRichTextEditor），按下态跟不上光标；
 //   · 画布格式条自己写 absolute 定位，不走节点浮条共享外壳，跟着画布缩放、贴顶时被顶栏盖住；
 //   · 选区浮条第三份清单，定位把工具栏那一排也算进了可用区，盖住工具栏的钮。
-// 合同：格式状态只在 richTextActions.tsx 里读（经 useEditorState 订阅事务），格式命令只在那里发；
+// 合同：格式状态只在 richTextActions.tsx 里读（经入口的 useEditorValue 订阅事务），格式命令只在那里发；
 // 两个格式工具栏经 useRichTextActions + RichTextActionButton 出钮；画布那一壳挂在 FloatingToolbarShell 里。
 const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 const OWNER = 'src/workbench/common/richTextActions.tsx'
@@ -39,9 +39,9 @@ describe('格式按钮只有一份定义', () => {
     expect(sources.filter(({ file, code }) => file !== OWNER && FORMAT_COMMAND.test(code)).map(({ file }) => file)).toEqual([])
   })
 
-  it('owner 订阅编辑器事务取按下 / 禁用态，并且读的是当前实例（不读快照里的 editor）', () => {
-    // 快照里的 editor 在实例被换掉后要等新实例第一次事务才更新，期间是已销毁的旧实例（独立验收 L-acc-sonnet-20261023 发现 2）。
-    expect(codeOf(OWNER)).toMatch(/useEditorState\(\{\s*editor,\s*selector:\s*\(\)\s*=>\s*readActionStates\(editor,/)
+  it('owner 订阅编辑器事务取按下 / 禁用态', () => {
+    // 读的是不是此刻这个实例，由 useEditorValue 一处定（eslint 不许别处用 useEditorState），真浏览器用例在 TextDocumentNode.browser.test.ts。
+    expect(codeOf(OWNER)).toMatch(/useEditorValue\(editor,/)
   })
 
   for (const shell of SHELLS) {

@@ -47,6 +47,7 @@ import { parseLaneComposerContext, createDesktopLaneInput } from './laneDesktopI
 import { formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
 import { replayLaneInput } from './laneOriginalInput.mjs'
 import { openLane } from './laneHost.mjs'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 
 const cleanups: Array<() => Promise<unknown> | unknown> = []
@@ -243,6 +244,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     const generationTryExecute = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, result: { operation: { operationId: 'op-1' } } }))
     const portsInput: LaneExtendedDesktopPortsInput = {
       binding: { projectId: 'proj-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 },
+      memory: createLaneEditMemory(),
       timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
       timelineWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       canvasWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
@@ -257,15 +259,14 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
       availableModels: readLaneAvailableModels,
     }
     const ports = createLaneExtendedDesktopPorts(portsInput)
-    const draftTool = ports.tools.find((tool) => tool.name === 'draft_shots')!
+    const draftTool = ports.tools.find((tool) => tool.name === 'add_shots')!
     const wireCall: RuntimeToolCall = {
       toolCallId: 'call-draft-1',
-      toolName: 'draft_shots',
+      toolName: 'add_shots',
       args: {
-        shots: [{
-          prompt: '雨夜街角',
-          model: `${usableVideo.modelId}@${usableVideo.vendor}`,
-        }],
+        media: 'video',
+        model: `${usableVideo.modelId}@${usableVideo.vendor}`,
+        shots: [{ prompt: '雨夜街角' }],
       },
     }
     const signal = new AbortController().signal

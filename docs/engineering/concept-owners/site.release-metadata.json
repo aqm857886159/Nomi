@@ -17,7 +17,7 @@
     },
     {
       "path": "scripts/site/released-version.mjs",
-      "symbol": "readCommittedReleasedVersion"
+      "symbol": "readSiteRelease"
     },
     {
       "path": "scripts/marketing/changelog-page.mjs",
@@ -39,9 +39,10 @@
   "parity_test": "scripts/site/released-version.node-test.mjs",
   "allowed_consumers": [
     "scripts/site/export-site-data.mts",
+    "scripts/marketing/contentShared.mjs",
     "scripts/marketing/changelog-page.mjs",
     ".github/workflows/site-data-sync.yml"
   ],
   "since": "2026-12-13",
-  "notes": "官网的「最新已发布版本」（决定哪些带 available-since 的技能上线）与「各正式版发布日期」（更新日志 /changelog 的 cl-date）只由显式刷新脚本 pnpm run site:refresh-releases 从正式版 git 标签（vX.Y.Z）写入 marketing/data/site-data.json 与 marketing/data/release-dates.json（无标签即报错退出）；pnpm run build:site 构建与 --check 路径只读这两份已提交文件，不读 git、不读环境变量、不留无标签回退。合同 docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json。"
+  "notes": "site:refresh-releases 从同一正式版标签读取 package.json 的 version 和 devDependencies.electron，一起写入 marketing/data/site-data.json。前者供技能筛选、快速上手和结构化数据使用，后者决定下载要求和安装步骤。各版日期写入 marketing/data/release-dates.json。构建和核对只读已提交数据。"
 }

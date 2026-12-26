@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { LAYOUT_READ_CAPABILITY } from '../../../electron/shared/agentCapabilities/layout'
 import { ASSISTANT_CONTENT_FLOOR, ASSISTANT_WIDTH_MAX, ASSISTANT_WIDTH_MIN, assistantPaneWidth, clampAssistantWidth } from '../assistantWidthBounds'
 import { SHELL_GUTTER, SHELL_RAIL_WIDTH } from '../../ui/app-shell/shellGeometry'
+import { useWorkbenchStore } from '../workbenchStore'
+import { displayEditingPanelLayout } from './editingPanelLayoutSlice'
 import {
   EDITING_PANEL_BOUNDS,
   EDITING_PANEL_DEFAULTS,
+  EDITING_PANEL_PRESETS,
   EDITING_PANEL_RAIL_WIDTH,
   editingPanelDragIntent,
   editingSidePanelDrawnOpen,
   resolveEditingStageFrame,
   resolveEditingTimelineHeight,
+  restoredTimelineHeight,
   type EditingPanelLayout,
   type EditingSidePanel,
   type EditingStageFrame,
 } from './panelLayout'
+import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
 
 /** 两条 1px 竖分隔线（SplitHandle w-px）。 */
 const SEPARATORS = 2
@@ -210,18 +216,47 @@ describe('editingPanelDragIntent — 只有用户亲手拖完才写回存档', (
   })
 })
 
-describe('resolveEditingTimelineHeight — 窗口变矮不改存下的时间轴高度', () => {
-  it('放得下就是用户的高度', () => {
-    expect(resolveEditingTimelineHeight(880, 260)).toBe(260)
+describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
+  const clips = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `c${index}` }))
+  /** 画面两段、配乐一段、图片一段、字幕一句：每种都有。 */
+  const everyRow = {
+    tracks: [{ id: 'imageTrack', type: 'media', clips: clips(1) }, { id: 'videoTrack', type: 'media', clips: clips(2) }, { id: 'audioTrack', type: 'audio', clips: clips(1) }],
+    textClips: [{ id: 't' }],
+  } as unknown as Parameters<typeof timelineHeightForRows>[0]
+  const onlyVideo = { tracks: [everyRow.tracks[1]], textClips: [] }
+
+  it('没人拖过就贴着内容：每一行都看得见，下面不空；一段都没有时是 300', () => {
+    // 顶边线 2、工具条 40、标尺 24 + 4、滚动条 6、底下的空 8；行距 2。这里独立重算，不 import 那几个常量。
+    const chrome = 2 + 40 + 24 + 4 + 6 + 8
+    const drawn = (timeline: typeof everyRow, preset = EDITING_PANEL_DEFAULTS) => resolveEditingTimelineHeight(848, preset.timelineHeight, timelineHeightForRows(timeline))
+    expect(drawn(onlyVideo)).toBe(chrome + 84)
+    expect(drawn(everyRow)).toBe(chrome + 24 + 44 + 84 + 44 + 3 * 2)
+    expect(drawn(everyRow, EDITING_PANEL_PRESETS.portrait)).toBe(drawn(everyRow))
+    expect(drawn({ tracks: [], textClips: [] })).toBe(300)
+    // 窗口矮到放不下就停在一半，剩下的在轨道区里滚。
+    expect(resolveEditingTimelineHeight(524, EDITING_PANEL_DEFAULTS.timelineHeight, timelineHeightForRows(everyRow))).toBe(262)
   })
 
-  it('窗口矮到放不下时只压这一刻的高度，给舞台行留住 260，最低 140', () => {
-    expect(resolveEditingTimelineHeight(480, 300)).toBe(480 - EDITING_PANEL_BOUNDS.stage.min)
-    expect(resolveEditingTimelineHeight(300, 300)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
+  it('拖过就照拖的高度，行再多也不顶回去', () => {
+    expect(resolveEditingTimelineHeight(880, 220, timelineHeightForRows(everyRow))).toBe(220)
   })
 
-  it('越界的存档值夹回上下限', () => {
-    expect(resolveEditingTimelineHeight(2000, 900)).toBe(EDITING_PANEL_BOUNDS.timeline.max)
-    expect(resolveEditingTimelineHeight(2000, 10)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
+  it('最多占一半；窗口更矮时给画面留住 260，最低 140', () => {
+    expect(resolveEditingTimelineHeight(848, 600, 0)).toBe(424)
+    expect(resolveEditingTimelineHeight(480, 300, 0)).toBe(480 - EDITING_PANEL_BOUNDS.stage.min)
+    expect(resolveEditingTimelineHeight(300, 300, 0)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
+    expect(resolveEditingTimelineHeight(2000, 10, 0)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
+  })
+
+  it('打开老项目：还是上一版默认高度的换成新默认，拖过的照旧', () => {
+    expect([260, 240, 210, 355].map(restoredTimelineHeight)).toEqual([300, 240, 210, 355])
+  })
+
+  it('大屏上拖到最高、拖到最矮以后，Agent 读布局都不报错', () => {
+    for (const dragged of [99_999, 1]) {
+      useWorkbenchStore.getState().syncEditingPanelSize({ timelineHeight: dragged })
+      const layout = displayEditingPanelLayout(useWorkbenchStore.getState())
+      expect(LAYOUT_READ_CAPABILITY.outputSchema.parse({ operation: 'read_layout', ok: true, layout }).layout.timelineHeight).toBe(layout.timelineHeight)
+    }
   })
 })

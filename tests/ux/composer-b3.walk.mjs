@@ -161,8 +161,12 @@ try {
     check('board:ComposerB3/bar.send', sendOk, JSON.stringify(send))
     check('board:ComposerB3/bar.send.circle', sendOk, JSON.stringify(send))
     check('board:ComposerB3/bar.send.text', !send?.text, 'D2「生成」字钮作废：生成钮上没有字')
-    check('board:ComposerB3/prompt.expand.hidden-when-short', (await count(page, '[data-prompt-expand-toggle]')) === 0, '提示词短的时候没有展开钮（点了没反应的控件不放）')
-    await page.locator(`${CARD} [data-prompt-box] .ProseMirror`).click()
+    const prompt = page.locator(`${CARD} [data-prompt-box] .ProseMirror`)
+    await expectAbsent(page.locator('[data-prompt-expand-toggle]'), {
+      provenBy: await proveProbe(prompt, '短提示词编辑器已渲染'), message: '短提示词不显示展开钮',
+    })
+    check('board:ComposerB3/prompt.expand.hidden-when-short', await prompt.isVisible())
+    await prompt.click()
     await page.keyboard.type(Array.from({ length: 40 }, (_, i) => `第 ${i + 1} 行镜头描述`).join('\n').replace(/\n/g, ' '.repeat(0) + '\n'))
     await page.waitForSelector('[data-prompt-expand-toggle]', { timeout: stationTimeout() })
     await page.locator('[data-prompt-expand-toggle]').click()
@@ -179,11 +183,14 @@ try {
       const el = document.querySelector('[data-agent-parameter-panel]')
       if (!el) return null
       const titles = [...el.querySelectorAll('div')].filter((d) => !d.children.length).map((d) => d.textContent?.trim()).filter(Boolean)
-      const modes = [...el.querySelectorAll('[data-agent-generation-mode] [role="radio"]')].map((b) => b.textContent?.trim())
-      return { modes, w: Math.round(el.getBoundingClientRect().width), titles, hint: [...el.querySelectorAll('[title]')].map((n) => n.getAttribute('title')) }
+      return { w: Math.round(el.getBoundingClientRect().width), titles, hint: [...el.querySelectorAll('[title]')].map((n) => n.getAttribute('title')) }
     })
     check('board:ComposerB3/params.popover', panel?.w === 320, JSON.stringify(panel))
-    check('modebar.panel.no-mode-section', (panel?.modes ?? []).length === 0 && !(panel?.titles ?? []).includes(zh('generationCommon.parameters.generationMode')), JSON.stringify(panel))
+    const params = page.locator('[data-agent-parameter-panel]')
+    await expectAbsent(params.locator('[data-agent-generation-mode] [role="radio"]'), {
+      provenBy: await proveProbe(params, '参数面板已打开'), message: '参数面板不重复提供生成方式选项',
+    })
+    check('modebar.panel.no-mode-section', panel && !panel.titles.includes(zh('generationCommon.parameters.generationMode')), JSON.stringify(panel))
     check('board:ComposerB3/params.group.aspect', (panel?.titles ?? []).includes('比例'))
     check('board:ComposerB3/params.group.resolution', (panel?.titles ?? []).includes('清晰度'))
     check('board:ComposerB3/params.group.duration', (panel?.titles ?? []).includes('时长'))
@@ -242,8 +249,12 @@ try {
   {
     await open(B3, 'b3f-video-switch-first-last')
     // 存着首尾帧、放了 3 张：首尾帧放不下，方式格写的就是这次真发的（不是存着的那个），3 张都在用，没有「未用到」/「不会发」。
-    const state = { mode: await activeMode(page), tiles: await refTiles(page), notSent: await count(page, '[data-reference-unused]'), slots: await count(page, '[data-asset-slot]') }
-    check('modebar.stored-firstlast-three-refs-sends-all', state.notSent === 0 && state.tiles === 3 && state.slots === 0 && Boolean(state.mode) && !/首尾帧/.test(state.mode ?? ''), JSON.stringify(state))
+    const state = { mode: await activeMode(page), tiles: await refTiles(page) }
+    await expectAbsent(page.locator('[data-reference-unused], [data-asset-slot]'), {
+      provenBy: await proveProbe(page.locator('[data-reference-row] [data-asset-tile]'), '已存首尾帧的节点渲染了参考图'),
+      message: '三张参考图都发送，不保留首尾帧槽或未用标记',
+    })
+    check('modebar.stored-firstlast-three-refs-sends-all', state.tiles === 3 && Boolean(state.mode) && !/首尾帧/.test(state.mode ?? ''), JSON.stringify(state))
     check('modebar.firstlast-row-disabled-when-three', await modeRowDisabled(page, '首尾帧'), '放了 3 张时首尾帧那一行置灰')
     await shot(page, B3, 'b3f-video-switch-first-last', 'B3f-zh-light')
   }
@@ -285,8 +296,8 @@ try {
   // ── B3j 模型菜单 / 换模型之后 ───────────────────────────────────
   {
     await open(B3, 'b3j-model-menu')
-    // 只量可见下拉里的行（keepMounted 的方式菜单未打开时高度为 0），且行型按 K6 对账：品牌图 + 名字 + 一句能力说明，单行 46px 左右；尾行「隐藏模型」钉在滚动区外（dropdown 内、listbox 外）。
-    const menuCheck = await page.evaluate(() => {
+    // 只量可见下拉里的行（keepMounted 的方式菜单未打开时高度为 0），且行型按 K6 对账：品牌图 + 名字 + 一句能力说明，单行 46px 左右；尾行「管理显示与排序」钉在滚动区外（dropdown 内、listbox 外）。
+    const menuCheck = await page.evaluate((manage) => {
       const dropdown = [...document.querySelectorAll('[data-nomi-select-dropdown]')].find((el) => el.getBoundingClientRect().height > 0)
       if (!dropdown) return null
       const rows = [...dropdown.querySelectorAll('[role="option"]')].map((el) => ({
@@ -296,10 +307,10 @@ try {
       }))
       const listboxText = dropdown.querySelector('[role="listbox"]')?.textContent ?? ''
       const footerButton = [...dropdown.querySelectorAll(':scope > button')].map((b) => b.textContent?.trim() ?? '').join(' ')
-      return { rows, footerInDropdown: footerButton, footerInListbox: /隐藏模型/.test(listboxText) }
-    })
+      return { rows, footerInDropdown: footerButton.startsWith(manage), footerInListbox: listboxText.includes(manage) }
+    }, zh('generationCommon.parameters.manageModels'))
     check('board:ComposerB3/modelmenu.row', Boolean(menuCheck) && menuCheck.rows.length >= 3 && menuCheck.rows.every((r) => r.h >= 40 && r.h <= 56 && r.label.length > 0 && r.label.length < 24), JSON.stringify(menuCheck?.rows))
-    check('board:ComposerB3/modelmenu.footer-hide', Boolean(menuCheck) && /隐藏模型/.test(menuCheck.footerInDropdown) && !menuCheck.footerInListbox, JSON.stringify(menuCheck))
+    check('board:ComposerB3/modelmenu.footer-hide', Boolean(menuCheck) && menuCheck.footerInDropdown && !menuCheck.footerInListbox, JSON.stringify(menuCheck))
     check('board:ComposerB3/swap.before', (await count(page, '[data-asset-slot-label]')) === 2)
     await shot(page, B3, 'b3j-model-menu', 'B3j-menu-zh-light')
   }
@@ -317,7 +328,11 @@ try {
     check('board:ComposerB3/swap.roundtrip.before', (await refTiles(page)) === 3)
     // 2026-11-12 起：放了 3 张时首尾帧放不下，那一行置灰点不了（点了会不生效的东西不让点）；方式不动，3 张一张不少。
     const disabled = await modeRowDisabled(page, '首尾帧')
-    check('board:ComposerB3/swap.roundtrip.click', disabled && (await refTiles(page)) === 3 && (await count(page, '[data-reference-unused]')) === 0, JSON.stringify({ disabled }))
+    await expectAbsent(page.locator('[data-reference-unused]'), {
+      provenBy: await proveProbe(page.locator('[data-reference-row] [data-asset-tile]'), '查看置灰首尾帧选项后参考图仍在'),
+      message: '置灰的首尾帧选项不应让参考图停用',
+    })
+    check('board:ComposerB3/swap.roundtrip.click', disabled && (await refTiles(page)) === 3, JSON.stringify({ disabled }))
     await shot(page, B3, 'b3s-video-three-uploads', 'B3s-roundtrip-zh-light')
   }
   // ── 往返（参考图结构重写的验收线，2026-10-22）：节点上只存一份有序参考列表，换方式 / 换模型都不改它。
@@ -328,13 +343,21 @@ try {
     const t = (key) => uiText(lang === 'zh' ? 'zh-CN' : 'en', key)
     const tag = `${lang}-${scheme}`
     const unusedTiles = (page) => count(page, '[data-reference-row] [data-reference-unused]')
+    const checkThreeInUse = async (page) => {
+      await expectAbsent(page.locator('[data-reference-row] [data-reference-unused]'), {
+        provenBy: await proveProbe(page.locator('[data-reference-row] [data-asset-tile]').nth(2), `第三张参考图已渲染（${tag}）`),
+        message: '三张参考图都在用',
+      })
+    }
     {
       await open(B3, 'b3s-video-three-uploads', `${langParam}&scheme=${scheme}`)
       const firstLastDisabled = await modeRowDisabled(page, t('generationCommon.modeMenu.name.firstLast'))
-      const mid = { disabled: firstLastDisabled, mode: await activeMode(page), unused: await unusedTiles(page) }
+      const mid = { disabled: firstLastDisabled, mode: await activeMode(page) }
+      await checkThreeInUse(page)
       await shot(page, B3, 'b3s-video-three-uploads', `R1-3refs-firstlast-disabled-${tag}`)
-      const back = { tiles: await refTiles(page), unused: await unusedTiles(page) }
-      check(`refslots.roundtrip.three-refs.${tag}`, mid.disabled && mid.mode !== t('generationCommon.modeMenu.name.firstLast') && mid.unused === 0 && back.tiles === 3 && back.unused === 0, JSON.stringify({ mid, back }))
+      await checkThreeInUse(page)
+      const back = { tiles: await refTiles(page) }
+      check(`refslots.roundtrip.three-refs.${tag}`, mid.disabled && mid.mode !== t('generationCommon.modeMenu.name.firstLast') && back.tiles === 3, JSON.stringify({ mid, back }))
     }
     {
       await open(B3, 'b3r-video-30-refs', `${langParam}&scheme=${scheme}`)
@@ -342,14 +365,17 @@ try {
       await swapModel(page, 'Veo 3.1')
       await page.waitForSelector('[data-reference-row] [data-reference-unused]', { timeout: stationTimeout() })
       const there = { tiles: await refTiles(page), unused: await unusedTiles(page) }
-      try { unusedProbeProof.set(tag, await proveProbe(page.locator('[data-reference-row] [data-reference-unused]'), `30 张换到最多收 3 张的 Veo 3.1：多出的淡显「不会发」（${tag}）`)) } catch { /* 基线不成立：下面的连线格会据此报红 */ }
+      const veoProof = await proveProbe(page.locator('[data-reference-row] [data-reference-unused]'), `30 张换到最多收 3 张的 Veo 3.1：多出的淡显「不会发」（${tag}）`)
+      unusedProbeProof.set(tag, veoProof)
       await shot(page, B3, 'b3r-video-30-refs', `R2-30refs-veo-${tag}`)
       await swapModel(page, 'Seedance 2.5')
-      await page.waitForFunction(() => !document.querySelector('[data-reference-row] [data-reference-unused]'), null, { timeout: stationTimeout() })
-      const back = { tiles: await refTiles(page), unused: await unusedTiles(page) }
+      await expectAbsent(page.locator('[data-reference-row] [data-reference-unused]'), {
+        provenBy: veoProof, message: '切回 Seedance 2.5 后三十张参考图全部恢复在用',
+      })
+      const back = { tiles: await refTiles(page) }
       await shot(page, B3, 'b3r-video-30-refs', `R2-30refs-back-${tag}`)
       // 停在 Veo 3.1：在用 + 未用到 = 30（一张不删）；切回 Seedance 2.5：30 张都在用。
-      check(`refslots.roundtrip.thirty-refs.${tag}`, before === 30 && there.tiles === 30 && there.unused > 0 && back.tiles === 30 && back.unused === 0, JSON.stringify({ before, there, back }))
+      check(`refslots.roundtrip.thirty-refs.${tag}`, before === 30 && there.tiles === 30 && there.unused > 0 && back.tiles === 30, JSON.stringify({ before, there, back }))
     }
   }
 
@@ -378,21 +404,26 @@ try {
       tiles: await refTiles(page),
       inUse: await count(page, '[data-reference-row] [data-asset-tile]:not([data-reference-unused] [data-asset-tile])'),
       parked: await count(page, '[data-reference-row] [data-reference-parked]'),
-      label: await count(page, '[data-reference-parked] > span'),
     }
+    await expectAbsent(page.locator('[data-reference-parked] > span'), {
+      provenBy: await proveProbe(page.locator('[data-reference-row] [data-reference-parked]'), '旧工程停用参考格已渲染'),
+      message: '停用参考格下不显示文字',
+    })
     const parkedTile = page.locator('[data-reference-parked] [data-asset-tile]').first()
     await parkedTile.hover()
     await page.waitForSelector('[data-asset-tile-tip]', { timeout: stationTimeout() })
     const tip = await text(page, '[data-asset-tile-tip]')
     await shot(page, B3, 'b3u-video-legacy-parked', `B3u-legacy-parked-hover-${tag}`)
     const tipOk = new RegExp(uiTextPattern(uiText(locale, 'assetLibrary.refRow.useParked'))).test(tip ?? '')
-    check(`modebar.legacy-parked · 旧工程残留先放一边：只淡显、格下不写字，悬停写「没在用，点一下用上」（${tag}）`, before.parked === 1 && before.label === 0 && tipOk, JSON.stringify({ before, tip }))
+    check(`modebar.legacy-parked · 旧工程残留先放一边：只淡显、格下不写字，悬停写「没在用，点一下用上」（${tag}）`, before.parked === 1 && tipOk, JSON.stringify({ before, tip }))
+    const unused = page.locator('[data-reference-row] [data-reference-unused]')
+    const parkedProof = await proveProbe(unused, '点击前停用参考标记存在')
     await parkedTile.click()
-    await page.waitForFunction(() => !document.querySelector('[data-reference-row] [data-reference-unused]'), null, { timeout: stationTimeout() })
+    await expectAbsent(unused, { provenBy: parkedProof, message: '点击后参考图恢复在用' })
     await page.mouse.move(1, 1)
-    const after = { tiles: await refTiles(page), unused: await count(page, '[data-reference-row] [data-reference-unused]') }
+    const after = { tiles: await refTiles(page) }
     await shot(page, B3, 'b3u-video-legacy-parked', `B3u-legacy-restored-${tag}`)
-    check(`modebar.legacy-parked · 点一下用上：放回在用，一张不少（${tag}）`, after.tiles === before.tiles && after.unused === 0, JSON.stringify({ before, after }))
+    check(`modebar.legacy-parked · 点一下用上：放回在用，一张不少（${tag}）`, after.tiles === before.tiles, JSON.stringify({ before, after }))
   }
 
   for (const [name, state] of [['Wan 2.7', 'b3j-model-menu'], ['Veo 3.1', 'b3j-model-menu'], ['Wan 2.7', 'b3j-swap-edges'], ['Veo 3.1', 'b3j-swap-edges']]) {
@@ -446,7 +477,11 @@ try {
   {
     // 没声明数量的模型：不出现
     await open(B3, 'b3a-video-empty')
-    check('board:ComposerB3/bar.quantity.absent', (await count(page, '[data-bar-segment="quantity"]')) === 0)
+    const generate = page.locator('[data-node-composer-footer] [data-bar-segment="generate"]')
+    await expectAbsent(page.locator('[data-bar-segment="quantity"]'), {
+      provenBy: await proveProbe(generate, '视频模型底栏生成按钮已渲染'), message: '未声明数量的模型不显示数量段',
+    })
+    check('board:ComposerB3/bar.quantity.absent', await generate.isVisible())
   }
 
   // ── E1d 节点错误报告 ────────────────────────────────────────────

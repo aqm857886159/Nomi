@@ -31,6 +31,8 @@ export type ModelParameterControl = {
     when: { key: string; value: string | number | boolean } | { slotEmpty: ArchetypeReferenceSlotKind };
     values: (string | number | boolean)[];
   }[];
+  /** A numeric selection and the number of inputs in this slot must fit in one provider budget. */
+  sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;
@@ -152,6 +154,8 @@ export interface ModelArchetypeVariant {
   label: string;
   modelKey: string;
   identifierPatterns?: string[];
+  /** Modes permitted for this variant; omitted means all archetype modes. */
+  allowedModeIds?: readonly string[];
   paramOverrides?: Record<string, (params: ModelParameterControl[]) => ModelParameterControl[]>;
 }
 

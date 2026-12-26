@@ -1,6 +1,5 @@
 import type { ModelOption } from './models'
 import { pickImplicitVendorMatch } from './modelIdentity'
-import i18n from '../i18n'
 
 function normalizeModelId(value: string): string {
   if (!value) return ''
@@ -15,26 +14,6 @@ function trimModelIdentifier(value: string | null | undefined): string {
 
 function trimVendorIdentifier(value: string | null | undefined): string {
   return typeof value === 'string' ? value.trim() : ''
-}
-
-export function inferImageModelVendor(value: string | null | undefined): string | null {
-  const normalized = trimModelIdentifier(value).toLowerCase()
-  if (!normalized) return null
-  if (
-    normalized.includes('gpt') ||
-    normalized.includes('openai') ||
-    normalized.includes('dall') ||
-    normalized.includes('o3-')
-  ) {
-    return 'openai'
-  }
-  if (normalized.includes('qwen')) {
-    return 'qwen'
-  }
-  if (normalized.includes('gemini') || normalized.includes('banana') || normalized.includes('imagen')) {
-    return 'gemini'
-  }
-  return null
 }
 
 const frozenOptionIndex = new WeakMap<readonly ModelOption[], Map<string, ModelOption[]>>()
@@ -89,68 +68,9 @@ export function findModelOptionByIdentifier(
   const matches = findOptionMatchesByIdentifier(options, identifier, normalizedIdentifier)
   if (matches.length === 0) return null
   const requestedVendor = trimVendorIdentifier(vendor)
-  if (requestedVendor) {
-    const vendorMatch = matches.find((option) => trimVendorIdentifier(option.vendor) === requestedVendor)
-    if (vendorMatch) return vendorMatch
-  }
-  // 没记供应商（旧数据）/ 记的那家不在了：不再是「数组首条 = 最新接入那家」，
+  // 记了供应商只认那一家：发送侧对钉住的供应商只会停下、不换家，显示也不能换家。
+  if (requestedVendor) return matches.find((option) => trimVendorIdentifier(option.vendor) === requestedVendor) ?? null
+  // 没记供应商（旧数据）：不再是「数组首条 = 最新接入那家」，
   // 而是与执行侧同一把尺（pickImplicitVendorMatch：用户顺序 > 官方 > 内置中转 > 自接 > 目录序）。
   return pickImplicitVendorMatch(matches, (option) => option.vendor, orderedVendorKeys) ?? null
-}
-
-export type ResolvedExecutableImageModel = {
-  value: string
-  vendor: string | null
-  didFallback: false
-  shouldWriteBack: boolean
-  reason: 'canonicalized' | null
-  source: 'requested'
-}
-
-function resolveModelOptionVendor(
-  option: ModelOption | null,
-  explicitVendor: string | null,
-  resolvedValue: string,
-): string | null {
-  const optionVendor = trimVendorIdentifier(option?.vendor)
-  if (optionVendor) return optionVendor
-  if (explicitVendor) return explicitVendor
-  return inferImageModelVendor(resolvedValue)
-}
-
-export function resolveExecutableImageModelFromOptions(
-  options: readonly ModelOption[],
-  params: {
-    kind: 'image' | 'imageEdit'
-    value: string | null | undefined
-    vendor?: string | null | undefined
-  },
-): ResolvedExecutableImageModel {
-  const requestedValue = trimModelIdentifier(params.value)
-  const requestedVendor = trimVendorIdentifier(params.vendor)
-  const requestedOption = findModelOptionByIdentifier(options, requestedValue, requestedVendor)
-
-  if (requestedOption) {
-    const resolvedValue = trimModelIdentifier(requestedOption.value)
-    const resolvedVendor = resolveModelOptionVendor(requestedOption, requestedVendor || null, resolvedValue)
-    const reason = requestedValue && requestedValue !== resolvedValue ? 'canonicalized' : null
-    return {
-      value: resolvedValue,
-      vendor: resolvedVendor,
-      didFallback: false,
-      shouldWriteBack: reason !== null || requestedVendor !== trimVendorIdentifier(resolvedVendor),
-      reason,
-      source: 'requested',
-    }
-  }
-
-  if (options.length === 0) {
-    throw new Error(i18n.t('runtime.modelCatalog.noImageModel'))
-  }
-
-  if (!requestedValue) {
-    throw new Error(i18n.t('runtime.modelCatalog.imageModelUnselected'))
-  }
-
-  throw new Error(i18n.t('runtime.modelCatalog.imageModelUnavailable', { model: requestedValue }))
 }

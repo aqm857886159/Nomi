@@ -1,4 +1,6 @@
 # docs/plan 索引地图
+- [画布日志原样写，读回来先把关，坏掉的项目能补的补回来](2026-12-24-canvas-log-as-is.md) — 强退或重载后重开，图和字都和停手时一样；分两刀。🚧
+- [全图：创作者改了一下，到关掉再打开还是那样](2026-12-24-draft-to-saved-map.md) — 每一站谁写、改没改内容、断了会怎样。🚧
 - [MCP 与内置助手的工具失败恢复](2026-12-16-mcp-self-healing-errors.md) — 字段纠错、项目会话恢复与真实模型对照。🚧
 - [0.25 切版条件：可观测闭环 O-loop（埋点 · 失败反馈 · 标准化错误 · 用户反馈 → R2）](2026-12-05-o-loop-observability-standard.md) — 目标、S1–S10 标准（含默认开启、Agent 轨迹与告知）、M1–M11 指标与量具、T1–T8 测试、七关流程和发版后分诊节奏。🚧
 - [「更新版本」弹窗与 UpdatedCard 改版（U1）](2026-11-29-update-dialog-u1.md) — 540px 版头聚焦 + 分组卡片流 + 单行紧凑信任条 + 全五态与 UpdatedCard 胶囊回执，同步清零本簇设计系统与 zIndex 绕开基线。🚧
@@ -1050,3 +1052,8 @@
 - [2026-12-18-agent-task-card-removal](2026-12-18-agent-task-card-removal.md)
 - [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)
 - [2026-12-23-export-one-render-path](2026-12-23-export-one-render-path.md)
+- [2026-12-23-timeline-look-clips](2026-12-23-timeline-look-clips.md)
+- [2026-12-23-timeline-look-states](2026-12-23-timeline-look-states.md)
+- [2026-12-24-agent-timeline-tools-flat](2026-12-24-agent-timeline-tools-flat.md)
+- [2026-12-24-canvas-text-blocks](2026-12-24-canvas-text-blocks.md)
+- [2026-12-24-canvas-text-writing](2026-12-24-canvas-text-writing.md)

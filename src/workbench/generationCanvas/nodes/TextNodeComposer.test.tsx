@@ -32,6 +32,7 @@ vi.mock('./NodeInputReferenceEntry', () => ({
 vi.mock('./textProcessRun', () => ({
   presetBlockHint: () => '',
   runTextPreset: vi.fn(),
+  writeFromPress: vi.fn(),
   useTextPresetBlocks: () => ({}),
 }))
 
@@ -42,16 +43,14 @@ vi.mock('./composerAnchor', () => ({
   },
 }))
 
-vi.mock('./composerRun', () => ({
-  startGenerationFromComposer: vi.fn(),
-}))
-
 import {
   applyPushedCatalogSnapshot,
   notifyModelOptionsRefresh,
   resetCatalogStoreForTests,
 } from '../../../config/modelCatalogCache'
 import TextNodeComposer from './TextNodeComposer'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { hasSelectableCanvasScope } from '../runner/generationScopeFacts'
 
 const textRow = (modelKey: string) => ({
   modelKey,
@@ -112,12 +111,13 @@ describe('TextNodeComposer catalog status actions', () => {
     vi.unstubAllGlobals()
   })
 
-  async function renderTextComposer() {
+  async function renderTextComposer(node: GenerationCanvasNode = textNode) {
     await act(async () => {
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
       root.render(
         <MantineProvider env="test">
           <TextNodeComposer
-            node={textNode}
+            node={node}
             visualSize={{ width: 360, height: 220 }}
             readOnly={false}
             onFeedback={vi.fn()}
@@ -247,5 +247,21 @@ describe('TextNodeComposer catalog status actions', () => {
     const send = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
     expect(send).not.toBeNull()
     expect(send?.disabled).toBe(false)
+  })
+
+  it.each([
+    ['nothing asked', { prompt: ' ' }, false, false],
+    ['a written request', { prompt: 'make it longer' }, true, true],
+    ['continue chosen', { prompt: '', meta: { textGenMode: 'append' } }, true, true],
+    // 扩写写完，那颗按钮已经不亮了：发送也不亮，免得再按一下不知道会做什么。要再来一次就再点扩写。
+    ['the expand preset used before', { prompt: '', meta: { textGenPreset: 'expand' } }, false, true],
+    ['a preset this version does not know', { prompt: '', meta: { textGenPreset: 'from-a-later-version' } }, false, false],
+  ] as const)('what lights the send button, and what 「generate the group」 takes along: %s', async (_label, more, sends, asked) => {
+    mocks.listModels.mockResolvedValue([textRow('gpt-4.1')])
+    mocks.getHealth.mockResolvedValue(runnableTextHealth())
+    const node = { ...textNode, ...more } as GenerationCanvasNode
+    await renderTextComposer(node)
+    expect(container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')?.disabled).toBe(!sends)
+    expect(hasSelectableCanvasScope('group', [node.id], [node], { runs: {} })).toBe(asked)
   })
 })

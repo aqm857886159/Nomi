@@ -31,6 +31,7 @@ import type { McpTransport } from './mcpProtocol'
 import { dispatchProductionMethod } from './dispatcherProduction'
 import { createProductionRunE2eRenderer } from '../productionRun/productionRunE2eFixture'
 import { createProductionRunRepository } from '../productionRun/productionRunRepository'
+import { eventProjection, safeRunProjection } from '../productionRun/productionRunProjections'
 import { createProductionRunService } from '../productionRun/productionRunService'
 import { approveLatestScript, waitForProduction } from '../productionRun/productionRunTestHelpers'
 
@@ -57,7 +58,7 @@ const spec = (execute: LaneToolDescriptor['execute']): LaneToolDescriptor => ({
 })
 function boundary() {
   return createLaneToolInputBoundary({
-    failures: createLaneRepeatedFailureTracker(), turn: { isOver: () => false, end: () => {} }, specs: [],
+    turn: { batch: createLaneRepeatedFailureTracker().forMessage(['read_script', 'write_script']), isOver: () => false, end: () => {} }, specs: [],
   })
 }
 
@@ -257,11 +258,11 @@ it('keeps successful Agent output', async () => {
 const runIds = { projectId: 'project-1', runId: 'run-1' }
 const directionGate = { gateId: 'gate-direction-v1', status: 'waiting', scope: 'stage' }
 
-function readProduction(invoke: McpTransport['invoke'], target = 'run') {
+function readProduction(invoke: McpTransport['invoke'], target = 'run', locale: 'zh-CN' | 'en' = 'en') {
   return new Promise<unknown>(resolve => {
     const protocol = createMcpProtocol({
       send(frame) { resolve(frame); protocol.dispose() },
-      getLocale: () => 'en', isAppOpen: () => true,
+      getLocale: () => locale, isAppOpen: () => true,
       invoke,
     })
     protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
@@ -327,6 +328,45 @@ it('production-mcp keeps all three selectable directions through the service, Ru
   })
 })
 
+it.each([
+  ['zh-CN', '开场镜头，联系手机 13812345678，邮箱 creator@example.com，参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。'],
+  ['en', 'Opening shot, phone 13812345678, email creator@example.com, reference https://example.com/ref.png?key=abc123def456, mood token: night, slow push.'],
+] as const)('preserves Run author summaries and selectable choices while scrubbing system events (%s)', async (locale, manuscript) => {
+  const root = fs.mkdtempSync(join(os.tmpdir(), 'nomi-run-author-'))
+  try {
+    const repository = createProductionRunRepository({ projectDirResolver: () => root })
+    const run = repository.create({ ...runIds, playbook: { name: 'brand.promo', version: '1.0.0' }, origin: { host: 'codex' }, brief: { goal: 'Promo', durationSeconds: 60 } })
+    const gate = { ...run.gates[0], gateId: 'gate-direction-author', title: manuscript, summary: manuscript, directionCandidates: [
+      { key: 'night', title: manuscript, oneLiner: manuscript }, { key: 'day', title: 'Day', oneLiner: 'Day shot' },
+    ] }
+    const added = repository.execute(run.projectId, run.runId, { commandId: 'author-gate', expectedRevision: run.revision,
+      type: 'gate.add', payload: { gate }, issuedAt: run.createdAt }).run
+    const read = await readProduction(async () => safeRunProjection(added), 'run', locale)
+    expect(read).toMatchObject({ result: { structuredContent: { nomiRunData: {
+      gates: expect.arrayContaining([expect.objectContaining({ title: manuscript, summary: manuscript, directionCandidates: gate.directionCandidates })]),
+    } } } })
+    const returned = (read as { result: { structuredContent: { nomiRunData: { gates: typeof gate[] } } } }).result.structuredContent.nomiRunData.gates.find(item => item.gateId === gate.gateId)!
+    const edited = returned.summary.replace(/开场镜头|Opening shot/, 'Final shot')
+    const written = repository.execute(run.projectId, run.runId, { commandId: 'edited-gate', expectedRevision: added.revision,
+      type: 'gate.add', payload: { gate: { ...gate, title: returned.title, directionCandidates: returned.directionCandidates, gateId: 'gate-direction-edited', summary: edited } }, issuedAt: run.createdAt }).run
+    expect(safeRunProjection(written).gates.at(-1)?.summary).toBe(edited)
+    const longTitle = '夜'.repeat(501)
+    expect(safeRunProjection({ ...written, gates: [{ ...gate, title: longTitle }] }).gates[0].title).toBe('夜'.repeat(499) + '…')
+
+    const secretKey = ['sk', 'fixture', '1234567890abcdef'].join('-')
+    const signed = 'https://supplier.example/render?signature=fixture-secret'
+    const privatePath = '/home/fixture/private.mp4'
+    const event = eventProjection({ schemaVersion: 1, eventId: 'event-1', cursor: 1, runId: run.runId, runRevision: 1,
+      commandId: 'command-1', type: 'job.failed', message: `${manuscript} ${secretKey} ${signed} ${privatePath}`, emittedAt: run.createdAt })
+    const events = await readProduction(async () => ({ ...runIds, events: [event], nextCursor: 1 }), 'run_events', locale)
+    expect(events).toMatchObject({ result: { structuredContent: { nomiRunData: { events: [expect.objectContaining({ eventId: 'event-1' })] } } } })
+    for (const privateValue of [secretKey, signed, privatePath, '13812345678', 'creator@example.com']) {
+      expect(JSON.stringify(events)).not.toContain(privateValue)
+    }
+    expect(JSON.stringify(events)).toContain(locale === 'en' ? 'slow push' : '，慢推。')
+  } finally { fs.rmSync(root, { recursive: true, force: true }) }
+})
+
 it('production-mcp keeps public nested facts but strips credentials from every other container', async () => {
   const secrets = { key: 'secret-val', apiKey: 'sk-1234567890abcdef', secret: 'hidden', token: 'private', lease: 'handle' }
   const job = { jobId: 'j', stageId: 'generate', status: 'needs_attention', errorCode: 'legacy_generation_writer_retired' }
@@ -362,8 +402,30 @@ it('production-mcp keeps operation parameters without treating lookalike gate da
   const operation = { operationId: 'o', state: 'draft', candidate: { parameters: { ...parameters, key: 'secret-val' } } }
   const gates = [{ ...directionGate, directionCandidates: [{ key: 'secret-val', title: 'A', oneLiner: 'A shot' }] }]
   const reply = buildToolOutcome('nomi_read', { target: 'operation' }, { operation, gates })
-  expect(reply.outcome).toHaveProperty('operation.candidate.parameters', parameters)
-  expect(JSON.stringify(reply)).not.toContain('secret-val')
+  expect(reply.outcome).toHaveProperty('operation.candidate.parameters', { ...parameters, key: 'secret-val' })
+  expect(reply.outcome).not.toHaveProperty('gates.0.directionCandidates.0.key')
+})
+
+it('keeps authored shapes intact while omitting supplier URL and local path fields in receipts', () => {
+  const prose = '参考图 https://example.com/ref.png?key=abc123def456，气氛关键词 token: 夜景，慢推。'
+  const candidate = { prompt: prose, key: 'author-key', token: 'night', parameters: { token: 'night', key: { key: prose } } }
+  const contractHash = 'abcdef0123456789'.repeat(4)
+  const signed = 'https://supplier.example/render?signature=fixture-secret'
+  const privatePath = '/home/fixture/private.mp4'
+  const key = ['sk', 'fixture', '0123456789abcdef'].join('-')
+  const error = `Failed ${key} ${privatePath} ${signed}，请重试。`
+  const reply = buildToolOutcome('nomi_read', { target: 'operation' }, {
+    operation: { candidate, plan: { key: prose, token: 'night' }, draft: { title: prose, token: 'night' }, contract: { contractHash, prompt: prose, parameters: candidate.parameters }, shots: [{ title: prose, candidate }] },
+    shots: { shots: [{ sceneOneLiner: prose }], anchorChips: [{ label: prose }] },
+    result: { providerUrl: signed, outputUrl: signed, localPath: privatePath, path: privatePath, error, retryReason: error },
+  })
+  expect(reply.outcome).toMatchObject({
+    operation: { candidate, plan: { key: prose, token: 'night' }, draft: { title: prose, token: 'night' }, contract: { contractHash, prompt: prose, parameters: candidate.parameters }, shots: [{ title: prose, candidate }] },
+    shots: { shots: [{ sceneOneLiner: prose }], anchorChips: [{ label: prose }] },
+    result: { error: expect.stringContaining('，请重试。'), retryReason: expect.stringContaining('，请重试。') },
+  })
+  for (const field of ['providerUrl', 'outputUrl', 'localPath', 'path']) expect(reply.outcome).not.toHaveProperty(`result.${field}`)
+  for (const secret of [signed, privatePath, key]) expect(JSON.stringify(reply)).not.toContain(secret)
 })
 
 it('production-mcp never echoes a credential, URL or path as a selectable direction', async () => {

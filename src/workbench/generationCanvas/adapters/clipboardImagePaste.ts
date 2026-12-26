@@ -70,7 +70,6 @@ export type ClipboardMediaPasteResult = {
   failedCount: number
   /** 被准入闸挡下的文件（类型不对 / 硬上限 / 磁盘装不下），带数字。 */
   rejected: GenerationAssetImportSkip[]
-  skippedOverLimitCount: number
   usedExternalUrl: boolean
 }
 
@@ -80,7 +79,6 @@ function emptyResult(handled = false): ClipboardMediaPasteResult {
     importedCount: 0,
     failedCount: 0,
     rejected: [],
-    skippedOverLimitCount: 0,
     usedExternalUrl: false,
   }
 }
@@ -302,7 +300,6 @@ function resultFromImport(result: GenerationAssetImportResult): ClipboardMediaPa
     importedCount: result.created.length,
     failedCount: result.failedCount,
     rejected: result.rejected,
-    skippedOverLimitCount: result.skippedOverLimitCount,
     usedExternalUrl: false,
   }
 }
@@ -583,7 +580,6 @@ async function pasteClipboardMediaInProject(options: ClipboardMediaPasteOptions)
 export function showClipboardMediaPasteNotes(result: ClipboardMediaPasteResult, projectId: string): void {
   if (!result.handled) return
   const notes: string[] = []
-  if (result.skippedOverLimitCount > 0) notes.push(i18n.t('generationCommon.clipboard.pasteOverLimit', { skipped: result.skippedOverLimitCount }))
   for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
   if (result.failedCount > 0) notes.push(i18n.t('generationCommon.clipboard.importFailed', { count: result.failedCount }))
   if (notes.length) reportCanvasFeedback(notes.join('；'), result.failedCount > 0 ? 'error' : 'warning', { projectId, identity: 'canvas-paste', reason: 'paste-incomplete' })

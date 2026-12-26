@@ -1,5 +1,6 @@
+import { withSavedViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { unwrapIpcResult } from '../../../electron/shared/contracts/ipcResult'
-import { sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
+import { ProjectBindingValidationError, sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { ProjectDeleteIntent } from '../../../electron/shared/projectDeleteIntent'
 import {
   workbenchProjectRecordSchema,
@@ -34,10 +35,13 @@ import { SurfacePortWireError } from '../../../electron/shared/surfacePortBindin
 import { readBackupIndex, rememberProjectBackup } from './projectBackup'
 import {
   createProjectRecord,
+  keepOriginalOfRecord,
+  normalizeCategoryViewports,
   normalizePayloadWithQuarantine,
   quarantineOfRecord,
   rememberQuarantine,
   normalizeRecord,
+  type KeepOriginal,
   type QuarantinedItem,
   normalizeSummary,
   seedDocFromMarkdown,
@@ -241,6 +245,8 @@ export function readLocalProject(projectId: string): WorkbenchProjectRecordV1 | 
 type HeldItem = Readonly<{ item: QuarantinedItem; origin: 'open' | 'save' }>
 export type QuarantineNoticeItem = HeldItem & Readonly<{ relativePath: string }>
 const unstashedByProject = new Map<string, readonly HeldItem[]>()
+/** 打开时盘上有认不出的内容、还没另留原文件的项目：下一次覆盖项目文件时带给主进程，写成了才划掉。 */
+const originalOwedByProject = new Map<string, readonly KeepOriginal[]>()
 const unannouncedByProject = new Map<string, readonly QuarantineNoticeItem[]>()
 /** 本次会话里打开时已经说过的隔离文件（按项目）。只在内存里：关掉 Nomi 再开，同一个带坏项的项目会再说一次。 */
 const announcedOpenThisSession = new Map<string, Set<string>>()
@@ -252,10 +258,12 @@ export function takeQuarantineNotice(projectId: string): readonly QuarantineNoti
   return items
 }
 
-/** 读盘逐项判出来的不合格项，一律先记成「欠着」：凡是读进来再写回的路，写回前都得先把它们另存成。 */
+/** 读盘逐项判出来的不合格项、要另留的原文件，一律先记成「欠着」：凡是读进来再写回的路，写回前都得先把它们另存成。 */
 function holdQuarantined(projectId: string, opened: WorkbenchProjectRecordV1): WorkbenchProjectRecordV1 {
   const held = quarantineOfRecord(opened)
   if (held.length) unstashedByProject.set(projectId, held.map((item) => ({ item, origin: 'open' as const })))
+  const original = keepOriginalOfRecord(opened)
+  if (original) originalOwedByProject.set(projectId, original)
   return opened
 }
 
@@ -321,6 +329,11 @@ async function receiveProjectRecord(id: string, read: Readonly<{ record: unknown
 export type SaveProjectRecordOptions = {
   /** Pre-known previous record (e.g. unload flush): skips async pre-read so IPC save dispatches synchronously. */
   previousRecord?: WorkbenchProjectRecordV1 | null
+  viewportsOnly?: false
+} | {
+  /** 离开项目时只有视角变了。保留盘上原始内容、草稿身份和排序。 */
+  viewportsOnly: true
+  previousRecord: WorkbenchProjectRecordV1
 }
 
 export async function saveProjectRecord(
@@ -332,6 +345,23 @@ export async function saveProjectRecord(
   const id = String(projectId || '').trim()
   if (!id) throw new Error('projectId is required')
   const desktop = getDesktopBridge()
+  if (options?.viewportsOnly) {
+    if (expectedBinding) throw new ProjectBindingValidationError()
+    const quarantined: QuarantinedItem[] = []
+    const categoryViewports = normalizeCategoryViewports(state.categoryViewports, options.previousRecord.payload, quarantined)
+    if (unstashedByProject.get(id)?.length || quarantined.length) await stashQuarantineBeforeWrite(id, quarantined)
+    if (!categoryViewports || quarantined.length) return options.previousRecord
+    const payload = { categoryViewports }
+    if (desktop) {
+      const saved = await desktop.projects.save(id, { viewportsOnly: true, payload })
+      return unwrapIpcResult(saved, 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+    }
+    const raw = readJson(projectRecordKey(id))
+    if (!raw || typeof raw !== 'object') throw new Error('Missing project')
+    const saved = withSavedViewports(raw as WorkbenchProjectRecordV1, payload)
+    writeJson(projectRecordKey(id), saved)
+    return saved
+  }
   const now = Date.now()
   // 自动保存每 700ms 走一次：只要旧记录的摘要字段（名称 / 创建时间 / 版本号 / 封面风格）。2026-09-25 画布跟手实测：
   // 原来同步 IPC 读回整份项目、再用完整 schema 校验一遍只为取 revision，每次在界面线程上卡 41–154ms。
@@ -373,7 +403,9 @@ export async function saveProjectRecord(
     const { name: _ownedByRename, ...contentRecord } = record
     // 顺序：先把被隔离的项另存好，再覆盖项目文件。另存不成就抛（保存失败、盘上不动），那一项不会三处同时消失。
     if (needsQuarantineStash) await stashQuarantineBeforeWrite(id, normalized.quarantined)
-    const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...(expectedBinding ? { expectedBinding } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+    const keepOriginal = originalOwedByProject.get(id)
+    const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...(expectedBinding ? { expectedBinding } : {}), ...(keepOriginal?.length ? { keepOriginal } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+    if (originalOwedByProject.get(id) === keepOriginal) originalOwedByProject.delete(id)
     rememberQuarantine(saved, normalized.quarantined)
     return saved
   }

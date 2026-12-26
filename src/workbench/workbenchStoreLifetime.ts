@@ -79,18 +79,19 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     unreadTimelineContent: 'project',
     timelinePlayheadFrame: 'project',
     persistedTimelineScale: 'project',
-    timelineFitKey: 'project',
+    timelineFit: 'project',
     timelinePlaying: 'project',
     selectedTimelineClipIds: 'project',
-    selectedTextClipId: 'project',
     timelineSnapGuide: 'project',
     timelineSplitMode: 'project',
     timelineHistory: 'project',
     detachedTimelineClips: 'project',
+    timelineClipboard: 'project',
     editingPanelLayout: 'project',
     editingPanelHistory: 'project',
     // 「两侧栏放不下时留哪边」：上一个项目里点开的是哪边，与新项目无关。
     editingPanelKeep: 'project',
+    previewAssetKinds: 'project',
   },
   releaseProject: () => {
     const timeline = createDefaultTimeline()
@@ -122,10 +123,10 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       unreadTimelineContent: null,
       timelinePlayheadFrame: timeline.playheadFrame,
       persistedTimelineScale: timeline.scale,
-      timelineFitKey: '',
+      timelineFit: { auto: true, viewportWidth: 0 },
       timelinePlaying: false,
       selectedTimelineClipIds: [],
-      selectedTextClipId: '',
+      timelineClipboard: null,
       timelineSnapGuide: null,
       timelineSplitMode: false,
       timelineHistory: createTimelineHistory(),
@@ -133,6 +134,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       editingPanelLayout: cloneEditingPanelLayout(EDITING_PANEL_DEFAULTS),
       editingPanelHistory: createLayoutHistory(),
       editingPanelKeep: 'source',
+      previewAssetKinds: null,
     })
   },
 })

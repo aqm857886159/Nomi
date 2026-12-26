@@ -23,6 +23,7 @@ const { decideProblem } = tsxRequire('../../electron/shared/observability/errorT
 const { readGenerationFailureEvidence } = tsxRequire('../../electron/shared/generationFailureDetect.ts', import.meta.url)
 const { formatTaskFailureMessage } = tsxRequire('../../electron/shared/generationFailureWire.ts', import.meta.url)
 const { categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
+const { extractSseErrorPayload } = tsxRequire('../../electron/ai/modelCallFetch.ts', import.meta.url)
 const { modelCallFailure } = tsxRequire('../../electron/ai/runtimeVendorError.ts', import.meta.url)
 const { describeAgentError } = tsxRequire('../../electron/ai/agentError.ts', import.meta.url)
 const { looksLikeLogicalError } = tsxRequire('../../electron/ai/requestPipeline.ts', import.meta.url)
@@ -368,22 +369,6 @@ function responseSummaryOf(entry) {
   }
 }
 
-function parseSseErrorPayload(rawText) {
-  for (const line of String(rawText ?? '').split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed.startsWith('data:')) continue
-    const jsonPart = trimmed.slice(5).trim()
-    if (!jsonPart || jsonPart === '[DONE]') continue
-    try {
-      const parsed = JSON.parse(jsonPart)
-      if (!isJsonRecord(parsed)) continue
-      if (isJsonRecord(parsed.response) && isJsonRecord(parsed.response.error)) return { error: parsed.response.error }
-      if (parsed.type === 'error' || isJsonRecord(parsed.error) || typeof parsed.error === 'string') return parsed
-    } catch { /* ignore non-JSON frame */ }
-  }
-  return null
-}
-
 function projectVendorResponse(message) {
   const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'zh-CN' }))
   return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
@@ -394,7 +379,7 @@ function projectVendorResponse(message) {
  *   · HTTP ≥400：走文本 / Agent 调用同一套 modelCallFailure → describeAgentError → decideProblem；
  *   · HTTP 2xx 业务错误信封（{ code: 402/1620/429, msg }）：走 vendorHttp 同一套 looksLikeLogicalError → categorizeVendorFailure → decideProblem；
  *   · HTTP 2xx 异步任务轮询失败（{ data: { status: 'failed', error } }）：走 formatTaskFailureMessage → decideProblem；
- *   · HTTP 2xx SSE 流内错误帧（event: error / response.failed）：提取上游错误对象后走结构化载荷 → decideProblem。
+ *   · HTTP 2xx SSE 流内错误帧（event: error / response.failed）：把错误帧原文交给 modelCallFailure，与模型调用同源。
  */
 export function classifyAllowedVendorResponse(entry) {
   const status = typeof entry?.status === 'number' ? entry.status : null
@@ -417,7 +402,7 @@ export function classifyAllowedVendorResponse(entry) {
         const wire = encodeStructuredErrorMessage({
           vendorKey, method, url, logicalCode, upstreamMsg: detail.slice(0, 256),
           ...(upstreamCode ? { upstreamCode } : {}),
-          ...categorizeVendorFailure(undefined, logicalCode, { code: upstreamCode, type: pickUpstreamType(parsed) }),
+          ...categorizeVendorFailure(undefined, logicalCode, { code: upstreamCode, type: pickUpstreamType(parsed), message: detail }),
         }, `Provider request failed (code ${logicalCode}) at ${vendorKey} ${method} ${url}: ${detail}`)
         return projectVendorResponse(wire)
       }
@@ -431,20 +416,11 @@ export function classifyAllowedVendorResponse(entry) {
       }
       return null
     }
-    const sseError = parseSseErrorPayload(rawText)
-    if (sseError) {
-      const detail = pickUpstreamMessage(sseError, String)
-      const upstreamCode = pickUpstreamCode(sseError)
-      if (detail || upstreamCode) {
-        const text = detail || upstreamCode
-        const wire = encodeStructuredErrorMessage({
-          vendorKey, method, url, logicalCode: upstreamCode || 'stream_error',
-          upstreamMsg: text.slice(0, 256),
-          ...(upstreamCode ? { upstreamCode } : {}),
-          category: 'unknown', retryable: false,
-        }, text)
-        return projectVendorResponse(wire)
-      }
+    for (const frame of rawText.split(/\r?\n\r?\n/)) {
+      const sseErrorBody = extractSseErrorPayload(frame)
+      if (!sseErrorBody) continue
+      const attempt = { kind: 'response', status, url, bodyBroken: false, sseErrorBody }
+      return projectVendorResponse(describeAgentError(modelCallFailure({ vendorKey, attempt })))
     }
   }
   return null

@@ -20,6 +20,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -122,8 +123,7 @@ const openSettings = async (win) => {
   await section.scrollIntoViewIfNeeded()
   return section
 }
-const openImageOrder = async (win) => {
-  await win.locator('[data-model-box-open]').click()
+const selectImageOrder = async (win) => {
   const page = win.locator('[data-settings-section="model-box-subpage"]')
   await page.getByRole('radio', { name: /^图片 \(/ }).click()
   return page
@@ -186,7 +186,8 @@ try {
   check(vendorTitle === '同一个模型多家都有，默认走哪家' && modelBoxTitleVisible,
     `两张表的标题与拍板样张逐字一致（${vendorTitle} / ${modelBoxTitleVisible ? '模型框里显示哪些、排在哪' : (await modelBoxOpen.innerText()).trim()}）`)
   await snap(win, 'after-settings-two-lists.png', win.locator('[data-settings-dialog]'))
-  section = await openImageOrder(win)
+  await modelBoxOpen.click()
+  section = await selectImageOrder(win)
   const rowIds = async () => section.locator('[data-model-box-row]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-model-box-row')))
   const before = await rowIds()
   // 隔离 profile 上本来就有内置种子模型（即梦会员等免鉴权的家），所以断言只钉**我们这三个**的
@@ -195,7 +196,12 @@ try {
   check(betaIndex > 0 && before[betaIndex - 1] === 'model-box-alpha',
     `三个 fixture 模型都在列表里，且 Beta 紧跟在 Alpha 后面（共 ${before.length} 行）`)
   check(before.includes('model-box-gamma'), '一家独有的那个模型也在列表里')
-  check(await section.locator('[data-model-box-hidden-group]').count() === 0, '还没藏过东西时不出现「已隐藏」那一组')
+  const gammaRow = section.locator('[data-model-box-row="model-box-gamma"]')
+  const hiddenGroup = section.locator('[data-model-box-hidden-group]')
+  await expectAbsent(hiddenGroup, {
+    provenBy: await proveProbe(gammaRow, '未隐藏时 Gamma 在主列表'),
+    message: '还没藏过东西时不出现「已隐藏」那一组',
+  })
 
   // 把 Beta 往上挪一位——「排序即时生效、肉眼可验」是这个控件唯一的反馈。
   await section.locator('[data-model-box-row]').nth(betaIndex).getByRole('button', { name: /上移|Move up/ }).click()
@@ -204,10 +210,10 @@ try {
   check(afterMove[betaIndex - 1] === 'model-box-beta' && afterMove[betaIndex] === 'model-box-alpha',
     `上移生效：Alpha , Beta → ${afterMove.slice(betaIndex - 1, betaIndex + 1).join(' , ')}`)
 
-  await section.locator('[data-model-box-row="model-box-gamma"]').getByRole('button', { name: /^隐藏$|^Hide$/ }).click()
+  const gammaProof = await proveProbe(gammaRow, '排序后 Gamma 仍在主列表')
+  await gammaRow.getByRole('button', { name: /^隐藏$|^Hide$/ }).click()
   await win.waitForTimeout(400)
-  check(await section.locator('[data-model-box-row="model-box-gamma"]').count() === 0, '隐藏后这一行离开主列表')
-  const hiddenGroup = section.locator('[data-model-box-hidden-group]')
+  await expectAbsent(gammaRow, { provenBy: gammaProof, message: '隐藏后这一行离开主列表' })
   check(await expect(hiddenGroup.locator('[data-model-box-hidden-row="model-box-gamma"]')).toHaveCount(1).then(() => true, () => false), '隐藏的模型进了「已隐藏」组，能找回来（不是删除）')
   // 截**整个设置弹窗**而不是这一块 section：section 比弹窗内容区高，按元素截会把弹窗外面的画布
   // 一起截进来，拍出一张「设置面板下面怎么是画布」的怪图（第一版就是那样）。
@@ -239,8 +245,9 @@ try {
     message: '藏起来的模型在模型框里一行都不出现',
   })
   console.log('  ✓ 藏起来的模型在模型框里一行都不出现')
-  // 2026-11-14：底部那行脚注并进了最后一行「隐藏模型 N」（点它去设置里的模型顺序页）。
-  const footer = win.getByRole('button', { name: /隐藏模型\s*1/ }).last()
+  const manage = uiText('zh-CN', 'generationCommon.parameters.manageModels')
+  const hidden = uiTextWith('zh-CN', 'generationCommon.parameters.hiddenModelCount', { count: 1 })
+  const footer = win.getByRole('button', { name: `${manage} ${hidden}`, exact: true })
   const footerReady = await expect(footer).toHaveCount(1).then(() => true, () => false)
   check(footerReady, `模型框底部说清藏了几个：「${footerReady ? (await footer.innerText()).trim() : ''}」`)
   // 滚到这次真正在考的那两行再截：不滚的话截到的是列表顶上那几个内置模型，
@@ -282,15 +289,19 @@ try {
     `真实生成请求发到了手点过的那一家（${JSON.stringify(wireCalls)}）`)
 
   // ── ⑤ 找回：藏起来不是删除 ──
-  await openSettings(win)
-  section = await openImageOrder(win)
+  await openModelPicker(win)
+  const hiddenCountProof = await proveProbe(footer, '找回 Gamma 前，管理入口显示已隐藏 1 个模型')
+  await footer.click()
+  await expect(win.locator('[data-settings-section="model-box-subpage"]'), 'board:ModelSurfaces/picker.hidden-footer').toBeVisible()
+  section = await selectImageOrder(win)
   await section.locator('[data-model-box-hidden-row="model-box-gamma"]').getByRole('button', { name: /^显示$|^Show$/ }).click()
   await win.waitForTimeout(400)
   check(await expect(section.locator('[data-model-box-row="model-box-gamma"]')).toHaveCount(1).then(() => true, () => false), '在设置里一步就能把藏起来的模型找回来')
   await closeSettings(win)
   await openModelPicker(win)
   check((await optionLabels(win)).some((label) => label.includes('模型框 Gamma')), '找回之后它又回到了模型框里')
-  check(await win.getByRole('button', { name: /隐藏模型\s*\d/ }).count() === 0, '一个都没藏时，模型框底部的「隐藏模型」不带数字')
+  await expect(win.getByRole('button', { name: manage, exact: true }), '找回全部模型后，管理入口不再附带数量').toBeVisible()
+  await expectAbsent(footer, { provenBy: hiddenCountProof, message: '找回 Gamma 后，带隐藏数量的管理入口已消失' })
 
   console.log('model box tidy journey passed')
 } finally {

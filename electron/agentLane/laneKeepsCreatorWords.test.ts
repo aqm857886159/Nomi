@@ -185,22 +185,18 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     playheadFrame: 0,
     durationFrames: SHOTS * 90,
     valid: true,
-    tracks: [{
-      id: 'videoTrack',
+    pictures: shots.map((s) => ({
+      id: `clip-${s.n}-9ab1`,
       type: 'video',
-      clips: shots.map((s) => ({
-        id: `clip-${s.n}-9ab1`,
-        type: 'video',
-        trackId: 'videoTrack',
-        sourceNodeId: videoId(s.n),
-        label: `镜 ${pad(s.n)}`,
-        startFrame: (s.n - 1) * 90,
-        endFrame: s.n * 90,
-        durationFrames: 90,
-        sourceWindow: { startFrame: 0, endFrame: 90 },
-        sourceAvailable: true,
-      })),
-    }],
+      sourceNodeId: videoId(s.n),
+      label: `镜 ${pad(s.n)}`,
+      startFrame: (s.n - 1) * 90,
+      endFrame: s.n * 90,
+      durationFrames: 90,
+      sourceWindow: { startFrame: 0, endFrame: 90 },
+      sourceAvailable: true,
+    })),
+    sounds: [],
     textClips: [],
     transitions: [],
   }, 'read_timeline'))
@@ -221,8 +217,8 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
   const look = (sel: string[] = []): Step => ({ tool: 'look_at_canvas', args: {}, result: () => lookCanvas(sel) })
   const tl = (): Step => ({ tool: 'read_timeline', args: {}, result: readTimeline })
   const patch = (n: number, prompt: string): Step => ({
-    tool: 'draft_shots',
-    args: { patches: [{ shotId: `shot-${pad(n)}`, prompt }] },
+    tool: 'update_shots',
+    args: { items: [{ shotId: `shot-${pad(n)}`, prompt }] },
     result: () => {
       shots[n - 1]!.prompt = prompt
       return `Draft updated. Changed 1 shot: shot-${pad(n)}. The user sees the change on the canvas.`
@@ -236,8 +232,8 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       steps: [
         { tool: 'read_script', args: { scope: 'full' }, result: () => scriptText },
         {
-          tool: 'draft_shots',
-          args: { title: '旧城早晨', shots: shots.map((s) => ({ shotId: `shot-${pad(s.n)}`, title: `镜 ${pad(s.n)}`, prompt: s.prompt })) },
+          tool: 'update_shots',
+          args: { items: shots.map((s) => ({ shotId: `shot-${pad(s.n)}`, title: `镜 ${pad(s.n)}`, prompt: s.prompt })) },
           result: () => `Draft created with ${SHOTS} shots. Placeholders are on the canvas.`,
         },
       ],
@@ -258,7 +254,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
         { say: `镜 ${pad(n)} 再亮一点，人物往左`, steps: [look([videoId(n)]), patch(n, `${SHOT_PROMPT(n)} 整体提亮一档，人物移到画面左三分之一。`), { tool: 'generate', args: { shotIds: [`shot-${pad(n)}`] }, result: gen([n]) }], reply: `镜 ${pad(n)} 改亮了，也在重出。`.repeat(3) },
         { say: '把出好的排到时间轴上，看看顺不顺', steps: [look(), tl(), { tool: 'edit_timeline', args: { baseRevision: String(tlRev), edits: shots.map((s) => ({ type: 'add', nodeId: videoId(s.n), startFrame: (s.n - 1) * 90 })) }, result: () => { tlRev += 1; return `Applied. revision=${tlRev}. ${SHOTS} clips changed.` } }, tl()], reply: '按顺序排好了，一共半分多钟。'.repeat(3) },
         { say: '中间那段有点拖，剪短一点', steps: [tl(), { tool: 'edit_timeline', args: { baseRevision: String(tlRev), edits: [5, 6, 7].map((k) => ({ type: 'trim', clipId: `clip-${k}-9ab1`, endFrame: k * 90 - 30 })) }, result: () => { tlRev += 1; return `Applied. revision=${tlRev}. 3 clips changed.` } }], reply: '中间三镜各收了 1 秒。'.repeat(3) },
-        { say: '整稿再重写一遍确认编号', steps: [{ tool: 'draft_shots', args: { title: '旧城早晨', shots: shots.map((s) => ({ shotId: `shot-${pad(s.n)}`, title: `镜 ${pad(s.n)}`, prompt: s.prompt })) }, result: () => `Draft updated. ${SHOTS} shots rewritten.` }], reply: '整稿重新确认过了。'.repeat(3) },
+        { say: '整稿再重写一遍确认编号', steps: [{ tool: 'update_shots', args: { items: shots.map((s) => ({ shotId: `shot-${pad(s.n)}`, title: `镜 ${pad(s.n)}`, prompt: s.prompt })) }, result: () => `Draft updated. ${SHOTS} shots rewritten.` }], reply: '整稿重新确认过了。'.repeat(3) },
       ]
       return variants[i % variants.length]!
     }),

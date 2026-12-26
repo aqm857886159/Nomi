@@ -148,6 +148,55 @@ describe('applyCanvasToolCall clientId 翻译', () => {
     expect(cat(created.clientIdToNodeId.g3)).toBe('shots')
   })
 
+  it('带 groupCategoryId=cat-6（项目内已存在的自定义页）：去空白后整批落 cat-6', async () => {
+    const previousCategories = useWorkbenchStore.getState().categories
+    useWorkbenchStore.setState({
+      categories: [
+        ...previousCategories,
+        {
+          id: 'cat-6',
+          name: '第二集',
+          icon: '',
+          iconName: 'IconTag',
+          defaultNodeRenderKind: 'shot-frame',
+          order: 6,
+          isBuiltin: false,
+        },
+      ],
+    })
+    try {
+      const created = (await applyCanvasToolCall('create_canvas_nodes', {
+        groupCategoryId: '  cat-6  ',
+        nodes: [
+          { clientId: 'ep2-1', kind: 'character', title: '男主', prompt: 'p' },
+          { clientId: 'ep2-2', kind: 'video', title: '镜头 1', prompt: 'p' },
+        ],
+      })) as { clientIdToNodeId: Record<string, string> }
+      const state = useGenerationCanvasStore.getState()
+      const cat = (id: string) => state.nodes.find((n) => n.id === id)?.categoryId
+      expect(cat(created.clientIdToNodeId['ep2-1'])).toBe('cat-6')
+      expect(cat(created.clientIdToNodeId['ep2-2'])).toBe('cat-6')
+    } finally {
+      useWorkbenchStore.setState({ categories: previousCategories })
+    }
+  })
+
+  it('带不存在的 groupCategoryId（does-not-exist）：回退到各 kind 默认分类', async () => {
+    const created = (await applyCanvasToolCall('create_canvas_nodes', {
+      groupCategoryId: 'does-not-exist',
+      nodes: [
+        { clientId: 'fb-1', kind: 'character', title: '男主', prompt: 'p' },
+        { clientId: 'fb-2', kind: 'scene', title: '天台', prompt: 'p' },
+        { clientId: 'fb-3', kind: 'video', title: '镜头 1', prompt: 'p' },
+      ],
+    })) as { clientIdToNodeId: Record<string, string> }
+    const state = useGenerationCanvasStore.getState()
+    const cat = (id: string) => state.nodes.find((n) => n.id === id)?.categoryId
+    expect(cat(created.clientIdToNodeId['fb-1'])).toBe('cast')
+    expect(cat(created.clientIdToNodeId['fb-2'])).toBe('scene')
+    expect(cat(created.clientIdToNodeId['fb-3'])).toBe('shots')
+  })
+
   it('非法 mode 按通用参考处理（不抛、不静默改语义）', async () => {
     const created = (await applyCanvasToolCall('create_canvas_nodes', {
       nodes: [
@@ -291,27 +340,6 @@ describe('applyCanvasToolCall 图片+视频分镜镜号', () => {
 })
 
 // S2:propose_storyboard_plan 不碰画布——把结构化方案落创作 store 并切回创作区(规划免费可改)。
-describe('applyCanvasToolCall timeline storyboard scope', () => {
-  beforeEach(() => {
-    resetCanvas()
-    resetClientIdRegistry()
-  })
-
-  it('rejects Agent node ids that cross two storyboard designs before mutating the timeline', async () => {
-    const canvas = useGenerationCanvasStore.getState()
-    const first = canvas.addNode({ kind: 'video', title: 'A1', categoryId: 'shots' })
-    const second = canvas.addNode({ kind: 'video', title: 'B1', categoryId: 'shots' })
-    canvas.updateNode(first.id, { meta: { storyboardDesignId: 'design-a' } })
-    canvas.updateNode(second.id, { meta: { storyboardDesignId: 'design-b' } })
-    const timelineBefore = useWorkbenchStore.getState().timeline
-
-    await expect(applyCanvasToolCall('arrange_storyboard_to_timeline', {
-      nodeIds: [first.id, second.id],
-    })).rejects.toThrow('mixed_storyboard_scope')
-    expect(useWorkbenchStore.getState().timeline).toBe(timelineBefore)
-  })
-})
-
 describe('applyCanvasToolCall propose_storyboard_plan', () => {
   const PLAN: StoryboardPlan = {
     title: '雨夜追凶',

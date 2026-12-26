@@ -25,6 +25,7 @@
 //   · `derived:<field>`          从同一次调用里别的字段算出来
 import { CAPABILITY_CONTRACTS } from "../registry";
 import { toPublishedJsonSchema } from "../modelVisibleJsonSchema";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import type { VerbDeclaration } from "../verbDeclaration";
 
 /**
@@ -45,6 +46,13 @@ export type VerbFieldProvenance =
  * 不强迫每个动词都进表。今天进表的是 2026-09-18 那张对照表覆盖过的那些（延迟组），
  * 其余动词进表是下一刀的事——写成清单而不是静默空白，见文件末尾的 `NOT_YET_DECLARED`。
  */
+const planRef = ["from-read:add_shots.operationId"] as const;
+const settings = {
+  operationId: [...planRef, "model-authored"],
+  model: ["from-read:list_models.model"], variantId: ["from-read:list_models.variants"],
+  modeId: ["from-read:list_models.modeId"], options: ["from-read:list_models.params"], aspectRatio: ["model-authored"],
+} as const;
+const writable = ["model-authored", "from-read:look_at_media.assetId", "host-resolved"] as const;
 const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldProvenance[]>>>> = Object.freeze({
   search_library: {
     query: ["model-authored"],
@@ -59,7 +67,10 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     outputName: ["model-authored"], aspectRatio: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
-  preview_timeline: { frame: ["model-authored"] },
+  preview_timeline: {
+    startFrame: ["model-authored", "from-read:read_timeline.startFrame"],
+    endFrame: ["model-authored", "from-read:read_timeline.endFrame"],
+  },
   read_transcript: {
     sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
@@ -71,46 +82,18 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     sourceAssetId: ["from-read:look_at_media.assetId"],
     maxMatches: ["model-authored"],
   },
-  edit_timeline: {
-    baseRevision: ["from-read:read_timeline.revision"],
-    summary: ["model-authored"],
-    operations: ["model-authored", "from-read:read_timeline.clips"],
-  },
-  undo: {
-    changeId: ["from-read:edit_timeline.changeId"],
-    expectedRevision: ["from-read:read_timeline.revision"],
-  },
+  ...Object.fromEntries(Object.values(TIMELINE_TOOLS).map(({ name, source }) => [name, source])),
+  undo: { changeId: ["from-read:make_artifact.changeId"] },
   generate: {
-    operationId: ["from-read:draft_shots.operationId"],
+    operationId: planRef,
     shotIds: ["from-read:look_at_canvas.id"],
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
-  draft_shots: {
-    "shots.storyboard": ["model-authored"],
-    operationId: ["from-read:draft_shots.operationId"],
-    // 用户明确说「另起一份 / 再做一版」时模型自己置 true；不读任何返回。
-    newPlan: ["model-authored"],
-    taskKind: ["model-authored"],
-    "shots.prompt": ["model-authored"],
-    "shots.taskKind": ["model-authored"],
-    "shots.parameters": ["from-read:list_models.params"],
-    "shots.modeId": ["from-read:list_models.modeId"],
-    // 来源是 `draft_shots` **自己的返回**（`operation.shots[].shotId`），不是 `look_at_canvas` 的节点 id——
-    // 宿主按 shot.shotId 找镜，把画布节点 id 递进去只会得到 "Generation shot not found"（#813 查明）。
-    "shots.shotId": ["from-read:draft_shots.shotId"],
-    "shots.role": ["model-authored"],
-    "shots.title": ["model-authored"],
-    "shots.durationSec": ["model-authored"],
-    "shots.aspectRatio": ["model-authored"],
-    // 完整名字（`模型id@供应商`）来自 list_models 的行与系统提示词索引（2026-11-15 单一名字）。
-    "shots.model": ["from-read:list_models.model"],
-    // 变体词来自 list_models 投出的 `variants[].id`（availableModels.ts）；不写 = 用该模型的默认变体。
-    "shots.variantId": ["from-read:list_models.variants"],
-    // 两档都真：assetId 是模型从 look_at_media 拿的，内容哈希与版本由宿主补。
-    // 写成 `from-read:<某个读动词>.contentHash` 会当场红——没有任何读动词返回那个字段。
-    "shots.references": ["from-read:look_at_media.assetId", "host-resolved"],
-  },
+  add_shots: { ...settings, shots: writable, firstFrameModel: settings.model, media: ["model-authored"] },
+  add_anchors: { ...settings, anchors: writable },
+  update_shots: { operationId: planRef, items: [...writable, "from-read:look_at_canvas.id", "from-read:add_shots.shotId",
+    ...settings.model, ...settings.modeId, ...settings.options, ...settings.variantId] },
 });
 
 /**
@@ -119,8 +102,8 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
  * 核对随之生效。**不许**往这份清单里加「字段不在返回里」的那种情况——那一种没有出口，只能改设计。
  */
 export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.freeze({
-  draft_shots: "mcpGenerationTools.ts 的 create/patch 返回 operation 与可选 changeset；GenerationOperation 及嵌套 ExecutionContractV1/授权仅有 TS 类型，无运行时结果 schema；等 owner 提供后复用，不能把 generationCandidateSchema 入参冒充结果",
-  generate: "mcpGenerationTools.ts 的 present 返回 operation/shots/nextAction；同样缺 GenerationOperation 的运行时 schema，不能借 draft_shots 或 preview 的另一种返回；等结果 owner 提供后复用",
+  add_shots: "mcpGenerationTools.ts 的 create/patch 返回 operation 与可选 changeset；GenerationOperation 及嵌套 ExecutionContractV1/授权仅有 TS 类型，无运行时结果 schema；等 owner 提供后复用，不能把 generationCandidateSchema 入参冒充结果",
+  generate: "mcpGenerationTools.ts 的 present 返回 operation/shots/nextAction；同样缺 GenerationOperation 的运行时 schema，不能借 add_shots 或 preview 的另一种返回；等结果 owner 提供后复用",
 });
 
 /**
@@ -185,7 +168,7 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
     if (!declaration) throw new Error(`verbFieldProvenance: 声明了不存在的动词 "${name}"`);
     const declared = Object.keys(RAW[name]!);
     for (const field of modelFieldPaths(declaration)) {
-      // 粒度由声明自己选：整只数组声明一条（`edit_timeline.operations`）够了，逐项声明（`draft_shots`
+      // 粒度由声明自己选：整只数组声明一条（`add_clips.clips`）够了，逐项声明（`add_shots`
       // 的 `shots.*`）更严——2026-09-18 静默丢掉的正是逐项的 `candidate.providerId`，所以那个动词逐项写。
       if (declared.includes(field) || declared.includes(field.split(".")[0]!)) continue;
       throw new Error(`verbFieldProvenance: ${name} 的模型面字段 "${field}" 没说清模型从哪拿到它。`

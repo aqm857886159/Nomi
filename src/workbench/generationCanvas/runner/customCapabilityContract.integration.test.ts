@@ -196,7 +196,7 @@ describe('custom capability contract catalog -> canvas -> request', () => {
         (params.vendorKey === undefined || row.vendorKey === params.vendorKey)
         && (params.kind === undefined || row.kind === params.kind)
         && (params.enabled === undefined || row.enabled === params.enabled)),
-    })).rejects.toThrow(/disconnected-relay/)
+    })).rejects.toThrow(/model-disabled.*Future Video V1 已停用/)
     expect(node.meta?.modelVendor).toBe('disconnected-relay')
 
   })

@@ -14,6 +14,8 @@ export const zhAgentPanelV4 = {
   queueHint: '排队的指令可以取消后重发',
   recoveredDraftTakeBack: '取回编辑',
   attachmentUnavailable: '附件不可用',
+  attachmentsGone: '「{{names}}」不在项目里了。移掉它或换一个，再发。',
+  attachmentsUnread: '「{{names}}」没读到，这句还没发出去。再发一次；还不行就移掉它。',
   recoveredDraftDiscard: '丢弃这条草稿',
   recoveredDraftHint: '取回编辑会保留当前输入',
   newConversation: '新对话 {{number}}',
@@ -208,6 +210,9 @@ export const zhAgentPanelV4 = {
   toolGroupCount: '×{{count}}',
   toolGroupAllFailed: '全部失败',
   toolGroupSomeFailed: '{{count}} 次失败',
+  toolGroupAllDenied: '全部拒绝',
+  toolGroupSomeDenied_one: '{{count}} 次拒绝',
+  toolGroupSomeDenied_other: '{{count}} 次拒绝',
   toolGroupAllDone: '全部完成',
   processAttempts_one: '尝试了 {{count}} 次',
   processAttempts_other: '尝试了 {{count}} 次',
@@ -231,8 +236,10 @@ export const zhAgentPanelV4 = {
   capErrClipNotFoundHint: '先检查时间轴片段是否已被删除或替换，再让它重试。',
   capErrTextClipNotFoundSummary: '时间轴上找不到对应的字幕片段，这一步没有执行。',
   capErrTextClipNotFoundHint: '先检查时间轴上的字幕片段，再让它重试。',
+  capErrMediaNotFoundSummary: '素材库里没有它要找的这份素材，它会换个办法找。',
+  capErrMediaNotFoundHint: '要是它一直找不到，告诉它素材叫什么名字。',
   capErrUndoStaleRevisionSummary: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
-  capErrUndoStaleRevisionHint: '当前时间轴已有后续修改，请核对现状后再决定是否手动调整。',
+  capErrUndoStaleRevisionHint: '你后来又改过时间轴。在时间轴上按 ⌘Z / Ctrl+Z：先退掉你那一步，再按一次退掉 Agent 这一轮。',
   capErrUndoTokenInvalidSummary: '找不到对应的撤销记录，没有改动任何内容。',
   capErrUndoTokenInvalidHint: '请核对当前项目历史记录后重试。',
   capErrUndoConflictSummary: '这项改动之后同一对象又被改过，不能安全撤销。',
@@ -309,6 +316,9 @@ export const zhAgentPanelV4 = {
   ready: '就绪',
   queueUntitled: '未命名任务',
   rejectReasonPlaceholder: '拒绝原因（可选）',
+  rejectFollowUpPlaceholder: '补一句（可选）',
+  commandShow: '查看命令',
+  commandReferenceOnly: '摘要仅供参考；实际执行的以上方命令为准。',
   interventionMore: '还有 {{count}} 条待确认',
   // 「本该有一张确认卡，却什么都没画出来」——见 missingInterventionCard.ts 顶部注释。
   missingCard: {
@@ -339,6 +349,7 @@ export const zhAgentPanelV4 = {
   // 答完那一行收据的头两个字。协议上那次是 deny（lane 只有准/不准），
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
+  receiptUndone: '已撤销',
   credentialSummary: '在 Nomi 自己的窗口里填，模型看不到。',
   credentialTitle: '这个模型还没配密钥',
   credentialConfirm: '去配置',
@@ -525,8 +536,11 @@ export const zhAgentPanelV4 = {
   // 付费确认（2026-11-15 拆开）：镜头在对话里一行一个，输入框上方只留一条确认（共同参数 + 「取消」/「生成 N 段」），等人决定时不画标题问话。
   /** 模型后面那几个字：这几段的模型是 Nomi 替你挑的（节点里换过模型就不再这么说）。 */
   spendParamsModelPicked: 'Nomi 选的',
-  /** 逐镜折叠口（只在各镜价格不同时出现，D5）。 */
+  /** 逐镜折叠口（只在各镜价格不同或混有价未知项时出现，D5）。 */
   spendParamsPerItem: '逐镜',
+  /** 部分有价小计后的说明（接在 `generationCommon.batchPlan.estCost` + `priceTotalsText` 后，不标成总价）。 */
+  spendPriceUnknownMore_one: '，另有 {{count}} 项没有价格',
+  spendPriceUnknownMore_other: '，另有 {{count}} 项没有价格',
   /** 节点上已点 ↑ 之后，确认条上剩下的那几段（有视频就说段，否则说张）。 */
   spendConfirmRemainingImage_one: '生成 {{count}} 张',
   spendConfirmRemainingImage_other: '生成 {{count}} 张',
@@ -688,6 +702,8 @@ export const enAgentPanelV4 = {
   queueHint: 'Cancel a queued instruction to edit and resend it.',
   recoveredDraftTakeBack: 'Edit draft',
   attachmentUnavailable: 'Attachment unavailable',
+  attachmentsGone: 'No longer in the project: {{names}}. Remove or replace, then send.',
+  attachmentsUnread: 'Could not read {{names}}, so nothing was sent. Send again, or remove it.',
   recoveredDraftDiscard: 'Discard this draft',
   recoveredDraftHint: 'Your current input is kept when you take back a draft.',
   newConversation: 'New conversation {{number}}',
@@ -870,6 +886,9 @@ export const enAgentPanelV4 = {
   toolGroupCount: '×{{count}}',
   toolGroupAllFailed: 'all failed',
   toolGroupSomeFailed: '{{count}} failed',
+  toolGroupAllDenied: 'all declined',
+  toolGroupSomeDenied_one: '{{count}} declined',
+  toolGroupSomeDenied_other: '{{count}} declined',
   toolGroupAllDone: 'all done',
   processAttempts_one: 'Tried 1 time',
   processAttempts_other: 'Tried {{count}} times',
@@ -891,8 +910,10 @@ export const enAgentPanelV4 = {
   capErrClipNotFoundHint: 'Check whether the clip still exists on the timeline and retry.',
   capErrTextClipNotFoundSummary: 'The requested text clip was not found on the timeline, so nothing was changed.',
   capErrTextClipNotFoundHint: 'Check the current text clips on the timeline and retry.',
+  capErrMediaNotFoundSummary: 'The media library does not have what it looked for; it will look another way.',
+  capErrMediaNotFoundHint: 'If it keeps missing it, tell it what the media is called.',
   capErrUndoStaleRevisionSummary: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
-  capErrUndoStaleRevisionHint: 'Later edits exist on the timeline; review the current state before retrying.',
+  capErrUndoStaleRevisionHint: 'You edited the timeline afterwards. Press Cmd+Z / Ctrl+Z there: once takes back your edit, again takes back the Agent turn.',
   capErrUndoTokenInvalidSummary: 'No matching undo record was found for this project, so nothing was undone.',
   capErrUndoTokenInvalidHint: 'Check the current project state before retrying.',
   capErrUndoConflictSummary: 'The same object changed after this action, so it was not safely undone.',
@@ -964,6 +985,9 @@ export const enAgentPanelV4 = {
   ready: 'Ready',
   queueUntitled: 'Untitled task',
   rejectReasonPlaceholder: 'Reason for declining (optional)',
+  rejectFollowUpPlaceholder: 'Add a note (optional)',
+  commandShow: 'Show command',
+  commandReferenceOnly: 'Summary is for reference only; the exact command above is what runs.',
   interventionMore: '{{count}} more waiting',
   missingCard: {
     title: 'A confirmation card should be here',
@@ -984,6 +1008,7 @@ export const enAgentPanelV4 = {
   questionRetryExhausted_one: '1 try failed — your call.',
   questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
+  receiptUndone: 'Undone',
   credentialSummary: 'Enter it in Nomi\u2019s own window; the model never sees it.',
   credentialTitle: 'This model has no API key yet',
   credentialConfirm: 'Set it up',
@@ -1162,6 +1187,8 @@ export const enAgentPanelV4 = {
   slotDeviationSkip: 'Skip',
   spendParamsModelPicked: "Nomi's pick",
   spendParamsPerItem: 'Per shot',
+  spendPriceUnknownMore_one: ', {{count}} more without price',
+  spendPriceUnknownMore_other: ', {{count}} more without price',
   // 确认条主按钮英文不带名词（SpendAskSplit 板 source/Split.dc.html：「Generate 12」）：图还是视频由那几行镜头说，按钮只说几段。中文照旧「生成 N 段 / 张」。
   spendConfirmRemainingImage_one: 'Generate {{count}}',
   spendConfirmRemainingImage_other: 'Generate {{count}}',

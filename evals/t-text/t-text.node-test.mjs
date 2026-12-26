@@ -2,16 +2,20 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { armOverlay, hookEnvironment, measureArms, root } from './arms.mjs'
-import { gateSupport, put, runFixtures } from './fixtures/cases.mjs'
+import { gateSupport, linkDependencies, put, runFixtures } from './fixtures/cases.mjs'
 import { collectLocalScriptClosure, collectRelativeDeps } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
 
+// Both assertions compare the same measured checkout. The dated radar fixtures below still run independently.
+let measurement
+const h0 = () => (measurement ??= measureArms())
 test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdout', () => {
-  const result = measureArms()
+  const result = h0()
   assert.equal(result.pass, true, JSON.stringify(result))
   const session = Object.values(result.sessionBytes).reduce((a, b) => a + b)
   for (const arm of [result.A0, result['A1-trim']]) {
@@ -43,9 +47,10 @@ test('H0 keeps the cached radar identical even with debt overdue before the cach
   // The hook resolves its entry under CLAUDE_PROJECT_DIR. A symlink would fail its import.meta.url check.
   const entry = 'scripts/daily-radar-session.mjs'
   fs.copyFileSync(path.join(root, entry), path.join(tempRepo, entry))
-  for (const file of ['scripts/lib', 'scripts/check-community-qr.mjs', 'agent-skills']) {
-    fs.symlinkSync(path.join(root, file), path.join(tempRepo, file))
-  }
+  for (const dir of ['scripts/lib', 'agent-skills']) linkDependencies(tempRepo, dir)
+  // Keep the QR module's relative imports rooted in the real checkout without needing a file symlink.
+  const qr = 'scripts/check-community-qr.mjs'
+  put(tempRepo, qr, 'export * from ' + JSON.stringify(pathToFileURL(path.join(root, qr)).href))
   const fixtureHooks = hookEnvironment(makeTempDir('t-text-calendar-'), tempRepo)
   assert.match(radar({ ...fixtureHooks, DATED_DEBT_TODAY: '2026-12-16' }), /【已过期欠账】.*fixture-ref.*2026-12-15/)
   for (const env of [hooks, fixtureHooks]) {
@@ -54,7 +59,7 @@ test('H0 keeps the cached radar identical even with debt overdue before the cach
     }
   }
   assert.equal(hooks.DATED_DEBT_TODAY, '1970-01-01')
-  assert.equal(measureArms().sessionBytes['daily-radar.sh'], Buffer.byteLength(baseline))
+  assert.equal(h0().sessionBytes['daily-radar.sh'], Buffer.byteLength(baseline))
 })
 
 test('overlay retains completion and dispatch verbatim and folds eight keyword families into one pointer', () => {

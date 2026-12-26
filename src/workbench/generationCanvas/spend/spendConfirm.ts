@@ -404,9 +404,10 @@ function etaMinutes(count: number, kind: GenerationCostKind, context?: Generatio
 }
 
 /** 件数 + 额度提示；文本耗时无可靠估计，不沿用媒体的固定时长。 */
-export function describeGenerationCost(count: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext): string {
+export function describeGenerationCost(runs: number, kind: GenerationCostKind = 'image', context?: GenerationCostContext, price: readonly PriceCandidate[] = []): string {
+  const count = runs + price.reduce((extra, candidate) => extra + (candidate.outputCount ?? 1) - 1, 0)
   if (kind === 'text') return i18n.t('generationCommon.spend.cost.text', { count })
-  const minutes = etaMinutes(count, kind, context)
+  const minutes = etaMinutes(runs, kind, context)
   const unit = i18n.t(`generationCommon.spend.cost.units.${kind}`, { count })
   return i18n.t('generationCommon.spend.cost.media', { count, unit, minutes })
 }
@@ -420,7 +421,7 @@ export function describeGenerationCost(count: number, kind: GenerationCostKind =
  * await，任务卡就此停在「等待确认」）。所以这里逐个 `resolve(false)`：
  * 离开项目 = 没有人会去答这张卡了，那就是「不确认」。
  */
-export const spendConfirmStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useSpendConfirmStore',
   fields: { pending: 'project', queue: 'project' },
   releaseProject: () => {

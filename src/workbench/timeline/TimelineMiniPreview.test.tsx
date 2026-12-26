@@ -6,7 +6,6 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { readDockCollapsed, writeDockCollapsed } from '../generation/dockCollapsePrefs'
 import GenerationWorkspace from '../generation/GenerationWorkspace'
 import * as mediaSync from '../preview/previewMediaSync'
-import * as layers from '../preview/TimelineTransitionLayer'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import type { TimelineClip } from './timelineTypes'
 import TimelineMiniPreview, * as miniPreview from './TimelineMiniPreview'
@@ -118,6 +117,22 @@ describe('生成页时间轴迷你预览', () => {
     useWorkbenchStore.setState(useWorkbenchStore.getInitialState())
   })
 
+  it('同一行叠着的底图都在，后开的在上，连着转场的图整组按首段排', () => {
+    const timeline = makeTimeline('image')
+    const row = timeline.tracks[0]!
+    row.clips.push({ ...row.clips[0]!, id: 'over', sourceNodeId: 'over', startFrame: 90, endFrame: 340, url: 'nomi-local://over.png' })
+    useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 100 })
+    render(<TimelineMiniPreview active />)
+    const sources = () => Array.from(host.querySelectorAll('img'), node => node.getAttribute('src'))
+    expect(sources()).toEqual(['nomi-local://first.png', 'nomi-local://over.png'])
+    seek(306)
+    expect(sources()).toEqual(['nomi-local://first.png', 'nomi-local://second.png', 'nomi-local://over.png'])
+    seek(315)
+    expect(sources()).toEqual(['nomi-local://second.png', 'nomi-local://over.png'])
+    seek(340)
+    expect(sources()).toEqual(['nomi-local://second.png'])
+  })
+
   it('暂停拖动时按素材入点精确寻道，时码仍显示时间轴位置', () => {
     render(<TimelineMiniPreview active />)
     const video = host.querySelector('video')!
@@ -125,10 +140,10 @@ describe('生成页时间轴迷你预览', () => {
     media.seeking.mockClear()
     seek(45)
     expect(video.currentTime).toBe(2)
-    expect(timecode()).toBe('1.5s')
+    expect(timecode()).toBe('0:01.50')
     seek(12)
     expect(video.currentTime).toBe(0.9)
-    expect(timecode()).toBe('0.4s')
+    expect(timecode()).toBe('0:00.40')
     expect(media.writes.mock.calls).toEqual([[2], [0.9]])
     expect(media.seeking).toHaveBeenCalledTimes(2)
     expect(media.play).not.toHaveBeenCalled()
@@ -142,7 +157,7 @@ describe('生成页时间轴迷你预览', () => {
     media.writes.mockClear()
     media.seeking.mockClear()
     for (let frame = 1; frame <= 18; frame++) tick(frame)
-    expect(timecode()).toBe('0.6s')
+    expect(timecode()).toBe('0:00.60')
     expect(media.writes).not.toHaveBeenCalled()
     expect(media.seeking).not.toHaveBeenCalled()
     expect(started, '小窗必须起播').toBe(true)
@@ -180,22 +195,23 @@ describe('生成页时间轴迷你预览', () => {
   })
 
   it.each(['video', 'image'] as const)('%s 转场接收播放态和显式寻道序号', (type) => {
-    const layer = vi.spyOn(layers, 'TimelineTransitionLayer')
-    const sync = vi.spyOn(mediaSync, 'syncMediaElementPlayhead')
     useWorkbenchStore.setState({ timeline: makeTimeline(type), timelinePlaying: true })
     render(<TimelineMiniPreview active />)
     seek(303)
-    expect(layer.mock.calls.at(-1)?.[0]).toMatchObject({ playing: true, seekEpoch: 1, playheadFrame: 303 })
+    const progress = () => host.querySelector('[data-transition-type="dissolve"]')?.getAttribute('data-transition-progress')
+    expect(progress()).toBe('0.250')
+    expect(useWorkbenchStore.getState().timelinePlayheadSeekEpoch).toBe(1)
     const elements = host.querySelectorAll(type === 'video' ? 'video' : 'img')
     expect(elements).toHaveLength(2)
     if (type === 'video') {
-      expect(sync.mock.calls.some(([args]) => args.clip === null && args.mediaUrl === '' && args.playheadFrame === 303)).toBe(true)
+      expect((elements[0] as HTMLVideoElement).paused).toBe(true)
       expect((elements[1] as HTMLVideoElement).paused).toBe(false)
       media.writes.mockClear()
       tick(304)
       tick(305)
       expect(media.writes).not.toHaveBeenCalled()
       seek(309)
+      expect(progress()).toBe('0.750')
       expect((elements[1] as HTMLVideoElement).currentTime).toBe(0.8)
       expect(media.load).not.toHaveBeenCalled()
       render(<TimelineMiniPreview active={false} />)
@@ -261,9 +277,9 @@ describe('生成页时间轴迷你预览', () => {
     expect(after).not.toBe(before)
     expect(after.currentTime).toBe(1.3)
     expect(after.paused).toBe(false)
-    expect(timecode()).toBe('0.8s')
+    expect(timecode()).toBe('0:00.80')
     tick(30)
-    expect(timecode()).toBe('1.0s')
+    expect(timecode()).toBe('0:01.00')
     seek(60)
     expect(after.currentTime).toBe(2.5)
   })

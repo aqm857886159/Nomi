@@ -11,11 +11,44 @@ import {
   openModelSettingsDialog,
   openModelSettingsDialogPage,
   openModelSettingsPage,
+  pruneStaleIntegrationPages,
   replaceModelSettingsPage,
   resolveSelfCheckBackNavigation,
 } from './modelSettingsNavigation'
 
 describe('model settings navigation', () => {
+  it('replaces a credential handoff so back returns directly to home', () => {
+    const original = createModelSettingsNavigation({ type: 'add', integrationSessionId: 'original' })
+    const retry = openModelSettingsPage(original, { type: 'add', integrationSessionId: 'retry' })
+    expect(currentModelSettingsPage(retry)).toEqual({ type: 'add', integrationSessionId: 'retry' })
+    expect(backModelSettingsPage(retry)).toEqual(createModelSettingsNavigation())
+  })
+
+  it('replaces only credential pages, preserving the path to an interrupted wizard', () => {
+    const connection = createModelSettingsNavigation({ type: 'connection', vendorKey: 'relay' })
+    const editing = openModelSettingsPage(connection, { type: 'add', existingVendorKey: 'relay' })
+    const first = openModelSettingsPage(editing, { type: 'add', integrationSessionId: 'first' })
+    const manual = openModelSettingsPage(first, { type: 'add', preset: 'newapi' })
+    const next = openModelSettingsPage(manual, { type: 'add', integrationSessionId: 'next' })
+    expect(next.stack).toEqual([
+      ...editing.stack, { type: 'add', preset: 'newapi' }, { type: 'add', integrationSessionId: 'next' },
+    ])
+    expect(backModelSettingsPage(backModelSettingsPage(next))).toEqual(editing)
+  })
+
+  it('prunes retired handoffs at any depth without disturbing active or ordinary pages', () => {
+    const manual = createModelSettingsNavigation({ type: 'add', preset: 'custom' })
+    const active = { type: 'add', integrationSessionId: 'active' } as const
+    const stale = { type: 'add', integrationSessionId: 'stale' } as const
+    const ids = new Set(['active'])
+    const navigation = { stack: [...manual.stack, stale, active] }
+    const pruned = pruneStaleIntegrationPages(navigation, ids)
+    expect(pruned.stack).toEqual([...manual.stack, active])
+    expect(pruneStaleIntegrationPages(pruned, ids)).toBe(pruned)
+    expect(pruneStaleIntegrationPages(pruned, new Set())).toEqual(manual)
+    expect(navigation.stack).toContain(stale)
+  })
+
   it('starts on the model home and keeps model child routes together', () => {
     let navigation = createModelSettingsNavigation()
     expect(currentModelSettingsPage(navigation)).toEqual({ type: 'home' })

@@ -355,7 +355,7 @@ describe('trimLaneProjectionForIpc', () => {
           details: { nextAction: { kind: 'none', userSees: 'read canvas', operationId: 'op-1' } },
         } } as unknown as LaneSnapshot['transcript'][number],
         { id: 'r2', parentId: 'r1', seq: 2, timestamp: 2, type: 'message', message: {
-          role: 'toolResult', toolCallId: 'c2', toolName: 'draft_shots', isError: true, timestamp: 2,
+          role: 'toolResult', toolCallId: 'c2', toolName: 'add_shots', isError: true, timestamp: 2,
           content: [{ type: 'text', text: 'durationSec: expected number' }],
           details: { failure: { code: 'generation_input_invalid', scope: 'tool-input', retryable: true } },
         } } as unknown as LaneSnapshot['transcript'][number],

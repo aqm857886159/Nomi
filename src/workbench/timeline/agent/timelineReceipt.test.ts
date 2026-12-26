@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest'
+import { editTimeline, type TimelineOperation } from '../kernel/timelineKernel'
+import { loadTimeline } from '../kernel/timelineSavedForm'
+import { timelineReceipt } from './timelineReceipt'
+
+// 三段视频首尾相接，和真模型评测用的那条片子一样。原操作照抄真模型当时发的。
+const video = (id: string, startFrame: number, endFrame: number, frameCount: number, offsetStartFrame = 0) => ({
+  id, type: 'video', sourceNodeId: `node-${id.at(-1)}`, label: id, startFrame, endFrame, frameCount, offsetStartFrame, offsetEndFrame: frameCount - offsetStartFrame - endFrame + startFrame, url: `nomi-local://x/${id}.mp4`,
+})
+const caption = (id: string, startFrame: number, endFrame: number) => ({ id, text: id, style: 'caption', startFrame, endFrame })
+const film = (textClips: ReturnType<typeof caption>[] = []) => loadTimeline({
+  tracks: [{ id: 'videoTrack', type: 'video', clips: [video('clip-a', 0, 240, 240), video('clip-b', 240, 360, 120), video('clip-c', 360, 480, 900, 300)] }, { id: 'audioTrack', type: 'audio', clips: [] }],
+  textClips,
+}).timeline
+const CAPTIONED = [caption('caption-b', 270, 330), caption('caption-c', 390, 450)]
+
+function edit(base: ReturnType<typeof film>, operations: TimelineOperation[]) {
+  const result = editTimeline(base, operations)
+  const spans = Object.fromEntries([...result.timeline.tracks.flatMap((track) => track.clips), ...result.timeline.textClips].map((item) => [item.id, `${item.startFrame}-${item.endFrame}`]))
+  return { result, spans, receipt: timelineReceipt(base, result.timeline, operations, result, []) }
+}
+const changedIds = ({ changed = [] }: ReturnType<typeof timelineReceipt>) => changed.map(({ clipId }) => clipId)
+
+describe('要的位置和落下的位置', () => {
+  it('挪了没挪动：说要哪几帧、停在哪几帧、谁占着；没变的不算改过', () => {
+    const { receipt, spans } = edit(film(), [
+      { kind: 'trim', clipId: 'clip-a', edge: 'left', deltaFrame: 30 },
+      { kind: 'move', clipId: 'clip-b', startFrame: 210 },
+      { kind: 'move', clipId: 'clip-c', startFrame: 330 },
+    ])
+    expect(spans).toEqual({ 'clip-a': '30-240', 'clip-b': '240-360', 'clip-c': '360-480' })
+    expect(receipt.notes).toEqual(['Not as asked (2): clip-b is at 240-360, not 210-330: clip-a (30-240) is there; clip-c is at 360-480, not 330-450: clip-b (240-360) is there'])
+    expect(changedIds(receipt)).toEqual(['clip-a'])
+  })
+
+  it('当步没落到、后面的步骤让它落到了：一句不说', () => {
+    const early: TimelineOperation = { kind: 'move', clipId: 'clip-b', startFrame: 150 }
+    expect(edit(film(), [early]).receipt.notes).toContain('Not as asked (1): clip-b is at 240-360, not 150-270: clip-a (0-240) is there')
+    const { receipt, spans } = edit(film(), [early, { kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: -90, ripple: true }])
+    expect(spans).toEqual({ 'clip-a': '0-150', 'clip-b': '150-270', 'clip-c': '270-390' })
+    expect(receipt.notes).toBeUndefined()
+  })
+
+  it('三段倒着排，每一段都落在说的那一帧：一句不说', () => {
+    const { receipt, spans } = edit(film(), [
+      { kind: 'move', clipId: 'clip-c', startFrame: 0 },
+      { kind: 'move', clipId: 'clip-a', startFrame: 120 },
+      { kind: 'move', clipId: 'clip-b', startFrame: 360 },
+    ])
+    expect(spans).toEqual({ 'clip-c': '0-120', 'clip-a': '120-360', 'clip-b': '360-480' })
+    expect(receipt.notes).toBeUndefined()
+    expect(changedIds(receipt).sort()).toEqual(['clip-a', 'clip-b', 'clip-c'])
+  })
+
+  it('当步正好落到、后面插进来的一镜把它推开：不算没落到', () => {
+    const { receipt } = edit(film(), [{ kind: 'move', clipId: 'clip-b', startFrame: 0 }, { kind: 'move', clipId: 'clip-c', startFrame: 0 }])
+    expect(receipt.notes).toBeUndefined()
+  })
+
+  it.each([
+    ['片尾以后', film(), { kind: 'move', clipId: 'clip-a', startFrame: 1000 }, 'clip-a is at 240-480, not 1000-1240: the last one closes up to the one before it'],
+    ['字幕要的地方有别的字幕', film(CAPTIONED), { kind: 'text', action: 'add', id: 'note', text: '到了', style: 'caption', startFrame: 300, endFrame: 360 }, 'note is at 330-390, not 300-360: caption-b (270-330) is there'],
+    ['字幕拉长碰到下一条', film(CAPTIONED), { kind: 'text', action: 'edit', clipId: 'caption-b', endFrame: 420 }, 'caption-b is at 270-390, not 270-420: caption-c (390-450) is there'],
+    ['素材不够长', film(), { kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: 60 }, 'clip-a got 0 of the 60 frames longer: its source has no more frames on that side'],
+    ['前面有一段挡着', film(), { kind: 'trim', clipId: 'clip-c', edge: 'left', deltaFrame: -60 }, 'clip-c got 0 of the 60 frames longer: clip-b (240-360) was in the way. Write ripple:true to make the later shots follow'],
+    ['说裁到多长、素材不够', film(), { kind: 'trim', clipId: 'clip-b', durationFrames: 180, ripple: true }, 'clip-b got 0 of the 60 frames longer: its source has no more frames on that side'],
+    ['字幕整条挪、那里有别的字幕', film(CAPTIONED), { kind: 'move', clipId: 'caption-b', startFrame: 400 }, 'caption-b is at 450-510, not 400-460: caption-c (390-450) is there'],
+    ['至少留一帧', film(), { kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -500 }, 'clip-b got 119 of the 500 frames shorter: a clip keeps at least one frame, and one for each of its captions'],
+  ] as [string, ReturnType<typeof film>, TimelineOperation, string][])('%s', (_name, base, operation, note) => {
+    expect(edit(base, [operation]).receipt.notes).toContain(`Not as asked (1): ${note}`)
+  })
+
+  it('说裁到多长、正好那么长：一句不说；字幕整条挪过去算改了它', () => {
+    const { receipt, spans } = edit(film(CAPTIONED), [{ kind: 'trim', clipId: 'clip-a', durationFrames: 90, ripple: true }, { kind: 'move', clipId: 'caption-b', startFrame: 130 }])
+    expect(spans).toMatchObject({ 'clip-a': '0-90', 'clip-b': '90-210', 'caption-b': '130-190' })
+    expect(receipt.notes).toBeUndefined()
+    expect(receipt.changed).toContainEqual({ op: 'move', clipId: 'caption-b', startFrame: 130, endFrame: 190 })
+  })
+
+  it('什么都没变：直说', () => {
+    const { receipt } = edit(film(), [{ kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: 60 }])
+    expect(receipt.changed).toBeUndefined()
+    expect(receipt.notes).toContain('Nothing on the timeline changed')
+  })
+})
+
+describe('旁注说的是整批做完的样子', () => {
+  it('半路上被压短、后来又删掉的字幕不提', () => {
+    const squeeze: TimelineOperation[] = [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -90 }]
+    expect(edit(film(CAPTIONED), squeeze).receipt.notes?.join()).toContain('caption-b')
+    expect(edit(film(CAPTIONED), [...squeeze, { kind: 'remove', clipIds: ['caption-b'] }]).receipt.notes).toBeUndefined()
+  })
+
+  it('接缝断了、转场跟着去掉就说；后面又加回来就不说', () => {
+    const joined = editTimeline(film(), [{ kind: 'transition', action: 'set', fromClipId: 'clip-b', toClipId: 'clip-c', type: 'dissolve', durationFrames: 15 }]).timeline
+    const apart: TimelineOperation[] = [{ kind: 'move', clipId: 'clip-c', startFrame: 0 }]
+    expect(edit(joined, apart).receipt.notes).toEqual(['Removed with their cut (1): clip-b>clip-c dissolve'])
+    expect(edit(joined, [...apart, { kind: 'move', clipId: 'clip-c', startFrame: 360 }, { kind: 'transition', action: 'set', fromClipId: 'clip-b', toClipId: 'clip-c', type: 'dissolve', durationFrames: 15 }]).receipt.notes).toEqual(['Nothing on the timeline changed'])
+  })
+})
+
+describe('remove 收片段编号，也收字幕编号', () => {
+  it('镜头和它的字幕一批删掉，后一镜和字幕挪到要的地方', () => {
+    const { spans, receipt } = edit(film(CAPTIONED), [
+      { kind: 'remove', clipIds: ['clip-b'] },
+      { kind: 'move', clipId: 'clip-c', startFrame: 240 },
+      { kind: 'remove', clipIds: ['caption-b'] },
+      { kind: 'text', action: 'edit', clipId: 'caption-c', startFrame: 270, endFrame: 330 },
+    ])
+    expect(spans).toEqual({ 'clip-a': '0-240', 'clip-c': '240-360', 'caption-c': '270-330' })
+    expect(changedIds(receipt).sort()).toEqual(['caption-b', 'caption-c', 'clip-b', 'clip-c'])
+    expect(receipt.notes).toBeUndefined()
+  })
+
+  it('先删字幕再删镜头，后面整体往前', () => {
+    const { spans } = edit(film(CAPTIONED), [{ kind: 'remove', clipId: 'caption-b' }, { kind: 'remove', clipId: 'clip-b' }, { kind: 'ripple', fromFrame: 240, deltaFrame: -120 }])
+    expect(spans).toEqual({ 'clip-a': '0-240', 'clip-c': '240-360', 'caption-c': '270-330' })
+  })
+
+  it('前一步已经连字幕一起带走：算做到了，回执写明删了它', () => {
+    const { result, receipt } = edit(film(CAPTIONED), [{ kind: 'remove', clipIds: ['clip-b'], ripple: true }, { kind: 'remove', clipIds: ['caption-b'] }])
+    expect(result.ok).toBe(true)
+    expect(receipt.changed).toContainEqual({ op: 'remove', clipId: 'caption-b' })
+  })
+
+  it('从没有过的编号：一处不动，列出现有的片段和字幕', () => {
+    const base = film(CAPTIONED)
+    const { result } = edit(base, [{ kind: 'remove', clipIds: ['clip-b'] }, { kind: 'remove', clipIds: ['caption-b', 'caption-z'] }])
+    expect(result.ok).toBe(false)
+    expect(result.timeline).toBe(base)
+    expect(result.diagnostics).toMatchObject([{ code: 'clip_not_found', operationIndex: 1 }])
+    expect(result.diagnostics[0].message).toContain('caption-z. The timeline has clip-a, clip-c, caption-b, caption-c')
+  })
+})

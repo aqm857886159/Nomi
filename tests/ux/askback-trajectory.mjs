@@ -5,8 +5,8 @@
 // 用户 2026-09-21 原话：「测试过程中会发现轨迹问题，里面经常有重试、参数出错，
 // 这些轨迹都对我们后续优化有帮助。」
 //
-// 走查的 `report.json` 只记工具**名**（`tools=[read_script,draft_shots,…]`），
-// 那是给人一眼看结论的，不是给人排查用的：一次 `draft_shots` 连发五遍到底是
+// 走查的 `report.json` 只记工具**名**（`tools=[read_script,add_shots,…]`），
+// 那是给人一眼看结论的，不是给人排查用的：一次 `add_shots` 连发五遍到底是
 // 「参数被拒了四次」还是「它在分五批建」，名字一列看不出半点。真相全在磁盘上那份
 // lane transcript 里（`.nomi/agent-sessions/*.jsonl`，入参与返回原文都在），
 // 但它是**按会话**存的、混着系统提示词和助手正文，没法按用例读。
@@ -17,14 +17,13 @@
 // ── 格式（一行一次调用，与 `docs/fixes/storyboard-reliability/round-*/trace.jsonl` 同族：
 //    一行一条 JSON，字段自解释，不引入新框架）──
 //
-//   { caseId, seq, toolCallId, name, args, isError, resultText,
+//   { caseId, seq, assistantMessage, toolCallId, name, args, isError, resultText,
 //     errorKind, retryOf, attempt, settled }
 //
 //   · `errorKind` —— 机器分类：`arg_rejected`（参数/schema 被拒）/ `domain_failed`（领域拒绝）
 //     / `none`。分开是因为它们该被修的地方完全不同：前者是工具面不好用，后者是世界不允许。
-//   · `retryOf` / `attempt` —— 「同一堵墙撞第几次」。判据与生产代码里的熔断**逐字相同**
-//     （`laneRepeatedFailure.mts`：工具名 + 失败正文首行），所以这份轨迹里数出来的次数
-//     和用户真机上熔断看到的次数是同一个数，不是第二套算法。
+//   · `assistantMessage` —— 本次读取中助手消息的序号。生产熔断回放用它还原同一批调用。
+//   · `retryOf` / `attempt` —— 逐次对照工具名和失败首行，只用于跨版本比较，见 wallKey。
 //   · `settled` —— 这次调用最终成没成（同一堵墙的最后一次是否 `isError: false`）。
 //
 // **通过的用例里的重试也要记**（用户点名）：所以这里不按 `isError` 过滤，全量落盘。
@@ -59,11 +58,13 @@ function classify(isError, resultText) {
 export function readAlignedCalls(projectDir) {
   const calls = []
   const results = new Map()
+  let assistantMessage = 0
   for (const session of readLaneTranscripts(projectDir)) {
     for (const message of laneMessages(session)) {
       if (message.role === 'assistant' && Array.isArray(message.content)) {
+        assistantMessage++
         for (const part of message.content) {
-          if (part?.type === 'toolCall') calls.push({ id: part.id, name: part.name, args: part.arguments })
+          if (part?.type === 'toolCall') calls.push({ id: part.id, name: part.name, args: part.arguments, assistantMessage })
         }
       } else if (message.role === 'toolResult') {
         const text = (Array.isArray(message.content) ? message.content : [])
@@ -76,6 +77,7 @@ export function readAlignedCalls(projectDir) {
     const result = results.get(call.id)
     return {
       toolCallId: call.id,
+      assistantMessage: call.assistantMessage,
       name: call.name,
       args: call.args,
       isError: result?.isError === true,

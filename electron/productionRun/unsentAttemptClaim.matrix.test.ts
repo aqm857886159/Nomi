@@ -93,7 +93,7 @@ type Kind = {
   /** 第一次尝试的回环行为（网络类）；本机类第一次根本到不了回环。 */
   server: Behaviour;
   /** 第一次尝试在本机怎么失败（只用于本机类）；第二次尝试一律正常。 */
-  local?: "credential-origin" | "illegal-header" | "credential-missing" | "fetch-layer-blocked" | "write-then-refused" | "script-before-send" | "script-after-send" | "script-after-send-missing-ref"
+  local?: "credential-origin" | "illegal-header" | "credential-missing" | "fetch-layer-blocked" | "write-then-refused" | "script-before-send" | "script-before-send-stall" | "script-after-send" | "script-after-send-missing-ref" | "script-after-send-stall"
     | "cli-timeout" | "cli-killed" | "cli-nonzero" | "cli-not-installed";
   expect: "released" | "reconcile" | "rejected";
   /** 失败面的分类（classifyGenerationError 的 kind）。 */
@@ -110,9 +110,11 @@ const KINDS: Kind[] = [
   { id: "reject-400", label: "供应商明确拒绝（400）", server: "reject-400", expect: "rejected", face: "" },
   { id: "write-then-refused", label: "先发出一笔、再在本机被拦（自定义脚本多步）", server: "accept", local: "write-then-refused", expect: "reconcile", face: "submission-unknown" },
   { id: "script-before-send", label: "自定义脚本还没发请求就抛错", server: "accept", local: "script-before-send", expect: "released", face: "custom-script-failed" },
+  { id: "script-before-send-stall", label: "自定义脚本发出第一笔之前被中断", server: "accept", local: "script-before-send-stall", expect: "released", face: "custom-script-stalled-local" },
   { id: "script-after-send", label: "自定义脚本发出一笔之后抛错", server: "accept", local: "script-after-send", expect: "reconcile", face: "submission-unknown" },
   // 脚本抛的话和本机缺参考图那句一字不差：单子已经出门，仍按「结果未知」，不许按字面认成「添加参考图」。
   { id: "script-after-send-missing-ref", label: "自定义脚本发出一笔之后抛出缺参考图那句话", server: "accept", local: "script-after-send-missing-ref", expect: "reconcile", face: "submission-unknown" },
+  { id: "script-after-send-stall", label: "自定义脚本发出一笔之后死循环被中断", server: "accept", local: "script-after-send-stall", expect: "reconcile", face: "submission-unknown" },
   // 即梦 / Antigravity 这类 CLI 执行器：子进程自己出网，不经 appFetch（V-1047 B1）。跑起来了就算可能已交出去。
   { id: "cli-timeout", label: "CLI 子进程跑起来后超时被杀", server: "accept", local: "cli-timeout", expect: "reconcile", face: "submission-unknown" },
   { id: "cli-killed", label: "CLI 子进程被杀", server: "accept", local: "cli-killed", expect: "reconcile", face: "submission-unknown" },
@@ -190,11 +192,15 @@ function engineATransport(origin: string): CanvasTransport {
         await requestJson(vendor(origin), apiKey, "POST", `${origin}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt, step: 1 });
         base = "https://api.elsewhere-vendor.test";
       }
-      if (local === "script-before-send" || local?.startsWith("script-after-send")) {
+      if (local?.startsWith("script-")) {
         // 真脚本执行器：抛错的是脚本自己。runtime 拆掉外壳、抛 causeError（customCallDispatch），这里照做。
         if (local?.startsWith("script-after-send")) await requestJson(vendor(origin), apiKey, "POST", `${origin}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt, step: 1 });
-        await runCustomCallScript({ vendor: vendor(origin), model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey, script: local === "script-after-send-missing-ref" ? "throw new Error('图生图缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成，或切回「文生图」。')" : "throw new TypeError('x is undefined')", prompt: payload.request.prompt, params: {}, taskKind: "text_to_image" })
-          .catch((error: unknown) => { throw error instanceof CustomCallScriptError ? error.causeError ?? error : error; });
+        // 死循环那一格拨快时钟，不真等满连续计算上限。
+        let now = Date.now();
+        const clock = local.endsWith("-stall") ? vi.spyOn(Date, "now").mockImplementation(() => (now += 100)) : undefined;
+        await runCustomCallScript({ vendor: vendor(origin), model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey, script: clock ? "while (true) {}" : local === "script-after-send-missing-ref" ? "throw new Error('图生图缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成，或切回「文生图」。')" : "throw new TypeError('x is undefined')", prompt: payload.request.prompt, params: {}, taskKind: "text_to_image" })
+          .catch((error: unknown) => { throw error instanceof CustomCallScriptError ? error.causeError ?? error : error; })
+          .finally(() => clock?.mockRestore());
       }
       const body = await requestJson(vendor(base), apiKey, "POST", `${base}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt }) as { data: Array<{ task_id: string }> };
       const id = body.data[0].task_id;
@@ -280,6 +286,11 @@ describe.each(ENTRIES)("入口：$label", (entry) => {
     if (kind.expect === "released") {
       expect(firstReceived, "确定没离开本机：供应商一笔都没收到").toBe(kind.local === "write-then-refused" ? 1 : 0);
       expect(surface.kind, "失败面说清原因").toBe(kind.face);
+      if (kind.local === "script-before-send-stall") {
+        expect(surface).toMatchObject({ primary: "open-script", secondary: null });
+        expect(job?.scriptWritesAnswered).toBeUndefined();
+      }
+      if (kind.local === "script-before-send") expect(surface.secondary).toBe("retry");
       expect(surface.primary, "下一步：处理好直接重试（凭据绑定这一类先去模型接入重新保存）").not.toBe("reconcile");
     }
     // 用户直接重试（参考卡这一格还换了模型）：认领放行，这一次真的发出去，供应商只多收一笔。

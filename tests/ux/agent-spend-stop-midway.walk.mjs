@@ -30,7 +30,7 @@ const A = { progress: 'board:SpendAskSplit/ask.sending', stop: 'board:SpendAskSp
 
 const present = createPresenter('S_STOP')
 const twelve = (tag) => Array.from({ length: 12 }, (_, index) => ({
-  title: `${tag} 第 ${index + 1} 张`, prompt: `${tag} 第 ${index + 1} 张：海边的灯塔，第 ${index + 1} 种天色`, taskKind: 'text_to_image', model: IMAGE,
+  title: `${tag} 第 ${index + 1} 张`, prompt: `${tag} 第 ${index + 1} 张：海边的灯塔，第 ${index + 1} 种天色`,
 }))
 
 /** 供应商这一叠（从 `from` 起）收到了几笔、受理了几笔（回了任务号）。 */
@@ -51,7 +51,7 @@ function sendingControls(card) {
 /** ① 正在发出 1/12：拍那一画面，然后放开受理、让它跑完。 */
 async function sendingRound(walk, win, projectId, locale) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone, waitForTurnEnd } = await present(walk, win, { locale, kind: 'image', shots: twelve })
+  const { card, operationId, turnDone, waitForTurnEnd } = await present(walk, win, { locale, kind: 'image', model: IMAGE, shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
   await expect(card.locator(CARD_PRIMARY), `${locale}：主按钮是「全部生成（12）」`).toContainText(primaryLabel(locale, { count: 12, kind: 'image' }))
   walk.fixture.holdSubmits(true)
@@ -60,7 +60,9 @@ async function sendingRound(walk, win, projectId, locale) {
     await clickOrFail(card.locator(CARD_PRIMARY), `${locale}：「全部生成（12）」`, { noWaitAfter: true })
     await expect(card.locator(CARD_PROGRESS), `${A.progress}：确认条只剩一行「正在发出第 1 张」（还没有一张落定）`)
       .toContainText(say(locale, 'agentPanelV4.spendBatchProgressImage', { current: 1, total: 12 }), { timeout: stationTimeout({ operations: 4 }) })
-    await expect(card.locator(CARD_TITLE), `${A.stop}：正在发出时不画标题`).toHaveCount(0)
+    await expectAbsent(card.locator(CARD_TITLE), {
+      provenBy: await proveProbe(card.locator(CARD_PROGRESS), '确认条显示发送进度'), message: `${A.stop}：正在发出时不画标题`,
+    })
     expect(await sendingControls(card), `${A.progress}：正在发出时没有主按钮、没有「不生成 ×」，「取消」在且可点`).toEqual({ confirm: 0, dismiss: 1, toggles: 0 })
     await expect.poll(() => vendorCounts(walk, imagesBefore).received, { message: `${locale}：画布批量并发的那一批到了供应商门口`, timeout: stationTimeout({ operations: 6 }) }).toBe(BATCH_CONCURRENCY)
     peak = vendorCounts(walk, imagesBefore).received
@@ -85,7 +87,7 @@ async function sendingRound(walk, win, projectId, locale) {
 /** ② 中途「取消」：供应商门口到了 6 笔（已经在交）时点「取消」，排着队的 6 镜收回。 */
 async function stopRound(walk, win, projectId, locale) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', shots: twelve })
+  const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', model: IMAGE, shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
   await watchStopNotice(win)
   walk.fixture.holdSubmits(true)

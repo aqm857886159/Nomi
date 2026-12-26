@@ -10,11 +10,16 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
+      - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
+      - preview_timeline
     required-providers:
       - text
       - image
@@ -36,7 +41,9 @@ metadata:
         goal: 把故事拆成一份短剧分镜方案：先立角色圣经（每个主要角色的静态特征/动态服装/禁改项），再按「钩子 → 升级 → 反转」切镜。交用户在创作区审阅修改。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - script
         pause: true
@@ -51,7 +58,9 @@ metadata:
         goal: 把方案落成画布：角色/场景定妆卡在前、镜头在后，每镜连上它引用的角色卡（character_ref）。定妆卡出图后请用户冻结，冻结后整批镜头才放行——这是跨镜不换脸的地基。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - storyboard
@@ -71,11 +80,14 @@ metadata:
           - kind: video
             family: seedance
       - id: assemble
-        goal: 剪辑已有片段，开场 3 秒留钩子、结尾留悬念，准备预览导出。
+        goal: 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。
         tools:
           - look_at_canvas
+          - look_at_media
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_clip_properties
+          - preview_timeline
         depends-on:
           - generate
         pause: true
@@ -134,7 +146,7 @@ license: AGPL-3.0-only
    - **动态特征**（服装/配饰——允许随剧情换）
    - **禁改项**（明确写出「这几样绝不能变」）
 
-   然后按「钩子 → 升级 → 反转」切镜，用 `draft_shots` 一次产出整份方案。
+然后按「钩子 → 升级 → 反转」切镜。用 `add_anchors` 建反复出现的角色与场景，拿到卡号后用 `add_shots` 写分镜。用户要求修改时用 `update_shots` 改已有镜头。
 
 3. **build 落画布 + 冻结定妆** —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
    每镜用 `arrange_canvas` 连上它引用的角色卡（`character_ref`）。定妆卡出图后**请用户冻结**——
@@ -144,7 +156,7 @@ license: AGPL-3.0-only
    系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
    **这一步花额度**，确认后才跑。
 
-5. **assemble 剪辑** —— 用 `read_timeline` 核对片段。缺镜头请用户先添加，再重读；用 `edit_timeline` 修剪已有片段，保留钩子和悬念。
+5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。
 
 ## 按需查阅方法论技能
 

@@ -1,4 +1,6 @@
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
+import { computeTimelineDuration } from '../timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
 import { settleCapabilityApply } from '../../../electron/shared/capabilityApplyReply'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
@@ -20,11 +22,10 @@ import { productionScriptSessionKey } from '../ai/agentSessionKey'
 import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
-import { createTimelineExportManifest } from '../export/exportApi'
-import { saveTimelineMedia, TimelineMediaError } from '../export/timelineMedia'
+import { prepareTimelineExport } from '../export/exportApi'
+import { TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
-import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
 import { prepareStoryboardPlanMaterialization } from '../generationCanvas/agent/storyboardPlan'
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
@@ -48,9 +49,9 @@ import {
 } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
-import { readTimelineSurface } from '../timeline/agent/timelineFrameRead'
+import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
 import { projectSavedForReceipt } from './projectSavedForReceipt'
@@ -62,7 +63,7 @@ import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdraw
 import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
-import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
@@ -260,19 +261,40 @@ async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: 
   return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
 }
 
-/** 制作流程要的导出清单：和手动导出同一步，先把素材存到本机；存不下来就把点名那句交回去，停在任务卡上。 */
+/** 排片时存入 timeline-v*.json 的镜头回执。导出直接用当时的完整时间轴。 */
+function arrangementReceipt(timeline: TimelineState) {
+  const visual = timeline.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio')
+  const shotByClip = new Map(visual.map((clip) => [clip.id, clip.sourceNodeId]))
+  return {
+    fps: timeline.fps,
+    durationFrames: computeTimelineDuration(timeline),
+    clips: visual.map(({ sourceNodeId: shotId, startFrame, endFrame }) => ({ shotId, startFrame, endFrame }))
+      .sort((a, b) => a.startFrame - b.startFrame || a.shotId.localeCompare(b.shotId)),
+    subtitles: (timeline.textClips ?? []).map(({ startFrame, endFrame, text, style }) => ({ startFrame, endFrame, text, style })),
+    transitions: (timeline.transitions ?? []).flatMap(({ fromClipId, toClipId, type, durationFrames }) => {
+      const fromShotId = shotByClip.get(fromClipId)
+      const toShotId = shotByClip.get(toClipId)
+      return fromShotId && toShotId ? [{ fromShotId, toShotId, type, ...(durationFrames ? { durationFrames } : {}) }] : []
+    }),
+  }
+}
+
+/** 素材没存下来时，把点名的那句话交给制作任务卡。 */
 async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
-  const timeline = await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes })
-    .catch((error: unknown) => { if (error instanceof TimelineMediaError) return error; throw error })
-  if (timeline instanceof TimelineMediaError) return { stopped: timeline.message }
-  const { manifest } = createTimelineExportManifest({
-    projectId,
-    timeline,
-    aspectRatio: selectCompositionAspectRatio(state),
-    resolution: selectCompositionResolution(state),
-    quality: selectCompositionQuality(state),
-  })
-  return { manifest }
+  try {
+    const { manifest } = await prepareTimelineExport({
+      projectId,
+      timeline: state.timeline,
+      generationNodes: useGenerationCanvasStore.getState().nodes,
+      aspectRatio: selectCompositionAspectRatio(state),
+      resolution: selectCompositionResolution(state),
+      quality: selectCompositionQuality(state),
+    })
+    return { manifest }
+  } catch (error) {
+    if (error instanceof TimelineMediaError) return { stopped: error.message }
+    throw error
+  }
 }
 
 /** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
@@ -335,6 +357,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
   if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
   if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)
@@ -391,7 +414,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'timeline.read': {
       if (data.operation === 'preview_timeline') {
         if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-        const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, frame: data.frame })
+        const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
         const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
         loaded.assertCurrent()
         return result
@@ -403,16 +426,18 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
               startFrame: data.startFrame,
               endFrame: data.endFrame,
             } as Parameters<typeof executeTimelineReadTarget>[0]
-          : { operation: 'read_timeline' },
+          : timelineReadSemanticInputSchema.parse({
+              operation: 'read_timeline',
+              ...(data.offset !== undefined ? { offset: data.offset } : {}),
+            }) as Parameters<typeof executeTimelineReadTarget>[0],
       )
     }
     case 'timeline.write': {
-      if (data.operation === 'preview') {
-        const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
-        return executeTimelineReadTarget({ operation: 'propose_edit_plan', ...plan } as Parameters<typeof executeTimelineReadTarget>[0])
-      }
-      const signal = new AbortController().signal
+      const signal = loaded?.signal ?? new AbortController().signal
       const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
+      if (data.operation === 'preview') {
+        return previewTimelineEditPlan(plan as Parameters<typeof previewTimelineEditPlan>[0], { projectId: projectId || activeId || '', signal })
+      }
       const input = data.operation === 'undo'
         ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
         : { operation: 'apply_edit_plan', ...plan }
@@ -647,14 +672,21 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
       if (result.scopeError) throw new Error(result.scopeError)
-      if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
-      const timelineContract = draftFilmTimelineFromState(useWorkbenchStore.getState().timeline)
+      if (!result.ok) {
+        if (result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+        const detail = 'error' in result.outcome && result.outcome.error
+          ? result.outcome.error
+          : 'reason' in result.outcome && result.outcome.reason
+            ? result.outcome.reason
+            : result.outcome.status
+        throw new Error(`Failed to arrange shots on the timeline: ${detail}`)
+      }
       return {
         arranged: result.sent.length,
         total: result.total,
         placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
         skipped: result.skipped,
-        timelineContract,
+        timelineContract: arrangementReceipt(useWorkbenchStore.getState().timeline),
       }
     }
     case 'production.verify-shots': {
@@ -664,18 +696,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       return verifyShotsForProduction(shotNodeIds, loaded)
     }
-    case 'production.export': {
-      const project = typeof data.projectId === 'string' ? data.projectId : ''
-      const state = useWorkbenchStore.getState()
-      // Production Run exports are the final quality gate: a rough cut without
-      // captions or a complete shot sequence must stop with an actionable
-      // message instead of being reported as a finished film. Manual exports
-      // without a runId retain the existing flexible editor behavior.
-      if (typeof data.runId === 'string' && data.runId.trim()) {
-        assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
-      }
-      return productionExportManifest(project || activeId || '', state)
-    }
+    case 'production.export':
+      return productionExportManifest(projectId || activeId || '', useWorkbenchStore.getState())
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))
   }

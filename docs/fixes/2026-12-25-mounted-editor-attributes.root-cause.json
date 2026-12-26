@@ -1,0 +1,100 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-mounted-editor-attributes",
+  "problem_type": "Mounted editor attributes outlive their React inputs",
+  "symptom": "Switching an open workbench to English leaves the composer named 给 Nomi 的消息.",
+  "direct_cause": "PromptEditor rebuilds editorProps, but useEditor skips option updates while its nonempty canvas dependency list stays equal.",
+  "class_root": "The shared adapter only supplied view attributes at creation. The locale tests in promptSuggestionMenu.test.tsx chose a language before mounting and missed changes during editing.",
+  "context": { "kind": "not-context-related" },
+  "affected_population": ["Creators switching languages or changing a shot's index while its prompt is mounted"],
+  "scope_paths": ["src/workbench/common/useNomiRichTextEditor.ts"],
+  "entry_points": ["Agent composer language switch", "Storyboard prompt label change"],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ueberdosis/tiptap/blob/main/packages/react/src/useEditor.ts",
+      "checked_at": "2026-12-25",
+      "purpose": "Compare the nonempty dependency path with installed @tiptap/react 3.35.2."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://tiptap.dev/docs/editor/api/editor#setoptions",
+      "checked_at": "2026-12-25",
+      "purpose": "Update editorProps.attributes on the existing editor."
+    }
+  ],
+  "invariants": ["The same editable DOM node exposes the current accessible name and retains the draft and selection in both locale directions."],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/common/useNomiRichTextEditor.ts",
+    "tests": ["src/workbench/assets/promptSuggestionMenu.test.tsx"]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-24",
+  "doors": [
+    { "kind": "write", "path": "src/workbench/assets/PromptEditor.tsx", "symbol": "useNomiTiptapEditor" },
+    { "kind": "write", "path": "src/workbench/common/useNomiRichTextEditor.ts", "symbol": "useNomiTiptapEditor" }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "Prompts supply localized attributes and rich documents supply paste handling. Both use the same editor lifecycle."
+  },
+  "generality_proof": "Both callers pass memoized editorProps through the sole useEditor adapter. The adapter updates the view independently of the locale, label source and document codec.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/common/useNomiRichTextEditor.ts",
+      "symbol": "useNomiTiptapEditor",
+      "responsibility": "Apply changed view options to the mounted editor independently of recreation dependencies."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "entry_point": "AgentPanelV4Composer",
+      "disposition": "enforced",
+      "evidence": "Passes agentPanelV4.message and the multiline textbox attributes to PromptEditor."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "entry_point": "StoryboardShotRow",
+      "disposition": "enforced",
+      "evidence": "Passes storyboardEditor.promptAria with the shot index through PromptSkeletonSegments to PromptEditor."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new label on a retained view can leave its accessible name stale.",
+    "same_class_scan": [
+      "Searching for useEditor and editorProps found one adapter and two callers. The document caller supplies a static class.",
+      "Searching for PromptEditor found Agent, storyboard and canvas callers. The canvas supplies no ariaLabel."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/common/useNomiRichTextEditor.ts",
+    "invariant": "Changes to editorProps reach the mounted view even when the editor identity is stable.",
+    "failure_mode": "A stable recreation key can no longer suppress view attribute updates.",
+    "exception_policy": "none",
+    "strategy": "Compare the current and requested props by reference and apply changes with setOptions. Reopen if the locale round trip changes node identity, content, editability or selection, or leaves a stale name.",
+    "artifacts": ["src/workbench/common/useNomiRichTextEditor.ts"]
+  },
+  "regression_tests": ["src/workbench/assets/promptSuggestionMenu.test.tsx"],
+  "class_regression_tests": ["src/workbench/assets/promptSuggestionMenu.test.tsx"],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The adapter lacked a live update step. There was no second attribute writer."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@tiptap/react and @tiptap/core 3.35.2",
+    "target": "A compatible TipTap release that synchronizes editorProps with stable nonempty dependencies",
+    "rationale": "The current API supports in-place updates and upstream useEditor still skips this case.",
+    "exit_criteria": ["Remove the adapter effect when the mounted locale round trip and the existing canvas lock and undo tests pass without it."]
+  },
+  "migration": "Only live view attributes change. Persisted drafts and translations keep their existing format.",
+  "residual_risks": ["DOM tests do not verify the spoken output of an operating system screen reader."]
+}

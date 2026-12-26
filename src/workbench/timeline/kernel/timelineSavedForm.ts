@@ -1,3 +1,18 @@
+import {
+  asSavedArray as asArray,
+  asSavedRecord as asRecord,
+  formatUnrecognized,
+  idsIn,
+  orMalformed,
+  patchSaved as patch,
+  readRows,
+  trimmedText as trimmed,
+  unseenIn,
+  writeRows,
+  type SavedFormMalformed,
+  type SavedRecord,
+  type SavedRow,
+} from '../../project/savedFormMerge'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming, type ClipFraming } from '../clipFraming'
@@ -7,46 +22,52 @@ import { DEFAULT_TIMELINE_PROFILE, toFiniteNonNegativeInteger } from '../timelin
 import {
   TIMELINE_TRACK_DEFINITIONS,
   savedTrackType,
+  type TimelineAudioRole,
   type TimelineClip,
   type TimelineClipAudio,
   type TimelineClipType,
   type TimelineState,
   type TimelineTextClip,
+  type TimelineTrack,
   type TimelineTransition,
 } from '../timelineTypes'
-import { nearestLegalStart } from './timelineGeometry'
+import { byStart, nearestLegalStart, type Span } from './timelineGeometry'
+import { freeId } from './timelineInspect'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
-// 认不出的内容不丢：读的时候单独留着，存的时候原样放回原位。
+// 比这一版新的 Nomi 写的东西不丢：读的时候把文件原样挂在每样东西自己身上，存的时候照它写，只改这一版动过的字段；行只用来定先后。
 
 declare class KernelStamp { private readonly stampedByKernel: true }
 /** 只有 kernel/ 里的几个入口能造出这种时间轴；手拼一个对象、或在别处改一个字段，类型都对不上。 */
 export type KernelTimeline = TimelineState & KernelStamp
 
 /** 文件里的一条轨：可能是别的版本写的，所以字段都可能没有。要读内容先过 loadTimeline。 */
-type SavedTimelineTrack = { id?: string; type?: string; label?: string; clips?: unknown[] }
+type SavedTimelineTrack = { id?: string; type?: string; label?: string; audioRole?: string; clips?: unknown[] }
 export type SavedTimeline = Omit<Composition, 'tracks' | 'textClips' | 'transitions'> & {
   tracks: SavedTimelineTrack[]
   textClips: unknown[]
   transitions?: unknown[]
 }
 
-/** 文件里有、现在认不出的内容。界面不显示，只负责存回去还在。 */
+type SavedTrackRow = { raw: unknown; key: string; clips: SavedRow<TimelineClip>[] }
+
+/** 打开时文件的原样，存盘时照它写回。界面只看 unrecognized。 */
 export type UnreadTimelineContent = {
-  tracks: Array<{ index: number; raw: object }>
-  clips: Array<{ trackId: string; raw: object }>
-  textClips: object[]
-  transitions: object[]
+  file: SavedRecord
+  tracks: SavedTrackRow[]
+  textClips: SavedRow<TimelineTextClip>[]
+  transitions: SavedRow<TimelineTransition>[]
+  /** 这一版认不出的全部内容，排好序连成一串；空串 = 没有。内容不变它就不变，与位置无关。 */
+  unrecognized: string
+  /** 该是列表、却不是列表的字段（空串 = 整条时间轴不是对象）：读不进来，由项目读取那一层隔离。 */
+  malformed: SavedFormMalformed[]
 }
 type LoadedTimeline = { timeline: Composition & KernelTimeline; unread: UnreadTimelineContent | null }
-type SavedRecord = Record<string, unknown>
 
 const DEFAULT_TIMELINE_FPS = 30
-const TRANSITION_TYPES = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
-
-const asRecord = (value: unknown): SavedRecord | null => value && typeof value === 'object' && !Array.isArray(value) ? value as SavedRecord : null
-const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : []
-const trimmed = (value: unknown): string => typeof value === 'string' ? value.trim() : ''
+const TRANSITION_TYPES: TimelineTransition['type'][] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
+const AUDIO_ROLES: readonly TimelineAudioRole[] = ['voiceover', 'bgm', 'sfx', 'other']
+const readAudioRole = (value: unknown): TimelineAudioRole | undefined => AUDIO_ROLES.find((role) => role === value)
 
 /** 非正 / 非有限值回退默认 30；其余原样留着（导出维度、时长、adelay 都按它走）。 */
 function readFps(value: unknown): number {
@@ -118,104 +139,159 @@ function readTextClip(input: unknown): TimelineTextClip | null {
   return clip
 }
 
+/** 没见过的类型读成硬切：成片画面不变，但它在接缝上占着位子，切、挪、删都跟着走，点加号是改它、不是再加一条。 */
 function readTransition(input: unknown): TimelineTransition | null {
   const raw = asRecord(input)
   const fromClipId = trimmed(raw?.fromClipId)
   const toClipId = trimmed(raw?.toClipId)
-  if (!raw || !fromClipId || !toClipId || !TRANSITION_TYPES.includes(String(raw.type))) return null
+  const type = trimmed(raw?.type)
+  if (!raw || !fromClipId || !toClipId || !type) return null
   const durationFrames = Number.isInteger(raw.durationFrames) && Number(raw.durationFrames) > 0 ? Number(raw.durationFrames) : undefined
-  return { fromClipId, toClipId, type: raw.type as TimelineTransition['type'], ...(durationFrames ? { durationFrames } : {}) }
+  return { fromClipId, toClipId, type: TRANSITION_TYPES.find((known) => known === type) ?? 'cut', ...(durationFrames ? { durationFrames } : {}) }
 }
 
-/** 能读懂的进 known，读不懂但有内容的原样进 unread。 */
-function readEach<T>(values: unknown[], read: (value: unknown) => T | null, keep: (raw: object) => void): T[] {
-  return values.flatMap((value) => {
-    const known = read(value)
-    if (known) return [known]
-    if (asRecord(value)) keep(value as object)
-    return []
-  })
+/** 这条轨收的片段。 */
+const readOwnClip = (type: TimelineClipType) => (input: unknown): TimelineClip | null => {
+  const clip = readClip(input, type)
+  return clip?.type === type ? clip : null
+}
+const idOf = (item: { id: string }) => item.id
+const seamOf = (item: TimelineTransition) => `${item.fromClipId} ${item.toClipId}`
+
+type TrackDefinition = typeof TIMELINE_TRACK_DEFINITIONS[number]
+
+/** 哪一行是哪条轨：先按编号认，再把剩下的同名旧类型认给还空着的轨。 */
+function claimTracks(rows: unknown[]): Map<number, TrackDefinition> {
+  const claimed = new Map<number, TrackDefinition>()
+  for (const matches of [
+    (track: SavedRecord, definition: TrackDefinition) => track.id === definition.id,
+    (track: SavedRecord, definition: TrackDefinition) => track.type === definition.savedType,
+  ]) {
+    for (const definition of TIMELINE_TRACK_DEFINITIONS) {
+      if ([...claimed.values()].includes(definition)) continue
+      const index = rows.map(asRecord).findIndex((track, at) => track && !claimed.has(at) && matches(track, definition))
+      if (index >= 0) claimed.set(index, definition)
+    }
+  }
+  return claimed
 }
 
-/**
- * 老项目里重复的编号（旧版每次启动从 1 重数）：先到的不动，后面的接 ~2、~3，跳过已被占用的。
- * 只看文件内容，所以同一份文件读几次编号都一样；转场仍指着先到的那段。
- */
-function separateDuplicateIds<T extends { id: string }>(items: T[], seen: Set<string>, taken: Set<string>): T[] {
-  return items.map((item) => {
-    if (!seen.has(item.id)) { seen.add(item.id); return item }
-    let copy = 2
-    while (taken.has(`${item.id}~${copy}`)) copy += 1
-    const id = `${item.id}~${copy}`
-    taken.add(id)
-    seen.add(id)
-    return { ...item, id }
-  })
-}
-
-const byStart = (left: { startFrame: number }, right: { startFrame: number }) => left.startFrame - right.startFrame
+const readSettings = (raw: SavedRecord): Omit<Composition, 'tracks' | 'textClips' | 'transitions' | 'unseen'> => ({
+  version: 1,
+  fps: readFps(raw.fps),
+  aspect: isPreviewAspectRatio(raw.aspect) ? raw.aspect : DEFAULT_TIMELINE_PROFILE.aspect,
+  aspectAuthority: raw.aspectAuthority === 'explicit' || raw.aspectAuthority === 'storyboard' ||
+    raw.aspectAuthority === 'auto-first-visual' ? raw.aspectAuthority : DEFAULT_TIMELINE_PROFILE.aspectAuthority,
+  resolution: raw.resolution === '720p' ? '720p' : DEFAULT_TIMELINE_PROFILE.resolution,
+  quality: raw.quality === 'small' || raw.quality === 'high' ? raw.quality : DEFAULT_TIMELINE_PROFILE.quality,
+  scale: Math.max(0.1, Number.isFinite(Number(raw.scale)) ? Number(raw.scale) : 1),
+  playheadFrame: toFiniteNonNegativeInteger(raw.playheadFrame, 0),
+})
 
 /** 读入唯一入口。legacy：旧项目没有画幅字段时用来推断画幅的两份旧数据，只在缺字段时用一次。 */
 export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown; storyboardAspect?: unknown } = {}): LoadedTimeline {
-  const raw: SavedRecord = asRecord(saved) ?? {}
-  const unread: UnreadTimelineContent = { tracks: [], clips: [], textClips: [], transitions: [] }
-
-  // 先按编号认轨，再把剩下的同名旧类型认给还空着的轨；认不出的整条留着。
-  const savedTracks = asArray(raw.tracks).map(asRecord)
-  const claimed = new Map<string, number>()
-  for (const matches of [
-    (track: SavedRecord, definition: typeof TIMELINE_TRACK_DEFINITIONS[number]) => track.id === definition.id,
-    (track: SavedRecord, definition: typeof TIMELINE_TRACK_DEFINITIONS[number]) => track.type === definition.savedType,
-  ]) {
-    for (const definition of TIMELINE_TRACK_DEFINITIONS) {
-      if (claimed.has(definition.id)) continue
-      const index = savedTracks.findIndex((track, at) => track && ![...claimed.values()].includes(at) && matches(track, definition))
-      if (index >= 0) claimed.set(definition.id, index)
-    }
+  const file: SavedRecord = asRecord(saved) ?? {}
+  const malformed: UnreadTimelineContent['malformed'] = saved === undefined || saved === null || asRecord(saved) ? [] : [{ field: '', raw: saved }]
+  const listAt = (value: unknown, field: string) => {
+    if (value !== undefined && value !== null && !Array.isArray(value)) malformed.push({ field, raw: value })
+    return asArray(value)
   }
-  savedTracks.forEach((track, index) => {
-    if (track && ![...claimed.values()].includes(index)) unread.tracks.push({ index, raw: track })
-  })
-
-  const readTracks = TIMELINE_TRACK_DEFINITIONS.map(({ savedType, ...track }) => {
-    const source = savedTracks[claimed.get(track.id) ?? -1]
-    const readOwn = (value: unknown) => {
-      const clip = readClip(value, savedType)
-      return clip?.type === savedType ? clip : null
+  const savedTracks = listAt(file.tracks, 'tracks')
+  const claimed = claimTracks(savedTracks)
+  const claimedIds = new Set<string>([...claimed.values()].map((definition) => definition.id))
+  const trackRows = savedTracks.map((raw, index): SavedTrackRow => {
+    const definition = claimed.get(index)
+    if (definition) {
+      return { raw, key: definition.id, clips: readRows(listAt((raw as SavedRecord).clips, `tracks[${index}].clips`), readOwnClip(definition.savedType), idOf) }
     }
-    return { ...track, clips: readEach(asArray(source?.clips), readOwn, (clip) => unread.clips.push({ trackId: track.id, raw: clip })).sort(byStart) }
+    const record = asRecord(raw)
+    const id = trimmed(record?.id)
+    if (record && record.type === 'audio' && id && !claimedIds.has(id)) {
+      claimedIds.add(id)
+      return { raw, key: id, clips: readRows(listAt(record.clips, `tracks[${index}].clips`), readOwnClip('audio'), idOf) }
+    }
+    return { raw, key: '', clips: [] }
   })
-  const readTextClips = readEach(asArray(raw.textClips), readTextClip, (clip) => unread.textClips.push(clip)).sort(byStart)
+  const textRows = readRows(listAt(file.textClips, 'textClips'), readTextClip, idOf)
+  const transitionRows = readRows(listAt(file.transitions, 'transitions'), readTransition, seamOf)
 
-  const taken = new Set([...readTracks.flatMap((track) => track.clips), ...readTextClips].map((clip) => clip.id))
+  // 轨的编号、类型和显示名由程序给，版本号不拿来判断：这几样和这一版不同不算认不出。
+  const { version: _version, tracks: _tracks, textClips: _textClips, transitions: _transitions, ...fileSettings } = file
+  const settings = readSettings(file)
+  const unseen = [
+    ...unseenIn(fileSettings, settings),
+    ...trackRows.flatMap(({ raw, key, clips }) => {
+      if (!key) return unseenIn(raw, null)
+      const { id: _id, type: _type, label: _label, audioRole: rawRole, clips: _clips, ...rest } = raw as SavedRecord
+      const audioRole = (raw as SavedRecord).type === 'audio' || key === 'audioTrack' ? readAudioRole(rawRole) : undefined
+      return [
+        ...unseenIn(rest, {}),
+        ...(rawRole !== undefined ? unseenIn({ audioRole: rawRole }, audioRole ? { audioRole } : {}) : []),
+        ...clips.flatMap((row) => unseenIn(row.raw, row.before)),
+      ]
+    }),
+    ...[...textRows, ...transitionRows].flatMap((row) => unseenIn(row.raw, row.before)),
+  ]
+  const unseenIds = [...new Set(idsIn(unseen))]
+
+  /**
+   * 老项目里重复的编号（旧版每次启动从 1 重数）：先到的不动，后面的接 ~2、~3，跳过已被占用的。
+   * 只看文件内容，所以同一份文件读几次编号都一样；转场仍指着先到的那段。
+   */
+  const taken = new Set([...unseenIds, ...[...trackRows.flatMap((track) => track.clips), ...textRows].map((row) => row.key)])
   const seen = new Set<string>()
-  const tracks = readTracks.map((track) => ({ ...track, clips: separateDuplicateIds(track.clips, seen, taken) }))
-  const textClips = separateDuplicateIds(readTextClips, seen, taken).reduce<TimelineTextClip[]>((placed, clip) => {
+  const known = <T extends Span & { id: string }>(rows: SavedRow<T>[]): T[] => rows
+    .flatMap((row) => row.before ? [{ row, item: row.before }] : [])
+    .sort((left, right) => byStart(left.item, right.item))
+    .map(({ row, item }) => {
+      if (seen.has(item.id)) {
+        row.key = freeId(taken, item.id, '~')
+        taken.add(row.key)
+      }
+      seen.add(row.key)
+      return row.key === item.id ? item : { ...item, id: row.key }
+    })
+  const rowRole = (row?: SavedTrackRow) => {
+    const role = readAudioRole(asRecord(row?.raw)?.audioRole)
+    return role ? { audioRole: role } : {}
+  }
+  const builtInIds = new Set<string>(TIMELINE_TRACK_DEFINITIONS.map((definition) => definition.id))
+  const tracks: TimelineTrack[] = [
+    ...TIMELINE_TRACK_DEFINITIONS.map(({ savedType: _savedType, ...track }) => {
+      const row = trackRows.find((item) => item.key === track.id)
+      return { ...track, ...(track.type === 'audio' ? rowRole(row) : {}), clips: known(row?.clips ?? []) }
+    }),
+    ...trackRows
+      .filter((row) => row.key && !builtInIds.has(row.key))
+      .map((row) => ({
+        id: row.key,
+        type: 'audio' as const,
+        label: trimmed(asRecord(row.raw)?.label) || row.key,
+        ...rowRole(row),
+        clips: known(row.clips),
+      })),
+  ]
+  const textClips = known(textRows).reduce<TimelineTextClip[]>((placed, clip) => {
     const duration = Math.max(1, clip.endFrame - clip.startFrame)
     const startFrame = nearestLegalStart(placed, duration, clip.startFrame)
     placed.push({ ...clip, startFrame, endFrame: startFrame + duration })
     return placed
   }, [])
-  const transitions = readEach(asArray(raw.transitions), readTransition, (transition) => unread.transitions.push(transition))
+  const transitions = transitionRows.flatMap((row) => row.before ?? [])
 
-  const timeline: Composition = {
-    version: 1,
-    fps: readFps(raw.fps),
-    aspect: isPreviewAspectRatio(raw.aspect) ? raw.aspect : DEFAULT_TIMELINE_PROFILE.aspect,
-    aspectAuthority: raw.aspectAuthority === 'explicit' || raw.aspectAuthority === 'storyboard' ||
-      raw.aspectAuthority === 'auto-first-visual' ? raw.aspectAuthority : DEFAULT_TIMELINE_PROFILE.aspectAuthority,
-    resolution: raw.resolution === '720p' ? '720p' : DEFAULT_TIMELINE_PROFILE.resolution,
-    quality: raw.quality === 'small' || raw.quality === 'high' ? raw.quality : DEFAULT_TIMELINE_PROFILE.quality,
-    scale: Math.max(0.1, Number.isFinite(Number(raw.scale)) ? Number(raw.scale) : 1),
-    playheadFrame: toFiniteNonNegativeInteger(raw.playheadFrame, 0),
+  const composition: Composition = {
+    ...settings,
     tracks,
     textClips,
     ...(transitions.length ? { transitions } : {}),
+    ...(unseenIds.length ? { unseen: unseenIds } : {}),
   }
-  return {
-    timeline: (isPreviewAspectRatio(raw.aspect) ? timeline : inferLegacyAspect(timeline, legacy)) as Composition & KernelTimeline,
-    unread: Object.values(unread).some((items) => items.length > 0) ? unread : null,
-  }
+  const timeline = (file.aspect === undefined || file.aspect === null ? inferLegacyAspect(composition, legacy) : composition) as Composition & KernelTimeline
+  // 文件里现有的每一项，这一版自己写出来都逐字节相同：不用记原样（缺的项照常补上）。
+  const ours = Object.fromEntries(Object.entries(saveTimeline(timeline, null)).filter(([key]) => key in file))
+  if (malformed.length === 0 && unseen.length === 0 && JSON.stringify(ours) === JSON.stringify(file)) return { timeline, unread: null }
+  const unrecognized = formatUnrecognized(unseen)
+  return { timeline, unread: { file, tracks: trackRows, textClips: textRows, transitions: transitionRows, unrecognized, malformed } }
 }
 
 /** Only old records need inference. Reopening a saved composition must not replay storyboard edits. */
@@ -235,21 +311,37 @@ function inferLegacyAspect(timeline: Composition, legacy: { previewAspect?: unkn
 
 export const createDefaultTimeline = (): Composition & KernelTimeline => loadTimeline().timeline
 
-/** 写回旧格式。字段名、顺序和以前一样；读的时候留下的内容放回原位。 */
-export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineContent | null): SavedTimeline {
-  const { tracks: _tracks, textClips: _textClips, transitions: _transitions, ...rest } = timeline as Composition & KernelTimeline
-  const tracks: SavedTimelineTrack[] = timeline.tracks.map((track) => ({
-    id: track.id,
-    type: savedTrackType(track),
-    label: track.label,
-    clips: [...track.clips, ...(unread?.clips ?? []).filter((entry) => entry.trackId === track.id).map((entry) => entry.raw)],
-  }))
-  for (const { index, raw } of unread?.tracks ?? []) tracks.splice(index, 0, raw)
-  const transitions = [...(timeline.transitions ?? []), ...(unread?.transitions ?? [])]
-  return {
-    ...rest,
-    tracks,
-    textClips: [...timeline.textClips, ...(unread?.textClips ?? [])],
-    ...(timeline.transitions || transitions.length ? { transitions } : {}),
+/** 写回旧格式。没有认不出的内容时，字段名、顺序和以前一样；有就照文件的行和字段写，轨也按文件里的次序。 */
+export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineContent | null, scale = (timeline as Composition).scale): SavedTimeline {
+  const { tracks: _tracks, textClips: _textClips, transitions: _transitions, unseen: _unseen, ...settings } = timeline as Composition & KernelTimeline
+  const file = unread?.file ?? {}
+  const rows = unread?.tracks ?? []
+  const writeTrack = (track: TimelineTrack, row?: SavedTrackRow): SavedTimelineTrack => {
+    const saved = row ? row.raw as SavedRecord : {
+      id: track.id,
+      type: savedTrackType(track),
+      label: track.label,
+      ...(track.audioRole ? { audioRole: track.audioRole } : {}),
+    }
+    // 换了画面类型的那一段换过轨：文件原样照它原来的类型读，认得的旧设置才去得掉。
+    const read = (raw: unknown) => readClip(raw, savedTrackType(track))
+    return { ...saved, clips: orMalformed(writeRows(row?.clips ?? [], track.clips, read, idOf), saved.clips) }
   }
+  const tracks = [
+    ...rows.map((row) => {
+      const track = timeline.tracks.find((item) => item.id === row.key)
+      return track ? writeTrack(track, row) : row.raw
+    }),
+    ...timeline.tracks.filter((track) => !rows.some((row) => row.key === track.id)).map((track) => writeTrack(track)),
+  ]
+  const transitions = writeRows(unread?.transitions ?? [], timeline.transitions ?? [], readTransition, seamOf)
+  const now = {
+    ...settings,
+    scale,
+    tracks: orMalformed(tracks, file.tracks, timeline.tracks.every((track) => track.clips.length === 0)),
+    textClips: orMalformed(writeRows(unread?.textClips ?? [], timeline.textClips, readTextClip, idOf), file.textClips),
+    ...(timeline.transitions || file.transitions ? { transitions: orMalformed(transitions, file.transitions) } : {}),
+  }
+  const before = Object.fromEntries(Object.entries(readSettings(file)).filter(([key]) => key in file))
+  return patch(file, before, now) as SavedTimeline
 }

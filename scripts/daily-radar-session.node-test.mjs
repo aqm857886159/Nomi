@@ -5,7 +5,7 @@ import { makeTempDir } from './_test-temp.mjs'
 //  · 同一天两个不同工作树先后开会话，第二个拿到第一个的摘要（含新增数），不再跑（否则「新反馈」被先开的会话吃掉，
 //    后开的协调会话看到「新增 0」）；
 //  · hook 不许动工作树里任何文件（git status --porcelain 为空）；
-//  · hook 路径里没有扣费请求（模型雷达带 --no-liveness）。
+//  · hook 与手动清单共用无参数入口，真实请求边界由 model-radar.node-test.mjs 验证。
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { RADARS, communityQrLinesOrWhy, competitiveRadarLine, fetchNightlyWalk, fetchRadars, latestCompetitiveReportDate, nightlyWalkLine, radarStateFile, readState, runSession, sessionReport, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { RADARS, cacheSummary, communityQrLinesOrWhy, competitiveRadarLine, fetchNightlyWalk, fetchRadars, latestCompetitiveReportDate, nightlyWalkLine, radarStateFile, readState, runSession, sessionReport, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
@@ -393,18 +393,122 @@ describe('hook 不许动工作树', () => {
     } finally { cleanup(repo, cache) }
   })
 
-  test('模型雷达在 hook 路径里带 --no-liveness（没有任何扣费请求）；模型雷达脚本把结果写到仓库外', () => {
+  test('模型雷达钩子只运行默认清单命令，结果写到仓库外', () => {
     const models = RADARS.find((radar) => radar.key === 'models')
-    assert.ok(models.argv.includes('--no-liveness'))
+    assert.equal(models.script, 'radar:models')
+    assert.deepEqual(models.argv, ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts'])
     const source = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'model-radar.ts'), 'utf8')
-    assert.match(source, /--no-liveness/)
     assert.doesNotMatch(source, /SNAPSHOT_DIR,\s*"latest\.json"/, 'latest.json 不能再写进仓库')
-    assert.doesNotMatch(source, /SNAPSHOT_DIR,\s*"liveness\.json"/, 'liveness.json 不能再写进仓库')
+  })
+
+  test('切换缓存目录后仍隐藏旧摘要里的自定义绝对路径，保留相对路径与链接', async () => {
+    const text = [
+      '结果已写 /custom/old-cache/model-radar/latest.json',
+      String.raw`失败 D:\Old Cache\custom\daily-radar\report.json`,
+      '参考 docs/research/model-radar/kie.json 和 https://example.org/model-radar/help',
+    ].join('\n')
+    const state = { radars: { models: { success: { at: NOW.toISOString(), text } } } }
+    const report = await sessionReport({ root: '/x', now: NOW, state, cacheDir: '/different/cache' })
+    assert.doesNotMatch(report, /old-cache|Old Cache|custom/)
+    assert.ok(report.includes('结果已写 $NOMI_INTAKE_CACHE/model-radar/latest.json'))
+    assert.ok(report.includes(String.raw`失败 $NOMI_INTAKE_CACHE\daily-radar\report.json`))
+    assert.ok(report.includes('参考 docs/research/model-radar/kie.json 和 https://example.org/model-radar/help'))
+  })
+
+  for (const [root, suffix] of [
+    ["/volumes/O'Brien/old-cache", '/model-radar/latest.json'],
+    [String.raw`D:\O'Brien Cache\legacy`, String.raw`\daily-radar\report.json`],
+    [String.raw`\\NAS\O'Brien Cache`, String.raw`\model-radar\latest.json`],
+    ['/volumes/cache`v2', '/model-radar/latest.json'],
+    ['D:\\old cache`v2', String.raw`\daily-radar\summary`],
+    ["/volumes/Artists'/legacy", '/model-radar/latest.json'],
+    [String.raw`D:\Artists'\legacy`, String.raw`\daily-radar\report.json`],
+    [String.raw`\\NAS\Artists'\legacy`, String.raw`\model-radar\latest.json`],
+    ['/volumes/cache`v2`/legacy', '/model-radar/latest.json'],
+    ["/volumes/艺术家'/legacy", '/model-radar/latest.json'],
+    ["/volumes/𠮷'/legacy", '/model-radar/latest.json'],
+    ["/volumes/Cafe\u0301'/legacy", '/model-radar/latest.json'],
+  ]) {
+    test(`旧摘要只替换缓存根 ${root}`, async () => {
+      const text = `报告 ${root}${suffix}`
+      const state = { radars: { models: { success: { at: NOW.toISOString(), text } } } }
+      const report = await sessionReport({ root: '/x', now: NOW, state, cacheDir: '/cache' })
+      assert.ok(report.split('\n').includes(`报告 $NOMI_INTAKE_CACHE${suffix}`))
+    })
+  }
+
+  test('普通文件路径与同一行的链接、相对路径和已隐藏的缓存根都保留原文', () => {
+    for (const text of [
+      "open '/tmp/a' failed, see https://example.org/model-radar/help",
+      "open '/tmp/a' failed, see docs/research/model-radar/kie.json",
+      'open /tmp/a failed, see $NOMI_INTAKE_CACHE/daily-radar/report.json',
+    ]) assert.equal(cacheSummary(text, '/different/cache'), text)
+    assert.equal(
+      cacheSummary("see /tmp/a '/volumes/x/model-radar/latest.json'", '/different/cache'),
+      "see /tmp/a '$NOMI_INTAKE_CACHE/model-radar/latest.json'",
+    )
+    assert.equal(
+      cacheSummary("读取 /tmp/a 失败，详见：'/volumes/x/model-radar/latest.json'", '/different/cache'),
+      "读取 /tmp/a 失败，详见：'$NOMI_INTAKE_CACHE/model-radar/latest.json'",
+    )
+    assert.equal(
+      cacheSummary('读取 /tmp/a 失败，详见：`/volumes/x/model-radar/latest.json`', '/different/cache'),
+      '读取 /tmp/a 失败，详见：`$NOMI_INTAKE_CACHE/model-radar/latest.json`',
+    )
+    assert.equal(
+      cacheSummary(String.raw`读取 /tmp/a 失败，详见：'D:\x\daily-radar\report.json'`, '/different/cache'),
+      String.raw`读取 /tmp/a 失败，详见：'$NOMI_INTAKE_CACHE\daily-radar\report.json'`,
+    )
+    assert.equal(
+      cacheSummary(`报告 "/volumes/Artists '/legacy/model-radar/latest.json"`, '/different/cache'),
+      `报告 "$NOMI_INTAKE_CACHE/model-radar/latest.json"`,
+    )
+  })
+
+  test('32K 个无雷达后缀的路径起点在 5ms 内处理完', () => {
+    const text = " /x'".repeat(32 * 1024)
+    const start = performance.now()
+    const summary = cacheSummary(text, '/different/cache')
+    const elapsed = performance.now() - start
+    assert.equal(summary, text)
+    assert.ok(elapsed < 5, `cacheSummary took ${elapsed}ms`)
+  })
+
+  test('缓存摘要、失败详情和旧版会话结果只显示相对缓存位置', async () => {
+    const cache = tmp('nomi-radar-cache-')
+    const env = { NOMI_INTAKE_CACHE: cache }
+    try {
+      const latest = path.join(cache, 'model-radar', 'latest.json')
+      const run = async (_root, radar) => radar.key === 'docs'
+        ? { status: 1, stderr: `cannot write ${latest}` }
+        : { status: 0, stdout: `结果已写 ${latest}` }
+      const text = await fetchThenOpen({ env, run })
+      const state = readState(radarStateFile(env))
+      for (const summary of [text, state.radars.models.success.text, state.radars.docs.attempt.detail]) {
+        assert.ok(!summary.includes(cache))
+        assert.match(summary, /model-radar[\\/]latest\.json/)
+      }
+      state.radars.models.success.text = '结果已写 /Users/fixture/Library/Caches/nomi-intake/model-radar/latest.json'
+      const legacy = await sessionReport({ root: '/x', state, now: NOW })
+      assert.doesNotMatch(legacy, /\/Users\/fixture/)
+      assert.match(legacy, /model-radar\/latest\.json/)
+    } finally { cleanup(cache) }
   })
 })
 
 describe('锁', () => {
   const age = (lock, minutes) => { const at = (Date.now() - minutes * 60_000) / 1000; fs.utimesSync(lock, at, at) }
+
+  test('带令牌的活锁沿用进程存活期限，旧令牌不能释放它', () => {
+    const lock = path.join(tmp('nomi-radar-lock-'), 'probe.lock')
+    assert.equal(tryLock(lock, 'current'), true)
+    age(lock, 10)
+    unlock(lock, 'old')
+    assert.equal(fs.readFileSync(lock, 'utf8'), `${process.pid}:current`)
+    assert.equal(tryLock(lock, 'next'), false)
+    unlock(lock, 'current')
+    assert.equal(fs.existsSync(lock), false)
+  })
 
   test('持有者还活着：抓十分钟也不算过期；进程没了、超过上限、写坏了才接手', () => {
     const dir = tmp('nomi-radar-lock-')

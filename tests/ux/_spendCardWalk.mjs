@@ -18,7 +18,7 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, INTERVENTION_REJECT, recorded, sendCanvas, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
-import { lastUserText } from './full-walk/brain.mjs'
+import { draftShotIdsOf, lastUserText, operationIdOf, toolResultText } from './full-walk/brain.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 
 export const SPEND_CARD = `${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`
@@ -83,12 +83,14 @@ function askText(tag, count, kind, locale) {
 
 /**
  * 每条走查一个起草器（`prefix` 区分走查）：Agent 起草 `shots`、再 `generate` 把它们摆上卡（`generate` 等用户答完卡才返回）。
- * `shots(tag)` 给出这一轮 draft_shots 的镜头（标题、提示词、taskKind、candidate、参数）；`shotIds` 只摆其中几镜（默认全摆）。
+ * `shots(tag)` 给出镜头内容，模型和设置作用于整批。少数混合规格的走查用 `revise(shotIds)` 指定需要单独修改的镜头。
  * turnDone.received 只证明模型收到工具回执。连续发送的轮次用 waitForTurnEnd 等本轮答复上屏和面板空闲。
  */
 export function createPresenter(prefix) {
   let round = 0
-  return async function present(walk, win, { shots, locale = 'zh-CN', kind = 'image', presentShotIds, waitForCard = true }) {
+  return async function present(walk, win, {
+    shots, locale = 'zh-CN', kind = 'image', model, aspectRatio, options, revise, presentShotIds, waitForCard = true,
+  }) {
     round += 1
     const tag = `${prefix}_${round}`
     const planCall = `${prefix.toLowerCase().replace(/_/g, '-')}-${round}`
@@ -99,19 +101,16 @@ export function createPresenter(prefix) {
     const planner = walk.fixture.expectText({
       label: `the agent drafts ${drafted.length} ${kind} shots (${tag})`,
       match: (body) => lastUserText(body).includes(ask),
-      reply: { type: 'tool', id: planCall, name: 'draft_shots', args: { shots: drafted } },
+      reply: { type: 'tool', id: planCall, name: 'add_shots', args: { media: kind, model, aspectRatio, options, shots: drafted } },
     })
-    let operationId
-    const draftResult = walk.fixture.expectText({
-      label: `the draft result carries the host-generated operationId (${tag})`,
-      match: (body) => {
-        const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === planCall)
-        if (!result) return false
-        operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
-        return true
-      },
+    const awaitWrite = id => walk.fixture.expectText({
+      label: `the write result carries the host-generated operationId (${id})`,
+      match: body => toolResultText(body, id) !== null,
       reply: { type: 'hold' },
     })
+    const draftResult = awaitWrite(planCall)
+    const editCall = `${planCall}-edit`
+    const revision = revise && awaitWrite(editCall)
     let receipt = ''
     let request = ''
     const turnDone = walk.fixture.expectText({
@@ -128,7 +127,17 @@ export function createPresenter(prefix) {
     await sendCanvas(win, ask)
     await recorded(planner.received, `${tag} draft request`)
     // 草稿要落 N 个节点：按工作量给安全网。
-    await recorded(draftResult.received, `${tag} draft result`, stationTimeout({ operations: Math.max(4, drafted.length) }))
+    const record = await recorded(draftResult.received, `${tag} draft result`, stationTimeout({ operations: Math.max(4, drafted.length) }))
+    const summary = toolResultText(record.body, planCall)
+    const operationId = operationIdOf(summary)
+    if (!operationId) throw new Error(`${tag} draft receipt has no operationId`)
+    if (revision) {
+      const ids = draftShotIdsOf(summary)
+      expect(ids).toHaveLength(drafted.length)
+      draftResult.release({ type: 'tool', id: editCall, name: 'update_shots', args: { operationId, items: revise(ids) } })
+      const edited = await recorded(revision.received, `${tag} update result`)
+      expect(operationIdOf(toolResultText(edited.body, editCall))).toBe(operationId)
+    }
     // 点名摆哪几镜要用宿主给的 shotId：先读回这一份计划。
     const projectId = walk.report.projectId
     let shotIds
@@ -136,7 +145,8 @@ export function createPresenter(prefix) {
       const plan = await planShots(win, projectId, operationId)
       shotIds = presentShotIds(plan)
     }
-    draftResult.release({ type: 'tool', id: generateCall, name: 'generate', args: { operationId, ...(shotIds ? { shotIds } : {}) } })
+    const ready = revision ?? draftResult
+    ready.release({ type: 'tool', id: generateCall, name: 'generate', args: { operationId, ...(shotIds ? { shotIds } : {}) } })
     const card = win.locator(SPEND_CARD)
     const count = shotIds?.length ?? drafted.length
     if (waitForCard) {

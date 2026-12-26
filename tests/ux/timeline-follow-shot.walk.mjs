@@ -31,10 +31,11 @@ const AFTER = { ...BEFORE, 'shot-1': 150, 'shot-2': 0, voice: 180, 'line-1': 170
 
 const { app, win, panel } = await project.open('[data-text-clip-id="line-1"]')
 const at = (id) => panel.locator(id.startsWith('line') ? `[data-text-clip-id="${id}"]` : `[data-testid="timeline-clip"][data-clip-id="${id}"]`)
-/** 第 3 镜从头到尾不动，拿它当尺子把像素换成帧。 */
+/** 第 3 镜从头到尾不动，拿它当尺子把像素换成帧。每一段的右边留着 1 像素的缝，尺子要把它算回来。 */
 async function ruler() {
   const box = await at('shot-3').boundingBox()
-  return { perFrame: box.width / SHOT, zero: box.x - box.width * 2 }
+  const length = box.width + 1
+  return { perFrame: length / SHOT, zero: box.x - length * 2 }
 }
 async function starts() {
   const { perFrame, zero } = await ruler()
@@ -77,6 +78,15 @@ try {
   await check('按一次撤销：镜头、字幕、配音全回来', BEFORE)
   await snapTo(win, '04-undone')
   await checkSaved('项目文件也回来了', BEFORE)
+
+  // 项目打开先到生成页、再切来剪辑页：点一下时间轴，空格就能放（藏起来的画布曾把空格接走）。
+  await at('shot-3').click()
+  const playhead = () => panel.locator('.workbench-timeline__playhead').evaluate((el) => el.style.transform)
+  const parked = await playhead()
+  await win.keyboard.press('Space')
+  await expect.poll(playhead, { message: '点过片段后按空格开始播放', timeout: stationTimeout({ operations: 1 }) }).not.toBe(parked)
+  await win.keyboard.press('Space')
+  console.log('  ✓ 点过片段后按空格开始播放')
   console.log('\n✅ 跟着镜头走，走查通过')
 } catch (error) {
   console.error(`\n❌ ${error.message}`)

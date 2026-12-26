@@ -3,11 +3,11 @@ import { LANE_CODING_TOOL_NAMES } from '../electron/agentLane/laneCodingTools.mt
 import { LANE_TOOL_REQUEST_TOOL_NAME } from '../electron/agentLane/laneToolGroups.mts'
 import { plannedEdgeSchema } from '../electron/shared/agentCapabilities/canvasWrite'
 import { mcpToolNames } from '../electron/shared/agentCapabilities/registry'
-import { timelineOperationSchema } from '../electron/shared/agentCapabilities/timelineRead'
+import { timelineEditPlanModelSchema, timelineOperationSchema } from '../electron/shared/agentCapabilities/timelineRead'
 import { TIMELINE_WRITE_ALIASES } from '../electron/shared/agentCapabilities/timelineWrite'
-import { draftShotSchema } from '../electron/shared/agentCapabilities/verbs/writeVerbs'
+import { GENERATION_DEFAULT_TASK_KINDS } from '../electron/shared/contracts/generationModelDefaultsContract'
 import { faceByTool } from './skill-tool-binding-faces'
-import { allKeyNames, declaredToolsOf } from './skill-tool-binding-lib.mjs'
+import { allKeyNames, declaredToolsOf, faceTreeOf } from './skill-tool-binding-lib.mjs'
 
 // faceByTool 由 VERB_DECLARATIONS 装配。外部技能还会引用 MCP 别名，读子技能用 pi 的 read。
 const tools = new Set([...faceByTool.keys(), ...mcpToolNames(), ...LANE_CODING_TOOL_NAMES, LANE_TOOL_REQUEST_TOOL_NAME])
@@ -19,25 +19,19 @@ const kinds = new Set<string>(timelineOperationSchema.options.flatMap<string>(br
 
 // 裸 snake_case 默认按工具查。出现在正文里的枚举值、模型参数、错误码和叙事标签不是调用。
 const values = new Set<string>([
-  ...draftShotSchema.shape.taskKind.unwrap().options, ...plannedEdgeSchema.shape.mode.unwrap().options,
+  ...GENERATION_DEFAULT_TASK_KINDS, ...plannedEdgeSchema.shape.mode.unwrap().options,
   'negative_prompt', 'no_generic_contract', 'ensemble_unseen', 'ghost_flashback', 'silence_breakdown',
   'start_video', 'draft_enhance', 'draft_cache', 'generate_audio',
 ])
 
-const timelineFields = allKeyNames(faceByTool.get('edit_timeline'))
-const timeline = /\b(?:edit_timeline|nomi_timeline_edit)\b/
-// 只查上轨承诺。移动已有片段、加字幕、用户自行操作均不属于这种承诺。
-const placement = [
-  /按镜序排(?:片|布)|排(?:片)?(?:进|到|入|上)?时间轴|(?:镜头|分镜|素材|视频)上轨/,
-  /(?:放置?|插|添加|追加|加|排|铺)(?:进|到|在|上|入)(?:主|视频|音频|指定)?(?:轨道?|时间[轴线])/,
-  /(?:插入|添加|追加|放入|新建|加入)(?:新的?|已生成的?|视频)*(?:镜头|片段|分镜|素材)/,
-  /\b(?:place|append|insert|add|arrange|put)\s+(?:(?:a|an|the|new|generated|video|all|these|each)\s+)*(?:shots?|clips?|footage|videos?|media)\b/i,
-]
-const warning = /无对应动词|不在.{0,8}能力范围|不(?:要|能|支持|可|允许|存在)|无法|禁止|交给用户|请用户|\b(?:cannot|can't|do not|does not|doesn't|not supported|unsupported|never)\b/i
+// 应用内的小工具没有 kind，只核名字；一次写几种操作的只剩外部这一个。
+const timelineFields = allKeyNames(faceTreeOf(timelineEditPlanModelSchema))
+const timeline = /\bnomi_timeline_edit\b/
+const warning = /不(?:要|能|支持|可|允许|存在)|无法|禁止|\b(?:cannot|can't|do not|does not|doesn't|not supported|unsupported|never)\b/i
 const assignment = /\b(kind|op|operation)\b["'`]?\s*[:=：]\s*["'`]?([\w-]+)/g
-const shorthand = /\bedit_timeline(?:\.|\(\s*["']?)([\w-]+)(?=["']?\s*(?:\)|`|\())/g
+const shorthand = /\bnomi_timeline_edit(?:\.|\(\s*["']?)([\w-]+)(?=["']?\s*(?:\)|`|\())/g
 
-type Finding = { line: number, kind: 'verb' | 'edit_timeline', name: string, text: string }
+type Finding = { line: number, kind: 'verb' | 'operation', name: string, text: string }
 
 export function findInvalidSkillReferences(source: string, declared: string[] = declaredToolsOf(source)): Finding[] {
   const lines = source.split('\n')
@@ -63,24 +57,14 @@ export function findInvalidSkillReferences(source: string, declared: string[] = 
     if (line.trim()) timelineExample = timeline.test(line) || (fenced && timelineExample)
     for (const clause of line.split(/[，。；;！!]|\.\s|\bbut\b|但是?|然而/)) {
       const negative = warning.test(clause)
-      const mentionsTimeline = timeline.test(clause)
-      if (!negative && (mentionsTimeline || /时间[轴线]|轨道|\btimeline\b|\btrack\b/i.test(clause))) {
-        for (const pattern of placement) {
-          const claim = pattern.exec(clause)
-          if (!claim) continue
-          report('edit_timeline', claim[0])
-          break
-        }
-      }
-
       // 显式 kind/op 包括内联调用和跨行 JSON。operation 是传输层方法，不能拿它充当 kind。
       if (timelineExample && !negative) {
         for (const match of clause.matchAll(shorthand)) {
-          if (!kinds.has(match[1]!)) report('edit_timeline', match[1]!)
+          if (!kinds.has(match[1]!)) report('operation', match[1]!)
         }
         for (const match of clause.matchAll(assignment)) {
           const name = match[2]!
-          if (!(match[1] === 'operation' ? methods : kinds).has(name)) report('edit_timeline', name)
+          if (!(match[1] === 'operation' ? methods : kinds).has(name)) report('operation', name)
         }
       }
 
@@ -102,7 +86,7 @@ export function findInvalidSkillReferences(source: string, declared: string[] = 
           if (timeline.test(before) && !call && (namedOperation || !tools.has(name))) {
             if (negative || kinds.has(name)) continue
             if (!namedOperation && (timelineFields.has(name) || methods.has(name))) continue
-            report('edit_timeline', name)
+            report('operation', name)
           } else if (!tools.has(name) && (call || ((singleVerb || name.includes('_')) && !values.has(name)))) {
             report('verb', name)
           }

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { findEdgeHitPoint, findElementHitPoint, findNodeHitPoint, followArrivalHint, readArrivalLedger, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasResetView, canvasZoomSlider } from './_shell.mjs'
@@ -396,7 +396,10 @@ try {
 
   const compactDefault = await clip.evaluate((element) => element.getAttribute('data-clip-mode') === 'compact')
     && (await clips.count()) === 4
-    && (await win.getByTestId('clip-node-preview').count()) === 0
+  await expectAbsent(win.getByTestId('clip-node-preview'), {
+    provenBy: await proveProbe(clips.nth(3), '紧凑剪辑节点已有素材'),
+    message: '紧凑模式默认不打开预览',
+  })
   const canvasVideoFrameReady = await frameReady()
   const canvasVideoAudioEnabled = await player.evaluate(video => video.muted === false)
   await win.mouse.move(sourcePoint.x, sourcePoint.y)
@@ -407,7 +410,7 @@ try {
   const clipNodeIsWideEnough = (await clip.boundingBox())?.width >= 750
   const rulerBoxBeforeDrag = await clip.getByTestId('clip-node-ruler').boundingBox()
   const mediaLaneBox = await clip.getByTestId('clip-node-media-lane').boundingBox()
-  const thirtySecondLabelBox = await clip.getByText('00:30', { exact: true }).boundingBox()
+  const thirtySecondLabelBox = await clip.getByText('0:30.00', { exact: true }).boundingBox()
   const axisViewportBox = await clip.getByTestId('clip-node-axis-content').locator('..').boundingBox()
   const rulerDoesNotOverlapMedia = Boolean(rulerBoxBeforeDrag && mediaLaneBox && rulerBoxBeforeDrag.y + rulerBoxBeforeDrag.height <= mediaLaneBox.y)
   const thirtySecondHasTrailingSpace = Boolean(
@@ -563,7 +566,12 @@ try {
   const segmentCanvasExport = (await outputEdges.count()) === 5
   await runExport(/独立片段/, '下载', '已导出 4 个视频文件')
   const fiveOutputEdges = (await outputEdges.count()) === 5
-  const restingEdgesHaveNoLabels = (await win.locator('.generation-canvas-v2__edge-control').count()) === 0
+  await expectAbsent(win.locator('.generation-canvas-v2__edge-control'), {
+    provenBy: await proveProbe(outputEdges.nth(4), '导出后五条输出连线已挂载'),
+    message: '未点击连线时不显示连线控件',
+  })
+  // 上面的控件缺席断言失败会直接退出；保持窗口结束时还要确认五条边没有一起消失。
+  const restingEdgesHaveNoLabels = (await outputEdges.count()) === 5
   await preview.getByRole('button', { name: '关闭预览' }).click()
   // v0.22.1 起「导出到画布」不再替人挪视口：新节点落在屏外，由画布边缘提示指路。像用户一样点提示过去看输出
   // （followArrivalHint 验方向、张数、点完完整进舞台、提示消失）。已知 = 导出前就在的卡 + 新卡里已经看得见的（卡片中心在舞台里，与产品同口径）。
@@ -696,7 +704,13 @@ try {
     document.querySelector('[data-clip-node="true"][data-node-id="canvas-clip-editor"]')
       ?.querySelectorAll('[data-testid="clip-node-clip"]').length === count + 1
   ), beforeImport, { timeout: 30_000 })
-  const realImport = (await clips.count()) === beforeImport + 1 && (await win.locator('[role="alert"]:visible').count()) === 0
+  // 两次导入都在新增片段挂载时检查警报，避免长时间重试等到错误通知自行消失。
+  const alertCheckTimeout = 50
+  const realImport = (await clips.count()) === beforeImport + 1
+  await expectAbsent(win.locator('[role="alert"]:visible'), {
+    provenBy: await proveProbe(clips.nth(beforeImport), '导入视频后剪辑轨多了一段素材'),
+    message: '导入视频后没有可见警报',
+  }, alertCheckTimeout)
   const importedClip = clips.last()
   await importedClip.scrollIntoViewIfNeeded()
   const importedClipBox = await importedClip.boundingBox()
@@ -743,7 +757,10 @@ try {
   const importedImage = clips.last()
   await importedImage.scrollIntoViewIfNeeded()
   const realImageImport = (await clips.count()) === beforeImageImport + 1
-    && (await win.locator('[role="alert"]:visible').count()) === 0
+  await expectAbsent(win.locator('[role="alert"]:visible'), {
+    provenBy: await proveProbe(clips.nth(beforeImageImport), '导入图片后剪辑轨多了一段素材'),
+    message: '导入图片后没有可见警报',
+  }, alertCheckTimeout)
   const imageExtend = await dragClipEnd(importedImage, 30, screenshots.imageResize)
   const imageExtensionFollowsPointer = Boolean(
     imageExtend.preview

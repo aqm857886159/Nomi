@@ -2,7 +2,7 @@ import { mediaKindFromContentType } from '../assets/mediaTypes'
 import { builtinCatalogModelKeys } from '../catalog/seedBuiltins'
 import type { Model } from '../catalog/types'
 import { declaredImageInputSupport } from '../shared/modelAvailability'
-import { mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
+import { mentionAsFileName, mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
 // 把「文字 prompt + 待发附件」拼成 Vercel AI SDK 的 user message content。
 // 纯函数（字节读取由 resolveBytes 回调注入），便于单测。
 // 图片 → image part（只有「不能读图」才不发）；PDF → file part（按这一行的 `inputModalities` 声明门控）；其它文档 → 计数提示（S4 抽文本接手）。
@@ -61,9 +61,19 @@ export function projectAgentPromptForSend(prompt: string, attachments: readonly 
   return projectPromptForSend(prompt,references)
 }
 
+/**
+ * **已经收下**的那条消息每次请求都要重新拼一遍：@ 过的素材后来没了，就写成它的文件名，不为它停下，
+ * 也绝不把内部地址发出去。要不要发，在收下之前那道门（`projectAgentPromptForSend`）就问完了。
+ */
+export function projectAcceptedPrompt(prompt: string, attachments: readonly AgentUserAttachment[]): string {
+  return projectPromptForSend(prompt, numberPromptReferences(mediaReferences(attachments)), mentionAsFileName)
+}
+
 export async function buildAgentUserContent(params: {
   prompt: string
   attachments?: AgentUserAttachment[]
+  /** 这条消息挂过、这次解不出来的附件有几个（`gone` 不在项目里了 / `unread` 没读到）。 */
+  missing?: Readonly<{ gone: number; unread: number }>
   /** 由 `modelImageInputSupport` 给出；只有「不能」才不发图。 */
   imageInput: ImageInputSupport
   supportsPdfInput: boolean
@@ -71,8 +81,7 @@ export async function buildAgentUserContent(params: {
   /** 文档（docx/xlsx/csv/txt/md）抽文本，注入 prompt（任何文本模型可用）。 */
   extractText: (attachment: AgentUserAttachment) => Promise<string | null>
 }): Promise<AgentUserContent> {
-  const { prompt, attachments = [], imageInput, supportsPdfInput, resolveBytes, extractText } = params
-  if (!attachments.length) return prompt
+  const { prompt, attachments = [], missing = { gone: 0, unread: 0 }, imageInput, supportsPdfInput, resolveBytes, extractText } = params
 
   const mediaAttachments = mediaReferences(attachments)
   const ordered = numberPromptReferences(mediaAttachments)
@@ -81,7 +90,9 @@ export async function buildAgentUserContent(params: {
   const mediaParts: Array<ImagePart | FilePart> = []
   const docBlocks: string[] = []
   let droppedImages = 0
+  let unreadImages = 0
   let droppedPdfs = 0
+  let unreadPdfs = 0
   let failedDocs = 0
 
   for (const att of attachments) {
@@ -95,12 +106,12 @@ export async function buildAgentUserContent(params: {
       // 「不知道」照发：真后端收得下就看图，拒图就走现有 Agent 错误面——不替它把图先丢了。
       if (imageInput === 'unsupported') { droppedImages += 1; continue }
       const bytes = resolveBytes(att.url)
-      if (!bytes) { droppedImages += 1; continue }
+      if (!bytes) { unreadImages += 1; continue }
       mediaParts.push({ type: 'image', image: bytes, mimeType: att.contentType })
     } else if (isPdf(att)) {
       if (!supportsPdfInput) { droppedPdfs += 1; continue }
       const bytes = resolveBytes(att.url)
-      if (!bytes) { droppedPdfs += 1; continue }
+      if (!bytes) { unreadPdfs += 1; continue }
       mediaParts.push({ type: 'file', data: bytes, mimeType: 'application/pdf', fileName: att.fileName })
     } else {
       const text = await extractText(att)
@@ -109,12 +120,25 @@ export async function buildAgentUserContent(params: {
     }
   }
 
+  // 每一种「没发出去」各说各的原因：混成一句，模型就会叫用户去换模型，而图其实是没了。
   const notes: string[] = []
+  if (missing.gone > 0) {
+    notes.push(`（注：这条消息里有 ${missing.gone} 个附件已经不在项目里，没有发给你；要用就请用户重新添加。）`)
+  }
+  if (missing.unread > 0) {
+    notes.push(`（注：这条消息里有 ${missing.unread} 个附件这次没读到，没有发给你。）`)
+  }
   if (droppedImages > 0) {
-    notes.push(`（注：${droppedImages} 张图片未发送——当前模型不支持图片输入或读取失败。可在助手里换一个支持图片的模型。）`)
+    notes.push(`（注：${droppedImages} 张图片未发送——当前模型不支持图片输入。可在助手里换一个支持图片的模型。）`)
+  }
+  if (unreadImages > 0) {
+    notes.push(`（注：${unreadImages} 张图片未发送——读取失败。）`)
   }
   if (droppedPdfs > 0) {
     notes.push(`（注：${droppedPdfs} 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）`)
+  }
+  if (unreadPdfs > 0) {
+    notes.push(`（注：${unreadPdfs} 个 PDF 未发送——读取失败。）`)
   }
   if (failedDocs > 0) {
     notes.push(`（注：${failedDocs} 个文档未能读取内容。）`)

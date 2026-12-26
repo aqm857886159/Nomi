@@ -31,7 +31,7 @@
   ],
   "entry_points": [
     "Inline generation, remaining generation, Agent approval, canvas placement, external materialization and plan projection.",
-    "Desktop startup, MCP storyboard authoring and draft_shots schema assembly."
+    "Desktop startup, MCP storyboard authoring and add_shots and update_shots schema assembly."
   ],
   "external_sources": [],
   "internal_only_reason": "The storyboard plan and visible outbound invariant belong to the Nomi domain.",
@@ -206,13 +206,18 @@
     {
       "kind": "read",
       "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
-      "symbol": "storyboardModelFaceSchema"
+      "symbol": "addShotsSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "updateShotsSchema"
     }
   ],
   "door_reduction": {
     "before": 12,
-    "after": 31,
-    "why_not": "The before count is the script census of compileShotOutbound, projectShotNode and autoReferenceFromCanvas. The after census additionally includes the shared model resolver, metadata projector and default-model hook. Creation, update, quote, editor and the phase guard must retain their distinct responsibilities while consuming the same part-specific data. The row preparation and whole-plan preparation doors now consume the same auto-reference owner and carry the normalized data into their downstream consumers. The host parser, MCP author and draft_shots callers have distinct input contracts and share the same explicit keyframe projection."
+    "after": 32,
+    "why_not": "The before count is the script census of compileShotOutbound, projectShotNode and autoReferenceFromCanvas. The after census additionally includes the shared model resolver, metadata projector and default-model hook. Creation, update, quote, editor and the phase guard must retain their distinct responsibilities while consuming the same part-specific data. The row preparation and whole-plan preparation doors now consume the same auto-reference owner and carry the normalized data into their downstream consumers. The host parser, MCP author and add_shots and update_shots callers have distinct input contracts with explicitly selected keyframe fields."
   },
   "generality_proof": "The single part-aware compiler and reference metadata projection cover both new and existing nodes; automatic reference editing and row strip use the same binding record. autoReferenceFromCanvas owns readiness and settlement for both parts. Editor, guarded generation, row drafts and whole-plan preparation share that derivation; the prepared shot or plan is the sole input of subsequent projection. Projecting writable fields from the nested editor schema prevents a new internal field from silently joining the host or model schema.",
   "shared_boundaries": [
@@ -252,8 +257,13 @@
       "responsibility": "Select keyframe fields for host authors while leaving editor ledgers in project storage."
     },
     {
-      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
-      "symbol": "storyboardModelFaceSchema",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "addShotsSchema",
+      "responsibility": "Publish only model-writable keyframe inputs with a single model name."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "updateShotsSchema",
       "responsibility": "Publish only model-writable keyframe inputs with a single model name."
     }
   ],
@@ -290,9 +300,15 @@
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
-      "entry_point": "storyboardModelFaceSchema",
+      "entry_point": "addShotsSchema",
       "disposition": "enforced",
-      "evidence": "The draft_shots tool accepts a single keyframe model name and excludes both editor ledgers."
+      "evidence": "The add_shots tool accepts a single keyframe model name and excludes both editor ledgers."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "entry_point": "updateShotsSchema",
+      "disposition": "enforced",
+      "evidence": "The update_shots tool accepts a single keyframe model name and excludes both editor ledgers."
     }
   ],
   "recurrence_of": "2026-09-30-storyboard-outbound-owner",
@@ -302,7 +318,7 @@
     "same_class_scan": [
       "door-map compileShotOutbound: projection and buildShotRowNodes; door-map projectShotNode: override, projection, actions and drafts; door-map autoReferenceFromCanvas: editor, guard and batch phase.",
       "Expanded door-map to shotRowArgs, prepareStoryboardPlanMaterialization and autoReferencedMode; the legacy fixture compares visible outbound, direct row creation, whole-plan creation and batch refresh.",
-      "door-map storyboardAuthorFieldsSchema storyboardModelFaceSchema covers host generation, MCP author input and draft_shots. Both the nested and top-level ledger are private to the editor."
+      "door-map storyboardAuthorFieldsSchema addShotsSchema updateShotsSchema covers host generation, MCP author input and add_shots and update_shots. Both the nested and top-level ledger are private to the editor."
     ]
   },
   "prevention": {

@@ -9,6 +9,8 @@ import {
 import { resolveModelHandle } from '../shared/agentCapabilities/modelHandle.js';
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry.js';
 import { laneExecutionFields, laneToolModelDescription, type LaneToolSpec } from '../shared/agentLane/laneToolContract.js';
+import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import { redactKernel } from '../shared/redaction/redactKernel.js';
 import { rememberToolFailure, type LaneNativeTool } from './laneTools.mjs';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
 
@@ -58,7 +60,7 @@ export function createLaneModelRead(
     const args = { ...(kind === undefined ? {} : { kind }), ...(model === undefined ? {} : { model }) };
     const all = resolve();
     if (args.model !== undefined) {
-      // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `draft_shots` 同一张表、同一个查法。
+      // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `写镜头工具` 同一张表、同一个查法。
       const found = resolveModelHandle(all, args.model);
       if (found.ok) {
         const detail = modelSpecDetail(found.row, availabilityOf(found.row));
@@ -69,19 +71,20 @@ export function createLaneModelRead(
         };
         return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
       }
+      const safeModel = hasCredentialBearingDiagnostic(args.model) ? '<redacted>' : redactKernel(args.model);
       const payload = found.reason === 'ambiguous'
         // 只写了模型 id、而它有好几家：**不许替调用方挑**，列出那几个完整名字。
         ? {
             model: null,
             errorCode: 'ambiguous_model_vendor',
-            error: `Ambiguous model: ${args.model} is carried by ${found.handles.length} providers`,
+            error: `Ambiguous model: ${safeModel} is carried by ${found.handles.length} providers`,
             candidates: found.handles,
             recoveryActions: [`Retry with one of: ${found.handles.join(', ')} — the same model id under two providers is two different models.`],
           }
         : {
             model: null,
             errorCode: 'unknown_model_identity',
-            error: `Unknown model: ${args.model}`,
+            error: `Unknown model: ${safeModel}`,
             // 拒绝自带出路：最像的几个完整名字；一个都不像就指向薄名单。
             candidates: found.nearest,
             recoveryActions: [found.nearest.length
