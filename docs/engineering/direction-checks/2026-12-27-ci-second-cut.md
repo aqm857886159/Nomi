@@ -77,3 +77,17 @@
 ## 特征测试清单
 
 `scripts/validation-policy.node-test.mjs`（输出整表；三道各自的开与不开；钩子触发面用 `implementationFiles()` 现读闭包核对，漏一个就红；主干照旧全开；合并请求上哪些开打包、`package.json` 里哪些算打包、改名看新旧两个路径）、`scripts/check-quality-gate-workflow.node-test.mjs`（条件、矩阵、汇总判据的正反例；「Quality Gate never judges the PR body」）、`tests/ux/design-lab/pairedSelection.test.mjs` 与 `localRelative.test.mjs`（哪些文件算画面输入、真拍一遍的正反例）、`scripts/ci/labChangesSeen.node-test.mjs`（图变了没写看过就拦，读不到结果也拦）。
+
+### 6. 同一轮里的另一类：走网络的步骤挂着不报错
+
+选档管的是「开哪几台」，开出来的机器还会白等在网络上。12-27 把 30 天里走网络的步骤按「超过 5 分钟、且超过平时 4 倍」数了一遍：
+
+| 步骤 | 平时 | 拖住的次数 | 多等 | 为什么没拦住 |
+|---|---|---|---|---|
+| 拉代码（`actions/checkout`） | 36 秒 | 13 次，最长一次 50 分钟 | 218 分钟 | 重试三次只在 git 报错时才轮到；git 收数据时没有自己的超时，连接死了就一直等 |
+| 装浏览器（`scripts/ci-install-chromium.sh`） | 15 秒 | 58 次，最长一次 15 分钟 | 约 444 分钟 | 下载那半每次限 240 秒；装系统依赖那半只靠 apt 自己的超时。拖在哪一半还没查，这次没改 |
+| 装字体 | 4 秒 | 4 次，最长一次 15 分钟 | 41 分钟 | 已换成 `scripts/ci-install-lab-fonts.sh`，两次合计限 120 秒 |
+| 装 Node | 9 秒 | 1 次，10 分钟 | 10 分钟 | 只有一次，不改 |
+| 装 pnpm、上传下载产物、缓存 | 1 到 5 秒 | 0 | 0 | 不用改 |
+
+拉代码用 git 自带的低速开关（[http.lowSpeedLimit / http.lowSpeedTime](https://git-scm.com/docs/git-config)）：连着 60 秒不到 100 KB/s 就报错，checkout 自己的重试接手，不另写重试。每份拉代码的工作流都要带，`scripts/check-quality-gate-workflow.node-test.mjs` 逐份核。
