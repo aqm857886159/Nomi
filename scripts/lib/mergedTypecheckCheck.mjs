@@ -4,7 +4,7 @@
 // 读法：
 //   · 先算 `git merge-tree --write-tree baseSha headSha`；有冲突 → conflict；
 //   · 快路径 1：合并树等于 PR 头树（PR 已基于最新 base）→ unchanged（零开销）；
-//   · 快路径 2：forkSha..baseSha 没碰任何类型检查输入（TYPECHECK_INPUT）→ unchanged（零开销）；
+//   · 快路径 2：forkSha..baseSha 没碰任何类型检查输入（TYPECHECK_INPUT；账本类 JSON 且本分支没新增 JSON 导入的不算）→ unchanged（零开销）；
 //   · 否则校验 root 存在 node_modules、且合并树的 package.json / pnpm-lock.yaml 与 root 检出逐字节一致
 //     （否则软链过去的 node_modules 可能过期，一律 unverified 不放行）；
 //   · 将合并树经 `git archive` 解到临时目录，软链 root 的 node_modules，执行 `<tmpDir>/scripts/typecheck.mjs`
