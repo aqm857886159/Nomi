@@ -38,6 +38,30 @@ function contentBlock(editor: Editor, pos: number): Element | null {
   return node instanceof Element ? node : null
 }
 
+// 从选区向一侧试放，遇到挡路的块就越过它。整条已越过正文视口时停止，不量屏外余稿。
+function nearestClearTop(
+  block: Element | null, anchor: number, limit: number, height: number, side: 'top' | 'bottom',
+): number | null {
+  if (!block) return null
+  const up = side === 'top'
+  const bounds = block.getBoundingClientRect()
+  // 多行选区的端点可能在段落中间，不能把同段的其他行当作空白。
+  let edge = up ? anchor - POPOVER_OFFSET : anchor + POPOVER_OFFSET
+  if (up && edge > bounds.top) edge = bounds.top - POPOVER_OFFSET
+  if (!up && edge < bounds.bottom) edge = bounds.bottom + POPOVER_OFFSET
+  let cursor = block
+  while (up ? edge - height >= limit : edge + height <= limit) {
+    const next: Element | null = up ? cursor.previousElementSibling : cursor.nextElementSibling
+    const top = up ? edge - height : edge
+    if (!next) return top
+    const rect = next.getBoundingClientRect()
+    if (up ? rect.bottom <= top : rect.top >= top + height) return top
+    edge = up ? rect.top - POPOVER_OFFSET : rect.bottom + POPOVER_OFFSET
+    cursor = next
+  }
+  return null
+}
+
 function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popover: HTMLElement | null): SelectionPopoverPosition | null {
   const width = popover?.offsetWidth || 320
   const height = popover?.offsetHeight || 40
@@ -57,21 +81,13 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   if (!scroll) return null
   const viewport = scroll.getBoundingClientRect()
   if (selectionBottom <= viewport.top || selectionTop >= viewport.bottom) return null
-  const first = contentBlock(editor, from)
-  const last = contentBlock(editor, to)
-  const above = selectionTop - POPOVER_OFFSET - height
-  const below = selectionBottom + POPOVER_OFFSET
-  if (first && above >= viewport.top + 8 &&
-      above + height <= first.getBoundingClientRect().top &&
-      above >= (first.previousElementSibling?.getBoundingClientRect().bottom ?? viewport.top)) {
+  const above = nearestClearTop(contentBlock(editor, from), selectionTop, viewport.top + 8, height, 'top')
+  // 释放底行后可用的是编辑器底边。比较浮条靠近选区一侧的距离，同距仍优先上方。
+  const below = nearestClearTop(contentBlock(editor, to), selectionBottom, rootRect.bottom - 8, height, 'bottom')
+  if (above !== null && (below === null || selectionTop - above - height <= below - selectionBottom)) {
     return { left, top: above - rootRect.top, placement: 'top' }
   }
-  // 判断是否可以离开底行时，使用释放该行后的可用高度。
-  if (last && below + height <= rootRect.bottom - 8 &&
-      below >= last.getBoundingClientRect().bottom &&
-      below + height <= (last.nextElementSibling?.getBoundingClientRect().top ?? rootRect.bottom)) {
-    return { left, top: below - rootRect.top, placement: 'bottom' }
-  }
+  if (below !== null) return { left, top: below - rootRect.top, placement: 'bottom' }
   return { left: 0, top: 0, placement: 'dock' }
 }
 

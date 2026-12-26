@@ -130,8 +130,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     const editor = await mountEditor()
     act(() => { editor.commands.setContent('<p>A</p><p>B</p><p>C</p>') })
     const rect = (y: number, h: number) => new DOMRect(0, y, 700, h)
-    container!.querySelector<HTMLElement>('.workbench-editor')!.getBoundingClientRect = () => rect(0, 720)
-    container!.querySelector<HTMLElement>('.workbench-editor__scroll')!.getBoundingClientRect = () => rect(92, 620)
+    // C 的底边在 228。视口只余 16，不够放工具条，单句时下方仍能放下。
+    container!.querySelector<HTMLElement>('.workbench-editor')!.getBoundingClientRect = () => rect(0, 244)
+    container!.querySelector<HTMLElement>('.workbench-editor__scroll')!.getBoundingClientRect = () => rect(92, 152)
     editor.view.dom.querySelectorAll('p').forEach((p, i) => {
       p.getBoundingClientRect = () => rect(116 + i * 42, 28)
     })
@@ -156,6 +157,47 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
       editor.commands.setTextSelection({ from: 1, to: 2 })
     })
     expect(container!.querySelector('.workbench-selection-popover')?.getAttribute('data-placement')).toBe('bottom')
+  })
+
+  it.each([
+    { width: 1024, lines: 3, wrap: 0, origin: 116, placement: 'bottom' },
+    { width: 700, lines: 5, wrap: 28, origin: 116, placement: 'bottom' },
+    { width: 700, lines: 6, wrap: 0, origin: 201, placement: 'top' },
+    { width: 700, lines: 480, wrap: 0, origin: 116, placement: 'dock' },
+  ])('nearby: $lines blocks in $width choose $placement without moving B', async ({ width, lines, wrap, origin, placement }) => {
+    const launch = vi.fn()
+    useWorkbenchStore.setState({ storyboardPlannerLauncher: launch })
+    const editor = await mountEditor()
+    act(() => { editor.commands.setContent('<p>A</p><p>B</p>' + '<p>C</p>'.repeat(lines - 2)) })
+    const rootBox = container!.querySelector<HTMLElement>('.workbench-editor')!
+    const scroll = rootBox.querySelector<HTMLElement>('.workbench-editor__scroll')!
+    rootBox.getBoundingClientRect = () => new DOMRect(60, 44, width - 68, 668)
+    scroll.getBoundingClientRect = () => new DOMRect(60, 92, width - 68, 620)
+    const rows = editor.view.dom.querySelectorAll('p')
+    rows.forEach((row, index) => {
+      const y = origin + index * 42
+      row.getBoundingClientRect = () => {
+        if (y > 754) throw new Error('measured beyond the visible blocks')
+        return new DOMRect(92, y, width - 132, 28 + (index === lines - 1 ? wrap : 0))
+      }
+    })
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(pos => new DOMRect(92 + pos, origin + 46, 0, 20))
+    act(() => { editor.commands.setTextSelection({ from: 4, to: 5 }) })
+    const bar = rootBox.querySelector<HTMLElement>('.workbench-selection-popover')!
+    expect(bar.dataset.placement).toBe(placement)
+    const top = Number.parseFloat(bar.style.top) + rootBox.getBoundingClientRect().top
+    if (placement === 'bottom') {
+      const gap = top - rows[lines - 1].getBoundingClientRect().bottom
+      expect(gap).toBeGreaterThanOrEqual(0)
+      expect(gap).toBeLessThan(28)
+    } else if (placement === 'top') {
+      expect(top).toBeGreaterThanOrEqual(scroll.getBoundingClientRect().top)
+      expect(top + 40).toBeLessThanOrEqual(origin)
+    }
+    expect(scroll.scrollTop).toBe(0)
+    expect(editor.state.selection).toMatchObject({ from: 4, to: 5 })
+    act(() => { bar.querySelector<HTMLButtonElement>('[data-selection-action="storyboard"]')!.click() })
+    expect(launch.mock.calls).toEqual([['B']])
   })
 
   it.each(writingCases)('writing scope: storyboard drawer uses current UI language ($locale)', async ({ locale, plan, add }) => {
