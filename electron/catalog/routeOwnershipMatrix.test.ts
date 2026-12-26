@@ -79,7 +79,7 @@ function seed(rows: Array<Partial<Mapping>>, meta: Record<string, unknown> = {},
 }
 /** Saving a credential de-publishes the connection; the next certification lands on the stable key with its rows. */
 function republishable(vendorKey = VENDOR) {
-  mutateCatalog((tx, state) => { tx.upsertVendor({ ...state.vendors.find((v) => v.key === vendorKey), enabled: false }); });
+  mutateCatalog((tx) => { tx.upsertVendor({ key: vendorKey, enabled: false }); });
 }
 function editRow(taskKind: ProfileKind, edit: Partial<Mapping>) {
   mutateCatalog((tx, state) => { tx.upsertMapping({ ...state.mappings.find((m) => m.vendorKey === VENDOR && m.modelKey === MODEL && m.taskKind === taskKind), ...edit }); });

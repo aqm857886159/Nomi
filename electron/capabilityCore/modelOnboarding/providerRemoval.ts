@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { builtinVendorSeed } from '../../catalog/builtinVendorSeeds'
-import { mutateCatalog, readCatalog } from '../../catalog/catalogStore'
+import { mutateCatalog, readCatalog, readPersistedCatalogSnapshot } from '../../catalog/catalogStore'
 import { credentialMaterialSaved } from '../../catalog/secrets'
 import type { CatalogState } from '../../catalog/types'
 import { vendorLineageClosure } from '../../catalog/vendorLineageLifecycle'
@@ -70,7 +70,7 @@ export async function removeProviderWithConfirmation(
 ): Promise<OnboardingResult | OnboardingFailure> {
   const scope = normalizeRemovalScope(params)
   if (!scope) return removalFailure('invalid_scope')
-  const catalog = readCatalog()
+  const catalog = readPersistedCatalogSnapshot()
   const error = checkCatalog(catalog, scope)
   if (error) return error
   const beforeRevision = targetRevision(catalog, scope)

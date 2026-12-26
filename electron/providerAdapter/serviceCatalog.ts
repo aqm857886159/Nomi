@@ -3,9 +3,11 @@ import {
   mutateCatalog,
   normalizeProviderKind,
   readCatalog,
+  type ExplicitNetworkCredentialOp,
 } from "../catalog/catalogStore";
+import { metaWithoutExtraHeaders } from "../catalog/networkConfigStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptStoredApiKeyRecord } from "../catalog/secrets";
-import type { Model, ProfileKind, Vendor } from "../catalog/types";
+import type { CatalogState, Model, ProfileKind, Vendor } from "../catalog/types";
 import { humanizeModelKey } from "../catalog/modelLabel";
 import {
   adapterPublicationModeMask,
@@ -138,6 +140,7 @@ type PlannedStagedVendor = ReturnType<typeof planStagedVendorIdentity>;
 
 function upsertStagedVendor(
   tx: CatalogMutationTx,
+  persistedState: Readonly<CatalogState> | undefined,
   params: {
     before: ReturnType<typeof readCatalog>;
     input: ProviderAdapterConnectionInput;
@@ -147,12 +150,24 @@ function upsertStagedVendor(
 ): Vendor {
   const { before, input, identity, sourceVendorKey } = params;
   const targetVendorKey = identity.vendorKey;
-  const existingVendor = before.vendors.find((vendor) => vendor.key === targetVendorKey);
-  const sourceVendor = before.vendors.find((vendor) => vendor.key === identity.sourceVendorKey)
+  const persistedExistingVendor = persistedState?.vendors.find((vendor) => vendor.key === targetVendorKey);
+  const existingVendor = persistedExistingVendor ?? before.vendors.find((vendor) => vendor.key === targetVendorKey);
+  const sourceVendor = persistedState?.vendors.find((vendor) => vendor.key === identity.sourceVendorKey)
+    || persistedState?.vendors.find((vendor) => vendor.key === sourceVendorKey)
+    || before.vendors.find((vendor) => vendor.key === identity.sourceVendorKey)
     || before.vendors.find((vendor) => vendor.key === sourceVendorKey);
   const cleanHeaders = Object.fromEntries(
     Object.entries(input.headers || {}).filter(([key, value]) => key.trim() && value.trim()),
   );
+  const proxyUrl = typeof input.proxyUrl === "string" && input.proxyUrl.trim() ? input.proxyUrl.trim() : undefined;
+  const hasExplicitNetwork = Boolean(proxyUrl) || Object.keys(cleanHeaders).length > 0;
+  const networkCredentials: ExplicitNetworkCredentialOp = hasExplicitNetwork
+    ? {
+        mode: "set",
+        ...(proxyUrl ? { proxyUrl } : {}),
+        ...(Object.keys(cleanHeaders).length ? { extraHeaders: cleanHeaders } : {}),
+      }
+    : { mode: "preserve" };
   const vendorEnabled = !identity.isolated
     && (vendorHasPublishedExecution(before, sourceVendorKey) || input.models.some((model) => model.kind === "text"));
 
@@ -166,10 +181,9 @@ function upsertStagedVendor(
     authHeader: input.authHeader || null,
     authQueryParam: input.authQueryParam || null,
     providerKind: normalizeProviderKind(input.providerKind),
-    ...(input.proxyUrl ? { network: { proxyUrl: input.proxyUrl } } : { network: undefined }),
+    networkCredentials,
     meta: {
-      ...asRecord(existingVendor?.meta),
-      ...(Object.keys(cleanHeaders).length ? { extraHeaders: cleanHeaders } : {}),
+      ...asRecord(metaWithoutExtraHeaders(existingVendor?.meta)),
       // 兄弟连接（`apimart--mini`）登记 root，这样「这是不是 apimart」解析得回去（#831）。
       ...siblingConnectionLineageMeta(targetVendorKey),
       ...candidateLineageMeta(identity),
@@ -210,8 +224,8 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
       }
     }
     const isolatedCandidate = identity.isolated;
-    return mutateCatalog((tx) => {
-      const vendor = upsertStagedVendor(tx, { before, input, identity, sourceVendorKey });
+    return mutateCatalog((tx, persistedState) => {
+      const vendor = upsertStagedVendor(tx, persistedState, { before, input, identity, sourceVendorKey });
       if (input.authType === "none") tx.deleteApiKey(targetVendorKey);
       else if (!input.preserveExistingCredential) tx.upsertApiKey(targetVendorKey, { apiKey: input.apiKey, enabled: true });
       else if (isolatedCandidate) {
@@ -263,8 +277,8 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
     if (input.authType !== "none" && input.catalogVendorKey && savedCredential?.apiKey && savedCredential.enc !== "safeStorage") {
       throw new Error("The saved connection credential needs to be saved again before authentication can continue");
     }
-    return mutateCatalog((tx) => {
-      const vendor = upsertStagedVendor(tx, { before, input, identity, sourceVendorKey });
+    return mutateCatalog((tx, persistedState) => {
+      const vendor = upsertStagedVendor(tx, persistedState, { before, input, identity, sourceVendorKey });
       if (input.authType === "none") tx.deleteApiKey(targetVendorKey);
       else tx.upsertApiKey(targetVendorKey, { apiKey: input.apiKey, enabled: true });
       const models = input.models.map((selected) => {
@@ -377,14 +391,15 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
       models.add(modelKey);
       switchedBySource.set(predecessor.vendorKey, models);
     }
-    mutateCatalog((tx) => {
-      const existingVendor = before.vendors.find((vendor) => vendor.key === input.run.vendorKey);
+    mutateCatalog((tx, persistedState) => {
+      const existingVendor = (persistedState ?? before).vendors.find((vendor) => vendor.key === input.run.vendorKey);
       if (!existingVendor) throw new Error(`Provider disappeared before adapter promotion: ${input.run.vendorKey}`);
       tx.upsertVendor({
-        ...existingVendor,
+        key: input.run.vendorKey,
         enabled: vendorEnabled,
+        networkCredentials: { mode: "preserve" },
         meta: {
-          ...asRecord(existingVendor.meta),
+          ...asRecord(metaWithoutExtraHeaders(existingVendor.meta)),
           ...candidatePromotionPredecessorMeta(promotionPredecessors),
         },
       });
@@ -407,12 +422,12 @@ export const defaultCatalog: ProviderAdapterCatalogPort = {
           ) continue;
           tx.upsertMapping({ ...sourceMapping, enabled: false });
         }
-        const sourceVendor = before.vendors.find((vendor) => vendor.key === sourceVendorKey);
+        const sourceVendor = (persistedState ?? before).vendors.find((vendor) => vendor.key === sourceVendorKey);
         if (sourceVendor) {
           const sourceStillPublished = before.models.some(
             (model) => model.vendorKey === sourceVendorKey && !sourceModelKeys.has(model.modelKey) && hasPublishedExecution(before, model),
           );
-          tx.upsertVendor({ ...sourceVendor, enabled: sourceStillPublished });
+          tx.upsertVendor({ key: sourceVendorKey, enabled: sourceStillPublished, networkCredentials: { mode: "preserve" } });
         }
       }
       for (const candidate of input.draft.models) {
