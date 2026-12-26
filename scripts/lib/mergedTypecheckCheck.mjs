@@ -17,6 +17,11 @@ import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { TYPECHECK_INPUT } from './typecheckProjects.mjs'
 
 const DEPENDENCY_FILES = Object.freeze(['package.json', 'pnpm-lock.yaml'])
+const NON_TYPECHECK_JSON_FILES = new Set([
+  'scripts/self-written-loc-baseline.json',
+  'docs/engineering/generated-allowlist.json',
+])
+const NON_TYPECHECK_JSON_PREFIXES = Object.freeze(['tests/ux/full-walk/escapeLedger/'])
 const TS_DETAIL_RE = /\berror TS\d+:|\sTS\d+:/
 const TYPECHECK_FAILURE_RE = /类型检查未通过|\berror TS\d+:|\sTS\d+:/
 const TYPECHECK_SCRIPT_REL = 'scripts/typecheck.mjs'
@@ -90,6 +95,29 @@ function defaultRunTypecheck(cwd) {
   })
 }
 
+/** 这几类账本 JSON 不进任何编译工程；只有 PR 自己新增了 JSON import 时才算数。 */
+function headMayImportJson(git, forkSha, headSha) {
+  const headChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, headSha])
+    .split('\0')
+    .filter((file) => file && !file.endsWith('.md'))
+  if (headChanged.some((file) => /(?:^|\/)tsconfig[^/]*\.json$/.test(file))) return true
+  const codeFiles = headChanged.filter((file) => /\.[cm]?[jt]sx?$/.test(file))
+  if (codeFiles.length === 0) return false
+  if (codeFiles.length > 64) return true
+  const diff = git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', forkSha, headSha, '--', ...codeFiles])
+  return diff.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && /\.json['"]/.test(line))
+}
+
+const isKnownNonTypecheckJson = (file) =>
+  NON_TYPECHECK_JSON_FILES.has(file) || NON_TYPECHECK_JSON_PREFIXES.some((prefix) => file.startsWith(prefix))
+
+function findTypecheckTriggerFile(changedFiles, { git, forkSha, headSha }) {
+  const inputs = changedFiles.filter((file) => TYPECHECK_INPUT.test(file))
+  const direct = inputs.find((file) => !isKnownNonTypecheckJson(file))
+  if (direct) return direct
+  return inputs.length > 0 && headMayImportJson(git, forkSha, headSha) ? inputs[0] : null
+}
+
 function resolveRootNodeModules(root) {
   const candidate = path.join(root, 'node_modules')
   try {
@@ -153,13 +181,14 @@ export function mergedTypecheckCheckVerdict({
   }
 
   let headTreeOid
+  let forkSha
   let baseChanged
   try {
     headTreeOid = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
     if (treeOid === headTreeOid) {
       return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
     }
-    const forkSha = git(['merge-base', baseSha, headSha]).trim()
+    forkSha = git(['merge-base', baseSha, headSha]).trim()
     if (!forkSha) throw new Error('git merge-base 返回空提交号')
     baseChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, baseSha])
       .split('\0')
@@ -172,7 +201,7 @@ export function mergedTypecheckCheckVerdict({
     }
   }
 
-  const triggerFile = baseChanged.find((file) => TYPECHECK_INPUT.test(file))
+  const triggerFile = findTypecheckTriggerFile(baseChanged, { git, forkSha, headSha })
   if (!triggerFile) {
     return { ok: true, state: 'unchanged', reason: 'base touched no typecheck inputs', line: null }
   }

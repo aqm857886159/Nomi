@@ -2,7 +2,7 @@
 //   反例 1：main 修改导出函数签名、PR 新增旧签名调用 → 合并树失败 → ok: false, state: 'failed'
 //   正例 1：双分支互不冲突且合并树通过 → ok: true, state: 'ok'，且临时目录已清理、node_modules 完好
 //   快路径 1：PR 已基于最新 base（treeOid === headTreeOid）→ runTypecheck 调用 0 次，ok: true, state: 'unchanged'
-//   快路径 2：main 只改 docs → runTypecheck 调用 0 次，ok: true, state: 'unchanged'
+//   快路径 2：main 只改 docs / 账本类 JSON → runTypecheck 调用 0 次，ok: true, state: 'unchanged'
 //   触发覆盖：main 改 tsconfig.json、scripts/test-types-baseline.json 或任何 JSON → 必触发核验
 //   冲突：merge-tree 失败 → ok: false, state: 'conflict'
 //   未核成：缺 node_modules / 合并树 package.json 或 pnpm-lock.yaml 与 root 不一致 / 缺 typecheck.mjs / spawn 报错或超时 / 非 TS 异常退出 → ok: false, state: 'unverified'
@@ -177,10 +177,10 @@ test('快路径 1：PR 已基于最新 base（treeOid === headTreeOid）→ 不�
   assert.deepEqual(verdict, { ok: true, state: 'unchanged', reason: 'head already on base', line: null })
 })
 
-test('快路径 2：main 只改文档 → 不执行 typecheck', (t) => {
+test('快路径 2：main 只改文档或未被引用的治理 JSON → 不执行 typecheck', (t) => {
   const { dir, git, baseSha, headSha } = createFixture(t, {
     fork: { ...BASE_FILES, 'docs/a.md': 'v1\n' },
-    main: { 'docs/a.md': 'v2\n' },
+    main: { 'docs/a.md': 'v2\n', 'scripts/self-written-loc-baseline.json': { maxLoc: 100 } },
     pr: { 'src/caller.ts': "import { greet } from './lib'\nexport const msg = greet('docs')\n" },
     withNodeModules: false,
   })
@@ -192,7 +192,7 @@ test('快路径 2：main 只改文档 → 不执行 typecheck', (t) => {
     root: dir,
     runTypecheck: () => {
       calls += 1
-      throw new Error('must not run for docs')
+      throw new Error('must not run for docs/unrelated json')
     },
   })
   assert.equal(calls, 0)
