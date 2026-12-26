@@ -1,0 +1,133 @@
+{
+  "$comment": "分镜表一镜的提示词里有图、参考里却没有时，行底下的那一句和一颗按钮（2026-12-27，nomi-collab #461）。小的可见改动：没走 Claude Design 画布，用生产组件在真窗口里拍图交协调审。",
+  "board": "UnlinkedMentions",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "待协调看图",
+    "date": "2026-12-27",
+    "approver": "",
+    "quote": "",
+    "canvas": "真窗口截图（不进仓库）：老镜头两张没进参考，中英各一张，点完按钮一张",
+    "source": "PR 正文的「拍板图」与「验收证据」"
+  },
+  "designIntent": "0.25.1 及以前，在分镜表里 @ 过的图可能只留在字里、没进参考，生成时用不上，画面上又看着像加上了。打开老项目时在那一镜底下说一句有几张、生成时不会用，旁边一颗按钮一下补进参考。不自动补：同样的样子也可能是他自己把参考删掉了，自动补会把他删掉的又发出去。",
+  "brand": {
+    "shows": "none",
+    "why": "创作者这一刻在担心：图可能丢了、钱可能白花。只说事实和给一颗按钮，不放纸人也不放 N。"
+  },
+  "priorArt": "designs/canvas/2026-12-26-tab-and-connect@216a193",
+  "boundarySheet": [
+    {
+      "where": "没进参考的图很多",
+      "max": "提示词里能放多少张就多少张，没有单独的上限",
+      "source": "src/workbench/creation/storyboard/shotRow/shotReferenceSlots.ts",
+      "layout": "只写张数，不逐个列名字；字太长时一行截断，按钮不被挤走",
+      "board": "UnlinkedMentions",
+      "element": "unlinked.notice"
+    },
+    {
+      "where": "这一镜的参考位已经满了",
+      "max": "模型的参考上限（登记表里每个模型自己写）",
+      "source": "src/workbench/creation/storyboard/shotRow/shotReferenceSlots.ts",
+      "layout": "还是说那一句，不出按钮：点了也放不进去",
+      "board": "UnlinkedMentions",
+      "element": "unlinked.add"
+    }
+  ],
+  "components": [
+    "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "创作页的分镜表，一镜一行",
+      "files": [
+        "src/workbench/creation/storyboard/StoryboardShotTable.tsx"
+      ],
+      "board": "UnlinkedMentions",
+      "element": "unlinked.notice"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/storyboard/storyboardLabKit.tsx",
+      "reason": "设计实验室的屏，用假数据演示镜头行，不传没进参考的张数，不出这一句"
+    },
+    {
+      "file": "src/devlab/designLab/storyboardReuse/storyboardLayoutLabKit.tsx",
+      "reason": "设计实验室的屏，用假数据演示镜头行，不传没进参考的张数，不出这一句"
+    },
+    {
+      "file": "src/devlab/designLab/storyboardReuse/storyboardReuseLabKit.tsx",
+      "reason": "设计实验室的屏，用假数据演示镜头行，不传没进参考的张数，不出这一句"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "UM-1",
+      "function": "知道哪一镜的图生成时用不上",
+      "before": "没有。字里看着有图，参考那一排里没有，出片才发现",
+      "after": "unlinked.notice",
+      "placement": "direct",
+      "ifRemoved": "花钱出了片，里面没有他选的那几张图"
+    },
+    {
+      "censusId": "UM-2",
+      "function": "把字里的图补进参考",
+      "before": "没有。只能删掉字里的图再一张张重新 @",
+      "after": "unlinked.add",
+      "placement": "direct",
+      "ifRemoved": "老项目里每一镜都要重新加一遍"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "看得见的参考才发，字里没连上的图不发",
+      "source": "nomi-collab #405 与 docs/engineering/direction-checks/2026-12-26-tab-connects-reference.md",
+      "stillValid": "算数：这一句说的就是「不会用」，不改发送"
+    },
+    {
+      "what": "参考变了只报事实、给一键补跑，绝不自动跑",
+      "source": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx 的「参考已变」那一行",
+      "stillValid": "算数：同一个位置、同一种字，旁边一颗按钮"
+    }
+  ],
+  "elements": [
+    {
+      "id": "unlinked.notice",
+      "region": "镜头行底下",
+      "label": "「提示词里有 2 张图不在参考里，生成时不会用 / 2 images in the prompt are not references, so they won’t be used」；和「参考已变」同一个位置同一种字，补上就没了",
+      "change": "added",
+      "states": [
+        "error",
+        "max-count",
+        "long-text",
+        "zh-en"
+      ],
+      "component": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "老镜头字里两张、参考里没有：这一句说 2 张",
+        "补上以后这一句没了，存盘里那两张进了参考",
+        "打开不改存盘"
+      ]
+    },
+    {
+      "id": "unlinked.add",
+      "region": "那一句的右边",
+      "label": "按钮「加进参考 / Add Refs」：一下把放得下的都补进参考；一张都放不下时不出",
+      "change": "added",
+      "states": [
+        "zh-en"
+      ],
+      "component": "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx（用 WorkbenchButton）",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点一下两张都进参考，提示词一个字不变"
+      ]
+    }
+  ]
+}
