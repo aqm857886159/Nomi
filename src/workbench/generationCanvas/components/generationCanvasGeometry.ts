@@ -3,7 +3,7 @@
 
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 import type { CanvasGroupBox } from './GroupFrame'
 
 /** 画布屏幕几何的唯一尺寸入口；与 BaseGenerationNode 的实际外壳使用同一解析器。 */
@@ -25,11 +25,14 @@ export function getSelectedBounds(nodes: readonly GenerationCanvasNode[], select
   const selected = new Set(selectedNodeIds)
   const selectedNodes = nodes.filter((node) => selected.has(node.id))
   if (!selectedNodes.length) return null
-  const minX = Math.min(...selectedNodes.map((node) => node.position.x))
-  const minY = Math.min(...selectedNodes.map((node) => node.position.y))
-  const selectedNodeSizes = selectedNodes.map((node) => ({ node, size: getCanvasNodeVisualSize(node) }))
-  const maxX = Math.max(...selectedNodeSizes.map(({ node, size }) => node.position.x + size.width))
-  const maxY = Math.max(...selectedNodeSizes.map(({ node, size }) => node.position.y + size.height))
+  const selectedNodeBoxes = selectedNodes.map((node) => ({
+    position: safeNodePosition(node),
+    size: getCanvasNodeVisualSize(node),
+  }))
+  const minX = Math.min(...selectedNodeBoxes.map(({ position }) => position.x))
+  const minY = Math.min(...selectedNodeBoxes.map(({ position }) => position.y))
+  const maxX = Math.max(...selectedNodeBoxes.map(({ position, size }) => position.x + size.width))
+  const maxY = Math.max(...selectedNodeBoxes.map(({ position, size }) => position.y + size.height))
   return {
     minX,
     minY,
@@ -40,9 +43,10 @@ export function getSelectedBounds(nodes: readonly GenerationCanvasNode[], select
 
 export function centerNodeOffset(node: GenerationCanvasNode, stageSize: { width: number; height: number }, zoom: number): { x: number; y: number } {
   const size = getCanvasNodeVisualSize(node)
+  const position = safeNodePosition(node)
   return {
-    x: Math.round(stageSize.width / 2 - (node.position.x + size.width / 2) * zoom),
-    y: Math.round(stageSize.height / 2 - (node.position.y + size.height / 2) * zoom),
+    x: Math.round(stageSize.width / 2 - (position.x + size.width / 2) * zoom),
+    y: Math.round(stageSize.height / 2 - (position.y + size.height / 2) * zoom),
   }
 }
 

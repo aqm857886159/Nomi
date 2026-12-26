@@ -1,5 +1,6 @@
 import React from 'react'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { safeNodePosition } from '../nodes/nodeSizing'
 import { getCanvasNodeVisualSize } from './generationCanvasGeometry'
 
 /**
@@ -16,10 +17,11 @@ export function anyNodeVisibleInViewport(
   const z = zoom || 1
   return nodes.some((n) => {
     const { width: w, height: h } = getCanvasNodeVisualSize(n)
-    const left = n.position.x * z + offset.x
-    const top = n.position.y * z + offset.y
-    const right = (n.position.x + w) * z + offset.x
-    const bottom = (n.position.y + h) * z + offset.y
+    const pos = safeNodePosition(n)
+    const left = pos.x * z + offset.x
+    const top = pos.y * z + offset.y
+    const right = (pos.x + w) * z + offset.x
+    const bottom = (pos.y + h) * z + offset.y
     return right > 0 && left < rectWidth && bottom > 0 && top < rectHeight
   })
 }

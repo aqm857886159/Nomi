@@ -2610,6 +2610,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
+      "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },

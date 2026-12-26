@@ -755,6 +755,11 @@ export const zhGenerationCommon = {
     copySourceMissing: '独立副本（源节点已不存在）',
     connectHere: '连接到此节点',
     startConnection: '从此节点开始连线',
+    renderError: {
+      title: '这张卡暂时显示不出来',
+      description: '图和字都还在。',
+      retry: '再试一次',
+    },
     panoramaActions: '全景图操作',
     panoramaPreview: '全景预览',
     reupload: '重新上传',
@@ -2878,6 +2883,11 @@ export const enGenerationCommon = {
     copySourceMissing: 'Independent copy (source node no longer exists)',
     connectHere: 'Connect to this node',
     startConnection: 'Start a connection from this node',
+    renderError: {
+      title: "This card can't be shown right now",
+      description: 'Your image and text are safe.',
+      retry: 'Try again',
+    },
     panoramaActions: 'Panorama actions',
     panoramaPreview: 'Panorama preview',
     reupload: 'Upload again',
