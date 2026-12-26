@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { tsImport } from 'tsx/esm/api'
 
 import { DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { envKeyOf } from './_paidEnvKey.mjs'
@@ -78,7 +79,8 @@ function loadContextSnapshotProjector() {
 /** 宿主发给模型之前对消息做的那一步（SessionManager.appendContextEdit + collectSupersededReadEdits + 内部工具声明），诊断用。 */
 async function loadSentTransform() {
   const { SessionManager } = await import('@earendil-works/pi-coding-agent')
-  const { collectSupersededReadEdits } = tsxRequire('../../electron/agentLane/laneContextBudget.mts', import.meta.url)
+  // 这一份里真用到 pi，pi 只给 import、不给 require。
+  const { collectSupersededReadEdits } = await tsImport('../../electron/agentLane/laneContextBudget.mts', import.meta.url)
   const { modelFacingToolSpecs } = tsxRequire('../../electron/shared/agentCapabilities/modelFacingToolRegistry.ts', import.meta.url)
   const specs = modelFacingToolSpecs('internal')
   return (messages) => {
