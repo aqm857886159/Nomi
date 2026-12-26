@@ -303,8 +303,13 @@ export function useNodeDragResize({
       commitPersistedChange()
     } else if (resize && draft.current?.size && (draft.current.size.width !== resize.width || draft.current.size.height !== resize.height)) {
       const current = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
-      if (useWhiteboardSession.getState().nodeId !== node.id) captureHistory()
-      updateNode(node.id, { ...draft.current, meta: { ...current?.meta, userResized: true, previewHeight: draft.current.size.height } }, { history: false })
+      const editingWhiteboard = useWhiteboardSession.getState().nodeId === node.id
+      if (!editingWhiteboard) captureHistory()
+      updateNode(
+        node.id,
+        { ...draft.current, meta: { ...current?.meta, userResized: true, previewHeight: draft.current.size.height } },
+        editingWhiteboard ? { history: false, origin: 'runtime' } : { history: false },
+      )
     }
     if (dragStart && !dragStart.dragging && dragStart.collapseSelectionOnClick) {
       selectNode(node.id, false)

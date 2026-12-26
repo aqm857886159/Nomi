@@ -16,7 +16,7 @@ import { isLegacyScene3DNode, migrateScene3DNode } from '../nodes/director/migra
 import { backfillGroupFrameBounds } from '../model/canvasFrameBounds'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { normalizeGroupColorToken } from '../model/groupColor'
-import { isCategoryId, stripEphemeralNodeViewState } from './canvasGuards'
+import { isCategoryId, stripEphemeralNodeViewState, stripEphemeralTemplateViewState } from './canvasGuards'
 import { createDefaultGenerationCanvasSnapshot } from './generationCanvasDefaults'
 import type {
   GenerationCanvasEdge,
@@ -233,7 +233,7 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
   }))
   const groups = backfillGroupFrameBounds(parsedGroups, (nodeId) => nodeRectById.get(nodeId) ?? null)
   const workflowTemplates = Array.isArray(raw.workflowTemplates)
-    ? raw.workflowTemplates.filter(isCanvasWorkflowTemplate)
+    ? raw.workflowTemplates.filter(isCanvasWorkflowTemplate).map(stripEphemeralTemplateViewState)
     : []
   return {
     nodes: convergeDeconstructionNodes(backfillShotIndexes(nodes).nodes),

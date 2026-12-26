@@ -471,7 +471,7 @@ it('InlineWhiteboard abort cancels non-empty pending 250ms draft flush, skips un
       size: { width: 400, height: 225 },
       meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'untouched' },
     })
-    expect(restoreCall[2]).toEqual({ history: false })
+    expect(restoreCall[2]).toEqual({ history: false, origin: 'runtime' })
   } finally {
     vi.useRealTimers()
   }

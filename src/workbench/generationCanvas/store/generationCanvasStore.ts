@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { removeNodes } from '../model/graphOps'
-import { bumpPersistRevision, stripEphemeralNodeViewState } from './canvasGuards'
+import { bumpPersistRevision, stripEphemeralNodeViewState, stripEphemeralTemplateViewState } from './canvasGuards'
 import { bindCanvasHistoryDocument, getHistoryFlags, pushUndoSnapshot } from '../events/canvasPatchHistory'
 import {
   buildSelectedClipboard,
@@ -210,7 +210,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
       nodes: state.nodes.map(stripEphemeralNodeViewState),
       edges: state.edges,
       groups: state.groups,
-      workflowTemplates: state.workflowTemplates,
+      workflowTemplates: state.workflowTemplates.map(stripEphemeralTemplateViewState),
     }
   },
   ...createCanvasNodeActions(set, get, store),

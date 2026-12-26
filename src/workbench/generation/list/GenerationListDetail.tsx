@@ -20,8 +20,7 @@ import { getNodeSurfaceContract } from '../../generationCanvas/nodes/nodeSurface
 import { isCardRenderKind, nodeHasGenerationComposer, resolveNodeRenderKind } from '../../generationCanvas/nodes/resolveRenderKind'
 import { NodeBelowFailureStrip, NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
 import { useWhiteboardSession } from '../../generationCanvas/nodes/whiteboard/whiteboardSession'
-import { nodePreservedResultFailure } from '../../generationCanvas/store/nodeRunOutcome'
-import type { NodeInlineFailure } from '../../generationCanvas/nodes/useNodeImageEditing'
+import { useNodeNoticeAutoClear, type NodeInlineFailure } from '../../generationCanvas/nodes/useNodeImageEditing'
 import { nodeVersionEntries } from '../../generationCanvas/nodes/versionCards/nodeVersionEntries'
 import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards/switchNodeMainVersion'
 import { docToPlainText } from '../../generationCanvas/runner/textGenerationDocument'
@@ -185,26 +184,11 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
   )
   const dismissFeedback = React.useCallback(() => setFeedback(null), [])
   const dismissInlineFailure = React.useCallback(() => setInlineFailure(null), [])
-  const resultKey = `${node?.id ?? ''}:${node?.result?.id ?? ''}:${node?.result?.url ?? ''}`
-  const prevResultKeyRef = React.useRef(resultKey)
-  React.useEffect(() => {
-    const resultChanged = resultKey !== prevResultKeyRef.current
-    prevResultKeyRef.current = resultKey
-    if (!node) {
-      if (resultChanged) {
-        setFeedback(null)
-        setInlineFailure(null)
-      }
-      return
-    }
-    if (node.status === 'queued' || node.status === 'running' || whiteboardOpen || resultChanged) {
-      setFeedback(null)
-      setInlineFailure(null)
-      if (whiteboardOpen && nodePreservedResultFailure(node)) {
-        useGenerationCanvasStore.getState().dismissNodeError(node.id)
-      }
-    }
-  }, [node, resultKey, whiteboardOpen])
+  const clearNotices = React.useCallback(() => {
+    setFeedback(null)
+    setInlineFailure(null)
+  }, [])
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearNotices)
   const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined

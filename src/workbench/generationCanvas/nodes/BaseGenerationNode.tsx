@@ -32,7 +32,7 @@ import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { hasEmptyCardLabel } from './render/emptyCardLabel'
 import { useNodeVideoPreviewIntent } from './useNodeVideoPreviewIntent'
 import { NodeStageSurface } from './NodeStageSurface'
-import type { NodeInlineFailure } from './useNodeImageEditing'
+import { useNodeNoticeAutoClear, type NodeInlineFailure } from './useNodeImageEditing'
 
 export type BaseGenerationNodeProps = {
   node: GenerationCanvasNode
@@ -115,19 +115,11 @@ function BaseGenerationNodeImpl({
     hasBelowNotice ? state.edges.filter((edge) => edge.source === node.id).length : 0
   ))
   const prevOutgoingEdgeCountRef = React.useRef<number | null>(null)
-  const prevResultKeyRef = React.useRef(`${node.result?.id ?? ''}:${node.result?.url ?? ''}`)
-  React.useEffect(() => {
-    const resultKey = `${node.result?.id ?? ''}:${node.result?.url ?? ''}`
-    const resultChanged = resultKey !== prevResultKeyRef.current
-    prevResultKeyRef.current = resultKey
-    if (status === 'queued' || status === 'running' || whiteboardOpen || resultChanged) {
-      setFeedback(null)
-      setInlineFailure(null)
-      if (whiteboardOpen && nodePreservedResultFailure(node)) {
-        useGenerationCanvasStore.getState().dismissNodeError(node.id)
-      }
-    }
-  }, [status, whiteboardOpen, node])
+  const clearBelowNotices = React.useCallback(() => {
+    setFeedback(null)
+    setInlineFailure(null)
+  }, [])
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearBelowNotices)
   React.useEffect(() => {
     if (!hasBelowNotice) {
       prevOutgoingEdgeCountRef.current = null

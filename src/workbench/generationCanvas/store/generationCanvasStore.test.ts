@@ -7,6 +7,7 @@ import { MEDIA_DIMENSION_UPDATE_OPTIONS } from '../nodes/nodeSizing'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { captureCanvasWorkflowTemplate, instantiateCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
+import { throughDisk } from './testSupport/canvasEventDisk'
 
 /** 这次真发的方式（方式按输入现算，连线不写方式，2026-11-12）。 */
 function sendModeOf(nodeId: string): string {
@@ -1178,5 +1179,30 @@ describe('setNodeResultStackOpen · 往哪边铺在点开那一刻定下（纯�
     )
     expect(instantiated.nodes[0]?.resultStackOpen).toBeUndefined()
     expect(instantiated.nodes[0]?.resultStackSide).toBeUndefined()
+
+    // Loading a snapshot carrying legacy workflowTemplates strips resultStackOpen / resultStackSide on load AND save
+    store.restoreSnapshot({
+      nodes: [{ ...node('n', 'shots'), status: 'success', result: v2, history: [v2, v1] }],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+      workflowTemplates: [legacyTemplate],
+    })
+    expect(useGenerationCanvasStore.getState().workflowTemplates[0]?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().workflowTemplates[0]?.nodes[0]?.node.resultStackSide).toBeUndefined()
+    const docSnapshot = useGenerationCanvasStore.getState().readDocumentSnapshot()
+    expect(docSnapshot.workflowTemplates?.[0]?.nodes[0]?.node.resultStackOpen).toBeUndefined()
+    expect(docSnapshot.workflowTemplates?.[0]?.nodes[0]?.node.resultStackSide).toBeUndefined()
+
+    // Crash-recovery event tail replay (load-tail) also strips legacy resultStackOpen / resultStackSide
+    store.applyEventTail(throughDisk([
+      {
+        type: 'canvas.node.updated',
+        payload: { nodeId: 'n', patch: { resultStackOpen: true, resultStackSide: 'left', prompt: 'recovered' } },
+      },
+    ]))
+    expect(useGenerationCanvasStore.getState().nodes[0]?.prompt).toBe('recovered')
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackOpen).toBeUndefined()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.resultStackSide).toBeUndefined()
   })
 })

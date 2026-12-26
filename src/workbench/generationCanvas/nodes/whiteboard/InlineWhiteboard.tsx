@@ -110,7 +110,7 @@ export default function InlineWhiteboard({
           whiteboardHasUnsavedChanges: !isSameWhiteboardState(savedStateRef.current ?? undefined, serializedState),
           whiteboardResultIdentity: draftIdentityRef.current,
         },
-      }, { history: false })
+      }, { history: false, origin: 'runtime' })
       return serializedState
     },
     [nodeId, projectLifetime, savedStateRef, updateNode],
@@ -147,7 +147,7 @@ export default function InlineWhiteboard({
           if (initial.meta && key in initial.meta) nextMeta[key] = initial.meta[key]
           else delete nextMeta[key]
         }
-        updateNode(nodeId, { ...(initial.position ? { position: initial.position } : {}), size: initial.size, meta: nextMeta }, { history: false })
+        updateNode(nodeId, { ...(initial.position ? { position: initial.position } : {}), size: initial.size, meta: nextMeta }, { history: false, origin: 'runtime' })
       }
     }
     onClose()
@@ -159,7 +159,7 @@ export default function InlineWhiteboard({
     if (!latest) return
     const width = dimensions.width * hostScaleRef.current
     const height = dimensions.height * hostScaleRef.current
-    updateNode(nodeId, { size: { width, height }, meta: { ...latest.meta, userResized: true, previewHeight: height } }, { history: false })
+    updateNode(nodeId, { size: { width, height }, meta: { ...latest.meta, userResized: true, previewHeight: height } }, { history: false, origin: 'runtime' })
   }, [nodeId, projectLifetime, updateNode])
 
   const setRasterBaseline = React.useCallback((state: WhiteboardState) => { savedStateRef.current = state }, [savedStateRef])

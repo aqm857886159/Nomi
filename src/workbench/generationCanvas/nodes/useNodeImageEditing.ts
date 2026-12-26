@@ -2,6 +2,7 @@ import React from 'react'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { appendNodeResultVersion } from '../model/nodeResultLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { persistNodeImageBlob } from '../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
@@ -114,6 +115,35 @@ export type NodeInlineFailure = Readonly<{
   message: string
   onRetry?: () => void
 }>
+
+/** 节点当前展示版本的稳定标识（节点 id + 主结果 id/url），供版本切换清提示与异步抠图防竞态共用。 */
+export function nodeActiveResultKey(node: Pick<GenerationCanvasNode, 'id' | 'result'> | undefined): string {
+  return `${node?.id ?? ''}:${node?.result?.id ?? ''}:${node?.result?.url ?? ''}`
+}
+
+/** 画布卡与列表详情共用的内联提示自动清理：进入排队/生成、打开白板或切主图版本时清本地反馈，白板打开顺带清保留的旧错误。 */
+export function useNodeNoticeAutoClear(
+  node: GenerationCanvasNode | undefined,
+  whiteboardOpen: boolean,
+  onClear: () => void,
+): void {
+  const resultKey = nodeActiveResultKey(node)
+  const prevResultKeyRef = React.useRef(resultKey)
+  React.useEffect(() => {
+    const resultChanged = resultKey !== prevResultKeyRef.current
+    prevResultKeyRef.current = resultKey
+    if (!node) {
+      if (resultChanged) onClear()
+      return
+    }
+    if (node.status === 'queued' || node.status === 'running' || whiteboardOpen || resultChanged) {
+      onClear()
+      if (whiteboardOpen && nodePreservedResultFailure(node)) {
+        useGenerationCanvasStore.getState().dismissNodeError(node.id)
+      }
+    }
+  }, [node, onClear, resultKey, whiteboardOpen])
+}
 
 export type NodeImageEditing = {
   /** 当前打开的可调框：null=未开，{1,1}=裁剪，其余=切成 rows×cols 张。 */
@@ -474,6 +504,7 @@ export function useNodeImageEditing(
       const activeMeta = latestBefore.meta ?? nodeMeta
       const imageUrl = activeResult?.type === 'image' ? activeResult.url : undefined
       if (!imageUrl || imageOpBusy) return
+      const sourceResultKey = nodeActiveResultKey({ id: nodeId, result: activeResult })
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
         const createdAt = Date.now()
@@ -534,14 +565,24 @@ export function useNodeImageEditing(
           })
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
-          // 抠图失败（下载卡住 / 下载失败 / 图处理不了）：图恢复原样，按原因说一句带下一步的话。
+          // 抠图失败（下载卡住 / 下载失败 / 图处理不了）：图恢复原样；若等待期间已切到别的版本，则吞掉过期失败条，绝不挂到新版本上。
           updateNode(nodeId, {
             status: previousStatus,
             progress: undefined,
           })
+          if (nodeActiveResultKey({ id: nodeId, result: latestNodeSnapshot().result }) !== sourceResultKey) return
           const message = removeBackgroundFailureMessage(error)
-          if (onInlineFailure) onInlineFailure({ message, onRetry: () => { void run() } })
-          else reportFeedback(message)
+          if (onInlineFailure) {
+            onInlineFailure({
+              message,
+              onRetry: () => {
+                if (nodeActiveResultKey({ id: nodeId, result: latestNodeSnapshot().result }) !== sourceResultKey) return
+                void run()
+              },
+            })
+          } else {
+            reportFeedback(message)
+          }
         } finally {
           if (!project.signal.aborted) setImageOpBusy(false)
         }

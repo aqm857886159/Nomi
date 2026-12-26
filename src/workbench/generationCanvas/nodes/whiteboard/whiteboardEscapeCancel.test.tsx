@@ -3,7 +3,8 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultWhiteboardState } from './whiteboardState'
-import type { CanvasStroke, WhiteboardState } from './whiteboardTypes'
+import type { CanvasStroke } from './whiteboardCanvasTypes'
+import type { WhiteboardState } from './whiteboardTypes'
 import { useWhiteboardSession } from './whiteboardSession'
 
 const harness = vi.hoisted(() => ({
@@ -314,5 +315,121 @@ describe('Whiteboard Escape cancel with BODY focus & real-store undo integrity (
     expect(useGenerationCanvasStore.getState().canUndo).toBe(true)
     useGenerationCanvasStore.getState().undo()
     expect(useGenerationCanvasStore.getState().nodes[0]?.size).toEqual({ width: 480, height: 270 })
+  })
+
+  it('interleaved move of another node while whiteboard has stroke + outer-frame resize -> Esc -> Undo moves other node back without resurrecting cancelled draft', async () => {
+    vi.useFakeTimers()
+    __resetGenerationCanvasHistoryForTests()
+    const originalResult = { id: 'orig-img', type: 'image' as const, url: 'nomi-local://asset/p/orig.png', createdAt: 1 }
+    const n1 = {
+      id: 'n1',
+      kind: 'image' as const,
+      title: 'shot-1',
+      prompt: 'before',
+      categoryId: 'shots' as const,
+      position: { x: 10, y: 20 },
+      size: { width: 320, height: 180 },
+      status: 'success' as const,
+      result: originalResult,
+      meta: { imageWidth: 1280, imageHeight: 720, keepMe: 'ok' },
+    }
+    const n2 = {
+      id: 'n2',
+      kind: 'image' as const,
+      title: 'shot-2',
+      prompt: 'other',
+      categoryId: 'shots' as const,
+      position: { x: 400, y: 0 },
+      size: { width: 320, height: 180 },
+      status: 'idle' as const,
+    }
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [n1, n2],
+      edges: [],
+      groups: [],
+      selectedNodeIds: ['n1'],
+    })
+
+    const flowNode = toGenerationFlowNode(useGenerationCanvasStore.getState().nodes[0]!, true, false, true)
+    const nodeProps = {
+      id: flowNode.id,
+      data: flowNode.data,
+      selected: true,
+      type: 'generation',
+      dragging: false,
+      draggable: true,
+      selectable: true,
+      deletable: true,
+      isConnectable: true,
+      zIndex: 5,
+      positionAbsoluteX: flowNode.position.x,
+      positionAbsoluteY: flowNode.position.y,
+      width: flowNode.width,
+      height: flowNode.height,
+    } as unknown as NodeProps<GenerationFlowNode>
+
+    const onClose = vi.fn()
+    harness.resizerProps = null
+    useWhiteboardSession.setState({ nodeId: 'n1' })
+    await act(async () => {
+      root.render(
+        <ReactFlowProvider initialNodes={[flowNode]} initialEdges={[]}>
+          <GenerationFlowNodeView {...nodeProps} />
+          <InlineWhiteboard
+            nodeId="n1"
+            sourceKind="image"
+            initialState={createDefaultWhiteboardState('16:9')}
+            onClose={onClose}
+          />
+        </ReactFlowProvider>,
+      )
+    })
+
+    // 1. Draw stroke on n1 & wait for 300ms debounced draft flush
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="commit-stroke"]')!.click()
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(300)
+    })
+    expect((useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')?.meta?.whiteboardState as WhiteboardState | undefined)?.strokes.length).toBe(1)
+
+    // 2. Drag outer frame of n1 while whiteboard is open
+    await act(async () => {
+      harness.resizerProps!.onResizeStart?.({}, { x: 10, y: 20, width: 320, height: 180 })
+      harness.resizerProps!.onResizeEnd?.({}, { x: 0, y: 0, width: 480, height: 270 })
+    })
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')?.size).toEqual({ width: 480, height: 270 })
+
+    // 3. Interleaved undoable edit on ANOTHER node (move n2)
+    useGenerationCanvasStore.getState().captureHistory()
+    useGenerationCanvasStore.getState().moveNodes([{ nodeId: 'n2', position: { x: 640, y: 80 } }])
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n2')?.position).toEqual({ x: 640, y: 80 })
+    expect(useGenerationCanvasStore.getState().canUndo).toBe(true)
+
+    // 4. Press Esc to cancel n1 whiteboard
+    document.body.focus()
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    })
+    expect(onClose).toHaveBeenCalledOnce()
+    useWhiteboardSession.setState({ nodeId: null })
+    await act(async () => root.unmount())
+    await act(async () => {
+      vi.advanceTimersByTime(500)
+    })
+
+    // 5. Press Cmd+Z (undo): must undo n2's move ONLY, and NEVER resurrect n1's cancelled strokes or resized frame!
+    useGenerationCanvasStore.getState().undo()
+    const n1AfterUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n1')!
+    const n2AfterUndo = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'n2')!
+    expect(n2AfterUndo.position).toEqual({ x: 400, y: 0 })
+    expect(n1AfterUndo.position).toEqual({ x: 10, y: 20 })
+    expect(n1AfterUndo.size).toEqual({ width: 320, height: 180 })
+    expect(n1AfterUndo.result).toEqual(originalResult)
+    expect(n1AfterUndo.meta?.whiteboardState).toBeUndefined()
+    expect(n1AfterUndo.meta?.whiteboardHasUnsavedChanges).toBeUndefined()
+    expect(n1AfterUndo.meta?.userResized).toBeUndefined()
+    expect(n1AfterUndo.meta?.keepMe).toBe('ok')
   })
 })

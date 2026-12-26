@@ -64,6 +64,8 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
   beforeEach(async () => {
     await i18n.changeLanguage('zh-CN')
     vi.clearAllMocks()
+    removeBackgroundBlobMock.mockReset()
+    persistNodeImageBlobMock.mockReset()
     useWhiteboardSession.setState({ nodeId: null })
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -372,5 +374,59 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
       useGenerationCanvasStore.getState().setNodeMainResult(node.id, 'r-1')
     })
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+  })
+
+  it('ignores stale late cutout failure from version A when user switches to version B while cutout is pending', async () => {
+    const v1 = { id: 'r-1', type: 'image' as const, url: 'nomi-local://asset/p/v1.png', createdAt: 1 }
+    const v2 = { id: 'r-2', type: 'image' as const, url: 'nomi-local://asset/p/v2.png', createdAt: 2 }
+    const node = goodImageNode({ result: v2, history: [v2, v1] })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+
+    let rejectCutout!: (error: Error) => void
+    removeBackgroundBlobMock.mockImplementationOnce(
+      () => new Promise<Blob>((_resolve, reject) => { rejectCutout = reject }),
+    )
+
+    const card: GenerationListCard = {
+      key: node.id,
+      nodeId: node.id,
+      variant: 'generation',
+      storyboardShotNumber: null,
+      storyboardScope: null,
+      title: node.title,
+      status: 'done',
+      referenceNodeIds: [],
+    }
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <GenerationListDetail card={card} onBack={vi.fn()} />
+        </MantineProvider>,
+      )
+    })
+
+    // Start cutout on version v2 (stays pending).
+    const removeBgBtn = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${i18n.t('generationCommon.imageToolbar.removeBackground')}"]`,
+    )
+    expect(removeBgBtn).not.toBeNull()
+    await act(async () => {
+      removeBgBtn!.click()
+    })
+    expect(removeBackgroundBlobMock).toHaveBeenCalledTimes(1)
+
+    // While v2's cutout is still pending, switch main version to v1.
+    await act(async () => {
+      useGenerationCanvasStore.getState().setNodeMainResult(node.id, 'r-1')
+    })
+
+    // Now v2's cutout fails late -> must NOT display a failure strip on v1 (nor allow retrying cutout on v1)!
+    await act(async () => {
+      rejectCutout(new Error('late timeout on v2'))
+    })
+    expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.id).toBe('r-1')
+    expect(useGenerationCanvasStore.getState().nodes[0]?.status).toBe('success')
+    expect(removeBackgroundBlobMock).toHaveBeenCalledTimes(1)
   })
 })
