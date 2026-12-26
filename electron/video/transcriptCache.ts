@@ -281,12 +281,7 @@ export function clearMemoryTranscriptCache(): void {
 
 function existingProjectDir(projectId: string): string | null {
   const dir = projectDirById(String(projectId || "").trim());
-  if (!dir) return null;
-  try {
-    return fs.existsSync(dir) ? dir : null;
-  } catch {
-    return null;
-  }
+  return dir && fs.existsSync(dir) ? dir : null;
 }
 
 function transcriptCacheFilePath(projectDir: string, cacheKey: string): string {

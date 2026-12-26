@@ -271,8 +271,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           if (next.thinkingLevel !== undefined && opened.projection().active.thinking.supportedLevels.includes(next.thinkingLevel)) {
             await opened.execute({ kind: 'thinking-level', level: next.thinkingLevel })
           }
-          // 随消息带来的档位是打字那一刻的旧样子，不写回去：消息在排队时创作者可能已经切走「直接生成」。
-          // 切档只有 `setPolicy` 一个写口，这里只读当下那一份。
+          // 消息带来的档位是打字那一刻的旧样子（排队时创作者可能已切走「直接生成」）：切档只有 `setPolicy` 一个写口，这里只读当下那一份。
           composer = { ...next, approvalPolicy: readAgentApprovalPolicy() }
         },
       }
