@@ -373,6 +373,13 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
   })
 })
 
+it('classifies Agnes Videos billing aliases only in the verified model contract', () => {
+  for (const key of ['seconds', 'first_frame', 'last_frame', 'videos']) {
+    expect(classifyPriceKey('agnes-video-2.5', key)).toBe('query')
+    expect(classifyPriceKey('unverified-video-model', key)).toBe('unclassified')
+  }
+})
+
 it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
   'uses the count rendered by %s for catalog prices and authorization', (modelKey, count) => {
     const catalog = seeded()

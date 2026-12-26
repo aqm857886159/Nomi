@@ -905,6 +905,7 @@ export const zhGenerationCommon = {
     generationParameters: '生成参数',
     parameters: '参数',
     panel: '生成参数面板',
+    dropdownFallback: '{{from}} 已不可选，本次使用 {{to}}。',
     // 底栏「高级设置」：五类不常改的参数（种子、水印、输出格式、提交前内容审核、返回尾帧）住这里（2026-11-14 用户定稿）。
     advanced: '高级设置',
     // 名字旁 ⓘ 的说明：它是干什么的 + 什么时候会想动它（只给光看名字不知道干什么的那几个）。
@@ -3021,6 +3022,7 @@ export const enGenerationCommon = {
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
     panel: 'Generation parameters panel',
+    dropdownFallback: '{{from}} is unavailable. This generation uses {{to}}.',
     advanced: 'Advanced settings',
     help: {
       seed: 'The same seed with the same prompt and settings gives nearly the same result. Fill it in to make small changes to a version you like; leave it empty for a random result each time.',

@@ -14,7 +14,7 @@ import {
   nodeSelectedModelAddress,
   controlStoredKeys,
 } from './controls/parameterControlModel'
-import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode } from './controls/archetypeMeta'
+import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode, ensureArchetypeNodeMeta } from './controls/archetypeMeta'
 import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { applyVideoAspectSeed, seedVideoAspectForModeSwitch, videoAspectSeedPatch } from './videoAspectSeed'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
@@ -114,7 +114,7 @@ export function buildNodeModelChangePatch({
     nextMeta = applyVideoAspectSeed(nextMeta, aspectPatch)
   }
 
-  return { meta: nextMeta }
+  return { meta: nextArchetype ? ensureArchetypeNodeMeta(nextMeta, nextArchetype, 'selection') ?? nextMeta : nextMeta }
 }
 
 /** 人手切方式（视频底栏方式菜单 / 声音方式栏）：写偏好，并让视频未手选比例问唯一出处 videoAspectSeed。 */

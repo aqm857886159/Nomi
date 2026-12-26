@@ -2,6 +2,8 @@
 // Sources: agnes-ai.com/zh-Hans/docs/agnes-video-{v20,25,25-flash}, checked 2026-08-26.
 import { registerRequestTransform, type RequestTransformContext } from "../tasks/requestTransforms";
 import { isJsonRecord } from "../jsonUtils";
+import { agnesVideo25ResolutionControls } from "../shared/videoCapabilities/agnesVideo25";
+import { normalizeConditionalParameters } from "../shared/videoCapabilities/crossFieldConstraints";
 
 type Body = Record<string, unknown>;
 const present = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== "";
@@ -68,10 +70,13 @@ export function normalizeAgnesVideo25(body: unknown, context?: RequestTransformC
   const extras = isJsonRecord(request) && isJsonRecord(request.extras) ? request.extras : {};
   const active = isJsonRecord(extras.archetypeInput) ? extras.archetypeInput : extras;
   if (flash && (present(active.videos) || (!isJsonRecord(extras.archetypeInput) && present(extras.referenceVideoUrls)))) throw new Error("Agnes Video 2.5 Flash: video references are not supported.");
-  if (typeof body.size !== "string" || !(flash ? ["720P"] : ["720P", "960P", "2K"]).includes(body.size)) throw new Error(`Agnes Video 2.5: size must be ${flash ? "720P" : "720P, 960P or 2K"}.`);
+  const resolutionControls = agnesVideo25ResolutionControls(flash);
+  const sizeOptions = resolutionControls.find((control) => control.key === "size")!.options;
+  if (!sizeOptions.some((option) => option.value === body.size)) throw new Error(`Agnes Video 2.5: size must be ${sizeOptions.map((option) => option.value).join(", ")}.`);
   if (flash && images.length > 5) throw new Error("Agnes Video 2.5 Flash: use at most five reference images.");
   if (flash && videos.length) throw new Error("Agnes Video 2.5 Flash: video references are not supported.");
-  if (present(body.aspect_ratio) && (typeof body.aspect_ratio !== "string" || !["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"].includes(body.aspect_ratio))) throw new Error("Agnes Video 2.5: unsupported aspect_ratio.");
+  const ratioOptions = resolutionControls.find((control) => control.key === "aspect_ratio")!.options;
+  if (present(body.aspect_ratio) && !ratioOptions.some((option) => option.value === body.aspect_ratio)) throw new Error("Agnes Video 2.5: unsupported aspect_ratio.");
   normalized.mode = mode;
   normalized.seconds = String(seconds);
   if (present(body.seed)) normalized.seed = numeric(body.seed, "seed", true);
@@ -90,7 +95,7 @@ export function normalizeAgnesVideo25(body: unknown, context?: RequestTransformC
   for (const key of ["images", "audios", "videos"]) if (!present(normalized[key])) delete normalized[key];
   delete normalized.video_start_seconds;
   delete normalized.video_require_audio;
-  return normalized;
+  return normalizeConditionalParameters(resolutionControls, normalized);
 }
 
 registerRequestTransform("agnes-video-v2.0", normalizeAgnesVideo20, (body) => { normalizeAgnesVideo20(body); });

@@ -6297,7 +6297,8 @@
         },
         "resolutions": [
           "720P",
-          "960P",
+          "1080P",
+          "1K",
           "2K"
         ],
         "aspectRatios": [

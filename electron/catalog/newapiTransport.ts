@@ -319,6 +319,11 @@ export const NEWAPI_STANDARD_VIDEO_PARAMS: ParamControl[] = [
   { key: "image_url", label: "首帧图(图生视频，可选)", type: "image-url", options: [] },
 ];
 
+export const OPENAI_VIDEOS_V1_PARAMS: ParamControl[] = [
+  { key: "duration", label: "时长(秒)", type: "select", options: sel(["4", "8", "12"]), defaultValue: "4" },
+  { key: "size", label: "尺寸", type: "select", options: sel(["720x1280", "1280x720", "1024x1792", "1792x1024"]), defaultValue: "1280x720" },
+];
+
 // ── 配音(TTS)：OpenAI 兼容同步 create（POST /v1/audio/speech → **直接回二进制音频**，runner 读 arrayBuffer）──
 // 中转(Xcode.hk 等)的 seed-tts-2.0 走这条：Bearer + JSON body，response_format=mp3（实测回 audio/mpeg，
 // 见 SeedTTS-2.0 文档）。audioResponse 缺省=binary（裸字节），区别于火山原生的 ndjson-base64。

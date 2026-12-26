@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 import {
-  PAID_WALKS_WITHOUT_OPEN_PAID_WALK, PRODUCT_SOURCE_DIRS, REHEARSAL_FAKE_KEY, rehearsalFreeAnswers, assertPaidBuildReady, handedOverRuns, printRehearsalReminder, rehearsalReminder, jobVendor, openPaidWalk, packagedBuildIdentity,
+  PAID_WALKS_WITHOUT_OPEN_PAID_WALK, PRODUCT_SOURCE_DIRS, REHEARSAL_FAKE_KEY, rehearsalFreeAnswers, assertEnvKeyModels, assertPaidBuildReady, handedOverRuns, printRehearsalReminder, rehearsalReminder, jobVendor, openPaidWalk, packagedBuildIdentity,
   paidBuildMarkerProblems, paidRunRefusal, paidWalkCoverageProblems, rehearsalReceiptFile, scriptFingerprint, writeRehearsalReceipt,
   REHEARSAL_ENDPOINTS, REHEARSAL_RECEIPT_VERSION, rehearsalEndpointOf,
 } from './_paidRun.mjs'
@@ -617,6 +617,24 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     // 供应商自己的上传口也由替身答（路径、回链字段取产品的声明）
     expect(standIn.uploadAnswers).toEqual({ 'POST /v1/uploads/images': 'url' })
     expect(deps.startStandIn).toHaveBeenCalledTimes(1) // 没带本地素材：不起中转替身
+  })
+
+  it('Agnes Video 2.5 rehearses locally without enabling real environment credentials', async () => {
+    const models = [{ vendorKey: 'agnes', modelKey: 'agnes-video-2.5' }]
+    expect(() => assertEnvKeyModels(models)).toThrow(/agnes\/agnes-video-2.5/)
+    const { seen, deps, receipts } = fakeWalk()
+    const paid = await openAndLock(deps, { NOMI_PAID_REHEARSAL: 'no-key' }, models)
+    const child = seen.options.env
+    expect(child.NOMI_WALK_ALLOW_ORIGINS).toBe('')
+    const origin = 'https://apihub.agnes-ai.com'
+    expect(JSON.parse(child.NOMI_TEST_NETWORK_REDIRECTS)).toEqual([{ from: origin, to: 'http://127.0.0.1:40001' }])
+    expect(deps.startStandIn).toHaveBeenCalledExactlyOnceWith({ origin, netLog: child.NOMI_WALK_NET_LOG, role: 'vendor', freeAnswers: {}, uploadAnswers: {} })
+    expect(deps.connect).toHaveBeenCalledExactlyOnceWith(expect.anything(), { apiKey: REHEARSAL_FAKE_KEY, requiredModels: models })
+    const post = { kind: 'blocked', via: 'rehearsal-vendor', host: new URL(origin).host, method: 'POST', url: origin + '/v1/videos' }
+    fs.appendFileSync(child.NOMI_WALK_NET_LOG, JSON.stringify(post) + '\n')
+    await paid.finish()
+    expect(receipts[0].verdict).toMatchObject({ passed: true, station: 'vendor-create', shots: { reached: 1 } })
+    expect(paid.walk.report.paidCalls).toBe(0)
   })
 
   it('Metaso no-key uses only the declared free balance probe, no upload, and a local H3 create', async () => {

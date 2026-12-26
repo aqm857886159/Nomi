@@ -1,10 +1,15 @@
 import type { ModelArchetype, ModelParameterControl, ArchetypeReferenceSlot } from "./types";
 
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
+// Official size and ratio domain, shared with the wire guard. 1K is fixed at 1024x1024.
+export const agnesVideo25ResolutionControls = (flash: boolean): ModelParameterControl[] => [
+  { key: "size", label: "清晰度", type: "select", options: options(flash ? ["720P"] : ["720P", "1080P", "1K", "2K"]), defaultValue: "720P" },
+  { key: "aspect_ratio", label: "比例", type: "select", options: options(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), defaultValue: "16:9",
+    ...(!flash ? { optionConstraints: [{ when: { key: "size", value: "1K" }, values: ["1:1"] }] } : {}) },
+];
 const params = (flash: boolean): ModelParameterControl[] => [
   { key: "duration", label: "时长(秒)", type: "select", options: options(["4", "5", "6", "7", "8", "9", "10", "11", "12"]), defaultValue: "5" },
-  { key: "size", label: "清晰度", type: "select", options: options(flash ? ["720P"] : ["720P", "960P", "2K"]), defaultValue: "720P" },
-  { key: "aspect_ratio", label: "比例", type: "select", options: options(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), defaultValue: "16:9" },
+  ...agnesVideo25ResolutionControls(flash),
   { key: "seed", label: "随机种子", type: "number", options: [], step: 1 },
 ];
 const modes = (flash: boolean): ModelArchetype["modes"] => {
@@ -32,7 +37,7 @@ const modes = (flash: boolean): ModelArchetype["modes"] => {
 
 export const AGNES_VIDEO_25_ARCHETYPE: ModelArchetype = {
   id: "agnes-video-2.5", family: "agnes-video-2.5", label: "Agnes Video 2.5", kind: "video",
-  sources: [{ url: "https://agnes-ai.com/zh-Hans/docs/agnes-video-25", checkedAt: "2026-08-26", vendorKey: "agnes", covers: "text/keyframe/reference, string seconds 4–12, 720P/960P/2K, image/audio/video references; unpublished reference count caps omitted" }],
+  sources: [{ url: "https://agnes-ai.com/zh-Hans/docs/agnes-video-25", checkedAt: "2026-12-24", vendorKey: "agnes", covers: "text/keyframe/reference, string seconds 4–12, 720P/1080P/1K/2K; 1K fixed 1024x1024, 2K doubles 720P dimensions; image/audio/video references" }],
   defaultModeId: "text", transportTaskKind: "text_to_video", identifierPatterns: ["agnes-video-2.5"], modes: modes(false),
 };
 export const AGNES_VIDEO_25_FLASH_ARCHETYPE: ModelArchetype = {

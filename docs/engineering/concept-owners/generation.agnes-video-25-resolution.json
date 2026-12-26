@@ -1,0 +1,27 @@
+{
+  "name": "Agnes Video 2.5 分辨率与比例约束",
+  "subject": "generation.agnes-video-25-resolution",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/videoCapabilities/agnesVideo25.ts",
+    "symbol": "agnesVideo25ResolutionControls"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/videoCapabilities/agnesVideo25.ts",
+      "symbol": "agnesVideo25ResolutionControls"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/catalog/agnes.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/agnesVideoContract.ts",
+    "electron/catalog/agnesVideos.ts"
+  ],
+  "since": "2026-12-24",
+  "notes": "Agnes Video 2.5（720P/1080P/1K/2K，1K 锁定 1:1）与 Flash（720P-only）的单一分辨率声明来源，档案层与线上契约层共用同一函数。"
+}

@@ -6,8 +6,9 @@ import type { ModelOption } from '../../../../config/models'
 import i18n from '../../../../i18n'
 import { composerBarSummary } from '../composerBarSummary'
 import { summaryFitCandidates } from '../composerHeadlineSummary'
-import { resolveRenderedControls } from '../nodeModelArchetype'
-import { ParameterControlBody } from './ParameterControlBody'
+import { resolveArchetypeForOption, resolveRenderedControls } from '../nodeModelArchetype'
+import { ParameterControlBody, ParameterPanelGroup } from './ParameterControlBody'
+import { ensureArchetypeNodeMeta } from './archetypeMeta'
 import { isParameterControl, type DynamicModelControl } from './parameterControlModel'
 
 /**
@@ -56,7 +57,7 @@ describe('时长控件里的「自动」档', () => {
   })
 
   it.each(['zh-CN', 'en'] as const)('%s 底栏区分自动比例和自动时长，挤到只剩时长时仍能认出', (locale) => {
-    const t = i18n.getFixedT(locale)
+    const t = i18n.getFixedT(locale) as unknown as Parameters<typeof composerBarSummary>[0]['t']
     const ratio = t('generationCommon.parameters.auto')
     const duration = t('generationCommon.composerBarV1.autoSeconds')
     const summary = composerBarSummary({
@@ -68,4 +69,37 @@ describe('时长控件里的「自动」档', () => {
       `${ratio} · 720p · ${duration}`, `720p · ${duration}`, duration,
     ])
   })
+})
+
+it('renders the old Agnes resolution correction and effective selection in the shared parameter panel', () => {
+  const modelKey = 'agnes-video-2.5'
+  const option = { value: modelKey, label: modelKey, modelKey, vendor: 'agnes' } as ModelOption
+  const archetype = resolveArchetypeForOption(option, { variantId: undefined, modelId: modelKey })!
+  const meta = ensureArchetypeNodeMeta({ modelKey, modelVendor: 'agnes', size: '960P' }, archetype)!
+  const control = resolveRenderedControls(option, meta, false, true, { plannedModeId: 'text' }).find((item) => item.key === 'size')!
+  const renderGroup = (values: Record<string, unknown>) => renderToStaticMarkup(
+    <MantineProvider env="test">
+      <ParameterPanelGroup control={control} meta={values} onCatalogControlChange={() => undefined} onParameterControlChange={() => undefined} />
+    </MantineProvider>,
+  )
+  const old = renderGroup(meta)
+  expect(old).toContain('data-parameter-notice="size"')
+  expect(old).toContain(i18n.t('generationCommon.parameters.dropdownFallback', { from: '960P', to: '720P' }))
+  expect(old).toMatch(/aria-checked="true"[^>]*title="720P"/)
+  expect(renderGroup({ ...meta, size: '1080P' })).not.toContain('data-parameter-notice="size"')
+})
+
+it('renders only the locked square ratio for Agnes 1K and all ratios for 1080P', () => {
+  const modelKey = 'agnes-video-2.5'
+  const option = { value: modelKey, label: modelKey, modelKey, vendor: 'agnes' } as ModelOption
+  const meta = { modelKey, modelVendor: 'agnes', archetype: { id: modelKey, modeId: 'text' }, aspect_ratio: '9:16' }
+  const ratioPanel = (size: string) => {
+    const values = { ...meta, size }
+    const control = resolveRenderedControls(option, values, false, true, { plannedModeId: 'text' }).find((item) => item.key === 'aspect_ratio')!
+    return render(control, values)
+  }
+  const square = ratioPanel('1K')
+  expect(square).toContain('title="1:1"')
+  expect(square).not.toContain('title="9:16"')
+  expect(ratioPanel('1080P')).toContain('title="9:16"')
 })

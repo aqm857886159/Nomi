@@ -83,6 +83,8 @@ export type VendorPriceSnapshot = {
   asOf: string;
   /** 快照的原生计价单位。 */
   unit: SnapshotUnit;
+  /** 仅核实部分型号时，只对已入仓的型号启用公开报价。 */
+  coverage?: "listed-models";
   /** 当 `unit === "usd"` 时可选的美元换积分倍率（带日期）。 */
   creditsPerUsd?: DatedRate;
   /** 当 `unit === "credits"` 时可选的积分换美元倍率（带日期）。 */
@@ -198,6 +200,7 @@ export function parsePriceSnapshot(raw: unknown): PriceSnapshotFile {
         || (vendor.unit !== "usd" && vendor.unit !== "credits")
         || !isJsonRecord(vendor.source) || typeof vendor.source.list !== "string" || typeof vendor.source.model !== "string"
         || !isJsonRecord(vendor.models)) throw new Error(`price snapshot: bad vendor ${vendorKey}`);
+    if (vendor.coverage !== undefined && vendor.coverage !== "listed-models") throw new Error(`price snapshot: bad coverage for ${vendorKey}`);
     if (vendor.creditsPerUsd !== undefined && (vendor.unit !== "usd" || !validDatedRate(vendor.creditsPerUsd))) {
       throw new Error(`price snapshot: bad creditsPerUsd for ${vendorKey}`);
     }

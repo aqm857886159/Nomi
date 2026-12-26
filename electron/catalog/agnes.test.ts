@@ -10,8 +10,9 @@ import { taskTemplateParams, applyHeadlessParamDefaults } from "./taskParams";
 import { modelReferenceSelection } from "./modelCatalogListing";
 import { applyRequestTransform, validateRequestTransform } from "../tasks/requestTransforms";
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
+import { constrainParameterControls, normalizeConditionalParameters } from "../shared/videoCapabilities/crossFieldConstraints";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { buildArchetypeInputParams, ensureArchetypeNodeMeta } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { buildArchetypeInputParams, ensureArchetypeNodeMeta, fixDropdownsBeforeSend } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { bodyReferenceSupport } from "./referenceReachability";
 import type { HttpOperation } from "./types";
 import { collectAssetUrls, firstMappedString, taskStatusFromResponse } from "../tasks/responseParsing";
@@ -258,7 +259,7 @@ describe("Agnes 2026-08-26 documented wire contracts", () => {
     const mode = archetype.modes.find((m) => m.id === "reference")!;
     expect(mode.slots.map((s) => s.kind)).toEqual(modelKey.endsWith("flash") ? ["image_ref", "audio_ref"] : ["image_ref", "audio_ref", "video_ref"]);
     expect(mode.slots[0].max).toBe(modelKey.endsWith("flash") ? 5 : undefined);
-    expect(archetype.sources?.[0].checkedAt).toBe("2026-08-26");
+    expect(archetype.sources?.[0].checkedAt).toBe(modelKey.endsWith("flash") ? "2026-08-26" : "2026-12-24");
     const input = buildArchetypeInputParams({ archetype: { id: archetype.id, modeId: "reference" }, referenceAudioUrls: ["https://example.com/a.mp3"] }, modeWrittenInMeta({ archetype: { id: archetype.id, modeId: "reference" } }, archetype));
     const { body } = await renderAgnes(videoOp(modelKey, "image_to_video"), modelKey, { archetypeInput: input });
     expect(body).toMatchObject({ mode: "reference", audios: ["https://example.com/a.mp3"] });
@@ -341,6 +342,62 @@ it("Image 2.1 headless caller aspect and resolution reach the wire instead of de
 });
 it("Video 2.5 headless caller resolution reaches uppercase size", async () => {
   const op = videoOp("agnes-video-2.5");
-  const extras = applyHeadlessParamDefaults({ resolution: "960p" }, agnes("agnes-video-2.5", "agnes-video-2.5", "text_to_video"), op.defaultParams, op.body);
-  expect((await renderAgnes(op, "agnes-video-2.5", extras)).body.size).toBe("960P");
+  const extras = applyHeadlessParamDefaults({ resolution: "1080p" }, agnes("agnes-video-2.5", "agnes-video-2.5", "text_to_video"), op.defaultParams, op.body);
+  expect((await renderAgnes(op, "agnes-video-2.5", extras)).body.size).toBe("1080P");
+});
+
+describe("Agnes Video 2.5 documented resolution tiers", () => {
+  const archetype = getArchetypeById("agnes-video-2.5")!;
+  const flash = getArchetypeById("agnes-video-2.5-flash")!;
+
+  it("exposes exactly the official tiers in every mode and preserves Flash", () => {
+    for (const mode of archetype.modes) {
+      expect(mode.params.find((param) => param.key === "size")?.options.map((option) => option.value))
+        .toEqual(["720P", "1080P", "1K", "2K"]);
+    }
+    for (const mode of flash.modes) {
+      expect(mode.params.find((param) => param.key === "size")?.options.map((option) => option.value)).toEqual(["720P"]);
+    }
+  });
+
+  it("constrains 1K to square and restores the other ratios for every other tier", () => {
+    for (const mode of archetype.modes) {
+      const ratio = mode.params.find((param) => param.key === "aspect_ratio");
+      expect(ratio?.optionConstraints).toEqual([{ when: { key: "size", value: "1K" }, values: ["1:1"] }]);
+      expect(constrainParameterControls(mode.params, { size: "1K" }).find((param) => param.key === "aspect_ratio")?.options.map((option) => option.value)).toEqual(["1:1"]);
+      expect(normalizeConditionalParameters(mode.params, { size: "1K", aspect_ratio: "9:16" })).toMatchObject({ aspect_ratio: "1:1" });
+      for (const size of ["720P", "1080P", "2K"]) {
+        expect(constrainParameterControls(mode.params, { size }).find((param) => param.key === "aspect_ratio")?.options).toEqual(ratio?.options);
+      }
+    }
+  });
+
+  it("uses the existing send normalization for persisted 960P and keeps valid tiers intact", () => {
+    const selection = { archetype, modeId: "text" };
+    expect(fixDropdownsBeforeSend(selection, { size: "960P", aspect_ratio: "9:16" })).toEqual({ size: "720P", aspect_ratio: "9:16" });
+    expect(fixDropdownsBeforeSend(selection, { size: "1080P", aspect_ratio: "9:16" })).toEqual({ size: "1080P", aspect_ratio: "9:16" });
+    expect(fixDropdownsBeforeSend(selection, { size: "1K", aspect_ratio: "9:16" })).toEqual({ size: "1K", aspect_ratio: "1:1" });
+  });
+
+  it.each(["720P", "1080P", "1K", "2K"])("accepts %s on the actual wire", async (size) => {
+    const { body } = await renderAgnes(videoOp("agnes-video-2.5"), "agnes-video-2.5", { size, aspect_ratio: "1:1" });
+    expect(body).toMatchObject({ size, aspect_ratio: "1:1" });
+  });
+
+  it.each(["960P", "4K", "1280x720"])("rejects invalid explicit wire size %s", (size) => {
+    expect(() => normalizeAgnesVideo25({ model: "agnes-video-2.5", mode: "text", size })).toThrow();
+  });
+
+  it.each(["1080P", "1K", "2K"])("keeps Flash from accepting %s", (size) => {
+    expect(() => normalizeAgnesVideo25({ model: "agnes-video-2.5-flash", mode: "text", size })).toThrow();
+  });
+});
+
+it("headless 1K defaults to the constrained 1:1 ratio and rejects an explicit incompatible ratio", async () => {
+  const modelKey = "agnes-video-2.5";
+  const op = videoOp(modelKey);
+  const selection = agnes(modelKey, modelKey, "text_to_video");
+  const extras = applyHeadlessParamDefaults({ size: "1K" }, selection, op.defaultParams, op.body);
+  expect((await renderAgnes(op, modelKey, extras)).body).toMatchObject({ size: "1K", aspect_ratio: "1:1" });
+  expect(() => applyHeadlessParamDefaults({ size: "1K", aspect_ratio: "9:16" }, selection, op.defaultParams, op.body)).toThrow();
 });

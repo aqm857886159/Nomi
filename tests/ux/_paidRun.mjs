@@ -24,7 +24,7 @@ import { decideSyntheticCredentialStorage, waitForProcessTreeExit } from './_lau
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { PAID_UNVERIFIED_EXIT_CODE, blockedError, guardLoadedError, hostedUploadRelayOrigin, newNetLogFile, paidRunVerdict, paidWalkAllowlist, readNetLog, REHEARSAL_STOPS, rehearsalLedgerRequests, rehearsalShouldStop, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, watchNetLog } from './_paidNetwork.mjs'
 import {
-  ENV_KEY_ALLOW_CATALOG, ENV_KEY_VENDOR, ENV_KEY_VENDORS, METASO_ENV_KEY_VENDOR, assertNoSecretOnDisk, assertUsableEnvKey,
+  ENV_KEY_VENDOR, ENV_KEY_VENDORS, NO_KEY_VENDORS, METASO_ENV_KEY_VENDOR, assertNoSecretOnDisk, assertUsableEnvKey,
   APIMART_TEXT_MODEL_KEYS, collectAppLogs, envKeyOf, filesContainingSecret, paidCredentialSource, readAuthorizedRows, redact, redactNetLogEntry, redactedError,
 } from './_paidEnvKey.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -49,9 +49,10 @@ export const DEFAULT_PAID_BRAIN = Object.freeze({ vendorKey: ENV_KEY_VENDOR, mod
 // 落一张收据（脚本及其本地辅助模块的内容指纹 + 构建戳）。真付费入口开跑前把上次演练的情况打印出来——**只提醒、不拦**（第三版，11-15）：
 // 两次事故里钱一分没花，硬闸买到的只是「少白等一轮」，它自己却会误拦真付费（有钥匙那档、跨版本对比），又能被一份手写文件绕过。
 // 指纹只用来判「是不是同一个版本」，不当安全手段；真付费原有的拒跑（CI、NOMI_SPEND_OK、用户的 App 开着、新鲜构建）一条不动。
+const noKeyVendorNames = NO_KEY_VENDORS.map(({ seed }) => seed.name).join('、')
 /** 两档。不要 Key 的那档能进夜间；要真 Key 的那档只在本机、花钱前跑。 */
 export const REHEARSAL_TIERS = Object.freeze({
-  'no-key': '不要 Key：一把假钥匙经可见接入页装进隔离副本，真实资料目录和环境变量里的真 Key 一概不读；只覆盖 APIMart 和 Metaso 的模型',
+  'no-key': `不要 Key：一把假钥匙经可见接入页装进隔离副本，真实资料目录和环境变量里的真 Key 一概不读；只覆盖 ${noKeyVendorNames} 的模型`,
   'real-key': '要真 Key、出不了网：凭据照真付费那样装（真实资料副本或环境变量 Key），放行名单是空的',
 })
 /** 不要 Key 那档的假钥匙：形状过得了接入页（单测直接拿产品的 isApimartKeyCandidate 判它），值一眼看得出是假的，不是秘密。 */
@@ -65,6 +66,7 @@ export const REHEARSAL_FAKE_KEY = 'sk-nomi-rehearsal-fake-key-not-a-secret'
  */
 export function rehearsalFreeAnswers(seedOrProbe) {
   const probe = seedOrProbe?.credentialProbe ?? seedOrProbe
+  if (!probe.request) return {} // Agnes 没有免费凭据探测，替身只记下并挡住创建请求。
   // Metaso / APIMart 返回的是积分。只答 1 能通过凭据探测，但默认报价（H3、Seedance 2.5 1080p 约 16.7 积分）会让单节点的生成按钮
   // 变成「还差 N 积分 · 去充值」（12-15 起发送键按余额判，sendCostLowBalance.ts），演练点了没有请求也没有确认框。
   const balance = [METASO_ENV_KEY_VENDOR, ENV_KEY_VENDOR].includes(seedOrProbe?.key) ? 1000 : 1
@@ -272,7 +274,7 @@ const STATUS_WORDS = { passed: '过', failed: '不过', 'brain-only': '只到大
  * 指纹只用来判「是不是同一个版本」，不是安全手段（收据是一份没签名的本地文件，本来就挡不住手写）。
  */
 export function rehearsalReminder(receipt, { script, fingerprint, build, now = Date.now() }) {
-  const redo = `想先免费走一遍：${REHEARSAL_ENV}=no-key node tests/ux/${path.basename(script)}（含 APIMart 和 Metaso 以外供应商的用 ${REHEARSAL_ENV}=real-key）`
+  const redo = `想先免费走一遍：${REHEARSAL_ENV}=no-key node tests/ux/${path.basename(script)}（含 ${noKeyVendorNames} 以外供应商的用 ${REHEARSAL_ENV}=real-key）`
   const head = `[paid] 上次演练（只提醒，不拦）：${script}`
   if (!receipt || receipt.script !== script) return [head, '  没演练过这个版本：没有这份脚本的演练收据——照跑', `  ${redo}`]
   const hours = Number.isFinite(Date.parse(receipt.at)) ? Math.round((now - Date.parse(receipt.at)) / 36e5 * 10) / 10 : null
@@ -418,24 +420,25 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     try { remindRehearsal({ script: receiptScript, entry, build }) }
     catch (error) { console.log(`[paid] 上次演练的情况读不出来（只提醒，不拦）：${String(error?.message ?? error).slice(0, 200)}`) }
   }
+  const keyVendors = rehearsal === 'no-key' ? NO_KEY_VENDORS : ENV_KEY_VENDORS
   if (useEnvKeys) {
-    try { assertEnvKeyModels(models) }
-    catch (error) { throw rehearsal === 'no-key' ? new Error(`不要 Key 的演练只覆盖 APIMart 和 Metaso 的模型：${error.message}——这份脚本在本机用 ${REHEARSAL_ENV}=real-key 演练`) : error }
+    try { assertEnvKeyModels(models, keyVendors) }
+    catch (error) { throw rehearsal === 'no-key' ? new Error(`不要 Key 的演练只覆盖 ${noKeyVendorNames} 的模型：${error.message}——这份脚本在本机用 ${REHEARSAL_ENV}=real-key 演练`) : error }
   }
   // 每家只取自己的模型和凭据。混合场缺一把也必须在起替身、建副本之前拒绝。
-  const vendors = useEnvKeys ? ENV_KEY_VENDORS.flatMap(({ seed, variable, connect: connectVendor }) => {
+  const vendors = useEnvKeys ? keyVendors.flatMap(({ seed, variable, connect: connectVendor }) => {
     const requiredModels = models.filter(model => model.vendorKey === seed.key)
     if (!requiredModels.length) return []
     const apiKey = rehearsal === 'no-key' ? REHEARSAL_FAKE_KEY : assertUsableEnvKey(envKeyOf(env, variable), variable)
     return [{ seed, variable, apiKey, requiredModels, connectVendor }]
   }) : []
   const secrets = [...new Set(vendors.map(vendor => vendor.apiKey))].sort((a, b) => b.length - a.length)
-  const variables = vendors.map(vendor => vendor.variable).join('、')
+  const variables = vendors.map(vendor => vendor.variable).filter(Boolean).join('、')
   // 出网名单按本场授权的供应商自动算（见 _paidNetwork.mjs），连同账本路径一起交给被测 App 的闸；调用方什么都不用配。
   // 演练：交给闸的名单是空的（一个源都不放）；同一份算出来的名单只拿来判「挡下的是不是授权供应商」（judgedAllow）。
   const hostedUploadOrigin = hostedUploads ? hostedUploadRelayOrigin(env) : null
   const vendorAllow = !vendorNetwork && !rehearsal ? [] : useEnvKeys
-    ? paidWalkAllowlist(ENV_KEY_ALLOW_CATALOG, vendors.map(({ seed }) => seed.key))
+    ? paidWalkAllowlist({ vendors: vendors.map(({ seed }) => seed) }, vendors.map(({ seed }) => seed.key))
     : paidWalkAllowlist(readRealCatalog(profile), models.map((model) => model.vendorKey))
   const relayAllow = hostedUploadOrigin ? [hostedUploadOrigin] : []
   const judgedAllow = vendorAllow
@@ -722,8 +725,8 @@ function blockedRequestPath(url) {
 }
 
 /** 凭据、可见接入页与本机替身共用同一份供应商登记。 */
-export function assertEnvKeyModels(models) {
-  const foreign = models.filter(model => !ENV_KEY_VENDORS.some(({ seed }) => seed.key === model.vendorKey))
+export function assertEnvKeyModels(models, vendors = ENV_KEY_VENDORS) {
+  const foreign = models.filter(model => !vendors.some(({ seed }) => seed.key === model.vendorKey))
   if (foreign.length) throw new Error(`环境变量凭据不支持这些模型：${foreign.map((model) => `${model.vendorKey}/${model.modelKey}`).join('、')}（一分钱没花）`)
 }
 
