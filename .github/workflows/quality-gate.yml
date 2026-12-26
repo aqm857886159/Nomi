@@ -208,15 +208,13 @@ jobs:
           key: typecheck-tsbuildinfo-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig*.json', 'electron/tsconfig*.json', 'tests/**/tsconfig*.json') }}-${{ github.sha }}
           restore-keys: |
             typecheck-tsbuildinfo-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig*.json', 'electron/tsconfig*.json', 'tests/**/tsconfig*.json') }}-
-            typecheck-tsbuildinfo-v1-${{ runner.os }}-
       - name: Cache ESLint results
         uses: actions/cache@v6
         with:
           path: .tmp/eslintcache
-          key: eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*') }}-${{ github.sha }}
+          key: eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-${{ github.sha }}
           restore-keys: |
-            eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*') }}-
-            eslint-cache-v1-${{ runner.os }}-
+            eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: External download cache contract

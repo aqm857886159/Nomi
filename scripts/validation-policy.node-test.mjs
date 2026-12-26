@@ -702,10 +702,21 @@ test('pure test files and colocated non-runtime markdown stay on focused unit wi
     assert.equal(policy.spendWalks, false, file)
     assert.equal(policy.disclosureWalks, false, file)
   }
-  // Instrument/harness overrides and shipped runtime skill/prompt markdown stay protected.
+  // Instrument/harness overrides, agent-runtime suites, and shipped runtime skill/prompt markdown stay protected.
   assert.equal(classifyValidationPolicy(['tests/ux/design-lab/README.md']).visual, true)
   assert.equal(classifyValidationPolicy(['tests/ux/design-lab/smoke.test.ts']).visual, true)
   assert.equal(classifyValidationPolicy(['tests/ux/packaged-mcp-smoke.test.mjs']).package, true)
   assert.equal(classifyValidationPolicy(['tests/ux/canvas-performance-benchmark.test.mjs']).performance, true)
   assert.equal(classifyValidationPolicy(['skills/model-integration/SKILL.md']).journeys, true)
+  assert.deepEqual(surfaces(classifyValidationPolicy(['tests/agent-runtime/foo.test.mts'])), {
+    ...focusedOnly,
+    unit: 'full',
+    journeys: true,
+  })
+  // Non-PR events (push: main, merge_group) keep full safety for test/doc edits.
+  for (const eventName of ['push', 'merge_group']) {
+    const policy = classifyValidationPolicy(['electron/tasks/taskAdmission.test.ts'], { eventName })
+    assert.equal(policy.unit, 'full', eventName)
+    assert.equal(policy.desktop, true, eventName)
+  }
 })

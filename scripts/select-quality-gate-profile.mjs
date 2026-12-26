@@ -27,21 +27,26 @@ function changedEntries({ cwd = process.cwd(), base, head } = {}) {
   return gitNameStatus(['diff', '--name-status', '--find-renames', base, head, '--'], { cwd })
 }
 
-export function resolveProfileFromEnvironment(env = process.env, cwd = process.cwd()) {
+function resolveProfileAndBase(env = process.env, cwd = process.cwd()) {
   const eventName = env.GITHUB_EVENT_NAME || 'pull_request'
   const requestedMode = env.NOMI_VALIDATION_MODE || ''
+  const rawBase = env.NOMI_BASE_SHA || ''
   // A Contracts-only first parent cannot establish the scope of an unverified batch.
   if (eventName === 'push' && requestedMode === 'full') {
-    return { ...classifyValidationPolicy([], { requestedMode }), reason: 'unknown_main_base_fail_closed' }
+    return { base: rawBase, result: { ...classifyValidationPolicy([], { requestedMode }), reason: 'unknown_main_base_fail_closed' } }
   }
   // Push creation has no previous commit. Keep the full release policy for this sentinel.
-  if (env.NOMI_BASE_SHA === '0'.repeat(40)) {
-    return { ...classifyValidationPolicy([], { requestedMode: 'full' }), reason: 'zero_base_sha_fail_closed' }
+  if (rawBase === '0'.repeat(40)) {
+    return { base: rawBase, result: { ...classifyValidationPolicy([], { requestedMode: 'full' }), reason: 'zero_base_sha_fail_closed' } }
   }
   const head = env.NOMI_HEAD_SHA || 'HEAD'
-  const base = resolveComparisonBase({ cwd, eventName, base: env.NOMI_BASE_SHA || '', head })
+  const base = resolveComparisonBase({ cwd, eventName, base: rawBase, head })
   const entries = changedEntries({ cwd, base, head })
-  return classifyValidationPolicy(entries, { eventName, requestedMode })
+  return { base, result: classifyValidationPolicy(entries, { eventName, requestedMode }) }
+}
+
+export function resolveProfileFromEnvironment(env = process.env, cwd = process.cwd()) {
+  return resolveProfileAndBase(env, cwd).result
 }
 
 export function writeGithubOutput(result, outputPath = process.env.GITHUB_OUTPUT, base) {
@@ -61,14 +66,8 @@ export function writeGithubOutput(result, outputPath = process.env.GITHUB_OUTPUT
 }
 
 if (process.argv[1] && process.argv[1].endsWith('select-quality-gate-profile.mjs')) {
-  const eventName = process.env.GITHUB_EVENT_NAME || 'pull_request'
-  const requestedMode = process.env.NOMI_VALIDATION_MODE || ''
-  const rawBase = process.env.NOMI_BASE_SHA || ''
-  const resolvedBase = (eventName === 'push' && requestedMode === 'full') || rawBase === '0'.repeat(40)
-    ? rawBase
-    : resolveComparisonBase({ cwd: process.cwd(), eventName, base: rawBase, head: process.env.NOMI_HEAD_SHA || 'HEAD' })
-  const result = resolveProfileFromEnvironment({ ...process.env, NOMI_BASE_SHA: resolvedBase })
-  writeGithubOutput(result, process.env.GITHUB_OUTPUT, resolvedBase)
+  const { base, result } = resolveProfileAndBase()
+  writeGithubOutput(result, process.env.GITHUB_OUTPUT, base)
   console.log(
     `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, visual=${result.visual} (${result.reason}; ${result.files.length} changed files)`,
   )

@@ -446,8 +446,33 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.ok(eslintCacheIndex > installIndex && eslintCacheIndex < staticStepIndex)
   assert.equal(contracts.steps[tsCacheIndex].uses, 'actions/cache@v6')
   assert.equal(contracts.steps[tsCacheIndex].with.path, 'node_modules/.cache/nomi-typecheck')
+  const tsRestoreLines = contracts.steps[tsCacheIndex].with['restore-keys'].trim().split('\n')
+  assert.equal(tsRestoreLines.length, 1, 'typecheck restore-keys must not include an unhashed fallback')
+  assert.match(tsRestoreLines[0], /hashFiles\(/)
+  assert.equal(contracts.steps[tsCacheIndex].with.key, `${tsRestoreLines[0]}\${{ github.sha }}`)
   assert.equal(contracts.steps[eslintCacheIndex].uses, 'actions/cache@v6')
   assert.equal(contracts.steps[eslintCacheIndex].with.path, '.tmp/eslintcache')
+  const eslintRestoreLines = contracts.steps[eslintCacheIndex].with['restore-keys'].trim().split('\n')
+  assert.equal(eslintRestoreLines.length, 1, 'eslint restore-keys must not include an unhashed fallback')
+  assert.match(eslintRestoreLines[0], /hashFiles\(/)
+  for (const input of [
+    "'pnpm-lock.yaml'",
+    "'eslint.config.*'",
+    "'scripts/eslint-rules/**'",
+    "'scripts/lib/motionTokenScan.mjs'",
+    "'scripts/model-status-one-home.mjs'",
+    "'scripts/canvas-store-subscriptions.mjs'",
+    "'scripts/ui-money-format.mjs'",
+    "'scripts/focus-by-tag-lookup.mjs'",
+    "'scripts/param-value-door-rule.mjs'",
+    "'scripts/resident-selection-owner.mjs'",
+    "'scripts/t8-structural-guards.mjs'",
+    "'docs/engineering/test-cold-import-baseline.json'",
+    "'tests/perf/scenarios/**'",
+  ]) {
+    assert.ok(eslintRestoreLines[0].includes(input), `eslint cache key must hash ${input}`)
+  }
+  assert.equal(contracts.steps[eslintCacheIndex].with.key, `${eslintRestoreLines[0]}\${{ github.sha }}`)
   assert.equal(contracts.steps[staticStepIndex].env?.NOMI_TYPECHECK_INCREMENTAL, '1')
 
   const unit = workflow.jobs.unit
