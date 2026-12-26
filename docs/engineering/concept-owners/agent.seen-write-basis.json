@@ -1,0 +1,33 @@
+{
+  "name": "这次改写碰到的字段，助手看过之后创作者改过没有",
+  "subject": "agent.seen-write-basis",
+  "lifecycle": "session",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/seenWrite.ts",
+    "symbol": "checkSeenWrite"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "symbol": "checkSeenWrite"
+    },
+    {
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "createLaneEditMemory"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/shared/agentCapabilities/seenWrite.test.ts",
+  "allowed_consumers": [
+    "electron/shared/agentCapabilities/canvasWriteEvidence.ts",
+    "electron/shared/agentCapabilities/timelineRead.ts",
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-25-agent-stale-write.root-cause.json。分镜、画布文本节点、时间轴字幕都用同一个比较：模型本会话实际看到的字段指纹对上写入时的现值。比较只写在 checkSeenWrite；分镜草稿经 checkDraftRows 调它。laneEditMemory 只记真正送达模型和本次写成的字段。"
+}
