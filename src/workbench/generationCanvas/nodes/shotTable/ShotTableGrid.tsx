@@ -128,10 +128,10 @@ export function ShotTableGrid({ rows, remade, film, compact, rowHeight, selected
       <tbody>
         {remade.map(pairRow)}
         {pairing && leftOut.length > 0 && <tr className="border-t border-nomi-line-soft bg-nomi-bg"><td colSpan={columnCount} className="p-0">
-          <button type="button" aria-expanded={leftOutOpen} onClick={() => setLeftOutOpen(open => !open)} data-testid="shot-table-left-out" className="sticky left-0 flex h-9 items-center gap-1.5 px-2 text-caption text-nomi-ink-60 hover:text-nomi-ink">
-            {leftOutOpen ? <IconChevronDown {...ICON_TIERS.corner} aria-hidden="true" /> : <IconChevronRight {...ICON_TIERS.corner} aria-hidden="true" />}
+          <WorkbenchButton variant="text" size="sm" aria-expanded={leftOutOpen} onClick={() => setLeftOutOpen(open => !open)} iconTier="corner" data-testid="shot-table-left-out" className="sticky left-0 h-9 px-2 text-caption font-normal">
+            {leftOutOpen ? <IconChevronDown aria-hidden="true" /> : <IconChevronRight aria-hidden="true" />}
             {t('shotTable.remade.leftOut', { count: leftOut.length, duration: shotTableTotalSeconds(leftOut) ?? 0 })}
-          </button>
+          </WorkbenchButton>
         </td></tr>}
         {(!pairing || leftOutOpen) && leftOut.map(factRow)}
       </tbody>

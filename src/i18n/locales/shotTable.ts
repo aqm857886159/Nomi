@@ -31,11 +31,11 @@ export const zhShotTable = {
   },
   // 照这条片子拍的新片：新的每一镜挨着它学的那几镜
   remade: {
-    original: '原片', column: '新的这一镜', added: '原片没有', bare: '没带参考图',
+    original: '原片', column: '新的这一镜', added: '原片没有', bare: '无参考图',
     total_one: '新片 {{count}} 镜 · {{duration}}s', total_other: '新片 {{count}} 镜 · {{duration}}s',
     from_one: '第 {{shots}} 镜', from_other: '第 {{shots}} 镜',
     leftOut_one: '原片没用上的 {{count}} 镜 · {{duration}}s', leftOut_other: '原片没用上的 {{count}} 镜 · {{duration}}s',
-    open: '去画布上改「{{name}}」', drop: '不要这一镜',
+    open: '去画布上改「{{name}}」', drop: '删除这一镜',
   },
 }
 export const enShotTable = {
@@ -69,10 +69,10 @@ export const enShotTable = {
     farUnread: '{{count}} not read',
   },
   remade: {
-    original: 'Original', column: 'New shot', added: 'Not in the original', bare: 'No reference image',
+    original: 'Original', column: 'New shot', added: 'Not in the original', bare: 'No references',
     total_one: 'New film: 1 shot · {{duration}}s', total_other: 'New film: {{count}} shots · {{duration}}s',
     from_one: 'Shot {{shots}}', from_other: 'Shots {{shots}}',
     leftOut_one: '1 original shot not used · {{duration}}s', leftOut_other: '{{count}} original shots not used · {{duration}}s',
-    open: 'Edit “{{name}}” on the canvas', drop: 'Drop this shot',
+    open: 'Edit “{{name}}” on the canvas', drop: 'Delete shot',
   },
 }

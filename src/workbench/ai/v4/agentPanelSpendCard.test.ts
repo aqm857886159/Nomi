@@ -65,7 +65,7 @@ describe('付费卡投影 · 等人决定', () => {
     expect(noModel.summary).not.toContain('agentPanelV4.spendParamsModelPicked')
   })
 
-  it('别的镜都带着产品图、就它没带：那一行写「没带参考图」；参数都一样也要写', () => {
+  it('别的镜都带着产品图、就它没带：那一行写明没带；参数都一样也要写', () => {
     const card = project([shot(1), shot(2)], [facts(1), facts(2, { bare: true })])
     expect(card.pointers.map((pointer) => pointer.note)).toEqual([undefined, 'shotTable.remade.bare'])
   })

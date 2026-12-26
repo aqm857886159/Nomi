@@ -31,15 +31,15 @@ export function takeApartVideoOp(data: Readonly<Record<string, unknown>>, projec
   if (!table) return noTable(`node ${nodeId} has not been taken apart`)
   const { rows, source: { status, phase, progressDetail, errorMessage } } = table.document
   const facts = { tableNodeId: table.nodeId, shots: rows.length, unreadShots: rows.filter((row) => row.visionFailed).length }
-  if (status === 'running') return { ...facts, stage: phase ? 'reading' : 'preparing', ...(progressDetail ? { detail: progressDetail } : {}) }
-  if (starting.has(filmId) && status !== 'ready') return { ...facts, stage: 'preparing' }
+  if (status === 'running') return { ...facts, status, ...(phase ? { phase } : {}), ...(progressDetail ? { detail: progressDetail } : {}) }
+  if (starting.has(filmId) && status !== 'ready') return { ...facts, status: 'running' }
   // 表在、却没在拆也没拆成：和「拆到一半停了」一样，再叫一次就行。
-  if (status === 'idle') return { ...facts, stage: 'interrupted' }
-  return { ...facts, stage: status, ...(errorMessage ? { detail: errorMessage } : {}) }
+  if (status === 'idle') return { ...facts, status: 'interrupted' }
+  return { ...facts, status, ...(errorMessage ? { detail: errorMessage } : {}) }
 }
 
 function noTable(detail: string): TakeApartVideoState {
-  return { stage: 'failed', shots: 0, unreadShots: 0, detail }
+  return { status: 'failed', shots: 0, unreadShots: 0, detail }
 }
 
 function tableOf(filmId: string): { nodeId: string; document: ShotTableDocument } | undefined {

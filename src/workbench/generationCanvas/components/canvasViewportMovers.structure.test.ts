@@ -23,6 +23,7 @@ const FOCUS_DISPATCHERS: Record<string, string> = {
   'workbench/creation/storyboard/StoryboardPlanEditor.tsx': '分镜表「在画布上查看」按钮',
   'workbench/generationCanvas/nodes/NodeDerivedCopyBadge.tsx': '节点「定位来源」角标',
   'workbench/generationCanvas/components/BatchPlanOverlay.tsx': '批量条上点被卡住的那一镜',
+  'workbench/generationCanvas/nodes/shotTable/RemadeShotCell.tsx': '拆解表里点「新的这一镜」：跳到画布上那一镜去改',
   'workbench/generationCanvas/nodes/completeNodeConnection.ts': 'toast 上的「定位」动作',
   'workbench/generationCanvas/nodes/director/agent/hostNotice.ts': '导演台 Host（站位出图 / 运镜小片挂接）提示上的「定位节点」动作：图和目标镜头常落在视口外，用户点了才对准它',
   'workbench/project/useProjectNotificationTarget.ts': '点系统通知 / 深链跳到节点',

@@ -56,8 +56,8 @@ const NEW_SHOTS: readonly { from: readonly number[]; title: string; prompt: stri
   { from: [59, 60], title: '放回台面', prompt: '牙膏立回洗手台，水珠滑下来，灯光收暗到只剩它。', seconds: 3 },
 ]
 
-/** 照参考片拍的新片：`script` 刚写完还没拍，`filmed` 拍到一半（出片 / 生成中 / 失败都在）。 */
-export function RemadeShotTableStage({ stage }: { stage: 'script' | 'filmed' }): JSX.Element {
+/** 照参考片拍的新片：`filmed` = 拍到一半（出片 / 生成中 / 失败都在）；没有它 = 刚写完还没拍。 */
+export function RemadeShotTableStage({ filmed = false }: { filmed?: boolean }): JSX.Element {
   const [ready, setReady] = React.useState(false)
   const node = useGenerationCanvasStore(store => store.nodes.find(candidate => candidate.id === 'table-specimen'))
   React.useLayoutEffect(() => {
@@ -75,11 +75,11 @@ export function RemadeShotTableStage({ stage }: { stage: 'script' | 'filmed' }):
     const at = (index: number) => ({ x: index * 320, y: 600 })
     const product: GenerationCanvasNode = { id: 'product', kind: 'asset', title: '产品正面', position: { x: -400, y: 0 }, status: 'success', result: { id: 'product-r', type: 'image', url: ART_WATCH, createdAt: 1 } }
     const shots = NEW_SHOTS.map((shot, i): GenerationCanvasNode => {
-      const done = stage === 'filmed' && i !== 6 && i !== 7
+      const done = filmed && i !== 6 && i !== 7
       return {
         id: `new-${i + 1}`, kind: 'video', title: shot.title, prompt: shot.prompt, position: at(i), shotIndex: i + 1, categoryId: 'shots',
-        status: done ? 'success' : stage === 'filmed' ? (i === 6 ? 'running' : 'error') : 'idle',
-        ...(stage === 'filmed' && i === 7 ? { error: '供应商忙，没拍成' } : {}),
+        status: done ? 'success' : filmed ? (i === 6 ? 'running' : 'error') : 'idle',
+        ...(filmed && i === 7 ? { error: '供应商忙，没拍成' } : {}),
         meta: { modelKey: 'seedance-2', modelVendor: 'apimart', aspect_ratio: '9:16', duration: shot.seconds, learnedFrom: { tableNodeId: 'table-specimen', rowIds: shot.from.map(n => `fact-${n}`) } },
         ...(done ? { result: { id: `new-${i + 1}-r`, type: 'video' as const, url: '/fixtures/node-label-video.mp4', thumbnailUrl: art(i + 70, '#3f86c9|#dfeefa'), createdAt: 1 } } : {}),
       }
@@ -89,6 +89,6 @@ export function RemadeShotTableStage({ stage }: { stage: 'script' | 'filmed' }):
     const tableNode: GenerationCanvasNode = { id: 'table-specimen', kind: 'shot_table', title: '参考片', position: { x: 0, y: 0 }, size: { width: 960, height: 640 }, status: 'idle', meta: { shotTable: table } }
     useGenerationCanvasStore.setState({ nodes: [tableNode, film, product, ...shots], edges, isReady: true })
     setReady(true)
-  }, [stage])
+  }, [filmed])
   return <div className="bg-nomi-bg p-4" style={{ width: 992, height: 672 }}><LabCanvasNodeHost width={960} height={640}>{ready && node ? <ShotTableNode node={node} selected={false} /> : null}</LabCanvasNodeHost></div>
 }

@@ -41,21 +41,21 @@ const ask = (action: string, nodeId = film) => takeApartVideoOp({ nodeId, action
 const called = () => vi.waitFor(() => expect(bridge.deconstruct).toHaveBeenCalledTimes(1))
 
 it('走的是「拆成镜头表」那一条路：一条片子一张表、一次拆解，读到第几镜随时看得见', async () => {
-  expect(ask('start')).toMatchObject({ stage: 'preparing', shots: 0 })
+  expect(ask('start')).toMatchObject({ status: 'running', shots: 0 })
   await called()
   const { requestId, projectId } = bridge.deconstruct.mock.calls[0]![0] as { requestId: string; projectId: string }
 
   // 拆到一半又叫一次：不另起，也不另建一张表。
-  expect(ask('start')).toMatchObject({ stage: 'preparing' })
+  expect(ask('start')).toMatchObject({ status: 'running' })
   report({ requestId, projectId, phase: 1, detail: '读画面 1/2 镜' })
-  await vi.waitFor(() => expect(ask('look')).toMatchObject({ stage: 'reading', detail: '读画面 1/2 镜' }))
+  await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'running', phase: 1, detail: '读画面 1/2 镜' }))
   finish(evidence)
-  await vi.waitFor(() => expect(ask('look')).toMatchObject({ stage: 'ready', shots: 2, unreadShots: 1 }))
+  await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'ready', shots: 2, unreadShots: 1 }))
 
   const tables = useGenerationCanvasStore.getState().nodes.filter((node) => node.kind === 'shot_table')
   expect(tables).toHaveLength(1)
   expect(ask('look').tableNodeId).toBe(tables[0]!.id)
-  expect(ask('start', tables[0]!.id)).toMatchObject({ stage: 'ready' })
+  expect(ask('start', tables[0]!.id)).toMatchObject({ status: 'ready' })
   expect(bridge.deconstruct).toHaveBeenCalledTimes(1)
 })
 
@@ -63,12 +63,12 @@ it('没拆成就说原因；看一眼不会自己重来，再叫一次才重来'
   ask('start')
   await called()
   fail(new Error('No model can read pictures'))
-  await vi.waitFor(() => expect(ask('look')).toMatchObject({ stage: 'failed', detail: expect.stringContaining('No model can read pictures') }))
+  await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'failed', detail: expect.stringContaining('No model can read pictures') }))
   ask('look'); ask('look')
   expect(bridge.deconstruct).toHaveBeenCalledTimes(1)
 
   // 刚重来的那一眼不能还是上一次的「没拆成」。
-  expect(ask('start')).toMatchObject({ stage: 'preparing' })
+  expect(ask('start')).toMatchObject({ status: 'running' })
   await vi.waitFor(() => expect(bridge.deconstruct).toHaveBeenCalledTimes(2))
 })
 
@@ -76,11 +76,11 @@ it('停下就是停下；点名的不是一条片子，什么都不建', async (
   ask('start')
   await called()
   expect(ask('stop')).toMatchObject({ tableNodeId: expect.any(String) })
-  await vi.waitFor(() => expect(ask('look').stage).toBe('cancelled'))
+  await vi.waitFor(() => expect(ask('look').status).toBe('cancelled'))
   expect(bridge.cancelDeconstruct).toHaveBeenCalledTimes(1)
 
   const picture = useGenerationCanvasStore.getState().addNode({ kind: 'image', title: 'Product', position: { x: 0, y: 0 }, meta: {} })
   const before = useGenerationCanvasStore.getState().nodes.length
-  expect(ask('start', picture.id)).toMatchObject({ stage: 'failed', detail: expect.stringContaining(picture.id) })
+  expect(ask('start', picture.id)).toMatchObject({ status: 'failed', detail: expect.stringContaining(picture.id) })
   expect(useGenerationCanvasStore.getState().nodes).toHaveLength(before)
 })

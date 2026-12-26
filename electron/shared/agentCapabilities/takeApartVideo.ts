@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { deconstructionShotTableSchema } from "../canvas/shotTable";
 import type { CapabilityContract } from "./capabilityContract";
 
 /**
@@ -12,13 +13,15 @@ export const takeApartVideoInputSchema = z.object({
   nodeId: z.string().trim().min(1).max(200).describe("Film node id (look_at_canvas)."),
 }).strict();
 
-/** 拆到哪一步。`preparing` = 找切点 / 等他看报价；`reading` = 一镜一镜读画面和对白。 */
-export const TAKE_APART_STAGES = ["preparing", "reading", "ready", "failed", "interrupted", "cancelled"] as const;
+/** 拆到哪一步，说法就是拆解表自己记的那两格（`shotTable.ts` 的 `source`），助手这边不另造一套。 */
+const tableSource = deconstructionShotTableSchema.shape.source.shape;
 
 export const takeApartVideoStateSchema = z.object({
   /** 拆解表是画布上的哪个节点；点名的不是一条片子时没有。 */
   tableNodeId: z.string().optional(),
-  stage: z.enum(TAKE_APART_STAGES),
+  status: tableSource.status,
+  /** 在拆的时候走到哪：0 或没有 = 找切点 / 等他看报价；1、2 = 读画面和对白。 */
+  phase: tableSource.phase,
   shots: z.number().int().nonnegative(),
   /** 没读出画面的有几镜。 */
   unreadShots: z.number().int().nonnegative(),

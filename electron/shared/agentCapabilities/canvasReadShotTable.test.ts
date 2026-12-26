@@ -238,11 +238,11 @@ describe("照着一条长片拍新的：骨架要读得全（161 秒的参考片
     for (const shot of [1, 33, 66]) expect(text).toMatch(new RegExp(`镜 ${shot} \\(fact-${shot}\\)[^\\n]*visual: 第${shot}镜[^\\n]*dialogue: 第${shot}句`));
   });
 
-  it("带上算出来的节奏；说清学什么、换什么，不再叫模型拿原片的 imagePrompt 起草", () => {
+  it("带上算出来的节奏；说清学什么、换什么；只说复刻哪几镜时才拿原片的 imagePrompt 起草", () => {
     const text = formatShotTableForAgent({ id: "table-1", title: "参考片", table }, SHOT_TABLE_COMPACT_CHARACTERS);
     expect(text).toContain("全长 165 秒，平均 2.5 秒换一镜（开头 2.5、中间 2.5、结尾 2.5），前 3 秒 2 镜");
     expect(text).toMatch(/台词、牌子、商标、功效说法都换成用户自己的/);
-    expect(text).not.toMatch(/imagePrompt（没有就用 visual）/);
+    expect(text).toMatch(/不把它的 imagePrompt 当起草提示词。[^。]*没给自己的东西，才以那一镜的 imagePrompt（没有就用 visual）起草/);
   });
 });
 

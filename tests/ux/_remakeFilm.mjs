@@ -98,6 +98,9 @@ export function readCanvasReceipt(text) {
   }
 }
 
+/** `look_at_canvas` 的回执里：这几镜（方案里的镜号）各是画布上哪个节点。 */
+export const readShotNodeIds = (text, shotIds) => shotIds.map((shotId) => new RegExp(`^- (\\S+) \\| video \\|.*\\| shotId: ${shotId} \\|`, 'm').exec(String(text ?? ''))?.[1])
+
 /** `look_at_media` 的回执里：素材库里都有什么。 */
 export const libraryNames = (text) => JSON.parse(String(text)).media.map((item) => item.name)
 

@@ -22,7 +22,7 @@ export const SHOT_TABLE_STATES: readonly LabState[] = [
     name: '拆解表 · 新片剧本挨着原片',
     source: SOURCE,
     coverage: 'shell',
-    render: () => <RemadeShotTableStage stage="script" />,
+    render: () => <RemadeShotTableStage />,
   },
   {
     id: 'shot-table-remade-filmed-dark',
@@ -30,6 +30,6 @@ export const SHOT_TABLE_STATES: readonly LabState[] = [
     source: SOURCE,
     coverage: 'shell',
     scheme: 'dark',
-    render: () => <RemadeShotTableStage stage="filmed" />,
+    render: () => <RemadeShotTableStage filmed />,
   },
 ]

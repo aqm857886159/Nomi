@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMusic, IconPhoto, IconVideo, IconX } from '@tabler/icons-react'
-import { WorkbenchIconButton } from '../../../../design/actions'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../../design/actions'
 import { ICON_TIERS } from '../../../../design/iconTiers'
 import { buildVideoPlaybackUrl } from '../../../../media/videoPlaybackUrl'
 import { cn } from '../../../../utils/cn'
@@ -51,8 +51,8 @@ export function RemadeShotCell({ shot, frame, playing, onDrop }: {
   const seconds = readDurationSeconds(shot.node)
   const clip = shot.node.result?.type === 'video' ? shot.node.result.url : undefined
   return <div className="group flex min-w-0 items-center gap-1">
-    <button type="button" data-testid="remade-shot" onClick={() => window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: shot.node.id } }))}
-      aria-label={t('shotTable.remade.open', { name: model.name })} className="flex min-w-0 flex-1 items-start gap-2.5 rounded-nomi-sm text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink-40">
+    <WorkbenchButton variant="text" data-testid="remade-shot" onClick={() => window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: shot.node.id } }))}
+      aria-label={t('shotTable.remade.open', { name: model.name })} className="min-w-0 flex-1 items-start justify-start gap-2.5 rounded-nomi-sm text-left font-normal text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink-40">
       <span style={frame} className={cn('relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line', frameTone(model.face))}>
         <PointerFaceArt model={model} size="thumb" located={false} />
         {playing && clip && <LoopingClip url={clip} />}
@@ -67,7 +67,7 @@ export function RemadeShotCell({ shot, frame, playing, onDrop }: {
         </span>
         <span className="line-clamp-3 whitespace-normal text-caption text-nomi-ink-80" title={shot.node.prompt}>{shot.node.prompt || '—'}</span>
       </span>
-    </button>
+    </WorkbenchButton>
     {onDrop && <WorkbenchIconButton size="sm" iconTier="corner" icon={<IconX />} label={t('shotTable.remade.drop')} onClick={onDrop} className="shrink-0 opacity-0 focus-visible:opacity-100 group-hover:opacity-100" />}
   </div>
 }

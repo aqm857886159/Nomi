@@ -118,7 +118,7 @@ const paid = REHEARSAL
   ? { walk: rehearsalWalk, label: () => FIXTURE_TEXT_MODEL_LABEL, finish: (error) => rehearsalWalk.finish(error, { unscriptedFixture: true }) }
   : await openPaidWalk('agent-shot-table-remake-real.paid.mjs', `agent-shot-table-remake-real-${LABEL}`, [BRAIN, IMAGE], {
     // 产物里必须有这次的读面（紧凑文本的字面量会原样进主进程产物）。
-    buildMarkers: ['复刻某一镜时，以那一镜的 imagePrompt'],
+    buildMarkers: ['才以那一镜的 imagePrompt'],
   })
 const { walk } = paid
 let failure

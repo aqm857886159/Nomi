@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
-import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, filmSeconds, libraryNames, productAssetIds, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
+import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, filmSeconds, libraryNames, productAssetIds, readCanvasReceipt, readFilmFrames, readShotNodeIds } from './_remakeFilm.mjs'
 import { canvasFitView, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
@@ -85,7 +85,7 @@ try {
     { name: 'generate', args: ({ previous }) => { seen.afterHardest = previous; return { operationId: seen.operationId, shotIds: seen.shots.slice(0, 3) } } },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
     { name: 'look_at_canvas', args: ({ previous }) => { seen.afterRest = previous; return {} } },
-    { name: 'add_clips', args: () => ({ clips: SHOTS.map((shot, index) => ({ sourceId: seen.nodeIds[index], sourceEndFrame: shot.seconds * FPS })) }) },
+    { name: 'add_clips', args: ({ previous }) => { seen.read = readShotNodeIds(previous, seen.shots); return { clips: SHOTS.map((shot, index) => ({ sourceId: seen.read[index], sourceEndFrame: shot.seconds * FPS })) } } },
     { name: 'add_texts', args: () => ({ texts: [{ text: '刷够了，它才变白。', startFrame: 270, endFrame: 345, style: 'caption' }] }) },
     { name: 'preview_timeline', args: {} },
     { text: '片子好了。' },
@@ -151,6 +151,8 @@ try {
   const newShots = await filmed()
   seen.nodeIds = SHOTS.map((shot) => newShots.find((node) => node.meta.learnedFrom.rowIds?.[0] === shot.from)?.id)
   expect(seen.nodeIds.every(Boolean), '④ 四镜都对得上原片那一镜').toBe(true)
+  await made.arrivals[14]
+  expect(seen.read, '助手从画布上认出的就是这四镜').toEqual(seen.nodeIds)
 
   await made.done
   expect(nods, '从那一句话到成片，他一共点了三下').toBe(3)

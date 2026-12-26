@@ -49,21 +49,22 @@ export function createTakeApartLaneTools(projectId: string, options: Readonly<{
     return state
   }
 
-  const past = (stages: readonly TakeApartVideoState['stage'][]) => (state: TakeApartVideoState) => !stages.includes(state.stage)
+  const over = (state: TakeApartVideoState) => state.status !== 'running'
+  /** 切点找完、报价他也点过头（或者不用问）了。 */
+  const readingShots = (state: TakeApartVideoState) => over(state) || Boolean(state.phase)
 
   return {
     prepare: async (toolCallId, args, signal) => {
       const { nodeId } = takeApartVideoInputSchema.parse(args)
       started.add(toolCallId)
-      await follow(nodeId, await ask('start', nodeId), signal, past(['preparing']))
+      await follow(nodeId, await ask('start', nodeId), signal, readingShots)
     },
     settled: (toolCallId) => { started.delete(toolCallId) },
     tools: specsForCapability(TAKE_APART_VIDEO_CAPABILITY.id).map(spec => bindLaneTool(spec, async (args, context) => {
       const { nodeId } = takeApartVideoInputSchema.parse(args)
       const until = Date.now() + readingSliceMs
-      const busy = past(['preparing', 'reading'])
       const state = await follow(nodeId, await ask(started.has(context.toolCallId) ? 'look' : 'start', nodeId), context.signal,
-        (now) => busy(now) || Date.now() >= until)
+        (now) => over(now) || Date.now() >= until)
       return outcomeOf(state)
     })),
   }
@@ -71,14 +72,14 @@ export function createTakeApartLaneTools(projectId: string, options: Readonly<{
 
 function outcomeOf(state: TakeApartVideoState) {
   const table = `shot table node ${state.tableNodeId}`
-  switch (state.stage) {
+  switch (state.status) {
     case 'ready':
       return { ok: true as const, details: state,
         text: `The film is taken apart: ${state.shots} shots in ${table}.${state.unreadShots ? ` ${state.unreadShots} of them could not be read; their rows say why.` : ''} Read the table with look_at_canvas before you write anything from it. The film is only for study: never put it or its frames in a shot's references.` }
-    case 'preparing':
-    case 'reading':
+    case 'running':
       return { ok: true as const, details: state,
         text: `Still reading the film into ${table}${state.detail ? ` (${state.detail})` : ''}. Nothing went wrong. Call take_apart_video again with the same nodeId to keep waiting; do not write shots from it yet.` }
+    case 'idle':
     case 'cancelled':
     case 'interrupted':
       throw new LaneDomainFailure({ code: 'tool_execution_failed',

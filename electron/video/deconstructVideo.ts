@@ -446,8 +446,8 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   let gateFailure: string | null = null;
   const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, targets.length)));
   const limit = pLimit(concurrency);
-  const analyzed = await Promise.all(targets.map((shot) => limit(() => readShot(shot).finally(() => { readShots += 1; reading(); }))));
-  async function readShot(shot: ShotBoundary): Promise<AnalyzedShot> {
+  const analyzed = await Promise.all(targets.map((shot) => limit(() => analyzeShot(shot).finally(() => { readShots += 1; reading(); }))));
+  async function analyzeShot(shot: ShotBoundary): Promise<AnalyzedShot> {
     const empty: AnalyzedShot = { shot, frameUrls: [], parsed: null };
     // 闸拒了，或已取消：后面的镜不再起跑。取消不留原因——它不是这一镜读图失败（结果整份作废）。
     if (gateFailure || signal.aborted) return empty;
