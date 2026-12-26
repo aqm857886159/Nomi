@@ -25,6 +25,7 @@ import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggesti
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { shotBindsAnchor } from './shotRowModel'
+import { orderedReferenceUrls } from './shotReferenceSlots'
 import { useComposerAttachments } from '../../../ai/composer/useComposerAttachments'
 import type { ComposerAttachment } from '../../../ai/composer/composerAttachmentTypes'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
@@ -38,7 +39,12 @@ function textMatches(label: string, query: string): boolean {
   return label.toLowerCase().includes(q)
 }
 
+/** @ 选中的一张，放进参考列要带的几样。 */
+export type ShotReferencePick = { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }
+
 type ShotMentionCallbacks = {
+  /** 按地址认出一张图是谁（参考卡 → 画布结果 → 项目文件）；都不是 = 项目里已经没有它，返回 null。 */
+  referenceByUrl: (url: string) => ShotReferencePick | null
   /** 按 query 返回候选列表（传给 PromptEditor.mentionSearch）。 */
   mentionSearch: (query: string) => MentionSuggestionItem[]
   /** 选中候选后的动作；返回 chip index（1-based）；返回 null = 拒绝插入。 */
@@ -70,14 +76,14 @@ export function useShotMentionPool(projectId?: string | null): ShotMentionPool {
  * @param shot      当前镜头（读 referenceBindings 以判断「已绑定」）
  * @param anchors   完整锚列表（plan.anchors）
  * @param anchorCards   锚 runtime 列表（含 resultUrl；deriveAnchorCardRuntimes 产出）
- * @param onBindReference 把选中的素材放进这一行的参考列；放不进（模式没有槽 / 槽满）返回 false
+ * @param onBindReference 把选中的素材放进这一行的参考列，返回它排第几（1-based）；放不进（模式没有槽 / 槽满）返回 null
  * @param pool      整张表共用的素材池（`useShotMentionPool`）
  */
 export function useShotMentionSource(
   shot: PlanShot,
   anchors: readonly PlanAnchor[],
   anchorCards: readonly AnchorCardRuntime[],
-  onBindReference: (reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }) => boolean,
+  onBindReference: (reference: ShotReferencePick) => number | null,
   pool: ShotMentionPool,
 ): ShotMentionCallbacks {
   const { t } = useTranslation()
@@ -102,7 +108,7 @@ export function useShotMentionSource(
 
   // 有序参考 url = 这一行参考列里摆着的全部绑定（供 chip 编号；发出去的就是它们）
   const currentReferenceUrls = React.useMemo(
-    () => Object.values(shot.referenceBindings ?? {}).flatMap((bindings) => (Array.isArray(bindings) ? bindings : []).map((binding) => binding?.url).filter((url): url is string => Boolean(url))),
+    () => orderedReferenceUrls(shot.referenceBindings),
     [shot.referenceBindings],
   )
 
@@ -216,13 +222,18 @@ export function useShotMentionSource(
       const sourceNodeId = item.group === 'canvas' && item.key.startsWith('shot-result:')
         ? item.key.slice('shot-result:'.length).split(':')[0]
         : undefined
-      const bound = onBindReference({ url: item.url, name: item.label, kind: item.kind ?? 'image', ...(anchorId ? { anchorId } : {}), ...(sourceNodeId ? { sourceNodeId } : {}) })
-      if (!bound) return null
-      const existing = currentReferenceUrls.indexOf(item.url)
-      return existing >= 0 ? existing + 1 : currentReferenceUrls.length + 1
+      return onBindReference({ url: item.url, name: item.label, kind: item.kind ?? 'image', ...(anchorId ? { anchorId } : {}), ...(sourceNodeId ? { sourceNodeId } : {}) })
     },
     [anchors, currentReferenceUrls, onBindReference],
   )
 
-  return { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload }
+  const referenceByUrl = React.useCallback((url: string): ShotReferencePick | null => {
+    const card = anchorCards.find((candidate) => candidate.visual && candidate.resultUrl === url)
+    if (card) return { url, name: card.anchor.name.trim() || t('storyboardEditor.unnamed'), kind: 'image', anchorId: card.anchor.id }
+    const asset = [...canvasAssets, ...projectAssets].find((candidate) => candidate.renderUrl === url)
+    if (!asset || asset.kind === 'model3d') return null
+    return { url, name: asset.name, kind: asset.kind, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) }
+  }, [anchorCards, canvasAssets, projectAssets, t])
+
+  return { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload }
 }

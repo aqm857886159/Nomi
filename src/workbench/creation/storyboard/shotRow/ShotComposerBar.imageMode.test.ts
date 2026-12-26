@@ -26,6 +26,13 @@ vi.mock('../../../../design', async (importOriginal) => ({
   NomiSelect: (props: SelectProps) => { selects.push(props); return null },
 }))
 
+type ParamsProps = { onModelChange: (modelKey: string, vendor?: string) => void }
+const bars: ParamsProps[] = []
+vi.mock('./StoryboardComposerParams', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./StoryboardComposerParams')>()
+  return { ...real, default: (props: React.ComponentProps<typeof real.default>) => { bars.push(props); return React.createElement(real.default, props) } }
+})
+
 const GPT_IMAGE = { value: 'gpt-image-2', label: 'GPT Image 2', vendor: 'apimart', modelKey: 'gpt-image-2', kind: 'image' } as ModelOption
 
 const imageShot = (over: Partial<PlanShot> = {}): PlanShot => ({
@@ -36,7 +43,7 @@ const imageShot = (over: Partial<PlanShot> = {}): PlanShot => ({
 function modeSelectOf(shot: PlanShot, onUpdate: (patch: PlanShotPatch) => void): SelectProps | undefined {
   selects.length = 0
   renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
-    shot, modelOptions: [GPT_IMAGE], aspect: '16:9', onChangeAspect: () => {}, onUpdate,
+    shot, modelOptions: [GPT_IMAGE], aspect: '16:9', onChangeAspect: () => {}, onUpdate: (edit) => onUpdate(edit(shot)),
   })))
   return selects.find((select) => select.ariaLabel === 'generationCommon.modeMenu.heading')
 }
@@ -59,5 +66,21 @@ describe('分镜图片镜：存成改图、没有参考 → 这一行切得回�
     const selectWithParams = modeSelectOf(imageShot({ params: { resolution: '2K', aspect_ratio: '9:16', unknown_legacy_key: 'stale' } }), (patch) => withParams.push(patch))
     selectWithParams?.onChange('t2i')
     expect(withParams).toEqual([{ modeId: 't2i', params: { resolution: '2K', aspect_ratio: '9:16' } }])
+  })
+})
+
+describe('换模型', () => {
+  it('先出首帧再出视频的镜头，换个视频模型还是先出首帧', () => {
+    const veo = { value: 'veo-3.1', label: 'Veo 3.1', vendor: 'kie', modelKey: 'veo-3.1', kind: 'video' } as ModelOption
+    const patches: PlanShotPatch[] = []
+    const shot = imageShot({ shotKind: 'video', modelKey: 'other', modeId: 'i2v', keyframe: { enabled: true, prompt: '巷口' } })
+    bars.length = 0
+    renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
+      shot, modelOptions: [veo, GPT_IMAGE], aspect: '16:9', onChangeAspect: () => {}, onUpdate: (edit) => patches.push(edit(shot)),
+    })))
+    bars[0]!.onModelChange('veo-3.1', 'kie')
+    expect(patches[0]).toMatchObject({ modelKey: 'veo-3.1' })
+    expect(patches[0]).not.toHaveProperty('keyframe')
+    expect(patches[0]).not.toHaveProperty('shotKind')
   })
 })

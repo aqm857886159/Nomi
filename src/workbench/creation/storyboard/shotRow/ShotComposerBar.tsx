@@ -4,7 +4,7 @@ import type { ModelOption } from '../../../../config/models'
 import type { DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
-import { DURATION_OPTIONS_SEC, planModelSelection, shotKindPatch, shotTypeOf, type PlanShotPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { DURATION_OPTIONS_SEC, planModelSelection, shotKindPatch, shotTypeOf, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
@@ -33,7 +33,7 @@ type Props = {
   aspect: string
   /** 改这一行的画幅；与整片默认相同 = 收回覆盖（`setShotAspectOverride` 归一）。 */
   onChangeAspect: (aspect: string | null) => void
-  onUpdate: (patch: PlanShotPatch) => void
+  onUpdate: (edit: PlanShotEdit) => void
   /** 行内「生成 / 重试」；缺省 = 不渲染主按钮（如已生成态）。 */
   onGenerate?: (() => void) | undefined
   /**
@@ -47,11 +47,14 @@ type Props = {
   statusTag?: { icon: Icon; label: string } | null
 }
 
+/** 这一镜用哪一类模型：「先出首帧再出视频」用的也是视频模型。 */
+const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
+
 export default function ShotComposerBar({
   shot, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
 }: Props): JSX.Element {
   const { t } = useTranslation()
-  const isImageShot = shotTypeOf(shot) === 'image'
+  const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const currentOption = React.useMemo(
@@ -95,18 +98,18 @@ export default function ShotComposerBar({
         onModelChange={(value, vendor) => {
           const selected = modelOptions?.find(option => option.value === value && (!vendor || option.vendor === vendor))
           const nextKind = selected?.kind === 'image' ? 'image' : selected?.kind === 'video' ? 'video' : undefined
-          onUpdate({ ...(value && nextKind && nextKind !== (isImageShot ? 'image' : 'video') ? shotKindPatch(shot, nextKind) : {}), ...planModelSelection(value, vendor) })
+          onUpdate((latest) => ({ ...(value && nextKind && nextKind !== modelKindOf(latest) ? shotKindPatch(latest, nextKind) : {}), ...planModelSelection(value, vendor) }))
         }}
-        onModeChange={(modeId) => onUpdate({
+        onModeChange={(modeId) => onUpdate((latest) => ({
           modeId,
-          params: buildStoryboardModeChangeParams(currentOption, shot.params, modeId, isImageShot ? 'image' : 'video'),
-        })}
+          params: buildStoryboardModeChangeParams(currentOption, latest.params, modeId, modelKindOf(latest)),
+        }))}
         onChange={(change) => {
           if (change.kind === 'aspect') onChangeAspect(change.value)
-          else if (change.kind === 'duration') onUpdate({ durationSec: change.value })
-          else onUpdate({ params: { ...(shot.params ?? {}), [change.key]: change.value } })
+          else if (change.kind === 'duration') onUpdate(() => ({ durationSec: change.value }))
+          else onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [change.key]: change.value } }))
         }}
-        onExtraChange={(_key, value) => onUpdate({ durationSec: Number(value) })}
+        onExtraChange={(_key, value) => onUpdate(() => ({ durationSec: Number(value) }))}
         footer={{
           attrs: { 'data-storyboard-composer-bar': 'true' },
           trailing: statusTag ? <ComposerStatusTag icon={statusTag.icon} label={statusTag.label} /> : null,

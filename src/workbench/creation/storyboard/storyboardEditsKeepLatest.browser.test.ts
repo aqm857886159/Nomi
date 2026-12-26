@@ -93,19 +93,20 @@ describe('分镜表：连着改两下，两下都在', () => {
     for (const name of names) {
       await row(1).locator('[contenteditable="true"]').click()
       await page.keyboard.press('End')
-      await page.keyboard.type(' @')
-      await page.locator('[data-mention-item^="shot-result:"]', { hasText: name }).click()
+      await page.keyboard.type(` @${name}`)
+      await page.locator('[data-mention-item^="shot-result:"]', { hasText: name }).waitFor()
+      await page.keyboard.press('Enter')
     }
     const shot = (await plan()).shots[0]!
     const urls = await Promise.all(names.map(urlOf))
-    for (const url of urls) expect(shot.prompt).toContain(url)
+    for (const url of urls) expect(shot.prompt).toContain(encodeURIComponent(url))
     expect(shot.referenceBindings?.image_ref?.map(binding => binding.url)).toEqual(urls)
     expect(await row(1).locator('[data-storyboard-ref-thumb]').count()).toBe(3)
   })
 
   it('文生图的镜头加参考图：模式切过去，图也在', async () => {
     await row(2).locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile]').click()
-    await page.locator('[data-testid="asset-picker"] [data-asset-tile]').first().click()
+    await page.locator('[data-testid="asset-picker"]').getByRole('button', { name: '陈默' }).click()
     const shot = (await plan()).shots[1]!
     expect(shot.modeId).toBe('edit')
     expect(shot.referenceBindings?.image_ref).toHaveLength(1)

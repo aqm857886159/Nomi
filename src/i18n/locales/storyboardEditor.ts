@@ -75,6 +75,9 @@ export const zhStoryboardEditor = {
     refChangedLineMore_one: '「{{name}}」等 {{count}} 张参考已重生成 → 此镜用的还是旧图',
     refChangedLineMore_other: '「{{name}}」等 {{count}} 张参考已重生成 → 此镜用的还是旧图',
     rerunFreshRefs: '新图重跑',
+    unlinkedMentions_one: '提示词里有 {{count}} 张图不在参考里，生成时不会用',
+    unlinkedMentions_other: '提示词里有 {{count}} 张图不在参考里，生成时不会用',
+    linkMentions: '加进参考',
     missingRequired: '缺{{slot}}参考',
     missingRequiredHint: '这一镜的模型必须给参考图才能生成——换模型/模式，或给这一镜挂上参考卡',
     // 主语是**模式**，不是模型：同一个模型的图生视频档往往就能挂首帧。
@@ -407,6 +410,9 @@ export const enStoryboardEditor = {
     refChangedLineMore_one: '1 reference (“{{name}}”) was regenerated — this shot still uses the old image',
     refChangedLineMore_other: '{{count}} references, including “{{name}}”, were regenerated — this shot still uses old images',
     rerunFreshRefs: 'Rerun Refs',
+    unlinkedMentions_one: '{{count}} image in the prompt is not a reference, so it won’t be used',
+    unlinkedMentions_other: '{{count}} images in the prompt are not references, so they won’t be used',
+    linkMentions: 'Add to references',
     missingRequired: 'Missing {{slot}}',
     missingRequiredHint: 'This model needs a reference image to generate. Switch the model/mode, or attach a reference card to this shot.',
     slotAccepts: {

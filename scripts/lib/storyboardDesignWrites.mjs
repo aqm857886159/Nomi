@@ -7,6 +7,8 @@
 //   mutation   取出来原地改                 getState().storyboardDesignsByDocumentId[id] = d / delete … / Object.assign(….storyboardDesignsByDocumentId, …) / ….plan.shots.push(…)
 // 拦不住的：先存进本地变量再改（`const m = getState().storyboardDesignsByDocumentId; m[id] = d`）——
 // 那需要跟踪别名（数据流），语法层看不到；键名拼出来的（`['storyboard' + 'Designs…']`）也看不到。
+//
+// 另一件：`findWholePlanWriters` 找谁在用「整份交进来」的那扇门（setStoryboardPlan）。
 import ts from 'typescript'
 
 export const STORYBOARD_DESIGN_MAP_KEY = 'storyboardDesignsByDocumentId'
@@ -50,6 +52,24 @@ const chainTouchesKey = (node) => {
     } else return false // 调用的返回值（`.slice()`、`getState()` 之下）是另一份值；键要在调用之上才算改到 store 里那份
   }
   return false
+}
+
+/**
+ * 谁碰了 `setStoryboardPlan`（调用、取出来、解构、当参数传）。注释里提到不算。
+ * @returns {number[]} 行号
+ */
+export function findWholePlanWriters(source, fileName = 'file.tsx') {
+  if (!source.includes('setStoryboardPlan')) return []
+  const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+  const lines = []
+  const visit = (node) => {
+    if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === 'setStoryboardPlan') {
+      lines.push(file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(file)
+  return lines
 }
 
 /** @returns {{ line: number, form: 'property'|'shorthand'|'computed'|'mutation' }[]} */

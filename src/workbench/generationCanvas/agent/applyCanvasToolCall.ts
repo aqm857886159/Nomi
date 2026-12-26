@@ -14,7 +14,7 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { plannedNameOrRefuse, planModelNameResolver, resolvePlanModelNames } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
@@ -285,20 +285,19 @@ export async function applyCanvasToolCall(
       })
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
-    const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
-    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
-    const targetStoryboardId = storyboardId
-      ?? store.activeStoryboardId
-      ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
-    const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      nextPlan,
-      targetDocumentId,
-      targetStoryboardId,
-      true,
-      false,
-    ))
+    const input = record as StoryboardPatchShotsInput
+    const seen = targetDesign.plan
+    let preview = previewStoryboardPatchShots(seen, input)
+    const withModelNames = await planModelNameResolver(preview.nextPlan, seen)
+    const designId = storyboardId ?? store.activeStoryboardId ?? targetDesign.id
+    const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId, syncSource: true }, (latest) => {
+      const now = previewStoryboardPatchShots(latest, input, seen)
+      const nextPlan = withModelNames(now.nextPlan, latest)
+      preview = { ...now, nextPlan }
+      return nextPlan
+    }))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(nextPlan)
+      throwIfPlanNotWritable(preview.nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {

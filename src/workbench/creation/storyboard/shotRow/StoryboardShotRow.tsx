@@ -21,10 +21,10 @@ import { cn } from '../../../../utils/cn'
 import { AnchoredPopover, DesignSwitch } from '../../../../design'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { NO_SCENE_VALUE, type PlanShotPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { NO_SCENE_VALUE, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
-import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
+import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
 import { resolveShotArchetypeMode } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
@@ -85,6 +85,10 @@ type Props = {
   onMentionSelect?: (item: MentionSuggestionItem) => number | null
   currentRefUrls?: string[]
   mentionUpload?: MentionUploadControls
+  /** 提示词里有、参考列里没有的图有几张：出片时不会用，行上说一句。 */
+  unlinkedMentions?: number
+  /** 把认得出、这个模式收得了的那几张放进参考列；一张都放不了就不给按钮。 */
+  onLinkMentions?: (() => void) | undefined
   storyboardProfile?: StoryboardProfile
   onGenerate?: (() => void) | undefined
   onOpenPreview?: (() => void) | undefined
@@ -104,8 +108,8 @@ type Props = {
   onKeyboardMove?: ((direction: -1 | 1) => void) | undefined
   onKeyboardFocus?: ((direction: -1 | 1) => void) | undefined
   onRerunFreshRefs?: (() => void) | undefined
-  onResolveOverride?: (field: string, action: 'adopt' | 'discard') => void
-  onUpdate: (patch: PlanShotPatch) => void
+  /** 改这一镜：最新的这一镜进、补丁出；返回落下之后的这一镜（null = 没写进去）。`shot` 是画面用的，不拿它算补丁。 */
+  onUpdate: (edit: PlanShotEdit) => PlanShot | null
   onRemove: () => void
   promptInvalid?: boolean
   /**
@@ -314,7 +318,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             <DesignSwitch
               checked={shot.keyframe?.enabled === true}
               label={t('storyboardEditor.keyframeFirst')}
-              onChange={(event) => onUpdate({ keyframe: { ...shot.keyframe, enabled: event.currentTarget.checked, prompt: shot.keyframe?.prompt ?? '' } })}
+              onChange={(event) => { const enabled = event.currentTarget.checked; onUpdate((latest) => ({ keyframe: { ...latest.keyframe, enabled, prompt: latest.keyframe?.prompt ?? '' } })) }}
             />
           ) : null}
           {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家（选回整片默认 = 收回覆盖）。 */}
@@ -374,7 +378,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
 
   const prompt = (
     <div className="flex min-h-full min-w-0 flex-1 flex-col gap-1.5" data-storyboard-prompt-block="true">
-      {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => props.onResolveOverride ? props.onResolveOverride(field, action) : resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
+      {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
       {exec?.ignoredAnchors?.length ? (
         <span className="text-micro text-nomi-ink-40" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
           {ignoredReferenceNotice}
@@ -402,7 +406,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           <div className="text-micro text-nomi-ink-40">{t('storyboardEditor.keyframePrompt')}</div>
           <textarea
             value={shot.keyframe?.prompt || ''}
-            onChange={(event) => onUpdate({ keyframe: { ...(shot.keyframe || {}), enabled: true, prompt: event.target.value } })}
+            onChange={(event) => { const prompt = event.target.value; onUpdate((latest) => ({ keyframe: { ...latest.keyframe, enabled: true, prompt } })) }}
             aria-label={t('storyboardEditor.keyframePromptAria', { index: shot.index })}
             placeholder={t('storyboardEditor.keyframePromptPlaceholder')}
             rows={2}
@@ -432,14 +436,16 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           mode={resolvedMode}
           archetype={resolved?.archetype ?? null}
           bindings={shot.referenceBindings}
-          onChangeBindings={(next) => onUpdate({ referenceBindings: next })}
-          onRemove={(slotKey, index) => {
-            const next = removeReferenceWithMention(shot.prompt, shot.referenceBindings, slotKey, index)
-            if (next) onUpdate({ referenceBindings: next.bindings, ...(next.prompt !== shot.prompt ? { prompt: next.prompt } : {}) })
+          onEdit={onUpdate}
+          onRemove={(slotKey, url) => {
+            onUpdate((latest) => {
+              const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
+              return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
+            })
           }}
           onInsertMention={mentionSearch ? insertMention : undefined}
           onTriggerMention={mentionSearch ? triggerAtMention : undefined}
-          onSwitchMode={exec?.resultUrl || exec?.status === 'generating' ? undefined : (modeId) => onUpdate({ modeId })}
+          canSwitchMode={!exec?.resultUrl && exec?.status !== 'generating'}
           planned={exec?.plannedFirstFrame ?? null}
           layout={{ placement: 'above' }}
         />
@@ -448,10 +454,13 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           promptSource={promptSource}
           profile={storyboardProfile}
           ranges={shot.promptSegments}
-          onChange={({ prompt: nextPrompt, ranges }) => {
-            // 删掉一枚 @ = 这张图不要了：参考框里它的绑定一起删（反馈 #7 的另一半）。
-            const bindings = dropBindingsForUrls(shot.referenceBindings, droppedMentionUrls(shot.prompt, nextPrompt))
-            onUpdate({ prompt: nextPrompt, promptSegments: ranges as PromptSegmentRange[], ...(bindings !== shot.referenceBindings ? { referenceBindings: bindings } : {}) })
+          onChange={(edit) => {
+            onUpdate((latest) => {
+              const { prompt: nextPrompt, ranges } = edit(latest)
+              // 删掉一枚 @ = 这张图不要了：参考框里它的绑定一起删（反馈 #7 的另一半）。
+              const bindings = dropBindingsForUrls(latest.referenceBindings, droppedMentionUrls(latest.prompt, nextPrompt))
+              return { prompt: nextPrompt, promptSegments: ranges, ...(bindings !== latest.referenceBindings ? { referenceBindings: bindings } : {}) }
+            })
           }}
           editorProps={{
             ariaLabel: t('storyboardEditor.promptAria', { index: shot.index }),
@@ -479,6 +488,22 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           statusTag={statusTag}
         />
       </div>
+
+      {/* 字里有、参考列里没有的图：发出去的只有参考列里的，生成之前得让他看见（nomi-collab #461 老项目）。 */}
+      {props.unlinkedMentions ? (
+        <div className="flex min-w-0 items-center gap-2" data-storyboard-unlinked={shot.index}>
+          <span className="min-w-0 truncate text-micro text-workbench-danger">{t('storyboardEditor.row.unlinkedMentions', { count: props.unlinkedMentions })}</span>
+          {props.onLinkMentions ? (
+            <button
+              type="button"
+              onClick={props.onLinkMentions}
+              className="h-6 shrink-0 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-micro text-nomi-ink-80 hover:border-nomi-ink-30 hover:text-nomi-accent"
+            >
+              {t('storyboardEditor.row.linkMentions')}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* 参考已变警示行：只报事实 + 给一键补跑，绝不自动跑。 */}
       {exec && exec.changedRefs.length > 0 ? (

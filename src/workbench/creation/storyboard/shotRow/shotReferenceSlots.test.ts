@@ -12,11 +12,13 @@ import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMention
 import {
   appendShotBinding,
   dropBindingsForUrls,
+  linkReferences,
   removeReferenceWithMention,
-  removeShotBinding,
+  removeBinding,
   reorderShotBinding,
   shotReferenceMetaPatch,
   storyboardAssetSlots,
+  unlinkedMentionUrls,
 } from './shotReferenceSlots'
 import { modeWrittenInMeta } from '../../../generationCanvas/nodes/controls/modeTestHelpers'
 
@@ -130,12 +132,12 @@ describe('appendShotBinding — 容量与类型闸', () => {
   })
 })
 
-describe('removeShotBinding / reorderShotBinding', () => {
+describe('removeBinding / reorderShotBinding', () => {
   const shot = shotOf({ referenceBindings: { image_ref: [{ url: 'a' }, { url: 'b' }, { url: 'c' }] } })
 
   it('删指定位置；越界不动', () => {
-    expect(removeShotBinding(shot, 'image_ref', 1)?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual(['a', 'c'])
-    expect(removeShotBinding(shot, 'image_ref', 9)).toBeNull()
+    expect(removeBinding(shot.referenceBindings, 'image_ref', 'b')?.image_ref?.map((r) => r.url)).toEqual(['a', 'c'])
+    expect(removeBinding(shot.referenceBindings, 'image_ref', '不在这一槽')).toBeNull()
   })
 
   it('重排改的是发送顺序（characterIndexed 的 ①②③ 是语义不是装饰）', () => {
@@ -313,18 +315,18 @@ describe('删参考 ↔ 删 @（反馈 #7：删掉参考时提示词里的 @ 一
   const prompt = `近景，${encodeMention(A)} 霓虹下，${encodeMention(B)} 反光`
 
   it('删一张参考：绑定删掉 + 指向它的 @ 一起删', () => {
-    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }, { url: B }] }, 'image_ref', 0)!
+    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }, { url: B }] }, 'image_ref', A)!
     expect(next.bindings.image_ref).toEqual([{ url: B }])
     expect(mentionUrlsInOrder(next.prompt)).toEqual([B])
   })
 
   it('同一张图还在别的槽里绑着 → @ 留着（它仍会被发出去）', () => {
-    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }], first_frame: [{ url: A }] }, 'image_ref', 0)!
+    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }], first_frame: [{ url: A }] }, 'image_ref', A)!
     expect(mentionUrlsInOrder(next.prompt)).toEqual([A, B])
   })
 
   it('index 越界 → null（调用方跳过写入）', () => {
-    expect(removeReferenceWithMention(prompt, { image_ref: [{ url: A }] }, 'image_ref', 5)).toBeNull()
+    expect(removeReferenceWithMention(prompt, { image_ref: [{ url: A }] }, 'image_ref', B)).toBeNull()
   })
 
   it('删 @ → 那张图在所有槽里的绑定一起删；从没被 @ 过的参考不受影响；没变化返回同一个对象', () => {
@@ -332,5 +334,33 @@ describe('删参考 ↔ 删 @（反馈 #7：删掉参考时提示词里的 @ 一
     expect(dropBindingsForUrls(bindings, [A])).toEqual({ image_ref: [{ url: B }], first_frame: [] })
     expect(dropBindingsForUrls(bindings, [])).toBe(bindings)
     expect(dropBindingsForUrls(bindings, ['nomi-local://asset/other.png'])).toBe(bindings)
+  })
+})
+
+describe('字里有、参考列里没有的图：说出来，按一下补进去（nomi-collab #461 的老项目）', () => {
+  const A = 'nomi-local://asset/a.png'
+  const B = 'nomi-local://asset/b.png'
+  const C = 'nomi-local://asset/c.png'
+  const image = (url: string) => ({ url, kind: 'image' as const })
+
+  it('只数没在参考列里的；一张图 @ 了两次算一张', () => {
+    const prompt = `${encodeMention(A)} 走过 ${encodeMention(B)}，${encodeMention(B)} 亮着`
+    expect(unlinkedMentionUrls({ prompt, referenceBindings: { image_ref: [{ url: A }] } })).toEqual([B])
+    expect(unlinkedMentionUrls({ prompt: '没有图' })).toEqual([])
+  })
+
+  it('接在已有的参考后面，已有的不动', () => {
+    expect(linkReferences(SEEDANCE_OMNI, { image_ref: [{ url: A, name: '陈默' }] }, [image(B), image(C)]))
+      .toEqual({ image_ref: [{ url: A, name: '陈默' }, { url: B }, { url: C }] })
+  })
+
+  it('首尾帧：先填空着的；都有图了就不换他摆好的那张', () => {
+    expect(linkReferences(SEEDANCE_FIRSTLAST, { first_frame: [{ url: A }] }, [image(B), image(C)]))
+      .toEqual({ first_frame: [{ url: A }], last_frame: [{ url: B }] })
+    expect(linkReferences(SEEDANCE_FIRSTLAST, { first_frame: [{ url: A }], last_frame: [{ url: B }] }, [image(C)])).toBeNull()
+  })
+
+  it('这个模式收不了图：一张都不放', () => {
+    expect(linkReferences(SEEDANCE_T2V, undefined, [image(A)])).toBeNull()
   })
 })

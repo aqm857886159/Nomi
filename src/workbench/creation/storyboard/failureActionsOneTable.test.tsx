@@ -71,14 +71,14 @@ async function shotRow(kind: FiveFailureCase, density: StoryboardRowDensity = 'w
   const onGenerate = vi.fn()
   const exec = deriveShotRowExec({ plan: PLAN, shot: SHOT, designId: DESIGN, nodes: [failedNode(raws[kind], { shotId: SHOT.shotId })], mode: null })
   await mount(<StoryboardShotRow shot={SHOT} promptSource={owner(SHOT.prompt)} anchors={[]} modelOptions={OPTIONS} exec={exec}
-    aspect="16:9" frameBox={{ width: 240, height: 135 }} onChangeAspect={() => {}} onUpdate={() => {}} onRemove={() => {}} onGenerate={onGenerate} />, density)
+    aspect="16:9" frameBox={{ width: 240, height: 135 }} onChangeAspect={() => {}} onUpdate={() => null} onRemove={() => {}} onGenerate={onGenerate} />, density)
   return { scope: host.querySelector<HTMLElement>('[data-storyboard-row]')!, onGenerate, reason: () => host.querySelector<HTMLElement>('[data-storyboard-failure-reason]') }
 }
 
 async function anchorRow(kind: FiveFailureCase) {
   const onGenerate = vi.fn()
   const runtime = deriveAnchorCardRuntimes({ plan: PLAN, designId: DESIGN, nodes: [failedNode(raws[kind], { anchorId: ANCHOR.id })] })[0]
-  await mount(<StoryboardAnchorRow runtime={runtime} aspect="16:9" modelOptions={OPTIONS} onUpdate={() => {}} onChangeKind={() => {}} onRemove={() => {}}
+  await mount(<StoryboardAnchorRow runtime={runtime} aspect="16:9" modelOptions={OPTIONS} onUpdate={() => null} onChangeKind={() => {}} onRemove={() => {}}
     onGenerate={onGenerate} onRegenerate={() => {}} onToggleFrozen={() => {}} />)
   return { scope: host.querySelector<HTMLElement>('[data-storyboard-anchor-row]')!, onGenerate, reason: () => host.querySelector<HTMLElement>('[data-anchor-failure-reason]') }
 }

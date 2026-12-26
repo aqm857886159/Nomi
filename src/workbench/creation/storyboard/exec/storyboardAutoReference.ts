@@ -102,11 +102,11 @@ export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorIma
  * 整份方案：参考卡出图（或方案打开）时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
  * 这些镜**整镜不动**（提示词、参考、模式都不改）。没有变化就原样返回同一个方案对象（调用方据此不写盘）。
  */
-export function autoReferencePlan(
-  plan: StoryboardPlan,
+export function autoReferencePlan<P extends StoryboardPlan>(
+  plan: P,
   ready: readonly ReadyAnchorImage[],
   settledShotIds: ReadonlySet<string> = new Set(),
-): StoryboardPlan {
+): P {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
   let changed = false
@@ -120,7 +120,7 @@ export function autoReferencePlan(
 }
 
 /** Editor effects and the reference-to-shot phase boundary share the same ready/settled census. */
-export function autoReferenceFromCanvas(plan: StoryboardPlan, designId: string, nodes: GenerationCanvasNode[], entries: readonly GenerationQueueEntry[]): StoryboardPlan {
+export function autoReferenceFromCanvas<P extends StoryboardPlan>(plan: P, designId: string, nodes: GenerationCanvasNode[], entries: readonly GenerationQueueEntry[]): P {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
     .filter(card => card.visual && card.resultUrl && !card.generating)
     .map(card => ({ anchorId: card.anchor.id, name: card.anchor.name, url: card.resultUrl! }))

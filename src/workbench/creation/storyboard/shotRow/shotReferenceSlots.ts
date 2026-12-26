@@ -9,7 +9,7 @@ import {
 } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { removeMention } from '../../../assets/promptMentions'
+import { mentionUrlsInOrder, removeMention } from '../../../assets/promptMentions'
 
 /**
  * 分镜行的**按槽参考绑定**层（纯函数，可单测）。
@@ -99,6 +99,34 @@ export function appendBinding(
   return { status: 'added', next: withBucket(bindings, slot.kind, [...current, { ...binding, url }]) }
 }
 
+/**
+ * 一张图放进哪个槽（参考条的「+」、提示词里 @ 选图、补连都问它）：数组参考槽优先，其次第一个空的单张槽
+ * （首帧 → 尾帧），都满了就是第一个单张槽（再放就是换掉它）。
+ */
+export function slotForReference(mode: ArchetypeMode | null, bindings: ReferenceBindingMap | undefined, kind: AssetKind): ArchetypeReferenceSlot | null {
+  const accepting = (mode?.slots ?? []).filter((slot) => referenceSlotAccept(slot.kind) === kind)
+  return accepting.find((slot) => slotAsArray(slot))
+    ?? accepting.find((slot) => bindingsOf(bindings, slot.kind).length === 0)
+    ?? accepting[0]
+    ?? null
+}
+
+/** 把几张图补进还有空位的槽；单张的槽已经有图就留着，不替他换掉。一张都放不下 → null。 */
+export function linkReferences(
+  mode: ArchetypeMode | null,
+  bindings: ReferenceBindingMap | undefined,
+  references: readonly (PlanReferenceBinding & { kind: AssetKind })[],
+): ReferenceBindingMap | null {
+  let next = bindings
+  for (const { kind, ...binding } of references) {
+    const slot = slotForReference(mode, next, kind)
+    if (!slot || (!slotAsArray(slot) && bindingsOf(next, slot.kind).length > 0)) continue
+    const result = appendBinding(next, slot, binding, kind)
+    if (result.status === 'added') next = result.next
+  }
+  return next && next !== bindings ? next : null
+}
+
 export function appendShotBinding(
   shot: PlanShot,
   slot: ArchetypeReferenceSlot,
@@ -109,11 +137,11 @@ export function appendShotBinding(
   return result.status === 'added' ? { status: 'added', patch: { referenceBindings: result.next } } : result
 }
 
-/** 删一条（index 越界 → 原样不动，返回 null 让调用方跳过写入）。 */
-export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey: string, index: number): ReferenceBindingMap | null {
+/** 删一条：按图认，不按位置（同一槽里一张图只有一条）。这张已经不在 → null，调用方跳过写入。 */
+export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey: string, url: string): ReferenceBindingMap | null {
   const current = bindingsOf(bindings, slotKey)
-  if (index < 0 || index >= current.length) return null
-  return withBucket(bindings, slotKey, current.filter((_, position) => position !== index))
+  const next = current.filter((binding) => binding.url !== url)
+  return next.length === current.length ? null : withBucket(bindings, slotKey, next)
 }
 
 /** 同槽内重排（characterIndexed 槽的 ①②③ = 发送顺序，所以顺序是语义不是装饰）。 */
@@ -132,25 +160,29 @@ function reorderBinding(
   return withBucket(bindings, slotKey, next)
 }
 
-/** 所有槽里还绑着的 url（同一张图可能同时在两个槽里）。 */
-function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
-  return new Set(Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url)))
+/** 这一行参考列里摆着的全部图，按槽展开的顺序：缩略图左上角的序号、提示词芯片的编号读的都是它。 */
+export function orderedReferenceUrls(bindings: ReferenceBindingMap | undefined): string[] {
+  return Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url))
+}
+
+/** 提示词里有它的 @、参考列里却没有的图（按字里的顺序）：发出去的只有参考列里摆着的，这几张出片时不会用。 */
+export function unlinkedMentionUrls(shot: Pick<PlanShot, 'prompt' | 'referenceBindings'>): string[] {
+  const linked = new Set(orderedReferenceUrls(shot.referenceBindings))
+  return mentionUrlsInOrder(shot.prompt).filter((url) => !linked.has(url))
 }
 
 /**
  * 删一张参考 = 绑定删掉 + 提示词里指向它的 @ 一起删（反馈 #7：「删掉参考时提示词里的 @ 一起删」）。
- * 同一张图在别的槽里还绑着 → @ 留着（它仍然会被发出去，芯片仍有所指）。index 越界 → null。
+ * 同一张图在别的槽里还绑着 → @ 留着（它仍然会被发出去，芯片仍有所指）。这张已经不在 → null。
  */
 export function removeReferenceWithMention(
   prompt: string,
   bindings: ReferenceBindingMap | undefined,
   slotKey: string,
-  index: number,
+  url: string,
 ): { prompt: string; bindings: ReferenceBindingMap } | null {
-  const removed = bindingsOf(bindings, slotKey)[index]
-  const next = removeBinding(bindings, slotKey, index)
-  if (!removed || !next) return null
-  return { prompt: boundUrls(next).has(removed.url) ? prompt : removeMention(prompt, removed.url), bindings: next }
+  const next = removeBinding(bindings, slotKey, url)
+  return next && { prompt: orderedReferenceUrls(next).includes(url) ? prompt : removeMention(prompt, url), bindings: next }
 }
 
 /**
@@ -169,11 +201,6 @@ export function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, u
     next[key] = kept
   }
   return changed ? next : bindings
-}
-
-export function removeShotBinding(shot: PlanShot, slotKey: string, index: number): Pick<PlanShot, 'referenceBindings'> | null {
-  const next = removeBinding(shot.referenceBindings, slotKey, index)
-  return next ? { referenceBindings: next } : null
 }
 
 export function reorderShotBinding(

@@ -10,10 +10,11 @@ import AssetPickerPopover from '../../../assets/AssetPickerPopover'
 import type { AssetKind, AssetRef } from '../../../assets/assetTypes'
 import { importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
 import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
-import { referenceSlotAccept, slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { appendBinding, bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
+import { appendBinding, bindingsOf, slotForReference, type ReferenceBindingMap } from './shotReferenceSlots'
+import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { imageReferenceMode } from '../exec/storyboardAutoReference'
 import type { PlannedFirstFrame } from '../exec/storyboardRowStatus'
 import { IconPhoto } from '../../../../vendor/tablerIcons'
@@ -45,13 +46,17 @@ const GAP = 4
 /** 竖版时预览框与右边参考带之间的间距（视觉列内）。 */
 const RIGHT_GAP = 8
 
+/** 参考条碰得到的两样：参考列和模式。镜头行、参考卡都有。 */
+type ReferenceOwner = Pick<PlanShot, 'referenceBindings' | 'modeId'>
+
 type Props = {
   mode: ArchetypeMode | null
   archetype?: ModelArchetype | null
   bindings: ReferenceBindingMap | undefined
-  onChangeBindings: (next: ReferenceBindingMap) => void
+  /** 改这一行：最新的那一行进、补丁出。切模式和放参考是**一次**改动——分两次写，后一次会把前一次冲掉。null = 没写进去。 */
+  onEdit: (edit: (latest: ReferenceOwner) => ReferenceOwner) => object | null
   /** 删一张：调用方负责把提示词里对应的 @ 一起删（`removeReferenceWithMention`）。 */
-  onRemove: (slotKey: string, index: number) => void
+  onRemove: (slotKey: string, url: string) => void
   /** 点缩略图 = 在提示词光标处插一枚指向它的 @（画布同一手势）。 */
   onInsertMention?: ((url: string) => void) | undefined
   /**
@@ -59,8 +64,8 @@ type Props = {
    * 让用户从 @ 面板挑（选中即绑定，与手动 @ 同一条路）。缺省 = 不摆「+」。
    */
   onTriggerMention?: (() => void) | undefined
-  /** 允许为放参考切模式（已出过结果的行不传：切了就和它手上的结果对不上）。 */
-  onSwitchMode?: ((modeId: string) => void) | undefined
+  /** 允许为放参考切模式（已出过结果的行不允许：切了就和它手上的结果对不上）。 */
+  canSwitchMode: boolean
   /**
    * 计划首帧（图片+视频镜：生成时先出首帧图、再把它发进这一槽）。排在最前面，没有 ×、没有序号——
    * 它不是用户摆的参考（删不掉也换不了），也不是提示词里的芯片；还没出图时是一格虚线占位。
@@ -79,17 +84,8 @@ type Props = {
 
 type Tile = { slot: ArchetypeReferenceSlot; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
 
-/** 「+」放进哪个槽：数组参考槽优先，其次第一个空的单槽（首帧 → 尾帧），都满了就替换第一个单槽。 */
-function slotFor(mode: ArchetypeMode, bindings: ReferenceBindingMap | undefined, kind: AssetKind): ArchetypeReferenceSlot | null {
-  const accepting = mode.slots.filter((slot) => referenceSlotAccept(slot.kind) === kind)
-  return accepting.find((slot) => slotAsArray(slot))
-    ?? accepting.find((slot) => bindingsOf(bindings, slot.kind).length === 0)
-    ?? accepting[0]
-    ?? null
-}
-
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onChangeBindings, onRemove, onInsertMention, onTriggerMention, onSwitchMode, planned, layout,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, onTriggerMention, canSwitchMode, planned, layout,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -121,7 +117,7 @@ export default function ShotReferenceStrip({
   }).filter((tile): tile is Tile => tile !== null))
 
   // 「+」：本模式能收什么；收不了参考且允许切 → 同模型能收参考图的模式。
-  const switchTo = mode && mode.slots.length === 0 && onSwitchMode ? imageReferenceMode(archetype) : null
+  const switchTo = mode && mode.slots.length === 0 && canSwitchMode ? imageReferenceMode(archetype) : null
   const targetMode = mode && mode.slots.length > 0 ? mode : switchTo
   const accepts = [...new Set((targetMode?.slots ?? []).map((slot) => referenceSlotAccept(slot.kind)))]
   const canAdd = Boolean(targetMode) && accepts.length > 0
@@ -131,14 +127,19 @@ export default function ShotReferenceStrip({
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
     if (!targetMode) return false
-    const slot = slotFor(targetMode, bindings, asset.kind)
-    if (!slot) { report(t(WRONG_KIND_KEY[accepts[0] ?? 'image'], { label: translateModelDisplayText(targetMode.slots[0]?.label ?? '') })); return false }
-    const result = appendBinding(bindings, slot, { url: asset.url, ...(asset.name ? { name: asset.name } : {}), ...(asset.sourceNodeId ? { sourceNodeId: asset.sourceNodeId } : {}) }, asset.kind)
+    const tried: { slot?: ArchetypeReferenceSlot | null; result?: ReturnType<typeof appendBinding> } = {}
+    const landed = onEdit((latest) => {
+      const slot = tried.slot = slotForReference(targetMode, latest.referenceBindings, asset.kind)
+      const result = tried.result = slot ? appendBinding(latest.referenceBindings, slot, { url: asset.url, ...(asset.name ? { name: asset.name } : {}), ...(asset.sourceNodeId ? { sourceNodeId: asset.sourceNodeId } : {}) }, asset.kind) : undefined
+      if (result?.status !== 'added' && result?.status !== 'duplicate') return {}
+      return { ...(switchTo ? { modeId: switchTo.id } : {}), ...(result.status === 'added' ? { referenceBindings: result.next } : {}) }
+    })
+    const { slot, result } = tried
+    if (!landed) return false
+    if (!slot || !result) { report(t(WRONG_KIND_KEY[accepts[0] ?? 'image'], { label: translateModelDisplayText(targetMode.slots[0]?.label ?? '') })); return false }
     const label = translateModelDisplayText(slot.label)
     if (result.status === 'wrong-kind') { report(t(WRONG_KIND_KEY[result.accept], { label })); return false }
     if (result.status === 'full') { report(t('storyboardEditor.row.slotFull', { label, max: result.max })); return false }
-    if (switchTo) onSwitchMode?.(switchTo.id)
-    if (result.status === 'added') onChangeBindings(result.next)
     setError('')
     return true
   }
@@ -169,7 +170,7 @@ export default function ShotReferenceStrip({
       <AssetTile
         className={tileClass}
         asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
-        onRemove={() => onRemove(tile.slotKey, tile.indexInSlot)}
+        onRemove={() => onRemove(tile.slotKey, tile.url)}
         onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
       />
     </span>
@@ -182,7 +183,7 @@ export default function ShotReferenceStrip({
       <AssetTile
         className="w-7 h-7"
         asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
-        onRemove={() => onRemove(tile.slotKey, tile.indexInSlot)}
+        onRemove={() => onRemove(tile.slotKey, tile.url)}
         onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
       />
       <span className="min-w-0 truncate text-caption text-nomi-ink">{tile.name}</span>
@@ -270,7 +271,7 @@ export default function ShotReferenceStrip({
                 <AssetTile
                   className="w-9 h-9"
                   asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
-                  onRemove={() => onRemove(tile.slotKey, tile.indexInSlot)}
+                  onRemove={() => onRemove(tile.slotKey, tile.url)}
                   onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
                 />
               </span>
