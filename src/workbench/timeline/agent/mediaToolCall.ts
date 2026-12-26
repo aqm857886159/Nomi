@@ -31,23 +31,17 @@ function finitePositive(value: unknown): number | undefined {
 }
 
 function finiteNonNegative(value: unknown, field: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    throw new Error(`${field} must be a finite non-negative number`)
-  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error(`${field} must be a finite non-negative number`)
   return value
 }
 
 function positiveInteger(value: unknown, field: string, maximum: number): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > maximum) {
-    throw new Error(`${field} must be an integer between 1 and ${maximum}`)
-  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > maximum) throw new Error(`${field} must be an integer between 1 and ${maximum}`)
   return value
 }
 
 function nonNegativeInteger(value: unknown, field: string): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new Error(`${field} must be a non-negative safe integer`)
-  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new Error(`${field} must be a non-negative safe integer`)
   return value
 }
 
