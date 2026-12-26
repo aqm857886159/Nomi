@@ -8,6 +8,6 @@ install_fonts() {
     install -y --no-install-recommends "fonts-inter${1:+=$1}" "fonts-noto-cjk${2:+=$2}"
 }
 install_fonts "$@" || {
-  echo "::warning::Font installation failed ($?), retrying once" >&2
+  echo "[ci-install-lab-fonts] Font installation failed ($?), retrying once" >&2
   install_fonts "$@"
 }
