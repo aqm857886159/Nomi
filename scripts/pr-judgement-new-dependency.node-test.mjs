@@ -1,4 +1,4 @@
-// 新引进一个库，正文「先查别人」要写它和另外两家各有多少人用。旧事：12-23 时间轴挑了 252 星的 dnd-timeline，用户说「这个项目的star太少，你要去找star多的」。
+// 新引进一个库，正文「先查别人」要写它和另外两家各有多少人用。旧事：12-23 时间轴挑了 252 星的 dnd-timeline，用户说「star也太少了」。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { evaluatePrBody } from './pr-body-criteria.mjs'
