@@ -11,7 +11,13 @@ vi.mock('./availableModels', async (importOriginal) => ({
 
 import { applyCanvasToolCall, resetClientIdRegistry, resolveCanvasToolNodeId } from './applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
+import {
+  indexMaterializedNodes,
+  materializationKey,
+  materializedNodeIdsByClientId,
+  productionShotStampId,
+  readNodeInputStamp,
+} from './materializationStamp'
 import { storyboardShotToCreateNodesArgs, type PlanShot } from './storyboardPlan'
 import { listAvailableModelsForAgent } from './availableModels'
 
@@ -38,6 +44,38 @@ describe('materialization stamp (pure)', () => {
     expect(readNodeInputStamp({ metadata: { materializationOperationId: 'op a b', materializationClientId: 's1' } })).toBeNull()
     expect(readNodeInputStamp({ metadata: { materializationOperationId: 'canvas-landing:run-1', materializationClientId: 's1' } }))
       .toEqual({ operationId: 'canvas-landing:run-1', clientId: 's1' })
+  })
+
+  it('materializedNodeIdsByClientId blocks cross-kind reuse while keeping legacy same-kind and untyped nodes compatible', () => {
+    const op = 'canvas-landing:run-1'
+    const nodes = [
+      { id: 'n-legacy-img', kind: 'image' as const, meta: { materializationOperationId: op, materializationClientId: 's1', productionShotId: 's1' } },
+      { id: 'n-bare-vid', kind: 'video' as const, meta: { materializationOperationId: op, materializationClientId: 's2' } },
+      { id: 'n-untyped', meta: { materializationOperationId: op, materializationClientId: 's3' } },
+      { id: 'n-anchor', kind: 'image' as const, meta: { materializationOperationId: op, materializationClientId: 'a1', productionShotId: 'a1', productionShotRole: 'anchor' } },
+    ]
+    const mismatched = materializedNodeIdsByClientId(nodes, op, [
+      { clientId: 's1', stampId: productionShotStampId({ shotId: 's1' }, 'video'), kind: 'video' },
+      { clientId: 's2', stampId: productionShotStampId({ shotId: 's2' }, 'image'), kind: 'image' },
+      { clientId: 's3', stampId: productionShotStampId({ shotId: 's3' }, 'video'), kind: 'video' },
+      { clientId: 'a1', stampId: productionShotStampId({ shotId: 'a1', role: 'anchor' }, 'image'), kind: 'image' },
+    ])
+    expect(mismatched.has('s1')).toBe(false)
+    expect(mismatched.has('s2')).toBe(false)
+    expect(mismatched.get('s3')).toBe('n-untyped')
+    expect(mismatched.get('a1')).toBe('n-anchor')
+
+    const matching = materializedNodeIdsByClientId(nodes, op, [
+      { clientId: 's1', stampId: productionShotStampId({ shotId: 's1' }, 'image'), kind: 'image' },
+      { clientId: 's2', stampId: productionShotStampId({ shotId: 's2' }, 'video'), kind: 'video' },
+    ])
+    expect(matching.get('s1')).toBe('n-legacy-img')
+    expect(matching.get('s2')).toBe('n-bare-vid')
+
+    const index = indexMaterializedNodes(nodes)
+    expect(index.get(materializationKey({ operationId: op, clientId: 'image:s1' }))).toBe('n-legacy-img')
+    expect(index.has(materializationKey({ operationId: op, clientId: 'video:s1' }))).toBe(false)
+    expect(index.get(materializationKey({ operationId: op, clientId: 'a1' }))).toBe('n-anchor')
   })
 })
 
