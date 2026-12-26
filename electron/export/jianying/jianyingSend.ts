@@ -7,6 +7,7 @@ import { locateLocalAssets } from "../../assets/localAssetFile";
 import { desktopT } from "../../desktopStrings";
 import { logError, logWarn } from "../../logging/logger";
 import { getSettingsRoot } from "../../settings/settingsRoot";
+import { asarUnpackedPath } from "../../shared/asarUnpackedPath";
 import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
 import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
 import { probeExportAsset, probeUnavailable } from "../exportAssetProbe";
@@ -38,7 +39,7 @@ export function cancelJianyingSend(): void {
 function defaultCompileRunner(): CompileRunner {
   const packageDir = path.dirname(createRequire(__filename).resolve("capcut-cli/package.json"));
   // 打包后它在 asar 外面（package.json 的 asarUnpack），子进程才能按普通文件读。
-  const cliPath = path.join(packageDir, "dist/index.js").replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  const cliPath = asarUnpackedPath(path.join(packageDir, "dist/index.js"));
   return capcutCompileRunner({ execPath: process.execPath, cliPath, ffprobePath: resolveFfprobePath() });
 }
 

@@ -65,16 +65,19 @@ function createTimelineRenderPlan(
   return { projectId, timeline, manifest }
 }
 
-export function createTimelineExportManifest(
-  options: TimelineManifestOptions & { timeline: LocalTimeline },
-): { projectId: string; timeline: LocalTimeline; manifest: ExportableManifest } {
-  const plan = createTimelineRenderPlan(options)
+function withTextImages(plan: ReturnType<typeof createTimelineRenderPlan>) {
   const { timeline, manifest } = plan
   manifest.textOverlays = renderTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
   if (!timeline.textClips?.some((clip) => clip.style === 'caption' && clip.text.trim())) {
     manifest.diagnostics.warnings.push('Timeline has no subtitles.')
   }
   return plan
+}
+
+export function createTimelineExportManifest(
+  options: TimelineManifestOptions & { timeline: LocalTimeline },
+): ReturnType<typeof createTimelineRenderPlan> {
+  return withTextImages(createTimelineRenderPlan(options))
 }
 
 /** 素材存到本机 → 清单。成片导出和去剪映都只从这里进，「先存下来」只有这一处。 */
@@ -88,8 +91,7 @@ export async function prepareTimelineRenderPlan(options: ExportTimelineToMp4Opti
 
 /** 手动导出和制作任务在同一处准备素材与清单。 */
 export async function prepareTimelineExport(options: ExportTimelineToMp4Options) {
-  const { timeline } = await prepareTimelineRenderPlan(options)
-  return createTimelineExportManifest({ ...options, timeline })
+  return withTextImages(await prepareTimelineRenderPlan(options))
 }
 
 /** 一次没导出来。sentence 是写好的一整句（哪一段、为什么、怎么办），没有就是 null；timeline 是说这句时时间轴的样子。 */

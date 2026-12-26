@@ -469,6 +469,14 @@ describe("media checks before writing", () => {
   }, 60_000);
 });
 
+describe("caption colors", () => {
+  it("writes the same ink and backdrop as the MP4 captions", async () => {
+    await sendToJianying(request(), { compile, now: NOW });
+    const info = fs.readFileSync(path.join(draftsDir, newDrafts()[0], "draft_info.json"), "utf8");
+    for (const value of ["#1D1D1F", "#F8F7F3"]) expect(info.toUpperCase()).toContain(value);
+  }, 60_000);
+});
+
 describe("what a run may delete", () => {
   const folder = (dir: string): string => {
     fs.mkdirSync(dir, { recursive: true });

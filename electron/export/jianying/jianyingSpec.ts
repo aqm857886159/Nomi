@@ -1,6 +1,7 @@
 // 成片清单 → capcut-cli `compile` 清单。全仓唯一一处「Nomi 时间轴 → 剪映」的映射（纯函数，不碰盘）。
 // 剪映草稿格式归 capcut-cli；这里只决定每个字段是原样、换个近的，还是带不过去。
 // 取数只从成片导出的清单（加字幕的框）——两条路看同一份数据，内核改时间轴内存形状也不牵连这里。
+import { filmFrame } from "../../shared/filmFrameColors";
 import type { JianyingDifference, JianyingDifferenceCode, JianyingTextLayer } from "../../shared/contracts/jianyingTypes";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "../exportManifest";
 import { MISSING_PICTURE_SECONDS } from "../exportAssetProbe";
@@ -44,9 +45,14 @@ export type JianyingSpec = {
 
 /** 剪映字号 1 ≈ 短边 1080 时的 10 像素。按试通草稿 8 号字估的，没在剪映里量过。 */
 const PX_PER_JIANYING_SIZE = 10;
-/** 和 textOverlayCanvas 画成片字幕的两个颜色一致。 */
-const CAPTION_INK = "#1D1D1F";
-const CAPTION_BACKDROP = { bgColor: "#F8F7F3", bgAlpha: 0.86, bgStyle: 1, bgRoundRadius: 0.32 };
+/** 剪映要「#RRGGBB + 单独的透明度」，成片字幕的两个颜色写的是 rgb()/rgba()。 */
+function hexColor(css: string): { hex: string; alpha: number } {
+  const [red, green, blue, alpha = 1] = css.match(/[\d.]+/g)!.map(Number);
+  return { hex: `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("").toUpperCase()}`, alpha };
+}
+const CAPTION_INK = hexColor(filmFrame.text).hex;
+const pill = hexColor(filmFrame.pill);
+const CAPTION_BACKDROP = { bgColor: pill.hex, bgAlpha: pill.alpha, bgStyle: 1, bgRoundRadius: 0.32 };
 
 type Placed = {
   clip: NomiRenderClip;
