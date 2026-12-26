@@ -23,6 +23,7 @@ import { acceptRewrite, getRewriteDocumentId, openRewriteTransaction } from './s
 import { promptTextBetween } from './src/workbench/assets/promptTranslateDoc'
 import { currentReferenceMedia } from './src/workbench/generationCanvas/nodes/mentionCandidates'
 import { createMentionSearch, createMentionSelect } from './src/workbench/generationCanvas/nodes/useNodeMentionSource'
+import { insertSuggestionTrigger } from './src/workbench/assets/promptSuggestionMenu'
 import { insertAssetMentionWhenReady } from './src/workbench/assets/insertAssetMentionWhenReady'
 import { promptPatch } from './src/workbench/generationCanvas/store/canvasAutoReference'
 import { nodePromptReferences } from './src/workbench/generationCanvas/nodes/nodePromptReferences'
@@ -90,7 +91,7 @@ async function mount(prompt, { edges = [], cast = ['chen', 'lin', 'shop'], focus
 }
 
 /** 看得见的标签写着什么；没有是空的。 */
-const tag = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-reference-tag]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\s*\n\s*/g, '')).join('｜')
+const tag = (rig) => Array.from(rig.editor.view.dom.querySelectorAll('[data-reference-tag]')).filter((part) => part.checkVisibility()).map((part) => part.innerText.replace(/\\n/g, '')).join('｜')
 
 /** 这一刻的全部真相：字、线（编号和先后都算）、跟着线变的设置、编辑器还能退 / 重做几步、能从画布退几步。 */
 const read = (rig) => ({
@@ -287,6 +288,29 @@ const scenarios = {
     const undone = read(rig)
     await redo(rig)
     return { listed, linked, undone, redone: read(rig) }
+  },
+  /** 点 +：替他打的那个 @ 不留痕。没点进过框里，头像接在他写完的字后面。 */
+  async plusThenPick() {
+    const rig = await mount('看着', { focus: false })
+    const before = read(rig)
+    insertSuggestionTrigger(rig.editor, '@'); await pause()
+    const listed = Boolean(document.querySelector('[data-mention-list]'))
+    await press('Enter')
+    const linked = read(rig)
+    await undo(rig)
+    return { before: { ...before, at: '框里' }, listed, linked, undone: read(rig) }
+  },
+  async plusThenLeave() {
+    const rig = await mount('看着', { focus: false })
+    insertSuggestionTrigger(rig.editor, '@'); await settle()
+    await press('Escape')
+    const closed = read(rig)
+    insertSuggestionTrigger(rig.editor, '@'); await type('zz'); await settle()
+    await press('Escape')
+    const typed = read(rig)
+    await type('@'); await settle()
+    await press('Escape')
+    return { closed, typed, own: read(rig) }
   },
   /** 上传、从别的项目复制：等到手那一刻才落参考，和头像算一步。 */
   async pickLater() {
@@ -527,6 +551,20 @@ describe('写到名字按 Tab 就连上', () => {
     expect(sources(linked)).toEqual(['chen'])
     expect(undone).toMatchObject({ prompt: '看着@陈默', edges: [] })
     expect(truth(redone)).toEqual(truth(linked))
+  })
+  it('点 + 选一张：头像接在写完的字后面，⌘Z 一次全退，那个替他打的 @ 不留', async () => {
+    const { before, listed, linked, undone } = await run('plusThenPick')
+    expect(listed).toBe(true)
+    expect(linked.prompt).toBe(`看着${chip('chen')}`)
+    expect(sources(linked)).toEqual(['chen'])
+    expect(linked.undo).toBe(before.undo + 1)
+    expect(truth(undone)).toEqual(truth(before))
+  })
+  it('点 + 又不选：框里不留 @，接着打的字留着；他自己打的 @ 不动', async () => {
+    const { closed, typed, own } = await run('plusThenLeave')
+    expect(closed).toMatchObject({ prompt: '看着', undo: 0, edges: [] })
+    expect(typed.prompt).toBe('看着zz')
+    expect(own.prompt).toBe('看着zz@')
   })
   it('要等一会儿才到手的那张（上传、从别的项目复制）：也是一步', async () => {
     const { before, linked, undone } = await run('pickLater')

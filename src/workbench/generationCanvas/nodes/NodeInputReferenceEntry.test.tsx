@@ -2,7 +2,6 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
-import AssetReferenceButton from '../../assets/AssetReferenceButton'
 import { AssetAddTile } from '../../assets/AssetTile'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../model/generationCanvasTypes'
 
@@ -10,9 +9,9 @@ const fixture = vi.hoisted(() => ({ nodes: [] as GenerationCanvasNode[], edges: 
 vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../../project/useOpenProjectId', () => ({ useOpenProjectId: () => null }))
 vi.mock('../store/generationCanvasStore', () => ({ useGenerationCanvasStore: (select: (state: typeof fixture) => unknown) => select(fixture) }))
-vi.mock('../quickActions/nodeInputActions', () => ({ addAssetInput: vi.fn(), addUploadedInput: vi.fn(), pickCanvasInputFor: vi.fn() }))
+vi.mock('../quickActions/nodeInputActions', () => ({ addAssetInput: vi.fn(), addUploadedInput: vi.fn()}))
 
-describe('original library add box is preserved beside the new pointer entry', () => {
+describe('参考那一排的加号', () => {
   it.each(['empty', 'image', 'video', 'audio'] as const)('reuses the exact original add box with %s references', kind => {
     fixture.nodes = kind === 'empty' ? [] : [{
       id: 'source', kind, title: 'Source', position: { x: 0, y: 0 },
@@ -20,7 +19,7 @@ describe('original library add box is preserved beside the new pointer entry', (
     } as GenerationCanvasNode]
     fixture.edges = kind === 'empty' ? [] : [{ id: 'edge', source: 'source', target: 'target' } as GenerationCanvasEdge]
     const html = renderToStaticMarkup(<NodeInputReferenceEntry nodeId="target" />)
-    const original = renderToStaticMarkup(<AssetAddTile onClick={() => {}} />)
+    const original = renderToStaticMarkup(<AssetAddTile data-reference-entry="true" onClick={() => {}} />)
     expect(html).toContain(original)
     expect(html.match(/data-asset-add-tile="true"/g)).toHaveLength(1)
     expect(html.match(/data-reference-entry="true"/g)).toHaveLength(1)
@@ -28,35 +27,14 @@ describe('original library add box is preserved beside the new pointer entry', (
     if (kind !== 'empty') expect(html).toContain(`data-asset-tile="${kind}"`)
   })
 
-  it('node pointer uses the identical original square frame with only its icon', () => {
-    const pointer = renderToStaticMarkup(<AssetReferenceButton onClick={() => {}} />)
-    const plus = renderToStaticMarkup(<AssetAddTile onClick={() => {}} />)
-    const frameClass = (html: string) => html.match(/<button[^>]*class="([^"]+)"/)?.[1]
-    expect(frameClass(pointer)).toBe(frameClass(plus))
-    expect(pointer.replace(/<[^>]+>/g, '')).toBe('')
-    expect(pointer).toContain('tabler-icon-pointer')
-    expect(pointer).not.toContain('data-asset-add-tile=')
-    expect(pointer).toContain('width="18"')
-    expect(pointer).toContain('stroke-width="1.8"')
-    // F1 参考入口同档（IconsF1 composer.bar，条档 18 / 1.8）：点选和「+」并排，图标一样大。
-    expect(plus).toContain('width="18"')
-    expect(plus).toContain('stroke-width="1.8"')
-  })
-
-  it.each([false, true])('pointer entry does not own a second plus (iconOnly=%s)', iconOnly => {
-    // An old untyped caller cannot resurrect the deleted plus path.
-    const html = renderToStaticMarkup(React.createElement(AssetReferenceButton, {
-      onClick: vi.fn(), iconOnly, ...{ onAdd: vi.fn() },
-    }))
-    expect(html.match(/<button/g)).toHaveLength(1)
-    expect(html).not.toContain('data-reference-add=')
-    expect(html).not.toContain('data-asset-add-tile=')
-    if (iconOnly) {
-      expect(html).toContain('width="16"')
-      expect(html).toContain('stroke-width="2"')
-    } else {
-      expect(html).toContain('width="18"')
-      expect(html).toContain('stroke-width="1.8"')
-    }
+  it.each([
+    { name: '没有提示词框：开挑图窗', onOpenMentions: undefined },
+    { name: '有提示词框：开打 @ 那张列表', onOpenMentions: vi.fn() },
+  ])('+ 排在最左，只有这一个入口（$name）', ({ onOpenMentions }) => {
+    fixture.nodes = [{ id: 'source', kind: 'image', title: 'Source', position: { x: 0, y: 0 }, result: { id: 'r', type: 'image', url: 'nomi-local://asset/a', createdAt: 1 } } as GenerationCanvasNode]
+    fixture.edges = [{ id: 'edge', source: 'source', target: 'target' } as GenerationCanvasEdge]
+    const html = renderToStaticMarkup(<NodeInputReferenceEntry nodeId="target" onOpenMentions={onOpenMentions} />)
+    expect(html).not.toContain('tabler-icon-pointer')
+    expect(html.indexOf('data-reference-entry')).toBeLessThan(html.indexOf('data-asset-tile='))
   })
 })

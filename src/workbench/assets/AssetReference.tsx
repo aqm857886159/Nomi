@@ -5,7 +5,6 @@ import { ICON_TIERS } from '../../design'
 import { cn } from '../../utils/cn'
 import AssetTile, { AssetActionTile } from './AssetTile'
 import AssetPicker from './AssetPicker'
-import AssetReferenceButton from './AssetReferenceButton'
 import AssetPickerPopover from './AssetPickerPopover'
 import type { AssetKind, AssetRef } from './assetTypes'
 import type { ReferenceInfo } from './referenceNames'
@@ -14,7 +13,9 @@ import type { ReferenceInfo } from './referenceNames'
 // 值与边的写入逻辑留在调用方(复用已验证的 handleSlotAssignment/handleArrayAdd…),本组件只负责「呈现 + 回调」。
 //
 // 一行，在文字上方：
-//   [画布点选 40][+ 40]  小图 小图 小图 …………………………………… 参考图 N 张
+//   [+ 40]  小图 小图 小图 3/3 …………………………………… 参考图 N 张
+//   · 加参考只有「+」一个入口：有提示词框的卡开打 @ 那张列表（里面有「从画布点选」「上传参考」），没有的开挑图窗。
+//   · 放满了才在最后一格后面写「3/3」。
 //   · 小图平时干净（没有序号、没有 ×）；悬停才出 ×，并出现名字 + 来源的小提示（见 AssetTile）。
 //   · 首尾帧方式：「首帧」「尾帧（可不填）」两格，名字在格下，中间一颗对调钮。
 //   · 模型自己放不下的图只变淡，不逐张写字（边界样张 K3）；一句话在行尾说清。
@@ -39,6 +40,8 @@ type AssetReferenceProps = {
   slots: AssetSlot[]
   remainingCapacity?: number
   capacityMessage?: string
+  /** 放满了：「3/3」，接在最后一格后面。没满不给。 */
+  fullMark?: string
   /** 每个槽当前值:单 → 缩略图 url(空串=空);数组 → url 列表(仅有 url 的显示项)。 */
   valuesByKey: Record<string, string | string[]>
   /** 数组槽**已占用位置数**(含连线 + pending 边,单源 resolveReferenceSlots.fills.length)。容量(能否再加)
@@ -57,7 +60,8 @@ type AssetReferenceProps = {
   onReorder?: (slot: AssetSlot, from: number, to: number) => void
   /** picker 里「浏览全部 →」打开素材面板。 */
   onBrowseAll?: () => void
-  onPickOnCanvas?: (slots: AssetSlot[]) => void
+  /** 有提示词框、@ 又收得下东西的卡：「+」开打 @ 那张列表，放满了也开得了（字里还能叫已经放着的）。不给 = 开挑图窗。 */
+  onOpenMentions?: () => void
   /** 这个数组槽的第一张缩略图标「首帧」（image_ref[0] 里有 first_frame 连线时才传；见 firstFrameTaggedSlot）。 */
   firstFrameSlotKey?: string
   /** url → 名字 / 来源 / 是否连线进来：悬停小提示和 × 的名字用。 */
@@ -101,8 +105,8 @@ function kindFromFile(file: File): AssetKind {
 }
 
 export default function AssetReference({
-  slots, remainingCapacity, capacityMessage, valuesByKey, occupiedByKey, projectId, openSlotKey, uploadingSlotKey,
-  onTogglePicker, onPick, onUpload, onRemove, onInsertMention, onReorder, onBrowseAll, onPickOnCanvas, firstFrameSlotKey,
+  slots, remainingCapacity, capacityMessage, fullMark, valuesByKey, occupiedByKey, projectId, openSlotKey, uploadingSlotKey,
+  onTogglePicker, onPick, onUpload, onRemove, onInsertMention, onReorder, onBrowseAll, onOpenMentions, firstFrameSlotKey,
   referenceInfos, unusedUrls, onRemoveUnused, parkedUrls, onUseParked, onSwapFrames, swapFramesDisabledReason, disabledReason, tail, scrollClassName, addEntry,
 }: AssetReferenceProps): JSX.Element {
   const { t } = useTranslation()
@@ -143,7 +147,8 @@ export default function AssetReference({
   const plusKey = addEntry ? (addEntry.accept.length > 0 ? MERGED_ARRAY_KEY : '')
     : arraySlots.length > 0 ? (arrayCanAdd ? MERGED_ARRAY_KEY : '') : firstEmptySingle?.key ?? ''
   // 宿主给了判据（addEntry）：「+」一直在，一类都放不下时置灰、悬停说放满了（拍板图 K1 画的就是灰着的「+」），点不开选择器。
-  const showPlus = addEntry ? true : Boolean(plusKey) || disabled || arraySlots.length > 0 || labelSingles
+  const showPlus = addEntry || onOpenMentions ? true : Boolean(plusKey) || disabled || arraySlots.length > 0 || labelSingles
+  const plusOpens = Boolean(onOpenMentions || plusKey)
   const infoOf = (url: string): ReferenceInfo | undefined => referenceInfos?.get(url)
   const sourceLabelOf = (info: ReferenceInfo | undefined): string | undefined => {
     if (!info) return undefined
@@ -166,19 +171,15 @@ export default function AssetReference({
     <div data-reference-scroll="true" className={cn('min-w-0 max-w-[calc(100%+1.5rem)] flex-[0_1_auto]', scrollClassName)}>
     {/* 这一排所有格按顶对齐（items-start）；首尾帧的名字在格下面，所以只有那一排会比 40px 高。 */}
     <div data-reference-row="true" data-reference-row-disabled={disabled ? 'true' : undefined} className="flex min-h-10 flex-wrap items-start gap-2">
-      <div className="relative shrink-0">
-        <AssetReferenceButton disabled={disabled || Boolean(uploadingSlotKey)}
-          title={disabled ? disabledReason : totalFull ? capacityMessage : undefined}
-          onClick={() => onPickOnCanvas?.(slots)} />
-      </div>
       {showPlus ? <div className="relative shrink-0">
         <AssetActionTile
+          data-reference-entry="true"
           data-reference-add-entry="true"
           aria-label={t('assetLibrary.refRow.addMenu')}
-          title={disabled ? disabledReason : !plusKey ? capacityMessage || t('assetLibrary.refRow.addFull') : t('assetLibrary.refRow.addMenu')}
-          disabled={disabled || !plusKey}
+          title={disabled ? disabledReason : !plusOpens ? capacityMessage || t('assetLibrary.refRow.addFull') : t('assetLibrary.refRow.addMenu')}
+          disabled={disabled || !plusOpens}
           selected={Boolean(plusKey) && openSlotKey === plusKey}
-          onClick={() => plusKey && onTogglePicker(plusKey)}
+          onClick={onOpenMentions ?? (() => plusKey && onTogglePicker(plusKey))}
         >
           <IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden />
         </AssetActionTile>
@@ -273,6 +274,7 @@ export default function AssetReference({
           ))}
         </div>
       ) : null}
+      {fullMark ? <span data-reference-full="true" title={capacityMessage ?? t('assetLibrary.refRow.addFull')} className="ml-1 flex h-10 items-center text-caption tabular-nums text-nomi-ink-60">{fullMark}</span> : null}
       {/* 模型自己放不下的那几张：只变淡，不逐张写字（行尾一句话说清；生成照常能点，不挡路）。悬停写「名字 · 不会发」。
           旧工程里以前藏着的图（先放一边）也在这里：悬停写「名字 · 没在用，点一下用上」，点一下放回在用。 */}
       {(unusedUrls ?? []).map((url) => {
@@ -294,7 +296,6 @@ export default function AssetReference({
         // 整句不折、不缩（whitespace-nowrap，按内容宽要位置、不收）：放不下就整句换到下一行；再吃满剩余宽、字靠右（justify-end）。
         <span data-reference-tail="true" className="flex flex-[1_0_auto] items-center justify-end gap-1 whitespace-nowrap text-caption text-nomi-ink-60">{tailContent}</span>
       ) : null}
-      {totalFull && capacityMessage ? <span className="basis-full text-micro text-nomi-ink-60" role="status">{capacityMessage}</span> : null}
     </div>
   )
 }

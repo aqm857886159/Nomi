@@ -16,6 +16,7 @@ import { decideArrayReferenceRemoval, resolveReferencePlacement } from '../../ru
 import { resolveGenericFrames } from '../../runner/generationReferenceResolver'
 import { firstFrameLeftEmpty, putInReferenceSlot, readReferenceList, removeFromReferenceList, swapInReferenceList, withReferenceList } from './referenceList'
 import { removeMention } from '../../../assets/promptMentions'
+import { withDismissedReferences } from '../../store/canvasAutoReference'
 import { moveArrayItem } from '../../../assets/assetTypes'
 import { resultPreviewUrl as resultPreviewUrlOf } from './parameterControlModel'
 import { nodeReferenceCapacity } from './nodeCrossFieldConstraints'
@@ -100,11 +101,18 @@ function withDirectorPreviewDismissal(ctx: Pick<ReferenceWriteContext, 'getLates
   }
 }
 
+/** 他叉掉的这张，名字还在字里就不再提（和删头像、删线同一本账）。 */
+function withReferenceDismissed(ctx: Pick<ReferenceWriteContext, 'getLatestMeta'>, nodes: readonly GenerationCanvasNode[], currentNode: GenerationCanvasNode, patch: ReferencePatch, url: string): ReferencePatch {
+  const meta = patch.meta ?? ctx.getLatestMeta()
+  const next = withDismissedReferences({ ...currentNode, meta }, nodes, [url])
+  return next && next !== meta ? { ...patch, meta: next } : patch
+}
+
 /** `mentions`：参考行上的 × 连字里的头像一起抹（erase）；头像是他在字里删的，字已经是他要的样子，不再动（keep）。 */
 export function removeFromArray(ctx: Pick<ReferenceWriteContext, 'node' | 'archMode' | 'latestNode' | 'updateNode' | 'getLatestMeta' | 'storeDisconnectEdge'>, metaKey: string, index: number, mentions: 'erase' | 'keep' = 'erase'): void {
   const { node } = ctx
-  const write = ({ prompt, ...patch }: ReferencePatch, barrier?: 'existing') => {
-    const kept = prompt === undefined || mentions === 'keep' ? patch : { ...patch, prompt }
+  const write = ({ prompt, ...patch }: ReferencePatch, url: string | null, barrier?: 'existing') => {
+    const kept = mentions === 'keep' ? patch : url ? withReferenceDismissed(ctx, state.nodes, currentNode, { ...patch, ...(prompt === undefined ? {} : { prompt }) }, url) : patch
     if (Object.keys(kept).length > 0) updateReferenceNode(ctx, kept, barrier)
   }
   // 「×」按这一项的来源分流（单一真相源 decideArrayReferenceRemoval）：
@@ -129,7 +137,7 @@ export function removeFromArray(ctx: Pick<ReferenceWriteContext, 'node' | 'archM
     const patch: ReferencePatch = {}
     if (cleanedMeta.length !== metaArr.length) patch.meta = archetypeArrayWrite(latestMeta, metaKey, cleanedMeta)
     if (nextPrompt != null && nextPrompt !== (currentNode.prompt || '')) patch.prompt = nextPrompt
-    write(decision.url ? withDirectorPreviewDismissal(ctx, state.nodes, currentNode, patch, decision.url) : patch, 'existing')
+    write(decision.url ? withDirectorPreviewDismissal(ctx, state.nodes, currentNode, patch, decision.url) : patch, decision.url, 'existing')
     return
   }
   if (decision.kind === 'noop') return
@@ -141,7 +149,7 @@ export function removeFromArray(ctx: Pick<ReferenceWriteContext, 'node' | 'archM
   write(withDirectorPreviewDismissal(ctx, state.nodes, currentNode, {
     meta: archetypeArrayWrite(latestMeta, metaKey, next),
     ...(nextPrompt != null && nextPrompt !== (currentNode.prompt || '') ? { prompt: nextPrompt } : {}),
-  }, decision.url))
+  }, decision.url), decision.url)
 }
 
 /**
@@ -158,7 +166,7 @@ export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): 
   const promptPatch = nextPrompt !== (currentNode.prompt || '') ? { prompt: nextPrompt } : {}
   if (edge) {
     ctx.storeDisconnectEdge(edge.id)
-    const finalPatch = withDirectorPreviewDismissal(ctx, state.nodes, currentNode, promptPatch, url)
+    const finalPatch = withReferenceDismissed(ctx, state.nodes, currentNode, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, promptPatch, url), url)
     if (Object.keys(finalPatch).length > 0) updateReferenceNode(ctx, finalPatch, 'existing')
     return
   }
@@ -171,7 +179,8 @@ export function removeUnusedReference(ctx: ReferenceWriteContext, url: string): 
     if (slot) updateReferenceNode(ctx, { meta: { ...latestMeta, ...parameterReferenceMetaPatch(slot, slots, null) }, ...promptPatch })
     return
   }
-  updateReferenceNode(ctx, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, { meta: withReferenceList(latestMeta, removeFromReferenceList(list, url)), ...promptPatch }, url))
+  updateReferenceNode(ctx, withReferenceDismissed(ctx, state.nodes, currentNode,
+    withDirectorPreviewDismissal(ctx, state.nodes, currentNode, { meta: withReferenceList(latestMeta, removeFromReferenceList(list, url)), ...promptPatch }, url), url))
 }
 
 function existingEdgeOf(ctx: ReferenceWriteContext, slot: ImageUrlSlot) {

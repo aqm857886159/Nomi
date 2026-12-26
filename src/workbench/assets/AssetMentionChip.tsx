@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { IconChevronDown } from '@tabler/icons-react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
-import { WorkbenchMenu } from '../../design'
+import { ICON_TIERS, WorkbenchMenu } from '../../design'
 import { useEditorValue } from '../common/useNomiRichTextEditor'
 import AssetInlineReference from './AssetInlineReference'
 import ReferenceFace from './ReferenceFace'
@@ -16,7 +16,7 @@ function SwapReference({ editor, url }: { editor: NodeViewProps['editor']; url: 
   return <WorkbenchMenu ariaLabel={label} className="min-w-[180px]"
     // 整枚头像都点得到，箭头只是说「这里能换」。
     trigger={<button type="button" aria-label={label} title={label} data-reference-swap className="flex h-full items-center border-0 bg-transparent p-0 text-nomi-ink-60 before:absolute before:inset-0">
-      <IconChevronDown size={12} stroke={1.8} aria-hidden />
+      <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
     </button>}
     items={() => {
       const choices = referenceChoices(editor, url)

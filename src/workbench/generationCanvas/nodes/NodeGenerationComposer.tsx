@@ -12,6 +12,8 @@ import { useNodeEffectChips } from './NodeEffectChips'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
+import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
+import { plusOpensMentions } from '../model/nodeAssetDrop'
 import { promptPatch } from '../store/canvasAutoReference'
 import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
@@ -291,6 +293,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     promptEditor.commands.insertAssetMention(url, reference?.index, reference?.kind)
   }, [orderedMediaReferences, promptEditor])
 
+  // 参考那一排的「+」和打 @ 是同一张列表；没有提示词框、或 @ 落不进去的卡（只有首尾帧格），「+」照旧开挑图窗。
+  const plusIsMention = React.useMemo(() => acceptsPrompt && !audioIsTranscribe && plusOpensMentions(node, graph), [acceptsPrompt, audioIsTranscribe, node, graph])
+  const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertSuggestionTrigger(promptEditor, '@') : undefined), [plusIsMention, promptEditor])
+
   const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
     if (readOnlyRef.current) return
     const referenceUrls = (item.referenceImages ?? []).map(reference => reference.url).filter(Boolean)
@@ -450,7 +456,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       {hasReferenceControls && !readOnly ? (
         // 参考区的滚动口在参考行里面（只包图那一行），行尾那句话在滚动口外面、图再多也钉在可视区里（边界样张 K1）。
         <div data-node-composer-references className="min-h-0 shrink-0">
-          <NodeParameterControls node={node} section="references" onInsertMention={insertMention} graph={graph} modelOptionsState={modelOptionsState} readMappings={readMappings} />
+          <NodeParameterControls node={node} section="references" onInsertMention={insertMention} onOpenMentions={openMentions} graph={graph} modelOptionsState={modelOptionsState} readMappings={readMappings} />
         </div>
       ) : null}
       {/* 长 prompt 在编辑器内部滚动/换行；卡宽确定，提示词不撑爆卡片。 */}

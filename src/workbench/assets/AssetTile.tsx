@@ -185,7 +185,8 @@ export function AssetThumb({ asset, playSize = 22 }: { asset: AssetRef; playSize
   }
   return (
     <NomiImage
-      className={cn('w-full h-full object-cover')}
+      // 竖图取上部：人站着的图，方格里留的是脸。横图上下本来就不裁。
+      className={cn('w-full h-full object-cover object-top')}
       thumbnailSrc={asset.thumbUrl}
       src={asset.renderUrl}
       alt={asset.name}
@@ -235,7 +236,7 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
   )
 }
 
-/** 40×40 浅底方块：画布点选与「+」都是它，只换图标和动作（参考入口，图标条档 18 / 1.8，见 §6；无虚线）。 */
+/** 40×40 浅底方块：参考那一排的「+」（图标条档 18 / 1.8，见 §6；无虚线）。 */
 export function AssetActionTile({ selected, className, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }): JSX.Element {
   return <button type="button" {...props} className={cn(
     'flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink-05 p-0 text-nomi-ink-80 hover:bg-nomi-ink-10 disabled:cursor-not-allowed disabled:opacity-50',
@@ -245,10 +246,9 @@ export function AssetActionTile({ selected, className, children, ...props }: Rea
 }
 
 // 空态/添加块:浅底「+」，点开统一选择器。
-export function AssetAddTile({ onClick, selected, label, className }: { onClick: () => void; selected?: boolean; label?: string; className?: string }): JSX.Element {
+export function AssetAddTile({ label, ...props }: Omit<React.ComponentProps<typeof AssetActionTile>, 'children'> & { label?: string }): JSX.Element {
   const { t } = useTranslation()
-  return <AssetActionTile data-asset-add-tile="true" aria-label={label ?? t('assetLibrary.addReference')}
-    onClick={onClick} selected={selected} className={className}>
+  return <AssetActionTile data-asset-add-tile="true" aria-label={label ?? t('assetLibrary.addReference')} {...props}>
     <IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} />
   </AssetActionTile>
 }

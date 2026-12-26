@@ -24,8 +24,9 @@ import { TooltipProvider } from '../../design'
 
 vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
 vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({
-  default: ({ footer }: { footer?: { tools: React.ReactNode } }) => footer
-    ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster> : null,
+  default: ({ footer, onOpenMentions }: { footer?: { tools: React.ReactNode }; onOpenMentions?: () => void }) => footer
+    ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster>
+    : onOpenMentions ? <button data-reference-entry="true" onClick={onOpenMentions} /> : null,
 }))
 const model = vi.mocked(runRewriteModel)
 
@@ -471,8 +472,8 @@ describe('PromptAssistInline and canvas slash commands', () => {
 
 describe('canvas @ references', () => {
   const store = useGenerationCanvasStore
-  const link = () => board('mention.link')
-  const open = () => click(board('mention.trigger'))
+  const plus = () => document.querySelector<HTMLElement>('[data-reference-entry]')
+  const open = () => click(plus())
   const highlighted = () => document.querySelector('[data-mention-hover-highlight]')?.getAttribute('data-mention-source')
   async function composer(prompt = '') {
     vi.stubGlobal('CSS', { escape: (value: string) => value })
@@ -498,11 +499,10 @@ describe('canvas @ references', () => {
     await act(async () => { editor.commands.focus('end') })
   }
 
-  it('opens with the permanent button, highlights on hover and arrows, clears on leave, close and unmount', async () => {
+  it('opens from the one +, highlights on hover and arrows, clears on leave, close and unmount', async () => {
     await composer()
-    expect(board('mention.trigger')?.classList.contains('size-7')).toBe(true)
+    expect(document.querySelectorAll('[data-reference-entry]')).toHaveLength(1)
     expect(board('slash.placeholder-hint')?.getAttribute('data-placeholder')).not.toContain('@')
-    expect(link()).toBeNull()
     await open()
     expect(menu()?.textContent).toContain('推荐')
     expect(menu()?.textContent).not.toContain('连上')
@@ -552,18 +552,17 @@ describe('canvas @ references', () => {
     expect(store.getState().nodes.find(n => n.id === 'shot')?.prompt).toMatch(/^@\[asset:/)
   })
 
-  it.each(['zh-CN', 'en'])('only shows a matching count until the click lands in %s', async locale => {
-    await i18n.changeLanguage(locale)
-    await composer()
-    await type('小张 Rain')
-    expect(document.querySelector('[data-auto-link-count]')?.textContent).toBe('2')
-    expect(link()?.getAttribute('aria-label')).toBe(i18n.t('assetLibrary.mentionAutoLink', { count: 2 }))
-    expect(store.getState().edges).toHaveLength(0)
-    await click(link())
-    expect(link()).toBeNull()
-    expect(board('mention.trigger')).toBeTruthy()
-    expect(store.getState().edges).toHaveLength(2)
-    expect(store.getState().nodes.find(n => n.id === 'shot')?.prompt?.match(/@\[asset:/g)).toHaveLength(2)
-    expect(editor.getJSON().content?.[0]?.content?.filter(item => item.type === 'assetMention')).toHaveLength(2)
+  it('点 + 又关掉，框里什么都不留；自己打的 @ 照旧留着', async () => {
+    await composer('雨夜')
+    await open()
+    expect(menu()).toBeTruthy()
+    await press('Escape')
+    expect(menu()).toBeNull()
+    expect(editor.getText()).toBe('雨夜')
+    await act(async () => { editor.commands.undo() })
+    expect(editor.getText()).toBe('雨夜')
+    await type('@')
+    await press('Escape')
+    expect(editor.getText()).toBe('雨夜@')
   })
 })

@@ -18,7 +18,7 @@ import { validateReferenceEdge } from '../agent/referenceEdgeCapability'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { resolveMentionReference } from '../model/canvasReferenceConnection'
 import type { Editor } from '@tiptap/react'
-import { activeSuggestion } from '../../assets/promptSuggestionMenu'
+import { activeSuggestion, takeTrigger } from '../../assets/promptSuggestionMenu'
 import { insertAssetMentionWhenReady } from '../../assets/insertAssetMentionWhenReady'
 import { commitWithReferences } from '../../assets/promptReferenceHistory'
 import { canvasMentionOptions } from '../store/canvasAutoReference'
@@ -241,7 +241,9 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
   const consumeTrigger = () => {
     if (!editor || editor.isDestroyed || !editor.isEditable || access.canWrite?.() === false) return false
     const match = activeSuggestion(editor.state)
-    return match?.char === '@' && editor.commands.deleteRange(match.range)
+    if (match?.char !== '@') return false
+    const at = takeTrigger(editor, match.range)
+    return at.from === at.to || editor.commands.deleteRange(at)
   }
   const actions = {
     pick() {

@@ -1,6 +1,6 @@
-import { Extension, type Editor } from '@tiptap/core'
+import { Extension, type Editor, type Range } from '@tiptap/core'
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
-import { PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, findSuggestionMatch, type SuggestionMatch } from '@tiptap/suggestion'
 import { createContext, type ReactNode } from 'react'
 import type { LibraryPickerRow } from '../library/LibraryPicker'
@@ -55,13 +55,28 @@ export function dismissSuggestion(editor: Editor): void {
   if (active) exitSuggestion(editor.view, keys[active.char])
 }
 
+/** 点 + 是替他打一个 @，那个 @ 不是他写的字：不进撤销，列表一关就收走。 */
+const borrowed = new WeakSet<Editor>()
+const quietly = (tr: Transaction) => tr.setMeta('addToHistory', false)
+
 export function insertSuggestionTrigger(editor: Editor, char: Trigger): void {
   if (editor.isDestroyed || !editor.isEditable) return
+  // 还没点进过这个框，光标停在最前面：东西加在他写完的字后面。
+  const untouched = !editor.view.hasFocus() && editor.state.selection.to <= 1
   editor.view.focus()
   if (activeSuggestion(editor.state)?.char === char) return
-  const at = Math.min(editor.state.selection.to, editor.state.doc.content.size - 1)
+  const end = editor.state.doc.content.size - 1
+  const at = untouched ? end : Math.min(editor.state.selection.to, end)
   const tr = editor.state.tr.insertText(char, at, at)
+  if (char === '@') { borrowed.add(editor); quietly(tr) }
   editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView())
+}
+
+/** 触发的那段字用完了，交回东西该放的位置。他自己打的 @ 留给这一步一起换掉，⌘Z 会还给他；+ 打的那个当场收走。 */
+export function takeTrigger(editor: Editor, range: Range): Range {
+  if (!borrowed.delete(editor)) return range
+  editor.view.dispatch(quietly(editor.state.tr.delete(range.from, range.to)))
+  return { from: range.from, to: range.from }
 }
 
 /** A command consumes precisely its own trigger. Never write the entire draft back to the store. */
@@ -125,6 +140,14 @@ export function createPromptSuggestionMenu(options: {
           return transaction.docChanged && inserted.mapResult(range.from, 1).deleted && !inserted.mapResult(range.from, -1).deleted
         },
         render: () => ({
+          onExit({ range: { from } }) {
+            if (char !== '@' || !borrowed.has(editor)) return
+            // 列表正关到一半，这一下改不得字。
+            queueMicrotask(() => {
+              if (!borrowed.delete(editor) || editor.isDestroyed || editor.state.doc.textBetween(from, from + 1) !== '@') return
+              editor.view.dispatch(quietly(editor.state.tr.delete(from, from + 1)))
+            })
+          },
           onKeyDown({ event, view }) {
             if (isPromptCompositionKey(event) || view.composing) return false
             const takes = event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey && Boolean(options.tabTakes?.()))

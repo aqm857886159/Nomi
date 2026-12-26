@@ -1,9 +1,10 @@
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { calledName, namesInText, parsePromptSegments } from '../../assets/promptMentions'
+import { calledName, namesInText, parsePromptSegments, removeMention } from '../../assets/promptMentions'
 import type { CalledImage, PromptCallSheet } from '../../assets/promptReferenceOffer'
+import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { referenceAssetKindForNode, validateReferenceEdge } from '../agent/referenceEdgeCapability'
 import { resolveMentionReference } from '../model/canvasReferenceConnection'
-import { buildMentionCandidates, currentReferenceMedia, type MentionCandidate } from '../nodes/mentionCandidates'
+import { currentReferenceMedia, type MentionCandidate } from '../nodes/mentionCandidates'
 import { isVisualAnchorNode } from '../model/anchorBibleKeys'
 import { connectNodes } from '../model/graphOps'
 import { useGenerationCanvasStore } from './generationCanvasStore'
@@ -11,7 +12,7 @@ import { resultUrl } from '../runner/referenceUrl'
 import { generationNodeDefaultTitles } from '../model/generationNodeKinds'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
-/** 他亲手删掉头像的那几张（来源卡 id）：名字还在字里就不再提。老项目里这份账还记着「自动连过的」，那几张字里还有头像，读法一样。 */
+/** 他亲手拿掉的那几张（来源卡 id）：名字还在字里就不再提。老项目里这份账还记着「自动连过的」，那几张字里还有头像，读法一样。 */
 export const CANVAS_AUTO_REFERENCED_META_KEY = 'autoReferenced'
 
 type Node = GenerationCanvasNode
@@ -179,10 +180,41 @@ export function applyCanvasAutoReference(targetId: string, images: readonly Call
   return images.flatMap(image => landed(media, image.url) ?? []).map(({ url, index }) => ({ url, index }))
 }
 
-/** 他删掉了这几张图在字里的头像：记下来，名字还在就不再提。 */
+const isNamedIn = (text: string, node: Node | undefined) => Boolean(node?.title && namesInText(text, [calledName(node.title)]).length)
+
+/** 他亲手把这几张图拿掉了（删头像、删线、叉格子）：字里还写着名字的记下来，不再提。 */
 export function withDismissedReferences(node: Node, nodes: readonly Node[], urls: readonly string[]): Node['meta'] {
-  const gone = nodes.filter(candidate => candidate.id !== node.id && urls.includes(resultUrl(candidate.result) ?? '')).map(candidate => candidate.id)
+  const text = writtenText(node.prompt ?? '')
+  const gone = nodes.filter(candidate => candidate.id !== node.id && urls.includes(resultUrl(candidate.result) ?? '') && isNamedIn(text, candidate)).map(candidate => candidate.id)
   return gone.length ? { ...node.meta, [CANVAS_AUTO_REFERENCED_META_KEY]: [...new Set([...dismissedIds(node), ...gone])] } : node.meta
+}
+
+/** 画布上的一步：里面每一笔都算在一起，⌘Z 一次退完。 */
+export function asOneCanvasStep(run: () => void): void {
+  useGenerationCanvasStore.getState().captureHistory()
+  withCanvasGestureContext({ source: 'user', txnId: crypto.randomUUID(), suppressUndoBarriers: true }, run)
+}
+
+/** 他在画布上亲手断开的线（选中按 Delete、线上的 ×、参考那一排的 ×）：断了就不再是参考的那几张，字里的头像一起没，字留着。 */
+export function disconnectByHand(edgeIds: readonly string[]): void {
+  const read = useGenerationCanvasStore.getState
+  const before = read()
+  if (!before.edges.some(edge => edgeIds.includes(edge.id))) return
+  asOneCanvasStep(() => {
+    edgeIds.forEach(id => read().disconnectEdge(id))
+    const { nodes, edges, updateNode } = read()
+    const left = new Set(edges.map(edge => edge.id))
+    // 整组连进来的，断一条就断一组：每一张收图的卡都要看。
+    for (const id of new Set(before.edges.filter(edge => !left.has(edge.id)).map(edge => edge.target))) {
+      const node = nodes.find(candidate => candidate.id === id)
+      if (!node) continue
+      const kept = new Set(currentReferenceMedia(node, nodes, edges).map(reference => reference.url))
+      const gone = currentReferenceMedia(node, before.nodes, before.edges).map(reference => reference.url).filter(url => !kept.has(url))
+      const prompt = gone.reduce(removeMention, node.prompt ?? '')
+      const meta = withDismissedReferences(node, nodes, gone)
+      if (prompt !== (node.prompt ?? '') || meta !== node.meta) updateNode(id, { prompt, meta })
+    }
+  })
 }
 
 /** 换上新的字以后，名字已经不在字里的，账就清了：再写到它还能提。`fresh` = 整段换掉的，全清。 */
@@ -190,9 +222,6 @@ export function promptPatch(node: Node, nodes: readonly Node[], prompt: string, 
   const dismissed = dismissedIds(node)
   if (!dismissed.length) return { prompt }
   const text = writtenText(prompt)
-  const kept = fresh ? [] : dismissed.filter(id => {
-    const name = nodes.find(candidate => candidate.id === id)?.title
-    return name && namesInText(text, [calledName(name)]).length > 0
-  })
+  const kept = fresh ? [] : dismissed.filter(id => isNamedIn(text, nodes.find(candidate => candidate.id === id)))
   return kept.length === dismissed.length ? { prompt } : { prompt, meta: { ...node.meta, [CANVAS_AUTO_REFERENCED_META_KEY]: kept } }
 }

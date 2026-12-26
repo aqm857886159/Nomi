@@ -6,11 +6,16 @@ import { describe, expect, it } from 'vitest'
 import { encodeMention } from '../../assets/promptMentions'
 import { promptDoc } from '../../assets/promptDoc.testkit'
 import { promptReferenceOffer } from '../../assets/promptReferenceOffer'
-import { applyCanvasAutoReference, CANVAS_AUTO_REFERENCED_META_KEY, canvasCallSheet, canvasMentionOptions, isReferenceTargetBusy, promptPatch, withDismissedReferences } from './canvasAutoReference'
+import { applyCanvasAutoReference, CANVAS_AUTO_REFERENCED_META_KEY, canvasCallSheet, canvasMentionOptions, disconnectByHand, isReferenceTargetBusy, promptPatch, withDismissedReferences } from './canvasAutoReference'
 import { useGenerationCanvasStore } from './generationCanvasStore'
+import { removeFromArray } from '../nodes/controls/referenceWrites'
+import { applyCanvasToolCall } from '../agent/applyCanvasToolCall'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, generationNodeDefaultTitles, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
 import { SUPPORTED_LOCALES } from '../../../i18n'
+import { priceRequest } from '../spend/useNodePricePreview'
+import { runCatalogGenerationTask } from '../runner/catalogTaskActions'
+import type { TaskRequestDto } from '../../api/taskApi'
 
 /**
  * 写到名字按 Tab 就连上，画布这一侧：这张卡的字里现在叫得到谁、连得上几张；连上走手动 @ 同一条路（真边 + 能力闸 + 落槽判据）。
@@ -216,6 +221,101 @@ describe('连上', () => {
     store.getState().restoreSnapshot({ nodes: [{ ...source(), categoryId: 'cast' } as GenerationCanvasNode, target()], edges: [], groups: [] })
     expect(applyCanvasAutoReference('tgt', images())).toHaveLength(1)
     expect(store.getState().edges).toHaveLength(1)
+  })
+})
+
+describe('报的价就是发出去的那份', () => {
+  const store = useGenerationCanvasStore
+  const card = () => store.getState().nodes.find(node => node.id === 'tgt')!
+  const graph = () => ({ nodes: store.getState().nodes, edges: store.getState().edges })
+  /** 点发送真交给供应商的那一份（到交出去为止，不真发）。 */
+  async function sent(): Promise<TaskRequestDto> {
+    let request: TaskRequestDto | undefined
+    await runCatalogGenerationTask(card(), {
+      projectTarget: { projectId: 'p', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 },
+      referenceContext: graph(),
+      runTask: async (_vendor, input) => { request = input; throw new Error('到这里为止') },
+    }).catch(() => undefined)
+    return request!
+  }
+  const pictures = (request: TaskRequestDto) => ['src', 'rain'].filter(id => JSON.stringify(request.extras).includes(id === 'src' ? URL : `nomi-local://asset/${id}.png`))
+
+  it('没连、连上两张、删掉一张，三步都一样；删掉的那张不再发', async () => {
+    store.getState().restoreSnapshot({ nodes: [source(), named('rain', '雨棚'), target({ prompt: '小张走到雨棚下' })], edges: [], groups: [] })
+    const seen: string[][] = []
+    const compare = async () => {
+      const priced = priceRequest(card(), graph())!.request
+      const real = await sent()
+      expect({ kind: real.kind, extras: real.extras }).toEqual({ kind: priced.kind, extras: priced.extras })
+      seen.push(pictures(real))
+    }
+    await compare()
+    const sheet = canvasCallSheet(store.getState().nodes, store.getState().edges, 'tgt', false)!
+    applyCanvasAutoReference('tgt', sheet.names.map(name => sheet.images(name)[0]!))
+    await compare()
+    disconnectByHand([store.getState().edges.find(edge => edge.source === 'src')!.id])
+    await compare()
+    expect(seen).toEqual([[], ['src', 'rain'], ['rain']])
+  })
+})
+
+describe('反过来：线、格子没了，字里的头像也没', () => {
+  const store = useGenerationCanvasStore
+  const LIN = 'nomi-local://asset/lin.png'
+  const now = () => store.getState().nodes.find(node => node.id === 'tgt')!
+  const reoffered = () => called(store.getState().nodes, store.getState().edges)
+  const open = (prompt: string, over: Partial<GenerationCanvasNode> = {}) => {
+    store.getState().restoreSnapshot({ nodes: [source(), named('lin', '林夏'), target({ prompt, ...over })], edges: [], groups: [] })
+    for (const id of ['src', 'lin']) store.getState().connectNodes(id, 'tgt', 'reference')
+    return store.getState().edges.find(edge => edge.source === 'src')!.id
+  }
+  const written = `小张${encodeMention(URL)}看着林夏${encodeMention(LIN)}`
+
+  it('他删掉一条线：那张的头像没，字还在，别的不动，也不再提；⌘Z 一次全回来', () => {
+    const edge = open(written)
+    const before = { ...now() }
+    disconnectByHand([edge])
+    expect(now().prompt).toBe(`小张看着林夏${encodeMention(LIN)}`)
+    expect(store.getState().edges.map(item => item.source)).toEqual(['lin'])
+    expect(reoffered()).toEqual([])
+    store.getState().undo()
+    expect(now()).toMatchObject({ prompt: before.prompt, meta: before.meta })
+    expect(store.getState().edges.map(item => item.source)).toEqual(['src', 'lin'])
+  })
+  it('一次框选删两条线，也是一步', () => {
+    open(written)
+    disconnectByHand(store.getState().edges.map(edge => edge.id))
+    expect(now().prompt).toBe('小张看着林夏')
+    store.getState().undo()
+    expect(now().prompt).toBe(written)
+    expect(store.getState().edges).toHaveLength(2)
+  })
+  it('叉掉参考那一排的格子：和删线一样', () => {
+    open(written)
+    removeFromArray({
+      node: now(), archMode: null, latestNode: () => now(), updateNode: store.getState().updateNode,
+      getLatestMeta: () => now().meta ?? {}, storeDisconnectEdge: store.getState().disconnectEdge,
+    }, 'referenceImageUrls', 0)
+    expect(now().prompt).toBe(`小张看着林夏${encodeMention(LIN)}`)
+    expect(reoffered()).toEqual([])
+  })
+  it('字里没写它的名字：删了线不记账，以后写到照样提', () => {
+    disconnectByHand([open('在雨里奔跑')])
+    expect(now().meta?.[CANVAS_AUTO_REFERENCED_META_KEY]).toBeUndefined()
+    store.getState().updateNode('tgt', promptPatch(now(), store.getState().nodes, '小张在雨里奔跑'))
+    expect(reoffered()).toEqual(['src'])
+  })
+  it('没有头像的线（拖线、老项目）：删它，字一个不动', () => {
+    disconnectByHand([open('小张  在雨里 ，奔跑')])
+    expect(now().prompt).toBe('小张  在雨里 ，奔跑')
+  })
+  it('助手把整段换掉：线一条不断；他以前删过的，写到名字又会提', async () => {
+    disconnectByHand([open(written)])
+    expect(reoffered()).toEqual([])
+    await applyCanvasToolCall('set_node_prompt', { nodeId: 'tgt', prompt: '小张在桥上' })
+    expect(now().prompt).toBe('小张在桥上')
+    expect(store.getState().edges.map(item => item.source)).toEqual(['lin'])
+    expect(reoffered()).toEqual(['src'])
   })
 })
 

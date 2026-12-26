@@ -1,5 +1,6 @@
 import { insertAssetMentionWhenReady, type ReadyMention } from './insertAssetMentionWhenReady'
 import { commitWithReferences } from './promptReferenceHistory'
+import { takeTrigger } from './promptSuggestionMenu'
 import type { Editor, Range } from '@tiptap/core'
 import type { MentionSuggestionItem } from './AssetMentionSuggestionList'
 
@@ -11,8 +12,9 @@ export type MentionSelection = number | null | Promise<ReadyMention | null>
 
 /** `select` 先把参考真的建立好，头像再进字里：有宿主管参考的框里两样算一步，⌘Z 一次全退。 */
 export function selectAssetMention(editor: Editor, range: Range, item: MentionSuggestionItem, select: () => MentionSelection): void {
+  const at = takeTrigger(editor, range)
   commitWithReferences(editor, select, (selection) => {
-    const chain = editor.chain().deleteRange(range)
+    const chain = editor.chain().deleteRange(at)
     if (typeof selection === 'number') {
       chain.insertAssetMention(item.url, selection, item.kind).run()
       return

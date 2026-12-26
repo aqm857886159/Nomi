@@ -1,9 +1,8 @@
 import type { PromptReferenceHost } from '../../assets/promptReferenceHistory'
-import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { MENTION_SLOT_BY_MEDIA } from '../model/canvasReferenceConnection'
 import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { applyCanvasAutoReference, canvasCallSheet, isReferenceTargetBusy, withDismissedReferences } from '../store/canvasAutoReference'
+import { applyCanvasAutoReference, asOneCanvasStep, canvasCallSheet, isReferenceTargetBusy, withDismissedReferences } from '../store/canvasAutoReference'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { recordReferenceChange } from '../store/referenceChange'
 import { effectiveArchetypeMode, referenceSlotStorage } from './controls/archetypeMeta'
@@ -42,10 +41,7 @@ export function nodePromptReferences(nodeId: string, access: NodeWriteAccess, ca
       return sheet && { ...sheet, references: sheet.references.map((image) => ({ ...image, name: called[image.url] ?? image.name })) }
     },
     connect,
-    gesture(run) {
-      read().captureHistory()
-      withCanvasGestureContext({ source: 'user', txnId: crypto.randomUUID(), suppressUndoBarriers: true }, run)
-    },
+    gesture: asOneCanvasStep,
     record(run) {
       const change = recordReferenceChange(read, nodeId, run)
       return change && { replay: (direction) => read().replayReferenceChange(change, direction === 'undo' ? 'inverse' : 'forward') }
