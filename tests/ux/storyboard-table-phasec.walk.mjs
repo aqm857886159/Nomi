@@ -190,16 +190,21 @@ try {
   await clickOrFail(uploadItem, '插入上传胶囊')
   await snap('03-upload-capsule.png')
 
-  // 5) 当前模式不吃参考（t2i）时：不暴露 mention 入口，且 @ 选择拒绝插入胶囊（避免假装能用）。
+  // 5) 文生图的镜头里 @ 选一张图：和点「+」一样换成改图，图进参考；撤回一次，字、图、方式一起回去。
   const noRefRow = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="2"]').first()
   await expectVisible(noRefRow, '纯文字镜头未渲染')
   await expectCount(noRefRow.locator('[data-storyboard-ref-add="mention"]'), 0, '纯文字模式不应暴露 @ 入口')
   await expectVisible(noRefRow.locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile="true"]'), '有改图档的 t2i 行应只留切模式「+」')
-  await openAtMenu(noRefRow, '验证 t2i 模式 @ 拒绝插入')
+  await openAtMenu(noRefRow, '在文生图的镜头里打 @')
   await expectVisible(list.locator('[data-mention-item^="shot-result:"]').first(), 't2i @ 候选列表未弹出')
   await clickOrFail(list.locator('[data-mention-item^="shot-result:"]').first(), '点击 t2i 下的 @ 候选')
-  await expectCount(noRefRow.locator('[data-storyboard-mention-chip="true"]'), 0, '不吃参考的 t2i 模式不应该插入 @ 胶囊')
-  await snap('04-no-reference-model.png')
+  const textThumbs = noRefRow.locator('[data-storyboard-ref-thumb]')
+  const switchedThumb = await proveProbe(textThumbs, '文生图的镜头里 @ 的图进了参考栏')
+  await expect.poll(() => readSavedPlan().shots[1].modeId, { timeout: stationTimeout(), message: '放进图以后没有换成改图' }).toBe('edit')
+  await snap('04-text-shot-takes-picture.png')
+  await win.keyboard.press('ControlOrMeta+z')
+  await expectAbsent(textThumbs, { provenBy: switchedThumb, message: '撤回以后参考栏里那张还在' })
+  await expect.poll(() => readSavedPlan().shots[1].modeId, { timeout: stationTimeout(), message: '撤回以后没有换回文生图' }).toBe('t2i')
 
   // 6) 解绑：09-30 出站合同起 @ 绑定落在 shot.referenceBindings；删掉提示词里的 @ 胶囊，
   //    dropBindingsForUrls 同步从 referenceBindings 与参考缩略条撤掉它，而磁盘上的 assets/upload.png 仍在。
@@ -248,6 +253,8 @@ try {
   const oldChips = oldRow.locator('[data-storyboard-mention-chip="true"]')
   const oldThumbs = oldRow.locator('[data-storyboard-ref-thumb]')
   await expect(oldChips, '老镜头字里原来那枚图还在').toHaveCount(1)
+  console.log('老镜头存盘：', JSON.stringify(readSavedPlan().shots[2]))
+  console.log('老镜头原样：', JSON.stringify(plan.shots[2]))
   expect(readSavedPlan().shots[2], '只是打开项目，不该改老镜头').toEqual(plan.shots[2])
   await clickOrFail(oldRow.locator('.ProseMirror'), '光标放进第 3 镜')
   await win.keyboard.press('ControlOrMeta+End')
@@ -278,6 +285,16 @@ try {
   if (JSON.stringify(sent) !== JSON.stringify([['hero.png', 'result.png', 'library.png', 'upload.png']])) failures.push(`供应商该收到一次、四张图，实收 ${JSON.stringify(sent)}`)
   await snap('10-generated.png')
 
+  // 出过图的文生图镜头：不换方式，图不留在字里，参考那一行说一句为什么。
+  await clickOrFail(noRefRow.getByRole('button', { name: '生成镜 2' }), '生成第 2 镜')
+  await expect(noRefRow.locator('[data-storyboard-frame]').first(), '第 2 镜没有出图').toHaveAttribute('data-storyboard-frame', 'done', { timeout: stationTimeout({ operations: 2 }) })
+  await openAtMenu(noRefRow, '在出过图的文生图镜头里打 @')
+  await clickOrFail(list.locator('[data-mention-item^="shot-result:"]').first(), '选一张图')
+  await expectText(noRefRow.locator('[role="alert"]'), new RegExp(nodes[1].title), '图没留下，也没说为什么')
+  await expectCount(noRefRow.locator('[data-storyboard-mention-chip="true"]'), 0, '放不下的图还留在字里')
+  expect(readSavedPlan().shots[1].modeId, '出过图的镜头不该换方式').toBe('t2i')
+  await snap('11-refused-picture-says-why.png')
+
   // 9) 把顺序证据留给纯转换器测试/回执：当前文本包含按出现顺序的内部 marker。
   const promptText = await row.locator('.ProseMirror').textContent()
   if (!promptText?.includes('特写')) failures.push(`prompt 顺序走查末态未保留文本：${promptText}`)
@@ -295,7 +312,7 @@ const report = [
   '',
   `result: ${failures.length ? 'failed' : 'passed'}`,
   `screenshots: ${screenshots.join(', ')}`,
-  'covers: @ picker/current/shot-result/library/upload, insert capsule, no-reference disabled, skeleton preset, unbind by deleting the @ chip, references survive reopen and reach the provider, a picture pasted into the words (or brought back by undo) becomes a reference, old shots open untouched.',
+  'covers: @ picker/current/shot-result/library/upload, insert capsule, a text-to-image shot switches to edit mode when a picture is @-ed and back on undo (a finished one refuses it and says why), skeleton preset, unbind by deleting the @ chip, references survive reopen and reach the provider, a picture pasted into the words (or brought back by undo) becomes a reference, old shots open untouched.',
   'order evidence: promptMentions + storyboardPlan conversion tests assert first @ occurrence -> anchorIds -> edge.order.',
   `skeleton DOM: segment is ${segmentInsidePromptBox ? '' : 'not '}a descendant of [data-prompt-box="true"] (decoration is rendered inside .ProseMirror).`,
   failures.length ? `failures: ${failures.join(' | ')}` : 'failures: none',
