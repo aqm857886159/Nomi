@@ -1,0 +1,196 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-mode-matrix-coverage",
+  "problem_type": "Repeated test-host setup and single-file provider matrix",
+  "symptom": "A parameter matrix case took 314.6 seconds on a busy worker. All assertions passed but the 50% headroom check failed unrelated changes.",
+  "direct_cause": "One file serialised all providers. The simulated Run host rebuilt its registry and candidates on each request and equal target parameters were probed repeatedly.",
+  "class_root": "The fixture reconstructed catalog-derived objects without the version boundary used by the live host. The test runner entry named one file although work is independent across vendors.",
+  "affected_population": [
+    "Every full matrix run, especially busy workers and additions of modes or vendors."
+  ],
+  "scope_paths": [
+    "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+    "electron/parity/generationParityTestUtils.ts",
+    "electron/parity/paramsKeysByMode.matrix.test.ts",
+    "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
+    "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
+    "scripts/pre-push-structure.node-test.mjs",
+    "scripts/pre-push-related-tests.mjs",
+    "package.json"
+  ],
+  "entry_points": [
+    "pnpm run test:parity-matrix",
+    "Vitest file sharding",
+    "Pre-push related selection"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The duplicate catalog and fixture setup are internal. Vitest sharding and the timeout policy remain unchanged.",
+  "invariants": [
+    "Each direction keeps both actual senders, all accepted and rejected observations, and both legacy relay samples.",
+    "Only identical probes in a stable fixture may share results. The next call after a catalog edit observes the new version."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+    "tests": [
+      "electron/parity/paramsKeysByMode.matrix.test.ts",
+      "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
+      "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
+      "scripts/pre-push-structure.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The failure is test workload and repeated fixture setup. No model inputs, conversation state, or user catalog behavior change."
+  },
+  "recurrence_check_on": "2026-12-25",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.modeInputRoutes.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/apimartDocsAlignRunPath.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/apimartDocsBatch1Wire.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/combineRolesParity.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/engineDifferences.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/modeInputCheck.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/officialWire.matrix.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/parityDrive.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/referenceChannelByMode.test.ts",
+      "symbol": "driveEngineB"
+    },
+    {
+      "kind": "read",
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "openCall"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "Ten existing parity callers drive different real inputs. Their shared host still reads the catalog at each request boundary through openCall."
+  },
+  "generality_proof": "The driver obtains a call catalog from the existing runtime for every request. A disjoint vendor partition selects all present and future pairs. Related selection checks the shared measurement file against the entire matrix command.",
+  "shared_boundaries": [
+    {
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "driveEngineB",
+      "responsibility": "Use host catalog revisions before compiling and submitting the real request."
+    },
+    {
+      "path": "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+      "symbol": "testParamsKeysByMode",
+      "responsibility": "Own sample enumeration, exact input reuse, group selection, legacy requests and snapshot assertions."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/parity/paramsKeysByMode.matrix.test.ts",
+      "entry_point": "testParamsKeysByMode",
+      "disposition": "enforced",
+      "evidence": "All remaining vendors and legacy image/video nodes are measured by the common implementation."
+    },
+    {
+      "path": "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
+      "entry_point": "testParamsKeysByMode",
+      "disposition": "enforced",
+      "evidence": "APIMart uses the same pair enumeration and two senders."
+    },
+    {
+      "path": "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
+      "entry_point": "testParamsKeysByMode",
+      "disposition": "enforced",
+      "evidence": "Runway and KIE use the same pair enumeration and two senders."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new model can add transitions and increase setup work for unrelated changes on any worker.",
+    "same_class_scan": [
+      "git grep -l -F driveEngineB covered 10 callers including parityDrive and taskParams.modeInputRoutes.",
+      "Searched paramsKeysByMode in scripts, package commands and test-world exceptions. Checked Vitest file sharding and current host invalidation."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/parity/generationParityTestUtils.ts",
+    "invariant": "The Run harness reuses the live runtime and opens a fresh call for each send.",
+    "failure_mode": "A changed catalog invalidates the version at the common read boundary. Distinct target parameters still drive the original senders.",
+    "exception_policy": "none",
+    "strategy": "Reuse the host registry and candidates by catalog revision. Keep per-submission authorization identities isolated. Select all matrix files through one path prefix.",
+    "artifacts": [
+      "electron/parity/__tests__/paramsKeysByMode.testkit.ts",
+      "electron/parity/generationParityTestUtils.ts",
+      "scripts/pre-push-structure.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/parity/paramsKeysByMode.matrix.test.ts",
+    "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
+    "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/parity/paramsKeysByMode.matrix.test.ts",
+    "electron/parity/paramsKeysByMode.apimart.matrix.test.ts",
+    "electron/parity/paramsKeysByMode.runway-kie.matrix.test.ts",
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/parity/paramsKeysByMode.matrix.test.ts",
+      "electron/parity/generationParityTestUtils.ts",
+      "scripts/pre-push-related-tests.mjs"
+    ],
+    "rationale": "The monolithic matrix, independent registry construction, and retired slow-file entry are replaced in place."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No dependency version or external API change drives the failure. The existing Vitest runner already shards by file.",
+    "exit_criteria": []
+  },
+  "migration": "The existing parity command collects each new file. Original sample IDs, path observations and legacy records are regrouped and the aggregate can be reconstructed byte for byte. User data does not change.",
+  "residual_risks": [
+    "File sharding may move as the test population changes. Only three actual CI runs can establish the 60-second target."
+  ]
+}
