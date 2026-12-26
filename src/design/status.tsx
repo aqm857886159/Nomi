@@ -21,7 +21,7 @@ export type StatusBadgeProps = Omit<BadgeProps, 'color'> & {
  * 采纳边界（2026-11-29 核实）：
  *   · `StatusBadge`：带字距（`tracking-[0.03em]`、`radius="md"`、`size="sm"`）的状态胶囊，现由凭据状态
  *     （`ModelSettingsHome`）使用；画布侧仍有手写状态徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` /
- *     `TechnicalReviewBadge` / `ShotMountBadges`）。
+ *     `TechnicalReviewBadge`）。
  *   · `DesignBadge`：紧凑标签（`radius="sm"`），现由生成列表状态标签（`GenerationListParts.tsx` 的 `ListStatusTag`）
  *     使用——并非「0 调用点」，二者共用封闭 5 色 `tone` 词表。新增徽章/标签二选一，不再手写裸色胶囊。
  */

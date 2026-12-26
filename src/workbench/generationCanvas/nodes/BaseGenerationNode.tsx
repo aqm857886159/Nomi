@@ -3,11 +3,9 @@ import { notify } from '../../../ui/notificationPolicy'
 import React, { type JSX } from 'react'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { resolveNodeRenderKind, isCardRenderKind } from './resolveRenderKind'
-import ShotMountBadges from './render/ShotMountBadges'
 import { useLabelCoveredByVersionGrid } from './versionCards/versionGridCoverage'
 import { NodeHoverTimelineHandle } from './NodeFloatingToolbar'
 import { useNodeDragResize } from './useNodeDragResize'
-import { useShotIdentity, useMountedCards } from '../hooks/useNodeRelationships'
 import { NodeResizeHandles } from './render/CardCommon'
 import { cn } from '../../../utils/cn'
 import { NodeVideoSessionProvider } from './NodeVideoSession'
@@ -16,7 +14,7 @@ import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
-import { NodeBelowRowSpace } from './nodeOutsideRows'
+import { NodeBelowRowSpace, useNodeOutsideRowsHidden } from './nodeOutsideRows'
 import { ProductionShotOverlays } from './ProductionShotOverlays'
 import { useClearHiddenNodePromptFocus } from './nodePromptFocus'
 import { useShouldMountGenerationComposer } from './generationComposerVisibility'
@@ -99,8 +97,7 @@ function BaseGenerationNodeImpl({
     commitPersistedChange,
   })
   const { x, y } = preview?.position ?? node.position
-  const shotIdentity = useShotIdentity(node.id)
-  const mountedCards = useMountedCards(node.id)
+  const outsideRowsHidden = useNodeOutsideRowsHidden()
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
   const composerWanted = useShouldMountGenerationComposer(selected && !isMultiSelectActive && !readOnly ? node : undefined)
   useClearHiddenNodePromptFocus(node.id, composerWanted, readOnly)
@@ -152,18 +149,19 @@ function BaseGenerationNodeImpl({
     >
       {feedback ? <p role="status" className="absolute inset-x-0 bottom-0 z-[15] m-0 bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
       <NodeLabelRow reserveTimelineHandle={showHoverTimelineHandle && !(selected && !isMultiSelectActive)}>
-        <NodeShotLabel node={node} shotRole={shotIdentity.shotRole}>
+        <NodeShotLabel node={node} canvas>
           {(!isCardKind && !isTextKind) || hasEmptyCardLabel({ isCardKind, isTextKind, hasResult, contentJson: node.contentJson })
             ? <NodeInlineImageTitle nodeId={node.id} value={node.title || ''} readOnly={readOnly} />
             : null}
         </NodeShotLabel>
-        {!isCardKind ? <ShotMountBadges cards={mountedCards} /> : null}
-        <TechnicalReviewBadge meta={node.meta} />
-        <DerivedReadyBadge node={node} />
-        {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
-        {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
       </NodeLabelRow>
-      <div data-node-inline-status className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
+      <div data-node-inline-status className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center gap-2 [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
+        <div className={cn('contents pointer-events-auto', (outsideRowsHidden || labelCovered) && 'invisible')}>
+          <TechnicalReviewBadge meta={node.meta} />
+          <DerivedReadyBadge node={node} />
+          {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
+          {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
+        </div>
         {sampleRowOwnsProgress(node) ? null : <NodeGenerationStatus node={node} summaryInCard />}
       </div>
 
