@@ -199,8 +199,10 @@ async function expectSelectionBarState(page, state, record) {
   // board:SelectionStoryboard/bar.storyboard-icon
   expect(record, layout.storyboardIcon.includes('tabler-icon-layout-rows'), `${state.id} 「拆成镜头」图标不是分镜 IconLayoutRows：${layout.storyboardIcon}`)
   // board:SelectionStoryboard/bar.storyboard-name
-  const name = uiText(state.id.includes('-en-') ? 'en' : 'zh-CN', 'creationAi.selection.storyboard')
-  expect(record, layout.storyboardText === name && layout.storyboardName === name && layout.storyboardTitle === name, `${state.id} 「拆成镜头」悬停名字不对：${layout.storyboardName} / ${layout.storyboardTitle}`)
+  const english = state.id.includes('-en-')
+  const name = english ? 'Split selection into shots' : '拆选段'
+  const title = english ? name : '拆选段为镜头'
+  expect(record, layout.storyboardText === name && layout.storyboardName === name && layout.storyboardTitle === title, `${state.id} 「拆成镜头」悬停名字不对：${layout.storyboardName} / ${layout.storyboardTitle}`)
   // board:SelectionStoryboard/bar.storyboard-unavailable
   expect(record, layout.storyboardDisabled === (scene === 'unavailable'), `${state.id} 「拆成镜头」置灰状态不对：disabled=${layout.storyboardDisabled}`)
   // board:SelectionStoryboard/bar.no-ai-edit
@@ -223,7 +225,11 @@ async function expectRewriteState(page, state, record) {
     const status = state.id.split('-')[1]
     const present = (selector) => page.locator(selector).first().waitFor({ state: 'visible' }).then(() => true, () => false)
     const hasCount = (selector, n) => pwExpect(page.locator(selector)).toHaveCount(n).then(() => true, () => false)
-    if (status === 'empty') expect(record, await present('[data-board="u3.creation.empty-starter"]'), `${state.id} 空文稿上没有起始引导卡`)
+    if (status === 'empty') {
+      const cue = page.locator('[data-board="u3.creation.empty-starter"]')
+      const text = state.id.includes('-en-') ? 'Write or paste your story…' : '写下或粘贴你的故事…'
+      expect(record, await cue.isVisible() && await cue.textContent() === text, `${state.id} 空稿首行应显示「${text}」`)
+    }
     if (status === 'selected') expect(record, await hasCount('.workbench-selection-popover__tool--ai', 1), `${state.id} 浮条上没有 AI 编辑`)
     if (status === 'menu') {
       expect(record, await hasCount('.workbench-ai-rewrite-bar input', 1), `${state.id} 没有输入框`)

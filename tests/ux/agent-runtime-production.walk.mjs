@@ -74,7 +74,7 @@ try {
   const document = win.locator(DOCUMENT)
   await document.click()
   await document.selectText()
-  const selectionStoryboardButton = win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true })
+  const selectionStoryboardButton = win.locator('.workbench-selection-popover').getByRole('button', { name: '拆选段', exact: true })
   await expect(selectionStoryboardButton).toBeEnabled()
   await clickOrFail(selectionStoryboardButton, '在创作区就地拆镜头')
   const plannerWire = await recorded(planner.received, 'inline planner request')

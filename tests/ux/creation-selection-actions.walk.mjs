@@ -76,12 +76,30 @@ try {
   const popover = win.locator(POPOVER)
   const workspace = win.locator(WORKSPACE)
   const generateButton = (key) => popover.getByRole('button', { name: uiText(locale, key), exact: true })
-  await clickOrFail(doc, '创作正文')
+  const cue = win.locator('[data-board="u3.creation.empty-starter"]')
+  const draft = win.locator('[data-document-storyboard]')
+  await expect(draft).toBeDisabled()
+  await expect(cue).toHaveText(locale === 'en' ? 'Write or paste your story…' : '写下或粘贴你的故事…')
+  await expect(cue).toBeVisible()
+  const hint = await cue.boundingBox()
+  await win.mouse.click(hint.x + 8, hint.y + hint.height / 2)
+  await expect(doc).toBeFocused()
+  await expect(cue).toBeHidden()
+  await win.keyboard.type('A')
+  const first = await doc.locator('p').first().boundingBox()
+  expect(Math.abs(hint.x - first.x)).toBeLessThanOrEqual(2)
+  expect(Math.abs(hint.y - first.y)).toBeLessThanOrEqual(1)
+  expect(Math.abs(hint.height - first.height)).toBeLessThanOrEqual(1)
+  await win.keyboard.press('Enter')
   await win.keyboard.type(SENTENCE)
+  await win.keyboard.press('Enter')
+  await win.keyboard.type('C')
+  await expect(draft).toHaveText(locale === 'en' ? 'Split draft into shots' : '拆整篇')
+  await expect(draft).toBeEnabled()
 
   /** 用户那一下：先在正文里点一下，再从句首拖到句尾。返回浏览器里真选中的字。 */
   const dragSelect = async () => {
-    const paragraph = doc.locator('p').first()
+    const paragraph = doc.locator('p').nth(1)
     const box = await paragraph.boundingBox()
     await win.mouse.click(box.x + box.width - 4, box.y + box.height / 2)
     const range = await paragraph.evaluate((element) => {
@@ -106,6 +124,12 @@ try {
 
   // ① 浮条这个探针是活的（刚拖选出来过），「没选中 → 不出」才是测得到的断言。
   await dragSelect()
+  await expect(popover.locator('[data-selection-action="storyboard"]')).toHaveText(locale === 'en' ? 'Split selection into shots' : '拆选段')
+  const tools = await popover.boundingBox()
+  for (const p of await doc.locator('p').all()) {
+    const line = await p.boundingBox()
+    expect(tools.y >= line.y + line.height || tools.y + tools.height <= line.y, '选区工具压住了正文').toBe(true)
+  }
   const popoverProof = await proveProbe(popover, '拖选一句后的选区浮条')
   await walk.snap(`selected-${locale}`)
   const box = await doc.locator('p').first().boundingBox()

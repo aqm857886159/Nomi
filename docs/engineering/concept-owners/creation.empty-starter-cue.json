@@ -23,5 +23,5 @@
     "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx"
   ],
   "since": "2026-12-05",
-  "notes": "合同 docs/fixes/2026-12-05-creation-empty-starter-pointer-pass-through.root-cause.json 与板 docs/design/boards/2026-12-02-ux-u3-cross-page/UxU3CrossPage.board.json：WorkbenchEditor 唯一承载空白创作文稿的居中轻量引导卡 [data-board=\"u3.creation.empty-starter\"]，整棵子树严格 pointer-events-none、不含交互按钮且移除 Tiptap 顶左重复 ::before 占位，点击任意空白区域直达底层 .tiptap[contenteditable=\"true\"] 聚焦输入，拆成镜头动作唯一归属顶栏 [data-document-storyboard]。"
+  "notes": "合同 docs/fixes/2026-12-05-creation-empty-starter-pointer-pass-through.root-cause.json 与板 docs/design/boards/2026-12-02-ux-u3-cross-page/UxU3CrossPage.board.json：WorkbenchEditor 唯一承载空白创作文稿的首行提示（锚定实际首段，聚焦隐藏） [data-board=\"u3.creation.empty-starter\"]，整棵子树严格 pointer-events-none、不含交互按钮且移除 Tiptap 顶左重复 ::before 占位，点击任意空白区域直达底层 .tiptap[contenteditable=\"true\"] 聚焦输入，顶栏 [data-document-storyboard] 仅拆整篇，选区工具条仅拆选段。"
 }

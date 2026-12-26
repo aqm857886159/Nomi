@@ -82,7 +82,7 @@
     },
     {
       "id": "format.selection-popover.placement",
-      "label": "创作区选区浮条：以正文区为界，选中第一行时落在选区下方、不盖顶部工具栏；选区整段滚出视野时隐藏",
+      "label": "选区工具条先试正文空白的上方、再试下方。上下都压住相邻正文时占编辑器独立底行，不盖选区或顶栏。选区整段滚出视野时隐藏",
       "change": "layout",
       "states": ["selected", "long-text", "narrow", "dark"],
       "anchor": "未定",

@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { workspacePanelFrame, workspacePanelHeader } from '../WorkspacePanelFrame'
 import { CreationDocumentSwitcher } from './CreationDocumentSwitcher'
+import { IconLayoutRows } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, type Editor, type JSONContent } from '@tiptap/react'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
@@ -101,9 +102,11 @@ function WorkbenchEditorToolbar({ editor, storyboardPlannerLauncher }: {
           variant="accent"
           className="shrink-0"
           data-document-storyboard
+          title={t('creationAi.editor.splitDocumentTitle')}
           disabled={!storyboardPlannerLauncher || !hasText}
           onClick={() => { if (editor) storyboardPlannerLauncher?.(editor.getText().trim()) }}
         >
+          <IconLayoutRows aria-hidden="true" />
           {t('creationAi.editor.splitDocument')}
         </WorkbenchButton>
       </TooltipProvider>
@@ -359,6 +362,7 @@ export default function WorkbenchEditor(): JSX.Element {
         ref={scrollRef}
         className={cn(
           'workbench-editor__scroll',
+          'group/writing [&_.tiptap>p:only-child]:[anchor-name:--writing-line]',
           'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
         onMouseDownCapture={handleScrollAreaMouseDownCapture}
@@ -374,14 +378,16 @@ export default function WorkbenchEditor(): JSX.Element {
           </div>
         )}
         {isDocumentEmpty ? (
-          <div
+          <span
             data-board="u3.creation.empty-starter"
-            className="pointer-events-none select-none absolute inset-x-0 top-1/3 !min-h-0 flex items-start justify-center px-6"
+            className={cn(
+              'pointer-events-none select-none absolute group-focus-within/writing:invisible',
+              '[position-anchor:--writing-line] [top:anchor(top)] [left:anchor(left)]',
+              'flex h-[anchor-size(height)] w-[anchor-size(width)] items-center text-title text-workbench-muted',
+            )}
           >
-            <div className="pointer-events-none flex max-w-[360px] flex-col items-center rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/90 px-5 py-4 text-center shadow-nomi-sm">
-              <p className="pointer-events-none m-0 text-body-sm font-medium text-nomi-ink">{t('creationAi.editor.placeholder')}</p>
-            </div>
-          </div>
+            {t('creationAi.editor.placeholder')}
+          </span>
         ) : null}
       </div>
     </section>

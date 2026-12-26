@@ -397,7 +397,7 @@
   {
    "id": "creation.toolbar-overflow",
    "artboard": "N4-creation",
-   "label": "编辑工具条放不下的按钮从右往左逐个进「⋯」；撤销 / 重做钉右端",
+   "label": "格式按钮从右往左逐个进「⋯」。撤销、重做和带分镜图标的「拆整篇 / Split draft into shots」固定右端",
    "change": "added",
    "states": [
     "narrow",

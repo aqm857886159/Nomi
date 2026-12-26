@@ -170,7 +170,7 @@ try {
     scheduler.preparePlan()
     await win.locator(DOCUMENT).click()
     await win.locator(DOCUMENT).selectText()
-    await clickOrFail(win.locator('.workbench-selection-popover').getByRole('button', { name: '拆成镜头', exact: true }), '从原文拆镜头')
+    await clickOrFail(win.locator('.workbench-selection-popover').getByRole('button', { name: '拆选段', exact: true }), '从原文拆镜头')
     await scheduler.planRequested()
     report.r30[values.real ? 'real' : 'simulated'].firstTool = '0/1 (0%; result not yet verified)'
     const approval = win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)

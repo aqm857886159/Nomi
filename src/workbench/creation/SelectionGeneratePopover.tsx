@@ -25,10 +25,19 @@ type SelectionGeneratePopoverProps = {
 type SelectionPopoverPosition = {
   left: number
   top: number
-  placement: 'top' | 'bottom'
+  placement: 'top' | 'bottom' | 'dock'
 }
 
 const POPOVER_OFFSET = 10
+
+// 只走到选区两端所属的顶层正文块。长稿不扫描整篇，表格、列表和换行段落当作完整块避开。
+function contentBlock(editor: Editor, pos: number): Element | null {
+  const view = editor.view
+  let node: Node | null = view.domAtPos(pos).node
+  while (node && node.parentNode !== view.dom) node = node.parentNode
+  return node instanceof Element ? node : null
+}
+
 function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popover: HTMLElement | null): SelectionPopoverPosition | null {
   const width = popover?.offsetWidth || 320
   const height = popover?.offsetHeight || 40
@@ -44,20 +53,26 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   const selectionBottom = Math.max(start.bottom, end.bottom)
   const preferredLeft = selectionLeft + (selectionRight - selectionLeft) / 2 - rootRect.left - width / 2
   const left = Math.max(12, Math.min(preferredLeft, Math.max(12, rootRect.width - width - 12)))
-  // 上方放得下的判据是「正文区」的上沿，不是整个编辑器：编辑器顶上还有一排格式工具栏，
-  // 以整个编辑器为界时，选中第一行的浮条会盖在工具栏上，工具栏那几颗钮就点不到了（2026-10-23 用户实测「代码钮没反应」）。
-  const contentTop = (root.querySelector('.workbench-editor__scroll')?.getBoundingClientRect().top ?? rootRect.top) - rootRect.top
-  // 选区整段滚出正文可视区：浮条不跟着钉在边上（看不见选区还留着一条浮条），等滚回来再出。
-  if (selectionBottom - rootRect.top <= contentTop || selectionTop >= rootRect.bottom) return null
-  const topPlacementTop = selectionTop - rootRect.top - height - POPOVER_OFFSET
-  if (topPlacementTop >= contentTop + 8) {
-    return { left, top: topPlacementTop, placement: 'top' }
+  const scroll = root.querySelector('.workbench-editor__scroll')
+  if (!scroll) return null
+  const viewport = scroll.getBoundingClientRect()
+  if (selectionBottom <= viewport.top || selectionTop >= viewport.bottom) return null
+  const first = contentBlock(editor, from)
+  const last = contentBlock(editor, to)
+  const above = selectionTop - POPOVER_OFFSET - height
+  const below = selectionBottom + POPOVER_OFFSET
+  if (first && above >= viewport.top + 8 &&
+      above + height <= first.getBoundingClientRect().top &&
+      above >= (first.previousElementSibling?.getBoundingClientRect().bottom ?? viewport.top)) {
+    return { left, top: above - rootRect.top, placement: 'top' }
   }
-  return {
-    left,
-    top: Math.max(contentTop + 8, Math.min(selectionBottom - rootRect.top + POPOVER_OFFSET, Math.max(8, rootRect.height - height - 8))),
-    placement: 'bottom',
+  // 判断是否可以离开底行时，使用释放该行后的可用高度。
+  if (last && below + height <= rootRect.bottom - 8 &&
+      below >= last.getBoundingClientRect().bottom &&
+      below + height <= (last.nextElementSibling?.getBoundingClientRect().top ?? rootRect.bottom)) {
+    return { left, top: below - rootRect.top, placement: 'bottom' }
   }
+  return { left: 0, top: 0, placement: 'dock' }
 }
 
 export default function SelectionGeneratePopover({
@@ -76,19 +91,55 @@ export default function SelectionGeneratePopover({
   const addGenerationNode = useGenerationCanvasStore((state) => state.addNode)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
 
+  const dragging = React.useRef(false)
+  const dockHeight = React.useRef(0)
   const updatePosition = React.useCallback(() => {
-    if (!editor || !normalizedText) {
+    if (!editor || editor.isDestroyed || !normalizedText || dragging.current || hidden) {
       setPosition(null)
       return
     }
     const root = (rootRef.current?.closest('.workbench-editor') ??
       editor.view.dom.closest('.workbench-editor')) as HTMLElement | null
     setPosition(resolveSelectionPosition(editor, root, rootRef.current))
-  }, [editor, normalizedText])
+  }, [editor, normalizedText, hidden])
+
+  React.useEffect(() => {
+    if (!editor) return
+    const dom = editor.view.dom
+    const start = () => { dragging.current = true }
+    const finish = () => {
+      if (!dragging.current) return
+      dragging.current = false
+      updatePosition()
+    }
+    dom.addEventListener('pointerdown', start)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+    return () => {
+      dom.removeEventListener('pointerdown', start)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+    }
+  }, [editor, updatePosition])
 
   React.useLayoutEffect(() => {
     updatePosition()
   }, [selectionVersion, updatePosition])
+
+  // 只在新增或增高底行时补偿被挤掉的可见选区。手动滚动时不把人拉回来。
+  React.useLayoutEffect(() => {
+    const bar = rootRef.current
+    const scroll = bar?.parentElement?.querySelector('.workbench-editor__scroll')
+    const previous = dockHeight.current
+    dockHeight.current = position?.placement === 'dock' && bar ? bar.offsetHeight : 0
+    if (!scroll || !editor || dockHeight.current <= previous) return
+    const { from, to } = editor.state.selection
+    const start = editor.view.coordsAtPos(from)
+    const end = editor.view.coordsAtPos(to)
+    const viewport = scroll.getBoundingClientRect()
+    const overflow = Math.min(end.bottom - viewport.bottom, start.top - viewport.top)
+    if (overflow > 0) scroll.scrollTop += Math.ceil(overflow)
+  }, [editor, position])
 
   const visible = Boolean(position) && !hidden && Boolean(normalizedText)
   React.useLayoutEffect(() => {
@@ -106,18 +157,17 @@ export default function SelectionGeneratePopover({
     const root = (rootRef.current?.closest('.workbench-editor') ??
       editor.view.dom.closest('.workbench-editor')) as HTMLElement | null
     const scrollRoot = root?.querySelector('.workbench-editor__scroll')
-    const frame = () => window.requestAnimationFrame(updatePosition)
-    const onScroll = () => {
-      frame()
+    let frame = 0
+    const schedule = () => {
+      window.cancelAnimationFrame(frame)
+      frame = window.requestAnimationFrame(updatePosition)
     }
-    const onResize = () => {
-      frame()
-    }
-    scrollRoot?.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onResize)
+    scrollRoot?.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
     return () => {
-      scrollRoot?.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onResize)
+      window.cancelAnimationFrame(frame)
+      scrollRoot?.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
     }
   }, [editor, normalizedText, updatePosition])
 
@@ -131,7 +181,7 @@ export default function SelectionGeneratePopover({
       className="workbench-selection-popover__tool h-[30px] gap-1 px-1.5"
       data-selection-action={action.id}
       aria-label={t(action.labelKey)}
-      title={t(action.labelKey)}
+      title={action.target.kind === 'agent-storyboard' ? t('creationAi.selection.storyboardTitle') : t(action.labelKey)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
         if (runSelectionAction(action.target, normalizedText, ports)) onCreated?.()
@@ -148,7 +198,8 @@ export default function SelectionGeneratePopover({
       ref={rootRef}
       className={cn(
         'workbench-selection-popover',
-        'absolute z-20 inline-flex items-center',
+        position.placement === 'dock' ? 'order-last justify-self-center my-1' : 'absolute',
+        'z-20 inline-flex items-center',
         'w-max max-w-[calc(100%-24px)] min-h-[40px] flex-wrap gap-1 p-1',
         'border border-workbench-border rounded-nomi-lg',
         'bg-workbench-overlay shadow-workbench-pop',
@@ -158,7 +209,7 @@ export default function SelectionGeneratePopover({
       role="toolbar"
       aria-label={t('creationAi.selection.toolbar')}
       data-placement={position.placement}
-      style={{ left: position.left, top: position.top }}
+      style={position.placement === 'dock' ? undefined : { left: position.left, top: position.top }}
     >
       <div
         className={cn('workbench-selection-popover__ai-group', 'inline-flex items-center gap-[3px] shrink-0')}

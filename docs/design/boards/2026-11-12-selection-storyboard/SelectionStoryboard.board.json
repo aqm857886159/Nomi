@@ -41,7 +41,7 @@
     },
     {
       "id": "D3",
-      "text": "悬停样式、尺寸、间距、名字「拆成镜头 / Split into shots」都不变。",
+      "text": "沿用分组和分镜图标。写明范围「拆选段 / Split selection into shots」，与顶栏「拆整篇 / Split draft into shots」区分。",
       "source": "用户 2026-11-12 选 B 的样张：只改图标和位置"
     }
   ],
@@ -61,7 +61,7 @@
     },
     {
       "id": "bar.storyboard-beside-ai-edit",
-      "label": "「拆成镜头」/ \"Split into shots\" 挪到「AI 编辑」右边，和它同一组、中间不加分隔线。理由只有一条：它不是「生成一个节点」，不和图片、视频排在一起。",
+      "label": "「拆选段」/ \"Split selection into shots\" 挪到「AI 编辑」右边，和它同一组、中间不加分隔线。理由只有一条：它不是「生成一个节点」，不和图片、视频排在一起。",
       "change": "restyle",
       "states": [
         "zh-en",
@@ -75,7 +75,7 @@
     },
     {
       "id": "bar.storyboard-icon",
-      "label": "「拆成镜头」的图标换成分镜 IconLayoutRows（设计系统语义图标表「拆解」），不再用胶片 IconMovie。",
+      "label": "「拆选段」的图标换成分镜 IconLayoutRows（设计系统语义图标表「拆解」），不再用胶片 IconMovie。",
       "change": "restyle",
       "states": [
         "zh-en",
@@ -87,7 +87,7 @@
     },
     {
       "id": "bar.storyboard-name",
-      "label": "悬停名字照旧：「拆成镜头」/ \"Split into shots\"，同一个词条，样式不变。",
+      "label": "可见及可访问名称为「拆选段 / Split selection into shots」，悬停提示「拆选段为镜头 / Split selection into shots」。",
       "change": "keep",
       "states": [
         "zh-en",
@@ -112,7 +112,7 @@
     },
     {
       "id": "bar.storyboard-unavailable",
-      "label": "没有分镜启动器（不在创作面）时「拆成镜头」置灰，位置不变，悬停名字照常。",
+      "label": "没有分镜启动器（不在创作面）时「拆选段」置灰，位置不变，悬停名字照常。",
       "change": "keep",
       "states": [
         "disabled",
@@ -124,7 +124,7 @@
     },
     {
       "id": "bar.no-ai-edit",
-      "label": "没有「AI 编辑」时它和它的分隔线不出现，「拆成镜头」单独夹在两条分隔线之间。",
+      "label": "没有「AI 编辑」时它和它的分隔线不出现，「拆选段」单独夹在两条分隔线之间。",
       "change": "new",
       "states": [
         "zh-en"

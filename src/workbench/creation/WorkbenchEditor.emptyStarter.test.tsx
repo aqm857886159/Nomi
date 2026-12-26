@@ -5,12 +5,13 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { MantineProvider } from '@mantine/core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import TimelinePreview from '../preview/TimelinePreview'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import WorkbenchEditor from './WorkbenchEditor'
+import DocumentListSidebar from './DocumentListSidebar'
 
 class ResizeObserverStub {
   observe(): void {}
@@ -102,6 +103,79 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     })
     return container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
   }
+
+  const writingCases = [
+    { locale: 'zh-CN', cue: '写下或粘贴你的故事…', full: '拆整篇', part: '拆选段', plan: '分镜方案', add: '新建方案' },
+    { locale: 'en', cue: 'Write or paste your story…', full: 'Split draft into shots', part: 'Split selection into shots', plan: 'Storyboard plan', add: 'New Storyboard' },
+  ]
+
+  it.each(writingCases)('writing scope: a single first-line cue ($locale)', async ({ locale, cue }) => {
+    await i18n.changeLanguage(locale)
+    const editor = await mountEditor()
+    const prompts = container!.querySelectorAll('[data-board="u3.creation.empty-starter"]')
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0].textContent).toBe(cue)
+    expect(prompts[0].className).toContain('[top:anchor(top)]')
+    expect(prompts[0].className).toContain('group-focus-within/writing:invisible')
+    expect(editor.getText()).toBe('')
+    act(() => { editor.view.dispatch(editor.state.tr.insertText('A')) })
+    expect(container!.querySelector('[data-board="u3.creation.empty-starter"]')).toBeNull()
+    expect(editor.getText()).toBe('A')
+  })
+
+  it.each(writingCases)('writing scope: dense A/B/C keeps both actions usable ($locale)', async ({ locale, full, part }) => {
+    await i18n.changeLanguage(locale)
+    const launch = vi.fn()
+    useWorkbenchStore.setState({ storyboardPlannerLauncher: launch })
+    const editor = await mountEditor()
+    act(() => { editor.commands.setContent('<p>A</p><p>B</p><p>C</p>') })
+    const rect = (y: number, h: number) => new DOMRect(0, y, 700, h)
+    container!.querySelector<HTMLElement>('.workbench-editor')!.getBoundingClientRect = () => rect(0, 720)
+    container!.querySelector<HTMLElement>('.workbench-editor__scroll')!.getBoundingClientRect = () => rect(92, 620)
+    editor.view.dom.querySelectorAll('p').forEach((p, i) => {
+      p.getBoundingClientRect = () => rect(116 + i * 42, 28)
+    })
+    vi.spyOn(editor.view, 'coordsAtPos').mockImplementation(pos => rect(pos <= 2 ? 120 : 162, 20))
+    act(() => { editor.commands.setTextSelection({ from: 4, to: 5 }) })
+    const draft = container!.querySelector<HTMLButtonElement>('[data-document-storyboard]')!
+    const selection = container!.querySelector<HTMLButtonElement>('[data-selection-action="storyboard"]')!
+    expect.soft(draft.textContent).toBe(full)
+    expect.soft(selection.textContent).toBe(part)
+    expect.soft(selection.getAttribute('aria-label')).toBe(part)
+    expect.soft(draft.title).toBe(locale === 'en' ? full : '拆整篇为镜头')
+    expect.soft(selection.title).toBe(locale === 'en' ? part : '拆选段为镜头')
+    expect.soft(draft.querySelector('svg.tabler-icon-layout-rows')).not.toBeNull()
+    expect.soft(selection.closest('[data-placement]')?.getAttribute('data-placement')).toBe('dock')
+    act(() => { draft.click() })
+    expect(launch.mock.calls).toEqual([['A\n\nB\n\nC']])
+    launch.mockClear()
+    act(() => { selection.click() })
+    expect(launch.mock.calls).toEqual([['B']])
+    act(() => {
+      editor.commands.setContent('<p>A</p>')
+      editor.commands.setTextSelection({ from: 1, to: 2 })
+    })
+    expect(container!.querySelector('.workbench-selection-popover')?.getAttribute('data-placement')).toBe('bottom')
+  })
+
+  it.each(writingCases)('writing scope: storyboard drawer uses current UI language ($locale)', async ({ locale, plan, add }) => {
+    await i18n.changeLanguage(locale)
+    const saved = useWorkbenchStore.getState()
+    try {
+      useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: 'doc-empty-starter-test' })
+      await act(async () => { root!.render(<MantineProvider env="test"><DocumentListSidebar /></MantineProvider>) })
+      const row = container!.querySelector<HTMLElement>('[data-storyboard-row]')!
+      expect(row.querySelector('[data-storyboard-title]')?.textContent).toBe(plan)
+      expect(container!.querySelector('[data-add-storyboard]')?.textContent).toBe(add)
+      const names = Array.from(row.querySelectorAll('[title], [aria-label]'), el =>
+        [el.getAttribute('aria-label'), el.getAttribute('title')].join(' '))
+      expect(names.length).toBeGreaterThan(2)
+      expect(names.join(' ')).toContain(locale === 'en' ? 'Draft' : '草稿')
+      if (locale === 'en') expect([row.textContent, ...names].join(' ')).not.toMatch(/\p{Script=Han}/u)
+    } finally {
+      act(() => { useWorkbenchStore.setState(saved, true) })
+    }
+  })
 
   const INLINE_MARK_MATRIX = ['strike', 'bold', 'italic', 'code', 'highlight', 'underline', 'link'] as const
 
