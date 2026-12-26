@@ -75,7 +75,7 @@ describe('startJianyingHandoff', () => {
     const framing = (scale: number) => ({ fit: 'cover' as const, scale, offsetX: 0, offsetY: 0 })
     const { timeline } = useWorkbenchStore.getState()
     useWorkbenchStore.setState({ timeline: { ...timeline, aspects: ['9:16', '16:9'], viewAspect: '16:9',
-      tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((item) => ({ ...item, framings: { '9:16': framing(1), '16:9': framing(2) } })) })) } as typeof timeline })
+      tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((item) => ({ ...item, framings: { '9:16': framing(1), '16:9': framing(2) } })) })) } as unknown as typeof timeline })
     importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'saved', data: { url: 'nomi-local://asset/p1/b.mp4' } } })
     await startJianyingHandoff('片子')
     const { manifest } = send.mock.calls[0][0]
