@@ -50,9 +50,16 @@ export function isSkillLogicalLocation(target: string): boolean {
   return /^skill:/i.test(target);
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) <= 0x1f) return true;
+  }
+  return false;
+}
+
 export function formatSkillLogicalLocation(skillId: string): string {
   const id = skillId.trim();
-  if (!id || id === "." || id === ".." || /[/\\\u0000-\u001f]/.test(id)) {
+  if (!id || id === "." || id === ".." || id.includes("/") || id.includes("\\") || hasControlChar(id)) {
     throw new Error(`Invalid skill identifier for logical location: ${skillId}`);
   }
   return `${SKILL_LOCATION_SCHEME}${id}`;
@@ -63,7 +70,7 @@ export function parseSkillLogicalLocation(
 ): { readonly skillId: string; readonly subpath: readonly string[] } | null {
   if (!target.startsWith(SKILL_LOCATION_SCHEME)) return null;
   const rest = target.slice(SKILL_LOCATION_SCHEME.length);
-  if (!rest || /[\\\u0000-\u001f]/.test(rest)) return null;
+  if (!rest || rest.includes("\\") || hasControlChar(rest)) return null;
   const [skillId, ...subpath] = rest.split("/");
   if (!skillId || skillId === "." || skillId === "..") return null;
   if (subpath.some((segment) => !segment || segment === "." || segment === "..")) return null;

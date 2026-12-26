@@ -23,14 +23,8 @@ export function laneCodingToolNames(platform: NodeJS.Platform = process.platform
 }
 
 export const LANE_CODING_TOOL_EFFECTS: Readonly<Record<AnyLaneCodingToolName, LaneToolEffect>> = {
-  read: 'read',
-  grep: 'read',
-  find: 'read',
-  ls: 'read',
-  edit: 'reversible_local',
-  write: 'reversible_local',
-  bash: 'reversible_local',
-  powershell: 'reversible_local',
+  read: 'read', grep: 'read', find: 'read', ls: 'read',
+  edit: 'reversible_local', write: 'reversible_local', bash: 'reversible_local', powershell: 'reversible_local',
 };
 
 const SECRET_ENV_NAME = /(^|_)(KEY|TOKEN|SECRET|CREDENTIALS?|PASSWORD|PASSWD|AUTH|APIKEY|SESSION)($|_)|API_?KEY/i;
@@ -45,17 +39,11 @@ export function sanitizeSpawnEnvironment(source: NodeJS.ProcessEnv): NodeJS.Proc
   return clean;
 }
 
-export interface LaneBashSpawnContext {
-  command: string;
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-}
+export interface LaneBashSpawnContext { command: string; cwd: string; env: NodeJS.ProcessEnv }
 
 export function laneBashSpawnHook(projectDir: string) {
   return (context: LaneBashSpawnContext): LaneBashSpawnContext => ({
-    command: context.command,
-    cwd: path.resolve(projectDir),
-    env: sanitizeSpawnEnvironment(context.env),
+    command: context.command, cwd: path.resolve(projectDir), env: sanitizeSpawnEnvironment(context.env),
   });
 }
 
@@ -80,12 +68,7 @@ export interface PiAgentTool {
   prepareArguments?(args: unknown): unknown;
   executionMode?: 'sequential' | 'parallel';
   replay?: 'never' | 'safe';
-  execute(
-    toolCallId: string,
-    params: unknown,
-    signal?: AbortSignal,
-    onUpdate?: (partial: AgentToolResult<unknown>) => void,
-  ): Promise<AgentToolResult<unknown>>;
+  execute(toolCallId: string, params: unknown, signal?: AbortSignal, onUpdate?: (partial: AgentToolResult<unknown>) => void): Promise<AgentToolResult<unknown>>;
 }
 
 export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories> {
@@ -272,15 +255,7 @@ function withShellSummaryParam(baseSchema: object): object {
   const schema = baseSchema as { properties?: Record<string, unknown> };
   return Object.defineProperties({}, {
     ...Object.getOwnPropertyDescriptors(baseSchema),
-    properties: {
-      value: {
-        ...(schema.properties ?? {}),
-        summary: SHELL_SUMMARY_PARAM,
-      },
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    },
+    properties: { value: { ...(schema.properties ?? {}), summary: SHELL_SUMMARY_PARAM }, writable: true, enumerable: true, configurable: true },
   });
 }
 
