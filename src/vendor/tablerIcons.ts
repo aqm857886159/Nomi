@@ -36,6 +36,7 @@ export { default as IconArrowsVertical } from '@tabler/icons-react/dist/esm/icon
 export { default as IconAt } from '@tabler/icons-react/dist/esm/icons/IconAt.mjs'
 export { default as IconBlockquote } from '@tabler/icons-react/dist/esm/icons/IconBlockquote.mjs'
 export { default as IconBold } from '@tabler/icons-react/dist/esm/icons/IconBold.mjs'
+export { default as IconBookmark } from '@tabler/icons-react/dist/esm/icons/IconBookmark.mjs'
 export { default as IconBooks } from '@tabler/icons-react/dist/esm/icons/IconBooks.mjs'
 export { default as IconBox } from '@tabler/icons-react/dist/esm/icons/IconBox.mjs'
 export { default as IconBoxAlignLeft } from '@tabler/icons-react/dist/esm/icons/IconBoxAlignLeft.mjs'

@@ -6,7 +6,7 @@
 //   ① 六副长相（idle / running / needs-confirm / done / failed / unread）逐格量（真计算样式 / 盒子 / SVG 属性）并裁图；
 //   ② 形象只是装饰：任一点命中的仍是宿主原生按钮（不吃指针），读屏 / 悬停那一句由按钮自己说（打开说明 · 状态 · 未读条数）；
 //   ③ 动效纪律：空闲时形象上没有一直在跑的动画（眨眼除外）；减弱动效下形变硬切、不眨不跳，在跑那段弧静止留着。
-import { expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { NOMI_ENTRY } from './_shell.mjs'
 
@@ -97,11 +97,13 @@ const angleOf = (transform) => {
 
 /**
  * @param {import('playwright').Page} win
- * @param {{ locale: string, zh: boolean, scheme: 'light'|'dark', shotPath: (name: string) => string, setBadge: (status: string|null, pending: number, unread?: number) => Promise<unknown>, onShot?: (file: string) => void }} options
+ * @param {{ locale: string, zh: boolean, shotPath: (name: string) => string, setBadge: (status: string|null, pending: number, unread?: number) => Promise<unknown>, onShot?: (file: string) => void }} options
  */
-export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setBadge, onShot = () => {} }) {
+export async function walkAgentPersona(win, { locale, zh, shotPath, setBadge, onShot = () => {} }) {
   const measures = {}
   const capsule = win.locator(CAPSULE)
+  const smilePathLoc = capsule.locator('[data-nomi-agent-smile] path')
+  const flatPathLoc = capsule.locator('[data-nomi-agent-flat] path')
   const crop = async (name) => {
     const b = await capsule.boundingBox()
     if (!b) throw new Error(`裁 ${name} 时右下收起胶囊不在`)
@@ -144,8 +146,6 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   expect(idle.eyes.every((eye) => eye.fill === FIGURE_EYE_INK), '空闲眼睛颜色不对 · board:BrandFigure/figure.peek').toBe(true)
   expect([idle.eyes[0].rx, idle.eyes[0].ry, idle.eyes[0].cx, idle.eyes[0].cy], '左眼 SVG 几何不对 · board:BrandFigure/figure.peek').toEqual([43, 48, 618, 372])
   expect([idle.eyes[1].rx, idle.eyes[1].ry, idle.eyes[1].cx, idle.eyes[1].cy], '右眼 SVG 几何不对 · board:BrandFigure/figure.peek').toEqual([41, 46, 818, 333])
-  expect(idle.smilePaths, '空闲时不应有笑弧 · board:AgentPersona/state.idle').toBe(0)
-  expect(idle.flatPaths, '空闲时不应有平杠 · board:AgentPersona/state.idle').toBe(0)
   expect(idle.ring, '空闲时还挂着在跑的弧 · board:AgentPersona/state.idle').toBeNull()
   expect(idle.poseDot, '空闲时冒了点 · board:AgentPersona/state.idle').toBeNull()
   expect(idle.ariaLabel, '悬停 / 读屏那句丢了状态 · board:AgentPersona/persona.tooltip').toContain(uiText(locale, 'agentPanelV4.dockIdle'))
@@ -188,6 +188,7 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   expect(done.eyes, '刚做完时圆眼没收起 · board:AgentPersona/state.done').toHaveLength(0)
   expect(done.smiles.filter((opacity) => opacity > 0.9), '刚做完时没露出弧形笑眼 SVG · board:AgentPersona/state.done').toHaveLength(1)
   expect(done.smilePaths, '刚做完时不是两条弧形笑眼 path · board:AgentPersona/state.done').toBe(2)
+  const smileProof = await proveProbe(smilePathLoc, '刚做完时笑弧 path 会出现')
   near(done.face.h, PEEK_BASE_H + 5, 1, '刚做完时探头高度偏移不对（+5） · board:AgentPersona/state.done')
   expect(done.poseDot, '刚做完时没有 success 点 · board:AgentPersona/state.done').toBe('done')
   expect(done.ariaLabel, '刚做完的悬停 / 读屏那句不对 · board:AgentPersona/persona.tooltip').toContain(uiText(locale, 'agentPanelV4.dockDone'))
@@ -200,6 +201,7 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   expect(failed.eyes, '出错时圆眼没收起 · board:AgentPersona/state.failed').toHaveLength(0)
   expect(failed.flat.filter((opacity) => opacity > 0.9), '出错时没露出 flat 平杠 SVG · board:AgentPersona/state.failed').toHaveLength(1)
   expect(failed.flatPaths, '出错时不是两条平杠 path · board:AgentPersona/state.failed').toBe(2)
+  const flatProof = await proveProbe(flatPathLoc, '出错时平杠 path 会出现')
   near(failed.face.h, PEEK_BASE_H - 17, 1, '出错时探头高度偏移不对（-17） · board:AgentPersona/state.failed')
   expect(failed.capsule.h, '出错缩低时按钮热区高不足 44 · board:AgentPersona/state.failed').toBeGreaterThanOrEqual(44)
   expect(failed.dangerDot, '出错时没有 danger 点 · board:AgentPersona/state.failed').toBe(true)
@@ -207,6 +209,12 @@ export async function walkAgentPersona(win, { locale, zh, scheme, shotPath, setB
   expect(failed.unreadDot, '出错时还叠了未读点（出错点占同一个角） · board:AgentPersona/variant.unread').toBe(false)
   await crop('persona-failed')
   measures.failed = failed
+
+  // 用上面已证活的探针（done 笑弧 / failed 平杠），切回空闲确认两种 SVG path 持续不存在。
+  await setBadge('idle', 0, 0)
+  await expect(capsule.locator('[data-nomi-agent-face="idle"]'), '收起胶囊没切回「idle」的长相 · board:AgentPersona/state.idle').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
+  await expectAbsent(smilePathLoc, { provenBy: smileProof, message: '空闲时不应有笑弧 · board:AgentPersona/state.idle' })
+  await expectAbsent(flatPathLoc, { provenBy: flatProof, message: '空闲时不应有平杠 · board:AgentPersona/state.idle' })
 
   const unread = await pose('idle', 0, 3, 'unread', 'board:AgentPersona/variant.unread')
   expect(unread.unreadDot, '有未读却没冒点 · board:AgentPersona/variant.unread').toBe(true)
