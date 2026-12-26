@@ -1,4 +1,4 @@
-import { isJsonRecord, nowIso, trim, type JsonRecord } from "../jsonUtils";
+import { isJsonRecord, nowIso, type JsonRecord } from "../jsonUtils";
 import { humanizeModelKey } from "./modelLabel";
 import { newapiImageEditProfileForModel, newapiTransportFor, type NewapiImageEditProtocol } from "./newapiTransport";
 import { consumedCanonicalKeys } from "./paramTranslate";

@@ -16,7 +16,7 @@ describe('shared spend confirmation card', () => {
   it('hands the price candidates to the card and asks the desktop for nothing itself', async () => {
     const confirm = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
     expect(await confirmGenerationSpend([{ meta: { modelVendor: 'relay', modelKey: 'image' } }], {
-      project: undefined, title: 'Generate', message: 'One image', initiator: 'agent', price,
+      project: null, title: 'Generate', message: 'One image', initiator: 'agent', price,
     })).toBe(true)
     expect(confirm.mock.calls[0][0].price).toBe(price)
     expect(confirm.mock.calls[0][0].details ?? []).toEqual([])
@@ -25,7 +25,7 @@ describe('shared spend confirmation card', () => {
   it('a declined card is a decline, with nothing printed either', async () => {
     const confirm = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(false)
     expect(await confirmGenerationSpend([{ meta: { modelVendor: 'relay', modelKey: 'unpriced' } }], {
-      project: undefined, title: 'Generate', message: 'One image', initiator: 'agent', price: [],
+      project: null, title: 'Generate', message: 'One image', initiator: 'agent', price: [],
     })).toBe(false)
     expect(confirm.mock.calls[0][0].details ?? []).toEqual([])
   })

@@ -17,11 +17,11 @@
 //   （别的模块在用），所以这里量到的是「协议 SDK + 核心」现装的代价，这才是用户「刚启动就点」付的那一段。先 `pnpm run build`。
 // 用法：node tests/perf/text-first-delta-bench.mjs --mode warm|cold --runs 5 --label <label> [--no-prewarm] [--electron]
 // 结果：tests/perf/results/text-first-delta-<label>.json（{ results: [{ samples: [{ responseMs }] }] }，给 perf:scenarios 读）。
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
@@ -59,18 +59,18 @@ async function child(baseURL, count, prewarm, ledger) {
     let first = null
     const { executeTextTask } = require(path.join(dist, 'textTaskRunner.js'))
     const request = { kind: 'chat', prompt: '写一句话', extras: {} }
-    const send = (admission) => executeTextTask({
+    const send = (admission, approved = request) => executeTextTask({
       admission,
       vendor: { key: 'bench', baseUrlHint: baseURL, providerKind: 'openai-compatible', authType: 'bearer' },
       model: { modelKey: 'bench-model', vendorKey: 'bench', kind: 'text' },
-      apiKey: 'sk-bench', kind: 'chat', request, taskId: `bench-${index}`,
+      apiKey: 'sk-bench', kind: 'chat', request: approved, taskId: `bench-${index}`,
       onDelta: () => { if (first === null) first = performance.now() - started },
       abortSignal: new AbortController().signal,
     })
     if (ledger) {
       const { claimAppTask } = require(path.join(dist, 'productionRun', 'appSpendDecision.js'))
       await claimAppTask(`bench-${process.pid}-${index}`, { vendor: 'bench', model: 'bench-model', kind: 'chat', prompt: request.prompt, params: {}, source: { kind: 'text' } })
-        .submit((_order, admission) => send(admission))
+        .submit((order, admission) => send(admission, order.request))
     } else {
       const { admitApprovedRequest } = require(path.join(dist, 'productionRun', 'runApprovedAdmission.js'))
       await send(admitApprovedRequest('bench'))
@@ -88,7 +88,7 @@ async function main() {
   const runs = Number(arg('runs', '5'))
   const label = arg('label', `text-first-delta-${mode}`)
   const upstream = await startDetachedUpstream()
-  const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-text-bench-'))
+  const ledgerDir = makeTempDir('nomi-text-bench-')
   try {
     const url = `http://127.0.0.1:${upstream.port}/v1`
     const spawnAt = (count) => {

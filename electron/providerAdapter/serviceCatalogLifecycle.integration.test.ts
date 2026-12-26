@@ -531,7 +531,7 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     expect(newer.id).not.toBe(older.id);
     expect(oldVerifySignal?.aborted).toBe(true);
     await olderWork;
-    expect(service.getRun(older.id)?.stage).toBe("stale");
+    expect(service.getRun(older.id)).toBeUndefined();
     expect(service.getRun(newer.id)?.stage).toBe(newer.stage);
     expect(service.listRuns().filter((run) => run.activeRevision)).toEqual([]);
   });

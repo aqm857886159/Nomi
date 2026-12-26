@@ -3,12 +3,10 @@
 // 用它的测试文件必须先声明这几个 vi.mock（工厂取自 ./textTaskCallerState）：electron、../ipcSenderGuard、
 // ../events/vendorCallTrace、../catalog/validateCandidateCredential、../assets/localAssetFile、../runtime。
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { vi } from "vitest";
 import type { Model, Vendor } from "../../../electron/catalog/types";
 import type { TaskRequest } from "../../../electron/runtime";
+import { makeTempDir } from "../../../scripts/_test-temp.mjs";
 import { startTextUpstream, type UpstreamProtocol, type UpstreamReply } from "./textUpstream";
 import { FIXTURE_PNG as PNG, harnessState, type Sender } from "./textTaskCallerState";
 import { classifyGenerationError } from "../../../src/workbench/observability/classifyError";
@@ -26,7 +24,7 @@ function signalsOf(calls: ReadonlyArray<Parameters<typeof globalThis.fetch>>): A
 
 const owner = Object.assign(new EventEmitter(), { id: 1, isDestroyed: () => false }) as Sender;
 /** 流式那扇门会记账：账落在这一轮的临时目录里。 */
-const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-text-callers-"));
+const settingsDir = makeTempDir("nomi-text-callers-");
 let registered = false;
 function ensureIpc() {
   if (registered) return;

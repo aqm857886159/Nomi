@@ -680,6 +680,8 @@ export class ProviderAdapterService {
       this.store.upsertRun(stale);
       this.controllers.get(current.id)?.abort();
     }
+    // 旧候选的连接在上架新候选时已经删掉，记录也跟着没了：上面按记录找不到它，但它可能还在背后跑。
+    for (const [id, controller] of this.controllers) if (!this.store.getRun(id)) controller.abort();
   }
 }
 

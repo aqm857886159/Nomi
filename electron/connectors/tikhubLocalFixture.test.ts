@@ -16,7 +16,7 @@ async function startLocalServer(handler: (request: http.IncomingMessage, respons
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 }
 
-function useLocalOrigin(origin: string): string {
+function pointTikhubAt(origin: string): string {
   vi.stubEnv("NOMI_E2E", "1");
   vi.stubEnv("NOMI_TIKHUB_TEST_ORIGIN", origin);
   return new URL(origin).host;
@@ -82,7 +82,7 @@ describe("TikHub local upstream contract", () => {
       response.setHeader("Content-Type", "application/json");
       response.end(JSON.stringify({ code: 401, message: "fixture auth failure" }));
     });
-    const host = useLocalOrigin(origin);
+    const host = pointTikhubAt(origin);
     await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "bad-key", {
       resolveHost: async () => host,
       failover: async () => null,
@@ -93,7 +93,7 @@ describe("TikHub local upstream contract", () => {
       response.setHeader("Content-Type", "application/json");
       response.end(JSON.stringify({ code: 404, message: "fixture not found" }));
     });
-    const notFoundHost = useLocalOrigin(notFoundOrigin);
+    const notFoundHost = pointTikhubAt(notFoundOrigin);
     await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", {
       resolveHost: async () => notFoundHost,
       failover: async () => null,
@@ -108,7 +108,7 @@ describe("TikHub local upstream contract", () => {
       response.setHeader("Content-Type", "application/json");
       response.end(JSON.stringify({ code: 200, data: {} }));
     });
-    const host = useLocalOrigin(origin);
+    const host = pointTikhubAt(origin);
     await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", {
       resolveHost: async () => host,
       failover: async () => null,
@@ -157,8 +157,8 @@ describe("TikHub 按次计费的查询", () => {
       const primary = await countingServer(handler);
       const backup = await countingServer(answersNormally);
       await expect(ask({
-        resolveHost: async () => useLocalOrigin(primary.origin),
-        failover: async () => useLocalOrigin(backup.origin),
+        resolveHost: async () => pointTikhubAt(primary.origin),
+        failover: async () => pointTikhubAt(backup.origin),
       })).rejects.toMatchObject({ kind: "upstream" });
       expect([primary.hits, backup.hits]).toEqual([1, 0]);
     });
@@ -166,8 +166,8 @@ describe("TikHub 按次计费的查询", () => {
     it(`${name}：两条线路都连不上 → 没有发出去`, async () => {
       const [primary, backup] = [await nobodyHome(), await nobodyHome()];
       await expect(ask({
-        resolveHost: async () => useLocalOrigin(primary),
-        failover: async () => useLocalOrigin(backup),
+        resolveHost: async () => pointTikhubAt(primary),
+        failover: async () => pointTikhubAt(backup),
       })).rejects.toMatchObject({ kind: "no-route" });
     });
   }
@@ -176,8 +176,8 @@ describe("TikHub 按次计费的查询", () => {
     const primary = await nobodyHome();
     const backup = await countingServer(answersNormally);
     await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", {
-      resolveHost: async () => useLocalOrigin(primary),
-      failover: async () => useLocalOrigin(backup.origin),
+      resolveHost: async () => pointTikhubAt(primary),
+      failover: async () => pointTikhubAt(backup.origin),
     })).resolves.toMatchObject({ playUrl: "http://127.0.0.1/fixture.mp4" });
     expect(backup.hits).toBe(1);
   });

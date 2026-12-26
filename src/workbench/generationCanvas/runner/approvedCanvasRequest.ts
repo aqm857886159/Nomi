@@ -124,7 +124,7 @@ export async function approveCanvasRequests(input: {
       const node = meta ? { ...target, meta } : target
       const graph = meta ? { ...seen, nodes: seen.nodes.map((entry) => entry.id === nodeId ? node : entry) } : seen
       const suffix = sendPromptSuffix(node, graph)
-      const task = catalogTaskOf(node, { projectTarget, nodes: graph.nodes, edges: graph.edges, idempotencyKey: runRecordId, ...(suffix ? { promptSuffix: suffix } : {}) })
+      const task = catalogTaskOf(node, { projectTarget, nodes: graph.nodes, edges: graph.edges, idempotencyKey: runRecordId, promptSuffix: suffix })
       const { vendor, request } = await prepareCatalogTaskRequest(task.node, { ...task.options, ...catalog })
       return { vendor, request: isComfyuiVendorKey(vendor) ? { ...request, extras: { ...request.extras, comfyPromptId } } : request }
     }

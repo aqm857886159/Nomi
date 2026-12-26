@@ -4,7 +4,7 @@ import { createRuntimeWalk, readProject } from './agent-runtime-walk-support.mjs
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
-import { DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const walk = await createRuntimeWalk('storyboard-confirm-selection', { generationProvider: 'apimart', trustFixtureOrigin: true })
@@ -75,13 +75,14 @@ try {
   await card.uncheck()
   await expect(waiting).not.toBeChecked()
   await expect(waiting).toBeDisabled()
-  await expect(dialog.getByText(reason, { exact: true })).toBeVisible()
+  const needsCard = dialog.getByText(reason, { exact: true })
+  const needsCardProof = await proveProbe(needsCard, 'the row that waits for the unticked card says what it is missing')
   const greyed = path.join(walk.outputDir, 'needs-reference-greyed.png')
   await screenshotSettled(win, { path: greyed })
   walk.report.screenshots.push(greyed)
   await card.check()
   await expect(waiting).toBeChecked()
-  await expect(dialog.getByText(reason, { exact: true })).toHaveCount(0)
+  await expectAbsent(needsCard, { provenBy: needsCardProof, message: 'ticking the card again clears the reason' })
   await card.uncheck()
   await checkboxes.nth(1).uncheck()
   await checkboxes.nth(2).uncheck()

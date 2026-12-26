@@ -263,9 +263,9 @@ export function spendConfirmationRequirement(input: {
  *
  * 从点下去到出卡，中间要等报价、等预计时长、等主进程说谁在生成。这几步里换了项目，换走时清掉的是**已经排上的**卡
  * （文件末尾的 `release`），这一张还没排上，照样会冒出来：人已经在乙项目，弹的却是甲项目那一批，点了也什么都不发。
- * `project` 是点击那一刻签发的身份，必填；一开始就没有打开的项目时传 undefined，那没有「离开」可言。
+ * `project` 是点击那一刻签发的身份，必填；一开始就没有打开的项目时传 null，那没有「离开」可言。
  */
-function askInProject(project: ProjectExecutionContext | undefined, req: SpendConfirmRequest): Promise<boolean> {
+function askInProject(project: ProjectExecutionContext | null, req: SpendConfirmRequest): Promise<boolean> {
   if (project && !isProjectExecutionContextCurrent(project)) return Promise.resolve(false)
   return useSpendConfirmStore.getState().requestConfirm(req)
 }
@@ -278,7 +278,7 @@ function askInProject(project: ProjectExecutionContext | undefined, req: SpendCo
  */
 export async function confirmGenerationSpend(
   nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
-  opts: { project: ProjectExecutionContext | undefined; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true
   const required = spendConfirmationRequirement({
@@ -306,7 +306,7 @@ export async function confirmGenerationSpend(
  * docs/plan/2026-10-16-manuscript-plan-own-run.md）。返回 false = 用户取消。
  */
 export async function confirmStoryboardPlanBatch(opts: {
-  project: ProjectExecutionContext | undefined
+  project: ProjectExecutionContext | null
   title: string
   confirmLabel: string
   cancelLabel: string

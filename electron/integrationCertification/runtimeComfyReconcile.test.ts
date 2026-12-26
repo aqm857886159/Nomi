@@ -205,7 +205,8 @@ describe("runtime ComfyUI reconciliation", () => {
   it.each([
     ["success", "completed", "finalized"],
     ["error", "failed", "cancelled"],
-    ["offline", "failed", "submission_unknown"],
+    // 连不上：这一次点击报错，那一单原样留着；连上以后同一下再点，问回来的还是它。
+    ["offline", "completed", "finalized"],
   ] as const)("reconciles a submitted prompt through history/view after a fresh service boot without /prompt (history: %s)", async (history, stage, checkpoint) => {
     mocks.history = history;
     mocks.urls.length = 0;
@@ -292,7 +293,7 @@ describe("runtime ComfyUI reconciliation", () => {
         readView: (url: string) => Promise<unknown>;
         promote: (...args: unknown[]) => Promise<void> | void;
       }) => {
-        if (history !== "success") return new ComfyUiConnector().reconcileProduction(_prepared as never, promptId, deps as never);
+        if (mocks.history !== "success") return new ComfyUiConnector().reconcileProduction(_prepared as never, promptId, deps as never);
         const answer = await deps.readHistory(promptId);
         expect(answer.status).toBe("succeeded");
         const output = answer.outputs?.[0];
@@ -312,11 +313,16 @@ describe("runtime ComfyUI reconciliation", () => {
       comfyOperationLedger: ledger,
     });
 
+    if (history === "offline") {
+      await expect(restarted.start(ready.id, Number(rawSession.revision), "codex", key)).rejects.toThrow();
+      expect(ledger.getByIdempotencyKey(`${created.id}:${key}`)?.checkpoint).toBe("submitted");
+      mocks.history = "success";
+    }
     const result = await restarted.start(ready.id, Number(rawSession.revision), "codex", key);
     expect(result.stage).toBe(stage);
-    expect(certification.reconcileComfyProduction).toHaveBeenCalledTimes(1);
+    expect(certification.reconcileComfyProduction).toHaveBeenCalledTimes(history === "offline" ? 2 : 1);
     expect(mocks.urls.some((url) => url.includes("/history/opaque-prompt-42"))).toBe(true);
-    expect(mocks.urls.some((url) => url.includes("/view"))).toBe(history === "success");
+    expect(mocks.urls.some((url) => url.includes("/view"))).toBe(history !== "error");
     expect(mocks.urls.some((url) => url.includes("/prompt"))).toBe(false);
     expect(ledger.getByIdempotencyKey(`${created.id}:${key}`)?.checkpoint).toBe(checkpoint);
   });

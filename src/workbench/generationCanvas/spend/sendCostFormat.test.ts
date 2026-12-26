@@ -426,6 +426,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/ai/onboarding/vendorPricePreview.ts',
       // A3-PR1 过渡期两处并列，A3-PR2 再删除 electron/spendQuote.ts。
       'electron/productionRun/appSpendDecision.ts',
+      // 主进程自己拿到的那份请求再报一次：和点头时的价对不上就不发。
+      'electron/productionRun/runApprovedAdmission.ts',
       'electron/spendQuote.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([

@@ -340,7 +340,7 @@ async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: Sto
   ]))
 }
 
-async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[], project: ProjectExecutionContext | undefined): Promise<ConfirmedStoryboardBatch | null> {
+async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[], project: ProjectExecutionContext | null): Promise<ConfirmedStoryboardBatch | null> {
   const projectId = project?.binding.projectId
   const occupied = new Set(projectId ? (await canvasOpenRuns({ projectId })).map(entry => entry.nodeId) : [])
   let skipped = 0
@@ -427,7 +427,7 @@ export async function runStoryboardBatch(
     const bound = existingRowBindings(ctx, row.shot)
     return bound.shotNode && (!(row.shot.shotKind !== 'image' && row.shot.keyframe?.enabled) || bound.keyframeNode)
   }) && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
-  const project = withProjectAction(issued => issued)
+  const project = withProjectAction<ProjectExecutionContext | null>(issued => issued, () => null)
   const projectId = project?.binding.projectId
   const existingNodeIds = new Set(canvasState().nodes.map(node => node.id))
   if (landing) {
