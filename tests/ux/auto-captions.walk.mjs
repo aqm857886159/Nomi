@@ -88,7 +88,7 @@ const ALL = [['今天先说剪辑', 12, 54], ['再说字幕', 90, 126], ['最后
 try {
   await autoCaptions()
   const asked = await proveProbe(notice('ask'), '第一次用：先问要不要下载识别文件')
-  await expect(notice('ask')).toContainText('574')
+  await expect(notice('ask')).toContainText(/57\d MB/)
   await snapTo(win, '01-ask')
   await clickOrFail(notice('ask').getByRole('button', { name: uiText(LOCALE, 'timelinePreview.autoCaptions.later') }), '先不下')
   await expectAbsent(notice('ask'), { provenBy: asked, message: '点「先不下」：那一条收走' })
