@@ -26,6 +26,11 @@ export const prompts = [
   '结尾那句大字再大一点，往下放一些，别贴着顶',
 ]
 
+export const photoPrompts = Object.freeze([
+  '给护手霜换成清晨浴室大理石台面背景，旁边放一小束干花，保留瓶子和字。',
+  '背景的干花减到两三枝，光暖一点，其他都别动。',
+])
+
 // Compare decoded prompt fields in order. Only the outer message sequence can grow.
 // Tool argument order, whitespace, old images and truncations are all significant.
 const headers = ['systemInstruction', 'system_instruction', 'system', 'instructions', 'tools', 'toolConfig', 'tool_choice']
@@ -105,9 +110,10 @@ function stats(turns, waste) {
   const known = calls.every(call => call.cacheReported === true)
   const first = turns[0], end = turns.at(-1)
   return {
-    firstTextMs: first.firstVisibleAt - first.sentAt,
+    firstTextMs: first.firstVisibleAt === null ? null : first.firstVisibleAt - first.sentAt,
+    ...('firstCardAt' in first ? { firstCardMs: first.firstCardAt === null ? null : first.firstCardAt - first.sentAt } : {}),
     wallMs: end.endedAt - first.sentAt,
-    persistedMs: nonNegative(end.savedAt) ? end.savedAt - first.sentAt : null,
+    persistedMs: !('firstCardAt' in first) && nonNegative(end.savedAt) ? end.savedAt - first.sentAt : null,
     waitingMs: sum(turns, turn => turn.endedAt - turn.sentAt),
     requests: calls.length, summaryRequests: summaries.length,
     summaryUsd: sum(summaries, c => c.summary.usage.cost.total),
@@ -119,24 +125,31 @@ function stats(turns, waste) {
   }
 }
 
-function sample(run) {
+export const photoSample = run => sample(run, photoPrompts)
+
+function sample(run, script = prompts) {
   const { turns } = run
-  if (turns.length !== prompts.length) throw Error('Expected three separate turns')
+  if (turns.length !== script.length) throw Error(script === prompts ? 'Expected three separate turns' : 'Expected two photo turns')
   const breaks = [], entries = [], waste = [], rows = [], posts = []
   const protocol = turns[0].requests?.[0]?.protocol
   const prices = { getModel: () => ({ cost: priceOf(defaultModel) }) }
   const since = from => Object.fromEntries(Object.entries(waste.at(-1)).map(([k, n]) => [k, n - (from?.[k] ?? 0)]))
   let prev, count = 0, compacted = false, cacheKnown = true
   for (const [i, turn] of turns.entries()) {
-    if (turn.prompt !== prompts[i] || !turn.requests?.length || turn.sentAt < (turns[i - 1]?.savedAt ?? turns[i - 1]?.endedAt ?? 0) ||
-      ![turn.sentAt, turn.firstVisibleAt, turn.endedAt].every(nonNegative) ||
-      turn.firstVisibleAt < turn.sentAt || turn.firstVisibleAt > turn.endedAt) throw Error('Missing visible text, request or turn timing')
+    if (turn.prompt !== script[i] || !turn.requests?.length || turn.sentAt < (turns[i - 1]?.savedAt ?? turns[i - 1]?.endedAt ?? 0) ||
+      ![turn.sentAt, turn.endedAt].every(nonNegative) || turn.endedAt < turn.sentAt ||
+      (!(script === photoPrompts && turn.firstVisibleAt === null) && (!nonNegative(turn.firstVisibleAt) ||
+        turn.firstVisibleAt < turn.sentAt || turn.firstVisibleAt > turn.endedAt))) throw Error('Missing visible text, request or turn timing')
     let firstDialogue = true
     for (const request of turn.requests) {
       const usage = checkedUsage(request)
       if (!['gemini', 'openai'].includes(protocol) || request.protocol !== protocol) throw Error('Changed wire protocol')
+      const promptTokens = usage.input + usage.cacheRead + usage.cacheWrite
       if (request.startedAt !== undefined) posts.push({ turn: i + 1, kind: request.summary?.type ?? 'dialogue',
         startedMs: request.startedAt - turn.sentAt, endedMs: request.endedAt === null ? null : request.endedAt - turn.sentAt,
+        ...(script === photoPrompts ? { ...request.upload, promptTokens,
+          cacheRead: request.cacheReported ? usage.cacheRead : null,
+          cacheHitRatio: request.cacheReported ? usage.cacheRead / promptTokens : null } : {}),
         costSource: usage.cost.totalFromProvider === true ? 'provider' : 'pi' })
       const body = request.body
       const sequence = body.messages ?? body.contents ?? body.input
@@ -157,7 +170,7 @@ function sample(run) {
           return Array.isArray(content) ? content.map(part => part.text) : [content]
         }).join('\n')
         compacted ||= Boolean(request.afterCompaction)
-        if ((!compacted && prompts.some((p, j) => text.split(p).length - 1 !== Number(j <= i))) ||
+        if ((!compacted && script.some((p, j) => text.split(p).length - 1 !== Number(j <= i))) ||
           (firstDialogue && !text.includes(turn.prompt))) throw Error('Wrong, combined or repeated user history')
         firstDialogue = false
       }
@@ -198,24 +211,18 @@ export function summarizeRuns(trials) {
   if (!Array.isArray(trials) || trials.length < 3) throw Error('Need at least three trials')
   const { mode, media, revision } = trials[0]
   const via = transportOf(trials)
-  if (via === 'rehearsal-vendor' && mode !== 'rehearsal') throw Error('Mislabeled rehearsal transport')
   if (!['rehearsal', 'unverified-import'].includes(mode) || trials.some(t => t.mode !== mode)) throw Error('Unknown or mixed measurement modes')
   if (!/^[0-9a-f]{40}$/.test(revision) || trials.some(t => t.revision !== revision)) throw Error('Missing or changed build revision')
   if (trials.some(t => !/^[0-9a-f]{64}$/.test(t.session)) || new Set(trials.map(t => t.session)).size !== trials.length) throw Error('Missing or duplicate trial session')
+  if (via === 'rehearsal-vendor' && mode !== 'rehearsal') throw Error('Mislabeled rehearsal transport')
   if (media?.length !== 4 || new Set(media).size !== 4 || !media.every(s => /^[0-9a-f]{64}$/.test(s)) ||
     trials.some(t => JSON.stringify(t.media) !== JSON.stringify(media))) throw Error('Expected same product image and three distinct media')
-  const samples = trials.map(sample)
+  const samples = trials.map(run => sample(run))
   const guard = trials[0].turns[0].requests[0].piOnly === true
   if (trials.some(t => t.turns.some(turn => turn.requests.some(r => Boolean(r.piOnly) !== guard)))) throw Error('Mixed capture sources')
   if (samples.some(s => s.system !== samples[0].system || s.tools !== samples[0].tools)) throw Error('Different initial system prompt or tools')
   if (samples.some(s => s.protocol !== samples[0].protocol || s.thinking !== samples[0].thinking)) {
     throw Error('Different initial protocol or thinking configuration')
-  }
-  function middle(rows) {
-    return Object.fromEntries(Object.keys(rows[0]).map(k => {
-      const values = rows.map(row => row[k])
-      return [k, ['waste', 'piWaste'].includes(k) && values.every(Boolean) ? middle(values) : values.every(Number.isFinite) ? median(values.sort((a, b) => a - b)) : null]
-    }))
   }
   return { mode, revision, model: defaultModel, media, samples, ...(guard ? {
     source: 'guard', missing: ['raw provider usage', ...(samples.some(s => s.all.summaryRequests) ? ['summary end time'] : [])],
@@ -223,6 +230,13 @@ export function summarizeRuns(trials) {
     turns: prompts.map((_, i) => middle(samples.map(s => s.turns[i]))),
     edits: middle(samples.map(s => s.edits)), all: middle(samples.map(s => s.all)),
   } }
+}
+
+export function middle(rows) {
+  return Object.fromEntries(Object.keys(rows[0]).map(k => {
+    const values = rows.map(row => row[k])
+    return [k, ['waste', 'piWaste'].includes(k) && values.every(Boolean) ? middle(values) : values.every(Number.isFinite) ? median(values.sort((a, b) => a - b)) : null]
+  }))
 }
 
 // The offline clock and ledger can consume a local fixture or prior receipts.

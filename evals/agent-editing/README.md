@@ -49,13 +49,29 @@ node evals/agent-editing/short-film.mjs --mac-capture /private/path/to/export
 node evals/agent-editing/short-film.mjs --probe-capture /private/path/to/pairs.jsonl
 ```
 
-All five commands are offline. `--replay` edits three fresh timelines with the production kernel and replays temporary session JSONL, raw Gemini receipts, panel events and snapshots through the same reader as `--capture`. It uses the three original portrait shots registered under `video-canvas-follow-hand-1080p15` plus the repository's black serum still. These substitute for the product footage. Each rehearsal includes a tool continuation and a paid-shaped compaction record. Timings and costs are simulated. `--dry-run` also waits for five pairs of local replies.
+These commands are offline. `--replay` edits three fresh timelines with the production kernel and replays temporary session JSONL, raw Gemini receipts, panel events and snapshots through the same reader as `--capture`. It uses the three original portrait shots registered under `video-canvas-follow-hand-1080p15` plus the repository's black serum still. These substitute for the product footage. Each rehearsal includes a tool continuation and a paid-shaped compaction record. Timings and costs are simulated. `--dry-run` also waits for five pairs of local replies.
 
 Use three or more **fresh copies of the same isolated project**, each with an empty timeline and no prior conversation. Only the existing three five-second clips should be used. Start a new series whenever the default assistant, protocol, initial thinking configuration, system prompt or tool declarations change.
 
 1. Attach the product image and send “做一条 15 秒竖屏带货片”.
 2. Check the 9:16 cut has three five-second shots in order, a caption covering shot two, and a title ending with shot three. Then send “第二段剪短一秒，节奏快一点，字幕跟着对上”.
 3. Check that only shot two and its caption became one second shorter, with no gap. Then send “结尾那句大字再大一点，往下放一些，别贴着顶”. Inspect the last frame for product overlap.
+
+### Offline metering rehearsals
+
+Run one series per task. Each command starts three separate samples and prints JSON. Keep the original failures if the run stops.
+
+```sh
+node evals/agent-editing/short-film.mjs --rehearse short-film
+node evals/agent-editing/short-film.mjs --rehearse mid-chat
+node evals/agent-editing/short-film.mjs --rehearse phone-photo
+node evals/agent-editing/short-film.mjs --rehearse photo-control
+node evals/agent-editing/short-film.mjs --compare first.json --compare second.json
+```
+
+The full cut starts from an empty timeline. The mid-chat task starts at the same first cut and history for each sample. The last pair uses two follow-ups with and without synthetic image bytes. It exercises upload accounting, not image quality or a real editor. Compare like tasks only, using distinct revisions and matching model settings. Do not fill in missing fields or compare a failed sample.
+
+The in-memory transport reserves a maximum before each simulated send, including continuations and compaction. The caps are USD 0.30 per sample and USD 0.90 per series. The two balance observations are one minute apart on a simulated clock. No real balance, latency or spend is measured. A quoted price, an estimate or a balance change cannot bound a live request. These commands do not authorize live trials or enforce caps for any other runner.
 
 ### Local capture contract
 

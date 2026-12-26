@@ -6,22 +6,26 @@ import { require as load } from 'tsx/cjs/api'
 import { laneMessageText, readLaneTranscripts } from '../../tests/ux/agent-lane-observer.mjs'
 import { allowedReads, classifyPaidRequest } from './chat.mjs'
 import { normalizeUsage } from './budget.mjs'
-import { defaultModel, digest, prompts, transportOf } from './short-film-metrics.mjs'
+import { defaultModel, digest, photoPrompts, photoSample, prompts, transportOf } from './short-film-metrics.mjs'
 
 const { APIMART_VENDOR_SEED } = load('../../electron/catalog/apimartVendor.ts', import.meta.url)
 const { parseNomiLocalAssetUrl } = load('../../src/media/nomiLocalAssetUrl.ts', import.meta.url)
 
-export function turnTimes(events) {
+export function turnTimes(events, photo = false) {
   if (events.some(e => e.type === 'background')) throw Error('Background or unfocused window during turn')
   const at = type => {
     const rows = events.filter(e => e.type === type)
     if (rows.length !== 1 || !Number.isFinite(rows[0].at) || rows[0].at < 0) throw Error('Missing or duplicate event ' + type)
     return rows[0].at
   }
-  const sentAt = at('send'), firstVisibleAt = at('visible-text'), endedAt = at('idle'), savedAt = at('saved')
-  if (!(sentAt <= firstVisibleAt && firstVisibleAt <= endedAt && endedAt <= savedAt) ||
+  const sentAt = at('send'), endedAt = at('idle'), savedAt = at(photo ? 'observed-end' : 'saved')
+  const optional = type => events.some(e => e.type === type) ? at(type) : null
+  const firstVisibleAt = photo ? optional('visible-text') : at('visible-text')
+  const firstCardAt = photo ? optional('visible-card') : null
+  if (sentAt > endedAt || endedAt > savedAt ||
+    [firstVisibleAt, firstCardAt].some(n => n !== null && (n < sentAt || n > endedAt)) ||
     events.some(e => e.type === 'tool-end' && (!Number.isFinite(e.at) || e.at < sentAt || e.at > endedAt))) throw Error('Invalid event order')
-  return { sentAt, firstVisibleAt, endedAt, savedAt }
+  return { sentAt, firstVisibleAt, endedAt, savedAt, ...(photo ? { firstCardAt } : {}) }
 }
 
 // Same chargeable entry types as laneTrace. A summary without usage marks a
@@ -72,8 +76,13 @@ function sessionTurns(dir) {
   local(dir, '.nomi/agent-sessions')
   const sessions = readLaneTranscripts(dir)
   if (sessions.length !== 1) throw Error('Expected one fresh pi session per project')
+  return splitSession(sessions[0], prompts)
+}
+
+function splitSession(transcript, script) {
   // The live reader ignores an unfinished final write. An archive must be complete.
-  const { entries, sessionId, bytes } = sessions[0]
+  const { entries, sessionId, bytes } = transcript
+  if (typeof sessionId !== 'string' || !sessionId) throw Error('Missing pi session')
   if (!bytes.endsWith('\n')) throw Error('Incomplete session archive, missing final newline')
   for (const entry of entries) {
     if (entry.type !== 'custom' || entry.customType !== 'nomi.ui.trace') continue
@@ -81,7 +90,7 @@ function sessionTurns(dir) {
     if (trace?.status !== 'completed' || trace.error || trace.stopped || trace.pricing === 'unpriced') throw Error('Incomplete or unpriced lane trace')
   }
   const indexes = entries.flatMap((e, i) => e.type === 'message' && ['nomi.input', 'user'].includes(e.message.role) ? [i] : [])
-  if (indexes.length !== prompts.length || indexes.some((n, i) => laneMessageText(entries[n].message) !== prompts[i]) ||
+  if (indexes.length !== script.length || indexes.some((n, i) => laneMessageText(entries[n].message) !== script[i]) ||
       entries.slice(0, indexes[0]).some(e => e.type === 'message' || e.usage)) throw Error('Wrong prompt order or prior session history')
   return { session: digest(sessionId), turns: indexes.map((start, i) => entries.slice(start, indexes[i + 1])) }
 }
@@ -130,7 +139,8 @@ function pair(entries, wires, times, guard) {
     if (!Number.isFinite(wire.startedAt) || wire.startedAt < times.sentAt || wire.startedAt > times.savedAt ||
         (!(guard && request.summary) && (!Number.isFinite(endedAt) || wire.startedAt > endedAt || endedAt > times.savedAt)) ||
         (i && wire.startedAt < wires[i - 1].startedAt)) throw Error('Request outside turn')
-    if (i === first && wire.startedAt > times.firstVisibleAt) throw Error('First visible text predates dialogue')
+    if (i === first && times.firstCardAt != null && wire.startedAt > times.firstCardAt) throw Error('Card predates dialogue')
+    if (i === first && times.firstVisibleAt !== null && wire.startedAt > times.firstVisibleAt) throw Error('First visible text predates dialogue')
     if (!request.summary && endedAt > times.endedAt) throw Error('Dialogue ended after idle')
     if ((native && !Array.isArray(request.body.contents)) ||
         (!native && (wire.protocol !== 'openai' || request.body.model !== defaultModel || !Array.isArray(request.body.messages ?? request.body.input))) ||
@@ -156,6 +166,75 @@ function pair(entries, wires, times, guard) {
   return requests
 }
 
+// Input is a single isolated walk's transcript and its existing in-memory wire
+// rows. No transport, archive writer, approval, media generation or budget here.
+function photoUpload(body, row, arm, first, opening) {
+  let imageBytes = 0, openingImageBytes = 0, openingData = null
+  const partsOf = message => {
+    if (!Array.isArray(message.parts)) throw Error('Expected native Gemini parts')
+    return message.parts
+  }
+  function count(part) {
+    if (part.fileData || part.file_data || part.image_url || part.inline_data || part.function_response) {
+      throw Error('Unsupported image representation')
+    }
+    if (!Object.hasOwn(part, 'inlineData')) return null
+    const { mimeType, data } = part.inlineData ?? {}
+    if (typeof mimeType !== 'string' || !mimeType.startsWith('image/') || typeof data !== 'string' || !data) throw Error('Expected inline image')
+    const bytes = Buffer.from(data, 'base64')
+    if (bytes.toString('base64') !== data) throw Error('Incomplete inline image')
+    imageBytes += bytes.length
+    return { data, bytes: bytes.length }
+  }
+  for (const message of body.contents) {
+    const parts = partsOf(message)
+    const text = message.role === 'user' ? parts.map(p => p.text).join('') : ''
+    for (const part of parts) {
+      const direct = count(part)
+      if (part.functionResponse?.parts) for (const child of partsOf(part.functionResponse)) count(child)
+      if (!direct) continue
+      if (text.includes(photoPrompts[1])) throw Error('Unexpected attached image in follow-up')
+      if (!text.includes(photoPrompts[0])) continue
+      if (openingData || arm === 'text') throw Error('Wrong number of opening photos')
+      openingData = direct.data
+      openingImageBytes = direct.bytes
+    }
+  }
+  if (first && arm === 'photo' && !openingData) throw Error('Missing photo on first request')
+  if (first && arm === 'text' && imageBytes) throw Error('Unexpected image in control')
+  return { openingData, numbers: { requestBytes: Buffer.byteLength(row.requestBody, 'utf8'), imageBytes, openingImageBytes,
+    sameOpeningImage: arm === 'text' || first ? null : openingData !== null && openingData === opening } }
+}
+
+export function photoTrial({ arm, events, wire, transcript }) {
+  const via = transportOf(wire)
+  if (!['photo', 'text'].includes(arm) || !via || !wire.length) throw Error('Missing photo arm or transport')
+  if ([...events, ...wire].some(r => ![1, 2].includes(r.turn))) throw Error('Unassigned photo turn')
+  for (const [i, row] of wire.entries()) {
+    if (row.kind !== undefined || row.bodySource !== 'raw-utf8' || row.redacted !== false || row.truncated !== false ||
+        typeof row.requestBody !== 'string' || !row.requestBody.isWellFormed() || row.protocol !== 'gemini') throw Error('Need complete original Gemini wire')
+    if (i && (row.turn < wire[i - 1].turn || row.startedAt < wire[i - 1].endedAt)) throw Error('Ambiguous request order')
+  }
+  const session = splitSession(transcript, photoPrompts)
+  let opening
+  const turns = photoPrompts.map((prompt, i) => {
+    const times = turnTimes(events.filter(r => r.turn === i + 1), true)
+    const rows = wire.filter(r => r.turn === i + 1)
+    const requests = pair(session.turns[i], rows, times, false)
+    for (const [j, request] of requests.entries()) {
+      const first = i === 0 && j === 0
+      const result = photoUpload(request.body, rows[j], arm, first, opening)
+      if (first) opening = result.openingData
+      request.upload = result.numbers
+    }
+    return { prompt, ...times, requests }
+  })
+  const result = photoSample({ turns, session: session.session })
+  // No image hash, dynamic key, raw text or individual before/after hashes in breaks.
+  return { ...result, arm, via, mode: via === 'rehearsal-vendor' ? 'rehearsal' : 'unverified-import',
+    breaks: result.breaks.map(({ request, afterCompaction, field, char }) => ({ request, afterCompaction, field, char })) }
+}
+
 function readTrial(dir, manifest, media, guard) {
   const { id, payload } = read(dir, 'before.json')
   if (typeof id !== 'string' || !id.trim()) throw Error('Missing project identity')
@@ -164,7 +243,7 @@ function readTrial(dir, manifest, media, guard) {
   const session = sessionTurns(dir)
   const events = read(dir, 'events.jsonl')
   const byTurn = prompts.map((_, i) => events.filter(e => e.turn === i + 1))
-  const timings = byTurn.map(turnTimes)
+  const timings = byTurn.map(rows => turnTimes(rows))
   const wire = guard ? guardRows(read(dir, 'bodies.json'), timings) : read(dir, 'wire.jsonl')
   const via = transportOf(wire)
   if ([...events, ...wire].some(row => ![1, 2, 3].includes(row.turn))) throw Error('Unassigned turn')
@@ -200,8 +279,8 @@ export function captureFilm(root, { source = 'wire' } = {}) {
 // No submission, transport, persistent browser globals or text leaves this observer.
 export function watchPanel(panel, selectors) {
   const doc = panel.ownerDocument, view = doc.defaultView
-  function visibleText(node) {
-    const flow = node.closest(selectors.flow)
+  if (selectors.spend && panel.querySelector(selectors.spend)) throw Error('Existing pending spend card')
+  function visibleText(node, flow = node.closest(selectors.flow)) {
     if (!flow) return false
     const bounds = flow.getBoundingClientRect()
     const walker = doc.createTreeWalker(node, view.NodeFilter.SHOW_TEXT)
@@ -222,7 +301,7 @@ export function watchPanel(panel, selectors) {
   }
   const rows = []
   const emit = type => rows.push({ type, at: Date.now() })
-  let timer, running = false, visible = false
+  let timer, running = false, visible = false, card = false
   const stop = () => {
     panel.removeEventListener('click', onSend, true)
     view.clearInterval(timer)
@@ -242,6 +321,7 @@ export function watchPanel(panel, selectors) {
     const button = event.target.closest(selectors.send)
     if (button?.dataset.v4SendIntent !== 'send') return
     panel.removeEventListener('click', onSend, true)
+    if (selectors.spend && panel.querySelector(selectors.spend)) { emit('stale-card'); return }
     const prior = panel.querySelectorAll(selectors.user).length
     emit('send')
     if (!checkForeground()) return
@@ -255,13 +335,16 @@ export function watchPanel(panel, selectors) {
       running ||= active
       const users = panel.querySelectorAll(selectors.user)
       if (users.length !== prior + 1) return
+      // The spend slot is a sibling of the scroll area and may appear before prose.
+      const slot = selectors.spend && panel.querySelector(selectors.spend)
+      if (!card && slot && visibleText(slot, panel)) { emit('visible-card'); card = true }
       if (!visible) {
         const prose = panel.querySelectorAll(selectors.assistant + ' [data-v4-markdown]')
         visible = [...prose].some(node =>
           (users[prior].compareDocumentPosition(node) & view.Node.DOCUMENT_POSITION_FOLLOWING) && visibleText(node))
         if (visible) emit('visible-text')
       }
-      if (running && !active) {
+      if (running && !active && !slot) {
         emit('idle')
         stop()
       }
@@ -271,17 +354,36 @@ export function watchPanel(panel, selectors) {
   return { rows, stop }
 }
 
+// A pending card may outlive the turn timeout. Preserve the observed events
+// without pretending it went idle or clicking a confirmation.
+export async function observePhotoTurn(win, turn) {
+  if (![1, 2].includes(turn)) throw Error('Unexpected photo turn')
+  const handle = await panelHandle(win, true)
+  return async () => {
+    try {
+      const rows = await handle.evaluate(state => { state.stop(); return state.rows })
+      if (rows.some(r => r.type === 'idle')) rows.push({ type: 'observed-end', at: Date.now() })
+      return rows.map(row => ({ ...row, turn }))
+    } finally { await handle.dispose() }
+  }
+}
+
+async function panelHandle(win, photo) {
+  const { AGENT_PANEL, APPROVAL_CARD, COMPOSER, COMPOSER_SEND, ASSISTANT_MESSAGE, USER_BUBBLE, V4_FLOW } = await import('../../tests/ux/agent-runtime-walk-support.mjs')
+  return win.locator(AGENT_PANEL).evaluateHandle(watchPanel, {
+    composer: COMPOSER, send: COMPOSER_SEND, assistant: ASSISTANT_MESSAGE, user: USER_BUBBLE, flow: V4_FLOW,
+    ...(photo ? { spend: APPROVAL_CARD + '[data-kind="spend"]' } : {}),
+  })
+}
+
 export async function observeFilmTurn(win, projectRoot, turn) {
   if (![1, 2, 3].includes(turn)) throw Error('Unexpected turn')
-  const { AGENT_PANEL, COMPOSER, COMPOSER_SEND, ASSISTANT_MESSAGE, USER_BUBBLE, V4_FLOW } = await import('../../tests/ux/agent-runtime-walk-support.mjs')
   const snapshot = () => {
     const { id, payload } = read(projectRoot, '.nomi/project.json')
     return { id, payload: { timeline: payload.timeline } }
   }
   const before = turn === 1 ? snapshot() : undefined
-  const handle = await win.locator(AGENT_PANEL).evaluateHandle(watchPanel, {
-    composer: COMPOSER, send: COMPOSER_SEND, assistant: ASSISTANT_MESSAGE, user: USER_BUBBLE, flow: V4_FLOW,
-  })
+  const handle = await panelHandle(win, false)
   // The host calls this after independently verifying idle and persistence.
   return async () => {
     try {

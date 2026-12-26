@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,6 +8,8 @@ import { calculateCost } from '@earendil-works/pi-ai/models'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { measuredFixtureUsage } from '../../tests/ux/agent-runtime-fixture.mjs'
 import { requireRealMediaAssets } from '../../tests/ux/fixtures/realMedia.mjs'
+import { compareShortFilmReports } from './short-film-cap.mjs'
+import { meterRehearsal } from './short-film-wire.mjs'
 import { captureFilm } from './short-film-capture.mjs'
 import { normalizeUsage } from './budget.mjs'
 import { editOf, loadTimeline, saveTimeline } from './fixture.mjs'
@@ -145,7 +148,7 @@ function rehearsal({ media, nodes, image }, root, run) {
     return { prompt, sentAt, firstVisibleAt: sentAt + 300 + run, endedAt: sentAt + 1000 + run,
       requests: [{ body, protocol: 'openai', assistant, cacheReported: true }], timeline: project.timeline }
   })
-  return { mode: 'rehearsal', revision: revision(), session: digest('fixture-' + run), media: [...media], turns }
+  return { mode: 'rehearsal', revision: revision(), session: digest(randomUUID()), media: [...media], turns }
 }
 
 export function dryTrials() {
@@ -194,7 +197,7 @@ export function writeRehearsal(root) {
       const post = (entry, parts) => {
         const u = (entry.message ?? entry).usage
         const startedAt = t.sentAt + 50 + ordinal * 150
-        wire.push({ index: ordinal++, turn, startedAt, endedAt: startedAt + 120, protocol: 'gemini', model: defaultModel, provider: 'apimart',
+        wire.push({ via: 'rehearsal-vendor', index: ordinal++, turn, startedAt, endedAt: startedAt + 120, protocol: 'gemini', model: defaultModel, provider: 'apimart',
           requestBody: JSON.stringify({ systemInstruction: { parts: [{ text: 'PRIVATE' }] }, tools: [], contents: parts }),
           usageMetadata: { cachedContentTokenCount: u.cacheRead, promptTokenCount: u.input + u.cacheRead, candidatesTokenCount: u.output } })
         add(entry)
@@ -225,19 +228,37 @@ function replay() {
   const root = makeTempDir('film-replay-')
   try {
     writeRehearsal(root)
-    return captureSeries(root)
+    return captureFilm(root)
   } finally { cleanupTestTemp(root) }
+}
+
+// Imported logs and probe results remain read-only diagnostics.
+export async function rehearseSeries(task, fixtures) {
+  if (task === 'phone-photo' || task === 'photo-control') {
+    if (fixtures !== undefined) throw Error('No external photo input')
+    return meterRehearsal(task, { revision: revision() })
+  }
+  if (!['short-film', 'mid-chat'].includes(task)) throw Error('Unknown rehearsal')
+  const runs = fixtures ?? replay()
+  if (runs.length !== 3 || runs.some(run => run.mode !== 'rehearsal' || run.via !== 'rehearsal-vendor')) {
+    throw Error('Expected three generated projects')
+  }
+  return meterRehearsal(task, summarizeFilm(runs), runs)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   const { values } = parseArgs({ options: { 'dry-run': { type: 'boolean' }, replay: { type: 'boolean' },
+    rehearse: { type: 'string' }, compare: { type: 'string', multiple: true },
     capture: { type: 'string' }, 'mac-capture': { type: 'string' }, 'probe-capture': { type: 'string' } } })
-  if (Object.keys(values).length !== 1) throw Error('Use --dry-run, --replay, --capture <directory>, --mac-capture <directory> or --probe-capture <jsonl>')
+  if (Object.keys(values).length !== 1 || (values.compare && values.compare.length !== 2)) {
+    throw Error('Use --rehearse short-film|mid-chat|phone-photo|photo-control, --compare A --compare B, --dry-run, --replay, --capture, --mac-capture or --probe-capture')
+  }
   try {
-    const report = values['probe-capture']
-      ? await replayProbe(fs.readFileSync(values['probe-capture'], 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line)))
+    const report = values.rehearse !== undefined ? await rehearseSeries(values.rehearse)
+      : values.compare ? compareShortFilmReports(...values.compare.map(file => JSON.parse(fs.readFileSync(file, 'utf8'))))
+      : values['probe-capture'] ? await replayProbe(fs.readFileSync(values['probe-capture'], 'utf8').trim().split(/\r?\n/).map(line => JSON.parse(line)))
       : values['mac-capture'] ? captureSeries(values['mac-capture'], { source: 'guard' })
-        : values.capture ? captureSeries(values.capture) : replay()
+      : values.capture ? captureSeries(values.capture) : summarizeFilm(replay())
     if (values['dry-run']) {
       report.probe = await probeDelays({ ...probeInput(defaultModel, 'gemini'), rehearsal: true,
         send: async wire => {
