@@ -18,7 +18,7 @@ vi.mock('electron', async (importOriginal) => {
   };
 });
 
-import { UPSTREAM_TEXT_MODEL_FACTS } from '../shared/modelFacts.generated';
+import { UPSTREAM_TEXT_MODEL_FACTS, type UpstreamTextModelFact, type UpstreamTextModelKey } from '../shared/modelFacts.generated';
 import {
   estimateMaxCallCostUsd,
   expectedWireThinkingToken,
@@ -34,55 +34,123 @@ import {
   unwrapLaneMetric,
 } from '../../scripts/eval-chat-thinking-levels';
 
-describe('Issue #350 Item 2 · 16 chat models thinking-level free rehearsal', () => {
-  it('discovers all 16 declareReasoning=false models from UPSTREAM_TEXT_MODEL_FACTS and derives distinct low/high pairs', () => {
-    const targets = selectDisabledReasoningModels();
-    expect(targets).toHaveLength(16);
-    expect(targets).toContain('gemini-4-neon');
-    expect(targets).toContain('deepseek-v4-pro');
-    expect(targets).not.toContain('gpt-6-luna');
+describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () => {
+  it('dynamically discovers all declareReasoning=false models from real UPSTREAM_TEXT_MODEL_FACTS and rehearses 2 cells (low+high) per discovered model', async () => {
+    const expectedDisabled = (Object.keys(UPSTREAM_TEXT_MODEL_FACTS) as UpstreamTextModelKey[])
+      .filter((key) => UPSTREAM_TEXT_MODEL_FACTS[key].declareReasoning === false)
+      .sort((a, b) => a.localeCompare(b));
+    const expectedEnabled = (Object.keys(UPSTREAM_TEXT_MODEL_FACTS) as UpstreamTextModelKey[])
+      .filter((key) => UPSTREAM_TEXT_MODEL_FACTS[key].declareReasoning === true);
 
-    for (const modelKey of targets) {
+    const discovered = selectDisabledReasoningModels();
+    expect(discovered).toEqual(expectedDisabled);
+    expect(discovered.length).toBeGreaterThanOrEqual(1);
+    for (const enabledKey of expectedEnabled) {
+      expect(discovered).not.toContain(enabledKey);
+    }
+
+    for (const modelKey of discovered) {
       const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
+      expect(fact.declareReasoning).toBe(false);
       const pair = selectLowHighPair(fact);
       expect(pair.low, `${modelKey}: distinct low/high`).not.toBe(pair.high);
       expect(fact.reasoningLevels, `${modelKey}: low supported`).toContain(pair.low);
       expect(fact.reasoningLevels, `${modelKey}: high supported`).toContain(pair.high);
     }
 
-    // Specific non-standard level maps stay faithful to upstream facts:
-    expect(selectLowHighPair(UPSTREAM_TEXT_MODEL_FACTS['deepseek-v4-pro'])).toEqual({ low: 'high', high: 'max' });
-    expect(selectLowHighPair(UPSTREAM_TEXT_MODEL_FACTS['qwen3.8-max'])).toEqual({ low: 'low', high: 'xhigh' });
-    expect(selectLowHighPair(UPSTREAM_TEXT_MODEL_FACTS['gemini-4-neon'])).toEqual({ low: 'low', high: 'high' });
-  });
-
-  it('rehearses all 16 models end-to-end over real pi-ai wire serialization with $0 external calls', async () => {
     const report = await runThinkingLevelsRehearsal({ tier: 'mock' });
-
     expect(report.tier).toBe('mock');
-    expect(report.targetModelCount).toBe(16);
-    expect(report.totalRequests).toBe(32);
+    expect(report.targetModelCount).toBe(discovered.length);
+    expect(report.totalRequests).toBe(discovered.length * 2);
     expect(report.budgetStopped).toBe(false);
     expect(report.passed).toBe(true);
-    expect(report.models).toHaveLength(16);
+    expect(report.models).toHaveLength(discovered.length);
+    expect(report.models.map((item) => item.modelKey)).toEqual(discovered);
 
-    const byKey = new Map(report.models.map((item) => [item.modelKey, item]));
-
-    // 4 Google native models route to /v1beta/...:streamGenerateContent with uppercase thinkingLevel + includeThoughts=true.
-    for (const geminiKey of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash'] as const) {
-      const row = byKey.get(geminiKey)!;
-      expect(row.protocol).toBe('google-generative-ai');
-      expect(row.low.path).toBe(`/v1beta/models/${geminiKey}:streamGenerateContent`);
-      expect(row.low.observedWireToken).toBe('LOW');
-      expect(row.high.observedWireToken).toBe('HIGH');
-      expect(row.low.includeThoughts).toBe(true);
-      expect(row.high.includeThoughts).toBe(true);
+    for (const row of report.models) {
+      const fact = UPSTREAM_TEXT_MODEL_FACTS[row.modelKey];
+      expect(row.low.requestCount).toBe(1);
+      expect(row.high.requestCount).toBe(1);
+      expect(row.low.turnSucceeded).toBe(true);
+      expect(row.high.turnSucceeded).toBe(true);
+      expect(row.low.wireMatched).toBe(true);
+      expect(row.high.wireMatched).toBe(true);
       expect(row.wireDiffers).toBe(true);
       expect(row.passed).toBe(true);
+      if (row.protocol === 'openai-compatible' || row.protocol === 'openai-responses') {
+        expect(row.low.reasoningTokens).toBe(16);
+        expect(row.high.reasoningTokens).toBe(128);
+      }
+      if (row.protocol === 'google-generative-ai') {
+        expect(row.low.path).toBe(`/v1beta/models/${row.modelKey}:streamGenerateContent`);
+        expect(row.low.includeThoughts).toBe(true);
+        expect(row.high.includeThoughts).toBe(true);
+        expect(row.low.observedWireToken).toBe(row.low.observedWireToken?.toUpperCase());
+        expect(row.high.observedWireToken).toBe(row.high.observedWireToken?.toUpperCase());
+      }
+      const expectedIssues = probeReadinessIssues(fact);
+      expect(row.readinessIssues).toEqual(expectedIssues);
+      expect(row.panelEligible).toBe(row.passed && expectedIssues.length === 0);
+    }
+  }, 60_000);
+
+  it('validates fixed synthetic fixtures, protocol wire serialization, and simulated completed default registrations (N -> N-2)', async () => {
+    // 1) Fixed synthetic fixture: exact target count independent of real catalog changes.
+    const baseFact = UPSTREAM_TEXT_MODEL_FACTS['gemini-4-neon'];
+    const syntheticFacts: Record<string, UpstreamTextModelFact> = {
+      'synth-disabled-b': { ...baseFact, declareReasoning: false },
+      'synth-enabled-a': { ...baseFact, declareReasoning: true },
+      'synth-disabled-a': { ...baseFact, declareReasoning: false },
+      'synth-enabled-b': { ...baseFact, declareReasoning: true },
+    };
+    expect(selectDisabledReasoningModels(syntheticFacts)).toEqual(['synth-disabled-a', 'synth-disabled-b']);
+
+    // 2) Simulated completed default registrations turning target count from N -> N-2 cleanly passes.
+    const simulatedDefaults: readonly UpstreamTextModelKey[] = ['gemini-4-neon', 'claude-sonnet-5-5'];
+    const beforeRegistration: Record<string, UpstreamTextModelFact> = { ...UPSTREAM_TEXT_MODEL_FACTS };
+    for (const key of simulatedDefaults) {
+      beforeRegistration[key] = { ...beforeRegistration[key]!, declareReasoning: false };
+    }
+    const beforeTargets = selectDisabledReasoningModels(beforeRegistration);
+
+    const afterRegistration: Record<string, UpstreamTextModelFact> = { ...beforeRegistration };
+    for (const key of simulatedDefaults) {
+      afterRegistration[key] = { ...afterRegistration[key]!, declareReasoning: true };
+    }
+    const afterTargets = selectDisabledReasoningModels(afterRegistration);
+
+    expect(afterTargets).toHaveLength(beforeTargets.length - 2);
+    for (const key of simulatedDefaults) {
+      expect(beforeTargets).toContain(key);
+      expect(afterTargets).not.toContain(key);
     }
 
-    // OpenAI-compatible relay models route to /v1/chat/completions with distinct reasoning_effort tokens
-    // and unwrap LaneMetric reasoningTokens accurately (low=16, high=128).
+    const reducedReport = await runThinkingLevelsRehearsal({ tier: 'mock', modelKeys: afterTargets });
+    expect(reducedReport.targetModelCount).toBe(afterTargets.length);
+    expect(reducedReport.totalRequests).toBe(afterTargets.length * 2);
+    expect(reducedReport.budgetStopped).toBe(false);
+    expect(reducedReport.passed).toBe(true);
+
+    // 3) Explicit fixed model subset verifies Google native + OpenAI-compatible wire tokens & LaneMetric unwrapping
+    //    regardless of whether those models remain declareReasoning=false in the real catalog.
+    const fixedModels: readonly UpstreamTextModelKey[] = ['gemini-4-neon', 'deepseek-v4-pro', 'qwen3.8-max'];
+    const fixedReport = await runThinkingLevelsRehearsal({ tier: 'mock', modelKeys: fixedModels });
+    expect(fixedReport.targetModelCount).toBe(3);
+    expect(fixedReport.totalRequests).toBe(6);
+    expect(fixedReport.passed).toBe(true);
+
+    const byKey = new Map(fixedReport.models.map((item) => [item.modelKey, item]));
+
+    const gemini = byKey.get('gemini-4-neon')!;
+    expect(gemini.protocol).toBe('google-generative-ai');
+    expect(gemini.low.path).toBe('/v1beta/models/gemini-4-neon:streamGenerateContent');
+    expect(gemini.low.observedWireToken).toBe('LOW');
+    expect(gemini.high.observedWireToken).toBe('HIGH');
+    expect(gemini.low.includeThoughts).toBe(true);
+    expect(gemini.high.includeThoughts).toBe(true);
+    expect(gemini.wireDiffers).toBe(true);
+    expect(gemini.passed).toBe(true);
+
     const deepseek = byKey.get('deepseek-v4-pro')!;
     expect(deepseek.protocol).toBe('openai-compatible');
     expect(deepseek.low.observedWireToken).toBe('high');
@@ -98,13 +166,14 @@ describe('Issue #350 Item 2 · 16 chat models thinking-level free rehearsal', ()
     expect(qwenMax.high.reasoningTokens).toBe(128);
     expect(qwenMax.wireDiffers).toBe(true);
 
-    // Readiness blockers surface models missing explicit offToken or thinkingLevelMap before declareReasoning can flip true.
-    expect(byKey.get('minimax-m3')!.readinessIssues.some((msg) => msg.includes('thinkingLevelMap'))).toBe(true);
-    for (const missingOff of ['claude-haiku-5-5', 'deepseek-v4-pro', 'minimax-m3', 'qwen3.8-flash', 'qwen3.8-max'] as const) {
-      expect(byKey.get(missingOff)!.readinessIssues.some((msg) => msg.includes('offToken'))).toBe(true);
-      expect(byKey.get(missingOff)!.panelEligible).toBe(false);
-    }
-    expect(byKey.get('gemini-4-neon')!.readinessIssues).toEqual([]);
+    // 4) Synthetic readiness issue checks (independent of real catalog registration progress).
+    expect(probeReadinessIssues({ reasoning: true, thinkingLevelMap: null, offToken: null })).toEqual([
+      'thinkingLevelMap is null (requires relayOverrides.thinkingLevelMap)',
+    ]);
+    expect(probeReadinessIssues({ reasoning: true, thinkingLevelMap: { low: 'low', high: 'high' }, offToken: undefined })).toEqual([
+      'offToken is undefined (requires explicit null or wire string via relayOverrides.offToken)',
+    ]);
+    expect(probeReadinessIssues({ reasoning: true, thinkingLevelMap: { low: 'low', high: 'high' }, offToken: null })).toEqual([]);
   }, 60_000);
 
   it('extracts wire signals accurately and enforces the $0.50 paid budget cap before sending requests', async () => {
@@ -148,17 +217,40 @@ describe('Issue #350 Item 2 · 16 chat models thinking-level free rehearsal', ()
     expect(budgetCapped.models[0]?.low.error).toMatch(/^budget_exceeded:/);
   });
 
-  it('fails closed on missing pricing, charges worst-case on omitted usage, stops Fable 2x at 8192 before $0.50, and never retries on 429', async () => {
+  it('blocks pricingOverrides on paid single tier, fails closed on missing pricing, charges worst-case on omitted usage, stops Fable 2x at 8192 before $0.50, and never retries on 429', async () => {
+    // 0) Paid single tier MUST reject pricingOverrides immediately before sending any request (zero-price bypass blocked).
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      await expect(
+        runThinkingLevelsRehearsal({
+          tier: 'single',
+          credential: 'sk-never-sent',
+          modelKeys: ['claude-fable-5.1'],
+          maxBudgetUsd: 0.0001,
+          pricingOverrides: {
+            'claude-fable-5.1': {
+              inputPerMTokUsd: 0,
+              outputPerMTokUsd: 0,
+              source: { url: 'https://example.invalid', checkedAt: '2026-12-26' },
+            },
+          },
+        }),
+      ).rejects.toThrow(/pricingOverrides is only allowed in mock tier/);
+      await expect(
+        runThinkingLevelsRehearsal({
+          tier: 'single',
+          credential: 'sk-never-sent',
+          modelKeys: ['claude-fable-5.1'],
+          pricingOverrides: { 'claude-fable-5.1': undefined },
+        }),
+      ).rejects.toThrow(/pricingOverrides is only allowed in mock tier/);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+
     // 1) Missing pricing fails closed (never $0 fallback).
     expect(() => estimateMaxCallCostUsd(undefined, 1024)).toThrow(/pricing_missing/);
-    await expect(
-      runThinkingLevelsRehearsal({
-        tier: 'single',
-        credential: 'sk-never-sent',
-        modelKeys: ['claude-fable-5.1'],
-        pricingOverrides: { 'claude-fable-5.1': undefined },
-      }),
-    ).rejects.toThrow(/pricing_missing/);
 
     // 2) Unit verification: omitted / zero-filled usage charges worstCaseUsd (never $0).
     const fablePricing = {
@@ -290,7 +382,7 @@ describe('Issue #350 Item 2 · 16 chat models thinking-level free rehearsal', ()
     }
   });
 
-  it('unwraps LaneMetric objects accurately and redacts secrets from all arg/error/stderr paths', () => {
+  it('unwraps LaneMetric objects accurately and redacts JSON keys, Basic/Bearer/Token auth headers, and raw CLI args across all paths', async () => {
     // LaneMetric unwrapping
     expect(unwrapLaneMetric({ state: 'known', value: 128 })).toBe(128);
     expect(unwrapLaneMetric({ state: 'known', value: 0 })).toBe(0);
@@ -301,7 +393,7 @@ describe('Issue #350 Item 2 · 16 chat models thinking-level free rehearsal', ()
     expect(unwrapLaneMetric(42)).toBeNull();
     expect(unwrapLaneMetric(null)).toBeNull();
 
-    // Secret redaction helper
+    // Secret redaction helper: env secrets, Bearer/Basic/Token headers, JSON-quoted keys (case-insensitive)
     const fakeKey = 'sk-fake-never-echo-1234567890abcdef';
     const fakeEnvSecret = 'apimart-env-secret-99887766';
     expect(redactSecrets(`Bearer ${fakeKey} api_key=abc123456789 ${fakeEnvSecret}`, {
@@ -312,31 +404,111 @@ describe('Issue #350 Item 2 · 16 chat models thinking-level free rehearsal', ()
     })).toBe('Failed with [REDACTED]');
     expect(formatProbeError(new Error(`Invalid header Bearer ${fakeKey}`), [fakeKey])).not.toContain(fakeKey);
 
-    // parseArgs never echoes key-like string passed via --models
-    let caughtMessage = '';
-    try {
-      parseArgs(['--mock', '--models', fakeKey]);
-    } catch (error) {
-      caughtMessage = error instanceof Error ? error.message : String(error);
-    }
-    expect(caughtMessage).toContain('[REDACTED]');
-    expect(caughtMessage).not.toContain(fakeKey);
+    // Exact P2 counterexample 1: JSON-quoted api_key / authorization / token / access_token (case-insensitive)
+    const jsonApiKeyRedacted = redactSecrets('{"api_key":"demo-private-key-only"}');
+    expect(jsonApiKeyRedacted).not.toContain('demo-private-key-only');
+    expect(jsonApiKeyRedacted).toBe('{"api_key":"[REDACTED]"}');
 
-    // Real CLI subprocess regression: passing fake key via --models never echoes it to stderr
-    const scriptPath = path.resolve(process.cwd(), 'scripts/eval-chat-thinking-levels.ts');
-    const cli = spawnSync(
-      process.execPath,
-      ['--import=tsx', scriptPath, '--mock', '--models', fakeKey],
-      {
-        cwd: process.cwd(),
-        encoding: 'utf8',
-        env: { ...process.env, APIMART_API_KEY: fakeEnvSecret },
-      },
+    const jsonMixedRedacted = redactSecrets(
+      '{"API_KEY":"demo-private-key-only","Authorization":"Basic ZGVtbzpleGFtcGxl","token":"tok-secret-99","access_token":"acc-secret-88"}',
     );
-    expect(cli.status).toBe(1);
-    expect(cli.stdout).not.toContain(fakeKey);
-    expect(cli.stderr).not.toContain(fakeKey);
-    expect(cli.stderr).not.toContain(fakeEnvSecret);
-    expect(cli.stderr).toContain('[REDACTED]');
+    expect(jsonMixedRedacted).not.toContain('demo-private-key-only');
+    expect(jsonMixedRedacted).not.toContain('ZGVtbzpleGFtcGxl');
+    expect(jsonMixedRedacted).not.toContain('tok-secret-99');
+    expect(jsonMixedRedacted).not.toContain('acc-secret-88');
+
+    // Exact P2 counterexample 2: full Authorization: <scheme> <credential> (Basic / Bearer / Token)
+    const basicHeaderRedacted = redactSecrets('Upstream rejected Authorization: Basic ZGVtbzpleGFtcGxl on retry');
+    expect(basicHeaderRedacted).not.toContain('ZGVtbzpleGFtcGxl');
+    expect(basicHeaderRedacted).toBe('Upstream rejected Authorization: [REDACTED] on retry');
+
+    const tokenHeaderRedacted = redactSecrets('Authorization: Token demo-token-xyz-789');
+    expect(tokenHeaderRedacted).not.toContain('demo-token-xyz-789');
+    expect(tokenHeaderRedacted).toBe('Authorization: [REDACTED]');
+
+    const standaloneBasicRedacted = redactSecrets('Rejected Basic ZGVtbzpleGFtcGxl');
+    expect(standaloneBasicRedacted).not.toContain('ZGVtbzpleGFtcGxl');
+
+    // End-to-end upstream error redaction through runThinkingLevelsRehearsal (SSE error chunk carrying both counterexamples)
+    const leakyUpstreamServer = createServer(async (req, res) => {
+      for await (const _chunk of req) {
+        // drain
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream', connection: 'close' });
+      res.end(
+        `data: ${JSON.stringify({
+          error: {
+            message: 'Upstream failed with {"api_key":"demo-private-key-only"} and Authorization: Basic ZGVtbzpleGFtcGxl',
+          },
+        })}\n\n`,
+      );
+    });
+    leakyUpstreamServer.listen(0, '127.0.0.1');
+    await once(leakyUpstreamServer, 'listening');
+    const leakyAddr = leakyUpstreamServer.address();
+    if (!leakyAddr || typeof leakyAddr === 'string') throw new Error('Expected ephemeral TCP port');
+    try {
+      const leakyReport = await runThinkingLevelsRehearsal({
+        tier: 'mock',
+        modelKeys: ['deepseek-v4-pro'],
+        mockOrigin: `http://127.0.0.1:${leakyAddr.port}`,
+      });
+      const serialized = JSON.stringify(leakyReport);
+      expect(serialized).not.toContain('demo-private-key-only');
+      expect(serialized).not.toContain('ZGVtbzpleGFtcGxl');
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        leakyUpstreamServer.closeAllConnections();
+        leakyUpstreamServer.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+
+    // Exact P2 counterexample 3: parseArgs & real CLI NEVER echo untrusted raw CLI arg values (keys, JSON, or local paths)
+    const rawLocalPath = '/Users/demo-user/private-workspace/secret-notes.json';
+    const rawJsonArg = '{"api_key":"demo-private-key-only"}';
+    for (const badArgv of [
+      ['--mock', '--models', fakeKey],
+      ['--mock', '--models', rawJsonArg],
+      ['--mock', '--models', rawLocalPath],
+      ['--tier', rawLocalPath],
+      ['--mock', rawLocalPath],
+    ]) {
+      let caughtMessage = '';
+      try {
+        parseArgs(badArgv);
+      } catch (error) {
+        caughtMessage = error instanceof Error ? error.message : String(error);
+      }
+      expect(caughtMessage.length).toBeGreaterThan(0);
+      expect(caughtMessage).not.toContain(fakeKey);
+      expect(caughtMessage).not.toContain('demo-private-key-only');
+      expect(caughtMessage).not.toContain(rawLocalPath);
+      expect(caughtMessage).not.toContain('demo-user');
+    }
+
+    // Real CLI subprocess regressions: passing fake key, JSON secret, or local path never echoes them to stdout/stderr
+    const scriptPath = path.resolve(process.cwd(), 'scripts/eval-chat-thinking-levels.ts');
+    for (const cliArgs of [
+      ['--mock', '--models', fakeKey],
+      ['--mock', '--models', rawJsonArg],
+      ['--mock', rawLocalPath],
+    ]) {
+      const cli = spawnSync(
+        process.execPath,
+        ['--import=tsx', scriptPath, ...cliArgs],
+        {
+          cwd: process.cwd(),
+          encoding: 'utf8',
+          env: { ...process.env, APIMART_API_KEY: fakeEnvSecret },
+        },
+      );
+      expect(cli.status).toBe(1);
+      expect(cli.stdout).not.toContain(fakeKey);
+      expect(cli.stderr).not.toContain(fakeKey);
+      expect(cli.stderr).not.toContain(fakeEnvSecret);
+      expect(cli.stderr).not.toContain('demo-private-key-only');
+      expect(cli.stderr).not.toContain(rawLocalPath);
+      expect(cli.stderr).not.toContain('demo-user');
+    }
   });
 });

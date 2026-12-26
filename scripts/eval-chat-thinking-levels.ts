@@ -163,8 +163,25 @@ export function extractWireThinkingSignal(
 
 const ENV_SECRET_NAME_RE = /(?:API_?KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH)/i;
 const KEY_PREFIX_RE = /\b(?:sk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{4,}|AIza[0-9A-Za-z_-]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|gsk_[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16})\b/g;
+const SECRET_FIELD_NAMES =
+  'api[_-]?key|x-api-key|authorization|proxy-authorization|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|secret[_-]?key|token|password|passwd|credential';
+const JSON_SECRET_KV_RE = new RegExp(
+  `((["'])(?:${SECRET_FIELD_NAMES})\\2\\s*[:=]\\s*)(["'])[^"'\\r\\n]*\\3`,
+  'gi',
+);
+const ESCAPED_JSON_SECRET_KV_RE = new RegExp(
+  `(\\\\"(?:${SECRET_FIELD_NAMES})\\\\"\\s*[:=]\\s*\\\\")[^"\\\\\\r\\n]*(\\\\")`,
+  'gi',
+);
+const AUTH_HEADER_RE =
+  /\b((?:proxy-)?authorization\s*[:=]\s*)(?:(?:Basic|Bearer|Token|Digest|ApiKey|Api-Key|OAuth|Negotiate|AWS4-HMAC-SHA256)\s+[^\s"',;}{]+|[^\s"',;}{]+)/gi;
+const AUTH_KV_RE = new RegExp(
+  `\\b((?:${SECRET_FIELD_NAMES})\\s*[:=]\\s*)(?:(["'])[^"'\\r\\n]*\\2|[^\\s"',;}{]+)`,
+  'gi',
+);
 const BEARER_RE = /\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}/gi;
-const AUTH_KV_RE = /\b((?:api[_-]?key|x-api-key|authorization|access[_-]?token|secret[_-]?key|token)\s*[:=]\s*)(["']?)([^\s"',;}{]+)\2/gi;
+const BASIC_AUTH_RE =
+  /\b([Bb][Aa][Ss][Ii][Cc]\s+)(?=[A-Za-z0-9+/=]*[A-Z])(?=[A-Za-z0-9+/=]*[a-z0-9+/=])[A-Za-z0-9+/]{8,}={0,2}(?=[\s"',;})]|$)/g;
 
 function collectEnvSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
   const secrets: string[] = [];
@@ -177,20 +194,7 @@ function collectEnvSecrets(env: NodeJS.ProcessEnv = process.env): string[] {
   return secrets;
 }
 
-function looksLikeSecretToken(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed) return false;
-  if (/^sk[-_]/i.test(trimmed) || /^bearer\s+/i.test(trimmed)) return true;
-  KEY_PREFIX_RE.lastIndex = 0;
-  if (KEY_PREFIX_RE.test(trimmed)) {
-    KEY_PREFIX_RE.lastIndex = 0;
-    return true;
-  }
-  KEY_PREFIX_RE.lastIndex = 0;
-  return trimmed.length >= 24 && !/\s/.test(trimmed) && /[A-Za-z]/.test(trimmed) && /\d/.test(trimmed);
-}
-
-/** 统一脱敏所有错误 / stderr / 参数校验输出中的密钥、Bearer token 与环境变量凭据。 */
+/** 统一脱敏所有错误 / stderr / 报告输出中的密钥、JSON 凭据、Authorization 鉴权头与环境变量凭据。 */
 export function redactSecrets(
   input: string,
   options?: { extraSecrets?: readonly (string | undefined)[]; env?: NodeJS.ProcessEnv },
@@ -207,8 +211,12 @@ export function redactSecrets(
   for (const secret of [...literals].sort((a, b) => b.length - a.length)) {
     out = out.split(secret).join('[REDACTED]');
   }
-  out = out.replace(BEARER_RE, '$1[REDACTED]');
+  out = out.replace(JSON_SECRET_KV_RE, '$1$3[REDACTED]$3');
+  out = out.replace(ESCAPED_JSON_SECRET_KV_RE, '$1[REDACTED]$2');
+  out = out.replace(AUTH_HEADER_RE, '$1[REDACTED]');
   out = out.replace(AUTH_KV_RE, '$1[REDACTED]');
+  out = out.replace(BEARER_RE, '$1[REDACTED]');
+  out = out.replace(BASIC_AUTH_RE, '$1[REDACTED]');
   out = out.replace(KEY_PREFIX_RE, '[REDACTED]');
   return out;
 }
@@ -216,12 +224,6 @@ export function redactSecrets(
 export function formatProbeError(error: unknown, extraSecrets: readonly (string | undefined)[] = []): string {
   const raw = error instanceof Error ? error.message : String(error);
   return redactSecrets(raw, { extraSecrets });
-}
-
-function sanitizeArgForError(value: string | undefined): string {
-  if (value === undefined) return 'undefined';
-  if (looksLikeSecretToken(value)) return '[REDACTED]';
-  return redactSecrets(value);
 }
 
 function hasValidPricing(pricing: Model['tokenPricing'] | undefined): pricing is NonNullable<Model['tokenPricing']> {
@@ -563,6 +565,7 @@ async function probeCell(params: {
   const rawError =
     wireError
     ?? (agent.state.errorMessage ? String(agent.state.errorMessage) : null)
+    ?? (assistantMessage?.errorMessage ? String(assistantMessage.errorMessage) : null)
     ?? (wireMatched ? null : `wire mismatch: expected ${expectedToken}, observed ${String(observedWireToken)}`);
 
   return {
@@ -595,7 +598,7 @@ export async function runThinkingLevelsRehearsal(options: {
   maxBudgetUsd?: number;
   maxOutputTokens?: number;
   mockReplies?: readonly FixtureReply[];
-  /** 仅限单测注入价目覆盖（例如设为 undefined 验证缺价目 fail-closed）。 */
+  /** 仅限 mock 单测注入价目覆盖（例如设为 undefined 验证缺价目 fail-closed）；非 mock 档位一律拒绝。 */
   pricingOverrides?: Readonly<Partial<Record<UpstreamTextModelKey, Model['tokenPricing'] | undefined>>>;
   /** 仅限 mock 单测指向本机 loopback 测试桩（拒绝非 loopback 地址）。 */
   mockOrigin?: string;
@@ -609,11 +612,17 @@ export async function runThinkingLevelsRehearsal(options: {
   if (!Number.isInteger(maxOutputTokens) || maxOutputTokens <= 0) {
     throw new Error(`Invalid maxOutputTokens: ${String(maxOutputTokens)}`);
   }
+  if (options.pricingOverrides !== undefined && tier !== 'mock') {
+    throw new Error('pricingOverrides is only allowed in mock tier');
+  }
+  if (options.mockReplies !== undefined && tier !== 'mock') {
+    throw new Error('mockReplies is only allowed in mock tier');
+  }
   if (options.mockOrigin !== undefined) {
     if (tier !== 'mock') throw new Error('mockOrigin is only allowed in mock tier');
     const parsedOrigin = new URL(options.mockOrigin);
     if (parsedOrigin.hostname !== '127.0.0.1' && parsedOrigin.hostname !== 'localhost') {
-      throw new Error(`mockOrigin must be loopback, got: ${parsedOrigin.hostname}`);
+      throw new Error('mockOrigin must use loopback host (127.0.0.1 or localhost)');
     }
   }
 
@@ -634,7 +643,8 @@ export async function runThinkingLevelsRehearsal(options: {
       const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey];
       const row = catalog.models.find((item) => item.vendorKey === 'apimart' && item.kind === 'text' && item.modelKey === modelKey);
       if (!fact || !row) throw new Error(`Missing model facts or seed row for ${modelKey}`);
-      const hasOverride = options.pricingOverrides !== undefined && Object.hasOwn(options.pricingOverrides, modelKey);
+      const hasOverride =
+        tier === 'mock' && options.pricingOverrides !== undefined && Object.hasOwn(options.pricingOverrides, modelKey);
       const pricing = hasOverride ? options.pricingOverrides![modelKey] : row.tokenPricing;
       let worstCaseUsd: number;
       try {
@@ -781,25 +791,40 @@ export function parseArgs(argv: readonly string[]) {
     } else if (arg === '--tier') {
       const next = argv[++i];
       if (next === 'single') tier = 'single';
-      else throw new Error(`Unsupported --tier value: ${sanitizeArgForError(next)}`);
+      else throw new Error('Invalid --tier value (expected "single")');
     } else if (arg === '--max-budget-usd') {
-      maxBudgetUsd = Number(argv[++i]);
+      const next = argv[++i];
+      if (next === undefined) throw new Error('Missing value for --max-budget-usd (expected positive number)');
+      maxBudgetUsd = Number(next);
+      if (!Number.isFinite(maxBudgetUsd) || maxBudgetUsd <= 0) {
+        throw new Error('Invalid --max-budget-usd value (expected positive number)');
+      }
     } else if (arg === '--max-output-tokens') {
-      maxOutputTokens = Number(argv[++i]);
+      const next = argv[++i];
+      if (next === undefined) throw new Error('Missing value for --max-output-tokens (expected positive integer)');
+      maxOutputTokens = Number(next);
+      if (!Number.isInteger(maxOutputTokens) || maxOutputTokens <= 0) {
+        throw new Error('Invalid --max-output-tokens value (expected positive integer)');
+      }
     } else if (arg === '--models') {
-      const raw = argv[++i] ?? '';
+      const raw = argv[++i];
+      if (!raw) throw new Error('Missing or empty --models value (expected comma-separated model keys)');
       const keys = raw.split(',').map((item) => item.trim()).filter(Boolean) as UpstreamTextModelKey[];
       if (keys.length === 0) throw new Error('Empty --models list');
       for (const key of keys) {
         if (!Object.hasOwn(UPSTREAM_TEXT_MODEL_FACTS, key)) {
-          throw new Error(`Unknown model in --models: ${sanitizeArgForError(key)}`);
+          throw new Error('Unknown model key in --models (must match UPSTREAM_TEXT_MODEL_FACTS)');
         }
       }
       modelKeys = keys;
     } else if (arg === '--out') {
-      outPath = argv[++i];
+      const next = argv[++i];
+      if (!next) throw new Error('Missing value for --out (expected output file path)');
+      outPath = next;
     } else {
-      throw new Error(`Unknown argument: ${sanitizeArgForError(arg)}`);
+      throw new Error(
+        'Unsupported CLI argument (allowed: --mock, --tier single, --max-budget-usd, --max-output-tokens, --models, --out)',
+      );
     }
   }
   if (!tier) throw new Error('Specify --mock (free rehearsal) or --tier single (paid live run)');
