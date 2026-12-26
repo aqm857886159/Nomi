@@ -123,6 +123,9 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.unknownShort.notListed': Object.freeze({ 'zh-CN': '价目未收录', en: 'Not listed' }),
   // 同一条样片第二次出高清的确认框（板 SampleMode sample.confirm-second-hd，用户 2026-11-26 拍板原文；正文不印数）：只认这一句。
   'generationCommon.sample.secondFinal.message': Object.freeze({ 'zh-CN': '再出一次会按 {{resolution}} 全价再扣一次。', en: 'Another one charges the full {{resolution}} price again.' }),
+  // Agent 付费卡部分有价小计后的未计入说明（#146）：只认这两句。
+  'agentPanelV4.spendPriceUnknownMore_one': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
+  'agentPanelV4.spendPriceUnknownMore_other': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'generationCommon.composer.sendCost.unitCredits': Object.freeze({ 'zh-CN': '积分', en: 'Credits' }),
   'generationCommon.composer.sendCostLowBalance.shortfall': Object.freeze({ 'zh-CN': '还差 {{value}} 积分', en: 'Short {{value}} credits' }),
   'generationCommon.composer.sendCostLowBalance.topUp': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
@@ -182,6 +185,10 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
   'generationCommon.spend.resend.waiting': Object.freeze({
     'zh-CN': '上一次还没结束。\n再发一次可能会再扣一次钱。',
     en: 'The last request has not finished.\nSending it again may charge you again.',
+  }),
+  'onboardingProviders.customCall.testCancelled': Object.freeze({
+    'zh-CN': '试跑已停止，脚本草稿仍保留。请求如果已经发出，服务商可能照常计费。',
+    en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
   }),
 })
 if (JSON.stringify(Object.keys(CHARGE_RISK_DISCLOSURE_EXACT).sort()) !== JSON.stringify([...CHARGE_RISK_DISCLOSURE_KEYS].sort())) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 真模型数字 · 「挂分镜技能，真模型起草 13 镜（图片关键帧 + 视频）分镜，draft_shots 第一次就收吗」
+// 真模型数字 · 「挂分镜技能，真模型起草 13 镜（图片关键帧 + 视频）分镜，add_shots 第一次就收吗」
 //
 //   pnpm build && NOMI_SPEND_OK=1 node tests/ux/agent-storyboard-draft-real.paid.mjs
 //

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { bundleProduct, openProductPage } from '../../../../design/productPage.testkit'
+import { assertTailwindApplied, freshTailwindCss } from '../../../../../tests/ux/_freshTailwindCss.mjs'
 
 /**
  * 画布文字节点：盘上有的字，节点里就看得见；接着写，一个字不少（2026-12-24，正式版 v0.25.1 上坐实）。
@@ -25,6 +26,8 @@ import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
 import { generateText } from './src/workbench/generationCanvas/runner/textActions'
+import { runGenerationNode } from './src/workbench/generationCanvas/runner/generationRunController'
+import { requestTaskCancel } from './src/workbench/generationCanvas/runner/localTaskControl'
 import { withConnectedTextPrompts } from './src/workbench/generationCanvas/runner/connectedTextPrompt'
 import { createProjectSessionTestHarness } from './src/workbench/project/projectSessionTestHarness'
 import { markdownToTiptapContent } from './electron/shared/document/markdownToTiptap'
@@ -47,15 +50,18 @@ const swallowPress = (event) => { if (!event.target.closest('.nodrag')) event.st
 const asCanvasNode = (frame) => { frame?.addEventListener('mousedown', swallowPress) }
 let show, showBeside
 function Shown() {
-  const [shown, setShown] = React.useState(null), [beside, setBeside] = React.useState(null)
-  show = setShown
+  const [{ shown, box }, setShown] = React.useState({ shown: null }), [beside, setBeside] = React.useState(null)
+  show = (shown, box) => setShown({ shown, box })
   showBeside = setBeside
   const node = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === shown))
   const other = useGenerationCanvasStore((state) => state.nodes.find((item) => item.id === beside))
   if (shown === 'writing') return <div style={{ width: 700, height: 500 }}><WorkbenchEditor /></div>
   return <div data-workspace-input-active="true" style={{ display: 'flex', gap: 24 }}>
     {node ? <div>
-      <div data-node ref={asCanvasNode} tabIndex={0} style={{ position: 'relative', width: 340, height: 320 }}><NodeFailureReport node={node} onFeedback={nothing} /><NodeEmptyStateContext.Provider value={{ engaged: Boolean(beside), readOnly: false }}><TextDocumentNode node={node} /></NodeEmptyStateContext.Provider></div>
+      <div data-node ref={asCanvasNode} tabIndex={0} style={{ position: 'relative', width: 340, height: 320, ...box }}>
+        <NodeFailureReport node={node} onFeedback={() => {}} summaryVisible={false} />
+        <NodeEmptyStateContext.Provider value={{ engaged: Boolean(beside), readOnly: false }}><TextDocumentNode node={node} /></NodeEmptyStateContext.Provider>
+      </div>
       {beside ? <div style={{ width: 340 }}><TextNodeComposer inFlow node={node} visualSize={{ width: 340, height: 320 }} readOnly={false} onFeedback={(message) => window.pageErrors.push(message)} /></div> : null}
     </div> : null}
     {other ? <div data-beside style={{ width: 340, height: 320 }}><TextDocumentNode node={other} /></div> : null}
@@ -69,7 +75,8 @@ applyPushedCatalogSnapshot({
 window.markdown = (text) => ({ type: 'doc', content: markdownToTiptapContent(text) })
 window.add = (contentJson) => {
   const node = canvas().addNode({ kind: 'text', title: '', prompt: '' })
-  canvas().updateNode(node.id, { contentJson, meta: { modelVendor: 'v', modelKey: 'm' } })
+  canvas().writeNodeBody(node.id, contentJson)
+  canvas().updateNode(node.id, { meta: { modelVendor: 'v', modelKey: 'm' } })
   return node.id
 }
 /** 画布自己的键盘：选着这张卡，按退格、删除键就删卡。画布上每张卡的外框都接得住键盘（data-node 的 tabIndex）。 */
@@ -82,12 +89,13 @@ window.select = (id) => {
     duplicateSelectedNodes: nothing, connectSelectedNodes: nothing, openAddNodeMenu: nothing, tidyCanvas: nothing,
   }))
 }
-window.show = (id) => show(id)
+window.show = (id, box) => show(id, box)
+window.language = (language) => i18n.changeLanguage(language)
 /** 旁边再放一张卡，这张卡下面带上它的加工框。 */
 window.showBeside = (id) => showBeside(id)
-/** 备好这张卡：写法、要求照给的来；下一次运行模型回 reply，不给就是没写成。 */
+/** 备好这张卡：写法、要求照给的来；创作者按下以后模型回 reply；不给就一个字都没回，给 null 就是还没发出去就不行。 */
 window.prepare = (id, { meta, ...patch }, reply) => {
-  canvas().updateNode(id, { ...patch, meta: { modelVendor: 'v', modelKey: 'm', ...meta } })
+  canvas().updateNode(id, { ...patch, meta: { ...find(id).meta, ...meta } })
   nextReply = reply
 }
 window.openWriting = (contentJson) => {
@@ -106,43 +114,67 @@ window.draft = () => { const { workbenchDocuments, activeDocumentId } = useWorkb
 window.body = (id) => find(id).contentJson
 /** 编辑器以外的一方（Agent、画布撤销）换掉正文。 */
 window.writeFromOutside = (id, contentJson) => canvas().writeNodeBody(id, contentJson)
-/** 一次续写（mode 给 rewrite 就是改写选中的字）：模型每隔 gap 毫秒回一段，走产品自己的续写流程。 */
-window.continueWriting = async (id, parts, gap, mode = 'append') => {
-  canvas().updateNode(id, { meta: { ...find(id).meta, textGenMode: mode } }, { persist: false })
-  const result = await modelWrites(id, parts, gap)
-  if (mode === 'rewrite') canvas().addNodeResult(id, result)
-  canvas().updateNode(id, { status: 'success' })
-}
-/** 模型写到最后一段先不交，等 release：创作者趁这会儿去干别的。 */
-let held = null, release = () => {}
-window.holdModel = () => { held = new Promise((done) => { release = done }) }
-window.releaseModel = () => { release(); held = null }
-async function modelWrites(id, parts, gap) {
+/** 起一次运行，走产品自己的流程，停在模型还没出字；之后由用例说模型什么时候写、什么时候停。 */
+let turn
+window.begin = async (id, mode = 'append') => {
   const target = await project.open('project-test')
-  canvas().updateNode(id, { status: 'running', runs: [{ id: 'run-' + Math.random(), status: 'running', startedAt: Date.now() }] }, { persist: false })
-  const [result] = await generateText(find(id), {
-    projectTarget: target, onTextDelta: () => {},
-    runTextStream: async (_vendor, _request, _project, { onDelta }) => {
-      for (const part of parts) { onDelta(part); window.pass(gap); await new Promise((done) => setTimeout(done, 20)) }
-      await held
-      return { id: 'task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: parts.join('') } }] } }
-    },
+  if (mode) canvas().updateNode(id, { meta: { ...find(id).meta, textGenMode: mode } }, { history: false })
+  let text = ''
+  await new Promise((started) => {
+    const ended = runGenerationNode(id, { target, executor: (node, context) => generateText(node, { ...context,
+      runTextStream: (_vendor, _request, _project, { onDelta, signal }) => new Promise((resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true })
+        turn = {
+          say: (delta) => { text += delta; onDelta(delta) },
+          finish: () => resolve({ id: 'task', kind: 'chat', status: 'succeeded', assets: [], raw: { choices: [{ message: { content: text } }] } }),
+          breakOff: () => reject(new Error('fetch failed')),
+          stop: () => requestTaskCancel(find(id), () => {}),
+          ended: () => ended,
+        }
+        started()
+      }),
+    }) }).then(() => undefined, () => undefined)
   })
-  return result
 }
-/** 创作者按了发送、预设或「试试」以后的那次运行（见 FAKE_RUN）：写法、要求都照节点上的来。 */
-let nextReply
+/** 模型又写了几个字 / 写完 / 停下 / 断线；画面跟上了才返回。 */
+window.say = async (delta) => { turn.say(delta); await new Promise((done) => setTimeout(done, 20)) }
+window.end = async (how) => { pressed = false; turn[how](); await turn.ended(); await new Promise((done) => setTimeout(done, 20)) }
+/** 从头到尾一次：模型每隔 gap 毫秒回一段。 */
+window.continueWriting = async (id, parts, gap, mode) => {
+  await window.begin(id, mode)
+  for (const part of parts) { await window.say(part); window.pass(gap) }
+  await window.end('finish')
+}
+/** 创作者按了发送、预设或「试试」以后的那次运行（见 FAKE_RUN）：写法、要求都照节点上的来，停在写完之前。 */
+let nextReply, pressed = false
 window.composerRun = async (node) => {
   await new Promise((done) => setTimeout(done, 60)) // 真发出去之前要先读盘、确认，那一会儿卡还是原来的样子
-  if (!nextReply) {
-    canvas().updateNode(node.id, { status: 'running', error: undefined, progress: { cancel: { via: 'text-stream' }, updatedAt: now } })
-    await held
-    if (find(node.id).status === 'running') canvas().updateNode(node.id, { status: 'error', error: '服务商没有回话' })
-    return
+  if (nextReply === null) return canvas().updateNode(node.id, { status: 'error', error: '还没发出去就不行' })
+  await window.begin(node.id, null)
+  if (nextReply) await window.say(nextReply)
+  pressed = true
+  await turn.ended()
+}
+window.pressedRun = () => pressed
+/** 只拖住发起函数的返回，不拖住正文提交。记录写完这一笔编辑时的选区（含编辑器自己补的尾段）。 */
+window.holdReturn = () => {
+  const send = window.composerRun
+  const heldReturn = new Promise((resolve) => { window.returnFromSend = resolve })
+  window.composerRun = async (node) => { await send(node); await heldReturn }
+  const editor = window.editor()
+  function remember({ transaction }) {
+    if (!transaction.docChanged) return
+    const { selection, doc } = editor.state
+    window.atEndOnWrite = () => selection.empty && selection.head === doc.content.size - 1
+    editor.off('transaction', remember)
   }
-  const result = await modelWrites(node.id, [nextReply], 20)
-  canvas().addNodeResult(node.id, result)
-  canvas().updateNode(node.id, { status: 'success' })
+  editor.on('transaction', remember)
+}
+/** 排队时先让创作者接手，再让模型开始写。 */
+window.holdStart = () => {
+  const send = window.composerRun
+  const heldStart = new Promise((resolve) => { window.startSend = resolve })
+  window.composerRun = async (node) => { await heldStart; await send(node) }
 }
 window.statusOf = (id) => find(id).status
 /** 键盘此刻在哪。 */
@@ -163,9 +195,7 @@ window.downstreamPrompt = (id) => {
 window.editor = () => document.querySelector('.ProseMirror').editor
 /** 全选复制时，编辑器放进剪贴板的那段纯文字（不碰系统剪贴板）。 */
 window.copiedText = () => { const { view } = window.editor(); return view.serializeForClipboard(view.state.doc.slice(0, view.state.doc.content.size)).text }
-window.unreadNotice = () => i18n.t('generationCommon.textDocument.unread')
-window.retryLabel = () => i18n.t('generationCommon.observability.action.retry.main')
-window.dismissLabel = () => i18n.t('generationCommon.error.dismiss')
+window.say18n = (key) => i18n.t('generationCommon.' + key)
 createRoot(document.getElementById('root')).render(
   <NomiPreviewHost locale="zh-CN"><ReactFlowProvider><Shown /></ReactFlowProvider></NomiPreviewHost>,
 )
@@ -246,13 +276,17 @@ const typeAtEnd = async (text: string): Promise<void> => {
   await page.evaluate(() => (window as unknown as { editor: () => { commands: { focus: (at: string) => void } } }).editor().commands.focus('end'))
   await page.keyboard.type(text)
 }
+/** 光标放到第一段末尾。 */
+const caretAfterFirst = async (): Promise<void> => {
+  await page.locator(`${EDITOR} p`).first().click()
+  await selectText(await page.evaluate('window.editor().state.doc.firstChild.nodeSize - 1') as number)
+}
 const docNow = (): Promise<Doc> => page.evaluate('window.editor().getJSON()') as Promise<Doc>
 const selectText = (from: number, to = from): Promise<void> => page.evaluate(
   (range) => { (window as unknown as { editor: () => { commands: { setTextSelection: (range: object) => void } } }).editor().commands.setTextSelection(range) }, { from, to })
 /** 点进第一段，在它末尾接着打；返回打完以后的整篇。 */
 const typeInFirstParagraph = async (text: string): Promise<Doc> => {
-  await page.locator(`${EDITOR} p`).first().click()
-  await selectText(await page.evaluate('window.editor().state.doc.firstChild.nodeSize - 1') as number)
+  await caretAfterFirst()
   await page.keyboard.type(text)
   return docNow()
 }
@@ -286,7 +320,7 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(async () => { await browser?.close() })
 beforeEach(async () => {
-  page = await browser.newPage({ viewport: { width: 900, height: 700 } })
+  page = await browser.newPage({ viewport: { width: 900, height: 700 }, permissions: ['clipboard-read', 'clipboard-write'] })
   page.setDefaultTimeout(5000)
   await openProductPage(page, { scripts: [script] })
 })
@@ -388,16 +422,389 @@ describe('续写写回待办、高亮、表格', () => {
   })
 })
 
+// 整组生成时，卡多半不在眼前（画布只画看得见的），编辑器没开着就没有撤销记录；原文换掉了，照样得拿得回来。
+describe('没开着的时候原文被换掉', () => {
+  const RICH = [
+    '## 雨夜码头', `${FIRST}**半张旧船票**，==别丢==。`, '- [ ] 拍雨夜\n- [x] 拍天台', '| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |', '1. 门口\n2. 推门', SECOND,
+  ].join('\n\n')
+  /** 这张卡没开着，一次整篇重写从头写到完；再打开。 */
+  const replacedWhileClosed = async (ending: Ending) => {
+    const original = await run<Doc>('markdown', RICH)
+    const id = await run<string>('add', original)
+    await run('continueWriting', id, ENDINGS[ending], 20, 'replace')
+    await run('show', id)
+    await page.locator(EDITOR).waitFor()
+    return { id, original }
+  }
+  /** 编辑器给每块补上的默认属性不算不一样。 */
+  const readBack = (doc: Doc): Promise<Doc> => page.evaluate((json) => (window as unknown as { editor: () => { schema: { nodeFromJSON: (json: unknown) => { toJSON: () => Doc } } } }).editor().schema.nodeFromJSON(json).toJSON(), doc)
+
+  it.each(Object.keys(ENDINGS) as Ending[])('写回来的以%s结尾：打开看到的是新的一版；点进去打一个字，⌘Z 先退这个字，再按一次原文整篇回来，格式和段落都在；重做全回来', async (ending) => {
+    const { id, original } = await replacedWhileClosed(ending)
+    const words = await savedWords(id)
+    expect(wordsIn(await docNow())).toBe(words)
+    const typed = await typeInFirstParagraph('好')
+    await page.keyboard.press(UNDO)
+    expect(wordsIn(await docNow())).toBe(words)
+    await page.keyboard.press(UNDO)
+    expect(await docNow()).toEqual(await readBack(original))
+    expect(await run('body', id)).toEqual(await readBack(original))
+    await page.keyboard.press(REDO)
+    await page.keyboard.press(REDO)
+    expect(await docNow()).toEqual(typed)
+  })
+
+  it('打开只是看看：盘上一个字不动，也不算改过', async () => {
+    const { id } = await replacedWhileClosed('段落')
+    const saved = await run('body', id)
+    await page.locator(`${EDITOR} p`).first().click()
+    expect(await run('body', id)).toEqual(saved)
+  })
+
+  it('原文拿回来以后关掉再开：还是原文，⌘Z 不再翻回去', async () => {
+    const { id, original } = await replacedWhileClosed('段落')
+    await page.locator(`${EDITOR} p`).first().click()
+    await page.keyboard.press(UNDO)
+    await reopen(id)
+    await page.locator(`${EDITOR} p`).first().click()
+    await page.keyboard.press(UNDO)
+    expect(await docNow()).toEqual(await readBack(original))
+  })
+
+  it('换掉以后自己又改过：关掉再开，⌘Z 不会一下退回原文，把改的一起盖掉', async () => {
+    const { id } = await replacedWhileClosed('段落')
+    const mine = await typeInFirstParagraph('好')
+    await reopen(id)
+    await page.locator(`${EDITOR} p`).first().click()
+    await page.keyboard.press(UNDO)
+    expect(await docNow()).toEqual(mine)
+  })
+})
+
+describe('模型在写，创作者接着打字', () => {
+  const MINE = '她又看了一眼。'
+  const THEIRS = '她数了三遍。'
+
+  it('光标不挪，打的一个字不少；写完两边都在，撤销各退各的', async () => {
+    const id = await open(ORIGINAL)
+    await run('begin', id)
+    await caretAfterFirst()
+    await page.keyboard.type(MINE.slice(0, 2))
+    await run('say', '她数了')
+    await page.keyboard.type(MINE.slice(2, 5))
+    await run('say', '三遍。')
+    await page.keyboard.type(MINE.slice(5))
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, THEIRS])
+    expect(await savedWords(id)).toBe(`${FIRST}${MINE}${SECOND}`)
+    await run('end', 'finish')
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, THEIRS])
+    await page.keyboard.type('好')
+    expect(await seen()).toEqual([`${FIRST}${MINE}好`, SECOND, THEIRS])
+    expect(await pressUntilStill(UNDO)).toEqual([[`${FIRST}${MINE}`, SECOND, THEIRS], [`${FIRST}${MINE}`, SECOND], [FIRST, SECOND]])
+    expect((await pressUntilStill(REDO)).at(-1)).toEqual([`${FIRST}${MINE}好`, SECOND, THEIRS])
+  })
+
+  it('拼音还没选字，模型就写完了：组着的字不断，选完照样进正文', async () => {
+    const id = await open(ORIGINAL)
+    await run('begin', id)
+    await run('say', THEIRS)
+    await caretAfterFirst()
+    const ime = await page.context().newCDPSession(page)
+    await ime.send('Input.imeSetComposition', { text: 'ta', selectionStart: 2, selectionEnd: 2 })
+    await run('end', 'finish')
+    await ime.send('Input.imeSetComposition', { text: 'ta you', selectionStart: 6, selectionEnd: 6 })
+    await ime.send('Input.insertText', { text: '她又' })
+    expect(await seen()).toEqual([`${FIRST}她又`, SECOND, THEIRS])
+    expect(await savedWords(id)).toBe(`${FIRST}她又${SECOND}${THEIRS}`)
+  })
+
+  it.each([['停下', 'stop'], ['断线', 'breakOff']])('写到一半%s：收到的接在后面，撤一次退掉，再撤退自己的', async (_why, how) => {
+    const id = await open(ORIGINAL)
+    await run('begin', id)
+    await caretAfterFirst()
+    await page.keyboard.type(MINE)
+    await run('say', '她数了')
+    await run('end', how)
+    expect(await seen()).toEqual([`${FIRST}${MINE}`, SECOND, '她数了'])
+    expect(await pressUntilStill(UNDO)).toEqual([[`${FIRST}${MINE}`, SECOND], [FIRST, SECOND]])
+  })
+})
+
 describe('改写选中的字', () => {
+  const NEW = '她把旧船票折进口袋。'
+  const pick = (from: number, to: number) => page.evaluate((range) => (window as unknown as { editor: () => { commands: { setTextSelection: (range: object) => void } } }).editor().commands.setTextSelection(range), { from, to })
+  /** 选中第二段，让模型改写。 */
+  const rewriteSecond = async (id: string): Promise<void> => {
+    await page.locator(`${EDITOR} p`).first().click()
+    await pick(FIRST.length + 3, FIRST.length + 3 + SECOND.length)
+    await run('begin', id, 'rewrite')
+  }
+
+  it('写的时候在前面打字：换的还是选的那段，打的字都在；撤一次原句回来', async () => {
+    const id = await open(ORIGINAL)
+    await rewriteSecond(id)
+    await caretAfterFirst()
+    await page.keyboard.type('她又看了一眼。')
+    await run('say', NEW)
+    await run('end', 'finish')
+    expect(await seen()).toEqual([`${FIRST}她又看了一眼。`, NEW])
+    expect(await pressUntilStill(UNDO)).toEqual([[`${FIRST}她又看了一眼。`, SECOND], [FIRST, SECOND]])
+  })
+
+  it('选完又点到别处：换的还是起跑时选的那段', async () => {
+    const id = await open(ORIGINAL)
+    await rewriteSecond(id)
+    await pick(1, 3)
+    await run('say', NEW)
+    await run('end', 'finish')
+    expect(await seen()).toEqual([FIRST, NEW])
+  })
+
+  it.each([['停下', 'stop'], ['断线', 'breakOff'], ['那段改过', 'finish']])('%s：一个字不动', async (_why, how) => {
+    const id = await open(ORIGINAL)
+    await rewriteSecond(id)
+    await run('say', NEW)
+    const expected = how === 'finish' ? [FIRST, `${SECOND.slice(0, -1)}好。`] : [FIRST, SECOND]
+    if (how === 'finish') {
+      await pick(FIRST.length + 2 + SECOND.length, FIRST.length + 2 + SECOND.length)
+      await page.keyboard.type('好')
+    }
+    await run('end', how)
+    expect(await seen()).toEqual(expected)
+  })
+
   it('换好了马上接着打一个字：撤一次只退这个字，再撤一次原句回来', async () => {
     const id = await open(ORIGINAL)
     await page.locator(`${EDITOR} p`).first().click()
     await selectText(1, FIRST.length + 1)
-    await run('continueWriting', id, ['她把旧船票折进口袋。'], 20, 'rewrite')
-    await page.locator(EDITOR).filter({ hasText: '她把旧船票折进口袋。' }).waitFor()
+    await run('continueWriting', id, [NEW], 20, 'rewrite')
+    await page.locator(EDITOR).filter({ hasText: NEW }).waitFor()
     await page.keyboard.type('好')
-    expect(await seen()).toEqual(['她把旧船票折进口袋。好', SECOND])
-    expect(await pressUntilStill(UNDO)).toEqual([['她把旧船票折进口袋。', SECOND], [FIRST, SECOND]])
+    expect(await seen()).toEqual([`${NEW}好`, SECOND])
+    expect(await pressUntilStill(UNDO)).toEqual([[NEW, SECOND], [FIRST, SECOND]])
+  })
+})
+
+describe('写的时候看得见，没换上的拿得回来', () => {
+  const WRITING = '[data-node] [data-text-writing]'
+  const SEE = '[data-node] [data-text-see-result]'
+  const RESULT = '[data-text-written-result]'
+  const LONG: Doc = { type: 'doc', content: Array.from({ length: 30 }, (_, index) => paragraph(`第 ${index + 1} 段。`)) }
+  const lines = (count: number, from = 1) => Array.from({ length: count }, (_, index) => `新 ${index + from}\n\n`).join('')
+  /** 滚到哪了、底下还剩多少。跟随要等钟走一下才滚，所以每看一次拨一点。 */
+  const region = async () => {
+    await run('pass', 2)
+    return page.locator('[data-node] section').evaluate((element) => ({ top: element.scrollTop, left: element.scrollHeight - element.clientHeight - element.scrollTop }))
+  }
+  /** 这一行在正文里的位置（滚动不算）。 */
+  const placeOf = (text: string) => page.locator('[data-node] p', { hasText: text }).evaluate((line) => {
+    const scroll = line.closest('section')!
+    return line.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop
+  })
+  const toBottom = () => expect.poll(async () => (await region()).left).toBeLessThanOrEqual(1)
+  const footer = () => page.locator('[data-text-node-footer] > span').first().innerText()
+  const styled = async () => { await page.addStyleTag({ content: freshTailwindCss() }); await assertTailwindApplied(page, '文字节点') }
+  /** 整篇重写写到一半（或写完但原文改过），正文没换，字留在「看结果」里。 */
+  const leftOver = async (text: string, how = 'stop'): Promise<string> => {
+    const id = await open(ORIGINAL)
+    await run('begin', id, 'replace')
+    await run('say', text)
+    if (how === 'finish') await typeAtEnd('好')
+    await run('end', how)
+    return id
+  }
+
+  it('原文很长：跟着新字往下走；写完变成正文，字不挪位，最后一行还在眼前', async () => {
+    await styled()
+    const id = await open(LONG)
+    expect((await region()).top).toBe(0)
+    await run('begin', id)
+    for (let from = 1; from <= 21; from += 10) {
+      await run('say', lines(10, from))
+      await toBottom()
+    }
+    const before = await placeOf('新 30')
+    await run('end', 'finish')
+    expect(await page.locator(WRITING).count()).toBe(0)
+    expect(await placeOf('新 30')).toBe(before)
+    expect((await region()).left).toBeLessThanOrEqual(1)
+  })
+
+  it('空节点从头写：第一行就在以后的位置，写完不跳', async () => {
+    await styled()
+    const id = await open({ type: 'doc', content: [] })
+    await run('begin', id)
+    await run('say', FIRST)
+    const before = await placeOf(FIRST)
+    await run('end', 'finish')
+    expect(await placeOf(FIRST)).toBe(before)
+  })
+
+  it.each(['接着看', '往上滚'])('按了续写又%s，写完尊重滚到的地方，接着打字在新字后面', async (what) => {
+    await styled()
+    const { id } = await openTwo(LONG)
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, lines(10))
+    await press(id, SEND)
+    await toBottom()
+    if (what === '往上滚') {
+      await page.locator('[data-node] section').hover()
+      await page.mouse.wheel(0, -160)
+      await expect.poll(async () => (await region()).left).toBeGreaterThan(100)
+    }
+    const before = await region()
+    await letItFinish()
+    const after = await region()
+    if (what === '往上滚') expect(after.top).toBe(before.top)
+    else expect(after.left).toBeLessThanOrEqual(1)
+    expect(await keyboardIn()).toBe('正文')
+    await page.keyboard.type('好')
+    expect((await savedWords(id)).endsWith('新 10好')).toBe(true)
+  })
+
+  it.each(['往上滚', '在正文里打字'])('%s：不再跟；下一次写又跟', async (what) => {
+    await styled()
+    const id = await open(LONG)
+    await run('begin', id)
+    await run('say', lines(2))
+    await toBottom()
+    if (what === '往上滚') {
+      await page.locator('[data-node] section').hover()
+      await page.mouse.wheel(0, -60)
+      await expect.poll(async () => (await region()).left).toBeGreaterThan(30)
+    } else {
+      await page.locator(`${EDITOR} p`, { hasText: '第 30 段' }).click()
+      await page.keyboard.type('好')
+    }
+    const { top } = await region()
+    await run('say', lines(10, 3))
+    for (let look = 0; look < 5; look += 1) {
+      await page.waitForTimeout(40)
+      expect((await region()).top).toBe(top)
+    }
+    await run('end', 'finish')
+    await run('begin', id)
+    await run('say', lines(2, 40))
+    await toBottom()
+  })
+
+  it.each([
+    ['整篇', '停下', 'stop', 'unfinished'], ['整篇', '写完但原文改过', 'finish', 'edited'],
+    ['选中', '停下', 'stop', 'unfinishedSelection'], ['选中', '写完但那段改过', 'finish', 'editedSelection'],
+  ])('%s，%s：底下说一句，点「看结果」拿得到；下一次开始写就收起', async (what, _why, how, key) => {
+    await styled()
+    const id = await open(ORIGINAL)
+    await page.locator(`${EDITOR} p`).last().click({ clickCount: 3 })
+    await run('begin', id, what === '选中' ? 'rewrite' : 'replace')
+    await run('say', '她把旧船票折进口袋。')
+    expect(await page.locator(WRITING).count()).toBe(what === '选中' ? 0 : 1)
+    if (how === 'finish') {
+      await typeAtEnd('')
+      await page.keyboard.press('Backspace')
+    }
+    await run('end', how)
+    expect(await seen()).toEqual([FIRST, how === 'finish' ? SECOND.slice(0, -1) : SECOND])
+    expect(await footer()).toBe(await run('say18n', `textDocument.${key}`))
+    await reopen(id)
+    await page.locator(SEE).click()
+    expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票折进口袋。'])
+    await page.keyboard.press('Escape')
+    expect(await page.locator(RESULT).count()).toBe(0)
+    // 开着的时候又写起来（Agent 发起的）：那一行和那一块都收起；这次又停下，也不会自己弹开。
+    await page.locator(SEE).click()
+    await run('begin', id, 'replace')
+    expect(await page.locator(`${SEE}, ${RESULT}`).count()).toBe(0)
+    await run('say', '另一版。')
+    await run('end', 'stop')
+    await page.locator(SEE).waitFor()
+    expect(await page.locator(RESULT).count()).toBe(0)
+  })
+
+  it('「看结果」开着，按退格、删除键，点了里面的字再按：卡都在', async () => {
+    const id = await leftOver('她把旧船票折进口袋。')
+    await run('select', id)
+    await page.locator(SEE).click()
+    for (const from of ['一打开', '点了字']) {
+      if (from === '点了字') await page.locator(`${RESULT} p`).click()
+      await page.keyboard.press('Backspace')
+      await page.keyboard.press('Delete')
+      expect(await page.locator('[data-node]').count(), from).toBe(1)
+    }
+    expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票折进口袋。'])
+  })
+
+  it.each([['能改的正文', ORIGINAL], ['只给看的正文', FUTURE]])('%s：点一下正在写的字，再按退格、删除键，写完接着按：卡都在', async (kind, body) => {
+    await styled()
+    const id = await open(body)
+    await run('select', id)
+    await run('begin', id)
+    await run('say', REWRITTEN)
+    await page.locator(`${WRITING} p`).click()
+    await settle()
+    // 点它和点正文下面一样：打的字接在他自己的字后面，不进正在写的那段。
+    if (kind === '能改的正文') {
+      await page.keyboard.type('好的')
+      expect(await seen()).toEqual([FIRST, `${SECOND}好的`, REWRITTEN])
+    }
+    for (const when of ['写着', '写完了']) {
+      if (when === '写完了') await run('end', 'finish')
+      await page.keyboard.press('Backspace')
+      await settle()
+      expect(await page.locator('[data-node]').count(), when).toBe(1)
+    }
+    if (kind === '能改的正文') expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+
+  it('一个字都没收到就停下：没有这一行', async () => {
+    const id = await open(ORIGINAL)
+    await run('begin', id, 'replace')
+    await run('end', 'stop')
+    expect(await page.locator('[data-text-node-footer]').count()).toBe(0)
+  })
+
+  it('复制出来贴回节点：表格、待办、高亮都还在', async () => {
+    const written = '她把==旧船票==塞回口袋。\n\n- [ ] 拍雨夜\n- [x] 拍天台\n\n| 镜号 | 景别 |\n| --- | --- |\n| 1 | 远景 |'
+    await leftOver(written)
+    await page.locator(SEE).click()
+    await page.locator('[data-text-written-copy]').click()
+    await expect.poll(() => page.locator('[data-text-written-copy]').innerText()).toBe(await run('say18n', 'error.copied'))
+    await page.keyboard.press('Escape')
+    const pasted = await open({ type: 'doc', content: [] })
+    await page.locator(EDITOR).click()
+    await page.keyboard.press('ControlOrMeta+v')
+    await page.locator(`${EDITOR} td`).first().waitFor()
+    const expected = await run<Doc>('markdown', written)
+    // 表格后面编辑器自己留一个空段，好接着打字；不是贴丢了什么。
+    const { content } = await run<Doc>('body', pasted)
+    expect(content.at(-1)).toEqual({ type: 'paragraph' })
+    expect(content.slice(0, -1)).toMatchObject(expected.content as object[])
+  })
+
+  it('断线：错误提示里「重试」后面就是「看结果」；关掉提示，底下那一行接着说', async () => {
+    await styled()
+    await leftOver('她把旧船票', 'breakOff')
+    const alert = page.locator('[data-node] [role="alert"]')
+    const see = await run('say18n', 'textDocument.seeResult')
+    const names = (await alert.locator('[data-board="retired.fail-footer-overflow"] button').allInnerTexts()).map((name) => name.trim())
+    expect(names.indexOf(see as string)).toBe(1)
+    await alert.locator(SEE.split(' ')[1]).click()
+    expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票'])
+    await page.keyboard.press('Escape')
+    await alert.getByRole('button', { name: await run('say18n', 'error.dismiss') }).click()
+    expect(await footer()).toBe(await run('say18n', 'textDocument.unfinished'))
+  })
+
+  it.each([
+    ['画布最右下角', { position: 'fixed', right: 0, bottom: 0 }],
+    ['缩到最小，贴着右下角', { position: 'fixed', right: 0, bottom: 0, transform: 'scale(.2)', transformOrigin: 'right bottom' }],
+    ['缩到最小，贴着左上角', { position: 'fixed', left: 0, top: 0, transform: 'scale(.2)', transformOrigin: 'left top' }],
+  ])('%s：「看结果」那一块整个在窗口里，字很长就在里面滚', async (_where, box) => {
+    await styled()
+    const id = await leftOver(lines(60))
+    await run('show', id, box)
+    await page.locator(SEE).evaluate((button) => (button as HTMLElement).click())
+    const rect = await page.locator(RESULT).boundingBox()
+    expect(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 900 && rect.y + rect.height <= 700).toBe(true)
+    await page.locator('[data-text-written-copy]').click()
   })
 })
 
@@ -418,27 +825,130 @@ const typeBeside = async (text: string): Promise<void> => {
   await page.keyboard.type(text)
 }
 /** 按下以后模型写着，等创作者干完别的，再让它写完。 */
-const press = async (id: string, button: string): Promise<void> => {
-  await run('holdModel')
-  await page.locator(button).click()
-  await expect.poll(() => run('statusOf', id)).toBe('running')
+const modelIsWriting = async (id: string): Promise<void> => {
+  await expect.poll(() => run('pressedRun')).toBe(true)
+  expect(await run('statusOf', id)).toBe('running')
 }
-const letItFinish = async (id: string): Promise<void> => {
-  await run('releaseModel')
-  await expect.poll(() => run('statusOf', id)).not.toBe('running')
+const press = async (id: string, button: string): Promise<void> => {
+  await page.locator(button).click()
+  await modelIsWriting(id)
+}
+const letItFinish = async (how = 'finish'): Promise<void> => {
+  await run('end', how)
   await settle()
 }
+
+/** 把「正文已经落好」和「发起函数返回」分开。编辑器得在前一步就能接着写，不能等最后才把手里的半句话拽走。 */
+describe('续写落字当下就接着写', () => {
+  const endings = [
+    ['段落', ENDINGS.段落.join(''), '没有人应她。'],
+    ['表格', ENDINGS.表格.join(''), '远景'],
+    ['待办', ENDINGS.待办.join(''), '拍天台'],
+    ['代码块', '```\nshot()\n```', 'shot()'],
+  ] as const
+  it.each(endings.flatMap(([kind, reply, last]) => ['她没有回头', 'hello'].map((input) => [kind, input, reply, last] as const)))(
+    '%s 后立刻输入 %s，五个字在同一处，一次撤销只退五个字',
+    async (kind, input, reply, last) => {
+      const { id } = await openTwo()
+      await run('prepare', id, { meta: { textGenMode: 'append' } }, reply)
+      await run('holdReturn')
+      await press(id, SEND)
+      await run('end', 'finish')
+      await expect.poll(() => run('statusOf', id)).toBe('success')
+      const written = await docNow()
+      expect(wordsIn(written).endsWith(last)).toBe(true)
+      expect(written.content.slice(0, 2)).toEqual(ORIGINAL.content)
+      expect(await keyboardIn()).toBe('正文')
+      // 中文走 beforeinput / input，英文每个字还会触发 keydown。
+      await page.keyboard.type(input.slice(0, 2))
+      await run('returnFromSend')
+      await settle()
+      await page.keyboard.type(input.slice(2))
+      const typed = await docNow()
+      expect(typed.content.at(-1)).toEqual(paragraph((kind === '段落' ? last : '') + input))
+      expect(await savedWords(id)).toBe(wordsIn(written) + input)
+      expect(await run('atEndOnWrite')).toBe(true)
+      await page.keyboard.press(UNDO)
+      expect(await docNow()).toEqual(written)
+      await page.keyboard.press(UNDO)
+      expect(await docNow()).toEqual(ORIGINAL)
+      await page.keyboard.press(REDO)
+      await page.keyboard.press(REDO)
+      expect(await docNow()).toEqual(typed)
+    },
+  )
+
+  it.each(['点回第一段', '直接输入', '组字', '粘贴'])('等待时%s，写完仍从自己选的位置接着打', async (action) => {
+    const { id } = await openTwo()
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await press(id, SEND)
+    await expect.poll(keyboardIn).toBe('正文')
+    const body = page.locator(EDITOR + '[contenteditable="true"]')
+    if (action === '点回第一段') {
+      await body.locator('p').first().click()
+      await selectText(FIRST.length + 1)
+    } else if (action === '直接输入') {
+      await page.keyboard.insertText('前')
+    } else if (action === '组字') {
+      await body.dispatchEvent('compositionstart', { data: '' })
+    } else {
+      await body.evaluate((element) => {
+        const clipboardData = new DataTransfer()
+        clipboardData.setData('text/plain', '前')
+        element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+      })
+    }
+    await letItFinish()
+    if (action === '组字') await body.dispatchEvent('compositionend', { data: '' })
+    await page.keyboard.insertText('后')
+    const expected = action === '点回第一段' ? [FIRST + '后', SECOND] : [FIRST, SECOND + (action === '组字' ? '后' : '前后')]
+    expect(await seen()).toEqual([...expected, REWRITTEN])
+  })
+
+  it('重试还在排队时已去旁边那张卡，错误卡撤开也不能收走键盘', async () => {
+    const { id, beside } = await openTwo()
+    await run('select', id)
+    await run('prepare', id, { meta: { textGenMode: 'append' } })
+    await press(id, SEND)
+    await letItFinish('breakOff')
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await run('holdStart')
+    await page.getByRole('button', { name: await run<string>('say18n', 'observability.action.retry.main') }).click()
+    await expect.poll(keyboardIn).toBe('正文外面那层')
+    await typeBeside('船')
+    await run('startSend')
+    await modelIsWriting(id)
+    await letItFinish()
+    expect(await keyboardIn()).toBe('旁边那张卡')
+    await page.keyboard.type('票')
+    expect(await savedWords(beside)).toBe(`${OTHER}船票`)
+    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+
+  it('快捷键发送后直接在要求框输入，写完不能拿走键盘', async () => {
+    const { id } = await openTwo()
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
+    await page.locator(REQUEST).click()
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await modelIsWriting(id)
+    await page.keyboard.insertText('短')
+    await letItFinish()
+    await page.keyboard.insertText('一点')
+    expect(await keyboardIn()).toBe('要求框')
+    expect(await page.locator(REQUEST).inputValue()).toBe('短一点')
+    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+  })
+})
 
 describe('往正文里落字，键盘在哪还在哪', () => {
   it.each(['append', 'rewrite'])('%s 还在写，人已经去旁边那张卡打字：每个字都留在那张卡里', async (mode) => {
     const { id, beside } = await openTwo()
     await page.locator(`${EDITOR} p`).first().click()
     await selectText(1, FIRST.length + 1)
-    await run('holdModel')
-    const writing = run('continueWriting', id, [REWRITTEN], 20, mode)
+    await run('begin', id, mode)
+    await run('say', REWRITTEN)
     await typeBeside('船')
-    await run('releaseModel')
-    await writing
+    await run('end', 'finish')
     await page.locator(EDITOR).filter({ hasText: REWRITTEN }).waitFor()
     await settle()
     await page.keyboard.type('票')
@@ -447,17 +957,18 @@ describe('往正文里落字，键盘在哪还在哪', () => {
   })
 
   it.each([
-    ['续写', { textGenMode: 'append' }, SEND, [FIRST, SECOND, `${REWRITTEN}好`]],
-    ['改写选中的字', { textGenMode: 'rewrite' }, SEND, [`${REWRITTEN}好`, SECOND]],
-    ['整篇重写', { textGenMode: 'replace' }, SEND, [`${REWRITTEN}好`]],
+    ['续写', { meta: { textGenMode: 'append' } }, SEND, [FIRST, SECOND, `${REWRITTEN}好`]],
+    ['改写选中的字', { meta: { textGenMode: 'rewrite' } }, SEND, [`${REWRITTEN}好`, SECOND]],
+    ['整篇重写', { meta: { textGenMode: 'replace' } }, SEND, [`${REWRITTEN}好`]],
+    ['发送（只写了要求）', { prompt: '改短一点' }, SEND, [`${REWRITTEN}好`]],
     ['扩写', {}, '[data-text-process-presets] [data-preset="expand"]', [`${REWRITTEN}好`]],
-  ])('自己按了%s，哪儿都没点：写完直接接着打，字落在新写的后面', async (_kind, meta, button, expected) => {
+  ])('自己按了%s，哪儿都没点：写完直接接着打，字落在新写的后面', async (_kind, patch, button, expected) => {
     const { id } = await openTwo()
     await page.locator(`${EDITOR} p`).first().click()
     await selectText(1, FIRST.length + 1)
-    await run('prepare', id, { meta: { ...meta, textGenSelection: FIRST } }, REWRITTEN)
+    await run('prepare', id, patch, REWRITTEN)
     await press(id, button)
-    await letItFinish(id)
+    await letItFinish()
     expect(await keyboardIn()).toBe('正文')
     await page.keyboard.type('好')
     expect(await seen()).toEqual(expected)
@@ -467,7 +978,7 @@ describe('往正文里落字，键盘在哪还在哪', () => {
     const { id } = await openTwo({ type: 'doc', content: [] })
     await run('prepare', id, { prompt: '雨夜码头' }, REWRITTEN)
     await press(id, '[data-text-empty-try] [data-preset="expand"]')
-    await letItFinish(id)
+    await letItFinish()
     expect(await keyboardIn()).toBe('正文')
     await page.keyboard.type('好')
     expect(await seen()).toEqual([`${REWRITTEN}好`])
@@ -479,7 +990,7 @@ describe('往正文里落字，键盘在哪还在哪', () => {
     // 去旁边那张卡打字。
     await press(id, SEND)
     await typeBeside('船')
-    await letItFinish(id)
+    await letItFinish()
     expect(await keyboardIn()).toBe('旁边那张卡')
     await page.keyboard.type('票')
     expect(await savedWords(beside)).toBe(`${OTHER}船票`)
@@ -487,7 +998,7 @@ describe('往正文里落字，键盘在哪还在哪', () => {
     await press(id, SEND)
     await page.locator(REQUEST).click()
     await page.keyboard.type('再短')
-    await letItFinish(id)
+    await letItFinish()
     expect(await keyboardIn()).toBe('要求框')
     await page.keyboard.type('一点')
     expect(await page.locator(REQUEST).inputValue()).toBe('再短一点')
@@ -497,14 +1008,13 @@ describe('往正文里落字，键盘在哪还在哪', () => {
   it('在要求框里按 ⌘↵ 发出去：写的时候键盘还在要求框，写完直接接着打', async () => {
     const { id } = await openTwo()
     await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
-    await run('holdModel')
     await page.locator(REQUEST).click()
     await page.keyboard.type('短一点')
     await page.keyboard.press('ControlOrMeta+Enter')
-    await expect.poll(() => run('statusOf', id)).toBe('running')
+    await modelIsWriting(id)
     await settle()
     expect(await keyboardIn()).toBe('要求框')
-    await letItFinish(id)
+    await letItFinish()
     expect(await keyboardIn()).toBe('正文')
     await page.keyboard.type('好')
     expect(await seen()).toEqual([FIRST, SECOND, `${REWRITTEN}好`])
@@ -534,20 +1044,21 @@ describe('自己按下的一次写：从按下起，退格只归正文，不删�
   }
 
   it.each([
-    ['续写', ORIGINAL, { meta: { textGenMode: 'append' } }, SEND],
-    ['改写选中的字', ORIGINAL, { meta: { textGenMode: 'rewrite', textGenSelection: FIRST } }, SEND],
-    ['整篇重写', ORIGINAL, { meta: { textGenMode: 'replace' } }, SEND],
-    ['扩写', ORIGINAL, {}, EXPAND],
-    ['空卡点「试试」', { type: 'doc', content: [] } as Doc, { prompt: '雨夜码头' }, '[data-text-empty-try] [data-preset="expand"]'],
-    ['只给看的正文续写', FUTURE, { meta: { textGenMode: 'append' } }, SEND],
-  ])('%s：还在出字就按退格、删除键，写完再按，卡都在；点标题栏再按才删', async (_kind, body, patch, button) => {
+    ['续写', ORIGINAL, { meta: { textGenMode: 'append' } }, SEND, 'success'],
+    // 退格删的是他自己的字：原文动过了，会换掉原文的就不换，新的留在「看结果」。
+    ['改写选中的字', ORIGINAL, { meta: { textGenMode: 'rewrite' } }, SEND, 'idle'],
+    ['整篇重写', ORIGINAL, { meta: { textGenMode: 'replace' } }, SEND, 'idle'],
+    ['扩写', ORIGINAL, {}, EXPAND, 'idle'],
+    ['空卡点「试试」', { type: 'doc', content: [] } as Doc, { prompt: '雨夜码头' }, '[data-text-empty-try] [data-preset="expand"]', 'success'],
+    ['只给看的正文续写', FUTURE, { meta: { textGenMode: 'append' } }, SEND, 'success'],
+  ])('%s：还在出字就按退格、删除键，写完再按，卡都在；点标题栏再按才删', async (_kind, body, patch, button, outcome) => {
     const id = await pressAndHold(body, patch, button, REWRITTEN)
     await expect.poll(keyboardIn).toBe('正文')
     await eraseTwice()
     expect(await run('statusOf', id)).toBe('running')
-    await letItFinish(id)
-    expect(await run('statusOf', id)).toBe('success')
-    expect((await seen()).join('')).toContain(REWRITTEN)
+    await letItFinish()
+    expect(await run('statusOf', id)).toBe(outcome)
+    expect((await seen()).join('').includes(REWRITTEN)).toBe(outcome === 'success')
     expect(await keyboardIn()).toBe('正文')
     await eraseTwice()
     await page.locator('[data-node] header').click()
@@ -561,13 +1072,12 @@ describe('自己按下的一次写：从按下起，退格只归正文，不删�
     await expect.poll(() => run('statusOf', id)).toBe('idle')
     expect(await keyboardIn()).toBe('正文')
     await eraseTwice()
-    await run('releaseModel')
   })
 
   it('一按就没写成：键盘也不留在盖住的正文里', async () => {
     const { id } = await openTwo()
     await run('select', id)
-    await run('prepare', id, { meta: { textGenMode: 'append' } })
+    await run('prepare', id, { meta: { textGenMode: 'append' } }, null)
     await page.locator(SEND).click()
     await expect.poll(() => run('statusOf', id)).toBe('error')
     await settle()
@@ -578,45 +1088,44 @@ describe('自己按下的一次写：从按下起，退格只归正文，不删�
 
   it('没写成：错误卡盖着正文，按退格不删看不见的字，也不删卡；点「重试」以后又归正文', async () => {
     const id = await pressAndHold(ORIGINAL, { meta: { textGenMode: 'append' } }, SEND)
-    await letItFinish(id)
+    await letItFinish('breakOff')
     expect(await run('statusOf', id)).toBe('error')
     expect(await keyboardIn()).toBe('正文外面那层')
     await eraseTwice()
     expect(await savedWords(id)).toBe(`${FIRST}${SECOND}`)
     await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
-    await run('holdModel')
-    await page.getByRole('button', { name: await run<string>('retryLabel') }).click()
-    await expect.poll(() => run('statusOf', id)).toBe('running')
+    await page.getByRole('button', { name: await run<string>('say18n', 'observability.action.retry.main') }).click()
+    await modelIsWriting(id)
     await expect.poll(keyboardIn).toBe('正文')
     await eraseTwice()
-    await letItFinish(id)
-    expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
+    await letItFinish()
+    expect(await seen()).toEqual([FIRST, SECOND.slice(0, -1), REWRITTEN])
   })
 
   it('没写成，点「重试」，还没发出去就按退格：卡还在，盖住的字一个不少', async () => {
     const id = await pressAndHold(ORIGINAL, { meta: { textGenMode: 'append' } }, SEND)
-    await letItFinish(id)
+    await letItFinish('breakOff')
     await run('prepare', id, { meta: { textGenMode: 'append' } }, REWRITTEN)
     await page.evaluate(() => {
       const send = window as unknown as { composerRun: (node: unknown) => Promise<void> }
       const real = send.composerRun
       send.composerRun = async (node) => { await new Promise((done) => setTimeout(done, 600)); await real(node) }
     })
-    await page.getByRole('button', { name: await run<string>('retryLabel') }).click()
+    await page.getByRole('button', { name: await run<string>('say18n', 'observability.action.retry.main') }).click()
     await settle()
     expect(await run('statusOf', id)).toBe('error')
     await eraseTwice()
     expect(await savedWords(id)).toBe(`${FIRST}${SECOND}`)
-    await expect.poll(() => run('statusOf', id)).toBe('success')
-    await settle()
-    expect(await keyboardIn()).toBe('正文')
+    await modelIsWriting(id)
+    await expect.poll(keyboardIn).toBe('正文')
+    await letItFinish()
     expect(await seen()).toEqual([FIRST, SECOND, REWRITTEN])
   })
 
   it('没写成，把错误卡收起来：键盘回到正文，按退格不删卡', async () => {
-    const id = await pressAndHold(ORIGINAL, { meta: { textGenMode: 'append' } }, SEND)
-    await letItFinish(id)
-    await page.getByRole('button', { name: await run<string>('dismissLabel') }).click()
+    await pressAndHold(ORIGINAL, { meta: { textGenMode: 'append' } }, SEND)
+    await letItFinish('breakOff')
+    await page.getByRole('button', { name: await run<string>('say18n', 'error.dismiss') }).click()
     await expect.poll(keyboardIn).toBe('正文')
     await eraseTwice()
   })
@@ -626,7 +1135,7 @@ describe('正文里有这一版不认识的格式', () => {
   it('看得见字，说清楚怎么办，写不进去；点了、打了字，盘上原样', async () => {
     const id = await open(FUTURE)
     expect(await seen()).toEqual([FIRST, SECOND])
-    expect(await page.locator('[data-text-node-footer="unread"]').innerText()).toBe(await run('unreadNotice'))
+    expect(await page.locator('[data-text-node-footer="unread"]').innerText()).toBe(await run('say18n', 'textDocument.unread'))
     expect(await page.locator('[data-node] [contenteditable="true"]').count()).toBe(0)
     await page.locator(UNREAD).click()
     await page.keyboard.type('好')
@@ -681,7 +1190,7 @@ describe('正文里有这一版不认识的格式', () => {
     const text = await page.locator('[data-document-unread]').innerText()
     expect(text).toContain(FIRST)
     expect(text).toContain(SECOND)
-    expect(text).toContain(await run('unreadNotice'))
+    expect(text).toContain(await run('say18n', 'textDocument.unread'))
     expect(await page.locator('.workbench-editor [contenteditable="true"]').count()).toBe(0)
     // 翻一眼空白的新稿子再回来，还是只给看；空稿子那句「开始写」不会盖在原文上。
     const starter = page.locator('[data-board="u3.creation.empty-starter"]')

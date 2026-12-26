@@ -18,6 +18,7 @@ import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration,
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
+import { isLiveRun } from './nodeRunOutcome'
 import type { CanvasNodeActions, CanvasSliceCreator } from './canvasStoreTypes'
 import i18n from '../../../i18n'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
@@ -271,6 +272,11 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
       node.contentJson = contentJson
+      const rewriting = options?.mapping && node.runs?.find(isLiveRun)?.writing
+      if (rewriting && typeof rewriting.into === 'object') {
+        const { from, to, text } = rewriting.into
+        rewriting.into = { from: options.mapping!.map(from, 1), to: options.mapping!.map(to, -1), text }
+      }
       if (shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
       if (options?.undoPoint) Object.assign(state, getHistoryFlags())
     })

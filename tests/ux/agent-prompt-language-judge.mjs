@@ -1,4 +1,5 @@
 // 「生成提示词跟界面语言走 + Agent 会用 search_library」真模型付费走查与免费演练共用的纯判据与脱敏函数。
+import { LEGACY_SHOT_WRITE } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -55,7 +56,7 @@ export function computeCjkStats(text) {
 
 /**
  * 判定草稿生成提示词的语言是否符合界面语言：
- *   · 空草稿（无 draft_shots 或 prompt 为空/纯空白）一律判红；
+ *   · 空草稿（无 add_shots 或 prompt 为空/纯空白）一律判红；
  *   · en 界面：汉字占比 < 5%；
  *   · zh-CN 界面：汉字占比 > 30%。
  */
@@ -66,7 +67,7 @@ export function judgeDraftPromptLanguage(prompt, uiLocale) {
       ok: false,
       uiLocale,
       threshold: uiLocale === 'en' ? `< ${EN_MAX_CJK_RATIO}` : `> ${ZH_MIN_CJK_RATIO}`,
-      reason: '草稿提示词为空（未调 draft_shots 或写下的 prompt 为空）',
+      reason: '草稿提示词为空（未调 add_shots 或写下的 prompt 为空）',
       ...stats,
     }
   }
@@ -355,7 +356,7 @@ export function judgeOutboundPromptLanguageRequest(body, uiLocale) {
 
 /**
  * 从项目落盘的 Agent lane 会话转录与制作 Runs 里读取本轮事实：
- *   · 第一次 draft_shots 写下的生成提示词（firstDraftPrompt）与镜头标题；
+ *   · 第一次 add_shots 写下的生成提示词（firstDraftPrompt）与镜头标题；
  *   · 全部工具调用（含 search_library 的返回条目）；
  *   · 助手回复文本、模型名与 token 用量。
  */
@@ -419,7 +420,7 @@ export function extractPromptLanguageTurnFacts(sessions = [], runs = []) {
 
   tokenUsage.total = tokenUsage.input + tokenUsage.output + tokenUsage.cacheRead + tokenUsage.cacheWrite
 
-  const draftCalls = callOrder.filter((call) => call.name === 'draft_shots')
+  const draftCalls = callOrder.filter((call) => [LEGACY_SHOT_WRITE, 'add_shots'].includes(call.name))
   const firstDraftCall = draftCalls[0] ?? null
   const firstShotArg = Array.isArray(firstDraftCall?.args?.shots) ? firstDraftCall.args.shots[0] : null
   const callPrompt = typeof firstShotArg?.prompt === 'string'

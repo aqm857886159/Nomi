@@ -1,5 +1,5 @@
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
-import { contentHashForFile, isContentAddressedUpload, persistUploadBytes, persistUploadFile, storedAssetRecord } from './uploadContentStore';
+import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
 import type { ProjectBinding } from '../shared/projectBinding';
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
@@ -18,7 +18,7 @@ import { attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPre
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-import { collectFilesRecursively, parseDataUrl } from "./assetBytes";
+import { collectFilesRecursively, parseDataUrl, readAssetHeader } from "./assetBytes";
 import {
   assetBucketFromMeta,
   canonicalAssetFileName,
@@ -31,7 +31,7 @@ import {
 import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAssetFileMeta, type NonGeneratedRemoteAssetImportOptions, type NonGeneratedRemoteAssetImportPayload, type RemoteAssetImportOptions, type UntrustedIpcRemoteAssetImportOptions } from "./assetSourceEvidence";
 export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
 import { mediaKindFromContentType, resolveContentType } from "./mediaTypes";
-import { contentTypeFromStoredFile, effectiveContentType, storedAssetFileParts, uniqueAssetPath } from "./storedAssetFile";
+import { contentTypeFromStoredFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy } from "./storedAssetFile";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
@@ -73,6 +73,7 @@ export function writeAsset(
   contentType: string,
   rawMeta: JsonRecord,
   context?: AssetWriteContext,
+  videoImport?: VideoImportOptions,
 ): unknown {
   // 唯一 sidecar 写入者之一：落盘的 meta（含来源结论）只由 finalizeAssetMeta 出。
   const meta = finalizeAssetMeta(rawMeta);
@@ -80,7 +81,7 @@ export function writeAsset(
   const actualContentType = effectiveContentType(fileName, contentType, bytes);
   validateStructuredAsset(actualContentType, bytes);
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
-  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context);
+  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context, videoImport);
   context?.assertCurrent();
   const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
   fs.writeFileSync(absolutePath, bytes);
@@ -153,9 +154,9 @@ async function storeAssetBytes(
 
 /**
  * 生成产物落盘的第二步，**同步**：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
- * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。无论成败，暂存目录都在这里收掉。
+ * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。成对复制时由外层统一写入、回滚、广播和清暂存。
  */
-function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string } = {}): unknown {
+function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string; writePairedOriginal?: WritePairedOriginal } = {}): ReturnType<typeof storedAssetRecord> {
   try {
     const { context, meta, fileName } = staged;
     const { projectId } = context;
@@ -164,9 +165,12 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
     if (options.materializationKey === undefined) {
       const storageFileName = canonicalAssetFileName(fileName, actualContentType);
       const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
-      renameSyncWithRetry(staged.stagedPath, absolutePath);
-      writeAssetSidecarMeta(absolutePath, meta);
-      broadcastAssetsUpdated(projectId);
+      if (options.writePairedOriginal) options.writePairedOriginal(absolutePath, staged);
+      else {
+        renameSyncWithRetry(staged.stagedPath, absolutePath);
+        writeAssetSidecarMeta(absolutePath, meta);
+        broadcastAssetsUpdated(projectId);
+      }
       return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
     }
     const { stem, ext } = storedAssetFileParts(fileName, actualContentType);
@@ -203,7 +207,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
       },
     };
   } finally {
-    removeScratchAfterUseSync(staged.stagingDir);
+    if (!options.writePairedOriginal) removeScratchAfterUseSync(staged.stagingDir);
   }
 }
 
@@ -211,6 +215,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
 export type CopyAssetFileOptions = {
   /** 拷贝流的字节回调：导入中节点的渐显靠它驱动（没有就走原来的整块 copyFile）。 */
   onCopyProgress?: AssetCopyProgress
+  videoImport?: VideoImportOptions
   /** 与拷贝并行派生的那一帧预览；落盘后由 attachStoredAssetPreview 认领，不重派生。 */
   preparedPreview?: StoredAssetPreview | Promise<StoredAssetPreview | undefined>
 };
@@ -259,16 +264,7 @@ async function copyAssetFileByMeta(
   context.assertCurrent();
   const meta = finalizeAssetMeta(rawMeta);
   // 文件头无条件读：声明对不对要靠字节验，只在 octet-stream 时读等于「只在声明已经认输时才查证」。
-  const header = await (async () => {
-    const handle = await fs.promises.open(sourcePath, "r");
-    try {
-      const buffer = Buffer.alloc(4096);
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-      return buffer.subarray(0, bytesRead);
-    } finally {
-      await handle.close();
-    }
-  })();
+  const header = await readAssetHeader(sourcePath);
   const actualContentType = effectiveContentType(fileName, contentType, header);
   if (isGeneratedAssetMeta(meta)) {
     // 生成产物：拷进本项目私有暂存、在暂存件上校验、同步原子发布——校验的就是发布的那一份。
@@ -278,7 +274,7 @@ async function copyAssetFileByMeta(
   if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, await fs.promises.readFile(sourcePath));
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
-    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress)
+    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
   return attachStoredAssetPreview(stored, await options.preparedPreview);
@@ -311,44 +307,26 @@ async function copyNativeFileToBucket(context: AssetWriteContext, sourcePath: st
  * an arbitrary native path. The source project directory and realpath are
  * checked in main before the existing media validation/copy boundary runs.
  */
-export async function copyProjectAsset(input: {
-  sourceProjectId: string
-  targetProjectId: string
-  relativePath: string
-}): Promise<unknown> {
-  const sourceProjectId = String(input.sourceProjectId || '').trim()
-  const targetProjectId = String(input.targetProjectId || '').trim()
-  const relativePath = String(input.relativePath || '').replace(/\\/g, '/').trim()
-  if (!sourceProjectId || !targetProjectId || !relativePath) throw new Error('sourceProjectId, targetProjectId and relativePath are required')
-  if (path.posix.isAbsolute(relativePath) || relativePath.split('/').some((segment) => segment === '..')) {
-    throw new Error('asset relativePath is unsafe')
-  }
-  const sourceRoot = projectDirById(sourceProjectId)
-  if (!sourceRoot) throw new Error('Source project not found')
-  const targetRoot = projectDirById(targetProjectId)
-  if (!targetRoot) throw new Error('Target project not found')
-  const resolvedRoot = path.resolve(sourceRoot)
-  const sourcePath = path.resolve(resolvedRoot, relativePath)
-  if (sourcePath !== resolvedRoot && !sourcePath.startsWith(`${resolvedRoot}${path.sep}`)) {
-    throw new Error('asset path escapes source project')
-  }
-  const realRoot = await fs.promises.realpath(resolvedRoot)
-  const realSourcePath = await fs.promises.realpath(sourcePath)
-  if (realSourcePath !== realRoot && !realSourcePath.startsWith(`${realRoot}${path.sep}`)) {
-    throw new Error('asset path escapes source project')
-  }
-  const stat = await fs.promises.stat(realSourcePath)
-  if (!stat.isFile()) throw new Error('source asset is not a file')
-  const storedContentType = contentTypeFromStoredFile(realSourcePath)
-  return copyAssetFileByMeta(
-    targetProjectId,
-    realSourcePath,
-    path.basename(relativePath),
-    storedContentType,
-    readAssetSidecarMeta(realSourcePath),
-    // 跨项目复制一份已落过关的产物：它该是的就是它存着的那一类（关口照样重核字节）。
-    localizedAssetTypeOf(mediaKindFromContentType(storedContentType)),
+export async function copyProjectAsset(input: ProjectAssetCopy): Promise<unknown> {
+  const { context, asset, original } = await resolveProjectAssetSources(input)
+  if (!original) return copyAssetFileByMeta(
+    context.projectId, asset.absolutePath, asset.fileName, asset.contentType, asset.meta,
+    localizedAssetTypeOf(mediaKindFromContentType(asset.contentType)), context,
   )
+  // A repaired generated video still goes through verified staging and publication.
+  const staged = isGeneratedAssetMeta(original.meta) ? await prepareVerifiedGeneratedAsset({
+    projectId: context.projectId, source: { path: original.absolutePath }, fileName: original.fileName,
+    contentType: original.contentType, rawMeta: original.meta, expectedKind: "video", context,
+  }) : undefined
+  try {
+    const { source, receipt } = await persistPlaybackCopy(context, staged ? {
+      hash: staged.contentHash, publish: writePairedOriginal => publishVerifiedGeneratedAsset(staged, { writePairedOriginal }),
+    } : original, asset)
+    await attachStoredAssetPreview(source)
+    return attachStoredAssetPreview(receipt)
+  } finally {
+    if (staged) await removeScratchAfterUse(staged.stagingDir)
+  }
 }
 
 export function moveAssetFile<K extends string = string>(

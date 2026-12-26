@@ -49,19 +49,15 @@ const badId = (n) => `toolfail-${n}`
 const FIXED_ID = 'toolfail-fixed'
 const ASK_USER = 'TOOLFAIL_ASKED：时长那一栏我用同样的写法填错了两次，你想要几秒？我按你说的再起草。'
 const DONE = 'TOOLFAIL_DONE：去掉时长那一栏后起草好了。'
-const shot = () => ({
-  title: '窗台橘猫', prompt: '一只在窗台上晒太阳的橘猫', taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
-})
+const shot = () => ({ title: '窗台橘猫', prompt: '一只在窗台上晒太阳的橘猫' })
 // 模型真会犯的错：时长写成 `duration`（契约里是 `durationSec`）。每次都一样——它没读懂拒收正文时就是这样。
 const badShot = () => ({
-  title: '窗台橘猫', prompt: '一只在窗台上晒太阳的橘猫', taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
+  ...shot(),
   /* walkthrough-tool-args: intentional-bad-key duration — 复现模型把 durationSec 写成 duration、一错再错 */ duration: 5,
 })
 const FIELD_LINE = /shots\.0\.duration: no such field here; did you mean "durationSec"\?/
 // 每次 badShot() 的参数完全相同，第 2 次失败就触发同参熔断。
-const STOP_LINE = /draft_shots has failed 2 times with identical arguments since it last succeeded\. Do not send it again in this turn/
+const STOP_LINE = /add_shots has failed 2 times with identical arguments since it last succeeded\. Do not send it again in this turn/
 
 const toolText = (body, id) => (body.messages ?? [])
   .filter((message) => message.role === 'tool' && message.tool_call_id === id)
@@ -98,8 +94,8 @@ try {
       let reply
       if (sent > 0 && STOP_LINE.test(seen[sent - 1])) reply = { type: 'text', text: ASK_USER }
       else if (hasToolResult(body, FIXED_ID)) reply = { type: 'text', text: DONE }
-      else if (sent < BAD_LIMIT) reply = { type: 'tool', id: badId(sent + 1), name: 'draft_shots', args: { shots: [badShot()] } }
-      else reply = { type: 'tool', id: FIXED_ID, name: 'draft_shots', args: { shots: [shot()] } }
+      else if (sent < BAD_LIMIT) reply = { type: 'tool', id: badId(sent + 1), name: 'add_shots', args: { media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [badShot()] } }
+      else reply = { type: 'tool', id: FIXED_ID, name: 'add_shots', args: { media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [shot()] } }
       replies.push(reply.type === 'tool' ? reply.id : reply.text.split('：', 1)[0])
       if (reply.type === 'text') settle(reply.text)
       return reply

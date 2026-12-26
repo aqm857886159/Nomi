@@ -57,7 +57,7 @@ const candidate = (providerId: string, modelId: string, mode: string, parameters
 });
 
 const translate = (providerId: string, modelId: string, mode: string, parameters: Record<string, unknown>) =>
-  normalizeAuthoredCandidate(candidate(providerId, modelId, mode, parameters), registry, undefined).parameters;
+  normalizeAuthoredCandidate(candidate(providerId, modelId, mode, parameters), registry, undefined).candidate.parameters;
 
 function rejection(run: () => unknown): ContractCompilationError {
   try { run(); } catch (error) {
@@ -86,8 +86,7 @@ describe("语义比例 → 所选模式的真实键", () => {
     // 时长在门里是数字 5（声明门把可灵的 "5" 档规整成 5）；发出去时出口按声明编回 "5"（paramValue.ts encodeParamsForWire）。
     expect(translate("runninghub", "kling-v3.0-pro", "text_to_video", { aspectRatio: "9:16", duration: "5" }))
       .toEqual({ aspectRatio: "9:16", duration: 5 });
-    expect(rejection(() => translate("runninghub", "kling-v3.0-pro", "text_to_video", { aspectRatio: "4:3" })).code)
-      .toBe("parameter_not_in_enum");
+    expect(translate("runninghub", "kling-v3.0-pro", "text_to_video", { aspectRatio: "4:3" })).toEqual({ aspectRatio: "16:9" });
   });
 
   it("没有档案的模型读 registry 的参数表", () => {
@@ -105,20 +104,17 @@ describe("语义比例 → 所选模式的真实键", () => {
     expect(translate("runninghub", "seedance-2.0-global", "text_to_video", { aspectRatio: "auto" })).toEqual({ ratio: "adaptive" });
   });
 
-  it("没写比例：同一个对象原样返回（不碰别的参数）", () => {
-    const input = candidate("apimart", "z-image-turbo", "text_to_image", { resolution: "2K" });
-    expect(normalizeAuthoredCandidate(input, registry, undefined)).toBe(input);
+  it("没写比例时，已支持的其他设置不变", () => {
+    const input = candidate("relay", "custom-image", "text_to_image", { seed: 32 });
+    expect(normalizeAuthoredCandidate(input, registry, undefined)).toEqual({ candidate: input, adjustments: [], clearedParameters: [] });
   });
 });
 
 describe("翻不了就当场拒，带合法值，绝不回落默认", () => {
-  it("Z-Image 要 21:9：parameter_not_in_enum，allowedValues 是它真有的那几档", () => {
-    const error = rejection(() => translate("apimart", "z-image-turbo", "text_to_image", { aspectRatio: "21:9" }));
-    expect(error.code).toBe("parameter_not_in_enum");
-    expect(error.rejection?.allowedValues).toEqual(["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"]);
-    expect(error.details?.allowedValues).toBe("1:1,4:3,3:4,16:9,9:16,3:2,2:3");
-    expect(error.message).toMatch(/21:9/);
-    expect(error.message).toMatch(/size/);
+  it("Z-Image 要 21:9，改成最近的横幅档并明确告知", () => {
+    const result = normalizeAuthoredCandidate(candidate("apimart", "z-image-turbo", "text_to_image", { aspectRatio: "21:9" }), registry, undefined);
+    expect(result.candidate.parameters).toEqual({ size: "16:9" });
+    expect(result.adjustments).toMatchObject([{ field: "aspectRatio", requested: "21:9", applied: "16:9" }]);
   });
 
   it("没有自动档的模型要 auto 也拒（Z-Image）", () => {
@@ -130,12 +126,13 @@ describe("翻不了就当场拒，带合法值，绝不回落默认", () => {
     expect(error.rejection?.allowedValues).toContain("9:16");
   });
 
-  it("像素档只接受几何完全一致的比例；跟随首帧的模式仍拒", () => {
+  it("像素档取最近的横幅，跟随首帧的模式不设比例并告知", () => {
     expect(translate("agnes", "agnes-image-2.0-flash", "text_to_image", { aspectRatio: "16:9" })).toEqual({ size: "1280x720" });
-    const unsupported = rejection(() => translate("agnes", "agnes-image-2.0-flash", "text_to_image", { aspectRatio: "21:9" }));
-    expect(unsupported.code).toBe("parameter_not_in_enum");
-    expect(unsupported.rejection?.allowedValues).toContain("1280x720");
-    expect(rejection(() => translate("runninghub", "kling-v3.0-pro", "image_to_video", { aspectRatio: "16:9" })).code).toBe("unknown_parameter");
+    const close = normalizeAuthoredCandidate(candidate("agnes", "agnes-image-2.0-flash", "text_to_image", { aspectRatio: "21:9" }), registry, undefined);
+    expect(close.adjustments).toMatchObject([{ requested: "21:9", applied: close.candidate.parameters.size }]);
+    const frame = normalizeAuthoredCandidate(candidate("runninghub", "kling-v3.0-pro", "image_to_video", { aspectRatio: "16:9" }), registry, undefined);
+    expect(frame.clearedParameters).toEqual(["aspectRatio"]);
+    expect(frame.candidate.parameters).not.toHaveProperty("aspectRatio");
   });
 
 
@@ -183,8 +180,11 @@ describe("像素档（Runway 那一层：选项是 1280:720 这种像素串）�
     expect(translate("runway", "gen4_image", "text_to_image", { aspectRatio: "1:1" })).toEqual({ aspect_ratio: "1024:1024" });
   });
 
-  it("宿主不把供应商取整近似当作完全一致（1344:768 不是 16:9）", () => {
-    expect(rejection(() => translate("runway", "gemini_image3_pro", "text_to_image", { aspectRatio: "16:9" })).code).toBe("parameter_not_in_enum");
+  it("供应商只有取整的横幅时报告实际值", () => {
+    const result = normalizeAuthoredCandidate(candidate("runway", "gemini_image3_pro", "text_to_image", { aspectRatio: "16:9" }), registry, undefined);
+    // 2752/1536 与 16/9 相差约 0.014，1344/768 相差约 0.028。
+    expect(result.candidate.parameters).toMatchObject({ aspect_ratio: "2752:1536" });
+    expect(result.adjustments).toMatchObject([{ requested: "16:9", applied: "2752:1536" }]);
   });
 
   it("大图只在几何完全一致的档里选择，不把2848:1600当成16:9", () => {
@@ -192,10 +192,8 @@ describe("像素档（Runway 那一层：选项是 1280:720 这种像素串）�
     expect(translate("runway", "seedream5_lite", "text_to_image", { aspectRatio: "16:9" })).toEqual({ aspect_ratio: "4096:2304" });
   });
 
-  it("判不出要哪一档就拒并列出候选（像素档、没有默认值）——不随便挑一个", () => {
-    const error = rejection(() => translate("relay", "pixel-image", "text_to_image", { aspectRatio: "16:9" }));
-    expect(error.code).toBe("parameter_not_in_enum");
-    expect(error.rejection?.allowedValues).toEqual(["1280:720", "1920:1080"]);
+  it("同一比例无参照、无默认，取像素更少的一档", () => {
+    expect(translate("relay", "pixel-image", "text_to_image", { aspectRatio: "16:9" })).toEqual({ aspect_ratio: "1280:720" });
     // 只有一档同比例时不需要参照：1:1 就是 1024:1024。
     expect(translate("relay", "pixel-image", "text_to_image", { aspectRatio: "1:1" })).toEqual({ aspect_ratio: "1024:1024" });
   });
@@ -212,10 +210,10 @@ describe("改草稿那一扇门：落盘的是翻译之后的参数", () => {
     expect(normalizedPatch.parameters).toEqual({ size: "9:16" });
   });
 
-  it("改草稿时翻不了照样拒", () => {
+  it("改草稿时也落实际档位并交代换值", () => {
     const base = candidate("apimart", "z-image-turbo", "text_to_image", {});
-    expect(() => resolvePlanPatch({ baseCandidate: base, userPatch: { parameters: { aspectRatio: "21:9" } }, registry }))
-      .toThrow(ContractCompilationError);
+    expect(resolvePlanPatch({ baseCandidate: base, userPatch: { parameters: { aspectRatio: "21:9" } }, registry }))
+      .toMatchObject({ normalizedPatch: { parameters: { size: "16:9" } }, adjustments: [{ requested: "21:9", applied: "16:9" }] });
   });
 });
 
@@ -245,5 +243,23 @@ describe("Seedream 历史比例拒收重放", () => {
   });
   it.each(["abcx", "0x720", "2560x"])("%s 宿主照旧拒收", value => {
     expect(() => translate("volcengine", "doubao-seedream-4-5-251128", "text_to_image", { aspectRatio: value })).toThrow();
+  });
+});
+
+describe("起草设置同一处交代", () => {
+  const normalize = (parameters: Record<string, unknown>) =>
+    normalizeAuthoredCandidate(candidate("relay", "custom-image", "text_to_image", parameters), registry, undefined);
+  it("同向最近一档和没有的设置都由返回值交代，不等回调", () => {
+    const result = normalize({ aspectRatio: "21:9", duration: 4, seed: 5, mist: "on" });
+    expect(result.candidate.parameters).toEqual({ aspect_ratio: "16:9", seed: 5 });
+    expect(result.adjustments).toMatchObject([{ field: "aspectRatio", requested: "21:9", applied: "16:9" }]);
+    expect(result.clearedParameters).toEqual(["durationSec", "mist"]);
+  });
+  it("竖幅不可被换成横幅或正方形，两个时长也不能互相盖住", () => {
+    expect(() => normalize({ aspectRatio: "9:16" })).toThrow(/9:16/);
+    expect(() => normalize({ duration: 4, durationSeconds: 6 })).toThrow(/duration/);
+  });
+  it("同方向也不能接受两处不同的意图，包括取整后会落到同一档的情况", () => {
+    expect(() => normalize({ aspectRatio: "21:9", aspect_ratio: "16:9" })).toThrow(/two different ratios/);
   });
 });

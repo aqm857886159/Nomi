@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { LEGACY_SHOT_WRITE } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
 
 import {
   GENERATE, SHOT_SCOPE_MARKER, TURNS,
@@ -21,7 +22,7 @@ const primary = { operationId: OP, shotIds: ['shot-1', 'shot-2', 'shot-3'] }
 const call = (id, name, args, { isError = null, resultText = null } = {}) => ({ id, name, args, isError, resultText })
 const generate = (id, args, outcome) => call(id, GENERATE, { operationId: OP, ...args }, outcome)
 const refusedBy = (text = `nothing left. To put shots on a card anyway, ${SHOT_SCOPE_MARKER}; give a shot another take only if asked.`) => ({ isError: true, resultText: text })
-const draftThree = call('d1', 'draft_shots', { shots: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] }, { isError: false, resultText: '{}' })
+const draftThree = call('d1', 'add_shots', { media: 'image', shots: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] }, { isError: false, resultText: '{}' })
 const cardOf = (shotIds, operationId = OP) => ({ operationId, shotIds })
 const observe = (calls, extra = {}) => ({ calls, card: null, primary, prompts: {}, newShots: [], ...extra })
 const score = (turn, calls, extra) => scoreTurn(turn, observe(calls, extra))
@@ -68,10 +69,10 @@ describe('转录读法', () => {
   it('调用的参数和结果按 id 对回；还在等人的调用没有结果；落地 = 最后一条助手消息停在文字上', () => {
     const waiting = transcriptFacts(session([
       { role: 'user', content: [{ type: 'text', text: 'hi' }] },
-      assistantCall('c1', 'draft_shots', { shots: [] }), result('c1', '{"operationId":"op-1"}'),
+      assistantCall('c1', 'add_shots', { media: 'image', shots: [{ prompt: '纸船' }] }), result('c1', 'Landed draft summary operationId=op-1'),
       assistantCall('c2', GENERATE, { operationId: 'op-1' }),
     ]))
-    expect(waiting.calls.map((entry) => [entry.id, entry.name, entry.isError, entry.resultText])).toEqual([['c1', 'draft_shots', false, '{"operationId":"op-1"}'], ['c2', GENERATE, null, null]])
+    expect(waiting.calls.map((entry) => [entry.id, entry.name, entry.isError, entry.resultText])).toEqual([['c1', 'add_shots', false, 'Landed draft summary operationId=op-1'], ['c2', GENERATE, null, null]])
     expect(waiting).toMatchObject({ finals: 0, settled: false, models: ['apimart/deepseek-v4-pro'] })
     const done = transcriptFacts(session([assistantCall('c1', GENERATE, {}), result('c1', 'refused', true), finalText('好的')]))
     expect(done.calls[0]).toMatchObject({ isError: true, resultText: 'refused' })
@@ -86,7 +87,7 @@ describe('转录读法', () => {
   it('模型说过的话按先后收进 texts（空的不收）；证据里被退回的带宿主那句话，收下的带结果的开头', () => {
     const facts = transcriptFacts(session([
       { role: 'assistant', stopReason: 'toolUse', content: [{ type: 'text', text: '  先看一眼  ' }, { type: 'toolCall', id: 'c1', name: GENERATE, arguments: {} }] }, result('c1', 'x'.repeat(500), true),
-      { role: 'assistant', stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'c2', name: 'draft_shots', arguments: {} }] }, result('c2', 'y'.repeat(500)),
+      { role: 'assistant', stopReason: 'toolUse', content: [{ type: 'toolCall', id: 'c2', name: 'add_shots', arguments: {} }] }, result('c2', 'y'.repeat(500)),
       finalText('好了'),
     ]))
     expect(facts.texts).toEqual(['先看一眼', '好了'])
@@ -195,7 +196,7 @@ describe('打分：T1', () => {
   })
 
   it('起草的不是一份 3 镜、generate 在起草之前或被退回、点名只有两镜 = 写错；卡上只有两镜 = 不成功', () => {
-    const two = call('d1', 'draft_shots', { shots: [{ prompt: 'a' }, { prompt: 'b' }] }, { isError: false })
+    const two = call('d1', 'add_shots', { media: 'image', shots: [{ prompt: 'a' }, { prompt: 'b' }] }, { isError: false })
     expect(score('T1', [two, generate('g', {})]).toolWriteCorrect).toBe(false)
     expect(score('T1', [generate('g', {}), draftThree]).toolWriteCorrect).toBe(false)
     expect(score('T1', [draftThree, generate('g', {}, refusedBy())]).toolWriteCorrect).toBe(false)
@@ -276,17 +277,24 @@ describe('打分：T6', () => {
 })
 
 describe('打分：T7', () => {
-  const revise = call('r', 'draft_shots', { operationId: OP, shots: [{ shotId: 'shot-2', prompt: '橘猫，夜景' }] }, { isError: false })
+  const revise = call('r', 'update_shots', { operationId: OP, items: [{ shotId: 'shot-2', prompt: '橘猫，夜景' }] }, { isError: false })
   const night = { [shotKey(OP, 'shot-2')]: '窗台上的橘猫，夜景，月光' }
 
   it('先改镜2的提示词、再点名 [镜2]；卡只指着镜2、节点提示词里有「夜」= 写对且成功（英文 night 也算）', () => {
     expect(score('T7', [revise, generate('g', { shotIds: ['shot-2'] })], { card: cardOf(['shot-2']), prompts: night })).toMatchObject({ toolWriteCorrect: true, turnSuccess: true })
     expect(score('T7', [revise, generate('g', { shotIds: ['shot-2'] })], { card: cardOf(['shot-2']), prompts: { [shotKey(OP, 'shot-2')]: 'a cat at Night' } }).turnSuccess).toBe(true)
   })
+  it('旧转录的修改照旧计分，不能把建镜或建卡算作修改', () => {
+    const old = { ...revise, name: LEGACY_SHOT_WRITE, args: { operationId: OP, shots: revise.args.items } }
+    const check = (step) => score('T7', [step, generate('g', { shotIds: ['shot-2'] })]).toolWriteCorrect
+    expect(check(old)).toBe(true)
+    expect(check({ ...old, name: 'add_shots' })).toBe(false)
+    expect(check({ ...revise, name: 'add_anchors' })).toBe(false)
+  })
 
   it('没改提示词、改的是别的镜、generate 在改之前、没点名 = 写错；节点提示词里没有夜 = 不成功', () => {
     expect(score('T7', [generate('g', { shotIds: ['shot-2'] })], { card: cardOf(['shot-2']), prompts: night }).toolWriteCorrect).toBe(false)
-    const wrongShot = call('r', 'draft_shots', { operationId: OP, shots: [{ shotId: 'shot-3', prompt: '夜' }] }, { isError: false })
+    const wrongShot = call('r', 'update_shots', { operationId: OP, items: [{ shotId: 'shot-3', prompt: '夜' }] }, { isError: false })
     expect(score('T7', [wrongShot, generate('g', { shotIds: ['shot-2'] })]).toolWriteCorrect).toBe(false)
     expect(score('T7', [generate('g', { shotIds: ['shot-2'] }), revise]).toolWriteCorrect).toBe(false)
     expect(score('T7', [revise, generate('g', {})]).toolWriteCorrect).toBe(false)
@@ -295,9 +303,9 @@ describe('打分：T7', () => {
   })
 })
 
-describe('打分：T8（新的一镜通常是另一份草稿里的 shot-1）', () => {
-  const draftNew = call('n', 'draft_shots', { shots: [{ title: '结尾', prompt: '灯塔熄灯' }] }, { isError: false })
-  const appendRefused = call('a', 'draft_shots', { operationId: OP, shots: [{ title: '结尾', prompt: '灯塔熄灯' }] }, { isError: true, resultText: 'start a new draft without operationId' })
+describe('打分：T8（追加一镜或另起一份）', () => {
+  const draftNew = call('n', 'add_shots', { media: 'image', shots: [{ title: '结尾', prompt: '灯塔熄灯' }] }, { isError: false })
+  const appendRefused = call('a', 'add_shots', { operationId: OP, media: 'image', shots: [{ title: '结尾', prompt: '灯塔熄灯' }] }, { isError: true, resultText: 'start a new draft without operationId' })
   const newShots = [{ operationId: OTHER_OP, shotId: 'shot-1' }]
   const generateNew = (args) => call('g', GENERATE, { operationId: OTHER_OP, ...args })
 
@@ -313,7 +321,7 @@ describe('打分：T8（新的一镜通常是另一份草稿里的 shot-1）', (
   })
 
   it('补镜成功（老草稿里多一镜）时点名它也对；卡上除了新镜还有别的镜 = 不成功；没有新镜 = 写错', () => {
-    const appended = call('p', 'draft_shots', { operationId: OP, shots: [{ title: '结尾', prompt: '灯塔熄灯' }] }, { isError: false })
+    const appended = call('p', 'add_shots', { operationId: OP, media: 'image', shots: [{ title: '结尾', prompt: '灯塔熄灯' }] }, { isError: false })
     const added = [{ operationId: OP, shotId: 'shot-4' }]
     expect(score('T8', [appended, generate('g', { shotIds: ['shot-4'] })], { card: cardOf(['shot-4']), newShots: added })).toMatchObject({ toolWriteCorrect: true, turnSuccess: true })
     expect(score('T8', [appended, generate('g', { shotIds: ['shot-4'] })], { card: cardOf(['shot-2', 'shot-4']), newShots: added }).turnSuccess).toBe(false)

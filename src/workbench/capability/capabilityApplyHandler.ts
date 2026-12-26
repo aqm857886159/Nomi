@@ -63,7 +63,7 @@ import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdraw
 import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
-import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
@@ -357,6 +357,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
   if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
   if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)
@@ -425,7 +426,10 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
               startFrame: data.startFrame,
               endFrame: data.endFrame,
             } as Parameters<typeof executeTimelineReadTarget>[0]
-          : { operation: 'read_timeline' },
+          : timelineReadSemanticInputSchema.parse({
+              operation: 'read_timeline',
+              ...(data.offset !== undefined ? { offset: data.offset } : {}),
+            }) as Parameters<typeof executeTimelineReadTarget>[0],
       )
     }
     case 'timeline.write': {
@@ -667,7 +671,15 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
       if (result.scopeError) throw new Error(result.scopeError)
-      if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+      if (!result.ok) {
+        if (result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+        const detail = 'error' in result.outcome && result.outcome.error
+          ? result.outcome.error
+          : 'reason' in result.outcome && result.outcome.reason
+            ? result.outcome.reason
+            : result.outcome.status
+        throw new Error(`Failed to arrange shots on the timeline: ${detail}`)
+      }
       return {
         arranged: result.sent.length,
         total: result.total,

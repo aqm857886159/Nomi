@@ -1,3 +1,4 @@
+import { draftShotIdsOf, operationIdOf, scriptTurn } from './full-walk/brain.mjs'
 import { clickOrFail, waitForVisualQuiescence } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
@@ -31,12 +32,9 @@ async function readLockExitProject(page, projectId) {
   return record
 }
 
-export function lockExitDraft(model) {
-  return [
-    { title: '林薇', role: 'anchor', storyboard: { kind: 'character', carrier: 'visual' }, prompt: '林薇，短发，灰色外套', taskKind: 'text_to_image', model },
-    { title: '旧书店', role: 'anchor', storyboard: { kind: 'scene', carrier: 'visual' }, prompt: '旧书店，木桌和窗户', taskKind: 'text_to_image', model },
-    ...['林薇在旧书店找到一封信', '林薇走到旧书店窗边', '林薇把信放在旧书店的桌上'].map(prompt => ({ title: prompt, prompt, taskKind: 'text_to_image', model, storyboard: { anchorIds: ['anchor-1', 'anchor-2'] } })),
-  ]
+function lockExitDraft(anchorIds) {
+  return ['林薇在旧书店找到一封信', '林薇走到旧书店窗边', '林薇把信放在旧书店的桌上']
+    .map(prompt => ({ title: prompt, prompt, anchorIds }))
 }
 
 /** Shared real UI sequence; the supplier alone differs between rehearsal and paid mode. */
@@ -246,18 +244,29 @@ export async function a4LockExitJourney(input) {
 export async function prepareLockExitStoryboard({ page, projectId, model, textLabel, fixture }) {
   await readLockExitProject(page, projectId)
   await chooseAssistantModel(page, textLabel, CREATION_PANEL)
-  const draftedShots = lockExitDraft(`${model.modelKey}@${model.vendorKey}`)
-    if (fixture) {
-      fixture.expectText({ label: 'story script to storyboard', match: body => JSON.stringify(body).includes('旧书店'), reply: { type: 'tool', id: 'lock-exit-draft', name: 'draft_shots', args: { shots: draftedShots } } })
-      fixture.respond({ label: 'storyboard drafted', match: body => (body.messages ?? []).some(m => m.role === 'tool' && m.tool_call_id === 'lock-exit-draft'), reply: { type: 'text', text: '分镜方案已起草，请打开分镜表确认后生成。' } })
-    }
-    await sendCreation(page, `${LOCK_EXIT_SCRIPT} 请只起草分镜方案，不要生成。需要林薇和旧书店两张视觉资产卡，三个镜头都用图片模型 ${model.modelKey}，提示词明确写出资产名，每镜 storyboard.anchorIds 复用这两张参考卡的 id。`)
-    let design
-    await expect.poll(async () => {
-      const record = await readLockExitProject(page, projectId)
-      design = Object.values(record.payload?.storyboardDesignsByDocumentId ?? {}).flat().at(-1)
-      return design?.plan?.shots?.length
-    }, { timeout }).toBe(3)
-    assert.equal(design.plan.anchors.length, 2)
+  const chosen = `${model.modelKey}@${model.vendorKey}`
+  const turn = fixture && scriptTurn(fixture, { label: 'lock-exit-draft', marker: '旧书店', steps: [
+    { name: 'add_anchors', args: { model: chosen, anchors: [
+      { title: '林薇', kind: 'character', carrier: 'visual', prompt: '林薇，短发，灰色外套' },
+      { title: '旧书店', kind: 'scene', carrier: 'visual', prompt: '旧书店，木桌和窗户' },
+    ] } },
+    { name: 'add_shots', args: ({ previous }) => {
+      const anchorIds = draftShotIdsOf(previous)
+      const operationId = operationIdOf(previous)
+      assert.ok(operationId)
+      assert.equal(anchorIds.length, 2)
+      return { operationId, media: 'image', model: chosen, shots: lockExitDraft(anchorIds) }
+    } },
+    { text: '分镜方案已起草，请打开分镜表确认后生成。' },
+  ] })
+  await sendCreation(page, `${LOCK_EXIT_SCRIPT} 请只起草分镜方案，不要生成。需要林薇和旧书店两张视觉资产卡，三个镜头都用图片模型 ${model.modelKey}，提示词明确写出资产名，每镜 anchorIds 复用这两张参考卡的 id。`)
+  if (turn) await turn.done
+  let design
+  await expect.poll(async () => {
+    const record = await readLockExitProject(page, projectId)
+    design = Object.values(record.payload?.storyboardDesignsByDocumentId ?? {}).flat().at(-1)
+    return design?.plan?.shots?.length
+  }, { timeout }).toBe(3)
+  assert.equal(design.plan.anchors.length, 2)
   return design
 }

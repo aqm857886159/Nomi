@@ -60,6 +60,8 @@ const generationNodeResultSchema = z.object({
   provenance: generationProvenanceSchema.optional(),
 })
 
+const tiptapDocJsonSchema = z.object({ type: z.literal('doc') }).passthrough()
+
 export const generationNodeRunRecordSchema = z.object({
   id: z.string().min(1),
   status: generationNodeRunStatusSchema,
@@ -73,6 +75,13 @@ export const generationNodeRunRecordSchema = z.object({
   resultId: z.string().optional(),
   resultIds: z.array(z.string().min(1)).optional(),
   textDocumentDigest: z.string().regex(/^sha256-[a-f0-9]{64}$/).optional(),
+  writing: z.object({
+    text: z.string(),
+    into: z.union([z.enum(['end', 'whole']), z.object({ from: z.number(), to: z.number(), text: z.string() })]),
+    before: z.string(),
+    done: z.literal(true).optional(),
+  }).optional(),
+  replaced: tiptapDocJsonSchema.optional(),
   error: z.string().optional(),
   raw: z.unknown().optional(),
   startedAt: z.number(),
@@ -80,6 +89,14 @@ export const generationNodeRunRecordSchema = z.object({
   completedAt: z.number().optional(),
   durationSeconds: z.number().optional(),
 })
+
+export const generationNodeRenderKindSchema = z.enum([
+  'shot-frame',
+  'character-card',
+  'scene-card',
+  'prop-card',
+  'audio-strip',
+])
 
 export const generationCanvasNodeSchema = z.object({
   id: z.string().min(1),
@@ -122,15 +139,13 @@ export const generationCanvasNodeSchema = z.object({
   // E.2C-15 新增字段
   regeneratedFrom: z.string().optional(),
   shotIndex: z.number().int().nonnegative().optional(),
-  renderKind: z
-    .enum(['shot-frame', 'character-card', 'scene-card', 'prop-card', 'audio-strip'])
-    .optional(),
+  renderKind: generationNodeRenderKindSchema.optional(),
   // Phase C5: Tiptap document body for inline-editable text nodes. passthrough so
   // unknown marks/attrs survive; optional so legacy nodes without it still parse.
-  contentJson: z.object({ type: z.literal('doc') }).passthrough().optional(),
+  contentJson: tiptapDocJsonSchema.optional(),
 })
 
-const generationCanvasEdgeModeSchema = z.enum([
+export const generationCanvasEdgeModeSchema = z.enum([
   'reference',
   'first_frame',
   'last_frame',

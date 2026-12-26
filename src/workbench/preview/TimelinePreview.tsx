@@ -8,8 +8,9 @@ import { useFloatingOutsideDismiss } from '../../design'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
-import type { TimelineState } from '../timeline/timelineTypes'
-import { computeTimelineDuration, isTimelineBlank, resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
@@ -19,7 +20,6 @@ import { framingOffsetFromDrag } from './previewMediaFraming'
 import { fitPreviewStageSize } from './previewStageLayout'
 import OverlaySelectionBox from './OverlaySelectionBox'
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { findClipByType as findClip } from '../player/timelinePlayback'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { resumePreviewAudioOutput } from './previewAudioOutput'
@@ -33,12 +33,15 @@ import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodePro
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
 import { PlayheadNotice } from './PlayheadNotice'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
+import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import { PreviewVideoStage } from './PreviewVideoStage'
 import { usePreviewStagePlan } from './usePreviewVideoPlayheadSync'
 import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
   PREVIEW_EXPORT_EVENT,
   PREVIEW_EXPORT_IDLE,
+  PREVIEW_FULLSCREEN_EVENT,
+  PREVIEW_TEXT_EDIT_EVENT,
   canExportPreviewTimeline,
   getPreviewExportState,
   isPreviewExportBusy,
@@ -47,6 +50,36 @@ import {
   registerPreviewExportCancelHandler,
   usePreviewExportState,
 } from './previewExportRequest'
+
+type PreviewAudioTrackProps = {
+  clip: TimelineClip
+  playing: boolean
+  playheadFrame: number
+  fps: number
+  seekEpoch: number
+  volume: number
+  muted: boolean
+}
+
+function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volume, muted }: PreviewAudioTrackProps): JSX.Element | null {
+  const { audioRef, audioUrl } = usePreviewBgmPlayback(clip, { playing, playheadFrame, fps, seekEpoch })
+  if (!audioUrl) return null
+  return (
+    <PreviewAudioHost
+      ref={audioRef}
+      stageRole="visible"
+      clip={clip}
+      playing={playing}
+      playheadFrame={playheadFrame}
+      volume={volume}
+      muted={muted}
+      src={audioUrl}
+      preload="auto"
+      className="hidden"
+      aria-hidden="true"
+    />
+  )
+}
 
 type TimelinePreviewProps = {
   aspectRatio: PreviewAspectRatio
@@ -90,8 +123,7 @@ export default function TimelinePreview({
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   const updateTimelineTextClip = useWorkbenchStore((state) => state.updateTimelineTextClip)
   const updateTimelineTextClipTransform = useWorkbenchStore((state) => state.updateTimelineTextClipTransform)
-  const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
-  const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
+  const selectTimelineClip = useWorkbenchStore((state) => state.selectTimelineClip)
   const exportResolution = useWorkbenchStore(selectCompositionResolution)
   const exportQuality = useWorkbenchStore(selectCompositionQuality)
   const setTimelineClipFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
@@ -103,8 +135,17 @@ export default function TimelinePreview({
   // 导出要的节点（位置稳定投影：画布拖动期间成片预览不再被连坐重渲，suspect #1）。
   const generationNodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const playable = usePlayableTimeline(timeline)
-  const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(playable, playheadFrame), [playable, playheadFrame])
-  const audioClip = findClip(activeClips, 'audio')
+  const activeAudioSlots = React.useMemo(
+    () => {
+      const targetFrame = toFiniteNonNegativeInteger(playheadFrame, 0)
+      return playable.tracks
+        .filter((track) => track.type === 'audio')
+        .flatMap((track) => track.clips
+          .filter((clip) => clip.url && clip.startFrame <= targetFrame && targetFrame < clip.endFrame)
+          .map((clip, index) => ({ key: index === 0 ? track.id : `${track.id}:${index}`, clip })))
+    },
+    [playable.tracks, playheadFrame],
+  )
   const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(playable, playheadFrame, playing)
   const activeRatio = PREVIEW_RATIOS.find((ratio) => ratio.value === aspectRatio) || PREVIEW_RATIOS[0]
   // 拖动取景跟随最上层画面，属性编辑跟随选中的片段。
@@ -121,7 +162,6 @@ export default function TimelinePreview({
   const exportStageLabel = exportStageKey ? t(exportStageKey) : ''
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
   const resumePlayback = React.useCallback(() => setTimelinePlaying(true), [setTimelinePlaying])
-  const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, seekEpoch })
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
@@ -142,6 +182,11 @@ export default function TimelinePreview({
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
   }, [])
+
+  React.useEffect(() => {
+    window.addEventListener(PREVIEW_FULLSCREEN_EVENT, toggleFullscreen)
+    return () => window.removeEventListener(PREVIEW_FULLSCREEN_EVENT, toggleFullscreen)
+  }, [toggleFullscreen])
 
   React.useLayoutEffect(() => {
     const target = playerRef.current
@@ -191,10 +236,24 @@ export default function TimelinePreview({
   })
 
   const beginEditText = React.useCallback((id: string, text: string) => {
-    selectTimelineTextClip(id)
+    selectTimelineClip(id)
     setEditingTextId(id)
     setEditingDraft(text)
-  }, [selectTimelineTextClip])
+  }, [selectTimelineClip])
+
+  React.useEffect(() => {
+    const onEditText = (event: Event) => {
+      const store = useWorkbenchStore.getState()
+      const clip = store.timeline.textClips.find((item) => item.id === (event as CustomEvent<string>).detail)
+      if (!clip) return
+      // 右键点名时播放头可能在别处：先带过去，画面里才有这条字幕可打字。
+      store.setTimelinePlaying(false)
+      if (!resolveActiveTextClipsAtFrame(store.timeline, store.timelinePlayheadFrame).includes(clip)) store.setTimelinePlayhead(clip.startFrame)
+      beginEditText(clip.id, clip.text)
+    }
+    window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
+    return () => window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
+  }, [beginEditText])
 
   const commitEditText = React.useCallback((id: string) => {
     const text = editingDraft.trim()
@@ -272,14 +331,6 @@ export default function TimelinePreview({
 
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 
-  const togglePlayback = React.useCallback(() => {
-    if (totalFrames <= 0) return
-    if (!playing) void resumePreviewAudioOutput()
-    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    if (baseFrame >= totalFrames) setTimelinePlayhead(0)
-    setTimelinePlaying(!playing)
-  }, [playing, setTimelinePlayhead, setTimelinePlaying, totalFrames])
-
   const beginDrag = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     // 拖的是「舞台上看得见的那一段」，不是「当前选中的那一段」——否则会出现
     // 「拖你看见的画面、却改了另一段」。同时把它选中：编辑目标、时间轴高亮、控件读数三者从此指向同一段
@@ -346,6 +397,7 @@ export default function TimelinePreview({
           'cursor-default touch-none',
           hasMedia && 'cursor-grab active:cursor-grabbing',
         )}
+        {...{ [RELEASES_OUTSIDE_FOCUS_ATTRIBUTE]: true }}
         data-aspect-ratio={activeRatio.value}
         data-fit-mode={framing.fit}
         data-has-media={hasMedia ? 'true' : 'false'}
@@ -375,21 +427,18 @@ export default function TimelinePreview({
           onPlaybackResume={resumePlayback}
           renderPlaybackFailure={raw => <SurfaceFailure surface="playback" raw={raw} />}
         />
-        {audioUrl ? (
-          <PreviewAudioHost
-            ref={audioRef}
-            stageRole="visible"
-            clip={audioClip}
+        {activeAudioSlots.map(({ key, clip }) => (
+          <PreviewAudioTrack
+            key={key}
+            clip={clip}
             playing={playing}
             playheadFrame={playheadFrame}
+            fps={fps}
+            seekEpoch={seekEpoch}
             volume={volume}
             muted={muted}
-            src={audioUrl}
-            preload="auto"
-            className="hidden"
-            aria-hidden="true"
           />
-        ) : null}
+        ))}
         {/* 文字叠加层（字幕/标题卡）：z 在媒体之上；容器不拦事件，仅文本框可点选/编辑。 */}
         {stageSize && activeTextClips.length > 0 ? (
           <div className="workbench-preview-player__text-layer absolute inset-0 z-[3] pointer-events-none" aria-hidden="false">
@@ -404,7 +453,7 @@ export default function TimelinePreview({
               const box = resolveTextBox(clip, stageSize.width, stageSize.height)
               const transform = resolveOverlayTransform(clip)
               const editing = editingTextId === clip.id
-              const selected = selectedTextClipId === clip.id
+              const selected = selectedClipIds.includes(clip.id)
               const contentStyle: React.CSSProperties = {
                 maxWidth: `${box.maxWidthPx}px`,
                 fontSize: `${box.fontSizePx}px`,
@@ -477,7 +526,7 @@ export default function TimelinePreview({
                   key={clip.id}
                   className="workbench-preview-player__text-box absolute pointer-events-auto cursor-pointer select-none"
                   style={{ ...centerStyle, ...contentStyle }}
-                  onPointerDown={(event) => { event.stopPropagation(); selectTimelineTextClip(clip.id) }}
+                  onPointerDown={(event) => { event.stopPropagation(); selectTimelineClip(clip.id) }}
                   onDoubleClick={(event) => { event.stopPropagation(); beginEditText(clip.id, clip.text) }}
                   title={t('timelinePreview.selectEdit')}
                 >
@@ -512,7 +561,7 @@ export default function TimelinePreview({
       <PreviewControlBar
         playing={playing}
         isEmpty={totalFrames === 0}
-        onTogglePlayback={togglePlayback}
+        onTogglePlayback={toggleTimelinePlayback}
         onStepFrame={stepFrame}
         fps={timeline.fps}
         totalTime={totalTime}

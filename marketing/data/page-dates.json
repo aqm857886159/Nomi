@@ -76,8 +76,8 @@
     "date": "2026-12-24"
   },
   "/en/features": {
-    "hash": "6ca9ddc092ebe8a8",
-    "date": "2026-12-24"
+    "hash": "6b1516378d531385",
+    "date": "2026-12-25"
   },
   "/en/models": {
     "hash": "5f0694da94447cf3",
@@ -352,8 +352,8 @@
     "date": "2026-12-24"
   },
   "/en/skills/brand-promo": {
-    "hash": "fd01fd337e94e037",
-    "date": "2026-12-24"
+    "hash": "e23f93c2e26d2d24",
+    "date": "2026-12-25"
   },
   "/en/skills/camera-previs-guide": {
     "hash": "765cbe7938291977",
@@ -364,8 +364,8 @@
     "date": "2026-12-24"
   },
   "/en/skills/director-3dbox": {
-    "hash": "a10b8e9a63e3e6c2",
-    "date": "2026-12-24"
+    "hash": "22e2513ad03c69e7",
+    "date": "2026-12-25"
   },
   "/en/skills/director-action": {
     "hash": "0750e513b0d98955",
@@ -420,8 +420,8 @@
     "date": "2026-12-24"
   },
   "/en/skills/drama-short": {
-    "hash": "8fe1cc15b9472dc1",
-    "date": "2026-12-24"
+    "hash": "74db2bec55d33f14",
+    "date": "2026-12-25"
   },
   "/en/skills/flux-3-video-guide": {
     "hash": "482a2986ce3e6ef1",
@@ -464,8 +464,8 @@
     "date": "2026-12-24"
   },
   "/en/skills/skill-author": {
-    "hash": "50cbe11b800d11e9",
-    "date": "2026-12-24"
+    "hash": "d476eb0a13368cc4",
+    "date": "2026-12-25"
   },
   "/en/skills/veo-prompt-guide": {
     "hash": "f9676f5dec18e36b",
@@ -480,16 +480,16 @@
     "date": "2026-12-24"
   },
   "/en/skills/workbench-fixation-planner": {
-    "hash": "47d70657a6bc6f58",
-    "date": "2026-12-24"
+    "hash": "096ddefc30980a8d",
+    "date": "2026-12-25"
   },
   "/en/skills/workbench-generation": {
-    "hash": "02edafc9aadd2d22",
-    "date": "2026-12-24"
+    "hash": "7aaeba856d028f41",
+    "date": "2026-12-25"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "1fc576d969a506ce",
-    "date": "2026-12-24"
+    "hash": "198a074dd1f992b4",
+    "date": "2026-12-25"
   },
   "/en/skills/writer-adaptation": {
     "hash": "b150c5d2763aa0d2",
@@ -539,13 +539,25 @@
     "hash": "6aa888b27ac674f6",
     "date": "2026-12-24"
   },
+  "/en/watch/ai-unboxing": {
+    "hash": "d40d7dd57ef9ff83",
+    "date": "2026-12-25"
+  },
+  "/en/watch/camera-angle": {
+    "hash": "df6d26fa33985782",
+    "date": "2026-12-25"
+  },
+  "/en/watch/sound-bridge": {
+    "hash": "749352f020a7a295",
+    "date": "2026-12-25"
+  },
   "/faq": {
     "hash": "ee0c1aed8544e509",
     "date": "2026-12-24"
   },
   "/features": {
-    "hash": "c7672258f40a6214",
-    "date": "2026-12-24"
+    "hash": "9865e43219491379",
+    "date": "2026-12-25"
   },
   "/ja/": {
     "hash": "a104ed8844cc2467",
@@ -560,8 +572,8 @@
     "date": "2026-12-24"
   },
   "/ja/features": {
-    "hash": "ff104e23206be251",
-    "date": "2026-12-24"
+    "hash": "512d99178796ee5e",
+    "date": "2026-12-25"
   },
   "/ja/models": {
     "hash": "8057454d8e69358e",
@@ -848,8 +860,8 @@
     "date": "2026-12-24"
   },
   "/skills/brand-promo": {
-    "hash": "e91973c3aa4ad938",
-    "date": "2026-12-24"
+    "hash": "fd69450727701191",
+    "date": "2026-12-25"
   },
   "/skills/camera-previs-guide": {
     "hash": "4b6b28ccdea90e37",
@@ -860,8 +872,8 @@
     "date": "2026-12-24"
   },
   "/skills/director-3dbox": {
-    "hash": "f9ae27f1453b70df",
-    "date": "2026-12-24"
+    "hash": "8897d83322d572c1",
+    "date": "2026-12-25"
   },
   "/skills/director-action": {
     "hash": "8134e9b2eacad83a",
@@ -916,8 +928,8 @@
     "date": "2026-12-24"
   },
   "/skills/drama-short": {
-    "hash": "471214a89d58a656",
-    "date": "2026-12-24"
+    "hash": "3894a3b0be1b3291",
+    "date": "2026-12-25"
   },
   "/skills/flux-3-video-guide": {
     "hash": "9054f9f7554b1dbf",
@@ -960,8 +972,8 @@
     "date": "2026-12-24"
   },
   "/skills/skill-author": {
-    "hash": "1d464c62f714ffba",
-    "date": "2026-12-24"
+    "hash": "e7851bec0dd1a3b8",
+    "date": "2026-12-25"
   },
   "/skills/veo-prompt-guide": {
     "hash": "b979c33fd4090a21",
@@ -976,16 +988,16 @@
     "date": "2026-12-24"
   },
   "/skills/workbench-fixation-planner": {
-    "hash": "eee84f90e1aee8f8",
-    "date": "2026-12-24"
+    "hash": "c37c9332df8bc1ac",
+    "date": "2026-12-25"
   },
   "/skills/workbench-generation": {
-    "hash": "fad23dff02a2ae28",
-    "date": "2026-12-24"
+    "hash": "8f97ed952152a8a9",
+    "date": "2026-12-25"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "610d26f1727aac2a",
-    "date": "2026-12-24"
+    "hash": "e8a233336b4aa8a2",
+    "date": "2026-12-25"
   },
   "/skills/writer-adaptation": {
     "hash": "fd1ba9ca372f17e0",
@@ -1034,5 +1046,17 @@
   "/tools/ai-video-cost-calculator": {
     "hash": "1ec3eb246bb7e3d3",
     "date": "2026-12-24"
+  },
+  "/watch/ai-unboxing": {
+    "hash": "37756f496a034a88",
+    "date": "2026-12-25"
+  },
+  "/watch/camera-angle": {
+    "hash": "5e45c77a548644a8",
+    "date": "2026-12-25"
+  },
+  "/watch/sound-bridge": {
+    "hash": "e68fcb0609d6475d",
+    "date": "2026-12-25"
   }
 }

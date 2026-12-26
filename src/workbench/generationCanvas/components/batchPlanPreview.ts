@@ -282,16 +282,29 @@ export async function runPlanWithToasts(
     })
     const okCount = result.successes.length
     const failures = result.failures.filter(failure => classifyGenerationError(failure.error.message).kind !== 'local-refusal')
-    const skippedCount = (options.skippedOpenRuns ?? 0) + (result.skipped?.length ?? 0) + result.failures.length - failures.length
+    const skippedOf = (because: (typeof result.skipped)[number]['because']) => result.skipped.filter(entry => entry.because === because).length
+    const openCount = (options.skippedOpenRuns ?? 0) + skippedOf('already-running') + result.failures.length - failures.length
+    const stoppedCount = skippedOf('stopped')
+    const keptCount = skippedOf('text-kept')
+    const waitingCount = skippedOf('upstream')
     const failCount = failures.length
     const tail = notice ? i18n.t('generationCommon.batchPlan.blockedTail', { notice }) : ''
+    // 停掉的、接在后面没生成的都要说：不说，创作者会以为整批都出完了。
+    const unmade = [
+      stoppedCount ? i18n.t('generationCommon.batchPlan.stopped', { count: stoppedCount }) : '',
+      keptCount ? i18n.t('generationCommon.batchPlan.textKept', { count: keptCount }) : '',
+      waitingCount ? i18n.t('generationCommon.batchPlan.upstreamNotMade', { count: waitingCount }) : '',
+    ].filter(Boolean).join(' · ')
+    const rest = `${unmade ? ` · ${unmade}` : ''}${tail}`
     const summary = failCount
       ? okCount
-        ? i18n.t('generationCommon.batchPlan.partiallyCompleted', { successes: okCount, failures: failCount, tail })
-        : i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail })
-      : okCount || notice ? i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail }) : ''
-    const skipped = skippedCount ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: skippedCount }) : ''
-    const message = [summary, skipped].filter(Boolean).join(' ')
+        ? i18n.t('generationCommon.batchPlan.partiallyCompleted', { successes: okCount, failures: failCount, tail: rest })
+        : i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail: rest })
+      : okCount || (notice && !unmade) ? i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail: rest })
+        : unmade ? `${unmade}${tail}` : ''
+    const skipped = openCount ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: openCount }) : ''
+    const skippedCount = openCount + result.skipped.length
+    const message = [summary, skipped].filter(Boolean).join(notice ? ' ' : ' · ')
     if (message) notifyBatchResult(options.placement, {
       identity: notificationId,
       reason: failCount ? 'generation-failed' : skippedCount ? 'generation-skipped' : notice ? 'blocked-nodes' : 'generation-completed',

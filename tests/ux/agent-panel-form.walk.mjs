@@ -137,12 +137,12 @@ try {
   for (const [index, fails] of [false, true].entries()) {
     const prompt = `B2C_FORM_${index}：读取文稿、核对画布，然后写入 8 个分镜。`
     const shots = Array.from({ length: 8 }, (_, shot) => ({
-      title: `咖啡馆镜头 ${shot + 1}`, prompt: `清晨咖啡馆红杯，镜头 ${shot + 1}`, taskKind: 'text_to_image',
+      title: `咖啡馆镜头 ${shot + 1}`, prompt: `清晨咖啡馆红杯，镜头 ${shot + 1}`,
     }))
     const calls = [
       { name: 'read_script', args: { scope: 'full' } },
       { name: 'look_at_canvas', args: {} },
-      { name: 'draft_shots', args: { shots: fails ? [] : shots } },
+      { name: 'add_shots', args: { media: 'image', shots: fails ? [] : shots } },
     ]
     const callIds = calls.map((_, i) => `b2c-${index}-${i}`)
     const toolRequests = calls.map((call, i) => walk.fixture.expectText({

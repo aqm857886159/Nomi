@@ -8,6 +8,7 @@ import { DOOR_MAP_SINCE, classifyFindings, inheritLegacyContractHashes, validate
 import { contractFileDate } from "./lib/root-cause-contract-helpers.mjs";
 import { doorsForTargets } from "./door-map.mjs";
 import { gitPaths, trackedFiles } from "./lib/gitPaths.mjs";
+import { readTreeSnapshot } from "./lib/walkthroughBaselineGuard.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -25,6 +26,27 @@ function gitRaw(args) {
 
 function lines(value) {
   return String(value || "").split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
+function parseContract(file, raw) {
+  return {
+    ...JSON.parse(raw),
+    __file: file,
+    __contentHash: createHash("sha256").update(raw).digest("hex"),
+  };
+}
+
+function readBaseContracts(ref) {
+  const pattern = /\.root-cause\.json$/;
+  const { entries, texts } = readTreeSnapshot(repoRoot, ref, ["docs/fixes"], pattern);
+  const contracts = [];
+  // 逐路径继承。相同内容的合同仍是两条，非 blob 的同名项不能被静默跳过。
+  for (const file of entries.keys()) {
+    if (!pattern.test(file)) continue;
+    if (!texts.has(file)) throw new Error(`无法读取基线合同：${ref}:${file}`);
+    contracts.push(parseContract(file, texts.get(file)));
+  }
+  return contracts;
 }
 
 function baseline() {
@@ -60,21 +82,14 @@ const changedFiles = new Set(gitPaths(["diff", "--no-renames", "--name-only", ba
 for (const file of gitPaths(["ls-files", "--others", "--exclude-standard"], { cwd: repoRoot })) changedFiles.add(file);
 const existingFiles = new Set(gitPaths(["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: repoRoot }));
 
-const fixesDir = path.join(repoRoot, "docs", "fixes");
 // 文件清单只认 git（已跟踪 + 未忽略的新文件），与推送前同一口径，不走磁盘遍历
 const contractFiles = trackedFiles({ cwd: repoRoot, roots: ["docs/fixes"] })
   .filter((file) => path.posix.dirname(file) === "docs/fixes" && file.endsWith(".root-cause.json"))
-  .map((file) => path.posix.basename(file))
   .sort();
 const contracts = contractFiles.map((file) => {
-  const absolutePath = path.join(fixesDir, file);
+  const absolutePath = path.join(repoRoot, file);
   try {
-    const raw = fs.readFileSync(absolutePath, "utf8");
-    return {
-      ...JSON.parse(raw),
-      __file: path.relative(repoRoot, absolutePath).replaceAll(path.sep, "/"),
-      __contentHash: createHash("sha256").update(raw).digest("hex"),
-    };
+    return parseContract(file, fs.readFileSync(absolutePath, "utf8"));
   } catch (error) {
     console.error(`✖ 无法解析根因合同 ${path.relative(repoRoot, absolutePath)}：${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
@@ -94,17 +109,7 @@ try {
   }
   legacyHashes = new Map(Object.entries(JSON.parse(baselineRaw)));
 
-  const baseContractFiles = gitPaths(["ls-tree", "-r", "--name-only", baseRef, "--", "docs/fixes"], { cwd: repoRoot })
-    .filter((file) => file.endsWith(".root-cause.json"));
-  const baseContracts = baseContractFiles.map((file) => {
-    const raw = gitRaw(["show", `${baseRef}:${file}`]);
-    return {
-      ...JSON.parse(raw),
-      __file: file,
-      __contentHash: createHash("sha256").update(raw).digest("hex"),
-    };
-  });
-  legacyHashes = inheritLegacyContractHashes(legacyHashes, baseContracts);
+  legacyHashes = inheritLegacyContractHashes(legacyHashes, readBaseContracts(baseRef));
 } catch (error) {
   console.error(`✖ 无法读取根因合同 v1 只读基线或可信 base 历史：${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);

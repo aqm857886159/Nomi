@@ -16,12 +16,13 @@
 // 是一处一处试出来的：每补一处，断言就往前挪一格。
 //
 // 所以这里给的是「整只搬」而不是「列举」：投影镜头时 spread `envelopeOf(shot)`，别再手写列表。
+import type { PlanShot } from "./storyboard/storyboardPlan";
 import type { VisualAnchorKind } from "./visualAnchorKind";
 
 // 加字段时只改本文件的类型 + 键名常量，两者由下面那行编译期断言钉在一起，漏改当场报错。
 
 /** 信封字段名（各支键名的并集）。运行时可枚举——贯通测试靠它做穷尽性检查，不许手抄第二份。 */
-export const GENERATION_SHOT_ENVELOPE_KEYS = ["shotId", "role", "included", "title", "anchorKind", "anchorIds"] as const;
+export const GENERATION_SHOT_ENVELOPE_KEYS = ["shotId", "role", "included", "title", "anchorKind", "anchorIds", "sceneId", "keyframe"] as const;
 
 export type GenerationShotEnvelopeKey = (typeof GENERATION_SHOT_ENVELOPE_KEYS)[number];
 
@@ -44,7 +45,16 @@ type AnchorShotEnvelope = EnvelopeBase & { role: "anchor"; anchorKind?: VisualAn
  * `shot`（或缺省）= 视频镜。`anchorIds` = 起草准入解析后的、本镜引用的视觉锚的 shotId（只作落地的输入：
  * 落地以后依赖只有画布上的边，没有人再把它当依赖读）。
  */
-type VideoShotEnvelope = EnvelopeBase & { role?: "shot"; anchorIds?: readonly string[] };
+export type ShotAuthorFields = Pick<PlanShot, "sceneId" | "keyframe">;
+type VideoShotEnvelope = EnvelopeBase & ShotAuthorFields & { role?: "shot"; anchorIds?: readonly string[] };
+export type ShotAuthorPatch = ShotAuthorFields & { title?: string; anchorIds?: readonly string[] };
+
+export function shotAuthorFields(shot?: ShotAuthorFields): ShotAuthorFields {
+  return {
+    ...(shot?.sceneId ? { sceneId: shot.sceneId } : {}),
+    ...(shot?.keyframe ? { keyframe: structuredClone(shot.keyframe) } : {}),
+  };
+}
 
 export type GenerationShotEnvelope = AnchorShotEnvelope | VideoShotEnvelope;
 
@@ -55,7 +65,7 @@ type KeysOfUnion<T> = T extends unknown ? keyof T : never;
  * 这一行就报错。这是本文件唯一允许手写字段名的地方。
  */
 const _envelopeKeysAreExhaustive: Record<GenerationShotEnvelopeKey, true> & Record<KeysOfUnion<GenerationShotEnvelope>, true> = {
-  shotId: true, role: true, included: true, title: true, anchorKind: true, anchorIds: true,
+  shotId: true, role: true, included: true, title: true, anchorKind: true, anchorIds: true, sceneId: true, keyframe: true,
 };
 void _envelopeKeysAreExhaustive;
 
@@ -74,17 +84,21 @@ export function generationShotEnvelopeOf(shot: GenerationShotEnvelope): Generati
   }
   return {
     ...base,
+    ...shotAuthorFields(shot),
     ...(shot.role ? { role: shot.role } : {}),
     ...(shot.anchorIds && shot.anchorIds.length > 0 ? { anchorIds: [...shot.anchorIds] } : {}),
   };
 }
 
-/**
- * 改稿换了本镜引用的锚：把解析后的锚 id 写回信封（空 = 解除，键直接删掉，序列化后与「从没有过」逐字节一致）。
- * 锚镜没有锚 id，原样返回。内存版与 Run 账本版 reducer 共用这一个函数，不各写一份。
- */
-export function withShotAnchorIds<T extends GenerationShotEnvelope>(shot: T, envelope: { readonly anchorIds: readonly string[] } | undefined): T {
-  if (!envelope || shot.role === "anchor") return shot;
-  const { anchorIds: _old, ...rest } = shot as T & { anchorIds?: readonly string[] };
-  return (envelope.anchorIds.length > 0 ? { ...rest, anchorIds: [...envelope.anchorIds] } : rest) as T;
+/** 标题、所属场和首帧按点名的格子改。空锚列表解除引用，候选请求永远不带这些字段。 */
+export function withShotAuthorFields<T extends GenerationShotEnvelope>(shot: T, patch?: ShotAuthorPatch): T {
+  if (!patch) return shot;
+  const named = patch.title ? { ...shot, title: patch.title } : shot;
+  if (named.role === "anchor") return named;
+  const result = { ...named } as T & VideoShotEnvelope;
+  if (patch.sceneId) result.sceneId = patch.sceneId;
+  if (patch.keyframe) result.keyframe = { ...result.keyframe, ...structuredClone(patch.keyframe) };
+  if (patch.anchorIds?.length) result.anchorIds = [...patch.anchorIds];
+  else if (patch.anchorIds) delete result.anchorIds;
+  return result;
 }

@@ -15,7 +15,7 @@ import { openProbeLane, PROBE_CONTEXT } from './stage3ProbeHarness.mjs';
 
 const sandbox = { active: true, operations: { exec: async () => ({ exitCode: 0 }) }, close: async () => undefined };
 const closing = { type: 'text' as const, text: '完成。' };
-const plan = () => LANE_DEFERRED_TOOL_CATALOG.find(s => s.name === 'draft_shots')!;
+const plan = () => LANE_DEFERRED_TOOL_CATALOG.find(s => s.name === 'add_shots')!;
 const textOf = (result: { content: readonly { type: string; text?: string }[] }) => result.content.map(p => p.text ?? '').join('\n');
 
 test('C19 · switching groups tells the model core tools remain callable', async t => {
@@ -58,7 +58,7 @@ test('C26 · replay the first human failure and show a valid candidate example',
   // 2026-11-07：形状错在入参边界就说清哪个字段、该填什么，并带一个对的例子（不再在投影层补「应长这样」）。
   assert.match(body, /tool_arguments_invalid/);
   assert.match(body, /Example of a valid call: /);
-  assert.ok(plan().examples.some(e => (e.arguments.shots as Array<{ taskKind?: string; model?: unknown }>)?.some(s => s.taskKind && typeof s.model === 'string' && s.model.includes('@'))));
+  assert.ok(plan().examples.some(e => e.arguments.media === 'video' && (e.arguments.shots as Array<{ durationSec: number }>)?.some(s => s.durationSec > 0)));
   for (const e of plan().examples) assert.equal(plan().schema.safeParse(e.arguments).success, true);
 });
 
@@ -69,7 +69,7 @@ test('C28 · lane hides preview while the external contract retains it', () => {
   assert.equal(generationPlanInputSchema.safeParse({ operation: 'preview', operationId: 'op-one' }).success, true);
 });
 
-// 20 动词里画布上建东西的常驻写动词是 make_artifact（生成类节点只归 draft_shots）；契约 operation 仍是 create_canvas_nodes。
+// 20 动词里画布上建东西的常驻写动词是 make_artifact（生成类节点只归 add_shots）；契约 operation 仍是 create_canvas_nodes。
 const canvasArgs = { fileType: 'markdown', title: '开场', content: '# 落日' };
 const canvasTools = () => createCanvasLaneTools({ read: async () => ({}), write: async () => ({
   applied: true, operation: 'create_canvas_nodes', proposalId: 'op-proposal', clientIdToNodeId: { 'artifact-1': 'gen-v2-image-opening' },
@@ -104,8 +104,8 @@ test('C27 · the spend sentence in the prompt follows the current approval mode'
   assert.deepEqual(said(0, 'generate'), ['confirmSpend']);
   assert.deepEqual(said(1, 'generate'), ['directSpend']);
   // 改时间轴两挡一样：直接做、能撤销。
-  assert.deepEqual(said(0, 'edit_timeline'), ['undoable']);
-  assert.deepEqual(said(1, 'edit_timeline'), ['undoable']);
+  assert.deepEqual(said(0, 'add_clips'), ['undoable']);
+  assert.deepEqual(said(1, 'add_clips'), ['undoable']);
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {

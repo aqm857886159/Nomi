@@ -371,8 +371,9 @@ test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检�
   assert.equal(verifyChecksGreen([{ __typename: 'CheckRun', name: 'CI', status: 'IN_PROGRESS', conclusion: '' }]).ok, false)
   assert.equal(verifyChecksGreen([{ __typename: 'CheckRun', name: 'CI', status: 'COMPLETED', conclusion: 'CANCELLED' }]).ok, false)
   assert.equal(verifyChecksGreen([{ __typename: 'StatusContext', context: 'deploy', state: 'FAILURE' }]).ok, false)
-  // 先红后重跑变绿：按最新一次算绿
+  // 先红后重跑变绿：按最新一次算绿（带绿色 Quality Gate）
   assert.equal(verifyChecksGreen([
+    { __typename: 'CheckRun', name: 'Quality Gate', workflowName: 'Quality Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
     { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:00:00Z' },
     { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
   ]).ok, true)
@@ -600,17 +601,19 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
   assert.equal(okVerdict.ok, true, okVerdict.line)
   assert.match(okVerdict.line, /全部 2 项检查均已完成且通过/)
 
-  // 仅包含 PR Body（被取代的旧 FAILURE + 最新 SUCCESS）也不得误报「没有有效条目」
+  // 仅包含 PR Body（缺少 Quality Gate）必须因缺 Quality Gate 拒合，而不是误报「没有有效条目」
   const onlyPrBody = [
     ghCheck('PR Body', 'PR Body', 51412945759, 'FAILURE', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
     ghCheck('PR Body', 'PR Body', 51413527859, 'SUCCESS', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
   ]
   const onlyVerdict = verifyChecksGreen(onlyPrBody)
-  assert.equal(onlyVerdict.ok, true, onlyVerdict.line)
-  assert.match(onlyVerdict.line, /全部 1 项检查均已完成且通过/)
+  assert.equal(onlyVerdict.ok, false)
+  assert.deepEqual(onlyVerdict.failed, ['Quality Gate / Quality Gate (MISSING)'])
 
   // (b) 旧 SUCCESS + 新 FAILURE（正文又改坏了）→ 必拦，并携带最新结论
+  const greenQg = ghCheck('Quality Gate', 'Quality Gate', 51412945800, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:19:00Z' })
   const regressed = [
+    greenQg,
     ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
     ghCheck('PR Body', 'PR Body', 51413527859, 'FAILURE', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
   ]
@@ -621,6 +624,7 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
 
   // 最新一次是 CANCELLED 同样按 prBodyCheckVerdict 判失败并带出精确结论
   const cancelledLatest = [
+    greenQg,
     ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
     ghCheck('PR Body', 'PR Body', 51413527859, 'CANCELLED', { startedAt: '2026-12-23T21:20:00Z', completedAt: '2026-12-23T21:20:30Z' }),
   ]
@@ -631,6 +635,7 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
   // (c) 任一 PR Body run 仍在跑（IN_PROGRESS / QUEUED）→ 必拦并记入 pending
   for (const status of ['IN_PROGRESS', 'QUEUED']) {
     const running = [
+      greenQg,
       ghCheck('PR Body', 'PR Body', 51412945759, 'SUCCESS', { startedAt: '2026-12-23T21:10:00Z', completedAt: '2026-12-23T21:10:30Z' }),
       ghCheck('PR Body', 'PR Body', 51413527859, '', { status, startedAt: '0001-01-01T00:00:00Z', completedAt: '0001-01-01T00:00:00Z' }),
     ]
@@ -649,4 +654,45 @@ test('PR Body 单一主人：旧 FAILURE + 新 SUCCESS（含真实 #2261 形状�
   const qgVerdict = verifyChecksGreen(qgOldFailure)
   assert.equal(qgVerdict.ok, false)
   assert.deepEqual(qgVerdict.failed, ['Quality Gate / Quality Gate (FAILURE)'])
+})
+
+test('反例 4：origin/main 在扫描与合并之间变动或 ls-remote 失败 → 必拒，永不调用 gh pr merge', (t) => {
+  const fixture = createMergeFixture(t, {
+    base: { 'docs/a.md': 'a\n' },
+    head: { 'docs/a.md': 'b\n' },
+  })
+  const movedBase = 'e'.repeat(40)
+  const ghMoved = makeFakeGh({ headSha: fixture.headSha })
+  const outMoved = captureLogs()
+  const movedCode = mergePrMain(['42'], {
+    execRead: ghMoved.execRead,
+    execWrite: ghMoved.execWrite,
+    git: (args) => {
+      if (args[0] === 'ls-remote') return `${movedBase}\trefs/heads/main\n`
+      return fixture.git(args)
+    },
+    root: fixture.work,
+    log: outMoved.log,
+    err: outMoved.err,
+  })
+  assert.equal(movedCode, 1, outMoved.text())
+  assert.deepEqual(ghMoved.writes, [], 'origin/main 移动后绝不能调用 gh pr merge')
+  assert.match(outMoved.text(), /origin\/main 在扫描与合并之间发生了变动/)
+
+  const ghFail = makeFakeGh({ headSha: fixture.headSha })
+  const outFail = captureLogs()
+  const failCode = mergePrMain(['42'], {
+    execRead: ghFail.execRead,
+    execWrite: ghFail.execWrite,
+    git: (args) => {
+      if (args[0] === 'ls-remote') throw new Error('ls-remote timeout')
+      return fixture.git(args)
+    },
+    root: fixture.work,
+    log: outFail.log,
+    err: outFail.err,
+  })
+  assert.equal(failCode, 1, outFail.text())
+  assert.deepEqual(ghFail.writes, [], 'ls-remote 失败后绝不能调用 gh pr merge')
+  assert.match(outFail.text(), /合并前复核 origin\/main 失败/)
 })

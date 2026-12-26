@@ -272,10 +272,7 @@ const WORKBENCH_BUTTON_VARIANT = {
     'hover:bg-workbench-hover',
   ),
   // 危险/纠错主动作:危险色实底反白（错误条唯一主动作按钮）。
-  danger: cn(
-    'border-0 bg-nomi-danger text-nomi-paper',
-    'hover:opacity-90',
-  ),
+  danger: 'border-0 bg-nomi-danger text-nomi-paper hover:enabled:bg-nomi-danger-ink disabled:hover:bg-nomi-danger',
   // 文字次动作:无底无框、高度贴字、不留内边距(和旁边的说明文字左缘对齐),字号仍跟 size 走。
   // 失败的次动作(「仍要重试」等)用它——主次一眼分得出,次动作也还在眼前,不收进「⋯」。
   text: cn(

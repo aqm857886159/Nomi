@@ -60,7 +60,7 @@ export function createLaneModelRead(
     const args = { ...(kind === undefined ? {} : { kind }), ...(model === undefined ? {} : { model }) };
     const all = resolve();
     if (args.model !== undefined) {
-      // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `draft_shots` 同一张表、同一个查法。
+      // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `写镜头工具` 同一张表、同一个查法。
       const found = resolveModelHandle(all, args.model);
       if (found.ok) {
         const detail = modelSpecDetail(found.row, availabilityOf(found.row));

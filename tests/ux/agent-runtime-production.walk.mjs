@@ -59,10 +59,9 @@ try {
   const planner = walk.fixture.expectText({
     label: 'inline storyboard planner inherits the creation thread',
     match: (body) => flattenRequestText(body).includes('F_INLINE_STORY') && !hasToolResult(body, PLAN_CALL),
-    reply: { type: 'tool', id: PLAN_CALL, name: 'draft_shots', args: {
-      shots: [{ title: 'F镜头', taskKind: 'text_to_image',
-        model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', parameters: { size: '1024x1024' },
-        prompt: '正面中景，红色杯子放在白桌中央。' }],
+    reply: { type: 'tool', id: PLAN_CALL, name: 'add_shots', args: {
+      media: 'image', model: FIXTURE_IMAGE_HANDLE, modeId: 't2i', options: [{ name: 'size', value: '1024x1024' }],
+      shots: [{ title: 'F镜头', prompt: '正面中景，红色杯子放在白桌中央。' }],
     } },
   })
   const plannerDone = walk.fixture.expectText({

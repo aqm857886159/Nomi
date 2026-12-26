@@ -33,6 +33,30 @@ describe('materializeShots preserves the reading viewport on existing content', 
     useWorkbenchStore.setState({ canvasFitNonce: 0, canvasFitCategoryId: null, activeCategoryId: 'shots' })
   })
 
+  it('补镜只加一个新节点和它的引用，旧镜原位，原连线和重放都保持', async () => {
+    const anchor = { shotId: 'anchor-1', role: 'anchor' as const, anchorKind: 'character' as const, prompt: '纸船船长' }
+    const clip = (index: number) => ({ shotId: 'shot-' + index, kind: 'video' as const, anchorIds: [anchor.shotId],
+      prompt: '过桥 ' + index, candidate: { candidateId: 'candidate-' + index, revision: 1 } })
+    const initial = [anchor, clip(1), clip(2)]
+    const show = (items: typeof initial) => materializeShots({ materializationOperationId, runId, shots: items })
+    const first = await show(initial)
+    const before = useGenerationCanvasStore.getState()
+    const positions = before.nodes.map(({ id, position }) => ({ id, position: { ...position } }))
+    expect(first.anchorEdges).toHaveLength(2)
+    const appended = [...initial, clip(3)]
+    const second = await show(appended)
+    expect(second.createdNodeIds).toHaveLength(1)
+    expect(second.bindings.slice(0, 3)).toEqual(first.bindings)
+    const after = useGenerationCanvasStore.getState()
+    expect(after.nodes).toEqual(expect.arrayContaining(positions.map((row) => expect.objectContaining(row))))
+    expect(after.edges).toEqual(expect.arrayContaining(before.edges))
+    expect(second.anchorEdges).toContainEqual({ source: first.bindings[0].nodeId, target: second.createdNodeIds[0] })
+    const replay = await show(appended)
+    expect(replay.createdNodeIds).toEqual([])
+    expect(replay.bindings).toEqual(second.bindings)
+    expect(useGenerationCanvasStore.getState().edges).toEqual(after.edges)
+  })
+
   it('rebinds only shot 2 without requesting fit or changing node selection or active category', async () => {
     const initial = await land()
     const store = useGenerationCanvasStore.getState()

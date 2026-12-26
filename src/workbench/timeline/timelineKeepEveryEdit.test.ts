@@ -123,6 +123,13 @@ const EDITS: Record<OperationName, Case[]> = {
   'text remove': [{ does: '删字幕', edit: () => [{ kind: 'text', action: 'remove', clipId: 't2' }], gone: ['t2'] }],
   'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
   'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
+  'close-gap': [{
+    does: '挪开末镜再收掉空当', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }, { kind: 'close-gap', atFrame: 260 }], gone: ['d>e'],
+  }],
+  paste: [{
+    does: '贴别的镜头到接缝，不把原转场挪给它', gone: ['a>b'],
+    edit: () => [{ kind: 'paste', atFrame: 60, clipboard: { span: placed, pictures: [{ clip: placed }], riders: [] } }],
+  }],
   duplicate: [
     { does: '复制一镜', edit: () => [{ kind: 'duplicate', clipId: 'a' }], twice: ['a'] },
     { does: '复制字幕', edit: () => [{ kind: 'duplicate', clipId: 't2' }], twice: ['t2'] },

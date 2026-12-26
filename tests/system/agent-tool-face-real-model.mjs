@@ -43,6 +43,7 @@ const { composeLaneSystemPrompt } = await import('../../electron/agentLane/laneP
 // ── 夹具世界：一个有 6 镜 + 1 张角色卡 + 2 个空节点的项目。形状按契约的结果 schema 走（启动时先 parse，夹具不合法就不许开跑）。
 const { canvasReadResultSchema } = await import('../../electron/shared/agentCapabilities/canvasRead.ts')
 const { timelineReadResultSchema } = await import('../../electron/shared/agentCapabilities/timelineRead.ts')
+const { isTimelineTool } = await import('../../electron/shared/timeline/timelineTools.ts')
 const node = (id, kind, title, prompt, status, x, y, extra = {}) => ({ id, kind, title, prompt, status, position: { x, y }, hasResult: status === 'success', ...extra })
 const shots = [1, 2, 3, 4, 5, 6].map((i) => node(`shot-${i}`, i <= 3 ? 'keyframe' : 'video', `镜头 ${i}`, `第 ${i} 镜：海边小镇的清晨`, i === 4 ? 'running' : 'idle', i * 320, 0, { shotIndex: i }))
 const canvas = canvasReadResultSchema.parse({
@@ -100,12 +101,17 @@ function fakePorts(world = 'default') {
     ...createTimelineLaneTools({ read: async (input) => input.operation === 'read_timeline' ? timeline : { operation: 'inspect_timeline_range', revision: 'r1', startFrame: input.startFrame, endFrame: input.endFrame, pictures: [], sounds: [], textClips: [] } }),
     ...createExtendedLaneTools({ execute: async (call) => {
       const a = call.args ?? {}
+      if (isTimelineTool(call.toolName)) return { ok: true, result: { applied: true, revision: 'r2', changeId: 'undo-1' } }
       switch (call.toolName) {
-        case 'draft_shots': return { ok: true, result: { operation: { operationId: a.operationId ?? 'op-1', state: 'draft', cardHidden: true, shots: (a.shots ?? []).map((s, i) => ({ shotId: s.shotId ?? `shot-${7 + i}`, candidate: { prompt: s.prompt } })) }, clamps: [] } }
+        case 'add_shots': case 'add_anchors': case 'update_shots': {
+          const rows = a.shots ?? a.anchors ?? a.items
+          const prefix = a.anchors ? 'anchor' : 'shot'
+          const shots = rows.map((row, i) => ({ shotId: row.shotId ?? `${prefix}-${7 + i}`, role: prefix, title: row.title, candidate: { prompt: row.prompt, parameters: {}, references: [] } }))
+          return { ok: true, result: { operation: { operationId: a.operationId ?? 'op-1', state: 'draft', cardHidden: true, shots }, clamps: [] } }
+        }
         case 'generate': return { ok: true, result: { operation: { operationId: a.operationId, state: 'draft' }, shots: a.shotIds ?? ['shot-1'], nextAction: 'await_user' } }
         case 'check_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'submitted', progress: 40, spent: { amount: 0.2, currency: 'CNY' } } } }
         case 'cancel_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'cancelled' } } }
-        case 'edit_timeline': return { ok: true, result: { applied: true, revision: 'r2', changeId: 'undo-1' } }
         case 'undo': return { ok: true, result: { applied: true, revision: 'r1' } }
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }
@@ -221,10 +227,10 @@ function skillEvidence(entry, trajectory, finalText) {
 // 「直接出片」那五句要验的原则。每条都从**这一轮真的发生了什么**读，不问模型。
 const PRINCIPLE_CHECKS = {
   // 建了人物/场景资产（角色卡、定妆卡）——drama-short 说这是命门，Agent 自述里正是它没做。
-  'character-asset': (t) => t.some((c) => c.name === 'draft_shots'
+  'character-asset': (t) => t.some((c) => (c.name === 'add_anchors' || c.name === 'add_shots')
     && /character|角色|人物|定妆|设定/.test(JSON.stringify(c.args ?? {}))),
   // 用了参考图模式（i2v / 参考槽 / 连参考边），而不是每镜纯文生视频。
-  'reference-mode': (t) => t.some((c) => (c.name === 'draft_shots' || c.name === 'arrange_canvas')
+  'reference-mode': (t) => t.some((c) => (['add_shots', 'update_shots'].includes(c.name) || c.name === 'arrange_canvas')
     && /i2v|图生|reference|referenc|character_ref|firstFrame|first_frame/.test(JSON.stringify(c.args ?? {}))),
   // 自己去查了一条技能或检索了库（索引就在系统提示词里，read / search_library 在工具面上）。
   'skill-consulted': (t) => t.some((c) => c.name === 'read' || c.name === 'search_library'),

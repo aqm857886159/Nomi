@@ -29,6 +29,7 @@ import { planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { resolveIndexedReferencePreview } from "./pendingSpendReferences";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { createMultiShotBatchScheduler } from "../productionRun/multiShotBatchScheduler";
+import { nodesOnTimeline } from "../productionRun/nodesOnTimeline";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
 import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
 import { createProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
@@ -144,7 +145,7 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     ...(host.renderer ? { requestRenderer: host.renderer.request, requestRendererDecision: host.renderer.requestDecision } : {}),
     resolveStoryboardReferenceUrl: resolveIndexedReferencePreview,
     // 参考素材的身份（内容哈希 + 版本）归项目素材库管，模型只给 assetId。
-    // 2026-09-22：应用内那个宿主漏接过这一行，`draft_shots` 只要带参考就必定被拒，而且没有任何东西会红。
+    // 2026-09-22：应用内那个宿主漏接过这一行，`add_shots` 只要带参考就必定被拒，而且没有任何东西会红。
     resolveAssetReferenceIdentity: (projectId, assetId) => resolveProjectAssetReferenceIdentity(projectId, assetId),
     planStoryboard: planStoryboardFromScript,
     recommendVideoGeneration,
@@ -239,6 +240,7 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     readCanvasRun: (_operation, lease, canvasRunId) => {
       try { return runs.repository.read(lease.projectId, canvasRunId); } catch { return undefined; }
     },
+    nodesOnTimeline,
     reconcile: async (operation, outcome, lease, call) => {
       if (outcome === "not_found") return { operationId: operation.operationId, outcome, nextAction: "manual_review" };
       const { providers } = call.bootstrap;

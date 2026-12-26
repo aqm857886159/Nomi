@@ -18,7 +18,7 @@ export type PlaceInOrder = {
 /** 点名的那一段画面从第几帧开始。声音没有先后，不能当参照。 */
 export function frameBefore(timeline: TimelineState, pictures: readonly Span[], clipId: string): number {
   const { clip } = requireClip(timeline, clipId, 'operation.beforeClipId')
-  if (clip.type === 'audio') refuse('position_needs_picture', 'operation.beforeClipId', `${clipId} is sound, and only pictures have an order`, clip.startFrame)
+  if (clip.type === 'audio') refuse('before_needs_picture', 'operation.beforeClipId', `${clipId} is sound, and only pictures have an order`)
   return insertionFrame(pictures, clip.startFrame)
 }
 

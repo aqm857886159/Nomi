@@ -1,5 +1,26 @@
 {
   "$comment": "src/、electron/ 内登记的非领域生产源码。通用区覆盖领域，重叠路径只计一次。按物理行计，含空行和注释。maxLoc 默认只许下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated，且 maxLoc 增量 ≤ lines 合计 ≤ 实测增量）并附协调确认记录（self-written-loc-increase）。",
-  "maxLoc": 57699,
-  "increases": []
+  "maxLoc": 57939,
+  "increases": [
+    {
+      "id": "timeline-copy-paste-and-keys",
+      "capability": "时间轴复制、粘贴、剪切、创建副本与整套剪辑键位，手工缩放不再被编辑重置",
+      "lines": 240,
+      "alternativesChecked": [
+        {
+          "name": "react-timeline-editor · Timeline",
+          "source": "https://github.com/xzdarcy/react-timeline-editor"
+        },
+        {
+          "name": "OpenCut · Editor API",
+          "source": "https://github.com/OpenCut-app/OpenCut"
+        },
+        {
+          "name": "Shotcut · timeline.qml",
+          "source": "https://github.com/mltframework/shotcut/blob/master/src/qml/views/timeline/timeline.qml"
+        }
+      ],
+      "whyNotIntegrated": "候选组件没有和画布共用的剪贴板，也不带着字幕与声音跟镜头走，更不和 Agent 共用撤销记录，接进来仍要写这一层。全项净增 607 行，现有余量放不下其中 240 行；同一批的分层拖动净减 195 行，合入时把上限调回。"
+    }
+  ]
 }

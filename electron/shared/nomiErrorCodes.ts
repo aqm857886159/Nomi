@@ -43,8 +43,12 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'reference-limit-exceeded': true,
   'reference-unsendable': true,
   'custom-script-failed': true,
+  'custom-script-stalled-local': true,
+  // 回话已经到手、重放脚本停不下来：请求早发出去了。
+  'custom-script-stalled': false,
   'model-disabled': true,
   'request-header-invalid': true,
+  'network-not-ready': true,
   'connector-invalid': true,
   'reference-missing': true,
   'local-processing': false,
@@ -58,7 +62,7 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
 /** 发送前守卫给出的原因：花钱卡按这张表认「为什么没发出去」，和节点卡读同一个码。 */
 export const PRE_SEND_REASON_CODES: ReadonlySet<string> = new Set<NomiErrorCode>([
   'api-key-missing', 'model-not-published', 'model-disabled', 'reference-limit-exceeded', 'reference-unsendable',
-  'reference-missing', 'custom-script-failed', 'request-header-invalid', 'connector-invalid', 'asset-invalid', 'asset-upload-failed', 'asset-too-large',
+  'reference-missing', 'custom-script-failed', 'custom-script-stalled-local', 'request-header-invalid', 'network-not-ready', 'connector-invalid', 'asset-invalid', 'asset-upload-failed', 'asset-too-large',
 ])
 
 const MARKER_PREFIX = 'NOMI_ERR::'
@@ -158,3 +162,9 @@ export function stripNomiErrorCode(message: string): string {
 export function isRetrievalStageCode(code: NomiErrorCode | null): code is Extract<NomiErrorCode, `retrieval-${string}`> {
   return code !== null && code.startsWith('retrieval-')
 }
+
+/** 停止试跑的提示（渲染层）和取回时脚本停不下来的卡（主进程）说的是同一句话。 */
+export const MAY_STILL_BE_BILLED = {
+  "zh-CN": "请求如果已经发出，服务商可能照常计费。",
+  en: "If the request was already sent, the provider may still charge for it.",
+} as const

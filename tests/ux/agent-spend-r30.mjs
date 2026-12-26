@@ -21,6 +21,7 @@
 // （量的是模型面对真实说法写不写得对）。
 //
 // 生成供应商两档都是 loopback 夹具：整场**一次付费调用都不会发生**。
+import { operationIdOf } from './full-walk/brain.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from './_assert.mjs'
@@ -133,8 +134,8 @@ try {
         label: `${sample.id} drafts`,
         match: (body) => lastUserText(body).includes(sample.text),
         reply: sample.expectsDraft
-          ? { type: 'tool', id: callId, name: 'draft_shots', args: {
-              shots: [{ prompt: sample.text, taskKind: 'text_to_image', model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, parameters: { size: '1024x1024' } }],
+          ? { type: 'tool', id: callId, name: 'add_shots', args: {
+              media: 'image', model: `${FIXTURE_IMAGE_MODEL}@${FIXTURE_VENDOR}`, options: [{ name: 'size', value: '1024x1024' }], shots: [{ prompt: sample.text }],
             } }
           : { type: 'text', text: '这一笔要花多少钱，等你点头之前我不会动手。' },
       })
@@ -146,7 +147,7 @@ try {
           match: (body) => {
             const result = (body.messages ?? []).find((message) => message.role === 'tool' && message.tool_call_id === callId)
             if (!result) return false
-            operationId = /"operationId":"([^"]+)"/.exec(String(result.content))?.[1]
+            operationId = operationIdOf(result.content)
             return true
           },
           reply: { type: 'hold' },

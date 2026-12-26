@@ -1,5 +1,4 @@
-import { registerHistoryShortcut, workspaceInputSurfaceIsActive } from '../shortcutSurface'
-import { isTimelineShortcutEditingTarget } from '../timeline/timelineShortcuts'
+import { registerHistoryShortcut, workspaceInputSurfaceIsActive, isShortcutTextTarget } from '../shortcutSurface'
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { TimelineReceipt } from '../../../electron/shared/agentCapabilities/timelineWrite'
@@ -170,7 +169,7 @@ export function registerPreviewLayoutHistoryShortcut(host: { current: Element | 
     const { editingPanelHistory, timelineHistory } = read()
     return workspaceInputSurfaceIsActive(host.current) && editingPanelHistory.lastTarget > timelineHistory.lastTarget
   }, (direction, event) => {
-    if (isTimelineShortcutEditingTarget(event.target)) return false
+    if (isShortcutTextTarget(event.target)) return false
     // Layout is undo-only. Its redo chord must not reach the timeline.
     if (direction === 'undo') read().undoEditingPanelLayout()
   })

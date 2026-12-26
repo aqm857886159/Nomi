@@ -40,8 +40,8 @@ export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | 
       ? [`The user selected these stable shot IDs on plan ${target.designId}: ${JSON.stringify(target.shotIds)}. `
         + 'Only these shots may be edited or generated; do not infer identity from display row numbers.']
       : []),
-    'To change a plan that already exists, pass its id as draft_shots operationId together with the shotId you are changing. '
-      + 'To start a new plan, call draft_shots without operationId. Never rewrite a plan the user did not name: '
+    'To change a plan that already exists, pass its id as update_shots operationId and put each shotId in items. '
+      + 'Append with add_shots or add_anchors. For a separate plan use operationId "new". Never rewrite a plan the user did not name: '
       + 'if it is not clear which plan they mean, ask them first.',
     'A saved plan is never placed on the canvas by you — the user does that from the plan itself.',
   ].join('\n');
@@ -62,6 +62,8 @@ export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | 
  * 时可以直接用。
  */
 export type GenerationInvocationContext = Readonly<{
+  /** 由宿主发放，同一次用户消息的多次起草只补一份画布方案。 */
+  turnId?: string;
   storyboardTarget?: StoryboardRequestTarget;
   /**
    * `${vendor}/${modelId}` → 用户在界面上看到的模型名（渲染层随这条消息给的 `AgentModelEntry.displayName`）。

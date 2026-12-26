@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { resolveModelHandle, type ModelHandleRow } from "./modelHandle";
+import { resolveModelIdentity, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
@@ -32,17 +32,22 @@ const canvasNodeKindSchema = z.enum([
   "agent-artifact",
 ]);
 
-/** Resolve before creating any node. Persistence still uses the catalog identity. */
-export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string) {
-  const hit = resolveModelHandle(rows, model);
-  if (!hit.ok) {
-    const ambiguous = hit.reason === "ambiguous";
+/**
+ * 「写的这个模型名是哪一个」只在这里答：要么就是这一个（回目录里的标准身份），要么不认识（带可选的几个）。
+ * 画布建节点、分镜方案写入口、外部助手落画布都走它；认出近似写法时落盘的是标准名，不是照抄的原字。
+ */
+export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string, vendor?: string) {
+  const hit = resolveModelIdentity(rows, { modelId: model, vendor });
+  // 变体线上名是另一个价钱档，这里没有位置记它：不许落成基础款，让写的人点名要哪个。
+  if (!hit.ok || hit.variantId) {
+    const ambiguous = !hit.ok && hit.reason === "ambiguous";
+    const allowedValues = hit.ok ? [hit.handle] : hit.reason === "ambiguous" ? hit.handles : hit.nearest;
     throw Object.assign(new Error("Choose a full model name from nomi_read(target=models)."), {
       code: ambiguous ? "ambiguous_model_vendor" : "unknown_model_identity",
-      details: { allowedValues: ambiguous ? hit.handles : hit.nearest },
+      details: { allowedValues },
     });
   }
-  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }) };
+  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }), ...(hit.modeId && { modeId: hit.modeId }) };
 }
 
 export const plannedNodeSchema = z
@@ -649,7 +654,7 @@ export const CANVAS_WRITE_CAPABILITY = {
   version: 1,
   // `pi` surface 上只放模型可见的画布写动词（`verbs/writeVerbs.ts`）；operation 值不是别名，
   // 它们是 schema 里的枚举（`CANVAS_WRITE_OPERATIONS`）。
-  // 模型可见动词：arrange_canvas / make_artifact / write_node_text / stage_shot（都不能造生成类节点——那只归 draft_shots）。
+  // 模型可见动词：arrange_canvas / make_artifact / write_node_text / stage_shot（都不能造生成类节点——那只归 add_shots）。
   aliases: {
     pi: "arrange_canvas",
     mcp: "nomi_canvas_edit",

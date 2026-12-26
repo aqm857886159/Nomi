@@ -1,4 +1,4 @@
-import { gate } from './fixture.mjs'
+import { editOf, gate, isTimelineTool } from './fixture.mjs'
 import { phases } from './timing.mjs'
 
 // Why a tool refused, from the code in its own message. A code on neither list is unexplained, and counts as our bug.
@@ -12,12 +12,20 @@ function causeOf(text) {
   return { cause: code === 'generation_provider_unavailable' ? 'vendor' : 'unclear', code }
 }
 
+// The kinds of edit each task calls for. Anything else means the wrong tool was picked, even if it was undone later.
+// Tasks without a row have no such number.
+const allowed = { T01: ['place'], T02: ['trim', 'split', 'remove'], T03: ['move'], T03b: ['move'], T04: ['remove', 'move'], T04b: ['remove', 'move'],
+  T05: ['replace', 'remove', 'place'], T07: ['transition'], T08: ['text'], T09: ['place', 'trim', 'clip-audio'], T19: ['place'], N02: [],
+  T20: ['remove', 'move', 'transition', 'text'], T21: ['place', 'trim', 'clip-audio'], T22: ['text'] }
+export const wrongTools = (calls, id) => allowed[id] ? calls.filter(call =>
+  ['generate', 'export_video'].includes(call.name) || editOf(call)?.some(({ kind }) => !allowed[id].includes(kind))).length : null
+
 // What a trial did on the way, for finding causes. None of it changes a verdict.
-export function processFacts(calls) {
+export function processFacts(calls, id) {
   const failed = calls.filter(call => call.isError).map(call => ({ tool: call.name, ...causeOf(call.resultText ?? '') }))
   const done = call => call.hasResult && !call.isError
-  const lastEdit = calls.findLastIndex(call => call.name === 'edit_timeline' && call.args?.validateOnly !== true && done(call))
-  return { calls: calls.length, asked: calls.filter(call => call.name === 'ask_user').length,
+  const lastEdit = calls.findLastIndex(call => isTimelineTool(call.name) && call.args?.validateOnly !== true && done(call))
+  return { calls: calls.length, asked: calls.filter(call => call.name === 'ask_user').length, wrongTools: wrongTools(calls, id),
     errors: Object.fromEntries(causes.map(([key]) => [key, failed.filter(item => item.cause === key).length])),
     unclear: failed.filter(item => item.cause === 'unclear').map(item => item.tool + '（' + (item.code ?? '无错误码') + '）'),
     // preview_timeline is the one tool that shows the model the composed picture. No edit, nothing to check.
@@ -31,6 +39,11 @@ export const needed = 33
 const by = (rows, key) => Object.entries(Object.groupBy(rows, key))
 const slot = row => [row.provider, row.modelKey ?? 'offline', row.mode].filter(Boolean).join('/')
 const count = (rows, test) => rows.filter(test).length
+// Only tasks that say which tools fit have this number.
+const wrongTotal = rows => {
+  const known = rows.map(row => row.process?.wrongTools).filter(Number.isFinite)
+  return known.length ? known.reduce((n, value) => n + value, 0) : '没有'
+}
 
 export function summarize(rows) {
   return by(rows, slot).map(([name, all]) => {
@@ -38,7 +51,7 @@ export function summarize(rows) {
     const runs = all.filter(row => gate.includes(row.id) && !row.unfinished)
     const complete = gate.every(id => count(runs, row => row.id === id) === runsPerTask) && !all.some(row => gate.includes(row.id) && row.unfinished)
     const right = count(runs, row => row.right), stopped = count(runs, row => row.stopped)
-    return { slot: name, runs: runs.length, right, refusals: runs.reduce((n, row) => n + (row.refusals ?? 0), 0), stopped,
+    return { slot: name, runs: runs.length, right, refusals: runs.reduce((n, row) => n + (row.refusals ?? 0), 0), stopped, wrongTools: wrongTotal(all),
       unfinished: count(all, row => row.unfinished && gate.includes(row.id)), otherUnfinished: count(all, row => row.unfinished && !gate.includes(row.id)),
       verdict: !complete ? 'incomplete' : right >= needed && !stopped ? 'pass' : 'fail',
       // Reported beside the line, never part of it: how many tasks can be done at all, and how many every time.
@@ -88,7 +101,7 @@ function processRows(rows) {
     const known = mine.filter(row => row.process), sum = read => known.length ? known.reduce((n, row) => n + read(row), 0) : '没有'
     const looked = known.filter(row => row.process.looked !== null)
     return [...key.split('\t'), mine.length, sum(row => row.process.calls), sum(row => row.process.asked),
-      mine.reduce((n, row) => n + (row.cards?.length ?? 0), 0), ...causes.map(([cause]) => sum(row => row.process.errors[cause])),
+      mine.reduce((n, row) => n + (row.cards?.length ?? 0), 0), wrongTotal(mine), ...causes.map(([cause]) => sum(row => row.process.errors[cause])),
       !known.length ? '没有' : !looked.length ? '没改动' : looked.filter(row => row.process.looked).length + '/' + looked.length,
       mine.length - known.length]
   })
@@ -100,12 +113,12 @@ export function markdown(rows) {
   return ['# 改时间轴写得对不对', '',
     ...(unclear.length ? ['**说不清原因的工具报错（当我们的 bug 查）**', '', ...unclear, ''] : []),
     '一次写对：改时间轴从头到尾没被拒过，成片时间轴也对；没动手不算。达标：' + gate.length * runsPerTask + ' 次里至少对 ' + needed + ' 次，而且没有一次连错到被停。', '',
-    table(['模型位', '跑了', '一次写对', '至少一遍对的题', '三遍都对的题', '被拒次数', '连错到被停', '达标题没跑完', '其他题没跑完', '结论'], slots.map(s => [s.slot, s.runs, s.right, s.anyRight + '/' + gate.length, s.allRight + '/' + gate.length, s.refusals, s.stopped, s.unfinished, s.otherUnfinished, verdicts[s.verdict]])), '',
+    table(['模型位', '跑了', '一次写对', '至少一遍对的题', '三遍都对的题', '被拒次数', '连错到被停', '选错工具', '达标题没跑完', '其他题没跑完', '结论'], slots.map(s => [s.slot, s.runs, s.right, s.anyRight + '/' + gate.length, s.allRight + '/' + gate.length, s.refusals, s.stopped, s.wrongTools, s.unfinished, s.otherUnfinished, verdicts[s.verdict]])), '',
     table(['模型位', '题', '算进达标线', '跑了', '判过', '一次写对', '没跑完'], slots.flatMap(s => s.tasks.map(t =>
       [s.slot, t.id, gate.includes(t.id) ? '是' : '否', t.runs, t.passed, t.id.startsWith('N') ? '不适用' : t.right, t.unfinished]))), '',
     '## 过程（只报不判）', '',
-    '次数是该题各遍相加。「交前看过画面」= 最后一次改动之后用 preview_timeline 看过的遍数 / 有改动的遍数。「没有」= 存档里没有这个数。', '',
-    table(['模型', '题', '遍数', '调用工具', '提问', '确认卡', ...causes.map(([, label]) => label), '交前看过画面', '缺过程记录的遍数'], processRows(rows)), '',
+    '次数是该题各遍相加。「交前看过画面」= 最后一次改动之后用 preview_timeline 看过的遍数 / 有改动的遍数。「选错工具」= 做了这道题用不着的那种改动，后来撤掉也算；没列出该用哪种的题没有这个数。「没有」= 存档里没有这个数。', '',
+    table(['模型', '题', '遍数', '调用工具', '提问', '确认卡', '选错工具', ...causes.map(([, label]) => label), '交前看过画面', '缺过程记录的遍数'], processRows(rows)), '',
     '## 输入命中缓存', '',
     table(['模型', '全部请求', '每题第 1 次请求', '之后各次请求', '命中数不可信（按全价算）'], cacheRows(rows)), '',
     '## 等的时间花在哪', '',

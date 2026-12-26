@@ -8,9 +8,9 @@
 // 于是去劝用户「先去设置里选默认模型」（39 题轨迹里 9 次）。
 //
 // 这条走查按真人的手法走（一个窗口、只点界面、对话模型从下拉里选），零额度：对话模型是 loopback 夹具，
-// 工具调用是**真的**过生产的起草路径、真的被拒。入参取自 39 题评测轨迹里真出现过的写法：
-//   A unknown_model    —— candidate 点名 `volcengine` + `doubao-seedream-5-0-pro`（不带日期后缀；P07 原样）；
-//   B ratio_not_in_mode —— Z-Image Turbo 要 21:9（它的比例档里没有 21:9）；
+// 工具调用真实走生产起草路径。用 39 题里出现的模型名和三类拒绝意图适配现行工具：
+//   A unknown_model    —— 点名 doubao-seedream-5-0-pro@volcengine（不带日期后缀；P07）；
+//   B ratio_not_in_mode —— 21:9 现在会就近取横向比例，改用目录没有的 ultrawide 宽幅别名触发同一种拒绝；
 //   C no_default_model  —— 镜头没点名模型，用户也没存默认图片模型。
 // 每种拒收一回合；修后再跑自动选时脚本模型显式点名的成功回合。它证明链路，不证明真实模型会选。
 //
@@ -64,23 +64,21 @@ const CASES = [
     modelReads: /doubao-seedream-5-0-pro@volcengine is not in the model list[\s\S]*Use one of: ([^\s@]+)@([^\s.]+)\./,
     ask: 'GENPROB_UNKNOWN：用 Seedream 5.0 Pro 起草一镜「窗台橘猫」海报，先不生成。',
     done: 'GENPROB_UNKNOWN_DONE：这一镜没起草成。',
-    shot: {
-      title: '设定·午后窗台', taskKind: 'text_to_image',
+    args: { media: 'image', model: 'doubao-seedream-5-0-pro@volcengine', shots: [{
+      title: '设定·午后窗台',
       prompt: '午后斜阳洒进窗户的室内窗台，一只橘白相间的短毛猫慵懒地趴在窗台上，暖黄色调，柔和自然光。',
-      model: 'doubao-seedream-5-0-pro@volcengine',
-    },
+    }] },
   },
   {
     key: 'ratio_not_in_mode',
     panelKey: 'agentToolFailure.problemRatioNotOffered',
-    modelReads: /cannot make 21:9/,
-    ask: 'GENPROB_RATIO：用 Z-Image Turbo 起草一张 21:9 的「海边灯塔」宽幅图，先不生成。',
+    modelReads: /cannot make ultrawide/,
+    ask: 'GENPROB_RATIO：用 Z-Image Turbo 起草一张 ultrawide 的「海边灯塔」宽幅图，先不生成。',
     done: 'GENPROB_RATIO_DONE：这一镜没起草成。',
-    shot: {
-      title: '海边灯塔', taskKind: 'text_to_image', aspectRatio: '21:9',
+    args: { media: 'image', model: 'z-image-turbo@apimart', aspectRatio: 'ultrawide', shots: [{
+      title: '海边灯塔',
       prompt: '深夜海岸，一座白墙红纹的灯塔矗立在岩礁上，光柱扫过漆黑海面，冷蓝夜雾。',
-      model: 'z-image-turbo@apimart',
-    },
+    }] },
   },
   {
     key: 'no_default_model',
@@ -88,10 +86,10 @@ const CASES = [
     modelReads: /No image model was named and the user has no default image model/,
     ask: 'GENPROB_NODEFAULT：起草一镜「雪夜木屋」，先不生成。',
     done: 'GENPROB_NODEFAULT_DONE：这一镜没起草成。',
-    shot: {
-      title: '木屋·雪夜暖灯', taskKind: 'text_to_image',
+    args: { media: 'image', shots: [{
+      title: '木屋·雪夜暖灯',
       prompt: '夜晚细雪，一座小木屋窗户透出暖黄色灯光，烟囱飘出白烟，周围是银装素裹的松树林。',
-    },
+    }] },
   },
 ]
 const AUTOPICK_ASK = 'GENPROB_AUTOPICK：用你认为合适的模型起草一镜「雪夜木屋」，只起草，不生成。'
@@ -125,14 +123,14 @@ try {
   if (await consent.isVisible().catch(() => false)) await consent.click()
   const panel = win.locator(CANVAS_PANEL)
 
-  // 夹具模型的策略：按**最后一条用户消息**认是哪一回合；没读到拒收就发一次 draft_shots，读到了就收尾。
+  // 夹具模型的策略：按**最后一条用户消息**认是哪一回合；没读到拒收就发一次 add_shots，读到了就收尾。
   const seen = {}
   let finishAutopick
   const autopicked = new Promise(resolve => { finishAutopick = resolve })
   const settles = {}
   const settled = Object.fromEntries(CASES.map((item) => [item.key, new Promise((resolve) => { settles[item.key] = resolve })]))
   walk.fixture.respond({
-    label: 'scripted model: one draft_shots per turn, then report refusal or the chosen display name',
+    label: 'scripted model: one add_shots per turn, then report refusal or the chosen display name',
     match: (body) => CASES.some((item) => lastUserText(body).includes(item.ask)) || lastUserText(body).includes(AUTOPICK_ASK),
     reply: (body) => {
       if (lastUserText(body).includes(AUTOPICK_ASK)) {
@@ -143,9 +141,8 @@ try {
           return { type: 'text', text: AUTOPICK_DONE }
         }
         expect(flattenRequestText(body), '实时提示已要求 Agent 点名并报显示名').toContain('无默认从可用目录里挑并在回话里用显示名告诉用户挑了谁')
-        return { type: 'tool', id, name: 'draft_shots', args: { shots: [{
-          title: '雪夜木屋', taskKind: 'text_to_image', prompt: '夜晚细雪，木屋窗户透出暖黄色灯光，四周是松树林。',
-          model: 'z-image-turbo@apimart',
+        return { type: 'tool', id, name: 'add_shots', args: { media: 'image', model: 'z-image-turbo@apimart', shots: [{
+          title: '雪夜木屋', prompt: '夜晚细雪，木屋窗户透出暖黄色灯光，四周是松树林。',
         }] } }
       }
       const item = CASES.find((candidate) => lastUserText(body).includes(candidate.ask))
@@ -155,7 +152,7 @@ try {
         settles[item.key](true)
         return { type: 'text', text: item.done }
       }
-      return { type: 'tool', id, name: 'draft_shots', args: { shots: [item.shot] } }
+      return { type: 'tool', id, name: 'add_shots', args: item.args }
     },
   })
 

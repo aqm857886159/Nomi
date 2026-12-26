@@ -51,7 +51,7 @@ export const NOOP = (): void => {}
 
 /**
  * 把固定时间轴 + 一个选中态灌进 store，返回 store 里那条（活的）时间轴。
- * 选中态就是对象态的真相源：`selectedTimelineClipIds` / `selectedTextClipId`
+ * 选中态就是对象态的真相源：`selectedTimelineClipIds`（字幕也在这一份里）
  * 决定属性面板显示整片、片段、字幕还是配乐（PreviewInspector.tsx:56-58）。
  *
  * 入参刻意是两个字符串而不是一个对象/数组：对象字面量每次渲染都是新的，
@@ -61,8 +61,7 @@ export function useLabTimeline(selectedClipId = '', selectedTextClipId = ''): Ti
   React.useMemo(() => {
     useWorkbenchStore.setState({
       timeline: labTimeline(),
-      selectedTimelineClipIds: selectedClipId ? [selectedClipId] : [],
-      selectedTextClipId,
+      selectedTimelineClipIds: [selectedClipId || selectedTextClipId].filter(Boolean),
     })
     return null
   }, [selectedClipId, selectedTextClipId])

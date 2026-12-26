@@ -19,8 +19,9 @@ import { renderLanePromptSections } from '../../electron/agentLane/lanePromptSec
 import {
   laneToolModelDescription, renderLaneToolFailure, laneToolFailureToRpc,
 } from '../../electron/shared/agentLane/laneToolContract.js';
+import { capabilitySupportsUndo } from '../../electron/shared/agentCapabilities/registry.js';
 import { modelArgumentTolerance } from '../../electron/shared/agentCapabilities/modelArgumentTolerance.js';
-import { VERB_EFFECTS } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
+import { VERB_EFFECTS, verbConsequence } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
 import { laneToolBillable, type ExecutionPolicy } from '../../electron/shared/agentLane/laneToolContract.js';
 
 /** 产物按 JSON Schema 的形状读——`any` 会让门岗的字段名写错时静默通过。 */
@@ -100,6 +101,18 @@ test('三条描述通道各就各位，且 Guidelines 跨工具去重', () => {
   // 阳性对照：把去重摘掉会怎样——同一条纪律来自 5 个工具，不去重就是 5 行。
   const naive = LANE_MODEL_TOOL_CATALOG.flatMap((spec) => spec.promptGuidelines ?? []);
   assert.ok(naive.filter((line) => line.includes(shared)).length > 1, '这一族本来就该有重复，否则去重什么也没证明');
+});
+
+test('改完就落、能撤、不花钱的工具：后果只说一次，点到每一个', () => {
+  const tools = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
+  const consequence = verbConsequence(tools.find((tool) => tool.name === 'add_clips')!);
+  const said = renderLanePromptSections(tools).split('\n').filter((line) => line.includes(consequence));
+  assert.equal(said.length, 1);
+  const named = said[0].slice('- '.length, said[0].indexOf(':')).split(', ');
+  assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput)).map((tool) => tool.name));
+  assert.ok(named.includes('add_clips'));
+  // 撤不回的各说各的，不混进这一句。
+  assert.ok(!named.includes('save_skill'));
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────
@@ -307,11 +320,9 @@ test('常驻和延迟工具按最严格的后果决定执行与重放', async ()
   const named = (name: string) => built.find(tool => tool.name === name)!;
   for (const name of ['ask_user', 'start_model_setup']) checkPolicy(named(name), gate);
   for (const name of ['generate', 'delete_from_canvas', 'export_video', 'cancel_job']) checkPolicy(named(name), external);
-  checkPolicy(named('write_script'), write);
-  checkPolicy(named('draft_shots'), write);
-  checkPolicy(named('edit_timeline'), write);
+  for (const name of ['write_script', 'add_shots', 'add_anchors', 'update_shots', 'add_clips']) checkPolicy(named(name), write);
   // 改时间轴不用先问，但中断恢复时不能自己再改一遍。
-  assert.equal(named('edit_timeline').replay, 'never');
+  assert.equal(named('add_clips').replay, 'never');
   checkPolicy(named('read_script'), read);
   for (const tool of built) {
     const expected = tool.effect === 'irreversible' || tool.nextAction === 'user_sees_spend_card' ? external
@@ -374,7 +385,7 @@ test('最终装配拒绝漏标、未知效果、策略降级和投影漂移', as
 //
 // 上面那族证的是「模型看到的 schema 自洽」，但模型写对了参数**不等于**宿主收得下：
 // 中间还隔着 `verbToTransportCall` 那层改形状的翻译。2026-09-18 真机实测，用户点「新建方案」让
-// Agent 照剧本出分镜，`draft_shots` 连着三次被宿主判 `generation_input_invalid` —— 因为动词声明了
+// Agent 照剧本出分镜，`add_shots` 连着三次被宿主判 `generation_input_invalid` —— 因为动词声明了
 // 每镜 `title` 与 `durationSec`，翻译层原样递过去（还把 durationSec 改名成 durationSeconds），
 // 而宿主 `generationPlanInputSchema` 的 `shots[]` 是 `.strict()`，这两个字段一个都不认。
 // 分镜天生带标题和时长，于是这条路 100% 失败，用户看到的是「Agent 出不来分镜表」。
@@ -383,19 +394,19 @@ test('最终装配拒绝漏标、未知效果、策略降级和投影漂移', as
 // 而不是等下一次真模型付费运行时才用一次失败告诉你。
 test('动词 → 宿主契约贯通：声明的示例、以及真实分镜那种「字段填满」的调用，宿主都必须收得下', async () => {
   const { verbToTransportCall } = await import('../../electron/agentLane/laneVerbTransport.js');
-  const { generationPlanInputSchema, generationStatusInputSchema } = await import('../../electron/shared/agentCapabilities/generationPlanSchemas.js');
+  const { lanePlanSchemaFor, generationStatusInputSchema } = await import('../../electron/shared/agentCapabilities/generationPlanSchemas.js');
   const { GENERATION_METHODS } = await import('../../electron/shared/agentCapabilities/generation.js');
   const { VERB_DECLARATIONS } = await import('../../electron/shared/agentCapabilities/verbDeclarations.js');
   type Parser = { safeParse: (value: unknown) => { success: boolean; error?: { issues: Array<{ path: Array<string | number>; message: string }> } } };
-  const hostSchemaFor = (toolName: string): Parser | undefined =>
-    toolName === GENERATION_METHODS.plan ? generationPlanInputSchema as unknown as Parser
+  const hostSchemaFor = (toolName: string, input: unknown): Parser | undefined =>
+    toolName === GENERATION_METHODS.plan ? lanePlanSchemaFor(input) as unknown as Parser
       : toolName === GENERATION_METHODS.status ? generationStatusInputSchema as unknown as Parser
         : undefined;
   const failures: string[] = [];
   const check = (label: string, toolName: string, args: unknown): void => {
     const transported = verbToTransportCall({ toolCallId: 't-1', toolName, args }, [{ vendor: 'apimart', modelId: 'image-1', modelAlias: null }]);
     if (!transported) return;
-    const hostSchema = hostSchemaFor(transported.call.toolName);
+    const hostSchema = hostSchemaFor(transported.call.toolName, transported.call.args);
     if (!hostSchema) return;
     const parsed = hostSchema.safeParse(transported.call.args);
     if (parsed.success) return;
@@ -412,11 +423,11 @@ test('动词 → 宿主契约贯通：声明的示例、以及真实分镜那种
 
   // ② 真实分镜那一形状（上限）。示例只证「照抄示例能过」，而 2026-09-18 真机失败的恰恰是
   //    示例没覆盖的那条路：**多镜 + 每镜带标题和时长**。分镜天生长这样，所以这条必须单列。
-  check('draft_shots · 照剧本出分镜（多镜 + 标题 + 时长）', 'draft_shots', {
-    shots: [
-      { title: '锚 · 白色纸船', role: 'anchor', prompt: '白色纸船停在水盆里，中性背景', taskKind: 'text_to_image' },
-      { title: '镜 1 · 全景', role: 'shot', prompt: '雨后清晨的窗边水盆，全景', taskKind: 'text_to_image', durationSec: 3 },
-      { title: '镜 2 · 特写', role: 'shot', prompt: '纸船缓慢转向的特写', taskKind: 'text_to_image', durationSec: 3 },
+  check('add_anchors · 道具', 'add_anchors', { anchors: [{ title: '白色纸船', kind: 'prop', prompt: '白色纸船停在水盆里，中性背景' }] });
+  check('add_shots · 多镜 + 标题 + 时长', 'add_shots', {
+    media: 'image', shots: [
+      { title: '镜 1 · 全景', prompt: '雨后清晨的窗边水盆，全景', durationSec: 3 },
+      { title: '镜 2 · 特写', prompt: '纸船缓慢转向的特写', durationSec: 3 },
     ],
   });
 
@@ -425,40 +436,21 @@ test('动词 → 宿主契约贯通：声明的示例、以及真实分镜那种
 
 // ── 「整份计划不能只有锚」这条约束，模型必须在发出调用之前就被告知 ──────────────
 //
-// 2026-09-18 真机 23 轮：`draft_shots` 剩余的 27 次失败里 **11 次**是它。而模型的意图完全正确——
+// 2026-09-18 真机 23 轮：`add_shots` 剩余的 27 次失败里 **11 次**是它。而模型的意图完全正确——
 // 它在做标准分镜流程，先单独立视觉锚再排镜头（标题写着「角色锚｜林野」「陈默·人物设定」），
 // 那正是我们自己的导演技能教它的。宿主拦得对（锚 = 被别的镜头复用的参考卡，全是锚自相矛盾），
 // 但那条拦截住在宿主里，模型只能撞上去才知道。6 次里 5 次靠错误信息自纠了，每次白费一个来回，
 // 还有 1 次整轮没救回来。约束搬到动词面之后，它在调用发出前就知道（R17）。
-test('draft_shots：只建参考卡（全是锚）是一条正常路径，动词面不拦', async () => {
+test('参考卡、镜头、修改各有独立入口，不靠角色字段或缺省 id 分派', async () => {
   const { VERB_DECLARATIONS } = await import('../../electron/shared/agentCapabilities/verbDeclarations.js');
-  const draftShots = VERB_DECLARATIONS.find((verb) => verb.name === 'draft_shots');
-  assert.ok(draftShots, 'draft_shots 必须在动词表里');
-  const parse = (args: unknown) => draftShots!.schema.safeParse(args) as
-    { success: boolean; error?: { issues: Array<{ message: string; path: Array<string | number> }> } };
-
-  // ① 全是锚 → **过**（2026-09-22 第二轮第 2 项，用户点名）：「先帮我把三个角色的参考卡建出来」是一条正常路径，
-  //    不是一次拒绝。此前这里在动词面拒收，真实回合里模型因此连撞三次墙。落地侧的安静说明由
-  //    `anchorsOnlyDraftIsAllowed.test.ts` 钉；这里只守「动词面不再拦」。
-  const anchorsOnly = parse({ shots: [
-    { role: 'anchor', prompt: '角色锚：林野，25 岁，短发' },
-    { role: 'anchor', prompt: '场景锚：旧房子客厅，午后' },
-  ] });
-  assert.equal(anchorsOnly.success, true, `只建参考卡必须放行：${JSON.stringify(anchorsOnly.error?.issues ?? [])}`);
-
-  // ② 锚 + 镜 → 过（这是我们教它的那条路，不能连带拦掉）
-  assert.equal(parse({ shots: [
-    { role: 'anchor', prompt: '角色锚：林野' },
-    { role: 'shot', prompt: '镜 1：林野推开门' },
-  ] }).success, true, '锚 + 镜是标准分镜写法，必须放行');
-
-  // ③ 省掉 role → 过。**这条是合法用例的出路**：用户只要那几张参考图本身时，
-  //    它们没有被任何镜头复用，就不是锚、是普通镜头。拦掉它等于禁掉「给我画三张定妆照」。
-  assert.equal(parse({ shots: [
-    { prompt: '定妆照一：正面' }, { prompt: '定妆照二：侧面' },
-  ] }).success, true, '省掉 role 的纯图片计划必须放行');
-
-  // ④ 改已有草稿那条路不受影响——它连 role 都不许带，本来就走另一条判据。
-  const revise = parse({ operationId: 'op-1', shots: [{ shotId: 'shot-1', prompt: '改一下提示词' }] });
-  assert.equal(revise.success, true, '改草稿这条路不该被新约束连带拦住');
+  const examples = {
+    add_anchors: { anchors: [{ kind: 'character', title: '林野', prompt: '25 岁，短发' }, { kind: 'scene', title: '家', prompt: '旧房子客厅，午后' }] },
+    add_shots: { media: 'image', shots: [{ prompt: '定妆照一：正面' }, { prompt: '定妆照二：侧面' }] },
+    update_shots: { operationId: 'op-1', items: [{ shotId: 'shot-1', prompt: '改一下提示词' }] },
+  };
+  for (const name of Object.keys(examples)) {
+    const spec = VERB_DECLARATIONS.find(verb => verb.name === name)!;
+    for (const [target, input] of Object.entries(examples)) assert.equal(spec.schema.safeParse(input).success, name === target, name + '/' + target);
+    assert.equal(spec.schema.safeParse({ media: 'image', shots: [{ role: 'anchor', prompt: '角色锚：林野' }, { role: 'shot', prompt: '镜 1' }] }).success, false);
+  }
 });

@@ -41,7 +41,8 @@ export function mergeRunOutcomes(outcomes: readonly GenerationRunOutcome[]): Gen
 
 export type RunGenerationNodesBatchResult = {
   totalCount: number
-  skipped: string[]
+  /** 没出结果、也不是失败的，各带为什么：上一次还在跑 / 创作者停掉的 / 字写完了但原文改过、没有替换 / 接在这几种后面、没轮到的。 */
+  skipped: Array<{ nodeId: string; because: 'already-running' | 'stopped' | 'text-kept' | 'upstream' }>
   successes: Array<{ nodeId: string; result: GenerationNodeResult }>
   failures: Array<{ nodeId: string; error: Error }>
 }
