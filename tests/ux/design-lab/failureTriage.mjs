@@ -1,4 +1,4 @@
-// 视觉基线跑挂了以后**先分清是什么挂了**，再决定说哪句话（2026-09-06）。
+// 画面对照跑挂了以后**先分清是什么挂了**，再决定说哪句话（2026-09-06）。
 //
 // 立项根因：门岗此前把 Playwright 的任何非零退出都翻译成同一句
 // 「❌ 视觉基线不符。差异图在 test-results/ 下……这是设计改动被拦住了，不是工具坏了」。
@@ -8,7 +8,7 @@
 // 于是人被指去 test-results/ 找一批根本不存在的差异图。同一条命令在机器闲下来时 46/46 全绿。
 //
 // 判据不是「猜」，是**证据的有无**：
-//   · 说「视觉基线不符」的**唯一**许可证是磁盘上真的躺着 -diff.png。没有图 = 没有这个结论。
+//   · 说「画面变了」的**唯一**许可证是磁盘上真的躺着 -diff.png。没有图 = 没有这个结论。
 //   · 连接类错误（ERR_CONNECTION_*、webServer 起不来）= 基础设施，跟设计没关系。
 //   · 其余（超时、页面报错）且没有差异图 = 基础设施可疑，明说「没能得出像素结论」，
 //     而不是把它冒充成一个像素结论。
@@ -22,7 +22,6 @@ import path from 'node:path'
 export const LAB_VERDICT = {
   VISUAL: 'visual',
   SERVER_UNREACHABLE: 'server-unreachable',
-  BASELINE_MISSING: 'baseline-missing',
   INFRASTRUCTURE: 'infrastructure',
 }
 
@@ -43,7 +42,6 @@ export const UNREACHABLE_SIGNATURES = [
   { tag: 'port-taken', re: /is already used|EADDRINUSE/ },
 ]
 
-const BASELINE_MISSING_RE = /A snapshot doesn't exist at/
 const SCREENSHOT_MISMATCH_RE = /Screenshot comparison failed/
 
 /** Playwright `list` reporter 的收尾统计。解析不出来就是 null，**不填 0 冒充「一条都没过」**。 */
@@ -55,7 +53,7 @@ export function parseRunTotals(output = '') {
   return { passed: read('passed'), failed: read('failed'), skipped: read('skipped'), didNotRun: read('did not run') }
 }
 
-/** 磁盘上真实存在的差异图——说「视觉基线不符」的唯一许可证。 */
+/** 磁盘上真实存在的差异图——说「画面变了」的唯一许可证。 */
 export function collectDiffImages(resultsDir) {
   const found = []
   const walk = (dir) => {
@@ -91,7 +89,6 @@ export function triageLabRun({ output = '', diffImages = [], exitCode = 1 }) {
     const everReachable = (totals.passed ?? 0) > 0
     return { ...base, verdict: LAB_VERDICT.SERVER_UNREACHABLE, everReachable }
   }
-  if (BASELINE_MISSING_RE.test(output)) return { ...base, verdict: LAB_VERDICT.BASELINE_MISSING }
   if (diffImages.length) return { ...base, verdict: LAB_VERDICT.VISUAL }
   // 报了「像素不符」却一张差异图都没落盘 = 这一趟没走到比对，别把它说成比对结论。
   return { ...base, verdict: LAB_VERDICT.INFRASTRUCTURE, claimedMismatch: SCREENSHOT_MISMATCH_RE.test(output) }
@@ -134,14 +131,6 @@ export function formatLabFailure(triage, { resultsDir, origin, load = loadSnapsh
     ].join('\n')
   }
 
-  if (triage.verdict === LAB_VERDICT.BASELINE_MISSING) {
-    return [
-      '\n❌ 有状态**缺视觉基线**（不是像素不符）。',
-      '   这一趟已产出它的新图：用 pnpm run design-lab:accept -- --run <CI 运行号> 取回。',
-      `   ${ran}`,
-    ].join('\n')
-  }
-
   if (triage.verdict === LAB_VERDICT.INFRASTRUCTURE) {
     return [
       '\n🚧 视觉道失败，但**一张差异图都没产出**——没有证据说这是视觉回归。',
@@ -151,16 +140,15 @@ export function formatLabFailure(triage, { resultsDir, origin, load = loadSnapsh
       `   ${machine}`,
       `   ${ran}`,
       `   先看 ${path.basename(resultsDir)}/**/error-context.md 里的真实报错，机器闲下来再跑一次；`,
-      '   只有真的出现 -diff.png，才轮到「视觉基线不符」这个结论。',
+      '   只有真的出现 -diff.png，才轮到「画面变了」这个结论。',
     ].join('\n')
   }
 
   return [
-    '\n❌ 视觉基线不符——差异图已产出，这是设计改动被拦住了，不是工具坏了。',
+    '\n❌ 画面和改前不一样——差异图已产出，不是工具坏了。',
     `   差异图 ${triage.diffImages.length} 张（-expected/-actual/-diff）：`,
     ...triage.diffImages.slice(0, 3).map((file) => `     · ${path.relative(process.cwd(), file)}`),
     triage.diffImages.length > 3 ? `     …… 另有 ${triage.diffImages.length - 3} 张` : null,
-    '   先看差异图确认改动是不是你要的，要的话给用户看接触表拍板，',
-    '   再用 pnpm run design-lab:accept -- --run <CI 运行号> 取回新图，在 PR 里附前后对比。',
+    '   打开差异图，确认每一处变化都是你要的。',
   ].filter(Boolean).join('\n')
 }
