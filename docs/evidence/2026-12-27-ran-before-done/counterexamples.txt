@@ -1,5 +1,5 @@
 反例日志：scripts/run-counterexamples.mjs 跑出来的，手改一个字，末行的校验就对不上
-HEAD e99248eac8
+HEAD 21cfacc970
 
 == 什么都不查
 改坏 scripts/pr-judgement-evidence-lib.mjs
@@ -7,13 +7,13 @@ HEAD e99248eac8
   + if (ninth !== null) return
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (4.58175ms)
-    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (4.074125ms)
-    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (1.3605ms)
-    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.333541ms)
-    ✖ 最近合入的 10 份正文：只误伤两份，都是写了会红、没留日志 (0.645375ms)
-    ✖ 生效前开的不追溯；生效后开的、创建时间未知的都判 (7.684792ms)
-    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (165.18075ms)
+    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (1.042042ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.722625ms)
+    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (0.606375ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.211833ms)
+    ✖ 最近合入的 10 份正文：只误伤两份，都是写了会红、没留日志 (0.348834ms)
+    ✖ 生效前开的不追溯；生效后开的、创建时间未知的都判 (1.136084ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (99.728292ms)
     ℹ pass 1
     ℹ fail 7
     ✖ failing tests:
@@ -27,13 +27,13 @@ HEAD e99248eac8
   + if (ninth !== null) return { claimed: [], problems: ['拦'] }
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (3.843875ms)
-    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (1.658292ms)
-    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (0.620708ms)
-    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.328083ms)
-    ✖ 没说会红的 ★9 不管：只写回滚、写明没有反例、别的格提到反例 (0.349041ms)
-    ✖ 最近合入的 10 份正文：只误伤两份，都是写了会红、没留日志 (0.55575ms)
-    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (138.139583ms)
+    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (1.425458ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.882917ms)
+    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (0.277916ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.283125ms)
+    ✖ 没说会红的 ★9 不管：只写回滚、写明没有反例、别的格提到反例 (0.468625ms)
+    ✖ 最近合入的 10 份正文：只误伤两份，都是写了会红、没留日志 (0.849625ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (179.081292ms)
     ℹ pass 1
     ℹ fail 7
     ✖ failing tests:
@@ -47,10 +47,10 @@ HEAD e99248eac8
   +   for (const name of []) {
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (2.10925ms)
-    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.323ms)
-    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.528ms)
-    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (105.804916ms)
+    ✖ #1561 第一版：说了五条改坏必红，没有日志 → 红；附上当天别人的真日志照样红 (3.335333ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.664167ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.376167ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (142.764125ms)
     ℹ pass 4
     ℹ fail 4
     ✖ failing tests:
@@ -64,9 +64,9 @@ HEAD e99248eac8
   + else if (false)
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.712334ms)
-    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.345208ms)
-    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (134.226958ms)
+    ✖ #1561 逐条点名、交当天真跑的结果：只揪出从没红过的「词条回来」，另外四条不误伤 (0.459583ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.603917ms)
+    ✖ 跑反例的脚本：改坏、跑、还原、再跑，记成判据认的日志；名单写错先说清 (96.349917ms)
     ℹ pass 5
     ℹ fail 3
     ✖ failing tests:
@@ -80,7 +80,7 @@ HEAD e99248eac8
   + else if (!seal)
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.578166ms)
+    ✖ 日志里少一条、改坏照样绿、还原没回绿、手改过、没提交、只给运行号 → 各自红 (0.958709ms)
     ℹ pass 7
     ℹ fail 1
     ✖ failing tests:
@@ -94,7 +94,7 @@ HEAD e99248eac8
   + blocking: false, lines
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (4.367833ms)
+    ✖ 点了名、每条都有改坏红还原绿的日志 → 绿；短档和标准档一样 (4.382834ms)
     ℹ pass 7
     ℹ fail 1
     ✖ failing tests:
@@ -108,7 +108,7 @@ HEAD e99248eac8
   + createdAt === 0
 命令 node --test scripts/pr-judgement-counterexamples.node-test.mjs
 改坏后 exit 1
-    ✖ 生效前开的不追溯；生效后开的、创建时间未知的都判 (1.535583ms)
+    ✖ 生效前开的不追溯；生效后开的、创建时间未知的都判 (2.020792ms)
     ℹ pass 7
     ℹ fail 1
     ✖ failing tests:
@@ -117,17 +117,17 @@ HEAD e99248eac8
     ℹ fail 0
 
 == 引进新库什么都不查
-改坏 scripts/pr-judgement-lib.mjs
+改坏 scripts/pr-judgement-evidence-lib.mjs
   - if (!names.length) return
   + if (names) return
 命令 node --test scripts/pr-judgement-new-dependency.node-test.mjs
 改坏后 exit 1
-    ✖ 12-23 那次挑库：当晚的原话没有数 → 红；把真数填上，它是最少的又没说为什么 → 还是红 (2.030667ms)
-    ✖ 官方协议包没有第二家：写原因和网址就放行，只写一半不行 (0.421916ms)
-    ✖ 缺一样红一样：只比了一家、没有网址、没写日期、三家用的不是同一种数、说的是别的库 (0.293ms)
-    ✖ #2397 只升版本 → 放行；换个地方放、别处早就在用、类型声明、加一条同名命令、同一个 @名字/ 已经在用 → 都不要求 (1.365375ms)
-    ✖ 网站那份 package.json 也查；一次引进两个，每个各要一行 (0.575375ms)
-    ✖ 推送前、CI、合并前扫描走的那个入口真的会拦；生效前开的不追溯 (8.360125ms)
+    ✖ 12-23 那次挑库：当晚的原话没有数 → 红；把真数填上，它是最少的又没说为什么 → 还是红 (1.351959ms)
+    ✖ 官方协议包没有第二家：写原因和网址就放行，只写一半不行 (0.227542ms)
+    ✖ 缺一样红一样：只比了一家、没有网址、没写日期、三家用的不是同一种数、说的是别的库 (0.137375ms)
+    ✖ #2397 只升版本 → 放行；换个地方放、别处早就在用、类型声明、加一条同名命令、同一个 @名字/ 已经在用 → 都不要求 (0.610416ms)
+    ✖ 网站那份 package.json 也查；一次引进两个，每个各要一行 (0.096166ms)
+    ✖ 推送前、CI、合并前扫描走的那个入口真的会拦；生效前开的不追溯 (4.164416ms)
     ℹ pass 1
     ℹ fail 6
     ✖ failing tests:
@@ -136,17 +136,17 @@ HEAD e99248eac8
     ℹ fail 0
 
 == 一动依赖就全拦
-改坏 scripts/pr-judgement-lib.mjs
+改坏 scripts/pr-judgement-evidence-lib.mjs
   - !used.has(name) && !suppliers
   + !suppliers
-改坏 scripts/pr-judgement-lib.mjs
+改坏 scripts/pr-judgement-evidence-lib.mjs
   - if (!problems.length) return { ok: true, lines: [`✅ 新引进的库
   + if (false) return { ok: true, lines: [`✅ 新引进的库
 命令 node --test scripts/pr-judgement-new-dependency.node-test.mjs
 改坏后 exit 1
-    ✖ 写齐了就放行：人最多的直接过；不是最多的写了为什么也过；写在设计卡 ★0 也算 (0.505542ms)
-    ✖ 官方协议包没有第二家：写原因和网址就放行，只写一半不行 (0.131ms)
-    ✖ #2397 只升版本 → 放行；换个地方放、别处早就在用、类型声明、加一条同名命令、同一个 @名字/ 已经在用 → 都不要求 (0.704125ms)
+    ✖ 写齐了就放行：人最多的直接过；不是最多的写了为什么也过；写在设计卡 ★0 也算 (0.564334ms)
+    ✖ 官方协议包没有第二家：写原因和网址就放行，只写一半不行 (0.138916ms)
+    ✖ #2397 只升版本 → 放行；换个地方放、别处早就在用、类型声明、加一条同名命令、同一个 @名字/ 已经在用 → 都不要求 (0.719125ms)
     ℹ pass 4
     ℹ fail 3
     ✖ failing tests:
@@ -164,7 +164,7 @@ HEAD e99248eac8
   + if (false && 
 命令 node --test scripts/pr-judgement-new-dependency.node-test.mjs
 改坏后 exit 1
-    ✖ 12-23 那次挑库：当晚的原话没有数 → 红；把真数填上，它是最少的又没说为什么 → 还是红 (1.378042ms)
+    ✖ 12-23 那次挑库：当晚的原话没有数 → 红；把真数填上，它是最少的又没说为什么 → 还是红 (1.54425ms)
     ℹ pass 6
     ℹ fail 1
     ✖ failing tests:
@@ -173,11 +173,11 @@ HEAD e99248eac8
     ℹ fail 0
 
 == 同一家的零件也要重比
-改坏 scripts/pr-judgement-lib.mjs
+改坏 scripts/pr-judgement-evidence-lib.mjs
   -  && !suppliers.has(name.split('/')[0])
 命令 node --test scripts/pr-judgement-new-dependency.node-test.mjs
 改坏后 exit 1
-    ✖ #2397 只升版本 → 放行；换个地方放、别处早就在用、类型声明、加一条同名命令、同一个 @名字/ 已经在用 → 都不要求 (1.52325ms)
+    ✖ #2397 只升版本 → 放行；换个地方放、别处早就在用、类型声明、加一条同名命令、同一个 @名字/ 已经在用 → 都不要求 (1.586583ms)
     ℹ pass 6
     ℹ fail 1
     ✖ failing tests:
@@ -193,7 +193,7 @@ HEAD e99248eac8
   + /没有第二家/
 命令 node --test scripts/pr-judgement-new-dependency.node-test.mjs
 改坏后 exit 1
-    ✖ 官方协议包没有第二家：写原因和网址就放行，只写一半不行 (0.3185ms)
+    ✖ 官方协议包没有第二家：写原因和网址就放行，只写一半不行 (0.276959ms)
     ℹ pass 6
     ℹ fail 1
     ✖ failing tests:
@@ -207,11 +207,11 @@ HEAD e99248eac8
   + file.path === 'package.json' ||
 命令 node --test --test-name-pattern=只取一部分内容 scripts/merge-preflight.node-test.mjs
 改坏后 exit 1
-    ✖ 只取一部分内容时，哪个目录的 package.json 都带上，不在范围里的别的文件照旧不带 (370.762458ms)
+    ✖ 只取一部分内容时，哪个目录的 package.json 都带上，不在范围里的别的文件照旧不带 (623.071084ms)
     ℹ pass 0
     ℹ fail 1
     ✖ failing tests:
 还原后 exit 0
     ℹ pass 1
     ℹ fail 0
-校验 66cd06940ba5ff8a
+校验 f5de64b5e1ee073b
