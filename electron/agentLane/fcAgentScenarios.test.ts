@@ -212,7 +212,6 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
       contractId: 'document.read',
       name: 'read_script',
       description: 'Read script',
-      promptSnippet: 'Read script',
       describe: { does: '', useWhen: '', notWhen: '', params: '' },
       examples: [],
       nextAction: 'none',

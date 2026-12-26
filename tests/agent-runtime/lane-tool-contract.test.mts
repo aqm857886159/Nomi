@@ -9,13 +9,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 
+import { compile as compileJsonSchema } from '@earendil-works/pi-schema';
 import { flattenDiscriminatedUnion, ConflictingBranchField } from '../../electron/shared/agentCapabilities/flatModelInput.js';
 import {
-  collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema,
+  collectStructuralFailures, collectVendorCompatibilityFailures, resolveSchemaPointer, toPublishedJsonSchema,
+  type JsonSchemaObject,
 } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
 import { CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasWrite.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG, LANE_TOOL_BUDGET } from '../../electron/agentLane/laneToolCatalog.js';
-import { renderLanePromptSections } from '../../electron/agentLane/lanePromptSections.js';
 import {
   laneToolModelDescription, renderLaneToolFailure, laneToolFailureToRpc,
 } from '../../electron/shared/agentLane/laneToolContract.js';
@@ -69,14 +70,61 @@ test('每个示例都能通过它自己工具的 schema', () => {
   }
 });
 
-test('examples and complete guidance move losslessly from schema into the system prompt', () => {
+test('tool descriptions live once, in the tool schema; examples join only on request', () => {
   for (const spec of LANE_MODEL_TOOL_CATALOG) {
-    const rendered = laneToolModelDescription(spec);
-    assert.ok(spec.description.startsWith(rendered));
-    const prompt = renderLanePromptSections([spec]);
-    assert.ok(prompt.includes(spec.description));
-    for (const example of spec.examples) assert.ok(prompt.includes(JSON.stringify(example.arguments)));
+    assert.equal(laneToolModelDescription(spec), spec.description);
+    assert.ok(!laneToolModelDescription(spec).includes('\nExample'), `${spec.name} omits examples by default (reasoning models)`);
+    const withExamples = laneToolModelDescription(spec, { includeExamples: true });
+    for (const example of spec.examples) assert.ok(withExamples.includes(JSON.stringify(example.arguments)));
   }
+  // stage_shot deduplicates entity subschemas via $defs while preserving all 4 plan required fields in serialized JSON Schema.
+  const stageShot = LANE_MODEL_TOOL_CATALOG.find((spec) => spec.name === 'stage_shot')!;
+  const stageJson = toPublishedJsonSchema(stageShot.schema);
+  assert.ok(JSON.stringify(stageJson).length < 7_500, `stage_shot schema must stay compact (got ${JSON.stringify(stageJson).length})`);
+  const effectiveRequired = (node: JsonSchemaObject): Set<string> => {
+    const out = new Set<string>();
+    const collect = (cur: JsonSchemaObject | undefined) => {
+      if (!cur) return;
+      if (Array.isArray(cur.required)) for (const key of cur.required) if (typeof key === 'string') out.add(key);
+      if (typeof cur.$ref === 'string') collect(resolveSchemaPointer(stageJson, cur.$ref));
+    };
+    collect(node);
+    return out;
+  };
+  const planProps = (stageJson.properties as Record<string, JsonSchemaObject>).plan.properties as Record<string, JsonSchemaObject>;
+  const sceneProps = planProps.scene.properties as Record<string, JsonSchemaObject>;
+  assert.ok(effectiveRequired(planProps.actors.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.actors[].id');
+  assert.ok(effectiveRequired(planProps.shots.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.shots[].id');
+  assert.ok(effectiveRequired(sceneProps.setPieces.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.scene.setPieces[].id');
+  assert.ok(effectiveRequired(planProps.blocking.items as JsonSchemaObject).has('actor'), 'serialized JSON Schema must require plan.blocking[].actor');
+  const stageValidator = compileJsonSchema(stageJson, { coerce: true, unresolvedRefs: 'reject' });
+  const validPlan = {
+    scene: { environment: 'day', template: 'room', tags: ['room'], setPieces: [{ id: 'desk', kind: 'desk' }] },
+    actors: [{ id: 'hero', kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }],
+    blocking: [{ actor: 'hero', verb: 'walk_to', target: 'desk', window: [0, 3] }],
+    shots: [{ id: 's1', window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
+  };
+  assert.equal(stageValidator.parse({ plan: validPlan }).ok, true, 'valid plan must pass serialized JSON Schema');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, actors: [{ kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }] },
+  }).ok, false, 'serialized JSON Schema must reject plan.actors[] missing id');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, shots: [{ window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }] },
+  }).ok, false, 'serialized JSON Schema must reject plan.shots[] missing id');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, scene: { ...validPlan.scene, setPieces: [{ kind: 'desk' }] } },
+  }).ok, false, 'serialized JSON Schema must reject plan.scene.setPieces[] missing id');
+  assert.equal(stageValidator.parse({
+    plan: { ...validPlan, blocking: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] },
+  }).ok, false, 'serialized JSON Schema must reject plan.blocking[] missing actor');
+  assert.equal(stageValidator.parse({
+    target: { directorNodeId: 'node-d1' },
+    baseRevision: 'dplan-0123456789abcdef',
+    edits: [
+      { op: 'add', path: '/scene/setPieces/desk', value: { kind: 'desk' } },
+      { op: 'add', path: '/blocking/hero', value: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] },
+    ],
+  }).ok, true, 'serialized JSON Schema must still accept partial edit values omitting path-derived id/actor');
 });
 
 test('工具预算是一条会挡人的规则，不是一句注释', () => {
@@ -84,35 +132,16 @@ test('工具预算是一条会挡人的规则，不是一句注释', () => {
   assert.ok(LANE_MODEL_TOOL_CATALOG.length > 0);
 });
 
-// ── 描述三通道（G-03）────────────────────────────────────────────────────────
+// ── 能不能撤：默认说一次，不一样的自己说 ─────────────────────────────────────────
 
-test('三条描述通道各就各位，且 Guidelines 跨工具去重', () => {
-  const rendered = renderLanePromptSections(LANE_MODEL_TOOL_CATALOG);
-  for (const spec of LANE_MODEL_TOOL_CATALOG) {
-    assert.ok(rendered.includes(`- ${spec.name}: ${spec.promptSnippet}`), `${spec.name} 不在 Available tools 菜单里`);
-    assert.ok(!spec.promptSnippet.startsWith(spec.name), `${spec.name} 的 snippet 重复了自己的名字`);
-  }
-  // 去重是这条通道的**全部意义**：文档族有 5 个工具共享同 2 条纪律，渲染出来必须各只有一次。
-  const lines = rendered.split('\n');
-  const guidelineLines = lines.slice(lines.indexOf('Guidelines:') + 1);
-  assert.equal(new Set(guidelineLines).size, guidelineLines.length, 'Guidelines 出现了重复行');
-  const shared = 'Read before you write';
-  assert.equal(guidelineLines.filter((line) => line.includes(shared)).length, 1);
-  // 阳性对照：把去重摘掉会怎样——同一条纪律来自 5 个工具，不去重就是 5 行。
-  const naive = LANE_MODEL_TOOL_CATALOG.flatMap((spec) => spec.promptGuidelines ?? []);
-  assert.ok(naive.filter((line) => line.includes(shared)).length > 1, '这一族本来就该有重复，否则去重什么也没证明');
-});
-
-test('改完就落、能撤、不花钱的工具：后果只说一次，点到每一个', () => {
+test('改完就落、能撤是默认：这类工具的说明里不再说；撤不回的、只有用户能撤的，各自写明', () => {
   const tools = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
   const consequence = verbConsequence(tools.find((tool) => tool.name === 'add_clips')!);
-  const said = renderLanePromptSections(tools).split('\n').filter((line) => line.includes(consequence));
-  assert.equal(said.length, 1);
-  const named = said[0].slice('- '.length, said[0].indexOf(':')).split(', ');
-  assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput)).map((tool) => tool.name));
-  assert.ok(named.includes('add_clips'));
-  // 撤不回的各说各的，不混进这一句。
-  assert.ok(!named.includes('save_skill'));
+  for (const tool of tools) assert.ok(!tool.description.includes(consequence), `${tool.name} 又把默认那句抄进了自己的说明`);
+  // 只看改完就落的。另两种不归这里说：`generate` 的钱退不回写在「用户当前的设置」，`start_model_setup` 只开面板、没改东西。
+  const local = tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && !capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput));
+  assert.ok(local.some((tool) => tool.name === 'save_skill') && local.some((tool) => tool.name === 'add_shots'));
+  for (const tool of local) assert.match(tool.description, /cannot be undone|only the user can undo/i, `${tool.name} 不能用 undo 撤，说明里没写`);
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────
@@ -354,6 +383,14 @@ test('原生权限、目录和两种命令执行器均有明确策略', async ()
   const { checkedExecutableTools } = await import('../../electron/agentLane/laneTools.mjs');
   for (const tool of checkedExecutableTools(tools)) checkPolicy(tool, expected[tool.name]!);
   assert.equal(effects.nomi_request_tools, 'reversible_local');
+
+  // Non-reasoning models (includeExamples: true) must receive list_models examples; reasoning models omit them.
+  const defaultListModels = tools.find((tool) => tool.name === 'list_models')!;
+  assert.ok(!defaultListModels.description.includes('\nExample'), 'list_models omits examples by default (reasoning models)');
+  const nonReasoning = await createLaneNativeAssembly({ ...nativeInput, includeExamples: true });
+  const nonReasoningListModels = nonReasoning.tools.find((tool) => tool.name === 'list_models')!;
+  assert.ok(nonReasoningListModels.description.includes('\nExample'), 'non-reasoning models receive list_models example header');
+  assert.ok(nonReasoningListModels.description.includes(JSON.stringify({ kind: 'video' })), 'non-reasoning models receive list_models example arguments');
 });
 
 test('原生工厂返回未登记的工具时拒绝装配', async () => {

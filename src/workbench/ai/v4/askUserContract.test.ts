@@ -154,9 +154,8 @@ describe('ask_user：一份契约，两端对拍', () => {
     // 正好守得住；「还在不在派生」由 ⓪ 那条读源码来守。
     expect(V4_QUESTION_OPTION_RANGE).toStrictEqual(ASK_USER_OPTION_RANGE)
     expect(V4_QUESTION_COUNT_RANGE).toStrictEqual(ASK_USER_QUESTION_RANGE)
-    const guidelines = [spec!.description, ...(spec!.promptGuidelines ?? [])].join(' ')
-    expect(guidelines).toContain(String(ASK_USER_OPTION_RANGE.max))
-    expect(guidelines).toContain(String(ASK_USER_QUESTION_RANGE.max))
+    expect(spec!.description).toContain(String(ASK_USER_OPTION_RANGE.max))
+    expect(spec!.description).toContain(String(ASK_USER_QUESTION_RANGE.max))
     expect(questionOptionCountIssue({ question: 'q', options: questionOptions({ options: [{ label: 'A' }] }) })).toBe('too-few')
     expect(questionOptionCountIssue({
       question: 'q',

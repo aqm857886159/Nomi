@@ -82,17 +82,14 @@ export const MODEL_TOOL_WRITE_TIMEOUT_MS = MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE;
  *
  * **声明是唯一 owner**（`verbDeclaration.ts`）；这里的派生字段没有第二个写入点：
  * - `description`   = 五槽渲染（做什么 → 何时用 → 何时不用 → 参数 → 后果句）
- * - `promptSnippet` = `describe.does`（系统提示词 `Available tools` 菜单那一行）
  * - `execution`     = 按 `effect` 派生的预算
  *
  * **两个 profile 读的是同一个对象**，所以这里的每个字段都必须是「与传输无关」的：
  * 租约、方法路由键、结果投影都不在这里，它们住各自 profile 的适配器里。
  */
 export interface ModelFacingToolSpec extends VerbDeclaration {
-  /** 通道①，派生。只说这个工具自己的事。 */
+  /** 派生。只说这个工具自己的事。 */
   readonly description: string;
-  /** 通道②，派生 = `describe.does`。一行，进系统提示词的 `Available tools` 菜单。 */
-  readonly promptSnippet: string;
   /** 派生自 `effect`。 */
   readonly execution: ModelFacingToolExecution;
 }
@@ -102,7 +99,6 @@ export function toModelFacingToolSpec(declaration: VerbDeclaration): ModelFacing
   return Object.freeze({
     ...declaration,
     description: renderVerbDescription(declaration),
-    promptSnippet: declaration.describe.does,
     execution: Object.freeze({
       timeoutMs: verbMutates(declaration.effect) ? MODEL_TOOL_WRITE_TIMEOUT_MS : MODEL_TOOL_READ_TIMEOUT_MS,
     }),
@@ -265,7 +261,7 @@ export function mcpAnnotationsFor(
  * 对外 MCP 工具的描述——**从同一批声明派生**（不再读契约上的 `projections.mcp.description`，
  * 那是审计 §6.1 里的第二扇门，随 PR A 删除）。
  *
- * 一契约一工具：每个别名一行 `selector: does`（单别名就只有 `does`），`promptGuidelines` 跨别名去重后附在末尾。
+ * 一契约一工具：每个别名一行 `selector: does`（单别名就只有 `does`），`mcpGuidelines` 跨别名去重后附在末尾。
  * 只投 `does` 这一槽而不是五槽全文，是 PR A「不改语义」的边界：PR A 之前对外面就是「一句摘要 + 纪律」，
  * `check:mcp-payload` 的棘轮按那个体积冻结；五槽全文与后果句对外发布是 PR B 与 20 动词一起做的事
  * （设计正本 §6.4 零差异），届时棘轮按「能力面有意扩张」记账，不在这里悄悄涨。
@@ -290,7 +286,7 @@ export function mcpToolDescription(contract: AnyCapabilityContract, specs: reado
       const selector = bound.length > 0 ? bound.join(", ") : rootEnumSelectorsLabel(spec);
       return `${selector}: ${spec.describe.does}`;
     });
-  return [...lines, ...new Set(specs.flatMap((spec) => spec.promptGuidelines ?? []))].join("\n");
+  return [...lines, ...new Set(specs.flatMap((spec) => spec.mcpGuidelines ?? []))].join("\n");
 }
 
 function rootEnumSelectorsLabel(spec: ModelFacingToolSpec): string {

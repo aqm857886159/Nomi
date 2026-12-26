@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Replace or append node text for free without generation. The user asks you to write or revise the words inside a text node. Not for shot prompts (add_shots, add_anchors, update_shots), the script (write_script) or new nodes (make_artifact); never to start generation. nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
+  "description": "Replace or append text inside an existing canvas text node. Revising words inside a text node. Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -18,6 +18,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
   "mcpTransportFields": null,
   "name": "write_node_text",
   "nextAction": "none",
@@ -25,10 +28,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Local and reversible. Report only what userSees confirms."
-  ],
-  "promptSnippet": "Replace or append node text for free without generation.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

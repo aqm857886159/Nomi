@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "export.write",
-  "description": "Start exporting the timeline to an MP4 file at one exact revision. The user asks to export, render out or save the video. Not before reading the current timeline (read_timeline); stale revisions and empty timelines are rejected. To stop a running export use cancel_job; to follow it use check_job. expectedRevision from read_timeline; outputName, aspectRatio, resolution and quality are optional. After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
+  "description": "Export the timeline to MP4 at an exact revision. Only when the user asks. Read timeline first (read_timeline). Stop with cancel_job; track with check_job. After the user confirms, the job runs; it cannot be undone.",
   "effect": "irreversible",
   "effectGroups": null,
   "examples": [
@@ -18,6 +18,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "media",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "export_video",
   "nextAction": "job_running",
@@ -25,8 +26,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Start exporting the timeline to an MP4 file at one exact revision.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

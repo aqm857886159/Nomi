@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Move clips. Pictures: name the clip to land in front of, or \"end\" to go after every clip; the rest closes up. Sound, captions and titles: give startFrame.",
+  "description": "Move clips. Pictures: beforeClipId or \"end\" (closes gaps). Audio, captions and titles: give startFrame.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -12,6 +12,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "move_clips",
   "nextAction": "none",
@@ -19,10 +22,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Move clips.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

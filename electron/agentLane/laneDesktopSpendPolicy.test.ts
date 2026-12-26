@@ -58,7 +58,6 @@ it('用户切到「直接生成」，模型下一轮读到的就是不先问；�
   const workspace = await desktop.openWorkspace(event, { binding })
   cleanups.push(() => workspace.close())
   await desktop.configure(event, { context: { approvalPolicy: { mode: 'request' } } }, workspace)
-  // 提示词里「- generate:」有两行：工具清单一行，「这一步会怎样」一行。这里只认后者的那两句话。
   const said = async (turn: number) => {
     await workspace.execute({ kind: 'prompt', text: `第 ${turn} 句` })
     const system = (http.requests[turn - 1]!.body.messages as Array<{ role: string; content: unknown }>)

@@ -199,6 +199,7 @@ export function createLaneTools(
   descriptors: readonly LaneToolDescriptor[],
   approvalDecision?: LaneApprovalDecisionReader,
   approvalAnswer?: LaneApprovalAnswerReader,
+  options?: { readonly includeExamples?: boolean },
 ): (AgentTool<Record<string, unknown>, unknown> & LaneExecutionFields)[] {
   const names = new Set<string>();
   return descriptors.map((descriptor) => {
@@ -227,7 +228,7 @@ export function createLaneTools(
       ...metadata,
       name: descriptor.name,
       label: descriptor.name,
-      description: laneToolModelDescription(descriptor),
+      description: laneToolModelDescription(descriptor, options),
       parameters,
       constrainedSampling: deriveConstrainedSampling(parameters),
       executionMode,
@@ -307,11 +308,6 @@ export function createLaneTools(
 }
 
 export type LaneExecutableTool = AgentTool<object, unknown> & LaneExecutionFields;
-
-export type LaneNativeTool = LaneExecutableTool & {
-  promptSnippet?: string;
-  promptGuidelines?: readonly string[];
-};
 
 /** 校验输入包装和活动工具选择之后的实际列表，拒绝声明缺失、降级或投影漂移。 */
 export function checkedExecutableTools(tools: readonly LaneExecutableTool[]): LaneExecutableTool[] {

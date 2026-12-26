@@ -181,7 +181,7 @@ describe('发过之后文件才没的：对话照走', () => {
   it('多步跑到一半图没了：下一步照跑，这一轮走完', async () => {
     put('海边.png', PNG('sea'))
     const { claim, mention } = assetOf('海边.png')
-    const loses: LaneToolDescriptor = { name: 'read_script', contractId: 'document.read', description: 'Reads the script.', promptSnippet: 'read the script.',
+    const loses: LaneToolDescriptor = { name: 'read_script', contractId: 'document.read', description: 'Reads the script.',
       nextAction: 'none', describe: FIXTURE_DESCRIBE, effect: 'read', execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS }, schema: z.object({}).strict(),
       examples: [{ when: 'Call it with no arguments:', arguments: {} }],
       execute: async () => { fs.rmSync(fileOf('海边.png')); return { ok: true, text: '第一场' } } }

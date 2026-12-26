@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "timeline.read",
-  "description": "See the cut as exported: 6-12 frame sheet and findings per clip or gap. Report what's broken. After editing, before saying the cut is ready; and to check one stretch: a narrower range gives bigger, denser cells. Not for clip ids, text or the revision (read_timeline). Give both startFrame and endFrame, or neither for the whole film. findings are measured facts: broken (black, white, undecodable, missing, frozen past its source, silent, an empty gap, text outside the frame), usable (why may hold something to mention, such as empty borders), unchecked (nobody looked, not the same as fine; unfinished says what to do). Let the user decide what to do about a broken stretch; never delete or crop on your own. What you judge from the picture yourself only \"looks like\" it. When the result says no picture was given, you have not seen the film. Nothing changes; it only reads.",
+  "description": "Inspect the exported cut: 6-12 frame contact sheet and measured clip/gap findings. After editing before declaring ready, or to inspect a stretch closely. Not for clip ids, text or revision (read_timeline). Both startFrame and endFrame, or neither. findings report measured facts (broken/usable/unchecked); let the user decide fixes (never auto-delete/crop). Visual judgments only \"look like\" it; if no picture was given, you have not seen the film.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -22,13 +22,12 @@
     "timeoutMs": 30000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "preview_timeline",
   "nextAction": "none",
   "profileReason": null,
   "profiles": null,
-  "promptGuidelines": null,
-  "promptSnippet": "See the cut as exported: 6-12 frame sheet and findings per clip or gap. Report what's broken.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

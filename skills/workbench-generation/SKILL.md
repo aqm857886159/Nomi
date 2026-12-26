@@ -23,6 +23,7 @@ metadata:
       - image
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 生成规划
         en: Generation planning
