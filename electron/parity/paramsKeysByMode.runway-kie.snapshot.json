@@ -1,0 +1,1498 @@
+{
+ "summary": {
+  "samples": 208,
+  "archetypes": 28,
+  "samplesWithLeaks": {
+   "canvas": 0,
+   "run": 0,
+   "either": 0
+  },
+  "archetypesWithLeaks": 0,
+  "topLeakedKeys": [],
+  "archetypesWithDefaultCarried": 0,
+  "emptyDuration": {
+   "canvas": 0,
+   "run": 0,
+   "emptyValue": 0
+  },
+  "pathsDiffer": 32
+ },
+ "pathDifferences": [
+  {
+   "id": "gemini-omni-1.1|runway|gemini_omni_flash|reference->firstlast",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->firstlast",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "grok-imagine-1.5-video|runway|grok_imagine_1_5|t2v->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|edit->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|ref->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|t2v->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|edit->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|ref->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|t2v->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "minimax-h3|kie|minimax-h3|ref->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "minimax-h3|kie|minimax-h3|t2v->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "minimax-h3|runway|hailuo3|ref->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "minimax-h3|runway|hailuo3|t2v->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "runway-gen4.5|runway|gen4.5|t2v->i2v",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "runway-seed-audio|runway|seed_audio|sfx->speech",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "runway-seed-audio|runway|seed_audio|speech->sfx",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|firstlast->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|omni->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|t2v->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|firstlast->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|omni->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|t2v->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2|firstlast->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2|omni->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2|runway|seedance2|t2v->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1_fast|reference->frame",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1_fast|t2v->frame",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1|reference->frame",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1|t2v->frame",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "wan-3.0|runway|wan3|firstlast->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "wan-3.0|runway|wan3|ref->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "wan-3.0|runway|wan3|t2v->first",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  }
+ ],
+ "sampleIds": [
+  "flux-2-pro|kie|flux-2/pro-text-to-image|edit->t2i",
+  "flux-2-pro|kie|flux-2/pro-text-to-image|t2i->edit",
+  "gemini-image-3-pro|runway|gemini_image3_pro|i2i->t2i",
+  "gemini-image-3-pro|runway|gemini_image3_pro|t2i->i2i",
+  "gemini-image-3.1-flash|runway|gemini_image3.1_flash|i2i->t2i",
+  "gemini-image-3.1-flash|runway|gemini_image3.1_flash|t2i->i2i",
+  "gemini-omni-1.1|kie|google/gemini-omni-flash-1-1|firstlast->reference",
+  "gemini-omni-1.1|kie|google/gemini-omni-flash-1-1|firstlast->t2v",
+  "gemini-omni-1.1|kie|google/gemini-omni-flash-1-1|reference->firstlast",
+  "gemini-omni-1.1|kie|google/gemini-omni-flash-1-1|reference->t2v",
+  "gemini-omni-1.1|kie|google/gemini-omni-flash-1-1|t2v->firstlast",
+  "gemini-omni-1.1|kie|google/gemini-omni-flash-1-1|t2v->reference",
+  "gemini-omni-1.1|runway|gemini_omni_flash|firstlast->reference",
+  "gemini-omni-1.1|runway|gemini_omni_flash|firstlast->t2v",
+  "gemini-omni-1.1|runway|gemini_omni_flash|reference->firstlast",
+  "gemini-omni-1.1|runway|gemini_omni_flash|reference->t2v",
+  "gemini-omni-1.1|runway|gemini_omni_flash|t2v->firstlast",
+  "gemini-omni-1.1|runway|gemini_omni_flash|t2v->reference",
+  "gpt-image-2.5-flare|kie|gpt-image-2-5-flare-text-to-image|i2i->t2i",
+  "gpt-image-2.5-flare|kie|gpt-image-2-5-flare-text-to-image|t2i->i2i",
+  "gpt-image-2.5-sunburst|kie|gpt-image-2-5-sunburst-text-to-image|i2i->t2i",
+  "gpt-image-2.5-sunburst|kie|gpt-image-2-5-sunburst-text-to-image|t2i->i2i",
+  "gpt-image-2|kie|gpt-image-2-image-to-image|i2i->t2i",
+  "gpt-image-2|kie|gpt-image-2-image-to-image|t2i->i2i",
+  "gpt-image-2|kie|gpt-image-2-text-to-image|i2i->t2i",
+  "gpt-image-2|kie|gpt-image-2-text-to-image|t2i->i2i",
+  "gpt-image-2|runway|gpt_image_2|i2i->t2i",
+  "gpt-image-2|runway|gpt_image_2|t2i->i2i",
+  "grok-imagine-1.5-video|runway|grok_imagine_1_5|i2v->t2v",
+  "grok-imagine-1.5-video|runway|grok_imagine_1_5|t2v->i2v",
+  "grok-imagine-image-2|runway|grok_imagine_image_2|i2i->t2i",
+  "grok-imagine-image-2|runway|grok_imagine_image_2|t2i->i2i",
+  "happyhorse|kie|happyhorse|edit->i2v",
+  "happyhorse|kie|happyhorse|edit->ref",
+  "happyhorse|kie|happyhorse|edit->t2v",
+  "happyhorse|kie|happyhorse|i2v->edit",
+  "happyhorse|kie|happyhorse|i2v->ref",
+  "happyhorse|kie|happyhorse|i2v->t2v",
+  "happyhorse|kie|happyhorse|ref->edit",
+  "happyhorse|kie|happyhorse|ref->i2v",
+  "happyhorse|kie|happyhorse|ref->t2v",
+  "happyhorse|kie|happyhorse|t2v->edit",
+  "happyhorse|kie|happyhorse|t2v->i2v",
+  "happyhorse|kie|happyhorse|t2v->ref",
+  "happyhorse|runway|happyhorse_1_0|edit->i2v",
+  "happyhorse|runway|happyhorse_1_0|edit->ref",
+  "happyhorse|runway|happyhorse_1_0|edit->t2v",
+  "happyhorse|runway|happyhorse_1_0|i2v->edit",
+  "happyhorse|runway|happyhorse_1_0|i2v->ref",
+  "happyhorse|runway|happyhorse_1_0|i2v->t2v",
+  "happyhorse|runway|happyhorse_1_0|ref->edit",
+  "happyhorse|runway|happyhorse_1_0|ref->i2v",
+  "happyhorse|runway|happyhorse_1_0|ref->t2v",
+  "happyhorse|runway|happyhorse_1_0|t2v->edit",
+  "happyhorse|runway|happyhorse_1_0|t2v->i2v",
+  "happyhorse|runway|happyhorse_1_0|t2v->ref",
+  "kie-seedream-5-lite|kie|seedream/5-lite-text-to-image|edit->t2i",
+  "kie-seedream-5-lite|kie|seedream/5-lite-text-to-image|t2i->edit",
+  "kie-seedream-5-lite|runway|seedream5_lite|edit->t2i",
+  "kie-seedream-5-lite|runway|seedream5_lite|t2i->edit",
+  "kie-seedream-5-pro|kie|seedream/5-pro-text-to-image|edit->t2i",
+  "kie-seedream-5-pro|kie|seedream/5-pro-text-to-image|t2i->edit",
+  "kling-3.0|kie|kling-3.0|i2v->t2v",
+  "kling-3.0|kie|kling-3.0|t2v->i2v",
+  "minimax-h3|kie|minimax-h3|i2v->ref",
+  "minimax-h3|kie|minimax-h3|i2v->t2v",
+  "minimax-h3|kie|minimax-h3|ref->i2v",
+  "minimax-h3|kie|minimax-h3|ref->t2v",
+  "minimax-h3|kie|minimax-h3|t2v->i2v",
+  "minimax-h3|kie|minimax-h3|t2v->ref",
+  "minimax-h3|runway|hailuo3|i2v->ref",
+  "minimax-h3|runway|hailuo3|i2v->t2v",
+  "minimax-h3|runway|hailuo3|ref->i2v",
+  "minimax-h3|runway|hailuo3|ref->t2v",
+  "minimax-h3|runway|hailuo3|t2v->i2v",
+  "minimax-h3|runway|hailuo3|t2v->ref",
+  "nano-banana-2-lite|kie|nano-banana-2-lite|edit->t2i",
+  "nano-banana-2-lite|kie|nano-banana-2-lite|t2i->edit",
+  "nano-banana-2|kie|nano-banana-2|edit->t2i",
+  "nano-banana-2|kie|nano-banana-2|t2i->edit",
+  "nano-banana|kie|nano-banana|edit->t2i",
+  "nano-banana|kie|nano-banana|t2i->edit",
+  "nano-banana|runway|gemini_2.5_flash|edit->t2i",
+  "nano-banana|runway|gemini_2.5_flash|t2i->edit",
+  "runway-gen4-image|runway|gen4_image|i2i->t2i",
+  "runway-gen4-image|runway|gen4_image|t2i->i2i",
+  "runway-gen4.5|runway|gen4.5|i2v->t2v",
+  "runway-gen4.5|runway|gen4.5|t2v->i2v",
+  "runway-muse-image|runway|muse_image|i2i->t2i",
+  "runway-muse-image|runway|muse_image|t2i->i2i",
+  "runway-seed-audio|runway|seed_audio|sfx->speech",
+  "runway-seed-audio|runway|seed_audio|speech->sfx",
+  "seedance-2.5-runway|runway|seedance2_5|first->firstlast",
+  "seedance-2.5-runway|runway|seedance2_5|first->omni",
+  "seedance-2.5-runway|runway|seedance2_5|first->t2v",
+  "seedance-2.5-runway|runway|seedance2_5|firstlast->first",
+  "seedance-2.5-runway|runway|seedance2_5|firstlast->omni",
+  "seedance-2.5-runway|runway|seedance2_5|firstlast->t2v",
+  "seedance-2.5-runway|runway|seedance2_5|omni->first",
+  "seedance-2.5-runway|runway|seedance2_5|omni->firstlast",
+  "seedance-2.5-runway|runway|seedance2_5|omni->t2v",
+  "seedance-2.5-runway|runway|seedance2_5|t2v->first",
+  "seedance-2.5-runway|runway|seedance2_5|t2v->firstlast",
+  "seedance-2.5-runway|runway|seedance2_5|t2v->omni",
+  "seedance-2.5|kie|bytedance/seedance-2-5|first->firstlast",
+  "seedance-2.5|kie|bytedance/seedance-2-5|first->omni",
+  "seedance-2.5|kie|bytedance/seedance-2-5|first->t2v",
+  "seedance-2.5|kie|bytedance/seedance-2-5|firstlast->first",
+  "seedance-2.5|kie|bytedance/seedance-2-5|firstlast->omni",
+  "seedance-2.5|kie|bytedance/seedance-2-5|firstlast->t2v",
+  "seedance-2.5|kie|bytedance/seedance-2-5|omni->first",
+  "seedance-2.5|kie|bytedance/seedance-2-5|omni->firstlast",
+  "seedance-2.5|kie|bytedance/seedance-2-5|omni->t2v",
+  "seedance-2.5|kie|bytedance/seedance-2-5|t2v->first",
+  "seedance-2.5|kie|bytedance/seedance-2-5|t2v->firstlast",
+  "seedance-2.5|kie|bytedance/seedance-2-5|t2v->omni",
+  "seedance-2|kie|bytedance/seedance-2|first->firstlast",
+  "seedance-2|kie|bytedance/seedance-2|first->omni",
+  "seedance-2|kie|bytedance/seedance-2|first->t2v",
+  "seedance-2|kie|bytedance/seedance-2|firstlast->first",
+  "seedance-2|kie|bytedance/seedance-2|firstlast->omni",
+  "seedance-2|kie|bytedance/seedance-2|firstlast->t2v",
+  "seedance-2|kie|bytedance/seedance-2|omni->first",
+  "seedance-2|kie|bytedance/seedance-2|omni->firstlast",
+  "seedance-2|kie|bytedance/seedance-2|omni->t2v",
+  "seedance-2|kie|bytedance/seedance-2|t2v->first",
+  "seedance-2|kie|bytedance/seedance-2|t2v->firstlast",
+  "seedance-2|kie|bytedance/seedance-2|t2v->omni",
+  "seedance-2|runway|seedance2_fast|first->firstlast",
+  "seedance-2|runway|seedance2_fast|first->omni",
+  "seedance-2|runway|seedance2_fast|first->t2v",
+  "seedance-2|runway|seedance2_fast|firstlast->first",
+  "seedance-2|runway|seedance2_fast|firstlast->omni",
+  "seedance-2|runway|seedance2_fast|firstlast->t2v",
+  "seedance-2|runway|seedance2_fast|omni->first",
+  "seedance-2|runway|seedance2_fast|omni->firstlast",
+  "seedance-2|runway|seedance2_fast|omni->t2v",
+  "seedance-2|runway|seedance2_fast|t2v->first",
+  "seedance-2|runway|seedance2_fast|t2v->firstlast",
+  "seedance-2|runway|seedance2_fast|t2v->omni",
+  "seedance-2|runway|seedance2_mini|first->firstlast",
+  "seedance-2|runway|seedance2_mini|first->omni",
+  "seedance-2|runway|seedance2_mini|first->t2v",
+  "seedance-2|runway|seedance2_mini|firstlast->first",
+  "seedance-2|runway|seedance2_mini|firstlast->omni",
+  "seedance-2|runway|seedance2_mini|firstlast->t2v",
+  "seedance-2|runway|seedance2_mini|omni->first",
+  "seedance-2|runway|seedance2_mini|omni->firstlast",
+  "seedance-2|runway|seedance2_mini|omni->t2v",
+  "seedance-2|runway|seedance2_mini|t2v->first",
+  "seedance-2|runway|seedance2_mini|t2v->firstlast",
+  "seedance-2|runway|seedance2_mini|t2v->omni",
+  "seedance-2|runway|seedance2|first->firstlast",
+  "seedance-2|runway|seedance2|first->omni",
+  "seedance-2|runway|seedance2|first->t2v",
+  "seedance-2|runway|seedance2|firstlast->first",
+  "seedance-2|runway|seedance2|firstlast->omni",
+  "seedance-2|runway|seedance2|firstlast->t2v",
+  "seedance-2|runway|seedance2|omni->first",
+  "seedance-2|runway|seedance2|omni->firstlast",
+  "seedance-2|runway|seedance2|omni->t2v",
+  "seedance-2|runway|seedance2|t2v->first",
+  "seedance-2|runway|seedance2|t2v->firstlast",
+  "seedance-2|runway|seedance2|t2v->omni",
+  "seedream-5-pro|runway|seedream5_pro|edit->layers",
+  "seedream-5-pro|runway|seedream5_pro|edit->t2i",
+  "seedream-5-pro|runway|seedream5_pro|layers->edit",
+  "seedream-5-pro|runway|seedream5_pro|layers->t2i",
+  "seedream-5-pro|runway|seedream5_pro|t2i->edit",
+  "seedream-5-pro|runway|seedream5_pro|t2i->layers",
+  "seedream|kie|seedream|edit->t2i",
+  "seedream|kie|seedream|t2i->edit",
+  "veo-3.1|runway|veo3.1_fast|frame->reference",
+  "veo-3.1|runway|veo3.1_fast|frame->t2v",
+  "veo-3.1|runway|veo3.1_fast|reference->frame",
+  "veo-3.1|runway|veo3.1_fast|reference->t2v",
+  "veo-3.1|runway|veo3.1_fast|t2v->frame",
+  "veo-3.1|runway|veo3.1_fast|t2v->reference",
+  "veo-3.1|runway|veo3.1|frame->reference",
+  "veo-3.1|runway|veo3.1|frame->t2v",
+  "veo-3.1|runway|veo3.1|reference->frame",
+  "veo-3.1|runway|veo3.1|reference->t2v",
+  "veo-3.1|runway|veo3.1|t2v->frame",
+  "veo-3.1|runway|veo3.1|t2v->reference",
+  "wan-3.0|kie|wan/3-0-video|first->firstlast",
+  "wan-3.0|kie|wan/3-0-video|first->ref",
+  "wan-3.0|kie|wan/3-0-video|first->t2v",
+  "wan-3.0|kie|wan/3-0-video|firstlast->first",
+  "wan-3.0|kie|wan/3-0-video|firstlast->ref",
+  "wan-3.0|kie|wan/3-0-video|firstlast->t2v",
+  "wan-3.0|kie|wan/3-0-video|ref->first",
+  "wan-3.0|kie|wan/3-0-video|ref->firstlast",
+  "wan-3.0|kie|wan/3-0-video|ref->t2v",
+  "wan-3.0|kie|wan/3-0-video|t2v->first",
+  "wan-3.0|kie|wan/3-0-video|t2v->firstlast",
+  "wan-3.0|kie|wan/3-0-video|t2v->ref",
+  "wan-3.0|runway|wan3|first->firstlast",
+  "wan-3.0|runway|wan3|first->ref",
+  "wan-3.0|runway|wan3|first->t2v",
+  "wan-3.0|runway|wan3|firstlast->first",
+  "wan-3.0|runway|wan3|firstlast->ref",
+  "wan-3.0|runway|wan3|firstlast->t2v",
+  "wan-3.0|runway|wan3|ref->first",
+  "wan-3.0|runway|wan3|ref->firstlast",
+  "wan-3.0|runway|wan3|ref->t2v",
+  "wan-3.0|runway|wan3|t2v->first",
+  "wan-3.0|runway|wan3|t2v->firstlast",
+  "wan-3.0|runway|wan3|t2v->ref"
+ ],
+ "samples": [
+  {
+   "id": "gemini-omni-1.1|runway|gemini_omni_flash|firstlast->reference",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "gemini-omni-1.1|runway|gemini_omni_flash|reference->firstlast",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->firstlast",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->reference",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "grok-imagine-1.5-video|runway|grok_imagine_1_5|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|edit->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|i2v->edit",
+   "canvas": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|ref->edit",
+   "canvas": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|ref->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|t2v->edit",
+   "canvas": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|kie|happyhorse|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|edit->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:unknown_parameter",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|edit->ref",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:unknown_parameter",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|edit->t2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "refused:unknown_parameter",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|i2v->edit",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|i2v->ref",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|ref->edit",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|ref->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:unknown_parameter",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|ref->t2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "refused:unknown_parameter",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|t2v->edit",
+   "canvas": {
+    "status": "refused:Error",
+    "statusWithParams": "refused:Error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "happyhorse|runway|happyhorse_1_0|t2v->ref",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3|kie|minimax-h3|ref->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3|kie|minimax-h3|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3|runway|hailuo3|ref->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "minimax-h3|runway|hailuo3|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "runway-gen4.5|runway|gen4.5|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "runway-seed-audio|runway|seed_audio|sfx->speech",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "runway-seed-audio|runway|seed_audio|speech->sfx",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|first->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|firstlast->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|omni->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|omni->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|t2v->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_fast|t2v->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|first->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|firstlast->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|omni->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|omni->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|t2v->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2_mini|t2v->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2|first->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2|firstlast->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2|omni->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2|omni->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2|t2v->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2|runway|seedance2|t2v->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedream-5-pro|runway|seedream5_pro|edit->layers",
+   "canvas": {
+    "status": "refused:mode_route_missing",
+    "statusWithParams": "refused:mode_route_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedream-5-pro|runway|seedream5_pro|t2i->layers",
+   "canvas": {
+    "status": "refused:mode_route_missing",
+    "statusWithParams": "refused:mode_route_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1_fast|frame->reference",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1_fast|reference->frame",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1_fast|t2v->frame",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1_fast|t2v->reference",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1|frame->reference",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1|reference->frame",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1|t2v->frame",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "veo-3.1|runway|veo3.1|t2v->reference",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "wan-3.0|runway|wan3|first->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "wan-3.0|runway|wan3|firstlast->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "wan-3.0|runway|wan3|ref->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "wan-3.0|runway|wan3|ref->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "wan-3.0|runway|wan3|t2v->first",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "wan-3.0|runway|wan3|t2v->firstlast",
+   "canvas": {
+    "status": "refused:PreSendError",
+    "statusWithParams": "refused:PreSendError",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  }
+ ],
+ "noModeRecord": []
+}

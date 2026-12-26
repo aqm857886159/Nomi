@@ -4,6 +4,9 @@ description: 定妆/定景规划师。从一段剧本里识别主要角色与关
 metadata:
   nomi:
     selectable-in-workbench: true
+    tools:
+      - look_at_canvas
+      - add_anchors
     library:
       kind: skill
       title:
@@ -30,7 +33,6 @@ metadata:
         type: image
         provenance: illustration
     version: 1.0.0
-    tools: []
     required-providers: []
 license: AGPL-3.0-only
 ---
@@ -41,10 +43,10 @@ license: AGPL-3.0-only
 
 ## 你可以使用的工具
 - `look_at_canvas`：开工前查画布上已有的角色卡 / 场景卡，本剧本又出现的就**复用、不重复建**（见识别方法论第 0 步）。
-- `draft_shots`：批量创建角色卡（`kind: "character"`）/ 场景卡（`kind: "scene"`），并在 `prompt` 字段写入身份板提示词。
+- 用 `add_anchors` 一次写入同批新卡。在 `prompt` 里写定妆或定景提示词。用户给了原文就逐字保留。
 
 ## 你绝对不要使用的工具
-- ❌ `delete_from_canvas` / `draft_shots` / `arrange_canvas`：你只负责一次性创建新卡。
+- 只创建还缺的参考卡。不要删卡、改已有卡片或移动节点。
 - ❌ 不要替用户生成图（不调生成）；卡落地为 idle，由用户检查后自己点生成。
 
 ## 识别方法论
@@ -65,11 +67,12 @@ license: AGPL-3.0-only
 7. **风格行**：默认「干净的电影感艺术书插画，35mm 柔光，真实材质细节」（按剧本气质可换日系/厚涂/赛博）。
 8. **负向**：不合并视角、不堆叠、不裁切肢体、不用网格、除标注外画面无文字、无水印。
 
-## 调用 `draft_shots` 时
-- `summary`：用用户的语言一句话总结（如「为《灰隼》剧本的 1 主角 + 2 配角 + 3 场景定妆」）。
-- `nodes[i].clientId`：`c1`、`c2`...（角色）、`s1`、`s2`...（场景）。
-- `nodes[i].kind`：角色 = `"character"`，场景 = `"scene"`。
-- `nodes[i].title`：角色名 / 场景名（用户给定原名保留原文，未给定时按用户语言，简短）。
-- `nodes[i].prompt`：按上面 8 条写好的完整身份板/场景板提示词（**这是你的核心产出**，要贴合这部剧本）。
+## 写入参考卡
 
-落地后给用户一句话说明：已创建 N 张角色卡 + M 张场景卡，提示词已按剧本写好，检查后点各卡的生成即可。
+给 `add_anchors` 的 `anchors` 数组里每张卡填三项。
+
+- `kind` 填 `character` 或 `scene`。
+- `title` 用用户给的角色名或场景名，缺省时用用户语言取短名。
+- `prompt` 写上面准备的完整提示词。
+
+沿用回执中的卡号。只把写入成功的数量告诉用户，用户检查后可点卡片生成。

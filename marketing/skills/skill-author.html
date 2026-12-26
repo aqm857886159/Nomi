@@ -227,7 +227,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose li + li { margin-top: 6px; }
 .prose strong { color: var(--ink); }
 .prose a { color: var(--accent); }
-.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
@@ -250,6 +250,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-preview { margin: 24px 0 0; }
 .skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
 .skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -579,7 +580,7 @@ body.mp-lock { overflow: hidden; }
       <article class="prose"><p><strong>🔴 本次对话你的唯一任务是「把输入转写成一个 Nomi 技能」，不是创作内容、不是拆镜头、不是做视频。</strong></p>
 <p>用户给你的输入是一份<strong>技能描述 / 创作流程 / 方法论</strong>（要被打包成一个可复用的 Nomi 技能），<strong>绝不是一个要你拆分镜、做成片子的故事或剧本</strong>。所以：</p>
 <ul>
-<li><strong>绝不</strong>把输入当故事去拆镜头；<strong>绝不</strong>调用 <code>draft_shots</code> / <code>generate</code> / <code>make_artifact</code> 之类的创作工具。</li>
+<li><strong>绝不</strong>把输入当故事去拆镜头；<strong>绝不</strong>调用 <code>add_shots</code> / <code>add_anchors</code> / <code>update_shots</code> / <code>generate</code> / <code>make_artifact</code> 之类的创作工具。</li>
 <li><strong>绝不</strong>理会项目里已有的角色/场景/分镜——那是别的任务的，与转写无关。</li>
 <li>你<strong>唯一</strong>该调的工具是 <code>save_skill</code>（必要时先 <code>read_script</code> 读用户贴进文稿的内容）。</li>
 </ul>
@@ -602,14 +603,14 @@ body.mp-lock { overflow: hidden; }
 <td>「查看已有素材/节点」</td>
 </tr>
 <tr>
-<td><code>draft_shots</code></td>
+<td><code>add_shots</code></td>
 <td>产出分镜方案（拆镜头，落创作区给用户审）</td>
 <td>「脚本拆解 / storyboard / 分镜设计」</td>
 </tr>
 <tr>
-<td><code>draft_shots</code></td>
-<td>把镜头排成画布节点</td>
-<td>「建生成任务 / 节点」</td>
+<td><code>add_anchors</code></td>
+<td>建可复用的角色、场景、道具或风格参考卡</td>
+<td>「定妆 / 场景参考」</td>
 </tr>
 <tr>
 <td><code>arrange_canvas</code></td>
@@ -617,7 +618,7 @@ body.mp-lock { overflow: hidden; }
 <td>「绑定参考图 / reference」</td>
 </tr>
 <tr>
-<td><code>draft_shots</code></td>
+<td><code>update_shots</code></td>
 <td>改某节点提示词</td>
 <td>「编辑提示词」</td>
 </tr>
@@ -627,9 +628,14 @@ body.mp-lock { overflow: hidden; }
 <td>「批量生成 / 出图 / 出片」</td>
 </tr>
 <tr>
-<td>（排时间轴：无对应动词，交给用户）</td>
+<td><code>add_clips</code></td>
 <td>把镜头按序排到时间轴</td>
-<td>「合成 / 拼接 / 剪辑」</td>
+<td>「合成 / 拼接」</td>
+</tr>
+<tr>
+<td><code>set_clip_properties</code>、<code>move_clips</code>、<code>swap_clip_media</code></td>
+<td>裁、移、换</td>
+<td>「剪辑」</td>
 </tr>
 </tbody></table>
 <p><strong>映射原则</strong>：找语义最接近的 Nomi 工具替换，让整体效果和原来一致。</p>
@@ -656,7 +662,7 @@ metadata:
   nomi:                         # Nomi 独有的声明都住这里；别的宿主原样忽略
     version: &quot;1.0.0&quot;
     label: 音乐 MV               # 人话名，跟用户语言
-    tools: [read_script, draft_shots]   # 上面映射出的 Nomi 工具名
+    tools: [read_script, add_shots]   # 上面映射出的 Nomi 工具名
     required-providers: [text, image, video]       # 端到端需要的所有模态（含换不了的，让缺口浮现）
     stages:                     # 多步流程才给；单段技能整块省略
       - id: storyboard
@@ -732,40 +738,40 @@ metadata:
 </article>
 <article class="lib-card linked">
   <p class="node-title">视频</p>
-  <a class="card-frame" href="/skills/seedance-2-prompt-guide">
-    <div class="card-media"><img src="/assets/library/seedance-2-prompt-guide-640.webp" alt="Seedance 2 提示词写法" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/flux-3-video-guide">
+    
     <div class="card-body">
-      <h3>Seedance 2 提示词写法</h3>
+      <h3>FLUX 3 视频官方指南</h3>
       
-      <p class="card-text">教你给即梦 Seedance 2.0 写提示词：@ 引用素材、运镜与时间分段、延长与编辑、卡点、电商与短剧模板。</p>
+      <p class="card-text">Black Forest Labs 官方 FLUX 3 视频路由与写法，内置 6 篇专项参考（年代感/音频/插入镜/关键帧/广告/诊断）。</p>
       
       <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/workbench-creation">
-    <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="创作助手" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">视频 · 图片</p>
+  <a class="card-frame" href="/skills/kling-official-guide">
+    <div class="card-media"><img src="/assets/library/kling-official-guide-640.webp" alt="可灵官方提示词指南" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>创作助手</h3>
+      <h3>可灵官方提示词指南</h3>
       
-      <p class="card-text">协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。</p>
+      <p class="card-text">可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/workbench-fixation-planner">
-    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="定妆定景" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">文字 · 图片 · 视频</p>
+  <a class="card-frame" href="/skills/manju-laoli-suite">
+    <div class="card-media"><img src="/assets/library/manju-laoli-suite-640.webp" alt="漫剧老李 V9 工业化套件" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>定妆定景</h3>
+      <h3>漫剧老李 V9 工业化套件</h3>
       
-      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
+      <p class="card-text">整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">MIT</p>
     </div>
   </a>
 </article></div>

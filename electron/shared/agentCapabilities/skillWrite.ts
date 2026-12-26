@@ -48,6 +48,7 @@ export const SKILL_WRITE_CAPABILITY = {
   outputSchema: skillWriteResultSchema,
   effect: "reversible_write",
   effectClass: "reversible_local",
+  undoable: false,
   execution: { port: "skills", availability: "main_only" },
   exposure: "internal_only",
   requiredScope: "skills:write",

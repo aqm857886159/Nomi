@@ -302,43 +302,21 @@ describe('要写进去的那段话，摘一行给用户看', () => {
   })
 })
 
-describe('时间轴计划卡只给「仅这一次」，不管清单行投影出来没有', () => {
-  // 卡种由动词的声明决定，不由清单行投影成没成功决定：行投影不出来时降成通用卡，就多出一颗「不再问 →」。
-  const editTimeline = {
-    toolName: 'edit_timeline',
-    args: { baseRevision: 'revision-1', summary: '片头加一条字幕', operations: [] },
-    effectClass: 'reversible_local' as const,
-    pendingCount: 1,
-  }
-
-  it('清单行还没投影出来：仍是计划卡，没有范围行（= 没有「不再问」）', () => {
-    const slot = projectV4Intervention(editTimeline, labels, t)
-    expect(slot.kind).toBe('plan')
-    expect(slot.scope).toBeUndefined()
-  })
-
-  it('同一个契约上不带计划的 undo 不是计划卡', () => {
-    expect(projectV4Intervention({ ...editTimeline, toolName: 'undo', args: { changeId: 'u1' } }, labels, t).kind)
-      .toBe('approval-reversible')
-  })
-})
-
 describe('③ 槽里没有可编辑的东西', () => {
   it('投影只产出只读的清单行与参数 chip——编辑去对象自己的家', () => {
     const slot = projectV4Intervention(
       {
-        toolName: 'edit_timeline',
-        args: { model: 'kling-o1' },
+        toolName: 'patch_shots',
+        args: { model: 'kling-o1', shots: [{ shotId: 's2', title: '镜头 2' }] },
         effectClass: 'reversible_local',
         pendingCount: 1,
-        planLines: [{ text: '镜头 2 尾部裁 0.4s', technical: '{"op":"trim"}' }],
       },
       labels,
       t,
     )
     expect(slot?.kind).toBe('plan')
     expect(slot?.scope).toBeUndefined()
-    expect(slot?.plan).toEqual([{ label: '镜头 2 尾部裁 0.4s', technical: '{"op":"trim"}', checked: true }])
+    expect(slot?.plan).toMatchObject([{ label: '镜头 2', checked: true }])
     expect(slot?.params).toEqual(['kling-o1'])
     // 视图模型里没有任何「可编辑」的字段——编辑器整件删了，这条防止它以后从别处回来。
     expect(Object.keys(slot ?? {})).not.toContain('editable')
@@ -348,11 +326,10 @@ describe('③ 槽里没有可编辑的东西', () => {
   it('取消勾选的行在投影里就是没勾的——「不勾就是不做」得先勾得动', () => {
     const slot = projectV4Intervention(
       {
-        toolName: 'edit_timeline',
-        args: {},
+        toolName: 'patch_shots',
+        args: { shots: ['镜头 1', '镜头 2', '镜头 3'].map((title, index) => ({ shotId: `s${index}`, title })) },
         effectClass: 'reversible_local',
         pendingCount: 1,
-        planLines: [{ text: '镜头 1' }, { text: '镜头 2' }, { text: '镜头 3' }],
         uncheckedPlanRows: new Set(['镜头 2']),
       },
       labels,
@@ -387,5 +364,66 @@ describe('同时多条待决时明着说，不静默藏起来', () => {
       t,
     )
     expect(slot?.summary).toContain('agentPanelV4.interventionMore(2)')
+  })
+})
+
+describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章', () => {
+  it('bash / powershell 走不可逆徽章，不给「可撤销」或「不再问」，且保留原样命令与不符声明', () => {
+    const rawCmd = 'rm -rf dist && echo "done"'
+    const slot = projectV4Intervention(
+      {
+        toolName: 'bash',
+        args: { command: rawCmd, summary: '清理构建目录' },
+        effectClass: 'irreversible',
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.title).toBe('agentResident.toolShell')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.badge).not.toBe(labels.reversible)
+    expect(slot.scope).toBe(labels.scopeOnce)
+    expect(slot.summary).toBe('清理构建目录')
+    expect(slot.command).toEqual({
+      text: rawCmd,
+      toggleLabel: 'agentPanelV4.commandShow',
+      disclaimer: 'agentPanelV4.commandReferenceOnly',
+    })
+  })
+
+  it('省略或空白摘要时回落到诚实默认文案，仍原样保留命令', () => {
+    const slot = projectV4Intervention(
+      {
+        toolName: 'powershell',
+        args: { command: 'Remove-Item -Recurse -Force build', summary: '  ' },
+        effectClass: undefined,
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.summary).toBe('agentResident.toolShellFallbackSummary')
+    expect(slot.command?.text).toBe('Remove-Item -Recurse -Force build')
+  })
+
+  it('即使宿主传入 reversible_local，bash 确认卡仍强制显示不可逆且范围仅这一次', () => {
+    const slot = projectV4Intervention(
+      {
+        toolName: 'bash',
+        args: { command: 'npm install left-pad', summary: '安装依赖' },
+        effectClass: 'reversible_local',
+        pendingCount: 1,
+      },
+      labels,
+      t,
+    )
+    expect(slot.kind).toBe('approval-irreversible')
+    expect(slot.badge).toBe(labels.irreversible)
+    expect(slot.badge).not.toBe(labels.reversible)
+    expect(slot.scope).toBe(labels.scopeOnce)
   })
 })

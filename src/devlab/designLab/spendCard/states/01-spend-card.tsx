@@ -16,6 +16,7 @@ import { SpendCardPanel, SpendCardStage, spendLabNodeId, type SpendLabScenario, 
 const SOURCE = 'docs/design/boards/2026-11-15-spend-ask-split/SpendAskSplit.board.json'
 /** 失败 / 刹车 / 读不到 / 逐镜价格：结构照旧，仍按付费卡板。 */
 const SOURCE_Q1 = 'docs/design/boards/2026-10-23/SpendCardQ1.board.json'
+const RECEIPT = 'docs/design/boards/2026-12-19-agent-receipt-option-a/AgentReceiptOptionA.board.json'
 const WIDE = V4_PANEL_WIDTH
 const NARROW = 320
 
@@ -42,6 +43,11 @@ const THREE: readonly SpendLabShot[] = [undecided(1, { duration: 4 }), undecided
 const THREE_SAME: readonly SpendLabShot[] = [1, 2, 3].map((shot) => undecided(shot, { duration: 5 }))
 /** 十二段同参（每段 5 秒）。 */
 const TWELVE: readonly SpendLabShot[] = Array.from({ length: 12 }, (_, index) => undecided(index + 1, { duration: 5 }))
+
+const PUDDLE = ['纸船漂过水洼', 'Paper boat in puddle'] as const
+const RAIN = ['雨又落下', 'Rain falls again'] as const
+const sent = (shot: number, node: NonNullable<SpendLabShot['node']>, extra: Partial<SpendLabShot> = {}): SpendLabShot =>
+  ({ shot, offer: 'sent', duration: 4, node, ...extra })
 
 const SCENARIOS = {
   /** 1 镜：一行；条上共同参数 + 取消 / 生成。 */
@@ -72,10 +78,21 @@ const SCENARIOS = {
       { shot: 3, duration: 5, offer: 'handing_over' },
     ],
   },
-  /** 发完（都出结果了）：条收走，同一组下面「✓ 已生成 3 段」。 */
-  done: { done: true, shots: ([1, 2, 3] as const).map((shot) => ({ shot, duration: 5, offer: 'sent', node: 'done' })) },
-  /** 发完那一刻（还在生成）：「✓ 已发出 3 段」，不替还没发生的事下结论。 */
-  doneSending: { done: true, shots: [{ shot: 1, duration: 5, offer: 'sent', node: 'done' }, { shot: 2, duration: 5, offer: 'sent', node: 'generating' }, { shot: 3, duration: 5, offer: 'sent', node: 'generating' }] },
+  done: { done: true, shots: [1, 2, 3].map(shot => sent(shot, 'done')) },
+  doneSending: { done: true, shots: [sent(1, 'done'), sent(2, 'generating'), sent(3, 'queued', { title: RAIN })] },
+  doneSingle: { done: true, shots: [sent(1, 'done', { title: PUDDLE })] },
+  doneFailed: {
+    done: true, shots: [sent(1, { error: 'Request timed out' }, { title: PUDDLE })],
+    closing: ['已提交 1 段视频，稍后可在下方查看结果。', 'Submitted 1 video. Live status updates appear below.'],
+  },
+  donePartial: { done: true, shots: [sent(1, 'done'), sent(2, 'done'), sent(3, { error: 'content_policy_violation' }, { title: RAIN })] },
+  doneDeleted: { done: true, shots: [sent(1, 'done'), { shot: 2, offer: 'sent', duration: 4, deleted: true, title: RAIN }] },
+  doneIdle: { done: true, shots: [sent(1, 'done'), { shot: 2, offer: 'sent', duration: 4, title: RAIN }] },
+  doneRecoverable: { done: true, shots: [sent(1, 'done'), sent(2, 'recoverable', { title: RAIN })] },
+  offerOpen: {
+    shots: [undecided(1), { shot: 2, offer: 'removed' }, undecided(3, { title: RAIN })],
+    message: ['帮我把这三句分镜做成视频。', 'Turn these three storyboard lines into videos.'],
+  },
   /** 某镜没发出去（没花钱）：那一行红色第二行写原因；条上原因一行 + 「先不发了 · 再试一次」。 */
   notSent: {
     shots: [
@@ -98,6 +115,8 @@ const SCENARIOS = {
   blocked: { shots: [undecided(1, { emptyPrompt: true })] },
   /** 多段里有一段发不出去、其余照常可发：只多一行说明，主按钮不数它。 */
   blockedOne: { shots: [undecided(1, { duration: 5 }), undecided(2, { duration: 5, emptyPrompt: true }), undecided(3, { duration: 5 })] },
+  /** 部分镜有价、部分镜算不出：折叠里已知印 ≈，未知印 —（无硬币），底行印仅含已知项的小计并接「另有 N 项没有价格」。 */
+  pricePartial: { shots: THREE, pricing: 'partial' },
   /** 价格算不出：条上一个钱字都不印（更不许写 0）。 */
   priceUnknown: { shots: THREE_SAME },
   /** 节点里换过模型：共同参数里不再说「Nomi 选的」。 */
@@ -306,10 +325,123 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
   },
   {
     id: 'spend-done-sending',
-    name: '发完那一刻（还在生成）：「✓ 已发出 3 段」',
-    source: SOURCE,
+    name: '回执 · 生成中，含排队与已完成',
+    source: RECEIPT,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.doneSending} />,
+  },
+  {
+    id: 'spend-done-sending-en-dark',
+    name: '回执 · 生成中，含排队与已完成（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.doneSending} locale="en" />,
+  },
+  {
+    id: 'spend-done-single',
+    name: '回执 · 重开后助手原话下方显示已生成',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.doneSingle} />,
+  },
+  {
+    id: 'spend-done-single-en-dark',
+    name: '回执 · 重开后助手原话下方显示已生成（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.doneSingle} locale="en" />,
+  },
+  {
+    id: 'spend-done-failed',
+    name: '回执 · 失败行定位画布',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.doneFailed} />,
+  },
+  {
+    id: 'spend-done-failed-en-dark',
+    name: '回执 · 失败行定位画布（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.doneFailed} locale="en" />,
+  },
+  {
+    id: 'spend-done-partial',
+    name: '回执 · 两段已生成，一段失败',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.donePartial} />,
+  },
+  {
+    id: 'spend-done-partial-en-dark',
+    name: '回执 · 两段已生成，一段失败（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.donePartial} locale="en" />,
+  },
+  {
+    id: 'spend-done-deleted',
+    name: '回执 · 一段已生成，一段已删除（零失败中性计数）',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.doneDeleted} />,
+  },
+  {
+    id: 'spend-done-deleted-en-dark',
+    name: '回执 · 一段已生成，一段已删除（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.doneDeleted} locale="en" />,
+  },
+  {
+    id: 'spend-done-idle',
+    name: '回执 · 一段已生成，一段空闲（零失败中性计数）',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.doneIdle} />,
+  },
+  {
+    id: 'spend-done-idle-en-dark',
+    name: '回执 · 一段已生成，一段空闲（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.doneIdle} locale="en" />,
+  },
+  {
+    id: 'spend-done-recoverable',
+    name: '回执 · 一段已生成，一段可恢复（零失败中性计数）',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.doneRecoverable} />,
+  },
+  {
+    id: 'spend-done-recoverable-en-dark',
+    name: '回执 · 一段已生成，一段可恢复（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.doneRecoverable} locale="en" />,
+  },
+  {
+    id: 'spend-offer-open',
+    name: '回执 · 确认条开着，镜头组留在原位',
+    source: RECEIPT,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.offerOpen} />,
+  },
+  {
+    id: 'spend-offer-open-en-dark',
+    name: '回执 · 确认条开着，镜头组留在原位（English · dark）',
+    source: RECEIPT,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.offerOpen} locale="en" />,
   },
   {
     id: 'spend-done-en-dark',
@@ -370,11 +502,34 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
     render: () => <Cell scenario={SCENARIOS.blockedOne} />,
   },
   {
+    id: 'spend-price-partial',
+    name: '部分有价：已知印 ≈、未知印 —（无硬币），小计仅加已知项并注明未计入',
+    source: SOURCE,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.pricePartial} scene={{ openPerShot: true }} />,
+  },
+  {
+    id: 'spend-price-partial-en-dark',
+    name: '部分有价（English · dark）',
+    source: SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.pricePartial} locale="en" scene={{ openPerShot: true }} />,
+  },
+  {
     id: 'spend-price-unknown',
     name: '价格算不出：条上不印钱字，主按钮照常可点',
     source: SOURCE,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.priceUnknown} />,
+  },
+  {
+    id: 'spend-price-unknown-en-dark',
+    name: '价格算不出（English · dark）',
+    source: SOURCE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.priceUnknown} locale="en" />,
   },
   {
     id: 'spend-model-changed',

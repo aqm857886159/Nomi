@@ -1,14 +1,15 @@
 import { cancellationVerbs } from "./cancellationVerbs";
-import { storyboardModelFaceSchema } from '../generationPlanSchemas'
-// 十四个写动词（设计正本 §5.2）：一个动词一种状态一种效果。执行那一半住 `electron/agentLane/`：常驻的
+// 写动词（设计正本 §5.2）：一个动词一种状态一种效果。执行那一半住 `electron/agentLane/`：常驻的
 // （write_script / 三个画布写 / start_model_setup）在 `laneDocumentTools.ts` / `laneCanvasTools.ts` /
 // `laneDesktopTools.ts` 各自绑定；延迟组的经 `laneVerbTransport.ts` 翻成传输方法，`laneExtendedDesktopPorts.ts` 执行。
 //
-// 只有 `draft_shots` 能在画布上造出生成类节点；`arrange_canvas` / `make_artifact` / `stage_shot` 收到生成类 kind
-// 一律 `wrong_verb` 拒绝并点名 `draft_shots`（判据 `electron/shared/canvas/nodeExecutionKinds.ts`，不手写名单）。
+// 只有 `add_shots` 和 `add_anchors` 能在画布上造出生成类节点；`arrange_canvas` / `make_artifact` / `stage_shot` 收到生成类 kind
+// 一律 `wrong_verb` 拒绝并点名 `add_shots`（判据 `electron/shared/canvas/nodeExecutionKinds.ts`，不手写名单）。
 // 只有 `generate` 会把报价卡摆到用户面前；它的返回值是 GitHub MCP `issue_write` 的形状：isError + 明文「不要再调工具」。
 import { z } from "zod";
 import { TIMELINE_WRITE_ALIASES, timelineWriteResultSchema } from "../timelineWrite";
+import { shapeOf } from "../../timeline/timelineOperations";
+import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
 import { exportWriteResultSchema } from "../exportCapabilities";
 
 import { canvasDeletePiInputSchema } from "../canvasDelete";
@@ -22,48 +23,84 @@ import { canvasWriteInputOf, documentWriteInputOf } from "./verbSemanticInput";
 import { directorStageShotModelSchema, directorWriteInputOf, prepareDirectorStageShotArguments } from "./directorStageShotFace";
 import { DIRECTOR_PLAN_MODEL_GUIDELINES } from "../../director/directorPlanGuidelines";
 import {
-  cancelJobModelSchema, editTimelineModelSchema, exportVideoModelSchema, generateModelSchema,
+  cancelJobModelSchema, exportVideoModelSchema, generateModelSchema,
   saveSkillModelSchema, startModelSetupModelSchema, undoModelSchema,
 } from "./verbProjections";
 
-const shotId = z.string().trim().min(1).max(160);
-const generationParameters = z.record(z.union([z.string(), z.number(), z.boolean(), z.null()]));
-
-/** 一镜草稿：模型填的是**语义**（提示词/模型/参数/参考），候选身份由宿主按目录合成，与单镜路径同一个解析器。 */
-export const draftShotSchema = z.object({
-  shotId: shotId.optional().describe("Shot id to revise; omit for a new shot."),
-  storyboard: storyboardModelFaceSchema.optional().describe("Original storyboard fields; anchors require kind (character/scene/prop/style); shots may set anchorIds or keyframe."),
-  title: z.string().trim().min(1).max(120).optional().describe("Short human title in the user's language, shown on the canvas node and spend card."),
-  prompt: z.string().trim().min(1).max(8_000).optional().describe("Prompt in the user's language; required for a new shot."),
-  // 2026-09-30（付费卡① 第 9 条）：种类不再按提示词猜。点名了模型（或 modeId）就由它定；两样都没点名时必须写明。
-  // 措辞压到最短：这几句算在 draft_shots 的 schema 预算里（stage3-probe-p5 的 core 785），规矩写一遍在这里，modeId / model / 顶层只留指向。
-  taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional().describe("What to make. Omit when model or modeId decides it; otherwise required."),
-  role: z.enum(["anchor", "shot"]).optional().describe("anchor = a character/scene/style reference card reused by other shots; shot (default) = a numbered shot."),
-  durationSec: z.number().positive().max(600).optional().describe("Clip length in seconds; omit for stills. The only place for length, never parameters."),
-  // 2026-10-05：比例同理。各家的键名不一样（size / aspect_ratio / ratio / aspectRatio），模型只能猜；猜驼峰那次
-  // 被宿主当意图键静默吞掉，用户付了钱拿到默认画幅。这里只收语义，宿主按所选模式翻成真实键（翻不了就拒）。
-  aspectRatio: z.string().trim().optional().describe("e.g. 16:9 or auto."),
-  // 2026-11-15：点名模型只有这一个家、一个名字（`模型id@供应商`，list_models 与系统提示词索引印什么就抄什么）。
-  // 之前有三个家（`modelId`、`candidate{providerId,modelId}`、顶层 `candidate`），而索引只印半个名字：
-  // 真模型评测那轮 24 次拒收有 13 次是「id 抄对、家配错」。宿主按整串查表（`modelHandle.ts`），落盘形状不变。
-  model: z.string().trim().min(1).optional().describe("Model full name from list_models; omit for the user's default."),
-  // 2026-10-18：list_models 把变体（`variants`）投给了模型，可模型面这里却没有地方写——它只好把 `variant` 塞进 parameters，
-  // 被起草校验当未知参数拒掉。变体是身份的一部分（和 model 同级），不是参数。
-  variantId: z.string().trim().min(1).optional().describe("From list_models variants."),
-  // 2026-09-22：`taskKind` 与 `modeId` 是同一件事实的两种写法。模式定了，种类就定了
-  // （`transportTaskKindForModeId` 从档案扫出来），所以说明书直接告诉模型「写了模式就别再写种类」——
-  // 两个都填正是它自己给自己造矛盾的地方（run2 A3/A6 三次）。
-  modeId: z.string().trim().min(1).optional().describe("Mode id from list_models; it decides taskKind."),
-  parameters: generationParameters.optional().describe("Profile values but length/ratio; revisions change named keys only, null deletes."),
-  // 2026-09-22：这句话原来写着「asset ids …**or shot ids** (from look_at_canvas or this call)」，
-  // 而解析这一头（`pinAssetReference`）只认项目素材库里的 assetId——镜头 id 送进来**必然**被拒，
-  // 理由还是「不在这个项目的素材库里」（run2 的 A1/A4 各一次，模型照着说明书做的）。
-  // 跨镜复用走的是 `storyboard.anchorIds`，不是这里。说明书按真的那份写。
-  references: z.array(z.string().trim().min(1)).max(30).optional().describe("Asset ids from look_at_media. To reuse another shot's look use storyboard.anchorIds, not a shot id."),
+// 只在这里描述模型填写的格子。可用的设置和取值由当次目录提供。
+const text = z.string().trim().min(1);
+const names = z.array(text);
+const title = text.max(120);
+const prompt = z.string().min(1).max(8_000);
+const planId = text.max(160);
+const newPlan = planId.optional().describe("Plan to add to, or \"new\" for a separate one; default this request's plan");
+const media = z.enum(["image", "video"]);
+const option = z.object({
+  name: text.describe("As list_models prints it"),
+  value: z.string().describe("As text"),
+}).strict();
+export const shotModelSettings = {
+  model: text.optional().describe("Full model name; default the user's own"),
+  variantId: text.optional().describe("From list_models"),
+  modeId: text.optional().describe("From list_models; default fits the references"),
+  aspectRatio: text.optional().describe("Such as 16:9, or auto"),
+  options: z.array(option).optional().describe("Other settings of the model, such as resolution"),
+};
+const cardDetails = z.object({
+  staticFeatures: z.string().optional().describe("Looks that never change"),
+  dynamicFeatures: z.string().optional().describe("Clothes and state"),
+  variants: names.optional().describe("Other looks"),
+  carrier: z.enum(["visual", "text"]).optional().describe("A picture, or words only"),
+  scope: z.enum(["all", "selective"]).optional().describe("Every shot, or only shots naming it"),
+}).strict();
+const references = names.max(30).optional().describe("Asset ids from look_at_media");
+const shotFields = {
+  title: title.optional().describe("Short, in the user's language"),
+  prompt: prompt.describe("What is seen, how it moves and is shot, in the user's language"),
+  durationSec: z.number().optional().describe("Seconds"),
+  references,
+  anchorIds: names.optional().describe("Cards from add_anchors this shot shows"),
+  firstFramePrompt: prompt.optional().describe("Make this still first, then animate it"),
+  sceneId: text.optional().describe("Same for shots of one scene"),
+};
+export const addShotsSchema = z.object({
+  shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
+  media: media.describe("Stills or clips"),
+  durationSec: shotFields.durationSec,
+  ...shotModelSettings,
+  firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
+  operationId: newPlan,
+}).strict();
+export const addAnchorsSchema = z.object({
+  anchors: z.array(z.object({
+    kind: z.enum(["character", "scene", "prop", "style"]).describe("What it is"),
+    title: title.describe("Name in the story"),
+    prompt: prompt.describe("Plain look, no action"),
+    ...cardDetails.shape, references,
+  }).strict()).min(1).max(40).describe("Cards"),
+  ...shotModelSettings, operationId: newPlan,
+}).strict();
+export const updateShotsSchema = z.object({
+  items: z.array(z.object({
+    shotId: text.describe("Shot, card or canvas node id"),
+    title: title.optional().describe("New title"),
+    prompt: prompt.optional().describe("Whole new prompt"),
+    durationSec: shotFields.durationSec,
+    references: references.describe("Whole new list"),
+    anchorIds: names.optional().describe("Whole new list"),
+    firstFramePrompt: prompt.optional().describe("Make this still first"),
+    firstFrameModel: text.optional().describe("Image model for that still"),
+    sceneId: text.optional().describe("Scene"),
+    media: media.optional().describe("Turn into a still or a clip"),
+    ...shotModelSettings,
+    card: cardDetails.optional().describe("Only for cards"),
+    reset: names.optional().describe("Fields or settings"),
+  }).strict()).min(1).max(40).describe("One per shot"),
+  operationId: planId.optional().describe("Plan the ids belong to; not needed for node ids"),
 }).strict();
 
 /**
- * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `draft_shots`。
+ * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `add_shots`。
  * 判据是中立层词表 `isGeneratingNodeKind`，不手写名单；跑在 pi 的 ajv 之前（`prepareArguments`），
  * 所以拒绝的是**意图**（`nodes[]` / `kind` 里出现生成类种类），而不是等 schema 报一个「未知字段」。
  */
@@ -78,8 +115,8 @@ function rejectGeneratingNodes(attempted: string, tolerate: (args: unknown) => R
     const generating = kinds.filter(isGeneratingNodeKind);
     if (generating.length > 0) {
       throw new LaneDomainFailure(wrongVerbFailure({
-        attempted, useInstead: "draft_shots",
-        because: `${attempted} cannot create ${[...new Set(generating)].join("/")} nodes; only draft_shots creates shots that generate media.`,
+        attempted, useInstead: "add_shots",
+        because: `${attempted} cannot create ${[...new Set(generating)].join("/")} nodes; only add_shots creates shots that generate media.`,
       }));
     }
     return record;
@@ -102,48 +139,6 @@ const prepareWriteScriptArguments = (() => {
   };
 })();
 
-/**
- * 一镜把**同一件事写了两遍且说法不一样** → 当场拒绝并点名两处。
- *
- * 两条判据同一个形状，所以住同一个函数（它们不是两个功能，是一条规则的两格）：
- *   · 时长：`durationSec` 与 `parameters.duration`；
- *   · 比例：`parameters.aspectRatio` **一律**拒（2026-10-05）。它不是「两处写同一个数就放行」那一格：
- *     `aspectRatio` 在宿主那边是语义载体键（投影把 `shots[].aspectRatio` 放进去），模型直接写它
- *     就是在宿主的位置上替宿主做翻译，而它写的又恰好是最常猜错的那个名字。
- *
- * 模型身份那一格 2026-11-15 删了：模型面只剩一个 `model` 字段，「两处对不上」在形状上写不出来了。
- *
- * 时长这一条是 2026-09-21 实测加的：A3 那一镜同时写了 `durationSec: 43.7` 与
- * `parameters.duration: 5`（投影里 `durationSec` 赢，于是用户会拿到一段 43.7 秒的片子）。
- * 更要命的是它和当天 12 次「shots: must be array」在**同一个 token 上**断掉——
- * 那 12 段坏掉的 JSON 全部坏在 `"durationSec": ` 之后。两个家的字段正是模型最容易卡住的地方。
- *
- * **能宽容就宽容**：两处写的是同一个数 → 放行（不是歧义）；只写了一处 → 放行。
- */
-function rejectDuplicateShotFacts(args: unknown): Record<string, unknown> {
-  const record = (args && typeof args === "object" && !Array.isArray(args) ? args : {}) as Record<string, unknown>;
-  const shots = Array.isArray(record.shots) ? record.shots : [];
-  const refuse = (because: string): never => {
-    throw new LaneDomainFailure(wrongVerbFailure({ attempted: "draft_shots", useInstead: "draft_shots", because }));
-  };
-  for (const shot of shots) {
-    if (!shot || typeof shot !== "object") continue;
-    const { durationSec, parameters } = shot as { durationSec?: unknown; parameters?: { duration?: unknown; aspectRatio?: unknown } };
-    // 比例只有一个家：模型面上的 `aspectRatio`。`parameters.aspectRatio` 正是 2026-10-05 那次被静默吞掉的写法，
-    // 现在当场说清，而不是替它挪过去——挪过去就又成了「同一件事写两处、宿主替它挑一个」。
-    if (parameters && typeof parameters === "object" && Object.prototype.hasOwnProperty.call(parameters, "aspectRatio")) {
-      refuse("A shot puts its frame ratio in parameters.aspectRatio. Ratio has one home: set aspectRatio on the shot "
-        + "(for example \"aspectRatio\": \"16:9\") and leave it out of parameters; the host maps it to this model's own key.");
-    }
-    const nestedDuration = parameters && typeof parameters === "object" ? parameters.duration : undefined;
-    if (typeof durationSec === "number" && typeof nestedDuration === "number" && durationSec !== nestedDuration) {
-      refuse(`A shot names two different lengths: durationSec=${durationSec} and parameters.duration=${nestedDuration}. `
-        + "Length has one home: set durationSec and leave duration out of parameters.");
-    }
-  }
-  return record;
-}
-
 const CANVAS_WRITE_GUIDELINES = Object.freeze([
   "Local and reversible. Report only what userSees confirms.",
 ]);
@@ -154,7 +149,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Write prose at the cursor, over the selection or at document end.",
       useWhen: "The user asks you to write, rewrite, tighten or extend script text.",
-      notWhen: "Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace.",
+      notWhen: "Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (add_shots, add_anchors, update_shots). Read the selection first (read_script) unless the user told you exactly what to replace.",
       params: "content is the exact text; where is cursor, selection or end.",
     },
     promptGuidelines: ["Write finished prose. Never send a diff, summary or plan."],
@@ -168,123 +163,52 @@ export function writeVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => documentWriteInputOf(args),
   };
 
-  const draftShots: VerbDeclaration = {
-    name: "draft_shots", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "none", internalGroup: "generation",
-    effectGroups: ["canvas-node-creation"],
-    describe: {
-      does: "Create or update image, video, audio or 3D shot drafts in the project; document plans are saved without automatic canvas placement.",
-      useWhen: "Whenever the user asks to make, draw, render, regenerate, restyle or re-time any media — including a single image — or to split text into shots, add shots, or change a shot's prompt, model, parameters or references.",
-      notWhen: "Drafts and draft edits are saved locally. Call generate only if the user explicitly asks to generate this turn. Not for links, groups or layout (arrange_canvas), not for hand-made artifacts (make_artifact), not for staging or camera references (stage_shot).",
-      params: "For anchor role, include storyboard with kind (character/scene/prop/style); title names the anchor and prompt describes it. Shot continuity details (anchorIds, keyframe, ffDesc, lfDesc, motionDesc) also go in storyboard. A top-level taskKind is the default for shots that omit their own; model is a full name copied from list_models. No operationId: new plan (same-request calls add to it unless newPlan). operationId + shots without shotId: append. operationId + shots with shotId: revise one or more existing shots in one call, sending only changed fields per shot (title/role are fixed).",
-    },
+  const writing = {
+    profiles: ["internal"], profileReason: "headlessHost", contractId: "generation.plan",
+    effect: "reversible_local", nextAction: "none", internalGroup: "generation",
     promptGuidelines: [...READ_GUIDELINES, ...CANVAS_NODE_PROMPT_GUIDELINES],
-    schema: z.object({
-      operationId: z.string().trim().min(1).max(160).optional().describe("Plan id from a draft_shots result."),
-      newPlan: z.boolean().optional().describe("Only if the user asks for a separate plan."),
-      taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional().describe("Default taskKind for shots that set none."),
-      shots: z.array(draftShotSchema).min(1).max(40).describe("The shots to create or update."),
-    }).strict().superRefine((value, context) => {
-      // `shotId` 只在「改已有草稿」时有意义。少了这条约束，模型发
-      // `{shots:[{shotId:"shot-3", prompt:"…"}]}`（忘了 operationId）时会新建一份草稿、把 shot-3 悄悄丢掉——
-      // 它以为改好了，用户看到的是画布上多了一个镜头（2026-09-18 扫描的 D 类：静默丢字段）。
-      // 「新建」与「修订」是**两种形状**，而 schema 只有一份（模型面不许长出第二个工具）。
-      // 差别只有一条，就写在这里：新建必须给 `prompt`，修订只带你要改的那几件。
-      //
-      // 2026-09-21 实测里这条是自相矛盾的：`prompt` 在 schema 上是必填，而同一份说明书告诉模型
-      // 「改草稿改的是提示词/模型/参数/参考」。于是只想改一个参数的那次被回了
-      // `shots.0.prompt: must have required properties prompt`——它照做，把整段提示词重抄一遍，
-      // 而重抄的那一遍就是它写坏 JSON 的地方。
-      const adding = value.operationId !== undefined && value.shots.every((shot) => shot.shotId === undefined)
-        && (value.shots.length > 1 || value.shots.some((shot) => shot.title !== undefined || shot.role !== undefined));
-      if (value.operationId === undefined || adding) {
-        const missing = value.shots.findIndex((shot) => shot.prompt === undefined);
-        if (missing >= 0) {
-          context.addIssue({ code: z.ZodIssueCode.custom, path: ["shots", missing, "prompt"],
-            message: "a new shot needs a prompt (only a revision may leave it out, and a revision needs operationId)" });
-        }
-      } else {
-        // 修订一镜却一个字段都没改 = 一次没有意义的往返；当场说清，别让它以为改成功了。
-        const empty = value.shots.findIndex((shot) => Object.keys(shot).filter((key) => key !== "shotId").length === 0);
-        if (empty >= 0) {
-          context.addIssue({ code: z.ZodIssueCode.custom, path: ["shots", empty],
-            message: "this revision changes nothing — include at least one of prompt, model, modeId, parameters, references, durationSec, aspectRatio" });
-        }
-      }
-      const stray = value.shots.findIndex((shot) => shot.shotId !== undefined);
-      if (value.operationId === undefined && stray >= 0) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["shots", stray, "shotId"], message: "shotId only addresses a shot inside an existing draft — pass operationId too, or omit shotId to create" });
-      }
-      // 带 operationId 有两种形状——按 shotId 改已有镜头（支持一次批量改多镜，每镜都带自己的 shotId），或补新镜头（都不带 shotId）。
-      // 严禁同一批混排「改已有镜头」和「补新镜头」，也严禁同一批重复同一个 shotId。
-      if (value.operationId !== undefined && stray >= 0) {
-        const missingShotId = value.shots.findIndex((shot) => shot.shotId === undefined);
-        if (missingShotId >= 0) {
-          context.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["shots", missingShotId, "shotId"],
-            message: "cannot mix revising existing shots (with shotId) and adding new shots (without shotId) in one call — give every revised shot its shotId, or omit shotId on all shots to append",
-          });
-        }
-        const seenShotIds = new Set<string>();
-        for (const [idx, shot] of value.shots.entries()) {
-          if (!shot.shotId) continue;
-          if (seenShotIds.has(shot.shotId)) {
-            context.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["shots", idx, "shotId"],
-              message: `duplicate shotId "${shot.shotId}" in one revision call — merge changes for the same shot into a single entry`,
-            });
-          }
-          seenShotIds.add(shot.shotId);
-        }
-      }
-      if (value.operationId !== undefined && value.newPlan === true) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["newPlan"], message: "newPlan starts a separate plan — omit operationId" });
-      }
-      // `title` 是镜头**信封**上的字段（`generationShotEnvelope.ts`），而改草稿这条路递给宿主的是
-      // **候选** patch（提示词/模型/参数/参考）——信封不在那份 patch 的形状里。不拦的话模型收到的是
-      // 宿主的 `Unrecognized key(s): 'title'`：一个它看不懂为什么的拒绝。在这里拦，它当场知道该怎么做。
-      // `title` / `role` 是镜头**信封**上的字段（`generationShotEnvelope.ts`），而改草稿这条路递给宿主的是
-      // **候选** patch（提示词/模型/参数/参考）——信封不在那份 patch 的形状里。不拦的话它们要么被宿主回一句
-      // 模型看不懂的 `Unrecognized key`，要么无声消失。在这里拦，它当场知道该怎么做。
-      // 这条与对应表上 `absentOn.patch = refuse` 是同一句话的两层：表保证它不会静默丢，这里保证模型先被告知。
-      for (const field of ["title", "role"] as const) {
-        // 只拦「改一镜」：补新镜头（带 operationId、不带 shotId）时标题与角色正是新镜头该有的。
-        const index = value.operationId === undefined ? -1 : value.shots.findIndex((shot) => shot.shotId !== undefined && shot[field] !== undefined);
-        if (index < 0) continue;
-        context.addIssue({
-          code: z.ZodIssueCode.custom, path: ["shots", index, field],
-          message: `a shot's ${field} is set when the shot is created — revising a draft changes its prompt, model, parameters and references, so drop ${field} here`,
-        });
-      }
-      // ── 2026-09-22：这条曾经是**拒绝**，现在不是了 ──
-      //
-      // 原文（git blame 96462450a / 2026-09-18）：「`role: "anchor"` 的定义就是被**其它镜头**复用的参考卡，
-      // 一份只有锚的计划自相矛盾」。那是个**定义**上的论证，不是机械上的：
-      //   · 锚本身就是要生成的图（它有候选、有价、`anchorChips` 在报价卡上逐张标价），
-      //   · present/seal 的范围是 `shots.filter(included !== false)`——**锚本来就在里面**，会真的跑、真的扣钱，
-      //   · 真正会坏的只有一处：`multiShotGateProjectionFor` 的行是按「非锚」筛的，全是锚就返回 undefined。
-      // 也就是说，拦的理由是**投影的管道**，不是领域。而「先建几张参考卡、镜头随后补进同一份」是用户与
-      // Agent 都会走的正常路径（2026-09-18 实测 27 次失败里 11 次是模型在走标准分镜流程被这条拦下来），
-      // 用户 2026-09-21 亲自点名过这条报错。按「不因为我们自己的缺省拦用户」：**放行**。
-      //
-      // 管道那一处同 commit 修好（锚也能投影成报价行），「还没有镜头用到它们」降成草稿上的一条安静提示
-      // （`anchorsOnly` note，`mcpGenerationTools` 的 create 返回里），不是一次拒绝。
-    }),
-    examples: [
-      { when: "One opening still:", arguments: { shots: [{ title: "Opening", prompt: "sunrise over the sea, wide shot, warm light", taskKind: "text_to_image", model: "image-1@apimart" }] } },
-      { when: "Change one existing shot's prompt:", arguments: { operationId: "op-1", shots: [{ shotId: "shot-3", prompt: "夜景，霓虹灯下的街道" }] } },
-    ],
-    prepareArguments: (args: unknown) => rejectDuplicateShotFacts(modelArgumentTolerance({ arrayFields: ["shots"] })(args)),
+  } as const;
+  const addShots: VerbDeclaration = {
+    ...writing, name: "add_shots", schema: addShotsSchema, effectGroups: ["canvas-node-creation"],
+    describe: {
+      does: "Write new shots, stills or clips, as drafts in a plan.",
+      useWhen: "The user asks to make, draw or film something new, to split text into shots, or to add shots to a plan.",
+      notWhen: "Written shots and cards change with update_shots. Someone or somewhere that recurs needs add_anchors first. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging and camera references (stage_shot). Call generate only if the user asks to generate this turn.",
+      params: "One item per shot in story order. Settings beside shots apply to all of them. A length, ratio or value the model lacks becomes its nearest one, and a setting it lacks is left out; the answer lists both, so tell the user.",
+    },
+    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
+  };
+  const addAnchors: VerbDeclaration = {
+    ...writing, name: "add_anchors", schema: addAnchorsSchema, effectGroups: ["canvas-node-creation"],
+    describe: {
+      does: "Write reference cards for a character, place, prop or style that several shots share.",
+      useWhen: "Before the shots that show them; then name the returned ids in anchorIds of add_shots.",
+      notWhen: "For a one-off, describe it in the shot with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot).",
+      params: "Each card is one picture; carrier text keeps it as words. Settings beside anchors apply to all of them.",
+    },
+    examples: [{ when: "Create a recurring character.", arguments: {"anchors":[{"kind":"character","title":"小林","prompt":"二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景","staticFeatures":"齐肩黑发，左眉有一颗痣"}]} }],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["anchors"] }),
+  };
+  const updateShots: VerbDeclaration = {
+    ...writing, name: "update_shots", schema: updateShotsSchema,
+    describe: {
+      does: "Change written shots or cards.",
+      useWhen: "The user asks to change the prompt, title, length, ratio, model, settings or references of one shot or many.",
+      notWhen: "New shots go through add_shots. Links and layout go through arrange_canvas, words in a text node through write_node_text.",
+      params: "Only the fields you write change. Each item has its own values, so different shots can change differently in one call. shotId comes from look_at_canvas or the last answer. reset puts a field or setting back to default. A prompt or list replaces the old one; options change by name.",
+    },
+    examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),
   };
 
   const generate: VerbDeclaration = {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
-      does: "Ask the user to approve generating a draft and wait for his answer; the result says whether generation started, he declined, or he wrote something else.",
-      useWhen: `Right after draft_shots, when the user asked to generate; or when they ask to generate existing drafts ("run all six": name them in shotIds).`,
-      notWhen: `Never to get a price — look_at_canvas already carries unit prices. Never when the user said "don't generate yet". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use draft_shots.`,
-      params: "operationId is the id returned by draft_shots; shotIds names the shots for the card.",
+      does: "Request generation of a draft under the user's approval policy and report whether generation started.",
+      useWhen: `After add_shots, add_anchors or update_shots, when the user asked to generate; or when they ask to generate existing drafts ("run all six": name them in shotIds).`,
+      notWhen: `Never to get a price — look_at_canvas already carries unit prices. Never when the user said "don't generate yet". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use update_shots.`,
+      params: "operationId is the plan id from add_shots, add_anchors or update_shots; shotIds names the shots for the card.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
@@ -293,7 +217,7 @@ export function writeVerbs(): VerbDeclaration[] {
   };
 
   // 三个画布写动词只投内部面。对外 MCP 的画布写今天仍是契约粒度的手写传输 `nomi_canvas_edit`（`operation` 分支含
-  // 分镜写入，那些在内部面归 `draft_shots`；MCP 侧的生成面还没收编，切了外部宿主就没地方写分镜）——
+  // 分镜写入，那些在内部面归 `add_shots`；MCP 侧的生成面还没收编，切了外部宿主就没地方写分镜）——
   // 外部画布面按动词拆名与 #754 同一刀定，这里用**如实的**过渡理由登记，不写成「无头宿主」。
   const arrangeCanvas: VerbDeclaration = {
     name: "arrange_canvas", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
@@ -301,7 +225,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Link existing nodes as references or tidy layout.",
       useWhen: "The user asks to connect, link or tidy.",
-      notWhen: "It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot).",
+      notWhen: "It cannot create shots or any generating node — such a request is rejected and points to add_shots or add_anchors. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot).",
       params: "links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
     },
     promptGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
@@ -337,7 +261,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Add your own SVG, HTML, Markdown, table or text to the canvas.",
       useWhen: "The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model.",
-      notWhen: "Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot).",
+      notWhen: "Not for images or video that need a model (add_shots or add_anchors), not for links or layout (arrange_canvas), not for staging references (stage_shot).",
       params: "fileType, title and content; the content is the whole file.",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
@@ -357,7 +281,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Replace or append node text for free without generation.",
       useWhen: "The user asks you to write or revise the words inside a text node.",
-      notWhen: "Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation.",
+      notWhen: "Not for shot prompts (add_shots, add_anchors, update_shots), the script (write_script) or new nodes (make_artifact); never to start generation.",
       params: "nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
@@ -379,7 +303,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video.",
       useWhen: "The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview.",
-      notWhen: "Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits or new shots (draft_shots), links or layout (arrange_canvas), or hand-made artifacts (make_artifact).",
+      notWhen: "Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits (update_shots) or creating shots and cards (add_shots, add_anchors), links or layout (arrange_canvas), or hand-made artifacts (make_artifact).",
       params: "Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
     },
     promptGuidelines: DIRECTOR_PLAN_MODEL_GUIDELINES,
@@ -408,42 +332,26 @@ export function writeVerbs(): VerbDeclaration[] {
     semanticInputOf: (args) => directorWriteInputOf(args),
   };
 
-  const editTimeline: VerbDeclaration = {
-    name: "edit_timeline", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "user_sees_review_card", internalGroup: "timeline",
-    // 别名定死分支：审批按它认出「这是一份编辑计划」（要复审），撤销不是（见 timeline.write 的 operationPlanReview）。
+  // 改时间轴的那几个，一个工具一行都在 `timelineTools.ts`；它看到的是哪一版、编号、摘要由宿主填。
+  const timelineTools = Object.values(TIMELINE_TOOLS).map(({ name, describe, schema, example }): VerbDeclaration => ({
+    name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
-    describe: {
-      does: "Apply one edit at the read revision.",
-      useWhen: "Cut, reframe, mix audio, edit text or add transitions.",
-      notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
-    },
-    promptGuidelines: [
-      "Use integer frames at the timeline fps for all positions and durations.",
-      "Read the timeline first. Plan from that read and pass its revision as baseRevision.",
-    ],
-    // 模型面 = `timeline.write` 的 `apply_edit_plan` 分支减掉 `planId`（宿主派生的幂等键）与 `operation`，
-    // `operations` 用同一份宿主 schema 机器拍平的那一版。`baseRevision` **不改名**：宿主同一个对象里另有
-    // 一个 `revision`＝编辑之后的新版本号，两个词指两件事，模型面少一个词就把它们叠成了一件。
-    // 见 `verbProjections.ts`。
-    schema: editTimelineModelSchema,
-    outputSchema: timelineWriteResultSchema.options[0],
-    examples: [{ when: "Move the opening clip to the start:", arguments: { baseRevision: "revision-1", summary: "Move the opening clip", operations: [{ kind: "move", clipId: "clip-1", startFrame: 0 }] } }],
-    prepareArguments: modelArgumentTolerance({ arrayFields: ["operations"] }),
-  };
+    describe, schema, outputSchema: timelineWriteResultSchema.options[0],
+    promptGuidelines: ["Use integer frames at the timeline fps for all positions and durations."],
+    examples: example ? [example] : [],
+    prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(shapeOf(schema) as z.ZodRawShape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
+  }));
 
   const undo: VerbDeclaration = {
     name: "undo", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.undo },
     describe: {
-      does: "Undo your reversible change by returned changeId.",
-      useWhen: "The user says undo, go back, or that the last change was wrong.",
-      notWhen: "It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason.",
-      params: "changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change.",
+      does: "Take back your last change; everything on the timeline from one user request goes together.",
+      params: "changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
     },
-    // 模型面 = `timeline.write` 的 `undo_timeline_edit` 分支减掉 `operation` 与 `reason`（`verbProjections.ts`）。
+    // 不写 changeId = 这条对话里最近那处还没撤的，由宿主记着（`laneEditMemory.ts`）。
     schema: undoModelSchema,
-    examples: [{ when: "Revert the last plan:", arguments: { changeId: "timeline:v1:receipt-1", expectedRevision: "revision-2" } }],
+    examples: [{ when: "Take back the last change:", arguments: {} }],
     prepareArguments: modelArgumentTolerance({}),
   };
 
@@ -525,5 +433,5 @@ export function writeVerbs(): VerbDeclaration[] {
     prepareArguments: modelArgumentTolerance({}),
   };
 
-  return [writeScript, draftShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, editTimeline, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
+  return [writeScript, addShots, addAnchors, updateShots, generate, arrangeCanvas, makeArtifact, writeNodeText, directorStageShot, ...timelineTools, undo, deleteFromCanvas, exportVideo, cancelJob, saveSkill, startModelSetup, ...cancellationVerbs()];
 }

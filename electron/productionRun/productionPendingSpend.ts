@@ -18,24 +18,24 @@ import { createHash } from "node:crypto";
 // 每一镜指向哪个节点、Agent 起草时选的模型（「Nomi 选的」判据）、每一镜在这一次出价里走到了哪一步（还没决定 / 正在交给画布 /
 // 交到了 / 没发出去 / 结果未知 / 去掉了 / 节点上自己生成了）。
 //
-// ── 为什么只投影 `origin.host === "nomi"` 的那些 ──
+// ── 内置 Agent 与 MCP / ACP 宿主共用同一张卡（usesPendingSpendCard）──
 //
-// 外部 MCP 宿主（Claude Desktop / Codex …）那条路有它自己的确认形态（elicitation + 倒计时，
-// 由另一条分支负责），它的用户此刻根本没在看 Nomi 的面板。面板里的卡只服务**面板里发生的事**。
+// 2026-12-24 ACP S1 起，外部 MCP 与内置 Agent 走同一条 D2 第③步「建节点 + 连线 → 出付费卡 → 立即返回」，
+// 只有画布直点（`origin.host === "canvas"`）不投影成面板付费卡。
 import type { ProductionGenerationPlan, ProductionRun } from "./productionRunTypes";
 import type { PendingSpendConfirm, PendingSpendShot } from "../shared/contracts/pendingSpendConfirm";
 import {
   currentPresentation,
   draftCardHidden,
   everyShotRemoved,
-  IN_APP_AGENT_ORIGIN_HOST,
+  usesPendingSpendCard,
   offerShots,
   planShotIds,
   presentationIsOpen,
   type OfferShot,
 } from "../shared/productionGenerationPresentation";
 
-export type { PendingSpendConfirm, PendingSpendShot } from "../shared/contracts/pendingSpendConfirm";
+export type { PendingSpendConfirm } from "../shared/contracts/pendingSpendConfirm";
 
 export type PendingSpendIdentity = Readonly<{
   presentationId?: string;
@@ -87,7 +87,7 @@ function needsTheCard(shot: OfferShot): boolean {
 function awaitingSpendDecision(
   run: ProductionRun,
 ): Readonly<{ plan: ProductionGenerationPlan; shots: readonly OfferShot[]; manualDecisionRequired?: true }> | undefined {
-  if (run.origin.host !== IN_APP_AGENT_ORIGIN_HOST) return undefined;
+  if (!usesPendingSpendCard(run.origin.host)) return undefined;
   const plan = run.generationPlan;
   // 计划已取消（用户删了这份草稿）：没有要问的了。
   if (!plan || plan.state === "cancelled") return undefined;
@@ -117,7 +117,7 @@ function awaitingSpendDecision(
 export function draftHiddenFromTasks(run: ProductionRun): boolean {
   const plan = run.generationPlan;
   if (!plan || plan.state !== "draft") return false;
-  if (run.origin.host !== IN_APP_AGENT_ORIGIN_HOST) return draftCardHidden(plan);
+  if (!usesPendingSpendCard(run.origin.host)) return draftCardHidden(plan);
   return awaitingSpendDecision(run) === undefined;
 }
 

@@ -390,9 +390,36 @@ export function checkDispatchBrief(text, {
   }
   problems.push(...seamProblems(text, { root, ref, ...seamOptions }))
   problems.push(...orchestrationProblems(text, { name, hotspot: fileHits.length > 0 }))
+  problems.push(...modelRoutingProblems(text))
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
   return problems
+}
+
+// ⑭ 写审分离护栏（仅在任务书同时显式声明作者模型与评审模型时触发，零误伤旧任务书）。
+const AUTHOR_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:作者模型|实现模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
+const REVIEW_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:评审模型|验收模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
+const CROSS_MODEL_WAIVER = /跨模型不可用理由\s*[：:]\s*\S+/
+
+function detectModelFamily(label) {
+  const s = String(label ?? '').toLowerCase()
+  if (/claude|opus|sonnet|haiku/.test(s)) return 'claude'
+  if (/gemini|neon|carbon|helium|hydrogen|antigravity/.test(s)) return 'gemini'
+  if (/codex|astra|gpt-|openai/.test(s)) return 'openai-codex'
+  return null
+}
+
+/** 显式作者/评审模型写审分离检查（Writer ≠ Reviewer）；未写声明的旧任务书返回空数组。 */
+export function modelRoutingProblems(text) {
+  const body = String(text ?? '').replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
+  const authorModel = AUTHOR_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
+  const reviewModel = REVIEW_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
+  const authorFamily = detectModelFamily(authorModel)
+  const reviewFamily = detectModelFamily(reviewModel)
+  if (authorFamily && reviewFamily && authorFamily === reviewFamily && !CROSS_MODEL_WAIVER.test(body)) {
+    return [`违反写审分离（作者模型：${authorModel}；评审模型：${reviewModel}，同属 ${authorFamily} 家族）：请换跨家族模型做独立评审，确因不可用时写「跨模型不可用理由：<原因>」。`]
+  }
+  return []
 }
 
 /**
@@ -413,79 +440,56 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
   return `【动手前自动发现 · 已有主人与现成库（按任务范围 ${primary}${paths.length > 1 ? ` 等 ${paths.length} 处` : ''}）】\n${index.text}`
 }
 
-function isImpactHub(mod) {
-  return /(?:Store|\/(?:store|index|barrel))\.[^.]+$/.test(mod.source)
-    || (mod.dependencies.length > 0 && mod.dependencies.every((edge) => edge.dependencyTypes.includes('export')))
-}
-
 // 直接上游包含类型消费者；有界遍历只沿运行时依赖。
-export function upstreamImpact(modules, depth = 2) {
-  const bySource = new Map(modules.map((mod) => [mod.source, mod]))
-  const roots = modules.filter((mod) => mod.matchesReaches)
-  const direct = new Set(roots.flatMap((mod) => mod.dependents))
-  let frontier = roots
-  const visited = new Set(roots.map((mod) => mod.source))
-  const runtime = new Set()
-  for (let hop = 0; hop < depth && frontier.length; hop++) {
-    const next = []
-    for (const mod of frontier) {
-      if (hop > 0 && isImpactHub(mod)) continue
-      for (const source of mod.dependents) {
-        if (visited.has(source)) continue
-        const upstream = bySource.get(source)
-        if (!upstream?.dependencies.some((edge) => edge.resolved === mod.source && !edge.dependencyTypes.includes('type-only'))) continue
-        visited.add(source)
-        runtime.add(source)
-        next.push(upstream)
-      }
+// 调用到它的地方：按「调用方：改 <函数名>」跑两层 door-map，写进任务书末尾（线打开任务书就看得到，不用自己想起来查）。
+// 怎么算没用：接下来 10 件「漏另一处」里，清单本来就含漏点的少于 3 件就删掉，2027-01-07 复查。
+const SITES_HEADING = '## 调用到它的地方（自动）'
+const SITES_LIMIT = 20
+export const withoutCallerSites = (text) => text.split(`\n${SITES_HEADING}`)[0]
+
+export function callerNames(text) {
+  const answer = CALLER_LINE.exec(text.replace(/```[\s\S]*?```/g, ''))?.[1] ?? ''
+  const changed = /^改\s*([^；;]+)/.exec(answer)?.[1] ?? ''
+  const quoted = [...changed.matchAll(/`([A-Za-z_$][\w$]*)(?:\(\))?`/g)].map((match) => match[1])
+  return quoted.length ? quoted : (/^[A-Za-z_$][\w$]{2,}(?![\w$./-])/.exec(changed) ?? [])
+}
+
+/** 两层调用点，一处 = 「文件:顶层函数或对象」。 */
+export async function callerSites(names, { files, readFile }) {
+  const { mapDoorOccurrences } = await import('./door-map.mjs')
+  const { default: ts } = await import('typescript')
+  const parsed = new Map()
+  const enclosing = ({ path: file, line }) => {
+    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, readFile(file), ts.ScriptTarget.Latest, true))
+    const source = parsed.get(file)
+    const at = source.getPositionOfLineAndCharacter(line - 1, 0)
+    const node = source.statements.find((statement) => statement.end > at)
+    return (node?.name ?? node?.declarationList?.declarations[0]?.name)?.getText(source)
+  }
+  const sites = new Set()
+  let targets = names
+  for (let layer = 0; layer < 2 && targets.length; layer++) {
+    const next = new Set()
+    for (const hit of mapDoorOccurrences({ files, readFile, targetSymbols: targets, includeKeys: true })) {
+      const owner = enclosing(hit)
+      if (names.includes(owner)) continue
+      sites.add(`${hit.path}:${owner ?? '（顶层）'}`)
+      if (owner) next.add(owner)
     }
-    frontier = next
+    targets = [...next]
   }
-  return { direct, runtime }
+  return [...sites].sort()
 }
 
-export async function briefImpactSummary(text) {
-  const scope = briefSection(text.replace(/```[\s\S]*?```/g, ''), '范围|scope|只许改|只改|仅改')
-    .split(/(?:不在范围|范围外|不碰(?:清单)?|停点|do not touch)[ \t]*(?:[：:]|$)/im, 1)[0]
-    .replaceAll(`${REPO_ROOT}/`, '')
-  const paths = scope.match(/(?<![\w./-])(?:\.\/)?(?:src|electron)\/(?:[\w@.-]+\/)*[\w@.-]+\.(?:[cm]?[jt]s|[jt]sx)(?![\w/-]|\.\w)/g) ?? []
-  const targets = [...new Set(paths.map((file) => file.replace(/^\.\//, '')))].filter((file) => !file.split('/').includes('..') && !/\.(?:test|spec|e2e)\./.test(file))
-  if (!targets.length) return ''
-
-  const { cruiseProjectGraph } = await import('./check-boundaries.mjs')
-  const reaches = `^(?:${targets.map((file) => file.replaceAll('.', '\\.')).join('|')})$`
-  const { modules } = await cruiseProjectGraph({ reaches, validate: false })
-  const { doorsForTargets } = await import('./door-map.mjs')
-  return formatImpactSummary(targets.length, modules, doorsForTargets(targets))
-}
-
-export function formatImpactSummary(targetCount, modules, doors) {
-  const { direct, runtime } = upstreamImpact(modules)
-  const writes = doors.filter((door) => door.kind === 'write').length
-  const rows = new Map([...direct].sort().map((source) => [source, ['直接上游']]))
-  for (const { kind, path: source, symbol } of doors) {
-    if (!rows.has(source)) rows.set(source, [])
-    rows.get(source).push(`${kind} ${symbol}`)
-  }
-  for (const source of [...runtime].sort()) {
-    if (!rows.has(source)) rows.set(source, ['间接上游'])
-  }
-
-  let summary = `【派工影响面】目标 ${targetCount} 个 · 直接上游 ${direct.size} 个 · 两跳内运行时上游 ${runtime.size} 个 · 读门 ${doors.length - writes} 扇 · 写门 ${writes} 扇`
-  const entries = [...rows]
-  for (const [index, [source, labels]] of entries.entries()) {
-    const row = `\n${source}  ${labels.join(' · ')}`
-    const omitted = `\n… 省略 ${entries.length - index} 个文件`
-    if (Buffer.byteLength(summary + row + omitted + '\n') > 1500) return summary + omitted
-    summary += row
-  }
-  return summary
+export function withCallerSites(text, sites) {
+  const body = sites.length > SITES_LIMIT ? `太多（${sites.length} 处），自己按范围查` : sites.map((site) => `- ${site}`).join('\n') || '按名字没查到'
+  return `${withoutCallerSites(text).trimEnd()}\n\n${SITES_HEADING}\n\n${body}\n`
 }
 
 async function main() {
   const file = process.argv[2]
   if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
-  const text = fs.readFileSync(file, 'utf8')
+  const text = withoutCallerSites(fs.readFileSync(file, 'utf8'))
   const warnings = []
   const problems = checkDispatchBrief(text, { name: path.basename(file), acceptance: isAcceptanceBrief(text, file), warnings })
   for (const warning of warnings) console.warn(warning)
@@ -495,8 +499,13 @@ async function main() {
   }
   const hints = briefCapabilityHints(text)
   if (hints) console.log(hints)
-  const impact = await briefImpactSummary(text)
-  if (impact) console.log(impact)
+  const names = callerNames(text)
+  if (names.length) {
+    const { productionSources } = await import('./door-map.mjs')
+    const sites = await callerSites(names, productionSources())
+    fs.writeFileSync(file, withCallerSites(text, sites))
+    console.log(`调用到 ${names.join('、')} 的地方 ${sites.length} 处，已写进任务书末尾`)
+  }
   console.log('派工书检查：范围、不碰清单、停点、删不删、归谁、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
   return 0
 }

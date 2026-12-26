@@ -54,6 +54,7 @@ const hoisted = vi.hoisted(() => {
     binding: { projectId: 'proj-heal', immutableProjectUuid: 'uuid-heal', projectGeneration: 1 },
   }
   const storeState = {
+    timelineHistory: { entries: { pastStates: [] as unknown[] } },
     projectAgentDraft: '',
     projectAgentDraftRevision: 0,
     projectAgentDraftDisplayText: null as string | null,
@@ -69,7 +70,6 @@ const hoisted = vi.hoisted(() => {
     setProjectAgentApprovalPolicy: vi.fn(),
     timeline: { fps: 30, tracks: [], textClips: [] },
     selectedTimelineClipIds: [] as string[],
-    selectedTextClipId: '',
     activeDocumentId: 'doc-heal',
     storyboardDesignsByDocumentId: {},
     activeStoryboardId: null,
@@ -106,6 +106,10 @@ vi.mock('../lane/laneClient', () => ({
   },
 }))
 
+vi.mock('../../timeline/agent/timelineAgentEdits', () => ({
+  useLiveTimelineAgentStep: () => undefined, liveTimelineAgentStep: () => undefined, timelineAgentEditOf: () => undefined,
+}))
+
 vi.mock('../../workbenchStore', () => ({
   useWorkbenchStore: Object.assign(
     (selector: (state: typeof hoisted.storeState) => unknown) => selector(hoisted.storeState),
@@ -129,9 +133,7 @@ vi.mock('../../generationCanvas/store/generationCanvasStore', () => {
 })
 
 vi.mock('../../project/documentSessionPort', () => ({
-  getDocumentSessionPort: () => ({
-    readState: () => ({ revision: 1, contentHash: 'fnv1a-heal', anchor: { kind: 'whole-document' as const } }),
-  }),
+  documentStateOnPage: () => ({ revision: 1, contentHash: 'fnv1a-heal', anchor: { kind: 'whole-document' as const } }),
 }))
 
 vi.mock('../../api/modelCatalogApi', () => ({

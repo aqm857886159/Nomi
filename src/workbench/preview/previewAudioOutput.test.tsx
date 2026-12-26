@@ -4,7 +4,7 @@ import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import PreviewWorkspace, { PreviewStagePlayer } from './PreviewWorkspace'
@@ -63,7 +63,7 @@ function clip(type: 'video' | 'audio', id: string, startFrame: number, endFrame:
 
 function makeTimeline() {
   const timeline = createDefaultTimeline()
-  timeline.tracks.find(track => track.type === 'video')!.clips = [
+  timeline.tracks.find(track => track.id === 'videoTrack')!.clips = [
     clip('video', 'one', 0, 40), clip('video', 'two', 40, 80), clip('video', 'three', 80, 120),
   ]
   timeline.tracks.find(track => track.type === 'audio')!.clips = [clip('audio', 'a', 0, 40), clip('audio', 'b', 40, 120)]
@@ -210,7 +210,7 @@ describe('preview media hosts', () => {
 describe('preview audio output', () => {
   it('pre-seeks a paused, silent standby and promotes the same element and gain at a tight cut', () => {
     const timeline = makeTimeline()
-    const [, next] = timeline.tracks.find(track => track.type === 'video')!.clips
+    const [, next] = timeline.tracks.find(track => track.id === 'videoTrack')!.clips
     next.offsetStartFrame = 15
     next.frameCount += 15
     next.audio = undefined
@@ -561,6 +561,24 @@ describe('preview audio output', () => {
     check(['visible', 'standby', 'visible'])
     tick(80)
     check(['standby', 'visible', 'visible'])
+  })
+
+  it('plays all active audio tracks simultaneously and tears down only the ended lane', () => {
+    const timeline = makeTimeline()
+    timeline.tracks.push({
+      id: 'audioTrack-2', type: 'audio', label: 'VO', audioRole: 'voiceover',
+      clips: [clip('audio', 'vo', 0, 50)],
+    })
+    useWorkbenchStore.setState({ timeline, timelinePlaying: false, timelinePlayheadFrame: 0 })
+    mountStage()
+    expect(host.querySelectorAll('audio')).toHaveLength(2)
+    expect(host.querySelectorAll('audio')[0].src).toContain('a.mp3')
+    expect(host.querySelectorAll('audio')[1].src).toContain('vo.mp3')
+    const voElement = host.querySelectorAll('audio')[1]
+    tick(60)
+    expect(host.querySelectorAll('audio')).toHaveLength(1)
+    expect(host.querySelectorAll('audio')[0].src).toContain('b.mp3')
+    expect(contexts[0].sources.get(voElement)!.disconnect).toHaveBeenCalledOnce()
   })
 
   it('keeps the renderer export API and FFmpeg sources independent of preview audio', () => {

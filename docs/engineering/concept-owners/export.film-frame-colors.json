@@ -24,9 +24,7 @@
     "src/workbench/preview/TimelineTransitionLayer.tsx",
     "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
     "src/workbench/timeline/textOverlayCanvas.ts",
-    "src/workbench/export/timelineWebmExport.ts",
     "electron/export/ffmpegFiltergraph.ts",
-    "electron/export/ffmpegCommandBuilder.ts",
     "src/workbench/timeline/TimelineMiniPreview.tsx"
   ],
   "since": "2026-12-23",

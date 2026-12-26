@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Windows 安装器真装真升真卸：设计卡 ★9 的场景 A1–A16 与注册的全部变异包
+// Windows 安装器真装真升真卸：设计卡 ★9 的场景 A1–A17 与注册的全部变异包
 // （docs/plan/2026-10-29-installer-keep-user-files.md）。只在 Windows 上跑，由 .github/workflows/win-installer.yml 调用；
 // 场景登记在 tests/installer/scenarios.mjs，普查在 tests/installer/installerScenarios.test.mjs。
 //
@@ -306,6 +306,7 @@ function scenarioContext(state, root, newExe) {
     manifest,
     newVersion: manifest.version,
     oldVersion: state.oldVersion,
+    latestVersion: state.latestVersion,
     legacyOnly: state.legacyOnly ?? [],
     snapshotTree,
     registrationSnapshot: registryEntries,
@@ -327,6 +328,13 @@ function scenarioContext(state, root, newExe) {
       t.expectExit(run, 0)
       t.expectNoDialogs(run)
       return t.learnRegistration(allUsers ? 'HKLM' : 'HKCU', dir, t.oldVersion)
+    },
+    async installLatest(dir) {
+      fs.mkdirSync(path.dirname(dir), { recursive: true })
+      const run = await runInstaller(state, state.latestExe, ['/S', `/D=${dir}`], `install latest ${t.latestVersion}`)
+      t.expectExit(run, 0)
+      t.expectNoDialogs(run)
+      return t.learnRegistration('HKCU', dir, t.latestVersion)
     },
     async installNew(dir) {
       fs.mkdirSync(path.dirname(dir), { recursive: true })
@@ -823,10 +831,14 @@ export const SCENARIO_RUNNERS = Object.freeze({
   },
 
   async 'new-to-new-update'(t) {
+    if (t.manifest.legacyUpgrade.files.length === 0) {
+      throw new Error('setup: expected legacyUpgrade.files to be non-empty so A11 verifies same-named user files survive fresh install upgrades')
+    }
     const dir = path.join(t.root, 'Nomi')
     await t.installNew(dir)
     const places = t.seedPlaces(dir, [
       ...INCIDENT_FILES,
+      ...t.manifest.legacyUpgrade.files.map((rel) => ({ rel, text: 'user file in a fresh installation' })),
       { rel: 'resources\\user-notes\\a.txt', text: 'kept inside an installer folder' },
       { rel: 'locales\\my.txt', text: 'kept inside another installer folder' },
     ])
@@ -875,6 +887,33 @@ export const SCENARIO_RUNNERS = Object.freeze({
     if (leftDirs.length > 0) throw new Error(`installer folders left behind: ${leftDirs.slice(0, 10).join(', ')}`)
     t.expectNoRegistration()
     t.expectNoShortcuts()
+  },
+
+  async 'latest-release-to-new-update'(t) {
+    const dir = path.join(t.root, 'Nomi_latest')
+    await t.installLatest(dir)
+    const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
+    const run = await t.upgrade(`upgrade from latest ${t.latestVersion} --updated /S`)
+    t.expectExit(run, 0)
+    t.expectNoDialogs(run)
+    t.expectPlaces(places, `after upgrading from latest ${t.latestVersion}`)
+    t.expectNoSidecar(dir)
+    // 严格核对顶层：0.24.1+ 自带清单卸载器，升级后不应多出任何已退出顶层的旧文件（如 dxil.dll / libEGL.dll / libGLESv2.dll）。
+    t.expectTopLevel(dir, INCIDENT_TOP_LEVEL)
+    t.expectAppInstalled(dir)
+    t.expectRegistration('HKCU', dir)
+    // Verify the upgraded build launches and stays alive cleanly, then close only its processes before silent uninstall.
+    await t.startApp(dir, dir)
+    for (const proc of processesUnder(dir)) killTree(proc.pid)
+    for (let i = 0; i < 40 && processesUnder(dir).length > 0; i += 1) await sleep(250)
+    t.expectNoAppProcesses(dir)
+    const removal = await t.uninstall(dir)
+    t.expectExit(removal, 0)
+    t.expectNoDialogs(removal)
+    t.expectPlaces(places, 'after uninstalling')
+    t.expectAppGone(dir)
+    t.expectTopLevel(dir, [...INCIDENT_TOP_LEVEL, 'resources', 'locales'], { app: false, legacy: false })
+    t.expectNoRegistration()
   },
 })
 
@@ -970,7 +1009,8 @@ function verifyChecksum(file, sumsFile) {
 }
 
 function writeSummary(report) {
-  const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
+  const latestLabel = report.latestVersion ? `; latest installer: v${report.latestVersion}` : ''
+  const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion}${latestLabel}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
   for (const item of report.scenarios) lines.push(`| ${item.card} | ${item.id} | ${item.ok ? 'pass' : `**fail**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} | ${Math.round(item.durationMs / 1000)}s |`)
   if (report.counterexamples.length > 0) {
     lines.push('', '| counterexample | expected red | went red |', '|---|---|---|')
@@ -993,6 +1033,18 @@ async function main() {
       process.exit(2)
     }
   }
+  const selected = args.only ? SCENARIOS.filter((scenario) => scenario.id === args.only) : SCENARIOS
+  if (selected.length === 0) throw new Error(`no scenario matches --only ${args.only}`)
+  const needsLatest = selected.some((scenario) => scenario.id === 'latest-release-to-new-update')
+  if (needsLatest || args.latest || args['latest-sums'] || args['latest-version']) {
+    for (const key of ['latest', 'latest-sums', 'latest-version']) {
+      if (!args[key]) {
+        console.error(`windows-installer-scenarios: missing --${key} required by latest-release-to-new-update`)
+        process.exit(2)
+      }
+    }
+  }
+  const latestVersion = args['latest-version'] ? parseOldVersion(args['latest-version']) : null
   const work = path.resolve(args.work)
   if (/\s/.test(work)) throw new Error(`--work must not contain spaces: ${work}`)
   fs.mkdirSync(path.join(work, 'bin'), { recursive: true })
@@ -1001,17 +1053,22 @@ async function main() {
   const newExe = path.join(work, 'bin', 'nomi-new-setup.exe')
   fs.copyFileSync(path.resolve(args.old), oldExe)
   fs.copyFileSync(path.resolve(args.new), newExe)
+  let latestExe = null
+  if (args.latest) {
+    verifyChecksum(path.resolve(args.latest), path.resolve(args['latest-sums']))
+    latestExe = path.join(work, 'bin', 'nomi-latest-setup.exe')
+    fs.copyFileSync(path.resolve(args.latest), latestExe)
+  }
   const manifest = JSON.parse(fs.readFileSync(path.resolve(args.manifest), 'utf8'))
   // 被测包必须和旧版不同号：A7 要的是「标记不是当前登记的那一版写的」，同号时这个场景量不到任何东西（工作流会先改一个测试版本号）。
   if (manifest.version === oldVersion) throw new Error(`the build under test is version ${oldVersion}, the same as the old installer; give it its own version first (see .github/workflows/win-installer.yml)`)
+  if (latestVersion && manifest.version === latestVersion) throw new Error(`the build under test is version ${latestVersion}, the same as the latest installer; give it its own version first (see .github/workflows/win-installer.yml)`)
   // 「默认位置」= Electron app.getPath('documents') 那个目录（同一个系统已知文件夹）。
   const documents = powershell("[Environment]::GetFolderPath('MyDocuments')")
   if (!documents || !path.isAbsolute(documents)) throw new Error(`cannot resolve the Documents folder: "${documents}"`)
   const projectsRoot = path.join(documents, DEFAULT_PROJECTS_FOLDER)
   const projectsRootExisted = fs.existsSync(projectsRoot)
-  const state = { oldVersion, work, manifest, unpacked: path.resolve(args.unpacked), installerName: path.basename(args.new), oldExe, newExe, documents, outsideSeeds: [], runCounter: 0, uninstallCounter: 0, guid: null, current: null, cleanups: [] }
-  const selected = args.only ? SCENARIOS.filter((scenario) => scenario.id === args.only) : SCENARIOS
-  if (selected.length === 0) throw new Error(`no scenario matches --only ${args.only}`)
+  const state = { oldVersion, latestVersion, work, manifest, unpacked: path.resolve(args.unpacked), installerName: path.basename(args.new), oldExe, latestExe, newExe, documents, outsideSeeds: [], runCounter: 0, uninstallCounter: 0, guid: null, current: null, cleanups: [] }
   state.current = { runs: [] }
   resetMachine(state)
   const probe = path.join(state.work, 's', 'probe')
@@ -1021,7 +1078,9 @@ async function main() {
   resetMachine(state)
   const legacyProbe = path.join(state.work, 's', 'legacy-probe')
   await scenarioContext(state, legacyProbe, newExe).installOld(legacyProbe)
-  const owned = new Set([...manifest.files, manifest.uninstallerFileName, 'uninstallerIcon.ico'].map((rel) => rel.toLowerCase()))
+  const { legacyUpgrade } = manifest
+  const retired = legacyUpgrade.versions.includes(oldVersion) ? legacyUpgrade.files : []
+  const owned = new Set([...manifest.files, ...retired, manifest.uninstallerFileName, 'uninstallerIcon.ico'].map((rel) => rel.toLowerCase()))
   state.legacyOnly = snapshotTree(legacyProbe).filter((item) => !item.directory && !owned.has(item.rel.toLowerCase())).map((item) => item.rel).sort()
   resetMachine(state)
   const scenarios = []
@@ -1038,7 +1097,7 @@ async function main() {
       // 不存在或不空：都不动
     }
   }
-  const report ={ legacyOnly: state.legacyOnly, version: manifest.version, oldVersion, only: args.only ?? null, scenarios, counterexamples }
+  const report = { legacyOnly: state.legacyOnly, version: manifest.version, oldVersion, latestVersion, only: args.only ?? null, scenarios, counterexamples }
   fs.mkdirSync(path.dirname(path.resolve(args.report)), { recursive: true })
   fs.writeFileSync(path.resolve(args.report), `${JSON.stringify(report, null, 2)}\n`)
   writeSummary(report)

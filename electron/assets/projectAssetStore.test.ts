@@ -1,11 +1,16 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
+import { resolveFfprobePath } from "../export/mediaProbe";
+import { desktopT } from "../desktopStrings";
 import { writeWorkspaceManifest } from '../workspace/workspaceManifest';
 import { matchNomiErrorCode } from '../shared/nomiErrorCodes';
+import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
+import { importLocalFilePaths } from "./localFileCopy";
 
 const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-asset-store-"));
 
@@ -72,6 +77,190 @@ beforeEach(() => {
 
 afterAll(() => fs.rmSync(projectRoot, { recursive: true, force: true }));
 
+describe("#165 video completeness", () => {
+  const shot = fs.readFileSync(path.join(__dirname, "../../tests/ux/fixtures/real-shot-640x360.mp4"));
+  const half = shot.subarray(0, 67_203);
+  const header = shot.subarray(0, 200);
+  // Change only the v0 movie header duration. The video sample table and payload stay intact.
+  const sloppy = Buffer.from(shot);
+  const mvhd = sloppy.indexOf("mvhd");
+  sloppy.writeUInt32BE(17 * sloppy.readUInt32BE(mvhd + 16), mvhd + 20);
+  const meta = { kind: "generated", providerTaskId: "task-165" } as const;
+  const source = path.join(projectRoot, "original.mp4");
+  const generated = {
+    writeGeneratedAsset: (bytes: Buffer) => writeGeneratedAsset("project-1", bytes, "shot.mp4", "video/mp4", meta, "video"),
+    writeGeneratedDeterministicAsset: (bytes: Buffer) => writeGeneratedDeterministicAsset("project-1", bytes, "shot.mp4", "video/mp4", meta, "video", "task-165:shot"),
+    copyAssetFile: (bytes: Buffer) => {
+      fs.writeFileSync(source, bytes);
+      return copyAssetFile("project-1", source, "shot.mp4", "video/mp4", meta, "video");
+    },
+  };
+  const upload = (bytes: Buffer) => writeAsset("project-1", bytes, "shot.mp4", "video/mp4", { kind: "upload" });
+  type Receipt = { data: { absolutePath: string }; warning?: string };
+
+  describe("review #165 — actual container boundaries", () => {
+    const fixtures = new Map<string, { bytes: Buffer; cut: number }>();
+    beforeAll(() => {
+      const derive = (name: string, args: string[], lastPacket?: "video" | "audio") => {
+        const file = path.join(projectRoot, name);
+        const result = spawnSync(resolveFfmpegPath(), ["-v", "error", "-y", "-i",
+          path.join(__dirname, "../../tests/ux/fixtures/real-shot-640x360.mp4"), ...args, file], { timeout: 30_000 });
+        if (result.status !== 0) throw new Error(result.stderr.toString());
+        const bytes = fs.readFileSync(file);
+        let cut = Math.floor(bytes.length / 2);
+        if (lastPacket) {
+          const probe = spawnSync(resolveFfprobePath(), ["-v", "error", "-show_entries", "packet=codec_type,pos,size", "-of", "json", file], { encoding: "utf8", timeout: 10_000 });
+          const packets: { codec_type: string; pos: string; size: string }[] = JSON.parse(probe.stdout).packets;
+          const last = packets.sort((a, b) => Number(b.pos) - Number(a.pos))[0]!;
+          expect(last.codec_type).toBe(lastPacket);
+          expect(packets.filter(p => p.codec_type === "video")).toHaveLength(150);
+          cut = Number(last.pos);
+        }
+        fixtures.set(name, { bytes, cut });
+      };
+      derive("av.mp4", ["-f", "lavfi", "-i", "sine=duration=5", "-c:v", "copy", "-c:a", "aac", "-b:a", "112k", "-movflags", "faststart"], "audio");
+      derive("fragments.mp4", ["-c", "copy", "-movflags", "empty_moov+default_base_moof", "-frag_duration", "2000000"], "video");
+      derive("indexed.mp4", ["-c", "copy", "-movflags", "dash+skip_trailer", "-frag_duration", "2000000"], "video");
+      derive("shot.mkv", ["-c", "copy"]);
+      derive("shot.webm", ["-an", "-vf", "scale=160:90", "-c:v", "libvpx", "-threads", "1", "-deadline", "realtime"]);
+    });
+
+    it.each(["av.mp4", "fragments.mp4", "shot.mkv", "shot.webm"])("%s rejects the missing tail and publishes the intact original", async name => {
+      const { bytes, cut } = fixtures.get(name)!;
+      await expect(generated.writeGeneratedAsset(bytes.subarray(0, cut))).rejects.toMatchObject({ reason: "incomplete_video" });
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+      expect(stagingLeftovers()).toEqual([]);
+      const complete = await generated.writeGeneratedAsset(bytes) as Receipt;
+      expect(fs.readFileSync(complete.data.absolutePath).equals(bytes)).toBe(true);
+    });
+
+    it.each([
+      ["indexed.mp4", 120], ["fragments.mp4", 149],
+    ] as const)("#165 rejects %s cut at %i/150 packets even when every top-level box fits", async (name, count) => {
+      const { bytes, cut } = fixtures.get(name)!;
+      const complete = Buffer.from(bytes);
+      const sidx = complete.lastIndexOf("sidx") - 4;
+      const mdat = complete.lastIndexOf("mdat") - 4;
+      const end = name === "indexed.mp4" ? sidx + complete.readUInt32BE(sidx) : cut;
+      if (name === "fragments.mp4") complete.writeUInt32BE(0, mdat);
+      const truncated = complete.subarray(0, end);
+      fs.writeFileSync(source, truncated);
+      const probe = spawnSync(resolveFfprobePath(), ["-v", "error", "-count_packets", "-show_entries",
+        "stream=nb_read_packets", "-of", "json", source], { encoding: "utf8", timeout: 10_000 });
+      expect(Number(JSON.parse(probe.stdout).streams[0].nb_read_packets)).toBe(count);
+      await expect(generated.writeGeneratedAsset(truncated)).rejects.toMatchObject({ reason: "incomplete_video" });
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+      expect(stagingLeftovers()).toEqual([]);
+      const stored = await generated.writeGeneratedAsset(complete) as Receipt;
+      expect(fs.readFileSync(stored.data.absolutePath).equals(complete)).toBe(true);
+    });
+
+    it("rejects a corrupt final AAC packet even with the entire declared payload present", async () => {
+      const { bytes, cut } = fixtures.get("av.mp4")!;
+      const damaged = Buffer.from(bytes);
+      damaged.fill(0, cut);
+      await expect(generated.writeGeneratedAsset(damaged)).rejects.toMatchObject({ reason: "incomplete_video" });
+      expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+      const result = await upload(damaged) as Receipt;
+      expect(result.warning).toBe(desktopT("assets.partialVideo", { name: "shot.mp4" }));
+    });
+
+    it("rejects even one missing byte of the last audio packet", async () => {
+      const { bytes } = fixtures.get("av.mp4")!;
+      await expect(generated.writeGeneratedAsset(bytes.subarray(0, -1))).rejects.toMatchObject({ reason: "incomplete_video" });
+    });
+
+    it.each(["fragments.mp4", "shot.mkv"])("keeps the exact %s prefix and warning through byte import, native reuse and playback repair", async name => {
+      const { bytes, cut } = fixtures.get(name)!;
+      const prefix = bytes.subarray(0, cut);
+      const sourcePath = path.join(projectRoot, "short.mkv");
+      fs.writeFileSync(sourcePath, prefix);
+      for (const input of [{ bytes: prefix }, { sourcePath }]) {
+        const asset = await importLocalFile({ projectId: "project-1", fileName: "short.mkv", contentType: "video/x-matroska", ...input },
+          { allowSourcePath: true }) as Receipt & { data: { url: string } };
+        expect(asset.warning).toBe(desktopT("assets.partialVideo", { name: path.basename(asset.data.absolutePath) }));
+        expect(fs.readFileSync(asset.data.absolutePath).equals(prefix)).toBe(true);
+        expect(asset.data).not.toHaveProperty("playbackNormalizedFrom");
+        expect(await ensurePlayableAsset({ url: asset.data.url })).toBeNull();
+      }
+      expect(listProjectAssets({ projectId: "project-1" }).items).toHaveLength(1);
+    });
+  });
+
+  it("confirms the fixture's declared and actually decoded frames independently", () => {
+    expect(shot.length).toBe(134_406);
+    for (const [bytes, headerSeconds, frames] of [[shot, 5, 150], [half, 5, 61], [sloppy, 17, 150]] as const) {
+      // FFmpeg 4.x reports mvhd duration as format.duration while 5.x derives it from the sample table,
+      // so assert the v0 mvhd header directly and use ffprobe for frame counts.
+      const box = bytes.indexOf("mvhd");
+      expect(bytes.readUInt32BE(box + 20) / bytes.readUInt32BE(box + 16)).toBe(headerSeconds);
+      fs.writeFileSync(source, bytes);
+      const probe = spawnSync(resolveFfprobePath(), ["-v", "error", "-select_streams", "V:0", "-count_frames",
+        "-show_entries", "stream=nb_frames,nb_read_frames", "-of", "json", source], { encoding: "utf8", timeout: 10_000 });
+      expect(probe.status).toBe(0);
+      const { streams } = JSON.parse(probe.stdout);
+      expect(streams[0]).toMatchObject({ nb_frames: "150", nb_read_frames: String(frames) });
+    }
+  });
+
+  it.each(Object.entries(generated))("%s rejects a playable prefix before publication and accepts the same job's complete result", async (_entry, save) => {
+    await expect(save(half)).rejects.toMatchObject({ reason: "incomplete_video", message: expect.stringContaining("NOMI_ERR::retrieval-download::") });
+    expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+    expect(stagingLeftovers()).toEqual([]);
+    const result = await save(shot) as Receipt;
+    expect(fs.readFileSync(result.data.absolutePath).equals(shot)).toBe(true);
+  });
+
+  it.each(Object.entries(generated))("%s accepts the clean 17s header mismatch and rejects the 200-byte header", async (_entry, save) => {
+    await expect(save(header)).rejects.toMatchObject({ name: "GeneratedMediaValidationError", message: expect.stringContaining("NOMI_ERR::retrieval-download::") });
+    expect(listProjectAssets({ projectId: "project-1" }).items).toEqual([]);
+    const result = await save(sloppy) as Receipt;
+    expect(fs.readFileSync(result.data.absolutePath).equals(sloppy)).toBe(true);
+  });
+
+  it("rejects a cut exactly between packets even when the decoder exits successfully", async () => {
+    // Last video packet starts at byte 134274. Removing it leaves 149 whole packets.
+    await expect(generated.writeGeneratedAsset(shot.subarray(0, 134_274))).rejects.toMatchObject({ reason: "incomplete_video" });
+  });
+
+  it("rejects a short final packet even when the demuxer finds all 150 packets", async () => {
+    await expect(generated.writeGeneratedAsset(shot.subarray(0, -1))).rejects.toMatchObject({ reason: "incomplete_video" });
+  });
+
+  it("matching certification evidence cannot turn a first-frame check into proof of a complete video", async () => {
+    await expect(writeGeneratedAsset("project-1", half, "shot.mp4", "video/mp4", { ...meta, certificationEvidence: {
+      kind: "video", contentType: "video/mp4", byteLength: half.length, sha256: createHash("sha256").update(half).digest("hex"),
+    } }, "video")).rejects.toMatchObject({ reason: "incomplete_video" });
+  });
+
+  it.each([["complete", shot], ["sloppy duration", sloppy], ["partial", half], ["unreadable", header]] as const)(
+    "writeAsset keeps the original and warns only about playback damage (%s)", async (label, bytes) => {
+      const result = await upload(bytes) as Receipt;
+      expect(fs.readFileSync(result.data.absolutePath).equals(bytes)).toBe(true);
+      const warning = label === "partial" ? "assets.partialVideo" : label === "unreadable" ? "assets.unreadableVideo" : null;
+      expect(result.warning).toBe(warning ? desktopT(warning, { name: "shot.mp4" }) : undefined);
+    });
+
+  it("Finder drag/drop and repeat imports keep the same original and return the warning on every receipt", async () => {
+    fs.writeFileSync(source, half);
+    const batch = await importLocalFilePaths("project-1", [source]);
+    const stored = batch.created[0] as Receipt;
+    expect(stored.warning).toBe(desktopT("assets.partialVideo", { name: "original.mp4" }));
+    expect(fs.readFileSync(stored.data.absolutePath).equals(half)).toBe(true);
+    expect(fs.readFileSync(source).equals(half)).toBe(true);
+    expect((await upload(half) as Receipt).warning).toBeTruthy();
+  });
+
+  it.each([67_203, 134_274])("remuxing cannot hide a partial original of %i bytes behind a shorter MP4", async length => {
+    const bytes = shot.subarray(0, length);
+    const result = await importLocalFile({
+      projectId: "project-1", fileName: "shot.mkv", contentType: "video/x-matroska", bytes,
+    }) as Receipt;
+    expect(fs.readFileSync(result.data.absolutePath).equals(bytes)).toBe(true);
+    expect(result.warning).toBe(desktopT("assets.partialVideo", { name: path.basename(result.data.absolutePath) }));
+  });
+});
+
 describe("writeAsset canonical media filename", () => {
   it("accepts only the exact self-contained GLB media type after shared structural validation", async () => {
     const stored = await writeAsset("project-1", validGlb(), "scene.bin", "model/gltf-binary", { kind: "imported" }) as {
@@ -115,9 +304,9 @@ describe("writeAsset canonical media filename", () => {
 
   it("reference identity carries the asset's own media kind (the 3D-BOX preview mp4 is video, a png is image)", async () => {
     const video = await writeAsset("project-1", Buffer.concat([Buffer.from([0, 0, 0, 0x10]), Buffer.from("ftypisom", "ascii"), Buffer.alloc(4)]), "pre.mp4", "video/mp4", { kind: "imported" }) as { id: string };
-    const image = await writeAsset("project-1", Buffer.from("stable-image"), "pic.png", "image/png", { kind: "imported" }) as { id: string };
+    const image = await writeAsset("project-1", Buffer.from("stable-image"), "pic.png", "image/png", { kind: "imported", width: 720, height: 1280 }) as { id: string };
     expect(resolveProjectAssetReferenceIdentity("project-1", video.id)).toMatchObject({ kind: "video", version: 1 });
-    expect(resolveProjectAssetReferenceIdentity("project-1", image.id)).toMatchObject({ kind: "image", version: 1 });
+    expect(resolveProjectAssetReferenceIdentity("project-1", image.id)).toMatchObject({ kind: "image", version: 1, width: 720, height: 1280 });
   });
 
   it("sniffs an octet-stream video before selecting its stored extension", async () => {
@@ -241,7 +430,7 @@ describe("writeAsset canonical media filename", () => {
     // 「声明是图、字节是视频」以前在这里按声明拒；现在关口只认字节对不对得上任务期望，见 generatedOutputKindGate.test.ts。
     ["unknown bytes", Buffer.from("not-media"), "video/mp4", "video", "unknown_bytes"],
   ] as const)("fails closed before persisting generated %s", async (_label, bytes, contentType, wanted, reason) => {
-    await expect(writeGeneratedAsset("project-1", bytes, "output.bin", contentType, { kind: "generated" }, wanted)).rejects.toThrow(reason);
+    await expect(writeGeneratedAsset("project-1", bytes, "output.bin", contentType, { kind: "generated" }, wanted)).rejects.toMatchObject({ reason });
     expect(fs.existsSync(path.join(projectRoot, "assets", "generated"))).toBe(false);
     expect(stagingLeftovers()).toEqual([]);
   });
@@ -357,6 +546,22 @@ describe('existing project media attachment receipts', () => {
     const assets = path.join(projectRoot, 'assets', 'upload'); fs.mkdirSync(assets, { recursive: true })
     for (let index = 0; index < 502; index += 1) fs.writeFileSync(path.join(assets, `take-${index}.txt`), `original ${index}`)
     const last = listProjectAssets({ projectId: 'project-1', limit: 500, cursor: '500' }).items[0]
-    expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: last.id, version: 1 }])[0].assetId).toBe(last.id)
+    expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: last.id, version: 1 }])[0]).toMatchObject({ assetId: last.id, display: { fileName: last.name } })
+  })
+  it('一串里没了一个：其余照样解出来；放回原处又解得出，还是同一个素材', () => {
+    const upload = path.join(projectRoot, 'assets', 'upload'); fs.mkdirSync(upload, { recursive: true })
+    fs.writeFileSync(path.join(upload, 'kept.png'), 'kept'); fs.writeFileSync(path.join(upload, 'lost.png'), 'lost')
+    const claims = ['kept.png', 'lost.png'].map(name => ({ assetId: listProjectAssets({ projectId: 'project-1', limit: 500 }).items.find(item => item.name === name)!.id, version: 1 }))
+    fs.rmSync(path.join(upload, 'lost.png'))
+    expect(resolveProjectAgentAttachmentClaims('project-1', claims)).toMatchObject([{ display: { fileName: 'kept.png' } }, { assetId: claims[1].assetId, missing: 'gone' }])
+    fs.writeFileSync(path.join(upload, 'lost.png'), 'lost')
+    expect(resolveProjectAgentAttachmentClaims('project-1', claims)).toMatchObject([{ display: { fileName: 'kept.png' } }, { assetId: claims[1].assetId, display: { fileName: 'lost.png' } }])
+  })
+  it('素材目录读不动：是「没读到」，不是「没了」', () => {
+    fs.mkdirSync(path.join(projectRoot, 'assets'), { recursive: true })
+    const readdir = vi.spyOn(fs, 'readdirSync').mockImplementation(() => { throw Object.assign(new Error('EACCES'), { code: 'EACCES' }) })
+    try {
+      expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: 'any', version: 1 }])).toEqual([{ assetId: 'any', version: 1, missing: 'unread' }])
+    } finally { readdir.mockRestore() }
   })
 })

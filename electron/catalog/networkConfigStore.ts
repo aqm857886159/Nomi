@@ -22,27 +22,6 @@ export type EncryptedNetworkConfig = {
   extraHeaders?: Record<string, EncryptedSecretValue>;
 };
 
-/** 从 vendor 读旧明文 proxyUrl（迁移前的落盘形）。空串/非串视为无。 */
-function legacyProxyUrl(vendor: Vendor | undefined): string {
-  const raw = vendor?.network?.proxyUrl;
-  return typeof raw === "string" ? raw.trim() : "";
-}
-
-/** 从 vendor.meta 读旧明文 extraHeaders（迁移前的落盘形）。只取 string→string 的合法项。 */
-function legacyExtraHeaders(vendor: Vendor | undefined): Record<string, string> {
-  const meta = isJsonRecord(vendor?.meta) ? vendor.meta : {};
-  const raw = meta.extraHeaders;
-  if (!isJsonRecord(raw)) return {};
-  const out: Record<string, string> = {};
-  for (const [rawName, rawValue] of Object.entries(raw)) {
-    const name = String(rawName || "").trim();
-    if (!name) continue;
-    const value = String(rawValue ?? "").trim();
-    if (value) out[name] = value;
-  }
-  return out;
-}
-
 /** vendor 是否还带**旧明文** network/header 字段（迁移判据）。 */
 export function hasLegacyNetworkConfigField(vendor: Vendor | undefined): boolean {
   const meta = isJsonRecord(vendor?.meta) ? vendor.meta : undefined;
@@ -85,26 +64,6 @@ export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined):
     if (value) out[key] = value;
   }
   return out;
-}
-
-/**
- * 读取时的**解密 + 旧明文兜底**：优先用加密载荷，缺失才回退到 vendor 上的旧明文。
- * 供 readCatalog 在唯一读 choke point 把明文 proxyUrl/extraHeaders 回填到**内部** vendor（供出站消费者
- * 同步读取），DTO 侧由 publicVendor 剥离。加密值优先、旧明文兜底——保证迁移前后读到的值一致。
- */
-function resolveNetworkConfigForRead(
-  vendor: Vendor,
-  record: ApiKeyRecord | undefined,
-): { proxyUrl?: string; proxyEnabled?: boolean; extraHeaders?: Record<string, string> } {
-  const encrypted = record?.networkConfig;
-  const proxyUrl = decryptProxyUrl(encrypted) || legacyProxyUrl(vendor);
-  const decryptedHeaders = decryptExtraHeaders(encrypted);
-  const extraHeaders = Object.keys(decryptedHeaders).length > 0 ? decryptedHeaders : legacyExtraHeaders(vendor);
-  return {
-    ...(proxyUrl ? { proxyUrl } : {}),
-    ...(vendor.network?.proxyEnabled !== undefined ? { proxyEnabled: vendor.network.proxyEnabled } : {}),
-    ...(Object.keys(extraHeaders).length > 0 ? { extraHeaders } : {}),
-  };
 }
 
 /**
@@ -154,23 +113,6 @@ function credentialRecordForNetworkWrite(state: CatalogState, vendorKey: string)
   if (existing) return existing;
   const t = nowIso();
   return { vendorKey, apiKey: "", enc: "plain", enabled: false, createdAt: t, updatedAt: t };
-}
-
-/**
- * Internal-only read overlay: apply the effective (encrypted-record-wins, legacy-fallback)
- * proxy/extraHeaders onto the vendor the outbound layer reads. Does NOT strip legacy plaintext
- * (write-time migration still needs to find it). Never hand the result to a renderer/export path.
- */
-export function overlayDecryptedNetworkConfig(vendor: Vendor, record: ApiKeyRecord | undefined): Vendor {
-  if (!record?.networkConfig) return vendor;
-  const resolved = resolveNetworkConfigForRead(vendor, record);
-  const next: Vendor = { ...vendor };
-  if (resolved.proxyUrl || resolved.proxyEnabled !== undefined) next.network = { ...(vendor.network || {}), ...(resolved.proxyUrl ? { proxyUrl: resolved.proxyUrl } : {}) };
-  if (resolved.extraHeaders) {
-    const meta = isJsonRecord(vendor.meta) ? vendor.meta : {};
-    next.meta = { ...meta, extraHeaders: resolved.extraHeaders };
-  }
-  return next;
 }
 
 /** Drop plaintext extraHeaders from the meta that will be persisted on the vendor row. */

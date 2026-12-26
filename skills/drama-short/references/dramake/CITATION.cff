@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "Dramake: Text-to-AI Short Film and Short Drama Skill"
+message: "如 Dramake 对你的短剧制作或研究有帮助，请引用本仓库。"
+type: software
+authors:
+  - name: "Dramake contributors"
+version: 1.0.0
+date-released: 2026-12-07
+license: MIT
+keywords:
+  - AI short film
+  - AI short drama
+  - short drama
+  - text to video
+  - video generation
+  - character consistency
+  - Douyin
+  - Hongguo Short Drama
+  - Wan 3
+  - Seedance
+  - MiniMax H3

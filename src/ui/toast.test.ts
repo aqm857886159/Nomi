@@ -73,6 +73,17 @@ describe('Nomi toast contract', () => {
     expect(vi.mocked(notifications.hide).mock.invocationCallOrder[0]).toBeLessThan(onAction.mock.invocationCallOrder[0])
   })
 
+  it('keepOpenOnAction: the action runs and the toast stays', () => {
+    const onAction = vi.fn()
+    const rendered = renderToastMessage(buildToastNotification({ id: 'step', message: 'x', actionLabel: 'next', onAction, keepOpenOnAction: true }))
+    const action = React.Children.toArray(rendered.props.children).find(
+      (child): child is React.ReactElement<{ onClick: (event: { stopPropagation: () => void }) => void }> => React.isValidElement(child) && child.type === 'button',
+    )
+    action?.props.onClick({ stopPropagation: vi.fn() })
+    expect(onAction).toHaveBeenCalledOnce()
+    expect(notifications.hide).not.toHaveBeenCalled()
+  })
+
   it('keeps the full dynamic action label available when visually truncated', () => {
     const label = '切到供应商显示名称 · GPT Image 2'
     const rendered = renderToastMessage(buildToastNotification({

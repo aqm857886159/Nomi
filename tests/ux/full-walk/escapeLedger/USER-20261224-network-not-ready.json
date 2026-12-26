@@ -1,0 +1,29 @@
+{
+  "id": "USER-20261224-network-not-ready",
+  "since": "2026-12-24",
+  "source": "用户反馈生成时网络设置未就绪却提示可能扣费。",
+  "category": "claims-and-outcomes",
+  "problem": "公网线路未就绪，生成请求在本机被拦下却进入结果未知，需要对账。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-24-network-not-ready.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/networkNotReady.test.ts"
+  },
+  "evidence": [
+    "electron/productionRun/networkNotReady.test.ts"
+  ],
+  "completionCommits": [
+    "a5c00388a5e33942202f7c6267d6fa4e076c2b03",
+    "ad1df3fa4fb558adedbb229dd31af802951dc7d9"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  },
+  "fixedInPr": 2302
+}

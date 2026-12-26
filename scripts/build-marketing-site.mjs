@@ -5,22 +5,23 @@ import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
-import { listHtmlFiles } from './marketing/html-scan.mjs'
+import { listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
 import { renderSiteOutputs } from './marketing/pages.mjs'
+import { lessonTracks } from './marketing/watch-pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
+import { renderNotFound } from './marketing/shell.mjs'
 import { parseRedirects } from './seo/seo-audit.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const siteDir = path.join(root, 'marketing')
 const mediaSizesPath = 'worker/mediaAssetSizes.ts'
 const MEDIA_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv', '.mp3', '.m4a', '.aac', '.wav', '.ogg', '.oga', '.flac'])
-const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const checkOnly = process.argv.includes('--check')
 // 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用已提交的状态，日期不会让无关 PR 变红。
-const runtimeFacts = Object.freeze({ ...shared, version: packageJson.version, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
+const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
 
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -56,6 +57,8 @@ const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
 // 教程站页面（prebuilt）由 build-marketing-docs.mjs 写盘、由 --check 的 docs 构建核对；这里只把它们算进「应有页面」，不重写。
 const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
+  ...lessonTracks(),
+  { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
   // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
@@ -128,7 +131,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
   const expected = expectedOutputPaths
-  const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
+  const orphans = listIndexableHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
   const redirectProblems = validateRetiredPageRedirects({

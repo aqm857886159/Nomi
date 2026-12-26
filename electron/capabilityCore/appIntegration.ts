@@ -31,11 +31,10 @@ import { installGuiResolveNarrowIpc } from './generationResolveIpc'
 import { withdrawStalePresentations } from '../productionRun/stalePresentationSweep'
 import { createMultiShotBatchScheduler } from '../productionRun/multiShotBatchScheduler'
 import { registerBatchSchedulerKicker } from '../productionRun/batchSchedulerKick'
-import type { ProductionRun, ProductionShotActionResult } from '../productionRun/productionRunTypes'
+import type { ProductionShotActionResult } from '../productionRun/productionRunTypes'
 import { createCanvasLandingHost } from '../productionRun/canvasLandingHost'
 import { createGuiLandingProjectAccess, landBatchBeforeKick } from './appIntegrationLandFirst'
-import { createRunObservationDrivers } from './appIntegrationRunObservation'
-import { hasWorkToWatch, runWantsDriver } from '../productionRun/productionRunLifecycle'
+import { createRunObservationDrivers, reconcileOpenProjectRuns } from './appIntegrationRunObservation'
 import { listCatalogVendorKeys } from '../catalog/catalogStore'
 import { installCatalogRowLookup } from './modelSpecRead'
 import { canvasReadSurfaceRuntime } from './canvasReadSurfaceRuntime'
@@ -43,7 +42,7 @@ import type { CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import {
   createRunOwnedGenerationGateAuthority,
 } from './runOwnedGenerationGateAuthority'
-import { installResidentGenerationAdapter } from './residentGenerationAdapterFactory'
+import { installResidentGenerationAdapter, residentRunFacts } from './residentGenerationAdapterFactory'
 import {
   hasGenerationOperationProviderReadiness,
   type GenerationOperationProviderShape,
@@ -379,92 +378,31 @@ export async function startCapabilityCore(
     // 恢复，不重新 start；③ resumeUnfinishedRuns 恢复 legacy/多镜调度。
     // best-effort：异步、逐 run try/catch，不阻塞项目打开。
     reconcileOpenProjectHook = (projectId: string) => {
-      void (async () => {
-        // 裁决 C：上一个进程摆出去、还没人答的那几次出价先撤回（回 draft / 未 present，计划留着）。
-        // 排在补落画布之前：占位节点照旧补，但那张「没人在等」的卡不该再闪出来一次。
-        // 画布单镜 Run 不在 list 里（一次 ↑ 一个），只看还没收尾的那几个：没人在等的交给观察者。
-        canvasShots.recoverOrphans(projectId)
-        // 列一次、读一次：下面两段共用这一份（以前 list 两遍、再各读一遍，每个 Run 读四次）。
-        let runs: ProductionRun[] = []
-        let withdrawnIds = new Set<string>()
-        try {
-          runs = generationService.repository.listRuns(projectId)
+      void reconcileOpenProjectRuns({
+        projectId,
+        recoverOrphans: (id) => canvasShots.recoverOrphans(id),
+        resumeUnfinishedRuns: (id) => generationService.resumeUnfinishedRuns(id),
+        listRuns: (id) => generationService.repository.listRunsForRecovery(id),
+        readRun: (id, runId) => generationService.repository.read(id, runId),
+        withdrawStale: async (id, runs) => {
           const withdrawn = await withdrawStalePresentations({
             listRuns: () => runs,
             // 关的原因要一路带到账上（「被停」），回执据此说「没决定是因为上一次被停了」——少传一个参数就会变成「用户关了卡」。
             withdraw: (owner, operationId, now, reason) => operationStore.withdraw(owner, operationId, now, reason),
             onError: (operationId, error) => logWarn('production-run', 'withdraw-stale-presentation-failed', { operationId }, error),
-          }, projectId)
-          withdrawnIds = new Set(withdrawn)
-          if (withdrawn.length > 0) logInfo('production-run', 'withdrew-stale-presentations', { projectId, operationIds: withdrawn.join(',') })
-        } catch (error) {
-          logWarn('production-run', 'stale-presentation-sweep-failed', undefined, error)
-        }
-        try {
-          for (const listed of runs) {
-            let run: ProductionRun | null = listed
-            // 上一段撤回过出价的那几个才重读一次，其余用同一份。
-            try {
-              if (withdrawnIds.has(listed.runId)) run = generationService.repository.read(projectId, listed.runId)
-            } catch {
-              continue
-            }
-            // 已取消的 Run 只在手上还有交给供应商的活时往下走（钱已花出：盯到收尾、产物落进节点）；其余照旧跳过。
-            if (!run || (run.status === 'cancelled' && !runWantsDriver(run))) continue
-            // 打开项目的画布对账**绝不新建节点**：只让已经在、认得出是同一镜的节点对上 Run（补结果、纠正 detached 记录），
-            // 认不出来的什么都不做（落地宿主记日志）。建节点只归确认即落 / 草稿投影。
-            // CI 抓到（#966 canvas-shortcuts C19）：这里以前是整份落地，带老 Run 的项目一打开就凭空多出一份节点。
-            await canvasLanding.reconcileExistingCanvas(projectId, run.runId)
-            // 结束的 Run 不再调度。
-            if (run.status === 'completed') continue
-            const isSemanticSingleShot = run.playbook.name === 'generation.single-shot'
-              && run.generationPlan?.operationId === run.runId
-              && !run.generationPlan.shots?.length
-            if (isSemanticSingleShot) {
-              // The canvas side was reconciled above (existing nodes only). If a
-              // provider task is still in flight, resume by query only: this
-              // path must never call start or create a second paid job.
-              const refreshed = generationService.repository.read(projectId, run.runId) ?? run
-              const readyJob = refreshed.jobs.find((job) => ['ready', 'adopted'].includes(job.status))
-              const readyArtifact = readyJob
-                ? refreshed.artifacts.find((artifact) => artifact.jobId === readyJob.jobId
-                  && ['ready', 'adopted'].includes(artifact.status)
-                  && Boolean(artifact.contentHash)
-                  && Boolean(artifact.projectRelativePath || artifact.thumbnailRelativePath))
-                : undefined
-              if (readyJob && readyArtifact) {
-                settleSingleShotCompleted(projectId, run.runId, { jobId: readyJob.jobId, artifactId: readyArtifact.artifactId })
-                continue
-              }
-              const attentionJob = refreshed.jobs.find((job) => job.status === 'needs_attention')
-              if (attentionJob || refreshed.status === 'needs_attention') {
-                settleSingleShotAttention(projectId, run.runId, attentionJob?.jobId)
-                continue
-              }
-              // 与观察者「歇一歇再问」用同一个判据（生命周期 owner 的 hasWorkToWatch），重开项目与观察窗到期不会各判各的。
-              const observable = hasWorkToWatch(refreshed)
-              if (observable) {
-                const submission = buildSubmissionForRun(refreshed)
-                if (submission) observeSingleShotRun(submission, projectId, run.runId)
-              }
-              continue
-            }
-            // 只补语义多镜 run（有 generationPlan.shots）且未终结的；legacy 不在此列。
-            if (!run.generationPlan?.shots || run.generationPlan.shots.length === 0) continue
-            // ② 恢复未完批次调度（从 jobs[]+ledger 纯派生「下一批」，已提交不重提、已完成不重扣）。
-            kickSchedulerForRun(projectId, run.runId)
-          }
-        } catch (error) {
-          logWarn('production-run', 'open-project-canvas-reconcile-failed', undefined, error)
-        }
-        // 顺带把 S4 遗留的 resumeUnfinishedRuns 接上启动触发（legacy driver / 多镜批次的崩溃恢复；
-        // semantic single-shot 已在上面走只读 observer，service 内部仍跳过它们，避免任何隐式 start）。
-        try {
-          await generationService.resumeUnfinishedRuns(projectId)
-        } catch (error) {
-          logWarn('production-run', 'resume-unfinished-runs-failed', undefined, error)
-        }
-      })()
+          }, id)
+          if (withdrawn.length > 0) logInfo('production-run', 'withdrew-stale-presentations', { projectId: id, operationIds: withdrawn.join(',') })
+          return new Set(withdrawn)
+        },
+        reconcileExistingCanvas: (id, runId) => canvasLanding.reconcileExistingCanvas(id, runId),
+        settleSingleShotCompleted,
+        settleSingleShotAttention,
+        observeSingleShot: (refreshed, id, runId) => {
+          const submission = buildSubmissionForRun(refreshed)
+          if (submission) observeSingleShotRun(submission, id, runId)
+        },
+        kickSchedulerForRun,
+      })
     }
     // Late core startup must replay a Surface committed before the RPC server
     // was enabled, then follow subsequent suspend/commit/release projections.
@@ -496,7 +434,6 @@ export async function startCapabilityCore(
     const server = await startRpcServer({
       runTask,
       fetchTaskResult,
-      isProjectOpen,
       productionRuns: getProductionRunService(),
       ...defaults,
       requestGenerationGate: authorities.requestGenerationGate ?? runOwnedGenerationAuthority.requestGenerationGate,
@@ -505,6 +442,9 @@ export async function startCapabilityCore(
       projectRevisionResolver,
       // 同 mcpStdioServer：档位来自设置里持久化的那一份，宿主只负责递，不自己编。
       approvalPolicy: readAgentApprovalPolicy,
+      draftLanding: canvasLanding.draftLandingOutcome,
+      handOverToCanvas: canvasHandOver,
+      markPolicyDecisionFailed: residentRunFacts(generationService).markPolicyDecisionFailed,
       proposalReceiptFor: authorities.proposalReceiptFor,
       openCredentialsInNomi: authorities.openCredentialsInNomi ?? (async ({ sessionId }: { sessionId: string; vendorName: string }) => {
         if (mainWindowPhase() !== 'open') throw new Error('Nomi window unavailable')

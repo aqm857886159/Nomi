@@ -4,38 +4,87 @@
 // 出现在素材库。把中间产物（如时间轴胶片条）写成素材，用户素材库里就会混进一堆
 // 26:1 的长条图，真素材被挤成细线——素材库看着像坏的/空的（2026-08-01 真机实测）。
 // 惯例对齐 `.nomi/` 下既有的 memory.json / jobs / conversations.json（项目内部数据）。
+//
+// 文件名 = <素材地址>-<素材版本 + 做法>：调用方给不了名字，只给「哪份素材、怎么做」。
+// 文件在就直接用（重开项目不重抽）；素材或做法变了名字就变，同一素材的旧份在新份写成后清掉。
+// 同一条素材（同一个桶里）只留一种做法：以后要加第二种尺寸，先改这个文件，否则两种会轮流删掉对方。
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { projectDirById, sanitizeName } from "../projects/repository";
-import { ensureDir } from "../runtimePaths";
+import { writeJsonBytesAtomicAsync } from "../jsonFile";
+import { logInfo } from "../logging/logger";
+import { projectDirById } from "../projects/repository";
 import { localAssetUrl } from "./assetPaths";
+import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 
-export type ProjectCacheBucket = "filmstrip" | "shot-cuts" | "audio-track";
+const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3" } as const;
 
+export type ProjectCacheBucket = keyof typeof EXTENSIONS;
 export type ProjectCacheFile = { url: string; absolutePath: string };
 
-/** 缓存文件在项目内的相对路径（同时是 nomi-local URL 的路径段，协议侧照常可读）。 */
-export function projectCacheRelativePath(bucket: ProjectCacheBucket, fileName: string): string {
-  return `.nomi/cache/${bucket}/${sanitizeName(fileName, "cache.bin")}`;
+/** 「盘上这份文件是哪一版」的唯一写法：大小 + 修改时间，不读内容。转写缓存与这里共用。 */
+export function fileVersionFingerprint(stat: { size: bigint; mtimeNs: bigint }, locator: string): string {
+  return `file:${stat.size}:${stat.mtimeNs}:${locator}`;
 }
 
-/**
- * 写一份项目缓存文件，返回可直接喂渲染层的 nomi-local URL。
- * 命名带随机段避免并发同名；调用方自己做「同源只抽一次」的记忆（见 extractVideoFrame 的缓存表）。
- */
-export function writeProjectCacheFile(
-  projectId: string,
-  bytes: Buffer,
-  bucket: ProjectCacheBucket,
-  extension: string,
-): ProjectCacheFile {
+const digest = (text: string) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+const pending = new Map<string, Promise<unknown>>();
+
+export async function projectCacheFile(request: {
+  projectId: string;
+  bucket: ProjectCacheBucket;
+  sourceUrl: string;
+  /** 做法（FFmpeg 参数等）：任何一处改了都是另一份文件。 */
+  recipe: readonly string[];
+  force?: boolean;
+  /** 只在盘上没有时调用；返回 null = 这次做不出来，什么都不写。 */
+  produce: () => Promise<Buffer | null>;
+}): Promise<ProjectCacheFile | null> {
+  const { projectId, bucket, sourceUrl } = request;
   const projectDir = projectDirById(String(projectId || "").trim());
   if (!projectDir) throw new Error("Project not found");
-  const ext = extension.startsWith(".") ? extension : `.${extension}`;
-  const relativePath = projectCacheRelativePath(bucket, `${bucket}-${crypto.randomUUID().slice(0, 8)}${ext}`);
-  const absolutePath = path.join(projectDir, relativePath);
-  ensureDir(path.dirname(absolutePath));
-  fs.writeFileSync(absolutePath, bytes);
-  return { url: localAssetUrl(projectId, relativePath), absolutePath };
+  const directory = path.join(projectDir, ".nomi", "cache", bucket);
+  const source = digest(sourceUrl);
+  const lock = path.join(directory, source);
+  while (pending.has(lock)) await pending.get(lock)?.catch(() => undefined);
+
+  const job = (async (): Promise<ProjectCacheFile | null> => {
+    // 网络地址只能拿地址当身份（要判断内容得先整个下载）。
+    const local = sourceUrl.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(sourceUrl, projectId) : sourceUrl;
+    const stat = local ? await fs.promises.stat(local, { bigint: true }).catch(() => null) : null;
+    const version = stat ? fileVersionFingerprint(stat, sourceUrl) : sourceUrl;
+    const fileName = `${source}-${digest(JSON.stringify([version, ...request.recipe]))}.${EXTENSIONS[bucket]}`;
+    const absolutePath = path.join(directory, fileName);
+    const file = { url: localAssetUrl(projectId, `.nomi/cache/${bucket}/${fileName}`), absolutePath };
+    if (!request.force && (await fs.promises.access(absolutePath).then(() => true, () => false))) return file;
+    const bytes = await request.produce();
+    if (!bytes) return null;
+    await writeJsonBytesAtomicAsync(absolutePath, bytes);
+    for (const name of await fs.promises.readdir(directory)) {
+      if (name === fileName || !name.startsWith(`${source}-`)) continue;
+      await fs.promises.rm(path.join(directory, name), { force: true }).catch(() => undefined);
+    }
+    return file;
+  })();
+  pending.set(lock, job);
+  try {
+    return await job;
+  } finally {
+    pending.delete(lock);
+  }
+}
+
+/** 旧版随机名（`<bucket>-<8 位>`）：地址只活在旧进程内存里，没有任何项目文件存它，整批可清。 */
+export async function sweepLegacyProjectCacheFiles(projectDir: string): Promise<void> {
+  const startedAt = Date.now();
+  let removed = 0;
+  for (const [bucket, extension] of Object.entries(EXTENSIONS)) {
+    const directory = path.join(projectDir, ".nomi", "cache", bucket);
+    const legacy = new RegExp(`^${bucket}-[0-9a-f]{8}\\.${extension}$`);
+    for (const name of await fs.promises.readdir(directory).catch(() => [])) {
+      if (!legacy.test(name)) continue;
+      await fs.promises.rm(path.join(directory, name)).then(() => { removed += 1; }, () => undefined);
+    }
+  }
+  if (removed) logInfo("assets", "legacy-cache-swept", { removed: String(removed), ms: String(Date.now() - startedAt) });
 }

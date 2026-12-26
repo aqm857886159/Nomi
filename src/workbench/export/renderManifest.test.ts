@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { DesktopExportJobStartPayload } from '../../desktop/bridge'
 import { buildRenderManifestRequest } from './renderManifest'
+import type { LocalTimeline } from './timelineMedia'
 import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
 
-function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
+/** 这里的片段地址都写成本机的，等于素材已经存好。 */
+function makeTimeline(tracks: TimelineTrack[] = []): LocalTimeline {
   return {
     version: 1,
     fps: 30,
@@ -10,7 +13,8 @@ function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
     playheadFrame: 0,
     tracks,
     textClips: [],
-  }
+    clipNames: {},
+  } as TimelineState & Pick<LocalTimeline, 'clipNames'> as LocalTimeline
 }
 
 function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
@@ -31,6 +35,16 @@ function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
 }
 
 describe('buildRenderManifestRequest', () => {
+  it('没先把素材存到本机的时间轴，搭得出清单、开始不了导出：编译就过不去（下一个导出入口漏了这步也一样）', () => {
+    const options = { projectId: 'project-1', aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish' } as const
+    const notSaved: TimelineState = makeTimeline()
+    const toLookAt = buildRenderManifestRequest({ ...options, timeline: notSaved })
+    // @ts-expect-error 普通时间轴里可能还有网页链接：先过 saveTimelineMedia。
+    const bypass: DesktopExportJobStartPayload = { projectId: 'project-1', manifest: toLookAt }
+    const start: DesktopExportJobStartPayload = { projectId: 'project-1', manifest: buildRenderManifestRequest({ ...options, timeline: makeTimeline() }) }
+    expect([bypass, start]).toHaveLength(2)
+  })
+
   it('creates a 1080x1920 profile for 1080p 9:16 exports', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
@@ -75,7 +89,7 @@ describe('buildRenderManifestRequest', () => {
     const clip = makeClip({ frameCount: 100, offsetStartFrame: 12, offsetEndFrame: 20 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [clip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [clip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'high',
@@ -107,7 +121,7 @@ describe('buildRenderManifestRequest', () => {
     const clip = makeClip({ frameCount: 30, offsetStartFrame: 0, offsetEndFrame: 0 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [clip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [clip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'high',
@@ -123,7 +137,7 @@ describe('buildRenderManifestRequest', () => {
   it('exposes diagnostics for thin timeline model limitations without fake tracks', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'imageTrack', type: 'image', label: 'Images', clips: [makeClip({ type: 'image' })] }]),
+      timeline: makeTimeline([{ id: 'imageTrack', type: 'visual', label: 'Images', clips: [makeClip({ type: 'image' })] }]),
       aspectRatio: '1:1',
       resolution: '1080p',
       quality: 'standard',
@@ -137,6 +151,23 @@ describe('buildRenderManifestRequest', () => {
     expect(request.timeline.tracks.map((track) => track.kind)).toEqual(['image'])
   })
 
+  it('resolves each side of a transition against the export aspect before omitting identity transforms', () => {
+    const sourceAspectRatio = 480 / 832
+    const from = makeClip({ id: 'auto', sourceAspectRatio })
+    const to = makeClip({ id: 'manual', sourceAspectRatio, startFrame: 40, endFrame: 70,
+      framing: { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 } })
+    const timeline = makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [from, to] }])
+    timeline.transitions = [{ fromClipId: from.id, toClipId: to.id, type: 'dissolve', durationFrames: 5 }]
+    const render = (aspectRatio: '9:16' | '16:9') => buildRenderManifestRequest({
+      projectId: 'project-1', timeline, aspectRatio, resolution: '1080p', quality: 'standard', preset: 'publish',
+    }).timeline.tracks[0].clips
+    const portrait = render('9:16')
+    expect(portrait[0]).toMatchObject({ id: 'auto', transform: { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 } })
+    expect(portrait[1]).not.toHaveProperty('transform')
+    expect(render('16:9')[0]).not.toHaveProperty('transform')
+    expect(from).not.toHaveProperty('framing')
+  })
+
   it('carries a non-default clip framing as transform and omits it for default framing', () => {
     const framedClip = makeClip({
       id: 'clip-framed',
@@ -146,7 +177,7 @@ describe('buildRenderManifestRequest', () => {
     const plainClip = makeClip({ id: 'clip-plain', sourceNodeId: 'asset-plain', startFrame: 40, endFrame: 70 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [framedClip, plainClip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [framedClip, plainClip] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -174,7 +205,7 @@ describe('buildRenderManifestRequest', () => {
     })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [processed, legacy, explicitDefaults] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [processed, legacy, explicitDefaults] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -210,7 +241,7 @@ describe('buildRenderManifestRequest', () => {
     })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [firstResult, secondResult] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [firstResult, secondResult] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -237,7 +268,7 @@ describe('buildRenderManifestRequest', () => {
     const tail = makeClip({ id: 'clip-img-tail', sourceNodeId: 'node-img', type: 'image', url: 'file:///project/media/still.png', startFrame: 30, endFrame: 60 })
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'imageTrack', type: 'image', label: 'Images', clips: [head, tail] }]),
+      timeline: makeTimeline([{ id: 'imageTrack', type: 'visual', label: 'Images', clips: [head, tail] }]),
       aspectRatio: '16:9',
       resolution: '1080p',
       quality: 'standard',
@@ -249,6 +280,16 @@ describe('buildRenderManifestRequest', () => {
     expect(clips[0].assetId).toBe(clips[1].assetId)
   })
 
+  it('passes on what each clip is called, next to the tracks and assets rather than inside them', () => {
+    const clipNames = { 'clip-1': '0:00 处的「雨夜」' }
+    const request = buildRenderManifestRequest({
+      projectId: 'project-1', timeline: { ...makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [makeClip()] }]), clipNames },
+      aspectRatio: '16:9', resolution: '1080p', quality: 'standard', preset: 'publish',
+    })
+    expect(request.clipNames).toBe(clipNames)
+    expect(JSON.stringify([request.timeline, request.assets])).not.toContain('雨夜')
+  })
+
   it('does not fake hasAudio but can carry it from future media probe clip metadata', () => {
     const silentClip = makeClip({ id: 'clip-silent', sourceNodeId: 'asset-silent' })
     const probedClip = makeClip({ id: 'clip-probed', sourceNodeId: 'asset-probed' }) as TimelineClip & { hasAudio: boolean }
@@ -256,7 +297,7 @@ describe('buildRenderManifestRequest', () => {
 
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
-      timeline: makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [silentClip, probedClip] }]),
+      timeline: makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [silentClip, probedClip] }]),
       aspectRatio: '4:5',
       resolution: '720p',
       quality: 'standard',
@@ -279,7 +320,7 @@ describe('buildRenderManifestRequest', () => {
     const request = buildRenderManifestRequest({
       projectId: 'project-1',
       timeline: {
-        ...makeTimeline([{ id: 'videoTrack', type: 'video', label: 'Video', clips: [first, second] }]),
+        ...makeTimeline([{ id: 'videoTrack', type: 'visual', label: 'Video', clips: [first, second] }]),
         transitions: [{ fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 6 }],
       },
       aspectRatio: '16:9',

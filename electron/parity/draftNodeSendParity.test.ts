@@ -7,7 +7,7 @@
  * 默认值、变体、参考对不上，这里会红。
  *
  * 每一格都走真函数、不花钱：
- *   ① 起草：真 `semanticCandidateFromParams`（draft_shots 的短路径）→ 真 `normalizeAuthoredCandidate`
+ *   ① 起草：真 `semanticCandidateFromParams`（add_shots 的短路径）→ 真 `normalizeAuthoredCandidate`
  *      → 真准入（`admitShotIdentity` + `admitPlanCandidate`，草稿落库前同一道）；
  *   ② 落地：真 `buildMaterializeShotsPayload`（参考经宿主解析口换成地址）→ 真渲染层 `materializeShots`
  *      （create_canvas_nodes 写边界 → `buildPlannedNodeMeta`；参考经 `placeLandedReferences` 摆上节点）；
@@ -66,7 +66,7 @@ import {
   type ModelArchetype,
 } from "../shared/modelArchetypes";
 import type { ArchetypeReferenceSlotKind, ModelParameterControl } from "../shared/videoCapabilities/types";
-import { constrainParameterControls, normalizeConditionalParameters, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { constrainParameterControls, normalizeConditionalParameters, variantAllowsMode, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import { isParamValueAllowed } from "../shared/videoCapabilities/paramConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
@@ -243,16 +243,16 @@ function changedParameters(params: readonly ModelParameterControl[], counts: Ref
   }));
 }
 
-function nonDefaultVariantId(archetype: ModelArchetype): string | undefined {
+function nonDefaultVariantId(archetype: ModelArchetype, modeId: string): string | undefined {
   const variants = archetype.variants ?? [];
   if (variants.length < 2) return undefined;
   const running = resolveArchetypeVariant(archetype, {})?.id;
-  return variants.find((variant) => variant.id !== running)?.id;
+  return variants.find((variant) => variant.id !== running && variantAllowsMode(variant, modeId))?.id;
 }
 
-/** Agent 起草这一镜：draft_shots 的短路径 + 宿主归一 + 落库前的同一道准入。 */
+/** Agent 起草这一镜：add_shots 的短路径 + 宿主归一 + 落库前的同一道准入。 */
 function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidate: PlanCandidate; references: DraftedReference[] } {
-  const variantId = draft === "changed" ? nonDefaultVariantId(row.archetype) : undefined;
+  const variantId = draft === "changed" ? nonDefaultVariantId(row.archetype, mode.id) : undefined;
   const surface = rescopeArchetypeVariant(row.archetype, { variantId: resolveArchetypeVariant(row.archetype, { ...(variantId ? { variantId } : {}), modelId: row.modelKey })?.id, modelId: undefined });
   const surfaceMode = surface.modes.find((candidate) => candidate.id === mode.id) ?? mode;
   const references = draftedReferences(mode);
@@ -272,7 +272,7 @@ function draftCandidate(row: Row, mode: ArchetypeMode, draft: Draft): { candidat
       return reference ? { contentHash: `hash-${assetId}`, version: 1, kind: reference.kind } : undefined;
     },
   });
-  const candidate = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
+  const { candidate } = normalizeAuthoredCandidate(semantic, registry, videoCandidates);
   admitShotIdentity(candidate, registry);
   admitPlanCandidate(candidate, registry, videoCompileOptions(candidate, videoCandidates));
   return { candidate, references };

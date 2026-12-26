@@ -6,6 +6,7 @@ import { clipNodeClientDeltaToFrames } from '../nodes/clipNodeDragModel'
 import {
   edgeLabelTransform,
   inverseViewportScale,
+  selectionOutline,
   selectFlowZoom,
   shotTableDensityForZoom,
 } from './canvasViewportScale'
@@ -73,4 +74,11 @@ describe('canvas viewport scale', () => {
       .map(([path]) => path)
     expect(offenders).toEqual([])
   })
+})
+
+it.each([0.2, 0.38])('keeps the selected outline at least two screen pixels at %s', zoom => {
+  const style = selectionOutline(zoom)
+  expect(style?.outlineColor).toBe('var(--nomi-ink)')
+  expect((style?.outlineWidth ?? 0) * zoom).toBeGreaterThanOrEqual(2)
+  expect(selectionOutline(1)).toBeUndefined()
 })

@@ -7,6 +7,7 @@ export const METRICS = Object.freeze([
   'keyMaxMs',
   'frameGapP95',
   'longTasks',
+  'scriptMs',
   'openToInteractive',
   'mainRoundTripMax',
   'idleRectReadsPerSec',
@@ -34,6 +35,8 @@ export const METRICS = Object.freeze([
   'turnBoundaryMs',
   'projectionRecomputeMs',
   'rejectedPerTurn',
+  'editBatchMs',
+  'captionBatchMs',
   'landingSyncWork',
   'landingDirManifestReads',
   'landingSyncIpcCalls',
@@ -116,11 +119,13 @@ export const DRIVERS = Object.freeze({
   // 帧间隔 + 长任务：画布规模基准（tests/perf/canvas-scale-bench.mjs，自带 CDP 指标与 rAF 探针）；
   // 工作台场景（tests/perf/canvas-scale/workbenchScenarios.mjs）另有 responseMs（操作 → 界面到位）与主进程往返峰值；
   // 库场景（library-*）另有 mediaRequests：打开那一下浏览器发出的图片 / 视频请求数（设计卡 2026-10-23-skill-prompt-library-layout ★7）。
+  // scriptMs：手势那一段里渲染线程花在脚本上的总毫秒（CDP ScriptDuration 的差）。帧率在快机器上看不出来的浪费，它看得出。
   // 远看密集（far-dense-pan）另有 blankCardPct：真实合成帧里已解码却没画出来的卡占比（%，带阳性对照；设计卡 2026-10-31-canvas-detail-admission ★7）。
   'tests/perf/canvas-scale-bench.mjs': {
     supports: [
       'frameGapP95',
       'longTasks',
+      'scriptMs',
       'response',
       'keyP50Ms',
       'keyMaxMs',
@@ -137,6 +142,7 @@ export const DRIVERS = Object.freeze({
       return {
         frameGapP95: pick('frameP95Ms'),
         longTasks: pick('longTasks'),
+        scriptMs: pick('cdpScriptMs'),
         response: pick('responseMs'),
         keyP50Ms: pick('keyP50Ms'),
         keyMaxMs: pick('keyMaxMs'),

@@ -9,7 +9,7 @@
 //
 // kind：'text'（文生视频）| 'image'（图生视频）| 'firstLast'（首尾帧）| 'reference'（全能参考）。
 // 档案自带的方式名归不进这四类的行，按档案原名显示——用 pickModeByName。
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 
@@ -78,8 +78,14 @@ export async function openModeMenu(win, composer, locale) {
 }
 
 export async function closeModeMenu(win) {
+  const dropdowns = win.locator(`${ANY_DROPDOWN}:visible`)
+  const heading = dropdowns.locator('[data-nomi-select-heading]:visible')
+  const modeHeading = heading.and(win.getByText(modeCellLabel('zh'), { exact: true }).or(
+    win.getByText(modeCellLabel('en'), { exact: true }),
+  ))
+  const provenBy = await proveProbe(modeHeading, '关闭前方式菜单标题可见')
   await win.keyboard.press('Escape')
-  await expect(win.locator(`${ANY_DROPDOWN}:visible`)).toHaveCount(0).catch(() => {})
+  await expectAbsent(dropdowns, { provenBy, message: '按 Escape 后下拉菜单未收起' })
 }
 
 /** 打开方式格并点名字正好是 label 的那一行（置灰的行点不动 → 红）。返回点之前读到的全部行。 */

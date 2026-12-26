@@ -248,7 +248,10 @@ try {
       const card = win.locator(nodeSel(id))
       const actions = card.locator(`[data-node-try="${kind}"]`)
       await expect(card.locator('[data-empty-tier="icon"]')).toBeVisible()
-      await expect(actions).toHaveCount(0)
+      await expectAbsent(actions, {
+        provenBy: await proveProbe(card.locator('[data-empty-tier="icon"]'), `${id} 未选中时显示空卡图标`),
+        message: `${id} 未选中时不显示动作`,
+      })
       await select(id)
       await expect(actions, `${id} 单选时显示动作`).toBeVisible()
       // 「试试」那一行必须单行（中英文都是；文案按最小宽度写短，不靠 JS 动态藏点）：所有动作同一个 top，且不溢出自己的容器。
@@ -314,11 +317,12 @@ try {
     await expect(menu).toBeVisible()
     expect(await spaceKinds(menu)).toEqual(SPACE_KINDS)
     await shot('11-plus-menu-toolbar')
+    const spaceMenuProof = await proveProbe(menu, '工具条加号已打开空间菜单')
     await win.keyboard.press('Escape')
-    await expect(canvasAddMoreMenu(win)).toHaveCount(0)
+    await expectAbsent(menu, { provenBy: spaceMenuProof, message: 'Esc 关闭空间菜单' })
     await plus.hover()
     await win.waitForTimeout(500)
-    await expect(canvasAddMoreMenu(win), '只悬停不开（点开才出菜单）').toHaveCount(0)
+    await expectAbsent(menu, { provenBy: spaceMenuProof, message: '只悬停不开（点开才出菜单）' })
   })
 
   await task('08-empty-canvas-task-cards', async () => {
@@ -338,8 +342,9 @@ try {
     await expect(moreMenu).toBeVisible()
     expect(await spaceKinds(moreMenu), '空画布「更多」与加节点条「+」同一个菜单').toEqual(SPACE_KINDS)
     await shot('12-plus-menu-empty-canvas')
+    const spaceMenuProof = await proveProbe(moreMenu, '空画布更多已打开空间菜单')
     await win.keyboard.press('Escape')
-    await expect(canvasAddMoreMenu(win)).toHaveCount(0)
+    await expectAbsent(moreMenu, { provenBy: spaceMenuProof, message: 'Esc 关闭空间菜单' })
   })
 } finally {
   await run.close().catch(() => {})

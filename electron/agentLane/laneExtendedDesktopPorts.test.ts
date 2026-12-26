@@ -9,6 +9,7 @@ import { laneViewTestLabels } from '../../tests/fixtures/laneViewTestLabels'
 import { describe, expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDirAsync } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
+import { laneToolTextOf } from '../shared/agentLane/laneContracts'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import { watchSpendCardClose } from './laneSpendCardClose'
 import type { GenerationPresentation, ProductionGenerationPlan } from '../productionRun/productionRunTypes'
@@ -22,13 +23,14 @@ import type { PreparedExportWrite } from '../capabilityCore/phase4SurfaceTranspo
 import type { PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { ProjectAgentProposalReceiptView } from '../shared/projectAgentProposalReceipt'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { holdsTurnGeneration } from './turnGenerationHold'
 
 const binding = { projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }
 const signal = new AbortController().signal
-const plan = { baseRevision: 'revision-1', summary: 'Move clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 0 }] }
-const call = (toolName: string, args: unknown = plan): RuntimeToolCall => ({ toolName, args, toolCallId: 'call-1' })
+const moved = { moves: [{ clipId: 'clip-1', startFrame: 0 }] }
+const call = (toolName: string, args: unknown = moved): RuntimeToolCall => ({ toolName, args, toolCallId: 'call-1' })
 
 /** 「这一次出价关了没有」的替身：测试手动把卡关掉（生产里是 Run 账本写下的那一笔，见 `laneDesktopSpend.watchSpendCardClose`）。 */
 function fakeSpendCard() {
@@ -48,8 +50,8 @@ function setup() {
   let receipt: ProjectAgentProposalReceiptView | null = null
   const prepared = (value: RuntimeToolCall) => ({ call: value, invocation: { actionHash: 'action-hash' } })
   const input: LaneExtendedDesktopPortsInput = {
-    binding,
-    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'propose_edit_plan' } })), dispose: vi.fn() },
+    binding, memory: createLaneEditMemory(),
+    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_timeline', revision: 'revision-1' } })), dispose: vi.fn() },
     timelineWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedTimelineWrite),
       execute: vi.fn(async () => { order.push('execute'); return { ok: true as const, result: { applied: true } } }), dispose: vi.fn() },
     canvasWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedCanvasWrite),
@@ -75,7 +77,7 @@ describe('turn generation hold through the desktop tools', () => {
   const operationId = 'drafts6'
   const durations = () => new Map(Array.from({ length: 6 }, (_, i) => [`shot-${i + 1}`, 5]))
   const patches = [...durations().keys()].map(shotId => ({
-    id: `patch-${shotId}`, name: 'draft_shots', arguments: { operationId, shots: [{ shotId, durationSec: 8 }] },
+    id: `patch-${shotId}`, name: 'update_shots', arguments: { operationId, items: [{ shotId, durationSec: 8 }] },
   }))
   const generate = (shotIds?: string[], id = 'generate-shots') => ({
     id, name: 'generate', arguments: { operationId, ...(shotIds ? { shotIds } : {}) },
@@ -90,8 +92,8 @@ describe('turn generation hold through the desktop tools', () => {
     f.input.context = () => active
     const submit = vi.fn()
     const transport = vi.fn(async (wire: RuntimeToolCall) => {
-      const args = wire.args as { operation: string; shotId?: string; patch?: { parameters: { duration: number } } }
-      if (args.operation === 'patch') saved.set(args.shotId!, args.patch!.parameters.duration)
+      const args = wire.args as { operation: string; items: Array<{ shotId: string; patch: { parameters: { duration: number } } }> }
+      if (args.operation === 'patch') for (const { shotId, patch } of args.items) saved.set(shotId, patch.parameters.duration)
       if (args.operation === 'present') {
         submit(wire.args)
         return { ok: true as const, result: { spendDecision: { decidedBy: 'policy:full_auto' } } }
@@ -122,7 +124,7 @@ describe('turn generation hold through the desktop tools', () => {
         tools: f.assembly.tools, toolLifecycle: f.assembly.toolLifecycle, systemPrompt: 'Follow the user request.',
         input: { capture: () => context, activate: value => { active = value },
           providerContent: async message => message.content, rewritePayload: payload => payload },
-        approval: { hasUserInterface: true, policy: () => context.approvalPolicy },
+        approval: { hasUserInterface: true, spendPolicy: () => context.approvalPolicy },
       })
       try {
         await lane.execute({ kind: 'prompt', text: prompt })
@@ -140,12 +142,12 @@ describe('turn generation hold through the desktop tools', () => {
     'saves six duration changes and emits zero generate calls for %s', async prompt => {
       const result = await run(prompt, 'honor-receipt')
       expect(result.saved).toEqual([8, 8, 8, 8, 8, 8])
-      expect(result.parts.filter(part => part.kind === 'tool-call' && part.toolName === 'generate')).toHaveLength(0)
+      expect(result.parts.filter(part => part.kind === 'tool' && part.toolCall.name === 'generate')).toHaveLength(0)
       expect(result.submit).not.toHaveBeenCalled()
     },
   )
 
-  it('keeps the system prompt byte-identical on held turns and carries the hold reminder in draft_shots tool receipts', async () => {
+  it('keeps the system prompt byte-identical on held turns and carries the hold reminder in update_shots tool receipts', async () => {
     type RequestBody = { messages: Array<{ role: string; content: string }> }
     const systemOf = (requests: Array<{ body: unknown }>) =>
       requests.map(req => (req.body as RequestBody).messages.find(m => m.role === 'system')?.content)
@@ -156,16 +158,17 @@ describe('turn generation hold through the desktop tools', () => {
     expect(heldSystems.length).toBeGreaterThanOrEqual(2)
     expect(new Set([...heldSystems, ...unheldSystems]).size).toBe(1)
     expect(heldSystems[0]).not.toContain('Generation is on hold for this turn')
-    expect(held.parts.some(part => part.kind === 'tool-result' && part.text.includes('Generation is on hold for this turn'))).toBe(true)
-    expect(unheld.parts.some(part => part.kind === 'tool-result' && part.text.includes('Generation is on hold for this turn'))).toBe(false)
+    expect(held.parts.some(part => part.kind === 'tool' && laneToolTextOf(part.toolCall).includes('Generation is on hold for this turn'))).toBe(true)
+    expect(unheld.parts.some(part => part.kind === 'tool' && laneToolTextOf(part.toolCall).includes('Generation is on hold for this turn'))).toBe(false)
   })
 
   it.each(['request', 'direct'] as const)('blocks a forced batch in %s mode before presentation even when a model ignores the hold', async policy => {
     const result = await run('只改参数，把每个镜头改成 8 秒', 'force-batch', ['shot-1', 'shot-2'], { policy })
     expect(result.saved).toEqual([8, 8, 8, 8, 8, 8])
     expect(result.submit).not.toHaveBeenCalled()
-    expect(result.parts.find(part => part.kind === 'tool-result' && part.toolCallId === 'generate-shots'))
-      .toMatchObject({ isError: true, text: expect.stringContaining('Generation is on hold for this turn') })
+    const blockedPart = result.parts.find(part => part.kind === 'tool' && part.toolCall.toolCallId === 'generate-shots')
+    expect(blockedPart?.kind === 'tool' ? blockedPart.toolCall.status : '').toBe('failed')
+    expect(blockedPart?.kind === 'tool' ? laneToolTextOf(blockedPart.toolCall) : '').toContain('Generation is on hold for this turn')
   })
 
   it('allows the same draft to generate after a new explicit request', async () => {
@@ -234,8 +237,8 @@ describe('deferred desktop domain authority', () => {
     // （真实轨迹里以 `[` 开头的那几条）。2026-11-07 起端口不再自己包一层：契约 parse 的 ZodError 原样抛出，
     // 由 lane 宿主 `before_tool` 里的入参边界（`laneToolInputBoundary.prepare`）换成和 pi 形状校验
     // 同一份正文、记进同一个熔断。断言的是**模型真正读到的那份**：码 + 字段路径 + 该填什么。
-    const text = await createLaneToolInputBoundary({ failures: createLaneRepeatedFailureTracker(), specs: [],
-      turn: { isOver: () => false, end: () => undefined } })
+    const text = await createLaneToolInputBoundary({ specs: [],
+      turn: { batch: createLaneRepeatedFailureTracker().forMessage(['cancel_job']), isOver: () => false, end: () => undefined } })
       .prepare('cancel_job', value.args, () => f.prepareAndApprove(value))
     expect(text).toMatch(/^Validation failed for tool "cancel_job" \(tool_arguments_invalid\)/)
     expect(text).toMatch(/^ {2}- domain: required, but missing/m)
@@ -245,14 +248,14 @@ describe('deferred desktop domain authority', () => {
     expect(generation.tryExecute).not.toHaveBeenCalled()
   })
   it('never executes an unprepared or unapproved timeline write', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     expect(await f.execute(value)).toMatchObject({ ok: false, failure: { code: 'capability_authority_invalid' } })
     await f.assembly.toolLifecycle.prepare(value, signal)
     expect(await f.execute(value)).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it('persists the prepared hash before execution and consumes authority once', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.prepareAndApprove(value)
     expect(await f.execute(value)).toMatchObject({ ok: true })
     expect(f.order).toEqual(['record', 'execute'])
@@ -261,16 +264,16 @@ describe('deferred desktop domain authority', () => {
     expect(f.input.timelineWrite.execute).toHaveBeenCalledTimes(1)
   })
   it('does not execute when authority persistence fails', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.assembly.toolLifecycle.prepare(value, signal)
     await expect(f.assembly.toolLifecycle.approved(value, async () => { throw new Error('disk unavailable') })).rejects.toThrow('disk unavailable')
     expect(await f.execute(value)).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it('rejects changed parameters under an approved tool call identity', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.prepareAndApprove(value)
-    expect(await f.execute({ ...value, args: { ...plan, baseRevision: 'other' } })).toMatchObject({ ok: false })
+    expect(await f.execute({ ...value, args: { moves: [{ clipId: 'clip-1', startFrame: 9 }] } })).toMatchObject({ ok: false })
     expect(f.input.timelineWrite.execute).not.toHaveBeenCalled()
   })
   it.each(['export_video', 'delete_from_canvas'])('requires the correlated committed G5 receipt for %s', async name => {
@@ -287,9 +290,9 @@ describe('deferred desktop domain authority', () => {
     expect(await f.execute(value)).toMatchObject({ ok: true })
   })
   it('does not lose a delayed generation owner, and never falls back to another runtime', async () => {
-    // 动词名是 20 动词面的 `draft_shots`（旧的 `nomi_generation_status` 已退役），它是写动词，
+    // 动词名是 20 动词面的 `add_shots`（旧的 `nomi_generation_status` 已退役），它是写动词，
     // 所以先过 prepare/approve 才轮到生成域。
-    const f = setup(), value = call('draft_shots', { shots: [{ prompt: 'test shot' }] })
+    const f = setup(), value = call('add_shots', { media: 'image', shots: [{ prompt: 'test shot' }] })
     await f.assembly.toolLifecycle.prepare(value, signal)
     await f.assembly.toolLifecycle.approved(value, f.record)
     // 2026-09-14（#785）：不再是一个光秃秃的 code。模型看到的是常驻生成面此刻的**相**（还在起 /
@@ -305,7 +308,7 @@ describe('deferred desktop domain authority', () => {
     expect(adapter.tryExecute).toHaveBeenCalledTimes(1)
   })
   it('settlement cancels an authority whose journal write is still in flight', async () => {
-    const f = setup(), value = call('edit_timeline')
+    const f = setup(), value = call('move_clips')
     await f.assembly.toolLifecycle.prepare(value, signal)
     let release!: () => void
     const persisted = new Promise<void>(resolve => { release = resolve })
@@ -329,7 +332,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
 
   function withGate(f: ReturnType<typeof setup>, generation: { tryExecute: ReturnType<typeof vi.fn>; withdrawPresentation: ReturnType<typeof vi.fn>; readPresentationOutcome?: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }) {
     vi.mocked(f.input.generation).mockReturnValue(generation as never)
-    const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true })
+    const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const controller = new AbortController()
     const host = { signal: controller.signal, canAskUser: true,
       waitForUser: () => ({ outcome: gate.hold({ toolCallId: generateCall.toolCallId, toolName: 'generate' }, controller.signal),
@@ -364,7 +367,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
         model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
           baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
         tools: f.assembly.tools, toolLifecycle: f.assembly.toolLifecycle,
-        approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+        approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
       })
       try {
         const turn = lane.execute({ kind: 'prompt', text: 'Generate the shot.' })
@@ -373,8 +376,8 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
           const snapshot = lane.projection()
           expect(snapshot.pending).toBeUndefined()
           expect(snapshot.parts).toEqual(expect.arrayContaining([
-            expect.objectContaining({ kind: 'tool-call', toolCallId: 'held', running: false }),
-            expect.objectContaining({ kind: 'tool-call', toolCallId: 'parallel' }),
+            expect.objectContaining({ kind: 'tool', toolCall: expect.objectContaining({ toolCallId: 'held', status: 'pending' }) }),
+            expect.objectContaining({ kind: 'tool', toolCall: expect.objectContaining({ toolCallId: 'parallel' }) }),
           ]))
           const view = laneViewModel(snapshot, laneViewTestLabels)
           const visible = collapseV4Flow(view.items, key => key)
@@ -390,7 +393,8 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
           await vi.waitFor(() => {
             const settling = lane.projection()
             expect(settling.running).toBe(true)
-            expect(settling.parts.some(part => part.kind === 'tool-result' && part.toolCallId === 'held')).toBe(false)
+            expect(settling.parts.some(part => part.kind === 'tool' && part.toolCall.toolCallId === 'held'
+              && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed'))).toBe(false)
             const receipt = laneViewModel(settling, laneViewTestLabels).items.find(item => item.kind === 'tool' && item.receipt.toolCallId === 'held')
             expect(receipt?.kind).toBe('tool')
             expect(receipt?.kind === 'tool' && receipt.receipt.status, 'closed card still asks for approval').not.toBe('approval-requested')
@@ -428,6 +432,21 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     expect(generation.tryExecute, '整条链上领域只被碰一次（present）').toHaveBeenCalledTimes(1)
     expect(generation.withdrawPresentation).not.toHaveBeenCalled()
     expect(f.card.dispose, '看完就退订').toHaveBeenCalled()
+  })
+
+  it('有镜头发不出去：回给模型的结果里带着它们，回执那句话先说没开始的', async () => {
+    const f = setup()
+    const unavailableShots = [{ shotId: 'shot-2', field: 'shots.shot-2.modelKey', reason: 'the reason sentence', allowedValues: ['painter@on'] }]
+    const generation = { tryExecute: vi.fn(async () => ({ ...presentedCard, result: { ...presentedCard.result, unavailableShots } })), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => resolvedOutcome), dispose: vi.fn() }
+    const { gate, host } = withGate(f, generation)
+    await f.assembly.toolLifecycle.prepare(generateCall, signal)
+    const approving = f.assembly.toolLifecycle.approved(generateCall, f.record, host)
+    await untilHolding(gate)
+    f.card.close()
+    await approving
+    const outcome = await f.execute(generateCall) as { details?: { unavailableShots?: unknown }; text?: string; nextAction?: { userSees: string } }
+    expect(outcome.details?.unavailableShots).toEqual(unavailableShots)
+    expect(outcome.nextAction?.userSees).toMatch(/^1 of these shots cannot be sent/)
   })
 
   it('卡在回合借到等待之前就关了（用户手快）：结论在账本里，回合照样拿到逐镜结局，不会挂住', async () => {
@@ -552,12 +571,12 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(outcome.failure?.message).toContain('could not check')
   })
 
-  it('preview ready but the draft does not carry it → no card, the model is told exactly which asset to add with draft_shots', async () => {
+  it('preview ready but the draft does not carry it → no card, the model is told exactly which asset to add with update_shots', async () => {
     const { outcome, generation } = await run(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'not_referenced' as const, previewAssetId: 'asset-preview-1' }])
     expect(generation.tryExecute).not.toHaveBeenCalled()
     expect(outcome.failure?.code).toBe('director_preview_pending')
     expect(outcome.failure?.message).toContain('shot shot-1 needs preview asset asset-preview-1')
-    expect(outcome.failure?.message).toContain('draft_shots')
+    expect(outcome.failure?.message).toContain('update_shots')
     expect(outcome.failure?.message).toContain('nothing was spent')
   })
 
@@ -580,7 +599,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(generation.tryExecute).not.toHaveBeenCalled()
     expect(outcome.failure?.code).toBe('director_preview_pending')
     expect(outcome.failure?.message).toContain('shot shot-1 is 6s but that shot would be generated as 8s')
-    expect(outcome.failure?.message).toContain('draft_shots')
+    expect(outcome.failure?.message).toContain('update_shots')
     expect(outcome.failure?.message).toContain('stage_shot')
     expect(outcome.failure?.message).toContain('nothing was spent')
   })

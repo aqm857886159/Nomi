@@ -210,10 +210,12 @@ export function resolveTextModelFact(
   const inputModalities = [...new Set(rawInput)].filter((m) => validModalities.has(m))
   const piProvider = entry.file.replace(/\.json$/, '')
   const piModelId = entry.id ?? modelKey
-  // 只有出品方自己的 Responses 组决定中转协议。其他提供方也可借用同一接口组（如 xai.json）。
-  const textProtocol = entry.api === 'openai-responses' && entry.api === `${piProvider}-responses`
-    ? entry.api
-    : null
+  // 只有出品方自己的 Responses / Google 原生组决定中转协议。其他提供方也可借用同一接口组（如 xai.json）。
+  const textProtocol =
+    (entry.api === 'openai-responses' && entry.api === `${piProvider}-responses`)
+    || (entry.api === 'google-generative-ai' && piProvider === 'google')
+      ? entry.api
+      : null
 
   return {
     fact: {
@@ -263,6 +265,153 @@ export function buildUpstreamTextFacts({
     else facts[modelKey] = resolved.fact
   }
   return { facts, errors }
+}
+
+const CONTEXT_WINDOW_MEASURES = new Set(['context-window', 'max-input-tokens'])
+const HTTP_URL_RE = /^https?:\/\//
+
+function isPositiveInteger(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+}
+
+/**
+ * 校验单条非 APIMart / 历史 / 诚实未知模型的上下文窗口声明，并合成确定性事实。
+ */
+export function resolveContextWindowFact(modelKey, entry, piRow) {
+  const errors = []
+  if (!isPlainRecord(entry)) {
+    return { fact: null, errors: [`contextWindows.${modelKey}: entry must be an object`] }
+  }
+
+  const hasPiRef = entry.file !== undefined || entry.api !== undefined || entry.id !== undefined
+  const hasExplicitWindow = Object.hasOwn(entry, 'contextWindow')
+
+  if (hasPiRef && hasExplicitWindow) {
+    errors.push(`contextWindows.${modelKey}: cannot combine pi-ai reference (file/api) with explicit contextWindow`)
+  }
+  if (!hasPiRef && !hasExplicitWindow) {
+    errors.push(`contextWindows.${modelKey}: must specify either pi-ai reference (file + api) or explicit contextWindow`)
+  }
+
+  if (typeof entry.source !== 'string' || !HTTP_URL_RE.test(entry.source)) {
+    errors.push(`contextWindows.${modelKey}: source must be an http(s) URL`)
+  }
+  if (typeof entry.checkedAt !== 'string' || !ISO_DATE_RE.test(entry.checkedAt)) {
+    errors.push(`contextWindows.${modelKey}: checkedAt must be YYYY-MM-DD`)
+  }
+  if (entry.derived !== undefined && typeof entry.derived !== 'boolean') {
+    errors.push(`contextWindows.${modelKey}: derived must be boolean`)
+  }
+  if (entry.note !== undefined && (typeof entry.note !== 'string' || !entry.note.trim())) {
+    errors.push(`contextWindows.${modelKey}: note must be a non-empty string when provided`)
+  }
+
+  let piProvider = null
+  let piApi = null
+  let piModelId = null
+  let contextWindow = null
+
+  if (hasPiRef) {
+    if (typeof entry.file !== 'string' || !entry.file.endsWith('.json')) {
+      errors.push(`contextWindows.${modelKey}: file must be a *.json filename in pi-ai providers/data`)
+    }
+    if (typeof entry.api !== 'string' || !entry.api.trim()) {
+      errors.push(`contextWindows.${modelKey}: api must be a non-empty string`)
+    }
+    if (!piRow) {
+      errors.push(`contextWindows.${modelKey}: upstream pi-ai row not found in ${String(entry.file)}#${String(entry.api)}`)
+    } else if (!isPositiveInteger(piRow.contextWindow)) {
+      errors.push(`contextWindows.${modelKey}: upstream pi-ai row has invalid contextWindow (${String(piRow.contextWindow)})`)
+    } else {
+      piProvider = entry.file.replace(/\.json$/, '')
+      piApi = entry.api
+      piModelId = entry.id ?? modelKey
+      contextWindow = piRow.contextWindow
+    }
+  } else if (hasExplicitWindow) {
+    if (entry.contextWindow !== null && !isPositiveInteger(entry.contextWindow)) {
+      errors.push(`contextWindows.${modelKey}: contextWindow must be a positive integer or null`)
+    } else {
+      contextWindow = entry.contextWindow
+    }
+  }
+
+  const derived = entry.derived === true
+  let measures = null
+  if (contextWindow !== null) {
+    if (!CONTEXT_WINDOW_MEASURES.has(entry.measures)) {
+      errors.push(`contextWindows.${modelKey}: measures must be 'context-window' or 'max-input-tokens' when contextWindow is present`)
+    } else {
+      measures = entry.measures
+    }
+    if (derived && (typeof entry.note !== 'string' || !entry.note.trim())) {
+      errors.push(`contextWindows.${modelKey}: derived=true requires note explaining conversion`)
+    }
+  } else {
+    if (entry.measures !== undefined) {
+      errors.push(`contextWindows.${modelKey}: measures must be omitted when contextWindow is null`)
+    }
+    if (typeof entry.note !== 'string' || !entry.note.trim()) {
+      errors.push(`contextWindows.${modelKey}: contextWindow=null requires note explaining why it is unknown`)
+    }
+  }
+
+  if (errors.length > 0) return { fact: null, errors }
+
+  return {
+    fact: {
+      piProvider,
+      piApi,
+      piModelId,
+      contextWindow,
+      measures,
+      derived,
+      source: entry.source,
+      checkedAt: entry.checkedAt,
+      note: entry.note ? entry.note.trim() : null,
+    },
+    errors: [],
+  }
+}
+
+export function buildUpstreamContextWindows({ ownerMap, readPiRow, textFacts = {} }) {
+  if (!isPlainRecord(ownerMap) || ownerMap.schemaVersion !== 1) {
+    return { contextWindows: {}, errors: ['piOwnerMap.json must have schemaVersion: 1'] }
+  }
+  const raw = ownerMap.contextWindows
+  if (raw === undefined) return { contextWindows: {}, errors: [] }
+  if (!isPlainRecord(raw)) {
+    return { contextWindows: {}, errors: ['piOwnerMap.json contextWindows must be an object when present'] }
+  }
+
+  const contextWindows = {}
+  const errors = []
+  const seenLower = new Map()
+  for (const [key, fact] of Object.entries(textFacts)) {
+    seenLower.set(key.toLowerCase(), `models.${key}`)
+    if (fact?.piModelId && fact.piModelId !== key) {
+      seenLower.set(fact.piModelId.toLowerCase(), `models.${key} (piModelId=${fact.piModelId})`)
+    }
+  }
+
+  for (const modelKey of Object.keys(raw).sort((a, b) => a.localeCompare(b))) {
+    const lower = modelKey.trim().toLowerCase()
+    const existing = seenLower.get(lower)
+    if (existing) {
+      errors.push(`contextWindows.${modelKey}: conflicts with ${existing} (case-insensitive single-source collision)`)
+      continue
+    }
+    seenLower.set(lower, `contextWindows.${modelKey}`)
+
+    const entry = raw[modelKey]
+    const piRow = isPlainRecord(entry) && typeof entry.file === 'string' && typeof entry.api === 'string'
+      ? readPiRow(entry, modelKey)
+      : undefined
+    const resolved = resolveContextWindowFact(modelKey, entry, piRow)
+    if (resolved.errors.length > 0) errors.push(...resolved.errors)
+    else contextWindows[modelKey] = resolved.fact
+  }
+  return { contextWindows, errors }
 }
 
 export function collectActiveBuiltinModels(applyBuiltinSeedsFn) {
@@ -321,6 +470,21 @@ function formatFactEntry(modelKey, fact) {
   return `  ${tsString(modelKey)}: {\n${parts.join('\n')}\n  },`
 }
 
+function formatContextWindowEntry(modelKey, fact) {
+  const parts = [
+    `    piProvider: ${fact.piProvider === null ? 'null' : tsString(fact.piProvider)},`,
+    `    piApi: ${fact.piApi === null ? 'null' : tsString(fact.piApi)},`,
+    `    piModelId: ${fact.piModelId === null ? 'null' : tsString(fact.piModelId)},`,
+    `    contextWindow: ${fact.contextWindow === null ? 'null' : String(fact.contextWindow)},`,
+    `    measures: ${fact.measures === null ? 'null' : tsString(fact.measures)},`,
+    `    derived: ${String(fact.derived)},`,
+    `    source: ${tsString(fact.source)},`,
+    `    checkedAt: ${tsString(fact.checkedAt)},`,
+    `    note: ${fact.note === null ? 'null' : tsString(fact.note)},`,
+  ]
+  return `  ${tsString(modelKey)}: {\n${parts.join('\n')}\n  },`
+}
+
 function formatActiveBuiltinsType(activeBuiltinModels) {
   const lines = []
   for (const [vendorKey, byKind] of Object.entries(activeBuiltinModels)) {
@@ -371,10 +535,15 @@ export function renderModelFactsModule({
   activeThinkingLevels = THINKING_LEVELS,
   upstreamInputModalities = MODEL_INPUT_MODALITIES,
   textFacts,
+  contextWindows = {},
 }) {
   const factEntries = Object.entries(textFacts)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, fact]) => formatFactEntry(key, fact))
+    .join('\n')
+  const contextWindowEntries = Object.entries(contextWindows)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, fact]) => formatContextWindowEntry(key, fact))
     .join('\n')
 
   return [
@@ -458,6 +627,26 @@ export function renderModelFactsModule({
     '  }',
     '}',
     '',
+    "export type UpstreamContextWindowMeasures = 'context-window' | 'max-input-tokens'",
+    '',
+    'export type UpstreamContextWindowFact = Readonly<{',
+    '  piProvider: string | null',
+    '  piApi: string | null',
+    '  piModelId: string | null',
+    '  contextWindow: number | null',
+    '  measures: UpstreamContextWindowMeasures | null',
+    '  derived: boolean',
+    '  source: string',
+    '  checkedAt: string',
+    '  note: string | null',
+    '}>',
+    '',
+    'export const UPSTREAM_CONTEXT_WINDOWS = {',
+    contextWindowEntries,
+    '} as const satisfies Readonly<Record<string, UpstreamContextWindowFact>>',
+    '',
+    'export type UpstreamContextWindowKey = keyof typeof UPSTREAM_CONTEXT_WINDOWS',
+    '',
   ].join('\n')
 }
 
@@ -483,12 +672,19 @@ export async function generateModelFactsOutputs(root = repoRoot) {
   const piPkg = JSON.parse(fs.readFileSync(path.join(piRoot, 'package.json'), 'utf8'))
   const ownerMapPath = path.join(root, OWNER_MAP_REL)
   const ownerMap = JSON.parse(fs.readFileSync(ownerMapPath, 'utf8'))
+  const readPiRow = createPiRowReader(piRoot)
   const { facts, errors } = buildUpstreamTextFacts({
     ownerMap,
-    readPiRow: createPiRowReader(piRoot),
+    readPiRow,
   })
-  if (errors.length > 0) {
-    throw new Error(`Invalid model facts inputs:\n${errors.map((e) => `  - ${e}`).join('\n')}`)
+  const { contextWindows, errors: contextWindowErrors } = buildUpstreamContextWindows({
+    ownerMap,
+    readPiRow,
+    textFacts: facts,
+  })
+  const allErrors = [...errors, ...contextWindowErrors]
+  if (allErrors.length > 0) {
+    throw new Error(`Invalid model facts inputs:\n${allErrors.map((e) => `  - ${e}`).join('\n')}`)
   }
   const seedUrl = pathToFileURL(path.join(root, 'electron/catalog/seedBuiltins.ts')).href
   const seedMod = await import(seedUrl)
@@ -501,6 +697,7 @@ export async function generateModelFactsOutputs(root = repoRoot) {
     [GENERATED_FILE_REL]: renderModelFactsModule({
       piAiVersion: piPkg.version,
       textFacts: facts,
+      contextWindows,
     }),
     [GENERATED_BUILTINS_FILE_REL]: renderActiveBuiltinCatalogModule(activeBuiltinModels),
   }

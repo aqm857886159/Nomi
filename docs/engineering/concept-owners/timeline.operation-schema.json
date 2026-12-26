@@ -7,12 +7,12 @@
   "fact_kind": "value-object",
   "migration_status": "converged",
   "owner": {
-    "path": "electron/shared/agentCapabilities/timelineRead.ts",
+    "path": "electron/shared/timeline/timelineOperations.ts",
     "symbol": "timelineOperationSchema"
   },
   "write_api": [
     {
-      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "path": "electron/shared/timeline/timelineOperations.ts",
       "symbol": "timelineOperationSchema"
     },
     {
@@ -22,6 +22,10 @@
     {
       "path": "electron/shared/agentCapabilities/timelineWrite.ts",
       "symbol": "undoTimelineEditInputBaseSchema"
+    },
+    {
+      "path": "electron/shared/timeline/transitionTypes.ts",
+      "symbol": "TRANSITION_TYPES"
     }
   ],
   "forbidden_derivations": [],
@@ -32,5 +36,5 @@
     "src/workbench/timeline/agent/timelinePlanPreview.ts"
   ],
   "since": "2026-12-18",
-  "notes": "内部编辑、外部计划和预览共用每个操作的必填字段与互斥规则。宿主补齐计划编号，保留操作数组内的分支。"
+  "notes": "给模型用的操作一行一个，内部编辑、外部计划和预览共用每个操作的必填字段与互斥规则。只有我们自己代码用的操作写在内核（src/workbench/timeline/kernel/timelineOperationRules.ts），模型看不见。宿主补齐计划编号，保留操作数组内的分支。"
 }

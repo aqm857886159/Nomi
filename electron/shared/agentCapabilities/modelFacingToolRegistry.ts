@@ -57,20 +57,8 @@ export const MODEL_FACING_TOOL_SPECS: readonly ModelFacingToolSpec[] = collectSp
 /** Resolve current model names and external aliases through their actual descriptor owners. */
 export function resolveModelToolCapabilityId(name: string, args?: unknown): string | undefined {
   const spec = MODEL_FACING_TOOL_SPECS.find(candidate => candidate.name === name);
-  return spec ? modelToolCapabilityId(spec, args) : resolveCapabilityAlias(name)?.contract.id;
-}
-
-/**
- * 这个工具名的调用，会不会先让用户看一张**审阅卡**（`nextAction: "user_sees_review_card"`）。
- *
- * 渲染层「这次待决是不是一份要先读的计划」只许问这里，不许自己抄一张名单：2026-09-14 改名
- * （afe85411d8，不留别名）之后，`timelineAgentSurface.tsx` 那张手抄的
- * `['propose_edit_plan','apply_edit_plan','nomi_timeline_edit']` 一个现役名字都没有，时间轴计划
- * 退回成通用「可撤销」卡、多出「不再问 →」，十天没人发现。认不出的名字（退役名 / 传输方法词 /
- * 对外 MCP 名）一律回 false——它们不是模型在应用内能调的工具。
- */
-export function modelToolShowsReviewCard(name: string): boolean {
-  return MODEL_FACING_TOOL_SPECS.some((spec) => spec.name === name && spec.nextAction === "user_sees_review_card");
+  // 老对话里存着的 `edit_timeline` 只还要一个名字：面板照旧显示「调整时间线」，不能再调用。
+  return spec ? modelToolCapabilityId(spec, args) : resolveCapabilityAlias(name)?.contract.id ?? (name === "edit_timeline" ? "timeline.write" : undefined);
 }
 
 /**

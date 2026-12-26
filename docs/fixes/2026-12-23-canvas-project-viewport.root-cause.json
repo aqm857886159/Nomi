@@ -1,0 +1,219 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-canvas-project-viewport",
+  "problem_type": "Project-local camera intent lost across the project boundary",
+  "symptom": "In a 1280 × 800 window the 200-shot grid opened at x = -186, hiding shot-0. Reopening after a pan to (-218, -125) at 100% returned to the same 20% overview.",
+  "direct_cause": "Auto-fit lost its marker during schema parsing, eventless user commands were treated as automatic, and close treated preference failures as content loss. Project content omitted categoryViewports, release cleared it, and fitEditingBounds centered content wider than the view even at the minimum zoom.",
+  "class_root": "Move intent and write criticality were inferred from the event and shared queue instead of the initiating command and save kind. The project projection had no round-trip invariant for remembered views. Opening assumed a clamped fit could always show the entire bounding box.",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The input is a measured canvas rectangle and a local project payload, independent of model context."
+  },
+  "affected_population": [
+    "Creators returning to any category, especially projects exceeding the minimum zoom footprint."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts",
+    "src/workbench/project/workbenchProjectSession.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+    "src/workbench/project/projectNormalize.ts",
+    "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+    "src/workbench/project/projectRecordSchema.ts",
+    "src/workbench/project/workbenchProjectContent.ts",
+    "src/workbench/project/projectRepository.ts",
+    "src/workbench/project/projectOperationFailureText.ts",
+    "src/i18n/resources.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "electron/projects/repository.ts",
+    "electron/shared/canvas/canvasViewports.ts",
+    "src/workbench/NomiStudioApp.tsx",
+    "src/workbench/project/useProjectWindowLifecycle.ts",
+    "src/workbench/generationCanvas/model/canvasFitBounds.ts",
+    "src/workbench/workbenchStore.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx"
+  ],
+  "entry_points": [
+    "Category pan and zoom, ordinary edit saves, library return and window close",
+    "First open, legacy projects and saved views with no visible node"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The persistent payload, close protocol, read-only opening and fit policy are Nomi-owned. No library implements these decisions.",
+  "invariants": [
+    "Keep each usable view on reopen, including a smaller window. Fit an absent or empty view once and anchor overflowing bounds at the padded top left.",
+    "Only explicit moves can change a saved camera. Failed view-only writes warn and allow exit, failed edits must still prevent exit. A view merge cannot acknowledge external edits.",
+    "Pan alone cannot schedule a content write, create undo history or reorder the library. A close flush changes only viewport data."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/project/workbenchProjectSession.ts",
+    "tests": [
+      "src/workbench/project/projectPersistenceService.test.ts",
+      "src/workbench/project/projectNormalize.test.ts",
+      "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-23",
+  "doors": [
+    {"kind": "write", "path": "src/workbench/project/workbenchProjectContent.ts", "symbol": "persistableCategoryViewports"},
+    {"kind": "write", "path": "src/workbench/project/workbenchProjectSession.ts", "symbol": "persistableCategoryViewports"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx", "symbol": "rememberManualViewport"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts", "symbol": "rememberManualViewport"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts", "symbol": "rememberManualViewport"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts", "symbol": "rememberManualViewport"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts", "symbol": "rememberManualViewport"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx", "symbol": "storeSyncEchoRef"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts", "symbol": "storeSyncEchoRef"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx", "symbol": "rememberCategoryViewport"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts", "symbol": "rememberCategoryViewport"},
+    {"kind": "write", "path": "src/devlab/designLab/canvasFrame/states/02-shot-label.tsx", "symbol": "rememberCategoryViewport"},
+    {"kind": "write", "path": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx", "symbol": "rememberCategoryViewport"},
+    {"kind": "write", "path": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx", "symbol": "rememberCategoryViewport"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx", "symbol": "rememberCategoryViewport"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx", "symbol": "rememberCategoryViewport"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts", "symbol": "rememberCategoryViewport"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts", "symbol": "fitEditingBounds"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts", "symbol": "fitEditingBounds"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts", "symbol": "fitEditingBounds"},
+    {"kind": "write", "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts", "symbol": "fitEditingBounds"},
+    {"kind": "read", "path": "src/workbench/assets/projectLivenessContent.ts", "symbol": "readCurrentWorkbenchProjectContent"},
+    {"kind": "read", "path": "src/workbench/project/workbenchProjectSession.ts", "symbol": "readCurrentWorkbenchProjectContent"},
+    {"kind": "write", "path": "src/workbench/project/projectPersistenceService.ts", "symbol": "restoreWorkbenchProjectPayload"},
+    {"kind": "read", "path": "electron/shared/canvas/canvasViewports.ts", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/devlab/designLab/canvasFrame/states/02-shot-label.tsx", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/NodeGeneratingOverlay.tsx", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/nodes/NodeImportingOverlay.tsx", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/project/projectNormalize.ts", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/project/projectRecordSchema.ts", "symbol": "CategoryViewports"},
+    {"kind": "read", "path": "src/workbench/project/projectRepository.ts", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/project/workbenchProjectContent.ts", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/project/workbenchProjectSession.ts", "symbol": "categoryViewports"},
+    {"kind": "read", "path": "src/workbench/workbenchStore.ts", "symbol": "categoryViewports"},
+    {"kind": "write", "path": "electron/projects/repository.ts", "symbol": "withSavedViewports"},
+    {"kind": "write", "path": "electron/workspace/workspaceRepository.ts", "symbol": "withSavedViewports"},
+    {"kind": "write", "path": "src/workbench/NomiStudioApp.tsx", "symbol": "saveBeforeProjectExit"},
+    {"kind": "read", "path": "src/workbench/project/projectOperationFailureText.ts", "symbol": "quarantineWhere"},
+    {"kind": "write", "path": "src/workbench/project/projectRepository.ts", "symbol": "withSavedViewports"},
+    {"kind": "write", "path": "src/workbench/project/useProjectWindowLifecycle.ts", "symbol": "persistActiveWorkbenchProjectNow"},
+    {"kind": "read", "path": "src/i18n/resources.ts", "symbol": "zhCN"},
+    {"kind": "read", "path": "src/workbench/generationCanvas/model/canvasFitBounds.ts", "symbol": "isUsableRect"}
+  ],
+  "door_reduction": {
+    "before": 27,
+    "after": 45,
+    "why_not": "Lab and live gesture callers still share one setter. The project payload now reaches the schema, projection, restore and save consumers. Workspace, legacy and web backends apply the same restricted update. Only the exit callers of persistActiveWorkbenchProjectNow request this mode."
+  },
+  "generality_proof": "Every category uses one map in both record versions. All fit-on-open calls share the same free rectangle and clamp. The tests require both retention and recovery, so unconditional refit and unconditional restore each fail.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/project/workbenchProjectContent.ts",
+      "symbol": "readCurrentWorkbenchProjectContent",
+      "responsibility": "Project only manual cameras via persistableCategoryViewports before validation removes session markers."
+    },
+    {
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "subscribeWorkbenchProjectPersistence",
+      "responsibility": "Coalesce views with edits and flush the final view on exit."
+    },
+    {
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "normalizePayloadWithQuarantine",
+      "responsibility": "Validate optional view and layout maps with previous-version recovery."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "fitEditingBounds",
+      "responsibility": "Center when possible and show the start of oversized bounds."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "entry_point": "leaveProject",
+      "disposition": "enforced",
+      "evidence": "Library exit and direct switches await saveBeforeProjectExit before releasing the outgoing project."
+    },
+    {
+      "path": "src/workbench/project/useProjectWindowLifecycle.ts",
+      "entry_point": "useProjectWindowLifecycle",
+      "disposition": "enforced",
+      "evidence": "Window close and reload wait on the same persistence owner."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "entry_point": "useCanvasEditingFit",
+      "disposition": "enforced",
+      "evidence": "Opening uses fitEditingBounds after measuring the free rectangle."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every project release discards session state and every oversized grid exceeds at least one dimension.",
+    "same_class_scan": [
+      "door-map rememberCategoryViewport and fitEditingBounds traced gesture, lab and programmatic callers.",
+      "Compared editingPanelLayout, timelinePlayheadFrame, project session release, browser storage, legacy and workspace manifest saves.",
+      "Checked manual commands, deferred React Flow echoes, content and exit projections, and the conditional baseline follow used for workspace identity backfill.",
+      "Mapped categoryViewports, withSavedViewports and the exit callers of persistActiveWorkbenchProjectNow. Ordinary blur, generation and agent flushes do not request close. The shared zoom constants cover both gestures and saved records."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/project/workbenchProjectSession.ts",
+    "invariant": "Views use the project projection and close queue without subscribing gestures to content revisions.",
+    "failure_mode": "Invalid preferences are quarantined. Unusable or absent views reach the existing opening decision.",
+    "exception_policy": "none",
+    "strategy": "Explicit camera commands carry their intent through delayed end events. All saves project manual views before parsing. Only failed view-only writes bypass the content failure latch. Shared project schema, hydration and owner queue carry category views. The close write joins the same per-project queue as outside edits and merges only changed categories into the current record under ownership, preserving content and recency. Overflow is decided once at the existing fit owner.",
+    "artifacts": [
+      "electron/shared/canvas/canvasViewports.ts",
+      "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "src/workbench/project/workbenchProjectSession.ts",
+      "src/workbench/project/projectNormalize.ts",
+      "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasManualViewport.test.ts",
+    "src/workbench/project/projectRepository.workspace.test.ts",
+    "electron/workspace/workspaceSaveLock.test.ts",
+    "electron/projects/repository.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts",
+    "src/workbench/project/projectNormalize.test.ts",
+    "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.test.ts",
+    "src/workbench/project/projectRepository.itemQuarantine.test.ts",
+    "src/workbench/project/useProjectWindowLifecycle.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasManualViewport.test.ts",
+    "src/workbench/project/projectRepository.workspace.test.ts",
+    "electron/workspace/workspaceSaveLock.test.ts",
+    "electron/projects/repository.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts",
+    "src/workbench/project/projectNormalize.test.ts",
+    "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.test.ts",
+    "src/workbench/project/projectRepository.itemQuarantine.test.ts",
+    "src/workbench/project/useProjectWindowLifecycle.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The existing fit and project owners changed in place. No obsolete file or parallel persistence route remains."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No change to the React Flow API, geometry measurement, storage provider or dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "Optional payload field for v1 and v2. Missing values reset memory on hydration. Corrupt maps use layout quarantine and validated previous data.",
+  "residual_risks": [
+    "Failure to write an exit-only preference is logged. The previous saved viewport remains in effect.",
+    "An abrupt termination before the next edit or orderly close can lose the last pan."
+  ]
+}

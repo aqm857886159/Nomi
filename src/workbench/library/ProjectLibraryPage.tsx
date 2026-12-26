@@ -23,7 +23,7 @@ import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { useLocalProjects } from './localProjectStore'
 import type { LocalProjectSummary } from './localProjectStore'
 import type { ProjectTemplateId } from './projectTemplates'
-import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from './libraryDiscovery'
+import { sortByLibraryUsage, useLibraryUsageVersion } from './libraryDiscovery'
 import { filterProjectLibraryItems } from './libraryAdapters'
 import { LibraryDiscoveryToolbar } from './LibraryDiscoveryToolbar'
 import { LibraryOnboardingHeroCard } from './LibraryOnboardingHeroCard'
@@ -263,7 +263,6 @@ export default function ProjectLibraryPage({
       return
     }
     onOpenProject(projectId)
-    markLibraryUsed('project', projectId)
   }, [onOpenProject, syncInspectionByProject])
   // 10-08 外壳重设计：模型接入 / 浏览器 / 设置都在 40px 合一顶栏或设置里；已有项目且未连模型时顶部出一行提示条（O1b-library）。
   const [tab, setTab] = React.useState<LibraryTab>('projects')

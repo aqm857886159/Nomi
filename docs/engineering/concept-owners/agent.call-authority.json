@@ -18,6 +18,10 @@
     {
       "path": "electron/agentLane/laneHostDrive.mts",
       "symbol": "preflightTool"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbDeclaration.ts",
+      "symbol": "renderVerbDescription"
     }
   ],
   "forbidden_derivations": [],

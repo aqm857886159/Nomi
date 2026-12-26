@@ -19,6 +19,8 @@ import { firstString, isJsonRecord, trim, type JsonRecord } from "./jsonUtils";
 import { taskTemplateParams } from "./catalog/taskParams";
 import { buildDoubaoReqParams, decodeDoubaoNdjsonAudio, splitDoubaoCredential } from "./catalog/doubaoTtsCodec";
 import type { TaskRequest, TaskResult } from "./runtime";
+import { attachStoredAssetPreview } from "./assets/assetPreview";
+import { savedLinkUrl } from "./assets/projectAssetSavedLinks";
 import { writeGeneratedAsset } from "./assets/projectAssetStore";
 import { desktopT } from "./i18n";
 import { executeMultipartOperation } from "./catalog/multipartOperation";
@@ -64,12 +66,11 @@ async function runTextToSpeech(input: AudioTaskInput): Promise<TaskResult> {
   if (op.audioResponse === "ndjson-base64") return runDoubaoUnidirectionalTts(input, op);
   const decoded = await executeSynchronousAudioOperation({ vendor, model, apiKey, request, operation: op, taskId });
   const saved = await saveGeneratedAudio(input, decoded.bytes, `tts-${taskId}.${decoded.extension}`, decoded.contentType);
-  const url = String(saved.data?.url || "");
-  if (!url) throw new Error(desktopT("dubbing.diskWriteFailed"));
+  if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
   return {
     id: taskId, kind, status: "succeeded",
-    assets: [{ type: "audio", url, thumbnailUrl: null, assetId: saved.id || null, assetName: saved.name || null }],
-    raw: { audio_url: url, response_format: decoded.extension, byte_length: decoded.bytes.byteLength },
+    assets: [saved],
+    raw: { audio_url: saved.url, response_format: decoded.extension, byte_length: decoded.bytes.byteLength },
   };
 }
 
@@ -112,7 +113,7 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
       {},
       body,
       undefined,
-      { maxResponseBytes: MAX_AUDIO_BYTES },
+      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true },
     )).bytes;
   } catch (error: unknown) {
     if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
@@ -129,29 +130,28 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
   const audio = decodeDoubaoNdjsonAudio(audioBytes.toString("utf8"));
   if (audio.byteLength === 0) throw new Error(desktopT("dubbing.emptyAudio"));
   const saved = await saveGeneratedAudio(input, audio, `tts-${taskId}.mp3`, "audio/mpeg");
-  const url2 = String(saved.data?.url || "");
-  if (!url2) throw new Error(desktopT("dubbing.diskWriteFailed"));
+  if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
   return {
     id: taskId, kind, status: "succeeded",
-    assets: [{ type: "audio", url: url2, thumbnailUrl: null, assetId: saved.id || null, assetName: saved.name || null }],
-    raw: { audio_url: url2, response_format: "mp3" },
+    assets: [saved],
+    raw: { audio_url: saved.url, response_format: "mp3" },
   };
 }
 
-type SavedAudio = { id?: string; name?: string; data?: { url?: string } };
-
-/** 配音 / 音乐 / 音效的字节进项目只有这一处：生成产物、期望音频（runtime 已在发请求前保证有项目号）。 */
-export async function saveGeneratedAudio(input: Pick<AudioTaskInput, "projectId" | "nodeId">, bytes: Uint8Array, fileName: string, contentType: string): Promise<SavedAudio> {
-  return await writeGeneratedAsset(input.projectId, bytes, fileName, contentType, {
+/** 配音 / 音乐 / 音效的字节进项目只有这一处：生成产物、期望音频（runtime 已在发请求前保证有项目号）。没写进去回 null。 */
+export async function saveGeneratedAudio(input: Pick<AudioTaskInput, "projectId" | "nodeId">, bytes: Uint8Array, fileName: string, contentType: string): Promise<TaskResult["assets"][number] | null> {
+  const saved = await attachStoredAssetPreview(await writeGeneratedAsset(input.projectId, bytes, fileName, contentType, {
     kind: "generated", source: "provider", ownerNodeId: input.nodeId || null,
-  }, "audio") as SavedAudio;
+  }, "audio") as { id?: string; name?: string; data?: { url?: string } });
+  const { url, durationSeconds } = saved.data ?? {};
+  return url ? { type: "audio", url, thumbnailUrl: null, assetId: saved.id || null, assetName: saved.name || null, ...(durationSeconds ? { durationSeconds } : {}) } : null;
 }
 
 // Whisper：读参考音频字节 → multipart(file+model+language+response_format) → 同步 JSON → 文本结果。
 async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
   const { vendor, model, apiKey, request, kind, taskId } = input;
   const params = taskTemplateParams(request, { vendorKey: vendor.key, modelKey: model.modelKey, modelAlias: model.modelAlias, modelMeta: model.meta, operation: input.mapping?.create });
-  const audioUrl = resolveAudioSource(request, params);
+  const audioUrl = await savedLinkUrl(input.projectId, resolveAudioSource(request, params), "audio");
   if (!audioUrl) throw new Error(desktopT("transcribe.noAudio"));
 
   // 声明驱动分流（P4，与上面 TTS 按 `audioResponse` 分流、runtime 按 `process` 分流同一手法）：
@@ -202,7 +202,7 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     send: async (form) => {
       const headers = Object.fromEntries(Object.entries(built.headers).filter(([key]) => key.toLowerCase() !== "content-type"));
       try {
-        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form);
+        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true });
       } catch (error: unknown) {
         if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
         if (error instanceof VendorRequestError && error.structured.httpStatus) {

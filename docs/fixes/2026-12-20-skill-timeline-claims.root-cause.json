@@ -1,0 +1,93 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-skill-timeline-claims",
+  "problem_type": "Skill instructions promise unavailable tool operations",
+  "symptom": "An agent following assemble is told to put generated shots on a track even when no clips exist.",
+  "direct_cause": "edit_timeline accepts an edit plan. Moving media requires a clipId already on the timeline.",
+  "class_root": "The binding check covered fields and effects. The name check covered declarations and retired names. Neither checked new names in prose or the instructions attached to a real verb.",
+  "affected_population": ["Creators using built-in workflows and agents reading repository skill packs"],
+  "scope_paths": [
+    "scripts/check-skill-tool-binding.ts", "scripts/skill-tool-references.ts",
+    "scripts/skill-tool-binding-lib.mjs", "scripts/check-skill-tool-binding.realSchema.test.ts",
+    "skills/brand-promo/SKILL.md", "skills/drama-short/SKILL.md",
+    "skills/workbench-generation/SKILL.md", "agent-skills/release-media-pack/SKILL.md"
+  ],
+  "entry_points": ["metadata.nomi stage goals and tools", "Markdown instructions in both repository skill roots"],
+  "external_sources": [],
+  "internal_only_reason": "Nomi's verb registry and timeline schema define the available calls.",
+  "invariants": [
+    "Skills only teach timeline edits that exist. Since 2026-12-23 edit_timeline has place, so skills teach it and the agent puts generated shots on the timeline itself.",
+    "The gate rejects unknown tool references and operation names that are not in the timeline operation table."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/skill-tool-references.ts",
+    "tests": ["scripts/check-skill-tool-binding.realSchema.test.ts"]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "The release pack stage promised placement while its own media generation instructions warned that no verb exists."
+  },
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    { "kind": "read", "path": "scripts/check-skill-tool-binding.ts", "symbol": "declaredToolsOf" },
+    { "kind": "read", "path": "scripts/skill-tool-references.ts", "symbol": "declaredToolsOf" }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 2,
+    "why_not": "The gate passes the declarations already read for field checks. Standalone fixtures use the same YAML parser when given raw Markdown."
+  },
+  "generality_proof": "Both skill roots feed the same predicate even for skills without a tools list. Changes to operation kinds flow from the edit plan schema.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/skill-tool-references.ts",
+      "symbol": "findInvalidSkillReferences",
+      "responsibility": "Compare skill references with the registered tool surfaces and the timeline operation table."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "skills/brand-promo/SKILL.md", "entry_point": "assemble",
+      "disposition": "enforced", "evidence": "The goal and instructions both requested placement."
+    },
+    {
+      "path": "agent-skills/release-media-pack/SKILL.md", "entry_point": "assemble",
+      "disposition": "enforced", "evidence": "The goal and capability summary contradicted the warning in step five."
+    }
+  ],
+  "recurrence_of": "2026-09-18-skill-restates-registry-facts",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any skill can describe an operation outside the tool contract.",
+    "same_class_scan": [
+      "The edit_timeline and 时间轴 search across 85 skills and 5 agent skills found three direct instructions and conflicting release pack guidance.",
+      "skill-author delegates placement to the user. director-sound describes post-production planning."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Portable Markdown contains free-form instructions outside TypeScript and Zod. Generating tool manuals would duplicate the runtime catalog and lose workflow intent.",
+    "enforcement_path": "scripts/check-skill-tool-binding.ts",
+    "invariant": "Every repository SKILL.md is checked for tools and timeline operations that do not exist.",
+    "failure_mode": "Report the file, line and offending name or instruction and fail the binding check.",
+    "exception_policy": "none",
+    "strategy": "Extend the existing binding check. At follow-up expect zero invalid references and rejection of both negative controls. The separate rule against saying that shots go on the timeline was deleted on 2026-12-23, when the operation was added. Reopen if any control fails.",
+    "artifacts": ["scripts/check-skill-tool-binding.ts", "scripts/skill-tool-references.ts"]
+  },
+  "regression_tests": ["scripts/check-skill-tool-binding.realSchema.test.ts"],
+  "class_regression_tests": ["scripts/check-skill-tool-binding.realSchema.test.ts"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["skills/brand-promo/SKILL.md", "skills/drama-short/SKILL.md", "skills/workbench-generation/SKILL.md", "agent-skills/release-media-pack/SKILL.md"],
+    "rationale": "The hand-off to the user written while the operation was missing is gone again. The skills now name place."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No dependency controls the timeline vocabulary.",
+    "exit_criteria": []
+  },
+  "migration": "Only bundled instructions and their static check change. No user data or installed user skills are rewritten.",
+  "residual_risks": ["Unseen natural language paraphrases can escape a deterministic text check. No live model runs in this stage."]
+}

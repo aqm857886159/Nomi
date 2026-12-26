@@ -6,8 +6,10 @@ import {
   inferTargetSurfaceForTool,
   projectForModel,
   sanitizeCapabilityErrorText,
+  toolFailureAdvice,
 } from "./capabilityErrorProjection";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
+import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 import { enLibraries, zhLibraries } from "../../../src/i18n/locales/libraries";
 
 describe("capabilityErrorProjection (single owner for model semantics & MCP projection)", () => {
@@ -17,8 +19,10 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
       "timeline_plan_invalid",
       "move_overlap",
       "stale_revision",
+      "timeline_edited_since_seen",
       "clip_not_found",
       "text_clip_not_found",
+      "media_not_found",
       "undo_stale_revision",
       "skill_invalid",
       "tool_retry_stopped",
@@ -33,8 +37,8 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
           ? [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24" }]
           : undefined,
       });
-      const mcpZh = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "zh-CN");
-      const mcpEn = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "en");
+      const mcpZh = buildToolErrorOutcome("move_clips", Object.assign(new Error(code), { code }), "zh-CN");
+      const mcpEn = buildToolErrorOutcome("move_clips", Object.assign(new Error(code), { code }), "en");
 
       expect(hasCapabilityErrorProjection(code)).toBe(true);
       expect(capabilityProjectionSpecFor(code)).toBeDefined();
@@ -60,6 +64,12 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(unknown.recoveryAction).toBe("feedback");
   });
 
+  it("keeps '不要重复提交' verbatim for paid tools with ambiguous/unknown outcome", () => {
+    expect(toolFailureAdvice("generation_execution_failed", {}, "zh-CN", "generate").nextAction).toContain("不要重复提交");
+    expect(toolFailureAdvice("completely_unknown_domain_error", {}, "zh-CN", "generate").nextAction).toContain("不要重复提交");
+    expect(buildToolErrorOutcome("generate", Object.assign(new Error("x"), { code: "capability_receipt_unresolved" }), "zh-CN").text).toContain("不要重复提交");
+  });
+
   it("guides document_position_unavailable toward a fresh selection without widening edits", () => {
     const docPos = projectForModel({
       code: "document_position_unavailable",
@@ -70,9 +80,13 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(docPos.nextAction).toContain("read_script");
     expect(docPos.nextAction).toContain("write_script");
     expect(docPos.nextAction).toContain("select the text");
+    expect(docPos.nextAction).toContain("where end");
     expect(docPos.nextAction).not.toContain("append/replace");
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(buildToolErrorOutcome("write_script", Object.assign(new Error("x"), { code: "document_position_unavailable" }), locale).text).toContain('where="end"');
+    }
 
-    expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
+    for (const name of [...Object.keys(TIMELINE_TOOLS), "read_timeline", "undo_timeline_edit"]) expect(inferTargetSurfaceForTool(name), name).toBe("preview");
     expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");
     expect(inferTargetSurfaceForTool("patch_shots")).toBe("storyboard");
     expect(formatCapabilityDiagnosticsSummary([

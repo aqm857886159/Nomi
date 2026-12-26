@@ -185,10 +185,10 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       const spend = createDesktopLaneSpend(binding.projectId, () => workspace?.refreshSpend())
       let ports: ReturnType<typeof createDesktopLaneTools>
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
-        imageInput: () => selected ? modelImageInputSupport(selected.model) : 'unknown',
+        imageInput: () => selected ? modelImageInputSupport(selected.model, selected.kind) : 'unknown',
         modelDefaults: readLaneDeclaredDefaults,
         availableModels: readLaneAvailableModels,
-        // 闸和生成端逐次读取同一份策略，恢复轮结束后立即回到用户当前的档位。
+        // 生成端和下面的 `spendPolicy` 逐次读取同一份，恢复轮结束后立即回到用户当前的档位。
         approvalPolicy: effectiveApprovalPolicy,
       }) } catch (error) { spend.dispose(); throw error }
       // 回复语言与技能库一样是「每一刻都可能变的事实」：用户切界面语言、导入一个技能包，
@@ -229,7 +229,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),
           modelDefaults: readLaneDeclaredDefaults,
-          approval: { hasUserInterface: true, policy: effectiveApprovalPolicy },
+          approval: { hasUserInterface: true, spendPolicy: effectiveApprovalPolicy },
         }))
       } catch (error) { ports.dispose(); spend.dispose(); throw error }
       const opened = workspace

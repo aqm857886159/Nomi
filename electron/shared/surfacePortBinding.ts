@@ -212,6 +212,7 @@ export type TimelineWriteSurfaceRequestWire = Readonly<{
   receiptProposalId: string;
   approvalId: string;
   actionHash: string;
+  turnId?: string;
 }>;
 
 export type TimelineWriteSurfaceReplyWire = Readonly<{
@@ -260,8 +261,22 @@ export type CapturedCanvasReadSnapshotHandleWire = Readonly<{
   nonce: string;
 }>;
 
+/**
+ * How a request that crosses into the renderer learns it was cancelled. contextBridge proxies functions
+ * but turns an AbortSignal into an empty object (no `aborted`, no `throwIfAborted`), so no request type
+ * carries a signal; the renderer makes its own from this (projectCanvasReadSurface, `runRequest`).
+ */
+export type SurfaceRequestOnCancel = (cancel: () => void) => () => void;
+
 export type CanvasReadSurfaceBridge = Readonly<{
   suspend(input: Readonly<{ surfaceInstanceId: string }>): Promise<Readonly<{ suspension: SurfaceSuspensionWire }>>;
+  /** 打开项目唯一的读盘口；`record` 是盘上原样的项目记录，没有这个项目时是 null。 */
+  readProjectForOpening(
+    input: Readonly<{
+      projectId: string;
+      suspension: SurfaceSuspensionWire;
+    }>,
+  ): Promise<Readonly<{ record: unknown }>>;
   commitCanvasRead(
     input: Readonly<{
       projectId: string;
@@ -293,7 +308,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
   ) => () => void;
   onDocumentWrite: (
     handler: (
-      request: Readonly<Omit<DocumentWriteSurfaceRequestWire, "requestId"> & { signal: AbortSignal }>,
+      request: Readonly<Omit<DocumentWriteSurfaceRequestWire, "requestId"> & { onCancel: SurfaceRequestOnCancel }>,
     ) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onCanvasWriteCapture: (
@@ -316,7 +331,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
         receiptProposalId: string;
         approvalId: string;
         actionHash: string;
-        signal: AbortSignal;
+        onCancel: SurfaceRequestOnCancel;
       }>,
     ) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
@@ -324,7 +339,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
     handler: (request: Readonly<{
       binding: SurfacePortBindingWire;
       input: TimelineReadInput;
-      onCancel: (cancel: () => void) => () => void;
+      onCancel: SurfaceRequestOnCancel;
       target: unknown;
       preconditions: unknown;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
@@ -338,7 +353,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
       receiptProposalId: string;
       approvalId: string;
       actionHash: string;
-      signal: AbortSignal;
+      onCancel: SurfaceRequestOnCancel;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onAssetRead: (
@@ -347,8 +362,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
       input: AssetReadInput;
       target: unknown;
       preconditions: unknown;
-      /** contextBridge proxies callbacks; the renderer constructs its own AbortSignal. */
-      onCancel: (cancel: () => void) => () => void;
+      onCancel: SurfaceRequestOnCancel;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onExportRead: (
@@ -368,7 +382,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
       receiptProposalId: string;
       approvalId: string;
       actionHash: string;
-      signal: AbortSignal;
+      onCancel: SurfaceRequestOnCancel;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
 }>;
@@ -395,6 +409,8 @@ export const SURFACE_PORT_WIRE_ERROR_CODE_LIST = [
   // 文稿的选区 / 光标位置只在创作页编辑器里有（NF-1001-0001）。它和泛泛的「做不了」是两句不同的下一步：
   // 这一句能告诉模型改读整篇、告诉用户回创作页选中那段。
   "document_position_unavailable",
+  // 素材库里没有这个编号。`fields` 说清它是哪个画布镜头，还是哪都没有。
+  "media_not_found",
   "project_identity_unavailable",
   "project_binding_stale",
   "surface_port_suspended",
@@ -449,8 +465,8 @@ export const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET: ReadonlySet<string> =
   new Set(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES);
 
 /**
- * `fields`：只随 `capability_input_invalid` 走——渲染层的 store 写入口拒收（存不下的方案）时，说清「哪个字段、要什么」。
- * 它是**我们自己写的字段路径和一句要求**，不是收到的内容值；限长、剔除控制字符。
+ * `fields`：`capability_input_invalid` 用它说「哪个字段、要什么」，`media_not_found` 用它说「这个编号其实是什么」。
+ * 它是**我们自己写的一句话**，不是收到的内容值；限长、剔除控制字符。
  */
 export type SurfacePortFailure = Readonly<{ code: SurfacePortWireErrorCode; reason?: MediaImportRejection["reason"]; fields?: string }>;
 const SURFACE_PORT_FIELDS_MAX_CHARS = 600;
@@ -495,7 +511,7 @@ export function parseSurfacePortFailure(value: unknown): SurfacePortFailure | nu
   const code = (value as { code?: unknown }).code;
   if (typeof code !== "string" || !SURFACE_PORT_WIRE_ERROR_CODES.has(code as SurfacePortWireErrorCode)) return null;
   const reason = (value as { reason?: unknown }).reason;
-  const fields = code === "capability_input_invalid" ? safeFields((value as { fields?: unknown }).fields) : undefined;
+  const fields = code === "capability_input_invalid" || code === "media_not_found" ? safeFields((value as { fields?: unknown }).fields) : undefined;
   return { code: code as SurfacePortWireErrorCode,
     ...(code === "capability_execution_failed" && (reason === "unsupported-kind" || reason === "no-disk-space" || reason === "over-hard-cap")
       ? { reason } : {}),
@@ -521,7 +537,8 @@ export function surfacePortReplyPayload(value: unknown): { result: unknown } | {
 export const DOCUMENT_POSITION_UNAVAILABLE_ADVICE = Object.freeze({
   message: "The requested script selection or cursor is unavailable (document_position_unavailable).",
   nextAction: "For write_script, ask the user to select the text or place the cursor on the creation page and send a new request. "
-    + "Keep the requested scope. To read the full script, call read_script without scope. "
+    + "Keep the requested scope. New text that needs no exact position can go in with where end. "
+    + "To read the full script, call read_script without scope. "
     + "For the current page, use look_at_canvas or read_timeline.",
 });
 
@@ -561,15 +578,23 @@ export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message
     nextAction: "Read the current surface again and use its current identifiers and revision before retrying." };
 }
 
+/** 收到的失败要接着往上抛，就把整份交进来：没有逐格抄的写法，也就漏不掉哪一格。 */
 export class SurfacePortWireError extends Error {
-  constructor(readonly code: SurfacePortWireErrorCode, readonly reason?: SurfacePortFailure["reason"], readonly fields?: string) {
-    super(code);
+  readonly code: SurfacePortWireErrorCode;
+  readonly reason?: SurfacePortFailure["reason"];
+  readonly fields?: string;
+  constructor(failure: SurfacePortWireErrorCode | SurfacePortFailure) {
+    const whole: SurfacePortFailure = typeof failure === "string" ? { code: failure } : failure;
+    super(whole.code);
     this.name = "SurfacePortWireError";
+    this.code = whole.code;
+    this.reason = whole.reason;
+    this.fields = whole.fields;
   }
 }
 
 export function unwrapSurfacePortIpcResponse<T>(response: unknown): T {
   const reply = surfacePortReplyPayload(response);
-  if ("error" in reply) throw new SurfacePortWireError(reply.error.code, reply.error.reason, reply.error.fields);
+  if ("error" in reply) throw new SurfacePortWireError(reply.error);
   return reply.result as T;
 }

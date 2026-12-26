@@ -1,198 +1,127 @@
 import React, { type JSX } from 'react'
-import { revertCapturedTimelineEdit, usePointerSession } from './timelineGesture'
+import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
-import { IconLetterCase } from '@tabler/icons-react'
 import { useWorkbenchStore } from '../workbenchStore'
+import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
-import { clientXToFrame, frameToPixel, pixelToFrame } from './timelineEdit'
+import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import { ClipHint } from './TimelineClipLayers'
+import { TimelineTrackHead } from './TimelineTrackHead'
+import { shortText } from './timelineClipFace'
+import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
+import { timelineTimecodePrecise } from './timelineTimecode'
+import type { TimelineTextClip } from './timelineTypes'
+import { usePinsToViewportLeft } from './timelineViewport'
 
-/**
- * 文字轨：字幕/标题卡的时间轴行。只在预览标签出现（生成画布底部那条不传 showTextTrack）。
- * clip 显示文本内容；点选→选中并把 playhead 移到其起点（让预览叠加层显出来供编辑）；拖动改时间。
- */
-export default function TimelineTextTrack(): JSX.Element {
+type BeginTextClipEdit = (event: React.PointerEvent<HTMLElement>, clip: TimelineTextClip, part: 'body' | 'left' | 'right') => void
+type TimelineTextClipItemProps = {
+  clip: TimelineTextClip; scale: number; fps: number; selected: boolean
+  emptyText: string; titleCardLabel: string; captionLabel: string; resizeLeftLabel: string; resizeRightLabel: string
+  beginEdit: BeginTextClipEdit; onClickClip: (event: React.MouseEvent<HTMLButtonElement>, clip: TimelineTextClip) => void
+}
+
+const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
+  clip, scale, fps, selected, emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel, beginEdit, onClickClip,
+}: TimelineTextClipItemProps): JSX.Element {
+  const left = frameToPixel(clip.startFrame, scale)
+  const width = Math.max(1, frameToPixel(clip.endFrame - clip.startFrame, scale) - 1)
+  const pinLeft = usePinsToViewportLeft(left, width)
+  const text = clip.text || emptyText
+  const face = shortText(text, width)
+  return (
+    <ClipHint hint={`${clip.style === 'title' ? titleCardLabel : captionLabel}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}>
+      <button
+        type="button"
+        className={cn(
+          'workbench-timeline-text-clip absolute inset-y-0 flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4 cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
+          // 没写字的只画虚线框：窄到放不下字的那些是实底，一眼分得开。
+          clip.text ? 'border-0 bg-workbench-text-head text-nomi-ink' : 'border border-dashed border-nomi-ink-30 bg-transparent text-nomi-ink-60',
+          selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
+        )}
+        style={{ left, width }} data-text-clip-id={clip.id} aria-label={text}
+        onPointerDown={(event) => beginEdit(event, clip, 'body')}
+        onClick={(event) => onClickClip(event, clip)}
+        onDoubleClick={() => requestPreviewTextEdit(clip.id)}
+      >
+        {face.text ? <span className={cn(pinLeft && 'sticky left-[var(--workbench-timeline-label-width)]', 'max-w-full flex-none truncate', face.centered ? 'mx-auto' : 'px-1.5')}>{face.text}</span> : null}
+        <span role="separator" aria-label={resizeLeftLabel} className="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink" onPointerDown={(event) => beginEdit(event, clip, 'left')} onClick={(event) => event.stopPropagation()} />
+        <span role="separator" aria-label={resizeRightLabel} className="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink" onPointerDown={(event) => beginEdit(event, clip, 'right')} onClick={(event) => event.stopPropagation()} />
+      </button>
+    </ClipHint>
+  )
+})
+
+/** 文字轨：一句都没有时不占行，只在预览标签出现；点选把 playhead 移到起点供编辑，拖动改时间。 */
+export default function TimelineTextTrack(): JSX.Element | null {
   const { t } = useTranslation()
   const textClips = useWorkbenchStore((state) => state.timeline.textClips)
   const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
-  const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
-  const moveTimelineTextClip = useWorkbenchStore((state) => state.moveTimelineTextClip)
-  const resizeTimelineTextClip = useWorkbenchStore((state) => state.resizeTimelineTextClip)
+  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
+  const scaleRef = React.useRef(scale)
+  scaleRef.current = scale
+  const startEditSession = useTimelineEditSession()
+  const draggedRef = React.useRef(false)
 
-  const startSession = usePointerSession()
+  const onClickClip = React.useCallback((event: React.MouseEvent<HTMLButtonElement>, clip: TimelineTextClip) => {
+    if (draggedRef.current || event.shiftKey || event.metaKey || event.ctrlKey) return
+    useWorkbenchStore.getState().selectTimelineClip(clip.id)
+    setTimelinePlayhead(clip.startFrame)
+  }, [setTimelinePlayhead])
 
-  const beginDrag = React.useCallback(
-    (event: React.PointerEvent<HTMLElement>, clipId: string, startFrame: number) => {
+  // 拖中间 = 整条挪走；拖左 / 右边缘 = 改长短，钉住对侧。
+  const beginEdit = React.useCallback<BeginTextClipEdit>(
+    (event, { id, startFrame, endFrame }, part) => {
       event.preventDefault()
       event.stopPropagation()
-      selectTimelineTextClip(clipId)
-      const rect = clipsRef.current?.getBoundingClientRect()
-      const grabFrame = rect ? pixelToFrame(event.clientX - rect.left, scale) : startFrame
-      const grabOffset = grabFrame - startFrame
-      let captured: symbol | undefined
-
-      const apply = (clientX: number, commit: boolean) => {
-        const bounds = clipsRef.current?.getBoundingClientRect()
-        if (!bounds) return
-        const frame = Math.max(0, pixelToFrame(clientX - bounds.left, scale) - grabOffset)
-        moveTimelineTextClip(clipId, frame, { commit })
+      draggedRef.current = false
+      // 和镜头同一套点选：带修饰键加选 / 减选；按在选区里不动选区，拖的是整组。
+      const store = useWorkbenchStore.getState()
+      if (event.shiftKey || event.metaKey || event.ctrlKey) return store.selectTimelineClip(id, { additive: true })
+      const selection = store.selectedTimelineClipIds
+      const group = part === 'body' && selection.length > 1 && selection.includes(id)
+      if (!selection.includes(id)) store.selectTimelineClip(id)
+      const frameAt = (clientX: number) => {
+        const rect = clipsRef.current?.getBoundingClientRect()
+        return rect ? pixelToFrame(clientX - rect.left, scaleRef.current) : startFrame
       }
-
-      startSession({
+      const pressedAt = frameAt(event.clientX)
+      startEditSession({
         event,
+        clickSlop: 3,
         onMove: (move) => {
-          // 真正拖动才压撤销栈（纯点击 select 不污染栈）
-          if (!captured) {
-            captured = useWorkbenchStore.getState().captureTimelineUndo()
-          }
-          apply(move.clientX, false)
+          draggedRef.current = true
+          const moved = frameAt(move.clientX) - pressedAt
+          if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
+          const start = Math.max(0, startFrame + moved)
+          if (part === 'left') return retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
+          if (group) return useWorkbenchStore.getState().shiftTimelineClips(selection, moved)
+          retimeTimelineTextClip(id, start, start + endFrame - startFrame)
         },
-        onCommit: (up) => apply(up.clientX, true),
-        onCancel: () => revertCapturedTimelineEdit(captured),
-        onEnd: () => useWorkbenchStore.getState().timelineHistory.finishGesture(captured),
       })
     },
-    [moveTimelineTextClip, scale, selectTimelineTextClip, startSession],
+    [retimeTimelineTextClip, startEditSession],
   )
 
-  // 拖左/右边缘改时长：钉住对侧、移动本侧（resizeTextClip 已保证 ≥1 帧）。拖动 commit:false，松手 commit:true。
-  const beginResize = React.useCallback(
-    (event: React.PointerEvent<HTMLElement>, clipId: string, edge: 'left' | 'right') => {
-      event.preventDefault()
-      event.stopPropagation()
-      selectTimelineTextClip(clipId)
-      let captured: symbol | undefined
-
-      const apply = (clientX: number, commit: boolean) => {
-        const bounds = clipsRef.current?.getBoundingClientRect()
-        if (!bounds) return
-        const frame = Math.max(0, pixelToFrame(clientX - bounds.left, scale))
-        resizeTimelineTextClip(clipId, edge, frame, { commit })
-      }
-
-      startSession({
-        event,
-        onMove: (move) => {
-          if (!captured) {
-            captured = useWorkbenchStore.getState().captureTimelineUndo()
-          }
-          apply(move.clientX, false)
-        },
-        onCommit: (up) => apply(up.clientX, true),
-        onCancel: () => revertCapturedTimelineEdit(captured),
-        onEnd: () => useWorkbenchStore.getState().timelineHistory.finishGesture(captured),
-      })
-    },
-    [resizeTimelineTextClip, scale, selectTimelineTextClip, startSession],
-  )
-
+  if (textClips.length === 0) return null
+  const [emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel] = [
+    t('timelineEditor.textTrack.empty'), t('timelineEditor.textTrack.titleCard'), t('timelineEditor.textTrack.caption'),
+    t('timelineEditor.textTrack.resizeLeft'), t('timelineEditor.textTrack.resizeRight'),
+  ]
   return (
-    <div
-      className={cn(
-        'workbench-timeline-track',
-        'w-full min-h-[40px] grid grid-cols-[var(--workbench-timeline-label-width)_minmax(0,1fr)]',
-        'items-center mb-1 border-b-0',
-      )}
-      data-testid="timeline-text-track"
-      data-track-type="text"
-    >
-      <div
-        className={cn(
-          'workbench-timeline-track__label',
-          'sticky left-0 z-[3] flex items-center gap-[7px]',
-          'min-w-0 min-h-[40px] pr-3 border-r-0 bg-transparent',
-          'text-[var(--workbench-muted)] text-micro font-medium',
-        )}
-      >
-        <span className="flex-none w-2 h-2 rounded-full shadow-none bg-[var(--workbench-text)]" aria-hidden="true" />
-        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-          {t('timelineEditor.textTrack.title')}
-        </span>
-        <span
-          className={cn(
-            'flex-none min-w-0 h-auto ml-auto px-1.5 py-px inline-grid place-items-center border-0 rounded-full',
-            'bg-[var(--nomi-ink-05)] text-[var(--nomi-ink-40)] text-micro font-bold tabular-nums',
-          )}
-        >
-          {textClips.length}
-        </span>
-      </div>
+    <div className="workbench-timeline-track flex bg-workbench-lane" style={{ height: TIMELINE_ROW_HEIGHT.text }} data-testid="timeline-text-track" data-track-type="text">
+      <TimelineTrackHead kind="text" />
       <div
         ref={clipsRef}
-        className={cn(
-          'workbench-timeline-track__clips',
-          'relative min-h-[30px] overflow-hidden cursor-crosshair',
-          'border border-[var(--nomi-line-soft)] rounded-[var(--nomi-radius-sm)]',
-          'bg-[var(--nomi-ink-05)]',
-        )}
-        style={{
-          width: 'var(--workbench-timeline-content-width, 100%)',
-          minWidth: 'var(--workbench-timeline-content-width, 100%)',
-        }}
-        onPointerDown={(event) => {
-          const rect = clipsRef.current?.getBoundingClientRect()
-          if (rect) setTimelinePlayhead(clientXToFrame(event.clientX, rect.left, scale))
-        }}
+        className="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair"
+        onPointerDown={(event) => { const rect = clipsRef.current?.getBoundingClientRect(); if (rect) setTimelinePlayhead(clientXToFrame(event.clientX, rect.left, scale)) }}
       >
-        {textClips.length === 0 ? (
-          <div
-            className={cn(
-              'workbench-timeline-track__empty',
-              'absolute inset-0 flex items-center justify-center',
-              'border border-dashed border-[var(--nomi-line)] rounded-[var(--nomi-radius-sm)]',
-              'text-[var(--nomi-ink-40)] leading-none text-micro font-medium pointer-events-none',
-            )}
-          >
-          </div>
-        ) : null}
-        {textClips.map((clip) => {
-          const left = frameToPixel(clip.startFrame, scale)
-          const width = Math.max(24, frameToPixel(clip.endFrame - clip.startFrame, scale))
-          const selected = selectedTextClipId === clip.id
-          return (
-            <button
-              key={clip.id}
-              type="button"
-              className={cn(
-                'workbench-timeline-text-clip',
-                'absolute top-[5px] bottom-[5px] z-[1] flex items-center gap-1 px-2 overflow-hidden',
-                'rounded-[var(--nomi-radius-sm)] cursor-grab active:cursor-grabbing touch-none text-left',
-                'border bg-[var(--workbench-text-soft)] text-[var(--nomi-ink)] text-micro font-semibold',
-                selected
-                  ? 'border-[var(--workbench-text)] shadow-[0_0_0_1px_var(--workbench-text)]'
-                  : 'border-[color-mix(in_oklch,var(--workbench-text)_36%,transparent)]',
-              )}
-              style={{ left: `${left}px`, width: `${width}px` }}
-              data-text-clip-id={clip.id}
-              title={
-                clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')
-              }
-              onPointerDown={(event) => beginDrag(event, clip.id, clip.startFrame)}
-              onClick={() => setTimelinePlayhead(clip.startFrame)}
-            >
-              <IconLetterCase size={12} className="flex-none opacity-70" />
-              <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">
-                {clip.text || t('timelineEditor.textTrack.empty')}
-              </span>
-              <span
-                role="separator"
-                aria-label={t('timelineEditor.textTrack.resizeLeft')}
-                className="absolute inset-y-0 left-0 w-1.5 z-[2] cursor-ew-resize hover:bg-[var(--workbench-text)]"
-                onPointerDown={(event) => beginResize(event, clip.id, 'left')}
-                onClick={(event) => event.stopPropagation()}
-              />
-              <span
-                role="separator"
-                aria-label={t('timelineEditor.textTrack.resizeRight')}
-                className="absolute inset-y-0 right-0 w-1.5 z-[2] cursor-ew-resize hover:bg-[var(--workbench-text)]"
-                onPointerDown={(event) => beginResize(event, clip.id, 'right')}
-                onClick={(event) => event.stopPropagation()}
-              />
-            </button>
-          )
-        })}
+        {textClips.map((clip) => (
+          <TimelineTextClipItem key={clip.id} clip={clip} scale={scale} fps={fps} selected={selectedClipIds.includes(clip.id)} emptyText={emptyText} titleCardLabel={titleCardLabel} captionLabel={captionLabel} resizeLeftLabel={resizeLeftLabel} resizeRightLabel={resizeRightLabel} beginEdit={beginEdit} onClickClip={onClickClip} />
+        ))}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 // 问答页（/faq 与 /en/faq）：24 个面向真实搜索意图的创作者问答，全部落回已合入的功能与事实出处；
 // 不支持的能力明确写「目前不支持」。按 Schema.org / Google FAQPage 结构输出 JSON-LD。
+import { localizedRoutes } from './routes.mjs'
 import { contentByLocale } from './content.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
@@ -145,14 +146,72 @@ const english = {
   ],
 }
 
-const byLocale = { 'zh-CN': zhCN, en: english }
+const japanese = {
+  path: '/ja/faq',
+  meta: {
+    title: 'Nomiのよくある質問 | 生成料金、モデル接続、素材の保存先',
+    description: 'Nomiの利用料、カットごとの費用の見方、ComfyUIやMCPの設定、絵コンテとキャンバスの使い分け、素材の保存先など、映像制作にまつわる24の質問に答えます。',
+    imageAlt: 'Nomiのよくある質問',
+  },
+  eyebrow: 'よくある質問 · 全24件', titleLead: '映像づくりの', titleEmphasis: '疑問に答えます。',
+  lede: '使い始める前の料金や接続の疑問から、撮り直しのコツ、エージェントの実行権限、素材の扱いまで。',
+  pricingBtn: '料金表を見る', quickstartBtn: '使い方を見る',
+  groups: [
+    {
+      id: 'billing', kicker: '01 / 費用', title: '料金と無料で試す方法',
+      items: [
+        { q: '月額料金なしで使えるのはなぜですか？', a: 'NomiはAGPL-3.0で公開している無料のデスクトップアプリです。登録は不要で、生成料金はご自身のAPIキーで接続したサービスに直接支払います。ローカルのComfyUIも使えます。' },
+        { q: '生成料金に手数料が上乗せされますか？', a: 'Nomiの手数料はありません。キャンバスにはAPIMartの公開料金を基にした概算が表示されます。請求額は実際に利用したサービスで確認してください。' },
+        { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `上の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6の参考料金も掲載しています（${PRICE_CHECKED}確認）。` },
+        { q: '生成前に費用を確認できますか？', a: 'はい。キャンバスでモデル、解像度、尺を選ぶと、送信ボタンの横に概算料金が表示されます。条件を変えると金額も更新されます。' },
+        { q: '無料で制作の流れを試せますか？', a: 'ModelScopeなどの無料枠や、手元のComfyUIを使えます。有料モデルで構図を試すなら、低コストのサンプルモードも便利です。' },
+        { q: '料金表に確認日があるのはなぜですか？', a: '料金は提供元が変更することがあります。比較した時点と条件がわかるよう、確認日と公開ページへのリンクを添えています。' },
+      ],
+    },
+    {
+      id: 'providers', kicker: '02 / 接続', title: 'モデル、ComfyUI、MCP',
+      items: [
+        { q: 'ComfyUIを接続するには？', a: '設定のモデル一覧で「その他の接続方法」からローカルのComfyUIを選び、接続先（標準は127.0.0.1:8188）かクラウドのURLを入力します。workflow.jsonかAPI形式のJSONを貼り付けてください。一部のカスタムノードには対応していません。' },
+        { q: '最初から使える接続先は？', a: 'APIMart、Kie.ai、Volcano Engine Ark、ModelScope、Jimengの会員アカウント、OpenAI互換API、ローカルやクラウドのComfyUIに対応しています。' },
+        { q: 'ひとつの作品で複数のサービスを使えますか？', a: 'はい。絵コンテの各行やキャンバスの各ノードで、カットごとにモデルと接続先を選べます。' },
+        { q: '一覧にない新しいモデルを使うには？', a: '独自APIやComfyUI経由で接続できます。付属のモデル連携スキルを使い、Claude CodeやCodexに接続設定の追加を頼むこともできます。' },
+        { q: 'Claude Code、Codex、Cursorから操作するには？', a: '設定でMCPを有効にし、ガイドの接続手順に沿ってクライアントを設定します。APIキーそのものを外部アシスタントに渡さずに、絵コンテやキャンバスを操作できます。' },
+        { q: '生成中に通信が切れたらどうしますか？', a: 'もう一度生成する前に、タスクの復旧カードで接続先の処理状況を確認してください。すでに完了していれば結果を再取得できます。返金条件は各サービスで異なります。' },
+      ],
+    },
+    {
+      id: 'workflow', kicker: '03 / 制作', title: '絵コンテとカットの生成',
+      items: [
+        { q: '脚本から完成までの流れは？', a: '脚本を絵コンテに分け、人物や背景の参照画像を固定します。キャンバスでテイクを比べ、採用したカットをタイムラインに送ります。音楽と字幕を重ねてMP4に書き出せば完成です。' },
+        { q: '絵コンテ、キャンバス、リストの使い分けは？', a: '各カットの指示や尺を詰めるなら絵コンテ、テイクを枝分かれさせたりフレームを切り出したりするならキャンバス、全体を見渡すならリストが便利です。編集内容は同期されます。' },
+        { q: 'カットが変わっても人物や背景をそろえるには？', a: '絵コンテ上部に人物、衣装、背景の参照カードを固定し、プロンプト内で「@」を使って指定します。再現の精度はモデルによって変わります。' },
+        { q: 'サンプルモードはいつ使いますか？', a: '本番の解像度で生成する前に、構図やカメラの動き、間の取り方を確かめたいときに使います。Seedance 2.5などで利用できます。' },
+        { q: 'エージェントが確認なしで料金のかかる生成を始めることはありますか？', a: '初期設定では、やり直せる編集はすぐに行い、生成前には確認を求めます。自動実行を選ぶと個別の確認なしで生成が進みます。取り消せない操作は毎回確認します。' },
+        { q: '書き出す前に音楽や効果音、字幕を加えられますか？', a: 'はい。プレビューのタイムラインで映像、音声、音楽、字幕を重ねられます。Suno V6で作品に合わせた劇伴をつくり、1080pのMP4に仕上げることもできます。' },
+      ],
+    },
+    {
+      id: 'privacy', kicker: '04 / 保存と対応環境', title: 'プライバシーと現在の制限',
+      items: [
+        { q: 'プロジェクトはどこに保存されますか？', a: '脚本、絵コンテ、キャンバス、素材、書き出した映像はパソコン上の通常のフォルダーに保存されます。Nomiのクラウド同期はありません。外部モデルを使うときは通信が必要で、生成に必要な内容が接続先に送られます。' },
+        { q: 'APIキーはどこに保存されますか？', a: 'OSの暗号化機能をElectronのsafeStorage経由で使い、手元のユーザー設定フォルダーに保存します。キーがNomiのサーバーに送られることはありません。' },
+        { q: '診断情報は自動で送信されますか？', a: '匿名の基本診断は中国本土と米国では初期設定で有効で、アプリ内に案内が出ます。事前同意が必要な地域では許可するまで無効です。中国本土と事前同意が必要な地域では会話の共有を別途選べます。共有時はキーやメールアドレス、電話番号、ユーザー名を含むパスを端末上で除去し、送信した会話は30日後に削除します。設定の「一般」から診断を無効にできます。' },
+        { q: 'セリフに口の動きを合わせられますか？', a: '正確なリップシンクにはまだ対応していません。専用ツールで口の動きを合わせてから、動画をタイムラインに読み込んでください。' },
+        { q: 'Macで開発元の警告が出るのはなぜですか？', a: 'Mac版はAppleの公証前です。公式の配布元から入手したことを確認し、「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を選んでください。更新時は最新版をダウンロードします。' },
+        { q: 'ブラウザーやスマートフォンでも使えますか？', a: '現在はデスクトップ版のみです。AppleシリコンまたはIntel搭載のMacと、Windows（x64）に対応しています。' },
+      ],
+    },
+  ],
+}
+
+const byLocale = { 'zh-CN': zhCN, en: english, ja: japanese }
 
 export function renderFaqPage(locale, runtimeFacts) {
   const content = contentByLocale[locale]
   const page = byLocale[locale]
   const crumbs = [
-    { name: locale === 'zh-CN' ? '首页' : 'Home', path: '/' },
-    { name: locale === 'zh-CN' ? '常见问题' : 'FAQ', path: '/faq' },
+    { name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: '/' },
+    { name: locale === 'ja' ? content.footer.faq : locale === 'zh-CN' ? '常见问题' : 'FAQ', path: '/faq' },
   ]
   const anchors = page.groups.map((g) => ({ id: g.id, label: g.title, count: g.items.length }))
   const groupsHtml = page.groups.map((group) => {
@@ -202,7 +261,7 @@ ${renderDownloadBand(locale)}`
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     meta: page.meta,
-    alternates: { 'zh-CN': zhCN.path, en: english.path },
+    alternates: localizedRoutes(page.path),
     breadcrumbs: crumbs.map((c) => ({ name: c.name, path: localizedPath(locale, c.path) })),
     graph: [faqEntity],
   }, runtimeFacts)

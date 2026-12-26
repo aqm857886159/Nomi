@@ -7,7 +7,7 @@
 //   → 加参考（「+」→ 选择器 → 真上传一张图）
 //   → 切模型（菜单分别显示模型名与能力说明）
 //   → 四个复用宿主：节点错误报告 / 列表详情 / Agent 输入框的参考钮 / 分镜表镜头行。
-// 中文 + 浅色一遍、英文 + 暗色一遍；截图进 docs/evidence/2026-10-19-b1a/real/。
+// 中文 + 浅色一遍、英文 + 暗色一遍；截图写入 walkEvidenceDir 返回的目录，结束时打印路径。
 //
 // 用法：先 pnpm run build；node tests/ux/composer-b3-real.walk.mjs
 import { stationTimeout } from './_station-budget.mjs'
@@ -226,8 +226,10 @@ async function runPass({ locale, scheme }) {
       await composer().locator('[data-parameter-summary]').click()
       const panel = win.locator('[data-agent-parameter-panel]')
       await expectVisible(panel, '参数面板')
-      check(`[${tag}] 参数面板里没有「生成方式」那一段`, (await panel.locator('[data-agent-generation-mode]').count()) === 0)
-      await panel.getByRole('radio', { name: '9:16' }).first().click()
+      const ratio = panel.getByRole('radio', { name: '9:16' }).first()
+      const ratioProof = await proveProbe(ratio, '参数面板已渲染 9:16 比例选项')
+      await expectAbsent(panel.locator('[data-agent-generation-mode]'), { provenBy: ratioProof, message: `[${tag}] 参数面板里没有「生成方式」那一段` })
+      await ratio.click()
       // 面板打开期间摘要钮是冻结的（宽度稳定）：收起以后再读。
       await win.keyboard.press('Escape')
       await win.waitForFunction(() => /9:16/.test(document.querySelector('.generation-canvas-v2-node__composer [data-parameter-summary]')?.getAttribute('data-parameter-summary') ?? ''), null, { timeout: stationTimeout() })
@@ -342,9 +344,9 @@ async function runPass({ locale, scheme }) {
       const rows = await options.locator(optionLabel).allTextContents()
       const wan = options.filter({ has: win.locator(optionLabel, { hasText: 'Wan 2.7' }) }).first()
       const subtitle = await wan.locator(optionDescription).textContent()
-      const visibility = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.manageVisibility'), exact: true })
+      const visibility = menu.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.manageModels'), exact: true })
       const hasModelLabels = rows.length >= 3 && rows.every((name) => name.trim().length > 0)
-      check(`[${tag}] 模型菜单分开显示模型名与能力说明，底部有隐藏模型`,
+      check(`[${tag}] 模型菜单分开显示模型名与能力说明，底部有管理入口`,
         hasModelLabels && Boolean(subtitle?.trim()) && await visibility.isVisible(), JSON.stringify({ rows, subtitle }))
       await snap('08-model-menu')
       await wan.click()
@@ -361,6 +363,8 @@ async function runPass({ locale, scheme }) {
       await win.waitForFunction((label) => (document.querySelector('.generation-canvas-v2-node__composer [data-bar-segment="model-params"]')?.textContent ?? '').includes(label), name, { timeout: stationTimeout() })
       await win.keyboard.press('Escape')
     }
+    const unused = composer().locator('[data-reference-unused]')
+    const slotTile = composer().locator('[data-asset-slot] [data-asset-tile]')
     const tileCounts = () => composer().evaluate((el) => ({
       tiles: el.querySelectorAll('[data-reference-row] [data-asset-tile]').length,
       unused: el.querySelectorAll('[data-reference-row] [data-reference-unused]').length,
@@ -375,7 +379,9 @@ async function runPass({ locale, scheme }) {
       const firstLastRow = rows.find((row) => row.name === modeName(ml, 'firstLast'))
       await snap('20-roundtrip-three-firstlast')
       const after = await tileCounts()
-      check(`[${tag}] 3 张上传参考：首尾帧置灰并说原因，3 张一张不少、没有「未用到」`, Boolean(firstLastRow?.disabled) && before.tiles === 3 && after.tiles === 3 && after.unused === 0, JSON.stringify({ before, after, rows }))
+      const tilesProof = await proveProbe(composer().locator('[data-reference-row] [data-asset-tile]'), '关闭方式菜单后参考图仍在')
+      await expectAbsent(unused, { provenBy: tilesProof, message: '三张上传参考都在用' })
+      check(`[${tag}] 3 张上传参考：首尾帧置灰并说原因，3 张一张不少、没有「未用到」`, Boolean(firstLastRow?.disabled) && before.tiles === 3 && after.tiles === 3, JSON.stringify({ before, after, rows }))
     })
     await section('remove-then-first-last', async () => {
       // 删掉 1 张（悬停出 ×）→ 剩 2 张，首尾帧可点 → 切过去 2 格、没有未用到 → 切回全能参考还是 2 张（列表一张不少）。
@@ -384,14 +390,17 @@ async function runPass({ locale, scheme }) {
       await composer().locator('[data-reference-row] [data-asset-tile-remove]').last().click()
       await win.waitForFunction(() => document.querySelectorAll('.generation-canvas-v2-node__composer [data-reference-row] [data-asset-tile]').length === 2, null, { timeout: stationTimeout() })
       await pickMode('firstLast')
-      await expectVisible(composer().locator('[data-asset-slot-label]').first(), '首尾帧格出现')
+      const labels = composer().locator('[data-asset-slot-label]')
+      await expectVisible(labels.first(), '首尾帧格出现')
+      const labelsProof = await proveProbe(labels, '首尾帧模式显示格子标签')
+      await expectAbsent(unused, { provenBy: await proveProbe(slotTile, '首尾帧格已放入参考图'), message: '两张参考都在用' })
       const mid = await tileCounts()
       await pickMode('reference')
-      await win.waitForFunction(() => !document.querySelector('.generation-canvas-v2-node__composer [data-asset-slot-label]'), null, { timeout: stationTimeout() }).catch(() => {})
+      await expectAbsent(labels, { provenBy: labelsProof, message: '切回全能参考后收起首尾帧格' }, stationTimeout())
       const back = await tileCounts()
       await win.mouse.move(5, 5)
       await snap('25-remove-unused-back')
-      check(`[${tag}] 删到 2 张：首尾帧 2 格、没有未用到；切回全能参考 2 张一张不少`, mid.slots === 2 && mid.unused === 0 && back.tiles === 2, JSON.stringify({ mid, back }))
+      check(`[${tag}] 删到 2 张：首尾帧 2 格、没有未用到；切回全能参考 2 张一张不少`, mid.slots === 2 && back.tiles === 2, JSON.stringify({ mid, back }))
     })
     await section('legacy-parked', async () => {
       // 旧工程以前藏着的首帧：淡显「未用到」、悬停写「名字 · 点一下用上」；点一下放回在用，一张不少（#1269 条件 4）。
@@ -404,35 +413,38 @@ async function runPass({ locale, scheme }) {
       const tip = (await win.locator('[data-asset-tile-tip]').textContent()) ?? ''
       check(`[${tag}] board:ComposerB3/ref.slot.unused · 旧工程残留先放一边，悬停写「点一下用上」（真机）`, new RegExp(uiTextPattern(uiText(en ? 'en' : 'zh-CN', 'assetLibrary.refRow.useParked'))).test(tip), tip)
       await snap('26-legacy-parked-hover')
+      const parkedProof = await proveProbe(unused, '旧工程先放一边的参考标为未用到')
       await parked.click()
-      await win.waitForFunction(() => !document.querySelector('.generation-canvas-v2-node__composer [data-reference-unused]'), null, { timeout: stationTimeout() })
-      const after = { tiles: await composer().locator('[data-reference-row] [data-asset-tile]').count(), unused: await composer().locator('[data-reference-row] [data-reference-unused]').count() }
-      check(`[${tag}] board:ComposerB3/ref.slot.unused · 点一下用上：放回在用，一张不少（真机）`, after.tiles === before && after.unused === 0, JSON.stringify({ before, after }))
+      await expectAbsent(unused, { provenBy: parkedProof, message: '点一下用上后不再有未用到的参考' }, stationTimeout())
+      const after = await tileCounts()
+      check(`[${tag}] board:ComposerB3/ref.slot.unused · 点一下用上：放回在用，一张不少（真机）`, after.tiles === before, JSON.stringify({ before, after }))
       await snap('27-legacy-restored')
     })
 
     await section('two-ref-edges-into-first-last', async () => {
       await selectNode('edges-video')
-      await expectVisible(composer().locator('[data-asset-slot] [data-asset-tile]').first(), '首帧格里有连线来的图')
+      await expectVisible(slotTile.first(), '首帧格里有连线来的图')
+      await expectAbsent(unused, { provenBy: await proveProbe(slotTile, '连线参考图落入首尾帧格'), message: '两条参考连线都在用' })
       const counts = await tileCounts()
       await win.mouse.move(5, 5)
       await snap('24-two-ref-edges-first-last')
-      check(`[${tag}] 两条参考连线进首尾帧：首帧、尾帧各一条，没有未用到（用户 10-22 拍板 ⑪）`, counts.slots === 2 && counts.unused === 0, JSON.stringify(counts))
+      check(`[${tag}] 两条参考连线进首尾帧：首帧、尾帧各一条，没有未用到（用户 10-22 拍板 ⑪）`, counts.slots === 2, JSON.stringify(counts))
     })
     await section('roundtrip-thirty-refs', async () => {
       await selectNode('thirty-video')
       const before = await tileCounts()
       await pickModel('Veo 3.1')
-      await expectVisible(composer().locator('[data-reference-unused]').first(), 'Veo 3.1 下放不下的图淡显「未用到」')
+      await expectVisible(unused.first(), 'Veo 3.1 下放不下的图淡显「未用到」')
+      const veoProof = await proveProbe(unused, 'Veo 3.1 下参考图超限')
       const there = await tileCounts()
       await snap('22-roundtrip-thirty-veo')
       const metaOf = () => win.evaluate(() => { const n = window.__nomiCanvasStore?.getState().nodes.find((node) => node.id === 'thirty-video'); return n ? { archetype: n.meta?.archetype, modelKey: n.meta?.modelKey, refs: (n.meta?.referenceImageUrls ?? []).length } : null })
       const atVeo = await metaOf()
       await pickModel('Seedance 2.5')
-      await win.waitForFunction(() => !document.querySelector('.generation-canvas-v2-node__composer [data-reference-unused]'), null, { timeout: stationTimeout() }).catch(() => {})
+      await expectAbsent(unused, { provenBy: veoProof, message: '切回 Seedance 2.5 后所有参考图恢复在用' }, stationTimeout())
       const back = { ...(await tileCounts()), atVeo, meta: await metaOf() }
       await snap('23-roundtrip-thirty-back')
-      check(`[${tag}] 往返：30 张 → Veo 3.1（在用 + 未用到 = 30）→ 切回 Seedance 2.5，30 张一张不少`, before.tiles === 30 && there.tiles === 30 && there.unused > 0 && back.tiles === 30 && back.unused === 0, JSON.stringify({ before, there, back }))
+      check(`[${tag}] 往返：30 张 → Veo 3.1（在用 + 未用到 = 30）→ 切回 Seedance 2.5，30 张一张不少`, before.tiles === 30 && there.tiles === 30 && there.unused > 0 && back.tiles === 30, JSON.stringify({ before, there, back }))
     })
 
     await section('host-error-report', async () => {

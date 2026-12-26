@@ -13,6 +13,7 @@ import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
+import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
@@ -67,7 +68,7 @@ beforeAll(async () => {
 /** 组件测试用的固定 owner：值写死、编辑不写回。设计实验室那份（src/devlab/designLab/fixedEditorOwner.ts）只给实验室用，
  *  src/ 里实验室以外的文件（含测试）引它会被 check:design-lab 拦，所以测试就地写一份。 */
 function fixedEditorOwner<V>(value: V): NomiEditorOwner<V> {
-  return { subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined }
+  return { id: 'fixed', subscribe: () => () => undefined, getSnapshot: () => value, write: () => undefined }
 }
 
 describe('① 用户气泡', () => {
@@ -557,6 +558,42 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(markup).toContain('拒绝原因（可选）')
     expect(markup).toContain('确认不要')
   })
+
+  it('命令确认卡默认折叠原样命令，附声明；一击即拒仅作用于审批卡，付费条保留两步', () => {
+    const markup = html(el(V4Intervention, { ...NO_HANDLERS,
+      data: {
+        kind: 'approval-irreversible',
+        title: zhAgentResident.toolShell,
+        badge: '不可逆',
+        summary: '清理构建目录',
+        command: { text: 'rm -rf dist', toggleLabel: zhAgentPanelV4.commandShow, disclaimer: zhAgentPanelV4.commandReferenceOnly },
+      },
+      labels: slotLabels,
+    }))
+    expect(markup).toContain('data-v4-block="slot-command"')
+    expect(markup).toContain('<details')
+    expect(markup).not.toMatch(/data-v4-block="slot-command"[^>]*open/)
+    expect(markup).toContain('rm -rf dist')
+    expect(markup).toContain(zhAgentPanelV4.commandShow)
+    expect(markup).toContain(zhAgentPanelV4.commandReferenceOnly)
+
+    const followUp = html(el(V4RejectFollowUp, {
+      placeholder: zhAgentPanelV4.rejectFollowUpPlaceholder,
+      submitLabel: '发送',
+      dismissLabel: '关闭',
+      onSubmit: () => undefined,
+      onDismiss: () => undefined,
+    }))
+    expect(followUp).toContain('data-v4-block="reject-follow-up"')
+    expect(followUp).toContain('data-v4-control="reject-follow-up"')
+    expect(followUp).toContain(zhAgentPanelV4.rejectFollowUpPlaceholder)
+
+    const cards = readFileSync(new URL('./AgentPanelV4Cards.tsx', import.meta.url), 'utf8')
+    const spendBar = readFileSync(new URL('./AgentPanelV4SpendBar.tsx', import.meta.url), 'utf8')
+    expect(cards).toContain("useSlotReject(data, onReject, 'one-click')")
+    expect(spendBar).toContain('useSlotReject(data, onReject)')
+    expect(spendBar).not.toContain('one-click')
+  })
 })
 
 describe('⑥ 队列行', () => {
@@ -805,7 +842,7 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
           failed: true,
           toolCount: 1,
           retries: 0,
-          label: '已调用 edit_timeline',
+          label: '已调用 move_clips',
           details: [
             {
               index: 1,

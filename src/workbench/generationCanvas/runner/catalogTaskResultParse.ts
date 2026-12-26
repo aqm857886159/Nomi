@@ -40,10 +40,6 @@ function describeTaskFailure(result: TaskResultDto): string {
   return formatTaskFailureMessage(asTrimmedString(result.error), { taskId: result.id, kind: result.kind }, uiFailureLocale())
 }
 
-function readDurationSeconds(asset: { durationSeconds?: unknown } | null | undefined): number | undefined {
-  return asFiniteNumber(asset?.durationSeconds)
-}
-
 export type TaskSettlementMeta = {
   settledCredits?: number
   settledUsd?: number
@@ -135,11 +131,10 @@ export function normalizeCatalogTaskResults(
       id: index === 0 ? baseId : `${baseId}-${index + 1}`,
       type,
       url: asset.url,
-      // 预览两栏只走落盘回执的那一个投影（小图 + 事实）；旧缓存结果里 thumbnailUrl = url 的形状在这里就被拒掉。
+      // 预览两栏和时长只走落盘回执的那一个投影；旧缓存结果里 thumbnailUrl = url 的形状在这里就被拒掉。
       ...canvasPreviewFieldsFromReceipt(type, asset, asset.url),
       ...(asset.providerUrl ? { providerUrl: asset.providerUrl } : {}),
       model: selectedModelKey(node) || undefined,
-      durationSeconds: type === 'video' ? readDurationSeconds(asset) : undefined,
       taskId: result.id,
       taskKind: type,
       assetId: asset.assetId || undefined,

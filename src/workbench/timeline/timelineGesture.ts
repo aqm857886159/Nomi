@@ -74,16 +74,26 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
     onCancel: () => finish('interrupted', null),
   })
 
+  let lastMove: PointerEvent | null = null
   const handleMove = (event: PointerEvent) => {
     if (event.pointerId !== pointerId || finished) return
     if (!workspaceInputSurfaceIsActive(target)) { finish('interrupted', null); return }
+    lastMove = event
     input.onMove?.(event)
   }
   const handleUp = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
     finish(workspaceInputSurfaceIsActive(target) ? 'release' : 'interrupted', event)
   }
+  // ⌘ / Ctrl / ⌥ 按下松开不产生指针事件：用最后一次的位置重放一遍，拖到一半也立刻生效。
+  const handleModifier = (event: KeyboardEvent) => {
+    if (!['Meta', 'Control', 'Alt'].includes(event.key) || !lastMove || finished) return
+    const { clientX, clientY } = lastMove
+    const { metaKey, ctrlKey, shiftKey, altKey } = event
+    input.onMove?.({ pointerId, clientX, clientY, metaKey, ctrlKey, shiftKey, altKey, preventDefault: () => {} } as PointerEvent)
+  }
   const handleKeyDown = (event: KeyboardEvent) => {
+    handleModifier(event)
     if (!workspaceInputSurfaceIsActive(target) || event.key !== 'Escape') return
     event.preventDefault()
     finish('escape', null)
@@ -96,6 +106,7 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
     window.removeEventListener('pointermove', handleMove)
     window.removeEventListener('pointerup', handleUp)
     window.removeEventListener('keydown', handleKeyDown, true)
+    window.removeEventListener('keyup', handleModifier, true)
     lease.release()
     try { if (target?.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId) } catch { /* 已丢失 */ }
     try {
@@ -109,6 +120,7 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
   window.addEventListener('pointermove', handleMove)
   window.addEventListener('pointerup', handleUp)
   window.addEventListener('keydown', handleKeyDown, true)
+  window.addEventListener('keyup', handleModifier, true)
 
   return {
     get active() { return !finished },
@@ -134,12 +146,45 @@ export function usePointerSession(): (input: PointerSessionInput) => PointerSess
   }, [])
 }
 
+type TimelineEditSessionInput = {
+  event: { pointerId: number; clientX: number; clientY: number; currentTarget: EventTarget | null }
+  /** 每次移动都从按下之前的时间轴重算，所以这里传总位移对应的结果，不传增量。滑块自己有 onChange，不用传。 */
+  onMove?: (event: PointerEvent) => void
+  /** 按下那一刻就算开始：滑块点一下轨道，值当场就跳了。 */
+  fromPress?: boolean
+  /** 横向挪多少像素以内还算点击。 */
+  clickSlop?: number
+  onCancel?: () => void
+  onEnd?: () => void
+}
+
 /**
- * 工作台时间轴（全局轨道）的编辑是「首次真动才压撤销栈、拖动中实时写 store、松手 commit」。
- * 被打断时撤销栈顶就是按下之前的那一帧，弹回去 = 回到拖之前，不留半截拖动（也不留 redo）。
- * `captured` 为 false（还没真动过）时什么都不能弹——否则会撤掉用户上一个无关的编辑。
+ * 拖动改时间轴内容的手势全走这里：真动了才记下按下之前的时间轴，松手落成一步撤销并落盘一次；
+ * 拖回原位、被打断都等于没拖过。
  */
-export function revertCapturedTimelineEdit(captured: symbol | undefined): void {
-  if (!captured) return
-  useWorkbenchStore.getState().cancelTimelineGesture(captured)
+export function useTimelineEditSession(): (input: TimelineEditSessionInput) => void {
+  const startSession = usePointerSession()
+  return React.useCallback(({ event, onMove, fromPress = false, clickSlop = 0, onCancel, onEnd }) => {
+    const store = useWorkbenchStore.getState
+    const startX = event.clientX
+    let token: symbol | undefined
+    startSession({
+      event,
+      onMove: (move) => {
+        if (!token && clickSlop && Math.abs(move.clientX - startX) <= clickSlop) return
+        token ??= store().captureTimelineUndo()
+        onMove?.(move)
+      },
+      onCommit: () => { if (token) store().commitTimelineGesture(token) },
+      onCancel: () => {
+        if (token) store().cancelTimelineGesture(token)
+        onCancel?.()
+      },
+      onEnd: () => {
+        store().timelineHistory.finishGesture(token)
+        onEnd?.()
+      },
+    })
+    if (fromPress) token = store().captureTimelineUndo()
+  }, [startSession])
 }

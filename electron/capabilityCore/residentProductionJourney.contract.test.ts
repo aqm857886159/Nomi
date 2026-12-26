@@ -20,6 +20,7 @@ import { createPiGenerationTransportAdapterForTest as createPiGenerationTranspor
 import { GENERATION_METHODS } from '../shared/agentCapabilities/generation';
 import type { ProjectLeaseV2 } from './projectLease';
 import { bindLaneProjectSession } from '../agentLane/laneProjectSession';
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 /**
  * A zero-quota contract fixture for the resident Agent's long-form seam.
@@ -161,7 +162,7 @@ async function createSurfaceAdapters() {
     randomId: () => `surface-id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "resident-workbench" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: PROJECT_ID, suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: PROJECT_ID, suspension });
   const session = registry.openProjectSession(owner, binding.binding);
 
   const timelineWrites: unknown[] = [];
@@ -191,7 +192,6 @@ async function createSurfaceAdapters() {
           operation: "export_timeline",
           accepted: true,
           jobId: "resident-export-5m",
-          backend: "filtergraph",
           timelineRevision: "timeline-revision-2",
           durationFrames: 9_000,
           profile: { aspectRatio: "16:9", resolution: "1080p", quality: "standard" },
@@ -308,13 +308,13 @@ describe("resident Agent production journey (zero quota contract)", () => {
 
     // 模型面上真有这条长片旅程需要的每一个动词（内部 profile 由注册表派生，不再按意图路由裁剪）。
     const toolNames = modelFacingToolSpecs("internal").map((tool) => tool.name);
-    // 20 动词（设计正本 §5）：写文稿 / 排镜头 / 出卡 / 跟任务 / 剪 / 导出；Run 家族不上模型面（§5.3）。
+    // 模型动词（设计正本 §5）：写文稿 / 排镜头 / 出卡 / 跟任务 / 剪 / 导出；Run 家族不上模型面（§5.3）。
     expect(toolNames).toEqual(expect.arrayContaining([
       "write_script",
-      "draft_shots",
+      "add_shots", "add_anchors", "update_shots",
       "generate",
       "check_job",
-      "edit_timeline",
+      "add_clips",
       "export_video",
     ]));
     expect(toolNames).not.toContain("start_production_run");

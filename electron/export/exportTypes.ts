@@ -1,10 +1,8 @@
-export type ExportAspectRatio = "16:9" | "9:16" | "1:1" | "4:5" | "3:4" | "4:3" | "21:9";
 export type ExportResolution = "720p" | "1080p" | "source";
 export type ExportQuality = "small" | "standard" | "high";
-export type ExportPreset = "publish" | "edit" | "share" | "webm";
+export type ExportPreset = "publish" | "edit" | "share";
 export type ExportAudioMode = "mute" | "preserve-source" | "mixdown";
 
-import { EXPORT_JOB_STATUSES } from "../shared/contracts/exportTypes";
 import type { ExportJobStatus } from "../shared/contracts/exportTypes";
 
 export { EXPORT_JOB_STATUSES } from "../shared/contracts/exportTypes";
@@ -13,7 +11,7 @@ export type { ExportJobStatus } from "../shared/contracts/exportTypes";
 export type ExportStage = Exclude<ExportJobStatus, "queued" | "succeeded" | "failed" | "cancelled">;
 
 export type ExportProfile = {
-  preset: Exclude<ExportPreset, "webm">;
+  preset: ExportPreset;
   container: "mp4";
   videoCodec: "h264";
   audioCodec: "aac" | "none";
@@ -26,7 +24,6 @@ export type ExportProfile = {
   quality: ExportQuality;
 };
 
-export const EXPORT_PRESETS: readonly ExportPreset[] = ["publish", "edit", "share", "webm"];
 export const EXPORT_STAGES: readonly ExportStage[] = ["preparing", "planning", "rendering", "encoding", "muxing", "finalizing"];
 
 const PRODUCTION_PRESETS: readonly ExportProfile["preset"][] = ["publish", "edit", "share"];

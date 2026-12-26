@@ -1,20 +1,5 @@
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 
-const DEFAULT_TRANSITION_FRAMES = 15
-const PREVIEW_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
-const EXPORT_TRANSITION_TYPES = new Set<TimelineTransition['type']>(['cut', 'dissolve', 'fade'])
-
-export type TimelineSourceWindowFeedback = {
-  trimmed: boolean
-  sourceFrameCount: number
-  sourceStartFrame: number
-  sourceEndFrame: number
-  trimmedStartFrames: number
-  trimmedEndFrames: number
-  startPercent: number
-  widthPercent: number
-}
-
 export type TimelineTransitionFeedbackReason =
   | 'missing_endpoint'
   | 'non_visual'
@@ -24,55 +9,17 @@ export type TimelineTransitionFeedbackReason =
   | 'not_contiguous'
   | 'invalid_duration'
   | 'duplicate_connection'
-  | 'unsupported_type'
 
 export type TimelineTransitionFeedback = {
   transition: TimelineTransition
   placementTrackId: string | null
   boundaryFrame: number
   connected: boolean
-  previewSupported: boolean
-  exportSupported: boolean
+  from: TimelineClip | null
+  to: TimelineClip | null
   durationFrames: number | null
+  /** 为什么不起作用；空的就是预览、导出里都会有。 */
   reason: TimelineTransitionFeedbackReason | null
-}
-
-function finiteFrame(value: number, fallback: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : fallback
-}
-
-export function resolveTimelineSourceWindow(
-  clip: Pick<TimelineClip, 'type' | 'frameCount' | 'offsetStartFrame' | 'offsetEndFrame'>,
-): TimelineSourceWindowFeedback {
-  const sourceFrameCount = Math.max(1, finiteFrame(clip.frameCount, 1))
-  if (clip.type === 'image') {
-    return {
-      trimmed: false,
-      sourceFrameCount,
-      sourceStartFrame: 0,
-      sourceEndFrame: sourceFrameCount,
-      trimmedStartFrames: 0,
-      trimmedEndFrames: 0,
-      startPercent: 0,
-      widthPercent: 100,
-    }
-  }
-
-  const sourceStartFrame = Math.min(sourceFrameCount - 1, finiteFrame(clip.offsetStartFrame, 0))
-  const requestedEndFrame = sourceFrameCount - finiteFrame(clip.offsetEndFrame, 0)
-  const sourceEndFrame = Math.min(sourceFrameCount, Math.max(sourceStartFrame + 1, requestedEndFrame))
-  const trimmedEndFrames = sourceFrameCount - sourceEndFrame
-
-  return {
-    trimmed: sourceStartFrame > 0 || trimmedEndFrames > 0,
-    sourceFrameCount,
-    sourceStartFrame,
-    sourceEndFrame,
-    trimmedStartFrames: sourceStartFrame,
-    trimmedEndFrames,
-    startPercent: (sourceStartFrame / sourceFrameCount) * 100,
-    widthPercent: ((sourceEndFrame - sourceStartFrame) / sourceFrameCount) * 100,
-  }
 }
 
 type LocatedClip = {
@@ -102,22 +49,26 @@ function resolveConnectionReason(
   return null
 }
 
+/** 没写时长的转场：15 帧，短段最多占一半。 */
+const defaultTransitionFrames = (from: TimelineClip, to: TimelineClip): number =>
+  Math.min(15, Math.floor(Math.min(from.endFrame - from.startFrame, to.endFrame - to.startFrame) / 2))
+
 function resolvedTransitionDuration(
   transition: TimelineTransition,
   from: LocatedClip | undefined,
   to: LocatedClip | undefined,
 ): number | null {
-  if (transition.type === 'cut') return 0
+  if (transition.type !== 'dissolve' && transition.type !== 'fade') return 0
   if (transition.durationFrames !== undefined) return transition.durationFrames
-  if (!from || !to) return null
-  const shortestClip = Math.min(from.clip.endFrame - from.clip.startFrame, to.clip.endFrame - to.clip.startFrame)
-  return Math.min(DEFAULT_TRANSITION_FRAMES, Math.floor(shortestClip / 2))
+  return from && to ? defaultTransitionFrames(from.clip, to.clip) : null
 }
 
 export function resolveTimelineTransitionFeedback(
   tracks: readonly TimelineTrack[],
   transitions: readonly TimelineTransition[] = [],
 ): TimelineTransitionFeedback[] {
+  // 播放和导出每一帧都来问，没有转场就别把整条片子过一遍。
+  if (transitions.length === 0) return []
   const located = locateClips(tracks)
   const outgoing = new Set<string>()
   const incoming = new Set<string>()
@@ -126,17 +77,13 @@ export function resolveTimelineTransitionFeedback(
     const from = located.get(transition.fromClipId)
     const to = located.get(transition.toClipId)
     const placementTrackId = from?.track.id ?? to?.track.id ?? null
-    const boundaryFrame = finiteFrame(from?.clip.endFrame ?? to?.clip.startFrame ?? 0, 0)
+    const boundaryFrame = from?.clip.endFrame ?? to?.clip.startFrame ?? 0
     const connectionReason = resolveConnectionReason(from, to)
     const connected = connectionReason === null
     const durationFrames = resolvedTransitionDuration(transition, from, to)
     let reason = connectionReason
 
-    if (reason === null && !EXPORT_TRANSITION_TYPES.has(transition.type)) {
-      reason = 'unsupported_type'
-    }
-
-    if (reason === null && transition.type !== 'cut') {
+    if (reason === null && (transition.type === 'dissolve' || transition.type === 'fade')) {
       const shortestClip = Math.min(
         (from?.clip.endFrame ?? 0) - (from?.clip.startFrame ?? 0),
         (to?.clip.endFrame ?? 0) - (to?.clip.startFrame ?? 0),
@@ -150,12 +97,10 @@ export function resolveTimelineTransitionFeedback(
         reason = 'invalid_duration'
       } else if (outgoing.has(transition.fromClipId) || incoming.has(transition.toClipId)) {
         reason = 'duplicate_connection'
+      } else {
+        outgoing.add(transition.fromClipId)
+        incoming.add(transition.toClipId)
       }
-    }
-
-    if (reason === null && transition.type !== 'cut') {
-      outgoing.add(transition.fromClipId)
-      incoming.add(transition.toClipId)
     }
 
     return {
@@ -163,12 +108,18 @@ export function resolveTimelineTransitionFeedback(
       placementTrackId,
       boundaryFrame,
       connected,
-      previewSupported: reason === null && PREVIEW_TRANSITION_TYPES.has(transition.type),
-      exportSupported: reason === null && EXPORT_TRANSITION_TYPES.has(transition.type),
+      from: from?.clip ?? null,
+      to: to?.clip ?? null,
       durationFrames,
       reason,
     }
   })
+}
+
+/** 这条轨上哪些接缝放得下这样一个转场。接缝上的「+」和右键「套用到所有接缝」读同一份。 */
+export function resolveOpenSeams(track: TimelineTrack, template: Pick<TimelineTransition, 'type' | 'durationFrames'>): TimelineTransitionFeedback[] {
+  const seams = track.clips.slice(1).map((to, index) => ({ ...template, fromClipId: track.clips[index].id, toClipId: to.id }))
+  return resolveTimelineTransitionFeedback([track], seams).filter(({ reason }) => reason === null)
 }
 
 export function groupTimelineTransitionFeedbackByTrack(

@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
+import { scanEvidence, TEST_FILE, walkSites } from './lib/scanGuardDetect.mjs'
 import { implementationFiles } from './pre-push-gate-inputs.mjs'
 
 /** 默认只看代码类扩展名；扫非代码文件（技能 md、站点 html、json 夹具）的守卫在条目里写 exts: '*'。 */
@@ -41,6 +41,8 @@ export const SCAN_GUARDS = Object.freeze([
   // 2026-11-20：付费放行只在一个家判（spend.approval-decision）；遍历 src、electron 找误导性的恒真「算批准」回执（<1 秒）。
   { file: 'scripts/concept-owners-approval.node-test.mjs', roots: ['src', 'electron'], files: ['scripts/concept-owners-approval.mjs', 'scripts/concept-owners-scan.mjs'] },
   { file: 'scripts/asset-file-owner.node-test.mjs', roots: ['src/workbench/generationCanvas/nodes/versionCards'], files: ['eslint.config.mjs', 'src/workbench/assets/assetFileDeletion.ts', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'] }, // 两种桥删除及版本面间接绕法片段必须报错，真实owner必须通过
+  // 2026-12-24：删 / 加了测试，测试世界的冻结名单（not-yet-migrated/*.json）要对得上；两条线删了测试、名单没跟着改，本机全绿到 CI 才红。
+  { file: 'tests/world/world.locks.test.mjs', match: TEST_FILE, files: ['tests/world/not-yet-migrated/fsLock.json', 'tests/world/not-yet-migrated/exportLock.json'] },
   // 2026-11-22：走查启动器手传目录的冻结名单对账；遍历 tests / scripts / evals 找名单外手传目录的走查启动调用（<2 秒）。
   { file: 'tests/ux/launcherDirs.test.mjs', roots: ['tests', 'scripts', 'evals'], files: ['tests/ux/not-yet-migrated/launcherDirs.json'] },
   { file: 'scripts/typecheck.node-test.mjs', roots: ['scripts'], exts: '*' }, // tsc 启动只归统一入口；新增文件也必须检查（<1 秒）。
@@ -99,6 +101,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'electron/catalog/vendorAuthSpecReadPaths.test.ts', roots: ELECTRON }, // 5 秒
   { file: 'electron/nativeDialogParent.invariant.test.ts', roots: ELECTRON }, // 4 秒
   { file: 'electron/productionRun/landFirstOneAdmission.test.ts', roots: ELECTRON }, // 6 秒
+  { file: 'electron/productionRun/productionRunLockRenewal.test.ts', roots: ELECTRON }, // 手工拿 Run 锁的文件进清单、手写续租不许新增（<1 秒）
   { file: 'electron/settings/sideBySideInstallSeed.test.ts', roots: ELECTRON }, // 3 秒
   { file: 'electron/shared/agentCapabilities/directGenerationBrakes.boundaries.test.ts', roots: ELECTRON }, // 代答付费只剩一个入口：遍历 electron 找直接调 spendDecidedByPolicy 的生产文件（3 秒）
   { file: 'electron/shared/agentCapabilities/modelHandle.structure.test.ts', roots: ['electron', 'src'] }, // 模型完整名字只在 modelHandle.ts 拼和切、写下的名字只在那里认、发送方式只在 modeForInputs 挑：遍历 electron + src 的生产代码（2 秒）
@@ -191,10 +194,6 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
-    reason: '测试世界元测试：起一个子 vitest 跑 10 份固定夹具再对账，并核对 electron/settings 的写口名单；单跑远超 20 秒，推送前入口不跑，CI 的 vitest 车道里照跑',
-    files: ['tests/world/world.locks.test.mjs'],
-  },
-  {
     reason: '编译车道（test:agent-runtime：tsc -p tests/agent-runtime → .tmp → node --test）：推送前入口不做 tsc 编译，改用 tsx 直跑实测 lane-open-graph 8 条里 5 条红、skill-catalog-migration 24 条里 2 条红（路径按编译产物目录写死），跑了也只会假红',
     files: ['tests/agent-runtime/lane-open-graph.test.mts', 'tests/agent-runtime/skill-catalog-migration.test.mts'],
   },
@@ -221,6 +220,7 @@ export const SCAN_GUARD_COVERED_BY_GATE = Object.freeze({
  */
 export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/perf/preview-cut-30fps-bench.node-test.mjs': 'preview-cut-30fps-bench.mjs 只枚举媒体夹具目录。经 _launchApp.mjs 间接引入的 electron-build-artifacts.mjs 用于查找构建产物，单测不启动 Electron，也不遍历仓库源码做全集断言',
+  'tests/ux/design-lab/pairedRuntime.test.mjs': '测样张运行包的打包工具：readdirSync 只走测试自建临时目录里的 pnpm 链接，不遍历仓库源码做全集断言',
   'tests/ux/design-lab/localRelative.test.mjs': '测同机比较工具：导入闭包的 readdirSync 只枚举工作树外快照缓存，不遍历仓库源码做全集断言',
   'scripts/eng-metrics.node-test.mjs': '测指标脚本：readContracts 喂的是测试自建的临时 docs/fixes 夹具（运行时实测没有遍历仓库目录）',
   'scripts/build-marketing-site.node-test.mjs': '同 check-site-attribution：validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',
@@ -374,4 +374,12 @@ export function gateImplementation(scriptTexts, root, exists) {
     if (exists(ref)) refs.add(ref)
   }
   return implementationFiles([...refs], root)
+}
+
+/** 批量跑红了：失败输出只回放最后几行，会只剩最后一个红的；这里把所有红的守卫测试文件点名，并给出只重跑它们的命令（放在输出末尾，回放时一定看得到）。 */
+export function failedGuardSummary(output, ran) {
+  const lines = String(output).split('\n').filter((line) => line.includes('FAIL'))
+  const failed = ran.filter((file) => lines.some((line) => line.includes(file)))
+  if (failed.length === 0) return '[pre-push] 批量守卫红了，但输出里没认出是哪几个（看上面的 FAIL 行）'
+  return [`[pre-push] 红的守卫测试 ${failed.length} 个：`, ...failed.map((file) => `  ${file}`), `只重跑它们：node node_modules/vitest/vitest.mjs run ${failed.join(' ')}`].join('\n')
 }

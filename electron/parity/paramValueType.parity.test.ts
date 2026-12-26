@@ -189,7 +189,7 @@ function pricingFor(key: string, declared: ModelParameterControl): ModelPricing 
 
 /**
  * 创作者看到的约价（发送键、批量条、Agent 卡逐镜价同一条）：节点 → `priceRequest` → 价目主人 `quoteFinalRequest`，
- * 这一行在目录里填上 `pricing`（用户填的价优先）。返回加价部分；主人报不出用户填的价 → undefined。
+ * 这一行在目录里填上 `pricing`（用户填的价优先）。返回整单约价，主人报不出用户填的价 → undefined。
  */
 function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing): number | undefined {
   const payload = priceRequest(node, { nodes: [node], edges: [] });
@@ -197,7 +197,7 @@ function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing
   const now = store.readCatalog();
   const priced = { ...now, models: now.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
   const price = quoteFinalRequest(payload, priced);
-  return price && price.kind !== "unknown" && price.origin === "catalog" && price.credits !== undefined ? price.credits - 100 : undefined;
+  return price && price.kind !== "unknown" && price.origin === "catalog" ? price.credits : undefined;
 }
 
 type Sent = { body: Record<string, unknown>; failure?: string };
@@ -232,7 +232,7 @@ async function sendExternal(row: Row, modeId: string, parameters: Record<string,
   if (!provider) return { body: {}, failure: "configured_provider" };
   try {
     const mode = modeOf(row, modeId);
-    const candidate = normalizeAuthoredCandidate({
+    const { candidate } = normalizeAuthoredCandidate({
       candidateId: "param-value-type", revision: 1, moduleId: "generation.single-shot",
       providerId: row.vendor, modelId: row.modelKey, mode: modeTransportFor(mode, row.archetype, row.vendor) ?? "text_to_video", modeId,
       prompt: PROMPT, parameters, references: [],
@@ -291,7 +291,7 @@ describe("钉死四例：发出值 = 行上显示 = 约价（协调 2026-11-17 �
     expect(sent.failure).toBeUndefined();
     expect(sent.body["body.duration"]).toBe(wire);
     expect(shownOnNode(row, node, "duration")?.value).toBe(String(wire));
-    expect(priceOnNode(row, node, pricingFor("duration", rawDeclaration(row, modeId, "duration")!))).toBe(Number(wire));
+    expect(priceOnNode(row, node, pricingFor("duration", rawDeclaration(row, modeId, "duration")!))).toBe(100 + Number(wire));
   });
 
   it("外部助手给 Agnes 2.5 送数字 10：今天准入拒（parameter_type_mismatch），修后过准入、卡上是 10、约价按 10、发 \"10\"", async () => {
@@ -323,10 +323,12 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
       const wires = new Set<string>();
       for (const declaredOption of entry.declared.options) {
         const raw = declaredOption.value as string | number;
-        const seconds = admitNumber(raw)!;
+        const value = admitNumber(raw)!;
+        const outputs = entry.row.kind === "image" && entry.control.key === "n" ? value : 1;
+        const expectedPrice = (pricing.cost + value) * outputs;
         const wire = wireFor(entry, raw);
         const sends: Sent[] = [];
-        for (const stored of [seconds, String(seconds)]) {
+        for (const stored of [value, String(value)]) {
           const node = canvasNode(entry.row, entry.mode.id, { [entry.control.key]: stored });
           const sent = await sendNode(node);
           sends.push(sent);
@@ -334,9 +336,9 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
           if (sent.failure) { mismatches.push({ ...where, failure: sent.failure }); continue; }
           if (fieldsCarrying(sent, wire).length === 0) mismatches.push({ ...where, wanted: wire, body: sent.body });
           const shown = shownOnNode(entry.row, node, entry.control.key);
-          if (shown?.value !== String(seconds)) mismatches.push({ ...where, shown: shown ?? null });
+          if (shown?.value !== String(value)) mismatches.push({ ...where, shown: shown ?? null });
           const priced = priceOnNode(entry.row, node, pricing);
-          if (priced !== seconds) mismatches.push({ ...where, priced: priced ?? null });
+          if (priced !== expectedPrice) mismatches.push({ ...where, expectedPrice, priced: priced ?? null });
         }
         if (JSON.stringify(sends[0]) !== JSON.stringify(sends[1])) {
           mismatches.push({ vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, raw, numberForm: sends[0], stringForm: sends[1] });
@@ -466,16 +468,17 @@ describe("旧目录配置（时长键叫 durationSeconds）的模型在分镜行
     meta: { durs: [{ key: 5, label: "5s" }, { key: 10, label: "10s" }] },
   } as ModelOption;
 
-  // 「改了不生效」复现得出，但根因不在值类型：没档案的视频模型整条落不进分镜方案的节点（Agent 名单层只收有档案的媒体模型），
-  // 不光时长，模型本身和其它参数都到不了节点。这是模型身份那一层的事，本刀不改，这一格钉住事实，修那一层时它会红。
-  it("没档案的模型：分镜行有旧目录的时长档，但行级 meta 和落画布的 meta 都是空的（模型整条没落下）", () => {
+  // 没有档案的模型：身份照记（选了哪家就是哪家），没有档案就不带任何参数。行上的时长档由分镜行写回那一步按原键写进节点。
+  it("没档案的模型：分镜行有旧目录的时长档；行级 meta 和落画布的 meta 记着选的那家，不带参数", () => {
     expect(resolveModelArchetype({ modelKey: "legacy-video-model", vendorKey: "legacy-vendor", meta: legacy.meta }, { variant: EVERY_VARIANT })).toBeNull();
     const controls = storyboardComposerControls(legacy, {}, "video");
     const control = controls.find((candidate) => candidate.key === "durationSeconds");
     expect(control).toBeDefined();
-    expect(composerEntryIndex(legacy).size).toBe(0);
-    expect(storyboardComposerMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { durationSeconds: 10 } }, composerEntryIndex(legacy))).toEqual({});
-    expect(buildPlannedNodeMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { duration: 5, durationSeconds: 10 } }, composerEntryIndex(legacy))).toBeUndefined();
+    const chosen = { modelKey: "legacy-video-model", modelVendor: "legacy-vendor", vendor: "legacy-vendor" };
+    expect(storyboardComposerMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { durationSeconds: 10 } }, composerEntryIndex(legacy))).toMatchObject(chosen);
+    const planned = buildPlannedNodeMeta({ modelKey: "legacy-video-model", modelVendor: "legacy-vendor", params: { duration: 5, durationSeconds: 10 } }, composerEntryIndex(legacy));
+    expect(planned).toMatchObject(chosen);
+    expect(planned).not.toHaveProperty("durationSeconds");
   });
 });
 
@@ -502,7 +505,7 @@ describe("两个时长字段打架的镜头（用户 / 协调 2026-11-17 定）"
     expect(rowHeadlineSeconds(row(), shot)).toMatch(/^12(\D|$)/);
     const created = createdNode(row(), planWith(shot), shot);
     expect(shownOnNode(row(), created, "duration")?.value).toBe("12");
-    expect(priceOnNode(row(), created, pricingFor("duration", rawDeclaration(row(), "text", "duration")!))).toBe(12);
+    expect(priceOnNode(row(), created, pricingFor("duration", rawDeclaration(row(), "text", "duration")!))).toBe(112);
     for (const node of [created, writtenBackNode(row(), planWith(shot), shot)]) {
       expect((await sendNode(node)).body["body.duration"]).toBe("12");
     }
@@ -551,8 +554,7 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
     expect(sent.body["body.duration"]).toBe(String(top!.params.duration));
   });
 
-  it("不误伤：Suno 的文字 style（看着像数字也是文字）、Eleven 的 0–1 数字 style，门里门外原样", () => {
-    // Suno 的音乐方式在这个对拍夹具里默认参数就发不出（主分支同样，和参数无关），这一格核门：声明不被改写、存的值不被改写。
+  it("不误伤：Eleven 的 0–1 数字 style，门里门外原样（Suno v6 基础模式无 style）", () => {
     const styleOf = (prefix: string): [Row, ArchetypeMode, ModelParameterControl] => {
       for (const row of rows.filter((candidate) => candidate.archetype.id.startsWith(prefix))) {
         for (const mode of row.archetype.modes) {
@@ -562,13 +564,10 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
       }
       throw new Error(`${prefix} 没有 style`);
     };
-    const [suno, sunoMode, sunoStyle] = styleOf("suno");
-    expect(sunoStyle).toEqual(rawDeclaration(suno, sunoMode.id, "style"));
-    expect(sunoStyle.type).toBe("text");
-    expect(admitParamValue(sunoStyle, "12")).toBe("12");
     const [eleven, elevenMode, elevenStyle] = styleOf("eleven");
     expect(elevenStyle).toEqual(rawDeclaration(eleven, elevenMode.id, "style"));
     expect(admitParamValue(elevenStyle, 0.35)).toBe(0.35);
+    expect(rows.filter((candidate) => candidate.archetype.id.startsWith("suno-v6")).flatMap((row) => row.archetype.modes.flatMap((mode) => mode.params)).some((control) => control.key === "style")).toBe(false);
   });
 
   it("不误伤：每个能发的文字参数填像数字的值，发出去还是那串字", async () => {

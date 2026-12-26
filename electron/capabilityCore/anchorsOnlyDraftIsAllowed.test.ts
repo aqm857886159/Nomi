@@ -8,27 +8,26 @@ import { describe, expect, it } from "vitest";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
 import { gateRowsFor } from "./mcpGenerationTools";
 
-const draftShots = () => VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
+const addAnchors = () => VERB_DECLARATIONS.find((declaration) => declaration.name === "add_anchors")!;
 
 const anchorShot = (title: string) => ({
-  title, prompt: `${title} 的外观设定`, taskKind: "text_to_image" as const, role: "anchor" as const,
-  storyboard: { kind: "character" as const },
+  title, prompt: `${title} 的外观设定`, kind: "character" as const,
 });
 
 describe("只有参考卡的草稿", () => {
   it("模型面放行：两张人物卡、没有任何镜头，schema 不再拒绝", () => {
-    const result = draftShots().schema.safeParse({ shots: [anchorShot("林野"), anchorShot("陈默")] });
+    const result = addAnchors().schema.safeParse({ anchors: [anchorShot("林野"), anchorShot("陈默")] });
     expect(result.success, result.success ? "" : JSON.stringify(result.error.issues)).toBe(true);
   });
 
   it("说明书里也没有留下那句「不能只有锚」——拒绝的话不许活在描述里", () => {
-    const printed = `${JSON.stringify(draftShots().schema)} ${draftShots().describe.params} ${draftShots().describe.notWhen}`;
+    const printed = `${JSON.stringify(addAnchors().schema)} ${addAnchors().describe.params} ${addAnchors().describe.notWhen}`;
     expect(printed).not.toContain("cannot be anchors only");
   });
 
   it("阳性对照：新建仍然要求 prompt，放行的是「只有锚」这一条，不是把形状放没了", () => {
     const { prompt: _dropped, ...withoutPrompt } = anchorShot("林野");
-    expect(draftShots().schema.safeParse({ shots: [withoutPrompt] }).success).toBe(false);
+    expect(addAnchors().schema.safeParse({ anchors: [withoutPrompt] }).success).toBe(false);
   });
 });
 
@@ -59,9 +58,11 @@ describe("报价卡上的行怎么选", () => {
 // `references` 的说明书曾经说这里也收镜头 id（`look_at_canvas` 给的那种），而解析这一头只认
 // 素材库里的 assetId——模型照着说明书做，run2 的 A1/A4 各被拒一次。说明书按真的那份写。
 describe("references 的说明书与解析这一头对得上", () => {
-  it("不再承诺镜头 id：跨镜复用点名 storyboard.anchorIds", () => {
-    const printed = JSON.stringify(draftShots().schema);
+  it("不再承诺镜头 id：跨镜复用在 add_shots 里点名 anchorIds", () => {
+    const printed = JSON.stringify(addAnchors().schema);
     expect(printed).not.toContain("or shot ids");
-    expect(printed).toContain("storyboard.anchorIds");
+    expect(printed).toContain("Asset ids from look_at_media");
+    const shots = VERB_DECLARATIONS.find((entry) => entry.name === "add_shots")!;
+    expect(JSON.stringify(shots.schema)).toContain("Cards from add_anchors");
   });
 });

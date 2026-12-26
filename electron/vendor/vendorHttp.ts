@@ -12,18 +12,20 @@ import {
 import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
-import type { Vendor } from "../catalog/types";
+import type { HttpOperation, Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
 import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
 export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+import { containsHtmlMarkup } from "../shared/generationFailureDetect";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
 import { providerDispatcher } from "../providerNetwork";
 import { declaredContentLength } from "../hardenedFetch";
 import { PROVIDER_MEDIA_IDLE_TIMEOUT_MS, providerMediaFileRetrievalTotalMs } from "../shared/assets/providerMediaRetrievalBudget";
-import { createFreshConnectionDispatcher } from "../systemProxy";
+import { createFreshConnectionDispatcher, leaveTimingToCaller } from "../systemProxy";
+import { VENDOR_SUBMIT_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import type { Dispatcher } from "undici";
 import { authorizeSubmitDestination } from "./vendorOutboundGuard";
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
@@ -33,9 +35,8 @@ export { VENDOR_ERROR_IPC_MARKER, VendorRequestError, categorizeVendorFailure, e
 export type { VendorErrorCategory, VendorErrorStructured } from "../shared/vendorFailure";
 
 // 单次 vendor HTTP 请求的硬超时（堵无界阻塞 P2 根因：此前裸 fetch 无 timeout，vendor 一 hang
-// 整条生成链 await 死，外部 MCP 端跟着永久转圈）。一次往返足够慢的同步图生成也走得完；异步 vendor
-// 首调返 queued 后由 core.ts 轮询循环（240s/300s）接管，故这里只兜「单次请求别永久挂死」。
-// 可经 NOMI_VENDOR_HTTP_TIMEOUT_MS 调（大模型同步出图慢可调大）。
+// 整条生成链 await 死，外部 MCP 端跟着永久转圈）。这里是查询、取消、小请求的那一档；付费提交另一档
+// （同步出图要画几分钟才回话）。经 NOMI_VENDOR_HTTP_TIMEOUT_MS 可调，两档一起压。
 const DEFAULT_VENDOR_HTTP_TIMEOUT_MS = 120_000;
 export const DEFAULT_VENDOR_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 export const MEDIA_VENDOR_RESPONSE_MAX_BYTES = Math.ceil((25 * 1024 * 1024 * 4) / 3) + 1024 * 1024;
@@ -51,10 +52,11 @@ export function vendorResponseLimitForKind(kind: string): number {
     : DEFAULT_VENDOR_RESPONSE_MAX_BYTES;
 }
 
-/** 付费提交 / 供应商请求的响应超时（含读响应体）。付费提交的另一条传输（目录供应商）读同一个值。 */
-export function vendorHttpTimeoutMs(): number {
+/** 供应商请求的响应超时（含读响应体）。付费提交等得更久（`VENDOR_SUBMIT_TIMEOUT_MS`）；环境变量两种都压得住。 */
+export function vendorHttpTimeoutMs(paidSubmit?: boolean): number {
   const raw = Number(process.env.NOMI_VENDOR_HTTP_TIMEOUT_MS);
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_VENDOR_HTTP_TIMEOUT_MS;
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  return paidSubmit ? VENDOR_SUBMIT_TIMEOUT_MS : DEFAULT_VENDOR_HTTP_TIMEOUT_MS;
 }
 
 function callerCancellation(signal?: AbortSignal): Error | null {
@@ -123,7 +125,9 @@ type VendorRequestBaseOptions = {
   maxResponseBytes?: number;
   fetchImpl?: typeof fetch;
   retryOnNotWritten?: boolean;
-  idempotencyHeader?: string;
+  /** 这一发是付费提交（供应商收下就开始画、开始扣钱），不是查询、取消或下载。由组装请求的那一方点名。 */
+  paidSubmit?: boolean;
+  idempotencyDeclaration?: HttpOperation["idempotency"];
   logicalSuccessCodes?: readonly (number | string)[];
 };
 
@@ -164,10 +168,10 @@ async function requestVendor(
   const diagnosticUrl = safeNetworkUrl(url);
   const upperMethod = method.toUpperCase();
   const requestHeaders = { ...headers };
-  const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
+  const keyHeader = options.idempotencyDeclaration?.header?.trim() || "Idempotency-Key";
   const keyed = options.retryOnIdempotentFailure || (options.retryOnNotWritten && options.idempotencyKey);
   const wireKey: WireIdempotencyKey | undefined = keyed
-    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`))
+    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`), options.idempotencyDeclaration?.shape)
     : undefined;
   if (wireKey) setWireIdempotencyHeader(requestHeaders, keyHeader, wireKey);
   const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
@@ -189,8 +193,8 @@ async function requestVendor(
   // 误判成「网络超时」让用户白查网络（最常见来源=密钥混进中文/全角字符）。在这里先识别，
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
   const headerFailure = illegalHeaderRequestError(requestHeaders, { vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl });
-  if (headerFailure) throw headerFailure;
-  const timeoutMs = vendorHttpTimeoutMs();
+  if (headerFailure) throw Object.assign(headerFailure, { refusalCode: "request-header-invalid" as const });
+  const timeoutMs = vendorHttpTimeoutMs(options.paidSubmit);
   const networkMessage = (error: unknown) => redactRequestMessage(
     networkFailureDetails(error)?.message ?? (error instanceof Error ? error.message : String(error)),
     256,
@@ -229,7 +233,7 @@ async function requestVendor(
       retryable: false,
     });
   }
-  // 付费提交（非 GET/HEAD）每次用**全新连接**，不与任何别的请求共用连接池：共享池里的空闲 keep-alive 连接
+  // 付费提交与非 GET/HEAD 每次用**全新连接**，不与任何别的请求共用连接池：共享池里的空闲 keep-alive 连接
   // 可能已被对面关掉，那时抛出的 UND_ERR_SOCKET 和「请求写出去后连接被重置」一模一样，分不清哪个才是「没发出去」。
   // 显式供应商代理（`dispatcher`）本来就是每请求新建的，不重复造。判据与由来见 outboundDispatchEvidence.ts。
   // FormData generates a new boundary per fetch. Freeze it once for opted-in replays.
@@ -256,16 +260,18 @@ async function requestVendor(
       try {
         const cancelled = callerCancellation(signal);
         if (cancelled) throw cancelled;
-        if (!dispatcher && upperMethod !== "GET" && upperMethod !== "HEAD") {
+        if (!dispatcher && (options.paidSubmit || (upperMethod !== "GET" && upperMethod !== "HEAD"))) {
           freshDispatcher = await createFreshConnectionDispatcher(controller.signal, finalUrl);
         }
         // 经 vendorBaseFallback：主域被墙（连接从未建立）→ 零额度探测官方备用域 → 换线重发一次。
         // 仅连接层安全码触发重发；统一出口额外允许的预写重发也最多一轮。
+        // 提交要等的时间比出网库缺省的响应头时限（300 秒）长：这一发只认上面那一个定时器。
+        const route = dispatcher ?? freshDispatcher;
         received = await fetchRequest(finalUrl, {
           method: upperMethod,
           headers: requestHeaders,
           signal: controller.signal,
-          ...(dispatcher ?? freshDispatcher ? { dispatcher: dispatcher ?? freshDispatcher } : {}),
+          ...(route ? { dispatcher: options.paidSubmit ? leaveTimingToCaller(route) : route } : {}),
           ...(hasBody ? { body: bodyInit } : {}),
         });
         if (responseKind === "file" && received.ok) {
@@ -413,14 +419,16 @@ async function requestVendor(
   const logicalCode = looksLikeLogicalError(record, options.logicalSuccessCodes);
   if (!response.ok || logicalCode != null) {
     // 键优先级表住 jsonUtils.pickUpstreamMessage（全仓唯一，onboarding 拉模型/测连接同读一份）。
-    const rawUpstream = pickUpstreamMessage(record, redactRequestMessage);
+    const rawUpstream = typeof json === "string" && !containsHtmlMarkup(json)
+      ? redactRequestMessage(json.trim())
+      : pickUpstreamMessage(record, redactRequestMessage);
     const statusLabel = logicalCode != null ? `code ${logicalCode}` : `HTTP ${response.status}`;
     // "No message available" is Spring's default placeholder — surface the URL
     // and status so the failure is diagnosable instead of opaque.
     const detail = rawUpstream && rawUpstream !== "No message available" ? rawUpstream : `(no detail from provider)`;
     const upstreamCode = pickUpstreamCode(record);
     const { category, retryable } = categorizeVendorFailure(response.ok ? undefined : response.status, logicalCode ?? undefined,
-      { code: upstreamCode, type: pickUpstreamType(record) });
+      { code: upstreamCode, type: pickUpstreamType(record), message: rawUpstream });
     throw new VendorRequestError(`Provider request failed (${statusLabel}) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${detail}`, {
       vendorKey: vendor.key,
       method: upperMethod,

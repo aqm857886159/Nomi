@@ -3,11 +3,11 @@
 //
 // 为什么是脚本不是 agent：「这家文档有没有多出一个模型」是**可判定的集合差**，不是判断题。
 // 用 LLM 比对两个字符串集合既贵又不可靠（会看漏/看错），而集合差是确定的、可测的、可回归的。
-// 判断层（这模型对 Nomi 有没有用、怎么建模）留给 nomi-model-radar 技能。
-// 结果：**没有新模型的日子，雷达零额度成本**。
+// 判断层（这模型对 Nomi 有没有用、怎么建模）见每日雷达细则。付费探活由 radar:models:probe 单独执行。
 //
 // 用法：
-//   pnpm run radar:models                    抓 + 对比 + 打摘要
+//   pnpm run radar:models                    只查公开文档索引，做差并打印摘要
+//   pnpm run radar:models -- --with-authenticated-catalogs   额外用环境密钥 GET 模型清单
 //   pnpm run radar:models -- --update-baseline   确认过之后更新快照（只更新本轮查成的家）
 //   pnpm run radar:models -- --offline <dir>     用本地样本跑（单测/离线复现，不打网络；
 //                                                文件名 = offlineFileName(url)，一家可有多份）
@@ -18,7 +18,7 @@
 //      为什么必须有它：文档索引的 texts 分区不盯（用户拍板只盯生图/生视频/音频），于是
 //      **退役的文本模型能在我们的 catalog 里躺着没人发现**——2026-09-06 实测 `deepseek-v3.2-think`
 //      就是这么烂在种子里的。这条车道的主信号是 `unlisted`：我们种了、供应商今天没列。
-//      它需要凭据，取法见 resolveApimartApiKey（只从 env / 明文记录取，**永不打印**）。
+//      与 Higgsfield 的 GET /models 一样，只在显式选择后从环境取凭据。
 //
 // 失败语义（2026-08-31 apimart 改版把 kie 陪葬后定死，合同见
 // docs/fixes/2026-08-31-model-radar-vendor-isolation.root-cause.json）：
@@ -27,11 +27,9 @@
 //   「没查成」永远不许被读成「没有新模型」。
 import fs from "node:fs";
 import { BUILTIN_VENDOR_SEEDS } from "../electron/catalog/builtinVendorSeeds.ts";
-import { probeWeeklyModels, type LivenessReceipt } from "./model-liveness.ts";
 import { resolveCacheDir } from "./lib/intake-radar/store.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { realNomiProfile } from "../tests/ux/_realProfile.mjs";
 import { MODEL_ARCHETYPES } from "../electron/shared/modelArchetypes/builtInCatalog.ts";
 import { applyBuiltinSeeds } from "../electron/catalog/seedBuiltins.ts";
 import { buildApimartHealthInventory, type ApimartHealthEntry } from "../electron/catalog/apimartModelHealth.ts";
@@ -46,6 +44,42 @@ const SNAPSHOT_DIR = path.join(ROOT, "docs/research/model-radar");
  */
 export const modelRadarResultDir = (env: NodeJS.ProcessEnv = process.env): string => path.join(resolveCacheDir(env), "model-radar");
 const RESULT_DIR = modelRadarResultDir();
+
+// Only these locally authored messages can cross the CLI/report boundary. Fetch and
+// filesystem exceptions can contain entire headers, provider responses or host paths.
+export class RadarError extends Error {}
+
+/** Validate before trimming: a trailing newline is an invalid credential too. */
+export function radarApiKey(raw = ""): string | undefined {
+  return /[^\x20-\x7e]/u.test(raw) ? undefined : raw.trim();
+}
+
+function assertNoSecrets(serialized: string, activeSecrets: ReadonlySet<string>): void {
+  for (const secret of activeSecrets) {
+    if (serialized.includes(secret)) throw new RadarError("目录回显凭据，已丢弃响应。");
+  }
+}
+
+// Capture one set for both request headers and every source's output, including offline replays.
+function catalogCredentials() {
+  const apimart = radarApiKey(process.env.APIMART_API_KEY);
+  const higgsfield = radarApiKey(process.env.HIGGSFIELD_API_KEY);
+  const activeSecrets = new Set<string>();
+  for (const key of [apimart, higgsfield]) {
+    if (!key) continue;
+    activeSecrets.add(key);
+    const parts = key.split(":");
+    for (const part of parts) {
+      if (part && (parts.length === 2 || part.length >= 4)) activeSecrets.add(part);
+    }
+  }
+  function assertEntries(entries: RadarEntry[]) {
+    for (const { slug, title, url } of entries) {
+      for (const value of [slug, title, url]) assertNoSecrets(value, activeSecrets);
+    }
+  }
+  return { apimart, higgsfield, activeSecrets, assertEntries };
+}
 
 /** 盯的类别（2026-08-27 用户拍板：生图 + 生视频 + 音频/TTS；不含 3D）。
  *  `text` 是 2026-09-06 补的 LLM 车道——**只走 authenticated /v1/models**，
@@ -205,8 +239,8 @@ export function apimartSubIndexUrls(text: string): string[] {
     const m = LINE_RE.exec(line.trim());
     if (!m) continue;
     const url = m[3];
-    const pathname = new URL(url).pathname;
-    if (!pathname.startsWith("/_llms/")) continue;
+    const { origin, pathname } = new URL(url);
+    if (origin !== new URL(APIMART_INDEX_URL).origin || !pathname.startsWith("/_llms/")) continue;
     const rest = pathname.slice("/_llms/".length);
     if (rest !== "en.md" && !rest.startsWith("en/")) continue;
     if (!urls.includes(url)) urls.push(url);
@@ -227,7 +261,7 @@ export async function collectApimart(fetchText: FetchText): Promise<RadarEntry[]
     const url = queue[i];
     if (!url || seen.has(url)) continue;
     if (seen.size >= APIMART_MAX_INDEX_FETCHES) {
-      throw new Error(
+      throw new RadarError(
         `apimart 索引跟进超过 ${APIMART_MAX_INDEX_FETCHES} 个，结构可能又大改——实抓确认再适配，别放开上限硬爬`,
       );
     }
@@ -252,46 +286,9 @@ export async function collectApimart(fetchText: FetchText): Promise<RadarEntry[]
 const APIMART_MODELS_API_URL = "https://api.apimart.ai/v1/models?expand=category&category=chat";
 const HIGGSFIELD_MODELS_API_URL = "https://api.higgsfield.ai/models";
 
-/**
- * 从凭据记录里取脚本层**能用**的明文。
- *
- * safeStorage 密文要 Electron 主进程才解得开，纯 tsx 脚本拿不到——这时返回空串，让调用方
- * 走「这条车道今天没查成」的显式失败，**绝不**静默当成「没有新模型」。
- * 永远不打印、不落盘任何返回值。
- */
-export function usableApiKeyFromRecord(record: { apiKey?: string; enc?: string } | undefined): string {
-  if (!record?.apiKey) return "";
-  if (record.enc === "safeStorage") return ""; // 需 Electron safeStorage 才解得开
-  return record.apiKey;
-}
-
-/** 本机 Nomi catalog 的位置：只问真实资料目录的唯一 owner（tests/ux/_realProfile.mjs，三平台同一份判据）。 */
-function localCatalogFiles(): string[] {
-  return [realNomiProfile().catalogPath];
-}
-
-/**
- * 取 apimart 凭据。顺序：`APIMART_API_KEY` 环境变量 → 本机 catalog 里的**明文**记录。
- * 都拿不到就抛——错误文案只说「怎么给」，**不带任何密钥内容**。
- */
-export function resolveApimartApiKey(): string {
-  const fromEnv = (process.env.APIMART_API_KEY || "").trim();
-  if (fromEnv) return fromEnv;
-  for (const file of localCatalogFiles()) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as {
-        apiKeysByVendor?: Record<string, { apiKey?: string; enc?: string }>;
-      };
-      const usable = usableApiKeyFromRecord(parsed.apiKeysByVendor?.apimart);
-      if (usable) return usable;
-    } catch {
-      /* 该目录没有 catalog / 读不动 → 试下一个 */
-    }
-  }
-  throw new Error(
-    "拿不到 apimart 凭据：本机记录是 safeStorage 密文（要 Electron 才解得开）。" +
-      "给这条车道设 APIMART_API_KEY 环境变量后重跑。",
-  );
+export function resolveApimartApiKey({ apimart } = catalogCredentials()): string {
+  if (apimart) return apimart;
+  throw new RadarError("APIMART_API_KEY 缺失或无效，请检查环境变量。");
 }
 
 /** 把 `/v1/models` 的 JSON 解析成 RadarEntry。抛错 = 该车道「没查成」。 */
@@ -300,10 +297,10 @@ export function parseApimartLlm(text: string): RadarEntry[] {
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error("/v1/models 返回的不是 JSON——凭据或网关可能出问题了，不是「没有新模型」");
+    throw new RadarError("/v1/models 返回的不是 JSON——凭据或网关可能出问题了，不是「没有新模型」");
   }
   const rows = (json as { data?: unknown })?.data;
-  if (!Array.isArray(rows)) throw new Error("/v1/models 返回里没有 data 数组——形状变了，实抓确认再适配");
+  if (!Array.isArray(rows)) throw new RadarError("/v1/models 返回里没有 data 数组——形状变了，实抓确认再适配");
   const out: RadarEntry[] = [];
   for (const row of rows) {
     const id = typeof row === "string" ? row : String((row as { id?: unknown })?.id ?? "");
@@ -326,10 +323,9 @@ export type VendorAdapter = {
  * 取 Higgsfield 凭据。只从 env 取（`HIGGSFIELD_API_KEY`，形如 `id:secret`）；
  * 拿不到就抛 —— 由 collectVendors 翻译成这条车道「没查成」，**绝不静默当成「没有新模型」**。
  */
-export function resolveHiggsfieldApiKey(): string {
-  const fromEnv = (process.env.HIGGSFIELD_API_KEY || "").trim();
-  if (fromEnv) return fromEnv;
-  throw new Error("拿不到 higgsfield 凭据：给这条车道设 HIGGSFIELD_API_KEY 环境变量（id:secret）后重跑。");
+export function resolveHiggsfieldApiKey({ higgsfield } = catalogCredentials()): string {
+  if (higgsfield) return higgsfield;
+  throw new RadarError("HIGGSFIELD_API_KEY 缺失或无效，请检查环境变量（id:secret）。");
 }
 
 /**
@@ -345,10 +341,10 @@ export function parseHiggsfield(text: string): RadarEntry[] {
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error("higgsfield /models 返回的不是 JSON——凭据或网关可能出问题了，不是「没有新模型」");
+    throw new RadarError("higgsfield /models 返回的不是 JSON——凭据或网关可能出问题了，不是「没有新模型」");
   }
   const rows = (json as { items?: unknown })?.items;
-  if (!Array.isArray(rows)) throw new Error("higgsfield /models 返回里没有 items 数组——形状变了，实抓确认再适配");
+  if (!Array.isArray(rows)) throw new RadarError("higgsfield /models 返回里没有 items 数组——形状变了，实抓确认再适配");
   const out: RadarEntry[] = [];
   for (const row of rows) {
     const slug = String((row as { slug?: unknown })?.slug ?? "");
@@ -366,9 +362,13 @@ export function parseHiggsfield(text: string): RadarEntry[] {
   return dedupe(out);
 }
 
-export const VENDORS: Record<string, VendorAdapter> = {
+const PUBLIC_INDEXES: Record<string, VendorAdapter> = {
   kie: { collect: async (fetchText) => parseKie(await fetchText(KIE_INDEX_URL)) },
   apimart: { collect: collectApimart },
+};
+
+export const VENDORS: Record<string, VendorAdapter> = {
+  ...PUBLIC_INDEXES,
   "apimart-llm": {
     collect: async (fetchText) => parseApimartLlm(await fetchText(APIMART_MODELS_API_URL)),
     catalogVendorKey: "apimart",
@@ -386,16 +386,25 @@ export type VendorFailure = { vendor: string; error: string };
 export async function collectVendors(
   vendors: Record<string, VendorAdapter>,
   fetchText: FetchText,
+  { credentials = catalogCredentials(), minLength = 0 } = {},
 ): Promise<{ entries: Record<string, RadarEntry[]>; failures: VendorFailure[] }> {
   const entries: Record<string, RadarEntry[]> = {};
   const failures: VendorFailure[] = [];
+  const checkedFetch: FetchText = async (url) => {
+    const text = await fetchText(url);
+    assertNoSecrets(text, credentials.activeSecrets);
+    if (minLength && text.trim().length < minLength) throw new RadarError(`抓到的索引异常短（${text.length} 字节），疑似被拦截。`);
+    return text;
+  };
   for (const [vendor, adapter] of Object.entries(vendors)) {
     try {
-      const current = await adapter.collect(fetchText);
-      if (current.length === 0) throw new Error("解析出 0 条模型——索引结构可能变了，别当成「没新模型」");
+      const current = await adapter.collect(checkedFetch);
+      if (current.length === 0) throw new RadarError("解析出 0 条模型——索引结构可能变了，别当成「没新模型」");
+      // JSON escapes can hide an echo on the wire, even in an entry omitted from the diff.
+      credentials.assertEntries(current);
       entries[vendor] = current;
     } catch (err) {
-      failures.push({ vendor, error: err instanceof Error ? err.message : String(err) });
+      failures.push({ vendor, error: err instanceof RadarError ? err.message : "索引读取失败，请检查网络或索引文件。" });
     }
   }
   return { entries, failures };
@@ -491,12 +500,14 @@ export function coverageTokens(vendorKey?: string): Set<string> {
  * 判据用代码里已有的不变量（seedBuiltins.test.ts 断言过）：**聊天大脑不挂任何 mapping**
  * （走 nomiModelConfigFor 直连 /chat/completions），挂了 mapping 的就不是聊天大脑。
  */
-export function seededModelKeys(vendorKey: string, kind: "text"): string[] {
+export function seededChatModels(vendorKey: string, kind: "text" = "text") {
   const state = seededCatalogState();
   const mapped = new Set(state.mappings.filter((p) => p.vendorKey === vendorKey).map((p) => p.modelKey));
-  return state.models
-    .filter((m) => m.vendorKey === vendorKey && m.kind === kind && !mapped.has(m.modelKey))
-    .map((m) => m.modelKey);
+  return state.models.filter((m) => m.vendorKey === vendorKey && m.kind === kind && !mapped.has(m.modelKey));
+}
+
+export function seededModelKeys(vendorKey: string, kind: "text"): string[] {
+  return seededChatModels(vendorKey, kind).map((m) => m.modelKey);
 }
 
 // ---------------------------------------------------------------------------
@@ -636,10 +647,19 @@ export function readSnapshot(vendor: string): RadarEntry[] | null {
   return Array.isArray(parsed.entries) ? parsed.entries : null;
 }
 
-function writeSnapshot(vendor: string, entries: RadarEntry[]): void {
-  fs.mkdirSync(SNAPSHOT_DIR, { recursive: true });
-  const sorted = [...entries].sort((a, b) => `${a.category}${a.slug}`.localeCompare(`${b.category}${b.slug}`));
-  fs.writeFileSync(snapshotPath(vendor), `${JSON.stringify({ generatedAt: new Date().toISOString(), vendor, entries: sorted }, null, 2)}\n`);
+type RadarFile = { file: string; data: unknown };
+
+function writeRadarFiles(files: RadarFile[], activeSecrets: ReadonlySet<string>): void {
+  // A covered model can appear only in a snapshot. Validate the entire batch before the first write.
+  const checked = files.map(({ file, data }) => {
+    const serialized = `${JSON.stringify(data, null, 2)}\n`;
+    assertNoSecrets(serialized, activeSecrets);
+    return { file, serialized };
+  });
+  for (const { file, serialized } of checked) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, serialized);
+  }
 }
 
 /** 离线样本文件名：URL 的 host+path 压平成一个安全文件名（`/`→`_`）。
@@ -655,59 +675,41 @@ export function offlineFetcher(dir: string): FetchText {
 }
 
 /** 抓索引。走 HTTPS_PROXY（本机 apimart/kie 需本地代理）。
- *  LLM 车道打的是需鉴权的模型目录 API，这里按 host 补 Authorization——凭据只在内存里流过，
- *  **不打印、不落盘、不进任何报告**（抓取失败的报错也只带 URL 与状态码）。
+ *  只为固定的模型目录 URL 补 Authorization——凭据只在内存里流过，
+ *  **不打印、不落盘、不进任何报告**（抓取失败只报告本地提示和 HTTP 状态码）。
  *  **失败必须抛**——collectVendors 会把抛错翻译成该家的显式「没查成」；
  *  静默当成「没有新模型」会让雷达永远绿，是最坏的坏法。 */
-async function fetchIndex(url: string): Promise<string> {
+async function fetchIndex(url: string, credentials: ReturnType<typeof catalogCredentials>): Promise<string> {
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || "";
   let dispatcher: unknown;
   if (proxy) {
     const { ProxyAgent } = await import("undici");
     dispatcher = new ProxyAgent(proxy);
   }
-  // 每家的 Authorization 方案词不同：apimart 是 Bearer，higgsfield 是 `Key id:secret`
-  // （见 electron/catalog/higgsfieldVendor.ts 的 authScheme）。凭据永不打印、不落盘。
-  const host = new URL(url).host;
-  const headers =
-    host === "api.apimart.ai"
-      ? { Authorization: `Bearer ${resolveApimartApiKey()}` }
-      : host === "api.higgsfield.ai"
-        ? { Authorization: `Key ${resolveHiggsfieldApiKey()}` }
-        : undefined;
-  const res = await fetch(url, { ...(headers ? { headers } : {}), ...(dispatcher ? { dispatcher } : {}) } as RequestInit);
-  if (!res.ok) throw new Error(`抓取失败 ${url} → HTTP ${res.status}`);
-  const text = await res.text();
-  if (text.trim().length < 200) throw new Error(`抓到的索引异常短（${text.length} 字节），疑似被拦截：${url}`);
-  return text;
+  const apiKey = url === APIMART_MODELS_API_URL ? resolveApimartApiKey(credentials)
+    : url === HIGGSFIELD_MODELS_API_URL ? resolveHiggsfieldApiKey(credentials) : undefined;
+  const headers = apiKey ? { Authorization: `${url === APIMART_MODELS_API_URL ? "Bearer" : "Key"} ${apiKey}` } : undefined;
+  const res = await fetch(url, {
+    headers, redirect: "error", signal: AbortSignal.timeout(30_000), ...(dispatcher ? { dispatcher } : {}),
+  } as RequestInit);
+  if (!res.ok) throw new RadarError(`抓取失败，HTTP ${res.status}`);
+  return res.text();
 }
 
 // CLI 包在 async 函数里：tsx 走 cjs 输出，顶层 await 不支持。
-async function main(): Promise<void> {
+async function runModelRadar(): Promise<void> {
   const args = process.argv.slice(2);
   const updateBaseline = args.includes("--update-baseline");
-  // --no-liveness：跳过每周一次的存活探测。探测会向供应商发真实（付费）请求，SessionStart hook 路径里不许有任何扣费请求。
-  const noLiveness = args.includes("--no-liveness");
   const offlineIdx = args.indexOf("--offline");
   const offlineDir = offlineIdx >= 0 ? args[offlineIdx + 1] : "";
 
-  const { entries, failures } = await collectVendors(VENDORS, offlineDir ? offlineFetcher(offlineDir) : fetchIndex);
+  const vendors = offlineDir || args.includes("--with-authenticated-catalogs") ? VENDORS : PUBLIC_INDEXES;
+  const credentials = catalogCredentials();
+  const fetchText = offlineDir ? offlineFetcher(offlineDir) : (url: string) => fetchIndex(url, credentials);
+  const { entries, failures } = await collectVendors(vendors, fetchText, { credentials, minLength: offlineDir ? 0 : 200 });
   const apimartDocumentationMissing = apimartDocumentationCoverage(entries.apimart ?? [])
     .filter((row) => row.docs.length === 0)
     .map((row) => row.modelKey);
-
-  // Offline fixtures never spend. Credentials are read only from the process environment here.
-  if (!offlineDir && !noLiveness) {
-    const receiptPath = path.join(RESULT_DIR, "liveness.json");
-    const previous = fs.existsSync(receiptPath) ? JSON.parse(fs.readFileSync(receiptPath, "utf8")) as { receipts?: LivenessReceipt[] } : {};
-    const generatedAt = new Date().toISOString();
-    const receipts = await probeWeeklyModels({ vendors: BUILTIN_VENDOR_SEEDS, modelIds: (vendorKey) => seededModelKeys(vendorKey, "text"),
-      apiKey: (vendorKey) => process.env[`${vendorKey.toUpperCase().replace(/-/g, "_")}_API_KEY`] || "", previous: previous.receipts || [], now: generatedAt });
-    fs.mkdirSync(RESULT_DIR, { recursive: true });
-    fs.writeFileSync(receiptPath, `${JSON.stringify({ generatedAt, receipts }, null, 2)}\n`);
-    const missing = receipts.filter((row) => row.reason === "credential-missing").length;
-    console.log(`Weekly liveness: ${receipts.filter((row) => row.ok).length}/${receipts.length}; credential missing: ${missing}.`);
-  }
 
   // wire/elsewhere 的两张表只建一次：coverageByVendor 覆盖全部内置供应商（不止本轮抓到的几家，
   // "别家已接" 要能看见没被抓的 vendor，如 Runway）；mappings 是 wire 判据的唯一真相源。
@@ -726,16 +728,33 @@ async function main(): Promise<void> {
     const coverage = adapter?.seededKind ? null : coverageByVendor.get(catalogVendorKey) ?? coverageTokens(catalogVendorKey);
     const diff = diffVendor(vendor, current, readSnapshot(vendor), coverage, seeded);
     // 把「缺档案」和「缺协议」分开看的那两列——贴在 added/uncovered 上，不留旧的未注解版本（P1）。
-    diffs.push(
-      annotateDiff(
-        diff,
-        (category) => (hasKnownWire(catalogVendorKey, category, mappings) ? "known" : "unknown"),
-        (slug) => elsewhereVendors(slug, catalogVendorKey, coverageByVendor),
-      ),
+    const annotated = annotateDiff(
+      diff,
+      (category) => (hasKnownWire(catalogVendorKey, category, mappings) ? "known" : "unknown"),
+      (slug) => elsewhereVendors(slug, catalogVendorKey, coverageByVendor),
     );
-    // 没查成的家不在 entries 里，快照自然不动：修好后重跑才有真差异，不会把断档吃成「全下架」。
-    if (updateBaseline) writeSnapshot(vendor, current);
+    // Removed entries come from a previous snapshot. Isolate the source before publishing anything.
+    try {
+      credentials.assertEntries(annotated.removed);
+      assertNoSecrets(JSON.stringify(annotated, null, 2), credentials.activeSecrets);
+      diffs.push(annotated);
+    } catch (error) {
+      if (!(error instanceof RadarError)) throw error;
+      failures.push({ vendor, error: error.message });
+    }
   }
+
+  const generatedAt = new Date().toISOString();
+  const files: RadarFile[] = [
+    { file: path.join(RESULT_DIR, "latest.json"), data: { generatedAt, diffs, failures, apimartDocumentationMissing } },
+  ];
+  if (updateBaseline) {
+    for (const { vendor } of diffs) {
+      const sorted = [...entries[vendor]].sort((a, b) => `${a.category}${a.slug}`.localeCompare(`${b.category}${b.slug}`));
+      files.push({ file: snapshotPath(vendor), data: { generatedAt, vendor, entries: sorted } });
+    }
+  }
+  writeRadarFiles(files, credentials.activeSecrets);
 
   // 类别行只列这条车道真有的类别（LLM 车道只有 text，文档车道没有 text），别印一排恒 0。
   const byCat = (list: RadarEntry[], present: ReadonlySet<RadarCategory>) =>
@@ -777,8 +796,6 @@ async function main(): Promise<void> {
     console.log("  （这不是「没有新模型」——该家快照未动，修好后重跑）");
   }
 
-  fs.mkdirSync(RESULT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(RESULT_DIR, "latest.json"), `${JSON.stringify({ generatedAt: new Date().toISOString(), diffs, failures, apimartDocumentationMissing }, null, 2)}\n`);
   const totalNew = diffs.reduce((n, d) => n + d.added.length, 0);
   const totalUnlisted = diffs.reduce((n, d) => n + d.unlisted.length, 0);
   const totalUncovered = diffs.reduce((n, d) => n + d.uncovered.length, 0);
@@ -786,7 +803,7 @@ async function main(): Promise<void> {
   const failNote =
     failures.length > 0 ? `；⚠️ ${failures.map((f) => f.vendor).join(" / ")} 没查成（见上，不是「没新模型」）` : "";
   console.log(
-    `\n结果已写 ${path.join(RESULT_DIR, "latest.json")}（仓库外）。本轮新增 ${totalNew} 个；` +
+    `\n结果已写 model-radar/latest.json（仓库外）。本轮新增 ${totalNew} 个；` +
       `未接入存量 ${totalUncovered} 个（其中协议已知 ${totalUncoveredKnownWire}）；` +
       `我们种了但供应商没列 ${totalUnlisted} 个${failNote}。` +
       (updateBaseline ? "（已更新快照）" : "（未更新快照，确认后跑 --update-baseline）"),
@@ -794,14 +811,14 @@ async function main(): Promise<void> {
 
   if (diffs.length === 0) {
     // 全部供应商都没查成 = 这一轮真没查成，红着退出（failures 已写进 latest.json 留档）。
-    throw new Error(`全部供应商都没查成：${failures.map((f) => `${f.vendor}: ${f.error}`).join("；")}`);
+    throw new RadarError(`全部供应商都没查成：${failures.map((f) => `${f.vendor}: ${f.error}`).join("；")}`);
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
+  runModelRadar().catch((err) => {
     // 抓不到就必须红着退出：静默当成「没有新模型」会让雷达永远绿。
-    console.error(`模型雷达失败：${err instanceof Error ? err.message : String(err)}`);
+    console.error(`模型雷达失败：${err instanceof RadarError ? err.message : "请检查快照及 model-radar/latest.json 的读写权限。"}`);
     process.exit(1);
   });
 }

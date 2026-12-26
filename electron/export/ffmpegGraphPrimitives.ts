@@ -1,4 +1,4 @@
-// 导出滤镜图的地基：错误类型、输入描述、时间格式化，以及「循环静帧输入」的唯一构造口。
+// 导出滤镜图的地基：错误类型、输入描述、时间格式化，以及「一段画面落在哪几帧」的唯一写法。
 // 独立成文件是为了让文字叠加链（ffmpegTextOverlayGraph.ts）与主图（ffmpegFiltergraph.ts）
 // 共用同一份地基而不互相 import（运行期循环依赖会把 FfmpegFiltergraphError 变成 undefined）。
 
@@ -60,7 +60,9 @@ export function formatNumber(value: number): string {
  * - `round=up`：第 n 格放「不晚于 n/fps 的最近一张」，和预览定位到那一刻看到的同一张。
  *   先提前 501 微秒：mkv / webm 只存整毫秒，取整最多晚 500 微秒，换成微秒再差 1，
  *   不提前就会把本该到的那张推迟一格；再多就会拿到高帧率素材的下一张。
- * - `tpad`：素材不够长就停在最后一张，由 `trim` 收在结束帧。
+ * - `tpad`：素材不够长就停在最后一张，由 `trim` 收在结束帧。图片和字幕也靠它停住，所以输入只读一次：
+ *   不用 `-loop 1`，那样每一帧都重读一遍文件，坏图片还会让 ffmpeg 永远不结束（2026-12-23 实测）。
+ *   门岗：`check:heavy-path` 的 `ffmpeg-still-input-outside-owner`（基线 0）。
  */
 export function placeOnTimeline(
   range: { startFrame: number; endFrame: number; sourceStartFrame?: number },
@@ -76,32 +78,10 @@ export function placeOnTimeline(
 }
 
 /**
- * 全仓唯一构造「循环静帧输入」（`-loop 1`）的地方。守一条不变量：
+ * 跳到素材中间去取画面时，往前多跳这么多秒，多出来的由滤镜裁掉。
  *
- * > **`-t` 只能是消费这张静帧的那个可见窗口的长度，绝不是时间轴全长。**
- *
- * 后面的裁剪和混合都挡不住上游生成，`-t` 写成全片长 ⇒ 成本 = 条目数 × 全片帧数 × 全画幅 RGBA。
- * 帧率不用声明，`placeOnTimeline` 会统一到时间轴帧率。
- *
- * 事故经过、实测数字、同类扫描、残余风险：
- * `docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json`。
- * 门岗：`check:heavy-path` 的 `ffmpeg-still-input-outside-owner`（按闸判，基线 0）。
+ * 关键帧后面可以跟着显示时间比它更早的画面（开放式 GOP，手机和录屏的 HEVC 很常见）。直接跳到
+ * 那几张上，FFmpeg 会落在稍后的关键帧，它们解不出来，拿到的是晚几帧的画面。
+ * 这样的画面最多 16 张，1 秒够 16 帧/秒以上的素材用。
  */
-export function loopedStillInput(
-  assetId: string,
-  absolutePath: string,
-  windowSeconds: number,
-): FfmpegFiltergraphPlanInput {
-  if (!Number.isFinite(windowSeconds) || windowSeconds <= 0) {
-    throw new FfmpegFiltergraphError(
-      "invalid_manifest",
-      `Still input ${assetId} needs a positive visible window, got ${windowSeconds}`,
-    );
-  }
-  return {
-    assetId,
-    path: absolutePath,
-    kind: "image",
-    inputArgs: ["-loop", "1", "-t", formatSeconds(windowSeconds)],
-  };
-}
+export const SOURCE_LEAD_SECONDS = 1;

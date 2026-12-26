@@ -36,7 +36,7 @@ import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.m
 import { CHANGED_PATHS_ENV as TYPECHECK_CHANGED_PATHS_ENV } from './typecheck.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
-import { SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { classifyValidationPolicy } from './validation-policy.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -63,6 +63,7 @@ const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:filesize', when: null },
   { name: 'check:board-parity', when: null },
+  { name: 'check:no-evidence-binaries', when: null },
   { name: 'check:self-written', when: null },
   { name: 'check:boundary-owners', when: null },
   { name: 'check:test-waits', when: (files) => files.some((file) => CODE_FILE.test(file)) },
@@ -115,10 +116,11 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
-  // 2026-12-17：下面三道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
+  // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
   // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；根因合同 / 概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
   // docsToo：合同 / 登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2021 #2026 都是纯文档 diff 在 CI 才红）
   { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
+  { name: 'check:desktop-strings-single-home', when: (files) => touchesGateInputs('check:desktop-strings-single-home', files) },
   { name: 'check:root-cause-contracts', docsToo: true, when: (files) => touchesGateInputs('check:root-cause-contracts', files) },
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
@@ -134,18 +136,10 @@ const implementationCache = new Map()
 function closureOf(key, entries) {
   let impl = implementationCache.get(key)
   if (!impl) {
-    impl = entries.length === 0 ? new Set() : implementationFiles(entries, repoRoot)
+    impl = implementationFiles(entries ?? gateEntryFiles(key))
     implementationCache.set(key, impl)
   }
   return impl
-}
-
-/** 批量跑红了：失败输出只回放最后几行，会只剩最后一个红的；这里把所有红的守卫测试文件点名，并给出只重跑它们的命令（放在输出末尾，回放时一定看得到）。 */
-export function failedGuardSummary(output, ran) {
-  const lines = String(output).split('\n').filter((line) => line.includes('FAIL'))
-  const failed = ran.filter((file) => lines.some((line) => line.includes(file)))
-  if (failed.length === 0) return '[pre-push] 批量守卫红了，但输出里没认出是哪几个（看上面的 FAIL 行）'
-  return [`[pre-push] 红的守卫测试 ${failed.length} 个：`, ...failed.map((file) => `  ${file}`), `只重跑它们：node node_modules/vitest/vitest.mjs run ${failed.join(' ')}`].join('\n')
 }
 
 /**
@@ -276,20 +270,25 @@ export function gateEntryFiles(name) {
 }
 
 export function touchesImplementation(name, files) {
-  const impl = closureOf(name, gateEntryFiles(name))
+  const impl = closureOf(name)
   return files.some((file) => impl.has(file))
 }
 
-/** 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。 */
-export function selectGates(files) {
-  if (files === null) return [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, RELATED_TESTS_GATE.name]
+/**
+ * 选出本次要跑的门岗名（含 lint:changed）。files = 改动路径；null = 算不出改动 → 全跑。
+ * Windows 上不选相关单测：2026-12-26 实测两路单独跑完要 293 和 332 秒，上限是 75 秒，改动一大就必定超时、推不上去；
+ * 另有一批测试在那里建不了符号链接。没选 = 没跑，不当通过；CI 对每次改动照跑全部测试。
+ */
+export function selectGates(files, platform = process.platform) {
+  const related = platform === 'win32' ? [] : [RELATED_TESTS_GATE.name]
+  if (files === null) return [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, ...related]
   // 纯文档改动：只跑「总跑」的登记类门岗（它们也管 docs 里的登记表），代码类不跑
   const policy = classifyValidationPolicy(files.map((file) => ({ path: file, status: 'M' })))
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
   const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
   if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
   // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
-  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(RELATED_TESTS_GATE.name)
+  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(...related)
   if (!docsOnly && (LINT_GATE.when(files) || touchesImplementation(LINT_GATE.name, files))) picked.push(LINT_GATE.name)
   return picked
 }
@@ -480,7 +479,6 @@ export async function runRelatedGate(files, selected, { select = relatedTests, r
 
 export async function main(argv = process.argv.slice(2), { stdinText = null, hookTimeoutMs = HOOK_TIMEOUT_MS } = {}) {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-  const known = [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, RELATED_TESTS_GATE.name, ...BODY_GATES]
   // 入口只认 --list；任何别的参数（含空值）一律报错——推送钩子不能有让门岗集合变小的开关（P1）
   // 钩子形态 = 恰好两个位置参数 <remote名> <url>（git githooks 文档的 pre-push 约定），它们不影响门岗集合
   const shaped = argv.length === 2 && argv.every((arg) => arg !== '' && !arg.startsWith('-'))
@@ -493,7 +491,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 2
   }
   if (argv.includes('--list')) {
-    console.log(`推送前门岗：${known.join('、')}\n${SLOW_GATES_NOTE}`)
+    console.log(`推送前门岗：${[...selectGates(null), ...BODY_GATES].join('、')}\n${SLOW_GATES_NOTE}`)
     return 0
   }
   const headSha = git(['rev-parse', 'HEAD']).trim()
@@ -560,7 +558,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   if (selected.has(LINT_GATE.name)) {
     entries.push({ name: LINT_GATE.name, run: async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }) })
   }
-  // 正文类：正文一次取好（本机优先 gh pr view，没有 PR 就读 .tmp-pr-body.md 草稿），两道门岗用同一份
+  // 标题、正文、创建时间同一次从 gh 取，尚无 PR 时读本地草稿。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
     const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'] })
@@ -570,20 +568,16 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       blockContext.gates = bodyGates
       return 1
     }
-    if (!pr.available) {
-      console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
-      for (const name of bodyGates) {
-        const script = 'scripts/check-pr-judgement.mjs'
-        entries.push({ name, run: async () => ({ name, ...(await runNode([path.join(repoRoot, script)], { NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }) })
-      }
-    } else {
+    const args = [path.join(repoRoot, 'scripts/check-pr-judgement.mjs')]
+    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push' }
+    if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
-      for (const name of bodyGates) {
-        const script = 'scripts/check-pr-judgement.mjs'
-        // 推送这一步：独立验收的报告链接还不可能有，pr-judgement 只提醒；合并档由 GitHub 上的「PR Body」检查判（.github/workflows/pr-body.yml），见 resolveJudgementStage。
-        entries.push({ name, run: async () => ({ name, ...(await runNode([path.join(repoRoot, script), '--pr'], { NOMI_PR_BODY: pr.body, NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }) })
-      }
-    }
+      args.push('--pr')
+      env.NOMI_PR_BODY = pr.body
+      if (pr.title) env.NOMI_PR_TITLE = pr.title
+      if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
+    } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
+    for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }
 
   const tasks = buildTaskQueue(entries)

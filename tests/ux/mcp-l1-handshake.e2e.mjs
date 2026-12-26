@@ -6,6 +6,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { launchNomiApp } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
 import { makeIsolatedDirs, spawnMcpStdioClient, parseToolResult } from './_mcpJourney.mjs'
 import { measureMcpToolsListPayload, measureMcpToolsListPayloadByLocale } from '../../scripts/mcp-payload.mjs'
 
@@ -54,14 +56,25 @@ async function main() {
   const dirs = makeIsolatedDirs('nomi-mcp-l1-')
   const token = crypto.randomBytes(24).toString('hex')
   fs.writeFileSync(path.join(dirs.capabilityDir, 'token'), token, { mode: 0o600 })
-  const mcp = spawnMcpStdioClient({
-    ...dirs,
-    clientInfo: { name: 'Codex MCP L1', version: '1.0.0' },
-    capabilities: {},
-    env: { NOMI_MCP_CLIENT: 'codex', NOMI_MCP_CLIENT_PROOF: proofFor(token) },
-    captureStderr: true,
+  const world = buildWorld({ rootDir: dirs.tempRoot, settingsDir: dirs.settingsDir, projectsDir: dirs.projectsDir, builtinSeeds: false, projects: [] })
+  const gui = await launchNomiApp({
+    name: 'mcp-l1-handshake',
+    world,
+    capabilityDir: dirs.capabilityDir,
+    args: ['--disable-gpu', '--disable-software-rasterizer'], settleMs: 0, syntheticCredentialStorage: true,
   })
+  let mcp = null
   try {
+    const endpointFile = path.join(dirs.capabilityDir, 'mcp-http.json')
+    for (let waited = 0; waited < 10_000 && !fs.existsSync(endpointFile); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100))
+    check(fs.existsSync(endpointFile), 'C1 isolated Nomi MCP HTTP endpoint is live')
+    mcp = spawnMcpStdioClient({
+      ...dirs,
+      clientInfo: { name: 'Codex MCP L1', version: '1.0.0' },
+      capabilities: {},
+      env: { NOMI_MCP_CLIENT: 'codex', NOMI_MCP_CLIENT_PROOF: proofFor(token) },
+      captureStderr: true,
+    })
     // C1 · supported and rejected protocol versions.
     const init = await mcp.rpc('initialize', {
       protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'Codex MCP L1', version: '1.0.0' },
@@ -82,7 +95,7 @@ async function main() {
     const names = tools.map((tool) => tool.name)
     check(names.length === TOOL_NAMES.length && JSON.stringify(names) === JSON.stringify(TOOL_NAMES), `C2 tools/list matches the ${TOOL_NAMES.length}-tool declared catalog`)
     check(tools.every((tool) => typeof tool.title === 'string' && tool.title.length > 0), 'C2 every MCP tool carries a human title')
-    // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`（经 `transportSchemaFromZod` 机械派生扁平传输视角）。
+    // 对外的 `plan` 就是契约上的 `timelineEditPlanModelSchema`（经 `transportSchemaFromZod` 机械派生扁平传输视角）。
     const { timelineEditPlanModelSchema } = tsxRequire('../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
     const planSchema = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan' })
     assert.deepEqual(tools.find(tool => tool.name === 'nomi_timeline_edit').inputSchema.properties.plan,
@@ -153,12 +166,13 @@ async function main() {
     for (let waited = 0; waited < 10_000 && !mcp.childExited(); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100))
     // stderr 是**宿主协议面**（stdout 整条给了 JSON-RPC），所以断言连前缀一起钉。
     const errorLine = mcp.stderrText().split(String.fromCharCode(10)).find((line) => line.includes(MCP_TRANSPORT_ERROR_EVENT)) || ''
-    check(errorLine.includes('[nomi:mcp]'), 'C5 an oversized read buffer is reported on stderr')
+    check(errorLine.includes('[nomi-mcp]'), 'C5 an oversized read buffer is reported on stderr')
     check(Boolean(mcp.childExited()), `C5 the stdio server closes the connection and exits instead of buffering without bound (stdin EPIPE seen: ${stdinClosedByServer})`)
 
     console.log('MCP-L1 PASS: C1/C2/C3/C4/C5 green; C6 declaration green (change-source notification is covered by the A1 unit contract).')
   } finally {
-    await mcp.terminate()
+    await mcp?.terminate()
+    await gui.app.close().catch(() => undefined)
   }
 }
 

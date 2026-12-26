@@ -4,9 +4,9 @@ import {
   FfmpegFiltergraphError,
   formatNumber,
   formatSeconds,
-  loopedStillInput,
   placeOnTimeline,
   secondsFromFrames,
+  SOURCE_LEAD_SECONDS,
   type FfmpegFiltergraphPlanInput,
 } from "./ffmpegGraphPrimitives";
 import { buildTextOverlayGraph, type FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";
@@ -14,7 +14,12 @@ import { buildTextOverlayGraph, type FfmpegTextOverlayInput } from "./ffmpegText
 export type FfmpegFiltergraphInput = {
   manifest: NomiRenderManifestV1;
   textOverlays?: FfmpegTextOverlayInput[];
+  /** 只画这几帧（时间轴帧号），按给的顺序一帧接一帧输出。不给 = 整片，也就是导出。 */
+  frames?: readonly number[];
 };
+
+/** 时间轴的一截，画到输出的第几帧。导出 = 一截整片；联系表 = 每格一截一帧。 */
+type FrameWindow = { startFrame: number; endFrame: number; at: number };
 
 export type FfmpegFiltergraphPlan = {
   inputs: FfmpegFiltergraphPlanInput[];
@@ -58,8 +63,7 @@ function clipAudioProcessingFilters(clip: NomiRenderClip, fps: number): string {
 }
 
 // ── 取景（fit / 缩放 / 平移）──────────────────────────────────────────────
-// 与预览 CSS / WebM canvas computeFramedRect 同一套公式，用 ffmpeg 运行期表达式实现
-// （iw/ih=源尺寸，main_w/overlay_w=帧/已缩放媒体）。offsetX/Y 为帧尺寸的归一化分数。
+// 与预览 CSS 同一个效果（main_w/overlay_w=帧/已缩放媒体）。offsetX/Y 为帧尺寸的归一化分数。
 type ClipFraming = {
   fit: "contain" | "cover";
   scale: number;
@@ -74,7 +78,7 @@ function finiteOr(value: unknown, fallback: number): number {
 }
 
 /** 从 clip.transform 读出取景（缺省补默认、清洗、缩放 clamp[0.25,4]，与 src 端 resolveClipFraming 同语义）。 */
-function resolveClipFraming(transform: NomiRenderClip["transform"]): ClipFraming {
+function readManifestFraming(transform: NomiRenderClip["transform"]): ClipFraming {
   if (!transform || typeof transform !== "object") return { ...DEFAULT_FRAMING };
   const raw = transform as Record<string, unknown>;
   const scale = finiteOr(raw.scale, DEFAULT_FRAMING.scale);
@@ -87,9 +91,8 @@ function resolveClipFraming(transform: NomiRenderClip["transform"]): ClipFraming
 }
 
 /**
- * 取景 → scale + overlay 表达式。
- * factor = (contain? min : max)(W/iw, H/ih) × scale；缩放后居中再加 offset(×帧尺寸)。
- * 表达式带单引号（ffmpeg 滤镜解析器识别），逗号转义 `\,`（已用真 ffmpeg 验证语法+几何）。
+ * 取景 → ffmpeg 自带的等比缩放：contain 放进框里，cover 盖满框，框先乘上 scale。
+ * 尺寸由 ffmpeg 算：自己拿小数去乘会被截掉一像素，填满时底边露一条黑线。
  */
 function framingFilters(
   framing: ClipFraming,
@@ -98,9 +101,8 @@ function framingFilters(
   segmentLabel: string,
   fittedLabel: string,
 ): string {
-  const fitFn = framing.fit === "cover" ? "max" : "min";
-  const factor = `${fitFn}(${width}/iw\\,${height}/ih)*${formatNumber(framing.scale)}`;
-  return `[${segmentLabel}]scale=w='${factor}*iw':h='${factor}*ih'[${fittedLabel}]`;
+  const ratio = framing.fit === "cover" ? "increase" : "decrease";
+  return `[${segmentLabel}]scale=w=${Math.round(width * framing.scale)}:h=${Math.round(height * framing.scale)}:force_original_aspect_ratio=${ratio}[${fittedLabel}]`;
 }
 
 function framingOverlayPosition(framing: ClipFraming): { x: string; y: string } {
@@ -128,6 +130,12 @@ type VisualUnit = {
   id: string;
   trackIndex: number;
   startFrame: number;
+  grouped: boolean;
+  /** 从本单元的第几帧画起。转场进度照这个帧号算，和整片画时是同一个数。 */
+  fromFrame: number;
+  /** 每段在这一截里从第几帧开始露面；转场从本单元的第几帧算起。 */
+  padFrames: number[];
+  blendFrames: number[];
   clips: ResolvedClip[];
   /** 第 i 条连接 clips[i] 与 clips[i + 1]；单个 clip 时为空。 */
   transitions: NomiRenderTransition[];
@@ -211,7 +219,7 @@ export function collectVisualTransitionGroups(
   const warnings: string[] = [];
 
   for (const transition of transitions) {
-    if (transition.type === "cut") continue;
+    if (transition.type !== "dissolve" && transition.type !== "fade") continue;
     const from = byClipId.get(transition.fromClipId);
     const to = byClipId.get(transition.toClipId);
     if (!from || !to) {
@@ -237,10 +245,6 @@ export function collectVisualTransitionGroups(
     }
     if (outgoing.has(from.clip.id) || incoming.has(to.clip.id)) {
       warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because a clip can only have one adjacent transition.`);
-      continue;
-    }
-    if (transition.type !== "dissolve" && transition.type !== "fade") {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} (${transition.type}) is not supported by the FFmpeg backend and remains a hard cut.`);
       continue;
     }
     outgoing.set(from.clip.id, { transition, to, durationFrames });
@@ -280,26 +284,54 @@ export function collectVisualTransitionGroups(
   return { groups, warnings };
 }
 
-function buildInputs(resolvedClips: ResolvedClip[], fps: number): FfmpegFiltergraphPlanInput[] {
-  const byAsset = new Map<string, ResolvedClip[]>();
-  for (const resolvedClip of resolvedClips) {
-    byAsset.set(resolvedClip.asset.id, [...(byAsset.get(resolvedClip.asset.id) ?? []), resolvedClip]);
-  }
+/** 一截时间里，这个单元还剩什么：片段裁到这一截，转场的前一段停在末帧。不在这一截里就没有。 */
+function cropUnit(unit: VisualUnit, window: FrameWindow, prefix: string): VisualUnit[] {
+  const last = unit.clips.length - 1;
+  const begin = Math.max(window.startFrame, unit.startFrame);
+  const end = Math.min(window.endFrame, unit.clips[last].clip.endFrame);
+  if (begin >= end) return [];
+  const parts = unit.clips.map((resolved, index) => {
+    const { clip } = resolved;
+    const next = unit.clips[index + 1];
+    const startFrame = Math.max(clip.startFrame, begin);
+    const endFrame = Math.min(clip.endFrame, end);
+    if (startFrame < endFrame) return { index, startFrame, endFrame, pad: startFrame - begin };
+    const intoNext = next ? begin - next.clip.startFrame : -1;
+    // 含结束后的第一帧：秒数写成小数后，那一帧的进度是 0.999999，还没到 1。
+    const blending = intoNext >= 0 && intoNext <= (unit.transitions[index]?.durationFrames ?? DEFAULT_TRANSITION_FRAMES);
+    return blending ? { index, startFrame: clip.endFrame - 1, endFrame: clip.endFrame, pad: 0 } : null;
+  }).filter((part) => part !== null);
+  const at = window.at + begin - window.startFrame;
+  return [{
+    ...unit,
+    id: prefix + unit.id,
+    startFrame: at,
+    fromFrame: begin - unit.startFrame,
+    padFrames: parts.map((part) => part.pad),
+    blendFrames: parts.map((part) => unit.clips[part.index].clip.startFrame - unit.startFrame),
+    transitions: parts.slice(1).map((part) => unit.transitions[part.index - 1]),
+    clips: parts.map((part) => {
+      const { clip } = unit.clips[part.index];
+      const from = at + part.startFrame - begin;
+      return { ...unit.clips[part.index], clip: {
+        ...clip, id: prefix + clip.id,
+        sourceStartFrame: (clip.sourceStartFrame ?? 0) + part.startFrame - clip.startFrame,
+        startFrame: from, endFrame: from + part.endFrame - part.startFrame,
+      } };
+    }),
+  }];
+}
 
-  return [...byAsset.values()].map((clips) => {
-    const { asset } = clips[0];
-    // 静帧的可见窗口 = 用到它的那些 clip 里最长的一个（每个分支后面各自 trim 到自己的时长）。
-    const maxDurationSeconds = Math.max(...clips.map(({ clip }) => secondsFromFrames(clip.endFrame - clip.startFrame, fps)));
-
-    if (asset.kind === "image") {
-      return loopedStillInput(asset.id, asset.absolutePath, maxDurationSeconds);
-    }
-    return {
-      assetId: asset.id,
-      path: asset.absolutePath,
-      kind: asset.kind,
-      inputArgs: [],
-    };
+/** 整片：一个素材一路，从头读。只画几帧：每段各开一路，才能各自跳到自己的那一秒。 */
+function buildInputs(resolvedClips: ResolvedClip[], fps: number, partial: boolean): FfmpegFiltergraphPlanInput[] {
+  const input = ({ id, absolutePath, kind }: NomiRenderAsset, inputArgs: string[] = []) => ({ assetId: id, path: absolutePath, kind, inputArgs });
+  if (!partial) return [...new Map(resolvedClips.map(({ asset }) => [asset.id, asset])).values()].map((asset) => input(asset));
+  return resolvedClips.map((resolved, index) => {
+    const { asset, clip } = resolved;
+    resolved.inputIndex = index;
+    if (asset.kind === "image") return input(asset);
+    const from = Math.max(0, secondsFromFrames(clip.sourceStartFrame ?? 0, fps) - SOURCE_LEAD_SECONDS);
+    return input(asset, ["-noaccurate_seek", "-ss", formatSeconds(from)]);
   });
 }
 
@@ -382,7 +414,7 @@ function buildTransitionClipFrame(
   const backgroundLabel = labelForClip(clipKey, "background");
   const fullLabel = labelForClip(clipKey, "full");
   const duration = secondsFromFrames(resolved.clip.endFrame - resolved.clip.startFrame, fps);
-  const framing = resolveClipFraming(resolved.clip.transform);
+  const framing = readManifestFraming(resolved.clip.transform);
 
   filters.push(placeOnTimeline(resolved.clip, sourceLabel, fps, segmentLabel, 0));
   filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
@@ -399,10 +431,12 @@ function buildVisualGraph(
   manifest: NomiRenderManifestV1,
   visualClips: ResolvedClip[],
   transitionGroups: VisualTransitionGroup[],
-): { filters: string[]; videoLabel: string } {
+  windows: FrameWindow[],
+  partial: boolean,
+): { filters: string[]; videoLabel: string; inputs: FfmpegFiltergraphPlanInput[] } {
   const { profile } = manifest;
   const fps = manifest.timeline.fps;
-  const durationSeconds = secondsFromFrames(manifest.timeline.durationFrames, fps);
+  const durationSeconds = secondsFromFrames(windows.reduce((sum, window) => sum + window.endFrame - window.startFrame, 0), fps);
   const filters = [`color=${filmFrame.background}:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(durationSeconds)}[base]`];
   const groupByClipId = new Map<string, VisualTransitionGroup>();
   transitionGroups.forEach((group) => group.clips.forEach((clip) => groupByClipId.set(clip.clip.id, group)));
@@ -421,11 +455,16 @@ function buildVisualGraph(
       id: group ? `transition_${first.clip.id}` : first.clip.id,
       trackIndex: first.trackIndex,
       startFrame: first.clip.startFrame,
+      grouped: Boolean(group), fromFrame: 0,
+      padFrames: [], blendFrames: [],
       clips: group?.clips ?? [resolved],
       transitions: group?.transitions ?? [],
     });
   }
   units.sort((left, right) => left.trackIndex - right.trackIndex || left.startFrame - right.startFrame || left.id.localeCompare(right.id));
+  const shown = windows.flatMap((window, index) => units.flatMap((unit) => cropUnit(unit, window, windows.length > 1 || partial ? `w${index}_` : "")));
+  units.splice(0, units.length, ...shown);
+  const inputs = buildInputs(units.flatMap((unit) => unit.clips), fps, partial);
 
   // A single FFmpeg input pad cannot safely feed multiple filter branches on
   // older Linux builds. Split repeated visual sources explicitly so a clip
@@ -449,37 +488,40 @@ function buildVisualGraph(
 
   const layers = units.map((unit) => {
     const [first, ...rest] = unit.clips;
-    if (rest.length === 0) {
+    if (!unit.grouped) {
       const segmentLabel = labelForClip(first.clip.id, "segment");
       const fittedLabel = labelForClip(first.clip.id, "fitted");
       // 取景：按 contain/cover×scale 缩放（不补边），位置由下方 overlay 居中+偏移决定。
-      const framing = resolveClipFraming(first.clip.transform);
+      const framing = readManifestFraming(first.clip.transform);
       filters.push(placeOnTimeline(first.clip, sourceLabelForVisual(first), fps, segmentLabel));
       filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
       const { x, y } = framingOverlayPosition(framing);
       return { label: fittedLabel, position: `x='${x}':y='${y}'` };
     }
     let previousLabel = buildTransitionClipFrame(first, sourceLabelForVisual(first), filters, profile, fps, 0);
-    let elapsedFrames = first.clip.endFrame - first.clip.startFrame;
+    if (rest.length === 0) {
+      const only = labelForClip(unit.id, "only");
+      filters.push(`[${previousLabel}]format=${TRANSITION_BLEND_FORMAT}[${only}]`);
+      previousLabel = only;
+    }
+    const clock = unit.fromFrame > 0 ? `,setpts=N+${unit.fromFrame}` : "";
     rest.forEach((current, offset) => {
       const index = offset + 1;
       const currentLabel = buildTransitionClipFrame(current, sourceLabelForVisual(current), filters, profile, fps, index);
       const transition = unit.transitions[offset];
-      const currentFrames = current.clip.endFrame - current.clip.startFrame;
       const heldPrevious = labelForClip(`${unit.clips[offset].clip.id}_transition_held`, "video");
       const paddedCurrent = labelForClip(`${current.clip.id}_transition_padded`, "video");
       // 前一段放完后由 blend 的 eof_action=repeat 停在末帧，后一段用首帧垫到自己的起始帧。
-      filters.push(`[${previousLabel}]format=${TRANSITION_BLEND_FORMAT}[${heldPrevious}]`);
-      filters.push(`[${currentLabel}]tpad=start_mode=clone:start=${elapsedFrames},format=${TRANSITION_BLEND_FORMAT}[${paddedCurrent}]`);
+      filters.push(`[${previousLabel}]format=${TRANSITION_BLEND_FORMAT}${clock}[${heldPrevious}]`);
+      filters.push(`[${currentLabel}]tpad=start_mode=clone:start=${unit.padFrames[index]},format=${TRANSITION_BLEND_FORMAT}${clock}[${paddedCurrent}]`);
       const outputLabel = labelForClip(`${first.clip.id}_transition_blend`, String(index));
       const blend = transitionBlendExpression(
         transition.type,
-        secondsFromFrames(elapsedFrames, fps),
+        secondsFromFrames(unit.blendFrames[index], fps),
         secondsFromFrames(transition.durationFrames ?? DEFAULT_TRANSITION_FRAMES, fps),
       );
       filters.push(`[${heldPrevious}][${paddedCurrent}]blend=all_expr='${blend}':eof_action=repeat:shortest=0[${outputLabel}]`);
       previousLabel = outputLabel;
-      elapsedFrames += currentFrames;
     });
     const timelineLabel = labelForClip(unit.id, "timeline");
     filters.push(`[${previousLabel}]setpts=N+${unit.startFrame}[${timelineLabel}]`);
@@ -492,7 +534,7 @@ function buildVisualGraph(
     filters.push(`[${baseLabel}][${label}]overlay=${position}:shortest=0:eof_action=pass[${outputLabel}]`);
     baseLabel = outputLabel;
   });
-  return { filters, videoLabel: baseLabel };
+  return { filters, videoLabel: baseLabel, inputs };
 }
 
 export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegFiltergraphPlan {
@@ -507,24 +549,31 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
   const visualClips = resolvedClips.filter(({ track, asset }) => isVisualTrack(track) || asset.kind === "image" || asset.kind === "video");
   const durationSeconds = secondsFromFrames(manifest.timeline.durationFrames, fps);
 
-  const audioSources = manifest.profile.audioCodec === "none" ? [] : resolvedClips.filter(
+  const audioSources = manifest.profile.audioCodec === "none" || input.frames ? [] : resolvedClips.filter(
     ({ track, asset }) => isAudioTrack(track) || asset.kind === "audio" || (asset.kind === "video" && asset.hasAudio === true),
   );
   const audioFilters = buildAudioGraph(audioSources, fps, durationSeconds);
   const transitionResolution = collectVisualTransitionGroups(manifest.timeline.transitions, visualClips, fps);
-  const visual = buildVisualGraph(manifest, visualClips, transitionResolution.groups);
+  const partial = input.frames !== undefined;
+  const windows = input.frames?.map((frame, at) => ({ startFrame: frame, endFrame: frame + 1, at })) ?? [{ startFrame: 0, endFrame: manifest.timeline.durationFrames, at: 0 }];
+  const visual = buildVisualGraph(manifest, visualClips, transitionResolution.groups, windows, partial);
   const filters = visual.filters;
 
-  const inputs = buildInputs(resolvedClips, fps);
+  // 整片：声音也要这些素材，输入照素材在时间轴上出现的先后排。
+  const inputs = partial ? visual.inputs : buildInputs(resolvedClips, fps, false);
   let videoOutputLabel = "[vout]";
-  if (textOverlays.length > 0) {
+  const shownText = windows.flatMap((window) => textOverlays.flatMap((overlay) => {
+    if (!partial) return [overlay];
+    const startFrame = Math.max(overlay.startFrame, window.startFrame), endFrame = Math.min(overlay.endFrame, window.endFrame);
+    return startFrame < endFrame ? [{ ...overlay, startFrame: window.at + startFrame - window.startFrame, endFrame: window.at + endFrame - window.startFrame }] : [];
+  }));
+  if (shownText.length > 0) {
     // 文字层接在视觉链尾（最上层），末条 overlay 收口 format=pixelFormat → [voutfinal]。
     const overlayGraph = buildTextOverlayGraph(
-      textOverlays,
+      shownText,
       inputs.length,
       visual.videoLabel,
       fps,
-      manifest.timeline.durationFrames,
       manifest.profile.pixelFormat,
     );
     filters.push(...overlayGraph.filters);

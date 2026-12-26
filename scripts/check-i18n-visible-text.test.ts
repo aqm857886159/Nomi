@@ -264,6 +264,27 @@ describe('electron 基线自动收缩（只减不增）', () => {
 
 })
 
+// 2026-12-23：中文报错换一种抛法，扫描器就看不见，基线「自动收缩」成了假的。
+describe('electron 报错换了写法照样记账', () => {
+  const file = 'electron/refuse.ts'
+  it.each([
+    ['PreSendError 的第 2 个参数', `throw new PreSendError('reference-missing', '没有参考图', { mode: 'x' })`],
+    ['invalidAsset 工厂', `throw invalidAsset('没有参考图')`],
+    ['先存进常量再抛', `const missing = '没有参考图'\nif (x) throw new Error(missing)`],
+  ])('%s → 红', (_label, source) => {
+    const { code, output } = runGate({ files: { [file]: source } })
+    expect(code, output).toBe(1)
+    expect(output).toContain('[throw-error] "没有参考图"')
+  })
+
+  it('不是报错的中文字符串不误算（原因码参数、普通常量、别的调用）', () => {
+    const { code, output } = runGate({
+      files: { [file]: "const note = '备注'\nlog(note, '记一笔')\nthrow new PreSendError('reference-missing', desktopT('k'), { subject: '名字' })" },
+    })
+    expect(code, output).toBe(0)
+  })
+})
+
 // 第 8 轮验收抓到：src/config/knownVendors.ts 被整文件豁免，又用 tagline / text / ctaLabel 这类
 // 不在「可见属性名」名单里的字段装中文，两道网一起漏，英文界面直接显示中文。
 // 类修法：src/config/ 里的展示目录对汉字硬零——不按属性名猜，任何汉字字面量都红；界面文字住 i18n。
@@ -303,7 +324,7 @@ describe('模板字符串里的中文（check:i18n，棘轮）', () => {
 
   it('正例：同一句话走 i18n 的 t(key, { count }) → 绿（不误伤合规写法）', () => {
     const { code, output } = runGate({
-      files: { [NOTE_FILE]: "import i18n from '../../../i18n'\nexport function note(n: number): string[] { const notes: string[] = []; notes.push(i18n.t('generationCommon.canvas.importOverLimit', { count: n })); return notes }\n" },
+      files: { [NOTE_FILE]: "import i18n from '../../../i18n'\nexport function note(n: number): string[] { const notes: string[] = []; notes.push(i18n.t('generationCommon.clipboard.importFailed', { count: n })); return notes }\n" },
     })
     expect(code, output).toBe(0)
   })

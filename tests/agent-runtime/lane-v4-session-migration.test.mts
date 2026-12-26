@@ -15,7 +15,7 @@ import {
   openLaneTraceDirectory,
 } from '../../electron/agentLane/laneSession.mjs';
 import { applyTraceRedactions, LANE_TRACE_REDACTIONS_NOTE } from '../../electron/agentLane/laneTraceRedaction.mjs';
-import { LANE_APPROVAL_NOTE_TYPE } from '../../electron/shared/agentLane/laneContracts.js';
+import { LANE_APPROVAL_NOTE_TYPE, laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
 import { createLaneFixture } from './laneFixture.mjs';
 
 const V4_SESSION_ID = '08510000-0000-4000-8000-000000000001';
@@ -302,8 +302,8 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
   assert.equal(userPart.text, '检查第一场分镜');
   assert.equal(userPart.skillKey, 'storyboard');
   assert.deepEqual(userPart.attachments, [{ assetId: 'asset-v4-1', version: 2 }]);
-  assert.ok(projection.parts.some((part) => part.kind === 'tool-call' && part.toolCallId === 'v4-call-1'));
-  assert.ok(projection.parts.some((part) => part.kind === 'tool-result' && part.text === 'SCENE_ONE_FROM_V4'));
+  assert.ok(projection.parts.some((part) => part.kind === 'tool' && part.toolCall.toolCallId === 'v4-call-1'));
+  assert.ok(projection.parts.some((part) => part.kind === 'tool' && laneToolTextOf(part.toolCall) === 'SCENE_ONE_FROM_V4'));
   assert.ok(projection.parts.some((part) => part.kind === 'host-note' && part.noteType === LANE_APPROVAL_NOTE_TYPE));
   assert.ok(projection.parts.some((part) => part.kind === 'assistant-text' && part.text.includes('V4_FINAL_ANSWER')));
   assert.doesNotMatch(JSON.stringify(projection), /SIDE_BRANCH_UNTOUCHED/);

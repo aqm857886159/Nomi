@@ -12,8 +12,10 @@ import { projectCanvasRead } from '../shared/agentCapabilities/canvasRead'
 import type { TimelineReadInput } from '../shared/agentCapabilities/timelineRead'
 import { createDesktopLaneTools } from './laneDesktopTools'
 import { SurfacePortWireError } from '../shared/surfacePortBinding'
+import { laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { openLane } from './laneHost.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { openAndCommit } from '../capabilityCore/canvasReadSurfaceTestSupport'
 
 const desktopRuntime = vi.hoisted(() => ({ registry: undefined as unknown }))
 vi.mock('../capabilityCore/canvasReadSurfaceRuntime', () => ({ canvasReadSurfaceRuntime: desktopRuntime }))
@@ -36,16 +38,16 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async () => ({ ...binding,
     canonicalRootPath: root, canonicalRootDigest: 'reads-fixture-root' }) })
   const suspension = registry.suspend(owner, { surfaceInstanceId: 'reads-surface' })
-  const committed = await registry.commitCanvasRead(owner, { projectId: binding.projectId, suspension })
+  const committed = await openAndCommit(registry, owner, { projectId: binding.projectId, suspension })
   const session = registry.openProjectSession(owner, committed.binding)
   desktopRuntime.registry = registry
   const canvasRead = vi.fn(async () => canvasSource)
   const documentRead = vi.fn<DocumentReadPort['read']>(readDocument)
   const timelineRead = vi.fn<TimelineReadPort['read']>(async ({ input: raw }) => {
     const input = raw as TimelineReadInput
-    if (input.operation === 'inspect_timeline_range') return { ...input, revision: 'deadbeef', tracks: [], textClips: [] }
+    if (input.operation === 'inspect_timeline_range') return { ...input, revision: 'deadbeef', pictures: [], sounds: [], textClips: [] }
     return { operation: 'read_timeline', revision: 'deadbeef', fps: 30, scale: 1, playheadFrame: 0,
-      durationFrames: 0, valid: true, tracks: [], textClips: [], transitions: [] }
+      durationFrames: 0, valid: true, pictures: [], sounds: [], textClips: [], transitions: [] }
   })
   const executor = createMainCapabilityExecutorRegistry({ resolveCanvasReadPort: async () => ({ read: canvasRead }),
     resolveDocumentReadPort: async () => ({ read: documentRead }), resolveTimelineReadPort: async () => ({ read: timelineRead }) })
@@ -66,11 +68,16 @@ async function fixture(toolName: string, args: Record<string, unknown>, stale = 
   const lane = await openLane({ fetch: globalThis.fetch, projectDir: root, model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture',
     baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' }, tools: assembly.tools, toolLifecycle: assembly.toolLifecycle,
     systemPrompt: 'Use the current verified surface.', approval: { hasUserInterface: true,
-      policy: () => ({ mode: 'request' }) } })
+      spendPolicy: () => ({ mode: 'request' }) } })
   cleanups.push(() => lane.close())
   await lane.execute({ kind: 'prompt', text: 'Read the current surface.' })
-  const result = lane.projection().parts.find(part => part.kind === 'tool-result')
-  if (!result || result.kind !== 'tool-result') throw new Error('Missing actual lane tool result')
+  const toolPart = lane.projection().parts.find(part => part.kind === 'tool')
+  if (!toolPart || toolPart.kind !== 'tool') throw new Error('Missing actual lane tool result')
+  const result = {
+    isError: toolPart.toolCall.status === 'failed',
+    text: laneToolTextOf(toolPart.toolCall),
+    failure: laneToolMetaOf(toolPart.toolCall)?.failure,
+  }
   return { result, lane, timelineRead, canvasRead, documentRead }
 }
 

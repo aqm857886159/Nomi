@@ -8,9 +8,10 @@
 // 与渲染层 `buildAgentModelEntries` 的关系：两边都是「目录行 + 档案 → AgentModelEntry」这**同一个**
 // 投影，只是取目录行的方式不同（渲染层走 catalog IPC 的 ModelOption，这里直接读 CatalogState）。
 // 投影的形状与字段由 `AgentModelEntry` 一处定义，两边都不许各加各的字段。
-import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
+import { BILLING_MODEL_KINDS } from "../shared/contracts/modelAccessCapabilities";
+import { desktopT } from "../desktopStrings";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
-import type { ModelAvailabilityFacts } from "../shared/agentCapabilities/modelSpecProjection";
+import { agentModelEntry, type ModelAvailabilityFacts } from "../shared/agentCapabilities/modelSpecProjection";
 import { missingDeclaredCapabilityFields } from "../shared/customCapabilityContract";
 import { createCatalogAvailability } from "./catalogModelAvailability";
 import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
@@ -31,15 +32,14 @@ export function agentModelEntriesFromCatalog(
   const seen = new Set<string>();
   const rows = deriveModelListing(state, deps);
   const availability = createCatalogAvailability(state, deps.keyStatusProbe);
+  const locale = deps.locale ?? "zh-CN";
   for (const model of state.models) {
     const missing = missingDeclaredCapabilityFields(model.meta);
     if (!missing.length || rows.some((row) => row.vendor === model.vendorKey && row.modelKey === model.modelKey)) continue;
     rows.push({ vendor: model.vendorKey, vendorName: state.vendors.find((v) => v.key === model.vendorKey)?.name || model.vendorKey,
       modelKey: model.modelKey, moduleId: SINGLE_SHOT_GENERATION_MODULE_ID, kind: model.kind, label: model.labelZh || model.modelKey,
       keyStatus: availability.credentialStatusFor(model.vendorKey), usable: false,
-      statusReason: deps.locale === "en"
-        ? "Incomplete declaration. Check the docs and resubmit. Missing: " + missing.join(", ")
-        : "声明不完整，请重新读文档交卡。缺少字段：" + missing.join("、"),
+      statusReason: desktopT("catalog.incomplete", { fields: missing.join(desktopT("common.listSeparator", {}, locale)) }, locale),
       references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } });
   }
   for (const row of rows) {
@@ -48,48 +48,8 @@ export function agentModelEntriesFromCatalog(
     if (seen.has(identity)) continue;
     seen.add(identity);
     const model = state.models.find((item) => item.vendorKey === row.vendor && item.modelKey === row.modelKey);
-    // 名单层一行一模型：这一行能做什么 = 全部档的并集（按档的差异在模型说明里给）。
-    const archetype = missingDeclaredCapabilityFields(model?.meta).length ? null : resolveModelArchetype({
-      modelKey: row.modelKey,
-      modelAlias: model?.modelAlias ?? null,
-      vendorKey: row.vendor,
-      meta: model?.meta,
-    }, { variant: EVERY_VARIANT });
-    const entry: AgentModelEntry = {
-      modelId: row.modelKey,
-      modelAlias: model?.modelAlias ?? null,
-      vendor: row.vendor,
-      label: row.label,
-      kind: (archetype?.kind ?? row.kind) as AgentModelEntry["kind"],
-      ...(archetype ? { archetypeId: archetype.id } : {}),
-      defaultModeId: archetype?.defaultModeId ?? (row.kind === "text" ? "chat" : ""),
-      modes: archetype
-        ? archetype.modes.map((mode) => ({
-            modeId: mode.id,
-            vendorTerm: mode.vendorTerm,
-            intent: mode.intent,
-            hint: mode.hint,
-            ...(mode.consumesAnchors ? { consumesAnchors: mode.consumesAnchors } : {}),
-            params: mode.params,
-            slots: mode.slots.map((slot) => ({
-              kind: slot.kind,
-              label: slot.label,
-              ...(slot.max !== undefined ? { max: slot.max } : {}),
-              ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
-            })),
-          }))
-        : row.kind === "text" ? [{ modeId: "chat", vendorTerm: "chat", intent: "generate or rewrite text", hint: "", params: [], slots: [] }] : [],
-      ...(archetype?.variants?.length
-        ? {
-            variants: archetype.variants.map((variant) => ({
-              id: variant.id,
-              label: variant.label,
-              ...(variant.modelKey ? { modelKey: variant.modelKey } : {}),
-            })),
-            ...(archetype.defaultVariantId ? { defaultVariantId: archetype.defaultVariantId } : {}),
-          }
-        : {}),
-    };
+    const entry = agentModelEntry({ ...row, kind: BILLING_MODEL_KINDS.find(kind => kind === row.kind), modelAlias: model?.modelAlias, meta: model?.meta });
+    if (!entry) continue;
     // 可用性那三样 `ModelListingEntry` 已经算好，取出来即可，不重算。
     out.push({ entry, availability: { keyStatus: row.keyStatus, usable: row.usable, statusReason: row.statusReason } });
   }

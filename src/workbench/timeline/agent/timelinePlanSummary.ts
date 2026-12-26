@@ -1,144 +1,224 @@
-import { previewTimelinePlan } from './timelinePlanPreview'
-import type { TimelineOperation } from '../kernel/timelineKernel'
+import equal from 'fast-deep-equal'
+import type { zhTimelineEditor } from '../../../i18n/locales/timelineEditor'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
-import type { TimelineState } from '../timelineTypes'
+import { usesAutomaticFit } from '../clipFraming'
+import type { Item } from '../kernel/timelineFollow'
+import type { Span } from '../kernel/timelineGeometry'
+import { shownItem } from '../kernel/timelineShown'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
-
-/**
- * Turns one edit-plan operation into a line a person can check before approving.
- *
- * Two rules from the design contract drive this file. §2.8: users read seconds
- * and clip names; frames and ids are engineering units that belong in the
- * tooltip and the Agent contract. §2.6: the intervention slot shows the plan
- * "summary line by line" — an approval card that prints raw operation JSON asks
- * the user to approve something they cannot read, which is the same as no
- * review at all.
- */
-export type TimelinePlanLine = {
-  /** Localized, human-readable sentence. */
-  text: string
-  /** Engineering detail for the tooltip: exact frames and ids. */
-  technical: string
-}
+import type { TimelineClip, TimelineTextClip } from '../timelineTypes'
+import { isClip, lengthOf, type TimelineChange } from './timelineChanges'
+import type { Miss } from './timelineReceipt'
 
 export type PlanTranslate = (key: string, values?: Record<string, unknown>) => string
 
-const seconds = timelineSeconds
-const timecode = timelineTimecodePrecise
+/** 词典里 agentPlan 下的一句，写错名字过不了类型检查。单复数两份算一句。 */
+type Sentence = keyof typeof zhTimelineEditor.agentPlan extends infer Key ? Key extends `${infer Base}_${'one' | 'other'}` ? Base : Key : never
 
-/** Prefer the label the user sees on the track; fall back to the id when unlabelled. */
-function timelineClipLabel(timeline: TimelineState, clipId: string): string {
-  for (const track of timeline.tracks) {
-    for (const clip of track.clips) if (clip.id === clipId) return clip.label || clip.id
+/** 画面和声音片段补齐默认值以后的样子。 */
+type ShownClip = Extract<ReturnType<typeof shownItem>, { automaticFit: boolean }>
+type Change<K extends TimelineChange['kind']> = Extract<TimelineChange, { kind: K }>
+
+const percent = (value: number) => Math.round(value * 10000) / 100 + '%'
+
+/** 除了位置、长短、取景、声音，还换了别的 = 换了一份素材。图片的 frameCount 就是它的长短。 */
+function sameSource(was: TimelineClip, now: TimelineClip): boolean {
+  const { id, startFrame, endFrame, offsetStartFrame, offsetEndFrame, frameCount, framing, audio } = was
+  const keep = { id, startFrame, endFrame, offsetStartFrame, offsetEndFrame, framing, audio, ...(was.type === 'image' && now.type === 'image' ? { frameCount } : {}) }
+  return equal(shownItem({ ...now, ...keep }), shownItem(was))
+}
+
+/** 头上、尾上各短了几帧（负数是变长）。素材换了或是图片，看不出从哪头裁的：起点动了、终点没动才算头。 */
+function trimmed(was: TimelineClip, now: TimelineClip): Record<Extract<Miss, { kind: 'length' }>['edge'], number> {
+  if (was.type !== 'image' && sameSource(was, now)) return { left: now.offsetStartFrame - was.offsetStartFrame, right: now.offsetEndFrame - was.offsetEndFrame }
+  const shorter = lengthOf(was) - lengthOf(now)
+  return was.endFrame === now.endFrame ? { left: shorter, right: 0 } : { left: 0, right: shorter }
+}
+
+/**
+ * 聊天回执里那几句，说给人看，不出帧数和编号。只念改动名单和「没照要求」那几处，不看操作：
+ * 名单上没有的不说，说出来的位置、秒数、段数都是时间轴上现在的。
+ */
+export function timelinePlanLines(changes: readonly TimelineChange[], misses: readonly Miss[], fps: number, t: PlanTranslate): string[] {
+  const say = (suffix: Sentence, values?: Record<string, unknown>) => t(`timelineEditor.agentPlan.${suffix}`, values)
+  const seconds = (frames: number) => timelineSeconds(frames, fps)
+  const time = (frame: number) => timelineTimecodePrecise(frame, fps)
+  const span = ({ startFrame, endFrame }: Span) => say('textTime', { start: time(startFrame), end: time(endFrame) })
+
+  // 叫它原来的名字；没名字的不拿编号顶。切开过的说是第几段。
+  const known = new Map(changes.flatMap((change): [string, Item][] => 'was' in change && change.kind !== 'seam' ? [[change.was.id, change.was]] : []))
+  const partOf = new Map(changes.flatMap((change) => change.kind === 'cut' ? change.pieces.map((piece, index): [string, number] => [piece.id, index + 1]) : []))
+  const wholeName = (item: Item): string => {
+    const old = known.get(item.id) ?? item
+    return (isClip(old) ? old.label : old.text) || say('untitled')
   }
-  for (const clip of timeline.textClips) if (clip.id === clipId) return clip.text || clip.id
-  return clipId
-}
+  const nameOf = (item: Item): string => partOf.has(item.id) ? say('part', { clip: wholeName(item), number: partOf.get(item.id) }) : wholeName(item)
+  const names = (items: readonly Item[]) => items.map((item) => say('named', { clip: nameOf(item) })).join('')
+  const followed = (line: string, follow: TimelineChange['follow']) => follow ? say(follow === 'closed' ? 'thenClose' : 'thenOpen', { change: line }) : line
 
-function audioFragments(operation: Extract<TimelineOperation, { kind: 'clip-audio' }>, fps: number, t: PlanTranslate): string[] {
-  const { gainDb, muted, fadeInFrames, fadeOutFrames } = operation.audio
-  const parts: string[] = []
-  if (gainDb !== undefined) parts.push(t('timelineEditor.agentPlan.audioGain', { gain: gainDb }))
-  if (muted !== undefined) parts.push(t(muted ? 'timelineEditor.agentPlan.audioMuted' : 'timelineEditor.agentPlan.audioUnmuted'))
-  if (fadeInFrames !== undefined) parts.push(t('timelineEditor.agentPlan.audioFadeIn', { seconds: seconds(fadeInFrames, fps) }))
-  if (fadeOutFrames !== undefined) parts.push(t('timelineEditor.agentPlan.audioFadeOut', { seconds: seconds(fadeOutFrames, fps) }))
-  return parts
-}
-
-function percent(value: number): string {
-  return Math.round(value * 10000) / 100 + '%'
-}
-
-function layoutFragments(operation: Extract<TimelineOperation, { kind: 'text'; action: 'add' | 'layout' }>, t: PlanTranslate): string[] {
-  const { position, scale, fontFamily } = operation
-  const parts: string[] = []
-  if (position) parts.push(t('timelineEditor.agentPlan.position', { x: percent(position.x), y: percent(position.y) }))
-  if (scale !== undefined) parts.push(t('timelineEditor.agentPlan.scale', { scale: percent(scale) }))
-  if (fontFamily) {
-    const fontKey: `timelinePreview.textStyle.fonts.${keyof typeof zhTimelinePreview.textStyle.fonts}` = `timelinePreview.textStyle.fonts.${fontFamily}`
-    parts.push(t(fontKey))
+  const missed = new Map(misses.map((miss) => [`${miss.item.id} ${miss.kind}`, miss]))
+  const missLine = (miss: Miss): string => {
+    const [clip, why] = [nameOf(miss.item), say(`why_${miss.why}`, { clips: names(miss.holders) })]
+    if (miss.kind === 'place') return say('missPlace', { clip, landed: span(miss.item), asked: span(miss.asked), why })
+    return say(miss.asked > 0 ? 'missLonger' : 'missShorter', { clip, got: seconds(miss.got), asked: seconds(miss.asked), why })
   }
-  return parts
-}
+  /** 这一处没照要求：在它自己那几句里说一次，后面不再说。 */
+  const takeMiss = (item: Item, kind: Miss['kind']): Miss | undefined => {
+    const miss = missed.get(`${item.id} ${kind}`)
+    missed.delete(`${item.id} ${kind}`)
+    return miss
+  }
 
-function textSentence(
-  operation: Extract<TimelineOperation, { kind: 'text' }>,
-  preview: TimelineState,
-  fps: number,
-  clip: (id: string) => string,
-  t: PlanTranslate,
-): string {
-  const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
-  switch (operation.action) {
-    case 'add': {
-      const placed = preview.textClips.find(item => item.id === operation.id) ?? operation
-      const add = t(key('textAdd'), { text: operation.text, time: timecode(placed.startFrame, fps), style: t(key(`textStyle_${operation.style}`)) })
-      return [add, ...layoutFragments(operation, t)].join(' · ')
+  const layout = (was: TimelineTextClip, now: TimelineTextClip): string[] => {
+    const [old, current] = [shownItem(was), shownItem(now)] as [Required<TimelineTextClip>, Required<TimelineTextClip>]
+    const changed = (key: 'position' | 'scale' | 'fontFamily') => !equal(old[key], current[key]) && !equal(was[key], now[key])
+    const font: `timelinePreview.textStyle.fonts.${keyof typeof zhTimelinePreview.textStyle.fonts}` = `timelinePreview.textStyle.fonts.${current.fontFamily as keyof typeof zhTimelinePreview.textStyle.fonts}`
+    return [
+      ...(changed('position') ? [say('position', { x: percent(current.position.x), y: percent(current.position.y) })] : []),
+      ...(changed('scale') ? [say('scale', { scale: percent(current.scale) })] : []),
+      ...(changed('fontFamily') ? [t(font)] : []),
+    ]
+  }
+
+  const textEdited = ({ was, now, asked }: Change<'edited' | 'moved'> & { was: TimelineTextClip; now: TimelineTextClip }): string[] => {
+    const miss = takeMiss(now, 'place')
+    const retimed = !miss && (now.startFrame !== was.startFrame || now.endFrame !== was.endFrame) && (asked?.moved || lengthOf(now) !== lengthOf(was))
+    const parts = [
+      ...(now.text !== was.text ? [say('textWords', { text: now.text })] : []),
+      ...(now.style !== was.style ? [say(`textStyle_${now.style}`)] : []),
+      ...(retimed ? [span(now)] : []),
+      ...layout(was, now),
+    ]
+    return [...(parts.length > 0 ? [say('textEdit', { clip: nameOf(now), changes: parts.join(' · ') })] : []), ...(miss ? [missLine(miss)] : [])]
+  }
+
+  const trims = (was: TimelineClip, now: TimelineClip, follow: TimelineChange['follow']): string[] => {
+    const cut = trimmed(was, now)
+    const miss = takeMiss(now, 'length')
+    const lines = (['left', 'right'] as const).flatMap((edge) => {
+      const wanted = miss?.kind === 'length' && miss.edge === edge ? miss : undefined
+      // 没给够的那一句已经说了真动了多少，不重复。
+      const covered = wanted && wanted.got === -cut[edge]
+      const end = edge === 'left' ? 'Start' : 'End'
+      return [
+        ...(cut[edge] !== 0 && !covered ? [say(`${cut[edge] > 0 ? 'trimShorten' : 'trimExtend'}${end}`, { clip: nameOf(now), seconds: seconds(cut[edge]) })] : []),
+        ...(wanted ? [missLine(wanted)] : []),
+      ]
+    })
+    return lines.map((line, index) => index === lines.length - 1 ? followed(line, follow) : line)
+  }
+
+  const clipEdited = ({ was, now, asked, follow }: Change<'edited' | 'moved'> & { was: TimelineClip; now: TimelineClip }): string[] => {
+    const clip = nameOf(now)
+    const swapped = !sameSource(was, now)
+    const cut = trimmed(was, now)
+    // 长短没变、画面换了一截：不是两头各裁一刀。
+    const slid = !swapped && cut.left !== 0 && cut.left === -cut.right && now.startFrame - was.startFrame !== cut.left
+    const kept = (line: string) => now.startFrame === was.startFrame && lengthOf(now) === lengthOf(was) ? say('spanKept', { change: line }) : line
+    const [old, current] = [shownItem(was), shownItem(now)] as [ShownClip, ShownClip]
+    const sound = now.type === 'image' ? [] : [
+      ...(current.audio.gainDb !== old.audio.gainDb ? [say('audioGain', { gain: current.audio.gainDb })] : []),
+      ...(current.audio.muted !== old.audio.muted ? [say(current.audio.muted ? 'audioMuted' : 'audioUnmuted')] : []),
+      ...(current.audio.fadeInFrames !== old.audio.fadeInFrames ? [say('audioFadeIn', { seconds: seconds(current.audio.fadeInFrames ?? 0) })] : []),
+      ...(current.audio.fadeOutFrames !== old.audio.fadeOutFrames ? [say('audioFadeOut', { seconds: seconds(current.audio.fadeOutFrames ?? 0) })] : []),
+    ]
+    const fitChanged = current.framing.fit !== old.framing.fit || (usesAutomaticFit(was) && Boolean(now.framing))
+    const picture = [
+      ...(fitChanged ? [t(current.framing.fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain')] : []),
+      ...(current.framing.scale !== old.framing.scale ? [say('scale', { scale: percent(current.framing.scale) })] : []),
+      ...(current.framing.offsetX !== old.framing.offsetX ? [say('offsetX', { offset: percent(current.framing.offsetX) })] : []),
+      ...(current.framing.offsetY !== old.framing.offsetY ? [say('offsetY', { offset: percent(current.framing.offsetY) })] : []),
+    ]
+    const miss = takeMiss(now, 'place')
+    return [
+      ...(swapped ? [kept(say('replace', { clip, source: now.label || say('untitled') }))] : []),
+      ...(slid ? [kept(say('replaceWindow', { clip, seconds: seconds(now.offsetStartFrame) }))] : trims(was, now, follow)),
+      ...(miss ? [missLine(miss)] : asked?.moved && now.startFrame !== was.startFrame ? [say('move', { clip, time: time(now.startFrame) })] : []),
+      ...(sound.length > 0 ? [say('audio', { clip, changes: sound.join(' · ') })] : []),
+      ...(picture.length > 0 ? [say('framing', { clip, changes: picture.join(' · ') })] : []),
+    ]
+  }
+
+  const cutLines = ({ was, pieces, lost, follow }: Change<'cut'>): string[] => {
+    const clip = wholeName(was)
+    const gone = lost.reduce((sum, frames) => sum + frames, 0)
+    const joints = lost.flatMap((frames, index) => frames === 0 ? [index + 1] : [])
+    const [joint] = joints
+    const oneCut = joints.length === 1 && pieces[joint - 1].endFrame === pieces[joint].startFrame
+    return [
+      ...(gone > 0 ? [followed(say('cutOut', { clip, seconds: seconds(gone) }), follow)] : []),
+      ...(joints.length === 0 ? [] : [oneCut ? say('split', { clip, time: time(pieces[joint].startFrame) }) : say('splitParts', { clip, count: pieces.length })]),
+    ]
+  }
+
+  const seamLines = ({ from, to, was, now, asked }: Change<'seam'>): string[] => {
+    const ends = { from: nameOf(from), to: nameOf(to) }
+    if (!now) return [say(asked ? 'transitionRemove' : 'transitionLost', ends)]
+    if (from.endFrame !== to.startFrame) return [say('transitionIdle', ends)]
+    if (!asked) return []
+    const type = t(`timelineEditor.transition.types.${now.type}`)
+    return [say(was ? 'transitionChange' : 'transitionSet', { ...ends, effect: now.frames === undefined ? type : say('transitionFor', { type, seconds: seconds(now.frames) }) })]
+  }
+
+  // 一起放的、一起删的并成一句，落在最前面那一处。
+  const groups = new Map<unknown, TimelineChange[]>()
+  for (const change of changes) {
+    const key = change.kind === 'added' && change.asked?.placed !== undefined ? `placed ${change.asked.placed}`
+      : change.kind === 'removed' && change.asked?.gone && isClip(change.was) ? `gone ${change.follow}` : change
+    groups.set(key, [...(groups.get(key) ?? []), change])
+  }
+  const along = { removed: [] as Item[], captionsAdded: 0, transitionsAdded: 0, pushed: 0, captionsMoved: 0, captionsShortened: 0, captionsLengthened: 0 }
+  const lines = [...groups.values()].flatMap((group): string[] => {
+    const [change] = group
+    switch (change.kind) {
+      case 'added': {
+        const items = group.flatMap((item) => item.kind === 'added' ? [item.now] : [])
+        const [item] = items
+        if (!isClip(item)) {
+          if (!change.asked) { along.captionsAdded += 1; return [] }
+          const miss = takeMiss(item, 'place')
+          const plain = { ...item, position: undefined, scale: undefined, fontFamily: undefined }
+          return [[say('textAdd', { text: item.text, time: time(item.startFrame), style: say(`textStyle_${item.style}`) }), ...layout(plain, item)].join(' · '), ...(miss ? [missLine(miss)] : [])]
+        }
+        const placed = items.flatMap((one) => takeMiss(one, 'place') ?? []).map(missLine)
+        const trimmedAfter = items.flatMap((one) => takeMiss(one, 'length') ?? []).map(missLine)
+        const line = items.length > 1 ? [say('placeMany', { count: items.length, seconds: seconds(items.reduce((sum, one) => sum + lengthOf(one), 0)) })]
+          // 停在哪、要的是哪，一句话说完。
+          : placed.length > 0 ? [] : [say('place', { clip: nameOf(item), start: time(item.startFrame), end: time(item.endFrame) })]
+        return [...line, ...placed, ...trimmedAfter]
+      }
+      case 'removed': {
+        const items = group.flatMap((item) => item.kind === 'removed' ? [item.was] : [])
+        if (!change.asked?.gone) { along.removed.push(...items); return [] }
+        return isClip(change.was) ? [followed(say('remove', { clips: names(items) }), change.follow)] : [say('textRemove', { clip: nameOf(change.was) })]
+      }
+      case 'cut': return cutLines(change)
+      case 'seam':
+        if (!change.asked && !change.was) along.transitionsAdded += 1
+        return seamLines(change)
+      default: {
+        const { was, now, asked } = change
+        if (isClip(was) && isClip(now)) {
+          const said = clipEdited({ ...change, was, now })
+          if (said.length === 0) along.pushed += 1
+          return said
+        }
+        if (isClip(was) || isClip(now)) return []
+        if (asked) return textEdited({ ...change, was, now })
+        if (now.startFrame !== was.startFrame) along.captionsMoved += 1
+        else if (lengthOf(now) < lengthOf(was)) along.captionsShortened += 1
+        else along.captionsLengthened += 1
+        return []
+      }
     }
-    case 'edit': return t(key('textEdit'), { clip: clip(operation.clipId), text: operation.text })
-    case 'style': return t(key('textStyle'), { clip: clip(operation.clipId), style: t(key(`textStyle_${operation.style}`)) })
-    case 'time': {
-      const placed = preview.textClips.find(item => item.id === operation.clipId) ?? operation
-      return t(key('textTime'), { clip: clip(operation.clipId), start: timecode(placed.startFrame, fps), end: timecode(placed.endFrame, fps) })
-    }
-    case 'layout': return t(key('textLayout'), { clip: clip(operation.clipId), changes: layoutFragments(operation, t).join(' · ') })
-    case 'remove': return t(key('textRemove'), { clip: clip(operation.clipId) })
-  }
-}
+  })
 
-function sentence(operation: TimelineOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
-  const fps = timeline.fps
-  const clip = (clipId: string): string => {
-    const label = timelineClipLabel(timeline, clipId)
-    return label === clipId ? timelineClipLabel(preview, clipId) : label
-  }
-  const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
-  switch (operation.kind) {
-    case 'move':
-      return t(key('move'), { clip: clip(operation.clipId), time: timecode(operation.startFrame, fps) })
-    case 'remove':
-      return t(key('remove'), { clips: (operation.clipIds ?? (operation.clipId ? [operation.clipId] : [])).map(clip).join('、') })
-    case 'split':
-      return t(key('split'), { clip: clip(operation.clipId), time: timecode(operation.atFrame, fps) })
-    case 'trim':
-      return t(key(`${operation.deltaFrame < 0 ? 'trimShorten' : 'trimExtend'}${operation.edge === 'left' ? 'Start' : 'End'}`), {
-        clip: clip(operation.clipId),
-        seconds: seconds(operation.deltaFrame, fps),
-      })
-    case 'source-window':
-      return t(key('sourceWindow'), { clip: clip(operation.clipId), start: timecode(operation.sourceStartFrame, fps), end: timecode(operation.sourceEndFrame, fps) })
-    case 'ripple':
-      return t(key('ripple'), { time: timecode(operation.fromFrame, fps), seconds: seconds(operation.deltaFrame, fps) })
-    case 'transition':
-      return operation.action === 'remove'
-        ? t(key('transitionRemove'), { from: clip(operation.fromClipId), to: clip(operation.toClipId) })
-        : t(key('transitionSet'), {
-            from: clip(operation.fromClipId),
-            to: clip(operation.toClipId),
-            type: t(`timelineEditor.transition.types.${operation.type ?? 'cut'}`),
-            seconds: seconds(operation.durationFrames ?? 0, fps),
-          })
-    case 'text': return textSentence(operation, preview, fps, clip, t)
-    case 'clip-framing': {
-      const { fit, scale, offsetX, offsetY } = operation.framing
-      const parts: string[] = []
-      if (fit) parts.push(t(fit === 'cover' ? 'timelinePreview.cover' : 'timelinePreview.contain'))
-      if (scale !== undefined) parts.push(t(key('scale'), { scale: percent(scale) }))
-      if (offsetX !== undefined) parts.push(t(key('offsetX'), { offset: percent(offsetX) }))
-      if (offsetY !== undefined) parts.push(t(key('offsetY'), { offset: percent(offsetY) }))
-      return t(key('framing'), { clip: clip(operation.clipId), changes: parts.join(' · ') })
-    }
-    case 'clip-audio':
-      return t(key('audio'), { clip: clip(operation.clipId), changes: audioFragments(operation, fps, t).join(' · ') })
-  }
-}
-
-export function timelinePlanLines(
-  operations: readonly TimelineOperation[],
-  timeline: TimelineState,
-  t: PlanTranslate,
-): TimelinePlanLine[] {
-  const placesText = operations.some(op => op.kind === 'text' && (op.action === 'add' || op.action === 'time'))
-  const preview = placesText ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
-  return operations.map((operation) => ({ text: sentence(operation, timeline, preview, t), technical: JSON.stringify(operation) }))
+  const { removed, ...counts } = along
+  const moved = (Object.keys(counts) as (keyof typeof counts)[]).flatMap((what) => counts[what] > 0 ? [say(what, { count: counts[what] })] : [])
+  return [
+    ...(changes.length === 0 ? [say('unchanged')] : lines),
+    ...[...missed.values()].map(missLine),
+    ...(removed.length > 0 ? [say('removedAlong', { clips: names(removed) })] : []),
+    ...(moved.length > 0 ? [moved.join(' · ')] : []),
+  ]
 }

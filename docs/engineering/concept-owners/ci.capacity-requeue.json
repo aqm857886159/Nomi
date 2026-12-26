@@ -27,5 +27,5 @@
     "scripts/ci/capacityRequeue.node-test.mjs"
   ],
   "since": "2026-12-20",
-  "notes": "Quality Gate 的调度恢复统一由 scripts/ci/capacityRequeue.mjs 负责：runCapacityRequeue 按触发事件分流——workflow_run.completed 走 decideRequeue 判定「排不上托管机」取消并 rerun-failed-jobs，schedule 仅扫描 main 上一直 queued 且被后入队已领机 job 越过、严格超过 15 分钟的运行，写前复查后强制取消并等本轮确认 cancelled 再整轮 rerun（最多 2 次）。同 docs/fixes/2026-12-20-ci-stuck-queued-main.root-cause.json。"
+  "notes": "Quality Gate 的调度恢复统一由 scripts/ci/capacityRequeue.mjs 负责：runCapacityRequeue 按触发事件分流——workflow_run.completed 走 decideRequeue 判定「排不上托管机」取消并 rerun-failed-jobs（第一次开跑起 18 小时内一直补，不限次数），schedule 仅扫描 main 上一直 queued 且被后入队已领机 job 越过、严格超过 15 分钟的运行，写前复查后强制取消并等本轮确认 cancelled 再整轮 rerun（最多 2 次）。同 docs/fixes/2026-12-20-ci-stuck-queued-main.root-cause.json。"
 }

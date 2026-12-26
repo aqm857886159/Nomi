@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AssetRef } from '../../assets/assetTypes'
-import { appendClipNodeSource, clipNodeSourceFromAsset, emptyClipNodeMeta, type ClipNodeSource } from './clipNodeModel'
+import { appendClipNodeSource, clipNodeSourceFromAsset, emptyClipNodeMeta, type ClipNodeMeta, type ClipNodeSource } from './clipNodeModel'
 import {
   moveClipNode,
+  nudgeClipNode,
   removeClipNode,
   resizeClipNode,
   splitClipNode,
@@ -33,6 +34,28 @@ describe('clip node sequence editing', () => {
     expect(timeline.tracks).toHaveLength(1)
     expect(timeline.tracks[0]?.clips.map((clip) => clip.type)).toEqual(['image', 'video'])
     expect(timeline.tracks[0]?.clips[1]?.startFrame).toBe(timeline.tracks[0]?.clips[0]?.endFrame)
+  })
+
+  // 图片和视频在节点里排在同一条轨上，每个动作对两种都得做得成。
+  it.each<[string, (meta: ClipNodeMeta) => ClipNodeMeta]>([
+    ['移动图片', (meta) => moveClipNode(meta, 'clip-image-a', 400)],
+    ['移动视频', (meta) => moveClipNode(meta, 'clip-video-b', 400)],
+    ['方向键挪图片', (meta) => nudgeClipNode(meta, 'clip-image-c', 7)],
+    ['方向键挪视频', (meta) => nudgeClipNode(meta, 'clip-video-b', 400)],
+    ['拉长图片', (meta) => resizeClipNode(meta, 'clip-image-c', 'right', 30)],
+    ['裁短视频', (meta) => resizeClipNode(meta, 'clip-video-b', 'right', -10)],
+    ['切开视频', (meta) => splitClipNode(meta, 'clip-video-b', clipNodeTimelineFromMeta(meta).tracks[0].clips[1].startFrame + 10)],
+    ['复制图片', (meta) => duplicateClipNode(meta, 'clip-image-a')],
+    ['删图片', (meta) => removeClipNode(meta, 'clip-image-a')],
+    ['删视频', (meta) => removeClipNode(meta, 'clip-video-b')],
+    ['在开头插入图片', (meta) => insertClipNodeSourceAt(meta, clipNodeSourceFromAsset(asset('image', 'image-d'))!, 0)],
+  ])('图片和视频混排：%s', (_name, act) => {
+    const meta = appendClipNodeSource(seedMeta(), clipNodeSourceFromAsset(asset('image', 'image-c'))!)
+    const before = clipNodeTimelineFromMeta(meta).tracks[0].clips
+    expect(before.map((clip) => clip.type)).toEqual(['image', 'video', 'image'])
+    const after = clipNodeTimelineFromMeta(act(meta)).tracks[0].clips
+    expect(after.map(({ id, startFrame, endFrame }) => [id, startFrame, endFrame])).not.toEqual(before.map(({ id, startFrame, endFrame }) => [id, startFrame, endFrame]))
+    after.slice(1).forEach((clip, index) => expect(clip.startFrame).toBeGreaterThanOrEqual(after[index].endFrame))
   })
 
   it('splits a video and preserves source offsets for both resulting pieces', () => {
@@ -72,8 +95,9 @@ describe('clip node sequence editing', () => {
 
   it('duplicates a clip as a new editable instance', () => {
     const result = duplicateClipNode(seedMeta(), 'clip-image-a')
-    expect(result.clips.map((clip) => clip.id)).toEqual(['image-a', 'video-b', 'image-a-copy'])
-    expect(clipNodeTimelineFromMeta(result).tracks[0]?.clips[2]).toMatchObject({ sourceNodeId: 'image-a' })
+    // 副本接在原来那一段后面，后面的顺移。
+    expect(result.clips.map((clip) => clip.id)).toEqual(['image-a', 'image-a-copy', 'video-b'])
+    expect(clipNodeTimelineFromMeta(result).tracks[0]?.clips[1]).toMatchObject({ sourceNodeId: 'image-a' })
   })
 })
 
@@ -93,6 +117,12 @@ describe('insertClipNodeSourceAt', () => {
   it('pushes later clips only by the overlap, not by the whole length', () => {
     const gap = insertClipNodeSourceAt(base, src('x', 1), 150)
     expect(starts(insertClipNodeSourceAt(gap, src('n', 1), 130))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:130', 'clip-x:160'])
+  })
+
+  // 松手时吸在接缝上，可素材要先复制、读时长；这期间别的片段挪过，同一帧就落进片段里了
+  it('lands on the nearer edge when the frame is now inside a clip, never dropping the material', () => {
+    expect(starts(insertClipNodeSourceAt(base, src('n', 1), 70))).toEqual(['clip-a:0', 'clip-n:60', 'clip-b:90'])
+    expect(starts(insertClipNodeSourceAt(base, src('n', 1), 110))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:120'])
   })
 
   it('lets the same material be dropped twice with distinct instance ids', () => {

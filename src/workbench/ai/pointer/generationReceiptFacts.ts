@@ -3,41 +3,99 @@
 import type { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { generationPresentationOutcome, offerShots, presentationIsOpen } from '../../../../electron/shared/productionGenerationPresentation'
+import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { V4FlowItem } from '../v4/agentPanelV4Types'
 
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
 export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getState>['runs']
 
+export type ReceiptShot = Readonly<{
+  nodeId: string | undefined
+  detached: boolean
+  failedBeforeSending?: true
+  shotNumber?: number
+  title?: string
+}>
+
 /**
- * 那一次出价交出去的几镜指着的节点（按计划顺序）。「交出去的」只问宿主给回执的那一份结局（`generationPresentationOutcome`：
- * 在生成的——交到了 / 结果未知 / 还在交 / 制作流程批过且没在受理前失败——加上节点上自己拿走的），和 Agent 读到的回执同一个口径，
- * 本地不另列一份状态；没发出去、去掉了、没决定的不挂。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
+ * 那一次出价交出去的几镜（按计划顺序）。「交出去的」只问宿主给回执的那一份结局（`generationPresentationOutcome`：
+ * 在生成的——交到了 / 结果未知 / 还在交 / 制作流程批过且没在受理前失败——加上节点上自己拿走的，再加受理前就失败的），
+ * 和 Agent 读到的回执同一个口径，本地不另列一份状态；去掉了、没决定的不挂。受理前失败的镜带着 `failedBeforeSending: true`，
+ * 让关掉出价后的收据仍能如实露出来，而不是悄悄渲染成空。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
+ * 已删节点（`detachShotNodes` 标 `canvasDetached` 并删掉 `nodeId`）照样保留在列表和分母里，避免把「1 成 1 删」误报成全成打勾；
+ * 同时带上计划里的镜号与标题，供删除行继续显示原镜头名。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
  */
-export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
+export function receiptShots(runs: LandingRuns, operationId: string): readonly ReceiptShot[] {
   const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
-  if (!run?.generationPlan || presentationIsOpen(run.generationPlan)) return []
+  const plan = run?.generationPlan
+  if (!plan || presentationIsOpen(plan)) return []
   const outcome = generationPresentationOutcome(run)
-  const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? [])])
-  return offerShots(run).flatMap((shot) => {
+  const failed = new Set(outcome?.failedBeforeSending ?? [])
+  const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? []), ...failed])
+  const planShots = plan.shots ?? []
+  return offerShots(run).flatMap<ReceiptShot>((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
-    return nodeId ? [nodeId] : []
+    const detached = shotDetached(plan, shot.shotId)
+    if (!nodeId && !detached) return []
+    const failureFlag = failed.has(shot.shotId) ? { failedBeforeSending: true as const } : {}
+    if (!detached) return [{ nodeId, detached: false, ...failureFlag }]
+    const planIndex = planShots.findIndex((candidate) => candidate.shotId === shot.shotId)
+    const title = planIndex >= 0 ? planShots[planIndex]?.title?.trim() : undefined
+    return [{
+      nodeId,
+      detached: true,
+      ...failureFlag,
+      ...(planIndex >= 0 ? { shotNumber: planIndex + 1 } : {}),
+      ...(title ? { title } : {}),
+    }]
   })
 }
 
-export type ReceiptLine = Readonly<{ unit: 'video' | 'image'; phase: 'sent' | 'generated' }>
+export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
+  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
+}
 
-/**
- * 收据那一句说什么：有视频就说「段」，否则说「张」（和卡上同一条规则）；这几段节点都出了结果才说「已生成」，
- * 否则是「已发出」（节点被删了 / 还在生成 / 在画布上失败了都不算生成了）。
- */
-export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine {
+/** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */
+export function receiptNodeForLine(
+  shot: ReceiptShot,
+  node: Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined,
+  queued: boolean,
+): Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined {
+  if (shot.detached || !shot.nodeId || !node) return undefined
+  if (queued) return { kind: node.kind, status: 'queued' }
+  if (shot.failedBeforeSending && node.status === 'idle') return { kind: node.kind, status: 'error' }
+  return node
+}
+
+export type ReceiptLine = Readonly<{
+  unit: 'video' | 'image'
+  phase: 'generating' | 'generated' | 'failed' | 'partial' | 'incomplete'
+  total: number
+  completed: number
+  failed: number
+}>
+
+/** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败，零失败但未全成时中性展示已生成数。 */
+export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine | null {
+  const total = nodes.length
+  if (!total) return null
   const unit = nodes.some((node) => node && getGenerationNodeExecutionKind(node.kind) === 'video') ? 'video' : 'image'
-  const generated = nodes.length > 0 && nodes.every((node) => node?.status === 'success')
-  return { unit, phase: generated ? 'generated' : 'sent' }
+  const completed = nodes.filter(node => node?.status === 'success').length
+  const failed = nodes.filter(node => node?.status === 'error').length
+  const active = nodes.some(node => node?.status === 'queued' || node?.status === 'running')
+  const phase = active
+    ? 'generating'
+    : completed === total
+      ? 'generated'
+      : failed === total
+        ? 'failed'
+        : failed > 0
+          ? 'partial'
+          : 'incomplete'
+  return { unit, phase, total, completed, failed }
 }
 
 /** 一行流水（单条收据 / 工具组 / 过程行）里带着的那几次出价，收起的过程行也照样露在外面（和收据提示同一个摆法）。 */
@@ -46,4 +104,31 @@ export function flowItemGenerations(item: V4FlowItem): string[] {
   if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.generation ? [receipt.generation.operationId] : []))
   if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => flowItemGenerations(detail.item))
   return []
+}
+
+type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
+
+/** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
+export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
+  const rows: FlowRow[] = []
+  const seen = new Set<string>()
+  const pending: string[] = []
+  const endTurn = () => {
+    for (const operationId of pending) rows.push({ operationId })
+    pending.length = 0
+  }
+  flow.forEach((item, index) => {
+    if (item.kind === 'user') endTurn()
+    rows.push({ item, index })
+    for (const operationId of flowItemGenerations(item)) {
+      if (seen.has(operationId)) continue
+      seen.add(operationId)
+      if (operationId === offerId) rows.push({ operationId })
+      else pending.push(operationId)
+    }
+  })
+  endTurn()
+  // 等确认时工具可能还没回包，或那条记录尚未翻入视口。确认条仍需有一组可操作的镜头。
+  if (offerId && !seen.has(offerId)) rows.push({ operationId: offerId })
+  return rows
 }

@@ -55,6 +55,11 @@ describe("resolvePlanPatch · 种类跟着生成方式走", () => {
     expect(normalizedPatch).toMatchObject({ modeId: "t2i", mode: "text-to-image" });
   });
 
+  it("显式切到文生图（modeId t2i）却仍带着参考图：当场拒收并提示换方式或清空参考", () => {
+    expect(() => resolvePlanPatch({ baseCandidate: base({ mode: "image-edit", modeId: "i2i", references: IMG_REF }), userPatch: { modeId: "t2i" }, registry }))
+      .toThrow(/Mode "t2i" on apimart\/gpt-image-2 takes no references.*Use modeId "i2i" instead/i);
+  });
+
   it("modeId 没变（同一个生成方式再发一次，带参考图）：种类不动、不算换了方式", () => {
     const { normalizedPatch, changeset } = resolvePlanPatch({ baseCandidate: base({ mode: "image-edit", modeId: "i2i", references: IMG_REF }), userPatch: { modeId: "i2i", prompt: "换一句" }, registry });
     expect(normalizedPatch).not.toHaveProperty("mode");

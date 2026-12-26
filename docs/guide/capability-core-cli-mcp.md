@@ -218,7 +218,7 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | 工具 | 对应 |
 |---|---|
 | `nomi_session_open` | 打开当前项目的安全会话，拿一个短期项目句柄（写副作用） |
-| `nomi_read` | 按 `target` 读取项目、模型、画布、时间轴或制作状态。读取时间轴时传 `target="timeline"` 和 `leaseHandle`。默认返回快照与修订号，传 `startFrame` 和 `endFrame` 读取范围，单传 `frame` 预览一帧 |
+| `nomi_read` | 按 `target` 读取项目、模型、画布、时间轴或制作状态。读取时间轴时传 `target="timeline"` 和 `leaseHandle`。默认返回快照与修订号，传 `startFrame` 和 `endFrame` 读取范围。看成片画面传 `target="timeline_picture"`：返回一张最多 12 格的联系表，和逐段的「能用 / 坏 / 没看过」；不传范围就是整片 |
 | `nomi_canvas_edit` | 画布语义写，唯一的画布写工具（`operation` 枚举即全部合法动作；须持项目租约，一批一个 undo；渲染层拥有的动作在无 GUI 时回 `capability_unsupported` 并说明下一步） |
 | `nomi_canvas_maintenance` | 删除节点或撤销删除（破坏性操作需确认，changeId 可撤销） |
 | `nomi_document_read` | 读项目创作文档（只读） |
@@ -238,7 +238,7 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | `nomi_model_setup` | 接模型（`action`=connect_provider / submit_declaration / show_models / cancel）。`connect_provider` 打开 Nomi 的贴 key 页并开一次接入；`submit_declaration` 交一张声明卡，Nomi 一跳做完三件（形状校验 + 同源 + 免费自检）并登记，模型进模型框标「未试跑」。密钥永不经 Agent；`baseUrl / authType / authHeader / authQueryParam / authScheme / proxyUrl` 一律不是任何工具的入参（`check:credential-origin` 盯着）。 |
 | `nomi_remove_provider` | 先用 `nomi_read target=models` 读取目录。把 `management.vendorKey` 填入 `vendorKey`，把 `fingerprint` 填入 `ifUnchanged`。`target: "models"` 必须把指定的 `management.modelKey` 填入非空 `modelKeys`，只删指定模型，保留连接和密钥。`target: "connection"` 删除整个连接、全部模型及已存的 API 密钥，不能带 `modelKeys`。助手只能提议，每次都要本人在 Nomi 窗口点击删除。窗口不可用、拒绝、取消或等待期间目标发生变化都不会执行删除。只想隐藏时用 `nomi_model_setup action=show_models visible=false`。 |
 | `nomi_project_create` | 新建一个空白 Nomi 项目，返回项目 id |
-| `nomi_timeline_edit` | 预览、申请或撤销时间轴编辑；apply/undo 必须回到 Nomi 宿主确认 |
+| `nomi_timeline_edit` | 预览、应用或撤销时间轴编辑；apply/undo 先在你的客户端里弹框问你。弹不出确认框的客户端，只能把画布上的镜头接到片尾（视频还没出的，可以先放它的首帧图），其余请直接在 Nomi 里改 |
 | `nomi_export_job` | 查询导出状态或验证渲染结果；启动/取消导出仍是宿主专属 |
 | `nomi_media_query` | 查询项目媒体、素材范围或波形信息（只读） |
 | `nomi_transcript_read` | 按帧读取或按关键词检索项目音视频转写（只读） |
@@ -278,3 +278,4 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 - **当前公开 playbook**：Production Run 的完整驱动先覆盖 `brand.promo`；没有公开“批量生成所有片段”的工具。
 - **供应商差异**：只有供应商返回真实进度时 Nomi 才显示百分比；超时或提交结果不明会安全暂停，不会自动重下单。
 - **媒体查看**：外部宿主拿到的是去路径、去 prompt、去供应商内部字段的安全投影；真文件通过 project / Run / artifact 绑定的限时 loopback 预览访问。
+- **内置 ACP 宿主身份**：Nomi 自己启动外部 ACP Agent 会话时使用独立身份 `Nomi ACP`（`nomi-acp`），通过协议参数传入 MCP 服务，不写用户级配置文件。

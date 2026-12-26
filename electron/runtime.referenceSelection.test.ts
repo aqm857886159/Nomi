@@ -16,7 +16,7 @@ vi.mock("./catalog/taskParams", async (importOriginal) => {
 });
 vi.mock("./catalog/taskParamsGuard", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./catalog/taskParamsGuard")>();
-  return { ...actual, imageEditGuardError: vi.fn(actual.imageEditGuardError) };
+  return { ...actual, imageEditGuardRefusal: vi.fn(actual.imageEditGuardRefusal) };
 });
 
 /**
@@ -49,9 +49,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
 import { applyHeadlessParamDefaults } from "./catalog/taskParams";
-import { imageEditGuardError } from "./catalog/taskParamsGuard";
+import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
 import { desktopT } from "./desktopStrings";
 import { mintSpendGrant } from "./spendGrant";
+import { PreSendError } from "./shared/generationDefiniteSendRefusal";
 import { runTask } from "./runtime";
 
 const META = { archetypeId: "rh-seedream-4.5" };
@@ -60,7 +61,7 @@ describe("runTask × 第三闸的模型身份", () => {
   beforeEach(() => {
     mockedUserDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-reference-selection-"));
     tempRoots.push(mockedUserDataRoot);
-    vi.mocked(imageEditGuardError).mockClear();
+    vi.mocked(imageEditGuardRefusal).mockClear();
   });
   afterEach(() => {
     for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -95,7 +96,7 @@ describe("runTask × 第三闸的模型身份", () => {
     });
 
     expect(result.status).toBe("succeeded");
-    const calls = vi.mocked(imageEditGuardError).mock.calls;
+    const calls = vi.mocked(imageEditGuardRefusal).mock.calls;
     expect(calls).toHaveLength(1);
     // 第 7 个参数：交给第三闸的模型身份（selected）。
     expect(calls[0]?.[6]).toMatchObject({
@@ -127,7 +128,7 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     mockedUserDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-first-gate-"));
     tempRoots.push(mockedUserDataRoot);
     sent.length = 0;
-    vi.mocked(imageEditGuardError).mockClear();
+    vi.mocked(imageEditGuardRefusal).mockClear();
     vi.mocked(applyHeadlessParamDefaults).mockClear();
     // 上游回 400：只为数清「发没发、发了几张」，任务不进入轮询。
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -176,6 +177,87 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     expect(sent[0]?.body.image_urls).toHaveLength(8);
     const first = vi.mocked(applyHeadlessParamDefaults).mock.calls[0]?.[1];
     expect(first).toMatchObject({ modelMeta: { customCapabilityContract } });
-    expect(vi.mocked(imageEditGuardError).mock.calls[0]?.[6]).toBe(first);
+    expect(vi.mocked(imageEditGuardRefusal).mock.calls[0]?.[6]).toBe(first);
+  });
+});
+
+describe("runTask × 零参数模板请求体拒发", () => {
+  let sent: Array<{ url: string; body: Record<string, unknown> }>;
+
+  beforeEach(() => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-zero-param-"));
+    tempRoots.push(root);
+    mockedUserDataRoot = root;
+    sent = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+      sent.push({ url: String(url), body });
+      return new Response(JSON.stringify({ id: "job-zero-param" }), { status: 200, headers: { "content-type": "application/json" } });
+    }));
+    upsertModelCatalogVendor({ key: "zero-param-relay", name: "Zero Param Relay", enabled: true, authType: "bearer", authHeader: "Authorization", baseUrlHint: "https://relay.example" });
+    upsertModelCatalogVendorApiKey("zero-param-relay", { apiKey: "test-key" });
+    upsertModelCatalogModel({ vendorKey: "zero-param-relay", modelKey: "zero-param-t2i", kind: "image", labelZh: "零参数图像", enabled: true });
+    upsertModelCatalogMapping({
+      id: "zero-param-relay-t2i",
+      vendorKey: "zero-param-relay",
+      modelKey: "zero-param-t2i",
+      taskKind: "text_to_image",
+      name: "Zero param template",
+      enabled: true,
+      create: {
+        method: "POST",
+        path: "/images",
+        body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" },
+        response_mapping: { task_id: "id" },
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("带参考图 + 零参数模板 { model, prompt } → 发送前拒发且 0 HTTP 请求", async () => {
+    let thrown: unknown;
+    try {
+      await runTask({
+        vendor: "zero-param-relay",
+        request: {
+          kind: "text_to_image",
+          prompt: "keep the subject",
+          extras: {
+            modelKey: "zero-param-t2i",
+            nodeId: "n1",
+            grantId: mintSpendGrant({ nodeIds: ["n1"] }),
+            referenceImages: ["https://cdn.example/ref.png"],
+          },
+        },
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(PreSendError);
+    expect((thrown as PreSendError).refusalCode).toBe("reference-unsendable");
+    expect((thrown as Error).message).toContain("参考图");
+    expect((thrown as Error).message).toContain("没有声明图片参考位，请在调用里写明参数名。");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("纯文生对照：不带参考 + 零参数模板 { model, prompt } → 正常发出 1 次请求", async () => {
+    await runTask({
+      vendor: "zero-param-relay",
+      request: {
+        kind: "text_to_image",
+        prompt: "pure text prompt",
+        extras: {
+          modelKey: "zero-param-t2i",
+          nodeId: "n1",
+          grantId: mintSpendGrant({ nodeIds: ["n1"] }),
+        },
+      },
+    }).catch(() => undefined);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.body).toEqual({ model: "zero-param-t2i", prompt: "pure text prompt" });
   });
 });

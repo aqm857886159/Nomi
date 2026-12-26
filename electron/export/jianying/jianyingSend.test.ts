@@ -9,7 +9,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 const files = new Map<string, string>();
 vi.mock("../../assets/localAssetFile", () => ({
-  absolutePathFromLocalAssetUrlAnyProject: (url: unknown) => files.get(String(url)) ?? null,
+  locateLocalAssets: async (urls: readonly unknown[]) => urls.map((url) => {
+    const absolutePath = files.get(String(url));
+    return absolutePath && fs.existsSync(absolutePath) ? { state: "present", absolutePath } : { state: "missing" };
+  }),
 }));
 vi.mock("../../logging/logger", () => ({ logError: vi.fn() }));
 
@@ -203,7 +206,7 @@ describe("sendToJianying", () => {
     const result = await sendToJianying(
       request({
         transitions: [
-          { fromClipId: "v1", toClipId: "v2", type: "match_cut", durationFrames: 15 },
+          { fromClipId: "v1", toClipId: "v2", type: "cut", durationFrames: 15 },
           // v2 和 v3 之间有空隙，成片里这个叠化不生效。
           { fromClipId: "v2", toClipId: "v3", type: "dissolve", durationFrames: 15 },
         ],

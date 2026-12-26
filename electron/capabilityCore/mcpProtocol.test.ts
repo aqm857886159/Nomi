@@ -25,7 +25,7 @@ import { emitMcpToolCatalogChanged } from './mcpToolCatalogChanges'
 const settle = async () => { for (let index = 0; index < 5; index += 1) await new Promise<void>((resolve) => setImmediate(resolve)) }
 
 it('projects a successful read and a refused append with their advertised output schemas', async () => {
-  const invoke = vi.fn(async () => ({ text: 'Draft' }))
+  const invoke = vi.fn(async (_method: string) => ({ text: 'Draft' }))
   const nomi = createNomiMcpServer(createTestMcpHost({ invoke, isAppOpen: () => true }))
   const project = vi.spyOn(nomi.server, 'projectCallToolResult')
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
@@ -44,7 +44,8 @@ it('projects a successful read and a refused append with their advertised output
     expect(await call('nomi_document_edit', { where: 'end', content: 'More' })).toMatchObject({
       isError: true, structuredContent: { nomiOutcome: { denied: true, nextAction: 'stop' } },
     })
-    expect(invoke).toHaveBeenCalledOnce()
+    // 被拒之前只问过「会写进哪个项目」（确认那句要点名它），没有写。
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['document.read', 'document.write-target'])
   } finally {
     await Promise.all([nomi.close(), client.close()])
   }
@@ -168,6 +169,12 @@ describe('MCP list_changed notifications', () => {
       expect(read.description).toContain('For target=canvas only')
       expect(listed.tools.find(tool => tool.name === EXPORT_READ_CAPABILITY.aliases.mcp)?.description)
         .toBe(mcpToolDescription(EXPORT_READ_CAPABILITY, specsForCapability(EXPORT_READ_CAPABILITY.id)))
+      // 外部改时间轴照自己那套写：要先读、自己带版本号；应用内工具的说法（一句话里的改动一起撤）不进来。
+      const timeline = listed.tools.find(tool => tool.name === 'nomi_timeline_edit')!
+      expect(timeline.description.split('\n').slice(1)).toEqual(['Apply one edit at the read revision.', 'Undo your reversible change by returned changeId.',
+        'Use integer frames at the timeline fps for all positions and durations.', 'Read the timeline first. Plan from that read and pass its revision as baseRevision.'])
+      const repeated = JSON.stringify(timeline).match(/"description":"[^"]*"/g)!.filter(text => { const lines = text.slice(15, -1).split('\\n'); return new Set(lines).size < lines.length })
+      expect(repeated).toEqual([])
     } finally { protocol.dispose() }
   })
 
@@ -446,12 +453,12 @@ describe('published MCP edit requirements', () => {
 describe('localized human approval', () => {
   it.each(['en', 'zh-CN'] as const)('uses %s in destructive and canvas form fields without dispatching a declined write', async locale => {
     const frames: Array<{ id?: number | string; method?: string; params?: Record<string, unknown> }> = []
-    const invoke = vi.fn()
+    const invoke = vi.fn(async (_method: string) => ({ projectName: 'Rain' }))
     const protocol = createMcpProtocol({ send: frame => frames.push(frame as typeof frames[number]),
       invoke, isAppOpen: () => true, getLocale: () => locale })
     const calls = [
       ['nomi_canvas_maintenance', { leaseHandle: 'lease', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }, 'Delete 2', '删除这 2'],
-      ['nomi_document_edit', { leaseHandle: 'lease', where: 'end', content: 'Draft' }, 'Apply this document', '写入当前项目文稿'],
+      ['nomi_document_edit', { leaseHandle: 'lease', where: 'end', content: 'Draft' }, 'Write this change into the script of project “Rain”?', '把这次修改写进项目《Rain》的剧本？'],
       ['nomi_canvas_edit', {
         leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain',
         nodes: [
@@ -477,7 +484,7 @@ describe('localized human approval', () => {
         }
         protocol.handleIncoming({ jsonrpc: '2.0', id: prompt!.id, result: { action: 'decline' } })
         await settle()
-        expect(invoke).not.toHaveBeenCalled()
+        expect(invoke.mock.calls.map(([method]) => method).filter(method => method !== 'document.write-target')).toEqual([])
       }
     } finally { protocol.dispose() }
   })

@@ -143,13 +143,13 @@ try {
   // 旧版让真模型「一次 `nomi_canvas_write` 同时建两个 image 节点并连参考」。那一次调用就是本分支
   // 关掉的那扇门：画布写动词能把生成类节点摆上画布，于是有一条永远不出付费卡的路
   // （`docs/fixes/2026-09-11-agent-generation-second-door.root-cause.json`）。v2 里三个画布写动词
-  // 收到生成类 kind 一律 `wrong_verb` 拒绝并点名 `draft_shots`，所以那一次调用在今天**不可能成功**——
+  // 收到生成类 kind 一律 `wrong_verb` 拒绝并点名 `add_shots`，所以那一次调用在今天**不可能成功**——
   // 照抄旧断言只会得到一条恒红（或者更糟：靠放宽断言变成恒绿）的走查。
   //
   // 所以这一幕改成 v2 里真的走得通、且形状每一项都从生产代码可核对的那条路：
   // `make_artifact` 一次一件（`canvas.write` / `create_canvas_nodes`，`verbSemanticInput.ts`
   // 写死了它只造一个 `agent-artifact` 节点）＋ `arrange_canvas` 连一条参考线
-  // （`connect_canvas_edges`）。付费那条路（`draft_shots` / `generate`）落在下面的禁用判据里：
+  // （`connect_canvas_edges`）。付费那条路（`add_shots` / `generate`）落在下面的禁用判据里：
   // 真模型碰一下这一幕就红——这才是一条付费冒烟该证的事。
   //
   // 每一步各自出一张介入槽卡、各自留一行收据（每步确认档），撤销只认**最后**那份提案的收据
@@ -157,7 +157,7 @@ try {
   const plan = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}`)
   const landCanvasStep = async (ask, approveLabel, expected) => {
     await sendCanvas(win, ask)
-    // A real provider may spend most of the runtime's first-response budget thinking.
+    // A real provider may spend most of the runtime's first-token budget thinking.
     // Playwright's locator expectation has its own 5s default and ignores page.setDefaultTimeout,
     // so use the same explicit 120s bound as the durable turn checks above.
     await expect(plan).toBeVisible({ timeout: 120_000 })

@@ -63,28 +63,28 @@
 ### 2.4 转场入口（挂在剪切点上的对象）
 
 - 接缝悬停（±8px）出虚线「+」把手；点一下直接落默认转场（叠化 · 15 帧，`timelineTransition.ts:3`），不弹表单。
-- 已有转场的标记 `⧉ 12f` 改成 `<button>`（现役是 `<span role="img">`，`TimelineTransitionMarker.tsx:54-67`），hover 描边；点开选择器：5 种类型照 i18n 词表（`timelineEditor.ts:54-60`），叠化 / 淡入淡出可渲染，匹配剪辑 / 甩镜明标「预览与导出暂不支持，将保持硬切」；时长 stepper（帧，上限随两端片段 derive）；删除。
-- 放不了的接缝把手灰显，title 给 9 条理由之一（`timelineVisualFeedback.ts:119-186`）。
-- 标记四态：已连接（accent）/ hover / 类型不支持（`--nomi-warning`）/ 空接缝「+」。
+- （2026-12-23 起标记不再单占一行：有多长画多宽的斜线压在接缝上，小钮在 `TimelineSeam.tsx`，见 `docs/design/boards/2026-12-23-timeline/`）已有转场的标记 `⧉ 12f` 改成 `<button>`，hover 描边；点开选择器可选硬切、叠化、淡入淡出。后两种可逐帧调整时长，上限取决于两端片段。三种都可删除。
+- 无效转场在接缝上显示原因，见 `timelineVisualFeedback.ts`。
+- 标记四态：已连接（accent）/ hover / 接缝无效（`--nomi-warning`）/ 空接缝「+」。
 
 ### 2.5 右键菜单（只放动词，形态照 `CategoryTree.tsx:352-399`）
 
 - 片段 8 项：在播放头处分割 S · 复制 ⌘D · 重新生成这个镜头 · 静音 ｜ 删除 ⌫ · 涟漪删除 ⇧⌫ · 删除播放头左侧 Q · 删除播放头右侧 W。
 - 字幕 4 项：改文字 ↩ · 复制 · 对齐到所在镜头 ｜ 删除。
-- 转场标记 3 项：换转场… · 套用到所有接缝 ｜ 删除转场。空轨 2 项：AI 拼片 · 从素材库添加…。
+- 转场标记 3 项：换转场… · 套用到所有接缝 ｜ 删除转场。空轨 2 项：按顺序排好镜头 · 从素材库添加…。
 - 自检句：「点下去会弹一个让我填数字的东西吗？」会 → 不进右键，进属性面板。
 
 ### 2.6 Agent 在剪辑面
 
 - 选中片段 / 字幕自动成为输入框 chip（数据通路已有：`ProjectAgentResidentShell.tsx:158,512`），带轨道 / 起止帧 / revision，过期提示重选。
 - 编辑计划先在时间轴高亮（虚线 = 将被裁掉，虚框 = 将移到这里；`propose_edit_plan validateOnly`），介入槽在输入框上方：应用这次 / 本会话 / 总是 / 拒绝（可附一句）。
-- 应用后收据 = 现役「AI 拼片」toast（`已按计划…` + 撤销），同一个 ⌘Z 栈（`timelineUndoHistory.ts`）。
+- 应用后收据 = 现役「按顺序排好镜头」toast（`已按计划…` + 撤销），同一个 ⌘Z 栈（`timelineUndoHistory.ts`）。
 - Nomi 收起（结果全屏）时：输入框落到预览下方，介入槽仍在其上；右上角「叫回 Nomi」/ ⌘\ 恢复。
 - 不做 ChatCut 的多版本时间轴 tab（单一真相，P1）。
 
 ### 2.7 时间轴
 
-- 工具条三簇用现役「带 legend 分组框」+ 竖线分隔：「这一段」分割 `IconScissors` · 复制 `IconCopy` · 删除 `IconTrash`｜「整片」AI 拼片 `IconWand` · 撤销 `IconArrowBackUp` · 重做 `IconArrowForwardUp`（恒渲染，无历史置灰）｜视图：吸附 `IconMagnet`（激活有底色）· 缩小 `IconZoomOut` · 适配 `IconViewportWide` · 放大 `IconZoomIn`。「重新生成」「微调」撤出常驻。图标唯一词典见手册 §F（Tabler，不混用）。
+- 工具条三簇用现役「带 legend 分组框」+ 竖线分隔：「这一段」分割 `IconScissors` · 复制 `IconCopy` · 删除 `IconTrash`｜「整片」按顺序排好镜头 `IconWand` · 撤销 `IconArrowBackUp` · 重做 `IconArrowForwardUp`（恒渲染，无历史置灰）｜视图：吸附 `IconMagnet`（激活有底色）· 缩小 `IconZoomOut` · 适配 `IconViewportWide` · 放大 `IconZoomIn`。「重新生成」「微调」撤出常驻。图标唯一词典见手册 §F（Tabler，不混用）。
 - 轨道头：视频轨、配乐轨各一个静音钮；眼睛不加（三轨固定）。
 - 空轨一律收成窄条（图片轨与配乐行一致）；默认高度 260 装四轨；打开按内容 fit（#500 已做）。
 - 快捷键：所有 tooltip 带键位；顶栏「?」/ 按 ? 弹快捷键面板（现役 8 组 + Q / W / ⇧Z / ⌘\）。
@@ -133,7 +133,7 @@
 | 10 | 打开即可用 | 四轨默认全可见（`textTrack.bottom ≤ viewportH`）；空轨窄条 |
 | 11 | Agent 三类 op | `transition` / `text` / `audio` 进 `propose_edit_plan` 词表，走同一条 apply / undo，MCP 与 Pi 两个投影同一份描述符 |
 
-R16：一条真实用户任务端到端走查固化为常驻（种子分镜 → AI 拼片 → 分割 → 加转场 → 改音量 → 加字幕 → Nomi 修剪并应用 → 撤销 → 导出 → ffprobe）。
+R16：一条真实用户任务端到端走查固化为常驻（种子分镜 → 按顺序排好镜头 → 分割 → 加转场 → 改音量 → 加字幕 → Nomi 修剪并应用 → 撤销 → 导出 → ffprobe）。
 
 ## ⑤ 不动项 / 回滚 / 门岗
 

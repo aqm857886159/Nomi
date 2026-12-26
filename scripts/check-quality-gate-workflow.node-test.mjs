@@ -22,6 +22,8 @@ import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_FILE, PR_BODY_WORKFLOW_NAME } from
 import { CHROMIUM_INSTALL_STEP as PLAYWRIGHT_INSTALL_STEP } from './ci-browser-install.mjs'
 import { CORE_SMOKE_SCENARIOS } from '../tests/ux/core-smoke/scenarios.mjs'
 import { PROFILES, STAGES } from '../tests/system/profiles.mjs'
+import { STATES_PER_ORPHAN_SHARD } from '../tests/ux/design-lab/labBudget.mjs'
+import { LAB_SCREEN_IDS, readLabStates } from '../tests/ux/design-lab/labStates.mjs'
 import { assertFullCanvasShardPartition, assertPerformanceCanvasShardPartition, FULL_CANVAS_SHARDS, PERFORMANCE_CANVAS_SCENARIOS, PERFORMANCE_CANVAS_SHARDS } from '../tests/ux/canvas-real-suite.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -68,7 +70,7 @@ test('quality gate runs for pull requests and real main before/after pushes', ()
   })
   assert.deepEqual(workflow.concurrency, {
     group: "quality-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}",
-    'cancel-in-progress': true,
+    'cancel-in-progress': "${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
   })
   // pull-requests: read 是正文侧门岗现取 PR 正文所需（2026-09-18，C 件）。
   assert.deepEqual(workflow.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
@@ -96,21 +98,28 @@ test('scope exposes every independent validation surface from the shared classif
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
+    orphan_shards: '${{ steps.orphan.outputs.shards }}',
     hygiene_artifact: '${{ steps.hygiene.outputs.artifact-id }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
 })
 
 test('scope bootstraps before classification with the shared Git failure policy and a step-local token', () => {
-  const [checkout, batch, profile, hygiene] = workflow.jobs.scope.steps
-  assert.equal(workflow.jobs.scope.steps.length, 4)
+  const [checkout, batch, profile, orphan, hygiene] = workflow.jobs.scope.steps
+  assert.equal(workflow.jobs.scope.steps.length, 5)
+  assert.equal(orphan.id, 'orphan')
+  assert.equal(orphan.if, undefined, 'the matrix input must never be empty')
+  assert.equal(orphan['continue-on-error'], undefined)
   assert.equal(hygiene.id, 'hygiene')
   assert.equal(checkout.id, 'checkout')
   assert.equal(checkout.uses, undefined)
   assert.equal(checkout.if, undefined)
   assert.equal(checkout['continue-on-error'], undefined)
   assert.equal(checkout.shell, 'bash')
-  assert.deepEqual(checkout.env, { GITHUB_TOKEN: '${{ github.token }}' })
+  assert.deepEqual(checkout.env, {
+    GITHUB_TOKEN: '${{ github.token }}',
+    GITHUB_EVENT_NAME: '${{ github.event_name }}',
+  })
   assert.equal(batch.id, 'batch')
   assert.equal(batch.run, 'node scripts/ci/mainBatchBase.mjs')
   assert.equal(batch.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'")
@@ -237,6 +246,88 @@ test('scope checkout refuses HTTP 403 and invalid refs immediately without leaki
   }
 })
 
+test('scope checkout on pull_request fetches depth=2 and resolves head^1 so stale base.sha cannot inflate the diff', scopeFixtureOptions, (t) => {
+  const checkout = workflow.jobs.scope.steps.find((step) => step.id === 'checkout')
+  assert.match(checkout.run, /const fetchDepth = eventName === 'pull_request' \? '2' : '1'/)
+  const root = makeTempDir('scope-pr-merge-base-')
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }))
+  const remote = path.join(root, 'remote')
+  const work = path.join(root, 'work')
+  for (const dir of [remote, work]) fs.mkdirSync(dir)
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+  git(remote, 'init', '-q', '-b', 'main')
+  for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
+    'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
+    fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
+    fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
+  }
+  const commit = (message) => {
+    git(remote, 'add', '.')
+    git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qm', message)
+    return git(remote, 'rev-parse', 'HEAD')
+  }
+  const oldBase = commit('old base')
+  // Unrelated main commit after oldBase that would escalate to package/desktop/unit=full if diffed from stale base.sha.
+  fs.mkdirSync(path.join(remote, 'electron'), { recursive: true })
+  fs.writeFileSync(path.join(remote, 'electron/main.ts'), 'export const unrelated = true\n')
+  const freshMain = commit('unrelated main commit touching electron/main.ts')
+  // PR branch contains only a docs-only change branched from freshMain.
+  git(remote, 'checkout', '-qb', 'pr-branch', freshMain)
+  fs.mkdirSync(path.join(remote, 'docs'), { recursive: true })
+  fs.writeFileSync(path.join(remote, 'docs/only-doc.md'), '# doc only\n')
+  const prTip = commit('docs only PR commit')
+  git(remote, 'checkout', '-q', 'main')
+  git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'merge', '--no-ff', '-qm', 'Merge PR', prTip)
+  const mergeCommit = git(remote, 'rev-parse', 'HEAD')
+  assert.equal(git(remote, 'rev-parse', `${mergeCommit}^1`), freshMain)
+
+  const recordedArgs = path.join(root, 'fetch-args.json')
+  fs.writeFileSync(path.join(root, 'git'), `#!/usr/bin/env node
+const fs = require('node:fs')
+const { execFileSync } = require('node:child_process')
+const args = process.argv.slice(2)
+if (args.includes('fetch')) {
+  fs.writeFileSync(${JSON.stringify(recordedArgs)}, JSON.stringify(args))
+  args[args.indexOf('https://github.com/owner/repo.git')] = ${JSON.stringify(pathToFileURL(remote).href)}
+}
+execFileSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
+`, { mode: 0o755 })
+
+  const env = {
+    ...process.env, PATH: `${root}${path.delimiter}${process.env.PATH}`,
+    GITHUB_TOKEN: 'scope-pr-fixture-token', GITHUB_SERVER_URL: 'https://github.com', GITHUB_REPOSITORY: 'owner/repo',
+    GITHUB_EVENT_NAME: 'pull_request', NOMI_VALIDATION_MODE: '', NOMI_BASE_SHA: oldBase, NOMI_HEAD_SHA: mergeCommit,
+    GITHUB_OUTPUT: path.join(root, 'output'),
+  }
+  const fetchResult = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', checkout.run], { cwd: work, env, encoding: 'utf8' })
+  assert.equal(fetchResult.status, 0, fetchResult.stdout + fetchResult.stderr)
+  assert.ok(JSON.parse(fs.readFileSync(recordedArgs, 'utf8')).includes('--depth=2'))
+
+  const profile = spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: work, env, encoding: 'utf8' })
+  assert.equal(profile.status, 0, profile.stderr)
+  const output = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
+  assert.equal(output.base_sha, freshMain, 'must resolve comparison base to mergeCommit^1, never stale oldBase')
+  assert.equal(output.changed_count, '1')
+  assert.equal(output.reason, 'docs_only')
+  assert.equal(output.unit, 'focused')
+  assert.equal(output.desktop, 'false')
+  assert.equal(output.package, 'false')
+  assert.equal(output.core_smoke, 'false')
+
+  // Fallback control: a non-merge 1-parent commit on pull_request still falls back to NOMI_BASE_SHA.
+  fs.rmSync(env.GITHUB_OUTPUT)
+  const fallback = spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], {
+    cwd: remote,
+    env: { ...env, NOMI_BASE_SHA: oldBase, NOMI_HEAD_SHA: freshMain },
+    encoding: 'utf8',
+  })
+  assert.equal(fallback.status, 0, fallback.stderr)
+  const fallbackOutput = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
+  assert.equal(fallbackOutput.base_sha, oldBase)
+  assert.equal(fallbackOutput.package, 'true')
+})
+
 test('scope checkout handles empty and all-zero bases with the existing full validation', scopeFixtureOptions, (t) => {
   for (const [noBase, event, release] of [['', 'workflow_dispatch', true], ['0'.repeat(40), 'push', true], ['', 'push', false]]) {
     const { result, log, attempts, work, git, base, env } = prepareScopeCheckout(t, 0, '', { noBase, event })
@@ -268,9 +359,9 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -289,6 +380,9 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、�
   // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
   assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
   assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
+  assert.deepEqual(hooks.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
+  const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
+  assert.equal(hookStep?.env?.HOOK_ENTRY_SHARD, '${{ matrix.shard }}')
   // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
@@ -313,6 +407,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(workflow.jobs.unit.if, ready)
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
+  assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
   // 2026-09-18：正文**不再从事件负载里拿**。那份正文是 push 那一刻的快照，push 后补正文
   // 会被判成没写，只能空提交重推换一轮 40 分钟（PR #804）。现在由 scripts/lib/prBody.mjs
   // 用 gh 现取，所以这里钉死的是「取正文要用的三样」，并且钉死旧 env 已经消失。
@@ -322,10 +417,67 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(contracts.env.GH_REPO, '${{ github.repository }}')
   assert.equal(contracts.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
+  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查只靠 !cancelled() + 前置成功条件让后步照跑，
+  // 不许出现 continue-on-error，也不用汇总步补判——任一步红直接让 job 红。
+  const chromium = contracts.steps.find((step) => step.name === 'Install Chromium for site orphan-line gate')
+  assert.equal(chromium?.id, 'chromium')
+  const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
+  const contractChecks = [
+    'Static contracts, lint, and types',
+    'Autosync publication regression',
+    'Simulated shallow deploy rebuild',
+    'Retired page 301 baseline check',
+  ]
+  for (const name of contractChecks) {
+    const step = contracts.steps.find((candidate) => candidate.name === name)
+    assert.ok(step, `${name} 必须存在`)
+    assert.equal(step.if, contractsCheckIf)
+  }
+  assert.equal(Object.hasOwn(contracts, 'continue-on-error'), false, 'Contracts job 不许出现 continue-on-error')
+  for (const step of contracts.steps) {
+    assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Contracts 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
+  }
+  assert.equal(contracts.steps.find((step) => step.name === 'Contracts summary'), undefined)
+  const installIndex = contracts.steps.findIndex((step) => step.run === 'pnpm install --frozen-lockfile')
+  const staticStepIndex = contracts.steps.findIndex((step) => step.name === 'Static contracts, lint, and types')
+  const tsCacheIndex = contracts.steps.findIndex((step) => step.name === 'Cache typecheck incremental build info')
+  const eslintCacheIndex = contracts.steps.findIndex((step) => step.name === 'Cache ESLint results')
+  assert.ok(tsCacheIndex > installIndex && tsCacheIndex < staticStepIndex)
+  assert.ok(eslintCacheIndex > installIndex && eslintCacheIndex < staticStepIndex)
+  assert.equal(contracts.steps[tsCacheIndex].uses, 'actions/cache@v6')
+  assert.equal(contracts.steps[tsCacheIndex].with.path, 'node_modules/.cache/nomi-typecheck')
+  const tsRestoreLines = contracts.steps[tsCacheIndex].with['restore-keys'].trim().split('\n')
+  assert.equal(tsRestoreLines.length, 1, 'typecheck restore-keys must not include an unhashed fallback')
+  assert.match(tsRestoreLines[0], /hashFiles\(/)
+  assert.equal(contracts.steps[tsCacheIndex].with.key, `${tsRestoreLines[0]}\${{ github.sha }}`)
+  assert.equal(contracts.steps[eslintCacheIndex].uses, 'actions/cache@v6')
+  assert.equal(contracts.steps[eslintCacheIndex].with.path, '.tmp/eslintcache')
+  const eslintRestoreLines = contracts.steps[eslintCacheIndex].with['restore-keys'].trim().split('\n')
+  assert.equal(eslintRestoreLines.length, 1, 'eslint restore-keys must not include an unhashed fallback')
+  assert.match(eslintRestoreLines[0], /hashFiles\(/)
+  for (const input of [
+    "'pnpm-lock.yaml'",
+    "'eslint.config.*'",
+    "'scripts/eslint-rules/**'",
+    "'scripts/lib/motionTokenScan.mjs'",
+    "'scripts/model-status-one-home.mjs'",
+    "'scripts/canvas-store-subscriptions.mjs'",
+    "'scripts/ui-money-format.mjs'",
+    "'scripts/focus-by-tag-lookup.mjs'",
+    "'scripts/param-value-door-rule.mjs'",
+    "'scripts/resident-selection-owner.mjs'",
+    "'scripts/t8-structural-guards.mjs'",
+    "'docs/engineering/test-cold-import-baseline.json'",
+    "'tests/perf/scenarios/**'",
+  ]) {
+    assert.ok(eslintRestoreLines[0].includes(input), `eslint cache key must hash ${input}`)
+  }
+  assert.equal(contracts.steps[eslintCacheIndex].with.key, `${eslintRestoreLines[0]}\${{ github.sha }}`)
+  assert.equal(contracts.steps[staticStepIndex].env?.NOMI_TYPECHECK_INCREMENTAL, '1')
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
-  const full = unit.steps.find((step) => step.name?.includes('full lane'))
+  const full = unit.steps.find((step) => step.name === 'Unit tests (full lane, vitest shard)')
   const focused = unit.steps.find((step) => step.name?.includes('fast lane'))
   assert.equal(full.if, "needs.scope.outputs.unit == 'full'")
   assert.equal(focused.if, "needs.scope.outputs.unit == 'focused'")
@@ -334,9 +486,20 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(focused.run, 'pnpm run test:system:focused')
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在一片上（2026-11-14 从最慢的第 1 片挪到最短的第 3 片），且 `test` 脚本本身仍含它们（本地全量不丢）。
-  const nodeSuites = unit.steps.find((step) => step.run === 'pnpm run test:node-suites')
-  assert.equal(nodeSuites.if, "needs.scope.outputs.unit == 'full' && matrix.shard == 3")
+  // vitest 之外的 agent-runtime 与 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在第 3 片，
+  // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
+  const install = unit.steps.find((step) => step.id === 'install')
+  assert.equal(install?.run, 'pnpm install --frozen-lockfile')
+  const shard3If = "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}"
+  const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
+  const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
+  assert.equal(agentRuntime?.if, shard3If)
+  assert.equal(nodeSuites?.if, shard3If)
+  assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
+  for (const step of unit.steps) {
+    assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
+  }
+  assert.equal(unit.steps.find((step) => step.name === 'Unit shard 3 summary'), undefined)
   assert.match(unit.strategy.matrix.shard, /'\[1,2,3\]'/, '第 3 片必须存在，否则这套测试一次都不跑')
   assert.match(packageJson.scripts.test, /vitest-fair-share\.mjs && pnpm run test:node-suites/)
   assert.match(packageJson.scripts['test:node-suites'], /test:agent-runtime/)
@@ -396,6 +559,15 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
   // 汇总必须**每一步都读到**：漏掉一个 id，那条走查就悄悄失去了决定 job 红绿的能力。
   for (const name of chainSteps) {
     assert.match(summary.env.CHAIN, new RegExp(`${selectedSteps[name].id}:\\$\\{\\{ steps\\.${selectedSteps[name].id}\\.outcome \\}\\}`))
+  }
+  // golden 与 spend-walks 不在本地 8 步 CI_E2E_CHAIN 里，但在 CI 里同样独立、必须 continue-on-error 并进汇总（#307）。
+  for (const [name, id] of [
+    ['Golden path (Agent storyboard lands on canvas)', 'golden'],
+    ['Spending path walkthroughs (blocking subset)', 'spend-walks'],
+  ]) {
+    assert.equal(selectedSteps[name].id, id)
+    assert.equal(selectedSteps[name]['continue-on-error'], true, `${name} 必须 continue-on-error，否则后面几条又被吞掉`)
+    assert.match(summary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
   }
 
   // 本地那条链（pnpm run test:e2e:ci-chain）必须和这个 job **同序同命令**——
@@ -554,6 +726,20 @@ test('core flow smoke follows the shared policy and runs as a two-fixture matrix
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/node-params-and-version-pill.walk.mjs'))
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/canvas-drag-pan-gestures.walk.mjs'))
 
+  // 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，只靠 !cancelled() + build 成功条件让后步照跑，
+  // 步骤级不许出现 continue-on-error，也不用汇总步补判（job 级非阻断档 used 的 continue-on-error 仍由上方断言守住）。
+  const buildStep = smoke.steps.find((step) => step.name === 'Build selected desktop surfaces once')
+  assert.equal(buildStep?.id, 'build')
+  const buildOkIf = "${{ !cancelled() && steps.build.outcome == 'success' }}"
+  const coreSmokeStep = smoke.steps.find((step) => step.name === 'Core flow smoke')
+  const followHandStep = smoke.steps.find((step) => step.name === 'Canvas follow-hand structural')
+  assert.equal(coreSmokeStep?.if, buildOkIf)
+  assert.equal(followHandStep?.if, "${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}")
+  for (const step of smoke.steps) {
+    assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Core smoke 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
+  }
+  assert.equal(smoke.steps.find((step) => step.name === 'Core smoke summary'), undefined)
+
   const evidence = smoke.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
   assert.equal(evidence.if, 'always()')
   assert.equal(evidence.with.name, 'core-smoke-evidence-${{ matrix.fixture }}')
@@ -573,7 +759,39 @@ test('macOS package is selected independently and retains build, package, and si
   ])
 })
 
-test('design lab visual baselines run only on the pinned macOS runner and hand evidence back without repo writes', () => {
+test('the Design Lab trial selects once, captures small changes in place and gathers four disjoint packets', () => {
+  const pair = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/design-lab-pair.yml'), 'utf8'))
+  assert.deepEqual(pair.permissions, { contents: 'read' })
+  const { select, pair: split, review } = pair.jobs
+  assert.ok(select.if.includes('draft'))
+  assert.equal(split.if, "needs.select.outputs.parts == '4'")
+  assert.deepEqual(split.strategy.matrix.part, [1, 2, 3, 4])
+  assert.equal(split.strategy['fail-fast'], false)
+  assert.equal(review.needs, 'pair')
+  for (const job of [select, split]) {
+    assert.match(job.container.image, /@sha256:[a-f0-9]{64}$/)
+    assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
+    assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
+    assert.equal(job.steps[0].with['persist-credentials'], false)
+    assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
+  }
+  assert.deepEqual([select, split, review].map(job => runCommands(job).filter(cmd => cmd.includes('pnpm install')).length), [1, 0, 0])
+  for (const [job, artifact, mode] of [[split, 'lab-prepared', '--capture'], [review, 'lab-review-runtime', '--review']]) {
+    const upload = select.steps.find(step => step.with?.name === artifact)
+    assert.equal(upload.if, "steps.plan.outputs.parts == '4'")
+    assert.equal(upload.with['if-no-files-found'], 'error')
+    assert.ok(upload.with.path.trim().split('\n').every(file => /^outputs\/lab-prepared\/[\w*-]+\.tar$/.test(file)))
+    const download = job.steps.findIndex(step => step.with?.name === artifact)
+    assert.ok(download >= 0)
+    assert.equal(job.steps[download].uses, 'actions/download-artifact@v7')
+    const restore = job.steps.findIndex(step => step.run === 'node tests/ux/design-lab/pairedRuntime.mjs ' + mode)
+    const use = job.steps.findIndex(step => /localRelative.mjs --capture|relativeReview.mjs/.test(step.run))
+    assert.ok(download < restore && restore < use)
+  }
+  for (const job of [select, review]) assert.ok(runCommands(job).some(command => command.includes('relativeReview.mjs')))
+})
+
+test('design lab compares pixels on the pinned Mac and measures orphan lines on sharded Linux, without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) visual')
   assert.equal(lab.needs, 'scope')
@@ -583,22 +801,15 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   assert.deepEqual(runCommands(lab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'pnpm run check:design-lab --lane orphan',
     'pnpm run check:design-lab --lane visual',
   ])
   assert.equal(lab['timeout-minutes'], 40)
   assert.equal(lab.strategy, undefined)
-  // 检查那一步保持串行、不带任何环境变量：同机 2 个 worker 实测更慢且假红（2026-11-14，见工作流里的注释）。
-  const orphan = lab.steps.find(step => step.id === 'orphan')
   const visual = lab.steps.find(step => step.id === 'visual')
-  assert.equal(orphan.if, undefined)
-  assert.equal(orphan.run, 'pnpm run check:design-lab --lane orphan')
+  assert.equal(visual.if, undefined)
   assert.equal(visual.run, 'pnpm run check:design-lab --lane visual')
-  assert.equal(visual.if, "!cancelled() && (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')")
-  for (const step of [orphan, visual]) {
-    assert.equal(step.env, undefined)
-    assert.equal(step['continue-on-error'], undefined)
-  }
+  assert.equal(visual.env, undefined)
+  assert.equal(visual['continue-on-error'], undefined)
   const evidence = lab.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
   assert.ok(lab.steps.indexOf(evidence) > lab.steps.indexOf(visual))
   assert.equal(evidence.if, "failure() && steps.visual.outcome == 'failure'")
@@ -606,6 +817,32 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   assert.match(evidence.with.path, /test-results\/\*\*/)
   assert.match(evidence.with.path, /outputs\/design-lab\/runner\.json/)
   assert.equal(lab.permissions, undefined, 'the visual job must not be granted extra repository permissions')
+
+  const orphanLab = workflow.jobs['design-lab-orphan']
+  assert.equal(orphanLab.name, 'Design Lab (Linux) orphan')
+  assert.equal(orphanLab.needs, 'scope')
+  assert.equal(orphanLab.if, ready + " && needs.scope.outputs.visual == 'true'")
+  assert.equal(orphanLab['runs-on'], 'ubuntu-24.04')
+  assert.deepEqual(runCommands(orphanLab), [
+    'pnpm install --frozen-lockfile',
+    'bash scripts/ci-install-chromium.sh',
+    'sudo bash scripts/ci-install-lab-fonts.sh',
+    'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
+  ])
+  assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
+  assert.equal(orphanLab['timeout-minutes'], 40)
+  // 片数按格数现算，分母取作业总数：格子加多了自己多开一片，合起来永远是全部格子。
+  assert.deepEqual(orphanLab.strategy, { 'fail-fast': false, matrix: { shard: '${{ fromJSON(needs.scope.outputs.orphan_shards) }}' } })
+  const output = path.join(makeTempDir('nomi-orphan-shards-'), 'output')
+  execFileSync('bash', ['-ec', workflow.jobs.scope.steps.find((step) => step.id === 'orphan').run], { env: { ...process.env, GITHUB_OUTPUT: output } })
+  const states = LAB_SCREEN_IDS.reduce((sum, id) => sum + readLabStates(id).length, 0)
+  const shards = JSON.parse(fs.readFileSync(output, 'utf8').match(/^shards=(.*)$/m)[1])
+  assert.deepEqual(shards, Array.from({ length: Math.ceil(states / STATES_PER_ORPHAN_SHARD) }, (_, i) => i + 1))
+  const orphan = orphanLab.steps.find(step => step.id === 'orphan')
+  assert.equal(orphan.if, undefined)
+  assert.equal(orphan.env, undefined)
+  assert.equal(orphan['continue-on-error'], undefined)
+  assert.equal(orphanLab.permissions, undefined, 'the orphan job must not be granted extra repository permissions')
 })
 
 test('system profiles expose separated surfaces and explicit full/release still include performance', () => {
@@ -667,6 +904,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'canvas-performance',
     'mac-package',
     'design-lab-macos',
+    'design-lab-orphan',
   ])
   assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')
@@ -697,6 +935,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.match(command, /needs\['canvas-performance'\]\.result/)
   assert.match(command, /needs\['mac-package'\]\.result/)
   assert.match(command, /needs\['design-lab-macos'\]\.result/)
+  assert.match(command, /needs\['design-lab-orphan'\]\.result/)
   // 从 Contracts 拆出的并行作业：和 Contracts 一样每次必跑、必须 success（不允许 skipped 放行）。
   assert.match(command, /test "\$\{\{ needs\['contracts-hooks'\]\.result \}\}" = "success"/)
   const summary = quality.steps.find(step => step.name === 'Require every validation surface')
@@ -743,24 +982,31 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
   assert.equal(verdict({ 'needs.scope.outputs.core_smoke': 'false', 'needs.scope.outputs.reason': 'docs_only', "needs['core-smoke'].result": 'skipped' }), 0)
 })
 
-test('superseded pushes cancel within one PR or main and other events group by SHA', () => {
+test('superseded pushes cancel within one PR while main pushes queue without self-cancelling and other events group by SHA', () => {
   const group = workflow.concurrency.group.match(/\$\{\{ (.+) \}\}/)[1]
-  assert.equal(workflow.concurrency['cancel-in-progress'], true)
+  const cancelExpr = workflow.concurrency['cancel-in-progress'].match(/\$\{\{ (.+) \}\}/)[1]
   const main = 'refs/heads/main'
   const groupFor = (event_name, ref, sha, number) => {
     const github = { event_name, ref, sha, event: { pull_request: { number } } }
     return vm.runInNewContext(group, { github }, { timeout: 1000 })
   }
+  const cancelsFor = (event_name, ref, sha, number) => {
+    const github = { event_name, ref, sha, event: { pull_request: { number } } }
+    return vm.runInNewContext(cancelExpr, { github }, { timeout: 1000 })
+  }
   for (const sha of ['a', 'b']) {
     assert.equal(groupFor('push', main, sha), 'main')
+    assert.equal(cancelsFor('push', main, sha), false)
     for (const number of [7, 8]) {
       assert.equal(groupFor('pull_request', `refs/pull/${number}/merge`, sha, number), number)
+      assert.equal(cancelsFor('pull_request', `refs/pull/${number}/merge`, sha, number), true)
     }
     for (const [event, ref] of [
       ['push', 'refs/tags/v1.0'], ['push', 'refs/heads/main-fix'], ['schedule', main],
       ['workflow_dispatch', main], ['merge_group', 'refs/heads/gh-readonly-queue/main/x'],
     ]) {
       assert.equal(groupFor(event, ref, sha), sha, event)
+      assert.equal(cancelsFor(event, ref, sha), true, event)
     }
   }
 })
@@ -1054,6 +1300,7 @@ test('H4b focused Unit uses the validation base and both Contracts jobs use the 
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   for (const job of [contracts, hooks]) {
     assert.equal(job.needs, 'scope')
+    assert.equal(Object.hasOwn(job.env, 'KNIP_BASE_REF'), false)
     for (const key of ['VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
       assert.equal(job.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
     }
@@ -1178,7 +1425,7 @@ test('H4b double red forces full validation while real Contracts compare only wi
   // Contracts uses a full checkout. Run the real checkers there, including the two that inherit ROOT_CAUSE_BASE_REF.
   const script = (name) => path.join(repoRoot, 'scripts', name)
   fs.copyFileSync(script('check-root-cause-contracts.mjs'), path.join(remote, 'scripts/check-root-cause-contracts.mjs'))
-  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs']) {
+  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs', 'lib/walkthroughBaselineGuard.mjs']) {
     fs.symlinkSync(script(file), path.join(remote, 'scripts', file))
   }
   const run = (ref, args) => spawnSync(process.execPath, args, {
@@ -1206,13 +1453,14 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
 
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
-  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name, jobs['contracts-hooks'].name,
+  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
+    ...jobs['contracts-hooks'].strategy.matrix.shard.map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]
     const shards = id === 'unit' ? [1, 2, 3] : job.strategy.matrix.shard
     names.push(...shards.map((n) => `${job.name} (${n})`))
   }
-  names.push(jobs['design-lab-macos'].name)
+  names.push(jobs['design-lab-macos'].name, `${jobs['design-lab-orphan'].name} (1)`)
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })

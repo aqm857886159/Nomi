@@ -6,6 +6,8 @@ import { applyParamMap } from "./paramTranslate";
 import { modeSlotReach } from "./referenceReachability";
 import { applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
 import { modelReferenceSelection } from "./modelCatalogListing";
+import { applyRequestTransformSync } from "../tasks/requestTransforms";
+import { resolveModelArchetype } from "../shared/modelArchetypes";
 import type { ArchetypeMode } from "../shared/modelArchetypes/types";
 
 const REF = "https://assets.example.com/shared-contract";
@@ -101,13 +103,13 @@ describe("APIMart curated video profiles stay aligned across shared planning and
   });
 });
 
-describe("APIMart generation documents checked 2026-12-06", () => {
+describe("APIMart generation documents checked 2026-12-25", () => {
   const profile = (key: string) => candidates.find((candidate) => candidate.modelKey === key)!.archetype;
   const controls = (key: string) => profile(key).modes.find((mode) => mode.id === "t2v")!.params;
 
   it("uses the documented output tiers and audio keys in both Kling request mappings", () => {
     const mode = controls("kling-v3").find((control) => control.key === "mode");
-    expect(mode?.defaultValue).toBe("pro");
+    expect(mode?.defaultValue).toBe("std");
     expect(mode?.options.map(({ value, outputResolution }) => [value, outputResolution])).toEqual([
       ["std", "720p"], ["pro", "1080p"], ["4k", "4K"],
     ]);
@@ -136,5 +138,83 @@ describe("APIMart generation documents checked 2026-12-06", () => {
     const ref = profile("MiniMax-H3").modes.find((mode) => mode.id === "ref")!;
     expect(ref.slots.map(({ inputKey, max }) => [inputKey, max])).toEqual([["image_urls", 9], ["video_urls", 3], ["audio_urls", 3]]);
     expect(ref.slots.find((slot) => slot.kind === "audio_ref")?.requiresAnyOf).toEqual(["image_ref", "video_ref"]);
+  });
+
+  it("gates veo3.1-lite (and veo3.1-lite-ext) to t2v only, veo3.1-quality to t2v/frame, and omits forbidden wire keys on lite requests", () => {
+    const model = { modelKey: "veo3.1-fast", vendorKey: "apimart", meta: { archetypeId: "veo-3.1" } };
+    const lite = resolveModelArchetype(model, { variant: { variantId: "lite", modelId: "veo3.1-lite" } })!;
+    expect(lite.modes.map((m) => m.id)).toEqual(["t2v"]);
+    // 2026-12-25 回归：无显式 variantId 时别名 veo3.1-lite-ext 必须命中 Lite 而非回落 Fast。
+    const liteExt = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-lite-ext" } })!;
+    expect(liteExt.modes.map((m) => m.id)).toEqual(["t2v"]);
+    // 2026-12-25 核 https://apimart.ai/model/veo-3-1：quality 不支持 reference，仅 t2v / frame。
+    const quality = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-quality" } })!;
+    expect(quality.modes.map((m) => m.id)).toEqual(["t2v", "frame"]);
+    const qualityExt = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-quality-ext" } })!;
+    expect(qualityExt.modes.map((m) => m.id)).toEqual(["t2v", "frame"]);
+    const fast = resolveModelArchetype(model, { variant: { variantId: "fast", modelId: "veo3.1-fast" } })!;
+    expect(fast.modes.map((m) => m.id)).toEqual(["t2v", "reference", "frame"]);
+    const fastExt = resolveModelArchetype(model, { variant: { variantId: undefined, modelId: "veo3.1-fast-ext" } })!;
+    expect(fastExt.modes.map((m) => m.id)).toEqual(["t2v", "reference", "frame"]);
+
+    // 2026-12-25 回归：applyHeadlessParamDefaults 必须拒发 Quality reference 与 Lite 图生请求，不得静默改写。
+    const veoMapping = APIMART_VIDEO_MODELS.find((m) => m.modelKey === "veo3.1-fast")!.mappings.find((mp) => mp.taskKind === "image_to_video")!;
+    expect(() => applyHeadlessParamDefaults(
+      { modelKey: "veo3.1-quality", referenceImages: ["https://example.com/1.png", "https://example.com/2.png", "https://example.com/3.png"] },
+      modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video", "reference"),
+      veoMapping.create.defaultParams,
+      veoMapping.create.body,
+    )).toThrow(/not supported by variant/i);
+    expect(() => applyHeadlessParamDefaults(
+      { modelKey: "veo3.1-lite", referenceImages: ["https://example.com/1.png"] },
+      modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video"),
+      veoMapping.create.defaultParams,
+      veoMapping.create.body,
+    )).toThrow(/not supported by variant/i);
+    expect(() => applyHeadlessParamDefaults(
+      { modelKey: "veo3.1-lite-ext", referenceImages: ["https://example.com/1.png"] },
+      modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video"),
+      veoMapping.create.defaultParams,
+      veoMapping.create.body,
+    )).toThrow(/not supported by variant/i);
+    // 2026-12-25 回归：无 modeId 但显式带 generation_type="reference"（顶层或 archetypeInput）时，quality / quality-ext 仍须拒发而非静默落成 frame。
+    for (const qualityKey of ["veo3.1-quality", "veo3.1-quality-ext"]) {
+      for (const extraParams of [
+        { generation_type: "reference" },
+        { archetypeInput: { generation_type: "reference" } },
+      ]) {
+        expect(() => applyHeadlessParamDefaults(
+          { modelKey: qualityKey, ...extraParams, referenceImages: ["https://example.com/1.png"] },
+          modelReferenceSelection("apimart", { modelKey: "veo3.1-fast", meta: { archetypeId: "veo-3.1" } }, "image_to_video"),
+          veoMapping.create.defaultParams,
+          veoMapping.create.body,
+        )).toThrow(/not supported by variant/i);
+      }
+    }
+    // 2026-12-25 回归：modeId 与目录 archetypeId 双缺时，lite / lite-ext 仍须按模型名认出档案并拒发图生请求。
+    for (const liteKey of ["veo3.1-lite", "veo3.1-lite-ext"]) {
+      expect(() => applyHeadlessParamDefaults(
+        { modelKey: liteKey, referenceImages: ["https://example.com/1.png"] },
+        modelReferenceSelection("apimart", { modelKey: liteKey, meta: {} }, "image_to_video"),
+        veoMapping.create.defaultParams,
+        veoMapping.create.body,
+      )).toThrow(/not supported by variant/i);
+    }
+
+    const transformContext = { baseUrl: "https://api.apimart.ai" };
+    const liteBody = applyRequestTransformSync("apimart-veo31-contract", {
+      model: "veo3.1-lite", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"], official_fallback: true,
+    }, transformContext) as Record<string, unknown>;
+    expect(liteBody).toEqual({ model: "veo3.1-lite", prompt: "hi" });
+
+    const liteExtBody = applyRequestTransformSync("apimart-veo31-contract", {
+      model: "veo3.1-lite-ext", prompt: "hi", generation_type: "reference", image_urls: ["https://example.com/a.png"], official_fallback: false,
+    }, transformContext) as Record<string, unknown>;
+    expect(liteExtBody).toEqual({ model: "veo3.1-lite-ext", prompt: "hi" });
+
+    const fastBody = applyRequestTransformSync("apimart-veo31-contract", {
+      model: "veo3.1-fast", prompt: "hi", generation_type: "frame", image_urls: ["https://example.com/a.png"],
+    }, transformContext) as Record<string, unknown>;
+    expect(fastBody).toMatchObject({ model: "veo3.1-fast", generation_type: "frame", image_urls: ["https://example.com/a.png"] });
   });
 });

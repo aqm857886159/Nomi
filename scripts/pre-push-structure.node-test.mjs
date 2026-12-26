@@ -22,7 +22,7 @@ import { TYPECHECK_PROJECTS, TYPECHECK_SHARED_CONFIGS } from './lib/typecheckPro
 
 import { scanGuardCensusInputs } from './check-scan-guard-census.mjs'
 import { judgeLint } from './lint-changed.mjs'
-import { DERIVED_INPUT_GATES, GATE_INPUTS, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { DERIVED_INPUT_GATES, GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, TYPECHECK_NOT_COVERED, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
   BODY_GATES,
@@ -33,7 +33,6 @@ import {
   SCAN_TESTS,
   TAG_IN_MAIN_NOTICE,
   buildTaskQueue,
-  failedGuardSummary,
   formatSummary,
   runScanTest,
   gateCommands,
@@ -46,7 +45,7 @@ import {
   scanGuardsToRun,
   selectGates,
 } from './pre-push-contracts.mjs'
-import { NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, gateImplementation, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, gateImplementation, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -89,6 +88,7 @@ const SCANNER_READS = {
   'check:controls': ['src/ui/B.tsx', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'electron/b.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
+  'check:desktop-strings-single-home': ['electron/a.ts', 'electron/sub/b.tsx', 'scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'],
   'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs', 'src/a.ts', 'electron/x.mts'],
   'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
@@ -214,7 +214,9 @@ test('判据库被两边共用：推送前入口（check-pr-judgement）与合�
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
   const table = JSON.parse(read('scripts/git-hooks.json'))
   assert.deepEqual(table['commit-msg'], [['scripts/check-direction-trailer.mjs']])
-  assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs']])
+  assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs']])
+  assert.ok(selectGates(['docs/evidence/shot.png']).includes('check:no-evidence-binaries'))
+  assert.deepEqual(gateCommands(pkg.scripts['check:no-evidence-binaries'], []), [['./scripts/check-no-evidence-binaries.mjs', '--diff']])
   assert.deepEqual(table['pre-push'], [['scripts/pre-push-contracts.mjs']])
   assert.doesNotMatch(read('scripts/install-git-hooks.cjs'), /pre-push-contracts/, '安装器不许再写死脚本名')
   const entry = read('scripts/pre-push-contracts.mjs')
@@ -515,13 +517,27 @@ test('选择规则：改动的测试自己、同名测试、按引号提到它�
   assert.ok(MAX_RELATED_FILES >= 10)
 })
 
+test('参数键矩阵三个供应商组都由原命令和共用量具的相关单测收集', () => {
+  const prefix = 'electron/parity/paramsKeysByMode'
+  assert.ok(pkg.scripts['test:parity-matrix'].split(/\s+/).includes(prefix), '完整命令不能只点一个文件')
+  const selection = relatedTests(['tests/parity/paramsKeysByMode.testkit.ts'], { root: repoRoot })
+  for (const group of ['', '.apimart', '.runway-kie']) {
+    const file = `${prefix}${group}.matrix.test.ts`
+    assert.ok(selection.vitest.includes(file), `改共用量具必须选中 ${file}`)
+  }
+})
+
 test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
   const selection = relatedTests(['scripts/pre-push-contracts.mjs'], { root: repoRoot })
   assert.ok(!selection.node.includes('scripts/pre-push-contracts.node-test.mjs'))
   assert.ok(selection.skipped.some((item) => item.file === 'scripts/pre-push-contracts.node-test.mjs' && /pre-push-structure/.test(item.reason)))
 
   const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
-  for (const matrixFile of ['electron/parity/paramsKeysByMode.matrix.test.ts', 'electron/parity/officialWire.matrix.test.ts']) {
+  for (const matrixFile of [
+    'electron/parity/officialWire.matrix.test.ts',
+    'electron/parity/paramValueType.parity.test.ts',
+    'electron/parity/draftNodeSendParity.test.ts',
+  ]) {
     assert.ok(!paritySelection.vitest.includes(matrixFile), `${matrixFile} 不应拖垮 test:related 预算`)
     assert.ok(paritySelection.skipped.some((item) => item.file === matrixFile && /test:parity-matrix/.test(item.reason)), `应注明 ${matrixFile} 在 CI 与 test:parity-matrix 跑`)
   }
@@ -573,7 +589,7 @@ test('必红：被选中的 node:test 要加载 .mts / .ts（CI 里是 tsx --tes
   assert.deepEqual([...NODE_TEST_ARGV_PREFIX], ['--import', 'tsx', '--test'])
 })
 
-test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / 入口里都登记了，删掉任何一处这里就红', () => {
+test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / 入口里都登记了，删掉任何一处这里就红', async () => {
   // 结构门岗：SCAN_TESTS + GATE_INPUTS + SCANNER_READS 三处
   assert.ok(SCAN_TESTS.some((scan) => scan.name === 'test:pre-push-structure' && scan.argv.includes('scripts/pre-push-structure.node-test.mjs')), 'SCAN_TESTS 缺 test:pre-push-structure')
   assert.ok('test:pre-push-structure' in GATE_INPUTS, 'GATE_INPUTS 缺 test:pre-push-structure')
@@ -592,16 +608,40 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
+  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
+  const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
+  const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
+  assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
+  assert.match(bareTests[0], /HEAVY_HOOK_RUN_BUDGET/, '唯一的裸 test( 必须是每片都跑的预算护栏')
+  const shardEntries = [...realEntrySource.matchAll(/^shardTest\(([^,]+),\s*'([^']+)'/gm)]
+  const byShard = { 1: [], 2: [], 3: [] }
+  const seenNames = new Set()
+  for (const [, rawShard, title] of shardEntries) {
+    assert.ok(['1', '2', '3'].includes(rawShard.trim()), `未知分片 ${rawShard}：${title}`)
+    assert.ok(!seenNames.has(title), `重复用例名：${title}`)
+    seenNames.add(title)
+    byShard[Number(rawShard)].push(title)
+  }
+  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
+  assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
+  assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
-  assert.ok(selectGates(['src/ui/A.tsx']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(selectGates(['scripts/foo.mjs']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(!selectGates(['docs/engineering/x.md']).includes(RELATED_TESTS_GATE.name))
-  assert.ok(selectGates(null).includes(RELATED_TESTS_GATE.name))
+  for (const platform of ['darwin', 'linux']) {
+    assert.ok(selectGates(['src/ui/A.tsx'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(selectGates(['scripts/foo.mjs'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(!selectGates(['docs/engineering/x.md'], platform).includes(RELATED_TESTS_GATE.name))
+    assert.ok(selectGates(null, platform).includes(RELATED_TESTS_GATE.name))
+  }
+  // Windows 只少相关单测这一项，类型、lint、合同一项不少
+  for (const files of [['src/ui/A.tsx'], ['scripts/foo.mjs'], null]) {
+    assert.deepEqual(selectGates(files, 'win32'), selectGates(files, 'linux').filter((name) => name !== RELATED_TESTS_GATE.name))
+  }
   const entry = read('scripts/pre-push-contracts.mjs')
   assert.match(entry, /runRelatedGate\(files, selected\)/, '入口没接相关单测')
   assert.match(entry, /select\(files, \{ root: repoRoot, exclude \}\)[\s\S]{0,80}run\(selection, runNode\)/, '相关单测这道门要先挑再跑')
-  assert.match(entry, /--list[\s\S]*known/, '入口的 known 清单')
-  assert.ok(entry.includes('RELATED_TESTS_GATE.name, ...BODY_GATES'), '相关单测要在入口的 known 清单里')
+  const list = await isolatedRun(['scripts/pre-push-contracts.mjs', '--list'])
+  assert.equal(list.status, 0, list.output)
+  assert.equal(list.output.split('\n')[0], `推送前门岗：${[...selectGates(null), ...BODY_GATES].join('、')}`)
 })
 
 // ── 挑不出来 = 结果未知 = 不放行（2026-12-06 同类收口：以前「算不出改动」「挑选报错」都写 status 0 +「CI 会跑」）────────────
@@ -746,6 +786,38 @@ function fixtureRepo(files) {
   }
   return root
 }
+
+test('依赖图：夹具仓的入口没变，补齐、遮盖、移走被引用文件也必须重算', () => {
+  const entry = 'scripts/example.mjs'
+  const source = "import './target.js'"
+  const root = fixtureRepo({ [entry]: source, 'scripts/nested/index.ts': "import '../example.mjs'" })
+  const other = fixtureRepo({ [entry]: source })
+  const collect = () => implementationFiles([entry], root)
+  assert.deepEqual(collect(), new Set([entry]))
+  fs.writeFileSync(path.join(root, 'scripts/target.ts'), "import './nested'")
+  const transitive = new Set([entry, 'scripts/target.ts', 'scripts/nested/index.ts'])
+  assert.deepEqual(collect(), transitive, '扩展名映射、目录入口、循环引用')
+  assert.deepEqual(implementationFiles([entry], other), new Set([entry]), '同名文件不能跨仓命中')
+  const direct = path.join(root, 'scripts/target.js')
+  fs.writeFileSync(direct, 'export {}')
+  assert.deepEqual(collect(), new Set([entry, 'scripts/target.js']), '先选已有的原路径')
+  fs.unlinkSync(direct)
+  assert.deepEqual(collect(), transitive)
+})
+
+test('依赖图：同一次推送再次查相同入口，不重读文件或检查路径，返回集合互不影响', (t) => {
+  const entry = 'scripts/pre-push-gate-inputs.mjs'
+  const first = implementationFiles([entry])
+  assert.ok(first.has('scripts/lib/typecheckCoverage.mjs'))
+  const expected = new Set(first)
+  first.clear()
+  const stat = t.mock.method(fs, 'statSync')
+  const read = t.mock.method(fs, 'readFileSync')
+  const second = implementationFiles([entry])
+  assert.equal(stat.mock.callCount(), 0)
+  assert.equal(read.mock.callCount(), 0)
+  assert.deepEqual(second, expected)
+})
 
 const WALKS_ELECTRON = [
   "import fs from 'node:fs'",

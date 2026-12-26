@@ -8,6 +8,7 @@ import type {
 import { createMainCapabilityExecutorRegistry, type CanvasWritePort } from "./capabilityExecutorRegistry";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { createPiCanvasWriteTransportAdapter } from "./canvasWriteTransportAdapters";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 const RAW_EVIDENCE: CanvasWriteRawEvidence = {
   node: {
@@ -56,14 +57,13 @@ async function setup(rawEvidence: unknown = RAW_EVIDENCE) {
     randomId: () => `id-${++sequence}`,
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-  const binding = await registry.commitCanvasRead(owner, { projectId: "project-a", suspension });
+  const binding = await openAndCommit(registry, owner, { projectId: "project-a", suspension });
   const session = registry.openProjectSession(owner, binding.binding);
   const capture = vi.fn(async () => structuredClone(rawEvidence));
   const write = vi.fn<CanvasWritePort["write"]>(async ({ input, receiptProposalId }) => {
     const operation = (input as { operation?: string }).operation;
     if (
       operation === "propose_storyboard_plan" ||
-      operation === "arrange_storyboard_to_timeline" ||
       operation === "create_staging_reference" ||
       operation === "create_camera_move"
     ) {
@@ -106,7 +106,7 @@ async function setup(rawEvidence: unknown = RAW_EVIDENCE) {
     write,
     remount: async () => {
       const next = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-      await registry.commitCanvasRead(owner, { projectId: "project-a", suspension: next });
+      await openAndCommit(registry, owner, { projectId: "project-a", suspension: next });
     },
     adapter: createPiCanvasWriteTransportAdapter({
       registry,

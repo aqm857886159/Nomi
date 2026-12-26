@@ -4,6 +4,7 @@ description: 对白专家（David Mamet 方法论）——台词创作 / 潜台�
 metadata:
   nomi:
     selectable-in-workbench: true
+    rewrite-in-place: true
     library:
       kind: skill
       title:

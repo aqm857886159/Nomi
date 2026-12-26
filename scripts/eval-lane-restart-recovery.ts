@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { laneToolTextOf } from '../electron/shared/agentLane/laneContracts.ts';
 import type { NomiModelConfig } from '../electron/shared/agentLane/laneModelConfig.ts';
 import type { LaneToolDescriptor, LaneToolOutcome } from '../electron/agentLane/laneRuntimePort.ts';
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs';
@@ -231,7 +232,7 @@ async function runOneScenario(
       tools: buildScenarioTools(deps.modelFacingToolSpecs, recordedCalls),
       approval: {
         hasUserInterface: false,
-        policy: () => ({ mode: 'direct' }),
+        spendPolicy: () => ({ mode: 'direct' }),
       },
       fetch: meteredFetch,
     });
@@ -248,7 +249,7 @@ async function runOneScenario(
           if (proj.running) return false;
           const hasAssistantAfterRestart = proj.parts.some((p) => p.kind === 'assistant-text' && p.text.trim().length > 0);
           const hasAssistantError = proj.parts.some((p) => p.kind === 'error');
-          const hasRecoveryResult = proj.parts.some((p) => p.kind === 'tool-result');
+          const hasRecoveryResult = proj.parts.some((p) => p.kind === 'tool' && (p.toolCall.status === 'completed' || p.toolCall.status === 'failed'));
           if ((hasRecoveryResult && (hasAssistantAfterRestart || hasAssistantError)) || (requestCount >= 1 && hasRecoveryResult && proj.pending === undefined)) {
             clearTimeout(timer);
             resolve(proj);
@@ -264,8 +265,7 @@ async function runOneScenario(
       });
 
       const parts = projection.parts;
-      const toolCalls = parts.filter((p): p is Extract<typeof p, { kind: 'tool-call' }> => p.kind === 'tool-call');
-      const toolResults = parts.filter((p): p is Extract<typeof p, { kind: 'tool-result' }> => p.kind === 'tool-result');
+      const toolCalls = parts.filter((p): p is Extract<typeof p, { kind: 'tool' }> => p.kind === 'tool');
       const assistantTexts = parts.filter((p): p is Extract<typeof p, { kind: 'assistant-text' }> => p.kind === 'assistant-text');
       const errorParts = parts
         .filter((p): p is Extract<typeof p, { kind: 'error' }> => p.kind === 'error')
@@ -280,8 +280,9 @@ async function runOneScenario(
 
       const modelIssuedCalls = toolCalls.slice(1);
       const forbiddenReissue =
-        spec.interruptedTool !== 'read_script' && modelIssuedCalls.some((c) => c.toolName === spec.interruptedTool);
-      const schemaFailures = toolResults.slice(1).filter((r) => r.isError && /Validation failed/i.test(r.text));
+        spec.interruptedTool !== 'read_script'
+        && modelIssuedCalls.some((c) => (c.toolCall.name ?? c.toolCall.title) === spec.interruptedTool);
+      const schemaFailures = modelIssuedCalls.filter((r) => r.toolCall.status === 'failed' && /Validation failed/i.test(laneToolTextOf(r.toolCall)));
       const toolWriteCorrect =
         !forbiddenReissue && schemaFailures.length === 0 && (spec.interruptedTool !== 'read_script' || recordedCalls.some((c) => c.name === 'read_script'));
 
@@ -297,7 +298,7 @@ async function runOneScenario(
         interruptedTool: spec.interruptedTool,
         requestCount,
         modelIssuedCallCount: modelIssuedCalls.length,
-        modelIssuedCalls: modelIssuedCalls.map((c) => ({ toolName: c.toolName, args: c.args })),
+        modelIssuedCalls: modelIssuedCalls.map((c) => ({ toolName: c.toolCall.name ?? c.toolCall.title, args: c.toolCall.rawInput })),
         forbiddenReissue,
         schemaFailureCount: schemaFailures.length,
         toolWriteCorrect,
@@ -305,7 +306,7 @@ async function runOneScenario(
         partKinds,
         errorParts,
         httpStatuses,
-        recoveryResultFirst: redact(toolResults[0]?.text ?? '', secrets),
+        recoveryResultFirst: redact(toolCalls[0] ? laneToolTextOf(toolCalls[0].toolCall) : '', secrets),
         assistantReply: redact(lastText, secrets),
       };
     } finally {

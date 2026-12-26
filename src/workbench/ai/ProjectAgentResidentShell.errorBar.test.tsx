@@ -66,6 +66,8 @@ const hoisted = vi.hoisted(() => {
     setWorkspaceMode: vi.fn(),
   }
   let capturedSubmit: ((choice?: 'primary' | 'secondary') => void) | undefined
+  let capturedFlowHandlers: { onErrorAction?: (index: number) => void } | undefined
+  let capturedFlow: Array<Record<string, unknown>> = []
   let capturedPanelHeight: number | undefined
   let capturedHasErrorBanner = false
   let renderErrorBanner = true
@@ -79,6 +81,10 @@ const hoisted = vi.hoisted(() => {
     storeState,
     getSubmit: () => capturedSubmit,
     setSubmit: (fn: ((choice?: 'primary' | 'secondary') => void) | undefined) => { capturedSubmit = fn },
+    getFlowHandlers: () => capturedFlowHandlers,
+    setFlowHandlers: (handlers: { onErrorAction?: (index: number) => void } | undefined) => { capturedFlowHandlers = handlers },
+    getFlow: () => capturedFlow,
+    setFlow: (flow: Array<Record<string, unknown>>) => { capturedFlow = flow },
     getPanelHeight: () => capturedPanelHeight,
     setPanelHeight: (height: number | undefined) => { capturedPanelHeight = height },
     getHasErrorBanner: () => capturedHasErrorBanner,
@@ -145,7 +151,7 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
     snapshot: hoisted.workspace,
     connectionFailure: hoisted.getConnectionFailure(),
     running: false,
-    flow: [],
+    flow: hoisted.getFlow(),
     queue: [],
     context: {},
     skills: [],
@@ -155,7 +161,6 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
     thinking: undefined,
     activeThreadId: 'main',
     primaryPending: undefined,
-    pendingRecords: [],
     slot: undefined,
     spend: { pending: false, slot: undefined, body: undefined, primary: vi.fn(), discard: vi.fn() },
     plan: { unchecked: new Set(), kept: [], collapsed: false, toggleRow: vi.fn(), toggleCollapsed: vi.fn() },
@@ -170,9 +175,11 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
     height?: number
     composer?: typeof composer & { onSubmit?: (choice?: 'primary' | 'secondary') => void }
     errorBanner?: React.ReactNode
+    flowHandlers?: { onErrorAction?: (index: number) => void }
   }) => {
     composer = props.composer
     hoisted.setSubmit(props.composer?.onSubmit)
+    hoisted.setFlowHandlers(props.flowHandlers)
     hoisted.setPanelHeight(props.height)
     hoisted.setHasErrorBanner(Boolean(props.errorBanner))
     return hoisted.getRenderErrorBanner() ? (props.errorBanner ?? null) : null
@@ -180,7 +187,7 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
 }))
 
 vi.mock('./resident/TimelineAgentReceiptEffect', () => ({ TimelineAgentReceiptEffect: () => null }))
-vi.mock('./resident/timelineAgentSurface', () => ({ useTimelinePlanPreview: () => null }))
+vi.mock('./resident/timelineAgentSurface', () => ({ useTimelineAgentEditHighlight: () => null, useResidentTimelineReferences: () => [] }))
 vi.mock('./resident/useAgentReferenceMentions', () => ({
   useAgentReferenceMentions: () => ({
     editorRef: { current: null },
@@ -224,6 +231,7 @@ vi.mock('../../design/actions', () => ({
 }))
 
 import ProjectAgentResidentShell from './ProjectAgentResidentShell'
+import { useResidentComposerFocusStore } from './residentComposerFocus'
 
 beforeAll(async () => {
   await i18n.changeLanguage('zh-CN')
@@ -235,16 +243,22 @@ let renderer: ReturnType<typeof createReactTestRenderer> | undefined
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('cancelAnimationFrame', () => undefined)
   hoisted.say.mockReset()
   hoisted.openFeedbackFor.mockReset()
   hoisted.withProjectAction.mockClear()
+  hoisted.storeState.setProjectAgentDraft.mockClear()
   hoisted.storeState.projectAgentDraft = '帮我做一个镜头'
   hoisted.storeState.projectAgentAdmissionId = null
   hoisted.setSubmit(undefined)
+  hoisted.setFlowHandlers(undefined)
+  hoisted.setFlow([])
   hoisted.setPanelHeight(undefined)
   hoisted.setHasErrorBanner(false)
   hoisted.setRenderErrorBanner(true)
   hoisted.setConnectionFailure(null)
+  useResidentComposerFocusStore.setState({ request: null })
 })
 
 afterEach(() => {
@@ -408,5 +422,113 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     expect(hoisted.getPanelHeight()).toBe(620)
     expect([...nodes].filter((node) => node.props['data-agent-error'] === 'true')).toHaveLength(1)
     expect([...nodes].find((node) => node.props['data-v4-error-dismiss'] === 'true')).toBeUndefined()
+  })
+
+  it('retries panel error banner immediately when draft is non-empty', async () => {
+    hoisted.say
+      .mockResolvedValueOnce({ ok: false, code: 'agent_lane_invalid_command', diagnostic: 'agent_lane_invalid_command' })
+      .mockResolvedValueOnce({ ok: true })
+    const nodes = new Set<NodeTree>()
+    const testRenderer = createReactTestRenderer<NodeTree>({
+      createInstance: (type, props) => {
+        const node: NodeTree = { type, props }
+        nodes.add(node)
+        return node
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    renderer = testRenderer
+
+    testRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    testRenderer.flushPassiveEffects()
+    hoisted.getSubmit()!('primary')
+    await vi.waitFor(() => {
+      testRenderer.flushPassiveEffects()
+      expect([...nodes].some((node) => node.props['data-v4-failure-primary'] === 'retry')).toBe(true)
+    })
+
+    const retryButton = [...nodes].find((node) => node.props['data-v4-failure-primary'] === 'retry')!
+    ;(retryButton.props.onClick as () => void)()
+    await vi.waitFor(() => {
+      expect(hoisted.say).toHaveBeenCalledTimes(2)
+    })
+    expect(hoisted.say.mock.calls[1]?.[0]).toBe('帮我做一个镜头')
+  })
+
+  it('clears panel error banner and focuses composer when retry is clicked with an empty draft', async () => {
+    hoisted.say.mockResolvedValueOnce({ ok: false, code: 'agent_lane_invalid_command', diagnostic: 'agent_lane_invalid_command' })
+    const nodes = new Set<NodeTree>()
+    const testRenderer = createReactTestRenderer<NodeTree>({
+      createInstance: (type, props) => {
+        const node: NodeTree = { type, props }
+        nodes.add(node)
+        return node
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    renderer = testRenderer
+
+    testRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    testRenderer.flushPassiveEffects()
+    hoisted.getSubmit()!('primary')
+    await vi.waitFor(() => {
+      testRenderer.flushPassiveEffects()
+      expect(hoisted.getHasErrorBanner()).toBe(true)
+    })
+
+    hoisted.storeState.projectAgentDraft = '   '
+    testRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    testRenderer.flushPassiveEffects()
+    const emptyDraftRetry = [...nodes].find((node) => node.props['data-v4-failure-primary'] === 'retry')!
+    ;(emptyDraftRetry.props.onClick as () => void)()
+    await vi.waitFor(() => {
+      testRenderer.flushPassiveEffects()
+      expect(hoisted.getHasErrorBanner()).toBe(false)
+    })
+    expect(hoisted.say).toHaveBeenCalledTimes(1)
+    expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
+  })
+
+  it('replays failed flow turn via retryFromEntryId when turnId exists, and falls back to restoring draft without turnId', async () => {
+    hoisted.say.mockResolvedValue({ ok: true })
+    hoisted.setFlow([
+      { kind: 'user', text: '生成第一镜' },
+      { kind: 'error', reason: '失败', turnId: 'entry-turn-1' },
+    ])
+    const testRenderer = createReactTestRenderer<NodeTree>({
+      createInstance: (type, props) => ({ type, props }),
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    renderer = testRenderer
+
+    testRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    testRenderer.flushPassiveEffects()
+    hoisted.getFlowHandlers()!.onErrorAction!(1)
+    await vi.waitFor(() => {
+      expect(hoisted.say).toHaveBeenCalledOnce()
+    })
+    expect(hoisted.say.mock.calls[0]?.[0]).toBe(i18n.t('agentPanelV4.retry'))
+    expect(hoisted.say.mock.calls[0]?.[2]).toMatchObject({ retryFromEntryId: 'entry-turn-1' })
+    expect(hoisted.storeState.setProjectAgentDraft).not.toHaveBeenCalled()
+
+    hoisted.setFlow([
+      { kind: 'user', text: '生成第二镜' },
+      { kind: 'error', reason: '失败' },
+    ])
+    testRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    testRenderer.flushPassiveEffects()
+    hoisted.getFlowHandlers()!.onErrorAction!(1)
+    await vi.waitFor(() => {
+      testRenderer.flushPassiveEffects()
+      expect(hoisted.storeState.setProjectAgentDraft).toHaveBeenCalledWith('生成第二镜')
+    })
+    expect(hoisted.say).toHaveBeenCalledOnce()
+    expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
   })
 })

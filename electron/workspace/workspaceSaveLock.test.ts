@@ -11,6 +11,7 @@ import {
   readWorkspaceProjectAsync,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
+  updateWorkspaceProject,
 } from "./workspaceRepository";
 import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
@@ -22,7 +23,6 @@ import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTrans
 const realSetTimeout = globalThis.setTimeout;
 const realDateNow = Date.now.bind(Date);
 const roots: string[] = [];
-beforeEach(() => vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -67,7 +67,43 @@ function fixture() {
 }
 const isPublish = (from: fs.PathLike, to: fs.PathLike) => String(from).includes("manifest-transaction.candidate-") && String(to).endsWith("manifest-transaction.lock");
 
+describe("project save on view-only close", () => {
+  it.each([false, true])("follows only an unchanged sync baseline on view-only close (external edit: %s)", async external => {
+    const { projectRoot, created, deps } = fixture();
+    const baseline = () => readWorkspaceSyncBaseline(deps.settingsRoot, created.id, projectRoot)!;
+    const before = baseline();
+    const shots = { zoom: 1, offset: { x: 11, y: 22 } };
+    if (external) {
+      const updated = { ...created, payload: { categoryViewports: { shots } } };
+      fs.writeFileSync(workspaceProjectFile(projectRoot), JSON.stringify(updated));
+    }
+    const cast = { zoom: 0.5, offset: { x: 33, y: 44 } };
+    const saved = await saveWorkspaceProject(created.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, deps);
+    if (external) expect(baseline()).toEqual(before);
+    expect(saved.payload).toMatchObject({ categoryViewports: external ? { shots, cast } : { cast } });
+    const sync = await inspectWorkspaceSync(projectRoot, created.id, baseline());
+    expect(sync.status).toBe(external ? "external-change" : "ready");
+  });
+
+  it("merges a queued viewport close into the preceding outside edit without another revision", async () => {
+    const { created, deps, bytes } = fixture();
+    const shots = { zoom: 1, offset: { x: 11, y: 22 } };
+    const cast = { zoom: 0.5, offset: { x: 33, y: 44 } };
+    const edit = updateWorkspaceProject(created.id, () => ({
+      name: "outside edit", payload: { version: 1, categoryViewports: { shots } },
+    }), deps);
+    const close = saveWorkspaceProject(created.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, deps);
+    await drainWorkspacePersistenceWrites();
+    const [edited, saved] = await Promise.all([edit, close]);
+    expect(edited).toMatchObject({ name: "outside edit", revision: created.revision + 1 });
+    expect(saved).toEqual({ ...edited, payload: { version: 1, categoryViewports: { shots, cast } } });
+    expect(JSON.parse(bytes()[1])).toMatchObject(saved);
+  });
+});
+
 describe("project save ownership", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }));
+
   it("keeps alias requests in order, allows another root to proceed, and releases a failed queue tail", async () => {
     const f = fixture(), other = fixture();
     const held = tryAcquireWorkspaceManifestLock(f.projectRoot);
@@ -179,7 +215,11 @@ describe("project save ownership", () => {
     await expect(saving).resolves.toMatchObject({ payload: { version: 1 } });
     expect(attempts).toBe(2);
   });
+});
 
+// Only the group above advances the retry clock. Real disk contention during a
+// paused rename needs a running clock, or the unfinished write also stalls drain.
+describe("project save I/O", () => {
   it("validates all staged content before replacing either previous file", async () => {
     const f = fixture();
     const before = f.bytes();
@@ -188,43 +228,48 @@ describe("project save ownership", () => {
     expect(f.bytes()).toEqual(before);
   });
 
-  it("allows snapshot and async project reads while saveWorkspaceProject holds manifest-transaction.lock", async () => {
+  it.each(["direct", "busy once"])("allows snapshot and async project reads while saveWorkspaceProject holds manifest-transaction.lock (%s)", async (mode) => {
     const f = fixture();
+    const manifest = workspaceProjectFile(f.projectRoot);
     const realRename = fs.rename.bind(fs);
-    let releaseManifestRename: (() => void) | undefined;
-    const manifestRenamePaused = new Promise<void>((resolve) => {
+    const paused = new Promise<() => void>((resolve) => {
+      let intercepted = false;
       vi.spyOn(fs, "rename").mockImplementation(((from: fs.PathLike, to: fs.PathLike, cb: fs.NoParamCallback) => {
-        if (String(to) === workspaceProjectFile(f.projectRoot) && !releaseManifestRename) {
-          releaseManifestRename = () => realRename(from, to, cb);
-          resolve();
-          return;
-        }
-        realRename(from, to, cb);
+        if (String(to) !== manifest || intercepted) return realRename(from, to, cb);
+        intercepted = true;
+        resolve(() => {
+          if (mode === "busy once") cb(Object.assign(new Error("manifest briefly in use"), { code: "EBUSY" }));
+          else realRename(from, to, cb);
+        });
       }) as typeof fs.rename);
     });
 
     const saving = saveWorkspaceProject(f.created.id, { payload: { version: 2 } }, f.deps);
-    await manifestRenamePaused;
+    const release = await Promise.race([
+      paused,
+      saving.then(() => { throw new Error("Save finished without publishing the manifest"); }),
+    ]);
+    let queuedAsyncRead: ReturnType<typeof readWorkspaceProjectAsync>;
+    try {
+      expect(fs.existsSync(path.join(path.dirname(manifest), "manifest-transaction.lock"))).toBe(true);
+      const previous = { id: f.created.id, revision: 0, payload: { version: 0 } };
+      expect(readWorkspaceProject(f.created.id, f.deps)).toMatchObject(previous);
+      await expect(readWorkspaceProjectAsync(f.created.id, f.deps)).resolves.toMatchObject(previous);
 
-    // Settled v2 manifest reads via lock-free snapshot while save holds manifest-transaction.lock.
-    expect(readWorkspaceProject(f.created.id, f.deps)).toMatchObject({ id: f.created.id, payload: { version: 0 } });
-    await expect(readWorkspaceProjectAsync(f.created.id, f.deps)).resolves.toMatchObject({ id: f.created.id, payload: { version: 0 } });
-
-    // Force snapshot to return null (embedded data media URL) so readWorkspaceProjectAsync must wait for the manifest lock.
-    const rawOnDisk = JSON.parse(fs.readFileSync(workspaceProjectFile(f.projectRoot), "utf8"));
-    fs.writeFileSync(
-      workspaceProjectFile(f.projectRoot),
-      `${JSON.stringify({ ...rawOnDisk, payload: { image: "data:image/png;base64,aGVsbG8=" } }, null, 2)}\n`,
-    );
-    const queuedAsyncRead = readWorkspaceProjectAsync(f.created.id, f.deps);
-
-    releaseManifestRename?.();
-    await expect(saving).resolves.toMatchObject({ revision: 1, payload: { version: 2 } });
-    await expect(queuedAsyncRead).resolves.toMatchObject({ id: f.created.id, revision: 1, payload: { version: 2 } });
+      // Embedded media makes the snapshot ineligible, so this read needs the queued manifest transaction.
+      const rawOnDisk = JSON.parse(fs.readFileSync(manifest, "utf8"));
+      fs.writeFileSync(manifest, JSON.stringify({ ...rawOnDisk, payload: { image: "data:image/png;base64,aGVsbG8=" } }));
+      queuedAsyncRead = readWorkspaceProjectAsync(f.created.id, f.deps);
+    } finally {
+      release();
+    }
+    const latest = { id: f.created.id, revision: 1, payload: { version: 2 } };
+    await expect(saving).resolves.toMatchObject(latest);
+    await expect(queuedAsyncRead).resolves.toMatchObject(latest);
+    expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot)?.revision).toBe(latest.revision);
   });
 
   it("does not self-deadlock or drop entries when sync/async project creation races an in-flight save registry update", async () => {
-    vi.useRealTimers();
     const f = fixture();
     const waitSpy = vi.spyOn(Atomics, "wait");
     const realRename = fs.rename.bind(fs);
@@ -271,7 +316,6 @@ describe("project save ownership", () => {
   });
 
   it("keeps sync baseline consistent across concurrent saves and drainWorkspacePersistenceWrites on shutdown", async () => {
-    vi.useRealTimers();
     const f = fixture();
     const baselineFile = path.join(f.deps.settingsRoot, "workspace-sync-baseline.json");
     const realRename = fs.rename.bind(fs);

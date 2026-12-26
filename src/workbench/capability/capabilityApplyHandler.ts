@@ -1,11 +1,13 @@
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
+import { computeTimelineDuration } from '../timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
+import { settleCapabilityApply } from '../../../electron/shared/capabilityApplyReply'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
 import type { SpendQuoteLine } from '../../../electron/shared/contracts/spendQuote'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import {
-  MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS,
-  MCP_REALTIME_SURFACE_CAPABILITY_OPS,
+  assertWindowServesProject,
   capabilityProjectBindingError,
 } from './capabilityProjectBinding'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
@@ -20,11 +22,10 @@ import { productionScriptSessionKey } from '../ai/agentSessionKey'
 import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
-import { createTimelineExportManifest } from '../export/exportApi'
-import { exportTimelineToWebm } from '../export/timelineWebmExport'
+import { prepareTimelineExport } from '../export/exportApi'
+import { TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
-import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
 import { storyboardPlanToCreateNodesArgs } from '../generationCanvas/agent/storyboardPlan'
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
@@ -39,7 +40,8 @@ import {
   sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
-import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
+import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
   SurfacePortWireError,
@@ -47,20 +49,22 @@ import {
 } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
-import { readTimelineSurface } from '../timeline/agent/timelineFrameRead'
+import { readTimelineSurface } from '../timeline/agent/timelineFilm'
 import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
-import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
+import { executeTimelineReadTarget, executeTimelineWriteTarget, previewTimelineEditPlan } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
+import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
+import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
 import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
-import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
@@ -258,6 +262,42 @@ async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: 
   return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
 }
 
+/** 排片时存入 timeline-v*.json 的镜头回执。导出直接用当时的完整时间轴。 */
+function arrangementReceipt(timeline: TimelineState) {
+  const visual = timeline.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio')
+  const shotByClip = new Map(visual.map((clip) => [clip.id, clip.sourceNodeId]))
+  return {
+    fps: timeline.fps,
+    durationFrames: computeTimelineDuration(timeline),
+    clips: visual.map(({ sourceNodeId: shotId, startFrame, endFrame }) => ({ shotId, startFrame, endFrame }))
+      .sort((a, b) => a.startFrame - b.startFrame || a.shotId.localeCompare(b.shotId)),
+    subtitles: (timeline.textClips ?? []).map(({ startFrame, endFrame, text, style }) => ({ startFrame, endFrame, text, style })),
+    transitions: (timeline.transitions ?? []).flatMap(({ fromClipId, toClipId, type, durationFrames }) => {
+      const fromShotId = shotByClip.get(fromClipId)
+      const toShotId = shotByClip.get(toClipId)
+      return fromShotId && toShotId ? [{ fromShotId, toShotId, type, ...(durationFrames ? { durationFrames } : {}) }] : []
+    }),
+  }
+}
+
+/** 素材没存下来时，把点名的那句话交给制作任务卡。 */
+async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
+  try {
+    const { manifest } = await prepareTimelineExport({
+      projectId,
+      timeline: state.timeline,
+      generationNodes: useGenerationCanvasStore.getState().nodes,
+      aspectRatio: selectCompositionAspectRatio(state),
+      resolution: selectCompositionResolution(state),
+      quality: selectCompositionQuality(state),
+    })
+    return { manifest }
+  } catch (error) {
+    if (error instanceof TimelineMediaError) return { stopped: error.message }
+    throw error
+  }
+}
+
 /** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
 export async function handleCapabilityApply(op: string, payload: unknown): Promise<unknown> {
   const data = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
@@ -288,24 +328,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // 队列是进程寿命的、按批次自带 projectId，不受「当前打开哪个项目」那道守卫管。
   if (op === CANVAS_SHOTS_WITHDRAWN_OP) return settleWithdrawnShots(payload as CanvasShotsWithdrawnNotice)
 
-  // 画布读写**只能**作用于当前打开的项目（动 store → 必须是活动项目，否则串台）；目标≠活动 → 拒。
-  // 连接与模型属于整个应用，删除确认不要求打开项目。
-  // 确认门（spend.confirm / plan.confirm）不在此限：AI 想在「非当前项目」生成/落方案时也弹全局卡，
-  // 卡里标明项目名，确认后走盘落地（不动非活动 store）。这正是治静默黑洞的关键放开。
-  //
-  // 项目身份按**面**分流（定义与理由住在 capabilityProjectBinding.ts）：
-  // · 可寻址面（asset.read / export.read）——底下按 projectId 直接寻址主进程 store，项目开不开着都能答，
-  //   所以完全豁免本闸，lease 的 projectId 一路往下传（这正是 MCP 宿主「改不了自己建的项目」的根因）。
-  // · 实时面（timeline.read / timeline.write）——真相在打开的那个项目的 store 里，
-  //   **没打开任何项目也算不匹配**（旧闸在这种情况放行，然后适配器抛没有下一步的 project_scope_required）。
-  // · 其余 op 维持原来的「目标≠活动 → 拒」，只是错误换成了会点名的那一句。
-  if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm'
-    && op !== 'provider.remove.confirm' && projectId) {
-    const mismatched = MCP_REALTIME_SURFACE_CAPABILITY_OPS.has(op)
-      ? projectId !== (activeId ?? '')
-      : Boolean(activeId) && projectId !== activeId
-    if (mismatched) throw capabilityProjectBindingError(projectId, activeId)
-  }
+  // 点名了项目的操作只在它就是打开着的那个项目时才办，默认拒；放行的两份名单和理由都在 capabilityProjectBinding。
+  assertWindowServesProject(op, projectId, activeId)
   const plannerSnapshot =
     op === 'production.plan-storyboard'
       ? captureCanvasReadResult({
@@ -331,9 +355,11 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (landed !== null) return landed
   if (op === 'storyboard.present') return presentStoryboard(data)
   if (op === 'director.preview-blocks') return directorPreviewBlocksOp(data)
+  if (op === 'canvas.resolve-asset-ids') return resolveCanvasAssetIdsOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
   if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
   if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)
@@ -344,18 +370,21 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   switch (op) {
     case 'document.write': {
+      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
-      const documentId = useWorkbenchStore.getState().activeDocumentId
+      const { activeDocumentId: documentId, workspaceMode } = useWorkbenchStore.getState()
       if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
       if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
-      const current = tools.readState()
+      const current = documentStateOnPage(workspaceMode)
       const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
-      return tools.applyDocumentWrite({
+      const written = tools.applyDocumentWrite({
         ...input,
         target: { kind: 'document', documentId, anchor },
         preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
       })
+      await projectSavedForReceipt(projectId)
+      return written
     }
     case 'canvas.write':
       return executeCanonicalCanvasPlanPatch({
@@ -369,6 +398,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'canvas.read-doc':
       return useGenerationCanvasStore.getState().readDocumentSnapshot()
     case 'canvas.apply': {
+      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 外部写入只改它自己改了的东西：画布写边界的统一提交口按它读到的那份（base）三方合并到此刻的画布，事实层以此刻的为准。
       if (!isCanvasDocument(data.snapshot) || !isCanvasDocument(data.base)) throw new SurfacePortWireError('capability_input_invalid')
       const restoredEdgeIds = Array.isArray(data.restoredEdgeIds) ? data.restoredEdgeIds.filter((id): id is string => typeof id === 'string') : undefined
@@ -386,7 +416,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'timeline.read': {
       if (data.operation === 'preview_timeline') {
         if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
-        const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, frame: data.frame })
+        const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, startFrame: data.startFrame, endFrame: data.endFrame })
         const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
         loaded.assertCurrent()
         return result
@@ -398,16 +428,18 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
               startFrame: data.startFrame,
               endFrame: data.endFrame,
             } as Parameters<typeof executeTimelineReadTarget>[0]
-          : { operation: 'read_timeline' },
+          : timelineReadSemanticInputSchema.parse({
+              operation: 'read_timeline',
+              ...(data.offset !== undefined ? { offset: data.offset } : {}),
+            }) as Parameters<typeof executeTimelineReadTarget>[0],
       )
     }
     case 'timeline.write': {
-      if (data.operation === 'preview') {
-        const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
-        return executeTimelineReadTarget({ operation: 'propose_edit_plan', ...plan } as Parameters<typeof executeTimelineReadTarget>[0])
-      }
-      const signal = new AbortController().signal
+      const signal = loaded?.signal ?? new AbortController().signal
       const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
+      if (data.operation === 'preview') {
+        return previewTimelineEditPlan(plan as Parameters<typeof previewTimelineEditPlan>[0], { projectId: projectId || activeId || '', signal })
+      }
       const input = data.operation === 'undo'
         ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
         : { operation: 'apply_edit_plan', ...plan }
@@ -641,14 +673,21 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
       if (result.scopeError) throw new Error(result.scopeError)
-      if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
-      const timelineContract = draftFilmTimelineFromState(useWorkbenchStore.getState().timeline)
+      if (!result.ok) {
+        if (result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
+        const detail = 'error' in result.outcome && result.outcome.error
+          ? result.outcome.error
+          : 'reason' in result.outcome && result.outcome.reason
+            ? result.outcome.reason
+            : result.outcome.status
+        throw new Error(`Failed to arrange shots on the timeline: ${detail}`)
+      }
       return {
         arranged: result.sent.length,
         total: result.total,
         placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
         skipped: result.skipped,
-        timelineContract,
+        timelineContract: arrangementReceipt(useWorkbenchStore.getState().timeline),
       }
     }
     case 'production.verify-shots': {
@@ -658,48 +697,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       return verifyShotsForProduction(shotNodeIds, loaded)
     }
-    case 'production.export': {
-      const project = typeof data.projectId === 'string' ? data.projectId : ''
-      const state = useWorkbenchStore.getState()
-      // Production Run exports are the final quality gate: a rough cut without
-      // captions or a complete shot sequence must stop with an actionable
-      // message instead of being reported as a finished film. Manual exports
-      // without a runId retain the existing flexible editor behavior.
-      if (typeof data.runId === 'string' && data.runId.trim()) {
-        assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
-      }
-      const { manifest } = createTimelineExportManifest({
-        projectId: project || activeId || '',
-        timeline: state.timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        resolution: selectCompositionResolution(state),
-        quality: selectCompositionQuality(state),
-        generationNodes: useGenerationCanvasStore.getState().nodes,
-      })
-      return { manifest }
-    }
-    case 'production.capture-export': {
-      const project = typeof data.projectId === 'string' ? data.projectId : ''
-      const state = useWorkbenchStore.getState()
-      if (typeof data.runId === 'string' && data.runId.trim()) {
-        assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
-      }
-      const { timeline, manifest } = createTimelineExportManifest({
-        projectId: project || activeId || '',
-        timeline: state.timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        resolution: selectCompositionResolution(state),
-        quality: selectCompositionQuality(state),
-        generationNodes: useGenerationCanvasStore.getState().nodes,
-      })
-      const webm = await exportTimelineToWebm({
-        timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        width: manifest.profile.width,
-        autoDownload: false,
-      })
-      return { webmBytes: await webm.arrayBuffer() }
-    }
+    case 'production.export':
+      return productionExportManifest(projectId || activeId || '', useWorkbenchStore.getState())
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))
   }
@@ -713,6 +712,6 @@ export function registerCapabilityApplyHandler(): void {
   unregister = null
   const onApply = getDesktopBridge()?.capability?.onApply
   if (typeof onApply === 'function') {
-    unregister = onApply(handleCapabilityApply)
+    unregister = onApply((op, payload) => settleCapabilityApply(() => handleCapabilityApply(op, payload)))
   }
 }

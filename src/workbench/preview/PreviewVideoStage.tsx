@@ -6,14 +6,17 @@ import { cn } from '../../utils/cn'
 import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { resolveClipFraming } from '../timeline/clipFraming'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewVideoHost } from './PreviewMediaHost'
 import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
 import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
 import type { PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
-import { PreviewStageLayer } from './TimelineTransitionLayer'
+import { BackdropLayer, PreviewStageLayer, StageImage } from './TimelineTransitionLayer'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageProps = {
+  aspectRatio: PreviewAspectRatio
+  compact?: boolean
   fps: number
   seekEpoch: number
   mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
@@ -21,12 +24,14 @@ type StageProps = {
   volume: number
   muted: boolean
   onPlaybackStop: () => void
+  /** 停下来修的那段修好了、人也没动过：接着播。 */
+  onPlaybackResume: () => void
   renderPlaybackFailure?: (raw: string) => React.ReactNode
 }
 
 function PreviewStageSlot({
-  slot, transition, stagePlaying, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop,
-  renderPlaybackFailure = raw => raw,
+  slot, transition, stagePlaying, aspectRatio, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
+  compact, renderPlaybackFailure = raw => raw,
 }: StageProps & { slot: PreviewVideoSlot; transition: PreviewVideoStagePlan['transition']; stagePlaying: boolean }): JSX.Element {
   const wrapperRef = React.useRef<HTMLDivElement>(null)
   const videoRef = React.useRef<HTMLVideoElement>(null)
@@ -35,7 +40,7 @@ function PreviewStageSlot({
   const visible = stageRole === 'visible'
   const outgoing = clip.id === transition?.fromClip.id
   const holdOutgoingFrame = outgoing && stagePlaying
-  const framing = resolveClipFraming(clip)
+  const framing = resolveClipFraming(clip, aspectRatio)
   const mediaClass = cn(
     'absolute inset-0 w-full h-full bg-transparent select-none',
     hasNonIdentityFramingTransform(framing) && 'will-change-transform',
@@ -64,9 +69,26 @@ function PreviewStageSlot({
   }, [outgoing, opacity])
 
   // 待命时的加载失败只在该段成为当前画面时报告，避免等待不会到达的元数据。
+  // 已经停在这一段上、人又点了播放，才算「再播一次」；播放头自己走到这一段不算。
+  const last = React.useRef({ visible, playing })
+  /** 停下来修的时候播放头在第几次寻道上；修好时还是这一次，说明人没动过。 */
+  const resumeAt = React.useRef<number | null>(null)
+  const { failureText, playAgain } = heal
+  const mending = Boolean(heal.healingText)
+  const retry = compact && visible && failureText ? playAgain : undefined
   React.useEffect(() => {
-    if (playing && heal.failureText) onPlaybackStop()
-  }, [playing, heal.failureText, onPlaybackStop])
+    const pressedPlay = playing && last.current.visible && !last.current.playing
+    last.current = { visible, playing }
+    if (!playing || !(mending || failureText)) return
+    // 还在修就停在原处等，不然配乐会自己往前走。
+    if (mending || (pressedPlay && playAgain())) resumeAt.current = seekEpoch
+    onPlaybackStop()
+  })
+  React.useEffect(() => {
+    if (mending) return
+    if (visible && !failureText && resumeAt.current === seekEpoch) onPlaybackResume()
+    resumeAt.current = null
+  }, [mending, visible, failureText, seekEpoch, onPlaybackResume])
   React.useEffect(() => { setPlaybackError('') }, [heal.playbackUrl])
   const playRequest = React.useRef<Promise<void> | null>(null)
   React.useLayoutEffect(() => () => { playRequest.current = null }, [playing, heal.playbackUrl])
@@ -142,10 +164,7 @@ function PreviewStageSlot({
 
   return (
     <>
-      <div ref={wrapperRef} className={cn('absolute inset-0', outgoing && 'z-[2]')} style={{
-        opacity,
-        backgroundColor: outgoing || (visible && transition?.backdrop === 'black') ? filmFrame.background : undefined,
-      }}>
+      <div ref={wrapperRef} {...slotFrame(slot, transition, retry)}>
         {heal.playbackUrl && (
           <PreviewVideoHost
             ref={videoRef}
@@ -163,7 +182,9 @@ function PreviewStageSlot({
             onError={(event) => {
               record('error', event.currentTarget)
               heal.onError(event)
-              if (visible) onPlaybackStop()
+              if (!visible) return
+              if (playing) resumeAt.current = seekEpoch
+              onPlaybackStop()
             }}
             onLoadedMetadata={(event) => {
               record('metadata', event.currentTarget)
@@ -179,28 +200,41 @@ function PreviewStageSlot({
           'workbench-preview-player__media-error absolute left-3 right-3 bottom-3 z-[4] pointer-events-auto',
           'py-2 px-2 bg-[color-mix(in_srgb,var(--nomi-paper)_90%,transparent)]',
           'text-[var(--workbench-danger)] text-caption leading-snug',
-        )} role="alert">
-          {heal.healingText || renderPlaybackFailure(heal.failureText || playbackError)}
+          compact && 'inset-0',
+        )} role="alert" onClick={retry}>
+          {heal.healingText || (heal.failureSettled ? heal.failureText : renderPlaybackFailure(heal.failureText || playbackError))}
         </div>
       ) : null}
     </>
   )
 }
 
+function slotFrame(slot: PreviewVideoSlot, transition: PreviewVideoStagePlan['transition'], onClick?: () => void) {
+  const outgoing = slot.clip.id === transition?.fromClip.id
+  const black = outgoing || (slot.stageRole === 'visible' && transition?.backdrop === 'black')
+  return {
+    onClick,
+    className: cn('absolute inset-0', outgoing && 'z-[2]', onClick && 'pointer-events-auto'),
+    style: { opacity: slot.opacity, backgroundColor: black ? filmFrame.background : undefined },
+  }
+}
+
 export function PreviewVideoStage({ plan, ...props }: StageProps & { plan: PreviewVideoStagePlan }): JSX.Element {
-  const { transition, slots, activeVideoSlot } = plan
-  const playing = activeVideoSlot?.playing ?? false
+  const { transition, slots, playing, backdrops } = plan
   return (
-    <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
-      {slots.map(slot => (
-        <PreviewStageSlot
-          key={slot.segKey}
-          slot={slot}
-          transition={transition}
-          stagePlaying={playing}
-          {...props}
-        />
+    <>
+      {backdrops.map(layer => (
+        <BackdropLayer key={layer.clip.id} layer={layer} playing={playing} aspectRatio={props.aspectRatio} stageSize={props.stageSize} />
       ))}
-    </PreviewStageLayer>
+      <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
+        {slots.map(slot => slot.clip.type === 'image' ? (
+          <div key={slot.segKey} {...slotFrame(slot, transition)} aria-hidden={slot.stageRole === 'standby'}>
+            <StageImage clip={slot.clip} aspectRatio={props.aspectRatio} stageSize={props.stageSize} />
+          </div>
+        ) : (
+          <PreviewStageSlot key={slot.segKey} slot={slot} transition={transition} stagePlaying={playing} {...props} />
+        ))}
+      </PreviewStageLayer>
+    </>
   )
 }

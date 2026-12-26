@@ -6,15 +6,12 @@
  */
 import { URL } from "node:url";
 import type { Session } from "electron";
-import {
-  Dispatcher,
-  Agent,
-  ProxyAgent,
-} from "undici";
+import { Dispatcher, Agent, Pool, ProxyAgent } from "undici";
 import { isPrivateHost } from "./networkHostPolicy";
 import { coarseAddressLabel, lastOutboundEnvironment } from "./networkOutboundPolicy";
 import { createSocksDispatcher, parseSocksProxyUrl } from "./socksDispatcher";
 import { ignoreExpectedError } from "./shared/expectedError";
+import { PreSendError } from "./shared/generationDefiniteSendRefusal";
 import { logWarn } from "./logging/logger";
 import { networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "./networkErrorDetails";
 // **只引类型**：proxySettings → runtimePaths → electron 有运行时依赖，引进来会让本模块
@@ -86,6 +83,13 @@ function isPrivateTarget(target: unknown): boolean {
   try { return isPrivateHost(new URL(target).hostname); } catch { return false; }
 }
 
+function requireActiveRoute(): CommittedRoute {
+  if (activeRoute) return activeRoute;
+  const error = new PreSendError("network-not-ready", applicationError?.message ?? "Application network settings are not ready");
+  if (applicationError) Object.defineProperty(error, "cause", { value: applicationError });
+  throw error;
+}
+
 // Stable only as a forwarder: resolve the real route at dispatch time, so a
 // config commit between fetch's microtasks cannot strand it on a closed agent.
 const appDispatcher = new class extends Dispatcher {
@@ -93,18 +97,21 @@ const appDispatcher = new class extends Dispatcher {
     // Check each dispatch, not just fetch's first URL: a private URL redirecting
     // to the public internet must not inherit an unconditional direct route.
     if (isPrivateTarget(options.origin)) return privateDispatcher.dispatch(options, handler);
-    if (!activeRoute) throw applicationError ?? new Error('Application network settings are not ready');
-    return activeRoute.dispatcher.dispatch(options, handler);
+    return requireActiveRoute().dispatcher.dispatch(options, handler);
   }
 }();
 
-/** Public targets await boot/latest preferences; explicit private targets do not. */
-export async function getAppDispatcher(signal?: AbortSignal, target?: string | URL): Promise<Dispatcher> {
+/** Fresh connections use the application route too. Only an independent dispatcher supplies its own route. */
+export async function getAppDispatcher(signal?: AbortSignal, target?: string | URL, supplied?: Dispatcher): Promise<Dispatcher> {
+  const dispatcher = supplied ?? appDispatcher;
+  if (dispatcher !== appDispatcher && !(dispatcher instanceof FreshConnectionDispatcher)) return dispatcher;
   signal?.throwIfAborted();
-  if (isPrivateTarget(target)) return appDispatcher;
-  await settleRoute(signal);
-  if (!activeRoute) throw applicationError ?? new Error('Application network settings are not ready');
-  return appDispatcher;
+  if (isPrivateTarget(target)) return dispatcher;
+  // Fresh connections already waited in createFreshConnectionDispatcher.
+  if (dispatcher === appDispatcher) await settleRoute(signal);
+  // Check before appFetch records a possible send. Dispatch still uses the latest committed route.
+  requireActiveRoute();
+  return dispatcher;
 }
 
 /** 等到「最新一次网络设置」应用完（期间又来新设置就再等）；不判断是否成功，那由取路由的人判。 */
@@ -214,6 +221,27 @@ export function normalizeExplicitProxyUrl(raw: string | null | undefined): strin
 }
 
 /**
+ * HTTP 代理「收下 CONNECT 却不回话」最多等这么久。
+ * 不设就落到 undici 缺省的 300 秒：Agent 的看门狗也是 300 秒「等第一个字」，连不上的代理会被当成模型在想。
+ * 30 秒：隧道只是代理向目标拨一次号，慢梯子也远够（`socks` 库建连缺省值也是 30 秒；我们的 SOCKS 路另传 10 秒，见 socksDispatcher.ts）。
+ */
+const PROXY_TUNNEL_TIMEOUT_MS = 30_000;
+let proxyTunnelTimeoutMs = PROXY_TUNNEL_TIMEOUT_MS;
+
+export function setProxyTunnelTimeoutForTests(ms: number): void {
+  proxyTunnelTimeoutMs = ms;
+}
+
+/** 唯一造 HTTP 代理 agent 的地方。`clientFactory` 造的池只用来发 CONNECT，业务请求走另一套，不受这道超时影响。 */
+function createHttpProxyAgent(uri: string): ProxyAgent {
+  const headersTimeout = proxyTunnelTimeoutMs;
+  return new ProxyAgent({
+    uri,
+    clientFactory: (origin, options) => new Pool(origin, { ...options, headersTimeout }),
+  });
+}
+
+/**
  * 单连接显式代理的 dispatcher。**与应用级 dispatcher 同一私网语义**：包一层
  * SelectiveProxyDispatcher，私网/回环 origin 每次 dispatch 都走直连、公网才走代理。
  * 否则裸 ProxyAgent 作为 suppliedDispatcher 传给 appFetch 会绕过 appDispatcher 的
@@ -223,7 +251,7 @@ export function createExplicitProxyDispatcher(raw: string): Dispatcher {
   const normalized = normalizeExplicitProxyUrl(raw);
   if (!normalized) throw new Error("Provider proxy URL is empty");
   const resolution = classifyProxyString(normalized, "custom");
-  if (resolution.kind === "http") return new SelectiveProxyDispatcher(new ProxyAgent(resolution.url), new Agent());
+  if (resolution.kind === "http") return new SelectiveProxyDispatcher(createHttpProxyAgent(resolution.url), new Agent());
   if (resolution.kind === "socks") {
     const socks = parseSocksProxyUrl(resolution.url);
     if (socks) return new SelectiveProxyDispatcher(createSocksDispatcher(socks), new Agent());
@@ -251,10 +279,7 @@ export function parseEnvProxy(env: NodeJS.ProcessEnv): ProxyResolution {
  * 取第一条非 DIRECT 项。PROXY/HTTPS → http(s)；SOCKS/SOCKS5 → socks。
  */
 export function parseResolveProxyString(result: string): ProxyResolution {
-  const entries = result
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const entries = result.split(";").map((s) => s.trim()).filter(Boolean);
   for (const entry of entries) {
     if (/^DIRECT$/i.test(entry)) continue;
     const [type, hostPort] = entry.split(/\s+/);
@@ -293,12 +318,7 @@ export async function resolveProxy(session: Session, prefs: ProxyPrefs = FOLLOW_
  * 避免把本地模型服务器（127.0.0.1 / localhost）也代理掉。
  */
 export class SelectiveProxyDispatcher extends Dispatcher {
-  constructor(
-    private readonly proxy: Dispatcher,
-    private readonly direct: Dispatcher,
-  ) {
-    super();
-  }
+  constructor(private readonly proxy: Dispatcher, private readonly direct: Dispatcher) { super(); }
 
   private bypass(origin: unknown): boolean {
     return isPrivateTarget(origin);
@@ -350,14 +370,14 @@ function buildRouteDispatcher(resolution: ProxyResolution): Dispatcher {
   const direct = new Agent();
   const socks = resolution.kind === 'socks' ? parseSocksProxyUrl(resolution.url) : null;
   return isActiveProxy(resolution)
-    ? new SelectiveProxyDispatcher(socks ? createSocksDispatcher(socks) : new ProxyAgent(resolution.url), direct)
+    ? new SelectiveProxyDispatcher(socks ? createSocksDispatcher(socks) : createHttpProxyAgent(resolution.url), direct)
     : direct;
 }
 
 /**
  * 付费提交专用的 dispatcher 本体：**只属于这一次请求**，第一次派发时才按当前已提交的路由造出内层
  * （公网走代理 / 直连，私网永远直连），内层连接池不与任何别的请求共用；`close()` 时一起关掉。
- * 路由没就绪就在派发那一刻抛错（与应用级 dispatcher 同一条规矩）。
+ * appFetch 记账前已检查线路，派发时再取最新配置。
  */
 class FreshConnectionDispatcher extends Dispatcher {
   private inner: Dispatcher | undefined;
@@ -366,10 +386,7 @@ class FreshConnectionDispatcher extends Dispatcher {
   dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandlers): boolean {
     if (!this.inner) {
       if (isPrivateTarget(this.target) || isPrivateTarget(options.origin)) this.inner = new Agent();
-      else {
-        if (!activeRoute) throw applicationError ?? new Error('Application network settings are not ready');
-        this.inner = buildRouteDispatcher(activeRoute.resolution);
-      }
+      else this.inner = buildRouteDispatcher(requireActiveRoute().resolution);
     }
     return this.inner.dispatch(options, handler);
   }
@@ -393,6 +410,14 @@ class FreshConnectionDispatcher extends Dispatcher {
     if (cb) { done.then(() => cb(), () => cb()); return; }
     return done;
   }
+}
+
+/**
+ * 这一发由调用方自己的定时器管多久：关掉出网库缺省的响应头 / 响应体时限（undici 各 300 秒）。
+ * 只给自带定时器的请求用；套在任何一条路由上都行（直连、HTTP、SOCKS、服务商自带代理），建隧道的时限不受影响。
+ */
+export function leaveTimingToCaller(dispatcher: Dispatcher): Dispatcher {
+  return dispatcher.compose((dispatch) => (options, handler) => dispatch({ ...options, headersTimeout: 0, bodyTimeout: 0 }, handler));
 }
 
 /**
@@ -540,4 +565,5 @@ export function resetProxyStateForTests(): void {
   activeProxyLabel = null;
   unsupportedProxyDetail = null;
   applicationError = undefined;
+  proxyTunnelTimeoutMs = PROXY_TUNNEL_TIMEOUT_MS;
 }

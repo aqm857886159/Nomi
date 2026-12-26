@@ -1,4 +1,3 @@
-import { modelToolShowsReviewCard } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
 // Agent 面板 v4 · 积木 ⑤ 介入槽的投影。
 //
@@ -24,7 +23,7 @@ import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabil
 //    它没有「不要」这个出口也成立——反问格本来就只有选项 chip，没有确认/不要（见下 `hasActions`）。
 import type { CapabilityEffectClass } from '../../../../electron/shared/agentCapabilities/capabilityContract'
 import { residentPlanShots, residentProposalParameters } from '../resident/residentExceptionProjections'
-import { readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
+import { isCanvasDeleteToolName, isShellCommandToolName, readableToolName, readableToolPreview } from '../resident/residentToolDisplay'
 import { parseQuestionSheet, type V4QuestionAsk, type V4QuestionOption, type V4QuestionSheet } from './agentPanelV4Question'
 import type { InterventionData, PlanRow, V4InterventionKind } from './agentPanelV4Types'
 import { useTranslation } from 'react-i18next'
@@ -33,7 +32,6 @@ import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGen
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
-import { isCanvasDeleteToolName } from '../resident/residentToolDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -58,13 +56,10 @@ export type V4InterventionSource = Readonly<{
   targetSummary?: string
   /** 同时待决的总条数。>1 时槽头补一句「还有 N 条」，不静默藏起来。 */
   pendingCount: number
-  /** 时间轴计划的行（`useTimelinePlanRows` 的输出）。有就用它当计划清单。 */
-  planLines?: readonly Readonly<{ text: string; technical?: string }>[]
   /**
    * 计划槽里被**取消勾选**的行（按 label）。默认（空集）= 全勾。
    *
    * 记「取消的」而不是「勾上的」，是因为清单的行在同一次待决里可能还没投影出来
-   * （`planLines` 是异步查时间轴得到的）：记勾上的那一份要先有全表才填得满，
    * 空集在那一瞬会被读成「一条都没勾」。取消集没有这个先后问题。
    */
   uncheckedPlanRows?: ReadonlySet<string>
@@ -162,8 +157,12 @@ export function projectV4Intervention(
   const record = asRecord(source.args)
   // 是不是计划卡由这次调用的动词决定（声明写着「用户先看审阅卡」），不看清单行投影成没成功：
   // 行投影不出来是行的事，卡的授权面（有没有「不再问 →」）不跟着它变。
-  const isPlan = modelToolShowsReviewCard(source.toolName) || residentPlanShots(source.args).length > 0
-  const kind = interventionKindOf(source.args, source.effectClass, isPlan)
+  const isPlan = residentPlanShots(source.args).length > 0
+  const isCommand = isShellCommandToolName(source.toolName)
+  const rawKind = interventionKindOf(source.args, source.effectClass, isPlan)
+  // Shell commands cannot be undone locally: enforce non-undoable card semantics at display level
+  // without breaking sandboxed auto-allow / escape grantable policy in laneCodingTools.mts.
+  const kind = isCommand && rawKind === 'approval-reversible' ? 'approval-irreversible' : rawKind
   const more = source.pendingCount > 1 ? t('agentPanelV4.interventionMore', { count: source.pendingCount - 1 }) : ''
   // 一张卡 1–3 题、一次显示一题（2026-09-21 版式拍板）。卡体（Approval Card）自己翻页：
   // 多题时整张 `sheet` 摊进 `questions`；一题时 `askCardQuestions()` 从 title / options / summary
@@ -203,11 +202,19 @@ export function projectV4Intervention(
   // 可点的 chip——那个槽的出口是确认 / 不要，多一排能点的东西等于多一个说不清的答案。
   const options: readonly V4QuestionOption[] = ask?.options ?? []
   const badge = capabilitySupportsUndo(source.toolName, source.args) && (kind === 'approval-irreversible' || kind === 'approval-reversible') ? labels.reversible : badgeOf(kind, labels)
+  const command = isCommand
+    ? Object.freeze({
+      text: typeof record.command === 'string' ? record.command : '',
+      toggleLabel: t('agentPanelV4.commandShow'),
+      disclaimer: t('agentPanelV4.commandReferenceOnly'),
+    })
+    : undefined
   const base = {
     kind,
     title: titleOf(kind, source, labels, t),
     ...(badge ? { badge } : {}),
     ...(summaryParts.length ? { summary: summaryParts.join('\n\n') } : {}),
+    ...(command ? { command } : {}),
     ...(params.length ? { params } : {}),
     ...(options.length ? { options } : {}),
     ...(questions ? { questions } : {}),
@@ -226,7 +233,7 @@ export function projectV4Intervention(
     // 两边动同一行，口径必须一样，否则合并时会变成一次谁都没打算做的行为改动。
     ...(kind === 'plan' || kind === 'question'
       ? {}
-      : { scope: canStopAskingFor(source.effectClass) ? labels.scopeCapability : labels.scopeOnce }),
+      : { scope: !isCommand && canStopAskingFor(source.effectClass) ? labels.scopeCapability : labels.scopeOnce }),
   }
   if (kind === 'credential') {
     return Object.freeze({ ...base, confirmLabel: labels.credentialConfirm, alternateLabel: labels.credentialAlternate })
@@ -255,13 +262,6 @@ export function planConfirmDecision(
 
 function planRowsOf(source: V4InterventionSource): readonly PlanRow[] {
   const unchecked = source.uncheckedPlanRows
-  if (source.planLines?.length) {
-    return source.planLines.map((line) => ({
-      label: line.text,
-      ...(line.technical ? { technical: line.technical } : {}),
-      checked: !unchecked?.has(line.text),
-    }))
-  }
   return residentPlanShots(source.args).map((shot) => ({
     label: shot.title,
     ...(shot.description ? { detail: shot.description } : {}),
@@ -299,6 +299,22 @@ const clip = (name: string): string => {
   return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join('')}…` : name
 }
 
+/** 一行里指认几样东西：`names` 是要写名字的头几个，`total` 是一共几个，多出来的说「等 N 个」。 */
+function nameFew(names: readonly string[], total: number, t: (key: string, options?: Record<string, unknown>) => string): string {
+  const shown = names.slice(0, NAMED).join(t('agentResident.toolDeleteNamesSeparator'))
+  return total > NAMED ? t('agentResident.toolDeleteNamesMore', { names: shown, total, rest: total - NAMED }) : shown
+}
+
+/** 用不了的附件叫什么：主进程只说得出是哪个素材，名字看输入框里那几颗小块。 */
+export function attachmentNames(
+  assetIds: readonly string[],
+  attachments: readonly { assetId?: string; fileName: string }[],
+  t: (key: string, options?: Record<string, unknown>) => string,
+): string | undefined {
+  const names = attachments.filter(({ assetId }) => assetId && assetIds.includes(assetId)).map(({ fileName }) => clip(fileName))
+  return names.length ? nameFew(names, names.length, t) : undefined
+}
+
 export function useDeleteTargetSummary(toolName: string | undefined, args: unknown): string | undefined {
   const { t } = useTranslation()
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
@@ -314,9 +330,7 @@ export function useDeleteTargetSummary(toolName: string | undefined, args: unkno
       const shot = resolveStoryboardShotLabel(node!, storyboardLabelSource(designs))
       if (shot) return formatStoryboardShotLabel(t, shot)
       return clip(node!.title?.trim() || t('nodePointer.untitled'))
-    }).join(t('agentResident.toolDeleteNamesSeparator'))
-    return ids.length > NAMED
-      ? t('agentResident.toolDeleteNamesMore', { names, total: ids.length, rest: ids.length - NAMED })
-      : names
+    })
+    return nameFew(names, ids.length, t)
   })
 }

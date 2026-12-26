@@ -1,3 +1,6 @@
+import yaml from 'js-yaml'
+import { extractFrontmatter } from './skills-format-lib.mjs'
+
 // 技能↔工具绑定门岗的判据本体（R17：判据住在 lib 里，才喂得进假仓库验「它会不会红」）。
 //
 // ── 守的不变量 ──
@@ -8,7 +11,7 @@
 //
 // ① **可移植性（这是目的）**——正文里焊死工具名与工具性质，技能就只能在 Nomi 里用。
 //    我们自己那 88 个技能要拿得出去（09-07 开放战略：评估功能先问「更能被接、更能接别人吗」），
-//    就不能写「调 `draft_shots`，它免费」这种只有 Nomi 听得懂的话。
+//    就不能写「调 `add_shots`，它免费」这种只有 Nomi 听得懂的话。
 //    同一条规则，ChatCut 的 `chatcut-skill-creator` 也给出了，原话是「不要写内部命令名」
 //    「给现行工具留出演进空间」「宁可写『先剪最强的钩子』」——**规则对，但他们的执行方式是
 //    不让用户自己造技能（`user-invocable: false`）。我们取规则，不取那份垄断。**
@@ -19,15 +22,14 @@
 // 那一半在运行时解决（`agentContext.ts` 的权威节 + `foreignSkillPortability.test.ts`）。
 //
 // 2026-09-18 真机：用户让 Agent 照文稿出分镜，5 轮真模型 4 轮根本没调工具。
-// 根因不是工具名写错了——`draft_shots` 名字完全正确、工具也在。坏的是
+// 根因不是工具名写错了——`add_shots` 名字完全正确、工具也在。坏的是
 // `workbench-storyboard-planner/SKILL.md` 里一句**为上一代工具写的性质描述**：
 //   :203（2026-06-13 为当时只读的 `propose_storyboard_plan` 写的）「绝不调用写画布/生成类工具」
-//   :204（2026-09-14 之后）「调用 `draft_shots` 之前…」
-// 而 `draft_shots` 正是 `generation.plan` / `reversible_write`——**:203 字面上禁止了 :204**，
+//   :204（2026-09-14 之后）「调用 `add_shots` 之前…」
+// 而 `add_shots` 正是 `generation.plan` / `reversible_write`——**:203 字面上禁止了 :204**，
 // 模型服从了过期那条。
 //
-// 所以本门岗管的**不是工具名**（那归 `check:mcp-tool-references`，它已经在扫悬空名），
-// 而是**性质**：读还是写、要不要先问用户、花不花钱、可不可逆。这四类事实每一条都住在
+// 本文件判**性质**（正文动词与时间轴操作见 skill-tool-references.ts）：读还是写、要不要先问用户、花不花钱、可不可逆。这四类事实每一条都住在
 // `CapabilityContract` 上（`effect` / `effectClass` / `requiresPlanReview`），并且已经由
 // `verbConsequence(effect, nextAction)`（`verbDeclaration.ts:140`，全仓只此一份）派生成
 // 模型读到的后果句。技能正文里再写一遍，就是第二份**不会随注册表更新**的副本。
@@ -101,12 +103,12 @@ export function findEffectRestatements(source, declaredTools, effectByAlias) {
   return out
 }
 
-/** frontmatter 的 `metadata.nomi.tools` 列表（纯文本读取，与门岗其余部分同源）。 */
+/** 两种 YAML 列表写法都收，阶段里另行声明的工具也要对账。 */
 export function declaredToolsOf(source) {
-  // 列表项必须是「缩进 + `- ` + 名字」。不能写成 `\s*-\s*\S+`：那会把 frontmatter 的
-  // 收尾 `---` 当成一个名叫 `--` 的工具吃进来（`tools:` 恰好是最后一个块时就会发生）。
-  const block = /^[ \t]*tools:[ \t]*\n((?:[ \t]+- [^\s-][^\n]*\n)+)/m.exec(source)
-  return block ? [...block[1].matchAll(/^[ \t]+- ([^\s]+)/gm)].map((match) => match[1]) : []
+  const frontmatter = extractFrontmatter(source)
+  if (!frontmatter) return []
+  const nomi = yaml.load(frontmatter)?.metadata?.nomi
+  return [...new Set([...(nomi?.tools ?? []), ...(nomi?.stages ?? []).flatMap(stage => stage.tools ?? [])])]
 }
 
 // ── 第五类注册表事实：字段该填什么值 ─────────────────────────────────────────
@@ -213,7 +215,7 @@ export function findFalseFieldValues(source, declaredTools, fieldSchemas) {
 // ── 第六类：字段名本身（2026-12-13）────────────────────────────────────────
 //
 // 上面五类问的是「性质」和「值」，没有一类问「**名字**在这张脸的字段定义里真有吗」。
-// 真机（轨迹 a0065655）：分镜技能教模型写 `storyboard.keyframe.modelKey` 与每镜 `modelId`，而 `draft_shots`
+// 真机（轨迹 a0065655）：分镜技能教模型写 `storyboard.keyframe.modelKey` 与每镜 `modelId`，而 `add_shots`
 // 的模型面只收 `model`（完整名）。模型照技能写，13 镜里 8 镜被 `.strict()` 当场拒，连错三次被收回工具。
 // 84 个技能当时全绿——五类判据没有一条在看名字。
 //
@@ -270,7 +272,7 @@ export function allKeyNames(tree, into = new Set()) {
 /**
  * 退役词表：宿主面有、**这份文字所属那几个动词**的模型面都没有的键名。两边都由调用方从 Zod 取。
  * 按所属动词算、不按全部动词算：`modelKey` 在别的动词（读侧变体行、时间线）里是合法名字，
- * 取全体并集就会把它当成「有人在用」而放过 `draft_shots` 上的教错。
+ * 取全体并集就会把它当成「有人在用」而放过 `add_shots` 上的教错。
  * @param hostTrees  宿主面 schema 的字段树们
  * @param faceTrees  这份文字所属动词的模型面字段树们
  */
@@ -354,7 +356,7 @@ export function findUnknownFieldNames(text, faces, retired) {
       }
     }
     if (!fenced) {
-      // ③ 明说「`工具` 的 `字段` 字段」：字段必须是那个工具模型面里的某个键（`draft_shots` 的 `edges` 字段就是这么教错的）。
+      // ③ 明说「`工具` 的 `字段` 字段」：字段必须是那个工具模型面里的某个键（`add_shots` 的 `edges` 字段就是这么教错的）。
       for (const match of line.matchAll(/`([a-z][a-z0-9_]*)`\s*的\s*`([A-Za-z_][A-Za-z0-9_.]*)`\s*字段/g)) {
         const tree = faces.get(match[1])
         const field = match[2].split('.').pop()

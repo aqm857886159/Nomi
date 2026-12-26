@@ -162,7 +162,7 @@ try {
       const picker = composer.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
       const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
       await clickOrFail(picker, 'open model picker')
-      const more = menu.getByRole('button', { name: uiText(locale, 'onboardingProviders.modelControls.more'), exact: true })
+      const more = menu.locator('[data-nomi-select-expand]')
       const row = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: /^Seedance 2\.0 Mini$/ }) }).first()
       const open = await proveProbe(menu, 'model menu is open')
       if (!(await row.isVisible()) && await more.isVisible().catch(() => false)) await clickOrFail(more, 'expand more models')

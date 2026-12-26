@@ -254,7 +254,8 @@
     {
       "file": "scripts/self-written-loc-baseline.json",
       "gate": "check:self-written",
-      "kind": "capacity"
+      "kind": "capacity",
+      "note": "maxLoc 默认只许下调；上调须同时附 increases 台账（maxLoc 增量 ≤ lines 合计 ≤ 实测增量）与协调确认记录（self-written-loc-increase）"
     },
     {
       "file": "scripts/semantic-soft-tint-baseline.json",

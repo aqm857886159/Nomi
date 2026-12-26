@@ -13,6 +13,7 @@
 //   · **concat**:`t(`P${x}`)` —— **无点直接拼后缀**(如 `mode${'System'|'Custom'|'Off'}`)。
 //     此时 P 是半个词、不是子树,故改为枚举全部字面量后缀,逐个校验 `P+suffix` 是叶子。
 
+import { ASSET_IMPORT_FAILURE_REASONS } from '../../electron/shared/observability/errorTaxonomyDomains'
 import { FEEDBACK_EXCLUSION_REASONS, FEEDBACK_MANIFEST_ITEMS } from '../../electron/shared/contracts/feedback'
 import { MISSING_CARD_REASONS } from '../../src/workbench/ai/v4/missingInterventionCard'
 import { MODEL_STATUS_STATES } from '../../electron/shared/modelStatusPresentation'
@@ -108,6 +109,8 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'onboardingProviders.customCall.vars', why: '动态: 自定义调用变量名;枚举来源: CustomCallEditor 的变量名集(customCall.vars.* 词条)' },
   { prefix: 'onboardingProviders.journey.beats', why: '动态: 引导旅途节拍;枚举来源: JourneyTourController 的 beat.id(journey.beats.${id}.title/.body 词条)' },
   // ── runtime ──
+  { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline', 'replaceSomewhere', 'anyKind'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
+  { prefix: 'runtime.modelCatalog.kind', members: ['image', 'video', 'audio', 'text', 'model3d'], why: '动态：素材种类的叫法按类型取；枚举来源：时间轴片段的 type（image / video / audio）与模型目录的种类。' },
   { prefix: 'runtime.capability.intent', why: '动态: 能力应用意图;枚举来源: capabilityApplyHandler 归一化后的 intent(capability.intent.* 词条)' },
   // ── generationCommon ──
   { prefix: 'generationCommon.assistant.toolCall', why: "动态: 工具调用的人话摘要;枚举来源: toolCallSummary.ts 的 tt(key)——键先存进 const T 再 `${T}.${key}` 拼,模板 head 为空、正反两道门岗都看不见,故必须在册(该文件里 summarizeToolCall/buildStepDetailLabels 传入的字面量 key)" },
@@ -136,7 +139,9 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'taskCenter.groups', why: '动态: 任务分组名;枚举来源: taskCenterProjection 的 TASK_CENTER_GROUPS(区段标题与 ProductionRunTaskCard 状态签共用 taskCenter.groups.* 词条)' },
   { prefix: 'generationCommon.spend.cost.units', why: '动态: 花费单位;枚举来源: spendConfirm 的 kind(spend.cost.units.* 词条)' },
   // ── timelineEditor ──
+  { prefix: 'timelineEditor.agentPlan', why: '动态: Agent 改完时间轴的那几句;枚举来源: timelinePlanSummary.ts 的 Sentence 类型(由 agentPlan.* 词条推出,写错名字过不了类型检查)' },
   { prefix: 'timelineEditor.transition.types', why: '动态: 转场类型;枚举来源: 时间线转场 type 集(transition.types.* 词条)' },
+  { prefix: 'timelineEditor.transition.reasons', why: '动态: 转场放不出来的原因;枚举来源: timelineVisualFeedback.ts 的 TimelineTransitionFeedbackReason(transition.reasons.* 词条)' },
   // ── director(导演台 V2)──
   { prefix: 'director.topbar', why: '动态: 顶栏工具名;枚举来源: TopBar 的 TOOL_KEYS(select/translate/rotate/scale → topbar.* 词条)' },
   { prefix: 'director.cameraPreset', why: '动态: 机位预设 id;枚举来源: model/cameraPresets.ts 的 CAMERA_PRESETS[].id(cameraPreset.* 词条)' },
@@ -186,6 +191,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
     members: [...MISSING_CARD_REASONS],
     why: '动态: 「本该有一张确认卡却没渲染」断在哪一环;枚举来源直接 import 自 missingInterventionCard.ts 的 MISSING_CARD_REASONS——那是这一族唯一的 owner,加一种 reason 而忘了配文案会在这里当场红',
   },
+  { prefix: 'timelineEditor.shortcuts.rows', why: '动态: 快捷键面板逐行列;枚举来源: timelineShortcuts.ts 的 TIMELINE_SHORTCUT_ROWS(由键表推出,行名类型即词条名)' },
   // ── assetLibrary.findReference ──
   { prefix: 'assetLibrary.findReference.platform', why: '动态: 参考平台名;枚举来源: electron/shared/contracts/referenceSearch.ts 的 REFERENCE_PLATFORMS(douyin/xhs/tiktok),UI 按平台 id 取名而不是让主进程回传中文文案(主进程不产出用户可见文字)' },
   { prefix: 'assetLibrary.findReference.reason', why: "动态: 关键词转译原因;枚举来源: ReferenceSearchResult.translationReason 的语义 token('english-index'),同上——主进程只回 token,文案归 UI" },

@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { absolutePathFromLocalAssetUrlAnyProject } from "../../assets/localAssetFile";
+import { locateLocalAssets } from "../../assets/localAssetFile";
 import { logError } from "../../logging/logger";
 import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
 import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
@@ -69,11 +69,14 @@ export async function sendToJianying(
     const raw = request.manifest as RawManifest;
     const assets: NomiRenderManifestV1["assets"] = {};
     const missing = new Set<string>();
-    for (const [assetId, asset] of Object.entries(raw.assets)) {
-      const absolutePath = absolutePathFromLocalAssetUrlAnyProject(asset.url);
-      if (!absolutePath || !(await pathExists(absolutePath))) missing.add(assetId);
-      else assets[assetId] = { id: assetId, kind: asset.kind, absolutePath };
-    }
+    const entries = Object.entries(raw.assets);
+    // 和成片导出问的是同一个函数（信地址自带的项目编号）。
+    const files = await locateLocalAssets(entries.map(([, asset]) => asset.url));
+    entries.forEach(([assetId, asset], index) => {
+      const file = files[index];
+      if (file?.state !== "present") missing.add(assetId);
+      else assets[assetId] = { id: assetId, kind: asset.kind, absolutePath: file.absolutePath };
+    });
     if (missing.size > 0) return { ok: false, code: "asset_missing", clipIds: clipIdsUsing(raw, missing) };
     const manifest: NomiRenderManifestV1 = { ...(raw as unknown as NomiRenderManifestV1), assets };
     assertValidManifest(manifest);

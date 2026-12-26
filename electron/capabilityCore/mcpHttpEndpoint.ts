@@ -7,7 +7,7 @@ import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { writeJsonFileAtomic } from '../jsonFile'
+import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
 import { readLiveInstance } from './mcpInstanceBoot'
 import { capabilityCoreDir, signMcpClient, type AuthenticatedMcpClient } from './security'
 
@@ -59,7 +59,6 @@ function endpointPath(): string {
 /** 本实例实际监听的地址写进 capability 目录（转发口与走查读它；和 token 同目录、同一个隔离边界）。 */
 export function writeMcpHttpEndpoint(port: number): McpHttpEndpoint {
   const endpoint = { url: mcpHttpUrl(port), port, pid: process.pid }
-  fs.mkdirSync(capabilityCoreDir(), { recursive: true })
   writeJsonFileAtomic(endpointPath(), endpoint)
   return endpoint
 }
@@ -77,7 +76,7 @@ export function clearMcpHttpEndpoint(): void {
 
 export function readMcpHttpEndpoint(): McpHttpEndpoint | null {
   try {
-    const parsed = JSON.parse(fs.readFileSync(endpointPath(), 'utf8')) as Partial<McpHttpEndpoint>
+    const parsed = readJsonFile(endpointPath()) as Partial<McpHttpEndpoint>
     if (typeof parsed.url !== 'string' || !Number.isInteger(parsed.port) || !Number.isInteger(parsed.pid)) return null
     return { url: parsed.url, port: parsed.port as number, pid: parsed.pid as number }
   } catch {
@@ -132,21 +131,21 @@ export class ForwarderTargetRefused extends Error {
   }
 }
 
-type FetchFn = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
-
 /**
  * 转发口的出站 fetch：**每一个**请求（POST / GET 流 / DELETE）发出前都重核 liveForwarderUrl，
  * 请求地址必须正是它；对上了才在这一步加身份头，不跟随重定向。对不上就抛，什么也不发。
  * 身份头不放进 requestInit：那样任何绕过这道检查的请求都会带上它。
  * send 由转发口进程注入（它是一个只连本机的独立 Node 进程，见 scripts/check-network-entry.mjs 的边界登记）。
  */
-export function forwarderFetch(client: string, proof: string, send: FetchFn, env: NodeJS.ProcessEnv = process.env): FetchFn {
+export function forwarderFetch(client: string, proof: string, send: typeof fetch, env: NodeJS.ProcessEnv = process.env): typeof fetch {
+  const target = configuredForwarderUrl(env)
   return async (input, init) => {
-    const requested = new URL(input instanceof Request ? input.url : String(input))
-    const live = liveForwarderUrl(env)
-    if (!live || requested.href !== new URL(live).href) throw new ForwarderTargetRefused(requested.href)
+    const requested = input instanceof Request ? input.url : String(input)
+    if (!target || requested !== target || liveForwarderUrl(env) !== target) throw new ForwarderTargetRefused(requested)
     const headers = new Headers(init?.headers)
     for (const [name, value] of Object.entries(mcpHttpIdentityHeaders(client, proof))) headers.set(name, value)
-    return send(requested, { ...init, headers, redirect: 'error' })
+    // Prevent reusing a dead Nomi's idle keep-alive socket (which throws UND_ERR_SOCKET instead of ECONNREFUSED).
+    if ((init?.method ?? 'GET').toUpperCase() === 'POST') headers.set('connection', 'close')
+    return send(new URL(target), { ...init, headers, redirect: 'error' })
   }
 }

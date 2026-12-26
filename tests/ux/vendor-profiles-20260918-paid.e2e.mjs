@@ -19,13 +19,14 @@ import { prepareIsolation, launchIsolatedApp } from "../../evals/lib/isoApp.mjs"
 // 等待上限走公共预算 owner（tests/ux/_station-budget.mjs），不自造墙钟常量：
 // 私有数字没人能随环境调，check:test-waits 的 station 棘轮会当场红。
 import { stationTimeout } from "./_station-budget.mjs";
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 /** 一次「真人点确认生成」的安全上限：本地界面动作，不含模型一轮。 */
 const CONFIRM_CLICK_MS = stationTimeout({ operations: 6 });
 
 if (!process.env.PAID_E2E) {
   console.log("SKIP vendor-profiles-20260918-paid: 会花额度。PAID_E2E=1 node tests/ux/vendor-profiles-20260918-paid.e2e.mjs 才跑。");
-  process.exit(0);
+  process.exit(WALK_SKIPPED_EXIT_CODE);
 }
 
 const ONLY = (process.env.ONLY || "").split(",").map((s) => s.trim()).filter(Boolean);

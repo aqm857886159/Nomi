@@ -194,8 +194,10 @@ await walkDesignLabScreen({
     await assertBarRows(page, record, state.id)
     await assertClusterIsSmaller(page, record, state.id)
     // 节点锁已撤掉：浮条和浮框里都不该有 data-node-lock。
-    const lockAnywhere = await page.locator('[data-node-lock]').count()
-    if (lockAnywhere !== 0) record(`${state.id} 节点锁已撤掉，页面上却找到 ${lockAnywhere} 个 data-node-lock`)
+    await expectAbsent(page.locator('[data-node-lock]'), {
+      provenBy: await proveProbe(page.locator('.generation-canvas-v2-node__composer-card'), `${state.id} 浮框已挂载`),
+      message: `${state.id} 节点锁已撤掉，页面上不该有 data-node-lock`,
+    })
     // B 簇在**底栏里**，提示词区右端一件控件都没有。
     // 先证「底栏里确实有簇」，再断言「提示词区一颗都没有」——没有前一句，簇整个没渲染时后一句照样绿。
     await page.locator('[data-node-composer-footer] [data-prompt-tool-cluster="true"]').first().waitFor({ state: 'visible' }).catch(() => {})
@@ -212,11 +214,11 @@ await walkDesignLabScreen({
     const isAudio = (await page.locator('.generation-canvas-v2-node[data-kind="audio"]').count()) > 0
     const hasAdvanced = (await page.locator('[data-prompt-tool-cluster="true"] [data-advanced-settings-toggle]').count()) > 0
     const wantedTools = isAudio
-      ? ['effects', ...(hasAdvanced ? ['advanced'] : [])]
-      : ['effects', 'translate', 'optimize', ...(hasAdvanced ? ['advanced'] : [])]
+      ? ['mention', 'effects', ...(hasAdvanced ? ['advanced'] : [])]
+      : ['mention', 'effects', 'translate', 'optimize', ...(hasAdvanced ? ['advanced'] : [])]
     const clusterButtons = await page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]').count()
     if (clusterButtons !== wantedTools.length) record(`${state.id} B 簇应有 ${wantedTools.length} 颗 icon（${wantedTools.join(' / ')}），实际 ${clusterButtons}`)
-    // 簇内顺序也是拍板那句话的一部分：效果 → 翻译 → 优化（音频无翻译/优化，声明高级设置时尾随高级设置）。
+    // 簇内顺序也是拍板那句话的一部分：引用 → 效果 → 翻译 → 优化（音频无翻译/优化，声明高级设置时尾随高级设置）。
     const clusterOrder = await page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]').evaluateAll(
       (nodes) => nodes.map((node) => node.getAttribute('data-prompt-tool')).join(' → '),
     )

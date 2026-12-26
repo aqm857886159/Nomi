@@ -652,8 +652,11 @@ try {
     await stage.dblclick()
     await expect(win.locator(LIGHTBOX), '列表详情里双击画面开大图').toBeVisible()
     await shot('18-list-detail-lightbox')
+    const listLightboxProof = await proveProbe(win.locator(LIGHTBOX), '列表详情大图打开')
     await switchGenerationView(win, 'canvas')
-    await expect(win.locator(LIGHTBOX), '列表卸载，大图跟着关').toHaveCount(0)
+    await expectAbsent(win.locator(LIGHTBOX), {
+      provenBy: listLightboxProof, message: '列表卸载，大图跟着关',
+    })
     // 先单独判「点得到」：画布被写成点不动时，命中全落在画布格外层，一个空白处都找不到。不让它报成「走查前提失效」。
     expect(await findCanvasBlankPoint(win), '切回画布后画布要能点：空白处点得到').not.toBeNull()
     await pointerSelectNode()

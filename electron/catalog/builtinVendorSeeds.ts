@@ -144,18 +144,6 @@ export function builtinVendorSeed(vendorKey: string): VendorSeed | undefined {
 }
 
 /**
- * Publicly expose the credential flow for a catalog row without trusting
- * renderer-supplied metadata. Built-ins default to certification unless the
- * immutable seed explicitly opts into the direct-key contract; custom rows do
- * not receive a mode and therefore remain fail-closed in the UI.
- */
-export function credentialModeForVendor(vendorKey: string): CredentialMode | undefined {
-  const seed = builtinVendorSeed(vendorKey);
-  if (!seed) return undefined;
-  return seed.credentialMode ?? "certification";
-}
-
-/**
  * A direct-key vendor is allowed to unlock only its shipped contract after the
  * renderer has saved an encrypted credential.  Keeping this policy beside the
  * single seed list prevents UI and IPC callers from growing vendor-name
@@ -163,18 +151,6 @@ export function credentialModeForVendor(vendorKey: string): CredentialMode | und
  */
 export function isBuiltinDirectKeyVendor(vendorKey: string): boolean {
   return builtinVendorSeed(vendorKey)?.credentialMode === "direct-key";
-}
-
-/**
- * 这家的凭据判据是不是**代码拥有**的（= 有内置种子）。
- *
- * 2026-09-22：原来这里叫 `credentialValidationStrategy`，既回答「怎么验」也被
- * 当成「有没有内置判据」用。「怎么验、验它花不花钱」已经收进唯一 owner
- * `credentialProbePolicy.ts`——判据只该在那一处成立，这里如果再派发一次就是第二份判断，
- * 而两份判断里会漂的那一份正好是**钱**。所以这里只剩下发布侧真正要问的那个是非题。
- */
-export function hasBuiltinCredentialJudgement(vendorKey: string): boolean {
-  return Boolean(builtinVendorSeed(vendorKey));
 }
 
 /**

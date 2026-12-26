@@ -17,6 +17,9 @@ export function NodeLabelRow({ children, reserveTimelineHandle = false }: { chil
     data-node-label-row="true"
     className={cn(
       'generation-canvas-v2-node__header absolute bottom-[calc(100%+6px)] left-0 z-[4] flex h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-caption text-nomi-ink-60',
+      '[&>*]:max-w-full [&>[data-node-inline-title]]:min-w-0 [&>[data-node-inline-title]]:truncate',
+      // 镜号可能含长分镜名，标题和镜号都允许截断。
+      '[&>[data-shot-number]]:block [&>[data-shot-number]]:min-w-0 [&>[data-shot-number]]:shrink [&>[data-shot-number]]:truncate',
       reserveTimelineHandle ? 'right-11' : 'right-0',
     )}
     style={{ visibility: hidden ? 'hidden' : undefined }}

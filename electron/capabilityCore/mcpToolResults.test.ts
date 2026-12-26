@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from '../shared/surfacePortBinding'
 import { describe, it, expect } from 'vitest'
 import { canvasReadResultSchema, projectCanvasRead } from '../shared/agentCapabilities/canvasRead'
@@ -35,7 +36,7 @@ describe('buildToolOutcome (A2 结果重写：转述原材料 + 参数回显)', 
       { runId: 'run_1', status: 'awaiting_contract', stageId: 'contract', budget: { authorized: 99.74, actual: 0 } },
       'en',
     )
-    expect(text).toContain('awaiting budget approval')
+    expect(text).toContain(desktopT('status.awaiting_contract', {}, 'en'))
     expect(text).toContain('budget cap 99.74')
     expect(text).toContain('approve the production contract')
     expect(outcome).toMatchObject({ kind: 'run_status', status: 'awaiting_contract', nextActions: ['approve_contract'] })
@@ -43,7 +44,7 @@ describe('buildToolOutcome (A2 结果重写：转述原材料 + 参数回显)', 
 
   it('read target=run_events 空事件：明说「暂无」+ cursor；有事件逐行透出', () => {
     const empty = buildToolOutcome('nomi_read', { target: 'run_events', runId: 'r' }, { events: [], nextCursor: 5 })
-    expect(empty.text).toContain('暂无新的重要事件')
+    expect(empty.text).toContain(desktopT('run.noEvents', {}, 'zh-CN'))
     expect(empty.text).toContain('next cursor 5')
     const some = buildToolOutcome('nomi_read', { target: 'run_events', runId: 'r' }, {
       events: [{ type: 'gate.waiting', message: '等待预算批准' }], nextCursor: 6,
@@ -94,7 +95,7 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
 
   const modelsResult = {
     models: [
-      { model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', usable: true, statusReason: '已接入且可用', accepts: { image: true, video: false, audio: false, multiImage: true }, modeIds: ['image_edit'] },
+      { model: 'seedream@apimart', label: 'Seedream', kind: 'image', keyStatus: 'ok', usable: true, statusReason: desktopT('catalog.usable', {}, 'zh-CN'), accepts: { image: true, video: false, audio: false, multiImage: true }, modeIds: ['image_edit'] },
       { model: 'kie-x@kie', label: 'Kie X', kind: 'video', keyStatus: 'missing', statusReason: '未配置 Kie 的 API Key；请先在 Nomi 应用的模型接入里填入', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] },
       { model: 'volc-y@volcengine', label: '火山 Y', kind: 'image', keyStatus: 'locked', statusReason: '火山 的 API Key 已保存但当前宿主身份解不开；请在 Nomi 应用里重新保存该 Key', accepts: { image: false, video: false, audio: false, multiImage: false }, modeIds: [] },
     ],
@@ -119,7 +120,7 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
     expect(outModels.find((m) => m.model === 'kie-x@kie')!.keyStatus).toBe('missing')
   })
 
-  it('en locale：分组标题与状态标签全英文（走 L(ctx,zh,en) 机制）', () => {
+  it('en locale：分组标题与状态标签全英文（按请求语言取词）', () => {
     const { text } = buildToolOutcome('nomi_read', { target: 'models' }, modelsResult, 'en')
     expect(text).toContain('1 usable model(s)')
     expect(text).toContain('usable')
@@ -128,7 +129,7 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
     expect(text).toContain('key locked')
     expect(text).toContain('refs:multi-image@image_edit')
     // 中文分组词不该出现在英文转述里。
-    expect(text).not.toContain('可用模型')
+    expect(text).not.toContain(desktopT('models.usable', { count: 1 }, 'zh-CN'))
   })
 
   it('全部无 key：明说去配 + nextActions=configure_api_key', () => {
@@ -158,10 +159,10 @@ describe('nomi_run_control 诚实敞口（中转已提交≈收不回）', () =>
         { jobId: 'j3', status: 'authorized' },
       ] },
     )
-    expect(text).toContain('✓ 正在暂停')
+    expect(text).toContain(desktopT('run.pausing', {}, 'zh-CN'))
     expect(text).toContain('⚠ 2 个已提交的任务无法撤回，会跑完并计费')
     expect(text).toContain('完成后自动落停')
-    expect(text).toContain('未提交的任务不再提交、不计费')
+    expect(text).toContain(desktopT('run.unsubmitted', {}, 'zh-CN'))
     expect(outcome).toMatchObject({ kind: 'run_control', inFlightJobs: 2 })
   })
 
@@ -173,7 +174,7 @@ describe('nomi_run_control 诚实敞口（中转已提交≈收不回）', () =>
       runId: 'r', status: 'cancelled', jobs: [{ jobId: 'j1', status: 'downloading' }],
     })
     expect(cancelled.text).toContain('⚠ 1 个已提交的任务无法撤回，会跑完并计费')
-    expect(cancelled.text).toContain('已完成的产物保留在项目里')
+    expect(cancelled.text).toContain(desktopT('run.kept', {}, 'zh-CN'))
   })
 })
 
@@ -305,7 +306,7 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
       })
       expect(invalidCanvas).not.toBeNull()
       const canvasOutcome = buildToolErrorOutcome(canvasTool.name, invalidCanvas, locale)
-      expect(canvasOutcome.text).toContain(locale === 'en' ? 'Rejected fields:' : '被拒字段：')
+      expect(canvasOutcome.text).toContain(desktopT('input.header', {}, locale))
       expect(canvasOutcome.text).toContain('leaseHandle')
       expect(canvasOutcome.text).toContain('operation')
       expect(canvasOutcome.text).toContain('create_canvas_nodes')
@@ -335,7 +336,7 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
       nodes: [],
     })
     const { text } = buildToolErrorOutcome(canvasTool.name, invalid, 'en')
-    expect(text).toContain('Rejected fields:')
+    expect(text).toContain(desktopT('input.header', {}, 'en'))
     expect(text).toContain('action')
     expect(text).toContain('leaseHandle')
     expect(text).toContain('operation')
@@ -348,10 +349,10 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
     const zh = buildToolErrorOutcome('nomi_canvas_edit', bare, 'zh-CN')
     const en = buildToolErrorOutcome('nomi_canvas_edit', bare, 'en')
     expect(zh.text).toContain('参数不合法')
-    expect(zh.text).not.toContain('被拒字段：')
+    expect(zh.text).not.toContain(desktopT('input.header', {}, 'zh-CN'))
     expect(zh.text).not.toContain('/home/alice/secret')
     expect(en.text).toContain('The arguments were rejected')
-    expect(en.text).not.toContain('Rejected fields:')
+    expect(en.text).not.toContain(desktopT('input.header', {}, 'en'))
     expect(en.text).not.toContain('/home/alice/secret')
   })
 
@@ -404,7 +405,7 @@ describe('nomi_read target=run：停下的原因来自 Run 记下的事实', () 
     const projection = safeRunProjection(stoppedRun({ reason: 'failed', at: '2026-09-29T00:00:00.000Z' }))
     const { text, outcome } = buildToolOutcome('nomi_read', { target: 'run', projectId: 'p1', runId: 'run-stop' }, projection)
     expect(outcome).toMatchObject({ stopReason: 'failed' })
-    expect(text).toContain('有镜头没生成成功')
+    expect(text).toContain(desktopT('stop.failed', {}, 'zh-CN'))
     expect(text, '不是预算停下的，不说额度用完').not.toContain('额度用完')
   })
 
@@ -521,7 +522,7 @@ describe('External assistant recovery and receipts', () => {
     const tool = MCP_TOOL_RESOLVER.resolve('nomi_operation_control')!
     const args = { leaseHandle: 'lease', operationId: 'op', action: 'reconcile' }
     expect(tool.description).toContain('reconcile requires outcome')
-    expect(MCP_TOOL_RESOLVER.resolve('nomi_operation_gate')!.description).toMatch(/challenge.*submitted.*no decide/)
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_operation_gate')!.description).toMatch(/spend confirmation card.*return immediately with operationId/i)
     for (const schema of [tool.inputSchema, tool.runtimeInputSchema]) {
       const invalid = validateToolArguments(tool.name, schema, args)
       expect(invalid).not.toBeNull()
@@ -531,7 +532,7 @@ describe('External assistant recovery and receipts', () => {
     }
     const bad = validateToolArguments(tool.name, tool.runtimeInputSchema, { ...args, outcome: 1 })
     const zh = buildToolErrorOutcome(tool.name, bad, 'zh-CN')
-    expect(zh.text).toContain('类型不符')
+    expect(zh.text).toContain(desktopT('input.wrongType', {}, 'zh-CN'))
     expect(zh.text).not.toMatch(/must |did you mean|Rejected fields/)
     expect(buildToolErrorOutcome(tool.name, bad, 'en').text).not.toMatch(/[\u3400-\u9fff]/u)
   })

@@ -105,7 +105,9 @@ describe("model spec parity across the two model faces", () => {
     const [modelId, vendors] = shared[0]!;
 
     // 应用内面
-    const lane = await laneCall({ model: modelId });
+    const rawLane = await laneTool.execute("test-call", { model: modelId });
+    expect(rawLane.isError).toBe(true);
+    const lane = JSON.parse(rawLane.content[0].text) as Record<string, unknown>;
     expect(lane.model).toBeNull();
     expect(String(lane.errorCode)).toBe("ambiguous_model_vendor");
     // 出路是那几个完整名字（照抄就能用），不是让它再去拼 vendor。
@@ -131,7 +133,9 @@ describe("model spec parity across the two model faces", () => {
 
   it("refuses instead of silently falling back when the named vendor does not carry the model", async () => {
     const [modelId] = allIdentities[0]!;
-    const payload = await laneCall({ model: `${modelId}@no-such-vendor` });
+    const rawPayload = await laneTool.execute("test-call", { model: `${modelId}@no-such-vendor` });
+    expect(rawPayload.isError).toBe(true);
+    const payload = JSON.parse(rawPayload.content[0].text) as Record<string, unknown>;
     expect(payload.model).toBeNull();
     expect(payload.errorCode).toBe("unknown_model_identity");
     expect(Array.isArray(payload.candidates) && payload.candidates.length).toBeTruthy();
@@ -234,12 +238,18 @@ describe("model spec parity across the two model faces", () => {
       for (const variant of detail.variants ?? []) {
         const active = rescopeArchetypeVariant(base, { variantId: variant.id, modelId: undefined });
         for (const mode of detail.modes) {
+          const activeMode = active.modes.find((item) => item.id === mode.modeId);
+          if (variant.modeIds && !variant.modeIds.includes(mode.modeId)) {
+            expect(activeMode, `${row.vendorKey}/${row.modelKey}/${variant.id}/${mode.modeId}`).toBeUndefined();
+            continue;
+          }
+          expect(activeMode, `${row.vendorKey}/${row.modelKey}/${variant.id}/${mode.modeId}`).toBeDefined();
           const declared = Object.fromEntries(mode.params.map((param) => [param.key, param]));
           for (const [key, value] of Object.entries(variant.parameterOverridesByMode?.[mode.modeId] ?? {})) {
             if (value === null) delete declared[key];
             else declared[key] = value;
           }
-          const actual = active.modes.find((item) => item.id === mode.modeId)!.params;
+          const actual = activeMode!.params;
           expect(declared, `${row.vendorKey}/${row.modelKey}/${variant.id}/${mode.modeId}`).toEqual(Object.fromEntries(actual.map((param) => [param.key, param])));
           checked++;
         }

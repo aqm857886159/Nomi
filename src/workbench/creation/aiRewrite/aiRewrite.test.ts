@@ -8,11 +8,13 @@ import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { history, undo, redo } from '@tiptap/pm/history'
 import i18n from '../../../i18n'
+import { markdownToTiptapContent } from '../../../../electron/shared/document/markdownToTiptap'
 import { VendorRequestError, encodeVendorErrorMessage } from '../../../../electron/vendor/vendorHttp'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import { rangeText } from '../../common/richTextContent'
 import { createRewriteController, type RewriteController, type RewriteHost } from './rewriteController'
 import * as rewriteSessionModule from './rewriteSession'
-import { buildRewriteDecorations, createRewritePlugin, getRewriteSession, openRewriteTransaction, rangeText, rewriteSessionKey, rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction, type RewriteRequirement } from './rewriteSession'
+import { buildRewriteDecorations, createRewritePlugin, getRewriteSession, openRewriteTransaction, rewriteSessionKey, rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction, type RewriteRequirement } from './rewriteSession'
 import { REWRITE_PRESET_INSTRUCTIONS, buildRewritePrompt, cleanRewriteOutput, isWritingSkill, skillBodyText } from './rewritePrompt'
 import { diffRewrite } from './rewriteDiff'
 import type { SkillListItemDto } from '../../api/skillApi'
@@ -25,6 +27,8 @@ const doc = (...paragraphs: string[]): ProseMirrorNode =>
     type: 'doc',
     content: paragraphs.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })),
   })
+
+const markdownDoc = (markdown: string): ProseMirrorNode => schema.nodeFromJSON({ type: 'doc', content: markdownToTiptapContent(markdown) })
 
 type TestHost = RewriteHost & {
   select(from: number, to: number): void
@@ -204,6 +208,23 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     expect(host.text()).toBe('第一句。\n第二句。')
     host.undo()
     expect(host.text()).toBe([P1, P2, P3].join('\n'))
+  })
+
+  it.each([
+    ['改成一句', '雪落船票', '# 第一场\n\n雪落船票攥在手里。'],
+    ['改成两句', '雪夜车站\n林夏把半张船票', '# 第一场雪夜车站\n\n林夏把半张船票攥在手里。'],
+  ])('从标题中间选到正文中间，%s：剩下的半句还是正文', async (_label, reply, expected) => {
+    host = createHost(markdownDoc('# 第一场雨夜码头\n\n林夏把旧船票攥在手里。'))
+    controller.dispose()
+    controller = createRewriteController(host)
+    host.select(4, 16)
+    expect(rangeText(host.state.doc, 4, 16)).toBe('雨夜码头\n林夏把旧船票')
+    controller.open()
+    controller.submit(REQUIREMENT)
+    ;(await fake.request(1)).reply(reply)
+    await host.until(() => getRewriteSession(host.state)?.status === 'result')
+    controller.accept()
+    expect(host.state.doc.toJSON()).toEqual(markdownDoc(expected).toJSON())
   })
 
   it('追加要求和 ↻ 用的是同一段原文（不是上一版结果）', async () => {
@@ -591,15 +612,22 @@ describe('给模型的话与写作 Skill', () => {
   const skill = (patch: Partial<SkillListItemDto>): SkillListItemDto => ({
     directoryName: 's', name: 's', label: 'S', description: null, author: null, stageLabels: [], isPlaybook: false,
     neededProviders: [], manifestError: null, origin: 'user', packageVersion: '1', contentHash: 'h', ...patch,
-  } as SkillListItemDto)
+  })
 
-  it('只收用户自己的、不要图 / 视频模型的单段 Skill', () => {
-    expect(isWritingSkill(skill({}))).toBe(true)
-    expect(isWritingSkill(skill({ neededProviders: ['text'] }))).toBe(true)
+  it('内置技能只在明确声明可就地替换时进入改写栏；用户自建技能未声明时保持既有行为、显式 false 时退出', () => {
     expect(isWritingSkill(skill({ origin: 'builtin' }))).toBe(false)
-    expect(isWritingSkill(skill({ isPlaybook: true }))).toBe(false)
-    expect(isWritingSkill(skill({ neededProviders: ['image'] }))).toBe(false)
-    expect(isWritingSkill(skill({ manifestError: 'bad' }))).toBe(false)
+    expect(isWritingSkill(skill({ origin: 'builtin', rewriteInPlace: false }))).toBe(false)
+    expect(isWritingSkill(skill({ origin: 'user' }))).toBe(true)
+    expect(isWritingSkill(skill({ origin: 'user', rewriteInPlace: false }))).toBe(false)
+    for (const origin of ['user', 'builtin'] as const) {
+      const optedIn = { origin, rewriteInPlace: true }
+      expect(isWritingSkill(skill(optedIn))).toBe(true)
+      expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['text'] }))).toBe(true)
+      expect(isWritingSkill(skill({ ...optedIn, isPlaybook: true }))).toBe(false)
+      expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['text', 'image'] }))).toBe(false)
+      expect(isWritingSkill(skill({ ...optedIn, neededProviders: ['video'] }))).toBe(false)
+      expect(isWritingSkill(skill({ ...optedIn, manifestError: 'bad' }))).toBe(false)
+    }
   })
 
   it('提示词带原文、要求，挂了 Skill 就带 Skill 的方法正文（不带 frontmatter）', () => {

@@ -125,7 +125,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     }
 
     const { provider, model, credentials, pricingBasis } = await createNomiProvider(options.model, options.fetch, {
-      firstResponseMs: options.watchdog?.firstResponseMs ?? LANE_STREAM_WATCHDOG.firstResponseMs,
       firstTokenMs: options.watchdog?.firstTokenMs ?? LANE_STREAM_WATCHDOG.firstTokenMs,
       idleMs: options.watchdog?.idleMs ?? LANE_STREAM_WATCHDOG.idleMs,
     });
@@ -134,7 +133,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     const turn = createLaneTurnBudget(failures, options.limits?.maxModelRequests ?? LANE_MAX_MODEL_REQUESTS);
     const traceBridge = createLaneTraceBridge(options, pricingBasis, turn);
     const toolInput = createLaneToolInputBoundary({
-      failures,
       specs: options.tools,
       onFailure: traceBridge.onFailure,
       turn,
@@ -314,7 +312,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           specs: options.tools,
           hasUserInterface: approval.hasUserInterface,
           resolveSubject: (request) => native?.resolveApprovalSubject(request) ?? approval.resolveSubject?.(request),
-          ...(approval.policy ? { policy: approval.policy } : {}),
+          spendPolicy: approval.spendPolicy,
           ...(approval.workMode ? { workMode: approval.workMode } : {}),
           restoredToolCallIds: interrupted.ids,
           onChange: () => publish(),
@@ -392,7 +390,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       compactionSettings,
       retryPolicy: LANE_RETRY_POLICY,
       turn,
-      failures,
       toolInput,
       gate,
       toolAccessDenial: async (toolName) => native?.toolAccessDenial(toolName),
@@ -446,7 +443,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       if (message.context.continueFromEntryId) {
         laneContinuationText(originalLaneEntry(session, message.context.continueFromEntryId));
       }
-      if (options.input.prepare) message.context = await options.input.prepare(message.context);
+      if (options.input.prepare) message.context = await options.input.prepare(message.context, text);
       return message;
     }
 

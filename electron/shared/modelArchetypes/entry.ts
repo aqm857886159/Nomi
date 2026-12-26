@@ -1,5 +1,6 @@
 // 档案入口：给模型和档，拿到已按档收窄的档案。index.ts 原样转出；videoCapabilities 里的读者直接从这里拿，
 // 免得经 index.ts 转出的 ../videoCapabilities 绕成环（check:boundaries）。
+import { builtinVendorKeyOfKey } from "../builtinVendorIdentity";
 import { anchorsConsumedBy } from './anchorPolicy';
 import { modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
 import type { ModelParameterControl } from "../videoCapabilities/types";
@@ -110,8 +111,12 @@ export type ArchetypeVariantPick =
 
 /** 每份基础档案按（供应商, 型号名来源）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
 const scopedCache = new WeakMap<ModelArchetype, Map<string, ModelArchetype>>();
-/** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides（测试夹具会临时装卸），换了就重算。 */
-const narrowedCache = new WeakMap<ModelArchetype, Map<string, { overrides: ModelArchetypeVariant["paramOverrides"]; value: ModelArchetype }>>();
+/** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides 与 allowedModeIds（测试夹具会临时装卸），换了就重算。 */
+const narrowedCache = new WeakMap<ModelArchetype, Map<string, {
+  overrides: ModelArchetypeVariant["paramOverrides"];
+  allowedModeIds: ModelArchetypeVariant["allowedModeIds"];
+  value: ModelArchetype;
+}>>();
 /** 收窄结果 → 它的全部档版本（换档 / 并集问题从这里回到同一份全集，不在收窄过的上面再收一遍）。 */
 const everyVariantOf = new WeakMap<ModelArchetype, ModelArchetype>();
 /**
@@ -171,32 +176,35 @@ function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): Model
 }
 
 /**
- * 按档收窄——**唯一一份写法**：各方式的 params 叠上这一档的 paramOverrides（如 Seedance fast 的清晰度只 480/720）。
- * 身份 / 方式 / 参考槽不变（这一刀只收参数；「这一档能用哪些方式」是下一刀）。没有档、这一档没有改写 → 原样返回全集那个对象。
- * 改写按档案原文写，所以叠在声明门之前那份上，叠完的方式再过声明门；没改写的方式沿用全集里已过门的那个。
+ * 按档收窄——**唯一一份写法**：按 `allowedModeIds` 收窄可用方式（如 Veo 3.1 Lite 仅 t2v），再给各方式的 params
+ * 叠上这一档的 paramOverrides（如 Seedance fast 的清晰度只 480/720）。没有档、这一档没有改写且不限方式 →
+ * 原样返回全集那个对象。改写按档案原文写，所以叠在声明门之前那份上，叠完的方式再过声明门；没改写的方式沿用全集里已过门的那个。
  */
 function narrowToVariant(every: ModelArchetype, pick: ArchetypeVariantPick): ModelArchetype {
   if (pick === EVERY_VARIANT) return every;
   const request = typeof pick === "function" ? pick(every) : pick;
   const variant = resolveArchetypeVariant(every, { variantId: request.variantId, modelId: request.modelId });
   const overrides = variant?.paramOverrides;
-  if (!variant || !overrides) return every;
+  const allowedModeIds = variant?.allowedModeIds;
+  if (!variant || (!overrides && !allowedModeIds)) return every;
   let byVariant = narrowedCache.get(every);
   const hit = byVariant?.get(variant.id);
-  if (hit && hit.overrides === overrides) return hit.value;
+  if (hit && hit.overrides === overrides && hit.allowedModeIds === allowedModeIds) return hit.value;
   const raw = declaredRawOf.get(every) ?? every;
-  const value: ModelArchetype = {
-    ...every,
-    modes: every.modes.map((mode, index) => {
-      const fn = overrides[mode.id];
-      if (!fn) return mode;
-      const rawMode = raw.modes[index]?.id === mode.id ? raw.modes[index] : mode;
-      const params = normalizeDeclaredControls(fn(rawMode.params));
-      return { ...mode, params: [...params] };
-    }),
-  };
+  const modes = every.modes.flatMap((mode, index) => {
+    if (allowedModeIds && !allowedModeIds.includes(mode.id)) return [];
+    const fn = overrides?.[mode.id];
+    if (!fn) return [mode];
+    const rawMode = raw.modes[index]?.id === mode.id ? raw.modes[index] : mode;
+    const params = normalizeDeclaredControls(fn(rawMode.params));
+    return [{ ...mode, params: [...params] }];
+  });
+  const defaultModeId = modes.some((mode) => mode.id === every.defaultModeId)
+    ? every.defaultModeId
+    : (modes[0]?.id ?? every.defaultModeId);
+  const value: ModelArchetype = { ...every, modes, defaultModeId };
   if (!byVariant) narrowedCache.set(every, (byVariant = new Map()));
-  byVariant.set(variant.id, { overrides, value });
+  byVariant.set(variant.id, { overrides, allowedModeIds, value });
   const scope = resolvedScope.get(every);
   if (scope) resolvedScope.set(value, { ...scope, variant: request });
   everyVariantOf.set(value, every);
@@ -300,6 +308,30 @@ for (const candidate of MODEL_ARCHETYPES) {
   }
 }
 
+/** 解析供应商明确声明过的档案：先精确匹配 identifierPatterns，再匹配 familyIdentifierPatterns（避免如 metaso MiniMax-H3 落到 APIMart/KIE 的 2K 默认档案）。 */
+function vendorScopedArchetype(vendor: string, identifiers: readonly string[]): ModelArchetype | null {
+  if (!vendor) return null;
+  const own = MODEL_ARCHETYPES.filter((archetype) =>
+    archetype.sources?.some((source) => source.vendorKey === vendor),
+  );
+  if (own.length === 0) return null;
+  for (const match of [matchesCaseExact, matchesExact]) {
+    for (const archetype of own) {
+      if (identifiers.some((identifier) => archetype.identifierPatterns.some((pattern) => match(identifier, pattern)))) {
+        return archetype;
+      }
+    }
+  }
+  for (const match of [matchesCaseExact, matchesExact]) {
+    for (const archetype of own) {
+      if (identifiers.some((identifier) => archetype.familyIdentifierPatterns?.some((pattern) => match(identifier, pattern)))) {
+        return archetype;
+      }
+    }
+  }
+  return null;
+}
+
 /** 解析「基础」档案（供应商无关，未特化）：显式 archetypeId 优先，否则按身份匹配 pattern。 */
 function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null {
   // A valid user-authored capability contract is the most explicit source of truth. It is
@@ -320,8 +352,14 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
   }
   const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
   if (identifiers.length === 0) return null;
-  const cacheKey = `${identifiers.length}\u0000${identifiers[0]}\u0000${identifiers[1] ?? ""}`;
+  const vendor = builtinVendorKeyOfKey(typeof model.vendorKey === "string" ? model.vendorKey.trim() : "");
+  const cacheKey = `${vendor}\u0000${identifiers.length}\u0000${identifiers[0]}\u0000${identifiers[1] ?? ""}`;
   if (baseArchetypeByIdentifiers.has(cacheKey)) return baseArchetypeByIdentifiers.get(cacheKey)!;
+  const byVendor = vendorScopedArchetype(vendor, identifiers);
+  if (byVendor) {
+    if (baseArchetypeByIdentifiers.size < 2048) baseArchetypeByIdentifiers.set(cacheKey, byVendor);
+    return byVendor;
+  }
   // **三趟**：先保留官方 key 的大小写做精确命中，再做大小写不敏感的整串命中，最后才找末段。
   // APIMart 的 `MiniMax-H3` 与 KIE 的 `minimax-h3` 归一后同名，但实际是两条不同线缆；
   // 先看原始 key 才不会让一个供应商的档案抢走另一个供应商的报文契约。单趟会让结果取决于档案声明顺序
@@ -412,4 +450,18 @@ export function builtInModeTransports(modeId: string): ReadonlySet<string> {
     if (raw) distinct.add(raw.toLowerCase().replace(/[-\s]/g, "_"));
   }
   return distinct;
+}
+
+/**
+ * 全量内置档案声明过的参数键集合（含各方式的基础 `params` 与供应商覆盖 `vendorParams`）。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInParameterKeys(): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const { modes } of MODEL_ARCHETYPES) {
+    for (const mode of modes) {
+      for (const control of [...mode.params, ...Object.values(mode.vendorParams ?? {}).flat()]) keys.add(control.key);
+    }
+  }
+  return keys;
 }

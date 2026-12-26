@@ -18,7 +18,7 @@ import { spawn } from "node:child_process";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
-import { writeProjectCacheFile } from "../assets/projectCacheFile";
+import { projectCacheFile } from "../assets/projectCacheFile";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
 
 /** 音频编码参数（同时是 buildAudioTrackArgs 的真相源，单测钉住）。 */
@@ -48,9 +48,6 @@ class AudioTrackError extends Error {
     this.name = "AudioTrackError";
   }
 }
-
-const trackCache = new Map<string, ExtractAudioTrackResult>();
-const cacheKey = (p: ExtractAudioTrackPayload) => `${p.projectId}::${p.videoUrl}`;
 
 /** 纯函数，便于单测钉住编码参数不被随手改坏。 */
 export function buildAudioTrackArgs(inputPath: string, outPath: string): string[] {
@@ -95,11 +92,6 @@ export async function extractAudioTrack(
   if (!projectId || typeof projectId !== "string") throw new AudioTrackError("缺少 projectId");
   signal?.throwIfAborted();
 
-  if (!payload.forceRerun) {
-    const cached = trackCache.get(cacheKey(payload));
-    if (cached) return cached;
-  }
-
   const ffmpegPath = resolveFfmpegPath();
   if (!ffmpegPath) throw new AudioTrackError("找不到 ffmpeg 可执行文件");
 
@@ -112,9 +104,7 @@ export async function extractAudioTrack(
       : 0;
 
     if (!meta.hasAudio) {
-      const silent: ExtractAudioTrackResult = { url: "", hasAudio: false, durationSeconds };
-      trackCache.set(cacheKey(payload), silent);
-      return silent;
+      return { url: "", hasAudio: false, durationSeconds };
     }
     if (durationSeconds > AUDIO_TRACK_MAX_SECONDS) {
       throw new AudioTrackError(
@@ -122,25 +112,27 @@ export async function extractAudioTrack(
       );
     }
 
-    signal?.throwIfAborted();
-    await runFfmpeg(ffmpegPath, buildAudioTrackArgs(filePath, outPath), signal);
-    if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) {
-      throw new AudioTrackError("ffmpeg 未产出有效音轨");
-    }
-    // 子进程恰好写完、信号才到：不写缓存、不交出去。
-    signal?.throwIfAborted();
-    const bytes = fs.readFileSync(outPath);
-    const written = writeProjectCacheFile(projectId, bytes, "audio-track", ".mp3");
-    const result: ExtractAudioTrackResult = { url: written.url, hasAudio: true, durationSeconds };
-    trackCache.set(cacheKey(payload), result);
-    return result;
+    const file = await projectCacheFile({
+      projectId,
+      bucket: "audio-track",
+      sourceUrl: videoUrl,
+      recipe: buildAudioTrackArgs("", ""),
+      force: payload.forceRerun,
+      produce: async () => {
+        signal?.throwIfAborted();
+        await runFfmpeg(ffmpegPath, buildAudioTrackArgs(filePath, outPath), signal);
+        if (!fs.existsSync(outPath) || fs.statSync(outPath).size === 0) {
+          throw new AudioTrackError("ffmpeg 未产出有效音轨");
+        }
+        // 子进程恰好写完、信号才到：不写缓存、不交出去。
+        signal?.throwIfAborted();
+        return fs.readFileSync(outPath);
+      },
+    });
+    if (!file) throw new AudioTrackError("音轨写盘失败");
+    return { url: file.url, hasAudio: true, durationSeconds };
   } finally {
     cleanup();
     try { if (fs.existsSync(outPath)) fs.unlinkSync(outPath); } catch { /* non-fatal */ }
   }
-}
-
-/** 测试用：清缓存。 */
-export function resetAudioTrackCacheForTests(): void {
-  trackCache.clear();
 }

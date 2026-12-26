@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { buildModeMenu } from '../nodes/controls/modeMenuModel'
@@ -95,7 +96,7 @@ describe('explicit frame to reference mode switch', () => {
     assertConverted()
     assertRequest()
     store().restoreSnapshot(base)
-    store().applyEventTail(events)
+    store().applyEventTail(throughDisk(events))
     assertConverted()
   })
 

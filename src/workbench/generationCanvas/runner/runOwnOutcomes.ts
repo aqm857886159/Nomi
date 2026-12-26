@@ -58,14 +58,21 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
       queue({ kind: 'progress', progress, runId: run.id })
     }
   }
+  // 收到的字攒在这次运行自己手里：项目不在前台、节点被删了也一个字不少，结尾那一笔带着它落地。
+  let written = ''
+  const reportText = (delta: string): void => {
+    written += delta
+    whenRunTargetLoaded(target, () => useGenerationCanvasStore.getState().applyRunOutcome(nodeId, { kind: 'text', runId: run.id, text: written }))
+  }
   /** 这次的结局要落之前：没拿到回执的先写进记录（主进程可能已经收下了，记录号要留着对账），再按号结掉。 */
   const deliverOwn = async (outcome: RunOutcome): Promise<boolean> => {
     admit()
     await delivery
-    return deliverRunOutcome(target, nodeId, outcome)
+    return deliverRunOutcome(target, nodeId, written && outcome.kind === 'status' ? { ...outcome, text: written } : outcome)
   }
   return {
     reportProgress,
+    reportText,
     deliverOwn,
     /** `cancel`：这次从排队起就能停的那条路（文本运行，见 generationRunController）；不给 = 等干活的一方拿到任务号再声明。 */
     async start(cancel?: TaskCancelRoute): Promise<void> {

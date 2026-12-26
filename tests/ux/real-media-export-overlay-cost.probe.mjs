@@ -28,13 +28,7 @@ import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
-/**
- * 判据一（类根因本身）：**每条**叠加层的静帧输入时长不许比它自己的可见窗口多出这么多秒。
- *
- * 按条不按总和：要抓的是「-t 跟谁走」。跟自己的窗口走 ⇒ 只差秒数取六位小数的零头；
- * 跟时间轴全长走 ⇒ 差出整条片子（修复前这里是 15 s vs 0.25 s）。
- */
-const STILL_INPUT_SLACK_SECONDS = 0.001
+// 判据一（类根因本身）：每张叠加图只读一次，输入不带任何循环或时长参数，停多久由滤镜图管。
 /** 判据二：N=60 相对 N=2 的墙钟倍数上限（新旧交替各 3 次的中位数：修复前 39.1x，修复后 3.6x）。 */
 const WALL_RATIO_CEILING = 8
 
@@ -125,14 +119,14 @@ function manifestFor(sourceVideo, exportWidth, exportHeight) {
  * 为一个不参与判定的量把整条腿弄红，就是 flaky red 的另一种长法。
  * 墙钟只量 ffmpeg 自己，`/usr/bin/time` 起不来就直接 spawn，判据一天都不缺。
  */
-function runMeasured(args) {
+function runMeasured(args, cwd) {
   const timeFlag = os.platform() === 'linux' ? '-v' : '-l'
   const started = Date.now()
-  let result = spawnSync('/usr/bin/time', [timeFlag, FFMPEG, ...args], { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })
+  let result = spawnSync('/usr/bin/time', [timeFlag, FFMPEG, ...args], { cwd, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })
   let measuredMemory = true
   if (result.error) {
     measuredMemory = false
-    result = spawnSync(FFMPEG, args, { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })
+    result = spawnSync(FFMPEG, args, { cwd, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })
   }
   const wallSeconds = (Date.now() - started) / 1000
   if (result.status !== 0) {
@@ -158,7 +152,7 @@ async function main() {
 
   // 跑的是仓库真正的导出编译器，不是复刻（复刻只能证明复刻是对的）。
   const { compileFfmpegFiltergraph } = await import(pathToFileURL(path.join(repoRoot, 'electron/export/ffmpegFiltergraph.ts')).href)
-  const { buildWebmToMp4Args } = await import(pathToFileURL(path.join(repoRoot, 'electron/export/ffmpegCommandBuilder.ts')).href)
+  const { buildFilmMp4Args } = await import(pathToFileURL(path.join(repoRoot, 'electron/export/renderFilm.ts')).href)
 
   const workDir = makeTempDir('nomi-overlay-cost-')
   // 导出画幅由真实素材推出来（竖屏成片：宽 = 源高的一半，再按 9:16 推高），不写死。
@@ -182,31 +176,15 @@ async function main() {
     }))
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays })
     const overlayInputs = plan.inputs.filter((input) => String(input.assetId).startsWith('text_overlay_'))
-    const inputSeconds = (input) => {
-      const at = input.inputArgs.indexOf('-t')
-      return at >= 0 ? Number(input.inputArgs[at + 1]) : 0
-    }
-    const stillSeconds = overlayInputs.reduce((sum, input) => sum + inputSeconds(input), 0)
-    const overspent = overlayInputs
-      .map((input, index) => ({
-        index,
-        seconds: inputSeconds(input),
-        windowSeconds: (textOverlays[index].endFrame - textOverlays[index].startFrame) / TIMELINE_FPS,
-      }))
-      .filter(({ seconds, windowSeconds }) => seconds > windowSeconds + STILL_INPUT_SLACK_SECONDS)
+    const repeated = overlayInputs.filter((input) => input.inputArgs.length > 0)
     const outputPath = path.join(workDir, `overlay-cost-n${count}.mp4`)
-    const args = buildWebmToMp4Args({ inputPath: '', outputPath, profile: manifest.profile, noAudio: true, filtergraph: plan })
-    const measured = runMeasured(args)
+    fs.writeFileSync(path.join(workDir, 'filtergraph.txt'), plan.filterComplex)
+    const measured = runMeasured(buildFilmMp4Args({ plan, profile: manifest.profile, outputPath }), workDir)
     const frames = frameCount(outputPath)
-    results.push({ count, stillSeconds, frames, ...measured })
+    results.push({ count, frames, ...measured })
 
-    if (overspent.length > 0) {
-      const worstOverspend = overspent[0]
-      failures.push(
-        `N=${count}：${overspent.length} 条叠加层的静帧输入超出自己的窗口 >${STILL_INPUT_SLACK_SECONDS}s`
-        + `（第 ${worstOverspend.index} 条：-t ${worstOverspend.seconds.toFixed(2)}s vs 窗口 ${worstOverspend.windowSeconds.toFixed(2)}s）`
-        + `——叠加层的上游又按全片长生成了（修复前这里是 ${timelineSeconds}s vs ${(timelineSeconds / count).toFixed(2)}s）`,
-      )
+    if (overlayInputs.length !== count || repeated.length > 0) {
+      failures.push(`N=${count}：${overlayInputs.length} 张叠加图里有 ${repeated.length} 张不是只读一次（${repeated[0]?.inputArgs.join(' ')}）`)
     }
     if (frames !== timelineSeconds * TIMELINE_FPS) {
       failures.push(`N=${count}：产物 ${frames} 帧，期望 ${timelineSeconds * TIMELINE_FPS} 帧`)
@@ -229,7 +207,7 @@ async function main() {
     console.log(
       `  N=${String(r.count).padStart(3)}  墙钟 ${r.wallSeconds.toFixed(1)}s`
       + `  峰值内存 ${r.peakBytes === null ? '未测到' : `${(r.peakBytes / 2 ** 30).toFixed(2)}GB`}（只记录，不判定——见文件抬头）`
-      + `  静帧输入合计 ${r.stillSeconds.toFixed(1)}s  产物 ${r.frames} 帧`,
+      + `  产物 ${r.frames} 帧`,
     )
   }
   console.log(`  N=${worst.count}/N=${base.count} 耗时倍数 ${wallRatio.toFixed(1)}x（上限 ${WALL_RATIO_CEILING}x）`)

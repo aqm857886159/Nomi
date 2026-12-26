@@ -1,7 +1,9 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { notifications, notificationsStore } from '@mantine/notifications'
-import { projectExportReadResult } from '../../../../electron/shared/agentCapabilities/exportCapabilities'
+import { exportWriteResultSchema, projectExportReadResult } from '../../../../electron/shared/agentCapabilities/exportCapabilities'
+import { ExportCancelledError } from '../../../../electron/shared/contracts/exportTypes'
+import { TimelineMediaError } from '../../export/timelineMedia'
 import i18n from '../../../i18n'
 import { enTimelinePreview, zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import { reportPreviewExportSuccess } from '../../preview/previewExportFeedback'
@@ -9,17 +11,13 @@ import { buildExportJobTaskRows, exportJobTaskLabels } from '../../taskCenter/ex
 import { TaskRow } from '../../taskCenter/TaskCenterRow'
 import { describe, expect, it, vi } from 'vitest'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
-import { createDefaultTimeline } from '../timelineMath'
+import { createDefaultTimeline, loadTimeline } from '../kernel/timelineSavedForm'
 import { timelineRevision } from '../kernel/timelineKernel'
 import { applyExportToolCall, type ExportToolRuntime } from './exportToolCall'
 
-function timeline() {
-  const state = createDefaultTimeline()
-  state.tracks = state.tracks.map((track) => track.type === 'video'
-    ? { ...track, clips: [{ id: 'clip-1', type: 'video', sourceNodeId: 'node-1', label: 'Clip', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }
-    : track)
-  return state
-}
+const timeline = () => loadTimeline({
+  tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-1', type: 'video', sourceNodeId: 'node-1', label: 'Clip', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }],
+}).timeline
 
 function job(overrides: Partial<ExportJobSnapshot> = {}): ExportJobSnapshot {
   return {
@@ -40,7 +38,7 @@ function runtime(overrides: Partial<ExportToolRuntime> = {}): ExportToolRuntime 
   return {
     readTimeline: () => state,
     readGenerationNodes: () => [],
-    startExport: vi.fn(async () => ({ jobId: 'job-1', backend: 'filtergraph' as const })),
+    startExport: vi.fn(async () => ({ jobId: 'job-1' })),
     getJob: vi.fn(async () => job()),
     verifyJob: vi.fn(async (): Promise<ExportJobVerification> => ({
       jobId: 'job-1', verified: false, verificationLevel: 'export_job_output' as const, contentDecoded: false as const,
@@ -58,7 +56,7 @@ describe('project-scoped export Agent tools', () => {
     const result = await applyExportToolCall('export_timeline', {
       projectId: 'project-1', expectedRevision: timelineRevision(current), aspectRatio: '9:16', resolution: '720p', quality: 'high', outputName: 'vertical-cut',
     }, deps)
-    expect(result).toMatchObject({ accepted: true, jobId: 'job-1', backend: 'filtergraph', durationFrames: 60,
+    expect(result).toMatchObject({ accepted: true, jobId: 'job-1', durationFrames: 60,
       profile: { aspectRatio: '9:16', resolution: '720p', quality: 'high' } })
     expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', profile: expect.objectContaining({ outputName: 'vertical-cut' }) }))
   })
@@ -104,13 +102,62 @@ describe('project-scoped export Agent tools', () => {
     expect(foreign.verifyJob).not.toHaveBeenCalled()
   })
 
-  it('rejects stale and empty timelines before creating an export job', async () => {
+  it('rejects a stale timeline before creating an export job', async () => {
     const deps = runtime()
     await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: 'stale' }, deps)).resolves.toMatchObject({ accepted: false, code: 'stale_revision' })
     expect(deps.startExport).not.toHaveBeenCalled()
-    const empty = createDefaultTimeline()
-    const emptyRuntime = runtime({ readTimeline: () => empty })
-    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(empty) }, emptyRuntime)).resolves.toMatchObject({ accepted: false, code: 'empty_timeline' })
+  })
+
+  it('素材存不到本机：不开任务，把点名的那句话交给 Agent；还没存完也不说成开始了', async () => {
+    const args = { projectId: 'project-1', expectedRevision: timelineRevision(runtime().readTimeline()) }
+    const named = runtime({ startExport: vi.fn(async () => { throw new TimelineMediaError('「镜 03」的视频链接已失效') }) })
+    const refused = await applyExportToolCall('export_timeline', args, named)
+    expect(refused).toMatchObject({ accepted: false, code: 'media_unavailable', message: '「镜 03」的视频链接已失效' })
+    expect(exportWriteResultSchema.safeParse(refused).success).toBe(true)
+    // 存素材那几十秒里创作者把那段删了：和界面说同一句，不让 Agent 去修一段已经不在的。
+    let now = named.readTimeline()
+    const changed = runtime({ readTimeline: () => now, startExport: vi.fn(async () => { now = createDefaultTimeline(); throw new TimelineMediaError('「镜 03」的视频链接已失效') }) })
+    await expect(applyExportToolCall('export_timeline', args, changed)).resolves.toMatchObject({ accepted: false, message: i18n.t('runtime.export.timelineChanged') })
+    const slow = runtime({ startExport: vi.fn(async () => { throw new ExportCancelledError() }) })
+    const saving = await applyExportToolCall('export_timeline', args, slow)
+    expect(saving).toMatchObject({ accepted: false, code: 'media_saving' })
+    expect(exportWriteResultSchema.safeParse(saving).success).toBe(true)
+  })
+
+  it('主进程说做不出来：开始前给点名的整句；开始后从任务里读到同一种整句，老记录里的原话不外传', async () => {
+    const sentence = '视频没有导出：0:03 处的「a.mp4」读不出来'
+    const deps = runtime({ startExport: vi.fn(async () => { throw new Error(`Error invoking remote method 'nomi:exports:start-job': ExportClipError: ${sentence}`) }) })
+    const refused = await applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps)
+    expect(refused).toMatchObject({ accepted: false, code: 'cannot_export', message: sentence })
+    expect(exportWriteResultSchema.safeParse(refused).success).toBe(true)
+
+    const read = async (error: ExportJobSnapshot['error']) => projectExportReadResult(await applyExportToolCall(
+      'inspect_export_job', { jobId: 'job-1', projectId: 'project-1' }, runtime({ getJob: vi.fn(async () => job({ status: 'failed', error })) }),
+    ), 'inspect_export_job')
+    await expect(read({ name: 'ExportFailedError', code: 'render_failed', message: '导出失败，时间轴没有变' })).resolves.toMatchObject({ failure: { category: 'render_engine', message: '导出失败，时间轴没有变' } })
+    await expect(read({ name: 'ExportClipError', code: 'asset_unreadable', message: sentence })).resolves.toMatchObject({ failure: { message: sentence } })
+    await expect(read({ name: 'ExportFailedError', code: 'interrupted', message: '上次没有导完' })).resolves.toMatchObject({ failure: { category: 'interrupted', message: '上次没有导完' } })
+    const old = await read({ name: 'Error', message: 'ffmpeg failed on C:/private/a.mp4' })
+    expect(old).toMatchObject({ failure: { category: 'render_engine' } })
+    expect(JSON.stringify(old)).not.toContain('private')
+  })
+
+  it('Agent 这一轮被取消：存素材跟着停，按取消报，不说成「过一会儿再导」', async () => {
+    const turn = new AbortController()
+    const deps = runtime({ startExport: vi.fn(({ signal }) => new Promise<never>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new ExportCancelledError()))
+    })) })
+    const pending = applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal)
+    turn.abort()
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it('任务刚开就点了停：任务一起停掉，不说成已经开始', async () => {
+    const turn = new AbortController()
+    const deps = runtime({ startExport: vi.fn(async () => { turn.abort(); return { jobId: 'job-1' } }) })
+    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal))
+      .rejects.toMatchObject({ name: 'AbortError' })
+    expect(deps.cancelJob).toHaveBeenCalledWith('job-1')
   })
 
   it('returns a path-free status receipt with useful progress diagnostics', async () => {

@@ -79,7 +79,7 @@ async function main() {
   }
   const lane = await openLane({ projectDir: await mkdtemp(path.join(root, 'project-')), tools, model, fetch: guardedFetch,
     native: { settingsRoot: settings, skills: [] },
-    approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+    approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
     limits: { maxModelRequests: 8 },
     systemPrompt: '你是 Nomi 视频创作助手。根据真实工具结果回答，用户没让你改的不要改。当前宿主只能创建草稿，报价和生成由画布提交提供；不能假称已生成。',
   });
@@ -89,7 +89,7 @@ async function main() {
   let before = 0;
   const unsub = lane.subscribe(projection => {
     // Real model must choose its first action. Insert the third user message while that action is in flight.
-    if (before && !inserted && projection.parts.slice(before).some(p => p.kind === 'tool-call' || (p.kind === 'assistant-text' && p.streaming))) {
+    if (before && !inserted && projection.parts.slice(before).some(p => p.kind === 'tool' || (p.kind === 'assistant-text' && p.streaming))) {
       inserted = true;
       steerPromise = lane.execute({ kind: 'prompt', text: '等等别动' });
     }
@@ -107,7 +107,7 @@ async function main() {
     const totalSpentCny = cost.state === 'known' ? settledBefore + cost.value * 7 : undefined;
     if (totalSpentCny !== undefined) await writeFile(budgetFile, JSON.stringify({ reservedCny: totalSpentCny, settledCny: totalSpentCny, requests }, null, 2), { mode: 0o600 });
     const report = { totalSpentCny, model: model.modelId, turns, inserted, writes, reservedCny, requests: requests.length,
-      groupSwitches: projection.parts.filter(p => p.kind === 'tool-call' && p.toolName === 'nomi_request_tools').length,
+      groupSwitches: projection.parts.filter(p => p.kind === 'tool' && p.toolCall.name === 'nomi_request_tools').length,
       idsInReply: projection.parts.some(p => p.kind === 'assistant-text' && /gen-v2-|op-/.test(p.text)), usage: projection.usage };
     await writeFile('docs/plan/agent-lane-b1-evidence/deepseek-sample.json', JSON.stringify(report, null, 2));
     if (!requests.length || !inserted) throw new Error('B1_SAMPLE_INCOMPLETE');

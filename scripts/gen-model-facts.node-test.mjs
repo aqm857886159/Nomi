@@ -8,9 +8,11 @@ import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   GENERATED_BUILTINS_FILE_REL,
   GENERATED_FILE_REL,
+  buildUpstreamContextWindows,
   buildUpstreamTextFacts,
   generateModelFactsOutputs,
   main,
+  resolveContextWindowFact,
   resolveTextModelFact,
 } from './gen-model-facts.mjs'
 
@@ -168,6 +170,68 @@ test('Responses 由出品方与接口共同决定，缺省不丢声明，重复�
     assert.equal(rejected.fact, null)
     assert.match(rejected.errors.join(' '), /textProtocol/)
   }
+  const geminiOwner = models['gemini-4-neon']
+  assert.equal(resolveTextModelFact('gemini-4-neon', geminiOwner, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, 'google-generative-ai')
+  assert.equal(resolveTextModelFact('gemini-4-neon', { ...geminiOwner, api: 'openai-completions' }, { reasoning: true, input: ['text', 'image'] }).fact.textProtocol, null)
+})
+
+test('contextWindows 校验：pi-ai 引用、显式声明、诚实 null 与大小写冲突拦截', () => {
+  const piRow = { id: 'gemini-4-argon', api: 'google-generative-ai', contextWindow: 1_048_576 }
+  const piBacked = resolveContextWindowFact(
+    'gemini-4-argon',
+    {
+      file: 'google.json',
+      api: 'google-generative-ai',
+      measures: 'max-input-tokens',
+      source: 'https://ai.google.dev/gemini-api/docs/models',
+      checkedAt: '2026-12-26',
+    },
+    piRow,
+  )
+  assert.deepEqual(piBacked.errors, [])
+  assert.equal(piBacked.fact.contextWindow, 1_048_576)
+  assert.equal(piBacked.fact.piProvider, 'google')
+
+  const dualSource = resolveContextWindowFact(
+    'gemini-4-argon',
+    {
+      file: 'google.json',
+      api: 'google-generative-ai',
+      contextWindow: 1_048_576,
+      measures: 'max-input-tokens',
+      source: 'https://ai.google.dev/gemini-api/docs/models',
+      checkedAt: '2026-12-26',
+    },
+    piRow,
+  )
+  assert.ok(dualSource.errors.some((e) => e.includes('cannot combine')))
+
+  const nullWithoutNote = resolveContextWindowFact('agnes-2.0-flash', {
+    contextWindow: null,
+    source: 'https://github.com/AgnesAI-Labs/AgnesAI-Models',
+    checkedAt: '2026-09-06',
+  })
+  assert.ok(nullWithoutNote.errors.some((e) => e.includes('requires note')))
+
+  const collision = buildUpstreamContextWindows({
+    ownerMap: {
+      schemaVersion: 1,
+      models: {
+        'minimax-m3': { file: 'minimax.json', api: 'anthropic-messages', id: 'MiniMax-M3', declareReasoning: false },
+      },
+      contextWindows: {
+        'MiniMax-M3': {
+          contextWindow: 1_000_000,
+          measures: 'context-window',
+          source: 'https://platform.minimax.io/docs/guides/text-generation',
+          checkedAt: '2026-09-06',
+        },
+      },
+    },
+    readPiRow: () => undefined,
+    textFacts: { 'minimax-m3': { piModelId: 'MiniMax-M3' } },
+  })
+  assert.ok(collision.errors.some((e) => e.includes('conflicts with')))
 })
 
 test('真仓校验：当前仓库生成文件与上游 pi-ai@1.10.0、piOwnerMap.json、curated 种子完全一致', async () => {

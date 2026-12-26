@@ -1,5 +1,5 @@
 {
-  "name": "设置模型抽屉自检交接单与统一退出边界",
+  "name": "设置模型抽屉的凭据、自检交接单与统一退出边界",
   "subject": "onboarding.self-check-handoff-exit",
   "lifecycle": "projection",
   "authority_kind": "decision",
@@ -24,6 +24,22 @@
       "symbol": "resolveSelfCheckBackNavigation"
     },
     {
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "OnboardingDrawer"
+    },
+    {
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "OnboardingWizard"
+    },
+    {
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "openModelSettingsPage"
+    },
+    {
+      "path": "src/ui/onboarding/modelSettingsNavigation.ts",
+      "symbol": "pruneStaleIntegrationPages"
+    },
+    {
       "path": "electron/integrationCertification/handoffQueue.ts",
       "symbol": "notifyHandoffSubscribers"
     },
@@ -34,13 +50,11 @@
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
-    "src/ui/onboarding/OnboardingDrawer.tsx",
     "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
     "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
     "src/ui/onboarding/CustomCallEditor.tsx",
-    "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
-    "src/ui/onboarding/OnboardingWizard.tsx"
+    "src/ui/onboarding/KnownVendorKeyConnectPage.tsx"
   ],
   "since": "2026-12-21",
-  "notes": "所有非首页设置子页（含自检交接屏）共享 ModelSettingsPageSurface 的返回与 Escape 链；队列增删确认统一经 notifyHandoffSubscribers 广播，前端经 useIntegrationHandoffs 读取与防乱序覆盖，退出路由统一由 resolveSelfCheckBackNavigation 计算。"
+  "notes": "凭据页和自检页等使用 ModelSettingsPageSurface。ModelSettingsWorkspacePages.tsx 中模型详情、恢复和用量页使用 ModelSettingsPageHeader，其它接入方式使用 SettingsPageHeader。SettingsDialog 和 ModelSettingsDetailDialog 在 Escape 需要返回时派发 nomi-model-settings-back，useModelSettingsPageFocus.ts 接收事件，优先点击当前宿主的 data-model-settings-back 按钮，找不到时调用 onBack。自检返回由 resolveSelfCheckBackNavigation 计算。useIntegrationHandoffs 订阅队列并核对会话。openModelSettingsPage 仅替换会话凭据页，pruneStaleIntegrationPages 清理已撤单的凭据页。OnboardingDrawer 保留被打断的普通向导及已保存连接编辑页，并通过 focusedCredentialSessionId 在回到首页时阻止无关自检自动接管（ComfyUI 的 openVerificationHandoff 或关闭重开设置抽屉后可打开；全局通知「去自检」当前仅打开设置 tab）。"
 }

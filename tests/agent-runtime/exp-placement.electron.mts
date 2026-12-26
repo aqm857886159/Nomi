@@ -178,7 +178,7 @@ async function main() {
     const writes: Array<Record<string, unknown>> = [];
     try {
         const document = createDocumentPort(STORY);
-      let shots: Array<Record<string, unknown>> = [];
+      const shots: Array<Record<string, unknown>> = [], anchors: Array<Record<string, unknown>> = [];
       const tools = [...createDocumentLaneTools(document), ...createCanvasLaneTools({
         read: async () => ({ nodes: shots.map((s, n) => ({ id: `node-shot-${n + 1}`, kind: 'video', title: `第 ${n + 1} 镜`,
           prompt: String(s.prompt ?? ''), status: 'idle', position: { x: n * 300, y: 0 }, hasResult: false })),
@@ -186,12 +186,17 @@ async function main() {
         write: async args => { writes.push({ via: 'canvas', operation: args.operation }); return { applied: true,
           proposalId: 'exp-fixture', operation: args.operation, result: {}, reconciliation: { applied: [], skipped: [] } } as never; },
       }), ...createExtendedLaneTools({ execute: async call => {
-        const args = call.args as { operation?: string; shots?: Array<Record<string, unknown>> };
-        if (call.toolName === 'draft_shots') {
-          const incoming = Array.isArray(args.shots) ? args.shots : [];
-          if (!shots.length) shots = incoming; else incoming.forEach((s, n) => { if (shots[n]) shots[n] = { ...shots[n], ...s }; });
-          writes.push({ via: 'verb', tool: call.toolName, shotCount: incoming.length });
-          return { ok: true, result: { operationId: 'exp-draft', state: 'draft', shots: shots.map((s, n) => ({ shotId: `shot-${n + 1}`, ...s })) } };
+        const args = call.args as { operation?: string; shots?: Array<Record<string, unknown>>; anchors?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> };
+        if (call.toolName === 'add_shots' || call.toolName === 'add_anchors' || call.toolName === 'update_shots') {
+          for (const card of args.anchors ?? []) anchors.push({ ...card, shotId: `anchor-${anchors.length + 1}` });
+          for (const shot of args.shots ?? []) shots.push({ ...shot, shotId: `shot-${shots.length + 1}` });
+          for (const item of args.items ?? []) {
+            const row = [...shots, ...anchors].find(value => value.shotId === item.shotId);
+            if (!row) return { ok: false, code: 'shot_not_found', message: String(item.shotId) };
+            Object.assign(row, item);
+          }
+          writes.push({ via: 'verb', tool: call.toolName, shotCount: args.shots?.length ?? 0 });
+          return { ok: true, result: { operationId: 'exp-draft', state: 'draft', shots: [...anchors, ...shots] } };
         }
         writes.push({ via: 'verb', tool: call.toolName });
         return { ok: true, result: args.operation === 'context'
@@ -203,7 +208,7 @@ async function main() {
       }
       const lane = await openLane({ projectDir: await mkdtemp(path.join(root, 'project-')), tools, model, fetch: guardedFetch,
         native: { settingsRoot: settings, skills: [expSkill] },
-        approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
+        approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
         limits: { maxModelRequests: 12 },
         systemPrompt: '你是 Nomi 视频创作助手。根据真实工具结果回答。当前宿主只能创建试拍草稿，报价和生成由画布提交提供；不能假称已生成。',
       });
@@ -222,10 +227,15 @@ async function main() {
           try { await lane.execute({ kind: 'prompt', text }); }
           catch (e) { error = e instanceof Error ? e.message : String(e); }
           const parts = lane.projection().parts.slice(start);
-          const calls = parts.filter(p => p.kind === 'tool-call').map(p => ({ name: (p as { toolName: string }).toolName,
-            state: (p as { state?: string }).state }));
-          const results = parts.filter(p => p.kind === 'tool-result').map(p => ({ name: (p as { toolName?: string }).toolName,
-            isError: (p as { isError?: boolean }).isError, text: String((p as { text?: string }).text ?? '').slice(0, 400) }));
+          const toolParts = parts.filter(p => p.kind === 'tool');
+          const calls = toolParts.map(p => ({ name: p.toolCall.name ?? p.toolCall.title,
+            state: p.toolCall.status }));
+          const results = toolParts
+            .filter(p => p.toolCall.status === 'completed' || p.toolCall.status === 'failed')
+            .map(p => ({ name: p.toolCall.name ?? p.toolCall.title,
+              isError: p.toolCall.status === 'failed',
+              text: (p.toolCall.content?.[0]?.type === 'content' && p.toolCall.content[0].content.type === 'text'
+                ? p.toolCall.content[0].content.text : '').slice(0, 400) }));
           const assistantText = parts.filter(p => p.kind === 'assistant-text').map(p => (p as { text: string }).text).join('\n');
           turns.push({ input: text, error, calls, results, assistantText: assistantText.slice(0, 2500),
             httpCalls: httpLog.length - httpStart, shotCount: shots.length });

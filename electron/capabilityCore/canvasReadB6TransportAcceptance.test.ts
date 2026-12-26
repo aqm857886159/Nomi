@@ -28,6 +28,7 @@ import {
   assertVerifiedCapabilityInvocation,
   createInternalCanvasReadVerifiedInvocationFactory,
 } from "./verifiedCapabilityInvocation";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 const tempDirs: string[] = [];
 const previousCapabilityDir = process.env[CAPABILITY_DIR_ENV];
@@ -160,7 +161,7 @@ async function capturePiAuthority() {
     randomId: () => "surface-b6",
   });
   const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-instance-b6" });
-  const binding = await registry.commitCanvasRead(owner, {
+  const binding = await openAndCommit(registry, owner, {
     projectId: IDENTITY.projectId,
     suspension,
   });

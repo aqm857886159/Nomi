@@ -563,7 +563,7 @@ describe('宿主配置隔离：隔离起的 App 读写不到用户真实的 Clau
     const hostVarsOnly = { ...developerShell, ...Object.fromEntries(MCP_CLIENT_HOST_ENV_VARS.map((name) => [name, path.join(dirs.hostConfigDir, name)])) }
     const oldLauncher = isolatedHostConfigLeaks(hostVarsOnly, { baseEnv: developerShell, accountHome: realHome }).leaks
     expect([...new Set(oldLauncher.map((leak) => leak.client))].sort()).toEqual(platform === 'linux' ? ['cursor', 'workbuddy'] : ['claude-desktop', 'cursor', 'workbuddy'])
-    for (const leak of oldLauncher) expect(leak.path.startsWith(realHome), `${leak.client} → ${leak.path}`).toBe(true)
+    for (const leak of oldLauncher) expect(inside(realHome, leak.path), `${leak.client} → ${leak.path}`).toBe(true)
     expect(() => withIsolatedHostConfig(developerShell, { hostConfigDir: dirs.hostConfigDir, baseEnv: developerShell })).not.toThrow()
   })
 
@@ -615,17 +615,33 @@ describe('closeElectronWithin', () => {
 
   test('优雅关闭到上限没结束：杀掉关之前拍下的整棵树、放掉管道（Linux 上帮手进程攥着管道的最小复现）', async () => {
     // 主进程忽略 SIGTERM 且常驻；孙进程继承它的 stdout / stderr——Electron 的帮手进程就是这样让 Playwright 的 close 永远等不到管道关。
-    const grandchild = 'process.on("SIGTERM", () => {}); process.stdout.write("grandchild-ready\\n"); setInterval(() => {}, 1000)'
-    const script = `process.on('SIGTERM', () => {}); require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'inherit' }); setInterval(() => {}, 1000)`
-    const child = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'pipe'] })
-    await new Promise((resolve) => { let seen = ''; child.stdout.on('data', (chunk) => { seen += chunk; if (seen.includes('grandchild-ready')) resolve() }) })
-    const tree = descendantPids(child.pid)
-    expect(tree.length).toBeGreaterThan(0)
-    // 关闭永远不回（new Promise(() => {})）：closeElectronWithin 照样返回，上限就生效了；挂住的话这条测试自己超时变红。
-    // 不量墙钟（check:test-waits 的 wallclock-budget-assertion：判据要和机器快慢无关）。
-    await closeElectronWithin({ process: () => child }, () => new Promise(() => {}), 300)
-    await expect.poll(() => [child.pid, ...tree].filter(alive).length, { timeout: 5000 }).toBe(0)
-    expect(child.stdout.destroyed && child.stderr.destroyed).toBe(true)
+    const grandchild = 'process.on("SIGTERM", () => {}); process.stdout.write("grandchild-ready " + process.pid + " " + process.ppid + "\\n"); setTimeout(() => process.exit(2), 30000)'
+    const script = `process.on('SIGTERM', () => {}); require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(grandchild)}], { stdio: 'inherit', windowsHide: true }); setTimeout(() => process.exit(2), 30000)`
+    const child = spawn(process.execPath, ['-e', script], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    // Windows closes with taskkill /T, without a ps snapshot. Check the actual helper independently on every platform.
+    const helper = await new Promise((resolve, reject) => {
+      let seen = ''
+      child.on('error', reject)
+      child.stdout.on('data', (chunk) => {
+        seen += chunk
+        const match = /grandchild-ready (\d+) (\d+)\r?\n/.exec(seen)
+        if (match && Number(match[2]) === child.pid) resolve(Number(match[1]))
+      })
+    })
+    const neighbor = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore', windowsHide: true })
+    try {
+      const tree = descendantPids(child.pid)
+      if (process.platform !== 'win32') expect(tree).toContain(helper)
+      expect(alive(helper)).toBe(true)
+      // 关闭永远不回，按真实进程的退出状态判，不量墙钟。
+      await closeElectronWithin({ process: () => child }, () => new Promise(() => {}), 300)
+      await expect.poll(() => [child.pid, helper, ...tree].filter(alive), { timeout: 5000 }).toEqual([])
+      expect(child.stdout.destroyed && child.stderr.destroyed).toBe(true)
+      expect(alive(neighbor.pid)).toBe(true)
+    } finally {
+      neighbor.kill('SIGKILL')
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+    }
   })
 
   test('攥着管道的进程已经不在树里（被过继走了）：照样把管道放掉，走查进程不被它拖住', async () => {
@@ -708,6 +724,23 @@ describe('withLinuxNoSandbox', () => {
   test('non-Linux spawns keep their original arguments', () => {
     expect(withLinuxNoSandbox(['.', '--disable-gpu'], 'darwin')).toEqual(['.', '--disable-gpu'])
     expect(withLinuxNoSandbox(['.', '--disable-gpu'], 'win32')).toEqual(['.', '--disable-gpu'])
+  })
+
+  // Electron 45 带着它就没有 WebGL：走查写回来时起飞前就报错，不留到 3D 画面打不开才超时。
+  test('--use-gl=swiftshader：直接 spawn 和 launchNomiApp 两个入口都当场报错；还能用的显卡参数照常放行', async () => {
+    const reason = /带 --use-gl=swiftshader 就没有 WebGL/
+    for (const platform of ['darwin', 'linux', 'win32']) {
+      expect(() => quietElectronSpawn(['.', '--use-gl=swiftshader'], {}, platform)).toThrow(reason)
+      expect(withLinuxNoSandbox(['.', '--use-angle=metal', '--enable-unsafe-swiftshader'], platform)).toEqual(expect.arrayContaining(['--use-angle=metal', '--enable-unsafe-swiftshader']))
+    }
+    const launch = vi.spyOn(playwrightElectron, 'launch')
+    const root = makeTempDir('nomi-retired-gl-')
+    try {
+      await expect(launchNomiApp({ tempRoot: root, executablePath: '/fixture/Nomi', waitForWindow: false, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })).rejects.toThrow(reason)
+      expect(launch).not.toHaveBeenCalled()
+    } finally {
+      launch.mockRestore()
+    }
   })
 })
 

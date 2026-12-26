@@ -5,6 +5,8 @@ import type { ApiKeyRecord } from "./secrets";
 import type { ParamMap } from "./paramTranslate";
 import type { WireModelDeclaration } from "../shared/modelArchetypes/wireModelIdentity";
 import type { TransportAbandonDisposition, TransportDelivery } from "./transportDelivery";
+import type { WireIdempotencyShape } from "../shared/generationIdempotencyKey";
+import { catalogKeyForVendorAlias } from "../shared/catalog/vendorModelAliases";
 import catalogVersion from "./catalogVersion.json";
 import { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS } from "../shared/contracts/modelAccessCapabilities";
 import { type VendorAuthType } from "../shared/catalog/vendorAuth";
@@ -407,6 +409,8 @@ export type HttpOperation = {
      * derivation of the bound identity key (`deriveWireIdempotencyKey`), never the internal identity key itself.
      */
     header?: string;
+    /** 供应商限定的写法（缺省 hex）。秘塔出图口只收 UUID，视频口收任意 1–256 字符。 */
+    shape?: WireIdempotencyShape;
   };
   mediaResponse?: MediaResponse;
   method: string;
@@ -690,10 +694,10 @@ export function selectExecutableModel(
   const inBucket = models.filter(
     (m) => m.vendorKey === vendorKey && m.enabled && (!kind || m.kind === kind),
   );
-  return (
-    inBucket.find((m) => m.modelKey === modelKey) ||
-    inBucket.find((m) => m.modelAlias === modelKey)
-  );
+  const selected = inBucket.find((m) => m.modelKey === modelKey) || inBucket.find((m) => m.modelAlias === modelKey);
+  if (selected) return selected;
+  const canonical = catalogKeyForVendorAlias(vendorKey, modelKey);
+  return canonical ? inBucket.find((m) => m.modelKey === canonical) : undefined;
 }
 
 /** ProfileKind → 计费/目录口径（纯查表；从 runtime 下沉，R12 巨壳净减，runtime re-export 保 API）。 */

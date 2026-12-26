@@ -7,6 +7,10 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { LANE_ERROR_CODES, projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
+import { creatorSentenceOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { desktopT } from '../../../../electron/desktopStrings'
+import { laneToolFailureSummary } from '../lane/laneToolFailureText'
+import { describeSurfaceFailure } from '../../observability/classifyError'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../../observability/testSupport/fiveFailures'
 import { V4ErrorBar, V4ToolFailureRow } from './AgentPanelV4Receipt'
@@ -155,6 +159,19 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     }
   })
 
+  it.each(['zh-CN', 'en'] as const)('没做成的那一步带着写给创作者的整句：行上就是它，点开也只有它，不垫通用提示、不露内部码（%s）', async (locale) => {
+    await i18n.changeLanguage(locale)
+    const sentence = desktopT('export.assetUnreadable', { clips: tx('runtime.export.media.clip', { time: '0:03', name: '雨夜' }), formats: '' }, locale)
+    const failure: LaneToolPublicFailure = { code: 'export_not_started', ...creatorSentenceOf(sentence) }
+    await act(async () => root.render(<MantineProvider env="test"><V4ToolFailureRow reason={laneToolFailureSummary(tx, failure)} failure={failure} onAction={vi.fn()} /></MantineProvider>))
+    const row = host.querySelector<HTMLElement>('[data-v4-block="tool-error"]')!
+    expect(row.textContent).toContain(sentence)
+    await act(async () => Array.from(row.querySelectorAll('button')).find((button) => button.textContent === tx('agentPanelV4.expand'))!.click())
+    expect(row.querySelector('pre')!.textContent).toBe(sentence)
+    expect(row.textContent).not.toContain(tx('agentPanelV4.errorCheckStatus'))
+    expect(row.textContent).not.toContain(failure.code)
+  })
+
   it('面板里找不到模型选择器时，「换个模型」去设置 › 模型，不留一颗点了没反应的按钮', async () => {
     await act(async () => root.render(<MantineProvider env="test"><V4ErrorBar reason={raws.guard} raw={raws.guard} onAction={vi.fn()} /></MantineProvider>))
     const opened: unknown[] = []
@@ -166,5 +183,57 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     } finally {
       window.removeEventListener('nomi-open-settings', listener)
     }
+  })
+})
+
+describe.each(['zh-CN', 'en'] as const)('Agent 错误条 · 上一环已经说清原因，下面不再写「没认出来」（%s）', (locale) => {
+  it('附件不在项目里：只有点名那一句', async () => {
+    await i18n.changeLanguage(locale)
+    const sentence = tx('agentPanelV4.attachmentsGone', { names: '海边.png' })
+    const { bar, names } = await renderBar({
+      reason: sentence, raw: 'agent_lane_attachment_gone', localizedReason: sentence,
+      identity: projectDomainProblem('lane', 'agent_lane_attachment_gone'), onAction: vi.fn(),
+    })
+    expect(Array.from(bar.querySelectorAll('p')).map((line) => line.textContent)).toEqual([sentence])
+    expect(names[0]).toBe(label.agentRetry())
+  })
+
+  it('对话命令的每一个码都一样；只有兜底码的原因还没认出来，提示照留', async () => {
+    await i18n.changeLanguage(locale)
+    for (const code of LANE_ERROR_CODES) {
+      const { bar } = await renderBar({ reason: 'x', raw: `${code}: internal`, localizedReason: 'x', identity: projectDomainProblem('lane', code), onAction: vi.fn() })
+      const lines = Array.from(bar.querySelectorAll('p')).map((line) => line.textContent)
+      expect(lines, code).toEqual(code === 'agent_lane_execute_failed' ? ['x', describeSurfaceFailure(`${code}: internal`).hint] : ['x'])
+    }
+    expect(describeSurfaceFailure('agent_lane_execute_failed').hint).toBe(tx('generationCommon.observability.error.unknown.hint'))
+  })
+
+  it('认得出的生成失败：原来那句提示照留', async () => {
+    await i18n.changeLanguage(locale)
+    const plain = await renderBar({ reason: raws.ratelimit, raw: raws.ratelimit, onAction: vi.fn() })
+    const hint = plain.bar.querySelectorAll('p')[1]?.textContent
+    expect(hint).toBeTruthy()
+    const { bar } = await renderBar({ reason: 'x', raw: raws.ratelimit, localizedReason: 'x', identity: describeSurfaceFailure(raws.ratelimit).identity, onAction: vi.fn() })
+    expect(bar.querySelectorAll('p')[1]?.textContent).toBe(hint)
+  })
+})
+
+describe('Agent 错误条 · 模型超时用投影事实的码，不拿报文重判', () => {
+  const RAW = 'Nomi model first-token timeout after 300000ms'
+  const identity = projectDomainProblem('trace', 'model-timeout:first-token')
+
+  it('反馈带 trace.model-timeout:first-token；主次按钮照原样；不再显示「请求没发到服务商」', async () => {
+    const onFeedback = vi.fn()
+    const sentence = tx('agentResident.faultFirstToken', { seconds: 300 })
+    const before = await renderBar({ reason: RAW, raw: RAW, localizedReason: sentence, onAction: vi.fn() })
+    const networkHint = tx('generationCommon.observability.error.network.hint')
+    const namesBefore = before.names
+    const { bar, buttons, names } = await renderBar({ reason: sentence, raw: RAW, localizedReason: sentence, identity, onAction: vi.fn(), onFeedback })
+    expect(names).toEqual(namesBefore)
+    expect(names).toContain(label.switchModel())
+    expect(names).toContain(label.agentRetry())
+    expect(bar.textContent).not.toContain(networkHint)
+    await act(async () => buttons.find((button) => button.textContent?.trim() === label.feedback())!.click())
+    expect(onFeedback).toHaveBeenCalledWith(identity, sentence)
   })
 })

@@ -3,10 +3,10 @@
  * 技能↔工具绑定门岗：**我们自己仓库里**的技能，正文不许复述注册表已经拥有的「工具性质」。
  *
  * 两个理由：技能要拿得出去（焊死工具性质 = 只能在 Nomi 里用），以及防 2026-09-18 那次复发。
- * **只管 `skills/`——用户从外面装进来的技能一律不扫、不拦**，那一半在运行时解决。
+ * **只管 `skills/` 和 `agent-skills/`——用户从外面装进来的技能一律不扫、不拦**，那一半在运行时解决。
  *
  * 判据本体与它为什么这么判，见 `scripts/skill-tool-binding-lib.mjs`。
- * 这里只做两件事：从注册表派生真相视图、把 `skills/` 喂给判据。
+ * 这里只做两件事：从注册表派生真相视图、把两棵技能目录喂给判据。
  *
  * 2026-09-18 补第五类：**字段该填什么值**也是注册表事实。技能写「`durationSec` 一律填 `0`」，
  * 而动词 schema 是 `z.number().positive()`——模型照技能填、被 ajv 当场拒，当天 5 次失败全是这一条。
@@ -14,8 +14,8 @@
  * 过得了就一声不吭，所以举例子、写示例参数都不会被误伤，零误报是结构保证的。
  *
  * 与 `check:mcp-tool-references` 的分工（两个门岗，一条边的两半）：
- *   · 那个管**名字**——技能提到的工具名必须存在 / 不是已退役的。
- *   · 这个管**性质**——名字对了、工具也在，但正文说它是只读的而它其实会写，一样出事。
+ *   · 那个管 MCP 调用示例、内置技能的声明和退役名。
+ *   · 这个管正文动词、时间轴操作和**性质**——名字对了、工具也在，但正文说它是只读的而它其实会写，一样出事。
  *     2026-09-18 那次 4/5 轮不干活就是后者，名字全程正确。
  */
 import fs from 'node:fs'
@@ -23,7 +23,10 @@ import path from 'node:path'
 import ts from 'typescript'
 import { fileURLToPath } from 'node:url'
 import { CAPABILITY_ALIAS_ENTRIES } from '../electron/shared/agentCapabilities/registry'
+import { SHOT_WRITES } from '../electron/shared/agentCapabilities/isShotWrite'
 import { VERB_DECLARATIONS } from '../electron/shared/agentCapabilities/verbDeclarations'
+import { listFilesRecursive } from './skills-format-lib.mjs'
+import { findInvalidSkillReferences } from './skill-tool-references'
 import { faceByTool, facesOf, retiredFor } from './skill-tool-binding-faces'
 import { findEffectRestatements, findFalseFieldValues, findUnknownFieldNames, declaredToolsOf, objectShapeOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
 
@@ -69,7 +72,7 @@ if (vacuous.length > 0) {
 }
 
 // 第六类：字段名。每个动词的模型面字段树 + 宿主面字段树，全部从 Zod 取（`skill-tool-binding-faces.ts`）；退役词 = 宿主面有、该文字所属动词的模型面全无。
-if (retiredFor(new Map([['draft_shots', faceByTool.get('draft_shots')!]])).size === 0) {
+if (SHOT_WRITES.some(name => !faceByTool.has(name) || retiredFor(facesOf([name])).size === 0)) {
   console.error('❌ 退役词表是空的：宿主面或模型面读不出字段树，字段名对账会什么都不查就报绿。')
   process.exit(1)
 }
@@ -78,19 +81,19 @@ if (retiredFor(new Map([['draft_shots', faceByTool.get('draft_shots')!]])).size 
 // 名单只登记「哪份文件在对哪几个动词说话」，字段名一个不抄——对账用的键全从上面的 Zod 取。
 // 新增一处手写的模型面文字就加一行（动词声明文件自己的描述不在此列：它和 schema 同处一个文件）。
 const MODEL_FACING_TEXT_SOURCES: readonly { file: string; tools: readonly string[] }[] = [
-  { file: 'electron/agentLane/laneModelContext.ts', tools: ['draft_shots', 'list_models'] },
-  { file: 'electron/agentLane/laneContextBudget.mts', tools: ['draft_shots', 'list_models'] },
-  { file: 'electron/shared/generationProblem.ts', tools: ['draft_shots', 'list_models', 'generate'] },
-  { file: 'electron/shared/agentLane/laneFailureFromDecision.ts', tools: ['draft_shots', 'list_models', 'generate'] },
+  { file: 'electron/agentLane/laneModelContext.ts', tools: [...SHOT_WRITES, 'list_models'] },
+  { file: 'electron/agentLane/laneContextBudget.mts', tools: [...SHOT_WRITES, 'list_models'] },
+  { file: 'electron/shared/generationProblem.ts', tools: [...SHOT_WRITES, 'list_models', 'generate'] },
+  { file: 'electron/shared/agentLane/laneFailureFromDecision.ts', tools: [...SHOT_WRITES, 'list_models', 'generate'] },
 ]
 
-const skillsDir = path.join(repoRoot, 'skills')
-const skillFiles = fs.existsSync(skillsDir)
-  ? fs.readdirSync(skillsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => path.join(skillsDir, entry.name, 'SKILL.md'))
-      .filter((file) => fs.existsSync(file))
-  : []
+const skillFiles = ['skills', 'agent-skills'].flatMap(root => {
+  const dir = path.join(repoRoot, root)
+  const entries: string[] = listFilesRecursive(dir)
+  const files = entries.filter(file => path.basename(file) === 'SKILL.md')
+  if (!files.length) throw new Error(`${root} 下未找到 SKILL.md`)
+  return files.map(file => path.join(dir, file))
+})
 
 const offenders: string[] = []
 let scanned = 0
@@ -99,6 +102,9 @@ for (const file of skillFiles) {
   const source = fs.readFileSync(file, 'utf8')
   const declared = declaredToolsOf(source)
   if (declared.length > 0) scanned += 1
+  for (const finding of findInvalidSkillReferences(source, declared)) {
+    offenders.push(`${relative}:${finding.line} [${finding.kind}] ${finding.name} —— ${finding.text}`)
+  }
   for (const finding of findEffectRestatements(source, declared, effectByAlias)) {
     const subject = finding.tools.length > 0 ? finding.tools.join(', ') : '（泛指工具）'
     offenders.push(`${relative}:${finding.line} [${finding.kind}] ${subject} —— ${finding.text}`)
@@ -126,9 +132,10 @@ for (const source of MODEL_FACING_TEXT_SOURCES) {
 }
 
 if (offenders.length > 0) {
-  console.error(`✖ ${offenders.length} 处技能正文与注册表对不上（复述了工具性质 / 给字段规定了收不下的值 / 教了模型面没有的字段名）：`)
+  console.error(`✖ ${offenders.length} 处技能正文与注册表对不上（动词或时间轴操作不存在 / 复述了工具性质 / 给字段规定了收不下的值 / 教了模型面没有的字段名）：`)
   for (const offender of offenders) console.error(`  ${offender}`)
   console.error('')
+  console.error('  [verb] 核对动词注册表和 MCP 工具名。[operation] 核对 nomi_timeline_edit 编辑计划的 kind，操作表在 electron/shared/timeline/timelineOperations.ts。')
   console.error('  读/写、要不要先问用户、花不花钱、可不可逆——这四件事住在 CapabilityContract 上，')
   console.error('  并且已经由 verbConsequence(effect, nextAction) 派生成模型读到的后果句')
   console.error('  （electron/shared/agentCapabilities/verbDeclaration.ts:140，全仓只此一份）。')
@@ -143,4 +150,4 @@ if (offenders.length > 0) {
   process.exit(1)
 }
 
-console.log(`✅ 技能↔工具绑定：${skillFiles.length} 个技能（其中 ${scanned} 个声明了工具）正文均未复述 ${effectByAlias.size} 个已注册工具的性质，字段名与 ${handWritten} 份手写模型面文字都对得上模型面 schema`)
+console.log(`✅ 技能↔工具绑定：${skillFiles.length} 个技能（其中 ${scanned} 个声明了工具）动词和时间轴操作对账通过，正文均未复述 ${effectByAlias.size} 个已注册工具的性质，字段名与 ${handWritten} 份手写模型面文字都对得上模型面 schema`)

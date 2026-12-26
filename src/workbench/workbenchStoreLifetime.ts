@@ -8,7 +8,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../../electron/shared/age
 import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
 import { declareStoreLifetime } from './project/storeLifetime'
 import { cloneBuiltinCategories, DEFAULT_CATEGORY_ID } from './project/projectCategories'
-import { createDefaultComposition } from './timeline/composition'
+import { createDefaultTimeline } from './timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from './workbenchStore'
 import { createDefaultWorkbenchDocument } from './workbenchTypes'
 
@@ -76,23 +76,25 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     projectAgentApprovalPolicy: 'project',
     projectAgentDockCollapsed: 'project',
     timeline: 'project',
+    unreadTimelineContent: 'project',
     timelinePlayheadFrame: 'project',
     persistedTimelineScale: 'project',
-    timelineFitKey: 'project',
+    timelineFit: 'project',
     timelinePlaying: 'project',
     selectedTimelineClipIds: 'project',
-    selectedTextClipId: 'project',
     timelineSnapGuide: 'project',
     timelineSplitMode: 'project',
     timelineHistory: 'project',
     detachedTimelineClips: 'project',
+    timelineClipboard: 'project',
     editingPanelLayout: 'project',
     editingPanelHistory: 'project',
     // 「两侧栏放不下时留哪边」：上一个项目里点开的是哪边，与新项目无关。
     editingPanelKeep: 'project',
+    previewAssetKinds: 'project',
   },
   releaseProject: () => {
-    const timeline = createDefaultComposition()
+    const timeline = createDefaultTimeline()
     const emptyDocument = createDefaultWorkbenchDocument()
     useWorkbenchStore.setState({
       workspaceMode: 'generation',
@@ -118,12 +120,13 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       projectAgentApprovalPolicy: DEFAULT_PROJECT_AGENT_APPROVAL_POLICY,
       projectAgentDockCollapsed: false,
       timeline,
+      unreadTimelineContent: null,
       timelinePlayheadFrame: timeline.playheadFrame,
       persistedTimelineScale: timeline.scale,
-      timelineFitKey: '',
+      timelineFit: { auto: true, viewportWidth: 0 },
       timelinePlaying: false,
       selectedTimelineClipIds: [],
-      selectedTextClipId: '',
+      timelineClipboard: null,
       timelineSnapGuide: null,
       timelineSplitMode: false,
       timelineHistory: createTimelineHistory(),
@@ -131,6 +134,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       editingPanelLayout: cloneEditingPanelLayout(EDITING_PANEL_DEFAULTS),
       editingPanelHistory: createLayoutHistory(),
       editingPanelKeep: 'source',
+      previewAssetKinds: null,
     })
   },
 })

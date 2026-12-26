@@ -33,10 +33,14 @@ describe('文本任务错误给人看的那一句', () => {
 
   it('断流错误过桥后保留完整的本地化提示', () => {
     const message = desktopT('textTask.streamCut')
-    const error = vendorErrorFromRuntimeFacts({ kind: 'timeout', message }, 'provider')
+    const error = vendorErrorFromRuntimeFacts({ kind: 'timeout', neverSent: false, message }, 'provider')
     expect.assert(error)
-    const shown = textTaskFailureText(new Error(encodeVendorErrorMessage(error)))
-    expect(shown).toBe(message)
+    const marked = encodeVendorErrorMessage(error)
+    const shown = textTaskFailureText(new Error(marked))
+    // 和画布节点上的错误提示同一套话：标题 + 主进程说清是哪一种的那句。这里不再自己单开一支。
+    const report = classifyGenerationError(marked)
+    expect(report.hint).toBe(message)
+    expect(shown).toBe([report.reason, message].join(' '))
     expect(shown).not.toContain('NOMI_VENDOR_ERR_B64')
   })
 

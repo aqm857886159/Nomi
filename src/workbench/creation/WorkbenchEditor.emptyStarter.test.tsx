@@ -8,7 +8,7 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
 import TimelinePreview from '../preview/TimelinePreview'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import WorkbenchEditor from './WorkbenchEditor'
 
@@ -369,7 +369,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
 
     const timeline = createDefaultTimeline()
     await act(async () => {
-      root!.render(<TimelinePreview activeClips={[]} aspectRatio="16:9" fps={timeline.fps} playheadFrame={0} timeline={timeline} />)
+      root!.render(<TimelinePreview aspectRatio="16:9" fps={timeline.fps} playheadFrame={0} timeline={timeline} />)
     })
     const canvas = container!.querySelector('.workbench-preview-player__canvas')!
     expect(canvas.querySelector('[data-board="u3.preview.empty-stage"]')).not.toBeNull()

@@ -6,7 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { MAX_LINES, SCAN_DIRS, WARNING_LINES } from './check-file-sizes.mjs'
+import { analyzeSource, MAX_LINES, SCAN_DIRS, WARNING_LINES } from './check-file-sizes.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -38,13 +38,20 @@ function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
   fs.symlinkSync(path.join(repoRoot, 'node_modules'), nodeModulesLink, 'junction')
   fs.mkdirSync(path.join(root, 'src'), { recursive: true })
   fs.mkdirSync(path.join(root, 'electron'), { recursive: true })
+  // 依赖只给 Prettier 用。Windows 的联接是目录，Unix 的链接不是目录，末尾不能加斜杠。
+  fs.writeFileSync(path.join(root, '.gitignore'), '/node_modules\n')
   writeFiles(root, baseFiles)
 
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
   git('init', '--quiet', '-b', 'main')
   git('config', 'user.email', 'test@example.com')
   git('config', 'user.name', 'Test')
+  // 暂存前先验，规则漏掉时不用等 Git 走完真实依赖目录才能报错。
+  assert.equal(git('check-ignore', '--', 'node_modules').trim(), 'node_modules')
   git('add', '-A')
+  assert.deepEqual(git('ls-files', '-z').split('\0').filter(Boolean).sort(), [
+    '.gitignore', 'scripts/check-file-sizes.mjs', 'scripts/lib/gitPaths.mjs', ...Object.keys(baseFiles),
+  ].sort(), '临时仓库只收当前案例的材料')
   git('commit', '--quiet', '--no-verify', '-m', 'base')
   if (originRef) {
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
@@ -227,6 +234,15 @@ test('阴性回放（#1745）：两条并行 PR 分别缩减不同超线文件�
   git('merge', '--quiet', '--no-ff', 'pr-b', '-m', 'merge pr-b')
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   assert.equal(runGate(root).status, 0)
+})
+
+test('桌面双语词典只免静态文案，取词函数和计算值仍计入体积', async () => {
+  const file = 'electron/desktopStrings.ts'
+  const entries = Array.from({ length: MAX_LINES }, (_, i) => `"copy.${i}": "text"`).join(',')
+  const dict = `export const desktopTranslations = { "zh-CN": {${entries}}, en: {${entries}} } as const`
+  assert.ok((await analyzeSource(file, dict)).formattedLines < WARNING_LINES)
+  assert.ok((await analyzeSource(file, dict + '\n' + fixtureContent(MAX_LINES))).formattedLines > MAX_LINES)
+  assert.ok((await analyzeSource(file, dict.replaceAll('"text"', 'translate()'))).formattedLines > MAX_LINES)
 })
 
 test('阴性对照：删注释不改变格式化代码行数；测试 / .d.ts / .generated / i18n 豁免；NOMI_FILESIZE_PATHS 保留重命名溯源', (t) => {

@@ -7,6 +7,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { PromptIntent } from '../../assets/promptRewrite'
 import { promptTextBetween, replacePromptRange } from '../../assets/promptTranslateDoc'
 import { parsePromptSegments, type PromptReference } from '../../assets/promptMentions'
+import { rangeText, readRange, replaceWithBlocks } from '../../common/richTextContent'
 import { diffRewrite } from './rewriteDiff'
 
 /**
@@ -76,66 +77,6 @@ export function setRewriteDocumentIdentityTransaction(state: EditorState, id: st
   return state.tr.setMeta(rewriteSessionKey, { type: 'document', id } satisfies RewriteMeta)
 }
 
-// —— 区间里的文字与「文字偏移 → 文档位置」 ——————————————————————————————————————
-
-/** 区间文字 + 每个字符对应的文档位置（块之间补的换行没有位置，记 -1）。 */
-type RangeText = { text: string; positions: number[] }
-
-function readRange(doc: ProseMirrorNode, from: number, to: number): RangeText {
-  let text = ''
-  const positions: number[] = []
-  let seenBlock = false
-  doc.nodesBetween(from, to, (node, pos) => {
-    if (node.isTextblock) {
-      if (doc.type.schema.nodes.assetMention ? seenBlock : text.length > 0) {
-        text += '\n'
-        positions.push(-1)
-      }
-      seenBlock = true
-      return true
-    }
-    if (doc.type.schema.nodes.assetMention && (node.type.name === 'hardBreak' || node.type.name === 'assetMention')) {
-      // A chip occupies one editor position regardless of the encoded URL length.
-      positions.push(pos)
-      text += node.type.name === 'hardBreak' ? '\n' : '\ufffc'
-      return false
-    }
-    if (node.isText) {
-      const start = Math.max(from, pos)
-      const end = Math.min(to, pos + node.nodeSize)
-      const chunk = node.text!.slice(start - pos, end - pos)
-      for (let index = 0; index < chunk.length; index += 1) positions.push(start + index)
-      text += chunk
-      return false
-    }
-    return true
-  })
-  return { text, positions }
-}
-
-export function rangeText(doc: ProseMirrorNode, from: number, to: number): string {
-  return readRange(doc, from, to).text
-}
-
-/** 选区两头的空白不算要改的字：缩到第一个 / 最后一个非空白字符。 */
-export function trimmedRange(doc: ProseMirrorNode, from: number, to: number): { from: number; to: number; text: string } | null {
-  const { text, positions } = readRange(doc, from, to)
-  let start = 0
-  let end = text.length
-  while (start < end && /\s/.test(text[start]!)) start += 1
-  while (end > start && /\s/.test(text[end - 1]!)) end -= 1
-  if (start >= end) return null
-  let first = start
-  while (first < end && positions[first] === -1) first += 1
-  let last = end - 1
-  while (last > first && positions[last] === -1) last -= 1
-  const trimmedFrom = positions[first]
-  const trimmedTo = positions[last]
-  if (trimmedFrom === undefined || trimmedTo === undefined || trimmedFrom < 0 || trimmedTo < 0) return null
-  const resolvedTo = trimmedTo + 1
-  return { from: trimmedFrom, to: resolvedTo, text: rangeText(doc, trimmedFrom, resolvedTo) }
-}
-
 /** 「段尾」：区间最后一个字所在文字块的末尾，✓ ✕ 跟在这里。 */
 function paragraphEnd(doc: ProseMirrorNode, to: number): number {
   const $to = doc.resolve(Math.min(to, doc.content.size))
@@ -189,19 +130,11 @@ function acceptRewriteTransaction(state: EditorState): Transaction | null {
   const tr = session.promptIntent ? replacePromptRange(state, session, result, liveReferences(state.doc)) : state.tr
   if (!session.promptIntent) {
     const $from = state.doc.resolve(from)
-    const $to = state.doc.resolve(to)
-    if ($from.sameParent($to) && $from.parent.isTextblock && !result.includes('\n')) {
-      tr.replaceWith(from, to, state.schema.text(result, $from.marks()))
-    } else {
-      const paragraph = state.schema.nodes.paragraph
-      if (!paragraph) return null
-      const blocks = result
-        .split(/\n+/)
-        .filter((line) => line.length > 0)
-        .map((line) => paragraph.create(null, state.schema.text(line)))
-      if (blocks.length === 0) return null
-      tr.replace(from, to, new Slice(Fragment.from(blocks), 1, 1))
-    }
+    const lines = result.split(/\n+/).filter(Boolean)
+    const marks = lines.length === 1 && $from.sameParent(state.doc.resolve(to)) ? $from.marks() : []
+    const blocks = lines.map((line) => state.schema.nodes.paragraph.create(null, state.schema.text(line, marks)))
+    if (blocks.length === 0) return null
+    replaceWithBlocks(tr, from, to, new Slice(Fragment.from(blocks), blocks.length > 1 ? 1 : 0, 0))
   }
   const end = Math.min(tr.mapping.map(to, 1), tr.doc.content.size)
   tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1))
@@ -510,7 +443,7 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
   })
 }
 
-/** 文稿与提示词编辑器共用（画布文字节点不挂）：见 `RICH_TEXT_FEATURE_EXTENSIONS`。 */
+/** 文稿与提示词编辑器共用（画布文字节点不挂）：文稿经 `useNomiRichTextEditor` 的 `aiRewrite` 打开。 */
 export const AiRewriteExtension = Extension.create({
   name: 'aiRewrite',
   priority: 1050,

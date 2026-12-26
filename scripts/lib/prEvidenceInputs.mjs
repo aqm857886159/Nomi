@@ -14,7 +14,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { loadManifests } from '../check-board-parity.mjs'
-import { BOARD_ASSET_PATH, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
+import { readTreeSnapshot } from './walkthroughBaselineGuard.mjs'
+import { BOARD_ASSET_PATH, BOARD_TEXT_ASSET, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -79,13 +80,13 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
  * 验收的版本和 PR 当前 head 的关系（2026-10-21 协调审后）：严格相等会逼人绕门岗——验收后 PR 和 main 冲突，协调要合一次 main，head 就变了。
  * 放行的只有：accepted == head；或 accepted 是 head 的祖先，且 head 沿第一父链上、accepted 之后的提交只有两类：
  *   · 从 main 合进来的合并提交，而且是干净的自动合并（树 == git merge-tree --write-tree <M^1> <M^2> 的结果；树不同 = 有人工解过冲突，要重验）；
- *   · 只改 docs/evidence/** 下图片 / 数据 / 文本（png jpg webp gif json md txt csv log）的提交（附验收证据用，不许可执行类型和符号链接）。
+ *   · 只改 docs/evidence/** 下文本数据（json md txt csv log）的提交（附验收证据用，不许可执行类型和符号链接）。
  * 分支自己任何别的非合并提交 → 红（要重验）。
  * git(args) → 标准输出，失败抛错（错误带 status）。返回 { ok: true, note } | { ok: false, reason } | { unknown: true, reason }；
  * unknown = 算不了（浅克隆 / 没有这个提交 / 没有 main 引用）：CI 提示「本机核」，合并前扫描把它当红。
  */
-/** 验收之后允许附在 docs/evidence/ 下的文件类型：图片 / 数据 / 文本，不含任何可执行类型。 */
-export const EVIDENCE_EXTENSIONS = /\.(?:png|jpe?g|webp|gif|json|md|txt|csv|log)$/i
+/** 验收之后允许附在 docs/evidence/ 下的文件类型：仅文本数据，不含图片或可执行类型。 */
+export const EVIDENCE_EXTENSIONS = /\.(?:json|md|txt|csv|log)$/i
 
 export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main', evidencePrefix = 'docs/evidence/' }) {
   const run = (args) => { try { return { ok: true, out: String(git(args)).trim() } } catch (error) { return { ok: false, status: error?.status } } }
@@ -146,19 +147,21 @@ export function suppressionsAt({ git, sha }) {
 export function boardsAtHead({ git, sha }) {
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'pr-boards-'))
   try {
-    const entries = String(git(['ls-tree', '-r', '-z', sha, 'docs/design/boards/'])).split(String.fromCharCode(0)).filter(Boolean)
+    // 固定到同一棵树。文件清单保留全部资源的对象号，文本由现有批量读口按字节取，图片不解包。
+    const gitDir = String(git(['rev-parse', '--absolute-git-dir'])).replace(/\r?\n$/, '')
+    const { entries, texts } = readTreeSnapshot(gitDir, sha, ['docs/design/boards/'], BOARD_TEXT_ASSET)
+    const textOf = (name) => {
+      if (!texts.has(name)) throw new Error(`取不到拍板文件：${name}`)
+      return texts.get(name)
+    }
     const assets = new Map()
     const artboardDirs = new Set()
     const boards = []
-    for (const entry of entries) {
-      const tab = entry.indexOf('\t')
-      if (tab < 0) continue
-      const oid = entry.slice(0, tab).trim().split(/\s+/)[2]
-      const name = entry.slice(tab + 1)
+    for (const [name, oid] of entries) {
       if (/^docs\/design\/boards\/[^/]+\/[^/]+\.board\.json$/.test(name)) {
         const target = path.join(tmp, name)
         fs.mkdirSync(path.dirname(target), { recursive: true })
-        fs.writeFileSync(target, git(['show', `${sha}:${name}`]))
+        fs.writeFileSync(target, textOf(name))
         const dirRel = path.posix.dirname(name)
         const boardName = path.posix.basename(name, '.board.json')
         boards.push({ dirRel, boardName })
@@ -171,7 +174,6 @@ export function boardsAtHead({ git, sha }) {
       }
     }
     const manifests = loadManifests(path.join(tmp, 'docs/design/boards/2026-10-08'))
-    const texts = new Map()
     for (const { dirRel, boardName } of boards) {
       const manifest = manifests[boardName]
       if (!manifest || manifest.ambiguous) continue
@@ -182,11 +184,7 @@ export function boardsAtHead({ git, sha }) {
       })
       const repoPath = (file) => file.startsWith('docs/design/boards/') ? file : `${dirRel}/${file}`
       const blobs = { get: (file) => assets.get(repoPath(file)) }
-      const readText = (file) => {
-        const oid = blobs.get(file)
-        if (!texts.has(oid)) texts.set(oid, String(git(['show', `${sha}:${repoPath(file)}`])))
-        return texts.get(oid)
-      }
+      const readText = (file) => textOf(repoPath(file))
       const artboardBlobs = collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText })
       if (Object.keys(artboardBlobs).length) manifest.__artboardBlobs = artboardBlobs
     }

@@ -227,7 +227,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose li + li { margin-top: 6px; }
 .prose strong { color: var(--ink); }
 .prose a { color: var(--accent); }
-.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
@@ -250,6 +250,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .skill-preview { margin: 24px 0 0; }
 .skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
 .skill-preview.compact-preview { max-width: 680px; }
+.skill-preview .attribution { margin: 8px 0 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -582,10 +583,10 @@ body.mp-lock { overflow: hidden; }
 <p>五阶段（系统按依赖逐段放行，每段完成即暂停审阅）：</p>
 <ol>
 <li><strong>script 剧本审阅</strong> —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。<strong>不碰画布、不花额度。</strong></li>
-<li><strong>storyboard 拆镜头</strong> —— 基于已确认脚本，用 <code>draft_shots</code> 一次产出整份分镜方案，交给用户审阅。</li>
-<li><strong>build 落画布</strong> —— 用户确认方案后，用 <code>draft_shots</code> 把镜头排成节点、<code>arrange_canvas</code> 把产品/风格锚连成参考边。</li>
+<li><strong>storyboard 拆镜头</strong>　从已确认的脚本提取产品和风格，用 <code>add_anchors</code> 保存需要复用的参考卡。用 <code>add_shots</code> 写入镜头，引用返回的真实卡号，交给用户审阅。</li>
+<li><strong>build 落画布</strong>　用户确认后沿用原镜头。用 <code>update_shots</code> 改指定字段，额外连线交给 <code>arrange_canvas</code>。</li>
 <li><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。</li>
-<li><strong>assemble 排时间轴</strong> —— 先用 <code>read_timeline</code> 查看当前时间轴状态，再用 <code>edit_timeline</code> 把已生成的镜头按镜序排入时间轴，收紧前 3 秒钩子与收尾行动号召的节奏。</li>
+<li><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。</li>
 </ol>
 <h2 id="按需查阅方法论技能">按需查阅方法论技能</h2>
 <p>frontmatter 里的 <code>stages[].skill-refs</code> 只作声明，运行时<strong>不会自动注入</strong>子技能正文。推进到对应阶段时，按需用 <code>read</code> 工具读取 <code>&lt;available_skills&gt;</code> 中对应技能的 <code>SKILL.md</code>：</p>
@@ -635,9 +636,9 @@ body.mp-lock { overflow: hidden; }
 </ul>
 <h2 id="视频剪辑">视频剪辑</h2>
 <ul>
-<li>按镜序（shotIndex）排到时间轴，<strong>整体收紧到 15–30 秒</strong>，广告不拖。</li>
+<li>按分镜号排，<strong>总长 15–30 秒</strong>，广告不拖。</li>
 <li>钩子镜留足（别被切短），卖点镜可快切，CTA 尾镜给足停留让人记住品牌。</li>
-<li>音乐/节拍若有，卡点对齐镜头切换（本阶段先排片占位，配乐是后续）。</li>
+<li>有音乐就一起放上，从头开始，结尾淡出。现在还不能和旁白同时响，两样都有时先问要哪个。</li>
 <li>排完提示用户去预览区看流，确认后进导出。</li>
 </ul>
 <h2 id="输入">输入</h2>
@@ -654,7 +655,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/brand-promo/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library metadata and clarifies timeline handoff.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/brand-promo" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   
@@ -693,53 +694,53 @@ body.mp-lock { overflow: hidden; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">视频</p>
-  <a class="card-frame" href="/skills/seedance-2-prompt-guide">
-    <div class="card-media"><img src="/assets/library/seedance-2-prompt-guide-640.webp" alt="Seedance 2 提示词写法" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <a class="card-frame" href="/skills/flux-3-video-guide">
+    
     <div class="card-body">
-      <h3>Seedance 2 提示词写法</h3>
+      <h3>FLUX 3 视频官方指南</h3>
       
-      <p class="card-text">教你给即梦 Seedance 2.0 写提示词：@ 引用素材、运镜与时间分段、延长与编辑、卡点、电商与短剧模板。</p>
+      <p class="card-text">Black Forest Labs 官方 FLUX 3 视频路由与写法，内置 6 篇专项参考（年代感/音频/插入镜/关键帧/广告/诊断）。</p>
       
       <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/skill-author">
-    <div class="card-media"><img src="/assets/library/skill-author-640.webp" alt="AI 写技能" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">视频 · 图片</p>
+  <a class="card-frame" href="/skills/kling-official-guide">
+    <div class="card-media"><img src="/assets/library/kling-official-guide-640.webp" alt="可灵官方提示词指南" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>AI 写技能</h3>
+      <h3>可灵官方提示词指南</h3>
       
-      <p class="card-text">把用户给的任意东西（别家的 skill、一段流程文档、或一句需求）转写成一个能用的 Nomi 技能：映射工具、声明能力、换不了的标缺口。用户说「帮我把这个 skill 变成 Nomi 能用的」「照这个做一个技能」时用我。</p>
+      <p class="card-text">可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/workbench-creation">
-    <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="创作助手" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">文字 · 图片 · 视频</p>
+  <a class="card-frame" href="/skills/manju-laoli-suite">
+    <div class="card-media"><img src="/assets/library/manju-laoli-suite-640.webp" alt="漫剧老李 V9 工业化套件" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>创作助手</h3>
+      <h3>漫剧老李 V9 工业化套件</h3>
       
-      <p class="card-text">协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。</p>
+      <p class="card-text">整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">MIT</p>
     </div>
   </a>
 </article>
 <article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/workbench-fixation-planner">
-    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="定妆定景" loading="lazy" decoding="async" width="640" height="360" /></div>
+  <p class="node-title">视频 · 图片</p>
+  <a class="card-frame" href="/skills/minimax-media-official-guide">
+    <div class="card-media"><img src="/assets/library/minimax-media-official-guide-640.webp" alt="MiniMax 媒体官方指南" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
-      <h3>定妆定景</h3>
+      <h3>MiniMax 媒体官方指南</h3>
       
-      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
+      <p class="card-text">MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。</p>
       
-      <p class="card-meta">AGPL-3.0-only</p>
+      <p class="card-meta">MIT</p>
     </div>
   </a>
 </article></div>

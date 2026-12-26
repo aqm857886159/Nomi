@@ -2,185 +2,122 @@ import { describe, expect, it, vi, type MockedFunction } from 'vitest'
 
 import { handleSemanticGenerationGate, waitForOperation } from './mcpSemanticGenerationFlow'
 import type { SemanticGenerationFlowDependencies } from './mcpSemanticGenerationFlow'
-import type { GenerationGateChallengeProjection, GenerationGateConfirmation } from './mcpProtocol'
-
-const challenge: GenerationGateChallengeProjection = {
-  challengeId: 'challenge-1',
-  model: 'fixture-model',
-  costScope: 'generation_submit',
-  maximumCost: 6,
-  currency: 'CNY',
-  expiresAt: '2026-09-04T00:10:00.000Z',
-  handoff: { contractHash: 'digest-1', challengeToken: 'opaque-token' },
-}
-
-const confirmation: GenerationGateConfirmation = {
-  challengeId: challenge.challengeId,
-  confirmed: true,
-  surface: 'client',
-  nextAction: 'in_client',
-  receiptId: 'receipt-1',
-  receiptToken: 'receipt-token-1',
-}
 
 type InvokeMock = MockedFunction<SemanticGenerationFlowDependencies['invoke']>
 
 function dependencies(overrides: Partial<{
   invoke: InvokeMock
-  requestConfirmation: (received: GenerationGateChallengeProjection, signal?: AbortSignal) => Promise<GenerationGateConfirmation>
   locale: () => 'zh-CN' | 'en'
 }> = {}) {
-  const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method, _params, _signal) => {
-    if (method === 'nomi_request_generation_gate') return challenge
-    if (method === 'nomi_decide_generation_gate') return { operationId: 'op-1', leaseHandle: 'lease-submit' }
+  const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method) => {
+    if (method === 'nomi_present_generation_plan') {
+      return {
+        projectId: 'project-1',
+        operationId: 'op-1',
+        shots: ['shot-1'],
+        canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: 'node-1' }], shotCount: 1 },
+        nextAction: 'await_user',
+      }
+    }
     return { operationId: 'op-1', nextAction: 'observe' }
   })
-  const requestConfirmation = vi.fn(async () => confirmation)
   const reply = vi.fn()
   const activeInvoke = overrides.invoke ?? invoke
-  const activeRequestConfirmation = overrides.requestConfirmation ?? requestConfirmation
   return {
     invoke: activeInvoke,
-    requestConfirmation: activeRequestConfirmation,
     buildResult: vi.fn((_toolName: string, _args: Record<string, unknown>, result: unknown) => result as Record<string, unknown>),
     reply,
     locale: overrides.locale ?? (() => 'en' as const),
     invokeSpy: activeInvoke,
-    requestConfirmationSpy: activeRequestConfirmation,
   }
 }
 
-describe('semantic generation flow', () => {
-  it('requests, confirms, decides, and starts the same operation with the receipt', async () => {
+describe('semantic generation flow (non-blocking ACP S1)', () => {
+  it('presents the plan, reports placed nodes, and returns immediately with operationId', async () => {
     const deps = dependencies()
     const signal = new AbortController().signal
 
     await handleSemanticGenerationGate('call-1', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1', leaseHandle: 'lease-gate' }, deps, signal)
 
-    expect(deps.invokeSpy.mock.calls.map(([method]) => method)).toEqual([
-      'nomi_request_generation_gate',
-      'nomi_decide_generation_gate',
-      'nomi_start_generation',
-    ])
-    expect(deps.requestConfirmationSpy).toHaveBeenCalledWith(challenge, signal)
-    expect(deps.invokeSpy.mock.calls[1]?.[1]).toMatchObject({
-      operationId: 'op-1',
-      contractHash: 'digest-1',
-      receiptId: 'receipt-1',
-      receiptToken: 'receipt-token-1',
-    })
-    expect(deps.invokeSpy.mock.calls[2]?.[1]).toMatchObject({
-      operationId: 'op-1',
-      leaseHandle: 'lease-submit',
-      receiptId: 'receipt-1',
-      receiptToken: 'receipt-token-1',
-    })
-    expect(deps.reply).toHaveBeenCalledTimes(1)
+    expect(deps.invokeSpy.mock.calls.map(([method]) => method)).toEqual(['nomi_present_generation_plan'])
+    expect(deps.invokeSpy).toHaveBeenCalledWith('nomi_present_generation_plan', { operationId: 'op-1', leaseHandle: 'lease-gate' }, signal)
+    expect(deps.reply).toHaveBeenCalledWith('call-1', expect.objectContaining({
+      content: [{ type: 'text', text: expect.stringContaining('operationId: op-1') }],
+      structuredContent: {
+        nomiOutcome: expect.objectContaining({
+          operationId: 'op-1',
+          projectId: 'project-1',
+          nextAction: 'await_user',
+          shots: ['shot-1'],
+          canvasLanding: { state: 'placed', nodes: [{ shotId: 'shot-1', nodeId: 'node-1' }], shotCount: 1 },
+        }),
+      },
+    }))
   })
 
-  it('does not decide or start after a decline without a receipt', async () => {
-    const deps = dependencies({
-      requestConfirmation: vi.fn(async () => ({ ...confirmation, confirmed: false, receiptId: undefined, receiptToken: undefined })),
+  it('uses localized zh-CN copy when the spend card is opened', async () => {
+    const deps = dependencies({ locale: () => 'zh-CN' })
+
+    await handleSemanticGenerationGate('call-zh', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
+
+    const payload = deps.reply.mock.calls[0]?.[1] as { content: Array<{ text: string }> }
+    expect(payload.content[0]?.text).toContain('已')
+    expect(payload.content[0]?.text).toContain('op-1')
+    expect(payload.content[0]?.text).toContain('1 个节点')
+  })
+
+  it.each(['en', 'zh-CN'] as const)('reports honest pending canvas landing status in %s when placement is not finished', async (locale) => {
+    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async () => ({
+      operationId: 'op-2',
+      shots: ['s1', 's2'],
+      canvasLanding: { state: 'not_placed', reason: 'project_closed' },
+      nextAction: 'await_user',
+    }))
+    const deps = dependencies({ invoke, locale: () => locale })
+
+    await handleSemanticGenerationGate('call-pending', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-2' }, deps)
+
+    const payload = deps.reply.mock.calls[0]?.[1] as { content: Array<{ text: string }>; structuredContent: { nomiOutcome: Record<string, unknown> } }
+    expect(payload.content[0]?.text).toContain('project_closed')
+    expect(payload.content[0]?.text).toContain('op-2')
+    expect(payload.structuredContent.nomiOutcome).toMatchObject({
+      operationId: 'op-2',
+      nextAction: 'await_user',
+      canvasLanding: { state: 'not_placed', reason: 'project_closed' },
     })
+  })
 
-    await handleSemanticGenerationGate('call-2', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
+  it('returns observe immediately when direct-generation policy hands off the shots', async () => {
+    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async () => ({
+      operationId: 'op-direct',
+      projectId: 'project-1',
+      shots: ['s1'],
+      canvasLanding: { state: 'placed', nodes: [{ shotId: 's1', nodeId: 'n1' }], shotCount: 1 },
+      spendDecision: { decidedBy: 'policy:full_auto' },
+      started: { handedToCanvas: ['s1'] },
+      nextAction: 'observe',
+    }))
+    const deps = dependencies({ invoke, locale: () => 'en' })
 
+    await handleSemanticGenerationGate('call-direct', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-direct' }, deps)
+
+    const payload = deps.reply.mock.calls[0]?.[1] as { content: Array<{ text: string }>; structuredContent: { nomiOutcome: Record<string, unknown> } }
+    expect(payload.content[0]?.text).toContain('direct-generation policy')
+    expect(payload.structuredContent.nomiOutcome).toMatchObject({
+      operationId: 'op-direct',
+      nextAction: 'observe',
+      spendDecision: { decidedBy: 'policy:full_auto' },
+    })
+  })
+
+  it('propagates cancellation and host errors without replying or retrying', async () => {
+    const failure = Object.assign(new Error('request cancelled'), { name: 'AbortError' })
+    const deps = dependencies({ invoke: vi.fn(async () => { throw failure }) })
+
+    await expect(handleSemanticGenerationGate('call-abort', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps))
+      .rejects.toThrow('request cancelled')
     expect(deps.invokeSpy).toHaveBeenCalledTimes(1)
-    expect(deps.reply).toHaveBeenCalledWith('call-2', expect.objectContaining({
-      isError: true,
-      structuredContent: { nomiOutcome: expect.objectContaining({ errorCode: 'human_approval_required' }) },
-    }))
-  })
-
-  it('uses the semantic public-challenge fallback while keeping the sealed handoff private', async () => {
-    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method) => {
-      if (method === 'nomi_request_generation_gate') return challenge
-      if (method === 'nomi_decide_generation_gate') return { operationId: 'op-1' }
-      return { operationId: 'op-1', nextAction: 'observe' }
-    })
-    const deps = dependencies({ invoke })
-
-    await handleSemanticGenerationGate('call-public-fallback', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1', leaseHandle: 'lease-gate' }, deps)
-
-    expect(invoke).toHaveBeenCalledTimes(3)
-    expect(invoke.mock.calls[1]?.[1]).toMatchObject({ contractHash: 'digest-1' })
-    expect(invoke.mock.calls[2]?.[1]).toMatchObject({ leaseHandle: 'lease-gate' })
-    const result = deps.reply.mock.calls[0]?.[1] as { challenge?: Record<string, unknown> }
-    expect(result.challenge).toMatchObject({ challengeId: 'challenge-1', model: 'fixture-model' })
-    expect(result.challenge).not.toHaveProperty('handoff')
-  })
-
-  it('does not invent a contract hash when a public challenge has no handoff', async () => {
-    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method) => {
-      if (method === 'nomi_request_generation_gate') return { ...challenge, handoff: undefined }
-      if (method === 'nomi_decide_generation_gate') return { operationId: 'op-1' }
-      return { operationId: 'op-1', nextAction: 'observe' }
-    })
-    const deps = dependencies({ invoke })
-
-    await handleSemanticGenerationGate('call-no-handoff', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
-
-    expect(invoke.mock.calls[1]?.[1]).toMatchObject({ contractHash: undefined })
-    expect(deps.reply).toHaveBeenCalledTimes(1)
-  })
-
-  it('uses the localized boundary response for an unconfirmed semantic challenge', async () => {
-    const deps = dependencies({
-      locale: () => 'zh-CN',
-      requestConfirmation: vi.fn(async () => ({ ...confirmation, confirmed: false, receiptId: undefined, receiptToken: undefined })),
-    })
-
-    await handleSemanticGenerationGate('call-zh-boundary', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
-
-    expect(deps.reply).toHaveBeenCalledWith('call-zh-boundary', expect.objectContaining({
-      content: [{ type: 'text', text: '未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。' }],
-      isError: true,
-    }))
-  })
-
-  it('does not decide or start when a confirmed client returns no receipt', async () => {
-    const deps = dependencies({
-      requestConfirmation: vi.fn(async () => ({ ...confirmation, receiptId: undefined, receiptToken: undefined })),
-    })
-
-    await handleSemanticGenerationGate('call-boundary', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps)
-
-    expect(deps.invokeSpy).toHaveBeenCalledTimes(1)
-    expect(deps.reply).toHaveBeenCalledWith('call-boundary', expect.objectContaining({
-      isError: true,
-      structuredContent: { nomiOutcome: expect.objectContaining({ errorCode: 'human_approval_required' }) },
-    }))
-  })
-
-  it('surfaces a downstream receipt_invalid error and never starts the provider task', async () => {
-    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method) => {
-      if (method === 'nomi_request_generation_gate') return challenge
-      if (method === 'nomi_decide_generation_gate') {
-        throw Object.assign(new Error('Approval receipt project revision does not match the current project'), { code: 'receipt_invalid' })
-      }
-      return { operationId: 'op-1', nextAction: 'observe' }
-    })
-    const deps = dependencies({ invoke })
-
-    await expect(handleSemanticGenerationGate('call-receipt-invalid', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps))
-      .rejects.toMatchObject({ code: 'receipt_invalid' })
-    expect(invoke).toHaveBeenCalledTimes(2)
-    expect(invoke).not.toHaveBeenCalledWith('nomi_start_generation', expect.anything(), expect.anything())
-  })
-
-  it.each([
-    ['cancel', Object.assign(new Error('request cancelled'), { name: 'AbortError' }), 'confirmation'],
-    ['timeout', new Error('confirmation timeout'), 'confirmation'],
-    ['network', new Error('loopback network unavailable'), 'request'],
-  ])('does not start on %s failure', async (_label, failure, phase) => {
-    const deps = phase === 'request'
-      ? dependencies({ invoke: vi.fn(async () => { throw failure }) })
-      : dependencies({ requestConfirmation: vi.fn(async () => { throw failure }) })
-
-    await expect(handleSemanticGenerationGate('call-failure', 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, deps))
-      .rejects.toThrow(failure.message)
-    expect(deps.invokeSpy).toHaveBeenCalledTimes(phase === 'request' ? 1 : 1)
-    expect(deps.requestConfirmationSpy).toHaveBeenCalledTimes(phase === 'confirmation' ? 1 : 0)
+    expect(deps.reply).not.toHaveBeenCalled()
   })
 })
 
@@ -222,33 +159,7 @@ describe('bounded operation reads', () => {
     )
   })
 
-  it('preserves the upgraded leaseHandle and operationId if nomi_start_generation fails after gate decision', async () => {
-    const invoke = vi.fn<SemanticGenerationFlowDependencies['invoke']>(async (method) => {
-      if (method === 'nomi_request_generation_gate') return challenge
-      if (method === 'nomi_decide_generation_gate') return { operationId: 'op-1', leaseHandle: 'lease-upgraded-submit' }
-      throw new Error('transient start timeout')
-    })
-    const deps = dependencies({ invoke })
-
-    await handleSemanticGenerationGate(
-      'call-start-err',
-      'nomi_operation_gate',
-      { phase: 'request' },
-      { operationId: 'op-1', leaseHandle: 'lease-gate' },
-      deps,
-    )
-
-    expect(deps.reply).toHaveBeenCalledWith('call-start-err', expect.objectContaining({
-      isError: true,
-      structuredContent: {
-        nomiOutcome: expect.objectContaining({
-          operationId: 'op-1',
-          leaseHandle: 'lease-upgraded-submit', gateApproved: true, errorCode: 'generation_start_failed_after_approval',
-          nextAction: 'reconcile_or_execute',
-        }),
-      },
-    }))
-  })
+// Wait-for-operation tests remain intact below.
 })
 
 it.each([{ projectId: 'p' }, { operationId: 'o' }])('never polls an incomplete identity %j', async initial => {
@@ -276,28 +187,4 @@ it('propagates cancellation during a poll instead of returning a successful subm
   expect(invoke).toHaveBeenCalledOnce()
 })
 
-it.each(['en', 'zh-CN'] as const)('reports a consumed approval and usable session on start failure in %s', async locale => {
-  const invoke = vi.fn().mockResolvedValueOnce(challenge).mockResolvedValueOnce({})
-    .mockRejectedValueOnce(Object.assign(new Error('do not forward opaque details'), { code: 'lease_expired' }))
-  const deps = dependencies({ invoke, locale: () => locale })
-  const built = { projectId: 'p', operationId: 'op', leaseHandle: 'existing' }
-  await handleSemanticGenerationGate(1, 'nomi_operation_gate', {}, built, deps)
-  const result = deps.reply.mock.calls[0][1]
-  expect(result.structuredContent.nomiOutcome).toEqual({
-    ...built, gateApproved: true, nextAction: 'reconcile_or_execute', capability: 'start_generation', errorCode: 'lease_expired',
-  })
-  expect(result.content[0].text).toMatch(locale === 'en' ? /do not approve/i : /不要再次批准/)
-  expect(JSON.stringify(result)).not.toMatch(/opaque|receipt-token/)
-  expect(invoke).toHaveBeenCalledTimes(3)
-})
 
-it('respects explicit cancellation during start', async () => {
-  const stop = new AbortController()
-  const invoke = vi.fn().mockResolvedValueOnce(challenge).mockResolvedValueOnce({}).mockImplementationOnce(async () => {
-    stop.abort()
-    stop.signal.throwIfAborted()
-  })
-  const deps = dependencies({ invoke })
-  await expect(handleSemanticGenerationGate(1, 'nomi_operation_gate', {}, {}, deps, stop.signal)).rejects.toMatchObject({ name: 'AbortError' })
-  expect(deps.reply).not.toHaveBeenCalled()
-})

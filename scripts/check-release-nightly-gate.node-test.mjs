@@ -288,7 +288,7 @@ function replay(input, alter = () => {}) {
 }
 
 test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR', () => {
-  const unmerged = [2070, 2119]
+  const unmerged = [2070, 2119, 2380]
   const pull = (pr) => unmerged.includes(pr)
     ? { ...mergedPull(pr), merged: false, merged_at: null }
     : mergedPull(pr)

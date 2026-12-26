@@ -1,0 +1,198 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-renderable-transitions",
+  "problem_type": "编辑词表超出渲染能力",
+  "symptom": "创作者能选两种预览与导出都只做硬切的效果。",
+  "direct_cause": "选择器和操作表提供五项，预览与 FFmpeg 只实现三项。",
+  "class_root": "设计和实现分别维护菜单、操作、存档和渲染词表，验收只要求显示警告。",
+  "affected_population": [
+    "手动剪辑、Agent 编辑和打开旧项目的创作者"
+  ],
+  "scope_paths": [
+    "electron/export/exportManifest.ts",
+    "electron/productionRun/productionRunArtifactHelpers.ts",
+    "electron/productionRun/productionRunIpc.ts",
+    "electron/shared/agentCapabilities/canvasModelShapes.ts",
+    "electron/shared/agentCapabilities/timelineRead.ts",
+    "electron/shared/timeline/timelineOperations.ts",
+    "src/devlab/designLab/editing/states/01-transition-picker.tsx",
+    "src/i18n/locales/timelineEditor.ts",
+    "src/workbench/adoption/adoptStoryboardBatch.ts",
+    "src/workbench/export/exportTypes.ts",
+    "src/workbench/timeline/TimelineSeam.tsx",
+    "src/workbench/timeline/TimelineTransitionPicker.tsx",
+    "src/workbench/timeline/kernel/timelineSavedForm.ts",
+    "src/workbench/timeline/timelineTypes.ts",
+    "electron/shared/timeline/transitionTypes.ts",
+    "src/workbench/timeline/timelineVisualFeedback.ts",
+    "electron/export/ffmpegFiltergraph.ts"
+  ],
+  "entry_points": [
+    "时间轴接缝、分镜采纳、Agent 读写、项目读回和导出清单"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "哪些效果在本应用预览和导出都已实现由仓内代码决定。",
+  "invariants": [
+    "菜单和模型均能提交硬切、叠化和淡入淡出，旧项目未知转场按硬切显示并原样保存。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/timeline/transitionTypes.ts",
+    "tests": [
+      "src/workbench/timeline/kernel/timelineSavedForm.test.ts",
+      "src/workbench/timeline/kernel/timelineKernel.test.ts",
+      "tests/ux/timeline-visual-feedback.walk.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/ClipTransitionFields.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineSavedForm.ts",
+      "symbol": "readTransition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineContextMenu.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineSeam.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/adoption/adoptStoryboardBatch.ts",
+      "symbol": "storyboardTransition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/inspector/ClipTransitionFields.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/agent/resolveTimelinePlan.ts",
+      "symbol": "storyboardTransition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineContextMenu.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineSeam.tsx",
+      "symbol": "setTimelineTransition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "symbol": "setTimelineTransition"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "属性栏、接缝、右键和弹窗各自需要编辑入口，分镜采纳与模型排片都需读取分镜，存档另需保留原始值。各入口共用类型。"
+  },
+  "generality_proof": "同一常量同时生成菜单、静态类型与跨进程枚举，任何旧值都由存档原有的未知字段路径处理。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/timeline/transitionTypes.ts",
+      "symbol": "TRANSITION_TYPES",
+      "responsibility": "定义创作者和模型可以新写的全部转场。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "entry_point": "TimelineTransitionPicker",
+      "disposition": "enforced",
+      "evidence": "直接遍历 TRANSITION_TYPES 生成按钮。"
+    },
+    {
+      "path": "electron/shared/timeline/timelineOperations.ts",
+      "entry_point": "TIMELINE_OPERATIONS",
+      "disposition": "enforced",
+      "evidence": "操作表用同一常量构建 Zod 类型枚举。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "菜单、分镜与模型接口都能独立引入无画面效果的值。",
+    "same_class_scan": [
+      "检索两个旧枚举，核对选择器、分镜采纳、生产 IPC、导出清单与存档解析。",
+      "对照 timelineVisualFeedback 的三项集合与 FFmpeg 的硬切和两种混合表达式。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/timeline/transitionTypes.ts",
+    "invariant": "只有预览和导出都实现的三项可供选择与提交。",
+    "failure_mode": "旧类型无法通过新写入的操作枚举，存档仍可读取并保留原值。",
+    "exception_policy": "none",
+    "strategy": "从同一只读元组推导类型、选择项和边界校验，复查时菜单多一项或旧值丢失即重开。",
+    "artifacts": [
+      "electron/shared/timeline/transitionTypes.ts",
+      "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "electron/shared/timeline/timelineOperations.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/kernel/timelineSavedForm.test.ts",
+    "src/workbench/timeline/kernel/timelineKernel.test.ts",
+    "tests/ux/timeline-visual-feedback.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/kernel/timelineSavedForm.test.ts",
+    "src/workbench/timeline/kernel/timelineKernel.test.ts",
+    "tests/ux/timeline-visual-feedback.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/export/exportManifest.ts",
+      "electron/productionRun/productionRunArtifactHelpers.ts",
+      "electron/productionRun/productionRunIpc.ts",
+      "electron/shared/agentCapabilities/canvasModelShapes.ts",
+      "electron/shared/agentCapabilities/timelineRead.ts",
+      "electron/shared/timeline/timelineOperations.ts",
+      "src/devlab/designLab/editing/states/01-transition-picker.tsx",
+      "src/i18n/locales/timelineEditor.ts",
+      "src/workbench/adoption/adoptStoryboardBatch.ts",
+      "src/workbench/export/exportTypes.ts",
+      "src/workbench/timeline/TimelineSeam.tsx",
+      "src/workbench/timeline/TimelineTransitionPicker.tsx",
+      "src/workbench/timeline/kernel/timelineSavedForm.ts",
+      "src/workbench/timeline/timelineTypes.ts"
+    ],
+    "rationale": "删除五项词表与无效类型提示，旧文件继续走已有的原样写回路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次只收窄应用词表，第三方依赖没有变化。",
+    "exit_criteria": []
+  },
+  "migration": "旧项目打开时按硬切处理，保留未知内容，未改动的转场按原类型和时长写回。",
+  "residual_risks": [
+    "本轮未执行单测、真窗口走查和导出验证。"
+  ]
+}

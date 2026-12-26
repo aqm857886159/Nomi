@@ -1,6 +1,10 @@
-import { normalizeComposition } from '../timeline/composition'
+import type { z } from 'zod'
+import { categoryViewportsSchema } from '../../../electron/shared/canvas/canvasViewports'
+import { loadTimeline, saveTimeline, type UnreadTimelineContent } from '../timeline/kernel/timelineSavedForm'
+import { loadCanvas, type UnreadCanvasContent } from '../generationCanvas/store/canvasSavedForm'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
+import { storedDocuments, unreadDocumentContent } from '../../../electron/shared/document/documentContent'
 import { normalizeWorkbenchDocument } from '../workbenchPersistence'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
@@ -98,12 +102,13 @@ function issueFieldPaths(issues: readonly SchemaIssue[]): string {
  * 日志和遥测只记 `field`（容器名 + 字段路径，记录键遮蔽）。
  */
 export type QuarantinedItem = Readonly<{
-  container: 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'pendingAssetDeletion'
+  /** `document` = 一篇文稿的整份正文；`documentPart` = 大部分读得懂、夹着不认识的，原样的整篇留一份。 */
+  container: 'document' | 'documentPart' | 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'categoryViewports' | 'pendingAssetDeletion' | 'timeline' | 'generationCanvas'
   /** 字段路径，只含 schema 字段名和数组序号：`plan.shots[2].durationSec`。 */
   field: string
   issues: readonly SchemaFieldIssue[]
   raw: unknown
-  /** 分镜设计才有：界面那一句话要说「哪份分镜」（标题是用户内容，只用于界面，不进日志）。 */
+  /** 文稿和分镜设计才有：界面那一句话要说「哪一份」（标题是用户内容，只用于界面，不进日志）。 */
   title?: string
   /** 沿用了盘上上一个版本（没有就不写这一项）。 */
   keptPreviousVersion: boolean
@@ -118,13 +123,20 @@ export function quarantineOfRecord(record: object): readonly QuarantinedItem[] {
   return quarantineByRecord.get(record) ?? []
 }
 
-export type NormalizedPayload = Readonly<{ payload: WorkbenchProjectPayload; quarantined: readonly QuarantinedItem[] }>
+/** 盘上这份里有这一版认不出的内容：第一次覆盖它之前，主进程把原文件按域各另存一份。内容变了才再留一份。 */
+export type KeepOriginal = Readonly<{ reason: string; content: string }>
+const keepOriginalByRecord = new WeakMap<object, readonly KeepOriginal[]>()
+export const keepOriginalOfRecord = (record: object): readonly KeepOriginal[] | undefined => keepOriginalByRecord.get(record)
+
+export type NormalizedPayload = Readonly<{ payload: WorkbenchProjectPayload; quarantined: readonly QuarantinedItem[]; keepOriginal?: readonly KeepOriginal[] }>
 
 const NORMALIZE_SLOW_LOG_MS = 50
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 }
+
+const TITLED_CONTAINERS: ReadonlySet<QuarantinedItem['container']> = new Set(['document', 'documentPart', 'storyboardDesign'])
 
 function itemTitle(raw: unknown): string | undefined {
   const title = asRecord(raw)?.title
@@ -141,10 +153,18 @@ function previousDesignOf(previous: unknown, documentId: string, id: unknown): S
   return parsed.success ? parsed.data as StoryboardDesign : undefined
 }
 
+/** 盘上上一个版本里，同 id 且正文读得懂的那一篇（没有就 undefined）。 */
+function previousDocumentOf(previous: unknown, id: string): WorkbenchDocument | undefined {
+  const found = storedDocuments(asRecord(previous) ?? {}).find(item => asRecord(item)?.id === id)
+  if (!found || unreadDocumentContent(asRecord(found)?.contentJson)?.extent === 'whole') return undefined
+  return normalizeWorkbenchDocument(found)
+}
+
 /**
  * 持久化的唯一入口（存盘与读盘共用）。**结构骨架坏了才整份拒**（payload 不是对象、画布 nodes 不是数组…）；
- * 单项（一份分镜设计 / 一个分类 / 版式 / 一条待删素材）不合格只隔离那一项：
- *   · 分镜设计：沿用 `options.previous`（盘上上一个版本）里同 id 的那份，没有就不写这一项；
+ * 单项（一篇文稿的正文 / 一份分镜设计 / 一个分类 / 版式 / 一条待删素材）不合格只隔离那一项：
+ *   · 文稿和分镜设计：沿用 `options.previous`（盘上上一个版本）里同 id 的那份；没有的话文稿留着标题、分镜不写这一项；
+ *   · 文稿里夹着不认识的块：读得懂的照常留下，归一之前的整篇原样进隔离区；
  *   · 原样内容随返回值交给调用方写进项目的隔离区；其余照存。
  * 写入口先挡住（store setter 用同一份草稿面校验），所以正常情况下 `quarantined` 恒为空。
  */
@@ -166,6 +186,26 @@ export function normalizePayload(input: unknown, options: { previous?: unknown }
   return normalizePayloadWithQuarantine(input, options).payload
 }
 
+function projectPreference<T>(
+  container: 'editingPanelLayout' | 'categoryViewports', schema: z.ZodType<T>,
+  raw: unknown, previousPayload: unknown, quarantined: QuarantinedItem[],
+): T | undefined {
+  if (raw === undefined) return undefined
+  const one = schema.safeParse(raw)
+  if (one.success) return one.data
+  const previous = schema.safeParse(asRecord(previousPayload)?.[container])
+  // 分类 id 是用户数据，不写进隔离日志。
+  const issues = issuesOfZodError(one.error.issues.map(issue => ({
+    ...issue, path: container === 'categoryViewports' && issue.path.length ? ['*', ...issue.path.slice(1)] : issue.path,
+  })) as never)
+  quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion: previous.success })
+  return previous.success ? previous.data : undefined
+}
+
+export function normalizeCategoryViewports(raw: unknown, previous: unknown, quarantined: QuarantinedItem[]) {
+  return projectPreference('categoryViewports', categoryViewportsSchema, raw, previous, quarantined)
+}
+
 function normalizePayloadItems(input: unknown, options: { previous?: unknown }): NormalizedPayload {
   const parsed = workbenchProjectPayloadSkeletonSchema.safeParse(input)
   if (!parsed.success) {
@@ -174,9 +214,19 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
   }
   const quarantined: QuarantinedItem[] = []
   const quarantine = (container: QuarantinedItem['container'], raw: unknown, issues: readonly SchemaFieldIssue[], keptPreviousVersion = false): void => {
-    quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion, ...(container === 'storyboardDesign' && itemTitle(raw) ? { title: itemTitle(raw) } : {}) })
+    quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion, ...(TITLED_CONTAINERS.has(container) && itemTitle(raw) ? { title: itemTitle(raw) } : {}) })
   }
   const skeleton = parsed.data
+  const documents = storedDocuments(skeleton).map((raw): WorkbenchDocument => {
+    const document = normalizeWorkbenchDocument(raw)
+    // 一整条都不是文稿的样子（不是对象）也算整份读不懂；空条目没有内容可丢。
+    const unread = raw === null || raw === undefined ? null
+      : asRecord(raw) ? unreadDocumentContent(asRecord(raw)?.contentJson) : { extent: 'whole' as const, path: '(root)' }
+    if (!unread) return document
+    const previous = unread.extent === 'whole' ? previousDocumentOf(options.previous, document.id) : undefined
+    quarantine(unread.extent === 'whole' ? 'document' : 'documentPart', raw, [{ path: unread.path, problem: 'not readable by this version' }], Boolean(previous))
+    return previous ?? document
+  })
   // 分镜设计：一项一项判。容器不是数组 → 这一篇原稿的整包进隔离区。
   let designsByDocument: Record<string, StoryboardDesign[]> | undefined
   if (skeleton.storyboardDesignsByDocumentId) {
@@ -204,45 +254,40 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
     if (!one.success) quarantine('pendingAssetDeletion', item, issuesOfZodError(one.error.issues as never))
     return one.success
   }) as WorkbenchProjectPayload['pendingAssetDeletions']
-  let editingPanelLayout: WorkbenchProjectPayload['editingPanelLayout']
-  if (skeleton.editingPanelLayout !== undefined) {
-    const one = editingPanelLayoutSchema.safeParse(skeleton.editingPanelLayout)
-    if (one.success) editingPanelLayout = one.data
-    else {
-      const previous = editingPanelLayoutSchema.safeParse(asRecord(options.previous)?.editingPanelLayout)
-      quarantine('editingPanelLayout', skeleton.editingPanelLayout, issuesOfZodError(one.error.issues as never), previous.success)
-      if (previous.success) editingPanelLayout = previous.data
-    }
-  }
   const payload = {
     ...skeleton,
     categories,
     pendingAssetDeletions,
-    editingPanelLayout,
+    editingPanelLayout: projectPreference('editingPanelLayout', editingPanelLayoutSchema, skeleton.editingPanelLayout, options.previous, quarantined),
+    categoryViewports: normalizeCategoryViewports(skeleton.categoryViewports, options.previous, quarantined),
     storyboardDesignsByDocumentId: designsByDocument,
+    documents,
   }
-  return { payload: buildPayload(payload, input), quarantined }
+  const { payload: built, unread, canvasUnread } = buildPayload(payload, input)
+  for (const { field, raw } of unread?.malformed ?? []) quarantine('timeline', raw, [{ path: field || '(root)', problem: field ? 'needs array' : 'needs object' }])
+  for (const { field, raw } of canvasUnread?.malformed ?? []) quarantine('generationCanvas', raw, [{ path: field || '(root)', problem: field ? 'needs array' : 'needs object' }])
+  const keepOriginal: KeepOriginal[] = [
+    ...(unread?.unrecognized ? [{ reason: 'timeline', content: unread.unrecognized }] : []),
+    ...(canvasUnread?.unrecognized ? [{ reason: 'canvas', content: canvasUnread.unrecognized }] : []),
+  ]
+  return { payload: built, quarantined, ...(keepOriginal.length ? { keepOriginal } : {}) }
 }
 
-type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSchema.parse>, 'categories' | 'pendingAssetDeletions' | 'editingPanelLayout' | 'storyboardDesignsByDocumentId'> & {
+type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSchema.parse>, 'categories' | 'pendingAssetDeletions' | 'editingPanelLayout' | 'categoryViewports' | 'storyboardDesignsByDocumentId'> & {
   categories: unknown[] | undefined
   pendingAssetDeletions: WorkbenchProjectPayload['pendingAssetDeletions']
   editingPanelLayout: WorkbenchProjectPayload['editingPanelLayout']
+  categoryViewports: WorkbenchProjectPayload['categoryViewports']
   storyboardDesignsByDocumentId: Record<string, StoryboardDesign[]> | undefined
+  /** 逐篇判过的文稿；还没写过的项目是空数组。 */
+  documents: WorkbenchDocument[]
 }
 
-function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjectPayload {
-  // P2 多文档迁移：优先读新字段 workbenchDocuments；老项目只有 workbenchDocument → 包装成单元素集合。
-  const legacyDoc = payload.workbenchDocument
-  const documents = Array.isArray(payload.workbenchDocuments) && payload.workbenchDocuments.length
-    ? payload.workbenchDocuments
-    : legacyDoc
-      ? [legacyDoc]
-      : [createDefaultWorkbenchDocument()]
+function buildPayload(payload: ItemizedPayload, input: unknown): { payload: WorkbenchProjectPayload; unread: UnreadTimelineContent | null; canvasUnread: UnreadCanvasContent | null } {
+  const documents = payload.documents.length ? payload.documents : [createDefaultWorkbenchDocument()]
   const activeId = payload.activeDocumentId
-  const normalizedDocuments = documents.map(normalizeWorkbenchDocument)
-  const firstDocumentId = normalizedDocuments[0].id
-  const activeDocumentId = activeId && documents.some((d) => (d as WorkbenchDocument).id === activeId)
+  const firstDocumentId = documents[0].id
+  const activeDocumentId = activeId && documents.some((d) => d.id === activeId)
     ? activeId
     : firstDocumentId
   const raw = input && typeof input === 'object' ? input as Record<string, unknown> : {}
@@ -275,7 +320,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
               return [[activeDocumentId, { plan: plan.data, committed: raw[legacyCommittedKey] === true }] as const]
             })()
         for (const [documentId, entry] of legacyEntries) {
-          const document = normalizedDocuments.find((item) => item.id === documentId)
+          const document = documents.find((item) => item.id === documentId)
           const now = Date.now()
           migrated[documentId] = [{
             id: `migrated-${documentId}`,
@@ -296,18 +341,21 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .map(design => planDefaultAspect(design.plan))
     .find(isPreviewAspectRatio)
-  return {
-    workbenchDocuments: normalizedDocuments,
+  const { timeline, unread } = loadTimeline(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect })
+  const { unread: canvasUnread } = loadCanvas(payload.generationCanvas)
+  return { unread, canvasUnread, payload: {
+    workbenchDocuments: documents,
     activeDocumentId,
-    timeline: normalizeComposition(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect }),
+    timeline: saveTimeline(timeline, unread),
     generationCanvas: payload.generationCanvas,
     ...(payload.generationCanvasScopeStamp ? { generationCanvasScopeStamp: payload.generationCanvasScopeStamp } : {}),
     categories: normalizeCategories(payload.categories),
     generationCanvasLastSeq: payload.generationCanvasLastSeq,
+    ...(payload.categoryViewports ? { categoryViewports: payload.categoryViewports } : {}),
     ...(payload.editingPanelLayout ? { editingPanelLayout: payload.editingPanelLayout } : {}),
     ...(payload.pendingAssetDeletions?.length ? { pendingAssetDeletions: payload.pendingAssetDeletions } : {}),
     ...(Object.values(owner).some((designs) => designs.length > 0) ? { storyboardDesignsByDocumentId: owner } : {}),
-  }
+  } }
 }
 
 /**
@@ -336,11 +384,18 @@ function readRawPayload(raw: unknown): unknown {
   return (raw as { payload?: unknown }).payload
 }
 
+/** 读盘得到的记录，带上归一时判出来的两样：哪几项被隔离、原文件要不要另留一份。 */
+function openedRecord(record: WorkbenchProjectRecordV1, { quarantined, keepOriginal }: NormalizedPayload): WorkbenchProjectRecordV1 {
+  rememberQuarantine(record, quarantined)
+  if (keepOriginal) keepOriginalByRecord.set(record, keepOriginal)
+  return record
+}
+
 export function normalizeRecord(summary: WorkbenchProjectSummary, raw: unknown): WorkbenchProjectRecordV1 {
   const legacyParsed = workbenchProjectRecordSchema.safeParse(raw)
   if (legacyParsed.success) {
     const normalized = normalizePayloadWithQuarantine(readRawPayload(raw))
-    const opened: WorkbenchProjectRecordV1 = {
+    return openedRecord({
       ...legacyParsed.data,
       // 迁移必须吃**原始** payload，不能吃 zod 解析后的那份：payload schema 是普通
       // z.object，会把它不认识的键默默剥掉——而已退役的那三个老键（见上面
@@ -349,9 +404,7 @@ export function normalizeRecord(summary: WorkbenchProjectSummary, raw: unknown):
       // 随后任何一次自动保存会把它从盘上永久抹掉。
       // normalizePayload 自己第一步就重新 safeParse，喂原始值不会放宽任何校验。
       payload: normalized.payload,
-    }
-    rememberQuarantine(opened, normalized.quarantined)
-    return opened
+    }, normalized)
   }
   // Freshly-initialized workspace (existing folder opened via "打开文件夹",
   // never saved): its manifest payload is minimal (just rootPath). Open it as
@@ -369,9 +422,7 @@ export function normalizeRecord(summary: WorkbenchProjectSummary, raw: unknown):
     throw new Error(i18n.t('runtime.project.corruptRecord', { id: summary.id }))
   }
   const normalized = normalizePayloadWithQuarantine(legacy)
-  const opened: WorkbenchProjectRecordV1 = { ...summary, version: 1, payload: normalized.payload }
-  rememberQuarantine(opened, normalized.quarantined)
-  return opened
+  return openedRecord({ ...summary, version: 1, payload: normalized.payload }, normalized)
 }
 
 export function createProjectRecord(

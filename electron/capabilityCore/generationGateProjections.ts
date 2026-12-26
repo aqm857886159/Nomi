@@ -2,6 +2,7 @@
 // 只含纯计算与只读投影（context / gate projection / gate receipt / read observation / coldstart ETA），
 // 不碰持久化写入与授权状态机；mcpGenerationTools.ts 单向 import 本模块（无环）。
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
+import { projectHandedOverBatchProgress } from "../shared/productionGenerationPresentation";
 import type { ExecutionContractV1, PlanCandidate } from "./executionContract";
 import {
   buildMultiShotGateProjection,
@@ -271,6 +272,26 @@ export function handleReadOperation(
       unknownShots,
       nextAction: "ask_user_to_check_provider_do_not_generate",
       notice: unknownShots.map((shot) => `${shot}: outcome unknown, the provider may have already received it; do not call generate for it again; ask the user to check the provider dashboard, and leave the decision to generate again to the user in the task center.`).join(" "),
+    };
+  }
+  const batchProgress = projectHandedOverBatchProgress({
+    plan: current,
+    readCanvasRun: deps.readCanvasRun ? (canvasRunId) => deps.readCanvasRun!(current, lease, canvasRunId) : undefined,
+    canvasRunStatusOf: deps.canvasRunStatusOf ? (canvasRunId) => deps.canvasRunStatusOf!(current, lease, canvasRunId) : undefined,
+    nodesOnTimeline: deps.nodesOnTimeline && (() => deps.nodesOnTimeline!(lease.projectId)),
+  });
+  if (batchProgress) {
+    const hasUnsubmitted = batchProgress.unsubmittedShots.length > 0 && batchProgress.state !== "not_started";
+    return {
+      operation: current,
+      taskRef: generationTaskReference(operationId),
+      executionState: batchProgress.executionState,
+      nextAction: batchProgress.nextAction,
+      batchProgress,
+      ...(batchProgress.readyNodeIds.length > 0 ? { readyNodeIds: batchProgress.readyNodeIds } : {}),
+      ...(batchProgress.budget.anySpent ? { budget: { currency: batchProgress.budget.currency, authorized: batchProgress.budget.authorized, actual: batchProgress.budget.actual } } : {}),
+      ...(hasUnsubmitted ? { unsubmittedShots: batchProgress.unsubmittedShots } : {}),
+      ...(batchProgress.notice ? { notice: batchProgress.notice } : {}),
     };
   }
   return {

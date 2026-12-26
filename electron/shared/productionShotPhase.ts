@@ -12,13 +12,13 @@
 // 同一个输入，两端的判定逐字相同，不会一个说在生成、一个说已停。
 //
 // 真相源 = Run 的 jobs[] + status（纯派生，无第二份状态）。
-import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
+import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
 import { runStopReason } from "./productionRunStop";
 import { tagNomiError } from "./nomiErrorCodes";
 export { productionShotIdForNode } from "./productionShotJobs";
 export { productionJobOpenAs } from "./productionJobOpenAs";
 import { productionJobOpenAs } from "./productionJobOpenAs";
-import { currentShotAttempt, latestJobForShot, shotCountsTowardBatch, shotIncluded } from "./productionShotJobs";
+import { currentShotAttempt, effectiveJobForShot, shotCountsTowardBatch, shotIncluded } from "./productionShotJobs";
 import { handingOverShotIds, removedShotIds, undecidedShotIds } from "./productionGenerationPresentation";
 
 /** 画布认领了这一镜的当前这一次尝试（付费卡交出去的 / 用户在节点上点的）：制作流程不再拥有它。 */
@@ -159,6 +159,14 @@ export function productionRunRecordId(jobId: string): string {
   return `${PRODUCTION_RUN_RECORD_PREFIX}${jobId}`;
 }
 
+/** 一笔作业落成的每一份图 / 视频，配上它在画布上的结果编号：编号由运行记录号派生，按落账顺序第 k 份加 `-k`。 */
+export function productionJobResults<A extends Pick<ProductionArtifact, "jobId" | "kind" | "status">>(artifacts: readonly A[], jobId: string): { id: string; artifact: A }[] {
+  const recordId = productionRunRecordId(jobId);
+  return artifacts
+    .filter((candidate) => candidate.jobId === jobId && (candidate.kind === "image" || candidate.kind === "video") && (candidate.status === "ready" || candidate.status === "adopted"))
+    .map((artifact, index) => ({ id: index === 0 ? recordId : `${recordId}-${index + 1}`, artifact }));
+}
+
 /**
  * 这条节点运行记录是不是制作投影写的。它**只归制作投影管**（主进程 Run 才知道它在不在跑）：
  * 画布自己的重开收敛（「没任务号的生成中 = 幽灵转圈」）不许碰它——2026-09-26 真付费 T5：重开窗口后
@@ -195,7 +203,7 @@ export function deriveProductionShotState(run: ProductionRun | null | undefined,
   const shot = single ? undefined : run.generationPlan.shots?.find((candidate) => candidate.shotId === shotId);
   if (!single && !shot) return null;
   if (single && shotId !== run.generationPlan.candidate.candidateId) return null;
-  const job = latestJobForShot(run, shotId);
+  const job = effectiveJobForShot(run, shotId);
   // 最新那次任务还停在人工门前（报价卡 / 返工·续拍待授权）：在等用户点头，供应商那边什么都还没发生。
   if (job && jobAwaitsHuman(job.status)) return { phase: "awaiting_confirmation", job };
   // 最新那次任务已脱离制作（画布认领了这一镜、计划被拒 / 脱离画布）：制作不会再派它，
@@ -244,8 +252,20 @@ export function deriveProductionShotState(run: ProductionRun | null | undefined,
 }
 
 /** 这个 Run 里提交结果未知的镜（供应商可能已经收下）：镜 id（没有就用任务 id）。常驻 Agent 读任务状态时据此被告知别再 generate。 */
-export function unknownSubmissionShotLabels(run: Pick<ProductionRun, "jobs"> | null | undefined): string[] {
-  return (run?.jobs ?? [])
+export function unknownSubmissionShotLabels(run: (Pick<ProductionRun, "jobs"> & Partial<Pick<ProductionRun, "generationPlan">>) | null | undefined): string[] {
+  const labels = new Set((run?.jobs ?? [])
     .filter((job) => productionJobOpenAs(job.status) === "needs_reconcile")
-    .map((job) => (typeof job.metadata?.shotId === "string" && job.metadata.shotId ? job.metadata.shotId : job.jobId));
+    .map((job) => (typeof job.metadata?.shotId === "string" && job.metadata.shotId ? job.metadata.shotId : job.jobId)));
+  const seenShots = new Set<string>();
+  const presentations = run?.generationPlan?.presentations ?? [];
+  for (let index = presentations.length - 1; index >= 0; index -= 1) {
+    const handOvers = presentations[index].handOvers ?? [];
+    for (let entryIndex = handOvers.length - 1; entryIndex >= 0; entryIndex -= 1) {
+      const entry = handOvers[entryIndex];
+      if (seenShots.has(entry.shotId)) continue;
+      seenShots.add(entry.shotId);
+      if (entry.settled?.outcome === "unknown") labels.add(entry.shotId);
+    }
+  }
+  return [...labels];
 }

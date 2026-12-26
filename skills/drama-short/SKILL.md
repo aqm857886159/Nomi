@@ -10,11 +10,16 @@ metadata:
     tools:
       - read_script
       - look_at_canvas
-      - draft_shots
+      - add_anchors
+      - add_shots
+      - update_shots
       - arrange_canvas
       - generate
+      - look_at_media
       - read_timeline
-      - edit_timeline
+      - add_clips
+      - set_clip_properties
+      - preview_timeline
     required-providers:
       - text
       - image
@@ -36,7 +41,9 @@ metadata:
         goal: 把故事拆成一份短剧分镜方案：先立角色圣经（每个主要角色的静态特征/动态服装/禁改项），再按「钩子 → 升级 → 反转」切镜。交用户在创作区审阅修改。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
         depends-on:
           - script
         pause: true
@@ -51,7 +58,9 @@ metadata:
         goal: 把方案落成画布：角色/场景定妆卡在前、镜头在后，每镜连上它引用的角色卡（character_ref）。定妆卡出图后请用户冻结，冻结后整批镜头才放行——这是跨镜不换脸的地基。
         tools:
           - look_at_canvas
-          - draft_shots
+          - add_anchors
+          - add_shots
+          - update_shots
           - arrange_canvas
         depends-on:
           - storyboard
@@ -74,8 +83,11 @@ metadata:
         goal: 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。
         tools:
           - look_at_canvas
+          - look_at_media
           - read_timeline
-          - edit_timeline
+          - add_clips
+          - set_clip_properties
+          - preview_timeline
         depends-on:
           - generate
         pause: true
@@ -99,7 +111,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library metadata and clarifies timeline handoff.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/drama-short/SKILL.md
       preview:
@@ -134,7 +146,7 @@ license: AGPL-3.0-only
    - **动态特征**（服装/配饰——允许随剧情换）
    - **禁改项**（明确写出「这几样绝不能变」）
 
-   然后按「钩子 → 升级 → 反转」切镜，用 `draft_shots` 一次产出整份方案。
+然后按「钩子 → 升级 → 反转」切镜。用 `add_anchors` 建反复出现的角色与场景，拿到卡号后用 `add_shots` 写分镜。用户要求修改时用 `update_shots` 改已有镜头。
 
 3. **build 落画布 + 冻结定妆** —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
    每镜用 `arrange_canvas` 连上它引用的角色卡（`character_ref`）。定妆卡出图后**请用户冻结**——
@@ -144,7 +156,7 @@ license: AGPL-3.0-only
    系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
    **这一步花额度**，确认后才跑。
 
-5. **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 按镜序排片，开场 3 秒留钩子、结尾留悬念。
+5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。
 
 ## 按需查阅方法论技能
 
@@ -185,3 +197,10 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 ## 示例
 
 - **《2:17 的男人》60 秒悬疑短剧**：深夜便利店收银员发现每晚 2:17 同一个男人来买同一瓶水——钩子、升级、反转三段式。
+
+## 扩展参考资料（按需读取）
+
+- `references/dramake/upstream-overview.md` — Dramake（MIT）短剧制作总览与按模型选路
+- `references/dramake/references/` — 角色/道具/声音圣经锁定、分镜、连续性、转场与物理失败模式（已剥离 `delivery-qa` 与脚本）
+- `references/dramake/subskills/` — 角色圣经、改编、分镜、反套路审片与模型专篇
+- `references/dramake/tested-observations.md` — 实拍观察与对比记录

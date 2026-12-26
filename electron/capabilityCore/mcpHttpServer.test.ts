@@ -8,6 +8,7 @@ import path from 'node:path'
 import { PassThrough } from 'node:stream'
 
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { DEFAULT_MAX_REQUEST_BODY_SIZE } from '@modelcontextprotocol/server'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -115,6 +116,21 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
       expect(await response.json()).toEqual({ jsonrpc: '2.0', id: 7, error: { code: -32001, message: 'A verified MCP client connection is required', data: { code: 'mcp_connection_unauthenticated' } } })
       expect(response.headers.get('mcp-session-id')).toBeNull()
     }
+  })
+
+  it('未验证的混合批次只拒绝请求，保留数字零和字符串 id，不开会话', async () => {
+    const notification = { jsonrpc: '2.0', method: 'notifications/initialized' }
+    const reply = { jsonrpc: '2.0', id: 1, result: {} }
+    const mixed = await post(JSON.stringify([
+      JSON.parse(initializeBody(0)), notification, reply, { jsonrpc: '2.0', id: 'ping', method: 'ping' },
+    ]))
+    expect(await mixed.json()).toMatchObject([
+      { id: 0, error: { code: -32001 } },
+      { id: 'ping', error: { code: -32001 } },
+    ])
+    const passive = await post(JSON.stringify([notification, reply]))
+    expect(passive.status).toBe(202)
+    expect(server.sessionCount()).toBe(0)
   })
 
   it('已开的会话不许换人：别的客户端拿着会话号来 → -32001', async () => {
@@ -247,6 +263,14 @@ describe('HTTP 会话满载时只允许合法握手替换空闲会话', () => {
     expect(await ping(replacement)).toBe(200)
   })
 
+  it('SDK 拒绝超限请求后，原会话仍能 ping', async () => {
+    const original = await openSession('codex')
+    const rejected = await post(initializeBody(2).padEnd(DEFAULT_MAX_REQUEST_BODY_SIZE + 1), identity('claude'))
+    expect(rejected.status).toBe(413)
+    expect(await rejected.json()).toMatchObject({ id: null, error: { code: -32000 } })
+    expect(await ping(original)).toBe(200)
+  })
+
   it('resources/read 未完成时新握手回 503，读完后才能替换会话', async () => {
     let entered!: () => void
     const started = new Promise<void>((resolve) => { entered = resolve })
@@ -288,9 +312,8 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
     expiresAt: '2099-01-01T00:00:00.000Z', handoff: { challengeToken: 'challenge-token', contractHash: 'contract-hash' },
   }
   const cases = [
-    { label: '付费门', name: 'nomi_operation_gate', args: { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' }, before: ['nomi_request_generation_gate'], waitsForPerson: true },
     { label: '删除节点', name: 'nomi_canvas_maintenance', args: { leaseHandle: 'lease-1', operation: 'delete_canvas_nodes', nodeIds: ['a'], reason: 'tidy' }, before: [], waitsForPerson: false },
-    { label: '文稿改写', name: 'nomi_document_edit', args: { leaseHandle: 'lease-1', content: '新的一段。', where: 'end' }, before: [], waitsForPerson: false },
+    { label: '文稿改写', name: 'nomi_document_edit', args: { leaseHandle: 'lease-1', content: '新的一段。', where: 'end' }, before: ['document.write-target'], waitsForPerson: false },
   ] as const
 
   it.each(cases)('$label：断线后推进过 5 分钟，领域派发 0 次、没有收据，调用以「未确认」结束', async ({ name, args, before, waitsForPerson }) => {
@@ -355,8 +378,49 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
       vi.useRealTimers()
     }
     // 文稿 / 删除：关服务时已经没有在途调用，确实在超时时收尾了（以未确认的工具错误结束）。
-    // 付费门：过了 5 分钟仍在等人，由关会话收尾；上面已断言它从头到尾没派发、没铸收据、没换 Nomi 卡放行。
     expect(inFlightAtClose).toBe(waitsForPerson ? 1 : 0)
+  })
+
+  it('付费门（ACP S1）：HTTP 立即返回 operationId，不弹 elicitation、不阻塞连接', async () => {
+    const invoked: string[] = []
+    const verifyReceipt = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-should-never-exist' }))
+    const confirmInNomi = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-should-never-exist' }))
+    const srv = await startMcpHttpServer({
+      port: 0,
+      sessionFor: (identity) => createNomiMcpServer(createTestMcpHost({
+        invoke: async (method, params) => {
+          invoked.push(method)
+          return { operationId: params.operationId, projectId: 'p-1', shots: ['s1'], nextAction: 'await_user' }
+        },
+        isAppOpen: () => true,
+        getAuthenticatedClient: () => identity.connection.authenticatedClient,
+        verifyClientGenerationConfirmation: verifyReceipt,
+        confirmGenerationInNomi: confirmInNomi,
+      })),
+    })
+    try {
+      const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...identity('codex') }
+      const opened = await fetch(srv.url, {
+        method: 'POST', headers,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: { elicitation: {} }, clientInfo: { name: 'codex', version: '1' } } }),
+      })
+      await opened.text()
+      const session = { ...headers, 'mcp-session-id': opened.headers.get('mcp-session-id') ?? '', 'mcp-protocol-version': '2025-11-25' }
+      await (await fetch(srv.url, { method: 'POST', headers: session, body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) })).text()
+      const call = await fetch(srv.url, {
+        method: 'POST', headers: session,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'nomi_operation_gate', arguments: { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' } } }),
+      })
+      const body = await call.text()
+      expect(body).not.toContain('elicitation/create')
+      expect(body).toContain('operation-1')
+      expect(body).toContain('await_user')
+      expect(invoked).toEqual(['nomi_present_generation_plan'])
+      expect(verifyReceipt).not.toHaveBeenCalled()
+      expect(confirmInNomi).not.toHaveBeenCalled()
+    } finally {
+      await srv.close()
+    }
   })
 })
 

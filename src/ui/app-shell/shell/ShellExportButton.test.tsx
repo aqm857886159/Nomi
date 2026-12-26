@@ -33,7 +33,7 @@ vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays:
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
 import { requestPreviewExport } from '../../../workbench/preview/previewExportRequest'
-import { createDefaultTimeline } from '../../../workbench/timeline/timelineMath'
+import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { JianyingReceipt } from './JianyingReceipt'
 import { ShellExportButton } from './ShellExportButton'

@@ -14,6 +14,18 @@
     {
       "path": "src/workbench/workbenchStore.ts",
       "symbol": "setTimelinePlayhead"
+    },
+    {
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "clampTimelinePlayhead"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "withTimelineView"
+    },
+    {
+      "path": "src/workbench/timeline/timelineCommit.ts",
+      "symbol": "timelineEditView"
     }
   ],
   "forbidden_derivations": [],
@@ -27,5 +39,5 @@
     "src/workbench/project/workbenchProjectContent.ts"
   ],
   "since": "2026-12-12",
-  "notes": "合同 docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json 与 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：60fps 播放与拖动期间仅通过 setTimelinePlayhead 更新隔离标量 timelinePlayheadFrame，不替换 state.timeline 对象引用；显式用户寻道（默认 source='seek'）递增 timelinePlayheadSeekEpoch，稳态播放时钟推进（source='playback'）不碰 seekEpoch；PreviewControlBar 仅在叶组件 PreviewTimecode 中按 0.1s 粒度读取。"
+  "notes": "合同 docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json 与 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：60fps 播放与拖动期间仅通过 setTimelinePlayhead 更新隔离标量 timelinePlayheadFrame，不替换 state.timeline 对象引用；显式用户寻道（默认 source='seek'）递增 timelinePlayheadSeekEpoch，稳态播放时钟推进（source='playback'）不碰 seekEpoch；PreviewControlBar 仅在叶组件 PreviewTimecode 中读取，只有写出来的那串时间（0:03.40）变了才重画这一小截。 合同 docs/fixes/2026-12-26-timeline-last-frame.root-cause.json：播放头最远停在片长（clampTimelinePlayhead），载入和改内容都经 withTimelineView / timelineEditView 收进来；停在片尾时画面取最后一帧，只在两个预览用 shownFrameAt 换算，不动播放头。拖动中不收，松手再收。"
 }

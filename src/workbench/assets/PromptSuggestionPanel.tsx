@@ -2,13 +2,14 @@ import React from 'react'
 import { flip, offset, shift, useFloating } from '@floating-ui/react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { IconBooks, IconFileText, IconLanguage } from '@tabler/icons-react'
-import { useEditorState, type Editor } from '@tiptap/react'
+import type { Editor } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
 import { trackAnchoredPopover } from '../../design/AnchoredPopover'
 import { BodyPortal, WorkbenchButton, ICON_TIERS, useFloatingOutsideDismiss } from '../../design'
 import { cn } from '../../utils/cn'
+import { useEditorValue } from '../common/useNomiRichTextEditor'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
-import { MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
+import { CanvasMentionFooter, MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { selectAssetMention } from './AssetMentionSuggestion'
 import type { PromptEditorProps } from './PromptEditor'
 import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
@@ -58,6 +59,14 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   const selectedIndex = selected ? rows.indexOf(selected) : -1
   const activeId = selected ? id + '-' + selectedIndex : undefined
   const mention = host === 'mention'
+  const [pointerLeft, setPointerLeft] = React.useState(false)
+  const sourceId = pointerLeft ? undefined : selected?.mention?.sourceNodeId
+  React.useLayoutEffect(() => {
+    if (!sourceId) return
+    const source = document.querySelector<HTMLElement>(`[data-mention-source="${CSS.escape(sourceId)}"]`)
+    source?.setAttribute('data-mention-hover-highlight', 'true')
+    return () => source?.removeAttribute('data-mention-hover-highlight')
+  }, [sourceId])
   const agent = host === 'agent'
   const empty = !rows.length || rows[0]?.noMatchFallback
 
@@ -101,6 +110,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
       if (!selected) return true
       if (event.key === 'Enter') onSelect(selected)
       else {
+        setPointerLeft(false)
         const step = event.key === 'ArrowDown' ? 1 : -1
         setHighlight(available[(available.indexOf(selected) + step + available.length) % available.length]!.id)
       }
@@ -121,8 +131,8 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
           data-mention-group={row.mention?.group} data-mention-kind={row.mention ? row.mention.kind ?? 'image' : undefined}
           aria-posinset={index + 1} aria-setsize={rows.length} aria-label={row.name} aria-selected={selected === row} aria-disabled={Boolean(row.disabledReason)}
           disabled={Boolean(row.disabledReason)} title={[row.name, row.disabledReason || row.desc].filter(Boolean).join('\n')}
-          onMouseMove={() => setHighlight(row.id)} onClick={() => onSelect(row)}
-          className={cn('flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default',
+          onMouseEnter={() => { setPointerLeft(false); setHighlight(row.id) }} onMouseLeave={() => setPointerLeft(true)} onClick={() => onSelect(row)}
+          className={cn('group flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default',
             selected === row ? 'bg-nomi-accent-soft hover:bg-nomi-accent-soft' : 'bg-transparent hover:bg-transparent enabled:hover:bg-nomi-ink-05')}>
           {row.mention ? <MentionContent item={row.mention} /> : <SlashContent row={row} assistIcon={assistIcon} />}
         </WorkbenchButton>
@@ -145,7 +155,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
           {t(loading ? 'common.loading' : mention ? 'assetLibrary.mentionEmpty' : agent ? 'agentPanelV4.skillNoMatch' : 'libraries.prompt.noMatch')}
         </div>}
       </div>
-      {upload && <MentionUpload upload={upload} />}
+      {upload && ('pick' in upload ? <CanvasMentionFooter actions={upload} /> : <MentionUpload upload={upload} />)}
       {agent && <WorkbenchButton size="sm" data-board="slash.agent.footer" data-v4-skill-footer="true" tabIndex={-1}
         className="mt-1 flex h-auto justify-start border-0 bg-transparent font-normal shrink-0 items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-caption text-nomi-ink-60 hover:text-nomi-accent"
         onClick={onManage}><IconBooks {...ICON_TIERS.tool} />{t('agentPanelV4.goToSkillLibrary')}</WorkbenchButton>}
@@ -159,7 +169,7 @@ type PanelProps = Pick<PromptEditorProps, 'mentionSearch' | 'mentionUpload' | 'o
 }
 
 export function PromptSuggestionPanel(props: PanelProps) {
-  const match = useEditorState({ editor: props.editor, selector: ({ editor }) => activeSuggestion(editor.state) })
+  const match = useEditorValue(props.editor, (editor) => activeSuggestion(editor.state))
   const agent = props.slashMenu?.host === 'agent' ? props.slashMenu : null
   const onOpenChange = React.useRef(agent?.onOpenChange)
   onOpenChange.current = agent?.onOpenChange

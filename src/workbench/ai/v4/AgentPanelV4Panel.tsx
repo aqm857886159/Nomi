@@ -24,20 +24,22 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
 import { V4ContextRing } from './AgentPanelV4Context'
-import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
+import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
+import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
+import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
-import { GenerationReceiptPointers, SpendOfferRowsWithoutRecord } from '../pointer/GenerationReceiptPointers'
+import { useStore } from 'zustand'
+import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
-import { flowItemGenerations } from '../pointer/generationReceiptFacts'
+import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
-import type { V4QuestionReply } from './agentPanelV4Question'
 import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
@@ -51,7 +53,7 @@ import {
 } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
-export type { V4FlowItem }
+export type { V4FlowItem, V4InterventionHandlers }
 
 /** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
 export type V4FlowHandlers = Readonly<{
@@ -59,23 +61,10 @@ export type V4FlowHandlers = Readonly<{
   onRetry?: (index: number) => void
   onContinue?: (index: number) => void
   onUndoTool?: (toolCallId: string) => void
+  onShowTool?: (toolCallId: string) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
-}>
-
-export type V4InterventionHandlers = Readonly<{
-  onConfirm?: () => void
-  onReject?: (reason?: string) => void
-  onEscalate?: () => void
-  /** 次动作（「改一下」「换模型」「去配置」）。 */
-  onAlternate?: () => void
-  /** 用户答了反问（chip 或卡内那一行，同一个动作）。 */
-  onAnswer?: (reply: V4QuestionReply, questions: readonly string[]) => void
-  /** 计划行勾选 / 收起。**必填**——见 `V4Intervention` 里那段注释（R28）。 */
-  onPlanToggle: (label: string, checked: boolean) => void
-  onCollapsePlan: () => void
-  planCollapsed?: boolean
 }>
 
 export type V4QueueHandlers = Readonly<{
@@ -198,11 +187,13 @@ function V4FlowRowImpl({
         statusLabel={labels.toolStatus[item.receipt.status]}
         undoLabel={labels.task.undo}
         onUndo={() => { if (item.receipt.toolCallId) handlers?.onUndoTool?.(item.receipt.toolCallId) }}
+        viewLabel={labels.task.view}
+        onView={() => { if (item.receipt.toolCallId) handlers?.onShowTool?.(item.receipt.toolCallId) }}
       />
     )
   }
   if (item.kind === 'tool-group') {
-    return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} />
+    return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} viewLabel={labels.task.view} onView={handlers?.onShowTool} />
   }
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
     <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
@@ -217,6 +208,7 @@ function V4FlowRowImpl({
         raw={item.raw}
         localizedReason={item.fault || item.failure ? item.reason : undefined}
         failure={item.failure}
+        identity={assistantFaultProblem(item.fault)}
         action={item.action}
         onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
         onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
@@ -230,6 +222,7 @@ function V4FlowRowImpl({
       transient={item.transient}
       localizedReason={item.fault || item.failure ? item.reason : undefined}
       failure={item.failure}
+      identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
@@ -312,7 +305,8 @@ export function AgentPanelV4Panel({
   ].join(t('agentPanelV4.legacySeparator')) : undefined
   // 付费确认拆开（2026-11-15）：确认条体把这一次出价的行放进来，对话里那一组读出来（每面板一份，见 spendCardOfferRows.ts）。
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
-  const recordedGenerations = React.useMemo(() => new Set(flow.flatMap(flowItemGenerations)), [flow])
+  const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
+  const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
   // 跟到底交给现成库 use-stick-to-bottom（StackBlitz，MIT）：它看的是**内容高度**——流式长字、卡片展开、
   // 图片撑高都算，不看条目数；人往上翻（滚轮 / 拖滚动条 / 拖选文字）就松开不拽他，滚回离底 70px 以内自己重新跟上。
   // 这里只留两件本来就属于我们的事：「加载更早」时钉住他读到的那一行；收起 / 换形态回来时回到原处（定稿 §11.2）。
@@ -459,8 +453,16 @@ export function AgentPanelV4Panel({
     if (node.scrollHeight <= node.clientHeight) onScroll()
     return () => node.removeEventListener('scroll', onScroll)
   }, [onLoadOlder, flow, historyIdentity, historyCursor, pageCompletion, scrollRef])
+  const [rejectFollowUp, setRejectFollowUp] = React.useState<RejectFollowUpState>(null)
+  React.useEffect(() => {
+    if (!rejectFollowUp) return
+    if (rejectFollowUp.conversationKey !== conversationKey || (slot && slot !== rejectFollowUp.fromSlot)) {
+      setRejectFollowUp(null)
+    }
+  }, [conversationKey, rejectFollowUp, slot])
   const onComposerSubmit = composer?.onSubmit
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
+    setRejectFollowUp(null)
     // 发出去的那句永远要看得见：他刚才翻在半路也拉回最新一条，接着跟（拍板 2）。
     void scrollToBottom('instant')
     onComposerSubmit?.(choice)
@@ -558,21 +560,17 @@ export function AgentPanelV4Panel({
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
-              {flow.map((item, index) => (
-                <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
-                  <V4FlowRow
-                    item={item}
-                    index={index}
-                    darkMode={darkMode}
-                    handlers={stableFlowHandlers}
-                  />
-                  {/* 宿主确定性的提示（例如 3D-BOX 补丁覆盖了手调）画在这一行外面：收起的过程行也照样看得见 */}
-                  {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
-                  {/* `generate` 那一行：这一次生成的那一组镜头（出价开着时是要确认的那一批，关了是交出去的那几段；实时读节点，点了定位），画在行外面 */}
-                  {flowItemGenerations(item).map((operationId) => <GenerationReceiptPointers key={operationId} operationId={operationId} />)}
-                </React.Fragment>
-              ))}
-              <SpendOfferRowsWithoutRecord recorded={recordedGenerations} />
+              {rows.map(row => {
+                if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+                const { item, index } = row
+                return (
+                  <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
+                    <V4FlowRow item={item} index={index} darkMode={darkMode} handlers={stableFlowHandlers} />
+                    {/* 宿主提示跟着原行，收起过程行也看得见。 */}
+                    {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
+                  </React.Fragment>
+                )
+              })}
               {flowTail}
             </div>
           </div>
@@ -588,18 +586,24 @@ export function AgentPanelV4Panel({
             />
           )}
         </div>
-        {slot ? (
-          <div className="shrink-0 px-2.5 pb-2">
-            <V4Intervention data={slot} spendConfirmRef={spendConfirmButton} labels={labels.intervention} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...slotHandlers} />
-          </div>
-        ) : null}
+        <V4InterventionSlot
+          slot={slot}
+          slotBody={slotBody}
+          slotWaiting={slotWaiting}
+          slotHandlers={slotHandlers}
+          spendConfirmRef={spendConfirmButton}
+          labels={labels.intervention}
+          rejectFollowUp={rejectFollowUp}
+          conversationKey={conversationKey}
+          setRejectFollowUp={setRejectFollowUp}
+        />
         {queue?.length ? (
           <div className="shrink-0 px-2.5 pb-2">
             <V4Queue rows={queue} labels={labels.queue} {...queueHandlers} />
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5')}>
+        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5')}>
           <div className="flex items-center justify-end px-1 empty:hidden">
             <V4ContextRing usage={context} labels={labels.context} />
           </div>

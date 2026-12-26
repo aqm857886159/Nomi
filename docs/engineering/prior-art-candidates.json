@@ -113,12 +113,22 @@
       "status": "rejected"
     },
     {
+      "id": "timeline-ts-edit-parity",
+      "practice": "用 OpenTimelineIO 的 TypeScript 移植版 timeline-ts 当对照尺子：同一组剪辑动作让它和时间轴内核各跑一遍，逐帧比片段、空隙和相邻关系。只进测试，不进产品包。它的 trim 不守素材边界（实测 200 帧素材可拉成 360 帧），所以不能直接替换内核。",
+      "evidence_tier": "open-source-code",
+      "source": "https://www.npmjs.com/package/timeline-ts（0.19.1，Apache-2.0，2026-12-22 下载并跑了 trim / ripple / insert / slice 五个小例子）",
+      "how_to_trial": "手动与 Agent 收成一个内核之后，把 timeline-ts 装成开发依赖，对 slice、insert、overwrite、ripple、roll 各写 3 组（有空隙、紧挨着、带转场）对照。差异都能用领域约束解释就保留为测试；解释不了的当内核缺陷修；维护停了或差异全是模型差别就标 rejected。",
+      "target_area": "src/workbench/timeline/kernel/",
+      "added_on": "2026-12-22",
+      "status": "candidate"
+    },
+    {
       "id": "edit-speech-by-transcript",
       "practice": "口播按文字稿剪：在文字稿里删掉几句字，片子就删掉对应的几段并合拢，切点由工具从听写结果换算。Nomi 的 Agent 现在要自己把句子换成起止帧，再切开、再删。",
       "evidence_tier": "open-source-code",
       "source": "https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L784",
       "how_to_trial": "先看 evals/agent-editing 里「口播整片」那题的真模型成绩（题目由评测线补）。失败多数错在切点和句子对不上，才往下试：让 edit_timeline 的 remove 多收素材里的起止帧，照抄 look_at_media 返回的 sourceStartFrame / sourceEndFrame。同一题两种写法各跑 3 遍，比写对的次数，和切口离句子边界差几帧。写对的更多才采纳，旧写法删掉。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
-      "target_area": "electron/shared/agentCapabilities/（edit_timeline 的 remove）",
+      "target_area": "electron/shared/timeline/timelineTools.ts（remove_clips）",
       "added_on": "2026-12-23",
       "status": "candidate"
     },
@@ -149,6 +159,16 @@
       "source": "https://developers.openai.com/api/docs/guides/function-calling（2026-12-23 读）",
       "how_to_trial": "等 evals/agent-editing 能用真实配置跑真模型以后比一次：verbs/ 里各工具的 examples 全去掉，和现在这样，同一批题各跑 3 遍，比写对率和参数被拒的次数。去掉以后不更差，就删掉例子，省下的 token 用 pnpm run check:model-schema 量。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
       "target_area": "electron/shared/agentCapabilities/verbs/",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "vitest-browser-mode-product-tests",
+      "practice": "挂真组件的浏览器单测交给 Vitest Browser Mode：测试本身跑在浏览器页面里，打包、开页、样式都由它管，不用自己拼脚本和空页面。",
+      "evidence_tier": "official-spec",
+      "source": "https://vitest.dev/guide/browser/（2026-12-23 读）",
+      "how_to_trial": "把 src/design/agentFaceBlink.browser.test.ts（要模拟时钟）和 src/design/dialogName.browser.test.ts（要 axe）各改写一遍，断言不变。两份都过、耗时不超过现在的一倍，就把其余十份也换过去，删掉 src/design/productPage.testkit.ts。",
+      "target_area": "src/design/productPage.testkit.ts",
       "added_on": "2026-12-23",
       "status": "candidate"
     }

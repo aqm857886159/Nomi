@@ -315,17 +315,24 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         '@tiptap/pm/model',
         '@xmldom/xmldom',
         'clsx',
+        'fast-deep-equal',
         'framer-motion',
         'i18next',
         'react-i18next',
+        // 波形一次只解一个文件用它排队；它是纯 CJS，漏掉它 dev 服务器和设计实验室整页起不来。
+        'p-limit',
         // 外壳 Agent 小球 / 浮窗（ShellAgentHost）：react-rnd 的 ESM 入口再 import 纯 CJS 的 react-draggable，
         // noDiscovery 下漏掉它们，dev 服务器里整个工作台起不来（卡在加载标，CI 画布验收 / 走查全红）。
         'react-rnd',
         'react-reverse-portal',
+        // 导出前存素材限并发（timelineMedia.ts）用它；3.x 是纯 CJS，不预打包 dev 下整个工作台起不来。
+        'p-limit',
         'streamdown',
         '@photo-sphere-viewer/core',
         'tailwind-merge',
         'swr',
+        // 子路径要单列：不列就绕过上面那份预打包，另起一份缓存。
+        'swr/immutable',
         'tabbable',
         'three',
         'use-stick-to-bottom',
@@ -333,6 +340,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         // @xmldom/xmldom is CommonJS, so Vite must prebundle it before the browser
         // requests the module; otherwise the raw CJS file has no DOMParser export.
         '@xmldom/xmldom',
+        'p-limit',
         'zod',
         'zundo',
         'zustand/vanilla',

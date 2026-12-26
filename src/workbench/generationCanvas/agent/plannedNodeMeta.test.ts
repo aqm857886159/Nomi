@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildModelEntryIndex, buildPlannedNodeMeta, resolvePlannedNodeArgs } from "./plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "./plannedNodeMeta";
 import { buildAgentModelEntries, type AgentModelEntry } from "./availableModels";
 import type { ModelOption } from "../../../config/models";
 import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
@@ -23,8 +23,10 @@ describe("buildPlannedNodeMeta", () => {
     expect(buildPlannedNodeMeta({}, entryByKey())).toBeUndefined();
   });
 
-  it("modelKey 不在清单返回 undefined", () => {
-    expect(buildPlannedNodeMeta({ modelKey: "not-available" }, entryByKey())).toBeUndefined();
+  it("modelKey 不在清单：身份照记，没有档案和参数", () => {
+    const meta = buildPlannedNodeMeta({ modelKey: "not-available" }, entryByKey())!;
+    expect(meta.modelKey).toBe("not-available");
+    expect(meta.archetype).toBeUndefined();
   });
 
   it("有效 modelKey 自铺全 vendor/label/archetype + 默认参数", () => {
@@ -52,12 +54,10 @@ describe("buildPlannedNodeMeta", () => {
   });
 
   it("冲突的 vendor/modelVendor 不会静默改路由", () => {
-    expect(
-      buildPlannedNodeMeta(
-        { modelKey: "seedance-2", vendor: "kie", modelVendor: "other-vendor", variantId: "fast" },
-        entryByKey(),
-      ),
-    ).toBeUndefined();
+    expect(() => buildPlannedNodeMeta(
+      { modelKey: "seedance-2", vendor: "kie", modelVendor: "other-vendor", variantId: "fast" },
+      entryByKey(),
+    )).toThrow();
   });
 
   it("agent 的合法参数覆盖默认", () => {
@@ -88,40 +88,6 @@ describe("buildPlannedNodeMeta", () => {
     const meta = buildPlannedNodeMeta({ modelKey: "agent-runtime-text", modeId: "chat" }, textEntryByKey());
     expect(meta).toMatchObject({ modelKey: "agent-runtime-text", modelVendor: "loopback", modelLabel: "Fixture 文本" });
     expect(meta?.archetype).toBeUndefined();
-  });
-});
-
-describe("resolvePlannedNodeArgs — 批准≡执行(消灭对账出入)", () => {
-  it("非法参数 → 折成执行后的默认值,使计划与执行一致", () => {
-    // agent 写了非法 aspect_ratio,执行会回退默认;批准时就对齐 → 对账零出入。
-    const node = { clientId: "k1", kind: "video", title: "镜头", modelKey: "seedance-2", params: { aspect_ratio: "999:1" } };
-    const resolved = resolvePlannedNodeArgs(node, entryByKey());
-    expect((resolved.params as Record<string, unknown>).aspect_ratio).toBe("16:9");
-    expect(resolved.modelKey).toBe("seedance-2");
-    expect(resolved.title).toBe("镜头"); // 其它字段原样保留
-  });
-
-  it("解析后的 params 与 buildPlannedNodeMeta 的参数子集一致(同源,故对账必匹配)", () => {
-    const node = { clientId: "k1", kind: "video", modelKey: "seedance-2", params: { aspect_ratio: "999:1" } };
-    const resolved = resolvePlannedNodeArgs(node, entryByKey());
-    const meta = buildPlannedNodeMeta(node, entryByKey())!;
-    const { modelKey: _mk, modelLabel: _ml, archetype: _arch, modelVendor: _mv, vendor: _vendor, ...metaParams } = meta;
-    expect(resolved.params).toEqual(metaParams);
-    expect(resolved.modelKey).toBe(meta.modelKey);
-  });
-
-  it("无 modelKey → 原样返回(不动)", () => {
-    const node = { clientId: "k1", kind: "image", title: "镜头" };
-    expect(resolvePlannedNodeArgs(node, entryByKey())).toEqual(node);
-  });
-
-  it("模型不可用 → 剥掉 modelKey/modeId/params(与执行回退自动选一致)", () => {
-    const node = { clientId: "k1", kind: "video", title: "镜头", modelKey: "not-available", modeId: "i2v", params: { x: 1 } };
-    const resolved = resolvePlannedNodeArgs(node, entryByKey());
-    expect(resolved.modelKey).toBeUndefined();
-    expect(resolved.modeId).toBeUndefined();
-    expect(resolved.params).toBeUndefined();
-    expect(resolved.title).toBe("镜头");
   });
 });
 
@@ -172,15 +138,6 @@ describe("模型身份唯一键含 vendor（选 A 家就发去 A 家）", () => 
   // 裸 key 索引下这条会红：apimart 的请求反查到 code-newcli-com 的条目，
   // buildPlannedNodeMeta 的「不许跨家混搭」判定随即拒收 → 用户选的模型被整个剥掉，
   // 静默回落自动选（走查实测的第二种表现）。vendor 限定键让它稳稳落在 apimart 上。
-  it("resolvePlannedNodeArgs 按 vendor 限定键落地，用户所选不被静默剥掉", () => {
-    const index = buildModelEntryIndex(buildAgentModelEntries(TWO_VENDORS));
-    const resolved = resolvePlannedNodeArgs(
-      { clientId: "k1", kind: "image", title: "镜头", modelKey: "nano-banana", modelVendor: "apimart" },
-      index,
-    );
-    expect(resolved.modelKey).toBe("nano-banana");
-    expect(resolved.modelVendor).toBe("apimart");
-  });
 });
 
 
@@ -240,5 +197,13 @@ describe("buildPlannedNodeMeta · 比例明确选过的标记", () => {
     const meta = metaOf("agnes-video-2.5", { size: "960P", aspect_ratio: "9:16" });
     expect(meta.aspect_ratio).toBe("9:16");
     expect(meta[ASPECT_EXPLICIT_META_KEY]).toBe(true);
+  });
+});
+
+describe("批准的 = 执行的：落节点这一步", () => {
+  it("节点上的模型就是计划里那一对 (vendor, modelKey)，非法参数折成默认", () => {
+    const meta = buildPlannedNodeMeta({ modelKey: "seedance-2", params: { aspect_ratio: "999:1" } }, entryByKey())!;
+    expect(meta.modelKey).toBe("seedance-2");
+    expect(meta.aspect_ratio).toBe("16:9");
   });
 });

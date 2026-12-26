@@ -7,6 +7,7 @@
 //
 // 住在 electron/ 而非 src/：electron tsconfig 是 rootDir:"." 反向 import 不了 src；渲染层则本就 import
 // 得到 electron（bridge.ts 已在做），且本模块依赖链纯净（paramTranslate → jsonUtils，后者零 import）。
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { desktopT } from "../desktopStrings";
 import {
@@ -60,9 +61,11 @@ function inputKeyOf(slot: ReachSlot): string {
  * @returns 与 slots 等长、一一对应的承载力数组
  */
 export function modeSlotReach(slots: ReachSlot[], createBody: unknown, combineKey?: string): SlotReach[] {
+  // 无可检请求体（multipart / process / customCall 脚本等，create.body 为 undefined/null）→ 判不出来，一律放行不误伤（与第三闸同口径）。
+  if (createBody === undefined || createBody === null) return slots.map(() => "full");
   const referenced = new Set(bodyReferencedParamKeys(createBody));
-  // body 完全不引用任何参数（如纯静态 body）→ 判不出来，一律放行不误伤（与第三闸同口径）。
-  if (referenced.size === 0) return slots.map(() => "full");
+  // 有可检请求体但完全不引用任何参数（如纯静态 body 或仅 { model, prompt }）→ 全部参考槽发不出（与第三闸同口径）。
+  if (referenced.size === 0) return slots.map(() => "none");
 
   // 合并槽（mode.combineSlotsInto）：整组槽序列化进**同一个**参数发出——apimart 首尾帧走
   // `image_with_roles`、Veo 首尾帧走 `image_urls`(flat)。这时逐槽查自己的 inputKey 必然全落空，
@@ -166,5 +169,5 @@ export function referenceUrlCount(value: unknown): number {
 
 /** Fail closed before a request can reach a provider when a model slot has a known maximum. */
 export function assertReferenceCapacity(family: ReferenceFamily, max: number, count: number): void {
-  if (count > max) throw new Error(desktopT(CAPACITY_MESSAGE_KEY[family], { max }));
+  if (count > max) throw new PreSendError("reference-limit-exceeded", desktopT(CAPACITY_MESSAGE_KEY[family], { max }), { max: String(max), count: String(count), context: family });
 }

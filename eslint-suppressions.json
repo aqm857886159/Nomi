@@ -1,9 +1,4 @@
 {
-  "electron/agentLane/laneProviderGuard.mts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "electron/assets/assetBytes.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -59,11 +54,6 @@
       "count": 12
     }
   },
-  "electron/assets/projectCacheFile.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/providerMediaFetch.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 1
@@ -86,7 +76,7 @@
   },
   "electron/assets/videoImportNormalize.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 3
+      "count": 1
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
@@ -161,22 +151,17 @@
   },
   "electron/export/exportJobs.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 6
+      "count": 1
     }
   },
   "electron/export/exportPaths.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "electron/export/exportTempInput.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 4
     }
   },
   "electron/export/ffmpegRunner.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 2
     }
   },
   "electron/export/mediaProbe.ts": {
@@ -246,7 +231,7 @@
   },
   "electron/productionRun/productionRunE2eFixture.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 10
+      "count": 6
     }
   },
   "electron/productionRun/productionRunIntentLog.ts": {
@@ -301,11 +286,6 @@
   },
   "electron/providerAdapter/store.ts": {
     "main-sync-wait/no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "electron/shared/generationFailureDetect.ts": {
-    "vendor-failure-one-home/no-restricted-syntax": {
       "count": 1
     }
   },
@@ -854,11 +834,6 @@
       "count": 1
     }
   },
-  "scripts/pre-push-gate-inputs.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/pre-push-structure.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1113,11 +1088,6 @@
       "count": 2
     }
   },
-  "tests/ux/agent-runtime-video-export.walk.mjs": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-runtime-walk-support.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1198,11 +1168,6 @@
     }
   },
   "tests/ux/archetype-modebar.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/arrange-draft-cta.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -2049,11 +2014,6 @@
     }
   },
   "tests/ux/timeline-transition-preview.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/timeline-visual-feedback.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

@@ -12,8 +12,9 @@
  *   4. 上面盖着模态的面什么都不接（层级优先）。键盘事件永远打到焦点元素再冒泡到 window，原生 inert 也拦不住，所以只能在这里判；
  *      开关的事实归 design/modalInputLayer.ts（宿主登记，不查 DOM），判断只有 workspaceInputSurfaceIsActive 这一处。
  *
- *   5. 按在时间轴或预览画面里 = 人已经离开外面那颗按钮：放开它的焦点（输入框、可编辑文字、画布不管）。
- *      时间轴的片段和刻度尺按下会 preventDefault，浏览器自带的「点别处就放开焦点」不发生，之后的空格还在按那颗按钮。
+ *   5. 按在时间轴或预览画面里 = 键盘归这里：这一块外面的焦点（按钮、输入框、可编辑文字）一律放开，和浏览器「点别处」本来的样子一样。
+ *      时间轴的片段和刻度尺按下会 preventDefault，浏览器自带的那一下不发生；不放开，空格还在按外面的按钮，⌘Z / Delete
+ *      还打给聊天框。在捕获阶段放开，比片段换选区早：属性栏里改到一半的数落在原来那段上。画布不管。
  *
  * 面的标记：根元素上写 `data-shortcut-surface="<名字>"`。
  */
@@ -23,8 +24,8 @@ import { cancelCanvasDraggingWithin } from './generationCanvas/components/canvas
 export const SHORTCUT_SURFACE_ATTRIBUTE = 'data-shortcut-surface'
 
 /** 预览画面只放开焦点、不认领快捷键，所以不是一个「面」——给它快捷键面的标记会把时间轴的 ⌘Z / Delete 抢走。 */
-export const RELEASES_OUTSIDE_BUTTON_ATTRIBUTE = 'data-releases-outside-button'
-const RELEASE_AREAS = `[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"], [${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}]`
+export const RELEASES_OUTSIDE_FOCUS_ATTRIBUTE = 'data-releases-outside-focus'
+const RELEASE_AREAS = `[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"], [${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`
 
 let lastPointerSurface: Element | null = null
 let installedOn: Window | null = null
@@ -36,19 +37,54 @@ function recordPointer(event: Event): void {
   if (workspaceInputSurfaceIsActive(surface)) lastPointerSurface = surface
 }
 
-function releaseOutsideButton(event: Event): void {
+function releaseOutsideFocus(event: Event): void {
   const target = event.target as Partial<Element> | null
   if (typeof target?.closest !== 'function') return
   const area = target.closest(RELEASE_AREAS)
   if (!area || !workspaceInputSurfaceIsActive(area)) return
   const focused = area.ownerDocument?.activeElement as HTMLElement | null | undefined
-  if (focused?.tagName === 'BUTTON' && !area.contains(focused)) focused.blur()
+  if (focused && !area.contains(focused)) focused.blur()
+}
+
+/**
+ * 用 Tab 特意走到的那颗按钮。只能在焦点落下那一刻认：鼠标点过按钮再按任何键，浏览器就把它也算成 `:focus-visible`
+ * （Chromium 实测），按键时再问永远是「是」。
+ */
+let tabbedTo: EventTarget | null = null
+// 记的是按下那一刻一路往上的元素：按着的那一段随后被删掉、剪走，这一下照样算数（否则删完 / 剪完接着按键没反应）。
+let lastPressed: readonly Element[] = []
+let lastPressedInRelease = false
+const CONTROL_SELECTOR = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
+
+/** 空格归按钮自己，还是归播放：只有键盘走到的控件才留着空格。 */
+export function keyboardHoldsControl(target: EventTarget | null): boolean {
+  return target instanceof Element && target === tabbedTo && target.matches(CONTROL_SELECTOR)
+}
+
+/** 最近一次按下是否落在这一面或预览画面里。还没按过 = 否。 */
+export function pressedInEditingArea(surface: Element | null): boolean {
+  return lastPressedInRelease || lastPressed.some((element) => surface?.contains(element))
+}
+
+function handleFocusIn(event: Event): void {
+  recordPointer(event)
+  const target = event.target as Partial<Element> | null
+  tabbedTo = typeof target?.matches === 'function' && target.matches(':focus-visible') ? event.target : null
 }
 
 /** focusin 只记归属；放开焦点只跟真的按下走。 */
 function handlePointerDown(event: Event): void {
+  tabbedTo = null
+  const pressed = typeof (event.target as Partial<Element> | null)?.closest === 'function' ? event.target as Element : null
+  // 菜单是打开它的那一处的延伸：在里面点一项，不算离开时间轴（否则点完菜单，单个字母和删除键就没反应）。
+  if (!pressed?.closest('[role="menu"]')) {
+    lastPressedInRelease = Boolean(pressed?.closest(`[${RELEASES_OUTSIDE_FOCUS_ATTRIBUTE}]`))
+    const path: Element[] = []
+    for (let element = pressed; element; element = element.parentElement) path.push(element)
+    lastPressed = path
+  }
   recordPointer(event)
-  releaseOutsideButton(event)
+  releaseOutsideFocus(event)
 }
 
 /**
@@ -61,6 +97,11 @@ export function shortcutLetter(event: Pick<KeyboardEvent, 'key' | 'code'>): stri
   if (/^[a-z]$/.test(key)) return key
   if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3).toLowerCase()
   return key
+}
+
+/** 键是打给输入框或可编辑文字的：时间轴和撤销都让开。 */
+export function isShortcutTextTarget(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
 }
 
 type HistorySurface = 'director' | 'layout' | 'canvas' | 'timeline'
@@ -124,10 +165,10 @@ function handleWorkbenchKeydown(raw: Event): void {
 /** 幂等：同一个 window 只装一次，捕获期记录，任何浮层 stopPropagation 都挡不住。 */
 export function installShortcutSurfaceTracker(target: Window = window): void {
   if (installedOn === target) return
-  installedOn?.removeEventListener('focusin', recordPointer, true)
+  installedOn?.removeEventListener('focusin', handleFocusIn, true)
   installedOn?.removeEventListener('pointerdown', handlePointerDown, true)
   installedOn?.removeEventListener('keydown', handleWorkbenchKeydown)
-  target.addEventListener('focusin', recordPointer, true)
+  target.addEventListener('focusin', handleFocusIn, true)
   target.addEventListener('pointerdown', handlePointerDown, true)
   target.addEventListener('keydown', handleWorkbenchKeydown)
   installedOn = target
@@ -222,5 +263,8 @@ onModalInputLayerOpened((covers) => {
 /** 仅供单测：回到「还没按过指针」。 */
 export function resetShortcutSurfaceForTest(): void {
   lastPointerSurface = null
+  tabbedTo = null
+  lastPressed = []
+  lastPressedInRelease = false
   historyBindings.clear()
 }

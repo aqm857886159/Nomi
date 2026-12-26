@@ -12,6 +12,7 @@ import { MCP_TOOL_RESOLVER } from "../capabilityCore/mcpToolCatalog";
 import { buildToolErrorOutcome } from "../capabilityCore/mcpToolErrorResults";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { createProductionRunRepository } from "./productionRunRepository";
+import { appendedGenerationShots } from "./productionGenerationPlanEdits";
 import { createProductionGenerationOperationStore } from "./productionGenerationOperationStore";
 import { createProductionRunService } from "./productionRunService";
 
@@ -68,8 +69,75 @@ describe("nomi_operation_plan shot addressing", () => {
       expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args)).toBeNull();
       return handler({ capability: "plan", lease, params: tool.build(args) });
     };
-    return { edit, read, handler, operations, repository };
+    return { edit, read, handler, operations, repository, service };
   }
+
+  it("appends to a canvas draft without changing earlier shots or replaying a command twice", async () => {
+    const { handler, read, service } = await draft();
+    const before = read();
+    const prev = before.generationPlan!.shots!;
+    const next = { candidate: { ...mediaCandidate(), candidateId: "hero" }, title: "Hero" };
+    await handler({ capability: "extend", lease, params: { operationId, shots: [next] } });
+    const after = read();
+    expect(after.generationPlan!.shots!.slice(0, 2)).toEqual(prev);
+    expect(after.generationPlan!.shots![2]).toMatchObject({ shotId: "shot-3", title: "Hero" });
+    expect(after.policy.allowedModels).toEqual(expect.arrayContaining(["img-model", "vid-model"]));
+    expect(after.jobs).toEqual(before.jobs);
+    const command = { commandId: "same-addition", type: "generation.append", expectedRevision: after.revision,
+      issuedAt: now(), payload: { shots: [{ ...next, shotId: "shot-4" }] } };
+    await service.command(lease.projectId, operationId, command);
+    await service.command(lease.projectId, operationId, command);
+    expect(read().generationPlan!.shots!.map((item) => item.shotId)).toEqual(["opening", "close", "shot-3", "shot-4"]);
+    await expect(handler({ capability: "extend", lease, params: { operationId, shots: [{ ...next, shotId: "shot-3" }] } })).rejects.toThrow(/shot-3/);
+    expect(read().generationPlan!.shots).toHaveLength(4);
+  });
+
+  it("保存场景和首帧，改时长只认一份，候选不带编排字段", async () => {
+    const { handler, read } = await draft();
+    const edit = (parameters: Record<string, unknown>) => handler({ capability: "plan", lease, params: {
+      operationId, shotId: "close", patch: { parameters, storyboard: {
+        sceneId: "pier", keyframe: { enabled: true, prompt: "First" }, durationSec: 7,
+      } },
+    } });
+    const before = read();
+    await expect(edit({ duration: 6 })).rejects.toThrow(/durationSec/);
+    expect(read()).toEqual(before);
+    await edit({});
+    const shot = read().generationPlan!.shots![1]!;
+    expect(shot).toMatchObject({ sceneId: "pier", keyframe: { enabled: true, prompt: "First" }, candidate: { parameters: { duration: 7 } } });
+    expect(shot.candidate).not.toHaveProperty("storyboard");
+    expect(shot.candidate).not.toHaveProperty("sceneId");
+    expect(shot.candidate).not.toHaveProperty("keyframe");
+  });
+
+  it("拒绝给已封存草稿和无镜头表的旧草稿补镜，保留原授权和任务", async () => {
+    const { handler, read } = await draft();
+    await handler({ capability: "preview", lease, params: { operationId } });
+    await handler({ capability: "gate_request", lease, params: { operationId } });
+    const before = read();
+    const additions = [{ shotId: "new-shot", candidate: mediaCandidate() }];
+    await expect(handler({ capability: "extend", lease, params: { operationId, shots: additions } })).rejects.toThrow(/new draft/);
+    expect(read()).toEqual(before);
+    expect(() => appendedGenerationShots({ state: "draft" }, additions, now())).toThrow(/new_draft_required/);
+  });
+
+  it("joins only calls from the same canvas turn and honors the explicit new plan", async () => {
+    const { handler, operations } = await draft();
+    const add = (turnId: string, id: string, newPlan = false) => handler({
+      capability: "create", lease, turnId, params: { operationId: id, newPlan, cardHidden: true,
+        shots: [{ candidate: mediaCandidate() }] },
+    });
+    await add("t1", "one");
+    await add("t1", "unused");
+    await add("t2", "two");
+    await add("t1", "other", true);
+    await add("t1", "unused-again");
+    for (const [id, count] of [["one", 2], ["two", 1], ["other", 2]] as const) {
+      const run = await operations.read(lease.projectId, id);
+      expect(run?.shots).toHaveLength(count);
+      expect(run?.cardHidden).toBe(true);
+    }
+  });
 
   it("publishes the edit address alongside patch", () => {
     expect(tool.description).toContain("shotId");
@@ -297,4 +365,35 @@ it('rejects writes whose captured source document no longer matches the Run', as
   // is the project record's, and its own owner arbitrates concurrent writes.
   const second = await operations.patch('project-1', 'op-a', { prompt: 'second saved edit' }, '2026-09-19T00:00:04Z', undefined, target);
   expect(second).toMatchObject({ runRevision: 2, candidate: { prompt: 'second saved edit' } });
+});
+
+it('findGeneratingDuplicate warns on submission_unknown / reconciling / submit_intent_persisted / cancel_requested jobs and ignores terminal / detached / awaiting-human jobs', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-dup-job-status-')); roots.push(root);
+  const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => '2026-12-24T00:00:00.000Z' });
+  const service = createProductionRunService({ repository, projectRootResolver: () => root, sleep: async () => {} });
+  let listedRuns: ReturnType<typeof service.readFull>[] = [];
+  const operations = createProductionGenerationOperationStore(service, { listRuns: () => listedRuns });
+  const baseOp = await operations.create({ operationId: 'op-existing', projectId: 'project-1', candidate: candidate(), now: '2026-12-24T00:00:00.000Z' });
+  const incomingOp = await operations.create({ operationId: 'op-incoming', projectId: 'project-1', candidate: candidate(), now: '2026-12-24T00:00:00.000Z' });
+  const baseRun = service.readFull('project-1', baseOp.operationId);
+
+  const runWithJobStatus = (status: typeof baseRun.jobs[number]['status']) => ({
+    ...baseRun,
+    status: 'running' as const,
+    jobs: [{
+      jobId: 'job-1', stageId: 'generate', status, attempt: 1,
+      provider: 'fixture-provider', model: 'fixture-model', idempotencyKey: 'k-1',
+      createdAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z',
+    }],
+  });
+
+  for (const status of ['submission_unknown', 'reconciling', 'submit_intent_persisted', 'cancel_requested', 'polling'] as const) {
+    listedRuns = [runWithJobStatus(status)];
+    expect(operations.findGeneratingDuplicate!('project-1', incomingOp), status).toBe('op-existing');
+  }
+
+  for (const status of ['ready', 'adopted', 'needs_attention', 'cancelled_remote', 'detached', 'too_late', 'planned', 'authorization_required'] as const) {
+    listedRuns = [runWithJobStatus(status)];
+    expect(operations.findGeneratingDuplicate!('project-1', incomingOp), status).toBeUndefined();
+  }
 });

@@ -39,6 +39,7 @@ export const mediaBridge = {
     copyFiles: (payload: unknown) => ipcRenderer.invoke("nomi:assets:copy-files", payload),
     storageCapacity: (payload: unknown) => ipcRenderer.invoke("nomi:assets:storage-capacity", payload),
     reportVideoCodecs: (payload: unknown) => ipcRenderer.invoke("nomi:assets:report-video-codecs", payload),
+    missingFiles: (payload: unknown) => ipcRenderer.invoke("nomi:assets:missing-files", payload),
     copyProjectAsset: (payload: unknown) => ipcRenderer.invoke("nomi:assets:copy-project-asset", payload),
     // 播放懒自愈：nomi-local 视频解不了（HEVC 存量/供应商 HEVC 产物）→ 主进程转码出新 MP4 资产。
     ensurePlayable: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-playable", payload),
@@ -214,8 +215,7 @@ export const mediaBridge = {
   exports: {
     startJob: (payload: unknown) => ipcRenderer.invoke("nomi:exports:start-job", payload),
     list: () => ipcRenderer.invoke("nomi:exports:list"),
-    writeTempInput: (payload: unknown) => ipcRenderer.invoke("nomi:exports:write-temp-input", payload),
-    finishTempInput: (payload: unknown) => ipcRenderer.invoke("nomi:exports:finish-temp-input", payload),
+    waitForResult: (jobId: string) => ipcRenderer.invoke("nomi:exports:wait", jobId),
     status: (jobId: string) => ipcRenderer.invoke("nomi:exports:status", jobId),
     verify: (jobId: string) => ipcRenderer.invoke("nomi:exports:verify", jobId),
     cancel: (jobId: string) => ipcRenderer.invoke("nomi:exports:cancel", jobId),
@@ -227,6 +227,8 @@ export const mediaBridge = {
     sendToJianying: (payload: unknown) => ipcRenderer.invoke("nomi:exports:send-to-jianying", payload),
     cancelJianying: () => ipcRenderer.invoke("nomi:exports:cancel-jianying"),
     openJianying: () => ipcRenderer.invoke("nomi:exports:open-jianying"),
+    filmSheet: (payload: unknown) => ipcRenderer.invoke("nomi:exports:film-sheet", payload),
+    cancelFilmSheet: (requestId: string) => ipcRenderer.invoke("nomi:exports:cancel-film-sheet", requestId),
   },
   assetTransport: {
     /** 每种媒体类型现在实际会走的第一条上传通道（设置页状态卡；优先级真相在 main 的解析器里）。 */

@@ -1,3 +1,5 @@
+import { desktopT } from '../desktopStrings'
+
 // A1 进度桥（plan 2026-08-11-mcp-conversation-native-p0）：tools/call 执行期向客户端发
 // notifications/progress——Claude Code 会把 message 实时渲染在工具调用行内，且每帧都重置
 // 它的空闲超时（stdio 无声 30min 会被掐，长渲染因此不再「假失败」）。
@@ -59,7 +61,7 @@ export function createProgressReporter(options: {
 
   function heartbeat(): void {
     const elapsed = formatElapsed(now() - startedAt)
-    frame(locale === 'en' ? `still working · elapsed ${elapsed}` : `仍在进行 · 已用 ${elapsed}`)
+    frame(desktopT('mcp.working', { elapsed }, locale))
   }
 
   function armTimer(): void {

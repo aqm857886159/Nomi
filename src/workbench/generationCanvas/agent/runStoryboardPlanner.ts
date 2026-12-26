@@ -11,6 +11,7 @@ import { parseStoryboardPlan, storyboardPlanSchema } from './storyboardPlanSchem
 import { assertIssuedCanvasReadResult } from './canvasReadResultSeal'
 import { formatCanvasForAgent } from './canvasPromptContext'
 import { listAvailableModelsForAgent } from './availableModels'
+import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 
 type StoryboardPlannerInput = {
@@ -33,7 +34,7 @@ export async function runStoryboardPlanner(input: StoryboardPlannerInput) {
   assertTurnCanWrite(input.canWrite)
   assertIssuedCanvasReadResult(input.snapshot)
   const canvas = formatCanvasForAgent(input.snapshot)
-  const entries = await listAvailableModelsForAgent()
+  const entries = (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel)
   const models = formatAvailableModelsForPrompt(entries)
   assertTurnCanWrite(input.canWrite)
   const prompt = [

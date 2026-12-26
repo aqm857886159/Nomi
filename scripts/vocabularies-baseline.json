@@ -1,5 +1,5 @@
 {
-  "debtCap": 35,
+  "debtCap": 30,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -7,7 +7,7 @@
         "electron/harness/runtime/pi/observeStream.mts::class:NativeStreamTimeout/parameter:phase/type-union",
         "electron/harness/runtime/pi/observeStream.mts::function:observeNativeStream/variable:arm/parameter:phase/type-union"
       ],
-      "survivingOwner": "electron/shared/agentCapabilities/transportContracts.ts::interface:RuntimeErrorFacts/property:timeoutPhase/type-union"
+      "survivingOwner": "electron/shared/agentCapabilities/transportContracts.ts::type:RuntimeErrorFacts/property:timeoutPhase/type-union"
     },
     {
       "reason": "2026-09-14 修「配置里的 NOMI_SETTINGS_DIR 指向别的/已删除 profile 也要如实判死」时，按这两条 debt 自己写的收敛办法做掉：中立模块 electron/shared/mcpConnectionContract.ts 导出 MCP_CONFIG_STATES as const tuple，主进程 mcpConfig.ts 与渲染层 mcpBridgeTypes.ts 的 McpConfigState 全部从它 derive，两份字面量联合删除。根因合同 docs/fixes/2026-09-14-mcp-connection-truthfulness.root-cause.json。",
@@ -80,6 +80,15 @@
   "registered": [
     {
       "members": [
+        "error",
+        "ok",
+        "pending"
+      ],
+      "reason": "请求脚本单笔请求的状态。原来主进程 customCallRunner 与渲染层 modelCatalogBridgeTypes 各抄一份（两笔 debt），2026-12-24 加 pending 时收进中立合同 electron/shared/customCapabilityContract.ts，两边只 import 类型。与试跑整体状态（CustomCallTestRunState）不同域：这是一笔请求有没有等到回话。",
+      "site": "electron/shared/customCapabilityContract.ts::type:CustomCallTranscriptEntry/property:status/type-union"
+    },
+    {
+      "members": [
         "capability_authority_invalid",
         "capability_cancelled",
         "capability_execution_failed",
@@ -94,6 +103,7 @@
         "generation_input_invalid",
         "generation_provider_unavailable",
         "generation_surface_unavailable",
+        "media_not_found",
         "move_overlap",
         "plan_id_conflict",
         "project_scope_required",
@@ -103,6 +113,7 @@
         "surface_port_suspended",
         "surface_port_unavailable",
         "text_clip_not_found",
+        "timeline_edited_since_seen",
         "timeline_plan_invalid",
         "tool_arguments_invalid",
         "tool_execution_failed",
@@ -375,6 +386,7 @@
       "members": [
         "cancelled",
         "runtime",
+        "stalled",
         "syntax",
         "timeout"
       ],
@@ -698,12 +710,11 @@
     },
     {
       "members": [
-        "first-response",
         "first-token",
         "idle"
       ],
-      "reason": "RuntimeErrorFacts.timeoutPhase 区分 native stream 在 first-response 前超时与响应后的 idle 间隙超时，决定错误事实与诊断文案；laneStreamObserver 的异常和 arm 参数都只是 runtime port 合同的投影，应从该导出接口 derive。 2026-10-06（NF-1001-0004，合同 docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json）：加 first-token——响应头之后、第一段正文之前（推理模型在想、不流任何事件）单独一个预算，不再被当作空闲掐断。",
-      "site": "electron/shared/agentCapabilities/transportContracts.ts::interface:RuntimeErrorFacts/property:timeoutPhase/type-union"
+      "reason": "RuntimeErrorFacts.timeoutPhase 区分 native stream 在第一段正文之前超时与出字中途的空闲超时，决定错误事实与诊断文案；laneStreamObserver 的异常和 arm 参数都只是 runtime port 合同的投影，应从该导出接口 derive。2026-12-23 删掉 first-response（合同 docs/fixes/2026-12-23-lane-first-response-deadline.root-cause.json）：响应头到没到不再单分一份预算。",
+      "site": "electron/shared/agentCapabilities/transportContracts.ts::type:RuntimeErrorFacts/property:timeoutPhase/type-union"
     },
     {
       "members": [
@@ -761,6 +772,8 @@
     {
       "members": [
         "agent_lane_approval_missing",
+        "agent_lane_attachment_gone",
+        "agent_lane_attachment_unread",
         "agent_lane_bridge_absent",
         "agent_lane_busy_running",
         "agent_lane_closed",
@@ -781,25 +794,13 @@
         "agent_lane_workspace_stale",
         "agent_skill_unavailable",
         "agent_skill_version_changed",
+        "project_agent_attachment_invalid",
         "project_agent_unavailable",
         "project_binding_stale",
         "project_identity_unavailable"
       ],
       "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
       "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
-    },
-    {
-      "members": [
-        "aborted",
-        "deferred",
-        "error",
-        "length",
-        "pending",
-        "stop",
-        "toolUse"
-      ],
-      "reason": "Pi runtime 端口/快照协议的结果词表（aborted / deferred / error / length / pending / stop / toolUse），描述 turn、tool 或 stop reason 的协议语义。",
-      "site": "electron/shared/agentLane/legacyPiSnapshot.mts::variable:message/property:stopReason/z.enum"
     },
     {
       "members": [
@@ -1431,6 +1432,7 @@
         "capability_target_stale",
         "capability_unsupported",
         "document_position_unavailable",
+        "media_not_found",
         "project_binding_stale",
         "project_identity_unavailable",
         "surface_owner_mismatch",
@@ -1439,7 +1441,7 @@
         "surface_port_unavailable",
         "undo_conflict"
       ],
-      "reason": "C4 的 canonical owner 本体：端口线上错误码的唯一手写元组，同文件的 SurfacePortWireErrorCode 类型与 SURFACE_PORT_WIRE_ERROR_CODES 集合都从它 derive，transport adapter 一律 spread CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES。它就是本条规则要求大家收敛过来的那一份。 2026-10-06（NF-1001-0001）：加 document_position_unavailable——文稿此刻没有选区 / 光标（创作页编辑器没挂），与泛泛的 capability_unsupported 分开，模型与用户各拿到能做的下一步。",
+      "reason": "C4 的 canonical owner 本体：端口线上错误码的唯一手写元组，同文件的 SurfacePortWireErrorCode 类型与 SURFACE_PORT_WIRE_ERROR_CODES 集合都从它 derive，transport adapter 一律 spread CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES。它就是本条规则要求大家收敛过来的那一份。 2026-10-06（NF-1001-0001）：加 document_position_unavailable——文稿此刻没有选区 / 光标（创作页编辑器没挂），与泛泛的 capability_unsupported 分开，模型与用户各拿到能做的下一步。 2026-12-23：加 media_not_found——素材库里没有这个编号，随它带一句「这是哪个画布镜头」或「哪都没有」；以前落到 capability_execution_failed，Agent 只收到一句付费提醒。",
       "site": "electron/shared/surfacePortBinding.ts::variable:SURFACE_PORT_WIRE_ERROR_CODE_LIST/as-const"
     },
     {
@@ -1593,15 +1595,6 @@
       ],
       "reason": "提醒音实验室的四种视觉夹具：开/关通过持久化 enabled 驱动，自定义通过 custom 元数据驱动，试听中通过真实 preview handler 驱动。它是验收取景的场景选择，不是通知事件类别或生产任务生命周期；生产设置无平行状态机，也不复用其他业务的同名 on/off 状态。",
       "site": "src/devlab/designLab/settingsSound/settingsSoundLabKit.tsx::function:SoundStage/parameter:0/property:state/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "generating",
-        "submitting"
-      ],
-      "reason": "设计实验室付费卡那一屏自己的夹具场景（节点在提交中 / 生成中 / 已出片），只用来把实验室里的画布节点摆成那个样子（落到真节点的 status 与 progress.phase 上），不是任何生产状态机的词表，无处可复用。",
-      "site": "src/devlab/designLab/spendCard/spendCardLabKit.tsx::type:SpendLabShot/property:node/type-union"
     },
     {
       "members": [
@@ -1891,10 +1884,13 @@
     },
     {
       "members": [
+        "failed",
         "generated",
-        "sent"
+        "generating",
+        "incomplete",
+        "partial"
       ],
-      "reason": "对话流收据那一句的两种说法（已发出 / 已生成）：从那几镜节点此刻的状态现算（都出了结果才说已生成），只在这一处挑文案，不落盘、不跨模块，不是状态机。",
+      "reason": "对话流收据那一句的五种显示态（已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败）：仅从那几镜节点此刻的 GenerationNodeStatus 显式活跃集（queued/running）与失败数现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
       "site": "src/workbench/ai/pointer/generationReceiptFacts.ts::type:ReceiptLine/property:phase/type-union"
     },
     {
@@ -2020,22 +2016,10 @@
       "members": [
         "converting",
         "done",
-        "preparing",
-        "recording"
+        "preparing"
       ],
-      "reason": "导出/编码流水线的领域状态（converting / done / preparing / recording），成员对应准备、录制、封装或终止阶段，不能用通用任务态替代。",
+      "reason": "导出流水线的领域状态（preparing / converting / done），成员对应准备、渲染或完成阶段，不能用通用任务态替代。",
       "site": "src/workbench/export/exportApi.ts::type:ExportProgressStatus/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "error",
-        "idle",
-        "preparing",
-        "recording"
-      ],
-      "reason": "**本地导出录制**状态机，preparing/recording 是 MediaRecorder 的真实阶段，无法映射到任务态。",
-      "site": "src/workbench/export/timelineWebmExport.ts::type:ExportStatus/type-union"
     },
     {
       "members": [
@@ -2193,6 +2177,15 @@
       ],
       "reason": "ReferenceFillStatus 是画布参考槽中单个输入的可用性合同：pending-generation 等源节点产物，pending-extraction 等视频抽帧，resolved 已有 URL；显示、生成、校验和对账共同消费该状态。",
       "site": "src/workbench/generationCanvas/runner/referenceSlots.ts::type:ReferenceFillStatus/type-union"
+    },
+    {
+      "members": [
+        "buried",
+        "latest",
+        "undone"
+      ],
+      "reason": "撤销历史对「这一轮改动所在的那一步现在在哪」的唯一回答：还能直接退（latest）、后面又改过（buried）、已经撤掉（undone）。聊天回执只读它，没有别的地方持有同一组含义；拆成两个布尔会允许「已撤销又在栈顶」这种不存在的状态。",
+      "site": "src/workbench/history/historyMiddleware.ts::function:createSessionHistory/method:stepOf/property:state/type-union"
     },
     {
       "members": [
@@ -2358,6 +2351,77 @@
       ],
       "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
       "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
+    },
+    {
+      "members": [
+        "capability_target_stale",
+        "plan_id_conflict",
+        "project_scope_required",
+        "stale_revision",
+        "surface_port_unavailable",
+        "timeline_edited_since_seen",
+        "timeline_plan_invalid",
+        "undo_conflict",
+        "undo_stale_revision",
+        "undo_token_invalid",
+        "undo_verification_failed"
+      ],
+      "reason": "时间轴写入失败记录里「真正原因」中操作表管不到的几个：计划、撤销和通道的错误。操作做不成的原因直接取自 timelineOperations.ts 那张表，不在这里再列一遍；只让这些固定词进记录（不带创作者的字和入参）。模型和外部客户端看到的公开错误码不变。",
+      "site": "electron/shared/agentLane/timelineFailureRecord.ts::variable:OUTSIDE_THE_TABLE/as-const"
+    },
+    {
+      "members": [
+        "missing",
+        "unknown"
+      ],
+      "reason": "主进程找一份本机素材文件的结果：确定不在（missing）和问不出来（unknown：没权限、磁盘没响应、网络地址）必须分开，否则移动硬盘卡一下时间轴就会喊「素材找不到」。找到时另带磁盘路径，所以是带标签的联合；时间轴和导出共用这一份（locateLocalAssets）。应用里别的 missing 都不带「问不出来」这一档。",
+      "site": "electron/workspace/workspacePaths.ts::type:WorkspaceFile/property:state/type-union"
+    },
+    {
+      "members": [
+        "absent",
+        "failed",
+        "generating",
+        "lost",
+        "ready"
+      ],
+      "reason": "时间轴上一段现在怎么样，由画布节点的生成状态、排队表和素材文件在不在三样合成，不存盘。节点状态没有「文件不在了」和「还没有画面」，不能直接用；时间轴、工具条、两扇预览窗都从 clipStateKind 取，不各判各的。",
+      "site": "src/workbench/timeline/clipState.ts::type:ClipStateKind/type-union"
+    },
+    {
+      "members": [
+        "closed",
+        "connecting",
+        "disconnected",
+        "error",
+        "ready"
+      ],
+      "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
+      "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
+    },
+    {
+      "members": [
+        "awaiting_user",
+        "completed",
+        "needs_attention",
+        "not_started",
+        "partial",
+        "running"
+      ],
+      "reason": "交给画布的批次进度聚合状态（electron/shared/productionGenerationPresentation.ts）：由 projectHandedOverBatchProgress 唯一算出，供 nomi_read(target=run) 与 nomi_read(target=operation) 共用同一套人话与状态。与旧制作流程 run.status 及操作协议的 executionState（submitted/succeeded）分层不同，不可合并。",
+      "site": "electron/shared/productionGenerationPresentation.ts::variable:HANDED_OVER_BATCH_STATES/as-const"
+    },
+    {
+      "members": [
+        "awaiting_user",
+        "needs_attention",
+        "not_started",
+        "partial",
+        "submitted",
+        "succeeded"
+      ],
+      "reason": "nomi_read(target=operation) 的线上 executionState 投影词表（沿用既有操作回执合约的 submitted / succeeded 词汇，由 projectHandedOverBatchProgress 与批次 state 同步产出）。与批次展示态 running / completed 不同层，不可互替。",
+      "site": "electron/shared/productionGenerationPresentation.ts::type:HandedOverBatchProgress/property:executionState/type-union"
     }
   ],
   "debt": [
@@ -2396,14 +2460,6 @@
     },
     {
       "members": [
-        "error",
-        "ok"
-      ],
-      "reason": "CustomCall transcript 结果合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 CUSTOM_CALL_TRANSCRIPT_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "electron/catalog/customCallRunner.ts::type:CustomCallTranscriptEntry/property:status/type-union"
-    },
-    {
-      "members": [
         "cancelled",
         "cancelling",
         "failed",
@@ -2434,19 +2490,6 @@
       ],
       "reason": "ACTIVE_STATUSES 是 ExportJobStatus 的活动子集；应在 exportTypes 旁提供唯一 isActiveExportJobStatus helper，并让 manager 与临时输入清理逻辑共用，删除两份 Set。",
       "site": "electron/export/exportJobManager.ts::variable:ACTIVE_STATUSES/set"
-    },
-    {
-      "members": [
-        "encoding",
-        "finalizing",
-        "muxing",
-        "planning",
-        "preparing",
-        "queued",
-        "rendering"
-      ],
-      "reason": "EXPORT_TEMP_INPUT_WRITABLE_STATUSES 与 ACTIVE_STATUSES 都是 ExportJobStatus 的同一活动子集；应共用 exportTypes 旁的 isActiveExportJobStatus helper，删除本地 Set。",
-      "site": "electron/export/exportJobs.ts::variable:EXPORT_TEMP_INPUT_WRITABLE_STATUSES/set"
     },
     {
       "members": [
@@ -2509,17 +2552,6 @@
     },
     {
       "members": [
-        "failed",
-        "partial",
-        "testing",
-        "unverified",
-        "verified"
-      ],
-      "reason": "AdapterModelMeta.state 模型适配结果合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 ADAPTER_MODEL_STATES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "electron/providerAdapter/types.ts::type:AdapterModelMeta/property:state/type-union"
-    },
-    {
-      "members": [
         "corrupt-manifest",
         "id-mismatch",
         "missing-folder",
@@ -2569,14 +2601,6 @@
       ],
       "reason": "CustomCall test run 生命周期合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 CUSTOM_CALL_TEST_RUN_STATES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
       "site": "src/desktop/modelCatalogBridgeTypes.ts::type:CustomCallTestRunSnapshot/property:state/type-union"
-    },
-    {
-      "members": [
-        "error",
-        "ok"
-      ],
-      "reason": "CustomCall transcript 结果合同 跨 IPC 重复写在多个实现层，目前没有 neutral shared contract，因此所有现有 copy 都列 debt。收敛动作：在构建中立模块导出 CUSTOM_CALL_TRANSCRIPT_STATUSES as const tuple 和 runtime schema，再让 main、preload、renderer 的 DTO、校验、解析与分支全部 derive；任何一侧都不得导入另一侧实现目录。",
-      "site": "src/desktop/modelCatalogBridgeTypes.ts::type:CustomCallTranscriptEntry/property:status/type-union"
     },
     {
       "members": [
@@ -2639,15 +2663,6 @@
       ],
       "reason": "useCustomCallTestRun.phase 只是 future neutral CustomCallTestRunState 的 running、cancelling 活动态子集；应改为 Extract<CustomCallTestRunState, 'running' | 'cancelling'>，保留 hook 的 UI 数据但删除本地字面量。",
       "site": "src/ui/onboarding/useCustomCallTestRun.ts::type:CustomCallTestRunState/property:phase/type-union"
-    },
-    {
-      "members": [
-        "done",
-        "preparing",
-        "recording"
-      ],
-      "reason": "同一 MP4 导出回调合同已有四态 owner；这里是少 converting 的局部子集，待从 ExportTimelineToMp4Options 的 progress status derive。",
-      "site": "src/workbench/export/exportApi.ts::function:exportTimelineToMp4/property:onProgress/variable:status/type-union"
     },
     {
       "members": [

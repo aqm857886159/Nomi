@@ -10,6 +10,7 @@
 //
 // **带阳性对照**：同一批畸形也喂给一个「没有容忍钩子」的对照臂。没有对照，
 // 一个恒等于 100% 的数字看起来和真的做对了一模一样。
+import { laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
@@ -91,8 +92,8 @@ async function measure(t: TestContext, arm: MeasurementArm): Promise<Measurement
     const parts = lane.projection().parts;
     await lane.close();
 
-    const firstResult = parts.find((part) => part.kind === 'tool-result' && part.toolCallId === 'first');
-    if (firstResult?.kind === 'tool-result' && !firstResult.isError) firstCallHits += 1;
+    const firstResult = parts.find((part) => part.kind === 'tool' && part.toolCall.toolCallId === 'first');
+    if (firstResult?.kind === 'tool' && firstResult.toolCall.status === 'completed') firstCallHits += 1;
     // 回合算成功 = 收尾文字出现了，且文稿真的被改成了预期的样子。
     // 少了后半句，一个「说完成了但什么也没做」的回合也会被记成成功。
     const finished = parts.some((part) => part.kind === 'assistant-text' && part.text.includes('Done.'));
@@ -149,8 +150,8 @@ test('R30 · tolerance is a hug, not a loosened schema', async (t) => {
   ]);
   const lane = await fixture.openLane(fixture.options);
   await lane.execute({ kind: 'prompt', text: 'Append something.' });
-  const result = lane.projection().parts.find((part) => part.kind === 'tool-result');
-  assert.ok(result?.kind === 'tool-result' && result.isError,
+  const result = lane.projection().parts.find((part) => part.kind === 'tool');
+  assert.ok(result?.kind === 'tool' && result.toolCall.status === 'failed',
     'a genuinely empty call still fails — tolerance never invents content');
-  assert.match(result.text, /content/, 'the model is told which field it is missing');
+  assert.match(laneToolTextOf(result.toolCall), /content/, 'the model is told which field it is missing');
 });

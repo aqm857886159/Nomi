@@ -5,7 +5,13 @@
  * （`when: { slotEmpty }`）、槽下限、`requiresAnyOf`、`excludes`、参考合计。面板收窄选项和主进程发送前读的是同一组规则。
  * `excludes` 在校验里仍报 excluded；发送口按方式列表留下更靠前的一侧，把另一侧的键拿掉再发（接口写的是省略，不是整单作废）。
  */
-import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelParameterControl } from './types';
+import { isFiniteNumber } from './paramValue';
+import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetypeVariant, ModelParameterControl } from './types';
+
+/** Whether a model variant permits using the given mode id (omitted `allowedModeIds` means all modes). */
+export function variantAllowsMode(variant: Pick<ModelArchetypeVariant, 'allowedModeIds'> | null | undefined, modeId: string): boolean {
+  return !variant?.allowedModeIds || variant.allowedModeIds.includes(modeId);
+}
 
 type Values = Record<string, unknown>;
 export type ReferenceCounts = Partial<Record<ArchetypeReferenceSlotKind, number>>;
@@ -36,8 +42,12 @@ export function constrainParameterControls(controls: ModelParameterControl[], va
   const effective = Object.fromEntries(controls.map(control => [control.key, values[control.key] ?? control.defaultValue]));
   return controls.map(control => {
     const active = control.optionConstraints?.filter(rule => ruleActive(rule, effective, counts));
-    if (!active?.length) return control;
-    const options = control.options.filter(option => active.every(rule => rule.values.some(value => sameValue(value, option.value))));
+    const budget = control.sharedSlotBudget;
+    const remaining = budget && counts ? budget.max - (counts[budget.slot] ?? 0) : Infinity;
+    if (!active?.length && remaining === Infinity) return control;
+    const options = control.options.filter(option =>
+      (remaining === Infinity || (isFiniteNumber(option.value) && option.value <= remaining)) &&
+      (!active || active.every(rule => rule.values.some(value => sameValue(value, option.value)))));
     const defaultValue = options.find(option => sameValue(option.value, control.defaultValue))?.value ?? options[0]?.value;
     return { ...control, options, defaultValue };
   });
@@ -47,7 +57,7 @@ export function constrainParameterControls(controls: ModelParameterControl[], va
 export function normalizeConditionalParameters(controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts): Values {
   let next = values;
   for (const control of constrainParameterControls(controls, values, counts)) {
-    if (!control.optionConstraints?.length) continue;
+    if (!control.optionConstraints?.length && !control.sharedSlotBudget) continue;
     const value = values[control.key] ?? control.defaultValue;
     if (control.options.some(option => sameValue(option.value, value))) continue;
     next = { ...next, [control.key]: control.defaultValue };
@@ -146,9 +156,10 @@ export function validateModeConstraints(
       }
     }
   }
-  for (const control of constrainParameterControls(mode.params, values)) {
-    if (!control.optionConstraints?.length) continue;
-    const value = values[control.key] ?? control.defaultValue;
+  for (const control of constrainParameterControls(mode.params, values, evidence.route === 'seen' ? counts : undefined)) {
+    const outputCount = control.key === 'n' && control.type === 'select';
+    if (!control.optionConstraints?.length && !control.sharedSlotBudget && !outputCount) continue;
+    const value = values[control.key] === undefined ? control.defaultValue : values[control.key];
     if (!control.options.some(option => sameValue(option.value, value))) return { kind: 'parameter', key: control.key };
   }
   if (evidence.route === 'seen' && mode.maxTotalReferences !== undefined) {

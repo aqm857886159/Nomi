@@ -1,9 +1,5 @@
-import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
+import { savedTrackType, type TimelineClip, type TimelineState, type TimelineTransition } from './timelineTypes'
 import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
-
-export const DEFAULT_TRANSITION_FRAMES = 15
-
-const DEFAULT_TIMELINE_TRANSITION_FRAMES = 15
 
 export type ResolvedTimelineTransition = {
   transition: TimelineTransition
@@ -17,46 +13,11 @@ export type ResolvedTimelineTransition = {
   backdrop: 'paper' | 'black'
 }
 
-type VisualClipEntry = {
-  clip: TimelineClip
-  trackIndex: number
-}
-
-type ResolvedTransitionEdge = {
-  transition: TimelineTransition
-  from: VisualClipEntry
-  to: VisualClipEntry
-  durationFrames: number
-}
-
-export function collectRenderableTransitionEdges(timeline: TimelineState): ResolvedTransitionEdge[] {
-  if (!timeline.transitions?.length) return []
-  const visualClips = timeline.tracks.flatMap((track, trackIndex) =>
-    track.type === 'audio' ? [] : track.clips.map((clip) => ({ clip, trackIndex })),
-  )
-  const byClipId = new Map(visualClips.map((entry) => [entry.clip.id, entry]))
-  const outgoing = new Set<string>()
-  const incoming = new Set<string>()
-  const edges: ResolvedTransitionEdge[] = []
-
-  for (const transition of timeline.transitions) {
-    if (transition.type !== 'dissolve' && transition.type !== 'fade') continue
-    const from = byClipId.get(transition.fromClipId)
-    const to = byClipId.get(transition.toClipId)
-    if (!from || !to || from.trackIndex !== to.trackIndex || from.clip.endFrame !== to.clip.startFrame) continue
-
-    const minimumDuration = Math.min(from.clip.endFrame - from.clip.startFrame, to.clip.endFrame - to.clip.startFrame)
-    const durationFrames =
-      transition.durationFrames ?? Math.min(DEFAULT_TIMELINE_TRANSITION_FRAMES, Math.floor(minimumDuration / 2))
-    if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames >= minimumDuration) continue
-    if (outgoing.has(from.clip.id) || incoming.has(to.clip.id)) continue
-
-    outgoing.add(from.clip.id)
-    incoming.add(to.clip.id)
-    edges.push({ transition, from, to, durationFrames })
-  }
-
-  return edges
+/** 真的会出画面的转场。成不成立只在 `resolveTimelineTransitionFeedback` 判，时间轴、预览、导出说的是同一件事；硬切没有过程，不算。 */
+export function collectRenderableTransitionEdges({ tracks, transitions }: TimelineState) {
+  return resolveTimelineTransitionFeedback(tracks, transitions).flatMap(({ transition, from, to, durationFrames, reason }) => (
+    reason === null && (transition.type === 'dissolve' || transition.type === 'fade') && from && to && durationFrames ? [{ transition, from, to, durationFrames }] : []
+  ))
 }
 
 export function resolveOpacities(
@@ -79,64 +40,59 @@ export function resolveTimelineTransitionsAtFrame(
   timeline: TimelineState,
   frame: number,
 ): ResolvedTimelineTransition[] {
-  if (!Number.isFinite(frame)) return []
+  return transitionsAt(collectRenderableTransitionEdges(timeline), frame)
+}
 
-  return collectRenderableTransitionEdges(timeline).flatMap((edge) => {
-    const startFrame = edge.to.clip.startFrame
-    const endFrame = startFrame + edge.durationFrames
+function transitionsAt(edges: ReturnType<typeof collectRenderableTransitionEdges>, frame: number): ResolvedTimelineTransition[] {
+  if (!Number.isFinite(frame)) return []
+  return edges.flatMap(({ transition, from, to, durationFrames }) => {
+    const startFrame = to.startFrame
+    const endFrame = startFrame + durationFrames
     if (frame < startFrame || frame >= endFrame) return []
 
-    const progress = Math.max(0, Math.min(1, (frame - startFrame) / edge.durationFrames))
+    const progress = Math.max(0, Math.min(1, (frame - startFrame) / durationFrames))
     return [
       {
-        transition: { ...edge.transition, durationFrames: edge.durationFrames },
-        fromClip: edge.from.clip,
-        toClip: edge.to.clip,
+        transition: { ...transition, durationFrames },
+        fromClip: from,
+        toClip: to,
         startFrame,
         endFrame,
         progress,
-        ...resolveOpacities(edge.transition.type, progress),
+        ...resolveOpacities(transition.type, progress),
       },
     ]
   })
 }
 
-export function findTimelineTransitionForClipType(
-  transitions: ResolvedTimelineTransition[],
-  type: 'image' | 'video',
-): ResolvedTimelineTransition | null {
-  return transitions.find((transition) => transition.toClip.type === type) ?? null
-}
+export type VisualLayer = { clip: TimelineClip; transition: ResolvedTimelineTransition | null }
 
-/**
- * 一条模板转场能落到哪些接缝上（右键「套用到所有接缝」用）。
- *
- * 判据借 `resolveTimelineTransitionFeedback`——就是接缝把手灰不灰用的同一把尺子，
- * 免得「把手说这里不能放、批量套用却硬塞进去」两套判断各说各话。
- * 每条候选单独喂进去评一次：一次全喂，前一条造成的「同向重复」会把后一条误判成不可放。
- */
-export function collectApplicableSeams(
-  timeline: TimelineState,
-  template: Pick<TimelineTransition, 'type' | 'durationFrames'>,
-): TimelineTransition[] {
-  const applicable: TimelineTransition[] = []
-  for (const track of timeline.tracks) {
-    if (track.type === 'audio') continue
-    const ordered = [...track.clips].sort((a, b) => a.startFrame - b.startFrame)
-    for (let index = 0; index < ordered.length - 1; index += 1) {
-      const candidate: TimelineTransition = {
-        fromClipId: ordered[index].id,
-        toClipId: ordered[index + 1].id,
-        type: template.type,
-        durationFrames: template.durationFrames ?? DEFAULT_TRANSITION_FRAMES,
-      }
-      const others = (timeline.transitions ?? []).filter(
-        (item) => item.fromClipId !== candidate.fromClipId || item.toClipId !== candidate.toClipId,
-      )
-      const feedback = resolveTimelineTransitionFeedback([track], [...others, candidate])
-        .find((item) => item.transition.fromClipId === candidate.fromClipId && item.transition.toClipId === candidate.toClipId)
-      if (feedback && !feedback.reason) applicable.push(candidate)
+// 和成片的 visual units 同序。连有转场的几段算一组，整组都以第一段为准，不能到入片时跳层。
+export function createTimelineLayerReader(timeline: TimelineState, edges = collectRenderableTransitionEdges(timeline)) {
+  const next = new Map(edges.map(({ from, to }) => [from.id, to]))
+  const incoming = new Set(edges.map(({ to }) => to.id))
+  const units = timeline.tracks.flatMap(track => {
+    if (track.type === 'audio') return []
+    const main = savedTrackType(track) === 'video'
+    return track.clips.filter(clip => !incoming.has(clip.id)).map(first => {
+      const clips = [first]
+      for (let to = next.get(first.id); to; to = next.get(to.id)) clips.push(to)
+      const id = clips.length > 1 ? `transition_${first.id}` : first.id
+      return { main, id, start: first.startFrame, end: clips.at(-1)!.endFrame, clips }
+    }).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id))
+  })
+  return (frame: number) => {
+    const transitions = transitionsAt(edges, frame)
+    const backdrops: VisualLayer[] = []
+    let foreground: VisualLayer | undefined
+    for (const unit of units) {
+      if (unit.start > frame || unit.end <= frame) continue
+      const clip = unit.clips.find(item => item.startFrame <= frame && frame < item.endFrame)
+      if (!clip) continue
+      const layer = { clip, transition: transitions.find(item => item.toClip.id === clip.id) ?? null }
+      if (unit.main) foreground = layer
+      else backdrops.push(layer)
     }
+    return { backdrops, foreground }
   }
-  return applicable
 }

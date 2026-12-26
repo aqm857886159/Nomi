@@ -15,7 +15,7 @@ import { spawnLaneCrashChild } from './laneCrashFixture.mjs';
 import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 
-import { LANE_APPROVAL_NOTE_TYPE, isLaneApprovalNote, type LaneProjection }
+import { LANE_APPROVAL_NOTE_TYPE, isLaneApprovalNote, laneToolTextOf, type LaneProjection }
   from '../../electron/shared/agentLane/laneContracts.js';
 import { LANE_WRITE_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import type { LaneApprovalOptions } from '../../electron/agentLane/laneRuntimePort.js';
@@ -49,16 +49,26 @@ function approvalNotes(projection: LaneProjection) {
 }
 
 function toolResults(projection: LaneProjection) {
-  return projection.parts.flatMap((part) => (part.kind === 'tool-result' ? [part] : []));
+  return projection.parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{
+          kind: 'tool-result' as const,
+          toolCallId: part.toolCall.toolCallId,
+          toolName: part.toolCall.name ?? part.toolCall.title,
+          isError: part.toolCall.status === 'failed',
+          text: laneToolTextOf(part.toolCall),
+        }]
+      : []
+  ));
 }
 
 test('G3a · fail-closed：审批模块自己抛异常 = 拒收，工具没跑，模型收到那句话', async (t: TestContext) => {
   const boom = 'Approval service unavailable: ask the user to reopen the Nomi window before writing.';
   const fixture = await createLaneFixture(t, [APPEND, CLOSING], {
-    hasUserInterface: true,
+    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     // 「必抛版」审批：它模拟的是策略层任何一处坏掉。fail-closed 的定义就是这时候**拒**，
     // 而不是「闸坏了就放行」——后者不会报错，只会在某一天替用户点了头。
-    policy: () => { throw new Error(boom); },
+    workMode: () => { throw new Error(boom); },
   });
   const lane = await fixture.openLane(fixture.options);
   const before = fixture.document.text();
@@ -120,20 +130,25 @@ test('G3b ① · 等待期：零模型请求在飞，工具没进过领域端口
 });
 
 test('G3b ① · 「本会话允许这类」按能力记：同一个能力的下一次调用不再弹卡', async (t: TestContext) => {
-  // 这一族**只可能是** `requiresPlanReview` 的能力：`request`（请求批准）下别的本地可撤销改动压根不弹卡。所以这里用一个
-  // 声明 `timeline.write` 的工具——它的载荷是一份用户必须先读的计划，首次必弹。
-  const plan = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'plan_timeline', arguments: {} }] });
+  // 会话级放行今天只有一个来源：宿主要求当场确认、同时给得出可记住的命令模式（逃逸档 shell 命令，`laneNativeApproval.ts`）。
+  const plan = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'run_escaped', arguments: {} }] });
   const fixture = await createLaneFixture(t, [plan('call-plan-1'), plan('call-plan-2'), CLOSING], {
-    hasUserInterface: true, policy: () => ({ mode: 'request' }),
+    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
+    resolveSubject: () => ({
+      subject: { toolName: 'run_escaped', capabilityId: 'native:run_escaped:pattern', effect: 'reversible_write',
+        effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },
+      forceConfirmation: true,
+      grantable: true,
+    }),
   });
   let applied = 0;
   const lane = await fixture.openLane({
     ...fixture.options,
     tools: [{
-      name: 'plan_timeline',
-      contractId: 'timeline.write',
-      description: 'Apply a timeline edit plan, used here to exercise the plan-review approval path.',
-      promptSnippet: 'apply a timeline edit plan.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+      name: 'run_escaped',
+      contractId: 'document.write',
+      description: 'A host-confirmed command, used here to exercise the session grant path.',
+      promptSnippet: 'run the command.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
       effect: 'reversible_local',
       execution: { timeoutMs: LANE_WRITE_TOOL_TIMEOUT_MS },
       schema: z.object({}).strict(),
@@ -143,12 +158,12 @@ test('G3b ① · 「本会话允许这类」按能力记：同一个能力的下
   });
 
   const cards: string[] = [];
-  const turn = lane.execute({ kind: 'prompt', text: 'Lay the shots onto the timeline, twice.' });
+  const turn = lane.execute({ kind: 'prompt', text: 'Run the command twice.' });
   const stop = lane.subscribe((projection) => {
     const card = projection.pending;
     if (!card || cards.includes(card.toolCallId)) return;
     cards.push(card.toolCallId);
-    assert.equal(card.grantable, true, 'a plan-review card under request is the one that carries 「本会话允许这类」');
+    assert.equal(card.grantable, true, 'a remembered command pattern is what carries 「本会话允许这类」');
     void lane.execute({ kind: 'approval', toolCallId: card.toolCallId, action: 'allow-session' });
   });
   t.after(stop);

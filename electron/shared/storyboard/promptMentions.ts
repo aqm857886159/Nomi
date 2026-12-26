@@ -98,18 +98,31 @@ export function promptReferenceForUrl(
 function projectPromptMentions(
   prompt: string,
   references: readonly string[] | readonly PromptReference[],
+  /** 这一次没有的那几个 @ 写成什么。缺省抹掉（对应的参考格已经被用户移走）；已经发过的对话要留下它叫什么。 */
+  absent: (url: string) => string = () => '',
 ): string {
   if (!prompt) return prompt
   const byUrl = new Map(normalizePromptReferences(references).map((reference) => [reference.url, reference]))
   const replaced = prompt.replace(MENTION_RE, (_full, enc: string) => {
-    const reference = byUrl.get(safeDecode(enc))
-    return reference ? `@${reference.kind}${reference.index}` : ''
+    const url = safeDecode(enc)
+    const reference = byUrl.get(url)
+    return reference ? `@${reference.kind}${reference.index}` : absent(url)
   })
   return collapsePromptWhitespace(replaced)
 }
 
 /** 发给模型前的最终 Prompt：严格按实际参考图数组顺序转成 @imageN。 */
 export const projectPromptForSend = projectPromptMentions
+
+/**
+ * 一个 @ 没有对应的附件跟着发时，用它的文件名代替：模型读得懂，内部地址也不外发。
+ * 项目素材地址的最后一段就是磁盘上的文件名（`localAssetUrl` 逐段编码）。
+ */
+export function mentionAsFileName(url: string): string {
+  let name = ''
+  try { name = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '') } catch { /* 不是地址，下面用统称 */ }
+  return `「${name || '素材'}」`
+}
 
 /** 非编辑态 Prompt 预览：与最终发送口径相同，绝不显示内部 @[asset:URL] 标记。 */
 export const projectPromptForDisplay = projectPromptMentions

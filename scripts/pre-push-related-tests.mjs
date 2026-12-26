@@ -54,10 +54,10 @@ export const MAX_RELATED_FILES = 40
  */
 export const SLOW_TEST_FILES = Object.freeze({
   'scripts/pre-push-contracts.node-test.mjs': '真入口 / tsc 探针 / 超时用例整份 > 90 秒；其中的契约 / 结构用例已拆到 scripts/pre-push-structure.node-test.mjs（推送前门岗 test:pre-push-structure）',
-  'electron/parity/paramsKeysByMode.matrix.test.ts': '全档案×全模式矩阵整份 62–90+ 秒，超过 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/parity/officialWire.matrix.test.ts': '官方字段矩阵 326 格单跑 46s+，合并相关单测易超 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts': '接入试跑 227 格矩阵单跑 ~60s，并发推送易超 RELATED_BUDGET_MS（75s）；快单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/parity/paramValueType.parity.test.ts': '参数值类型全档案矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
+  'electron/parity/draftNodeSendParity.test.ts': '起草→落地节点→显示→发出全档案矩阵 336 例单跑 149.10s，超过 RELATED_BUDGET_MS（75s）；快对拍单测照进 test:related，完整矩阵在 CI Vitest 分片与 test:parity-matrix 跑',
   'tests/model-params/contracts.test.mjs': '模型参数合同全量矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/workspace/saveFaultSweep.test.ts': '磁盘落盘 146 轮故障注入矩阵单跑 80s+，超过 RELATED_BUDGET_MS（75s）；快落盘对拍单测（saveParity / workspaceManifestTransaction / workspaceRepository）照进相关单测，完整故障矩阵在 CI 与 test:save-fault-sweep 跑',
   'src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts': '全档案 × 4 渠道 × 4 起点 BFS 814 格矩阵在 origin/main 单跑 84s+，超过 RELATED_BUDGET_MS（75s）；快参考单测（edgeAdmission / nodeReferenceLayout / referenceSlots / nodeAssetDrop / modeForInputs.exhaustive）照进相关单测，完整矩阵在 CI 与 test:reference-add-matrix 跑',

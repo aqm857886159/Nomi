@@ -19,6 +19,10 @@
     {
       "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
       "symbol": "useCanvasLiveZoom"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
+      "symbol": "selectionOutline"
     }
   ],
   "forbidden_derivations": [
@@ -52,8 +56,13 @@
     "src/devlab/designLab/canvasFrame/states/02-shot-label.tsx",
     "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
     "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
-    "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx"
+    "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx",
+    "src/workbench/project/projectNormalize.ts",
+    "src/workbench/project/projectRepository.ts",
+    "src/workbench/project/workbenchProjectContent.ts",
+    "src/workbench/project/workbenchProjectSession.ts",
+    "electron/shared/canvas/canvasViewports.ts"
   ],
   "since": "2026-09-25",
-  "notes": "pending：React Flow transform[2] 是 live zoom 的唯一真相；workbenchStore.categoryViewports[*].zoom 只是持久化的记住视角，不应被当成实时缩放。程序动画的中间帧已不再写 store，但 NodeFloatingToolbar、NodeGeneratingOverlay、NodeImportingOverlay、NodeLabelRow、NodeGenerationComposer 仍直接读 store 副本。迁移目标是 useCanvasLiveZoom，若宿主不在 ReactFlowProvider 内必须显式登记设计实验室例外并做性能验证；完成前保留 pending。"
+  "notes": "pending：React Flow transform[2] 是 live zoom 的唯一真相；workbenchStore.categoryViewports[*].zoom 只是持久化的记住视角，不应被当成实时缩放。程序动画的中间帧已不再写 store，但 NodeFloatingToolbar、NodeGeneratingOverlay、NodeImportingOverlay、NodeLabelRow、NodeGenerationComposer 仍直接读 store 副本。迁移目标是 useCanvasLiveZoom，若宿主不在 ReactFlowProvider 内必须显式登记设计实验室例外并做性能验证；完成前保留 pending。L39：项目投影、校验、还原及保存只传递分类视角，不驱动实时缩放。"
 }

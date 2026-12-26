@@ -43,13 +43,13 @@ function normalizeFrame(value: unknown): number {
 function resolveSelectedResult(node: GenerationCanvasNode, resultId?: string): GenerationNodeResult | null {
   const selectedResultId = readString(resultId)
   if (!selectedResultId) return node.result || null
-  return (node.history || []).find((result) => result.id === selectedResultId) || null
+  return [node.result, ...(node.history || [])].find((result) => result?.id === selectedResultId) || null
 }
 
 function resolveClipType(node: GenerationCanvasNode, result: GenerationNodeResult | null): TimelineClipType {
-  // v0.7.1: audio category 优先级最高（即使 kind 占位是 image）
+  // 产物自己说是什么就是什么：节点放在哪个分类由创作者定，配乐默认就建在当前分类（多半是镜头）。
+  if (result?.type === 'image' || result?.type === 'video' || result?.type === 'audio') return result.type
   if (node.categoryId === 'audio') return 'audio'
-  if (result?.type === 'image' || result?.type === 'video') return result.type
   const executionKind = getGenerationNodeExecutionKind(node.kind)
   if (executionKind === 'image') return 'image'
   if (executionKind === 'video') return 'video'
@@ -66,17 +66,12 @@ function resolveFrameCount(
   // 图片停留时长（分镜 v5）：镜行「时长」写进 node.meta.imageDurationSec，落轨/顺播同口径；
   // 无标记（画布手建图片节点等）回落 DEFAULT_IMAGE_SECONDS 单源默认。
   if (type === 'image') return Math.max(1, Math.round((imageDurationSeconds ?? DEFAULT_IMAGE_SECONDS) * fps))
-  // 时长真相序：生成参数 result.durationSeconds > 文件真实时长 meta.videoDuration（拖入/上传的视频
-  // 渲染/导入时离屏测得，见 readVideoDurationSeconds）> 默认 5 秒。修「拖入视频一律 5 秒」的根因。
+  // 时长真相序：存文件时量好的 result.durationSeconds > 界面量的 meta.videoDuration（老项目的视频
+  // 只有这一格）> 默认 5 秒。修「拖入视频一律 5 秒」的根因。
   const seconds = readPositiveNumber(result?.durationSeconds)
     ?? readPositiveNumber(metaDurationSeconds)
     ?? DEFAULT_VIDEO_SECONDS
   return Math.max(1, Math.round(seconds * fps))
-}
-
-function buildClipId(nodeId: string, type: TimelineClipType, startFrame: number, result: GenerationNodeResult | null): string {
-  const resultPart = result?.id ? `-${result.id}` : ''
-  return `clip-${nodeId}${resultPart}-${type}-${startFrame}`
 }
 
 function isBlockedByActiveStatus(node: GenerationCanvasNode, resultId?: string): boolean {
@@ -107,7 +102,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
   const frameCount = resolveFrameCount(type, result, fps, metaDurationSeconds, imageDurationSeconds)
 
   return {
-    id: buildClipId(node.id, type, startFrame, result),
+    id: `clip-${crypto.randomUUID()}`,
     type,
     sourceNodeId: node.id,
     label,
@@ -122,13 +117,11 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
 }
 
 /**
- * 把「重生成后的新产物」回填进一条已存在的 clip（C0 回填闸的纯函数核）。
- * 铁律（评审挖出的三个坑）：
- *  - 位置不变：startFrame 保持（"位置不变 = 起点不变"，时长真变了 endFrame 才变）。
+ * 把重新生成的结果备成一段，交给内核的「换素材」：只换文件和素材总长，放在哪、露出多长由内核定。
  *  - URL 口径：本地 url > providerUrl > thumbnailUrl（pickClipUrl，不过 vendor 白名单，保 file://）。
- *  - trim 越界夹取：新产物时长可能变短/变长，offset 夹进新 frameCount，保可见 ≥1 帧。
- * image clip 的时长是用户设的、与产物无关 → 只换 URL；video/audio 才按新 durationSeconds 重算。
+ *  - 图片停多久是用户设的、与产物无关 → 只换 URL；视频和声音才按新 durationSeconds 重算总长。
  * 无可用产物（url 空）→ 原样返回（防御，不破坏既有 clip）。
+ * 新产物和这段不是同一种（图片段来了视频，或反过来）→ 原样返回：图片段里塞一个视频文件只会是一张坏图。
  */
 export function applyRegeneratedResultToClip(
   clip: TimelineClip,
@@ -136,7 +129,7 @@ export function applyRegeneratedResultToClip(
   fps?: number,
 ): TimelineClip {
   const url = pickClipUrl(result)
-  if (!url) return clip
+  if (!url || result?.type !== clip.type) return clip
   const thumbnailUrl = readString(result?.thumbnailUrl) || (clip.type === 'image' ? url : clip.thumbnailUrl || '')
 
   if (clip.type === 'image') {
@@ -144,17 +137,5 @@ export function applyRegeneratedResultToClip(
   }
 
   const safeFps = readPositiveNumber(fps) || 30
-  const nextFrameCount = resolveFrameCount(clip.type, result, safeFps)
-  const offsetStartFrame = Math.min(Math.max(0, clip.offsetStartFrame), Math.max(0, nextFrameCount - 1))
-  const offsetEndFrame = Math.min(Math.max(0, clip.offsetEndFrame), Math.max(0, nextFrameCount - offsetStartFrame - 1))
-  const visible = Math.max(1, nextFrameCount - offsetStartFrame - offsetEndFrame)
-  return {
-    ...clip,
-    url,
-    ...(thumbnailUrl ? { thumbnailUrl } : {}),
-    frameCount: nextFrameCount,
-    offsetStartFrame,
-    offsetEndFrame,
-    endFrame: clip.startFrame + visible,
-  }
+  return { ...clip, url, ...(thumbnailUrl ? { thumbnailUrl } : {}), frameCount: resolveFrameCount(clip.type, result, safeFps) }
 }

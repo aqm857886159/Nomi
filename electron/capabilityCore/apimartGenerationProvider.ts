@@ -374,12 +374,12 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     built: { method: string; url: string; headers: Record<string, string>; query: Record<string, unknown> },
     body: ProfileRequestBody | undefined,
     context: string,
-    retry?: { idempotencyKey: BoundIdempotencyKey; idempotencyHeader?: string; retryOnIdempotentFailure: true },
+    submit?: { paidSubmit: true; idempotencyKey?: BoundIdempotencyKey; idempotencyDeclaration?: HttpOperation["idempotency"]; retryOnIdempotentFailure?: true },
   ): Promise<JsonRecord> => {
     try {
       // 方法名大小写由 requestJson 统一归一（与改动前的 toUpperCase 同一结果）。
       const base = { fetchImpl, logicalSuccessCodes: [0, 200] };
-      const payload = await sendProfileJson(networkVendor(vendor), apiKey, built, body, undefined, retry ? { ...base, ...retry } : base);
+      const payload = await sendProfileJson(networkVendor(vendor), apiKey, built, body, undefined, { ...base, ...submit } as Parameters<typeof sendProfileJson>[5]);
       return record(payload, vendorKey, "");
     } catch (error: unknown) {
       if (error instanceof VendorRequestError) {
@@ -489,9 +489,10 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     // **发的是封存过的那份 body**（用户批准的就是它），传输层（method/url/headers/query）
     // 才是这一刻按真 key 现渲染的。两者分开，正是「批准的是 A、发出去的是 B」的反面。
     const identity = boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey } : {};
-    const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, boundIdempotencyKey ? {
-      idempotencyKey: boundIdempotencyKey, idempotencyHeader: declaration?.header, retryOnIdempotentFailure: true,
-    } : undefined);
+    const payload = await send(selection.vendor, apiKey, built, sealed, `${selection.endpoint} submission`, {
+      paidSubmit: true,
+      ...(boundIdempotencyKey ? { idempotencyKey: boundIdempotencyKey, idempotencyDeclaration: declaration, retryOnIdempotentFailure: true as const } : {}),
+    });
     const createMapping = isJsonRecord(selection.mapping.create.response_mapping) ? selection.mapping.create.response_mapping : null;
     const remote = profileAcceptanceIdentity(payload, selection.mapping.create, "").taskId;
     const textTask = prepared.taskKind === "prompt_refine";

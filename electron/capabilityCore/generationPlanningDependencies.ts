@@ -1,7 +1,10 @@
-import type { PlanCandidate, ExecutionContractV1 } from "./executionContract";
+import type { PlanCandidate, ExecutionContractV1, compileExecutionContract } from "./executionContract";
 import type { GenerationAuthorizationPreparation, GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationCallCatalog, LiveGenerationRegistry } from "./liveGenerationRuntime";
-import type { AssertReferencesResolvable, GenerationSealMultiShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
+import type { AssertReferencesResolvable, GenerationSealMultiShot, MultiShotHelperDeps, createMultiShotCreateHelpers, GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
+import type { createDocumentPlanAuthoring } from "./generationDocumentPlan";
+import type { createDraftAdmission, DraftNamesReceipt } from "./generationDraftAdmission";
+import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { AssetReferenceIdentity } from "./semanticGenerationCandidate";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
@@ -69,12 +72,7 @@ export type GenerationPlanningCoreDependencies = {
    * maps into draft shots. Omitted → the `scriptText` entrance is unavailable (throws a human error). Kept
    * as a seam (not inlined) so the zero-credit E2E stubs a fixed board and only the `plan` entrance runs真.
    */
-  planStoryboard?: (input: {
-    projectId: string;
-    scriptText: string;
-    minimumShots?: number;
-    targetDurationSeconds?: number;
-  }) => StoryboardPlanResult | Promise<StoryboardPlanResult>;
+  planStoryboard?: MultiShotHelperDeps["planStoryboard"];
   /**
    * P4 §5.1.4 锚复用授权面: 校验 create 里引用的参考素材（复用锚 = 已有资产作 character 参考）存在且属于本项目。
    * 单镜与多镜 create 都过它（一个入口两路都堵，P2 通用性）。抛人话 Error 即拒。Omitted → 不校验（向后兼容）。
@@ -88,6 +86,16 @@ export type GenerationPlanningCoreDependencies = {
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
   /** 这份操作对应的制作里，提交结果未知的镜（读任务状态时逐镜告诉 Agent 别再 generate）。缺省 = 读不到制作，不加这段。 */
   unknownShotsOf?: (operation: GenerationOperation, lease: ProjectLeaseV2) => readonly string[];
+  /** Live status of a canvas single-shot Run referenced by a presentation handOver. */
+  canvasRunStatusOf?: (operation: GenerationOperation, lease: ProjectLeaseV2, canvasRunId: string) => string | undefined;
+  /** Full progress view of a canvas single-shot Run referenced by a presentation handOver (shared single owner). */
+  readCanvasRun?: (
+    operation: GenerationOperation,
+    lease: ProjectLeaseV2,
+    canvasRunId: string,
+  ) => Pick<import("../productionRun/productionRunTypes").ProductionRun, "status" | "origin" | "budget" | "gates" | "artifacts"> | null | undefined;
+  /** 已经排在时间轴上的画布镜头：它们不用再「排上去」。 */
+  nodesOnTimeline?: (projectId: string) => ReadonlySet<string>;
 };
 
 /** 目录给的那几样：宿主不许自己递，只能经 `catalog.openCall()` 一起来，保证同一版。 */
@@ -98,4 +106,25 @@ export type GenerationPlanningCallDependenciesOf<Outcome extends string> = Gener
   prepareAuthorization?: (input: GenerationPlanningAuthorizationInput) => GenerationAuthorizationPreparation | Promise<GenerationAuthorizationPreparation>;
   start?: (operation: GenerationOperation, lease: ProjectLeaseV2) => unknown | Promise<unknown>;
   reconcile?: (operation: GenerationOperation, outcome: Outcome, lease: ProjectLeaseV2) => unknown | Promise<unknown>;
+};
+
+export type DocumentPlansAuthoring = ReturnType<typeof createDocumentPlanAuthoring>;
+type MultiShotHelpers = ReturnType<typeof createMultiShotCreateHelpers>;
+type DraftAdmissionHelpers = ReturnType<typeof createDraftAdmission>;
+
+export type PlanningCallContext = {
+  deps: GenerationPlanningCallDependencies;
+  documentPlans: DocumentPlansAuthoring;
+  now: () => string;
+  contractFor: (candidate: PlanCandidate, projectId: string) => ReturnType<typeof compileExecutionContract>;
+  resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
+  extendedReceipt: (
+    operation: GenerationOperation,
+    shots: readonly GenerationOperationDraftShot[],
+    names: DraftNamesReceipt,
+    note?: string,
+  ) => Promise<Record<string, unknown>>;
+  sealMultiShotFor: MultiShotHelpers["sealMultiShotFor"];
+  admitDraftShots: DraftAdmissionHelpers["admitDraftShots"];
+  admitSingleCandidate: DraftAdmissionHelpers["admitSingleCandidate"];
 };

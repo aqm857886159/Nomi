@@ -45,6 +45,27 @@ export class ExportCancelledError extends Error {
   }
 }
 
+/** 导出没做出来。message 是写给创作者的整句（哪一段、为什么、怎么办），界面、任务中心、Agent 原样用；内部原话放 cause，只进日志。 */
+export class ExportFailedError extends Error {
+  constructor(readonly code: string, message: string, cause?: unknown) {
+    super(message)
+    this.name = 'ExportFailedError'
+    Object.assign(this, { cause })
+  }
+}
+
+/** 点了名的那几句：哪一段读不出、文件找不到了、没下完。类名跟着过 IPC，界面据此知道句子里的秒数和名字说的是开始导出那一刻的时间轴。 */
+export class ExportClipError extends ExportFailedError {
+  constructor(code: 'asset_unreadable' | 'missing_file', message: string, cause?: unknown) {
+    super(code, message, cause)
+    this.name = 'ExportClipError'
+  }
+}
+
+/** 只剩类名时（过了 IPC、存进任务记录）认不认得出是写给创作者的整句。 */
+export const isExportSentence = <Failure extends Readonly<{ name?: string }>>(failure: Failure | null | undefined): failure is Failure & { readonly name: 'ExportFailedError' | 'ExportClipError' } =>
+  failure?.name === 'ExportFailedError' || failure?.name === 'ExportClipError'
+
 /**
  * 跨主进程与渲染层共用的导出取消真值**唯一**判据（概念 `export.cancellation-verdict`）。
  * 主进程 `ipcMain.handle` 抛出的 `ExportCancelledError` 跨 Electron IPC 序列化后 `.name` 会退化为 `'Error'`，

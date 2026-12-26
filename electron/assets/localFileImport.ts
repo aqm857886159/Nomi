@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { copyAssetFile, writeAsset } from "../runtime";
+import { readAssetHeader } from "./assetBytes";
 import { canonicalAssetFileName, extensionFromMime } from "./assetPaths";
 import { mediaKindFromContentType, mediaKindFromExtension, resolveContentType } from "./mediaTypes";
 import {
@@ -14,11 +15,8 @@ import {
 import { readStorageCapacity } from "./storageCapacity";
 import { parseLocalAssetUrl } from "../protocol/localProtocol";
 import {
-  ensurePlayableVideoBytes,
-  isVideoNormalizationCancelled,
   playableMp4FileName,
   transcodeFileToPlayableMp4IfNeeded,
-  withVideoImportScratchDir,
 } from "./videoImportNormalize";
 import type { JsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
@@ -27,7 +25,7 @@ import { createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup"
 import { contentTypeFromStoredFile } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
-import { attachStoredAssetPreview, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
+import { attachStoredAssetPreview, boundedPngSize, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
 import { createAssetImportProgressReporter, type AssetCopyProgress } from "./assetImportProgress";
 import type { CanvasPreviewFields } from "../shared/canvas/canvasMediaPreview";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -132,6 +130,7 @@ async function prepareNativeImportFeedback(
     stagingDirectory = await createUploadStagingDir(projectRoot);
     const preview = await createStoredAssetPreview(sourcePath, contentType, {
       previewOwnerPath: path.join(stagingDirectory, "frame"),
+      localImport: true,
       signal,
     });
     if (preview.previewPath && !signal?.aborted) {
@@ -170,21 +169,13 @@ async function importNativeSourcePath(
   contentType: string,
   context: AssetWriteContext,
   feedback: NativeImportFeedback = {},
-  signal?: AbortSignal,
 ): Promise<unknown> {
   const stat = await fs.promises.stat(sourcePath);
   if (!stat.isFile()) throw new Error("source file is unavailable");
   let effectiveContentType = contentType;
   const sizeBytes = Number(stat.size) || 0;
   if (contentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(fileName) || path.extname(fileName).toLowerCase() === ".bin")) {
-    const handle = await fs.promises.open(sourcePath, "r");
-    try {
-      const header = Buffer.alloc(4096);
-      const { bytesRead } = await handle.read(header, 0, header.length, 0);
-      effectiveContentType = resolveContentType(fileName, header.subarray(0, bytesRead));
-    } finally {
-      await handle.close();
-    }
+    effectiveContentType = resolveContentType(fileName, await readAssetHeader(sourcePath));
   }
   assertAdmitted(projectId, fileName, effectiveContentType, sizeBytes, surfaceFromPayload(raw));
   // 扩展名必须补回来再往下走：调用方传进来的常常是**节点标签**（画布导入用的就是去掉扩展名的
@@ -194,31 +185,9 @@ async function importNativeSourcePath(
   const storedName = canonicalAssetFileName(fileName, effectiveContentType);
   // 本机导入只交来源事实「用户自己的文件」；落盘形状（usageStatus、时间）由素材库定。
   const baseMeta = { kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE };
-  // 第二个 null：这扇门只收用户文件（kind 已在入口核过不是生成产物），没有「该是哪一类」要核。
-  if (!effectiveContentType.startsWith("video/")) {
-    return copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, feedback);
-  }
-
-  // 临时目录交给转码那一侧建和删：整段登记在导入转码的在途表里，退出排空等它连目录一起删完。
-  return withVideoImportScratchDir("nomi-video-native-import-", signal, async (tempDir, scopedSignal) => {
-    try {
-      const transcoded = await transcodeFileToPlayableMp4IfNeeded(sourcePath, storedName, tempDir, {
-        signal: scopedSignal,
-        ...(feedback.onConversionProgress ? { onProgress: feedback.onConversionProgress } : {}),
-      });
-      if (transcoded) {
-        context.assertCurrent();
-        return await copyAssetFile(projectId, transcoded.outputPath, playableMp4FileName(storedName), "video/mp4", {
-          ...baseMeta,
-          playbackNormalizedFrom: transcoded.reason,
-        }, null, context, feedback);
-      }
-    } catch (error) {
-      if (scopedSignal.aborted || isVideoNormalizationCancelled(error)) throw error;
-      logWarn("assets", "video-normalize-failed-import-original-file", undefined, error);
-    }
-    context.assertCurrent();
-    return await copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, feedback);
+  return copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, {
+    ...feedback,
+    ...(effectiveContentType.startsWith("video/") ? { videoImport: { onProgress: feedback.onConversionProgress } } : {}),
   });
 }
 
@@ -228,28 +197,21 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   if (!projectId) throw new Error("projectId is required");
   // 渲染层载荷不过类型系统：kind 在这里解析一次，是生成产物就当场拒；往下只用解析出来的值。
   const kind = checkedUserAssetKind(raw.kind, "upload", "local_file_import_refuses_generated_output");
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent);
+  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal);
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
-  // 画布预览（图片缩略 / 视频 poster）在落盘边界统一派生：本地导入与生成结果本地化走同一扇门。
-  // 原生路径那条已经在拷贝前先派生过一帧并沿路认领，这里不会再派生第二次。
-  return attachStoredAssetPreview(
-    await importLocalFileToStore(raw, kind, projectId, sourcePath, hintedContentType, context, options.signal),
-    undefined,
-    options.signal ? { signal: options.signal } : undefined,
-  );
-}
-
-async function importLocalFileToStore(raw: JsonRecord, kind: CheckedUserAssetKind, projectId: string, sourcePath: string, hintedContentType: string, context: AssetWriteContext, signal?: AbortSignal): Promise<unknown> {
+  const { signal } = options;
   if (sourcePath) {
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
     const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, context.root, signal);
+    let stored: unknown;
     try {
-      return await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, feedback, signal);
+      stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, feedback);
     } finally {
       // Cache hits and early failures may finish without adopting the temporary preview.
       await feedback.releasePreview?.();
     }
+    return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
   const bytes = bytesFromPayload(raw.bytes);
   const rawFileName = String(raw.fileName || "").trim();
@@ -264,30 +226,14 @@ async function importLocalFileToStore(raw: JsonRecord, kind: CheckedUserAssetKin
     ? createAssetImportProgressReporter({ projectId, nodeId, totalBytes: bytes.length })
     : undefined;
   reporter?.announce();
-  // 视频先过可播放归一化（HEVC/AVI 等 Chromium 解不了的转 H.264 MP4；失败回退原字节不挡导入）。
-  const normalized = contentType.startsWith("video/")
-    ? await ensurePlayableVideoBytes(bytes, canonicalAssetFileName(fileName, contentType), contentType, {
-      ...(signal ? { signal } : {}),
-      ...(reporter ? { onProgress: reporter.convert } : {}),
-    })
-    : null;
+  context.assertCurrent();
+  const size = contentType === "image/png" ? boundedPngSize(bytes) : undefined;
+  const stored = await writeAsset(projectId, bytes, fileName, contentType, {
+    kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE, ...size,
+  }, context, contentType.startsWith("video/") ? { onProgress: reporter?.convert } : undefined);
   reporter?.report(bytes.length, bytes.length);
   reporter?.finalize();
-  context.assertCurrent();
-  // 用户的东西走同步写入边界 writeAsset（它本身也拒生成产物）；生成产物的字节只走 writeGeneratedAsset。
-  return writeAsset(
-    projectId,
-    normalized?.bytes ?? bytes,
-    normalized?.fileName ?? fileName,
-    normalized?.contentType ?? contentType,
-    {
-      kind,
-      originalName: raw.fileName || null,
-      sourceEvidence: USER_SOURCE,
-      ...(normalized?.playbackNormalizedFrom ? { playbackNormalizedFrom: normalized.playbackNormalizedFrom } : {}),
-    },
-    context,
-  );
+  return attachStoredAssetPreview(stored, size, { signal, localImport: Boolean(size) });
 }
 
 /**
@@ -321,7 +267,8 @@ function readHealedAsset(sourcePath: string): unknown | null {
  * 补预览（打开项目后的后台补齐，resultMediaBackfillBridge 唯一调用）：结果早于「落盘回执带预览事实」、
  * 经旧导入路径进来、或某个入口只交了 URL 的 nomi-local 图片 / 视频，没有已知的预览事实。这里按 URL 找回源文件，
  * 交给 attachStoredAssetPreview——预览派生的唯一 owner：已有 sidecar 直接使用，旧源缺小图时只生成内存预览。
- * 返回 { thumbnailUrl?, previewState }（previewState 恒有：ready / source / missing）；
+ * 声音没有预览，要的是时长（老项目里没存过）。
+ * 返回 { thumbnailUrl?, previewState, durationSeconds? }（图和视频的 previewState 恒有：ready / source / missing）；
  * 不是本项目落盘文件 → null（调用方照旧画原片，不写事实，下次打开再试）。
  */
 export async function ensureLocalAssetPreview(payload: unknown, options: AssetPreviewOptions = {}): Promise<CanvasPreviewFields | null> {
@@ -334,8 +281,8 @@ export async function ensureLocalAssetPreview(payload: unknown, options: AssetPr
   const contentType = contentTypeFromStoredFile(filePath);
   // 取消信号一路传到 ffprobe / ffmpeg：项目关了 / 换了 / 窗口没了就杀进程、删产物、抛 AssetPreviewCancelledError。
   const record = await attachStoredAssetPreview({ projectId, data: { absolutePath: filePath, relativePath, contentType } }, undefined, { ...options, readOnly: true });
-  const { thumbnailUrl, previewState } = record.data;
-  return { ...(thumbnailUrl ? { thumbnailUrl } : {}), ...(previewState ? { previewState } : {}) };
+  const { thumbnailUrl, previewState, durationSeconds } = record.data;
+  return { ...(thumbnailUrl ? { thumbnailUrl } : {}), ...(previewState ? { previewState } : {}), ...(durationSeconds ? { durationSeconds } : {}) };
 }
 
 /**
@@ -354,18 +301,21 @@ export async function ensurePlayableAsset(payload: unknown, options: { signal?: 
   const reused = readHealedAsset(filePath);
   if (reused) return reused;
   const sourceName = path.basename(filePath);
+  const context = await captureAssetWriteContext(projectId, undefined, undefined, options.signal);
   const transcoded = await transcodeFileToPlayableMp4IfNeeded(filePath, sourceName, path.dirname(filePath), options.signal ? { signal: options.signal } : {});
   if (!transcoded) return null;
   try {
     const outputBytes = fs.readFileSync(transcoded.outputPath);
     // 可播副本是同一份东西的另一种封装：来源跟原件走（原件没有就没有）。
     const originalSource = readAssetSidecarMeta(filePath).sourceEvidence;
+    context.assertCurrent();
     const asset = await writeAsset(projectId, outputBytes, playableMp4FileName(sourceName), "video/mp4", {
       kind: "upload",
       originalName: sourceName,
       playbackNormalizedFrom: transcoded.reason,
+      originalRelativePath: path.relative(context.root, filePath).replace(/\\/g, "/"),
       ...(originalSource ? { sourceEvidence: originalSource } : {}),
-    });
+    }, context);
     // 标记写失败不影响本次自愈（大不了下次重转一遍），所以吞掉异常。
     try {
       fs.writeFileSync(healedMarkerPath(filePath), JSON.stringify(asset));

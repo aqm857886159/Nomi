@@ -24,7 +24,11 @@ type Props = {
 export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose, onStep }: Props): JSX.Element {
   const { t } = useTranslation()
   // 此前这里的 <video> 连 onError 都没有：点开大图播不了 = 纯黑 + 零提示，用户无从判断也无从修。
-  const heal = useVideoPlaybackHeal({ rawUrl: url })
+  const heal = useVideoPlaybackHeal({ rawUrl: url, openedByHand: true })
+  const [media, setMedia] = React.useState<{ url: string; width: number; height: number }>()
+  const viewport = media && media.url === heal.playbackUrl && media.width > 0 && media.height > 0
+    ? { aspectRatio: media.width / media.height, width: `${100 * media.width / media.height}cqh` }
+    : undefined
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const canvasViewport =
     typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
@@ -68,7 +72,7 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
         // z-application-modal（9000）：接管画布工作区的预览层，仍在所有 dialog/confirmation 之下。
         // portal 的按键会沿 React 树回到选中节点。nokey 让 React Flow 也放行视频快进和输入法。
         'nokey absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden overscroll-contain p-6 pt-16',
-        'bg-black/40',
+        'bg-black/40 [container-type:size]',
       )}
       role="dialog"
       aria-label={t('generationCommon.imagePreview.mediaAria', { title: dialogTitle })}
@@ -105,10 +109,11 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
       </button>
 
       {mediaType === 'video' ? (
-        <div className="relative flex max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()}>
+        <div style={viewport} className="relative flex min-w-0 max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()} onClick={heal.playAgain}>
           <video
+            key={heal.playbackUrl}
             src={heal.playbackUrl}
-            className="max-h-full max-w-full rounded-nomi bg-nomi-ink shadow-nomi-lg"
+            className={cn('min-w-0 max-h-full max-w-full rounded-nomi object-contain shadow-nomi-lg', viewport && 'absolute inset-0 size-full')}
             aria-label={dialogTitle}
             crossOrigin="use-credentials"
             controls
@@ -116,7 +121,11 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
             playsInline
             preload="metadata"
             onError={heal.onError}
-            onLoadedMetadata={heal.onLoadedMetadata}
+            onLoadedMetadata={event => {
+              heal.onLoadedMetadata(event)
+              const { videoWidth, videoHeight } = event.currentTarget
+              setMedia({ url: heal.playbackUrl, width: videoWidth, height: videoHeight })
+            }}
           />
           <VideoPlaybackStatusOverlay
             healingText={heal.healingText}

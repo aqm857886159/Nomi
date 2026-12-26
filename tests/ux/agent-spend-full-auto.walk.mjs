@@ -14,7 +14,7 @@
 //      出价按「已交给画布」关，制作 Run 自己不派作业；回执说是策略批的；节点出结果。
 //   ④ 整场零额度（供应商是本机 loopback）。
 // 「每一刻都不出卡」与托管要先问人时策略不代答，由 electron/capabilityCore/agentPanelSpendCardPolicy.e2e.test.ts 逐条钉。
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, proveProbe, expectAbsent } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -29,9 +29,9 @@ import {
 const LOCALE = 'zh-CN'
 const FAILURES = `${CANVAS_PANEL} [data-v4-block="errorbar"], ${CANVAS_PANEL} [data-v4-block="tool"][data-status="failed"]`
 const present = createPresenter('S_AUTO')
+const settings = { kind: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, aspectRatio: '1:1' }
 const oneImage = (angle) => (tag) => [{
-  title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，${angle}，柔和的演播室灯光`, taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: { aspect_ratio: '1:1' },
+  title: `${tag} 六棱柱`, prompt: `${tag} 一个悬浮的六棱柱，${angle}，柔和的演播室灯光`,
 }]
 
 /** 记下此刻起付费卡有没有出现过（哪怕只闪一帧）：轮询会错过一闪而过的卡，挂观察者。 */
@@ -57,10 +57,13 @@ try {
 
   // ① 阳性对照：默认档下问一次，卡必须出现（没有这一步，③ 的「没有卡」在一个根本长不出卡的现场里恒真）。
   await expect(panel.locator(COMPOSER), '默认档是「请求批准」').toHaveAttribute('data-approval-mode', 'request')
-  const asked = await present(walk, win, { locale: LOCALE, kind: 'image', shots: oneImage('正面') })
+  const asked = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('正面') })
   const askedFacts = await cardFacts(win)
   expect(askedFacts.cardText, '卡上不出钱（10-08「界面不谈钱」）').not.toMatch(MONEY)
-  await expect(win.locator(FAILURES), '「请求批准」档下不去答那一下，也就没有任何失败').toHaveCount(0)
+  await expectAbsent(win.locator(FAILURES), {
+    provenBy: await proveProbe(asked.card, '请求批准档已展示生成卡'),
+    message: '等待批准时面板上没有失败',
+  })
   expect(walk.fixture.images, '卡还没按，供应商一次没碰').toHaveLength(0)
   await walk.snap('full-auto-01-request-tier-asks')
   await closeSpendCard(asked.card, '点「取消」关掉这张卡')
@@ -82,7 +85,7 @@ try {
   // ③ 再问一次：策略替用户交给画布——一次都不出卡，供应商收到这一笔。
   const imagesBefore = walk.fixture.images.length
   await watchSpendCard(win)
-  const direct = await present(walk, win, { locale: LOCALE, kind: 'image', shots: oneImage('俯视'), waitForCard: false })
+  const direct = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('俯视'), waitForCard: false })
   await recorded(direct.turnDone.received, 'the direct-tier generate returns once the policy handed the shot over', stationTimeout({ operations: 6 }))
   await expect.poll(() => walk.fixture.images.length - imagesBefore, { message: '供应商收到这一笔', timeout: stationTimeout({ operations: 6 }) }).toBe(1)
   await expect.poll(async () => (await offerFacts(win, projectId, direct.operationId)).handOvers.map((entry) => `${entry.by}:${entry.outcome}`),
@@ -92,7 +95,10 @@ try {
   expect(offer.productionJobs, '制作 Run 自己一笔作业都没派（同一台发动机：作业在画布那一镜的单镜 Run 里）').toBe(0)
   expect(direct.receipt(), '回执说得出是「直接生成」档批的').toContain('policy:full_auto')
   expect(await win.evaluate(() => window.__spendCardSeen), '从草稿落盘到交到为止，一次都不出卡').toBe(false)
-  await expect(win.locator(FAILURES), '直接生成档下这一笔顺利交出去：面板上没有失败').toHaveCount(0)
+  await expectAbsent(win.locator(FAILURES), {
+    provenBy: await proveProbe(panel.locator('[data-v4-block="auto-mode"]'), '直接生成提醒仍在面板内'),
+    message: '直接生成交给画布后面板上没有失败',
+  })
   await expect.poll(async () => (await shotNodes(win, projectId, direct.operationId))[0]?.node?.status,
     { message: '草稿那一刻建的那个节点出了结果', timeout: stationTimeout({ operations: 6 }) }).toBe('success')
   // 对话流里那一行带组指向的收据（板 ④）是卡退场后留下的：这一档没有卡，也就没有那一行（板与设计卡都没要求，报告里交协调）。

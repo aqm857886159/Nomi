@@ -12,6 +12,10 @@ import { useNodeEffectChips } from './NodeEffectChips'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
+import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
+import { useGenerationQueueStore } from '../runner/generationQueueStore'
+import { applyCanvasAutoReference, createCanvasAutoReferenceCountSelector, isReferenceTargetBusy } from '../store/canvasAutoReference'
+import { NodeMentionTools } from './NodePromptToolCluster'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -41,6 +45,8 @@ import {
 import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import { effectiveArchetypeMode } from './controls/archetypeMeta'
 import { applyPromptReferenceImages } from './promptReferenceImages'
+import { readReferenceList } from './controls/referenceList'
+import { computePromptPickerUndoPatch, planPromptPickerAppend } from './nodePromptPresets'
 import { useComposerPromptExpand } from './useComposerPromptExpand'
 import { COMPOSER_MIN_USABLE_HEIGHT, NODE_COMPOSER_WIDTH } from './nodeSizing'
 import { ComposerAnchor } from './composerAnchor'
@@ -146,6 +152,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 提示词框的 owner：画布 store 里这个节点此刻的 prompt（不是渲染快照 prop），编辑写回这个节点。
   const nodeId = node.id
   const promptOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
+    id: nodeId,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => latestNode(nodeId)?.prompt || '',
     write: (next) => updateNode(nodeId, { prompt: next }),
@@ -156,7 +163,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const hasResult = Boolean(node.result?.url)
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   // 这张卡读得到的那一小片图（composerGraphSnapshot）：依赖面没变就是同一份，别的卡的生成进度、拖动不让生成框重渲。
-  // 下面每个读图的派生值都从这一份算，算法照旧是 runner 那几个现役函数——不再各订各的整表、不再 JSON.stringify 防抖。
+  // 未连线节点不在此快照的依赖面中，引用工具单独订阅命中数。
   const graph = useComposerGraph(node.id)
   const requiredMode = React.useMemo(() => requiredModeForGenerationNode(node, graph), [node, graph])
   // 模型清单（可疑点 f）：整张生成框只算这一份，往下交给三份参数控件，不再各算一遍。
@@ -243,8 +250,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 发送的 reference_image 数组同一口径——连线进来的参考图也在候选里、能被 @（此前只读 meta 漏掉边）。
   // 候选已扩到三组：当前参考 / 画布已出图节点 / 素材库。后两组选中会**先真的建立引用**再插 chip
   // （建边或落上传槽，都过能力校验闸），见 useNodeMentionSource。素材库那组打了 @ 才去取，挂载不扫。
-  const { orderedReferenceUrls: mentionCandidates, orderedMediaReferences, mentionSearch, onMentionSelect } =
-    useNodeMentionSource(node, reportFeedback, writeAccess, graph)
+  const { orderedReferenceUrls: mentionCandidates, orderedMediaReferences, mentionSearch, onMentionSelect, actions, inputRef, onUpload } =
+    useNodeMentionSource(node, reportFeedback, writeAccess, graph, promptEditor)
   // 提示词里的引用块写「小图 + 名字」（不写图1、图2）：名字是当前这批参考的投影，重名加「·2」。
   const computedReferenceNames = React.useMemo(() => {
     const infos = resolveReferenceInfos({
@@ -275,9 +282,6 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     promptEditor.commands.insertAssetMention(url, reference?.index, reference?.kind)
   }, [orderedMediaReferences, promptEditor])
 
-  const appendMentionHint = (base: string): string =>
-    mentionCandidates.length > 0 ? `${base} · ${t('assetLibrary.mentionPlaceholderHint')}` : base
-
   const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
     if (readOnlyRef.current) return
     const referenceUrls = (item.referenceImages ?? []).map(reference => reference.url).filter(Boolean)
@@ -288,20 +292,26 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const applyPromptPickerItem = React.useCallback(
     (item: LibraryPrompt): void => {
       if (readOnlyRef.current) return
-      const before = node.prompt || ''
-      const next = [before, item.prompt].filter(Boolean).join('\n')
+      const beforeNode = latestNode(node.id)
+      const before = beforeNode?.prompt ?? node.prompt ?? ''
+      const beforeUrls = new Set(readReferenceList(beforeNode?.meta))
+      const { next, separator, insertedAt } = planPromptPickerAppend(before, item.prompt)
       if (promptEditor && !promptEditor.isDestroyed) {
         promptEditor.commands.setContent(promptToContent(next, mentionCandidates))
         promptEditor.commands.focus('end')
       }
       updateNode(node.id, { prompt: next })
-      showUndoToast({ message: t('libraries.gallery.appended'), onUndo: () => {
-        updateNode(node.id, { prompt: before })
-        if (promptEditor && !promptEditor.isDestroyed) promptEditor.commands.setContent(promptToContent(before, mentionCandidates))
-      } })
       attachPromptReferences(item)
+      const addedImageUrls = readReferenceList(latestNode(node.id)?.meta).filter(url => !beforeUrls.has(url))
+      const applied = { inserted: item.prompt, separator, insertedAt, addedImageUrls }
+      showUndoToast({ message: t('libraries.gallery.appended'), onUndo: () => {
+        const live = latestNode(node.id)
+        if (!live) return
+        const { patch } = computePromptPickerUndoPatch(live.prompt || '', live.meta || {}, applied)
+        if (Object.keys(patch).length) updateNode(node.id, patch)
+      } })
     },
-    [attachPromptReferences, mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode],
+    [attachPromptReferences, latestNode, mentionCandidates, node.id, node.prompt, promptEditor, t, updateNode],
   )
 
   const handleGenerate = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -325,7 +335,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   const effects = useNodeEffectChips({ enabled: hasPromptPickerButton, empty: !node.prompt?.trim(), kind: nodeExecutionKind ?? node.kind, onSelect: applyPromptPickerItem })
 
-  // B 簇（帮我写提示词）：效果 → 翻译 → 优化（翻译与优化同一出现条件，2026-09-21 拍板）。运镜控件已从视频/图片节点移除：用户直接在 prompt
+  // B 簇（帮我写提示词）：引用 → 效果 → 翻译 → 优化（翻译与优化同一出现条件，2026-09-21 拍板）。运镜控件已从视频/图片节点移除：用户直接在 prompt
   // 里写运镜，避免节点控件和提示词重复表达。
   // 一件都没有（不吃提示词的工作流）就整段不渲染——空的分组连同两根分隔线
   // 留在那里只会在底栏里留一段没人看得懂的空白。
@@ -462,16 +472,18 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             ])}
             owner={promptOwner}
             slashMenu={slashMenu}
-            placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : slashMenu && !readOnly ? t('generationCommon.slash.hint') : appendMentionHint(getGenerationNodePromptPlaceholder(node.kind))}
+            placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : getGenerationNodePromptPlaceholder(node.kind)}
             editable={!readOnly}
             onBlur={() => { if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-blur-persist-failed', { nodeId: node.id }, error)) }}
             onReady={setPromptEditor}
             mentionCandidates={mentionCandidates}
             mentionReferences={orderedMediaReferences}
             mentionSearch={mentionSearch}
+            mentionUpload={actions}
             onMentionSelect={(...args) => readOnlyRef.current ? null : onMentionSelect(...args)}
           />
           </ReferenceNamesContext.Provider>
+          <input ref={inputRef} hidden type="file" accept="image/*,video/*,audio/*" onChange={onUpload} />
         </div>
         {promptExpand.canToggle ? (
           <WorkbenchIconButton
@@ -493,13 +505,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       {showPromptPicker && !layerSplit && effects.recommendations}
       {layerSplit ? <LayerSplitComposerNote state={layerSplit} modelLabel={selectedModelOption?.label ?? ''} /> : null}
       {/* 底栏（B3，2026-10-18/19 用户拍板）：铺满卡宽（w-full），左边「出什么」、右边「怎么写 → 出几张 → 走」，不换行：
-          `[模型 ▾] [变体 ▾] [16:9 · 5s ▾] ……… [预设][翻译][N] │ [1 个 ▾] [↑]`
-          左边模型一颗、变体一颗、参数摘要一颗（现有组件原样）；右边三个提示词钮 + 分隔线 + 数量（模型声明了才有）+ ↑ 圆钮。
+          `[模型 ▾] [变体 ▾] [16:9 · 5s ▾] ……… [@][连线?][预设][翻译][N] │ [1 个 ▾] [↑]`
+          左边是模型、变体和参数摘要，右边是引用与写词工具、数量和生成。
           三类归位见 docs/design/2026-09-10-node-composer-bar-v1.md：
             A 决定出什么/花多少 → 第一段与第三段；B 帮我写提示词 → 中段缩小一号的纯 icon；
             锁 → 回节点浮条（它的作用对象是**这个节点**，不是这一次生成）。
           参数区是**摘要 pill**（同日 02:10 的逐参数 chip 于 04:30 被用户收回）。
-          `flex-nowrap`：排不下不靠换行解决，靠别往这一排里塞第四件。
+          `flex-nowrap`：排不下不靠换行解决，左侧摘要优先收缩。
           `data-node-composer-footer` / `data-bar-segment` 是走查锚点，好断言「单行 + 段序没漂」。 */}
       {!readOnly && <ApimartConnectedHint />}
       {!readOnly && (
@@ -515,6 +527,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),
             tools: hasPromptTools ? (
               <>
+                <CanvasMentionTools editor={promptEditor} nodeId={node.id} />
                 {showPromptPicker ? effects.more : null}
                 {showOptimizer ? <NodePromptTranslator rewrite={rewrite} empty={!node.prompt?.trim()} hasTextModel={hasTextModel} /> : null}
                 {showOptimizer ? <NodePromptOptimizer rewrite={rewrite} isVideo={nodeExecutionKind === 'video'} /> : null}
@@ -583,4 +596,15 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       ) : null}
     </ComposerAnchor></NodeWriteAccessProvider>
   )
+}
+
+function CanvasMentionTools({ editor, nodeId }: { editor: Editor | null; nodeId: string }) {
+  const busy = useGenerationQueueStore(queue => isReferenceTargetBusy(queue, nodeId))
+  const count = useGenerationCanvasStore(
+    React.useMemo(() => createCanvasAutoReferenceCountSelector(nodeId, busy), [nodeId, busy]),
+  )
+  return <NodeMentionTools count={count}
+    onOpen={() => { if (editor) insertSuggestionTrigger(editor, '@') }}
+    onLink={() => { if (editor?.isEditable && !editor.isDestroyed) applyCanvasAutoReference(nodeId) }}
+  />
 }

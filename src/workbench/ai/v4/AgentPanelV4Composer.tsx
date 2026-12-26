@@ -21,7 +21,7 @@ import PromptEditor, { type PromptEditorProps } from '../../assets/PromptEditor'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
-import { AgentSuggestionContext, dismissSuggestion, insertSlash, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
+import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import AssetReferenceButton from '../../assets/AssetReferenceButton'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
@@ -157,7 +157,7 @@ export type AgentPanelV4ComposerProps = {
 }
 
 /** 没交草稿 owner：空框、只读（只从类型上引用入口模块，几份测试只替换了入口那一个导出）。 */
-const EMPTY_DRAFT: NomiEditorOwner<string> = { subscribe: () => () => undefined, getSnapshot: () => '', write: () => undefined }
+const EMPTY_DRAFT: NomiEditorOwner<string> = { id: 'empty', subscribe: () => () => undefined, getSnapshot: () => '', write: () => undefined }
 
 export function AgentPanelV4Composer({
   panelHeight = 620,
@@ -333,7 +333,7 @@ export function AgentPanelV4Composer({
                   disabled={Boolean(skillDisabledReason)}
                   type="button"
                   onMouseDown={event => event.preventDefault()}
-                  onClick={() => { if (editorRef.current && slashMenu) insertSlash(editorRef.current) }}
+                  onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
                   aria-haspopup="listbox"
                   aria-expanded={openPopover === 'skill'}
                   className={cn(

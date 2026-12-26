@@ -204,8 +204,12 @@ export type ScopeItemFacts = Readonly<{
   visualAnchor: boolean;
 }>;
 
-/** 一条参考边（文字提示边由适配器先去掉）：target 吃 source 的结果。 */
-export type ScopeEdgeFacts = Readonly<{ source: string; target: string }>;
+/**
+ * 一条生成输入边。gives = source 给 target 什么：
+ *   · reference：结果当参考。没有结果就不能发；
+ *   · words：正文接进提示词。正文随时都有得用，所以只在 source 也在这一批里要写时才等它写完，别的时候不拦也不补。
+ */
+export type ScopeEdgeFacts = Readonly<{ source: string; target: string; gives: "reference" | "words" }>;
 
 export type ScopeFacts = Readonly<{ items: readonly ScopeItemFacts[]; edges: readonly ScopeEdgeFacts[] }>;
 
@@ -302,7 +306,7 @@ export type GenerationScopePlan = Readonly<{
   /** 执行波次：waves[0] 全部并行，waves[n] 等 waves[n-1] 完成。同一波内按入口给的顺序。 */
   waves: string[][];
   blocked: GenerationScopeBlock[];
-  /** 用到的参考边（target 在范围内、source 是它的生成输入）。 */
+  /** 用到的生成输入边（target 在范围内、source 是它的生成输入）。 */
   edgesUsed: ScopeEdgeFacts[];
 }> & { readonly [generationScopePlanBrand]: true };
 
@@ -320,7 +324,7 @@ export function ungeneratedReferenceUpstream(nodeId: string, facts: ScopeFacts):
     steps += 1;
     const current = stack.pop() as string;
     for (const edge of facts.edges) {
-      if (edge.target !== current) continue;
+      if (edge.target !== current || edge.gives === "words") continue;
       const source = edge.source;
       if (collected.has(source)) continue;
       if (byId.get(source)?.hasResult) continue; // 已出图 = 已满足，不纳入
@@ -332,10 +336,18 @@ export function ungeneratedReferenceUpstream(nodeId: string, facts: ScopeFacts):
   return [...collected];
 }
 
+/** 顺着这几条边，从 from 走不走得到 to。 */
+function leadsTo(edges: readonly ScopeEdgeFacts[], from: string, to: string): boolean {
+  const seen = new Set([from]);
+  for (const id of seen) for (const edge of edges) if (edge.source === id) seen.add(edge.target);
+  return seen.has(to);
+}
+
 /**
  * 按依赖边分波（harness S2b，源自 ViMax 论文 §2.3.1 依赖图调度）：
- * - 只看指向范围内节点的参考边；source 也在范围内 → 它先跑；
- * - source 在范围外：有结果 → 满足；没结果 → target 拦下（missing-upstream：跑了必裸跑，宁可拦下）；
+ * - 只看指向范围内节点的边；source 也在范围内 → 它先跑（要写的文字也一样：接着它的图用写完的字）；
+ * - 文字不在这一批里、或者它自己又在等这个 target（图 → 看图写描述 → 同一张图）→ 不排先后，用现成的正文；
+ * - 参考在范围外：有结果 → 满足；没结果 → target 拦下（missing-upstream：跑了必裸跑，宁可拦下）；
  * - W2 冻结门（优先于有没有结果）：source 是视觉参考卡但没冻结 → target 拦下（unfrozen-anchor）；
  * - 依赖了被拦节点的也拦下（传染）；剩下互相依赖的 = 环（cycle）。
  */
@@ -352,8 +364,10 @@ function dependencyWaves(memberIds: readonly string[], facts: ScopeFacts): Pick<
     blockedIds.add(nodeId);
     blocked.push({ nodeId, reason, detail });
   };
+  const inside = facts.edges.filter((edge) => selection.has(edge.source) && selection.has(edge.target));
   for (const edge of facts.edges) {
     if (!selection.has(edge.target)) continue;
+    if (edge.gives === "words" && (!selection.has(edge.source) || leadsTo(inside, edge.target, edge.source))) continue;
     const source = byId.get(edge.source);
     const sourceTitle = source?.title || edge.source;
     if (source?.visualAnchor && !source.frozen) {

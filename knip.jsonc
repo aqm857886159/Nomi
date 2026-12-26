@@ -1,7 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
+    "vite.config.ts",
     "src/main.tsx!",
+    "src/siteDemo/siteDemo.tsx!",
     "src/dev/optimizeDepsEntry.ts",
     "src/devlab/*.tsx",
     "electron/main.ts!",
@@ -24,6 +26,11 @@
   "ignore": [
     "**/__fixtures__/**",
     "tests/fixtures/**"
+  ],
+  // 由操作系统提供或在运行环境单独安装的外部命令，不由 npm 包提供。
+  "ignoreBinaries": [
+    "codex", "ffmpeg", "ffprobe", "spctl", "sips", "cwebp", "yt-dlp",
+    "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil"
   ],
   "ignoreDependencies": [
     "hono",

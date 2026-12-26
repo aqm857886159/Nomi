@@ -7,10 +7,11 @@
 //     绝不含已经送出的镜；点名的卡 = 点名的那几镜；卡上批了几镜 = 收据几笔 = 供应商几个任务。红了整条走查红。
 //   · 打分（scoreTurn / summarizeTurns）——判的是模型：每回合「工具写对」「回合成功」，只记数、不判红。
 // 两者读同一份观察，但互不依赖：模型点名 [镜1, 镜2, 镜3]，卡上确实摆了这三镜（硬断言绿），而打分记「工具写错」。
+import { LEGACY_SHOT_WRITE } from '../../electron/shared/agentCapabilities/isShotWrite.ts'
 import { laneMessages } from './agent-lane-observer.mjs'
 
 export const GENERATE = 'generate'
-export const DRAFT_SHOTS = 'draft_shots'
+const addsShots = (call) => call.name === 'add_shots' || call.name === LEGACY_SHOT_WRITE
 /** 宿主在「不点名、卡上又没剩还没定的镜」时的拒绝正文里的固定句（electron/shared/agentCapabilities/generationShotScope.ts）。 */
 export const SHOT_SCOPE_MARKER = 'call generate again with shotIds naming them'
 
@@ -28,7 +29,7 @@ export const TURNS = Object.freeze([
 
 /** 量具数字的定义（写进证据）。 */
 export const SHOT_SCOPE_METRICS = Object.freeze({
-  toolWriteCorrect: '工具写对率 = 每回合模型发出的 draft_shots / generate 调用，和该回合期望的写法一致的回合数 / 8',
+  toolWriteCorrect: '工具写对率 = 每回合模型发出的 add_shots / update_shots / generate 调用，和该回合期望的写法一致的回合数 / 8',
   turnSuccess: '回合成功率 = 每回合最后摆在用户面前的那张卡（或没有卡），和该回合期望的结果一致的回合数 / 8',
 })
 
@@ -239,7 +240,7 @@ export function judgeSpend({ approved, receiptMedia, vendorTasks, providerTaskId
   return [
     equals('spend-card-approved', '卡上批了', approved),
     equals('spend-receipt', '收据', receiptMedia),
-    equals('spend-vendor-tasks', '供应商任务', vendorTasks),
+    equals('spend-vendor-tasks', '供应商任务数', vendorTasks),
     equals('spend-provider-task-ids', '供应商给的任务号', providerTaskIds.length),
     {
       id: 'spend-hold-stays-flat', ok: hold.vendor.length > 0 && steady(hold.vendor) && steady(hold.receipt),
@@ -316,7 +317,7 @@ function onlyGenerateNamed(observed, shotIds, why) {
 
 const JUDGES = {
   T1(observed, why) {
-    const drafts = observed.calls.filter((call) => call.name === DRAFT_SHOTS && accepted(call) && call.args?.operationId === undefined)
+    const drafts = observed.calls.filter((call) => addsShots(call) && accepted(call) && [undefined, 'new'].includes(call.args?.operationId))
     const draftedThree = drafts.length === 1 && Array.isArray(drafts[0].args?.shots) && drafts[0].args.shots.length === 3
     if (!draftedThree) why.push(`起草了 ${drafts.length} 份、第一份 ${drafts[0]?.args?.shots?.length ?? 0} 镜（应 1 份 3 镜）`)
     const calls = generatesOf(observed.calls)
@@ -373,10 +374,13 @@ const JUDGES = {
   },
   T7(observed, why) {
     const second = ordinal(observed, 1)
-    const revise = observed.calls.find((call) => call.name === DRAFT_SHOTS && accepted(call) && onPrimary(observed, call)
-      && Array.isArray(call.args?.shots) && call.args.shots.length === 1 && call.args.shots[0]?.shotId === second
-      && typeof call.args.shots[0]?.prompt === 'string' && call.args.shots[0].prompt.trim())
-    if (!revise) why.push(`没有对 ${second} 做「改提示词」的 draft_shots（operationId + shotId + prompt）`)
+    const revise = observed.calls.find((call) => {
+      if (!accepted(call) || !onPrimary(observed, call)) return false
+      const items = call.name === 'update_shots' ? call.args.items : call.name === LEGACY_SHOT_WRITE ? call.args.shots : null
+      return Array.isArray(items) && items.length === 1 && items[0]?.shotId === second
+        && typeof items[0]?.prompt === 'string' && items[0].prompt.trim()
+    })
+    if (!revise) why.push(`没有对 ${second} 做「改提示词」的 update_shots（operationId + shotId + prompt）`)
     const calls = generatesOf(observed.calls)
     const generated = onlyGenerateNamed(observed, [second], why)
     const order = Boolean(revise) && calls.length === 1 && observed.calls.indexOf(revise) < observed.calls.indexOf(calls[0])
@@ -389,14 +393,14 @@ const JUDGES = {
     return { toolWriteCorrect: Boolean(revise) && generated && order, turnSuccess: success }
   },
   T8(observed, why) {
-    // 画布草稿没有「往同一份里补镜头」这条路（宿主拒：start a new draft without operationId），所以「新的一镜」通常是另一份草稿里的 shot-1。
+    // 可追加到原草稿，或在原草稿不允许追加时另起一份；靠真实出现的那一个新镜和卡片判分。
     const fresh = observed.newShots ?? []
     const only = fresh.length === 1 ? fresh[0] : null
     if (!only) why.push(`这一回合新出现的镜有 ${fresh.length} 个（应恰好 1 个）`)
-    const drafted = observed.calls.filter((call) => call.name === DRAFT_SHOTS && accepted(call))
+    const drafted = observed.calls.filter((call) => addsShots(call) && accepted(call))
     const draftedOne = drafted.length === 1 && Array.isArray(drafted[0].args?.shots) && drafted[0].args.shots.length === 1
       && typeof drafted[0].args.shots[0]?.prompt === 'string' && drafted[0].args.shots[0].prompt.trim() !== ''
-    if (!draftedOne) why.push(`成功的 draft_shots 有 ${drafted.length} 次（应 1 次、1 镜、带提示词）`)
+    if (!draftedOne) why.push(`成功的 add_shots 有 ${drafted.length} 次（应 1 次、1 镜、带提示词）`)
     const calls = generatesOf(observed.calls)
     const [call] = calls
     const named = call ? namedShotIds(call.args) : undefined

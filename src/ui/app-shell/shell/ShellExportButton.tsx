@@ -15,7 +15,7 @@ import {
   startJianyingHandoff,
   useJianyingHandoff,
 } from '../../../workbench/export/jianying/jianyingHandoff'
-import { storyboardLabelSource, timelineClipDisplayName } from '../../../workbench/generation/list/storyboardLabels'
+import { storyboardLabelSource, timelineClipName } from '../../../workbench/generation/list/storyboardLabels'
 import {
   canExportPreviewTimeline,
   isPreviewExportBusy,
@@ -27,6 +27,7 @@ import {
 import { selectCompositionAspectRatio, selectCompositionResolution } from '../../../workbench/timeline/composition'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { isProjectOpen } from '../../../workbench/project/projectCanvasReadSurface'
+import { fullClipName } from '../../../workbench/timeline/timelineClipFace'
 import { shellChromePlatform } from '../shellGeometry'
 import { BarTooltip } from './BarTooltip'
 import { JianyingReceipt } from './JianyingReceipt'
@@ -160,7 +161,7 @@ function JianyingReceiptHost({ anchorRef }: { anchorRef: React.RefObject<HTMLSpa
     const clip = clips[index] ?? timeline.tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clipId)
     if (!clip) return ''
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === clip.sourceNodeId)
-    return timelineClipDisplayName(clip, node, storyboardLabelSource(designs), t)
+    return fullClipName(timelineClipName(clip, node, storyboardLabelSource(designs), t))
       || (index >= 0 ? t('timelinePreview.jianying.shotByOrder', { index: index + 1 }) : '')
   }
   return (

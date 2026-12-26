@@ -30,12 +30,12 @@ const REF_LIMITS: Record<string, number> = {
 const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
   // ── 分支 2 改过档位（legacy → 可选）且带请求体声明的上一代：字段集合也钉住 ──
   "doubao-seedream-4.5": {
-    t2i: { model: "doubao-seedream-4.5", fields: ["model", "prompt", "size", "resolution"] },
-    i2i: { model: "doubao-seedream-4.5", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
+    t2i: { model: "doubao-seedream-4.5", fields: ["n", "model", "prompt", "size", "resolution"] },
+    i2i: { model: "doubao-seedream-4.5", fields: ["n", "model", "prompt", "size", "resolution", "image_urls"] },
   },
   "qwen-image-2.0": {
-    t2i: { model: "qwen-image-2.0", fields: ["model", "prompt", "size", "resolution"] },
-    i2i: { model: "qwen-image-2.0", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
+    t2i: { model: "qwen-image-2.0", fields: ["n", "model", "prompt", "size", "resolution"] },
+    i2i: { model: "qwen-image-2.0", fields: ["n", "model", "prompt", "size", "resolution", "image_urls"] },
   },
   // GPT Image 2.6 两档（2026-12-10 R5.1 对齐）：补齐 complexity / n / output_format(png) / moderation(low) / nsfw_check(false)。
   // 质量默认 medium 而不是官方默认的 auto（auto 按最高档预扣款）；清晰度发小写 1k；改图参考图落在官方的 image_urls。
@@ -64,8 +64,8 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
     },
   },
   "gemini-nano-banana-2.1": {
-    t2i: { model: "gemini-nano-banana-2.1", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
-    i2i: { model: "gemini-nano-banana-2.1", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
+    t2i: { model: "gemini-nano-banana-2.1", fields: ["n", "model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
+    i2i: { model: "gemini-nano-banana-2.1", fields: ["n", "model", "prompt", "size", "resolution", "image_urls"] },
   },
   "gemini-nano-banana-2.1-ext": {
     t2i: { model: "gemini-nano-banana-2.1-ext", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
@@ -97,12 +97,12 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
     },
   },
   "gemini-3.1-flash-lite-image": {
-    t2i: { model: "gemini-3.1-flash-lite-image", fields: ["model", "prompt", "size"] },
-    i2i: { model: "gemini-3.1-flash-lite-image", fields: ["model", "prompt", "size", "image_urls"] },
+    t2i: { model: "gemini-3.1-flash-lite-image", fields: ["n", "model", "prompt", "size"] },
+    i2i: { model: "gemini-3.1-flash-lite-image", fields: ["n", "model", "prompt", "size", "image_urls"] },
   },
   "gemini-3.1-flash-lite-image-ext": {
-    t2i: { model: "gemini-3.1-flash-lite-image-ext", fields: ["model", "prompt", "size"] },
-    i2i: { model: "gemini-3.1-flash-lite-image-ext", fields: ["model", "prompt", "size", "image_urls"] },
+    t2i: { model: "gemini-3.1-flash-lite-image-ext", fields: ["n", "model", "prompt", "size"] },
+    i2i: { model: "gemini-3.1-flash-lite-image-ext", fields: ["n", "model", "prompt", "size", "image_urls"] },
   },
   "flux-3-image": {
     t2i: { model: "flux-3-image", fields: ["model", "prompt", "aspect_ratio", "resolution", "grounding"] },
@@ -113,9 +113,9 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
     i2i: { model: "flux-3-image-klein", fields: ["model", "prompt", "aspect_ratio", "resolution", "output_format", "steps", "image_urls"] },
   },
   "grok-imagine-image-2.0": {
-    t2i: { model: "grok-imagine-image-2.0", fields: ["model", "prompt", "aspect_ratio", "resolution", "quality"], values: { quality: "medium" } },
+    t2i: { model: "grok-imagine-image-2.0", fields: ["n", "model", "prompt", "aspect_ratio", "resolution", "quality"], values: { quality: "medium" } },
     // 官方：带 image_urls 时不能发 quality。
-    i2i: { model: "grok-imagine-image-2.0", fields: ["model", "prompt", "aspect_ratio", "resolution", "image_urls"] },
+    i2i: { model: "grok-imagine-image-2.0", fields: ["n", "model", "prompt", "aspect_ratio", "resolution", "image_urls"] },
   },
   "hy-image-v3.5-preview": {
     t2i: { model: "hy-image-v3.5-preview", fields: ["model", "prompt", "size", "resolution"] },
@@ -127,13 +127,13 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
     i2i: { model: "muse-image-ext", fields: ["model", "prompt", "image_urls"] },
   },
   "wan2.7-image": {
-    t2i: { model: "wan2.7-image", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "2K" } },
+    t2i: { model: "wan2.7-image", fields: ["n", "model", "prompt", "size", "resolution"], values: { resolution: "2K" } },
     // 改图的比例跟随最后一张输入图，不发 size。
-    i2i: { model: "wan2.7-image", fields: ["model", "prompt", "resolution", "image_urls"] },
+    i2i: { model: "wan2.7-image", fields: ["n", "model", "prompt", "resolution", "image_urls"] },
   },
   "wan2.7-image-pro": {
-    t2i: { model: "wan2.7-image-pro", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "2K" } },
-    i2i: { model: "wan2.7-image-pro", fields: ["model", "prompt", "resolution", "image_urls"] },
+    t2i: { model: "wan2.7-image-pro", fields: ["n", "model", "prompt", "size", "resolution"], values: { resolution: "2K" } },
+    i2i: { model: "wan2.7-image-pro", fields: ["n", "model", "prompt", "resolution", "image_urls"] },
   },
 };
 
@@ -198,8 +198,8 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     i2v: { model: "happywan", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", return_last_frame: false, nsfw_check: false } },
   },
   "happywan-prime": {
-    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false, return_last_frame: false, nsfw_check: false } },
-    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", return_last_frame: false, nsfw_check: false } },
+    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "dynamic_range", "duration", "audio", "watermark", "return_last_frame", "nsfw_check"], values: { aspect_ratio: "adaptive", resolution: "1080P", dynamic_range: "sdr", duration: 5, audio: true, watermark: false, return_last_frame: false, nsfw_check: false } },
+    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "dynamic_range", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", dynamic_range: "sdr", return_last_frame: false, nsfw_check: false } },
   },
   "veo3.1-fast-official": {
     t2v: { model: "veo3.1-fast-official", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "generate_audio"], values: { duration: 8, generate_audio: false, resolution: "720p" } },
@@ -437,4 +437,61 @@ describe("R5.1 2026-12-10 APIMart 新型号全能力与跨字段护栏", () => {
       expect(() => buildBody(m, "image_edit", { input_urls: [REF], mask_url: REF, markup_url: REF2 }, undefined, true)).toThrow();
     }
   });
+});
+
+const multiImageLimits: Record<string, number | Record<string, number>> = {
+  "doubao-seedream-4.5": { t2i: 15, edit: 14 },
+  "gpt-image-2.5-flare": 4, "gpt-image-2.5-sunburst": 4,
+  "gpt-image-2.6-flare": 4, "gpt-image-2.6-sunburst": 4,
+  "gemini-nano-banana-2.1": 4, "gemini-nano-banana-3": { t2i: 4, i2i: 4 },
+  "gemini-3.1-flash-lite-image": 4, "gemini-3.1-flash-lite-image-ext": 4,
+  "grok-imagine-image-2.0": 10, "grok-imagine-2.0-ext": 12,
+  "wan2.7-image": 4, "wan2.7-image-pro": 4, "qwen-image-2.0": 6, "qwen-image-3.0": 6,
+};
+
+describe("APIMart image count on the wire", () => {
+  for (const model of APIMART_IMAGE_MODELS) {
+    for (const mapping of model.mappings) {
+      const mode = getArchetypeById(model.archetypeId)!.modes.find((candidate) =>
+        mapping.modeId ? candidate.id === mapping.modeId : candidate.transportTaskKind === mapping.taskKind)!;
+      const ref = mode.slots[0]?.inputKey;
+      const extras = ref ? { [ref]: [REF] } : {};
+      const render = (n?: number) => buildBody(model, mapping.taskKind,
+        { ...extras, ...(n === undefined ? {} : { n }) }, mapping.modeId, true).body;
+      const limits = multiImageLimits[model.modelKey];
+      const max = typeof limits === "number" ? limits : limits?.[mode.id];
+      const control = (mode.vendorParams?.apimart ?? mode.params).find((param) => param.key === "n");
+      if (max) {
+        it(`${mapping.id} exposes the supported range and sends numeric counts`, () => {
+          expect(control?.defaultValue).toBe(1);
+          expect(control?.options.map((option) => option.value)).toEqual(Array.from({ length: max }, (_, i) => i + 1));
+          expect(render().n).toBe(1);
+          expect(render(2).n).toBe(2);
+          expect(render(max).n).toBe(max);
+          expect(() => render(max + 1)).toThrow();
+        });
+      } else {
+        it(`${mapping.id} keeps original single-output bytes`, () => {
+          expect(control).toBeUndefined();
+          const bytes = JSON.stringify(render());
+          expect(JSON.stringify(render(4))).toBe(bytes);
+          expect(bytes).toMatchSnapshot();
+        });
+      }
+    }
+  }
+});
+
+it("uses the remaining Seedream edit budget for outputs after references are placed", () => {
+  const model = APIMART_IMAGE_MODELS.find((item) => item.modelKey === "doubao-seedream-4.5")!;
+  const image_urls = Array.from({ length: 13 }, (_, index) => `https://example.invalid/${index}.png`);
+  expect(buildBody(model, "image_edit", { image_urls, n: 2 }).body.n).toBe(2);
+  expect(() => buildBody(model, "image_edit", { image_urls, n: 3 })).toThrow();
+});
+
+it("validates the count in the final edit parameters before a paid request", () => {
+  const model = APIMART_IMAGE_MODELS.find((item) => item.modelKey === "qwen-image-3.0")!;
+  const edit = (n: unknown) => buildBody(model, "image_edit", { n: 1, archetypeInput: { image_urls: [REF], n } }).body;
+  expect(edit("4").n).toBe(4);
+  for (const invalid of [7, 0, 1.5, null]) expect(() => edit(invalid)).toThrow();
 });

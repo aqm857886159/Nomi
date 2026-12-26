@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -116,7 +117,7 @@ describe('trust level gate-skip matrix (B3 · 预算门永不跳)', () => {
     const done = service.readFull('project-1', runId)!
     expect(done.gates.find((g) => g.gateId === 'gate-contract-v1')?.status).toBe('approved')
     expect(calls.count).toBe(0)
-    expect(done.trustLevel ?? trustLevelOf(done.policy)).toBe('budget_only')
+    expect(trustLevelOf(done.policy)).toBe('budget_only')
   })
 
   it('key_confirm（默认）：方向门有候选、不自动批；粗剪后导出门照样等人', async () => {
@@ -247,12 +248,12 @@ describe('set_trust 对话改档 (B3 · 降档留痕 + 立即生效)', () => {
     })
     const projection = service.readProjection('project-1', runId)
     const outcome = buildToolOutcome('nomi_run_control', { projectId: 'project-1', runId, action: 'set_trust', trustLevel: 'budget_only' }, projection, 'zh-CN')
-    expect(outcome.text).toContain('信任档位已改为')
+    expect(outcome.text).toContain(desktopT('run.trustChanged', {}, 'zh-CN'))
     expect(outcome.text).toContain('预算门仍会请示')
     expect(outcome.outcome).toMatchObject({ action: 'set_trust', trustLevel: 'budget_only' })
     // 英文侧同样双语可用。
     const outcomeEn = buildToolOutcome('nomi_run_control', { projectId: 'project-1', runId, action: 'set_trust', trustLevel: 'budget_only' }, projection, 'en')
-    expect(outcomeEn.text).toContain('Trust level set to')
+    expect(outcomeEn.text).toContain(desktopT('run.trustChanged', {}, 'en'))
     expect(outcomeEn.text).toContain('budget gate still asks')
   })
 })

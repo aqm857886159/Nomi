@@ -10,7 +10,7 @@
 //
 // 为什么这条走查不自己点「接入」：这次改的是主进程的会话状态机，界面是它的下游。
 // 界面要证的只有一件事——真实跑完的终态在界面上如实显示出来了（而不是一直转圈）。
-// 会话状态机本身的证据在那条 e2e 的 17 条断言和 artifacts/ 里的 JSON 现场。
+// 会话状态机本身的证据在那条 e2e 的断言和 artifacts/ 里的 JSON 现场。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -20,7 +20,7 @@ import { openModelSettings } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/integration-session-terminal')
-const profile = path.join(repoRoot, 'artifacts/integration-session-terminal/profile-arm-a')
+const profile = path.join(repoRoot, 'artifacts/integration-session-terminal/profile-arm-a/settings')
 fs.rmSync(shotsDir, { recursive: true, force: true })
 fs.mkdirSync(shotsDir, { recursive: true })
 

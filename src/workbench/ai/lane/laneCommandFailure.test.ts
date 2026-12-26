@@ -7,7 +7,7 @@
 // 类边界：这一族不是「这一句忘了翻译」，是「主进程的任意字符串能不能成为界面文字」。
 // 所以断言写成**任意**未分类英文散句都进不了界面，而不是只断言那一句。
 import { describe, expect, it, vi } from 'vitest'
-import { LaneCommandFailure, laneFailureText, providerFailureText, providerFailureIsUnclassified, takeUnclassifiedProviderFailures, LANE_ERROR_TEXT_KEY } from './laneCommandFailure'
+import { LaneCommandFailure, laneFailureText, providerFailureText, providerFailureIsUnclassified, takeUnclassifiedProviderFailures, LANE_ERROR_TEXT_KEY, assistantFaultProblem } from './laneCommandFailure'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { leaksInternals } from '../resident/residentToolText'
 import { LANE_ERROR_CODES } from '../../../../electron/shared/observability/errorTaxonomy'
@@ -114,6 +114,22 @@ describe('服务商报文 → 面板红字（原始 JSON / 分类标记不进界
     expect(leaksInternals(shown)).toBe(false)
   })
 
+  // Agent 对话的断线和画布节点走同一处判断：收过字、或分不清出没出门，都不许说「连不上服务商」。
+  it('主进程铸的断线载荷：没连上照旧说连不上，断在半路说没等到完整回复', () => {
+    const shownFor = (attempt: Parameters<typeof modelCallFailure>[0]['attempt']) =>
+      providerFailureText(describeAgentError(modelCallFailure({ vendorKey: 'provider', attempt })), key, { transient: true })
+    const never = shownFor({ kind: 'thrown', reason: 'connect ECONNREFUSED', neverSent: true })
+    expect(never).toBe(classifyGenerationError('fetch failed').reason)
+    for (const shown of [
+      shownFor({ kind: 'thrown', reason: 'socket hang up', neverSent: false }),
+      shownFor({ kind: 'response', status: 200, bodyBroken: true }),
+    ]) {
+      expect(shown).not.toBe(never)
+      expect(shown).toBe(classifyGenerationError(describeAgentError(modelCallFailure({ vendorKey: 'provider',
+        attempt: { kind: 'response', status: 200, bodyBroken: true } }))).reason)
+    }
+  })
+
   it('没有载荷的旧转录（本卡之前落盘的 pi 展示串）：仍按原文分，fail-closed 不变', () => {
     const raw = '404: {"error":{"code":"model_not_found","message":"The model deepseek-v3.2 does not exist","type":"invalid_request_error"}}'
     expect(providerFailureText(raw, key)).toBe('agentResident.providerUnknownError')
@@ -203,7 +219,7 @@ describe('看门狗 / pi 自己判的失败 → 人话', () => {
   const cases = [
     ['Nomi model idle timeout after 120000ms', 'agentResident.faultIdle'],
     ['Nomi model first-token timeout after 300000ms', 'agentResident.faultFirstToken'],
-    ['Nomi model first-response timeout after 90000ms', 'agentResident.faultFirstResponse'],
+    ['Nomi model first-response timeout after 90000ms', 'agentResident.faultFirstToken'],
     ['Stream ended without finish_reason', 'agentResident.faultStreamCut'],
     ['Assistant request exceeded the context window', 'agentResident.faultContextOverflow'],
     ["Nomi stopped this reply: the model's output reached its length cap while it was writing a tool call, so the incomplete tool call was not run.", 'agentResident.faultOutputTruncatedToolCall'],
@@ -215,5 +231,15 @@ describe('看门狗 / pi 自己判的失败 → 人话', () => {
     expect(shown).toBe(expected)
     expect(shown).not.toContain(raw)
     expect(providerFailureIsUnclassified(raw, { fault })).toBe(false)
+  })
+})
+
+describe('超时的问题身份', () => {
+  it('直接用相位原来的码；别的事实不给身份', () => {
+    expect(assistantFaultProblem({ kind: 'model-timeout', phase: 'first-token', seconds: 300 }))
+      .toEqual({ class: 'network', code: 'trace.model-timeout:first-token' })
+    expect(assistantFaultProblem({ kind: 'model-timeout', phase: 'idle', seconds: 120 })?.code).toBe('trace.model-timeout:idle')
+    expect(assistantFaultProblem({ kind: 'context-overflow' })).toBeUndefined()
+    expect(assistantFaultProblem(undefined)).toBeUndefined()
   })
 })

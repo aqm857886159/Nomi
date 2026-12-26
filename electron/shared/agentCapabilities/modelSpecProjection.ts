@@ -17,9 +17,60 @@
 // 为什么薄的那一档必须真薄：108 个模型的完整说明书是十万字量级，塞进每一回合就是把
 // 上下文烧光、把工具写对率拖垮。薄名单只留**选型需要的最少字段**，选定之后再查那一个。
 import type { AgentModelEntry, AgentModelVariant } from "./availableModels";
-import { resolveArchetypeVariant, resolveModelArchetype } from "../modelArchetypes";
+import { missingDeclaredCapabilityFields } from "../customCapabilityContract";
+import { EVERY_VARIANT, resolveArchetypeVariant, resolveModelArchetype } from "../modelArchetypes";
 import { modelHandleOf } from "./modelHandle";
 import type { ModelParameterControl } from "../videoCapabilities/types";
+
+/** A listed model without a media profile keeps its identity, with no invented settings. */
+export function agentModelEntry(row: {
+  vendor: string | null; modelKey: string; modelAlias?: string | null; label: string; kind?: AgentModelEntry["kind"];
+  meta?: NonNullable<Parameters<typeof resolveModelArchetype>[0]>["meta"];
+}): AgentModelEntry | undefined {
+  const archetype = missingDeclaredCapabilityFields(row.meta).length ? null : resolveModelArchetype({
+    modelKey: row.modelKey,
+    modelAlias: row.modelAlias ?? null,
+    vendorKey: row.vendor,
+    meta: row.meta,
+  }, { variant: EVERY_VARIANT });
+  const kind = archetype?.kind ?? row.kind;
+  if (!kind) return undefined;
+  return {
+    modelId: row.modelKey,
+    modelAlias: row.modelAlias ?? null,
+    vendor: row.vendor,
+    label: row.label,
+    kind,
+    ...(archetype ? { archetypeId: archetype.id } : {}),
+    defaultModeId: archetype?.defaultModeId ?? (kind === "text" ? "chat" : ""),
+    modes: archetype
+      ? archetype.modes.map((mode) => ({
+          modeId: mode.id,
+          vendorTerm: mode.vendorTerm,
+          intent: mode.intent,
+          hint: mode.hint,
+          ...(mode.consumesAnchors ? { consumesAnchors: mode.consumesAnchors } : {}),
+          params: mode.params,
+          slots: mode.slots.map((slot) => ({
+            kind: slot.kind,
+            label: slot.label,
+            ...(slot.max !== undefined ? { max: slot.max } : {}),
+            ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
+          })),
+        }))
+      : kind === "text" ? [{ modeId: "chat", vendorTerm: "chat", intent: "generate or rewrite text", hint: "", params: [], slots: [] }] : [],
+    ...(archetype?.variants?.length
+      ? {
+          variants: archetype.variants.map((variant) => ({
+            id: variant.id,
+            label: variant.label,
+            ...(variant.modelKey ? { modelKey: variant.modelKey } : {}),
+          })),
+          ...(archetype.defaultVariantId ? { defaultVariantId: archetype.defaultVariantId } : {}),
+        }
+      : {}),
+  };
+}
 
 /** 这个模型此刻能不能用——与 Nomi 自己界面里的下拉读的是同一个答案。 */
 export type ModelAvailabilityFacts = {
@@ -54,7 +105,10 @@ export type ModelSpecDetail = ModelSpecRow & {
   defaultVariantId?: string;
   modes: AgentModelEntry["modes"];
   /** Mode parameters are for the default variant. Apply these differences for a named variant. */
-  variants?: Array<AgentModelVariant & { parameterOverridesByMode?: Record<string, Record<string, ModelParameterControl | null>> }>;
+  variants?: Array<AgentModelVariant & {
+    modeIds?: string[];
+    parameterOverridesByMode?: Record<string, Record<string, ModelParameterControl | null>>;
+  }>;
 };
 
 const IMAGE_SLOTS = new Set(["image_ref", "first_frame", "last_frame"]);
@@ -126,13 +180,19 @@ function variantDetails(entry: AgentModelEntry): Pick<ModelSpecDetail, "modes" |
     const selected = archetypeFor({ variantId: variant.id, modelId: undefined });
     if (!selected) return variant;
     const byMode: Record<string, Record<string, ModelParameterControl | null>> = {};
+    const selectedModeIds = selected.modes.map((item) => item.id);
+    const restrictsModes = modes.some((mode) => !selectedModeIds.includes(mode.modeId));
     for (const mode of modes) {
       const params = selected.modes.find((item) => item.id === mode.modeId)?.params;
       if (!params || params === mode.params) continue;
       const changes = changedParameters(mode.params, params);
       if (Object.keys(changes).length) byMode[mode.modeId] = changes;
     }
-    return Object.keys(byMode).length ? { ...variant, parameterOverridesByMode: byMode } : variant;
+    return {
+      ...variant,
+      ...(restrictsModes ? { modeIds: modes.filter((mode) => selectedModeIds.includes(mode.modeId)).map((mode) => mode.modeId) } : {}),
+      ...(Object.keys(byMode).length ? { parameterOverridesByMode: byMode } : {}),
+    };
   });
   return { modes, variants, defaultVariantId };
 }
