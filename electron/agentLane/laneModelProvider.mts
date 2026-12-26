@@ -7,7 +7,7 @@
 // 随本目录一起死），**不是第二份实现**（P1）。
 import { createAssistantMessageEventStream, createProvider, InMemoryCredentialStore, isContextOverflow, isRecoverableLength, type Api, type AssistantMessage,
   type AssistantMessageEventStream, type Model, type ProviderHeaders, type ProviderResponse, type ProviderStreams,
-  type StreamOptions } from '@earendil-works/pi-ai';
+  type StreamOptions, type TranscriptContext } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { fitModelImages } from './laneModelImages.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
@@ -186,13 +187,13 @@ function truncatedToolCallFailure(message: AssistantMessage, intendedOutputLimit
  */
 function settleTerminal(
   chosen: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
-  start: () => AssistantMessageEventStream,
+  start: () => AssistantMessageEventStream | Promise<AssistantMessageEventStream>,
   settle: (message: AssistantMessage) => AssistantMessage,
 ): AssistantMessageEventStream {
   const output = createAssistantMessageEventStream();
   void (async () => {
     try {
-      const stream = start();
+      const stream = await start();
       let settled: AssistantMessage | undefined;
       for await (const event of stream) {
         if (event.type === 'error') {
@@ -382,7 +383,8 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     if (config.authType === 'api-key' && config.apiKey) outgoing.Authorization = config.apiKey;
     return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
   };
-  const observed = (chosen: Model<Api>, options: StreamOptions | undefined, send: (recorder: ModelCallRecorder) => AssistantMessageEventStream): AssistantMessageEventStream => {
+  const observed = (chosen: Model<Api>, context: TranscriptContext, options: StreamOptions | undefined,
+    send: (recorder: ModelCallRecorder, context: TranscriptContext) => AssistantMessageEventStream): AssistantMessageEventStream => {
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
     const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
     // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
@@ -393,14 +395,14 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
       return settleTerminal(chosen, () => { throw new Error(HEADER_GUARD_TEXT); }, settle);
     }
     const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
-    return settleTerminal(chosen, () => send(recorder), (message) =>
+    return settleTerminal(chosen, async () => send(recorder, await fitModelImages(context)), (message) =>
       withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, options, (recorder) =>
-      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), context, requestOptions(options, recorder))),
-    streamSimple: (chosen, context, options) => observed(chosen, options, (recorder) =>
-      native.streamSimple(sdkModelForCall(chosen, true), context, requestOptions(options, recorder))),
+    stream: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), fitted, requestOptions(options, recorder))),
+    streamSimple: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.streamSimple(sdkModelForCall(chosen, true), fitted, requestOptions(options, recorder))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;
   const provider = createProvider({

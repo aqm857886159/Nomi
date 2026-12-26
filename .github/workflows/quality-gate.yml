@@ -72,6 +72,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from 'node:child_process'
@@ -88,12 +89,16 @@ jobs:
           }
 
           const { GITHUB_TOKEN: token, GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository,
-            NOMI_HEAD_SHA: head, NOMI_BASE_SHA: base, ...env } = process.env
+            GITHUB_EVENT_NAME: eventName, NOMI_HEAD_SHA: head, NOMI_BASE_SHA: base, ...env } = process.env
           const sha = /^[0-9a-f]{40}$/u
           const commits = [...new Set([head, base].filter((value) => value && value !== '0'.repeat(40)))]
           if (!commits.includes(head) || !commits.every((value) => sha.test(value))) {
             throw new Error('Validation Scope received an invalid commit SHA')
           }
+          // On pull_request events, github.sha is the synthetic merge commit (refs/pull/<n>/merge).
+          // Fetching depth=2 includes head^1 so scope classification compares against the actual merge
+          // base instead of a potentially stale github.event.pull_request.base.sha.
+          const fetchDepth = eventName === 'pull_request' ? '2' : '1'
 
           const options = { stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, GIT_LFS_SKIP_SMUDGE: '1' } }
           const fetchEnv = {
@@ -107,7 +112,7 @@ jobs:
           execFileSync('git', ['init', '--quiet'], options)
           for (let attempt = 1; ; attempt += 1) {
             try {
-              execFileSync('git', ['fetch', '--depth=1', '--no-tags', '--no-recurse-submodules',
+              execFileSync('git', ['fetch', `--depth=${fetchDepth}`, '--no-tags', '--no-recurse-submodules',
                 `${server}/${repository}.git`, ...commits], { ...options, env: fetchEnv, timeout: 150_000, killSignal: 'SIGKILL' })
               break
             } catch (error) {
@@ -196,6 +201,20 @@ jobs:
           playwright: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Cache typecheck incremental build info
+        uses: actions/cache@v6
+        with:
+          path: node_modules/.cache/nomi-typecheck
+          key: typecheck-tsbuildinfo-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig*.json', 'electron/tsconfig*.json', 'tests/**/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            typecheck-tsbuildinfo-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'tsconfig*.json', 'electron/tsconfig*.json', 'tests/**/tsconfig*.json') }}-
+      - name: Cache ESLint results
+        uses: actions/cache@v6
+        with:
+          path: .tmp/eslintcache
+          key: eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: External download cache contract
@@ -210,6 +229,8 @@ jobs:
       # 前置（FFmpeg 校验、缓存契约、装 Chromium）仍 fail-fast。
       - name: Static contracts, lint, and types
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        env:
+          NOMI_TYPECHECK_INCREMENTAL: '1'
         run: pnpm run test:system:contracts
       - name: Autosync publication regression
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
