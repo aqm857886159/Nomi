@@ -9,9 +9,11 @@ import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTextClip } from '../timeline/timelineTypes'
 import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame, shownFrameAt, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
+import { frameSize } from '../timeline/kernel/timelineReading'
+import { drawTextBox } from '../timeline/textOverlayCanvas'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -77,6 +79,17 @@ function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volum
       aria-hidden="true"
     />
   )
+}
+
+export function CaptionLayer({ clip, width, height }: { clip: TimelineTextClip; width: number; height: number }): JSX.Element {
+  const ref = React.useRef<HTMLCanvasElement>(null)
+  React.useLayoutEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, width, height)
+    drawTextBox(ctx, clip, width, height)
+  }, [clip, width, height])
+  return <canvas ref={ref} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full pointer-events-none" />
 }
 
 type TimelinePreviewProps = {
@@ -444,7 +457,7 @@ export default function TimelinePreview({
             ) : null}
             {activeTextClips.map((clip) => {
               const box = resolveTextBox(clip, stageSize.width, stageSize.height)
-              const transform = resolveOverlayTransform(clip)
+              const transform = resolveOverlayTransform(clip, stageSize.height > stageSize.width)
               const editing = editingTextId === clip.id
               const selected = selectedClipIds.includes(clip.id)
               const contentStyle: React.CSSProperties = {
@@ -456,12 +469,9 @@ export default function TimelinePreview({
                 textAlign: 'center',
                 color: filmFrame.text,
                 padding: box.hasBackdrop ? '0.32em 0.7em' : 0,
-                background: box.hasBackdrop ? filmFrame.pill : 'transparent',
+                background: editing || box.hasBackdrop ? filmFrame.pill : 'transparent',
                 border: box.hasBackdrop ? `1px solid ${filmFrame.stroke}` : 'none',
                 borderRadius: 'var(--nomi-radius)',
-                // 折行契约：预览用 CSS 原生折行，导出 canvas 用 textLayout.wrapTextToWidth 复刻同一语义
-                // （white-space:pre-wrap + word-break:break-word ⇔ 显式换行 + 优先整词断 + 超长词逐字断）。
-                // 两端共用 box 几何（resolveTextBox）与内边距（0.32em/0.7em ↔ 导出 fontSize*1.4 budget），断行一致。
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
               }
@@ -496,10 +506,13 @@ export default function TimelinePreview({
                   />
                 )
               }
-              if (selected) {
-                return (
+              // 原文件保留原 DOM 像素。显式预设按导出分辨率绘制，透明文字只负责命中和选择。
+              const canvas = clip.style === 'caption' && clip.look
+              if (canvas) contentStyle.opacity = 0
+              return <React.Fragment key={clip.id}>
+                {canvas && <CaptionLayer clip={clip} {...frameSize(exportResolution, aspectRatio)} />}
+                {selected ? (
                   <OverlaySelectionBox
-                    key={clip.id}
                     centerNorm={transform.position}
                     scale={transform.scale}
                     stageWidth={stageSize.width}
@@ -512,20 +525,18 @@ export default function TimelinePreview({
                       {clip.text}
                     </div>
                   </OverlaySelectionBox>
-                )
-              }
-              return (
-                <div
-                  key={clip.id}
-                  className="workbench-preview-player__text-box absolute pointer-events-auto cursor-pointer select-none"
-                  style={{ ...centerStyle, ...contentStyle }}
-                  onPointerDown={(event) => { event.stopPropagation(); selectTimelineClip(clip.id) }}
-                  onDoubleClick={(event) => { event.stopPropagation(); beginEditText(clip.id, clip.text) }}
-                  title={t('timelinePreview.selectEdit')}
-                >
-                  {clip.text}
-                </div>
-              )
+                ) : (
+                  <div
+                    className="workbench-preview-player__text-box absolute pointer-events-auto cursor-pointer select-none"
+                    style={{ ...centerStyle, ...contentStyle }}
+                    onPointerDown={(event) => { event.stopPropagation(); selectTimelineClip(clip.id) }}
+                    onDoubleClick={(event) => { event.stopPropagation(); beginEditText(clip.id, clip.text) }}
+                    title={t('timelinePreview.selectEdit')}
+                  >
+                    {clip.text}
+                  </div>
+                )}
+              </React.Fragment>
             })}
           </div>
         ) : null}
