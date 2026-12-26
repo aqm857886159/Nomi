@@ -263,10 +263,6 @@
       "reason": "制作流程在能力核里的参考图与信任授权"
     },
     {
-      "path": "electron/capabilityCore/shot*",
-      "reason": "镜头领域：镜头语言、顺序、校验"
-    },
-    {
       "path": "electron/capabilityCore/pendingSpend*",
       "reason": "待确认付费的参考素材"
     },

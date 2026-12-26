@@ -213,7 +213,6 @@ function branchByOperation(
   return found;
 }
 
-/** @internal 只给测试用 */
 export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   const planOperation = PLAN_BRANCH_FOR_METHOD[toolName];
   if (planOperation) return branchByOperation(generationPlanInputSchema, planOperation).omit({ operation: true });

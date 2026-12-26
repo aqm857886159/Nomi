@@ -70,6 +70,8 @@
   ],
   // vite 插件会真加载 vite.config.ts，而它在非 production 模式主动抛错，所以关掉。
   "vite": false,
+  // tailwind 插件在产品口径下不看 tailwind.config.ts，而浮层层级表正是给它用的；关掉就按普通入口算。
+  "tailwind": false,
   "ignoreExportsUsedInFile": true,
   // 理由：vite.config.ts 把 '@tabler/icons-react' 别名到这个白名单文件，knip 不认别名
   // （paths 映射与 vite 插件都试过无效），产品代码的引用它看不见，所以只豁免这一个文件的导出；
