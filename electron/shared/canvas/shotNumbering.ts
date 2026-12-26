@@ -17,7 +17,9 @@ const SHOT_NUMBERED_KINDS = new Set(['image', 'video', 'shot', 'keyframe'])
 const NON_SHOT_CATEGORY_IDS: ReadonlySet<string> = new Set(['cast', 'scene', 'prop', 'audio'])
 
 export function isShotCategoryId(categoryId?: string): boolean {
-  return !NON_SHOT_CATEGORY_IDS.has((categoryId ?? 'shots').trim() || 'shots')
+  if (categoryId === undefined) return true
+  if (!categoryId || categoryId !== categoryId.trim()) return false
+  return !NON_SHOT_CATEGORY_IDS.has(categoryId)
 }
 
 export function isValidShotIndex(value: unknown): value is number {
