@@ -1,9 +1,5 @@
 import type { TimelineClip } from '../timeline/timelineTypes'
 
-export function findClipByType(activeClips: TimelineClip[], type: TimelineClip['type']): TimelineClip | null {
-  return activeClips.find((clip) => clip.type === type) || null
-}
-
 // 编辑片段可以不同，解码仍可沿同一条源时间线向前走。
 export function isContinuousClipSplit(
   previous: TimelineClip,
