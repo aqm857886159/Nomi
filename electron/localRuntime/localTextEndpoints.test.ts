@@ -5,7 +5,6 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  LOCAL_TEXT_RUNTIME_CANDIDATES,
   isKnownLocalTextEndpoint,
   probeLocalTextEndpoints,
   localTextBaseUrl,
@@ -137,7 +136,7 @@ describe("NOMI_LOCAL_TEXT_PROBE_BASE_URLS env 覆盖（走查把探测指向 stu
 
 // 预检会真叫一次模型：探不到的地址（可能是按次收费的服务）不许从这条路叫。
 it("能力预检只认本机这几家的地址", () => {
-  expect(isKnownLocalTextEndpoint(localTextBaseUrl("127.0.0.1", LOCAL_TEXT_RUNTIME_CANDIDATES[0].port))).toBe(true);
+  expect(isKnownLocalTextEndpoint(localTextBaseUrl("127.0.0.1", 11434))).toBe(true);
   for (const other of ["https://api.example.com/v1", "http://127.0.0.1:59998/v1", ""]) expect(isKnownLocalTextEndpoint(other)).toBe(false);
 });
 

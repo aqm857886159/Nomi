@@ -1,6 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getTikhubTestOrigin, resolveShareVideo, TikhubConnectorError } from "./tikhubConnector";
+import { getTikhubTestOrigin, resolveShareVideo, searchReferences } from "./tikhubConnector";
 import { imageEditGuardError } from "../catalog/taskParamsGuard";
 
 const servers: http.Server[] = [];
@@ -117,18 +117,68 @@ describe("TikHub local upstream contract", () => {
     expect(requests[1]).toContain("fetch_one_video_by_share_url");
   });
 
-  it("T/N: turns timeout/network failures and an invalid test origin into fail-closed errors", async () => {
-    const origin = await startLocalServer(() => {});
-    const host = useLocalOrigin(origin);
-    await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", {
-      resolveHost: async () => host,
-      fetchJson: async () => { throw new TikhubConnectorError("upstream", "fixture timeout"); },
-      failover: async () => null,
-    })).rejects.toMatchObject({ kind: "no-route" });
-
+  it("N: an invalid test origin fails closed", async () => {
+    vi.stubEnv("NOMI_E2E", "1");
     vi.stubEnv("NOMI_TIKHUB_TEST_ORIGIN", "https://not-loopback.example.test");
     await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", {
       resolveHost: async () => "api.tikhub.io",
     })).rejects.toMatchObject({ kind: "bad-response" });
+  });
+});
+
+// 按次计费：真发到本机假 TikHub，数它收到几次。对方收到过就只许这一次，拿得出「没连上」的证据才换线路。
+describe("TikHub 按次计费的查询", () => {
+  type Deps = { resolveHost: () => Promise<string>; failover: (failed: string) => Promise<string | null> };
+  const asks: [string, (deps: Deps) => Promise<unknown>][] = [
+    ["解析", (deps) => resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", deps)],
+    ["搜索", (deps) => searchReferences({ platform: "douyin", keyword: "护肤" }, "fixture-key", deps)],
+  ];
+  async function countingServer(handler: (request: http.IncomingMessage, response: http.ServerResponse) => void) {
+    const seen = { hits: 0, origin: "" };
+    seen.origin = await startLocalServer((request, response) => { seen.hits += 1; handler(request, response); });
+    return seen;
+  }
+  /** 先占一个端口再关掉：这个地址连不上。 */
+  async function nobodyHome(): Promise<string> {
+    const origin = await startLocalServer(() => {});
+    await new Promise<void>((resolve) => servers.pop()!.close(() => resolve()));
+    return origin;
+  }
+  const answersNormally = (_request: http.IncomingMessage, response: http.ServerResponse) => {
+    response.setHeader("Content-Type", "application/json");
+    response.end(JSON.stringify({ code: 200, data: { original_video_url: "http://127.0.0.1/fixture.mp4" } }));
+  };
+
+  for (const [name, ask] of asks) {
+    it.each([
+      ["答了 502", (_request: http.IncomingMessage, response: http.ServerResponse) => { response.statusCode = 502; response.end("bad gateway"); }],
+      ["收到以后断了", (request: http.IncomingMessage) => { request.socket.destroy(); }],
+    ])(`${name}：对方%s → 可能已经扣了，照实说，两条线路加起来只收到一次`, async (_what, handler) => {
+      const primary = await countingServer(handler);
+      const backup = await countingServer(answersNormally);
+      await expect(ask({
+        resolveHost: async () => useLocalOrigin(primary.origin),
+        failover: async () => useLocalOrigin(backup.origin),
+      })).rejects.toMatchObject({ kind: "upstream" });
+      expect([primary.hits, backup.hits]).toEqual([1, 0]);
+    });
+
+    it(`${name}：两条线路都连不上 → 没有发出去`, async () => {
+      const [primary, backup] = [await nobodyHome(), await nobodyHome()];
+      await expect(ask({
+        resolveHost: async () => useLocalOrigin(primary),
+        failover: async () => useLocalOrigin(backup),
+      })).rejects.toMatchObject({ kind: "no-route" });
+    });
+  }
+
+  it("主线路连不上 → 换备用线路发，备用只收到一次", async () => {
+    const primary = await nobodyHome();
+    const backup = await countingServer(answersNormally);
+    await expect(resolveShareVideo("https://v.douyin.com/local-fixture/", "fixture-key", {
+      resolveHost: async () => useLocalOrigin(primary),
+      failover: async () => useLocalOrigin(backup.origin),
+    })).resolves.toMatchObject({ playUrl: "http://127.0.0.1/fixture.mp4" });
+    expect(backup.hits).toBe(1);
   });
 });

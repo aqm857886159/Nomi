@@ -370,7 +370,7 @@ describe("compileProviderAdapter", () => {
       signals.push(input.abortSignal);
       return new Promise((resolve, reject) => {
         input.abortSignal.addEventListener("abort", () => reject(input.abortSignal.reason), { once: true });
-        setTimeout(() => resolve(reply(modelContract("paint-v2"))), 20);
+        setTimeout(() => resolve(reply(modelContract("paint-v2"))), 2_000);
       });
     };
     const pending = compileProviderAdapter(

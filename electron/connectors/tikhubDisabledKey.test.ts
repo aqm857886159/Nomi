@@ -14,7 +14,10 @@ vi.mock("./tikhubConnector", async (importOriginal) => ({
   resolveShareVideo,
   searchReferences,
 }));
-vi.mock("../assets/projectAssetStore", () => ({ importRemoteAsset: vi.fn() }));
+vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+  importRemoteAsset: vi.fn(),
+}));
 vi.mock("../catalog/catalogStore", () => ({
   readCatalog: () => ({
     apiKeysByVendor: {
