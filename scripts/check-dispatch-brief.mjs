@@ -18,12 +18,14 @@
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（标题或「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
 //    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、范围写了要改代码的，贴「只读」也不算。
+// 派出去之前，这件事现在有几处、谁正在改同样的文件，自动写进任务书末尾；只摆不拦，也不要人写，见 brief-work.mjs。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { addWhatIsThere, briefSection, CALLER_LINE, isDesignBrief, isImplementationBrief, ownText, saidWork } from './brief-work.mjs'
 import { directionMessage, findHotspots, loadHistory, seamFixCommits } from './fix-churn.mjs'
 import { loadSeams, SEAM_WINDOW_DAYS } from './fix-churn-units.mjs'
 
@@ -53,7 +55,6 @@ const OWNER_PACKAGE = /^(?:@[\w-][\w.-]*\/)?[a-z][\w-]*(?:\.[\w-]+)*(?:@\d[\w.-]
 const OWNER_FILE = /^(?:\.\/)?(?:[\w@-][\w@.-]*\/)*[\w-][\w.-]*\.[a-z]\w*(?::\d+)?$/i
 const OWNER_HINT = '缺「归谁：」有效作答。单独写一行，填现成库的包名或唯一主人的仓库相对文件路径，例如「归谁：现成库（@xyflow/react）」或「归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）」。'
 // ⑧ 实现类和设计类要有一行「调用方：」：不改已有函数的行为，或写清改哪个函数 + 数法 + 文件数 + 后果表。
-const CALLER_LINE = /^\s*[-*]?\s*\**调用方\**\s*[：:]\s*(\S.*)$/m
 const CALLER_UNCHANGED = /^不改已有函数的行为/
 const CALLER_HINT = '改已有函数的行为前要先数清谁在用、每一处改后会怎样；不改就写「调用方：不改已有函数的行为」，要改就写「调用方：改 <函数名>；数法 <能重跑的命令>；共 <N> 个文件；后果表 <路径或见下>」'
 const PLACEHOLDER = /[<＜>＞]/
@@ -89,17 +90,6 @@ const IRREVERSIBLE = [
 // 「不付费」「一分钱不花」「不改存盘格式」是说这份任务不碰它；「不重复扣钱」是目标本身，要留着。
 const DISCLAIMED = /一分钱不花|(?:不|别|无需|不用)(?:花钱|付费)|(?:不|别|无需|不用|不必)(?:改|碰|动|涉及|新增)[^，。；;\n]*/g
 
-function briefSection(text, name) {
-  const lines = text.split(/\r?\n/)
-  const matches = (line) => new RegExp(`^\\s*(?:#{1,6}\\s*)?(?:${name})(?:[：:（(\\s]|$)`, 'i').test(line)
-  let start = lines.findIndex((line) => /^\s*#{1,6}\s/.test(line) && matches(line))
-  if (start < 0) start = lines.findIndex(matches)
-  if (start < 0) return ''
-  const level = lines[start].match(/^\s*(#+)/)?.[1].length ?? 6
-  const end = lines.findIndex((line, i) => i > start && /^#{1,6}\s/.test(line) && line.match(/^#+/)[0].length <= level)
-  return lines.slice(start, end < 0 ? undefined : end).join('\n')
-}
-
 /** 这份任务书要做的事（目标、归谁、范围，不含「不碰」）碰到哪几件错了收不回来的事。花钱的文件按测试路由表认，不另写一份。 */
 export function irreversibleTouched(text) {
   const body = text.replace(/```[\s\S]*?```/g, '')
@@ -116,13 +106,6 @@ export function roundNumber(text) {
   if (!m) return 0
   const raw = m[1] || m[2]
   return /^\d+$/.test(raw) ? Number(raw) : (CN[raw] ?? (raw.length === 2 && raw[0] === '十' ? 10 + (CN[raw[1]] ?? 0) : 0))
-}
-
-/** 实现线：文件名 I- 开头（协调派线命名），或正文自称实现线。 */
-/** 设计线：文件名 D- 开头（协调派线命名），或正文第一行自称设计线（调研 / 验收线不算）。 */
-export function isDesignBrief(text, file = '') {
-  const first = text.split('\n', 1)[0]
-  return /^D-/.test(path.basename(file)) || (/设计线/.test(first) && !/调研线|验收线/.test(first))
 }
 
 function hasConcreteOwner(instructions) {
@@ -208,10 +191,6 @@ export function seamProblems(text, { root = REPO_ROOT, ref = 'origin/main', seam
   return problems
 }
 
-export function isImplementationBrief(text, file = '') {
-  return /^I-/.test(path.basename(file)) || /实现线/.test(text.split('\n', 1)[0])
-}
-
 /** 验收线：文件名 V- 开头（协调派线命名），或正文第一行自称验收线。 */
 export function isAcceptanceBrief(text, file = '') {
   return /^V-/.test(path.basename(file)) || /验收线/.test(text.split('\n', 1)[0])
@@ -272,11 +251,6 @@ function localFullRunProblems(text) {
     : [])
 }
 
-/** 这份活自己说要干什么的三处：题目、目标、范围。「不改 / 不动」和审别人方案的半句不算；不看全文，因为不碰清单和背景里提一句「工具」「默认」很平常。 */
-function saidWork(text) {
-  const said = [/^# (.+)$/m.exec(text)?.[1] ?? '', ...[...text.matchAll(/^(?:目标|范围|要做成什么)：(.*)$/gm)].map((m) => m[1])]
-  return said.join('\n').split(/[，。；\n]/).filter((part) => !/[不别没](?:改|动|碰|评|变)|照旧|^只?(?:审|核(?!心))/.test(part.trim())).join('\n')
-}
 const CHANGES_DEFAULT = /改默认|(?:[改换设][成为]|作为|当)\S{0,8}默认|默认\S{0,14}[改换设][成为到]|默认(?:用|走|选)(?!的)/
 const OLD_ANSWER = /拍过?板|(?:早就?|已经?)定|定过|沿用|照旧|照现在/
 
@@ -503,52 +477,6 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
   return `【动手前自动发现 · 已有主人与现成库（按任务范围 ${primary}${paths.length > 1 ? ` 等 ${paths.length} 处` : ''}）】\n${index.text}`
 }
 
-// 直接上游包含类型消费者；有界遍历只沿运行时依赖。
-// 调用到它的地方：按「调用方：改 <函数名>」跑两层 door-map，写进任务书末尾（线打开任务书就看得到，不用自己想起来查）。
-// 怎么算没用：接下来 10 件「漏另一处」里，清单本来就含漏点的少于 3 件就删掉，2027-01-07 复查。
-const SITES_HEADING = '## 调用到它的地方（自动）'
-const SITES_LIMIT = 20
-export const withoutCallerSites = (text) => text.split(`\n${SITES_HEADING}`)[0]
-
-export function callerNames(text) {
-  const answer = CALLER_LINE.exec(text.replace(/```[\s\S]*?```/g, ''))?.[1] ?? ''
-  const changed = /^改\s*([^；;]+)/.exec(answer)?.[1] ?? ''
-  const quoted = [...changed.matchAll(/`([A-Za-z_$][\w$]*)(?:\(\))?`/g)].map((match) => match[1])
-  return quoted.length ? quoted : (/^[A-Za-z_$][\w$]{2,}(?![\w$./-])/.exec(changed) ?? [])
-}
-
-/** 两层调用点，一处 = 「文件:顶层函数或对象」。 */
-export async function callerSites(names, { files, readFile }) {
-  const { mapDoorOccurrences } = await import('./door-map.mjs')
-  const { default: ts } = await import('typescript')
-  const parsed = new Map()
-  const enclosing = ({ path: file, line }) => {
-    if (!parsed.has(file)) parsed.set(file, ts.createSourceFile(file, readFile(file), ts.ScriptTarget.Latest, true))
-    const source = parsed.get(file)
-    const at = source.getPositionOfLineAndCharacter(line - 1, 0)
-    const node = source.statements.find((statement) => statement.end > at)
-    return (node?.name ?? node?.declarationList?.declarations[0]?.name)?.getText(source)
-  }
-  const sites = new Set()
-  let targets = names
-  for (let layer = 0; layer < 2 && targets.length; layer++) {
-    const next = new Set()
-    for (const hit of mapDoorOccurrences({ files, readFile, targetSymbols: targets, includeKeys: true })) {
-      const owner = enclosing(hit)
-      if (names.includes(owner)) continue
-      sites.add(`${hit.path}:${owner ?? '（顶层）'}`)
-      if (owner) next.add(owner)
-    }
-    targets = [...next]
-  }
-  return [...sites].sort()
-}
-
-export function withCallerSites(text, sites) {
-  const body = sites.length > SITES_LIMIT ? `太多（${sites.length} 处），自己按范围查` : sites.map((site) => `- ${site}`).join('\n') || '按名字没查到'
-  return `${withoutCallerSites(text).trimEnd()}\n\n${SITES_HEADING}\n\n${body}\n`
-}
-
 // 派工词里提到的 briefs 目录下的文件，不都是任务书：还有被审的方案、清单、共用规矩、要写出来的产物。
 // 任务书 = 文件名「大写字母-」开头（I- / R- / V- …），或路径前面紧挨着写了「任务书：」「派工书：」。
 // 一份都认不出来就全查（宁可多查）；派工词自己写了范围和停点的，它自己就是任务书，提到的都是材料。
@@ -565,21 +493,19 @@ export function dispatchBriefFiles(prompt) {
   return [...new Set((named.length || selfContained ? named : mentions).map((m) => m.file))]
 }
 
-/** 查一份任务书；通过时顺手把「调用到它的地方」写进末尾。problems 空 = 通过。 */
-async function checkFile(file) {
-  const text = withoutCallerSites(fs.readFileSync(file, 'utf8'))
+/** 末尾要自动写上「有几处、谁在改」的几份：上面认出来的，加上写在「任务书」后面的 .md / .txt，不看放在哪个目录；中间只许隔「全文在」「先读完再照它做」这类话。
+ * 放得比检查宽，因为它只往末尾添一段，认多了也不拦谁。 */
+const NAMED_BRIEF = /(?:任务书|派工书)(?:全文|就?在|是|这个文件里?|先|再|然后|从头|整份|完整|严格|通读|读[完透]?|一遍|照着?|它|办|做|[\s*`'"「（()）《，,、：:])*((?:[A-Za-z]:)?[\\/][^\s'"`<>「」（）()，。；、：:]*?\.(?:md|txt))(?![\w-])/g
+export const briefsToTell = (prompt) => [...new Set([...dispatchBriefFiles(prompt), ...[...String(prompt ?? '').matchAll(NAMED_BRIEF)].map((match) => match[1])])]
+
+/** 查一份任务书。problems 空 = 通过。 */
+function checkFile(file) {
+  const text = ownText(fs.readFileSync(file, 'utf8'))
   const name = path.basename(file)
   const warnings = []
   const problems = checkDispatchBrief(text, { name, acceptance: isAcceptanceBrief(text, file), warnings })
   if (problems.length) return { warnings, problems, notes: [] }
   const notes = [briefCapabilityHints(text)].filter(Boolean)
-  const names = callerNames(text)
-  if (names.length) {
-    const { productionSources } = await import('./door-map.mjs')
-    const sites = await callerSites(names, productionSources())
-    fs.writeFileSync(file, withCallerSites(text, sites))
-    notes.push(`调用到 ${names.join('、')} 的地方 ${sites.length} 处，已写进任务书末尾`)
-  }
   notes.push(isReadOnlyBrief(text, name)
     ? '派工书检查：按只读线查，范围和停点齐全。'
     : '派工书检查：范围、不碰清单、停点、删不删、归谁、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
@@ -594,11 +520,12 @@ async function checkPrompt() {
   try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
   let blocked = false
   for (const file of dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))) {
-    const { warnings, problems } = await checkFile(file)
+    const { warnings, problems } = checkFile(file)
     if (!problems.length) continue
     blocked = true
     console.error([...warnings, report(file, problems)].join('\n'))
   }
+  if (!blocked) for (const file of briefsToTell(prompt)) if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) await addWhatIsThere(file, REPO_ROOT)
   return blocked ? 2 : 0
 }
 
@@ -606,10 +533,10 @@ async function main() {
   const file = process.argv[2]
   if (file === '--prompt') return checkPrompt()
   if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
-  const { warnings, problems, notes } = await checkFile(file)
+  const { warnings, problems, notes } = checkFile(file)
   for (const warning of warnings) console.warn(warning)
   if (problems.length) { console.error(report(file, problems)); return 1 }
-  for (const note of notes) console.log(note)
+  for (const note of [...notes, ...await addWhatIsThere(file, REPO_ROOT)]) console.log(note)
   return 0
 }
 
