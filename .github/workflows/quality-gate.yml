@@ -768,9 +768,14 @@ jobs:
         id: orphan
         run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
+  dependency-audit:
+    name: Dependency audit
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    uses: ./.github/workflows/dependency-security.yml
+
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -806,6 +811,8 @@ jobs:
           test "${{ needs.contracts.result }}" = "success"
           test "${{ needs['contracts-hooks'].result }}" = "success"
           test "${{ needs.unit.result }}" = "success"
+          # 依赖漏洞扫描：不分风险档，没跑、跳过都算红。
+          test "${{ needs['dependency-audit'].result }}" = "success"
           # 核心冒烟：只有纯文档或纯静态检查 PR 才允许 skipped；其余一律要求 success。
           # 非阻断的 used 带 continue-on-error，它红时 conclusion 仍是 success，
           # 所以下面这一行实际判的是**阻断档（empty）过没过**——这正是要的语义。

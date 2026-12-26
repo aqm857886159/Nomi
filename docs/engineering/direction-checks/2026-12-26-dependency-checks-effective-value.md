@@ -57,7 +57,11 @@
 
 例外逐条登记多写二十几行，换来新公告一定会红。
 
+### 8. 第二次没过之后换的做法
+
+同一处第二回被打回，三条都是自写检查有洞，改为能删就删：例外按一组里的每个公告号逐个放；合并前那道专门的扫描判据整个删掉，扫描改由 Quality Gate 调用并要求成功；压缩包的自己比对删掉，下载核对交给 pnpm，只留「网址包要带完整 sha512」一句（pnpm 10.34.10 实测：缺校验值、乱写、过短会拦，空串照装不核）。代价：每个 PR 都扫一次，外面冒出新公告或例外到期时，所有 PR 和主干一起红。
+
 ## 特征测试清单
 
-- `scripts/dependency-audit.node-test.mjs`、`scripts/dependency-security-gate.node-test.mjs`、`scripts/check-supply-chain-pins.node-test.mjs`
+- `scripts/dependency-audit.node-test.mjs`、`scripts/check-quality-gate-workflow.node-test.mjs`（扫描是总门必须等的一项）、`scripts/check-supply-chain-pins.node-test.mjs`
 - `electron/assets/projectArtifactImport.test.ts` 的 `.xls` 用例（改前先确认是红的）

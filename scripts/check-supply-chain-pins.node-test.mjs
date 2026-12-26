@@ -5,7 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { REGISTRY_FILE, SCAN_DIRS, collectSources, computeExpiringPins, declaresDownloadedAssets, evaluate } from './check-supply-chain-pins.mjs'
+import { REGISTRY_FILE, SCAN_DIRS, collectSources, computeExpiringPins, declaresDownloadedAssets, evaluate, unverifiedTarballs } from './check-supply-chain-pins.mjs'
+import { LOCKFILES } from './dependency-audit.mjs'
 
 const DAY = 86_400_000
 const today = Date.parse('2026-09-17T00:00:00Z')
@@ -137,19 +138,19 @@ test('到期前 14 天可见：差 13 天出现，差 30 天不出现，已过�
   assert.equal(computeExpiringPins({ pins: [{ id: 'far', reviewBy: '2026-10-27' }] }, at('2026-09-27')).length, 0) // 差 30 天
 })
 
-// ── 钉在锁文件上的依赖 ────────────────────────────────────────────────────────
+// ── 锁文件里从网址装的包 ──────────────────────────────────────────────────────
 
-test('锁文件钉：真登记对得上真锁文件；把摘要挪进注释、换地址、换版本都红', () => {
+test('网址包缺完整 sha512 就红：删掉、只留注释、null、空串、乱写、过短、换弱算法', () => {
   const root = path.resolve(import.meta.dirname, '..')
-  const registry = JSON.parse(fs.readFileSync(path.join(root, REGISTRY_FILE), 'utf8'))
-  const pin = registry.pins.find((item) => item.lockEntry)
-  const lock = fs.readFileSync(path.join(root, pin.sourceFile), 'utf8')
-  const run = (source, overrides = {}) => evaluate({ registry: { pins: [{ ...pin, ...overrides }] }, sources: new Map([[pin.sourceFile, source]]), today: Date.parse(`${pin.lastReviewed}T00:00:00Z`) }).errors
-  assert.deepEqual(run(lock), [])
-  const { integrity, tarball } = pin.lockEntry
-  const commentedOut = `${lock.replace(`integrity: ${integrity}, `, '')}\n# ${integrity}\n`
-  assert.match(run(commentedOut).join('\n'), /完整性摘要 是 \(没有\)/)
-  assert.match(run(lock.replace(`tarball: ${tarball}`, 'tarball: https://example.invalid/x.tgz')).join('\n'), /解析出的地址/)
-  assert.match(run(lock, { pinnedVersion: '0.18.5' }).join('\n'), /解析出的版本/)
-  assert.match(run(lock, { lockEntry: undefined }).join('\n'), /要写 lockEntry/)
+  const lock = fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8')
+  for (const file of LOCKFILES) assert.deepEqual(unverifiedTarballs(fs.readFileSync(path.join(root, file), 'utf8')), [], file)
+  const integrity = /integrity: (sha512-[^,}]+), (?=tarball: )/.exec(lock)
+  assert.ok(integrity, '真锁文件里要有一个网址包，下面的改坏才有对象')
+  const [field, value] = integrity
+  const broken = {
+    删掉: lock.replace(field, ''),
+    只留注释: `${lock.replace(field, '')}\n# ${value}\n`,
+    ...Object.fromEntries(['null', '""', 'bad', 'sha512-AAAA', 'sha1-AAAA'].map((bad) => [bad, lock.replace(value, bad)])),
+  }
+  for (const [label, text] of Object.entries(broken)) assert.equal(unverifiedTarballs(text).length, 1, label)
 })

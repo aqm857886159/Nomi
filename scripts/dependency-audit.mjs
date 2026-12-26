@@ -35,14 +35,16 @@ export function blockingFindings(report) {
       for (const group of entry.groups ?? []) {
         const score = Number.parseFloat(group.max_severity)
         if (score < BLOCK_AT) continue
-        found.push({
-          lockfile: result.source.path,
-          name: entry.package.name,
-          version: entry.package.version,
-          id: group.ids[0],
-          ids: group.ids,
-          severity: group.max_severity || '未评分',
-        })
+        // 一组里每个公告号各算一条，各自要有例外。没带公告号的组留一条放不掉的。
+        for (const id of group.ids?.length ? group.ids : [null]) {
+          found.push({
+            lockfile: result.source.path,
+            name: entry.package.name,
+            version: entry.package.version,
+            id,
+            severity: group.max_severity || '未评分',
+          })
+        }
       }
     }
   }
@@ -75,7 +77,8 @@ export function readExceptions(text, today) {
       continue
     }
     const at = Date.parse(`${entry.until}T00:00:00Z`)
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.until) || Number.isNaN(at)) { errors.push(`${label}的 until 要是 YYYY-MM-DD`); continue }
+    // 解析后再写回来必须一字不差：2 月 30 日这种会被顺延成 3 月，算没写。
+    if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== entry.until) { errors.push(`${label}的 until 要是真实存在的 YYYY-MM-DD`); continue }
     const days = (at - today.getTime()) / 86_400_000
     if (days <= 0) errors.push(`${label}已到期（${entry.until}）`)
     else if (days > MAX_EXCEPTION_DAYS) errors.push(`${label}的到期日超过 ${MAX_EXCEPTION_DAYS} 天（${entry.until}）`)
@@ -87,7 +90,7 @@ export function readExceptions(text, today) {
 /** 包名、版本、公告号三样都对上才放过。 */
 export function unexcepted(findings, active) {
   return findings.filter((finding) => !active.some(
-    (entry) => entry.name === finding.name && entry.version === finding.version && finding.ids.includes(entry.id),
+    (entry) => entry.name === finding.name && entry.version === finding.version && entry.id === finding.id,
   ))
 }
 

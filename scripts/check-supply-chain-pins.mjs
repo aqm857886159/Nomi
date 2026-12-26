@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { LOCKFILES } from './dependency-audit.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const REGISTRY_FILE = 'docs/engineering/supply-chain-pins.json'
@@ -28,30 +29,15 @@ export function declaresDownloadedAssets(source) {
 }
 
 /**
- * 锁文件里的钉按结构核：package.json 的地址、锁文件 importers 的地址、packages 里解析出的那一项
- * （地址、版本、完整性摘要）都得等于登记值。按字符串找会被注释里的字骗过。
+ * 锁文件里从网址装的包要带完整的 sha512。下载对不对由 pnpm 核；它缺校验值会自己拦，
+ * 但写成空串（`integrity: ""`）照装不核（pnpm 10.34.10 实测），所以留这一句。
  */
-export function lockEntryErrors({ entry, version, lockText, manifestText }) {
-  // 只有锁文件钉用得上 YAML 解析，别的调用方（工程三个数）不为它加载依赖。
+export function unverifiedTarballs(lockText) {
+  // 只有这一句用得上 YAML 解析，别的调用方（工程三个数）不为它加载依赖。
   const yaml = createRequire(import.meta.url)('js-yaml')
-  const { package: name, tarball, integrity, sha256 } = entry
-  const lock = yaml.load(lockText)
-  const errors = []
-  const expect = (label, actual, wanted) => {
-    if (actual !== wanted) errors.push(`${label} 是 ${actual ?? '(没有)'}，登记的是 ${wanted}`)
-  }
-  const declared = JSON.parse(manifestText).dependencies?.[name]
-  const imported = lock.importers?.['.']?.dependencies?.[name]
-  expect(`package.json 的 ${name}`, declared, tarball)
-  expect(`锁文件 importers 里 ${name} 的 specifier`, imported?.specifier, tarball)
-  expect(`锁文件 importers 里 ${name} 的 version`, imported?.version, tarball)
-  expect(`锁文件里所有的 ${name}`, Object.keys(lock.packages ?? {}).filter((key) => key.startsWith(`${name}@`)).join(', '), `${name}@${tarball}`)
-  const resolved = lock.packages?.[`${name}@${tarball}`]
-  expect(`${name} 解析出的版本`, resolved?.version, version)
-  expect(`${name} 解析出的地址`, resolved?.resolution?.tarball, tarball)
-  expect(`${name} 解析出的完整性摘要`, resolved?.resolution?.integrity, integrity)
-  if (!/^[0-9a-f]{64}$/.test(sha256 ?? '')) errors.push(`${name} 缺独立算的 sha256（64 位十六进制）`)
-  return errors
+  return Object.entries(yaml.load(lockText)?.packages ?? {})
+    .filter(([, { resolution }]) => resolution?.tarball && !/^sha512-[A-Za-z0-9+/]{86}==$/.test(resolution.integrity ?? ''))
+    .map(([key]) => key)
 }
 
 export function evaluate({ registry, sources, today }) {
@@ -79,13 +65,7 @@ export function evaluate({ registry, sources, today }) {
       errors.push(`${where}：sourceFile ${pin.sourceFile} 不存在`)
       continue
     }
-    if (path.posix.basename(pin.sourceFile) === 'pnpm-lock.yaml') {
-      if (!pin.lockEntry) errors.push(`${where}：钉在锁文件上的要写 lockEntry（package / tarball / integrity / sha256）`)
-      else {
-        const manifestText = sources.get('package.json') ?? fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
-        errors.push(...lockEntryErrors({ entry: pin.lockEntry, version: pin.pinnedVersion, lockText: source, manifestText }).map((error) => `${where}：${error}`))
-      }
-    } else if (typeof pin.pinnedVersion === 'string' && !source.includes(pin.pinnedVersion)) {
+    if (typeof pin.pinnedVersion === 'string' && !source.includes(pin.pinnedVersion)) {
       errors.push(`${where}：登记的版本 ${pin.pinnedVersion} 在 ${pin.sourceFile} 里找不到——代码改了钉，登记没跟上（或反过来）`)
     }
     const reviewBy = Date.parse(`${pin.reviewBy}T00:00:00Z`)
@@ -141,6 +121,9 @@ export function collectSources(root = repoRoot) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
   const { errors, notes } = evaluate({ registry, sources: collectSources(), today: Date.now() })
+  for (const lockfile of LOCKFILES) {
+    for (const key of unverifiedTarballs(fs.readFileSync(path.join(repoRoot, lockfile), 'utf8'))) errors.push(`${lockfile}：${key} 从网址装，缺完整的 sha512 校验值`)
+  }
   for (const note of notes) console.log(note)
   if (errors.length > 0) {
     console.error(`\n✖ check:supply-chain-pins 红了（${errors.length} 条）：`)

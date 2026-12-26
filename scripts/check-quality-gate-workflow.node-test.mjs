@@ -398,9 +398,28 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、�
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
 
+test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、失败都红', () => {
+  const audit = workflow.jobs['dependency-audit']
+  assert.equal(audit.uses, './.github/workflows/dependency-security.yml')
+  assert.equal(audit.if, ready, '除草稿外，不能随风险档跳过')
+  assert.ok(workflow.jobs.quality.needs.includes('dependency-audit'))
+  const called = load(fs.readFileSync(path.join(repoRoot, audit.uses), 'utf8'))
+  assert.deepEqual(Object.keys(called.on).sort(), ['schedule', 'workflow_call', 'workflow_dispatch'], 'PR 上只经 Quality Gate 跑，不另开一处判')
+  assert.ok(runCommands(called.jobs.audit).some((run) => run.startsWith('node scripts/dependency-audit.mjs')))
+  const script = workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run
+  const lines = script.split('\n').filter((line) => line.includes("needs['dependency-audit'].result"))
+  assert.equal(lines.length, 1)
+  assert.ok(lines[0].startsWith('test '), '顶层判定，不套在任何条件里')
+  for (const result of ['success', 'skipped', 'neutral', 'failure', 'cancelled', '']) {
+    const line = lines[0].replace("${{ needs['dependency-audit'].result }}", result)
+    assert.equal(spawnSync('bash', ['-e', '-c', line]).status === 0, result === 'success', result || '缺失')
+  }
+})
+
 test('only Contracts and Unit read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
+    if (job.uses) continue // 复用的工作流，步骤在那个文件里。
     const checkouts = job.steps.filter(step => step.uses === 'actions/checkout@v7')
     if (id === 'quality') {
       assert.equal(checkouts.length, 0, id) // Downloads the 5-file hygiene artifact from scope instead.
@@ -916,6 +935,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'mac-package',
     'design-lab-macos',
     'design-lab-orphan',
+    'dependency-audit',
   ])
   assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')

@@ -39,7 +39,7 @@ test('例外缺理由、缺到期日、过期、太远、多字段都红且不�
 
 test('仓里的例外只放过写明的那一个公告：同包同版本冒出新公告照样红', () => {
   const { active } = readExceptions(fs.readFileSync(path.join(root, EXCEPTIONS), 'utf8'), today)
-  const finding = (name, version, id) => ({ name, version, id, ids: [id] })
+  const finding = (name, version, id) => ({ name, version, id })
   for (const entry of active) assert.deepEqual(unexcepted([finding(entry.name, entry.version, entry.id)], active), [])
   for (const [name, version] of [['tar', '7.5.24'], ['domutils', '3.2.2'], ['xlsx', '0.20.3']]) {
     assert.equal(unexcepted([finding(name, version, 'GHSA-fake-fake-fake')], active).length, 1, name)
@@ -58,4 +58,30 @@ test('校验和对不上就不认，钉的版本和校验和在供应链登记�
   assert.equal(sha256Matches(Buffer.from('tampered'), OSV_SCANNER_ASSETS['linux-x64'][1]), false)
   const pins = JSON.parse(fs.readFileSync(path.join(root, 'docs/engineering/supply-chain-pins.json'), 'utf8')).pins
   assert.equal(pins.find((pin) => pin.id === 'osv-scanner').pinnedVersion, `OSV_SCANNER_VERSION = '${OSV_SCANNER_VERSION}'`)
+})
+
+const grouped = (name, version, ids) => ({ results: [{ source: { path: `${root}/pnpm-lock.yaml` }, packages: [{ package: { name, version }, groups: [{ ids, max_severity: '8.0' }] }] }] })
+
+test('同一组里每个公告号都登记过才放：有一个没登记就红，点名那一个', () => {
+  const { active } = readExceptions(fs.readFileSync(path.join(root, EXCEPTIONS), 'utf8'), today)
+  for (const name of ['tar', 'domutils', 'xlsx']) {
+    const known = active.find((entry) => entry.name === name)
+    const left = (ids) => unexcepted(blockingFindings(grouped(name, known.version, ids)), active).map((finding) => finding.id)
+    assert.deepEqual(left([known.id]), [], name)
+    assert.deepEqual(left(['GHSA-new']), ['GHSA-new'], `${name} 独立新公告`)
+    assert.deepEqual(left([known.id, 'GHSA-new']), ['GHSA-new'], `${name} 与已豁免同组`)
+    assert.deepEqual(left(['GHSA-new', known.id]), ['GHSA-new'], `${name} 换个次序`)
+  }
+})
+
+test('高危组没带公告号也拦', () => {
+  for (const ids of [[], undefined]) assert.equal(unexcepted(blockingFindings(grouped('a', '1.0.0', ids)), [good]).length, 1)
+})
+
+test('日历上不存在的日期算没写', () => {
+  for (const until of ['2027-02-30', '2027-02-29', '2027-13-01']) {
+    const result = readExceptions(table({ ...good, until }), today)
+    assert.equal(result.errors.length, 1, until)
+    assert.deepEqual(result.active, [], until)
+  }
 })
