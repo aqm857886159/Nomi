@@ -1,0 +1,226 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-project-generated-name",
+  "problem_type": "Generated project names lose their ownership across creation and save",
+  "symptom": "Two desktop projects created within one minute shared a name and both stayed untitled after script edits. A pending browser save restored a deleted project and deleting an ID also removed another backup index sharing its prefix.",
+  "direct_cause": "The renderer checked the browser index for desktop collisions and the save boundary retained every name unconditionally.",
+  "class_root": "Creation discarded whether the creator supplied the name. Formatter tests never exercised manifest creation or saves. Browser writes trusted a pre-await snapshot and treated a partial backup key as an identity.",
+  "affected_population": [
+    "Creators starting blank projects on desktop or in the browser"
+  ],
+  "scope_paths": [
+    "electron/shared/projectNaming.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "src/workbench/project/projectRepository.ts",
+    "electron/workspace/workspaceRegistry.ts",
+    "electron/workspace/workspaceManifestInit.ts",
+    "electron/workspace/workspaceTypes.ts",
+    "src/workbench/project/projectRecordSchema.ts",
+    "src/workbench/project/projectNormalize.ts"
+  ],
+  "entry_points": [
+    "Blank project creation, content save and explicit rename"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The manifest, project index and script title precedence are internal Nomi persistence decisions.",
+  "invariants": [
+    "Only a generated name can be numbered at creation and replaced once by a newly written script title.",
+    "Browser saves cannot revive a concurrently deleted record. Backup indexes belong to exact project IDs."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/projectNaming.ts",
+    "tests": [
+      "electron/workspace/workspaceRepository.contentSaveOwnership.test.ts",
+      "src/workbench/project/projectDefaultName.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "deleteLocalProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/documentSurface.ts",
+      "symbol": "storedDocuments"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "createWorkspaceProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "updateWorkspaceProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/projectNaming.ts",
+      "symbol": "storedDocuments"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "registeredProjectNames"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "updateWorkspaceProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "projectNameAfterSave"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/library/localProjectStore.ts",
+      "symbol": "saveProjectRecord"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/library/projectDeleteFlow.ts",
+      "symbol": "deleteLocalProject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "createLocalProject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "renameLocalProject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectBackup.ts",
+      "symbol": "projectBackupIndexKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "storedDocuments"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectPersistenceService.ts",
+      "symbol": "renameLocalProject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "normalizeSummary"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "projectRecordKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "projectNameAfterSave"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "projectBackupIndexKey"
+    }
+  ],
+  "door_reduction": {
+    "before": 19,
+    "after": 19,
+    "why_not": "Creation, explicit rename, script reads, storage and backup cleanup have distinct responsibilities. Both save paths share naming semantics."
+  },
+  "generality_proof": "Persisting eligibility independently of draft promotion lets any later save claim the first new title without guessing ownership from localized text.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/projectNaming.ts",
+      "symbol": "projectNameAfterSave",
+      "responsibility": "Only a generated name can be numbered at creation and replaced once by a newly written script title."
+    },
+    {
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "deleteLocalProject",
+      "responsibility": "Remove only backups belonging to the deleted ID and leave its record absent across pending saves."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "entry_point": "updateWorkspaceProject",
+      "disposition": "enforced",
+      "evidence": "Renderer saves and external edits converge on the locked manifest record."
+    },
+    {
+      "path": "src/workbench/project/projectRepository.ts",
+      "entry_point": "saveProjectRecord",
+      "disposition": "enforced",
+      "evidence": "Browser saves consult the stored record immediately before local storage publication."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every blank creation and subsequent edit can repeat the missing ownership decision.",
+    "same_class_scan": [
+      "Traced createLocalProject through projectsIpc and workspaceCreateInitInput.",
+      "Compared renameLocalProject and updateWorkspaceProject against autosave name omission.",
+      "Reproduced concurrent save and delete with a second backup index whose ID extends the first."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/projectNaming.ts",
+    "invariant": "Only a generated name can be numbered at creation and replaced once by a newly written script title.",
+    "failure_mode": "Missing eligibility or an invalid candidate preserves the stored name. Explicit rename consumes eligibility.",
+    "exception_policy": "none",
+    "strategy": "Share the decision between browser persistence and locked desktop updates. Derive collision candidates from the owning store.",
+    "artifacts": [
+      "electron/shared/projectNaming.ts",
+      "electron/workspace/workspaceRepository.ts",
+      "src/workbench/project/projectRepository.ts",
+      "electron/workspace/workspaceRegistry.ts",
+      "electron/workspace/workspaceManifestInit.ts",
+      "electron/workspace/workspaceTypes.ts",
+      "src/workbench/project/projectRecordSchema.ts",
+      "src/workbench/project/projectNormalize.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/workspace/workspaceRepository.contentSaveOwnership.test.ts",
+    "src/workbench/project/projectDefaultName.test.ts",
+    "src/workbench/project/projectRepository.workspace.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/workspace/workspaceRepository.contentSaveOwnership.test.ts",
+    "src/workbench/project/projectDefaultName.test.ts",
+    "src/workbench/project/projectRepository.workspace.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Existing persistence APIs remain the only writers. This adds an ownership bit to their records."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No third-party dependency decides project naming or owns the local index.",
+    "exit_criteria": []
+  },
+  "migration": "Unmarked records keep their names because manually entered names can look identical to defaults.",
+  "residual_risks": [
+    "Simultaneous creation in separate processes can observe the same registry snapshot. Recheck for duplicate defaults and manual rename regressions on the review date."
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Desktop creation consulted browser storage instead of the registered project names."
+  }
+}

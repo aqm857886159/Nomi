@@ -1,5 +1,5 @@
 {
-  "name": "项目名（改名只有一个主人，内容保存不写名字）",
+  "name": "项目名（手动改名优先，系统默认名允许剧本命名一次）",
   "subject": "project.name",
   "lifecycle": "project-data",
   "authority_kind": "writer",
@@ -27,5 +27,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-07",
-  "notes": "自动保存只拥有 payload 等渲染层内容；名字、创建时间、封面风格、种子键、项目身份都以盘上现值为准（桌面端内容保存连 name 字段都不发，主进程 saveWorkspaceProject 在清单锁内取现值）。docs/fixes/2026-10-07-autosave-keeps-rename.root-cause.json 改名入口：顶栏 renameProjectAndPersist；项目库走 renameLocalProject（projectRepository / localProjectStore 同名包装）。 saveLocalProject / saveWorkspaceProject 是内容保存边界：签名与记录里不带 name，名字沿用盘上现值。"
+  "notes": "顶栏通过 renameProjectAndPersist 改名，项目库通过 renameLocalProject 改名。内容自动保存不发送 name。创建时未指定名称的空白项目持有 autoName，桌面端锁内和浏览器写入前由 projectNameAfterSave 根据当前记录与新剧本决定名称。手动改名或首次有效剧本命名清除标记。无标记的旧项目保留原名。"
 }

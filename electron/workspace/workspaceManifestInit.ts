@@ -8,6 +8,7 @@ export type InitializeWorkspaceInput = {
   id?: string;
   name?: string;
   seedKey?: string;
+  autoName?: boolean;
   draft?: boolean;
   payload?: unknown;
 };
@@ -78,6 +79,7 @@ export function applyInitializeWorkspace(
     // context.canonicalRootPath and never trust this persisted hint.
     lastKnownRootPath: path.resolve(rootPath),
     ...(input.seedKey?.trim() ? { seedKey: input.seedKey.trim() } : {}),
+    ...(input.autoName ? { autoName: true } : {}),
     ...(input.draft === true ? { draft: true } : {}),
     payload: input.payload,
   } satisfies WorkspaceProjectRecordV2;

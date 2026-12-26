@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createLocalProject, readLocalProject, saveProjectRecord } from './projectRepository'
+import { projectBackupIndexKey, projectRecordKey } from './projectStorage'
+import { createLocalProject, deleteLocalProject, readLocalProject, saveProjectRecord } from './projectRepository'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { migrateProjectRecord } from './projectCategoryMigration'
@@ -288,4 +289,30 @@ it('passes the original background binding through the existing desktop save cal
   expect(save).not.toHaveBeenCalled()
   await saveProjectRecord(record.id, record.payload, expectedBinding)
   expect(save).toHaveBeenCalledExactlyOnceWith(record.id, expect.objectContaining({ expectedBinding, payload: record.payload }))
+})
+
+it('browser deletion survives an in-flight save and preserves another project’s backup index', async () => {
+  mockedGetDesktopBridge.mockReturnValue(null)
+  const data = new Map<string, string>()
+  vi.stubGlobal('window', { localStorage: {
+    get length() { return data.size },
+    key: (index: number) => [...data.keys()][index] ?? null,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  } })
+  try {
+    const project = createLocalProject()
+    const neighbor = projectBackupIndexKey(project.id + '2')
+    data.set(neighbor, '[2]')
+    data.set(projectBackupIndexKey(project.id), '[1]')
+    const pending = saveProjectRecord(project.id, project.payload)
+    await deleteLocalProject(project.id, 'unbind')
+    await expect(pending).rejects.toThrow('Missing project')
+    expect(data.has(projectRecordKey(project.id))).toBe(false)
+    expect(data.has(projectBackupIndexKey(project.id))).toBe(false)
+    expect(data.get(neighbor)).toBe('[2]')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
