@@ -74,7 +74,10 @@ function validateTranscriptRange(
 }
 
 export const readTranscriptPiInputSchema = z
-  .object({ ...readTranscriptFields, allowDownload: z.boolean().optional() })
+  .object({
+    ...readTranscriptFields,
+    allowDownload: z.boolean().optional().describe("User agreed to download."),
+  })
   .strict()
   .superRefine(validateTranscriptRange);
 
@@ -178,8 +181,9 @@ export function transcriptReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny
 export function transcriptReadInputForAlias(alias: string, value: unknown): TranscriptReadInput | undefined {
   const schema = transcriptReadPiInputSchemaForAlias(alias);
   if (!schema) return undefined;
-  const parsed = schema.parse(value);
-  return transcriptReadSemanticInputSchema.parse({ operation: alias, ...(parsed as Record<string, unknown>) });
+  // `allowDownload` 是问过创作者之后的点头，不是「读哪一段」，外部清单里也没有它。
+  const { allowDownload: _allowDownload, ...parsed } = schema.parse(value) as Record<string, unknown>;
+  return transcriptReadSemanticInputSchema.parse({ operation: alias, ...parsed });
 }
 
 export function projectTranscriptReadResult(

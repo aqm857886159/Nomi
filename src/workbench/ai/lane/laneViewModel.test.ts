@@ -465,14 +465,14 @@ describe('laneViewModel', () => {
     // 这里它来自投影本身，所以重启后依然对。
   })
 
-  it('a running tool that reports progress shows that sentence; once settled the usual summary is back', () => {
-    const summaryAt = (status: ToolCallStatus) => {
+  it('a running tool carries the progress it reports; once settled it is gone', () => {
+    const progressAt = (status: ToolCallStatus) => {
       next = 0
       const item = laneViewModel(projection([toolRow({ toolCallId: 'c1', toolName: 'read_transcript', status, meta: { progressNote: '在听 口播.mp4，约还要 40 秒' } })]), labels).items[0]
-      return item.kind === 'tool' ? item.receipt.summary : undefined
+      return item.kind === 'tool' ? item.receipt.progress : undefined
     }
-    expect(summaryAt('in_progress')).toBe('在听 口播.mp4，约还要 40 秒')
-    expect(summaryAt('completed') ?? '').not.toContain('在听')
+    expect(progressAt('in_progress')).toBe('在听 口播.mp4，约还要 40 秒')
+    expect(progressAt('completed')).toBeUndefined()
   })
 
   it('separates a policy denial from a broken tool — they are two different sentences', () => {

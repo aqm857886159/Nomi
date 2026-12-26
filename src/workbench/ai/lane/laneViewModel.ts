@@ -195,12 +195,13 @@ function receiptFor(
   const toolName = toolCall.name ?? toolCall.title
   const args = toolCall.rawInput
   const status = toolCall.status ?? 'pending'
-  // 还在跑的工具报了进度（「在听 xx，约还要 40 秒」），那一行就写进度。
-  const summary = (status === 'in_progress' && laneToolMetaOf(toolCall)?.progressNote) || labels.toolSummary(toolName, args)
+  const summary = labels.toolSummary(toolName, args)
+  const progress = status === 'in_progress' ? laneToolMetaOf(toolCall)?.progressNote : undefined
   return {
     toolCallId: toolCall.toolCallId,
     label: labels.toolLabel(toolName, args),
     ...(summary ? { summary: redactResidentSensitiveText(summary) } : {}),
+    ...(progress ? { progress: redactResidentSensitiveText(progress) } : {}),
     action: familyFor(toolName, args),
     // ACP 四态 → AI Elements 七态：pending / in_progress 落定之前不许写 output-available。
     status: waiting ? 'approval-requested' : status === 'in_progress' ? 'input-available' : 'input-streaming',

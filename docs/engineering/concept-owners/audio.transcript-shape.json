@@ -22,6 +22,14 @@
     {
       "path": "electron/catalog/transcriptSegments.ts",
       "symbol": "segmentsFromWords"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechServer.ts",
+      "symbol": "parseInferenceResponse"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechSegments.ts",
+      "symbol": "chunkWords"
     }
   ],
   "forbidden_derivations": [
@@ -42,5 +50,5 @@
     "src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx"
   ],
   "since": "2026-10-19",
-  "notes": "合同 docs/fixes/2026-10-19-deconstruct-transcribe-leg.root-cause.json：执行器选择并上传唯一音频来源，并在出口把逐词响应收成 segments；无时间戳时由消费者诚实报告。"
+  "notes": "合同 docs/fixes/2026-10-19-deconstruct-transcribe-leg.root-cause.json：执行器选择并上传唯一音频来源，并在出口把逐词响应收成 segments；无时间戳时由消费者诚实报告。 合同 docs/fixes/2026-12-26-transcript-word-times.root-cause.json：本机听写的词时间从引擎回信（parseInferenceResponse）到整条时间轴（chunkWords）只算一次，分句和云端共用 segmentsFromWords。"
 }

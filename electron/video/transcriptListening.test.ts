@@ -46,11 +46,11 @@ import { resetTranscriptCacheForTests } from "./understanding";
 let world: World | null = null;
 let deactivate: (() => void) | null = null;
 
-function setup(): { projectId: string; assetId: string } {
+function setup(fileName = "talk.mp4"): { projectId: string; assetId: string } {
   world = buildWorld({ catalog: { vendors: [], models: [] }, projects: [{ name: "Listen" }] });
   deactivate = world.activate();
   const projectId = (world.projects[0] as { id: string }).id;
-  const asset = writeAsset(projectId, Buffer.from("bytes"), "talk.mp4", "video/mp4", { kind: "video", durationSeconds: 8 }) as { id: string };
+  const asset = writeAsset(projectId, Buffer.from("bytes"), fileName, "video/mp4", { kind: "video", durationSeconds: 8 }) as { id: string };
   return { projectId, assetId: asset.id };
 }
 
@@ -91,10 +91,19 @@ describe("reading an unlistened asset listens to it", () => {
     const notes: string[] = [];
     const first = await listenToProjectAsset({ projectId, waitMs: 20, onNote: (note) => notes.push(note) });
     expect(first.state).toBe("listening");
-    expect(notes[0]).toBeTruthy();
+    expect(notes[0]).toMatch(/talk\.mp4.*\d+/);
     release();
     await expect(listenToProjectAsset({ projectId })).resolves.toEqual({ state: "heard" });
     expect(state.asr).toBe(1);
+  });
+
+  it("keeps the time left on the line when the file name is long", async () => {
+    const { projectId, assetId } = setup("海边采访第三次补录完整版口播终稿.mp4");
+    state.gate = new Promise<void>(() => {});
+    const notes: string[] = [];
+    await listenToProjectAsset({ projectId, sourceAssetId: assetId, waitMs: 20, onNote: (note) => notes.push(note) });
+    expect(notes[0]).toMatch(/海边采访第三次补录完整版…，.*\d+/);
+    expect(notes[0]).not.toContain("终稿");
   });
 
   it("does not download the recognition file until the creator agreed, and never claims silence", async () => {

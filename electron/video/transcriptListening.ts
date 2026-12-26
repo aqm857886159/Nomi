@@ -18,6 +18,7 @@ import { resolveTranscribeLeg, transcribeVideo, type TranscribeVideoOutcome } fr
 /** 一次工具调用最多陪着等多久；超过就回「在听」，听写自己接着跑。 */
 export const LISTEN_WAIT_MS = 25_000;
 const NOTE_EVERY_MS = 2_000;
+const LONGEST_NAME = 12;
 /** 「约多久」的下载网速假设（字节/秒），只用来给创作者一个量级。 */
 const ASSUMED_DOWNLOAD_BYTES_PER_SECOND = 5_000_000;
 
@@ -96,9 +97,12 @@ export async function listenToProjectAsset(input: {
   const secondsLeft = (current: Job) => Math.max(0, Math.round(current.expectedSeconds - (Date.now() - current.startedAt) / 1000));
   const running = job;
   const downloadLine = () => (running.downloading ? running.detail : undefined);
+  // 面板上只有一行宽：名字太长会把「还要多久」挤出去。
+  const title = [...asset.title];
+  const name = title.length > LONGEST_NAME ? `${title.slice(0, LONGEST_NAME).join("")}…` : asset.title;
   const line = () => {
     const seconds = secondsLeft(running);
-    return seconds > 0 ? desktopT("localSpeech.listening", { name: asset.title, seconds }) : desktopT("localSpeech.listeningLonger", { name: asset.title });
+    return seconds > 0 ? desktopT("localSpeech.listening", { name, seconds }) : desktopT("localSpeech.listeningLonger", { name });
   };
   const note = () => input.onNote?.(downloadLine() || line());
   note();

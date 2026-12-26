@@ -218,7 +218,7 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Timestamped dialogue of a video or audio asset on project frames; listens if needed.",
       useWhen: "You need spoken lines, frame bounds, or whether anyone speaks.",
       notWhen: "Not for keyword search (use find_transcript) or waveforms (use look_at_media).",
-      params: "Optional sourceAssetId, fromFrame, toFrame, maxSegments.",
+      params: "All optional.",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,

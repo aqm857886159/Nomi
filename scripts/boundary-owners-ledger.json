@@ -1500,6 +1500,16 @@
         "symbol": "dispatchOperationCapability"
       },
       "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-18-local-speech-silence-hallucination.root-cause.json",
+      "path": "electron/shared/localSpeech/localSpeechAssets.ts",
+      "symbol": "LOCAL_SPEECH_VAD_MODEL",
+      "anchor": {
+        "path": "electron/shared/localSpeech/localSpeechAssets.ts",
+        "symbol": "LOCAL_SPEECH_ENGINE_PLATFORMS"
+      },
+      "reason": "去静音过滤那个文件删掉了（它让词的时间变错，见 docs/fixes/2026-12-26-transcript-word-times.root-cause.json）。「要下载的东西都从这一份名单来」还在，由同一文件里的 LOCAL_SPEECH_ENGINE_PLATFORMS 和 LOCAL_SPEECH_TIERS 守着；不编话由 localSpeechSegments.ts 的 isMadeUp 守着。"
     }
   ],
   "retirements": [

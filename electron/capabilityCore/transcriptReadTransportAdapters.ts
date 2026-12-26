@@ -124,10 +124,8 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
       }
 
       let semanticInput: TranscriptReadInput | undefined;
-      // `allowDownload` 只有应用内助手能给（问过创作者之后），不进外部清单用的语义入参。
-      const { allowDownload, ...args } = (call.args ?? {}) as Record<string, unknown>;
       try {
-        semanticInput = transcriptReadInputForAlias(call.toolName, args);
+        semanticInput = transcriptReadInputForAlias(call.toolName, call.args);
       } catch (error) {
         return failure(
           "capability_input_invalid",
@@ -137,7 +135,12 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
       if (!semanticInput) return null;
 
       try {
-        const result = await executeTranscriptReadCapability(projectId, semanticInput, { canAskUser: true, allowDownload: allowDownload === true, signal, onNote });
+        const result = await executeTranscriptReadCapability(projectId, semanticInput, {
+          canAskUser: true,
+          allowDownload: (call.args as { allowDownload?: boolean } | undefined)?.allowDownload,
+          signal,
+          onNote,
+        });
         return { ok: true, result, silent: true };
       } catch (error) {
         if (error instanceof TranscriptServiceError) {

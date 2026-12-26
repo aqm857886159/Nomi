@@ -484,7 +484,7 @@
       },
       "alsoCovers": null,
       "contractId": "transcript.read",
-      "description": "Read cached timestamped dialogue segments of a video or audio asset on project frames. You need spoken lines, frame bounds, or whether dialogue is cached or absent. Not for keyword search (use find_transcript) or waveforms (use look_at_media). Optional sourceAssetId, fromFrame, toFrame, maxSegments (default 200). Nothing changes; it only reads.",
+      "description": "Timestamped dialogue of a video or audio asset on project frames; listens if needed. You need spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (use find_transcript) or waveforms (use look_at_media). All optional. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -508,10 +508,14 @@
       "promptGuidelines": [
         "Read before you write: use only IDs read in this conversation."
       ],
-      "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
+      "promptSnippet": "Timestamped dialogue of a video or audio asset on project frames; listens if needed.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
+          "allowDownload": {
+            "description": "User agreed to download.",
+            "type": "boolean"
+          },
           "fromFrame": {
             "description": "Start frame (inclusive, >= 0) at project fps.",
             "minimum": 0,
