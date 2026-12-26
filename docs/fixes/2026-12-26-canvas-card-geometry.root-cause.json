@@ -7,7 +7,7 @@
   "id": "2026-12-26-canvas-card-geometry",
   "problem_type": "Canvas actions ignore final rendered geometry",
   "symptom": "Selected and newly added cards disappear at overview scale, offscreen model changes lose the menu and portrait cards overlap.",
-  "direct_cause": "Kind-only rows, independent resize patches and transient DOM visibility omit final card and viewport bounds. Rigid translation preserved internal collisions. Reference and role badges displaced names, and the preview flex box lacked the decoded aspect ratio.",
+  "direct_cause": "Kind-only rows, independent resize patches and transient DOM visibility omit final card and viewport bounds. Rigid translation preserved internal collisions. Reference and role badges displaced names, and the preview flex box lacked the decoded aspect ratio. Toolbar additions requested a fit, and plan wiring could look like a user derivation before the first frame.",
   "class_root": "Placement and interaction decisions were made before the destination geometry was known.",
   "affected_population": [
     "Creators adding or revising canvas cards and switching a failed task model"
@@ -20,8 +20,6 @@
     "src/workbench/observability/failureActionPorts.ts",
     "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
     "src/workbench/generationCanvas/store/canvasNodeActions.ts",
-    "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
-    "src/workbench/generationCanvas/store/generationCanvasStore.ts",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
     "electron/shared/canvas/canvasNodeLayout.ts",
@@ -46,9 +44,9 @@
     "Batch parameter edits"
   ],
   "external_sources": [],
-  "internal_only_reason": "The card projection, placement safety margin and user versus agent reveal policy are owned by this application.",
+  "internal_only_reason": "The card projection, placement safety margin and selection reveal policy are owned by this application.",
   "invariants": [
-    "Fit manual additions together without moving the viewport for agent batches. Only move resized or new cards. Open the picker on the settled target.",
+    "Keep pan and zoom unchanged for toolbar additions and background plans. Use CanvasArrivalHint for offscreen arrivals. Only move resized or new cards. Open the picker on the settled target.",
     "Reserve untouched cards before repairing collisions inside and outside groups.",
     "Fit the viewport to the decoded video dimensions for every preview source.",
     "Canvas headers reserve the editable name and storyboard number for the creator, with generation status outside the title."
@@ -72,11 +70,6 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
-      "symbol": "insertionReveal"
-    },
-    {
-      "kind": "read",
       "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
       "symbol": "CanvasNodeActions"
     },
@@ -84,11 +77,6 @@
       "kind": "read",
       "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
       "symbol": "CanvasNodeActions"
-    },
-    {
-      "kind": "read",
-      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
-      "symbol": "insertionReveal"
     },
     {
       "kind": "read",
@@ -243,8 +231,7 @@
   ],
   "door_reduction": {
     "before": 36,
-    "after": 35,
-    "why_not": "Parameter controls and agent plans express different edits. Selection, arrival hints and failure controls consume the same canvas geometry for distinct actions."
+    "after": 33
   },
   "generality_proof": "The store handles individual and batch ratio changes before publishing patches. Shared layout consumes occupied sizes for every kind. The flow shell and focus wait apply independently of card content.",
   "shared_boundaries": [
@@ -261,7 +248,7 @@
     {
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "symbol": "useSelectionComposerPan",
-      "responsibility": "Fit only the continuous manual insertion sequence"
+      "responsibility": "Keep toolbar and background additions still while allowing explicit user derivations"
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
@@ -306,7 +293,7 @@
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "entry_point": "useSelectionComposerPan",
       "disposition": "enforced",
-      "evidence": "Fit only the continuous manual insertion sequence"
+      "evidence": "Keep toolbar and background additions still while allowing explicit user derivations"
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/canvasViewportScale.ts",
@@ -347,8 +334,6 @@
       "src/workbench/observability/failureActionPorts.ts",
       "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
       "src/workbench/generationCanvas/store/canvasNodeActions.ts",
-      "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
-      "src/workbench/generationCanvas/store/generationCanvasStore.ts",
       "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
       "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
       "electron/shared/canvas/canvasNodeLayout.ts",
@@ -377,9 +362,10 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts"
+      "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts"
     ],
-    "rationale": "Removed planning before metadata assembly."
+    "rationale": "Removed planning before metadata assembly. Removed manual insertion framing and its session state."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -388,6 +374,6 @@
   },
   "migration": "No persisted schema changes. Saved positions are preserved until an explicit edit.",
   "residual_risks": [
-    "Recheck six manual adds, three resized images and fifteen storyboard cards on the review date. Reopen on any overlap or agent camera movement. Full Electron replay pending."
+    "Recheck toolbar additions, wired plans, three resized images and fifteen storyboard cards on the review date. Reopen on overlap or viewport movement during insertion. Full Electron replay pending."
   ]
 }

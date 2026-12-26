@@ -4,7 +4,7 @@ import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
 import { fitPaddingFromRatio } from '../model/canvasFitBounds'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor } from './selectionComposerViewport'
 import { useCanvasEditingFit, useSelectionComposerPan } from './useSelectionComposerPan'
@@ -388,35 +388,30 @@ it('suppresses auto-pan while a marquee selection box is mounted or pane pointer
   }
 })
 
-it('fits six sequential manual cards together and leaves an agent batch alone', () => {
-  const { tick, animate, dispose } = setupSelection()
+it('keeps pan and zoom unchanged when the toolbar adds and selects a card', () => {
+  const { tick, animate, callbacks, dispose } = setupSelection()
+  try {
+    const card = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual([card.id])
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+    expect(callbacks.size).toBe(0)
+  } finally { dispose() }
+})
+
+it.each(['batch', 'agent'] as const)('keeps a wired %s addition still even when connected before the first frame', (kind) => {
+  const { tick, animate, source, dispose } = setupSelection()
   try {
     const store = useGenerationCanvasStore.getState()
-    const cards = Array.from({ length: 6 }, () => {
-      const card = store.addNode({ kind: 'image', categoryId: 'shots' })
-      tick()
-      tick()
-      return card
-    })
-    const [zoom, offset] = animate.mock.calls.at(-1)!
-    for (const [index, card] of cards.entries()) {
-      const size = resolveNodeVisualSize(card)
-      expect(card.position.x * zoom + offset.x).toBeGreaterThanOrEqual(0)
-      expect(card.position.y * zoom + offset.y).toBeGreaterThanOrEqual(0)
-      expect((card.position.x + size.width) * zoom + offset.x).toBeLessThanOrEqual(750)
-      expect((card.position.y + size.height) * zoom + offset.y).toBeLessThanOrEqual(580)
-      for (const other of cards.slice(index + 1)) {
-        expect(Math.abs(card.position.x - other.position.x) >= size.width ||
-          Math.abs(card.position.y - other.position.y) >= size.height).toBe(true)
-      }
-    }
-    animate.mockClear()
-    const [source, target] = store.addNodes([{ kind: 'image' }, { kind: 'video' }])
+    const input = { kind: 'image' as const, categoryId: 'shots' as const }
+    const target = kind === 'batch'
+      ? store.addNodes([input, input])[1]!
+      : withCanvasGestureContext({ source: 'agent', txnId: 'plan' }, () => store.addNode(input))
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual([target.id])
     useGenerationCanvasStore.setState({ edges: [{ id: 'plan', source: source.id, target: target.id }] })
     tick()
     tick()
     expect(animate).not.toHaveBeenCalled()
-  } finally {
-    dispose()
-  }
+  } finally { dispose() }
 })

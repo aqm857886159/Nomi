@@ -6,7 +6,7 @@
   "problem": "画布缩到总览时看不清选区，手动新增的卡片跑到视口外，竖版卡片互相重叠。从任务中心给屏外卡片换模型时，下拉菜单没有出现。",
   "context": {
     "kind": "not-context-related",
-    "evidence": "排布时只看卡片种类，未按最终宽高避让。打开模型菜单时，视口还没平移到目标卡片。"
+    "evidence": "工具栏新增和后台计划保持视口不动，屏外新卡沿用 CanvasArrivalHint。排布时只看卡片种类，未按最终宽高避让。打开模型菜单时，视口还没平移到目标卡片。"
   },
   "existingInvariants": [],
   "ironLaws": [],

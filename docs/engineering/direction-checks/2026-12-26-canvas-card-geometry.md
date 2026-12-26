@@ -4,14 +4,14 @@
 
 ### 0. 一句话根因
 
-布局拿到的只有种类，选区拿不到新建意图，控件拿不到平移状态，三处都在信息还不全时决定了结果。
+布局拿到的只有种类，选区把新增误当成取景请求，控件拿不到平移状态，三处都在信息还不全时决定了结果。
 
 ### 1. 归类表
 
 | 问题 | 直接原因 | 类 |
 |---|---|---|
 | 低倍选卡 | 卡片随视口缩小，缺少屏幕像素下限 | 尺寸单位 |
-| 连加与批量落图 | 新卡是否有边不能说明谁要求移动视口 | 意图丢失 |
+| 连加与批量落图 | 工具栏新增主动取景，后台计划连线也可能被误判为用户派生 | 触发条件过宽 |
 | 换模型 | 动画中途卡已进入视口，下拉仍可能卸载 | 时机 |
 | 竖图改稿与分镜 | 独立改尺寸看不到邻居，按种类预排看不到比例 | 几何信息丢失 |
 
@@ -41,23 +41,23 @@
 归谁：electron/shared/canvas/canvasNodeLayout.ts:267 负责精确避让，同文件第 393 行负责分镜网格。渲染层通过 occupiedSize 注入实际占位。
 我们哪里绕开了它：基线 src/workbench/generationCanvas/agent/applyCanvasToolCall.ts:427 在元数据组装前只传了种类，store 的改比例写入也没经过避让。
 
-L1 复用 DOMRect 量屏幕位置。L2 沿用 [tldraw 的相机与文档分离](https://github.com/tldraw/tldraw/blob/main/packages/editor/src/lib/config/TLEditorSnapshot.ts)，新增意图只进会话。L3 复用 [React Flow 13.1.0 的视口变换](https://reactflow.dev/api-reference/utils/get-viewport-for-bounds) 和现有选择框。保留 canvas-selection-composer-viewport，固定像素的生成框和停靠浮层无法只用图坐标框住。2027-01-09 复查，原生 fitView 可同时容纳这两类边界时替换适配。
+L1 复用 DOMRect 量屏幕位置。L2 沿用 [tldraw 的相机与文档分离](https://github.com/tldraw/tldraw/blob/main/packages/editor/src/lib/config/TLEditorSnapshot.ts)，新增不接管视口。L3 复用 [React Flow 13.1.0 的视口变换](https://reactflow.dev/api-reference/utils/get-viewport-for-bounds) 和现有选择框。保留 canvas-selection-composer-viewport，固定像素的生成框和停靠浮层无法只用图坐标框住。2027-01-09 复查，原生 fitView 可同时容纳这两类边界时替换适配。
 
 ### 6. 三条路对比
 
 | 方案 | 代价与风险 | 判断 |
 |---|---|---|
-| 接入 React Flow 13.1.0 的 fitView 全图适应 | 长剧会缩得过小，无法区分手动添加和后台计划 | 只沿用其变换 |
-| 在组装完元数据后调用共享布局，按新增意图决定取景 | 改比例时可能移动发生碰撞的改稿卡，旧卡原位保留 | 推荐 |
+| 接入 React Flow 13.1.0 的 fitView 全图适应 | 长剧会缩得过小，新增时会打断当前视角 | 只沿用其变换 |
+| 在组装完元数据后调用共享布局，屏外新增沿用边缘提示 | 改比例时可能移动发生碰撞的改稿卡，旧卡原位保留 | 推荐 |
 | 删掉按种类预排后逐张插入 | 不需迁移，丢失锚卡行与镜头顺序 | 不选 |
 
 ### 7. 用户要权衡的核心
 
-手动连加时允许缩小以保留前面的卡。后台计划不得改变正在看的位置。
+按 2026-09-25 拍板和 #2005 复核，工具栏新增和后台计划均保持平移与缩放。屏外新卡由 CanvasArrivalHint 提示，用户点击后才定位。首帧前连线的后台计划与用户主动派生分开判断。
 
 ## 特征测试清单
 
 - `src/workbench/generationCanvas/store/canvasCardLayout.test.ts` 验证两种比例写入和分镜落图。
-- `src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts` 验证手动连加与已连线批次。
+- `src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts` 验证工具栏新增、已连线批次和后台单卡均不平移或缩放，用户主动派生仍可取景。
 - `src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts` 验证低倍与原倍。
 - `src/workbench/taskCenter/taskCenterFailureLead.test.tsx` 验证换模型。按本次任务限制未运行单测套件。

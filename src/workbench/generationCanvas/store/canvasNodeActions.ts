@@ -137,16 +137,6 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       let nextNodes = state.nodes
       for (const nextNode of created) nextNodes = upsertNode(nextNodes, nextNode)
       state.nodes = nextNodes
-      const source = getActiveCanvasGestureContext()?.source ?? 'user'
-      if (source !== 'user' || inputs.length > 1) {
-        state.insertionReveal = { kind: 'background' }
-      } else if (!inputs[0].position && lastSelectableId !== null) {
-        const previous = state.insertionReveal?.kind === 'manual' ? state.insertionReveal.ids : []
-        const continuing = state.selectedNodeIds.length === 1 && previous.at(-1) === state.selectedNodeIds[0]
-        state.insertionReveal = { kind: 'manual', ids: [...(continuing ? previous : []), lastSelectableId] }
-      } else {
-        state.insertionReveal = null
-      }
       if (lastSelectableId !== null) state.selectedNodeIds = [lastSelectableId]
       state.pendingConnectionSourceId = ''
       state.pendingConnectionSourceSide = 'right'
