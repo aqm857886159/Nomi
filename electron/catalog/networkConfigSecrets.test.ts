@@ -530,4 +530,205 @@ describe("credential-bearing network config secure persistence", () => {
     ).not.toThrow();
     expect(fs.readFileSync(catalogFile(), "utf8")).not.toContain("proxypass-994");
   });
+
+  it("refuses renaming, toggling, or clearing API key on a conflicted polluted vendor itself without deleting plaintext or ciphertext", async () => {
+    const proxySecret = "http://proxyuser:proxypass-995@127.0.0.1:7897";
+    const headerSecret = "Bearer hdr-conflict-995";
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+    const conflicted = {
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [
+        vendor({
+          network: { proxyUrl: "http://different-proxy@127.0.0.1:9999" },
+          meta: { extraHeaders: { Authorization: "Bearer different-header" } },
+        }, "relay"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {
+        relay: {
+          vendorKey: "relay",
+          apiKey: sealed("sk-relay-995").value,
+          enc: "safeStorage",
+          enabled: true,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          networkConfig: {
+            proxyUrl: sealed(proxySecret),
+            extraHeaders: { Authorization: sealed(headerSecret) },
+          },
+        },
+      },
+    };
+    const rawConflicted = JSON.stringify(conflicted, null, 2);
+    fs.writeFileSync(catalogFile(), rawConflicted, "utf8");
+    const store = await import("./catalogStore");
+    const broadcast = vi.fn();
+    store.registerCatalogBroadcaster(broadcast);
+
+    // 1) Renaming the conflicted vendor itself must be refused fail-closed.
+    expect(() => store.upsertModelCatalogVendor({ key: "relay", name: "Renamed" })).toThrow(/CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED/);
+    // 2) Toggling the conflicted vendor itself via mutateCatalog must be refused fail-closed.
+    expect(() =>
+      store.mutateCatalog((tx) => tx.upsertVendor({ key: "relay", enabled: false, networkCredentials: { mode: "preserve" } })),
+    ).toThrow(/CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED/);
+    // 3) Clearing the API key on the conflicted vendor must be refused fail-closed (never wipes ciphertext while keeping plaintext).
+    expect(() => store.clearModelCatalogVendorApiKey("relay")).toThrow(/CATALOG_NETWORK_PLAINTEXT_LEAK_REFUSED/);
+    // 4) Importing a package while conflicted must return errors and write nothing.
+    const importRes = store.importModelCatalogPackage({
+      version: "desktop-local-v1",
+      vendors: [{ vendor: vendor({}, "extra"), models: [], mappings: [] }],
+    });
+    expect(importRes.errors.length).toBeGreaterThan(0);
+    expect(importRes.imported).toEqual({ vendors: 0, models: 0, mappings: 0 });
+
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawConflicted);
+    expect(fs.existsSync(path.join(mockedUserDataRoot, "model-catalog.bak.json"))).toBe(false);
+    expect(broadcast).not.toHaveBeenCalled();
+  });
+
+  it("preserves encrypted networkConfig when clearing an API key on a healthy vendor without exposing plaintext", async () => {
+    writeCatalog({ version: CURRENT_CATALOG_VERSION, unverifiedUsableRecovered: true, modelDeclarationDefaultsApplied: true, vendors: [], models: [], mappings: [], apiKeysByVendor: {} });
+    const store = await import("./catalogStore");
+    const network = await import("./networkConfigStore");
+
+    store.upsertModelCatalogVendor({
+      ...vendor(),
+      network: { proxyEnabled: true, proxyUrl: "http://u:keep-proxy-pass@127.0.0.1:7897" },
+      meta: { extraHeaders: { Authorization: "Bearer keep-hdr-token" } },
+    });
+    store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-to-clear" });
+    const cipherBefore = structuredClone(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).apiKeysByVendor.relay.networkConfig);
+
+    store.clearModelCatalogVendorApiKey("relay");
+
+    const diskAfter = fs.readFileSync(catalogFile(), "utf8");
+    expect(diskAfter).not.toContain("keep-proxy-pass");
+    expect(diskAfter).not.toContain("keep-hdr-token");
+    const parsedAfter = JSON.parse(diskAfter);
+    expect(parsedAfter.apiKeysByVendor.relay.apiKey).toBe("");
+    expect(parsedAfter.apiKeysByVendor.relay.networkConfig).toEqual(cipherBefore);
+    expect(network.decryptProxyUrl(store.readCatalog().apiKeysByVendor.relay.networkConfig)).toBe("http://u:keep-proxy-pass@127.0.0.1:7897");
+    expect(network.decryptExtraHeaders(store.readCatalog().apiKeysByVendor.relay.networkConfig)).toEqual({ Authorization: "Bearer keep-hdr-token" });
+  });
+
+  it("recovers equal-value F29 pollution before v12→v13 migration and v13 repair-flag writes", async () => {
+    const proxySecret = "http://proxyuser:proxypass-v12@127.0.0.1:7897";
+    const headerSecret = "Bearer hdr-v12-token";
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+    const v12Polluted = {
+      version: 12,
+      vendors: [
+        vendor({
+          network: { proxyEnabled: true, proxyUrl: proxySecret },
+          meta: { extraHeaders: { Authorization: headerSecret } },
+        }, "relay"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {
+        relay: {
+          vendorKey: "relay",
+          apiKey: sealed("sk-v12").value,
+          enc: "safeStorage",
+          enabled: true,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          networkConfig: {
+            proxyUrl: sealed(proxySecret),
+            extraHeaders: { Authorization: sealed(headerSecret) },
+          },
+        },
+      },
+    };
+    const v12Raw = JSON.stringify(v12Polluted, null, 2);
+    fs.writeFileSync(catalogFile(), v12Raw, "utf8");
+    const store = await import("./catalogStore");
+
+    safeStorageState.encryptString.mockClear();
+    const migrated = store.readCatalog();
+    expect(migrated.version).toBe(CURRENT_CATALOG_VERSION);
+    expect(safeStorageState.encryptString).not.toHaveBeenCalled();
+    expect(fs.readFileSync(catalogFile(), "utf8")).not.toContain("proxypass-v12");
+    expect(fs.readFileSync(catalogFile(), "utf8")).not.toContain("hdr-v12-token");
+    expect(fs.readFileSync(path.join(mockedUserDataRoot, "model-catalog.v12.bak.json"), "utf8")).toBe(v12Raw);
+    expect(migrated.vendors[0]?.network?.proxyUrl).toBe(proxySecret);
+    expect(store.extractVendorExtraHeaders(migrated.vendors[0]!)).toEqual({ Authorization: headerSecret });
+
+    // Also verify v13 missing repair flags with equal-value pollution recovers cleanly on read & seed.
+    vi.resetModules();
+    const v13MissingFlags = {
+      version: CURRENT_CATALOG_VERSION,
+      vendors: v12Polluted.vendors,
+      models: [],
+      mappings: [],
+      apiKeysByVendor: v12Polluted.apiKeysByVendor,
+    };
+    fs.writeFileSync(catalogFile(), JSON.stringify(v13MissingFlags, null, 2), "utf8");
+    const store2 = await import("./catalogStore");
+    expect(() => store2.ensureBuiltinModelSeeds()).not.toThrow();
+    expect(fs.readFileSync(catalogFile(), "utf8")).not.toContain("proxypass-v12");
+    expect(store2.readCatalog().unverifiedUsableRecovered).toBe(true);
+  });
+
+  it("merges decrypted and plaintext-only legacy headers per field in projection and preserves unspecified legacy fields on partial set", async () => {
+    const proxySecret = "http://u:legacy-proxy-only@127.0.0.1:7897";
+    const encHeaderSecret = "Bearer encrypted-auth-header";
+    const legacyHeaderSecret = "plain-legacy-header-only";
+    const sealed = (plain: string) => ({ enc: "safeStorage" as const, value: seal(plain).toString("base64") });
+    writeCatalog({
+      version: CURRENT_CATALOG_VERSION,
+      unverifiedUsableRecovered: true,
+      modelDeclarationDefaultsApplied: true,
+      vendors: [
+        vendor({
+          network: { proxyEnabled: true, proxyUrl: proxySecret },
+          meta: { extraHeaders: { "X-Legacy": legacyHeaderSecret } },
+        }, "relay"),
+      ],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: {
+        relay: {
+          vendorKey: "relay",
+          apiKey: "",
+          enc: "plain",
+          enabled: false,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+          networkConfig: {
+            extraHeaders: { Authorization: sealed(encHeaderSecret) },
+          },
+        },
+      },
+    });
+    const store = await import("./catalogStore");
+
+    // Runtime projection must merge encrypted Authorization AND plaintext-only X-Legacy without clobbering.
+    const projected = store.readCatalog().vendors[0]!;
+    expect(store.extractVendorExtraHeaders(projected)).toEqual({
+      Authorization: encHeaderSecret,
+      "X-Legacy": legacyHeaderSecret,
+    });
+    expect(projected.network?.proxyUrl).toBe(proxySecret);
+
+    // Explicitly setting proxyUrl alone via typed mode: "set" must NOT drop unspecified plaintext-only X-Legacy.
+    store.mutateCatalog((tx) => {
+      tx.upsertVendor({
+        key: "relay",
+        networkCredentials: { mode: "set", proxyUrl: "http://u:new-enc-proxy@127.0.0.1:8888" },
+      });
+    });
+
+    const diskAfterProxySet = JSON.parse(fs.readFileSync(catalogFile(), "utf8"));
+    expect(diskAfterProxySet.vendors[0].network).toEqual({ proxyEnabled: true });
+    expect(diskAfterProxySet.vendors[0].meta.extraHeaders).toEqual({ "X-Legacy": legacyHeaderSecret });
+    expect(store.extractVendorExtraHeaders(store.readCatalog().vendors[0]!)).toEqual({
+      Authorization: encHeaderSecret,
+      "X-Legacy": legacyHeaderSecret,
+    });
+    expect(store.readCatalog().vendors[0]?.network?.proxyUrl).toBe("http://u:new-enc-proxy@127.0.0.1:8888");
+  });
 });

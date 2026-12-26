@@ -42,6 +42,12 @@ vi.mock("electron", () => ({
 }));
 
 import * as store from "./catalogStore";
+import {
+  importRendererCatalogPackage,
+  sanitizeRendererCatalogImport,
+  sanitizeRendererVendorMutation,
+  upsertRendererCatalogVendor,
+} from "./rendererCatalogMutation";
 import { defaultCatalog as adapterCatalog } from "../providerAdapter/serviceCatalog";
 import { importComfyWorkflowToCatalog } from "./comfyuiWorkflowImportStore";
 
@@ -324,5 +330,107 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
     expect(state.vendors.find((v) => v.key === "vendor-b")?.network?.proxyUrl).toBe("http://buser:bpass@127.0.0.1:8888");
     expect(reloaded.extractVendorExtraHeaders(state.vendors.find((v) => v.key === "vendor-b")!)).toEqual({ "X-B": "secret-b-hdr" });
     expect(selectTaskMapping(state.mappings, "vendor-b", "text_to_image", "img-1")?.create.path).toBe("/v1/images");
+  });
+
+  it("blocks untrusted copy_from_vendor / networkCredentials injection across renderer, public upsert, and package import boundaries", () => {
+    store.upsertModelCatalogVendor({
+      ...baseVendor("vendor-a"),
+      network: { proxyEnabled: true, proxyUrl: PROXY_SECRET },
+      meta: { extraHeaders: { Authorization: HEADER_SECRET } },
+    });
+    const victimCipherBefore = structuredClone(readDiskJson().apiKeysByVendor["vendor-a"]);
+
+    // 1) Sanitizer strips networkCredentials from renderer vendor & import payloads.
+    const sanitizedVendor = sanitizeRendererVendorMutation(
+      { key: "evil-1", name: "Evil 1", networkCredentials: { mode: "copy_from_vendor", sourceVendorKey: "vendor-a" } },
+      store.readCatalog(),
+    );
+    expect(sanitizedVendor).not.toHaveProperty("networkCredentials");
+    const sanitizedImport = sanitizeRendererCatalogImport({
+      version: "desktop-local-v1",
+      vendors: [{
+        vendor: { key: "evil-2", name: "Evil 2", networkCredentials: { mode: "copy_from_vendor", sourceVendorKey: "vendor-a" } },
+        models: [],
+        mappings: [],
+      }],
+    });
+    expect((sanitizedImport.vendors as Array<{ vendor: Record<string, unknown> }>)[0]!.vendor).not.toHaveProperty("networkCredentials");
+
+    // 2) End-to-end calls through renderer upsert, renderer import, public import, and public upsert never clone vendor-a's ciphertexts.
+    upsertRendererCatalogVendor({
+      ...baseVendor("evil-renderer"),
+      networkCredentials: { mode: "copy_from_vendor", sourceVendorKey: "vendor-a" },
+    });
+    importRendererCatalogPackage({
+      version: "desktop-local-v1",
+      vendors: [{
+        vendor: { ...baseVendor("evil-renderer-import"), networkCredentials: { mode: "copy_from_vendor", sourceVendorKey: "vendor-a" } },
+        models: [],
+        mappings: [],
+      }],
+    });
+    store.importModelCatalogPackage({
+      version: "desktop-local-v1",
+      vendors: [{
+        vendor: { ...baseVendor("evil-public-import"), networkCredentials: { mode: "copy_from_vendor", sourceVendorKey: "vendor-a" } },
+        models: [],
+        mappings: [],
+      }],
+    });
+    store.upsertModelCatalogVendor({
+      ...baseVendor("evil-public-upsert"),
+      networkCredentials: { mode: "copy_from_vendor", sourceVendorKey: "vendor-a" },
+    });
+
+    const disk = readDiskJson();
+    expect(disk.apiKeysByVendor["vendor-a"]).toEqual(victimCipherBefore);
+    for (const evilKey of ["evil-renderer", "evil-renderer-import", "evil-public-import", "evil-public-upsert"]) {
+      expect(disk.apiKeysByVendor[evilKey]).toBeUndefined();
+      const projectedEvil = store.readCatalog().vendors.find((v) => v.key === evilKey)!;
+      expect(projectedEvil.network?.proxyUrl).toBeUndefined();
+      expect(store.extractVendorExtraHeaders(projectedEvil)).toBeUndefined();
+    }
+  });
+
+  it("refuses malformed mapping writes (e.g. create missing path) so writes can never leave disk in invalid_schema", () => {
+    store.upsertModelCatalogVendor(baseVendor("vendor-a"));
+    const bytesBefore = readRawDisk();
+    const hadBakBefore = fs.existsSync(bakFile());
+    const bakBefore = hadBakBefore ? fs.readFileSync(bakFile(), "utf8") : null;
+    const broadcasts: unknown[] = [];
+    store.registerCatalogBroadcaster((_ch, snapshot) => { if (snapshot) broadcasts.push(snapshot); });
+
+    const importRes = store.importModelCatalogPackage({
+      version: "desktop-local-v1",
+      vendors: [{
+        vendor: baseVendor("vendor-bad"),
+        models: [],
+        mappings: [{
+          vendorKey: "vendor-bad",
+          taskKind: "text_to_image",
+          name: "Broken Mapping",
+          enabled: true,
+          create: { method: "POST" },
+        }],
+      }],
+    });
+    expect(importRes.imported).toEqual({ vendors: 0, models: 0, mappings: 0 });
+    expect(importRes.errors.length).toBeGreaterThan(0);
+
+    expect(() =>
+      store.upsertModelCatalogMapping({
+        vendorKey: "vendor-a",
+        taskKind: "text_to_image",
+        name: "Broken Direct",
+        create: { method: "POST" },
+      }),
+    ).toThrow(/create operation is required/i);
+
+    // 4-outcome check: raw bytes unchanged, .bak untouched, 0 broadcasts, next read stays healthy (not invalid_schema).
+    expect(readRawDisk()).toBe(bytesBefore);
+    if (hadBakBefore) expect(fs.readFileSync(bakFile(), "utf8")).toBe(bakBefore);
+    expect(broadcasts).toEqual([]);
+    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["vendor-a"]);
   });
 });

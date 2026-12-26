@@ -296,9 +296,10 @@ function stageComfyWorkflow(input: StageComfyInput): ImportWorkflowResult {
       ...(sourceVendor?.providerKind ? { providerKind: sourceVendor.providerKind } : {}),
       ...(sourceVendor?.assetIngestion ? { assetIngestion: sourceVendor.assetIngestion } : {}),
       ...(sourceVendor?.network?.proxyEnabled !== undefined ? { network: { proxyEnabled: sourceVendor.network.proxyEnabled } } : {}),
-      networkCredentials: sourceVendor ? { mode: "copy_from_vendor", sourceVendorKey: sourceVendor.key } : { mode: "preserve" },
+      networkCredentials: { mode: "preserve" },
       meta: { ...(isJsonRecord(sourceMeta) ? sourceMeta : {}), ...candidateLineageMeta(identity) },
     });
+    if (sourceVendor) tx.copyVendorNetworkConfig(sourceVendor.key, vendor.key);
     const r = importComfyWorkflow(
       {
         text: input.text, binding: input.binding, labelZh: input.labelZh, modelKey: input.modelKey,

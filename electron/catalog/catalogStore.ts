@@ -79,7 +79,9 @@ export function readPersistedCatalogSnapshot(): Readonly<PersistedCatalogState> 
 }
 
 function readPersistedCatalog(): PersistedCatalogState {
-  return structuredClone(readPersistedEntry().persisted) as PersistedCatalogState;
+  const state = structuredClone(readPersistedEntry().persisted) as PersistedCatalogState;
+  networkConfig.assertNoEncryptedNetworkPlaintextLeak(state);
+  return state;
 }
 
 /**
@@ -168,9 +170,12 @@ export function ensureBuiltinModelSeeds(): void {
   if (outcome.kind === "missing" && config.configQuarantineNotice(file.catalogPath())) return;
   const current = outcome.kind === "ok" ? outcome.raw : null;
   const base = current
-    ? networkConfig.reconcilePersistedCatalogNetworkConfig(
-        migrateCatalogForward(file.snapshotBeforeMigration(current), (next) => writeCatalog(asPersisted(next))),
-      ).state
+    ? asPersisted(
+        migrateCatalogForward(
+          networkConfig.reconcilePersistedCatalogNetworkConfig(file.snapshotBeforeMigration(current)).state,
+          (next) => writeCatalog(asPersisted(next)),
+        ),
+      )
     : file.defaultCatalogState();
   const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString(), { isFreshCatalog: current === null });
   if (!current || changed) commitCatalogChange(asPersisted(state));
@@ -181,7 +186,7 @@ let catalogSnapshotRevision = 1;
 let lastSnapshotToken: object | null = null;
 export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void): void { catalogBroadcaster = broadcast; }
 function writeCatalog(state: PersistedCatalogState): PersistedCatalogState {
-  file.assertCatalogWritable();
+  file.assertCatalogStateWritable(state);
   networkConfig.assertNoEncryptedNetworkPlaintextLeak(state);
   config.writeConfigFileAtomic(file.catalogPath(), state);
   return state;
@@ -327,7 +332,11 @@ export const getModelCatalogHealth = () => {
  * 把一次 vendor upsert 应用到内存 state，不读盘不写盘。
  * 事务化导入与单条公开 upsert 共用它，避免两份合并逻辑漂移。
  */
-function applyVendorUpsert(state: CatalogState, payload: unknown): Vendor {
+function applyVendorUpsert(
+  state: CatalogState,
+  payload: unknown,
+  internalNetworkOp?: networkConfig.ExplicitNetworkCredentialOp,
+): Vendor {
   const raw = payload as JsonRecord;
   const key = sanitizeName(raw.key, "").toLowerCase().replace(/\s+/g, "-");
   if (!key) throw new Error("vendor key is required");
@@ -351,8 +360,8 @@ function applyVendorUpsert(state: CatalogState, payload: unknown): Vendor {
   if (!hasIncomingCustomConfig && custom.hasLegacyCustomConfigField(existing) && raw.meta !== undefined) {
     incomingMeta = { ...(isJsonRecord(raw.meta) && raw.meta), customConfig: existingMeta?.customConfig };
   }
-  // Credential-bearing network config is encrypted into ApiKeyRecord (or preserved/copied explicitly).
-  const { network, meta } = networkConfig.applyVendorNetworkCredentials(state, key, raw, incomingMeta, existing);
+  // Credential-bearing network config is encrypted into ApiKeyRecord (or preserved/set explicitly via host op).
+  const { network, meta } = networkConfig.applyVendorNetworkCredentials(state, key, raw, incomingMeta, existing, internalNetworkOp);
   // 整份覆写：Vendor 的每个字段都要有一条裁决，漏一个编译红（见 upsertDraft.ts 的类根因说明）。
   const vendor = sealUpsertDraft<Vendor>({
     key,
@@ -448,12 +457,7 @@ export function clearModelCatalogVendorApiKey(vendorKey: string): unknown {
   const state = readPersistedCatalog();
   const key = String(vendorKey || "").trim();
   const t = nowIso();
-  const existing = state.apiKeysByVendor[key];
-  if (existing?.customConfig && Object.keys(existing.customConfig).length > 0) {
-    state.apiKeysByVendor[key] = { ...existing, apiKey: "", enc: "plain", enabled: false, updatedAt: t };
-  } else {
-    delete state.apiKeysByVendor[key];
-  }
+  networkConfig.clearApiKeyPreservingSecondarySecrets(state, key, t);
   invalidateVendorValidation(state, key);
   commitCatalogChange(state);
   invalidateProviderAdapterRunsForVendors(new Set([key]));
@@ -568,7 +572,9 @@ function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
   const create = (raw.create as Mapping["create"] | undefined) || legacy.create || legacyResp.create || existing?.create;
   const query = (raw.query as Mapping["query"]) || legacy.query || legacyResp.query || existing?.query;
   const result = (raw.result as Mapping["result"]) || existing?.result;
-  if (!create) throw new Error("create operation is required (method + path)");
+  if (!isJsonRecord(create) || typeof create.method !== "string" || !create.method.trim() || typeof create.path !== "string" || !create.path.trim()) {
+    throw new Error("create operation is required (method + path)");
+  }
   const mapping = sealUpsertDraft<Mapping>({
     id,
     vendorKey,
@@ -616,35 +622,14 @@ export function exportModelCatalogPackage(): packages.CatalogPackage {
  * 的整体，单条 upsert 立即落盘才会产生中途半截态。把写盘收敛到唯一 choke point（事务边界），
  * 这类 bug 整类消失，而不是逐 upsert 补偿。`apply*` 纯函数与单条公开 upsert 共用（无第二份逻辑）。
  */
-export type CatalogImportConflict = Readonly<{
-  kind: "vendor" | "model" | "mapping";
-  /** 供应商 key；model 再带 modelKey，mapping 再带 id。界面照这个出「冲突清单」。 */
-  vendorKey: string;
-  modelKey?: string;
-  mappingId?: string;
-}>;
+export type { CatalogImportConflict, CatalogImportResult } from "./catalogPackageFormat";
 
-export type CatalogImportResult = Readonly<{
-  imported: { vendors: number; models: number; mappings: number };
-  /** 因为本机已经有同一条而**没有动**的数量。 */
-  kept: { vendors: number; models: number; mappings: number };
-  conflicts: CatalogImportConflict[];
-  errors: string[];
-}>;
-
-const emptyImportResult = (errors: string[]): CatalogImportResult => ({
-  imported: { vendors: 0, models: 0, mappings: 0 },
-  kept: { vendors: 0, models: 0, mappings: 0 },
-  conflicts: [],
-  errors,
-});
-
-export function importModelCatalogPackage(payload: unknown, options?: { conflictPolicy?: "keep" | "replace" }): CatalogImportResult {
+export function importModelCatalogPackage(payload: unknown, options?: { conflictPolicy?: "keep" | "replace" }): packages.CatalogImportResult {
   // 比 zod 早一步说人话：包版本比这个应用新时，zod 只会吐一句「Invalid literal value」，
   // 而用户需要知道的是「这份是更新版本的 Nomi 导出的，请升级后再导入」。
   const declaredVersion = isJsonRecord(payload) ? payload.version : undefined;
   if (typeof declaredVersion === "string" && declaredVersion !== packages.CATALOG_PACKAGE_VERSION) {
-    return emptyImportResult([
+    return packages.emptyImportResult([
       `这份配置包的格式是 ${declaredVersion}，当前 Nomi 只认识 ${packages.CATALOG_PACKAGE_VERSION}。`
         + `多半是更新版本的 Nomi 导出的——请先升级 Nomi 再导入。你现在的配置一个字都没动。`,
     ]);
@@ -654,23 +639,21 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
   // 条目内部仍交给既有 apply*Upsert 归一（新旧两种 mapping 形状都收），这里不改写任何一格。
   const envelope = packages.catalogPackageImportSchema.safeParse(payload);
   if (!envelope.success) {
-    return emptyImportResult(
+    return packages.emptyImportResult(
       envelope.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".") || "package"}: ${issue.message}`),
     );
   }
   const raw = envelope.data;
   // **合并，不是覆盖**（09-21 拍板）：本机已经有同一条时默认保留本机那份，并把冲突列给用户看。
-  // 为什么默认是「保留」：导入最常见的两个场景是「新机器上恢复」（本机是空的，零冲突、全量进来）
-  // 和「补上我缺的那几家」。反过来默认覆盖，就会在用户只想补一家时安静改掉他调好的另一家——
-  // 那又是一次「我的配置自己变了」。要覆盖必须是用户在确认那一步显式选的（conflictPolicy: 'replace'）。
   const keepExisting = (options?.conflictPolicy ?? "keep") === "keep";
-  const state = readPersistedCatalog();
+  let state: PersistedCatalogState;
   let vendors = 0;
   let models = 0;
   let mappings = 0;
   const kept = { vendors: 0, models: 0, mappings: 0 };
-  const conflicts: CatalogImportConflict[] = [];
+  const conflicts: packages.CatalogImportConflict[] = [];
   try {
+    state = readPersistedCatalog();
     for (const bundle of raw.vendors || []) {
       const incomingKey = sanitizeName(bundle.vendor.key, "").toLowerCase().replace(/\s+/g, "-");
       const existingVendor = state.vendors.find((candidate) => candidate.key === incomingKey);
@@ -716,7 +699,7 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
     }
   } catch (error) {
     // 整体回滚：不写盘（磁盘还是导入前的 state），返回 0 计数 + 清晰错误。
-    return emptyImportResult([error instanceof Error ? error.message : String(error)]);
+    return packages.emptyImportResult([error instanceof Error ? error.message : String(error)]);
   }
   // 全部成功 → 一次性提交，走的就是手动保存那一扇写入门（commitCatalogChange），所以：读不出来拒绝写、
   // 盘上版本更新拒绝写、写前把上一版轮转成 model-catalog.bak.json —— 导入前的留底不需要另写一份。
@@ -726,6 +709,8 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
 
 export type CatalogMutation = {
   upsertVendor: (payload: networkConfig.VendorUpsertInput) => Vendor;
+  /** Host-only ciphertext cloning for isolated candidate staging; never exposed on IPC or package import. */
+  copyVendorNetworkConfig: (sourceVendorKey: string, targetVendorKey: string) => void;
   upsertApiKey: (vendorKey: string, payload: unknown) => void;
   deleteApiKey: (vendorKey: string) => void;
   deleteVendor: (vendorKey: string) => void;
@@ -747,7 +732,8 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
   const state = structuredClone(before) as PersistedCatalogState;
   const invalidatedVendors = new Set<string>();
   const tx: CatalogMutation = {
-    upsertVendor: (payload) => applyVendorUpsert(state, payload),
+    upsertVendor: (payload) => applyVendorUpsert(state, payload, payload.networkCredentials),
+    copyVendorNetworkConfig: (sourceVendorKey, targetVendorKey) => networkConfig.copyEncryptedNetworkConfig(state, sourceVendorKey, targetVendorKey),
     upsertApiKey: (vendorKey, payload) => {
       applyApiKeyUpsert(state, vendorKey, payload);
       if ((payload as JsonRecord)?.enabled === false) invalidatedVendors.add(String(vendorKey || "").trim());
@@ -781,7 +767,10 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
     },
   };
   const result = fn(tx, state);
-  if (!isDeepStrictEqual(before, state)) commitCatalogChange(state);
+  if (!isDeepStrictEqual(before, state)) {
+    networkConfig.assertNoEncryptedNetworkPlaintextLeak(before);
+    commitCatalogChange(state);
+  }
   invalidateProviderAdapterRunsForVendors(invalidatedVendors);
   return result;
 }

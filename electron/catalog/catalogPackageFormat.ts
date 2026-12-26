@@ -36,6 +36,27 @@ export type CatalogPackage = {
   vendors: CatalogPackageVendorBundle[];
 };
 
+export type CatalogImportConflict = Readonly<{
+  kind: "vendor" | "model" | "mapping";
+  vendorKey: string;
+  modelKey?: string;
+  mappingId?: string;
+}>;
+
+export type CatalogImportResult = Readonly<{
+  imported: { vendors: number; models: number; mappings: number };
+  kept: { vendors: number; models: number; mappings: number };
+  conflicts: CatalogImportConflict[];
+  errors: string[];
+}>;
+
+export const emptyImportResult = (errors: string[]): CatalogImportResult => ({
+  imported: { vendors: 0, models: 0, mappings: 0 },
+  kept: { vendors: 0, models: 0, mappings: 0 },
+  conflicts: [],
+  errors,
+});
+
 // 编译期桥：身份字段的名字与类型直接绑在 catalog 的 TS 类型上。
 // 这不是文档，是断言——重命名或改类型会让下面三行编译不过，schema 与 types.ts 无法悄悄漂移。
 type VendorIdentity = Pick<Vendor, "key" | "name" | "enabled">;

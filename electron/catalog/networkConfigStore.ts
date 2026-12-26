@@ -26,8 +26,26 @@ export type EncryptedNetworkConfig = {
 
 export type ExplicitNetworkCredentialOp =
   | { mode: "preserve" }
-  | { mode: "set"; proxyUrl?: string; extraHeaders?: Record<string, string> }
-  | { mode: "copy_from_vendor"; sourceVendorKey: string };
+  | { mode: "set"; proxyUrl?: string; extraHeaders?: Record<string, string> };
+
+/** Whether a credential record currently holds any encrypted networkConfig secret. */
+export function hasEncryptedNetworkConfig(record: ApiKeyRecord | undefined): boolean {
+  const net = record?.networkConfig;
+  return Boolean(net?.proxyUrl?.value || (net?.extraHeaders && Object.keys(net.extraHeaders).length > 0));
+}
+
+/** Clear only the apiKey slot while retaining encrypted customConfig / networkConfig if present. */
+export function clearApiKeyPreservingSecondarySecrets(state: CatalogState, key: string, t: string): void {
+  const existing = state.apiKeysByVendor[key];
+  const keepsSecondary = Boolean(
+    (existing?.customConfig && Object.keys(existing.customConfig).length > 0) || hasEncryptedNetworkConfig(existing),
+  );
+  if (existing && keepsSecondary) {
+    state.apiKeysByVendor[key] = { ...existing, apiKey: "", enc: "plain", enabled: false, updatedAt: t };
+  } else {
+    delete state.apiKeysByVendor[key];
+  }
+}
 
 export type VendorBasePatch = {
   key: string;
@@ -230,22 +248,14 @@ export function reconcilePersistedCatalogNetworkConfig(
   let vendorsChanged = false;
 
   const vendors = state.vendors.map((stored) => {
-    const hadLegacyPending = Object.prototype.hasOwnProperty.call(stored, "credentialVerificationPending");
-    const { credentialVerificationPending: _legacyPending, ...vendor } = stored as Vendor & {
-      credentialVerificationPending?: unknown;
-    };
-    if (hadLegacyPending) vendorsChanged = true;
-    if (!hasLegacyNetworkConfigField(vendor)) {
-      return hadLegacyPending ? (vendor as Vendor) : stored;
-    }
+    const vendor = stored;
+    if (!hasLegacyNetworkConfigField(vendor)) return stored;
 
     const encrypted = apiKeysByVendor[vendor.key]?.networkConfig;
-    if (!encrypted) {
-      return hadLegacyPending ? (vendor as Vendor) : stored;
-    }
+    if (!encrypted) return stored;
 
     let nextNetwork = vendor.network;
-    let changed = hadLegacyPending;
+    let changed = false;
     const plainProxy = typeof vendor.network?.proxyUrl === "string" ? vendor.network.proxyUrl.trim() : "";
     if (plainProxy && encrypted.proxyUrl?.value) {
       const decrypted = decryptSecret(encrypted.proxyUrl).trim();
@@ -401,10 +411,50 @@ export function resolveNetworkConfigForWrite(
   return out;
 }
 
+function preserveUnencryptedLegacyNetworkFields(
+  state: CatalogState,
+  key: string,
+  existing: Vendor | undefined,
+  options: {
+    proxyEnabled: boolean | undefined;
+    incomingMeta: unknown;
+    keepLegacyProxy: boolean;
+    keepLegacyHeaders: boolean;
+  },
+): { network: Vendor["network"]; meta: unknown } {
+  const enc = state.apiKeysByVendor[key]?.networkConfig;
+  const legacyProxy = options.keepLegacyProxy
+    && !enc?.proxyUrl
+    && typeof existing?.network?.proxyUrl === "string"
+    && existing.network.proxyUrl.trim()
+    ? existing.network.proxyUrl
+    : undefined;
+  const network: Vendor["network"] = options.proxyEnabled !== undefined || legacyProxy !== undefined
+    ? {
+        ...(options.proxyEnabled !== undefined ? { proxyEnabled: options.proxyEnabled } : {}),
+        ...(legacyProxy !== undefined ? { proxyUrl: legacyProxy } : {}),
+      }
+    : undefined;
+
+  const cleanedMeta = metaWithoutExtraHeaders(options.incomingMeta);
+  const unencryptedLegacyHeaders: Record<string, unknown> = {};
+  if (options.keepLegacyHeaders && isJsonRecord(existing?.meta) && isJsonRecord(existing.meta.extraHeaders)) {
+    for (const [hName, hVal] of Object.entries(existing.meta.extraHeaders)) {
+      if (!findEncryptedHeader(enc?.extraHeaders, hName.trim())?.value) {
+        unencryptedLegacyHeaders[hName] = hVal;
+      }
+    }
+  }
+  const meta = Object.keys(unencryptedLegacyHeaders).length > 0
+    ? { ...(isJsonRecord(cleanedMeta) ? cleanedMeta : {}), extraHeaders: unencryptedLegacyHeaders }
+    : cleanedMeta;
+  return { network, meta };
+}
+
 /**
- * Apply network credential semantics for `applyVendorUpsert`. Handles both explicit typed
- * `networkCredentials` ops (`preserve` / `set` / `copy_from_vendor`) and legacy payload shapes,
- * returning the cleaned persisted `network` and `meta` for the vendor row.
+ * Apply network credential semantics for `applyVendorUpsert`.
+ * Only accepts typed `internalNetworkOp` (`preserve` / `set`) from trusted host callers — never
+ * reads `networkCredentials` from untrusted payload JSON, and never exposes ciphertext cloning here.
  */
 export function applyVendorNetworkCredentials(
   state: CatalogState,
@@ -412,59 +462,35 @@ export function applyVendorNetworkCredentials(
   raw: JsonRecord,
   incomingMeta: unknown,
   existing: Vendor | undefined,
+  internalNetworkOp?: ExplicitNetworkCredentialOp,
 ): { network: Vendor["network"]; meta: unknown } {
-  const op = isJsonRecord(raw.networkCredentials)
-    ? (raw.networkCredentials as unknown as ExplicitNetworkCredentialOp)
-    : undefined;
   const rawNetwork = isJsonRecord(raw.network) ? raw.network : undefined;
   const proxyEnabled = typeof rawNetwork?.proxyEnabled === "boolean"
     ? rawNetwork.proxyEnabled
     : existing?.network?.proxyEnabled;
 
-  if (op?.mode === "preserve") {
-    const legacyProxy = !state.apiKeysByVendor[key]?.networkConfig?.proxyUrl
-      && typeof existing?.network?.proxyUrl === "string" && existing.network.proxyUrl.trim()
-      ? existing.network.proxyUrl
-      : undefined;
-    const network: Vendor["network"] = proxyEnabled !== undefined || legacyProxy !== undefined
-      ? { ...(proxyEnabled !== undefined ? { proxyEnabled } : {}), ...(legacyProxy !== undefined ? { proxyUrl: legacyProxy } : {}) }
-      : undefined;
-    const cleanedMeta = metaWithoutExtraHeaders(incomingMeta);
-    const existingLegacyHeaders = isJsonRecord(existing?.meta) && isJsonRecord(existing.meta.extraHeaders)
-      ? existing.meta.extraHeaders
-      : undefined;
-    const unencryptedLegacyHeaders: Record<string, unknown> = {};
-    if (existingLegacyHeaders) {
-      const encHeaders = state.apiKeysByVendor[key]?.networkConfig?.extraHeaders;
-      for (const [hName, hVal] of Object.entries(existingLegacyHeaders)) {
-        if (!findEncryptedHeader(encHeaders, hName.trim())?.value) unencryptedLegacyHeaders[hName] = hVal;
-      }
-    }
-    const meta = Object.keys(unencryptedLegacyHeaders).length > 0
-      ? { ...(isJsonRecord(cleanedMeta) ? cleanedMeta : {}), extraHeaders: unencryptedLegacyHeaders }
-      : cleanedMeta;
-    return { network, meta };
+  if (internalNetworkOp?.mode === "preserve") {
+    return preserveUnencryptedLegacyNetworkFields(state, key, existing, {
+      proxyEnabled,
+      incomingMeta,
+      keepLegacyProxy: true,
+      keepLegacyHeaders: true,
+    });
   }
 
-  if (op?.mode === "copy_from_vendor") {
-    copyEncryptedNetworkConfig(state, op.sourceVendorKey, key);
-    return {
-      network: proxyEnabled !== undefined ? { proxyEnabled } : undefined,
-      meta: metaWithoutExtraHeaders(incomingMeta),
-    };
-  }
-
-  if (op?.mode === "set") {
-    if (op.proxyUrl !== undefined || op.extraHeaders !== undefined) {
+  if (internalNetworkOp?.mode === "set") {
+    if (internalNetworkOp.proxyUrl !== undefined || internalNetworkOp.extraHeaders !== undefined) {
       applyPlainNetworkConfig(state, key, {
-        ...(op.proxyUrl !== undefined ? { proxyUrl: op.proxyUrl } : {}),
-        ...(op.extraHeaders !== undefined ? { extraHeaders: op.extraHeaders } : {}),
+        ...(internalNetworkOp.proxyUrl !== undefined ? { proxyUrl: internalNetworkOp.proxyUrl } : {}),
+        ...(internalNetworkOp.extraHeaders !== undefined ? { extraHeaders: internalNetworkOp.extraHeaders } : {}),
       });
     }
-    return {
-      network: proxyEnabled !== undefined ? { proxyEnabled } : undefined,
-      meta: metaWithoutExtraHeaders(incomingMeta),
-    };
+    return preserveUnencryptedLegacyNetworkFields(state, key, existing, {
+      proxyEnabled,
+      incomingMeta,
+      keepLegacyProxy: internalNetworkOp.proxyUrl === undefined,
+      keepLegacyHeaders: internalNetworkOp.extraHeaders === undefined,
+    });
   }
 
   const networkIncoming = resolveNetworkConfigForWrite(raw, incomingMeta, existing, state.apiKeysByVendor[key]);
@@ -513,7 +539,11 @@ export function projectPersistedCatalogState(
 
   const projected = {
     ...persisted,
-    vendors: persisted.vendors.map((vendor) => {
+    vendors: persisted.vendors.map((stored) => {
+      // 0.24.1 把派生的「待验证」也落了盘：在运行投影边界剥掉，任何 DTO / 导出都拿不到它。
+      const { credentialVerificationPending: _legacyPending, ...vendor } = stored as Vendor & {
+        credentialVerificationPending?: unknown;
+      };
       const key = apiKeysByVendor[vendor.key];
       const keyStatus = deps.probeKey(key);
       if (keyStatus === "locked") hadLockedSecret = true;
@@ -526,12 +556,14 @@ export function projectPersistedCatalogState(
       };
       const proxyUrl = unlock(key?.networkConfig?.proxyUrl);
       if (proxyUrl) base.network = { ...vendor.network, proxyUrl };
-      const headers: Record<string, string> = {};
+      const legacyHeaders = normalizedExtraHeaders(isJsonRecord(vendor.meta) ? vendor.meta.extraHeaders : undefined);
+      const decryptedHeaders: Record<string, string> = {};
       for (const [name, secret] of Object.entries(key?.networkConfig?.extraHeaders ?? {})) {
         const value = unlock(secret);
-        if (value && name.trim()) headers[name.trim()] = value;
+        if (value && name.trim()) decryptedHeaders[name.trim()] = value;
       }
-      if (Object.keys(headers).length) base.meta = { ...(isJsonRecord(vendor.meta) && vendor.meta), extraHeaders: headers };
+      const mergedHeaders = { ...legacyHeaders, ...decryptedHeaders };
+      if (Object.keys(mergedHeaders).length) base.meta = { ...(isJsonRecord(vendor.meta) && vendor.meta), extraHeaders: mergedHeaders };
       return base;
     }),
     apiKeysByVendor,

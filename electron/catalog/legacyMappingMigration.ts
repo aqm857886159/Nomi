@@ -2,6 +2,10 @@ import crypto from "node:crypto";
 import { isJsonRecord, nowIso } from "../jsonUtils";
 import type { HttpOperation, Mapping, ProfileKind } from "./types";
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 export function extractLegacyStages(raw: unknown): {
   create?: HttpOperation;
   query?: HttpOperation;
@@ -12,13 +16,13 @@ export function extractLegacyStages(raw: unknown): {
   const opFrom = (value: unknown): HttpOperation | undefined => {
     if (!isJsonRecord(value)) return undefined;
     const inner = isJsonRecord(value.default) ? value.default : value;
-    return typeof inner.method === "string" && typeof inner.path === "string"
+    return isNonEmptyString(inner.method) && isNonEmptyString(inner.path)
       ? inner as unknown as HttpOperation
       : undefined;
   };
   // A bare operation can itself contain HTTP query parameters. Only treat the
   // payload as an envelope when its v2 marker or nested operations prove it.
-  if (typeof raw.method === "string" && typeof raw.path === "string") {
+  if (isNonEmptyString(raw.method) && isNonEmptyString(raw.path)) {
     out.create = raw as unknown as HttpOperation;
   } else if (raw.version === "v2" || opFrom(raw.create) || opFrom(raw.query)) {
     const create = opFrom(raw.create);
@@ -28,6 +32,41 @@ export function extractLegacyStages(raw: unknown): {
     if (isJsonRecord(raw.status_mapping)) out.statusMapping = raw.status_mapping as Record<string, string[]>;
   }
   return out;
+}
+
+/**
+ * Single source of truth for extracting executable stages from a legacy v1/v2 mapping row.
+ * Shared by `validateCatalogDiskShape` and `normalizeLegacyMappings` so a row that passes
+ * validation can never be silently dropped during v2→v3 migration.
+ */
+export function extractLegacyMappingRowStages(item: Record<string, unknown>): {
+  create?: HttpOperation;
+  query?: HttpOperation;
+  statusMapping?: Record<string, string[]>;
+} {
+  const name = String(item.name || "");
+  const isQueryRow = /\bquery\b/i.test(name);
+  const stages: { create?: HttpOperation; query?: HttpOperation; statusMapping?: Record<string, string[]> } = {};
+  for (const stage of [
+    extractLegacyStages(item.requestMapping),
+    extractLegacyStages(item.requestProfile),
+    extractLegacyStages(item.responseMapping),
+  ]) {
+    if (stage.create && isQueryRow && !stage.query) stages.query ||= stage.create;
+    else {
+      if (stage.create) stages.create ||= stage.create;
+      if (stage.query) stages.query ||= stage.query;
+    }
+    if (stage.statusMapping) stages.statusMapping = { ...(stages.statusMapping || {}), ...stage.statusMapping };
+  }
+  const directCreate = extractLegacyStages(item.create).create;
+  const directQuery = extractLegacyStages(item.query).create;
+  if (directCreate) stages.create ||= directCreate;
+  if (directQuery) stages.query ||= directQuery;
+  if (isJsonRecord(item.statusMapping)) {
+    stages.statusMapping = { ...(stages.statusMapping || {}), ...(item.statusMapping as Record<string, string[]>) };
+  }
+  return stages;
 }
 
 export function normalizeLegacyMappings(rawMappings: unknown): Mapping[] {
@@ -42,15 +81,7 @@ export function normalizeLegacyMappings(rawMappings: unknown): Mapping[] {
     const existing = grouped.get(key);
     const name = String(item.name || "");
     const isQueryRow = /\bquery\b/i.test(name);
-    const stages: { create?: HttpOperation; query?: HttpOperation; statusMapping?: Record<string, string[]> } = {};
-    for (const stage of [extractLegacyStages(item.requestMapping), extractLegacyStages(item.responseMapping)]) {
-      if (stage.create && isQueryRow && !stage.query) stages.query ||= stage.create;
-      else {
-        if (stage.create) stages.create ||= stage.create;
-        if (stage.query) stages.query ||= stage.query;
-      }
-      if (stage.statusMapping) stages.statusMapping = { ...(stages.statusMapping || {}), ...stage.statusMapping };
-    }
+    const stages = extractLegacyMappingRowStages(item);
     const id = String(item.id || "").trim() || `mapping-${crypto.randomUUID()}`;
     if (!existing) {
       if (!stages.create && !stages.query) continue;

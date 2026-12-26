@@ -20,6 +20,7 @@ import {
   snapshotConfigVersion,
 } from "../configFileStore";
 import { CATALOG_FILE, getSettingsRoot } from "../runtimePaths";
+import { extractLegacyMappingRowStages } from "./legacyMappingMigration";
 import { CURRENT_CATALOG_VERSION, type CatalogState, type CatalogVersion, type PersistedCatalogState } from "./types";
 
 export function catalogPath(): string {
@@ -54,6 +55,14 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function describeInvalidVersion(version: unknown): string {
+  if (version === undefined) return "missing";
+  if (version === null) return "null";
+  if (typeof version === "number") return Number.isFinite(version) ? String(version) : "non-finite number";
+  if (Array.isArray(version)) return "array";
+  return typeof version;
+}
+
 function validateCatalogCollections(
   raw: Record<string, unknown>,
   version: number,
@@ -81,15 +90,11 @@ function validateCatalogCollections(
       return { ok: false, detail: `mappings[${i}] must be an object with a non-empty vendorKey` };
     }
     if (version <= 2) {
-      const hasLegacyStage =
-        isJsonRecord(mapping.requestMapping)
-        || isJsonRecord(mapping.responseMapping)
-        || isJsonRecord(mapping.requestProfile)
-        || isJsonRecord(mapping.create);
-      if (!hasLegacyStage) {
-        return { ok: false, detail: `mappings[${i}] is missing legacy request/response stages` };
+      const stages = extractLegacyMappingRowStages(mapping);
+      if (!stages.create && !stages.query) {
+        return { ok: false, detail: `mappings[${i}] is missing valid legacy request/response stages` };
       }
-    } else if (version <= CURRENT_CATALOG_VERSION) {
+    } else {
       if (!isJsonRecord(mapping.create) || !isNonEmptyString(mapping.create.method) || !isNonEmptyString(mapping.create.path)) {
         return { ok: false, detail: `mappings[${i}].create must be an object with method and path` };
       }
@@ -125,7 +130,7 @@ export function validateCatalogDiskShape(raw: unknown): CatalogDiskShapeValidati
   }
   const version = raw.version;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
-    return { kind: "invalid_schema", detail: `catalog version must be a positive integer (got ${String(version)})` };
+    return { kind: "invalid_schema", detail: `catalog version must be a positive integer (got ${describeInvalidVersion(version)})` };
   }
   const collections = validateCatalogCollections(raw, version);
   if (version > CURRENT_CATALOG_VERSION) {
@@ -157,7 +162,12 @@ function classifyParsedCatalog(value: unknown, filePath: string): CatalogReadOut
 export function readCatalogFile(): CatalogReadOutcome {
   const filePath = catalogPath();
   const outcome = readConfigFile<unknown>(filePath);
-  if (outcome.status === "missing") return { kind: "missing" };
+  if (outcome.status === "missing") {
+    // Externally deleting an invalid/unreadable file (when not quarantined by Nomi) clears the stale ledger
+    // so reads, readOnlyStatus, and writes all agree that the file is genuinely missing.
+    if (!configQuarantineNotice(filePath)) clearConfigReadFailure(filePath);
+    return { kind: "missing" };
+  }
   if (outcome.status === "failed") {
     if (outcome.reason === "corrupt") {
       return {
@@ -283,12 +293,17 @@ export function loadPersistedCatalogFromBytes(
     return { persisted: base, readOnly: readOnlyStatusForOutcome(outcome), cacheable: bytes !== null };
   }
   let cacheable = bytes !== null;
-  const migrated = deps.migrate(snapshotBeforeMigration(outcome.raw), (state) => {
+  const snapshotted = snapshotBeforeMigration(outcome.raw);
+  const preReconciled = deps.reconcile(snapshotted);
+  const migrated = deps.migrate(preReconciled.state, (state) => {
     cacheable = false;
     return deps.writeCatalog(state as PersistedCatalogState);
   });
-  const reconciled = deps.reconcile(migrated);
-  return { persisted: reconciled.state, readOnly: null, cacheable: cacheable && !reconciled.hadLockedCheck };
+  return {
+    persisted: migrated as PersistedCatalogState,
+    readOnly: null,
+    cacheable: cacheable && !preReconciled.hadLockedCheck,
+  };
 }
 
 /**
@@ -336,5 +351,15 @@ export function assertCatalogWritable(): void {
       `[catalog] refusing to write: the catalog file could not be read (${failure.reason}: ${failure.message}). `
         + `CATALOG_UNREADABLE_READ_ONLY — the existing file is left untouched${failure.quarantinedPath ? ` (kept as ${failure.quarantinedPath})` : ""}.`,
     );
+  }
+}
+
+/** Write-boundary guard: checks disk writability AND guarantees the outgoing catalog state satisfies disk schema. */
+export function assertCatalogStateWritable(state: PersistedCatalogState): void {
+  assertCatalogWritable();
+  const shape = validateCatalogDiskShape(state);
+  if (shape.kind !== "ok") {
+    const reason = shape.kind === "invalid_schema" ? shape.detail : `version ${shape.version} exceeds ${CURRENT_CATALOG_VERSION}`;
+    throw new Error(`[catalog] refusing to write invalid catalog shape (${reason}). CATALOG_WRITE_SCHEMA_INVALID`);
   }
 }

@@ -264,4 +264,113 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     expect(() => migrateCatalogForward({ version: 2.5, vendors: [], models: [], mappings: [], apiKeysByVendor: {} } as never, write)).toThrow(/invalid version/i);
     expect(write).not.toHaveBeenCalled();
   });
+
+  it("preserves valid v2 standalone create and requestProfile mappings during migration and rejects empty v2 requestMapping as invalid_schema", async () => {
+    const { CURRENT_CATALOG_VERSION } = await import("./types");
+
+    // 1) v2 standalone create: preserved 1 -> 1 across migration.
+    fs.writeFileSync(catalogFile(), JSON.stringify({
+      version: 2,
+      vendors: [{ key: "v2a", name: "V2A", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [{ id: "m-create", vendorKey: "v2a", taskKind: "chat", name: "Chat", enabled: true, create: { method: "POST", path: "/v2/chat" } }],
+      apiKeysByVendor: {},
+    }), "utf8");
+    const store1 = await import("./catalogStore");
+    const migrated1 = store1.readCatalog();
+    expect(migrated1.version).toBe(CURRENT_CATALOG_VERSION);
+    expect(migrated1.mappings).toHaveLength(1);
+    expect(migrated1.mappings[0]?.create.path).toBe("/v2/chat");
+
+    // 2) v2 requestProfile: preserved 1 -> 1 across migration.
+    vi.resetModules();
+    fs.writeFileSync(catalogFile(), JSON.stringify({
+      version: 2,
+      vendors: [{ key: "v2b", name: "V2B", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [{ id: "m-profile", vendorKey: "v2b", taskKind: "text_to_image", name: "Img", enabled: true, requestProfile: { method: "POST", path: "/v2/img" } }],
+      apiKeysByVendor: {},
+    }), "utf8");
+    const store2 = await import("./catalogStore");
+    const migrated2 = store2.readCatalog();
+    expect(migrated2.version).toBe(CURRENT_CATALOG_VERSION);
+    expect(migrated2.mappings).toHaveLength(1);
+    expect(migrated2.mappings[0]?.create.path).toBe("/v2/img");
+
+    // 3) v2 empty requestMapping: rejected as invalid_schema in place (never silently dropped 1 -> 0).
+    vi.resetModules();
+    const emptyV2Bytes = JSON.stringify({
+      version: 2,
+      vendors: [{ key: "v2c", name: "V2C", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [{ id: "m-empty", vendorKey: "v2c", taskKind: "chat", requestMapping: {} }],
+      apiKeysByVendor: {},
+    }, null, 2);
+    fs.writeFileSync(catalogFile(), emptyV2Bytes, "utf8");
+    const store3 = await import("./catalogStore");
+    expect(store3.readCatalog().mappings).toEqual([]);
+    expect(store3.modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(emptyV2Bytes);
+    expect(siblings(/\.broken-/)).toEqual([]);
+  });
+
+  it("classifies newer catalogs with null mapping.create as incompatible_projection without crashing", async () => {
+    const { CURRENT_CATALOG_VERSION } = await import("./types");
+    const { validateCatalogDiskShape } = await import("./catalogFileAccess");
+    const futureNullCreate = {
+      version: CURRENT_CATALOG_VERSION + 5,
+      vendors: [{ key: "v99", name: "V99", authType: "bearer", enabled: true, createdAt: "t", updatedAt: "t" }],
+      models: [],
+      mappings: [{ id: "m99", vendorKey: "v99", taskKind: "chat", create: null }],
+      apiKeysByVendor: {},
+    };
+    expect(validateCatalogDiskShape(futureNullCreate)).toEqual({
+      kind: "newer",
+      version: CURRENT_CATALOG_VERSION + 5,
+      compatibility: "incompatible_projection",
+    });
+
+    const bytes = JSON.stringify(futureNullCreate, null, 2);
+    fs.writeFileSync(catalogFile(), bytes, "utf8");
+    const store = await import("./catalogStore");
+    expect(() => store.readCatalog()).not.toThrow();
+    expect(() => store.getModelCatalogSnapshot()).not.toThrow();
+    expect(store.readCatalog().mappings).toEqual([]);
+    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("newer_on_disk");
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(bytes);
+  });
+
+  it("handles hostile version objects without throwing and never leaks raw secret version strings in diagnostics", async () => {
+    const { validateCatalogDiskShape } = await import("./catalogFileAccess");
+    const hostileObj = { version: { toString: 123 }, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
+    expect(validateCatalogDiskShape(hostileObj)).toEqual({
+      kind: "invalid_schema",
+      detail: "catalog version must be a positive integer (got object)",
+    });
+
+    const secretVersion = { version: "Bearer sk-version-secret-999999", vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
+    const verdict = validateCatalogDiskShape(secretVersion);
+    expect(verdict.kind).toBe("invalid_schema");
+    if (verdict.kind === "invalid_schema") {
+      expect(verdict.detail).not.toContain("sk-version-secret-999999");
+      expect(verdict.detail).toContain("got string");
+    }
+  });
+
+  it("clears stale readFailures when an invalid_schema catalog is externally deleted", async () => {
+    fs.writeFileSync(catalogFile(), JSON.stringify({ version: 0, vendors: [], models: [], mappings: [] }), "utf8");
+    const store = await import("./catalogStore");
+
+    expect(store.readCatalog().vendors).toEqual([]);
+    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
+    expect(() => store.upsertModelCatalogVendor({ key: "x", name: "X" })).toThrow(/CATALOG_INVALID_SCHEMA_READ_ONLY/);
+
+    // External deletion removes the broken file completely (no quarantine notice exists).
+    fs.rmSync(catalogFile(), { force: true });
+
+    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect(() => store.readCatalog()).not.toThrow();
+    expect(() => store.upsertModelCatalogVendor({ key: "fresh", name: "Fresh" })).not.toThrow();
+    expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["fresh"]);
+  });
 });
