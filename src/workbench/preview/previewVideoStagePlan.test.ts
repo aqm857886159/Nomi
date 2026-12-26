@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { playableClip } from '../timeline/timelinePlaybackUrl'
-import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import type { TimelineClip, TimelineTransition } from '../timeline/timelineTypes'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
 
@@ -19,7 +18,7 @@ function setup(clips: TimelineClip[], transitions: TimelineTransition[] = []) {
   timeline.tracks.find(track => track.id === 'videoTrack')!.clips = clips
   timeline.transitions = transitions
   const plan = createPreviewVideoStagePlanner(timeline)
-  return (frame: number, playing = true) => plan(frame, resolveTimelineTransitionsAtFrame(timeline, frame)[0] ?? null, playing)
+  return (frame: number, playing = true) => plan(frame, playing)
 }
 
 const a = clip('a', 0)
@@ -28,14 +27,34 @@ const c = clip('c', 60)
 const next = clip('d', 90, { url: 'd.mp4', offsetStartFrame: 15 })
 
 describe('continuous video stage', () => {
+  it('静止画面占主行槽位，进出转场都不接视频时钟', () => {
+    const still = clip('still', 30, { type: 'image', url: 'street.png' })
+    const plan = setup([a, still, c], [
+      { type: 'dissolve', fromClipId: 'a', toClipId: 'still', durationFrames: 10 },
+      { type: 'fade', fromClipId: 'still', toClipId: 'c', durationFrames: 10 },
+    ])
+    for (const frame of [30, 35, 40, 59]) {
+      expect(plan(frame).activeSlot).toMatchObject({ clip: still, bindMediaClock: false })
+      expect(plan(frame).slots.filter(slot => slot.bindMediaClock)).toHaveLength(0)
+    }
+    expect(plan(65).slots.slice(0, 2)).toMatchObject([
+      { clip: still, bindMediaClock: false, playheadFrame: 59 }, { clip: c, bindMediaClock: true },
+    ])
+  })
+
+  it('同一行叠着，晚开的优先，同起点按编号，空隙和结束帧不延长', () => {
+    const same = clip('z', 6, { endFrame: 12 })
+    const plan = setup([a, same, clip('m', 6, { endFrame: 18 })])
+    expect([0, 6, 12, 18, 30].map(frame => plan(frame).activeSlot?.clip.id)).toEqual(['a', 'z', 'm', 'a', undefined])
+  })
   it('keys an entire split run by its first clip and pre-seeks only the first clip of the next segment', () => {
     const plan = setup([next, b, a, c])
     for (const active of [a, b, c]) {
       const frame = active.startFrame + 4
-      const { slots, activeVideoSlot } = plan(frame)
+      const { slots, activeSlot } = plan(frame)
       expect(slots).toHaveLength(2)
-      expect(slots[0]).toBe(activeVideoSlot)
-      expect(activeVideoSlot).toMatchObject({
+      expect(slots[0]).toBe(activeSlot)
+      expect(activeSlot).toMatchObject({
         segKey: 'seg:a', clip: active, stageRole: 'visible', playing: true, playheadFrame: frame, bindMediaClock: true, opacity: 1,
       })
       expect(slots[1]).toMatchObject({
@@ -50,27 +69,27 @@ describe('continuous video stage', () => {
     'starts a new segment for %o', change => {
       const plan = setup([a, { ...b, ...change }])
       expect(plan(0).slots.map(s => s.segKey)).toEqual(['seg:a', 'seg:b'])
-      expect(plan(30).activeVideoSlot?.segKey).toBe('seg:b')
+      expect(plan(30).activeSlot?.segKey).toBe('seg:b')
     },
   )
 
   it('compares resolved sources and accepts matching clips without node IDs', () => {
     const saved = new Map([['a.mp4', { url: 'resolved.mp4' }], ['alias.mp4', { url: 'resolved.mp4' }]])
     const resolved = [a, { ...b, url: 'alias.mp4' }].map(item => playableClip(item, [], saved))
-    expect(setup(resolved)(30).activeVideoSlot).toMatchObject({ segKey: 'seg:a', url: 'resolved.mp4' })
-    expect(setup([a, b].map(item => ({ ...item, sourceNodeId: '' })))(30).activeVideoSlot?.segKey).toBe('seg:a')
+    expect(setup(resolved)(30).activeSlot).toMatchObject({ segKey: 'seg:a', url: 'resolved.mp4' })
+    expect(setup([a, b].map(item => ({ ...item, sourceNodeId: '' })))(30).activeSlot?.segKey).toBe('seg:a')
   })
 
   it('holds the upcoming segment through a gap and mounts nothing past the end', () => {
     const plan = setup([a, clip('later', 40, { offsetStartFrame: 30 })])
     expect(plan(29).slots.map(s => s.segKey)).toEqual(['seg:a', 'seg:later'])
     for (const frame of [30, 39]) {
-      expect(plan(frame).activeVideoSlot).toBeNull()
+      expect(plan(frame).activeSlot).toBeNull()
       expect(plan(frame).slots).toMatchObject([{
         segKey: 'seg:later', stageRole: 'standby', playheadFrame: 40, playing: false, bindMediaClock: false, opacity: 0,
       }])
     }
-    expect(plan(40).activeVideoSlot?.segKey).toBe('seg:later')
+    expect(plan(40).activeSlot?.segKey).toBe('seg:later')
     expect(plan(70).slots).toEqual([])
     expect(setup([])(0).slots).toEqual([])
   })
@@ -94,13 +113,13 @@ describe('continuous video stage', () => {
       { type, fromClipId: 'a', toClipId: 'b', durationFrames: 12 },
     ])
     expect(plan(29).slots.map(s => s.segKey)).toEqual(['seg:a', 'seg:b'])
-    const { slots, transition, activeVideoSlot } = plan(33)
+    const { slots, transition, activeSlot } = plan(33)
     expect(slots).toMatchObject([
       { segKey: 'seg:a', clip: a, stageRole: 'standby', playing: false, playheadFrame: 29, bindMediaClock: false, opacity: transition!.outgoingOpacity * (1 - transition!.incomingOpacity) },
       { segKey: 'seg:b', clip: b, stageRole: 'visible', playing: true, playheadFrame: 33, bindMediaClock: true, opacity: 1 },
       { segKey: 'seg:d', clip: next, stageRole: 'standby', playing: false, playheadFrame: 90, bindMediaClock: false, opacity: 0 },
     ])
-    expect(activeVideoSlot).toBe(slots[1])
+    expect(activeSlot).toBe(slots[1])
     expect(plan(33, false).slots.every(s => !s.playing)).toBe(true)
     expect(plan(42).slots.map(s => [s.segKey, s.opacity])).toEqual([['seg:b', 1], ['seg:d', 0]])
     for (let frame = 0; frame <= 150; frame++) {
