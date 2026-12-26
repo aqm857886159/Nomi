@@ -702,3 +702,51 @@ describe('调用到它的地方', () => {
     assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
   })
 })
+
+describe('多模型派工护栏（modelRoutingProblems）', () => {
+  const base = '范围：只改 docs/a.md。\n不碰：src/。\n停点：完成就停。'
+
+  test('旧任务书不含模型声明时零误伤', () => {
+    assert.deepEqual(checker.modelRoutingProblems(base), [])
+    assert.deepEqual(checkDispatchBrief(base), [])
+  })
+
+  test('1. Sonnet 5.6 设 high/xhigh/max 拦下；low/medium 与禁用说明放行', () => {
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：Sonnet 5.6 (high)`).join(), /Sonnet 5\.6/)
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：claude-sonnet-5-6 --effort xhigh`).join(), /Sonnet 5\.6/)
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：Sonnet 5.6 max`).join(), /Sonnet 5\.6/)
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：Sonnet 5.6 (medium)`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：Sonnet 5.6 low（禁止 high/xhigh）`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：Opus 5.6 (medium)`), [])
+  })
+
+  test('2. GPT-6.3 Astra / Codex 开 xhigh/persistent 缺预算或理由拦下；齐全放行', () => {
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：GPT-6.3 Astra xhigh`).join(), /改动预算/)
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：Codex Persistent\n改动预算：3 个文件 80 行`).join(), /升级理由/)
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：6.3-astra xhigh\n升级理由：根因未定`).join(), /改动预算/)
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：GPT-6.3 Astra xhigh\n改动预算：3 个文件 80 行\n升级理由：跨文件竞态诊断`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：GPT-6.3 Astra medium`), [])
+  })
+
+  test('3. 常规任务点名 Gemini 4 Carbon 拦下；带升级理由或深水区语境放行', () => {
+    assert.match(checker.modelRoutingProblems(`${base}\n模型：Gemini 4 Carbon`).join(), /Neon/)
+    assert.match(checker.modelRoutingProblems(`${base}\n执行模型：gemini-4-carbon`).join(), /Neon/)
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：Gemini 4 Carbon\n升级理由：Neon 连败两次`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：Gemini 4 Carbon（并发竞态安全审计）`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n模型：Gemini 4 Neon (high)`), [])
+  })
+
+  test('4. 写审分离：同家族自审拦下；跨家族或带不可用理由放行', () => {
+    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Carbon`).join(), /写审分离/)
+    assert.match(checker.modelRoutingProblems(`${base}\n实现模型：Opus 5.6\n验收模型：Sonnet 5.6 low`).join(), /写审分离/)
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：GPT-6.3 Astra medium`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Neon\n跨模型不可用理由：Win-Codex 与 Mac-Claude 额度耗尽`), [])
+  })
+
+  test('5. Claude 子线等待 >= 5 分钟拦下；< 4 分钟或后台分段放行', () => {
+    assert.match(checker.modelRoutingProblems(`${base}\nClaude 子线执行：sleep 360 后检查结果。`).join(), /5 分钟缓存寿命/)
+    assert.match(checker.modelRoutingProblems(`${base}\nOpus 子 agent 前台等待 6 分钟。`).join(), /5 分钟缓存寿命/)
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\nClaude 子线执行：sleep 180 后检查结果。`), [])
+    assert.deepEqual(checker.modelRoutingProblems(`${base}\nSonnet 子线长任务放后台分段等，每段不超过 4 分钟（避免等待 5 分钟缓存失效）。`), [])
+  })
+})

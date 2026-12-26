@@ -3,6 +3,23 @@
 > 谁读：协调会话（见 [编排手册](agent-orchestration-playbook.md) §19）。
 > 第一版 2026-10-08（用户：「把这个放入仓库作为以后类似的工作模式……收集数据持续更新这些注意要点和规则」）。本文讲「怎么跑、怎么用数据改规矩」；Codex 的规矩和画像在 [codex/](codex/) 目录。
 
+## 1. 多模型能力画像、强度分级与异构派工
+
+按任务特征选模型与强度（`effort`），避免「一刀切顶配烧额」或「同家族自写自审」：
+
+| 引擎 / 模型 | 定位与强项 | 已知短板与风险 | 推荐强度 / 护栏 |
+|---|---|---|---|
+| **OpenAI Codex · `GPT-6.3 Astra`** | 1M 上下文、原生音/视/图多模态；执行快、交互前端/3D 原型强；对抗评审与独立验收稳 | 容易过度建造（「不知何时停手」）、自审盲区、`xhigh`/`Persistent` 极耗配额 | 机械 `low`，有界实现/评审/验收/调研 `medium`，诊断 `high`；**`xhigh`/`Persistent` 必带改动预算 + 升级理由** |
+| **Google Antigravity · `Gemini 4 Neon`** | 默认日常旗舰（Antigravity 内 512K 上下文、API 1M）；速度与编码代理性价比均衡，输出克制 | 深层并发/状态机根因偶发症状修补，无约束时可能放大重构面 | 日常开发默认 `high`（硬算法可升 `xhigh`），常规执行优先 **`Orchestrator`（`Neon` 规划 + `Helium` 执行，连败 2 次回退规划）** |
+| **Google Antigravity · `Gemini 4 Carbon`** | 深度长周期架构、多仓排障、并发竞态与形式化/安全审计 | 慢、耗配额，日常任务收益低 | **仅升级使用**（`high`）；派工须注明升级理由（架构/并发/竞态/安全审计/卡壳/死锁/二轮） |
+| **Claude Code · `Opus 5.6`** | 1M 上下文、Adaptive Thinking 常开；复杂多文件重构、深根因追踪、空间/视觉与 3D 领先 | `max` 档偏啰嗦且耗额；安全分类器偶发误拒；高强度审 PR 噪音多 | 规划/合同/重构 `medium`，代码审查/拆解 `low` 即可抓高召回关键问题 |
+| **Claude Code · `Sonnet 5.6`** | 1M 上下文、速度约 Opus 3×；低强度即可抓出大部分常见 bug | **`high`/`xhigh`/`max` 易触发失控子 agent 循环（5×–8× token 消耗，不如 `Opus medium`）** | **硬封顶 `low`/`medium`**；不够用直接升 `Opus 5.6 low/medium` |
+
+**三条跨模型铁律**（派工检查 `scripts/check-dispatch-brief.mjs` 自动拦截显式违规）：
+1. **写审分离（Writer ≠ Reviewer）**：显式声明的作者模型与评审模型不得同属一家家族（`claude` / `gemini` / `openai-codex`），确因额度不可用须写 `跨模型不可用理由：`；同一会话严禁自写自审。
+2. **Claude 子线 5 分钟缓存纪律**：子线 prompt cache 默认 TTL 为 5 分钟，单次前台等待/命令必须 **`< 4 分钟`**（禁 `sleep >= 300s` 或前台 `等待 >= 5 分钟`），长任务放后台分段等；自定义子线建议设 `autoCompactWindow: 250000`、并发 ≤ 7（实测依据见 [read-official-cache-rules-before-designing-lines.md](../lessons/read-official-cache-rules-before-designing-lines.md)）。
+3. **升级梯队与熔断**：`Helium` → `Neon high` → `Neon xhigh` → `Carbon high`；`Sonnet 5.6 low/med` → `Opus 5.6 low/med`；`Astra low/med` → `Astra high`（`xhigh`/`Persistent` 须预算+理由）。同项连败 2 次或命中热点直接停下做类根因复盘，不硬磨。
+
 ## 2. 每个改动走的流水线
 
 1. **任务书**（协调会话写）：引用户原话；写清根因或合同、「别动什么」、交付物；结构改动附必红测试清单。模板见 [codex/templates/](codex/templates/)。
