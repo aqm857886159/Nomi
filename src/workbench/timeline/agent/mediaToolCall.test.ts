@@ -6,7 +6,7 @@ import { createProjectSessionTestHarness } from '../../project/projectSessionTes
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import { useSavedLinks } from '../timelinePlaybackUrl'
-import { applyMediaToolCall, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
+import { applyMediaToolCall, resolveCanvasAssetIdsOp, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
 
 const videoAsset: DesktopAssetDto = {
   id: 'stable-video-id',
@@ -148,7 +148,11 @@ describe('project-scoped media Agent tools', () => {
     await session.open('project-1')
     useGenerationCanvasStore.setState({ nodes: [{ id: 'node-d', kind: 'video', title: '备选', position: { x: 0, y: 0 } }] })
     const refused = (projectId: string) => applyMediaToolCall('get_media', { assetId: 'node-d', projectId }, runtime()).catch((error: Error) => error.message)
-    expect(await refused('project-1')).toContain('node-d is canvas shot node-d "备选"')
+    const msg = await refused('project-1')
+    expect(msg).toContain('node-d is canvas shot node-d "备选"')
+    expect(msg).toContain('sourceId')
+    expect(msg).toContain('references')
+    expect(msg).not.toContain('It needs no lookup:')
     expect(await refused('project-2')).toContain('Nothing is called node-d')
     useGenerationCanvasStore.setState({ nodes: [] })
     session.dispose()
@@ -199,6 +203,75 @@ describe('project-scoped media Agent tools', () => {
         .resolves.toMatchObject({ media: { id: 'asset-old-take' } })
       await expect(applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'node-d:node-d-r2' }, deps))
         .resolves.toMatchObject({ media: { id: 'asset-owned' } })
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: [] })
+      session.dispose()
+    }
+  })
+
+  it('resolves canvas version IDs to library asset IDs and reports unhosted versions honestly', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    const deps = runtime()
+    const importedAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-imported-1', name: 'ref.png',
+      data: { mediaType: 'image', contentType: 'image/png', url: 'nomi-local://project-1/assets/ref.png' },
+    }
+    const stagingAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-staging-1', name: 'staging.png',
+      data: { mediaType: 'image', contentType: 'image/png', url: 'nomi-local://project-1/assets/staging.png' },
+    }
+    const trimAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-trim-1', name: 'trim.mp4',
+      data: { mediaType: 'video', contentType: 'video/mp4', url: 'nomi-local://project-1/assets/trim.mp4' },
+    }
+    const panoAsset: DesktopAssetDto = {
+      ...videoAsset, id: 'asset-pano-1', name: 'pano.png',
+      data: { mediaType: 'image', contentType: 'image/png', url: 'nomi-local://project-1/assets/pano.png' },
+    }
+    deps.listProjectAssets = vi.fn(async () => [importedAsset, stagingAsset, trimAsset, panoAsset])
+    useGenerationCanvasStore.setState({ nodes: [
+      {
+        id: 'gen-v2-image-1', kind: 'image', title: '参考图', position: { x: 0, y: 0 },
+        result: { id: 'asset-gen-v2-image-1-asset-imported-1', type: 'image', assetId: 'asset-imported-1', url: 'nomi-local://project-1/assets/ref.png', createdAt: 1 },
+        history: [{ id: 'staging-shot-gen-v2-image-1-100', type: 'image', assetRefId: 'asset-staging-1', createdAt: 1 }],
+      },
+      {
+        id: 'gen-v2-video-1', kind: 'video', title: '裁剪视频', position: { x: 1, y: 0 },
+        result: { id: 'video-trim-200', type: 'video', url: 'nomi-local://project-1/assets/trim.mp4', createdAt: 2 },
+        history: [{ id: 'panorama-asset-300', type: 'image', assetId: 'asset-pano-1', createdAt: 3 }],
+      },
+      {
+        id: 'gen-v2-image-unhosted', kind: 'image', title: '未落库版本', position: { x: 2, y: 0 },
+        result: { id: 'remote-result-400', type: 'image', url: 'https://example.com/temp.png', createdAt: 4 },
+      },
+    ] })
+    try {
+      const result = await resolveCanvasAssetIdsOp({
+        projectId: 'project-1',
+        ids: [
+          'asset-gen-v2-image-1-asset-imported-1',
+          'staging-shot-gen-v2-image-1-100',
+          'video-trim-200',
+          'gen-v2-video-1:panorama-asset-300',
+          'remote-result-400',
+          'gen-v2-image-1',
+          'does-not-exist',
+        ],
+      }, deps)
+      expect(result).toEqual({
+        resolved: {
+          'asset-gen-v2-image-1-asset-imported-1': 'asset-imported-1',
+          'staging-shot-gen-v2-image-1-100': 'asset-staging-1',
+          'video-trim-200': 'asset-trim-1',
+          'gen-v2-video-1:panorama-asset-300': 'asset-pano-1',
+        },
+        unhosted: ['remote-result-400'],
+      })
+      const unhostedMsg = await applyMediaToolCall('get_media', { projectId: 'project-1', assetId: 'remote-result-400' }, deps).catch((error: Error) => error.message)
+      expect(unhostedMsg).toContain('remote-result-400 is a version of canvas shot gen-v2-image-unhosted "未落库版本"')
+      expect(unhostedMsg).toContain('no library asset')
+      expect(unhostedMsg).toContain('sourceId')
     } finally {
       useGenerationCanvasStore.setState({ nodes: [] })
       session.dispose()

@@ -1262,3 +1262,124 @@ it('refuses a document-admitted draft when the renderer that owns plans is unrea
     params:{operation:'create',candidate:{candidateId:'c',revision:1,moduleId:'generation.single-shot',providerId:'fixture-provider',modelId:'fixture-model',mode:'text-to-image',prompt:'Original',parameters:{},references:[]}}}))
     .rejects.toThrow('storyboard_renderer_required')
 })
+
+describe('canvas version ID resolution before pinAssetReference', () => {
+  const imageHash = 'a'.repeat(64)
+  const refRegistry = createModuleRegistry([{
+    moduleId: 'generation.single-shot',
+    version: '1.0.0',
+    inputKinds: ['text', 'image'],
+    outputKinds: ['image'],
+    modes: ['text_to_image', 'image_edit'],
+    parameterSchema: {},
+    assetInputSchema: { references: { kind: 'image', max: 4 } },
+    providers: [{
+      providerId: 'fixture-provider',
+      models: [{
+        modelId: 'fixture-model',
+        modes: ['text_to_image', 'image_edit'],
+        parameterSchema: {},
+        capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true },
+      }],
+    }],
+  }])
+  const resolveAssetReferenceIdentity = (_projectId: string, assetId: string) =>
+    assetId === 'asset-lib-1' ? { contentHash: imageHash, version: 1, kind: 'image' as const } : undefined
+
+  it('resolves canvas version IDs on create and skips IPC for library asset IDs', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const requestRenderer = vi.fn(async (op: string, payload: unknown) => {
+      expect(op).toBe('canvas.resolve-asset-ids')
+      const ids = (payload as { ids: string[] }).ids
+      return {
+        resolved: Object.fromEntries(ids.filter((id) => id === 'asset-gen-v2-image-1-asset-lib-1').map((id) => [id, 'asset-lib-1'])),
+        unhosted: ids.filter((id) => id === 'staging-shot-unhosted-1'),
+      }
+    })
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry: refRegistry, operations, requestRenderer, resolveAssetReferenceIdentity }))
+
+    const direct = await handler({
+      capability: 'create',
+      lease,
+      params: {
+        shots: [{ prompt: 'with lib ref', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [{ assetId: 'asset-lib-1' }] }],
+      },
+    }) as { operation: GenerationOperation }
+    expect(requestRenderer).not.toHaveBeenCalled()
+    expect(direct.operation.shots?.[0]?.candidate.references).toEqual([{ assetId: 'asset-lib-1', contentHash: imageHash, version: 1, kind: 'image' }])
+
+    const viaCanvas = await handler({
+      capability: 'create',
+      lease,
+      params: {
+        shots: [{ prompt: 'with canvas ref', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [{ assetId: 'asset-gen-v2-image-1-asset-lib-1' }] }],
+      },
+    }) as { operation: GenerationOperation }
+    expect(requestRenderer).toHaveBeenCalledTimes(1)
+    expect(viaCanvas.operation.shots?.[0]?.candidate.references).toEqual([{ assetId: 'asset-lib-1', contentHash: imageHash, version: 1, kind: 'image' }])
+
+    await expect(handler({
+      capability: 'create',
+      lease,
+      params: {
+        shots: [{ prompt: 'with unhosted ref', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [{ assetId: 'staging-shot-unhosted-1' }] }],
+      },
+    })).rejects.toThrow(/版本\/结果 id/)
+
+    await expect(handler({
+      capability: 'create',
+      lease,
+      params: {
+        shots: [{ prompt: 'with ghost ref', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [{ assetId: 'does-not-exist' }] }],
+      },
+    })).rejects.toThrow(/does-not-exist/)
+  })
+
+  it('resolves canvas version IDs on plan patch and fails closed when the renderer is unavailable', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const requestRenderer = vi.fn(async (op: string, payload: unknown) => {
+      if (op === 'canvas.resolve-asset-ids') {
+        const ids = (payload as { ids: string[] }).ids
+        return {
+          resolved: Object.fromEntries(ids.filter((id) => id === 'video-trim-99').map((id) => [id, 'asset-lib-1'])),
+          unhosted: [],
+        }
+      }
+      return [{ operationId: 'op-patch', shotId: 'shot-1', nodeIds: [] }]
+    })
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry: refRegistry, operations, requestRenderer, resolveAssetReferenceIdentity }))
+    await handler({
+      capability: 'create',
+      lease,
+      params: {
+        operationId: 'op-patch',
+        shots: [{ shotId: 'shot-1', prompt: 'one', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [] }],
+      },
+    })
+    await handler({
+      capability: 'plan',
+      lease,
+      params: {
+        operationId: 'op-patch',
+        shotId: 'shot-1',
+        patch: { references: [{ assetId: 'video-trim-99' }] },
+      },
+    })
+    const after = await operations.read('project-1', 'op-patch')
+    expect(after?.shots?.[0]?.candidate.references).toEqual([{ assetId: 'asset-lib-1', contentHash: imageHash, version: 1, kind: 'image' }])
+
+    const offlineHandler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: refRegistry,
+      operations,
+      requestRenderer: async () => { throw new Error('renderer offline') },
+      resolveAssetReferenceIdentity,
+    }))
+    await expect(offlineHandler({
+      capability: 'create',
+      lease,
+      params: {
+        shots: [{ prompt: 'offline canvas ref', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [{ assetId: 'asset-gen-v2-image-1-asset-lib-1' }] }],
+      },
+    })).rejects.toThrow(/版本\/结果 id/)
+  })
+})
