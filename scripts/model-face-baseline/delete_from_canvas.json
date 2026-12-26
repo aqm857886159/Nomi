@@ -1,0 +1,55 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.delete",
+  "description": "Delete exact nodes (shots, artifacts, director references) from the canvas. The user names what to delete. Never to clean up on your own initiative (arrange_canvas tidies without removing); never for nodes you did not read in look_at_canvas. nodeIds are exact current ids from look_at_canvas; stale ids are rejected. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "nodeIds": [
+          "node-a",
+          "node-b"
+        ]
+      },
+      "when": "Delete two nodes the user pointed at:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "maintenance",
+  "mcpTransportFields": null,
+  "name": "delete_from_canvas",
+  "nextAction": "user_sees_confirm_card",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Delete exact nodes (shots, artifacts, director references) from the canvas.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "nodeIds": {
+        "items": {
+          "description": "maxLength=512.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 24,
+        "minItems": 1,
+        "type": "array"
+      },
+      "reason": {
+        "description": "maxLength=300.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "nodeIds"
+    ],
+    "type": "object"
+  }
+}
