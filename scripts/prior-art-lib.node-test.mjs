@@ -32,10 +32,8 @@ const GOOD_SECTION = `# 方案
 ## 范围
 `
 
-test('目标：模板 ★0 标题和旧标题核同一节，出处不足不能静默跳过', () => {
-  const template = fs.readFileSync(new URL('../docs/engineering/design-card.md', import.meta.url), 'utf8')
-  const heading = template.match(/^\| (★0 [^（|]+)（/m)?.[1].trim()
-  assert.ok(heading, '模板必须声明 ★0 格名')
+test('目标：带 ★0 格号的旧标题和不带的核同一节，出处不足不能静默跳过', () => {
+  const heading = '★0 先查别人'
   for (const title of [heading, `${heading}（补充说明）`, '先查别人', '先查别人（补充说明）']) {
     for (const level of ['##', '###']) {
       const markdown = GOOD_SECTION.replace('## 先查别人', `${level} ${title}`)

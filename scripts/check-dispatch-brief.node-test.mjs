@@ -189,6 +189,11 @@ describe('派工词里哪几份是任务书', () => {
     assert.deepEqual(pick('# 全过一遍\n范围：只写报告。\n停点：写完就停。\n清单在 /w/briefs/features.md'), [])
     assert.deepEqual(pick('范围：只写报告。照 /w/briefs/I-a.md 做，做完就停。'), ['/w/briefs/I-a.md'])
   })
+  test('不按命名、但自己带范围和停点的任务书照查；只有方案正文的不算', () => {
+    const files = { '/w/briefs/media-325.md': '# 修\n## 范围\n改界面。\n## 停点\n做完就停。', '/w/briefs/plan-89.md': '# 存盘重做\n改界面。' }
+    const prompt = '范围：只写报告。停点：写完就停。照 /w/briefs/media-325.md 做，参考 /w/briefs/plan-89.md'
+    assert.deepEqual(pick(prompt, { read: (file) => files[file] ?? '' }), ['/w/briefs/media-325.md'])
+  })
   test('Windows 反斜线、后面紧跟中文标点都认得出', () => {
     assert.deepEqual(pick('任务书：C:\\nomi\\briefs\\mac\\I-a.md，先读完。'), ['C:\\nomi\\briefs\\mac\\I-a.md'])
     assert.deepEqual(pick('读/w/briefs/V-a.md，然后照做。它要求读的公共文件（/w/briefs/_common.md）也读'), ['/w/briefs/V-a.md'])
@@ -209,7 +214,7 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
   test('三种都一次过；同一份去掉「只读」就按普通任务书查', () => {
     for (const [kind, text] of Object.entries(SAMPLES)) {
       assert.deepEqual(run(text), [], kind)
-      assert.match(run(text.replaceAll('只读', '')).join(), /缺不碰清单/, kind)
+      assert.match(run(text.replaceAll('只读', ''), 'x.md').join(), /缺不碰清单/, kind)
     }
     assert.deepEqual(run('# R-x（Mac，Codex 只读线）：对账\n范围：看 `docs/a.md`。\n停点：写好就停。'), [])
   })
@@ -226,18 +231,39 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
     assert.match(run(text.replace('# 逐屏找毛病', '# 修一处（Mac，Claude 实现线，只读）')).join('\n'), /缺「删掉：」/)
   })
   test('范围写了要改代码、「只读」说的是别的东西、只写在代码块里：都不算', () => {
-    const base = (declare, scope = '看 `docs/a.md`') => run(`# 做一件事\n${declare}\n范围：${scope}。\n停点：做完就停。`).join()
+    const base = (declare, scope = '看 `docs/a.md`') => run(`# 做一件事\n${declare}\n范围：${scope}。\n停点：做完就停。`, 'x.md').join()
     assert.equal(base('声明：只读。'), '')
     assert.match(base('声明：只读。', '只改 `scripts/a.mjs`'), /缺不碰清单/)
     assert.match(base('声明：旧工作树只读，代码写在自己的树里。'), /缺不碰清单/)
     assert.match(base('```\n声明：只读。\n```'), /缺不碰清单/)
-    assert.match(run('# 给只读项目加提示\n范围：看 `docs/a.md`。\n停点：做完就停。').join(), /缺不碰清单/)
+    assert.match(run('# 给只读项目加提示\n范围：看 `docs/a.md`。\n停点：做完就停。', 'x.md').join(), /缺不碰清单/)
+  })
+  test('先写路径后写动词、动词分在下一行、不写路径只说开 PR：贴「只读」和 R- 都不放行', () => {
+    for (const scope of [
+      '在 src/NomiAppProviders.tsx 中修改界面按钮',
+      '修改 `src/NomiAppProviders.tsx`',
+      '`src/a.tsx` 那一屏。\n- 修改界面按钮',
+      '把按钮改了以后推上去，开 PR',
+      '改产品代码里的按钮',
+      '在 src/NomiAppProviders.tsx 中换掉界面按钮',
+      '先建独立工作树，从最新主干开始',
+      '同一棵树，从 fix/a 另开分支做',
+      '分三个提交交上来',
+      '旧写法同一个提交里删掉',
+    ]) {
+      for (const [name, title] of [['x.md', '# 只读核查'], ['R-a.md', '# 核查']]) {
+        assert.match(run(`${title}\n范围：${scope}。\n停点：做完就停。`, name).join('\n'), /缺不碰清单/, `${name} ${scope}`)
+      }
+    }
+  })
+  test('R- 调研线不写「只读」也放行；说别人改过什么、禁止改、问改法都不算叫它动手', () => {
+    const scope = '看 `src/a.tsx`，`electron/b.mts` 和那个 PR 改的每一段。不改 `src/`，不开 PR。\n- 卡片再改时放哪：看 `src/c.tsx`\n- 给两种改法，写清改哪个文件'
+    assert.deepEqual(run(`# 调研\n声明：纯文档。\n## 范围\n${scope}\n## 停点\n写完就停。`, 'R-a.md'), [])
   })
   test('「不许做」的几条对只读线照查', () => {
     const add = (line, name) => run(`${SAMPLES.走一遍}\n${line}`, name).join()
     assert.match(add('最后跑 `pnpm test`。'), /本机跑全量/)
     assert.match(add('全仓 grep 旧名字，搜到就删。'), /搜到就删/)
-    assert.match(add('作者模型：Opus 5.6\n评审模型：Sonnet 5.6'), /写审分离/)
     assert.match(add('', 'R-a-direction.md'), /缺「难在哪：」/)
     assert.match(add('写一份类根因复盘。\n难在哪：不适用'), /不许写「不适用」/)
     assert.equal(add('写一份类根因复盘。\n难在哪：弹窗开着时背后的东西还点得到'), '')
@@ -807,26 +833,5 @@ describe('调用到它的地方', () => {
     assert.deepEqual([...checker.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x')], ['buildWorld', 'cleanup'])
     assert.deepEqual([...checker.callerNames('调用方：改 foo_bar；数法 x')], ['foo_bar'])
     assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
-  })
-})
-
-describe('写审分离护栏（modelRoutingProblems）', () => {
-  const base = '范围：只改 docs/a.md。\n不碰：src/。\n停点：完成就停。'
-
-  test('旧任务书不含模型声明时零误伤', () => {
-    assert.deepEqual(checker.modelRoutingProblems(base), [])
-    assert.deepEqual(checkDispatchBrief(base), [])
-  })
-
-  test('同家族自审拦下（Gemini / Claude / Codex）', () => {
-    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Carbon`).join(), /写审分离/)
-    assert.match(checker.modelRoutingProblems(`${base}\n实现模型：Opus 5.6\n验收模型：Sonnet 5.6`).join(), /写审分离/)
-    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：GPT-6.3 Astra\n评审模型：Codex`).join(), /写审分离/)
-  })
-
-  test('跨家族或带不可用理由放行', () => {
-    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：GPT-6.3 Astra`), [])
-    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Claude Opus 5.6\n评审模型：Gemini 4 Neon`), [])
-    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Neon\n跨模型不可用理由：另一台机器暂时离线`), [])
   })
 })

@@ -23,7 +23,6 @@ export const DEFAULT_GUARD_ENTRIES = Object.freeze(['scripts/merge-preflight.mjs
 export const DEFAULT_GUARD_DATA = Object.freeze([
   ROUTING_FILE,
   'scripts/lib/context-attribution.json',
-  'docs/engineering/design-card.md',
 ])
 
 const realGit = (args, cwd = repoRoot) => execFileSync('git', args, {

@@ -49,7 +49,7 @@
 | 触发面 | 做什么 | 执行点 |
 |---|---|---|
 | 用第三方库 / 框架 / 模型的 API（R5.1） | Context7（或官方站）实查，照官方语义写 | `model-doc-check.sh` hook |
-| 做方案（R5.2） | 照规则 P5「动手前想清楚怎么做到最好」的五步，结果写进设计卡 ★0 | `check:pr-judgement`「先查别人」（新增或改动自写登记） |
+| 做方案（R5.2） | 照规则 P5「动手前想清楚怎么做到最好」 | `check:pr-judgement`「先查别人」（新增或改动自写登记） |
 | 要写一段通用能力（旧 R20） | build-vs-buy 三问：通用吗？别人怎么做（实查，不凭记忆）？在不在护城河上（在就自研到底，不在就用标准实现或行为对齐标准）？ | `check:self-written` |
 | 接框架 / SDK / 运行时（R5.4） | 规则 R5.4「接框架 / SDK」，细则见下 | `check:framework-boundary`、`check:framework-surface` |
 | 外部也读写的格式 / 协议 / 契约（旧 R31，建议） | 先找规范或事实标准，写「规范链接 / 我们的偏差 / 偏差理由」；扩展只放标准留的扩展点，不另起平行文件；**偏好不是理由** | 无，收货抽查 |
@@ -186,24 +186,12 @@ P3「全绿不等于完成」的量化门，按触发做：
 
 ## RW 方向检查（旧 R21.2「重写判据」升级）
 
-触发、动作和谁定都在正本 RW 条，模板 [`direction-check-template.md`](engineering/direction-check-template.md)。这里只写执行点怎么工作：
-
-- **数次数**：`node scripts/fix-churn.mjs` 算文件 / 目录 / 概念 / revert 几种（含 `scripts/` 源码，目录不设文件数上限，同一提交只计一次），派工前先跑；评测掉分回滚、第 N 轮、第三个特例分支靠任务书和人看。
-- **提交时拦**：git commit-msg `scripts/check-direction-trailer.mjs` 查 fix 提交碰热点时带没带 `Direction-Check: <复盘路径>`，文档须在 `docs/` 下、存在、不是空壳；按内容判，没有环境变量开关；revert 与 merge 不拦。CI 不再重复查。
-- **只提醒**：`edit-time-reminder`（同一个计数器）；用户消息出现「第 N 轮 / 再修 / 又坏了 / 还是不对」时 `self-check` 注入提示块。把 fix 写成 feat 绕开没有门岗，靠评审退回。
-- 选重写时范围限一个模块。根因合同可带 `rewrite_decision: { decision, characterization_test }`，写了就必须成立。起因与限制见编排手册 §20。
+触发和动作都在正本 RW 条。数次数用 `node scripts/fix-churn.mjs <路径>`（文件 / 目录 / 概念 / revert，含 `scripts/` 源码），派工前先跑。选重写时范围限一个模块。
 
 ## P2 修复走根因流程（旧 R21 / R21.1 / R21.3）
 
-**触发**不按目录或改动大小豁免。这一次怎么修，步骤和合同字段只住在 `.agents/skills/root-cause-remediation/SKILL.md`。
+**触发**不按目录或改动大小豁免。这一次怎么修，步骤只住在 `.agents/skills/root-cause-remediation/SKILL.md`。没拦住的原因只有四种：没这一关；只查写没写；判据漏了这种形状；没人跑。
 
-**哪一步本该拦住**：从派工、设计、实现、验收、门岗、合并、发版、交接、值守里选最早能拦的一步。没拦住的原因只有四种：没这一关；只查写没写；判据漏了这种形状；没人跑。
-
-**谁在拦**：`pnpm run check:root-cause-contracts` 对 schema 不合法、`poka_yoke_tier`、纯文字防线硬红，其余警告；修的是逃逸 bug 时由合并前扫描（`scripts/merge-preflight.mjs`）要求带合同；「第二次修同一类问题」目前**没有门岗**，靠协调会话人工。`recurrence_check_on`（默认合并日 + 30 天）与 `detected_by`（user / post-release / walkthrough / ci / review）：recurring、高风险或逃逸 bug（`detected_by` 为 user 或 post-release）的新合同必填，老合同按日期前缀豁免。
-
-**`invariant_owner_layer`（2026-09-07 起）**：这条不变量从此归哪层管、那一层有没有测试？填 `layer`（确实没人管填 `none`）、`tests`、`structural_ticket`（`none` 或无测试时必填且必须存在）。填 `none` 是诚实答案，代价是一份结构工单。
-
-**先数门（`doors`，2026-09-11 起）**：连着三簇 bug 都是「不变量只在一扇门上实现，另一个入口绕过去」。门表用 `node scripts/door-map.mjs <符号或文件>` 生成不手写，字段见技能第 5 步；合同检查自己调 door-map 核对（path 存在、符号对得上、`after` 等于 `doors.length`、`before ≥ 2` 而没减时 `why_not` 必填、改动里属 `scope_paths` 的生产文件 ⊆ 门表）。只数直接调用点不做传递闭包。复发类修复先派数门工人，任务书引用门表。
 
 ## R22 验证分层与测试预算
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# UserPromptSubmit hook —— 关键词命中时注入对应规则提醒 + 结尾三刻锚点；非人类/自动化消息直接静默跳过。
-# 支持 session_id 维度去重（默认 10 轮 / 30 分钟内不重复注入同一块或常驻三刻；NOMI_SELF_CHECK_NO_DEDUPE=1 可关闭）。
+# UserPromptSubmit hook —— 关键词命中时给一条指路：一次最多一条、不超过两行，同一会话说过的不再说。
+# 开工页已经写着的不在这里重复。自动化消息静默跳过；NOMI_SELF_CHECK_NO_DEDUPE=1 关掉去重。
 # 正本：CLAUDE.md 与 docs/engineering/rules.json。
 set +e
 
@@ -78,85 +78,38 @@ const priorArtScopes = topScopes.length
   : 'docs/engineering/framework-boundaries.json 登记目录'
 
 const BLOCKS = [
-  ['design-card', /付费|扣费|花钱|确认.*生成|批量生成|长跑|队列|取消|中断|断网|新页面|新面板|新界面|画新|新增.*(面板|页面|界面|区域)|从零.*(设计|做)|出个样|样张|mockup/i,
-    '【设计卡】动手前先写 docs/engineering/design-card.md：碰花钱 / 长跑 / 可打断 / 新界面填 9 格，合并前由另一条线独立验收；其他改动填 ★1/2/3/4/9｜可见 UI 先看真界面与 docs/design/nomi-design-system.md（加/挪控件看 §1.5），在 Claude Design 画布出高保真稿，没写这份改动的人拍板（命中 AUTO 停下清单的交用户），落 docs/design/boards/ 的 .board.json，再用生产组件和真实宿主数据复刻（docs/engineering/design-pipeline.md）\n'],
   ['model-integration', /接入模型|接模型|新模型|模型档案|模型能力|archetype|供应商模型/i,
-    '【接入模型 · R5.1】照规则 R5.1「接模型：官方能力全接」：官方文档列得出的默认都要能用，没交付的进能力矩阵写原因。正本 docs/engineering/rules.json，细节 docs/engineering-rules.md\n'],
+    '【接模型】规则 R5.1：官方能力全接，没交付的写原因。正本 docs/engineering/rules.json\n'],
   ['prior-art', priorArtRe,
-    `【先查别人 · R5】默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰已登记核心依赖区（${priorArtScopes}；真源 docs/engineering/framework-boundaries.json）写包装前先填设计卡 ★0 的「核心依赖区」三行｜碰框架/SDK/运行时或它没用过的层 → 规则 R5.4「接框架 / SDK」｜外部格式/协议先找规范、写偏差与理由\n`],
-  ['research', /产品方向|做不做|值不值得做|要不要做|立项|竞品|对标|交互|操作方式|手势|信息架构|快捷键设计|选型|技术方案|架构方案|方案对比|换.{0,4}(库|框架)|文件格式|导出格式|协议规范|OTIO|FCPXML|EDL|自己写|自写|造轮子|重新实现|通用能力|论坛|issue 里|postmortem|事故复盘|别人踩|踩过的坑/i,
-    '【调研】找法照规则 P5「动手前想清楚怎么做到最好」，结果写进设计卡 ★0\n'],
-  ['research-rules', /改规则|新规则|加一条规则|规则变更|新增门岗|rules\.json/i,
-    '【改规则】照 docs/engineering-rules.md「规则的增、理、删」；正文只写在 docs/engineering/rules.json\n'],
-  ['completion', /做完|修好|验收|走查|交付|给你看|可以合了|完成了/i,
-    '【报完成前 · R13】Agent/工具/契约改动 → 规则 R13.1「走查与 Agent 真任务」｜功能交付 → 设计卡 ★1 的真实任务跑通闭环、冒出的问题全修掉｜画布/性能/导入/导出测试 → 素材必须是 NOMI_REAL_MEDIA_DIR 登记过的真素材｜判据 docs/engineering-rules.md R13\n'],
-  ['root-cause', /bug|回归|根因|修复|崩|卡死|报错/i,
-    '【修根因 · P2】三层照 P2 交；动代码前走 .agents/skills/root-cause-remediation/SKILL.md，先答四问：①身份 是不是在入口之后，靠解析、分支、列清单、再算一遍，去找回本该带着的信息？②状态 到点以后归谁跟、谁负责结束？「不知道」和过期的知道，有没有被当成失败、没发生或还对？③目的 目标那句是谁、在改之前写的？什么都不做、全部拦下时，目标测试红不红？④挡 代价落在谁身上？「不做」不是目的的话，在弥补哪一条？同一处近 14 天第 3 个 fix → 先方向检查(RW)\n'],
-  ['direction-check', /第 ?([3-9]|[三四五六七八九十]|[0-9]{2,}) ?轮|再修|又坏了|又坏|还是不对|还是有问题|修了又|反复修|越修越/i,
-    '【方向检查 · RW】反复修的信号：先 node scripts/fix-churn.mjs <路径>；命中或已是第 3 轮 → 按 docs/engineering/direction-check-template.md 做类根因复盘（归类表、为什么一直冒、三条路对比）；谁来写、谁来定、可见坏结果怎么办照规则 RW「反复修先停下看类根因」｜fix 提交碰热点要带 Direction-Check: <复盘文档路径>\n'],
-  ['dispatch-token', /派工|派活|子 ?agent|任务书|并行|开 ?lane|token|额度/i,
-    '【派工 · 省 token】先数轮次：同一处第 3 轮就停，改派复盘｜照规则 R27「派工」：发前跑 node scripts/check-dispatch-brief.mjs <任务书>，开写码线前跑 node scripts/line-capacity.mjs｜细节在编排手册 §20\n'],
-  ['commands', /gates|check:|门岗|命令|pnpm run/i,
-    '【命令全表】在 docs/engineering/commands.md；推送前快检与 CI 怎么分工见 docs/engineering/delivery-and-review.md｜门岗红了先看是哪一条，不许抬基线或预算挤 PR(R17)｜文件超行数按职责拆，压行或删注释不算(R9)\n'],
-  ['delivery', /合并|merge|收据|verify-merged|preflight|开 ?PR|交工|推送/i,
-    '【交付 · R11/R22】先 pnpm run delivery:preflight｜合并只由协调会话做（开 PR 发号不自合）：CI 绿 + 扫描干净就合，等收据有上限，被取消的 main 运行可由首个全覆盖的绿色后继批验，收据红了立刻停、交人定修或回滚｜docs/engineering/delivery-and-review.md\n'],
+    `【先查别人】先用现成的；碰三方库先查官方文档。核心依赖区：${priorArtScopes}\n`],
+  ['direction-check', /第 ?([3-9]|[三四五六七八九十]|[0-9]{2,}) ?轮|又坏了|又坏|还是不对|还是有问题|修了又|反复修|越修越/i,
+    '【反复修】照规则 RW「反复修先停下看类根因」；先跑 node scripts/fix-churn.mjs <路径>\n'],
+  ['dispatch', /派工|派活|子 ?agent|任务书|开 ?lane/i,
+    '【派工】规则 R27「派工」；开写码线前跑 node scripts/line-capacity.mjs\n'],
 ]
-
-const FOOTER = [
-  '【动手前 · 到这三刻必停（详解 CLAUDE.md）】',
-  '① 动手前按序想清楚(P5)：要做成什么 → 谁做得最好 → 约束和会被连带的另一面 → 方案 → 先做一个样 → 再铺开｜不是我们独有的先找现成的接入(P0)｜碰花钱/长跑/可打断/新界面先写设计卡 design-card',
-  '② 报完成前：全绿≠完成(P3)。截图要自己亲眼 Read 过、来自用户将跑的那个构建；没闭环别说「做完」(R13)',
-  '③ push 前仅冲突或同改文件才并 origin/main。钩子快检，CI 全绿才合(R11/R22)',
-  '贯穿：修根因不修症状(P2)｜加新必删旧(P1)｜同一处第 3 次修 → 先做类根因复盘(RW)',
-].join('\n')
 
 const noDedupe = process.env.NOMI_SELF_CHECK_NO_DEDUPE === '1'
 const useDedupe = !noDedupe && Boolean(sessionId && root)
-const windowTurns = Number(process.env.NOMI_SELF_CHECK_DEDUPE_TURNS || 10)
-const ttlMs = Number(process.env.NOMI_SELF_CHECK_DEDUPE_MS || 30 * 60 * 1000)
-const now = Date.now()
 const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80)
 const stateFile = path.join(root, '.claude', `self-check-state-${safeSession}.json`)
 
-let state = { turn: 0, blocks: {}, footer: null }
+let said = []
 if (useDedupe) {
-  try { state = { turn: 0, blocks: {}, footer: null, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) } } catch {}
-}
-state.turn = Number(state.turn || 0) + 1
-const isRecent = (entry) => entry && (now - entry.at) < ttlMs && (state.turn - entry.turn) < windowTurns
-
-const hitIds = []
-const out = []
-for (const [id, re, text] of BLOCKS) {
-  if (!trimmed || !re.test(trimmed)) continue
-  hitIds.push(id)
-  if (useDedupe && isRecent(state.blocks[id])) continue
-  state.blocks[id] = { turn: state.turn, at: now }
-  out.push(text)
+  try { said = JSON.parse(fs.readFileSync(stateFile, 'utf8')).said || [] } catch {}
 }
 
-if (!useDedupe || !isRecent(state.footer)) {
-  state.footer = { turn: state.turn, at: now }
-  out.push(FOOTER)
+const hit = BLOCKS.find(([id, re]) => trimmed && re.test(trimmed) && !said.includes(id))
+if (hit) {
+  const [id, , text] = hit
+  process.stdout.write(text)
+  if (root) {
+    try {
+      fs.mkdirSync(path.join(root, '.claude'), { recursive: true })
+      fs.appendFileSync(path.join(root, '.claude', 'self-check-hits.log'), `${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}|${id}\n`)
+      if (useDedupe) fs.writeFileSync(stateFile, JSON.stringify({ said: [...said, id] }))
+    } catch {}
+  }
 }
-
-if (hitIds.length && root) {
-  try {
-    const logFile = path.join(root, '.claude', 'self-check-hits.log')
-    fs.mkdirSync(path.dirname(logFile), { recursive: true })
-    const ts = new Date(now).toISOString().replace(/\.\d{3}Z$/, 'Z')
-    fs.appendFileSync(logFile, hitIds.map((id) => `${ts}|${id}\n`).join(''))
-  } catch {}
-}
-
-if (useDedupe) {
-  try {
-    fs.mkdirSync(path.dirname(stateFile), { recursive: true })
-    fs.writeFileSync(stateFile, JSON.stringify(state))
-  } catch {}
-}
-
-if (out.length) process.stdout.write(`${out.join('\n')}\n`)
 NODE
 )"
 SC_RC=$?

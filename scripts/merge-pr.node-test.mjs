@@ -120,7 +120,6 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
   assert.ok(guardClosure.includes('evals/t-text/scriptClosure.mjs'))
   assert.ok(guardClosure.includes('scripts/lib/context-attribution.json'))
   assert.ok(guardClosure.includes('docs/engineering/generated-allowlist.json'))
-  assert.ok(guardClosure.includes('docs/engineering/design-card.md'))
   const seed = {}
   for (const rel of [...guardClosure, ...DEFAULT_GUARD_DATA]) {
     seed[rel] = fs.readFileSync(path.join(realRepoRoot, rel), 'utf8')
@@ -395,7 +394,6 @@ test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检�
   ]).ok, false)
   // 守护数据清单含运行时读取的 JSON / 模板，且共享 AST 闭包内核覆盖静态/动态 import 与资源 URL，不误抓字符串字面量
   assert.ok(DEFAULT_GUARD_DATA.includes('scripts/lib/context-attribution.json'))
-  assert.ok(DEFAULT_GUARD_DATA.includes('docs/engineering/design-card.md'))
   const closureDir = makeTempDir('merge-pr-closure-')
   t.after(() => cleanupTestTemp(closureDir))
   writeFiles(closureDir, {
