@@ -238,9 +238,9 @@ test('慢测试名单：文件被挪出命令又没接到别处 → 红；真仓
     exclusionsDoc: readNodeTestExclusions(repoRoot),
   }))
   assert.deepEqual(slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles }), [])
-  // 反例 1：把那份重测试从拆出的脚本里拿掉，它就既不在 check:claude-hooks 也不在任何别处
-  const broken = { ...scripts, 'check:claude-hooks-real-entry': 'node --test ./scripts/other.node-test.mjs' }
-  assert.match(slowTestFileProblems(broken, resolveReachable(broken, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /pre-push-contracts\.node-test\.mjs.*没人跑/)
+  // 反例 1：把一份重测试从它的脚本里拿掉，它就没人跑了
+  const broken = { ...scripts, 'check:verb-host-conformance': 'node ./scripts/other.mjs' }
+  assert.match(slowTestFileProblems(broken, resolveReachable(broken, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /check-verb-host-conformance\.node-test\.mjs.*没人跑/)
   // 反例 2：从 fullLaneCoveredFiles 剔除 tier2.node-test.mjs，或拿掉 test:node-suites 接线 → 必须点名没人跑
   const missingTier2 = new Set([...fullLaneCoveredFiles].filter((file) => file !== 'evals/t-text/tier2.node-test.mjs'))
   assert.match(slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles: missingTier2 }).join('\n'), /tier2\.node-test\.mjs.*没人跑/)

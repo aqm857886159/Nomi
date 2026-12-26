@@ -1,11 +1,6 @@
-// 推送前钩子的「结构 / 契约」用例（纯函数 + 读文件，不起 git 副本；唯一的子进程是下面 isolatedRun 起的假慢测试，几秒内跑完）。
-//
-// 为什么单独一个文件（2026-10-09 #1147 / #1141 实证）：这些用例原来和「真 git 副本里跑真入口」的慢用例同在
-// pre-push-contracts.node-test.mjs，整份 > 90 秒所以推送前钩子跑不了，只在 CI 的 check:claude-hooks 里跑——
-// 于是「往 GATE_INPUTS 加了门、没补 SCANNER_READS」「main 上新加的门没在门表声明」这类只改登记表的错，本机全绿、CI 才红。
-// 拆出来以后它自己是推送前的一道门（SCAN_TESTS 的 test:pre-push-structure，输入范围在 GATE_INPUTS 登记），
-// 改了 package.json / 门表 / 输入声明 / 入口脚本就会跑。慢用例（真入口、tsc 探针、超时）留在原文件，仍在 CI 跑。
-// 拆法的取舍：按「文件」拆而不是用 --test-name-pattern 按名字挑——名字模式要靠人记得给新用例起对前缀，漏了就悄悄不跑；按文件拆，新增用例放哪个文件由「要不要起 git 副本」自然决定。
+// 推送前钩子的「结构 / 契约」用例：门表、输入声明、挑门的纯函数，几秒内跑完。它自己是推送前的一道门（test:pre-push-structure），
+// 改了 package.json / 门表 / 输入声明 / 入口脚本就会跑（2026-10-09：这类错以前本机全绿、云端才红）。
+// 起真入口、看门叫没叫到的在 pre-push-contracts.node-test.mjs。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -528,11 +523,7 @@ test('参数键矩阵三个供应商组都由原命令和共用量具的相关�
   }
 })
 
-test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
-  const selection = relatedTests(['scripts/pre-push-contracts.mjs'], { root: repoRoot })
-  assert.ok(!selection.node.includes('scripts/pre-push-contracts.node-test.mjs'))
-  assert.ok(selection.skipped.some((item) => item.file === 'scripts/pre-push-contracts.node-test.mjs' && /pre-push-structure/.test(item.reason)))
-
+test('慢测试不进相关单测：重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
   const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
   for (const matrixFile of [
     'electron/parity/officialWire.matrix.test.ts',
@@ -606,23 +597,6 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
-  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
-  const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
-  const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
-  assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
-  assert.match(bareTests[0], /HEAVY_HOOK_RUN_BUDGET/, '唯一的裸 test( 必须是每片都跑的预算护栏')
-  const shardEntries = [...realEntrySource.matchAll(/^shardTest\(([^,]+),\s*'([^']+)'/gm)]
-  const byShard = { 1: [], 2: [], 3: [] }
-  const seenNames = new Set()
-  for (const [, rawShard, title] of shardEntries) {
-    assert.ok(['1', '2', '3'].includes(rawShard.trim()), `未知分片 ${rawShard}：${title}`)
-    assert.ok(!seenNames.has(title), `重复用例名：${title}`)
-    seenNames.add(title)
-    byShard[Number(rawShard)].push(title)
-  }
-  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
-  assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
-  assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
   for (const platform of ['darwin', 'linux']) {
     assert.ok(selectGates(['src/ui/A.tsx'], platform).includes(RELATED_TESTS_GATE.name))
