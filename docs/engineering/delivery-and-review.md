@@ -32,9 +32,7 @@ CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concep
 - **ESLint 批量抑制的冻结数上涨同样要协调确认（2026-10-22 协调定）**：`eslint-suppressions.json` 里任一规则的冻结总数比 base 多（新开规则 / 扩大覆盖面把存量冻进来），协调看过 diff 后跑 `node scripts/coord-approve.mjs [--pr <号>] --suppressions`（还没开 PR 时不带 `--pr`，按本地 HEAD 算），哈希绑**上涨的那部分 diff**（每个文件 × 规则冻结数比 base 多的条目），之后再多冻一处就对不上；只减少、改名搬家（总数不变）不用确认。推送前 `lint:changed` 与 `merge-preflight` 读本机记录，没有就红；CI 只提示「待协调确认」。
 - **合并只走 `pnpm run merge:pr -- <PR>`**（fetch `origin/main`、核 `merge-preflight` 导入闭包与守护数据未过期、扫并按 `--merge --match-head-commit` 合）。单独排查跑 `node scripts/merge-preflight.mjs <PR>`：碰规则/门岗须点名（删写理由）、账本条目不删；花钱查真付费。只打印。
 
-## 用户可见改动的验收交付：一页体验成绩单 + 真截图（2026-09-29 用户拍板；2026-10-21 起入口改为成绩单）
-
-- **入口是一页体验成绩单**（路由证据 `ui-task-scorecard`，生效日见 `test-routing.json`）：场景 id、完成 n/d（失败保留）、主指标现状 → 当前（带单位、样本数、设备窗口语言、实测还是估算）、护栏、最大摩擦与决定、没验证的、证据路径。机器测的和真人给的分开记；真人 SEQ（1–7）和误点 / 回退 / 求助 / 首次尝试没有就写 null，AI 不代填；不出总分。记录格式和渲染在 `tests/ux/experience/scorecard.mjs`，场景来自 `tests/ux/journeys/catalog.json` 的 `scenarios`，样例见 `docs/evidence/2026-10-21-ux-scorecard/`。成绩单取代下面测试表 / 验收页里重复的结果抄写：完整测试表和截图仍是后面的原始证据，不再另抄一份摘要。
+## 用户可见改动的验收交付：测试表 + 真截图（2026-09-29 用户拍板）
 
 - PR 正文有「用户能力变化：新增 / 改变 / 去掉」三栏，**去掉或挡住已有能力必须用户点头**；再附测试表（编号 ｜ 在哪、做什么 ｜ 应该看到什么 ｜ 我们的结果 ｜ 用户的结果），新装机 / 老装机升级、中文 / 英文分开列，每行是用户能照着做的动作，不写代码术语（五层体系见 `docs/plan/2026-09-29-quality-system.md`）。
 - 我们先把表**逐条真跑完**：截图必须来自要发的那个包、自己亲眼看过每一张，至少一次真实调用，不能全是本机模拟。
