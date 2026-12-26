@@ -12,6 +12,7 @@ import {
   type ModeGraph,
 } from '../nodes/controls/archetypeMeta'
 import { genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from '../runner/nodeReferenceLayout'
+import { resolveMentionReference } from './canvasReferenceConnection'
 import { isImageUploadSlot, REFERENCE_LIST_KEY } from '../nodes/controls/referenceList'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 
@@ -103,6 +104,18 @@ export function addableReferenceKinds(node: NodeLike, graph: ModeGraph): AssetDr
     const plan = planNodeReferenceAdd(node, graph, kind)
     return Boolean(plan?.slot && plan.fits)
   })
+}
+
+/**
+ * 点 + 开的是不是打 @ 那张列表：原来 + 放得进的每一类，@ 都收得下才是（放满了也算，字里还能叫已经放着的）。
+ * 只有首尾帧格、只认工作流参数的卡，@ 落不进图，+ 在那儿照旧开挑图窗。
+ */
+export function plusOpensMentions(node: GenerationCanvasNode, graph: ModeGraph): boolean {
+  const takes = (kind: AssetDropKind) => {
+    const plan = resolveMentionReference(node, graph.nodes, graph.edges, kind)
+    return plan.ok || plan.reason === 'full'
+  }
+  return DROP_KINDS.some(takes) && addableReferenceKinds(node, graph).every(takes)
 }
 
 /**

@@ -192,7 +192,7 @@ describe('inline reference recovery visibility', () => {
     React.useLayoutEffect(() => {
       const bookmark = {map:()=>bookmark,resolve:()=>({from:0})}
       const insert = (url:string) => { inserted(url); liveDraft+=encodeMention(url); if (!holdEcho) mentions.onChange(liveDraft) }
-      const editor={isDestroyed:false,getJSON:()=>promptToContent(liveDraft),on:()=>undefined,off:()=>undefined,state:{selection:{getBookmark:()=>bookmark},doc:{}},
+      const editor={isDestroyed:false,storage:{},getJSON:()=>promptToContent(liveDraft),on:()=>undefined,off:()=>undefined,state:{selection:{getBookmark:()=>bookmark},doc:{}},
         commands:{insertAssetMention:insert,insertContentAt:(_position:number,node:{attrs:{url:string}})=>insert(node.attrs.url)}} as unknown as Editor
       mentions.onReady(editor)
     },[])
