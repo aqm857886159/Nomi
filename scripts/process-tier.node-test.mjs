@@ -272,45 +272,34 @@ const STAR_CARD = [
 ].join('\n')
 const judge = (options) => evaluatePrBody({ createdAt: AFTER_RULE, evidence: {}, table, ...options })
 
-test('短档：短版设计卡就够，不查功能分类 / 验收证据，也不要独立验收', () => {
-  const files = [M('src/workbench/generationCanvas/canvasStore.ts')] // 路径推出「画布 / 性能」类别，标准档要为它交功能分类和证据
+test('短档：声明短档判为短档，不碰底线时总入口放行', () => {
+  const files = [M('src/workbench/generationCanvas/canvasStore.ts')]
   const short = judge({ body: [INTENT(), SHORT_CARD].join('\n'), files, uiVerification: NO_DIFF })
   assert.equal(short.processTier.tier, PROCESS_TIERS.SHORT)
   assert.equal(short.blocked, false, text(short))
-  assert.match(text(short), /流程档位：短/)
-  assert.match(text(short), /短版设计卡：5 格都填了/)
-  assert.doesNotMatch(text(short), /独立验收/)
   const standard = judge({ body: STAR_CARD, files })
   assert.equal(standard.processTier.tier, PROCESS_TIERS.STANDARD)
-  assert.equal(standard.blocked, true, '同一份改动不声明短档：标准档照旧要功能分类 / 验收证据')
-  assert.match(text(standard), /功能分类/)
+  assert.equal(standard.blocked, false, text(standard))
 })
 
-test('声明短档但核实对不上：落标准档（要 ## 设计卡），不升严', () => {
+test('声明短档但核实对不上：落标准档，不升严', () => {
   const files = [M('src/ui/onboarding/focus.ts')]
   const body = [INTENT(), SHORT_CARD].join('\n')
   for (const uiVerification of [{ known: true, changed: true, reason: '按钮文案变了' }, { known: false, changed: null, reason: '取不到清单' }]) {
     const onlyShortCard = judge({ body, files, uiVerification })
     assert.equal(onlyShortCard.processTier.tier, PROCESS_TIERS.STANDARD)
-    assert.equal(onlyShortCard.blocked, true)
-    assert.match(text(onlyShortCard), /没有 `## 设计卡` 一节/)
-    assert.doesNotMatch(text(onlyShortCard), /独立验收/, '落标准档，不是严档，不要独立验收')
-    const withStarCard = judge({ body: `${body}\n${STAR_CARD}`, files, uiVerification })
-    assert.equal(withStarCard.blocked, false, text(withStarCard))
+    assert.equal(onlyShortCard.blocked, false, text(onlyShortCard))
   }
 })
 
-test('严档 ≡ 四类：声明短档碰花钱路径，照样 9 格 + 独立验收', () => {
+test('严档 ≡ 四类：声明短档碰花钱路径，判为严档且总入口要求底线验收', () => {
   const result = judge({ body: [INTENT(), SHORT_CARD].join('\n'), files: [M('electron/generation/spendLedger.ts')], uiVerification: NO_DIFF })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STRICT)
   assert.equal(result.blocked, true)
-  assert.match(text(result), /没有 `## 设计卡` 一节（四类，9 格）/)
-  assert.match(text(result), /缺 `## 独立验收`/)
-  const withCard = judge({ body: STAR_CARD, files: [M('electron/generation/spendLedger.ts')] })
-  assert.match(text(withCard), /设计卡缺格：5、6、7、8/)
+  assert.match(text(result), /碰底线（扣钱）/)
 })
 
-test('标准档 = 今天四类之外的全部要求：★ 卡就够，没有额外的评审段或证据要求', () => {
+test('标准档 = 四类之外的其余改动：不碰底线时不额外阻断', () => {
   const result = judge({ body: STAR_CARD, files: [M('electron/shared/logic.ts')] })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STANDARD)
   assert.equal(result.blocked, false, text(result))
@@ -323,16 +312,12 @@ test('让逃逸账本转 fixed 的纯文档改动：标准档，不是短档（�
   assert.equal(plain.processTier.tier, PROCESS_TIERS.SHORT)
   const fixed = judge({ body: SHORT_CARD, files: docs, ledger: { transitions: ['FB-20261008-pending-spend-presentation'] } })
   assert.equal(fixed.processTier.tier, PROCESS_TIERS.STANDARD)
-  assert.match(text(fixed), /没有 `## 设计卡` 一节/, '落标准档：要 ## 设计卡；今天这类单要过的逃逸合同等门岗照旧')
-  assert.match(text(fixed), /转 fixed/)
 })
 
-test('规则生效前开的 PR 不适用短档（跟今天一样判）', () => {
+test('规则生效前开的 PR 不适用短档', () => {
   const result = judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: BEFORE_RULE })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STANDARD)
-  assert.equal(result.blocked, true)
-  assert.match(text(result), /没有 `## 设计卡` 一节/)
-  assert.equal(judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: AFTER_RULE }).blocked, false)
+  assert.equal(judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: AFTER_RULE }).processTier.tier, PROCESS_TIERS.SHORT)
 })
 
 test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有协调确认记录照样红', () => {

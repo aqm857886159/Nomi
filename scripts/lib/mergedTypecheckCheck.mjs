@@ -91,11 +91,42 @@ function removeSymlinkSafely(linkPath) {
   return !hasPathEntry(linkPath)
 }
 
-function defaultRunTypecheck(cwd) {
+function seedBuildInfoCache(cwd, root, env = process.env) {
+  const destDir = path.join(cwd, '.nomi-tsbuildinfo')
+  fs.mkdirSync(destDir, { recursive: true })
+  const candidates = [
+    env?.NOMI_TSC_BUILDINFO_DIR?.trim() || null,
+    root ? path.join(root, 'node_modules', '.cache', 'nomi-typecheck') : null,
+  ].filter(Boolean)
+  for (const srcDir of candidates) {
+    let entries
+    try {
+      entries = fs.readdirSync(srcDir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    let copied = 0
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.tsbuildinfo')) continue
+      try {
+        fs.copyFileSync(path.join(srcDir, entry.name), path.join(destDir, entry.name))
+        copied += 1
+      } catch {
+        // 单个缓存文件不可读不影响安全，tsc 会自动退回完整编译
+      }
+    }
+    if (copied > 0) break
+  }
+  return destDir
+}
+
+function defaultRunTypecheck(cwd, { root = null } = {}) {
   const env = { ...process.env }
   delete env.NOMI_TYPECHECK_PATHS
-  delete env.NOMI_TSC_BUILDINFO_DIR
-  return spawnSync(process.execPath, [path.join(cwd, TYPECHECK_SCRIPT_REL)], {
+  const buildInfoDir = seedBuildInfoCache(cwd, root, process.env)
+  env.NOMI_TSC_BUILDINFO_DIR = buildInfoDir
+  env.NOMI_TYPECHECK_INCREMENTAL = '1'
+  return spawnSync(process.execPath, [path.join(cwd, TYPECHECK_SCRIPT_REL), '--incremental'], {
     cwd,
     env,
     encoding: 'utf8',
@@ -201,30 +232,43 @@ export function mergedTypecheckCheckVerdict({
   baseSha,
   headSha,
   root,
+  treeOid: precomputedTreeOid = null,
+  forkSha: precomputedForkSha = null,
+  checksGreen = true,
   runTypecheck = defaultRunTypecheck,
   removeLink = removeSymlinkSafely,
 }) {
-  let treeOid
-  try {
-    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
-  } catch (error) {
-    return {
-      ok: false,
-      state: 'conflict',
-      line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${firstLine(error?.message ?? error)}`,
+  let treeOid = precomputedTreeOid
+  if (!treeOid) {
+    try {
+      treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+    } catch (error) {
+      return {
+        ok: false,
+        state: 'conflict',
+        line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${firstLine(error?.message ?? error)}`,
+      }
     }
   }
 
   let headTreeOid
-  let forkSha
+  let forkSha = precomputedForkSha
   let baseChanged
   try {
+    if (forkSha && forkSha === baseSha && checksGreen !== false) {
+      return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
+    }
     headTreeOid = git(['rev-parse', '--verify', `${headSha}^{tree}`]).trim()
     if (treeOid === headTreeOid) {
       return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
     }
-    forkSha = git(['merge-base', baseSha, headSha]).trim()
-    if (!forkSha) throw new Error('git merge-base 返回空提交号')
+    if (!forkSha) {
+      forkSha = git(['merge-base', baseSha, headSha]).trim()
+      if (!forkSha) throw new Error('git merge-base 返回空提交号')
+    }
+    if (forkSha === baseSha && checksGreen !== false) {
+      return { ok: true, state: 'unchanged', reason: 'head already on base', line: null }
+    }
     baseChanged = git(['diff-tree', '--no-commit-id', '-r', '--no-renames', '--name-only', '-z', forkSha, baseSha])
       .split('\0')
       .filter(Boolean)
@@ -287,7 +331,7 @@ export function mergedTypecheckCheckVerdict({
   let cleanupError = null
   try {
     nodeModulesLink = materializeTree(git, treeOid, dir, rootNodeModules)
-    result = runTypecheck(dir)
+    result = runTypecheck(dir, { root })
   } catch (error) {
     execError = error
   } finally {

@@ -10,11 +10,11 @@ import { approvalCommand, boardApprovalSubject, checkSuppressionContracts, descr
 export { checkSuppressionContracts }
 import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
-import { checkDeferredPromises, checkSingleOwner } from './lib/prBodyLines.mjs'
 export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
+import { runBodyBlockers } from './lib/prBodyBlockers.mjs'
+export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { checkGeneratedWeight, deriveUiVerification, evaluatePrJudgement, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, PROCESS_TIERS, processTieringEnforced, REAL_SCENE_SECTION, realSceneVerdict } from './pr-judgement-lib.mjs'
-import { checkModelCapabilityMatrix } from './model-capability-matrix.mjs'
+import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced, REAL_SCENE_SECTION, realSceneVerdict } from './pr-judgement-lib.mjs'
 
 /** 四类（花钱 / 长跑 / 可打断 / 新界面）——路由表里 pathRules.legacy 的那部分；files: [{ path, status }]，status 'A' = 新增。 */
 export function classifyChange(files, addedLines = '', table = undefined) {
@@ -340,7 +340,12 @@ export function ledgerChanges(files, fetch) {
     if (after) head.push(after)
     else if (before) removed.push(escapeIdOfPath(file.path))
   }
-  return { transitions: fixedTransitions({ entries: base }, { entries: head }), removed }
+  const transitions = fixedTransitions({ entries: base }, { entries: head })
+  const transitionSet = new Set(transitions)
+  const transitionContracts = head
+    .filter((entry) => transitionSet.has(entry?.id) && typeof entry?.rootCauseContract === 'string' && entry.rootCauseContract.trim())
+    .map((entry) => entry.rootCauseContract.trim())
+  return { transitions, transitionContracts, removed }
 }
 
 /** base 账本里已结账（fixed）条目指向的根因合同文件。纯函数、可测。 */
@@ -387,7 +392,7 @@ function checkRealSceneReplay(body, { stage, createdAt, enforce }) {
   }
 }
 
-export function checkEscapeContract(body, contracts, transitions = [], ledgerIds = [], settled = [], { stage = 'merge', reviewed = [], createdAt = null, enforce = false } = {}) {
+export function checkEscapeContract(body, contracts, transitions = [], ledgerIds = [], settled = [], { stage = 'merge', reviewed = [], transitionContracts = null, createdAt = null, enforce = false } = {}) {
   const withField = contracts.filter((contract) => ['user', 'post-release', 'walkthrough', 'ci', 'review'].includes(contract.detected_by))
   const userFound = contracts.filter((contract) => ['user', 'post-release'].includes(contract.detected_by))
   const mentioned = ledgerIds.filter((id) => String(body || '').includes(id) && !transitions.includes(id))
@@ -409,6 +414,21 @@ export function checkEscapeContract(body, contracts, transitions = [], ledgerIds
   }
   if (withField.length === 0) {
     return { applicable: true, ok: false, lines: [`✖ 本 PR 把逃逸账本条目 ${transitions.join('、')} 转成 fixed，但没带含 detected_by 的根因合同（docs/fixes/*.root-cause.json）`] }
+  }
+  // 整车多份用户合同时，不能因为其中一条账本转了 fixed 就放过别的没有对应账本条目的新增用户合同：逐份核对 rootCauseContract 匹配。
+  if (Array.isArray(transitionContracts) && userFound.length > 0) {
+    const covered = new Set([...transitionContracts, ...settled])
+    const uncovered = userFound.filter((contract) => contract.added ? !transitionContracts.includes(contract.file) : !covered.has(contract.file))
+    if (uncovered.length > 0) {
+      if (stage === 'push' && uncovered.every((contract) => contract.added && reviewed.includes(contract.file))) {
+        return { applicable: true, ok: true, lines: [`⚠ 另有新增用户根因合同待结账（${uncovered.map((contract) => contract.file).join('、')}）：推送档允许待结账，合并档要求各自转成 fixed`, ...hint] }
+      }
+      return {
+        applicable: true,
+        ok: false,
+        lines: [`✖ 根因合同声明 detected_by 为用户 / 发版后发现（${uncovered.map((contract) => contract.file).join('、')}），缺少 rootCauseContract 指向它的 fixed 逃逸账本条目（整车有其他条目转 fixed 也不能顶替）`],
+      }
+    }
   }
   const realScene = userFound.length > 0 ? checkRealSceneReplay(body, { stage, createdAt, enforce }) : { ok: true, lines: [] }
   return { applicable: true, ok: realScene.ok, lines: [...realScene.lines, `✅ 逃逸账本 ${transitions.join('、')} → fixed：带了含 detected_by 的合同（${withField.map((contract) => contract.file).join('、')}）`, ...hint] }
@@ -464,38 +484,22 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
 
 /**
  * 正文判据的总入口（推送前的 check-pr-judgement 与合并前扫描都从这里判）：
- *   files: [{ path, status, additions, binary }]，additions 取 git numstat；addedByFile / removedByFile: Map(路径 → 新增 / 删除行)；
- *   contracts / ledger（transitions、ids、removed、settledContracts）见 checkEscapeContract / ledgerChanges；
- *   createdAt: PR 创建时间（拿不到 = 不宽限，fail-closed）；enforce: 假设规则已生效（回放用）；
- *   paidStrict: 合并前扫描传 true——花钱类的 spend-paid-sample 按严格口径判（pr-judgement-lib 的 paidSampleVerdict），CI / 推送前不传；
- *   uiVerification: 短档声明的界面核实结果（测试注入；不传就用 evidence 里的 base / head 拍板图清单现算，且只有声明短档的 PR 才会去取）。
- *   返回里的 processTier = 流程档位（严 ≡ 四类 classification.fourClass；其余分短 / 标准，见 pr-judgement-lib 的 evaluateProcessTier）。
+ * 瘦身后正文只强制拦 4 条硬阻断：
+ *   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）必须有一份非作者「通过」+ 提交号（支持基于内容的复验免除）；
+ *   2. 真花过钱必须有具体运行号（禁止占位词）；
+ *   3. 改了存盘格式必须有老项目打开/迁移的实证；
+ *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径。
+ * 非正文的文件 diff 合同（机器产出体积、拍板清单合同 diff、性能场景政策 diff、ESLint 冻结上涨）照旧只在 diff 真碰到了才核对；
+ * 所有纯形式/散文审查（设计卡格数、功能分类勾选、先查别人、规则点名、模型接入矩阵、归谁、实现线等）一律移除。
  */
-export function evaluatePrBody({ title = '', body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
-  // 证据判「对不对」（独立验收的报告 / HEAD、性能原始结果、拍板图）：生效日之后开的 PR；回放（enforce）按已生效。
-  // evidence = { headSha, readReport, readRaw, boards }：合并前扫描用 gh 取数注入；CI / 推送前不注入时用本地 git 的默认取法（scripts/lib/prEvidenceInputs.mjs）。
   const policy = table ?? loadRoutingTable()
   const strictEvidence = evidenceJudgementEnforced(policy, enforce ? null : createdAt)
   const inputs = evidence ?? (strictEvidence ? localEvidenceInputs({ stage }) : {})
-  // 性能场景的政策字段（预算 / 统计层级 / 尾部预算 / 欠账 / 基线……）不能由 PR 自己批准：判定用 base 的值，PR 改了要协调确认（V-gates B1）
   const pinned = strictEvidence && scenarios ? pinScenarioPolicy(scenarios, inputs.approvals) : { known: scenarios, lines: [], blocked: false }
-  const judgement = evaluatePrJudgement({
-    body,
-    files: normalized,
-    addedLines,
-    addedByFile,
-    removedByFile,
-    ledgerRemovedIds: ledger.removed ?? [],
-    createdAt: enforce ? null : createdAt,
-    scenarios: pinned.known,
-    table: policy,
-    paidStrict,
-    readRaw: inputs.readRaw ?? null,
-  })
-  // 流程档位。严 ≡ 现行四类：直接用上面那次 inferRoutes 的结论（classification），和下面 9 格 / 独立验收是同一个判断，不另算。
   const processTier = evaluateProcessTier({
     body,
     files: normalized,
@@ -504,29 +508,21 @@ export function evaluatePrBody({ title = '', body, files, allowlist = defaultAll
     uiVerification: () => uiVerification ?? deriveUiVerification({ files: normalized, baseBoards: inputs.baseBoards, headBoards: inputs.boards }),
     shortAllowed: processTieringEnforced(createdAt, enforce),
   })
-  const short = processTier.tier === PROCESS_TIERS.SHORT
+  const judgement = { inferred: classification, routing: { ok: true, blocking: false, lines: [], gaps: [], categories: [] }, scope: { ok: true, lines: [] }, blocked: false }
+  const core = runBodyBlockers({ body, files: normalized, stage, paidStrict, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation })
   const effectiveAllowlist = baseAllowlist !== undefined || headAllowlist !== undefined
     ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approvals: inputs.approvals ?? null })
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
-  const result = renderBodyLines({
-    weight,
-    classification,
-    processTier,
-    design: checkDesignCard(body, { fourClass: classification.fourClass, short }),
-    owner: checkSingleOwner(body, title, normalized),
-    acceptance: checkIndependentAcceptance(body, { stage, strict: strictEvidence, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation }),
-    escape: checkEscapeContract(body, contracts, ledger.transitions ?? [], ledger.ids ?? [], ledger.settledContracts ?? [], { stage, reviewed: ledger.preparedContracts ?? [], createdAt, enforce }),
-    promises: checkDeferredPromises(body, { stage, createdAt, enforce }),
-    scope: judgement.scope,
-    // 短档不查功能分类 / 验收证据：由声明与 base / head 界面清单核实替代
-    routing: short ? { ok: true, blocking: false, lines: ['· 功能分类 / 验收证据：短档不要求（由声明与 base/head 界面清单核实覆盖）'], gaps: [], categories: [] } : judgement.routing,
-    // 清单合同的批准看真实 diff，不分档位；短档只免「改了界面要认领或写例外」
-    board: checkBoardClaim(body, { inferred: judgement.inferred, files: normalized, strict: strictEvidence, claimsRequired: !short, table: policy, boards: inputs.boards ?? null, baseBoards: inputs.baseBoards ?? null, approvals: inputs.approvals ?? null, stage }),
-    perfPolicy: { ok: !pinned.blocked, lines: pinned.lines },
-    suppressions: checkSuppressionContracts({ strict: strictEvidence, suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions, approvals: inputs.suppressionApprovals ?? inputs.approvals ?? null }),
-    matrix: checkModelCapabilityMatrix(body, { files: normalized, addedByFile, removedByFile, createdAt, enforce }),
-    grandfathered: !enforce && isGrandfathered({ createdAt }),
-  })
-  return { ...result, classification, judgement, processTier, weight }
+  const touchesBoards = normalized.some((file) => String(file.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
+  const boardContracts = (touchesBoards || (evidence !== undefined && (evidence.boards !== undefined || evidence.baseBoards !== undefined)))
+    ? checkBoardContracts({ strict: strictEvidence, boards: inputs.boards ?? null, baseBoards: inputs.baseBoards ?? null, approvals: inputs.approvals ?? null })
+    : { ok: true, lines: [] }
+  const touchesSuppressions = normalized.some((file) => String(file.path).replaceAll('\\', '/') === 'eslint-suppressions.json')
+  const suppressions = (touchesSuppressions || (evidence !== undefined && (evidence.suppressions !== undefined || evidence.baseSuppressions !== undefined)))
+    ? checkSuppressionContracts({ strict: strictEvidence, suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions, approvals: inputs.suppressionApprovals ?? inputs.approvals ?? null })
+    : { ok: true, lines: [] }
+  const lines = [...core.lines, ...boardContracts.lines, ...pinned.lines, ...suppressions.lines, ...weight.lines]
+  const blocked = !core.ok || !weight.ok || !boardContracts.ok || pinned.blocked || !suppressions.ok
+  return { lines, blocked, bottomLine: core.bottomLine, blockers: core.blockers, classification, judgement, processTier, weight }
 }
