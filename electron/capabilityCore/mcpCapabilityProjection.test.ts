@@ -141,6 +141,19 @@ const CANVAS_SOURCE = {
   selectedNodeIds: ["node-a"],
 };
 
+describe("nomi_timeline_edit caption look", () => {
+  it("publishes preset and color to external clients and accepts them", () => {
+    const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
+    const schema = tool.inputSchema as { properties: { plan: { properties: { operations: { items: { properties: { look: { properties: object } } } } } } } };
+    const operations = schema.properties.plan.properties.operations;
+    expect(Object.keys(operations.items.properties.look.properties)).toEqual(["preset", "color"]);
+    const look = { preset: "punch-yellow-stroke", color: "#ffaa22" };
+    const plan = { planId: "p-1", baseRevision: "r-1", summary: "s", operations: [{ kind: "text", action: "layout", clipId: "line-1", look }] };
+    const args = { operation: "apply", leaseHandle: "lease-a", projectId: "project-a", plan };
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, tool.prepareArguments?.(args) ?? args)).toBeNull();
+  });
+});
+
 describe("canvas.read MCP capability projection", () => {
   it("broadcasts the shared descriptor's empty argument schema, overlaid with only leaseHandle plus an optional project hint", () => {
     expect(CANVAS_READ_MCP_ADAPTER.contract).toBe(CANVAS_READ_CAPABILITY);
