@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const files = new Map<string, string>();
 vi.mock("../../assets/localAssetFile", () => ({
@@ -368,9 +368,11 @@ describe("cancel and cleanup", () => {
   it("waits for a cancelled writer to be gone before cleaning up", async () => {
     const script = path.join(root, "slow writer.js");
     const pidFile = path.join(root, "writer.pid");
-    fs.writeFileSync(script, `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`);
+    fs.writeFileSync(script, `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on("SIGTERM", () => {}); setTimeout(() => process.exit(1), 200_000);`);
     const controller = new AbortController();
     const run = capcutCompileRunner({ execPath: process.execPath, cliPath: script, ffprobePath: resolveFfprobePath() })({ specPath: "s", outDir: "o", homeDir: root, signal: controller.signal });
+    // 这个假写手不理 SIGTERM：用例红了或超时也要把它收掉（worker 整个没了时靠它自己到点退出）。
+    onTestFinished(() => { try { process.kill(Number(fs.readFileSync(pidFile, "utf8")), "SIGKILL"); } catch { /* 已经退了 */ } });
     while (!exists(pidFile)) await new Promise((done) => setTimeout(done, 20));
     controller.abort();
     await expect(run).rejects.toThrow();
