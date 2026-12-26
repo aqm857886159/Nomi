@@ -4786,6 +4786,10 @@
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
+      "path": "src/workbench/capability/productionCapabilityOps.ts",
+      "reason": "制作流程沿用 Nomi 的分镜落图操作标识、镜头验收和成片就绪条件，将已批准的分镜写入画布、排片并导出。"
+    },
+    {
       "path": "src/workbench/capability/productionHandOverShotsOp.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },

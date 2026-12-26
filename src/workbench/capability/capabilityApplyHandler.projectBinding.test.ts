@@ -8,8 +8,10 @@
 // 2026-12-23 起默认拒：没有打开任何项目也算不是它，放行的只有 capabilityProjectBinding 里写了理由的两份名单。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHandOver'
+import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHandOver'
 import { bindConfirmDialogHost, type DialogRequest } from '../../design/confirmDialogStore'
+import * as timelineMedia from '../export/timelineMedia'
+import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { setActiveWorkbenchProjectSaveTarget } from '../project/workbenchProjectSession'
@@ -22,10 +24,11 @@ vi.mock('../timeline/agent/phase4CapabilityTargets', () => ({
 }))
 vi.mock('../timeline/agent/timelineCapabilityTarget', () => ({
   executeTimelineReadTarget: vi.fn(() => ({ operation: 'read_timeline' })),
+  previewTimelineEditPlan: vi.fn(() => ({ operation: 'propose_edit_plan', ok: true })),
   executeTimelineWriteTarget: vi.fn(() => ({ applied: true })),
 }))
 
-const { executeTimelineReadTarget, executeTimelineWriteTarget } = await import('../timeline/agent/timelineCapabilityTarget')
+const { executeTimelineReadTarget, previewTimelineEditPlan, executeTimelineWriteTarget } = await import('../timeline/agent/timelineCapabilityTarget')
 
 // 「Nomi 里打开的项目」只来自窗口的项目签发点（真实 coordinator），不是保存目标这类旁路状态。
 let projectSession: ProjectSessionTestHarness
@@ -38,6 +41,23 @@ async function openProject(projectId: string | null): Promise<void> {
 
 beforeEach(() => { vi.clearAllMocks(); projectSession = createProjectSessionTestHarness() })
 afterEach(() => { setActiveWorkbenchProjectSaveTarget(null); projectSession.dispose() })
+
+it('cancels only the notified project’s queued shot after switching projects', async ({ onTestFinished }) => {
+  const queue = useGenerationQueueStore.getState()
+  onTestFinished(() => useGenerationQueueStore.setState(queue, true))
+  await openProject('project-P')
+  const original = queue.enqueueBatch([['shot']], 'project-P')
+  queue.attachCanvasConsent(original, new Map([['shot', 'run-1']]))
+  await openProject('project-Q')
+  const active = queue.enqueueBatch([['shot']], 'project-Q')
+  queue.attachCanvasConsent(active, new Map([['shot', 'run-1']]))
+
+  await handleCapabilityApply(CANVAS_SHOTS_WITHDRAWN_OP, { projectId: 'project-P', runRecordIds: ['run-1'] })
+
+  const { entries } = useGenerationQueueStore.getState()
+  expect(entries).toContainEqual(expect.objectContaining({ batchId: original, state: 'cancelled' }))
+  expect(entries).toContainEqual(expect.objectContaining({ batchId: active, state: 'queued' }))
+})
 
 describe('MCP lease project binding at the renderer capability boundary', () => {
   it.each([
@@ -62,6 +82,10 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     [{ operation: 'search_media', limit: 5 }, { operation: 'search_media', query: '', limit: 5 }],
     [{ operation: 'get_media', assetId: 'asset-1' }, { operation: 'get_media', assetId: 'asset-1' }],
     [{ operation: 'read_waveform', assetId: 'asset-1', buckets: 8 }, { operation: 'read_waveform', assetId: 'asset-1', buckets: 8 }],
+    [{ operation: 'read_waveform', assetId: 'a', startSeconds: 0, endSeconds: 2, query: 'ignored' },
+      { operation: 'read_waveform', assetId: 'a', startSeconds: 0, endSeconds: 2 }],
+    [{ operation: 'inspect_source_range', assetId: 'a', startFrame: 0, endFrame: 30, buckets: 3 },
+      { operation: 'inspect_source_range', assetId: 'a', startFrame: 0, endFrame: 30 }],
   ])('builds a strict semantic asset.read input from the transport payload (%o)', async (payload, expected) => {
     await openProject('project-P')
     const result = await handleCapabilityApply('asset.read', {
@@ -94,7 +118,54 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     await expect(handleCapabilityApply('timeline.write', {
       projectId: 'project-P', operation: 'apply', plan: { planId: 'plan-1', baseRevision: 'rev-1' },
     })).resolves.toEqual({ applied: true })
-    expect(executeTimelineWriteTarget).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
+    expect(executeTimelineWriteTarget).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: 'project-P',
+      input: { operation: 'apply_edit_plan', planId: 'plan-1', baseRevision: 'rev-1' },
+      preconditions: { timeline: { revision: 'rev-1' } },
+      receiptProposalId: 'mcp-edit:renderer', approvalId: 'mcp-host:renderer', actionHash: 'mcp-action:renderer',
+    }))
+  })
+
+  it('keeps preview read-only and binds undo to the expected revision and original session', async () => {
+    await openProject('project-P')
+    const plan = { planId: 'plan-1', baseRevision: 'old' }
+    await handleCapabilityApply('timeline.write', { projectId: 'project-P', operation: 'preview', plan })
+    expect(previewTimelineEditPlan).toHaveBeenCalledWith(plan, { projectId: 'project-P', signal: expect.any(AbortSignal) })
+    expect(executeTimelineWriteTarget).not.toHaveBeenCalled()
+
+    await handleCapabilityApply('timeline.write', {
+      projectId: 'project-P', operation: 'undo', plan, expectedRevision: 'new', changeId: 'change-1', reason: 'revise',
+      receiptProposalId: 'proposal', approvalId: 'approval', actionHash: 'hash',
+    })
+    const [request] = vi.mocked(executeTimelineWriteTarget).mock.calls[0]!
+    expect(request).toMatchObject({
+      input: { operation: 'undo_timeline_edit', expectedRevision: 'new', changeId: 'change-1', reason: 'revise' },
+      preconditions: { timeline: { revision: 'new' } },
+      receiptProposalId: 'proposal', approvalId: 'approval', actionHash: 'hash',
+    })
+    expect(request.assertCurrent).not.toThrow()
+    await openProject('project-Q')
+    expect(request.assertCurrent).toThrow('surface_port_stale')
+  })
+
+  it('exports only the bound project through prepareTimelineExport and stops cleanly on media errors', async ({ onTestFinished }) => {
+    await openProject('project-P')
+    const save = vi.spyOn(timelineMedia, 'saveTimelineMedia')
+    onTestFinished(() => { save.mockRestore() })
+
+    await expect(handleCapabilityApply('production.export', { runId: 'run-1' })).resolves.toMatchObject({
+      manifest: { profile: { width: expect.any(Number) } },
+    })
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
+
+    await expect(handleCapabilityApply('production.export', {})).resolves.toMatchObject({
+      manifest: { profile: { width: expect.any(Number) } },
+    })
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'project-P' }))
+
+    save.mockRejectedValueOnce(new timelineMedia.TimelineMediaError('missing shot 3'))
+    await expect(handleCapabilityApply('production.export', {})).resolves.toEqual({ stopped: 'missing shot 3' })
+    await expect(handleCapabilityApply('production.capture-export', {})).rejects.toThrow('production.capture-export')
   })
 })
 

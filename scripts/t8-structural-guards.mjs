@@ -525,6 +525,11 @@ const previewAudioContextSelectors = [
 
 export const t8StructuralGuardBlocks = [
   {
+    files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...TEST_IGNORES, '**/{test,tests}/**', '**/*.node-test.{ts,tsx,mts,cts}'],
+    rules: { complexity: ['error', { max: 50 }] },
+  },
+  {
     files: previewHostFiles,
     ignores: [
       ...TEST_IGNORES,

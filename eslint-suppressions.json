@@ -1,4 +1,44 @@
 {
+  "electron/agentLane/laneHost.mts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/agentLane/lanePhaseTiming.mts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/agentLane/laneSessionV4Migration.mts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/agentLane/laneTrace.mts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/ai/antigravityProtocol.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/ai/onboarding/modelListProbe.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/ai/onboarding/vendorPricePreview.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "electron/ai/onboarding/vendorPriceRequest.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/assets/assetBytes.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -10,6 +50,9 @@
     }
   },
   "electron/assets/assetPreview.ts": {
+    "complexity": {
+      "count": 1
+    },
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 12
     }
@@ -84,8 +127,53 @@
       "count": 5
     }
   },
+  "electron/capabilityCore/appIntegrationCanvasShot.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/dispatcher.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationDispatcher.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationDocumentPlanPatch.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationOutputMaterializer.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationPlanPatch.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationTransportAdapters.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/capabilityCore/hostConfigWrite.ts": {
     "main-sync-wait/no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/mcpAppWidget.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/mcpOperationResult.ts": {
+    "complexity": {
       "count": 1
     }
   },
@@ -94,14 +182,49 @@
       "count": 1
     }
   },
+  "electron/capabilityCore/mcpToolErrorResults.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/mcpToolResultsRunRead.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/rpcServer.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/catalog/agnesVideoContract.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/catalog/assetLocalization.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/catalog/catalogFileAccess.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "electron/catalog/catalogStore.ts": {
+    "complexity": {
       "count": 1
     }
   },
   "electron/catalog/codexCli.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 7
+    }
+  },
+  "electron/catalog/comfyuiWorkflowImport.ts": {
+    "complexity": {
+      "count": 1
     }
   },
   "electron/catalog/dreaminaCli.ts": {
@@ -114,9 +237,27 @@
       "count": 1
     }
   },
+  "electron/catalog/priceSnapshotNormalize.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/catalog/priceSnapshotShape.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/catalog/processOperation.ts": {
+    "complexity": {
+      "count": 1
+    },
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 4
+    }
+  },
+  "electron/catalog/taskParams.ts": {
+    "complexity": {
+      "count": 1
     }
   },
   "electron/configFileStore.ts": {
@@ -169,7 +310,20 @@
       "count": 6
     }
   },
+  "electron/hardenedFetch.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/integrationCertification/integrationSession.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/integrationCertification/operationLedger.ts": {
+    "complexity": {
+      "count": 1
+    },
     "main-sync-wait/no-restricted-syntax": {
       "count": 1
     }
@@ -219,6 +373,11 @@
       "count": 7
     }
   },
+  "electron/productionRun/productionGenerationAuthorizationState.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/productionRun/productionGenerationHistory.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 1
@@ -244,6 +403,11 @@
       "count": 14
     }
   },
+  "electron/productionRun/productionRunReducer.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/productionRun/productionRunRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 13
@@ -255,6 +419,9 @@
     }
   },
   "electron/productionRun/productionRunService.ts": {
+    "complexity": {
+      "count": 1
+    },
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 3
     }
@@ -284,8 +451,63 @@
       "count": 5
     }
   },
+  "electron/providerAdapter/certificationMedia.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
   "electron/providerAdapter/store.ts": {
     "main-sync-wait/no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "electron/runtime.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/agentLane/laneFailureFromDecision.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/agentLane/laneProjection.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/agentLane/toolInputIssues.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/decideShotClaim.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/generationProblem.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/observability/errorTaxonomy.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/productionGenerationPresentation.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/projectAgentProposalReceipt.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "electron/vendor/vendorHttp.ts": {
+    "complexity": {
       "count": 1
     }
   },
@@ -945,8 +1167,223 @@
       "count": 1
     }
   },
+  "src/design/NomiSelect.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/app-shell/ReleaseShowcaseMedia.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/browser/popover/BrowserAssetPopoverView.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/ConnectAssistantCard.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/CustomCallEditor.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/OnboardingDrawer.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/OnboardingWizard.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/ProjectAgentResidentShell.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/lane/laneViewModel.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/pointer/NodePointer.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/resident/residentToolDisplay.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
   "src/workbench/ai/resident/residentToolText.ts": {
     "vendor-failure-one-home/no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/v4/AgentPanelV4Composer.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/v4/AgentPanelV4Panel.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/ai/v4/useAgentPanelV4Actions.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/capability/multiShotCanvasLanding.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/aiRewrite/AiRewriteBar.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/storyboard/exec/storyboardProjection.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generation/list/GenerationListParts.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/events/canvasEventReducer.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/director/migration/migrateScene3d.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/director/model/compiler/directorPlanCompiler.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/director/model/directorEvalMeasurement.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/runner/catalogTaskActions.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/runner/generationReferenceResolver.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/runner/generationRunController.ts": {
+    "complexity": {
+      "count": 2
+    }
+  },
+  "src/workbench/generationCanvas/store/nodeRunOutcome.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/production/productionRunView.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/production/useProductionStatus.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/taskCenter/TaskCenterRow.tsx": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/taskCenter/taskCenterHelpers.ts": {
+    "complexity": {
       "count": 1
     }
   },
