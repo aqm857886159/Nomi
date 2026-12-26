@@ -82,8 +82,6 @@ const REAL_PROBLEM_GATES = [
   'check:design-lab',
   'lint:ci',
   'check:test-waits',
-  'check:vocabularies',
-  'check:icon-semantics',
   // 纸面类里仍保留的两道：合同（只对 schema 阻断）/ PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
   'check:root-cause-contracts',
   'check:pr-judgement',
@@ -110,7 +108,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
   ]) {
     assert.ok(!gates.includes(removed), `${removed} 回到了 gates:contracts`)
   }
-  for (const kept of ['check:docs-index', 'check:doc-status', 'check:ledger']) {
+  for (const kept of ['check:ledger']) {
     assert.ok(pkg.scripts[kept], `${kept} 的脚本不该删：docs-autosync 还要用`)
   }
   for (const gone of [

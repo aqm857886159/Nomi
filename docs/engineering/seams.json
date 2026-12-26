@@ -191,7 +191,7 @@
         "marketing/assets/community/",
         "scripts/marketing/community-qr",
         "scripts/marketing/crop-community-qr",
-        "scripts/check-community-qr"
+        "scripts/marketing/community-qr"
       ]
     }
   ]

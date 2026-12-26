@@ -48,6 +48,7 @@ import {
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
 import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
+import { w2FoldedGuardBlocks } from './scripts/eslint-rules/w2-folded-guards.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
 // 两处同值由 scripts/vitest-timeout-floor.test.mjs 核对）。超时被放弃的用例仍在后台跑完，把任务或半初始化模块留给下一个用例
@@ -1729,6 +1730,7 @@ export default tseslint.config(
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,
+  ...w2FoldedGuardBlocks,
   prettier,
   {
     // B2-1（替代已退役的 check:mjs-parse）：拒绝 UTF-8 BOM（Node 遇 \uFEFF + #! 加载即 SyntaxError，ESLint 默认剥离 BOM，须显式开启，置于 prettier 之后防覆盖）。

@@ -132,3 +132,19 @@ test('--jobs 手动重跑点名的几份；点错名直接报错，不悄悄当�
   const replayed = selectFromInvocation(['--incremental', '--jobs', JSON.parse(command.split('--jobs ')[1])], {})
   assert.deepEqual(names(replayed), names(viaEnv))
 })
+
+test('--local-push 与增量推送模式：本机推送前跳过 113s 整库 check:test-types，仅跑受影响的生产 tsconfig；改动测试类型夹具/配置时仍跑 check:test-types', async () => {
+  const { selectFromInvocation, typecheckJobsFor } = await import('./typecheck.mjs')
+  const prodOnly = typecheckJobsFor(['src/ui/app-shell/shell/ShellTopBar.tsx'], { localPush: true })
+  assert.deepEqual(names(prodOnly), ['tsc app'])
+  assert.ok(prodOnly.skipped.some((item) => item.name === 'check:test-types'))
+  for (const flags of [['--incremental', '--local-push'], ['--incremental']]) {
+    const viaFlag = selectFromInvocation(flags, { NOMI_TYPECHECK_PATHS: JSON.stringify(CASE_1799) })
+    assert.ok(names(viaFlag).includes('tsc electron-pi'))
+    assert.ok(!names(viaFlag).includes('check:test-types'))
+  }
+  for (const harness of ['tsconfig.test.json', 'tests/agent-runtime/tsconfig.json', 'scripts/check-test-types.mjs', 'scripts/test-types-baseline.json']) {
+    const withHarness = typecheckJobsFor([harness], { localPush: true })
+    assert.ok(names(withHarness).includes('check:test-types'), `${harness} 改动必须仍跑 check:test-types`)
+  }
+})

@@ -25,7 +25,7 @@ const REPO_ROOT = path.resolve(__dirname, '..')
 //     放在 pre-push 的理由见 package.json 的 gates:contracts 与推送前入口脚本的头注释。
 const DISPATCHER = 'scripts/git-hook.mjs'
 /** 必须装的钩子：分发表缺任何一个、或分发器不在，安装器直接失败（空表不能悄悄装出一个没有 pre-push 的仓库）。 */
-const REQUIRED_HOOKS = Object.freeze(['commit-msg', 'pre-commit', 'pre-push'])
+const REQUIRED_HOOKS = Object.freeze(['pre-commit', 'pre-push'])
 
 /** 校验分发表：返回问题列表（空 = 通过）。结构测试与加载时都用它。 */
 function hookTableProblems(table, { dispatcherExists = fs.existsSync(path.join(__dirname, 'git-hook.mjs')) } = {}) {

@@ -20,14 +20,19 @@ const repoRoot = path.resolve(scriptDir, '..')
 /** 每一步的硬超时：pre-push 要比 pre-push-contracts.mjs 自己的整体超时（600 秒）略长，让它先自己收拾子进程；其余钩子 2 分钟。 */
 export const STEP_TIMEOUT_MS = Object.freeze({ 'pre-push': 660_000, default: 120_000 })
 
+/** 已退役的旧钩子：老 worktree 的 .git/hooks/<名> 仍会调分发器，表里不再列它时直接放行，避免升级后卡死提交。 */
+const RETIRED_HOOKS = Object.freeze(['commit-msg'])
+
 export function runHook(hookName, args, { root = repoRoot, table = path.join(scriptDir, 'git-hooks.json'), stepTimeoutMs = STEP_TIMEOUT_MS[hookName] ?? STEP_TIMEOUT_MS.default } = {}) {
   // fail-closed：分发器既然在，就必须有可跑的东西——表读不到 / 坏了 / 没这个钩子 / 某一步的候选全不在，都是非零 + 原因。
   // 唯一允许「打印原因后放行」的情形是「分支里根本没有分发器」，那由生成的钩子壳判断（见 install-git-hooks.cjs），不在这里。
   const fail = (text) => { console.error(`[${hookName}] BLOCKED：${text}`); return 1 }
-  let steps
-  try { steps = JSON.parse(fs.readFileSync(table, 'utf8'))[hookName] } catch (error) {
+  let parsed
+  try { parsed = JSON.parse(fs.readFileSync(table, 'utf8')) } catch (error) {
     return fail(`读不了或解析不了分发表 scripts/git-hooks.json（${String(error.message).slice(0, 160)}）——修好这张表再继续`)
   }
+  const steps = parsed[hookName]
+  if (steps === undefined && RETIRED_HOOKS.includes(hookName)) return 0
   if (!Array.isArray(steps) || steps.length === 0 || steps.some((candidates) => !Array.isArray(candidates) || candidates.length === 0)) {
     return fail(`分发表里没有 ${hookName}，或它的步骤是空的——在 scripts/git-hooks.json 里补上`)
   }

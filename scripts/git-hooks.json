@@ -1,5 +1,4 @@
 {
-  "commit-msg": [["scripts/check-direction-trailer.mjs"]],
   "pre-commit": [["scripts/check-no-secrets.mjs"], ["scripts/check-no-evidence-binaries.mjs"]],
   "pre-push": [["scripts/pre-push-contracts.mjs"]]
 }

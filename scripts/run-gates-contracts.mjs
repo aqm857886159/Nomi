@@ -63,8 +63,6 @@ export class GateConfigError extends Error {}
  * 体检：run-gates-contracts.node-test.mjs 逐条核对「声明 ↔ 工作流 ↔ 打出来的文案」。
  */
 export const ADVISORY_FILL = Object.freeze({
-  'check:docs-index': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
-  'check:doc-status': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
   'check:ledger': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
 })
 

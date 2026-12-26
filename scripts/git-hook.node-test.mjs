@@ -225,7 +225,7 @@ test('必红：钩子写不进去（pre-push 的位置被一个目录占着）�
   fs.mkdirSync(path.join(hooks, 'pre-push'))
   const result = installer.installHooks({ repoRoot: main, logger: quiet })
   assert.deepEqual(result.failed, ['pre-push'])
-  assert.deepEqual(result.installed.sort(), ['commit-msg', 'pre-commit'])
+  assert.deepEqual(result.installed.sort(), ['pre-commit'])
 })
 
 test('命令行：装失败 → 退出码非零；CI=true 的 postinstall 只告警（钩子在 CI 里没用，不能因 .git 的怪形状弄坏所有人的安装）', () => {
@@ -247,8 +247,8 @@ test('命令行：装失败 → 退出码非零；CI=true 的 postinstall 只告
 
 test('结构：分发表必须含全部必需钩子（pre-push 在内）且分发器存在；空表 / 缺 pre-push / 分发器缺失都红', () => {
   assert.deepEqual(installer.hookTableProblems(tableOnDisk), [], '真表必须通过')
-  assert.deepEqual(installer.REQUIRED_HOOKS, ['commit-msg', 'pre-commit', 'pre-push'])
-  assert.ok(installer.hookTableProblems({}).length >= 3, '空表要红')
+  assert.deepEqual(installer.REQUIRED_HOOKS, ['pre-commit', 'pre-push'])
+  assert.ok(installer.hookTableProblems({}).length >= 2, '空表要红')
   const withoutPush = { ...tableOnDisk }
   delete withoutPush['pre-push']
   assert.match(installer.hookTableProblems(withoutPush).join('\n'), /pre-push/)

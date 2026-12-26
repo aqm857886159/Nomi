@@ -15,184 +15,166 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { scanEvidence, TEST_FILE, walkSites } from './lib/scanGuardDetect.mjs'
+import { scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
 import { implementationFiles } from './pre-push-gate-inputs.mjs'
 
 /** 默认只看代码类扩展名；扫非代码文件（技能 md、站点 html、json 夹具）的守卫在条目里写 exts: '*'。 */
 const CODE_EXTS = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs']
 const ELECTRON = ['electron']
-const SRC = ['src']
-const WORKBENCH = ['src/workbench']
 /** 测试样式文件（.test. / .spec.）与 vitest 配置：scripts/vitest-lanes.test.ts 遍历全仓找它们。 */
 const TEST_STYLE_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|^vitest(?:\.\w+)?\.config\.[cm]?[jt]s$/
 
 /**
- * 推送前跑的扫描型守卫。字段：
+ * 推送前跑的扫描型守卫（Bucket-1 底线守卫精简至 <= 8 条，< 4s 总耗时；其余全仓扫描守卫在 Cloud CI Unit/Contracts 完整运行）。字段：
  *   file   测试文件（唯一键）；.node-test.mjs 用 node:test 跑，其余用 vitest；
- *   roots  它实际遍历的目录（实测：给 fs.readdirSync 打桩记录，不是读代码猜的）；改到这些目录下的文件就跑；
+ *   roots  它实际遍历的目录；改到这些目录下的文件就跑；
  *   exts   这些目录里哪些扩展名算输入（默认代码类；'*' = 任意）；
  *   files  额外读的固定文件；match 额外的路径正则；all 为 true = 扫整个仓库（git grep），除 docs/ 外任何改动都跑。
  * 测试自己和它的相对 import 闭包被改，也会选中它（pre-push-contracts.mjs 的 touchesImplementation，不用在这里写）。
  */
 export const SCAN_GUARDS = Object.freeze([
-  { file: 'scripts/model-status-one-home.test.mjs', roots: ['src', 'electron'], files: ['eslint.config.mjs', 'scripts/model-status-one-home.mjs'] }, // 退役验证入口、状态词出口与第二份可用性判据扫描；与 ESLint 共用 AST 判据
-  // 多个概念共用的阳性对照：各概念管什么写在这份测试自己里，这一行不带说明（并行 PR 各往行尾加一句，并主分支就冲突）。
-  { file: 'scripts/check-concept-owners.node-test.mjs', roots: ['src', 'electron'], files: ['scripts/concept-owners-scan.mjs', 'scripts/check-error-registries.mjs'] },
-  // 2026-11-20：付费放行只在一个家判（spend.approval-decision）；遍历 src、electron 找误导性的恒真「算批准」回执（<1 秒）。
+  // 付费放行只在一个家判（spend.approval-decision）；遍历 src、electron（<1s，node:test）
   { file: 'scripts/concept-owners-approval.node-test.mjs', roots: ['src', 'electron'], files: ['scripts/concept-owners-approval.mjs', 'scripts/concept-owners-scan.mjs'] },
-  { file: 'scripts/asset-file-owner.node-test.mjs', roots: ['src/workbench/generationCanvas/nodes/versionCards'], files: ['eslint.config.mjs', 'src/workbench/assets/assetFileDeletion.ts', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'] }, // 两种桥删除及版本面间接绕法片段必须报错，真实owner必须通过
-  // 2026-12-24：删 / 加了测试，测试世界的冻结名单（not-yet-migrated/*.json）要对得上；两条线删了测试、名单没跟着改，本机全绿到 CI 才红。
-  { file: 'tests/world/world.locks.test.mjs', match: TEST_FILE, files: ['tests/world/not-yet-migrated/fsLock.json', 'tests/world/not-yet-migrated/exportLock.json'] },
-  // 2026-11-22：走查启动器手传目录的冻结名单对账；遍历 tests / scripts / evals 找名单外手传目录的走查启动调用（<2 秒）。
-  { file: 'tests/ux/launcherDirs.test.mjs', roots: ['tests', 'scripts', 'evals'], files: ['tests/ux/not-yet-migrated/launcherDirs.json'] },
-  { file: 'scripts/typecheck.node-test.mjs', roots: ['scripts'], exts: '*' }, // tsc 启动只归统一入口；新增文件也必须检查（<1 秒）。
-  { file: 'scripts/ci-external-download-cache.node-test.mjs', roots: ['.github/workflows', '.github/actions/cache-external-downloads'], exts: '*', files: ['package.json', 'pnpm-lock.yaml'] }, // node 批次：新增工作流也必须先恢复外部二进制缓存（<1 秒）。
-  // 2026-11-12：模型能力表（docs/models/capabilities/*.md）与档案双向对账；新增一张表或改任一档案都要推送前就跑（<1 秒）。
-  { file: 'electron/shared/modelArchetypes/capabilityTables.contract.test.ts', roots: ['docs/models/capabilities', 'electron/shared/modelArchetypes', 'electron/shared/videoCapabilities'], exts: ['md', 'ts'] },
-  // 2026-11-17：发送键约价「一个读取处、一处格式化、链上不发生成不授权」——遍历 src / electron 全集，新增第二个问价处 / 格式化处要推送前就红（约 3 秒）。
-  { file: 'src/workbench/generationCanvas/spend/sendCostFormat.test.ts', roots: [...SRC, ...ELECTRON] },
-  // Reviewed response JSON is data, but changes must still run the status contract in the normal batch.
-  { file: 'tests/relay-onboarding/profile-statuses.test.mjs', roots: ['tests/relay-onboarding/fixtures/relay-profile-responses'], exts: '*' },
-  // Each release adds a real old catalog here; a new directory must run the upgrade matrix before the push, not first in CI (under 5 s).
-  { file: 'electron/catalog/upgradeKeepsWorkingModels.test.ts', roots: ['tests/fixtures/old-user-data/catalogs'], exts: '*' },
-  // The matrix reads the real old generated asset (+ its .meta) a past release wrote; a new directory must run the old-user rows before the push (under 10 s).
-  { file: 'electron/catalog/referenceLinkDelivery.matrix.test.ts', roots: ['tests/fixtures/old-user-data/assets'], exts: '*' },
-  // 2026-11-09：一次出几份就读出几份——每份旧目录（向导存下的、旧内置）造四份假响应都要读出四份；新加一份旧目录推送前就跑（<5 秒）。
-  { file: 'electron/catalog/multiOutputMapping.test.ts', roots: ['tests/fixtures/old-user-data/catalogs', 'tests/fixtures/old-user-data/curated'], exts: '*' },
-  // 2026-11-27：样片行的出高清方式只归它自己那条映射——每份旧目录升级后只多样片行那一个文生桶；新加一份旧目录推送前就跑（<5 秒）。
-  { file: 'electron/catalog/selectTaskMapping.test.ts', roots: ['tests/fixtures/old-user-data/catalogs', 'tests/fixtures/old-user-data/curated'], exts: '*' },
-  // 和 catalogs、assets 两行同形：每个版本新增一份真老用户数据（旧版本落盘的项目库），新目录推送前就跑老用户这组，不是到 CI 才红（<2 秒）。
-  { file: 'electron/projects/projectLocation.oldUser.test.ts', roots: ['tests/fixtures/old-user-data/projects'], exts: '*' },
-  // 付费确认卡和它的挂载点只许静态引入：遍历 src 找按需 import 它们的文件（<1 秒）。
-  { file: 'src/workbench/generationCanvas/spend/SpendConfirmHost.test.tsx', roots: ['src'] },
-  // 2026-11-07：applyCanvasToolCall 删掉第二次校验的等价证明——applyProposalBatch 与带变量工具名的调用者只有登记的那几个；遍历 src（<2 秒）。
-  { file: 'src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.test.ts', roots: ['src'] },
-  // 2026-11-12：「拆成镜头」那条消息只在分镜启动器一处拼；遍历 src 找自己写 openStoryboardResult / 分镜技能 key 的文件（<2 秒）。
-  { file: 'src/workbench/generationCanvas/agent/storyboardLauncher.test.ts', roots: ['src'] },
-  // 2026-11-12：渲染层不许再写第二份「key → 技能」查找；遍历 src 找按 name 精确比的手写查找（<2 秒）。
-  { file: 'src/workbench/skillLibrary/skillDisplay.test.ts', roots: ['src'] },
-  // 2026-11-17：素材文件存活判定的普查——遍历 src 找全部 store 寿命声明，每个「项目寿命」字段都要在存活判定的归类表里（<3 秒）。
-  { file: 'src/workbench/assets/projectLivenessContent.census.test.ts', roots: ['src'] },
-  // 2026-11-17：新模型调用判断只有一个家——接入目录里不许手抄参考任务清单 / 任务→模型类型表、不许按名字前缀猜；遍历三个接入目录 + 声明登记文件（<1 秒）。
-  { file: 'electron/providerAdapter/declarationOwnership.lint.test.ts', roots: ['electron/providerAdapter', 'electron/capabilityCore/modelOnboarding', 'electron/integrationCertification'], files: ['electron/catalog/declaredProviderRegistration.ts'] },
-  // ── electron/ 全树（遍历 electron 找违规文件）──
-  { file: 'scripts/lib/buildInputRefScan.test.mjs', roots: ['src', 'electron'], files: ['vite.config.ts', 'tailwind.config.ts', 'postcss.config.js', 'scripts/build-tailwind.mjs', 'scripts/build-electron.mjs', 'scripts/write-intake-config.mjs', 'scripts/electron-build-artifacts.mjs', 'scripts/package-build-stamp.mjs'] }, // 构建源码不许引用构建戳排除的路径（NON_INPUTS）；遍历 src + electron（<1 秒）
-  { file: 'tests/system/async-signature-migration.test.mjs', roots: ['tests', 'electron', 'src', 'scripts'] }, // V-plibrary F3：同步改异步的函数，调用方（含 tests / 脚本）都要 await；遍历四个目录的源码（<1 秒）
-  { file: 'tests/system/walks-never-trash-projects.test.mjs', roots: ['tests/ux', 'tests/system', 'scripts', 'evals', 'docs/evidence'] }, // ⑭：走查 / 脚本不许调产品删除项目口、点确认删除或直接 trashItem（会往用户真回收站塞垃圾）；遍历五个目录的脚本（<1 秒）
-  { file: 'scripts/lib/buildGateScan.test.mjs', roots: ['tests'] }, // G-walk-build：tests/ 下起构建产物的入口都先核构建戳；遍历 tests（<1 秒）
-  { file: 'electron/offLedgerEgress.structure.test.ts', roots: ELECTRON }, // #1156：新增 child_process 出网口没登记（5 秒）
-  { file: 'scripts/check-import-ffmpeg-owner.test.mjs', roots: ELECTRON }, // 2026-10-27：ffmpeg / ffprobe 子进程只经有界运行器起，直接起的旧门冻结只减不增；遍历 electron 非测试源码按语法树找（2 秒）
-  { file: 'electron/capabilityCore/reservationAmountSingleExit.structure.test.ts', roots: ELECTRON }, // 2026-10-18：确认卡金额只许从 reservationMaximumForDisplay 出（遍历 electron 源码，1 秒）
-  { file: 'electron/fileIdentity.test.ts', roots: ELECTRON }, // #1142：不许手写 dev / ino 比较（2 秒）
-  { file: 'electron/shared/agentCapabilities/canvasReadShotTable.test.ts', roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'] }, // 2026-10-19：Agent 面只有 canvasReadShotTable.ts 读分镜表文档（遍历三目录，<1 秒）
-  { file: 'scripts/check-network-entry.test.mjs', roots: ELECTRON }, // #1142：Node 网络调用必须走共用传输；扫描器 scripts/check-network-entry.mjs 在闭包里（6 秒）
-  { file: 'src/vendor/tablerIcons.test.ts', roots: ['src'] }, // 2026-10-18：源码用到的 tabler 图标必须在 src/vendor/tablerIcons.ts 登记（否则只有 build 会炸；遍历 src，<1 秒）
-  { file: 'src/workbench/modalInputLayerCensus.test.ts', roots: ['src'] }, // 2026-10-31：模态宿主都登记输入层，全局键盘、粘贴、指针监听都有归属；新增的不进表就红（遍历 src 的语法树，2 秒）
-  { file: 'src/design/dialogAnchorFreeze.test.ts', roots: ['src'] }, // 2026-11-22：共用弹窗外壳上挂的 data-* 锚点冻结只减不增（新锚点红、名单里已没人挂的也红；遍历 src 的 .tsx 语法树，<1 秒）
-  { file: 'src/ui/app-shell/windowChrome.test.ts', roots: ['src'] }, // 2026-10-28：src 里每个铺满整窗的 fixed inset-0 根都得分类（让开顶栏 / 盖住顶栏但控件在带外 / 独立文档），没分类就红；遍历 src 的 .tsx（<1 秒）
-  { file: 'electron/shared/mcpClientRegistry.test.ts', roots: ['src', 'electron'] }, // #1142：不许手抄客户端清单（4 秒）
-  { file: 'electron/shared/contracts/ipcInvokeFailure.test.ts', roots: ['electron', 'src'] }, // 2026-10-24：全仓代码里写下的错误类名都要过 isCodeClassName（遍历 electron + src，<1 秒）
-  { file: 'electron/capabilityCore/spendDoorSingleOwner.test.ts', roots: ELECTRON }, // 5 秒
-  { file: 'electron/capabilityCore/mcpMigrationEntry.test.ts', roots: ['src', 'electron'] }, // #1142 合入后新增：MCP 宿主迁移入口只有登记的调用点（3 秒）
-  { file: 'electron/shared/generationLowering/referencePlacementOwnership.test.ts', roots: ['src', 'electron'] }, // 2026-11-08：参考放进哪个键只许降级函数写——删掉的旧拼法与旧值表示的名字不许回来、意图只许「绑定 + 值」（2026-11-09 起不再扫静态写键，新入口改由解析产物 / 封存体 + eslint 模块边界挡）；遍历 electron + src（<2 秒）
-  { file: 'electron/catalog/customRelayWireModel.test.ts', roots: ELECTRON }, // 自定义中转站线上模型名只有一个出口：遍历 electron 生产文件（12 秒）
-  { file: 'electron/catalog/modelListReconcile.test.ts', roots: ELECTRON }, // 3 秒
-  { file: 'electron/catalog/storedApiKeyReaders.test.ts', roots: ELECTRON }, // 3 秒
-  { file: 'electron/catalog/vendorAuthSpecReadPaths.test.ts', roots: ELECTRON }, // 5 秒
-  { file: 'electron/nativeDialogParent.invariant.test.ts', roots: ELECTRON }, // 4 秒
-  { file: 'electron/productionRun/landFirstOneAdmission.test.ts', roots: ELECTRON }, // 6 秒
-  { file: 'electron/productionRun/productionRunLockRenewal.test.ts', roots: ELECTRON }, // 手工拿 Run 锁的文件进清单、手写续租不许新增（<1 秒）
-  { file: 'electron/settings/sideBySideInstallSeed.test.ts', roots: ELECTRON }, // 3 秒
-  { file: 'electron/shared/agentCapabilities/directGenerationBrakes.boundaries.test.ts', roots: ELECTRON }, // 代答付费只剩一个入口：遍历 electron 找直接调 spendDecidedByPolicy 的生产文件（3 秒）
-  { file: 'electron/shared/agentCapabilities/modelHandle.structure.test.ts', roots: ['electron', 'src'] }, // 模型完整名字只在 modelHandle.ts 拼和切、写下的名字只在那里认、发送方式只在 modeForInputs 挑：遍历 electron + src 的生产代码（2 秒）
-  { file: 'electron/update/installGate.structure.test.ts', roots: ELECTRON }, // 2 秒
-  { file: 'electron/durability.test.ts', roots: ['electron', 'src', 'scripts', 'tests'] }, // 只有测试 harness 能翻成 ephemeral：四个根目录都扫（9 秒）
-  { file: 'electron/providerAdapter/architecture.test.ts', roots: ['electron/providerAdapter'] }, // 2 秒
-  { file: 'electron/export/exportAssetProbe.test.ts', roots: ['electron/export'] }, // 2026-10-24：导出目录里只有 exportAssetProbe.ts 调 ffprobe（probeMediaMetadata / probeMediaBytes）；只遍历 electron/export 一层（<1 秒）
-  { file: 'electron/capabilityCore/projectAgentProposalReceiptStore.test.ts', roots: ['electron/capabilityCore/__fixtures__/published-receipts'], exts: '*' }, // 回放已发布收据夹具目录（2 秒）
-  { file: 'tests/ux/model-access-journeys/inventory.test.mjs', roots: ['electron/shared/modelArchetypes'] }, // 模型接入生产清单（2 秒）
-  { file: 'electron/skills/builtinSkills.test.ts', roots: ['skills'], exts: '*', files: ['package.json'] }, // 4 秒
-  { file: 'electron/skills/skillFrontmatter.test.ts', roots: ['skills'], exts: '*' }, // 4 秒
-  { file: 'electron/catalog/curatedVideoSharedContracts.test.ts', all: true, exts: '*' }, // git grep 全仓找「已知缺口」豁免记号（docs/ 除外）；记号可以出现在任何文件里
-  // ── src/ 全树 ──
-  { file: 'src/ui/input/resizeSeparatorGesture.structure.test.ts', roots: SRC }, // 每个拖拽分隔条按下即认领手势（<2 秒）
-  { file: 'src/bundleAssetUrlBoundary.test.ts', roots: SRC },
-  { file: 'src/workbench/generationCanvas/canvasPreviewDoors.test.ts', roots: ['src', 'electron'] }, // 画布预览入口普查：遍历 src 与 electron 生产代码（9 秒）
-  { file: 'src/workbench/generationCanvas/components/lightweightFallbackCensus.test.ts', roots: ['src/workbench'] }, // 兜底节点必须带 loading：遍历 workbench 找 fallback=<LightweightGenerationNode>（<1 秒）
-  { file: 'src/workbench/generationCanvas/nodes/director/agent/attachDoors.guard.test.ts', roots: SRC }, // 预演 / 运镜挂接只有一个入口：遍历 src 生产代码，调核的只有 attachCameraMoveForNode、网址标记只有核自己读（5 秒）
-  { file: 'src/workbench/generationCanvas/nodes/director/model/actionIds.test.ts', roots: SRC }, // 动作 id 只存正名：遍历 src 生产代码（跳过 src/i18n），写 posePreset / actionPose 的文件必须在名单里（Mac 本机单跑 2.5 秒）
-  { file: 'src/workbench/generationCanvas/nodes/textNodeIconSource.test.ts', roots: ['src/workbench/generationCanvas'] }, // 文字节点图标唯一来源：遍历 generationCanvas 找直接引用 IconWriting 的文件（<2 秒）
-  { file: 'src/customEventWiring.test.ts', roots: SRC },
-  { file: 'src/design/mediaOverlayInk.test.ts', roots: SRC },
-  { file: 'src/design/menu.structure.test.ts', roots: SRC },
-  { file: 'src/design/loadingMark.structure.test.ts', roots: SRC }, // 加载标不换形象脸：遍历 src 找画 <NomiAgentFace 的文件，只许顶栏 Nomi 入口与聊天身份行（<1 秒）
-  { file: 'src/design/outsidePress.structure.test.ts', roots: SRC }, // 「点外面」只有一种听法：遍历 src 找 mousedown / touchstart / 冒泡 pointerdown 监听与 useClickOutside（<1 秒）
-  { file: 'src/design/popoverTracking.structure.test.ts', roots: SRC }, // 浮层跟踪不许逐帧轮询：遍历 src 找 autoUpdate 与 animationFrame（<2 秒）
-  { file: 'src/ui/app-shell/shell/nomiEntryLook.test.ts', roots: SRC }, // 2026-11-22 没有球（NomiEntryTopbar I1）：遍历 src 生产代码，没人渲染 data-agent-ball（<1 秒）
-  { file: 'src/ui/app-shell/shell/narrowOneThreshold.structure.test.ts', roots: SRC }, // 窄窗只有一个阈值：遍历 src 生产代码，按窗口宽的 matchMedia 只许外壳一条、1060 不许写死（<1 秒）
-  { file: 'src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts', roots: SRC }, // Nomi 形态存法边界：遍历 src，两个 store 外不读持久化字段、动作只在名单里调、旧符号 0 处（<1 秒）
-  { file: 'src/ui/browser/assetSurfaceInvariants.test.ts', roots: SRC }, // 7 秒
-  { file: 'src/workbench/common/modelSelectStructure.test.ts', roots: SRC }, // 7 秒
-  { file: 'src/workbench/common/richTextActions.structure.test.ts', roots: SRC }, // 格式钮只有一份定义：遍历 src 找 owner 之外的 isActive / 格式命令（<1 秒）
-  { file: 'src/workbench/generation/dockCollapsePrefs.test.ts', roots: SRC }, // 4 秒
-  { file: 'src/workbench/settings/settingsDialogStructure.test.ts', roots: ['src/workbench/settings', 'src/ui/onboarding'] }, // 设置栏与模型接入结构守卫：遍历两目录检查无原始 animate-spin / IconLoader（<1 秒）
-  { file: 'src/workbench/generationCanvas/model/derivedOutput.test.ts', roots: SRC }, // 12 秒
-  { file: 'src/workbench/generationCanvas/nodes/ToolbarActionMenu.structure.test.ts', roots: SRC },
-  { file: 'src/workbench/generationCanvas/nodes/mediaPlaceholderShimmer.test.ts', roots: SRC },
-  { file: 'scripts/viteOptimizeDeps.test.mjs', roots: SRC }, // 4 秒
-  { file: 'scripts/build-tailwind.test.ts', roots: SRC, exts: [...CODE_EXTS, 'css', 'html'], files: ['tailwind.config.ts'] }, // 跑一次 tailwind content 扫描（12 秒）
-  { file: 'scripts/canvas-store-subscriptions.test.mjs', roots: SRC, files: ['eslint.config.mjs'] }, // 画布 nodes / edges 整表订阅存量冻结：遍历 src 按语法树数处数（11 秒）
-  { file: 'scripts/check-canvas-edge-writers.test.mjs', roots: ['src/workbench/generationCanvas', 'src/workbench/project', 'electron/capabilityCore', 'electron/shared/canvas'], exts: ['ts', 'tsx'] }, // 画布写边入口 AST 扫描（原 check:canvas-edge-writers 独立 CLI 门岗于 2026-11-27 SM-gates-A 退役，由本 Vitest 守卫唯一承接）
-  { file: 'scripts/ui-money-format.test.mjs', roots: SRC, files: ['eslint.config.mjs', 'scripts/fixtures/ui-money/ProductionDetails.before.tsx.txt'] }, // 界面不印金额的出口名单只减不增：遍历 src 按语法树数处数（Mac 本机单跑约 5–7 秒）
-  { file: 'scripts/focus-by-tag-lookup.test.mjs', roots: ['src', 'tests/ux', 'evals'], files: ['eslint.config.mjs', 'scripts/fixtures/focus-by-tag-lookup/ShellAgentHost.before.tsx.txt'] }, // 按输入框实现找它再聚焦（src）/ 走查按标签名判焦点（tests/ux、evals）的出口名单只减不增：遍历三处按语法树数处数（Mac 本机门岗满载时单跑约 8 秒）
-  { file: 'evals/journeys/journeyContracts.test.ts', roots: ['evals/journeys'], files: ['tests/ux/real-media-fixtures.json'] }, // 旅程读了真素材就必须声明 realMedia（CI 不选它）：遍历 evals/journeys 的旅程源码对全集断言，id 对登记表
-  { file: 'src/workbench/project/projectActionIssuance.contract.test.ts', roots: ['src', 'electron'] }, // 13 秒
-  { file: 'src/assets/vendor-logos/vendorLogos.test.ts', roots: ['src/assets/vendor-logos', 'src/config', 'src/design', 'src/ui', 'src/workbench'] },
-  // ── src/workbench 及以下 ──
-  { file: 'src/workbench/sessionCleanupCensus.test.ts', roots: [...WORKBENCH, 'docs/engineering/concept-owners'], exts: [...CODE_EXTS, 'json'] }, // 概念登记驱动 effect cleanup 普查：会话业务写入不随组件卸载（Mac 单跑 1.4 秒）
-  { file: 'src/workbench/generationCanvas/components/canvasViewportMovers.structure.test.ts', roots: WORKBENCH }, // 5 秒
-  { file: 'src/workbench/workspaceRootGrid.structure.test.ts', roots: WORKBENCH }, // 2026-11-08 窄窗 F2：挂 Nomi 栏（<AssistantPane）的工作区根网格都要写 minmax(0,1fr) 行模板；遍历 src/workbench 的 .tsx（<1 秒）
-  { file: 'src/workbench/pageLayerCensus.test.ts', roots: WORKBENCH }, // 2026-10-29：src/workbench 里每个挂到 document.body 的 portal（createPortal / <BodyPortal>）都要登记归属与生命周期，页格内的层只经 GenerationPageLayer、藏着时键盘监听要停，按 class 名找画布格只许三处存量；遍历 workbench 生产源码按语法树数（<1 秒）
-  { file: 'src/workbench/ai/pointer/pointerDoors.test.ts', roots: ['src/workbench/ai/pointer'] }, // 指向元素目录：不许自己动画布视口（唯一出口 viewNodeInCanvas）、不自带焦点环；只遍历这一个目录，按语法树判（<1 秒）
-  { file: 'src/workbench/promptLibrary/userPromptDoors.guard.test.ts', roots: ['src', 'electron'] }, // 2026-10-28：「我的库」提示词列表只有一条写入路——桥的写方法只有 promptLibraryApi 调、publishUserPrompts 只有一个调用方、存储写函数只有 promptLibraryIpc 引用、存盘文件名只在存储与并排安装拷贝里；遍历 src 与 electron 生产源码按语法树数（<1 秒）
-  { file: 'src/workbench/generationCanvas/nodes/fencedCanvas.invariant.test.ts', roots: WORKBENCH },
-  { file: 'src/workbench/generationCanvas/store/canvasReadyOwner.test.ts', roots: WORKBENCH }, // 12 秒
-  { file: 'src/workbench/generationCanvas/components/canvasControlsStructure.test.ts', roots: ['src/workbench/generationCanvas'] }, // 4 秒
-  { file: 'src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts', roots: ['src/workbench/generationCanvas'] },
-  { file: 'src/workbench/generationCanvas/nodes/nodeInnerScrollNoWheel.test.ts', roots: ['src/workbench/generationCanvas/nodes'] },
-  { file: 'src/workbench/generationCanvas/quickActions/deriveFromNode.noMoneyDoor.test.ts', roots: ['src/workbench/generationCanvas/quickActions'] },
-  { file: 'src/workbench/generationCanvas/nodes/director/model/planOverrides.guard.test.ts', roots: ['src/workbench/generationCanvas/nodes/director/model'] },
-  { file: 'src/workbench/generationCanvas/nodes/director/panels/inspector/crowdEntry.structure.test.ts', roots: ['src/workbench/generationCanvas/nodes/director/panels/inspector'] },
-  { file: 'src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts', roots: ['src/workbench/generationCanvas/nodes/director/panels/viewport'], files: ['src/workbench/generationCanvas/nodes/director/panels/context/ContextCard.tsx', 'src/workbench/generationCanvas/nodes/director/panels/side/AssetsDrawer.tsx'] }, // 浮在视口之上的面板不写死顶部：遍历 viewport 目录 + 属性卡、资产抽屉两个文件（Mac 本机单跑 1.3 秒）
-  { file: 'src/workbench/creation/storyboard/StoryboardShotTable.windowing.test.ts', roots: ['src/workbench/creation/storyboard'] }, // 分镜表窗口化结构：遍历分镜目录找 useElementWidth / useAssetPool 调用点（19 秒）
-  { file: 'src/workbench/creation/storyboard/storyboardTableReach.structure.test.ts', roots: ['src/workbench/creation/storyboard'] },
-  { file: 'src/workbench/timeline/timelineGesture.structure.test.ts', roots: ['src/workbench/timeline', 'src/workbench/generationCanvas/nodes', 'src/workbench/preview'] },
-  // ── 脚本 / 走查 / 站点 / 测试清单 ──
-  { file: 'scripts/packaging/onboarding-demo.test.ts', roots: ['resources/onboarding-demo'], exts: '*' },
-  { file: 'scripts/agent-runtime-wiring.test.mjs', roots: ['tests/agent-runtime'], files: ['electron/tsconfig.json', 'tests/agent-runtime/tsconfig.json'] }, // 11 秒
-  { file: 'scripts/marketing/serving-contract.test.mjs', roots: ['marketing'], exts: '*', files: ['wrangler.json', 'worker/mediaAssetSizes.ts'] },
-  { file: 'scripts/marketing/docs-site.node-test.mjs', roots: ['marketing', 'marketing-docs'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/metadata.mjs', 'scripts/seo/seo-audit.mjs'] }, // 全站 12 个教程构建页静态 SEO/OG 与本地化社会化标签对账（<1 秒）
-  { file: 'scripts/marketing/home-features-quickstart-resources.node-test.mjs', roots: ['marketing'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/shell.mjs', 'scripts/marketing/styles.mjs', 'scripts/marketing/template.mjs', 'scripts/marketing/features.mjs', 'scripts/marketing/html-scan.mjs'] }, // 中英首页/功能/快速上手 6 页静态字体回退与 WebP 封面/静帧加载门岗（<1 秒）
-  { file: 'scripts/marketing/calculator-changelog.node-test.mjs', roots: ['docs/release-notes'], exts: '*', files: ['package.json', 'scripts/marketing/changelog-page.mjs', 'scripts/marketing/calculator-page.mjs', 'scripts/marketing/prices.mjs'] }, // 更新日志从 docs/release-notes 动态计算正式版条数与中英渲染校验（<1 秒）
-  { file: 'scripts/site/released-version.node-test.mjs', roots: ['docs/release-notes'], exts: '*', files: ['marketing/data/site-data.json', 'marketing/data/release-dates.json', 'scripts/site/released-version.mjs', 'scripts/site/refresh-releases.mjs', 'scripts/marketing/changelog-page.mjs'] }, // 构建路径禁读 git 标签与正式版更新日志日期全集校验（~2 秒）
-  { file: 'scripts/check-site-live-demos.node-test.mjs', roots: ['marketing', 'src/siteDemo/demos'], exts: '*', files: ['scripts/check-site-live-demos.mjs', 'scripts/marketing/html-scan.mjs', 'scripts/marketing/template.mjs'] }, // 官网页面挂的活演示 id 都登记过、入口唯一（committed 首页的正例 + 演示清单）
-  { file: 'scripts/vitest-lanes.test.ts', match: TEST_STYLE_FILE }, // 全仓每个测试样式文件都必须被某条车道认领；vitest.config.ts 在闭包里
-  { file: 'tests/ux/_launchApp.test.mjs', roots: ['tests/ux', 'scripts'], exts: ['mjs'] }, // 每个字面凭据夹具都显式声明隔离合成存储（3 秒）
-  { file: 'tests/ux/_paidRun.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 每个 *.paid.mjs 都走 openPaidWalk 或在例外表里
-  { file: 'tests/ux/_paidEnvKey.test.mjs', roots: ['tests/ux'], files: ['electron/catalog/seedBuiltins.ts'], exts: ['mjs'] }, // 2026-10-28：走查脚本不许点名 seedBuiltins.ts 退役名单里的 APIMart 文本模型；退役名单一改也跑（<1 秒）
-  { file: 'tests/ux/storyboard-editor-entry.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 走查不许自己点方案行进编辑器，只经 openStoryboardEditor（1 秒）
-  { file: 'tests/ux/design-lab/labFailureTriage.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 每份设计实验室走查入口认领角色、不写死端口
-  { file: 'tests/ux/design-lab/labPage.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 走打包托管的 design-lab 走查不许在浏览器里动态 import 开发期 /src/ 模块（<1 秒）
-  { file: 'tests/ux/full-walk/limitsRegistry.test.mjs', roots: ['tests/ux/full-walk'], exts: ['mjs'] }, // 2026-10-25：全功能走查（监视器 / 动作 / 剧本）读的每一个 limits.<名字> 都在 loadLimits 登记、带出处（<1 秒）
-  // 2026-10-29：Windows 安装器普查按路径读这些固定文件（不 import），改到就跑；electron-builder 的 NSIS 模板指纹随 package.json / 锁文件变。
-  // 识别器认到的 readdirSync 在它 import 的 Windows 执行器里（列被测的安装目录，只在 Windows 作业里跑），普查本身不遍历仓库目录（<1 秒）
-  { file: 'tests/installer/installerScenarios.test.mjs', files: ['build/installer.nsh', 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'package.json', 'pnpm-lock.yaml', '.github/workflows/win-installer.yml', '.github/workflows/desktop-rc.yml', '.github/workflows/desktop-release.yml', 'docs/plan/2026-10-29-installer-keep-user-files.md', 'electron/runtimePaths.ts'] },
+  // 新增工作流必须先恢复外部二进制缓存（<1s，node:test）
+  { file: 'scripts/ci-external-download-cache.node-test.mjs', roots: ['.github/workflows', '.github/actions/cache-external-downloads'], exts: '*', files: ['package.json', 'pnpm-lock.yaml'] },
+  // electron 出网与付费四道核心底线（单进程批量 <3s）
+  { file: 'electron/offLedgerEgress.structure.test.ts', roots: ELECTRON },
+  { file: 'electron/capabilityCore/spendDoorSingleOwner.test.ts', roots: ELECTRON },
+  { file: 'electron/capabilityCore/reservationAmountSingleExit.structure.test.ts', roots: ELECTRON },
+  { file: 'electron/shared/agentCapabilities/directGenerationBrakes.boundaries.test.ts', roots: ELECTRON },
+  // 走查与脚本不许误删用户真回收站项目（<1s）
+  { file: 'tests/system/walks-never-trash-projects.test.mjs', roots: ['tests/ux', 'tests/system', 'scripts', 'evals', 'docs/evidence'] },
+  // 全仓每个测试样式文件都必须被某条车道认领（<1s）
+  { file: 'scripts/vitest-lanes.test.ts', match: TEST_STYLE_FILE },
 ])
 
 /**
- * 扫描型守卫但不放进推送前的：{ reason, files }。理由只认「推送前真跑不了 / 太慢」，不认「懒得接」。
+ * 扫描型守卫但不放进推送前的：{ reason, files }。
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
+  {
+    reason: 'Bucket-3 全仓扫描型守卫：由 Cloud CI Unit/Contracts 完整执行；本地 pre-push 仅保留 <=8 条快速底线守卫（<4s）以守住 <=25s 推送预算',
+    files: [
+      'scripts/model-status-one-home.test.mjs',
+      'scripts/check-concept-owners.node-test.mjs',
+      'scripts/asset-file-owner.node-test.mjs',
+      'scripts/boundary-moves.node-test.mjs',
+      'tests/world/world.locks.test.mjs',
+      'tests/ux/launcherDirs.test.mjs',
+      'scripts/typecheck.node-test.mjs',
+      'electron/shared/modelArchetypes/capabilityTables.contract.test.ts',
+      'src/workbench/generationCanvas/spend/sendCostFormat.test.ts',
+      'tests/relay-onboarding/profile-statuses.test.mjs',
+      'electron/catalog/upgradeKeepsWorkingModels.test.ts',
+      'electron/catalog/referenceLinkDelivery.matrix.test.ts',
+      'electron/catalog/multiOutputMapping.test.ts',
+      'electron/catalog/selectTaskMapping.test.ts',
+      'electron/projects/projectLocation.oldUser.test.ts',
+      'src/workbench/generationCanvas/spend/SpendConfirmHost.test.tsx',
+      'src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.test.ts',
+      'src/workbench/generationCanvas/agent/storyboardLauncher.test.ts',
+      'src/workbench/skillLibrary/skillDisplay.test.ts',
+      'src/workbench/assets/projectLivenessContent.census.test.ts',
+      'electron/providerAdapter/declarationOwnership.lint.test.ts',
+      'scripts/lib/buildInputRefScan.test.mjs',
+      'tests/system/async-signature-migration.test.mjs',
+      'scripts/lib/buildGateScan.test.mjs',
+      'electron/fileIdentity.test.ts',
+      'electron/shared/agentCapabilities/canvasReadShotTable.test.ts',
+      'src/vendor/tablerIcons.test.ts',
+      'src/workbench/modalInputLayerCensus.test.ts',
+      'src/design/dialogAnchorFreeze.test.ts',
+      'src/ui/app-shell/windowChrome.test.ts',
+      'electron/shared/mcpClientRegistry.test.ts',
+      'electron/shared/contracts/ipcInvokeFailure.test.ts',
+      'electron/capabilityCore/mcpMigrationEntry.test.ts',
+      'electron/shared/generationLowering/referencePlacementOwnership.test.ts',
+      'electron/catalog/customRelayWireModel.test.ts',
+      'electron/catalog/modelListReconcile.test.ts',
+      'electron/catalog/storedApiKeyReaders.test.ts',
+      'electron/catalog/vendorAuthSpecReadPaths.test.ts',
+      'electron/nativeDialogParent.invariant.test.ts',
+      'electron/productionRun/landFirstOneAdmission.test.ts',
+      'electron/productionRun/productionRunLockRenewal.test.ts',
+      'electron/settings/sideBySideInstallSeed.test.ts',
+      'electron/shared/agentCapabilities/modelHandle.structure.test.ts',
+      'electron/update/installGate.structure.test.ts',
+      'electron/durability.test.ts',
+      'electron/providerAdapter/architecture.test.ts',
+      'electron/export/exportAssetProbe.test.ts',
+      'electron/capabilityCore/projectAgentProposalReceiptStore.test.ts',
+      'tests/ux/model-access-journeys/inventory.test.mjs',
+      'electron/skills/builtinSkills.test.ts',
+      'electron/skills/skillFrontmatter.test.ts',
+      'electron/catalog/curatedVideoSharedContracts.test.ts',
+      'src/ui/input/resizeSeparatorGesture.structure.test.ts',
+      'src/bundleAssetUrlBoundary.test.ts',
+      'src/workbench/generationCanvas/canvasPreviewDoors.test.ts',
+      'src/workbench/generationCanvas/components/lightweightFallbackCensus.test.ts',
+      'src/workbench/generationCanvas/nodes/director/agent/attachDoors.guard.test.ts',
+      'src/workbench/generationCanvas/nodes/director/model/actionIds.test.ts',
+      'src/workbench/generationCanvas/nodes/textNodeIconSource.test.ts',
+      'src/customEventWiring.test.ts',
+      'src/design/mediaOverlayInk.test.ts',
+      'src/design/menu.structure.test.ts',
+      'src/design/loadingMark.structure.test.ts',
+      'src/design/outsidePress.structure.test.ts',
+      'src/design/popoverTracking.structure.test.ts',
+      'src/ui/app-shell/shell/nomiEntryLook.test.ts',
+      'src/ui/app-shell/shell/narrowOneThreshold.structure.test.ts',
+      'src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts',
+      'src/ui/browser/assetSurfaceInvariants.test.ts',
+      'src/workbench/common/modelSelectStructure.test.ts',
+      'src/workbench/common/richTextActions.structure.test.ts',
+      'src/workbench/generation/dockCollapsePrefs.test.ts',
+      'src/workbench/settings/settingsDialogStructure.test.ts',
+      'src/workbench/generationCanvas/model/derivedOutput.test.ts',
+      'src/workbench/generationCanvas/nodes/ToolbarActionMenu.structure.test.ts',
+      'src/workbench/generationCanvas/nodes/mediaPlaceholderShimmer.test.ts',
+      'scripts/viteOptimizeDeps.test.mjs',
+      'scripts/build-tailwind.test.ts',
+      'scripts/canvas-store-subscriptions.test.mjs',
+      'scripts/ui-money-format.test.mjs',
+      'scripts/focus-by-tag-lookup.test.mjs',
+      'evals/journeys/journeyContracts.test.ts',
+      'src/workbench/project/projectActionIssuance.contract.test.ts',
+      'src/assets/vendor-logos/vendorLogos.test.ts',
+      'src/workbench/sessionCleanupCensus.test.ts',
+      'src/workbench/generationCanvas/components/canvasViewportMovers.structure.test.ts',
+      'src/workbench/workspaceRootGrid.structure.test.ts',
+      'src/workbench/pageLayerCensus.test.ts',
+      'src/workbench/ai/pointer/pointerDoors.test.ts',
+      'src/workbench/promptLibrary/userPromptDoors.guard.test.ts',
+      'src/workbench/generationCanvas/nodes/fencedCanvas.invariant.test.ts',
+      'src/workbench/generationCanvas/store/canvasReadyOwner.test.ts',
+      'src/workbench/generationCanvas/components/canvasControlsStructure.test.ts',
+      'src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts',
+      'src/workbench/generationCanvas/nodes/nodeInnerScrollNoWheel.test.ts',
+      'src/workbench/generationCanvas/quickActions/deriveFromNode.noMoneyDoor.test.ts',
+      'src/workbench/generationCanvas/nodes/director/model/planOverrides.guard.test.ts',
+      'src/workbench/generationCanvas/nodes/director/panels/inspector/crowdEntry.structure.test.ts',
+      'src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts',
+      'src/workbench/creation/storyboard/StoryboardShotTable.windowing.test.ts',
+      'src/workbench/creation/storyboard/storyboardTableReach.structure.test.ts',
+      'src/workbench/timeline/timelineGesture.structure.test.ts',
+      'scripts/packaging/onboarding-demo.test.ts',
+      'scripts/agent-runtime-wiring.test.mjs',
+      'scripts/marketing/serving-contract.test.mjs',
+      'scripts/marketing/docs-site.node-test.mjs',
+      'scripts/marketing/home-features-quickstart-resources.node-test.mjs',
+      'scripts/marketing/calculator-changelog.node-test.mjs',
+      'scripts/site/released-version.node-test.mjs',
+      'scripts/check-site-live-demos.node-test.mjs',
+      'tests/ux/_launchApp.test.mjs',
+      'tests/ux/_paidRun.test.mjs',
+      'tests/ux/_paidEnvKey.test.mjs',
+      'tests/ux/storyboard-editor-entry.test.mjs',
+      'tests/ux/design-lab/labFailureTriage.test.mjs',
+      'tests/ux/design-lab/labPage.test.mjs',
+      'tests/ux/full-walk/limitsRegistry.test.mjs',
+      'tests/installer/installerScenarios.test.mjs',
+    ],
+  },
   {
     reason: '编译车道（test:agent-runtime：tsc -p tests/agent-runtime → .tmp → node --test）：推送前入口不做 tsc 编译，改用 tsx 直跑实测 lane-open-graph 8 条里 5 条红、skill-catalog-migration 24 条里 2 条红（路径按编译产物目录写死），跑了也只会假红',
     files: ['tests/agent-runtime/lane-open-graph.test.mts', 'tests/agent-runtime/skill-catalog-migration.test.mts'],

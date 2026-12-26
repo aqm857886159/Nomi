@@ -473,11 +473,6 @@
       "count": 1
     }
   },
-  "scripts/check-doc-status.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/check-error-surface.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -488,11 +483,6 @@
   },
   "scripts/check-framework-boundary.mjs": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "scripts/check-framework-surface.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -512,11 +502,6 @@
     }
   },
   "scripts/check-icon-semantics.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-main-guard.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -668,11 +653,6 @@
     },
     "no-useless-assignment": {
       "count": 3
-    }
-  },
-  "scripts/fix-churn.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "scripts/fixtures/storyboardTableReleaseWriter.probe.ts": {

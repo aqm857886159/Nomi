@@ -26,6 +26,8 @@ import {
   validateRegistry,
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
+import { evaluateSurface, validateSurfaceRegistry } from './framework-surface-lib.mjs'
+import { declaredFields, listSourceFiles, scanAssignments } from './framework-surface-extract.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
@@ -202,7 +204,62 @@ for (const framework of registry.frameworks) {
     }
   }
 }
-const errors = [...ratchet.errors, ...capacityErrors, ...conformance.errors]
+const surfaceRegistryErrors = validateSurfaceRegistry(registry)
+const deadSurfaceScopes = deadScopes({
+  registry,
+  only: 'surface.scope',
+  listScopeFiles: (scope) => listSourceFiles(repoRoot, [scope]),
+  scopeExists: (scope) => fs.existsSync(path.join(repoRoot, scope)),
+})
+if (deadSurfaceScopes.length > 0) {
+  console.error(formatDeadScopes(deadSurfaceScopes, rel(REGISTRY_FILE)))
+  process.exit(1)
+}
+const surfaceDeclared = new Map()
+const surfaceAssignments = new Map()
+const surfaceExtractionErrors = []
+for (const framework of registry.frameworks) {
+  const surface = framework.surface
+  if (!surface) continue
+  for (const source of surface.sources) {
+    for (const type of source.types) {
+      const typeKey = `${framework.id}/${type.name}`
+      try {
+        surfaceDeclared.set(typeKey, declaredFields({ repoRoot, source, type }))
+      } catch (error) {
+        surfaceExtractionErrors.push(`${typeKey}: ${error instanceof Error ? error.message : String(error)}`)
+        continue
+      }
+      const sites = scanAssignments({
+        repoRoot, frameworkId: framework.id, typeName: type.name,
+        scope: surface.scope, anchors: type.anchors,
+      })
+      for (const [key, value] of sites) surfaceAssignments.set(key, value)
+    }
+  }
+}
+const surfaceResult = evaluateSurface({
+  registry,
+  declared: surfaceDeclared,
+  assignments: surfaceAssignments,
+  today,
+  fileExists: (relative) => fs.existsSync(path.join(repoRoot, relative)),
+  readFile: (relative) => {
+    const absolute = path.join(repoRoot, relative)
+    return fs.existsSync(absolute) ? fs.readFileSync(absolute, 'utf8') : null
+  },
+})
+for (const warning of surfaceResult.warnings) console.warn(`⚠️ [待裁] ${warning}`)
+for (const line of surfaceResult.dueSoon) console.warn(`⚠️ ${line}`)
+
+const errors = [
+  ...ratchet.errors,
+  ...capacityErrors,
+  ...conformance.errors,
+  ...surfaceRegistryErrors,
+  ...surfaceExtractionErrors,
+  ...surfaceResult.errors,
+]
 
 for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
 
