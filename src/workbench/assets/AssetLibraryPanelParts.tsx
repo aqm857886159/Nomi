@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconPlayerPlayFilled, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
-import { DesignEmptyState, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
+import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { AssetThumb } from './AssetTile'
 import { assetAspectRatio, type AssetKind, type AssetRef } from './assetTypes'
@@ -487,7 +487,7 @@ export function AssetLibraryEmptyState({
   return (
     <DesignEmptyState
       density="inline"
-      icon={<IconPhoto size={34} stroke={1.4} className="text-nomi-ink-30" />}
+      icon={<IconPhoto {...ICON_TIERS.empty} className="text-nomi-ink-30" />}
       title={sourceEmpty ? (sourceFilter === 'project' ? t('assetLibrary.noProjectAssets') : t('assetLibrary.noAssets')) : t('assetLibrary.noMatches')}
       description={
         sourceEmpty
