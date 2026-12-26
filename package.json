@@ -274,7 +274,6 @@
     "gates:full": "python3 scripts/with-gates-lock.py --command \"pnpm run check:fresh-base && pnpm run gates:contracts && node ./scripts/run-gates-tests.mjs --tier=full && pnpm run build\"",
     "handoff:report": "node ./scripts/check-handoff.mjs",
     "eng:metrics": "node ./scripts/eng-metrics.mjs",
-    "merge:preflight": "node ./scripts/merge-preflight.mjs",
     "eval:director": "tsx evals/director/run.ts",
     "eval:director:judge": "tsx evals/director/judge/run.ts",
     "measure:host-config-commit-window": "node scripts/measure-host-config-commit-window.mjs",

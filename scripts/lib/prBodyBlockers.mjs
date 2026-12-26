@@ -1,11 +1,13 @@
-// PR 正文 4 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流 / check-pr-judgement / merge-preflight 共用）：
-//   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；
-//      不认模型、不认机器、不要编号格式；基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、
-//      或验收后仅改文档/测试/登记表均照算）。没碰底线的，这一格直接没有。
+// PR 正文 4 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
+//   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）或命中云端治理棘轮（拍板清单合同 / 自写容量上限 / ESLint 抑制上涨 / 白名单放宽）
+//      要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；不认模型、不认机器、不要编号格式；
+//      基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、或验收后仅改非棘轮文档/测试均照算）。
+//      没碰底线且没碰治理棘轮的，零人工直接放行。
 //   2. 真花过钱必须有具体运行号（禁止占位词）。
 //   3. 改了存盘格式必须有老项目打开/迁移的实证（测试文件路径或运行/截图凭据，禁止空白或占位词）。
 //   4. 严禁明文密钥、API key、token、私钥或本机个人路径（/Users/、/private/tmp/、C:\Users\）。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
+import { detectGovernanceRatchets } from './governanceRatchets.mjs'
 
 export const PR_BODY_TEMPLATE = [
   '1. 做了什么：',
@@ -29,26 +31,38 @@ const BOTTOM_LINE_RULES = Object.freeze([
     category: 'spend',
     label: '扣钱',
     patterns: [
-      /^electron\/(?:providerAdapter|productionRun)\//i,
-      /^src\/workbench\/generationCanvas\/spend\//i,
+      // 目录优先（重命名/搬家也兜得住）
+      /^electron\/(?:tasks|vendor|billing|providerAdapter|productionRun)\//i,
+      /^src\/workbench\/generationCanvas\/(?:runner|spend)\//i,
+      // 明确入口与通用扣费/报价/外发模式
+      /^electron\/capabilityCore\/(?:appIntegrationCanvasShot|canvasResendDecision)\.[cm]?[jt]s$/i,
+      /^electron\/shared\/canvas\/canvasResendDecide\.[cm]?[jt]s$/i,
+      /^electron\/shared\/productionDispatchConsent\.[cm]?[jt]s$/i,
+      /^src\/workbench\/capability\/storyboardPresent\.[cm]?[jt]sx?$/i,
       /^electron\/shared\/contracts\/.*(?:spend|billing|pricing|quote|charge|credit).*\.ts$/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:spend|pricing|price|quote|billing|credits|charge|payment|paywall|generationScheduler)[^/]*\.[cm]?[jt]sx?$/i,
+      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:spend|pricing|price|quote|billing|credits|charge|payment|paywall|generationScheduler|paidOutbound|paid-outbound)[^/]*\.[cm]?[jt]sx?$/i,
     ],
   },
   {
     category: 'permission',
     label: '权限放行',
     patterns: [
-      /^electron\/(?:security|preload)\//i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:permission|ipcSender|senderBinding|authGuard|accessControl|spendGrant|confirmGrant)[^/]*\.[cm]?[jt]sx?$/i,
+      // 目录优先
+      /^electron\/(?:security|preload|diagnostics|feedback)\//i,
+      /^electron\/preload\.[cm]?[jt]s$/i,
+      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:permission|ipcSender|senderBinding|authGuard|authoriz|accessControl|policyGate|securityPolicy|spendGrant|confirmGrant|redact)[^/]*\.[cm]?[jt]sx?$/i,
     ],
   },
   {
     category: 'save-format',
     label: '存盘格式',
     patterns: [
-      /^electron\/(?:catalog\/|jsonFile\.ts$|shared\/(?:document|catalog)\/)/i,
-      /^electron\/(?:projects|workspace)\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
+      // 目录优先
+      /^electron\/(?:workspace|catalog|agentLane)\//i,
+      /^src\/workbench\/generationCanvas\/store\//i,
+      /^electron\/(?:jsonFile\.ts$|configFileStore\.[cm]?[jt]s$|shared\/(?:document|catalog)\/)/i,
+      /^src\/workbench\/timeline\/timelineTypes\.[cm]?[jt]s$/i,
+      /^electron\/projects\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
       /^electron\/shared\/(?:canvas|timeline|storyboard)\/.*(?:schema|migrat|persist|format|serializ|codec|version)/i,
       /^(?:src|electron)\/(?:.+\/)?[^/]*(?:schema|migrat|persist|projectFile|projectStore|projectVersion|saveFormat|storageFormat|canvasChangeLog|workspaceManifest)[^/]*\.[cm]?[jt]sx?$/i,
     ],
@@ -57,10 +71,11 @@ const BOTTOM_LINE_RULES = Object.freeze([
     category: 'user-files',
     label: '动用户文件',
     patterns: [
+      // 目录优先
       /^electron\/(?:assets|files|export|downloads)\//i,
-      /^electron\/(?:projects|workspace)\/.*(?:delete|trash|quarantine|location|file|ipc)/i,
       /^src\/workbench\/export\//i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:jianying|draftWrite|assetStore|mediaImport|fileDelete)[^/]*\.[cm]?[jt]sx?$/i,
+      /^electron\/(?:projects|workspace)\/.*(?:delete|trash|quarantine|location|file|ipc|overwrite|write)/i,
+      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:jianying|draftWrite|assetStore|mediaImport|fileDelete|fileOverwrite|fileWrite)[^/]*\.[cm]?[jt]sx?$/i,
     ],
   },
 ])
@@ -206,7 +221,7 @@ function parseReviewBlock(body) {
   }
   const uniqueHeads = [...new Set(heads)]
 
-  // 3. 可选报告链接（不再强制要求；若贴了且运行在 merge-preflight 本机环境，仍会读回核对首行与提交号）
+  // 3. 可选报告链接（不再强制要求；若贴了且环境支持读取报告本体，仍会读回核对首行与提交号）
   let link = null
   for (const raw of searchLines) {
     const explicit = /^(?:[-*]\s*)?(?:报告链接|报告地址|报告)\s*[:：]\s*(.+)$/.exec(raw.trim())
@@ -296,7 +311,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
         flag(`${label} ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 对不上：${lastFailure}`)
         return
       }
-      lines.push(`⚠ ${label} ${heads[0].slice(0, 12)} 不等于 PR 当前 head ${normalizedHead.slice(0, 12)}，当前环境算不了历史（${lastUnknown ?? '无完整历史'}）：合并前扫描会在本机复核`)
+      lines.push(`⚠ ${label} ${heads[0].slice(0, 12)} 不等于 PR 当前 head ${normalizedHead.slice(0, 12)}，当前环境算不了历史（${lastUnknown ?? '无完整历史'}）：需在完整历史下核对`)
       return
     }
     flag(`${label} ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 不一致（产品代码变更后需按新 HEAD 重验）`)
@@ -513,10 +528,42 @@ export function checkBodySecrets(body) {
   }
 }
 
-/** 4 条正文硬阻断的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
-export function runBodyBlockers({ body, files, stage = 'merge', paidStrict = false, headSha = null, readReport = undefined, headRelation = undefined }) {
+/** 4 条正文硬阻断 + 云端治理棘轮的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
+export function runBodyBlockers({
+  body,
+  files,
+  stage = 'merge',
+  paidStrict = false,
+  headSha = null,
+  readReport = undefined,
+  headRelation = undefined,
+  ratchets = undefined,
+  boards = undefined,
+  baseBoards = undefined,
+  suppressions = undefined,
+  baseSuppressions = undefined,
+  locBaseline = undefined,
+  baseLocBaseline = undefined,
+  baseAllowlist = undefined,
+  headAllowlist = undefined,
+}) {
   const bottomLine = classifyBottomLine(files)
-  const review = checkBottomLineReview(body, { bottomLine, stage, headSha, readReport, headRelation })
+  const resolvedRatchets = ratchets ?? detectGovernanceRatchets({
+    files,
+    boards,
+    baseBoards,
+    suppressions,
+    baseSuppressions,
+    locBaseline,
+    baseLocBaseline,
+    baseAllowlist,
+    headAllowlist,
+  })
+  const reviewRequirement = {
+    hit: bottomLine.hit || resolvedRatchets.hit,
+    labels: [...new Set([...bottomLine.labels, ...resolvedRatchets.labels])],
+  }
+  const review = checkBottomLineReview(body, { bottomLine: reviewRequirement, stage, headSha, readReport, headRelation })
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
   const secrets = checkBodySecrets(body)
@@ -525,8 +572,9 @@ export function runBodyBlockers({ body, files, stage = 'merge', paidStrict = fal
     : '· 未碰底线（扣钱 / 权限放行 / 存盘格式 / 动用户文件）'
   return {
     bottomLine,
+    ratchets: resolvedRatchets,
     blockers: { review, paidRun, saveFormat, secrets },
     ok: review.ok && paidRun.ok && saveFormat.ok && secrets.ok,
-    lines: [headerLine, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines],
+    lines: [headerLine, ...resolvedRatchets.lines, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines],
   }
 }

@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { approvalCommand, sha256Of } from './lib/coordApprovals.mjs'
+import { sha256Of } from './lib/governanceRatchets.mjs'
 import { DRIVERS, METRICS } from './perf-scenarios-drivers.mjs'
 
 export { DRIVERS, METRICS }
@@ -151,42 +151,30 @@ export const scenarioPolicyHash = (scenario) => sha256Of({ id: scenario?.id, pol
 export const scenarioRemovedHash = (id) => sha256Of({ id, removed: true })
 
 /**
- * 严格口径下给「判定用的场景」定值。known = knownScenarios 的结果；approvals = { mode: 'ci' | 'local', pr, lookup, unavailable }（scripts/lib/coordApprovals.mjs）。
- *   · base 已有的场景：规范化内容没变 → 照用；变了 → 协调确认过（哈希对上）才用 PR head 的值，否则按 base 判，并列出「待确认」；
- *   · base 没有的新场景：预算按 PR head 判，但要协调确认；PR 删掉的场景也要确认。没有记录，合并前扫描红、CI 只提示。
- * 要确认的集合由真实 diff 构造，不看正文写了什么。返回 { known（byId 换成判定用的）, lines, blocked }。
+ * 严格口径下给「判定用的场景」定值。known = knownScenarios 的结果。
+ *   · base 已有的场景：规范化内容没变 → 照用；变了 → 判定仍按 base 的值并给出提示；
+ *   · base 没有的新场景 / PR 删掉的场景 → 给出提示。
+ * 返回 { known（byId 换成判定用的）, lines, blocked }。
  */
-export function pinScenarioPolicy(known, approvals) {
+export function pinScenarioPolicy(known) {
   const baseById = known.baseById ?? new Map()
   const headById = known.headById ?? new Map()
   const removedIds = known.removedIds ?? []
   if (!headById.size && !removedIds.length) return { known, lines: [], blocked: false }
   const byId = new Map(known.byId)
   const lines = []
-  let blocked = false
-  const local = approvals?.mode === 'local'
-  const report = (id, text) => {
-    const command = approvalCommand(approvals?.pr, 'perf', id)
-    if (local) {
-      blocked = true
-      lines.push(`✖ 性能场景「${id}」${text}：没有协调确认记录${approvals?.unavailable ? `（${approvals.unavailable}）` : ''}。协调会话确认后跑 ${command}`)
-    } else lines.push(`⚠ 性能场景「${id}」${text}：待协调确认（本机 merge-preflight 核；确认命令 ${command}）`)
-  }
   for (const id of removedIds) {
-    if (approvals?.lookup?.('perf-policy', id, scenarioRemovedHash(id)) === true) lines.push(`✅ 性能场景「${id}」被删除，协调已确认`)
-    else report(id, '被 PR 删掉了（撤掉预算约束）')
+    lines.push(`⚠ 性能场景「${id}」被 PR 删掉了（撤掉预算约束）`)
   }
   for (const [id, head] of headById) {
     const base = baseById.get(id)
     const hash = scenarioPolicyHash(head)
-    const approved = approvals?.lookup?.('perf-policy', id, hash) === true
     if (!base) {
-      if (!approved) report(id, '是 PR 新增的场景，预算由 PR 自己定')
+      lines.push(`⚠ 性能场景「${id}」是 PR 新增的场景，预算由 PR 自己定`)
       continue
     }
     if (scenarioPolicyHash(base) === hash) continue
-    if (approved) { lines.push(`✅ 性能场景「${id}」的政策内容有改动，协调已确认（哈希对上）`); continue }
-    // 没确认：判定用 base 的全部政策内容（白名单外的每个字段，含 baseline 的数字），其余字段取 PR head
+    // 判定用 base 的全部政策内容（白名单外的每个字段，含 baseline 的数字），其余字段取 PR head
     const effective = { ...head }
     for (const key of new Set([...Object.keys(base), ...Object.keys(head)])) {
       if (DESCRIPTIVE_KEYS.includes(key) || key === 'id') continue
@@ -194,9 +182,9 @@ export function pinScenarioPolicy(known, approvals) {
       else effective[key] = base[key]
     }
     byId.set(id, effective)
-    report(id, '的政策内容有改动（除 feature / scale 等描述字段和基线的机器 / 日期 / 提交外的任何差异），判定仍按 base 的值')
+    lines.push(`⚠ 性能场景「${id}」的政策内容有改动（除 feature / scale 等描述字段和基线的机器 / 日期 / 提交外的任何差异），判定仍按 base 的值`)
   }
-  return { known: { ...known, byId }, lines, blocked }
+  return { known: { ...known, byId }, lines, blocked: false }
 }
 
 /**

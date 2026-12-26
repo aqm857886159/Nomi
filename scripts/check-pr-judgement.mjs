@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 门岗（PR 正文判据族，CI 与 push 前都跑；档位见用法）：设计卡 / 独立验收 / 逃逸合同 + 功能分类决定的测试路由 + 规则与门岗的改动范围。
-// 判据全在 scripts/pr-body-criteria.mjs（与 scripts/pr-judgement-lib.mjs），合并前扫描（scripts/merge-preflight.mjs）调同一份，
-// 所以推送时判什么、合并前就判什么（#1094：两边口径不一，推送放行、合并才红）；这里只负责从本地 git 取数：
+// 判据全在 scripts/pr-body-criteria.mjs（与 scripts/lib/prBodyBlockers.mjs / scripts/pr-judgement-lib.mjs），
+// 推送档与云端 PR Body 合并档调同一份；这里只负责从本地 git 取数：
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
 //   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 merge-base(HEAD, origin/main) 做 git diff
 //     （scripts/lib/prChanges.mjs，和合并前扫描同一个函数；输出格式钉死，本机的 color.ui / diff.noprefix 等配置改不了）；
@@ -28,7 +28,7 @@ import { evaluatePrBody, ledgerChanges, resolveJudgementStage, reviewedContracts
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
-import { pushApprovals, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
+import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { SELF_WRITTEN_FILE, registryChanges } from './self-written-lib.mjs'
 import { prChanges } from './lib/prChanges.mjs'
@@ -105,7 +105,7 @@ function main() {
       const headAllowlist = touchedAllowlist
         ? (weightFiles.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(showForWeight('HEAD', GENERATED_ALLOWLIST_FILE)))
         : undefined
-      const resolved = resolveEffectiveAllowlist({ files: weightFiles, baseAllowlist, headAllowlist, fallbackAllowlist: defaultAllowlist, approvals: pushApprovals() })
+      const resolved = resolveEffectiveAllowlist({ files: weightFiles, baseAllowlist, headAllowlist, fallbackAllowlist: defaultAllowlist })
       const weight = checkGeneratedWeight(weightFiles, resolved.allowlist, { headAllowlist: resolved.headAllowlist, unapprovedGlobs: resolved.unapprovedGlobs })
       if (!weight.ok) {
         for (const line of weight.lines) console.log(line)

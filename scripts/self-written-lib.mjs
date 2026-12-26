@@ -23,7 +23,7 @@ import { countTextLines } from './lib/gitPaths.mjs'
 /** 登记表在仓库里的位置（门岗、prior-art、周期审计三处共用，不各抄一份路径）。 */
 export const SELF_WRITTEN_FILE = 'docs/engineering/self-written.json'
 
-/** 自写非领域生产源码容量基线（check-self-written、merge-preflight、coord-approve 共用唯一路径）。 */
+/** 自写非领域生产源码容量基线（check-self-written 与云端 PR Body 治理棘轮共用唯一路径）。 */
 export const SELF_WRITTEN_LOC_FILE = 'scripts/self-written-loc-baseline.json'
 
 export const SELF_WRITTEN_STATUSES = Object.freeze(['justified', 'to-replace', 'under-review'])

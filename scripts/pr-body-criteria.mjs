@@ -1,13 +1,17 @@
-// PR 正文判据库（2026-10-08）：设计卡格子 / 独立验收 / 逃逸账本转 fixed 须带 detected_by 合同 / 规则生效宽限 / 整体裁决。
-// 推送前（scripts/check-pr-judgement.mjs，pre-push 钩子经 scripts/pre-push-contracts.mjs 调；CI 里 Contracts 判推送档、「PR Body」检查判合并档，同一个入口）
-// 与合并前扫描（scripts/merge-preflight.mjs）都调这一份——#1094 的形状：设计卡不是 ★ 格式、detected_by 写错，
-// 推送时放行、合并时才红，是因为两边各有一套口径。判据只此一处，两边同标准。
-// 路由 / 规则与门岗范围仍在 scripts/pr-judgement-lib.mjs（本模块在它之上叠设计卡等判据，并给一个总入口 evaluatePrBody）。
+// PR 正文判据库（2026-10-08）：推送前（scripts/check-pr-judgement.mjs，pre-push 钩子经 scripts/pre-push-contracts.mjs 调；
+// CI 里 Contracts 判推送档、「PR Body」检查判合并档，同一个入口）共用这一份判据。
+// 路由 / 规则与门岗范围仍在 scripts/pr-judgement-lib.mjs（本模块在它之上提供总入口 evaluatePrBody）。
 import { classCheckErrors, contractErrors, escapeIdOfPath, fixedTransitions } from './escape-ledger-lib.mjs'
 import { checkPrBoardClaims, parsePrBoardClaims } from './check-board-parity.mjs'
-import { approvalCommand, boardApprovalSubject, checkSuppressionContracts, describeBoardDiff, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
+import {
+  boardApprovalSubject,
+  describeBoardDiff,
+  detectGovernanceRatchets,
+  resolveEffectiveAllowlist,
+  suppressionApprovalSubject,
+} from './lib/governanceRatchets.mjs'
 
-export { checkSuppressionContracts }
+export { boardApprovalSubject, detectGovernanceRatchets, suppressionApprovalSubject }
 import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
 export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
@@ -214,30 +218,23 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
 }
 
 /**
- * 拍板清单的批准范围：默认全拦（2026-10-22 用户拍板方案 A，V-gates R2-B1 / R2-B2）。
- * 板文件按 base 与 head 的整份规范化内容对比（先剥掉元素的 status / assertions / owner），任何差异——新增板、整张删板、新增 / 删除 / 改了合同的元素、
- * 板级字段（functionCensus / 设计来源 / stage 等）——都要协调确认，哈希绑整份规范化后的 head 内容。
- * 要确认的集合由真实 diff 构造：不看正文认领了什么，也不看 PR 是不是界面改动、有没有写 `## 拍板图` 一节。
- * CI 读不到本机确认记录，只提示「待协调确认」；合并前扫描没有记录就红。boards / baseBoards = loadManifests() 形状（对象，或返回它的函数；null = 取不到）。
+ * 拍板清单的合同差异检查（纯函数；主入口已将拍板清单合同并入云端 PR Body「非作者通过 + 提交号」规则）：
+ * 板文件按 base 与 head 的整份规范化内容对比（剥掉元素的 status / assertions / owner，放行 explored|approved → built），
+ * 任何差异均需非作者在 PR 正文附「通过 + 提交号」。
  */
-export function checkBoardContracts({ strict = false, boards = null, baseBoards = null, approvals = null } = {}) {
+export function checkBoardContracts({ strict = false, boards = null, baseBoards = null } = {}) {
   if (!strict) return { ok: true, lines: [] }
   const resolve = (value) => (typeof value === 'function' ? value() : value)
   const head = resolve(boards)
   const base = resolve(baseBoards)
-  if (!head || !base) return { ok: true, lines: ['⚠ 拍板清单：取不到 PR head 或 base 上的清单，没法对比哪些板被改了（待协调确认，本机 merge-preflight 核）'] }
+  if (!head || !base) return { ok: true, lines: ['⚠ 拍板清单：取不到 PR head 或 base 上的清单，未对比板合同差异'] }
   const lines = []
   let ok = true
-  const local = approvals?.mode === 'local'
   for (const name of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
     const subject = boardApprovalSubject(name, base[name] ?? null, head[name] ?? null)
     if (!subject.needsApproval) continue
-    if (approvals?.lookup?.('board', name, subject.fingerprint) === true) { lines.push(`✅ 拍板图 ${name}：${describeBoardDiff(subject)}——协调已确认（哈希对上）`); continue }
-    const command = approvalCommand(approvals?.pr, 'board', name)
-    if (local) {
-      ok = false
-      lines.push(`✖ 拍板图 ${name} ${describeBoardDiff(subject)}：清单的批准身份不能由 PR 自己给，没有协调确认记录${approvals?.unavailable ? `（${approvals.unavailable}）` : ''}。协调会话确认后跑 ${command}`)
-    } else lines.push(`⚠ 拍板图 ${name} ${describeBoardDiff(subject)}：待协调确认（本机 merge-preflight 核；确认命令 ${command}）`)
+    ok = false
+    lines.push(`✖ 拍板图 ${name} ${describeBoardDiff(subject)}：清单合同变更须由非作者在 PR 正文附「通过 + 提交号」`)
   }
   return { ok, lines }
 }
@@ -483,14 +480,13 @@ export function mergeReport(pr, { lines, blocked }) {
 export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines(rest))
 
 /**
- * 正文判据的总入口（推送前的 check-pr-judgement 与合并前扫描都从这里判）：
- * 瘦身后正文只强制拦 4 条硬阻断：
- *   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）必须有一份非作者「通过」+ 提交号（支持基于内容的复验免除）；
+ * 正文判据的总入口（推送前与云端 PR Body 检查都从这里判）：
+ *   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）或命中云端治理棘轮（拍板清单合同 / 自写容量上限上调 / ESLint 抑制上涨 / 白名单放宽）
+ *      必须有一份非作者「通过」+ 提交号（支持基于内容的复验免除）；均未命中时零人工直接放行；
  *   2. 真花过钱必须有具体运行号（禁止占位词）；
  *   3. 改了存盘格式必须有老项目打开/迁移的实证；
- *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径。
- * 非正文的文件 diff 合同（机器产出体积、拍板清单合同 diff、性能场景政策 diff、ESLint 冻结上涨）照旧只在 diff 真碰到了才核对；
- * 所有纯形式/散文审查（设计卡格数、功能分类勾选、先查别人、规则点名、模型接入矩阵、归谁、实现线等）一律移除。
+ *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径；
+ *   5. 机器产出文件体积（checkGeneratedWeight）。
  */
 export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
@@ -498,8 +494,8 @@ export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist,
   const classification = classifyChange(withAdded, addedLines, table)
   const policy = table ?? loadRoutingTable()
   const strictEvidence = evidenceJudgementEnforced(policy, enforce ? null : createdAt)
-  const inputs = evidence ?? (strictEvidence ? localEvidenceInputs({ stage }) : {})
-  const pinned = strictEvidence && scenarios ? pinScenarioPolicy(scenarios, inputs.approvals) : { known: scenarios, lines: [], blocked: false }
+  const inputs = evidence ?? (strictEvidence ? localEvidenceInputs() : {})
+  const pinned = strictEvidence && scenarios ? pinScenarioPolicy(scenarios) : { known: scenarios, lines: [], blocked: false }
   const processTier = evaluateProcessTier({
     body,
     files: normalized,
@@ -509,20 +505,42 @@ export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist,
     shortAllowed: processTieringEnforced(createdAt, enforce),
   })
   const judgement = { inferred: classification, routing: { ok: true, blocking: false, lines: [], gaps: [], categories: [] }, scope: { ok: true, lines: [] }, blocked: false }
-  const core = runBodyBlockers({ body, files: normalized, stage, paidStrict, headSha: inputs.headSha ?? null, readReport: inputs.readReport, headRelation: inputs.headRelation })
+  const touchesBoards = normalized.some((file) => String(file.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
+  const touchesSuppressions = normalized.some((file) => String(file.path).replaceAll('\\', '/') === 'eslint-suppressions.json')
+  const touchesLocBaseline = normalized.some((file) => String(file.path).replaceAll('\\', '/') === 'scripts/self-written-loc-baseline.json')
+  const explicitEvidence = evidence !== undefined
+  const ratchets = strictEvidence
+    ? detectGovernanceRatchets({
+        files: normalized,
+        ...(touchesBoards || (explicitEvidence && (evidence.boards !== undefined || evidence.baseBoards !== undefined))
+          ? { boards: inputs.boards, baseBoards: inputs.baseBoards }
+          : {}),
+        ...(touchesSuppressions || (explicitEvidence && (evidence.suppressions !== undefined || evidence.baseSuppressions !== undefined))
+          ? { suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions }
+          : {}),
+        ...(touchesLocBaseline || (explicitEvidence && (evidence.locBaseline !== undefined || evidence.baseLocBaseline !== undefined))
+          ? { locBaseline: inputs.locBaseline, baseLocBaseline: inputs.baseLocBaseline }
+          : {}),
+        baseAllowlist,
+        headAllowlist,
+      })
+    : { hit: false, labels: [], hits: [], lines: [] }
+  const core = runBodyBlockers({
+    body,
+    files: normalized,
+    stage,
+    paidStrict,
+    headSha: inputs.headSha ?? null,
+    readReport: inputs.readReport,
+    headRelation: inputs.headRelation,
+    ratchets,
+  })
+  const allowlistApproved = stage === 'merge' && core.blockers.review.ok && core.blockers.review.applicable
   const effectiveAllowlist = baseAllowlist !== undefined || headAllowlist !== undefined
-    ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approvals: inputs.approvals ?? null })
+    ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approved: allowlistApproved })
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
-  const touchesBoards = normalized.some((file) => String(file.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
-  const boardContracts = (touchesBoards || (evidence !== undefined && (evidence.boards !== undefined || evidence.baseBoards !== undefined)))
-    ? checkBoardContracts({ strict: strictEvidence, boards: inputs.boards ?? null, baseBoards: inputs.baseBoards ?? null, approvals: inputs.approvals ?? null })
-    : { ok: true, lines: [] }
-  const touchesSuppressions = normalized.some((file) => String(file.path).replaceAll('\\', '/') === 'eslint-suppressions.json')
-  const suppressions = (touchesSuppressions || (evidence !== undefined && (evidence.suppressions !== undefined || evidence.baseSuppressions !== undefined)))
-    ? checkSuppressionContracts({ strict: strictEvidence, suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions, approvals: inputs.suppressionApprovals ?? inputs.approvals ?? null })
-    : { ok: true, lines: [] }
-  const lines = [...core.lines, ...boardContracts.lines, ...pinned.lines, ...suppressions.lines, ...weight.lines]
-  const blocked = !core.ok || !weight.ok || !boardContracts.ok || pinned.blocked || !suppressions.ok
-  return { lines, blocked, bottomLine: core.bottomLine, blockers: core.blockers, classification, judgement, processTier, weight }
+  const lines = [...core.lines, ...pinned.lines, ...weight.lines]
+  const blocked = !core.ok || !weight.ok || pinned.blocked
+  return { lines, blocked, bottomLine: core.bottomLine, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
 }

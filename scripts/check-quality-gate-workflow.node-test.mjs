@@ -1282,12 +1282,12 @@ test('PR Body runs without node_modules: the body criteria import only node buil
   assert.deepEqual(external, [], '判据闭包里出现了 npm 包：PR Body 检查不装依赖，会直接崩')
 })
 
-test('Contracts judges only the push stage; the merge stage lives in PR Body and the merge preflight', () => {
+test('Contracts judges only the push stage; the merge stage lives in PR Body', () => {
   assert.match(packageJson.scripts['check:pr-judgement'], / && node \.\/scripts\/check-pr-judgement\.mjs --stage=push$/)
   assert.match(packageJson.scripts['check:pr-judgement'], /pr-body-check\.node-test\.mjs/)
   assert.match(packageJson.scripts['gates:contracts'], / check:pr-judgement /)
-  // 合并前扫描认的检查名与工作流里的同一份（反例：工作流改名、合并前扫描没跟 → 上面那条红）。
-  assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/merge-preflight.mjs'), 'utf8'), /prBodyCheckVerdict/)
+  // statusCheckRollup 认的检查名与工作流里的同一份。
+  assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/lib/statusCheckRollup.mjs'), 'utf8'), /prBodyCheckVerdict/)
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。
   assert.ok(!Object.keys(workflow.jobs).some((id) => /pr-body/i.test(id)))
   assert.doesNotMatch(JSON.stringify(workflow.jobs.quality.needs), /pr-body/i)

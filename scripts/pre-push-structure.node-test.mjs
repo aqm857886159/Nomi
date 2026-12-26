@@ -202,13 +202,13 @@ test('lint 子集：错误一律拦；警告只在比 base 多时拦并指出新
   assert.equal(judgeLint([{ file: 'a.ts', head: [error('z', 'bad')], base: [error('z', 'bad')] }]).length, 1, '错误不看 base')
 })
 
-test('判据库被两边共用：推送前入口（check-pr-judgement）与合并前扫描（merge-preflight）都从 pr-body-criteria.mjs 判，谁也没有自己的设计卡实现', () => {
-  for (const file of ['scripts/check-pr-judgement.mjs', 'scripts/merge-preflight.mjs']) {
-    assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)
-    assert.doesNotMatch(read(file), /function (?:checkDesignCard|checkIndependentAcceptance|checkEscapeContract|cellFilled|ledgerChanges)\b/, `${file} 里又长出了自己的判据实现`)
-  }
+test('判据库入口：check-pr-judgement 从 pr-body-criteria.mjs 判，没有自己的设计卡实现，且旧 merge-preflight 已删除', () => {
+  const file = 'scripts/check-pr-judgement.mjs'
+  assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)
+  assert.doesNotMatch(read(file), /function (?:checkDesignCard|checkIndependentAcceptance|checkEscapeContract|cellFilled|ledgerChanges)\b/, `${file} 里又长出了自己的判据实现`)
   assert.match(read('scripts/pr-body-criteria.mjs'), /export function checkDesignCard/)
   assert.ok(!fs.existsSync(path.join(repoRoot, 'scripts/check-pr-body-gates.mjs')), '旧的正文门岗入口应已并入 pre-push-contracts.mjs（P1）')
+  assert.ok(!fs.existsSync(path.join(repoRoot, 'scripts/merge-preflight.mjs')), '旧本机合并前扫描应已删除（改由云端 PR Body + Auto-Merge 把关）')
 })
 
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
@@ -494,7 +494,7 @@ test('必红：按真正的模块引用匹配，裸词 main 不再命中 origin/
   assert.equal(tokenReferences('../Foo/index', 'src/x/a.test.tsx', 'src/Foo/index.ts'), true)
   const selection = relatedTests(['src/main.tsx'], { root: repoRoot })
   const all = [...selection.vitest, ...selection.node]
-  for (const file of ['scripts/merge-preflight.node-test.mjs', 'scripts/git-delivery.node-test.mjs', 'electron/logging/logger.test.ts', 'electron/quitLifecycleGuard.test.ts']) {
+  for (const file of ['scripts/git-delivery.node-test.mjs', 'electron/logging/logger.test.ts', 'electron/quitLifecycleGuard.test.ts']) {
     assert.ok(!all.includes(file), `${file} 只写了 'origin/main' 之类字样，不该被 src/main.tsx 选中`)
   }
 })

@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { APPROVAL_ENV, ciApprovals, evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
+import { evaluateSelfWrittenCapacityIncrease, parseLocBaseline } from './lib/governanceRatchets.mjs'
 import { countTextLines, gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import {
   SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, evaluateSelfWritten, isGatedCodeFile, isProductionCode, isTestFilePath,
@@ -49,12 +49,7 @@ function checkCapacity(registry, base, baseRegistry, errors, advisories, sourceF
       if (!baseRegistry) throw new Error(`拿不到 ${base} 的 ${SELF_WRITTEN_FILE}，无法核验实际行数增量`)
       baseLoc = measureTreeSelfWrittenLoc({ git, ref: base, registry: baseRegistry }).loc
     }
-    const prRaw = process.env.SELF_WRITTEN_PR?.trim()
-    const pr = prRaw && /^\d+$/.test(prRaw) ? Number(prRaw) : null
-    const approvals = process.env.CI === 'true' && !process.env[APPROVAL_ENV]
-      ? ciApprovals
-      : localApprovals({ pr })
-    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc, approvals })
+    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc })
     if (!increase.ok) errors.push(...increase.lines)
     else advisories.push(...increase.lines)
   }

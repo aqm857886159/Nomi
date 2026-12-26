@@ -13,10 +13,9 @@ import { ESLint } from 'eslint'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { CANVAS_SHELL_FILE } from './canvas-store-subscriptions.mjs'
-import { buildApproval } from './coord-approve.mjs'
 import { evaluateSuppressionGrowth, judgeLint, judgeSuppressionGrowth, judgeUnprunedSuppressions } from './lint-changed.mjs'
-import { checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
-import { checkSuppressionContracts as reexportedCheckSuppressionContracts, evaluatePrBody } from './pr-body-criteria.mjs'
+import { suppressionApprovalSubject } from './lib/governanceRatchets.mjs'
+import { evaluatePrBody, suppressionApprovalSubject as reexportedSuppressionApprovalSubject } from './pr-body-criteria.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const NO_WAIT = 'isVisible / isHidden do not wait'
@@ -270,13 +269,10 @@ describe('走查里的未定义标识符：ESLint no-undef（夜跑 I05 的形�
   })
 })
 
-describe('批量抑制的判据（lint:changed / PR 正文判据 / coord-approve）', () => {
+describe('批量抑制的判据（lint:changed / 云端 PR Body 棘轮）', () => {
   const frozen = { 'scripts/a.mjs': { 'no-unused-vars': { count: 2 } }, 'tests/ux/b.mjs': { 'no-empty': { count: 1 } } }
-
   const grownHead = { ...frozen, 'scripts/c.mjs': { 'no-unused-vars': { count: 1 } } }
-  const fingerprint = suppressionApprovalSubject(frozen, grownHead).fingerprint
-  const approvalsWith = (records, pr = null) => localApprovals({ pr, env: { NOMI_COORD_APPROVALS: 'x' }, readFile: () => records.map((r) => JSON.stringify(r)).join('\n') })
-  const record = (extra = {}) => ({ pr: null, kind: 'eslint-suppressions', name: 'eslint-suppressions.json', sha256: fingerprint, at: 'T', note: '', ...extra })
+  const head40 = 'abcdef1234567890abcdef1234567890abcdef12'
 
   it('没有任何文件 × 规则上涨就不用确认：不变、只减少都放行', () => {
     expect(judgeSuppressionGrowth(frozen, frozen)).toEqual([])
@@ -286,129 +282,44 @@ describe('批量抑制的判据（lint:changed / PR 正文判据 / coord-approve
 
   it('按文件 × 规则判：先减后增、规则总数不变也要确认；改名 / 搬家同样要确认', () => {
     const swapped = { 'scripts/a.mjs': { 'no-unused-vars': { count: 1 } }, 'scripts/new.mjs': { 'no-unused-vars': { count: 1 } }, 'tests/ux/b.mjs': { 'no-empty': { count: 1 } } }
-    const [swap] = judgeSuppressionGrowth(frozen, swapped, approvalsWith([]))
+    const [swap] = judgeSuppressionGrowth(frozen, swapped)
     expect(swap).toContain('scripts/new.mjs no-unused-vars 0→1')
     expect(suppressionApprovalSubject(frozen, swapped).grownEntries).toEqual([{ file: 'scripts/new.mjs', rule: 'no-unused-vars', base: 0, head: 1 }])
     const renamed = { 'scripts/renamed.mjs': { 'no-unused-vars': { count: 2 } }, 'tests/ux/b.mjs': { 'no-empty': { count: 1 } } }
-    expect(judgeSuppressionGrowth(frozen, renamed, approvalsWith([]))).toHaveLength(1)
-    // 确认绑的是这份上涨 diff：对 swapped 的确认放行 swapped，不放行别的搬法
-    const swapRecord = record({ sha256: suppressionApprovalSubject(frozen, swapped).fingerprint })
-    expect(judgeSuppressionGrowth(frozen, swapped, approvalsWith([swapRecord]))).toEqual([])
-    expect(judgeSuppressionGrowth(frozen, renamed, approvalsWith([swapRecord]))).toHaveLength(1)
+    expect(judgeSuppressionGrowth(frozen, renamed)).toHaveLength(1)
   })
 
-  it('合并前扫描（local）与推送档（push）三态：取不到记录推送档警告放行而合并前判红；取得到但没签一律判红；签了对上哈希过', () => {
-    // 0) 唯一主人：pr-body-criteria 透出的与 coordApprovals 是同一个函数
-    expect(reexportedCheckSuppressionContracts).toBe(checkSuppressionContracts)
+  it('云端 PR Body 棘轮：冻结数上涨必须带非作者「通过 + 提交号」才放行，与 lint:changed 共用同一 suppressionApprovalSubject', () => {
+    expect(reexportedSuppressionApprovalSubject).toBe(suppressionApprovalSubject)
+    const growth = evaluateSuppressionGrowth(frozen, grownHead)
+    expect(growth.ok).toBe(false)
+    expect(growth.lines.join('\n')).toContain('scripts/c.mjs no-unused-vars 0→1')
 
-    // 1) 推送档 · 取不到记录（未设环境变量 或 文件读不了 ENOENT）→ 警告并放行
-    const pushEnvMissing = pushApprovals({ pr: null, env: {} })
-    const vMissing = evaluateSuppressionGrowth(frozen, grownHead, pushEnvMissing)
-    expect(vMissing.ok).toBe(true)
-    expect(vMissing.lines.join('\n')).toContain('⚠')
-    expect(vMissing.lines.join('\n')).toContain('待协调确认（合并前扫描会核')
-    expect(judgeSuppressionGrowth(frozen, grownHead, pushEnvMissing)).toEqual([])
+    const baseBody = '1. 做了什么：更新 lint 抑制。\n2. 创作者感觉到什么：无。\n3. 怎么验的（带图）：单测。\n4. 碰没碰钱和老项目：无。\n5. 删了什么：无。\n'
+    const blocked = evaluatePrBody({
+      body: baseBody,
+      files: [{ path: 'eslint-suppressions.json', status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: head40, suppressions: grownHead, baseSuppressions: frozen },
+    })
+    expect(blocked.blocked).toBe(true)
+    expect(blocked.ratchets.hit).toBe(true)
 
-    const pushUnreadable = pushApprovals({ pr: null, env: { NOMI_COORD_APPROVALS: '/no/such/file.jsonl' }, readFile: () => { throw new Error('ENOENT') } })
-    const vUnreadable = evaluateSuppressionGrowth(frozen, grownHead, pushUnreadable)
-    expect(vUnreadable.ok).toBe(true)
-    expect(vUnreadable.lines.join('\n')).toContain('⚠')
-    expect(vUnreadable.lines.join('\n')).toContain('待协调确认（合并前扫描会核')
+    const approved = evaluatePrBody({
+      body: `${baseBody}\n通过：已核对新增抑制 ${head40.slice(0, 12)}\n`,
+      files: [{ path: 'eslint-suppressions.json', status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: head40, suppressions: grownHead, baseSuppressions: frozen },
+    })
+    expect(approved.blocked).toBe(false)
 
-    // 2) 推送档 · 取得到记录但没签（空文件或只有别的哈希）→ 照旧判红
-    const pushUnsigned = pushApprovals({ pr: null, env: { NOMI_COORD_APPROVALS: 'x' }, readFile: () => '' })
-    const vUnsigned = evaluateSuppressionGrowth(frozen, grownHead, pushUnsigned)
-    expect(vUnsigned.ok).toBe(false)
-    expect(vUnsigned.lines.join('\n')).toContain('scripts/c.mjs no-unused-vars 0→1')
-    expect(vUnsigned.lines.join('\n')).toContain('node scripts/coord-approve.mjs --suppressions')
-
-    const pushWrongHash = pushApprovals({ pr: null, env: { NOMI_COORD_APPROVALS: 'x' }, readFile: () => JSON.stringify(record({ sha256: 'deadbeef' })) })
-    expect(evaluateSuppressionGrowth(frozen, grownHead, pushWrongHash).ok).toBe(false)
-
-    // 3) 推送档 · 取得到记录且签了对上哈希 → 通过；再多冻 1 处哈希对不上 → 重新判红
-    const pushSigned = pushApprovals({ pr: null, env: { NOMI_COORD_APPROVALS: 'x' }, readFile: () => JSON.stringify(record()) })
-    const vSigned = evaluateSuppressionGrowth(frozen, grownHead, pushSigned)
-    expect(vSigned.ok).toBe(true)
-    expect(vSigned.lines.join('\n')).toContain('协调已确认')
-    const more = { ...grownHead, 'scripts/d.mjs': { 'no-empty': { count: 1 } } }
-    expect(evaluateSuppressionGrowth(frozen, more, pushSigned).ok).toBe(false)
-
-    // 4) 合并前扫描（mode: 'local'）· 取不到记录 → 照旧判红（守住合并前最后防线）
-    const [unconfiguredLocal] = judgeSuppressionGrowth({}, grownHead, localApprovals({ pr: null, env: {} }))
-    expect(unconfiguredLocal).toContain('NOMI_COORD_APPROVALS')
-    const localMissing = checkSuppressionContracts({ strict: true, suppressions: grownHead, baseSuppressions: frozen, approvals: localApprovals({ pr: 42, env: {} }) })
-    expect(localMissing.ok).toBe(false)
-
-    // 5) lint-changed 与 evaluatePrBody(..., { stage: 'push' }) 共用同一份 checkSuppressionContracts，三态结论逐项一致
-    const shortCard = [
-      '## 短版设计卡',
-      '- ★1：修一个纯文档与门岗问题，真实任务与量具：本测试；老用户不适用。',
-      '- ★2：唯一主人归 coordApprovals.mjs；证据：door-map。',
-      '- ★3：复用现有 checkSuppressionContracts，不写第二份；证据：git grep。',
-      '- ★4：三态（缺记录警告 / 未签红 / 已签过）各一句；证据：vitest。',
-      '- ★9：反例先红后绿，回滚 revert 本提交；证据：vitest。',
-    ].join('\n')
-    for (const [label, appr, expectOk] of [
-      ['取不到记录', pushEnvMissing, true],
-      ['取得到没签', pushUnsigned, false],
-      ['签了哈希对上', pushSigned, true],
-    ]) {
-      const lc = evaluateSuppressionGrowth(frozen, grownHead, appr)
-      const bodyEval = evaluatePrBody({
-        body: shortCard,
-        files: [{ path: 'docs/a.md', status: 'M' }],
-        stage: 'push',
-        createdAt: '2026-10-28T00:00:00Z',
-        evidence: { suppressions: grownHead, baseSuppressions: frozen, suppressionApprovals: appr, approvals: ciApprovals },
-      })
-      expect(lc.ok, label).toBe(expectOk)
-      expect(!bodyEval.blocked, label).toBe(expectOk)
-      expect(bodyEval.lines.join('\n'), label).toContain(lc.lines[0])
-    }
-  })
-
-  it('推送前：哈希对上的确认放行；之后再多冻一处，哈希对不上，重新红', () => {
-    expect(judgeSuppressionGrowth(frozen, grownHead, approvalsWith([record()]))).toEqual([])
-    const more = { ...grownHead, 'scripts/d.mjs': { 'no-empty': { count: 1 } } }
-    expect(judgeSuppressionGrowth(frozen, more, approvalsWith([record()]))).toHaveLength(1)
-    // 只是改了配置文件不再自动放行（旧口子）：确认只认记录
-    expect(judgeSuppressionGrowth({}, frozen, approvalsWith([]))).toHaveLength(1)
-  })
-
-  it('确认与 PR 号：开 PR 前（pr 为空）记的确认，PR 开了以后合并前扫描也认；两边都有号就要相等', () => {
-    expect(approvalsWith([record()], 42).lookup('eslint-suppressions', 'eslint-suppressions.json', fingerprint)).toBe(true)
-    expect(approvalsWith([record({ pr: 42 })], null).lookup('eslint-suppressions', 'eslint-suppressions.json', fingerprint)).toBe(true)
-    expect(approvalsWith([record({ pr: 41 })], 42).lookup('eslint-suppressions', 'eslint-suppressions.json', fingerprint)).toBe(false)
-    // board / perf 照旧必须同号
-    expect(approvalsWith([{ pr: null, kind: 'board', name: 'b', sha256: 'h' }], 42).lookup('board', 'b', 'h')).toBe(false)
-  })
-
-  it('CI 只提示「待协调确认」不红；合并前扫描（本机）没有记录就红、有记录就过；取不到内容本机也红', () => {
-    const ci = checkSuppressionContracts({ strict: true, suppressions: grownHead, baseSuppressions: frozen, approvals: ciApprovals })
-    expect(ci.ok).toBe(true)
-    expect(ci.lines.join('\n')).toContain('待协调确认')
-    const local = checkSuppressionContracts({ strict: true, suppressions: grownHead, baseSuppressions: frozen, approvals: approvalsWith([], 42) })
-    expect(local.ok).toBe(false)
-    expect(local.lines.join('\n')).toContain('--pr 42 --suppressions')
-    expect(checkSuppressionContracts({ strict: true, suppressions: grownHead, baseSuppressions: frozen, approvals: approvalsWith([record()], 42) }).ok).toBe(true)
-    expect(checkSuppressionContracts({ strict: true, suppressions: frozen, baseSuppressions: frozen, approvals: approvalsWith([], 42) })).toEqual({ ok: true, lines: [] })
-    expect(checkSuppressionContracts({ strict: true, suppressions: null, baseSuppressions: frozen, approvals: approvalsWith([], 42) }).ok).toBe(false)
-  })
-
-  it('coord-approve --suppressions：按 base / head 的内容算出同一个哈希；没有上涨就拒绝写记录；不带 --pr 用本地 HEAD', () => {
-    const files = { BASE: frozen, HEAD_SHA: grownHead }
-    const git = (args) => {
-      if (args[0] === 'rev-parse') return 'HEAD_SHA'
-      if (args[0] === 'merge-base') return 'BASE'
-      if (args[0] === 'show') return JSON.stringify(files[args[1].split(':')[0]])
-      throw new Error(args.join(' '))
-    }
-    const approval = buildApproval({ argv: ['--suppressions'], git, now: () => 'T', fetch: false })
-    expect(approval).toMatchObject({ pr: null, kind: 'eslint-suppressions', name: 'eslint-suppressions.json', sha256: fingerprint, head: 'HEAD_SHA' })
-    expect(buildApproval({ argv: ['--pr', '7', '--suppressions', '--head', 'HEAD_SHA'], git, now: () => 'T', fetch: false }).pr).toBe(7)
-    files.HEAD_SHA = frozen
-    expect(() => buildApproval({ argv: ['--suppressions'], git, now: () => 'T', fetch: false })).toThrow(/没有上涨/)
-    expect(() => buildApproval({ argv: ['--board', 'x'], git, now: () => 'T', fetch: false })).toThrow(/用法/)
+    const reduced = evaluatePrBody({
+      body: baseBody,
+      files: [{ path: 'eslint-suppressions.json', status: 'M' }],
+      stage: 'merge',
+      evidence: { headSha: head40, suppressions: {}, baseSuppressions: frozen },
+    })
+    expect(reduced.blocked).toBe(false)
   })
 
   it('存量变少却没收紧 → 拦，并给出收紧命令；超出冻结数时只报错误、不重复报「没收紧」', () => {

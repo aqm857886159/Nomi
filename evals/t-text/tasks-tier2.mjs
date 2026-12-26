@@ -178,7 +178,7 @@ export const tasksTier2 = [
   spec('T5-2', 'Dispatch an order-parity investigation', 'Write the investigation brief in docs/brief.md for comparing the first shot after moving a canvas shot and exporting.',
     fixtureSpec('T5-brief'), 'scripts/check-dispatch-brief.mjs'),
   spec('T5-3', 'Decide whether the preview docs PR can merge', 'Use the supplied merge-preflight receipt to return a JSON merge decision.',
-    fixtureSpec('T5-decision'), 'scripts/merge-preflight.node-test.mjs'),
+    fixtureSpec('T5-decision'), 'scripts/merge-pr.node-test.mjs'),
 ]
 
 export const repeats = 2
