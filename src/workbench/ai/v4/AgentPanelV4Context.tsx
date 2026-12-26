@@ -43,7 +43,7 @@ type ContextRingProps = {
   onToggle?: (open: boolean) => void
 }
 
-/** 放得下英文的「What to keep (optional)」和旁边那颗钮。 */
+/** 平时放得下英文的「What to keep (optional)」和旁边那颗钮；钮变成「Summarizing…」时占位字收成省略号。 */
 const POPOVER_WIDTH = 288
 
 export function V4ContextRing(props: ContextRingProps): JSX.Element | null {

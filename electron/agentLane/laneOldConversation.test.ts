@@ -10,6 +10,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { LANE_APPROVAL_NOTE_TYPE } from '../shared/agentLane/laneContracts'
 import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { openLaneHistoryPage } from './laneHistoryPage.mjs'
+import { migrateLaneLegacy } from './laneLegacyMigration.mjs'
 import { openLaneSession, type LaneSession } from './laneSession.mjs'
 import { LANE_TRACE_NOTE } from './laneTrace.mjs'
 
@@ -98,6 +99,29 @@ describe('老对话换了存法照样接着聊', () => {
       expect(wordsForModel(reopened.session.manager)).toEqual([...sent, '接着说的一句'])
     } finally {
       await reopened.release()
+    }
+  })
+
+  it('最早那种整份存的对话，1,000 条迁进来：往上一页页翻到头一条不少，模型也拿到全部', async () => {
+    const projectDir = makeTempDir('nomi-old-conversation-')
+    tempDirs.push(projectDir)
+    const said = Array.from({ length: 1000 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `第 ${index} 条` }))
+    fs.mkdirSync(path.join(projectDir, '.nomi'), { recursive: true })
+    fs.writeFileSync(path.join(projectDir, '.nomi/agent-session.json'), JSON.stringify({ sessions: { legacy: said } }))
+    await migrateLaneLegacy({ projectDir, userDataDir: projectDir, locale: 'zh-CN',
+      binding: { projectId: 'p', immutableProjectUuid: '12345678-1234-4234-8234-123456789abc', projectGeneration: 1 },
+      labels: () => ({ summaryPrefix: '', unverifiedToolResult: '' }) })
+    const { targets } = JSON.parse(fs.readFileSync(path.join(projectDir, '.nomi/lane-legacy-migration.json'), 'utf8')) as { targets: { laneName: string }[] }
+    const opened = await openLaneSession({ projectDir, laneName: targets[0]!.laneName })
+    try {
+      const history = await openLaneHistoryPage(opened.session)
+      for (let page = 0; page < 20 && history.state().hasMore; page += 1) await history.older(history.state().before!)
+      const shown = history.entries().flatMap((entry) => (entry.type === 'message' ? [JSON.stringify(entry.message)] : []))
+      expect(shown.length).toBe(1000)
+      expect(shown.findIndex((text, index) => !text.includes(`第 ${index} 条`))).toBe(-1)
+      expect(wordsForModel(opened.session.manager).length).toBe(500)
+    } finally {
+      await opened.release()
     }
   })
 

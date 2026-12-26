@@ -40,7 +40,7 @@
   "boundarySheet": [
     {
       "where": "圈点开后的那一栏 · 英文最长",
-      "max": "占位字「What to keep (optional)」加按钮「Summarizing…」",
+      "max": "按钮「Summarizing…」完整，占位字「What to keep (optional)」收成省略号",
       "source": "src/i18n/locales/agentPanelV4.ts（tidyRemember / tidyBusy）",
       "layout": "弹窗宽 288，输入格占剩下的宽，按钮不折行；面板更窄时弹窗跟着面板收",
       "board": "ContextTidy",
