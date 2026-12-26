@@ -9,7 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
-import { clickOrFail, expect, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { leaveProjectIfOpen } from './_shell.mjs'
@@ -258,19 +258,19 @@ try {
     data.setData('text/html', html)
     box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
   }, `<p>跟着<span data-asset-mention="" data-kind="image" data-url="${url('result.png')}"></span></p>`)
-  await expect(oldThumbs, '粘进来的图该在参考栏里').toHaveCount(1)
+  const pastedThumb = await proveProbe(oldThumbs, '粘进来的图在参考栏里')
   await oldRow.scrollIntoViewIfNeeded()
   await snap('08-pasted-picture-is-reference.png')
   const savedReferences = () => (readSavedPlan().shots[2].referenceBindings?.image_ref ?? []).map((binding) => [binding.url, binding.name])
-  await expect.poll(savedReferences, { timeout: stationTimeout(), message: '粘进来的图没有存进参考' }).toEqual([[url('result.png'), '某镜结果']])
+  await expect.poll(savedReferences, { timeout: stationTimeout(), message: '粘进来的图没有存进参考' }).toEqual([[url('result.png'), nodes[1].title]])
   await win.keyboard.press('Backspace')
-  await expect(oldThumbs, '删掉字里那枚图，参考栏也少一张').toHaveCount(0)
+  await expectAbsent(oldThumbs, { provenBy: pastedThumb, message: '删掉字里那枚图，参考栏也少一张' })
   await expect.poll(savedReferences, { timeout: stationTimeout(), message: '删掉的图还存在参考里' }).toEqual([])
   await win.keyboard.press('ControlOrMeta+z')
   await expect(oldChips, '撤销以后字里的图回来').toHaveCount(2)
   await expect(oldThumbs, '撤销以后参考栏也回来').toHaveCount(1)
   await snap('09-undo-brings-reference-back.png')
-  await expect.poll(savedReferences, { timeout: stationTimeout(), message: '撤销回来的图没有存进参考' }).toEqual([[url('result.png'), '某镜结果']])
+  await expect.poll(savedReferences, { timeout: stationTimeout(), message: '撤销回来的图没有存进参考' }).toEqual([[url('result.png'), nodes[1].title]])
 
   await clickOrFail(row.getByRole('button', { name: '生成镜 1' }), '生成第 1 镜')
   await expect(row.locator('[data-storyboard-frame]').first(), '第 1 镜没有出图').toHaveAttribute('data-storyboard-frame', 'done', { timeout: stationTimeout({ operations: 2 }) })
