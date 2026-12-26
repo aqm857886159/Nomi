@@ -67,9 +67,13 @@ function firstRow(payload) {
   return (payload.results ?? []).find((row) => !row.skipped && Array.isArray(row.samples) && row.samples.length) ?? null
 }
 
-/** Node instruments emit complete numeric arrays, never filtered good subsets. */
+/**
+ * Node instruments emit complete numeric arrays, never filtered good subsets.
+ * A busy machine only ever makes a number larger. So a noisy round counts when every sample of the budgeted metric is
+ * within budget; one sample over and nobody can tell slow from busy, so the round is void.
+ */
 export function readNodeMetricRuns(payload, selection, expectedRuns = null) {
-  if (payload?.noisy !== false) throw new Error('Node instrument is noisy or has no explicit noise result')
+  if (typeof payload?.noisy !== 'boolean') throw new Error('Node instrument has no explicit noise result')
   if (payload.failure !== undefined) throw new Error('Node instrument reported failure')
   if (!Number.isInteger(payload.runs) || payload.runs < 1 || (expectedRuns !== null && payload.runs !== expectedRuns))
     throw new Error('Node instrument runs count does not match the request')
@@ -87,6 +91,11 @@ export function readNodeMetricRuns(payload, selection, expectedRuns = null) {
       throw new Error(`Node instrument ${metric} requires finite nonnegative numeric samples`)
   }
   const names = Array.isArray(selection) ? selection : selection.metrics
+  if (payload.noisy && !Array.isArray(selection)) {
+    const over = (payload.metrics[names[0]] ?? []).filter((value) => !(value <= selection.budget))
+    if (over.length)
+      throw new Error(`machine is noisy and ${over.length} of ${payload.runs} samples exceed the budget: measure again`)
+  }
   return Object.fromEntries(
     names.map((metric) => {
       if (!Object.hasOwn(payload.metrics, metric)) throw new Error(`Node instrument is missing metric ${metric}`)
@@ -114,6 +123,7 @@ export const DRIVERS = Object.freeze({
     ],
     resultFile: nodeResultFile,
     readRuns: readNodeMetricRuns,
+    isNoisy: (payload) => payload.noisy === true,
   },
   // 帧间隔 + 长任务：画布规模基准（tests/perf/canvas-scale-bench.mjs，自带 CDP 指标与 rAF 探针）；
   // 工作台场景（tests/perf/canvas-scale/workbenchScenarios.mjs）另有 responseMs（操作 → 界面到位）与主进程往返峰值；
