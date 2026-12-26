@@ -62,8 +62,9 @@ export function unparsedLockfiles(report, root, lockfiles) {
  * 多出来的字段也红：写了却不起作用的字段会让人以为它在放行。
  */
 export function readExceptions(text, today) {
-  const { note, exceptions, ...unknown } = JSON.parse(text)
-  const errors = Object.keys(unknown).map((key) => `${EXCEPTIONS} 有不认识的键 ${key}`)
+  const file = JSON.parse(text)
+  const { exceptions } = file
+  const errors = Object.keys(file).filter((key) => key !== 'note' && key !== 'exceptions').map((key) => `${EXCEPTIONS} 有不认识的键 ${key}`)
   if (!Array.isArray(exceptions)) return { errors: [...errors, `${EXCEPTIONS} 缺 exceptions 数组`], active: [] }
   const active = []
   for (const [index, entry] of exceptions.entries()) {

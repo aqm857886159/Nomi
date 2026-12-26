@@ -26,8 +26,9 @@ const table = (...exceptions) => JSON.stringify({ exceptions })
 
 test('例外缺理由、缺到期日、过期、太远、多字段都红且不生效，90 天内的放行', () => {
   assert.deepEqual(readExceptions(table(good), today), { errors: [], active: [good] })
-  const { reason, ...noReason } = good
-  const { until, ...noUntil } = good
+  const without = (field) => Object.fromEntries(Object.entries(good).filter(([key]) => key !== field))
+  const noReason = without('reason')
+  const noUntil = without('until')
   for (const bad of [noReason, noUntil, { ...good, reason: ' ' }, { ...good, until: '2026-12-25' }, { ...good, until: '2027-07-01' }, { ...good, until: 'soon' }, { ...good, ignore: true }]) {
     const result = readExceptions(table(bad), today)
     assert.equal(result.errors.length, 1, JSON.stringify(bad))
