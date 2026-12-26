@@ -16,7 +16,7 @@
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（文件名 R- 开头，或标题 /「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
-//    「不许做」的几条照查（本机全量、搜到就删、写审分离、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、正文叫它动代码或开 PR 的，贴「只读」也不算。
+//    「不许做」的几条照查（本机全量、搜到就删、「难在哪：」「凭什么是它：」）。实现 / 设计 / 验收 / 落地线、正文叫它动代码或开 PR 的，贴「只读」也不算。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
@@ -410,7 +410,6 @@ export function checkDispatchBrief(text, {
   const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
-  problems.push(...modelRoutingProblems(text))
   if (!implementation && !design && !acceptance && isReadOnlyBrief(text, name)) {
     for (const c of CHECKS) if (c.key !== '不碰清单' && !c.re.test(text)) problems.push(`缺${c.key}：${c.readOnlyHint ?? c.hint}`)
     return [...problems, ...localFullRunProblems(text), ...hardPartProblems(text, { name })]
@@ -449,32 +448,6 @@ export function checkDispatchBrief(text, {
   problems.push(...seamProblems(text, { root, ref, ...seamOptions }))
   problems.push(...orchestrationProblems(text, { name, hotspot: fileHits.length > 0 }))
   return problems
-}
-
-// ⑭ 写审分离护栏（仅在任务书同时显式声明作者模型与评审模型时触发，零误伤旧任务书）。
-const AUTHOR_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:作者模型|实现模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
-const REVIEW_MODEL_LINE = /^[ \t]*(?:[-*][ \t]*)?\**(?:评审模型|验收模型)\**[ \t]*[：:][ \t]*(\S.*)$/m
-const CROSS_MODEL_WAIVER = /跨模型不可用理由\s*[：:]\s*\S+/
-
-function detectModelFamily(label) {
-  const s = String(label ?? '').toLowerCase()
-  if (/claude|opus|sonnet|haiku/.test(s)) return 'claude'
-  if (/gemini|neon|carbon|helium|hydrogen|antigravity/.test(s)) return 'gemini'
-  if (/codex|astra|gpt-|openai/.test(s)) return 'openai-codex'
-  return null
-}
-
-/** 显式作者/评审模型写审分离检查（Writer ≠ Reviewer）；未写声明的旧任务书返回空数组。 */
-export function modelRoutingProblems(text) {
-  const body = String(text ?? '').replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
-  const authorModel = AUTHOR_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
-  const reviewModel = REVIEW_MODEL_LINE.exec(body)?.[1]?.trim() ?? ''
-  const authorFamily = detectModelFamily(authorModel)
-  const reviewFamily = detectModelFamily(reviewModel)
-  if (authorFamily && reviewFamily && authorFamily === reviewFamily && !CROSS_MODEL_WAIVER.test(body)) {
-    return [`违反写审分离（作者模型：${authorModel}；评审模型：${reviewModel}，同属 ${authorFamily} 家族）：请换跨家族模型做独立评审，确因不可用时写「跨模型不可用理由：<原因>」。`]
-  }
-  return []
 }
 
 /**

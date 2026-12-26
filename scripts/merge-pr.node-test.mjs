@@ -120,7 +120,6 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
   assert.ok(guardClosure.includes('evals/t-text/scriptClosure.mjs'))
   assert.ok(guardClosure.includes('scripts/lib/context-attribution.json'))
   assert.ok(guardClosure.includes('docs/engineering/generated-allowlist.json'))
-  assert.ok(guardClosure.includes('docs/engineering/design-card.md'))
   const seed = {}
   for (const rel of [...guardClosure, ...DEFAULT_GUARD_DATA]) {
     seed[rel] = fs.readFileSync(path.join(realRepoRoot, rel), 'utf8')

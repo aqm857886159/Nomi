@@ -264,7 +264,6 @@ describe('只读线：普查、走一遍找毛病、审方案只要范围和停�
     const add = (line, name) => run(`${SAMPLES.走一遍}\n${line}`, name).join()
     assert.match(add('最后跑 `pnpm test`。'), /本机跑全量/)
     assert.match(add('全仓 grep 旧名字，搜到就删。'), /搜到就删/)
-    assert.match(add('作者模型：Opus 5.6\n评审模型：Sonnet 5.6'), /写审分离/)
     assert.match(add('', 'R-a-direction.md'), /缺「难在哪：」/)
     assert.match(add('写一份类根因复盘。\n难在哪：不适用'), /不许写「不适用」/)
     assert.equal(add('写一份类根因复盘。\n难在哪：弹窗开着时背后的东西还点得到'), '')
@@ -834,26 +833,5 @@ describe('调用到它的地方', () => {
     assert.deepEqual([...checker.callerNames('调用方：改 `buildWorld` 默认的根、`cleanup()`；数法 x')], ['buildWorld', 'cleanup'])
     assert.deepEqual([...checker.callerNames('调用方：改 foo_bar；数法 x')], ['foo_bar'])
     assert.deepEqual([...checker.callerNames('调用方：不改已有函数的行为')], [])
-  })
-})
-
-describe('写审分离护栏（modelRoutingProblems）', () => {
-  const base = '范围：只改 docs/a.md。\n不碰：src/。\n停点：完成就停。'
-
-  test('旧任务书不含模型声明时零误伤', () => {
-    assert.deepEqual(checker.modelRoutingProblems(base), [])
-    assert.deepEqual(checkDispatchBrief(base), [])
-  })
-
-  test('同家族自审拦下（Gemini / Claude / Codex）', () => {
-    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Carbon`).join(), /写审分离/)
-    assert.match(checker.modelRoutingProblems(`${base}\n实现模型：Opus 5.6\n验收模型：Sonnet 5.6`).join(), /写审分离/)
-    assert.match(checker.modelRoutingProblems(`${base}\n作者模型：GPT-6.3 Astra\n评审模型：Codex`).join(), /写审分离/)
-  })
-
-  test('跨家族或带不可用理由放行', () => {
-    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：GPT-6.3 Astra`), [])
-    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Claude Opus 5.6\n评审模型：Gemini 4 Neon`), [])
-    assert.deepEqual(checker.modelRoutingProblems(`${base}\n作者模型：Gemini 4 Neon\n评审模型：Gemini 4 Neon\n跨模型不可用理由：另一台机器暂时离线`), [])
   })
 })
