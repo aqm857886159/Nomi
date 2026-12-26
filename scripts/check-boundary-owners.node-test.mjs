@@ -98,6 +98,22 @@ test("新合同写机器读不了的 symbol 会红；普查表条目变可读了
   assert.match(staleCensus.errors.join("\n"), /普查表条目已经可读了/);
 });
 
+test("带连字符的作业名从文件里删掉：登记了去处就照台账走，没登记照旧红", () => {
+  const job = { ...ENTRY, symbol: "some-ci-job" };
+  assert.equal(resolveSymbol(job.symbol, "jobs:\n  some-ci-job:\n").verdict, VERDICT.OK);
+  const gone = [{ ...job, ...resolveSymbol(job.symbol, "jobs: {}\n") }];
+  assert.equal(gone[0].verdict, VERDICT.UNREADABLE);
+  assert.equal(evaluate({ results: gone, ledger: {} }).ok, false);
+
+  const retired = evaluate({ results: gone, ledger: { retirements: [{ ...job, reason: "作业删了" }] } });
+  assert.deepEqual([retired.ok, retired.stats.retired], [true, 1]);
+
+  const root = sandbox({ "a.ts": "other-ci-job:\n" });
+  const renamed = (symbol) => evaluate({ results: gone, ledger: { __repoRoot: root, reanchored: [{ ...job, anchor: { path: "a.ts", symbol }, reason: "改名" }] } });
+  assert.equal(renamed("other-ci-job").ok, true);
+  assert.equal(renamed("missing-ci-job").ok, false);
+});
+
 test("改锚解析：台账登记了就返回新锚并带着合同里的旧锚；没登记原样返回（按 合同::路径::symbol 整串认）", () => {
   const { resolve } = reanchorResolver({ reanchored: [{ ...ENTRY, anchor: { path: "new.ts", symbol: "moved" }, reason: "搬了" }] });
   assert.deepEqual(resolve(ENTRY), { contract: "c", path: "new.ts", symbol: "moved", declared: { path: "a.ts", symbol: "owner" } });
