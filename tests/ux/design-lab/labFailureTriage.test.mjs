@@ -1,5 +1,5 @@
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
-// 「门岗把基础设施失败说成视觉基线不符」这一类的回归测试（2026-09-06）。
+// 「门岗把基础设施失败说成画面变了」这一类的回归测试（2026-09-06）。
 //
 // 素材是**真实跑出来的输出片段**，不是我编的字符串：连接类那一组抄自当天把 spec
 // 指向死端口跑出来的 46 条 `page.goto: net::ERR_CONNECTION_REFUSED`。
@@ -48,7 +48,7 @@ Running 46 tests using 1 worker
 const FORMAT_CONTEXT = { resultsDir: '/repo/test-results', origin: 'http://127.0.0.1:5378' }
 
 describe('视觉道失败分诊', () => {
-  it('连接被拒 + 零差异图 → 基础设施失败，绝不叫「视觉基线不符」', () => {
+  it('连接被拒 + 零差异图 → 基础设施失败，绝不叫「画面变了」', () => {
     const triage = triageLabRun({ output: CONNECTION_REFUSED_RUN, diffImages: [], exitCode: 1 })
     expect(triage.verdict).toBe(LAB_VERDICT.SERVER_UNREACHABLE)
     expect(triage.unreachable).toContain('connection-refused')
@@ -56,8 +56,8 @@ describe('视觉道失败分诊', () => {
     const message = formatLabFailure(triage, FORMAT_CONTEXT)
     expect(message).toContain('预览服务器不可达')
     // 这一条就是当天那个 bug 本身：旧门岗对着这份输出说的正是下面这句。
-    expect(message).not.toContain('视觉基线不符')
-    expect(message).not.toContain('设计改动被拦住')
+    expect(message).not.toContain('画面和改前不一样')
+    expect(message).not.toContain('画面和改前不一样')
   })
 
   it('一条都没过 → 说「从未可达」；过了几条才挂 → 说「跑到一半失联」', () => {
@@ -83,7 +83,7 @@ describe('视觉道失败分诊', () => {
     expect(triage.verdict).toBe(LAB_VERDICT.SERVER_UNREACHABLE)
   })
 
-  it('真的产出了差异图，才说「视觉基线不符」', () => {
+  it('真的产出了差异图，才说「画面和改前不一样」', () => {
     const triage = triageLabRun({
       output: PIXEL_MISMATCH_RUN,
       diffImages: ['/repo/test-results/form-07/form-07-diff.png'],
@@ -91,8 +91,7 @@ describe('视觉道失败分诊', () => {
     })
     expect(triage.verdict).toBe(LAB_VERDICT.VISUAL)
     const message = formatLabFailure(triage, FORMAT_CONTEXT)
-    expect(message).toContain('视觉基线不符')
-    expect(message).toContain('design-lab:accept')
+    expect(message).toContain('画面和改前不一样')
   })
 
   it('说了 Screenshot comparison failed 却一张图都没落盘 → 不给像素结论', () => {
@@ -102,7 +101,7 @@ describe('视觉道失败分诊', () => {
     const message = formatLabFailure(triage, FORMAT_CONTEXT)
     expect(message).toContain('一张差异图都没产出')
     // 它可以在结尾解释「什么时候才轮到那个结论」，但不能把这一趟**断言成**设计被拦住。
-    expect(message).not.toContain('设计改动被拦住')
+    expect(message).not.toContain('画面和改前不一样')
   })
 
   it('超时且零差异图 → 基础设施可疑，并把 load 报出来', () => {
@@ -120,15 +119,6 @@ describe('视觉道失败分诊', () => {
     expect(message).toContain('超载')
   })
 
-  it('缺基线是另一档，不混进「不符」', () => {
-    const triage = triageLabRun({
-      output: "Error: A snapshot doesn't exist at __baselines__/agent-panel/form-99.png",
-      diffImages: [],
-      exitCode: 1,
-    })
-    expect(triage.verdict).toBe(LAB_VERDICT.BASELINE_MISSING)
-  })
-
   it('退出码为 0 时没有失败可分诊', () => {
     expect(triageLabRun({ output: PIXEL_MISMATCH_RUN, diffImages: [], exitCode: 0 })).toBeNull()
   })
@@ -138,7 +128,6 @@ describe('视觉道失败分诊', () => {
     const cases = [
       triageLabRun({ output: CONNECTION_REFUSED_RUN, diffImages: [], exitCode: 1 }),
       triageLabRun({ output: PIXEL_MISMATCH_RUN, diffImages: [], exitCode: 1 }),
-      triageLabRun({ output: "A snapshot doesn't exist at x.png", diffImages: [], exitCode: 1 }),
       triageLabRun({ output: PIXEL_MISMATCH_RUN, diffImages: ['/a/b-diff.png'], exitCode: 1 }),
     ]
     for (const triage of cases) {

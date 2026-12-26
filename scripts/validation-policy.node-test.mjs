@@ -532,34 +532,49 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
   })
 })
 
-// ---- 视觉道：设计实验室截图在 CI 的 macOS 机器上比对 ----
-test('any src change, lab infrastructure, or the visual gate itself selects the macOS visual lane', () => {
+// ---- 设计实验室画面对照（合并请求）；合入后那一遍它只带着短末行 ----
+test('合并请求：画面会读到的东西一改就开对照', () => {
   for (const file of [
     'src/workbench/timeline/TimelinePanel.tsx',
     'src/workbench/generationCanvas/nodes/render/nodeEmptyStateLayout.ts',
     'src/i18n/locales/onboardingProviders.ts',
     'src/theme/nomi-tokens.css',
+    'electron/shared/mainWindowSize.json',
+    'electron/productionRun/budgetLedger.ts',
     'tailwind.config.ts',
     'design-lab.html',
+    'public/fonts/mono.woff2',
+    'pnpm-lock.yaml',
+    // 界面把正文印出来的文档：分类器对别的文档仍然什么都不开
+    'docs/release-notes/v0.25.0.md',
+    // 对照自己，以及「哪种改动开哪几台」本身
     'tests/ux/design-lab/calibration.json',
-    'tests/ux/design-lab/__baselines__/settings/s-01.png',
-    'scripts/check-design-lab.mjs',
-    'scripts/design-lab-accept.mjs',
+    '.github/workflows/design-lab-pair.yml',
+    '.github/workflows/quality-gate.yml',
+    'scripts/validation-policy.mjs',
   ]) {
     assert.equal(classifyValidationPolicy([file]).visual, true, file)
   }
 })
 
-test('docs, electron-only, and unrelated validation infrastructure do not start the macOS visual lane', () => {
-  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', '.github/workflows/quality-gate.yml', 'scripts/validation-policy.mjs']) {
+test('合并请求：画面读不到的不开对照', () => {
+  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/ui/Button.test.tsx', 'tests/ux/design-lab/smoke.test.ts', 'src/workbench/README.md', 'marketing/site.css', '.github/workflows/nightly-walkthroughs.yml', 'scripts/check-design-lab.mjs']) {
     assert.equal(classifyValidationPolicy([file]).visual, false, file)
   }
 })
 
-test('fail-closed and explicit full validation include the visual lane', () => {
+test('package.json：只加检查命令不开对照；换依赖、或不知道改了什么，才全画', () => {
+  const pick = (entry) => classifyValidationPolicy([{ status: 'M', path: 'package.json', ...entry }]).visual
+  assert.equal(pick({ packagingUnchanged: true }), false)
+  assert.equal(pick({}), true)
+})
+
+test('认不出的改动和点名全跑都开对照；合入后那一遍按整个 src 认领，带着短末行', () => {
   assert.equal(classifyValidationPolicy([]).visual, true)
   assert.equal(classifyValidationPolicy(['src/a.tsx'], { requestedMode: 'full' }).visual, true)
   assert.equal(classifyValidationPolicy([{ status: 'R100', path: 'src/a.tsx' }]).visual, true)
+  for (const file of ['src/a.test.tsx', 'tests/ux/design-lab/README.md', 'scripts/check-design-lab.mjs']) assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).orphan, true, file)
+  assert.equal(classifyValidationPolicy(['electron/preload.ts'], { eventName: 'push' }).orphan, false)
 })
 
 // ---- 只在碰到被看的东西时才开的三道：弹层几何普查 popup / 短末行 orphan / 钩子真入口 hooks ----
@@ -816,7 +831,6 @@ test('pure test files and colocated non-runtime markdown stay on focused unit wi
   }
   // Instrument/harness overrides, agent-runtime suites, and shipped runtime skill/prompt markdown stay protected.
   assert.equal(classifyValidationPolicy(['tests/ux/design-lab/README.md']).visual, true)
-  assert.equal(classifyValidationPolicy(['tests/ux/design-lab/smoke.test.ts']).visual, true)
   assert.equal(classifyValidationPolicy(['tests/ux/packaged-mcp-smoke.test.mjs']).package, true)
   assert.equal(classifyValidationPolicy(['tests/ux/canvas-performance-benchmark.test.mjs']).performance, true)
   assert.equal(classifyValidationPolicy(['skills/model-integration/SKILL.md']).journeys, true)
