@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { batchPlacement } from './batchPlacement'
 import { BATCH_RUN_TOAST_ID, confirmAndRunPlan, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
+import { groupGenerateRows } from './groupGenerate'
+import { canvasOpenRuns } from '../../api/taskApi'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
@@ -184,6 +186,94 @@ describe('confirmAndRunPlan 报价前拦截（#277）', () => {
     const plan = planOf(['shot'])
     expect(plan.waves).toEqual([['anchor'], ['shot']])
     expect(plan.blocked).toEqual([])
+  })
+
+  it('real group rows: U=running, A=success (unchecked), S=idle, R=idle → S 用已有结果照常派发，零拦截提示', async () => {
+    mocks.nodes = [
+      { id: 'U', kind: 'character', title: '上游参考', position: { x: 0, y: 0 }, status: 'running', meta: { referenceSheet: true } },
+      { id: 'A', kind: 'character', title: '定妆锚', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r-a', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } },
+      { id: 'S', kind: 'video', title: '镜头 S', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'R', kind: 'video', title: '镜头 R', position: { x: 0, y: 0 }, status: 'idle' },
+    ]
+    mocks.edges = [
+      { id: 'e1', source: 'U', target: 'A', mode: 'character_ref' },
+      { id: 'e2', source: 'A', target: 'S', mode: 'character_ref' },
+    ]
+    const plan = planOf(['U', 'A', 'S', 'R'])
+    const rows = groupGenerateRows(plan)
+    expect(rows.map(row => [row.id, row.checked, Boolean(row.disabled)])).toEqual([
+      ['U', false, true],
+      ['A', false, false],
+      ['S', true, false],
+      ['R', true, false],
+    ])
+    const placement = batchPlacement({ kind: 'selection', nodeIds: ['U', 'A', 'S', 'R'] })
+    vi.spyOn(placement, 'isVisible').mockReturnValue(true)
+
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement,
+      itemized: { rows },
+    })
+
+    expect(outcome).toBe('started')
+    expect(mocks.toastPush).not.toHaveBeenCalled()
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledOnce()
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'S' }), expect.objectContaining({ id: 'R' })],
+      expect.objectContaining({
+        price: [expect.objectContaining({ rowId: 'S' }), expect.objectContaining({ rowId: 'R' })],
+      }),
+    )
+    expect(mocks.consentCanvasShots).toHaveBeenCalledWith(expect.objectContaining({
+      shots: [expect.objectContaining({ nodeId: 'S' }), expect.objectContaining({ nodeId: 'R' })],
+    }))
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['S', 'R']])
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].blocked).toEqual([])
+  })
+
+  it('tick done with occupied peer: A=success, S=idle, R=idle (occupied) → 确认卡保留 A 可勾，勾上后按波次一起派发', async () => {
+    mocks.nodes = [
+      { id: 'A', kind: 'character', title: '定妆锚', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r-a', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } },
+      { id: 'S', kind: 'video', title: '镜头 S', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'R', kind: 'video', title: '镜头 R', position: { x: 0, y: 0 }, status: 'idle' },
+    ]
+    mocks.edges = [{ id: 'e1', source: 'A', target: 'S', mode: 'character_ref' }]
+    vi.mocked(canvasOpenRuns).mockResolvedValueOnce([{ nodeId: 'R' } as never])
+    const plan = planOf(['A', 'S', 'R'])
+    const rows = groupGenerateRows(plan)
+    let cardRows: Array<{ id?: string; checked: boolean; disabled?: boolean }> = []
+    mocks.confirmGenerationSpend.mockImplementationOnce(async (_nodes, opts: { planRows?: Array<{ id?: string; checked: boolean; disabled?: boolean }>; onPlanToggle?: (row: { id?: string; checked: boolean; disabled?: boolean }, checked: boolean) => void }) => {
+      cardRows = opts.planRows ?? []
+      const rowA = cardRows.find(row => row.id === 'A')
+      if (rowA) opts.onPlanToggle?.(rowA, true)
+      return true
+    })
+
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ['A', 'S', 'R'] }),
+      itemized: { rows },
+    })
+
+    expect(outcome).toBe('started')
+    expect(cardRows.map(row => [row.id, row.checked, Boolean(row.disabled)])).toEqual([
+      ['A', false, false],
+      ['S', true, false],
+    ])
+    expect(mocks.confirmGenerationSpend).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'A' }), expect.objectContaining({ id: 'S' })],
+      expect.objectContaining({
+        price: [expect.objectContaining({ rowId: 'A' }), expect.objectContaining({ rowId: 'S' })],
+      }),
+    )
+    expect(mocks.consentCanvasShots).toHaveBeenCalledWith(expect.objectContaining({
+      shots: [expect.objectContaining({ nodeId: 'A' }), expect.objectContaining({ nodeId: 'S' })],
+    }))
+    expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['A'], ['S']])
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].blocked).toEqual([])
   })
 })
 

@@ -14,7 +14,7 @@ import { confirmGenerationSpend, describeGenerationCost, generationCostContextFo
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots, type CanvasConsentShot } from '../../api/taskApi'
 import { selectedModelKey, selectedVendor } from '../runner/catalogTaskResolve'
 import { createRunId } from '../store/canvasIds'
-import { narrowGenerationScope, type GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { narrowGenerationScope, type GenerationScopePlan, type ScopeFacts } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import { scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -116,6 +116,37 @@ async function consentMediaNodes(ids: readonly string[], projectId: string): Pro
   return { recordIds: new Map(shots.map((shot) => [shot.nodeId, shot.runRecordId])), runIds }
 }
 
+/** 逐项确认前预估可跑节点：先按默认勾选项分波，再从原计划探查默认未勾项，避免被拦未勾项传染下游或被占同辈裁掉未勾项。 */
+function previewItemizedScope(
+  plan: GenerationScopePlan,
+  selectableIds: readonly string[],
+  checkedIds: ReadonlySet<string>,
+  facts: ScopeFacts,
+): { ids: string[]; blockedPlan: GenerationScopePlan } {
+  const defaultPlan = narrowGenerationScope(plan, selectableIds.filter(id => checkedIds.has(id)), facts)
+  const runnable = new Set(defaultPlan.waves.flat())
+  const uncheckedIds = selectableIds.filter(id => !checkedIds.has(id))
+  let fallbackBlocked = defaultPlan
+  if (uncheckedIds.length) {
+    const combined = narrowGenerationScope(plan, [...runnable, ...uncheckedIds], facts)
+    if (!combined.blocked.length) {
+      for (const id of combined.waves.flat()) runnable.add(id)
+    } else {
+      fallbackBlocked = combined
+      for (let grew = true; grew;) {
+        grew = false
+        for (const id of uncheckedIds) {
+          if (runnable.has(id)) continue
+          const trial = narrowGenerationScope(plan, [...runnable, id], facts)
+          if (!trial.blocked.length && trial.waves.some(wave => wave.includes(id))) { runnable.add(id); grew = true }
+        }
+      }
+    }
+  }
+  const ids = selectableIds.filter(id => runnable.has(id))
+  return { ids, blockedPlan: ids.length || defaultPlan.blocked.length ? defaultPlan : fallbackBlocked }
+}
+
 /**
  * 用户直发批量（框选「生成 N 个」）：轻确认 + 卡上这一批开出价 + 跑。取消则零调用零扣费。
  * 一张批量卡 = 一份授权，盖住卡上列出的节点（发动机收敛第一刀第 3 步）：点了确认，主进程为其中的每一个媒体节点
@@ -137,10 +168,11 @@ export async function confirmAndRunPlan(
   // 范围缩小一律再问共用主人（不从旧波次里直接删）：被剔掉的上游没结果，下游拦下「等上游」，不裸跑。
   // 还没摆上画布的分镜草稿（确认之后才落地）按草稿问，和它的规划同一份事实。
   const draftGraph = (): ScopeGraph => deferred ? { nodes: deferred.draftNodes, edges: [] } : useGenerationCanvasStore.getState()
+  const facts = scopeFactsOf(draftGraph(), { occupied })
   let skippedBeforeStart = 0
   if (occupied.size) {
     skippedBeforeStart = new Set([...plan.waves.flat(), ...(options.itemized?.rows.map(row => row.id).filter((id): id is string => Boolean(id)) ?? [])].filter(id => occupied.has(id))).size
-    if (plan.members.some(id => occupied.has(id))) executionPlan = narrowGenerationScope(plan, plan.members.filter(id => !occupied.has(id)), scopeFactsOf(draftGraph(), { occupied }))
+    if (plan.members.some(id => occupied.has(id))) executionPlan = narrowGenerationScope(plan, plan.members.filter(id => !occupied.has(id)), facts)
   }
   const priceTargets = options.itemized && options.filterBeforeEnqueue ? new Set(options.filterBeforeEnqueue(options.itemized.rows.flatMap(row => row.id ? [row.id] : []))) : null
   const itemized = options.itemized ? { rows: options.itemized.rows.filter(row => !row.id || (!occupied.has(row.id) && (!priceTargets || priceTargets.has(row.id)))) } : undefined
@@ -148,14 +180,14 @@ export async function confirmAndRunPlan(
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
   let toggled = false
   const checkedIds = new Set(itemized ? itemized.rows.filter((row) => planRowTicked(row) && row.id).map((row) => row.id!) : [])
-  const supersetPlan = itemized && !deferred
-    ? narrowGenerationScope(executionPlan, selectableIds, scopeFactsOf(draftGraph(), { occupied }))
-    : executionPlan
+  const preview = itemized && !deferred
+    ? previewItemizedScope(plan, selectableIds, checkedIds, facts)
+    : { ids: deferred ? deferred.draftNodes.map((node) => node.id) : executionPlan.waves.flat(), blockedPlan: executionPlan }
   // 报价、逐项勾选和授权只认能跑的波次；分镜草稿确认后才落地。
-  let ids = deferred ? deferred.draftNodes.map((node) => node.id) : supersetPlan.waves.flat()
+  let ids = preview.ids
   const quotedIds = new Set(ids)
   // 即使只有部分镜头被拦，也在报价前说清原因。候选为空时保留原计划的拦截提示。
-  const blockedPlan = !ids.length && !supersetPlan.blocked.length ? executionPlan : supersetPlan
+  const blockedPlan = !ids.length && !preview.blockedPlan.blocked.length ? executionPlan : preview.blockedPlan
   const reportedBlockedIds = new Set(blockedPlan.blocked.map(item => item.nodeId))
   if (reportedBlockedIds.size) reportBlockedPlan(blockedPlan, project.binding.projectId)
   if (ids.length === 0) {
