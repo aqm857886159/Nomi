@@ -339,6 +339,50 @@ describe("sendToJianying", () => {
 });
 
 // 补丁（patches/capcut-cli）没装上时成片草稿一样能出，只是每份素材整份拷一遍（实测 2.2GB）。这里断言行为，不看补丁文件在不在。
+describe("cancel and cleanup", () => {
+  const exists = (file: string): boolean => fs.existsSync(file);
+
+  it("does not publish when cancelled during the last checks", async () => {
+    const realReadFile = fs.promises.readFile.bind(fs.promises);
+    const spy = vi.spyOn(fs.promises, "readFile").mockImplementation((async (file: string, ...rest: never[]) => {
+      if (String(file).endsWith("draft_info.json") && String(file).includes("work")) cancelJianyingSend();
+      return realReadFile(file, ...rest);
+    }) as typeof fs.promises.readFile);
+    await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: false, code: "cancelled" });
+    spy.mockRestore();
+    expect(newDrafts()).toEqual([]);
+  }, 60_000);
+
+  it("keeps a published draft as success when cleaning up fails, and is not busy afterwards", async () => {
+    const realRm = fs.promises.rm.bind(fs.promises);
+    const spy = vi.spyOn(fs.promises, "rm").mockImplementation(async (target, options) => {
+      if (path.basename(String(target)).startsWith(STAGING_PREFIX)) throw Object.assign(new Error("EBUSY: locked"), { code: "EBUSY" });
+      return realRm(target, options);
+    });
+    await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true });
+    await expect(sendToJianying(request(), { compile, now: NOW })).resolves.toMatchObject({ ok: true });
+    spy.mockRestore();
+    expect(newDrafts()).toHaveLength(2);
+  }, 60_000);
+
+  it("waits for a cancelled writer to be gone before cleaning up", async () => {
+    const script = path.join(root, "slow writer.js");
+    const pidFile = path.join(root, "writer.pid");
+    fs.writeFileSync(script, `require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on("SIGTERM", () => {}); setInterval(() => {}, 1000);`);
+    const controller = new AbortController();
+    const run = capcutCompileRunner({ execPath: process.execPath, cliPath: script, ffprobePath: resolveFfprobePath() })({ specPath: "s", outDir: "o", homeDir: root, signal: controller.signal });
+    while (!exists(pidFile)) await new Promise((done) => setTimeout(done, 20));
+    controller.abort();
+    await expect(run).rejects.toThrow();
+    expect(() => process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0)).toThrow();
+  }, 20_000);
+
+  it("settles when the writer cannot start at all", async () => {
+    const run = capcutCompileRunner({ execPath: path.join(root, "no-such-binary"), cliPath: "x", ffprobePath: resolveFfprobePath() });
+    await expect(run({ specPath: "s", outDir: "o", homeDir: root, signal: new AbortController().signal })).rejects.toThrow(/ENOENT/);
+  }, 20_000);
+});
+
 describe("what a run may delete", () => {
   const folder = (dir: string): string => {
     fs.mkdirSync(dir, { recursive: true });

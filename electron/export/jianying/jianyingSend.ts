@@ -1,9 +1,7 @@
 // 「去剪映接着改」的主进程流程：找剪映 → 认素材 → 查空间 → 写草稿。同一时间只做一份。
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { promisify } from "node:util";
 
 import { locateLocalAssets } from "../../assets/localAssetFile";
 import { logError, logWarn } from "../../logging/logger";
@@ -11,7 +9,7 @@ import { getSettingsRoot } from "../../settings/settingsRoot";
 import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
 import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
 import { resolveFfmpegPath } from "../ffmpegRunner";
-import { probeMediaMetadata, resolveFfprobePath } from "../mediaProbe";
+import { probeMediaMetadata, resolveFfprobePath, runBoundedProcess } from "../mediaProbe";
 import {
   assertDiskSpace,
   capcutCompileRunner,
@@ -42,11 +40,15 @@ function defaultCompileRunner(): CompileRunner {
 }
 
 async function writeBlackImage(target: string, width: number, height: number, signal: AbortSignal): Promise<void> {
-  await promisify(execFile)(
-    resolveFfmpegPath(),
-    ["-loglevel", "error", "-f", "lavfi", "-i", `color=c=black:s=${width}x${height}`, "-frames:v", "1", target],
-    { signal },
-  );
+  await runFfmpeg(["-f", "lavfi", "-i", `color=c=black:s=${width}x${height}`, "-frames:v", "1", target], signal);
+}
+
+/** 取消时等进程真退出才返回；非零退出带上 ffmpeg 说的原话。 */
+async function runFfmpeg(args: string[], signal: AbortSignal): Promise<void> {
+  const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), ["-loglevel", "error", ...args], {
+    signal, timeoutMs: 60_000, maxStdoutBytes: 1024, maxStderrBytes: 4096, stderrMode: "tail",
+  });
+  if (code !== 0) throw new Error(`ffmpeg exited ${code}: ${stderr.trim()}`);
 }
 
 type RawManifest = Omit<NomiRenderManifestV1, "assets"> & { assets: Record<string, { id: string; kind: "image" | "video" | "audio"; url?: unknown }> };
@@ -64,6 +66,8 @@ export async function sendToJianying(
   const { signal } = controller;
   const owned: Owned = {};
   let recordPath: string | null = null;
+  // 清不掉只记一笔：不改这一次的结果，也不许让下一次一直「忙」。记录留着，下次再清。
+  const tolerate = (cleanup: Promise<void>) => cleanup.catch((error) => logWarn("export", "jianying_leftover_kept", {}, error));
   // 草稿文件夹的位置不进日志：报错文字里出现就抹掉。
   let draftsDir: string | null = null;
   try {
@@ -99,7 +103,7 @@ export async function sendToJianying(
     }
 
     recordPath = path.join(getSettingsRoot(), "jianying-staging.json");
-    await removeRecordedLeftover(recordPath);
+    await tolerate(removeRecordedLeftover(recordPath));
     const staging = await createStaging(home.draftsDir);
     owned.staging = staging;
     await recordOwned(owned, recordPath);
@@ -121,7 +125,7 @@ export async function sendToJianying(
     logError("export", "jianying_send_failed", new Error(detail), { projectId: request.projectId });
     return { ok: false, code: "failed", detail };
   } finally {
-    if (recordPath) await removeOwned(owned, recordPath);
-    if (running === controller) running = null;
+    if (recordPath) await tolerate(removeOwned(owned, recordPath));
+    running = null;
   }
 }

@@ -140,13 +140,21 @@ export function capcutCompileRunner(options: { execPath: string; cliPath: string
         },
         stdio: ["ignore", "ignore", "pipe"],
         signal,
+        // 取消后这个进程写的东西整个删掉，不用给它收尾的机会。
+        killSignal: "SIGKILL",
       });
       let stderr = "";
       child.stderr?.on("data", (chunk: Buffer) => {
         stderr = (stderr + chunk.toString("utf8")).slice(-2000);
       });
-      child.on("error", reject);
-      child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`capcut compile exited ${code}: ${stderr.trim()}`))));
+      // 只在 close 时收场：取消、起不来都先报 error，那时进程可能还在写临时目录。
+      let failure: Error | null = null;
+      child.on("error", (error) => { failure = error; });
+      child.on("close", (code) => {
+        if (failure) reject(failure);
+        else if (code === 0) resolve();
+        else reject(new Error(`capcut compile exited ${code}: ${stderr.trim()}`));
+      });
     });
 }
 
