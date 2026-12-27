@@ -12,6 +12,7 @@ import { cn } from '../../../../utils/cn'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { narrateErrorActionLabel } from '../../../observability/narrate'
 import { openModelAccess } from '../../../observability/failureActionPorts'
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
@@ -27,6 +28,8 @@ import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
 import { useNodeOutsideRowsHidden } from '../nodeOutsideRows'
+import { retiredVoiceSuccessor } from '../sameCapabilityAlternative'
+import { useRetiredSuccessor } from '../useSameCapabilityAlternative'
 
 type NodeSampleRowProps = {
   node: GenerationCanvasNode
@@ -69,11 +72,13 @@ export function NodeBelowFailureStrip({
   offsetTop?: number
   onSpace?: (space: number) => void
 }): JSX.Element | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const hidden = useNodeOutsideRowsHidden() && !inFlow
   const stripRef = React.useRef<HTMLDivElement>(null)
   const regenFailure = nodePreservedResultFailure(node)
   const inlineFailure = failure?.message.trim() ? failure : null
+  const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
+  const retiredSuccessor = useRetiredSuccessor(regenActions?.kind === 'model-retired' ? node.id : undefined)
   const hasFailure = Boolean(inlineFailure || regenFailure)
   const infoMessage = !hasFailure && info?.trim() ? info : null
   const active = hasFailure || Boolean(infoMessage)
@@ -123,19 +128,30 @@ export function NodeBelowFailureStrip({
   }
 
   const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
-  const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
-  const message = inlineFailure?.message ?? regenReport?.reason ?? ''
+  const successorVoice = retiredVoiceSuccessor(node.meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
+  const retiredHint = retiredSuccessor
+    ? successorVoice
+      ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
+      : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
+    : null
+  const message = inlineFailure?.message ?? retiredHint ?? regenReport?.reason ?? ''
   const action = readOnly
     ? null
     : inlineFailure
       ? inlineFailure.onRetry
-        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry }
+        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
         : null
-      : regenActions?.primary === 'open-model-access'
-        ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess() }
-        : regenActions?.primary === 'retry'
-          ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) } }
-          : null
+      : retiredSuccessor
+        ? {
+            label: narrateErrorActionLabel('switch-same-capability', 'primary', { model: retiredSuccessor.option.label }),
+            onClick: retiredSuccessor.apply,
+            boardAnchor: 'retired.fail-switch-successor' as const,
+          }
+        : regenActions?.primary === 'open-model-access'
+          ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess(), boardAnchor: undefined }
+          : regenActions?.primary === 'retry'
+            ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) }, boardAnchor: undefined }
+            : null
 
   const handleDismiss = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -161,6 +177,7 @@ export function NodeBelowFailureStrip({
         <WorkbenchButton
           variant="text"
           size="sm"
+          data-board={action.boardAnchor}
           onClick={(event) => { event.stopPropagation(); action.onClick() }}
           className="h-auto shrink-0 whitespace-nowrap bg-transparent px-1 py-0 text-caption font-medium text-nomi-accent hover:bg-transparent hover:underline"
         >

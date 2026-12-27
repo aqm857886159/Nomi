@@ -39,10 +39,10 @@ export type ModelParameterControl = {
   step?: number;
   placeholder?: string;
   /**
-   * 数字参数的常用档（面板里摊成一排可点项，末尾一格「自定义」打开数字框，范围仍是 min–max）。只给 number 用；
-   * 没有 = 照旧按区间画滑杆 / 数字框。
+   * 常用值，只给值域开放的 number / text 用：面板里摊开成可点项，末尾一格打开数字框 / 输入框自己填（数字范围仍是 min–max）。
+   * 和 `options` 的差别：不在这里的值照样合法。没有 = 照旧按区间画滑杆 / 数字框 / 输入框。
    */
-  presets?: number[];
+  presets?: ModelParameterControlOption[];
   /**
    * 数字控件的「自动」档：文档里「交给模型自选」的报文值（Seedance 2.5 / 2.6、Wan 3.0 时长的 `-1`）。有它，面板在同一个
    * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。估价按 max 当上限（「≤」）。只给 number 用，

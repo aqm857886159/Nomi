@@ -9,7 +9,7 @@ import { buildCatalogTaskRequest } from '../../../src/workbench/generationCanvas
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { readCatalog } from '../../catalog/catalogStore'
-import { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
+import { BUILTIN_VOICE_SUCCESSORS, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { quoteFinalRequest } from './vendorPricePreview'
 
 const USD_PER_SECOND = 0.15 / 60
@@ -49,7 +49,7 @@ describe('选了嗓子的念白：按台词长短报「约」', () => {
   ])('%s：约价在真价的一倍到一倍半之间', (_name, line, characters) => {
     expect(Math.abs(spokenCharacters(line) - characters)).toBeLessThanOrEqual(characters * 0.05)
     const real = (spokenCharacters(line) / 4) * USD_PER_SECOND
-    const quote = onTheButton(card(spokenLinePrompt(vivi, line)))
+    const quote = onTheButton(card(line))
     expect(quote).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', heldCredits: expect.closeTo(SIX_MINUTES.credits, 6) })
     const { usd } = quote as { usd: number }
     expect(usd / real).toBeGreaterThanOrEqual(1)
@@ -57,8 +57,8 @@ describe('选了嗓子的念白：按台词长短报「约」', () => {
   })
 
   it.each([
-    ['中文', card(spokenLinePrompt(vivi, TEN_SECONDS))],
-    ['英文、慢一半', card(spokenLinePrompt(knightley, 'The harbor was quiet that night. Nobody called her name.'), { preset_voice: knightley.presetVoice, speech_rate: -50 })],
+    ['中文', card(TEN_SECONDS)],
+    ['英文、慢一半', card('The harbor was quiet that night. Nobody called her name.', { preset_voice: knightley.presetVoice, speech_rate: -50 })],
     ['创作者自己写的说法、快一倍', card('低声说：“别回头，一直往前走。”', { preset_voice: 'file://voice-01ABC', speech_rate: 100 })],
     ['长到估不了', card(NARRATION.repeat(3))],
   ])('%s：发送键上的数 = 真发的那份算出来的数', (_name, node) => {
@@ -66,11 +66,11 @@ describe('选了嗓子的念白：按台词长短报「约」', () => {
   })
 
   it('问价不带台词；多打一个字、秒数没变，就是同一个问题', () => {
-    const asked = askedBy(card(spokenLinePrompt(vivi, '别回头，一直往前走')))
+    const asked = askedBy(card('别回头，一直往前走'))
     expect(JSON.stringify(asked)).not.toContain('别回头')
     expect(asked.spokenSeconds).toBe(spokenLineSeconds('别回头，一直往前走', 0))
-    expect(askedBy(card(spokenLinePrompt(vivi, '别回头，一直往前走吧')))).toEqual(asked)
-    expect(askedBy(card(spokenLinePrompt(vivi, TEN_SECONDS)))).not.toEqual(asked)
+    expect(askedBy(card('别回头，一直往前走吧'))).toEqual(asked)
+    expect(askedBy(card(TEN_SECONDS))).not.toEqual(asked)
   })
 })
 
@@ -87,7 +87,7 @@ describe('看不出念多久的：照旧按六分钟报「最多」', () => {
   })
 
   it.each(['audio_urls', 'image_urls', 'video_urls'])('还带了参考素材（%s）', (key) => {
-    const { vendorKey, request } = askedBy(card(spokenLinePrompt(vivi, TEN_SECONDS)))
+    const { vendorKey, request } = askedBy(card(TEN_SECONDS))
     const archetypeInput = { ...(request.extras?.archetypeInput as object), [key]: ['https://example.com/reference'] }
     const quote = quoteFinalRequest({ vendorKey, request: { ...request, extras: { ...request.extras, archetypeInput } }, spokenSeconds: 12 }, readCatalog())
     expect(quote).toMatchObject({ kind: 'upper-bound' })

@@ -1,5 +1,6 @@
 import type { NodeWriteAccess } from './nodeWriteAccess'
-import { carrySpokenLine } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
+import { carryVoiceSettings } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
+import { detectModelRetired } from '../../../../electron/shared/generationFailureDetect'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { resolveModelParams } from '../../../../electron/shared/videoCapabilities/resolveModelParams'
 import type { ModelOption } from '../../../config/models'
@@ -20,6 +21,7 @@ import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode 
 import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { applyVideoAspectSeed, seedVideoAspectForModeSwitch, videoAspectSeedPatch } from './videoAspectSeed'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
+import { dismissedFailure } from '../store/nodeRunOutcome'
 
 export type BuildNodeModelChangePatchInput = {
   node: GenerationCanvasNode
@@ -38,17 +40,20 @@ export function applyPickedNodeModel(input: BuildNodeModelChangePatchInput, upda
   updateNode(node.id, patch)
 }
 
-/** 停掉的配音换成它的后继：嗓子和语速按下架表带过去；台词写成后继认得的样子，创作者在提示词框里看得见、改得了。别的换法原样。 */
+/** 停掉的配音换成它的后继：嗓子和语速按下架表带过去，台词一个字不动。别的换法原样。 */
 function carryRetiredVoice(
-  node: GenerationCanvasNode,
   from: ReturnType<typeof nodeSelectedModelAddress>,
   to: ModelOption | null,
   meta: Record<string, unknown>,
-): { meta: Record<string, unknown>; prompt?: string } {
+): Record<string, unknown> {
   const retired = retiredModelFor(from.vendorKey, from.modelKey)
-  if (!retired?.voiceSuccessors || retired.successor?.vendorKey !== to?.vendor || retired.successor?.modelKey !== to?.modelKey) return { meta }
-  const carried = carrySpokenLine(retired.voiceSuccessors, { meta, prompt: node.prompt })
-  return carried.prompt === node.prompt ? { meta: carried.meta } : { meta: carried.meta, prompt: carried.prompt }
+  if (!retired?.voiceSuccessors || retired.successor?.vendorKey !== to?.vendor || retired.successor?.modelKey !== to?.modelKey) return meta
+  return carryVoiceSettings(retired.voiceSuccessors, meta)
+}
+
+/** 因为模型下线才没成的，换掉型号就收走那张失败卡；别的失败照留（换型号没有回答它）。 */
+function clearRetiredFailure(node: GenerationCanvasNode): ReturnType<typeof dismissedFailure> | undefined {
+  return node.status === 'error' && detectModelRetired(node.error ?? '') ? dismissedFailure(node) : undefined
 }
 
 /** Single source of truth for both the per-node picker and bulk model changes. */
@@ -60,7 +65,7 @@ export function buildNodeModelChangePatch({
   value,
   vendor,
   modelAuto = false,
-}: BuildNodeModelChangePatchInput): { meta: Record<string, unknown>; prompt?: string } {
+}: BuildNodeModelChangePatchInput): Pick<GenerationCanvasNode, 'status' | 'error'> & { meta: Record<string, unknown> } {
   // 旧数据（按槽存的首 / 尾帧键）先按**换模型前**看得见的顺序落成规范的一份参考列表：之后列表就不再动了。
   const previousArchetype = archetypeForNode(node)
   const currentMeta = (previousArchetype
@@ -129,7 +134,10 @@ export function buildNodeModelChangePatch({
     nextMeta = applyVideoAspectSeed(nextMeta, aspectPatch)
   }
 
-  return carryRetiredVoice(node, currentAddress, nextOption, nextMeta)
+  return {
+    meta: carryRetiredVoice(currentAddress, nextOption, nextMeta),
+    ...(nextOption ? clearRetiredFailure(node) : {}),
+  }
 }
 
 /** 人手切方式（视频底栏方式菜单 / 声音方式栏）：写偏好，并让视频未手选比例问唯一出处 videoAspectSeed。 */

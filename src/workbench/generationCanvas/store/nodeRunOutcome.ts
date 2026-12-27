@@ -112,6 +112,11 @@ export function nodePreservedResultFailure(node: Pick<GenerationCanvasNode, 'sta
   return node.error || describeOpaqueFailure(null)
 }
 
+/** 收走失败卡：手上有旧结果就照旧显示，没有就回到空卡。运行记录一个字不动。 */
+export function dismissedFailure(node: Pick<GenerationCanvasNode, 'result'>): Pick<GenerationCanvasNode, 'status' | 'error'> {
+  return { status: node.result ? 'success' : 'idle', error: undefined }
+}
+
 /** Percent, narration and observation clocks are transient; task identity and takeover survive restart. */
 export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: NodeRunOutcomePatch): boolean {
   if (patch.status !== undefined && patch.status !== node.status) return true

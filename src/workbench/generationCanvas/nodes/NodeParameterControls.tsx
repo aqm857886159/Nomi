@@ -487,6 +487,7 @@ export default function NodeParameterControls({
       meta,
       mode: archMode,
       sendCost: footer?.send?.cost,
+      spokenLine: Object.values(referenceCounts).some(Boolean) ? '' : node.prompt ?? '',
     })
     return (
       <InlineParameterBar

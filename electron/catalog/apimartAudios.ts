@@ -4,6 +4,7 @@
 // 只有 Whisper 是**同步**调用（响应即文字，无 task_id 轮询）：POST /v1/audio/transcriptions，multipart → { text, segments }，
 // runtime 识别 audio 类 → 走第四路 audio 同步收口（electron/audioTaskRunner.ts），不进 admit/poll。其余都是提交 + 轮询。
 
+import { SEED_AUDIO_VOICE_LINE_TRANSFORM } from "./apimartSeedAudioVoice";
 import type { HttpOperation, ProfileKind } from "./types";
 
 const CREATE_HEADERS = { Authorization: "Bearer {{user_api_key}}", "Content-Type": "application/json" };
@@ -357,7 +358,7 @@ function seedAudio15Model(): ApimartAudioModel {
         modeId: "generate",
         taskKind: "text_to_audio",
         name: "Seed Audio 1.5 · 音频生成",
-        create: seedAudioCreate({
+        create: { ...seedAudioCreate({
           model: "{{model.modelKey}}",
           task_type: "generate",
           prompt: "{{request.prompt}}",
@@ -375,7 +376,7 @@ function seedAudio15Model(): ApimartAudioModel {
             { wire: "include", fromMany: ["include_video", "include_srt", "include_jsonl"], transform: "seedAudioInclude" },
             { wire: "preset_voice_wire", fromMany: ["preset_voice"], transform: "seedAudioPresetVoice" },
           ],
-        }),
+        }), request_transform: SEED_AUDIO_VOICE_LINE_TRANSFORM },
         query: SEED_AUDIO_QUERY,
         statusMapping: APIMART_MUSIC_STATUS,
       },

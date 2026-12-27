@@ -6,6 +6,7 @@ import generations from '../../tests/fixtures/apimart/model-generations.json';
 import { buildHttpRequest, buildTemplateContext } from '../ai/requestPipeline';
 import { nomiModelConfigFor } from '../ai/vendorModelConnection';
 import { callModelOnce } from '../agentLane/laneModelCall.mjs';
+import { applyRequestTransformSync } from '../tasks/requestTransforms';
 import { firstMappedString } from '../tasks/responseParsing';
 import { EVERY_VARIANT, resolveModelArchetype } from '../shared/modelArchetypes';
 import { APIMART_AUDIO_MODELS } from './apimartAudios';
@@ -164,6 +165,7 @@ describe('APIMart audio official field contracts and request previews', () => {
     expect(sample.built.url).toBe('https://api.apimart.ai/v1/audios/generations');
     expect(sample.built.body).toMatchObject({ model: 'seed-audio-1.5', task_type: 'generate', audio_urls: ['speaker://zh_female_vv_uranus_bigtts'], output_format: 'mp3' });
     expect(JSON.stringify(sample.built.body)).toContain('"speech_rate":20');
+    expect(applyRequestTransformSync(sample.mapping.create.request_transform, sample.built.body, {} as never)).toMatchObject({ prompt: expect.stringMatching(/@音频1.*“.+”/) });
   });
 });
 

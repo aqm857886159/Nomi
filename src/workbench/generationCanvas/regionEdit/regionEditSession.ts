@@ -28,7 +28,7 @@ const CLOSED: RegionEditSession = { open: {}, drafts: {}, peekNodeId: null, size
 export const EMPTY_REGION_DRAFT: RegionEditDraft = { rect: null, text: '', meta: null }
 
 export const useRegionEditSession = create<RegionEditSession>(() => CLOSED)
-export const regionEditSessionLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useRegionEditSession',
   fields: { open: 'project', drafts: 'project', peekNodeId: 'project', sizes: 'project' },
   releaseProject: () => useRegionEditSession.setState(CLOSED),
