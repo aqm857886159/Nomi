@@ -353,6 +353,10 @@ try {
   const afterRestartCanvas = await callTool('nomi_read', { target: 'canvas', leaseHandle: reopenedLeaseHandle, projectId: semanticProjectId })
   check(afterRestartCanvas.structuredContent?.nodes?.some((node) => node.id === nodeId), 'canvas semantic undo survives real Nomi restart')
   await openRunFromTaskCenter(gui.window, '03-after-restart.png')
+  // 重启前的钥匙跟着旧连接一起作废：读 Run 要给它所属的项目重新开会话。
+  const restartedRunHandle = restartedProjects.find((item) => item.id === projectId)?.projectSelectionHandle
+  const reopenedRunSession = await callTool('nomi_session_open', { projectSelectionHandle: restartedRunHandle })
+  runLease = JSON.parse(reopenedRunSession.content[0].text).leaseHandle
   run = await getRunData(projectId, runId)
   fullRun = await readFullRun(gui.window)
   check(run.status === 'needs_attention' && retiredJobs(fullRun).every((job) => job.status === 'needs_attention') && !fullRun.jobs.some((job) => job.providerTaskId), 'restart keeps the retired legacy run stopped without submitting')
