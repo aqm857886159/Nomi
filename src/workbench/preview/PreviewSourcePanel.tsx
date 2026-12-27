@@ -18,7 +18,9 @@ import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canva
 import { closestPreviewAspectRatio, previewRatioOf } from './previewAspectRatios'
 import { ShotCover } from './ShotCover'
 import { AspectThumb } from './PreviewControlBar'
-import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
+import { nodeDisplayName } from '../generation/list/storyboardLabels'
+import { useDisplayShotLabel } from '../generation/list/useDisplayShotLabel'
+import { fullClipName } from '../timeline/timelineClipFace'
 
 /**
  * 剪辑页左边的片库。两页：
@@ -28,8 +30,10 @@ import { storyboardLabelSource, timelineClipName } from '../generation/list/stor
  */
 const CHIP = 'absolute h-[18px] rounded-field px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
 
-const ShotCard = React.memo(function ShotCard({ source, seconds, name, cell, on }: { source: CanvasShotSource; seconds: string; name: { number: string; text: string }; cell: PreviewAspectRatio; on: boolean }): JSX.Element {
+const ShotCard = React.memo(function ShotCard({ source, seconds, cell, on }: { source: CanvasShotSource; seconds: string; cell: PreviewAspectRatio; on: boolean }): JSX.Element {
   const { t } = useTranslation()
+  const name = nodeDisplayName(source.label, useDisplayShotLabel(source.nodeId), t)
+  const hint = t('previewSource.shots.itemHint', { name: fullClipName(name) || source.label })
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
   return (
     <button
@@ -40,8 +44,8 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, name, cell, on 
       data-node-id={source.nodeId}
       data-on={on || undefined}
       className="group block min-w-0 cursor-grab snap-start scroll-mt-1 border-0 bg-transparent p-0 text-left active:cursor-grabbing"
-      title={t('previewSource.shots.itemHint', { name: source.label })}
-      aria-label={t('previewSource.shots.itemHint', { name: source.label })}
+      title={hint}
+      aria-label={hint}
       onDragStart={(event) => { const node = nodeNow(); if (node) startGenerationNodeDrag(event.dataTransfer, node) }}
       onClick={() => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) }}
     >
@@ -54,7 +58,7 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, name, cell, on 
         {source.versions > 1 ? <span className={cn(CHIP, 'right-[5px] top-[5px]')}>{t('previewSource.shots.versions', { count: source.versions })}</span> : null}
         {seconds ? <span className={cn(CHIP, 'bottom-[5px] right-[5px]')}>{t('timelinePreview.seconds', { value: seconds })}</span> : null}
       </span>
-      <span className={cn('mt-[5px] block truncate text-caption leading-[18px] text-nomi-ink-80', on && 'font-semibold text-nomi-ink')}>{name.text}</span>
+      <span className={cn('mt-[5px] block truncate text-caption leading-[18px] text-nomi-ink-80', on && 'font-semibold text-nomi-ink')}>{name.title || name.shot}</span>
     </button>
   )
 })
@@ -77,7 +81,6 @@ export function ShotGrid(): JSX.Element {
   // 顺序不更新）。selectCanvasShotSourcesFromStore 读真 state.nodes 但按输出稳定 memo：位置无
   // 关的拖动帧产出同一列表引用 → 面板不重渲（保住 S3 画布外零重渲）；真发生重排才发新引用。
   const sources = useGenerationCanvasStore(selectCanvasShotSourcesFromStore)
-  const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const aspect = useWorkbenchStore(selectViewedAspect)
   const tracks = useWorkbenchStore((state) => state.timeline.tracks)
   const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
@@ -94,13 +97,6 @@ export function ShotGrid(): JSX.Element {
     }
     return { used: uses.size ? uses : NOT_USED, on: selectedNode }
   }, [selected, tracks])
-  const names = React.useMemo(() => {
-    const labels = storyboardLabelSource(designs)
-    return new Map(sources.map(({ nodeId, label, storyboard }) => {
-      const name = timelineClipName({}, { title: label, meta: storyboard ? { storyboardDesignId: storyboard.designId, shotId: storyboard.shotId } : null }, labels, t)
-      return [nodeId, { number: name.number, text: name.title || name.shot }] as const
-    }))
-  }, [designs, sources, t])
 
   if (sources.length === 0) {
     return (
@@ -124,7 +120,7 @@ export function ShotGrid(): JSX.Element {
         {group.map((source) => {
           const frames = used.get(source.nodeId)
           return <ShotCard
-            key={source.nodeId} source={source} name={names.get(source.nodeId)!} cell={cell} on={on === source.nodeId}
+            key={source.nodeId} source={source} cell={cell} on={on === source.nodeId}
             seconds={frames ? timelineSeconds(frames, fps) : source.seconds ? timelineSeconds(source.seconds, 1) : ''}
           />
         })}

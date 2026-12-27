@@ -1,3 +1,4 @@
+import { canvasWriteRawEvidenceSchema } from '../shared/agentCapabilities/canvasWriteEvidence'
 import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, parseSurfacePortFailure, surfacePortFailureAdvice } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision, CanvasWriteApprovalAuthority } from "../shared/agentCapabilities/transportContracts";
@@ -31,6 +32,7 @@ import {
 type CanvasMutationInput = CanvasWriteInput | CanvasDeleteInput | DirectorWriteInput;
 
 export type PreparedCanvasWrite = Readonly<{
+  body?: { id: string; text: string };
   call: RuntimeToolCall;
   invocation: VerifiedCapabilityInvocation<CanvasMutationInput, Extract<TargetRef, { kind: "canvas" }>>;
 }>;
@@ -72,53 +74,25 @@ export function createPiCanvasWriteTransportAdapter(
     executor: Pick<CapabilityExecutorRegistry, "execute">;
   }>,
 ): PiCanvasWriteTransportAdapter {
-  const factory = createRendererCanvasWriteVerifiedInvocationFactory({
-    registry: input.registry,
-    session: input.session,
-    requestId: input.requestId,
-  });
-  const deleteFactory = createRendererCanvasDeleteVerifiedInvocationFactory({
-    registry: input.registry,
-    session: input.session,
-    requestId: input.requestId,
-  });
-  const directorFactory = createRendererDirectorWriteVerifiedInvocationFactory({
-    registry: input.registry,
-    session: input.session,
-    requestId: input.requestId,
-  });
+  const factory = createRendererCanvasWriteVerifiedInvocationFactory(input);
+  const deleteFactory = createRendererCanvasDeleteVerifiedInvocationFactory(input);
+  const directorFactory = createRendererDirectorWriteVerifiedInvocationFactory(input);
   let disposed = false;
   return Object.freeze({
     async prepare(call, signal) {
-      // 3D-BOX：`director.write` 是独立契约（仅内部），但写口、证据、审批与画布写同一条 surface port。
-      if (call.toolName === DIRECTOR_WRITE_CAPABILITY.id) {
-        if (disposed) throw Object.assign(new Error("surface_port_unavailable"), { code: "surface_port_unavailable" });
-        if (signal.aborted) throw Object.assign(new Error("capability_cancelled"), { code: "capability_cancelled" });
-        let directorInput: DirectorWriteInput;
-        try {
-          directorInput = directorWriteSemanticInputSchema.parse(call.args);
-        } catch (error) {
-          throwInputInvalid(error, { args: call.args });
-        }
-        const port = input.surfacePortRuntime.createCanvasWritePort(input.registry.captureProjectSessionPort(input.session));
-        const rawEvidence = await port.capture({ operation: directorInput.operation, input: directorInput, signal });
-        const invocation = await directorFactory.mint({ toolCallId: call.toolCallId, input: directorInput, rawEvidence });
-        return Object.freeze({ call, invocation: invocation as unknown as PreparedCanvasWrite["invocation"] });
-      }
-      const args =
-        call.args && typeof call.args === "object" && !Array.isArray(call.args)
-          ? (call.args as Record<string, unknown>)
-          : {};
+      const isDirector = call.toolName === DIRECTOR_WRITE_CAPABILITY.id;
+      const args = call.args && typeof call.args === "object" && !Array.isArray(call.args) ? call.args as Record<string, unknown> : {};
       const semanticTool = call.toolName === "nomi_canvas_plan" || call.toolName === "nomi_canvas_edit";
       const operation = canvasWriteOperationForAlias(call.toolName)
         ?? (semanticTool && typeof args.operation === "string" ? args.operation as ReturnType<typeof canvasWriteOperationForAlias> : undefined);
       const isDelete = call.toolName === CANVAS_DELETE_ALIAS || call.toolName === CANVAS_DELETE_TOOL_ALIAS;
-      if (!operation && !isDelete) return null;
+      if (!operation && !isDelete && !isDirector) return null;
       if (disposed) throw Object.assign(new Error("surface_port_unavailable"), { code: "surface_port_unavailable" });
       if (signal.aborted) throw Object.assign(new Error("capability_cancelled"), { code: "capability_cancelled" });
       let semanticInput: CanvasMutationInput;
       try {
-        if (isDelete) {
+        if (isDirector) semanticInput = directorWriteSemanticInputSchema.parse(call.args);
+        else if (isDelete) {
           semanticInput = call.toolName === CANVAS_DELETE_ALIAS
             ? canvasDeleteInputForAlias(call.toolName, args)!
             : canvasDeleteSemanticInputSchema.parse({ operation: "delete_canvas_nodes", ...args });
@@ -132,22 +106,17 @@ export function createPiCanvasWriteTransportAdapter(
           semanticInput = canvasWriteSemanticInputSchema.parse({ operation, ...parsed });
         }
       } catch (error) {
-        throwInputInvalid(error, { args });
+        throwInputInvalid(error, { args: isDirector ? call.args : args });
       }
       const port = input.surfacePortRuntime.createCanvasWritePort(input.registry.captureProjectSessionPort(input.session));
-      const rawEvidence = await port.capture(
-        isNodeTargetedWriteOperation(operation)
-          ? {
-              operation,
-              nodeId: (semanticInput as Extract<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>).nodeId,
-              signal,
-            }
-          : { operation: semanticInput.operation, input: semanticInput, signal },
-      );
-      const invocation = isDelete
-        ? await deleteFactory.mint({ toolCallId: call.toolCallId, input: semanticInput, rawEvidence })
-        : await factory.mint({ toolCallId: call.toolCallId, input: semanticInput, rawEvidence });
-      return Object.freeze({ call, invocation: invocation as PreparedCanvasWrite["invocation"] });
+      const rawEvidence = await port.capture(isNodeTargetedWriteOperation(operation)
+        ? { operation, nodeId: (semanticInput as Extract<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>).nodeId, signal }
+        : { operation: semanticInput.operation, input: semanticInput, signal });
+      const selected = isDirector ? directorFactory : isDelete ? deleteFactory : factory;
+      const invocation = await selected.mint({ toolCallId: call.toolCallId, input: semanticInput, rawEvidence });
+      const node = operation === 'set_node_text' ? canvasWriteRawEvidenceSchema.parse(rawEvidence).node : undefined
+      const body = node?.bodyText === undefined ? undefined : { id: node.id, text: node.bodyText }
+      return Object.freeze({ call, invocation: invocation as PreparedCanvasWrite["invocation"], ...(body && { body }) });
     },
     async execute(prepared, approval, signal) {
       if (disposed) return { ok: false, code: "surface_port_unavailable", message: "surface_port_unavailable" };

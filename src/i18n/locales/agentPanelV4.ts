@@ -355,6 +355,7 @@ export const zhAgentPanelV4 = {
   // 答完那一行收据的头两个字。协议上那次是 deny（lane 只有准/不准），
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
+  rereadAfterHandEdit: '你刚改过这一处，先看了最新内容',
   receiptUndone: '已撤销',
   undoChanges_one: '撤销这 {{count}} 处',
   undoChanges_other: '撤销这 {{count}} 处',
@@ -1022,6 +1023,7 @@ export const enAgentPanelV4 = {
   questionRetryExhausted_one: '1 try failed — your call.',
   questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
+  rereadAfterHandEdit: 'You just edited this. I read the latest version first.',
   receiptUndone: 'Undone',
   undoChanges_one: 'Undo this change',
   undoChanges_other: 'Undo these {{count}} changes',
