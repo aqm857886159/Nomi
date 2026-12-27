@@ -43,7 +43,7 @@ export function B2cProcessSpecimen({ state }: { state: V4ToolStatus }): JSX.Elem
     tool('加载分镜技能', 'output-available'),
     tool('写入 8 镜', state === 'input-available' ? 'input-available' : state === 'output-error' ? 'output-error' : 'output-available'),
   ]
-  return <div style={{ width: 390, height: 620 }}><AgentPanelV4Panel slotHandlers={V4_LAB_SLOT_HANDLERS} width={390} height={620} context={{}}
+  return <div style={{ width: 390, height: 620 }}><AgentPanelV4Panel slotHandlers={V4_LAB_SLOT_HANDLERS} width={390} height={620}
     flow={collapseV4Flow(flow, t, { turns: [turn], elapsedSeconds: 8, liveTurnId: state === 'input-available' ? turn.turnId : undefined })}
     composer={{ mode: state === 'input-available' ? 'running' : 'idle', modelLabel: 'DeepSeek V4 Pro' }} /></div>
 }

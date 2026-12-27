@@ -14,7 +14,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
 import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 import { CANVAS_ZOOM_BAR } from './_shell.mjs'
 
 const out = walkEvidenceDir()
@@ -180,8 +180,9 @@ try {
   clickNodeCenter(derived.id)
   await until(`${summaryExpr}.includes(${JSON.stringify(L.cell)})`, `composer cell reads「${L.cell}」`)
   const sendText = read(`document.querySelector('[aria-label=${JSON.stringify(L.generate)}]')?.closest('[data-composer-host]')?.innerText || ''`)
-  // 板 layers.send-price：硬币 +「≤数」（按层数上限预扣，出完按实际层数结算）；悬停是上限那一句。
-  assert.match(sendText, /≤\s*8\.46/, `send key prints the upper-bound estimate (30 layers × high tier + input image): ${sendText}`)
+  // 板 layers.send-price：「最多 N 积分」（按层数上限预扣，出完按实际层数结算）；悬停是上限那一句。
+  const cap = sendCostText(locale, '8.46', 'atMost')
+  assert.ok(sendText.includes(cap), `send key prints the upper-bound estimate (30 layers × high tier + input image): ${sendText}`)
   const sendHover = read(`document.querySelector('[aria-label=${JSON.stringify(L.generate)}]')?.getAttribute('aria-description') || ''`)
   assert.match(sendHover, L.upperBound, `send key hover explains the layer-limit estimate: ${sendHover}`)
   // 板 layers.prompt-placeholder：提示词可空——空框里是图层分离那一句占位，发送键照样亮。
@@ -195,7 +196,7 @@ try {
   ui('click', `css:[data-composer-host] [aria-label=${JSON.stringify(L.disconnectRef)}]`)
   await until(`document.querySelector('[aria-label=${JSON.stringify(L.generate)}]')?.disabled === true`, '0 images disables send')
   const noImagePrice = read('document.querySelector(\'[data-board="layers.send-price"]\')?.innerText || ""')
-  assert.match(noImagePrice, /≤\s*8\.46/, `0 images keeps the upper-bound estimate on the send pill: ${noImagePrice}`)
+  assert.ok(noImagePrice.includes(cap), `0 images keeps the upper-bound estimate on the send pill: ${noImagePrice}`)
   ui('hover', 'css:[data-composer-host] [data-send-cost-trigger]')
   await until(visible('[data-board="layers.no-image-hint"]'), '0 images disables send and hover shows the missing-image reason with upper-bound cost')
   const noImageLines = read('(() => { const el = document.querySelector(\'[data-board="layers.no-image-hint"]\'); return el ? [...el.querySelectorAll(\':scope > span:not([role="tooltip"])\')].map(s => (s.textContent || "").trim()).filter(Boolean) : [] })()')

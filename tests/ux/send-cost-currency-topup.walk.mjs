@@ -3,7 +3,7 @@
 //
 // 真实条件：隔离资料目录 + 打包同构 Electron + 本机回环假 APIMart（NOMI_TEST_NETWORK_GUARD=1，所有非 GET 一律 405，零花费）。
 // 覆盖：
-//   1. 默认积分态（约 1.95 / ~1.95，带硬币图标）
+//   1. 默认积分态（约 1.95 / ~1.95，单位写成字）
 //   2. 点开单位切换菜单（积分 / 人民币 / 美元三项实时约数 + 参考汇率出处与日期，汇率数与日期只读 sendCostFormat.ts 那一份）
 //   3. 切到人民币（约 ¥x / ~¥x，x = 0.195 × 参考汇率）+ 悬停提示（含汇率出处日期，且按句分行无句中断行）
 //   4. 切到美元（约 $0.195 / ~$0.195）
@@ -25,7 +25,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { modeCell, readModeCell } from './_modeMenu.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -193,14 +193,14 @@ try {
         await win.keyboard.press('Escape')
       }
 
-      // 1) Seedance 2.0 Mini · 5s 720p → ≈1.95 积分 / ≈¥(0.195 × 参考汇率) / ≈$0.195
+      // 1) Seedance 2.0 Mini · 5s 720p → 约 1.95 积分 / 约 ¥(0.195 × 参考汇率) / 约 $0.195
       await pickModel(/^Seedance 2\.0 Mini$/, 'Seedance 2.0 Mini')
       await setParam('duration', 5)
       await setParam('resolution', '720p')
 
       const unitBtn = composer.locator('[data-send-cost="credits"]')
-      // 积分也是估价：带「≈」（用户 12-20 拍板，推翻 M4 原稿「积分印纯数字」）。
-      const expectedCredits = '≈1.95'
+      // 积分也是估价：写「约」（用户 12-20 拍板），单位写成字（12-27）。
+      const expectedCredits = sendCostText(locale, '1.95')
       const cnyPure = `¥${(0.195 * FX_RATE).toFixed(2)}`
       const ratePair = `$1 ≈ ¥${FX_RATE}`
       await expect(unitBtn, 'board:ModelSurfaces/cost.send-pill').toHaveText(expectedCredits, { timeout: stationTimeout() })
@@ -274,9 +274,9 @@ try {
       rec.unitMenuWidth = Math.round(menuMetrics.width * 10) / 10
       await screenshotSettled(win, { path: shotPath('unit-menu') })
 
-      // 3) 切到人民币（紧凑 ≈¥1.31）+ 悬停核对（含参考汇率出处日期、3 短行、宽度 <= 460px、G7 按句换行）
+      // 3) 切到人民币（紧凑 约 ¥1.31）+ 悬停核对（含参考汇率出处日期、3 短行、宽度 <= 460px、G7 按句换行）
       await clickOrFail(cnyOption, 'switch to CNY')
-      const expectedCny = `≈${cnyPure}`
+      const expectedCny = sendCostText(locale, cnyPure)
       await expect(unitBtn).toHaveText(expectedCny, { timeout: stationTimeout() })
       await expect(unitBtn).toHaveAttribute('data-send-cost-unit', 'cny')
       await win.mouse.move(20, 20, { steps: 2 })
@@ -309,10 +309,10 @@ try {
       await screenshotSettled(win, { path: shotPath('cny-hover') })
       await win.mouse.move(20, 20, { steps: 4 })
 
-      // 4) 切到美元（紧凑 ≈$0.195）
+      // 4) 切到美元（紧凑 约 $0.195）
       await clickOrFail(unitBtn, 'reopen unit menu for USD')
       await clickOrFail(win.locator('[data-menu-item="send-cost-unit-usd"]').first(), 'switch to USD')
-      const expectedUsd = '≈$0.195'
+      const expectedUsd = sendCostText(locale, '$0.195')
       await expect(unitBtn).toHaveText(expectedUsd, { timeout: stationTimeout() })
       await expect(unitBtn).toHaveAttribute('data-send-cost-unit', 'usd')
       await screenshotSettled(win, { path: shotPath('usd') })
@@ -327,12 +327,11 @@ try {
       await pickModel(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      // 积分也带「≈」（用户 12-20 拍板，同上）。
-      const fullCost = '≈53.16'
+      const fullCost = sendCostText(locale, '53.16')
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
         // 位置不够时方式格收成图标，名字在悬停和读屏里：格子还在、读得出是哪种方式就行。
-        await expect(modeCell(composer, locale), 'zh-CN mode chip stays visible alongside compact ≈53.16 pill').toBeVisible()
+        await expect(modeCell(composer, locale), 'zh-CN mode chip stays visible alongside the 53.16 pill').toBeVisible()
         const modeChipText = await readModeCell(composer, locale)
         assert(modeChipText, 'zh-CN mode chip still says which mode it is')
         rec.zhModeChipWithLongestCredits = modeChipText

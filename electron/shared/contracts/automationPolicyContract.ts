@@ -20,6 +20,8 @@ export type AutomationPolicySettings = {
   minimizeUploads: boolean;
   /** Only an explicit allow enables third-party public temporary hosting. */
   anonymousAssetHosting: "ask" | "allow";
+  /** 他点头时名单上的是哪几个域名（只在 allow 时有）。名单以后换了域名，就是新的第三方，要再点一次头。 */
+  anonymousAssetHostingDomains?: string[];
 };
 
 export const DEFAULT_AUTOMATION_POLICY_SETTINGS: AutomationPolicySettings = {
@@ -55,6 +57,9 @@ export function normalizeAutomationPolicySettings(value: unknown): AutomationPol
   const anonymousAssetHosting = raw.anonymousAssetHosting === "allow"
     ? raw.anonymousAssetHosting
     : DEFAULT_AUTOMATION_POLICY_SETTINGS.anonymousAssetHosting;
+  const domains = anonymousAssetHosting === "allow" && Array.isArray(raw.anonymousAssetHostingDomains)
+    ? raw.anonymousAssetHostingDomains.filter((item): item is string => typeof item === "string")
+    : undefined;
   return {
     schemaVersion: 1,
     trustedHosts: trustedHosts(raw.trustedHosts),
@@ -62,5 +67,6 @@ export function normalizeAutomationPolicySettings(value: unknown): AutomationPol
     systemNotifications: boolean(raw.systemNotifications, true),
     minimizeUploads: boolean(raw.minimizeUploads, true),
     anonymousAssetHosting,
+    ...(domains ? { anonymousAssetHostingDomains: domains } : {}),
   };
 }

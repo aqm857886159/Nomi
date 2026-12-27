@@ -481,7 +481,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     expect(menu()).toBeNull()
   })
 
-  it.each(['zh-CN', 'en'])('pointing at N says about how much this press costs, and that a press on waiting grey words writes again in %s', async locale => {
+  it.for(['zh-CN', 'en'])('pointing at N says about how much this press costs, and that a press on waiting grey words writes again in %s', async (locale, { signal }) => {
     await i18n.changeLanguage(locale)
     const price = { kind: 'rough', mediaKind: 'text', origin: 'snapshot', basis: 'official-token', sourceReason: 'token', source: 't', asOf: '2026-12-23',
       unit: 'usd', usd: 0.04, credits: 0.4, creditsConversionAsOf: '2026-12-01' }
@@ -492,13 +492,19 @@ describe('PromptAssistInline and canvas slash commands', () => {
       if (into) board('write.n')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
       else board('write.n')!.dispatchEvent(new MouseEvent('pointerleave'))
     })
-    // 等到成立为止，不设钟：一直不成立，由这条测试自己的超时报红。
-    const until = async (check: () => boolean) => {
-      while (!check()) await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+    // 等到对上为止；这一条自己超时就停手，继续轮询已卸载的编辑器会干扰后面的用例。
+    const until = async (check: () => void): Promise<void> => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+      try { check() } catch (mismatch) {
+        if (signal.aborted) throw mismatch
+        await until(check)
+      }
     }
-    const tip = (key: 'aria' | 'again', cost = '') => until(() =>
-      document.querySelector('[role=tooltip]')?.textContent === i18n.t(`generationCommon.optimizer.${key}`) + cost)
-    const cost = locale === 'zh-CN' ? ' ≈0.4 积分' : ' ≈0.4 Credits'
+    const tip = (key: 'aria' | 'again', cost = '') => until(() => {
+      expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost)
+    })
+    const about = (amount: string) => ' ' + i18n.t('generationCommon.composer.sendCost.amount.about', { amount })
+    const cost = about(i18n.t('generationCommon.composer.sendCost.amount.credits', { value: '0.4' }))
     await canvas('rain')
     expect(ask).not.toHaveBeenCalled()
     await point(true)
@@ -514,7 +520,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await tip('again', cost)
     // 发送键那边选了人民币，这里跟着换。
     await act(async () => { setSendCostUnit('cny') })
-    await tip('again', ' ≈¥0.27')
+    await tip('again', about('¥0.27'))
     await act(async () => { resetSendCostUnitForTest() })
     // 鼠标停在 N 上不动：收下、打「/帮写 …」、红绿标出来，再点都要花钱，约多少一直在；新价回来以前留着上一个数。
     await press('Tab')
@@ -530,7 +536,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await press('Enter')
     expect(board('assist.diff')).toBeTruthy()
     expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t('generationCommon.optimizer.aria') + cost)
-    await until(() => ask.mock.calls.length > 0)
+    await until(() => { expect(ask).toHaveBeenCalled() })
     expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t('generationCommon.optimizer.aria') + cost)
     await act(async () => answer({ ...price, usd: 0.05, credits: 0.5 }))
     await tip('aria', cost.replace('0.4', '0.5'))
@@ -540,7 +546,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     ask.mockResolvedValue(null)
     await type('y')
     await point(true)
-    await until(() => JSON.stringify(ask.mock.lastCall).includes('dusky'))
+    await until(() => { expect(JSON.stringify(ask.mock.lastCall)).toContain('dusky') })
     await tip('aria')
     expect(model).toHaveBeenCalledTimes(2)
   })

@@ -1,5 +1,5 @@
 import { stableProjectAgentJson } from '../../../../electron/shared/legacyAgentJson'
-import { ASPECT_EXPLICIT_META_KEY } from '../nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { firstFrameResultAspect } from '../nodes/videoAspectSeed'
 import { connectedVideoAspectMeta } from '../store/canvasConnectDerivations'
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'

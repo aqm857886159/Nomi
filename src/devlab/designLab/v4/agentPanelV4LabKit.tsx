@@ -104,11 +104,8 @@ export function labViewModelLabels(fx: ReturnType<typeof useV4Fixtures>, toolLab
     thinkingLabel: fx.t('agentPanelV4.thinkingLabel'),
     formatTokens: (value) => String(value),
     formatCost: (usd) => `$${usd.toFixed(2)}`,
-    // 三行的两个占位词。这一格只画工具收据，花费/上下文行不进画面；占位词走已有的 contextUnknown，
-    // 「免费」那句不预放死键（3b 的裁决），这里同样借占位符——它在这一格永远不会被渲染。
     // 3c 的重试行：两个数由调用方填（语序问题），这一格永不渲染重试行，给最朴素的形状。
     retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
-    unknown: fx.t('agentPanelV4.contextUnknown'),
     attachmentUnavailable: fx.t('agentPanelV4.attachmentUnavailable'),
     answered: fx.t('agentPanelV4.questionAnswered'),
     rereadAfterHandEdit: fx.t('agentPanelV4.rereadAfterHandEdit'),
@@ -123,15 +120,11 @@ function buildFixtures(t: TFunction) {
   // 静态取景保留外观，移除动作只为空实现。
   const chip = (kind: V4ComposerReference['kind'], label: string): V4ComposerReference => ({ id: `${kind}:${label}`, kind, label, onRemove: () => undefined })
 
-  const context: ContextUsage = {
-    used: 62400,
-    max: 200000,
-    input: t('agentPanelV4.contextInput'),
-    output: t('agentPanelV4.contextOutput'),
-    reasoning: t('agentPanelV4.contextReasoning'),
-    cache: t('agentPanelV4.contextCache'),
-    cost: t('agentPanelV4.contextCost'),
+  // 用量圈拍板图里的那一组数（2026-12-26 用量圈 02）。
+  const usage: ContextUsage = {
+    percent: 62, used: '248.0K', parts: { film: 28, talk: 31, other: 3 }, cost: { amount: '$0.37' }, tidyAt: 80, tidyCost: { amount: '$0.09' },
   }
+  const context = { usage, tidy: { onTidy: () => undefined, onTidyAt: () => undefined } }
 
   const readTimeline = (over: Partial<ToolReceipt> = {}): ToolReceipt => ({
     label: t('agentPanelV4.fixtureReadTimeline'),

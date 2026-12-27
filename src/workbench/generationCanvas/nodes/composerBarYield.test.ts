@@ -5,13 +5,13 @@ import { COMPOSER_FIT_MARGIN, COMPOSER_YIELD_NONE, composerBarLines, composerRul
 // 真窗口 G2–G4 / G6 只判「不多让」，把方式名和摘要调个个儿，两边都还是绿的（2026-11-22 反例①实测）；
 // 12-16 验收：钮上的字是主按钮的标签，别的格还能收时它不许先收（1280 默认窗口图片镜只剩「↑」）。
 // 量具：每件按固定宽算，每一行 ≤ 预算 − 半像素就算放得下——和底栏一样只看自己的宽。两行 = [身份（模型 + 方式）, 后半组]。
-const WIDTH = { model: 100, mode: 50, summary: [90, 60, 30], send: 40, status: 40 }
-const lineWidths = (step: ComposerYieldStep, hasStatus: boolean): number[] => {
+const WIDTH = { model: 100, mode: 50, summary: [90, 60, 30], send: 40, cost: 25, status: 40 }
+const lineWidths = (step: ComposerYieldStep, hasStatus: boolean, hasCost = false): number[] => {
   const identity = WIDTH.model + (step.modeIconOnly ? 0 : WIDTH.mode)
-  const tail = WIDTH.summary[step.summaryIndex]! + (step.sendIconOnly ? 0 : WIDTH.send) + (hasStatus && !step.statusIconOnly ? WIDTH.status : 0)
+  const tail = WIDTH.summary[step.summaryIndex]! + (step.sendIconOnly ? 0 : WIDTH.send + (hasCost && !step.sendCostHidden ? WIDTH.cost : 0)) + (hasStatus && !step.statusIconOnly ? WIDTH.status : 0)
   return step.wrapped ? [identity, tail] : [identity + tail]
 }
-const pick = (budget: number, statusCollapsible = false) => composerYieldPick({ sendCollapsible: true, modeCollapsible: true, statusCollapsible, summaryCandidates: 3, lines: (step) => lineWidths(step, statusCollapsible), available: budget })
+const pick = (budget: number, statusCollapsible = false, costCollapsible = false) => composerYieldPick({ sendCollapsible: true, costCollapsible, modeCollapsible: true, statusCollapsible, summaryCandidates: 3, lines: (step) => lineWidths(step, statusCollapsible, costCollapsible), available: budget })
 const shape = (step: ComposerYieldStep) => ({ mode: !step.modeIconOnly, summaryIndex: step.summaryIndex, send: !step.sendIconOnly, status: !step.statusIconOnly, wrapped: step.wrapped })
 
 describe('composerYieldPick 按重要性清单放回', () => {
@@ -40,6 +40,15 @@ describe('composerYieldPick 按重要性清单放回', () => {
     expect(shape(pick(205))).toEqual({ mode: false, summaryIndex: 1, send: true, status: true, wrapped: false })
   })
 
+  it('钮上的约价排在字后面、方式名前面放回；没价可印的底栏不受影响', () => {
+    const priced = (budget: number) => { const step = pick(budget, false, true); return { ...shape(step), cost: !step.sendCostHidden } }
+    // 全收 130；字 +40 = 170 放得下；价 +25 = 195 放不下 190；方式名 220 也放不下
+    expect(priced(190)).toEqual({ mode: false, summaryIndex: 2, send: true, cost: false, status: true, wrapped: false })
+    // 价 195 放得下 → 方式名 245 放不下 → 摘要两个值 225 放不下
+    expect(priced(222)).toEqual({ mode: false, summaryIndex: 2, send: true, cost: true, status: true, wrapped: false })
+    expect(pick(190).sendCostHidden).toBe(false)
+  })
+
   it('状态小标最后放回：别的都放得下它才展开', () => {
     // 带小标的全收 130（小标收成图标）；其余都放回 = 280；再放小标 +40 = 320（每一行留半像素余量）
     expect(shape(pick(280.5, true))).toMatchObject({ mode: true, send: true, summaryIndex: 0, status: false })
@@ -63,13 +72,13 @@ describe('composerYieldPick 按重要性清单放回', () => {
 describe('composerRulerOrder / composerRulerSlots 同一份先后', () => {
   it('排出去再拆回来，名字对得上（摘要几档都一样）', () => {
     for (const summaries of [['a'], ['a · b', 'b'], ['a · b · c', 'b · c', 'c', '']]) {
-      const slots = { summaries, mode: 'mode', send: 'send', model: 'model' }
+      const slots = { summaries, mode: 'mode', send: 'send', cost: 'cost', model: 'model' }
       expect(composerRulerSlots(composerRulerOrder(slots))).toEqual(slots)
     }
   })
 
-  it('格数不够一档摘要 + 三格就报错，不猜', () => {
-    expect(() => composerRulerSlots(['mode', 'send', 'model'])).toThrow(/needs at least one summary/)
+  it('格数不够一档摘要 + 四格就报错，不猜', () => {
+    expect(() => composerRulerSlots(['mode', 'send', 'cost', 'model'])).toThrow(/needs at least one summary/)
   })
 })
 
@@ -79,7 +88,7 @@ describe('composerBarLines 按样子算每一行要多宽', () => {
     identity: 200,
     modeDelta: 70,
     summary: { frame: 20, candidates: [120, 80, 30] },
-    send: { label: 50 },
+    send: { label: 50, cost: 0 },
     fixed: 40,
     rowGap: 6,
     status: (iconOnly) => (iconOnly ? 28 : 60),
@@ -100,6 +109,13 @@ describe('composerBarLines 按样子算每一行要多宽', () => {
     expect(full! - line({ summaryIndex: 2 })).toBe(90)
     expect(full! - line({ sendIconOnly: true })).toBe(50 + 36 - 28)
     expect(full! - line({ statusIconOnly: true })).toBe(32)
+  })
+
+  it('约价跟着钮上的字走：收价省价那一格，收字两样一起省', () => {
+    const priced: ComposerBarMeasure = { ...measure, send: { label: 50, cost: 33 } }
+    const line = (patch: Partial<ComposerYieldStep>) => composerBarLines(priced, { ...COMPOSER_YIELD_NONE, ...patch }, FRAME)[0]!
+    expect(line({}) - line({ sendCostHidden: true })).toBe(33)
+    expect(line({}) - line({ sendIconOnly: true, sendCostHidden: true })).toBe(50 + 36 + 33 - 28)
   })
 
   it('钮上没字（不可收）按它本来占的宽，没有摘要就不算摘要', () => {

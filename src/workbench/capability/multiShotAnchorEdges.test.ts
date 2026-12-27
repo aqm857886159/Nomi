@@ -3,7 +3,7 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
-import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
+import { isVisualAnchorNode } from '../../../electron/shared/canvas/anchorBible'
 import { encodeMention } from '../assets/promptMentions'
 import { applyCanvasAutoReference, canvasCallSheet, CANVAS_AUTO_REFERENCED_META_KEY } from '../generationCanvas/store/canvasAutoReference'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'

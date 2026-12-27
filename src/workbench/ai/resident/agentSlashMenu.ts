@@ -46,9 +46,9 @@ export function useAgentSlashMenu(input: AgentSlashItems & {
   const { setPopover } = input
   const closeSkill = React.useCallback(() => setPopover(current => current === 'skill' ? null : current), [setPopover])
   const togglePopover = React.useCallback((next: ComposerPopover, open?: boolean) => {
-    if (next === 'skill' && open === false) closeSkill()
-    else setPopover(current => current === next && !open ? null : next)
-  }, [closeSkill, setPopover])
+    // 说了开还是关就照做；关一个已经关着的不动：Esc 会从面板和弹窗两处各说一次「关」。
+    setPopover(current => (open ?? current !== next) ? next : current === next ? null : current)
+  }, [setPopover])
   const handleDraftWrite = React.useCallback((text: string) => {
     if (text === '') closeSkill()
   }, [closeSkill])
