@@ -495,7 +495,7 @@ try {
   await snap('09-assets')
   await closeRailDrawer(win, 'assets')
 
-  // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 整体音量滑杆解禁并写盘 ══════════════════
+  // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 喇叭里的配乐音量写盘 ══════════════════
   await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '点「更多」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText('zh-CN', 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
   await expectVisible(assets, '「添加配乐」没有打开最左边的「素材」')

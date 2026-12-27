@@ -183,7 +183,7 @@ const layerCounts = (digest) => (digest.layers ?? []).reduce((acc, layer) => acc
 
 /**
  * 点完多了弹层：某一类弹层（dialog / menu / listbox / alertdialog…）比点前多。只有 aria-expanded 一类状态变了的不算（M4：
- * 「切到列表」「收起」「展开属性」点完只是开关 / 面板状态变了，当成弹层去量 Esc 全是假阳性）。
+ * 「切到列表」「收起」点完只是开关 / 面板状态变了，当成弹层去量 Esc 全是假阳性）。
  */
 export function popupOpened(before, after) {
   if (!before || !after) return false
