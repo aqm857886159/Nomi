@@ -140,11 +140,25 @@ export async function approvedUnknownResultCardJourney(input) {
     const noticeText = [
       uiTextWith(locale, 'generationCommon.batchPlan.failed', { count: 1, tail: '' }),
       uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 }),
-    ].join(' ')
+    ].join(' · ')
     const noticeStartedAt = Date.now()
     assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), [unknown.id, waiting.id]), 'started')
     // 同一家、同一个模型、同一个价已经批过一次的，这一批不再弹卡（11-13 拍板）；弹了就照常确认。
-    await confirmLockExitSpend(page, report, { context: 'batch-notice', until: async () => page.getByText(noticeText, { exact: true }).first().isVisible() })
+    // 先取得这批「查看结果」旁的实文，再逐字核对。文案不符要立刻报实值，不能等到整轮超时。
+    const batchNotice = page.locator('[data-toast-action]').and(page.getByRole('button', {
+      name: t('generationCommon.batchPlan.viewResults'), exact: true,
+    })).locator('..').locator('[data-toast-message]:visible')
+    await confirmLockExitSpend(page, report, {
+      context: 'batch-notice',
+      until: async () => {
+        const texts = await batchNotice.allTextContents()
+        if (!texts.length) return false
+        assert.equal(texts.length, 1)
+        report.noticeText = texts[0]
+        return true
+      },
+    })
+    assert.equal(report.noticeText, noticeText)
     report.noticeVisibleMs = Date.now() - noticeStartedAt
     if (locale === 'zh-CN') await shot('NoticeStoryboard')
     report.checks.completed = true; return report
