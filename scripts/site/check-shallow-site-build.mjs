@@ -212,7 +212,9 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
   const tempParent = makeTempDir('shallow-site-deploy-')
   const cloneDir = path.join(tempParent, 'clone')
   try {
-    retryTransientSync(() => execFileSync('git', ['clone', '--quiet', '--depth', '1', '--no-tags', pathToFileURL(repoRoot).href, cloneDir], {
+    // 旧版项目夹具在 Windows 临时路径下超过 260 字符。只给临时仓库开长路径，首次检出前就要生效。
+    const cloneConfig = process.platform === 'win32' ? ['--config', 'core.longpaths=true'] : []
+    retryTransientSync(() => execFileSync('git', ['clone', ...cloneConfig, '--quiet', '--depth', '1', '--no-tags', pathToFileURL(repoRoot).href, cloneDir], {
       cwd: repoRoot,
       stdio: ['ignore', 'pipe', 'pipe'],
     }))
