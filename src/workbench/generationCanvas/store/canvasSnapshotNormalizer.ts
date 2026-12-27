@@ -141,12 +141,18 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
     return createDefaultGenerationCanvasSnapshot()
   }
   const raw = input as Record<string, unknown>
+  const retiredNodeIds = new Set<string>()
+  const unknownNodeIds = new Set<string>()
   const nodes = Array.isArray(raw.nodes)
     ? raw.nodes.flatMap((item): GenerationCanvasNode[] => {
         if (!item || typeof item !== 'object') return []
         const rawNode = item as Record<string, unknown>
+        const rawId = typeof rawNode.id === 'string' ? rawNode.id.trim() : ''
         // 0.23.1 写过的分镜表 / Agent 分镜表节点：现行 schema 不认，读取时丢掉（镜头节点、方案不动，镜头在生成页列表里）。
-        if (isRetiredShotTableNode(rawNode)) return []
+        if (isRetiredShotTableNode(rawNode)) {
+          if (rawId) retiredNodeIds.add(rawId)
+          return []
+        }
         // 切换门（2026-09-03）：老 scene3d 节点在加载时迁成 director（kind + meta.directorProject），之后与普通 director 节点无异
         const node = (() => {
           if (!isLegacyScene3DNode(rawNode)) return rawNode
@@ -158,7 +164,10 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         const positionRaw = node.position && typeof node.position === 'object' ? node.position as Record<string, unknown> : {}
         const x = typeof positionRaw.x === 'number' && Number.isFinite(positionRaw.x) ? positionRaw.x : 0
         const y = typeof positionRaw.y === 'number' && Number.isFinite(positionRaw.y) ? positionRaw.y : 0
-        if (!id || !kind) return []
+        if (!id || !kind) {
+          if (id && !kind) unknownNodeIds.add(id)
+          return []
+        }
         const rawCategoryId = typeof node.categoryId === 'string' ? node.categoryId.trim() : undefined
         const categoryId = isCategoryId(rawCategoryId) ? rawCategoryId : undefined
         // `locked`：已撤掉的节点锁留在旧项目里的字段，读盘丢掉（旧锁住的节点就是普通节点）。
@@ -188,7 +197,19 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         const id = typeof edge.id === 'string' ? edge.id.trim() : ''
         const source = typeof edge.source === 'string' ? edge.source.trim() : ''
         const target = typeof edge.target === 'string' ? edge.target.trim() : ''
-        if (!id || !source || !target || !nodeIds.has(source) || !nodeIds.has(target)) return []
+        // 悬空边（端点不在 nodes 里、且不属于已退役分镜表或新版未知节点）原样保留在文档状态里，
+        // 避免编辑其他健康卡保存时静默丢失原始连线；渲染投影层在内存里跳过并记去重告警。
+        if (
+          !id ||
+          !source ||
+          !target ||
+          retiredNodeIds.has(source) ||
+          retiredNodeIds.has(target) ||
+          unknownNodeIds.has(source) ||
+          unknownNodeIds.has(target)
+        ) {
+          return []
+        }
         let uniqueId = id
         // 2026-08-07 之前 createEdgeId 只含 source+target，同两点多标签边会撞 id，
         // React key / 命中 / 改标签 / 断开都变得歧义。恢复时仅修复重复项，首条保持旧 id；
