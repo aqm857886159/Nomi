@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { checkFreshBase } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
-import { CORE_SMOKE_ADVISORY_CHECK_NAMES } from '../validation-policy.mjs'
 import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
 
 /** git push 钩子的 stdin：每行 `<local ref> <local sha> <remote ref> <remote sha>`。 */
@@ -90,26 +89,12 @@ function checkPushRound(branches, {
     const live = runs.find(run => run.status !== 'completed')
     if (live) {
       const note = `${branch} Quality Gate #${live.id} (${live.status})`
-      const why = reason?.trim()
-      const red = why ? [] : redJobsOf(repo, live, ask)
-      if (!why && red.length === 0) throw new Error(`${note}，请等本轮结束。确需替换时设置 NOMI_PUSH_SUPERSEDE_REASON="具体原因"。`)
-      log(why ? `[pre-push] ${note}，替换原因：${JSON.stringify(why)}` : `[pre-push] ${note} 已经红在 ${red.join('、')}，等它跑完也是红的，直接推。`)
+      if (!reason?.trim()) throw new Error(`${note}，请等本轮结束。确需替换时设置 NOMI_PUSH_SUPERSEDE_REASON="具体原因"。`)
+      log(`[pre-push] ${note}，替换原因：${JSON.stringify(reason.trim())}`)
     }
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
   return false
-}
-
-/**
- * 还在跑的这一轮里已经红了的必过项：有一项红，整轮就绿不了，没有什么好等的
- * （2026-12-27 #2463：最早一台已经红了一小时，只剩汇总在排队，照样被要求等完）。查不到就当还没红，照旧拦、照旧能写理由。
- */
-function redJobsOf(repo, run, ask) {
-  try {
-    return ask(['api', `repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
-      '--jq', '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name]'])
-      .filter((name) => !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(name))
-  } catch { return [] }
 }
 
 const runsOf = (repo, branch) => ['api', `repos/${repo}/actions/workflows/quality-gate.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`,
