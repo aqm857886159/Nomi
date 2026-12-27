@@ -32,7 +32,7 @@ export type VendorErrorStructured = {
    */
   category: VendorErrorCategory;
   retryable: boolean;
-  reasonCode?: "response_timeout";
+  reasonCode?: "response_timeout" | "submission_transport";
   /**
    * 没等到答复的那几种失败里，请求到底发出去没有。true = 能证明一个字节都没出门（`outboundRequestWasNeverWritten`）；
    * false = 证明不了，或者已经收到过字，这时不许对人说「没发到」。不看是文字、图片还是视频。
@@ -162,6 +162,16 @@ export function detectBalance(message: string): boolean {
   if (/\binsufficient_quota\b/i.test(withoutPromptEcho)) return true;
   const text = withoutPromptEcho.replace(/[\s_-]+/g, " ");
   return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
+}
+
+/** Only positive evidence of capacity rejection can authorize another paid dispatch. */
+export function providerConcurrencyBusy(status: number, fields: { message: string; code?: string; type?: string }): boolean {
+  if (status !== 429 || matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return false;
+  if (detectBalance(fields.message) || /quota|billing|余额|配额|积分|充值|timeout|timed out/i.test(fields.message)) return false;
+  const reason = fields.message.replace(/[_-]+/g, " ").trim();
+  return /^too many (?:concurrent|simultaneous) (?:video |image )?(?:requests|tasks|jobs)\b/i.test(reason)
+    || /^(?:maximum |max )?(?:concurrent|concurrency|simultaneous)(?: (?:video|image|generation|task|job|request)s?){0,3} limit (?:has been |is )?(?:reached|exceeded)\b/i.test(reason)
+    || /^并发(?:任务|请求|数|量)*(?:已达上限|超限|限制|达到上限)/.test(reason);
 }
 
 /**

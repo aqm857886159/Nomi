@@ -2,13 +2,17 @@
 // 节点卡、分镜镜头行 / 参考卡、任务中心都从这里取，不各写一份 querySelector / CustomEvent。
 import { storedModelName } from '../generationCanvas/nodes/storedModelName'
 import { peekExactCatalogRowLabel } from '../../config/modelCatalogCache'
-import { IconListCheck, IconCode, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
+import { IconListCheck, IconCode, IconExternalLink, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
 import i18n from '../../i18n'
-import { isKnownVendor } from '../../config/knownVendors'
+import { getKnownVendor, isKnownVendor } from '../../config/knownVendors'
 import { setPendingCustomCallIntent } from '../../ui/onboarding/customCallIntent'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import { OFFICIAL_VENDOR_TOP_UP_URLS } from '../../../electron/shared/vendorDomains'
+import { parseVendorErrorFromMessage } from '../../../electron/shared/generationFailureWire'
 import { isComfyuiVendorKey } from '../generationCanvas/model/comfyuiVendor'
 import { parameterReferenceModelIdentity } from '../../../electron/shared/contracts/parameterReferenceContract'
+import { nodeSelectedModelAddress } from '../generationCanvas/nodes/controls/parameterControlModel'
+import { markTopUpOpened, peekCachedTopUpUrl } from '../generationCanvas/spend/useVendorBalance'
 import type { GenerationErrorAction } from './narrate'
 
 export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof IconRefresh>> = {
@@ -16,6 +20,7 @@ export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof 
   'switch-model': IconReplace,
   'switch-same-capability': IconReplace,
   'open-model-access': IconSettings,
+  'top-up': IconExternalLink,
   'fix-model-kind': IconWand,
   // 「查看任务」去的是任务中心：和任务中心按钮同一个动作，用同一个图标。
   reconcile: IconListCheck,
@@ -67,6 +72,45 @@ export function openComposerModelPickerFrom(anchor: Element | null | undefined):
 /** 「去模型接入」：原地打开设置 › 模型，不跳离当前页面。 */
 export function openModelAccess(): void {
   window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
+}
+
+/** 从失败记录、结构化错误报文或节点模型选择中提取产生余额不足的那家供应商 key。 */
+export function failureVendorKeyOf(input: {
+  message?: string
+  attemptVendorKey?: string
+  meta?: Record<string, unknown>
+}): string | undefined {
+  const fromAttempt = input.attemptVendorKey?.trim()
+  if (fromAttempt) return fromAttempt
+  const fromWire = input.message ? parseVendorErrorFromMessage(input.message)?.vendorKey?.trim() : ''
+  if (fromWire) return fromWire
+  const fromMeta = nodeSelectedModelAddress(input.meta).vendorKey?.trim()
+  return fromMeta || undefined
+}
+
+/** 余额不足「去充值」的唯一目标地址：与画布发送键的「去充值」共用同一份官方充值页 / 缓存 balance.topUpUrl。 */
+export function resolveVendorTopUpUrl(vendorKey?: string): string | null {
+  const key = vendorKey?.trim()
+  if (!key) return null
+  const cached = peekCachedTopUpUrl(key)
+  if (cached) return cached
+  const root = builtinVendorKeyOfKey(key)
+  const official = OFFICIAL_VENDOR_TOP_UP_URLS[root]
+  if (official) return official
+  const promo = getKnownVendor(root)?.promo?.url?.trim()
+  return promo || null
+}
+
+/** 「去充值」：打开与发送键同一充值地址并登记切回自动刷新余额；无充值地址的自定义中转回退设置 › 模型。 */
+export function openVendorTopUp(vendorKey?: string, explicitUrl?: string): void {
+  const url = explicitUrl?.trim() || resolveVendorTopUpUrl(vendorKey)
+  if (!url) {
+    openModelAccess()
+    return
+  }
+  const key = vendorKey?.trim()
+  if (key) markTopUpOpened(key)
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()) })

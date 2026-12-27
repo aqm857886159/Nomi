@@ -1,0 +1,253 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-provider-concurrency-queue",
+  "problem_type": "Paid dispatch admission under provider backpressure",
+  "symptom": "Concurrent video task limit reached (1002) ends a paid batch item in red and the walk reports quota.",
+  "direct_cause": "The outbox settled every rejected HTTP 429 as terminal and the walk projected quota.",
+  "class_root": "The response boundary lost the difference between concurrency admission and account exhaustion.",
+  "affected_population": [
+    "Canvas and production creators sharing provider capacity"
+  ],
+  "scope_paths": [
+    "electron/productionRun/submissionOutbox.ts",
+    "electron/productionRun/productionRunState.ts",
+    "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/productionRun/providerSubmissionQueue.ts",
+    "electron/shared/contracts/productionRunTypes.ts",
+    "electron/shared/vendorFailure.ts",
+    "electron/vendor/vendorHttp.ts",
+    "electron/outboundDispatchEvidence.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/capabilityCore/canvasShotHandover.ts",
+    "electron/capabilityCore/canvasShotResult.ts",
+    "electron/capabilityCore/appIntegrationRunObservation.ts",
+    "tests/ux/_paidNetwork.mjs",
+    "tests/ux/_paidRun.mjs",
+    "src/workbench/api/taskApi.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskPolling.ts",
+    "electron/tasks/generationSettlement.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
+  ],
+  "entry_points": [
+    "Canvas shot dispatch",
+    "Production scheduler",
+    "Paid walk verdict"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The reported response and the repository's paid consent, acceptance and replay contracts determine admission.",
+  "invariants": [
+    "Only explicit HTTP concurrency rejection without any acceptance may return a paid job to authorized. Preserve one reservation and provider identity across dispatches."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/submissionOutbox.ts",
+    "tests": [
+      "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+      "tests/ux/_paidNetwork.test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "providerBusyCount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "providerBusyCount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "providerBusyCount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/providerSubmissionQueue.ts",
+      "symbol": "providerBusyCount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/providerSubmissionQueue.ts",
+      "symbol": "ProviderBusyError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "providerBusyCount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "ProviderBusyError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/generationSettlement.ts",
+      "symbol": "ProviderBusyError"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskPolling.ts",
+      "symbol": "providerQueued"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "queuedForProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "markProviderRejected"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "resumeProviderQueue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationRunObservation.ts",
+      "symbol": "queuedForProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationRunObservation.ts",
+      "symbol": "resumeProviderQueue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "queuedForProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/outboundDispatchEvidence.ts",
+      "symbol": "rejectedForConcurrency"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "submitWhenAvailable"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "submissionFailureOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/providerSubmissionQueue.ts",
+      "symbol": "queuedForProvider"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "rejectedForConcurrency"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "submissionFailureOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "markProviderRejected"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "insidePaidSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "providerConcurrencyBusy"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 24,
+    "why_not": "The envelope and the outbox must record the same outcome independently. Canvas and single-shot recovery need their own admission and UI hooks. All dispatch paths share the outbox."
+  },
+  "generality_proof": "Both engines pass provider answers through the same outbox. Re-entry validates consent, the sealed job and the committed intent for each delivery.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "submissionFailureOutcome",
+      "responsibility": "Only explicit HTTP concurrency rejection without any acceptance may return a paid job to authorized. Preserve one reservation and provider identity across dispatches."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "entry_point": "dispatch",
+      "disposition": "enforced",
+      "evidence": "Calls submission.start with landed admission and uses the same durable job for observation."
+    },
+    {
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "entry_point": "dispatchUnit",
+      "disposition": "enforced",
+      "evidence": "Calls submission.start with landed admission and uses the same durable job for observation."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every vendor can reject concurrent requests at the same HTTP boundary.",
+    "same_class_scan": [
+      "Searched submission.start in canvas dispatch, single shot and batch scheduler. Traced providerAnswer from vendorHttp through both adapters.",
+      "Replayed the 1002 fixture through classifyAllowedVendorResponse and observed quota before the change."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/submissionOutbox.ts",
+    "invariant": "Only explicit HTTP concurrency rejection without any acceptance may return a paid job to authorized. Preserve one reservation and provider identity across dispatches.",
+    "failure_mode": "Unknown receipts keep the reconciliation lock and cannot enter the retry queue.",
+    "exception_policy": "none",
+    "strategy": "Classify once from provider evidence and commit the queue transition before retrying outside the run lock.",
+    "artifacts": [
+      "electron/productionRun/submissionOutbox.ts",
+      "electron/productionRun/providerSubmissionQueue.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "tests/ux/_paidNetwork.test.mjs",
+    "electron/vendor/vendorHttp.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "tests/ux/_paidNetwork.test.mjs",
+    "electron/vendor/vendorHttp.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "electron/productionRun/productionGenerationSubmissionLock.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Other explicit rejections still settle through the existing terminal path."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The application owns paid retry eligibility. Existing p-limit and retryWithBackoff only schedule eligible submissions.",
+    "exit_criteria": []
+  },
+  "migration": "Existing jobs lack a busy counter and retain their original intent key. Accepted jobs remain observation-only.",
+  "residual_risks": [
+    "Live provider billing and desktop restart require separate validation. Reopen if any duplicate acceptance or terminal busy result appears in the canvas fixture."
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

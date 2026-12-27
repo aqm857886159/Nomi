@@ -1,6 +1,19 @@
 import { explainedRefusalOf, PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { matchNomiErrorCode, nomiErrorParams, PRE_SEND_REASON_CODES } from "../shared/nomiErrorCodes";
 import crypto from "node:crypto";
+import { setImmediate as yieldToMain } from "node:timers/promises";
+import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
+import { queuedForProvider, resumeProviderQueue } from "../productionRun/providerSubmissionQueue";
+import { markProviderRejected } from "../productionRun/submissionOutbox";
+import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
+import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
+import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
+import { blockingReason, latestJob, unretrievedJob } from "./canvasShotResult";
+import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
+import { canvasRunIdFor, markCanvasRunOpen, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
+import type { ProductionRunService } from "../productionRun/productionRunService";
+import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
+import type { CanvasShotRequest } from "./appIntegrationCanvasShot";
 
 import { logWarn } from "../logging/logger";
 import type { MainProcessDecision } from "./approvalReceipt";
@@ -326,4 +339,257 @@ export function withCanvasScopeGuard<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   return withCanvasBeforeSend(createCanvasScopeGuard(input), work);
+}
+
+export function dispatchScopeHash(snapshot: string): string {
+  return crypto.createHash("sha256").update(snapshot).digest("hex");
+}
+
+export function queuedProviderResult(runId: string, kind: string): CanvasTaskResult {
+  return { id: runId, kind, status: "queued", providerQueued: true, assets: [], raw: {} };
+}
+
+export function closeExpiredProviderQueue(
+  repository: ProductionRunRepository,
+  projectId: string,
+  runId: string,
+  error: unknown,
+  now: () => string,
+): ProductionRun | null {
+  const run = repository.read(projectId, runId);
+  const job = run && latestJob(run);
+  if (error instanceof DispatchConsentLapsedError && run && job && queuedForProvider(job)) {
+    return markProviderRejected(repository, run, job, error.message, now());
+  }
+  return run;
+}
+
+/** Resume a persisted provider-queued canvas shot after restart or handoff without losing scope checks. */
+export function createCanvasProviderQueueResumer<Project extends { record: WorkspaceProjectRecordV2; projectRoot: string }>(deps: {
+  repository: () => ProductionRunRepository;
+  identity: (projectId: string) => Project;
+  submissionFor: (project: Project) => ProductionGenerationSubmission;
+  readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
+  nodesInFlight: Map<string, Set<string>>;
+  executeOn: ExecuteOn;
+  settle: (projectId: string, projectRoot: string, runId: string, job: ProductionJob | undefined) => void;
+  observe: (submission: ProductionGenerationSubmission, projectId: string, runId: string) => void;
+  now: () => string;
+}) {
+  const resuming = new Set<string>();
+  return function resumeQueuedCanvas(run: ProductionRun): void {
+    const { projectId, runId } = run;
+    const nodeId = run.origin.nodeId;
+    const key = `${projectId}\u0000${runId}`;
+    if (!nodeId || resuming.has(key) || deps.nodesInFlight.get(`${projectId}\u0000${nodeId}`)?.has(runId)) return;
+    const project = deps.identity(projectId);
+    const submission = deps.submissionFor(project);
+    const link = handOverLinkOf(run);
+    const expected = run.generationPlan?.contract?.parameters.dispatchScopeHash;
+    const scope = readCanvasNodeScopeFromRecord(project.record, nodeId);
+    const recordFailure = (error: unknown) => settleFromRun({
+      projectId, link, canvasRunId: runId, error, readRun: deps.repository().read,
+      writeBack: (wb) => writeBackHandOver({ ...wb, executeOn: deps.executeOn }), now: deps.now,
+    });
+    if (scope.status === "missing" || (expected && (scope.status !== "present" || dispatchScopeHash(scope.snapshot) !== expected))) {
+      const job = latestJob(run);
+      const error = coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+      if (job) markProviderRejected(deps.repository(), run, job, error.message, deps.now());
+      recordFailure(error);
+      deps.settle(projectId, project.projectRoot, runId, job);
+      return;
+    }
+    resuming.add(key);
+    void withCanvasScopeGuard({
+      projectId, nodeId, initialRecord: project.record, link,
+      readProject: deps.readProject, readRun: deps.repository().read,
+    }, () => resumeProviderQueue(deps.repository(), submission, run)).then((started) => {
+      if (!started) return;
+      writeBackHandOver({ projectId, link, canvasRunId: runId, settlement: { outcome: "accepted" }, executeOn: deps.executeOn, now: deps.now });
+      deps.observe(submission, projectId, runId);
+    }).catch((error) => {
+      const after = closeExpiredProviderQueue(deps.repository(), projectId, runId, error, deps.now);
+      if (after && !blockingReason(after)) deps.settle(projectId, project.projectRoot, runId, latestJob(after));
+      recordFailure(error);
+      logWarn("production-run", "canvas-queue-stopped", { runId }, error);
+    }).finally(() => resuming.delete(key));
+  };
+}
+
+/** Batch-card consent creation and withdrawal for canvas shots (single owner with handover bindings). */
+export function createCanvasConsentLifecycle<Project extends { projectRoot: string }>(deps: {
+  consents: Map<string, { projectId: string; senderId: number }>;
+  repository: () => ProductionRunRepository;
+  identity: (projectId: string) => Project;
+  resolveProjectRoot: (projectId: string) => string | null;
+  createGenerationDraft: ProductionRunService["createGenerationDraft"];
+  executeOn: ExecuteOn;
+  now: () => string;
+}) {
+  function withdrawConsent(projectId: string, runId: string, end: ConsentEnd): boolean {
+    deps.consents.delete(runId);
+    const by = end.outcome === "withdrawn" ? end.by : "stopped";
+    let withdrawn: ProductionRun | undefined;
+    try {
+      deps.executeOn(projectId, runId, (run) => {
+        withdrawn = undefined;
+        if (!consentedDraft(run)) return null;
+        withdrawn = run;
+        return by === "removed"
+          ? {
+              commandId: `canvas-consent-remove:${runId}`,
+              type: "generation.shot.remove",
+              payload: { shotId: run.generationPlan!.candidate.candidateId },
+              issuedAt: deps.now(),
+            }
+          : {
+              commandId: `canvas-consent-withdraw:${runId}:${by}`,
+              type: "generation.withdraw",
+              payload: { reason: by },
+              issuedAt: deps.now(),
+            };
+      });
+    } catch (error) {
+      withdrawn = undefined;
+      logWarn("production-run", "canvas-consent-withdraw-failed", { runId }, error);
+    }
+    if (withdrawn) {
+      writeBackHandOver({
+        projectId,
+        link: handOverLinkOf(withdrawn),
+        canvasRunId: runId,
+        settlement:
+          end.outcome === "withdrawn"
+            ? { outcome: "withdrawn", withdrawnBy: end.by }
+            : { outcome: "not_sent", failure: end.failure ?? { kind: "not_sent", code: "canvas_consent_withdrawn" } },
+        executeOn: deps.executeOn,
+        now: deps.now,
+      });
+    }
+    const projectRoot = deps.resolveProjectRoot(projectId);
+    const after = deps.repository().read(projectId, runId);
+    if (projectRoot && !consentedDraft(after) && !blockingReason(after) && !unretrievedJob(after)) {
+      markCanvasRunSettled(projectRoot, runId);
+    }
+    return Boolean(withdrawn);
+  }
+
+  function consent(input: { projectId: string; shots: readonly CanvasConsentShot[]; senderId: number }): { runIds: string[] } {
+    const { projectRoot } = deps.identity(input.projectId);
+    if (input.shots.some((shot) => shot.production && (!text(shot.production.runId) || !text(shot.production.shotId)))) {
+      throw coded("canvas_consent_invalid: production link", "canvas_consent_invalid", "invalid");
+    }
+    const runIds: string[] = [];
+    try {
+      for (const shot of input.shots) {
+        const runId = canvasRunIdFor(shot.runRecordId);
+        if (deps.repository().read(input.projectId, runId))
+          throw coded(`canvas_consent_duplicate: ${runId}`, "canvas_consent_duplicate", "duplicate");
+        const modelKey = shot.modelKey || "unknown";
+        markCanvasRunOpen(projectRoot, runId, shot.nodeId);
+        deps.createGenerationDraft({
+          operationId: runId,
+          projectId: input.projectId,
+          origin: {
+            host: "canvas",
+            nodeId: shot.nodeId,
+            ...(shot.production
+              ? { handOverOf: { runId: text(shot.production.runId), shotId: text(shot.production.shotId) } }
+              : {}),
+          },
+          candidate: canvasCandidate(runId, shot.vendor, modelKey, null, shot.kind, 1),
+          policy: canvasPolicy(canvasProviderId(shot.vendor), modelKey),
+        });
+        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId });
+        runIds.push(runId);
+      }
+      recordHandOverBindings({ projectId: input.projectId, shots: input.shots, runIds, executeOn: deps.executeOn, now: deps.now });
+    } catch (error) {
+      for (const runId of runIds) withdrawConsent(input.projectId, runId, { outcome: "not_sent" });
+      throw error;
+    }
+    return { runIds };
+  }
+
+  return { consent, withdrawConsent };
+}
+
+export async function prepareCanvasDispatchDraft(input: {
+  projectId: string;
+  nodeId: string;
+  vendor: string;
+  request: CanvasShotRequest;
+  runId: string;
+  consented: ProductionRun | null;
+  record: WorkspaceProjectRecordV2;
+  scopeSnapshot?: string;
+  providerId: string;
+  modelKey: string;
+  issuedAt: string;
+  createGenerationDraft: ProductionRunService["createGenerationDraft"];
+}): Promise<{ run: ProductionRun; candidate: ReturnType<typeof canvasCandidate>; commands: Array<Omit<RunCommand, "expectedRevision">> }> {
+  const { projectId, nodeId, vendor, request, runId, consented, record, scopeSnapshot, providerId, modelKey, issuedAt, createGenerationDraft } = input;
+  const commands: Array<Omit<RunCommand, "expectedRevision">> = [];
+  const revision = consented ? consented.generationPlan!.candidate.revision + 1 : 1;
+  const candidate = canvasCandidate(runId, vendor, modelKey, request, request.kind, revision);
+  const scope = readCanvasNodeScopeFromRecord(record, nodeId);
+  const snapshot = scopeSnapshot || (scope.status === "present" ? scope.snapshot : undefined);
+  if (snapshot) candidate.parameters.dispatchScopeHash = dispatchScopeHash(snapshot);
+  if (consented) {
+    const policy = consented.policy;
+    if (!policy.allowedProviders.includes(providerId) || !policy.allowedModels.includes(modelKey)) {
+      commands.push({
+        commandId: `canvas-shot-policy:${runId}:${providerId}:${modelKey}`,
+        type: "policy.set",
+        issuedAt,
+        payload: {
+          policy: {
+            ...policy,
+            allowedProviders: [...new Set([...policy.allowedProviders, providerId])],
+            allowedModels: [...new Set([...policy.allowedModels, modelKey])],
+          },
+        },
+      });
+    }
+    const { candidateId: _id, revision: _revision, ...patch } = candidate;
+    commands.push({ commandId: `canvas-shot-freeze:${runId}`, type: "generation.patch", payload: { patch }, issuedAt });
+    return { run: consented, candidate, commands };
+  }
+  const run = createGenerationDraft({
+    operationId: runId,
+    projectId,
+    origin: { host: "canvas", nodeId },
+    candidate,
+    cardHidden: true,
+    policy: canvasPolicy(providerId, modelKey),
+  });
+  await yieldToMain();
+  return { run, candidate, commands };
+}
+
+export async function admitCanvasShotForDispatch(
+  repository: ProductionRunRepository,
+  projectId: string,
+  runId: string,
+  consented: ProductionRun | null,
+) {
+  const admission = (
+    await admitShotsForDispatch({
+      repository,
+      projectId,
+      runId,
+      shotIds: [undefined],
+      land: async () => {
+        throw coded(`canvas_run_without_origin_node: ${runId}`, "shot_not_landed", "shot_not_landed");
+      },
+    })
+  ).admitted
+    .values()
+    .next().value;
+  if (!admission) {
+    if (consented && !consented.origin.nodeId)
+      throw coded(`canvas_consent_predates_upgrade: ${runId}`, "canvas_consent_predates_upgrade", "predates_upgrade");
+    throw coded(`shot_not_landed: ${runId}`, "shot_not_landed", "shot_not_landed");
+  }
+  return admission;
 }

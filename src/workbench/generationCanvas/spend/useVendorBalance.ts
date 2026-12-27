@@ -65,6 +65,12 @@ export function markTopUpOpened(vendorKey: string): void {
   pendingTopUpRefresh.add(vendorKey)
 }
 
+/** 读取已缓存的供应商充值地址（只读缓存，不发新 IPC）。 */
+export function peekCachedTopUpUrl(vendorKey: string): string | undefined {
+  const url = readFreshEntry(vendorKey)?.balance?.topUpUrl?.trim()
+  return url || undefined
+}
+
 /** 主动失效并刷新某供应商的余额缓存（如任务完成后或用户从充值页切回）。 */
 function refreshVendorBalance(vendorKey: string): void {
   cache.delete(vendorKey)

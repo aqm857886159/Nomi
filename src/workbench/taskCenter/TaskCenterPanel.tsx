@@ -50,11 +50,12 @@ import {
 import { buildProductionRunTaskRows, productionRunTaskLabels } from './productionRunTaskCenter'
 import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
 import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
+import { useProductionCanvasLandingStore } from '../production/productionCanvasLandingStore'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
 import type { TaskCenterFailureLead } from './taskCenterProjection'
-import { focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
+import { failureVendorKeyOf, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, openVendorTopUp, customCallTargetOf, openCustomCallScript } from '../observability/failureActionPorts'
 import { viewNodeInCanvas } from '../generation/list/generationListSource'
 import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
@@ -165,6 +166,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   // → 位置稳定投影，拖动期这个常挂订阅者不再每帧重渲（suspect #1）。cancel/retry 处理器仍走
   // getState().nodes 拿真节点，不受投影影响。
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
+  const landingRuns = useProductionCanvasLandingStore((state) => state.runs)
   const now = useGenerationFeedbackClock(opened)
   const production = useProductionStatus({ enabled: opened })
 
@@ -214,8 +216,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   })
 
   const view = React.useMemo(
-    () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }) : EMPTY_VIEW),
-    [opened, projectId, entries, batches, nodes, t, now],
+    () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now, productionRuns: landingRuns }) : EMPTY_VIEW),
+    [opened, projectId, entries, batches, nodes, t, now, landingRuns],
   )
   // 整卡落后时先展示最新摘要，只有当前打开的那一份需要再取详情。
   const { run: detail, requestedRunId, loadRun } = production.production
@@ -314,10 +316,21 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     }
   }
 
-  // 失败行的领头动作：换个模型 = 带人到那颗节点（同「打开」）再打开它的模型下拉；去模型接入 = 原地开设置 › 模型。
+  // 失败行的领头动作：换个模型 = 带人到那颗节点（同「打开」）再打开它的模型下拉；去充值 = 复用发送键充值地址；去模型接入 = 原地开设置 › 模型。
   const runLead = (row: TaskCenterProjection, lead: TaskCenterFailureLead): void => {
     if (lead === 'open-model-access') {
       openModelAccess()
+      return
+    }
+    if (lead === 'top-up') {
+      const node = row.kind === 'generation'
+        ? useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === row.nodeId)
+        : undefined
+      openVendorTopUp(failureVendorKeyOf({
+        message: row.error,
+        attemptVendorKey: node?.runs?.[0]?.attempt?.vendorKey,
+        meta: node?.meta,
+      }))
       return
     }
     if (row.kind !== 'generation') return

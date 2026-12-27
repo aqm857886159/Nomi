@@ -9,6 +9,8 @@ import { SubmissionReceiptUnknownError, createProductionGenerationSubmission } f
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { landedAdmission } from "./landFirstTestUtils";
+import { submitWhenAvailable } from "./providerSubmissionQueue";
+import { ProviderBusyError } from "../tasks/generationSettlement";
 import { checkpointPaidResponse } from "./paidSubmissionReceipt";
 import { envelopeRefFor } from "./productionGenerationBinding";
 import { productionRunPaths } from "./productionRunPaths";
@@ -81,6 +83,32 @@ const takeOver = (root: string, pid = process.ppid) => fs.writeFileSync(lockFile
   expiresAt: new Date(Date.now() + 30_000).toISOString(), fencingEpoch: 99, nonce: "theirs",
 }));
 
+it("limits the busy provider independently and drains waiters when a slot opens", async () => {
+  let release!: () => void;
+  const slot = new Promise<void>(resolve => { release = resolve; });
+  let refused = false;
+  const first = vi.fn(async () => {
+    if (!refused) {
+      refused = true;
+      throw new ProviderBusyError();
+    }
+    await slot;
+    return "accepted";
+  });
+  const pending = submitWhenAvailable("busy", first);
+  await vi.advanceTimersByTimeAsync(1100);
+  expect(first).toHaveBeenCalledTimes(2);
+  const second = vi.fn(async () => "next");
+  const beforeWait = vi.fn();
+  const waiting = submitWhenAvailable("busy", second, undefined, beforeWait);
+  expect(beforeWait).toHaveBeenCalledOnce();
+  await expect(submitWhenAvailable("other", async () => "free")).resolves.toBe("free");
+  expect(second).not.toHaveBeenCalled();
+  release();
+  await expect(Promise.all([pending, waiting])).resolves.toEqual(["accepted", "next"]);
+  expect(second).toHaveBeenCalledTimes(1);
+});
+
 describe("slow synchronous provider", () => {
   it.each([20, 35, 40, 45, 100])("records the acceptance after %i seconds and sends once", async (seconds) => {
     const run = await setup();
@@ -89,6 +117,21 @@ describe("slow synchronous provider", () => {
     expect((await run.outcome).value).toMatchObject({ providerTaskId: "task-1" });
     expect(run.job()).toMatchObject({ status: "provider_accepted", providerTaskId: "task-1" });
     expect(run.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases the run lock while queued, then seals the original attempt only once", async () => {
+    const run = await setup();
+    run.fail(Object.assign(new Error("concurrency limit reached"), {
+      providerAnswer: { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true },
+    }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(run.job()).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+    expect(fs.existsSync(lockFile(run.root))).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(run.submit).toHaveBeenCalledTimes(2);
+    run.answer("accepted-once");
+    expect((await run.outcome).value).toMatchObject({ providerTaskId: "accepted-once", attempt: 1 });
+    expect(run.job().status).toBe("provider_accepted");
   });
 
   it("records an unknown outcome, not a lock error, when the provider itself times out", async () => {

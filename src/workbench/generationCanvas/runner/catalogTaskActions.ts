@@ -425,7 +425,8 @@ export function runCatalogGenerationTask(
   const clock = createPhaseClock()
   const onProgress: NonNullable<CatalogTaskRunOptions['onProgress']> = (progress) => {
     // 运行器的心跳换格并重新起算；上游报的数是「还在动」的证据，同一格里重新起算。
-    if (progress.heartbeat) clock.report(progress.heartbeat.phase)
+    // A queued Run with a polling handle may be accepted while IPC is pending.
+    if (progress.heartbeat) clock.report(progress.heartbeat.phase === 'queued' && progress.taskId ? 'waiting' : progress.heartbeat.phase)
     else if (progress.report) clock.heartbeat()
     // 开始落地（结果在往项目里存）就停不了了：运行器在这一报里收回自己声明的停的路，停止钮跟着消失。
     // 三处报「正在保存」（文本流收尾、轮询收尾、主进程开始落地的广播）都经过这里，不会有一处漏收。

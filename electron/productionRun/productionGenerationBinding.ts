@@ -4,8 +4,13 @@ import crypto from "node:crypto";
 
 import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
 import { createProductionExecutionBinding, validateProductionExecutionBinding, type ProductionExecutionBinding } from "./productionExecutionBinding";
+import { productionGenerationProviderIdempotencyKey } from "./productionGenerationAuthorization";
+import { authorizationGateForJob } from "../shared/productionSpendAuthority";
+import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/productionDispatchConsent";
+import type { ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
-import type { ProductionRun } from "./productionRunTypes";
+import type { ProductionJob, ProductionRun } from "./productionRunTypes";
+import { SubmissionReconciliationRequiredError } from "./submissionOutbox";
 
 /** 造绑定只用到提交依赖里的这三项。 */
 export type ExecutionBindingDependencies = {
@@ -86,4 +91,72 @@ export function ensureBinding(deps: ExecutionBindingDependencies, run: Productio
     runtimeEnvelopeRef: envelopeRefFor(run.runId, jobId),
     fencingEpoch,
   });
+}
+
+export function assertAuthorizedSubmissionCoverage(input: {
+  deps: Pick<ExecutionBindingDependencies, "immutableProjectUuid" | "projectGeneration"> & { repository: ProductionRunRepository };
+  run: ProductionRun;
+  contract: ExecutionContractV1;
+  jobId: string;
+  attempt: number;
+  shotId?: string;
+  now: () => string;
+}): {
+  existingJob: ProductionJob;
+  approvalId: string;
+  authorizationDigest: string;
+  authorized: NonNullable<NonNullable<ReturnType<typeof authorizationGateForJob>>["authorizationEnvelope"]>["jobs"][number];
+} {
+  const { deps, run, contract, jobId, attempt, shotId, now } = input;
+  const plan = run.generationPlan;
+  const existingJob = run.jobs.find((job) => job.jobId === jobId);
+  const gate = existingJob ? authorizationGateForJob(run, existingJob) : undefined;
+  const authorizationEnvelope = gate?.authorizationEnvelope;
+  const authorizationDigest = gate?.authorizationDigest;
+  const gateId = gate?.gateId;
+  if (!plan || !existingJob || !gate || !authorizationEnvelope || !authorizationDigest || !gateId) {
+    throw new Error("This generation Run has no sealed paid authorization; it is read-only until re-planned");
+  }
+  if (
+    authorizationEnvelope.immutableProjectUuid !== deps.immutableProjectUuid
+    || authorizationEnvelope.projectGeneration !== deps.projectGeneration
+    || authorizationEnvelope.projectId !== run.projectId
+    || authorizationEnvelope.runId !== run.runId
+    || authorizationEnvelope.gateId !== gateId
+  ) {
+    throw new Error("Generation authorization no longer matches the current project or Run");
+  }
+  const authorized = authorizationEnvelope.jobs.find((job) => job.jobId === jobId);
+  const approvalId = `approval:${gateId}`;
+  const approval = deps.repository.readApprovals(run.projectId, run.runId)
+    .find((candidate) => candidate.approvalId === approvalId);
+  if (
+    !authorized
+    || authorized.attempt !== attempt
+    || authorized.contractHash !== contract.contractHash
+    || authorized.providerId !== contract.providerId
+    || authorized.modelId !== contract.modelId
+    || authorized.providerIdempotencyKey !== productionGenerationProviderIdempotencyKey(run.runId, contract.contractHash, attempt, shotId)
+    || existingJob.authorizationDigest !== authorizationDigest
+    || existingJob.providerIdempotencyKey !== authorized.providerIdempotencyKey
+    || gate.status !== "approved"
+    || gate.planHash !== authorizationDigest
+    || !gate.receiptId
+    || !approval
+    || approval.authorizationDigest !== authorizationDigest
+    || approval.planHash !== authorizationDigest
+    || approval.receiptId !== gate.receiptId
+    || !approval.jobIds.includes(jobId)
+  ) {
+    throw new Error("Generation submission is not covered by the approved Run authorization");
+  }
+  if (!dispatchConsentOpen(gate, now())) throw new DispatchConsentLapsedError(gateId, jobId);
+  return { existingJob, approvalId, authorizationDigest, authorized };
+}
+
+export function assertProviderBusyEnvelopeSealed(existingJob: ProductionJob, stored: ProductionRunRuntimeEnvelope | null): void {
+  if (existingJob.providerBusyCount === undefined) return;
+  if (stored ? stored.state !== "sealed" : existingJob.providerBusyCount > 0) {
+    throw new SubmissionReconciliationRequiredError();
+  }
 }

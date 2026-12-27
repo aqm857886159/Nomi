@@ -7182,6 +7182,26 @@
   ],
   "entries": [
     {
+      "id": "provider-submission-queue",
+      "capability": "供应商明确拒绝并发提交后，按原授权排队并恢复单镜头提交",
+      "status": "justified",
+      "paths": [
+        "electron/productionRun/providerSubmissionQueue.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "p-limit 3.1.0",
+          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js"
+        },
+        {
+          "name": "retryWithBackoff",
+          "source": "electron/shared/retryPolicy.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：已复用 p-limit 排队和 retryWithBackoff 退避。只有制作流程能判断镜头仍有原授权、供应商未返回任务 ID 且镜头落点仍在，恢复提交时还须保留该镜头的发送前检查。",
+      "revisitWhen": "制作流程调度器统一支持按供应商动态限流并从原授权恢复镜头提交时合并"
+    },
+    {
       "id": "expected-error-boundary",
       "capability": "跨进程预期异常显式忽略边界（纯 Node / Web Worker / 流取消与清理控制流）：与生产静默空 catch ESLint 门岗配套的 0 依赖中性辅助函数",
       "status": "justified",

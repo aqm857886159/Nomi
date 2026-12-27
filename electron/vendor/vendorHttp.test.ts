@@ -1,4 +1,9 @@
+import { observeSubmissionHandoffs, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
+import { submissionFailureOutcome } from "../productionRun/submissionOutbox";
 import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
+import { encodeVendorErrorMessage } from "../shared/vendorFailure";
+import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
+import { decideProblem } from "../shared/observability/errorTaxonomy";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -20,6 +25,37 @@ const stubFetch = (impl: () => Promise<Response> | Response) => vi.stubGlobal("f
 
 /** 线上头值的独立期望：内部键 sha256 十六进制，定长 64。 */
 const wire = (key: string) => createHash("sha256").update(key).digest("hex");
+
+describe("paid provider queue eligibility", () => {
+  const busy = "concurrent video task limit reached, please retry later (1002)";
+  it.each([
+    [429, { message: busy }, "provider_busy"],
+    [429, { message: "concurrency limit exceeded" }, "provider_busy"],
+    [429, { message: "insufficient credits" }, "provider_rejected"],
+    [429, { message: "insufficient balance" }, "provider_rejected"],
+    [429, { code: "insufficient_quota", message: busy }, "provider_rejected"],
+    [429, { message: "too many requests" }, "provider_rejected"],
+    [429, { message: busy, task_id: "already-accepted" }, "unknown"],
+    [504, { message: busy }, "unknown"],
+  ] as const)("classifies HTTP %i %j before deciding whether to requeue", async (status, body, outcome) => {
+    stubFetch(() => Response.json(body, { status }));
+    const error = await requestJson(vendor, "", "POST", "https://x/v1/jobs", {}, {}, {}, undefined, { fetchImpl: fetch })
+      .catch(error => error);
+    expect(submissionFailureOutcome(error, false)).toBe(outcome);
+    expect(submissionFailureOutcome(error, true)).toBe("unknown");
+  });
+
+  it("never replays an unanswered paid POST even with a bound key", async () => {
+    stubFetch(() => { throw Object.assign(new Error("headers timeout"), { code: "UND_ERR_HEADERS_TIMEOUT" }); });
+    const result = await observeSubmissionHandoffs(undefined, () => requestJson(
+      vendor, "", "POST", "https://x/v1/jobs", {}, {}, {}, undefined,
+      { fetchImpl: fetch, retryOnIdempotentFailure: true, idempotencyKey: bindIdempotencyKey("fixture") },
+    ));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    if (result.ok) throw new Error("Expected an unanswered POST");
+    expect(submissionFailureOutcome(result.error, false)).toBe("unknown");
+  });
+});
 
 describe("categorizeVendorFailure", () => {
   it("查表不是猜:401→auth/402→balance/429→quota可重试/422→input/503→server可重试", () => {
@@ -263,6 +299,29 @@ describe("requestJson 结构化错误(S4-0,修压扁根因)", () => {
     for (const variant of [secret, encoded, wireEncoded, doubleEncoded]) {
       expect(exposed).not.toContain(variant);
     }
+  });
+
+  it.each([true, false])("carries dispatch evidence through IPC, neverSent=%s", async neverSent => {
+    const cause = neverSent
+      ? Object.assign(new Error("connect refused"), { syscall: "connect", code: "ECONNREFUSED" })
+      : Object.assign(new Error("socket hang up"), { code: "ECONNRESET" });
+    stubFetch(() => Promise.reject(new TypeError("fetch failed", { cause })));
+    const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}, undefined, { paidSubmit: true }).catch(e => e);
+    assert(error instanceof VendorRequestError);
+    expect(error.structured.neverSent).toBe(neverSent);
+    const message = encodeVendorErrorMessage(error);
+    const decision = decideProblem(readGenerationFailureEvidence({ message, locale: "en" }));
+    expect(decision).toMatchObject(neverSent
+      ? { kind: "submission-not-sent", primary: "retry" }
+      : { kind: "submission-unknown", primary: "release-regenerate" });
+  });
+
+  it("does not turn a POST status query into an unknown paid submission", async () => {
+    stubFetch(() => Promise.reject(new TypeError("fetch failed")));
+    const error = await requestJson(vendor, "k", "POST", "https://x", {}, {}, {}, undefined, { paidSubmit: false }).catch(e => e);
+    assert(error instanceof VendorRequestError);
+    const message = encodeVendorErrorMessage(error);
+    expect(decideProblem(readGenerationFailureEvidence({ message, locale: "en" })).kind).toBe("no-complete-reply");
   });
 
   it("网络层抛错 → category network 可重试", async () => {
@@ -637,4 +696,42 @@ describe("bound create retries", () => {
       expect(fetchImpl).toHaveBeenCalledTimes(count);
     },
   );
+
+  it("requires every retry attempt to prove neverSent before marking a failed submission unsent", async () => {
+    const refused = () => new TypeError("fetch failed", {
+      cause: Object.assign(new Error("connect refused"), { syscall: "connect", code: "ECONNREFUSED" }),
+    });
+    const reset = () => new TypeError("fetch failed", {
+      cause: Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
+    });
+    const mixedFetch = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(reset())
+      .mockRejectedValueOnce(refused());
+    const mixedError = await requestJson(local, "", "POST", "https://example.invalid/jobs", {}, {}, {}, undefined, {
+      ...bound, paidSubmit: true, fetchImpl: mixedFetch,
+    }).catch((e: unknown) => e);
+    expect(mixedFetch).toHaveBeenCalledTimes(2);
+    assert(mixedError instanceof VendorRequestError);
+    expect(mixedError.structured.neverSent).toBe(false);
+    expect(outboundRequestWasNeverWritten(mixedError)).toBe(false);
+    expect(decideProblem(readGenerationFailureEvidence({
+      message: encodeVendorErrorMessage(mixedError),
+      locale: "en",
+    }))).toMatchObject({ kind: "submission-unknown", primary: "release-regenerate" });
+
+    const refusedFetch = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(refused())
+      .mockRejectedValueOnce(refused());
+    const refusedError = await requestJson(local, "", "POST", "https://example.invalid/jobs", {}, {}, {}, undefined, {
+      ...bound, paidSubmit: true, fetchImpl: refusedFetch,
+    }).catch((e: unknown) => e);
+    expect(refusedFetch).toHaveBeenCalledTimes(2);
+    assert(refusedError instanceof VendorRequestError);
+    expect(refusedError.structured.neverSent).toBe(true);
+    expect(outboundRequestWasNeverWritten(refusedError)).toBe(true);
+    expect(decideProblem(readGenerationFailureEvidence({
+      message: encodeVendorErrorMessage(refusedError),
+      locale: "en",
+    }))).toMatchObject({ kind: "submission-not-sent", primary: "retry" });
+  });
 });

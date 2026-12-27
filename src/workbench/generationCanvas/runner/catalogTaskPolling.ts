@@ -118,8 +118,8 @@ export async function waitForCatalogTaskResult(
   const budget = resolvePollBudget(request.kind, vendor)
   const softTimeoutMs = options.pollTimeoutMs ?? budget.softMs
   const hardTimeoutMs = options.pollTimeoutMs ?? budget.hardMs
-  const startedAt = Date.now()
-  const deadline = startedAt + hardTimeoutMs
+  let startedAt = Date.now()
+  let deadline = startedAt + hardTimeoutMs
   const fetchResult = options.fetchTaskResult || canvasFetcher || fetchWorkbenchTaskResultByVendor
 
   // ⚠️ 钱安全铁律：到这里 runTask 已成功、付费已发生(initialResult.id 是真任务)。本轮询【只查不提交】，
@@ -138,12 +138,20 @@ export async function waitForCatalogTaskResult(
     // P 轨遮罩取消：/interrupt 已发（免费幂等），这里把免费轮询也即刻停掉，不等 20min 硬超时。
     if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
     const now = Date.now()
+    // A local Run handle can precede provider acceptance. Only a successful queue read
+    // suspends the generation budget. A broken poll still has its normal grace period.
+    const queued = current.providerQueued === true && pollFailureStreakStartedAt === null
+    if (queued) {
+      startedAt = now
+      deadline = startedAt + hardTimeoutMs
+    }
     if (now >= deadline) throw recoverableTimeout(lastPollError)
     const elapsedMs = now - startedAt
     const overSoft = elapsedMs > softTimeoutMs
+    const phase = queued ? 'queued' : overSoft ? 'still-generating' : 'generating'
     options.onProgress?.({
       taskId: initialResult.id,
-      heartbeat: { phase: overSoft ? 'still-generating' : 'generating', message: narrateProgress(overSoft ? 'still-generating' : 'generating', { elapsedMs }) },
+      heartbeat: { phase, message: narrateProgress(phase, { elapsedMs }) },
     })
     const waitMs = Math.min(nextPollDelayMs(pollIntervalMs, rateLimitStreak, options.pollRandom), deadline - now)
     await awaitUnlessCancelled(delay(waitMs), guard.cancelled)

@@ -20,6 +20,7 @@ export const zhAgentToolFailure = {
   generation_operation_not_found: '当前项目中没有找到这个生成任务。请刷新任务信息，先核对原任务，勿重复提交。',
   production_run_not_found: '当前项目中没有找到这个任务。请刷新任务信息，勿重复提交。',
   generation_execution_failed: '生成操作未能完成，原任务可能已经提交。请先查询并核对结果，勿再次提交。',
+  generation_cancelled: '已停下',
   generation_not_started: '这一步没成，Nomi 没有开始生成。',
   generation_provider_unavailable: '当前生成服务无法执行这一步。请检查服务设置，并先核对已有任务。',
   // ── 传输：端口身份那一族 ──
@@ -103,6 +104,7 @@ export const enAgentToolFailure = {
   generation_operation_not_found: 'This generation task was not found in the current project. Refresh task information and reconcile the original task before submitting it again.',
   production_run_not_found: 'This task was not found in the current project. Refresh task information before submitting again.',
   generation_execution_failed: 'The generation action could not complete. The original task may already be submitted. Query and reconcile it before submitting again.',
+  generation_cancelled: 'Stopped',
   generation_not_started: 'That did not go through. Nomi has not started generating.',
   generation_provider_unavailable: 'The generation service cannot perform this action. Check its settings and reconcile existing tasks first.',
   surface_port_stale: 'What that step targeted has changed, so nothing ran. Go back to that page and ask again.',

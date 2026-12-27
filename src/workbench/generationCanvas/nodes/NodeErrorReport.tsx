@@ -19,7 +19,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady } from '../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, customCallTargetOf, failureVendorKeyOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady, openVendorTopUp } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
@@ -65,7 +65,7 @@ export function NodeErrorReport({
    * `id` 是记录号：制作投影写的记录没有任务号，任务住在制作 Run 里（任务中心那一笔）。
    * `writing` 是文本运行断掉以前写的、没进正文的字。
    */
-  run?: Readonly<{ id?: string; taskId?: string; writing?: TextWriting }>
+  run?: Readonly<{ id?: string; taskId?: string; writing?: TextWriting; attempt?: Readonly<{ vendorKey?: string }> }>
   /** False when the owning node already displays this same failure summary inline. */
   summaryVisible?: boolean
   onRetry?: () => void
@@ -167,6 +167,12 @@ export function NodeErrorReport({
     openModelAccess()
   }, [])
 
+  /** 「去充值」复用发送键的官方充值入口（无充值地址的自定义中转回退设置 › 模型）。 */
+  const handleOpenTopUp = React.useCallback((event?: StopEvent) => {
+    event?.stopPropagation()
+    openVendorTopUp(failureVendorKeyOf({ message, attemptVendorKey: run?.attempt?.vendorKey, meta }))
+  }, [message, run?.attempt?.vendorKey, meta])
+
   // 画布任务（不是制作 Run）且节点记着这次的 taskId：才回得到可找回面板。
   const canvasRetrievable = Boolean(nodeId && taskId?.trim() && !productionMetaOf({ meta })?.runId)
   const handleOpenRecoverable = React.useCallback((event?: StopEvent) => {
@@ -229,6 +235,7 @@ export function NodeErrorReport({
     'switch-model': handleSwitchModel,
     'switch-same-capability': switchTarget ? handleSwitchSameCapability : undefined,
     'open-model-access': handleOpenModelAccess,
+    'top-up': handleOpenTopUp,
     'open-script': customCallTarget ? handleOpenCustomCall : undefined,
     'edit-references': nodeId ? handleEditReferences : undefined,
     'fix-model-kind': kindFixTarget ? handleFixModelKind : undefined,

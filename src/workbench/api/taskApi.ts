@@ -48,6 +48,7 @@ export type TaskResultDto = {
   id: string
   kind: TaskKind
   status: TaskStatus
+  providerQueued?: boolean
   assets: TaskAssetDto[]
   raw: unknown
   progressPercent?: number

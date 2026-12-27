@@ -316,7 +316,7 @@ describe('laneViewModel', () => {
   })
 
   describe('重开项目时从落盘的 toolResult 恢复生成收据', () => {
-    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction) {
+    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction | null) {
       const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
       const projected = projectLaneSnapshot({
@@ -328,19 +328,26 @@ describe('laneViewModel', () => {
             message: { role: 'user', content: '开始吧。', timestamp: 1 } },
           { id: 'call', parentId: 'user', seq: 2, timestamp: 2, type: 'message', message: {
             role: 'assistant', api: 'fixture', provider: 'fixture', model: 'fixture', usage, stopReason: 'toolUse', timestamp: 2,
-            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: {} }],
+            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: nextAction ? {} : { operationId: 'op-1' } }],
           } },
           { id: 'result', parentId: 'call', seq: 3, timestamp: 3, type: 'message', message: {
-            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3, details: { nextAction: { ...nextAction } },
+            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3,
+            details: nextAction ? { nextAction: { ...nextAction } } : { failure: { code: 'generation_cancelled' } },
             content: [{ type: 'text', text: isError ? 'Failed.' : 'Done.' }],
           } },
         ],
       }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
       const tool = laneViewModel(projected, labels).items.find(item => item.kind === 'tool')
       if (!tool) throw new Error('missing reopened receipt')
-      expect(tool.receipt.status).toBe(isError ? 'output-error' : 'output-available')
+      expect(tool.receipt.status).toBe(isError && nextAction ? 'output-error' : 'output-available')
       return tool.receipt
     }
+
+    it('restores a stopped generate from its original arguments and failure envelope', () => {
+      const receipt = reopenedReceipt('generate', true, null)
+      expect(receipt.generation).toEqual({ operationId: 'op-1', stopped: true })
+      expect(receipt.failure).toBeUndefined()
+    })
 
     const legacy = { kind: 'job_running', jobId: 'op-legacy', userSees: 'Started.' } as const
 

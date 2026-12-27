@@ -10,6 +10,8 @@
  * 为什么是工厂而不是模块级单例：这些状态归**某一次** capability-core 实例所有。核重启/替换时
  * 旧实例的 epoch 必须作废，不能让上一代的 worker 把过期状态写进新运行时（stop()）。
  */
+import { queuedForProvider, resumeProviderQueue } from '../productionRun/providerSubmissionQueue'
+import { latestJobForShot } from '../shared/productionShotJobs'
 import { logInfo, logWarn } from '../logging/logger'
 import { hasWorkToWatch, runWantsDriver } from '../productionRun/productionRunLifecycle'
 import type { MultiShotBatchScheduler } from '../productionRun/multiShotBatchScheduler'
@@ -135,6 +137,15 @@ export function createRunObservationDrivers(deps: {
     }
     if (!run) return
     if (!run.generationPlan?.shots || run.generationPlan.shots.length === 0) {
+      if (queuedForProvider(latestJobForShot(run)) && runWantsDriver(run)) {
+        const submission = buildSubmissionForRun?.(run)
+        if (submission) {
+          void resumeProviderQueue(repository, submission, run).then(started => {
+            if (started) observeSingleShotRun(submission, projectId, runId)
+          }).catch(error => logWarn('production-run', 'single-shot-queue-stopped', { runId }, error))
+        }
+        return
+      }
       // 单镜没有调度器：「重新取回」把它放回轮询之后，交给单镜观察者（只查不交）。
       if (hasWorkToWatch(run)) {
         const submission = buildSubmissionForRun?.(run)
@@ -275,6 +286,10 @@ export async function reconcileOpenProjectRuns(deps: {
         // 还没结论的在途作业，就先续盯它，不让上一轮的 ready / needs_attention 提前把整笔 Run 落定。
         if (hasWorkToWatch(refreshed)) {
           deps.observeSingleShot(refreshed, projectId, run.runId)
+          continue
+        }
+        if (queuedForProvider(latestJobForShot(refreshed))) {
+          deps.kickSchedulerForRun(projectId, run.runId)
           continue
         }
         const readyJob = refreshed.jobs.find((job) => ['ready', 'adopted'].includes(job.status))

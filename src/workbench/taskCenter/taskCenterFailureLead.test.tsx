@@ -14,6 +14,7 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { buildTaskCenterView } from './taskCenterEntries'
 import { TaskCenterPanel } from './TaskCenterPanel'
 import { openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
+import { APIMART_TOP_UP_URL, METASO_TOP_UP_URL } from '../../../electron/shared/vendorDomains'
 import { FIVE_FAILURE_CASES, fiveFailureRaws, type FiveFailureCase } from '../observability/testSupport/fiveFailures'
 
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: vi.fn(async () => undefined) }))
@@ -25,6 +26,7 @@ const tx = (key: string) => String(i18n.t(key))
 const label = {
   switchModel: () => tx('generationCommon.observability.action.switchModel.main'),
   modelAccess: () => tx('generationCommon.observability.action.modelAccess.main'),
+  topUp: () => tx('generationCommon.observability.action.topUp.main'),
   retryAnyway: () => tx('generationCommon.observability.action.retry.alt'),
   rowRetry: () => tx('taskCenter.row.retry'),
 }
@@ -60,9 +62,14 @@ afterEach(async () => {
 })
 
 /** 一镜按 `kind` 失败、落在队列里（「刚跑完」那一行）。 */
-async function mountFailedRow(kind: FiveFailureCase) {
+async function mountFailedRow(kind: FiveFailureCase, vendorKey?: string) {
   const now = Date.now()
-  const node = { ...createGenerationNode({ id: `shot-${kind}`, kind: 'image', title: `Shot ${kind}` }), status: 'error' as const, error: raws[kind] }
+  const node = {
+    ...createGenerationNode({ id: `shot-${kind}`, kind: 'image', title: `Shot ${kind}` }),
+    status: 'error' as const,
+    error: raws[kind],
+    ...(vendorKey ? { meta: { modelVendor: vendorKey, modelKey: 'seedance-2' } } : {}),
+  }
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
   useGenerationQueueStore.setState({
     batches: { b1: { id: 'b1', projectId: 'proj-1', createdAt: now - 60_000, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 1 } },
@@ -97,18 +104,18 @@ function canvasNodeAppearsOnReveal(nodeId: string) {
 
 describe('任务中心失败行 × 动作表（#15–#20）', () => {
   for (const lang of ['zh-CN', 'en'] as const) {
-    it(`#15/#16/#17/#18 守卫 · ${lang}：主「换个模型」带到节点并打开模型下拉；次「仍要重试」在原因下一行，走同一个付费重跑`, async () => {
+    it(`#15/#16/#17/#18 服务商拒绝 · ${lang}：主「换个模型」带到节点并打开模型下拉；次「仍要重试」在原因下一行，走同一个付费重跑`, async () => {
       await i18n.changeLanguage(lang)
-      const { row, nodeId } = await mountFailedRow('guard')
+      const { row, nodeId } = await mountFailedRow('rejected')
       const pickerClicks = canvasNodeAppearsOnReveal(nodeId)
       const lead = buttonsNamed(row, label.switchModel())
       expect(lead).toHaveLength(1)
-      expect(buttonsNamed(row, label.rowRetry()), '守卫行没有「重试」').toHaveLength(0)
+      expect(buttonsNamed(row, label.rowRetry()), '服务商拒绝行没有「重试」').toHaveLength(0)
       const retryAnyway = buttonsNamed(row, label.retryAnyway())
       expect(retryAnyway, '「仍要重试」恰好一颗').toHaveLength(1)
       expect(retryAnyway[0].getAttribute('data-task-action')).toBe('retry_generation')
-      // #18：原因以 T1 开头，行里读得全：不单行截断、不靠悬停 title 补
-      expect(reasonText(row)?.textContent?.startsWith(T1())).toBe(true)
+      // #18：原因以 T2 开头，行里读得全：不单行截断、不靠悬停 title 补
+      expect(reasonText(row)?.textContent?.startsWith(T2())).toBe(true)
       expect(reasonText(row)?.hasAttribute('title')).toBe(false)
       expect(reasonText(row)?.className).not.toMatch(/\btruncate\b/)
 
@@ -125,7 +132,7 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
   }
 
   it('waits for an offscreen task to finish panning before opening its model picker', async () => {
-    const { row, nodeId } = await mountFailedRow('guard')
+    const { row, nodeId } = await mountFailedRow('rejected')
     const stage = document.body.appendChild(document.createElement('section'))
     stage.className = 'generation-canvas-v2__stage'
     stage.setAttribute('data-fixture-canvas-node', '')
@@ -158,6 +165,16 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
     }
   })
 
+  it('未发出直接重试，不显示扣费或次级重试', async () => {
+    const { row, nodeId } = await mountFailedRow('guard')
+    // #18：原因以 T1 开头，行里读得全：不单行截断、不靠悬停 title 补
+    expect(reasonText(row)?.textContent?.startsWith(T1())).toBe(true)
+    expect(row.textContent).not.toMatch(/扣费|charge/i)
+    expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(0)
+    await act(async () => buttonsNamed(row, label.rowRetry())[0].click())
+    expect(confirmAndRunNode).toHaveBeenCalledWith(nodeId, { initiator: 'user' })
+  })
+
   it('#19 429：保持「重试」（行动作 retry_generation），没有「仍要重试」与「换个模型」领头', async () => {
     const { row } = await mountFailedRow('ratelimit')
     const retry = buttonsNamed(row, label.rowRetry())
@@ -181,18 +198,36 @@ describe('任务中心失败行 × 动作表（#15–#20）', () => {
     expect(row.querySelectorAll('[data-task-action="retry_generation"]')).toHaveLength(0)
   })
 
-  it('#20 余额不足：同节点卡——主「检查模型」（原地开设置 › 模型），次「仍要重试」', async () => {
+  it.each([
+    ['zh-CN', 'apimart', APIMART_TOP_UP_URL],
+    ['en', 'metaso', METASO_TOP_UP_URL],
+  ] as const)('#20 余额不足（%s · %s）：显示「去充值」而不是「检查模型」，打开与发送键同一充值地址', async (lang, vendorKey, expectedUrl) => {
+    await i18n.changeLanguage(lang)
+    const { row } = await mountFailedRow('insufficient-balance', vendorKey)
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null)
+    try {
+      const lead = buttonsNamed(row, label.topUp())
+      expect(lead).toHaveLength(1)
+      expect(buttonsNamed(row, label.modelAccess())).toHaveLength(0)
+      expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(1)
+      await act(async () => lead[0].click())
+      expect(openSpy).toHaveBeenCalledWith(expectedUrl, '_blank', 'noopener,noreferrer')
+      expect(onRevealNode, '去充值不离开当前页').not.toHaveBeenCalled()
+    } finally {
+      openSpy.mockRestore()
+    }
+  })
+
+  it('#20 余额不足（无充值地址）：回退原地开设置 › 模型', async () => {
     const { row } = await mountFailedRow('insufficient-balance')
     const opened: unknown[] = []
     const listener = (event: Event) => opened.push((event as CustomEvent).detail)
     window.addEventListener('nomi-open-settings', listener)
     try {
-      const lead = buttonsNamed(row, label.modelAccess())
+      const lead = buttonsNamed(row, label.topUp())
       expect(lead).toHaveLength(1)
-      expect(buttonsNamed(row, label.retryAnyway())).toHaveLength(1)
       await act(async () => lead[0].click())
       expect(opened).toEqual([{ tab: 'models' }])
-      expect(onRevealNode, '去模型接入不离开当前页').not.toHaveBeenCalled()
     } finally {
       window.removeEventListener('nomi-open-settings', listener)
     }
@@ -208,11 +243,11 @@ describe('行投影：领头只长在 retry_generation 上（row.action.kind 集
     const view = buildTaskCenterView({ entries: [], batches: {}, nodes: nodes as never, fallbackTitle: 'Shot', now: 9000 })
     const byNode = Object.fromEntries(view.rows.flatMap((row) => row.kind === 'generation' ? [[row.nodeId, row.action]] : []))
     expect(byNode).toEqual({
-      guard: { kind: 'retry_generation', nodeId: 'guard', lead: 'switch-model' },
+      guard: { kind: 'retry_generation', nodeId: 'guard' },
       rejected: { kind: 'retry_generation', nodeId: 'rejected', lead: 'switch-model' },
       ratelimit: { kind: 'retry_generation', nodeId: 'ratelimit' },
       'unknown-result': null,
-      'insufficient-balance': { kind: 'retry_generation', nodeId: 'insufficient-balance', lead: 'open-model-access' },
+      'insufficient-balance': { kind: 'retry_generation', nodeId: 'insufficient-balance', lead: 'top-up' },
     })
   })
 })

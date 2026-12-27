@@ -138,6 +138,7 @@ export type ProviderAnswer = {
   envelopeFailure: boolean;
   /** 响应里有没有任务号。有任务号就可能已经受理，不算拒绝。 */
   taskIdReturned: boolean;
+  concurrencyBusy?: boolean;
 };
 
 function readProviderAnswer(value: unknown): ProviderAnswer | null {
@@ -173,6 +174,12 @@ export function providerExplicitlyRejected(error: unknown): boolean {
     if (REJECTION_STATUS_CODES.has(answer.httpStatus)) return true;
     return answer.httpStatus >= 200 && answer.httpStatus < 300 && answer.envelopeFailure;
   });
+}
+
+/** Never borrow a nested response from a different, possibly completed request. */
+export function rejectedForConcurrency(error: unknown): boolean {
+  const answer = readProviderAnswer(asErrorLike(error)?.providerAnswer);
+  return answer?.httpStatus === 429 && !answer.taskIdReturned && answer.concurrencyBusy === true;
 }
 
 /**
@@ -258,6 +265,10 @@ diagnosticsChannel.subscribe("child_process", (message) => {
   for (let ledger = ledgerStorage.getStore(); ledger; ledger = ledger.parent) ledger.processes.add(child);
 });
 
+export function insidePaidSubmission(): boolean {
+  return ledgerStorage.getStore() !== undefined;
+}
+
 function ledgerChain(): HandoffLedger[] {
   const chain: HandoffLedger[] = [];
   for (let ledger = ledgerStorage.getStore(); ledger; ledger = ledger.parent) chain.push(ledger);
@@ -331,10 +342,14 @@ export async function observeSubmissionHandoffs<T>(transport: "app-fetch" | unde
     if ((error instanceof CustomCallScriptError && error.unconfirmedSubmission) || answeredSubmissionFailure(error)) {
       return { ok: false, error, notDispatched: null };
     }
+    // A rejection on a later write cannot prove that an earlier write was refused.
+    const processRan = [...ledger.processes].some((child) => child.pid !== undefined);
+    if ((ledger.open.size > 1 || processRan) && rejectedForConcurrency(error)) {
+      return { ok: false, error: new Error("Unconfirmed earlier provider submission"), notDispatched: null };
+    }
     if (transport !== "app-fetch") {
       return { ok: false, error, notDispatched: outboundRequestWasNeverWritten(error) ? "connect_failed" : null };
     }
-    const processRan = [...ledger.processes].some((child) => child.pid !== undefined);
     if (ledger.open.size > 0 || processRan) return { ok: false, error, notDispatched: null };
     return { ok: false, error, notDispatched: ledger.spendCapableHandoffs === 0 ? "never_reached_network" : "connect_failed" };
   }

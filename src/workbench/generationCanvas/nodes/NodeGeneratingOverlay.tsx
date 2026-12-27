@@ -41,7 +41,7 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   const boardAnchor = archetypeMeta?.modeId === 'layers' ? 'layers.running' : undefined
   return <div ref={viewport.ref} className="absolute inset-0 z-[3] pointer-events-none" data-generating-placement="surface">
     <GenerationWaitingSurface audio={node.kind === 'audio'} previewUrl={previewUrl} previewLabel={feedback?.previewLabel ?? ''} statusLabel={feedback?.message} percent={feedback?.percent} finalUrl={finalUrl} completed={completed} onComplete={finish} zoom={zoom} inViewport={viewport.visible} boardAnchor={boardAnchor} />
-    {feedback?.active && node.kind === 'video' && !previewUrl ? <GenerationTimingHint node={node} /> : null}
+    {feedback?.active && feedback.phase === 'generating' && !feedback.late && node.kind === 'video' && !previewUrl ? <GenerationTimingHint node={node} /> : null}
     {feedback?.active && canCancel ? <div className="absolute right-3 bottom-3"><GeneratingCancelButton onCancel={handleCancel} /></div> : null}
   </div>
 }

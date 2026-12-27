@@ -1,9 +1,11 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import { isLocalProcessingProgressPhase } from '../model/localProcessingPhase'
 import { progressViewOf } from '../model/progressView'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationFeedback } from '../../observability/useGenerationFeedback'
+import { useNodePromptChanged } from '../../observability/generationPromptChange'
 import { GenerationStatusBar } from './GenerationStatusBar'
 
 /**
@@ -11,10 +13,24 @@ import { GenerationStatusBar } from './GenerationStatusBar'
  * 结果不明那一类本来就只在卡里说。
  */
 export function NodeGenerationStatus({ node, keyframeNode, summaryInCard, errorInCard = false }: { summaryInCard?: boolean; errorInCard?: boolean; node?: GenerationCanvasNode | null; keyframeNode?: GenerationCanvasNode | null }): JSX.Element | null {
+  const { t } = useTranslation()
   const cardNode = keyframeNode?.status === 'error' ? keyframeNode : node
   const inCard = summaryInCard && (cardNode?.status === 'recoverable' || (cardNode?.status === 'error' && (errorInCard || generationFailureActions(cardNode.error ?? '').primary === 'release-regenerate')))
   const feedback = useGenerationFeedback(node, keyframeNode)
+  const promptChanged = useNodePromptChanged(node, keyframeNode)
   if (inCard) return null
-  if (isLocalProcessingProgressPhase(progressViewOf(node)?.phase) || !feedback) return null
-  return <span className="inline-flex min-w-0 max-w-full [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal"><GenerationStatusBar feedback={feedback} /></span>
+  if (isLocalProcessingProgressPhase(progressViewOf(node)?.phase)) return null
+  if (!feedback && !promptChanged) return null
+  const notice = promptChanged ? (
+    <span data-prompt-changed-notice="true" className="inline-flex shrink-0 items-center rounded-full bg-nomi-paper/90 px-2 py-0.5 text-micro text-nomi-ink-60">
+      {t('generationCommon.observability.progress.promptChangedSinceApproval')}
+    </span>
+  ) : null
+  if (!feedback) return notice
+  return (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal">
+      <GenerationStatusBar feedback={feedback} />
+      {notice}
+    </span>
+  )
 }

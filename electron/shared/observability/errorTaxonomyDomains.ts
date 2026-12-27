@@ -13,6 +13,7 @@ export type UnchangedResend = 'same-request' | 'stops-here' | 'trimmed-request' 
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model', unchangedResend: 'same-request' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry', unchangedResend: 'same-request' }
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry', unchangedResend: 'same-request' }
+const TOP_UP_FIRST: GenerationErrorActions = { primary: 'top-up', secondary: 'retry', unchangedResend: 'same-request' }
 // 发出之前就拦下的原因，按一条规矩给不给「重试」：同一份请求，人去别处修好（密钥、发布、脚本、接入）以后原样再发就能成的，
 // 次按钮留「重试」；得改这个节点自己的内容才能成的（参考超上限 / 发不出），不给。人已经修好了，按钮字是「重试」不是「仍要重试」。
 function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewhere'): GenerationErrorActions {
@@ -49,7 +50,7 @@ const STALLED_SCRIPT = generation('user', 'customScriptFailed', { primary: 'open
 
 export const GENERATION = {
   auth: generation('account', 'auth', ACCESS_FIRST, true),
-  balance: generation('account', 'balance', ACCESS_FIRST, true),
+  balance: generation('account', 'balance', TOP_UP_FIRST, true),
   quota: generation('vendor', 'quota', RETRY_FIRST, true),
   'poll-timeout': generation('network', 'pollTimeout', RETRY_FIRST, true),
   network: generation('network', 'network', RETRY_FIRST, true),
@@ -82,9 +83,9 @@ export const GENERATION = {
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
   'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' }, false),
-  // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
-  // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
-  'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
+  // 确认请求没有发出时，重试不会重复提交，主动作是「重试」（RETRY_FIRST）。
+  // 缺少密钥、模型未发布等已识别的本机配置问题由下方各自的 fixElsewhere 引导修正。
+  'submission-not-sent': generation('ours', 'submissionNotSent', RETRY_FIRST, false),
   'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null, unchangedResend: 'not-offered' }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null, unchangedResend: 'same-request' }, false),
@@ -206,6 +207,7 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   // 与上面那条的区别是**事实**，不是措辞：账本里没有任何一份提交意图落过盘，
   // 所以「没发起」是可验证的，不是安慰话。分两个码，是因为用户下一步该做的事不一样：
   // 一个是「改一下再按」，另一个是「先去核对，别再付一次」。
+  "generation_cancelled",
   "generation_not_started",
   "generation_provider_unavailable",
   // 准入层（模型档案）拒收入参的粗码。它不是 lane 自己铸的，但它是 Agent 起草时**最常见**的失败
@@ -307,6 +309,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     tool_timed_out: 'network',
     wrong_verb: 'user',
     task_reference_required: 'user',
+    generation_cancelled: 'user',
     generation_not_started: 'user',
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',

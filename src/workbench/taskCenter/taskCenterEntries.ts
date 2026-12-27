@@ -1,7 +1,9 @@
 import { classifyGenerationError } from '../observability/classifyError'
 import { progressViewOf } from '../generationCanvas/model/progressView'
 import { generationFeedback } from '../observability/generationFeedback'
+import { hasPromptChangedSinceApproval } from '../observability/generationPromptChange'
 import { generationFailureActions } from '../observability/generationFailureActions'
+import type { ProductionRun } from '../../../electron/shared/contracts/productionRunTypes'
 import { offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
 import { narrateTaskOutcome } from '../observability/narrate'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -81,7 +83,7 @@ type RowState = ReturnType<typeof generationRowState>
 type Settlement = ReturnType<typeof readSettlementAndSample>
 
 // 结果索引、文案和错误分类只在一次投影内复用，不能跨项目或语言切换。
-function rowContext(now: number, fallbackTitle: string) {
+function rowContext(now: number, fallbackTitle: string, productionRuns?: Readonly<Record<string, ProductionRun>>) {
   const resultsByNode = new Map<string, ReadonlyMap<string, GenerationNodeResult>>()
   const getResultsForNode = (node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> => {
     if (!node) return EMPTY_RESULT_MAP
@@ -103,6 +105,10 @@ function rowContext(now: number, fallbackTitle: string) {
   }
   const narrateCached = (state: GenerationQueueEntry['state'], recoverable: boolean): string =>
     recoverable ? outcomeCopy.recoverable : outcomeCopy[state]
+  const livePhase = (node: GenerationCanvasNode, queued: boolean): string | undefined => {
+    const feedback = generationFeedback(node, now, queued)
+    return feedback?.phase === 'generating' && !feedback.late ? outcomeCopy.running : feedback?.message
+  }
   const errorReasonMemo = new Map<string, string>()
   const errorReasonFor = (raw: string): string => {
     let reason = errorReasonMemo.get(raw)
@@ -114,7 +120,7 @@ function rowContext(now: number, fallbackTitle: string) {
     return reason
   }
 
-  return { now, fallbackTitle, getResultsForNode, narrateCached, errorReasonFor }
+  return { now, fallbackTitle, productionRuns, getResultsForNode, narrateCached, livePhase, errorReasonFor }
 }
 
 type RowContext = ReturnType<typeof rowContext>
@@ -140,7 +146,7 @@ function attemptPhaseText(
   context: RowContext,
 ): string {
   if (node && (group === 'running' || group === 'queued')) {
-    return generationFeedback(node, context.now, group === 'queued')?.message
+    return context.livePhase(node, group === 'queued')
       ?? context.narrateCached(entry?.state ?? 'running', recoverable)
   }
   if (outcome === 'error' && error && !recoverable) return context.errorReasonFor(error)
@@ -203,6 +209,11 @@ function rankAttempt(
     ? readSettlementAndSample(node, run, context.getResultsForNode(node), fallbackLatestResult, context.now)
     : {}
   const modelName = modelDisplayName(attempt, meta)
+  const promptChanged = Boolean(node && (group === 'queued' || group === 'running' || (group === 'done' && outcome === 'success' && latest)) && hasPromptChangedSinceApproval(node, {
+    queued: group === 'queued',
+    batchApprovedPrompt: batch?.inspectApproval?.approvedPrompt?.(nodeId),
+    productionRuns: context.productionRuns,
+  }))
   return {
     seq,
     sortTime,
@@ -225,6 +236,7 @@ function rankAttempt(
       ...(typeof percent === 'number' ? { percent } : {}),
       ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
       ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
+      ...(promptChanged ? { promptChanged: true } : {}),
       phaseText: attemptPhaseText(attempt, state, error, context),
       ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
       target: { kind: 'canvas_node', nodeId },
@@ -245,8 +257,9 @@ export function buildTaskCenterView(input: {
   nodes: readonly GenerationCanvasNode[]
   fallbackTitle: string
   now: number
+  productionRuns?: Readonly<Record<string, ProductionRun>>
 }): TaskCenterView {
-  const { projectId, entries, batches, nodes, fallbackTitle, now } = input
+  const { projectId, entries, batches, nodes, fallbackTitle, now, productionRuns } = input
   const activeProjectId = typeof projectId === 'string' && projectId.trim() ? projectId.trim() : undefined
   const scopedEntries = entries.length === 0
     ? entries
@@ -261,7 +274,7 @@ export function buildTaskCenterView(input: {
   const latestEntryByNode = new Map(scopedEntries.map((entry) => [entry.nodeId, entry]))
   const matchedRunIds = new Set<string>()
   const ranked: RankedRow[] = []
-  const context = rowContext(now, fallbackTitle)
+  const context = rowContext(now, fallbackTitle, productionRuns)
 
   for (const entry of scopedEntries) {
     const node = nodeById.get(entry.nodeId)

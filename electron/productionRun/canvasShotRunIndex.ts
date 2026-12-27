@@ -2,6 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { writeJsonFileAtomic } from "../jsonFile";
 import path from "node:path";
+import { CANVAS_RUN_PREFIX } from "../shared/canvas/canvasRunIdentity";
+
+export { CANVAS_RUN_PREFIX, canvasRunRecordIdOf } from "../shared/canvas/canvasRunIdentity";
 
 /**
  * 画布单镜 Run 的身份与「还没收尾的」轻量索引（发动机收敛第一刀，岔路 F1：每点一次 ↑ 建一个单镜 Run）。
@@ -17,8 +20,6 @@ import path from "node:path";
  * 标记写在建 Run **之前**，所以崩溃只会多出一个空标记，不会漏掉一个在途的 Run。
  */
 
-export const CANVAS_RUN_PREFIX = "canvas-";
-
 const RUN_ID = /^[A-Za-z0-9._-]{1,160}$/;
 
 export function isCanvasRunId(runId: string): boolean {
@@ -30,11 +31,6 @@ export function canvasRunIdFor(runRecordId: string): string {
   const runId = `${CANVAS_RUN_PREFIX}${String(runRecordId || "").trim()}`;
   if (!RUN_ID.test(runId) || runRecordId.trim() === "") throw new Error("Invalid canvas run record id");
   return runId;
-}
-
-/** 反查：单镜 Run 号 → 渲染层那一次的运行记录号（主进程报「这一镜还有一笔没收尾」时带上它，渲染层按号写自己那条记录）。 */
-export function canvasRunRecordIdOf(runId: string): string {
-  return canvasRunIdGuard(runId).slice(CANVAS_RUN_PREFIX.length);
 }
 
 /** The renderer polls by its own click id even after attaching to another Run. */

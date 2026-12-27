@@ -80,7 +80,9 @@ export function transitionJob(
   const unresolved = status === "submission_unknown" && (current.status === "provider_accepted" || current.status === "polling" || jobAwaitsRetrieval(current))
     && current.scriptWritesAnswered !== true && patch?.scriptWritesAnswered === false
     && patch.errorCode === "script_writes_unconfirmed" && patch.providerTaskId === "";
-  if (!unresolved && !JOB_TRANSITIONS[current.status].includes(status)) {
+  const queued = current.status === "submitting" && status === "authorized" && !current.providerTaskId
+    && !patch?.providerTaskId && patch?.providerBusyCount === (current.providerBusyCount ?? 0) + 1;
+  if (!queued && !unresolved && !JOB_TRANSITIONS[current.status].includes(status)) {
     throw new IllegalProductionTransitionError("job", current.status, status);
   }
   return { ...current, status, updatedAt };

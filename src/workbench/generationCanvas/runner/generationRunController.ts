@@ -179,6 +179,14 @@ export async function runGenerationNode(
   // 出高清只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号：任务中心按它认出高清、重试只带样片号。
   const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, sample?.draftTaskId)
   const queue = useGenerationQueueStore.getState()
+  if (ownsBatch) {
+    const inspect = options.assertApprovedInputs?.inspect
+    const approvedPrompt = inspect?.approvedPrompt ?? ((candidateId: string) => (candidateId === id ? initialNode.prompt : undefined))
+    queue.attachCanvasConsent(batchId, undefined, Object.assign(
+      (graph: RunGraph, candidateId: string, plan?: import('../agent/storyboardPlan').StoryboardPlan) => inspect?.(graph, candidateId, plan),
+      { approvedPrompt },
+    ))
+  }
   for (const entry of queue.entries) {
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
       && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
