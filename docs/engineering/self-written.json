@@ -9513,6 +9513,7 @@
       "paths": [
         "electron/export/ffmpegTextOverlayGraph.ts",
         "src/workbench/export/textOverlayPng.ts",
+        "src/workbench/preview/PreviewTextLayer.tsx",
         "src/workbench/preview/inspector/TextClipFields.tsx",
         "src/workbench/timeline/textFonts.ts",
         "src/workbench/timeline/textLayout.ts",

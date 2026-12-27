@@ -68,3 +68,22 @@ describe('字幕没挪过时放在哪', () => {
     expect(resolveTextBox(caption({ position: { x: 0.5, y: 0.9 } }), 1080, 1920).centerY).toBeCloseTo(1920 * 0.9)
   })
 })
+
+describe('末行只剩一两个字时匀行', () => {
+  it('上一行匀下来，两行差不多长', () => {
+    expect(wrapTextToWidth('一二三四五六七八九', 8, unitMeasure)).toEqual(['一二三四五', '六七八九'])
+  })
+
+  it('一行装得下、或末行够三个字的，照原样', () => {
+    expect(wrapTextToWidth('一二三四五六七八', 8, unitMeasure)).toEqual(['一二三四五六七八'])
+    expect(wrapTextToWidth('一二三四五六七八九十甲', 8, unitMeasure)).toEqual(['一二三四五六七八', '九十甲'])
+  })
+
+  it('西文匀行不拆词', () => {
+    expect(wrapTextToWidth('wait for the rain to go', 20, unitMeasure)).toEqual(['wait for the', 'rain to go'])
+  })
+
+  it('只动末行落单的那一段', () => {
+    expect(wrapTextToWidth('一二三四五六七八九十甲\n一二三四五六七八九', 8, unitMeasure)).toEqual(['一二三四五六七八', '九十甲', '一二三四五', '六七八九'])
+  })
+})
