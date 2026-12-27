@@ -181,6 +181,6 @@ export type DeconstructionProgress = { requestId: string; projectId: string; pha
 
 /**
  * 拆解「短片不弹报价卡，长片才弹」的分界（2026-10-18 用户拍板）：一共不超过这么多次调用（读图 N 镜 + 转写）时，点「拆解」那一下就是确认。
- * 主进程的钱闸（electron/video/deconstructSpend.ts）与拆解栏的说明文案读同一个数。
+ * 主进程问不问他（electron/productionRun/appSpendDecision.ts 的 askForAppBatch）与拆解栏的说明文案读同一个数。
  */
 export const DECONSTRUCT_ASK_ABOVE_CALLS = 30

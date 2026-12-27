@@ -84,12 +84,10 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
     return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
       const { deconstructVideo } = await import("./deconstructVideo");
-      const { authorizeDeconstructSpend } = await import("./deconstructSpend");
       return deconstructVideo(payload, {
         signal,
-        // 钱的闸：切点/抽帧跑完、镜数已知之后，一次报价、一次确认、一颗令牌覆盖整批
-        // （`spendConfirmGrant.ts` 是「问人 + 铸令牌」的唯一那条链，与外部 agent 生成同源）。
-        authorizeSpend: (plan) => authorizeDeconstructSpend(plan),
+        // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
+        origin: { kind: "nomi-ui-click" },
         onPhase: (phase, detail) => {
           if (!event.sender.isDestroyed()) {
             event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, phase, ...(detail ? { detail } : {}) });

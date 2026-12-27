@@ -246,7 +246,7 @@ export function selectPriceRequest(
   if (!kind || selectedModel.kind !== kind) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   if (!vendor) return null
-  // 只投影计费请求，令牌和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
+  // 只投影计费请求，点头和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
   const sample = kind === 'video' ? sampleBillingRequest(original, resolveModelArchetype(selectedModel, {
     variant: every => variantFromRequestExtras(every, original.extras, selectedModel.modelKey),
   })) : null
@@ -285,7 +285,7 @@ function renderSelection(selection: PriceSelection): ReturnType<typeof buildProf
 export function catalogPriceSelection(selection: PriceSelection) {
   const rendered = renderSelection(selection)
   const count = selection.kind === 'image' && isJsonRecord(rendered?.body)
-    && rendered.body.n !== undefined ? priceOutputCount(rendered.body) : 1
+    && (rendered.body.n !== undefined || rendered.body.num_images !== undefined) ? priceOutputCount(rendered.body) : 1
   return { partial: rendered === null, count }
 }
 
@@ -354,7 +354,7 @@ export function renderFinalPriceRequest(
 
 /** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
 function priceOutputCount(body: Record<string, unknown>): number {
-  const raw = body.n === undefined ? body.count : body.n
+  const raw = body.n !== undefined ? body.n : body.num_images !== undefined ? body.num_images : body.count
   if (raw === undefined) return 1
   return typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
 }

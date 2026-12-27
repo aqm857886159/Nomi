@@ -17,7 +17,6 @@ vi.mock('./depthVideoIpc', () => ({ registerVideoDepthIpc: vi.fn() }))
 vi.mock('./extractVideoFrame', () => ({ extractVideoFrameToAsset: mocks.extract }))
 vi.mock('./deconstructVideo', () => ({ deconstructVideo: mocks.deconstruct }))
 vi.mock('./transcriptListening', () => ({ listenToProjectAsset: mocks.listen }))
-vi.mock('./deconstructSpend', () => ({ authorizeDeconstructSpend: vi.fn() }))
 import { createProjectInteractionCapture } from '../assets/projectInteractionCapture'
 import { IPC_REQUEST_CONTEXT_POLL_MS } from '../ipcRequestRegistry'
 import { registerVideoIpc } from './videoIpc'

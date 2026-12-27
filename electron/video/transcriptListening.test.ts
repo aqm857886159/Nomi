@@ -45,7 +45,7 @@ vi.mock("../localSpeech/localSpeechTaskBridge", () => ({
 
 import { localSpeechStopSignal } from "../localSpeech/localSpeechProgressBus";
 import { writeAsset } from "../assets/projectAssetStore";
-import { consumeTaskSpend } from "../tasks/taskSpend";
+import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { dispatchTranscriptRead, executeTranscriptReadCapability } from "../capabilityCore/transcriptReadTransportAdapters";
 import { listenToProjectAsset, resetTranscriptListeningForTests } from "./transcriptListening";
 import { resetTranscriptCacheForTests } from "./understanding";
@@ -195,9 +195,10 @@ describe("reading an unlistened asset listens to it", () => {
     });
   });
 
-  it("passes the spend gate without a token only because the local engine is priced as local", async () => {
+  it("passes the spend gate without an approval only because the local engine is priced as local", async () => {
     setup();
-    await expect(consumeTaskSpend({ vendorKey: "local-speech", modelKey: "local-speech/whisper-cpp-local", request: { kind: "transcribe", prompt: "", extras: {} }, grantId: "" })).resolves.toBeUndefined();
-    await expect(consumeTaskSpend({ vendorKey: "openai", modelKey: "whisper-1", request: { kind: "transcribe", prompt: "", extras: {} }, grantId: "" })).rejects.toThrow();
+    const request = { kind: "transcribe" as const, prompt: "", extras: {} };
+    await expect(LOCAL_ONLY_ADMISSION.spendGate({ vendorKey: "local-speech", modelKey: "local-speech/whisper-cpp-local", request })).resolves.toBeUndefined();
+    await expect(LOCAL_ONLY_ADMISSION.spendGate({ vendorKey: "openai", modelKey: "whisper-1", request })).rejects.toThrow();
   });
 });

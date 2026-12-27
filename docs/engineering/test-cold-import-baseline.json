@@ -65,7 +65,6 @@
     "electron/shared/modelArchetypes/wan30.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "electron/skills/skillIpc.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "electron/skills/skillPackage.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
-    "electron/spendGrant.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "electron/systemProxy.lifecycle.test.ts": "每例 vi.resetModules 换模块状态（模块加载时读 env / 临时目录），待改成暴露重置函数后迁静态导入",
     "electron/tasks/queryOpEmptySuccess.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",
     "electron/tasks/taskProjectIdentity.test.ts": "存量，待迁静态导入（迁时留意 vi.mock 与加载顺序）",

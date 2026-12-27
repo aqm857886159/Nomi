@@ -14,6 +14,7 @@ import { runTask } from '../runtime';
 import { buildOpenAiCompatibleDraft } from '../providerAdapter/builtinOpenAiCompatibleDraft';
 import { defaultCatalog } from '../providerAdapter/serviceCatalog';
 import type { ProviderAdapterDraft, ProviderAdapterRun } from '../providerAdapter/types';
+import { approvedSend } from '../tasks/approvedRunTestUtils';
 
 let dir: string;
 beforeEach(() => { dir = makeTempDir('capability-projection-'); vi.stubEnv('NOMI_SETTINGS_DIR', dir); });
@@ -88,7 +89,7 @@ describe('declared capability projection publication matrix', () => {
     registerDeclaredProvider({ card: draft, vendorKey: 'relay' });
     draft.models[0].modes = draft.models[0].modes.filter((m) => m.taskKind === 'image_to_video');
     registerDeclaredProvider({ card: draft, vendorKey: 'relay' });
-    await expect(runTask({ vendor: 'relay', request: { kind: 'text_to_video', prompt: 'A blue marble', extras: { modelKey: draft.models[0].modelKey, grantId: 'test-grant' } } })).rejects.toThrow(/does not publish taskKind/);
+    await expect(runTask(...approvedSend({ vendor: 'relay', request: { kind: 'text_to_video', prompt: 'A blue marble', extras: { modelKey: draft.models[0].modelKey } } }))).rejects.toThrow(/does not publish taskKind/);
   });
   it.each(['chat', 'prompt_refine', 'image_to_prompt'] as const)('text declarations retain native chat without a media contract: %s', (taskKind) => {
     const draft = card('opaque-chat');

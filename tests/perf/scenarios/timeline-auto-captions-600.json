@@ -21,6 +21,6 @@
     "runs": 5,
     "machine": "darwin arm64 Apple M5 x10 / 24GB",
     "date": "2026-12-27",
-    "commit": "PENDING"
+    "commit": "1b09b087d0"
   }
 }

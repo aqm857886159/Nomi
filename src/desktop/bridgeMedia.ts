@@ -97,7 +97,7 @@ export type DesktopMediaBridge = {
       customColumns?: { name: string; hint?: string }[]
       concurrency?: number
       shotIndexes?: number[]
-      /** 这次拆解挂在哪个分镜表节点上：付费令牌按它记预算，报价卡也按它说是哪张表。 */
+      /** 这次拆解挂在哪个分镜表节点上：账按它记、断了按它接着来，报价卡也按它说是哪张表。 */
       nodeId?: string
     }) => Promise<{
       shots: {

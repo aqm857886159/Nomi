@@ -3,7 +3,7 @@
  *
  * 听写本身、缓存、「一段素材只听一次」都归 `understanding.transcribeVideo`；这里只管三件那边不知道的事：
  * 本机识别文件还没下载时先问（不问不下）、听得久时先回「在听、约还要多久」而不让工具干等、
- * 和给创作者看的那一行进度。走的是本机免费那一档——价目主人把它认作本机跑，不铸令牌、不弹花钱卡。
+ * 和给创作者看的那一行进度。走的是本机免费那一档——价目主人把它认作本机跑，不记账、不弹花钱卡；换成要花钱的模型，这条路发不出去。
  */
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
@@ -12,9 +12,9 @@ import { isLocalSpeechModelCached, pendingLocalSpeechBytes } from "../localSpeec
 import { LOCAL_SPEECH_MODEL_KEY, LOCAL_SPEECH_VENDOR_KEY } from "../catalog/localSpeech";
 import { LOCAL_SPEECH_DEFAULT_TIER, localSpeechEngineForPlatform, localSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 import type { ListenResult } from "../shared/localSpeech/listenResult";
-import { TOKEN_ADMISSION } from "../tasks/taskSpend";
+import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
 import { assetOfClip, computeSourceFingerprint, readCachedTranscriptAsset, resolveTargetMediaAsset, type ProjectMediaAsset } from "./transcriptCache";
-import { resolveTranscribeLeg, transcribeVideo, type TranscribeVideoOutcome } from "./understanding";
+import { resolveTranscribeLeg, runTranscription, transcribeLanguage, transcribeVideo, type TranscribeVideoOutcome } from "./understanding";
 
 /** 一次工具调用最多陪着等多久；超过就回「在听」，听写自己接着跑。 */
 export const LISTEN_WAIT_MS = 25_000;
@@ -53,11 +53,17 @@ function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds
     projectId,
     videoUrl: urlOf(asset),
     sourceAssetId: asset.id,
-    leg: { vendorKey: leg.vendorKey, modelKey: leg.modelKey, grantId: "", nodeId: `listen:${key}` },
-    admission: TOKEN_ADMISSION,
+    leg,
+    send: async (file) => ({
+      kind: "answered",
+      reply: await runTranscription(
+        { vendor: leg.vendorKey, request: { kind: "transcribe", prompt: "", extras: { projectId, nodeId: `listen:${key}`, modelKey: leg.modelKey, language: transcribeLanguage(), file } } },
+        LOCAL_ONLY_ADMISSION, undefined,
+        { onDetail: (detail, downloading) => { job.download = downloading ? detail : undefined; }, signal: job.stop.signal },
+      ),
+    }),
     // 不挂在某一次工具调用上：助手这一轮停了，听到一半的稿子还要；只有剪辑页那边不要了才真的停。关软件时引擎进程由它自己的主人收。
     signal: job.stop.signal,
-    onDetail: (detail, downloading) => { job.download = downloading ? detail : undefined; },
   });
   job.done.then((outcome) => { job.settled = outcome; }, (error: unknown) => { job.settled = error instanceof Error ? error : new Error(String(error)); });
   jobs.set(key, job);
@@ -82,7 +88,7 @@ export async function listenToProjectAsset(input: {
   const asset = input.clipUrl ? assetOfClip(input.projectId, input.clipUrl) : resolveTargetMediaAsset(input.projectId, input.sourceAssetId);
   if (!asset) return { state: "failed", reason: desktopT("localSpeech.clipFileMissing") };
   const known = readCachedTranscriptAsset(input.projectId, [asset.id, urlOf(asset)], computeSourceFingerprint(input.projectId, urlOf(asset), asset.data));
-  if (known) return { state: "heard", segments: known.asset.segments };
+  if (known) return { state: "heard", segments: known.segments };
   const key = `${input.projectId}::${urlOf(asset)}`;
   let job = jobs.get(key);
   if (!job) {
