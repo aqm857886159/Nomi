@@ -2,7 +2,7 @@
  * 任务传输层的形状：请求、异步任务的工作缓存条目、结果里的一件产物。
  *
  * 从 runtime.ts 抽出来（R9 分层 ≤800 行：runtime.ts 是编排层，类型定义不占它的额度）。
- * runtime.ts 原样 re-export 请求与缓存两个名字，既有 `from "./runtime"` 的 import 面不变。
+ * runtime.ts 原样 re-export 请求与缓存两个名字，原来从那里取的写法照用。
  * TaskResult 留在 runtime.ts：它的 status 联合是 check:vocabularies 登记在案的 debt site，
  * 搬家会被门岗读成「新开一处 debt」，而真正的收敛（中立 TASK_STATUSES 合同）是另一件事。
  * 产物那一件（TaskResultAsset）没有 status 联合，搬来这里；TaskResult["assets"] 仍是它的数组，旧写法照用。
