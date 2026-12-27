@@ -141,7 +141,6 @@ describe("buildOpenAiCompatibleDraft", () => {
             apiKey: "k",
             request,
             operation: mode.create,
-            stage: "create",
             localAssetReader: (url) => {
               resolved.push(url);
               return url === injected

@@ -26,9 +26,8 @@
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
-    "electron/runtime.ts",
-    "electron/catalog/multipartOperation.ts"
+    "electron/runtime.ts"
   ],
   "since": "2026-10-22",
-  "notes": "合同 docs/fixes/2026-10-22-poll-reupload.root-cause.json：引擎 A 的唯一 HTTP 出口 executeProfileOperation 每一步都问 stageSubmitsReferences，只有 create 本地化参考；query / result 渲染出的请求带本地素材值就当场拦下（assertNoReferencesOutsideSubmit）。按文件上传那条路（multipartOperation）取字节之前问同一道闸，要传的文件不分本机还是网上的都算。引擎 B（productionReferenceUrls）与自定义调用（customCallDispatch）各自在提交前本地化一次，不在本概念的轮询链上。"
+  "notes": "合同 docs/fixes/2026-10-22-poll-reupload.root-cause.json：引擎 A 的唯一 HTTP 出口 executeProfileOperation 每一步都问 stageSubmitsReferences，只有 create 本地化参考；query / result 渲染出的请求带本地素材值就当场拦下（assertNoReferencesOutsideSubmit）。把文件写进查询 / 取结果步的接入，收件口退回（providerAdapter/validator），以前存下的在付费闸之前拒（assertFollowUpReferenceFreeBeforeSpend）；已经提交的老任务照旧查到底。引擎 B（productionReferenceUrls）与自定义调用（customCallDispatch）各自在提交前本地化一次，不在本概念的轮询链上。"
 }
