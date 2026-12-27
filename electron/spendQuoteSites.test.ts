@@ -55,6 +55,11 @@ type Row = {
   base: number | null
   /** 本机跑的：价目主人直接认作 0，不看目录价。 */
   local?: true
+  /**
+   * 用户没填价、现在多出来的粗估（美元）：读一张图按实测用量 1178 进、1160 出乘官方 token 单价。
+   * 只给人看：封印账本照旧记「不知道」，合计照旧算「估不出」。
+   */
+  rough?: number
   /** 改后的单位：APIMart 带换算（usd + 同一个点数），别家是这一家的点数。 */
   unit: 'usd' | 'credits' | null
 }
@@ -70,12 +75,12 @@ const SITES: Record<string, Row[]> = {
   ],
   'deconstruct-vision': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', vision), parameters: vision, base: 2, unit: 'usd' },
-    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { ...vision, modelKey: 'claude-haiku-5-5' }), parameters: { ...vision, modelKey: 'claude-haiku-5-5' }, base: null, unit: null },
+    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { ...vision, modelKey: 'claude-haiku-5-5' }), parameters: { ...vision, modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.0027912, unit: 'usd' },
   ],
   // electron/browser/prompt/browserPromptExtractionRun.ts：extras 多带一个 nodeId（改前 parameters 不带）。
   'browser-prompt-extraction': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', { modelKey: 'gemini-3.8-flash', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'gemini-3.8-flash' }, base: 2, unit: 'usd' },
-    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { modelKey: 'claude-haiku-5-5', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'claude-haiku-5-5' }, base: null, unit: null },
+    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { modelKey: 'claude-haiku-5-5', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.0027912, unit: 'usd' },
   ],
   // electron/catalog/customCallDispatch.ts：交 request（改前 parameters = request.extras）。
   customCallDispatch: [
@@ -104,7 +109,7 @@ function oldQuote(row: Row): { modelKey: string; amount: number | null } {
 }
 const oldFormula = (row: Row) => oldQuote(row).amount
 
-describe('表外 5 处报价行：同一组输入，报价金额、单位、封印账本和改前一样', () => {
+describe('表外 5 处报价行：同一组输入，报价金额、单位、封印账本和改前一样（没填价的读图多一个只给人看的粗估）', () => {
   for (const [site, rows] of Object.entries(SITES)) {
     it(site, () => {
       for (const row of rows) {
@@ -114,6 +119,9 @@ describe('表外 5 处报价行：同一组输入，报价金额、单位、封�
         expect(modelKey, `${row.label}：报价行上的模型号`).toBe(oldQuote(row).modelKey)
         if (row.local) {
           expect(price, `${row.label}：本机跑，已知 0`).toMatchObject({ kind: 'local', usd: 0 })
+        } else if (row.rough !== undefined) {
+          expect(price, `${row.label}：改前没有价，现在写得出一次读图约多少`).toMatchObject({ kind: 'rough', mediaKind: 'image', basis: 'official-token', perCall: true, unit: row.unit, usd: expect.closeTo(row.rough, 8) })
+          expect(sumPricesByUnit([{ vendorKey: row.vendorKey, price }]), `${row.label}：合计不算粗估`).toMatchObject({ unknownCount: 1, subtotals: [] })
         } else if (row.base === null) {
           expect(price, `${row.label}：改前估不出，改后也不印价`).toBeNull()
         } else {
