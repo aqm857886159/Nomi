@@ -5,6 +5,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { arrivalBounds, composerOverflowSide, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint, type ComposerWatch } from '../components/canvasArrivalModel'
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
+import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import type { FocusViewRect } from './focusViewportRecovery'
@@ -60,7 +61,7 @@ export function useCanvasArrivalHint(input: {
   // 刚盯上时生成框往往还没挂上：等它挂上再量（有期限，同 useSelectionComposerPan 等首帧的 500ms），不拿估高去判。
   const composerWaitRef = React.useRef(0)
   const [composerFrame, setComposerFrame] = React.useState(0)
-  const baselineRef = React.useRef<{ generation: number; ids: Set<string> } | null>(null)
+  const baselineRef = React.useRef<{ generation: number; ids: Set<string>; width: number; height: number } | null>(null)
   const [unseen, setUnseen] = React.useState<string[]>([])
   const unseenRef = React.useRef(unseen)
   unseenRef.current = unseen
@@ -82,7 +83,8 @@ export function useCanvasArrivalHint(input: {
       return
     }
     const generation = getUndoJournalGeneration()
-    const baseline = baselineRef.current && baselineRef.current.generation === generation ? baselineRef.current.ids : null
+    const prior = baselineRef.current?.generation === generation ? baselineRef.current : null
+    const baseline = prior?.ids ?? null
     const next = nextUnseenArrivals({ previousIds: baseline, unseen: baseline ? unseenRef.current : [], nodes: allNodes, activeCategoryId, visible })
     const storeState = useGenerationCanvasStore.getState()
     const selectedId = storeState.selectedNodeIds.length === 1 ? storeState.selectedNodeIds[0]! : null
@@ -90,13 +92,16 @@ export function useCanvasArrivalHint(input: {
     const arrivedUnrevealed = Boolean(selected && baseline && !baseline.has(selected.id)
       && selectionRevealMode(selected.id, [], storeState.edges) === null)
     const previousWatch = composerWatchRef.current
-    composerWatchRef.current = nextComposerWatch(previousWatch, selected, arrivedUnrevealed)
+    // 助手展开、时间轴抬高时，卡和选区都没变，原先露出的生成钮却可能被裁。只补查这一张，不替用户移画布。
+    const lostRoom = Boolean(prior && visible && selected && previousWatch?.id === selected.id
+      && (stageSize.width < prior.width || stageSize.height < prior.height) && shouldMountGenerationComposer(selected))
+    composerWatchRef.current = nextComposerWatch(previousWatch, selected, arrivedUnrevealed || lostRoom)
     if (composerWatchRef.current?.armed && !(previousWatch?.armed && previousWatch.id === composerWatchRef.current.id)) {
       composerWaitRef.current = performance.now() + 500
     }
-    baselineRef.current = { generation, ids: new Set(allNodes.map((node) => node.id)) }
+    baselineRef.current = { generation, ids: new Set(allNodes.map((node) => node.id)), width: stageSize.width, height: stageSize.height }
     setUnseen((previous) => (previous.length === next.length && previous.every((id, index) => id === next[index]) ? previous : next))
-  }, [activeCategoryId, allNodes, ready, visible])
+  }, [activeCategoryId, allNodes, ready, stageSize.height, stageSize.width, visible])
 
   // 仅选区变化（nodes 未变）时同步 composerWatch：记录新单选节点的基准尺寸，换选 / 取消选中时撤防并清掉已有 composerHint。
   // nodes 同步变了（如新建并选中）则交给上面按 allNodes 触发的 effect，避免在 baseline 更新前抢跑。

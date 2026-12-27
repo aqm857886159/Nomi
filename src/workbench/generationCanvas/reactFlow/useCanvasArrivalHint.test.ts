@@ -1,5 +1,5 @@
 import React from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { composerOverflowSide } from '../components/canvasArrivalModel'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -69,6 +69,54 @@ describe('composer hint and its click agree', () => {
 describe('useCanvasArrivalHint shell selection isolation', () => {
   afterEach(() => {
     useGenerationCanvasStore.setState(useGenerationCanvasStore.getInitialState(), true)
+  })
+
+  it('offers a single reveal when the assistant makes an already selected composer unreachable, without moving the canvas', () => {
+    const nodes: GenerationCanvasNode[] = [
+      { id: 'shot', kind: 'image', title: 'Shot', categoryId: 'shots', position: { x: 436, y: 210 } },
+    ]
+    useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds: ['shot'] })
+    const viewport = { x: 0, y: 0, zoom: 1 }
+    const getViewport = () => viewport
+    const animateViewportTo = vi.fn()
+    const size = { width: 1212, height: 845 }
+    const composer = { getBoundingClientRect: () => ({ width: 600, height: 216 }) }
+    const shell = { querySelector: (selector: string) => selector === '[data-composer-host="canvas"]' ? composer : null }
+    const hostRef = { current: {
+      getBoundingClientRect: () => size,
+      querySelector: () => shell,
+      querySelectorAll: () => [],
+      closest: () => null,
+    } as unknown as HTMLDivElement }
+    vi.stubGlobal('CSS', { escape: (s: string) => s })
+    const renderer = createReactTestRenderer()
+    let current!: ReturnType<typeof useCanvasArrivalHint>
+    function Host({ width }: { width: number }) {
+      current = useCanvasArrivalHint({
+        ready: true, allNodes: nodes, activeCategoryId: 'shots', getViewport,
+        viewportSettleVersion: 0, stageSize: { width, height: size.height }, animateViewportTo, hostRef,
+      })
+      return null
+    }
+    const render = (width: number) => {
+      size.width = width
+      renderer.render(React.createElement(Host, { width }))
+      renderer.flushPassiveEffects()
+      return current.hint
+    }
+    try {
+      expect(render(1212)).toBeNull()
+      expect(render(814)).toMatchObject({ kind: 'composer', direction: 'right', nodeIds: ['shot'] })
+      expect(animateViewportTo).not.toHaveBeenCalled()
+      expect(render(1212)).toBeNull()
+      expect(render(814)).toMatchObject({ kind: 'composer', direction: 'right' })
+      current.goToArrivals()
+      expect(animateViewportTo).toHaveBeenCalledTimes(1)
+      expect(render(814)).toBeNull()
+    } finally {
+      renderer.close()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('does not re-render its host component when selectedNodeIds changes', () => {

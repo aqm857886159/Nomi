@@ -148,7 +148,8 @@ export default function GenerationWorkspace({
           'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft',
         )}
       >
-        <div ref={setCanvasCell} className={cn('workbench-generation__canvas', 'relative min-h-0 min-w-0 flex-1 overflow-hidden')}>
+        {/* 和内层舞台一样只裁切。hidden 仍能被聚焦或 scrollIntoView 悄悄滚动，连整张卡和底排都会一起错位。 */}
+        <div ref={setCanvasCell} className={cn('workbench-generation__canvas', 'relative min-h-0 min-w-0 flex-1 overflow-clip')}>
           {/* 格子里除灯箱以外的一切都住这一层（不占盒子，布局与命中照旧以格子为准）；灯箱 portal 到格子本身、在它外面，所以盖着时只有它能点。 */}
           <div ref={setPageLayerHost} className="contents" inert={canvasCovered} data-generation-canvas-content>
             {/* 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。 */}
