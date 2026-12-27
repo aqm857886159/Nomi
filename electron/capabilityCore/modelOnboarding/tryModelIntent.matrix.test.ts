@@ -253,7 +253,10 @@ describe("model trial intent class matrix", () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     restarted?.dispose(); anotherHost?.dispose();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
     fs.rmSync(root, { recursive: true, force: true });
   });
 
