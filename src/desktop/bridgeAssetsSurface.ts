@@ -32,6 +32,7 @@ export type DesktopAssetsSurface = {
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     url: string
+    surface?: 'agent-composer'
     kind?: string
     fileName?: string
     ownerNodeId?: string | null

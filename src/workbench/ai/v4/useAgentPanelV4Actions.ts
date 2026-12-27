@@ -178,7 +178,12 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
 /** `onFull` = 选了不自动、又装满了，他还按发送：这句不发、草稿留着，请他先整理。 */
 export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
-  const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  const [reported, setFailure] = React.useState<AgentPanelV4ActionFailure | 'attachments_too_many' | null>(null)
+  // 超额只记发生过，数量随草稿实时变化。别的失败回执不能被删附件抹掉。
+  const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+  const excess = useWorkbenchStore(state => reported === 'attachments_too_many' ? state.projectAgentAttachments.length - limit : 0)
+  const failure: AgentPanelV4ActionFailure | null = reported !== 'attachments_too_many' ? reported
+    : excess > 0 ? { localizedReason: t('runtime.attachments.sendLimit', { limit, excess }), raw: reported } : null
   /** 他点的那次整理。写着原因 = 没整理成；没写 = 还在等回话。 */
   const [tidyRun, setTidyRun] = React.useState<Readonly<{ sessionId: string; reason?: string }> | null>(null)
   const error = failure?.localizedReason ?? ''
@@ -246,9 +251,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
     const capturedAttachments = replaying ? [] : state.projectAgentAttachments
-    const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
     if (capturedAttachments.length > limit) {
-      setFailure({ localizedReason: t('runtime.attachments.sendLimit', { limit, excess: capturedAttachments.length - limit }), raw: 'attachments_too_many' })
+      setFailure('attachments_too_many')
       return false
     }
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
@@ -366,7 +370,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull, limit])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending

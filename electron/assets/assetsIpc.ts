@@ -8,6 +8,7 @@ import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
 import { getAutoSavePrefs, setAutoSavePrefs, type AutoSavePrefs } from "./downloadPrefs";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset, importRemoteAsset } from "./projectAssetStore";
+import { MediaImportRejectedError } from "./assetImportAdmission";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
 import type { AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
@@ -69,7 +70,7 @@ async function importAssetResult(
   try {
     const asset = await observeAssetImport(async () => {
       const assertCurrent = capture();
-      const { importLocalFile, MediaImportRejectedError, AssetImportCancelledError } = await import('./localFileImport');
+      const { importLocalFile, AssetImportCancelledError } = await import('./localFileImport');
       try {
         const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
           allowSourcePath,
@@ -216,7 +217,9 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
         return importRemoteAsset(payload, { assertCurrent, untrustedRendererIpc: true });
       });
       return { ok: true, asset };
-    } catch (error) { return importFailure(error, providerMediaSaveFailure(error)); }
+    } catch (error) {
+      return importFailure(error, error instanceof MediaImportRejectedError ? error.rejection.reason : providerMediaSaveFailure(error));
+    }
   });
   // 懒自愈也是导入转码那扇门：跟着发起窗口和应用退出走，同一个排空等它真停。
   ipcMain.handle("nomi:assets:ensure-playable", async (event, payload) => {

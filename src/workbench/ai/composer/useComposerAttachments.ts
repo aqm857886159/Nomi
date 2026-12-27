@@ -1,5 +1,6 @@
 import React from 'react'
 import i18n from '../../../i18n'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { mediaKindFromContentType, mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
 import { admitMediaImport, type MediaKind } from '../../../../electron/shared/contracts/mediaImportPolicy'
@@ -94,6 +95,18 @@ export function useComposerAttachments(opts: {
     return false
   }, [surface])
 
+  const removeAttachment = React.useCallback((id: string) => {
+    if (surface) onErrorRef.current?.('')
+    attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id)
+      if (target?.previewUrl) {
+        try { URL.revokeObjectURL(target.previewUrl) } catch { /* noop */ }
+      }
+      return prev.filter((item) => item.id !== id)
+    })
+  }, [setAttachments, surface])
+
   const uploadOne = React.useCallback(async (id: string, file: File | AssetRef, context: ProjectExecutionContext) => {
     const settle = (update: (item: ComposerAttachment) => ComposerAttachment) => {
       if (settleAttachment) settleAttachment(context, id, update)
@@ -102,10 +115,10 @@ export function useComposerAttachments(opts: {
     }
     try {
       context.assertCurrent()
-      const meta = { projectBinding: context.binding, assertCurrent: context.assertCurrent }
+      const meta = { projectBinding: context.binding, assertCurrent: context.assertCurrent, surface }
       const asset = 'origin' in file
         ? await importWorkbenchRemoteAssetUrl(file.renderUrl, file.name, meta)
-        : await importWorkbenchLocalAssetFile(file, file.name, { ...meta, surface })
+        : await importWorkbenchLocalAssetFile(file, file.name, meta)
       context.assertCurrent()
       const url = readAssetUrl(asset)
       const contentHash = readAssetContentHash(asset)
@@ -129,12 +142,21 @@ export function useComposerAttachments(opts: {
         })
         return null
       }
+      // 项目索引可能已经过期。主进程拒收时释放本次占位，不能留一条永远发不出的附件。
+      if (surface && caught instanceof AssetImportError && (caught.reason === 'over-hard-cap' || caught.reason === 'unsupported-kind')) {
+        if (!attachmentsRef.current.some(item => item.id === id)) return null
+        removeAttachment(id)
+        onErrorRef.current?.(caught.reason === 'over-hard-cap'
+          ? oversizedAttachment(file.name)
+          : i18n.t('assetLibrary.rejectedUnsupportedUnknown', { name: file.name }))
+        return null
+      }
       const message = caught instanceof Error ? caught.message : i18n.t('runtime.attachments.uploadFailed')
       settle(item => ({ ...item, status: 'error', error: message }))
       onErrorRef.current?.(i18n.t('runtime.attachments.uploadFailedWithName', { name: file.name, message }))
       return null
     }
-  }, [setAttachments, settleAttachment, surface])
+  }, [setAttachments, settleAttachment, surface, removeAttachment])
 
   const addAsset = React.useCallback((selected: AssetRef) => {
     return withProjectAction(context => {
@@ -168,14 +190,14 @@ export function useComposerAttachments(opts: {
       }
       if (!available(1)) return Promise.resolve(null)
       if (surface) {
-        const reason = agentFileRejection(asset.name, asset.kind, 0)
+        const reason = agentFileRejection(asset.name, asset.kind, asset.sizeBytes ?? 0)
         onErrorRef.current?.(reason ?? '')
         if (reason) return Promise.resolve(null)
       }
       const id = nextAttachmentId()
       const attachment: ComposerAttachment = { id, referenceSource: source, fileName: asset.name,
         ...(referenceNode ? { referenceNode } : {}),
-        contentType: `${asset.kind}/${asset.kind === 'image' ? 'png' : 'octet-stream'}`, sizeBytes: 0,
+        contentType: `${asset.kind}/${asset.kind === 'image' ? 'png' : 'octet-stream'}`, sizeBytes: asset.sizeBytes ?? 0,
         kind: asset.kind === 'image' ? 'image' : 'file', status: 'uploading',
         previewUrl: asset.kind === 'image' ? asset.renderUrl : undefined }
       // Reserve synchronously: two picks before the next render must start one I/O.
@@ -228,18 +250,6 @@ export function useComposerAttachments(opts: {
       for (const { id, file } of accepted) void uploadOne(id, file, context)
     })
   }, [setAttachments, uploadOne, available, surface])
-
-  const removeAttachment = React.useCallback((id: string) => {
-    if (surface) onErrorRef.current?.('')
-    attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
-    setAttachments((prev) => {
-      const target = prev.find((item) => item.id === id)
-      if (target?.previewUrl) {
-        try { URL.revokeObjectURL(target.previewUrl) } catch { /* noop */ }
-      }
-      return prev.filter((item) => item.id !== id)
-    })
-  }, [setAttachments, surface])
 
   const onInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     addFiles(event.currentTarget.files)

@@ -16,6 +16,16 @@ afterEach(() => {
 })
 
 describe('local asset upload transport', () => {
+  it('mention admission: sends the agent surface only on assistant URL imports', async () => {
+    const importRemoteUrl = vi.fn(async () => ({ ok: true, asset: { id: 'stored' } }))
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets: { importRemoteUrl } } } })
+    const url = 'nomi-local://asset/p/short.wav'
+    await importWorkbenchRemoteAssetUrl(url, 'short.wav', { ...issued('p'), surface: 'agent-composer' })
+    await importWorkbenchRemoteAssetUrl(url, 'short.wav', issued('p'))
+    expect(importRemoteUrl).toHaveBeenNthCalledWith(1, expect.objectContaining({ surface: 'agent-composer', url }))
+    expect(importRemoteUrl).toHaveBeenNthCalledWith(2, expect.not.objectContaining({ surface: 'agent-composer' }))
+  })
+
   it('agent file boundary: both native-file and byte imports keep the assistant surface, ordinary imports do not', async () => {
     const importNativeFile = vi.fn(async () => null)
     const importFile = vi.fn(async () => ({ ok: true, asset: { id: 'brief' } }))

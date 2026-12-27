@@ -1,7 +1,8 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AssetRef } from '../../assets/assetTypes'
+import { workspaceNodeToAssetRef, type AssetRef } from '../../assets/assetTypes'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { COMPOSER_ATTACHMENT_MAX_BYTES, type ComposerAttachment } from './composerAttachmentTypes'
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
@@ -183,6 +184,29 @@ describe('composer reference admission and delayed settlement', () => {
     expect(fixture.local.mock.calls.every(([, , options]) => options.surface === 'agent-composer')).toBe(true)
     expect(attachments.map(file => file.fileName)).toEqual(names)
     expect(onError).toHaveBeenLastCalledWith('assetLibrary.rejectedUnsupportedKind')
+  })
+
+  it('mention admission: an indexed large WAV never reserves a slot or starts import', async () => {
+    const wav = workspaceNodeToAssetRef({ id: 'wav', name: 'long.wav', relativePath: 'long.wav',
+      contentType: 'audio/wav', kind: 'audio', size: COMPOSER_ATTACHMENT_MAX_BYTES + 1 }, 'project-a')!
+    await act(async () => { expect(await api.addAsset(wav)).toBeNull() })
+    expect(fixture.remote).not.toHaveBeenCalled()
+    expect(attachments).toEqual([])
+    expect(onError).toHaveBeenLastCalledWith('runtime.attachments.tooLarge')
+  })
+
+  it('mention admission: drops only a rejected reservation and leaves the final slot available for retry', async () => {
+    const before = stored(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments - 1)
+    await act(async () => { replace(before) })
+    fixture.remote.mockRejectedValueOnce(new AssetImportError({ code: 'capability_execution_failed', reason: 'over-hard-cap' }))
+    await act(async () => { expect(await api.addAsset(projectAsset())).toBeNull() })
+    expect(fixture.remote).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ surface: 'agent-composer' }))
+    expect(attachments).toEqual(before)
+    expect(onError).toHaveBeenLastCalledWith('runtime.attachments.tooLarge')
+    fixture.remote.mockResolvedValueOnce(receipt('fresh'))
+    await act(async () => { expect(await api.addAsset(projectAsset())).toBeTruthy() })
+    expect(attachments.at(-1)?.status).toBe('ready')
+    expect(attachments).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
   })
 
   it('agent file boundary: rejects 3D references and reports the original size limit in the selected language', async () => {

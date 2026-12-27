@@ -88,7 +88,7 @@ export async function importWorkbenchLocalAssetFile(
 export async function importWorkbenchRemoteAssetUrl(
   url: string,
   name: string | undefined,
-  meta: UploadWorkbenchAssetMeta,
+  meta: UploadWorkbenchAssetMeta & { surface?: 'agent-composer' },
 ): Promise<WorkbenchAssetDto> {
   meta.assertCurrent()
   const desktop = requireDesktopRuntime('remote asset import')
@@ -96,6 +96,7 @@ export async function importWorkbenchRemoteAssetUrl(
     projectId: meta.projectBinding.projectId,
     projectBinding: meta.projectBinding,
     url,
+    ...(meta.surface ? { surface: meta.surface } : {}),
     kind: meta.kind || 'upload',
     ...(meta.kind === 'generated' ? { expectedKind: meta.expectedKind, linkOf: 'new-result' } : { expectedKind: null }),
     fileName: name,
