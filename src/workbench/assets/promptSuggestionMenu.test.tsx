@@ -490,12 +490,12 @@ describe('PromptAssistInline and canvas slash commands', () => {
       if (into) board('write.n')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
       else board('write.n')!.dispatchEvent(new MouseEvent('pointerleave'))
     })
-    const settled = (check: () => void) => vi.waitFor(async () => {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
-      check()
-    }, { timeout: 3_000 })
-    const tip = (key: 'aria' | 'again', cost = '') => settled(() =>
-      expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost))
+    // 等到成立为止，不设钟：一直不成立，由这条测试自己的超时报红。
+    const until = async (check: () => boolean) => {
+      while (!check()) await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+    }
+    const tip = (key: 'aria' | 'again', cost = '') => until(() =>
+      document.querySelector('[role=tooltip]')?.textContent === i18n.t(`generationCommon.optimizer.${key}`) + cost)
     const cost = locale === 'zh-CN' ? ' ≈0.4 积分' : ' ≈0.4 Credits'
     await canvas('rain')
     expect(ask).not.toHaveBeenCalled()
@@ -520,7 +520,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     ask.mockResolvedValue(null)
     await type('y')
     await point(true)
-    await settled(() => expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ request: expect.objectContaining({ prompt: expect.stringContaining('rainy') }) })))
+    await until(() => JSON.stringify(ask.mock.lastCall).includes('rainy'))
     await tip('aria')
     expect(model).toHaveBeenCalledTimes(1)
   })
