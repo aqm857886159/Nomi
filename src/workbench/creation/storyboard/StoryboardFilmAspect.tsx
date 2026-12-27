@@ -4,6 +4,7 @@ import { NomiSelect } from '../../../design'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import type { EditStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { overriddenAspectCount, planDefaultAspect, setPlanDefaultAspect, unsupportedFilmDefaultKeys } from '../../generationCanvas/agent/storyboardShotScope'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { resolveShotArchetypeMode } from './shotRow/shotRowModel'
@@ -13,7 +14,7 @@ export default function StoryboardFilmAspect({ plan, imageModelOptions, videoMod
   plan: StoryboardPlan
   imageModelOptions: ModelOption[]
   videoModelOptions: ModelOption[]
-  onChange: (plan: StoryboardPlan) => void
+  onChange: EditStoryboardPlan
 }): JSX.Element | null {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
@@ -29,7 +30,7 @@ export default function StoryboardFilmAspect({ plan, imageModelOptions, videoMod
   if (plan.shots.length === 0) return null
   return <>
     <span data-storyboard-aspect-default={aspect || 'model-default'}>
-      <NomiSelect ariaLabel={t('storyboardEditor.aspectScope.film')} leadingLabel={t('storyboardEditor.aspectScope.film')} size="xs" value={aspect} options={options} onChange={value => onChange(setPlanDefaultAspect(plan, value))} />
+      <NomiSelect ariaLabel={t('storyboardEditor.aspectScope.film')} leadingLabel={t('storyboardEditor.aspectScope.film')} size="xs" value={aspect} options={options} onChange={value => onChange(latest => setPlanDefaultAspect(latest, value))} />
     </span>
     {overrides > 0 ? <span className="text-micro text-nomi-ink-40">{t('storyboardEditor.aspectScope.bulkHint', { count: overrides })}</span> : null}
     {unsupported > 0 ? <span className="text-micro text-nomi-ink-40">{t('storyboardEditor.aspectScope.unsupportedHint', { count: unsupported })}</span> : null}
