@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 const capabilityRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-rpc-server-cap-"));
 
 import { startRpcServer, type RpcServerHandle } from "./rpcServer";
+import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from "./mcpLoopbackRpcRequest";
+import { mcpUsageRegistry } from "./mcpUsageRegistry";
 import { canvasReadSurfaceRuntime } from "./canvasReadSurfaceRuntime";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 import { ensureToken, signMcpClient, type AuthenticatedMcpClient } from "./security";
@@ -102,12 +104,13 @@ async function rpc(
     connectionNonce?: string;
     connectionAttestation?: string;
   },
-  flags: { documentConfirmed?: boolean } = {},
+  flags: { documentConfirmed?: boolean; call?: { tool: string; id: string } } = {},
 ) {
   const res = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
+      ...(flags.call ? { [MCP_CALL_TOOL_HEADER]: flags.call.tool, [MCP_CALL_ID_HEADER]: flags.call.id } : {}),
       ...(auth ? { authorization: `Bearer ${auth}` } : {}),
       ...(identity
         ? {
@@ -426,7 +429,13 @@ describe("capabilityCore/rpcServer", () => {
       connectionAttestation: getMcpConnectionAttestation(context),
     };
 
-    const created = await rpc("project.create", { name: "RPC connection project" }, token, connection);
+    const lastSession = () => mcpUsageRegistry().snapshot().codex?.lastProjectSession;
+    const beforeSession = lastSession();
+    // 冒用工具名也不是会话回执。创建项目和列项目都没有替助手打开它。
+    const created = await rpc("project.create", { name: "RPC connection project" }, token, connection, {
+      call: { tool: "nomi_session_open", id: "mislabelled-create" },
+    });
+    expect(lastSession()).toEqual(beforeSession);
     const createdResult = created.body.result as { id: string; projectSelectionHandle: string };
     expect(createdResult.projectSelectionHandle).toEqual(expect.any(String));
 
@@ -437,6 +446,7 @@ describe("capabilityCore/rpcServer", () => {
       },
       token,
       connection,
+      { call: { tool: "nomi_session_open", id: "real-session" } },
     );
     expect(opened.body.result).toMatchObject({
       protocolVersion: 2,
@@ -452,6 +462,8 @@ describe("capabilityCore/rpcServer", () => {
         "timeline:read",
       ]),
     });
+    const receipt = lastSession();
+    expect(receipt).toEqual({ name: "RPC connection project", at: expect.any(Number) });
     const canonicalRead = await rpc(
       "canvas.read",
       {
@@ -481,9 +493,11 @@ describe("capabilityCore/rpcServer", () => {
         ...connection,
         connectionAttestation: getMcpConnectionAttestation(otherContext),
       },
+      { call: { tool: "nomi_session_open", id: "refused-replay" } },
     );
     expect(replay.status).toBe(403);
     expect(replay.body.ok).toBe(false);
+    expect(lastSession()).toEqual(receipt);
   });
 
   it("rejects a stolen lease replayed by a second same-client transport over the whole RPC boundary", async () => {

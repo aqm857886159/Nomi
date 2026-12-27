@@ -101,7 +101,7 @@ try {
   await expect(written).toContainText(/重启 Claude Code 后生效|Restart Claude Code/)
   await expect(panel.locator('[data-assistant-dot="yellow"]').first()).toBeVisible() // board:McpConnectionStatus/status.client-dot
   await expect(written).toContainText(/配置能用：\d+ 个工具可用/) // board:McpConnectionStatus/box.written
-  await expect(panel.getByText(uiText('zh-CN', 'onboardingProviders.assistant.status.pending'), { exact: true })).toBeVisible() // board:McpConnectionStatus/status.header-badge
+  await expect(panel.getByText(uiText('zh-CN', 'onboardingProviders.assistant.status.configured'), { exact: true })).toBeVisible() // board:McpConnectionStatus/status.header-badge
   await expect(panel.locator('[data-assistant-open-nomi-first]')).toBeVisible() // board:McpConnectionStatus/footer.open-nomi-first
   await snap(win, 'zh-light-01-written')
 
