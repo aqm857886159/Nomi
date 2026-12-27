@@ -191,7 +191,7 @@ test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 
   assert.deepEqual(failed, [])
   assert.match(text, /\[pre-push\] ⚠ 自写登记范围里的行数多了 18 行/)
   assert.match(text, /\[pre-push\] ⚠ 新引进的库 foo/)
-  assert.match(text, /\[pre-push\]   → 一个库一行/)
+  assert.match(text, /\[pre-push\] {3}→ 一个库一行/)
   assert.doesNotMatch(text, /普通通过说明/)
   assert.doesNotMatch(text, /非正文门岗的普通提示/)
 })
