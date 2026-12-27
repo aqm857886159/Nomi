@@ -320,10 +320,17 @@ test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没�
   const base = { Foo: { board: 'Foo', elements: [ELEMENT()] } }
   const head = { Foo: { board: 'Foo', elements: [ELEMENT(), ELEMENT({ id: 'new' })] } }
   const headSha = 'abcdef1234567890abcdef1234567890abcdef12'
-  const result = judge({ body: SHORT_CARD, files: [M('docs/design/boards/2026-10-28/Foo.board.json')], evidence: { headSha, boards: head, baseBoards: base } })
+  const boardFile = [M('docs/design/boards/2026-10-28/Foo.board.json')]
+  const result = judge({ body: SHORT_CARD, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
   assert.equal(result.processTier.tier, PROCESS_TIERS.SHORT)
   assert.equal(result.blocked, true, text(result))
-  assert.match(text(result), /拍板清单合同/)
+  assert.equal(result.boardContracts.hit, true)
+  assert.equal(result.ratchets.hit, false)
+  assert.match(text(result), /样张合同变更/)
+  assert.doesNotMatch(text(result), /拍板清单合同|治理棘轮命中/)
+  const approved = judge({ body: `${SHORT_CARD}\n通过：已核对样张合同 ${headSha.slice(0, 12)}\n`, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
+  assert.equal(approved.processTier.tier, PROCESS_TIERS.SHORT)
+  assert.equal(approved.blocked, false, text(approved))
 })
 
 // ── 回放护栏 ─────────────────────────────────────────────────────────────────────────────────────────────────

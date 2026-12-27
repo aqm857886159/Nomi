@@ -84,7 +84,7 @@ export function loadScenarios(root) {
 
 export const scenarioIds = (entries) => entries.map((entry) => entry.data?.id).filter(Boolean)
 
-/** 同 loadScenarios，但内容由调用方给（readText(文件名) → 文本，取不到 null）：CI 读 base 与 HEAD 的 git 版本，合并前扫描走 gh api，不碰检出。 */
+/** 同 loadScenarios，但内容由调用方给（readText(文件名) → 文本，取不到 null）：推送前与云端 PR Body 直接读 base 与 HEAD 的 git 版本，不碰检出。 */
 export function scenarioEntriesFromReader(names, readText) {
   return names.filter((name) => name.endsWith('.json')).sort().map((name) => {
     const file = `${SCENARIO_DIR}/${name}`
@@ -100,7 +100,7 @@ export function scenarioEntriesFromReader(names, readText) {
 
 /**
  * 证据行里的场景 id 算不算「已知」（G-perfreg，2026-10-15）：已知 = (基线登记表 − 本 PR 删掉的) ∪ 本 PR 新增 / 改动的文件里能解析出 id 的。
- * 全仓只这一个算法：CI（check:pr-judgement）与合并前扫描（merge-preflight）都调它，只是取数方式不同。
+ * 全仓只这一个算法：推送前与云端「PR Body」（scripts/check-pr-judgement.mjs）都调它。
  *
  * 分工（判据政策 vs 可扩充数据）：
  *   · 判据代码与政策表（路由表 test-routing.json 等）一律取 main，PR 不能放宽自己的要求；

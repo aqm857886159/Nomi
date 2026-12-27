@@ -86,7 +86,7 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
  * 验收之后允许免重验的非产品路径：文档、测试、非棘轮登记表 / 基线 JSON（不含 src/electron 产品源码、不含治理棘轮文件，且禁止符号链接）。
  */
 export const EVIDENCE_EXTENSIONS = /\.(?:json|md|txt|csv|log)$/i
-// 四类云端治理棘轮文件（拍板清单 / 性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）绝不算「非产品免重验路径」，
+// 样张合同（拍板清单）与三类云端治理棘轮文件（性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）绝不算「非产品免重验路径」，
 // 「通过」之后再改其中任何一类都必须按新 HEAD 重验。
 const GOVERNANCE_RATCHET_PATH_RE = /^(?:docs\/design\/boards\/|tests\/perf\/scenarios\/|eslint-suppressions\.json$|docs\/engineering\/generated-allowlist\.json$)/i
 const NON_PRODUCT_REVIEW_PATTERNS = Object.freeze([

@@ -1,6 +1,6 @@
-// 云端治理棘轮（拍板清单合同 / 性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）的纯函数判据。
+// 样张合同变更（docs/design/boards/**，2026-10-22 用户拍板）与三类云端治理棘轮（性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）的纯函数判据。
 // 零 npm 依赖（仅 node 内置模块），供 PR Body 工作流 / check-pr-judgement / perf-scenarios-lib / lint:changed 共用。
-// 不再使用本机 approvals.jsonl：任何命中治理棘轮的 PR，与碰底线四样共用同一套云端 PR Body「非作者通过 + 提交号」规则。
+// 不再使用本机 approvals.jsonl：样张合同变更与命中治理棘轮的 PR，与碰底线四样共用同一套云端 PR Body「非作者通过 + 提交号」规则。
 import crypto from 'node:crypto'
 import path from 'node:path'
 
@@ -22,7 +22,7 @@ export const sha256Of = (value) => crypto
   .update(typeof value === 'string' ? value : canonicalJson(value))
   .digest('hex')
 
-// ── 1. 拍板清单（docs/design/boards/**）合同差异 ─────────────────────────────────────────────────────────────
+// ── 1. 样张合同变更（docs/design/boards/**，2026-10-22 用户拍板；只走正文非作者「通过 + 提交号」，不另挂治理棘轮）──
 
 /** 板的白名单：元素的实现进度字段，实现线推进时合理会改。其余（含板级字段 functionCensus / 设计来源 / stage、元素的用户原话）全算合同。 */
 export const BOARD_PROGRESS_FIELDS = Object.freeze(['status', 'assertions', 'owner'])
@@ -371,14 +371,54 @@ export function resolveEffectiveAllowlist({ files = [], baseAllowlist = undefine
   }
 }
 
-// ── 5. 统一云端治理棘轮检测（并入 PR Body 同一套「非作者通过 + 提交号」判据）───────────────────────────────────
+// ── 5. 样张合同变更检测 & 统一云端治理棘轮检测（均并入 PR Body 同一套「非作者通过 + 提交号」判据）─────────────────
 
 const resolveMaybeFn = (value) => (typeof value === 'function' ? value() : value)
 
-export function detectGovernanceRatchets({
+/**
+ * 样张合同变更检测（docs/design/boards/**，2026-10-22 用户拍板）：
+ * 仅推进实现进度（元素 status/assertions/owner 或 explored|approved → built）零人工放行；
+ * 任何合同差异只走 PR 正文非作者「通过 + 提交号」这一处手续，不再重复挂治理棘轮。
+ */
+export function detectBoardContractChanges({
   files = [],
   boards = undefined,
   baseBoards = undefined,
+} = {}) {
+  const normFiles = files.map((file) => String(typeof file === 'string' ? file : file?.path ?? '').replaceAll('\\', '/'))
+  const hits = []
+  const lines = []
+  const addHit = (detail) => {
+    hits.push({ category: 'board-contract', label: '样张合同', detail })
+    lines.push(`· 样张合同变更：${detail}`)
+  }
+
+  const touchesBoards = normFiles.some((p) => p.startsWith('docs/design/boards/'))
+  if (touchesBoards || boards !== undefined || baseBoards !== undefined) {
+    const head = resolveMaybeFn(boards)
+    const base = resolveMaybeFn(baseBoards)
+    if (!head || !base) {
+      addHit('取不到 PR head 或 base 上的拍板清单（fail-closed）')
+    } else {
+      for (const name of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
+        const subject = boardApprovalSubject(name, base[name] ?? null, head[name] ?? null)
+        if (subject.needsApproval) {
+          addHit(`拍板图 ${name} ${describeBoardDiff(subject)}`)
+        }
+      }
+    }
+  }
+
+  return {
+    hit: hits.length > 0,
+    labels: hits.length > 0 ? ['样张合同'] : [],
+    hits,
+    lines,
+  }
+}
+
+export function detectGovernanceRatchets({
+  files = [],
   scenarios = undefined,
   suppressions = undefined,
   baseSuppressions = undefined,
@@ -395,24 +435,7 @@ export function detectGovernanceRatchets({
     lines.push(`· 治理棘轮命中（${label}）：${detail}`)
   }
 
-  // (1) 拍板清单合同（docs/design/boards/**）
-  const touchesBoards = normFiles.some((p) => p.startsWith('docs/design/boards/'))
-  if (touchesBoards || boards !== undefined || baseBoards !== undefined) {
-    const head = resolveMaybeFn(boards)
-    const base = resolveMaybeFn(baseBoards)
-    if (!head || !base) {
-      addHit('board-contract', '拍板清单合同', '取不到 PR head 或 base 上的拍板清单（fail-closed）')
-    } else {
-      for (const name of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
-        const subject = boardApprovalSubject(name, base[name] ?? null, head[name] ?? null)
-        if (subject.needsApproval) {
-          addHit('board-contract', '拍板清单合同', `拍板图 ${name} ${describeBoardDiff(subject)}`)
-        }
-      }
-    }
-  }
-
-  // (2) 性能场景政策变更（tests/perf/scenarios/*.json）
+  // (1) 性能场景政策变更（tests/perf/scenarios/*.json）
   const touchesPerfScenarios = normFiles.some((p) => /^tests\/perf\/scenarios\/[^/]+\.json$/i.test(p))
   if (touchesPerfScenarios || (scenarios !== undefined && scenarios !== null)) {
     const resolvedScenarios = resolveMaybeFn(scenarios)
@@ -425,7 +448,7 @@ export function detectGovernanceRatchets({
     }
   }
 
-  // (3) ESLint 批量抑制上涨（eslint-suppressions.json）
+  // (2) ESLint 批量抑制上涨（eslint-suppressions.json）
   const touchesSuppressions = normFiles.includes(SUPPRESSIONS_FILE)
   if (touchesSuppressions || suppressions !== undefined || baseSuppressions !== undefined) {
     const head = resolveMaybeFn(suppressions)
@@ -440,7 +463,7 @@ export function detectGovernanceRatchets({
     }
   }
 
-  // (4) 机器产出白名单放宽（docs/engineering/generated-allowlist.json）
+  // (3) 机器产出白名单放宽（docs/engineering/generated-allowlist.json）
   const touchesAllowlist = normFiles.includes(GENERATED_ALLOWLIST_PATH)
   if ((touchesAllowlist || headAllowlist !== undefined) && Array.isArray(headAllowlist)) {
     const subject = allowlistApprovalSubject(baseAllowlist ?? [], headAllowlist)

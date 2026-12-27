@@ -1,5 +1,5 @@
-// scripts/pr-body-criteria.mjs（推送前与合并前共用的 PR 正文判据库）的总入口测试。
-// 单项判据（设计卡格子、独立验收、逃逸合同、报告）的细节测试在 scripts/merge-preflight.node-test.mjs（判据从那里搬过来，测试没丢）。
+// scripts/pr-body-criteria.mjs（推送前与云端「PR Body」合并档共用的 PR 正文判据库）的总入口测试。
+// 核心硬阻断与样张合同/云端治理棘轮判据位于 scripts/lib/prBodyBlockers.mjs 与 scripts/lib/governanceRatchets.mjs。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -17,6 +17,8 @@ import {
   checkPaidRunId,
   classifyAcceptanceVerdict,
   classifyBottomLine,
+  detectBoardContractChanges,
+  detectGovernanceRatchets,
   englishHeadingHint,
   evaluatePrBody,
   isGrandfathered,
@@ -144,29 +146,52 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     assert.equal(res.blocked, false, `${testFile} should pass without review`)
   }
 
-  // 5) 反例：云端治理棘轮（拍板清单合同 / 性能场景政策 / eslint-suppressions 上涨 / 白名单放宽）无「通过」→ 必拦；带非作者「通过 + 提交号」→ 放行；只推进进度或下调 → 零人工放行
+  // 5) 反例：样张合同变更（docs/design/boards/**，只留正文「非作者通过 + 提交号」这一处手续，不进治理棘轮）与三类云端治理棘轮（性能场景政策 / eslint-suppressions 上涨 / 白名单放宽）无「通过」→ 必拦；带非作者「通过 + 提交号」→ 放行；只推进进度或下调 → 零人工放行
   const baseBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '确定', status: 'missing', owner: '#1', assertions: [] }] } }
   const progressOnlyBoard = { Main: { board: 'Main', stage: 'built', elements: [{ id: 'btn', label: '确定', status: 'implemented', owner: '#2', assertions: ['a'] }] } }
   const contractChangedBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '改了文案', status: 'missing', owner: '#1', assertions: [] }] } }
+  const boardFiles = [{ path: 'docs/design/boards/2026-12-26/Main.board.json', status: 'M' }]
+
+  // detectGovernanceRatchets 不再包含「拍板清单合同」，只管三类真实棘轮
+  assert.deepEqual(detectGovernanceRatchets({ files: boardFiles, baseBoards: baseBoard, boards: contractChangedBoard }), {
+    hit: false,
+    labels: [],
+    hits: [],
+    lines: [],
+  })
+  assert.equal(detectBoardContractChanges({ files: boardFiles, baseBoards: baseBoard, boards: progressOnlyBoard }).hit, false)
+  const detectedBoardChange = detectBoardContractChanges({ files: boardFiles, baseBoards: baseBoard, boards: contractChangedBoard })
+  assert.equal(detectedBoardChange.hit, true)
+  assert.deepEqual(detectedBoardChange.labels, ['样张合同'])
+  assert.match(detectedBoardChange.lines.join('\n'), /样张合同变更：拍板图 Main/)
+  assert.doesNotMatch(detectedBoardChange.lines.join('\n'), /拍板清单合同|治理棘轮命中/)
 
   // 拍板进度推进（status/assertions/owner + explored -> built）→ 零人工放行
-  assert.equal(evaluatePrBody({
+  const progressRes = evaluatePrBody({
     body: FIVE_LINE,
-    files: [{ path: 'docs/design/boards/2026-12-26/Main.board.json', status: 'M' }],
+    files: boardFiles,
     stage: 'merge',
     evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: progressOnlyBoard },
-  }).blocked, false)
+  })
+  assert.equal(progressRes.blocked, false)
+  assert.equal(progressRes.boardContracts.hit, false)
+  assert.equal(progressRes.ratchets.hit, false)
 
-  // 拍板合同变更 → 无「通过」必拦，有「通过 + HEAD」放行
-  assert.equal(evaluatePrBody({
+  // 样张合同变更 → 无「通过」必拦（只走样张合同单手续，不再报「治理棘轮命中（拍板清单合同）」），有「通过 + HEAD」放行
+  const boardBlocked = evaluatePrBody({
     body: FIVE_LINE,
-    files: [{ path: 'docs/design/boards/2026-12-26/Main.board.json', status: 'M' }],
+    files: boardFiles,
     stage: 'merge',
     evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
-  }).blocked, true)
+  })
+  assert.equal(boardBlocked.blocked, true)
+  assert.equal(boardBlocked.boardContracts.hit, true)
+  assert.equal(boardBlocked.ratchets.hit, false)
+  assert.match(boardBlocked.lines.join('\n'), /样张合同变更：拍板图 Main/)
+  assert.doesNotMatch(boardBlocked.lines.join('\n'), /拍板清单合同|治理棘轮命中/)
   assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n通过：已核对拍板合同 ${HEAD40.slice(0, 12)}\n`,
-    files: [{ path: 'docs/design/boards/2026-12-26/Main.board.json', status: 'M' }],
+    body: `${FIVE_LINE}\n通过：已核对样张合同 ${HEAD40.slice(0, 12)}\n`,
+    files: boardFiles,
     stage: 'merge',
     evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
   }).blocked, false)

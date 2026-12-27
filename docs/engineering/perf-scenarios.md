@@ -202,7 +202,7 @@ node scripts/perf-scenarios.mjs --measure-only --out perf-$(node -p "process.pla
 - **旧欠账**只对有同机证据且登记了 `budgetDebt` 的存量场景放行（棘轮照旧）；待测（pending）不是欠账，不放行。
 - 「不适用：理由」照旧，不要求原始结果。
 
-- **场景文件默认全拦、白名单放行**（2026-10-22）：场景文件按 base 与 head 的整份规范化内容对比；白名单（PR 可以自己改）只有 `feature` / `scale` / `group` 描述字段和 `baseline` 的 `machine` / `date` / `commit`，**其余任何差异**（预算、统计层级、尾部预算、主指标、预算状态、欠账 / 噪声、基线的 median / p95 / runs、待测状态、量具与参数、`budgetBasis`、以后新加的字段、整个文件被删、PR 新增的场景）判定一律用 base 的值，要用 PR 自己的值得协调确认（`node scripts/coord-approve.mjs --pr <号> --perf <场景 id>`，哈希绑整份规范化内容）。`merge-preflight` 没有记录红，CI 只提示「待协调确认」。机制见 `delivery-and-review.md` 的「协调确认记录」。基线刷新的批量确认是后续跟进。
+- **场景文件默认全拦、白名单放行**（2026-10-22）：场景文件按 base 与 head 的整份规范化内容对比；白名单（PR 可以自己改）只有 `feature` / `scale` / `group` 描述字段和 `baseline` 的 `machine` / `date` / `commit`，**其余任何差异**（预算、统计层级、尾部预算、主指标、预算状态、欠账 / 噪声、基线的 median / p95 / runs、待测状态、量具与参数、`budgetBasis`、以后新加的字段、整个文件被删、PR 新增的场景）判定一律用 base 的值，要用 PR 自己的值得由非作者在 PR 正文附「通过 + 提交号」，由云端「PR Body」检查把关（无「通过 + 提交号」即红）。机制见 `delivery-and-review.md`。基线刷新的批量确认是后续跟进。
 
 回滚：删掉 `test-routing.json` 里的 `evidenceJudgement` 一节，三处新口径同时退回旧判据。
 

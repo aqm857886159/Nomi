@@ -1,14 +1,14 @@
 // PR 正文 5 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
-//   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）或命中云端治理棘轮（拍板清单合同 / 性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
+//   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）、改了样张合同（docs/design/boards/**）或命中云端治理棘轮（性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
 //      要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；不认模型、不认机器、不要编号格式；
 //      基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、或验收后仅改非棘轮文档/测试均照算）。
-//      没碰底线且没碰治理棘轮的，零人工直接放行。
+//      没碰底线、没改样张合同且没碰治理棘轮的，零人工直接放行。
 //   2. 真花过钱必须有具体运行号（禁止占位词）。
 //   3. 改了存盘格式必须有老项目打开/迁移的实证（测试文件路径或运行/截图凭据，禁止空白或占位词）。
 //   4. 严禁明文密钥、API key、token、私钥或本机个人路径（/Users/、/private/tmp/、C:\Users\）。
 //   5. 自写登记范围里的行数净增了，要有一行「自写多 N 行：比过谁，为什么接不了」。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
-import { detectGovernanceRatchets } from './governanceRatchets.mjs'
+import { detectBoardContractChanges, detectGovernanceRatchets } from './governanceRatchets.mjs'
 
 export const PR_BODY_TEMPLATE = [
   '1. 做了什么：',
@@ -659,7 +659,7 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
   return { ok: true, applicable: false, lines: [] }
 }
 
-/** 5 条正文硬阻断 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
+/** 5 条正文硬阻断 + 样张合同变更 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
 export function runBodyBlockers({
   body,
   files,
@@ -670,6 +670,7 @@ export function runBodyBlockers({
   headSha = null,
   readReport = undefined,
   headRelation = undefined,
+  boardContracts = undefined,
   ratchets = undefined,
   boards = undefined,
   baseBoards = undefined,
@@ -680,10 +681,13 @@ export function runBodyBlockers({
   headAllowlist = undefined,
 }) {
   const bottomLine = classifyBottomLine(files)
-  const resolvedRatchets = ratchets ?? detectGovernanceRatchets({
+  const resolvedBoardContracts = boardContracts ?? detectBoardContractChanges({
     files,
     boards,
     baseBoards,
+  })
+  const resolvedRatchets = ratchets ?? detectGovernanceRatchets({
+    files,
     scenarios,
     suppressions,
     baseSuppressions,
@@ -691,8 +695,8 @@ export function runBodyBlockers({
     headAllowlist,
   })
   const reviewRequirement = {
-    hit: bottomLine.hit || resolvedRatchets.hit,
-    labels: [...new Set([...bottomLine.labels, ...resolvedRatchets.labels])],
+    hit: bottomLine.hit || resolvedBoardContracts.hit || resolvedRatchets.hit,
+    labels: [...new Set([...bottomLine.labels, ...resolvedBoardContracts.labels, ...resolvedRatchets.labels])],
   }
   const review = checkBottomLineReview(body, { bottomLine: reviewRequirement, stage, headSha, readReport, headRelation })
   const commentVeto = checkCommentVeto(comments, { headSha, headRelation })
@@ -705,9 +709,10 @@ export function runBodyBlockers({
     : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'
   return {
     bottomLine,
+    boardContracts: resolvedBoardContracts,
     ratchets: resolvedRatchets,
     blockers: { review, commentVeto, paidRun, saveFormat, secrets, selfWritten },
     ok: review.ok && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok,
-    lines: [headerLine, ...resolvedRatchets.lines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines],
+    lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines],
   }
 }
