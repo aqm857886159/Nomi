@@ -51,6 +51,7 @@ vi.mock('../../generation/list/generationListModelLabels', () => {
 })
 
 import i18n from '../../../i18n'
+import { sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { PendingSpendConfirm, PendingSpendRead, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import type { ProductionActionResult } from '../../production/productionRunApi'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -283,14 +284,17 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
 
   it.each(['reference', 'resolution'] as const)('付费卡换输入时只承认眼前这份价，更新后只交一次 %s', async change => {
     const quote = (credits: number) => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10,
-      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' })
+      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' } as const)
     const replacement = deferred<ReturnType<typeof quote>>()
     const vendorPricePreview = vi.fn().mockResolvedValueOnce(quote(2)).mockResolvedValueOnce(quote(3))
       .mockReturnValueOnce(replacement.promise).mockResolvedValueOnce(quote(3))
     vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
     const view = mount(ready(offer([shot(1), shot(2)])))
     await view.settle()
-    const prices = (first: number) => ({ price: { perItem: [{ amount: '≈' + first }, { amount: '≈3' }] } })
+    const prices = (first: number) => ({ price: { perItem: [first, 3].map(credits => ({
+      amount: sendCostPrinted(quote(credits), 'zh-CN', 'credits', i18n.t).text,
+      unit: 'credits',
+    })) } })
     expect(api.slot).toMatchObject(prices(2))
 
     if (change === 'reference') {
