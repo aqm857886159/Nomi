@@ -68,7 +68,7 @@ function pushEditBurstBarrier(nodeId: string, state: Parameters<typeof pushUndoS
 
 // 只有补偿可以还原成「从未有过文档」。事件层把 undefined 编为删键，手动清空仍写入空文档。
 const createBodyActions: CanvasSliceCreator<Pick<CanvasNodeActions, 'writeNodeBody' | 'restoreNodeBody'>> = (set, get) => {
-  function writeNodeBody(nodeId: string, contentJson: TiptapDocJson | undefined, options?: Parameters<CanvasNodeActions['writeNodeBody']>[2]) {
+  function commitBody(nodeId: string, contentJson: TiptapDocJson | undefined, options?: Parameters<CanvasNodeActions['writeNodeBody']>[2]) {
     const existing = get().nodes.find((candidate) => candidate.id === nodeId)
     if (!existing) return
     if (options?.undoPoint) pushUndoSnapshot(get())
@@ -89,7 +89,10 @@ const createBodyActions: CanvasSliceCreator<Pick<CanvasNodeActions, 'writeNodeBo
       emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch: { contentJson } } }])
     }
   }
-  return { writeNodeBody, restoreNodeBody: (nodeId, doc) => writeNodeBody(nodeId, doc ?? undefined) }
+  return {
+    writeNodeBody: (nodeId, doc, options) => commitBody(nodeId, doc, options),
+    restoreNodeBody: (nodeId, doc) => commitBody(nodeId, doc ?? undefined),
+  }
 }
 
 export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (set, get, store) => ({

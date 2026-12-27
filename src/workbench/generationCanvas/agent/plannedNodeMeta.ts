@@ -97,6 +97,14 @@ export function replacePlannedModel(meta: Record<string, unknown>, planned: Reco
   Object.assign(meta, planned);
 }
 
+/** 首次放上画布和后续改稿都按同一目标档案保留合法的显式参数。 */
+export function resolvePlannedParams(controls: readonly ModelParameterControl[], previousParams: Record<string, unknown>) {
+  return resolveModelParams({
+    controls, intent: {}, previousParams,
+    policy: { author: 'Agent', invalid: '静默丢换默认' },
+  });
+}
+
 export function buildPlannedNodeMeta(
   planned: PlannedNodeModelInput,
   entryByKey: ReadonlyMap<string, AgentModelEntry>,
@@ -183,10 +191,7 @@ export function buildPlannedNodeMeta(
   // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
   // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
   const ratioKey = aspectRatioControlKey(ratioControls);
-  const resolved = resolveModelParams({
-    controls: mode.params, intent: {}, previousParams: rawParams,
-    policy: { author: 'Agent', invalid: '静默丢换默认' },
-  });
+  const resolved = resolvePlannedParams(mode.params, rawParams);
   Object.assign(meta, resolved.params);
   // 合法比例是明确选择；非法值回默认不能获得这个标记。
   if (ratioKey && ratioKey !== planned.derivedVideoAspectKey && rawParams[ratioKey] !== undefined && !resolved.changes.some(change => change.key === ratioKey)) {

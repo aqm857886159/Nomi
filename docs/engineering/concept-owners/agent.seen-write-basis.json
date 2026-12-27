@@ -18,6 +18,18 @@
     {
       "path": "electron/agentLane/laneEditMemory.ts",
       "symbol": "createLaneEditMemory"
+    },
+    {
+      "path": "electron/shared/canvas/textNodeBody.ts",
+      "symbol": "textNodeBody"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasRead.ts",
+      "symbol": "projectCanvasBody"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "checkTimelineText"
     }
   ],
   "forbidden_derivations": [],

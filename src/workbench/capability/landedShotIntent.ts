@@ -6,7 +6,7 @@ import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draft
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
 import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
@@ -17,7 +17,6 @@ import { readReferenceList, withReferenceList } from '../generationCanvas/nodes/
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
-import { resolveModelParams } from '../../../electron/shared/videoCapabilities/resolveModelParams'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
@@ -222,16 +221,13 @@ function removeLandedReferences(nodeId: string, { remaining, owned }: ReturnType
   })
 }
 
-/** 换模型整组铺新默认。换方式只补缺值。其余参数、文本、标题和参考按差量更新。 */
-export function applyAgentRevision(
+/** 先选模型，再比较参数。创作者已换了模型时，候选档案和它的默认值都不能写入。 */
+function revisionModel(
   basis: GenerationCanvasNode,
   node: GenerationCanvasNode,
   intent: LandedShotIntent,
   entryByKey: ReadonlyMap<string, AgentModelEntry>,
-  stamp: Record<string, unknown>,
-  inTxn: InTxn,
-): string[] {
-  const nodeId = node.id
+) {
   const currentMeta = node.meta ?? {}
   const next = intentStampOf(intent)
   const previous = readIntentStamp(currentMeta)
@@ -262,12 +258,19 @@ export function applyAgentRevision(
   }
   const input = keepModel ? null : plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
-  const meta: Record<string, unknown> = { ...currentMeta }
   const targetModeId = switching && full ? nodeModelSelection(full).model.modeId : undefined
   const targetMode = targetModeId && full
     ? archetypeForNode({ ...node, meta: full })?.modes.find(item => item.id === targetModeId) : undefined
   const oldModes = full && changed.has('model') ? archetypeForNode(node)?.modes : undefined
   const oldMode = oldModes?.find(item => item.id === model.modeId)
+  return { currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
+}
+
+type RevisionModel = ReturnType<typeof revisionModel>
+
+function reviseControls(revision: RevisionModel) {
+  const { currentMeta, changed, full, input, oldModes } = revision
+  const meta: Record<string, unknown> = { ...currentMeta }
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
     // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
@@ -302,6 +305,74 @@ export function applyAgentRevision(
     // Agent 写了合法比例 = 明确选过（与首次落地同一条，用户 2026-10-22 Q2）。
     if (full[ASPECT_EXPLICIT_META_KEY] === true && [...changed].some((field) => field.startsWith('param:'))) meta[ASPECT_EXPLICIT_META_KEY] = true
   }
+  return meta
+}
+
+/** 写回前按现场值逐项核对。手调参数只有仍被目标方式接受时才保留。 */
+function preserveEdits(
+  revision: RevisionModel,
+  intent: LandedShotIntent,
+  start: Record<string, unknown>,
+  live: Record<string, unknown>,
+  update: Record<string, unknown>,
+  parameter: boolean,
+) {
+  const { previous, next, changed, revised, kept, targetMode, oldMode, full, input } = revision
+  const { checked } = intent
+  const title = intent.title?.trim()
+  const desired = parameter ? update : { ...live, ...update }
+  const declared = parameter ? intent.candidate?.parameters ?? {} : live
+  const fields = new Set([...Object.keys(live), ...Object.keys(desired), ...Object.keys(declared)])
+  for (const field of fields) {
+    if (parameter && MODEL_IDENTITY_META_KEYS.includes(field)) continue
+    if (!(field in declared) && Object.is(live[field], desired[field])) continue
+    const current = fieldStamp(live[field])
+    const key = parameter ? 'parameters.' + field : field
+    const intentKey = parameter ? 'param:' + field : field
+    if (current === fieldStamp(desired[field])) {
+      // 已保留的手改也不能在下一次改别处时，把候选值报成实值。
+      if (next.fields[intentKey] && !changed.has(intentKey)
+        && current !== fieldStamp(parameter ? full?.[field] : field === 'title' ? title : intent.prompt)) kept.add(key)
+      continue
+    }
+    const prior = previous?.fields[intentKey]
+    const own = prior === fingerprint(live[field])
+    if (revised && own) continue
+    const observed = checked?.fields[key]
+    const implicit = parameter && targetMode?.params.some(control => control.key === field) && !changed.has(intentKey)
+    const queued = checked !== undefined && (changed.has(intentKey) || implicit)
+      && (observed === undefined ? !own && (prior !== undefined || current !== null) : observed !== current)
+    // 核对前的手调也与现场戳相符。沿用旧参数时比上次意图，两版均缺省时比旧默认。
+    const oldControl = implicit && prior === undefined ? oldMode?.params.find(control => control.key === field) : undefined
+    const picked = implicit && current !== null && (prior === undefined
+      ? oldControl && current !== fieldStamp(oldControl.defaultValue)
+      : field !== input?.derivedVideoAspectKey && !own)
+    if (!picked && !queued && fieldStamp(start[field]) === current) continue
+    if (implicit && targetMode && field in live) {
+      // 与 buildPlannedNodeMeta 使用相同的档案准入。发送前的方式切换会剥离时长，不能拿来判断时长是否合法。
+      const { params } = resolvePlannedParams(targetMode.params, { [field]: live[field] })
+      if (fieldStamp(params[field]) !== current) continue
+    }
+    if (field in live) update[field] = live[field]
+    else delete update[field]
+    kept.add(key)
+  }
+}
+
+/** 换模型整组铺新默认。换方式只补缺值。其余参数、文本、标题和参考按差量更新。 */
+export function applyAgentRevision(
+  basis: GenerationCanvasNode,
+  node: GenerationCanvasNode,
+  intent: LandedShotIntent,
+  entryByKey: ReadonlyMap<string, AgentModelEntry>,
+  stamp: Record<string, unknown>,
+  inTxn: InTxn,
+): string[] {
+  const nodeId = node.id
+  const revision = revisionModel(basis, node, intent, entryByKey)
+  const { previous, next, changed, revised, kept, keepModel, currentMeta, oldMode } = revision
+  const { checked } = intent
+  const meta = reviseControls(revision)
   const title = intent.title?.trim()
   if (intent.autoTitle && changed.has('title') && previous?.fields.title !== fingerprint(node.title)) {
     changed.delete('title')
@@ -314,49 +385,9 @@ export function applyAgentRevision(
   Object.assign(meta, shotAuthorFields(intent))
   // 保留等待期间的改动，以及换模型时早已手调的隐式控件。仍消费本次候选版本。
   if (basis !== node || checked !== undefined || oldMode) {
-    const preserve = (start: Record<string, unknown>, live: Record<string, unknown>, update: Record<string, unknown>, parameter: boolean) => {
-      const desired = parameter ? update : { ...live, ...update }
-      const declared = parameter ? intent.candidate?.parameters ?? {} : live
-      const fields = new Set([...Object.keys(live), ...Object.keys(desired), ...Object.keys(declared)])
-      for (const field of fields) {
-        if (parameter && MODEL_IDENTITY_META_KEYS.includes(field)) continue
-        if (!(field in declared) && Object.is(live[field], desired[field])) continue
-        const current = fieldStamp(live[field])
-        const key = parameter ? 'parameters.' + field : field
-        const intentKey = parameter ? 'param:' + field : field
-        if (current === fieldStamp(desired[field])) {
-          // 已保留的手改也不能在下一次改别处时，把候选值报成实值。
-          if (next.fields[intentKey] && !changed.has(intentKey)
-            && current !== fieldStamp(parameter ? full?.[field] : field === 'title' ? title : intent.prompt)) kept.add(key)
-          continue
-        }
-        const prior = previous?.fields[intentKey]
-        const own = prior === fingerprint(live[field])
-        if (revised && own) continue
-        const observed = checked?.fields[key]
-        const implicit = parameter && targetMode?.params.some(control => control.key === field) && !changed.has(intentKey)
-        const queued = checked !== undefined && (changed.has(intentKey) || implicit)
-          && (observed === undefined ? !own && (prior !== undefined || current !== null) : observed !== current)
-        // 核对前的手调也与现场戳相符。沿用旧参数时比上次意图，两版均缺省时比旧默认。
-        const oldControl = implicit && prior === undefined ? oldMode?.params.find(control => control.key === field) : undefined
-        const picked = implicit && current !== null && (prior === undefined
-          ? oldControl && current !== fieldStamp(oldControl.defaultValue)
-          : field !== input?.derivedVideoAspectKey && !own)
-        if (!picked && !queued && fieldStamp(start[field]) === current) continue
-        if (implicit && targetMode && field in live) {
-          // 与 buildPlannedNodeMeta 使用相同的档案准入。发送前的方式切换会剥离时长，不能拿来判断时长是否合法。
-          const { params } = resolveModelParams({ controls: targetMode.params, intent: {}, previousParams: { [field]: live[field] },
-            policy: { author: 'Agent', invalid: '静默丢换默认' } })
-          if (fieldStamp(params[field]) !== current) continue
-        }
-        if (field in live) update[field] = live[field]
-        else delete update[field]
-        kept.add(key)
-      }
-    }
     const body = (source: GenerationCanvasNode) => ({ prompt: source.prompt, title: source.title })
-    preserve(body(basis), body(node), text, false)
-    if (!keepModel) preserve(basis.meta ?? {}, currentMeta, meta, true)
+    preserveEdits(revision, intent, body(basis), body(node), text, false)
+    if (!keepModel) preserveEdits(revision, intent, basis.meta ?? {}, currentMeta, meta, true)
   }
   const refs = intent.candidate?.references ?? []
   const replacing = changed.has('references')
