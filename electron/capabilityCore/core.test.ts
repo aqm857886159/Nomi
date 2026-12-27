@@ -88,6 +88,63 @@ describe('capabilityCore/core (磁盘网关：直写 project.json)', () => {
     }
   })
 
+  it('连线画幅要计入已有上传、源视频和先放一边的图片，保留手选方式偏好', async () => {
+    const project = createNamedProject('已有上传的连线画幅')
+    const gateway = createProjectGateway(project.id)
+    const image = 'nomi-local://asset/upload.png'
+    const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
+    const archetype = { id: 'happyhorse', modeId: 'i2v', modeChosenBy: 'human' }
+    const uploaded = { ...meta, archetype, referenceImageUrls: [image] }
+    const { ids: [source, references, parked, edit] } = await addProjectNodes(gateway, [
+      { kind: 'image', meta: { aspect_ratio: '9:16' } },
+      { kind: 'video', meta: uploaded },
+      { kind: 'video', meta: { ...uploaded, referenceParkedUrls: [image] } },
+      { kind: 'video', meta: { ...meta, sourceVideoUrl: 'nomi-local://asset/original.mp4' } },
+    ])
+    setCatalogRowLookup(() => (vendor, key) => vendor === meta.modelVendor && key === meta.modelKey ? {} : undefined)
+    try {
+      const result = await connectProjectNodes(gateway, [
+        { source, target: references, mode: 'first_frame' },
+        { source, target: parked, mode: 'first_frame' },
+        { source, target: edit, mode: 'reference' },
+      ])
+      expect(result.skipped).toEqual([])
+      const saved = await createProjectGateway(project.id).readDoc()
+      const savedMeta = (id: string) => saved.nodes.find(node => node.id === id)?.meta
+      expect(saved.edges).toHaveLength(3)
+      expect(savedMeta(parked)).toMatchObject({ ...uploaded, referenceParkedUrls: [image] })
+      expect.soft(savedMeta(references)).toMatchObject({ referenceImageUrls: [image], aspect_ratio: '9:16' })
+      expect(savedMeta(edit)).toMatchObject({ ...meta, sourceVideoUrl: 'nomi-local://asset/original.mp4' })
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
+
+  it('连线画幅按素材和用途去重，首帧有两个相同来源仍按单图模式', async () => {
+    const project = createNamedProject('同图不同节点')
+    const gateway = createProjectGateway(project.id)
+    const empty = await gateway.readDoc()
+    const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
+    const frame = (id: string) => ({
+      id, title: id, kind: 'image', position: { x: 0, y: 0 },
+      result: { id, type: 'image', url: 'nomi-local://asset/same.png', width: 720, height: 1280 },
+      meta: { aspect_ratio: '9:16' },
+    })
+    await gateway.apply({ ...empty, nodes: [
+      frame('a'), frame('b'), { id: 'target', title: '视频', kind: 'video', position: { x: 600, y: 0 }, meta },
+    ], edges: [{ id: 'original', source: 'a', target: 'target', mode: 'first_frame' }] }, empty)
+    setCatalogRowLookup(() => () => ({}))
+    try {
+      const result = await connectProjectNodes(gateway, [{ source: 'b', target: 'target', mode: 'first_frame' }])
+      expect(result.skipped).toEqual([])
+      const saved = await createProjectGateway(project.id).readDoc()
+      expect(saved.edges).toHaveLength(2)
+      expect(saved.nodes.find(node => node.id === 'target')?.meta).toMatchObject(meta)
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
+
   it('外部放回的旧边和没通过连线总闸的边都不重算画幅', async () => {
     const project = createNamedProject('撤回或拒绝')
     const gateway = createProjectGateway(project.id)

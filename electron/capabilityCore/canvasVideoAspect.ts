@@ -1,11 +1,11 @@
 import { parameterReferenceModelIdentity } from '../shared/contracts/parameterReferenceContract'
-import { referenceDemandForEdge } from '../shared/canvas/edgeAdmission'
+import { resolveCanvasMode } from '../shared/canvas/canvasModeInputs'
 import { ASPECT_EXPLICIT_META_KEY } from '../shared/canvas/aspectExplicit'
 import { sameExternalLink } from '../shared/canvas/externalCanvasWrite'
 import { applyVideoAspectSeed, isAspectInputEdgeMode, videoAspectSeedPatch } from '../shared/canvas/videoAspectSeed'
 import { aspectRatioControlsOf } from '../shared/aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../shared/modelArchetypes'
-import { modeForInputs, readModePreference, slotCountsForMode } from '../shared/modelArchetypes/modeForInputs'
+import { slotCountsForMode } from '../shared/modelArchetypes/modeForInputs'
 import { constrainParameterControls } from '../shared/videoCapabilities/crossFieldConstraints'
 import type { CanvasSnapshot } from './canvasGraph'
 import { catalogRowSnapshot, type CatalogRowIdentity } from './modelAdmissionSchema'
@@ -20,13 +20,14 @@ export function prepareAspectModels(base: CanvasSnapshot, next: CanvasSnapshot, 
   const candidates = new Set(next.edges.filter(edge => isAspectInputEdgeMode(edge.mode)
     && !restored?.includes(edge.id) && !sameExternalLink(previous.get(edge.id), edge)).map(edge => edge.target))
   if (!candidates.size) return models
-  const targets = next.nodes.filter(node => node.kind === 'video' && candidates.has(node.id))
-  if (!targets.length) return models
-  const lookup = catalogRowSnapshot()
-  if (!lookup) return models
-  for (const node of targets) {
+  let lookup: ReturnType<typeof catalogRowSnapshot>
+  for (const node of next.nodes) {
+    if (node.kind !== 'video' || !candidates.has(node.id) || node.meta?.[ASPECT_EXPLICIT_META_KEY] === true) continue
     const address = parameterReferenceModelIdentity(node.meta)
-    const row = address.modelKey && lookup(address.vendorKey, address.modelKey)
+    if (!address.modelKey) continue
+    lookup ??= catalogRowSnapshot()
+    if (!lookup) return models
+    const row = lookup(address.vendorKey, address.modelKey)
     if (row) models.set(node.id, { ...address, row })
   }
   return models
@@ -39,7 +40,6 @@ export function seedAdmittedVideoTargets(
   models: ReadonlyMap<string, PreparedModel>,
 ): CanvasSnapshot {
   if (!admitted.size || !models.size) return graph
-  const nodes = new Map(graph.nodes.map(node => [node.id, node]))
   const updated = graph.nodes.map(node => {
     const prepared = admitted.has(node.id) && models.get(node.id)
     const meta = node.meta
@@ -49,10 +49,8 @@ export function seedAdmittedVideoTargets(
     const archetype = resolveModelArchetype({ modelKey, vendorKey, ...prepared.row },
       { variant: variantRecordedInMeta(meta, modelKey) })
     if (archetype?.kind !== 'video') return node
-    const inputs = graph.edges.flatMap(edge => edge.target === node.id && !('targetParamKey' in edge && edge.targetParamKey)
-      ? referenceDemandForEdge(nodes.get(edge.source), edge.mode) ?? [] : [])
-    const { mode } = modeForInputs(archetype, inputs, readModePreference(archetype, meta))
-    const params = constrainParameterControls(mode.params, meta, slotCountsForMode(mode, inputs))
+    const { resolution: { mode }, inputs, options } = resolveCanvasMode(archetype, node, graph)
+    const params = constrainParameterControls(mode.params, meta, slotCountsForMode(mode, inputs, options))
     const patch = videoAspectSeedPatch({
       ...graph, nodeId: node.id, meta, mode, controls: aspectRatioControlsOf(params), respectExplicit: true,
     })

@@ -163,6 +163,23 @@ export function archetypeForMeta(meta: unknown): ModelArchetype | null {
   }, { variant: variantRecordedInMeta(meta, modelKey) })
 }
 
+export type NodeReferenceArm =
+  | { kind: 'archetype'; archetype: ModelArchetype }
+  | { kind: 'generic' }
+  | { kind: 'declared-only' }
+
+/** 与发送侧共用工作流归属判据，有效的自定义能力合同和内置档案走同一条路径。 */
+export function nodeReferenceArm(meta: unknown): NodeReferenceArm {
+  if (isComfyuiDeclaredOnlyMeta(meta)) return { kind: 'declared-only' }
+  const archetype = archetypeForMeta(meta)
+  return archetype ? { kind: 'archetype', archetype } : { kind: 'generic' }
+}
+
+/** 旧的按槽存的键（firstFrameUrl…）算不算「旧键」：只有档案那一臂算（发送侧也只在档案分支归一，catalogTaskActions）。 */
+export function referenceListFoldsLegacyKeys(meta: unknown): boolean {
+  return nodeReferenceArm(meta).kind === 'archetype'
+}
+
 /** 显式参数或目标档案声明的槽。只有未指定能力时才用通用并集。 */
 function targetSlotKinds(node: EdgeEndpoint): Set<ArchetypeReferenceSlotKind> | null {
   if (isComfyuiDeclaredOnlyMeta(node.meta)) {

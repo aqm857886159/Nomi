@@ -39,6 +39,7 @@ type CatalogRows = Parameters<typeof toCatalogModelOptions>[0]
 const row = (modelKey: string, vendorKey: string, labelZh: string, publishedModes: string[]) =>
   ({ modelKey, vendorKey, labelZh, kind: 'video', enabled: true, published: true, publishedModes, availability: { usable: true } })
 const ROWS = [
+  row('happyhorse', 'kie', 'HappyHorse', ['text_to_video']),
   row(VEO_OFFICIAL, 'apimart', 'Veo 3.1 Fast 官方', ['text_to_video', 'image_to_video']),
   row(SEEDANCE, 'apimart', 'Seedance 2.5', ['text_to_video', 'image_to_video']),
   row(VIDU, 'apimart', 'Vidu Q3', seededModes(APIMART_VIDEO_MODELS, VIDU)),
@@ -308,6 +309,29 @@ describe('外部 MCP 连线（applyExternalGraph）', () => {
     const base = state().readDocumentSnapshot()
     state().applyExternalGraph({ base, next: { ...base, edges: [...base.edges, edge] }, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) })
   }
+
+  it('连线画幅要计入已有上传、源视频和先放一边的图片，保留手选方式偏好', () => {
+    const url = 'nomi-local://asset/upload.png'
+    const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
+    const archetype = { id: 'happyhorse', modeId: 'i2v', modeChosenBy: 'human' }
+    const uploaded = { ...meta, archetype, referenceImageUrls: [url] }
+    state().restoreSnapshot({ nodes: [
+      image('tall', '9:16'),
+      { ...video('refs'), meta: uploaded },
+      { ...video('parked'), meta: { ...uploaded, referenceParkedUrls: [url] } },
+      { ...video('edit'), meta: { ...meta, sourceVideoUrl: 'nomi-local://asset/original.mp4' } },
+    ], edges: [], groups: [] })
+    const base = state().readDocumentSnapshot()
+    state().applyExternalGraph({ base, next: { ...base, edges: [
+      { id: 'first', source: 'tall', target: 'refs', mode: 'first_frame' },
+      { id: 'park', source: 'tall', target: 'parked', mode: 'first_frame' },
+      { id: 'ref', source: 'tall', target: 'edit', mode: 'reference' },
+    ] } })
+    expect(state().edges).toHaveLength(3)
+    expect(['refs', 'parked', 'edit'].map(sendModeOf)).toEqual(['ref', 'i2v', 'edit'])
+    expect(['refs', 'parked', 'edit'].map(aspectOf)).toEqual(['9:16', '16:9', '16:9'])
+    expect(metaOf('parked').archetype).toEqual(archetype)
+  })
 
   it('外部写入一条竖图边 → 没明确选过比例的视频节点变 9:16；一次 ⌘Z 边和比例一起回去，重做一起回来', () => {
     state().restoreSnapshot({ nodes: [image('tall', '9:16'), video('v')], edges: [], groups: [] })
