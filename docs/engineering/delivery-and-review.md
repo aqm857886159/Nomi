@@ -6,7 +6,7 @@
 
 推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。合并只认 CI 全绿和合并前扫描（2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由快检里的 `check:push-bypass` 拦下这棵树的下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`，正文放 `--body-file`；改正文用 `pnpm run pr:open -- edit <号> --body-file <文件>`。草稿只跑 scope 和 PR Body，转待审触发下述完整分档。
 
-CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本机 `pnpm run gates` 用同一份：contracts 始终跑（全跑完再汇总，`check:concept-owners` 挡合并）；unit 选 focused / full；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类。删除、重命名、空 diff、认不出的路径、测试和 CI 分类器自身、手动发布跑全量。`check:docs-index` / `check:doc-status` / `check:ledger` 合入 main 后由 `docs-autosync` 回写。
+CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本机 `pnpm run gates` 用同一份：contracts 始终跑（全跑完再汇总，`check:concept-owners` 挡合并）；unit 选 focused / full；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类。删除、重命名、空 diff、认不出的路径、测试和 CI 分类器自身、手动发布跑全量。文档目录、方案状态和台账合入 main 后由 `docs-autosync` 回写。
 
 **推不上去时**：同分支的 Quality Gate 还在排队或运行，等本轮结束；确需替换，给这次推送设 `NOMI_PUSH_SUPERSEDE_REASON="具体原因"`。一份请求连红三轮就换做法，由推送钩子数（什么算一轮看 `scripts/lib/pushRound.mjs`）：在请求里回一条「换做法：和前三轮哪里不一样」就能再推，不等人点头。CI 花在哪、浪费多少，跑 `pnpm run ci:waste -- --since 24h`。
 
