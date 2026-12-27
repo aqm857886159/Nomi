@@ -2,11 +2,11 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
 const params: ModelParameterControl[] = [
-  { key: "lyrics", label: "歌词", type: "text", options: [] },
+  { key: "lyrics", label: "歌词", type: "text", options: [], placeholder: "可选" },
   { key: "duration", label: "时长(秒)", type: "number", options: [], min: 1, max: 300, defaultValue: 30 },
-  { key: "seed", label: "种子", type: "number", options: [], min: 0 },
-  { key: "num_inference_steps", label: "推理步数", type: "number", options: [], min: 1 },
-  { key: "guidance_scale", label: "提示词引导", type: "number", options: [], min: 0 },
+  { key: "seed", label: "种子", type: "number", options: [], min: 0, placeholder: "随机" },
+  { key: "num_inference_steps", label: "推理步数", type: "number", options: [], min: 1, placeholder: "可选" },
+  { key: "guidance_scale", label: "提示词引导", type: "number", options: [], min: 0, placeholder: "可选" },
 ];
 
 export const MINIMAX_MUSIC_3_ARCHETYPE: ModelArchetype = {
