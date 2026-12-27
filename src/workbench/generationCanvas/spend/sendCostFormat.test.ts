@@ -420,13 +420,14 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/preload.ts',
     ])
     // 价格只有一个主人：按最终请求体报价的函数只在价目主人文件里定义；调它的只有 IPC（发送键 / Agent 卡 / 批量条经这一条）
-    // 和引擎 A 的令牌金额（A2.1）。数的是 import 与调用，注释里点名主人不算。
-    expect(users(/\bquoteFinalRequest\s*\(|import\s*\{[^}]*\bquoteFinalRequest\b[^}]*\}/)).toEqual([
+    // 和主进程发之前再核的那几处。数的是 import 与调用，注释里点名主人不算。
+    expect(users(/\bquote(?:FinalRequest|SpendLine)\s*\(|import\s*\{[^}]*\bquote(?:FinalRequest|SpendLine)\b[^}]*\}/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
-      // A3-PR1 过渡期两处并列，A3-PR2 再删除 electron/spendQuote.ts。
+      // 主进程自己拿到的那份请求再报一次：和点头时的价对不上就不发。
+      'electron/capabilityCore/appIntegration.ts',
       'electron/productionRun/appSpendDecision.ts',
-      'electron/spendQuote.ts',
+      'electron/productionRun/runApprovedAdmission.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([
       'src/workbench/generationCanvas/spend/useVendorBalance.ts',
@@ -466,6 +467,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
       'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
+      // 「帮写」的悬停里写的约价：只拿格式化好的那句字。
+      'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
     ])
     expect(users(/generationCommon\.composer\.sendCost\./)).toEqual([
@@ -480,6 +483,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/shared/contracts/vendorPricePreview.ts',
       'src/workbench/generationCanvas/spend/useNodePricePreview.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
+      'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/sendCostFormat.ts',
     ]
     for (const file of chain) {

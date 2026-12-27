@@ -174,7 +174,7 @@ try {
 
   const canvasRunId = readOp.operation?.presentations?.at(-1)?.handOvers?.at(-1)?.canvasRunId
   check(typeof canvasRunId === 'string' && canvasRunId.length > 0, '交接记录带 canvasRunId')
-  const completedRunRaw = await mcp.callTool('nomi_read', { target: 'run', projectId, runId: canvasRunId })
+  const completedRunRaw = await mcp.callTool('nomi_read', { target: 'run', projectId, leaseHandle, runId: canvasRunId })
   const completedRun = parseToolResult(completedRunRaw)
   const runData = completedRunRaw?.structuredContent?.nomiRunData || completedRun.json || completedRun.outcome || {}
   const artifacts = Array.isArray(runData.artifacts) ? runData.artifacts : []

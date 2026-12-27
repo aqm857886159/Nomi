@@ -48,3 +48,17 @@ export function writeCertificationJsonAtomic(filePath: string, state: unknown): 
     if (!renamed) try { fs.rmSync(tempPath, { force: true }); } catch { /* preserve original failure */ }
   }
 }
+
+/** 上次写到一半就退出留下的临时文件；五分钟内的可能还有别的窗口在写，不动。 */
+export function cleanupStaleTemps(filePath: string): void {
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) return;
+  const prefix = `.${path.basename(filePath)}.`;
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith(prefix) || !name.endsWith(".tmp")) continue;
+    const target = path.join(dir, name);
+    try {
+      if (Date.now() - fs.statSync(target).mtimeMs >= 5 * 60_000) fs.rmSync(target, { force: true });
+    } catch { /* concurrent writer owns or removed it */ }
+  }
+}

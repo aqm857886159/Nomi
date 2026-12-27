@@ -55,7 +55,9 @@ export function withCalendarIndependentPins(registryText, nowMs = Date.now()) {
 function gitSetup() {
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()
   work = path.join(makeTempDir('nomi-prepush-'), 'repo')
-  execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', repoRoot, work])
+  // 旧项目自带深层会话记录。Windows 只给临时副本启用长路径，从第一次检出起生效。
+  const checkoutConfig = process.platform === 'win32' ? ['--config', 'core.longpaths=true'] : []
+  execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', ...checkoutConfig, repoRoot, work])
   git('checkout', '-q', '--detach', head)
   git('update-ref', 'refs/remotes/origin/main', head)
   const registryPath = path.join(work, 'docs/engineering/supply-chain-pins.json')

@@ -45,38 +45,7 @@ it('A7: queued main or keyframe nodes stay unchanged; explicit phase refresh is 
   await expect(guard.assertCurrent()).resolves.toBeUndefined()
 })
 
-it.each(['selected-spend', 'selected-reference', 'prompt-only', 'reverse-assets', 'unselected-spend'] as const)('A11: %s is compared after both plans receive automatic references', async change => {
-  let current = plan()
-  current.anchors.push({ id: 'b', name: 'Shop', kind: 'scene', carrier: 'visual', description: 'Shop' })
-  current.shots = current.shots.map(s => ({ ...s, prompt: 'Actor walks into Shop', anchorIds: ['a', 'b'] }))
-  const graph = nodes()
-  graph.push({ ...graph[0], id: 'shop', meta: { anchorId: 'b', storyboardDesignId: 'design' }, result: { ...graph[0].result!, id: 'shop-result', url: 'https://fixture.invalid/shop.png' } })
-  useGenerationCanvasStore.getState().restoreSnapshot({ nodes: graph, edges: [], groups: [], selectedNodeIds: [] })
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1', 's2'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
-  if (change === 'reverse-assets') {
-    current = autoReferenceFromCanvas(current, 'design', graph.filter(n => n.id !== 'anchor'), [])
-    current = autoReferenceFromCanvas(current, 'design', graph, [])
-    expect(current.shots[0].modeId).toBe('omni')
-  } else current = { ...current, shots: current.shots.map(s => s.shotId === (change === 'unselected-spend' ? 's3' : 's2')
-    ? change === 'prompt-only' ? { ...s, prompt: 'Actor now reads in Shop' }
-      : change === 'selected-reference' ? { ...s, referenceBindings: { first_frame: [{ url: 'https://fixture.invalid/manual.png' }] } } : { ...s, modelKey: 'new-model', params: { resolution: '4k' } } : s) }
-  await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1', 's2'])).toBe(change === 'selected-spend' || change === 'selected-reference')
-  expect(current.shots[1].prompt).toContain(change === 'prompt-only' ? 'now reads' : 'walks')
-})
-
-it('A11: exclusion-based comparison includes new shot fields and all global fields except anchors/shots', async () => {
-  let current = plan()
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
-  current = { ...current, shots: current.shots.map(s => s.shotId === 's1' ? { ...s, futureSpendField: 2 } : s) }
-  await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1'])).toBe(true)
-  current = { ...plan(), title: 'New global' }
-  await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1'])).toBe(true)
-})
-
-it('B7: JSON-equivalent Agent memory and persisted plans compare equally; real author and spend edits still refuse', async () => {
+it('B7: JSON-equivalent Agent memory and persisted plans compare equally; real author edits still refuse until the phase boundary', async () => {
   let current = plan()
   current.shots[0] = { ...current.shots[0], promptSegments: undefined, params: { omitted: undefined, resolution: '1k' } } as typeof current.shots[0]
   const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
@@ -86,15 +55,11 @@ it('B7: JSON-equivalent Agent memory and persisted plans compare equally; real a
   await expect(guard.assertCurrent()).resolves.toBeUndefined()
   await expect(guard.assertAuthorCurrent({ nodes: nodes(), edges: [] }, 'n1')).resolves.toBeUndefined()
   await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1'])).toBe(false)
   current = { ...current, shots: current.shots.map(s => s.shotId === 's1' ? { ...s, prompt: 'Really edited' } : s) }
   await expect(guard.assertAuthorCurrent({ nodes: nodes(), edges: [] }, 'n1')).rejects.toThrow('storyboard_content_conflict')
   await expect(guard.assertCurrent()).rejects.toThrow('storyboard_content_conflict')
   await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1'])).toBe(false)
-  current = { ...current, shots: current.shots.map(s => s.shotId === 's1' ? { ...s, params: { resolution: '4k', omitted: undefined } } : s) }
-  await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1'])).toBe(true)
+  await expect(guard.assertCurrent()).resolves.toBeUndefined()
 })
 
 it('B7: anchor/global optional fields and reordered JSON keys survive a disk roundtrip; null is a real edit', async () => {

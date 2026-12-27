@@ -42,7 +42,7 @@ describe.skipIf(!enabled)("canvas shot repository work (NOMI_PERF=1)", () => {
       const queue = [...shots];
       const worker = async () => {
         for (let shot = queue.shift(); shot; shot = queue.shift()) {
-          await setup.submit(shot.nodeId, shot.runRecordId, `prompt ${shot.nodeId}`);
+          await setup.take(shot.nodeId, shot.runRecordId);
         }
       };
       await Promise.all(Array.from({ length: 6 }, worker));

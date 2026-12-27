@@ -5,6 +5,7 @@ import { recoverNodeResult } from './recoverTaskActions'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { confirmAndRunNode } from './generationRunController'
+import { sampleByTaskId } from '../model/sampleFacts'
 import { batchPlacement } from '../components/batchPlacement'
 import { confirmAndRunPlan } from '../components/batchPlanPreview'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -15,6 +16,10 @@ import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendor
 import { planOfWaves } from './generationScopeTestPlans.testkit'
 import { productionRunApi } from '../../production/productionRunApi'
 const calls = vi.hoisted(() => ({ poll: vi.fn(), open: vi.fn(), execute: vi.fn(), consent: vi.fn(), notify: vi.fn(), hosting: vi.fn() }))
+vi.mock('./approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
+  ...(await import('./approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.open, pollCanvasShotRun: calls.poll, fetchWorkbenchTaskResultByVendor: vi.fn(), consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('./generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 vi.mock('./nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))
@@ -198,6 +203,30 @@ it('G9: admission races may ask once more but never loop or turn a machine refus
   const id=add();await confirmAndRunNode(id,{initiator:'user',resend:true,prepareDependencies:()=>true})
   expect(calls.hosting).not.toHaveBeenCalled();expect(useSpendConfirmStore.getState().requestConfirm).not.toHaveBeenCalled();expect(calls.execute).not.toHaveBeenCalled()
  })
+
+it('样片转正片在确认期间换成同号的另一条连接，不能用新来源执行', async () => {
+  const meta = { modelVendor: 'apimart', modelKey: 'doubao-seedance-2.5-sample', archetype: { id: 'seedance-2.5-apimart-sample', modeId: 't2v' } }
+  const node = store().addNode({ kind: 'video', prompt: '灯塔', meta })
+  const show = (modelVendor: string) => {
+    const [draft] = normalizeCatalogTaskResults({
+      id: 'draft', kind: 'text_to_video', status: 'succeeded', raw: {},
+      assets: [{ type: 'video', url: 'draft.mp4' }],
+      provenance: { provider: 'apimart', timestamp: Date.now(), params: { extras: { ...meta, modelVendor } } },
+    }, node)
+    store().updateNode(node.id, { result: draft, history: [draft], status: 'success' })
+    expect(sampleByTaskId(store().nodes.find(n => n.id === node.id)!, 'draft')?.vendorKey).toBe(modelVendor)
+  }
+  show('apimart')
+  const swap = vi.fn(async () => show('apimart--other'))
+  const outcome = await confirmAndRunNode(node.id, {
+    sampleFinal: { draftTaskId: 'draft', resolution: '4k' }, initiator: 'user',
+    assertCurrent: swap, assertAuthorCurrent: async () => {},
+  }).catch((error: unknown) => error)
+  expect(swap).toHaveBeenCalledOnce()
+  expect(calls.execute).not.toHaveBeenCalled()
+  expect(outcome).toBeInstanceOf(Error)
+  expect(String(outcome)).toContain(i18n.t('generationCommon.sample.sourceMismatch'))
+})
 
 it.each(['completed', 'provider_task_failed', 'polling'] as const)('样片原单 %s 先交主进程；只按主进程的决定号重发', async (original) => {
   const meta = { modelVendor: 'apimart', modelKey: 'doubao-seedance-2.5-sample', archetype: { id: 'seedance-2.5-apimart-sample', modeId: 't2v' } }

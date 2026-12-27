@@ -19,6 +19,8 @@ import type { CatalogState } from "../catalog/types";
 import type { ProductionExecutionBinding } from "../productionRun/productionExecutionBinding";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { setProductionRunE2eFixturePackagedState } from "../shared/productionRunE2eFixtureGate";
+import { approvedSend } from "../tasks/approvedRunTestUtils";
+import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 
 /** 授权必须站在真实 Run 上（`run` 现在是必填）。这份草稿快照只带 prepare 真正读的那几项。 */
 function draftRunFor(operationId: string, projectId: string): ProductionRun {
@@ -380,7 +382,7 @@ describe("generation provider bootstrap", () => {
     expect(boot.readinessByProvider.apimart).toMatchObject({ providerReady: true });
     const provider = boot.providers.find((candidate) => candidate.providerId === "apimart");
     const request = generationInput();
-    await expect(provider?.submit(provider.buildRequest(request), request.idempotencyKey))
+    await expect(provider?.submit(provider.buildRequest(request), request.idempotencyKey, "approved-hash"))
       .resolves.toMatchObject({ providerTaskId: "job-a10b" });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.apimart.ai/v1/images/generations", expect.anything());
   });
@@ -589,8 +591,9 @@ describe("paid create identity", () => {
       const provider = createCanvasTransportProvider("fixture", lazyCanvasTransport());
       const request = { kind: "text_to_video", prompt: "rain", extras: { modelKey: "motion" } };
       const receipts: PaidSubmissionReceipt[] = [];
+      const payload = { vendor: "fixture", request };
       const result = await withPaidReceiptWriter(receipt => receipts.push(receipt), () =>
-        provider.submit({ vendor: "fixture", request }, "  paid-identity  "));
+        provider.submit(payload, "  paid-identity  ", productionGenerationPayloadHash(payload)));
       expect(calls).toMatchObject([{ headers: { "idempotency-key": deriveWireIdempotencyKey(bindWire("paid-identity")) }, body: '{"prompt":"rain"}' }]);
       expect(result.raw).toMatchObject({ id: "accepted", idempotencyKey: "paid-identity" });
       expect(receipts).toMatchObject([{ source: "profile", taskId: "accepted", idempotencyKey: "paid-identity" }]);
@@ -602,17 +605,17 @@ describe("paid create identity", () => {
     referencePorts.catalog.mockReturnValue(catalog);
     const { create, taskKind } = catalog.mappings[1];
     const vendor = catalog.vendors[0], model = catalog.models[1];
-    const request = { kind: taskKind, prompt: "rain", extras: { modelKey: model.modelKey, grantId: "approved", idempotencyKey } };
+    const request = { kind: taskKind, prompt: "rain", extras: { modelKey: model.modelKey, idempotencyKey } };
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ id: "remote" }));
     const multipart = vi.spyOn(vendorHttp, "requestMultipart").mockResolvedValue({ id: "remote" });
-    const spendGate = vi.fn(async () => undefined);
+    const spendGate = vi.fn();
     const beforeSend = vi.fn();
     const error = /fixture motion create.*(?:non-empty bound idempotency key|invalid header characters)/;
     try {
       for (const operation of [create, { ...create, multipart: { fields: { prompt: "rain" } } }]) {
         await expect(executeProfileOperation({ vendor, model, request, operation, stage: "create", apiKey: "", beforeSend })).rejects.toThrow(error);
       }
-      await expect(runTask({ vendor: vendor.key, request }, { spendGate }, { beforeSend })).rejects.toThrow(error);
+      await expect(runTask(...approvedSend({ vendor: vendor.key, request }, spendGate), { beforeSend })).rejects.toThrow(error);
       expect(spendGate).not.toHaveBeenCalled();
       expect(beforeSend).not.toHaveBeenCalled();
       expect(fetchSpy).not.toHaveBeenCalled();
@@ -633,7 +636,7 @@ describe("paid create identity", () => {
     const extras = existing === undefined ? undefined : { modelKey: "motion", idempotencyKey: existing };
     const payload = { vendor: "fixture", request: { kind: "text_to_video", prompt: "rain", extras } };
     const frozen = structuredClone(payload);
-    await provider.submit(payload, submitted);
+    await provider.submit(payload, submitted, "approved-hash");
     const [submittedPayload, executeOptions] = execute.mock.calls[0] as unknown as [CanvasWireRequest, { idempotencyKey?: string } | undefined];
     expect(submittedPayload.request.extras).toEqual(extras);
     expect(executeOptions?.idempotencyKey).toBe(expected);
