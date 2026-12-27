@@ -2,7 +2,6 @@ import i18n from '../../../../i18n'
 import type { SavedStoryboardRows } from '../../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { PRICE_TOTALS_JOINER, sendCostSpoken } from '../../../generationCanvas/spend/sendCostFormat'
 import { getSendCostUnit } from '../../../generationCanvas/spend/sendCostUnitStore'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { cardPriceKey, readStoryboardRowPrices, shotPriceKey, storyboardRowCost, storyboardRowRequests } from './storyboardRowPrices'
@@ -26,8 +25,7 @@ export async function withStoryboardRowCosts<T extends object>(data: Record<stri
   const { prices } = await readStoryboardRowPrices(await storyboardRowRequests(ctx, { shots, cards }))
   const keys = new Map([...shots.map(({ shot }) => [stableShotId(shot), shotPriceKey(shot)] as const), ...cards.map((card) => [card.id, cardPriceKey(card)] as const)])
   return { ...reply, savedRows: savedRows.map((row) => {
-    const label = storyboardRowCost(prices.get(keys.get(row.shotId) ?? '') ?? [], t, i18n.language, getSendCostUnit())
-    const cost = label?.parts.map((part) => sendCostSpoken(part, t)).join(PRICE_TOTALS_JOINER)
+    const cost = storyboardRowCost(prices.get(keys.get(row.shotId) ?? '') ?? [], t, i18n.language, getSendCostUnit())?.text
     return cost ? { ...row, cost } : row
   }) }
 }

@@ -165,7 +165,7 @@ try {
   // 约价：助手读到的，和那一行「生成」上印的是同一个数。
   const costs = [...receipt.matchAll(/\bcost=([^,;\n)]+)/g)].map((match) => match[1].trim())
   expect(costs, '回执里每镜一个约价').toHaveLength(3)
-  const amount = /[≈≥≤]\s*[\d.]+/
+  const amount = /(约|最多|至少|about|up to|at least)\s*\D?[\d.]+/i
   expect(costs[0], '有公开价的那家，回执里是一个数，不是「价未知」').toMatch(amount)
   const button = win.locator(`${ROW(1)} [data-composer-action="generate"]`)
   await expect(button, '按钮上印的数就是回执里的数').toContainText(costs[0].match(amount)[0], { timeout: DEFAULT_TIMEOUT_MS })

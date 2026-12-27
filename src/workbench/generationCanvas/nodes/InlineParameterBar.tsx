@@ -14,7 +14,6 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
-import { sendCostLabelWidth } from '../spend/SendCostAmount'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
@@ -347,7 +346,7 @@ export default function InlineParameterBar({
         identity: fullIdentity,
         modeDelta,
         summary: summary ? { frame: summaryFrame, candidates: slots.summaries.map(width) } : null,
-        send: sendText !== null ? { label: width(slots.send), cost: sendCost ? sendCostLabelWidth(width(slots.cost), sendCost) : 0 } : { occupied: occupied(send) },
+        send: sendText !== null ? { label: width(slots.send), cost: sendCost ? width(slots.cost) + 4 : 0 } : { occupied: occupied(send) },
         fixed: extra,
         rowGap: gap(row),
         status: statusWidth,

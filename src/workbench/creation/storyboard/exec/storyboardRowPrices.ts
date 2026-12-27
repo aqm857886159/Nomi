@@ -4,8 +4,8 @@ import type { VendorPricePreview, VendorPriceRequest } from '../../../../../elec
 import type { PricedItem } from '../../../../../electron/shared/contracts/vendorPriceTotals'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { readPricePreviewOnce } from '../../../generationCanvas/spend/useNodePricePreview'
-import type { SendCostLabel, SendCostPart } from '../../../generationCanvas/spend/SendCostAmount'
-import { PRICE_TOTALS_JOINER, priceTotalsForDisplay, priceTotalsText } from '../../../generationCanvas/spend/sendCostFormat'
+import type { SendCostLabel } from '../../../generationCanvas/spend/SendCostAmount'
+import { priceTotalsForDisplay, priceTotalsText } from '../../../generationCanvas/spend/sendCostFormat'
 import type { SendCostUnit } from '../../../generationCanvas/spend/sendCostUnitStore'
 import { printedSendCost } from '../../../generationCanvas/spend/useSendCost'
 import { anchorCardArgs, anchorCardDraft, lazyModelEntryIndex, shotRowArgs, shotRowDrafts, type StoryboardRowDraftContext } from './storyboardRowDrafts'
@@ -61,9 +61,8 @@ export async function readStoryboardRowPrices(
 export function storyboardRowCost(items: readonly PricedItem[], t: TFunction, language: string, unit: SendCostUnit): SendCostLabel | undefined {
   const printed = items.flatMap(({ vendorKey, price }) => printedSendCost({ vendorKey, quote: price, pending: false }, { idle: true }, t, language, unit) ?? [])
   if (printed.length === 0) return undefined
-  const totals = items.length > 1 ? priceTotalsText(priceTotalsForDisplay(items), language, unit, t).parts : []
-  const parts: readonly SendCostPart[] = totals.length > 0 ? totals : [{ text: printed[0].text, unit: printed[0].unit }]
-  return { parts, text: parts.map((part) => part.text).join(PRICE_TOTALS_JOINER), description: printed.map((item) => item.description).join('\n') }
+  const totals = items.length > 1 ? priceTotalsText(priceTotalsForDisplay(items), language, unit, t).amount : null
+  return { text: totals ?? printed[0].text, description: printed.map((item) => item.description).join('\n') }
 }
 
 /** 没有外层（设计实验室、单独渲染一行）= 不印价。 */

@@ -183,7 +183,7 @@ describe("LAN ComfyUI", () => {
       priceTotalsText(totals, lng, "credits", i18n.getFixedT(lng) as unknown as Parameters<typeof priceTotalsText>[3]));
     console.info(JSON.stringify({ local, paid, totals, printed }));
 
-    // 主线的估价统一带 ≈，本地工作流不计入 Relay 点数。
+    // 主线的估价统一写「约」，本地工作流不计入 Relay 点数。
     expect(ipc.invoked).toEqual(["nomi:onboarding:vendor-price-preview", "nomi:onboarding:vendor-price-preview"]);
     expect(JSON.stringify(local.price)).toBe('{"kind":"local","origin":"local","unit":"usd","usd":0,"source":"local:comfyui-local-studio","vendorName":"Studio"}');
     expect(printableQuote(local.price)).toBeNull();
@@ -192,8 +192,8 @@ describe("LAN ComfyUI", () => {
       unknownCount: 0, includesLowerBound: false, itemCount: 2,
     });
     expect(printed).toEqual([
-      { parts: [{ text: "≈12 点", unit: "credits" }], amount: "≈12 点", unknownCount: 0 },
-      { parts: [{ text: "≈12 credits", unit: "credits" }], amount: "≈12 credits", unknownCount: 0 },
+      { parts: [{ text: "约 12 点", unit: "credits" }], amount: "约 12 点", unknownCount: 0 },
+      { parts: [{ text: "about 12 credits", unit: "credits" }], amount: "about 12 credits", unknownCount: 0 },
     ]);
     expect(ipc.cards).toEqual([]);
     expect(requests).toEqual([]);
