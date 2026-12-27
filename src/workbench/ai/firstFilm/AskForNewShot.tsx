@@ -19,7 +19,7 @@ function FirstShotCost(): JSX.Element {
       <FirstShotOffer asked size="card" />
       <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="text-caption text-nomi-ink-60">{t('firstFilm.newShot.prepaid')}</span>
-        <WorkbenchButton variant="primary" className="ml-auto" onClick={() => openApimartConnect()} data-first-shot-connect>
+        <WorkbenchButton variant="primary" onClick={() => openApimartConnect()} data-first-shot-connect>
           {t('firstFilm.newShot.connect')}
         </WorkbenchButton>
       </div>
