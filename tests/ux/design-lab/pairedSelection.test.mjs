@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { affectedTiles, checkSelection, partitionTiles, tilesByFile, tilesForPart, unclaimedInputs } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, isLabPictureInput, partitionTiles, tilesByFile, tilesForPart, touchedBy, unclaimedInputs } from './pairedSelection.mjs'
 
 const modules = {
   'index.ts': ['one.tsx', 'two.tsx', 'shell.tsx'],
@@ -44,14 +44,26 @@ test('docs and unreachable code take zero shots, and an empty graph fails closed
   assert.throws(() => tilesByFile(modules, { ...states, 'two.tsx': ['a/one'] }))
 })
 
-test('改的是对照自己、没碰到任何格，也拿格数最少的一屏真跑一遍；测试文件和官网样式不算', () => {
-  for (const file of ['tests/ux/design-lab/design-lab.visual.spec.mjs', '.github/workflows/design-lab-pair.yml'])
-    assert.deepEqual(affectedTiles([file], before, before), { tiles: ['b/two'], parts: 1 })
-  for (const file of ['tests/ux/design-lab/pairedSelection.test.mjs', 'marketing/site.css'])
-    assert.deepEqual(affectedTiles([file], before, before), { tiles: [], parts: 0 })
+test('每一格写得出是哪几份请求碰的，只牵动几格的排在动了全局的前面', () => {
+  const merges = [
+    { number: '#1', files: ['public/mono.woff2'] },
+    { number: '#2', files: ['two.tsx', 'docs/a.md'] },
+    { number: '#3', files: ['shared.ts', 'view.tsx'] },
+    { number: '#4', files: ['docs/a.md'] },
+  ]
+  assert.deepEqual(touchedBy(all, merges, before, after), {
+    'a/new': ['#1'], 'a/one': ['#3', '#1'], 'a/other': ['#3', '#1'], 'b/two': ['#2', '#3', '#1'],
+  })
 })
 
-test('画面读到了分类器不认识的仓内文件就点名；依赖包、虚拟模块、仓外文件不算', () => {
+test('画面会读到的才算改动：界面源码、被界面印出来的文档、对照自己；别的文档和官网不算', () => {
+  for (const file of ['src/workbench/timeline/TimelinePanel.tsx', 'electron/shared/mainWindowSize.json', 'electron/productionRun/budgetLedger.ts', 'tailwind.config.ts', 'public/fonts/mono.woff2', 'pnpm-lock.yaml', 'docs/release-notes/v0.25.0.md', 'tests/ux/design-lab/design-lab.visual.spec.mjs'])
+    assert.equal(isLabPictureInput(file), true, file)
+  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/workbench/README.md', 'marketing/site.css', 'scripts/check-design-lab.mjs'])
+    assert.equal(isLabPictureInput(file), false, file)
+})
+
+test('画面读到了没认领的仓内文件就点名；依赖包、虚拟模块、仓外文件不算', () => {
   const graph = { bundled: new Set(['src/a.ts', 'electron/newcomer.ts', 'node_modules/react/index.js', '\0vite/preload', '/abs/pkg.js', 'virtual:x']), styles: new Set(['src/design/tokens.ts', '../up.ts']) }
   assert.deepEqual(unclaimedInputs(graph, file => file !== 'virtual:x'), ['electron/newcomer.ts'])
 })
