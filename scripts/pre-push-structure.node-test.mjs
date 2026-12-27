@@ -19,6 +19,8 @@ import { hasCopyReference } from './lib/i18nCopyReference.mjs'
 import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
+  selectDraftGates,
+  useChangedWaits,
   BODY_GATES,
   HEAVY_GATES,
   LINT_GATE,
@@ -61,6 +63,11 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 
 /** 每道门岗的扫描器「实际会读」的样例路径：新增 / 改动任何一个，选择器都必须选中它。改扫描范围不改 GATE_INPUTS，这条就红。 */
 const SCANNER_READS = {
+  'check:boundaries': [
+    'src/ui/A.tsx', 'src/devlab/Lab.tsx', 'electron/main.ts', 'electron/agentLane/loader.cts', 'electron/bridge.mts',
+    'workers/nomi-asset-relay/src/index.mjs', '.dependency-cruiser.mjs', 'scripts/check-boundaries.mjs',
+    'scripts/lib/baselineCompare.mjs', 'scripts/boundaries-baseline.json', 'tsconfig.base.json', 'package.json', 'pnpm-lock.yaml',
+  ],
   'check:store-lifetime': ['src/workbench/x/useXStore.ts', 'src/ui/Y.tsx', 'scripts/check-store-lifetime.mjs'],
   'check:icon-semantics': ['scripts/check-icon-semantics.mjs', 'scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'docs/design/nomi-design-system.md'],
   'check:error-registries': ['scripts/check-error-registries.mjs'],
@@ -75,7 +82,7 @@ const SCANNER_READS = {
   typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'scripts/typecheck.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
-  'check:controls': ['scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
+  'check:controls': ['src/workbench/ai/v4/AgentPanelV4Row.tsx', 'src/i18n/locales/agentResident.ts', 'docs/GLOSSARY.md', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
@@ -244,6 +251,58 @@ test('按改动路径选门岗：只改 docs 不跑代码门岗；改 tests/ 跑
   assert.ok(selectGates(['electron/quitTeardown.ts']).includes('test:quit-lifecycle-guard'))
   assert.ok(selectGates(['scripts/control-contract-copy.mjs']).includes('test:control-contract'))
   assert.ok(selectGates(null).includes('test:control-contract'), '算不出改动 = 全跑')
+})
+
+
+test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描', () => {
+  const evidence = 'check:no-evidence-binaries'
+  const waits = 'check:test-waits'
+  const boundaries = 'check:boundaries'
+  const unit = 'src/workbench/generationCanvas/runner/autoSaveGenerated.test.ts'
+  const feature = 'src/workbench/ai/v4/useComposerAttachments.ts'
+  const names = files => selectDraftGates(files).sort()
+  assert.deepEqual(names([unit]), [evidence, waits])
+  assert.deepEqual(names([feature]), [boundaries, evidence])
+  assert.deepEqual(names([unit, feature, 'docs/使用说明.md']), [boundaries, evidence, waits])
+  for (const paths of [[], ['docs/使用说明.md'], ['src/animation.css'], ['marketing/index.html']]) {
+    assert.deepEqual(names(paths), [evidence])
+  }
+  for (const item of ['tests/ux/real.walk.mjs', 'electron\\demo.test.ts', 'evals/abc.spec.ts', 'tests/helpers/fixture.ts', 'scripts/sweep/worker.js']) {
+    assert.ok(names([item]).includes(waits), item)
+  }
+  for (const paths of [null, ['scripts/check-test-waits.mjs'], ['scripts/vi-waitfor-timeout-baseline.json'], ['scripts/station-waits-baseline.json']]) {
+    assert.ok(names(paths).includes(waits))
+    assert.equal(useChangedWaits(paths), false)
+  }
+  assert.equal(useChangedWaits([unit]), true)
+  assert.ok(selectGates([unit]).includes(waits))
+  assert.ok(names(null).includes(boundaries))
+})
+
+test('真实控件路径和改名在草稿与正式推送都检查，测试替身和无关改动不触发', () => {
+  const row = 'src/workbench/ai/v4/AgentPanelV4Row.tsx'
+  const gate = 'check:controls'
+  for (const pick of [selectDraftGates, selectGates]) {
+    for (const files of [null, [row], [row.replaceAll('/', '\\')], ['docs/old.md', row], [row, 'docs/old.md'],
+      ['src/i18n/locales/agentResident.ts'], ['scripts/lib/designBypassScan.mjs'], ['docs/GLOSSARY.md']]) {
+      assert.ok(pick(files).includes(gate), JSON.stringify(files))
+    }
+    for (const files of [[], ['docs/guide.md'], ['src/row.test.tsx'], ['src/a.spec.tsx'], ['electron/storage.ts'], ['src/x.css']]) {
+      assert.ok(!pick(files).includes(gate), JSON.stringify(files))
+    }
+  }
+})
+
+test('check:boundaries 按改动路径选择，删除和跨目录改名看旧路径，未知差异保守全开', () => {
+  const name = 'check:boundaries'
+  assert.ok(!selectGates([]).includes(name))
+  for (const file of ['docs/guide.md', 'src/theme/a.css', 'marketing/en/index.html', 'src/dev/X.ts', 'src/A.test.tsx', 'electron/testSupport/a.ts', 'electron/x.node-test.mjs', 'worker/index.ts', 'scripts/foo.mjs', 'knip.jsonc']) {
+    assert.ok(!selectGates([file]).includes(name), file)
+  }
+  for (const files of [null, ['electron/removed.mts'], ['src/old.tsx', 'docs/moved.md'], ['docs/from.md', 'src/new.ts']]) {
+    assert.ok(selectGates(files).includes(name), JSON.stringify(files))
+  }
+  assert.ok(touchesGateInputs(name, ['electron\\agentLane\\loader.cts']))
 })
 
 test('契约：每道按路径选的新门岗都在 GATE_INPUTS 里登记，且扫描器会读的样例路径（css / mts / cts / 依赖脚本 / 基线）都选得中', () => {
@@ -975,7 +1034,7 @@ test('批量守卫红了：失败输出只回放最后 25 行，所以红的守�
 
 test('必红：重门岗并发上限为 2，test:related 排在最前，轻门岗继续填满 CONCURRENCY 剩余槽位', async () => {
   assert.equal(MAX_HEAVY_CONCURRENCY, 2)
-  assert.deepEqual([...HEAVY_GATES].sort(), ['test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
+  assert.deepEqual([...HEAVY_GATES].sort(), ['check:boundaries', 'test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
   assert.equal(HEAVY_GATES[0], RELATED_TESTS_GATE.name, 'test:related 必须排在重门岗队列首位')
 
   const gates = {}
