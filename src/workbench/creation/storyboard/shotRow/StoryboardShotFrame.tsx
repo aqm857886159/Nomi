@@ -34,8 +34,7 @@ import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 type Props = {
   shot: PlanShot
   exec: ShotRowExec
-  /** 这一行**生效**的画幅（storyboardShotScope.effectiveShotAspect）；只用于挂点与图片语义，
-   *  几何不读它——几何来自表级的 `box`。 */
+  /** 这一行**会出来**的画幅（`storyboardSentAspect`）：角标写它，还没出图时框里画它的轮廓；外框的几何来自表级的 `box`。 */
   aspect: string
   /** 整张表共用的预览框（整片默认画幅的框，宽档尺寸；窄档在这里按行的档位缩）。行不自己算，算了就又不齐了。 */
   box: FrameMediaBox
