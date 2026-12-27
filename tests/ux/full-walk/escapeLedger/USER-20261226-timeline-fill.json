@@ -12,12 +12,14 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 2405,
   "manualReview": "reviewed",
   "evidence": [
     "src/media/useFilmstrip.test.ts",
     "src/workbench/timeline/timelineClipSound.test.tsx",
-    "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts"
+    "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts",
+    "tests/perf/results/timeline-filmstrip-reopen-48-2405.json"
   ],
   "completionCommits": [
     "3cd7d65cd8",
@@ -29,5 +31,5 @@
     "kind": "matrix",
     "file": "src/workbench/timeline/timelineClipSound.test.tsx"
   },
-  "notes": "同机重开 48 镜项目，复测时间轴填充是否在 1.27 秒内完成。"
+  "notes": "同一台云端机器轮流量前后各 20 次：第一次打开 48 镜从 3748 毫秒降到 3410 毫秒，快 9%；重开 210 对 229 毫秒，没有变快。1.27 秒是原来那台 Mac 上定的数，没有在那台机器上复测。"
 }
