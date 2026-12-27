@@ -1,4 +1,7 @@
 import type { HostReferenceChange, PromptReferenceHost } from '../../assets/promptReferenceHistory'
+import { calledName, parsePromptSegments } from '../../assets/promptMentions'
+import { shotPromptOfNode } from '../../creation/storyboard/exec/storyboardNodeBinding'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { MENTION_SLOT_BY_MEDIA } from '../model/canvasReferenceConnection'
 import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
@@ -11,6 +14,18 @@ import { currentReferenceMedia } from './mentionCandidates'
 import type { NodeWriteAccess } from './nodeWriteAccess'
 
 const read = () => useGenerationCanvasStore.getState()
+
+/** 这一镜写好的字，图的记号换成图的名字；名字就写在记号前面的不重复写。 */
+function shotWords(nodeId: string, called: PromptReferenceHost['called']): string {
+  const { nodes } = read()
+  const node = nodes.find((candidate) => candidate.id === nodeId)
+  const prompt = node ? shotPromptOfNode(node, Object.values(useWorkbenchStore.getState().storyboardDesignsByDocumentId).flat()) : ''
+  return parsePromptSegments(prompt).reduce((words, segment) => {
+    if (segment.type === 'text') return words + segment.value
+    const name = called[segment.url] ?? calledName(nodes.find((candidate) => candidate.result?.url === segment.url)?.title ?? '')
+    return words.endsWith(name) ? words : words + name
+  }, '')
+}
 const replayable = (change: ReferenceChange | null): HostReferenceChange | null => change && {
   replay: (direction) => read().replayReferenceChange(change, direction === 'undo' ? 'inverse' : 'forward'),
 }
@@ -41,7 +56,7 @@ export function nodePromptReferences(nodeId: string, access: NodeWriteAccess, ca
     sheet() {
       const sheet = canvasCallSheet(read().nodes, read().edges, nodeId, isReferenceTargetBusy(useGenerationQueueStore.getState(), nodeId))
       // 「图2」换成的名字和头像上写的是同一个：上传来的图没有卡名，不能把文件地址写进字里。
-      return sheet && { ...sheet, references: sheet.references.map((image) => ({ ...image, name: called[image.url] ?? image.name })) }
+      return sheet && { ...sheet, shot: shotWords(nodeId, called), references: sheet.references.map((image) => ({ ...image, name: called[image.url] ?? image.name })) }
     },
     connect,
     gesture: asOneCanvasStep,

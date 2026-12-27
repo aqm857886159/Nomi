@@ -1212,11 +1212,6 @@
       "count": 1
     }
   },
-  "src/workbench/creation/aiRewrite/AiRewriteBar.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
     "complexity": {
       "count": 1
