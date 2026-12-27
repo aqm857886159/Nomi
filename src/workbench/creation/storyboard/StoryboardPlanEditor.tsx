@@ -32,7 +32,7 @@ import StoryboardFilmAspect from './StoryboardFilmAspect'
 import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
-import { StoryboardWritingProgress, StoryboardWritingRows } from './StoryboardWritingPreview'
+import { StoryboardShotCount, StoryboardWritingRows } from './StoryboardWritingPreview'
 import { useStoryboardBeingWritten } from './storyboardWriting'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
@@ -449,8 +449,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             placeholder={t('storyboardEditor.titlePlaceholder')}
             className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
           />
-          {writing ? <StoryboardWritingProgress writing={writing} className="rounded-full bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60" />
-            : <span className="shrink-0 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full">{t('storyboardEditor.shotCount', { count: plan.shots.length })}</span>}
+          <StoryboardShotCount writing={writing} count={plan.shots.length} />
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>

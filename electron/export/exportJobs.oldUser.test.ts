@@ -30,8 +30,13 @@ beforeEach(async () => {
   for (const id of [old.finishedJobId, old.interruptedJobId]) for (const name of fs.readdirSync(path.join(root, ".nomi", "jobs", id))) {
     if (!name.endsWith(".json")) continue;
     const file = path.join(root, ".nomi", "jobs", id, name);
-    const text = fs.readFileSync(file, "utf8").replaceAll(`/private${old.projectRoot}`, root).replaceAll(old.projectRoot, root);
-    const data = JSON.parse(text);
+    // 先解码再搬路径。把 Windows 的反斜杠写进 JSON 源文本会变成转义符。
+    const data = JSON.parse(fs.readFileSync(file, "utf8"), (_key, value: unknown) => {
+      if (typeof value !== "string") return value;
+      const source = value.startsWith("/private/") ? value.slice("/private".length) : value;
+      if (source === old.projectRoot) return root;
+      return source.startsWith(`${old.projectRoot}/`) ? path.join(root, source.slice(old.projectRoot.length + 1)) : value;
+    });
     if (data.projectIdentity) data.projectIdentity = identity;
     if (data.result?.outputPath) data.result.outputMtimeMs = fs.statSync(data.result.outputPath).mtimeMs;
     fs.writeFileSync(file, JSON.stringify(data, null, 2));

@@ -21,6 +21,14 @@ export function StoryboardWritingProgress({ writing, className }: { writing: Pic
   )
 }
 
+/** 标题右侧同一个位置，落笔时展示进度，停笔后展示已有镜头数。 */
+export function StoryboardShotCount({ writing, count }: { writing: StoryboardBeingWritten | null; count: number }): JSX.Element {
+  const { t } = useTranslation()
+  return writing
+    ? <StoryboardWritingProgress writing={writing} className="rounded-full bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60" />
+    : <span className="shrink-0 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full">{t('storyboardEditor.shotCount', { count })}</span>
+}
+
 /** 正在写的那几镜。和分镜表快速滚动时先挂的是同一种行，只是还不能点。 */
 export function StoryboardWritingRows({ writing, plan }: { writing: StoryboardBeingWritten; plan: StoryboardPlan }): JSX.Element | null {
   if (writing.shots.length === 0) return null
