@@ -493,16 +493,6 @@ export function AgentPanelV4Panel({
     followLatest()
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
-  const lastExchange = (shown: boolean) => (
-    <V4LastExchange
-      shown={shown}
-      rows={rows}
-      running={composer?.mode === 'running'}
-      conversationKey={conversationKey}
-      drawRow={drawRow}
-      onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
-    />
-  )
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
@@ -581,8 +571,15 @@ export function AgentPanelV4Panel({
             </div>
           )}
         </div>
-        {lastExchange(quiet && !card?.onlyNewTalk)}
-        {card?.onlyNewTalk ? lastExchange(true) : null}
+        <V4LastExchange
+          shown={quiet}
+          onlyNewTalk={card?.onlyNewTalk}
+          rows={rows}
+          running={composer?.mode === 'running'}
+          conversationKey={conversationKey}
+          drawRow={drawRow}
+          onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
+        />
         <V4InterventionSlot
           slot={slot}
           slotBody={slotBody}
