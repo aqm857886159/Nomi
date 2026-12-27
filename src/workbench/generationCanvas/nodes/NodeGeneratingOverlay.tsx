@@ -13,6 +13,7 @@ import { isLocalProcessingProgressPhase } from '../model/localProcessingPhase'
 import { NodeImportingOverlay } from './NodeImportingOverlay'
 import { useDeferredNodeMediaVisibility } from './deferredNodeMediaQueue'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
+import { useRegionEditOwnsProgress } from '../regionEdit/regionEditSession'
 
 export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback: (message: string) => void; node: GenerationCanvasNode }): JSX.Element | null {
   const feedback = useGenerationFeedback(node)
@@ -21,10 +22,12 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   // 「视口外不跑 WebGL」那道准入门此前恒 true（这个参数从没传过）；复用媒体队列的可见性观察器接上真值。
   const viewport = useDeferredNodeMediaVisibility()
   // 出高清在路上归节点下方那一行（「高清生成中」）：样片照常能看能播，不盖等待面，落地也不放收尾动画。
-  const sampleRowOwns = sampleRowOwnsProgress(node)
-  const [waiting, setWaiting] = React.useState(Boolean(feedback?.active) && !sampleRowOwns)
+  // 改一块开着时归图上那个框和小条：图照常看得见，不盖等待面。
+  const regionEditOwns = useRegionEditOwnsProgress(node)
+  const saidElsewhere = sampleRowOwnsProgress(node) || regionEditOwns
+  const [waiting, setWaiting] = React.useState(Boolean(feedback?.active) && !saidElsewhere)
   const finish = React.useCallback(() => setWaiting(false), [])
-  React.useEffect(() => { if (feedback?.active && !sampleRowOwns) setWaiting(true) }, [feedback?.active, sampleRowOwns])
+  React.useEffect(() => { if (feedback?.active && !saidElsewhere) setWaiting(true) }, [feedback?.active, saidElsewhere])
   const completed = !feedback?.active && node.status === 'success'
   const finalUrl = node.result?.type === 'image' ? node.result.url : node.result?.thumbnailUrl || previewUrl
   const handleCancel = React.useCallback(() => requestTaskCancel(node, reportFeedback), [node, reportFeedback])
@@ -36,7 +39,7 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   // 导入不是生成：正在拷文件的节点交给 NodeImportingOverlay（同一个等待层组件的进度驱动形态），
   // 不套生成等待层——它会连带把生成的状态语义一起带上来。
   if (node.meta?.uploadStatus === 'uploading') return <NodeImportingOverlay node={node} />
-  if (sampleRowOwns || (!feedback?.active && !(waiting && completed))) return null
+  if (saidElsewhere || (!feedback?.active && !(waiting && completed))) return null
   const archetypeMeta = (node.meta as Record<string, unknown> | undefined)?.archetype as { modeId?: unknown } | undefined
   const boardAnchor = archetypeMeta?.modeId === 'layers' ? 'layers.running' : undefined
   return <div ref={viewport.ref} className="absolute inset-0 z-[3] pointer-events-none" data-generating-placement="surface">

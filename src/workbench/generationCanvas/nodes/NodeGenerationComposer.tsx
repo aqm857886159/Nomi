@@ -52,6 +52,8 @@ import { COMPOSER_MIN_USABLE_HEIGHT, NODE_COMPOSER_WIDTH } from './nodeSizing'
 import { ComposerAnchor } from './composerAnchor'
 import { ConnectedTextChips } from './ConnectedTextChips'
 import TextNodeComposer from './TextNodeComposer'
+import { RegionEditComposer } from '../regionEdit/RegionEditComposer'
+import { useRegionEditOf } from '../regionEdit/regionEditSession'
 import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@tabler/icons-react'
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
@@ -125,6 +127,9 @@ function composerMaxHeight(kind: GenerationCanvasNode['kind']): number {
  * 两件东西没有共同的身体，所以按种类分开：文本走 TextNodeComposer，其余走下面这张。
  */
 export default function NodeGenerationComposer(props: Props): JSX.Element {
+  // 「改一块」开着：写那一块的框占这张卡的位置，两张不同时出。
+  const regionEdit = useRegionEditOf(props.node, !props.readOnly)
+  if (regionEdit) return <RegionEditComposer node={props.node} session={regionEdit} visualSize={props.visualSize} host={props.host ?? 'canvas'} />
   return props.node.kind === 'text'
     ? <TextNodeComposer onFeedback={props.onFeedback} node={props.node} visualSize={props.visualSize} readOnly={props.readOnly ?? false} inFlow={props.host === 'inline'} />
     : <GenericNodeGenerationComposer {...props} />

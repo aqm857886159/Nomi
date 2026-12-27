@@ -58,7 +58,7 @@ export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y:
 }
 
 /** 这个档案里「给图改图」的那个方式（放大、拆图层也收图，但它们不听一句话）。 */
-function editModeOf(archetype: ModelArchetype | null | undefined) {
+export function regionEditModeOf(archetype: ModelArchetype | null | undefined) {
   return archetype?.modes.find((mode) => mode.transportTaskKind === 'image_edit' && mode.id !== 'upscale' && !mode.layerSplit)
 }
 
@@ -69,17 +69,20 @@ function editModeOf(archetype: ModelArchetype | null | undefined) {
 export function regionEditSpecOf(option: ModelOption | null | undefined, readMappings: VendorMappingsReader): ArchetypeRegionEdit | null {
   if (!option?.vendor) return null
   const archetype = resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })
-  const mode = editModeOf(archetype)
+  const mode = regionEditModeOf(archetype)
   const spec = archetype?.regionEdit
   if (!spec || !mode || option.customCallScriptModes?.includes(mode.id)) return null
   const wire = readModeChannelBody(option.vendor, option.modelKey || option.value, 'image_edit', mode.id, readMappings)
   return wire?.wireParamKeys.includes(spec.key) ? spec : null
 }
 
-/** 这张卡眼下这一版能不能拿来改一块：是出图的卡、当前这一版是图。 */
+/** 放图的卡：自己会出图的，和导进来的素材（素材卡不会出图，改一块借写字框里选的模型）。 */
+const holdsPicture = (kind: GenerationCanvasNode['kind']): boolean => kind === 'asset' || getGenerationNodeExecutionKind(kind) === 'image'
+
+/** 这张卡眼下这一版能不能拿来改一块：是放图的卡、当前这一版是图。 */
 export function regionEditSourceOf(node: Pick<GenerationCanvasNode, 'kind' | 'result'>): GenerationNodeResult & { url: string } | null {
   const result = node.result
-  if (getGenerationNodeExecutionKind(node.kind) !== 'image' || result?.type !== 'image' || !result.url?.trim()) return null
+  if (!holdsPicture(node.kind) || result?.type !== 'image' || !result.url?.trim()) return null
   return result as GenerationNodeResult & { url: string }
 }
 
@@ -166,10 +169,11 @@ export function regionEditExecutionNode(node: GenerationCanvasNode, request: Reg
   const { source, paint, text } = request
   const kept = Object.fromEntries(Object.entries(request.meta).filter(([key]) => !DROPPED_META_KEYS.has(key) && !GENERIC_REFERENCE_KEYS.has(key)))
   const archetype = resolveTaskArchetype(kept)
-  const mode = editModeOf(archetype)
+  const mode = regionEditModeOf(archetype)
   const meta = archetype && mode ? applyHumanModeChoice(kept, archetype, mode.id) : kept
   return {
     ...node,
+    kind: getGenerationNodeExecutionKind(node.kind) === 'image' ? node.kind : 'image',
     prompt: regionEditPrompt(paint.paint, text),
     references: [],
     result: { id: source.resultId, type: 'image', url: source.url, createdAt: 0 },

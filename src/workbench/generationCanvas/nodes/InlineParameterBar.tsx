@@ -118,6 +118,8 @@ type InlineParameterBarProps = {
   forceLeadingModelSelected?: boolean
   /** 已存的不可选模型在菜单里置灰，只有下架表登记过的显示「已下线」。 */
   savedModel?: { vendorKey: string | null | undefined; modelKey: string | null | undefined; modelAuto?: boolean } | undefined
+  /** 模型菜单最上面的一句（只列得出一部分模型时说清为什么，如「改一块」）。不传 = 没有这一行。 */
+  modelMenuHeading?: string
   /** 模型触发胶囊上的拍板图锚点（如 `node.model-chip-auto`）。 */
   modelChipBoardAnchor?: string
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
@@ -171,7 +173,7 @@ export default function InlineParameterBar({
   onModelChange, onCatalogControlChange, onParameterControlChange, variantMenu,
   summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
   controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
-  leadingModelOption, forceLeadingModelSelected = false, savedModel, modelChipBoardAnchor, modelGroupLabels,
+  leadingModelOption, forceLeadingModelSelected = false, savedModel, modelMenuHeading, modelChipBoardAnchor, modelGroupLabels,
   panelFooter, footer,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
@@ -547,6 +549,7 @@ export default function InlineParameterBar({
       {!hideModel ? (
         <NomiSelect
           ariaLabel={t('generationCommon.parameters.model')}
+          heading={modelMenuHeading}
           placeholder={t('generationCommon.parameters.selectModel')}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
           triggerWrap={yielding}

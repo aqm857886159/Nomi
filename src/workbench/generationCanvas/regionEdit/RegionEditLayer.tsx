@@ -5,7 +5,7 @@ import ImageCropGridOverlay from '../nodes/render/ImageCropGridOverlay'
 import { CROP_ONLY } from '../nodes/render/cropGridGeometry'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
-import { noteRegionSourceSize, peekRegionBefore, updateRegionDraft, useRegionEditOf, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
+import { closeRegionEdit, noteRegionSourceSize, peekRegionBefore, updateRegionDraft, useRegionEditOf, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
 
 /** 写字框的 textarea 带这个记号；框好以后光标落过去，画布一像素不动。 */
 export const REGION_TEXT_ATTRIBUTE = 'data-region-text'
@@ -21,6 +21,9 @@ type LayerProps = { node: GenerationCanvasNode; session: RegionEditSessionView; 
 export function RegionEditLayer({ node, away }: Omit<LayerProps, 'session'>): JSX.Element | null {
   const host = useNodeStageHost()
   const session = useRegionEditOf(node)
+  // 什么都没框、没写就去了别的卡：没有东西要留，下回照平常开始。
+  const leftEmpty = Boolean(session && away && !session.draft.rect && !session.draft.text.trim() && (session.view.kind === 'draw' || session.view.kind === 'edited'))
+  React.useEffect(() => { if (leftEmpty) closeRegionEdit(node.id) }, [leftEmpty, node.id])
   if (!session || (away && !session.draft.rect)) return null
   return host === 'canvas'
     ? <CanvasRegionLayer node={node} session={session} away={away} />

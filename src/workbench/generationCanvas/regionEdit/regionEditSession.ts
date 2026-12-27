@@ -1,5 +1,6 @@
 // 「改一块」开着哪几张卡、每一版上框到哪、写到哪。只在这次打开项目期间有效，不进存盘：
 // 真正发出去的那一份由 `freezeRegionEdit` 冻住、记在运行记录上，这里丢了也不会让已经付过钱的结果对不上。
+import React from 'react'
 import { create } from 'zustand'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -36,6 +37,9 @@ export const regionEditSessionLifetime = declareStoreLifetime({
 export function regionDraftKey(node: Pick<GenerationCanvasNode, 'id' | 'result'>): string {
   return `${node.id}\u0000${node.result ? resultIdentity(node.result) : ''}`
 }
+
+export const isRegionEditOpen = (nodeId: string): boolean => nodeId in useRegionEditSession.getState().open
+export const useRegionEditOpen = (nodeId: string): boolean => useRegionEditSession((state) => nodeId in state.open)
 
 export function openRegionEdit(nodeId: string): void {
   useRegionEditSession.setState((state) => ({ open: { ...state.open, [nodeId]: Date.now() } }))
@@ -80,8 +84,16 @@ export function useRegionEditOf(node: GenerationCanvasNode, enabled = true): Reg
   return { draft, view: regionEditView(node, since, draft), size }
 }
 
+/** 这张图多大：挂过原图就用量到的，没挂过先用卡上记的（只够判「太大 / 太小」，发出去之前一定量过）。 */
+export function useRegionSourceSize(node: Pick<GenerationCanvasNode, 'kind' | 'result' | 'meta'>): PixelSize | null {
+  const measured = useRegionEditSession((state) => (node.result?.url ? state.sizes[node.result.url] : undefined))
+  const { imageWidth, imageHeight } = (node.meta ?? {}) as { imageWidth?: unknown; imageHeight?: unknown }
+  return React.useMemo(() => measured
+    ?? (typeof imageWidth === 'number' && typeof imageHeight === 'number' && imageWidth > 0 && imageHeight > 0 ? { width: imageWidth, height: imageHeight } : null),
+  [imageHeight, imageWidth, measured])
+}
+
 /** 改一块在路上、而且他正开着它：等待由图上那个框和小条自己说，不再盖整张图的等待层。 */
 export function useRegionEditOwnsProgress(node: GenerationCanvasNode): boolean {
-  const open = useRegionEditSession((state) => node.id in state.open)
-  return open && regionEditRunOf(node)?.phase === 'active'
+  return useRegionEditOpen(node.id) && regionEditRunOf(node)?.phase === 'active'
 }

@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import { ImageQuickActionsToolbarHost } from './ImageQuickActionsToolbarHost'
-vi.mock('./useQuickActionHost', () => ({ useQuickActionHost: () => ({ onQuickAction: vi.fn() }) }))
+vi.mock('./useQuickActionHost', () => ({ useQuickActionHost: () => ({ onQuickAction: vi.fn(), regionEdit: { onSelect: vi.fn() } }) }))
 
 const first = vi.hoisted(() => ({ props: null as null | { disabled: boolean; label: string; onClick: () => void } }))
 vi.mock('../nodes/NodeFloatingToolbar', async (original) => ({

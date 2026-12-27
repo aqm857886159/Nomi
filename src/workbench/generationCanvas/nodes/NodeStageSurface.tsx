@@ -27,6 +27,9 @@ import {
   isImageLikeGenerationNodeKind,
 } from '../model/generationNodeKinds'
 import { ImageQuickActionsToolbarHost } from '../quickActions/ImageQuickActionsToolbarHost'
+import { RegionEditLayer } from '../regionEdit/RegionEditLayer'
+import { RegionEditStrip } from '../regionEdit/RegionEditStrip'
+import { closeRegionEdit, openRegionEdit, useRegionEditOf } from '../regionEdit/regionEditSession'
 import { useArtifactNodeSlots } from './artifact/artifactNodeSlots'
 import { canvasImageSourceOf } from './canvasImageSource'
 import { DeferredNodeImage } from './DeferredNodeMedia'
@@ -170,6 +173,14 @@ function NodeStageSurfaceBody({
       cancelEdit()
     }
   }, [actionsActive, cancelEdit, editGrid, isListDetail, readOnly, whiteboardOpen])
+  // 「改一块」开在这张卡上、而且他正看着它：浮条换成那条小条，生成框换成写字框（NodeGenerationComposer 自己判同一件事）。
+  const regionEdit = useRegionEditOf(node, actionsActive && !whiteboardOpen)
+  const openRegion = React.useCallback(() => openRegionEdit(node.id), [node.id])
+  const closeRegion = React.useCallback(() => closeRegionEdit(node.id), [node.id])
+  useModalEscapeHandler(regionEdit !== null && regionEdit.view.kind !== 'running', {
+    canHandle: () => workspaceInputSurfaceIsActive(previewRef.current),
+    onEscape: closeRegion,
+  })
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   const waitingUpstream = useWaitingForFrameSource(node.id, nodeExecutionKind === 'video')
   const { handlePanoramaFileChange, handlePanoramaScreenshot } = useNodePanoramaHandlers(node, effectiveSize, onFeedback)
@@ -212,10 +223,13 @@ function NodeStageSurfaceBody({
       actionsActive &&
       !whiteboardOpen &&
       node.result?.type === 'image' &&
-      node.result.url ? (
+      node.result.url ? regionEdit ? (
+        <RegionEditStrip node={node} session={regionEdit} width={effectiveSize.width} reportFeedback={onFeedback} />
+      ) : (
         <ImageQuickActionsToolbarHost
           reportFeedback={onFeedback}
           node={node}
+          onRegionEdit={openRegion}
           editGrid={imageEditing.editGrid}
           editDraft={imageEditing.draft}
           imageOpBusy={imageEditing.imageOpBusy}
@@ -306,6 +320,7 @@ function NodeStageSurfaceBody({
           onDraftChange={imageEditing.reportDraft}
         />
       ) : null}
+      {whiteboardOpen || readOnly ? null : <RegionEditLayer node={node} away={!actionsActive} />}
       {localImageOpPending && hasResult ? (
         <LocalImageOpPendingStatus message={progressViewOf(node)?.message} progress={progressViewOf(node)?.percent} />
       ) : null}
@@ -342,7 +357,7 @@ function NodeStageSurfaceBody({
           {mediaPreviewContent}
         </div>
         {nodeHasVersionCards(node) ? (
-          <NodeVersionCardsHost onFeedback={onFeedback} node={node} readOnly={readOnly} nodeSize={effectiveSize} entryHidden={imageEditing.editGrid !== null} />
+          <NodeVersionCardsHost onFeedback={onFeedback} node={node} readOnly={readOnly} nodeSize={effectiveSize} entryHidden={imageEditing.editGrid !== null || (regionEdit !== null && regionEdit.view.kind !== 'landed')} />
         ) : null}
         {!localImageOpPending && !isTextKind ? <NodeGeneratingOverlay reportFeedback={onFeedback} node={node} /> : null}
       </>
