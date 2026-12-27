@@ -17,7 +17,6 @@
     "docs/evidence/2026-10-10-row-actions-direct-icons/plan-row-hover-en-dark.jpg"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-10-row-actions-direct-icons.root-cause.json",
   "fixedInPr": 1192,
   "classCheck": {
     "kind": "matrix",

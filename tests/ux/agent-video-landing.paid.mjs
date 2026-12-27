@@ -14,7 +14,7 @@
 // 大脑：APIMart 的 DeepSeek V4 Pro；视频：Seedance 2.0 fast · 480p · 4 秒 · 无音频（最便宜那一档）。
 // 花钱之前逐字段核对 Agent 写进制作 Run 的草稿，不是那一档就关卡、一分钱不花（_agentVideoPaid.mjs）。
 // 步骤本体在 _agentVideoLandingSteps.mjs（接入 → 开项目 → … → 英文重开，顺序也在那里）；零额度的 loopback 演练是
-// agent-video-landing-paid.rehearsal.walk.mjs，调的是同一份——花钱之前先跑它，接入 / 草稿核对 / 落地读数走不通会在那里红。
+// agent-video-landing.rehearsal.walk.mjs，调的是同一份——花钱之前先跑它，接入 / 草稿核对 / 落地读数走不通会在那里红。
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：明文 key 不落地、跑完删凭据副本、原库指纹跑前跑后比对。
 import { BRAIN, VIDEO } from './_agentVideoPaid.mjs'
 import { OBSERVATION_WINDOW_MS, runAgentVideoLanding } from './_agentVideoLandingSteps.mjs'

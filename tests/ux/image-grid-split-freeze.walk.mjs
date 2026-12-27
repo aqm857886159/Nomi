@@ -156,14 +156,14 @@ try {
       if (!stage || !img || !confirm) return null
       const sr = stage.getBoundingClientRect()
       const cr = confirm.getBoundingClientRect()
-      return { stage: { x: sr.x, y: sr.y, w: sr.width, h: sr.height, bottom: sr.bottom }, nat: { w: img.naturalWidth, h: img.naturalHeight }, confirmTop: cr.top }
+      return { stage: { x: sr.x, y: sr.y, w: sr.width, h: sr.height, bottom: sr.bottom }, nat: { w: img.naturalWidth, h: img.naturalHeight }, confirm: { top: cr.top, bottom: cr.bottom } }
     })
     check('取景框舞台存在', !!geo)
     if (geo) {
       const stageRatio = geo.stage.w / geo.stage.h
       const natRatio = geo.nat.w / geo.nat.h
       check('取景框宽高比 = 原图（无 letterbox 空白）', Math.abs(stageRatio - natRatio) < 0.02, `舞台 ${stageRatio.toFixed(3)} / 原图 ${natRatio.toFixed(3)}`)
-      check('确认条在图片区之外，不压任何一格', geo.confirmTop >= geo.stage.bottom - 0.5, `确认条顶 ${geo.confirmTop.toFixed(1)} / 图片底 ${geo.stage.bottom.toFixed(1)}`)
+      check('确认条在图片区之外，不压任何一格', geo.confirm.top >= geo.stage.bottom - 0.5 || geo.confirm.bottom <= geo.stage.y + 0.5, `确认条 ${geo.confirm.top.toFixed(1)}–${geo.confirm.bottom.toFixed(1)} / 图片 ${geo.stage.y.toFixed(1)}–${geo.stage.bottom.toFixed(1)}`)
     }
   }
   // 切图前的视口与「已有的卡」：切完画布不许自己动（2026-09-25 拍板，以前这里会自己适应视图），

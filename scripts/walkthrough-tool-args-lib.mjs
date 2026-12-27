@@ -24,7 +24,7 @@ import ts from 'typescript'
 
 /**
  * 「故意给错」的显式登记（2026-10-18）：有的走查**就是要**交一份坏草稿，看 Agent 读到拒绝后能不能自纠
- * （`agent-video-landing-paid.rehearsal.walk.mjs` 的夹具大脑第一回合写 `variant`，真模型就是这么写错的）。
+ * （`agent-video-landing.rehearsal.walk.mjs` 的夹具大脑第一回合写 `variant`，真模型就是这么写错的）。
  * 登记方式是紧贴在那个键前面的一条注释：
  *   `/* walkthrough-tool-args: intentional-bad-key <键名> — <理由> *\/`
  * 键名必须和被登记的键一致，理由不能为空；登记过的键不算违规，但会如实记进 `allowed`（不是静默放过）。

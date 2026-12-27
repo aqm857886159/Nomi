@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-24-network-not-ready.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/productionRun/networkNotReady.test.ts"

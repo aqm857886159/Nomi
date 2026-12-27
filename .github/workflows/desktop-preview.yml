@@ -17,6 +17,11 @@ concurrency:
   group: desktop-preview-${{ github.event.pull_request.number || inputs.ref || github.ref }}
   cancel-in-progress: true
 
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   mac-preview:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'desktop-preview')
@@ -26,12 +31,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || '' }}
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -63,12 +64,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || '' }}
-      - uses: pnpm/action-setup@v4
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:

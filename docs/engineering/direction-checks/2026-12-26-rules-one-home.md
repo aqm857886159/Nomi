@@ -72,3 +72,9 @@
 ## 特征测试清单（动结构前先锁住）
 
 `scripts/check-rule-aliases.node-test.mjs`、`scripts/check-board-parity.node-test.mjs`、`scripts/check-dispatch-brief.node-test.mjs`、`scripts/self-check-hook.node-test.mjs`、`scripts/prior-art-lib.node-test.mjs`。
+
+## 补：合并验收打回以后（派工检查的只读放宽）
+
+我们哪里绕开了它：`scripts/check-dispatch-brief.mjs` 判只读时只认「改」在前、路径在后（`改[^\n。]{0,20}(src|electron|scripts|tests)/`），「在某个路径里修改按钮」整个绕过去；派工词自带范围和停点时只按文件名认任务书，没按命名写的真任务书整份不查。
+
+为什么自己的测试没抓到：反例只照放宽的那一头写（「只改 `路径`」一种语序、只有一份按命名写的任务书），用例和判据是同一个人顺着同一种写法想出来的，没有拿真派出去过的任务书整批回放。现在两种语序、分行、只说开 PR 各有反例，并回放了本机全部调研和实现任务书。

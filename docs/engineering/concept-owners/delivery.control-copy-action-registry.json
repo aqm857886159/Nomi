@@ -48,10 +48,6 @@
       "symbol": "assertState"
     },
     {
-      "path": "tests/ux/design-lab-primitives-menu.walk.mjs",
-      "symbol": "assertState"
-    },
-    {
       "path": "tests/ux/design-lab-retired-models.walk.mjs",
       "symbol": "assertState"
     },

@@ -1,6 +1,6 @@
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from './productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from './productPage.testkit'
 
 // 共用菜单关掉后焦点去哪（真浏览器里用真键盘、真鼠标走）：
 // · 用键盘关（Esc / 键盘选一项）→ 回到打开它之前聚焦的那个元素（按钮点开的回按钮，右键点位的回原来聚焦的元素）；
@@ -53,7 +53,7 @@ createRoot(document.getElementById('root')).render(<Host />);
 `
 
 let browser: Awaited<ReturnType<typeof chromium.launch>>
-let script = ''
+let script: ProductBundle
 const errors: string[] = []
 beforeAll(async () => { script = await bundleProduct(HOST); browser = await chromium.launch() }, 60_000)
 afterAll(async () => { await browser?.close() })
