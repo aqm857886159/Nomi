@@ -47,7 +47,6 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
 }
 
 
-// 这个文件会跟着主进程一起编译进 dist-electron（只排除 *.test.ts），所以不 import vitest：
 // 资料目录自己换、自己还原，测试在 afterEach 里调 `restoreSettingsDir()`。
 let settingsDirBefore: { value: string | undefined } | null = null;
 function pointSettingsDirAt(dir: string): void {
