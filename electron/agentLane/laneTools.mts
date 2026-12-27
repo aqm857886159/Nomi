@@ -46,7 +46,7 @@ export function rememberToolFailure(toolCallId: string, failure: LaneToolFailure
   pendingToolFailures.set(toolCallId, safeLaneFailure(failure));
 }
 
-/** pi keeps only Error.message. Preserve the same typed decision for afterToolCall and replay. */
+/** pi keeps only Error.message. Preserve the same typed decision for tool_result and replay. */
 export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailureShape): never {
   rememberToolFailure(toolCallId, failure);
   throw new LaneToolFailure(failure);

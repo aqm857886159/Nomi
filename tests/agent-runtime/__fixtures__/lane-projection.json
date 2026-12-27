@@ -7,17 +7,17 @@
   "parts": [
     {
       "sequence": 0,
-      "entryId": "native-entry-2",
-      "entrySeq": 2,
+      "entryId": "native-entry-6",
+      "entrySeq": 6,
       "contentIndex": 0,
       "kind": "user",
       "text": "Append one paragraph to the document."
     },
     {
       "sequence": 1,
-      "entrySeq": 3,
+      "entrySeq": 7,
       "contentIndex": 0,
-      "entryId": "native-entry-3",
+      "entryId": "native-entry-7",
       "kind": "tool",
       "toolCall": {
         "toolCallId": "call-read",
@@ -37,17 +37,17 @@
         ],
         "_meta": {
           "nomi": {
-            "resultEntryId": "native-entry-4",
-            "resultEntrySeq": 4
+            "resultEntryId": "native-entry-8",
+            "resultEntrySeq": 8
           }
         }
       }
     },
     {
       "sequence": 2,
-      "entrySeq": 5,
+      "entrySeq": 9,
       "contentIndex": 0,
-      "entryId": "native-entry-5",
+      "entryId": "native-entry-9",
       "kind": "tool",
       "toolCall": {
         "toolCallId": "call-write",
@@ -70,8 +70,8 @@
         ],
         "_meta": {
           "nomi": {
-            "resultEntryId": "native-entry-6",
-            "resultEntrySeq": 6,
+            "resultEntryId": "native-entry-10",
+            "resultEntrySeq": 10,
             "nextAction": {
               "kind": "none",
               "userSees": "The document now contains the new text (append); the user can undo it with Cmd+Z."
@@ -82,13 +82,13 @@
     },
     {
       "sequence": 3,
-      "entrySeq": 7,
+      "entrySeq": 11,
       "contentIndex": 0,
-      "entryId": "native-entry-7",
+      "entryId": "native-entry-11",
       "kind": "assistant-text",
       "text": "I read the document and appended one paragraph.",
       "streaming": false,
-      "retryInputEntryId": "native-entry-2"
+      "retryInputEntryId": "native-entry-6"
     }
   ],
   "running": false,
