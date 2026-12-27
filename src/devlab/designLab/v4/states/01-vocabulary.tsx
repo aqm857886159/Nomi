@@ -86,18 +86,19 @@ function RetryStretchCell({ only }: { only: 'group' | 'process' }): JSX.Element 
   )
 }
 
-/** 过程明细里的工具级失败：紧凑一行（红标 + 一句话 + 展开 + 一个动作），不占整轮终止用的 errorbar。 */
+/** 过程里没做成的那一步：和别的步骤同一行格式，原因写全可换行，右边一颗钮；不占整轮终止用的 errorbar。 */
 function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element {
   const ready = useV4Locale(locale)
   const fx = useV4Fixtures()
-  const reason = fx.t('agentPanelV4.capErrMoveOverlapSummary')
   if (!ready) return <Piece><div /></Piece>
   return (
     <Piece>
       <V4ToolFailureRow
-        reason={reason}
-        localizedReason={reason}
-        failure={{ code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' }}
+        receipt={{
+          label: fx.t('agentResident.toolTimelineWrite'), action: 'timeline', status: 'output-error',
+          summary: fx.t('agentPanelV4.capErrMoveOverlapSummary'),
+          failure: { code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' },
+        }}
         onAction={() => undefined}
       />
     </Piece>

@@ -418,11 +418,14 @@ export function laneViewModel(
       const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
+      // 展开体和「没做成」那一行写的都是它：整段原因，字段一条一行。
+      let failureText = failureEnvelope ? labels.toolFailureDetail(failureEnvelope) : undefined
       if (isError && !meta?.failure && !failure) {
         if (NATIVE_TOOL_NAMES.has(toolName)) {
           failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
           const firstLine = redactResidentSensitiveText(text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
           failure = firstLine || labels.toolFailure(text, failureEnvelope) || undefined
+          failureText = failure
         }
       }
       const nonEmptyId = (value: unknown): string | undefined =>
@@ -445,9 +448,7 @@ export function laneViewModel(
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
             ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
-            output: isError
-              ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
-              : undefined,
+            output: isError && failureText ? redactResidentSensitiveText(failureText) : undefined,
             ...(isError ? {} : receiptFacts?.(toolCall.toolCallId)) },
       })
       continue

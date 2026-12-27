@@ -218,7 +218,7 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       return outcome
     }
-    /** 对话里最近那次「准备导出」自己是什么样：收起的那一行写着导出没成，点开是红条。 */
+    /** 对话里最近那次「准备导出」自己是什么样：收起的那一行写着导出没成，点开那一步自己写着为什么。 */
     const step = () => panel.locator(TOOL_RECEIPT).filter({ hasText: uiText('zh-CN', 'agentResident.toolExport') }).last().getAttribute('data-status')
     const reasons = panel.locator(TOOL_ERROR)
     const before = assets()
@@ -232,10 +232,8 @@ try {
     check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText('zh-CN', 'agentResident.toolExport')), 'Nomi 导出、链接死了：不用点开，行上就写着导出没成', await row.innerText())
     await openProcess(row)
     check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
-    const told = refused.slice(0, refused.indexOf('\nNext:')), oneLine = (text) => text.replace(/\s+/g, ' ')
-    check(oneLine(await reasons.innerText()).startsWith(oneLine(told)), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { told, line: await reasons.innerText() })
-    await clickOrFail(reasons.getByRole('button', { name: uiText('zh-CN', 'agentPanelV4.expand') }), '展开原因')
-    check(await reasons.locator('pre').innerText() === told, 'Nomi 导出、链接死了：点开是每一段各一句', await reasons.innerText())
+    const told = refused.slice(0, refused.indexOf('\nNext:'))
+    check(await reasons.innerText() === told, 'Nomi 导出、链接死了：点开一次就是每一段各一句，和它拿到的一样', { told, line: await reasons.innerText() })
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')
 
@@ -254,11 +252,11 @@ try {
 
     release()
     web(200)
-    // 人点停的那一步本来就挂一条红条，不是导出特有的；这里只管真开始导出时不多挂一条。
+    // 人点停的那一步本来就算没做成，不是导出特有的；这里只管真开始导出时不多一条。
     const barsBefore = await reasons.count()
     const started = await askAndHear('again', '还是导出来吧')
     check(started.includes('The export is running'), '停完马上再叫一次：Nomi 说正在导出', started)
-    check(await step() === 'output-available' && await reasons.count() === barsBefore, '停完马上再叫一次：对话里那一步是做成了，没有多一条红条', await step())
+    check(await step() === 'output-available' && await reasons.count() === barsBefore, '停完马上再叫一次：对话里那一步是做成了，没有多一条没做成的', await step())
     await until('成片写好', () => films().length === 1)
     check(jobs().length === 1, '只有这一次建了任务', jobs())
     checkFilm(film(films()[0]), 'Nomi 导出的成片')

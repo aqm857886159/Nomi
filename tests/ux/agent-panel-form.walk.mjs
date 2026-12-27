@@ -12,7 +12,7 @@ import {
   createRuntimeWalk, hasToolResult, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
-const TOOL_ERROR = '[data-v4-block="tool-error"]'
+const TOOL_ERROR = '[data-v4-tool-reason]'
 // 助手平常的一段回答：加粗、数字、条目、写满好几行的长句都有。
 const ANSWER = [
   '三个 **15 秒**的镜头已经写进分镜表，一镜到底、不切。',

@@ -828,7 +828,8 @@ it('the host notice on a receipt shows even when its process row is collapsed', 
 })
 
 describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
-  it('never overwrites localized tool failures with unknown error and renders clean danger CTA on top-level V4ErrorBar', () => {
+  it('点开没做成的那一步：原因写全、只写一遍，右边是「重来」，不再有第二处展开', () => {
+    const reason = zhAgentPanelV4.capErrMoveOverlapSummary
     const markup = html(el(AgentPanelV4Panel, {
       slotHandlers: NO_HANDLERS,
       flowHandlers: { onErrorAction: () => undefined },
@@ -836,70 +837,20 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
       flow: [
         { kind: 'user', text: '把第 1 镜移到 24 帧' },
         {
-          kind: 'error',
-          reason: zhAgentPanelV4.capErrSurfacePortStaleSummary,
-          failure: {
-            code: 'surface_port_stale',
-            recoveryAction: 'feedback',
-            targetSurface: 'preview',
-          },
+          kind: 'process', running: false, failed: '调整时间轴没成', toolCount: 1, retries: 0, label: '已调用 move_clips', segments: [],
+          details: [{ index: 1, item: { kind: 'tool-failed', count: 1, receipt: {
+            label: '调整时间轴', action: 'timeline', status: 'output-error', toolCallId: 'call-err-1', summary: reason,
+            failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
+          } } }],
         },
       ],
     }))
-    expect(markup).toContain('data-v4-block="errorbar"')
-    expect(markup).toContain(zhAgentPanelV4.capErrSurfacePortStaleSummary)
-    expect(markup).toContain(zhAgentPanelV4.capErrSurfacePortStaleHint)
-    expect(markup).not.toContain(zhLibraries.skill.unknownError)
-    expect(markup).toContain('bg-nomi-danger')
-    expect(markup).not.toContain('bg-workbench-danger')
-  })
-
-  it('renders tool-level failures inside V4Process as compact V4ToolFailureRow instead of full V4ErrorBar', () => {
-    const markup = html(el(AgentPanelV4Panel, {
-      slotHandlers: NO_HANDLERS,
-      flowHandlers: { onErrorAction: () => undefined },
-      context: usage,
-      flow: [
-        { kind: 'user', text: '把第 1 镜移到 24 帧' },
-        {
-          kind: 'process',
-          running: false,
-          failed: '调整时间轴没成',
-          toolCount: 1,
-          retries: 0,
-          label: '已调用 move_clips',
-          details: [
-            {
-              index: 1,
-              item: {
-                kind: 'tool',
-                receipt: {
-                  label: '调整时间轴',
-                  action: 'timeline',
-                  status: 'output-error',
-                  toolCallId: 'call-err-1',
-                  summary: zhAgentPanelV4.capErrMoveOverlapSummary,
-                  failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
-                },
-              },
-            },
-            {
-              index: 1,
-              item: {
-                kind: 'error',
-                reason: zhAgentPanelV4.capErrMoveOverlapSummary,
-                failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
-              },
-            },
-          ],
-          segments: [],
-        },
-      ],
-    }))
-    expect(markup).toContain('data-v4-block="tool-error"')
+    expect(markup.split(reason)).toHaveLength(2)
     expect(markup).not.toContain('data-v4-block="errorbar"')
-    expect(markup).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
     expect(markup).not.toContain(zhLibraries.skill.unknownError)
+    const row = markup.slice(markup.indexOf('data-v4-tool-failed'), markup.indexOf('</button>', markup.indexOf('data-v4-tool-failed')))
+    expect(row).toContain(zhAgentPanelV4.retry)
+    expect(row).not.toContain('truncate')
   })
 
   it('adds full-summary title tooltip on truncated tool receipts', () => {

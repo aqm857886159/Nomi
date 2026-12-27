@@ -290,6 +290,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       reason?: string
       receipts: readonly ToolReceipt[]
     }
+  // 一轮落定后仍没做成的那一步：原因写全、带「重来」。同一步连着没成几次也只这一行（count）。
+  | { kind: 'tool-failed'; receipt: ToolReceipt & { summary: string }; count: number }
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
@@ -308,8 +310,6 @@ export type V4FlowItem = { readonly identity?: string } & (
       transient?: true
       /** 看门狗 / pi 自己判的那几类（不是服务商原话）；在就不记「认不出」日志。 */
       fault?: LaneAssistantFault
-      /** 工具失败的结构化信封（有它则 V4ErrorBar 不走服务商 describeSurfaceFailure 猜测）。 */
-      failure?: LaneToolPublicFailure
     }
 )
 

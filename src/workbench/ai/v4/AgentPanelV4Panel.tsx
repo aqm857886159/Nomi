@@ -155,13 +155,11 @@ function V4FlowRowImpl({
   item,
   index,
   darkMode,
-  inProcess,
   handlers,
 }: {
   item: V4FlowItem
   index?: number
   darkMode: boolean
-  inProcess?: boolean
   handlers?: V4FlowHandlers
 }): JSX.Element {
   const labels = useV4Labels()
@@ -201,33 +199,28 @@ function V4FlowRowImpl({
   if (item.kind === 'tool-group') {
     return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} viewLabel={labels.task.view} onView={handlers?.onShowTool} />
   }
+  if (item.kind === 'tool-failed') {
+    return (
+      <V4ToolFailureRow
+        receipt={item.receipt}
+        count={item.count}
+        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+        onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.receipt.turnId) : undefined}
+      />
+    )
+  }
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
-    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
+    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} handlers={handlers} />
   ))}</V4Process>
   if (item.recovered) {
     return <div className="px-2.5 text-caption text-nomi-ink-40" data-v4-block="error-recovered">{item.reason}</div>
-  }
-  if (inProcess) {
-    return (
-      <V4ToolFailureRow
-        reason={item.reason}
-        raw={item.raw}
-        localizedReason={item.fault || item.failure ? item.reason : undefined}
-        failure={item.failure}
-        identity={assistantFaultProblem(item.fault)}
-        action={item.action}
-        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
-        onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
-      />
-    )
   }
   return (
     <V4ErrorBar
       reason={item.reason}
       raw={item.raw}
       transient={item.transient}
-      localizedReason={item.fault || item.failure ? item.reason : undefined}
-      failure={item.failure}
+      localizedReason={item.fault ? item.reason : undefined}
       identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
