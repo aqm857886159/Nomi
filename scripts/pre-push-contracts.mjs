@@ -13,6 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
+//   · 请求还是草稿、或还没开请求：只跑 DRAFT_GATES（2026-12-27）。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -122,6 +123,12 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
+/**
+ * 草稿推送只查这些：推出去就留在公开历史里、转正式再查已经晚了的东西。查密钥是钩子的上一步（git-hooks.json），任何推送都跑。
+ * 其余的草稿转正式时云端全跑。2026-12-27 实测一次草稿推送占着推送位 100 多秒，多数还要并进别的车再整套查一遍。
+ */
+export const DRAFT_GATES = Object.freeze(['check:no-evidence-binaries'])
+
 const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
 
 /**
@@ -191,6 +198,14 @@ export const SCAN_TESTS = Object.freeze([
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
+  // 翻译（四项，合起来约 6 秒）：2026-12-27 回放 30 天，check:i18n 在云端红 11 次，10 次是真写错，以前要等四十分钟的一轮才知道。
+  { name: 'check:i18n-key-refs', argv: ['--import', 'tsx', 'scripts/check-i18n-key-refs.ts'], rerun: 'node --import tsx scripts/check-i18n-key-refs.ts', when: (files) => touchesGateInputs('check:i18n-key-refs', files) },
+  { name: 'check:i18n-key-parity', argv: ['--import', 'tsx', 'scripts/check-i18n-key-parity.ts'], rerun: 'node --import tsx scripts/check-i18n-key-parity.ts', when: (files) => touchesGateInputs('check:i18n-key-parity', files) },
+  { name: 'check:i18n-no-cost-claims', argv: ['scripts/check-i18n-no-cost-claims.mjs'], rerun: 'node scripts/check-i18n-no-cost-claims.mjs', when: (files) => touchesGateInputs('check:i18n-no-cost-claims', files) },
+  { name: 'check:i18n-fragile-match', argv: ['scripts/check-i18n-fragile-match.mjs'], rerun: 'node scripts/check-i18n-fragile-match.mjs', when: (files) => touchesGateInputs('check:i18n-fragile-match', files) },
+  // 助手工具目录的大小和写法（3 到 7 秒）：同一次回放里在云端红 6 次，5 次是真的。
+  { name: 'check:mcp-payload', argv: ['--import', 'tsx', 'scripts/check-mcp-payload.ts'], rerun: 'node --import tsx scripts/check-mcp-payload.ts', when: (files) => touchesGateInputs('check:mcp-payload', files) },
+  { name: 'check:tool-face', argv: ['--import', 'tsx', 'scripts/check-tool-face.ts'], rerun: 'node --import tsx scripts/check-tool-face.ts', when: (files) => touchesGateInputs('check:tool-face', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；整份 pre-push-contracts.node-test.mjs > 90 秒只在 CI，快的部分拆到这里，#1147 / #1141 在 CI 才红）
   { name: 'test:pre-push-structure', argv: ['--test', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-tracked-scan.node-test.mjs'], rerun: 'node --test scripts/pre-push-structure.node-test.mjs scripts/pre-push-tracked-scan.node-test.mjs', when: (files) => touchesGateInputs('test:pre-push-structure', files) },
@@ -532,7 +547,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   const files = changedFiles()
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
-  const selected = new Set([...selectGates(files), ...BODY_GATES])
+  const selected = new Set(decision.draft ? DRAFT_GATES : [...selectGates(files), ...BODY_GATES])
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机只查推出去就收不回的；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 

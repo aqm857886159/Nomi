@@ -15,7 +15,7 @@
 | `pnpm run test:system:full` | 测试基础设施或手动发布边界的显式全量本地验证 |
 | `node scripts/line-capacity.mjs [--need N]` | 协调开写码线前看本机余量：磁盘扣掉留底、可用内存够不够，给出还能开几条；不设固定条数，只读线不受限 |
 | `pnpm run delivery:preflight` | 任务开始前有界刷新远端基线并验证独立干净分支 |
-| `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出该跑的门岗（`--list` 看清单），并行跑、一次列出全部失败项；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。不接受缩小门岗集合的参数；单独重跑某道就 `pnpm run` 加那道门岗的名字 |
+| `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出该跑的门岗（`--list` 看清单），并行跑、一次列出全部失败项；请求还是草稿或还没开时，钩子只查密钥和隐私、大文件和证据图、真冲突，手动跑仍是全套；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。不接受缩小门岗集合的参数；单独重跑某道就 `pnpm run` 加那道门岗的名字 |
 | `pnpm run delivery:verify-merged -- --expected-sha <SHA>` | 按合入 SHA 取 main 收据。运行被取消时可由第一父链首个全覆盖的绿色后继批验，不本地重跑 |
 | `pnpm run test:e2e` | Playwright smoke（零额度，CI-ready） |
 | `NOMI_PAID_REHEARSAL=no-key node tests/ux/<x>.paid.mjs` | 付费走查的免费演练（先 `pnpm build`；和 `NOMI_SPEND_OK` 同时设会被拒）：同一份脚本，放行名单为空，用假钥匙，APIMart 和上传中转改道到本机替身（只答免费探测和上传，别的请求只记录、从不转发）。收据记走到了哪一站，真付费入口只认走到这份脚本终点的收据（缺省到创建请求；不发创建请求的在 `_paidRun.mjs#REHEARSAL_ENDPOINTS` 声明），脚本、辅助模块或构建变了也拒跑；读账本判请求体的脚本演练时照样判。只授权非 APIMart 模型的脚本在本机用 `NOMI_PAID_REHEARSAL=real-key`（装真凭据、出不了网）。批量：`node tests/ux/_paidRehearsalBatch.mjs [--only a.paid.mjs,…] [--nightly]` 出过 / 不过 / 跳过清单；夜跑单独一格（夜跑表里已有同名演练走查的不重复跑）按 `tests/ux/_paidRehearsalList.mjs` 只减不增的「今天不过」名单判。唯一 owner `tests/ux/_paidRun.mjs` |

@@ -91,6 +91,12 @@ const SCANNER_READS = {
   'check:desktop-strings-single-home': ['electron/desktopStrings.ts', 'scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
   'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs'],
+  'check:i18n-key-refs': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'scripts/check-i18n-key-refs.ts'],
+  'check:i18n-key-parity': ['src/i18n/locales/zh.ts', 'scripts/check-i18n-key-parity.ts'],
+  'check:i18n-no-cost-claims': ['src/i18n/locales/zh.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/check-i18n-no-cost-claims.mjs'],
+  'check:i18n-fragile-match': ['src/a.ts', 'electron/b.mts', 'scripts/i18n-fragile-match-baseline.json', 'scripts/check-i18n-fragile-match.mjs'],
+  'check:mcp-payload': ['electron/capabilityCore/mcpToolCatalog.ts', 'scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json', 'scripts/check-mcp-payload.ts'],
+  'check:tool-face': ['electron/capabilityCore/mcpToolCatalog.ts', 'electron/harness/x.ts', 'electron/agentLane/y.mts', 'scripts/tool-face-baseline.json', 'scripts/check-tool-face.ts'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
   // 被登记对象 = 任何位置的测试文件（新增 / 改名 / 删除）；加上 package.json、核对脚本、登记表
@@ -224,7 +230,7 @@ test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contr
   assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs']])
   assert.ok(selectGates(['docs/evidence/shot.png']).includes('check:no-evidence-binaries'))
   assert.deepEqual(gateCommands(pkg.scripts['check:no-evidence-binaries'], []), [['./scripts/check-no-evidence-binaries.mjs', '--diff']])
-  // 第一步只查新推的提交说明（同一脚本认 NOMI_GIT_HOOK_DISPATCH），不读 stdin，ref 行原样留给第二步
+  // 第一步查新推的提交，内容和说明（同一脚本认 NOMI_GIT_HOOK_DISPATCH），不读 stdin，ref 行原样留给第二步
   assert.deepEqual(table['pre-push'], [['scripts/check-no-secrets.mjs'], ['scripts/pre-push-contracts.mjs']])
   assert.doesNotMatch(read('scripts/install-git-hooks.cjs'), /pre-push-contracts/, '安装器不许再写死脚本名')
   const entry = read('scripts/pre-push-contracts.mjs')
@@ -303,8 +309,9 @@ test('必红：新登记的门（不管叫 check: / test: / run: 什么）没在
 test('check:i18n 如实标成「只在 CI 跑」：不再有同名别名掩盖只覆盖了一部分，部分覆盖单独点名', () => {
   assert.ok(!('check:i18n' in PRE_PUSH_ALIASES))
   assert.ok(CI_ONLY.some((group) => group.gates.includes('check:i18n')))
-  assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:test-copy-literals')
-  assert.ok(PRE_PUSH_NAMES.has('check:test-copy-literals'))
+  assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:i18n-key-refs')
+  // 说了五道都跑，就五道都得在。
+  for (const name of ['check:i18n-key-refs', 'check:i18n-key-parity', 'check:i18n-no-cost-claims', 'check:i18n-fragile-match', 'check:test-copy-literals']) assert.ok(PRE_PUSH_NAMES.has(name), name)
 })
 
 test('解析器：gates:contracts 的门不按名字前缀过滤（test: / run: 开头的新门也解析得出来），--advisory 是参数不是门', () => {

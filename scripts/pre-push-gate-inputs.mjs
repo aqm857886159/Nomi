@@ -34,6 +34,13 @@ export const GATE_INPUTS = Object.freeze({
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
   'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },
+  'check:i18n-key-refs': { roots: ['src'], exts: ['ts', 'tsx'], files: [], entries: ['scripts/check-i18n-key-refs.ts'] },
+  'check:i18n-key-parity': { roots: ['src/i18n'], exts: ['ts'], files: [], entries: ['scripts/check-i18n-key-parity.ts'] },
+  'check:i18n-no-cost-claims': { roots: ['src/i18n'], exts: ['ts'], files: ['electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts'], entries: ['scripts/check-i18n-no-cost-claims.mjs'] },
+  'check:i18n-fragile-match': { roots: ['src', 'electron'], exts: SOURCE_EXTS, files: ['scripts/i18n-fragile-match-baseline.json'], entries: ['scripts/check-i18n-fragile-match.mjs'] },
+  // 只看工具目录生成出来的样子，输入就是入口脚本的 import 闭包。
+  'check:mcp-payload': { roots: [], exts: [], files: ['scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json'], entries: ['scripts/check-mcp-payload.ts'] },
+  'check:tool-face': { roots: ['electron/agentLane', 'electron/shared/agentCapabilities', 'electron/shared/agentLane', 'electron/harness'], exts: ['ts', 'mts', 'cts'], files: ['scripts/tool-face-baseline.json'], entries: ['scripts/check-tool-face.ts'] },
   'test:control-contract': { roots: [], exts: [], files: [], entries: ['scripts/check-control-contract.test.mjs'] },
   'check:store-lifetime': { roots: ['src'], exts: ['ts', 'tsx'], files: [], entries: ['scripts/check-store-lifetime.mjs'] },
   'check:icon-semantics': { roots: [], exts: [], files: ['scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'docs/design/nomi-design-system.md'], entries: ['scripts/check-icon-semantics.mjs'] },
