@@ -11,7 +11,7 @@ import type { ShotBeingRead } from './deconstructionLifecycle'
 import { FilmFrame } from './FilmFrame'
 
 /** 镜 · 原片 · 景别 · 画面 · 台词；表窄了只留镜号、原片和画面。 */
-const COLUMNS = 'grid grid-cols-[40px_150px_76px_minmax(0,1.4fr)_minmax(0,1fr)] [@container_(max-width:699px)]:grid-cols-[38px_132px_minmax(0,1fr)]'
+const COLUMNS = 'grid grid-cols-[40px_172px_72px_minmax(0,1.4fr)_minmax(0,1fr)] [@container_(max-width:699px)]:grid-cols-[38px_168px_minmax(0,1fr)]'
 const WIDE_ONLY = '[@container_(max-width:699px)]:hidden'
 
 /** 还没读到的一格：一条灰杠。长短按镜号错开，不是一堵齐的墙。 */
