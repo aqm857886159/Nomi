@@ -166,9 +166,10 @@ export class LocalSpeechServer {
     throw localSpeechFailure("chunk-failed", `no voice detection result: ${this.log.trim().slice(-200)}`);
   }
 
-  /** 说的是什么语言（硬约束①②：只从声音认，不接受调用方覆盖）。同样只听「一毫秒」，回信里就有，比让它听完再说省一半。 */
-  async language(pcm: Uint8Array, signal?: AbortSignal): Promise<string> {
-    return (await this.infer(pcm, { language: "english", duration: "1" }, signal)).detectedLanguage;
+  /** 说的是什么语言、有几成把握（硬约束①②：只从声音认，不接受调用方覆盖）。同样只听「一毫秒」，回信里就有，比让它听完再说省一半。 */
+  async language(pcm: Uint8Array, signal?: AbortSignal): Promise<{ language: string; confidence: number }> {
+    const { detectedLanguage: language, confidence } = await this.infer(pcm, { language: "english", duration: "1" }, signal);
+    return { language, confidence };
   }
 
   /** 按这种语言听写。 */
@@ -265,7 +266,7 @@ function tokenOf(item: unknown): EngineToken {
  * **空结果不当成功**：没有 `segments` 字段（而不是「有但为空」）说明形状不对，直接抛——
  * 静默返回空数组会让用户对着一列空白的对白猜（硬约束：不许静默空结果）。
  */
-export function parseInferenceResponse(text: string): { segments: EngineSegment[]; detectedLanguage: string } {
+export function parseInferenceResponse(text: string): { segments: EngineSegment[]; detectedLanguage: string; confidence: number } {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -288,6 +289,7 @@ export function parseInferenceResponse(text: string): { segments: EngineSegment[
   return {
     segments,
     detectedLanguage: typeof record.detected_language === "string" ? record.detected_language : String(record.language || ""),
+    confidence: Number(record.detected_language_probability ?? 0),
   };
 }
 

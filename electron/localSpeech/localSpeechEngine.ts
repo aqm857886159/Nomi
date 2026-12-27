@@ -7,7 +7,6 @@
 import pLimit from "p-limit";
 import { localSpeechFailure } from "./localSpeechErrors";
 import { LocalSpeechServer, type EngineFiles } from "./localSpeechServer";
-import type { EngineSegment } from "./localSpeechSegments";
 
 export class LocalSpeechEngine {
   users = 0;
@@ -36,14 +35,6 @@ export class LocalSpeechEngine {
         throw error;
       }
     });
-  }
-
-  /** 从 `spoken`（有人说话的那一截）认出是什么语言，再按它听写整段。 */
-  hear(pcm: Uint8Array, spoken: Uint8Array, signal?: AbortSignal): Promise<{ language: string; segments: EngineSegment[] }> {
-    return this.ask(async (server) => {
-      const language = await server.language(spoken, signal);
-      return { language, segments: await server.listen(pcm, language, signal) };
-    }, signal);
   }
 }
 

@@ -28,10 +28,15 @@ describe("本地转写 sidecar 启动参数", () => {
 });
 
 describe("引擎的回信", () => {
-  const reply = (t_dtw: number) => JSON.stringify({ detected_language: "zh", segments: [{ start: 0, end: 1, text: "先听", words: [{ word: "先", start: 0, end: 0.2, t_dtw }, { word: "听", start: 0.2, end: 0.4, t_dtw }] }] });
+  const reply = (t_dtw: number) => JSON.stringify({ detected_language: "chinese", detected_language_probability: 0.46, segments: [{ start: 0, end: 1, text: "先听", words: [{ word: "先", start: 0, end: 0.2, t_dtw }, { word: "听", start: 0.2, end: 0.4, t_dtw }] }] });
 
   it("词尾取对齐时刻（百分之一秒）", () => {
     expect(parseInferenceResponse(reply(52)).segments[0].tokens[0]).toEqual({ text: "先", alignedAt: 0.52 });
+  });
+
+  it("认成什么语言、有几成把握一起带出来；没写把握就当没把握", () => {
+    expect(parseInferenceResponse(reply(52))).toMatchObject({ detectedLanguage: "chinese", confidence: 0.46 });
+    expect(parseInferenceResponse(JSON.stringify({ language: "english", segments: [] }))).toMatchObject({ detectedLanguage: "english", confidence: 0 });
   });
 
   it("没对齐就报错，不拿引擎自己偏半秒的起止冒充", () => {

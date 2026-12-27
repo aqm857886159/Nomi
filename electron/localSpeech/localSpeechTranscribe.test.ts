@@ -10,7 +10,9 @@ const engine = vi.hoisted(() => ({
   crashesOn: (_seconds: number): boolean => false,
   /** 这几处响是音乐，不是人在说话。 */
   music: false,
-  started: 0, stopped: 0, heard: [] as number[],
+  /** 只听到不足两秒时，它认成什么、有几成把握。 */
+  short: { language: "chinese", confidence: 1 },
+  started: 0, stopped: 0, heard: [] as number[], as: [] as string[],
 }));
 vi.mock("electron", () => ({ app: { getPath: () => process.env.TMPDIR || "/tmp", isPackaged: false } }));
 // 引擎是假的，机器也定成有引擎的那一种：CI 是 Linux，那里本来就没有本机引擎。
@@ -45,11 +47,12 @@ vi.mock("./localSpeechServer", () => {
         return {
           stop: () => { engine.stopped += 1; },
           voices: (pcm: Buffer) => answer(pcm, () => (engine.music ? [] : loud(pcm))),
-          language: (pcm: Buffer) => answer(pcm, () => "chinese"),
-          listen: (pcm: Buffer) => answer(pcm, () => {
+          language: (pcm: Buffer) => answer(pcm, () => (pcm.byteLength < 64000 ? engine.short : { language: "chinese", confidence: 1 })),
+          listen: (pcm: Buffer, language: string) => answer(pcm, () => {
             const seconds = pcm.byteLength / 32000;
             if (engine.crashesOn(seconds)) { dead = true; throw new Error("socket hang up"); }
             engine.heard.push(seconds);
+            engine.as.push(language);
             return loud(pcm).map(({ start }) => (
               { tokens: [{ text: "话", alignedAt: start + 0.4 }, { text: "。", alignedAt: start + 0.4 }] }));
           }),
@@ -81,7 +84,7 @@ function shot(name: string, wait: number): string {
 
 beforeAll(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-listen-test-")); });
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
-beforeEach(() => Object.assign(engine, { crashesOn: () => false, music: false, started: 0, stopped: 0, heard: [] }));
+beforeEach(() => Object.assign(engine, { crashesOn: () => false, music: false, short: { language: "chinese", confidence: 1 }, started: 0, stopped: 0, heard: [], as: [] }));
 
 it("引擎听到一半崩了：重起它、从中间没声音的地方分开听，两半都在、时间不错位", async () => {
   engine.crashesOn = (seconds) => seconds > 5;
@@ -129,4 +132,24 @@ it("一起听的里头停掉一段：它当场就停，别的照样听完", asyn
   await expect(stopped).rejects.toMatchObject({ reason: "cancelled" });
   expect((await Promise.all(others)).map((r) => r.text)).toEqual(["话。", "话。"]);
   await vi.waitFor(() => expect(engine.stopped).toBe(engine.started));
+});
+
+it("开头单说一声「对」、认不准是什么语言：跟着这份素材里后面那一大段听；认得准的不跟；只有这一声的照它自己认的听", async () => {
+  /** 响一秒，静十秒，再响三秒。 */
+  const file = path.join(dir, "yes.wav");
+  execFileSync(resolveFfmpegPath()!, ["-y", "-f", "lavfi", "-i", "sine=f=300:r=16000:d=14", "-af", "volume=0:enable='between(t,1,11)'", "-c:a", "pcm_s16le", file], { stdio: "ignore" });
+  engine.short = { language: "english", confidence: 0.5 };
+  const result = await listen(file);
+  expect(engine.as).toEqual(["chinese", "chinese"]);
+  expect(result.language).toBe("chinese");
+  // 后听的那一声仍排在前面。
+  expect(result.segments.map((s) => Math.round(s.start))).toEqual([0, 11]);
+  engine.as = [];
+  engine.short = { language: "english", confidence: 1 };
+  await listen(file);
+  expect(engine.as).toEqual(["english", "chinese"]);
+  engine.as = [];
+  engine.short = { language: "english", confidence: 0.5 };
+  await listen(shot("only", 0));
+  expect(engine.as).toEqual(["english"]);
 });

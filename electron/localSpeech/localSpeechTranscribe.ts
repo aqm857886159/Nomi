@@ -69,7 +69,13 @@ async function detectSilences(ffmpegPath: string, filePath: string, durationSeco
 /** 一处听不成时最多对半分几次。 */
 const MAX_SPLITS = 2;
 
-type Heard = { language: string; words: LocalSpeechWord[] };
+/**
+ * 只说了一两个字的一处（「对」「嗯」），引擎常常认错语言，错的时候把握也低。低过这个数就等别处听完，
+ * 跟着这份素材里说得最多的那种语言听。
+ */
+const SURE_OF_LANGUAGE = 0.9;
+
+type Heard = { start: number; language: string; words: LocalSpeechWord[] };
 
 /** 一份素材里可能换着语言说：算它是说得最多的那一种。 */
 function mostSpoken(heard: readonly Heard[]): string {
@@ -106,6 +112,17 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
   if (!chunks.length) throw localSpeechFailure("empty-result", `${Math.round(durationSeconds)}s`);
   const heard = await withEngine({ ...ready, alignmentPreset: input.tier.alignmentPreset }, input.signal, async (engine) => {
     const parts: Heard[] = [];
+    const unsure: ((spokenElsewhere: string) => Promise<void>)[] = [];
+    /** 听不成就说清是第几块。 */
+    const orSay = async (index: number, work: () => Promise<void>) => {
+      try {
+        await work();
+      } catch (error) {
+        if (input.signal?.aborted) throw error;
+        const detail = error instanceof Error ? error.message : String(error);
+        throw localSpeechFailure("chunk-failed", `${index + 1}/${chunks.length} — ${detail.slice(0, 160)}`);
+      }
+    };
     for (const [index, chunk] of chunks.entries()) {
       input.onProgress?.({
         phase: "transcribing",
@@ -122,30 +139,32 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
        * 听一处。引擎在某些长度的块尾会整个崩掉（最后剩 0.11～0.15 秒时对齐断言失败，上游最新版一样），
        * 同一段声音原样重来还是崩。所以重试一定换输入：从中间没声音的地方分开听。
        */
-      const hear = async (span: Span, voices: readonly Span[], splitsLeft: number): Promise<Heard[]> => {
+      const hear = async (span: Span, language: string, splitsLeft: number): Promise<LocalSpeechWord[]> => {
         try {
-          // 语言从第一处有人说话的地方认：开头放着音乐，拿音乐认会认错。
-          const first = voices.find((voice) => voice.end > span.start && voice.start < span.end)?.start ?? 0;
-          const { language, segments } = await engine.hear(sound(span), sound({ start: Math.max(span.start, first), end: span.end }), input.signal);
-          return [{ language, words: chunkWords(span, segments, silences) }];
+          return chunkWords(span, await engine.ask((server) => server.listen(sound(span), language, input.signal), input.signal), silences);
         } catch (error) {
           if (input.signal?.aborted || splitsLeft === 0) throw error;
           logInfo("local-speech", "chunk-split", { start: span.start, end: span.end, reason: (error as Error).message.slice(0, 160) });
-          return (await Promise.all(splitChunk(span, silences, durationSeconds).map((half) => hear(half, voices, splitsLeft - 1)))).flat();
+          return (await Promise.all(splitChunk(span, silences, durationSeconds).map((half) => hear(half, language, splitsLeft - 1)))).flat();
         }
       };
 
-      try {
+      await orSay(index, async () => {
         const voices = await engine.ask((server) => server.voices(pcm, input.signal), input.signal);
-        const spans = planChunks(secondsOf(pcm), nobodyIn(voices, secondsOf(pcm))).map(inFilm);
-        parts.push(...(await Promise.all(spans.map((span) => hear(span, voices.map(inFilm), MAX_SPLITS)))).flat());
-      } catch (error) {
-        if (input.signal?.aborted) throw error;
-        const detail = error instanceof Error ? error.message : String(error);
-        throw localSpeechFailure("chunk-failed", `${index + 1}/${chunks.length} — ${detail.slice(0, 160)}`);
-      }
+        for (const span of planChunks(secondsOf(pcm), nobodyIn(voices, secondsOf(pcm))).map(inFilm)) {
+          // 语言从第一处有人说话的地方认：开头放着音乐，拿音乐认会认错。
+          const first = voices.map(inFilm).find((voice) => voice.end > span.start && voice.start < span.end)?.start ?? 0;
+          const spoken = sound({ start: Math.max(span.start, first), end: span.end });
+          const own = await engine.ask((server) => server.language(spoken, input.signal), input.signal);
+          const listen = async (language: string) => { parts.push({ start: span.start, language, words: await hear(span, language, MAX_SPLITS) }); };
+          if (own.confidence >= SURE_OF_LANGUAGE) await listen(own.language);
+          else unsure.push((spokenElsewhere) => orSay(index, () => listen(spokenElsewhere || own.language)));
+        }
+      });
     }
-    return parts;
+    const spokenElsewhere = mostSpoken(parts);
+    for (const listen of unsure) await listen(spokenElsewhere);
+    return parts.sort((a, b) => a.start - b.start);
   });
 
   const segments = segmentsFromWords(heard.flatMap((part) => part.words));

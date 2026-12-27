@@ -48,6 +48,8 @@
 
 标点归同一个引擎：whisper.cpp 的 `prompt` 参数就是给它看上文的写法的（https://github.com/ggml-org/whisper.cpp/tree/master/examples/server ），模型作者的说明把「留住标点」列为它的用处之一（https://developers.openai.com/api/docs/guides/speech-to-text ）。所以不另接一个加标点的模型，也不在字幕那头猜断句；先用引擎自己的 `detect_language` 认出语言，再按那种语言给。
 
+语言也归同一个引擎：它认语言时会报自己有几成把握（`detected_language_probability`），也收调用方指定的语言（`language`）。把握不到九成的那一处，用同一份素材里说得最多的语言去听，不接第二个认语言的模型。
+
 **成熟实现对照**
 
 - L1：whisper.cpp 自带 DTW 词级时间（头文件注明实验性：https://github.com/ggml-org/whisper.cpp/blob/master/include/whisper.h ）。静音过滤开着时词时间没映射回原时间轴，上游修复仍未合入（https://github.com/ggml-org/whisper.cpp/pull/3764 ）。
