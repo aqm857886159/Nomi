@@ -14,7 +14,7 @@ export type UseWorkbenchSkills = {
   items: SkillListItemDto[]
   reload: () => void
   remove: (dirName: string) => { ok: boolean; error?: string }
-  importPackage: (payload: unknown) => { ok: boolean; skillName?: string; error?: string }
+  importPackage: typeof importWorkbenchSkill
   exportPackage: (dirName: string) => Promise<unknown>
 }
 
@@ -44,15 +44,7 @@ export function useWorkbenchSkills(opened: boolean): UseWorkbenchSkills {
     [],
   )
 
-  const importPackage = React.useCallback(
-    (payload: unknown) => {
-      const res = importWorkbenchSkill(payload)
-      return { ok: res.ok, skillName: res.skillName, error: res.error }
-    },
-    [],
-  )
-
   const exportPackage = React.useCallback((dirName: string) => exportWorkbenchSkill(dirName), [])
 
-  return { items, reload, remove, importPackage, exportPackage }
+  return { items, reload, remove, importPackage: importWorkbenchSkill, exportPackage }
 }

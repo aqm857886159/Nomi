@@ -92,13 +92,13 @@ it('另一项已有占用时不覆盖，不记使用。原项移除后才允许�
 })
 
 it('导入的技能带脚本时回执说清楚，不带就不提', async () => {
-  const file = new File(['---\nname: kit\ndescription: d\n---\n\n# body'], 'SKILL.md')
+  const file = Object.assign(new File([], 'SKILL.md'), { text: async () => '---\nname: kit\ndescription: d\n---\n\n# body' }) // jsdom 的 File 没有 text()
   for (const [scriptCount, shown] of [[2, true], [0, false]] as const) {
     actions.importPackage.mockReset().mockReturnValue({ ok: true, skillName: 'kit', scriptCount })
     const ui = drawer()
     try {
       await ui.importFile(file)
-      expect(ui.text().includes('Nomi 不会直接运行它们')).toBe(shown)
+      expect(ui.text().includes('助手用它时可能会运行')).toBe(shown)
     } finally { ui.close() }
   }
 })

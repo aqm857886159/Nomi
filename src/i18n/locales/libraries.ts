@@ -69,8 +69,8 @@ export const zhLibraries = {
     deleted: '已删除 · {{name}}',
     importedWithSkips_one: '已导入 · {{name}}（跳过 {{count}} 个非文本文件）',
     importedWithSkips_other: '已导入 · {{name}}（跳过 {{count}} 个非文本文件）',
-    importedScripts_one: '「{{name}}」带 {{count}} 个脚本，Nomi 不会直接运行它们',
-    importedScripts_other: '「{{name}}」带 {{count}} 个脚本，Nomi 不会直接运行它们',
+    importedScripts_one: '「{{name}}」带 {{count}} 个脚本，助手用它时可能会运行',
+    importedScripts_other: '「{{name}}」带 {{count}} 个脚本，助手用它时可能会运行',
     importFailed: '导入失败：{{message}}',
     importReason: {
       unsupportedType: '导入失败：能导入的是 SKILL.md、zip 包、整个技能文件夹（拖进来即可），或 Nomi 导出的 .nomiskill.json',
@@ -253,8 +253,8 @@ export const enLibraries = {
     deleted: 'Deleted · {{name}}',
     importedWithSkips_one: 'Imported · {{name}} (1 non-text file skipped)',
     importedWithSkips_other: 'Imported · {{name}} ({{count}} non-text files skipped)',
-    importedScripts_one: '“{{name}}” includes 1 script. Nomi won’t run it on its own',
-    importedScripts_other: '“{{name}}” includes {{count}} scripts. Nomi won’t run them on its own',
+    importedScripts_one: '“{{name}}” includes 1 script the assistant may run when it uses this skill',
+    importedScripts_other: '“{{name}}” includes {{count}} scripts the assistant may run when it uses this skill',
     importFailed: 'Import failed: {{message}}',
     importReason: {
       unsupportedType: 'Import failed: you can import a SKILL.md, a zip, a whole skill folder (drop it in), or a Nomi .nomiskill.json',
