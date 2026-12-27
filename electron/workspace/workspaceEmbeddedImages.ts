@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
-import { lstatSync, type BigIntStats } from "node:fs";
+import type { BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import { LRUCache } from "lru-cache";
 
 import { contentHashForFile, parseDataUrl } from "../assets/assetBytes";
+import { assetIdentityOf } from "../assets/assetReferenceIdentity";
 import { contentTypeFromPath, extensionFromMime, localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp } from "./workspacePaths";
 
-const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
+const digest = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 type ImageTarget = { relativePath: string; bytes?: Buffer };
 export type PreparedImages = Map<string, Map<string, ImageTarget>>;
 
@@ -75,22 +76,29 @@ type ImageIdentity = { stamp: string; key?: string; hash?: string };
 /** 清单锁挡不住外部换图。写完其他原件和正本临时文件后，每次替换正本前复核一次。 */
 export function createImageChecks(root: string) {
   const expected = new Map<string, ImageIdentity>();
+  const syncWrites = new Map<string, string>();
   const changed = () => new Error("Image source changed during project save");
   const confirm = (stat: BigIntStats, image: ImageIdentity) => {
     if (!stat.isFile() || workspaceFileStamp(stat) !== image.stamp) throw changed();
     if (image.key && image.hash) verified.set(image.key, image.hash);
   };
   return {
-    get active() { return expected.size > 0; },
+    get active() { return expected.size > 0 || syncWrites.size > 0; },
     remember(relative: string, image: ImageIdentity) {
       const previous = expected.get(relative);
       if (previous && previous.stamp !== image.stamp) throw changed();
       expected.set(relative, image);
     },
+    // 同步入口没有异步候选，只会收到明确给出的独占写入字节。按参照内容核实，不再打开文件句柄。
+    rememberSync(relative: string, bytes: Uint8Array) {
+      const hash = digest(bytes);
+      if (syncWrites.has(relative) && syncWrites.get(relative) !== hash) throw changed();
+      syncWrites.set(relative, hash);
+    },
     confirmSync() {
-      for (const [relative, image] of expected) {
-        const file = resolveWorkspaceRelativePath(root, relative);
-        confirm(lstatSync(file, { bigint: true }), image);
+      for (const [relative, hash] of syncWrites) {
+        const absolutePath = resolveWorkspaceRelativePath(root, relative);
+        if (assetIdentityOf({ data: { absolutePath } })?.contentHash !== hash) throw changed();
       }
     },
     async confirmAsync() {

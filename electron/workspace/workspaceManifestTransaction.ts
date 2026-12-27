@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { WorkspaceImageWrite, createImageChecks, prepareEmbeddedImages, type ImageChecks } from "./workspaceEmbeddedImages";
 import { assetIdentityOf } from "../assets/assetReferenceIdentity";
+import { sameFileIdentity } from "../fileIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { assertInsideWorkspace, workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
@@ -102,48 +103,21 @@ async function persistJsonBytesAsync(
   await assertWorkspaceManifestLockOwnedAsync(lease);
 }
 
-// Windows 可在关闭句柄时更新修改时间。先确认仍是自己创建的文件，再记下关闭后的完整印记。
-function rememberImageWrite(
-  checks: ImageChecks, lease: WorkspaceManifestLockLease, target: string, stat: fs.BigIntStats,
-  created?: fs.BigIntStats,
-) {
-  if (!stat.isFile() || (created && (stat.dev !== created.dev || stat.ino !== created.ino || stat.size !== created.size))) {
-    throw new Error("Image destination changed during project save");
-  }
-  checks.remember(path.relative(lease.canonicalRootPath, target).split(path.sep).join("/"), { stamp: workspaceFileStamp(stat) });
-}
-
-function persistFile(
-  lease: WorkspaceManifestLockLease, target: string, data: Uint8Array, flag: "w" | "wx", checks: ImageChecks,
-): void {
+function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array, flag: "w" | "wx", checks: ImageChecks): void {
   assertWorkspaceManifestLockOwned(lease);
   const verifiedTarget = canonicalTransactionPath(lease, target);
   fs.mkdirSync(path.dirname(verifiedTarget), { recursive: true });
-  if (flag === "w") {
+  try {
     fs.writeFileSync(verifiedTarget, data, { flag });
-  } else {
-    let fd: number | undefined;
-    try {
-      fd = fs.openSync(verifiedTarget, flag);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const existing = canonicalTransactionPath(lease, target);
-      const stat = fs.lstatSync(existing, { bigint: true });
-      if (!stat.isFile() || stat.size !== BigInt(data.byteLength) ||
-          assetIdentityOf({ data: { absolutePath: existing } })?.contentHash !== crypto.createHash("sha256").update(data).digest("hex")) throw error;
-      rememberImageWrite(checks, lease, target, stat);
-    }
-    if (fd !== undefined) {
-      let created: fs.BigIntStats;
-      try {
-        fs.writeFileSync(fd, data, { flag });
-        created = fs.fstatSync(fd, { bigint: true });
-      } finally {
-        fs.closeSync(fd);
-      }
-      rememberImageWrite(checks, lease, target, fs.lstatSync(verifiedTarget, { bigint: true }), created);
-    }
+  } catch (error) {
+    if (flag !== "wx" || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const existing = canonicalTransactionPath(lease, verifiedTarget);
+    // 仅同步入口遭遇外部抢写时才会走到这里；常规窗口保存走下面的异步提交。
+    const stat = fs.statSync(existing);
+    if (!stat.isFile() || stat.size !== data.byteLength ||
+        assetIdentityOf({ data: { absolutePath: existing } })?.contentHash !== crypto.createHash("sha256").update(data).digest("hex")) throw error;
   }
+  if (flag === "wx") checks.rememberSync(path.relative(lease.canonicalRootPath, target), data);
   assertWorkspaceManifestLockOwned(lease);
 }
 
@@ -156,6 +130,7 @@ async function persistFileAsync(
   if (flag === "w") {
     await fs.promises.writeFile(verifiedTarget, data, { flag });
   } else {
+    const relative = path.relative(lease.canonicalRootPath, target).split(path.sep).join("/");
     let handle: fs.promises.FileHandle | undefined;
     try {
       handle = await fs.promises.open(verifiedTarget, flag);
@@ -164,7 +139,7 @@ async function persistFileAsync(
       const existing = await canonicalTransactionPathAsync(lease, target);
       const stat = await fs.promises.lstat(existing, { bigint: true });
       if (!stat.isFile() || stat.size !== BigInt(data.byteLength) || !(await fs.promises.readFile(existing)).equals(data)) throw error;
-      rememberImageWrite(checks, lease, target, stat);
+      checks.remember(relative, { stamp: workspaceFileStamp(stat) });
     }
     if (handle) {
       let created: fs.BigIntStats;
@@ -174,7 +149,12 @@ async function persistFileAsync(
       } finally {
         await handle.close();
       }
-      rememberImageWrite(checks, lease, target, await fs.promises.lstat(verifiedTarget, { bigint: true }), created);
+      // Windows 可在关句柄时更新修改时间。核实仍是自己创建的文件后再记印记。
+      const saved = await fs.promises.lstat(verifiedTarget, { bigint: true });
+      if (!saved.isFile() || !sameFileIdentity(created, saved) || saved.size !== BigInt(data.byteLength)) {
+        throw new Error("Image destination changed during project save");
+      }
+      checks.remember(relative, { stamp: workspaceFileStamp(saved) });
     }
   }
   await assertWorkspaceManifestLockOwnedAsync(lease);
@@ -200,11 +180,12 @@ async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidate
 function createTransaction(
   lease: WorkspaceManifestLockLease,
   mode: "immediate" | "staged",
-  options: { skipStageSyncAssertOwned?: boolean; preloadedJson?: Map<string, PreloadedJsonEntry> } = {},
+  options: { skipStageSyncAssertOwned?: boolean; preloadedJson?: Map<string, PreloadedJsonEntry>; manifestTarget?: string } = {},
 ): WorkspaceManifestTransactionExecution {
-  const manifestPath = workspaceProjectFile(lease.canonicalRootPath);
+  const manifestPath = options.manifestTarget ?? workspaceProjectFile(lease.canonicalRootPath);
   const images = createImageChecks(lease.canonicalRootPath);
-  const forManifest = (target: string) => target === manifestPath ? images : undefined;
+  const forManifest = (target: string) =>
+    images.active && target === (options.manifestTarget ?? canonicalTransactionPath(lease, manifestPath)) ? images : undefined;
   const operations: StagedWorkspaceManifestOperation[] = [];
   const stagedJsonBytes = new Map<string, Buffer>();
   const contentHashes = new Map<string, string>();
@@ -376,13 +357,14 @@ async function runTransactionStagedAsync<T>(
   let callbackFailed = false;
   try {
     await assertWorkspaceManifestLockOwnedAsync(lease);
-    const preloadedEntries = await Promise.all([
+    const [manifest, backup] = await Promise.all([
       preloadJsonCandidate(lease, workspaceProjectFile(lease.canonicalRootPath)),
       preloadJsonCandidate(lease, workspaceProjectBackupFile(lease.canonicalRootPath)),
     ]);
     const execution = createTransaction(lease, "staged", {
       skipStageSyncAssertOwned: true,
-      preloadedJson: new Map(preloadedEntries),
+      preloadedJson: new Map([manifest, backup]),
+      manifestTarget: manifest[0],
     });
     const staged = callback(execution.transaction);
     // 先在锁内取得本次实际修改，再核它引用的图片。这里不能 await 任意调用方，也不重跑修改。
