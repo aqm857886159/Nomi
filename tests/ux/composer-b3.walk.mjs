@@ -145,7 +145,7 @@ try {
     const variant = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-bar-segment="model-params"] button`)].map((b) => b.textContent?.trim()), FOOTER)
     check('board:ComposerB3/params.group.variant', variant.length === 2 && /快速/.test(variant[0] ?? '') && !variant.some((label) => label === '变体'), JSON.stringify(variant))
     const tools = await page.evaluate(() => [...document.querySelectorAll('[data-prompt-tool]')].map((el) => el.getAttribute('data-prompt-tool')))
-    check('board:ComposerB3/bar.tool.presets', tools.length === 3 && tools.includes('effects'), JSON.stringify(tools))
+    check('board:ComposerB3/bar.tool.presets', tools.join() === 'mention,effects,translate,optimize', JSON.stringify(tools))
     check('board:ComposerB3/bar.tool.translate', tools.includes('translate'), JSON.stringify(tools))
     check('board:ComposerB3/bar.tool.optimize', tools.includes('optimize'), JSON.stringify(tools))
     const mark = await page.evaluate(() => { const svg = document.querySelector('[data-prompt-tool="optimize"] svg'); return svg ? svg.querySelectorAll('rect, polygon').length : 0 })

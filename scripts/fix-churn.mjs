@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 方向检查（RW）的唯一计数器：按文件、目录和登记单位数 fix 与「revert 一个 fix」提交。
-// 谁都会走到这里：Claude 编辑提醒（edit-time-reminder）、git commit-msg（check-direction-trailer）、
+// 谁都会走到这里：git commit-msg（check-direction-trailer）、
 // 派工前（node scripts/fix-churn.mjs <路径>）、历史回放（--range）。别处不许再写第二份数法（P1）。
 //
 // 命中（hot）：

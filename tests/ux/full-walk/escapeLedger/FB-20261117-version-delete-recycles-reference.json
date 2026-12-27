@@ -27,7 +27,6 @@
   "completionCommits": [
     "4a1329146c41112b8e5fabda01f3584afedf5adc"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-17-asset-liveness-scan.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/asset-liveness-storyboard-ref.walk.mjs"

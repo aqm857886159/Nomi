@@ -47,10 +47,11 @@ describe("curated Skill and effect intake", () => {
     expect(readSkillCuration(front)?.license).toBe('AGPL-3.0-only')
   })
 
-  it("parses optional curation indexTier, defaults omitted values to resident, and rejects unknown tiers", () => {
-    const base = parseSkillFrontmatter(read("skills/director-consistency/SKILL.md")).values;
+  it("parses optional curation indexTier, defaults curated skills to search-only and user skills to resident, and rejects unknown tiers", () => {
+    const base = parseSkillFrontmatter(read("skills/director-action/SKILL.md")).values;
     expect(readSkillCuration(base)?.indexTier).toBeUndefined();
-    expect(resolveSkillIndexTier({ curation: readSkillCuration(base) })).toBe("resident");
+    expect(resolveSkillIndexTier({ curation: readSkillCuration(base) })).toBe("search-only");
+    expect(resolveSkillIndexTier({ curation: undefined })).toBe("resident");
 
     for (const tier of ["resident", "search-only"] as const) {
       const withTier = structuredClone(base) as { metadata: { nomi: { library: { indexTier?: string } } } };
@@ -64,7 +65,7 @@ describe("curated Skill and effect intake", () => {
     invalid.metadata.nomi.library.indexTier = "hidden";
     expect(() => readSkillCuration(invalid as unknown as Record<string, unknown>)).toThrow();
 
-    const invalidMarkdown = rewrite(read("skills/director-consistency/SKILL.md"), (front) => {
+    const invalidMarkdown = rewrite(read("skills/director-action/SKILL.md"), (front) => {
       const metadata = front.metadata as { nomi: { library: { indexTier?: string } } };
       metadata.nomi.library.indexTier = "hidden";
     });

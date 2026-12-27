@@ -18,7 +18,6 @@
     "tests/ux/reference-entry.walk.mjs"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-12-agent-reference-input.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/ai/agentUserContent.test.ts"
