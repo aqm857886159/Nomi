@@ -9,11 +9,11 @@
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
+import { makeTempDir } from './_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -429,7 +429,7 @@ export function runMutationBlock({
     absTests.map((tPath) => [tPath, wrapTestSourceForMutantIds(fs.readFileSync(tPath, 'utf8'), mutantIds, tPath)]),
   )
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `nomi-mutation-${id}-`))
+  const tmpDir = makeTempDir(`nomi-mutation-${id}-`)
   const payloadFile = path.join(tmpDir, 'mutation-payload.json')
   const setupFile = path.join(tmpDir, 'vitest.mutation.setup.mjs')
   const configFile = path.join(tmpDir, 'vitest.mutation.config.mjs')

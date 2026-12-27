@@ -7,10 +7,10 @@
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { makeTempDir } from './_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const MAX_MERGED_REPORT_BYTES = 5 * 1024 * 1024
@@ -71,7 +71,7 @@ export function mergeVitestBlobsToJson(blobDir, { cwd = repoRoot, configPath = n
   if (blobFiles.length === 0) {
     throw new Error(`blob 目录为空：${resolvedBlobDir}`)
   }
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-vitest-blob-merge-'))
+  const tmpDir = makeTempDir('nomi-vitest-blob-merge-')
   const outJson = path.join(tmpDir, 'merged-vitest.json')
   try {
     const vitestCli = path.join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs')
