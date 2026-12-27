@@ -30,7 +30,7 @@ const PROD_SOURCE_RE = /^(?:src|electron)\/.+\.(?:[cm]?[jt]sx?|json)$/i
 const NON_PROD_UI_EXCLUDES = /^src\/(?:devlab|i18n|styles|theme)\//i
 // 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
 const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
-  /^\.github\/workflows\/(?:pr-body|quality-gate)\.yml$/i,
+  /^\.github\/workflows\/(?:pr-body|pr-veto|quality-gate)\.yml$/i,
   /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open)\.mjs$/i,
   /^scripts\/lib\/(?:prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup)\.mjs$/i,
 ])
@@ -572,10 +572,95 @@ export function checkSelfWrittenLine(body, { growth = null, stage = 'merge' } = 
   return { ok: false, applicable: true, lines: [`✖ ${fix}`] }
 }
 
-/** 5 条正文硬阻断 + 云端治理棘轮的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
+export const TRUSTED_COMMENT_ASSOCIATIONS = Object.freeze(new Set(['OWNER', 'MEMBER', 'COLLABORATOR']))
+
+export function isTrustedReviewerAssociation(association) {
+  if (association == null || association === '') return true
+  return TRUSTED_COMMENT_ASSOCIATIONS.has(String(association).trim().toUpperCase())
+}
+
+function extractCommentHeads(body) {
+  const text = String(body ?? '')
+  const heads = []
+  for (const match of text.matchAll(EXPLICIT_HEAD_RE)) {
+    for (const m of match[1].matchAll(HEX_SHA_RE)) {
+      heads.push(m[1].toLowerCase())
+    }
+  }
+  if (heads.length === 0) {
+    const firstLine = text.split(/\r?\n/, 1)[0] ?? ''
+    heads.push(...extractHexShas(firstLine))
+  }
+  return [...new Set(heads)]
+}
+
+/**
+ * 留言否决判据（#358 / #2455 事故根因防呆）：
+ * 同一个提交头上，仓库成员后写的「不通过」必须拦住已经挂上的自动合并，即使正文里还写着之前的「通过」。
+ * 按时间顺序重放可信成员（OWNER/MEMBER/COLLABORATOR）留言：
+ *   · 命中当前 head（或干净合主干后产品代码一致）的「不通过」生效；
+ *   · 之后出现命中当前 head 且无未解除阻断的「通过」留言才解除否决；
+ *   · 推送新产品代码后（旧 head 与新 head 产品代码不同），旧 head 的「不通过」不再污染新 head。
+ */
+export function checkCommentVeto(comments, { headSha = null, headRelation = undefined } = {}) {
+  if (!Array.isArray(comments) || comments.length === 0) {
+    return { ok: true, applicable: false, lines: [] }
+  }
+  const ordered = comments
+    .map((comment, index) => ({ comment, index, ts: Date.parse(comment?.createdAt ?? '') }))
+    .sort((a, b) => {
+      if (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts) return a.ts - b.ts
+      return a.index - b.index
+    })
+
+  const normalizedHead = headSha ? String(headSha).toLowerCase() : null
+  const matchesCurrentHead = (shas) => {
+    if (!normalizedHead) return shas.length > 0
+    if (shas.some((sha) => shaPrefixMatches(sha, normalizedHead))) return true
+    if (typeof headRelation === 'function') {
+      return shas.some((sha) => headRelation(sha, normalizedHead, { acceptedHeads: shas })?.ok === true)
+    }
+    return false
+  }
+
+  let activeVeto = null
+  for (const { comment } of ordered) {
+    if (!comment || typeof comment.body !== 'string') continue
+    if (!isTrustedReviewerAssociation(comment.authorAssociation)) continue
+    const { verdict, blocked } = classifyVerdictLine(comment.body)
+    if (verdict === 'unknown') continue
+    const shas = extractCommentHeads(comment.body)
+    if (verdict === 'fail' || blocked) {
+      const applies = shas.length === 0 || matchesCurrentHead(shas)
+      if (applies) {
+        activeVeto = {
+          comment,
+          firstLine: comment.body.split(/\r?\n/, 1)[0].trim().slice(0, 80),
+        }
+      }
+    } else if (verdict === 'pass' && !blocked) {
+      const clears = normalizedHead ? (shas.length > 0 && matchesCurrentHead(shas)) : true
+      if (clears) activeVeto = null
+    }
+  }
+
+  if (activeVeto) {
+    const when = activeVeto.comment.createdAt || '最新留言'
+    return {
+      ok: false,
+      applicable: true,
+      veto: activeVeto,
+      lines: [`✖ PR 留言存在未解除的「不通过」（${when}）：${activeVeto.firstLine}`],
+    }
+  }
+  return { ok: true, applicable: false, lines: [] }
+}
+
+/** 5 条正文硬阻断 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
 export function runBodyBlockers({
   body,
   files,
+  comments = undefined,
   selfWrittenGrowth = null,
   stage = 'merge',
   paidStrict = stage === 'merge',
@@ -607,6 +692,7 @@ export function runBodyBlockers({
     labels: [...new Set([...bottomLine.labels, ...resolvedRatchets.labels])],
   }
   const review = checkBottomLineReview(body, { bottomLine: reviewRequirement, stage, headSha, readReport, headRelation })
+  const commentVeto = checkCommentVeto(comments, { headSha, headRelation })
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
   const secrets = checkBodySecrets(body)
@@ -617,8 +703,8 @@ export function runBodyBlockers({
   return {
     bottomLine,
     ratchets: resolvedRatchets,
-    blockers: { review, paidRun, saveFormat, secrets, selfWritten },
-    ok: review.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok,
-    lines: [headerLine, ...resolvedRatchets.lines, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines],
+    blockers: { review, commentVeto, paidRun, saveFormat, secrets, selfWritten },
+    ok: review.ok && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok,
+    lines: [headerLine, ...resolvedRatchets.lines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines],
   }
 }

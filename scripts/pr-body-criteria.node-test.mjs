@@ -758,3 +758,115 @@ test('推送档与合并档执行同一机器产出重量判据，白名单读�
     assert.match(selfRelaxed.lines.join('\n'), /不能在同一 PR 内自行豁免/)
   }
 })
+
+test('留言否决：同一头上后写的「不通过」必须拦住正文里已有的「通过」（回放 #2455 两留言）', () => {
+  const head47 = '47ac620fa84cf8fde1f1097a01259f74584a29df'
+  const bodyApproved = [
+    '1. 做了什么：修订单清理',
+    '2. 创作者感觉到什么：不误删',
+    '3. 怎么验的：真窗口',
+    '4. 碰没碰钱和老项目：没花钱，老项目见 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts',
+    '5. 删了什么：无',
+    `通过（Mac 协调）：核对完成 ${head47}`,
+  ].join('\n')
+  const passComment = {
+    id: '8110157064',
+    author: 'aqm857886159',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-27T02:48:10Z',
+    body: `通过（Mac 协调）：点头和发出去的是同一份。\n\n验收 HEAD：${head47}`,
+  }
+  const vetoComment = {
+    id: '8110327728',
+    author: 'aqm857886159',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-27T02:58:18Z',
+    body: `不通过（Windows，订单清理）。请保留读不出来的草稿回执。\n\n验收 HEAD：${head47}`,
+  }
+  const files = [{ path: 'electron/productionRun/submissionIntent.ts', status: 'M' }]
+
+  // 1) 回放 #2455：先「通过」后「不通过」，即使正文仍写着「通过」，合并档与推送档都必须判红
+  const vetoed = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, vetoComment],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(vetoed.blocked, true)
+  assert.equal(vetoed.blockers.commentVeto.ok, false)
+  assert.match(vetoed.lines.join('\n'), /未解除的「不通过」.*2026-12-27T02:58:18Z.*不通过（Windows，订单清理）/)
+
+  // 2) 同一头上后续新写「通过 + 提交号」解除否决
+  const relifted = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      passComment,
+      vetoComment,
+      {
+        id: '8110999999',
+        author: 'aqm857886159',
+        authorAssociation: 'OWNER',
+        createdAt: '2026-12-27T03:30:00Z',
+        body: `通过（复验）：坏回执已保护\n\n验收 HEAD：${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(relifted.blocked, false)
+  assert.equal(relifted.blockers.commentVeto.ok, true)
+
+  // 3) 干净合主干后产品代码一字未改（headRelation ok），旧头上的「不通过」依然有效
+  const mergedMainHead = '9999999999999999999999999999999999999999'
+  const stillVetoedAfterCleanMerge = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, vetoComment],
+    stage: 'merge',
+    evidence: {
+      headSha: mergedMainHead,
+      headRelation: () => ({ ok: true, note: '仅合主干，产品代码未变' }),
+    },
+  })
+  assert.equal(stillVetoedAfterCleanMerge.blocked, true)
+  assert.equal(stillVetoedAfterCleanMerge.blockers.commentVeto.ok, false)
+
+  // 4) 推了真正修复代码的新头（headRelation false），旧头「不通过」不污染新头；新头获「通过」即过
+  const fixedHead = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+  const bodyNewApproved = bodyApproved.replace(head47, fixedHead)
+  const fixedAndApproved = evaluatePrBody({
+    body: bodyNewApproved,
+    files,
+    comments: [passComment, vetoComment],
+    stage: 'merge',
+    evidence: {
+      headSha: fixedHead,
+      headRelation: () => ({ ok: false, reason: '产品代码已修改' }),
+    },
+  })
+  assert.equal(fixedAndApproved.blocked, false)
+  assert.equal(fixedAndApproved.blockers.commentVeto.ok, true)
+
+  // 5) 非仓库成员（authorAssociation: NONE）的「不通过」不能恶意摘停自动合并
+  const untrustedVeto = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, { ...vetoComment, authorAssociation: 'NONE' }],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(untrustedVeto.blocked, false)
+  assert.equal(untrustedVeto.blockers.commentVeto.ok, true)
+
+  // 6) 修改 .github/workflows/pr-veto.yml 计入「放行权限」底线
+  const vetoWorkflowCheck = evaluatePrBody({
+    body: '1. 改 veto 工作流',
+    files: [{ path: '.github/workflows/pr-veto.yml', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(vetoWorkflowCheck.blocked, true)
+  assert.ok(vetoWorkflowCheck.bottomLine.touchesPermission)
+})

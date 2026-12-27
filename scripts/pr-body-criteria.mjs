@@ -16,7 +16,7 @@ import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
 export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
 import { runBodyBlockers } from './lib/prBodyBlockers.mjs'
-export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
+export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced } from './pr-judgement-lib.mjs'
 
@@ -399,7 +399,7 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   5. 自写登记范围里的行数净增了，须写一行「自写多 N 行：比过谁，为什么接不了」；
  *   6. 机器产出文件体积（checkGeneratedWeight）。
  */
-export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -439,6 +439,7 @@ export function evaluatePrBody({ body, files = [], allowlist = defaultAllowlist,
   const core = runBodyBlockers({
     body,
     files: normalized,
+    comments,
     selfWrittenGrowth,
     stage,
     paidStrict: effectivePaidStrict,

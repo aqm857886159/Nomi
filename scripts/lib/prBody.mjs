@@ -77,11 +77,11 @@ export function resolvePullRequestBody({
   }
 
   // CI 的 checkout 是游离 HEAD，`gh pr view` 认不出分支，所以 PR 号由工作流显式传进来。
-  // 一并取 files 与 headRefOid：当环境算不了本地 git 历史时，仍可用 PR 文件列表做底线判定。
+  // 一并取 files、headRefOid 与 comments：算不了本地 git 历史时可用 PR 文件列表做底线判定，并核对最新「不通过」留言否决。
   const number = String(env.NOMI_PR_NUMBER ?? '').trim()
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt,files,headRefOid')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,comments')
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
     const { title, body, createdAt } = parsed
@@ -95,6 +95,21 @@ export function resolvePullRequestBody({
           .map((filePath) => ({ path: filePath, status: 'M' }))
       : undefined
     const headRefOid = typeof parsed.headRefOid === 'string' && parsed.headRefOid.trim() ? parsed.headRefOid.trim() : undefined
+    const comments = Array.isArray(parsed.comments)
+      ? parsed.comments
+          .filter((item) => item && typeof item.body === 'string')
+          .map((item) => ({
+            id: item.id ?? null,
+            author: typeof item.author?.login === 'string' ? item.author.login : null,
+            authorAssociation: typeof item.authorAssociation === 'string'
+              ? item.authorAssociation
+              : (typeof item.author_association === 'string' ? item.author_association : null),
+            body: item.body,
+            createdAt: typeof item.createdAt === 'string'
+              ? item.createdAt
+              : (typeof item.created_at === 'string' ? item.created_at : null),
+          }))
+      : undefined
     return {
       available: true,
       title,
@@ -102,6 +117,7 @@ export function resolvePullRequestBody({
       createdAt,
       ...(prFiles ? { files: prFiles } : {}),
       ...(headRefOid ? { headRefOid } : {}),
+      ...(comments ? { comments } : {}),
       source: number ? `gh pr view ${number}` : 'gh pr view',
     }
   } catch (error) {

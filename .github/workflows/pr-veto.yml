@@ -1,0 +1,83 @@
+name: PR Veto
+
+# 同一个提交头上，仓库成员后写的「不通过」留言立刻摘掉已经挂上的 GitHub 自动合并，
+# 并重跑当前提交上的 PR Body 检查（合并档读取留言否决并判红），避免绿灯瞬间被自动合进主干（#358 / #2455）。
+# 再次写「通过」的人重新挂自动合并；或作者推送新代码并经新头「通过」后重新挂。
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-veto-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  veto:
+    name: PR Veto
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: >-
+      github.event.issue.pull_request != null &&
+      (github.event.comment.author_association == 'OWNER' ||
+       github.event.comment.author_association == 'MEMBER' ||
+       github.event.comment.author_association == 'COLLABORATOR')
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.issue.number }}
+      COMMENT_BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Detach auto-merge and re-judge PR Body on veto comment
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const body = String(process.env.COMMENT_BODY ?? "");
+            const first = body
+              .split(/\r?\n/, 1)[0]
+              .replace(/^[\s#>*「`\-*]+/u, "")
+              .replace(/^【[^】\r\n]{1,32}】\s*/u, "")
+              .trim();
+            if (!first.startsWith("不通过")) {
+              console.log("Not a veto comment; skipping.");
+              process.exit(0);
+            }
+            const repo = process.env.GH_REPO;
+            const prNumber = String(process.env.PR_NUMBER);
+            const gh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+            const pr = JSON.parse(gh(["pr", "view", prNumber, "--repo", repo, "--json", "state,headRefOid,autoMergeRequest"]));
+            if (pr.state !== "OPEN") {
+              console.log(`PR #${prNumber} is ${pr.state}; skipping.`);
+              process.exit(0);
+            }
+            if (pr.autoMergeRequest) {
+              gh(["pr", "merge", prNumber, "--repo", repo, "--disable-auto"]);
+              console.log(`Disabled auto-merge on PR #${prNumber} (head ${pr.headRefOid}).`);
+            } else {
+              console.log(`PR #${prNumber} had no auto-merge attached (head ${pr.headRefOid}).`);
+            }
+            const runsRes = JSON.parse(gh([
+              "api",
+              `repos/${repo}/actions/workflows/pr-body.yml/runs?event=pull_request&head_sha=${pr.headRefOid}&per_page=5`,
+            ]));
+            const latest = (runsRes.workflow_runs ?? [])[0];
+            if (!latest) {
+              console.log(`No PR Body run found for head ${pr.headRefOid}; skipping rerun.`);
+              process.exit(0);
+            }
+            if (latest.status !== "completed") {
+              try { gh(["run", "cancel", String(latest.id), "--repo", repo]); } catch {}
+              console.log(`Cancelled in-progress PR Body run ${latest.id} for head ${pr.headRefOid}.`);
+            }
+            try {
+              gh(["run", "rerun", String(latest.id), "--repo", repo]);
+              console.log(`Triggered rerun of PR Body run ${latest.id} for head ${pr.headRefOid}.`);
+            } catch (error) {
+              console.log(`PR Body rerun deferred (${String(error.message || error).split("\n")[0]}).`);
+            }
+          '
