@@ -264,9 +264,10 @@ try {
   expect(blank, '画布上找不到空白处').not.toBeNull()
   await win.mouse.click(blank.x, blank.y)
   await expectVisible(grid, '取消选中后版本卡片仍铺着（持久）')
+  const imageV1Proof = await proveProbe(card('image-v1'), '设为主图前第一版在宫格里')
   await card('image-v1').hover()
   await clickOrFail(card('image-v1').locator('[data-toolbar-action="set-primary"]'), '把第 1 版设为主图')
-  await expect(card('image-v1'), '第一版切上节点，不再重复留在宫格里').toHaveCount(0)
+  await expectAbsent(card('image-v1'), { provenBy: imageV1Proof, message: '第一版切上节点，不再重复留在宫格里' })
   await expect(card('image-v3'), '原主图第 3 版退回宫格').toHaveCount(1)
   check('第一版成为主图', true)
   // 点卡上的动作不选中节点：一选中就浮出生成框，正好压住下面一排版本卡。

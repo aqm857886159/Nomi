@@ -12,7 +12,7 @@ import { selectIsNodeQueued, useGenerationQueueStore } from '../runner/generatio
 import { requestTaskCancel } from '../runner/localTaskControl'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { taskCancelRoute } from '../model/taskCancelRoute'
-import { progressViewOf, type NodeProgressView } from '../model/progressView'
+import { progressViewOf, type ProgressView } from '../model/progressView'
 import { isLocalProcessingProgressPhase } from '../model/localProcessingPhase'
 import { NodeImportingOverlay } from './NodeImportingOverlay'
 import { useDeferredNodeMediaVisibility } from './deferredNodeMediaQueue'
@@ -52,7 +52,7 @@ function LocalProcessingGeneratingOverlay({
   reportFeedback,
 }: {
   node: GenerationCanvasNode
-  progress: NodeProgressView | null
+  progress: ProgressView | undefined
   reportFeedback: (message: string) => void
 }): JSX.Element {
   const previewUrl = useNodeLivePreviewStore((state) => state.byNode[node.id])
