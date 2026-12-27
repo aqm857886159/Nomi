@@ -204,11 +204,14 @@ describe("canvas retake follows the card all the way to consent", () => {
     const quote = world.pending()!;
     expect(quote.shots.map(s => [s.shotId, s.nodeId])).toEqual([["shot-1", edited.nodeId]]);
     expect(world.vendor.executes).toHaveLength(0);
-    expect(await world.generate(undefined, quote)).toMatchObject({ ok: true });
+    const inputStamp = stamp("gesture input for shot-1")!;
+    const gesture = { ...world.identityOf(quote), handOverRevision: quote.handOverRevision,
+      shotIds: ["shot-1"], inputStamps: { "shot-1": inputStamp } };
+    expect(await world.card.handOverShots(gesture)).toMatchObject({ ok: true });
     await world.renderer.drain();
     expect(world.sentShots()).toEqual(["shot-1"]);
     expect(world.renderer.handOverCalls[0]?.shots).toEqual([
-      expect.objectContaining({ shotId: "shot-1", nodeId: edited.nodeId, canvasStamp: expect.stringMatching(/^sha256-/) }),
+      expect.objectContaining({ shotId: "shot-1", nodeId: edited.nodeId, inputStamp, canvasStamp: expect.stringMatching(/^sha256-/) }),
     ]);
     const { request } = world.vendor.executes[0]!;
     expect(request).toMatchObject({ prompt: revised, extras: { nodeId: edited.nodeId, productionShotId: "shot-1" } });

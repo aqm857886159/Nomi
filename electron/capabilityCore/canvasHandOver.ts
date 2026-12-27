@@ -32,6 +32,7 @@ type CanvasHandOverInput = Readonly<{
   runId: string;
   shotIds: readonly string[];
   by: "gesture" | "policy";
+  inputStamps?: Readonly<Record<string, string>>;
   /** 卡上摆过素材托管的披露、用户点的就是「生成」（手势那一档）。策略那一档恒 false：托管要问人，策略不代答。 */
 }>;
 
@@ -166,7 +167,8 @@ export function createCanvasHandOver(deps: CanvasHandOverDeps) {
             return [];
           }
         }
-        return nodeId ? [{ shotId, nodeId, ...(canvasStamp ? { canvasStamp } : {}) }] : [];
+        const inputStamp = input.inputStamps?.[shotId];
+        return nodeId ? [{ shotId, nodeId, ...(canvasStamp ? { canvasStamp } : {}), ...(inputStamp ? { inputStamp } : {}) }] : [];
       }) : [];
       // ③ 渲染层按画布批量那一条路开同意（绑交接）并开跑；只等同意开好。
       if (targets.length > 0) {

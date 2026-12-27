@@ -314,7 +314,8 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(api.slot).toMatchObject(prices(7))
     api.primary()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
-    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'] })
+    const digest = expect.stringMatching(/^sha256-[a-f0-9]{64}$/)
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'], inputStamps: { s1: digest, s2: digest } })
   })
 
   it('确认条的共同参数读节点：节点上改了比例，条上那一行和那一镜那一行跟着变（不等宿主再推一份）', () => {
@@ -344,15 +345,36 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(api.body?.pointers[1]?.note).toContain('9:16')
   })
 
-  it.each([
-    { canvas: '画布载入完，镜 2 的节点被删了 → 主按钮不交它', isReady: true, expected: ['s1', 's3'] },
-    { canvas: '画布还没载入完 → 不知道就不说已删除（按「在」算，交接那一步再判）', isReady: false, expected: ['s1', 's2', 's3'] },
-  ])('$canvas', ({ isReady, expected }) => {
-    seedCanvas([node('n1'), node('n3')], { ready: isReady })
+  it('画布载入完，镜 2 的节点被删了，主按钮不交它', () => {
+    seedCanvas([node('n1'), node('n3')])
     mount(ready(offer([shot(1), shot(2), shot(3)])))
     api.primary()
     expect(host.handOverSpend).toHaveBeenCalledTimes(1)
-    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: expected })
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's3'] })
+  })
+
+  it('画布载入时保留三镜但不交，等画布就绪后可按原顺序确认', () => {
+    seedCanvas([node('n1'), node('n3')], { ready: false })
+    const view = mount(ready(offer([shot(1), shot(2), shot(3)])))
+    expect(api.body?.pointers).toHaveLength(3)
+    expect(api.slot).toMatchObject({ actionsDisabled: true, confirmLabel: i18n.t('studio.generationCanvasLoading') })
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+
+    seedCanvas([node('n1'), node('n2'), node('n3')])
+    view.flush()
+    expect(api.slot?.actionsDisabled).not.toBe(true)
+    api.primary()
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1)
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2', 's3'],
+      inputStamps: { s1: expect.any(String), s2: expect.any(String), s3: expect.any(String) } })
+  })
+
+  it('画布已切到另一个项目但卡还没重绘，节点同名也不交', () => {
+    mount(ready(offer([shot(1)])))
+    useGenerationCanvasStore.setState({ projectId: 'different-project' })
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
   })
 
   it('本机判得出发不出去的那一镜主按钮不数它；一段能发的都没有时主按钮是「去改镜 N」（定位到节点，不交）', async () => {

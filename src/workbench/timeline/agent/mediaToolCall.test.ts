@@ -249,6 +249,9 @@ describe('project-scoped media Agent tools', () => {
     try {
       store(second.history)
       expect(await read()).toEqual({ resolved: { second: 'selected' }, unhosted: [] })
+      const lookup = await resolveCanvasAssetIdsOp({ projectId: 'project-1', ids: ['r3'], includeCanvasSourceIds: true },
+        { listProjectAssets: async () => assets })
+      expect(lookup).toEqual({ resolved: { r3: 'main' }, unhosted: [], canvasSourceIds: { r3: 'second' } })
       expect(useGenerationCanvasStore.getState().nodes[1]).toEqual(second)
       expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(['first'])
       store([main, { ...selected, assetId: 'missing' }])

@@ -40,7 +40,9 @@ function parseInput(data: Record<string, unknown>): HandOverShotsInput {
     const shotId = text(record.shotId)
     const nodeId = text(record.nodeId)
     if (record.canvasStamp !== undefined && !text(record.canvasStamp)) throw new SurfacePortWireError('capability_input_invalid')
-    return shotId && nodeId ? [{ shotId, nodeId, ...(record.canvasStamp ? { canvasStamp: text(record.canvasStamp) } : {}) }] : []
+    if (record.inputStamp !== undefined && !text(record.inputStamp)) throw new SurfacePortWireError('capability_input_invalid')
+    return shotId && nodeId ? [{ shotId, nodeId, ...(record.canvasStamp ? { canvasStamp: text(record.canvasStamp) } : {}),
+      ...(record.inputStamp ? { inputStamp: text(record.inputStamp) } : {}) }] : []
   }) : []
   const projectId = text(data.projectId)
   const runId = text(data.runId)
@@ -100,6 +102,10 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
     return !failure
   })
   if (ready.length === 0) return { skipped }
+  const assertApprovedInputs = captureApprovedGenerationInputs(ready.map((shot) => shot.nodeId))
+  if (ready.some(shot => shot.inputStamp && shot.inputStamp !== assertApprovedInputs.inputStamp(shot.nodeId))) {
+    return skip(ready, notSent('generation_quote_changed'))
+  }
   const byId = new Map(graph.nodes.map((node) => [node.id, node]))
   const readyNodes = ready.map((target) => byId.get(target.nodeId)!)
 
@@ -108,7 +114,6 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
     nodeId: node.id, runRecordId: createRunId(node.id), vendor: selectedVendor(node), modelKey: selectedModelKey(node), kind: node.kind,
     production: { runId: input.runId, shotId: ready[index]!.shotId },
   }))
-  const assertApprovedInputs = captureApprovedGenerationInputs(shots.map((shot) => shot.nodeId))
   try {
     await consentCanvasShots({ projectId: input.projectId, shots })
   } catch (error) {

@@ -328,11 +328,11 @@ function selectedImageAsset(nodes: readonly GenerationCanvasNode[], assets: read
 export async function resolveCanvasAssetIdsOp(
   data: Record<string, unknown>,
   runtime: Pick<MediaToolRuntime, 'listProjectAssets'> = defaultRuntime,
-): Promise<{ resolved: Record<string, string>; unhosted: string[] }> {
+): Promise<{ resolved: Record<string, string>; unhosted: string[]; canvasSourceIds?: Record<string, string> }> {
   const projectId = scopeProjectId(data.projectId)
   const rawIds = Array.isArray(data.ids) ? data.ids : []
   const seen = new Set<string>()
-  const matches: Array<{ id: string; version: NonNullable<ReturnType<typeof versionOfCanvasSource>> }> = []
+  const matches: Array<{ id: string; nodeId: string; version: NonNullable<ReturnType<typeof versionOfCanvasSource>> }> = []
   for (const raw of rawIds) {
     if (typeof raw !== 'string') continue
     const id = raw.trim()
@@ -340,7 +340,7 @@ export async function resolveCanvasAssetIdsOp(
     seen.add(id)
     const shot = withProjectAction((project) => project.binding.projectId === projectId ? canvasSource(id) : undefined)
     const version = versionOfCanvasSource(shot)
-    if (version) matches.push({ id, version })
+    if (shot && version) matches.push({ id, nodeId: shot.node.id, version })
   }
   const subjects = Array.isArray(data.canvasSubjects) ? data.canvasSubjects : []
   if (matches.length === 0 && subjects.length === 0) return { resolved: {}, unhosted: [] }
@@ -363,7 +363,8 @@ export async function resolveCanvasAssetIdsOp(
       else unhosted.push(targetId)
     }
   }
-  return { resolved: Object.fromEntries(resolved), unhosted }
+  return { resolved: Object.fromEntries(resolved), unhosted,
+    ...(data.includeCanvasSourceIds === true ? { canvasSourceIds: Object.fromEntries(matches.map(({ id, nodeId }) => [id, nodeId])) } : {}) }
 }
 
 function clipUsesAsset(clip: TimelineClip, asset: ProjectMediaAsset): boolean {

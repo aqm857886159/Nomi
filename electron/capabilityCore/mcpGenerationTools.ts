@@ -151,6 +151,7 @@ async function resolveCanvasReferencesInParams(
   try {
     reply = await requestRenderer(CANVAS_RESOLVE_ASSET_IDS_OP, {
       projectId, ids: unresolved, ...(selected.length ? { canvasSubjects: selected } : {}),
+      ...(subjects.length && unresolved.length ? { includeCanvasSourceIds: true } : {}),
     }, CANVAS_RESOLVE_TIMEOUT_MS);
   } catch {
     if (bound.size) unavailableCanvasSubject();
@@ -173,9 +174,16 @@ async function resolveCanvasReferencesInParams(
         .filter((id) => unresolvedSet.has(id))
       : [],
   );
+  const owners = asPlainRecord(body.canvasSourceIds) ?? {};
   for (const id of unresolved) {
     const mapped = typeof resolvedRaw[id] === "string" ? resolvedRaw[id].trim() : "";
     if (!mapped) continue;
+    // Sent versions were already bound above. A loose result id from that card
+    // can only point at a different version. Never substitute it for the sent one.
+    const owner = owners[id];
+    if (subjects.length && (typeof owner !== "string" || !owner || subjects.some(subject => subject.targetId === owner))) {
+      unavailableCanvasSubject();
+    }
     if (resolveIdentity(projectId, mapped)) verified.set(id, mapped);
     else unhosted.add(id);
   }
