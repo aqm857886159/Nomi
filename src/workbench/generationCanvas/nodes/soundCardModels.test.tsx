@@ -44,7 +44,7 @@ function menu(kind: GenerationNodeKind, requiredMode: ProfileKind, options: read
   ])
   let listed: readonly ModelOption[] = []
   renderToStaticMarkup(createElement(function Probe() { listed = useModelMenuOptions(kind, requiredMode, options); return null }))
-  return buildModelSelectOptions(dedupeModelOptions(listed), () => false).map((row) => String(row.label))
+  return buildModelSelectOptions(dedupeModelOptions([...listed]), () => false).map((row) => String(row.label))
 }
 
 afterEach(async () => { await i18n.changeLanguage('zh-CN') })
