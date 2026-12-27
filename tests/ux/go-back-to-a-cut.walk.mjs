@@ -235,15 +235,18 @@ try {
   const saidBack = await assistant(BEFORE, (seen) => {
     const { recent } = JSON.parse(seen).versions
     expect(recent.length, '助手看得到最近五版').toBe(5)
-    const dropped = recent.findIndex((line) => line.includes(word('done.captionsRemoved_other', { count: 2 })))
+    const dropped = recent.findIndex((line) => line.toLowerCase().includes(word('done.captionsRemoved_other', { count: 2 }).toLowerCase()))
+    expect(dropped, '助手认得出去掉字幕的那一版').toBeGreaterThan(-1)
     return [['undo', { changeId: recent[dropped + 1].match(/version:v1:\S+/)[0] }]]
   })
   expect(saidBack, '说一句就回到去掉字幕之前：镜头、字幕、声音、转场逐项一样').toEqual(captioned)
   await shot('10-said-back')
-  expect(await assistant(NEVER_MIND, [['undo', {}]]), '说算了，又回到刚才那版').toEqual(last)
-  expect((await savedVersions()).length, '这一来一回没多出一行').toBe(6)
+  // 窄窗里开着列表说：回话露在列表下面，「回到这版」照样整颗在眼前。
   await resizeWindow(app, win, 760, 640)
   await openList()
+  expect(await assistant(NEVER_MIND, [['undo', {}]]), '说算了，又回到刚才那版').toEqual(last)
+  expect((await savedVersions()).length, '这一来一回没多出一行').toBe(6)
+  await expect(win.locator('[data-v4-last-exchange]'), '刚说的那句露在列表下面').toContainText(NEVER_MIND)
   await look(FIRST)
   await shot('06-narrow')
 
