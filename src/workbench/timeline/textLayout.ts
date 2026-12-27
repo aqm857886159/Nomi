@@ -66,6 +66,8 @@ export function resolveTextBox(clip: TimelineTextClip, width: number, height: nu
  *   1) 显式 `\n` 为硬换行（段落）；空段落保留为空行。
  *   2) 段内按空格断词，优先整词换行（不截断单词）——尽量同行装箱（贪心）。
  *   3) 单个词放不进限宽时逐字断（覆盖 CJK 无空格、长 URL/长串）——绝不丢字。
+ *   4) 一段排完末行只剩一两个字时，在行数不变的前提下收窄限宽，把上面几行的字匀下来（浏览器 `text-wrap: balance`
+ *      的做法）；别的段落照第 2、3 条，一个像素不动。
  * measure 由调用方注入（canvas 传 ctx.measureText(t).width；测试传等宽度量），故纯函数可测、与渲染同度量。
  */
 export function wrapTextToWidth(
@@ -74,6 +76,29 @@ export function wrapTextToWidth(
   measure: (segment: string) => number,
 ): string[] {
   const limit = Math.max(1, maxWidth)
+  return text.split('\n').flatMap((paragraph) => {
+    const lines = fillLines(paragraph, limit, measure)
+    return lines.length > 1 && [...lines[lines.length - 1].replace(/\s/g, '')].length <= 2
+      ? balanceLines(paragraph, limit, measure, lines.length)
+      : lines
+  })
+}
+
+/** 行数不变时能用的最窄限宽（二分）。下限是最宽的整词：匀行不许把原本放得下的词拆开。 */
+function balanceLines(paragraph: string, limit: number, measure: (segment: string) => number, count: number): string[] {
+  let low = paragraph.split(' ').map(measure).reduce((max, width) => (width <= limit ? Math.max(max, width) : max), 1)
+  let high = limit
+  while (high - low > 0.5) {
+    const middle = (low + high) / 2
+    if (fillLines(paragraph, middle, measure).length > count) low = middle
+    else high = middle
+  }
+  return fillLines(paragraph, fillLines(paragraph, low, measure).length > count ? high : low, measure)
+}
+
+/** 一段话按限宽贪心装箱。 */
+function fillLines(paragraph: string, limit: number, measure: (segment: string) => number): string[] {
+  if (!paragraph) return ['']
   const out: string[] = []
 
   // 一个词若超过限宽，逐字切成多段（最后一段返回，供继续与后续词拼行）。
@@ -92,31 +117,11 @@ export function wrapTextToWidth(
     return { lines, tail: segment }
   }
 
-  for (const paragraph of text.split('\n')) {
-    if (!paragraph) {
-      out.push('')
-      continue
-    }
-    let line = ''
-    for (const word of paragraph.split(' ')) {
-      const candidate = line ? `${line} ${word}` : word
-      if (!line) {
-        // 行首：词能放下就放；放不下逐字断，末段留作行首继续。
-        if (measure(word) <= limit) {
-          line = word
-        } else {
-          const { lines, tail } = breakLongWord(word)
-          out.push(...lines)
-          line = tail
-        }
-        continue
-      }
-      if (measure(candidate) <= limit) {
-        line = candidate
-        continue
-      }
-      // 加这个词超宽 → 当前行落定，词另起。
-      out.push(line)
+  let line = ''
+  for (const word of paragraph.split(' ')) {
+    const candidate = line ? `${line} ${word}` : word
+    if (!line) {
+      // 行首：词能放下就放；放不下逐字断，末段留作行首继续。
       if (measure(word) <= limit) {
         line = word
       } else {
@@ -124,9 +129,23 @@ export function wrapTextToWidth(
         out.push(...lines)
         line = tail
       }
+      continue
     }
+    if (measure(candidate) <= limit) {
+      line = candidate
+      continue
+    }
+    // 加这个词超宽 → 当前行落定，词另起。
     out.push(line)
+    if (measure(word) <= limit) {
+      line = word
+    } else {
+      const { lines, tail } = breakLongWord(word)
+      out.push(...lines)
+      line = tail
+    }
   }
+  out.push(line)
   return out
 }
 
@@ -148,7 +167,7 @@ export function layoutTextBlock(clip: TimelineTextClip, width: number, height: n
   const boxWidth = Math.min(box.maxWidthPx, widestLine + padX * 2)
   const boxHeight = lines.length * lineHeightPx + padY * 2
   return {
-    box, lines, lineHeightPx, innerWidth, letterSpacingPx,
+    box, lines, lineHeightPx, widestLine, letterSpacingPx,
     left: box.centerX - boxWidth / 2, top: box.centerY - boxHeight / 2, width: boxWidth, height: boxHeight,
   }
 }

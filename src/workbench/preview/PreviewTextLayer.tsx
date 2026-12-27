@@ -72,8 +72,8 @@ function PreviewText({ clip, frame, stage, selected, draft, onDraft, onCommit, o
         className="workbench-preview-player__text-edit absolute pointer-events-auto m-0 resize-none overflow-hidden rounded-nomi-sm border-0 bg-transparent p-0 text-center text-transparent selection:text-transparent selection:bg-[color-mix(in_srgb,var(--nomi-accent)_35%,transparent)] whitespace-pre-wrap outline-none [overflow-wrap:anywhere] shadow-[0_0_0_1px_var(--nomi-ink-40)]"
         style={{
           ...centerStyle,
-          // 多给 1px：缩小后的字宽有舍入，刚好排满的一行不能在输入框里先折下去。
-          width: `${block.innerWidth * scale + 1}px`,
+          // 宽取画布最宽的那一行：匀过行的句子在输入框里也在同一处断。多给 1px 是缩小后字宽的舍入。
+          width: `${Math.max(block.widestLine, block.box.fontSizePx) * scale + 1}px`,
           height: `${block.lines.length * block.lineHeightPx * scale}px`,
           fontFamily: block.box.fontFamily,
           fontWeight: block.box.fontWeight,
@@ -85,6 +85,7 @@ function PreviewText({ clip, frame, stage, selected, draft, onDraft, onCommit, o
           lineBreak: /[A-Za-z0-9]/.test(text) ? 'auto' : 'anywhere',
         }}
         value={draft}
+        data-text-lines={block.lines.join('\n')}
         autoFocus
         rows={1}
         onFocus={(event) => event.currentTarget.select()}

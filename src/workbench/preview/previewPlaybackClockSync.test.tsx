@@ -598,6 +598,26 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   })
 })
 
+describe.each([[1920, 1080], [1080, 1920]])('title and plain subtitle preview and MP4 at %i × %i', (width, height) => {
+  it.each(['title', 'caption'] as const)('%s without a look produces the same canvas commands in both paths', (style) => {
+    const commands: unknown[][] = []
+    const context = new Proxy({ clearRect() {}, measureText: (s: string) => ({ width: s.length * 30 }) }, {
+      get: (target, key) => Reflect.get(target, key) ?? ((...args: unknown[]) => { commands.push([key, ...args]) }),
+      set: (_, key, value) => { commands.push([key, value]); return true },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,YQ==')
+    const clip = { id: 'test', style, text: 'Sub', startFrame: 10, endFrame: 70 }
+    const root = createRoot(host)
+    act(() => root.render(<TextFrameCanvas clip={clip} width={width} height={height} />))
+    const preview = commands.splice(0)
+    act(() => root.unmount())
+    renderTextOverlays(makeTimeline({ textClips: [clip] }), width, height)
+    expect(commands).toEqual(preview)
+    expect(commands.some(([name]) => name === 'fillText')).toBe(true)
+  })
+})
+
 describe.each([[1920, 1080], [1080, 1920]])('caption preview and MP4 at %i × %i', (width, height) => {
   it.each(CAPTION_PRESETS)('$preset produces the same canvas commands in both paths', ({ preset, outline, weight }) => {
     const commands: unknown[][] = []

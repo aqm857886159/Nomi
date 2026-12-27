@@ -181,6 +181,107 @@ if (process.env.NOMI_TEXT_PERF) {
   process.exit(0)
 }
 
+/** 打字：从别的字改成一句要折行的话，边打边看的样子 = 回车之后 = 成片。中文一句（末行本会只剩一个字）、英文一句。 */
+async function typingStation() {
+  const look = { preset: 'classic-white-stroke' }
+  const typed = [
+    { id: 'zh', from: '好', to: '他抬头看了一眼窗外的天色说走吧', band: [0.08, 0.45] },
+    { id: 'en', from: 'hi', to: 'wait for the first summer rain before we head back home', band: [0.55, 0.92] },
+  ]
+  const clips = typed.map(({ id, from }, index) => ({ id, text: from, style: 'caption', look, position: { x: 0.5, y: index ? 0.73 : 0.27 }, startFrame: index * 30, endFrame: (index + 1) * 30 }))
+  const project = scene('one-text-typing', '9:16', clips, 60)
+  const { app, win } = await project.open('[data-text-clip-id] >> nth=0')
+  try {
+    const shots = []
+    for (const [index, { id, to }] of typed.entries()) {
+      await goToText(win, id)
+      const stage = win.locator('.workbench-preview-player__stage:visible').first()
+      const box = await stage.boundingBox()
+      await win.mouse.dblclick(box.x + clips[index].position.x * box.width, box.y + clips[index].position.y * box.height)
+      const editor = win.locator('.workbench-preview-player textarea').first()
+      await editor.waitFor({ timeout: stationTimeout({ operations: 2 }) })
+      await editor.fill(to.slice(0, -1))
+      await editor.press('End')
+      await win.keyboard.type(to.slice(-1))
+      await stage.screenshot({ path: path.join(OUT, `caret-${id}.png`), caret: 'initial', scale: 'css' })
+      const chrome = await win.addStyleTag({ content: '.workbench-preview-player__text-edit{box-shadow:none!important;caret-color:transparent!important}[data-toast-message]{visibility:hidden}.mantine-Notification-root,.mantine-Notifications-root{display:none!important}' })
+      const lines = await editor.getAttribute('data-text-lines')
+      shots.push({ lines, shot: await stageShot(win, `typing-${id}`) })
+      await chrome.evaluate((node) => node.remove())
+      await editor.press('Enter')
+      await goToText(win, id)
+      const committed = await win.locator('.workbench-preview-player__text-box').first().getAttribute('data-text-lines')
+      expect(committed, `${id}：回车之后断在和打字时一样的地方`).toBe(lines)
+      report.push(`打字 ${id} 断成 ${JSON.stringify(lines.split('\n'))}`)
+    }
+    expect(project.savedTimeline().textClips.map((clip) => clip.text), '打进去的字存住了').toEqual(typed.map((entry) => entry.to))
+    const film = await exportFilm(win, project)
+    for (const [index, { id, band }] of typed.entries()) compare(`typing-${id}`, shots[index].shot, film, middleSecond(clips[index]), band)
+  } finally {
+    await app.close()
+  }
+}
+
+/** 缩窗口、播放暂停、拖动、缩小、换画幅再换回来：断在哪不变。 */
+async function stabilityStation() {
+  const clip = { id: 'caption', text: '他抬头看了一眼窗外的天色说走吧', style: 'caption', look: { preset: 'classic-white-stroke' }, position: { x: 0.5, y: 0.5 }, startFrame: 0, endFrame: 90 }
+  const project = scene('one-text-stable', '9:16', [clip], 90)
+  const { app, win } = await project.open('[data-text-clip-id] >> nth=0')
+  try {
+    const hit = win.locator('.workbench-preview-player__text-box').first()
+    const lines = () => hit.getAttribute('data-text-lines')
+    await goToText(win, clip.id)
+    const want = await lines()
+    const same = async (what) => {
+      await goToText(win, clip.id)
+      expect(await lines(), `${what}之后断行不变`).toBe(want)
+      report.push(`ok  稳定 ${what}`)
+    }
+    const size = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 720))
+    await win.waitForTimeout(700)
+    await same('缩窗口')
+    await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size)
+    const play = win.locator('.workbench-preview-player__play:visible').first()
+    await play.click()
+    await win.waitForTimeout(500)
+    await play.click()
+    await same('播放再暂停')
+    await hit.click()
+    const chosen = win.locator('.workbench-overlay-selection:visible').first()
+    const at = await chosen.boundingBox()
+    await win.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+    await win.mouse.down()
+    await win.mouse.move(at.x + at.width / 2 + 30, at.y + at.height / 2 + 60, { steps: 8 })
+    await win.mouse.up()
+    expect(project.savedTimeline().textClips[0].position, '拖动真的挪了位置').not.toEqual(clip.position)
+    expect(await chosen.locator('.workbench-preview-player__text-box').getAttribute('data-text-lines'), '拖动之后断行不变').toBe(want)
+    report.push('ok  稳定 拖动')
+    const moved = await chosen.boundingBox()
+    const handle = await chosen.locator('[data-handle="se"]').boundingBox()
+    await win.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
+    await win.mouse.down()
+    await win.mouse.move(handle.x - moved.width * 0.12, handle.y - moved.height * 0.12, { steps: 8 })
+    await win.mouse.up()
+    expect(project.savedTimeline().textClips[0].scale, '缩放真的缩小了').toBeLessThan(1)
+    expect(await chosen.locator('.workbench-preview-player__text-box').getAttribute('data-text-lines'), '缩小之后断行不变').toBe(want)
+    report.push(`ok  稳定 缩到 ${project.savedTimeline().textClips[0].scale.toFixed(2)} 倍`)
+    // 点时间轴空处取消选中，右边那张卡回到整片（画幅在那儿选）。
+    await win.keyboard.press('Escape')
+    for (const ratio of ['16:9', '9:16']) {
+      await win.getByRole('textbox', { name: '画幅' }).or(win.getByRole('combobox', { name: '画幅' })).first().click()
+      await win.getByRole('option', { name: ratio }).first().click()
+      await win.waitForTimeout(700)
+    }
+    await same('换到 16:9 再换回 9:16')
+  } finally {
+    await app.close()
+  }
+}
+
+await typingStation()
+await stabilityStation()
+
 // 一条字轨上两条字不能叠着放：三种字一人一秒，依次比。
 for (const aspect of ASPECTS) {
   await runScene(aspect.replace(':', 'x'), aspect, TEXTS.map((clip, index) => ({ ...clip, startFrame: index * 30, endFrame: (index + 1) * 30 })), { edit: true })
