@@ -269,6 +269,7 @@ const ROUGH_HOVER_KEYS = {
   'auto-param-default': {
     image: 'generationCommon.composer.sendCost.roughDefaultImage',
     video: 'generationCommon.composer.sendCost.roughDefaultVideo',
+    text: 'generationCommon.composer.sendCost.roughToken',
   },
   'input-media-assumed': 'generationCommon.composer.sendCost.roughInput',
   'flag-assumed': 'generationCommon.composer.sendCost.roughFlag',
@@ -288,6 +289,13 @@ export function sendCostRoughUnitOptions(rough: VendorPriceRough, t: TFunction, 
 function roughAmountLabel(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
   const printed = sendCostRoughPrinted(rough, locale, unit)
   return printed.unit === 'credits' ? `${printed.text} ${t('generationCommon.composer.sendCost.unitCredits')}` : printed.text
+}
+
+/** 只能放字的地方（悬停气泡）写的约价：和键上同一个数，键上画的硬币在这里写成「积分」。 */
+export function sendCostAmountText(price: VendorPriceQuote | VendorPriceRough, t: TFunction, locale: string, preferred: SendCostUnit): string {
+  if (price.kind === 'rough') return roughAmountLabel(price, t, locale, preferred)
+  const { text, unit } = sendCostPrinted(price, locale, preferred, t)
+  return price.unit === 'usd' && unit === 'credits' ? `${text} ${t('generationCommon.composer.sendCost.unitCredits')}` : text
 }
 
 export function sendCostRoughUnitSwitchAria(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
