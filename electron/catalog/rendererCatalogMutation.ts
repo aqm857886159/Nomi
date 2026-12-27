@@ -3,7 +3,7 @@ import { builtinVendorKeyOfKey } from '../shared/builtinVendorIdentity'
 import { checkVendorAccountBalance } from '../ai/onboarding/vendorAccountBalance'
 import { importModelCatalogPackage, mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
 import type { CatalogState, Model } from './types'
-import { derivePublishedExecution, modelHasPublishedExecution } from '../shared/modelPublication'
+import { modelHasPublishedExecution } from '../shared/modelPublication'
 
 import { validateCandidateCredential, candidateCredentialSnapshot } from './validateCandidateCredential'
 import { carriesCertificationMark, isCertificationOwnedConnection } from './certificationOwnership'
