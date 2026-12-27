@@ -54,6 +54,17 @@ describe('片库', () => {
     expect(third).toContain(seconds('5.00'))
   })
 
+  it('竖的镜头按竖格排，横的人物图另起一组按横格排；一组里横竖混着就用方格，谁也不裁', async () => {
+    const sized = (id: string, width: number, height: number, shotIndex?: number) => ({ ...shots(1)[0], id, categoryId: 'shots', shotIndex, meta: { videoWidth: width, videoHeight: height } }) as unknown as GenerationCanvasNode
+    const cells = () => [...document.querySelectorAll<HTMLElement>('[data-shot-cell]')].map((group) => `${group.dataset.shotCell} ${group.childElementCount}`)
+    await open(0)
+    await act(async () => useGenerationCanvasStore.setState({ nodes: [sized('one', 480, 832, 1), sized('two', 720, 1280, 2), sized('sheet', 1200, 896)] }))
+    expect(cells()).toEqual(['9:16 2', '4:3 1'])
+    await act(async () => useGenerationCanvasStore.setState({ nodes: [sized('one', 480, 832, 1), sized('two', 1280, 720, 2)] }))
+    expect(cells()).toEqual(['1:1 2'])
+    expect([...document.querySelectorAll('[data-shot-cell] img')].map((image) => image.className)).toEqual([expect.stringContaining('object-contain'), expect.stringContaining('object-contain')])
+  })
+
   it('字幕那一页：点一句就跳过去并选中它', async () => {
     await open(1, [clip('a', 'node-1', 0, 150)])
     await act(async () => useWorkbenchStore.getState().setPreviewSourceTab('captions'))

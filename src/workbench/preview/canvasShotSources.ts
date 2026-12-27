@@ -2,6 +2,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import type { GenerationCanvasState } from '../generationCanvas/store/canvasStoreTypes'
 import { isShotNumberedNode } from '../generationCanvas/model/shotNumbering'
 import { listStableNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
+import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
 
 /**
  * 剪辑页左栏「镜头」页签的数据源：画布上**已出片**的镜头。
@@ -26,6 +27,8 @@ export type CanvasShotSource = {
   /** 格子封面用（视频优先缩略图，缺则让封面组件自己抽帧）。 */
   thumbnailUrl: string
   url: string
+  /** 它自己多宽比多高；画布还没量过就没有。 */
+  ratio: number | null
   /** 视频多长；图片没有。 */
   seconds: number | null
   /** 这一镜出过几版。 */
@@ -57,6 +60,7 @@ export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]):
       mediaType,
       thumbnailUrl: typeof node.result?.thumbnailUrl === 'string' ? node.result.thumbnailUrl.trim() : '',
       url,
+      ratio: readNodeMediaAspectRatio(node),
       seconds: mediaType === 'video' && node.result?.durationSeconds ? node.result.durationSeconds : null,
       versions: listStableNodeMediaResults(node).length,
       y: node.position?.y ?? 0,
@@ -117,6 +121,7 @@ function shotSourcesEqual(a: readonly CanvasShotSource[], b: readonly CanvasShot
       left.mediaType !== right.mediaType ||
       left.thumbnailUrl !== right.thumbnailUrl ||
       left.url !== right.url ||
+      left.ratio !== right.ratio ||
       left.seconds !== right.seconds ||
       left.versions !== right.versions
     ) {
