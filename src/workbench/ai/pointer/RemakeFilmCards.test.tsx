@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { onPreviewExportRequested } from '../../preview/previewExportRequest'
-import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createReactTestRenderer } from '../v4/testReactRenderer'
 import { RemakeFilmCard, RemakeTakeCard } from './RemakeFilmCards'
@@ -24,7 +24,7 @@ function put(nodes: GenerationCanvasNode[], clipUrl?: string): void {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes, edges: [], groups: [] }, 'project-film')
   useWorkbenchStore.setState((state) => ({ remakeLauncher: say, timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => index ? track : {
     ...track, clips: clipUrl ? [{ id: 'clip-a', type: 'video', label: 'a', sourceNodeId: 'a', url: clipUrl, startFrame: 0, endFrame: 60, offsetStartFrame: 0, offsetEndFrame: 0, frameCount: 120 } as TimelineClip] : [],
-  }) } as TimelineState }))
+  }) } as typeof state.timeline }))
 }
 
 function mount(element: React.ReactElement) {

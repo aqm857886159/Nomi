@@ -7,7 +7,7 @@ import type { V4FlowItem } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { useAgentPanelSpendCard } from '../../../workbench/ai/v4/useAgentPanelSpendCard'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../../workbench/production/productionCanvasLandingStore'
-import type { TimelineClip, TimelineState } from '../../../workbench/timeline/timelineTypes'
+import type { TimelineClip } from '../../../workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
@@ -70,7 +70,7 @@ function seedChat({ canvas, turns, asking, film, locale = 'zh-CN' }: RemadeChatS
     at += frames
     return clip
   }) : []
-  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as TimelineState }))
+  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as typeof state.timeline }))
 }
 
 const flowOf = (scene: RemadeChatScene): V4FlowItem[] => {
