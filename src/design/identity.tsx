@@ -188,7 +188,7 @@ export function NomiAgentFigure({ place, pose = 'idle', facing = 'right', classN
       data-nomi-agent-face={pose}
       data-nomi-brand-place={place}
       data-board="figure.peek"
-      data-persona-stage={place === 'libraryFirstRun' ? undefined : 'live'}
+      data-persona-stage="live"
       className={cn('nomi-agent-figure', 'pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)]', className)}
       style={{ width, height }}
     >

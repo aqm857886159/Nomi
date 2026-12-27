@@ -8,8 +8,8 @@ import { planModelSelection } from '../../../generationCanvas/agent/storyboardPl
 import { resolveArchetypeForOption, resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { isParameterControl, type DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
-import { aspectRatioControlsOf, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
-import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
+import { aspectRatioControlsOf, authoredRatioOf, placeAspectRatio, readAspectRatioGeometry, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
+import { archetypeChoiceInMeta, type ArchetypeMode } from '../../../../../electron/shared/modelArchetypes'
 
 /**
  * 分镜行（镜头 / 参考卡）复用画布节点底栏（`InlineParameterBar`）时的**数据适配层**——只做两件事：
@@ -54,6 +54,21 @@ export function storyboardComposerMeta(target: ComposerTarget, entries: Readonly
     ...(target.variantId ? { variantId: target.variantId } : {}),
     params: { ...(target.params ?? {}) },
   }, entries) ?? {}
+}
+
+/**
+ * 说了一个画幅，这一行（镜头 / 参考卡）会出来哪个——画面框、角标、行上那句话都读这一个，自己不再判。
+ * 有这一档 = 说的那个；没有 = 会发的那个，从落画布那份 meta 里读；`null` = 由模型自己定，说不准。
+ * 没有画幅可选、但带图的方式跟着图走，首帧图本来就按这一行的画幅出，算说的那个。
+ */
+export function storyboardSentAspect(said: string, row: ComposerTarget, option: ModelOption | null, mode: ArchetypeMode | null): string | null {
+  if (!mode || !readAspectRatioGeometry(said)) return said
+  const controls = aspectRatioControlsOf(mode.params)
+  const key = shapeControlKey(controls)
+  if (!key) return mode.slots.some((slot) => slot.kind !== 'audio_ref') ? said : null
+  if (placeAspectRatio({ aspect_ratio: said }, controls).outcome === 'placed') return said
+  const sent = authoredRatioOf(storyboardComposerMeta({ ...row, params: { ...row.params, aspect_ratio: said } }, composerEntryIndex(option))[key], controls)
+  return typeof sent === 'string' && readAspectRatioGeometry(sent) ? sent : null
 }
 
 /**

@@ -300,6 +300,10 @@ export async function openLaneWorkspace(
       return outcome;
     },
     refreshSpend: () => publish(),
+    refreshTidyAt: () => {
+      active.refreshTidyAt();
+      publish();
+    },
     close: () => {
       if (closing) return closing;
       inputs.cancel();

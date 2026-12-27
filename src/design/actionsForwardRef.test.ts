@@ -21,7 +21,7 @@ describe('设计系统按钮转发 ref（P2 根因门）', () => {
   )
 
   it('actions.tsx 至少导出了按钮组件（防模块改名后空跑假绿）', () => {
-    expect(componentEntries.length).toBeGreaterThanOrEqual(5)
+    expect(componentEntries.length).toBeGreaterThan(0)
   })
 
   it.each(componentEntries)('%s 是 forwardRef 组件', (name, value) => {

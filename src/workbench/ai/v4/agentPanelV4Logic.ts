@@ -6,6 +6,7 @@ import React from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { ComposerMode, PermissionTier } from './agentPanelV4Types'
 import { PERMISSION_POLICIES } from './agentPanelV4Types'
+import type { V4ContextNoticeProps } from './AgentPanelV4Context'
 
 /**
  * composer 的几何常量，逐项对着定稿样张的 `_agent.css` 抄：
@@ -102,4 +103,16 @@ export function shouldSubmitComposer(event: {
   isComposing: boolean
 }): boolean {
   return event.key === 'Enter' && !event.shiftKey && !event.isComposing
+}
+
+/** 输入框上面此刻写哪一句，最多一句。 */
+export function contextNotice(
+  t: (key: string) => string,
+  now: { compacting: boolean; detailsOpen: boolean; failure: string | undefined; full: boolean },
+): V4ContextNoticeProps | null {
+  if (now.compacting) return { tone: 'tidying', text: t('agentPanelV4.tidying') }
+  // 弹窗开着时不写下面两句：弹窗里正在说同一件事，它的下沿也压在这一行上。
+  if (now.detailsOpen) return null
+  if (now.failure) return { tone: 'failed', text: now.failure }
+  return now.full ? { tone: 'full', text: t('agentPanelV4.contextFull') } : null
 }

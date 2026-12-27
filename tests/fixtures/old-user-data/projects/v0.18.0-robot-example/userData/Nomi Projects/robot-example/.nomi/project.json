@@ -1,0 +1,693 @@
+{
+  "id": "workspace-28b80026-eb11-4e70-bacc-7965fa2cee0a",
+  "name": "示例：修好一个小机器人",
+  "version": 2,
+  "createdAt": 1798338811846,
+  "updatedAt": 1798338822789,
+  "savedAt": 1798338822789,
+  "revision": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/userData/Nomi Projects/robot-example",
+  "seedKey": "example:robot-rescue",
+  "payload": {
+    "workbenchDocument": {
+      "version": 1,
+      "title": "示例：修好一个小机器人",
+      "contentJson": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "黄昏的小巷，一个坏掉的小机器人歪在墙角，零件散落一地。\n放学路过的小孩蹲下来，好奇地看着它。\n他把小机器人抱回家，在台灯下一颗螺丝一颗螺丝地修。\n当最后一颗螺丝拧紧，小机器人的眼睛「叮」地亮了起来。\n两个人爬上屋顶，并排坐着，看夕阳一点点沉下去。"
+              }
+            ]
+          }
+        ]
+      },
+      "updatedAt": 1798338816046
+    },
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-character-my58i1n4-qsjb",
+          "kind": "character",
+          "title": "小孩",
+          "position": {
+            "x": 160,
+            "y": 160
+          },
+          "size": {
+            "width": 300,
+            "height": 190
+          },
+          "prompt": "角色定妆参考卡（character reference sheet）。白色中性背景、平光、横向版面、分格清晰、每格下方小标签。\n同一角色「小孩」，跨所有格保持脸型、发型、服装、标志物完全一致：约十岁的小男孩，短发，黄色连帽卫衣，背一个旧书包，眼神好奇温和。\n视图：①正面全身 A-Pose ②侧面 ③背面 ④四分之三侧 ⑤表情行（中性 / 微笑 / 愤怒）。\n要求：跨格五官与服装一致；避免格子合并、避免跨格漂移、避免场景化背景。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-kid",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/kid-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819285
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "referenceSheet": true
+          },
+          "categoryId": "shots",
+          "result": {
+            "id": "demo-kid",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/kid-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819285
+          }
+        },
+        {
+          "id": "gen-v2-character-my58i1n6-4xqz",
+          "kind": "character",
+          "title": "小机器人",
+          "position": {
+            "x": 524,
+            "y": 160
+          },
+          "size": {
+            "width": 300,
+            "height": 190
+          },
+          "prompt": "角色定妆参考卡（character reference sheet）。白色中性背景、平光、横向版面、分格清晰、每格下方小标签。\n同一角色「小机器人」，跨所有格保持脸型、发型、服装、标志物完全一致：巴掌大的圆头旧机器人，磨损的银色外壳，胸口一盏会亮的暖黄小灯，动作笨拙可爱。\n视图：①正面全身 A-Pose ②侧面 ③背面 ④四分之三侧 ⑤表情行（中性 / 微笑 / 愤怒）。\n要求：跨格五官与服装一致；避免格子合并、避免跨格漂移、避免场景化背景。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-robot",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/robot-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819285
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "referenceSheet": true
+          },
+          "categoryId": "shots",
+          "result": {
+            "id": "demo-robot",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/robot-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819285
+          }
+        },
+        {
+          "id": "gen-v2-scene-my58i1n6-gskx",
+          "kind": "scene",
+          "title": "黄昏屋顶",
+          "position": {
+            "x": 888,
+            "y": 160
+          },
+          "size": {
+            "width": 300,
+            "height": 190
+          },
+          "prompt": "场景参考卡（environment reference sheet）。横向版面、分格清晰、每格下方小标签，统一色调与光源。\n同一地点「黄昏屋顶」：城市旧居民楼的屋顶，水箱与晾衣绳，远处楼群被夕阳染成橘金色。\n角度：①远景 establishing ②近景细节 ③俯视 overhead ④四分之三视。\n要求：跨格保持同一地点与风格一致；避免人物入镜、避免风格漂移、避免格子合并。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-rooftop",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-8-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819285
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "referenceSheet": true
+          },
+          "categoryId": "shots",
+          "result": {
+            "id": "demo-rooftop",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-8-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819285
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n6-qdpd",
+          "kind": "video",
+          "title": "镜头 1",
+          "position": {
+            "x": 160,
+            "y": 494
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "黄昏小巷远景，坏掉的小机器人歪在墙角，零件散落，暖光斜照。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-1",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-1-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 1,
+          "result": {
+            "id": "demo-shot-1",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-1-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n6-t487",
+          "kind": "video",
+          "title": "镜头 2",
+          "position": {
+            "x": 644,
+            "y": 494
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "小孩蹲下，好奇地看着墙角的小机器人，中景。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-2",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-2-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 2,
+          "result": {
+            "id": "demo-shot-2",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-2-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n7-np9z",
+          "kind": "video",
+          "title": "镜头 3",
+          "position": {
+            "x": 1128,
+            "y": 494
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "小孩抱起小机器人走回家，背影跟镜。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-3",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-3-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 3,
+          "result": {
+            "id": "demo-shot-3",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-3-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n7-nb6w",
+          "kind": "video",
+          "title": "镜头 4",
+          "position": {
+            "x": 1612,
+            "y": 494
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "台灯下，小孩用螺丝刀专注地修理，手部特写。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-4",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-4-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 4,
+          "result": {
+            "id": "demo-shot-4",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-4-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n7-ykg2",
+          "kind": "video",
+          "title": "镜头 5",
+          "position": {
+            "x": 160,
+            "y": 898
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "小机器人胸口的暖黄小灯「叮」地亮起，眼睛点亮，特写。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-5",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-5-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 5,
+          "result": {
+            "id": "demo-shot-5",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-5-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n7-27f1",
+          "kind": "video",
+          "title": "镜头 6",
+          "position": {
+            "x": 644,
+            "y": 898
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "小孩与小机器人对视，机器人歪头，双人中景。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-6",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-6-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 6,
+          "result": {
+            "id": "demo-shot-6",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-6-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n7-o5zy",
+          "kind": "video",
+          "title": "镜头 7",
+          "position": {
+            "x": 1128,
+            "y": 898
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "屋顶上两个并排坐着，背对镜头看远方，中景。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-7",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-7-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 7,
+          "result": {
+            "id": "demo-shot-7",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-7-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        },
+        {
+          "id": "gen-v2-video-my58i1n7-4690",
+          "kind": "video",
+          "title": "镜头 8",
+          "position": {
+            "x": 1612,
+            "y": 898
+          },
+          "size": {
+            "width": 420,
+            "height": 340
+          },
+          "prompt": "夕阳下定格，相机缓缓拉远，剪影与橘金天空。",
+          "references": [],
+          "history": [
+            {
+              "id": "demo-shot-8",
+              "type": "image",
+              "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-8-Bv5PJ3l5.jpg",
+              "createdAt": 1798338819286
+            }
+          ],
+          "status": "success",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 8,
+          "result": {
+            "id": "demo-shot-8",
+            "type": "image",
+            "url": "file:///Applications/Nomi.app/Contents/Resources/app.asar/dist/assets/shot-8-Bv5PJ3l5.jpg",
+            "createdAt": 1798338819286
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n6-qdpd",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n6-qdpd",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n4-qsjb-gen-v2-video-my58i1n6-t487",
+          "source": "gen-v2-character-my58i1n4-qsjb",
+          "target": "gen-v2-video-my58i1n6-t487",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n6-t487",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n6-t487",
+          "mode": "character_ref",
+          "order": 1
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n4-qsjb-gen-v2-video-my58i1n7-np9z",
+          "source": "gen-v2-character-my58i1n4-qsjb",
+          "target": "gen-v2-video-my58i1n7-np9z",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n7-np9z",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n7-np9z",
+          "mode": "character_ref",
+          "order": 1
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n4-qsjb-gen-v2-video-my58i1n7-nb6w",
+          "source": "gen-v2-character-my58i1n4-qsjb",
+          "target": "gen-v2-video-my58i1n7-nb6w",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n7-nb6w",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n7-nb6w",
+          "mode": "character_ref",
+          "order": 1
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n7-ykg2",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n7-ykg2",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n4-qsjb-gen-v2-video-my58i1n7-27f1",
+          "source": "gen-v2-character-my58i1n4-qsjb",
+          "target": "gen-v2-video-my58i1n7-27f1",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n7-27f1",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n7-27f1",
+          "mode": "character_ref",
+          "order": 1
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n4-qsjb-gen-v2-video-my58i1n7-o5zy",
+          "source": "gen-v2-character-my58i1n4-qsjb",
+          "target": "gen-v2-video-my58i1n7-o5zy",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n7-o5zy",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n7-o5zy",
+          "mode": "character_ref",
+          "order": 1
+        },
+        {
+          "id": "edge-gen-v2-scene-my58i1n6-gskx-gen-v2-video-my58i1n7-o5zy",
+          "source": "gen-v2-scene-my58i1n6-gskx",
+          "target": "gen-v2-video-my58i1n7-o5zy",
+          "mode": "style_ref",
+          "order": 2
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n4-qsjb-gen-v2-video-my58i1n7-4690",
+          "source": "gen-v2-character-my58i1n4-qsjb",
+          "target": "gen-v2-video-my58i1n7-4690",
+          "mode": "character_ref",
+          "order": 0
+        },
+        {
+          "id": "edge-gen-v2-character-my58i1n6-4xqz-gen-v2-video-my58i1n7-4690",
+          "source": "gen-v2-character-my58i1n6-4xqz",
+          "target": "gen-v2-video-my58i1n7-4690",
+          "mode": "character_ref",
+          "order": 1
+        },
+        {
+          "id": "edge-gen-v2-scene-my58i1n6-gskx-gen-v2-video-my58i1n7-4690",
+          "source": "gen-v2-scene-my58i1n6-gskx",
+          "target": "gen-v2-video-my58i1n7-4690",
+          "mode": "style_ref",
+          "order": 2
+        }
+      ],
+      "selectedNodeIds": [],
+      "groups": []
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "storyboardPlan": {
+      "title": "修好一个小机器人",
+      "anchors": [
+        {
+          "id": "kid",
+          "kind": "character",
+          "name": "小孩",
+          "description": "约十岁的小男孩，短发，黄色连帽卫衣，背一个旧书包，眼神好奇温和。",
+          "carrier": "visual"
+        },
+        {
+          "id": "robot",
+          "kind": "character",
+          "name": "小机器人",
+          "description": "巴掌大的圆头旧机器人，磨损的银色外壳，胸口一盏会亮的暖黄小灯，动作笨拙可爱。",
+          "carrier": "visual"
+        },
+        {
+          "id": "rooftop",
+          "kind": "scene",
+          "name": "黄昏屋顶",
+          "description": "城市旧居民楼的屋顶，水箱与晾衣绳，远处楼群被夕阳染成橘金色。",
+          "carrier": "visual"
+        }
+      ],
+      "shots": [
+        {
+          "index": 1,
+          "durationSec": 4,
+          "anchorIds": [
+            "robot"
+          ],
+          "prompt": "黄昏小巷远景，坏掉的小机器人歪在墙角，零件散落，暖光斜照。"
+        },
+        {
+          "index": 2,
+          "durationSec": 3,
+          "anchorIds": [
+            "kid",
+            "robot"
+          ],
+          "prompt": "小孩蹲下，好奇地看着墙角的小机器人，中景。"
+        },
+        {
+          "index": 3,
+          "durationSec": 4,
+          "anchorIds": [
+            "kid",
+            "robot"
+          ],
+          "prompt": "小孩抱起小机器人走回家，背影跟镜。"
+        },
+        {
+          "index": 4,
+          "durationSec": 4,
+          "anchorIds": [
+            "kid",
+            "robot"
+          ],
+          "prompt": "台灯下，小孩用螺丝刀专注地修理，手部特写。"
+        },
+        {
+          "index": 5,
+          "durationSec": 3,
+          "anchorIds": [
+            "robot"
+          ],
+          "prompt": "小机器人胸口的暖黄小灯「叮」地亮起，眼睛点亮，特写。"
+        },
+        {
+          "index": 6,
+          "durationSec": 3,
+          "anchorIds": [
+            "kid",
+            "robot"
+          ],
+          "prompt": "小孩与小机器人对视，机器人歪头，双人中景。"
+        },
+        {
+          "index": 7,
+          "durationSec": 4,
+          "anchorIds": [
+            "kid",
+            "robot",
+            "rooftop"
+          ],
+          "prompt": "屋顶上两个并排坐着，背对镜头看远方，中景。"
+        },
+        {
+          "index": 8,
+          "durationSec": 5,
+          "anchorIds": [
+            "kid",
+            "robot",
+            "rooftop"
+          ],
+          "prompt": "夕阳下定格，相机缓缓拉远，剪影与橘金天空。"
+        }
+      ]
+    },
+    "storyboardPlanCommitted": true
+  }
+}

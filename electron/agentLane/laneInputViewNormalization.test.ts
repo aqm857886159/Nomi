@@ -5,7 +5,6 @@ import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
-import { laneCompactionSettings } from './laneContextBudget.mts'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { openLaneSession } from './laneSession.mjs'
 import { tidySession } from '../../tests/agent-runtime/laneTidyFixture.mjs'
@@ -19,8 +18,8 @@ afterEach(() => {
 })
 
 const LARGE_TEXT = 'x'.repeat(120_004)
-// 76_384 − 16_384 = 60_000：整理线正好落在下面几条算式用的 6 万上。
 const CONTEXT_WINDOW = 76_384
+const SETTINGS = { enabled: true, reserveTokens: 16_384, keepRecentTokens: 7_500 }
 
 const makeInputMessage = (content: string, asset: number): LaneInputMessage =>
   laneInputMessage(content, {
@@ -73,7 +72,7 @@ async function runRoleParitySession(role: 'user' | 'custom') {
     )
     fixture.faux.setResponses([fauxAssistantMessage('summary ok')])
     const { entry: compaction } = await tidySession({
-      session: opened.session, faux: fixture.faux, options: fixture.options, settings: laneCompactionSettings(CONTEXT_WINDOW),
+      session: opened.session, faux: fixture.faux, options: fixture.options, settings: SETTINGS,
     })
     const rawFirst = opened.session.getEntry(firstId)
     const rawSecond = opened.session.getEntry(secondId)
@@ -139,7 +138,7 @@ describe('创作者的话在 pi 1.10.0 的估算、切点和整理里等同 user
       // 估大小、写摘要用的都是换上去的 'A'，不是原来那 12 万字。
       fixture.faux.setResponses([fauxAssistantMessage('summary of A')])
       const { entry } = await tidySession({
-        session, faux: fixture.faux, options: fixture.options, settings: laneCompactionSettings(CONTEXT_WINDOW),
+        session, faux: fixture.faux, options: fixture.options, settings: SETTINGS,
       })
       expect(entry.tokensBefore).toBe(30_002)
       expect(fixture.providerContent).toHaveBeenCalledTimes(1)
@@ -191,7 +190,7 @@ describe('创作者的话在 pi 1.10.0 的估算、切点和整理里等同 user
         session: opened.session, faux: fixture.faux, options: fixture.options,
         settings: { enabled: true, reserveTokens: 1_000, keepRecentTokens: 100 },
       })
-      expect(entry.summary).toContain('Turn Context (split turn)')
+      expect(entry.summary).toMatch(/^split turn prefix summary\n\n创作者原话/)
       expect(fixture.providerContent).toHaveBeenCalledTimes(1)
       expect(fixture.providerContent.mock.calls[0]?.[0].content).toBe('initial user task')
       expect(fixture.providerContent.mock.calls[0]?.[2]).toEqual({ mode: 'compaction' })

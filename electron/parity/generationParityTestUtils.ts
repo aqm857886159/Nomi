@@ -1,7 +1,5 @@
 /**
- * 对等测试矩阵的夹具（零额度）。**不 import vitest**：`electron/tsconfig.json` 把
- * 除 `*.test.ts` 之外的 `electron/**` 全部编进主进程构建，测试运行器不能进产物。
- * 同 `agentPanelSpendConfirmTestUtils.ts` 的既有约定。
+ * 对等测试矩阵的夹具（零额度），不进主进程产物（`electron/tsconfig.json` 排除 `parity/`）。
  *
  * 两台发动机都读**同一份真实内置目录**（`ensureBuiltinModelSeeds()` 种下来的 20 家 /
  * 156 个模型 / 248 条 mapping），供应商换成本机捕获器：

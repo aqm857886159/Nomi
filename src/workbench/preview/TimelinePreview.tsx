@@ -49,6 +49,7 @@ import {
   isPreviewExportBusy,
   publishPreviewExportState,
   registerPreviewExportCancelHandler,
+  takePreviewTextEdit,
 } from './previewExportRequest'
 
 type PreviewAudioTrackProps = {
@@ -231,15 +232,17 @@ export default function TimelinePreview({
   }, [selectTimelineClip])
 
   React.useEffect(() => {
-    const onEditText = (event: Event) => {
+    const onEditText = () => {
+      const asked = takePreviewTextEdit()
       const store = useWorkbenchStore.getState()
-      const clip = store.timeline.textClips.find((item) => item.id === (event as CustomEvent<string>).detail)
+      const clip = store.timeline.textClips.find((item) => item.id === asked)
       if (!clip) return
       // 右键点名时播放头可能在别处：先带过去，画面里才有这条字幕可打字。
       store.setTimelinePlaying(false)
       if (!resolveActiveTextClipsAtFrame(store.timeline, shownFrameAt(store.timeline, store.timelinePlayheadFrame)).includes(clip)) store.setTimelinePlayhead(clip.startFrame)
       beginEditText(clip.id, clip.text)
     }
+    onEditText()
     window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
     return () => window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)
   }, [beginEditText])
@@ -462,6 +465,8 @@ export default function TimelinePreview({
                     onChange={(event) => setEditingDraft(event.target.value)}
                     onBlur={() => commitEditText(clip.id)}
                     onKeyDown={(event) => {
+                      // 拼音还没选完字时的回车和 Esc 归输入法。
+                      if (event.nativeEvent.isComposing) return
                       if (event.key === 'Enter' && !event.shiftKey) {
                         event.preventDefault()
                         event.currentTarget.blur()
