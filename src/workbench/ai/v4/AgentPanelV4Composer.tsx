@@ -1,7 +1,7 @@
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { V4Row } from './AgentPanelV4Row'
 import { MAX_RESIDENT_CANVAS_SELECTION } from '../resident/residentContextSnapshot'
-import { CanvasSelectionChips } from './CanvasSelectionChips'
+import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChips'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
 // 底栏**逐件**照定稿 Composer 板：`[+] [模型名 ▾] ｜ [Skill] …… [权限 ▾] [↑/■]`
@@ -68,7 +68,11 @@ export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
 
-function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; removeLabel: string }): JSX.Element {
+function ComposerChip({ chip, removeLabel, onRemove = chip.onRemove }: {
+  chip: V4ComposerReference
+  removeLabel: string
+  onRemove?: () => void
+}): JSX.Element {
   const isLibraryChip = chip.kind === 'skill' || chip.kind === 'prompt'
   const content = (
     <span
@@ -98,8 +102,8 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
       <button
         type="button"
         aria-label={`${removeLabel} ${chip.label}`}
-        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink"
-        onClick={chip.onRemove}
+        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink focus-visible:ring-1 focus-visible:ring-nomi-accent"
+        onClick={onRemove}
       >
         <IconX size={12} />
       </button>
@@ -234,6 +238,12 @@ export function AgentPanelV4Composer({
   }, [value, editorElement])
   const rows = Math.max(hardRows, measuredRows)
   const nodes = chips?.filter(chip => chip.kind === 'node') ?? []
+  const clips = chips?.filter(chip => chip.kind === 'clip') ?? []
+  const hasSelection = nodes.length > 0 || clips.length > 0
+  const removeSelection = (chip: V4ComposerReference) => {
+    chip.onRemove()
+    editorRef.current?.view.focus()
+  }
   const limit = MAX_RESIDENT_CANVAS_SELECTION
   const overLimit = nodes.length > limit
   const blockedReason = overLimit
@@ -328,25 +338,37 @@ export function AgentPanelV4Composer({
       {chips?.length || focusTag ? (
         <div
           className="flex min-h-0 shrink-0 flex-col gap-1.5 px-2.5 pt-2"
-          style={nodes.length ? { maxHeight: cap - baseHeight } : undefined}
+          style={hasSelection ? { maxHeight: cap - baseHeight } : undefined}
         >
-          <div className={cn('flex flex-wrap gap-1.5', nodes.length > 0 && 'min-h-0 overflow-y-auto overscroll-contain')}>
+          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain')}>
             {focusTag}
-            {chips?.filter(chip => chip.kind !== 'node').map(chip => (
+            {chips?.filter(chip => chip.kind !== 'node' && chip.kind !== 'clip').map(chip => (
               <ComposerChip
                 key={`${chip.kind}:${chip.id}`}
                 chip={chip}
                 removeLabel={t('agentPanelV4.removeChip')}
               />
             ))}
+            {clips.length > 0 && (
+              <FoldedSelectionChips
+                key={`clips:${clips[0]?.id}`}
+                items={clips}
+                summary={t('timelinePreview.rightCard.many', { count: clips.length })}
+                renderChip={(clip, index) => (
+                  <ComposerChip
+                    key={clip.id}
+                    chip={clip}
+                    removeLabel={t('agentPanelV4.deselectClip', { n: index + 1 })}
+                    onRemove={() => removeSelection(clip)}
+                  />
+                )}
+              />
+            )}
             {nodes.length > 0 && (
               <CanvasSelectionChips
                 key={nodes[0]?.id}
                 nodes={nodes}
-                onRemove={node => {
-                  node.onRemove()
-                  editorRef.current?.view.focus()
-                }}
+                onRemove={removeSelection}
               />
             )}
           </div>

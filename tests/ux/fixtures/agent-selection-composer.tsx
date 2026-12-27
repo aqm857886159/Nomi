@@ -1,6 +1,8 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import '../../../src/i18n'
+import '../../../src/styles/index.css'
+import { useEditingCard } from '../../../src/workbench/ai/resident/timelineAgentSurface'
 import { useWorkbenchStore } from '../../../src/workbench/workbenchStore'
 import { createDefaultTimeline } from '../../../src/workbench/timeline/kernel/timelineSavedForm'
 import { AgentPanelV4Composer } from '../../../src/workbench/ai/v4/AgentPanelV4Composer'
@@ -53,19 +55,21 @@ function Harness() {
   const actions = useAgentPanelV4Actions('preview', { snapshot, context: {} } as AgentPanelV4Data, () => undefined)
   references = useResidentComposerContext('preview', [], label, removeFile, actions.canvasDraft)
   const draft = useWorkbenchStore(state => state.projectAgentDraft)
-  return <div data-selection-ready="true" data-selection-owner={laneClient.context() ? 'connected' : 'disconnected'}><AgentPanelV4Composer chips={references} draft={draftOwner}
+  const card = useEditingCard('preview', false)
+  return <div data-selection-ready="true" data-selection-owner={laneClient.context() ? 'connected' : 'disconnected'}><AgentPanelV4Composer card={card} chips={references} draft={draftOwner}
     onSubmit={() => { void actions.send(draft) }} />
     <output data-send-error="true">{actions.error}</output></div>
 }
-function seed(kind: 'videos' | 'same-name' | 'caption', oldDraft = false) {
+function seed(kind: 'videos' | 'same-name' | 'caption' | 'many', oldDraft = false) {
   commands.length = 0
   const timeline = createDefaultTimeline()
-  timeline.tracks.find(track => track.id === 'videoTrack')!.clips = ['a', 'b'].map((id, index) => ({
-    id, type: 'video', sourceNodeId: `node-${id}`, label: kind === 'same-name' ? 'Same name' : `Original ${id}`,
+  const ids = kind === 'many' ? Array.from({ length: 28 }, (_, i) => String(i + 1)) : ['a', 'b']
+  timeline.tracks.find(track => track.id === 'videoTrack')!.clips = ids.map((id, index) => ({
+    id, type: 'video', sourceNodeId: `node-${id}`, label: kind === 'many' ? `${id}.mp4` : kind === 'same-name' ? 'Same name' : `Original ${id}`,
     startFrame: index * 90, endFrame: index * 90 + 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0,
   }))
   timeline.textClips = [{ id: 'caption', text: 'Original caption', style: 'caption', startFrame: 0, endFrame: 60 }]
-  useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: kind === 'caption' ? ['caption'] : ['b', 'a'],
+  useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: kind === 'many' ? ids : kind === 'caption' ? ['caption'] : ['b', 'a'],
     projectAgentDraft: '', projectAgentDraftIntent: null, projectAgentAdmissionId: null, projectAgentAttachments: [], creationActiveSkill: null, selectedLibraryPrompt: null })
   if (oldDraft) restoreProjectAgentInputs('fixture-uuid', { laneName: 'main', sessionId: 'session-a' }, [{ text: 'Shorten this', intent: {
     target: { kind: 'timeline', clipIds: ['old-a'] }, contextSnapshot: { version: 1, handles: [{ id: 'timeline-clip:old-a', kind: 'timelineClip', targetId: 'old-a', revision: '1', intentRole: 'target', locator: { type: 'timeRange', startMs: 9000, endMs: 10000 }, display: { title: 'Old A' } }] },

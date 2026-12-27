@@ -5,33 +5,48 @@ import { cn } from '../../../utils/cn'
 import { IconX } from './AgentPanelV4Icons'
 import type { V4Chip } from './agentPanelV4Types'
 
-const VISIBLE_NODES = 3
+const VISIBLE_CHIPS = 3
 
 /** 仅折叠显示，发送、上限判断和批量移除始终使用原数组。 */
 export function CanvasSelectionChips<T extends V4Chip>({ nodes, onRemove }: {
   nodes: readonly T[]
   onRemove?: (node: T) => void
 }): JSX.Element {
+  return (
+    <FoldedSelectionChips
+      items={nodes}
+      renderChip={node => (
+        <CanvasSelectionChip key={node.id} chip={node} onRemove={onRemove && (() => onRemove(node))} />
+      )}
+    />
+  )
+}
+
+/** 画布和时间轴只共用展开方式。选区、取消动作和数量限制各归原主。 */
+export function FoldedSelectionChips<T>({ items, renderChip, summary }: {
+  items: readonly T[]
+  renderChip: (item: T, index: number) => JSX.Element
+  summary?: string
+}): JSX.Element {
   const { t } = useTranslation()
   const [expanded, setExpanded] = React.useState(false)
-  const more = nodes.length - VISIBLE_NODES
-  const render = (node: T) => (
-    <CanvasSelectionChip key={node.id} chip={node} onRemove={onRemove && (() => onRemove(node))} />
-  )
+  const more = items.length - VISIBLE_CHIPS
+  const action = more <= 0 ? '' : expanded ? t('agentPanelV4.collapse') : t('nodePointer.more', { count: more })
   return (
     <>
-      {nodes.slice(0, VISIBLE_NODES).map(render)}
+      {items.slice(0, VISIBLE_CHIPS).map(renderChip)}
       {more > 0 && (
         <button
           type="button"
           aria-expanded={expanded}
+          aria-label={summary ? `${action} · ${summary}` : undefined}
           className="h-[26px] shrink-0 rounded-nomi-sm bg-nomi-ink-05 px-2 text-caption text-nomi-ink-80 hover:bg-nomi-ink-10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-nomi-accent"
           onClick={() => setExpanded(value => !value)}
         >
-          {expanded ? t('agentPanelV4.collapse') : t('nodePointer.more', { count: more })}
+          {action}
         </button>
       )}
-      {expanded && nodes.slice(VISIBLE_NODES).map(render)}
+      {expanded && items.slice(VISIBLE_CHIPS).map((item, i) => renderChip(item, VISIBLE_CHIPS + i))}
     </>
   )
 }

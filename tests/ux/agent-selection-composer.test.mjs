@@ -26,6 +26,57 @@ async function send(page) {
   await expect.poll(() => page.evaluate(() => window.__selectionFixture.commands.filter(command => command.kind === 'prompt').length)).toBe(count + 1)
   return lastMembers(page)
 }
+test('28 selected clips leave room to type, fold without truncating and deselect by ID', async () => {
+  const page = await fixture.browser.newPage()
+  try {
+    await page.goto(fixture.url(entry))
+    await page.evaluate(() => {
+      document.getElementById('root').style.width = '280px'
+      window.__selectionFixture.seed('many')
+    })
+    const expected = Array.from({ length: 28 }, (_, i) => ({ id: String(i + 1), title: `${i + 1}.mp4` }))
+    await expect.poll(() => page.evaluate(() => window.__selectionFixture.state().media)).toEqual(expected.map(item => item.id))
+    const composer = page.locator('[data-v4-block="composer"]')
+    const input = composer.locator('[data-v4-control="input"]')
+    const inside = () => composer.evaluate(box => {
+      const bounds = box.getBoundingClientRect()
+      return ['input', 'send'].every(control => {
+        const rect = box.querySelector(`[data-v4-control="${control}"]`).getBoundingClientRect()
+        return rect.height > 0 && rect.width > 0 && rect.top >= bounds.top && rect.bottom <= bounds.bottom + 1
+          && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+      })
+    })
+    await expect.poll(() => readChips(page)).toEqual(expected.slice(0, 3))
+    await expect.poll(inside).toBe(true)
+    const toggle = composer.locator('[data-v4-chip="clip"]').first().locator('..').locator('button[aria-expanded]')
+    await pwExpect(toggle).toHaveAccessibleName(/25/)
+    await pwExpect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.press('Enter')
+    await pwExpect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect.poll(() => readChips(page)).toEqual(expected)
+    await expect.poll(inside).toBe(true)
+    await toggle.press('Space')
+    await expect.poll(() => readChips(page)).toEqual(expected.slice(0, 3))
+    const targets = () => page.evaluate(() => window.__selectionFixture.commands.filter(c => c.kind === 'prompt').map(c => c.context.target.clipIds))
+    expect(await targets()).toEqual([])
+    expect(await send(page)).toEqual(expected)
+    await toggle.press('Space')
+    const last = composer.locator('[data-v4-chip-id="28"]').getByRole('button')
+    await pwExpect(last).toHaveAccessibleName(/28\.mp4/)
+    await last.press('Enter')
+    await pwExpect(input).toBeFocused()
+    const kept = expected.slice(0, -1)
+    await expect.poll(() => readChips(page)).toEqual(kept)
+    await toggle.press('Enter')
+    await pwExpect(toggle).toHaveAccessibleName(/24/)
+    expect(await send(page)).toEqual(kept)
+    expect(await targets()).toEqual([expected.map(item => item.id), kept.map(item => item.id)])
+    const state = await page.evaluate(() => window.__selectionFixture.state())
+    expect(state.media).toEqual(kept.map(item => item.id))
+    expect(state.timeline.tracks.flatMap(track => track.clips)).toHaveLength(28)
+  } finally { await page.close() }
+})
+
 // 目标量具：真实 DOM + 真 store + 生产 Actions/laneClient + 假传输。文稿等非 timelineClip 句柄不参与比较。
 for (const kind of ['videos', 'same-name', 'caption']) test(`display equals the final new input before and after ×: ${kind}`, async () => {
   const page = await fixture.browser.newPage()
