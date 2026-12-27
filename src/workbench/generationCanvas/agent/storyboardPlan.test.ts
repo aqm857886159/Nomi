@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { effectiveShotDurationSec, storyboardPlanToCreateNodesArgs, storyboardShotToCreateNodesArgs, type StoryboardPlan } from './storyboardPlan'
 import { buildAnchorSheetPrompt } from './storyboardPromptCompiler'
-import { parseStoryboardPlan, storyboardPlanSchema } from './storyboardPlanSchema'
+import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { storyboardProfileForKey } from './storyboardProfiles'
 
 const PLAN: StoryboardPlan = {

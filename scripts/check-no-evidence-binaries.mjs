@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// pre-commit 默认读 index，Contracts 用 --diff 读 HEAD。两条路都不读工作区。
+// 不该进仓库的大文件和证据图。pre-commit 默认读 index，推送前和 Contracts 用 --diff 读 HEAD，都不读工作区。
 import { isUtf8 } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 
 import { gitPaths } from './lib/gitPaths.mjs'
 
 const binaryExtension = /\.(?:png|jpe?g|webp|gif|mp4|webm|mov|zip|gz|pdf|avif|bmp|ico|tiff)$/i
+
+/** 仓里现在最大的是 20.5 MB 的官网视频。再大就放外面：进了历史，以后每个人每次拉代码都要拉它，删也删不掉。 */
+const MAX_FILE_MB = 25
 
 function diffBase() {
   // CI 固定事件中的基线，避免 push 到 main 时 origin/main 已经指向 HEAD。
@@ -30,6 +33,15 @@ function objectId(spec) {
   }
 }
 
+/** 这次加进来或改过的文件里超过上限的。 */
+function oversized(range) {
+  const entries = gitPaths(['diff', '--raw', '--abbrev=40', '--no-renames', '--diff-filter=AM', ...range])
+  const files = entries.flatMap((entry, i) => (entry.startsWith(':') ? [{ id: entry.split(' ')[3], file: entries[i + 1] }] : []))
+  if (!files.length) return []
+  const sizes = execFileSync('git', ['cat-file', '--batch-check=%(objectsize)'], { input: files.map(({ id }) => `${id}\n`).join(''), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim().split('\n')
+  return files.flatMap(({ file }, i) => (Number(sizes[i]) > MAX_FILE_MB * 1024 * 1024 ? [`${file}（${(Number(sizes[i]) / 1024 / 1024).toFixed(1)} MB）`] : []))
+}
+
 function checkEvidence(diff) {
   // 关闭相似度推断，重命名和复制的目标统一成为 A。范围只含证据目录，拍板图由 board-parity 管。
   const range = diff ? [`${diffBase()}...HEAD`] : ['--cached']
@@ -45,11 +57,17 @@ function checkEvidence(diff) {
     // UTF-8 也能编码 NUL 等控制字节。保留文本空白和日志中的 ANSI 转义。
     return !isUtf8(blob) || blob.some((byte) => byte < 9 || (byte > 13 && byte < 32 && byte !== 27))
   })
+  const big = oversized(range)
+  if (big.length) {
+    console.error(`单个文件不许超过 ${MAX_FILE_MB} MB，放到仓库外面再引用：`)
+    for (const file of big) console.error(`  ✗ ${file}`)
+    process.exitCode = 1
+  }
   if (blocked.length) {
     console.error('docs/evidence/ 禁止新增二进制文件。截图等放在 CI 产物或验收机，PR 正文附链接或哈希。')
     for (const file of blocked) console.error(`  ✗ ${file}`)
     process.exitCode = 1
-  } else {
+  } else if (!big.length) {
     console.log(`✓ 证据检查通过（${diff ? 'HEAD' : '暂存区'}，新增 ${files.length} 个文件）`)
   }
 }

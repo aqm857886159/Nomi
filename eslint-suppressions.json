@@ -471,11 +471,6 @@
       "count": 1
     }
   },
-  "electron/shared/agentLane/toolInputIssues.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/shared/decideShotClaim.ts": {
     "complexity": {
       "count": 1

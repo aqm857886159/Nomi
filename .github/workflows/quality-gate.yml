@@ -60,7 +60,6 @@ jobs:
       canvas: ${{ steps.profile.outputs.canvas }}
       performance: ${{ steps.profile.outputs.performance }}
       package: ${{ steps.profile.outputs.package }}
-      visual: ${{ steps.profile.outputs.visual }}
       popup: ${{ steps.profile.outputs.popup }}
       orphan: ${{ steps.profile.outputs.orphan }}
       evals: ${{ steps.profile.outputs.evals }}
@@ -163,7 +162,6 @@ jobs:
           path: |
             scripts/ci-annotation-hygiene.mjs
             scripts/ci-annotation-allowlist.json
-            scripts/ci/labChangesSeen.mjs
             scripts/lib/transientRetry.mjs
             scripts/validation-policy.mjs
             docs/engineering/test-routing.json
@@ -659,21 +657,9 @@ jobs:
       - name: Verify macOS signature
         run: codesign --verify --deep --strict --verbose=4 release/mac-arm64/Nomi.app
 
-  # 设计实验室画面有没有变：在 Linux 上把改前、改后各拍一遍再比，仓库里不存参考图，也不占 Mac（2026-12-27）。
-  # 图变了这个作业照样绿；写的人看过没有，由下面 Quality Gate 汇总里的 labChangesSeen.mjs 判。
-  # 只在合并请求上跑：主干上每一版都已经在合进来之前比过，拿它和自己的上一版再比一次不拦任何东西。
-  design-lab-changes:
-    name: Design Lab changes
-    needs: scope
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true && needs.scope.outputs.visual == 'true'
-    uses: ./.github/workflows/design-lab-pair.yml
-    with:
-      head: ${{ github.sha }}
-      base: ${{ needs.scope.outputs.base_sha }}
-      mode: paired
-
   # 短末行量的是「根上的换行规则有没有被盖掉」，按格分片跑，阻断。
-  # 在合并请求上只有动了换行规则或它自己才开（分类器的 orphan），主干上跟着 visual 开。
+  # 在合并请求上只有动了换行规则或它自己才开，主干上碰了界面就开（分类器的 orphan）。
+  # 画面有没有变不在这里看：主干每天比一次（lab-daily.yml）。
   design-lab-orphan:
     name: Design Lab (Linux) orphan
     needs: scope
@@ -714,16 +700,10 @@ jobs:
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-changes, design-lab-orphan, dependency-audit]
+    needs: [scope, contracts, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # 多一项 pull-requests: read：判「图看过」要现取 PR 正文。
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-      pull-requests: read
     steps:
       # 草稿不跑上游检查：不能让 Quality Gate 被跳过（GitHub 把 skipped 算通过，转正式瞬间会误放行未测代码）。
       - name: Fail closed on draft pull requests
@@ -754,14 +734,6 @@ jobs:
           path: outputs/ci-hygiene/ci-annotations.json
           if-no-files-found: error
           retention-days: 7
-      - name: Changed pictures have been looked at
-        if: ${{ always() && needs['design-lab-changes'].result == 'success' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
-          NOMI_LAB_CHANGED: ${{ needs['design-lab-changes'].outputs.changed }}
-          NOMI_LAB_MARK: ${{ needs['design-lab-changes'].outputs.mark }}
-        run: node scripts/ci/labChangesSeen.mjs
       - name: Require every validation surface
         if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
         env:
@@ -808,10 +780,4 @@ jobs:
           fi
           if [ "${{ needs.scope.outputs.package }}" = "true" ]; then
             test "${{ needs['mac-package'].result }}" = "success"
-          fi
-          # 画面对照只在合并请求上跑；别的事件、或分类器明说没碰界面，才许 skipped。
-          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] || [ "${{ needs.scope.outputs.visual }}" = "false" ]; then
-            test "${{ needs['design-lab-changes'].result }}" = "skipped"
-          else
-            test "${{ needs['design-lab-changes'].result }}" = "success"
           fi

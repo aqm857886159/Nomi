@@ -13,7 +13,7 @@ import { checkDraftRows, createSeenWriteMemory, landedCells, stamp } from '../..
 import { admitAuthoredDurationWithAdjustment, settingReceipt } from '../../../electron/capabilityCore/generationAuthoredSettings'
 import { landedDraftReceipt } from '../../../electron/capabilityCore/generationPlanPatch'
 import { applyPickedNodeModel } from '../generationCanvas/nodes/buildNodeModelChangePatch'
-import { nodeModelSelection } from '../generationCanvas/agent/plannedNodeMeta'
+import { nodeModelSelection } from '../../../electron/shared/canvas/plannedNodeMeta'
 
 const { persistNowSpy } = vi.hoisted(() => ({ persistNowSpy: vi.fn(async () => null) }))
 vi.mock('../project/workbenchProjectSession', async (importOriginal) => ({
@@ -48,12 +48,12 @@ import { applyHumanModeChoice } from '../generationCanvas/nodes/controls/archety
 import { resolveReferenceRowSlots } from '../generationCanvas/nodes/controls/referenceRowSlots'
 import { assignSlotSource, frameSwapControl, type ReferenceWriteContext } from '../generationCanvas/nodes/controls/referenceWrites'
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
-import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../electron/shared/canvas/aspectExplicit'
 import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import type { LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
 
 const OPERATION_ID = 'canvas-landing:run-intent'
 const REF_A = 'nomi-local://asset/project-a/assets/ref-a.png'

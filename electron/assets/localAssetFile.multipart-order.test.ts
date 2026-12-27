@@ -28,4 +28,12 @@ describe("postMultipartForAssetUpload", () => {
     expect(body).not.toBeNull();
     expect(Array.from(body!.keys())).toEqual(["key", "Policy", "file"]);
   });
+
+  it("公共图床让它转去别的域名时不跟：那个域名他没同意过", async () => {
+    appFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.redirect === "error") throw new TypeError("fetch failed: unexpected redirect");
+      return new Response(JSON.stringify({ data: { url: "https://moved.example/1/frame.png" } }), { status: 200 });
+    });
+    await expect(postMultipartForAssetUpload("https://tmpfiles.org/api/v1/upload", {}, Buffer.from("png-bytes"), "frame.png", "image/png")).rejects.toThrow();
+  });
 });
