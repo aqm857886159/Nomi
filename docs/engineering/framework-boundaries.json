@@ -267,9 +267,9 @@
                   "transport": { "verdict": "constant", "value": "'sse'", "reason": "请求必须经过我们给的 fetch：出网检查和看门狗只在那条路上，长连接会整个绕过去。" },
                   "steeringMode": { "verdict": "upstream-default", "default": "'one-at-a-time'", "why": "创作是可撤销的：一条指令对应一轮、一次可单独看见也可单独撤销的改动。pi 的默认就是一句一句插进去。" },
                   "followUpMode": { "verdict": "upstream-default", "default": "'one-at-a-time'", "why": "同 steeringMode：插队的话和排到最后的话是同一件事的两半，必须是同一种规矩。" },
-                  "compaction": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:74" },
+                  "compaction": { "verdict": "unused", "why": "推一份进去会被 pi 自己存设置时冲掉（SettingsManager.save 重建整张表），128K 窗口的长对话因此一直不整理；改成 pi 每次要决定时现问 laneTidying.mts 的 settings（getCompactionSettings）。" },
                   "branchSummary": { "verdict": "unused", "why": "回到前面某一句重来时要不要给放弃的那段写摘要；Nomi 没有这个动作，也就不多花这一次的钱。" },
-                  "retry": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:75" },
+                  "retry": { "verdict": "derived", "at": "electron/agentLane/lanePiSession.mts:76" },
                   "images": { "verdict": "constant", "value": "{ autoResize: false }", "reason": "参考图是创作者给的素材，大小由 Nomi 自己的附件那一步定；pi 再缩一次，他看到的和模型看到的就不是同一张。" },
                   "thinkingBudgets": { "verdict": "unused", "why": "思考档位映射由模型档案经 Model.thinkingLevelMap 声明，不在这里硬塞 token 预算。" },
                   "codemode": { "verdict": "unused", "why": "让模型写一段程序去调工具；它只在有对应工具登记时出现，我们的名单里没有，发出去的工具单子逐项比过一样（laneWholeRequest.test.ts）。" },
@@ -288,7 +288,7 @@
             "types": [
               {
                 "name": "CompactionSettings",
-                "why": "pi-coding-agent 原生上下文压缩的阈值契约（laneContextBudget.mts）：reserveTokens 与 keepRecentTokens 直接决定长创作对话何时摘要与保留多少近期上下文。",
+                "why": "pi 每次要决定整不整理时来问的那份（laneTidying.mts `settings`）：enabled 跟创作者选的「装到多少自动整理」走，reserveTokens 只说「现在就整理」或「还不用」，keepRecentTokens 是从哪一句起原样留着。",
                 "declaredIn": ["node_modules/@earendil-works/"],
                 "anchors": [
                   {
@@ -298,17 +298,16 @@
                 ],
                 "fields": {
                   "enabled": {
-                    "verdict": "constant",
-                    "value": "true",
-                    "reason": "长创作会话跨数十轮分镜与画布读写，关掉原生压缩会让单次请求超上下文窗口硬挂或静默暴涨单轮 token 花费。"
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTidying.mts:71"
                   },
                   "reserveTokens": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneContextBudget.mts:82"
+                    "at": "electron/agentLane/laneTidying.mts:72"
                   },
                   "keepRecentTokens": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneContextBudget.mts:83"
+                    "at": "electron/agentLane/laneTidying.mts:73"
                   }
                 }
               }

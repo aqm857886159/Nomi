@@ -9,7 +9,7 @@
 //   · 档位只在模型真有档可选（supportedLevels 多于一项）、且此刻不是「关」时才出；不支持的模型不留灰钮，名字拿回那块地方。
 //   · 名字挤的时候**家族名先让、版本和型号最后让**（DeepS… V4.1 Flash、GPT… Terra）：同一家族里分彼此的是后半截；档位不省略。
 //     家族名缩到连「两个字 + …」都放不下时整段不画，只留后半截（Sonnet 5.5 · XHigh）——不留一个光秃秃的「C」（协调 12-05）。
-//   · 容器 ≤285（面板最窄 300）时去掉「·」，只留档名，把那几像素还给名字。
+//   · 容器 ≤303（工具行多了用量圈）时去掉「·」和品牌标，只留档名，把那几像素还给名字。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'

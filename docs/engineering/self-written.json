@@ -2267,6 +2267,10 @@
       "reason": "Agent 审批档位设置"
     },
     {
+      "path": "electron/settings/agentTidySettings*",
+      "reason": "创作者选的「装到多少自动整理」"
+    },
+    {
       "path": "electron/settings/generationModelDefaults*",
       "reason": "各生成任务的默认模型设置"
     },
@@ -6908,6 +6912,10 @@
     {
       "path": "src/devlab/designLab/v4/states/08-consent.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "Nomi 设计实验室的用量圈样板图，开发态专用"
     },
     {
       "path": "src/devlab/designLab/vendorOrder/states/01-picker.tsx",

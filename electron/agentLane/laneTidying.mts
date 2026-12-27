@@ -67,11 +67,12 @@ export function createLaneTidying(deps: {
     const { tidyAt, line, capacity, keep } = meter.limits();
     const { reach, cut } = recentTail(rows, keep);
     const over = total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
-    return {
+    const verdict: CompactionSettings = {
       enabled: tidyAt !== 'off',
       reserveTokens: over ? model.contextWindow : 0,
       keepRecentTokens: rows.slice(reach).reduce((sum, { messages }) => sum + messages.reduce((part, message) => part + estimateTokens(message), 0), 0),
     };
+    return verdict;
   }
 
   const write = (preparation: Preparation, signal: AbortSignal, customInstructions?: string) => summarizeLaneConversation({

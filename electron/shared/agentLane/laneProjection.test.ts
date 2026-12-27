@@ -387,10 +387,10 @@ describe('trimLaneProjectionForIpc', () => {
   })
 })
 
-// 「已用」那个数（上下文占用）只认供应商**报过**的用量。pi-ai 每条回复的 usage 先填四个 0，
+// 花了多少只认供应商**报过**的用量。pi-ai 每条回复的 usage 先填四个 0，
 // 只有收到供应商的用量报文才改写（`pi-ai/dist/api/openai-completions.js` 第 88 / 294 行）；
 // 半路叫停、请求失败、供应商根本不报用量时，那四个 0 是「没量过」，不是「装了 0 个」。
-describe('lane context usage: an unreported reply is unknown, not zero', () => {
+describe('lane cost: an unreported reply is unknown, not zero', () => {
   type Entry = LaneSnapshot['transcript'][number]
   const facts = { pricing: 'priced' as const, supportedThinkingLevels: ['off' as const] }
   const measured = { input: 9, output: 4, cacheRead: 2, cacheWrite: 0, totalTokens: 15,

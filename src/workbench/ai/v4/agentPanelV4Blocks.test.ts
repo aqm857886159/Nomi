@@ -693,8 +693,8 @@ describe('⑧ composer 底栏逐件', () => {
     expect(button).toContain('data-v4-model-name-tail="true"> Sol<')
     expect(button).toContain(`data-v4-model-level="high"`)
     expect(button).toContain(`>${zhAgentPanelV4.thinkingShort.high}<`)
-    // 最窄面板（容器 ≤285）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
-    expect(button).toContain('[@container_(max-width:285px)]:hidden')
+    // 最窄面板（容器 ≤303，工具行多了用量圈）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
+    expect(button).toContain('[@container_(max-width:303px)]:hidden')
     expect(button).not.toContain('text-nomi-accent')
     expect(button).toContain('title="GPT-6.1 Sol · APIMart · 高"')
 
