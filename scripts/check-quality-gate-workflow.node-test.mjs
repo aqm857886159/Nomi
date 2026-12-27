@@ -912,8 +912,10 @@ test('package scripts expose canonical separated profiles and classifier contrac
   // 棘轮只减不增：2026-09-06 v4 接线删掉旧面板后降到 81；2026-09-22 总合并清完合并带来的
   // 未用 import 与两处 prefer-const 后降到 79。调高需要理由，调低直接改这一行。
   // 2026-10-22 scripts / tests/ux / evals 进 ESLint：带进来 16 条存量警告（TS 脚本里的 any / 未用变量等，批量抑制只冻结错误、冻不了警告），79 → 95。
+  // --pass-on-unpruned-suppressions：代码变简单不算错。两条分支各自都绿，合到一起存量变少，main 就红（2026-12-27，storyboardProjection.ts）。
+  // 收紧由 lint:changed 在推送前管，只管自己改到的文件；超限函数换人由 --complexity-only 拦，不靠冻结数。
   // --cache（按内容判，检出会改 mtime）：本机重跑走缓存；CI 上没有恢复缓存时每次冷跑、结果不变。警告上限不受缓存影响。
-  assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --cache --cache-location .tmp/eslintcache --cache-strategy content')
+  assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content')
   assert.match(scripts['check:quality-gate-workflow'], /validation-policy\.node-test\.mjs/)
   assert.match(scripts['check:quality-gate-workflow'], /real-user-test-gates\.node-test\.mjs/)
 })

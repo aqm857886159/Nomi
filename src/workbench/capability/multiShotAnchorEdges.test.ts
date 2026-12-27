@@ -5,7 +5,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
 import { encodeMention } from '../assets/promptMentions'
-import { applyCanvasAutoReference, CANVAS_AUTO_REFERENCED_META_KEY } from '../generationCanvas/store/canvasAutoReference'
+import { applyCanvasAutoReference, canvasCallSheet, CANVAS_AUTO_REFERENCED_META_KEY } from '../generationCanvas/store/canvasAutoReference'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 
 // PR-0「锚 → 视频」落地的免费测试：角色 / 场景 / 道具三种锚能落、能回绑、能跟随（验收 #10），
@@ -148,14 +148,17 @@ describe('#8/#21 已有显式锚边不重连，历史自动引用随改稿保留
   const named = (shotId: string, title: string): MaterializeShotInput => ({ ...anchor(shotId, 'character', '定妆'), title })
   const mentioningVideo = (anchorIds: string[], revision = 1): MaterializeShotInput => ({ ...video('s-1', anchorIds, revision), prompt: '老渔夫在雾港收网' })
 
-  it('显式锚边已有，点击也不重复补边、改词或改账本', async () => {
+  it('显式锚边已有：名单里就是已连着的，连一次也不重复补边、改词或改账本', async () => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), mentioningVideo(['a-char'])] })
     const anchorId = nodeOf(landed, 'a-char').id
     const target = nodeOf(landed, 's-1').id
     withModel(target)
     expect(state().edges.filter((e) => e.source === anchorId && e.target === target)).toHaveLength(1)
     state().updateNode(anchorId, { result: { id: 'r', type: 'image', url: 'nomi-local://asset/p/char.png', createdAt: 1 }, status: 'success' } as never)
-    applyCanvasAutoReference(target)
+    const { nodes, edges } = state()
+    const [image] = canvasCallSheet(nodes, edges, target, false)!.images('老渔夫')
+    expect(image).toMatchObject({ key: anchorId, linked: true })
+    applyCanvasAutoReference(target, [image!])
     expect(state().edges.filter((e) => e.source === anchorId && e.target === target)).toHaveLength(1)
     const after = state().nodes.find((n) => n.id === target)!
     expect(after.prompt).toBe('老渔夫在雾港收网')

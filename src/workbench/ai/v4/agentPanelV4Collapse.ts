@@ -184,7 +184,8 @@ export function collapseV4Flow(
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),
       label: running
-        ? (attempt > 0 ? t('agentPanelV4.processAttempt', { count: attempt }) : last.label)
+        ? receipts.filter(receipt => receipt.progress).at(-1)?.progress
+          ?? (attempt > 0 ? t('agentPanelV4.processAttempt', { count: attempt }) : last.label)
         : retried.length
           ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
           : t('agentPanelV4.processSummary', { count: receipts.length }),

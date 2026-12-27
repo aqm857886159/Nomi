@@ -6,14 +6,14 @@
     "status": "已拍板",
     "approver": "用户",
     "quote": "明白。我觉得你可以把这个方案完整落地下来去做。",
-    "source": "2026-12-23 用户会话拍板（方案 B 四态与停用自由画布静默连线）",
+    "source": "#2255（2026-12-23 用户会话拍板：方案 B 四态与停用自由画布静默连线）",
     "canvas": "方案 B 四态样张，source 为原稿渲染器生成的静态页面，preview 为批准的两张截图"
   },
   "artboards": [
     "option-b-auto-ref-zh-light",
     "option-b-auto-ref-en-dark"
   ],
-  "designIntent": "自由画布的创作者点 @ 或键入 @ 在同一浮层里选参考，悬停与方向键照亮画布来源。只对有可用匹配图的目标显示一键连线，点击才改稿。",
+  "designIntent": "自由画布的创作者点 @ 或键入 @ 在同一浮层里选参考，悬停与方向键照亮画布来源。只对有可用匹配图的目标显示一键连线，点击才改稿。 2026-12-26 起 @ 按钮和一键连线撤掉，换成写到名字按 Tab 连上，见 PromptReferenceTab。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -47,7 +47,7 @@
       "where": "画布候选与长英文名",
       "max": "推荐 3，菜单 24",
       "source": "MENTION_CANDIDATE_LIMIT",
-      "layout": "推荐在前，名称截断，原因不收缩，列表内滚",
+      "layout": "推荐在前，名称截断，后面的「角色 / 场景」不收缩，列表内滚",
       "board": "PromptAutoReference",
       "element": "mention.reason"
     },
@@ -55,7 +55,7 @@
       "where": "无命中或满槽",
       "max": "0 条",
       "source": "resolveMentionReference 和 insertAutoMentions",
-      "layout": "隐藏一键按钮，保留 @",
+      "layout": "12-26 起两个按钮都没有了，打 @ 或点 + 打开列表",
       "board": "PromptAutoReference",
       "element": "mention.trigger"
     },
@@ -73,50 +73,53 @@
       "id": "mention.trigger",
       "label": "常驻 28px @ 按钮，复用光标菜单",
       "anchor": "[data-board=\"mention.trigger\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "L18",
-      "component": {
-        "file": "src/workbench/generationCanvas/nodes/NodePromptToolCluster.tsx",
-        "action": "modify"
-      },
       "states": [
         "empty",
         "zh-en",
         "dark"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptReferenceTab.board.json#tab.plus",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "mention.link",
       "label": "仅有可落槽命中时显示数量与连线按钮",
       "anchor": "[data-board=\"mention.link\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "L18",
-      "component": {
-        "file": "src/workbench/generationCanvas/nodes/NodePromptToolCluster.tsx",
-        "action": "modify"
-      },
       "states": [
         "max-count",
         "dark",
         "zh-en"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptReferenceTab.board.json#tab.tag",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "mention.reason",
       "label": "推荐组最多三行，右边标明原因",
       "anchor": "[data-board=\"mention.reason\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "L18",
-      "component": {
-        "file": "src/workbench/assets/AssetMentionSuggestionList.tsx",
-        "action": "modify"
-      },
       "states": [
         "selected",
         "long-text",
         "dark",
         "zh-en"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptReferenceTab.board.json#tab.role",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "mention.actions",
@@ -166,7 +169,6 @@
     }
   ],
   "components": [
-    "src/workbench/generationCanvas/nodes/NodePromptToolCluster.tsx",
     "src/workbench/assets/AssetMentionSuggestionList.tsx"
   ],
   "appearsIn": [
