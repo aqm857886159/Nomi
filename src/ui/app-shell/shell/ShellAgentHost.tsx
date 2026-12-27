@@ -18,13 +18,14 @@ import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture } from '@tabler/icons-react'
-import { ICON_TIERS, NomiAgentFace, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { ICON_TIERS, NomiAgentFigure, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
+import { BOTTOM_DOCK_ATTR } from '../../../workbench/generation/workspaceBottomDocks'
 import {
   AgentPanelHeaderSlotContext,
   hasSeenDockDragHint,
@@ -367,35 +368,31 @@ export function ShellAgentHost({
   const floating = form === 'float' ? <AgentFloat surface={surface} area={area} layerNode={layer}>{panelOut}</AgentFloat> : null
   const capsuleTarget = cornerTarget ?? layerTarget
   const showCollapsedCapsule = form === 'collapsed' && surface !== 'storyboard'
-  // 收起入口：只剩一个 36×36 形象小方（NomiCornerEntry 板）。状态靠脸和脸上唯一的槽位（点 / 数字），整句话只在悬停与读屏。
+  // 收起入口：折纸小人探头档（place="corner"，BrandFigure 板）。无外框底盒；点击热区 ≥ 44，状态槽位由纸人负责（数字 / 转圈 / 点三选一），整句话只在悬停与读屏。
   const collapsedCapsule = showCollapsedCapsule ? (
     <TooltipProvider delayDuration={250} disableHoverableContent>
       <BarTooltip label={entry.label} side="top" align="end">
         <WorkbenchButton
+          variant="text"
           onClick={handleCollapsedCapsuleClick}
           aria-label={entry.label}
           data-shell-agent-collapsed-capsule=""
+          {...{ [BOTTOM_DOCK_ATTR]: cornerTarget ? 'true' : undefined }}
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
           className={cn(
-            'pointer-events-auto grid size-9 min-h-0 place-items-center rounded-nomi border p-0 shadow-nomi-md',
-            'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
+            'pointer-events-auto flex min-h-[44px] min-w-[54px] items-end justify-center border-0 bg-transparent p-0 hover:bg-transparent',
+            'transition-transform duration-nomi-fast ease-nomi-fast',
             'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
             cornerTarget ? 'relative' : cn('absolute', layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5'),
-            entry.look.tone === 'warning'
-              ? 'border-nomi-warning-edge bg-nomi-warning-soft hover:bg-nomi-warning-soft'
-              : 'border-nomi-line bg-nomi-paper hover:border-nomi-ink-20 hover:bg-nomi-paper',
           )}
         >
-          <span className="relative block size-7 shrink-0" aria-hidden="true">
-            <NomiAgentFace
-              pose={entry.look.status}
-              size={28}
-              count={entry.look.status === 'needs-confirm' ? entry.pendingCount : undefined}
-              className="[&_[data-nomi-agent-body]]:shadow-none [&_[data-nomi-agent-body]]:ring-0"
-              ringProps={{ 'data-nomi-entry-progress': true }}
-            />
-          </span>
+          <NomiAgentFigure
+            place="corner"
+            pose={entry.look.status}
+            count={entry.look.status === 'needs-confirm' ? entry.pendingCount : undefined}
+            ringProps={{ 'data-nomi-entry-progress': true }}
+          />
         </WorkbenchButton>
       </BarTooltip>
     </TooltipProvider>

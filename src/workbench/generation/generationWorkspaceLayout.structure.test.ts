@@ -147,8 +147,16 @@ describe('生成面右下角列：收起态 Agent 胶囊在迷你预览之上', 
   it('ShellAgentHost 把收起态胶囊 portal 进 cornerTarget 并切为 relative', () => {
     const hostFile = path.join(process.cwd(), 'src/ui/app-shell/shell/ShellAgentHost.tsx')
     const hostSource = stripComments(fs.readFileSync(hostFile, 'utf8'))
+    expect(hostSource).toMatch(/import\s*\{[^}]*\bBOTTOM_DOCK_ATTR\b[^}]*\}\s*from\s*'[^']*workspaceBottomDocks'/)
     expect(hostSource).toContain('const capsuleTarget = cornerTarget ?? layerTarget')
     expect(hostSource).toContain("cornerTarget ? 'relative'")
+    const capsuleStart = hostSource.indexOf('const collapsedCapsule =')
+    const capsuleEnd = hostSource.indexOf('</WorkbenchButton>', capsuleStart)
+    expect(capsuleStart).toBeGreaterThan(-1)
+    expect(capsuleEnd).toBeGreaterThan(capsuleStart)
+    const capsuleBlock = hostSource.slice(capsuleStart, capsuleEnd)
+    expect(capsuleBlock).toContain('data-shell-agent-collapsed-capsule=""')
+    expect(capsuleBlock).toContain("{...{ [BOTTOM_DOCK_ATTR]: cornerTarget ? 'true' : undefined }}")
     expect(hostSource).toContain('createPortal(collapsedCapsule, capsuleTarget)')
   })
 

@@ -24,5 +24,5 @@
     "src/ui/app-shell/shell/agentFormProbe.testkit.ts"
   ],
   "since": "2026-12-05",
-  "notes": "顶栏、设计实验室预览和形态探针共用 NomiEntryButton。组件按 open 写入 aria-pressed，并透传 title 和 onClick 等原生按钮属性与事件。右下收起入口是 ShellAgentHost 里的 36×36 圆角方，只画 NomiAgentFace（状态槽位归脸：数字或点二选一），状态整句唯一来源是 useNomiEntry 的 label（aria-label 与悬停同一句）。"
+  "notes": "顶栏、设计实验室预览和形态探针共用 NomiEntryButton。组件按 open 写入 aria-pressed，并透传 title 和 onClick 等原生按钮属性与事件。右下收起入口是 ShellAgentHost 里的透明按钮（点击热区 ≥ 44），只画 NomiAgentFigure place=\"corner\"（状态槽位归纸人：数字 / 转圈 / 点三选一），状态整句唯一来源是 useNomiEntry 的 label（aria-label 与悬停同一句）。"
 }

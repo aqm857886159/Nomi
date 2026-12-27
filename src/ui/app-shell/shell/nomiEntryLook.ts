@@ -2,7 +2,7 @@
 //   · 顶栏入口（ShellNomiEntry）永远是安静的 36×36px 侧栏开关（shape = 'toggle'），绝不在顶栏塞压缩版 28px 小人脸或橙色胶囊；
 //   · 收起时活小人（28 舞台，36×36 小方）住在 ShellAgentHost 右下角；打开时活小人（38px）住在 AgentPanelV4Panel 头部；
 //   · 这里是状态 → 6 姿态（idle / unread / running / needs-confirm / done / failed）、容器色调、开关角点、悬停文案的唯一计算口；
-//     点的色调表归 NomiAgentFace（nomiAgentPoseDotTone），数字角标归它的槽位（count），这里不再有第二份。
+//     点的色调表归 NomiAgentFigure（nomiAgentPoseDotTone），数字角标归它的槽位（count），这里不再有第二份。
 import { nomiAgentPoseDotTone } from '../../../design/NomiAgentSlot'
 import type { NomiAgentPose } from '../../../design/identity'
 import type { V4DockStatus } from '../../../workbench/ai/v4/agentPanelV4DockStatus'
@@ -17,7 +17,7 @@ export type NomiEntryLook = {
   shape: NomiEntryShape
   /** 右下入口容器的色调：待确认换 warning 底，其余纸面。状态 → 颜色只在这里算。 */
   tone: 'warning' | 'paper'
-  /** 顶栏开关收起态的状态点（姿态 → 点的那张表归 NomiAgentFace）；面板打开时 null。 */
+  /** 顶栏开关收起态的状态点（姿态 → 点的那张表归 NomiAgentFigure）；面板打开时 null。 */
   dot: NomiEntryStatus | null
 }
 

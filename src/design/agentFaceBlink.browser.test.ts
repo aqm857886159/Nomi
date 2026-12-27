@@ -10,8 +10,8 @@ import { bundleProduct, openProductPage } from './productPage.testkit'
 it('眨眼计时器：系统开了减弱动效就不眨；正常时约 20 秒眨一次、600ms 后摘掉', async () => {
   const script = await bundleProduct(`
     import React from 'react'; import { createRoot } from 'react-dom/client';
-    import { NomiAgentFace } from './src/design/identity';
-    createRoot(document.getElementById('root')).render(<NomiAgentFace pose="idle" size={26} />);
+    import { NomiAgentFigure } from './src/design/identity';
+    createRoot(document.getElementById('root')).render(<NomiAgentFigure place="corner" pose="idle" />);
   `)
   const browser = await chromium.launch()
   try {

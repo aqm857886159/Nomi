@@ -1,5 +1,5 @@
 // 顶栏 Nomi 入口（#1603）三处入口侧接线断言：
-//   1. 眨眼：挂真实 ShellTopBar → NomiEntrySlot → ShellNomiEntry → NomiAgentFace（不 mock 脸），
+//   1. 眨眼：挂真实 ShellTopBar → NomiEntrySlot → ShellNomiEntry → NomiAgentFigure（不 mock 纸人），
 //      测空闲 / 未读 20 秒眨眼与 600ms 摘掉 data-blink、减弱动效 / 后台页签 / 非空闲态不眨；
 //   2. 点开聚焦 / ⌘J：挂真实 ShellTopBar + ShellAgentHost + 真实 residentComposerFocus 接收端，
 //      测收起态点入口、展开态再点入口、⌘J / Ctrl+J、整窗模态拦 ⌘J 后焦点是否真正落进输入框；
@@ -167,7 +167,7 @@ const env = vi.hoisted(() => {
 })
 
 // 仅替换第三方 DOM 门户 / 拖拽库与顶栏里与 Nomi 入口无关的兄弟按钮；
-// ShellTopBar、NomiEntrySlot、useNomiEntry、ShellNomiEntry、NomiAgentFace、ShellAgentHost、
+// ShellTopBar、NomiEntrySlot、useNomiEntry、ShellNomiEntry、NomiAgentFigure、ShellAgentHost、
 // agentFormStore、agentFormViewStore、residentActivity、residentComposerFocus 全部跑真实现。
 vi.mock('react-rnd', () => ({ Rnd: ({ children }: { children?: unknown }) => children ?? null }))
 vi.mock('react-reverse-portal', () => ({
@@ -563,10 +563,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// ── 1. 眨眼与 6 姿态（收起态右下角胶囊：ShellAgentHost → NomiAgentFace） ────────────────────────────
+// ── 1. 眨眼与 6 姿态（收起态右下角入口：ShellAgentHost → NomiAgentFigure） ────────────────────────────
 
-describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → NomiAgentFace）', () => {
-  it('空闲与未读态：收起胶囊内的真实 NomiAgentFace 20 秒眨一次、600ms 后摘掉 data-blink，顶栏开关绝不塞脸', () => {
+describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → NomiAgentFigure）', () => {
+  it('空闲与未读态：收起胶囊内的真实 NomiAgentFigure 20 秒眨一次、600ms 后摘掉 data-blink，顶栏开关绝不塞脸', () => {
     vi.useFakeTimers()
     mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200, withLayerTarget: true })
     useResidentActivityStore.getState().setResidentDockBadge('idle', 'idle', 0, 0)
@@ -578,7 +578,7 @@ describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → No
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-toggle]')).not.toBeNull()
 
     const faceIdle = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')
-    expect(faceIdle, '收起胶囊里必须挂真实活形象 NomiAgentFace').not.toBeNull()
+    expect(faceIdle, '收起入口里必须挂真实活形象 NomiAgentFigure').not.toBeNull()
     expect(faceIdle!.getAttribute('data-nomi-agent-face')).toBe('idle')
     expect(faceIdle!.hasAttribute('data-blink')).toBe(false)
     expect(String(mounted.mustCapsule().props.className)).toContain('right-4 bottom-4')

@@ -1,4 +1,4 @@
-// Nomi 形象的槽位表（点 / 数字角标）：NomiAgentFace 画，顶栏开关的点（nomiEntryLook.dot → DotMark）读同一张表（一物一家）。
+// Nomi 形象的槽位表（点 / 数字角标）：NomiAgentFigure 画，顶栏开关的点（nomiEntryLook.dot → DotMark）读同一张表（一物一家）。
 // 放在 identity.tsx 之外：那个文件只出组件（react-refresh）。
 import type { NomiAgentPose } from './identity'
 
