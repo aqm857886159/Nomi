@@ -1,15 +1,6 @@
 import brandFigureBodyUrl from './assets/brand-figure-body.webp'
-import brandFigureHeadUrl from './assets/brand-figure-head.webp'
-import {
-  BRAND_FIGURE_WIDTH,
-  BRAND_PLACES,
-  resolveBrandFigureSize,
-  type NomiAgentPose,
-  type NomiFigurePlace,
-} from './brandPlaces.mjs'
-import { NOMI_AGENT_DOT_TONE_CLASS, nomiAgentCountText, nomiAgentPoseDotTone } from './NomiAgentSlot'
-import { shouldReduceMotion } from './motion'
-import React, { type JSX, type CSSProperties, type HTMLAttributes } from 'react'
+import { resolveBrandFigureSize, type NomiAgentPose, type NomiFigurePlace } from './brandPlaces.mjs'
+import { type JSX, type CSSProperties, type HTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
 
@@ -132,287 +123,101 @@ export function NomiLogoMark({ size = 24, className }: NomiLogoMarkProps): JSX.E
 }
 
 /**
- * 助手形象（折纸小人）的六种姿态（idle / unread / running / needs-confirm / done / failed）。
- * 状态 → 姿态的映射由宿主做（src/ui/app-shell/shell/nomiEntryLook.ts & AgentPanelV4Panel.tsx），这里只画。
- * 拍板：docs/design/boards/2026-12-26-brand-figure/BrandFigure.board.json。
+ * 助手形象（折纸小人）。画法照 docs/design/boards/2026-12-26-brand-figure/BrandFigure.board.json：
+ * 从一条边后面探出头，姿势、耳朵、眼睛说明它在干什么；状态 → 姿势的映射由宿主做，这里只画。
  */
 export type { NomiAgentPose, NomiFigurePlace }
 
-type NomiAgentFigureProps = {
+type FigureEyes = 'dot' | 'squint' | 'big' | 'arc' | 'bar'
+type FigurePose = Readonly<{ tilt: number; stretch: readonly [number, number]; ear: number; eyes: FigureEyes; look: readonly [number, number]; pupil?: number }>
+/** 每个姿势：头歪几度、身子拉伸、耳朵张多开、眼睛哪一种、往哪看。 */
+const FIGURE_POSES: Readonly<Record<NomiAgentPose, FigurePose>> = {
+  idle: { tilt: 0, stretch: [1, 1], ear: 1, eyes: 'dot', look: [0, 0] },
+  unread: { tilt: -9, stretch: [1, 1.03], ear: 1.35, eyes: 'dot', look: [-14, -16], pupil: 1.12 },
+  running: { tilt: -3, stretch: [1, 0.95], ear: 0.75, eyes: 'squint', look: [-6, 34] },
+  'needs-confirm': { tilt: 3, stretch: [1, 1.05], ear: 1.5, eyes: 'big', look: [0, -4] },
+  done: { tilt: 0, stretch: [1, 1], ear: 1.25, eyes: 'arc', look: [0, 0] },
+  failed: { tilt: 8, stretch: [1, 0.9], ear: 0.4, eyes: 'bar', look: [0, 0] },
+}
+
+// 坐标系 = 透明底原图像素（尺寸真源在 src/design/brandPlaces.mts）。眼珠不走 token：它印在纸上，深色下也不反色。
+const FIGURE_BODY_VIEWBOX = '270 76 674 1114'
+const FIGURE_INK = '#26211d'
+const FIGURE_EYES = [{ x: 618, y: 372, rx: 43, ry: 48 }, { x: 818, y: 333, rx: 41, ry: 46 }] as const
+const figureClip = (points: readonly (readonly [number, number])[]): string =>
+  `polygon(${points.map(([x, y]) => `${((x + 30) / 674) * 100}% ${(y / 1114) * 100}%`).join(',')})`
+/** 同一张图剪成两层：耳朵能单独张合，其余是身子。 */
+const FIGURE_EAR_CLIP = figureClip([[122, 66], [222, 410], [240, 514], [150, 494], [30, 484], [-60, 484], [-60, 150]])
+const FIGURE_BASE_CLIP = figureClip([[116, 62], [116, 0], [644, 0], [644, 1114], [-60, 1114], [-60, 480], [30, 480], [150, 490], [240, 510], [216, 410]])
+const FIGURE_EAR_ORIGIN = `${(152 / 674) * 100}% ${(66 / 1114) * 100}%`
+
+function FigureEye({ eye, pose }: { eye: (typeof FIGURE_EYES)[number]; pose: FigurePose }): JSX.Element {
+  const { x, y, rx, ry } = eye
+  const transform = `rotate(-11 ${x} ${y})`
+  if (pose.eyes === 'arc' || pose.eyes === 'bar') {
+    const d = pose.eyes === 'arc' ? `M${x - 46} ${y + 20}q46-70 92 0` : `M${x - 38} ${y}h76`
+    return <path d={d} transform={transform} fill="none" stroke={FIGURE_INK} strokeWidth={27} strokeLinecap="round" data-nomi-agent-eye={pose.eyes} />
+  }
+  const [dx, dy] = pose.look
+  const grow = pose.pupil ?? 1
+  const [w, h] = pose.eyes === 'squint' ? [37, 24] : pose.eyes === 'big' ? [rx + 9, ry + 11] : [rx * grow, ry * grow]
+  return <ellipse cx={x + dx} cy={y + dy} rx={w} ry={h} transform={transform} fill={FIGURE_INK} data-nomi-agent-eye={pose.eyes} />
+}
+
+/**
+ * 助手形象（折纸小人，§3.9 品牌规则）。只收 `place`（来自 src/design/brandPlaces.mts 且 shows === 'figure'），头多宽、露多少都由登记表定。
+ * 自己的下边 = 它躲着的那条边，宿主把它贴在那条边上就行。
+ * 全是装饰：aria-hidden、不吃指针事件，宿主的原生按钮照旧是唯一能点、能 Tab 到的东西。
+ * 没有计时器，也没有一直转的动画：换姿势时动一下（站起来 360ms，蹲下 150ms，减弱动效时直接换），其余时间一帧不画。
+ */
+export function NomiAgentFigure({ place, pose = 'idle', facing = 'right', className }: {
   place: NomiFigurePlace
   pose?: NomiAgentPose
-  /**
-   * 槽位里的数字（待确认条数，>0 才画；封顶 NOMI_ENTRY_BADGE_MAX → 「9+」）。
-   * 槽位只有一个：数字 / 在跑转圈 / 姿态点三选一，同时出现不了。
-   */
-  count?: number
-  /** 在跑那段转圈上的额外属性（宿主的走查探针，如 data-nomi-entry-progress / data-v4-header-progress）。 */
-  ringProps?: Record<`data-${string}`, string | boolean | undefined>
+  /** 脸朝哪边：站在右半边就看左，免得背对着自己的话和画面。 */
+  facing?: 'left' | 'right'
   className?: string
-}
-
-// 坐标系 = 透明底原图像素（尺寸真源在 src/design/brandPlaces.mts）。
-const FIGURE_HEAD_VIEWBOX = '300 76 644 512'
-const FIGURE_BODY_VIEWBOX = '270 76 674 1114'
-const FIGURE_EYE_TILT = -11
-const FIGURE_EYE_LEFT = [618, 372] as const
-const FIGURE_EYE_RIGHT = [818, 333] as const
-const FIGURE_EYE_INK = '#26211d'
-const FIGURE_GLYPH_EAR = '#e8694a'
-
-/** 会呼吸眨眼、承担全屏「至多一个活形象」约束的宿主位置。 */
-const FIGURE_LIVE_PLACES: ReadonlySet<NomiFigurePlace> = new Set(['corner', 'panelHeader', 'panelGreeting'])
-
-/** 约 20 秒眨一次眼；眨眼本身 600ms（与 tailwind.config.ts 的 nomi-agent-blink 同一个数）。组件常量，不是全局 token。 */
-const NOMI_AGENT_BLINK_EVERY_MS = 20_000
-const AGENT_BLINK_MS = 600
-
-/**
- * 空闲 / 有新消息时约 20 秒眨一下：定时器给根加一次 data-blink、眨完摘掉（不进 React state）。
- * 窗口在后台或系统开了减弱动效就这一轮不眨；不用无限循环的 CSS 动画，空闲时没有在跑的动画。
- */
-function useAgentBlink(root: React.RefObject<HTMLSpanElement | null>, enabled: boolean): void {
-  React.useEffect(() => {
-    const element = root.current
-    if (!enabled || !element || typeof element.setAttribute !== 'function' || typeof element.removeAttribute !== 'function') return undefined
-    let open: ReturnType<typeof setTimeout> | undefined
-    const tick = (): void => {
-      if (document.hidden || shouldReduceMotion()) return
-      element.setAttribute('data-blink', '')
-      open = setTimeout(() => element.removeAttribute('data-blink'), AGENT_BLINK_MS)
-    }
-    const timer = setInterval(tick, NOMI_AGENT_BLINK_EVERY_MS)
-    return () => {
-      clearInterval(timer)
-      if (open) clearTimeout(open)
-      element.removeAttribute('data-blink')
-    }
-  }, [root, enabled])
-}
-
-function renderFigureEyes(pose: NomiAgentPose, live: boolean): JSX.Element {
-  const blinkClass = live && (pose === 'idle' || pose === 'unread')
-    ? 'origin-center [transform-box:fill-box] group-data-[blink]/agent-face:animate-nomi-agent-blink motion-reduce:animate-none'
-    : undefined
-  const ellipse = (c: readonly [number, number], rx: number, ry: number, dx = 0, dy = 0): JSX.Element => (
-    <g transform={`rotate(${FIGURE_EYE_TILT} ${c[0]} ${c[1]})`}>
-      <ellipse
-        cx={c[0] + dx}
-        cy={c[1] + dy}
-        rx={rx}
-        ry={ry}
-        fill={FIGURE_EYE_INK}
-        className={blinkClass}
-        data-nomi-agent-eye=""
-      />
-    </g>
-  )
-  if (pose === 'done') {
-    const arc = (c: readonly [number, number]): JSX.Element => (
-      <path
-        d={`M ${c[0] - 44} ${c[1] + 20} q 44 -66 88 0`}
-        transform={`rotate(${FIGURE_EYE_TILT} ${c[0]} ${c[1]})`}
-        fill="none"
-        stroke={FIGURE_EYE_INK}
-        strokeWidth={25}
-        strokeLinecap="round"
-      />
-    )
-    return <g data-nomi-agent-smile="">{arc(FIGURE_EYE_LEFT)}{arc(FIGURE_EYE_RIGHT)}</g>
-  }
-  if (pose === 'failed') {
-    const bar = (c: readonly [number, number]): JSX.Element => (
-      <path
-        d={`M ${c[0] - 36} ${c[1]} h 72`}
-        transform={`rotate(${FIGURE_EYE_TILT} ${c[0]} ${c[1]})`}
-        stroke={FIGURE_EYE_INK}
-        strokeWidth={24}
-        strokeLinecap="round"
-      />
-    )
-    return <g data-nomi-agent-flat="">{bar(FIGURE_EYE_LEFT)}{bar(FIGURE_EYE_RIGHT)}</g>
-  }
-  if (pose === 'running') {
-    return (
-      <g
-        className={live ? 'animate-nomi-agent-scan motion-reduce:animate-none' : undefined}
-        style={live ? ({ '--nomi-agent-u': '20px' } as CSSProperties) : undefined}
-      >
-        {ellipse(FIGURE_EYE_LEFT, 37, 27, -6, 34)}
-        {ellipse(FIGURE_EYE_RIGHT, 35, 26, -6, 34)}
-      </g>
-    )
-  }
-  if (pose === 'unread') {
-    return <g>{ellipse(FIGURE_EYE_LEFT, 42, 47, -22, -22)}{ellipse(FIGURE_EYE_RIGHT, 40, 45, -22, -22)}</g>
-  }
-  if (pose === 'needs-confirm') {
-    return <g>{ellipse(FIGURE_EYE_LEFT, 45, 52)}{ellipse(FIGURE_EYE_RIGHT, 43, 50)}</g>
-  }
-  return <g>{ellipse(FIGURE_EYE_LEFT, 43, 48)}{ellipse(FIGURE_EYE_RIGHT, 41, 46)}</g>
-}
-
-function FigureStatusSlot({ pose, count, width, ringProps }: {
-  pose: NomiAgentPose
-  count?: number
-  width: number
-  ringProps?: Record<`data-${string}`, string | boolean | undefined>
-}): JSX.Element | null {
-  if (typeof count === 'number' && count > 0) {
-    const label = nomiAgentCountText(count)
-    return (
-      <b
-        data-nomi-agent-count={label}
-        data-board="corner.badge-cap"
-        className="pointer-events-none absolute right-[-9px] top-[-9px] block h-[17px] min-w-[17px] rounded-full bg-nomi-warning px-1 text-center text-micro font-semibold not-italic tabular-nums leading-[17px] text-nomi-paper ring-[1.5px] ring-nomi-paper"
-      >
-        {label}
-      </b>
-    )
-  }
-  if (pose === 'running') {
-    return (
-      <span
-        {...ringProps}
-        className="pointer-events-none absolute right-[-8px] top-[-8px] block size-[17px] animate-nomi-agent-spin rounded-full ring-[0.5px] ring-nomi-line motion-reduce:animate-none"
-      >
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true" className="block size-full">
-          <circle cx="8" cy="8" r="8" fill="var(--nomi-paper)" />
-          <circle cx="8" cy="8" r="5.4" stroke="var(--nomi-accent)" strokeOpacity="0.22" strokeWidth="2.2" />
-          <circle
-            cx="8"
-            cy="8"
-            r="5.4"
-            stroke="var(--nomi-accent)"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeDasharray="12 40"
-            transform="rotate(-60 8 8)"
-          />
-        </svg>
-      </span>
-    )
-  }
-  const dotTone = nomiAgentPoseDotTone(pose)
-  if (!dotTone) return null
-  const dotSize = Math.max(9, Math.round(width * 0.2))
+}): JSX.Element {
+  const { width, height, fullHeight } = resolveBrandFigureSize(place, pose)
+  const look = FIGURE_POSES[pose]
+  const move = cn('transition-transform ease-nomi-morph motion-reduce:transition-none', pose === 'failed' ? 'duration-nomi-fast' : 'duration-nomi-spatial')
+  const paper = <img src={brandFigureBodyUrl} alt="" draggable={false} className="block size-full max-w-none select-none" />
+  const mask = `url("${brandFigureBodyUrl}")`
   return (
     <span
-      data-nomi-agent-dot={pose}
-      className={cn('pointer-events-none absolute right-[-4px] top-[-5px] block rounded-full ring-[1.5px] ring-nomi-paper', NOMI_AGENT_DOT_TONE_CLASS[dotTone])}
-      style={{ width: dotSize, height: dotSize }}
-    />
-  )
-}
-
-const PAPER_SHADOW_CLASS = '[filter:drop-shadow(0_0_0.5px_rgba(80,55,30,0.75))_drop-shadow(0_1px_1px_rgba(90,62,34,0.28))_drop-shadow(0_4px_7px_rgba(60,42,24,0.26))] dark:[filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.5))]'
-const PEEK_SHADOW_CLASS = '[filter:drop-shadow(0_0_0.6px_rgba(70,50,30,0.6))_drop-shadow(0_2px_5px_rgba(60,42,24,0.22))] dark:[filter:drop-shadow(0_2px_6px_rgba(0,0,0,0.5))]'
-
-/**
- * 助手形象（折纸小人，§3.9 品牌规则）。只收 `place`（来自 src/design/brandPlaces.mts 且 shows === 'figure'），
- * 形态与尺寸由登记表唯一决定，不收 `size`。
- * 所有元素都是装饰：aria-hidden、不吃指针事件，宿主的原生按钮照旧是唯一能点、能 Tab 到的东西。
- * 减弱动效：位移、旋转、跳、扫眼、眨眼全部硬切 / 停下，「在跑」转圈停转但留着。
- */
-export function NomiAgentFigure({ place, pose = 'idle', count, ringProps, className }: NomiAgentFigureProps): JSX.Element {
-  const form = BRAND_PLACES[place].as
-  const width = BRAND_FIGURE_WIDTH[place]
-  const live = FIGURE_LIVE_PLACES.has(place)
-  const root = React.useRef<HTMLSpanElement>(null)
-  useAgentBlink(root, live && form !== 'glyph' && (pose === 'idle' || pose === 'unread'))
-
-  if (form === 'glyph') {
-    return (
-      <svg
-        width={width}
-        height={width}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.9}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        aria-hidden="true"
-        data-nomi-agent-figure="glyph"
-        data-nomi-brand-place={place}
-        data-board="figure.glyph"
-        className={cn('nomi-agent-figure', 'block shrink-0', className)}
-      >
-        <path d="M7.2 5.9 17.6 3.9q2.3-.4 2.8 1.8l1.5 8q.5 2.4-1.8 3L9.4 19.2q-2 .4-2.6-1.5L5.3 8.6q-.3-2.2 1.9-2.7Z" />
-        <path d="M7 5.9 2.6 10.6 6.1 13.6Z" fill={FIGURE_GLYPH_EAR} stroke="none" />
-        <circle cx="11.2" cy="11.9" r="1.45" fill="currentColor" stroke="none" />
-        <circle cx="17" cy="10.8" r="1.45" fill="currentColor" stroke="none" />
-      </svg>
-    )
-  }
-
-  const morph = 'transition-[height,transform] duration-nomi-morph ease-nomi-morph motion-reduce:transition-none'
-  const { width: frameW, height: frameH, fullHeight: fullH } = resolveBrandFigureSize(place, pose)
-
-  if (form === 'peek') {
-    const rot = pose === 'failed' ? 6 : pose === 'running' ? -2 : 0
-    return (
-      <span
-        ref={root}
-        aria-hidden="true"
-        data-nomi-agent-face={pose}
-        data-nomi-agent-figure="peek"
-        data-nomi-brand-place={place}
-        data-board="figure.peek"
-        data-persona-stage={live ? 'live' : undefined}
-        className={cn('nomi-agent-figure', 'group/agent-face pointer-events-none relative inline-block shrink-0', morph, className)}
-        style={{ width: frameW, height: frameH, '--nomi-agent-u': '2px' } as CSSProperties}
-      >
-        <span className="pointer-events-none absolute bottom-0 left-[-10px] right-[-10px] top-[-14px] overflow-hidden">
-          <span
-            className={cn('absolute left-[10px] top-[14px] block', PEEK_SHADOW_CLASS, pose === 'done' && live && 'animate-nomi-agent-hop motion-reduce:animate-none')}
-            style={{ width: frameW, height: fullH }}
-          >
-            <span
-              className={cn('absolute inset-0 block', morph)}
-              style={{ transformOrigin: '50% 44%', transform: `rotate(${rot}deg)` }}
-            >
-              <img src={brandFigureBodyUrl} alt="" draggable={false} className="absolute inset-0 block size-full max-w-none select-none" />
-              <svg viewBox={FIGURE_BODY_VIEWBOX} fill="none" aria-hidden="true" className="absolute inset-0 block size-full">
-                {renderFigureEyes(pose, live)}
-              </svg>
-            </span>
-          </span>
-        </span>
-        {live ? <FigureStatusSlot pose={pose} count={count} width={width} ringProps={ringProps} /> : null}
-      </span>
-    )
-  }
-
-  const isHead = form === 'head'
-  const rot = pose === 'failed' ? 9 : 0
-  return (
-    <span
-      ref={root}
       aria-hidden="true"
       data-nomi-agent-face={pose}
-      data-nomi-agent-figure={form}
       data-nomi-brand-place={place}
-      data-board={`figure.${form}`}
-      data-persona-stage={live ? 'live' : undefined}
-      className={cn('nomi-agent-figure', 'group/agent-face pointer-events-none relative inline-block shrink-0', className)}
-      style={{ width: frameW, height: frameH, '--nomi-agent-u': '2px' } as CSSProperties}
+      data-board="figure.peek"
+      data-persona-stage={place === 'libraryFirstRun' ? undefined : 'live'}
+      className={cn('nomi-agent-figure', 'pointer-events-none relative block shrink-0 [clip-path:inset(-60px_-90px_0)]', className)}
+      style={{ width, height }}
     >
-      <span
-        className={cn('absolute inset-0 block', PAPER_SHADOW_CLASS, morph, pose === 'done' && live && 'animate-nomi-agent-hop motion-reduce:animate-none')}
-        style={{ transform: `rotate(${rot}deg)` }}
-      >
-        <img
-          src={isHead ? brandFigureHeadUrl : brandFigureBodyUrl}
-          alt=""
-          draggable={false}
-          className="absolute inset-0 block size-full max-w-none select-none"
-        />
-        <svg viewBox={isHead ? FIGURE_HEAD_VIEWBOX : FIGURE_BODY_VIEWBOX} fill="none" aria-hidden="true" className="absolute inset-0 block size-full">
-          {renderFigureEyes(pose, live)}
-        </svg>
+      <span className={cn('absolute inset-0 block', facing === 'left' && '-scale-x-100')}>
+        <span className={cn('absolute bottom-0 left-0 block dark:brightness-[.88]', move)} style={{ width, height: fullHeight, transform: `translateY(${fullHeight - height}px)` }}>
+          <span className={cn('absolute inset-0 block [transform-origin:55%_36%]', move)} style={{ transform: `rotate(${look.tilt}deg) scale(${look.stretch.join(',')})` }}>
+            <span className="absolute inset-0 block drop-shadow-[0_2px_5px_rgba(70,48,26,.2)] dark:drop-shadow-[0_2px_5px_rgba(0,0,0,.5)]">
+              <span className="block size-full" style={{ clipPath: FIGURE_BASE_CLIP }}>{paper}</span>
+            </span>
+            <span className={cn('absolute inset-0 block', move)} style={{ transformOrigin: FIGURE_EAR_ORIGIN, transform: `rotate(-14.5deg) scaleX(${look.ear}) rotate(14.5deg)` }}>
+              <span className="block size-full" style={{ clipPath: FIGURE_EAR_CLIP }}>{paper}</span>
+            </span>
+            <svg viewBox={FIGURE_BODY_VIEWBOX} className="absolute inset-0 block size-full">
+              {FIGURE_EYES.map((eye) => <FigureEye key={eye.x} eye={eye} pose={look} />)}
+            </svg>
+            {/* 贴着那条边暗下去一点：纸是插在边后面的，不是搁在线上。 */}
+            <span
+              className="absolute inset-0 block"
+              style={{ background: `linear-gradient(transparent ${height * 0.8}px, rgba(0,0,0,.28) ${height}px)`, maskImage: mask, WebkitMaskImage: mask, maskSize: '100% 100%', WebkitMaskSize: '100% 100%' }}
+            />
+          </span>
+        </span>
       </span>
-      {live ? <FigureStatusSlot pose={pose} count={count} width={width} ringProps={ringProps} /> : null}
+      {pose === 'failed' ? (
+        <svg viewBox="0 0 16 16" className="absolute -right-1 -top-1 size-4 rounded-full bg-nomi-danger ring-2 ring-nomi-bg" data-nomi-agent-alert="">
+          <path d="M8 3.6v5" stroke="var(--nomi-paper)" strokeWidth="2.3" strokeLinecap="round" />
+          <circle cx="8" cy="12" r="1.35" fill="var(--nomi-paper)" />
+        </svg>
+      ) : null}
     </span>
   )
 }

@@ -4,10 +4,10 @@ import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
-import { IconArrowUp, IconChevronDown, IconRefresh } from '@tabler/icons-react'
+import { IconArrowUp, IconChevronDown, IconPencil, IconRefresh } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { WorkbenchMenu, WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../../design/menu'
-import { NomiAgentFigure, NomiLoadingMark } from '../../../design/identity'
+import { NomiLoadingMark } from '../../../design/identity'
 import { cn } from '../../../utils/cn'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
@@ -192,7 +192,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       data-rewrite-status={session.status}
     >
       <div className="flex h-8 items-center gap-2 rounded-workbench-control bg-workbench-hover pl-2.5 pr-1.5">
-        <NomiAgentFigure place="aiRewrite" />
+        <IconPencil size={16} stroke={1.5} className="shrink-0 text-workbench-muted" aria-hidden="true" />
         <input
           ref={inputRef}
           type="text"

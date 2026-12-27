@@ -199,7 +199,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
       />,
     )
     expect(runningHtml).toContain('data-nomi-agent-face="running"')
-    expect(runningHtml).toContain('data-v4-header-progress="true"')
     expect(runningHtml).toContain('data-v4-header-status="running"')
     expect(stripTags(runningHtml)).toContain(i18n.t('agentPanelV4.headerRunning'))
 

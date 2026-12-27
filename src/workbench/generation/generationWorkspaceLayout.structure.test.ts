@@ -135,7 +135,7 @@ describe('生成面右下角列：收起态 Agent 胶囊在迷你预览之上', 
     expect(openStart).toBeGreaterThan(-1)
     expect(closeIndex).toBeGreaterThan(marker)
     const block = source.slice(openStart, closeIndex + '</div>'.length)
-    for (const token of ['absolute right-3 bottom-3', 'z-[8]', 'flex-col', 'items-end', 'gap-2']) {
+    for (const token of ['absolute right-3 bottom-0', 'z-[8]', 'flex-col', 'items-end']) {
       expect(block).toContain(token)
     }
     const slotIndex = block.indexOf('data-generation-agent-corner-slot')

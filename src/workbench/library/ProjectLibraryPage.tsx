@@ -307,9 +307,7 @@ export default function ProjectLibraryPage({
       ) : null}
       {onPlayJourneyTour ? (
         <div className="relative flex flex-col items-end">
-          <div className="pointer-events-none -mb-[2px] mr-4">
-            <NomiAgentFigure place="libraryFirstRun" />
-          </div>
+          <NomiAgentFigure place="libraryFirstRun" facing="left" className="mr-4" />
           <ActionCard
             icon={<IconPlayerPlay size={18} stroke={1.6} />}
             title={journeyTourSeen ? t('library.replayGuide') : t('library.watchHow')}

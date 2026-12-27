@@ -441,14 +441,14 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), '浮窗收起（入口回到顶栏）')
     await expect(narrowCollapsed.first()).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     {
-      // NomiEntryTopbar 板 D7：顶栏开关显示待确认点，右下胶囊显示本地化的待确认数量。
+      // NomiEntryTopbar 板 D7：顶栏开关显示待确认点，右下纸人旁边说等你确认几条。
       const setBadge = (status, pending, unread = 0) => win.evaluate(([s, n, u]) => window.__nomiResidentActivityStore?.getState().setResidentDockBadge(s, s === 'needs-confirm' ? 'idle' : s, n, u), [status, pending, unread])
       await setBadge('needs-confirm', 2)
       const dot = win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"][data-pending="2"] [data-nomi-entry-dot="needs-confirm"]`)
       await expect(dot, '700 顶栏开关应显示待确认点').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-      const status = win.locator('[data-shell-agent-collapsed-capsule][data-status="needs-confirm"] [data-nomi-agent-count]')
-      await expect(status, '700 右下小方应显示待确认数量').toBeVisible()
-      await expect(status).toHaveText('2')
+      const status = win.locator('[data-shell-agent-collapsed-capsule][data-status="needs-confirm"] [data-shell-agent-says]')
+      await expect(status, '700 右下纸人旁边应说等你确认几条').toBeVisible()
+      await expect(status).toHaveText(uiTextWith(locale, 'agentPanelV4.dockNeedsConfirm', { count: 2 }))
       const problems = await outOfWindow(win, NOMI_ENTRY)
       check(`${BOARD.neverYield} 700：带待确认点的顶栏 Nomi 入口整个在窗内`, problems.length === 0, problems.join('; '))
       await shot(win, 'creation-700-pending')

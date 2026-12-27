@@ -937,23 +937,6 @@ export default {
           '0%': { transform: 'translateX(24px)', opacity: '0' },
           '100%': { transform: 'none', opacity: '1' },
         },
-        // Agent 形象（NomiAgentFigure）的动作周期。时长是这个组件的常量，不是全局 token（设计卡
-        // docs/plan/2026-10-27-agent-persona.md「实现时的取舍」第 4 条）；减弱动效时组件一律 motion-reduce:animate-none。
-        // 在跑时眼睛低头左右扫（±0.8 个形象单位）。
-        'nomi-agent-scan': {
-          '0%': { transform: 'translateX(calc(var(--nomi-agent-u) * -0.8))' },
-          '100%': { transform: 'translateX(calc(var(--nomi-agent-u) * 0.8))' },
-        },
-        // 刚做完轻跳一下（只跳一次）。
-        'nomi-agent-hop': {
-          '0%, 100%': { transform: 'translateY(0)' },
-          '35%': { transform: 'translateY(calc(var(--nomi-agent-u) * -3))' },
-        },
-        // 眨一下眼（一次性；约 20 秒一次由组件里的定时器触发，不是无限循环）。
-        'nomi-agent-blink': {
-          '0%, 100%': { transform: 'scaleY(1)' },
-          '50%': { transform: 'scaleY(0.1)' },
-        },
       },
       animation: {
         'nomi-fade': 'nomi-fade var(--nomi-duration-normal) var(--nomi-ease-out)',
@@ -961,10 +944,6 @@ export default {
         'remove-bg-pulse': 'remove-bg-pulse 1.2s var(--nomi-ease-in-out) infinite',
         'remove-bg-pulse-slow': 'remove-bg-pulse 1.5s var(--nomi-ease-in-out) infinite',
         'nomi-agent-dock-in': 'nomi-agent-dock-in var(--nomi-duration-normal) var(--nomi-ease-out) 1',
-        'nomi-agent-scan': 'nomi-agent-scan 1.4s var(--nomi-ease-in-out) infinite alternate',
-        'nomi-agent-hop': 'nomi-agent-hop 700ms var(--nomi-ease-morph) 1',
-        'nomi-agent-blink': 'nomi-agent-blink 600ms var(--nomi-ease-in-out) 1',
-        'nomi-agent-spin': 'spin 1.1s linear infinite',
       },
       // 层级刻度由 NOMI_OVERLAY_Z_INDEX 派生（见 src/design/overlayLayers.ts）。
       zIndex: NOMI_OVERLAY_Z_INDEX_TAILWIND_SCALE,

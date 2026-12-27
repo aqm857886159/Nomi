@@ -1,6 +1,6 @@
 // 顶栏 Nomi 入口（#1603）三处入口侧接线断言：
-//   1. 眨眼：挂真实 ShellTopBar → NomiEntrySlot → ShellNomiEntry → NomiAgentFigure（不 mock 纸人），
-//      测空闲 / 未读 20 秒眨眼与 600ms 摘掉 data-blink、减弱动效 / 后台页签 / 非空闲态不眨；
+//   1. 姿态：挂真实 ShellTopBar + ShellAgentHost → NomiAgentFigure（不 mock 纸人），
+//      测右下纸人的六个姿态、旁边那句话什么时候有、顶栏开关只出点不塞脸；
 //   2. 点开聚焦 / ⌘J：挂真实 ShellTopBar + ShellAgentHost + 真实 residentComposerFocus 接收端，
 //      测收起态点入口、展开态再点入口、⌘J / Ctrl+J、整窗模态拦 ⌘J 后焦点是否真正落进输入框；
 //   3. 窄窗临时收起：同一窗口宽度同时驱动 ShellAgentHost 的 matchMedia(NARROW_TIER_QUERY) 与
@@ -221,7 +221,7 @@ import { useAgentFormViewStore } from './agentFormViewStore'
 import { ShellAgentHost } from './ShellAgentHost'
 import { ShellTopBar } from './ShellTopBar'
 
-// ── 树形 React reconciler：维护真实挂载树、DOM 属性（供 useAgentBlink 读写 data-blink）与几何测量 ──
+// ── 树形 React reconciler：维护真实挂载树、DOM 属性与几何测量 ──
 
 type TextChild = { kind: 'text'; text: string; parent: HostElement | null }
 type ChildNode = HostElement | TextChild
@@ -563,121 +563,37 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// ── 1. 眨眼与 6 姿态（收起态右下角入口：ShellAgentHost → NomiAgentFigure） ────────────────────────────
+// ── 1. 6 姿态（收起态右下角入口：ShellAgentHost → NomiAgentFigure） ────────────────────────────
 
-describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → NomiAgentFigure）', () => {
-  it('空闲与未读态：收起胶囊内的真实 NomiAgentFigure 20 秒眨一次、600ms 后摘掉 data-blink，顶栏开关绝不塞脸', () => {
-    vi.useFakeTimers()
+describe('收起态接线 ①：六个姿态和旁边那句话（ShellAgentHost → NomiAgentFigure）', () => {
+  it('纸人跟着状态换姿势；只在做事和等你时旁边有一句话；顶栏开关只出点、绝不塞脸，角上没有数字', () => {
     mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200, withLayerTarget: true })
-    useResidentActivityStore.getState().setResidentDockBadge('idle', 'idle', 0, 0)
-    mounted.flush()
-
-    // 顶栏最右只有安静开关，没有压缩版小人脸。
-    expect(mounted.mustEntry().getAttribute('data-shape')).toBe('toggle')
-    expect(mounted.mustEntry().querySelector('[data-nomi-agent-face]')).toBeNull()
-    expect(mounted.mustEntry().querySelector('[data-nomi-entry-toggle]')).not.toBeNull()
-
-    const faceIdle = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')
-    expect(faceIdle, '收起入口里必须挂真实活形象 NomiAgentFigure').not.toBeNull()
-    expect(faceIdle!.getAttribute('data-nomi-agent-face')).toBe('idle')
-    expect(faceIdle!.hasAttribute('data-blink')).toBe(false)
-    expect(String(mounted.mustCapsule().props.className)).toContain('right-4 bottom-4')
-
-    vi.advanceTimersByTime(19_999)
-    expect(faceIdle!.hasAttribute('data-blink')).toBe(false)
-    vi.advanceTimersByTime(1)
-    expect(faceIdle!.hasAttribute('data-blink'), '空闲态满 20 秒必须给收起胶囊脸加上 data-blink').toBe(true)
-    vi.advanceTimersByTime(599)
-    expect(faceIdle!.hasAttribute('data-blink')).toBe(true)
-    vi.advanceTimersByTime(1)
-    expect(faceIdle!.hasAttribute('data-blink'), '眨眼 600ms 后必须摘掉 data-blink').toBe(false)
-
-    // 切到未读态（idle + unread > 0 → look.status = 'unread'）：姿态同步到胶囊脸，下一个 20s 整点照常眨眼。
-    useResidentActivityStore.getState().setResidentDockBadge('idle', 'idle', 0, 3)
-    mounted.flush()
-    const faceUnread = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')
-    expect(faceUnread!.getAttribute('data-nomi-agent-face')).toBe('unread')
-    vi.advanceTimersByTime(19_400)
-    expect(faceUnread!.hasAttribute('data-blink'), '未读态满下一个 20 秒周期也必须眨眼').toBe(true)
-    vi.advanceTimersByTime(600)
-    expect(faceUnread!.hasAttribute('data-blink')).toBe(false)
-  })
-
-  it('减弱动效或页面在后台时：收起胶囊脸不加 data-blink', () => {
-    vi.useFakeTimers()
-    env.setReducedMotion(true)
-    mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200 })
-    useResidentActivityStore.getState().setResidentDockBadge('idle', 'idle', 0, 0)
-    mounted.flush()
-
-    const face = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    let sawReducedBlink = false
-    for (let step = 0; step < 82; step += 1) {
-      vi.advanceTimersByTime(500)
-      if (face.hasAttribute('data-blink')) sawReducedBlink = true
+    const read = (...badge: Parameters<ReturnType<typeof useResidentActivityStore.getState>['setResidentDockBadge']>) => {
+      useResidentActivityStore.getState().setResidentDockBadge(...badge)
+      mounted!.flush()
+      const capsule = mounted!.mustCapsule()
+      const entry = mounted!.mustEntry()
+      expect(entry.getAttribute('data-shape')).toBe('toggle')
+      expect(entry.querySelector('[data-nomi-agent-face]')).toBeNull()
+      return {
+        pose: capsule.querySelector('[data-nomi-agent-face]')?.getAttribute('data-nomi-agent-face'),
+        alert: Boolean(capsule.querySelector('[data-nomi-agent-alert]')),
+        says: capsule.textContent,
+        dot: entry.querySelector('[data-nomi-entry-dot]')?.getAttribute('data-nomi-entry-dot') ?? null,
+      }
     }
-    expect(sawReducedBlink, 'prefers-reduced-motion: reduce 时胶囊脸不得眨眼').toBe(false)
-
-    env.setReducedMotion(false)
-    env.setDocumentHidden(true)
-    let sawHiddenBlink = false
-    for (let step = 0; step < 50; step += 1) {
-      vi.advanceTimersByTime(500)
-      if (face.hasAttribute('data-blink')) sawHiddenBlink = true
-    }
-    expect(sawHiddenBlink, '窗口后台隐藏时胶囊脸不得眨眼').toBe(false)
-  })
-
-  it('在跑 / 待确认 / 完成 / 失败态：胶囊脸同步全部姿态且不眨眼，顶栏开关只出对应状态点', () => {
-    vi.useFakeTimers()
-    mounted = mountTopbarAndHost({ surface: 'creation', initialForm: 'collapsed', initialWidth: 1200 })
-    expect(String(mounted.mustCapsule().props.className)).toContain('bottom-5')
-    useResidentActivityStore.getState().setResidentDockBadge('running', 'running', 0, 0)
-    mounted.flush()
-
-    const runningFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    expect(runningFace.getAttribute('data-nomi-agent-face')).toBe('running')
-    expect(mounted.mustCapsule().querySelector('[data-nomi-entry-progress]')).not.toBeNull()
-    vi.advanceTimersByTime(20_000)
-    expect(runningFace.hasAttribute('data-blink'), 'running 态不得眨眼').toBe(false)
-
-    useResidentActivityStore.getState().setResidentDockBadge('done', 'done', 0, 0)
-    mounted.flush()
-    const doneFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    expect(doneFace.getAttribute('data-nomi-agent-face')).toBe('done')
-    expect(doneFace.querySelector('[data-nomi-agent-dot="done"]')).not.toBeNull()
-    vi.advanceTimersByTime(20_000)
-    expect(doneFace.hasAttribute('data-blink'), 'done 态不得眨眼').toBe(false)
-
-    useResidentActivityStore.getState().setResidentDockBadge('failed', 'failed', 0, 0)
-    mounted.flush()
-    const failedFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    expect(failedFace.getAttribute('data-nomi-agent-face')).toBe('failed')
-    expect(failedFace.querySelector('[data-nomi-agent-dot="failed"]')).not.toBeNull()
-    expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="failed"]')).not.toBeNull()
-    vi.advanceTimersByTime(20_000)
-    expect(failedFace.hasAttribute('data-blink'), 'failed 态不得眨眼').toBe(false)
-
-    // 待确认（非 running）：胶囊脸切到 needs-confirm，顶栏开关出 warning 点。
+    const says = (key: string, count = 0): string => i18n.t(`agentPanelV4.${key}`, { count })
+    expect(read('idle', 'idle', 0, 0)).toEqual({ pose: 'idle', alert: false, says: '', dot: null })
+    expect(read('idle', 'idle', 0, 3)).toEqual({ pose: 'unread', alert: false, says: '', dot: 'unread' })
+    expect(read('running', 'running', 0, 0)).toEqual({ pose: 'running', alert: false, says: says('dockRunning'), dot: null })
+    expect(read('done', 'done', 0, 0)).toEqual({ pose: 'done', alert: false, says: '', dot: 'done' })
+    expect(read('failed', 'failed', 0, 0)).toEqual({ pose: 'failed', alert: true, says: '', dot: 'failed' })
+    expect(read('needs-confirm', 'idle', 2, 2)).toEqual({ pose: 'needs-confirm', alert: false, says: says('dockNeedsConfirm', 2), dot: 'needs-confirm' })
+    // 窄窗里在做事时只留纸人，等你时那句话还在。
     mounted.resizeWindow(800)
-    useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'idle', 2, 2)
-    mounted.flush()
-    const pendingFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    expect(pendingFace.getAttribute('data-nomi-agent-face')).toBe('needs-confirm')
-    expect(pendingFace.querySelector('[data-nomi-agent-count]')?.textContent, '待确认：槽位画数字').toBe('2')
-    expect(pendingFace.querySelector('[data-nomi-agent-dot]'), '槽位里点和数字二选一').toBeNull()
-    expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
-    vi.advanceTimersByTime(20_000)
-    expect(pendingFace.hasAttribute('data-blink')).toBe(false)
-
-    // 在做 + 等你确认：单一优先级 needs-confirm > running，胶囊脸切到 needs-confirm 且顶栏开关出 warning 点。
-    useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'running', 2, 2)
-    mounted.flush()
-    const pendingRunningFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    expect(pendingRunningFace.getAttribute('data-nomi-agent-face')).toBe('needs-confirm')
-    expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
-    vi.advanceTimersByTime(20_000)
-    expect(pendingRunningFace.hasAttribute('data-blink')).toBe(false)
+    expect(read('running', 'running', 0, 0)).toMatchObject({ pose: 'running', says: '' })
+    // 在做 + 等你：等你优先。
+    expect(read('needs-confirm', 'running', 2, 2)).toMatchObject({ pose: 'needs-confirm', says: says('dockNeedsConfirm', 2), dot: 'needs-confirm' })
   })
 })
 
@@ -812,7 +728,7 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.disk(), '拉宽自动停回后存档仍逐字节不变').toBe(diskBefore)
   })
 
-  it('D7 严格单一活体移交：开着时顶栏为按下 toggle 且无右下胶囊，收起时顶栏安静 toggle + 状态点、活形象住右下 36×36 小方', () => {
+  it('D7 严格单一活体移交：开着时顶栏为按下 toggle 且无右下胶囊，收起时顶栏安静 toggle + 状态点、纸人住右下', () => {
     mounted = mountTopbarAndHost({ surface: 'creation', initialForm: 'dock', initialWidth: 1200 })
     useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'idle', 2, 2)
     mounted.flush()
@@ -825,7 +741,7 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot]')).toBeNull()
     expect(mounted.capsule()).toBeNull()
 
-    // 960px（< 1060 触发窄窗临时收起）：面板收起 → 右下小方接回 28 舞台的活小人，顶栏保持安静 toggle + warning 点。
+    // 960px（< 1060 触发窄窗临时收起）：面板收起 → 纸人回到右下，顶栏保持安静 toggle + warning 点。
     mounted.resizeWindow(960)
     expect(mounted.hostForm()).toBe('collapsed')
     expect(mounted.mustEntry().getAttribute('aria-pressed')).toBe('false')
@@ -833,11 +749,9 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.mustEntry().querySelector('[data-nomi-agent-face]')).toBeNull()
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
     expect(mounted.mustCapsule().querySelector('[data-nomi-agent-face]')?.getAttribute('data-nomi-agent-face')).toBe('needs-confirm')
-    // 右下入口只有形象：无文字、无 ⌘J 行；待确认数在槽位角标里，整句在 aria-label（悬停同一句）。
-    expect(mounted.mustCapsule().textContent).toBe('2')
+    // 等你确认时旁边有一句话，没有 ⌘J 行；快捷键在 aria-label 里（悬停同一句）。
+    expect(mounted.mustCapsule().querySelector('[data-shell-agent-says="needs-confirm"]')?.textContent).toBe(i18n.t('agentPanelV4.dockNeedsConfirm', { count: 2 }))
     expect(mounted.mustCapsule().querySelector('kbd')).toBeNull()
-    expect(mounted.mustCapsule().querySelector('[data-nomi-agent-count]')?.textContent).toBe('2')
-    expect(mounted.mustCapsule().querySelector('[data-nomi-agent-dot]')).toBeNull()
     expect(mounted.mustCapsule().getAttribute('aria-label')).toMatch(/⌘J|Ctrl\+J/)
     expect(mounted.mustCapsule().hasAttribute('title')).toBe(false)
 
@@ -858,7 +772,7 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.capsule()).toBeNull()
   })
 
-  it('分镜页（storyboard）收起时不挂右下胶囊；传入 layerTarget 时收起胶囊落进 layerTarget 并用 right-4 bottom-4', () => {
+  it('分镜页（storyboard）收起时不挂右下胶囊；传入 layerTarget 时纸人落进 layerTarget、贴着它的下边', () => {
     mounted = mountTopbarAndHost({ surface: 'storyboard', initialForm: 'collapsed', initialWidth: 1200 })
     useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'idle', 2, 0)
     mounted.flush()
@@ -868,8 +782,7 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
 
     mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200, withLayerTarget: true })
     mounted.flush()
-    expect(String(mounted.mustCapsule().props.className)).toContain('right-4 bottom-4')
-    expect(String(mounted.mustCapsule().props.className)).not.toContain('bottom-[72px]')
+    expect(String(mounted.mustCapsule().props.className)).toContain('bottom-0 right-3')
   })
 
   it('项目库页（workspaceMode=null）顶栏不挂 Nomi 入口', () => {

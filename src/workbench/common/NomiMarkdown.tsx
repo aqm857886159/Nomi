@@ -83,7 +83,8 @@ export function normalizeMarkdownHeadings(text: string): string {
 
 /** Single Markdown owner. Streamdown owns parsing, streaming, code source and copy.
  * The component map only supplies Nomi typography and local-first link/image policy. */
-type MarkdownProfile = 'agent-v4'
+/** `agent-v4` = 面板里的小字（收据、确认卡）；`agent-answer` = 助手对你说的话，一整段要读的正文。 */
+type MarkdownProfile = 'agent-v4' | 'agent-answer'
 
 /** The slice of the hast tree a fenced block exposes: `<pre><code class="language-x">text</code></pre>`. */
 type FenceNode = { type?: string; tagName?: string; value?: string; properties?: { className?: unknown }; children?: FenceNode[] }
@@ -100,11 +101,13 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
   const pMy = compact ? 'my-1' : 'my-2'
   const hMt = compact ? 'mt-2.5' : 'mt-4'
   const hMb = compact ? 'mb-1' : 'mb-2'
-  const flat = profile === 'agent-v4'
+  const flat = profile !== undefined
+  const answer = profile === 'agent-answer'
   const h1 = compact ? 'text-title' : 'text-h2'
   const h2 = compact ? 'text-body' : 'text-title'
-  const h3 = compact ? 'text-body-sm' : 'text-body'
-  const bodyText = flat ? 'text-body-sm' : 'text-body'
+  const h3 = compact && !answer ? 'text-body-sm' : 'text-body'
+  const bodyText = `${flat && !answer ? 'text-body-sm' : 'text-body'} leading-relaxed ${answer ? 'text-nomi-ink' : 'text-nomi-ink-80'}`
+  const cell = answer ? 'text-body-sm' : 'text-caption'
   return {
     h1: ({ node: _n, ...p }) => <h1 className={`${h1} font-semibold leading-snug text-nomi-ink ${hMt} ${hMb} first:mt-0`} {...p} />,
     h2: ({ node: _n, ...p }) => <h2 className={`${h2} font-semibold leading-snug text-nomi-ink ${hMt} ${hMb} first:mt-0`} {...p} />,
@@ -112,13 +115,13 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     h4: ({ node: _n, ...p }) => <h4 className={`text-body-sm font-medium text-nomi-ink ${hMt} ${hMb}`} {...p} />,
     h5: ({ node: _n, ...p }) => <h5 className={`text-caption font-semibold text-nomi-ink ${hMt} ${hMb}`} {...p} />,
     h6: ({ node: _n, ...p }) => <h6 className={`text-caption font-medium text-nomi-ink-80 ${hMt} ${hMb}`} {...p} />,
-    p: ({ node: _n, ...p }) => <p className={`${bodyText} leading-relaxed text-nomi-ink-80 ${pMy}`} {...p} />,
+    p: ({ node: _n, ...p }) => <p className={`${bodyText} ${pMy}`} {...p} />,
     ul: ({ node: _n, className, ...p }) => {
       const isTask = /contains-task-list/.test(className || '')
-      return <ul className={`${isTask ? 'list-none pl-5' : 'list-disc pl-5'} ${pMy} ${bodyText} leading-relaxed text-nomi-ink-80`} {...p} />
+      return <ul className={`${isTask ? 'list-none pl-5' : 'list-disc pl-5'} ${pMy} ${bodyText}`} {...p} />
     },
-    ol: ({ node: _n, ...p }) => <ol className={`list-decimal pl-5 ${pMy} ${bodyText} leading-relaxed text-nomi-ink-80`} {...p} />,
-    li: ({ node: _n, className, ...p }) => <li className={`my-0.5 ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p} />,
+    ol: ({ node: _n, ...p }) => <ol className={`list-decimal pl-5 ${pMy} ${bodyText}`} {...p} />,
+    li: ({ node: _n, className, ...p }) => <li className={`${answer ? 'my-1' : 'my-0.5'} ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p} />,
     a: ({ node: _n, children, href = '', ...p }) => {
       const external = /^https?:\/\//i.test(href)
       const anchor = href.startsWith('#')
@@ -127,7 +130,7 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
         // HashRouter owns location.hash; document references must scroll without navigation.
         event.preventDefault()
         document.getElementById(href.slice(1))?.scrollIntoView({ block: 'nearest' })
-      } : undefined} className="text-nomi-accent underline underline-offset-2 [overflow-wrap:anywhere]" target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>{children}{external && profile === 'agent-v4' ? <span aria-hidden="true" className="ml-0.5 no-underline">↗</span> : null}</a>
+      } : undefined} className="text-nomi-accent underline underline-offset-2 [overflow-wrap:anywhere]" target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined}>{children}{external && flat ? <span aria-hidden="true" className="ml-0.5 no-underline">↗</span> : null}</a>
     },
     blockquote: ({ node: _n, ...p }) => <blockquote className={`border-l-2 border-nomi-line pl-3 ${pMy} text-nomi-ink-60`} {...p} />,
     hr: ({ node: _n, ...p }) => <hr className="border-nomi-line my-3" {...p} />,
@@ -145,13 +148,13 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     // GFM 表格：Claude 去竖线水平发丝线风格 + 整体可横向滚动（窄聊天列不溢出/不撑破气泡）。
     table: ({ node: _n, ...p }) => (
       <div className={`${pMy} max-w-full overflow-x-auto`}>
-        <table className="w-full border-collapse text-caption" {...p} />
+        <table className={`w-full border-collapse ${cell}`} {...p} />
       </div>
     ),
     thead: ({ node: _n, ...p }) => <thead {...p} />,
     tbody: ({ node: _n, ...p }) => <tbody className="[&_tr:last-child_td]:border-b-0" {...p} />,
     th: ({ node: _n, ...p }) => <th className="border-b border-nomi-line px-2 py-1.5 text-left text-micro font-semibold text-nomi-ink-40 first:pl-0" {...p} />,
-    td: ({ node: _n, ...p }) => <td className="border-b border-nomi-line-soft px-2 py-2 align-top text-caption text-nomi-ink first:pl-0" {...p} />,
+    td: ({ node: _n, ...p }) => <td className={`border-b border-nomi-line-soft px-2 py-2 align-top ${cell} text-nomi-ink first:pl-0`} {...p} />,
     // 任务清单复选框（GFM 输出 disabled input）：token 强调色 + 与文字对齐。
     input: ({ node: _n, ...p }) => <input className="mr-1.5 align-middle accent-nomi-accent" {...p} disabled />,
     // Streamdown's own `pre` without its wrapper div (it only carries the fade animation, which is off here):
@@ -209,7 +212,7 @@ export const NomiMarkdown = memo(function NomiMarkdown({
         skipHtml remarkRehypeOptions={remarkRehypeOptions} lineNumbers={false}
         codeBlockMaxHeight={0} tableMaxHeight={0}
         translations={{ copyCode: copyLabel ?? t('agentPanelV4.copy'), copied: t('libraries.prompt.preview.copied') }}
-        className="space-y-1 [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans">
+        className={`${profile === 'agent-answer' ? 'space-y-2.5' : 'space-y-1'} [&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:rounded-nomi [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:p-0 [&_[data-streamdown=code-block]]:border [&_[data-streamdown=code-block]]:border-nomi-line-soft [&_[data-streamdown=code-block]]:bg-nomi-bg [&_[data-streamdown=code-block]]:text-nomi-ink-80 [&_[data-streamdown=code-block-header]]:hidden [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:top-1 [&_[data-streamdown=code-block]>div:has(>[data-streamdown=code-block-actions])]:right-1 [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:[backdrop-filter:none] [&_[data-streamdown=code-block-copy-button]]:grid [&_[data-streamdown=code-block-copy-button]]:size-6 [&_[data-streamdown=code-block-copy-button]]:place-items-center [&_[data-streamdown=code-block-copy-button]]:rounded-nomi-sm [&_[data-streamdown=code-block-copy-button]]:p-0 [&_[data-streamdown=code-block-copy-button]]:text-nomi-ink-40 [&_[data-streamdown=code-block-copy-button]:hover]:bg-nomi-ink-10 [&_[data-streamdown=code-block-copy-button]:hover]:text-nomi-ink [&_[data-streamdown=code-block-body]]:rounded-none [&_[data-streamdown=code-block-body]]:border-0 [&_[data-streamdown=code-block-body]]:bg-transparent [&_[data-streamdown=code-block-body]]:p-0 [&_pre]:whitespace-pre-wrap [&_pre]:[overflow-wrap:anywhere] [&_pre]:py-2.5 [&_pre]:pl-3 [&_pre]:pr-8 [&_pre]:font-nomi-mono [&_pre]:text-caption [&_pre]:leading-relaxed [&_pre_code]:font-nomi-mono [&_[data-nomi-code=prose]_pre]:font-nomi-sans [&_[data-nomi-code=prose]_pre]:text-body-sm [&_[data-nomi-code=prose]_code]:font-nomi-sans`}>
         {normalizedChildren}
       </Streamdown>
     </div>

@@ -494,13 +494,9 @@ export function AgentPanelV4Panel({
           data-board="agent.header.crisp-single-tier"
           {...dockedHeaderDragProps}
         >
-          <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
+          <span className="inline-flex shrink-0 items-center gap-2 self-stretch" data-v4-header-identity="">
             {panelFigurePlace === 'panelHeader' ? (
-              <NomiAgentFigure
-                place="panelHeader"
-                pose={personaFace}
-                ringProps={{ 'data-v4-header-progress': true }}
-              />
+              <NomiAgentFigure place="panelHeader" pose={personaFace} className="self-end" />
             ) : null}
             <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
           </span>
@@ -619,7 +615,7 @@ export function AgentPanelV4Panel({
           {composerBanner}
           <div className="flex shrink-0 flex-col">
             {panelFigurePlace === 'panelGreeting' ? (
-              <div className="pointer-events-none -mb-[1px] flex justify-center" data-v4-panel-greeting="">
+              <div className="pointer-events-none flex pl-3.5" data-v4-panel-greeting="">
                 <NomiAgentFigure place="panelGreeting" pose={personaFace} />
               </div>
             ) : null}

@@ -1,54 +1,46 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { NOMI_ENTRY_BADGE_MAX, nomiAgentCountText, nomiAgentPoseDotTone } from '../../../design/NomiAgentSlot'
+import { nomiAgentPoseDotTone } from '../../../design/NomiAgentSlot'
 import { nomiEntryLook, nomiEntryShortcutPrefix, nomiEntryTooltip, type NomiEntryLook } from './nomiEntryLook'
 
 const look = (over: Partial<Parameters<typeof nomiEntryLook>[0]> = {}): NomiEntryLook => nomiEntryLook({ face: 'idle', pendingCount: 0, unreadCount: 0, open: false, ...over })
 
-describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 右下 36×36 入口 6 姿态映射）', () => {
+describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 右下纸人 6 姿态映射）', () => {
   it('姿态 × 有无未读：全表（点只由姿态定：unread / needs-confirm / done / failed 有点，running / idle 没有；在做时的未读不另点）', () => {
     const table = (['idle', 'running', 'done', 'failed', 'needs-confirm'] as const).flatMap((face) => [0, 3].map((unreadCount) => {
-      const { status, dot, tone, shape } = look({ face, unreadCount })
-      return `${face}+${unreadCount} → ${status} / ${dot ?? '-'} / ${tone} / ${shape}`
+      const { status, dot, shape } = look({ face, unreadCount })
+      return `${face}+${unreadCount} → ${status} / ${dot ?? '-'} / ${shape}`
     }))
     expect(table).toEqual([
-      'idle+0 → idle / - / paper / toggle',
-      'idle+3 → unread / unread / paper / toggle',
-      'running+0 → running / - / paper / toggle',
-      'running+3 → running / - / paper / toggle',
-      'done+0 → done / done / paper / toggle',
-      'done+3 → done / done / paper / toggle',
-      'failed+0 → failed / failed / paper / toggle',
-      'failed+3 → failed / failed / paper / toggle',
-      'needs-confirm+0 → needs-confirm / needs-confirm / warning / toggle',
-      'needs-confirm+3 → needs-confirm / needs-confirm / warning / toggle',
+      'idle+0 → idle / - / toggle',
+      'idle+3 → unread / unread / toggle',
+      'running+0 → running / - / toggle',
+      'running+3 → running / - / toggle',
+      'done+0 → done / done / toggle',
+      'done+3 → done / done / toggle',
+      'failed+0 → failed / failed / toggle',
+      'failed+3 → failed / failed / toggle',
+      'needs-confirm+0 → needs-confirm / needs-confirm / toggle',
+      'needs-confirm+3 → needs-confirm / needs-confirm / toggle',
     ])
   })
 
-  it('面板还没发布过（null）当空闲；只要有待确认即优先映成 needs-confirm 姿态、warning 底与 warning 点（含 running 并存态）', () => {
+  it('面板还没发布过（null）当空闲；只要有待确认即优先映成 needs-confirm 姿态与 warning 点（含 running 并存态）', () => {
     expect(look({ face: null }).status).toBe('idle')
-    expect(look({ face: 'idle', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', tone: 'warning', shape: 'toggle' })
-    expect(look({ face: 'needs-confirm', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', tone: 'warning' })
-    expect(look({ face: 'running', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', tone: 'warning' })
-    expect(look({ face: 'failed', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', tone: 'warning' })
+    expect(look({ face: 'idle', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', shape: 'toggle' })
+    expect(look({ face: 'needs-confirm', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm' })
+    expect(look({ face: 'running', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm' })
+    expect(look({ face: 'failed', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm' })
   })
 
-  it('点的色调表只在 NomiAgentFigure 一处（NomiAgentSlot）：脸上和顶栏读同一张', () => {
+  it('顶栏开关上点的颜色只在 NomiAgentSlot 一处', () => {
     expect(nomiAgentPoseDotTone('unread')).toBe('accent')
     expect(nomiAgentPoseDotTone('needs-confirm')).toBe('warning')
     expect(nomiAgentPoseDotTone('done')).toBe('success')
     expect(nomiAgentPoseDotTone('failed')).toBe('danger')
     expect(nomiAgentPoseDotTone('idle')).toBeNull()
     expect(nomiAgentPoseDotTone('running')).toBeNull()
-  })
-
-  it('B3：槽位里的数字封顶 9+（常量 NOMI_ENTRY_BADGE_MAX 不改），悬停写全数', () => {
-    expect(NOMI_ENTRY_BADGE_MAX).toBe(9)
-    expect(nomiAgentCountText(1)).toBe('1')
-    expect(nomiAgentCountText(9)).toBe('9')
-    expect(nomiAgentCountText(10)).toBe('9+')
-    expect(nomiAgentCountText(120)).toBe('9+')
   })
 
   it('D7：顶栏开关无论开合始终为 toggle；面板开着不出点', () => {
