@@ -82,6 +82,7 @@ export function effectiveModeParams(input: ModeParamsSelection & { stored: Reado
   const kept: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input.stored)) {
     if (governed.has(key) && !declared.has(key)) dropped.push(key)
+    else if (governed.has(key) && value === null) continue
     else kept[key] = value
   }
   for (const control of mode.params) {

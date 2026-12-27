@@ -5,7 +5,7 @@ const params = (flash: boolean): ModelParameterControl[] => [
   { key: "duration", label: "时长(秒)", type: "select", options: options(["4", "5", "6", "7", "8", "9", "10", "11", "12"]), defaultValue: "5" },
   { key: "size", label: "清晰度", type: "select", options: options(flash ? ["720P"] : ["720P", "960P", "2K"]), defaultValue: "720P" },
   { key: "aspect_ratio", label: "比例", type: "select", options: options(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), defaultValue: "16:9" },
-  { key: "seed", label: "随机种子", type: "number", options: [], step: 1 },
+  { key: "seed", label: "随机种子", type: "number", options: [], step: 1, placeholder: "随机" },
 ];
 const modes = (flash: boolean): ModelArchetype["modes"] => {
   const controls = params(flash);
@@ -24,7 +24,7 @@ const modes = (flash: boolean): ModelArchetype["modes"] => {
       ],
     },
     { id: "reference", intent: "character", vendorTerm: "参考生视频", hint: flash ? "图片或音频参考生成视频" : "图片、音频或视频参考生成视频", promptRequired: true, slots: referenceSlots, params: flash ? controls : [...controls,
-      { key: "video_start_seconds", label: "参考视频起始秒", type: "number", options: [] },
+      { key: "video_start_seconds", label: "参考视频起始秒", type: "number", options: [], placeholder: "可选" },
       { key: "video_require_audio", label: "参考视频必须含音轨", type: "boolean", options: [] },
     ], transportTaskKind: "image_to_video" },
   ];

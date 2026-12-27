@@ -150,8 +150,14 @@ export interface LaneToolPublicFailure {
   readonly recoveryAction?: CapabilityRecoveryAction;
   /** Optional closed target surface hint when failure originates from another surface. */
   readonly targetSurface?: CapabilityTargetSurface;
+  readonly staleReason?: "creator_hand_edit";
   /** 时间轴写入失败的记录用两格（`timelineFailureRecord.ts` 的闭合词表）。界面不读。 */
   readonly record?: TimelineFailureRecord;
+}
+
+export function handEditReason(code: unknown, reason: unknown): Pick<LaneToolPublicFailure, "staleReason"> {
+  return (code === "capability_target_stale" || code === "timeline_edited_since_seen") && reason === "creator_hand_edit"
+    ? { staleReason: reason } : {};
 }
 
 /** 从工具结果的 `details` 里读回信封。形状不对就当没有——历史转录里什么版本都可能有。 */
@@ -163,6 +169,7 @@ export function laneToolFailureOf(details: unknown): LaneToolPublicFailure | und
   if (typeof record.code !== "string" || !record.code) return undefined;
   return {
     code: record.code,
+    ...handEditReason(record.code, record.staleReason),
     ...(Array.isArray(record.allowed) && record.allowed.every((item) => typeof item === "string")
       ? { allowed: record.allowed as string[] } : {}),
     ...(Array.isArray(record.issues) ? { issues: record.issues.flatMap(publicIssueOf) } : {}),
