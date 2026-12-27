@@ -1,0 +1,301 @@
+{
+  "commit": "0177e99c9f149abbb9b43b280e862c7cf909940e",
+  "buildTree": "1486b1b18e3f5938b3b0bb46b9c292b5e24ad392",
+  "platform": "win32",
+  "viewport": {
+    "width": 1280,
+    "height": 800
+  },
+  "sample": {
+    "source": "isolated synthetic project",
+    "shotOrder": [
+      7,
+      8,
+      9
+    ],
+    "media": [
+      "video",
+      "image",
+      "image"
+    ],
+    "customNameByShot": {
+      "9": "Rain"
+    },
+    "initialClipName": "Older name"
+  },
+  "method": {
+    "read": "visible innerText, normalize whitespace and middle dot",
+    "frameTolerancePx": 1,
+    "horizontalOverflow": "scrollWidth > clientWidth + 1",
+    "mentionAttributes": [
+      "aria-label",
+      "title"
+    ],
+    "screenReaderPlayback": false,
+    "messageSent": false
+  },
+  "runs": [
+    {
+      "locale": "zh-CN",
+      "theme": "light",
+      "ok": true,
+      "guards": true,
+      "normalExit": true,
+      "exitCode": 0,
+      "reclaimed": true,
+      "failures": [],
+      "readback": {
+        "canvas": [
+          "镜 07",
+          "镜 08",
+          "镜 09 · Rain"
+        ],
+        "timeline": [
+          "镜 07",
+          "镜 08",
+          "镜 09 · Rain"
+        ],
+        "timelineModes": [
+          "full",
+          "full",
+          "full"
+        ],
+        "mention": [
+          {
+            "id": "card-7:take-7",
+            "kind": "video",
+            "text": "镜 07",
+            "ariaLabel": "镜 07",
+            "title": "镜 07"
+          },
+          {
+            "id": "card-8:take-8",
+            "kind": "image",
+            "text": "镜 08",
+            "ariaLabel": "镜 08",
+            "title": "镜 08"
+          },
+          {
+            "id": "card-9:take-9",
+            "kind": "image",
+            "text": "镜 09 · Rain",
+            "ariaLabel": "镜 09 · Rain",
+            "title": "镜 09 · Rain"
+          }
+        ],
+        "query": "镜7",
+        "filtered": [
+          {
+            "id": "card-7:take-7",
+            "kind": "video",
+            "text": "镜 07",
+            "ariaLabel": "镜 07",
+            "title": "镜 07"
+          }
+        ],
+        "measurements": 10,
+        "inFrame": 10,
+        "horizontalOverflow": 0,
+        "matchingMentionTextAriaTitle": 4
+      },
+      "screenSha256": {
+        "01-canvas.png": "41b68face04480c1aeae5136b90ba4cfb95701dd1c8cf83a97260e5f7f44a89b",
+        "02-timeline.png": "031d2d2d58ed167ba14852a53329a203863af3734c66960ecc5a7ef63acdaa56",
+        "03-open.png": "c763624c32c9e5964d0112e180ab077a25df6915e11d27524c6af12f23655990",
+        "04-filtered.png": "65bcecbfc9af75f1653c41c3a9814910396d6246d3b70f6a03fb9c5ac76b4ff6"
+      },
+      "feel": {
+        "mode": "record",
+        "countsByScreen": {
+          "01-canvas.png": {
+            "font-size": 8,
+            "clipped-content": 4,
+            "toolbar-geometry-drift": 1
+          },
+          "02-timeline.png": {
+            "font-size": 31,
+            "clipped-content": 1,
+            "toolbar-geometry-drift": 1,
+            "repeated-rows": 1
+          },
+          "03-open.png": {
+            "font-size": 35,
+            "clipped-content": 1,
+            "toolbar-geometry-drift": 1,
+            "repeated-rows": 1
+          },
+          "04-filtered.png": {
+            "font-size": 33,
+            "clipped-content": 1,
+            "toolbar-geometry-drift": 1,
+            "repeated-rows": 1
+          }
+        },
+        "canvasLabelClipWarnings": [
+          {
+            "text": "镜 07",
+            "rectXYWH": [
+              158,
+              101,
+              30.79,
+              18
+            ]
+          },
+          {
+            "text": "镜 08",
+            "rectXYWH": [
+              518,
+              101,
+              30.79,
+              18
+            ]
+          },
+          {
+            "text": "Rain",
+            "rectXYWH": [
+              928.25,
+              101,
+              245.75,
+              18
+            ]
+          }
+        ],
+        "otherClipWarnings": "One canvas container and one empty div in each of the next three captures.",
+        "excludedIntermediateProbe": [
+          "waitForFunction.png"
+        ]
+      }
+    },
+    {
+      "locale": "en",
+      "theme": "dark",
+      "ok": true,
+      "guards": true,
+      "normalExit": true,
+      "exitCode": 0,
+      "reclaimed": true,
+      "failures": [],
+      "readback": {
+        "canvas": [
+          "Shot 07",
+          "Shot 08",
+          "Shot 09 · Rain"
+        ],
+        "timeline": [
+          "Shot 07",
+          "Shot 08",
+          "Shot 09 · Rain"
+        ],
+        "timelineModes": [
+          "full",
+          "full",
+          "full"
+        ],
+        "mention": [
+          {
+            "id": "card-7:take-7",
+            "kind": "video",
+            "text": "Shot 07",
+            "ariaLabel": "Shot 07",
+            "title": "Shot 07"
+          },
+          {
+            "id": "card-8:take-8",
+            "kind": "image",
+            "text": "Shot 08",
+            "ariaLabel": "Shot 08",
+            "title": "Shot 08"
+          },
+          {
+            "id": "card-9:take-9",
+            "kind": "image",
+            "text": "Shot 09 · Rain",
+            "ariaLabel": "Shot 09 · Rain",
+            "title": "Shot 09 · Rain"
+          }
+        ],
+        "query": "sHoT7",
+        "filtered": [
+          {
+            "id": "card-7:take-7",
+            "kind": "video",
+            "text": "Shot 07",
+            "ariaLabel": "Shot 07",
+            "title": "Shot 07"
+          }
+        ],
+        "measurements": 10,
+        "inFrame": 10,
+        "horizontalOverflow": 0,
+        "matchingMentionTextAriaTitle": 4
+      },
+      "screenSha256": {
+        "01-canvas.png": "ca44007a964965742932c7ec9c913e73637389f4267d1e7abe39f9ad2db04b35",
+        "02-timeline.png": "6acdfadf5b5561bbf85318d5d9c26a1d36278deb8469363f67a54438d0c429d4",
+        "03-open.png": "5e402c5fd14ae5b599937c26e8bcf38d847275b197b22c164aaee67216bd9c62",
+        "04-filtered.png": "b71bfb508449a4c635d4133cb7ce4fa0e159715e717353b965ff8bb541f78bea"
+      },
+      "feel": {
+        "mode": "record",
+        "countsByScreen": {
+          "01-canvas.png": {
+            "font-size": 8,
+            "clipped-content": 4,
+            "toolbar-geometry-drift": 1
+          },
+          "02-timeline.png": {
+            "font-size": 31,
+            "clipped-content": 1,
+            "toolbar-geometry-drift": 1,
+            "repeated-rows": 1
+          },
+          "03-open.png": {
+            "font-size": 35,
+            "clipped-content": 1,
+            "toolbar-geometry-drift": 1,
+            "repeated-rows": 1
+          },
+          "04-filtered.png": {
+            "font-size": 33,
+            "clipped-content": 1,
+            "toolbar-geometry-drift": 1,
+            "repeated-rows": 1
+          }
+        },
+        "canvasLabelClipWarnings": [
+          {
+            "text": "Shot 07",
+            "rectXYWH": [
+              158,
+              212,
+              44.7,
+              18
+            ]
+          },
+          {
+            "text": "Shot 08",
+            "rectXYWH": [
+              518,
+              212,
+              44.7,
+              18
+            ]
+          },
+          {
+            "text": "Rain",
+            "rectXYWH": [
+              942.16,
+              212,
+              231.84,
+              18
+            ]
+          }
+        ],
+        "otherClipWarnings": "One canvas container and one empty div in each of the next three captures.",
+        "excludedIntermediateProbe": [
+          "waitForFunction.png"
+        ]
+      }
+    }
+  ]
+}

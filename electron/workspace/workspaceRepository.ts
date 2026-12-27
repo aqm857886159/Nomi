@@ -1,5 +1,5 @@
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
-import { projectCardCover, type ProjectCardCover } from "../shared/projectCover";
+import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";

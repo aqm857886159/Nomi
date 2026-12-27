@@ -35,6 +35,7 @@ export type RuntimeToolDecision =
     problem?: GenerationProblem
     /** 被拒时那一面现在的样子（时间轴被创作者改过时带），原样交给模型看，省得它再读一次。 */
     now?: string
+    staleReason?: 'creator_hand_edit'
     /** Domain-level structured diagnostics (e.g. timeline move_overlap / stale_revision / clip_not_found). */
     diagnostics?: readonly CapabilityDiagnosticEntry[] }
 

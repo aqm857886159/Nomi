@@ -22,6 +22,10 @@
     {
       "path": "electron/productionRun/productionGenerationPlanEdits.ts",
       "symbol": "appendToGenerationPlan"
+    },
+    {
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "executeCanvasPlanPatchBatch"
     }
   ],
   "forbidden_derivations": [],

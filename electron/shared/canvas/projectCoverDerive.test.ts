@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { deriveProjectCover, projectCardCover } from './projectCover'
+import { lostFilePath } from './canvasLogDamage'
+import { deriveProjectCoverFromRaw, projectCardCover } from './projectCoverDerive'
 
-const derive = (nodes: unknown, max?: number) => deriveProjectCover({ payload: { generationCanvas: { nodes } } }, max)
+const derive = (nodes: unknown, max?: number) => deriveProjectCoverFromRaw({ payload: { generationCanvas: { nodes } } }, max)
 
 // 根治「纯导入视频项目封面加载失败」（2026-08-01）：封面派生必须按 result.type 分媒体类型，
 // 视频/音频的 url 塞进 <img> 必然 decode 失败。本测试钉住分流规则的每个分支。
@@ -94,21 +95,74 @@ describe('从整份项目里找画布', () => {
       generationCanvas: { nodes: [{ result: { type: 'image', url: 'https://cdn/top.png' } }] },
       payload: { generationCanvas: { nodes: [{ result: { type: 'image', url: 'https://cdn/inner.png' } }] } },
     }
-    expect(deriveProjectCover(raw)).toEqual({ imageUrls: ['https://cdn/inner.png'] })
+    expect(deriveProjectCoverFromRaw(raw)).toEqual({ imageUrls: ['https://cdn/inner.png'] })
   })
 
   it('无 payload 包裹时读顶层；payload 非对象时同样回落顶层', () => {
     expect(
-      deriveProjectCover({ generationCanvas: { nodes: [{ result: { type: 'video', url: 'https://cdn/top.mp4' } }] } }),
+      deriveProjectCoverFromRaw({ generationCanvas: { nodes: [{ result: { type: 'video', url: 'https://cdn/top.mp4' } }] } }),
     ).toEqual({ imageUrls: [], videoUrl: 'https://cdn/top.mp4' })
-    expect(deriveProjectCover({ payload: 'oops' })).toEqual({ imageUrls: [] })
+    expect(deriveProjectCoverFromRaw({ payload: 'oops' })).toEqual({ imageUrls: [] })
   })
 
   it('null / 非对象 / 无画布 → 空标记', () => {
-    expect(deriveProjectCover(null)).toEqual({ imageUrls: [] })
-    expect(deriveProjectCover(42)).toEqual({ imageUrls: [] })
-    expect(deriveProjectCover({})).toEqual({ imageUrls: [] })
-    expect(deriveProjectCover({ payload: {} })).toEqual({ imageUrls: [] })
+    expect(deriveProjectCoverFromRaw(null)).toEqual({ imageUrls: [] })
+    expect(deriveProjectCoverFromRaw(42)).toEqual({ imageUrls: [] })
+    expect(deriveProjectCoverFromRaw({})).toEqual({ imageUrls: [] })
+    expect(deriveProjectCoverFromRaw({ payload: {} })).toEqual({ imageUrls: [] })
+  })
+})
+
+describe('项目库按剪入版本、镜头、参考图依次选封面', () => {
+  const cast = { id: 'cast', kind: 'image', categoryId: 'cast', result: { type: 'image', url: 'cast.png' } }
+  const shot = { id: 'v', kind: 'video', shotIndex: 4, result: { type: 'video', url: 'new.mp4', thumbnailUrl: 'new.jpg' } }
+  const first = { type: 'video', sourceNodeId: 'v', startFrame: 8, endFrame: 12, url: 'old.mp4' }
+  const cover = (tracks: unknown[]) => deriveProjectCoverFromRaw({
+    payload: { generationCanvas: { nodes: [cast, shot] }, timeline: { tracks } },
+  })
+
+  it('按帧取最早画面，同帧主视频在底图前，片段没有海报时不能借新版或定妆图', () => {
+    expect(cover([
+      { type: 'audio', clips: [{ ...first, type: 'audio', url: 'music.mp3', startFrame: 0 }] },
+      { type: 'image', clips: [{ ...first, type: 'image', url: 'back.png' }] },
+      { type: 'video', clips: [
+        { ...first, startFrame: 9, thumbnailUrl: 'later.jpg' },
+        { ...first, startFrame: 0, endFrame: 0, thumbnailUrl: 'empty.jpg' },
+        first,
+      ] },
+    ])).toEqual({ imageUrls: [], videoUrl: 'old.mp4' })
+  })
+
+  it('剪入的海报、无画布的图片轨和只存来源节点的旧片段', () => {
+    expect(cover([{ type: 'video', clips: [{ ...first, thumbnailUrl: 'old.jpg' }] }]).imageUrls[0]).toBe('old.jpg')
+    expect(deriveProjectCoverFromRaw({ timeline: { tracks: [{ type: 'image', clips: [{ startFrame: 0, url: 'still.png' }] }] } }).imageUrls[0]).toBe('still.png')
+    expect(cover([{ type: 'visual', clips: [{ ...first, url: undefined }] }]).imageUrls[0]).toBe('new.jpg')
+  })
+
+  it('无可用片段，按镜号找有画面的镜头，跳过空结果，只有定妆图也可显示', () => {
+    expect(cover([null, { clips: 'oops' }, { type: 'audio', clips: [] }]).imageUrls[0]).toBe('new.jpg')
+    expect(derive([
+      cast, shot, { ...shot, shotIndex: 1, result: null },
+      { ...shot, id: 'two', shotIndex: 2, result: { type: 'video', url: 'two.mp4' } },
+    ])).toEqual({ imageUrls: [], videoUrl: 'two.mp4' })
+    expect(derive([cast])).toEqual({ imageUrls: ['cast.png'] })
+  })
+
+  it('已判定丢失的画面和损坏的视频海报不能盖住正确的媒体', () => {
+    const lost = { ...shot, shotIndex: 1, result: { type: 'image', url: `nomi-local://asset/p/${lostFilePath('gone')}` } }
+    expect(derive([lost, shot]).imageUrls[0]).toBe('new.jpg')
+    expect(cover([{ type: 'video', clips: [{ ...first, thumbnailUrl: first.url }] }]))
+      .toEqual({ imageUrls: [], videoUrl: first.url })
+  })
+
+  it('宽高比跟着剪进去的那一版：节点后来重做过，就不借它的尺寸', () => {
+    const clip = { type: 'video', sourceNodeId: 'v', startFrame: 0, url: 'old.mp4' }
+    const ratio = (url: string) => deriveProjectCoverFromRaw({ payload: {
+      generationCanvas: { nodes: [{ ...shot, result: { type: 'video', url }, meta: { videoWidth: 720, videoHeight: 1280 } }] },
+      timeline: { tracks: [{ type: 'video', clips: [clip] }] },
+    } }).aspectRatio
+    expect(ratio('old.mp4')).toBe(720 / 1280)
+    expect(ratio('new.mp4')).toBeUndefined()
   })
 })
 

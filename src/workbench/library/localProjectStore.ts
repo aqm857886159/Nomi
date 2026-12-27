@@ -9,7 +9,7 @@ import type {
   WorkbenchProjectRecordV1 as LocalProjectRecord,
   WorkbenchProjectSummary as LocalProjectSummary,
 } from '../project/projectRecordSchema'
-import { projectCardCover } from '../../../electron/shared/projectCover'
+import { projectCardCover } from '../../../electron/shared/canvas/projectCoverDerive'
 
 const LOCAL_PROJECTS_SWR_KEY = 'nomi:local-projects:v1'
 

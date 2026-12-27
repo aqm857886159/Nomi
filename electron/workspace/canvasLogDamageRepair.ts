@@ -7,12 +7,12 @@ import { readAssetSidecarMeta } from "../assets/assetSidecar";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { productionRunsRoot } from "../productionRun/productionRunPaths";
 import type { ProductionArtifact } from "../productionRun/productionRunTypes";
-import { hasLostText, hasUnknownAddress, isDamaged, isLostAddress, isMaskedAddress, lostFilePath, someString } from "../shared/canvas/canvasLogDamage";
+import { hasLostText, hasUnknownAddress, isDamaged, isMaskedAddress, lostFilePath, someString } from "../shared/canvas/canvasLogDamage";
 import { readParameterReferenceSlotsContract } from "../shared/contracts/parameterReferenceContract";
 import { GENERIC_REFERENCE_KEYS } from "../shared/modelArchetypes/referenceKeys";
 import { readJson } from "../runtimePaths";
 import { isProductionRunRecord, productionJobResults } from "../shared/productionShotPhase";
-import { deriveProjectCover, type ProjectCover } from "../shared/projectCover";
+import { deriveProjectCoverFromRaw, type ProjectCover } from "../shared/canvas/projectCoverDerive";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { workspaceProjectBackupFile } from "./workspacePaths";
 
@@ -188,9 +188,6 @@ export function repairCanvasLogDamage<T extends { id: string }>(manifest: T, roo
 
 /** 项目库封面：推出来的地址坏了，才按补过的画布再推一次；还是坏的不拿去当封面。 */
 export function coverWithoutDamage(manifest: { id: string }, rootPath: string): ProjectCover {
-  const cover = deriveProjectCover(manifest);
-  if (!hasUnknownAddress(cover)) return cover;
-  // 宽高比说的是第一件；它可能正是丢了的那件，所以不带，卡片等画面到了自己量。
-  const { imageUrls, videoUrl } = deriveProjectCover(repairCanvasLogDamage(manifest, rootPath));
-  return { imageUrls: imageUrls.filter((url) => !isLostAddress(url)), ...(videoUrl && !isLostAddress(videoUrl) ? { videoUrl } : {}) };
+  const cover = deriveProjectCoverFromRaw(manifest);
+  return hasUnknownAddress(cover) ? deriveProjectCoverFromRaw(repairCanvasLogDamage(manifest, rootPath)) : cover;
 }

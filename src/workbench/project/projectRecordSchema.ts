@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { CategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
-import type { ProjectCardCover } from '../../../electron/shared/projectCover'
+import type { ProjectCardCover } from '../../../electron/shared/canvas/projectCoverDerive'
 import { canvasScopeStampSchema, type CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
 import { createDefaultTimeline, saveTimeline, type SavedTimeline } from '../timeline/kernel/timelineSavedForm'

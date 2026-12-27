@@ -46,7 +46,7 @@ import {
   normalizeSummary,
   seedDocFromMarkdown,
 } from './projectNormalize'
-import { deriveProjectCover, projectCardCover, type ProjectCover } from '../../../electron/shared/projectCover'
+import { deriveProjectCoverFromRaw, projectCardCover, type ProjectCover } from '../../../electron/shared/canvas/projectCoverDerive'
 import i18n, { getAppLocale } from '../../i18n'
 import { invalidateAllProjectAssets } from '../assets/useAllProjectAssets'
 
@@ -365,7 +365,7 @@ export async function saveProjectRecord(
   const existingRevision = existing?.revision ?? 0
   // 封面 = 本次保存内容的现场派生（媒体类型分流）。刻意不沿用 existing 旧封面：
   // 「派生为空就 keep 旧值」会让陈旧 URL（换环境失效 / 视频 url 混 <img>）永远钉在列表里。
-  const cover = deriveProjectCover(state)
+  const cover = deriveProjectCoverFromRaw(state)
   const summary: WorkbenchProjectSummary = {
     id,
     name: existing?.name || i18n.t('runtime.project.untitled'),
