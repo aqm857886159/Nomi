@@ -361,7 +361,7 @@ try {
   const generationContext = resultTextJson(generationContextResult)
   const videoModel = (generationContext.videoModels || resultData(generationContextResult).videoModels || []).find((model) => model.providerId === 'apimart')
   check(Boolean(videoModel?.modelId), 'C9 generation_context 返回假供应商视频模型')
-  const importedReference = await call(mcp, 'nomi_asset_import', { projectId: c9ProjectId, path: provider.referencePath, title: 'C9 reference' })
+  const importedReference = await call(mcp, 'nomi_asset_import', { projectId: c9ProjectId, leaseHandle: c9Lease, path: provider.referencePath, title: 'C9 reference' })
   const importedData = resultTextJson(importedReference)
   console.log('  C9 imported reference payload=', JSON.stringify({ text: parseToolResult(importedReference).text, structured: importedReference.structuredContent }))
   const referenceAssetId = importedData.assetId || resultData(importedReference).assetId
@@ -474,7 +474,7 @@ try {
   const c9bElicitSessionData = resultTextJson(c9bElicitSession)
   const c9bElicitLease = c9bElicitSessionData.leaseHandle || resultData(c9bElicitSession).leaseHandle
   check(typeof c9bElicitLease === 'string' && c9bElicitLease.length > 20, 'C9b elicitation 客户端 session/open 成功')
-  const c9bElicitImportedReference = await call(c9bClient, 'nomi_asset_import', { projectId: c9bElicitProjectId, path: provider.referencePath, title: 'C9b reference' })
+  const c9bElicitImportedReference = await call(c9bClient, 'nomi_asset_import', { projectId: c9bElicitProjectId, leaseHandle: c9bElicitLease, path: provider.referencePath, title: 'C9b reference' })
   const c9bElicitImportedData = resultTextJson(c9bElicitImportedReference)
   const c9bElicitReference = {
     assetId: c9bElicitImportedData.assetId || resultData(c9bElicitImportedReference).assetId,
@@ -565,7 +565,7 @@ try {
   const c10RunId = c10RunData.runId || resultData(c10RunResult).runId
   check(typeof c10Lease === 'string' && typeof c10RunId === 'string', 'C10 断连项目已建立可观察 Run')
   const c10InFlight = c10Client.callTool('nomi_read', {
-    target: 'run_events', projectId: c10ProjectId, runId: c10RunId, afterCursor: 999_999, waitMs: 25_000,
+    target: 'run_events', projectId: c10ProjectId, leaseHandle: c10Lease, runId: c10RunId, afterCursor: 999_999, waitMs: 25_000,
   }, { timeoutMs: 30_000 }).then(() => null, (error) => error)
   await new Promise((resolve) => setTimeout(resolve, 250))
   const c10Exit = await c10Client.disconnect()
@@ -584,12 +584,12 @@ try {
 
   // C11: inspect a completed single-shot canvas Run and its video artifact poster.
   const c11RunId = canvasRunIds[0]
-  const c11Run = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: c11RunId })
+  const c11Run = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, leaseHandle: c9Lease, runId: c11RunId })
   const c11RunData = resultTextJson(c11Run)
   const c11Artifacts = c11RunData.artifacts || resultData(c11Run).artifacts || []
   const videoArtifact = c11Artifacts.find((artifact) => artifact.kind === 'video') || c11Artifacts[0]
   check(Boolean(videoArtifact?.artifactId && typeof videoArtifact?.projectRelativePath === 'string' && videoArtifact.projectRelativePath.length > 0), 'C11 单镜画布 Run 物化视频 artifact 带 projectRelativePath')
-  const artifactResult = await call(mcp, 'nomi_read', { target: 'artifact', projectId: c9ProjectId, runId: c11RunId, artifactId: videoArtifact.artifactId })
+  const artifactResult = await call(mcp, 'nomi_read', { target: 'artifact', projectId: c9ProjectId, leaseHandle: c9Lease, runId: c11RunId, artifactId: videoArtifact.artifactId })
   check(Boolean(artifactResult.structuredContent?.nomiRunData), 'C11 artifact structuredContent 带 nomiRunData')
   const artifactData = resultTextJson(artifactResult)
   check(Boolean(artifactData.poster || artifactResult.structuredContent?.nomiRunData?.poster), 'C11 视频 artifact structuredContent 带 poster')
