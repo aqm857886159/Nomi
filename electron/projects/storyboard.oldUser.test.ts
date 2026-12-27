@@ -37,6 +37,8 @@ it('opens a real v0.24.1 storyboard with every authored field and no project wri
     expect(opened).not.toBeNull()
     expect(opened?.payload).toEqual({
       ...originalRecord.payload,
+      // 属性和对话合成右边一张卡以后，老版分开记的那几项不再读：片库、右边那张卡、时间轴的大小照旧，摆法由大小算出来。
+      editingPanelLayout: { sourceWidth: 300, assistantWidth: 390, timelineHeight: 260, visibility: { source: true } },
       timeline: { ...originalRecord.payload.timeline, aspect: '9:16', aspectAuthority: 'storyboard', resolution: '1080p', quality: 'standard' },
     })
     expect(useWorkbenchStore.getState().workbenchDocuments).toEqual(originalRecord.payload.workbenchDocuments)

@@ -127,10 +127,9 @@ export const PRIMITIVES_MENU_STATES: readonly LabState[] = [
     id: 'pm-03-groups-checkbox-radio',
     name: 'WorkbenchMenu · 分组标题 + checkbox + radio（选完不关 / 选完就关）',
     source: SOURCE_MENU,
-    // 这个形状现役长在剪辑顶栏「布局」菜单里（手写 role="menuitemcheckbox"/"menuitemradio"），
-    // 还没迁到原语——所以 coverage 是 component-only：能力在，生产尚无调用点走它。
-    mirrors: ['src/workbench/preview/EditingLayoutMenu.tsx:87', 'src/workbench/preview/EditingLayoutMenu.tsx:108'],
-    coverage: 'component-only',
+    // 剪辑页顶栏的「布局」菜单就是它。
+    mirrors: 'src/workbench/preview/EditingLayoutMenu.tsx:37',
+    coverage: 'shell',
     capture: 'viewport',
     render: () => (
       <Stateful initial={{ panels: ['inspector'], preset: 'edit' }}>
@@ -152,7 +151,7 @@ export const PRIMITIVES_MENU_STATES: readonly LabState[] = [
                     id: panel,
                     label: { inspector: '属性', assets: '素材', timeline: '时间轴' }[panel],
                     checked: value.panels.includes(panel),
-                    // 面板开关是多选：选完**不关**（现役 EditingLayoutMenu.tsx:93 有意如此）。
+                    // 面板开关是多选：选完**不关**（现役 EditingLayoutMenu 有意如此）。
                     closeOnSelect: false,
                     onCheckedChange: (checked) => setValue({
                       ...value,

@@ -129,28 +129,16 @@ describe('没选中任何一段', () => {
 })
 
 describe('选中一段', () => {
-  it('镜头：中间出「重新生成镜 02」，点了就是它；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
+  it('镜头：中间什么都不出，再出一版在右边那张卡里；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
     select('2')
-    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'regenerate', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
-    expect(item('regenerate').textContent).toBe('重新生成镜 02')
-    press('regenerate')
-    expect(regenerate).toHaveBeenCalledWith('2')
+    expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(hint('delete')).toBe('删除镜 02（⌫）')
     expect(hint('split')).toBe('分割镜 02（S）')
   })
 
-  it('自己导入的素材、配乐：没有东西可以重新生成，中间那一格空着', () => {
-    for (const id of ['own', 'music']) {
-      select(id)
-      expect(items()).not.toContain('regenerate')
-    }
+  it('配乐：删除说的是它的名字', () => {
+    select('music')
     expect(hint('delete')).toBe('删除「雨夜钢琴」（⌫）')
-  })
-
-  it('这一镜正在生成：钮还在原地，点不了', () => {
-    act(() => useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'running' })] }))
-    select('2')
-    expect(item('regenerate').disabled).toBe(true)
   })
 
   it('选中的是字幕：删除说的是字幕', () => {
@@ -188,10 +176,10 @@ describe('有一镜没生成出来', () => {
     expect(item('failed').textContent).not.toContain(i18n.t('timelineEditor.toolbar.keepsPrevious', { reason: 'upstream says no' }))
   })
 
-  it('选中了别的镜，中间说的是选中的那一镜', () => {
+  it('选中了别的好镜头，中间就空着', () => {
     fail()
     select('1')
     expect(items()).not.toContain('failed')
-    expect(item('regenerate').textContent).toBe('重新生成镜 01')
+    expect(items()).not.toContain('regenerate')
   })
 })

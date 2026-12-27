@@ -8,6 +8,7 @@ import {
   machineHold,
   openAgent,
   setAgentWindowNarrow,
+  setPreviewCardFits,
   shownForm,
   useAgentFormStore,
   type AgentForm,
@@ -32,13 +33,19 @@ const persisted = (): string | null => saved.get(AGENT_FORM_STORAGE_KEY) ?? null
 
 type Stored = 'collapsed' | 'float' | 'dock'
 
+/** 剪辑页放不放得下由那一排自己量，另外三页看整窗。 */
+const narrow = (surface: AgentFormSurface, on: boolean, options?: { animate?: boolean }): void => {
+  if (surface === 'preview') setPreviewCardFits(!on, options)
+  else setAgentWindowNarrow(on, options)
+}
+
 /** 从宽窗起，人把这一页摆成某个样子（宽窗写人选的那份），再拉窄。 */
 function start(surface: AgentFormSurface, stored: Stored): string | null {
   useAgentFormViewStore.setState(useAgentFormViewStore.getInitialState(), true)
   useAgentFormStore.setState(useAgentFormStore.getInitialState(), true)
   const prefs = stored === 'collapsed' ? { collapsed: true } : { placement: stored, collapsed: false }
   useAgentFormStore.setState((state) => ({ bySurface: { ...state.bySurface, [surface]: { ...state.bySurface[surface], ...prefs } } }))
-  setAgentWindowNarrow(true, { animate: false })
+  narrow(surface, true, { animate: false })
   return persisted()
 }
 
@@ -48,13 +55,13 @@ function run(step: (typeof steps)[number], surface: AgentFormSurface): void {
   if (step === 'collapse') collapseAgent(surface)
   if (step === 'machineCollapse') machineHold(surface, 'collapsed')
   if (step === 'machineOpen') machineHold(surface, 'open')
-  if (step === 'cross') { setAgentWindowNarrow(false); setAgentWindowNarrow(true) }
+  if (step === 'cross') { narrow(surface, false); narrow(surface, true) }
 }
 
 beforeEach(() => saved.clear())
 
 describe('不变量：窄窗档里除了明确选摆法，存档逐字相等；拉宽回来是自己存的样子', () => {
-  for (const surface of ['creation', 'generation'] as AgentFormSurface[]) {
+  for (const surface of ['creation', 'generation', 'preview'] as AgentFormSurface[]) {
     for (const stored of ['collapsed', 'float', 'dock'] as Stored[]) {
       it(`${surface} 存着 ${stored}：5 种动作取 3 下的全部排列（125 条序列）`, () => {
         const wideShown: AgentForm = stored
@@ -62,7 +69,7 @@ describe('不变量：窄窗档里除了明确选摆法，存档逐字相等；�
           const before = start(surface, stored)
           run(a, surface); run(b, surface); run(c, surface)
           expect(persisted(), `${a} → ${b} → ${c}`).toBe(before)
-          setAgentWindowNarrow(false)
+          narrow(surface, false)
           expect(shownForm(surface), `${a} → ${b} → ${c} 后拉宽`).toBe(wideShown)
         }
       })

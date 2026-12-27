@@ -213,6 +213,7 @@ import {
   chooseAgentPlacement,
   collapseAgent,
   setAgentWindowNarrow,
+  setPreviewCardFits,
   shownForm,
   useAgentFormStore,
   type AgentFormSurface,
@@ -445,13 +446,15 @@ function mountTopbarAndHost(options: MountOptions = {}) {
   useWorkbenchStore.setState({ workspaceMode: workspaceMode ?? 'creation', agentRecallNonce: 0, projectAgentDockCollapsed: false } as never)
 
   // 先在宽窗下把本页存成目标初始形态，再切回初始宽度，确保 localStorage 有基线存档可做逐字节比对。
-  setAgentWindowNarrow(false, { animate: false })
+  // 剪辑页不看窗口多宽，看那一排放不放得下右边那张卡。
+  const narrow = (on: boolean) => { setAgentWindowNarrow(on, { animate: false }); setPreviewCardFits(!on, { animate: false }) }
+  narrow(false)
   if (options.initialForm === 'collapsed') collapseAgent(surface)
   else if (options.initialForm === 'float') chooseAgentPlacement(surface, 'float')
   else if (options.initialForm === 'dock') chooseAgentPlacement(surface, 'dock')
   // 强制触发一次 persist 写盘，让磁盘基线非空。
   useAgentFormStore.setState((state) => ({ bySurface: { ...state.bySurface } }))
-  setAgentWindowNarrow(width < 1060, { animate: false })
+  narrow(width < 1060)
 
   // 真实面板在收起时挪进 hidden 容器，focus 必然落空；只有展开后（shownForm !== 'collapsed'）焦点才能真正落进编辑器。
   const editor = createComposerEditor(() => shownForm(surface) !== 'collapsed')

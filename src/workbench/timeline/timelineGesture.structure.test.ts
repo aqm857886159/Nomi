@@ -24,7 +24,7 @@ const nodesRoot = path.join(process.cwd(), 'src/workbench/generationCanvas/nodes
 const previewRoot = path.join(process.cwd(), 'src/workbench/preview')
 const scanned = [
   ...walk(timelineRoot),
-  ...['OverlaySelectionBox.tsx', 'TimelinePreview.tsx', 'inspector/PreviewInspector.tsx'].map((name) => path.join(previewRoot, name)),
+  ...['OverlaySelectionBox.tsx', 'TimelinePreview.tsx', 'PreviewControlBar.tsx', 'inspector/PreviewInspector.tsx', 'inspector/TextClipFields.tsx'].map((name) => path.join(previewRoot, name)),
   ...fs.readdirSync(nodesRoot).filter((name) => /^ClipNode.*\.tsx$/.test(name)).map((name) => path.join(nodesRoot, name)),
 ].map((file) => ({ file: rel(file), source: read(file) }))
 
@@ -59,11 +59,20 @@ describe('timeline gestures go through one pointer session', () => {
   })
 
   // 打断就回到拖之前、松手才记一步撤销，都写在 useTimelineEditSession 里；拖着改内容的地方只许用它。
-  it.each(['timeline/TimelineClip.tsx', 'timeline/TimelineTextTrack.tsx', 'preview/OverlaySelectionBox.tsx', 'preview/TimelinePreview.tsx', 'preview/inspector/PreviewInspector.tsx'])(
+  it.each(['timeline/TimelineClip.tsx', 'timeline/TimelineTextTrack.tsx', 'preview/OverlaySelectionBox.tsx', 'preview/TimelinePreview.tsx'])(
     '%s drags timeline content through the shared edit session', (name) => {
       const source = scanned.find(({ file }) => file.endsWith(name))!.source
       expect(source).toMatch(/= useTimelineEditSession\(\)/)
       expect(source).toMatch(/startEditSession\(\{/)
+    })
+
+  // 滑杆按住拖一次只算一步撤销，写在 useTimelineSlider 里；改时间轴内容的滑杆都把它返回的几样原样交给控件。
+  it.each(['preview/PreviewControlBar.tsx', 'preview/inspector/PreviewInspector.tsx', 'preview/inspector/TextClipFields.tsx'])(
+    '%s changes timeline content by slider through the shared slider session', (name) => {
+      const source = scanned.find(({ file }) => file.endsWith(name))!.source
+      const sliders = source.match(/useTimelineSlider\(/g)?.length ?? 0
+      expect(sliders).toBeGreaterThan(0)
+      expect(source.match(/\{\.\.\.\w*[sS]lide\}/g)).toHaveLength(sliders)
     })
 
   it('no component captures, commits or reverts a timeline gesture by hand', () => {

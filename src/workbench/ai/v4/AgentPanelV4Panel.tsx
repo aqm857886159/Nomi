@@ -28,6 +28,7 @@ import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './Agen
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
+import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
@@ -36,7 +37,7 @@ import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOff
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
-import { V4Row } from './AgentPanelV4Row'
+import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
@@ -50,6 +51,7 @@ import {
   QueueRowData,
   V4ComposerReference,
   V4FlowItem,
+  type V4PanelCard,
 } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
@@ -145,6 +147,8 @@ export type AgentPanelV4PanelProps = {
    * 不给（设计实验室、单测）= 只在挂载时落到底。
    */
   conversationKey?: string
+  /** 剪辑页右边那张卡。不给 = 另外三页的样子。 */
+  card?: V4PanelCard
 }
 
 /** 对话流里的一条 = 一个积木；哪个积木由 kind 决定，壳不认识内容。 */
@@ -163,7 +167,7 @@ function V4FlowRowImpl({
 }): JSX.Element {
   const labels = useV4Labels()
   const at = index ?? 0
-  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} darkMode={darkMode} />
+  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} darkMode={darkMode} />
   if (item.kind === 'assistant') {
     // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
     // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」还要多一个条件——
@@ -235,6 +239,16 @@ function V4FlowRowImpl({
 
 export const V4FlowRow = React.memo(V4FlowRowImpl)
 
+/**
+ * 选着一段时，光标一离开输入块它就收起一行，它上面的几块（一问一答、排队的话、要他点头的卡）跟着往下挪。
+ * 按下按钮的那一瞬间就挪，松手点到的已经不是刚才那颗，等于没点。所以按下时光标留在输入块里。
+ */
+function keepAskOpen(event: React.MouseEvent): void {
+  const ask = '[data-v4-block="composer"]'
+  const pressed = event.target as Element
+  if (pressed.closest('button, summary, label, a') && !pressed.closest(ask) && document.activeElement?.closest(ask)) event.preventDefault()
+}
+
 export function AgentPanelV4Panel({
   flow,
   legacy,
@@ -265,6 +279,7 @@ export function AgentPanelV4Panel({
   onCollapse,
   persona,
   conversationKey,
+  card,
 }: AgentPanelV4PanelProps): JSX.Element {
   const { t } = useTranslation()
   const workspaceFrame = useWorkspacePanelFrame()
@@ -283,6 +298,7 @@ export function AgentPanelV4Panel({
     slot?.spendConfirmationId, !headerSlot?.collapsed,
   )
   const labels = useV4Labels()
+  const contextRing = <V4ContextRing usage={context} labels={labels.context} ringOnly={Boolean(card)} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
   const flowHandlersRef = React.useRef(flowHandlers)
   flowHandlersRef.current = flowHandlers
   const flowHandlerKeys = flowHandlers
@@ -311,6 +327,18 @@ export function AgentPanelV4Panel({
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
   const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
+  const quiet = Boolean(card?.side)
+  const drawRow = (row: (typeof rows)[number]): JSX.Element => {
+    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+    const { item, index } = row
+    return (
+      <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
+        <V4FlowRow item={item} index={index} darkMode={darkMode} handlers={stableFlowHandlers} />
+        {/* 宿主提示跟着原行，收起过程行也看得见。 */}
+        {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
+      </React.Fragment>
+    )
+  }
   // 跟到底交给现成库 use-stick-to-bottom（StackBlitz，MIT）：它看的是**内容高度**——流式长字、卡片展开、
   // 图片撑高都算，不看条目数；人往上翻（滚轮 / 拖滚动条 / 拖选文字）就松开不拽他，滚回离底 70px 以内自己重新跟上。
   // 这里只留两件本来就属于我们的事：「加载更早」时钉住他读到的那一行；收起 / 换形态回来时回到原处（定稿 §11.2）。
@@ -320,6 +348,13 @@ export function AgentPanelV4Panel({
   const followingRef = React.useRef(true)
   followingRef.current = stuck.isAtBottom
   const lastScrollTopRef = React.useRef(0)
+  /** 对话流看不见的时候（收起、换形态、剪辑页选中一段）记着的读到哪；看得见时是 null。 */
+  const frozenRef = React.useRef<{ top: number; following: boolean } | null>(null)
+  /** 落到最新一条并接着跟。此刻看不见的话，等看得见那一刻再落。 */
+  const followLatest = React.useCallback(() => {
+    if (frozenRef.current) frozenRef.current.following = true
+    void scrollToBottom('instant')
+  }, [scrollToBottom])
 
   const syncStickToBottomNow = React.useCallback(() => {
     const node = scrollRef.current
@@ -370,9 +405,7 @@ export function AgentPanelV4Panel({
     syncStickToBottomNow()
   }, [flow, syncStickToBottomNow])
   // 进了另一条对话（切线程 / 换面 / 换项目）：落到它的最新一条。这是一个明确的动作，不靠记忆、不看条目数。
-  React.useLayoutEffect(() => {
-    void scrollToBottom('instant')
-  }, [conversationKey, scrollToBottom])
+  React.useLayoutEffect(() => { followLatest() }, [conversationKey, followLatest])
   /**
    * 收起成小球、换停靠 / 浮窗：同一棵面板的 DOM 被挪进隐藏容器或别的挂点（`ShellAgentHost` 的 reverse portal，
    * 不卸载），浏览器把滚动位置清零、库也因为高度归零重新挂上跟随。回来时照收起前那一刻还原：
@@ -384,19 +417,18 @@ export function AgentPanelV4Panel({
     if (!node) return undefined
     const content = contentRef.current
     lastScrollTopRef.current = node.scrollTop
-    let frozen: { top: number; following: boolean } | null = null
     const remember = (): void => {
-      if (!frozen && node.clientHeight > 0) lastScrollTopRef.current = node.scrollTop
+      if (!frozenRef.current && node.clientHeight > 0) lastScrollTopRef.current = node.scrollTop
     }
     const observer = new ResizeObserver((entries) => {
       const containerEntry = entries.find(entry => entry.target === node)
       if (containerEntry) {
         if (containerEntry.contentRect.height === 0) {
-          frozen ??= { top: lastScrollTopRef.current, following: followingRef.current }
+          frozenRef.current ??= { top: lastScrollTopRef.current, following: followingRef.current }
           return
         }
-        const back = frozen
-        frozen = null
+        const back = frozenRef.current
+        frozenRef.current = null
         const following = back ? back.following : followingRef.current
         const top = back ? back.top : lastScrollTopRef.current
         if (following) {
@@ -408,7 +440,7 @@ export function AgentPanelV4Panel({
         }
         return
       }
-      if (!frozen) syncStickToBottomNow()
+      if (!frozenRef.current) syncStickToBottomNow()
     })
     node.addEventListener('scroll', remember, { passive: true })
     observer.observe(node)
@@ -468,9 +500,9 @@ export function AgentPanelV4Panel({
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
     setRejectFollowUp(null)
     // 发出去的那句永远要看得见：他刚才翻在半路也拉回最新一条，接着跟（拍板 2）。
-    void scrollToBottom('instant')
+    followLatest()
     onComposerSubmit?.(choice)
-  }, [onComposerSubmit, scrollToBottom])
+  }, [followLatest, onComposerSubmit])
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
@@ -481,12 +513,16 @@ export function AgentPanelV4Panel({
         className={cn('flex flex-col', workspacePanelFrame)}
         style={{ width, height }}
         data-v4-panel="true"
+        onMouseDown={quiet ? keepAskOpen : undefined}
       >
+        {card?.side}
         <header
-          className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
+          className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName,
+            card && 'border-b-0 pl-4 pr-2.5 text-body', quiet && 'hidden')}
           data-board="agent.header.crisp-single-tier"
           {...dockedHeaderDragProps}
         >
+          {card ? <h3 className="m-0 shrink-0 text-body font-semibold text-nomi-ink">{card.title}</h3> : (
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (
               <span className="relative block size-[38px] shrink-0" aria-hidden="true">
@@ -500,30 +536,13 @@ export function AgentPanelV4Panel({
             ) : null}
             <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
           </span>
-          {personaStatus === 'needs-confirm' && personaPending > 0 ? (
-            <span
-              className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-pill bg-nomi-warning-soft px-2 text-caption font-medium tabular-nums leading-none text-nomi-warning-ink ring-1 ring-inset ring-nomi-warning-edge"
-              data-v4-header-status="needs-confirm"
-              data-v4-header-pending={personaPending}
-            >
-              {labels.headerStatus.needsConfirm(personaPending)}
-            </span>
-          ) : personaStatus === 'running' ? (
-            <span className="truncate text-caption font-normal text-nomi-accent" data-v4-header-status="running">
-              {labels.headerStatus.running}
-            </span>
-          ) : personaStatus === 'done' ? (
-            <span className="whitespace-nowrap text-caption font-normal text-nomi-ink-60" data-v4-header-status="done">
-              {labels.headerStatus.done}
-            </span>
-          ) : personaStatus === 'failed' ? (
-            <span className="whitespace-nowrap text-caption font-medium text-nomi-danger" data-v4-header-status="failed">
-              {labels.headerStatus.failed}
-            </span>
-          ) : null}
+          )}
+          <V4HeaderStatus status={personaStatus} pending={personaPending} labels={labels.headerStatus} detail={card?.detail} />
           <span className="flex-1" />
-          {headerSlot ? (
-            <V4HeaderShellActions slot={headerSlot} compact={width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
+          {card?.close ? (
+            <WorkbenchIconButton size="sm" icon={<IconX />} label={card.close.label} onClick={card.close.onClose} />
+          ) : headerSlot ? (
+            <V4HeaderShellActions slot={headerSlot} compact={!card && width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
           ) : (
           <span className="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
             <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
@@ -535,46 +554,21 @@ export function AgentPanelV4Panel({
           </span>
           )}
         </header>
-        {headerSlot?.dockDragHint ? (
-          <V4Row
-            as="div"
-            role="status"
-            aria-live="polite"
-            data-agent-dock-drag-hint="true"
-            className="shrink-0 gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
+        {headerSlot?.dockDragHint && !quiet ? <V4DockDragHint hint={headerSlot.dockDragHint} /> : null}
+        {legacyNotice && !quiet ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
+        <div className={cn('relative flex min-h-0 flex-1 flex-col', quiet && 'hidden')}>
+          <div
+            ref={scrollRef}
+            className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3', card && 'px-4 pt-2 [mask-image:linear-gradient(transparent,#000_22px)]')}
+            data-v4-flow="true"
           >
-            <span className="min-w-0 flex-1">{headerSlot.dockDragHint.text}</span>
-            <WorkbenchIconButton
-              size="sm"
-              iconTier="corner"
-              icon={<IconX />}
-              label={headerSlot.dockDragHint.dismissLabel}
-              onClick={headerSlot.dockDragHint.onDismiss}
-              data-agent-dock-drag-hint-dismiss="true"
-              className="size-5 shrink-0 text-nomi-info-ink opacity-80 hover:bg-nomi-ink-05 hover:text-nomi-info-ink hover:opacity-100"
-            />
-          </V4Row>
-        ) : null}
-        {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3" data-v4-flow="true">
             {/* 跟到底量的是这一层的高度；`grow` 让空态在内容不满时照样垂直居中。 */}
             <div ref={contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
               {/* 空态只在**流为空**时占这块地方：来了第一条消息它就永远不再出现，
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
-              {rows.map(row => {
-                if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
-                const { item, index } = row
-                return (
-                  <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
-                    <V4FlowRow item={item} index={index} darkMode={darkMode} handlers={stableFlowHandlers} />
-                    {/* 宿主提示跟着原行，收起过程行也看得见。 */}
-                    {flowItemNotices(item).map((notice, position) => <V4ReceiptNotice key={position} text={notice} />)}
-                  </React.Fragment>
-                )
-              })}
+              {rows.map(drawRow)}
               {flowTail}
             </div>
           </div>
@@ -590,6 +584,14 @@ export function AgentPanelV4Panel({
             />
           )}
         </div>
+        <V4LastExchange
+          shown={quiet}
+          rows={rows}
+          running={composer?.mode === 'running'}
+          conversationKey={conversationKey}
+          drawRow={drawRow}
+          onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
+        />
         <V4InterventionSlot
           slot={slot}
           slotBody={slotBody}
@@ -607,10 +609,12 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5')}>
+        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
+          {card ? null : (
           <div className="flex items-center justify-end px-1 empty:hidden">
-            <V4ContextRing usage={context} labels={labels.context} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
+            {contextRing}
           </div>
+          )}
           {errorBanner}
           {composerBanner}
           <AgentPanelV4Composer
@@ -620,6 +624,17 @@ export function AgentPanelV4Panel({
             onSubmit={onComposerSubmit ? submitAndFollow : undefined}
             mode={composer?.mode ?? 'idle'}
             permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
+            card={card && {
+              placeholder: card.placeholder,
+              brief: quiet,
+              // 有事等人答、或者刚没做成，位置让给那张卡，形象不再占一格。
+              face: slot || personaStatus === 'failed' ? undefined : (
+                <span className="relative block size-10 shrink-0" aria-hidden="true">
+                  <NomiAgentFace pose={personaFace} size={40} className="[&_[data-nomi-agent-body]]:shadow-none" ringProps={{ 'data-v4-header-progress': true }} />
+                </span>
+              ),
+              ring: contextRing,
+            }}
           />
         </div>
       </section>

@@ -1,0 +1,878 @@
+{
+  "$comment": "剪辑页四块卡（2026-12-27）。整屏的图不进公开仓库，这里只登记元素。",
+  "board": "EditingDesk",
+  "approvedOn": "2026-12-26",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "figure",
+    "place": "corner",
+    "why": "右边那张卡收着时纸人在右下角；卡开着时它在输入框里说话，一屏只有这一个"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-26",
+    "approver": "用户",
+    "quote": "「它好像跟上边的连通了……和左右的空间不太一样」「要能够调那个比例……剪映里边那个功能」",
+    "canvas": "2026-12-26-editing 的 01 到 17",
+    "source": "#329"
+  },
+  "supersedes": "docs/design/boards/2026-11-04-preview-narrow-panels/PreviewNarrowPanels.board.json",
+  "designIntent": "看着名字点中一镜，在右边改掉，或者对着它说一句话改掉；竖版横版一起交，加横版不会动竖版。",
+  "priorArt": "designs/preview/2026-12-26-editing@bc4899f84875fc8acbad8d4452ba7e4aa34c316b",
+  "boundarySheet": [
+    {
+      "where": "一条片里有几种画幅",
+      "max": "7 种",
+      "source": "src/workbench/preview/previewAspectRatios.ts:12",
+      "layout": "两三种并排放小图，只有正在看的写字；再多或者卡窄，收成一颗，看哪种在它的菜单里挑",
+      "board": "EditingDesk",
+      "element": "aspect.switch"
+    },
+    {
+      "where": "画幅菜单里几行",
+      "max": "7 行",
+      "source": "src/workbench/preview/previewAspectRatios.ts:12",
+      "layout": "一屏放得下，不滚",
+      "board": "EditingDesk",
+      "element": "aspect.add"
+    },
+    {
+      "where": "片库里几个镜头",
+      "max": "没有上限，画到 40 镜",
+      "source": "src/workbench/timeline/ 里没有上限；助手一次最多放 48 段（electron/shared/timeline/timelineOperations.ts:27）",
+      "layout": "往下滚，停下来总在整排",
+      "board": "EditingDesk",
+      "element": "source.shots"
+    },
+    {
+      "where": "片库里几句字幕",
+      "max": "没有上限，画到 40 句",
+      "source": "src/workbench/timeline/timelineTypes.ts 的 textClips 没有上限",
+      "layout": "往下滚，一句一行，长句截尾，停上去写全",
+      "board": "EditingDesk",
+      "element": "source.captions"
+    },
+    {
+      "where": "一镜有几版",
+      "max": "没有上限，画到 9 版",
+      "source": "src/workbench/generationCanvas/model/nodeResultLifecycle.ts:109 只往前加",
+      "layout": "横着滚，打开时停在最新那头，「再出一版」总看得见",
+      "board": "EditingDesk",
+      "element": "versions.row"
+    },
+    {
+      "where": "再出一版的价有多长",
+      "max": "「价未知」和几十块的四位数",
+      "source": "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "layout": "这一格跟着变宽，不截字",
+      "board": "EditingDesk",
+      "element": "versions.again"
+    },
+    {
+      "where": "一起选中几段",
+      "max": "整条片的段数",
+      "source": "src/workbench/workbenchTypes.ts 的 selectedTimelineClipIds 没有上限",
+      "layout": "头上写「选中 3 段」，下面还是对话",
+      "board": "EditingDesk",
+      "element": "right.head"
+    },
+    {
+      "where": "「12 镜都这样」一次改几镜",
+      "max": "和它同一排的镜头数，叠在上面的图不算",
+      "source": "从时间轴现算",
+      "layout": "按钮上写真的镜数",
+      "board": "EditingDesk",
+      "element": "clip.bars"
+    },
+    {
+      "where": "刚说的那句和回答有多长",
+      "max": "没有上限",
+      "source": "对话记录",
+      "layout": "各留两行，超出截尾，点开回到对话看全",
+      "board": "EditingDesk",
+      "element": "right.last-answer"
+    },
+    {
+      "where": "一次导几条",
+      "max": "7 条",
+      "source": "画幅最多 7 种",
+      "layout": "一种一行，不滚；进度写「第 2 条，共 3 条」",
+      "board": "EditingDesk",
+      "element": "export.card"
+    },
+    {
+      "where": "排队的有几条",
+      "max": "7 条",
+      "source": "画幅最多 7 种",
+      "layout": "只画正在导的那条和第几条",
+      "board": "EditingDesk",
+      "element": "export.queue"
+    }
+  ],
+  "components": [
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/PreviewControlBar.tsx",
+    "src/workbench/preview/PreviewSourcePanel.tsx",
+    "src/workbench/preview/inspector/PreviewInspector.tsx",
+    "src/workbench/preview/inspector/ClipVersions.tsx",
+    "src/ui/app-shell/shell/ShellExportCard.tsx",
+    "src/workbench/preview/EditingLayoutMenu.tsx",
+    "src/workbench/AssistantPane.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "剪辑页",
+      "files": [
+        "src/workbench/WorkbenchShell.tsx",
+        "src/workbench/preview/PreviewWorkspace.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "desk.cards"
+    },
+    {
+      "place": "剪辑页 · 右边那张卡：选中一段时换成它的属性",
+      "files": [
+        "src/workbench/ai/resident/timelineAgentSurface.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "right.one-card"
+    },
+    {
+      "place": "剪辑页 · 片子那张卡",
+      "files": [
+        "src/workbench/preview/TimelinePreview.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "stage.time"
+    },
+    {
+      "place": "剪辑页 · 顶栏的「布局」",
+      "files": [
+        "src/ui/app-shell/shell/ShellTopBar.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "layout.menu"
+    },
+    {
+      "place": "剪辑页 · 顶栏的「导出」",
+      "files": [
+        "src/ui/app-shell/shell/ShellExportButton.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "export.card"
+    },
+    {
+      "place": "剪辑页 · 最左一列「目录」抽屉里的镜头，和片库同一格",
+      "files": [
+        "src/ui/app-shell/shell/ShellRail.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "source.shots"
+    },
+    {
+      "place": "设计实验室 editing 屏：选中什么右边出什么",
+      "files": [
+        "src/devlab/designLab/editing/states/02-inspector.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "right.head"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/preview/testSupport/previewPlayback.test.utils.ts",
+      "reason": "单测的搭台子，不是一处界面"
+    },
+    {
+      "file": "src/workbench/creation/CreationWorkspace.tsx",
+      "reason": "创作页的助手栏，样子和宽度的记法都不变"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/StoryboardWorkspace.tsx",
+      "reason": "分镜页的助手栏，样子和宽度的记法都不变"
+    },
+    {
+      "file": "src/workbench/generation/GenerationWorkspace.tsx",
+      "reason": "生成页的助手栏，样子和宽度的记法都不变"
+    },
+    {
+      "file": "src/ui/app-shell/shell/ShellExportCard.tsx",
+      "reason": "只取画幅的名字和小图格，导出小卡自己是 export.card"
+    },
+    {
+      "file": "src/workbench/preview/inspector/ClipVersions.tsx",
+      "reason": "只取片库那一格的封面（ShotCover），版本那一排自己是 versions.row"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "看一镜的属性",
+      "before": "右边单独一栏",
+      "after": "right.one-card",
+      "placement": "direct",
+      "ifRemoved": "选中一镜以后不知道在哪改"
+    },
+    {
+      "function": "和 Nomi 说话",
+      "before": "最右边单独一栏",
+      "after": "right.one-card",
+      "placement": "direct",
+      "ifRemoved": "没地方说话"
+    },
+    {
+      "function": "属性栏收成一条 32 的窄条、再点开",
+      "before": "窄条",
+      "after": "right.one-card",
+      "placement": "dropped"
+    },
+    {
+      "function": "属性栏自己的宽",
+      "before": "拖分隔条",
+      "after": "right.resize",
+      "placement": "direct",
+      "ifRemoved": "字多的语言看不全"
+    },
+    {
+      "function": "换画幅",
+      "before": "属性里「画幅」，什么都不选才出来",
+      "after": "aspect.add",
+      "placement": "direct",
+      "ifRemoved": "竖版横版只能交一种"
+    },
+    {
+      "function": "适应 / 填充",
+      "before": "属性里两个词",
+      "after": "clip.bars",
+      "placement": "direct",
+      "ifRemoved": "画面和画幅合不上时没法去黑边"
+    },
+    {
+      "function": "选清晰度、质量",
+      "before": "属性里两行，什么都不选才出来",
+      "after": "export.card",
+      "placement": "menu",
+      "ifRemoved": "导出来的不是要的大小",
+      "frequency": "每次导出前",
+      "peerPlacement": "剪映点「导出」以后的窗口里"
+    },
+    {
+      "function": "整条片的配乐多大声",
+      "before": "属性里一行，什么都不选才出来",
+      "after": "stage.actions",
+      "placement": "menu",
+      "ifRemoved": "配乐压过人声时没法调",
+      "frequency": "不知道",
+      "peerPlacement": "剪映选中配乐以后在右边调"
+    },
+    {
+      "function": "整片字幕的样子",
+      "before": "属性里一行，什么都不选才出来",
+      "after": "source.captions",
+      "placement": "direct",
+      "ifRemoved": "要一句一句改"
+    },
+    {
+      "function": "去片头、上一格、播放、下一格",
+      "before": "片子下面一排",
+      "after": "stage.time",
+      "placement": "direct",
+      "ifRemoved": "找不到准确的一格"
+    },
+    {
+      "function": "全屏",
+      "before": "片子下面一排",
+      "after": "stage.actions",
+      "placement": "direct",
+      "ifRemoved": "看不清细节"
+    },
+    {
+      "function": "我听的声音多大",
+      "before": "片子下面一排的滑杆",
+      "after": "stage.actions",
+      "placement": "menu",
+      "ifRemoved": "夜里剪片吵到人",
+      "frequency": "不知道",
+      "peerPlacement": "网页播放器都在喇叭里"
+    },
+    {
+      "function": "片库里的「素材」页签",
+      "before": "片库第二个页签",
+      "after": "source.shots",
+      "placement": "dropped"
+    },
+    {
+      "function": "换一镜用哪一版",
+      "before": "属性里一行小图",
+      "after": "versions.row",
+      "placement": "direct",
+      "ifRemoved": "出了好几版只能用最后一版"
+    },
+    {
+      "function": "重新生成这一镜",
+      "before": "时间轴工具条",
+      "after": "versions.again",
+      "placement": "direct",
+      "ifRemoved": "不满意时要回画布找那个节点"
+    },
+    {
+      "function": "顶栏「布局」菜单",
+      "before": "三个开关、四种预设",
+      "after": "layout.menu",
+      "placement": "menu",
+      "ifRemoved": "收起来的卡找不回来",
+      "frequency": "不知道",
+      "peerPlacement": "剪映在右上角的布局按钮里"
+    },
+    {
+      "function": "撤销 Nomi 改的几处",
+      "before": "对话里那张回执上",
+      "after": "changes.undo",
+      "placement": "direct",
+      "ifRemoved": "改坏了要一步步退"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "屏幕上写着选中什么，助手就收到什么，对不上时以屏幕上写的为准",
+      "source": "docs/design/boards/2026-11-17-agent-selection（用户 2026-11-17）",
+      "stillValid": "算数，只换了写在哪：只选一段时名字在右边那张卡的头上，输入框上不再重复写一遍；选了好几段照旧一段一颗芯片"
+    },
+    {
+      "what": "窄窗先收属性，左栏留着",
+      "source": "docs/design/boards/2026-11-04-preview-narrow-panels（用户 2026-11-04）",
+      "stillValid": "不算了：属性和助手并成一张卡，没有「先收哪一个」。左栏留着这半句照旧"
+    },
+    {
+      "what": "自动收起的不写进项目，窗口拉宽自己回来",
+      "source": "同上，规则 2",
+      "stillValid": "算数"
+    },
+    {
+      "what": "助手比属性先收",
+      "source": "#340",
+      "stillValid": "不算了：两栏并成一张，只剩「先收右边这张卡」"
+    },
+    {
+      "what": "手选过的黑边不随画幅变",
+      "source": "docs/engineering/concept-owners/timeline.clip-framing.json",
+      "stillValid": "不算了：每种画幅各记各的，不用再猜要不要跟着变"
+    },
+    {
+      "what": "片库里有「素材」页签",
+      "source": "2026-12 功能裁决第 32 项",
+      "stillValid": "不算了（协调 2026-12-26）：左边一列图标里已经有素材"
+    },
+    {
+      "what": "「重新生成这一镜」在时间轴工具条上",
+      "source": "docs/design/boards/2026-12-23-timeline",
+      "stillValid": "不算了（协调 2026-12-26）：挪到版本那一排"
+    },
+    {
+      "what": "整片画幅跟着分镜方案走，动手选过的不被盖掉",
+      "source": "docs/engineering/concept-owners/preview.aspect-choice.json",
+      "stillValid": "算数：分镜换的是主画幅"
+    }
+  ],
+  "elements": [
+    {
+      "id": "desk.cards",
+      "region": "整页",
+      "label": "片库、片子、右边、时间轴是四块同样的卡：同一种底、圆角 10、之间都是 8；顶栏留在灰底上；时间轴一直铺到窗口右边",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/PreviewWorkspace.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：缝都是 8，右边那张和片子一样高，时间轴的左右边和上面那一排对齐"
+      ]
+    },
+    {
+      "id": "desk.widths",
+      "region": "整页",
+      "label": "1440 宽时片库 332、片子 692、右边 332；窄下来先让的是右边这张卡，片库留着；再窄片库收成 32 的一条。自动收起的不记下来，窗口拉宽就回来",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/panelLayout.ts 的 resolveEditingStageFrame",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 panelLayout：1440 / 1200 / 1000 / 850 / 700 五档的三个宽",
+        "走查 window-narrow-pages"
+      ]
+    },
+    {
+      "id": "stage.time",
+      "region": "片子那张卡 · 下面那排的左边",
+      "label": "现在几秒、一共几秒，两个数一样大；一共几秒写不下就整个不写",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/preview/PreviewControlBar.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：现在的时间看得全，一共几秒要么写全要么不写"
+      ]
+    },
+    {
+      "id": "stage.actions",
+      "region": "片子那张卡 · 下面那排的右边",
+      "label": "文字、画幅、喇叭、全屏，放不下的收进「更多」，先收文字。喇叭点开是两行：配乐多大声（会进成片）、我听的声音",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/PreviewControlBar.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 timeline-states：窗口多窄，全屏都点得到，在那一排上或者在「更多」里"
+      ]
+    },
+    {
+      "id": "stage.below",
+      "region": "片子那张卡 · 下面一排",
+      "label": "横的竖的都一样：画面在上，两边不放东西；下面横着一排占满整张卡，播放在正中，片头和前后一格挨着它。多窄都是一排",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/PreviewControlBar.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：五档窗口宽、横的竖的两种一起，画面、时间、每一颗按钮、右边那张卡谁也不压谁；播放离正中不到 1 像素"
+      ]
+    },
+    {
+      "id": "aspect.add",
+      "region": "画幅按钮",
+      "label": "一个小按钮写着现在是「竖版 9:16」。点开第一行写「再加一种，竖版 9:16 留着不动」，下面七种，勾着的是已经有的，点掉勾就不要它",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/PreviewControlBar.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 timelineAspects：加一种以后，原来那种的黑边、大小、位置一个数不变"
+      ]
+    },
+    {
+      "id": "aspect.switch",
+      "region": "画幅按钮",
+      "label": "两三种时是一排小图，点哪个看哪个，正在看的写字；再多或者卡窄，收成一颗，点开挑看哪种",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "max-count",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/PreviewControlBar.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 timelineAspects：来回看不占一步撤销"
+      ]
+    },
+    {
+      "id": "right.one-card",
+      "region": "右边那张卡",
+      "label": "选中一样东西就是它的属性，什么都不选就是和 Nomi 的对话。对话从头到尾是同一份，切来切去话和没发出去的字都在",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "empty"
+      ],
+      "component": "src/workbench/ai/resident/timelineAgentSurface.tsx + src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 editingRightCard：选中是属性、不选是对话、话不丢",
+        "走查 editing-one-right-card：聊到一半选中一镜再点「×」，原话还在"
+      ]
+    },
+    {
+      "id": "right.head",
+      "region": "右边那张卡 · 头",
+      "label": "「镜 09 · 外面没下雨」加多长加一个「×」；字幕、配乐、一起选中好几段各有自己的头",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "long-text",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：镜头、字幕、配乐、选中两段各点一遍"
+      ]
+    },
+    {
+      "id": "right.close",
+      "region": "右边那张卡 · ×",
+      "label": "永远退一步：选着东西就先不选，回到对话；没选东西、窗口又窄时才把卡收起来",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card"
+      ]
+    },
+    {
+      "id": "right.ask",
+      "region": "右边那张卡 · 底下",
+      "label": "选着东西时，输入框平时一行，写着「告诉 Nomi 怎么改镜 09」；点进去或有字以后长出第二行",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "loading"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 editingRightCard"
+      ]
+    },
+    {
+      "id": "right.last-answer",
+      "region": "右边那张卡 · 属性下面",
+      "label": "刚说的那一句和它的回答留在属性下面，不用切回对话去看",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "long-text",
+        "loading",
+        "error"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 editingRightCard"
+      ]
+    },
+    {
+      "id": "right.away",
+      "region": "右下角",
+      "label": "右边那张卡收着时，右下角露出纸人的头，点它卡就出来；放不下时片库收成一条，画面缩进剩下的地方整个露着，播放那排跟着它走",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：1000、850、700 三档，画面没有一处被卡压着"
+      ]
+    },
+    {
+      "id": "right.resize",
+      "region": "片子和右边那张卡之间",
+      "label": "拖那条缝能改右边的宽，只记在这台电脑，不进项目",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "component": "src/workbench/AssistantPane.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：拖右边那张卡只动它和片子，存下的布局一个数不变"
+      ]
+    },
+    {
+      "id": "layout.menu",
+      "region": "顶栏 · 布局",
+      "label": "片库、右边这张卡各一个开关；默认、专注、看成片、竖屏四种照旧",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected"
+      ],
+      "component": "src/workbench/preview/EditingLayoutMenu.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 editing-one-right-card：四种都点一遍"
+      ]
+    },
+    {
+      "id": "clip.bars",
+      "region": "属性 · 黑边",
+      "label": "画面和画幅合不上时才有：「留着 / 去掉」，各带一张小图；下面一颗「12 镜都这样」",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 PreviewInspector.framing：画面和画幅本来就合时没有这一行"
+      ]
+    },
+    {
+      "id": "clip.volume",
+      "region": "属性 · 声音",
+      "label": "音量写百分之几，工程里照旧存 dB；淡入、淡出并成一行",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "disabled"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 clipAudio：0 dB = 100%、-6 dB = 50%、-12 dB = 25%"
+      ]
+    },
+    {
+      "id": "source.shots",
+      "region": "片库 · 镜头",
+      "label": "竖的一排四张，横的、方的一排三张，横竖混着放进方格；每张都看全，不裁人。人物、场景这些图另起一组，照它自己的样子排。左上写镜号，右下写在片子里用了多久（没用上的写原片多长）；停下来总在整排",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty",
+        "loading",
+        "error",
+        "selected",
+        "long-text",
+        "max-count",
+        "narrow"
+      ],
+      "component": "src/workbench/preview/PreviewSourcePanel.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 PreviewSourcePanel：1、12、40 镜；排进片子的写用了多久，没排的写原片多长"
+      ]
+    },
+    {
+      "id": "source.captions",
+      "region": "片库 · 字幕",
+      "label": "一句一行，点一句，播放头跳过去并选中它",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty",
+        "selected",
+        "long-text",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/PreviewSourcePanel.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 PreviewSourcePanel：点一句就跳过去"
+      ]
+    },
+    {
+      "id": "source.resize",
+      "region": "片库和片子之间",
+      "label": "拖那条缝改片库的宽；拖过的人升级以后还是原来的宽，没拖过的从 300 变 332",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "component": "src/workbench/preview/PreviewWorkspace.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 panelLayout：存着 300 当没拖过，存着别的数一个不改"
+      ]
+    },
+    {
+      "id": "export.card",
+      "region": "顶栏 · 导出",
+      "label": "点「导出」先出一张小卡：有几种画幅就几行，勾几种出几条，按钮上写着「导出 2 条 MP4」；清晰度和质量在同一张卡里；能去剪映的电脑上，黑钮下面还有一行「去剪映」，留着几种画幅时写明送的是正在看的哪一种，底下小字先说在剪映里改的回不来",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "disabled",
+        "max-count"
+      ],
+      "component": "src/ui/app-shell/shell/ShellExportCard.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 ShellTopBar.previewExport：留着的几种默认都勾上，点掉一种只导剩下那条，全点掉就不能导",
+        "单测 ShellExportButton：宽窄两种顶栏都只有一颗按钮、一张卡；去不了剪映的电脑上卡里没有那一行"
+      ]
+    },
+    {
+      "id": "export.queue",
+      "region": "顶栏 · 导出",
+      "label": "一条条排队导，按钮上写百分比，悬停说第几条；一条没导成，导好的还在；中途取消，剩下的不再开始",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "loading",
+        "error",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/TimelinePreview.tsx + src/workbench/preview/previewExportRequest.ts",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 ShellTopBar.previewExport：第一条没导出来第二条照样导，取消以后剩下的不再开始"
+      ]
+    },
+    {
+      "id": "versions.row",
+      "region": "属性 · 版本",
+      "label": "这一镜的几版排成一排，点哪版用哪版；多了横着滚，打开时停在最新那头",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "max-count"
+      ],
+      "component": "src/workbench/preview/inspector/ClipVersions.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 ClipVersions：2 版、9 版"
+      ]
+    },
+    {
+      "id": "versions.again",
+      "region": "属性 · 版本",
+      "label": "排在最后一格：「再出一版」，先写多少钱；和画布上「生成」按钮是同一个价",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "loading",
+        "disabled",
+        "long-text"
+      ],
+      "component": "src/workbench/preview/inspector/ClipVersions.tsx + src/workbench/generationCanvas/spend/SendCostAmount.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 ClipVersions：和画布按钮上的字逐字一样；查不到价写「价未知」"
+      ]
+    },
+    {
+      "id": "changes.marks",
+      "region": "属性",
+      "label": "Nomi 改完，变了的那几个数标成蓝的，旧数划掉放在前面",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected"
+      ],
+      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 editingRightCard：改哪几处问 timelineChanges，不另算"
+      ]
+    },
+    {
+      "id": "changes.undo",
+      "region": "属性下面",
+      "label": "「撤销这 2 处」，一步退回，属性还在原地",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "selected",
+        "disabled"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx",
+      "status": "implemented",
+      "owner": "I-edit-layout-329（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "单测 editingRightCard"
+      ]
+    }
+  ]
+}

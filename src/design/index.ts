@@ -13,6 +13,9 @@ export type { DesignSearchInputProps } from './searchInput'
 export {
   DesignCheckbox,
   DesignNumberInput,
+  CHANGED_VALUE_TONE,
+  DesignChangedValue,
+  DesignPercentInput,
   DesignSegmentedControl,
   DesignSlider,
   DesignSwitch,

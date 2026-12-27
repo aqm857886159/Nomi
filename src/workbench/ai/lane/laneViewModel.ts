@@ -379,7 +379,7 @@ export function laneViewModel(
           ? { reference:mediaReferences.find(reference=>reference.url===attachment.display?.url) } : {}),
       }))
       const chips = [...fileChips, ...(skillChip ? [skillChip] : [])]
-      push({ kind: 'user', text: part.text, ...(chips.length ? { chips } : {}) })
+      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }
     if (part.kind === 'assistant-text') {

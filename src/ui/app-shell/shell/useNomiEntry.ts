@@ -17,10 +17,12 @@ export type NomiEntryState = {
   pendingCount: number
   unread: number
   open: boolean
+  /** 剪辑页：开关管的是右边那张卡（属性和对话都在里面），提示的字照着说。 */
+  card?: boolean
 }
 
 /** 原料 → 长相 + 悬停 / 读屏那一句。store 版（useNomiEntry）和设计实验室（NomiEntryPreview）共用这一份。 */
-export function useNomiEntryView({ status, face, pendingCount, unread, open }: NomiEntryState): {
+export function useNomiEntryView({ status, face, pendingCount, unread, open, card }: NomiEntryState): {
   look: NomiEntryLook
   label: string
 } {
@@ -32,8 +34,8 @@ export function useNomiEntryView({ status, face, pendingCount, unread, open }: N
   const mod = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')
   const shortcutHint = `${mod}J`
   const label = nomiEntryTooltip(look, { pendingCount, unreadCount, open }, {
-    open: t('appShell.agent.entryOpen', { shortcut: shortcutHint }),
-    collapse: t('appShell.agent.withShortcut', { label: t('agentPanelV4.collapsePanel'), shortcut: `${mod}\\` }),
+    open: card ? t('appShell.agent.withShortcut', { label: t('appShell.agent.cardOpen'), shortcut: shortcutHint }) : t('appShell.agent.entryOpen', { shortcut: shortcutHint }),
+    collapse: t('appShell.agent.withShortcut', { label: t(card ? 'appShell.agent.cardCollapse' : 'agentPanelV4.collapsePanel'), shortcut: `${mod}\\` }),
     status: status ? dockStatusLabel(status, pendingCount, labels.dock) : labels.dock.idle,
     unread: (count) => t('appShell.agent.entryUnread', { count }),
   })
@@ -53,7 +55,7 @@ export function useNomiEntry(surface: AgentFormSurface): {
   const pendingCount = useResidentActivityStore((state) => state.dockPendingCount)
   const unread = useResidentActivityStore((state) => state.dockUnreadCount)
   const open = useShownForm(surface) !== 'collapsed'
-  const { look, label } = useNomiEntryView({ status, face, pendingCount, unread, open })
+  const { look, label } = useNomiEntryView({ status, face, pendingCount, unread, open, card: surface === 'preview' })
   const toggle = React.useCallback(() => {
     if (open) {
       collapseAgent(surface)
