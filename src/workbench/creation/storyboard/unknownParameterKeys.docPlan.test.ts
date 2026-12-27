@@ -244,6 +244,7 @@ describe('助手填的每一格：要么存住，要么当场说没改', () => {
   const EDITS: Record<ItemField, { value: unknown; cardValue?: unknown; shot: string[]; card: string[] }> = {
     title: { value: '改过的名字', shot: [], card: ['name'] },
     prompt: { value: '改过的画面', shot: ['prompt'], card: ['description'] },
+    dialogue: { value: '阿泽：走。', shot: [], card: [] },
     durationSec: { value: 6, shot: ['durationSec'], card: [] },
     references: { value: ['asset-that-is-gone'], shot: [], card: [] },
     anchorIds: { value: ['anchor-1'], shot: ['anchorIds'], card: [] },

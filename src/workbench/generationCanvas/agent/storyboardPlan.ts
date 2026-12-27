@@ -314,6 +314,7 @@ function buildShotRowNodes(
         options.creationDocumentId,
         options.storyboardDesignId,
       ),
+      ...(shot.dialogue !== undefined ? { dialogue: shot.dialogue } : {}),
       // 图片镜停留时长（v5）：写进节点 meta，buildClipFromGenerationNode/顺播读取（默认值同源 DEFAULT_IMAGE_SECONDS）。
       ...(isImageShot ? { imageDurationSec: effectiveShotDurationSec(shot) } : {}),
     },

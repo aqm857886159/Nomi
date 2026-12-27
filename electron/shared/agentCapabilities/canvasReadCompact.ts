@@ -135,6 +135,7 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
       ` | ${compactHead(node.title, 80)}`,
       flags.length ? ` | ${flags.join(",")}` : "",
       promptHead ? ` | prompt: ${promptHead}` : "",
+      node.dialogue ? ` | dialogue: ${compactHead(node.dialogue, 200)}` : "",
       node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : "",
       node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
       resultIds ? ` | resultIds: ${resultIds}` : "",

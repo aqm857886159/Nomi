@@ -106,6 +106,16 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     expect(metaOf(landedNode()).duration).toBe(8)
   })
 
+  it('他在编辑框改过对白，Agent 又改了时长 → 对白留着；Agent 这次真改了对白才跟过去', async () => {
+    await land([shot(1, {}, { dialogue: '周子昂：您好，外卖到了。' })])
+    expect(metaOf(landedNode()).dialogue).toBe('周子昂：您好，外卖到了。')
+    userSets('dialogue', '周子昂：外卖放门口了。')
+    await land([shot(2, { parameters: { duration: 8 } }, { dialogue: '周子昂：您好，外卖到了。' })])
+    expect(metaOf(landedNode()).dialogue).toBe('周子昂：外卖放门口了。')
+    await land([shot(3, { parameters: { duration: 8 } }, { dialogue: '' })])
+    expect(metaOf(landedNode()).dialogue).toBe('')
+  })
+
   it('4. Agent 删掉它写过的参数 → 回到档案默认', async () => {
     await land([shot(1, { parameters: { duration: 9 } })])
     expect(metaOf(landedNode()).duration).toBe(9)

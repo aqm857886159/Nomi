@@ -32,6 +32,7 @@ const text = z.string().trim().min(1);
 const names = z.array(text);
 const title = text.max(120);
 const prompt = z.string().min(1).max(8_000);
+const dialogue = z.string().max(2_000);
 const planId = text.max(160);
 const newPlan = planId.optional().describe("Plan to add to, or \"new\" for a separate one; default this request's plan");
 const media = z.enum(["image", "video"]);
@@ -57,6 +58,7 @@ const references = names.max(30).optional().describe("Asset ids from look_at_med
 const shotFields = {
   title: title.optional().describe("Short, in the user's language"),
   prompt: prompt.describe("What is seen, how it moves and is shot, in the user's language"),
+  dialogue: dialogue.optional().describe("Spoken words as \"Name: exact words\", not repeated in prompt"),
   durationSec: z.number().optional().describe("Seconds"),
   references,
   anchorIds: names.optional().describe("Cards from add_anchors this shot shows"),
@@ -85,6 +87,7 @@ export const updateShotsSchema = z.object({
     shotId: text.describe("Shot, card or canvas node id"),
     title: title.optional().describe("New title"),
     prompt: prompt.optional().describe("Whole new prompt"),
+    dialogue: dialogue.optional().describe("New spoken words; empty for none"),
     durationSec: shotFields.durationSec,
     references: references.describe("Whole new list"),
     anchorIds: names.optional().describe("Whole new list"),

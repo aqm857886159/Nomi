@@ -61,6 +61,7 @@ export const planShotSchema = z.object({
   /** 自动引用的账本（锚 id）：补过一次就不再补，用户删掉的 @ 不回来。只由自动引用写。 */
   autoReferenced: z.array(z.string()).optional(),
   prompt: z.string(),
+  dialogue: z.string().optional().describe('Spoken words as "Name: exact words"; keep them out of prompt. Empty when nobody speaks.'),
   promptSegments: z.array(promptSegmentRangeSchema).optional(),
   ...planModelChoiceShape,
   params: z.record(z.unknown()).optional(),

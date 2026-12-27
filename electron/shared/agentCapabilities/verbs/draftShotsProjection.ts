@@ -74,7 +74,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
   };
   const project = (item: Input, index: number): ShotRevision["items"][number]["patch"] => {
     const { title, prompt, media, references, anchorIds, model, modeId, variantId, options, reset, aspectRatio, durationSec,
-      firstFramePrompt, firstFrameModel, sceneId, kind, card, ...unhandled } = item;
+      firstFramePrompt, firstFrameModel, sceneId, dialogue, kind, card, ...unhandled } = item;
     void (unhandled satisfies Record<string, never>);
     const path = tool === "update_shots" ? `items[${index}].` : "";
     const refs = Boolean(references?.length);
@@ -102,7 +102,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       parameters[ASPECT_RATIO_SEMANTIC_KEY] = aspectRatio;
     }
     const storyboard: StoryboardAuthorFields = {
-      ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
+      ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }), ...(dialogue !== undefined && { dialogue }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
         ...(still && planModelChoiceOf({ modelKey: still.modelId, modelVendor: still.providerId, modeId: still.modeId, variantId: still.variantId })),

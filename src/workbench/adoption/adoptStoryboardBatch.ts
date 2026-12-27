@@ -1,3 +1,4 @@
+import { readShotDialogue } from '../../../electron/shared/storyboard/shotDialogue'
 import { isTimelineTransitionType } from '../../../electron/shared/timeline/transitionTypes'
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
 import type { PlaceInOrder, UntimedCaption } from '../timeline/kernel/timelineOrder'
@@ -65,11 +66,10 @@ export function partitionUnitsByTimelinePresence<T extends { nodeId: string }>(
   return { kept, skipped }
 }
 
-/** Prefer an authored subtitle; dialogue is the honest fallback when no subtitle was supplied. */
+/** Prefer an authored subtitle; the spoken words are the honest fallback when no subtitle was supplied. */
 export function storyboardCaptionText(node: { meta?: Record<string, unknown> }): string | undefined {
   const meta = node.meta || {}
-  for (const key of ['subtitle', 'dialogue']) {
-    const value = meta[key]
+  for (const value of [meta.subtitle, readShotDialogue(meta.dialogue)?.words]) {
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
   return undefined

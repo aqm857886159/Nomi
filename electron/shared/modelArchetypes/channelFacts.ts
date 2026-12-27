@@ -24,7 +24,8 @@ export type ChannelFacts = {
 }
 
 const RESOLUTION_KEYS = new Set(['resolution', 'resolution_type', 'size', 'quality'])
-const AUDIO_KEYS = new Set(['audio', 'sound', 'generate_audio', 'generateAudio'])
+/** 「出不出声音」那颗开关在各家的键名。 */
+export const AUDIO_SWITCH_KEYS: ReadonlySet<string> = new Set(['audio', 'sound', 'generate_audio', 'generateAudio'])
 const RESOLUTION_TIER = /^(\d+(?:\.\d+)?)\s*([pk])$/i
 
 export function resolutionTier(value: unknown) {
@@ -88,7 +89,7 @@ export function projectChannelFacts(archetype: ModelArchetype, vendorKey?: strin
           ...(options.length && { options }),
         })
       }
-      if (specialized.kind === 'video' && param.type === 'boolean' && AUDIO_KEYS.has(param.key)) hasAudio = true
+      if (specialized.kind === 'video' && param.type === 'boolean' && AUDIO_SWITCH_KEYS.has(param.key)) hasAudio = true
     }
   }
   const sample = specialized.sampleOf?.spec
