@@ -22,7 +22,6 @@
   "completionCommits": [
     "23945d9b5"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-remove-background-download.root-cause.json",
   "fixedInPr": 1051,
   "classCheck": {
     "kind": "iron-law",

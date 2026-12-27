@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-24-fc-declared-provider-and-wan-handles.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/capabilityCore/modelNameModeParity.test.ts"

@@ -7,7 +7,6 @@
   "status": "fixed",
   "manualReview": "reviewed",
   "fixedInPr": 1829,
-  "rootCauseContract": "docs/fixes/2026-12-06-public-permission-copy.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/check-retired-ui-terms.node-test.mjs"

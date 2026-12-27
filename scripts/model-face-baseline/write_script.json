@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "document.write",
-  "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (add_shots, add_anchors, update_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end.",
+  "description": "Write prose at cursor, over selection, or at document end. Writing, rewriting, tightening or extending script text. No diffs, summaries or plans. Not for shots (add_shots, add_anchors, update_shots). Read selection first (read_script) unless told verbatim.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -32,7 +32,7 @@
   "promptGuidelines": [
     "Write finished prose. Never send a diff, summary or plan."
   ],
-  "promptSnippet": "Write prose at the cursor, over the selection or at document end.",
+  "promptSnippet": "Write prose at cursor, over selection, or at document end.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

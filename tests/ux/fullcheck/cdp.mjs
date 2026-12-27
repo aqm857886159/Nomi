@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
-// axe-core 不是直接依赖，跟 axe-screens.mjs 用的 @axe-core/playwright 走同一份（版本跟着它）。
+// axe-core 不是直接依赖，跟走查用的 @axe-core/playwright 走同一份（版本跟着它）。
 const require = createRequire(createRequire(import.meta.url).resolve('@axe-core/playwright'))
 
 /** App 进程监听的本机 TCP 端口（lsof）。 */

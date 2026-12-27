@@ -11,7 +11,6 @@
   "status": "fixed",
   "fixedInPr": 1764,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-01-frame-reference-mode-switch.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts"

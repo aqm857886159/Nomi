@@ -19,7 +19,6 @@
   "completionCommits": [
     "ed77bae9228987d4eae1877cd17e53fb6b3d338b"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-11-contextual-node-guidance.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/nodes/render/NodeEmptyState.test.tsx"
