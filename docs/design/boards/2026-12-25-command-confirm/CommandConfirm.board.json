@@ -125,6 +125,10 @@
     {
       "file": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
       "reason": "设计实验室自动模式提醒样例页，无独立命令确认入口。"
+    },
+    {
+      "file": "src/workbench/ai/residentPanelNotices.tsx",
+      "reason": "只用同文件里的错误条（助手那一栏输入框上方那一条），不画命令确认，也不画工具组回执。"
     }
   ],
   "priorDecisions": [

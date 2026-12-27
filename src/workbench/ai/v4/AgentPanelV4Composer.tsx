@@ -75,7 +75,7 @@ function SelectionPicture({ chip }: { chip: V4ComposerReference }): JSX.Element 
           key={asset?.id ?? 'icon'}
           className={cn('relative grid size-6 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-60', index > 0 && '-ml-3 ring-2 ring-nomi-paper')}
         >
-          {asset ? <AssetThumb asset={asset} playSize={10} /> : <Icon size={14} stroke={1.5} />}
+          {asset ? <AssetThumb asset={asset} /> : <Icon size={14} stroke={1.5} />}
         </span>
       ))}
     </span>
