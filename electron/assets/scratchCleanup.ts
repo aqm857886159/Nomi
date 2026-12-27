@@ -17,6 +17,7 @@ type Allocation = {
   identity: fs.BigIntStats;
   proof: string;
   released: boolean;
+  photoFiles?: Map<string, fs.BigIntStats>;
   remaining?: Map<string, fs.BigIntStats>;
   retryProof?: string;
 };
@@ -78,11 +79,37 @@ function sameDirectory({ directory, identity }: Allocation): boolean {
   return !!current && sameFileIdentity(identity, current) && current.birthtimeNs === identity.birthtimeNs;
 }
 
-export function assertVideoScratch(directory: string): void {
+function activeScratch(directory: string): Allocation | undefined {
   const active = allocations.get(directory);
-  if (!active || active.released || !sameDirectory(active) || !identityAt(active.proof, "directory")) {
-    throw new Error("Video scratch directory no longer owned");
+  return active && !active.released && sameDirectory(active) && identityAt(active.proof, "directory") ? active : undefined;
+}
+
+export function assertVideoScratch(directory: string): void {
+  if (!activeScratch(directory)) throw new Error("Video scratch directory no longer owned");
+}
+
+// These names are ordinary photos outside this conversion. Claim each file exclusively,
+// then retain its handle identity even if decoding failed or the path was replaced.
+export async function writePhotoScratch<T>(
+  directory: string, name: "photo.heic" | "pixels.rgba" | "photo.jpg",
+  write: (file: string, handle: fs.promises.FileHandle) => Promise<T>,
+): Promise<{ file: string; value: T }> {
+  const active = activeScratch(directory);
+  if (!active) throw new Error("Photo scratch directory no longer owned");
+  const claims = active.photoFiles ??= new Map<string, fs.BigIntStats>();
+  const file = path.join(directory, name);
+  const handle = await fs.promises.open(file, "wx", 0o600);
+  let value: T;
+  try {
+    value = await write(file, handle);
+  } finally {
+    try { claims.set(name, await handle.stat({ bigint: true })); }
+    finally { await handle.close(); }
   }
+  if (active !== activeScratch(directory) || !sameFileIdentity(claims.get(name)!, identityAt(file, "file"))) {
+    throw new Error("Photo scratch file no longer owned");
+  }
+  return { file, value };
 }
 
 // Keep the last identity check adjacent to unlink, including retries after a sharing violation.
@@ -129,11 +156,11 @@ function retire(allocation: Allocation, replaced: boolean): void {
 }
 
 function clean(allocation: Allocation, entries: fs.Dirent[]): void {
-  const { directory, proof } = allocation;
+  const { directory, proof, photoFiles } = allocation;
   const retry = entries.find(entry => entry.isDirectory() && /^\.nomi-busy-[a-f0-9]{24}$/.test(entry.name));
   const files = entries.filter(entry => entry !== retry && entry.name !== path.basename(proof));
   if (!sameDirectory(allocation) || !identityAt(proof, "directory") || scan(proof).length
-    || files.some(entry => !entry.isFile() || !CONTENT.test(entry.name))) {
+    || files.some(entry => !entry.isFile() || !(photoFiles ? photoFiles.has(entry.name) : CONTENT.test(entry.name)))) {
     allocations.delete(directory);
     return;
   }
@@ -141,7 +168,7 @@ function clean(allocation: Allocation, entries: fs.Dirent[]): void {
   if (!allocation.remaining) {
     const remaining = new Map<string, fs.BigIntStats>();
     for (const { name } of files) {
-      const stat = identityAt(path.join(directory, name), "file");
+      const stat = photoFiles ? photoFiles.get(name) : identityAt(path.join(directory, name), "file");
       if (!stat) return;
       remaining.set(name, stat);
     }

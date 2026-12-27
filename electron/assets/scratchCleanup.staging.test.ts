@@ -17,7 +17,7 @@ vi.mock("../projects/repository", async (importOriginal) => ({
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-staging-sweep-"));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
-const { createUploadStagingDir, createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync, sweepAbandonedUploadStaging } = await import("./scratchCleanup");
+const { createUploadStagingDir, createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync, sweepAbandonedUploadStaging, writePhotoScratch } = await import("./scratchCleanup");
 const { readProjectForOpening } = await import("../projects/projectOpenRead");
 
 // A real allocator in another process. Hold its work open until the parent finishes both sweeps.
@@ -201,6 +201,37 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
         expect(fs.readFileSync(moved, "utf8")).toBe("owned");
       } finally { unlink.mockRestore(); }
     }
+  });
+
+  it("does not claim existing photos or unrelated children in a photo conversion", async () => {
+    const root = project();
+    const ordinary = await createUploadStagingDir(root);
+    const original = path.join(ordinary, "photo.jpg");
+    fs.writeFileSync(original, "original");
+    await removeScratchAfterUse(ordinary);
+    const mixed = await createUploadStagingDir(root);
+    const { file } = await writePhotoScratch(mixed, "pixels.rgba", (_, handle) => handle.writeFile("pixels"));
+    fs.writeFileSync(path.join(mixed, "photo.heic"), "not ours");
+    await expect(writePhotoScratch(mixed, "photo.heic", (_, handle) => handle.writeFile("oops"))).rejects.toMatchObject({ code: "EEXIST" });
+    await removeScratchAfterUse(mixed);
+    await sweepAbandonedUploadStaging(root);
+    expect(fs.readFileSync(original, "utf8")).toBe("original");
+    expect(fs.readFileSync(path.join(mixed, "photo.heic"), "utf8")).toBe("not ours");
+    expect(fs.readFileSync(file, "utf8")).toBe("pixels");
+  });
+
+  it("keeps a photo exchanged after conversion, before the first cleanup snapshot", async () => {
+    const root = project();
+    const directory = await createUploadStagingDir(root);
+    const { file } = await writePhotoScratch(directory, "photo.jpg", (_, handle) => handle.writeFile("mine"));
+    const moved = path.join(root, "moved.jpg");
+    fs.renameSync(file, moved);
+    fs.writeFileSync(file, "keep", { flag: "wx" });
+    await removeScratchAfterUse(directory);
+    reapAbandonedUploadStaging(root);
+    await sweepAbandonedUploadStaging(root);
+    expect(fs.readFileSync(moved, "utf8")).toBe("mine");
+    expect(fs.readFileSync(file, "utf8")).toBe("keep");
   });
 
   it("does not release a replacement, an untracked directory, or a directory with an unknown child", async () => {
