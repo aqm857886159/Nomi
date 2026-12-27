@@ -90,12 +90,27 @@ function RailRow({ card, active, onSelect }: { card: GenerationListCard; active:
   )
 }
 
-/** 左边 288 窄列：同一份投影，点别的镜即切换。 */
+/** 列表大详情左轨与 `[` / `]` 键盘切镜共用的可巡检卡片顺序（不含画布专属工具卡）。 */
+export function detailNavigableCards(sections: readonly GenerationListSection[]): GenerationListCard[] {
+  return sections.flatMap((section) => section.cards.filter((card) => card.variant !== 'tool'))
+}
+
+/** 左边 288 窄列：同一份投影，点别的镜即切换；打开或切镜时自动滚到当前激活行。 */
 export function DetailRail({ sections, activeKey, onSelect }: { sections: readonly GenerationListSection[]; activeKey: string; onSelect: (key: string) => void }): JSX.Element {
   const { t } = useTranslation()
+  const railRef = React.useRef<HTMLElement | null>(null)
   const rows = sections.filter((section) => section.cards.some((card) => card.variant !== 'tool'))
+  React.useEffect(() => {
+    const rail = railRef.current
+    if (!rail) return
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(activeKey)
+      : activeKey.replace(/["\\]/g, '\\$&')
+    const activeRow = rail.querySelector<HTMLElement>(`[data-list-detail-row="${escaped}"]`)
+    if (activeRow && typeof activeRow.scrollIntoView === 'function') activeRow.scrollIntoView({ block: 'nearest' })
+  }, [activeKey])
   return (
-    <nav className="flex w-[288px] shrink-0 flex-col overflow-y-auto border-r border-nomi-line-soft pb-3" aria-label={t('generationList.aria')} data-list-detail-rail>
+    <nav ref={railRef} className="flex w-[288px] shrink-0 flex-col overflow-y-auto border-r border-nomi-line-soft pb-3" aria-label={t('generationList.aria')} data-list-detail-rail>
       {rows.map((section) => (
         <div key={section.key} data-list-detail-rail-section={section.key}>
           <div className="flex h-[52px] shrink-0 items-center gap-2 px-4">
