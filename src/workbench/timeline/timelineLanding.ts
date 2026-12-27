@@ -34,6 +34,23 @@ export function rowTargetAt(rows: TimelineRowsMeasured, kind: RowKind, clientY: 
   return { layer: own.find((row) => clientY >= row.top && clientY <= row.bottom)?.layer ?? 0 }
 }
 
+/**
+ * 一次拖动里，一直问它「指针说的是哪一行」。时间轴贴着窗口的底：下面多出一行，上面的都往上让，能让到指针底下来。
+ * 行自己挪了、手没动，不算换行：先照行没挪时认，手上下走多少就还多少，还完就照屏上的认。
+ */
+export function aimAtRows(measure: () => TimelineRowsMeasured): (kind: RowKind, clientY: number) => TimelineRowTarget {
+  let last: { top: number; clientY: number } | undefined, owed = 0
+  return (kind, clientY) => {
+    const rows = measure(), top = rows.find((row) => row.kind === kind && row.layer === 0)?.top
+    if (top !== undefined) {
+      if (last) owed += top - last.top
+      owed = Math.sign(owed) * Math.max(0, Math.abs(owed) - Math.abs(clientY - (last?.clientY ?? clientY)))
+      last = { top, clientY }
+    }
+    return rowTargetAt(rows, kind, clientY + owed)
+  }
+}
+
 /** 最外面能多出一行的三个地方：最上面、画面最下面、声音最下面。 */
 export type TimelineEdge = 'over' | 'under' | 'sound'
 

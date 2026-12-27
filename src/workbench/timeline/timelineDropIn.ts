@@ -10,7 +10,7 @@ import { buildSnapPoints, heldSnap, pixelThresholdToFrames, snapEnds, snapLabel 
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import { followEdges, type EdgeScroll } from './timelineEdgeScroll'
-import { landingOf, measureTimelineRows, nextLanding, rowTargetAt } from './timelineLanding'
+import { aimAtRows, landingOf, measureTimelineRows, nextLanding } from './timelineLanding'
 import type { TimelineClip, TimelineRowTarget, TimelineState } from './timelineTypes'
 
 // 从时间轴外面拿进来的（素材格、镜头格、画布上的卡片、电脑里的文件），到了时间轴上会落在哪，只在这里答。
@@ -29,6 +29,7 @@ type Carrying = {
   at: Pointer
   carried: TimelineIncoming
   snaps: ReturnType<typeof createDragSnapSwitch>
+  aim: ReturnType<typeof aimAtRows>
   edges: EdgeScroll
   /** 上一回亮的是哪儿：指针没挪出这一帧、这一行，就不用再算再画。 */
   shown?: { timeline: TimelineState; drop: TimelineDrop }
@@ -55,7 +56,7 @@ function land(now: Carrying): TimelineDrop {
   const empty = timeline.tracks.every((track) => track.clips.length === 0)
   const pointed = empty ? 0 : clientXToFrame(now.at.clientX, lanes?.getBoundingClientRect().left ?? 0, scale)
   const { start, snap } = !empty && now.snaps(now.at) ? snapEnds(pointed, length, buildSnapPoints(timeline, targets), pixelThresholdToFrames(scale)) : { start: pointed, snap: null }
-  const drop: TimelineDrop = { startFrame: start, ...rowTargetAt(measureTimelineRows(now.tracks), now.carried.kind === 'audio' ? 'sound' : 'picture', now.at.clientY) }
+  const drop: TimelineDrop = { startFrame: start, ...now.aim(now.carried.kind === 'audio' ? 'sound' : 'picture', now.at.clientY) }
   const before = now.shown
   if (before?.timeline === timeline && before.drop.startFrame === drop.startFrame && before.drop.layer === drop.layer && before.drop.insert === drop.insert) return before.drop
   now.shown = { timeline, drop }
@@ -71,7 +72,7 @@ function land(now: Carrying): TimelineDrop {
 export function carryOverTimeline(tracks: HTMLElement, at: Pointer, carried: TimelineIncoming): TimelineDrop {
   if (carrying?.tracks !== tracks) {
     leaveTimeline()
-    const next: Carrying = { tracks, at, carried, snaps: createDragSnapSwitch(at), edges: followEdges(tracks, at, () => { land(next) }) }
+    const next: Carrying = { tracks, at, carried, snaps: createDragSnapSwitch(at), aim: aimAtRows(() => measureTimelineRows(tracks)), edges: followEdges(tracks, at, () => { land(next) }) }
     carrying = next
   }
   const now = carrying!

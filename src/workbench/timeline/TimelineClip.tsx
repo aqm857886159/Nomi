@@ -10,7 +10,7 @@ import { clipVisibleFrames, frameToPixel, pixelToFrame, sourceLeft } from './ker
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapEnds, snapLabel, type SnapResult } from './snapping'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import type { TimelineClip as TimelineClipData, TimelineRowRole } from './timelineTypes'
-import { landedIn, measureTimelineRows, rowTargetAt } from './timelineLanding'
+import { aimAtRows, landedIn, measureTimelineRows } from './timelineLanding'
 import { ClipHint, TimelineClipDissolve, TimelineClipHead, TimelineClipPicture, TimelineClipWave, TimelineDragHint, type ClipHintTarget } from './TimelineClipLayers'
 import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
@@ -233,6 +233,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
       // 拖出时间轴外，落点提示收起来。
       const panel = (event.currentTarget as Element).closest('.workbench-timeline')
       const area = panel?.getBoundingClientRect()
+      const aim = panel ? aimAtRows(() => measureTimelineRows(panel)) : undefined
       const grab = event.clientY - event.currentTarget.getBoundingClientRect().top
       const home = pressed.tracks.find((track) => track.clips.some((item) => item.id === clip.id))
 
@@ -270,7 +271,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
         }
         // 去指针所在的那一行，按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）；选中的几段一起去。
         const { clientX, clientY, altKey } = moveEvent
-        const target = panel ? rowTargetAt(measureTimelineRows(panel), clip.type === 'audio' ? 'sound' : 'picture', clientY) : undefined
+        const target = aim?.(clip.type === 'audio' ? 'sound' : 'picture', clientY)
         if (altKey) now.dragCopyTimelineClips(selection, desiredStart - clip.startFrame, target)
         else now.dragTimelineClipTo(clip.id, desiredStart, target, selection)
 

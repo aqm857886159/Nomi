@@ -5,8 +5,8 @@ import { readTimeline } from './kernel/timelineReading'
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
 import { loadTimeline, saveTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
 import { clipsOfNodes } from './timelineDetachedClips'
-import { landingOf, nextLanding, rowsOnScreen, rowTargetAt, type TimelineRowsMeasured } from './timelineLanding'
-import { timelineHeightForRows } from './timelinePanelBounds'
+import { aimAtRows, landingOf, nextLanding, rowsOnScreen, rowTargetAt, type TimelineLanding, type TimelineRowsMeasured } from './timelineLanding'
+import { newRowHeight, TIMELINE_ROW_HEIGHT, timelineHeightForRows } from './timelinePanelBounds'
 import { drawnRows, type TimelineClip, type TimelineState } from './timelineTypes'
 import { clipUnderFrame } from './kernel/timelineGeometry'
 import { pictureShownAt } from './timelineMath'
@@ -101,6 +101,35 @@ describe('往空处拖，多出一行', () => {
     expect(rows(voiced, nextLanding(lifted, { clipId: 'b', before: voiced, after: voiced }))).toEqual(['over', 'a,b,c', 'va,vb,vc', 'sound'])
   })
 
+  it('行自己挪了、手没动，不算换行：配音另开一行把主行顶上来，手里那一镜还在新的一行；手往回走才回主行', () => {
+    const before = loadTimeline({ tracks: [
+      { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120), clip('c', 120, 180)] },
+      { id: 'audioTrack', type: 'audio', clips: [clip('va', 5, 55, 'audio'), clip('vb', 62, 118, 'audio'), clip('vc', 122, 178, 'audio')] },
+    ] }).timeline
+    let timeline = before, landing: TimelineLanding | null = null
+    // 面板贴着窗口的底（0），越往上越小。
+    const measure = (): TimelineRowsMeasured => {
+      let bottom = 0
+      return rowsOnScreen(timeline, landing).reverse().flatMap((row) => {
+        const box = { top: bottom - (row.role === 'room' ? newRowHeight(row.edge) : TIMELINE_ROW_HEIGHT[row.role]), bottom }
+        bottom = box.top - 2
+        return row.role === 'room' ? [] : [{ kind: row.role === 'sound' ? 'sound' as const : 'picture' as const, layer: row.layer, waiting: false, ...box }]
+      })
+    }
+    const aim = aimAtRows(measure), mainTop = () => measure().find((row) => row.kind === 'picture' && row.layer === 0)!.top
+    const carryTo = (clientY: number) => {
+      const target = aim('picture', clientY)
+      timeline = edit(before, { kind: 'move', clipId: 'b', startFrame: 20, ...target })
+      landing = nextLanding(landing, { clipId: 'b', before, after: timeline })
+      return target.layer
+    }
+    const pressed = mainTop()
+    expect([carryTo(pressed + 40), carryTo(pressed - 14)]).toEqual([0, 1])
+    expect(mainTop()).toBeLessThan(pressed - 14)
+    expect([carryTo(pressed - 14), carryTo(pressed - 15), carryTo(pressed - 90), carryTo(pressed - 15)]).toEqual([1, 1, 1, 0])
+    expect([carryTo(pressed - 90), carryTo(pressed - 60)]).toEqual([1, 1])
+  })
+
   it('声音不进画面行，画面不进声音行', () => {
     const rows = measured(start())
     expect(rowTargetAt(rows, 'sound', 5)).toEqual({ layer: 0 })
@@ -143,6 +172,7 @@ describe('提上去的那一镜带着自己的字幕和配音，谁都不动别�
     expect(up.textClips.find((item) => item.text === '手写的')).toMatchObject({ id: '手写的', sourceNodeId: 'node-b' })
     expect(kept(fromBoard('b'))).toEqual(['手写的'])
     expect(kept({ kind: 'remove', clipIds: ['b'] })).toEqual(['手写的'])
+    expect(kept({ kind: 'remove', clipIds: ['a'] })).toEqual(['手写的'])
     expect(kept({ kind: 'remove', clipIds: ['b'] }, fromBoard('b'))).toEqual(['手写的'])
     const again = edit(up, { kind: 'replace', clipId: 'b', clip: { ...clip('b', 0, 60), sourceNodeId: 'node-new' } })
     expect(spoken(again)).toEqual(spoken(up))
