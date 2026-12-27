@@ -210,7 +210,7 @@ function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'v
  * 没选就整份用默认模型那一家。两份不许混搭——行上残留的供应商或档位是给别的模型记的，配到默认模型上就是
  * 「选 A 家发去 B 家」（2026-09-21 同类扫描）；默认模型的方式也不套到自己选的模型上。
  */
-function landedModelOf(row: PlanModelChoice | undefined, fallback: PlanModelChoice): PlanModelChoice {
+export function landedModelOf(row: PlanModelChoice | undefined, fallback: PlanModelChoice): PlanModelChoice {
   if (row?.modelKey) return planModelChoiceOf(row)
   return planModelChoiceOf({ ...fallback, modeId: row?.modeId || fallback.modeId })
 }

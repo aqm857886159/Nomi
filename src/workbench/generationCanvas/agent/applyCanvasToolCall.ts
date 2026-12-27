@@ -13,7 +13,7 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, plannedVariantOrRefuse, planModelNameResolver, resolvePlanModelNames } from './planModelNames'
+import { plannedNameOrRefuse, plannedVariantOrRefuse, planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, plannedNodeMetaOf } from './plannedNodeMeta'
@@ -291,10 +291,11 @@ export async function applyCanvasToolCall(
     const input = record as StoryboardPatchShotsInput
     const seen = targetDesign.plan
     let preview = previewStoryboardPatchShots(seen, input)
-    const withModelNames = await planModelNameResolver(preview.nextPlan, seen)
+    const [withModelNames, checkSettings] = await Promise.all([planModelNameResolver(preview.nextPlan, seen), shotSettingsCheck(input.patch)])
     const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
       const now = previewStoryboardPatchShots(latest, input, seen)
       const nextPlan = withModelNames(now.nextPlan, latest)
+      checkSettings(nextPlan, now.changedShotIndexes)
       preview = { ...now, nextPlan }
       return nextPlan
     }))

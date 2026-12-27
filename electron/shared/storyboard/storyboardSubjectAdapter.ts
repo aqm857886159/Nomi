@@ -3,7 +3,7 @@ import type { StoryboardAuthorFields } from '../agentCapabilities/generationPlan
 import { modelKindForTaskKind } from '../capabilityModeManifest'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
 import { planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
-import { planAnchorSchema, planShotSchema } from './storyboardPlanSchema'
+import { planAnchorSchema, planShotSchema, savedShotSchema } from './storyboardPlanSchema'
 import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
 import { mergeNamedParameters } from '../generationParameterPatch'
 import { StoryboardSubjectNotFoundError, storyboardSubjectAt } from './storyboardSubjectIdentity'
@@ -142,7 +142,8 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
   const model = patchedModelChoice(subject, { modelKey: patch.modelId, modelVendor: patch.providerId, modeId: patch.modeId, variantId: patch.variantId })
   const rowSchema = found.kind === 'anchor' ? planAnchorSchema : planShotSchema
   for (const key of Object.keys(authored ?? {})) {
-    if (!(key in rowSchema.shape) || key in model) refuseRowField(['storyboard', key], `is not a field of a ${found.kind === 'anchor' ? 'reference card' : 'storyboard shot'}`)
+    // 自己有入口的格子（模型那几样、镜名）不从这里收：从这里混进来，就绕过了那个入口的规矩。
+    if (!(key in rowSchema.shape) || key in model || key in storyboardRowPatchSchema.shape) refuseRowField(['storyboard', key], `is not a field of a ${found.kind === 'anchor' ? 'reference card' : 'storyboard shot'}`)
   }
   const kind = patch.taskKind === undefined ? undefined : patch.taskKind.includes('video') ? 'video' as const : 'image' as const
   // 改一镜 = 只改点名的参数（null 删键），与宿主改草稿同一个函数；比例收进分镜的比例槽。
@@ -157,7 +158,7 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
   if (patch.title !== undefined) refuseRowField(['title'], SHOT_TITLE_NOT_SAVED)
   const shot = found.shot
   const duration = paramSeconds(patch.parameters)
-  return planShotSchema.parse({ ...shot, ...common,
+  return savedShotSchema.parse({ ...shot, ...common,
     ...(patch.prompt !== undefined ? { prompt: patch.prompt } : {}),
     ...(patch.prompt !== undefined && patch.prompt !== shot.prompt && authored?.promptSegments === undefined ? { promptSegments: undefined } : {}),
     // Match creation: an explicit author duration overrides the candidate parameter.

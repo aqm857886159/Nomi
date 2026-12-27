@@ -13,6 +13,7 @@ import { ASPECT_RATIO_SEMANTIC_KEY, sameAspectRatio } from "../../aspectRatioVal
 import { generationProblemFrom } from "../../generationProblem";
 import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
 import { planModelChoiceOf } from "../../storyboard/storyboardPlan";
+import type { InAppWord } from "../../storyboard/shotFields";
 import type { ShotWrite } from "../isShotWrite";
 import { addAnchorsSchema, addShotsSchema, updateShotsSchema } from "./writeVerbs";
 
@@ -22,8 +23,12 @@ export type DraftShotModelIdentity = Readonly<{ providerId?: string; modelId: st
 type Plan = z.infer<typeof generationPlanInputSchema>;
 type PlanShot = NonNullable<Extract<Plan, { operation: "create" }>["shots"]>[number];
 type Update = z.infer<typeof updateShotsSchema>["items"][number];
+type Add = z.infer<typeof addShotsSchema>;
+type AddWord = Exclude<keyof Add, "shots" | "operationId"> | keyof Add["shots"][number];
+// `SHOT_FIELDS` 说软件里的助手能用这个词写一镜 → 它写镜头和改镜头的两个工具都得有这个词；反过来，工具里有的词下面 `project` 都得接住。
+void ((word: InAppWord): AddWord & Exclude<keyof Update, "shotId"> => word);
 type LaneModelRow = ModelHandleRow & Readonly<{ kind?: string }>;
-type Input = Omit<Update, "shotId"> & { kind?: StoryboardAuthorFields["kind"] };
+type Input = Omit<Update, "shotId"> & Partial<Record<AddWord, unknown>> & { kind?: StoryboardAuthorFields["kind"] };
 const LIST_MODELS_NEXT = "Copy a full name exactly as list_models or the model index prints it.";
 
 function modelNameRejected(tool: ShotWrite, issues: readonly ToolInputIssue[], unknown: Readonly<{ path: string; written: string; nearest?: string }> | undefined): LaneDomainFailure {

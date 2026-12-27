@@ -7,6 +7,8 @@
  * `storyboardPlanToCreateNodesArgs` 把它转成 create_canvas_nodes 参数落画布。
  */
 
+import type { ShotContent } from './shotFields'
+
 /** 锚类型：跨镜头要一致的东西。character/scene/prop 默认视觉锚；style 默认文本锚（每镜常驻）。 */
 export type PlanAnchorKind = 'character' | 'scene' | 'prop' | 'style'
 
@@ -119,91 +121,11 @@ export type PlanReferenceBinding = {
 /** 旧草稿里没写 shotKind 的镜头，落画布与算时长时按这个种类处理（既有行为；改它会改按镜头的花钱语义）。发给规划 LLM 的 schema 说明与落画布共用这一个常量。 */
 export const LEGACY_OMITTED_SHOT_KIND = 'video' as const
 
-export type PlanShot = PlanModelChoice & {
+/** 一镜：两格身份 + `SHOT_FIELDS` 里的每一格（每格是什么、归谁写，看那张表）。 */
+export type PlanShot = ShotContent & {
   index: number
   /** Stable story-order identifier. Legacy plans may omit it; the converter derives `shot-${index}`. */
   shotId?: string
-  /**
-   * 所属场 id（分镜表 v5 场分组）。同场镜头在 shots[] 里应连续；缺省（旧 plan/无场故事）=
-   * 单一隐式场（表不显组头，行为等同没有分场）。场的标题/顺序在 `StoryboardPlan.scenes`；
-   * 引用了 scenes 里不存在的 id 时表层按出现顺序补隐式组头，不丢镜头。
-   */
-  sceneId?: string
-  /**
-   * 该镜种类：'image'=图片分镜（落 image 节点、无时长、绑图片模型）；'video'=视频分镜（落 video 节点、带时长）。
-   * 缺省（旧草稿无此字段）按 'video' 兜底以保持既有行为；新计划由拆镜头开关/planner 显式标注
-   * （用户拍板：拆镜头默认出图片分镜）。图片镜头满意后可经「转视频」升成视频镜头（S2）。
-   */
-  shotKind?: 'image' | 'video'
-  /**
-   * 该镜时长(秒)。视频镜头 = 生成时长——落画布写进视频节点 duration 参数，按所选模型控件钳值。
-   * 图片镜头 = **停留时长**（分镜 v5：进时间轴/顺播时这张图停几秒）——默认 3 = `DEFAULT_IMAGE_SECONDS`
-   * 单一真相源（buildClipFromGenerationNode.ts）；≤0（旧 planner 对图片镜吐 0）经
-   * `effectiveShotDurationSec` 回落到默认，别在展示/合计处再写字面量 3。
-   */
-  durationSec: number
-  /** 这镜用到哪些锚（按 anchor.id 引用）→ 视觉锚连参考边、文本锚拼 prompt。 */
-  anchorIds: string[]
-  /**
-   * **按槽的参考绑定**（键 = `ArchetypeReferenceSlotKind`，值 = 有序素材列表）。
-   * 分镜行的具名槽（首帧/尾帧/源视频）与数组槽（图/视频/音频参考）各自独立成桶——`anchorIds`
-   * 是「引用了哪几张参考卡」的无类型关系，表达不了「这张放首帧、那段放参考视频」。
-   * 落画布时经 `referenceSlotStorage` 映射进节点 meta，请求体仍由档案的 `inputKey`/`asArray`
-   * 单源构造（`buildArchetypeInputParams`），**不为任何供应商写分支**。
-   * 切模式**不删**绑定：未被当前 mode 声明的键原样保留（前向兼容 + 切回来还在）。
-   */
-  referenceBindings?: Record<string, PlanReferenceBinding[]>
-  /**
-   * 自动引用补过的锚 id（`insertAutoMentions` 的账本）。参考卡出图后在提示词里它名字后面补一枚 @
-   * 并绑进参考框；补过一次就记在这里——用户手动删掉那枚 @，同一张参考卡不会再被补回来。
-   * 只由自动引用写，Agent 不写（不进起草 schema）。
-   */
-  autoReferenced?: string[]
-  /** 可直接生成的提示词（运镜+动作演进，不复述锚的静态描述）。 */
-  prompt: string
-  /** 片种骨架在 prompt 中的轻量标注；失效/丢失时不影响纯文本。 */
-  promptSegments?: PromptSegmentRange[]
-  /** 用户为该镜调的模型参数（archetype 控件键 → 值，如 aspect_ratio/resolution）；落画布铺进节点 meta。留空=用模型默认。 */
-  params?: Record<string, unknown>
-  /**
-   * **静态首帧快照**描述（W2 §4.1，对齐 ViMax 的 ff_desc）：景别/角度/构图/光/人物位置，**不写运动**
-   * （运动在 shot.prompt）。有它时首帧图按它生成——「先定住一帧、再让它动」比让模型边想边动稳。
-   * 与 keyframe.prompt 的关系：keyframe.prompt 是用户在编辑器手改过的首帧提示词，**优先级更高**；
-   * ffDesc 是 planner 产出的语义分解。两者都没有 → 退回 shot.prompt（今天的行为）。
-   */
-  ffDesc?: string
-  /** Explicit motion description (kept separate from the rendered prompt for downstream QA/binding). */
-  motionDesc?: string
-  /**
-   * 镜头内变化幅度（ViMax variation_type，W4）：**审片与生成策略的路由键**——
-   * large=构图与焦点剧变（重点审转场/几何崩塌）；medium=有人进出场或转身面向镜头；
-   * small=微变（表情/走坐站/中等运镜，重点审身份细节）。缺省不填 → 按 small 保守处理。
-   */
-  variationType?: 'large' | 'medium' | 'small'
-  /**
-   * 机位索引（ViMax cam_idx，W4）：同机位的镜头可复用同一组参考与构图 —— 低成本一致性抓手。
-   * 同一 camIdx 的镜头在生成时应尽量共享参考图与构图描述。缺省=各自独立机位。
-   */
-  camIdx?: number
-  /** Continuity instruction/evidence carried with the shot (kept opaque so playbooks can extend it). */
-  continuity?: string | number | Record<string, unknown>
-  /**
-   * **静态尾帧快照**描述（ViMax lf_desc）：须与首帧 + 运动逻辑自洽。
-   *
-   * 已接：headless/MCP 路的两跳会据它多出一张尾帧图 → `last_frame_url`（**仅当该模型 body 真有尾帧槽**，
-   * derive 自目录不 hardcode；没有槽或没给它就不多花那张图）。首尾都给，运动落点被两端夹住。
-   * **未接**：相邻镜续接（上一镜尾帧当下一镜首帧的抽帧链）——那条要等批次闸的波次编排，见文件末尾遗留说明。
-   */
-  lfDesc?: string
-  /**
-   * 图片+视频模式：逻辑上仍是一条 video shot，但落画布时先建一张首帧 image 节点，再用 first_frame
-   * 边喂给视频节点。这样 shots[] 仍按真实镜头数计数，不用把「首帧图」伪装成另一条镜头。
-   */
-  keyframe?: PlanModelChoice & {
-    enabled?: boolean
-    prompt?: string
-    params?: Record<string, unknown>
-  }
 }
 
 export type StoryboardPlan = {

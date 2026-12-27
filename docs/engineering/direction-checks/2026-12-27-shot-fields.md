@@ -42,7 +42,7 @@
 | 给一镜加一格，漏了哪一处还编得过 | `electron/shared/storyboard/shotFields.test.ts` 的漏写考题（`@ts-expect-error`，编得过它就红） |
 | 拆、并以后某一行认到别人的卡，或改一镜动了两镜 | `src/workbench/creation/storyboard/splitShotIdentity.test.ts` |
 | 助手改方式、参数，回执说改了、稿子没变 | `src/workbench/generationCanvas/agent/patchShotSettings.test.ts` |
-| 老项目读一遍存一遍少了字 | `electron/shared/storyboard/shotFieldsLegacyRoundTrip.test.ts`（0.25.1 存出来的样本） |
+| 老项目读一遍存一遍少了字 | `src/workbench/creation/storyboard/savedShotRoundTrip.test.ts`（0.24.1、0.25.1 存出来的样本） |
 | 有人又手写一份名单 | `docs/engineering/concept-owners/storyboard.shot-content.json` 的禁止名字 |
 
 拦不住的也写明：有人新写一个从没登记过的函数去抄，编译器看不见。等镜头内容只剩一个写口（后面几片）才绕不过去。
@@ -50,7 +50,7 @@
 ### 4. 靶子独立性检查
 
 - 拆条和改镜的考题走助手真正的写入路，断言创作者看得到的结果（哪一镜的字变了、哪一行认哪张卡），不断言内部怎么起号。先在主干源码上跑红，再看修完变绿。
-- 样本是 0.25.1 真代码存出来的项目，不是照新校验手搓的。
+- 样本是 0.24.1、0.25.1 真代码存出来的项目，不是照新校验手搓的。
 - 防「全拦下也算过」：每条拒绝旁边都有一条正常改动，要真改成。
 
 ### 5. 这一整块归谁（P0）

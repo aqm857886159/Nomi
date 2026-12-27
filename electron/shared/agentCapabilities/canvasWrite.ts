@@ -5,19 +5,14 @@ import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
 import { cameraMoveParamsObjectSchema, stagingReferenceParamsSchema, STORYBOARD_INPUT_BATCH_LIMIT, storyboardPlanParamsSchema } from "./canvasModelShapes";
+import { MAX_PROMPT_CHARS, SHOT_FIELDS, askedShape, nonBlankPromptSchema } from "../storyboard/shotFields";
 
 // A saved plan can grow across calls. Only explicit input arrays consume the batch budget.
 export const changedShotIndexesSchema = z.array(z.number().int().min(1));
 
 const canonicalIdSchema = z.string().trim().min(1);
 const changeIdSchema = z.string().trim().min(1).max(200).describe("Versioned reversible change id returned by this write.");
-export const CANVAS_WRITE_MAX_PROMPT_CHARS = 262_144;
-const nonBlankPromptSchema = z
-  .string()
-  .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
-  .refine((value) => value.trim().length > 0, {
-    message: "Prompt must contain non-whitespace content",
-  });
+export const CANVAS_WRITE_MAX_PROMPT_CHARS = MAX_PROMPT_CHARS;
 
 /** 画布节点上开放键名字段（`params` / `metadata`）的值：标量，不是「随便什么」。 */
 const canvasNodeMetaValueSchema = z.union([z.string(), z.number(), z.boolean()]);
@@ -194,6 +189,14 @@ export const storyboardPlanActionInputSchema = z
   })
   .strict();
 
+/** 改镜能改哪几格：`SHOT_FIELDS` 的「改镜」那一列。 */
+const shotPatchShape = {
+  ...askedShape(SHOT_FIELDS, "patch"),
+  // 这两个是「怎么改」的写法，自己不是一格：接在提示词后面、比例收进 params 的比例槽。
+  promptAppend: nonBlankPromptSchema.describe("Append to prompt.").optional(),
+  aspectRatio: z.string().trim().min(1).optional(),
+};
+
 /**
  * Patch an existing storyboard through the canonical `nomi_canvas_plan` tool.
  * The selector and patch are deliberately narrow: a model can name the rows
@@ -237,15 +240,7 @@ const storyboardPatchShotsInputSchema = z
         }
       }),
     patch: z
-      .object({
-        prompt: nonBlankPromptSchema.describe("Replace prompt.").optional(),
-        promptAppend: nonBlankPromptSchema.describe("Append to prompt.").optional(),
-        shotKind: z.enum(["image", "video"]).optional(),
-        durationSec: z.number().int().min(1).max(60).optional(),
-        aspectRatio: z.string().trim().min(1).optional(),
-        modelKey: z.string().trim().min(1).optional(),
-        modelVendor: z.string().trim().min(1).optional(),
-      })
+      .object(shotPatchShape)
       .strict()
       .refine((patch) => Object.keys(patch).length > 0, {
         message: "patch must name at least one field",
@@ -599,7 +594,7 @@ export const canvasWriteResultSchema = z.union([
       changeId: changeIdSchema,
       operation: z.literal("patch_shots"),
       changedShotIndexes: changedShotIndexesSchema,
-      changedFields: z.array(z.string().trim().min(1)).max(8),
+      changedFields: z.array(z.string().trim().min(1)).max(Object.keys(shotPatchShape).length),
       result: z.unknown(),
       reconciliation: reconciliationSchema,
     })

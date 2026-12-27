@@ -84,6 +84,64 @@ export function replacePlannedModel(meta: Record<string, unknown>, planned: Reco
   Object.assign(meta, planned);
 }
 
+/**
+ * 这份选择落在清单里的哪个模型、哪一档、哪个方式，这个模型一共有哪几个方式。清单里没有 → undefined。
+ * 落卡（`buildPlannedNodeMeta`）和「助手写来的方式、参数这个模型认不认」（`planModelNames`）都从这里问：
+ * 两处各查一遍，就会出现「收下了，落卡时又换成默认」。
+ */
+export function plannedModelSurface(
+  planned: { modelKey: string; modelVendor?: string; modeId?: unknown; variantId?: unknown },
+  entryByKey: ReadonlyMap<string, AgentModelEntry>,
+) {
+  const { modelKey, modelVendor } = planned;
+  // 记了供应商只认那一家（或没记供应商的旧目录行）；裸名回落只给没记供应商的旧计划。
+  const bare = entryByKey.get(modelKey);
+  const entry = modelVendor
+    ? entryByKey.get(`${modelVendor}::${modelKey}`) ?? (bare && (!bare.vendor || bare.vendor === modelVendor) ? bare : undefined)
+    : bare;
+  if (!entry) return undefined;
+  // 参数面永远是这个节点真跑的那一档（入口按唯一 owner 落档）。
+  const archetype = entryArchetype(entry, (every) => ({ variantId: canonicalArchetypeVariantId(every, planned.variantId), modelId: modelKey }));
+  const wantModeId = nonBlankString(planned.modeId);
+  // Normalize the renderer-facing and agent-facing mode shapes before the
+  // common parameter pass. This keeps the write boundary independent of which
+  // catalog projection supplied the entry.
+  const archetypeMode =
+    archetype?.modes.find((candidate) => candidate.id === wantModeId) ??
+    archetype?.modes.find((candidate) => candidate.id === entry.defaultModeId);
+  const entryMode =
+    entry.modes.find((candidate) => candidate.modeId === wantModeId) ??
+    entry.modes.find((candidate) => candidate.modeId === entry.defaultModeId) ??
+    entry.modes[0];
+  return {
+    entry,
+    archetype,
+    modeIds: archetype ? archetype.modes.map((mode) => mode.id) : entry.modes.map((mode) => mode.modeId),
+    mode: archetypeMode ? { modeId: archetypeMode.id, params: archetypeMode.params } : entryMode,
+  };
+}
+
+/**
+ * 写来的参数落在这个方式上是什么样：比例翻到真实控件键、秒数落到最近的一档，其余规整政策统一交给共享主人。
+ * `written` = 翻好键的原话，`changes` = 其中这个方式不认、换掉了的。落卡和「写来的这个模型认不认」同样都问这里。
+ */
+export function landedModeParams(controls: readonly ModelParameterControl[], authored: Record<string, unknown>) {
+  const ratioControls = aspectRatioControlsOf(controls);
+  const seconds = paramSeconds({ duration: authored.duration });
+  const placed = placeAspectRatio(seconds ? { ...authored, duration: landedSeconds(controls, seconds) } : authored, ratioControls);
+  return {
+    ...resolveModelParams({
+      controls, intent: {}, previousParams: placed.parameters,
+      policy: { author: 'Agent', invalid: '静默丢换默认' },
+    }),
+    written: placed.parameters,
+    // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
+    // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
+    ratioKey: aspectRatioControlKey(ratioControls),
+    ratioFits: placed.outcome !== 'unsupported',
+  };
+}
+
 export function buildPlannedNodeMeta(
   planned: PlannedNodeModelInput,
   entryByKey: ReadonlyMap<string, AgentModelEntry>,
@@ -102,11 +160,8 @@ export function buildPlannedNodeMeta(
   // The two spellings are aliases on the wire, not two independent routing choices.
   if (vendor && modelVendor && vendor !== modelVendor) throw new Error(`Contradictory model vendors: ${vendor} / ${modelVendor}`);
   const requestedVendor = vendor || modelVendor;
-  // 记了供应商只认那一家（或没记供应商的旧目录行）；裸名回落只给没记供应商的旧计划。
-  const bare = entryByKey.get(modelKey);
-  const entry = requestedVendor
-    ? entryByKey.get(`${requestedVendor}::${modelKey}`) ?? (bare && (!bare.vendor || bare.vendor === requestedVendor) ? bare : undefined)
-    : bare;
+  const surface = plannedModelSurface({ modelKey, modelVendor: requestedVendor, modeId: planned.modeId, variantId: planned.variantId }, entryByKey);
+  const entry = surface?.entry;
   const persistedVendor = requestedVendor || entry?.vendor;
   const identity: Record<string, unknown> = {
     modelKey,
@@ -114,10 +169,9 @@ export function buildPlannedNodeMeta(
     ...(entry?.label && { modelLabel: entry.label }),
     ...(persistedVendor && { modelVendor: persistedVendor, vendor: persistedVendor }),
   };
-  if (!entry) return identity;
+  if (!surface) return identity;
+  const { archetype, mode } = surface;
 
-  // 存档只记显式、有效的那一档；参数面永远是这个节点真跑的那一档（入口按唯一 owner 落档）。
-  const archetype = entryArchetype(entry, (every) => ({ variantId: canonicalArchetypeVariantId(every, planned.variantId), modelId: modelKey }));
   // Persist only an explicit, valid variant (an invalid one is ignored). The
   // parameter surface, however, is always the surface of the variant this node
   // will actually run on — the one owner (`resolveArchetypeVariant`) answers
@@ -125,31 +179,15 @@ export function buildPlannedNodeMeta(
   // 2026-09-26 an omitted variant kept the unspecialized (standard) surface
   // while the node ran on the default (fast) variant.
   const variantId = archetype ? canonicalArchetypeVariantId(archetype, planned.variantId) : "";
-  const effectiveArchetype = archetype;
-
-  const wantModeId = typeof planned.modeId === "string" ? planned.modeId.trim() : "";
-  // Normalize the renderer-facing and agent-facing mode shapes before the
-  // common parameter pass. This keeps the write boundary independent of which
-  // catalog projection supplied the entry.
-  const archetypeMode =
-    effectiveArchetype?.modes.find((candidate) => candidate.id === wantModeId) ??
-    effectiveArchetype?.modes.find((candidate) => candidate.id === entry.defaultModeId);
-  const entryMode =
-    entry.modes.find((candidate) => candidate.modeId === wantModeId) ??
-    entry.modes.find((candidate) => candidate.modeId === entry.defaultModeId) ??
-    entry.modes[0];
-  const mode = archetypeMode
-    ? { modeId: archetypeMode.id, params: archetypeMode.params }
-    : entryMode;
 
   // Chat and unprofiled models have no media archetype. Do not invent one.
   const meta: Record<string, unknown> = {
     ...identity,
-    ...(effectiveArchetype
+    ...(archetype
       ? {
           archetype: {
-            id: effectiveArchetype.id,
-            modeId: mode?.modeId ?? effectiveArchetype.defaultModeId,
+            id: archetype.id,
+            modeId: mode?.modeId ?? archetype.defaultModeId,
             ...(variantId ? { variantId } : {}),
           },
         }
@@ -157,26 +195,13 @@ export function buildPlannedNodeMeta(
   };
   if (!mode) return meta;
 
-  // 比例翻到真实控件键、秒数落到最近的一档，其余规整政策统一交给共享主人。
-  const ratioControls = aspectRatioControlsOf(mode.params);
   const authored = planned.params && typeof planned.params === "object" && !Array.isArray(planned.params)
     ? (planned.params as Record<string, unknown>)
     : {};
-  const seconds = paramSeconds({ duration: authored.duration });
-  const rawParams = placeAspectRatio(
-    seconds ? { ...authored, duration: landedSeconds(mode.params, seconds) } : authored,
-    ratioControls,
-  ).parameters;
-  // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
-  // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
-  const ratioKey = aspectRatioControlKey(ratioControls);
-  const resolved = resolveModelParams({
-    controls: mode.params, intent: {}, previousParams: rawParams,
-    policy: { author: 'Agent', invalid: '静默丢换默认' },
-  });
-  Object.assign(meta, resolved.params);
+  const { params, changes, written, ratioKey } = landedModeParams(mode.params, authored);
+  Object.assign(meta, params);
   // 合法比例是明确选择；非法值回默认不能获得这个标记。
-  if (ratioKey && ratioKey !== planned.derivedVideoAspectKey && rawParams[ratioKey] !== undefined && !resolved.changes.some(change => change.key === ratioKey)) {
+  if (ratioKey && ratioKey !== planned.derivedVideoAspectKey && written[ratioKey] !== undefined && !changes.some(change => change.key === ratioKey)) {
     meta[ASPECT_EXPLICIT_META_KEY] = true;
   }
   return meta;

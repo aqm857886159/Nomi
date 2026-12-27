@@ -57,7 +57,7 @@ const authorFieldDescriptions: Record<string,string> = {
   anchorIds:'Reused anchor ids',referenceBindings:'Slot media',promptSegments:'Prompt ranges',
   variationType:'Variation strength',camIdx:'Camera index',ffDesc:'First-frame description',lfDesc:'Last-frame description',
   motionDesc:'Frame-to-frame motion',continuity:'Continuity',keyframe:'Independent keyframe',
-  enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',params:'Model parameters',
+  enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',variantId:'Tier',params:'Model parameters',
   url:'Media URL',name:'Media name',sourceNodeId:'Source node id',anchorId:'Source anchor id',ignore:'Features to ignore',
   key:'Segment name',start:'Start offset',end:'End offset',durationSec:'Seconds for stills too',
 };
@@ -77,12 +77,11 @@ const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.from
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
 const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true})
-  .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true})).partial().extend({
+  .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true,title:true})).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),
     continuity:z.union([z.string(),z.number(),parameters]).optional(),
-    // 首帧图是图片模型，图片模型没有档位：不给模型一个填了也没用的格子。
-    keyframe:z.object(describeAuthorFields(planShotSchema.shape.keyframe.unwrap().omit({variantId:true}).extend({params:parameters.optional()}).shape)).strict().optional(),
+    keyframe:z.object(describeAuthorFields(planShotSchema.shape.keyframe.unwrap().extend({params:parameters.optional()}).shape)).strict().optional(),
   });
 export const storyboardAuthorFieldsSchema=z.lazy(()=>z.object(describeAuthorFields(authorShape.shape)).strict());
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;

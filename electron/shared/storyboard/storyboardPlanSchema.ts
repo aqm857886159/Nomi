@@ -1,20 +1,11 @@
 import { z } from 'zod'
-import { LEGACY_OMITTED_SHOT_KIND, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { SHOT_FIELDS, planModelChoiceShape, referenceBindingsSchema, storedShape } from './shotFields'
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
 
-const referenceBindingsSchema = z.record(z.array(z.object({
-  url: z.string().min(1), name: z.string().optional(), sourceNodeId: z.string().min(1).optional(),
-  anchorId: z.string().min(1).optional(), ignore: z.string().optional(),
-})))
-
-// 镜头、参考卡、首帧图选的模型是同一份形状（`PlanModelChoice`）：少登记一个字段，zod 就在存盘时把它静默丢掉。
-const planModelChoiceShape = {
-  modelKey: z.string().optional(), modelVendor: z.string().optional(), modeId: z.string().optional(), variantId: z.string().optional(),
-} satisfies Record<keyof PlanModelChoice, z.ZodOptional<z.ZodString>>
-
 // 草稿面只约束编辑器可往返的结构；模型/Agent 的必填内容仅在下方严格扩展中加入。
-// 两面都剥离历史未知键，绝不因新增键否决整个旧项目。
+// 参考卡和方案最外层两面都剥离历史未知键，绝不因新增键否决整个旧项目；镜头在存盘这一面原样留着（`savedShotSchema`）。
 export const draftPlanAnchorSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(['character', 'scene', 'prop', 'style']),
@@ -32,12 +23,6 @@ export const draftPlanAnchorSchema = z.object({
   params: z.record(z.unknown()).optional(), referenceBindings: referenceBindingsSchema.optional(),
 })
 
-const promptSegmentRangeSchema = z.object({
-  key: z.string().min(1),
-  start: z.number().int().min(0),
-  end: z.number().int().min(0),
-})
-
 const storyboardProfileSchema = z.object({
   aspect: z.string().min(1),
   dialogue: z.boolean(),
@@ -49,34 +34,23 @@ const storyboardProfileSchema = z.object({
   })),
 })
 
+/** 一镜。有哪些格、键的先后都照 `SHOT_FIELDS`，这里只加两格身份。要加一格内容，去那张表里加一行。 */
 export const planShotSchema = z.object({
   index: z.number().int(),
   shotId: z.string().min(1).optional().describe('Stable shot id; the host assigns one when omitted.'),
-  sceneId: z.string().min(1).optional().describe('Scene id; omit when the story has no scene grouping.'),
-  shotKind: z.enum(['image', 'video']).optional().describe(`Shot media kind: image or video; omitted means ${LEGACY_OMITTED_SHOT_KIND} (legacy drafts); state it explicitly.`),
-  durationSec: z.number().finite(),
-  anchorIds: z.array(z.string()),
-  /** 按槽的参考绑定：键 = 槽 kind（未知键原样保留，前向兼容），值 = 有序素材。 */
-  referenceBindings: referenceBindingsSchema.optional(),
-  /** 自动引用的账本（锚 id）：补过一次就不再补，用户删掉的 @ 不回来。只由自动引用写。 */
-  autoReferenced: z.array(z.string()).optional(),
-  prompt: z.string(),
-  promptSegments: z.array(promptSegmentRangeSchema).optional(),
-  ...planModelChoiceShape,
-  params: z.record(z.unknown()).optional(),
-  variationType: z.enum(['large', 'medium', 'small']).optional(),
-  camIdx: z.number().int().min(0).optional(),
-  ffDesc: z.string().optional(),
-  lfDesc: z.string().optional(),
-  motionDesc: z.string().optional(),
-  continuity: z.union([z.string(), z.number().finite(), z.record(z.unknown())]).optional(),
-  keyframe: z.object({
-    enabled: z.boolean().optional(),
-    prompt: z.string().optional(),
-    ...planModelChoiceShape,
-    params: z.record(z.unknown()).optional(),
-  }).optional(),
+  ...storedShape(SHOT_FIELDS),
 })
+
+/**
+ * 存在盘上的一镜：这一版不认得的格子原样留着。以后的版本给一镜加了一格，用户又拿这一版打开、改了别处再存，那一格还在——
+ * 以前是读进来那一下就静默剥掉，再存一次就永远没了。只给存盘、读盘和改已有的一行用；助手交来的那一面照旧不留。
+ */
+export const savedShotSchema = planShotSchema
+  .extend({ keyframe: planShotSchema.shape.keyframe.unwrap().passthrough().optional() })
+  .passthrough()
+
+/** 助手交来的一镜：不认得的格子不留；镜名还送不到卡上，也不收。 */
+export const authoredShotSchema = planShotSchema.omit({ title: true })
 
 export const storyboardDraftPlanSchema = z.object({
   title: z.string(),
@@ -84,7 +58,7 @@ export const storyboardDraftPlanSchema = z.object({
   // 这里以前有一份逐字重复的 `parseJsonArrayString`，而且只包了 `shots`——
   // 两份实现意味着两次要记得同时改，一次漏掉就是「主进程收得下、渲染层解不开」。
   anchors: jsonTolerantArray(z.array(draftPlanAnchorSchema)),
-  shots: jsonTolerantArray(z.array(planShotSchema)),
+  shots: jsonTolerantArray(z.array(savedShotSchema)),
   scenes: z.array(z.object({ id: z.string().min(1), title: z.string() })).optional(),
   // 整片默认画幅。**必须在 schema 里**：zod 默认静默丢未知键，少这一行就等于规划师在方案顶层
   // 写的整片画幅在 parseStoryboardPlan 那一刻消失（2026-09-12 根因合同）。
@@ -100,6 +74,7 @@ export const storyboardDraftPlanSchema = z.object({
 export const planAnchorSchema = draftPlanAnchorSchema.extend({ name: z.string().min(1) })
 export const storyboardPlanSchema = storyboardDraftPlanSchema.extend({
   anchors: jsonTolerantArray(z.array(planAnchorSchema)),
+  shots: jsonTolerantArray(z.array(authoredShotSchema)),
   aspectRatio: z.string().min(1).optional(),
 })
 
@@ -112,11 +87,10 @@ void _typeToSchema
 // 上面两条互相赋值的守卫**看不见缺席的可选字段**（类型里有、schema 里没有的 `x?:` 两个方向都能赋值），
 // 而 zod 会在解析时把它静默丢掉——锚的 modelKey/modelVendor 就是这样在重开项目时消失的。
 // 这里按键逐个对账：手写类型里的每个键，schema 必须都有。（main #833 带来，搬家后仍钉在同一份 owner 上。）
+// 镜头和它的首帧图不用对：类型和校验都从 `SHOT_FIELDS` 来，对不上的写不出来。
 type MissingSchemaKeys<TType, TSchema> = Exclude<keyof TType, keyof TSchema>
 type AssertNoMissingKeys<T extends never> = T
 type _AnchorKeys = AssertNoMissingKeys<MissingSchemaKeys<StoryboardPlan['anchors'][number], z.infer<typeof draftPlanAnchorSchema>>>
-type _ShotKeys = AssertNoMissingKeys<MissingSchemaKeys<StoryboardPlan['shots'][number], z.infer<typeof planShotSchema>>>
-type _KeyframeKeys = AssertNoMissingKeys<MissingSchemaKeys<NonNullable<StoryboardPlan['shots'][number]['keyframe']>, NonNullable<z.infer<typeof planShotSchema>['keyframe']>>>
 type _PlanKeys = AssertNoMissingKeys<MissingSchemaKeys<StoryboardPlan, z.infer<typeof storyboardDraftPlanSchema>>>
 
 export function parseStoryboardPlan(raw: unknown): StoryboardPlan {
