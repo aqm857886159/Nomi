@@ -21,7 +21,7 @@ import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-
 import {
   APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_PERMISSION,
   COMPOSER_SEND, CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, INTERVENTION_CONFIRM,
-  INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, QUEUE, QUEUE_ROW, THREAD_ROW,
+  INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, QUEUE, QUEUE_ROW, THREAD_ROW,
   TOOL_RECEIPT, USER_BUBBLE, chooseAssistantModel, createRuntimeWalk,
   hasToolResult, newConversation, openCanvas, openProcess,
   recorded, sendCanvas, sendCreation, toolNames, waitForV4TurnIdle, expectComposerText } from './agent-runtime-walk-support.mjs'
@@ -469,7 +469,7 @@ try {
   await recorded(failCall.received, 'failing tool request')
   const toolLine = canvas.locator(`${TOOL_RECEIPT}[data-status="output-error"]`)
   await expect(toolLine, '有一步失败了，那一行收据必须自己变成失败态')
-    .toBeVisible({ timeout: 30_000 })
+    .toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   record('failedToolItems', lanes().flatMap(laneMessages)
     .filter((message) => message.role === 'toolResult' && message.isError)
     .map((message) => ({ toolName: message.toolName, toolCallId: message.toolCallId, isError: message.isError })))
@@ -478,8 +478,9 @@ try {
   await expect(canvas).toContainText('K_FAIL_DONE')
   await expect.poll(shotNodeIds, { message: '失败的那一步不许在画布上留下半个节点', timeout: stationTimeout({ operations: 2 }) })
     .toHaveLength(3)
+  await expect(canvas.locator(PROCESS).last().locator(PROCESS_FAILED), '收起的那一行就要写着哪一步没成').toBeVisible()
   await walk.snap('09b-failed-step-visible-while-collapsed')
-  note('目录外的工具调用真的失败了：工具行 data-state=failed + 收起状态下的红色「1 步没成功」徽标')
+  note('目录外的工具调用真的失败了：工具行 data-state=failed + 收起的那一行写着哪一步没成')
 
   // ── 幕五 · 取消后重发、真实插话消费顺序、停止 ─────────────────────────────
   const held = walk.fixture.expectText({

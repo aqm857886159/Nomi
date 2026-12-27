@@ -9,7 +9,7 @@ import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWav
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames } from './kernel/timelineGeometry'
 import { CLIP_HANDLES_MIN_WIDTH, timelineClipFace } from './timelineClipFace'
-import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
+import { filmstripCell, resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import type { TimelineClip } from './timelineTypes'
 import type { ClipSound } from './useClipSound'
 import type { ClipState } from './useClipState'
@@ -57,12 +57,6 @@ export function TimelineClipWave({ clip, left, width, height, sound }: LayerProp
       ) : null}
     </div>
   )
-}
-
-/** 胶片条里离素材这一帧最近的那一格。 */
-function filmstripCell({ url, tiles }: { url: string; tiles: number }, clip: TimelineClip, sourceFrame: number): React.CSSProperties {
-  const shown = Math.min(tiles - 1, Math.floor((sourceFrame / Math.max(1, clip.frameCount)) * tiles))
-  return { backgroundImage: `url(${JSON.stringify(url)})`, backgroundSize: `${tiles * 100}% 100%`, backgroundPosition: `${(shown / (tiles - 1)) * 100}% 0` }
 }
 
 /** 画面层：视频按原比例一格一格铺，每格是它所在那一刻的真画面，裁剪就是换一截；图片原比例重复。 */

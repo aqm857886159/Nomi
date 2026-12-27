@@ -1,5 +1,5 @@
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
-import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
+import { framingPatchSchema, hasTextLayout, resolveCaptionLook, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming, withFramingAt } from '../clipFraming'
 import { viewedAspect, withAspectChosen, withoutAspect } from '../composition'
@@ -118,7 +118,7 @@ function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: TimelineTextCl
     const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily, look })
     if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
     const next = { ...clip, ...written({ scale, fontFamily }) }
-    if (look) next.look = { preset: look.preset ?? clip.look?.preset ?? 'legacy-bar', ...(look.color ? { color: look.color } : {}) }
+    if (look) next.look = resolveCaptionLook(clip.look, look)
     return position ? { ...next, position: { ...resolveOverlayTransform(next, portrait).position, ...written(position) } } : next
   })
   return { ...timeline, textClips }

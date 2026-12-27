@@ -1,8 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
+import { IconPencil } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../design/actions'
-import { NomiLogoMark } from '../../design/identity'
 import { TEXT_ACTION_INTENT_PROPS } from '../api/textActionIntent'
 import { cn } from '../../utils/cn'
 import { canRunSelectionAction, runSelectionAction, selectionActionsIn, type SelectionAction, type SelectionActionPorts } from './selectionActions'
@@ -179,7 +179,7 @@ export default function SelectionGeneratePopover({
             onMouseDown={(event) => event.preventDefault()}
             onClick={onAiEdit}
           >
-            <NomiLogoMark size={16} />
+            <IconPencil size={16} stroke={1.5} aria-hidden="true" />
             {t('creationAi.rewrite.button')}
           </button>
         ) : null}
