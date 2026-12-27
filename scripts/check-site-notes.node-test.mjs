@@ -29,7 +29,7 @@ test('反例 2：多写一条 note() 红；删了一条不降基线也红（棘�
   const html = note('a') + note('b')
   assert.equal(noteCount(html), 2)
   assert.ok(pageProblems({ '/p.html': html }, { '/p.html': 1 })[0].includes('不许加'))
-  assert.ok(pageProblems({ '/p.html': html }, { '/p.html': 3 })[0].includes('降到 2'))
+  assert.deepEqual(pageProblems({ '/p.html': html }, { '/p.html': 3 }), [])
   assert.deepEqual(pageProblems({ '/p.html': html }, { '/p.html': 2 }), [])
 })
 

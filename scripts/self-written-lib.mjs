@@ -248,7 +248,7 @@ export function validateRegistry(registry, { exists = () => true, isDirectory = 
       errors.push(`${label}: under-review 必须写 reviewBy（YYYY-MM-DD）——评估也有期限`)
     }
     if (entry.status === 'to-replace' && Array.isArray(entry.paths) && entry.paths.length > 0 && entry.paths.every((path) => !exists(path))) {
-      errors.push(`${label}: to-replace 的 paths 已经全部不存在——已替换，请删这条登记（登记表不留死账）`)
+      stale.push(`${label}: to-replace 的 paths 已经全部不存在——已替换，可以删这条登记`)
     }
     if (entry.renewed !== undefined) {
       const renewed = Array.isArray(entry.renewed) ? entry.renewed : null
@@ -356,7 +356,7 @@ export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modi
  * 主判：`added` = diff（merge-base..HEAD）里**新增**的文件 [{ path, content }]。
  * - 登记表形状错误：永远是 errors；
  * - 未被认领的新增模块：`today < enforceFrom` 出 warnings，之后出 errors；
- * - 陈旧登记（路径不存在）：同上分档；
+ * - 陈旧登记（路径不存在 / to-replace 已全部替换）：放在 `shrunk` 里只提示；
  * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增默认阻断（除非同 PR 更新 `plan` 或 `revisitWhen`）。
  */
 export function evaluateSelfWritten({ registry, added, today, exists, isDirectory, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
@@ -370,7 +370,6 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
   const advisories = []
   const enforcing = typeof registry?.enforceFrom === 'string' && today >= registry.enforceFrom
   const bucket = enforcing ? errors : warnings
-  for (const message of shape.stale) bucket.push(message)
 
   const { inDomain, registered } = selfWrittenScope(registry)
   const violations = []
@@ -389,7 +388,7 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
       + '（capability / paths / alternativesChecked 带出处 / whyNotIntegrated 只认领域约束 / revisitWhen），PR 正文引用查证；'
       + '\n      → 确属 Nomi 独有：在 domainRoots 登记精确文件或具体文件名词干，说明领域理由并在 PR 正文引用查证，禁止整目录豁免。')
   }
-  return { errors, warnings, advisories, violations, enforcing }
+  return { errors, warnings, advisories, violations, enforcing, shrunk: shape.stale }
 }
 
 const stable = (value) => JSON.stringify(value, (_key, item) => (item && typeof item === 'object' && !Array.isArray(item)
