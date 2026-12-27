@@ -78,14 +78,18 @@ describe('What’s New', () => {
     const about = button(i18n.t('updateReminder.showcase.title'))
     const settings = about.closest('[role="dialog"]')
     expect(settings).toBeTruthy()
+    // jsdom's click() does not focus the invoking button.
+    about.focus()
+    expect(document.activeElement).toBe(about)
     await click(about)
     const replay = document.querySelector<HTMLElement>('[data-testid="whats-new-dialog"]')!
     const settingsPortal = settings?.closest('[data-portal]')
     expect(settingsPortal).toBeTruthy()
     expect(replay.closest('[data-portal]')).toBe(settingsPortal)
     expect(replay.textContent).toContain(sample.version)
+    replay.focus()
+    expect(document.activeElement).toBe(replay)
     if (dismiss === 'Escape') {
-      replay.focus()
       await press('Escape')
     } else {
       await click(replay.closest('.mantine-Modal-root')!.querySelector<HTMLElement>('.mantine-Modal-overlay')!)
@@ -93,6 +97,7 @@ describe('What’s New', () => {
     expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeNull()
     expect(document.querySelector('[role="dialog"]')).toBe(settings)
     expect(about.isConnected).toBe(true)
+    await vi.waitFor(() => expect(document.activeElement).toBe(about))
     expect(settings?.querySelector('[data-settings-tab-id="about"]')?.getAttribute('aria-current')).toBe('page')
     await press('Escape')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
