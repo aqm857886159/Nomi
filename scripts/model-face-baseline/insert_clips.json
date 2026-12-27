@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Insert shots or assets in front of a clip. Everything from that clip on moves later; nothing is covered.",
+  "description": "Insert shots or assets before a clip, shifting later clips.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -22,7 +22,7 @@
   "promptGuidelines": [
     "Use integer frames at the timeline fps for all positions and durations."
   ],
-  "promptSnippet": "Insert shots or assets in front of a clip.",
+  "promptSnippet": "Insert shots or assets before a clip, shifting later clips.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -37,17 +37,17 @@
           "additionalProperties": false,
           "properties": {
             "sourceEndFrame": {
-              "description": "Source frame to stop before; default the whole source",
+              "description": "Exclusive end frame (default full)",
               "exclusiveMinimum": 0,
               "type": "integer"
             },
             "sourceId": {
-              "description": "A shot, shot:version or asset id",
+              "description": "Shot, shot:version or asset id",
               "pattern": "\\S",
               "type": "string"
             },
             "sourceStartFrame": {
-              "description": "First source frame; default 0",
+              "description": "Start frame (default 0)",
               "minimum": 0,
               "type": "integer"
             }

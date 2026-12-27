@@ -166,4 +166,6 @@ test('原生装配：技能给函数时，会话中途导入的技能下一个�
   assert.match(desktop.skillIndex.current().promptSection, /mid-session/);
   const content = await read.execute('after-refresh', { path: imported.filePath } as never);
   assert.match(JSON.stringify(content), /正文/, '看得见就必须读得到：索引与可信根同源');
+  const logicalContent = await read.execute('after-refresh-logical', { path: 'skill://mid-session' } as never);
+  assert.match(JSON.stringify(logicalContent), /正文/, '逻辑技能句柄 skill://mid-session 与可信根同源');
 });

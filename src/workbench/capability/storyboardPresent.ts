@@ -46,7 +46,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
         const designs = isRunTargetLoaded(project.binding) ? useWorkbenchStore.getState().storyboardDesignsByDocumentId : (await readRunProjectRecord(project.binding))?.payload.storyboardDesignsByDocumentId
         return designs?.[sourceDocumentId]?.find(value => value.id === designId)?.plan
       },
-      writePlan: next => { project.assertCurrent(); useWorkbenchStore.getState().setStoryboardPlan(next, sourceDocumentId, designId) },
+      editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId: sourceDocumentId, designId }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
     const assertCurrent = async (targets = scope) => { project.assertCurrent(); await actionGuard.assertCurrent(targets); project.assertCurrent() }

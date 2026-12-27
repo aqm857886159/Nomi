@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and points to add_shots or add_anchors. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
+  "description": "Link existing nodes as references or tidy canvas layout. Connecting nodes or tidying layout. Cannot create generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_shot). Give either links[] (ids from look_at_canvas) or tidy: true.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -36,7 +36,7 @@
     "Read before you write: use only IDs read in this conversation.",
     "Local and reversible. Report only what userSees confirms."
   ],
-  "promptSnippet": "Link existing nodes as references or tidy layout.",
+  "promptSnippet": "Link existing nodes as references or tidy canvas layout.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
