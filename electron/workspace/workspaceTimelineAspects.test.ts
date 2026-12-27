@@ -89,6 +89,14 @@ it("旧版改成另一种主画幅后，原来的每种取景仍各归各位。�
   expect(await p.open()).toEqual(payload({ ...one, ...alternate, tracks: tracks([replaced]) }, "replaced"));
   p.oldWrite({ ...one, tracks: tracks([]) }, "deleted");
   expect(await p.open()).toEqual(payload({ ...one, ...alternate, tracks: tracks([]) }, "deleted"));
+  // 0.25.1 在 60 帧处拆开，删掉右段，再从第 30 帧拆。右段又叫 a-split，但素材区间从 [60,90) 变成 [30,60)。
+  const left = { ...shot("a"), endFrame: 60, offsetEndFrame: 30 };
+  const right = { ...shot("a-split"), startFrame: 60, offsetStartFrame: 60 };
+  await p.save({ ...multi, tracks: tracks([{ ...left, framingIn }, { ...right, framingIn }]) });
+  const trimmed = { ...left, endFrame: 30, offsetEndFrame: 60 };
+  const recycled = { ...right, startFrame: 30, endFrame: 60, offsetStartFrame: 30, offsetEndFrame: 30 };
+  p.oldWrite({ ...one, tracks: tracks([trimmed, recycled]) }, "recut");
+  expect(await p.open()).toEqual(payload({ ...multi, tracks: tracks([{ ...trimmed, framingIn }, recycled]) }, "recut"));
 });
 
 it("保护数据损坏、串项目或时间轴已有新取景时绝不回填，也不从坏输入生成副本", async () => {
