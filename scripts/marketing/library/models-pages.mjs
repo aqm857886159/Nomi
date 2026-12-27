@@ -157,7 +157,8 @@ function modelCard(model, locale, detailLocale) {
     // 日文详情暂时指向英文，列表保留唯一的日文简介。
     body: locale === 'ja' ? copy.models.headlines[model.slug] : null,
     chips: intentLabels(model, locale),
-    meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name).join(' · ')}`].filter(Boolean).join('\n'),
+    // A provider name is one label. Wrap between providers, never inside a name.
+    meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
   }).replace(/^[ \t]+$/gm, '')
