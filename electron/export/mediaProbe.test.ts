@@ -582,6 +582,28 @@ describe("runBoundedProcess", () => {
     expect(order).toEqual(["taskkill:987"]);
   });
 
+  it("shares one Windows /F result across delayed escalation, not across reused PIDs", async () => {
+    const runTaskkill = vi.fn(async () => {});
+    const deps = { platform: "win32", runTaskkill } as const;
+    const child = { pid: 987, killed: false, kill: vi.fn(() => false) };
+    const first = terminateProcessTree(child, false, deps);
+    const forced = terminateProcessTree(child, true, deps);
+    expect(runTaskkill).toHaveBeenCalledTimes(1);
+    await Promise.all([first, forced]);
+    await terminateProcessTree({ ...child }, false, deps);
+    expect(runTaskkill).toHaveBeenCalledTimes(2);
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
+  it("keeps the original failure when the Windows child exits while taskkill is starting", async () => {
+    const child = { pid: 986, killed: false, kill: vi.fn(() => false), exitCode: null as number | null };
+    await terminateProcessTree(child, false, {
+      platform: "win32",
+      runTaskkill: async () => { child.exitCode = 0; throw new Error("already gone"); },
+    });
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
   it("falls back to the direct Windows child when taskkill spawn/timeout/nonzero rejects", async () => {
     const child = { pid: 988, killed: false, kill: vi.fn(() => true) };
     await terminateProcessTree(child, true, {

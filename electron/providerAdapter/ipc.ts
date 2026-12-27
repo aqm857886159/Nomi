@@ -81,28 +81,6 @@ export function registerProviderAdapterIpc(service: ConnectionCertificationServi
       return { ok: false, code: "START_FAILED", error: message };
     }
   });
-  ipcMain.handle("nomi:integration-certification:http:start", async (event, payload: unknown) => {
-    assertTrustedSender(event);
-    try {
-      const raw = (payload || {}) as Record<string, unknown>;
-      return {
-        ok: true,
-        run: await service.startHttp({
-          entryPoint: "manual-ui",
-          idempotencyKey: String(raw.idempotencyKey || "").trim(),
-          connection: adapterConnectionInput(payload),
-        }),
-      };
-    } catch (error) {
-      return { ok: false, code: "START_FAILED", error: safeCertificationIpcError(error, "Certification start failed") };
-    }
-  });
-  ipcMain.handle("nomi:integration-certification:get", async (event, payload: unknown) => {
-    assertTrustedSender(event);
-    const runId = String((payload as { runId?: unknown } | null)?.runId || "").trim();
-    const run = runId ? service.get(runId) : undefined;
-    return run ? { ok: true, run } : { ok: false, code: "RUN_NOT_FOUND", error: "Certification run not found" };
-  });
   ipcMain.handle("nomi:integration-certification:cancel", async (event, payload: unknown) => {
     assertTrustedSender(event);
     const runId = String((payload as { runId?: unknown } | null)?.runId || "").trim();

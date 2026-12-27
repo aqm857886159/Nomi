@@ -1,4 +1,6 @@
 import crypto from 'node:crypto'
+import { contentHashForFile } from './assetBytes'
+export { contentHashForFile } from './assetBytes'
 import fs from 'node:fs'
 import path from 'node:path'
 import { assertInsideWorkspace } from '../workspace/workspacePaths'
@@ -21,12 +23,6 @@ import { desktopT } from '../desktopStrings'
 
 export function isContentAddressedUpload(meta: unknown): boolean {
   return isJsonRecord(meta) && ['upload', 'imported', 'local'].includes(String(meta.kind || '').toLowerCase())
-}
-
-export async function contentHashForFile(filePath: string, signal?: AbortSignal): Promise<string> {
-  const hash = crypto.createHash('sha256')
-  for await (const chunk of fs.createReadStream(filePath, { signal })) hash.update(chunk as Buffer)
-  return hash.digest('hex')
 }
 
 export function storedAssetRecord(projectId: string, absolutePath: string, fileName: string, contentType: string, meta: JsonRecord, contentHash: string, context?: AssetWriteContext) {

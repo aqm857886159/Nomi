@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
-import { DesignButton, DesignSwitch, DesignTextInput, ICON_TIERS } from '../../design'
+import { DecisionBar, DesignSwitch, DesignTextInput, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge, type AssetTransportChannelView } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
@@ -314,15 +314,17 @@ export function AiModelsSection({
                     aria-label={t('settings.ai.upload.customRelay.token')}
                   />
                 </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <DesignButton size="xs" variant="filled" disabled={relaySaving || !relayEndpoint.trim()} onClick={() => { void saveRelay() }}>
-                    {t('settings.ai.upload.customRelay.save')}
-                  </DesignButton>
-                  <DesignButton size="xs" variant="default" disabled={relaySaving || (!relayEnabled && !relayHasToken)} onClick={() => { void clearRelay() }}>
-                    {t('settings.ai.upload.customRelay.clear')}
-                  </DesignButton>
-                  {relayMessage ? <span className="text-caption text-nomi-ink-60" role="status">{relayMessage}</span> : null}
-                </div>
+                <DecisionBar
+                  leading={relayMessage ? <span className="text-caption text-nomi-ink-60" role="status">{relayMessage}</span> : null}
+                  middle={
+                    <WorkbenchButton size="sm" disabled={relaySaving || (!relayEnabled && !relayHasToken)} onClick={() => { void clearRelay() }}>
+                      {t('settings.ai.upload.customRelay.clear')}
+                    </WorkbenchButton>
+                  }
+                  primaryLabel={t('settings.ai.upload.customRelay.save')}
+                  primaryDisabled={relaySaving || !relayEndpoint.trim()}
+                  onPrimary={() => { void saveRelay() }}
+                />
               </div>
             </details>
           </SettingsGroup>

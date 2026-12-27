@@ -21,7 +21,7 @@ import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-
 import {
   APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_PERMISSION,
   COMPOSER_SEND, CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, INTERVENTION_CONFIRM,
-  INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, QUEUE, QUEUE_ROW, THREAD_ROW,
+  INTERVENTION_ESCALATE, PERMISSION_POPOVER, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, QUEUE, QUEUE_ROW, THREAD_ROW, threadRow,
   TOOL_RECEIPT, USER_BUBBLE, chooseAssistantModel, createRuntimeWalk,
   hasToolResult, newConversation, openCanvas, openProcess,
   recorded, sendCanvas, sendCreation, toolNames, waitForV4TurnIdle, expectComposerText } from './agent-runtime-walk-support.mjs'
@@ -711,7 +711,7 @@ try {
   await expect(creationAfter, '新对话必须为空').not.toContainText('K_T3_DONE')
   await clickOrFail(creationAfter.locator(HISTORY_BUTTON), '打开列表删除旧对话')
   await expect(threadRows).toHaveCount(2)
-  const oldRow = threadRows.filter({ has: win.getByRole('button', { name: '未命名对话', exact: true }) })
+  const oldRow = win.locator(threadRow(oldSession.laneName))
   await clickOrFail(oldRow.getByRole('button', { name: '删除对话' }), '删除非当前的旧对话')
   await expect.poll(() => lanes().map((session) => session.sessionId), { timeout: stationTimeout({ operations: 2 }) }).toEqual([newSession.sessionId])
   await expect(threadRows).toHaveCount(1)

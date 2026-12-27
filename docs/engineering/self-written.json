@@ -2067,6 +2067,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceEmbeddedImages.ts",
+      "reason": "项目保存时把生成回执中的内嵌图对回本项目的任务、素材号和原件。复用资产通道的内容校验、项目路径核验和清单事务，只有回执归属与项目内路径选择是 Nomi 的规则。"
+    },
+    {
       "path": "electron/workspace/workspaceIpc.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -7552,6 +7556,7 @@
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
         "electron/agentLane/laneHistory.mts",

@@ -64,14 +64,14 @@ async function seedRelayImageVendor(withEditMapping: boolean): Promise<void> {
     baseUrlHint: "https://relay.example.com",
   });
   store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-relay" });
-  store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "text_to_image", name: "Only text-to-image configured", create: { method: "POST", path: "/images/generations" } });
+  store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "text_to_image", name: "Only text-to-image configured", create: { method: "POST", path: "/images/generations" } }));
   store.upsertModelCatalogModel({
     vendorKey: "relay", modelKey: "some-image-model", kind: "image", enabled: true,
     meta: { adapter: { state: "verified", activeRevision: "image-certified", modes: [{ taskKind: "text_to_image", state: "verified" }] } },
   });
   if (withEditMapping) {
     const { NEWAPI_IMAGE_EDIT_OP } = await import("./catalog/newapiTransport");
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "image_edit", name: "改图", create: NEWAPI_IMAGE_EDIT_OP });
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "image_edit", name: "改图", create: NEWAPI_IMAGE_EDIT_OP }));
   }
 }
 
@@ -112,7 +112,7 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
       vendorKey: "relay", modelKey: "some-video-model", kind: "video", enabled: true,
       meta: { adapter: { state: "verified", activeRevision: "video-certified", modes: [{ taskKind: "text_to_video", state: "verified" }] } },
     });
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "text_to_video", name: "Only text-to-video configured", create: { method: "POST", path: "/videos/generations" } });
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "text_to_video", name: "Only text-to-video configured", create: { method: "POST", path: "/videos/generations" } }));
     const fetchFn = stubFetch(() => new Response("{}", { status: 200 }));
     const { runTask } = await import("./runtime");
     const error = await runTask(...approvedSend({
@@ -154,8 +154,8 @@ describe("runTask L3 护栏 — 图生图/图生视频绝不静默退化", () =>
     store.upsertModelCatalogVendor({ key: "relay", name: "中转站", enabled: true, authType: "bearer", baseUrlHint: "https://relay.example.com" });
     store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-relay" });
     store.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "grok-imagine-image-quality", kind: "image", enabled: true });
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "image_edit", name: "通用 chat 改图", create: NEWAPI_IMAGE_EDIT_OP });
-    store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "image_edit", modelKey: "grok-imagine-image-quality", name: "Grok JSON 改图", create: XAI_JSON_IMAGE_EDIT_OP });
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "image_edit", name: "通用 chat 改图", create: NEWAPI_IMAGE_EDIT_OP }));
+    store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "image_edit", modelKey: "grok-imagine-image-quality", name: "Grok JSON 改图", create: XAI_JSON_IMAGE_EDIT_OP }));
     const fetchFn = stubFetch(() =>
       new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/grok-out.png" }] }), { status: 200 }),
     );

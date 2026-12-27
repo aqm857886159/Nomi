@@ -117,7 +117,6 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/catalog/dreaminaInputFiles.ts": RESULT_DOWNLOAD,
   "electron/downloads/verifiedAssetCache.ts": RESULT_DOWNLOAD,
   "electron/promptLibrary/promptLibraryStore.ts": PUBLIC_PAGE,
-  "electron/catalog/catalogCommit.ts": PUBLIC_PAGE,
   "electron/providerAdapter/docsDiscovery.ts": PUBLIC_PAGE,
   "electron/providerAdapter/providedDocs.ts": PUBLIC_PAGE,
   "electron/proxyProbe.ts": { free: "测代理通不通，打公开的连通性地址" },

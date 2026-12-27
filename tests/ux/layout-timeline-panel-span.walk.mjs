@@ -159,9 +159,6 @@ async function measureShellGeometry(win) {
     // （AssistantPane.tsx），而它的定位祖先就是整个工作区 —— 那时它的矩形等于工作区，
     // 拿它判「面板收没收起」永远判不出来。真相源是工作区自己声明的 data-ai-layout。
     const aiLayout = section.getAttribute('data-ai-layout')
-    const workspaceStyle = getComputedStyle(section)
-    const assistantWidth = Number.parseFloat(workspaceStyle.getPropertyValue('--generation-assistant-width'))
-    const targetAssistantWidth = Number.parseFloat(workspaceStyle.getPropertyValue('--generation-assistant-target-width'))
     const assistantRaw = box(section.querySelector('[data-assistant-pane]'))
     // 底部停靠区名单本身也是证据：漏一块 / 多一块都会让让位算法算出奇怪的位置。
     const bottomDocks = Array.from(section.querySelectorAll('[data-canvas-bottom-dock]')).map((element) => ({
@@ -204,8 +201,6 @@ async function measureShellGeometry(win) {
       canvas,
       surface,
       assistant,
-      assistantWidth,
-      targetAssistantWidth,
       timelineHost,
       timelinePanel,
       appBarRight,
@@ -327,10 +322,6 @@ try {
   // ① 只开面板（时间轴默认收起）：面板拿满内容行，底部带不占高度。
   await expect(assistantPane, '① Nomi 面板没停靠').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(capsule, '① 折叠态底部把手没出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  await expect.poll(async () => {
-    const probe = await measureShellGeometry(win)
-    return Math.abs(probe.assistantWidth - probe.targetAssistantWidth)
-  }, { message: '① 停靠的助手列宽应到达目标，才记录仅助手展开的基线' }).toBeLessThanOrEqual(1)
   const panelOnly = await measureShellGeometry(win)
   assertInstrumentsAlive(panelOnly, '① 只开面板')
   expect(panelOnly.timelineHost.h, '① 时间轴收起时底部带不该占高度').toBeLessThanOrEqual(1)
@@ -447,15 +438,8 @@ try {
     win.locator('.workbench-generation').first(),
     '② Nomi 面板没收起（工作区还声明自己是停靠态）',
   ).toHaveAttribute('data-ai-layout', 'overlay', { timeout: DEFAULT_TIMEOUT_MS })
-  // 停靠列宽度走 framer-motion 弹簧（ASSISTANT_LAYOUT_SPRING），属性一翻转时画布还在半路上。
-  // 等的是**状态判据**「画布已经拿满工作区宽」，不是一段墙钟。
-  await expect
-    .poll(async () => {
-      const probe = await measureShellGeometry(win)
-      return Math.round(probe.section.w - probe.canvas.w)
-    }, { message: '② 收起面板后画布没拿满工作区宽（弹簧没安定）', timeout: DEFAULT_TIMEOUT_MS })
-    .toBeLessThanOrEqual(1)
   const timelineOnly = await measureShellGeometry(win)
+  expect(Math.round(timelineOnly.section.w - timelineOnly.canvas.w), '② 收起面板后画布没拿满工作区宽').toBeLessThanOrEqual(1)
   assertInstrumentsAlive(timelineOnly, '② 只开时间轴')
   assertBottomBandSpans(timelineOnly, '② 只开时间轴')
   expect(
