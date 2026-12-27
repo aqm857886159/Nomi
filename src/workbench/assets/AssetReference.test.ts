@@ -8,7 +8,7 @@ vi.mock('react-i18next', async (original) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
-/** 行首「+」工具钮此刻能不能点（SSR 里灰掉的钮带 disabled）。 */
+/** 排在最后的「+」此刻能不能点（SSR 里灰掉的钮带 disabled）。 */
 function addEntryEnabled(html: string): boolean {
   const tag = html.match(/<button[^>]*data-reference-add-entry="true"[^>]*>/)?.[0] ?? ''
   return tag !== '' && !/\sdisabled(=|\s|>)/.test(tag)
@@ -29,7 +29,7 @@ describe('reference capacity rendering', () => {
       projectId: null, openSlotKey: '', uploadingSlotKey: '',
       onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(),
     }))
-    // 「+」是行首的工具钮（B3）：能再加就可点，满了就灰掉；数组里不再有第二个「+」格。
+    // 「+」只有末尾这一个：能再加就可点，满了就灰掉；数组里不再有第二个「+」格。
     expect(addEntryEnabled(html)).toBe(canAdd)
     expect(html).not.toContain('data-asset-add-tile="true"')
   })
@@ -66,21 +66,21 @@ describe('「+」是唯一入口，开哪张由宿主说', () => {
     slots: [array], valuesByKey: { refs: ['a.jpg', 'b.jpg', 'c.jpg'] }, occupiedByKey: { refs: 3 }, projectId: null, openSlotKey: '', uploadingSlotKey: '',
     onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), ...props,
   }))
-  it('排在最左，没有箭头', () => {
-    const html = render({})
+  it('排在最后（放满变淡的那几张也在它前面），没有箭头', () => {
+    const html = render({ unusedUrls: ['d.jpg'] })
     expect(html).not.toContain('tabler-icon-pointer')
     expect(html.match(/data-reference-entry="true"/g)).toHaveLength(1)
-    expect(html.indexOf('data-reference-entry')).toBeLessThan(html.indexOf('data-asset-tile='))
+    expect(html.indexOf('data-reference-entry')).toBeGreaterThan(html.lastIndexOf('data-asset-tile='))
   })
   it('放满了：开 @ 列表的「+」还点得动（字里还能叫已经放着的），开挑图窗的「+」灰掉', () => {
     expect(addEntryEnabled(render({ onOpenMentions: vi.fn() }))).toBe(true)
     expect(addEntryEnabled(render({}))).toBe(false)
     expect(addEntryEnabled(render({ onOpenMentions: vi.fn(), disabledReason: '这个模型不收参考' }))).toBe(false)
   })
-  it('「3/3」跟在最后一格后面；没满不写', () => {
+  it('「3/3」跟在灰掉的「+」后面；没满不写', () => {
     const html = render({ fullMark: '3/3' })
     expect(html).toMatch(/data-board="tab.full-mark"[^>]*>3\/3</)
-    expect(html.lastIndexOf('data-asset-tile=')).toBeLessThan(html.indexOf('tab.full-mark'))
+    expect(html.indexOf('data-reference-entry')).toBeLessThan(html.indexOf('tab.full-mark'))
     expect(render({})).not.toContain('tab.full-mark')
   })
 })

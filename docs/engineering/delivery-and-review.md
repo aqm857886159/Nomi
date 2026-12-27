@@ -7,7 +7,7 @@
 
 推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。请求还是草稿、或还没开请求时，只查推出去就收不回的（密钥和隐私、大文件和证据图）和真冲突：是不是草稿只问 GitHub，读不到按正式的查；要提前全查就手动跑 `node scripts/pre-push-contracts.mjs`。落后主干只拦真冲突：两边改了同一个文件但合得出来就照推，云端测的是合好的那棵树。合并只认 CI 全绿和合并前扫描（2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由快检里的 `check:push-bypass` 拦下这棵树的下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`（编排手册 §2.1、§6）。草稿只跑 scope 和 PR Body，转待审触发下述完整分档。
 
-CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concept-owners` 阻断（2026-10-19 用户拍板改回挡合并，取代 10-02 的警告档）；`check:docs-index` / `check:doc-status` / `check:ledger` 合入 main 后由 `docs-autosync` 回写）；unit 选 focused/full（本机 `pnpm run gates` 共用 `scripts/validation-policy.mjs`，全量用 `pnpm run gates:full`）；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类，不因事件名自动全量。删除/重命名、空 diff、测试/CI 分类器自身和手动发布 fail-closed 全量。小修先本地收敛再一次性 push。
+CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concept-owners` 阻断（2026-10-19 用户拍板改回挡合并，取代 10-02 的警告档）；文档状态由作者核实，账本按需运行 `pnpm run gen:ledger` 和 `pnpm run check:ledger`）；unit 选 focused/full（本机 `pnpm run gates` 共用 `scripts/validation-policy.mjs`，全量用 `pnpm run gates:full`）；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类，不因事件名自动全量。删除/重命名、空 diff、测试/CI 分类器自身和手动发布 fail-closed 全量。小修先本地收敛再一次性 push。
 
 **Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 18 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
 

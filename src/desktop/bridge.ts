@@ -10,6 +10,7 @@ import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
 import type { ExportableManifest } from '../workbench/export/exportTypes'
 import type { DesktopConnectorBridge } from './bridgeConnector'
+import type { McpInstallRequest, McpRevokeRequest, McpTarget } from '../../electron/shared/mcpConnectionContract'
 import type { McpClientProfile, McpClientUsage, McpInfo, McpInstallResult, McpMigrationResult, McpMigrationState, McpUninstallResult, McpVerifyResult } from './mcpBridgeTypes'
 import type { DesktopSettingsBridge } from './settingsBridge'
 import type { DesktopOnboardingBridge } from './onboardingBridgeTypes'
@@ -202,7 +203,6 @@ export type DesktopBridge = DesktopMediaBridge &
     syncInspect?: (payload: string | { projectId: string; adopt?: boolean }) => Promise<WorkspaceSyncInspection>
     /** 项目库卡片批量检查：一次一批、主进程限并发；查不了的项目值是 null。 */
     syncInspectMany?: (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
-    syncReveal?: (projectId: string) => Promise<{ ok: boolean }>
     syncCopyConflict?: (payload: { projectId: string; source?: 'local' | 'remote' }) => Promise<{ path: string }>
   }
   /** 系统通知（任务中心：跑完且窗口失焦才发）。声音与系统通知偏好由主进程统一判定。 */
@@ -210,6 +210,7 @@ export type DesktopBridge = DesktopMediaBridge &
     show: (payload: { title: string; body?: string; event?: import("../../electron/shared/contracts/attentionSound").AttentionSoundEvent }) => Promise<{ ok: boolean; reason?: string }>
   }
   projects: {
+    onChanged?: (callback: () => void) => () => void
     /** 项目列表摘要：唯一读口，异步（没有同步版）。 */
     listAsync: () => Promise<unknown[]>
     create: (record: unknown) => unknown
@@ -365,14 +366,14 @@ export type DesktopBridge = DesktopMediaBridge &
     setActiveProject: (projectId: string) => void
     /** 「接入 AI 编程助手」卡：读接入状态 + 各客户端配置片段（类型见 mcpBridgeTypes）。 */
     mcpInfo: () => McpInfo
-    /** 一键写入指定客户端配置的 nomi 条目（合并 + 备份）。默认 Claude Code。 */
-    installMcp: (client?: string) => McpInstallResult
-    /** 撤销接入指定客户端：删 nomi 条目。默认 Claude Code。 */
-    uninstallMcp: (client?: string) => McpUninstallResult
+    /** 一键写入指定客户端配置的 nomi 条目（合并 + 备份）。须有当前行的读取版本。 */
+    installMcp: (request: McpInstallRequest) => McpInstallResult
+    /** 撤销接入指定客户端：只删确认时看到的 nomi 条目。 */
+    uninstallMcp: (request: McpRevokeRequest) => McpUninstallResult
     /** 迁移提示：哪些宿主还写着旧连接方式（只读）；老 preload 无此口。 */
     mcpMigrationState?: () => Promise<McpMigrationState>
     /** 用户点「改过去」后：把名单里的宿主改成本机直连；每个宿主独立返回结果。 */
-    migrateMcpHosts?: (clients: string[]) => Promise<McpMigrationResult[]>
+    migrateMcpHosts?: (targets: McpTarget[]) => Promise<McpMigrationResult[]>
     listCustomMcpProfiles?: () => Promise<McpClientProfile[]>
     registerCustomMcpProfile?: (profile: unknown) => Promise<McpClientProfile | null>
     removeCustomMcpProfile?: (key: string) => Promise<boolean>

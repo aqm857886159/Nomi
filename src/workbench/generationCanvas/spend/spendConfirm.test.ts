@@ -65,10 +65,10 @@ it.each([
 })
 
 it.each([
- ['zh-CN',{resolution:'1080p',credits:'21.6',unit:'credits'},{confirmCredits:'21.6',confirmCostUnit:'credits'}],
- ['en',{resolution:'1080p',credits:'≈¥15.6',unit:'cny'},{confirmCredits:'≈¥15.6',confirmCostUnit:'cny'}],
+ ['zh-CN',{resolution:'1080p',credits:'约 21.6 积分'},{confirmCredits:'约 21.6 积分'}],
+ ['en',{resolution:'1080p',credits:'about ¥15.6'},{confirmCredits:'about ¥15.6'}],
  ['zh-CN',{resolution:'1080p'},{}],
-] as const)('second HD (%s): the price rides only on the primary button, in the send-pill unit; the body has no digits beyond the resolution', async (locale,secondSampleFinal,price) => {
+] as const)('second HD (%s): the price rides only on the primary button, worded like the send key; the body has no digits beyond the resolution', async (locale,secondSampleFinal,price) => {
  await i18n.changeLanguage(locale)
  const request=vi.spyOn(useSpendConfirmStore.getState(),'requestConfirm').mockResolvedValue(false)
  expect(await confirmGenerationResend({kind:'video',resultUnknown:false,secondSampleFinal})).toBe(false)

@@ -8,9 +8,10 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { ComposerBarYieldContext, STATUS_GLYPH_SIZE } from './composerBarYield'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design/tooltip'
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
-import { SendCostAmount } from '../spend/SendCostAmount'
+import type { SendCostLabel } from '../spend/sendCostFormat'
 
-const sendPress = cn('transition-[transform,background-color,opacity]', TEXT_BUTTON_PRESS)
+const sendMotion = 'transition-[transform,background-color,opacity]'
+const sendPress = cn(sendMotion, TEXT_BUTTON_PRESS)
 
 // 带字框 = 左右内边距 + 图标 + 间距；校准走查对照实际绘制，不能用它们反过来画 CSS。
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
@@ -23,7 +24,7 @@ export type ComposerSendCostProp = {
   credits?: string
   /** 悬停 / 读屏那一句（共用提示组件原样画，不自带定位、边框、圆角）。 */
   description: string
-  /** 当前展示单位（缺省为 credits）；`none` = 估不出的「价未知」，只有字，没有硬币也没有单位菜单。 */
+  /** 当前展示单位（缺省为 credits）；`none` = 估不出的「价未知」，只有字，没有单位菜单。 */
   unit?: ComposerSendCostUnit | 'none'
   /** 单位切换菜单的三项（积分 / 人民币 / 美元，带实时纯净数值）。 */
   unitOptions?: readonly SendCostUnitMenuOption[]
@@ -63,12 +64,13 @@ const CostTriggerSpan = React.forwardRef<HTMLSpanElement, React.ComponentPropsWi
  * 今天主线就有的样子不改），画布是圆形 ↑。
  *
  * 忙态的闸两处不一样，都是有意的（别把它们并成一个「能不能按」）：
- * - 带字两支（分镜行 / 参考卡）：`busy` 时 `disabled`，第二下点不进去（2026-09-11 用户实测连点三下 = 排队三次）。
+ * - 带字两支（分镜行 / 参考卡）：`busy` 时置灰、第二下点了不动（2026-09-11 用户实测连点三下 = 排队三次）。
+ *   用 `aria-disabled` 不用 `disabled`：浏览器会把焦点从禁用的钮上拿走，解禁也不还，用键盘的人就掉回页首。
  * - 圆形支（画布节点 / 画布列表详情）：生成中不置灰（3797fde0c，用户 2026-11-02「人亲手点不再被拒」）。按下去由
  *   `confirmAndRunNode` 先问「再发一次？上一次还没结束，可能再扣」，确认才发；同一次点击只发一次靠 `preparingSingleGeneration`。
  */
 export function ComposerSendButton({
-  label, busy = false, disabled = false, ariaLabel, title, onClick, attrs, cost, lowBalance,
+  label, busy = false, disabled = false, ariaLabel, title, onClick, attrs, cost, labelCost, lowBalance,
 }: {
   /** 钮上的字（分镜传「生成」）；不传 = 圆形 ↑。 */
   label?: string
@@ -81,10 +83,12 @@ export function ComposerSendButton({
   /** 宿主的走查锚点（分镜行的 `data-storyboard-generate-state`）。 */
   attrs?: Readonly<Record<`data-${string}`, string>>
   /**
-   * 发送键上的约价（板 ModelSurfaces cost.send-pill / cost.hover）。只有画布圆钮用；带字钮（分镜行、镜头条）不接。
+   * 发送键上的约价（板 ModelSurfaces cost.send-pill / cost.hover）。只有画布圆钮用；带字钮的价见 `labelCost`。
    * 不传 = 和没有约价时逐像素一样；忙着时也照原样（不印数）。
    */
   cost?: ComposerSendCostProp
+  /** 带字钮（分镜行、参考卡）字后面的约价：「生成 · 约 12 积分」。不传、忙着 = 只有字。 */
+  labelCost?: SendCostLabel
   /**
    * 余额不够时的缺额与去充值（板 ModelSurfaces cost.low-balance）。只有画布圆钮用；忙着或余额未知时不出现。
    */
@@ -92,7 +96,7 @@ export function ComposerSendButton({
 }): JSX.Element {
   const { t } = useTranslation()
   // 底栏窄时第①步让法：带字钮只剩「↑」。让到第几步只在 InlineParameterBar 算一次、经 context 发来；不在底栏里 = 默认不收。
-  const { sendIconOnly } = React.useContext(ComposerBarYieldContext)
+  const { sendIconOnly, sendCostHidden } = React.useContext(ComposerBarYieldContext)
   const [unitMenuOpen, setUnitMenuOpen] = React.useState(false)
   const [tooltipOpen, setTooltipOpen] = React.useState(false)
   const hoverTimerRef = React.useRef<number | null>(null)
@@ -146,93 +150,84 @@ export function ComposerSendButton({
     />
   ) : null
 
-  const button = label && sendIconOnly ? (
-    <TooltipProvider delayDuration={120}>
-      <Tooltip delayDuration={120}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            data-bar-segment="generate"
-            data-icon-only=""
-            onClick={onClick}
-            disabled={busy || disabled}
-            className={cn(
-              sendPress,
-              'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-nomi-sm bg-nomi-ink text-nomi-paper',
-              busy || disabled ? 'cursor-default opacity-60' : 'hover:opacity-90 active:opacity-80',
-            )}
-            aria-label={ariaLabel}
-            aria-busy={busy}
-            {...attrs}
-            data-composer-action="generate"
-          >
-            {busy
-              ? <IconLoader2 size={12} stroke={2} className="animate-spin" aria-hidden />
-              : <IconArrowUp size={12} stroke={2} aria-hidden />}
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="top">{label}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  ) : label ? (
+  const pricedLabel = label && !busy ? labelCost : undefined
+  // 钮上让掉的（字、价）和价从哪来，都在悬停里。
+  const labelTip = [
+    sendIconOnly || (pricedLabel && sendCostHidden) ? [label, pricedLabel?.text].filter(Boolean).join(' · ') : '',
+    pricedLabel?.description,
+  ].filter(Boolean).join('\n')
+  // 带字钮；没有字、又余额不够时（板 ModelSurfaces cost.low-balance），这个位置换成「还差 N 积分 · 去充值」。
+  const plainTrigger = label ? (
     <button
       type="button"
       data-bar-segment="generate"
-      onClick={onClick}
-      disabled={busy || disabled}
+      {...(sendIconOnly ? { 'data-icon-only': '' } : {})}
+      onClick={event => busy ? event.stopPropagation() : onClick(event)}
+      disabled={disabled && !busy}
+      aria-disabled={busy || undefined}
       className={cn(
-        sendPress,
-        'inline-flex h-7 shrink-0 items-center gap-1 rounded-nomi-sm bg-nomi-ink px-2.5 text-caption font-medium text-nomi-paper',
+        busy ? sendMotion : sendPress,
+        'inline-flex h-7 shrink-0 items-center rounded-nomi-sm bg-nomi-ink text-nomi-paper',
+        sendIconOnly ? 'w-7 justify-center' : 'gap-1 px-2.5 text-caption font-medium',
         busy || disabled ? 'cursor-default opacity-60' : 'hover:opacity-90 active:opacity-80',
       )}
       aria-label={ariaLabel}
+      aria-description={pricedLabel?.description}
       aria-busy={busy}
       {...attrs}
       data-composer-action="generate"
     >
       {busy ? <IconLoader2 size={12} stroke={2} className="animate-spin" aria-hidden /> : null}
-      {busy ? t('storyboardEditor.frame.generating') : label}
+      {sendIconOnly ? null : busy ? t('storyboardEditor.frame.generating') : label}
+      {pricedLabel && !sendIconOnly && !sendCostHidden ? (
+        <span data-send-cost="label" className="whitespace-pre font-normal tabular-nums">· {pricedLabel.text}</span>
+      ) : null}
       {busy ? null : <IconArrowUp size={12} stroke={2} aria-hidden />}
     </button>
   ) : lowBalance && !busy ? (
-    // 余额不够（板 ModelSurfaces cost.low-balance）：发送键位置换成「还差 N 积分 · 去充值」。
-    <TooltipProvider delayDuration={120}>
-      <Tooltip delayDuration={120}>
-        <TooltipTrigger asChild>
-          <span
-            data-send-cost-group=""
-            data-send-cost-trigger=""
-            data-send-cost-low-balance=""
-            className="inline-flex shrink-0 items-center gap-1.5"
-          >
-            <span
-              data-send-cost="shortfall"
-              className="whitespace-nowrap text-caption font-medium tabular-nums text-nomi-warning-ink"
-            >
-              {lowBalance.shortfallText}
-            </span>
-            <WorkbenchButton
-              variant="primary"
-              size="sm"
-              iconTier="corner"
-              data-bar-segment="generate"
-              data-send-cost-action="top-up"
-              className="shrink-0 rounded-pill font-semibold"
-              aria-label={lowBalance.topUpAriaLabel}
-              aria-description={lowBalance.description}
-              onClick={lowBalance.onTopUp}
-            >
-              {lowBalance.topUpLabel}
-              <IconExternalLink aria-hidden />
-            </WorkbenchButton>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent data-send-cost-hover="">
-          {lowBalance.description}
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  ) : (
+    <span
+      data-send-cost-group=""
+      data-send-cost-trigger=""
+      data-send-cost-low-balance=""
+      className="inline-flex shrink-0 items-center gap-1.5"
+    >
+      <span
+        data-send-cost="shortfall"
+        className="whitespace-nowrap text-caption font-medium tabular-nums text-nomi-warning-ink"
+      >
+        {lowBalance.shortfallText}
+      </span>
+      <WorkbenchButton
+        variant="primary"
+        size="sm"
+        iconTier="corner"
+        data-bar-segment="generate"
+        data-send-cost-action="top-up"
+        className="shrink-0 rounded-pill font-semibold"
+        aria-label={lowBalance.topUpAriaLabel}
+        aria-description={lowBalance.description}
+        onClick={lowBalance.onTopUp}
+      >
+        {lowBalance.topUpLabel}
+        <IconExternalLink aria-hidden />
+      </WorkbenchButton>
+    </span>
+  ) : null
+  const tip = label ? labelTip : lowBalance?.description ?? ''
+  // 悬停话由自己管开合：话没了（点下去变「生成中」）就收起，话再来时不自己弹出来。
+  if (plainTrigger && !tip && tooltipOpen) setTooltipOpen(false)
+  // 价格后到、点下去变忙，都只换钮上的字：外面这两层始终在，按下到松开之间是同一颗钮（和下面圆钮同一条）。
+  if (plainTrigger) return (
+    <span title={label ? title : undefined} style={{ display: 'contents' }}>
+      <TooltipProvider delayDuration={120}>
+        <Tooltip delayDuration={120} open={Boolean(tip) && tooltipOpen} onOpenChange={next => setTooltipOpen(next && Boolean(tip))}>
+          <TooltipTrigger asChild>{plainTrigger}</TooltipTrigger>
+          {tip ? <TooltipContent data-send-cost-hover="">{tip}</TooltipContent> : null}
+        </Tooltip>
+      </TooltipProvider>
+    </span>
+  )
+  return (
     // 约价只改变相邻菜单和钮内内容，按下到松开之间始终保留同一颗生成钮。
     <TooltipProvider delayDuration={120} disableHoverableContent>
       <Tooltip
@@ -282,7 +277,7 @@ export function ComposerSendButton({
               {showPrice ? (
                 <>
                   <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
-                    <SendCostAmount text={credits} unit={activeUnit} />
+                    {credits}
                   </span>
                   <span
                     aria-hidden
@@ -306,7 +301,6 @@ export function ComposerSendButton({
       </Tooltip>
     </TooltipProvider>
   )
-  return label && title ? <span title={title} style={{ display: 'contents' }}>{button}</span> : button
 }
 
 /**

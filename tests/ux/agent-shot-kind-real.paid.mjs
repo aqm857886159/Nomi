@@ -113,7 +113,7 @@ try {
         await expectAbsent(nodes, { provenBy: proof, message: '清空上一轮的草稿节点' })
       }
       await newConversation(win, CANVAS_PANEL)
-      await expect(win.locator(`${CANVAS_PANEL} [data-v4-block="empty"]`), '新对话的空态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+      await expect(win.locator(`${CANVAS_PANEL} [data-v4-panel-greeting]`), '新对话的空态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
       const noShare = win.getByRole('button', { name: '不分享', exact: true }).first()
       if (await noShare.isVisible().catch(() => false)) await noShare.click()
       record.sendAttempts = await sendAccepted(win, item.ask)

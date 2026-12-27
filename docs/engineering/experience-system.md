@@ -25,7 +25,7 @@
 
 ## 门岗体检：advisory 的提示文案要和真实补齐机制对得上
 
-`scripts/run-gates-contracts.mjs` 的 `ADVISORY_FILL` 逐个声明 advisory 门岗的补齐机制：有机器补齐主体（如 docs-autosync 工作流）才可以说「自动补齐」；要人判断的文案写清谁、怎么补（目前 advisory 名单是空的：`check:concept-owners` 已于 2026-10-19 回到阻断）。`run-gates-contracts.node-test.mjs` 核对「声明 ↔ 工作流是否真的提到它 ↔ 打出来的文案」。
+`scripts/run-gates-contracts.mjs` 的 `ADVISORY_FILL` 逐个声明 advisory 门岗的补齐机制：有机器补齐主体才可以说「自动补齐」；要人判断的文案写清谁、怎么补（目前 advisory 名单是空的：`check:concept-owners` 已于 2026-10-19 回到阻断）。`run-gates-contracts.node-test.mjs` 核对「声明 ↔ 工作流是否真的提到它 ↔ 打出来的文案」。
 
 ## 测试路由表（按功能分类决定必交证据）
 

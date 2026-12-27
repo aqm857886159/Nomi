@@ -135,7 +135,7 @@ describe("selectors agree with executable resolution", () => {
   store.upsertModelCatalogVendor({key: "relay", name: "Relay", enabled: true, baseUrlHint: "http://127.0.0.1:54331/v1"});
   store.upsertModelCatalogVendorApiKey("relay", {apiKey: "fixture-key", enabled: true});
   for (const kind of ["image", "text", "video"]) store.upsertModelCatalogModel({...model, modelKey: kind, kind});
-  store.upsertModelCatalogMapping({...mapping, modelKey: "image", create: {method: "POST", path: "/images/generations"}});
+  store.mutateCatalog((tx) => tx.upsertMapping({...mapping, modelKey: "image", create: {method: "POST", path: "/images/generations"}}));
   const rows = store.listModelCatalogModels();
   const relay = rows.filter(row => row.vendorKey === "relay");
   const defaults = buildDefaultModelOptions(relay, () => "Relay", "Auto");

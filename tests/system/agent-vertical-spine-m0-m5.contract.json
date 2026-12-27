@@ -117,7 +117,7 @@
       "writeBoundary": "onboarding.httpCertificationStartExisting({ entryPoint: 'manual-ui', vendorKey: 'apimart', models: [{ modelKey: 'deepseek-v4-pro', kind: 'text' }] })",
       "modelIdentity": "apimart/deepseek-v4-pro",
       "missingCredential": "BLOCKED_ENVIRONMENT (runner stops before model selection)",
-      "refreshBoundary": "certificationGet terminal completed, then complete public catalog DTO exact-row check (enabled + published + adapter verified), existing nomi-model-catalog-changed event, and visible Agent model menu",
+      "refreshBoundary": "certificationList terminal completed, then complete public catalog DTO exact-row check (enabled + published + adapter verified), existing nomi-model-catalog-changed event, and visible Agent model menu",
       "secretPolicy": "The key is passed only to the visible onboarding bridge; it is never written to contract/evidence/log output.",
       "forbidden": "Direct modelCatalog upsertVendorApiKey(... enabled:true) or direct vendor/model enable is test injection and is not evidence."
     },

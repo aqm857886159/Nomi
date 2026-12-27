@@ -180,27 +180,17 @@ const SELECTION_IDS_BY_TOOL = Object.freeze({
 })
 const readsSelection = (message) => message?.role === 'toolResult' && message.toolName === LOOK_AT_CANVAS
 
-export function answerTimeView({ scene, sessions, transform }) {
+export function answerTimeView({ scene, sessions }) {
   const messages = sessions.flatMap((session) => laneMessages(session))
   const answerAt = messages.findLastIndex((message) => message.role === 'assistant')
   if (answerAt < 0) return null
-  const context = messages.slice(0, answerAt)
-  const sent = transform(context)
-  const originalResults = context.filter(readsSelection)
-  let resultIndex = 0
-  const visible = new Set(); let lookResults = 0; let omitted = 0
-  for (const message of sent) {
-    if (!readsSelection(message)) continue
-    const original = originalResults[resultIndex++]
-    lookResults += 1
-    const text = textOf(message.content)
-    if (!original || original.toolName !== message.toolName || text !== textOf(original.content)) { omitted += 1; continue }
-    for (const id of SELECTION_IDS_BY_TOOL[message.toolName](text, scene)) visible.add(id)
-  }
+  // 发过的内容不改（快装满才清旧读数，这几轮离得远），读到过的就是答话时带着的。
+  const looks = messages.slice(0, answerAt).filter(readsSelection)
+  const visible = new Set(looks.flatMap((message) => [...SELECTION_IDS_BY_TOOL[message.toolName](textOf(message.content), scene)]))
   const before = messages.slice(0, answerAt).filter((message) => message.role === 'assistant')
   const spoken = before.flatMap((message) => [textOf(message.content), thinkingOf(message.content)]).join('\n')
   const truthNotedBeforeAnswer = groundTruthKeys(scene).filter((key) => spoken.includes(key)).length
-  return { lookResults, lookResultsOmitted: omitted, selectedIdsVisible: visible.size, selectionTotal: scene.selectedIds.length, truthNotedBeforeAnswer, truthInReasoningBeforeAnswer: 0 }
+  return { lookResults: looks.length, selectedIdsVisible: visible.size, selectionTotal: scene.selectedIds.length, truthNotedBeforeAnswer, truthInReasoningBeforeAnswer: 0 }
 }
 
 export function summarizeSelectionRounds(records) {

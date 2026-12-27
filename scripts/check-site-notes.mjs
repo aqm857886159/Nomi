@@ -16,6 +16,7 @@ import { listHtmlFiles, readRelative, repoRoot as defaultRoot, rootFromArgs } fr
 import { readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
 import { startStaticServer } from './check-site-orphan-lines.mjs'
 import { isGeneratedPage } from './check-site-layout.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 export const NOTE_BASELINE_FILE = 'scripts/marketing/note-baseline.json'
 /** 手写小字的类名形状。`locale-hint`：语言提示浮层的按钮，不是说明句。 */
@@ -58,14 +59,11 @@ export function deniedClasses(html) {
 /** 页面登记表对不对：条数、类名。`pages` 是 { 页面路径: 页面 HTML }。 */
 export function pageProblems(pages, baseline) {
   const problems = []
-  for (const page of Object.keys(baseline)) {
-    if (pages[page] === undefined) problems.push(`${page}：基线里有这页，站里没有（删掉这条登记）`)
-  }
+  noteShrunk(NOTE_BASELINE_FILE, Object.keys(baseline).filter((page) => pages[page] === undefined || noteCount(pages[page]) < baseline[page]))
   for (const [page, html] of Object.entries(pages)) {
     const expected = baseline[page] ?? 0
     const count = noteCount(html)
     if (count > expected) problems.push(`${page}：说明小字 ${count} 条，基线 ${expected} 条。新增一句就要同时删掉一句，不许加`)
-    if (count < expected) problems.push(`${page}：说明小字只剩 ${count} 条，基线还写着 ${expected}。把 ${NOTE_BASELINE_FILE} 降到 ${count}（只减不增的棘轮）`)
     for (const token of deniedClasses(html)) problems.push(`${page}：出现手写小字类名「${token}」。说明句只能经 note() 写出`)
   }
   return problems

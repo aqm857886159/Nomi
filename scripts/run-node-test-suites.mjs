@@ -14,7 +14,11 @@ if (process.argv.includes('--list')) {
   // 空列表不能交给 node --test，否则它会自行搜索其它测试。
   const env = { ...process.env }
   delete env.NODE_TEST_CONTEXT
-  const result = spawnSync(process.execPath, ['--test', ...files], { cwd: repoRoot, stdio: 'inherit', env })
+  // 云端把红的那条报成注解；写了 --test-reporter 就不再自动带默认的那份输出，所以两份都列。
+  const reporters = process.env.GITHUB_ACTIONS === 'true'
+    ? ['spec', './scripts/ci/nodeTestAnnotations.mjs'].flatMap((name) => [`--test-reporter=${name}`, '--test-reporter-destination=stdout'])
+    : []
+  const result = spawnSync(process.execPath, ['--test', ...reporters, ...files], { cwd: repoRoot, stdio: 'inherit', env })
   if (result.error) throw result.error
   process.exitCode = result.status ?? 1
 }

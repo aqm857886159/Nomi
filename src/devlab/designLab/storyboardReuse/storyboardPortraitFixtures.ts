@@ -14,7 +14,7 @@ export function portraitShots(): PlanShot[] {
   const [, second, third] = layoutShots()
   return [
     labShot({
-      index: 1, modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni', anchorIds: ['a-linwei'],
+      index: 1, modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', modeId: 'omni', anchorIds: ['a-linwei'],
       prompt: `林薇${encodeMention(REF_LINWEI)}冲进后巷，${encodeMention(REF_NEON)}的霓虹在积水里晃，${encodeMention(REF_WATCH)}从口袋里掉出来`,
       referenceBindings: { image_ref: [
         { url: REF_LINWEI, name: '林薇', anchorId: 'a-linwei' },
