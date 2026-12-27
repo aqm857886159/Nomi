@@ -47,11 +47,7 @@ import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
-import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
-import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
-import { V4ContextNotice } from './v4/AgentPanelV4Context'
-import { contextNotice } from './v4/agentPanelV4Logic'
-import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
+import { ResidentComposerBanner } from './resident/ResidentComposerBanner'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
@@ -214,31 +210,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         onAlternate: () => openApimartConnect(),
         ...planSlotHandlers,
       }
-  const autoModeBanner = autoMode.bannerVisible ? (
-    <V4AutoModeBanner
-      label={t('agentPanelV4.permission.direct')}
-      note={t('agentPanelV4.autoModeBannerNote')}
-      revertLabel={t('agentPanelV4.autoModeBannerRevert')}
-      dismissLabel={t('agentPanelV4.autoModeBannerDismiss')}
-      onRevert={() => actions.setPermission('request')}
-      onDismiss={autoMode.dismissBanner}
-    />
-  ) : null
-  // 命令沙箱没起来时的那一行交代。它和「全自动」提醒共用 composer 上沿那一格：
-  // 两条同时在的时候先印沙箱那条——它解释的是**另一条为什么不作数**（开着全自动仍逐条问），
-  // 顺序反过来读起来就是自相矛盾。
-  const sandboxInactive = data.snapshot.active.sandboxInactive
   const compacting = data.snapshot.active.compacting === true
   const [editingNotes, setEditingNotes] = React.useState(false)
-  const full = data.context.full === true && !data.running && draft.trim() !== ''
-  const notice = contextNotice(t, { compacting, detailsOpen: popover === 'context', failure: actions.tidyFailure, full })
-  const composerBanner = notice || sandboxInactive || autoModeBanner ? (
-    <>
-      {notice ? <V4ContextNotice {...notice} /> : null}
-      {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
-      {autoModeBanner}
-    </>
-  ) : null
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
@@ -600,7 +573,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
-        {...(composerBanner ? { composerBanner } : {})}
+        composerBanner={<ResidentComposerBanner data={data} actions={actions} autoMode={autoMode} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         persona={useProjectedOverride
