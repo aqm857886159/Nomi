@@ -30,7 +30,7 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
   'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
-  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles',
+  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles', 'mask_url',
   'layer_decomposition', 'layer_decomposition_options',
 ])
 /** 任何模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
@@ -73,8 +73,9 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // /images/gemini-nano-banana-3/generation.md：Ext 按分辨率逐张计费，搜索开关单独查价。
   'gemini-nano-banana-3-ext': new Set(['output_format', 'thinking_level']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
-  'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
-  'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
+  // markup_url：同页「The overlay incurs no image tokens, but the request may still incur additional text tokens」（2026-12-27 核）；文字 token 每千个 0.004 美元。
+  'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation', 'markup_url']),
+  'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation', 'markup_url']),
 }
 /** 尚未核清计费方式的键。禁止常规报价，能确认基础输出档的请求只供粗估。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
@@ -100,8 +101,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   enhance_prompt: '提示词增强路由至其他通道，当前公开价目未列出单独定价',
   moderation: '内容审核严格度（除已核无单独费用模型外其余模型未核过计费页）',
   complexity: '规划复杂度（除已核无单独费用模型外其余模型未核过计费页）',
-  mask_url: '局部重绘蒙版输入计入图像输入 token 且按像素面积结算',
-  markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗',
+  markup_url: '除已核计费页的模型外未核过标注图是否计费',
 }
 
 /** 视频和音频参考只设置 hasVideoInput，不计入图片张数。 */
@@ -447,6 +447,8 @@ export function priceQueryFromFinalRequest(
     + frameCount
     + (Array.isArray(roleImages) ? roleImages.length : 0)
     + contentImages
+    // 蒙版也算一张输入图：Nano Banana 3 官方写明「The mask and base image each count toward image input tokens」；没写明的按同一口径，宁高不低。
+    + (hasMediaValue(body.mask_url) ? 1 : 0)
 
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
@@ -460,8 +462,10 @@ export function priceQueryFromFinalRequest(
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
   const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
+  // 带蒙版改图、报文里不发清晰度的模型（Nano Banana 3）成图和原图一样大，按像素面积落 1K / 2K 档：档位由发起方照原图写在参数里。
+  const maskedResolution = hasMediaValue(body.mask_url) ? rendered?.request.extras?.resolution : undefined
   const resolution = body.resolution === undefined
-    ? (roughOnly ? body.mode : defaults?.defaultResolution)
+    ? maskedResolution ?? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
   // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。

@@ -15,6 +15,7 @@ import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import { failedSampleFinalOf } from '../model/sampleFacts'
+import { editedVersionReplaced, failedRegionEditOf } from '../regionEdit/regionEditRuns'
 import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 
 export type NodeRunOutcome = (
@@ -98,8 +99,8 @@ export function projectNodeDisplay(node: Pick<GenerationCanvasNode, 'status' | '
   const latest = runs[0]
   if (!latest) return { status: node.result ? 'success' : 'idle', error: undefined, progress: undefined }
   if (latest.status === 'success') return { status: 'success', error: undefined, progress: undefined }
-  // 出高清没成不是这一镜失败：样片还在，节点照成功画；原因只挂在记录上，由节点下方那一行说（failedSampleFinalOf）。
-  if (latest.status === 'error' && node.result && failedSampleFinalOf(runs)) return { status: 'success', error: undefined, progress: undefined }
+  // 出高清、改一块没成都不是这一镜失败：原来那版还在，节点照成功画；原因只挂在记录上，各由自己那一行说。
+  if (latest.status === 'error' && node.result && (failedSampleFinalOf(runs) || failedRegionEditOf(runs))) return { status: 'success', error: undefined, progress: undefined }
   if (latest.status === 'error') return { status: 'error', error: latest.error || describeOpaqueFailure(null), progress: undefined }
   if (latest.status === 'recoverable') return { status: 'recoverable', error: latest.error || undefined, progress: undefined }
   return { status: 'idle', error: undefined, progress: undefined }
@@ -132,7 +133,7 @@ export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: N
 
 /**
  * 结果永远进这一镜（钱花了，D4）：带号的结果按号结掉自己那条记录；不带号的只结掉在跑的制作记录（D6），别的记录一个字不动。
- * 比它新的运行已经成功、仍待找回或有未决异常，或已取消旧单晚于新单到达 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
+ * 比它新的运行已经成功、仍待找回或有未决异常，或已取消旧单晚于新单到达，或「改一块」途中换了主图 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
  */
 export type NodeRunOutcomeOptions = Readonly<{
   /** Undo/redo rewind resets user-edited `meta` before replaying landed runs; only restore dimensions when the node's active `result` is still this result. */
@@ -205,7 +206,8 @@ function resultPatch(
   ))
   const lateCancelledTarget = target?.status === 'cancelled' || (target?.status === 'success' && !targetOwnsCurrent)
   const superseded = Boolean(
-    (lateCancelledTarget && optimisticAttempt(node, runs))
+    editedVersionReplaced(target, node.result)
+    || (lateCancelledTarget && optimisticAttempt(node, runs))
     || (index > 0 && runs.slice(0, index).some((run) => {
       if (run.status === 'success' || run.status === 'recoverable') return true
       if (run.status === 'error') {

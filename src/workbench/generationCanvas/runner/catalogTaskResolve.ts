@@ -1,3 +1,4 @@
+import type { RegionEditRequest } from '../regionEdit/regionEdit'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
@@ -51,6 +52,8 @@ export type CatalogTaskActionOptions = {
   promptSuffix?: string
   /** 出高清：这一次只带样片号和目标清晰度（buildCatalogTaskRequest 的出高清那一支）。缺省 = 普通发送。 */
   sampleFinal?: { draftTaskId: string; resolution: string }
+  /** 改一块：节点已经换成 `regionEditExecutionNode` 那一份，这里只差把圈图放进请求。缺省 = 普通发送。 */
+  regionEdit?: RegionEditRequest
   /**
    * 单镜 Run 路（发动机收敛第一刀）：交 / 查都经主进程这一次运行的单镜 Run——要花钱的节点一律走它（单节点 ↑ 的批准是这一下点击，
    * 批量的批准是那张卡：`approved` = 点头时封好的那一份，主进程发的就是它）。缺省 = 文本路。由控制器按节点定（`generationNodeLedger`）。

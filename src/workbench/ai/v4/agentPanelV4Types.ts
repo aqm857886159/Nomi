@@ -198,6 +198,8 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
+  /** 这一下大约多少钱（写在「取消 / 生成」那一行左边）：就是图上发送键印的那一格，字和单位都不另算。 */
+  estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。

@@ -31,6 +31,7 @@ import { offerAddedTimelineTexts } from '../shared/agentCapabilities/timelineWri
 import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
+import { areaEditOf, decideAreaEdit, requireOneGenerateTarget, type AreaEditPort } from './laneAreaEdit'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/draftShotsProjection'
@@ -86,6 +87,8 @@ export interface LaneExtendedDesktopPortsInput {
    * 而多家都有时，名字主人只多看这一个事实（U1）。不接 = 空表，多家同名照旧拒。
    */
   modelDefaults?(): DraftShotModelDefaults
+  /** 「只改一块」由窗口照画布上那条单张的路办：在这里问创作者、收回这一问。 */
+  areaEdit: AreaEditPort
   /**
    * 3D-BOX 花钱闸：这次要生成的镜头里，哪些挂着还没好的参考预演。
    * 出卡**之前**问——问到了就不出卡、不花钱，原因交给模型；问不到（渲染层不在）也不出卡（fail-closed）。
@@ -283,6 +286,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       const contract = capabilityContractById(modelToolCapabilityId(spec, call.args))
       if (!contract) rejectPreparation('capability_unsupported')
       if (contract.effect === 'read') return
+      if (call.toolName === 'generate') requireOneGenerateTarget(call.args)
       const models = currentModels()
       const defaults = currentDefaults()
       const translated = translate(call, models, defaults)
@@ -351,6 +355,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
    * 全自动档由策略当场决完、文稿方案在它自己的确认里等完——这两条路 present 返回时就已经有结局，不借等待。
    */
   async function preflightGenerate(entry: Pending, host: NonNullable<Parameters<NonNullable<OpenLaneOptions['toolLifecycle']>['approved']>[2]>): Promise<RuntimeToolDecision> {
+    const area = areaEditOf(entry.call.args)
+    if (area) return decideAreaEdit(area, host, input.areaEdit, (said) => recordTurnGenerationHold(input.context?.(), said))
     const generation = input.generation()
     if (!generation) return generationSurfaceUnavailable()
     if (input.directorPreviewBlocks) {

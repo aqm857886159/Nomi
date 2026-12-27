@@ -1,5 +1,5 @@
 import React from 'react'
-import { peekCatalogModelOptions } from '../../../config/modelCatalogCache'
+import { peekCatalogModelOptions, preloadModelOptions } from '../../../config/modelCatalogCache'
 import {
   deriveModelCatalogStatus,
   findModelOptionByIdentifier as findCatalogModelOptionByIdentifier,
@@ -46,6 +46,11 @@ export function useModelMenuOptions(kind: GenerationNodeKind, requiredMode: Prof
     const listed = (row: ModelOption) => sound.some((item) => item.vendor === row.vendor && item.modelKey === row.modelKey)
     return [...sound, ...transcription.filter((row) => !listed(row)).map((row) => ({ ...row, transcribes: true as const }))]
   }, [isAudio, options, other, transcribing])
+}
+
+/** 同一份清单，等它载入完一次取回（没有挂着界面、要当场定模型的那一方用）。 */
+export function loadGenerationModelOptions(kind: GenerationNodeKind, requiredMode: ProfileKind): Promise<ModelOption[]> {
+  return preloadModelOptions(toCatalogNodeKind(kind, requiredMode), requiredMode)
 }
 
 export function deriveGenerationModelCatalogStatus(kind: GenerationNodeKind, state: ModelOptionsState) {

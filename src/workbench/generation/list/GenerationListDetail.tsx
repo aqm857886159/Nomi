@@ -24,6 +24,7 @@ import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards
 import { docToPlainText } from '../../generationCanvas/runner/textGenerationDocument'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
+import { useRegionEditOpen } from '../../generationCanvas/regionEdit/regionEditSession'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -178,6 +179,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
     },
     [card.nodeId],
   )
+  const regionEditOpen = useRegionEditOpen(card.nodeId ?? '')
   const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
@@ -228,7 +230,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
-                {nodeHasGenerationComposer(node.kind) ? (
+                {nodeHasGenerationComposer(node.kind) || regionEditOpen ? (
                   <div className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
                     <LazyNodeGenerationComposer
                       node={node}

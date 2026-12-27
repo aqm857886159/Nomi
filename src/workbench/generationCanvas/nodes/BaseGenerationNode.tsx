@@ -13,6 +13,7 @@ import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
+import { useRegionEditOwnsProgress } from '../regionEdit/regionEditSession'
 import { NodeBelowRowSpace, useNodeOutsideRowsHidden } from './nodeOutsideRows'
 import { ProductionShotOverlays } from './ProductionShotOverlays'
 import { useClearHiddenNodePromptFocus } from './nodePromptFocus'
@@ -98,6 +99,7 @@ function BaseGenerationNodeImpl({
   const { x, y } = preview?.position ?? node.position
   const outsideRowsHidden = useNodeOutsideRowsHidden()
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
+  const regionEditOwnsProgress = useRegionEditOwnsProgress(node)
   const composerWanted = useShouldMountGenerationComposer(selected && !isMultiSelectActive && !readOnly ? node : undefined)
   useClearHiddenNodePromptFocus(node.id, composerWanted, readOnly)
   const composerMounted = React.useDeferredValue(composerWanted)
@@ -161,7 +163,7 @@ function BaseGenerationNodeImpl({
           {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
           {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
         </div>
-        {sampleRowOwnsProgress(node) ? null : <NodeGenerationStatus node={node} summaryInCard />}
+        {sampleRowOwnsProgress(node) || regionEditOwnsProgress ? null : <NodeGenerationStatus node={node} summaryInCard />}
       </div>
 
       <NodeStageSurface

@@ -45,6 +45,18 @@ const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, 
   "seedream-5-5": { "1k": "1K", "1.5k": "1K", "2k": "2K", auto: "2K" },
 };
 
+/**
+ * 按 token 结算的图片模型，快照里只有出图那部分；每张输入图（含蒙版）另收。数 = 官方每张预扣 token × 价目接口 image_input 折后价，2026-12-27 核：
+ * GPT Image 2.5 / 2.6 每张 1536 × 6.4 美元 / 百万（/en/api-reference/images/gpt-image-2.6/generation.md「The reservation estimates 1536 image input tokens per reference image」）；
+ * Nano Banana 3 每张 1120 × 1.2 美元 / 百万（/en/api-reference/images/gemini-nano-banana-3/generation.md，media_resolution 默认 high）。
+ */
+const GPT_IMAGE_INPUT_USD = (1536 * 6.4) / 1e6;
+const INPUT_IMAGE_USD: Readonly<Record<string, number>> = {
+  "gpt-image-2.5-flare": GPT_IMAGE_INPUT_USD, "gpt-image-2.5-sunburst": GPT_IMAGE_INPUT_USD,
+  "gpt-image-2.6-flare": GPT_IMAGE_INPUT_USD, "gpt-image-2.6-sunburst": GPT_IMAGE_INPUT_USD,
+  "gemini-nano-banana-3": (1120 * 1.2) / 1e6,
+};
+
 function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPriceQuoteAmount | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   if (vendor.unit === "usd") {
@@ -173,6 +185,8 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   const autoResolution = !resolution || resolution === "auto";
   const hasImageRefs = query.referenceCount > 0;
   const hasVideoInput = query.hasVideoInput === true;
+  // 一次请求的输入图只收一遍，和出几张无关。
+  const inputImages = query.referenceCount * (INPUT_IMAGE_USD[modelId] ?? 0);
   const rough = (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) =>
     buildSnapshotRoughQuote(row.category, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]);
 
@@ -190,7 +204,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const dynamicRange = typeof query.dynamicRange === "string" ? query.dynamicRange.trim().toLowerCase() : "";
     const dynamicRangeTier = dynamicRange && dynamicRange !== "sdr" ? `${tier}-${dynamicRange}` : undefined;
     const rate = durationRate ?? audio ?? (dynamicRangeTier ? unitRates[dynamicRangeTier] : undefined) ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
-    const price = rough(basis, rate * (perCall ? 1 : seconds) * query.count);
+    const price = rough(basis, rate * (perCall ? 1 : seconds) * query.count + inputImages);
     return perCall && price.kind === "rough" ? { ...price, perCall } : price;
   }
   if (row.billing === "size-quality") {
@@ -205,7 +219,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const quality = autoQuality ? row.defaultQuality ?? (rates.medium ? "medium" : Object.keys(rates)[0]!) : query.quality!;
     const estimate = rates[quality];
     if (estimate === undefined) return none("not-listed");
-    const amount = estimate * query.count;
+    const amount = estimate * query.count + inputImages;
     if (hasImageRefs || hasVideoInput) return rough("input-media-assumed", amount);
     // size-quality 是按 token 结算的输出表。auto 比例由上游决定，不能把参考比例当成实发尺寸。
     if (query.size === "auto") return rough("official-token", amount);

@@ -190,10 +190,27 @@ export type ModelArchetype = {
   familyIdentifierPatterns?: readonly string[];
   /** Provider request-body reference inputs with no composer control (headless callers only); see modelArchetypes/referenceKeys. */
   headlessReferenceKeys?: string[];
+  /** The edit request can carry one picture that says which part of the first image to change (see ArchetypeRegionEdit). */
+  regionEdit?: ArchetypeRegionEdit;
   /** This model offers the draft → final two-step flow (see ArchetypeSampleSpec). Only on the parent profile. */
   sampleMode?: ArchetypeSampleSpec;
   /** Set only on a sample profile derived from its parent by `deriveSampleArchetype` (./sampleMode). */
   sampleOf?: ArchetypeSampleOf;
+};
+
+/**
+ * 「改一块」：改图请求里有一个键收「要改哪里」的那张图，和第一张输入图同尺寸。只声明这个模型收哪个键、那张图怎么画；
+ * 这家渠道的请求体到底读不读这个键，由调用方现查线缆（不在这里按供应商写名单）。
+ * `outline` = 透明底、红框圈住（标注叠加层）；`erase` = 不透明底、要改处全透明；`white` = 要改处白、其余黑。
+ */
+export type ArchetypeRegionEdit = {
+  key: "markup_url" | "mask_url";
+  paint: "outline" | "erase" | "white";
+  /** 官方写明的第一张图像素上下限；出界的图这一家改不了一块。 */
+  minSourcePixels?: number;
+  maxSourcePixels?: number;
+  /** 成图固定和第一张同尺寸，请求里不收比例和清晰度（那两个控件不给，价按原图的大小算）。 */
+  keepsSourceSize?: true;
 };
 
 /**

@@ -43,6 +43,8 @@ import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
 import { resolveCanvasAssetIdsOp } from '../timeline/agent/mediaToolCall'
 import { handOverShotsOp } from './productionHandOverShotsOp'
+import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP } from '../../../electron/shared/agentCapabilities/areaEdit'
+import { editAreaForAgent, withdrawAreaEdit } from '../generationCanvas/regionEdit/regionEditForAgent'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
 import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
@@ -450,6 +452,9 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === 'canvas.resolve-asset-ids') return resolveCanvasAssetIdsOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
+  // 助手替他「改一块」：填好图上那份草稿、开口问，等他点头；改口了就收回。
+  if (op === AREA_EDIT_OP) return editAreaForAgent(data)
+  if (op === AREA_EDIT_WITHDRAW_OP) return withdrawAreaEdit(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
   if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
