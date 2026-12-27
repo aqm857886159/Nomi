@@ -81,6 +81,14 @@
       ],
       "board": "FirstFilm",
       "element": "first.film"
+    },
+    {
+      "place": "连接 APIMart 整窗页：从对话那张卡、画布生成框、设置 › 模型进来都是这一页",
+      "files": [
+        "src/ui/onboarding/ApimartConnectPage.tsx"
+      ],
+      "board": "FirstFilm",
+      "element": "account.page"
     }
   ],
   "functionCensus": [
@@ -337,7 +345,7 @@
       "component": { "file": "src/ui/onboarding/ApimartConnectPage.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "import.phone-photo",

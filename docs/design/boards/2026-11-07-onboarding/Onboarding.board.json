@@ -514,6 +514,7 @@
     },
     {
       "id": "depart.steps",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "三步一行一步（11-07 用户定「改成一行一步」；Q1、Q2 原样）。r8：一行只写编号 + 步骤名（注册 / 充值 / 建 Key 并复制），行高 32、行距 8；平时不画框，轮到它亮时是一张卡（底 ink-05 + 描边 ink-30），6 秒一轮依次高亮，减弱动效时不动；每步的一句说明和官网真实按钮名（注册 → 创建账户 等）收进悬停：鼠标移上去这一行亮起，右边出现「说明 · 按钮 → 按钮」（O2-dark 画了第 1 步悬停）；上面一行小字「在 APIMart 官网做三步 · 通常几分钟」；整行不折行；不仿官网页面、不放商标",
       "change": "added",
@@ -531,6 +532,7 @@
     },
     {
       "id": "depart.cost-time",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "钱一句话（r8）：「$5 大约能出 470 张图（按公开价估算）」，紧跟在三个大数下面，右端是「数字怎么来的」。不写「起」：最低充值额没查到（调研事实表（未入库））。出处收进「数字怎么来的」浮层：按 GPT Image 2.5 公开价估算，同样的钱约 25 段 5 秒视频（Seedance 2.0 Mini），先充值、用多少扣多少，最低充值以官网为准（价格出处：APIMart 公开价接口 GET https://api.apimart.ai/api/pricing/model?model=<id>，取 *_paid_prices，2026-11-07 查）；「通常几分钟」在三步上面那行（未验证：缺量具）",
       "change": "added",
@@ -616,6 +618,7 @@
     },
     {
       "id": "big.page",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "大页（r7，用户 11-07「一点入之后的一个大的页面……左边……展示这个效果，然后右边是这些文字」）：整窗页面，不是弹窗；顶栏 40 + 白色页面（左 8、上 40，圆角 10）；左半屏 680 宽放真作品，右栏 624 宽放文字；所有入口（主卡、提示条、生成框、形象胶囊、Agent 指路、设置 › 模型 › 连接 APIMart）都打开这一页，取代设置里的出发页；状态（刚进、在官网、检查中、没余额）只换右栏主张下面那一段",
       "change": "added",
@@ -649,6 +652,7 @@
     },
     {
       "id": "big.works",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "左半屏，只放真作品，一大两小：上 680×440 视频格（Seedance 2.0，见 big.motion）；下 334×302 角色设定图（Nano Banana 2）+ 334×302 机器人示例一个镜头（Nano Banana）；圆角都是 10、间距都是 12（r7 的 2×2 内格 4px 间距去掉）；角标只写模型名（底 --nomi-overlay-chip、字 --nomi-media-ink）；下面一行「Nomi 真实生成 · 角上是模型名」（机器人那组当时走哪家没有记录，所以不写「用 APIMart」；补拍换成 APIMart 作品后再改回）。作品随包、不联网；出处与补拍需要见 unverified",
       "change": "added",
@@ -666,6 +670,7 @@
     },
     {
       "id": "big.motion",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "视频格动效（方案 1）：原片 1.0–3.8 秒（去掉头尾彩条），720×414 H.264 静音 186,742 字节；进页先出海报帧（1.4 秒），preload=metadata；播一遍 → 停在海报帧 2 秒 → 再播，起停 240ms 透明度过渡（--nomi-ease-fast）；窗口失焦、页面隐藏、滚出可视区就停在海报帧；减弱动态效果只显示海报帧、不加载视频；悬停右上暂停钮，点视频格任何位置切换，聚焦后空格；1 秒内没解出第一帧就停在海报帧",
       "change": "added",
@@ -682,6 +687,7 @@
     },
     {
       "id": "big.claim",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "右栏标题（文案方向 A，见 O2-copy）：「一个账户，出图、视频、配乐、Agent 全接上」/ 英「One account: images, video, music, Agent」，display 28 / 600 一行；一句副题「Nomi 内置的就是 APIMart，连一次，每个节点都能用。」body 14 灰；其它状态（在官网、检查中、没余额）只留标题",
       "change": "added",
@@ -699,6 +705,7 @@
     },
     {
       "id": "big.reasons",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "三个大数当视觉元素（r8，学 Apple 产品页）：85「个模型」· 最新一代「上一代也留着」· 4%–47%「比官方便宜」；数字 display 28 / 600 tabular-nums，标签 caption 12 灰、≤ 6 个字，三栏等宽左对齐；r7 每个数下面的两三行解释和脚注号收进「数字怎么来的」。数字出处 调研事实表（2026-11-07，未入库）",
       "change": "added",
@@ -716,6 +723,7 @@
     },
     {
       "id": "big.worries",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "Main",
       "label": "打消顾虑合成一行小字（r8）：「无月费 · 7 天内可退 · Key 只存本机」，在主按钮下面；r7 第三条「粘贴后自动检查、过了回到刚才的地方」删掉（Q4 的行为不变，检查页 O4a 上有这句）；Key 输入框下那行「Key 只存在这台电脑的系统钥匙串里」并进这一行",
       "change": "added",
@@ -733,6 +741,7 @@
     },
     {
       "id": "big.fineprint",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "O2-copy",
       "label": "r8 删掉页面上的脚注 ¹²³ 和底部四行出处，全部收进右栏钱那一行右端的「数字怎么来的」（灰字细下划线，悬停或点开出浮层）。浮层按数字分五条，原话不改：85 个模型（目录口径）· 最新一代（举哪几个）· 比官方便宜（7 个里 6 个、多数 20%、比价日期和口径、更贵的 DeepSeek V4 Flash / Claude 缓存命中 / 官方批量档）· $5 约 470 张图（GPT Image 2.5 公开价、25 段视频、最低充值以官网为准）· 7 天内可退（条款 §7、5–10 个工作日、用掉的不退）；末行「数量和价格是 2026-11-07 查的，会变，以 APIMart 官网为准。」浮层样子画在 O2-copy 的 A 卡里",
       "change": "added",
@@ -749,6 +758,7 @@
     },
     {
       "id": "big.narrow",
+      "supersededBy": "FirstFilm/account.page",
       "artboard": "O2-narrow",
       "label": "窄窗 1024×700：作品一大两小排成一条放最上面（视频 142×80、设定图 100×80、镜头 100×80，间距 12），说明在条右边；下面同一栏文字，整组 624 宽水平居中：标题 → 副题 → 三个大数 → 钱 → 三步 → 主按钮 → 顾虑 → Key 框，主按钮在首屏",
       "change": "added",

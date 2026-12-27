@@ -7090,8 +7090,16 @@
       "reason": "随包片子那段对话的末尾：先指他自己能改的字，再说这一段多少钱、去哪连；价走共用的报价函数"
     },
     {
+      "path": "src/workbench/ai/firstFilm/FirstShotOffer.tsx",
+      "reason": "「这一段几秒、约多少钱、什么时候才扣」这句话，对话那张卡和开户页共用一份"
+    },
+    {
       "path": "src/workbench/ai/firstFilm/firstShotPrice.ts",
       "reason": "刚开户的人拍的第一段是哪个模型、哪一档、几秒；只有这份请求，没有价"
+    },
+    {
+      "path": "src/workbench/ai/firstFilm/shotAwaitingModel.ts",
+      "reason": "留着的那几句里有没有要新画面的；对话和开户页读同一个判断"
     },
     {
       "path": "src/workbench/library/firstFilm/FilmLine.tsx",
@@ -7128,6 +7136,10 @@
     {
       "path": "src/workbench/onboarding/FilmHintBubble.tsx",
       "reason": "随包片子那一条提示的气泡：摆位和箭头用 @floating-ui 现成的，这里只有本片的样子"
+    },
+    {
+      "path": "src/workbench/onboarding/FilmLastFrame.tsx",
+      "reason": "开户页左边：他那条片子的最后一眼，画面和字用预览那套现成画法"
     },
     {
       "path": "src/workbench/onboarding/FirstFilmHint.tsx",

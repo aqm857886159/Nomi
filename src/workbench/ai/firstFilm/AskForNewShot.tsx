@@ -2,31 +2,21 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../../design'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
-import { publicEstimateCny, publicEstimateUsd, printableQuote } from '../../generationCanvas/spend/sendCostFormat'
-import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
-import { usePriceCandidates } from '../../generationCanvas/spend/useNodePricePreview'
 import { useFirstFilmProgress } from '../../onboarding/firstFilmProgress'
 import { editableWords } from '../../onboarding/firstFilmWords'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { HeldAgentSentence } from '../projectAgentDraftRecovery'
-import { FIRST_SHOT_PRICE, FIRST_SHOT_SECONDS } from './firstShotPrice'
+import { asksForShot } from './shotAwaitingModel'
+import { FirstShotOffer } from './FirstShotOffer'
 
 const WORDS_HINT = { blank: 'firstFilm.newShot.wordsBlank', ending: 'firstFilm.newShot.wordsEnding', any: 'firstFilm.newShot.wordsAny' } as const
 
-/** 他要的这一段大约多少。拍一段的价由主进程那一个报价函数出，读不到就只写秒数。 */
+/** 他要的这一段大约多少，去哪连。 */
 function FirstShotCost(): JSX.Element {
-  const { t, i18n } = useTranslation()
-  const [unit] = useSendCostUnit()
-  const quote = printableQuote(usePriceCandidates(FIRST_SHOT_PRICE)?.[0]?.price)
-  // 他还没用过积分，默认写他花的那种钱。
-  const inCny = unit === 'cny' || (unit === 'credits' && i18n.language.toLowerCase().startsWith('zh'))
-  const price = quote && (inCny ? publicEstimateCny(quote, i18n.language) : publicEstimateUsd(quote, i18n.language))
+  const { t } = useTranslation()
   return (
     <div className="rounded-nomi border border-nomi-line p-4" data-first-shot-cost>
-      <h3 className="m-0 text-title font-semibold text-nomi-ink">
-        {price ? t('firstFilm.newShot.cost', { seconds: FIRST_SHOT_SECONDS, price }) : t('firstFilm.newShot.costUnread', { seconds: FIRST_SHOT_SECONDS })}
-      </h3>
-      <p className="m-0 mt-1.5 whitespace-pre-line text-body-sm text-nomi-ink-60">{t('firstFilm.newShot.costRule')}</p>
+      <FirstShotOffer asked size="card" />
       <div className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <WorkbenchButton variant="primary" onClick={() => openApimartConnect()} data-first-shot-connect>
           {t('firstFilm.newShot.connect')}
@@ -45,6 +35,7 @@ export function AskForNewShot({ held, onAsk, onWantShot }: {
 }): JSX.Element {
   const { t } = useTranslation()
   const words = useWorkbenchStore((state) => editableWords(state.timeline))
+  const wantsShot = useWorkbenchStore((state) => asksForShot(held, state.timeline))
   // 片子存成视频以后，下一步才是拍新的：这颗按钮这时才变黑。
   const exported = useFirstFilmProgress((state) => state.exported)
   const last = held.at(-1)
@@ -58,7 +49,6 @@ export function AskForNewShot({ held, onAsk, onWantShot }: {
   }
   // 片子里一句字都没有时，没有「你自己就能改」可指。
   const pointsAtWords = words !== null && last.awaitingModel !== 'new-shot'
-  const wantsShot = words === null || held.some((sentence) => sentence.awaitingModel !== 'words')
   return (
     <div className="flex flex-col gap-3.5 text-body-sm text-nomi-ink">
       {pointsAtWords ? (

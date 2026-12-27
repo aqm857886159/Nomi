@@ -141,30 +141,14 @@ export const COST_LABEL_EXACT = Object.freeze({
   'modelSetup.apimartVerification.topup': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'modelSetup.apimartVerification.topupBody': Object.freeze({ 'zh-CN': 'Key 已存好，就差充值：出图和上传素材都要余额大于 0。充好后回到 Nomi 会自动再查一次。', en: 'Key saved. Images and asset uploads need a balance above zero. Top up, then return to Nomi for an automatic check.' }),
   'modelSetup.apimartVerification.opened': Object.freeze({ 'zh-CN': '已在浏览器打开 APIMart（{{time}}），注册、充值、建 Key 都在那边做。', en: 'Opened APIMart in your browser at {{time}}. Sign up, top up and create your key there.' }),
-  // T-5 接入引导连接 APIMart 大页（板 Onboarding 2026-11-07 Q1/Q16/Q17 与 2026-11-15 r8 用户拍板原文）：每个键只认精确原句。
-  'onboardingProviders.apimartConnect.reasons.savingsLabel': Object.freeze({ 'zh-CN': '比官方便宜', en: 'below official prices' }),
-  'onboardingProviders.apimartConnect.costLine': Object.freeze({ 'zh-CN': '$5 大约能出 470 张图（按公开价估算）', en: '$5 makes about 470 images (public-price estimate)' }),
-  'onboardingProviders.apimartConnect.fineprint.savingsHeading': Object.freeze({ 'zh-CN': '比官方便宜', en: 'Below official prices' }),
-  'onboardingProviders.apimartConnect.fineprint.savingsBody': Object.freeze({
-    'zh-CN': '查了 7 个官方有公开价的常用模型，6 个比官方标准价便宜，多数便宜 20%。2026-11-07 和各家官方标准实时价比，同分辨率、同时长。也有更贵的：DeepSeek V4 Flash、Claude 的缓存命中；官方批量档更便宜，但要排队等结果。',
-    en: '6 of 7 popular models with public official prices cost less, most by 20%. Compared with each vendor’s standard real-time price on 2026-11-07, same resolution and length. Some cost more: DeepSeek V4 Flash, Claude cache hits; official batch tiers are cheaper but queue your jobs.',
-  }),
-  'onboardingProviders.apimartConnect.fineprint.costBody': Object.freeze({
-    'zh-CN': '按 GPT Image 2.5 的公开价估算；同样的钱约能出 25 段 5 秒视频（Seedance 2.0 Mini）。先充值、用多少扣多少，最低充值额以官网为准。',
-    en: 'Estimated from GPT Image 2.5’s public price; the same money makes about 25 five-second videos (Seedance 2.0 Mini). Prepaid, pay as you go; APIMart sets the minimum top-up.',
-  }),
-  'onboardingProviders.apimartConnect.fineprint.refundBody': Object.freeze({
-    'zh-CN': '按 APIMart 条款第 7 条：充值后 7 天内申请，5–10 个工作日到账，用掉的不退。',
-    en: 'Per APIMart’s terms §7: ask within 7 days of topping up; refunds take 5–10 business days; used credit isn’t refunded.',
-  }),
-  'onboardingProviders.apimartConnect.fineprint.footer': Object.freeze({
-    'zh-CN': '数量和价格是 2026-11-07 查的，会变，以 APIMart 官网为准。',
-    en: 'Counts and prices checked 2026-11-07; they change — APIMart’s site is the reference.',
-  }),
+  // 对话里「你要的这一段」那张卡，和开户页左边是同一句。
+  'firstFilm.newShot.costRule': Object.freeze({ 'zh-CN': '拍之前先看价，你点了才扣；', en: 'You see the price before each shot and pay only after you click. ' }),
+  'firstFilm.newShot.prepaid': Object.freeze({ 'zh-CN': '先充值，用多少扣多少', en: 'Top up first, pay for what you use' }),
+  // 开户页（图 2026-12-27-free-first/07-开户）：每个键只认精确原句。
   'onboardingProviders.apimartConnect.steps.topup.label': Object.freeze({ 'zh-CN': '充值', en: 'Top up' }),
-  'onboardingProviders.apimartConnect.steps.topup.hint': Object.freeze({ 'zh-CN': '按需先充值', en: 'Top up as needed' }),
-  'onboardingProviders.apimartConnect.steps.topup.pathEnd': Object.freeze({ 'zh-CN': '充值', en: 'Top up' }),
-  'onboardingProviders.apimartConnect.worries': Object.freeze({ 'zh-CN': '无月费 · 7 天内可退 · Key 只存本机', en: 'No monthly fee · 7-day refund · Key stays on this computer' }),
+  'onboardingProviders.apimartConnect.steps.topup.note': Object.freeze({ 'zh-CN': '先充值，用多少扣多少，没有月费。', en: 'Prepaid, charged as you use it, no monthly fee. ' }),
+  'onboardingProviders.apimartConnect.steps.topup.refund': Object.freeze({ 'zh-CN': '没用完的，7 天内可以申请退', en: 'Ask within 7 days to get back what you haven’t used' }),
+  'onboardingProviders.apimartConnect.inviteNote': Object.freeze({ 'zh-CN': '这个链接带 Nomi 的推荐码。钱直接付给 APIMart，不经过 Nomi。', en: 'This link carries Nomi’s referral code. You pay APIMart directly; nothing goes through Nomi.' }),
 })
 
 /**
@@ -202,6 +186,18 @@ export const LOCAL_ONLY_NO_COST_EXACT = Object.freeze({
   'firstFilm.screen.noAccount': Object.freeze({
     'zh-CN': '不用注册，不花钱。\n要 Nomi 替你拍新画面，才要开户充值。',
     en: 'No sign-up, nothing to pay.\nYou only need an account and a balance when Nomi shoots something new for you.',
+  }),
+  'firstFilm.newShot.wordsBlank': Object.freeze({
+    'zh-CN': '这段字点画面上的「加一句」就能改，不花钱。',
+    en: 'Click “Add line” on the picture to change this text. It costs nothing.',
+  }),
+  'firstFilm.newShot.wordsEnding': Object.freeze({
+    'zh-CN': '结尾那句大字，双击就能改，不花钱。',
+    en: 'Double-click the big line at the end to change it. It costs nothing.',
+  }),
+  'firstFilm.newShot.wordsAny': Object.freeze({
+    'zh-CN': '画面上的字，双击就能改，不花钱。',
+    en: 'Double-click any text on the picture to change it. It costs nothing.',
   }),
 })
 for (const [name, exact, keys] of [

@@ -1,5 +1,8 @@
+import { useTranslation } from 'react-i18next'
 import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
-import type { PriceCandidate } from '../../generationCanvas/spend/useNodePricePreview'
+import { printableQuote, publicEstimateCny, publicEstimateUsd } from '../../generationCanvas/spend/sendCostFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { usePriceCandidates, type PriceCandidate } from '../../generationCanvas/spend/useNodePricePreview'
 
 export const FIRST_SHOT_SECONDS = 5
 
@@ -15,3 +18,14 @@ const FIRST_SHOT_REQUEST: VendorPriceRequest = {
   },
 }
 export const FIRST_SHOT_PRICE: readonly PriceCandidate[] = [{ rowId: 'first-shot', request: FIRST_SHOT_REQUEST }]
+
+/** 拍这一段大约多少，写成他花的那种钱。价由主进程那一个报价函数出，读不到是 null。 */
+export function useFirstShotPrice(): string | null {
+  const { i18n } = useTranslation()
+  const [unit] = useSendCostUnit()
+  const quote = printableQuote(usePriceCandidates(FIRST_SHOT_PRICE)?.[0]?.price)
+  if (!quote) return null
+  // 他还没用过积分，默认写他花的那种钱。
+  const inCny = unit === 'cny' || (unit === 'credits' && i18n.language.toLowerCase().startsWith('zh'))
+  return inCny ? publicEstimateCny(quote, i18n.language) : publicEstimateUsd(quote, i18n.language)
+}
