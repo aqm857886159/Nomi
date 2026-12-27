@@ -131,6 +131,17 @@ describe("缩范围：一律再问主人，不从旧波次里删", () => {
     expect(narrowGenerationScope(plan, ["A"], later).members).toEqual([]);
   });
 
+  it("卡开着时变得发不出去（换了模型、少了必填）：不进要花钱的那一批，用它的镜拦下等上游，剩下的照发", () => {
+    const edges = [{ source: "A", target: "B", gives: "reference" as const }];
+    const facts: ScopeFacts = { items: [item("A"), item("B"), item("C")], edges };
+    const plan = planGenerationScope({ intent: "group", selection: ["A", "B", "C"], facts });
+    expect(plan.waves).toEqual([["A", "C"], ["B"]]);
+    const later: ScopeFacts = { items: [item("A", { generatable: false }), item("B"), item("C")], edges };
+    const narrowed = narrowGenerationScope(plan, ["A", "B", "C"], later);
+    expect(narrowed.waves).toEqual([["C"]]);
+    expect(narrowed.blocked).toMatchObject([{ nodeId: "B", reason: "missing-upstream" }]);
+  });
+
   it("默认不勾的、人勾上就进（卡上的选择算数）", () => {
     const facts: ScopeFacts = { items: [item("done", { hasResult: true, settled: true })], edges: [] };
     const plan = planGenerationScope({ intent: "group", selection: ["done"], facts });

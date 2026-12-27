@@ -27,6 +27,7 @@ vi.mock("../vendor/vendorHttp", async (importOriginal) => {
   };
 });
 
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { runCustomCallScript } from "./customCallRunner";
 import type { Model, Vendor } from "./types";
 
@@ -79,6 +80,7 @@ return result.video.url`;
       vendor,
       model,
       apiKey: "fixture-secret",
+      admission: WHOLE_SCRIPT_APPROVED,
       script,
       prompt: "camera pushes in",
       params: {

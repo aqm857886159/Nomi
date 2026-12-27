@@ -18,6 +18,7 @@ import type {
   VendorPriceQuery,
   VendorPriceRequest,
 } from "../../shared/contracts/vendorPricePreview";
+import type { SpendQuoteInput, SpendQuoteLine } from "../../shared/contracts/spendQuote";
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
@@ -493,7 +494,7 @@ function quoteUserCatalogPrice(
 }
 
 /**
- * 价目主人（发送键、设置页、Agent 卡、批量条、令牌金额都从这里出；封印 A2.2 接入）。三步、同一个来源：
+ * 价目主人（发送键、设置页、Agent 卡、批量条、点头时和发之前报的价都从这里出）。三步、同一个来源：
  * ① 查身份（`priceModelOf`：vendor + 模型号 → 目录这一行）；
  * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
  *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
@@ -545,6 +546,12 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
   if ("reason" in outcome) return unknown(outcome.reason, id);
   return priceFromSnapshot(outcome.query, snapshot, vendorName);
+}
+
+/** 花钱的一次报一行：模型按执行时那样解出目录行（传进来的是别名也落到同一行），价和发送键同一个函数。 */
+export function quoteSpendLine(input: SpendQuoteInput, catalog: CatalogState): SpendQuoteLine {
+  const payload = { vendorKey: input.vendorKey, request: { ...input.request, extras: { ...input.request.extras, modelKey: input.modelKey } } };
+  return { vendorKey: input.vendorKey, modelKey: priceModelOf(payload, catalog)?.modelKey ?? input.modelKey, price: quoteFinalRequest(payload, catalog) };
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */

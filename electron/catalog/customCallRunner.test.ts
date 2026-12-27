@@ -16,6 +16,7 @@ vi.mock("electron", () => ({
   },
 }));
 
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { CUSTOM_CALL_INJECTED_KEYS, CUSTOM_CALL_VARIABLES } from "./customCallContract";
 import {
   collectCustomCallAssets,
@@ -39,6 +40,7 @@ function run(
     vendor,
     model,
     apiKey: "sk-secret-123",
+    admission: WHOLE_SCRIPT_APPROVED,
     customConfig,
     script,
     prompt: "p",
