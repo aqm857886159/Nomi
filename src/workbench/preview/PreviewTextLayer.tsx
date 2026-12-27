@@ -114,7 +114,8 @@ function PreviewText({ clip, frame, stage, selected, draft, onDraft, onCommit, o
         onChange={(event) => onDraft(event.target.value)}
         onBlur={() => onCommit(clip.id)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter' && !event.shiftKey) {
             event.preventDefault()
             event.currentTarget.blur()
           }
