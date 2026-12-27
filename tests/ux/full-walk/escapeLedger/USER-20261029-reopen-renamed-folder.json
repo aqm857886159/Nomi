@@ -30,7 +30,6 @@
     "5628a820cbcb8ceae602e86c005940b9817693c9",
     "bedd2833beb559379632c19959bfa0468f03c1ac"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-29-project-location-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/projects/projectLocation.matrix.test.ts"
