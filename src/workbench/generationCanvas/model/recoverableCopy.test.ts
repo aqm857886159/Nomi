@@ -59,7 +59,7 @@ describe('recoverable copy: one sentence for node, shot table and task panel', (
 
   it.each(['zh-CN', 'en-US'])('the node panel renders the task panel sentence for an unretrieved shot (%s)', async (lng) => {
     await i18n.changeLanguage(lng)
-    const html = renderToStaticMarkup(React.createElement(NodeRecoverableReport, { node: unretrievedNode }))
+    const html = renderToStaticMarkup(React.createElement(NodeRecoverableReport, { node: unretrievedNode, onRecover: () => undefined }))
     expect(html).toContain(i18n.t('generationCommon.production.status.outputRetrievalFailed'))
     expect(html).toContain(i18n.t('generationCommon.production.description.outputRetrievalFailed'))
     expect(html).not.toContain(i18n.t('generationCommon.recoverable.description'))
