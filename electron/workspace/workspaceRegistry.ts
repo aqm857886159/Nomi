@@ -3,13 +3,17 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual, TextDecoder } from "node:util";
 import pLimit from "p-limit";
-import { retryOnSharingViolation, retryOnSharingViolationAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
+import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { logWarn } from "../logging/logger";
 import { hasTrashReceipt, pendingTrashReceipts, reservedTrashTargets, updateTrashReceipts, type returnedNativeProjects, type TrashReceipt } from "./workspaceTrashReceipt";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { nativeOrigins } from "./workspaceSyncBaseline";
+import {
+  acquireRegistryLockAsync, assertPreviousWriter, checkLock, checkOrphan, currentMarker, registryBusy, registryLockOptions,
+  registryWriter, releaseRegistryLockAsync, retryLock, type HeldRegistryLock,
+} from "./workspaceRegistryLock";
 import { workspaceEntryStatSync, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
   normalizeRecentWorkspaceEntry,
@@ -122,21 +126,55 @@ async function writeRecentWorkspacesAsync(settingsRoot: string, entries: RecentW
   observedRegistries.add(file);
 }
 
-// 沿用旧版的空 .lock 目录。等待时长不证明持有者已死，超时只能报忙。
-// 目录标识仅用于发现锁被换掉，不用于判断项目是否为同一实例。
-function registryBusy() {
-  return Object.assign(new Error("Workspace registry busy"), { code: "workspace_registry_busy" });
+// Legacy synchronous entry points keep their original wait budget. Interactive
+// saves, background discovery and recovery all use the async writer.
+function removeMarker(lock: string, owner: fs.BigIntStats) {
+  retryOnSharingViolation(() => {
+    checkLock(owner, workspaceEntryStatSync(lock));
+    fs.unlinkSync(lock);
+  });
 }
 
-function checkLock(owner: fs.BigIntStats, current: fs.BigIntStats) {
-  if (!current.isDirectory() || owner.dev !== current.dev || owner.ino !== current.ino || owner.birthtimeNs !== current.birthtimeNs) {
-    throw new Error("Workspace registry lock changed");
+function acquireRegistryLock(lock: string): HeldRegistryLock {
+  const root = path.dirname(lock);
+  const spin = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = process.uptime() + 3;
+  fs.mkdirSync(root, { recursive: true });
+  for (;;) {
+    try {
+      const previous = currentMarker(lock);
+      if (previous && !previous.isFile()) throw registryBusy();
+      const lease = registryWriter.acquire(root, registryLockOptions);
+      try {
+        if (previous) {
+          const remaining = currentMarker(lock);
+          if (remaining) {
+            checkOrphan(previous, remaining);
+            assertPreviousWriter(readJsonFile(lock), lease);
+            removeMarker(lock, previous);
+          }
+        }
+        const from = path.join(lease.lockDir, "owner.json");
+        const owner = workspaceEntryStatSync(from);
+        retryOnSharingViolation(() => fs.linkSync(from, lock));
+        checkLock(owner, workspaceEntryStatSync(lock));
+        return { lease, owner };
+      } catch (error) {
+        registryWriter.release(lease);
+        throw error;
+      }
+    } catch (error) {
+      retryLock(error, deadline);
+      Atomics.wait(spin, 0, 0, 10);
+    }
   }
 }
 
-function retryLock(error: unknown, deadline: number) {
-  if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") throw error;
-  if (process.uptime() >= deadline) throw registryBusy();
+function releaseRegistryLock(lock: string, { lease, owner }: HeldRegistryLock) {
+  try {
+    registryWriter.assertOwned(lease);
+    removeMarker(lock, owner);
+  } finally { registryWriter.release(lease); }
 }
 
 type RegistryOutcome<T> = { value: T } | { error: unknown };
@@ -154,58 +192,24 @@ function registryResult<T>(outcome: RegistryOutcome<T>, releaseFailure?: { error
 function withRegistryLock<T>(settingsRoot: string, fn: (owner: fs.BigIntStats) => T): T {
   const lockDir = registryLockDir(settingsRoot);
   const active = activeAsyncRegistryLocks.get(lockDir);
-  if (!active) {
-    // 获取、释放和显式找回期间没有可借用的写入上下文，不能同步等待自己的回调。
-    if (transitioningRegistryLocks.has(lockDir)) throw registryBusy();
-    const spin = new Int32Array(new SharedArrayBuffer(4));
-    const deadline = process.uptime() + 3;
-    fs.mkdirSync(path.dirname(lockDir), { recursive: true });
-    for (;;) {
-      try {
-        retryOnSharingViolation(() => fs.mkdirSync(lockDir));
-        break;
-      } catch (error) {
-        retryLock(error, deadline);
-        Atomics.wait(spin, 0, 0, 10);
-      }
-    }
-  }
-  // 初次取得与借用都先读取当前锁身份，借用者不能释放锁。
-  const owner = retryOnSharingViolation(() => workspaceEntryStatSync(lockDir));
   if (active) {
-    checkLock(active.owner, owner);
+    checkLock(active.owner, retryOnSharingViolation(() => workspaceEntryStatSync(lockDir)));
     return fn(active.owner);
   }
+  if (transitioningRegistryLocks.has(lockDir)) throw registryBusy();
+  const held = acquireRegistryLock(lockDir);
   let outcome: RegistryOutcome<T>;
   try {
-    outcome = { value: fn(owner) };
+    outcome = { value: fn(held.owner) };
   } catch (error) {
     outcome = { error };
   }
   try {
-    retryOnSharingViolation(() => {
-      checkLock(owner, workspaceEntryStatSync(lockDir));
-      fs.rmdirSync(lockDir);
-    });
+    releaseRegistryLock(lockDir, held);
   } catch (error) {
     return registryResult(outcome, { error });
   }
   return registryResult(outcome);
-}
-
-async function acquireRegistryLockAsync(lockDir: string) {
-  const deadline = process.uptime() + 3;
-  await fsp.mkdir(path.dirname(lockDir), { recursive: true });
-  for (;;) {
-    try {
-      await retryOnSharingViolationAsync(() => fsp.mkdir(lockDir));
-      break;
-    } catch (error) {
-      retryLock(error, deadline);
-      await new Promise<void>((resolve) => setTimeout(resolve, 10));
-    }
-  }
-  return retryOnSharingViolationAsync(() => fsp.lstat(lockDir, { bigint: true }));
 }
 
 async function withRegistryLockAsync<T>(
@@ -219,18 +223,15 @@ async function withRegistryLockAsync<T>(
     return await limit(async () => {
       transitioningRegistryLocks.add(lockDir);
       try {
-        const owner = await acquireRegistryLockAsync(lockDir);
+        const held = await acquireRegistryLockAsync(lockDir);
         let outcome: RegistryOutcome<T>;
         try {
-          outcome = { value: await run(owner) };
+          outcome = { value: await run(held.owner) };
         } catch (error) {
           outcome = { error };
         }
         try {
-          await retryOnSharingViolationAsync(async () => {
-            checkLock(owner, await fsp.lstat(lockDir, { bigint: true }));
-            await fsp.rmdir(lockDir);
-          });
+          await releaseRegistryLockAsync(lockDir, held);
         } catch (error) {
           return registryResult(outcome, { error });
         }

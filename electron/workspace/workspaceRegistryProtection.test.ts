@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
@@ -19,6 +20,7 @@ import {
   createWorkspaceProject, createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProject,
   type WorkspaceRepositoryDeps,
 } from "./workspaceRepository";
+import { acquireRegistryLockAsync, releaseRegistryLockAsync } from "./workspaceRegistryLock";
 import { workspaceProjectFile, workspaceProjectBackupFile } from "./workspacePaths";
 
 const tempRoots: string[] = [];
@@ -200,22 +202,66 @@ describe("registry exclusive access", () => {
     const failure = Object.assign(new Error("lock unavailable"), { code: "EIO" });
     const next = binding("new", root);
     if (mode === "sync") {
-      const mkdir = fs.mkdirSync.bind(fs);
-      vi.spyOn(fs, "mkdirSync").mockImplementation(((target, options) => {
+      const link = fs.linkSync.bind(fs);
+      vi.spyOn(fs, "linkSync").mockImplementation((source, target) => {
         if (target === lock) throw failure;
-        return mkdir(target, options);
-      }) as typeof fs.mkdirSync);
+        return link(source, target);
+      });
       expect(() => bindWorkspaceLocation(root, next)).toThrow(failure);
     } else {
-      const mkdir = fsp.mkdir.bind(fsp);
-      vi.spyOn(fsp, "mkdir").mockImplementation((async (target, options) => {
+      const link = fsp.link.bind(fsp);
+      vi.spyOn(fsp, "link").mockImplementation(async (source, target) => {
         if (target === lock) throw failure;
-        return mkdir(target, options);
-      }) as typeof fsp.mkdir);
+        return link(source, target);
+      });
       await expect(bindWorkspaceLocationAsync(root, next)).rejects.toBe(failure);
     }
     expect(fs.readFileSync(file)).toEqual(before);
     expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("recovers a killed registry writer before the next registration", async () => {
+    const { root, lock, file, before } = seeded();
+    const child = spawnSync(process.execPath, ["--require", "tsx/cjs", "-e", `
+      const fs = require("node:fs");
+      const link = fs.linkSync;
+      fs.linkSync = (from, to) => {
+        link(from, to);
+        if (to !== process.argv[2]) return;
+        fs.writeSync(1, "held");
+        process.kill(process.pid, "SIGKILL");
+        throw new Error("SIGKILL returned");
+      };
+      const settings = require("node:path").dirname(process.argv[2]);
+      require(process.argv[1]).bindWorkspaceLocation(settings, { id: "lost", name: "lost", rootPath: settings });
+    `, path.resolve(__dirname, "workspaceRegistry.ts"), lock], { encoding: "utf8", timeout: 15_000 });
+    expect(child.error).toBeUndefined();
+    expect(child.stdout, child.stderr).toBe("held");
+    if (process.platform === "win32") {
+      expect(child.status).toBe(1);
+      expect(child.stderr).toBe("");
+    } else expect(child.signal).toBe("SIGKILL");
+    expect(fs.lstatSync(lock).isFile()).toBe(true);
+    expect(fs.readFileSync(file)).toEqual(before);
+    await bindWorkspaceLocationAsync(root, binding("new", root));
+    expect([...listRegisteredWorkspaceRoots(root).keys()].sort()).toEqual(["kept", "new"]);
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("leaves a live registry writer and an unrecognized lock file intact", async () => {
+    const { lock, file, before } = seeded();
+    const held = await acquireRegistryLockAsync(lock);
+    try {
+      const marker = fs.readFileSync(lock);
+      await expect(acquireRegistryLockAsync(lock, false)).rejects.toThrow(/busy/i);
+      expect(fs.readFileSync(lock)).toEqual(marker);
+    } finally {
+      await releaseRegistryLockAsync(lock, held);
+    }
+    fs.writeFileSync(lock, "{}");
+    await expect(acquireRegistryLockAsync(lock, false)).rejects.toThrow(/busy/i);
+    expect(fs.readFileSync(lock, "utf8")).toBe("{}");
+    expect(fs.readFileSync(file)).toEqual(before);
   });
 
   it.each(["sync", "async"])("never steals a slow or legacy directory lock (%s)", async mode => {
@@ -240,15 +286,23 @@ describe("registry exclusive access", () => {
       const target = binding("published", root);
       const expected = failRead ? readFailure : releaseFailure;
       if (mode === "sync") {
-        if (failRead) vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => { throw readFailure; });
-        const release = vi.spyOn(fs, "rmdirSync").mockImplementationOnce(() => { throw releaseFailure; });
+        const read = fs.readFileSync.bind(fs);
+        if (failRead) vi.spyOn(fs, "readFileSync").mockImplementation(((target, options) => {
+          if (target === file) throw readFailure;
+          return read(target, options);
+        }) as typeof fs.readFileSync);
+        const release = vi.spyOn(fs, "unlinkSync").mockImplementationOnce(() => { throw releaseFailure; });
         let caught: unknown;
         try { bindWorkspaceLocation(root, target); } catch (error) { caught = error; }
         expect(caught).toBe(expected);
         expect(release).toHaveBeenCalledExactlyOnceWith(lock);
       } else {
-        if (failRead) vi.spyOn(fsp, "readFile").mockRejectedValueOnce(readFailure);
-        const release = vi.spyOn(fsp, "rmdir").mockRejectedValueOnce(releaseFailure);
+        const read = fsp.readFile.bind(fsp);
+        if (failRead) vi.spyOn(fsp, "readFile").mockImplementation((async (target, options) => {
+          if (target === file) throw readFailure;
+          return read(target, options);
+        }) as typeof fsp.readFile);
+        const release = vi.spyOn(fsp, "unlink").mockRejectedValueOnce(releaseFailure);
         await expect(bindWorkspaceLocationAsync(root, target)).rejects.toBe(expected);
         expect(release).toHaveBeenCalledExactlyOnceWith(lock);
       }
@@ -256,7 +310,6 @@ describe("registry exclusive access", () => {
       expect(fs.existsSync(lock)).toBe(true);
       if (failRead) expect(fs.readFileSync(file)).toEqual(before);
       else expect(listRegisteredWorkspaceRoots(root).has("published")).toBe(true);
-      fs.rmdirSync(lock);
       await bindWorkspaceLocationAsync(root, binding("after", root));
       expect(listRegisteredWorkspaceRoots(root).has("after")).toBe(true);
     }
@@ -264,7 +317,7 @@ describe("registry exclusive access", () => {
 
   it("does not remove a successor's directory on a sharing retry", () => {
     const { root, lock } = seeded();
-    vi.spyOn(fs, "rmdirSync").mockImplementationOnce(target => {
+    vi.spyOn(fs, "unlinkSync").mockImplementationOnce(target => {
       expect(target).toBe(lock);
       fs.renameSync(lock, lock + ".previous");
       fs.mkdirSync(lock);
@@ -277,9 +330,9 @@ describe("registry exclusive access", () => {
 
   it("does not borrow an already released asynchronous lock", async () => {
     const { root, lock } = seeded();
-    const remove = fsp.rmdir.bind(fsp);
+    const remove = fsp.unlink.bind(fsp);
     let outcome: unknown;
-    vi.spyOn(fsp, "rmdir").mockImplementationOnce(async target => {
+    vi.spyOn(fsp, "unlink").mockImplementationOnce(async target => {
       await remove(target);
       fs.mkdirSync(lock);
       try { bindWorkspaceLocation(root, binding("unlocked", root)); }

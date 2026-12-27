@@ -84,11 +84,11 @@ describe("explicit location recovery", () => {
     const before = JSON.parse(previous.toString()).filter((row: { id: string }) => row.id !== "x");
     const table = JSON.stringify(before);
     fs.writeFileSync(f.file, failure === "read" ? "{}" : table);
-    const mkdir = fsp.mkdir.bind(fsp);
-    const fault = vi.spyOn(fsp, "mkdir").mockImplementation((async (target, options) => {
+    const link = fsp.link.bind(fsp);
+    const fault = vi.spyOn(fsp, "link").mockImplementation(async (source, target) => {
       if (target === f.file + ".lock") throw Object.assign(new Error("cannot register"), { code: "EIO" });
-      return mkdir(target, options);
-    }) as typeof fsp.mkdir);
+      return link(source, target);
+    });
     try {
       await expect(async () => { await listProjects(); }).rejects.toThrow(failure === "publish" ? "cannot register" : undefined);
       expect(fs.readFileSync(f.file, "utf8")).toBe(failure === "read" ? "{}" : table);

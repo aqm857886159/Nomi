@@ -2099,6 +2099,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceRegistryLock.ts",
+      "reason": "项目位置表沿用旧版占位路径。复用共享进程租约，排他发布可识别的本机登记标记，核对同一文件后才回收，不抢旧版空锁。"
+    },
+    {
       "path": "electron/workspace/workspaceRegistryRecovery.ts",
       "reason": "项目库找回与仅加入项目库的准入。联合核对原登记、默认位置、另选目录、移除标记和主备项目身份，不能用扫描副本替代离线原件，也不据此确认外改。"
     },
