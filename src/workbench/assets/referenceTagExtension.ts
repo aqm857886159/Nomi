@@ -1,23 +1,26 @@
 import { Decoration, Extension, type Editor } from '@tiptap/core'
 import { isHistoryTransaction } from '@tiptap/pm/history'
-import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { ReactWidgetRenderer } from '@tiptap/react'
-import { getRewriteSession } from '../creation/aiRewrite/rewriteSession'
+import { acceptRewrite, getRewriteSession, isContinuation, rewriteSessionKey } from '../creation/aiRewrite/rewriteSession'
 import { nameEndingAt } from './promptMentions'
 import { commitWithReferences, isWholeReplacement, mentionUrls, type PromptReferenceHost } from './promptReferenceHistory'
 import PromptReferenceTag from './PromptReferenceTag'
-import { promptReferenceOffer, stillSkipped, type CalledImage, type PromptCallSheet, type PromptOffer } from './promptReferenceOffer'
+import { promptReferenceOffer, stillSkipped, wordsWithReferences, writtenWordsOffer, type CalledImage, type PromptCallSheet, type PromptOffer, type WordsOffer } from './promptReferenceOffer'
+import { findPromptCommand } from './promptCommand'
 import { isAnySuggestionOpen, isPromptCompositionKey } from './promptSuggestionMenu'
+import { replacePromptRange } from './promptTranslateDoc'
 
-// 写到名字，字后面出一颗标签，按 Tab 连上；不理它，接着打字它就没了。
+// 写到名字，字后面出一颗标签；写到一半，灰着接出这一镜写好的字。按 Tab 收下；不理它，接着打字它就没了。
 // 他停手了才问宿主一次「现在叫得到谁」（PromptReferenceHost.sheet），放着不动、每敲一下都不算。
 
 declare module '@tiptap/core' {
   interface Storage { promptReferenceTag: { host: () => PromptReferenceHost | undefined } }
 }
 
-/** 停手多久才出（毫秒）。 */
+/** 停手多久才出（毫秒）。空着的框没有正在打的字，立刻出。 */
 export const TAG_WAIT = 200
+const isBlank = (state: EditorState) => !state.doc.textBetween(0, state.doc.content.size, '\n', '\uFFFC').trim()
 
 type TagState = Readonly<{
   offer: PromptOffer | null
@@ -44,6 +47,9 @@ export const referenceTagState = (state: EditorState): TagState => key.getState(
 /** 宿主那边变了（别处删了一张、开始生成了）：停手以后重看一眼。 */
 export const refreshReferenceTag = (transaction: Transaction) => transaction.setMeta(key, {})
 
+/** 收下会落什么：哪些字、哪几张图、在哪儿。小头像拿哪个文件画不算，图存一次盘它就可能换。 */
+const whatLands = (offer: PromptOffer | null) => JSON.stringify(offer, (field, value) => (field === 'thumbnailUrl' ? undefined : value))
+
 /** 他写的字变了没有；只重编了头像的号不算。 */
 const edited = (transaction: Transaction) => transaction.docChanged && transaction.getMeta('addToHistory') !== false
 
@@ -64,11 +70,13 @@ function advance(previous: TagState, transaction: Transaction, composing: boolea
       ...own,
     }
   }
+  if (transaction.getMeta(rewriteSessionKey)) return { ...previous, offer: null, hidden: false, beat: previous.beat + 1 }
   if (own) return { ...previous, beat: previous.beat + (Object.keys(own).length ? 0 : 1), ...own }
   const left = Boolean(transaction.getMeta('blur'))
   if (!left && !transaction.selectionSet && !transaction.getMeta('focus') && !transaction.getMeta('promptCompositionEnd')) return moved === previous.offer ? previous : { ...previous, offer: moved }
-  // 末尾那颗跟光标在哪无关，挪光标、点进点出都不闪。
-  return { ...previous, offer: previous.offer?.kind === 'text' && !previous.hidden ? previous.offer : null, hidden: false, whole: left || previous.whole, beat: previous.beat + 1 }
+  // 整段给的跟光标在哪无关，挪光标、点进点出都不闪。
+  const stays = !previous.hidden && (previous.offer?.kind === 'text' || (previous.offer?.kind === 'words' && previous.offer.whole))
+  return { ...previous, offer: stays ? previous.offer : null, hidden: false, whole: left || previous.whole, beat: previous.beat + 1 }
 }
 
 function choicesIn(sheet: PromptCallSheet, called: PromptReferenceHost['called'], url: string): readonly CalledImage[] {
@@ -76,9 +84,21 @@ function choicesIn(sheet: PromptCallSheet, called: PromptReferenceHost['called']
   return images.some((image) => image.url === url) ? images : []
 }
 
+/** 收下灰字：字落进去，写到的图一起连上。哪张没真连上，就只落它的名字。 */
+function takeWords(editor: Editor, host: PromptReferenceHost | undefined, offer: WordsOffer): void {
+  const images = offer.picks.map((pick) => pick.image)
+  commitWithReferences(editor, () => images.length && host ? host.connect(images) : [], (placed) => {
+    const landed = new Set(placed.map((item) => item.url))
+    const transaction = replacePromptRange(editor.state, { from: offer.at, to: offer.at }, wordsWithReferences(offer, landed), placed.map((item) => ({ ...item, kind: 'image' })))
+    transaction.setSelection(TextSelection.near(transaction.doc.resolve(transaction.mapping.map(offer.at)), -1))
+    editor.view.dispatch(transaction.setMeta(key, { offer: null, linked: images.filter((image) => landed.has(image.url)).map((image) => image.name) }).scrollIntoView())
+  })
+}
+
 /** 收下这几枚：字、头像、参考一笔做完；有一张没真连上就整笔不算。 */
-function take(editor: Editor, host: PromptReferenceHost, offer: PromptOffer, all: boolean): void {
-  if (offer.kind === 'full') return
+function take(editor: Editor, host: PromptReferenceHost | undefined, offer: PromptOffer, all: boolean): void {
+  if (offer.kind === 'words') return takeWords(editor, host, offer)
+  if (offer.kind === 'full' || !host) return
   const [first] = offer.picks
   // 参考那一排的先后跟着字里的先后，不管标签停在哪个名字后面。
   const picks = all || offer.kind === 'text' ? [...offer.picks].sort((a, b) => a.at - b.at) : [first]
@@ -118,7 +138,7 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
         if (!offer) return faces
         return [...faces, ReactWidgetRenderer(PromptReferenceTag, {
           editor, pos: offer.at, key: 'prompt-reference-tag', side: 1, ignoreSelection: true, stopEvent: () => true,
-          props: { offer, hidden, onTake: (all: boolean) => { const owner = host(); if (owner) take(editor, owner, offer, all) } },
+          props: { offer, hidden, onFocus: () => { if (!editor.isFocused) editor.commands.focus('end') }, onTake: (all: boolean) => take(editor, host(), offer, all) },
         })]
       },
     }
@@ -133,8 +153,12 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       const { state } = editor
       const view = editor.view
       const none = { offer: null, choices: NONE }
-      if (!editor.isEditable || isAnySuggestionOpen(state) || getRewriteSession(state)) return none
+      if (!editor.isEditable || isAnySuggestionOpen(state) || findPromptCommand(state.doc)) return none
+      const session = getRewriteSession(state)
       const sheet = host()?.sheet()
+      // 正在帮他写、写好了还没收：只有写出来接在后面的字，别的都让开。没写成的那句提示不碍着他接着写。
+      if (session?.status === 'result' && session.result && isContinuation(session)) return { ...none, offer: writtenWordsOffer(state.doc, session.result, sheet ?? null) }
+      if (session && session.status !== 'failed' && session.status !== 'stale') return none
       if (!sheet) return none
       const { whole, skipped } = referenceTagState(state)
       const choices = new Set([...mentionUrls(state.doc)].filter((url) => choicesIn(sheet, host()!.called, url).length > 1))
@@ -150,15 +174,20 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       const now = referenceTagState(editor.state)
       if (now.hidden || JSON.stringify([seen.offer, ...seen.choices]) !== JSON.stringify([now.offer, ...now.choices])) {
         editor.view.dispatch(editor.state.tr.setMeta(key, { ...seen, hidden: false }))
+        // 灰字撑开了几行，框就留几行：打下第一个字、按了 Tab，外框都不跳。
+        if (seen.offer?.kind === 'words' && seen.offer.whole) window.requestAnimationFrame(() => { if (!editor.isDestroyed) editor.view.dom.style.minHeight = `${editor.view.dom.offsetHeight}px` })
       }
       return seen.offer
     }
     const press = (all: boolean): boolean => {
+      const session = getRewriteSession(editor.state)
+      // 还在写，Tab 不跳走；改写的那一版（红删绿增），Tab 收下。
+      if (session?.promptIntent && (session.status === 'running' || (session.status === 'result' && !isContinuation(session)))) return session.status === 'running' || acceptRewrite(editor.view)
       const shown = referenceTagState(editor.state).offer
       // 手比标签快：这一下只把它叫出来，不连也不跳走。没有可给的，Tab 照旧去下一个控件。
       if (!shown) return timer !== undefined && show() !== null
       // 说的和落的是同一颗：他看着的那颗已经不对了，先换成对的。
-      if (JSON.stringify(show()) === JSON.stringify(shown)) take(editor, host()!, shown, all)
+      if (whatLands(show()) === whatLands(shown)) take(editor, host(), shown, all)
       return true
     }
 
@@ -169,10 +198,11 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
         let beat = -1
         const follow = (state: EditorState) => {
           const now = referenceTagState(state).beat
-          if (now === beat || !host()) return
+          const session = getRewriteSession(state)
+          if (now === beat || !(host() || session)) return
           beat = now
           window.clearTimeout(timer)
-          timer = window.setTimeout(show, TAG_WAIT)
+          timer = window.setTimeout(show, session?.status === 'result' || isBlank(state) ? 0 : TAG_WAIT)
         }
         follow(mounted.state)
         return { update: (view) => follow(view.state), destroy: () => window.clearTimeout(timer) }

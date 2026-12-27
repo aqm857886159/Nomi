@@ -25,7 +25,7 @@ const TEXT_ACTIONS = [
   ['ui/app-shell/UpdateDialog.tsx', 'updateReminder.dialog.reopenDownload'],
   ['ui/community/FeedbackButton.tsx', 'generationCommon.error.feedback'],
   ['ui/community/FeedbackReportCard.tsx', 'feedbackReport.view'],
-  ['workbench/creation/aiRewrite/AiRewriteBar.tsx', 'creationAi.noTextModel.settings'],
+  ['workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx', 'creationAi.noTextModel.settings'],
   ['workbench/library/WorkflowLibraryContent.tsx', 'libraries.workflow.deleteAria'],
 ]
 
