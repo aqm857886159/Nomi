@@ -129,6 +129,8 @@ export type AgentPanelV4PanelProps = {
    * 不给（设计实验室、单测）= 只在挂载时落到底。
    */
   conversationKey?: string
+  /** 同一次项目会话中的线程，跨文稿、画布和剪辑保持不变。 */
+  receiptOwner?: string
   /** 剪辑页右边那张卡。不给 = 另外三页的样子。 */
   card?: V4PanelCard
 }
@@ -263,6 +265,7 @@ export function AgentPanelV4Panel({
   onCollapse,
   persona,
   conversationKey,
+  receiptOwner = conversationKey,
   card,
 }: AgentPanelV4PanelProps): JSX.Element {
   const { t } = useTranslation()
@@ -493,7 +496,8 @@ export function AgentPanelV4Panel({
     followLatest()
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
-  const panel = (
+  return (
+    <V4ReceiptUndoScope rows={rows} conversationKey={receiptOwner}>
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
         // `overflow-clip` 而不是 `overflow-hidden`：hidden 仍然是一个**可以被程序滚动**的
@@ -575,7 +579,7 @@ export function AgentPanelV4Panel({
           shown={quiet}
           rows={rows}
           running={composer?.mode === 'running'}
-          conversationKey={conversationKey}
+          conversationKey={receiptOwner}
           drawRow={drawRow}
           onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
         />
@@ -623,8 +627,8 @@ export function AgentPanelV4Panel({
         </div>
       </section>
     </SpendOfferRowsContext.Provider>
+    </V4ReceiptUndoScope>
   )
-  return <V4ReceiptUndoScope rows={rows} conversationKey={conversationKey}>{panel}</V4ReceiptUndoScope>
 }
 
 /**

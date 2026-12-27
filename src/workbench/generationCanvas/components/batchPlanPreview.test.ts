@@ -450,6 +450,8 @@ describe('runPlanWithToasts concurrency', () => {
       ['未取回的结果要确认重发', { successes: [], skipped: unmade('confirmation-required', 1), failures: [] }, 'info',
         i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'zh-CN' }),
         i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'en' })],
+      ['上次未结束的跳过，本批另有一张被拒绝', { successes: [], skipped: unmade('already-running', 1), failures: failed(1) }, 'error',
+        '批量生成失败：1 个未完成 · 1 张上一次还没结束，这次跳过了。', 'Batch generation failed: 1 unfinished · 1 previous request has not finished and was skipped this time.'],
       ['上一次还在跑，接在它后面的没生成', { successes: made(1), skipped: [...unmade('already-running', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 接在后面的 1 个没生成 · 1 张上一次还没结束，这次跳过了。', 'Completed 1 · 1 connected after that was not generated · 1 previous request has not finished and was skipped this time.'],
     ])('%s', async (_name, result, type, zh, en) => {
