@@ -2,8 +2,7 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { canonicalAssetFileName } from "./assetPaths";
 import { effectiveContentType } from "./storedAssetFile";
-import { admitMediaImport, type MediaImportRejection, type MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
-import { mediaKindFromContentType, mediaKindFromExtension } from "./mediaTypes";
+import { admitMediaImport, mediaKindForImport, type MediaImportRejection, type MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 import { readStorageCapacity } from "./storageCapacity";
 
 /** 准入闸挡下时抛这个：调用方要把 rejection 里的数字讲给用户听，不许退化成一句「过大」。 */
@@ -25,8 +24,7 @@ export function assertAdmitted(
   sizeBytes: number,
   surface: MediaImportSurfaceId,
 ): void {
-  // 扩展名是第一事实（落盘前已按魔数补正），认不出才问 contentType——两问都只有 mediaTypes 一份答案。
-  const kind = mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType);
+  const kind = mediaKindForImport(fileName, contentType);
   // 已入库的引用没有第二次写入，仍要验证格式和大小。
   const admission = admitMediaImport(surface, { kind, sizeBytes }, projectId ? readStorageCapacity(projectId) : null);
   if (!admission.ok) throw new MediaImportRejectedError(admission, fileName);

@@ -2,8 +2,7 @@ import React from 'react'
 import i18n from '../../../i18n'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
-import { mediaKindFromContentType, mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
-import { admitMediaImport, type MediaKind } from '../../../../electron/shared/contracts/mediaImportPolicy'
+import { admitMediaImport, mediaKindForImport, type MediaKind } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { mediaImportRejectionMessage } from '../../assets/mediaImportMessage'
 import type { AssetRef } from '../../assets/assetTypes'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
@@ -231,7 +230,7 @@ export function useComposerAttachments(opts: {
       const nextAttachments: ComposerAttachment[] = []
       for (const file of list) {
         if (surface) {
-          const reason = agentFileRejection(file.name, mediaKindFromExtension(file.name) ?? mediaKindFromContentType(file.type), file.size)
+          const reason = agentFileRejection(file.name, mediaKindForImport(file.name, file.type), file.size)
           if (reason) { rejected.push(reason); continue }
         } else if (file.size > COMPOSER_ATTACHMENT_MAX_BYTES) {
           onErrorRef.current?.(oversizedAttachment(file.name))

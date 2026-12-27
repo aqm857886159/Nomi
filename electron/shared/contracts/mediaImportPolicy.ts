@@ -15,15 +15,19 @@
 // 这里回答「这个面收不收它、能收多大」（产品决定）。两者都是纯模块（只做数值/字符串运算，
 // 不碰 node:fs），renderer 与主进程同源 import。
 
-import { acceptAttrForKinds, type MediaKind } from '../../assets/mediaTypes'
+import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, type MediaKind } from '../../assets/mediaTypes'
 
 /**
  * 转出 `MediaKind`（R17.3 分层边界）：渲染层只许 import `electron/shared/contracts/`，
  * 而「这个面收哪些种类」的答案（`accepted`）本来就是本契约的一部分——
  * 拿着它却够不到它的类型，调用方只能自己抄一份联合，那才是真正的第二份真相源。
- * 纯类型转出，运行时零成本，不把 `mediaTypes` 的实现拖进渲染 bundle。
  */
 export type { MediaKind }
+
+/** 文件预检和入库共用。先认扩展名，未知才看 MIME。入库前由主进程按实际字节校正文件名。 */
+export function mediaKindForImport(fileName: string, contentType: string): MediaKind | null {
+  return mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType)
+}
 
 /** 能承载媒体的入口。新增入口必须在这里登记。 */
 export type MediaImportSurfaceId =
