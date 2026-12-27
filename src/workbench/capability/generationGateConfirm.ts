@@ -31,6 +31,10 @@ export async function confirmGenerationGateForAgent(info: GenerationGateConfirmP
     ...(info.challengeId ? { challengeId: info.challengeId } : {}),
     ...(info.purpose ? { purpose: info.purpose } : {}),
   }
+  // 同一张卡上的逐镜、合计和单镜共用金额出口，保留单镜已有的紧排样式。
+  const costText = (amount: number | null) => amount === null
+    ? i18n.t('runtime.capability.generationGateCostUnknown')
+    : `${typeof info.currency === 'string' ? info.currency : ''}${info.purpose === 'trust' ? ' ' : ''}${amount}`
   const ask = async (card: SpendConfirmRequest) => {
     let action: GateDismissal | 'trial' | undefined
     const confirmed = await useSpendConfirmStore.getState().requestConfirm({
@@ -57,9 +61,9 @@ export async function confirmGenerationGateForAgent(info: GenerationGateConfirmP
         ...(info.projectName ? [{ label: i18n.t('runtime.capability.generationGateProject'), value: info.projectName }] : []),
         ...shots.shots.map(shot => ({
           label: `#${shot.index} · ${shot.providerModelText}`,
-          value: `${currency} ${shot.price.known ? shot.price.amount : ''}`,
+          value: costText(shot.price.known ? shot.price.amount : null),
         })),
-        { label: i18n.t('runtime.capability.trustGateTotal'), value: `${currency} ${maximumCost}` },
+        { label: i18n.t('runtime.capability.trustGateTotal'), value: costText(maximumCost) },
         ...(info.expiresAt ? [{ label: i18n.t('runtime.capability.generationGateExpires'), value: formatGateExpiry(info.expiresAt) }] : []),
       ],
     })
@@ -96,9 +100,7 @@ export async function confirmGenerationGateForAgent(info: GenerationGateConfirmP
   // 「算不出价」和「0 元」是两件事：只有后者才该印出一个数。缺席/非数 → 走未知那一档的文案，
   // 绝不落成 ¥0（2026-09-21 未知价开闸；三种可能里只有 0 会被读成「这次免费」）。
   const costKnown = typeof info.maximumCost === 'number' && Number.isFinite(info.maximumCost)
-  const cost = costKnown
-    ? `${typeof info.currency === 'string' ? info.currency : ''}${Number(info.maximumCost)}`
-    : i18n.t('runtime.capability.generationGateCostUnknown')
+  const cost = costText(costKnown ? Number(info.maximumCost) : null)
   return ask({
     kind: 'generation',
     title: i18n.t('runtime.capability.generationGateTitle'),
