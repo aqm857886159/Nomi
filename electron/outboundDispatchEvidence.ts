@@ -20,6 +20,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import diagnosticsChannel from "node:diagnostics_channel";
 import { requestCarriesCredentials } from "./credentialRedirectPolicy";
 import { CustomCallScriptError } from "./catalog/customCallScriptError";
+import type { ProviderAnswer } from "./shared/vendorFailure";
+export type { ProviderAnswer };
 
 type ErrorLike = {
   code?: unknown;
@@ -125,21 +127,6 @@ export function describeOutboundFailure(error: unknown): string {
     })
     .join(" ← ");
 }
-
-/**
- * 供应商对这次提交的**回复**。执行器只在**真的收到了响应**之后才把它挂到错误上（两台发动机各一处：
- * 引擎 A `vendor/vendorHttp.ts` 的 `VendorRequestError`，引擎 B 的 `ApimartGenerationProviderError`）。
- * 没收到响应的失败永远没有它，于是永远到不了下面那一档。
- */
-export type ProviderAnswer = {
-  /** 收到的 HTTP 状态码。 */
-  httpStatus: number;
-  /** 响应体是不是「失败信封」（HTTP 200 + 非成功 `code` 这一类）。 */
-  envelopeFailure: boolean;
-  /** 响应里有没有任务号。有任务号就可能已经受理，不算拒绝。 */
-  taskIdReturned: boolean;
-  concurrencyBusy?: boolean;
-};
 
 function readProviderAnswer(value: unknown): ProviderAnswer | null {
   if (!value || typeof value !== "object") return null;

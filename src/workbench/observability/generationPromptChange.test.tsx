@@ -120,13 +120,14 @@ describe('#80 「这次用的是改之前的词」三态与未改反例', () => 
       status: 'idle',
       prompt: editedPrompt,
     }
+    const errorNode: GenerationCanvasNode = { ...idleNode, status: 'error', error: 'boom' }
     expect(hasPromptChangedSinceApproval(idleNode, { approvedRequest })).toBe(false)
-    expect(hasPromptChangedSinceApproval({ ...idleNode, status: 'error', error: 'boom' }, { approvedRequest })).toBe(false)
+    expect(hasPromptChangedSinceApproval(errorNode, { approvedRequest })).toBe(false)
   })
 
   it.each(['zh-CN', 'en'] as const)('画布 NodeGenerationStatus + 任务中心 TaskRow 覆盖 queued / generating / finished 三态与未改反例 (%s)', async (locale) => {
     await i18n.changeLanguage(locale)
-    const expectedCopy = i18n.t('generationCommon.observability.progress.promptChangedSinceApproval')
+    const expectedCopy = String(i18n.t('generationCommon.observability.progress.promptChangedSinceApproval'))
     expect(expectedCopy.length).toBeGreaterThan(0)
     const now = Date.now()
     const batchId = 'batch-prompt-diff'

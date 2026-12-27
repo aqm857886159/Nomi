@@ -31,7 +31,7 @@ import {
   recoverFencedSubmission,
   submissionFailureOutcome,
 } from "./submissionOutbox";
-import { assertAuthorizedSubmissionCoverage, assertProviderBusyEnvelopeSealed, ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
+import { assertAuthorizedSubmissionCoverage, ensureBinding, envelopeRefFor, sealedBindingFor } from "./productionGenerationBinding";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { markInterruptedSingleShotUnknown, restoreEnvelopeAcceptance, singleShotRunningCommand } from "./singleShotRunLifecycle";
@@ -196,9 +196,12 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     // 先封信封、绑定随提交前那一批一起落盘（发动机收敛第一刀第 3 步的性能尾巴，少一次 Run 落盘）。崩在两者之间：
     // 信封里已经封着那一份绑定（含当时的锁纪元），重来时沿用它，信封 seal 幂等、交出去的还是同一份请求。
     const sealedEnvelope = envelope(current.runId, jobId);
-    assertProviderBusyEnvelopeSealed(existingJob, sealedEnvelope.read());
+    const storedEnvelope = sealedEnvelope.read();
+    if (existingJob.providerBusyCount !== undefined && (storedEnvelope ? storedEnvelope.state !== "sealed" : existingJob.providerBusyCount > 0)) {
+      throw new SubmissionReconciliationRequiredError();
+    }
     const binding = existingJob.executionBinding
-      ?? sealedBindingFor(sealedEnvelope.read(), contract)
+      ?? sealedBindingFor(storedEnvelope, contract)
       ?? ensureBinding(deps, current, contract, jobId, attempt, fencingEpoch, shotId);
     const leadingCommands: Array<Omit<RunCommand, "expectedRevision">> = existingJob.executionBinding ? [] : [{
       commandId: `generation.runtime:${current.runId}:job-bind:${jobId}`,

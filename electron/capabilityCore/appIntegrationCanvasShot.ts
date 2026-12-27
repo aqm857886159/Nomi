@@ -555,10 +555,19 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     return readSettledCanvasResult(projectRoot, run, job, kind) ?? failedResult(job, kind, projectRoot, run);
   }
 
-  const { consent, withdrawConsent } = createCanvasConsentLifecycle({
+  const { consent, withdrawConsent: withdrawConsentCore } = createCanvasConsentLifecycle({
     consents, repository, identity, resolveProjectRoot: deps.resolveProjectRoot,
     createGenerationDraft: deps.service.createGenerationDraft, executeOn, now,
   });
+  function withdrawConsent(projectId: string, runId: string, end: Parameters<typeof withdrawConsentCore>[2]): boolean {
+    const withdrawn = withdrawConsentCore(projectId, runId, end);
+    const projectRoot = deps.resolveProjectRoot(projectId);
+    const after = repository().read(projectId, runId);
+    if (projectRoot && !consentedDraft(after) && !blockingReason(after) && !unretrievedJob(after)) {
+      markCanvasRunSettled(projectRoot, runId);
+    }
+    return withdrawn;
+  }
   const resumeQueuedCanvas = createCanvasProviderQueueResumer({ repository, identity, submissionFor, readProject: deps.readProject, nodesInFlight, executeOn, settle, observe, now });
   function handOff(projectId: string, runId: string): void {
     try {

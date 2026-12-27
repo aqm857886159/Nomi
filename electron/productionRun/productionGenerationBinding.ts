@@ -10,7 +10,6 @@ import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/produ
 import type { ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import type { ProductionJob, ProductionRun } from "./productionRunTypes";
-import { SubmissionReconciliationRequiredError } from "./submissionOutbox";
 
 /** 造绑定只用到提交依赖里的这三项。 */
 export type ExecutionBindingDependencies = {
@@ -152,11 +151,4 @@ export function assertAuthorizedSubmissionCoverage(input: {
   }
   if (!dispatchConsentOpen(gate, now())) throw new DispatchConsentLapsedError(gateId, jobId);
   return { existingJob, approvalId, authorizationDigest, authorized };
-}
-
-export function assertProviderBusyEnvelopeSealed(existingJob: ProductionJob, stored: ProductionRunRuntimeEnvelope | null): void {
-  if (existingJob.providerBusyCount === undefined) return;
-  if (stored ? stored.state !== "sealed" : existingJob.providerBusyCount > 0) {
-    throw new SubmissionReconciliationRequiredError();
-  }
 }

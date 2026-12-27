@@ -16,6 +16,7 @@ import { now, OPERATION_ID, resetSpendFixture, shotsDraft, spendWorld } from "./
 import type { CanvasTransport } from "./canvasTransportProvider";
 import { canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
 import { SubmissionReceiptUnknownError } from "../productionRun/submissionOutbox";
+import { waitForProduction } from "../productionRun/productionRunTestHelpers";
 import { generationPresentationOutcome } from "../shared/productionGenerationPresentation";
 import { VendorRequestError } from "../vendor/vendorHttp";
 import { matchNomiErrorCode, tagNomiError, type NomiErrorCode } from "../shared/nomiErrorCodes";
@@ -76,7 +77,7 @@ describe("durable provider queue", () => {
     await expect(h.runs.poll({ projectId: PROJECT, runRecordId: "waiting", senderId: h.senderId }))
       .resolves.toMatchObject({ status: "queued", providerQueued: true });
     await h.runs.poll({ projectId: PROJECT, runRecordId: "accepted", senderId: h.senderId });
-    await vi.waitFor(() => expect(runOf(h.repository, "waiting")?.jobs[0]?.providerTaskId).toBe("second"), { timeout: 3000 });
+    await waitForProduction(() => runOf(h.repository, "waiting")?.jobs[0]?.providerTaskId === "second");
     expect(h.vendor.executes).toHaveLength(3);
     expect(h.vendor.executes[1]).toEqual(h.vendor.executes[2]);
     expect(reservationStatus(h, "waiting")).toHaveLength(1);
@@ -158,7 +159,7 @@ describe("durable provider queue", () => {
     const h = setup();
     h.vendor.answer = async call => { throw call === 1 ? busy() : answered(504); };
     await expect(h.submit("node-a", "ambiguous")).resolves.toMatchObject({ providerQueued: true });
-    await vi.waitFor(() => expect(runOf(h.repository, "ambiguous")?.jobs[0]?.status).toBe("submission_unknown"), { timeout: 3000 });
+    await waitForProduction(() => runOf(h.repository, "ambiguous")?.jobs[0]?.status === "submission_unknown");
     expect(reservationStatus(h, "ambiguous")).toEqual(["unsettled"]);
     const reopened = setup({ root: h.root });
     reopened.runs.recoverOrphans(PROJECT);
@@ -181,13 +182,13 @@ describe("durable provider queue", () => {
     restarted.vendor.answer = queued("recovered");
     restarted.runs.recoverOrphans(PROJECT);
     restarted.runs.recoverOrphans(PROJECT);
-    await vi.waitFor(() => expect(runOf(restarted.repository, "waiting")?.jobs[0]?.providerTaskId).toBe("recovered"));
+    await waitForProduction(() => runOf(restarted.repository, "waiting")?.jobs[0]?.providerTaskId === "recovered");
     expect(restarted.vendor.executes).toEqual([h.vendor.executes[1]]);
     const reopened = setup({ root: copy });
     reopened.runs.recoverOrphans(PROJECT);
     expect(reopened.vendor.executes).toHaveLength(0);
     expect(reopened.observed).toHaveLength(2);
-    await vi.waitFor(() => expect(h.vendor.executes).toHaveLength(3), { timeout: 3000 });
+    await vi.waitFor(() => expect(h.vendor.executes).toHaveLength(3));
   });
 });
 

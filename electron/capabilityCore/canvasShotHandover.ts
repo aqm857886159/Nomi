@@ -10,7 +10,7 @@ import type { ProductionGenerationSubmission } from "../productionRun/production
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { blockingReason, latestJob, unretrievedJob } from "./canvasShotResult";
 import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
-import { canvasRunIdFor, markCanvasRunOpen, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
+import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
 import type { CanvasShotRequest } from "./appIntegrationCanvasShot";
@@ -465,11 +465,6 @@ export function createCanvasConsentLifecycle<Project extends { projectRoot: stri
         executeOn: deps.executeOn,
         now: deps.now,
       });
-    }
-    const projectRoot = deps.resolveProjectRoot(projectId);
-    const after = deps.repository().read(projectId, runId);
-    if (projectRoot && !consentedDraft(after) && !blockingReason(after) && !unretrievedJob(after)) {
-      markCanvasRunSettled(projectRoot, runId);
     }
     return Boolean(withdrawn);
   }
