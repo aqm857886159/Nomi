@@ -25,7 +25,7 @@ import {
   upsertBrowserAsset,
 } from './browserAssetPopoverUtils'
 import { logRendererError } from '../../../desktop/rendererLog'
-import { notDeletedMessages } from '../../../workbench/assets/notDeletedMessages'
+import { notDeletedMessages } from '../../../workbench/assets/deleteAssetResult'
 
 type UseBrowserAssetActionsOptions = {
   filteredAssets: readonly NomiBrowserAsset[]

@@ -8,8 +8,7 @@ import { makeTempDir } from '../../../../scripts/_test-temp.mjs'
 import { keepTimelineVersion, listTimelineVersions, readTimelineVersion } from '../../../../electron/projects/timelineVersions'
 import i18n from '../../../i18n'
 import type { AssetRef } from '../../assets/assetTypes'
-import { deleteAssetResult } from '../../assets/deleteAssetResult'
-import { notDeletedMessages } from '../../assets/notDeletedMessages'
+import { deleteAssetResult, notDeletedMessages } from '../../assets/deleteAssetResult'
 import { __resetPendingAssetDeletionsForTests, releaseLoadedProjectAssetDeletions, sweepPersistedAssetDeletions } from '../../assets/pendingAssetDeletions'
 import { addressesIn, collectProjectFileReferences, isProjectFileReferenced } from '../../assets/assetResultDeletion'
 import { clearHistory } from '../../generationCanvas/events/canvasPatchHistory'
@@ -100,7 +99,8 @@ describe('历史版本用着的画面', () => {
     const id = await swapThirdShot()
     const outcome = await deleteAssetResult(inLibrary('s3'), loaded)
     expect(outcome).toMatchObject({ keptForVersionsCount: 1, keptInUseCount: 0, deletedFileCount: 0 })
-    expect(notDeletedMessages([outcome], i18n.getFixedT('zh-CN') as unknown as TFunction)).toEqual(['有 1 个素材历史版本还用着，没有删：回到那一版时，画面才不会缺'])
+    const zh = i18n.getFixedT('zh-CN') as unknown as TFunction
+    expect(notDeletedMessages([outcome], zh)).toEqual([zh('assetLibrary.keptForVersions', { count: 1 })])
     expect(exists('s3')).toBe(true)
     await goBackToCut(id)
     expect(itemsOf(store().timeline).map((item) => item.id)).toEqual(['s1', 's2', 's3'])

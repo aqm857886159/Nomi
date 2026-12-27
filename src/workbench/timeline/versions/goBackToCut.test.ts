@@ -76,7 +76,12 @@ function open(saved?: unknown): void {
   startKeepingVersions('project-1', SAVED_AT)
 }
 const saved = () => saveTimeline(liveTimeline(store()), store().unreadTimelineContent, store().persistedTimelineScale)
-const minutes = (count: number) => vi.advanceTimersByTimeAsync(count * 60_000)
+/** 时钟是假的，算内容号是真的：先等手头这一下记上，再往后拨。不等的话，机器一忙，五分钟就从还没记上的时候开始数。 */
+const minutes = async (count: number) => {
+  await contentIdOf(store().timeline)
+  await new Promise((resolve) => setImmediate(resolve))
+  await vi.advanceTimersByTimeAsync(count * 60_000)
+}
 
 let step = 0
 /** 助手改一次：和真的一样，落盘口带着这一步的记录写进撤销历史。 */
@@ -142,9 +147,9 @@ describe('自动留版', () => {
     await minutes(4)
     expect(rows()).toHaveLength(1)
     await minutes(2)
-    await vi.waitFor(() => expect(names()).toEqual(['你 挪「s5」', '助手 剪出第一遍，5 镜']))
+    await vi.waitFor(() => expect(names()).toEqual(['你 挪「s5」', '助手 剪出第一遍，5 镜']), { timeout: 10_000 })
     for (let minute = 0; minute < 18; minute += 2) { store().nudgeTimelineClip('s5', 30); await minutes(2) }
-    await vi.waitFor(() => expect(rows()).toHaveLength(3))
+    await vi.waitFor(() => expect(rows()).toHaveLength(3), { timeout: 10_000 })
   })
 
   it('撤回到留过的样子、换清晰度、挪播放头和缩放，都不多出一行', async () => {

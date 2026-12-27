@@ -43,7 +43,7 @@ describe('一版动了什么', () => {
     ['加一处转场，换一处', [{ kind: 'transition', action: 'set', fromClipId: 's3', toClipId: 's4', type: 'fade' }, { kind: 'transition', action: 'set', fromClipId: 's1', toClipId: 's2', type: 'fade' }], '加 1 处转场，换 1 处转场'],
     ['调一镜的声音', [{ kind: 'clip-audio', clipId: 's2', audio: { gainDb: -6 } }], '调声音：镜 02'],
     ['调配乐', [{ kind: 'clip-audio', clipId: 'music', audio: { gainDb: -6 } }], '调配乐'],
-    ['去掉配乐', [{ kind: 'remove', clipIds: ['music'], ripple: false }], '去掉配乐'],
+    ['去掉那条配乐', [{ kind: 'remove', clipIds: ['music'], ripple: false }], zh('timelineVersions.done.musicRemoved')],
     ['调取景', [{ kind: 'clip-framing', clipId: 's2', framing: { scale: 1.5 } }], '调取景：镜 02'],
   ])('%s', (_what, operations, said) => {
     expect(versionName(after(...operations), zh)).toBe(said)
@@ -51,7 +51,7 @@ describe('一版动了什么', () => {
 
   it('从空到有是第一遍，清空了就说清空', () => {
     expect(versionName(versionFacts(empty(), film(), called), zh)).toBe('剪出第一遍，5 镜')
-    expect(versionName(versionFacts(film(), empty(), called), zh)).toBe('清空了时间轴')
+    expect(versionName(versionFacts(film(), empty(), called), zh)).toBe(zh('timelineVersions.done.cleared'))
   })
 
   it('列表里最多说两样，后面还有就带个「等」；回去以后会怎样全说', () => {
@@ -64,7 +64,7 @@ describe('一版动了什么', () => {
   it('没有镜号用标题；画幅说横竖；更新的 Nomi 写下的事不编', () => {
     expect(versionName([{ what: 'shorter', count: 1, clip: { title: '开场' } }], zh)).toBe('剪短「开场」')
     expect(versionName([{ what: 'aspect', aspect: '16:9' }], zh)).toBe('换成横版 16:9')
-    expect(versionName([{ what: 'somethingNewer', count: 3 }], zh)).toBe('改了剪法')
-    expect(versionName([], zh)).toBe('改了剪法')
+    expect(versionName([{ what: 'somethingNewer', count: 3 }], zh)).toBe(zh('timelineVersions.done.other'))
+    expect(versionName([], zh)).toBe(zh('timelineVersions.done.other'))
   })
 })
