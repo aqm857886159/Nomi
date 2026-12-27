@@ -26,7 +26,7 @@ export const LYRIA_35_ARCHETYPE: ModelArchetype = {
       slots: [],
       params: [
         { key: "title", label: "标题", type: "text", options: [], placeholder: "可选" },
-        { key: "bpm", label: "BPM", type: "number", options: [], min: 1 },
+        { key: "bpm", label: "BPM", type: "number", options: [], min: 1, placeholder: "可选" },
         { key: "length", label: "时长(秒)", type: "number", options: [], min: 1, max: 240, defaultValue: 60 },
       ],
     },
