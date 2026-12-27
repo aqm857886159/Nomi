@@ -9403,7 +9403,7 @@
     },
     {
       "id": "video-transcript-asset-cache",
-      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘保存一条片子已经付过钱读出来的东西：语音转写片段（在不同项目 fps 下直接重投影帧区间）和拆解时每一镜的读图结果，重开不重跑付费读取",
+      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
       "status": "justified",
       "plan": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md",
       "paths": [
