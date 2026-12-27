@@ -194,7 +194,7 @@ export function ensureBuiltinModelSeeds(): void {
   const current = outcome.status === "ok" ? outcome.value : null;
   const base = current ? migrateCatalogForward(file.snapshotBeforeMigration(current), defaultCatalog, writeCatalog) : defaultCatalog();
   const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString(), { isFreshCatalog: current === null });
-  const neverInstalled = current === null && file.catalogLeftNoTrace();
+  const neverInstalled = current === null && config.configNeverExisted(file.catalogPath());
   if (!current || changed) commitCatalogChange(state);
   if (neverInstalled) writeFreshInstallGenerationModelDefaults();
 }

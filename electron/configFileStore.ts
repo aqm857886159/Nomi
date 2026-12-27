@@ -199,14 +199,31 @@ export function snapshotConfigVersion(filePath: string, version: number): string
   return target;
 }
 
+/** 同目录里属于这份配置的文件名：它自己、上一版 `.bak`、带版本号的留底、读坏后改名留下的那份。 */
+function configFileFamily(filePath: string): string[] {
+  const stem = `${path.basename(filePath, path.extname(filePath))}.`;
+  return fs.readdirSync(path.dirname(filePath)).filter((name) => name.startsWith(stem));
+}
+
+/**
+ * 这份配置在这台机器上从来没有过。文件不在还不够：读坏的那份会被改名留底，下一次启动看着就像没有文件——
+ * 那是老用户，留底和备份就是他来过的痕迹。连目录都没有 = 从没装过；别的原因看不了，就当他来过。
+ */
+export function configNeverExisted(filePath: string): boolean {
+  try {
+    return configFileFamily(path.resolve(filePath)).length === 0;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
+  }
+}
+
 function pruneVersionBackups(filePath: string): void {
   const dir = path.dirname(filePath);
   const ext = path.extname(filePath);
   const base = path.basename(filePath, ext);
   const pattern = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.v(\\d+)\\.bak${ext.replace(".", "\\.")}$`);
   try {
-    const versions = fs
-      .readdirSync(dir)
+    const versions = configFileFamily(filePath)
       .map((name) => ({ name, match: pattern.exec(name) }))
       .filter((entry): entry is { name: string; match: RegExpExecArray } => entry.match !== null)
       .map((entry) => ({ name: entry.name, version: Number(entry.match[1]) }))
