@@ -22,6 +22,7 @@ vi.mock('../../api/modelCatalogApi', async (importOriginal) => {
 })
 
 import { generationNodeExecutor } from './generationNodeExecutor'
+import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 
 function textNode(id: string, text: string): GenerationCanvasNode {
   return {
@@ -77,5 +78,25 @@ describe('generationNodeExecutor connected text prompt integration', () => {
     const [, request] = runWorkbenchTaskByVendor.mock.calls[0] as [string, TaskRequestDto]
     expect(request.prompt).toBe('base prompt\n\nconnected story context')
     expect(target.prompt).toBe('base prompt')
+  })
+
+  // 执行器只要漏传这一份，发出去的就是没带圈的整张重画，钱照扣、谁也不报错。
+  it('改一块：圈图跟着走到最终 catalog request', async () => {
+    const edit: RegionEditRequest = {
+      source: { resultId: 'v1', url: 'https://example.test/first.png', width: 480, height: 832 },
+      rect: { x: 0.1, y: 0.6, width: 0.5, height: 0.2 },
+      text: '伞换成红的',
+      meta: { modelKey: 'gpt-image-2.6-flare', modelVendor: 'apimart', vendor: 'apimart' },
+      paint: { key: 'markup_url', paint: 'outline', url: 'data:image/png;base64,UEFJTlQ=' },
+    }
+    const running = regionEditExecutionNode(mediaNode('image-1', 'image'), edit)
+
+    await generationNodeExecutor(running, {
+      projectTarget: { projectId: 'project-test', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 },
+      nodes: [running], edges: [], regionEdit: edit,
+    })
+
+    const [, request] = runWorkbenchTaskByVendor.mock.calls[0] as [string, TaskRequestDto]
+    expect(request.extras?.archetypeInput).toMatchObject({ markup_url: edit.paint.url })
   })
 })
