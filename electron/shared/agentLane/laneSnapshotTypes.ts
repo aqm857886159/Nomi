@@ -135,6 +135,8 @@ export interface LaneOperationSnapshot {
     readonly maxAttempts: number;
     readonly nextAttemptAt: number;
   };
+  /** 正在把前面的对话整理成要点。 */
+  readonly compacting?: boolean;
 }
 
 export interface LaneSnapshot {
