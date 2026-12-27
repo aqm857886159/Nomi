@@ -17,9 +17,9 @@ import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft, visibleLanes } from './timelineViewport'
 import { readTimelineIncoming } from './timelineDragPayload'
 import { carryOverTimeline, dropDataOnTimeline, leaveTimeline, type TimelineDrop } from './timelineDropIn'
-import { landedIn, type TimelineEdge } from './timelineLanding'
+import { landedIn, landingOn, rowsOnScreen } from './timelineLanding'
 import { TimelineNewRow } from './TimelineNewRow'
-import { drawnRows, type TimelineTrack as TimelineTrackData } from './timelineTypes'
+import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
@@ -169,8 +169,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   // 依赖里不放 timeline.scale。拖着的时候不动，松手那一下也不动：比例一变，刚放下的那一段就从手底下跑开。
   const gestureActive = useTimelineGestureActive()
   const lit = useWorkbenchStore((state) => state.timelineLanding)
-  // 从外面拿来的，松手以后还要等文件读完：这中间时间轴自己变了，就照真的画。
-  const landing = lit?.after && lit.before !== timeline ? null : lit
+  const landing = landingOn(timeline, lit)
   const dragging = gestureActive || landing !== null
   const settledWidth = React.useRef<number | null>(null)
   const fitTimelineToViewport = useWorkbenchStore((state) => state.fitTimelineToViewport)
@@ -211,11 +210,10 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
 
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
   const [hoverFrame, setHoverFrame] = React.useState<number | null>(null)
-  // 手里拎着一段去别的行、或者从外面拿来一份：画着的还是原来那几行，里面的东西照松手以后的样子。要落的那一行空着没画出来，这时也画。
+  // 手里拎着一段去别的行、或者从外面拿来一份：画着哪几行见 rowsOnScreen，里面的东西照松手以后的样子。
   const pressed = landing?.before ?? timeline
   const shown = landing?.after ?? timeline
   const landed = landing ? landedIn(pressed, shown, landing.clipId) : null
-  const rows = drawnRows(pressed, pressed.tracks.find((track) => track.id === landed?.trackId))
   const rulerWidth = Math.max(frameToPixel(resolveTimelineRulerEndFrame({ durationFrame: computeTimelineDuration(shown), fps: timeline.fps }), timeline.scale), contentViewportWidth)
   const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track
   const heldFrom = landing ? pressed.tracks.flatMap((track) => track.clips).find((clip) => clip.id === (landing.fromId ?? landing.clipId)) : undefined
@@ -228,9 +226,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     return inHand.length > 0 ? inHand : null
   }
   const note = landing && landed ? dropReading(t, timeline.fps, { start: landed.clip.startFrame, copy: Boolean(landing.fromId), ...(heldFrom ? { moved: landed.clip.startFrame - heldFrom.startFrame, captions: captionsRidingWith(shown, [landing.clipId]) } : {}) }).join('\u3000') : undefined
-  const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow edge={edge} landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} note={note} /> : null
-  /** 画面的最后一行：垫在下面的新行接在它后面。 */
-  const lastPicture = rows.filter(({ role }) => role === 'main' || role === 'overlay').at(-1)
 
   const frameFromClientX = React.useCallback((clientX: number): number => {
     const rect = rulerContentRef.current?.getBoundingClientRect()
@@ -427,33 +422,29 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           <div className="flex flex-1 flex-col gap-0.5 pt-1 [backface-visibility:hidden]">
             {/* 字幕在最上面，和预览里字压在画面上一个次序；下面轨道列表里有几条就画几行。空的那条不占位置。 */}
             {showTextTrack ? <TimelineTextTrack /> : null}
-            {newRow('over')}
-            {rows.map(({ track, role, layer }) => {
+            {rowsOnScreen(timeline, landing).map((shownRow, index) => {
+              if (shownRow.role === 'room') return <TimelineNewRow key={`${shownRow.edge}-${index}`} edge={shownRow.edge} landed={landed?.outermost && landed.edge === shownRow.edge ? landed : null} width={rulerWidth} note={note} />
+              const { track, role, layer } = shownRow
               // 插在两行中间：线画在上面那一行的下沿。盖在上面的，上面那行就是它自己要让开的那一行；别的，是它里面那一行。
               const upper = landed && { over: landed.layer, under: landed.layer + 1, sound: landed.layer - 1 }[landed.edge]
               const between = landed?.opens && !landed.outermost && role !== 'backdrop' && landed.kind === (role === 'sound' ? 'sound' : 'picture') && layer === upper
-              const row = (
-                <TimelineTrack
-                  key={track.id}
-                  track={nowIn(track)}
-                  role={role}
-                  layer={layer}
-                  held={heldIn(track)}
-                  landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clips: landed.clips, heldId: landed.clip.id, note: landing?.after && note } : null}
-                  waiting={track.clips.length === 0}
-                  carrying={dragging}
-                  transitionFeedback={transitionFeedbackByTrack.get(track.id)}
-                  onFeedback={setFeedback}
-                />
-              )
               return (
-                <React.Fragment key={track.id}>
-                  <div className="relative">{row}{between ? <TimelineNewRow between edge={landed.edge} landed={landed} width={rulerWidth} note={note} /> : null}</div>
-                  {track === lastPicture?.track ? newRow('under') : null}
-                </React.Fragment>
+                <div key={track.id} className="relative">
+                  <TimelineTrack
+                    track={nowIn(track)}
+                    role={role}
+                    layer={layer}
+                    held={heldIn(track)}
+                    landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clips: landed.clips, heldId: landed.clip.id, note: landing?.after && note } : null}
+                    waiting={track.clips.length === 0}
+                    carrying={dragging}
+                    transitionFeedback={transitionFeedbackByTrack.get(track.id)}
+                    onFeedback={setFeedback}
+                  />
+                  {between ? <TimelineNewRow between edge={landed.edge} landed={landed} width={rulerWidth} note={note} /> : null}
+                </div>
               )
             })}
-            {newRow('sound')}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
             {durationFrame === 0 && !landing ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
           </div>

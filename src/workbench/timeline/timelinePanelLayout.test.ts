@@ -33,8 +33,8 @@ describe('timeline panel overflow layout', () => {
   it('字幕行排在画面和声音上面', () => {
     const captions = source.indexOf('{showTextTrack ? <TimelineTextTrack /> : null}')
     expect(captions).toBeGreaterThan(source.indexOf('<TimelineRuler'))
-    expect(captions).toBeLessThan(source.indexOf('{rows.map('))
-    expect(source).toContain('{rows.map(')
+    expect(captions).toBeLessThan(source.indexOf('{rowsOnScreen('))
+    expect(source).toContain('{rowsOnScreen(')
   })
 })
 

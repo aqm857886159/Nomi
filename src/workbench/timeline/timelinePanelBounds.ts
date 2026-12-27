@@ -1,6 +1,6 @@
 import { captionRows } from './kernel/timelineCaptions'
-import type { TimelineEdge, TimelineLanding } from './timelineLanding'
-import { drawnRows, type TimelineState } from './timelineTypes'
+import { rowsOnScreen, type TimelineEdge, type TimelineLanding } from './timelineLanding'
+import type { TimelineState } from './timelineTypes'
 
 /**
  * 时间轴面板的高度界（纯换算，与 zustand 无关）。
@@ -52,9 +52,9 @@ const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR
 export const newRowHeight = (edge: TimelineEdge): number => TIMELINE_ROW_HEIGHT[edge === 'sound' ? 'sound' : 'overlay']
 
 type RowsShown = { timeline: Pick<TimelineState, 'tracks'>; timelineLanding?: TimelineLanding | null }
-/** 画出来的行各占多高，算上行和行之间的空。手里拎着一段时，是按下那一刻的那几行，加上已经腾出来的新行。 */
+/** 屏上画着的行一共多高，算上行和行之间的空。 */
 const trackRowsHeight = ({ timeline, timelineLanding }: RowsShown): number =>
-  [...drawnRows(timelineLanding?.before ?? timeline).map(({ role }) => TIMELINE_ROW_HEIGHT[role]), ...(timelineLanding?.rooms ?? []).map(newRowHeight)].reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, 0)
+  rowsOnScreen(timeline, timelineLanding).reduce((sum, row) => sum + (row.role === 'room' ? newRowHeight(row.edge) : TIMELINE_ROW_HEIGHT[row.role]) + TIMELINE_ROW_GAP, 0)
 
 /** 字幕行的第 row 层（0 在最下面）离这一行的底有多远；画 count 层一共多高，就是最上面那层再加它自己。 */
 export const captionRowBottom = (row: number): number => row * (TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP)

@@ -5,7 +5,8 @@ import { readTimeline } from './kernel/timelineReading'
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
 import { loadTimeline, saveTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
 import { clipsOfNodes } from './timelineDetachedClips'
-import { landingOf, rowTargetAt, type TimelineRowsMeasured } from './timelineLanding'
+import { landingOf, nextLanding, rowsOnScreen, rowTargetAt, type TimelineRowsMeasured } from './timelineLanding'
+import { timelineHeightForRows } from './timelinePanelBounds'
 import { drawnRows, type TimelineClip, type TimelineState } from './timelineTypes'
 import { clipUnderFrame } from './kernel/timelineGeometry'
 import { pictureShownAt } from './timelineMath'
@@ -79,6 +80,25 @@ describe('往空处拖，多出一行', () => {
       const back = edit(gone, { kind: 'place', clips: detached.clips.map((item) => ({ ...item, startFrame: item.clip.startFrame })) })
       expect([drawn(back), back.tracks.map((track) => track.id)]).toEqual([drawn(before), before.tracks.map((track) => track.id)])
     }
+  })
+
+  it('松手那一下谁都不挪：手里拎着时画着的行，和松手以后一样多、一样高；镜头带着配音换行，配音那一行也先画着', () => {
+    const voiced = loadTimeline({ tracks: [
+      { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120), clip('c', 120, 180)] },
+      { id: 'audioTrack', type: 'audio', clips: [clip('va', 5, 55, 'audio'), clip('vb', 62, 118, 'audio'), clip('vc', 122, 178, 'audio')] },
+    ] }).timeline
+    const silent = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120)] }] }).timeline
+    const pictures = [start(), voiced].flatMap((before) => ['a', 'b', 'c'].flatMap((clipId) => [1, -1].map((layer) => ({ before, clipId, operation: { kind: 'move', clipId, startFrame: 20, layer, insert: true } as TimelineOperation }))))
+    const song = { before: silent, clipId: 'song', operation: { kind: 'place', sequence: [{ clip: clip('song', 0, 90, 'audio') }], startFrame: 0, layer: 0 } as TimelineOperation }
+    for (const { before, clipId, operation } of [...pictures, song]) {
+      const after = edit(before, operation), landing = nextLanding(null, { clipId, before, after }, true)
+      expect(rowsOnScreen(before, landing)).toHaveLength(drawnRows(after).length)
+      expect(timelineHeightForRows(before, landing)).toBe(timelineHeightForRows(after))
+    }
+    const up = edit(voiced, { kind: 'move', clipId: 'b', startFrame: 20, layer: 1, insert: true }), lifted = nextLanding(null, { clipId: 'b', before: voiced, after: up })
+    const rows = (timeline: KernelTimeline, landing: typeof lifted) => rowsOnScreen(timeline, landing).map((row) => row.role === 'room' ? row.edge : row.track.clips.map((item) => item.id).join())
+    expect(rows(up, lifted)).toEqual(['over', 'a,b,c', 'va,vc', 'vb'])
+    expect(rows(voiced, nextLanding(lifted, { clipId: 'b', before: voiced, after: voiced }))).toEqual(['over', 'a,b,c', 'va,vb,vc', 'sound'])
   })
 
   it('声音不进画面行，画面不进声音行', () => {

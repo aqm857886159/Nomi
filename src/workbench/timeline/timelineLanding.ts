@@ -1,10 +1,11 @@
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
-import { pictureRows, soundRows, underRows, type TimelineClip, type TimelineRowTarget, type TimelineState } from './timelineTypes'
+import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRow, type TimelineRowTarget, type TimelineState } from './timelineTypes'
 
 // 「松手会落在哪」只在这里答。拖时间轴上的、从镜头格和素材格拖进来的、从电脑里拖进来的，都走这两步：
 // 先看指针在哪一行（rowTargetAt），再让内核真做一遍（landingOf）。屏上亮的就是它做出来的结果，松手再做一遍还是它。
 
 type RowKind = 'picture' | 'sound'
+type Rows = Pick<TimelineState, 'tracks'>
 /** 屏上现在画着的一行，从上到下排。waiting = 平时空着不画、等着接东西才画出来的。 */
 export type TimelineRowsMeasured = readonly { kind: RowKind; layer: number; top: number; bottom: number; waiting: boolean }[]
 
@@ -53,8 +54,8 @@ export type TimelineLanded = {
 }
 
 /** 做完以后那一段在哪。 */
-export function landedIn(before: TimelineState, after: TimelineState, clipId: string): TimelineLanded | null {
-  const fromMain = (timeline: TimelineState) => [...pictureRows(timeline).slice(0, 1), ...underRows(timeline)]
+export function landedIn(before: Rows, after: Rows, clipId: string): TimelineLanded | null {
+  const fromMain = (timeline: Rows) => [...pictureRows(timeline).slice(0, 1), ...underRows(timeline)]
   for (const [edge, rowsOf] of [['over', pictureRows], ['under', fromMain], ['sound', soundRows]] as const) {
     const rows = rowsOf(after)
     for (const track of rows) {
@@ -87,15 +88,46 @@ export type TimelineLanding = {
   before: TimelineState
   /** 松手以后。拖的是时间轴上已有的，时间轴此刻就是它，不另带一份。 */
   after?: TimelineState
-  /** 哪几边的新行位置腾出来过：拖着的时候一直留着，一边只跳一次。 */
+  /** 哪几边的新行位置腾出来过，腾几行写几个：拖着的时候一直留着，一边只跳一次。 */
   rooms: readonly TimelineEdge[]
 }
 
+const soundsDrawn = (timeline: Rows): TimelineRow[] => drawnRows(timeline).filter(({ role }) => role === 'sound')
+const roomsAt = (rooms: readonly TimelineEdge[], edge: TimelineEdge): TimelineEdge[] => rooms.filter((room) => room === edge)
+
 export function nextLanding(current: TimelineLanding | null, { clipId, fromId, before, after }: Omit<TimelineLanding, 'after' | 'rooms'> & { after: TimelineState }, incoming = false): TimelineLanding | null {
   const landed = landedIn(before, after, clipId)
+  // 镜头换行带着自己的配音：配音另开的那一行也一直留着，拖回来又拖出去不跟着一跳一跳。
+  const voices = landed?.kind === 'picture' ? soundsDrawn(after).length - soundsDrawn(before).length : 0
   const stays = !incoming && !current && before.tracks.some((track) => track.id === landed?.trackId && track.clips.some((clip) => clip.id === (fromId ?? clipId)))
   if (!landed || stays) return current?.clipId === clipId ? current : null
-  const held = current?.rooms ?? [], rooms = landed.outermost && !held.includes(landed.edge) ? [...held, landed.edge] : held
+  const held = current?.rooms ?? [], opening: TimelineEdge[] = [...(landed.outermost ? [landed.edge] : []), ...Array<TimelineEdge>(Math.max(0, voices)).fill('sound')]
+  const more = (['over', 'under', 'sound'] as const).flatMap((edge) => roomsAt(opening, edge).slice(roomsAt(held, edge).length))
+  const rooms = more.length > 0 ? [...held, ...more] : held
   if (current?.clipId === clipId && current.before === before && current.rooms === rooms && !incoming) return current
   return { clipId, ...(fromId ? { fromId } : {}), before, rooms, ...(incoming ? { after } : {}) }
+}
+
+/** 从外面拿来的，松手以后还要等文件读完：这中间时间轴自己变了，就照真的画。 */
+export const landingOn = (timeline: Rows, landing: TimelineLanding | null | undefined): TimelineLanding | null => !landing || (landing.after && landing.before !== timeline) ? null : landing
+
+/** room = 松手会多出来的那一行，或者给它腾着的位置。 */
+export type TimelineRowOnScreen = TimelineRow | { role: 'room'; edge: TimelineEdge }
+
+/**
+ * 屏上此刻从上到下画哪几行。面板照它画，高度也照它算：画了几行就有几行的高，松手那一下谁都不挪。
+ * 手里拎着一段时，它能去的那几行照按下那一刻画，行不在手底下跑；要落的那一行空着没画出来，这时也画。
+ */
+export function rowsOnScreen(timeline: Rows, lit: TimelineLanding | null | undefined): TimelineRowOnScreen[] {
+  const landing = landingOn(timeline, lit)
+  if (!landing) return drawnRows(timeline)
+  const { before, after = timeline, clipId, rooms } = landing
+  const landed = landedIn(before, after, clipId)
+  const pressed = drawnRows(before, before.tracks.find((track) => track.id === landed?.trackId))
+  const from = (...roles: TimelineRow['role'][]) => pressed.filter(({ role }) => roles.includes(role))
+  const room = (edge: TimelineEdge): TimelineRowOnScreen => ({ role: 'room', edge })
+  // 拎着镜头时，声音行照此刻的画：配音跟去了哪一行，现在就看得见。少了一行的先空着位置，松手才收。
+  const was = from('sound'), sounds = landed?.kind === 'sound' ? was : soundsDrawn(after)
+  const spare = was.length + roomsAt(rooms, 'sound').length - sounds.length
+  return [...roomsAt(rooms, 'over').map(room), ...from('main', 'overlay'), ...roomsAt(rooms, 'under').map(room), ...from('backdrop'), ...sounds, ...Array.from({ length: spare }, () => room('sound'))]
 }
