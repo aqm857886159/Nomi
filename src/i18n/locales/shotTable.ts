@@ -2,6 +2,7 @@ export const zhShotTable = {
   factsEmpty: '点击重新拆解，读取这段参考片',
   sourceVideoMissing: '来源视频已删除，无法重新拆解',
   // 中断 / 取消不是失败，也不是「还没拆过」：两句话各自说清发生了什么、下一步点哪儿。
+  stoppedPartway: '拆到一半停了',
   interrupted: '这次拆解被中断了（应用关闭或切换了项目）。已拆出的都还在，点「重新拆解」接着来。',
   cancelled: '你取消了这次拆解。已拆出的都还在，点「重新拆解」可以重来。',
   cancel: '取消拆解',
@@ -15,6 +16,7 @@ export const zhShotTable = {
   visionModel: '读图模型', visionAuto: '自动选择', visionHint: '换一个读图模型后点「重新拆解」或某一镜的「重新拆解」；一共超过 {{calls}} 次调用的长片开拆前会先报价确认。',
   visionFailedSummary_one: '{{count}} 镜没读出：{{reason}}',
   visionFailedSummary_other: '{{count}} 镜没读出：{{reason}}',
+  visionUnread_one: '{{count}} 镜没读出来', visionUnread_other: '{{count}} 镜没读出来',
   status: { ready: '未生成', 'anchor-ignored': '参考未使用', 'missing-required': '缺必填参考', generating: '生成中', failed: '生成失败', recoverable: '可找回', done: '已生成', locked: '已锁定' },
   // 拆解表节点：上方浮条 + 下方拆解栏（2026-10-18 拆解前选模型）
   node: {
@@ -41,6 +43,7 @@ export const zhShotTable = {
 export const enShotTable = {
   factsEmpty: 'Deconstruct again to read this reference video',
   sourceVideoMissing: 'Source video was deleted; cannot deconstruct again',
+  stoppedPartway: 'Stopped partway',
   interrupted: 'Interrupted (the app closed or the project changed). What it read is still here — deconstruct again to continue.',
   cancelled: 'You cancelled this deconstruction. What it read is still here — deconstruct again to start over.',
   cancel: 'Cancel deconstruction',
@@ -54,6 +57,7 @@ export const enShotTable = {
   visionModel: 'Vision model', visionAuto: 'Automatic', visionHint: 'Pick another vision model, then deconstruct again (whole table or one shot). Runs over {{calls}} calls ask you to confirm the quote first.',
   visionFailedSummary_one: '1 shot not read: {{reason}}',
   visionFailedSummary_other: '{{count}} shots not read: {{reason}}',
+  visionUnread_one: '{{count}} shot could not be read', visionUnread_other: '{{count}} shots could not be read',
   status: { ready: 'Not generated', 'anchor-ignored': 'Reference unused', 'missing-required': 'Required reference missing', generating: 'Generating', failed: 'Generation failed', recoverable: 'Recoverable', done: 'Generated', locked: 'Locked' },
   // Shot-table node: floating toolbar above + deconstruct bar below (2026-10-18 拆解前选模型)
   node: {

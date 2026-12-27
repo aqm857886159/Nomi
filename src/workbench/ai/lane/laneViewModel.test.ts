@@ -682,6 +682,20 @@ describe('审批（阶段 3a）', () => {
     },
   )
 
+  it('半路断掉的不写「已拒绝」：没人拒过它', () => {
+    const trailing = (decision: string) => {
+      const tool = laneViewModel(projection([NOTE(decision, 'nope'), RESULT]), labels).items.find((item) => item.kind === 'tool')
+      return tool?.kind === 'tool' && tool.receipt.trailing
+    }
+    expect([trailing('cancelled'), trailing('denied')]).toEqual([labels.interrupted, undefined])
+  })
+
+  it('他按了停：那一行写「中断」，不写「失败」', () => {
+    const stopped = { ...RESULT, toolCall: { ...RESULT.toolCall, _meta: { nomi: { failure: { code: 'capability_cancelled' as const } } } } }
+    const tool = laneViewModel(projection([stopped]), labels).items.find((item) => item.kind === 'tool')
+    expect(tool?.kind === 'tool' && tool.receipt).toMatchObject({ trailing: labels.interrupted })
+  })
+
   it('放行的记录不改收据的状态：它没被拒，它只是被批准了', () => {
     const model = laneViewModel(
       projection([NOTE('granted-once'), { ...RESULT, toolCall: { ...RESULT.toolCall, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] } }]),

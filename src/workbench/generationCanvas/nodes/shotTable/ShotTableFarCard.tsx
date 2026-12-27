@@ -24,11 +24,11 @@ function RemadeFrame({ nodeId }: { nodeId: string }): JSX.Element {
   return <span className={cn(FRAME, 'ring-1 ring-inset ring-nomi-line', frameTone(model.face))}><PointerFaceArt model={model} size="thumb" located={false} /></span>
 }
 
-/** 拆解表远档卡片（拍板稿图 4）：标题 · 镜数 · 时长 · 没读出几镜 · 关键帧条；有照它拍的新片就再来一条。 */
-export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeconds }: { title: string; rows: readonly ShotTableRowView[]; totalSeconds?: number; remade: readonly RemadeShot[]; remadeSeconds: number }): JSX.Element {
+/** 拆解表远档卡片（拍板稿图 4）：标题 · 镜数 · 时长 · 没读出几镜 · 关键帧条；有照它拍的新片就再来一条。还在拆、或拆到一半停了，写现在到哪（`standing`），不写「0 镜」。 */
+export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeconds, standing }: { title: string; rows: readonly ShotTableRowView[]; totalSeconds?: number; standing?: string; remade: readonly RemadeShot[]; remadeSeconds: number }): JSX.Element {
   const { t } = useTranslation()
   const unread = rows.filter(row => row.visionFailed).length
-  const meta = [
+  const meta = standing ?? [
     t('shotTable.count', { count: rows.length }),
     totalSeconds !== undefined ? t('shotTable.duration', { duration: totalSeconds }) : null,
     unread ? t('shotTable.node.farUnread', { count: unread }) : null,

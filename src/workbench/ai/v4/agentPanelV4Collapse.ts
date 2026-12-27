@@ -52,7 +52,9 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
       : normalizedLastStatus
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
   const reason = failures[0]?.summary
-  const trailing = allFailed
+  // 全停在同一个词上（都是「中断」）就写那个词：他自己叫停的几步不是「全部失败」。
+  const said = (allFailed || allDenied) && receipts.every((receipt) => receipt.trailing === last.trailing) ? last.trailing : undefined
+  const trailing = said ? said : allFailed
     ? t('agentPanelV4.toolGroupAllFailed')
     : allDenied
       ? t('agentPanelV4.toolGroupAllDenied')

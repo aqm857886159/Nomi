@@ -14,6 +14,7 @@ import {
   convergedDeconstructionEntries,
   isDeconstructionRunCancelled,
   markDeconstructionCancelled,
+  noteDeconstructionNextShot,
   registerDeconstructionRun,
   releaseDeconstructionRun,
 } from './deconstructionLifecycle'
@@ -133,6 +134,7 @@ export async function deconstructToShotTable(
   project.signal.addEventListener('abort', stopMain, { once: true })
   const unsubscribe = getDesktopBridge()?.video?.onDeconstructionProgress?.((event) => {
     if (event.requestId !== requestId || event.projectId !== projectId || !canWrite()) return
+    if (event.phase === 1) noteDeconstructionNextShot(id, requestId, event.nextShot)
     // detail 是阶段内部那句更细的话（本地转写的下载/分段进度）。主进程按用户语言生成好再发，
     // 渲染层原样显示——同一句话不在两边各拼一次。
     void writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, phase: event.phase, progressDetail: event.detail || undefined } }))

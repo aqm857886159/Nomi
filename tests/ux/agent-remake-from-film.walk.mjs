@@ -75,7 +75,7 @@ try {
     { name: 'add_shots', args: ({ previous }) => {
       seen.operationId = operationIdOf(previous)
       ;[seen.person] = draftShotIdsOf(previous)
-      return { operationId: seen.operationId, media: 'video', model: VIDEO, variantId: 'mini', aspectRatio: '9:16', filmTableId: seen.tableNodeId,
+      return { operationId: seen.operationId, media: 'video', model: VIDEO, variantId: 'mini', aspectRatio: '9:16', options: [{ name: 'resolution', value: '480p' }], filmTableId: seen.tableNodeId,
         shots: SHOTS.map((shot) => ({ title: shot.title, prompt: shot.prompt, durationSec: 4, filmRowIds: [shot.from], anchorIds: [seen.person], ...(shot.product ? { references: seen.products } : {}) })) }
     } },
     { name: 'generate', args: ({ previous }) => { seen.shots = draftShotIdsOf(previous).slice(-SHOTS.length); return { operationId: seen.operationId, shotIds: [seen.person] } } },
@@ -132,6 +132,7 @@ try {
 
   await made.arrivals[9]
   expect(seen.afterPictures, '等到的那次读说得出哪张好了').toContain(seen.person)
+  await expect(card, '先拍最难的那一镜，用最便宜的那一档').toContainText('480p', { timeout: stationTimeout({ operations: 2 }) })
   await nod('nod-2-hardest-shot')
   await expect.poll(() => walk.fixture.videos.length, { message: '先只拍最难的那一镜', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   expect(promptOf(walk.fixture.videos[0])).toContain('泡沫由蓝变白')
@@ -161,6 +162,7 @@ try {
   // ③ 产品镜头每一镜都带着三张产品图；原片和它的帧一张没发。
   const sent = walk.fixture.videos.map((record) => ({ prompt: promptOf(record), body: JSON.stringify(record.body) }))
   walk.report.videoRequests = walk.fixture.videos.map((record) => record.body)
+  expect(walk.fixture.videos.map((record) => record.body?.resolution), '卡上写几档，就按几档拍').toEqual(SHOTS.map(() => '480p'))
   const uploaded = walk.fixture.uploads.flatMap((record) => record.uploadFileNames)
   walk.report.uploadedFiles = uploaded
   const cutFrames = fs.readdirSync(path.join(projectRoot, '.nomi', 'cache', 'film-frames'))

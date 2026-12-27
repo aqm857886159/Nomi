@@ -176,8 +176,9 @@ export function isRetiredShotTableNode(node: { kind?: unknown; meta?: unknown })
  * 为什么要 detail：云端转写几秒就回来了，一个阶段名够用；本地转写第一次用要先下几百 MB、
  * 之后按段跑几分钟——一条没有进度的几分钟等待在用户那里和「卡死了」长得一模一样。
  * 文案在主进程按用户语言生成（`desktopT`），渲染层原样显示，不在两边各拼一次。
+ * `nextShot` 只在读画面、还没读完时有：现在停下，接着来是从第几镜读起。
  */
-export type DeconstructionProgress = { requestId: string; projectId: string; phase: 0 | 1 | 2; detail?: string }
+export type DeconstructionProgress = { requestId: string; projectId: string; phase: 0 | 1 | 2; detail?: string; nextShot?: number }
 
 /**
  * 拆解「短片不弹报价卡，长片才弹」的分界（2026-10-18 用户拍板）：一共不超过这么多次调用（读图 N 镜 + 转写）时，点「拆解」那一下就是确认。

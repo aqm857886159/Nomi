@@ -144,7 +144,7 @@ export type DeconstructVideoOptions = {
    * `detail` 是阶段内部那句更细的话（本地转写的下载/分段进度）。
    * 只有会长时间停在一个阶段的路才会给它，云端那两条不给——**不按 vendor 分支**，谁报谁给。
    */
-  onPhase?: (phase: 0 | 1 | 2, detail?: string) => void;
+  onPhase?: (phase: 0 | 1 | 2, detail?: string, nextShot?: number) => void;
   authorizeSpend: DeconstructAuthorizeSpend;
   /**
    * 这次拆解的停止信号。**必填**，理由同 authorizeSpend：新调用方漏传在编译期就红，而不是写出一条停不下来的拆解。
@@ -319,7 +319,7 @@ export async function deconstructVideo(payload: DeconstructVideoPayload, options
 async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructVideoResult> {
   const { signal } = options;
   // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
-  const onPhase = (phase: 0 | 1 | 2, detail?: string): void => { if (!signal.aborted) options.onPhase?.(phase, detail); };
+  const onPhase: NonNullable<DeconstructVideoOptions["onPhase"]> = (phase, detail, nextShot) => { if (!signal.aborted) options.onPhase?.(phase, detail, nextShot); };
   stopIfCancelled(signal);
   onPhase(0);
   const { videoUrl, projectId } = payload;
@@ -439,14 +439,17 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
 
   // 读到第几镜说在前头：一条 60 镜的片子要读好几分钟，只写「在读画面」跟卡住了没两样。
   let readShots = 0;
-  const reading = (): void => onPhase(1, desktopT("deconstruct.readingShots", { done: String(readShots), total: String(targets.length) }));
-  reading();
+  const readOne = (): void => {
+    readShots += 1;
+    onPhase(1, desktopT("deconstruct.progressShots", { done: String(readShots), total: String(targets.length) }), readShots < targets.length ? readShots + 1 : undefined);
+  };
+  onPhase(1);
   // 闸在半路拒了（令牌过期 / 预算被别处吃光）= 整件事没被授权，不是某一格空白。
   // 记下来、停掉后续镜头，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
   let gateFailure: string | null = null;
   const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, targets.length)));
   const limit = pLimit(concurrency);
-  const analyzed = await Promise.all(targets.map((shot) => limit(() => analyzeShot(shot).finally(() => { readShots += 1; reading(); }))));
+  const analyzed = await Promise.all(targets.map((shot) => limit(() => analyzeShot(shot).finally(readOne))));
   async function analyzeShot(shot: ShotBoundary): Promise<AnalyzedShot> {
     const empty: AnalyzedShot = { shot, frameUrls: [], parsed: null };
     // 闸拒了，或已取消：后面的镜不再起跑。取消不留原因——它不是这一镜读图失败（结果整份作废）。

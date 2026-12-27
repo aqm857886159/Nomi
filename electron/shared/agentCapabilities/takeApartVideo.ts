@@ -27,6 +27,8 @@ export const takeApartVideoStateSchema = z.object({
   unreadShots: z.number().int().nonnegative(),
   /** 进行中的那句细话，或没成的原因；和表上显示的是同一句。 */
   detail: z.string().optional(),
+  /** 现在停下的话，接着来从第几镜读起。只在读画面时有。 */
+  nextShot: z.number().int().positive().optional(),
 }).strict();
 
 type TakeApartVideoInput = z.infer<typeof takeApartVideoInputSchema>;

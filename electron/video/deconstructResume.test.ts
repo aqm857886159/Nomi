@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { buildWorld, type World } from '../../tests/world'
-import type { DeconstructSpendPlan } from './deconstructVideo'
+import type { DeconstructSpendPlan, DeconstructVideoOptions } from './deconstructVideo'
 
 const h = vi.hoisted(() => ({
   /** 发出去的付费调用：读图记镜号，转写记 transcribe。 */
@@ -70,7 +70,7 @@ beforeEach(() => {
 afterEach(() => { restore(); world.cleanup() })
 
 /** 开一次软件、点一次「拆解」。交回报价和（跑得完的话）那张表。 */
-async function openAndDeconstruct(extra: { shotIndexes?: number[] } = {}) {
+async function openAndDeconstruct(extra: { shotIndexes?: number[] } = {}, onPhase?: DeconstructVideoOptions['onPhase']) {
   vi.resetModules()
   h.sent.length = 0
   const { deconstructVideo } = await import('./deconstructVideo')
@@ -78,7 +78,7 @@ async function openAndDeconstruct(extra: { shotIndexes?: number[] } = {}) {
   const plans: DeconstructSpendPlan[] = []
   const done = deconstructVideo(
     { videoUrl: `nomi-local://asset/${projectId}/assets/clip.mp4`, projectId, nodeId: 'table-1', framesPerShot: 1, concurrency: 1, ...extra },
-    { authorizeSpend: async (plan) => { plans.push(plan); return mintSpendGrant({ nodeIds: ['table-1'] }) }, signal: new AbortController().signal },
+    { authorizeSpend: async (plan) => { plans.push(plan); return mintSpendGrant({ nodeIds: ['table-1'] }) }, signal: new AbortController().signal, onPhase },
   )
   return { done, plans }
 }
@@ -93,8 +93,11 @@ it('读完两镜时关掉：再开只买剩下两镜，四镜都在表里', asyn
   await vi.waitFor(() => expect(fs.readdirSync(path.join(path.dirname(videoFile), '..', '.nomi', 'cache', 'shot-readings'))).toHaveLength(2))
 
   h.stopsAt = Infinity
-  const again = await openAndDeconstruct()
+  const resumesAt: (number | undefined)[] = []
+  const again = await openAndDeconstruct({}, (phase, _detail, nextShot) => { if (phase === 1) resumesAt.push(nextShot) })
   const table = await again.done
+  // 这会儿再停，说得出从第几镜续上；存着的两镜也算读过。全读完了就没有「续上」。
+  expect(resumesAt.filter(Boolean)).toEqual([2, 3, 4])
   expect(quoted(again.plans)).toEqual([['image_to_prompt', 'image_to_prompt']])
   expect(h.sent).toEqual(['shot-3', 'shot-4'])
   expect(table.shots.map((shot) => shot.visual)).toEqual([1, 2, 3, 4].map((shot) => `第 ${shot} 镜的画面`))

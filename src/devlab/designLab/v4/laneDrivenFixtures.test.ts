@@ -31,6 +31,7 @@ const labels: LaneViewModelLabels = {
   unknown: '—',
   attachmentUnavailable: '附件不可用',
   answered: '已回答',
+  interrupted: '中断',
   skillLabel: (key) => `[skill:${key}]`,
 }
 

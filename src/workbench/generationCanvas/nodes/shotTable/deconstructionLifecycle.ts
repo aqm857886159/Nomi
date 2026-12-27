@@ -42,7 +42,7 @@ export function canRestartDeconstruction(status: DeconstructionStatus): boolean 
  * 模块级单例是故意的——它要和「这个渲染进程还活着」同寿命：进程没了，登记自然全空，
  * 下次读回来的每一张 `running` 表都会被判为中断。这正是我们要的语义。
  */
-const liveRuns = new Map<string, { requestId: string; cancelled: boolean }>()
+const liveRuns = new Map<string, { requestId: string; cancelled: boolean; nextShot?: number }>()
 
 export function registerDeconstructionRun(tableNodeId: string, requestId: string): void {
   liveRuns.set(tableNodeId, { requestId, cancelled: false })
@@ -55,6 +55,16 @@ export function releaseDeconstructionRun(tableNodeId: string, requestId: string)
 
 export function isDeconstructionRunLive(tableNodeId: string): boolean {
   return liveRuns.has(tableNodeId)
+}
+
+/** 现在停下的话，接着来是从第几镜读起。只在读画面时有；不落盘，断没断、断在哪由这次调用活着的时候说。 */
+export function noteDeconstructionNextShot(tableNodeId: string, requestId: string, nextShot: number | undefined): void {
+  const run = liveRuns.get(tableNodeId)
+  if (run?.requestId === requestId) run.nextShot = nextShot
+}
+
+export function deconstructionNextShot(tableNodeId: string): number | undefined {
+  return liveRuns.get(tableNodeId)?.nextShot
 }
 
 /**
@@ -74,6 +84,14 @@ export function isDeconstructionRunCancelled(tableNodeId: string, requestId: str
   const run = liveRuns.get(tableNodeId)
   return run?.requestId === requestId && run.cancelled
 }
+
+/** 在拆的时候那句「拆到哪了」：有细话说细话，没有就说在哪个阶段。远看的小卡和近看的表同一句。 */
+export function deconstructionRunningText({ phase, progressDetail }: DeconstructionShotTableDocument['source'], t: (key: string) => string): string {
+  if (progressDetail) return progressDetail
+  return t((phase !== undefined && RUNNING_PHASE_KEYS[phase]) || 'shotTable.running')
+}
+
+const RUNNING_PHASE_KEYS = ['generationCommon.node.deconstruct.phaseCuts', 'generationCommon.node.deconstruct.phaseVision', 'generationCommon.node.deconstruct.phaseDialogue'] as const
 
 /**
  * 中断 / 取消要对用户说的那句话的**i18n key**，不是那句话本身。

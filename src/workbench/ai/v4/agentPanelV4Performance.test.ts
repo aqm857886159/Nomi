@@ -57,6 +57,7 @@ const laneLabels: LaneViewModelLabels = {
   unknown: '?',
   attachmentUnavailable: 'attachment-unavailable',
   answered: 'answered',
+  interrupted: 'interrupted',
   skillLabel: (key) => key,
 }
 

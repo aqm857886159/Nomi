@@ -112,6 +112,8 @@ const CASES: Case[] = [
   { name: '插进有转场的接缝', seams: [seam('b', 'c')], does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }], beforeClipId: 'c' }], says: ['放上「雨夜」：0:12.00 到 0:15.00', '「近景」到「回望」的转场没了', '顺带挪了 1 段 · 1 条字幕跟着挪'], lands: 360, marks: [360] },
   { name: '换素材，长短不变', does: [{ kind: 'replace', clipId: 'b', ...NEW }], says: ['「近景」换成「雨夜」，位置和时长没动'], lands: 240, marks: [240] },
   { name: '换素材又剪短', does: [{ kind: 'replace', clipId: 'b', ...NEW }, trim('b', 'right', -30)], says: ['「近景」换成「雨夜」', '「近景」结尾收紧 1.00 秒', '1 条字幕跟着变短'], lands: 240, marks: [240] },
+  { name: '这一镜重拍了，换上新的一条', does: [{ kind: 'replace', clipId: 'b', sourceId: 'node-b' }], says: ['「近景」换成刚拍的这一条，位置和时长没动'], lands: 240, marks: [240] },
+  { name: '换成另一张卡，恰好同名', does: [{ kind: 'replace', clipId: 'b', sourceId: 'n-twin' }], says: ['「近景」换成另一条同名的，位置和时长没动'], lands: 240, marks: [240] },
   { name: '同一份素材改从别处放起', does: [{ kind: 'replace', clipId: 'b', sourceStartFrame: 150 }], says: ['「近景」改从素材第 5.00 秒放起，位置和时长没动'], lands: 240, marks: [240] },
 ]
 
@@ -138,10 +140,10 @@ const marks = () => timelineEditBands(liveTimelineAgentStep()?.changes ?? []).ma
 
 beforeEach(() => {
   useWorkbenchStore.setState({ timeline: film({}), timelinePlayheadFrame: REST, timelineHistory: createTimelineHistory() })
-  useGenerationCanvasStore.setState({ nodes: [{
-    id: 'n-new', kind: 'video', title: '雨夜', prompt: '', position: { x: 0, y: 0 }, status: 'success',
-    result: { id: 'r1', type: 'video', url: 'nomi-local://asset/project-a/assets/rain.mp4', createdAt: 1 },
-  }] as never, edges: [] })
+  useGenerationCanvasStore.setState({ nodes: [['n-new', '雨夜', 'rain'], ['node-b', '近景', 'retake'], ['n-twin', '近景', 'twin']].map(([id, title, file]) => ({
+    id, kind: 'video', title, prompt: '', position: { x: 0, y: 0 }, status: 'success',
+    result: { id: `r-${id}`, type: 'video', url: `nomi-local://asset/project-a/assets/${file}.mp4`, createdAt: 1 },
+  })) as never, edges: [] })
 })
 
 describe('Agent 改完时间轴，创作者看到的', () => {

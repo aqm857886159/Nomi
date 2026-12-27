@@ -5,6 +5,7 @@
 //   · 读画面（`reading`）在执行期等，一次最多陪 `READING_SLICE_MS`，到点回「读到 12/40 镜」让它再叫一次。
 //     一条 60 镜的片子要读几分钟，一口气等到底，他中途说的话就递不进来。
 import { requestRenderer } from '../capabilityCore/rendererBridge'
+import { desktopT } from '../desktopStrings'
 import { specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import {
   TAKE_APART_VIDEO_CAPABILITY, TAKE_APART_VIDEO_OP, takeApartVideoInputSchema, takeApartVideoStateSchema,
@@ -36,9 +37,10 @@ export function createTakeApartLaneTools(projectId: string, options: Readonly<{
     takeApartVideoStateSchema.parse(await request(TAKE_APART_VIDEO_OP, { projectId, nodeId, action }, 30_000))
 
   /** 隔一会儿看一眼，直到 `done`，或到点。他按了停就把拆解一起停掉：读过的镜都存着，下次接着读。 */
-  async function follow(nodeId: string, first: TakeApartVideoState, signal: AbortSignal, done: (state: TakeApartVideoState) => boolean): Promise<TakeApartVideoState> {
+  async function follow(nodeId: string, first: TakeApartVideoState, signal: AbortSignal, done: (state: TakeApartVideoState) => boolean, seen?: (state: TakeApartVideoState) => void): Promise<TakeApartVideoState> {
     let state = first
     while (!done(state)) {
+      seen?.(state)
       if (signal.aborted) {
         void ask('stop', nodeId).catch(() => undefined)
         throw signal.reason
@@ -64,10 +66,16 @@ export function createTakeApartLaneTools(projectId: string, options: Readonly<{
       const { nodeId } = takeApartVideoInputSchema.parse(args)
       const until = Date.now() + readingSliceMs
       const state = await follow(nodeId, await ask(started.has(context.toolCallId) ? 'look' : 'start', nodeId), context.signal,
-        (now) => over(now) || Date.now() >= until)
+        (now) => over(now) || Date.now() >= until,
+        (now) => context.ifStopped?.(stoppedSentence(now)))
       return outcomeOf(state)
     })),
   }
+}
+
+/** 他在这会儿叫停或关了软件，那一步留给他看的话：读到哪、怎么接着来。 */
+function stoppedSentence({ nextShot }: TakeApartVideoState): string {
+  return nextShot ? desktopT('agent.takeApartStoppedAt', { shot: nextShot }) : desktopT('agent.takeApartStopped')
 }
 
 function outcomeOf(state: TakeApartVideoState) {

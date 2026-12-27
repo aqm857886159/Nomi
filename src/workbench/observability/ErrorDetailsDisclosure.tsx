@@ -146,7 +146,7 @@ const UNKNOWN_SURFACE_COPY = {
 
 type FailureSurface = keyof typeof UNKNOWN_SURFACE_COPY
 
-export function SurfaceFailure({ raw, title, surface }: { raw: string; title?: (reason: string) => string; surface?: FailureSurface }): JSX.Element {
+export function SurfaceFailure({ raw, title, surface }: { raw: string; title?: (reason: string, recognized: boolean) => string; surface?: FailureSurface }): JSX.Element {
   const { t } = useTranslation()
   const report = describeSurfaceFailure(raw)
   const fallback = report.kind === 'unknown' && surface ? UNKNOWN_SURFACE_COPY[surface] : undefined
@@ -154,7 +154,7 @@ export function SurfaceFailure({ raw, title, surface }: { raw: string; title?: (
   const hint = fallback ? t(fallback.hint) : report.hint
   const request = { errorKind: report.identity.code, problem: report.identity, summary: reason }
   return <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-    <p className="m-0 font-medium">{title ? title(reason) : reason}</p>
+    <p className="m-0 font-medium">{title ? title(reason, report.kind !== 'unknown') : reason}</p>
     <p className="m-0 text-nomi-ink-60">{hint}</p>
     <ErrorDetailsDisclosure raw={report.raw}>
       <FeedbackButton request={request} />

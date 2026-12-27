@@ -58,6 +58,8 @@ export type LaneToolOutcome =
 export type LaneToolExecutionContext = {
   toolCallId: string
   signal: AbortSignal
+  /** 「他要是现在叫停，就跟他说这句。」跑得久的工具一边跑一边改：停在哪只有它知道，等停了再问就来不及了。 */
+  ifStopped?(sentence: string): void
   /**
    * 这次调用**真的**是怎么过闸的（`laneApprovalGate.decisionFor`）。写回执时读它。
    *

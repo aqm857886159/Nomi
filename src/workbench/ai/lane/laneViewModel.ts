@@ -107,6 +107,8 @@ export interface LaneViewModelLabels {
    * `vocabularies-baseline.json:1449`）；而在这里换一句话，说的正是这一行实际发生的事。
    */
   answered: string
+  /** 他按了停、软件关了：那一步没走完，不是失败，也不是他拒绝了。行尾写这个词。 */
+  interrupted: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
    *
@@ -435,11 +437,12 @@ export function laneViewModel(
           ? laneApprovalWasAnswer(denial, args) && denial.reason
             ? { ...withoutSummary, status: 'output-denied', answered: true as const,
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
-            : { ...withoutSummary, status: 'output-denied' }
+            : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),
+            ...(failureEnvelope?.code === 'capability_cancelled' ? { trailing: labels.interrupted } : {}),
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
             ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),

@@ -127,6 +127,12 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
   })
 })
 
+it('一组里全是被打断的：整组也写「中断」，不写「全部失败」', () => {
+  const stopped = { kind: 'tool' as const, receipt: { ...receipt('拆片子', 'output-error'), trailing: '中断' } }
+  const flow = collapseV4Flow([stopped, stopped], t)
+  expect(flow[0]?.kind === 'process' && flow[0].details?.[0]?.item).toMatchObject({ kind: 'tool-group', trailing: '中断' })
+})
+
 describe('② 过程自述折起来，最终回答摊开', () => {
   it('没有可靠正文边界时，每段助手文本都保留可见', () => {
     const flow = collapseV4Flow(

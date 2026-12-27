@@ -1,5 +1,6 @@
 import type { TakeApartVideoState } from '../../../electron/shared/agentCapabilities/takeApartVideo'
 import { readShotTable, type ShotTableDocument } from '../../../electron/shared/canvas/shotTable'
+import { deconstructionNextShot } from '../generationCanvas/nodes/shotTable/deconstructionLifecycle'
 import { cancelDeconstruction, deconstructToShotTable } from '../generationCanvas/nodes/shotTable/factBridge'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
@@ -31,7 +32,10 @@ export function takeApartVideoOp(data: Readonly<Record<string, unknown>>, projec
   if (!table) return noTable(`node ${nodeId} has not been taken apart`)
   const { rows, source: { status, phase, progressDetail, errorMessage } } = table.document
   const facts = { tableNodeId: table.nodeId, shots: rows.length, unreadShots: rows.filter((row) => row.visionFailed).length }
-  if (status === 'running') return { ...facts, status, ...(phase ? { phase } : {}), ...(progressDetail ? { detail: progressDetail } : {}) }
+  if (status === 'running') {
+    const nextShot = deconstructionNextShot(table.nodeId)
+    return { ...facts, status, ...(phase ? { phase } : {}), ...(progressDetail ? { detail: progressDetail } : {}), ...(nextShot ? { nextShot } : {}) }
+  }
   if (starting.has(filmId) && status !== 'ready') return { ...facts, status: 'running' }
   // 表在、却没在拆也没拆成：和「拆到一半停了」一样，再叫一次就行。
   if (status === 'idle') return { ...facts, status: 'interrupted' }

@@ -47,8 +47,8 @@ it('走的是「拆成镜头表」那一条路：一条片子一张表、一次�
 
   // 拆到一半又叫一次：不另起，也不另建一张表。
   expect(ask('start')).toMatchObject({ status: 'running' })
-  report({ requestId, projectId, phase: 1, detail: '读画面 1/2 镜' })
-  await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'running', phase: 1, detail: '读画面 1/2 镜' }))
+  report({ requestId, projectId, phase: 1, detail: '读到第 1 镜，共 2 镜', nextShot: 2 })
+  await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'running', phase: 1, detail: '读到第 1 镜，共 2 镜', nextShot: 2 }))
   finish(evidence)
   await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'ready', shots: 2, unreadShots: 1 }))
 

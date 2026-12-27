@@ -15,7 +15,7 @@ import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from
 import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { createRuntimeWalk, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
+import { CANVAS_PANEL, createRuntimeWalk, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
 import { scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
 
 /** 关软件之前读回来几镜；同时在路上的最多几镜（electron/video/deconstructVideo.ts 的 DECONSTRUCT_CONCURRENCY）。 */
@@ -65,6 +65,11 @@ try {
   await canvasFitView(win, '再打开时那张表')
   await walk.snap('opened-again')
   expect(reads.hits, '③ 他还没说话，什么都没有自己发出去').toBe(READ_BEFORE_CLOSING + ON_THE_WAY)
+
+  // 是他自己关的软件，不是坏了：写明停在哪、怎么接着走，不写「失败」。
+  const panel = win.locator(CANVAS_PANEL)
+  await expect(panel, '说得出会从第几镜续上').toContainText(`从第 ${READ_BEFORE_CLOSING + 1} 镜续上`, { timeout: DEFAULT_TIMEOUT_MS })
+  expect(await panel.innerText(), '没有一处写「失败」「没做成」').not.toMatch(/失败|没做成/)
 
   let receipt
   const again = scriptTurn(walk.fixture, { label: 'again', marker: '接着来', steps: [
