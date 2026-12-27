@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { FAL_OFFICIAL_MODELS } from "./falOfficial";
 import { RUNWAY_OFFICIAL_MODELS } from "./runwayOfficial";
-import { ratioResToFalImageSize, ratioResToOpenAiSize } from "./paramTranslate";
+import { adaptiveToAuto, ratioResToFalImageSize, ratioResToFalSeedreamImageSize, ratioResToOpenAiSize } from "./paramTranslate";
 import { applyRequestTransform } from "../tasks/requestTransforms";
 
 async function runwayImageBody(model: string, ratio: string): Promise<Record<string, unknown>> {
@@ -61,21 +61,24 @@ describe("BUG-1: fal openai/gpt-image-2 image_size must be a fal enum, not a WxH
     }
   });
 
-  it("ratioResToFalImageSize emits fal ImageSize enums (never a WxH string)", () => {
-    const falEnums = new Set(["square", "square_hd", "portrait_4_3", "portrait_16_9", "landscape_4_3", "landscape_16_9"]);
-    expect(ratioResToFalImageSize(["1:1", "1K"])).toBe("square");
-    expect(ratioResToFalImageSize(["16:9", "1K"])).toBe("landscape_16_9");
-    expect(ratioResToFalImageSize(["4:3", "1K"])).toBe("landscape_4_3");
-    expect(ratioResToFalImageSize(["9:16", "1K"])).toBe("portrait_16_9");
-    expect(ratioResToFalImageSize(["3:4", "1K"])).toBe("portrait_4_3");
-    // auto / unknown → undefined (let fal default), not a bogus enum
-    expect(ratioResToFalImageSize(["auto", "1K"])).toBeUndefined();
+  it("ratioResToFalImageSize emits 'auto' or { width, height } respecting 1K/2K/4K resolution (never a WxH string)", () => {
+    expect(ratioResToFalImageSize(["auto", "1K"])).toBe("auto");
+    expect(ratioResToFalImageSize(["", "1K"])).toBeUndefined();
+    expect(ratioResToFalImageSize(["1:1", "1K"])).toEqual({ width: 1024, height: 1024 });
+    expect(ratioResToFalImageSize(["1:1", "2K"])).toEqual({ width: 2048, height: 2048 });
+    expect(ratioResToFalImageSize(["1:1", "4K"])).toEqual({ width: 2752, height: 2752 });
+    expect(ratioResToFalImageSize(["3:1", "2K"])).toEqual(expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }));
     for (const ratio of ["1:1", "16:9", "4:3", "9:16", "3:4", "3:2", "2:3", "21:9"]) {
-      const v = ratioResToFalImageSize([ratio, "2K"]);
-      if (v !== undefined) expect(falEnums.has(v)).toBe(true);
-      // and it must never look like a WxH string
-      if (v !== undefined) expect(/\d+x\d+/.test(v)).toBe(false);
+      const v = ratioResToFalImageSize([ratio, "2K"]) as { width: number; height: number };
+      expect(typeof v).toBe("object");
+      expect(v.width % 16).toBe(0);
+      expect(v.height % 16).toBe(0);
+      expect(Math.max(v.width, v.height)).toBeLessThanOrEqual(3840);
     }
+    expect(ratioResToFalSeedreamImageSize(["auto", "1K"])).toBe("auto_1K");
+    expect(ratioResToFalSeedreamImageSize(["16:9", "2K"])).toEqual(expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }));
+    expect(adaptiveToAuto(["adaptive"])).toBe("auto");
+    expect(adaptiveToAuto(["16:9"])).toBe("16:9");
   });
 
   it("ratioResToOpenAiSize still returns WxH strings (unchanged; used by new-api/OpenAI size)", () => {
@@ -149,7 +152,7 @@ describe("BUG-4: KIE Kling 3 uses the current Omni wire contract", () => {
       audio: "{{request.params.sound}}",
       customize_multi_shots: false,
       prefer_multi_shots: false,
-      resolution: "720p",
+      resolution: "{{request.params.resolution}}",
       aspect_ratio: "{{request.params.aspect_ratio}}",
     });
     expect(imageBody.body.input).toMatchObject({
@@ -158,11 +161,11 @@ describe("BUG-4: KIE Kling 3 uses the current Omni wire contract", () => {
       audio: "{{request.params.sound}}",
       customize_multi_shots: false,
       prefer_multi_shots: false,
-      resolution: "720p",
+      resolution: "{{request.params.resolution}}",
       aspect_ratio: "auto",
     });
-    expect(textBody.paramMap?.drops).toEqual(["mode"]);
-    expect(imageBody.paramMap?.drops).toEqual(["mode", "aspect_ratio"]);
+    expect(textBody.paramMap).toBeUndefined();
+    expect(imageBody.paramMap).toBeUndefined();
 
     for (const input of [textBody.body.input, imageBody.body.input]) {
       expect(input).not.toHaveProperty("mode");

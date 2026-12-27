@@ -195,6 +195,7 @@ export const ADVANCED_CLASS_BY_KEY: Readonly<Record<string, AdvancedParameterCla
   ...Object.fromEntries(FORMAT_ALIASES.map((key) => [key, 'outputFormat' as const])),
   nsfw_check: 'moderation',
   moderation: 'moderation',
+  enable_safety_checker: 'moderation',
   return_last_frame: 'returnLastFrame',
 }
 
@@ -504,17 +505,15 @@ function explicitVideoCatalogControls(config: VideoModelCatalogConfig | null): D
   })
 }
 
-// A free-form text/number control with no options, no default, and no
-// placeholder renders as an empty input box that carries no information and
-// no action value (e.g. kie's `callBackUrl` plumbing param). Drop it from the
-// node toolbar — boolean/select controls and anything with a default/options
-// stay. (Rule 2: 没有行动价值的信息 = 噪音 = 删)
-function isEmptyInputControl(control: ModelParameterControl): boolean {
+// Only hide internal transport/plumbing keys (callback/webhook URLs scraped
+// from flat vendor catalogs), never legitimate optional user inputs like
+// `lyrics`, `bpm`, `seed`, `sound_tempo`, or relay `voice` (LAW11-EMPTY-INPUT).
+const PLUMBING_INPUT_KEY_RE = /^(?:callback|callback_?url|webhook|webhook_?url|notify_?url)$/i
+
+function isPlumbingInputControl(control: ModelParameterControl): boolean {
   if (control.type !== 'text' && control.type !== 'number') return false
   if (control.options.length > 0) return false
-  const hasDefault = typeof control.defaultValue !== 'undefined' && String(control.defaultValue).trim() !== ''
-  const hasPlaceholder = typeof control.placeholder === 'string' && control.placeholder.trim() !== ''
-  return !hasDefault && !hasPlaceholder
+  return PLUMBING_INPUT_KEY_RE.test(control.key.trim())
 }
 
 function dedupeParamControls(controls: ModelParameterControl[]): ModelParameterControl[] {
@@ -538,7 +537,7 @@ export function buildDynamicControls(input: {
   const paramControls = dedupeParamControls(
     // image-url-like params render as reference boxes at the top (buildImageUrlSlots),
     // so they must NOT also appear in the bottom value row.
-    input.parameterControls.filter((c) => !isParameterReferenceControl(c, input.explicitMediaParametersOnly) && !isEmptyInputControl(c)),
+    input.parameterControls.filter((c) => !isParameterReferenceControl(c, input.explicitMediaParametersOnly) && !isPlumbingInputControl(c)),
   )
   const controls: DynamicModelControl[] = paramControls.map((control) => ({
     ...control,
