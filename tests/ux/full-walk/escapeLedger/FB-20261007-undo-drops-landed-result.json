@@ -24,7 +24,6 @@
     "57cc627a1",
     "c5176a493"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-undo-keeps-landed-results.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/store/undoKeepsLandedResults.test.ts"

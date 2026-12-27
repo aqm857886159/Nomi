@@ -40,6 +40,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
   deferredGroups?: readonly LaneDeferredGroup[];
   availableModels?: () => readonly AgentModelEntry[];
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined;
+  includeExamples?: boolean;
 }) {
   let activeTools: LaneActiveToolsController | undefined;
   const codingNames = laneCodingToolNames(input.platform);
@@ -117,6 +118,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
   const modelRead = createLaneModelRead(
     () => input.availableModels?.() ?? [],
     input.modelAvailability ?? NO_CATALOG_MODEL_AVAILABILITY,
+    { includeExamples: input.includeExamples },
   );
   const tools: LaneNativeTool[] = [...coding, modelRead, request];
   const promptSources = [...coding, request];

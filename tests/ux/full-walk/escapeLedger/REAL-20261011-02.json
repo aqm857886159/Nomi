@@ -15,7 +15,6 @@
     "src/workbench/creation/storyboard/storyboardDeleteUndoClips.test.ts"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-11-node-delete-undo-timeline-clips.root-cause.json",
   "fixedInPr": 1188,
   "classCheck": {
     "kind": "matrix",

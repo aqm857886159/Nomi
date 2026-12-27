@@ -1,7 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
  * 编辑器唯一入口（useNomiTiptapEditor）：每个实例出生时文档就是 owner 此刻的值（2026-11-21，#1573 换方向）。
@@ -256,7 +256,7 @@ type ScenarioResult = {
 
 let browser: Browser
 let page: Page
-let harnessScript: string
+let harnessScript: ProductBundle
 const results = new Map<string, ScenarioResult>()
 
 async function run(name: string): Promise<ScenarioResult> {
@@ -349,7 +349,7 @@ describe('useNomiTiptapEditor：每个实例出生时文档就是 owner 此刻�
 it.each(['prompt', 'document'])('%s 聚焦后立即回行首再按 Shift+右，页面与编辑器都选中首字', async kind => {
   const target = await browser.newPage()
   try {
-    await target.addScriptTag({ content: harnessScript })
+    await openProductPage(target, { scripts: [harnessScript] })
     await target.evaluate(`window.mountSelectionEditor("${kind}")`)
     const editor = target.locator('[data-selection-editor]')
     const selection = () => editor.evaluate(element => {

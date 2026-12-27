@@ -26,7 +26,6 @@
     "e8cae250a6",
     "865b5ebbcc"
   ],
-  "rootCauseContract": "docs/fixes/2026-12-25-agent-keeps-out-of-project-file.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/agent-runtime/lane-coding-tools.test.mts"

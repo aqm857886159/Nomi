@@ -1,5 +1,5 @@
 // 共享 app 桥 —— 复用 Nomi app 已配模型(文本/视觉/图像)发请求。单一启动点(避免多模块各启 app 撞单实例锁)。
-// 机制(照 tests/ux/r1-upload-verify.mjs):key 是 safeStorage 加密、绑 app 身份,纯 Node 解不开 →
+// 机制：key 是 safeStorage 加密、绑 app 身份,纯 Node 解不开 →
 //   启真 app,密文传进主进程 safeStorage 解密 + 主进程内 fetch(明文 key 不回传 Node)。
 //   ⚠️ 启真 app → 运行时 Nomi 必须关着(单实例锁)。effect-first:自动从 catalog 挑 enabled 模型,免手填。
 //   ⚠️ 真实资料起(isolate:false)装不了安静仪表、会到用户面前:要带 NOMI_WALK_FOREGROUND_OK=1,否则不起 app、按 125 退出。

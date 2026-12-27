@@ -25,7 +25,6 @@
     "a1bfb4b14",
     "bb5d1f899"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-07-audio-wire-fields.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/apimartLatestContracts.test.ts"

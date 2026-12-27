@@ -19,7 +19,6 @@
   "completionCommits": [
     "7c9c5f0c4"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-reference-upload-channel.root-cause.json",
   "fixedInPr": 1056,
   "classCheck": {
     "kind": "matrix",
