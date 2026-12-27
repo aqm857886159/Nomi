@@ -33,10 +33,12 @@ import {
   CANVAS_PANEL,
   COMPOSER_MODEL,
   MODEL_POPOVER,
+  PROCESS,
   chooseAssistantModel,
   createRuntimeWalk,
   hasToolResult,
   openCanvas,
+  openProcess,
   readProject,
   recorded,
   sendCanvas,
@@ -162,6 +164,7 @@ try {
     await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).last() })
     await expect(panel.locator(ASSISTANT_MESSAGE).last()).toContainText(item.done.split('：', 1)[0])
     const row = panel.locator(TOOL_GROUP).or(panel.locator(`${TOOL_RECEIPT}[data-status="output-error"]`)).last()
+    await openProcess(panel.locator(PROCESS).last(), `${item.key}：点开没成的那一行`)
     await proveProbe(row, `${item.key} 的失败行`)
     // 修前展开体仍含笼统句（比例错误另有字段提示）；修后按原因说。文案从词典按键取。
     await expect(row).toContainText(uiText('zh-CN', MODE === 'before' ? 'agentToolFailure.generation_input_invalid' : item.panelKey))

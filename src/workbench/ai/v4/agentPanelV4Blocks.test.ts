@@ -809,7 +809,7 @@ describe('面板顶上是助手的头，左上角一直是 Nomi', () => {
   })
 
   it.each(['idle', 'running'] as const)('头换了样子，发送和停止照常在（%s）', (mode) => {
-    const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: said, composer: { mode, value: '改短一点' }, persona: { status: 'failed', pendingCount: 0, face: 'failed' } }))
+    const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: said, composer: { mode, draft: fixedEditorOwner('改短一点') }, persona: { status: 'failed', pendingCount: 0, face: 'failed' } }))
     expect(markup.match(/data-v4-control="send"/g)).toHaveLength(1)
     expect(markup).not.toMatch(/data-v4-control="send"[^>]*disabled/)
   })
@@ -864,7 +864,7 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
         {
           kind: 'process',
           running: false,
-          failed: true,
+          failed: '调整时间轴没成',
           toolCount: 1,
           retries: 0,
           label: '已调用 move_clips',

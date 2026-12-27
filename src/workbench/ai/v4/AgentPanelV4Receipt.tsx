@@ -268,7 +268,7 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
       <V4Row as="summary" className={cn("min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60 group-open/process:text-nomi-ink-60 [&>svg]:text-nomi-ink-40", SUMMARY_FOCUS)}>
         <ActionIcon action={running ? 'think' : 'document'} />
         <>{running ? <V4Shimmer>{label}</V4Shimmer> : <span className="min-w-0 truncate">{label}</span>}</>
-        {failed ? <span className="min-w-0 max-w-[60%] shrink-0 truncate text-nomi-danger" data-v4-process-failed>{failed}</span> : null}
+        {failed ? <><span aria-hidden="true">·</span><span className="max-w-[70%] shrink-0 truncate text-nomi-danger" data-v4-process-failed>{failed}</span></> : null}
         {elapsed ? <span data-process-elapsed className="shrink-0 font-nomi-mono text-micro text-nomi-ink-40">{elapsed}</span> : null}
         <IconChevronRight size={12} className="shrink-0 text-nomi-ink-40 transition-transform group-open/process:rotate-90" />
       </V4Row>

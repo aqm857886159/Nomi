@@ -875,8 +875,8 @@ export const enAgentPanelV4 = {
   processSummary_other: '{{count}} tools',
   processSummaryWithRetries_one: '{{tools}} tools · {{count}} retry',
   processSummaryWithRetries_other: '{{tools}} tools · {{count}} retries',
-  processFailed_one: '{{name}} failed',
-  processFailed_other: '{{count}} steps failed ({{name}}, …)',
+  processFailed_one: 'Failed: {{name}}',
+  processFailed_other: '{{count}} failed: {{name}}, …',
   queueDelete: 'Cancel this instruction',
   queueInterrupt: 'Interrupt now',
 
