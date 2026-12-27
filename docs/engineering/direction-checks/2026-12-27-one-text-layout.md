@@ -22,7 +22,8 @@
 
 - 预览层（`src/workbench/preview/PreviewTextLayer.tsx`）里看得见的字**只**来自 `drawTextBox`，不分样子、不分标题和字幕；网页元素只拿到量出来的宽高，用来接点击和拖动。
 - 排版的数（断行、内边距、行高、框的宽高）只在 `textLayout.ts` 的 `layoutTextBlock` 算一次，画和量都问它。
-- 登记主人 `docs/engineering/concept-owners/preview.text-layout.json`，预览目录里再出现按文字排版的写法由主人检查挡住。
+- 登记主人 `docs/engineering/concept-owners/preview.text-layout.json`：主人之外再引用排版原料（`resolveTextBox`、`wrapTextToWidth`）由概念门岗拦下（试过：在预览里引一次，门岗红）。它拦不住从零另写一套网页排版，那要靠走查。
+- 断行规则只有 `wrapTextToWidth` 一处。同一次里加了一条：末行只剩一两个字时，行数不变、把上面几行的字匀下来（浏览器 `text-wrap: balance` 的做法，画布上没有现成的，按同样办法二分限宽）。
 
 ## 归类表：这一处同类的坏结果
 
@@ -43,7 +44,7 @@
 | 同一帧的预览和成片墨迹范围差超过 3px | `tests/ux/one-text-layout.walk.mjs` |
 | 预览目录里再出现按字号和限宽另排一遍的代码 | 概念主人检查（`preview.text-layout`） |
 
-靶子独立性：走查和实现同一条线写的；它在改动前的主干上是红的（预览两行、成片一行），成片帧指纹改前改后相同。
+靶子独立性：走查和实现同一条线写的；它在改动前的主干上是红的（预览两行、成片一行）。成片帧指纹改前改后相同，例外只有末行剩一两个字、被重新匀过的那几句。
 
 ## 5. 这一整块归谁（P0）
 
@@ -51,7 +52,7 @@
 归谁：我们唯一的主人 `src/workbench/timeline/textLayout.ts:1`（数与断行）和 `src/workbench/timeline/textOverlayCanvas.ts:1`（落笔），落笔用浏览器的 Canvas 2D 文字接口 https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/fillText
 我们哪里绕开了它：`src/workbench/preview/TimelinePreview.tsx:1` 旧版用网页元素另排了标题和老字幕（本次删除）
 
-成熟实现对照：[tldraw](https://github.com/tldraw/tldraw) 让浏览器当唯一排版者、导出照抄量出来的矩形；[Excalidraw](https://github.com/excalidraw/excalidraw) 自写换行去对齐输入框。共同点是只让一方决定断行。我们的决定者必须是导出那支笔（成片像素不许变），所以保留自写的 `wrapTextToWidth`。`timeline-text-overlay` 现在不换库的原因：换库会改成片断点；等成片允许变化、或库能逐字复现现有断行时再换。`preview-media-stage` 这次只删不加舞台能力。
+成熟实现对照：[tldraw](https://github.com/tldraw/tldraw) 让浏览器当唯一排版者、导出照抄量出来的矩形；[Excalidraw](https://github.com/excalidraw/excalidraw) 自写换行去对齐输入框。共同点是只让一方决定断行。我们的决定者必须是导出那支笔，所以保留自写的 `wrapTextToWidth`。`timeline-text-overlay` 现在不换库的原因：换库会整批改掉老项目成片的断点；库能逐字复现现有断行时再换。`preview-media-stage` 这次只删不加舞台能力。
 
 ## 6. 三条路
 
@@ -64,7 +65,7 @@
 
 ## 7. 用户要权衡的核心
 
-预览跟着成片走（老项目成片一个像素不变），代价是打字时光标在带标点的长句上可能差一个字。
+预览跟着成片走。老项目成片只有末行剩一两个字的那几句会重新断，别的不变。代价是打字时光标在带标点的长句上可能差一个字。
 
 ## 4b. 打字时的光标
 
@@ -72,5 +73,5 @@
 
 ## 特征测试清单
 
-- `tests/ux/one-text-layout.walk.mjs`：三种字、三种画幅，预览和成片叠起来比；打字中再比一次；旧项目的字比前后。
+- `tests/ux/one-text-layout.walk.mjs`：三种字、三种画幅，预览和成片叠起来比；打字改字后再比一次；缩窗口、播放、拖动、缩放、换画幅后断行不变；旧项目的字比前后。
 - `src/workbench/timeline/textOverlayCanvas.test.ts`：画布断行与 `wrapTextToWidth` 一致。

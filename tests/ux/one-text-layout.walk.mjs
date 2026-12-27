@@ -247,6 +247,13 @@ async function stabilityStation() {
     await win.waitForTimeout(500)
     await play.click()
     await same('播放再暂停')
+    // 画幅在右边「整片」那张卡上选，这时还没选中任何东西。
+    for (const ratio of ['16:9', '9:16']) {
+      await win.getByLabel('画幅').first().click()
+      await win.getByRole('option', { name: ratio }).first().click()
+      await win.waitForTimeout(700)
+    }
+    await same('换到 16:9 再换回 9:16')
     await hit.click()
     const chosen = win.locator('.workbench-overlay-selection:visible').first()
     const at = await chosen.boundingBox()
@@ -255,7 +262,7 @@ async function stabilityStation() {
     await win.mouse.move(at.x + at.width / 2 + 30, at.y + at.height / 2 + 60, { steps: 8 })
     await win.mouse.up()
     expect(project.savedTimeline().textClips[0].position, '拖动真的挪了位置').not.toEqual(clip.position)
-    expect(await chosen.locator('.workbench-preview-player__text-box').getAttribute('data-text-lines'), '拖动之后断行不变').toBe(want)
+    expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '拖动之后断行不变').toBe(want)
     report.push('ok  稳定 拖动')
     const moved = await chosen.boundingBox()
     const handle = await chosen.locator('[data-handle="se"]').boundingBox()
@@ -264,16 +271,8 @@ async function stabilityStation() {
     await win.mouse.move(handle.x - moved.width * 0.12, handle.y - moved.height * 0.12, { steps: 8 })
     await win.mouse.up()
     expect(project.savedTimeline().textClips[0].scale, '缩放真的缩小了').toBeLessThan(1)
-    expect(await chosen.locator('.workbench-preview-player__text-box').getAttribute('data-text-lines'), '缩小之后断行不变').toBe(want)
+    expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '缩小之后断行不变').toBe(want)
     report.push(`ok  稳定 缩到 ${project.savedTimeline().textClips[0].scale.toFixed(2)} 倍`)
-    // 点时间轴空处取消选中，右边那张卡回到整片（画幅在那儿选）。
-    await win.keyboard.press('Escape')
-    for (const ratio of ['16:9', '9:16']) {
-      await win.getByRole('textbox', { name: '画幅' }).or(win.getByRole('combobox', { name: '画幅' })).first().click()
-      await win.getByRole('option', { name: ratio }).first().click()
-      await win.waitForTimeout(700)
-    }
-    await same('换到 16:9 再换回 9:16')
   } finally {
     await app.close()
   }
