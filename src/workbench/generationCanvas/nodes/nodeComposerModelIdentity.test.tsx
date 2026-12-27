@@ -103,7 +103,7 @@ it('lets the creator send from the retired model chip with an empty catalog', as
   }
 })
 
-const priced = { ariaLabel: sendLabel, onClick: () => undefined, cost: { credits: '12' } }
+const priced = { ariaLabel: sendLabel, onClick: () => undefined, cost: { credits: '12', description: sendLabel } }
 function footerOf(modelKey: string, send: React.ComponentProps<typeof InlineParameterBar>['footer'] = { send: priced }) {
   const container = document.createElement('div')
   container.innerHTML = renderToStaticMarkup(<MantineProvider theme={buildNomiTheme()}>

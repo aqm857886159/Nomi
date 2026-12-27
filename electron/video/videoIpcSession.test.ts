@@ -109,7 +109,7 @@ describe('拆解的停止边界（IPC）', () => {
     const started = holdUntilStopped()
     const cancelled = deconstruct(sender, request({ requestId: 'request-2' }))
     await started
-    adoptPausedList({ pausedFeatures: ['deconstruct'], heldUpdates: [] }, Date.now())
+    adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['deconstruct'] }, Date.now())
     try {
       await expect(deconstruct(sender, request({ requestId: 'request-3' }))).rejects.toThrow(desktopT('feature.paused'))
       expect(mocks.deconstruct).toHaveBeenCalledTimes(2)

@@ -173,7 +173,7 @@ describe("export job IPC project authority", () => {
     const send = () => mocks.handlers.get("nomi:exports:send-to-jianying")!(event(), { projectId: PROJECT_A.projectId });
     mocks.sendToJianying.mockResolvedValue({ ok: true });
     mocks.startExportJob.mockResolvedValue({ jobId: "job-1" });
-    adoptPausedList({ pausedFeatures: ["jianying"], heldUpdates: [] }, Date.now());
+    adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ["jianying"] }, Date.now());
     try {
       expect(await send()).toEqual({ ok: false, code: "failed", sentence: desktopT("feature.paused") });
       expect(mocks.sendToJianying).not.toHaveBeenCalled();

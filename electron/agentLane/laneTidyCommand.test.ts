@@ -104,7 +104,7 @@ it('没整理成：说得出真正的原因，对话原样，下一句照样有�
 it('停用整理：不发写要点的请求，原话一句不少，话照样往下聊；放回来又能整理', async () => {
   const { lane, requests } = await longTalk(() => ({ type: 'text', text: '前面定了主角和天气。' }))
   onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
-  adoptPausedList({ pausedFeatures: ['tidy'], heldUpdates: [] }, Date.now())
+  adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['tidy'] }, Date.now())
   const refused = await lane.execute({ kind: 'compact' }).catch((error: unknown) => error)
   expect(laneErrorCodeOf(refused)).toBe('agent_lane_tidy_failed')
   expect(requests.some(isSummary)).toBe(false)
@@ -125,7 +125,7 @@ it('停用整理时又聊到特别长：说得出是太长，不发写要点的�
     () => (full ? { type: 'error', status: 400, message: "This model's maximum context length is 96000 tokens. However, your messages resulted in 120000 tokens." } : undefined),
   )
   onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
-  adoptPausedList({ pausedFeatures: ['tidy'], heldUpdates: [] }, Date.now())
+  adoptPausedList({ ...NOTHING_PAUSED, pausedFeatures: ['tidy'] }, Date.now())
   full = true
   await lane.execute({ kind: 'prompt', text: '继续' })
   expect(requests.some(isSummary)).toBe(false)

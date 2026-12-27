@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { NOTHING_PAUSED, type HeldUpdate } from "../shared/contracts/pausedFeatures";
 import type { HeldUpdate } from "../shared/contracts/pausedFeatures";
 import type { UpdateReminderMemory, UpdaterState } from "../shared/updateReminder";
 
@@ -62,7 +62,7 @@ async function open(version = "0.25.1") {
   const snapshot = () => call<{ state: UpdaterState; memory: UpdateReminderMemory }>("nomi:update:snapshot");
   return {
     call, install, opened, updater,
-    hold: (...heldUpdates: HeldUpdate[]) => paused.adoptPausedList({ pausedFeatures: [], heldUpdates }, Date.now()),
+    hold: (...heldUpdates: HeldUpdate[]) => paused.adoptPausedList({ ...NOTHING_PAUSED, heldUpdates }, Date.now()),
     finishDownload: () => finishDownload(),
     /** 界面此刻显示哪一版可更新；没有就是 null。 */
     offered: async () => (await snapshot()).state.latestVersion,
