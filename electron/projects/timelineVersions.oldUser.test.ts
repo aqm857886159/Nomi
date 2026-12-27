@@ -29,13 +29,13 @@ it.each(["v0.24.1-storyboard", "v0.25.0-timeline", "v0.25.1-timeline", "v0.25.1-
   const before = snapshot(root);
   const saved = JSON.parse(fs.readFileSync(path.join(root, ".nomi", "project.json"), "utf8")).payload.timeline as unknown;
 
-  expect(await listTimelineVersions(root)).toEqual([]);
+  expect(await listTimelineVersions(root)).toEqual({ rows: [], files: [] });
   expect(fs.existsSync(path.join(root, ".nomi", "timeline-versions"))).toBe(false);
 
   for (let index = 0; index < 3; index += 1) {
-    await keepTimelineVersion(root, { at: `2026-12-27T0${index}:00:00.000Z`, content: `0000000${index}`, by: "you", done: [], seconds: 1, timeline: saved });
+    await keepTimelineVersion(root, { at: `2026-12-27T0${index}:00:00.000Z`, content: `000000000000000${index}`, by: "you", done: [], seconds: 1, files: [], timeline: saved });
   }
-  const [newest] = await listTimelineVersions(root);
+  const [newest] = (await listTimelineVersions(root)).rows;
   const back = await readTimelineVersion(root, newest.id);
   expect(back.timeline).toEqual(saved);
   expect(loadTimeline(back.timeline)).toEqual(loadTimeline(saved));

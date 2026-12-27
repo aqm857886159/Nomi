@@ -66,6 +66,10 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     value: { none: 'temporal 的 present 是同步用的镜像。可恢复的引用只来自 workbench 的 timeline 和 timelineHistory.entries；旅行前以当前内容覆盖镜像。' },
     metadata: { none: 'Agent 回执授权身份与 revision，不装素材地址' },
   },
+  useTimelineVersionStore: {
+    files: 'pending',
+    rows: { none: '历史版本列表上的那几行字；每一版用着哪些文件单独在 files 里' },
+  },
   'useGenerationCanvasStore': {
     nodes: 'content', edges: 'content', groups: 'content', unreadCanvasContent: 'content',
     generationAiDraft: 'pending', heldNodeOutcomes: 'pending',

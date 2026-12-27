@@ -42,6 +42,7 @@ import {
   subscribePendingAssetDeletions,
   withoutFilesAwaitingTrash,
 } from './pendingAssetDeletions'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -212,6 +213,7 @@ function expectedOutcome(cell: Cell, mode: 'loaded' | 'closed'): DeleteAssetResu
     deferredFileCount: deferred,
     failedFileCount: 0,
     keptInUseCount: cell.file === 'keep' ? 1 : 0,
+    keptForVersionsCount: 0,
   }
 }
 
@@ -219,6 +221,7 @@ let diskProject: { id: string; name: string; payload: { generationCanvas: { node
 
 function resetFixture(): void {
   __resetPendingAssetDeletionsForTests()
+  useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
   clearHistory()
   mocks.deleteFiles.mockReset()
   mocks.persistNow.mockReset()
@@ -254,7 +257,7 @@ describe('素材库删除：每种素材 × 每扇门 × 项目开着 / 关着',
 
         const outcome = await deleteAssetResult(asset!, mode === 'loaded' ? loadedContext() : closedContext())
 
-        expect({ ...outcome, keptInUseCount: outcome.keptInUseCount ?? 0 }).toEqual(expectedOutcome(cell, mode))
+        expect(outcome).toEqual(expectedOutcome(cell, mode))
         // 别的项目的文件：这个项目永远不删、也不记待删。
         for (const call of mocks.deleteFiles.mock.calls) expect(call[0].projectId).toBe(PROJECT)
         expect((listPersistedAssetDeletions() ?? []).every((entry) => !entry.relativePath.startsWith('assets/x.png'))).toBe(true)

@@ -35,6 +35,18 @@
       "reason": "片子的历史版本：一行里写什么（谁、几点、动了什么、多长），Nomi 独有。"
     },
     {
+      "path": "src/workbench/timeline/versions/timelineVersion*",
+      "reason": "片子的历史版本：助手一轮、创作者停手什么时候算剪完一段，以及一版叫什么名字，Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/versionFacts.ts",
+      "reason": "片子的历史版本：两版之间按镜、字幕、声音、转场说差在哪；改动名单用现成的 timelineChanges。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/goBackToCut.ts",
+      "reason": "片子的历史版本：回到那一版时哪些跟着退、哪些留在原处，和撤销一个分法。"
+    },
+    {
       "path": "electron/shared/projectNaming.ts",
       "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
     },

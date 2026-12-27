@@ -23,6 +23,8 @@ import { logRendererError } from '../../desktop/rendererLog'
 import { announceQuarantine } from './projectQuarantineAnnounce'
 import { announceLostText } from './lostTextNotice'
 import { hasUnknownAddress } from '../../../electron/shared/canvas/canvasLogDamage'
+import { startKeepingVersions, stopKeepingVersions } from '../timeline/versions/timelineVersionKeeper'
+import { timelineVersionsListed } from '../timeline/versions/timelineVersionStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 
@@ -41,6 +43,8 @@ const retiredTableCounts = new WeakMap<object, number>()
 
 function abandonHydratingProjectOwnership(): void {
   invalidateAgentTurnStates()
+  // 换上来的是另一条片子，不能当成创作者剪出来的一版。
+  stopKeepingVersions()
   // Hydration replaces the whole project snapshot. Invalidate review work here,
   // not when the persistence subscription merely rebinds after an ordinary save.
   useShotVerifyStore.getState().activateProject(null)
@@ -189,14 +193,16 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     }
     writeLastActiveProjectId(upgraded.id)
     guard.assertCurrent()
+    startKeepingVersions(upgraded.id, project.savedAt ?? project.updatedAt)
     // 上次删掉的版本、App 直接退出没来得及删的文件：现在撤销日志是空的，没有哪一步能退回去了。
     // 不挡打开（清扫在后台走），判定读的是刚载入、含事件尾巴的整份项目内容（读不全就全部保留）。
     // 画布上还有没补回来的坏地址 = 说不准哪个文件还在用，这次不清扫（0.30.0 起跟着 canvasLogDamage 一起删）。
     if (upgraded.payload.pendingAssetDeletions?.length && !hasUnknownAddress(useGenerationCanvasStore.getState().nodes)) {
-      void sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
+      // 等历史版本读完：没读完时一律当「有人用」，这几笔就白扫了。
+      void timelineVersionsListed().then(() => isGuardCurrent(guard) ? sweepPersistedAssetDeletions(upgraded.id, upgraded.payload.pendingAssetDeletions, () => {
         // 还是这个项目开着才存（清扫期间换了项目就不碰下一个项目的盘；那一笔下次打开再扫）。
         if (isGuardCurrent(guard)) useGenerationCanvasStore.getState().commitPersistedChange()
-      })
+      }) : undefined)
         .catch((error: unknown) => logRendererError('pending-asset-deletion-sweep-failed', error))
     }
     announceQuarantine(upgraded.id) // 打开时有项被隔离（读盘逐项判出来的）→ 提醒一次

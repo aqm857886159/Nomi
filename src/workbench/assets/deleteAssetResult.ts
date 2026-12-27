@@ -15,6 +15,7 @@ import {
   pushUndoSnapshot,
   readReachableUndoNodes,
 } from '../generationCanvas/events/canvasPatchHistory'
+import { readVersionList, timelineVersionsListed } from '../timeline/versions/timelineVersionStore'
 import { deferAssetFileDeletion, forgetDeferredAssetDeletion } from './pendingAssetDeletions'
 import { closedProjectLivenessContent, readLoadedProjectLivenessContent } from './projectLivenessContent'
 
@@ -29,6 +30,8 @@ export type DeleteAssetResultOutcome = {
   deferredFileCount: number
   /** 这张素材的文件项目里还有别处用着（分镜参考、节点参考、助手输入、时间轴、白板、别的结果……），留着没删。 */
   keptInUseCount: number
+  /** 现在这条片子已经不用了、只有历史版本还用着，留着没删。 */
+  keptForVersionsCount: number
 }
 
 /** 文件当场进系统回收站（没有撤销步可挂的删除：关闭的项目，或当前/撤销内容都无人用的纯文件）。 */
@@ -57,10 +60,12 @@ async function deleteAssetResultUnlocked(
   const loadedProjectId = loaded ? loaded.binding.projectId : null
   const projectId = asset.origin.source === 'project' ? asset.origin.projectId : loadedProjectId
   if (!projectId) throw new Error('Asset deletion has no project to act on')
+  // 刚打开就删：等历史版本读完再判，不然一律当「有人用」，白白留下。
+  if (projectId === loadedProjectId) await timelineVersionsListed()
   // 「在画布 store 里改」只认发起删除时签发、且此刻仍有效的那个已加载项目；排队期间换了项目，
   // 原项目此刻已是关闭项目，走下面按项目读写盘的既有路径，绝不去改新项目的 store。
   const inLoadedStore = projectId === loadedProjectId && isProjectExecutionContextCurrent(loaded ?? undefined)
-  const outcome: DeleteAssetResultOutcome = { removedResultCount: 0, deletedFileCount: 0, failedFileCount: 0, deferredFileCount: 0, keptInUseCount: 0 }
+  const outcome: DeleteAssetResultOutcome = { removedResultCount: 0, deletedFileCount: 0, failedFileCount: 0, deferredFileCount: 0, keptInUseCount: 0, keptForVersionsCount: 0 }
 
   // 片段上写的可能还是这份素材原来的网页链接：认得出，才不会把正在用的删掉。
   const saved = new Map('originalUrl' in asset && asset.originalUrl ? [[asset.originalUrl, { url: asset.renderUrl }]] : [])
@@ -69,8 +74,8 @@ async function deleteAssetResultUnlocked(
     const store = useGenerationCanvasStore.getState()
     // 判定读整份项目内容；读不全（rest = null）判定一律保留文件，结果照样能摘。
     const live = readLoadedProjectLivenessContent(projectId, 'alive', saved)
-    const plan = planAssetDeletion(asset, { projectId, nodes: store.nodes, rest: live ? live.rest : null, undo: readReachableUndoNodes() })
-    if (plan.file?.fate === 'keep') outcome.keptInUseCount = 1
+    const plan = planAssetDeletion(asset, { projectId, nodes: store.nodes, rest: live ? live.rest : null, versions: live ? live.versions : null, undo: readReachableUndoNodes() })
+    if (plan.file?.fate === 'keep') outcome[plan.file.forVersions ? 'keptForVersionsCount' : 'keptInUseCount'] = 1
     if (plan.matches.length === 0 && plan.file?.fate !== 'defer') {
       return plan.file?.fate === 'trash' ? { ...outcome, ...await trashProjectFile(plan.file.target) } : outcome
     }
@@ -112,8 +117,9 @@ async function deleteAssetResultUnlocked(
   const project = await readLocalProjectAsync(projectId)
   // 读不出这个项目就说失败，不返回一个「什么都没发生」的结果让界面去猜。
   if (!project) throw new Error(`Project could not be read for asset deletion: ${projectId}`)
-  const plan = planAssetDeletion(asset, { projectId, ...closedProjectLivenessContent(project.payload, saved) })
-  if (plan.file?.fate === 'keep') outcome.keptInUseCount = 1
+  const versions = await readVersionList(projectId).catch((error: unknown) => { logRendererError('timeline-versions-unread', error); return null })
+  const plan = planAssetDeletion(asset, { projectId, ...closedProjectLivenessContent(project.payload, versions && versions.files, saved) })
+  if (plan.file?.fate === 'keep') outcome[plan.file.forVersions ? 'keptForVersionsCount' : 'keptInUseCount'] = 1
   if (plan.matches.length > 0) {
     // 只改这几个节点、由主进程记进日志：整份存回去不进日志，上次断开留下的尾巴会把删掉的图又放回来。
     const applyPatch = getDesktopBridge()?.projects.applyCanvasNodePatch

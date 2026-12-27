@@ -46,7 +46,7 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：片子的内容长什么样、怎么存、怎么读回来；一版一版的文件；什么时候算剪完了一段。
-归谁：内容归 `src/workbench/timeline/kernel/timelineSavedForm.ts` 的 `loadTimeline`（246 行）和 `saveTimeline`（373 行）；剪得一不一样归 `src/workbench/timeline/kernel/timelineKernel.ts:48` 的 `timelineRevision`；写盘归 `electron/jsonFile.ts:95` 的 `writeJsonBytesAtomicAsync`（底下是 `atomically`）；压缩归系统自带的 zlib。我们自己写的只有领域那一块：哪一刻算一版、这一版叫什么、回去时换什么不换什么。
+归谁：内容归 `src/workbench/timeline/kernel/timelineSavedForm.ts` 的 `loadTimeline`（246 行）和 `saveTimeline`（373 行）；剪得一不一样归 `src/workbench/timeline/kernel/timelineKernel.ts:48` 的 `timelineContentText`（时间轴的版本号也从这段字算）；一份素材还有没有人用，归 `src/workbench/assets/assetResultDeletion.ts` 的 `isProjectFileReferenced`，历史版本只把自己用着的地址交给它，不另写一套判定；写盘归 `electron/jsonFile.ts:95` 的 `writeJsonBytesAtomicAsync`（底下是 `atomically`）；压缩归系统自带的 zlib。我们自己写的只有领域那一块：哪一刻算一版、这一版叫什么、回去时换什么不换什么。
 我们哪里绕开了它：没有。新文件不拆开看时间轴那一份，也不自己判断字段。
 
 **成熟实现对照（必填）**
@@ -55,9 +55,10 @@
 |---|---|---|
 | L1 `zundo`（https://github.com/charkour/zundo） | 会话里的撤销重做 | 仓里已经在用，管撤销；它不落盘，也没有「一段算一版」 |
 | L1 `atomically`（https://github.com/fabiospampinato/atomically） | 写到一半断电不留半个文件 | 用。仓里的写盘已经走它 |
-| L1 Node 自带 zlib（https://nodejs.org/api/zlib.html） | 压缩 | 用。60 镜、120 句字幕的片子，一版从 118 KB 压到 15 KB，不必再存差别 |
+| L1 Node 自带 zlib（https://nodejs.org/api/zlib.html） | 压缩 | 用。60 镜、120 句字幕的片子，一版从 118 KB 压到 18 KB，不必再存差别 |
+| L1 系统自带的 SHA-256（https://developer.mozilla.org/docs/Web/API/SubtleCrypto/digest） | 两版是不是剪得一样 | 用，取前 16 位。时间轴自己的版本号只有 8 位，撞一次就是「以为一样，没留」 |
 | L2 `isomorphic-git`（https://github.com/isomorphic-git/isomorphic-git） | 版本、去重、压缩都有 | 不用。要在创作者的项目文件夹里建一个仓库；他自己用 git 管项目时会撞上，换来的去重一个内容号就够 |
-| L2 `jsondiffpatch`（https://github.com/benjamine/jsondiffpatch） | 只存差别 | 不用。断一环后面全丢；整份压完 15 KB，两百版不到 3 MB，省下的地方不值这个险 |
+| L2 `jsondiffpatch`（https://github.com/benjamine/jsondiffpatch） | 只存差别 | 不用。断一环后面全丢；整份压完 18 KB，两百版不到 4 MB，省下的地方不值这个险 |
 | L3 系统自带的文件历史（macOS Versions、Windows 文件历史记录） | 整个文件按时间留 | 不用。按整个文件退，画布和分镜会跟着退；两边系统做法也不一样 |
 | L3 仓里的 `electron/events/eventLogRepository.ts` | 记发生过什么 | 不用。它一条最多 4 KB 而且脱敏，装不下一整版片子 |
 
@@ -71,11 +72,14 @@
 
 ### 7. 用户要权衡的核心
 
-片子能退回去，画布上后来新出的图、分镜、对话不跟着退。那一版用的素材后来删了，那一镜就空着，画面回不来：历史版本只记怎么剪，不另存一份视频。
+片子能退回去，画布上后来新出的图、分镜、对话不跟着退。
+
+历史版本只记怎么剪，不另存一份视频，所以它用着的素材不能被删掉：在素材库里删一份只有历史版本还用着的素材，文件留下，并说清是历史版本还用着。代价是占地方：换下来的那几条会一直留在项目里。绕过软件、直接在文件夹里删掉的拦不住，那一镜空着，说清是哪一镜。
 
 ## 特征测试清单（动结构前先锁住）
 
 - `src/workbench/timeline/kernel/timelineSavedForm.test.ts`：存盘那一份读回来再存，一字不差（已有，不改）。
 - `src/workbench/history/timelineAndLayoutHistory.test.ts`：撤销 30 步、清晰度不跟着退（已有，不改）。
+- `src/workbench/timeline/versions/versionsKeepTheirFiles.test.ts`：剪好一版、换掉第 3 镜、关掉重开、在素材库删原来那条，退回那一版第 3 镜还在；谁都没用过的照样删得掉。
 - `electron/projects/timelineVersions.test.ts`：留一版、读回来逐字一样；坏一份只少一行；写不成说得出来。
 - `tests/ux/go-back-to-a-cut.walk.mjs`：助手剪三轮、人改两轮，退回第一轮，镜头、字幕、声音、转场逐项和当时一样；再回到退之前；关掉重开都在。

@@ -21,26 +21,30 @@ export const timelineVersionRowSchema = z.object({
   /** 这一版最后动的那一刻，ISO。 */
   at: z.string().datetime(),
   /** 内容号：剪得一样的两版是同一个号，只留一份。 */
-  content: z.string().regex(/^[0-9a-f]{8}$/),
-  /** 没有 = 说不准是谁剪的（开始留之前就有的那一份）。 */
-  by: z.enum(['assistant', 'you']).optional(),
+  content: z.string().regex(/^[0-9a-f]{16}$/),
+  /** 没有 = 说不准是谁剪的（开始留之前就有的那一份，或者更新的版本写的）。 */
+  by: z.enum(['assistant', 'you']).optional().catch(undefined),
   /** 助手那几行：他当时说的那句。 */
   said: z.string().optional(),
   done: z.array(doneSchema),
   seconds: z.number().nonnegative(),
+  /** 这一版用着的文件，照原样写的地址。有它就不用拆开时间轴：删素材前先看这里，用着的不删。 */
+  files: z.array(z.string()),
 })
 
 export type TimelineVersionDone = z.infer<typeof doneSchema>
 /** 列表里的一行。id 就是文件名，读那一版时拿它要。 */
-export type TimelineVersionRow = z.infer<typeof timelineVersionRowSchema> & { id: string }
-export type TimelineVersionInput = Omit<TimelineVersionRow, 'id'> & { timeline: unknown }
-export type TimelineVersion = Omit<TimelineVersionRow, 'id'> & { timeline: unknown }
+export type TimelineVersionRow = Omit<z.infer<typeof timelineVersionRowSchema>, 'files'> & { id: string }
+/** 盘上的那一份，也是留的时候交过去的那一份。 */
+export type TimelineVersion = z.infer<typeof timelineVersionRowSchema> & { timeline: unknown }
+/** 列表：最近的在前。files = 所有版本一共用着哪些文件。 */
+export type TimelineVersionList = { rows: TimelineVersionRow[]; files: string[] }
 export type TimelineVersionFailure = ProjectSaveFailure
 
 export type TimelineVersionsBridge = {
   /** 留一版。剪得一样的已经留过就不再写（fresh=false），给回原来那一行。 */
-  keep: (projectId: string, version: TimelineVersionInput) => Promise<IpcResult<{ row: TimelineVersionRow; fresh: boolean }, TimelineVersionFailure>>
-  /** 全部，最近的在前。 */
-  list: (projectId: string) => Promise<IpcResult<TimelineVersionRow[], TimelineVersionFailure>>
+  keep: (projectId: string, version: TimelineVersion) => Promise<IpcResult<{ row: TimelineVersionRow; fresh: boolean }, TimelineVersionFailure>>
+  /** 全部。有一份打不开（没权限、盘出错）就整个算没读到；坏了的那份跳过。 */
+  list: (projectId: string) => Promise<IpcResult<TimelineVersionList, TimelineVersionFailure>>
   read: (projectId: string, id: string) => Promise<IpcResult<TimelineVersion, TimelineVersionFailure>>
 }

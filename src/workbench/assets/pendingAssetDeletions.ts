@@ -4,6 +4,7 @@ import { trashProjectFiles } from './assetFileDeletion'
 import { logRendererError } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { readReachableUndoNodes, registerUndoHistoryEvictionHandler, type UndoHistoryEviction } from '../generationCanvas/events/canvasPatchHistory'
 import { collectProjectFileReferences, isProjectFileReferenced, type ProjectFileReferences, type ProjectFileTarget } from './assetResultDeletion'
 import { readLoadedProjectLivenessContent, type ProjectSessionMoment } from './projectLivenessContent'
@@ -56,17 +57,18 @@ export function readPendingAssetDeletionsVersion(): number {
 /** 此刻已加载项目的引用索引（读不全 = null，判定当「有人用」）。 */
 function loadedProjectReferences(projectId: string, moment: ProjectSessionMoment): ProjectFileReferences | null {
   const content = readLoadedProjectLivenessContent(projectId, moment)
-  return content ? collectProjectFileReferences(content.nodes, content.rest) : null
+  return content?.versions ? collectProjectFileReferences(content.nodes, [content.rest, content.versions]) : null
 }
 
-// 列表用的索引按「画布 store + 工作台 store 的那一刻状态」记一份：store 一变（任何字段换了引用）就重扫，同一刻的整张列表只扫一次。
-let listMemo: { projectId: string; canvas: object; workbench: object; references: ProjectFileReferences | null } | null = null
+// 列表用的索引按「画布 store + 工作台 store + 历史版本的那一刻状态」记一份：store 一变（任何字段换了引用）就重扫，同一刻的整张列表只扫一次。
+let listMemo: { projectId: string; canvas: object; workbench: object; versions: object; references: ProjectFileReferences | null } | null = null
 function listReferences(projectId: string): ProjectFileReferences | null {
   const canvas = useGenerationCanvasStore.getState()
   const workbench = useWorkbenchStore.getState()
-  if (listMemo && listMemo.projectId === projectId && listMemo.canvas === canvas && listMemo.workbench === workbench) return listMemo.references
+  const versions = useTimelineVersionStore.getState()
+  if (listMemo && listMemo.projectId === projectId && listMemo.canvas === canvas && listMemo.workbench === workbench && listMemo.versions === versions) return listMemo.references
   const references = loadedProjectReferences(projectId, 'alive')
-  listMemo = { projectId, canvas, workbench, references }
+  listMemo = { projectId, canvas, workbench, versions, references }
   return references
 }
 

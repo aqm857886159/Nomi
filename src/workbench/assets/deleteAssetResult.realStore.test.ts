@@ -20,6 +20,7 @@ vi.mock('../project/workbenchProjectSession', () => ({
 import { deleteAssetResult } from './deleteAssetResult'
 import { removeAssetVersion } from './removeAssetVersion'
 import { __resetPendingAssetDeletionsForTests, listPersistedAssetDeletions, MAX_DELETE_ATTEMPTS, isAssetFileAwaitingTrash, releaseLoadedProjectAssetDeletions, sweepPersistedAssetDeletions } from './pendingAssetDeletions'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 
 const realFetch = globalThis.fetch
 beforeAll(async () => {
@@ -70,6 +71,7 @@ describe('deleteAssetResult with the real canvas store', () => {
   beforeEach(async () => {
     setCanvas(image('a', 'nomi-local://asset/project-1/assets/generated/a.png'), [])
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     clearHistory()
     mocks.deleteFiles.mockReset()
     mocks.persistNow.mockReset()
@@ -254,6 +256,7 @@ describe('version removal keeps the original file independently of references', 
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     clearHistory()
     setCanvas(a, [a, b])
     mocks.deleteFiles.mockReset()
@@ -294,6 +297,7 @@ describe('version removal keeps the original file independently of references', 
 describe('library deletion preserves a version while undo can restore it', () => {
   beforeEach(() => {
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
     clearHistory()
     const a = image('a', 'nomi-local://asset/project-1/assets/generated/a.png')
     const b = image('b', 'nomi-local://asset/project-1/assets/generated/b.png')
