@@ -55,8 +55,7 @@ export function GenerationListSectionHeader({
   leadingAction?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
-  const setActiveStoryboardId = useWorkbenchStore((state) => state.setActiveStoryboardId)
-  const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
+  const openStoryboardDesign = useWorkbenchStore((state) => state.openStoryboardDesign)
   // 可用态与点击后真正派发的集合同一份推导（共用主人的 group 意图，见 groupGenerate）。
   // 订阅画布节点和在跑的生产任务，状态一变这颗钮的可用态跟着变。
   // 置灰时的原因也从主人的分行来（几个可找回 / 生成中），和画布组工具条、框头、框右键同一句。
@@ -74,7 +73,7 @@ export function GenerationListSectionHeader({
   const storyboard = section.storyboard
   const menuItems: WorkbenchMenuNode[] = storyboard ? [{
     kind: 'action', id: 'open-plan', label: t('generationList.openPlan'),
-    onSelect: () => { setActiveStoryboardId(storyboard.designId, storyboard.documentId); setWorkspaceMode('storyboard') },
+    onSelect: () => openStoryboardDesign(storyboard.designId, storyboard.documentId),
   }] : []
   return (
     <div className="flex min-h-8 min-w-0 items-center gap-2" data-section-header={section.key}>

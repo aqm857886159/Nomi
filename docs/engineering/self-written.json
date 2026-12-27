@@ -2287,6 +2287,10 @@
       "reason": "Agent 审批档位设置"
     },
     {
+      "path": "electron/settings/agentTidySettings*",
+      "reason": "创作者选的「装到多少自动整理」"
+    },
+    {
       "path": "electron/settings/generationModelDefaults*",
       "reason": "各生成任务的默认模型设置"
     },
@@ -2389,6 +2393,18 @@
     {
       "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
+    },
+    {
+      "path": "src/workbench/ai/pointer/StoryboardPointer.tsx",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealStoryboardFromChat.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/ai/followStoryboardWriting.ts",
+      "reason": "助手写分镜时左边跟着长、对话里指着那一份：分镜方案、谁正在用左边、对话怎么跟着过去，Nomi 独有"
     },
     {
       "path": "src/workbench/ai/v4/agentPanelSpendCard*",
@@ -2755,10 +2771,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/VideoTrimFilmstrip.tsx",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/anchoredPlacement.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -5262,10 +5274,6 @@
       "reason": "项目库与工作流库界面"
     },
     {
-      "path": "src/workbench/library/tryNowExamples.ts",
-      "reason": "项目库与工作流库界面"
-    },
-    {
       "path": "src/workbench/library/workflowLibrary.ts",
       "reason": "项目库与工作流库界面"
     },
@@ -5510,23 +5518,11 @@
       "reason": "首次使用引导界面"
     },
     {
-      "path": "src/workbench/onboarding/JourneyTourController.tsx",
-      "reason": "首次使用引导界面"
-    },
-    {
       "path": "src/workbench/onboarding/Onboarding*",
       "reason": "首次使用引导界面"
     },
     {
-      "path": "src/workbench/onboarding/demoProject.ts",
-      "reason": "首次使用引导界面"
-    },
-    {
       "path": "src/workbench/onboarding/handbookContent.ts",
-      "reason": "首次使用引导界面"
-    },
-    {
-      "path": "src/workbench/onboarding/journey*",
       "reason": "首次使用引导界面"
     },
     {
@@ -6930,6 +6926,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "Nomi 设计实验室的用量圈样板图，开发态专用"
+    },
+    {
       "path": "src/devlab/designLab/vendorOrder/states/01-picker.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7079,7 +7079,7 @@
     },
     {
       "path": "src/siteDemo/kit/stage.ts",
-      "reason": "官网活演示舞台：把示例项目「修好一个小机器人」落到生产画布（复用 demoCanvasLanding，引导与官网共用一份）"
+      "reason": "官网活演示舞台：把示例项目「修好一个小机器人」落到生产画布（./robotStoryboard.ts 的分镜走 ./robotLanding.ts 落画布）"
     },
     {
       "path": "src/siteDemo/kit/DemoStage.tsx",
@@ -7100,6 +7100,54 @@
     {
       "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
       "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
+    },
+    {
+      "path": "electron/agentLane/laneBundledConversation.mts",
+      "reason": "随包片子自带的那段对话：把几句话写成 Nomi 会话存档认得的样子，读写都走 pi 自己的会话存档"
+    },
+    {
+      "path": "electron/assets/phonePhoto.ts",
+      "reason": "手机照片进素材库的约定：认 HEIC、原件不动、存一份 JPG、坏的那张报哪一类；解码用现成的 libheif-js，编码用随包的 ffmpeg，自己不写解码。查证见 docs/engineering/direction-checks/2026-12-27-newcomer-first-film.md"
+    },
+    {
+      "path": "electron/shared/firstFilm.ts",
+      "reason": "随包片子「冬禾护手霜」的内容：三段画面、七句字幕、名字和编号，主进程与界面共用这一份"
+    },
+    {
+      "path": "src/i18n/locales/firstFilm.ts",
+      "reason": "第一屏与随包片子的界面文案，与其他 locales 同为 Nomi 自己的词典分片"
+    },
+    {
+      "path": "src/siteDemo/kit/robotLanding.ts",
+      "reason": "官网活演示：把「修好一个小机器人」的分镜落到生产画布，内容从 src/workbench/onboarding 原样搬来"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FilmLine.tsx",
+      "reason": "项目库第一屏：片子最后那句字的样子，选中框用预览页同一套"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FirstFilmPlayer.tsx",
+      "reason": "项目库第一屏：放随包片子，画面、字幕与配乐都走生产的时间轴预览"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FirstFilmScreen.tsx",
+      "reason": "项目库第一屏的排版：左边助手说话，右边片子"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FirstFilmStage.tsx",
+      "reason": "项目库第一屏：片子加「改这行字」的入口"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/StartElsewhere.tsx",
+      "reason": "项目库右上角「新建项目」与旁边的「打开文件夹」小菜单，用现成的 WorkbenchMenu"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmEntry.ts",
+      "reason": "再点一次打开的还是他那份：按 seedKey 找随包片子的项目，没有才建"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmProject.ts",
+      "reason": "随包片子落成一个真项目：画布卡片与时间轴都用生产的建法"
     },
     {
       "path": "electron/assets/landTaskLastFrame.ts",
@@ -7650,10 +7698,13 @@
     },
     {
       "id": "lane-context-config",
-      "capability": "压缩设置换算与摘要指令、按体积挑哪几张旧图去掉、模型 provider 装配、桌面领域端口的适配",
+      "capability": "这段对话占了多少的量法、什么时候整理和提前写要点、摘要指令、清旧读数和旧图、创作者改要点、模型 provider 装配、桌面领域端口的适配",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneContextBudget.mts",
+        "electron/agentLane/laneContextMeter.mts",
+        "electron/agentLane/laneTidying.mts",
+        "electron/agentLane/laneSummaryEdits.mts",
         "electron/agentLane/laneModelContext.ts",
         "electron/agentLane/laneModelProvider.mts",
         "electron/agentLane/laneModelCost.mts",
@@ -7665,8 +7716,12 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：到线、切点、留尾巴、写进对话文件都是它的，我们只给几个数和摘要指令）",
-          "source": "electron/agentLane/laneContextBudget.mts:1"
+          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：切点、留尾巴、写进对话文件都是它的；它每次要决定时来问，我们只答「到没到线、留多少」）",
+          "source": "electron/agentLane/laneTidying.mts:1"
+        },
+        {
+          "name": "pi 的 estimateTokens（没用：4 个字母算一个 token，中文少算到四分之一，32K 和 128K 窗口都会发出装不下的请求）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js:201"
         },
         {
           "name": "pi 的 createProvider / ModelCost / calculateCost（在用）",
@@ -7677,8 +7732,8 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
         }
       ],
-      "whyNotIntegrated": "都是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
-      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures"
+      "whyNotIntegrated": "pi 没有的才写：中文准的量法；快到线先清旧读数、后台先写好要点（pi 到线才写，创作者干等）；换上时把片子现状从项目重读一遍；创作者改要点。其余是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
+      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures；pi 能提前在后台写摘要、或估 token 认得中文时，删掉 laneTidying.mts / laneContextMeter.mts 里对应那段"
     },
     {
       "id": "telemetry-pipeline",

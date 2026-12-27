@@ -9,6 +9,7 @@ import { V4Row } from './AgentPanelV4Row'
 //   ｜       竖分隔：左边是「这条消息带什么」，右边是「怎么执行」。
 //   Skill    IconPackage + 文字；选中后引用落成**上方那颗 chip**——钮上不再点第二次名
 //            （2026-09-10：一件事两处反馈，用户读成「这个点是另一个状态」）。
+//   圈       这段对话占了多少；点开看明细、整理（AgentPanelV4Context，拍板图 2026-12-26 用量圈）。
 //   权限     文字胶囊（参照 MiniMax「自动 ▾」），三档映射合同 approvalPolicy。
 //   ↑        圆形发送；运行中变 ■ 停止，占位文案改「可继续输入，将排队发送」。
 //
@@ -53,9 +54,10 @@ import {
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
+import { V4ContextRing, type V4TidyControls } from './AgentPanelV4Context'
 import { TimelineSelectionChip } from './TimelineSelectionChip'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
-import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
+import type { ComposerMode, ComposerPopover, ContextUsage, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
@@ -136,6 +138,8 @@ export type AgentPanelV4ComposerProps = {
   modelIcon?: NomiIdentityIconSource
   /** 当前对话的推理档位与模型支持列表（由 pi `getSupportedThinkingLevels` 单源导出）；只读，钮上带「· 档」用。 */
   thinking?: LaneThinking
+  /** 这段对话占了多少，和整理它的动作。不给就不放圈（设计实验室里只看输入框的格子）。 */
+  context?: Readonly<{ usage: ContextUsage; tidy: V4TidyControls }>
   /** 当前打开的弹层；一次只开一个（定稿）。 */
   openPopover?: ComposerPopover | null
   onTogglePopover?: (popover: ComposerPopover, open?: boolean) => void
@@ -163,7 +167,7 @@ export type AgentPanelV4ComposerProps = {
    * 剪辑页右边那张卡里的排法：第一行是形象、输入、发送；模型、技能、用量、权限在第二行。
    * `brief` = 选着一段时平时只有第一行，光标进来或者写了东西，第二行才出来。不给 = 另外三页的排法。
    */
-  card?: Readonly<{ placeholder: string; face?: React.ReactNode; ring?: React.ReactNode; brief?: boolean }>
+  card?: Readonly<{ placeholder: string; face?: React.ReactNode; brief?: boolean }>
 }
 
 /** 没交草稿 owner：空框、只读（只从类型上引用入口模块，几份测试只替换了入口那一个导出）。 */
@@ -186,6 +190,7 @@ export function AgentPanelV4Composer({
   modelLabel,
   modelIcon,
   thinking,
+  context,
   openPopover = null,
   onTogglePopover,
   popover,
@@ -237,7 +242,10 @@ export function AgentPanelV4Composer({
   // 「有东西可发」是**一个**判据，发送钮的长相、它的 disabled、以及 Enter 那条路都从这里取，
   // 免得三处各判一次、以后有人只改了其中一处（长相灰着但 Enter 还能发＝还是在假装能发）。
   const text = value.trim()
-  const canSend = !admitting && text !== '/' && Boolean(chips?.length || text)
+  const written = text !== '/' && Boolean(chips?.length || text)
+  /** 装满了、「先整理」的弹窗正开着：这句发不出去，钮和回车都停用。关着时照样能按，按了就打开它。 */
+  const held = written && !running && openPopover === 'context' && context?.usage.full === true
+  const canSend = !admitting && written && !held
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
   const stopping = running && !canSend
   // 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
@@ -355,11 +363,11 @@ export function AgentPanelV4Composer({
           头部头像左边全被**永久**裁掉。让模型钮成为那个会缩的（`min-w-0` + 名字 truncate），
           这一行就再也宽不过面板。 */}
       {/* 外层是尺寸容器，里面那一排按它的内容宽收紧（容器查询管不到容器自己，所以分两层）：
-          · 行内容宽 286–319（面板约 320–350）：控件间距 6 → 4。面板 340（1100 宽停靠）时带字的一排比行宽多 3 左右，
-            发送钮压在输入框边上；
-          · 行内容宽 ≤ 285（面板 < 320）：「Skill」只留图标（悬停出字），模型钮上的档位去掉「·」，间距再收到 2；
+          · 行内容宽 ≤ 403（面板 < 430）：「Skill」只留图标（悬停出字），不写窗口大小的模型那格只留数字；
+          · 行内容宽 ≤ 379：控件间距 6 → 2；
+          · 行内容宽 ≤ 303（面板 < 330）：模型图标和档位前的「·」不画；≤ 293（面板 < 320）：圈的点按区 28 → 24；
           · 模型钮保底 56 宽、名字家族名先让、版本和型号最后让（WindowNarrow 板 composer.tight；AgentModelThinking 板 agent.composer.model-level）。
-          2026-12-05 推理档位并进模型钮（单独的推理钮 + 分隔线删掉），这一排在 1100 / 1060 都不再挤。
+          2026-12-05 推理档位并进模型钮，2026-12-27 用量圈搬进这一排：先收字最多、悬停就能看全的「Skill」。
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
       <div
         className={cn('h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]', card && '-mt-1 h-[34px] px-2 pb-1 pt-0',
@@ -401,7 +409,7 @@ export function AgentPanelV4Composer({
                   aria-label={t('agentPanelV4.skill')}
                 >
                   <IconPackage size={16} />
-                  {card ? null : <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>}
+                  {card ? null : <span className="[@container_(max-width:403px)]:hidden">{t('agentPanelV4.skill')}</span>}
                 </V4Row>
               </span>
             </TooltipTrigger>
@@ -414,7 +422,15 @@ export function AgentPanelV4Composer({
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。
             模型钮按 data-v4-composer-spare 找它，量家族名能分到多宽（familyRoom）。 */}
         <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" data-v4-composer-spare="" />
-        {card?.ring}
+        {context ? (
+          <V4ContextRing
+            {...context}
+            open={openPopover === 'context'}
+            held={held}
+            coversComposer={panelHeight < 560}
+            onToggle={(open) => onTogglePopover?.('context', open)}
+          />
+        ) : null}
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>
             <TooltipTrigger asChild>

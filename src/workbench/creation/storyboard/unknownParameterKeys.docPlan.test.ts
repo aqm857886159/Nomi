@@ -91,6 +91,17 @@ describe('文稿方案 · 模型写的未知键', () => {
     expect(paramsOfShots(operationId)).toEqual(shots.map((_, i) => ({ aspect_ratio: i === 2 ? '9:16' : '16:9' })))
   })
 
+  it('回执照实说左边开没开着这一份：开着就是开着，他在写别的就不许说开着', async () => {
+    const request = lane()
+    const openedOf = (reply: { result?: Record<string, unknown> }) => (reply.result?.storyboardSaved ?? reply.result?.storyboardExtended ?? reply.result) as { opened?: boolean }
+    expect(openedOf(await request('r1')({ media: 'image', model, shots: [shot('开场')] })).opened).toBe(false)
+    const operationId = designs()[0].id
+    useWorkbenchStore.getState().openStoryboardDesign(operationId, 'doc')
+    useWorkbenchStore.getState().setWorkspaceMode('storyboard')
+    expect(openedOf(await request('r2')({ operationId, media: 'image', model, shots: [shot('第二镜')] })).opened).toBe(true)
+    expect(openedOf(await request('r3')({ operationId, items: [{ shotId: 'shot-2', prompt: '夜景' }] })).opened).toBe(true)
+  })
+
   it('文稿回执仅报第三镜实际保存的五秒，不拿最初的十秒当结果', async () => {
     const request = lane()
     const shots = Array.from({ length: 6 }, (_, i) => ({

@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
 import { expect, clickOrFail, proveProbe, expectAbsent, applyColorSchemeForShot, waitForVisualQuiescence } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -52,10 +53,13 @@ fs.writeFileSync(brokenSkillPath, '---\nname: walk-broken-manifest\ndescription:
 const notSkillPath = path.join(skillFiles, 'notes.txt')
 fs.writeFileSync(notSkillPath, 'not a skill')
 
+// 一个项目都没有时不露三个标签：先放一个项目。
+const projects = await buildWorld({ projects: [{ name: '走查' }] })
 const run = await launchNomiApp({
   name: 'library-layout',
   settleMs: 0,
   settingsDir,
+  projectsDir: projects.projectsDir,
   viewportSize: { width: 1440, height: 900 },
   mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs'), path.join(repoRoot, 'tests', 'ux', '_promptLibraryReadGate.cjs')],
   env: { NOMI_TEST_NETWORK_GUARD: '1' },

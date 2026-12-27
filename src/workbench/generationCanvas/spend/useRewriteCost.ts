@@ -2,13 +2,13 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTextBrain } from '../../api/promptLibraryApi'
 import { rewriteTaskRequest } from '../../creation/aiRewrite/rewritePrompt'
-import { sendCostAmountText } from './sendCostFormat'
+import { sendCostPrinted, sendCostRoughPrinted } from './sendCostFormat'
 import { useSendCostUnit } from './sendCostUnitStore'
 import { usePricePreview } from './useNodePricePreview'
 import { sendCostState } from './useSendCost'
 
 /**
- * 点一下「帮写」约多少，写成一句字（「≈0.4 积分」），单位跟发送键走。问的就是点下去会发的那一份请求。
+ * 点一下「帮写」约多少，写成一句字（「约 0.4 积分」），单位跟发送键走。问的就是点下去会发的那一份请求。
  * `prompt` 只在指着这颗键时才给，null = 不问；没有价钱资料、一时读不到选的模型，都是空的，不写「未知」。
  */
 export function useRewriteCost(prompt: string | null): string | undefined {
@@ -30,7 +30,7 @@ export function useRewriteCost(prompt: string | null): string | undefined {
   const last = React.useRef(preview.quote)
   if (preview.vendorKey && !preview.pending) last.current = preview.quote
   const state = sendCostState(preview.pending ? { ...preview, quote: last.current } : preview, { idle: true })
-  if (state.kind === 'rough') return sendCostAmountText(state.rough, t, i18n.language, unit)
-  if (state.kind === 'quote') return sendCostAmountText(state.quote, t, i18n.language, unit)
+  if (state.kind === 'rough') return sendCostRoughPrinted(state.rough, i18n.language, unit, t).text
+  if (state.kind === 'quote') return sendCostPrinted(state.quote, i18n.language, unit, t).text
   return undefined
 }
