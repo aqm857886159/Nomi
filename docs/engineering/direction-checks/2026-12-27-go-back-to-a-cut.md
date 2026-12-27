@@ -33,7 +33,7 @@
 
 | 预测 | 怎么验证 |
 |---|---|
-| 有人在 project.json 里加一个 `timelineVersions` 数组 | 60 镜、120 句字幕的片子，五十版不压缩约 4 MB，每次自动存盘都要重写一遍 |
+| 有人在 project.json 里加一个 `timelineVersions` 数组 | 60 镜、120 句字幕的片子，五十版约 4 MB，每次自动存盘都要重写一遍；现在五十版、两百版的 project.json 都还是 118 KB |
 | 为了省地方只存差别，中间坏一份，后面的全打不开 | 删掉中间一份再读最后一份 |
 | 换了清晰度也冒出一版 | 只改清晰度，看列表多不多一行 |
 
@@ -55,9 +55,9 @@
 |---|---|---|
 | L1 `zundo`（https://github.com/charkour/zundo） | 会话里的撤销重做 | 仓里已经在用，管撤销；它不落盘，也没有「一段算一版」 |
 | L1 `atomically`（https://github.com/fabiospampinato/atomically） | 写到一半断电不留半个文件 | 用。仓里的写盘已经走它 |
-| L1 Node 自带 zlib（https://nodejs.org/api/zlib.html） | 压缩 | 用。实测一版缩到原来的十几分之一，不必再存差别 |
+| L1 Node 自带 zlib（https://nodejs.org/api/zlib.html） | 压缩 | 用。60 镜、120 句字幕的片子，一版从 118 KB 压到 15 KB，不必再存差别 |
 | L2 `isomorphic-git`（https://github.com/isomorphic-git/isomorphic-git） | 版本、去重、压缩都有 | 不用。要在创作者的项目文件夹里建一个仓库；他自己用 git 管项目时会撞上，换来的去重一个内容号就够 |
-| L2 `jsondiffpatch`（https://github.com/benjamine/jsondiffpatch） | 只存差别 | 不用。断一环后面全丢；整份压完只有几 KB，省下的地方不值这个险 |
+| L2 `jsondiffpatch`（https://github.com/benjamine/jsondiffpatch） | 只存差别 | 不用。断一环后面全丢；整份压完 15 KB，两百版不到 3 MB，省下的地方不值这个险 |
 | L3 系统自带的文件历史（macOS Versions、Windows 文件历史记录） | 整个文件按时间留 | 不用。按整个文件退，画布和分镜会跟着退；两边系统做法也不一样 |
 | L3 仓里的 `electron/events/eventLogRepository.ts` | 记发生过什么 | 不用。它一条最多 4 KB 而且脱敏，装不下一整版片子 |
 
