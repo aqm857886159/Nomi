@@ -87,7 +87,7 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     const created = createWorkspaceProject({ rootPath: root, record: { name: "Unbound", payload: {} } }, repoDeps);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
 
-    removeWorkspaceProjectReference(created.id, repoDeps);
+    await removeWorkspaceProjectReference(created.id, repoDeps);
 
     expect(fs.existsSync(root)).toBe(true);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBeNull();

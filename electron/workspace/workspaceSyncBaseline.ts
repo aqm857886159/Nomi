@@ -112,9 +112,32 @@ function registeredProject(store: BaselineStore, id: string, local: LocalPublica
   return local && entry && matches(entry, local.from) ? local.to : entry;
 }
 
+/** 仅供本机删除凭据核对地址摘要。基线自身不证明来源、身份或授权。 */
+export async function recordedWorkspaceSyncRoots(settingsRoot: string, ids: readonly string[]) {
+  const roots = new Map<string, string>();
+  const { store, writable } = await readStoreAsync(settingsRoot);
+  if (!writable) return roots;
+  const file = baselinePath(settingsRoot);
+  for (const id of ids) {
+    if (!Object.hasOwn(store.projects, id) || activeAsyncBaselineWrites.get(file)?.id === id
+      || unrecorded.has(publicationKey(file, id))) continue;
+    const baseline = store.projects[id];
+    if (!baseline.pending) roots.set(id, baseline.rootPath);
+  }
+  return roots;
+}
+
 export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string) {
+  return baselineForRoot(settingsRoot, projectId, rootPath, readStore(settingsRoot));
+}
+
+export async function readWorkspaceSyncBaselineAsync(settingsRoot: string, projectId: string, rootPath: string) {
+  const state = await readStoreAsync(settingsRoot).catch(missingStore);
+  return baselineForRoot(settingsRoot, projectId, rootPath, state);
+}
+
+function baselineForRoot(settingsRoot: string, projectId: string, rootPath: string, { store, writable }: ReturnType<typeof readStore>) {
   const id = String(projectId || "").trim();
-  const { store, writable } = readStore(settingsRoot);
   const baseline = registeredProject(store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)));
   if (!baseline || baseline.rootPath !== path.resolve(rootPath)) return writable ? null : undefined;
   return baseline;

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { hasWorkspaceManifest } from "./workspaceManifest";
 import { findAppOwnedLocation, isPathInside } from "./workspaceLocationPolicy";
 import type { MessageBoxOptions, SaveDialogOptions } from "electron";
@@ -236,12 +237,13 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
     if (choice.status === "existing") {
       // 重选只确认位置。用登记时的路径核对内容，不能走新建的首次确认。
       const settingsRoot = getSettingsRoot();
-      const binding = [...listRegisteredWorkspaceRoots(settingsRoot)].find(([, root]) => path.relative(root, rootPath) === "");
-      if (!binding) return reject("changed");
-      const [id, registeredRoot] = binding;
-      const batch = await inspectProjectsSyncBatch(settingsRoot, [id], { rootPathOf: () => registeredRoot });
+      const { id, registeredRoot } = choice;
+      if (listRegisteredWorkspaceRoots(settingsRoot).get(id) !== registeredRoot) return reject("changed");
+      const batch = await inspectProjectsSyncBatch(settingsRoot, [id], {
+        rootPathOf: () => registeredRoot, readOnly: registeredRoot !== rootPath,
+      });
       const rechecked = await registration.prepare(rootPath);
-      if (rechecked.status !== "existing" || listRegisteredWorkspaceRoots(settingsRoot).get(id) !== registeredRoot) {
+      if (!isDeepStrictEqual(choice, rechecked) || listRegisteredWorkspaceRoots(settingsRoot).get(id) !== registeredRoot) {
         return reject("changed");
       }
       const status = batch[id]?.status;

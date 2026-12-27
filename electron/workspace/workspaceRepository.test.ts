@@ -363,7 +363,7 @@ describe("workspace repository", () => {
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(corrupt);
   });
 
-  it("removes a project reference without deleting rootPath", () => {
+  it("removes a project reference without deleting rootPath", async () => {
     const selectedRoot = makeTempDir();
     const repoDeps = deps();
     const created = createWorkspaceProject(
@@ -371,7 +371,7 @@ describe("workspace repository", () => {
       repoDeps,
     );
 
-    const result = removeWorkspaceProjectReference(created.id, repoDeps);
+    const result = await removeWorkspaceProjectReference(created.id, repoDeps);
 
     expect(result).toEqual({ id: created.id, deleted: false });
     expect(readWorkspaceProject(created.id, repoDeps)).toBeNull();

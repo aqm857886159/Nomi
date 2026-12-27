@@ -20,7 +20,8 @@ export type RecoveryPreview = {
 };
 export type RecoveryInspection = { status: "healthy" | "unknown" | "unavailable" } |
   { status: "damaged"; preview: (selectedRoots: readonly string[]) => Promise<RecoveryPreview> };
-export type RegistrationInspection = { status: "existing" | "uninitialized" | "blocked" | "unavailable" } |
+export type RegistrationInspection = { status: "uninitialized" | "blocked" | "unavailable" } |
+  { status: "existing"; id: string; registeredRoot: string; proof: Exclude<Awaited<ReturnType<typeof inspectFolder>>, string> } |
   { status: "candidate"; item: RecoveryItem; commit: (options: Confirmation) => Promise<RecoveryResult> };
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof inspectRegistryForRecovery>>>;
@@ -192,14 +193,30 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
     const snapshot = await inspectRegistryForRecovery(deps.settingsRoot);
     if (!snapshot || snapshot.damaged) return { status: "unavailable" };
     const candidate = await inspectFolder(selectedRoot);
-    const same = snapshot.entries.find(row => samePath(row.rootPath, selectedRoot));
-    if (candidate === "empty" && !same) return { status: "uninitialized" };
+    const selected = path.resolve(selectedRoot);
+    const named = snapshot.entries.filter(row => samePath(row.rootPath, selected));
+    if (candidate === "empty" && !named.length) return { status: "uninitialized" };
     if (typeof candidate === "string") return { status: "blocked" };
-    if (same) {
-      const duplicate = snapshot.entries.some(row => row !== same && samePath(row.rootPath, selectedRoot));
-      return { status: !duplicate && same.id === candidate.identity.id ? "existing" : "blocked" };
+    const { id } = candidate.identity;
+    const registered = snapshot.entries.find(row => row.id === id);
+    if (named.some(row => row !== registered)) return { status: "blocked" };
+    if (registered) {
+      const registeredRoot = path.resolve(registered.rootPath);
+      if (registeredRoot !== selected) {
+        // 大小写只筛候选。原登记和所选路径必须同时可读，且目录实例、主备和项目身份均相同。
+        if (path.dirname(registeredRoot) !== path.dirname(selected)
+          || path.basename(registeredRoot).toLowerCase() !== path.basename(selected).toLowerCase()
+          || snapshot.entries.some(row => row !== registered && path.resolve(row.rootPath).toLowerCase() === selected.toLowerCase())
+          || !candidate.directory.dev || !candidate.directory.ino || !candidate.directory.birth) return { status: "blocked" };
+        if (!await stat(registeredRoot)) return { status: "blocked" };
+        const prior = await inspectFolder(registeredRoot);
+        if (typeof prior === "string" || prior.directory.canonical.toLowerCase() !== candidate.directory.canonical.toLowerCase()
+          || !isDeepStrictEqual(candidate, { ...prior, directory: { ...prior.directory, canonical: candidate.directory.canonical } })) {
+          return { status: "blocked" };
+        }
+      }
+      return { status: "existing", id, registeredRoot, proof: candidate };
     }
-    if (snapshot.entries.some(row => row.id === candidate.identity.id)) return { status: "blocked" };
     const preview = await plan(snapshot, deps, [selectedRoot]);
     const item = preview.items.find(row => row.state === "add" && samePath(row.rootPath, selectedRoot));
     if (!preview.canCommit || !item || item.id !== candidate.identity.id) return { status: "blocked" };

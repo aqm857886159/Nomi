@@ -177,27 +177,27 @@ describe("workspace registry", () => {
     readSpy.mockRestore();
   });
 
-  it("removes a workspace reference without deleting the folder", () => {
+  it("removes a workspace reference without deleting the folder", async () => {
     const settingsRoot = makeTempDir();
     const workspaceRoot = makeTempDir();
     fs.writeFileSync(path.join(workspaceRoot, "script.md"), "hello");
     bindWorkspaceLocation(settingsRoot, binding("project-1", workspaceRoot, "Keep Folder"));
 
-    const entries = removeWorkspaceReference(settingsRoot, "project-1");
+    const entries = await removeWorkspaceReference(settingsRoot, "project-1");
 
     expect(entries).toEqual([]);
     expect(fs.existsSync(path.join(workspaceRoot, "script.md"))).toBe(true);
   });
 
-  it("rejects bindings without an explicit rootPath (the registry never copies a manifest's lastKnownRootPath)", () => {
+  it("rejects bindings without an explicit rootPath (the registry never copies a manifest's lastKnownRootPath)", async () => {
     const settingsRoot = makeTempDir();
 
     expect(() => bindWorkspaceLocation(settingsRoot, binding("project-1", ""))).toThrow(/rootPath/i);
-    expect(() => bindWorkspaceLocations(settingsRoot, [binding("project-1", "  ")])).toThrow(/rootPath/i);
+    await expect(bindWorkspaceLocations(settingsRoot, [binding("project-1", "  ")])).rejects.toThrow(/rootPath/i);
     expect(listRecentWorkspaces(settingsRoot)).toEqual([]);
   });
 
-  it("refuses to rebind an id whose registered folder still holds it (a copy), in single and batch form", () => {
+  it("refuses to rebind an id whose registered folder still holds it (a copy), in single and batch form", async () => {
     const settingsRoot = makeTempDir();
     const original = makeTempDir();
     const copy = makeTempDir();
@@ -213,7 +213,7 @@ describe("workspace registry", () => {
       thrown = error;
     }
     expect(workspaceFolderCopy(thrown)).toEqual({ projectName: "原片", originalRootPath: path.resolve(original) });
-    const batch = bindWorkspaceLocations(settingsRoot, [binding("project-1", copy, "原片")]);
+    const batch = await bindWorkspaceLocations(settingsRoot, [binding("project-1", copy, "原片")]);
     expect(batch.conflicts).toEqual([expect.objectContaining({ boundRootPath: path.resolve(original) })]);
     expect(fs.readFileSync(recentWorkspacesPath(settingsRoot), "utf8")).toBe(before);
   });

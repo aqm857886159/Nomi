@@ -6,6 +6,7 @@ import pLimit from "p-limit";
 import { retryOnSharingViolation, retryOnSharingViolationAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { logWarn } from "../logging/logger";
+import { hasTrashReceipt, pendingTrashReceipts, reservedTrashTargets, updateTrashReceipts, type returnedNativeProjects, type TrashReceipt } from "./workspaceTrashReceipt";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
   normalizeRecentWorkspaceEntry,
@@ -327,6 +328,16 @@ export function listRegisteredWorkspaceRoots(settingsRoot: string): Map<string, 
   return new Map(readRecentWorkspaceEntries(settingsRoot).map((entry) => [entry.id, path.resolve(entry.rootPath)]));
 }
 
+/** 点卡与正文读取共用，只取精确 id 的登记。与同步读一样优先看同进程正在发布的条目。 */
+export async function findRegisteredWorkspaceRootAsync(settingsRoot: string, projectId: string): Promise<string | null> {
+  if (!projectId || projectId !== projectId.trim()) return null;
+  const key = registryLockDir(settingsRoot);
+  const active = () => activeAsyncRegistryLocks.get(key)?.entries;
+  const entries = active() ?? await readRegistryDiskAsync(settingsRoot);
+  const entry = (active() ?? entries).find(item => item.id === projectId);
+  return entry ? path.resolve(entry.rootPath) : null;
+}
+
 export function findRecentWorkspace(
   settingsRoot: string,
   projectId: string,
@@ -489,18 +500,21 @@ function assertFolderCandidate(entries: RecentWorkspaceEntry[], candidate: Works
 }
 
 // 检查实际文件，也保留同进程进行中的冲突提示。这里只能提前拒绝，不能代替登记时重查。
-function checkBeforeInitialization(settingsRoot: string, disk: RecentWorkspaceEntry[], candidate: WorkspaceFolderCandidate): void {
+function checkBeforeInitialization(settingsRoot: string, disk: RecentWorkspaceEntry[], candidate: WorkspaceFolderCandidate): RecentWorkspaceEntry[] {
   assertFolderCandidate(disk, candidate);
   const pending = activeAsyncRegistryLocks.get(registryLockDir(settingsRoot))?.entries;
   if (pending) assertFolderCandidate(pending, candidate);
+  return pending ?? disk;
 }
 
 export function assertWorkspaceFolderBindable(settingsRoot: string, candidate: WorkspaceFolderCandidate): void {
   checkBeforeInitialization(settingsRoot, readRegistryDisk(settingsRoot), candidate);
 }
 
-export async function assertWorkspaceFolderBindableAsync(settingsRoot: string, candidate: WorkspaceFolderCandidate): Promise<void> {
-  checkBeforeInitialization(settingsRoot, await readRegistryDiskAsync(settingsRoot), candidate);
+export async function assertWorkspaceFolderBindableAsync(settingsRoot: string, candidate: WorkspaceFolderCandidate): Promise<string[]> {
+  // 自动命名复用刚核过的登记，避免在主线程再读一遍整表。
+  const entries = checkBeforeInitialization(settingsRoot, await readRegistryDiskAsync(settingsRoot), candidate);
+  return entries.map(entry => entry.name);
 }
 
 /** 单条登记：新建 / 打开 / 保存 / 恢复。撞上还在的原件抛 WorkspaceFolderCopyError，登记不动。 */
@@ -540,7 +554,8 @@ function applyWorkspaceBindingsBatch(
   for (const binding of bindings) {
     // 批量发现只有新增权。旧登记离线也不能借同号自动改绑。
     const existing = entries.find(row => row.id === binding.id);
-    if (existing && !sameFolder(existing.rootPath, binding.rootPath)) {
+    // 同一目录的另一种拼写也不能替换原路径，同步依据按原路径精确匹配。
+    if (existing && path.resolve(existing.rootPath) !== path.resolve(binding.rootPath)) {
       conflicts.push({ binding, boundRootPath: existing.rootPath, boundName: existing.name });
       continue;
     }
@@ -550,22 +565,43 @@ function applyWorkspaceBindingsBatch(
 }
 
 /**
- * 批量登记（启动对账一次登记 N 个，性能根因边界三）：一次取锁、一次读、一次写。逐条登记在「发现阶段一次登记 N 个项目」时
- * 是 O(n²) 写放大（实测 346 条 = 1752ms）。批量发现不能改绑已有位置，原登记不动，冲突照实返回
- * （默认根里复制一份后只是重启，登记不再在原件和副本之间来回改绑——特征测试 2g）。空数组不取锁、不写盘。
+ * 首次发现批量登记，一次取锁、一次读表、最多一次写入。已有位置（包括离线位置）不因同号候选改绑。
+ * 还原只接受持有本机删除凭据、先前登记在旧默认位置的原生项目。显式选回仍需独立确认。
  */
-export function bindWorkspaceLocations(
+export async function bindWorkspaceLocations(
   settingsRoot: string,
   bindings: WorkspaceLocationBinding[],
-): { entries: RecentWorkspaceEntry[]; conflicts: WorkspaceLocationConflict[] } {
+  restored: Awaited<ReturnType<typeof returnedNativeProjects>> = [],
+): Promise<{ entries: RecentWorkspaceEntry[]; conflicts: WorkspaceLocationConflict[] }> {
   for (const binding of bindings) assertExplicitBinding(binding);
-  if (!bindings.length) {
-    return { entries: sortRecentWorkspaces(readRecentWorkspaceEntries(settingsRoot)), conflicts: [] };
+  if (!bindings.length && !restored.length) {
+    return { entries: sortRecentWorkspaces(await readRegistryDiskAsync(settingsRoot)), conflicts: [] };
   }
 
-  return withRegistryLock(settingsRoot, (owner) => {
-    const { entries: next, conflicts, changed } = applyWorkspaceBindingsBatch(readRecentWorkspaceEntries(settingsRoot), bindings);
-    if (changed) writeRecentWorkspaces(settingsRoot, next, owner);
+  return withRegistryLockAsync(settingsRoot, async owner => {
+    const entries = await readRegistryDiskAsync(settingsRoot);
+    const pending = restored.length ? await pendingTrashReceipts(settingsRoot) : [];
+    // 线索只限制自动发现。显式打开仍走原来的用户确认。
+    const reserved = await reservedTrashTargets(settingsRoot);
+    const accepted = reserved ? bindings.filter(binding => !reserved(binding.id, binding.rootPath)) : [...bindings];
+    const restoredIds = new Set<string>();
+    for (const { binding, verify } of restored) {
+      if (entries.some(entry => entry.id === binding.id || path.relative(entry.rootPath, binding.rootPath) === "")) continue;
+      if (await verify(pending)) {
+        accepted.push(binding);
+        restoredIds.add(binding.id);
+      }
+    }
+    const { entries: next, conflicts, changed } = applyWorkspaceBindingsBatch(entries, accepted);
+    if (changed) {
+      checkLock(owner, await fsp.lstat(registryLockDir(settingsRoot), { bigint: true }));
+      await writeRecentWorkspacesAsync(settingsRoot, next);
+      // 写入登记成功后才消费线索。若两步间退出，下次发现跳过已经登记的项目。
+      if (restoredIds.size) {
+        try { await updateTrashReceipts(settingsRoot, restoredIds); }
+        catch { logWarn("workspace", "trash-receipt-unavailable", {}); }
+      }
+    }
     return { entries: next, conflicts };
   });
 }
@@ -590,10 +626,22 @@ export function listRegisteredRootPaths(settingsRoot: string): Set<string> {
   return known;
 }
 
-export function removeWorkspaceReference(settingsRoot: string, projectId: string): RecentWorkspaceEntry[] {
-  return withRegistryLock(settingsRoot, (owner) => {
-    const next = readRecentWorkspaceEntries(settingsRoot).filter((entry) => entry.id !== projectId);
-    writeRecentWorkspaces(settingsRoot, next, owner);
+export async function removeWorkspaceReference(settingsRoot: string, projectId: string, receipt?: TrashReceipt): Promise<RecentWorkspaceEntry[]> {
+  return withRegistryLockAsync(settingsRoot, async owner => {
+    const entries = await readRegistryDiskAsync(settingsRoot);
+    const entry = entries.find(item => item.id === projectId);
+    if (receipt && (receipt.id !== projectId || entry?.rootPath !== receipt.rootPath || entry.source !== "native"
+      || entry.nativeRootPath !== path.dirname(receipt.rootPath))) return entries;
+    const forget = new Set([projectId]);
+    if (!receipt && await hasTrashReceipt(settingsRoot, projectId)) await updateTrashReceipts(settingsRoot, forget);
+    if (!entry) return entries;
+    const next = entries.filter(item => item.id !== projectId);
+    checkLock(owner, await fsp.lstat(registryLockDir(settingsRoot), { bigint: true }));
+    await writeRecentWorkspacesAsync(settingsRoot, next);
+    if (receipt) {
+      try { await updateTrashReceipts(settingsRoot, forget, receipt); }
+      catch { logWarn("workspace", "trash-receipt-unavailable", { projectId }); }
+    }
     return next;
   });
 }

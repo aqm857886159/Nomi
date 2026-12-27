@@ -217,7 +217,7 @@ function isRegisteredRoot(known: Set<string>, projectRoot: string): boolean {
 // （只触碰未注册目录 + 无锁快照读）。2026-06-14 的 4acbcd3d 只装了这个 guard 就宣称
 // 「列举只走 registry」，结果每次冷启动的首次列举仍然 O(磁盘项目数) 全量重读重注册
 // （346 项目 = 9.1s 冻屏）。两层缺一不可，别再把 guard 当成完整答案。
-const discoveredRoots = new Set<string>();
+const discoveredRoots = new Map<string, Promise<void>>();
 
 /**
  * 一次性发现：每个默认根每进程只真正扫盘一次；后续调用返回空（不重复 O(N) fs 读+重注册）。
@@ -226,19 +226,27 @@ const discoveredRoots = new Set<string>();
  * `discoverLegacyProjects` 的 registry 增量对账负责压到 O(新增项目数)——两者是不同层面的
  * 保护，缺了后者时 guard 挡不住「每次冷启动把全库重读重注册一遍」（2026-09-03 性能根因）。
  */
-export function discoverLegacyProjectsOnce(
+export async function discoverLegacyProjectsOnce(
   defaultProjectsRoot: string,
   options: LegacyDiscoveryOptions = {},
-  register?: (projects: DiscoveredWorkspace[]) => void,
-): DiscoveredWorkspace[] {
+  register?: (projects: DiscoveredWorkspace[]) => Promise<void>,
+): Promise<DiscoveredWorkspace[]> {
   const root = path.resolve(defaultProjectsRoot);
-  if (discoveredRoots.has(root)) {
+  const previous = discoveredRoots.get(root);
+  if (previous) {
+    await previous;
     return [];
   }
   const projects = discoverLegacyProjects(root, options);
-  register?.(projects);
-  discoveredRoots.add(root);
-  return projects;
+  const ready = register?.(projects) ?? Promise.resolve();
+  discoveredRoots.set(root, ready);
+  try {
+    await ready;
+    return projects;
+  } catch (error) {
+    if (discoveredRoots.get(root) === ready) discoveredRoots.delete(root);
+    throw error;
+  }
 }
 
 /** 显式同步入口：清掉一次性 guard，让下一次 discoverLegacyProjectsOnce 重新扫盘（首次启动/显式刷新/新建后）。 */

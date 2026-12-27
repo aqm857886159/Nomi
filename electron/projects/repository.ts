@@ -9,7 +9,7 @@ import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewp
 import { ensureExportDirs } from "../export/exportPaths";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
 import type { JsonRecord } from "../jsonUtils";
-import { PROJECT_FILE, ensureDir, getProjectLocationState, getProjectsRoot, getWorkspaceRepositoryDeps, readJson } from "../runtimePaths";
+import { PROJECT_FILE, ensureDir, getProjectLocationState, getProjectsRoot, getSettingsRoot, getWorkspaceRepositoryDeps, readJson } from "../runtimePaths";
 import { logWarn } from "../logging/logger";
 import {
   discoverLegacyProjectsOnce,
@@ -18,9 +18,11 @@ import {
 } from "../workspace/legacyProjectMigration";
 import {
   bindWorkspaceLocations,
+  listRegisteredProjectIds,
   findRecentWorkspace,
   removeWorkspaceReference,
 } from "../workspace/workspaceRegistry";
+import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
@@ -165,10 +167,15 @@ export async function listProjects(): Promise<Array<Omit<ProjectRecord, "payload
   // discoverLegacyProjectsOnce 拿 settingsRoot 先跳过所有已注册目录（0 次 manifest 读），
   // 只对真正的新项目走无锁快照读；随后一次批量写 registry（而不是 N 次全量重写）。
   // 扫描和登记均成功才完成首次发现，失败后同一进程应能重试。
-  discoverLegacyProjectsOnce(deps.defaultProjectsRoot, { settingsRoot: deps.settingsRoot }, discovered => {
-    const { conflicts } = bindWorkspaceLocations(
+  await discoverLegacyProjectsOnce(deps.defaultProjectsRoot, { settingsRoot: deps.settingsRoot }, async discovered => {
+    const pending = await pendingTrashReceipts(deps.settingsRoot);
+    const registered = pending.length ? new Set(listRegisteredProjectIds(deps.settingsRoot)) : null;
+    const returned = registered ? await returnedNativeProjects(
+      pending.filter(item => !registered.has(item.id)), assertUserOwnedLocation) : [];
+    const { conflicts } = await bindWorkspaceLocations(
       deps.settingsRoot,
       discovered.map((found) => ({ ...found, origin: { source: "native", nativeRootPath: deps.defaultProjectsRoot } as const })),
+      returned,
     );
     for (const conflict of conflicts) logWarn("workspace", "discovery-copy-skipped", { projectId: conflict.binding.id });
   });
@@ -208,7 +215,7 @@ function createDefaultProject(input: unknown): ProjectRecord {
       record: input,
       origin: { source: "native", nativeRootPath: root },
     },
-    getWorkspaceRepositoryDeps(),
+    { settingsRoot: getSettingsRoot(), defaultProjectsRoot: root },
   );
 }
 
@@ -265,7 +272,7 @@ export function readProject(projectId: string): ProjectRecord | null {
 export async function readProjectAsync(projectId: string): Promise<ProjectRecord | null> {
   await drainWorkspacePersistenceWrites();
   const id = String(projectId || "").trim();
-  const workspaceRecord = await readWorkspaceProjectAsync(id, getWorkspaceRepositoryDeps());
+  const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() });
   if (workspaceRecord) return workspaceRecord;
 
   const projectDir = legacyProjectDirById(id);
@@ -361,10 +368,12 @@ function folderToSuppress(id: string, deps: ReturnType<typeof getWorkspaceReposi
  * 要抑制下次启动的 legacy 重发现，否则它会自己回到库里：默认根内的项目（启动发现会扫默认根，改名了不抑制的话对账会把它接回来），
  * 以及根目录还有旧版 project.json 的外部文件夹。
  */
-function unbindProject(id: string): { id: string; deleted: false } {
+async function unbindProject(id: string): Promise<{ id: string; deleted: false }> {
   const deps = getWorkspaceRepositoryDeps();
-  const workspaceDir = folderToSuppress(id, deps);
-  if (findRecentWorkspace(deps.settingsRoot, id)) removeWorkspaceReference(deps.settingsRoot, id);
+  const registered = findRecentWorkspace(deps.settingsRoot, id);
+  const pending = !registered && await hasTrashReceipt(deps.settingsRoot, id);
+  const workspaceDir = pending ? null : folderToSuppress(id, deps);
+  if (registered || pending) await removeWorkspaceReference(deps.settingsRoot, id);
   const insideDefaultRoot = workspaceDir !== null && path.resolve(workspaceDir).startsWith(`${path.resolve(deps.defaultProjectsRoot)}${path.sep}`);
   if (workspaceDir && (insideDefaultRoot || fs.existsSync(path.join(workspaceDir, PROJECT_FILE)))) suppressLegacyProjectRediscovery(workspaceDir);
   return { id, deleted: false };

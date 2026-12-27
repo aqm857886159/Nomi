@@ -72,8 +72,8 @@ describe("registry damage and creation", () => {
       fs.writeFileSync(file, original);
       expect(() => findRecentWorkspace(settings, x.id)).toThrow("Invalid workspace registry");
       expect(() => listRegisteredWorkspaceRoots(settings)).toThrow("Invalid workspace registry");
-      expect(() => bindWorkspaceLocations(settings, [y])).toThrow("Invalid workspace registry");
-      expect(() => removeWorkspaceReference(settings, x.id)).toThrow("Invalid workspace registry");
+      await expect(bindWorkspaceLocations(settings, [y])).rejects.toThrow("Invalid workspace registry");
+      await expect(removeWorkspaceReference(settings, x.id)).rejects.toThrow("Invalid workspace registry");
       expect(() => backfillWorkspaceOrigins(settings, x.rootPath)).toThrow("Invalid workspace registry");
       await expect(bindWorkspaceLocationAsync(settings, y)).rejects.toThrow("Invalid workspace registry");
       expect(fs.readFileSync(file)).toEqual(original);

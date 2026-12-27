@@ -10,6 +10,7 @@ import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared
 import * as senderGuard from "../ipcSenderGuard";
 import { rendererCreate } from "../projects/__tests__/rendererCreate";
 import { saveProject } from "../projects/repository";
+import { readProjectForOpening } from "../projects/projectOpenRead";
 import * as syncBaseline from "./workspaceSyncBaseline";
 
 import { createWorkspaceProject, createWorkspaceProjectAsync, readWorkspaceProjectAsync, saveWorkspaceProject } from "./workspaceRepository";
@@ -72,6 +73,68 @@ function beforeStage(target: string, observe: () => void | Promise<void>) {
     void Promise.resolve().then(observe).then(() => open(...args), args.at(-1) as (error: Error) => void);
   }) as typeof fs.open);
 }
+
+describe("desktop foreground reads", () => {
+  function fixture() {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-foreground-")));
+    dirs.push(base);
+    const settings = path.join(base, "settings");
+    vi.stubEnv("NOMI_SETTINGS_DIR", settings);
+    vi.stubEnv("NOMI_PROJECTS_DIR", path.join(base, "projects"));
+    return {
+      registry: path.join(settings, "recent-workspaces.json"),
+      baseline: path.join(settings, "workspace-sync-baseline.json"),
+    };
+  }
+
+  it("creates an auto-named draft without synchronous registry or initial identity reads", async () => {
+    const { registry, baseline } = fixture();
+    await rendererCreate({ name: "Film" });
+    const reads = vi.spyOn(fs, "readFileSync");
+    const created = await rendererCreate({ name: "Film", autoName: true, draft: true });
+    expect(created.name).toBe("Film (2)");
+    const root = created.lastKnownRootPath;
+    const targets = new Set([registry, baseline, path.join(root, "project.json"),
+      path.join(root, ".nomi", "project.json"), path.join(root, ".nomi", "project.backup.json")]);
+    expect(reads.mock.calls.map(([file]) => String(file)).filter(file => targets.has(file))).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(root), "utf8")))
+      .toMatchObject({ id: created.id, name: "Film (2)", draft: true, autoName: true });
+  });
+
+  it("preflights a ready card without synchronous registration reads or loading the project", async () => {
+    const { registry, baseline } = fixture();
+    const { id } = await rendererCreate({ name: "Film" });
+    const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
+    vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
+    const readProject = vi.fn();
+    registerWorkspaceSyncIpc({ readProject });
+    const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
+    const reads = vi.spyOn(fs, "readFileSync");
+    await expect(inspect({} as IpcMainInvokeEvent, { projectId: id, adopt: false })).resolves.toMatchObject({ status: "ready" });
+    expect(readProject).not.toHaveBeenCalled();
+    expect(reads.mock.calls.filter(([file]) => file === registry || file === baseline)).toEqual([]);
+  });
+
+  it("opens the registered manifest without synchronous registry reads or target existsSync", async () => {
+    const { registry } = fixture();
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "Film", payload: { cut: 7 } });
+    const location = path.join(path.dirname(registry), "project-location.json");
+    // 已登记项目只依赖登记的绝对路径，默认目录未配置也应能开。
+    vi.stubEnv("NOMI_PROJECTS_DIR", undefined);
+    // 只截住返回后排入下一轮的清理，避免临时库销毁后再查目录。
+    vi.useFakeTimers({ toFake: ["setImmediate"] });
+    try {
+      const reads = vi.spyOn(fs, "readFileSync");
+      const probes = vi.spyOn(fs, "existsSync");
+      await expect(readProjectForOpening(id)).resolves.toMatchObject({ id, lastKnownRootPath: root, payload: { cut: 7 } });
+      expect(reads.mock.calls.filter(([file]) => file === registry || file === location || file === path.join(root, ".nomi", "project.json"))).toEqual([]);
+      expect(probes).not.toHaveBeenCalledWith(root);
+      expect(probes).not.toHaveBeenCalledWith(location);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("library after manifest replacement but before local sync acknowledgement", () => {
   it.each([
@@ -532,7 +595,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
 
     await f.replace({ ...f.read(), payload: { cut: 99 } });
     fs.writeFileSync(f.baseline, original);
-    vi.spyOn(syncBaseline, "readWorkspaceSyncBaseline").mockReturnValueOnce(undefined);
+    vi.spyOn(syncBaseline, "readWorkspaceSyncBaselineAsync").mockResolvedValueOnce(undefined);
     await expect(check()).resolves.toMatchObject({ status: "external-change" });
     expect(fs.readFileSync(f.baseline)).toEqual(original);
 
