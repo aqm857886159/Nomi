@@ -9,6 +9,7 @@ import { frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
 import { shortText } from './timelineClipFace'
+import { timelineOnScreen } from './timelineLanding'
 import { captionRowBottom, captionRowsHeight, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineTextClip } from './timelineTypes'
@@ -61,8 +62,8 @@ function keepRowsBelow(track: HTMLElement | null, grown: number): void {
 /** 文字轨：一句都没有时不占行，只在预览标签出现；点选把 playhead 移到起点供编辑，拖动改时间。同一刻有两条就多画一层，两条都看得见。 */
 export default function TimelineTextTrack(): JSX.Element | null {
   const { t } = useTranslation()
-  const textClips = useWorkbenchStore((state) => state.timeline.textClips)
-  const rows = useWorkbenchStore((state) => captionRows(state.timeline))
+  const shown = useWorkbenchStore((state) => timelineOnScreen(state.timeline, state.timelineLanding))
+  const { textClips } = shown, rows = captionRows(shown)
   const height = captionRowsHeight(Math.max(rows.count, useWorkbenchStore((state) => state.timelineCaptionRowsHeld)))
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   const fps = useWorkbenchStore((state) => state.timeline.fps)

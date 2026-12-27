@@ -17,7 +17,7 @@ import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft, visibleLanes } from './timelineViewport'
 import { readTimelineIncoming } from './timelineDragPayload'
 import { carryOverTimeline, dropDataOnTimeline, leaveTimeline, type TimelineDrop } from './timelineDropIn'
-import { landedIn, landingOn, rowsOnScreen } from './timelineLanding'
+import { landedIn, landingOn, rowsOnScreen, timelineOnScreen } from './timelineLanding'
 import { TimelineNewRow } from './TimelineNewRow'
 import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
@@ -212,7 +212,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const [hoverFrame, setHoverFrame] = React.useState<number | null>(null)
   // 手里拎着一段去别的行、或者从外面拿来一份：画着哪几行见 rowsOnScreen，里面的东西照松手以后的样子。
   const pressed = landing?.before ?? timeline
-  const shown = landing?.after ?? timeline
+  const shown = timelineOnScreen(timeline, landing)
   const landed = landing ? landedIn(pressed, shown, landing.clipId) : null
   const rulerWidth = Math.max(frameToPixel(resolveTimelineRulerEndFrame({ durationFrame: computeTimelineDuration(shown), fps: timeline.fps }), timeline.scale), contentViewportWidth)
   const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track

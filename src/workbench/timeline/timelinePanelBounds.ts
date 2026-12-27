@@ -1,5 +1,5 @@
 import { captionRows } from './kernel/timelineCaptions'
-import { rowsOnScreen, type TimelineEdge, type TimelineLanding } from './timelineLanding'
+import { rowsOnScreen, timelineOnScreen, type TimelineEdge, type TimelineLanding } from './timelineLanding'
 import type { TimelineState } from './timelineTypes'
 
 /**
@@ -62,7 +62,7 @@ export const captionRowsHeight = (count: number): number => count > 0 ? captionR
 
 /** 预览页那条贴着内容要多高：有内容的轨加字幕，每一行都看得见、下面不空。一行都没有是 0，高度由空状态自己定。 */
 export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, timelineLanding?: TimelineLanding | null, captionRowsHeld = 0): number {
-  const captions = captionRowsHeight(Math.max(captionRows(timeline).count, captionRowsHeld))
+  const captions = captionRowsHeight(Math.max(captionRows(timelineOnScreen(timeline, timelineLanding)).count, captionRowsHeld))
   const rows = trackRowsHeight({ timeline, timelineLanding }) + (captions && captions + TIMELINE_ROW_GAP)
   return rows && rows - TIMELINE_ROW_GAP + TIMELINE_PREVIEW_CHROME
 }

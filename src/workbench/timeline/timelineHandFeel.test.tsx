@@ -33,6 +33,8 @@ const fire = (target: EventTarget, type: string, clientX: number, clientY: numbe
   const event = Object.defineProperty(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY, ...init }), 'pointerId', { value: 1 })
   act(() => { target.dispatchEvent(event) })
 }
+/** 两镜各带一条字幕。 */
+const captioned = () => useWorkbenchStore.setState({ timeline: loadTimeline({ ...store().timeline, textClips: [{ id: 'one', text: '一', startFrame: 5, endFrame: 20 }, { id: 'two', text: '二', startFrame: 70, endFrame: 90 }] }).timeline })
 const at = (selector: string) => host.querySelector<HTMLElement>(selector)!
 
 beforeEach(() => {
@@ -57,7 +59,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div data-workspace-input-active="true"></div>'
   host = document.body.firstElementChild as HTMLElement
   root = createRoot(host)
-  act(() => root.render(<MantineProvider env="test"><TooltipProvider><TimelinePanel regionLabel="Timeline" /></TooltipProvider></MantineProvider>))
+  act(() => root.render(<MantineProvider env="test"><TooltipProvider><TimelinePanel regionLabel="Timeline" showTextTrack /></TooltipProvider></MantineProvider>))
   store().setTimelineZoom(1)
 })
 afterEach(() => {
@@ -131,7 +133,7 @@ describe('⌥ 拖', () => {
 describe('选中几段一起往上拖', () => {
   it('新开的那一条上写的字幕条数，是这几段的都算上', () => {
     act(() => {
-      useWorkbenchStore.setState({ timeline: loadTimeline({ ...store().timeline, textClips: [{ id: 'one', text: '一', startFrame: 5, endFrame: 20 }, { id: 'two', text: '二', startFrame: 70, endFrame: 90 }] }).timeline })
+      captioned()
       store().setTimelineSelection(['a', 'b'])
     })
     fire(at('[data-clip-id="b"]'), 'pointerdown', 70, 110)
@@ -170,9 +172,12 @@ describe('从素材格拿一份进来', () => {
   })
 
   it('拿到主行中间：插进次序里，后面的让开；三维模型时间轴不接', () => {
+    act(captioned)
     carry('dragover', 60, 110)
     expect(host.querySelector('[data-timeline-new-row]')).toBeNull()
     expect(at('[data-track-id="videoTrack"] [data-drop-valid="true"] [data-timeline-outline="landing"]').style.left).toBe('60px')
+    // 后面那一镜的字幕也跟着让开：按住时画在哪，松手就在哪。
+    expect(at('[data-text-clip-id="two"]').style.left).toBe('160px')
     carry('dragleave', 60, 110)
     expect(carry('dragover', 60, 110, { ...still, kind: 'model3d' })).toBe(false)
   })

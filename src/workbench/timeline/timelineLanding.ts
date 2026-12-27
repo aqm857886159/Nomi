@@ -125,6 +125,8 @@ export function nextLanding(current: TimelineLanding | null, { clipId, fromId, b
 
 /** 从外面拿来的，松手以后还要等文件读完：这中间时间轴自己变了，就照真的画。 */
 export const landingOn = (timeline: Rows, landing: TimelineLanding | null | undefined): TimelineLanding | null => !landing || (landing.after && landing.before !== timeline) ? null : landing
+/** 行里的东西照哪一份画：从外面拎着一份进来时，照松手以后的；别的时候就是时间轴此刻。 */
+export const timelineOnScreen = <T extends Rows>(timeline: T, landing: TimelineLanding | null | undefined): T | TimelineState => landingOn(timeline, landing)?.after ?? timeline
 
 /** room = 松手会多出来的那一行，或者给它腾着的位置。 */
 export type TimelineRowOnScreen = TimelineRow | { role: 'room'; edge: TimelineEdge }
