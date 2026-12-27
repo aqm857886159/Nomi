@@ -115,7 +115,9 @@ for (const locale of ['zh-CN', 'en']) {
   // ---- 效果页：每条都有复制按钮，复制的目标在页面上真有；MIT 来源带署名、许可证和全文 ----
   const effect = pageOf(locale, SAMPLE.effect)
   const entries = count(effect, /<article class="effect-entry" id="[^"]+">/g)
-  const buttons = [...effect.matchAll(/<button class="copy-button" type="button" data-copy="([^"]+)">/g)].map((match) => match[1])
+  // 只数正文里的：下载弹窗在每一页都带一个终端命令的复制按钮。
+  const effectMain = /<main[\s\S]*<\/main>/.exec(effect)?.[0] ?? ''
+  const buttons = [...effectMain.matchAll(/<button class="copy-button" type="button" data-copy="([^"]+)">/g)].map((match) => match[1])
   expect(entries > 0 && buttons.length === entries, `${tag} effect page has one copy button per entry (${buttons.length} buttons, ${entries} entries)`)
   for (const target of buttons) expect(effect.includes(`<pre class="prompt-text" id="${target}">`), `${tag} copy button targets an existing prompt block: ${target}`)
   expect(effect.includes(`<span class="copy-idle">${copy.copy}</span><span class="copy-done">${copy.copied}</span>`), `${tag} copy button has its idle and done labels`)
@@ -145,7 +147,7 @@ for (const locale of ['zh-CN', 'en']) {
   const expectedCollections = JSON.parse(read('marketing/data/site-data.json')).collections.length
   expect(collectionCards === expectedCollections, `${tag} prompt library lists all open-source collections (expected ${expectedCollections}, found ${collectionCards})`)
   expect(count(pageOf(locale, SAMPLE.skillIndex), /<article class="lib-card linked">/g) === countFiles(`${prefix}/skills`), `${tag} skill library has one linked card per skill page`)
-  const expressions = pageOf(locale, SAMPLE.expressions)
+  const expressions = /<main[\s\S]*<\/main>/.exec(pageOf(locale, SAMPLE.expressions))?.[0] ?? ''
   expect(count(expressions, /<button class="copy-button"/g) === count(expressions, /<article class="effect-entry"/g), `${tag} every expression preset can be copied`)
 
   // ---- 窄屏版式（真截图里看出来的三个坑）：英文导航最宽、约 820px 才放得下，菜单按钮得在 860px 以下才出现，

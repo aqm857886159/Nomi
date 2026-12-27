@@ -1,3 +1,4 @@
+import type { JianyingSendRequest, JianyingSendResult } from '../../electron/shared/contracts/jianyingTypes'
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
 import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/agentCapabilities/filmSheet'
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
@@ -16,7 +17,7 @@ import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
-import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasAdmission } from '../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
@@ -242,6 +243,10 @@ export type DesktopBridge = DesktopMediaBridge &
     cancel: (jobId: string) => Promise<{ ok: boolean }>
     onEvent: (callback: (event: ExportJobEvent) => void) => () => void
     showInFolder: (payload: { projectId: string; relativePath: string }) => Promise<{ ok: boolean }>
+    /** 去剪映接着改。旧 preload 没有 → 可选。 */
+    sendToJianying?: (payload: JianyingSendRequest & { manifest: ExportableManifest }) => Promise<JianyingSendResult>
+    cancelJianying?: () => Promise<void>
+    openJianying?: () => Promise<void>
     /** 看成片：渲染层备料，主进程用导出那份滤镜图画联系表、逐段量素材。 */
     filmSheet: (request: FilmSheetRequest) => Promise<FilmSheetReply>
     cancelFilmSheet: (requestId: string) => Promise<void>
@@ -253,7 +258,7 @@ export type DesktopBridge = DesktopMediaBridge &
     /** 画布单节点 ↑ 的唯一付费口（单镜 Run）：交 / 查 / 不再等。旧 preload 没有 → 可选。 */
     canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: unknown; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }) => Promise<unknown>
     canvasPoll?: (payload: { projectId: string; runRecordId: string; transient?: boolean }) => Promise<unknown>
-    canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasOpenRunEntry[]>
+    canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasAdmission[]>
     /** 「我想再发一次」：要不要问、放行哪几笔由主进程定；渲染层只报意图和身份。 */
     canvasResendDecide?: (payload: CanvasResendDecidePayload) => Promise<CanvasResendDecision>
     canvasRelease?: (payload: CanvasReleasePayload) => Promise<void>

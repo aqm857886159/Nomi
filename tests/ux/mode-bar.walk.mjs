@@ -135,7 +135,7 @@ try {
           check(`board:ModeBar/composer.shell · ${tag}`, Boolean(card) && card.width === NODE_COMPOSER_WIDTH && card.radius >= 9, JSON.stringify(card))
           check(`board:ModeBar/composer.prompt · ${tag}`, (await count(page, `${CARD} [data-prompt-box]`)) === 1)
           const add = await page.evaluate(() => [...document.querySelectorAll('[data-reference-entry], [data-reference-add-entry], [data-asset-add-tile]')].map((el) => { const r = el.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] }))
-          check(`board:ModeBar/ref.add · ${tag}`, add.length >= 2 && add.every(([w, h]) => w === 40 && h === 40), JSON.stringify(add))
+          check(`board:ModeBar/ref.add · ${tag}`, add.length === 1 && add.every(([w, h]) => w === 40 && h === 40), JSON.stringify(add))
           const model = await text(page, `${FOOTER} [data-bar-segment="model-params"] button`)
           check(`board:ModeBar/bar.model · ${tag}`, /Seedance 2\.5/.test(model ?? ''), String(model))
           check(`board:ModeBar/bar.mode · 没放输入写文生视频 · ${tag}`, modeText === name(locale, 'text'), String(modeText))

@@ -1,20 +1,19 @@
 import equal from 'fast-deep-equal'
 import { resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming, usesAutomaticFit } from '../clipFraming'
+import { cleanFraming, type ClipFramings } from '../clipFraming'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveOverlayTransform } from '../textLayout'
 import type { TimelineState, TimelineTransition } from '../timelineTypes'
 import { collectRenderableTransitionEdges } from '../timelineTransition'
 import type { Item } from './timelineFollow'
 
-// 改没改过，只在这里算：画面未选取景会跟随画幅，即使看起来一样也要保留手选。内核判「没变化」和改动名单都照它。
+// 改没改过，只在这里算：没手调过的黑边会跟随画幅，和手选成一样的不是一回事；几种画幅都比，漏一种就会把改动当成「没变化」。内核判「没变化」和改动名单都照它。
 
-/** 比较时归一化取景参数，单独保留是否跟随画幅。文件里这一版认不出的内容看不见也听不见，不算。 */
+/** 比较时把手调过的黑边归一，没调过的那种画幅不出现。文件里这一版认不出的内容看不见也听不见，不算。 */
 export const shownItem = ({ unseen: _unseen, ...item }: Item) => 'type' in item
   ? {
       ...item,
-      framing: resolveClipFraming(item, undefined),
-      automaticFit: usesAutomaticFit(item),
+      framings: Object.fromEntries(Object.entries(item.framings ?? {}).map(([aspect, framing]) => [aspect, cleanFraming(framing)])) as ClipFramings,
       audio: resolveClipAudio(item.audio, item.endFrame - item.startFrame),
     }
   : { ...item, ...resolveOverlayTransform(item), ...(item.look && !item.position ? { autoPosition: true } : {}), fontFamily: normalizeTextFontId(item.fontFamily) ?? DEFAULT_TEXT_FONT_ID }
