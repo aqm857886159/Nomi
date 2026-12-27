@@ -40,7 +40,7 @@ let failure
 try {
   await runBrowserExtractJourney(journey, { walk, page, locales: ['zh-CN'], evidenceDir: walk.outputDir })
   // 出站账本（App 的网络闸记的、真正发往公网的请求）：读图只发一次，且发的是被授权的模型、带着图。
-  const ledger = paid.readAllowedRequests().filter((entry) => entry.kind === 'allowed-request' && entry.method === 'POST' && /\/chat\/completions|\/v1\/messages|generateContent|\/responses/.test(String(entry.url)))
+  const ledger = paid.readAllowedRequests().filter((entry) => entry.kind === 'allowed-request' && entry.method === 'POST' && /\/chat\/completions|\/v1\/messages|[gG]enerateContent|\/responses/.test(String(entry.url)))
   const sent = ledger.map((entry) => ({ url: entry.url, host: entry.host, model: /"model"\s*:\s*"([^"]+)"/.exec(String(entry.body?.text ?? ''))?.[1] ?? null, hasImage: /image_url|data:image\//.test(String(entry.body?.text ?? '')) }))
   journey.passes[0].counts.ledger = sent
   expect(sent, '出站账本里读图只有一笔').toHaveLength(1)

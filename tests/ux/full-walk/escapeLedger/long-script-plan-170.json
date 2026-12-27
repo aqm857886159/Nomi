@@ -12,7 +12,6 @@
   "status": "fixed",
   "fixedInPr": 2339,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-25-long-script-plan-170.root-cause.json",
   "classCheck": { "kind": "matrix", "file": "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts" },
   "evidence": ["electron/capabilityCore/mcpStoryboardPlanner.test.ts"],
   "completionCommits": [

@@ -23,7 +23,6 @@
     "782317953",
     "4016cfe43"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-deleted-node-keeps-arriving-outcome.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/store/deletedNodeArrivingOutcome.test.ts"

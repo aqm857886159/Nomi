@@ -23,7 +23,6 @@
   "completionCommits": [
     "32cd9d834d5722c27d943ce7f23fe8f28caa586a"
   ],
-  "rootCauseContract": "docs/fixes/2026-12-18-gpt6-luna-terra-responses-protocol.root-cause.json",
   "context": {
     "kind": "not-context-related",
     "evidence": "分歧在目录生成与种子写入，空目录的第一次单发即可复现。"

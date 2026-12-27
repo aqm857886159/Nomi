@@ -987,7 +987,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 
 共同 owner：`src/workbench/generationCanvas/nodes/NodeLabelRow.tsx`。镜头编号与标题继承标签行的 `text-caption`（12px 可读下限），使用 `font-normal text-nomi-ink-60`，淡化靠次级墨色；单行高 28px，底边在节点上沿外 6px，长内容截断。标签随节点移动和缩放；缩放低于 40% 隐藏整行，20% 全景不逆向放大占邻图。
 
-`FloatingToolbarShell` 的底边在节点上沿外 40px，严格位于标签行上方；菜单向上展开，不跨标签行或媒体。动作选中时出现，常驻信息不得另在媒体内设置定位。自动化证据：`tests/ux/node-label-outside.e2e.mjs`（空、图、视频、选择、缩放、放大预览）。
+`FloatingToolbarShell` 的底边在节点上沿外 40px，严格位于标签行上方；菜单向上展开，不跨标签行或媒体。动作选中时出现，常驻信息不得另在媒体内设置定位。自动化证据：`src/workbench/generationCanvas/nodes/canvasLabelLayout.test.tsx`。
 
 ### 4.2 `CategoryItem` 图标系统
 
@@ -1413,7 +1413,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 - **文本编辑类**：文本/数字 input、textarea、contenteditable（空值/true/plaintext-only）鼠标与键盘聚焦一致，不出外圈 outline。已有边框改为 `var(--nomi-ink-40)`（深一档灰线，非强调色），不加宽、不改布局；组合输入的直接容器、以及富文本编辑器最近的 `.border` 容器通过 `:has(文本控件:focus)` 同步高亮已有边框（嵌套编辑器只高亮最近一层），保留整体形状。无边框编辑器保留插入光标，不强行添加卡片外框。错误态（aria-invalid/data-error）保留错误边框；只读字段仍可聚焦复制。
 - **非文本类**：button/link/select/summary、非文本 input 及自定义可聚焦元素的 `:focus-visible` 用 `2px solid var(--nomi-focus)` + `outline-offset:2px`；鼠标点击不画环。`--nomi-focus` 为深色（ink）派生 token（浅色 70%、深色 85%；2026-10-10 用户拍板去蓝色描边，焦点环不再用强调色）。
 
-**纪律**：不要在组件单独加 `focus:outline-none` 或另一份焦点环/外扩阴影；新增控件由基础边界接管。组合输入复用现有边框，不给内部 textarea 再造矩形。回归运行 `node tests/ux/focus-indication.e2e.mjs`；真实 Electron 另查鼠标/Tab 与四个主要页面截图。
+**纪律**：不要在组件单独加 `focus:outline-none` 或另一份焦点环/外扩阴影；新增控件由基础边界接管。组合输入复用现有边框，不给内部 textarea 再造矩形。回归运行 `node tests/ux/focus-indication.walk.mjs`；真实 Electron 另查鼠标/Tab 与四个主要页面截图。
 
 ### 描边颜色（用户 2026-10-10 拍板：蓝色描边不需要，都删掉）
 

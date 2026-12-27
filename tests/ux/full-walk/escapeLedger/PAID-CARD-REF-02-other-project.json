@@ -20,7 +20,6 @@
     "2026-10-24 D2 第③步：付费卡上不再有提示词与 @（卡只指向节点、摘要只读），这一条描述的入口随旧卡删除；节点生成框 @ 别的项目的图走同一个复制关口（src/workbench/assets/assetLibraryMaterialize.test.ts）"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-07-spend-card-references-one-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/assets/assetLibraryMaterialize.test.ts"

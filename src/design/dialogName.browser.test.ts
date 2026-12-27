@@ -7,7 +7,7 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { enTimelineEditor } from '../i18n/locales/timelineEditor'
-import { bundleProduct, openProductPage } from './productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from './productPage.testkit'
 
 // 弹窗的读屏名字由外壳给（Mantine Modal.Title → aria-labelledby），在真浏览器里用真组件量：
 // · axe-core 的 aria-dialog-name 规则：对话框必须有名字；
@@ -101,7 +101,7 @@ window.__mount = async (scene) => {
 `
 
 let browser: Awaited<ReturnType<typeof chromium.launch>>
-let script = ''
+let script: ProductBundle
 beforeAll(async () => { script = await bundleProduct(HOST); browser = await chromium.launch() }, 120_000)
 afterAll(async () => { await browser?.close() })
 

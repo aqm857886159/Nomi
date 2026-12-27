@@ -23,6 +23,7 @@ import { buildWorld } from './_world.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { modeCell, readModeCell } from './_modeMenu.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
@@ -332,8 +333,10 @@ try {
       const fullCost = '≈53.16'
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
-        const modeChipText = (await composer.locator('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]').nth(1).innerText()).trim()
-        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact ≈53.16 pill (got "${modeChipText}")`)
+        // 位置不够时方式格收成图标，名字在悬停和读屏里：格子还在、读得出是哪种方式就行。
+        await expect(modeCell(composer, locale), 'zh-CN mode chip stays visible alongside compact ≈53.16 pill').toBeVisible()
+        const modeChipText = await readModeCell(composer, locale)
+        assert(modeChipText, 'zh-CN mode chip still says which mode it is')
         rec.zhModeChipWithLongestCredits = modeChipText
       }
 

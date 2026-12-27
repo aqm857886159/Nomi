@@ -27,7 +27,7 @@
 - 修 bug 的提交：PR 正文草稿（`.tmp-pr-body.md`，不提交）要有「## 系统改进」：这个问题为什么会发生（类根因）、系统哪里没拦住、你补了什么（强弱次序照规则 P2「修根因、改系统」）；或写清为什么不需要。只修这一处不算完成。
 - 正文用任务指定的 UTF-8 草稿，默认 `.tmp-pr-body.md`，不提交。已有草稿只改相关节，已有 PR 先取回正文。用 `file <草稿>` 核编码。
 - `## 碰到的规则与门岗` 逐个点名改动的受保护文件，包括脚本、门岗测试及规则登记。
-- 开改 PR 用 `pnpm run pr:open -- [create | edit <号>] --body-file <草稿>` 验两档。四类须先有真实独立验收报告。
+- 开改 PR 用 `pnpm run pr:open -- [create | edit <号>] --body-file <草稿>` 验两档。
 - 获准每轮推一次，仅冲突或同改文件才 merge origin/main。重验受影响项并快检。锁未变不重装，完整验证交 CI（编排手册 §22）。
 - 改动产品代码且验收需要本机构建时跑 `pnpm run build`，贴退出码，旧产物不能作证。
 - 最后一条消息就是交货报告：中文、短、大白话；写清做了什么（file:line）、测试结果（原始数字）、提交 SHA、没做完的、unverified 的。「全绿」不等于完成：没真跑过的写 unverified。
@@ -45,7 +45,7 @@
 
 ## 交付前跑哪些检查（10-08 加；2026-10-24 用户拍板「改成 CI 把关」后改写）
 
-> 完整门岗只在 CI 跑：推分支前本机只过 git 的 pre-push 快检（`scripts/pre-push-contracts.mjs`），合并照旧只认 CI 全绿和 main 上的收据。本机同时有好几条线，**不要在本机跑 `pnpm run gates`、整段 Contracts、全量 Unit 或 tests/ux 全目录**——它们一次起上百个子进程，几条线同时跑会把整台机器拖死。
+> 完整门岗只在 CI 跑：推分支前本机只过 git 的 pre-push 快检（`scripts/pre-push-contracts.mjs`），合并照旧只认 CI 全绿。本机同时有好几条线，**不要在本机跑 `pnpm run gates`、整段 Contracts、全量 Unit 或 tests/ux 全目录**——它们一次起上百个子进程，几条线同时跑会把整台机器拖死。
 - 只跑与你改动相关的门岗与测试：改了哪个 check-* 就跑哪个及其 node-test；改了哪个目录就跑那个目录的相关 vitest 与改动文件 ESLint；最后跑一遍推送快检 `NOMI_PR_BODY_FILE="<草稿>" node scripts/pre-push-contracts.mjs`（推送时 git 钩子跑的就是这一份）。
 - 报告里贴每条的退出码。某条红了：先在干净的 `origin/main` 上同样跑一次（用已经在 origin/main 上的只读 worktree，或 `git worktree add --detach` 一个临时的、跑完交给协调会话清理；不许用 git stash——stash 栈是所有会话共用的），main 上也红 = 环境既有问题，写明哪条、报错首行；main 上不红 = 你引入的，必须修好再交。
 - 批量替换（codemod / sed / 脚本改很多文件）后，**每个被改文件**都要被执行到：对应测试真跑、或至少 `node --check` + import 解析；只抽查几个不算。

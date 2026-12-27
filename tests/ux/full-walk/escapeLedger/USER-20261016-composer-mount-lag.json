@@ -18,7 +18,6 @@
     "scripts/check-renderer-sync-ipc.mjs"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-16-composer-mount-path.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/nodes/composerMountBudget.test.tsx"

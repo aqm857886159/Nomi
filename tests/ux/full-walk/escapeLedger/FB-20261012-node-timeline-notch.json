@@ -16,7 +16,6 @@
     "根因合同及独立入口普查见 docs/fixes/2026-10-12-node-timeline-toolbar.root-cause.json、docs/evidence/2026-10-12-node-timeline-toolbar-independent.md。"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-12-node-timeline-toolbar.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/model/timelineDragAffordance.test.ts"

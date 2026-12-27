@@ -25,7 +25,7 @@ export const REAL_USER_TEST_MANIFEST = Object.freeze({
     journey(
       'apimart-text-brains',
       'agent-lane.text-protocol',
-      'tests/ux/apimart-text-brains.rehearsal.walk.mjs',
+      'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs',
       {
         H: ready('named and automatic text models answer through the real single-shot lane'),
         B: ready('image turns carry the image on both protocols and require the code word'),

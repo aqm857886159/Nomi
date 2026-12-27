@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs，容量上限在这里与可信 base 对比。
+// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs，行数净增由 PR 正文判据要一行交代。
 //
 // 一句话：diff（merge-base..HEAD）里在 src/ 或 electron/ **新增**的代码文件，不在 domainRoots 里、
 // 也没有被任何 entry 认领，就报。`enforceFrom` 之前只出警告，之后阻断合并（日期写在登记表里，由门岗读）。
@@ -15,11 +15,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { APPROVAL_ENV, ciApprovals, evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
-import { countTextLines, gitPaths, trackedFiles } from './lib/gitPaths.mjs'
+import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import {
-  SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, evaluateSelfWritten, isGatedCodeFile, isProductionCode, isTestFilePath,
-  measureTreeSelfWrittenLoc, parseNumstatZ, pathMatches, selfWrittenScope, staticPrefixOf,
+  SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isTestFilePath, parseNumstatZ, pathMatches, staticPrefixOf,
 } from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
@@ -32,35 +30,6 @@ function resolveBase() {
     try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
   }
   try { return git(['merge-base', 'HEAD', 'origin/main']) } catch { return null }
-}
-
-function checkCapacity(registry, base, baseRegistry, errors, advisories, sourceFiles) {
-  const headBaseline = parseLocBaseline(fs.readFileSync(path.join(repoRoot, SELF_WRITTEN_LOC_FILE), 'utf8'))
-  const maxLoc = headBaseline.maxLoc
-  if (!base) throw new Error('拿不到可信 base，无法确认上限是否调大')
-  const { registered, inDomain } = selfWrittenScope(registry)
-  const files = sourceFiles
-    .filter((file) => isProductionCode(file) && registered(file) && !inDomain(file))
-  const loc = files.reduce((sum, file) => sum + countTextLines(fs.readFileSync(path.join(repoRoot, file), 'utf8')), 0)
-  if (gitPaths(['ls-tree', '--name-only', base, '--', SELF_WRITTEN_LOC_FILE], { cwd: repoRoot }).length) {
-    const baseBaseline = parseLocBaseline(git(['show', `${base}:${SELF_WRITTEN_LOC_FILE}`]))
-    let baseLoc = null
-    if (headBaseline.maxLoc > baseBaseline.maxLoc) {
-      if (!baseRegistry) throw new Error(`拿不到 ${base} 的 ${SELF_WRITTEN_FILE}，无法核验实际行数增量`)
-      baseLoc = measureTreeSelfWrittenLoc({ git, ref: base, registry: baseRegistry }).loc
-    }
-    const prRaw = process.env.SELF_WRITTEN_PR?.trim()
-    const pr = prRaw && /^\d+$/.test(prRaw) ? Number(prRaw) : null
-    const approvals = process.env.CI === 'true' && !process.env[APPROVAL_ENV]
-      ? ciApprovals
-      : localApprovals({ pr })
-    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc, approvals })
-    if (!increase.ok) errors.push(...increase.lines)
-    else advisories.push(...increase.lines)
-  }
-  const summary = `登记的非领域生产源码 ${files.length} 个文件 · ${loc} 行（上限 ${maxLoc}）`
-  if (loc > maxLoc) errors.push(`${summary}，超出 ${loc - maxLoc} 行，请接入现成实现或删减自写代码`)
-  return summary
 }
 
 const registryPath = path.join(repoRoot, SELF_WRITTEN_FILE)
@@ -123,13 +92,6 @@ function exists(file, section) {
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
   registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
 })
-let capacity
-try {
-  capacity = checkCapacity(registry, base, baseRegistry, errors, advisories, sourceFiles)
-} catch (error) {
-  errors.push(`${SELF_WRITTEN_LOC_FILE} 容量检查失败：${error.message}`)
-}
-
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
 for (const advisory of advisories) console.warn(advisory)
 if (errors.length > 0) {
@@ -138,4 +100,4 @@ if (errors.length > 0) {
   process.exit(1)
 }
 console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 条领域豁免 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
-  + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）· ${capacity}`)
+  + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）`)

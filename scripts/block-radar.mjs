@@ -70,7 +70,6 @@ export function classifyRed({ failedJobs, gates }) {
 /** 改动路径分桶（同审计的算法）：只有落进 code 桶才算「改了代码」。 */
 export function codeBucket(file) {
   if (file.startsWith('tests/ux/full-walk/escapeLedger/')) return 'ledger'
-  if (file.startsWith('docs/fixes/') && file.endsWith('.root-cause.json')) return 'rootcause'
   if (file.startsWith('docs/engineering/concept-owners/')) return 'concept'
   if (file.startsWith('docs/evidence/') || file.startsWith('docs/plan/') || file.startsWith('roadmap/')) return 'evidence/plan'
   if (file.startsWith('docs/')) return 'docs'
