@@ -482,7 +482,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     expect(menu()).toBeNull()
   })
 
-  it.each(['zh-CN', 'en'])('pointing at N says about how much this press costs, and that a press on waiting grey words writes again in %s', async locale => {
+  it.for(['zh-CN', 'en'])('pointing at N says about how much this press costs, and that a press on waiting grey words writes again in %s', async (locale, { signal }) => {
     await i18n.changeLanguage(locale)
     const price = { kind: 'rough', mediaKind: 'text', origin: 'snapshot', basis: 'official-token', sourceReason: 'token', source: 't', asOf: '2026-12-23',
       unit: 'usd', usd: 0.04, credits: 0.4, creditsConversionAsOf: '2026-12-01' }
@@ -493,11 +493,14 @@ describe('PromptAssistInline and canvas slash commands', () => {
       if (into) board('write.n')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
       else board('write.n')!.dispatchEvent(new MouseEvent('pointerleave'))
     })
-    // 文案不符时要把期望与实值留在这一条里。继续轮询已卸载的编辑器会干扰后面的用例。
-    const until = (check: () => void) => vi.waitFor(async () => {
+    // 等到对上为止；这一条自己超时就停手，继续轮询已卸载的编辑器会干扰后面的用例。
+    const until = async (check: () => void): Promise<void> => {
       await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
-      check()
-    }, { interval: 0, timeout: 10_000 })
+      try { check() } catch (mismatch) {
+        if (signal.aborted) throw mismatch
+        await until(check)
+      }
+    }
     const tip = (key: 'aria' | 'again', cost = '') => until(() => {
       expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost)
     })
