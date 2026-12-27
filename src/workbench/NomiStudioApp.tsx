@@ -83,6 +83,7 @@ import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } 
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
+import { announceSavedCopy, dismissSavedCopy } from './project/workspaceConflictCopies'
 import { openProjectAgentLane } from './project/projectAgentLaneOpen'
 import { useComposerResidentData } from './generationCanvas/nodes/composerResidentData'
 type AppView = 'library' | 'studio'
@@ -556,6 +557,9 @@ export default function NomiStudioApp(): JSX.Element {
       })
   }, [hydrateProject, navigate, routeProjectId])
 
+  const savedProjectId = activeProject?.id
+  React.useEffect(() => () => { if (savedProjectId) dismissSavedCopy(savedProjectId) }, [savedProjectId])
+
   React.useEffect(() => {
     if (!activeProject?.id) return
     let disposed = false
@@ -570,6 +574,7 @@ export default function NomiStudioApp(): JSX.Element {
           setFeedback((previous) => previous?.projectId === saved.id ? null : previous)
           if (activeProjectIdRef.current === activeProject.id) {
             setActiveProject(saved)
+            announceSavedCopy(saved, t, project => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }))
           } else {
             refreshProjects()
           }
@@ -590,7 +595,7 @@ export default function NomiStudioApp(): JSX.Element {
       }
       void unbind?.().catch(() => undefined) // onSaveError already reports the failure; React cleanup cannot await.
     }
-  }, [activeProject, activeProjectPersistenceKey, ensureProjectPersistenceService, refreshProjects, report, t])
+  }, [activeProject, activeProjectPersistenceKey, createAndOpenProject, ensureProjectPersistenceService, refreshProjects, report, t])
 
   useWorkspaceEvents(view === 'studio' ? activeProject?.id : null, (type) => {
     if (type === 'canvas.updated' || type === 'timeline.updated' || type === 'creation.updated') {

@@ -167,6 +167,74 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(state.setInspection).not.toHaveBeenCalled()
   })
 
+  it('opens the selected saved copy, survives failure and keeps both copies accessible without adopting', async () => {
+    const a = 'a'.repeat(64)
+    const b = 'b'.repeat(64)
+    const project = makeProject('x')
+    state.projects = [project]
+    state.inspections = { x: { status: 'ready', syncConflictIds: [a, a, 'invalid', b] } }
+    const syncInspectMany = vi.fn()
+    const syncInspect = vi.fn()
+    const syncOpenConflict = vi.fn().mockRejectedValueOnce(new Error('private-detail')).mockResolvedValueOnce({ id: 'copy-b' })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspectMany, syncInspect, syncOpenConflict } })
+    renderPage()
+    const badge = container.querySelector<HTMLButtonElement>('[data-sync-status]')!
+    expect(badge.textContent).toBe('library.syncBadgeCopies')
+    await act(async () => { badge.click() })
+    const options = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sync-popover] button'))
+      .filter((item) => item.textContent?.startsWith('library.syncOpenConflict'))
+    expect(options()).toHaveLength(2)
+    expect(document.body.textContent).not.toContain(b)
+    await act(async () => { options()[1]!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', conflictId: b })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-sync-popover] [role="alert"]')?.textContent).toBe('library.syncOpenConflictFailed')
+    expect(document.body.textContent).not.toContain('private-detail')
+    await act(async () => { options()[1]!.click(); options()[1]!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledTimes(2)
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('copy-b')
+    expect(syncInspect).not.toHaveBeenCalled()
+    expect(syncInspectMany).not.toHaveBeenCalled()
+    expect(state.setInspection).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-sync-popover]')).toBeNull()
+    await act(async () => { badge.click() })
+    expect(options()).toHaveLength(2)
+  })
+
+  it('does not block the original or let a late copy steal a newer open', async () => {
+    const id = 'c'.repeat(64)
+    state.projects = [makeProject('x')]
+    state.inspections = { x: { status: 'ready', syncConflictIds: [id] } }
+    let finish!: () => void
+    const pending = new Promise<{ id: string }>((resolve) => { finish = () => resolve({ id: 'copy-c' }) })
+    const syncOpenConflict = vi.fn().mockReturnValueOnce(pending)
+    vi.stubGlobal('nomiDesktop', { workspace: { syncOpenConflict } })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    await act(async () => { card.querySelector<HTMLButtonElement>('[data-sync-status]')!.click() })
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-sync-popover] button')!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', conflictId: id })
+    await act(async () => { card.click() })
+    await act(async () => { finish() })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+  })
+
+  it('ignores unsupported copies and keeps the normal external-change handoff', async () => {
+    state.projects = [makeProject('x')]
+    state.inspections = { x: { status: 'external-change', syncConflictIds: ['d'.repeat(64)] } }
+    const syncInspect = vi.fn().mockResolvedValue({ status: 'ready' })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    expect(card.querySelector('[data-sync-status]')?.textContent).toBe('library.syncBadgeExternalChange')
+    await act(async () => { card.click() })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    const popover = document.querySelector('[data-sync-popover]')!
+    expect(popover.textContent).not.toContain('library.syncOpenConflict')
+    await act(async () => { popover.querySelector('button')!.click() })
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: true })
+  })
+
   it('paints the portrait backdrop from the one visible frame and drops it on source changes', () => {
     state.projects = [makeProject('portrait', { thumbnail: 'portrait.jpg' })]
     renderPage()

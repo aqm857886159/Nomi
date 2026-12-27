@@ -32,6 +32,7 @@ import { useOnboardingModelAvailability } from '../../ui/onboarding/onboardingMo
 import ProjectSyncBadge from './ProjectSyncBadge'
 import { SYNC_TONE_CLASS, syncStatusBlocksOpen } from './projectSyncFace'
 import { librarySyncInspect, useLibrarySyncInspections } from './projectSyncInspectStore'
+import { useProjectSyncActions } from './useProjectSyncActions'
 
 const SkillLibraryContent = lazyWithChunkBoundary('i18n:sidebar.skillLibrary', () =>
   import('../skillLibrary/SkillLibraryPanel').then((module) => ({ default: module.SkillLibraryContent })))
@@ -126,11 +127,8 @@ export default function ProjectLibraryPage({
   const [editValue, setEditValue] = React.useState('')
   const syncInspectionByProject = useLibrarySyncInspections()
   const [openSyncProjectId, setOpenSyncProjectId] = React.useState<string | null>(null)
-  // 「重新检查」这一下自己失败了（≠ 检查跑完发现还没就绪）。不记它的话，两种情况在界面上
-  // 长得一模一样：弹层原样不动——用户会以为检查跑过了、文件夹还是坏的。
-  const [syncRecheckFailedId, setSyncRecheckFailedId] = React.useState<string | null>(null)
+  const { openAttempt, recheckSync, syncRecheckFailedId, openConflict } = useProjectSyncActions(projects, onOpenProject, setOpenSyncProjectId)
   const [openCheckFailedId, setOpenCheckFailedId] = React.useState<string | null>(null)
-  const openAttempt = React.useRef(0)
   const beginRename = (project: LocalProjectSummary): void => {
     if (!onRenameProject || isProjectUnavailable(project)) return
     setEditingId(project.id)
@@ -185,20 +183,6 @@ export default function ProjectLibraryPage({
     return () => window.removeEventListener('focus', request)
   }, [projects])
 
-  const recheckSync = React.useCallback(async (projectId: string): Promise<void> => {
-    const api = getDesktopBridge()?.workspace?.syncInspect
-    if (!api) return
-    setSyncRecheckFailedId(null)
-    try {
-      const inspection = await api({ projectId, adopt: true })
-      librarySyncInspect.set(projects.find((project) => project.id === projectId) ?? { id: projectId }, inspection)
-      if (inspection.status === 'ready') setOpenSyncProjectId(null)
-    } catch {
-      // 用户点的「重新检查」——不能静默：弹层原样不动会被读成「检查跑完了，还是坏的」。
-      setSyncRecheckFailedId(projectId)
-      setOpenSyncProjectId(projectId)
-    }
-  }, [projects])
   const sourceOptions: Array<{ id: 'all' | 'native' | 'folder'; label: string; count: number }> = [
     { id: 'all', label: t('library.all'), count: sourceCounts.all },
     { id: 'native', label: t('library.local'), count: sourceCounts.native },
@@ -250,11 +234,11 @@ export default function ProjectLibraryPage({
       return
     }
     onOpenProject(projectId)
-  }, [onOpenProject, projects, syncInspectionByProject])
+  }, [onOpenProject, openAttempt, projects, syncInspectionByProject])
   // 10-08 外壳重设计：模型接入 / 浏览器 / 设置都在 40px 合一顶栏或设置里；已有项目且未连模型时顶部出一行提示条（O1b-library）。
   const [tab, setTab] = React.useState<LibraryTab>('projects')
   const listFailed = Boolean(projectsError)
-  React.useEffect(() => () => { openAttempt.current += 1 }, [tab, projects, listFailed])
+  React.useEffect(() => () => { openAttempt.current += 1 }, [openAttempt, tab, projects, listFailed])
   const projectsTab = React.useRef<HTMLButtonElement>(null)
   React.useImperativeHandle(chooseProjectRef, () => () => {
     setTab('projects')
@@ -615,6 +599,7 @@ export default function ProjectLibraryPage({
                             onToggle={() => setOpenSyncProjectId((current) => current === project.id ? null : project.id)}
                             onClose={() => setOpenSyncProjectId(null)}
                             onRecheck={() => { void recheckSync(project.id) }}
+                            onOpenConflict={openConflict && ((id) => openConflict(project, id))}
                             {...(onRevealProjectFolder ? { onOpenFolder: () => onRevealProjectFolder(project.id) } : {})}
                             recheckFailed={syncRecheckFailedId === project.id}
                           />
