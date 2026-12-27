@@ -8,17 +8,17 @@
   "migration_status": "converged",
   "owner": {
     "path": "electron/shared/contracts/vendorPriceTotals.ts",
-    "symbol": "priceBucketAmount"
+    "symbol": "sumPricesByUnit"
   },
   "write_api": [
     {
       "path": "electron/shared/contracts/vendorPriceTotals.ts",
-      "symbol": "priceBucketAmount"
+      "symbol": "sumPricesByUnit"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/shared/contracts/vendorPriceTotals.test.ts",
   "allowed_consumers": [],
   "since": "2026-12-20",
-  "notes": "批量合计用原生单位和金额。美元合在一桶，点数按供应商分桶。粗估、未知和缺价均返回 null，只占未知名额。"
+  "notes": "批量合计用原生单位和金额。美元合在一桶，点数按供应商分桶。未知和缺价只占未知名额；粗估默认也是，只有自己就写着「约」的地方（`countRough`）才加进来。"
 }
