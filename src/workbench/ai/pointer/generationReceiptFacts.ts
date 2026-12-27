@@ -3,7 +3,7 @@
 import type { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
+import { generationPresentationOutcome, offerShots, presentationIsOpen, sentShotsPerOffer, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { V4FlowItem } from '../v4/agentPanelV4Types'
 
@@ -59,13 +59,20 @@ export function receiptShotNodeIds(runs: LandingRuns, operationId: string): read
   return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
 }
 
-/** 这一次只交了一镜、而且是这个节点最近交出去的那一次：给它的节点。后来又重拍过，旧的那条回执就不算了。 */
-export function onlyLatestShot(runs: LandingRuns, operationId: string): string | undefined {
-  const [only, ...others] = receiptShots(runs, operationId)
-  if (!only?.nodeId || others.length || only.detached || only.failedBeforeSending) return undefined
-  const all = Object.values(runs)
-  const mine = all.find((run) => run.generationPlan?.operationId === operationId)!
-  return all.some((run) => run.createdAt > mine.createdAt && receiptShotNodeIds(runs, run.generationPlan?.operationId ?? '').includes(only.nodeId!)) ? undefined : only.nodeId
+/**
+ * 这一单里单独交出去过的那几镜的节点，先后排着。同一单常分几回问（先拍最难的一镜，再拍其余的），前一回单拍的那一镜不因为又问了一回就没了；
+ * 它后来又交过一次（重拍，或并进了别的一批），前一回就不算了。
+ */
+export function shotsSentAlone(runs: LandingRuns, operationId: string): readonly string[] {
+  const offers = Object.values(runs).flatMap((run) => sentShotsPerOffer(run).map((offer, index) => ({
+    ...offer, index, operationId: run.generationPlan?.operationId,
+    nodeIds: offer.shotIds.flatMap((shotId) => productionNodeIdForShot(run, shotId) ?? []),
+  })))
+  return offers.flatMap((offer) => {
+    if (offer.operationId !== operationId || offer.open || offer.shotIds.length !== 1) return []
+    return offer.nodeIds.filter((nodeId) => !offers.some((later) => later.nodeIds.includes(nodeId)
+      && (later.operationId === operationId ? later.index > offer.index : later.openedAt > offer.openedAt)))
+  })
 }
 
 /** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */

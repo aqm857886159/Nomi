@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithFilm, flowWithReceipts, flowItemGenerations, onlyLatestShot, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
+import { flowWithFilm, flowWithReceipts, flowItemGenerations, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots, shotsSentAlone } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -201,18 +201,29 @@ describe('flowItemGenerations：收起的过程行里的收据也露在外面', 
 })
 
 describe('照片子拍的那一镜：哪条回执换成大卡', () => {
-  const only = (operationId: string, createdAt: string, shotIds = ['s1']) => ({
-    ...run({ shotIds, openedAt: NOW, fromGate: 0, handOvers: shotIds.map((shotId) => handOver(shotId, 'accepted')), closed }, operationId), runId: operationId, createdAt,
+  const at = (hour: number) => `2026-10-24T0${hour}:00:00.000Z`
+  const offer = (shotIds: string[], hour = 0, state: 'closed' | 'open' = 'closed'): GenerationPresentation => ({
+    shotIds, openedAt: at(hour), fromGate: 0, ...(state === 'closed' ? { handOvers: shotIds.map((shotId) => handOver(shotId, 'accepted')), closed } : {}),
   })
+  const op = (operationId: string, ...offers: GenerationPresentation[]) => {
+    const one = run(offers[0], operationId)
+    return { ...one, generationPlan: { ...one.generationPlan!, presentations: offers } }
+  }
 
   it('只交了一镜才算；一次交了几镜的照旧一行一镜', () => {
-    expect(onlyLatestShot({ a: only('op-1', NOW) }, 'op-1')).toBe('node-s1')
-    expect(onlyLatestShot({ a: only('op-1', NOW, ['s1', 's2']) }, 'op-1')).toBeUndefined()
+    expect(shotsSentAlone({ a: op('op-1', offer(['s1'])) }, 'op-1')).toEqual(['node-s1'])
+    expect(shotsSentAlone({ a: op('op-1', offer(['s1', 's2'])) }, 'op-1')).toEqual([])
+  })
+
+  it('同一单先拍了最难的一镜，接着问其余几镜：那一镜还在，拍完其余的也还在', () => {
+    expect(shotsSentAlone({ a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1, 'open')) }, 'op-1')).toEqual(['node-s3'])
+    expect(shotsSentAlone({ a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1)) }, 'op-1')).toEqual(['node-s3'])
   })
 
   it('同一镜后来又重拍过：大卡跟着最新那次走，不在旧的那条下面再放一张', () => {
-    const runs = { a: only('op-1', NOW), b: only('op-2', '2026-10-24T01:00:00.000Z'), c: only('op-3', '2026-10-24T02:00:00.000Z', ['s2']) }
-    expect([onlyLatestShot(runs, 'op-1'), onlyLatestShot(runs, 'op-2'), onlyLatestShot(runs, 'op-3')]).toEqual([undefined, 'node-s1', 'node-s2'])
+    const runs = { a: op('op-1', offer(['s1'])), b: op('op-2', offer(['s1'], 1)), c: op('op-3', offer(['s2'], 2)) }
+    expect(['op-1', 'op-2', 'op-3'].map((id) => shotsSentAlone(runs, id))).toEqual([[], ['node-s1'], ['node-s2']])
+    expect(shotsSentAlone({ a: op('op-1', offer(['s1']), offer(['s1', 's2'], 1)) }, 'op-1')).toEqual([])
   })
 })
 

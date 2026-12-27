@@ -232,6 +232,17 @@ export function offerShots(run: Pick<ProductionRun, "gates" | "generationPlan">)
   return plan && presentation ? offerShotsIn(run, plan, presentation) : [];
 }
 
+/** 每一回出价各交出去了哪几镜，先后排着（同一单可以分几回问：先拍最难的一镜，再拍其余的）。没发出去、收回了的不算。 */
+export function sentShotsPerOffer(run: Pick<ProductionRun, "gates" | "generationPlan">): readonly Readonly<{ openedAt: string; open: boolean; shotIds: readonly string[] }>[] {
+  const plan = run.generationPlan;
+  return (plan?.presentations ?? []).map((presentation) => ({
+    openedAt: presentation.openedAt,
+    open: !presentation.closed,
+    shotIds: offerShotsIn(run, plan!, presentation).filter((shot) => shot.state === "sent" || shot.state === "unknown"
+      || shot.state === "handing_over" || shot.state === "taken_by_canvas").map((shot) => shot.shotId),
+  }));
+}
+
 function openOfferShots(run: Pick<ProductionRun, "gates" | "generationPlan">, state: OfferShotState): string[] {
   const plan = run.generationPlan;
   const presentation = currentPresentation(plan);

@@ -22,7 +22,7 @@ import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../gene
 import type { NodePointerSubject, Translate } from './nodePointerModel'
 import { RemakeTakeCard } from './RemakeFilmCards'
 import { isFinishedTake } from './remakeFilmFacts'
-import { onlyLatestShot, receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
+import { receiptLine, receiptNodeForLine, receiptShots, shotsSentAlone, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
@@ -126,16 +126,15 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     },
     [failedNodeIds, offer, shots, t],
   )
-  // 照片子拍的一镜单独拍好了：这一组换成那一镜本身（大一点、当场能看、重拍过就两条摆一起挑）。
-  const aloneId = useProductionCanvasLandingStore(store => (offer ? undefined : onlyLatestShot(store.runs, operationId)))
-  const take = useGenerationCanvasStore(state => {
-    const node = aloneId ? selectCanvasNodeById(state, aloneId) : undefined
-    return isFinishedTake(node) && !(entries.length && selectGenerationFeedbackNode(node, null, entries).queued) ? node.id : undefined
-  })
-  if (take) return <RemakeTakeCard nodeId={take} />
-  if (subjects.length === 0) return null
+  // 照片子拍的一镜单独拍好了：放那一镜本身（大一点、当场能看、重拍过就两条摆一起挑），同一单接着问其余几镜时它还在上面。
+  const alone = useProductionCanvasLandingStore(useShallow(store => shotsSentAlone(store.runs, operationId)))
+  const takes = useGenerationCanvasStore(useShallow(state => alone.filter(nodeId => {
+    const node = selectCanvasNodeById(state, nodeId)
+    return isFinishedTake(node) && !(entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
+  })))
+  const shownAsTake = !offer && shots.length === 1 && takes.includes(shots[0].nodeId ?? '')
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
-  return (
+  const group = shownAsTake || subjects.length === 0 ? null : (
     <div className="flex flex-col gap-1.5 px-2" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
       <NodePointerGroup
         subjects={subjects}
@@ -162,4 +161,6 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
       ) : null}
     </div>
   )
+  if (!group && takes.length === 0) return null
+  return <>{takes.map(nodeId => <RemakeTakeCard key={nodeId} nodeId={nodeId} />)}{group}</>
 }
