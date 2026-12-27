@@ -581,7 +581,14 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
         secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
       }
-      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
+      // 轮询超时的原单在主进程仍是在途。只有这张可取回卡和主进程指向同一笔有任务号的单，才提示先取回。
+      // 只选确认卡上的文字，是否要问、放行哪几笔仍由主进程决定。
+      const unretrieved = decision.unretrieved || Boolean(
+        current && hasRecoveryCard(current) && recoveryTaskId(current) && !decision.release.length &&
+        decision.open.some(entry => entry.reason === 'in_flight' && entry.hasTaskId &&
+          entry.nodeId === nodeId && entry.runRecordId === current.runs?.[0]?.id),
+      )
+      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
       if (!confirmed) return 'declined'
       try {
