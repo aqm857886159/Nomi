@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { WorkspaceImageWrite, prepareEmbeddedImages } from "./workspaceEmbeddedImages";
 import { assetIdentityOf } from "../assets/assetReferenceIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
@@ -307,7 +308,7 @@ function runTransactionSync<T>(
 
 async function runTransactionStagedAsync<T>(
   lease: WorkspaceManifestLockLease,
-  callback: (transaction: WorkspaceManifestTransaction) => T,
+  callback: (transaction: WorkspaceManifestTransaction) => T | WorkspaceImageWrite<T>,
 ): Promise<T> {
   let result: T | undefined;
   let callbackError: unknown;
@@ -322,7 +323,13 @@ async function runTransactionStagedAsync<T>(
       skipStageSyncAssertOwned: true,
       preloadedJson: new Map(preloadedEntries),
     });
-    result = callback(execution.transaction);
+    const staged = callback(execution.transaction);
+    // 先在锁内取得本次实际修改，再核它引用的图片。这里不能 await 任意调用方，也不重跑修改。
+    if (staged instanceof WorkspaceImageWrite) {
+      const images = await prepareEmbeddedImages(lease.canonicalRootPath, staged.projectId, staged.payload);
+      if (images) await assertWorkspaceManifestLockOwnedAsync(lease);
+      result = staged.publish(images);
+    } else result = staged;
     if (isPromiseLike(result)) {
       void result.then(undefined, () => undefined);
       throw new TypeError("Synchronous workspace manifest transaction callback returned a Promise-like value");
@@ -385,7 +392,7 @@ const stagedTransactionLimits = new Map<string, ReturnType<typeof pLimit>>();
 
 export async function withWorkspaceManifestStagedTransaction<T>(
   actualRootPath: string,
-  callback: (transaction: WorkspaceManifestTransaction) => T extends PromiseLike<unknown> ? never : T,
+  callback: (transaction: WorkspaceManifestTransaction) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
 ): Promise<T> {
   const canonicalRoot = fs.realpathSync(actualRootPath);
@@ -394,7 +401,7 @@ export async function withWorkspaceManifestStagedTransaction<T>(
   try {
     return await limit(async () => {
       const lease = await acquireWorkspaceManifestLock(canonicalRoot, lockOptions);
-      return runTransactionStagedAsync(lease, callback);
+      return runTransactionStagedAsync<T>(lease, callback);
     });
   } finally {
     if (stagedTransactionLimits.get(canonicalRoot) === limit && limit.activeCount === 0 && limit.pendingCount === 0) stagedTransactionLimits.delete(canonicalRoot);

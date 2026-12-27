@@ -1,4 +1,4 @@
-import { prepareEmbeddedImages } from "./workspaceEmbeddedImages";
+import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
@@ -444,7 +444,7 @@ export async function saveWorkspaceProject(
         immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
     }
     return record;
-  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record), record);
+  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record));
   if (!saved) throw new Error(`Workspace project not found: ${projectId}`);
   return saved;
 }
@@ -460,7 +460,6 @@ export async function updateWorkspaceProject(
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
-  submittedRecord?: unknown,
 ): Promise<WorkspaceProjectRecordV2 | null> {
   return enqueueProjectWrite(projectId, deps, async () => {
     const entry = findRecentEntry(projectId, deps);
@@ -470,9 +469,10 @@ export async function updateWorkspaceProject(
     await beforeWrite?.(entry.rootPath);
     // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
     const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
-    const images = kind === "content" && submittedRecord
-      ? await prepareEmbeddedImages(entry.rootPath, projectId, inputPayload(submittedRecord)) : undefined;
-    const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    const outcome = await withWorkspaceManifestStagedMutation<{
+      written: WorkspaceProjectRecordV2 | null; existing: WorkspaceProjectRecordV2;
+      contentHash?: string | null; beforeHash?: string | null;
+    } | null>(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       const record = change(existing);
@@ -526,9 +526,11 @@ export async function updateWorkspaceProject(
           : (context.currentRaw ?? existing);
         context.replaceBackup(backupCandidate);
       }
-      const saved = context.replace(next);
-      return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
-    }, {}, { localizeEmbeddedMedia: kind === "content", images });
+      return new WorkspaceImageWrite(projectId, payload, (images) => {
+        const saved = context.replace(next, images);
+        return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
+      });
+    }, {}, { localizeEmbeddedMedia: kind === "content" });
     if (!outcome) return null;
     if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
     const { written, contentHash, beforeHash } = outcome;

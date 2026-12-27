@@ -14,53 +14,72 @@ export type PreparedImages = Map<string, Map<string, ImageTarget>>;
 // 只缓存核过的两个摘要，不留下文件内容、回包或项目路径。同名换图后文件印记会改变。
 const verified = new LRUCache<string, string>({ max: 128 });
 
-export function imageTaskId(record: JsonRecord, projectId: string) {
-  return typeof record.taskId === "string" && (!record.projectId || record.projectId === projectId) ? record.taskId : "";
+/** 只允许由清单事务完成这一种异步准备。修改与发布回调仍同步、各执行一次。 */
+export class WorkspaceImageWrite<T> {
+  constructor(
+    readonly projectId: string,
+    readonly payload: unknown,
+    readonly publish: (images: PreparedImages | undefined) => T,
+  ) {}
 }
 
-/** run 往往只有素材号，地址在同一次生成的结果上。只看提交的快照，不列项目文件。 */
+export function imageOwner(record: JsonRecord, projectId: string) {
+  const task = record.taskId;
+  if (typeof task !== "string" || !task || (record.projectId && record.projectId !== projectId)) return undefined;
+  const asset = typeof record.assetId === "string" ? record.assetId : "";
+  return { key: JSON.stringify([task, asset]), task, asset };
+}
+
+/** 同任务也可有多个原件。先找本条回执确切的素材，再按同批候选逐张验，不依赖卡片顺序。 */
 function collect(input: unknown, projectId: string) {
-  const urls = new Map<string, Set<string>>();
+  const groups = new Map<string, { task: string; asset: string; urls: Set<string> }>();
   const images: JsonRecord[] = [];
-  const candidates = new Map<string, Set<string>>();
-  const add = (map: Map<string, Set<string>>, task: string, value: string) => {
-    const values = map.get(task) ?? new Set<string>();
-    values.add(value);
-    map.set(task, values);
-  };
-  const visit = (value: unknown, task: string): void => {
-    if (typeof value === "string" && /^data:image\//i.test(value)) add(urls, task, value);
-    else if (Array.isArray(value)) for (const child of value) visit(child, task);
+  const visit = (value: unknown, owner?: ReturnType<typeof imageOwner>): void => {
+    if (typeof value === "string" && /^data:image\//i.test(value)) {
+      const key = owner?.key ?? "";
+      const group = groups.get(key) ?? { task: owner?.task ?? "", asset: owner?.asset ?? "", urls: new Set<string>() };
+      group.urls.add(value);
+      groups.set(key, group);
+    } else if (Array.isArray(value)) for (const child of value) visit(child, owner);
     else if (isJsonRecord(value)) {
-      if (!task && value.type === "image" && value.assetId && value.url) images.push(value);
-      for (const [key, child] of Object.entries(value)) visit(child, key === "raw" ? imageTaskId(value, projectId) : task);
+      if (!owner && value.type === "image" && value.assetId && value.url) images.push(value);
+      for (const [key, child] of Object.entries(value)) visit(child, key === "raw" ? imageOwner(value, projectId) : owner);
     }
   };
-  visit(input, "");
+  visit(input);
   // 普通保存不解地址、不做文件 I/O；确实带内嵌图的任务才查对应素材。
-  if (urls.size) for (const image of images) {
-    const task = imageTaskId(image, projectId);
-    if (!task || !urls.has(task)) continue;
+  const tasks = new Set(Array.from(groups.values(), group => group.task));
+  const candidates = new Map<string, Map<string, string>>();
+  if (tasks.size) for (const image of images) {
+    const owner = imageOwner(image, projectId);
+    if (!owner || !tasks.has(owner.task)) continue;
     const address = readLocalAssetAddress(image.url);
     if (address?.projectId !== projectId || !address.relativePath.startsWith("assets/")) continue;
     const relative = address.relativePath;
-    if (localAssetUrl(projectId, relative) === image.url && stableAssetId(projectId, relative) === image.assetId &&
-        contentTypeFromPath(relative).startsWith("image/")) add(candidates, task, relative);
+    if (localAssetUrl(projectId, relative) !== image.url || stableAssetId(projectId, relative) !== owner.asset ||
+        !contentTypeFromPath(relative).startsWith("image/")) continue;
+    const paths = candidates.get(owner.task) ?? new Map<string, string>();
+    paths.set(owner.asset, relative);
+    candidates.set(owner.task, paths);
   }
-  return { urls, candidates };
+  return { groups, candidates };
 }
 
-/** 内容保存队列内、清单同步回调前异步核实。这里不写文件，承诺新建的字节仍由清单事务发布。 */
+/** 只读核实。承诺新建的字节仍由清单事务发布。 */
 export async function prepareEmbeddedImages(root: string, projectId: string, input: unknown): Promise<PreparedImages | undefined> {
-  const { urls, candidates } = collect(input, projectId);
-  if (!urls.size) return undefined;
+  const { groups, candidates } = collect(input, projectId);
+  if (!groups.size) return undefined;
   const probe = await createAssetProbe(root);
   const result: PreparedImages = new Map();
   const reserved = new Map<string, string>();
-  for (const [task, sources] of urls) {
+  for (const [key, { task, asset, urls }] of groups) {
     const targets = new Map<string, ImageTarget>();
-    result.set(task, targets);
-    for (const source of sources) {
+    result.set(key, targets);
+    const paths = candidates.get(task);
+    const own = paths?.get(asset);
+    const ordered = new Set(own ? [own] : []);
+    for (const other of paths?.values() ?? []) ordered.add(other);
+    for (const source of urls) {
       const fingerprint = digest(source);
       let decoded: ReturnType<typeof parseDataUrl> | undefined;
       let hash: string | undefined;
@@ -79,7 +98,7 @@ export async function prepareEmbeddedImages(root: string, projectId: string, inp
         return true;
       };
       // 素材号只证明路径。逐张验内容，不按回包顺序猜，不把一组都指向首图。
-      for (const relativePath of candidates.get(task) ?? []) {
+      for (const relativePath of ordered) {
         const found = await probe(relativePath);
         if (found.state === "present" && await matches(relativePath, found.absolutePath).catch(() => false)) {
           targets.set(source, { relativePath });

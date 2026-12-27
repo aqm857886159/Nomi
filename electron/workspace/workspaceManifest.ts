@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { extensionFromMime, localAssetUrl } from "../assets/assetPaths";
 import { parseDataUrl } from "../assets/assetBytes";
-import { imageTaskId, type PreparedImages } from "./workspaceEmbeddedImages";
+import { imageOwner, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import {
   withWorkspaceManifestTransaction,
@@ -57,13 +57,12 @@ export type WorkspaceManifestMutationContext = {
   currentBackupRaw: Readonly<Record<string, unknown>> | null;
   readProjectJsonWithEmbeddedMediaSlimming: (filePath: string) => unknown | null;
   replaceBackup: (record: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
-  replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
+  replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>, images?: PreparedImages) => WorkspaceProjectRecordV2;
   manifestContentHash: () => string | null;
 };
 
 export type WorkspaceManifestMutationOptions = {
   localizeEmbeddedMedia?: boolean;
-  images?: PreparedImages;
 };
 
 function isDataMediaUrl(value: unknown): value is string {
@@ -143,9 +142,9 @@ function localizeEmbeddedMediaUrls<T>(
   const localizedByDataUrl = new Map<string, string>();
 
   const staged = new Set<string>();
-  const visit = (value: unknown, taskId = ""): unknown => {
+  const visit = (value: unknown, owner = ""): unknown => {
     if (isDataMediaUrl(value)) {
-      const image = images?.get(taskId)?.get(value);
+      const image = images?.get(owner)?.get(value);
       if (image) {
         if (image.bytes && !staged.has(image.relativePath)) {
           transaction.writeFile(path.join(rootPath, image.relativePath), image.bytes, "wx");
@@ -174,7 +173,7 @@ function localizeEmbeddedMediaUrls<T>(
       let next: unknown[] | null = null;
       for (let index = 0; index < value.length; index += 1) {
         const current = value[index];
-        const localized = visit(current, taskId);
+        const localized = visit(current, owner);
         if (localized !== current) {
           if (!next) next = [...value];
           next[index] = localized;
@@ -187,7 +186,7 @@ function localizeEmbeddedMediaUrls<T>(
 
     let next: Record<string, unknown> | null = null;
     for (const [key, current] of Object.entries(record)) {
-      const localized = visit(current, key === "raw" ? imageTaskId(record, projectId) : taskId);
+      const localized = visit(current, key === "raw" && images ? imageOwner(record, projectId)?.key ?? "" : owner);
       if (localized !== current) {
         if (!next) next = { ...record };
         next[key] = localized;
@@ -410,7 +409,7 @@ function createMutationContext(
       backupReplaced = true;
       return saved.record;
     },
-    replace(next) {
+    replace(next, images) {
       if (manifestReplaced) throw new Error("Workspace manifest transaction may replace the manifest only once");
       const nextRaw = toProjectRecordObject(next);
       if (!nextRaw) throw new Error("Workspace manifest must be an object");
@@ -437,7 +436,7 @@ function createMutationContext(
               merged,
               transaction,
               rejectNewBuildArtifactUrl(collectBuildArtifactUrls(mainRawBaseline)),
-              options.images,
+              images,
             ).value;
       const saved = persistValidated(transaction.manifestPath, persistedValue, "manifest", authoritativeIdentity);
       manifestReplaced = true;
@@ -477,7 +476,7 @@ export function withWorkspaceManifestMutation<T>(
 
 export function withWorkspaceManifestStagedMutation<T>(
   rootPath: string,
-  callback: (context: WorkspaceManifestMutationContext) => T extends PromiseLike<unknown> ? never : T,
+  callback: (context: WorkspaceManifestMutationContext) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
   mutationOptions: WorkspaceManifestMutationOptions = {},
 ): Promise<T> {

@@ -3,10 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
-import { createWorkspaceProject, readWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
+import { createWorkspaceProject, readWorkspaceProject, saveWorkspaceProject, updateWorkspaceProject } from "./workspaceRepository";
+import * as locks from "./workspaceManifestLock";
 import { resolveWorkspaceRelativePath, workspaceAssetsGeneratedDir, workspaceProjectFile } from "./workspacePaths";
 
 const shots = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../resources/onboarding-demo");
@@ -126,5 +127,52 @@ describe("workspace image receipts", () => {
     expect(digest(fs.readFileSync(paths[0]!))).toBe(digest(bytes[1]!));
     expect(next.map(file => digest(fs.readFileSync(file)))).toEqual(bytes.map(digest));
     expect(images()).toHaveLength(3);
+  });
+
+  it("keeps the exact owner of each receipt through reordering, background delivery and a lock wait", async () => {
+    const { id, deps, images, primary, save, file, imagePath } = fixture();
+    const bytes = jpeg(4);
+    const card = (name: string) => {
+      const asset = primary(bytes, name);
+      const raw = receipt([inline(bytes)]);
+      const result = { type: "image", id: name, taskId: raw.data.id, ...asset, raw };
+      const run = { projectId: id, taskId: result.taskId, resultId: result.id, assetId: result.assetId, raw };
+      return { result, runs: [run] };
+    };
+    const a = card("a.jpg");
+    const b = card("b.jpg");
+    const owners = (input: unknown) => (input as { cards: typeof a[] }).cards.map(item => {
+      const raw = item.runs[0]!.raw;
+      return raw.data.result.images[0]!.url[0] === item.result.url;
+    });
+    const ab = owners(await save({ cards: [a, b] }));
+    const ba = owners(await save({ cards: [b, a] }));
+    let changes = 0;
+    const background = await updateWorkspaceProject(id, () => {
+      changes++;
+      return { payload: { cards: [a] } };
+    }, deps);
+    const before = fs.readFileSync(file, "utf8");
+    const count = images().length;
+    const root = path.dirname(path.dirname(file));
+    const lease = locks.tryAcquireWorkspaceManifestLock(root);
+    const acquire = vi.spyOn(locks, "acquireWorkspaceManifestLock");
+    const pending = saveWorkspaceProject(id, { payload: { cards: [a], script: "new draft" } }, deps);
+    try {
+      await vi.waitFor(() => expect(acquire).toHaveBeenCalled(), { timeout: 5000 });
+      const original = imagePath(a.result.url);
+      fs.writeFileSync(original + ".replacement", jpeg(2));
+      fs.renameSync(original + ".replacement", original);
+    } finally {
+      acquire.mockRestore();
+      locks.releaseWorkspaceManifestLock(lease);
+    }
+    const written = await pending;
+    expect(before).not.toBe(fs.readFileSync(file, "utf8"));
+    const { cards } = written.payload as { cards: typeof a[] };
+    const saved = imagePath(cards[0]!.runs[0]!.raw.data.result.images[0]!.url[0]!);
+    const observations = { ab, ba, changes, background: owners(background?.payload), count,
+      safe: fs.readFileSync(saved).equals(bytes), replacement: fs.readFileSync(imagePath(a.result.url)).equals(jpeg(2)) };
+    expect(observations).toEqual({ ab: [true, true], ba: [true, true], changes: 1, background: [true], count: 2, safe: true, replacement: true });
   });
 });
