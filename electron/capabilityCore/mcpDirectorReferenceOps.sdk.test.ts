@@ -31,6 +31,7 @@ let leasedProjectId = PROJECT_ID
 
 type RendererCall = { op: string; payload: Record<string, unknown> }
 let rendererCalls: RendererCall[] = []
+let canRead = false
 
 vi.mock('electron', () => ({
   app: { getPath: () => capabilityRoot, getAppPath: () => process.cwd() },
@@ -55,7 +56,8 @@ vi.mock('./rendererBridge', () => ({
     // 这几个的结果形状照 canvasWriteResultSchema（渲染端真实返回的就是这些形状，见 mcpDirectorReferenceOps.test.ts）。
     const receipt = { applied: true, operation: input.operation, proposalId: `p-${input.operation}`, changeId: `canvas:v1:p-${input.operation}`, reconciliation: { ok: true, deviationCount: 0 } }
     if (input.operation === 'tidy_canvas') return { ...receipt, affectedNodeIds: [], categoryId: 'shots', nodeCount: 2 }
-    if (input.operation === 'set_node_text') return { ...receipt, affectedNodeIds: ['text-1'] }
+    if (input.operation === 'set_node_text') return { ...receipt, affectedNodeIds: ['text-1'],
+      ...(payload.returnReplacedText === true ? { replacedText: 'old line' } : {}) }
     if (input.operation === 'propose_storyboard_plan') return { ...receipt, result: { ok: true } }
     return input.operation === 'create_camera_move'
       ? { applied: true, operation: input.operation, proposalId: 'p-camera', changeId: 'canvas:v1:p-camera', result: { cameraMoveNodeId: 'director-camera', targetNodeId: 'node-v1' }, reconciliation: { ok: true, deviationCount: 0 } }
@@ -72,12 +74,14 @@ beforeEach(async () => {
   vi.stubEnv('NOMI_CAPABILITY_DIR', capabilityRoot)
   ensureToken()
   rendererCalls = []
+  canRead = false
   leasedProjectId = PROJECT_ID
   rpc = await startRpcServer({
     runTask: async () => { throw new Error('这条用例不花钱') },
     projectSessionAuthority: {
       verifyLease: vi.fn(async () => ({
         projectId: leasedProjectId,
+        scopeSet: canRead ? ['canvas:write', 'canvas:read'] : ['canvas:write'],
         immutableProjectUuid: '44444444-4444-4444-8444-444444444444',
         projectGeneration: 1,
         canonicalRootDigest: 'root-digest',
@@ -120,6 +124,19 @@ async function callNomi(name: string, args: Record<string, unknown>) {
 }
 
 describe('external MCP staging / camera-move references (official SDK, Streamable HTTP)', () => {
+  it('returns the prior text over both MCP representations only with read scope', async () => {
+    const args = { operation: 'set_node_text', nodeId: 'text-1', text: 'new line' }
+    const blind = await canvasEdit(args)
+    expect(blind.isError).not.toBe(true)
+    expect(blind.structuredContent).toMatchObject({ applied: true })
+    expect(JSON.stringify(blind)).not.toContain('old line')
+    canRead = true
+    const reply = await canvasEdit(args)
+    expect(reply.structuredContent).toMatchObject({ replacedText: 'old line' })
+    expect(JSON.parse(reply.content[0]!.text!)).toMatchObject({ replacedText: 'old line' })
+    expect(JSON.stringify(await canvasEdit({ ...args, mode: 'append' }))).not.toContain('old line')
+  })
+
   it('create_camera_move reaches the live renderer write and comes back applied', async () => {
     const result = await canvasEdit({ operation: 'create_camera_move', shotClientId: 'node-v1', move: 'push_in' })
     expect(result.structuredContent?.nomiOutcome?.errorCode).toBeUndefined()

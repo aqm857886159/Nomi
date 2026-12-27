@@ -268,7 +268,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       {pending.kind !== 'contract' && pending.details?.length ? (
         <div className={cn('mb-3 rounded-nomi-sm border border-nomi-line-soft divide-y divide-nomi-line-soft')}>
           {pending.details.map((row) => (
-            <div key={`${row.label} ${row.value}`} className={cn('flex flex-wrap items-center justify-between gap-x-3 px-2.5 py-1.5')}>
+            <div key={`${row.label} ${row.value}`} className={cn('flex flex-wrap items-center gap-x-3 px-2.5 py-1.5')}>
               <span className={cn('text-caption text-nomi-ink-60 min-w-0')}>{row.label}</span>
               <span className={cn('ml-auto text-caption text-nomi-ink-80 font-medium text-right min-w-0')}>{row.value}</span>
             </div>

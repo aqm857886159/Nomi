@@ -51,7 +51,7 @@
 ### ★1b 连带界面
 
 - 素材库「找参考」：「改」「换个词」之后光标回关键词框（行为不变，换实现：`DesignSearchInput` 转发 ref）。
-- 设置页深链（automation / ai-models / tikhub-connector 三节）：①落在哪：这一节自己声明的首要控件（`data-settings-section-focus`，TikHub 那一节是 Key 输入框——没配 key 被带来就是为了填它），没声明就是这一节第一个 Tab 得到的控件（tabbable：跳过禁用、隐藏、`tabindex=-1`，认得 textarea / select / 富文本 / 链接），不再手写 `button, input, [tabindex]`；②什么时候落：每帧试到焦点真的进了那一节为止（那一节晚挂出来也接得住），焦点已在对话框里（人点了别处）就不抢，约 2 秒还不出来就放弃（`src/workbench/settings/settingsSectionFocus.ts`）。以前只试一次，深链从来没把焦点落进去过。
+- 设置页深链（automation / ai-models / tikhub-connector 三节）：①落在哪：这一节自己声明的首要控件（`data-model-settings-autofocus`，TikHub 那一节是 Key 输入框——没配 key 被带来就是为了填它），没声明就是这一节第一个 Tab 得到的控件（tabbable：跳过禁用、隐藏、`tabindex=-1`，认得 textarea / select / 富文本 / 链接），不再手写 `button, input, [tabindex]`；②什么时候落：每帧试到焦点真的进了那一节为止（那一节晚挂出来也接得住），焦点已在对话框里（人点了别处）就不抢，约 2 秒还不出来就放弃（`src/workbench/settings/settingsSectionFocus.ts`）。以前只试一次，深链从来没把焦点落进去过。
 - 自定义模型能力表单（保存时校验失败）：焦点落在第一个出错字段里第一个 Tab 得到的控件（字段本身就是控件时就是它），同上。
 - 没有新文案、没有新元素；Agent 回执、通知、任务列表不涉及。
 
@@ -59,7 +59,7 @@
 
 - 「把光标放进常驻 Agent 输入框」：唯一 owner 是输入框的主人 `ProjectAgentResidentShell`（手里有编辑器实例 `mentions.editorRef`）。请求入口 `requestResidentComposerFocus`、主人取用 `useResidentComposerFocusRequest`，都在 `src/workbench/ai/residentComposerFocus.ts`。请求方：`ShellAgentHost`（⌘J / 小球 / 右键 / 三选一）、`ProjectAgentResidentShell`（空态起手句，替掉原来的 token + effect）。同一份事实存 1 份（一个请求序号）；寿命 `project`（切项目清回 null，`declareStoreLifetime`）。
 - 关键词框归 `DesignSearchInput`（它渲染那个 `<input>`，ref 转给它）；「一个区域里第一个能聚焦的控件」归 tabbable 库。
-- 设置深链：发起与每帧重试归设置对话框（`focusSettingsSectionWhenReady`），落在哪个控件归那一节自己（`data-settings-section-focus` 声明，同 `data-model-settings-autofocus` 的做法）。
+- 设置深链：发起与每帧重试归设置对话框（`focusSettingsSectionWhenReady`），落在哪个控件归那一节自己（`data-model-settings-autofocus` 声明，和模型设置翻页认的是同一个）。
 - 不靠「东西不见了 / 状态变了」猜意图：请求是显式调用。
 - 门表：修前 `node scripts/door-map.mjs focusComposerSoon` → 1 扇（ShellAgentHost，5 处调用）；修后 `node scripts/door-map.mjs requestResidentComposerFocus useResidentComposerFocusRequest`（结果贴在根因合同 `doors`）。
 

@@ -12,6 +12,7 @@ import type { AddressInfo } from 'node:net'
 import type { FetchTaskResultFn, RunTaskFn } from './core'
 import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
+import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
 import { createProjectGateway } from './gateway'
 import { requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveMcpOrigin, verifyToken } from './security'
@@ -344,6 +345,9 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                 return {
                   projectId: lease.projectId,
                   input,
+                  // Independently gate disclosure. A write-only lease can still perform the edit.
+                  ...(operation === 'set_node_text' && input.mode !== 'append'
+                    && lease.scopeSet?.includes(CANVAS_READ_CAPABILITY.requiredScope) ? { returnReplacedText: true } : {}),
                   // patch_shots keeps its historical receipt prefix; the director-reference operations name theirs.
                   receiptProposalId: params.operation === 'patch_shots' ? `mcp-canvas-plan:${crypto.randomUUID()}` : `mcp-canvas:${String(params.operation)}:${crypto.randomUUID()}`,
                   approvalId: params.operation === 'patch_shots' ? `mcp-canvas-plan-approval:${crypto.randomUUID()}` : `mcp-canvas-approval:${String(params.operation)}:${crypto.randomUUID()}`,
