@@ -61,6 +61,20 @@ export async function threePageLockExitJourney(input) {
   }
   const confirm = async () => { await page.locator(dialog).waitFor(); await confirmLockExitSpend(page, report, { shot }) }
   const submit = async (expectCard = false) => { const before = proxy.records.length; await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').first().click(); if (!expectCard) await confirmLockExitSpend(page, report, { shot, until: () => proxy.records.length > before }) }
+  const loseReply = async id => {
+    // 在已有 429 的卡上再试，旧状态也是 error。等这次的回执落盘才可比较下一笔确认前后的历史。
+    const snapshot = async () => (await nodes()).find(node => node.id === id)
+    const previous = new Set(((await snapshot()).runs ?? []).map(run => run.id))
+    const before = proxy.records.length
+    proxy.dropNextReply()
+    await submit()
+    await expect.poll(async () => {
+      const node = await snapshot()
+      const added = (node.runs ?? []).filter(run => !previous.has(run.id))
+      return [node.status, ...added.map(run => run.status)]
+    }, { timeout: stationTimeout({ operations: 5 }) }).toEqual(['error', 'error'])
+    assert.deepEqual(proxy.records.slice(before).map(request => request.dropped), [true])
+  }
   try {
     const design = await prepareLockExitStoryboard(input)
     report.shotIndices = Object.fromEntries(design.plan.shots.map(s => [s.shotId, s.index]))
@@ -135,8 +149,7 @@ export async function threePageLockExitJourney(input) {
     report.checks.quota = true
 
     await canvas(failed.id)
-    proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === failed.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    await loseReply(failed.id)
     await expect(page.locator(`[data-node-id="${failed.id}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
     const count = proxy.records.length
     const runsBeforePermission = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
@@ -163,8 +176,7 @@ export async function threePageLockExitJourney(input) {
     report.checks.refusedClickAndSameExit = true
 
     const asset = bound.find(n => n.meta?.anchorId)
-    await canvas(asset.id); proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === asset.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    await canvas(asset.id); await loseReply(asset.id)
     await openStoryboardEditor(page, design.id)
     await expandAnchors()
     const assetRow = page.locator(`[data-storyboard-anchor-row="${asset.meta.anchorId}"]`)
@@ -205,16 +217,14 @@ export async function threePageLockExitJourney(input) {
     report.checks.anchorRelease = true
     await shot('storyboard-anchor-released-result')
     const canvasNode = bound.find(n => n.meta?.shotId && n.id !== failed.id)
-    await canvas(canvasNode.id); proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    await canvas(canvasNode.id); await loseReply(canvasNode.id)
     await page.locator(`[data-node-id="${canvasNode.id}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
     await shot('canvas-release-confirm')
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
     report.checks.canvasRelease = true
     await shot('canvas-released-result')
-    proxy.dropNextReply(); await submit()
-    await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
+    await loseReply(canvasNode.id)
     const occupied = await page.evaluate(({ projectId, nodeId }) => window.nomiDesktop.tasks.canvasOpenRuns({ projectId, nodeId }), { projectId, nodeId: canvasNode.id })
     assert.ok(occupied.length)
     const beforeTaskCenter = proxy.records.length
