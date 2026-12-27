@@ -48,7 +48,7 @@ export const zhTimelinePreview = {
   caption: '字幕',
   titleCard: '标题卡',
   jianying: {
-    continue: '去剪映接着改',
+    continue: '去剪映',
     oneWay: '在剪映里改的，不会回到 Nomi',
     sending: '正在送到剪映 · 取消',
     cancel: '取消',
@@ -172,7 +172,7 @@ export const enTimelinePreview = {
   caption: 'Caption',
   titleCard: 'Title card',
   jianying: {
-    continue: 'Continue in Jianying',
+    continue: 'To Jianying',
     oneWay: 'Edits made there don’t come back to Nomi',
     sending: 'Sending to Jianying · Cancel',
     cancel: 'Cancel',
