@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handOffToNetwork } from "../outboundDispatchEvidence";
 import { VendorRequestError } from "../shared/vendorFailure";
-import { claimAppTask } from "./appSpendDecision";
+import { claimAppTask } from "./appOrder";
 import { appExecutionsRoot, createSubmissionIntent, forgetSettledAppOrders } from "./submissionIntent";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 

@@ -100,7 +100,7 @@ vi.mock("../../src/workbench/library/localProjectStore", async () => {
 
 import { startTextUpstream, reply, type UpstreamReply } from "../../tests/fixtures/textTasks/textUpstream";
 import * as runtime from "../runtime";
-import { appIntent } from "../productionRun/appSpendDecision";
+import { appIntent } from "../productionRun/appOrder";
 import { registerTaskIpcHandlers } from "../tasks/taskIpcHandlers";
 import { registerTextStreamIpc } from "./textStreamIpc";
 import { generateText } from "../../src/workbench/generationCanvas/runner/textActions";

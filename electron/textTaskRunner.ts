@@ -158,7 +158,7 @@ export async function runTextTaskStream(
   const wantedKind = billingKindForTaskKind(kind);
   if (wantedKind !== "text") throw new Error(`runTextTaskStream 只处理文本任务，收到 kind=${kind}`);
   const selected = findExecutableModelForTask(vendorKey, firstString(request.extras?.modelKey, request.extras?.modelAlias), wantedKind);
-  const { claimAppTask } = await import("./productionRun/appSpendDecision");
+  const { claimAppTask } = await import("./productionRun/appOrder");
   const { abortSignal } = opts;
   if (abortSignal?.aborted) throw abortError();
   const task = claimAppTask(streamId, { vendor: selected.vendor.key, model: selected.model.modelKey, kind,

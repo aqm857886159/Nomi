@@ -286,11 +286,12 @@ export async function buildProfileTaskResult(input: {
   };
 }
 
+type SendOptions = { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false };
 /** `admission` 是这一次凭什么能发，必填：批过的那一份和手里这份先对上，才碰请求（后面会往里补默认值）。 */
 export async function runTask(
   payload: unknown,
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false },
+  options?: SendOptions,
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
   assertApprovedPayload(raw, admission);
@@ -300,7 +301,7 @@ export async function runTask(
 async function dispatchTask(
   raw: { vendor?: string; request?: TaskRequest },
   admission: TaskAdmission,
-  options?: Parameters<typeof runTask>[2],
+  options?: SendOptions,
 ): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;

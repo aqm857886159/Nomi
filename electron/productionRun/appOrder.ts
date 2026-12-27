@@ -2,8 +2,34 @@
 import type { RunTaskFn } from "../capabilityCore/core";
 import type { TaskRequest, TaskResult } from "../runtime";
 import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
-import { AppTaskAlreadyClaimedError, claimAppTask } from "./appSpendDecision";
-import type { SubmissionIntentReceipt } from "./submissionIntent";
+import type { AppSpendRequest, AppSpendSource } from "./appSpendDecision";
+import { appExecutionsRoot, createSubmissionIntent, type SubmissionIntentReceipt } from "./submissionIntent";
+
+/** This exact order already exists. Its receipt says how it ended; nothing is sent again. */
+export class AppTaskAlreadyClaimedError extends Error {
+  constructor(readonly receipt: SubmissionIntentReceipt) { super("App task already claimed"); }
+}
+
+/**
+ * The ledger for orders that belong to no project. All of them send through the shell's own executors, the same ones the canvas and the
+ * model trial use: every request they make is on the hand-off ledger, so a request stopped on this machine is recorded as not sent
+ * instead of "outcome unknown".
+ */
+export const appIntent = (scope: readonly string[], operationId?: string) => createSubmissionIntent({
+  root: appExecutionsRoot(), scope, ...(operationId ? { operationId } : {}), networkTransport: "app-fetch",
+});
+
+/** Browser, text and certification operations have caller-owned unique IDs. A replay never starts another attempt. */
+export function claimAppTask(operationId: string, request: AppSpendRequest & { source: Exclude<AppSpendSource, { kind: "deconstruct" }> }) {
+  const intent = appIntent([operationId], operationId);
+  const claimed = intent.claim(request);
+  if (!claimed.owned) throw new AppTaskAlreadyClaimedError(claimed.receipt);
+  return {
+    submit: (dispatch: RunTaskFn, isActive?: () => boolean) => intent.submit(claimed, dispatch, isActive),
+    finish: (status: string) => intent.recordResult(claimed.job.jobId, { status }),
+    receipt: () => intent.current(claimed.job.jobId),
+  };
+}
 
 /** 只有前两种能接着换一条路再发；不知道成没成就停在这里，不替他再花一次。 */
 export type AppOrderOutcome<T> =

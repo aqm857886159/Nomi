@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 export async function runQuotedTask({ app }, vendor, request) {
   return app.evaluate(async ({ app: mainApp }, { operationId, vendor, request }) => {
     const load = (file) => process.mainModule.require(mainApp.getAppPath() + '/dist-electron/' + file)
-    const { claimAppTask } = load('productionRun/appSpendDecision.js')
+    const { claimAppTask } = load('productionRun/appOrder.js')
     const { runTask } = load('runtime.js')
     const { kind, prompt, extras: { modelKey, ...params } } = request
     return claimAppTask(operationId, { vendor, model: modelKey, kind, prompt, params }).submit(runTask)

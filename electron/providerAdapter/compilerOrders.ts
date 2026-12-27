@@ -1,7 +1,6 @@
 // 读文档写说明卡时每叫一次文本模型：先记一单再发，和正式生成同一套账（ProductionRun）。
 import { createHash } from "node:crypto";
-import { placeAppOrder, type AppOrderOutcome } from "../productionRun/appOrder";
-import { AppTaskAlreadyClaimedError } from "../productionRun/appSpendDecision";
+import { AppTaskAlreadyClaimedError, placeAppOrder, type AppOrderOutcome } from "../productionRun/appOrder";
 import type { CompilerLanguageModel } from "./compiler";
 
 /** `nth` 是这个模型的第几次尝试。同一次接入重启后走到同一次尝试：答过的直接用上次的回答，没有下文的不再发。 */

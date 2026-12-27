@@ -10,7 +10,9 @@ import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionRunLock, inspectProductionRunLockFile } from "./productionRunLock";
 import { productionRunPaths, productionRunsRoot } from "./productionRunPaths";
 import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
+import { askForAppSpend, type AppSpendRequest, type AppSpendSource, type BatchAgreement } from "./appSpendDecision";
 import { createRunOwnedGenerationSubmission } from "./generationSubmission";
+import { admitApprovedRequest, approvedRequestDigest } from "./runApprovedAdmission";
 import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { RunTaskFn } from "../capabilityCore/core";
@@ -20,24 +22,8 @@ import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjecti
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 export class SubmissionDeclinedError extends Error {}
-export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
-  /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
-  | { kind: "text" }
-  /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
-  | { kind: "adapter-compile" }
-  /** 主窗口里他亲手点的查参考、贴链接：那一下点击就是同意，不另弹卡。 */
-  | { kind: "connector" }
-  /** 试跑请求脚本里会计费的第几单。第一单就是那一下「测试运行」批的，之后每一单都要问。 */
-  | { kind: "script-trial"; nth: number }
-  /** 拆一条片子里的一单（读一镜，或转写）：同意的是开拆那一下摆出来的一整批（`BatchAgreement`），逐单对得上才发。 */
-  | { kind: "deconstruct"; line: string };
 /** 回答留在账上的几种：读说明和拆片子，断了重来要接着用，不再花一次钱。别的来源只留结局，不留他的内容。 */
 const keepsAnswer = (source: AppSpendSource | undefined) => !source || source.kind === "adapter-compile" || source.kind === "deconstruct";
-export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
-  /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
-  priorOutcomeUnknown?: boolean;
-  /** A safe retry is still the same explicit order, including after a declined or closed card. */
-  explicitNew?: true; source?: AppSpendSource };
 type Result = { id?: string; status?: string; assets?: unknown[]; raw?: unknown; error?: string };
 
 /** Why a record cannot carry another claim in place. Any value means: a plain call stays closed, an explicit new order moves the record aside. */
@@ -392,7 +378,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   }
 
   /** `agreement`：他对一整批点过一次头的那种（拆片子），这一单在不在那一批里由它认。 */
-  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean, agreement?: import("./appSpendDecision").BatchAgreement) {
+  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean, agreement?: BatchAgreement) {
     assertCurrent(claimed);
     const { runId } = claimed.pending;
     const order = structuredClone(claimed.frozen);
@@ -402,7 +388,6 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     let confirmed = false;
     let requestDigest = "";
     try {
-      const [{ askForAppSpend }, { approvedRequestDigest }] = await Promise.all([import("./appSpendDecision"), import("./runApprovedAdmission")]);
       // 问他之前记下指纹：他点头的就是这一份。
       requestDigest = approvedRequestDigest({ vendor, request });
       const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation, agreement);
@@ -413,7 +398,6 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const submission = createRunOwnedGenerationSubmission({
       repository, envelopeFor: ({ jobId }) => envelopeFor(runId, jobId), safeRetryLimit: 0,
       dispatch: async ({ idempotencyKey }) => {
-        const { admitApprovedRequest } = await import("./runApprovedAdmission");
         const admission = admitApprovedRequest(requestDigest, (charge) => charge.nodeId === runId && charge.vendorKey === vendor
           && charge.modelKey === modelKey && charge.request.kind === order.kind);
         const observed = await observeSubmissionHandoffs(input.networkTransport, () =>

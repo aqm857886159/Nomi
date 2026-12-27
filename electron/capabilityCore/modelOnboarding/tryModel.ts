@@ -289,10 +289,9 @@ const NO_ORDER = {
   rejected: "The submission was sent and the provider refused it.",
 } as const;
 
-/** Only an order that never left this machine leaves nothing on the provider's side. */
-function consoleHint(receipt: SubmissionIntentReceipt): string {
-  return receipt.accepted === "not_sent" ? " The provider's own console can confirm nothing arrived." : "";
-}
+/** Only an order that never left this machine leaves nothing on the provider's side; a refused one leaves the reason there. */
+const consoleHint = (receipt: SubmissionIntentReceipt) =>
+  ` The provider's own console can ${receipt.accepted === "not_sent" ? "confirm nothing arrived" : "show why it refused"}.`;
 
 function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: T, receipt: SubmissionIntentReceipt): T {
   return { ...result, submission: { protocol: "try-model-intent-lock", intentId: receipt.intentId, operationId: receipt.operationId, attemptId: receipt.attemptId, phase: receipt.phase,

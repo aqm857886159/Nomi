@@ -8,7 +8,7 @@
 //     生产上 textStreamIpc 第一次收到请求时才 import 文本执行器（`loadTextTaskRunner`），这一下的装载算进时延。
 //     应用在用户朝文本动作伸手时（指针移进 / 焦点进，渲染层空闲回调）预热「调一次模型」核心（electron/ai/modelCallBridge.ts 的 prewarmModelCall），
 //     这里照做：先跑同一个预热、等它完成，再计时（`--no-prewarm` 量不预热的最坏情况：文本动作一出现就立刻点，预热还没装完）。
-// --ledger：把记账也算进去（生产上点一次先记一单、落了盘才发，见 electron/productionRun/appSpendDecision.ts 的 claimAppTask）。
+// --ledger：把记账也算进去（生产上点一次先记一单、落了盘才发，见 electron/productionRun/appOrder.ts 的 claimAppTask）。
 //   账本写在这一轮的临时目录里，照生产真落盘（fsync）。不带它量的是执行器本身，和当年的 ai@4 基线同一把尺子。
 // 量的是编译产物（dist-electron），不是 tsx 现编的源码：现编的转译时间不是用户会付的钱。先 `pnpm build:electron`。
 //
@@ -68,7 +68,7 @@ async function child(baseURL, count, prewarm, ledger) {
       abortSignal: new AbortController().signal,
     })
     if (ledger) {
-      const { claimAppTask } = require(path.join(dist, 'productionRun', 'appSpendDecision.js'))
+      const { claimAppTask } = require(path.join(dist, 'productionRun', 'appOrder.js'))
       await claimAppTask(`bench-${process.pid}-${index}`, { vendor: 'bench', model: 'bench-model', kind: 'chat', prompt: request.prompt, params: {}, source: { kind: 'text' } })
         .submit((order, admission) => send(admission, order.request))
     } else {
