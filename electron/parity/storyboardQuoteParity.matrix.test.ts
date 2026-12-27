@@ -400,7 +400,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     const plan = planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]);
     const [drafts] = [...(await storyboardBatchDrafts(context(plan), { anchors: [], rows: await rowsOf(plan) })).values()];
     await confirmGenerationSpend(drafts.map(({ node }) => node), { project: null, title: "生成", message: "", initiator: "user", price: [], graph: drafts.at(-1)!.graph });
-    expect(details).toEqual([{ label: "GPT Image 2", value: "自动 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
+    expect(details).toEqual([{ label: "GPT Image 2", value: "9:16 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
   }, 60_000);
 
   // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
