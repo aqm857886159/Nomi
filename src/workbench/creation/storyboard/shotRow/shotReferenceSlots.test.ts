@@ -11,9 +11,8 @@ import { referenceColumnOf } from './shotReferenceCells'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import {
   appendShotBinding,
-  dropBindingsForUrls,
   removeReferenceWithMention,
-  removeShotBinding,
+  removeBinding,
   reorderShotBinding,
   shotReferenceMetaPatch,
   storyboardAssetSlots,
@@ -130,12 +129,12 @@ describe('appendShotBinding — 容量与类型闸', () => {
   })
 })
 
-describe('removeShotBinding / reorderShotBinding', () => {
+describe('removeBinding / reorderShotBinding', () => {
   const shot = shotOf({ referenceBindings: { image_ref: [{ url: 'a' }, { url: 'b' }, { url: 'c' }] } })
 
   it('删指定位置；越界不动', () => {
-    expect(removeShotBinding(shot, 'image_ref', 1)?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual(['a', 'c'])
-    expect(removeShotBinding(shot, 'image_ref', 9)).toBeNull()
+    expect(removeBinding(shot.referenceBindings, 'image_ref', 'b')?.image_ref?.map((r) => r.url)).toEqual(['a', 'c'])
+    expect(removeBinding(shot.referenceBindings, 'image_ref', '不在这一槽')).toBeNull()
   })
 
   it('重排改的是发送顺序（characterIndexed 的 ①②③ 是语义不是装饰）', () => {
@@ -313,24 +312,17 @@ describe('删参考 ↔ 删 @（反馈 #7：删掉参考时提示词里的 @ 一
   const prompt = `近景，${encodeMention(A)} 霓虹下，${encodeMention(B)} 反光`
 
   it('删一张参考：绑定删掉 + 指向它的 @ 一起删', () => {
-    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }, { url: B }] }, 'image_ref', 0)!
+    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }, { url: B }] }, 'image_ref', A)!
     expect(next.bindings.image_ref).toEqual([{ url: B }])
     expect(mentionUrlsInOrder(next.prompt)).toEqual([B])
   })
 
   it('同一张图还在别的槽里绑着 → @ 留着（它仍会被发出去）', () => {
-    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }], first_frame: [{ url: A }] }, 'image_ref', 0)!
+    const next = removeReferenceWithMention(prompt, { image_ref: [{ url: A }], first_frame: [{ url: A }] }, 'image_ref', A)!
     expect(mentionUrlsInOrder(next.prompt)).toEqual([A, B])
   })
 
   it('index 越界 → null（调用方跳过写入）', () => {
-    expect(removeReferenceWithMention(prompt, { image_ref: [{ url: A }] }, 'image_ref', 5)).toBeNull()
-  })
-
-  it('删 @ → 那张图在所有槽里的绑定一起删；从没被 @ 过的参考不受影响；没变化返回同一个对象', () => {
-    const bindings = { image_ref: [{ url: A }, { url: B }], first_frame: [{ url: A }] }
-    expect(dropBindingsForUrls(bindings, [A])).toEqual({ image_ref: [{ url: B }], first_frame: [] })
-    expect(dropBindingsForUrls(bindings, [])).toBe(bindings)
-    expect(dropBindingsForUrls(bindings, ['nomi-local://asset/other.png'])).toBe(bindings)
+    expect(removeReferenceWithMention(prompt, { image_ref: [{ url: A }] }, 'image_ref', B)).toBeNull()
   })
 })
