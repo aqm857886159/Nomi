@@ -87,8 +87,7 @@ const isValidationInfrastructure = (path, pullRequest) =>
 // 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
 // 以及根目录的 AGENTS.md / CLAUDE.md。注意：它们仍会被多条单测直接读取以核对公开口径与契约
 //（如 nomiMcpProductionRuns.test.ts 读 README.md / docs/guide/capability-core-cli-mcp.md /
-// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md、
-// gen-agents-md.node-test.mjs 读 CLAUDE.md），因此 docs_only 仍保留 unit: 'focused'，
+// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md），因此 docs_only 仍保留 unit: 'focused'，
 // 由 scripts/test-focused.mjs 按字面仓库相对路径选中读这些文档的单测。
 // 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
 // 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
@@ -100,24 +99,17 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 // H4 (#7881188806) 只豁免已核过的静态检查及其同名单测。不能凭 check- 前缀猜：
 // 同目录还有浏览器、打包、走查和验证基础设施。新增入口默认保留冒烟，改这份表本身走全量功能与性能。
 const STATIC_CHECK_FILES = new Set([
-  'agent-facing-tool-names.mjs', 'announced-card-rendered.mjs', 'boundaries.mjs',
-  'canvas-edge-writers.mjs', 'canvas-gesture-determinism.mjs', 'capability-lifecycle.mjs',
-  'concept-owners.mjs', 'control-contract.mjs', 'dangling-tailwind.mjs', 'dangling-tokens.mjs',
-  'design-tokens.mjs', 'director-asset-catalog.mjs', 'dispatch-brief.mjs', 'doc-status.mjs',
-  'docs-index.mjs', 'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
-  'framework-surface.mjs', 'gates-chain.mjs', 'generation-entrances.mjs', 'git-path-quoting.mjs',
-  'heavy-path.mjs', 'i18n-fragile-match.mjs', 'i18n-key-parity.ts', 'i18n-key-refs.ts',
-  'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs', 'icon-semantics.mjs', 'ipc-sender-binding.mjs',
-  'main-guard.mjs', 'media-import-owner.mjs', 'mockup-contracts.mjs', 'model-certification-coverage.mjs',
-  'network-entry.mjs', 'no-default-overwrite.mjs', 'no-machine-symlinks.mjs', 'no-secrets.mjs',
-  'platform-archetypes.mjs', 'read-path-writes.mjs',
-  'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
+  'boundaries.mjs', 'concept-owners.mjs', 'control-contract.mjs', 'design-tokens.mjs', 'dispatch-brief.mjs',
+  'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs', 'gates-chain.mjs',
+  'generation-entrances.mjs', 'git-path-quoting.mjs', 'heavy-path.mjs', 'i18n-fragile-match.mjs',
+  'i18n-key-parity.ts', 'i18n-key-refs.ts', 'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs',
+  'icon-semantics.mjs', 'ipc-sender-binding.mjs', 'no-default-overwrite.mjs', 'no-secrets.mjs',
+  'read-path-writes.mjs', 'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
   'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
-  'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs',
-  'site-schema.mjs', 'site-works.mjs', 'skill-ipc-coverage.mjs',
-  'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs', 'storyboard-owner.mjs',
-  'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
-  'workflow-protected-writes.mjs', 'workflow-script-refs.mjs',
+  'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs', 'site-schema.mjs',
+  'site-works.mjs', 'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs',
+  'storyboard-owner.mjs', 'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
+  'workflow-script-refs.mjs',
 ].flatMap(file => {
   const script = `scripts/check-${file}`
   return [script, script.replace(/\.(?:mjs|ts)$/, '.node-test.mjs')]

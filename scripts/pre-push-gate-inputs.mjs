@@ -29,8 +29,7 @@ export const GATE_INPUTS = Object.freeze({
   'test:temp-helper': { roots: ['scripts', 'tests'], exts: ['mjs', 'js', 'cjs', 'ts', 'mts', 'cts', 'tsx', 'jsx'], files: ['scripts/test-temp-bypass-baseline.json'], entries: ['scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'] },
   // 可见文案与测试抄文案：推送前仅在改动 i18n 词典/桌面文案/基线时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:i18n-visible-text': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['scripts/i18n-electron-baseline.json', 'electron/desktopStrings.ts'], entries: ['scripts/check-i18n-visible-text.mjs'] },
-  // 以下 5 项已折叠进 ESLint w2-folded-guards（由 lint:changed 在同一次 AST 遍历中对所有改动文件即时生效）；独立脚本仅在脚本或基线改动时本地触发，全仓留在 CI
-  'check:desktop-strings-single-home': { roots: [], exts: [], files: ['electron/desktopStrings.ts'], entries: ['scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'] },
+  // 以下几项已折叠进 ESLint w2-folded-guards（由 lint:changed 在同一次 AST 遍历中对所有改动文件即时生效）；独立脚本仅在脚本或基线改动时本地触发，全仓留在 CI
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
   'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },
@@ -42,12 +41,8 @@ export const GATE_INPUTS = Object.freeze({
   'check:heavy-path': { roots: [], exts: [], files: ['scripts/heavy-path-baseline.json'], entries: ['scripts/check-heavy-path.mjs'] },
   // Bucket-1 底线守卫：保持 src / electron 实时触发
   'check:read-path-writes': { roots: ['src', 'electron'], exts: ['ts', 'tsx'], files: ['scripts/read-path-writes-baseline.json'], entries: ['scripts/check-read-path-writes.mjs', 'scripts/check-read-path-writes.node-test.mjs'] },
-  'check:capability-lifecycle': { roots: [], exts: [], files: [], entries: ['scripts/check-capability-lifecycle.mjs'] },
   'check:no-default-overwrite': { roots: ['src', 'electron', 'workers'], exts: ['ts', 'tsx'], files: ['scripts/no-default-overwrite-baseline.json'], entries: ['scripts/check-no-default-overwrite.mjs'] },
-  'check:media-import-owner': { roots: [], exts: [], files: ['scripts/media-import-owner-baseline.json'], entries: ['scripts/check-media-import-owner.mjs'] },
   'check:storyboard-owner': { roots: [], exts: [], files: [], entries: ['scripts/check-storyboard-owner.mjs'] },
-  'check:dangling-tokens': { roots: ['src/theme'], exts: ['css'], files: ['tailwind.config.ts'], entries: ['scripts/check-dangling-tokens.mjs'] },
-  'check:dangling-tailwind': { roots: ['src/theme'], exts: ['css'], files: ['tailwind.config.ts', 'scripts/dangling-tailwind-baseline.json'], entries: ['scripts/check-dangling-tailwind.mjs'] },
   // check-walkthroughs（全仓实测 15s）：推送前仅在改动 tests/ux 走查或基线时触发
   'check:walkthroughs': { roots: ['tests/ux'], exts: ['mjs', 'js', 'ts', 'tsx', 'json'], files: ['scripts/walkthrough-baseline.json'], entries: ['scripts/check-walkthroughs.mjs'] },
   'check:design-lab-mirrors': { roots: ['src/devlab', 'tests/ux/design-lab'], exts: ['ts', 'tsx', 'json', 'png', 'mjs'], files: ['docs/design/nomi-design-system.md'], entries: ['scripts/check-design-lab.mjs'] },

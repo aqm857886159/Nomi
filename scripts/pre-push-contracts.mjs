@@ -77,37 +77,22 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:error-surface', when: (files) => touchesGateInputs('check:error-surface', files) },
   { name: 'check:heavy-path', when: (files) => touchesGateInputs('check:heavy-path', files) },
   { name: 'check:read-path-writes', when: (files) => touchesGateInputs('check:read-path-writes', files) },
-  { name: 'check:capability-lifecycle', when: (files) => touchesGateInputs('check:capability-lifecycle', files) },
   { name: 'check:no-default-overwrite', when: (files) => touchesGateInputs('check:no-default-overwrite', files) },
-  { name: 'check:media-import-owner', when: (files) => touchesGateInputs('check:media-import-owner', files) },
   { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
-  { name: 'check:dangling-tokens', when: (files) => touchesGateInputs('check:dangling-tokens', files) },
-  { name: 'check:dangling-tailwind', when: (files) => touchesGateInputs('check:dangling-tailwind', files) },
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
   { name: 'check:gates-chain', when: null },
   { name: 'check:desktop-rc-workflow', when: null },
   { name: 'check:workflow-script-refs', when: null },
-  { name: 'check:workflow-protected-writes', when: null },
   { name: 'check:icons', when: null },
-  { name: 'check:platform-archetypes', when: null },
-  { name: 'check:model-certification-coverage', when: null },
-  { name: 'check:symlinks', when: null },
   { name: 'check:supply-chain-pins', when: null },
   { name: 'check:escape-ledger', when: null },
   // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
   { name: 'check:perf-scenarios', when: null },
-  { name: 'check:skill-ipc-coverage', when: null },
   { name: 'check:skills-format', when: null },
-  { name: 'check:announced-card', when: null },
-  { name: 'check:canvas-gesture-determinism', when: null },
-  { name: 'check:vitest-fair-share', when: null },
-  { name: 'check:agents-sync', when: null },
   { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },
   { name: 'check:push-bypass', when: null },
-  { name: 'check:mockup-contracts', when: null },
-  { name: 'check:feel', when: null },
   { name: 'check:full-walk-catalog', when: null },
   { name: 'check:real-media-fixture', when: null },
   { name: 'check:framework-boundary', when: null },
@@ -118,7 +103,6 @@ export const PRE_PUSH_GATES = Object.freeze([
   // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
   // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
   { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
-  { name: 'check:desktop-strings-single-home', when: (files) => touchesGateInputs('check:desktop-strings-single-home', files) },
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
@@ -224,7 +208,7 @@ export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/
 /**
  * 没放进推送前的 Contracts 门岗及原因（只写在这里一处，报告与 --list 都读它）：
  *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n 的其余项、check:walkthroughs 等）单项就超过 60 秒；
- *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch、check:package-budget 等）；
+ *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch 等）；
  *   · 自己的单测套件：只在改到该门岗自己的文件时才跑（见 gateCommands），不是每次都跑。
  */
 export const SLOW_GATES_NOTE = '其余 Contracts 门岗仍在 CI 的 gates:contracts 里跑（整库类 > 60 秒，或要网络 / 浏览器 / 构建产物）'

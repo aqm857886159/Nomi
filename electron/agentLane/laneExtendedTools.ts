@@ -99,8 +99,7 @@ function draftNextStep(operationId: string | undefined): string {
  * 让用户去点一张不存在的卡，用户等着、以为 Nomi 坏了（2026-09-12「劈成两半」那次）。
  *
  * 修法不是把那句话改对，是**让它从真实的那个结论派生**（`context.approvalDecision`）——
- * 静态表的下一个动词还会再来一次。`check:announced-card` 的 `hardcoded-card-claim` 规则
- * 把「回执里写死『用户看到卡』」这一族钉在门岗上。
+ * 静态表的下一个动词还会再来一次。
  */
 function nextActionFor(
   verb: string, result: unknown, approvalDecision: LaneApprovalDecision | undefined, generationHeld: boolean,

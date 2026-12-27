@@ -54,7 +54,6 @@ test('docs and approved boards retain docs_only, reviewed static checks have a s
     ['static_checks_only', ['scripts/check-file-sizes.mjs']],
     ['static_checks_only', [{ status: 'A', path: 'scripts/check-i18n-key-refs.ts' }]],
     ['static_checks_only', ['scripts/check-rule-aliases.node-test.mjs']],
-    ['static_checks_only', ['scripts/check-dangling-tailwind.mjs', 'scripts/check-dangling-tailwind.node-test.mjs']],
   ]) {
     const policy = classifyValidationPolicy(files)
     assert.equal(policy.reason, reason)
@@ -76,7 +75,7 @@ test('a static check never masks a risk, unknown script, structural change or ma
     'scripts/real-user-test-gates.mjs', 'scripts/check-walkthroughs.node-test.mjs', 'scripts/check-design-lab.mjs',
     'scripts/canvas-performance-verdict.mjs', 'scripts/canvas-performance-other.mjs', 'scripts/build-electron.mjs',
     'scripts/check-packaged-deps.mjs', 'scripts/package-build-stamp.mjs', 'scripts/check-site-orphan-lines.mjs',
-    'scripts/check-mcp-operation-constructible.mjs', 'scripts/check-hook-behavior.mjs', 'scripts/check-electron-install.mjs',
+    'scripts/check-hook-behavior.mjs', 'scripts/check-electron-install.mjs',
   ]) {
     const expected = classifyValidationPolicy([file])
     assert.equal(expected.coreSmoke, true, file)

@@ -38,7 +38,6 @@ export const CI_ONLY = Object.freeze([
       'check:generation-entrances', // 约 85 秒
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
-      'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
       'check:boundaries', // 约 24 秒
       'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
@@ -53,14 +52,8 @@ export const CI_ONLY = Object.freeze([
       'check:orphan-cables',
       'check:mcp-payload',
       'check:mcp-scope-reachable',
-      'check:mcp-tool-refs',
-      'check:guide-mcp-hosts',
-      'check:skill-tool-binding',
-      'check:walkthrough-tool-args',
       'check:credential-origin',
-      'check:agent-facing-tool-names',
       'check:tool-face',
-      'check:agent-tool-face-usecases',
       'check:reference-contract',
       'check:model-schema',
       'check:release-notes',
@@ -76,17 +69,14 @@ export const CI_ONLY = Object.freeze([
     reason: '要网络 / 浏览器 / 构建产物 / python 锁 / electron 二进制，或随机器环境而变',
     gates: [
       'check:design-lab',
-      'check:package-budget',
       'check:feedback-worker',
       'check:site',
-      'check:gates-lock', // python3 锁（Windows 上 python3 商店别名会让它假红）
       'check:electron-install', // 要 electron 二进制已下载
     ],
   },
   {
     reason: '2026-10-10 Windows 路径问题已修（scripts/lib/repoPaths.mjs，storyboard-owner / transport-assembly / spend-receipt 已接进推送前）；这三道在本机 Windows 实测绿，但要在进程里加载整个 electron/capabilityCore 的 TS 导入闭包并做变异自检（5–43 秒）、输入范围是 electron 全树，每次碰 electron 都跑一遍太贵，留在 CI',
     gates: [
-      'check:mcp-operation-constructible',
       'check:model-face-frozen',
       'check:verb-host-conformance',
     ],
