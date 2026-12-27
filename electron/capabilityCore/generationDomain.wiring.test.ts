@@ -69,7 +69,7 @@ function hostPorts(): GenerationHostPorts {
     landShots: async () => undefined as never,
     onPlanChanged: () => undefined,
     settleBeforeAuthorization: async () => undefined,
-    kickMultiShotBatch: async ({ operation }) => ({ operationId: operation.operationId, state: "submitted", nextAction: "observe" }),
+    driveMultiShotBatch: () => undefined,
     observeSingleShot: () => undefined,
     onReconciled: () => undefined,
   };

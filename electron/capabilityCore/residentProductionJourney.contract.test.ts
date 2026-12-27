@@ -10,7 +10,6 @@ import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import { compileExecutionContract, type PlanCandidate } from "./executionContract";
 import { createPiPhase4SurfaceTransportAdapter } from "./phase4SurfaceTransportAdapters";
-import { startSemanticMultiShotBatch } from "./mcpSemanticBatchStart";
 import { planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createPiTimelineWriteTransportAdapter } from "./timelineTransportAdapters";
@@ -26,10 +25,9 @@ import { openAndCommit } from "./canvasReadSurfaceTestSupport";
  * A zero-quota contract fixture for the resident Agent's long-form seam.
  *
  * The fixture deliberately stops before a provider boundary: the planner,
- * durable Run, scheduler handoff, verified Timeline transport, and verified
- * Export transport are real production modules. Provider submission is a
- * spy that must remain untouched. This catches the old false-success seam
- * without spending a generation job.
+ * durable Run, verified Timeline transport, and verified Export transport are
+ * real production modules. How a submitted plan is handed to the scheduler is
+ * covered by `generationDomain.ts` in `productionGateDecideIpc.e2e.test.ts`.
  */
 
 const NOW = "2026-08-31T00:00:00.000Z";
@@ -208,6 +206,13 @@ async function createSurfaceAdapters() {
   };
 }
 
+function submitGeneration(repository: ReturnType<typeof createRunFixture>["repository"], projectId: string) {
+  repository.execute(projectId, OPERATION_ID, {
+    commandId: "fixture:generation.submit", expectedRevision: repository.read(projectId, OPERATION_ID)!.revision,
+    type: "generation.submit", payload: {}, issuedAt: NOW,
+  });
+}
+
 afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
@@ -225,19 +230,11 @@ describe("resident Agent production journey (zero quota contract)", () => {
       expect(input.capability).toBe('start');
       expect(input.lease.projectId).toBe(PROJECT_ID);
       expect(input).not.toHaveProperty('signal');
-      const result = await startSemanticMultiShotBatch({ projectId: input.lease.projectId, operationId: OPERATION_ID, shots }, {
-        readRun: (projectId, runId) => repository.read(projectId, runId),
-        submitPlan: run => repository.execute(run.projectId, run.runId, {
-          commandId: 'session:generation.submit', expectedRevision: run.revision, type: 'generation.submit', payload: {}, issuedAt: NOW,
-        }),
-        createScheduler: run => ({ runToQuiescence: async () => {
-          await deferred;
-          schedulerFinished(run.projectId, repository.read(run.projectId, run.runId)?.generationPlan?.state);
-        } }),
-        driveScheduler: scheduler => { background = scheduler.runToQuiescence() },
-      });
+      const { projectId } = input.lease;
+      submitGeneration(repository, projectId);
+      background = deferred.then(() => schedulerFinished(projectId, repository.read(projectId, OPERATION_ID)?.generationPlan?.state));
       if (timing === 'before-result') await lane.close();
-      return result;
+      return { operationId: OPERATION_ID, state: 'submitted', nextAction: 'observe' };
     });
     const adapter = createPiGenerationTransportAdapter(surface.binding, {
       leaseFor: () => ({ ...surface.binding } as ProjectLeaseV2), planning,
@@ -269,42 +266,10 @@ describe("resident Agent production journey (zero quota contract)", () => {
     expect(sealed.generationPlan).toMatchObject({ state: "sealed" });
     expect(sealed.generationPlan?.shots).toHaveLength(20);
 
-    const providerSubmit = vi.fn();
-    const schedulerRun = vi.fn(async () => ({ quiescent: true }));
-    const submitPlan = vi.fn((run: { revision: number }) => {
-      return repository.execute(PROJECT_ID, OPERATION_ID, {
-        commandId: "fixture:generation.submit",
-        expectedRevision: run.revision,
-        type: "generation.submit",
-        payload: {},
-        issuedAt: NOW,
-      });
-    });
-    const result = await startSemanticMultiShotBatch({
-      operationId: OPERATION_ID,
-      projectId: PROJECT_ID,
-      shots: shots.map(({ shotId, role, included, candidate: shotCandidate }) => ({ shotId, role, included, candidate: shotCandidate })),
-    }, {
-      readRun: (projectId, runId) => {
-        const run = repository.read(projectId, runId);
-        return run
-          ? { projectId: run.projectId, runId: run.runId, revision: run.revision, planVersion: run.planVersion, generationPlan: run.generationPlan! }
-          : null;
-      },
-      submitPlan,
-      createScheduler: (run) => {
-        expect(run.generationPlan?.shots).toHaveLength(20);
-        return { runToQuiescence: schedulerRun };
-      },
-      driveScheduler: (scheduler) => { void scheduler.runToQuiescence(); },
-    });
-    await Promise.resolve();
-
-    expect(result).toEqual({ operationId: OPERATION_ID, state: "submitted", nextAction: "observe" });
-    expect(submitPlan).toHaveBeenCalledTimes(1);
-    expect(schedulerRun).toHaveBeenCalledTimes(1);
-    expect(providerSubmit).not.toHaveBeenCalled();
-    expect(repository.read(PROJECT_ID, OPERATION_ID)?.generationPlan?.state).toBe("submitted");
+    submitGeneration(repository, PROJECT_ID);
+    const submitted = repository.read(PROJECT_ID, OPERATION_ID)?.generationPlan;
+    expect(submitted?.state).toBe("submitted");
+    expect(submitted?.shots).toHaveLength(20);
 
     // 模型面上真有这条长片旅程需要的每一个动词（内部 profile 由注册表派生，不再按意图路由裁剪）。
     const toolNames = modelFacingToolSpecs("internal").map((tool) => tool.name);

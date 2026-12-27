@@ -13,7 +13,6 @@ import { dispatch, type DispatchContext } from "../capabilityCore/dispatcher";
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
 import { createGenerationDomain } from "../capabilityCore/generationDomain";
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
-import { startSemanticMultiShotBatch } from "../capabilityCore/mcpSemanticBatchStart";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { createProjectLeaseAuthority } from "../capabilityCore/projectLease";
 import { createProjectLeaseStore } from "../capabilityCore/projectLeaseStore";
@@ -247,9 +246,7 @@ async function requestExternalGate(h: Awaited<ReturnType<typeof setupExternal>>)
   const { operations, planning, catalog } = createGenerationDomain({
     runs: service, renderer: null, landShots: landingThatBinds(repository),
     onPlanChanged: () => {}, settleBeforeAuthorization: async () => {},
-    kickMultiShotBatch: ({ operation, readRun, submitPlan, createScheduler }) => startSemanticMultiShotBatch(operation, {
-      readRun, submitPlan, createScheduler, driveScheduler: scheduler => drives.push(scheduler.runToQuiescence()),
-    }),
+    driveMultiShotBatch: (_projectId, _runId, scheduler) => { drives.push(scheduler.runToQuiescence()); },
     observeSingleShot: vi.fn(), onReconciled: vi.fn(),
   });
   const ready = { providerReady: true, capabilities };

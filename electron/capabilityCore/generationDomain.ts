@@ -1,7 +1,7 @@
 /**
  * 生成这一套怎么接起来——只有这一处。
  *
- * 两个宿主（应用内 `appIntegration.ts`、独立进程 `mcpStdioServer.ts`）以前各手写一遍：目录运行时、
+ * 以前有两个宿主（应用内 `appIntegration.ts`、已经删掉的独立进程 `mcpStdioServer.ts`）各手写一遍：目录运行时、
  * 操作存储、规划逻辑、准备授权、开拍、核对……三百行里绝大多数逐字相同，不同的那几处是真差异也是漏接：
  * 9-22 一个宿主漏接素材身份解析器、9-03 打包态漏接确认通道、11-16 两个宿主都把启动时的模型表交给了门、
  * 11-21 查到独立进程一直没接「结果未知的镜别再发」。每次都是「判据写对了，另一个宿主没把东西递下去，
@@ -9,7 +9,7 @@
  *
  * 所以：
  *  · 这里没有任何「模型表 / 目录从参数来」的入口——目录只有 `createLiveGenerationRuntime()` 这一份；
- *  · 宿主只交 `GenerationHostPorts`：两个宿主**真不一样**的那几样，全部必填，漏一样类型检查就红；
+ *  · 宿主只交 `GenerationHostPorts`：要窗口、画布、回合外观察者才做得成的那几样，全部必填，漏一样类型检查就红；
  *  · 用到规划的那几个位置（门的权威、派发入口、界面的窄通道、常驻生成面）只认这里发出去的规划：
  *    类型上带记号，装上的那一刻再核一遍名单（`generationPlanningIssue.ts`）。
  */
@@ -24,10 +24,8 @@ import { claimGenerationPlanningIssuer, type IssuedByGenerationDomain } from "./
 import { createGenerationReferenceScopeGuard } from "./generationReferenceScope";
 import { createLiveGenerationRuntime, type LiveGenerationCallCatalog, type LiveGenerationRuntime } from "./liveGenerationRuntime";
 import { createGenerationPlanningHandler, type GenerationOperation, type GenerationOperationStore, type GenerationPlanningHandler, type GenerationPlanningHandlerDependencies } from "./mcpGenerationTools";
-import type { SemanticBatchStartDependencies } from "./mcpSemanticBatchStart";
 import { planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { resolveIndexedReferencePreview } from "./pendingSpendReferences";
-import type { ProjectLeaseV2 } from "./projectLease";
 import { createMultiShotBatchScheduler } from "../productionRun/multiShotBatchScheduler";
 import { nodesOnTimeline } from "../productionRun/nodesOnTimeline";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
@@ -52,48 +50,26 @@ export type IssuedGenerationPlanning = GenerationPlanningHandler & IssuedByGener
 // 往名单里记的能力只发一次，这个模块在加载时拿走：别处再想自己发，进程一起来就红。
 const issue = claimGenerationPlanningIssuer();
 
-/**
- * 两个宿主真不一样的地方。全部必填：一个宿主没有的东西也要写出来「没有、为什么」，
- * 不许靠缺省悄悄少接一样。
- */
+/** 要宿主交的东西。全部必填：没有的也要写出来「没有、为什么」，不许靠缺省悄悄少接一样。 */
 export type GenerationHostPorts = Readonly<{
-  /** 制作账本（两个宿主各自进程里的那一台）。 */
+  /** 制作账本。 */
   runs: ProductionRunService;
-  /**
-   * 渲染层通道。应用内两条都有；独立进程没有窗口，交 `null`（规划里要渲染层的路——文稿方案的作者正文、
-   * 需要人在界面里选的决定——在那里如实拒）。
-   */
+  /** 渲染层通道。没有窗口就交 `null`：规划里要渲染层的路（文稿方案的作者正文、需要人在界面里选的决定）如实拒。 */
   renderer: Readonly<{
     request: NonNullable<PlanningDeps["requestRenderer"]>;
     requestDecision: NonNullable<PlanningDeps["requestRendererDecision"]>;
   }> | null;
-  /** 派发前把镜头落到画布上。应用内 = 真落；独立进程没有画布 = 拒（Run 停在 landing_failed，请用户打开项目）。 */
+  /** 派发前把镜头落到画布上。落不下来 = 拒（Run 停在 landing_failed）。 */
   landShots: LandShotsOnCanvas;
-  /** 草稿建了 / 改了：应用内即刻投影到画布；独立进程没有画布，什么都不做。 */
+  /** 草稿建了 / 改了：即刻投影到画布。 */
   onPlanChanged: NonNullable<ProductionGenerationOperationStoreHooks["onPlanChanged"]>;
-  /**
-   * 封授权信封之前等自己在飞的画布落地落完（它会让项目版本前进，不等的话信封盖的是旧版本）。
-   * 独立进程不往画布上投影，没有可等的。
-   */
+  /** 封授权信封之前等自己在飞的画布落地落完（它会让项目版本前进，不等的话信封盖的是旧版本）。 */
   settleBeforeAuthorization: (projectId: string) => Promise<void>;
-  /**
-   * 多镜批次怎么推起来。工厂把「读 Run / 记成已提交 / 造调度器」都备好，宿主只决定顺序和怎么驱动：
-   * 应用内交给它那台会定时重踢、核重启时一起作废的驱动；独立进程走 `startSemanticMultiShotBatch`，推一趟到静止点。
-   * 两边行为是不是该统一没有查清，这一刀原样保留。
-   */
-  kickMultiShotBatch: (input: Readonly<{
-    operation: GenerationOperation;
-    lease: ProjectLeaseV2;
-    readRun: SemanticBatchStartDependencies["readRun"];
-    submitPlan: SemanticBatchStartDependencies["submitPlan"];
-    createScheduler: () => ReturnType<typeof createMultiShotBatchScheduler>;
-  }>) => Promise<Readonly<{ operationId: string; state: string; nextAction: string }>>;
-  /** 单镜受理之后在回合外接着看结果。应用内有观察者；独立进程没有（它也发不出去——没有画布可落）。 */
+  /** 多镜批次记成已提交之后，谁来反复推它的调度器（会定时重踢、核重启时一起作废的那台驱动）。不等它跑完。 */
+  driveMultiShotBatch: (projectId: string, runId: string, scheduler: ReturnType<typeof createMultiShotBatchScheduler>) => void;
+  /** 单镜受理之后在回合外接着看结果。 */
   observeSingleShot: (submission: GenerationSubmission, projectId: string, runId: string) => void;
-  /**
-   * 核对查到了结果之后怎么收尾。独立进程当场把单镜 Run 记成完成 / 要人处理；
-   * 应用内今天不在这里记（是不是漏接没有查清，这一刀原样保留）。
-   */
+  /** 核对查到了结果之后怎么收尾。应用内今天不在这里把单镜 Run 记成完成 / 要人处理，是不是漏接没有查清。 */
   onReconciled: (event:
     | Readonly<{ kind: "materialized"; projectId: string; runId: string; jobId: string; artifactId?: string }>
     | Readonly<{ kind: "attention"; projectId: string; runId: string; jobId?: string }>) => void;
@@ -199,27 +175,26 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
         // 先落节点、再发请求：kick 之前先经唯一准入点把这批镜落到画布上。落不下来的镜不派。
         // 这里先落一次，是为了把「没放到画布上」当场如实回给 Agent。
         const landing = await landBatchBeforeKick({ repository: runs.repository, landShots: host.landShots, projectId: lease.projectId, runId: operation.operationId });
-        const started = await host.kickMultiShotBatch({
-          operation,
-          lease,
-          readRun: (projectId, runId) => runs.repository.read(projectId, runId),
-          // 调度器只驱动 state==='submitted' 的多镜计划：先经耐久命令记成已提交（幂等）。
-          submitPlan: (run) => runs.command(lease.projectId, operation.operationId, {
+        // 调度器只驱动 state==='submitted' 的多镜计划：先经耐久命令记成已提交（幂等）。
+        const run = runs.repository.read(lease.projectId, operation.operationId);
+        if (run?.generationPlan?.state === "sealed") {
+          await runs.command(lease.projectId, operation.operationId, {
             commandId: `generation.submit:${operation.operationId}:v${run.planVersion}`,
             expectedRevision: run.revision,
             type: "generation.submit",
             payload: {},
             issuedAt: new Date().toISOString(),
-          }),
-          createScheduler: () => createMultiShotBatchScheduler({
-            repository: runs.repository,
-            submission,
-            projectId: lease.projectId,
-            runId: operation.operationId,
-            landShots: host.landShots,
-            onBatchComplete: () => runs.advanceSemanticProduction(lease.projectId, operation.operationId),
-          }),
-        });
+          });
+        }
+        host.driveMultiShotBatch(lease.projectId, operation.operationId, createMultiShotBatchScheduler({
+          repository: runs.repository,
+          submission,
+          projectId: lease.projectId,
+          runId: operation.operationId,
+          landShots: host.landShots,
+          onBatchComplete: () => runs.advanceSemanticProduction(lease.projectId, operation.operationId),
+        }));
+        const started = { operationId: operation.operationId, state: operation.state, nextAction: "observe" };
         // 按镜头算：一镜都没落下才是整批的 canvas_landing_failed；落下了一部分就照常观察，逐镜那一句说清哪几镜没发。
         return landing ? { ...started, nextAction: landing.allNotPlaced ? "canvas_landing_failed" : "observe", ...landing } : started;
       }

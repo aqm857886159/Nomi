@@ -236,13 +236,8 @@ export async function startCapabilityCore(
       // 不等的话信封盖的是旧 revision，用户点确认时收据已被自家的写作废，报「此确认已失效」——
       // 付费闸对**用户**改项目才该 fail-closed，对我们自己的投影不该。
       settleBeforeAuthorization: (projectId) => wired(landingHost, 'canvas landing').settleCanvasLanding(projectId),
-      kickMultiShotBatch: async ({ operation, lease, readRun, submitPlan, createScheduler }) => {
-        const beforeKick = readRun(lease.projectId, operation.operationId)
-        if (beforeKick?.generationPlan?.state === 'sealed') await submitPlan(beforeKick)
-        // Durable, restart-safe kick; slow providers are re-kicked until quiescent.
-        wired(observation, 'run observation').driveScheduler(lease.projectId, operation.operationId, createScheduler(), 'batch scheduler tick')
-        return { operationId: operation.operationId, state: operation.state, nextAction: 'observe' }
-      },
+      // Durable, restart-safe kick; slow providers are re-kicked until quiescent.
+      driveMultiShotBatch: (projectId, runId, scheduler) => wired(observation, 'run observation').driveScheduler(projectId, runId, scheduler, 'batch scheduler tick'),
       observeSingleShot: (submission, projectId, runId) => wired(observation, 'run observation').observeSingleShotRun(submission, projectId, runId),
       // 应用内今天不在核对这里给单镜 Run 收尾（是不是漏接没有查清，原样保留）。
       onReconciled: () => undefined,
