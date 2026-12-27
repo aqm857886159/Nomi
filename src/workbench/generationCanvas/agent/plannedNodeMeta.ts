@@ -4,6 +4,8 @@
 // modelKey 空时跑）就不会再自动补 vendor/label/默认参数——所以这里必须**自铺全**：
 // modelVendor / modelLabel / archetype.{id,modeId} / 该 mode 的默认参数，再用 agent 的合法参数覆盖。
 import type { AgentModelEntry } from "./availableModels";
+import { stamp } from "../../../../electron/shared/agentCapabilities/seenWrite";
+import { parameterReferenceModelIdentity } from "../../../../electron/shared/contracts/parameterReferenceContract";
 import { resolveModelParams } from "../../../../electron/shared/videoCapabilities/resolveModelParams";
 import {
   canonicalArchetypeVariantId,
@@ -77,11 +79,30 @@ export function buildModelEntryIndex(entries: readonly AgentModelEntry[], ordere
 export const MODEL_IDENTITY_META_KEYS: readonly string[] = ['modelKey', 'modelAlias', 'modelLabel', 'archetype', 'modelVendor', 'vendor',
   'imageModel', 'imageModelVendor', 'videoModel', 'videoModelVendor', 'modelAuto', 'modelFromDefault'];
 
+// Show only the addressable choice. The queue must also detect changes to picker metadata.
+export function nodeModelSelection(meta: Record<string, unknown> = {}) {
+  const { modelKey: modelId, vendorKey: providerId } = parameterReferenceModelIdentity(meta);
+  const { modeId, variantId, modeChosenBy } = (meta.archetype ?? {}) as Record<string, unknown>;
+  return {
+    model: { providerId, modelId, modeId: nonBlankString(modeId) || undefined, variantId: nonBlankString(variantId) || undefined },
+    automaticMode: modeChosenBy !== 'human',
+    modelStamp: stamp(MODEL_IDENTITY_META_KEYS.map(key => meta[key]))!,
+  };
+}
+
 // Replace a prior choice on the caller's private copy. An own property with an
 // undefined value would make the live node impossible to restore after delete.
 export function replacePlannedModel(meta: Record<string, unknown>, planned: Record<string, unknown>) {
   for (const key of MODEL_IDENTITY_META_KEYS) delete meta[key];
   Object.assign(meta, planned);
+}
+
+/** 首次放上画布和后续改稿都按同一目标档案保留合法的显式参数。 */
+export function resolvePlannedParams(controls: readonly ModelParameterControl[], previousParams: Record<string, unknown>) {
+  return resolveModelParams({
+    controls, intent: {}, previousParams,
+    policy: { author: 'Agent', invalid: '静默丢换默认' },
+  });
 }
 
 export function buildPlannedNodeMeta(
@@ -170,10 +191,7 @@ export function buildPlannedNodeMeta(
   // 哪个控件是这个模式的比例控件按控件的选项判（与 placeAspectRatio 同一个判据），不按键名：
   // Agnes Video 2.5 的 `size` 是清晰度（720P / 960P / 2K），比例在 `aspect_ratio`。
   const ratioKey = aspectRatioControlKey(ratioControls);
-  const resolved = resolveModelParams({
-    controls: mode.params, intent: {}, previousParams: rawParams,
-    policy: { author: 'Agent', invalid: '静默丢换默认' },
-  });
+  const resolved = resolvePlannedParams(mode.params, rawParams);
   Object.assign(meta, resolved.params);
   // 合法比例是明确选择；非法值回默认不能获得这个标记。
   if (ratioKey && ratioKey !== planned.derivedVideoAspectKey && rawParams[ratioKey] !== undefined && !resolved.changes.some(change => change.key === ratioKey)) {

@@ -74,7 +74,8 @@ const PASTE = '【粘贴】一只橘猫坐在窗台上，窗外是黄昏的城�
 if ([...MIXED].length < 80) throw new Error(`测试串必须 ≥80 字符，现在 ${[...MIXED].length}`)
 // 行内帮写：编辑器里先打这一句，夹具（文本模型那头）回下面那一句；断言编辑器逐字等于它，再接着快打追加串。
 const REWRITE_SOURCE = '一只橘猫坐在窗台上'
-const REWRITE_RESULT = '黄昏时分，一只橘猫安静地坐在老木窗台上，暖色逆光勾出毛边，窗外是虚化的城市天际线。'
+const REWRITE_ADDED = '，黄昏的暖色逆光勾出毛边，窗外是虚化的城市天际线。'
+const REWRITE_RESULT = REWRITE_SOURCE + REWRITE_ADDED
 const REWRITE_SUFFIX = ' — then the camera cranes up, 雨停了。'
 
 const walk = await createRuntimeWalk('composer-overlap-and-fast-typing', { generationProvider: 'apimart' })
@@ -411,21 +412,19 @@ async function fitViewAndReselect(win, nodeId, label) {
   await ensureComposerOpen(win, nodeId, `${label}：适应视图后`)
 }
 
-/** 先显示行内差异，接受后才把夹具的回复写进提示词。 */
+/** 点一下 N 就写，灰着接在后面；按 Tab 才把夹具的回复写进提示词。 */
 async function assistAndAccept(win, nodeId, locale) {
   const expected = walk.fixture.expectText({
-    label: 'prompt_refine：发送 → 预览 → 接受',
+    label: 'prompt_refine：点 N → 灰字 → Tab',
     match: (body) => flattenRequestText(body).includes(REWRITE_SOURCE),
-    reply: { type: 'text', text: REWRITE_RESULT },
+    reply: { type: 'text', text: REWRITE_ADDED },
   })
   const composer = win.locator(composerOf(nodeId))
-  await clickOrFail(composer.locator('[data-prompt-tool="optimize"]'), '打开帮写')
-  const bar = composer.getByRole('group', { name: uiText(locale, 'creationAi.rewrite.barAria'), exact: true })
-  await clickOrFail(bar.getByRole('button', { name: uiText(locale, 'creationAi.rewrite.send'), exact: true }), '发送帮写请求')
+  await clickOrFail(composer.getByRole('button', { name: uiText(locale, 'generationCommon.optimizer.aria'), exact: true }), '点 N 帮写')
   const request = await recorded(expected.received, '文本模型那头收到改写请求', MODEL_TIMEOUT)
-  await expectVisible(composer.locator('[data-rewrite-add]').first(), '提示词中显示新增文字')
-  await clickOrFail(composer.getByRole('button', { name: uiText(locale, 'creationAi.rewrite.accept'), exact: true }), '接受帮写结果')
-  await expect.poll(() => readPrompt(win, nodeId), { message: '接受后改写结果逐字写进编辑器' }).toBe(REWRITE_RESULT)
+  await expectVisible(composer.locator('[data-board="write.words"]'), '写出来的灰着接在后面')
+  await win.keyboard.press('Tab')
+  await expect.poll(() => readPrompt(win, nodeId), { message: '按 Tab 后逐字写进编辑器' }).toBe(REWRITE_RESULT)
   const refineRequests = walk.fixture.requests.filter((record) => flattenRequestText(record.body).includes(REWRITE_SOURCE))
   expect(refineRequests.length, '文本模型那头恰好收到一次带原句的改写请求（走的是本机回环夹具）').toBe(1)
   return { model: request.body?.model ?? null }
@@ -476,7 +475,7 @@ async function runChinese() {
   await pasteAndCompare(app, win, imageNode, '图片节点·粘贴', PASTE)
   await walk.snap('zh-image-typed')
 
-  // 行内帮写：发送 → 预览 → 接受，编辑器必须逐字显示改写结果；之后继续快打不丢字。
+  // 行内帮写：点 N → 灰字 → Tab，编辑器必须逐字显示写出来的；之后继续快打不丢字。
   await clearEditor(win, imageNode)
   await win.keyboard.type(REWRITE_SOURCE, { delay: 0 })
   const rewrite = await assistAndAccept(win, imageNode, 'zh-CN')

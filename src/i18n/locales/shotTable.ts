@@ -2,8 +2,8 @@ export const zhShotTable = {
   factsEmpty: '点击重新拆解，读取这段参考片',
   sourceVideoMissing: '来源视频已删除，无法重新拆解',
   // 中断 / 取消不是失败，也不是「还没拆过」：两句话各自说清发生了什么、下一步点哪儿。
-  interrupted: '这次拆解被中断了（应用关闭或切换了项目）。已拆出的都还在，点「重新拆解」接着来。',
-  cancelled: '你取消了这次拆解。已拆出的都还在，点「重新拆解」可以重来。',
+  interrupted: '这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「重新拆解」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。',
+  cancelled: '你取消了这次拆解。已读到的镜不会重读，点「重新拆解」接着来。',
   cancel: '取消拆解',
   addColumn: '添加列', editCell: '编辑单元格', renameColumn: '重命名列', removeColumn: '删除列', running: '正在读取镜头', retry: '重新拆解', retryWithCloud: '改用云端', facts: { shotSize: '景别', motion: '运镜', visual: '画面', dialogue: '对白', onScreenText: '字幕', mood: '情绪' },
   title: '分镜表', count_one: '{{count}} 镜', count_other: '{{count}} 镜', duration: '{{duration}}s', timeRange: '{{start}}–{{end}}s',
@@ -33,8 +33,8 @@ export const zhShotTable = {
 export const enShotTable = {
   factsEmpty: 'Deconstruct again to read this reference video',
   sourceVideoMissing: 'Source video was deleted; cannot deconstruct again',
-  interrupted: 'Interrupted (the app closed or the project changed). What it read is still here — deconstruct again to continue.',
-  cancelled: 'You cancelled this deconstruction. What it read is still here — deconstruct again to start over.',
+  interrupted: 'Interrupted (the app closed or the project changed). Deconstruct again to continue: shots already read are kept, but the few being read when it stopped are read once more and may be charged again.',
+  cancelled: 'You cancelled this deconstruction. Deconstruct again to continue: shots already read are kept.',
   cancel: 'Cancel deconstruction',
   addColumn: 'Add column', editCell: 'Edit cell', renameColumn: 'Rename column', removeColumn: 'Delete column', running: 'Reading shots', retry: 'Deconstruct again', retryWithCloud: 'Use cloud', facts: { shotSize: 'Shot size', motion: 'Motion', visual: 'Visual', dialogue: 'Dialogue', onScreenText: 'On-screen text', mood: 'Mood' },
   title: 'Shot table', count_one: '1 shot', count_other: '{{count}} shots', duration: '{{duration}}s', timeRange: '{{start}}–{{end}}s',

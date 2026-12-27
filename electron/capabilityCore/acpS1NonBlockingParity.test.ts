@@ -751,6 +751,21 @@ describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm",
     }
     expect(vendorSubmits).toHaveBeenCalledTimes(1);
 
+    // 外部助手在等落画布的那几秒里走了：一镜都不交，出价退回给人，按取消回（不说「没发送」，也不说「已经开始」）。
+    vendorSubmits.mockClear();
+    const opGone = await operations.create({
+      operationId: "op-direct-gone", projectId: "project-1", candidate: shotCandidate("cand-gone", "Frozen river"), now: NOW,
+      origin: { host: "semantic-mcp" }, policySnapshot: { mode: "direct" },
+    });
+    const caller = new AbortController();
+    const returnedToUser = vi.fn();
+    await expect(dispatchSemanticGeneration("nomi_present_generation_plan", { projectId: "project-1", leaseHandle, operationId: opGone.operationId }, {
+      ...directCtx, signal: caller.signal, markPolicyDecisionFailed: returnedToUser,
+      draftLanding: async () => { caller.abort(); return { state: "not_placed", reason: "not_landed" }; },
+    } as DispatchContext)).rejects.toMatchObject({ code: "capability_cancelled" });
+    expect(returnedToUser).toHaveBeenCalledTimes(1);
+    expect(vendorSubmits).not.toHaveBeenCalled();
+
     // Case 3b: Two separate create calls with identical params while first is generating -> both created, second carries non-blocking notice
     const opAuto2 = await operations.create({
       operationId: "op-direct-2", projectId: "project-1", candidate: shotCandidate("cand-auto-2", "Snowy temple"), now: NOW,

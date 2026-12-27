@@ -19,7 +19,7 @@ const stacks: Record<TextFontId, string> = {
 
 export const TEXT_FONTS: TextFontOption[] = TEXT_FONT_IDS.map(id => ({ id, stack: stacks[id] }))
 
-export const DEFAULT_TEXT_FONT_ID: TextFontId = 'default'
+export { DEFAULT_TEXT_FONT_ID } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 
 export function resolveFontStack(fontId: string | undefined): string {
   return (TEXT_FONTS.find((font) => font.id === fontId) ?? TEXT_FONTS[0]).stack

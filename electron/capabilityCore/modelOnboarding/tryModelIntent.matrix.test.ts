@@ -53,7 +53,7 @@ const sha = (bytes: Buffer | string) => crypto.createHash("sha256").update(bytes
 function assertTrialResult(value: unknown): asserts value is Result {
   expect(value).toMatchObject({ ok: expect.any(Boolean), submission: {
     protocol: "try-model-intent-lock", intentId: expect.any(String), operationId: expect.any(String), attemptId: expect.any(String),
-    accepted: expect.stringMatching(/^(unknown|accepted|not_sent)$/), allowedActions: expect.any(Array),
+    accepted: expect.stringMatching(/^(unknown|accepted|not_sent|rejected)$/), allowedActions: expect.any(Array),
     newAttemptRequiresUserConfirmation: true,
   } });
   if (value && typeof value === "object" && "ok" in value && value.ok === true) {
