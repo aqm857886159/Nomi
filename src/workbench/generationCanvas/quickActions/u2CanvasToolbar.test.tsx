@@ -240,6 +240,18 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
         expect(popover!.querySelector(`[data-view-option="${option}"]`)).not.toBeNull()
       }
       expect(popover!.querySelector('input[type="range"]')).not.toBeNull()
+
+      // Open with focus on a preset. Unlike the slider, this button has a live Radix tooltip.
+      const fit = popover!.querySelector<HTMLButtonElement>('[data-view-option="fit-view"]')!
+      await act(async () => { fit.focus() })
+      expect(document.activeElement).toBe(fit)
+      expect(document.getElementById(fit.getAttribute('aria-describedby') ?? '')?.getAttribute('role')).toBe('tooltip')
+      await act(async () => {
+        fit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(trigger!.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-canvas-view-options="true"]')).toBeNull()
+      expect(onFitView).not.toHaveBeenCalled()
     } finally {
       await cleanup()
     }
