@@ -51,10 +51,12 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
       <TooltipProvider delayDuration={250} disableHoverableContent>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <WorkbenchIconButton
               ref={anchorRef}
-              type="button"
-              aria-label={hint}
+              size="sm"
+              label={hint}
+              // 悬停出字用同一排按钮那种提示，不再叠一层浏览器自带的。
+              title=""
               aria-haspopup="dialog"
               aria-expanded={open}
               onClick={() => onToggle?.(!open)}
@@ -62,13 +64,12 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
               data-context-percent={percent}
               data-context-full={full ? 'true' : undefined}
               className={cn(
-                'grid h-7 shrink-0 place-items-center whitespace-nowrap rounded-nomi-sm text-caption tabular-nums text-nomi-ink-60 hover:bg-nomi-ink-05',
-                known ? 'w-7 [@container_(max-width:293px)]:w-6' : 'px-[3px]',
+                'shrink-0 whitespace-nowrap rounded-nomi-sm text-caption tabular-nums hover:bg-nomi-ink-05',
+                known ? '[@container_(max-width:293px)]:w-6' : 'w-auto px-[3px]',
                 open && 'bg-nomi-ink-05',
-                full && 'text-nomi-warning-ink',
+                full ? 'text-nomi-warning-ink hover:text-nomi-warning-ink' : 'text-nomi-ink-60 hover:text-nomi-ink-60',
               )}
-            >
-              {known ? (
+              icon={known ? (
                 <svg viewBox="0 0 16 16" width="16" height="16" fill="none" strokeWidth="2" aria-hidden="true">
                   <circle cx="8" cy="8" r="6" className="stroke-nomi-ink-20" />
                   {percent > 0 ? (
@@ -80,7 +81,7 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
                   <span className="[@container_(max-width:403px)]:hidden">{t('agentPanelV4.contextUsedWord')}</span>{used}
                 </span>
               )}
-            </button>
+            />
           </TooltipTrigger>
           <TooltipContent side="top" data-v4-context-hint>{hint}</TooltipContent>
         </Tooltip>

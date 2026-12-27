@@ -47,7 +47,7 @@ import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
-import { ResidentComposerBanner } from './resident/ResidentComposerBanner'
+import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
@@ -573,7 +573,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
-        composerBanner={<ResidentComposerBanner data={data} actions={actions} autoMode={autoMode} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
+        composerBanner={<V4ComposerBanner data={data} actions={actions} autoMode={autoMode} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         persona={useProjectedOverride
