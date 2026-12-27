@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
-import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
+import { readJsonFile, renameSyncWithRetry, renameWithRetry, writeJsonFileAtomic } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { createProductionRunRepository } from "./productionRunRepository";
@@ -459,9 +459,9 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   }
 
   /** 这一单从头到尾说得清：每一次要么从没点过头，要么收了尾、而且知道对方收没收。有一次说不准、有挪开的坏记录，都不算。 */
-  function settledBefore(cutoff: number, attempts: readonly string[]): boolean {
-    if (attempts.some((runId) => fs.statSync(pathsOf(runId).dir).mtimeMs >= cutoff)) return false;
-    if (setAsideCount() > 0 || fs.existsSync(ownerFile) || !attempts.includes(issuedOperation() ?? attempts[0])) return false;
+  async function settledBefore(cutoff: number, attempts: readonly string[]): Promise<boolean> {
+    for (const runId of attempts) if ((await fs.promises.stat(pathsOf(runId).dir)).mtimeMs >= cutoff) return false;
+    if (setAsideCount() > 0 || projectRunOwner() || !attempts.includes(issuedOperation() ?? attempts[0])) return false;
     return attempts.every((runId) => {
       const { run, damage } = readRecord(runId);
       if (!run || damage || !(Date.parse(run.updatedAt) < cutoff)) return false;
@@ -471,21 +471,20 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     });
   }
   /** 有结局、又放过了期限的一单整份忘掉，下次再来就是新的一单。先挪走再删：半路断电，留下的也不会被读成「记录坏了」。 */
-  function forget(cutoff: number, attempts: readonly string[]): boolean {
-    if (!settledBefore(cutoff, attempts)) return false;
-    const lock = createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" });
-    const lease = lock.acquire();
-    try {
+  async function forget(cutoff: number, attempts: readonly string[]): Promise<boolean> {
+    if (!await settledBefore(cutoff, attempts)) return false;
+    const gone = await createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" }).withLock(async () => {
       // 拿到锁之前可能刚有人又发了一次。
-      if (!settledBefore(cutoff, attempts)) return false;
+      if (!await settledBefore(cutoff, attempts)) return false;
       const leaving = path.join(claimDir, "forgotten");
-      fs.rmSync(leaving, { recursive: true, force: true });
-      fs.mkdirSync(leaving);
-      for (const runId of attempts) renameSyncWithRetry(pathsOf(runId).dir, path.join(leaving, runId));
-      for (const file of [claims.issued, claims.epoch, leaving]) fs.rmSync(file, { recursive: true, force: true });
-    } finally { lock.release(lease); }
-    if (!namesIn(claimDir).length) fs.rmdirSync(claimDir);
-    return true;
+      await fs.promises.rm(leaving, { recursive: true, force: true });
+      await fs.promises.mkdir(leaving);
+      for (const runId of attempts) await renameWithRetry(pathsOf(runId).dir, path.join(leaving, runId));
+      for (const file of [claims.issued, claims.epoch, leaving]) await fs.promises.rm(file, { recursive: true, force: true });
+      return true;
+    });
+    if (gone && !namesIn(claimDir).length) await fs.promises.rmdir(claimDir);
+    return gone;
   }
 
   return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun, forget };
@@ -505,7 +504,7 @@ export async function forgetSettledAppOrders(root = appExecutionsRoot(), now = D
   let forgotten = 0;
   for (const [intentId, attempts] of orders) {
     await new Promise<void>((resolve) => { setImmediate(resolve); });
-    try { if (createSubmissionIntent({ root, scope: [], operationId: intentId }).forget(now - KEEP_SETTLED_MS, attempts)) forgotten += 1; }
+    try { if (await createSubmissionIntent({ root, scope: [], operationId: intentId }).forget(now - KEEP_SETTLED_MS, attempts)) forgotten += 1; }
     catch (error) { logWarn("production-run", "settled-order-not-forgotten", { intentId }, error); }
   }
   return forgotten;

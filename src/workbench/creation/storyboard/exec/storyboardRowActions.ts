@@ -368,11 +368,13 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const drafts = await storyboardBatchDrafts(ctx, selection)
   const planRows = await storyboardBatchRows(ctx, selection, drafts, project)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
-  const count = planRows.filter(planRowTicked).length
+  const sendable = planRows.some(planRowTicked)
   const ok = await confirmStoryboardPlanBatch({
     project,
-    title: i18n.t(count ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count }),
-    confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
+    labelsFor: (ticked) => ({
+      title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count: ticked }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: ticked }),
+    }),
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,
     onPlanToggle: (row, isChecked) => {
@@ -383,7 +385,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     price: storyboardBatchPrice(new Map([...drafts].filter(([rowId]) => planRows.some((row) => row.id === rowId && !row.disabled)))),
   })
   // 一行都发不出去的卡只能收起来，不算他拒绝。
-  if (!ok) return count ? null : { rows: [], anchors: [], skipped, confirmations, drafts }
+  if (!ok) return sendable ? null : { rows: [], anchors: [], skipped, confirmations, drafts }
   const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
   return {
     skipped, confirmations, drafts,

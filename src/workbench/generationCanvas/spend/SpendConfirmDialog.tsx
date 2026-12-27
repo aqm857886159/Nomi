@@ -206,7 +206,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       <p className={cn('text-body-sm text-nomi-ink-80 leading-relaxed mb-3 whitespace-pre-line')}>{pending.message}</p>
 
       {pending.planRows?.length ? (
-        <PlanRows rows={pending.planRows} onToggle={togglePlanRow} className="mb-3" />
+        <PlanRows rows={pending.planRows} onToggle={togglePlanRow} className="-mr-2.5 mb-3 pr-2.5" />
       ) : null}
 
       {directionCandidates.length ? (

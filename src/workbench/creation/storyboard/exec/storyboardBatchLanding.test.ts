@@ -103,11 +103,15 @@ it('去掉参考卡的勾：用到它的镜头当场灰掉写明要先出哪张�
   const anchor = { id: 'actor', kind: 'character' as const, carrier: 'visual' as const, name: 'Actor', description: 'Actor' }
   const shots = ['Actor at the door', 'Empty street'].map((prompt, index) => ({ index: index + 1, shotId: `s${index + 1}`, shotKind: 'image' as const, durationSec: 2, anchorIds: [], prompt }))
   let shown: readonly PlanRow[] = []
+  const counts: string[] = []
   useSpendConfirmStore.setState({ pending: null, queue: [], requestConfirm: async (request) => {
-    // 真勾选口：去掉参考卡那一行，卡上其余的行跟着变成什么样。
+    // 真勾选口：去掉参考卡那一行，卡上其余的行、标题和按钮上的数跟着变成什么样。
+    counts.push(request.title, request.confirmLabel!)
     useSpendConfirmStore.setState({ pending: { ...request, cardKey: 'card', resolve: () => {} } })
     useSpendConfirmStore.getState().togglePlanRow(request.planRows!.find((row) => row.id === 'anchor:actor')!, false)
-    shown = useSpendConfirmStore.getState().pending!.planRows!
+    const after = useSpendConfirmStore.getState().pending!
+    shown = after.planRows!
+    counts.push(after.title, after.confirmLabel!)
     return true
   } })
   await runStoryboardBatch(
@@ -119,6 +123,8 @@ it('去掉参考卡的勾：用到它的镜头当场灰掉写明要先出哪张�
     ['shot:s1', false, i18n.t('storyboardEditor.batch.needsReference', { name: 'Actor' })],
     ['shot:s2', true, undefined],
   ])
+  const { title, confirm } = { title: (count: number) => i18n.t('storyboardEditor.batch.title', { count }), confirm: (count: number) => i18n.t('storyboardEditor.batch.confirm', { count }) }
+  expect(counts).toEqual([title(3), confirm(3), title(1), confirm(1)])
   expect(calls.confirm).toHaveBeenCalledOnce()
   expect(useGenerationCanvasStore.getState().nodes.map((node) => node.prompt)).toEqual(['Empty street'])
 })

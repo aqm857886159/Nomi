@@ -65,7 +65,7 @@ describe('confirmGenerationSpend 走判据', () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
     const project = { binding: { projectId: 'project-a' }, assertCurrent } as unknown as ProjectExecutionContext
     expect(await confirmGenerationSpend([paidNode, paidNode], { project, title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(shown)
-    expect(await confirmStoryboardPlanBatch({ project, title: 'Batch', confirmLabel: 'Go', cancelLabel: 'No', planRows: [], onPlanToggle: () => undefined, price: [] })).toBe(shown)
+    expect(await confirmStoryboardPlanBatch({ project, labelsFor: () => ({ title: 'Batch', confirmLabel: 'Go' }), cancelLabel: 'No', planRows: [], onPlanToggle: () => undefined, price: [] })).toBe(shown)
     expect(card).toHaveBeenCalledTimes(shown ? 2 : 0)
   })
 

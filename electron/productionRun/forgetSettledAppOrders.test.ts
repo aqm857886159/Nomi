@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { handOffToNetwork } from "../outboundDispatchEvidence";
 import { VendorRequestError } from "../shared/vendorFailure";
 import { claimAppTask } from "./appSpendDecision";
 import { appExecutionsRoot, createSubmissionIntent, forgetSettledAppOrders } from "./submissionIntent";
@@ -28,7 +29,7 @@ const ENDINGS = {
       { httpStatus: 400, envelopeFailure: true, taskIdReturned: false });
   },
   "never-left": async () => { throw new SubmissionNotDispatchedError(new Error("offline"), "never_reached_network"); },
-  "cut-halfway": async () => { throw new Error("socket hang up"); },
+  "cut-halfway": () => handOffToNetwork("https://vendor.test/v1/chat", { method: "POST", body: "{}" }, async () => { throw new Error("socket hang up"); }),
   "still-running": async () => ({ id: "remote", status: "queued" }),
 } satisfies Record<string, () => Promise<Reply>>;
 /** 他点了一次写字，收到这种结局。 */
