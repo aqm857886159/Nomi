@@ -1,21 +1,16 @@
 import { UpdateNotices } from '../../ui/app-shell/UpdateNotices'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import i18n, { getAppLocale } from '../../i18n'
 import {
   IconAlertTriangle,
   IconFolderOpen,
-  IconFolderShare,
-  IconPencil,
   IconPlayerPlay,
   IconPlugConnected,
   IconPlus,
   IconRefresh,
-  IconTrash,
 } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, NomiSkeleton } from '../../design'
-import { ProjectCoverMedia } from './ProjectCoverMedia'
 import { ShellFrame } from '../../ui/app-shell/shell/ShellFrame'
 import { ShellTopBar } from '../../ui/app-shell/shell/ShellTopBar'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
@@ -29,8 +24,10 @@ import { FirstFilmScreen } from './firstFilm/FirstFilmScreen'
 import { StartElsewhere } from './firstFilm/StartElsewhere'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useOnboardingModelAvailability } from '../../ui/onboarding/onboardingModelAvailability'
+import { ProjectCard } from './ProjectCard'
 import ProjectSyncBadge from './ProjectSyncBadge'
-import { SYNC_TONE_CLASS, syncStatusBlocksOpen } from './projectSyncFace'
+import { PROJECT_WALL_CLASS, PROJECT_WALL_ITEM_CLASS } from './projectWall'
+import { syncStatusBlocksOpen } from './projectSyncFace'
 import { librarySyncInspect, useLibrarySyncInspections } from './projectSyncInspectStore'
 
 const SkillLibraryContent = lazyWithChunkBoundary('i18n:sidebar.skillLibrary', () =>
@@ -41,31 +38,11 @@ const PromptLibraryContent = lazyWithChunkBoundary('i18n:sidebar.promptLibrary',
 /** 项目库左上页签（10-08 外壳拍板稿 Library 板）：项目库不放左栏，Skill / 提示词在这里是页签，进项目后在左栏抽屉里。 */
 type LibraryTab = 'projects' | 'skills' | 'prompts'
 
-const CARD_ACTION_BASE_CLASS = cn(
-  'shrink-0 size-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper',
-  'grid place-items-center text-nomi-ink-60 cursor-pointer',
-  // 低频动作 hover/聚焦才显，不在每张卡常驻一颗带框按钮
-  'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100',
-  'transition-[background,border-color,color,opacity] duration-nomi-micro',
-)
-
-const CARD_ACTION_CLASS = cn(
-  CARD_ACTION_BASE_CLASS,
-  'hover:bg-nomi-ink-05 hover:border-nomi-ink-20 hover:text-nomi-accent',
-)
-
-const CARD_DANGER_ACTION_CLASS = cn(
-  CARD_ACTION_BASE_CLASS,
-  'hover:bg-workbench-danger-soft hover:border-workbench-danger/30 hover:text-workbench-danger',
-  'focus-visible:bg-workbench-danger-soft focus-visible:border-workbench-danger/30 focus-visible:text-workbench-danger',
-)
-
 type Props = {
   projectFeedback?: { projectId: string | null; message: string } | null
   chooseProjectRef?: React.Ref<() => void>
   onOpenProject: (projectId: string) => void
   onDeleteProject: (project: LocalProjectSummary) => void
-  /** 项目卡铅笔启动行内改名；缺省则隐藏铅笔。 */
   onRenameProject?: (projectId: string, name: string) => void
   onNewProject: (templateId?: ProjectTemplateId) => void
   onOpenFolder?: () => void
@@ -77,23 +54,6 @@ type Props = {
   onOpenFirstFilm: () => void
   /** null = 查询中（不渲染告警）；false 时弱入口隐藏、状态条升权（单一入口互斥） */
   hasTextModel?: boolean | null
-}
-
-function formatUpdatedAt(value: number): string {
-  if (!Number.isFinite(value)) return ''
-  const deltaMs = Math.max(0, Date.now() - value)
-  const minutes = Math.floor(deltaMs / 60_000)
-  if (minutes < 1) return i18n.t('library.relativeJustNow')
-  if (minutes < 60) return i18n.t('library.relativeMinutesAgo', { count: minutes })
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return i18n.t('library.relativeHoursAgo', { count: hours })
-  const days = Math.floor(hours / 24)
-  if (days < 30) return i18n.t('library.relativeDaysAgo', { count: days })
-  return new Date(value).toLocaleDateString(getAppLocale())
-}
-/** 卡片不可打开：文件夹不在，或这一项的数据读不出来（主进程列表已标好原因）。 */
-function isProjectUnavailable(project: LocalProjectSummary): boolean {
-  return Boolean(project.missing || project.unreadableReason)
 }
 
 export default function ProjectLibraryPage({
@@ -122,23 +82,11 @@ export default function ProjectLibraryPage({
   const [sourceFilter, setSourceFilter] = React.useState<'all' | 'native' | 'folder'>('all')
   const usageVersion = useLibraryUsageVersion()
   const normalizedQuery = query.trim()
-  const [editingId, setEditingId] = React.useState('')
-  const [editValue, setEditValue] = React.useState('')
   const syncInspectionByProject = useLibrarySyncInspections()
   const [openSyncProjectId, setOpenSyncProjectId] = React.useState<string | null>(null)
   // 「重新检查」这一下自己失败了（≠ 检查跑完发现还没就绪）。不记它的话，两种情况在界面上
   // 长得一模一样：弹层原样不动——用户会以为检查跑过了、文件夹还是坏的。
   const [syncRecheckFailedId, setSyncRecheckFailedId] = React.useState<string | null>(null)
-  const beginRename = (project: LocalProjectSummary): void => {
-    if (!onRenameProject || isProjectUnavailable(project)) return
-    setEditingId(project.id)
-    setEditValue(project.name)
-  }
-  const commitRename = (projectId: string, originalName: string): void => {
-    const next = editValue.trim()
-    if (next && next !== originalName) onRenameProject?.(projectId, next)
-    setEditingId('')
-  }
   const searchedProjects = React.useMemo(() => {
     // The usage hook is a renderer invalidation signal; keep it in this memo's
     // dependency list so a just-opened project moves without another action.
@@ -414,13 +362,11 @@ export default function ProjectLibraryPage({
           ) : projectsLoading ? (
             // 首屏读取中：骨架屏占位（统一组件 NomiSkeleton），别拿空态文案顶——
             // 「还没有项目」在数据还没到的时候是一句假话。
-            <div
-              className="shrink-0 grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3"
-              data-testid="library-loading"
-              aria-label={t('library.loadingProjects')}
-            >
-              {[0, 1, 2, 3].map((slot) => (
-                <NomiSkeleton key={slot} className="h-32" />
+            <div className={PROJECT_WALL_CLASS} data-testid="library-loading" aria-label={t('library.loadingProjects')}>
+              {[16 / 9, 9 / 16, 1, 16 / 9].map((ratio, slot) => (
+                <div key={slot} style={{ '--r': ratio } as React.CSSProperties} className={PROJECT_WALL_ITEM_CLASS}>
+                  <NomiSkeleton className="aspect-[var(--r)] h-auto rounded-panel" />
+                </div>
               ))}
             </div>
           ) : filteredProjects.length === 0 ? (
@@ -445,183 +391,32 @@ export default function ProjectLibraryPage({
               }
             />
           ) : null}
-          <div className="shrink-0 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-6 min-[1200px]:grid-cols-[repeat(auto-fill,248px)]">
+          <div className={PROJECT_WALL_CLASS}>
             {filteredProjects.map((project) => {
-              const urls = project.thumbnailUrls || (project.thumbnail ? [project.thumbnail] : [])
-              const unavailable = isProjectUnavailable(project)
-              const unavailableHint = project.unreadableReason === 'outside-workspace'
-                ? t('library.dataOutsideFolderHint')
-                : project.unreadableReason ? t('library.dataUnreadableHint') : project.missing ? t('library.folderMissingHint') : undefined
+              const inspection = syncInspectionByProject[project.id]
+              const reveal = onRevealProjectFolder ? () => onRevealProjectFolder(project.id) : undefined
               return (
-                <div
+                <ProjectCard
                   key={project.id}
-                  data-project-card="true"
-                  // 卡片顺序是「最近用过」派生量（libraryDiscovery.sortByLibraryUsage），同一秒内
-                  // 建的两个项目排序就是掷硬币。走查必须按**身份**点项目，不能按位置（`.first()`），
-                  // 所以身份要在 DOM 上拿得到——这条 data 属性就是那个锚点。
-                  data-project-id={project.id}
-                  title={unavailableHint}
-                  className={cn(
-                    'group relative overflow-visible rounded-panel text-left',
-                    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-nomi-ink',
-                    unavailable ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
-                  )}
-                  role={unavailable ? undefined : 'button'}
-                  tabIndex={unavailable ? undefined : 0}
-                  onClick={unavailable ? undefined : () => openProject(project.id)}
-                  onKeyDown={unavailable ? undefined : (e) => e.target === e.currentTarget && e.key === 'Enter' && openProject(project.id)}
-                >
-                  {projectFeedback?.projectId === project.id && projectFeedback.message ? <p role="alert" className="m-0 px-3 py-2 text-caption text-nomi-danger">{projectFeedback.message}</p> : null}
-                  <div
-                    className={cn(
-                      'aspect-video relative overflow-hidden rounded-panel bg-nomi-ink-05 ring-1 ring-inset ring-nomi-line-soft',
-                      'transition-[box-shadow,transform] duration-nomi-micro',
-                      !unavailable && 'group-hover:-translate-y-0.5 group-hover:shadow-nomi-md',
-                    )}
-                    style={urls.length === 0 && project.thumbStyle ? { background: project.thumbStyle } : undefined}
-                  >
-                    <ProjectCoverMedia image={urls[0]} video={project.coverVideoUrl} />
-                    <div
-                      className={cn(
-                        'absolute inset-0 bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro',
-                        'flex items-center justify-center z-[2]',
-                        'group-hover:opacity-100',
-                      )}
-                    >
-                      {unavailable ? (
-                        // 贴缩略图下沿、不居中：居中会压在占位胶片图标上，把字盖住（V-plibrary2 截图）。
-                        <span
-                          className="absolute inset-x-3 bottom-3 min-h-8 px-3 py-1 rounded-nomi-sm text-caption font-medium text-nomi-paper/80 flex items-center justify-center text-center"
-                          title={unavailableHint}
-                        >
-                          {project.missing
-                            ? t('library.folderUnavailable')
-                            : project.unreadableReason === 'outside-workspace'
-                              ? t('library.dataOutsideFolder')
-                              : t('library.dataUnreadable')}
-                        </span>
-                      ) : (
-                        <button
-                          className={cn(
-                            'h-8 px-3 rounded-nomi-sm border-none',
-                            'bg-nomi-paper/90 text-nomi-ink font-inherit text-caption font-medium cursor-pointer',
-                            'transition-colors duration-nomi-micro hover:bg-nomi-paper',
-                          )}
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openProject(project.id)
-                          }}
-                        >
-                          {t('library.continueCreating')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="pt-2.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                    <div className="min-w-0">
-                      {editingId === project.id ? (
-                        <input
-                          type="text"
-                          className={cn(
-                            'w-full text-body-sm font-medium text-nomi-ink mb-0.5 outline-none',
-                            'bg-nomi-paper border border-nomi-ink-40 rounded-nomi-sm px-1.5 py-0.5',
-                          )}
-                          value={editValue}
-                          autoFocus
-                          aria-label={t('library.renameProject', { name: project.name })}
-                          onChange={(e) => setEditValue(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => {
-                            e.stopPropagation()
-                            if (e.key === 'Enter') commitRename(project.id, project.name)
-                            else if (e.key === 'Escape') setEditingId('')
-                            else return
-                            e.preventDefault()
-                            requestAnimationFrame(() => {
-                              document.querySelector<HTMLButtonElement>(`[data-project-rename="${CSS.escape(project.id)}"]`)?.focus()
-                            })
-                          }}
-                          onBlur={() => commitRename(project.id, project.name)}
-                        />
-                      ) : (
-                        <div className="text-body-sm font-semibold text-nomi-ink truncate mb-0.5" title={project.name}>
-                          {project.name}
-                        </div>
-                      )}
-                      <div className="flex items-center gap-2 text-micro text-nomi-ink-40">
-                        <span>{formatUpdatedAt(project.updatedAt)}</span>
-                        {/* 找不到文件夹的卡：一直写着这句事实（不只悬停才看见），不放同步角标——它对不存在的文件夹只会说「文件异常」，
-                            弹层里的「打开文件夹 / 重新检查」也都无从做起。文件夹在、只是清单读不下去的，仍由同步角标说「文件异常」。
-                            读不出来的卡同样不放角标：原因已写在灰卡上。 */}
-                        {project.missing ? (
-                          <span
-                            data-project-folder-missing
-                            title={t('library.folderMissingHint')}
-                            className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-micro', SYNC_TONE_CLASS.danger)}
-                          >
-                            <IconAlertTriangle size={12} stroke={1.8} aria-hidden="true" />
-                            <span>{t('library.folderMissingBadge')}</span>
-                          </span>
-                        ) : project.rootPath && !project.unreadableReason && syncInspectionByProject[project.id] ? (
-                          <ProjectSyncBadge
-                            inspection={syncInspectionByProject[project.id]}
-                            rootPath={project.rootPath}
-                            open={openSyncProjectId === project.id}
-                            onToggle={() => setOpenSyncProjectId((current) => current === project.id ? null : project.id)}
-                            onClose={() => setOpenSyncProjectId(null)}
-                            onRecheck={() => { void recheckSync(project.id) }}
-                            {...(onRevealProjectFolder ? { onOpenFolder: () => onRevealProjectFolder(project.id) } : {})}
-                            recheckFailed={syncRecheckFailedId === project.id}
-                          />
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {onRenameProject && !unavailable && (
-                        <button
-                          type="button"
-                          className={CARD_ACTION_CLASS}
-                          data-project-rename={project.id}
-                          aria-label={t('library.renameProject', { name: project.name })}
-                          title={t('library.renameProject', { name: project.name })}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            beginRename(project)
-                          }}
-                        >
-                          <IconPencil size={15} stroke={1.6} aria-hidden="true" />
-                        </button>
-                      )}
-                      {onRevealProjectFolder && project.rootPath && !project.unreadableReason && !project.missing ? (
-                        <button
-                          type="button"
-                          aria-label={t('library.openProjectFolder', { name: project.name })}
-                          title={t('library.revealProjectFolderTitle')}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            onRevealProjectFolder(project.id)
-                          }}
-                          className={CARD_ACTION_CLASS}
-                        >
-                          <IconFolderShare size={15} stroke={1.6} aria-hidden="true" />
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        className={CARD_DANGER_ACTION_CLASS}
-                        aria-label={t('library.deleteNamedProject', { name: project.name })}
-                        title={t('library.deleteProject')}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onDeleteProject(project)
-                        }}
-                      >
-                        <IconTrash size={15} stroke={1.6} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  project={project}
+                  problem={projectFeedback?.projectId === project.id ? projectFeedback.message : undefined}
+                  onOpen={() => openProject(project.id)}
+                  onRename={onRenameProject ? (name) => onRenameProject(project.id, name) : undefined}
+                  onRevealFolder={reveal}
+                  onDelete={() => onDeleteProject(project)}
+                  syncBadge={project.rootPath && !project.unreadableReason && inspection ? (
+                    <ProjectSyncBadge
+                      inspection={inspection}
+                      rootPath={project.rootPath}
+                      open={openSyncProjectId === project.id}
+                      onToggle={() => setOpenSyncProjectId((current) => current === project.id ? null : project.id)}
+                      onClose={() => setOpenSyncProjectId(null)}
+                      onRecheck={() => { void recheckSync(project.id) }}
+                      onOpenFolder={reveal}
+                      recheckFailed={syncRecheckFailedId === project.id}
+                    />
+                  ) : null}
+                />
               )
             })}
           </div>

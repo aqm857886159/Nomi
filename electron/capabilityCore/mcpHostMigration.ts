@@ -95,10 +95,6 @@ function migrationCandidates(): McpMigrationState['hosts'] {
   })
 }
 
-export function listMigratableMcpHosts(): BuiltinMcpClient[] {
-  return migrationCandidates().map(({ client }) => client)
-}
-
 export function readMcpMigrationState(): McpMigrationState {
   return { hosts: migrationCandidates(), appVersion: app.getVersion() }
 }

@@ -1,4 +1,4 @@
-// 能力核 · 「以后 ¥X 内别再逐镜问」的挑战签发（`production.trust-challenge`）。
+// 能力核 · 降到 budget_only（创意方向和样片不再停下来问）的挑战签发（`production.trust-challenge`）。
 //
 // 2026-09-10 21:00 用户拍板：外部 MCP 客户端不该被逼回 Nomi 界面点确认。于是降到 budget_only 的
 // 确认也弹在**调用方客户端**里（elicitation），答「是」当场拿收据。这条路和单发付费门**同一条链**：

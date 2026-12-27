@@ -408,13 +408,12 @@ export const scriptNetworkRetryRule = {
   },
 }
 
-// ── 12. SM-gates-B2-9（迁自 check:batch-machines third-frozen-judgment）：禁第三份 frozen.at > 0 判据 ──
+// ── 12. SM-gates-B2-9（迁自 check:batch-machines third-frozen-judgment）：禁第二份 frozen.at > 0 判据 ──
 export const FROZEN_JUDGMENT_HOMES = Object.freeze([
-  'electron/capabilityCore/anchorBible.ts',
-  'src/workbench/generationCanvas/model/anchorBibleKeys.ts',
+  'electron/shared/canvas/anchorBible.ts',
 ])
 export const THIRD_FROZEN_JUDGMENT_MESSAGE =
-  '冻结判据（frozen.at > 0 数值门）只准两处：electron/capabilityCore/anchorBible.ts（权威 isAnchorFrozen）与 src/workbench/generationCanvas/model/anchorBibleKeys.ts（渲染层镜像）。请直接 import 这两处之一，禁止手写第三份。'
+  '冻结判据（frozen.at > 0 数值门）只准一处：electron/shared/canvas/anchorBible.ts 的 isAnchorFrozen，两侧都直接 import 它，禁止手写第二份。'
 
 function isAtTarget(rawNode) {
   const node = unwrapTsExpression(rawNode)

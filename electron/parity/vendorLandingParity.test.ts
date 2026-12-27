@@ -25,7 +25,8 @@ import {
   orderByVendorPreference,
   vendorTier,
 } from "../shared/contracts/vendorPreference";
-import { pickImplicitVendorMatch, sortModelProviders } from "../../src/config/modelIdentity";
+import { sortModelProviders } from "../../src/config/modelIdentity";
+import { pickImplicitVendorMatch } from "../shared/contracts/vendorPreference";
 
 /** 目录原序刻意是「新接入的在前」——自接那家排第一，正是 2026-09-21 群反馈的那个形状。 */
 const CATALOG_ORDER = ["my-relay-example-com", "apimart", "volcengine"] as const;

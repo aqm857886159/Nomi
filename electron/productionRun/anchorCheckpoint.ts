@@ -19,7 +19,7 @@ import type { ProductionGate, ProductionRun } from "./productionRunTypes";
  *      全部锚（新生成+复用）→ 决议放行镜头。事实在 Run gate 列表，崩溃/断客户端不丢。语义调度器用它。
  *   ② legacy `meta.frozen` 轨（画布节点概念）：用户在锚卡点「定妆」写 node.meta.frozen；
  *      GUI dependencyWaves（`isUnfrozenVisualAnchor`）与 brand.promo driveGeneration（`readUnfrozenAnchors`
- *      经 production.check-frozen 桥）读它。判据走 anchorBible / anchorBibleKeys 镜像（equivalence 钉死）。
+ *      经 production.check-frozen 桥）读它。判据走 anchorBible。
  * 两轨判据在 main 上已贯通（同一 anchorBible）。**S7b 收编 brand.promo driveGeneration 时，②并入①**
  * （headless 冻结门 → 语义检查点）。在此之前别把冻结判据抄第三遍（check:batch-machines 规则 4 钉死）。
  */

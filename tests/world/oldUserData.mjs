@@ -37,6 +37,13 @@ export function listOldUserData(root = OLD_USER_DATA_ROOT) {
   })
 }
 
+/** 旧数据里每一个项目：[{ name: 相对 projects/ 的项目夹, file: 它的 project.json 全路径 }]。 */
+export function listOldProjectFiles(root = OLD_USER_DATA_ROOT) {
+  const projects = path.join(root, 'projects')
+  return fs.readdirSync(projects, { recursive: true }).map(String).filter((name) => name.endsWith(path.join('.nomi', 'project.json')))
+    .map((name) => ({ name: path.dirname(path.dirname(name)), file: path.join(projects, name) }))
+}
+
 export function resolveOldUserData(idOrName, root = OLD_USER_DATA_ROOT) {
   const all = listOldUserData(root)
   const hit = all.find((item) => item.id === idOrName) ?? all.find((item) => item.name === idOrName)

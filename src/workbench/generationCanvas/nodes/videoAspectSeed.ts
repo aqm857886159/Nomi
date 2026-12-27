@@ -18,7 +18,7 @@ import { isAspectRatioControl, videoAspectDefaultPatch, type DynamicModelControl
 import { resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { imageDimensionRatio, isAutoOptionValue } from '../../../../electron/shared/aspectRatioValue'
 import { readMediaDimensions } from './nodeSizing'
-import { ASPECT_EXPLICIT_META_KEY } from './aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 
 export type VideoAspectSeedInput = {
   nodeId: string

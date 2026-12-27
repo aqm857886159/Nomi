@@ -276,8 +276,8 @@ const SCENARIOS: Scenario[] = [
     sends: ["doubao-seedance-2.0 · t2v · 720p · 9:16 · 5 秒"] },
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
     plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
-    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
-    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
+    card: ["本镜首帧 · GPT Image 2 · 9:16 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
+    sends: ["gpt-image-2 · t2i · 1K · 9:16", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
     plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
     card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 自动 · 480p · 5s"],
@@ -407,7 +407,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     const plan = planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]);
     const [drafts] = [...(await storyboardBatchDrafts(context(plan), { anchors: [], rows: await rowsOf(plan) })).values()];
     await confirmGenerationSpend(drafts.map(({ node }) => node), { project: null, title: "生成", message: "", initiator: "user", price: [], graph: drafts.at(-1)!.graph });
-    expect(details).toEqual([{ label: "GPT Image 2", value: "自动 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
+    expect(details).toEqual([{ label: "GPT Image 2", value: "9:16 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
   }, 60_000);
 
   // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
@@ -522,7 +522,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
   const propose = async (shot: Record<string, unknown>) => applyCanvasToolCall("propose_storyboard_plan", canvasWriteSemanticInputSchema.parse({
     operation: "propose_storyboard_plan", title: "雨夜", anchors: [], shots: [{ index: 1, shotKind: "video", anchorIds: [], ...SHOTS[0], modelKey: SEEDANCE, ...shot }] }));
   it.each([
-    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: use one of: standard, fast, mini/],
+    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: .*Use one of: standard, fast, mini/],
     ["台词", { dialogue: "林薇：走吧" }, /dialogue/],
     ["字幕", { subtitle: "走吧" }, /subtitle/],
     ["转场", { transition: { type: "fade" } }, /transition/],

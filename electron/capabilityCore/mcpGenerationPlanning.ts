@@ -273,12 +273,16 @@ async function handleGateRequestOperation(
   if (current.sourceDocumentId) refuseArgument("This draft came from a storyboard; use the original storyboard confirmation instead of requesting a gate here.");
   // 逐镜（2026-09-30）：这一次封哪几镜——点到的那几镜；不点名 = 最近一张卡上还没定、也还没封的（2026-10-27，一镜不剩就拒）。
   // 一次没点完、盖着别的镜的那份等人授权先撤掉（只解封它盖着的镜），再按这一次的范围封（`resolveGateScope`）。
+  // 过了期还没人答的那一份批不了了：同样先撤掉，再按它盖的那几镜重封重问。不撤，这份草稿就再也要不到确认。
   let base = current;
   let decision = resolveGateScope(base, params.shotIds);
-  if (decision.kind === "abandon-then-seal") {
+  const lapsed = decision.kind === "reuse" && base.authorization?.status === "waiting"
+    && Date.parse(base.authorization.envelope.expiresAt) <= Date.parse(ctx.now());
+  const asked = lapsed && decision.kind === "reuse" ? decision.scope : params.shotIds;
+  if (decision.kind === "abandon-then-seal" || lapsed) {
     if (!ctx.deps.operations.abandonWaitingAuthorization) throw Object.assign(new Error("generation_scope_invalid"), { code: "generation_scope_invalid" });
     base = await ctx.deps.operations.abandonWaitingAuthorization(lease.projectId, operationId, ctx.now()) as typeof current;
-    decision = resolveGateScope(base, params.shotIds);
+    decision = resolveGateScope(base, asked);
   }
   const needsSeal = decision.kind === "seal";
   const scope = decision.kind === "abandon-then-seal" ? undefined : decision.scope;
@@ -310,7 +314,8 @@ async function handleGateRequestOperation(
     : base;
   // P4 S2: the receipt's cost ceiling is the known derived price. 价格算不出 → `null`，
   // 卡上走「暂时算不出价格」那一档；**永远不是 ¥0**。
-  const expiresAt = new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
+  // 到期时间只有一个：封好的那份授权自己的。它也印进签了名的卡片内容，现算一个「此刻 + 10 分钟」会让同一份授权再问一次就对不上。
+  const expiresAt = sealed.authorization?.envelope.expiresAt ?? new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
   // P4 S4: for a multi-shot operation, build the real display.shots (the S3a card's data) and use the
   // PLAN-LEVEL cost as the receipt ceiling. A single-shot op omits `shots` → flat card, unchanged.
   const multiShot = buildMultiShotGateProjectionFor(ctx.deps, sealed, scope);

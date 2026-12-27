@@ -7,7 +7,7 @@ import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/co
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import {
-  actionWithPrice,
+  priceOrUnknown,
   BUILTIN_USD_TO_CNY_DATE,
   BUILTIN_USD_TO_CNY_RATE,
   builtinExchangeRatePair,
@@ -78,26 +78,26 @@ const words = (locale: 'zh-CN' | 'en') => ({
   atLeast: (amount: string) => DICT[locale].amount.atLeast.replace('{{amount}}', amount),
 })
 
-describe('花钱的那颗按钮：做什么 · 约多少', () => {
+describe('一批的价钱：约多少', () => {
   const quote = (usd: number, kind: 'estimate' | 'lower-bound' = 'estimate'): VendorPriceQuote => ({ ...amount, kind, usd, credits: usd * 10 })
   const local = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 } as const
-  const button = async (locale: 'zh-CN' | 'en', action: string, prices: readonly (VendorPriceQuote | typeof local | null)[], unit: 'credits' | 'cny' = 'credits') => {
+  const said = async (locale: 'zh-CN' | 'en', prices: readonly (VendorPriceQuote | typeof local | null)[], unit: 'credits' | 'cny' = 'credits') => {
     const inst = i18next.createInstance()
     await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const t = inst.t.bind(inst)
-    return actionWithPrice(action, priceTotalsText(sumPricesByUnit(prices.map((price) => ({ vendorKey: 'apimart', price }))), locale, unit, t), t)
+    return priceOrUnknown(priceTotalsText(sumPricesByUnit(prices.map((price) => ({ vendorKey: 'apimart', price }))), locale, unit, t), t)
   }
 
   it('有数写「约」；有估不出或下限写「至少」；一个都估不出写「价未知」；全在本机跑不写钱', async () => {
     const zh = words('zh-CN')
     const en = words('en')
-    expect(await button('zh-CN', '生成 3 条', [quote(0.09), quote(0.09), quote(0.09)])).toBe(`生成 3 条 · ${zh.about(zh.credits('2.7'))}`)
-    expect(await button('zh-CN', '生成 3 条', [quote(0.09), null])).toBe(`生成 3 条 · ${zh.atLeast(zh.credits('0.9'))}`)
-    expect(await button('zh-CN', '生成 3 条', [quote(0.09, 'lower-bound')], 'cny')).toBe(`生成 3 条 · ${zh.atLeast('¥0.60')}`)
-    expect(await button('zh-CN', '生成 3 条', [null, local])).toBe(`生成 3 条 · ${DICT['zh-CN'].unknownPill}`)
-    expect(await button('zh-CN', '生成 3 条', [local])).toBe('生成 3 条')
-    expect(await button('en', 'Generate 3', [quote(0.09)])).toBe(`Generate 3 · ${en.about(en.credits('0.9'))}`)
-    expect(await button('en', 'Generate 3', [quote(0.09), null])).toBe(`Generate 3 · ${en.atLeast(en.credits('0.9'))}`)
+    expect(await said('zh-CN', [quote(0.09), quote(0.09), quote(0.09)])).toBe(zh.about(zh.credits('2.7')))
+    expect(await said('zh-CN', [quote(0.09), null])).toBe(zh.atLeast(zh.credits('0.9')))
+    expect(await said('zh-CN', [quote(0.09, 'lower-bound')], 'cny')).toBe(zh.atLeast('¥0.60'))
+    expect(await said('zh-CN', [null, local])).toBe(DICT['zh-CN'].unknownPill)
+    expect(await said('zh-CN', [local])).toBeNull()
+    expect(await said('en', [quote(0.09)])).toBe(en.about(en.credits('0.9')))
+    expect(await said('en', [quote(0.09), null])).toBe(en.atLeast(en.credits('0.9')))
   })
 })
 
