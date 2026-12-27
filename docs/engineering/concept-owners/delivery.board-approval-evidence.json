@@ -16,11 +16,11 @@
       "symbol": "boardsAtHead"
     },
     {
-      "path": "scripts/lib/coordApprovals.mjs",
+      "path": "scripts/lib/governanceRatchets.mjs",
       "symbol": "collectArtboardBlobs"
     }
   ],
-  "parity_test": "scripts/gates-evidence-approvals.node-test.mjs",
+  "parity_test": "scripts/pr-body-criteria.node-test.mjs",
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-12-20",

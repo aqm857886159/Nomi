@@ -39,7 +39,8 @@ export const isRepoRelativeRef = (ref) => {
 export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT || defaultRoot, env = process.env } = {}) {
   const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
   const headFromEvent = () => {
-    if (!env.GITHUB_EVENT_PATH) return null
+    if ((env.GITHUB_EVENT_NAME !== 'pull_request' && env.GITHUB_EVENT_NAME !== 'pull_request_target') || !env.GITHUB_EVENT_PATH) return null
+    if (env.PR_JUDGEMENT_REPO_ROOT && env.GITHUB_WORKSPACE && path.resolve(env.PR_JUDGEMENT_REPO_ROOT) !== path.resolve(env.GITHUB_WORKSPACE)) return null
     try { return JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))?.pull_request?.head?.sha ?? null } catch { return null }
   }
   const headSha = (() => {

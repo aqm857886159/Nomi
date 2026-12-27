@@ -23,11 +23,10 @@
   "forbidden_derivations": [],
   "parity_test": "scripts/check-merge-pr-qg.node-test.mjs",
   "allowed_consumers": [
-    "scripts/merge-preflight.mjs",
     "scripts/merge-pr.mjs",
     "scripts/check-merge-pr-qg.node-test.mjs",
     "scripts/merge-pr.node-test.mjs"
   ],
   "since": "2026-12-25",
-  "notes": "merge-preflight 与 merge-pr 共用 scripts/lib/statusCheckRollup.mjs：Quality Gate 聚合检查按 completedAt || startedAt 取最新一次并严格要求结论为 SUCCESS（拒收 SKIPPED / NEUTRAL / CANCELLED / TIMED_OUT / FAILURE / 缺失）。同 docs/fixes/2026-12-25-main-ci-queue-and-strict-qg-254.root-cause.json。"
+  "notes": "merge-pr 与合并门岗测试共用 scripts/lib/statusCheckRollup.mjs：Quality Gate 聚合检查按 completedAt || startedAt 取最新一次并严格要求结论为 SUCCESS（拒收 SKIPPED / NEUTRAL / CANCELLED / TIMED_OUT / FAILURE / 缺失）。同 docs/fixes/2026-12-25-main-ci-queue-and-strict-qg-254.root-cause.json。"
 }

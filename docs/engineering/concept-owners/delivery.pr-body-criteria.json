@@ -20,9 +20,8 @@
   "parity_test": "scripts/pr-open.node-test.mjs",
   "allowed_consumers": [
     "scripts/check-pr-judgement.mjs",
-    "scripts/merge-preflight.mjs",
     "scripts/pr-open.mjs"
   ],
   "since": "2026-12-20",
-  "notes": "推送档（pr:open / pre-push）与合并档（PR Body 工作流 / merge-preflight）共用 evaluatePrBody 同一判据，不维护两套正文规则。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
+  "notes": "推送档（pr:open / pre-push）与合并档（PR Body 工作流）共用 evaluatePrBody 同一判据，不维护两套正文规则。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
 }
