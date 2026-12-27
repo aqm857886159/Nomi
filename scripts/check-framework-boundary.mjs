@@ -189,6 +189,7 @@ if (process.argv.includes('--update-baseline')) {
 const baseline = readJson(BASELINE_FILE)
 const ratchet = evaluate({ hits, baseline, today })
 const capacityErrors = []
+const capacityWarnings = []
 for (const framework of registry.frameworks) {
   for (const capability of framework.capabilities) {
     for (const rule of capability.forbidden) {
@@ -198,13 +199,14 @@ for (const framework of registry.frameworks) {
         capacity: capacityMaps.get(rule.capacityFile),
         baseCapacity: readBaseCapacity(rule.capacityFile),
         fileCounts: countRuleHitsByFile(collectedSources, capability.scope, rule.pattern),
+        warnings: capacityWarnings,
       }))
     }
   }
 }
 const errors = [...ratchet.errors, ...capacityErrors, ...conformance.errors]
 
-for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
+for (const line of [...ratchet.dueSoon, ...capacityWarnings, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
 
 // 上游对齐（advisory，不阻断）：上游发版 ≠ 我们的对照就错了，但它确实可能过期。
 // 升红条件写死在登记表 referenceConformanceAdvisory.promotion 里，不靠谁记得。

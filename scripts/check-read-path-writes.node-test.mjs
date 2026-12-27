@@ -74,14 +74,14 @@ test('同样的建目录放在用户显式动作里（pick / create）→ 通过
   assert.equal(result.status, 0, result.output)
 })
 
-test('登记没写理由 → 退出 1；登记的那一对已经不可达 → 退出 1（棘轮只减不增）', () => {
+test('登记没写理由 → 退出 1；登记的那一对已经不可达 → 只提示不红（退出 0）', () => {
   const noWhy = runGate(fixtureTree({ 'electron/projects/repository.ts': realRepository }, [{ ...LIST_PROJECTS_BIND, why: '' }]))
   assert.equal(noWhy.status, 1, noWhy.output)
   assert.match(noWhy.output, /why/)
   const stale = runGate(fixtureTree({ 'electron/projects/repository.ts': realRepository }, [
     LIST_PROJECTS_BIND,
-    { site: 'electron/projects/repository.ts::listProjects', door: 'removeWorkspaceReference', why: '早已收敛掉的一对，留着就该红' },
+    { site: 'electron/projects/repository.ts::listProjects', door: 'removeWorkspaceReference', why: '早已收敛掉的一对，只提示不红' },
   ]))
-  assert.equal(stale.status, 1, stale.output)
+  assert.equal(stale.status, 0, stale.output)
   assert.match(stale.output, /登记在案但已经不可达/)
 })

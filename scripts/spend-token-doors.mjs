@@ -99,7 +99,10 @@ export function judgeSpendTokenDoors({ doors, table = SPEND_TOKEN_DOORS, exists 
     if (!rows.has(identity)) findings.push({ kind: 'unregistered', door: identity, message: '多了一扇付费门，表里没说凭什么能发' })
   }
   for (const row of table) {
-    if (!live.has(row.door)) findings.push({ kind: 'stale', door: row.door, message: '表里登记的门在代码里已经没了（删掉这一行）' })
+    if (!live.has(row.door)) {
+      findings.push({ kind: 'stale', door: row.door, message: '表里登记的门在代码里已经没了（可顺手删掉这一行）' })
+      continue
+    }
     if (!SPEND_TOKEN_DOOR_ROLES.includes(row.role)) {
       findings.push({ kind: 'invalid-row', door: row.door, message: `不认识的角色：${row.role}` })
       continue

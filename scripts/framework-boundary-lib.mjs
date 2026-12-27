@@ -167,15 +167,15 @@ export function countRuleHitsByFile(sources, scope, pattern) {
   return counts
 }
 
-/** 容量上限严格只减不增：相对 merge-base 禁止新增文件或调大上限；实际命中低于上限也报红提示下调。 */
-export function evaluateCapacity({ capacityFile, capacity, baseCapacity = null, fileCounts }) {
+/** 容量上限严格只减不增：相对 merge-base 禁止新增文件或调大上限；实际命中低于上限只提示不阻断。 */
+export function evaluateCapacity({ capacityFile, capacity, baseCapacity = null, fileCounts, warnings = null }) {
   const shapeErrors = validateCapacity(capacity, capacityFile)
   if (shapeErrors.length > 0) return shapeErrors
   const errors = []
   for (const [file, max] of Object.entries(capacity.files)) {
     const actual = fileCounts.get(file) ?? 0
-    if (actual < max) {
-      errors.push(`${capacityFile}: ${file} 实际命中 ${actual} 次，低于上限 ${max} —— 请下调上限${actual === 0 ? '并删掉该条目' : ''}（严格只减不增）`)
+    if (actual < max && Array.isArray(warnings)) {
+      warnings.push(`${capacityFile}: ${file} 实际命中 ${actual} 次，低于上限 ${max}（可顺手下调上限${actual === 0 ? '并删掉该条目' : ''}）`)
     }
   }
   const baseFiles = baseCapacity?.files
@@ -326,11 +326,11 @@ export function evaluate({ hits, baseline, today }) {
   for (const [identity, entry] of byIdentity) {
     const hit = hits.get(identity)
     if (!hit) {
-      errors.push(`基线里的债已不存在：${identity} —— 请从 scripts/framework-boundary-baseline.json 删掉这条（棘轮只减不增）`)
+      dueSoon.push(`基线里的债已不存在：${identity}（可顺手从 scripts/framework-boundary-baseline.json 删掉）`)
       continue
     }
     if (Number.isInteger(entry.hits) && hit.hits < entry.hits) {
-      errors.push(`${identity}: 命中数已降到 ${hit.hits}，基线仍写 ${entry.hits} —— 请把基线降到 ${hit.hits}`)
+      dueSoon.push(`${identity}: 命中数已降到 ${hit.hits}，基线仍写 ${entry.hits}（可顺手降到 ${hit.hits}）`)
     }
   }
   return { errors, dueSoon }

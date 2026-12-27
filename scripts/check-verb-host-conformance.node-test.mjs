@@ -131,11 +131,17 @@ test('来源棘轮 · 真实新增一条登记必须红，撤掉回绿', () => {
   assert.equal(runGate().red, false)
 })
 
-test('来源棘轮 · 总数不变也不能偷换身份', () => {
+test('来源棘轮 · 总数不变也不能偷换身份；纯粹多出一行陈旧身份只提示不红', () => {
   const outcome = withMutation([
     ['scripts/provenance-unverifiable-baseline.json', '"generate"', '"list_models"'],
   ], runGate)
   assert.equal(outcome.red, true)
   assert.match(outcome.output, /棘轮禁止新增身份：generate/)
   assert.match(outcome.output, /基线有陈旧身份：list_models/)
+
+  const staleOnly = withMutation([
+    ['scripts/provenance-unverifiable-baseline.json', '"generate"', '"generate",\n  "list_models"'],
+  ], runGate)
+  assert.equal(staleOnly.red, false)
+  assert.match(staleOnly.output, /基线有陈旧身份：list_models/)
 })

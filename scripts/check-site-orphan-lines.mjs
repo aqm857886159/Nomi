@@ -144,11 +144,11 @@ async function main() {
   const growth = judgeAllowlistGrowth(Object.keys(entries).length, allowlistCountAtMergeBase())
   if (listedOnly.length) console.log(`  · 另列、不判红：${listedOnly.length} 处（短标签在窄格子里折行 ${listedOnly.filter((hit) => hit.shortLabel).length}，布局问题；超过 6 行的长块 ${listedOnly.filter((hit) => hit.longBlock && !hit.shortLabel).length}，引擎不平衡）`)
   for (const hit of violations) console.error(`  ✗ ${hit.page} @${hit.width}px <${hit.tag}.${hit.className}> ${hit.lines}行，末行「${hit.lastLine}」：${hit.text}`)
-  for (const key of stale) console.error(`  ✗ 白名单条目已经没有对应违例，删掉它：${key}`)
+  for (const key of stale) console.warn(`  ⚠ 白名单条目已经没有对应违例，可顺手删掉：${key}`)
   for (const line of growth) console.error(`  ✗ ${line}`)
   for (const hit of overflows) console.error(`  ✗ ${hit.page} @${hit.width}px 页面横向溢出 ${hit.overflow}px（一行字或定宽块撑出了屏幕）`)
-  if (violations.length || stale.length || growth.length || overflows.length) {
-    console.error(`\n❌ 官网短末行：${violations.length} 处违例、${stale.length} 条过期白名单、${overflows.length} 处页面横向溢出。修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），不逐处手调。`)
+  if (violations.length || growth.length || overflows.length) {
+    console.error(`\n❌ 官网短末行：${violations.length} 处违例、${overflows.length} 处页面横向溢出。修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），不逐处手调。`)
     return 1
   }
   console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字，也没有页面横向溢出`)

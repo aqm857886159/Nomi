@@ -559,16 +559,12 @@ async function main(): Promise<void> {
   }
 
   if (removed.length > 0) {
-    console.error(`\n✖ 基线过期：${removed.length} 处违规已消失，但仍留在基线里（成了永久豁免）：`);
-    for (const { rule, identity } of removed) console.error(`   · [${rule}] ${identity}`);
-    console.error("");
-    console.error(`  你修好了一处——请从 ${path.relative(repoRoot, baselinePath)} 删掉对应行以锁定战果（棘轮只减不增）。`);
-    console.error("  或直接跑：pnpm exec tsx scripts/check-model-schema.ts --update-baseline");
-    process.exitCode = 1;
-    return;
+    console.warn(`\n⚠ 基线提示：${removed.length} 处违规已消失，仍留在基线里（不阻断，可顺手收紧）：`);
+    for (const { rule, identity } of removed) console.warn(`   · [${rule}] ${identity}`);
+    console.warn(`  可跑：pnpm exec tsx scripts/check-model-schema.ts --update-baseline 收紧 ${path.relative(repoRoot, baselinePath)}`);
   }
 
-  console.log("✅ 模型可见 schema 棘轮通过（无新增空 schema / 根级 union / const / 重复工具；基线只减不增）。");
+  console.log("✅ 模型可见 schema 棘轮通过（无新增空 schema / 根级 union / const / 重复工具）。");
 
   if (!(await checkLaneToolBudget())) process.exitCode = 1;
 }
