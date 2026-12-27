@@ -94,8 +94,6 @@ export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, m
   moreLabel: string
 }): JSX.Element {
   const moreButton = React.useRef<HTMLButtonElement>(null)
-  const [menu, setMenu] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null)
-  const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
   if (compact) {
     const items: WorkbenchMenuNode[] = [
       { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => {
@@ -107,31 +105,31 @@ export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, m
       ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
     ]
     return (
-      <>
-        <button
-          type="button"
-          className={iconButton}
-          aria-label={moreLabel}
-          title={moreLabel}
-          aria-haspopup="menu"
-          data-v4-control="more"
-          ref={moreButton}
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect()
-            setMenu(menu ? null : { left: box.left, top: box.top, width: box.width, height: box.height })
-          }}
-        >
-          <IconDots size={16} stroke={1.5} />
-        </button>
-        <WorkbenchMenu open={menu !== null} onOpenChange={(next) => { if (!next) setMenu(null) }} anchorRect={menu ?? { left: 0, top: 0, width: 0, height: 0 }} items={items} ariaLabel={moreLabel} />
-      </>
+      <WorkbenchMenu
+        trigger={(
+          <WorkbenchIconButton
+            ref={moreButton}
+            size="sm"
+            icon={<IconDots />}
+            label={moreLabel}
+            data-v4-control="more"
+          />
+        )}
+        items={items}
+        ariaLabel={moreLabel}
+        align="end"
+      />
     )
   }
   return (
     <span className="flex shrink-0 items-center gap-0.5">
-      <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
-        <IconHistory size={16} stroke={1.5} />
-      </button>
+      <WorkbenchIconButton
+        size="sm"
+        icon={<IconHistory />}
+        label={historyLabel}
+        onClick={onHistory}
+        data-v4-control="history"
+      />
       {slot.actions}
     </span>
   )
