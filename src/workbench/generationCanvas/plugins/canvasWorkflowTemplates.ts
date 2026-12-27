@@ -1,4 +1,5 @@
 import i18n from '../../../i18n'
+import { stripEphemeralNodeViewState } from '../store/canvasGuards'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 
 type CanvasWorkflowTemplateNode = {
@@ -163,7 +164,7 @@ export function captureCanvasWorkflowTemplate(
     updatedAt: capturedAt,
     nodes: selected.map((node) => ({
       sourceId: node.id,
-      node: clone(node),
+      node: stripEphemeralNodeViewState(clone(node)),
       relativePosition: { x: node.position.x - origin.x, y: node.position.y - origin.y },
     })),
     edges: clone(edges.filter((edge) => selectedIds.has(edge.source) && selectedIds.has(edge.target))),
@@ -186,7 +187,7 @@ export function instantiateCanvasWorkflowTemplate(
     const id = createId(node.kind)
     idMap.set(sourceId, id)
     return {
-      ...clone(node),
+      ...stripEphemeralNodeViewState(clone(node)),
       id,
       ...(node.groupId && groupIdMap.has(node.groupId) ? { groupId: groupIdMap.get(node.groupId) } : {}),
       position: { x: Math.round(position.x + relativePosition.x), y: Math.round(position.y + relativePosition.y) },

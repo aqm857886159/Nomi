@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import { canRunGenerationNode } from './generationRunController'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { ModelOption } from '../../../config/models'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { SLOT_ACCEPTS } from '../agent/referenceEdgeCapability'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -311,5 +313,27 @@ describe('3D-BOX 花钱闸：挂着没好的参考预演的镜头不可生成（
     expect(canRunGenerationNode(node, { nodes: [node, director('rendering')], edges: [] })).toBe(false)
     expect(canRunGenerationNode(node, { nodes: [node, director('failed')], edges: [] })).toBe(false)
     expect(canRunGenerationNode(node, { nodes: [node, director('ready')], edges: [] })).toBe(true)
+  })
+})
+
+describe('模型可用性守卫：没连模型或已保存模型断连时不可运行 (Items 41 & u3-55)', () => {
+  const health = { ok: true, counts: { vendors: 1, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0]
+  const option = (modelKey: string, vendor = 'apimart'): ModelOption => ({ value: modelKey, label: modelKey, vendor, modelKey, kind: 'image' } as ModelOption)
+  const imageShot = {
+    id: 'img-1', kind: 'image', title: 'shot', position: { x: 0, y: 0 }, prompt: 'rainy street',
+    meta: { modelVendor: 'apimart', modelKey: 'gpt-image-2' },
+  } as GenerationCanvasNode
+
+  afterEach(resetCatalogStoreForTests)
+
+  it('无可用模型或保存的模型不在清单中 → false；模型在清单中 → true', () => {
+    seedModelCatalogForTests(health, [{ kind: 'image', requiredMode: 'text_to_image', options: [] }])
+    expect(canRunGenerationNode(imageShot, { nodes: [imageShot], edges: [] })).toBe(false)
+
+    seedModelCatalogForTests(health, [{ kind: 'image', requiredMode: 'text_to_image', options: [option('other-model')] }])
+    expect(canRunGenerationNode(imageShot, { nodes: [imageShot], edges: [] })).toBe(false)
+
+    seedModelCatalogForTests(health, [{ kind: 'image', requiredMode: 'text_to_image', options: [option('gpt-image-2', 'apimart')] }])
+    expect(canRunGenerationNode(imageShot, { nodes: [imageShot], edges: [] })).toBe(true)
   })
 })

@@ -8,6 +8,7 @@ import { hasAnyArchetypeReference, sendArchetypeMode } from '../nodes/controls/a
 import { nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 
 /** 这张卡现在能不能发一次：按钮置灰、提交咽喉、卡上那句「还缺什么」都只问这里。发送本身在 `generationRunController`。 */
@@ -42,6 +43,7 @@ export function generationNodeInputsReady(
   if (executionKind === 'text') return true
   if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
   if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
+  if (!hasUsableModelForGenerationNode(node, context)) return false
 
   const meta = node.meta || {}
   const archetype = resolveTaskArchetype(meta)

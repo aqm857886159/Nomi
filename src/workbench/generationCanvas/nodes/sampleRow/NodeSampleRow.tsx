@@ -4,18 +4,23 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../../../../i18n/translationKey'
-import { IconAlertCircle, IconClock } from '../../../../vendor/tablerIcons'
+import { IconAlertCircle, IconClock, IconX } from '../../../../vendor/tablerIcons'
 import { ICON_TIERS } from '../../../../design'
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
+import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { openModelAccess } from '../../../observability/failureActionPorts'
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
+import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
+import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
 import { SendCostAmount } from '../../spend/SendCostAmount'
 import { useComposerGraph } from '../composerGraphSnapshot'
@@ -37,6 +42,141 @@ type NodeSampleRowProps = {
 export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, onSpace }: NodeSampleRowProps): JSX.Element | null {
   const facts = React.useMemo(() => sampleRowOf(node), [node])
   return facts ? <SampleRowBody node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+}
+
+/**
+ * 卡下方共享可关闭失败条：承载「已有成品时重新生成失败」与「原地抠图/改图失败」，绝不铺粉红或白底条盖住原图。
+ * 住在与 NodeSampleRow 同一个下方行模块里，复用同一套 `onSpace` 高度上报让生成框下移不重叠。
+ */
+export function NodeBelowFailureStrip({
+  node,
+  failure,
+  onDismissFailure,
+  info,
+  onDismissInfo,
+  inFlow = false,
+  readOnly = false,
+  offsetTop = 0,
+  onSpace,
+}: {
+  node: GenerationCanvasNode
+  failure?: NodeInlineFailure | null
+  onDismissFailure?: () => void
+  info?: string | null
+  onDismissInfo?: () => void
+  inFlow?: boolean
+  readOnly?: boolean
+  offsetTop?: number
+  onSpace?: (space: number) => void
+}): JSX.Element | null {
+  const { t } = useTranslation()
+  const hidden = useNodeOutsideRowsHidden() && !inFlow
+  const stripRef = React.useRef<HTMLDivElement>(null)
+  const regenFailure = nodePreservedResultFailure(node)
+  const inlineFailure = failure?.message.trim() ? failure : null
+  const hasFailure = Boolean(inlineFailure || regenFailure)
+  const infoMessage = !hasFailure && info?.trim() ? info : null
+  const active = hasFailure || Boolean(infoMessage)
+
+  React.useLayoutEffect(() => {
+    if (!onSpace) return
+    const element = stripRef.current
+    if (!active || !element) {
+      onSpace(0)
+      return
+    }
+    const report = () => onSpace(NODE_BELOW_ROW_GAP + element.offsetHeight)
+    report()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
+    observer?.observe(element)
+    return () => { observer?.disconnect(); onSpace(0) }
+  }, [active, hasFailure, onSpace])
+
+  if (!active) return null
+
+  if (infoMessage) {
+    return (
+      <div
+        ref={stripRef}
+        role="status"
+        data-node-below-info-strip="true"
+        className={cn(
+          'flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm',
+          inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+        )}
+        style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
+        {onDismissInfo ? (
+          <button
+            type="button"
+            onClick={(event) => { event.stopPropagation(); onDismissInfo() }}
+            aria-label={t('common.close')}
+            className="-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+          >
+            <IconX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+
+  const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
+  const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
+  const message = inlineFailure?.message ?? regenReport?.reason ?? ''
+  const action = readOnly
+    ? null
+    : inlineFailure
+      ? inlineFailure.onRetry
+        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry }
+        : null
+      : regenActions?.primary === 'open-model-access'
+        ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess() }
+        : regenActions?.primary === 'retry'
+          ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) } }
+          : null
+
+  const handleDismiss = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (inlineFailure) onDismissFailure?.()
+    if (regenFailure) useGenerationCanvasStore.getState().dismissNodeError(node.id)
+  }
+
+  return (
+    <div
+      ref={stripRef}
+      role="status"
+      data-node-below-failure-strip="true"
+      className={cn(
+        'flex items-start gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption leading-snug text-nomi-danger-ink shadow-nomi-sm',
+        inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+      )}
+      style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{message}</span>
+      {action ? (
+        <button
+          type="button"
+          onClick={(event) => { event.stopPropagation(); action.onClick() }}
+          className="shrink-0 cursor-pointer whitespace-nowrap border-0 bg-transparent px-1 font-medium text-nomi-accent hover:underline"
+        >
+          {action.label}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        onClick={handleDismiss}
+        aria-label={t('generationCommon.error.dismiss')}
+        title={t('generationCommon.error.dismiss')}
+        className="-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+      >
+        <IconX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
+      </button>
+    </div>
+  )
 }
 
 function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }: NodeSampleRowProps & { facts: SampleRowFacts }): JSX.Element {

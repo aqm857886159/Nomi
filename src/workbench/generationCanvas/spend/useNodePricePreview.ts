@@ -4,6 +4,7 @@ import { spokenLineSeconds } from '../../../../electron/shared/audioCapabilities
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
@@ -37,6 +38,7 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
   // 它们的发送键、确认卡上永远是「价未知」）。
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
+  if (!hasUsableModelForGenerationNode(node, graph)) return { rowId, request: null }
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
@@ -145,7 +147,8 @@ export type NodePricePreview = {
  * 改参数后旧数暂留 `PRICE_HOLD_MS`，新数回来直接替换，中间不闪箭头、不闪 0。
  */
 export function useNodePricePreview(node: GenerationCanvasNode, graph: ComposerGraph): NodePricePreview {
-  return usePricePreview(React.useMemo(() => priceRequest(node, graph), [node, graph]))
+  const usableModel = hasUsableModelForGenerationNode(node, graph)
+  return usePricePreview(React.useMemo(() => (usableModel ? priceRequest(node, graph) : null), [node, graph, usableModel]))
 }
 
 /** 一份约价请求的公开估价（节点发送键、出高清按钮共用这一套暂留 / 防抖 / 防倒灌）。null = 不约价。 */

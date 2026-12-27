@@ -2,6 +2,7 @@ import React from 'react'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { appendNodeResultVersion } from '../model/nodeResultLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { persistNodeImageBlob } from '../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
@@ -110,6 +111,40 @@ function loadImageForCanvas(url: string): Promise<HTMLImageElement> {
   })
 }
 
+export type NodeInlineFailure = Readonly<{
+  message: string
+  onRetry?: () => void
+}>
+
+/** 节点当前展示版本的稳定标识（节点 id + 主结果 id/url），供版本切换清提示与异步抠图防竞态共用。 */
+export function nodeActiveResultKey(node: Pick<GenerationCanvasNode, 'id' | 'result'> | undefined): string {
+  return `${node?.id ?? ''}:${node?.result?.id ?? ''}:${node?.result?.url ?? ''}`
+}
+
+/** 画布卡与列表详情共用的内联提示自动清理：进入排队/生成、打开白板或切主图版本时清本地反馈，白板打开顺带清保留的旧错误。 */
+export function useNodeNoticeAutoClear(
+  node: GenerationCanvasNode | undefined,
+  whiteboardOpen: boolean,
+  onClear: () => void,
+): void {
+  const resultKey = nodeActiveResultKey(node)
+  const prevResultKeyRef = React.useRef(resultKey)
+  React.useEffect(() => {
+    const resultChanged = resultKey !== prevResultKeyRef.current
+    prevResultKeyRef.current = resultKey
+    if (!node) {
+      if (resultChanged) onClear()
+      return
+    }
+    if (node.status === 'queued' || node.status === 'running' || whiteboardOpen || resultChanged) {
+      onClear()
+      if (whiteboardOpen && nodePreservedResultFailure(node)) {
+        useGenerationCanvasStore.getState().dismissNodeError(node.id)
+      }
+    }
+  }, [node, onClear, resultKey, whiteboardOpen])
+}
+
 export type NodeImageEditing = {
   /** 当前打开的可调框：null=未开，{1,1}=裁剪，其余=切成 rows×cols 张。 */
   editGrid: CropGridSize | null
@@ -128,12 +163,23 @@ export function useNodeImageEditing(
   node: GenerationCanvasNode,
   visualSize: { width: number; height: number },
   reportFeedback: (message: string) => void,
+  onDismissFeedback?: () => void,
+  onInlineFailure?: (failure: NodeInlineFailure | null) => void,
 ): NodeImageEditing {
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
   const [editGrid, setEditGrid] = React.useState<CropGridSize | null>(null)
   const [draft, setDraft] = React.useState<CropGridResult | null>(null)
   const [imageOpBusy, setImageOpBusy] = React.useState(false)
-  const openEdit = React.useCallback((gridSize: CropGridSize) => setEditGrid(gridSize), [])
+  const clearPriorFailure = React.useCallback(() => {
+    onDismissFeedback?.()
+    onInlineFailure?.(null)
+    const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
+    if (current?.result?.url && current.error) useGenerationCanvasStore.getState().dismissNodeError(node.id)
+  }, [node.id, onDismissFeedback, onInlineFailure])
+  const openEdit = React.useCallback((gridSize: CropGridSize) => {
+    clearPriorFailure()
+    setEditGrid(gridSize)
+  }, [clearPriorFailure])
   const cancelEdit = React.useCallback(() => {
     setEditGrid(null)
     setDraft(null)
@@ -155,7 +201,14 @@ export function useNodeImageEditing(
   // nodeMeta）只可用于发起前的同步读，await 后整体写回会覆盖丢新结果/历史（PR #710 根因）。
   const latestNodeSnapshot = React.useCallback(() => {
     const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    return { result: latest?.result, history: latest?.history, meta: latest?.meta }
+    return {
+      result: latest?.result,
+      history: latest?.history,
+      resultVersionMax: latest?.resultVersionMax,
+      meta: latest?.meta,
+      status: latest?.status,
+      progress: latest?.progress,
+    }
   }, [nodeId])
 
   // 切图（N 格）：每切好一格就**当场落一个节点**在画布上，一张接一张冒出来（用户拍板 2026-08-20）——
@@ -284,22 +337,26 @@ export function useNodeImageEditing(
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       const grid = editGrid
       cancelEdit()
+      clearPriorFailure()
       if (!imageUrl || grid == null || imageOpBusy) return
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
         const cells = computeGridCells(confirmed.rect, confirmed.cols, confirmed.rows)
         const isSplit = cells.length > 1
         const createdAt = Date.now()
+        const editRunId = `image-edit-${nodeId}-${createdAt}`
         const previousStatus = nodeStatus || 'success'
+        const isOwnedEditRun = () => latestNodeSnapshot().progress?.runId === editRunId
         // 进度反馈走节点既有的 running + progress（与抠图同一套：图保留、加模糊呼吸），不新造 UI。
         // persist:false —— 这是转瞬即逝的中间态，不该把项目标脏触发存盘。
-        const reportProgress = (done: number) =>
+        const reportProgress = (done: number, initial = false) => {
+          if (!initial && !isOwnedEditRun()) return
           updateNode(
             nodeId,
             {
               status: 'running',
               progress: {
-                runId: `image-edit-${nodeId}-${createdAt}`,
+                runId: editRunId,
                 taskKind: 'asset',
                 report: {
                   phase: IMAGE_EDIT_PHASE,
@@ -312,14 +369,15 @@ export function useNodeImageEditing(
             },
             { persist: false },
           )
+        }
         try {
-          reportProgress(0)
+          reportProgress(0, true)
           // 切图 = 摊成 N 个节点（原图不动）；裁剪 = 原地改这张（进本节点堆叠）。
           if (isSplit) {
             const made = await splitIntoTiles(imageUrl, grid, cells, confirmed.rect.w, project)
             project.assertCurrent()
             if (made === 0) throw new Error('image split produced no tile')
-            updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
+            if (isOwnedEditRun()) updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
             return
           }
           const source = await decodeSourceBitmap(imageUrl)
@@ -342,6 +400,12 @@ export function useNodeImageEditing(
             createdAt,
           }
           const latest = latestNodeSnapshot()
+          const owned = latest.progress?.runId === editRunId
+          const versionPatch = appendNodeResultVersion(latest, result)
+          if (!owned) {
+            updateNode(nodeId, { history: versionPatch.history, resultVersionMax: versionPatch.resultVersionMax })
+            return
+          }
           const mediaMeta = computeMediaMetaPatch({
             resultType: result.type,
             meta: latest.meta || {},
@@ -351,7 +415,7 @@ export function useNodeImageEditing(
           const preferredWidth = clampNumber(visualWidth, MIN_NODE_WIDTH, MAX_NODE_WIDTH)
           const newSize = imageGridTileNodeSize(cropped.width, cropped.height, preferredWidth)
           updateNode(nodeId, {
-            ...appendNodeResultVersion(latest, result),
+            ...versionPatch,
             status: 'success',
             error: undefined,
             progress: undefined,
@@ -370,14 +434,18 @@ export function useNodeImageEditing(
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
           // 源图读不进画布（CORS/解码失败）时别再静默——用户点了确认什么都没发生，看起来就是「卡死」。
-          updateNode(nodeId, { status: previousStatus, progress: undefined })
-          reportFeedback(i18n.t('generationCommon.imageToolbar.editFailed'))
+          const owned = isOwnedEditRun()
+          if (owned) updateNode(nodeId, { status: previousStatus, progress: undefined })
+          if (!owned) return
+          const message = i18n.t('generationCommon.imageToolbar.editFailed')
+          if (onInlineFailure) onInlineFailure({ message })
+          else reportFeedback(message)
         } finally {
           if (!project.signal.aborted) setImageOpBusy(false)
         }
       })
     },
-    [cancelEdit, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, nodeStatus, reportFeedback, splitIntoTiles, updateNode, visualWidth],
+    [cancelEdit, clearPriorFailure, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, nodeStatus, onInlineFailure, reportFeedback, splitIntoTiles, updateNode, visualWidth],
   )
 
   // 旋转 / 翻转：写回当前节点历史堆叠，并切换为当前主图。
@@ -385,6 +453,7 @@ export function useNodeImageEditing(
     async (op: ImageTransformOp) => {
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       if (!imageUrl || imageOpBusy) return
+      clearPriorFailure()
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
         const createdAt = Date.now()
@@ -434,89 +503,128 @@ export function useNodeImageEditing(
           })
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
-          reportFeedback(i18n.t('generationCommon.imageToolbar.editFailed'))
+          const message = i18n.t('generationCommon.imageToolbar.editFailed')
+          if (onInlineFailure) onInlineFailure({ message })
+          else reportFeedback(message)
         } finally {
           if (!project.signal.aborted) setImageOpBusy(false)
         }
       })
     },
-    [imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, reportFeedback, updateNode, visualWidth],
+    [clearPriorFailure, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, onInlineFailure, reportFeedback, updateNode, visualWidth],
   )
 
   const handleRemoveBackground = React.useCallback(async () => {
-    reportFeedback('')
-    const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
-    if (!imageUrl || imageOpBusy) return
-    await withProjectAction(async (project) => {
-      setImageOpBusy(true)
-      const createdAt = Date.now()
-      const previousStatus = nodeStatus || 'success'
-      try {
-        updateNode(nodeId, {
-          status: 'running',
-          progress: {
-            runId: `remove-bg-${nodeId}-${createdAt}`,
-            taskKind: 'asset',
-            report: { phase: REMOVE_BACKGROUND_PHASE, message: i18n.t('generationCommon.imageToolbar.removingBackground'), percent: 0, updatedAt: createdAt },
-            updatedAt: createdAt,
-          },
-          meta: {
-            ...(nodeMeta || {}),
-            removeBackgroundSource: imageUrl,
-          },
-        })
-        const blob = await removeBackgroundBlob(imageUrl, ({ key, current, total }) => {
-          if (project.signal.aborted) return
-          project.assertCurrent()
-          const percent = total > 0 ? Math.round((current / total) * 100) : undefined
-          updateNode(
-            nodeId,
-            {
-              progress: {
-                runId: `remove-bg-${nodeId}-${createdAt}`,
-                taskKind: 'asset',
-                report: { phase: REMOVE_BACKGROUND_PHASE, message: removeBackgroundProgressMessage(key), percent, updatedAt: Date.now() },
-                updatedAt: Date.now(),
-              },
+    const run = async (): Promise<void> => {
+      reportFeedback('')
+      clearPriorFailure()
+      const latestBefore = latestNodeSnapshot()
+      const activeResult = latestBefore.result ?? nodeResult
+      const activeMeta = latestBefore.meta ?? nodeMeta
+      const imageUrl = activeResult?.type === 'image' ? activeResult.url : undefined
+      if (!imageUrl || imageOpBusy) return
+      const sourceResultKey = nodeActiveResultKey({ id: nodeId, result: activeResult })
+      await withProjectAction(async (project) => {
+        setImageOpBusy(true)
+        const createdAt = Date.now()
+        const cutoutRunId = `remove-bg-${nodeId}-${createdAt}`
+        const previousStatus = latestBefore.status || nodeStatus || 'success'
+        const isOwnedCutoutRun = () => latestNodeSnapshot().progress?.runId === cutoutRunId
+        try {
+          updateNode(nodeId, {
+            status: 'running',
+            error: undefined,
+            progress: {
+              runId: cutoutRunId,
+              taskKind: 'asset',
+              report: { phase: REMOVE_BACKGROUND_PHASE, message: i18n.t('generationCommon.imageToolbar.removingBackground'), percent: 0, updatedAt: createdAt },
+              updatedAt: createdAt,
             },
-            { persist: false },
-          )
-        })
-        project.assertCurrent()
-        const stored = await persistNodeImageBlob(blob, nodeId, `remove-bg-${nodeId}-${createdAt}.png`, project)
-        project.assertCurrent()
-        const result: GenerationNodeResult = {
-          id: `${REMOVE_BACKGROUND_RESULT_ID_PREFIX}${nodeId}-${createdAt}`,
-          type: 'image' as const,
-          ...stored.media,
-          createdAt,
+            meta: {
+              ...(activeMeta || {}),
+              removeBackgroundSource: imageUrl,
+            },
+          })
+          const blob = await removeBackgroundBlob(imageUrl, ({ key, current, total }) => {
+            if (project.signal.aborted) return
+            project.assertCurrent()
+            if (!isOwnedCutoutRun()) return
+            const percent = total > 0 ? Math.round((current / total) * 100) : undefined
+            updateNode(
+              nodeId,
+              {
+                progress: {
+                  runId: cutoutRunId,
+                  taskKind: 'asset',
+                  report: { phase: REMOVE_BACKGROUND_PHASE, message: removeBackgroundProgressMessage(key), percent, updatedAt: Date.now() },
+                  updatedAt: Date.now(),
+                },
+              },
+              { persist: false },
+            )
+          })
+          project.assertCurrent()
+          const stored = await persistNodeImageBlob(blob, nodeId, `remove-bg-${nodeId}-${createdAt}.png`, project)
+          project.assertCurrent()
+          const result: GenerationNodeResult = {
+            id: `${REMOVE_BACKGROUND_RESULT_ID_PREFIX}${nodeId}-${createdAt}`,
+            type: 'image' as const,
+            ...stored.media,
+            createdAt,
+          }
+          const latest = latestNodeSnapshot()
+          const owned = latest.progress?.runId === cutoutRunId
+          const versionPatch = appendNodeResultVersion(latest, result)
+          if (owned) {
+            updateNode(nodeId, {
+              ...versionPatch,
+              status: 'success',
+              error: undefined,
+              progress: undefined,
+              meta: {
+                ...(latest.meta || {}),
+                removeBackgroundSource: imageUrl,
+                localOnly: stored.localOnly,
+                uploadStatus: stored.localOnly ? undefined : 'uploaded',
+              },
+            })
+          } else {
+            // 另一轮运行已接管该节点（如切版本后发起新生成）：只经唯一版本主人保留抠图产物，绝不覆写运行态与主图。
+            updateNode(nodeId, {
+              history: versionPatch.history,
+              resultVersionMax: versionPatch.resultVersionMax,
+            })
+          }
+        } catch (error) {
+          if (project.signal.aborted || isProjectImportCancellation(error)) return
+          // 抠图失败（下载卡住 / 下载失败 / 图处理不了）：仅在本次抠图仍持有节点运行权时恢复原状，绝不覆盖后续切版本或新一轮生成的运行态。
+          const owned = isOwnedCutoutRun()
+          if (owned) {
+            updateNode(nodeId, {
+              status: previousStatus,
+              progress: undefined,
+            })
+          }
+          if (!owned || nodeActiveResultKey({ id: nodeId, result: latestNodeSnapshot().result }) !== sourceResultKey) return
+          const message = removeBackgroundFailureMessage(error)
+          if (onInlineFailure) {
+            onInlineFailure({
+              message,
+              onRetry: () => {
+                if (nodeActiveResultKey({ id: nodeId, result: latestNodeSnapshot().result }) !== sourceResultKey) return
+                void run()
+              },
+            })
+          } else {
+            reportFeedback(message)
+          }
+        } finally {
+          if (!project.signal.aborted) setImageOpBusy(false)
         }
-        const latest = latestNodeSnapshot()
-        updateNode(nodeId, {
-          ...appendNodeResultVersion(latest, result),
-          status: 'success',
-          error: undefined,
-          progress: undefined,
-          meta: {
-            ...(latest.meta || {}),
-            removeBackgroundSource: imageUrl,
-            localOnly: stored.localOnly,
-            uploadStatus: stored.localOnly ? undefined : 'uploaded',
-          },
-        })
-      } catch (error) {
-        if (project.signal.aborted || isProjectImportCancellation(error)) return
-        // 抠图失败（下载卡住 / 下载失败 / 图处理不了）：图恢复原样，按原因说一句带下一步的话。
-        updateNode(nodeId, {
-          status: previousStatus,
-          progress: undefined,
-        })
-        reportFeedback(removeBackgroundFailureMessage(error))
-      } finally {
-        if (!project.signal.aborted) setImageOpBusy(false)
-      }
-    })
-  }, [imageOpBusy, latestNodeSnapshot, nodeId, nodeMeta, nodeResult, nodeStatus, reportFeedback, updateNode])
+      })
+    }
+    await run()
+  }, [clearPriorFailure, imageOpBusy, latestNodeSnapshot, nodeId, nodeMeta, nodeResult, nodeStatus, onInlineFailure, reportFeedback, updateNode])
 
   return {
     editGrid,

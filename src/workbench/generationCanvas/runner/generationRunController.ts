@@ -7,6 +7,7 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../model/genera
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -131,6 +132,19 @@ export type RunGenerationNodeOptions = {
 
 class QueueGateStoppedError extends Error {}
 
+function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
+  const executionKind = getGenerationNodeExecutionKind(node.kind)
+  if (
+    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
+    && !hasUsableModelForGenerationNode(node, context)
+  ) {
+    return i18n.t('generationCommon.composer.modelUnavailable')
+  }
+  if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
+  if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
+  return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
+}
+
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
   nodeId: string,
@@ -165,13 +179,7 @@ export async function runGenerationNode(
   const runnable = options.claimAdmittedByHost ? generationNodeInputsReady : canRunGenerationNode
   // 出高清不要上游输入（样片号带着样片的一切），上游图删了也照样能出。
   if (!sample && !runnable(initialNode, inputGraph)) {
-    throw new Error(
-      initialNode.kind === 'video'
-        ? i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
-        : getGenerationNodeExecutionKind(initialNode.kind) === 'model3d'
-          ? i18n.t('generationCommon.composer.model3dReferenceRequired')
-          : i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: initialNode.kind }),
-    )
+    throw new Error(unrunnableNodeErrorMessage(initialNode, inputGraph))
   }
 
   if (!sample && !edit) whenRunTargetLoaded(target, () => stampUpstreamRefSnapshot(id, { nodes: initialState.nodes, edges: initialState.edges }))

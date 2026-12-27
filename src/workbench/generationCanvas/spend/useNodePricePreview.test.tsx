@@ -31,8 +31,10 @@ vi.mock('../../../desktop/bridge', () => ({
   }),
 }))
 
-import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS, useNodePricePreview, useNodesPricePreview } from './useNodePricePreview'
+import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS, priceRequest, useNodePricePreview, useNodesPricePreview } from './useNodePricePreview'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { ModelOption } from '../../../config/models'
 
 const price = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits, usd: credits / 10, creditsConversionAsOf: '2026-11-23', source: 'fake' })
 const node = (duration: number, vendor = 'apimart') => ({ id: 'n', kind: 'video', prompt: 'p', meta: { duration, vendor } }) as unknown as GenerationCanvasNode
@@ -200,5 +202,32 @@ describe('useNodesPricePreview 时序', () => {
     await view.answer(10, 3)
     expect(view.frames.at(-1)).toBe('1,3')
     view.close()
+  })
+})
+
+describe('priceRequest & useNodePricePreview 没连模型不印假约价 (Item u3-55)', () => {
+  const health = { ok: true, counts: { vendors: 1, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0]
+  const option = (modelKey: string, vendor = 'apimart'): ModelOption => ({ value: modelKey, label: modelKey, vendor, modelKey, kind: 'video' } as ModelOption)
+  const savedNode = { id: 'n', kind: 'video', prompt: 'p', meta: { duration: 5, modelVendor: 'apimart', modelKey: 'm' } } as unknown as GenerationCanvasNode
+
+  afterEach(resetCatalogStoreForTests)
+
+  it('目录已确认无可用模型时返回 null 且不发起约价请求', async () => {
+    seedModelCatalogForTests(health, [{ kind: 'video', requiredMode: 'text_to_video', options: [] }])
+    expect(priceRequest(savedNode, graph)).toBeNull()
+    const view = mount()
+    await view.show(savedNode)
+    await view.advance(PRICE_DEBOUNCE_MS)
+    expect(harness.reads).toHaveLength(0)
+    expect(view.frames.every(frame => frame === null)).toBe(true)
+    view.close()
+  })
+
+  it('卡片保存的模型不在已连接 modelOptions 中时返回 null；匹配时正常返回约价请求', () => {
+    seedModelCatalogForTests(health, [{ kind: 'video', requiredMode: 'text_to_video', options: [option('other-model')] }])
+    expect(priceRequest(savedNode, graph)).toBeNull()
+
+    seedModelCatalogForTests(health, [{ kind: 'video', requiredMode: 'text_to_video', options: [option('m', 'apimart')] }])
+    expect(priceRequest(savedNode, graph)).not.toBeNull()
   })
 })
