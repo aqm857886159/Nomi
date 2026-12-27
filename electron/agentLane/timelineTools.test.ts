@@ -260,14 +260,15 @@ describe('转场和文字', () => {
   })
 
   it('字幕单改颜色保留预设，换预设清除旧颜色', async () => {
+    const lane = await openTimelineLane()
     const preset = 'punch-yellow-stroke'
-    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption', preset, color: '#123456' }] })
+    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption', preset, color: '#123456' }] }, lane)
     const clipId = changed[0].clipId
     const look = () => timeline().textClips.find(clip => clip.id === clipId)?.look
     expect(look()).toEqual({ preset, color: '#123456' })
-    await edit('update_texts', { items: [{ clipId, color: '#abcdef' }] })
+    await edit('update_texts', { items: [{ clipId, color: '#abcdef' }] }, lane)
     expect(look()).toEqual({ preset, color: '#abcdef' })
-    await edit('update_texts', { items: [{ clipId, preset: 'soft-glow-nobg' }] })
+    await edit('update_texts', { items: [{ clipId, preset: 'soft-glow-nobg' }] }, lane)
     expect(look()).toEqual({ preset: 'soft-glow-nobg' })
   })
 

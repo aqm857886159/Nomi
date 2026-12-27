@@ -25,7 +25,6 @@
     "abfd7af6d",
     "68481eae1"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-28-test-temp-owner-reclaim.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/check-test-temp-static.node-test.mjs"

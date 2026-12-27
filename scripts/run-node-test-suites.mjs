@@ -4,7 +4,9 @@ import path from 'node:path'
 import { discoverFullLaneRunnerNodeTests } from './node-test-discovery.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..')
-const files = discoverFullLaneRunnerNodeTests(repoRoot)
+// 规矩文字评测的演练只在分类器选中时跑（validation-policy.mjs 的 evals）；没人说不跑就照跑。
+const skipEvals = process.env.NOMI_EVAL_REHEARSAL === 'false'
+const files = discoverFullLaneRunnerNodeTests(repoRoot).filter((file) => !(skipEvals && file.startsWith('evals/t-text/')))
 
 if (process.argv.includes('--list')) {
   for (const file of files) console.log(file)

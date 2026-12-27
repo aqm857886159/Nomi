@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-23-issue-1629-mcp-background-focus.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/productionRun/desktopLaunchIntent.test.ts"

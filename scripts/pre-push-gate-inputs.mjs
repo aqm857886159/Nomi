@@ -31,7 +31,6 @@ export const GATE_INPUTS = Object.freeze({
   'check:i18n-visible-text': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['scripts/i18n-electron-baseline.json', 'electron/desktopStrings.ts'], entries: ['scripts/check-i18n-visible-text.mjs'] },
   // 以下 5 项已折叠进 ESLint w2-folded-guards（由 lint:changed 在同一次 AST 遍历中对所有改动文件即时生效）；独立脚本仅在脚本或基线改动时本地触发，全仓留在 CI
   'check:desktop-strings-single-home': { roots: [], exts: [], files: ['electron/desktopStrings.ts'], entries: ['scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'] },
-  'check:root-cause-contracts': { roots: [], exts: [], files: [], entries: ['scripts/check-root-cause-contracts.mjs'], match: /^docs\/fixes\/[^/]+\.root-cause\.json$/ },
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
   'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },

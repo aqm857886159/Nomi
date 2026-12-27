@@ -16,10 +16,16 @@ import {
  */
 const ALLOWED = new Set(['seed', 'watermark', 'outputFormat', 'moderation', 'returnLastFrame'])
 
-const modes = MODEL_ARCHETYPES.flatMap((archetype) => archetype.modes.map((mode) => ({
-  id: `${archetype.id}/${mode.id}`,
-  controls: mode.params.map((param): DynamicModelControl => ({ ...param, binding: 'parameter' })),
-})))
+const modes = MODEL_ARCHETYPES.flatMap((archetype) => archetype.modes.flatMap((mode) => [
+  {
+    id: `${archetype.id}/${mode.id}`,
+    controls: mode.params.map((param): DynamicModelControl => ({ ...param, binding: 'parameter' })),
+  },
+  ...Object.entries(mode.vendorParams ?? {}).map(([vendor, params]) => ({
+    id: `${archetype.id}/${mode.id}@${vendor}`,
+    controls: params.map((param): DynamicModelControl => ({ ...param, binding: 'parameter' })),
+  })),
+]))
 
 describe('参数去处：只有一处定义，全目录一个口径', () => {
   it('进高级设置的项只属于五类', () => {

@@ -1,0 +1,22 @@
+name: Setup Node and pnpm
+description: Node 版本取自 mise.toml，pnpm 版本取自 package.json 的 packageManager；工作流里不写版本号。要先 checkout。
+inputs:
+  pnpm:
+    description: 只用 Node 的作业填 'false'
+    default: 'true'
+  cache:
+    description: 传给 actions/setup-node 的 cache；装依赖的作业填 pnpm
+    default: ''
+  package-manager-cache:
+    description: 传给 actions/setup-node 的 package-manager-cache
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+      if: inputs.pnpm == 'true'
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: mise.toml
+        cache: ${{ inputs.cache }}
+        package-manager-cache: ${{ inputs.package-manager-cache }}

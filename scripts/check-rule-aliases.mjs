@@ -197,7 +197,7 @@ export function checkPointers({ readFile, files = SCANNED, exists, scripts }) {
 }
 
 /** ⑩ 旧案重放。cases：真出过的事 → 规则、关键句、执行点；locked：钱、存盘、密钥、发版、停下问用户这几类句子，改字可以，少一句就红。 */
-export function checkReplay({ data, replay, exists }) {
+export function checkReplay({ data, replay }) {
   if (!Array.isArray(replay?.cases) || replay.cases.length < 10 || !Array.isArray(replay?.locked) || replay.locked.length === 0) {
     return [`${RULE_REPLAY} 要有至少 10 个旧案（cases）和 locked 一栏——没有它就看不出规则删过了头`]
   }
@@ -206,7 +206,6 @@ export function checkReplay({ data, replay, exists }) {
   for (const entry of [...replay.cases, ...replay.locked]) {
     const name = entry.case ?? `locked ${entry.rule}`
     const rule = byId.get(entry.rule)
-    if (entry.case && !exists(entry.case)) errors.push(`旧案 ${name} 的合同文件不在`)
     if (!rule) { errors.push(`旧案 ${name}：该拦它的规则 ${entry.rule} 没了`); continue }
     if (LEVELS.indexOf(rule.level) < LEVELS.indexOf(entry.level)) errors.push(`旧案 ${name}：规则 ${entry.rule} 从 ${entry.level} 降到了 ${rule.level}`)
     if (!entry.says?.length) errors.push(`旧案 ${name} 没写规则里靠哪句话拦（says）`)
@@ -490,7 +489,7 @@ function main() {
   const errors = [
     ...checkSecondCopies({ data, files: tracked, readFile: read, mustScan }),
     ...checkPointers({ readFile: read, exists, scripts: pkg.scripts ?? {} }),
-    ...checkReplay({ data, replay: parse(RULE_REPLAY), exists }),
+    ...checkReplay({ data, replay: parse(RULE_REPLAY) }),
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', hostText: read(RULES_HOST) ?? '', evidenceText: read(RULE_EVIDENCE) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
     ...checkRuleHomes({ homes, baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
     ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), files: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),

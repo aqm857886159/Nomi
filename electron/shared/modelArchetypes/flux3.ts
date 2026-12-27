@@ -24,7 +24,7 @@ const KLEIN_PARAMS: ModelParameterControl[] = [
   ...BASE_PARAMS,
   { key: "output_format", label: "格式", type: "select", options: opt(["jpeg", "png"]), defaultValue: "jpeg" },
   { key: "steps", label: "步数", type: "number", options: [], min: 1, max: 16, step: 1, defaultValue: 16 },
-  { key: "seed", label: "随机种子", type: "number", options: [], min: 0, max: 4294967295, step: 1 },
+  { key: "seed", label: "随机种子", type: "number", options: [], min: 0, max: 4294967295, step: 1, placeholder: "随机" },
 ];
 
 const STANDARD_PARAMS: ModelParameterControl[] = [

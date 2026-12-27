@@ -3,7 +3,7 @@
 // 名字带 .paid 是因为它要真凭据：走付费闸（openPaidWalk）拷真实资料的隔离副本，Key 只以密文经过本进程，解密和请求都在被测 App 主进程里。
 // 跑：NOMI_SPEND_OK=1 node tests/ux/apimart-text-list-real.paid.mjs（Nomi 先关掉；先在本工作树 pnpm build）。
 // 产物：<outputDir>/text-list.md（两张表 + 读图事实）、text-list.rows.json（列表原样的 id / 分类 / 标签）、report.json。
-// 零花费演练：tests/ux/apimart-text-list.rehearsal.walk.mjs（同一份步骤，对端换成本机假服务）。
+// 零花费演练：tests/ux/apimart-text-list-real.rehearsal.walk.mjs（同一份步骤，对端换成本机假服务）。
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { DEFAULT_PAID_BRAIN, openPaidWalk } from './_paidRun.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'

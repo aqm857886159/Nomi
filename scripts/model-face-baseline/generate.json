@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Request generation of a draft under the user's approval policy and report whether generation started. After add_shots, add_anchors or update_shots, when the user asked to generate; or when they ask to generate existing drafts (\"run all six\": name them in shotIds). Never to get a price — look_at_canvas already carries unit prices. Never when the user said \"don't generate yet\". It does not grant new spending permission; the existing approval policy controls execution. To change a shot first use update_shots. For existing cards, copy their node ids from look_at_canvas into shotIds and omit operationId. Use one plan per call. With a plan id, name its shots or omit shotIds for the remaining shots. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. For canvas cards, copy node ids from look_at_canvas to shotIds and omit operationId. One plan per call. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -33,7 +33,7 @@
     "internal"
   ],
   "promptGuidelines": null,
-  "promptSnippet": "Request generation of a draft under the user's approval policy and report whether generation started.",
+  "promptSnippet": "Request generation of drafted shots under the user's approval policy.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

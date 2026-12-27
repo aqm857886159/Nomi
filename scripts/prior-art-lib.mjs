@@ -18,13 +18,10 @@
 // 判据住在 lib 里是为了能被 node-test 喂假仓库：门岗自己的测试如果只能跑真实文档，
 // 它就只测得到「今天的存量」，测不到「明天新增一份没查就写的方案会不会红」（R17）。
 
-import fs from 'node:fs'
 import { isProductionCode, selfWrittenScope } from './self-written-lib.mjs'
 
-/** 标题由设计卡模板声明，旧卡允许省掉格号；模板改名会同步改变抽节入口。 */
-const sectionTitle = fs.readFileSync(new URL('../docs/engineering/design-card.md', import.meta.url), 'utf8')
-  .match(/^\| (★0 [^（|]+)（/m)?.[1].trim()
-if (!sectionTitle) throw new Error('设计卡模板缺少 ★0 格名')
+/** 旧卡、旧方案里这一节的标题；设计卡不再出表格，名字在这里认。 */
+const sectionTitle = '★0 先查别人'
 const SECTION_HEADING = new RegExp(`^(#{2,3})\\s*(?:★0\\s*)?${sectionTitle.replace(/^★0\s*/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*$`)
 /**
  * 出处认三种，前两种是文本判据，第三种要真去看文件在不在：
@@ -135,7 +132,7 @@ export function evaluatePlan(file, markdown, { fileExists, required = true, requ
   if (!section.found) {
     if (!required) return []
     return [`${file}: 缺少「## 先查别人」一节 —— 实施之前必须先有一份可复核的检索报告。`
-      + '\n      找法照规则 P5「动手前想清楚怎么做到最好」，写法见 docs/engineering/design-card.md 的 ★0。']
+      + '\n      找法照规则 P5「动手前想清楚怎么做到最好」。']
   }
   if (section.sourced.length < PRIOR_ART_MIN_SOURCED_ENTRIES) {
     return [`${file}: 「先查别人」节只有 ${section.sourced.length} 条带出处的条目`

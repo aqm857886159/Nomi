@@ -39,7 +39,7 @@ type Conflict = Reference & { why: 'unseen' | 'incomplete' | 'changed' | 'exists
 // A dropped source can still reveal a change, but a matching value needs only a fresh view.
 const outOfContext = Symbol()
 // Local to the ledger. An append call contains only the suffix, not the body it extends.
-const appendedTo = Symbol()
+const appendedTo = new WeakMap<Evidence, Cell['stamp']>()
 
 export const key = ({ target, field }: Reference) => JSON.stringify([target, field])
 const ref = ({ target, field }: Reference): Reference => ({ target, field })
@@ -76,8 +76,9 @@ export function checkSeenWrite(origin: Origin, basis: Basis, edits: readonly Edi
     }
     if ('next' in edit) {
       const full = edit.result === 'exact' && (edit.effect !== 'append' || seen?.coverage === 'full')
-      permit.writes.push({ ...ref(edit), stamp: edit.next, coverage: full ? 'full' : 'partial',
-        ...(full && edit.effect === 'append' ? { [appendedTo]: edit.stamp } : {}) })
+      const field: Evidence = { ...ref(edit), stamp: edit.next, coverage: full ? 'full' : 'partial' }
+      if (full && edit.effect === 'append') appendedTo.set(field, edit.stamp)
+      permit.writes.push(field)
     }
   }
   return conflicts.length
@@ -108,7 +109,7 @@ export function createSeenWriteMemory(scope: Scope, maxEntries = 2048) {
       if (!same?.input || field.coverage === 'full') known.set(id, { field })
       return
     }
-    const base = source && appendedTo in field ? field[appendedTo] : undefined
+    const base = source ? appendedTo.get(field) : undefined
     const entry: Entry = prior && base === prior.field.stamp ? prior : same ?? { field }
     const sources = entry.sources ??= new Map<symbol, Evidence['coverage'] | 'append'>()
     if (input) {

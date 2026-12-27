@@ -570,4 +570,12 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   匈牙利语: 'Hungarian',
   罗马尼亚语: 'Romanian',
   希腊语: 'Greek',
+  安全审核: 'Safety checker',
+  码率模式: 'Bitrate mode',
+  高码率: 'High bitrate',
+  分镜模式: 'Shot type',
+  自定义: 'Custom',
+  智能分镜: 'Intelligent shots',
+  去光照强度: 'Shading',
+  内容安全检查: 'Safety checker',
 }

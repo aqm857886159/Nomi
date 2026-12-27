@@ -31,6 +31,11 @@ export const captionLookSchema = z.object({
 }).strict()
 export type CaptionLook = z.infer<typeof captionLookSchema>
 
+/** 单改颜色沿用预设；切换预设时只保留这次指定的颜色。 */
+export function resolveCaptionLook(previous: CaptionLook | undefined, patch: Partial<CaptionLook>): CaptionLook {
+  return { preset: patch.preset ?? previous?.preset ?? 'legacy-bar', ...(patch.color ? { color: patch.color } : {}) }
+}
+
 export const textLayoutSchema = z.object({
   position: z.object({
     x: z.number().min(0).max(1).describe('Fraction of width from left'),
