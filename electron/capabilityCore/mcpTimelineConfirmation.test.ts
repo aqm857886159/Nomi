@@ -113,7 +113,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
 
   it('asks about putting a kept version back, not about undoing the last change', async () => {
     const { dependencies } = harness({ supported: true, confirmed: true, action: 'accept' })
-    const askedForVersion = expect.objectContaining({ message: '让时间轴回到留过的一版？' })
+    const askedForVersion = expect.objectContaining({ message: desktopT('timeline.goBack.message') })
     const undo = (changeId: string) => handleTimelineEditConfirmation({ ...applyRequest, args: { operation: 'undo' }, built: { operation: 'undo', leaseHandle: 'lease-a', changeId } }, dependencies)
     await undo('timeline:v1:receipt-1')
     expect(dependencies.elicitBooleanConfirm).not.toHaveBeenCalledWith(askedForVersion, undefined)

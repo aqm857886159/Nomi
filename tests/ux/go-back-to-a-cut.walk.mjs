@@ -17,6 +17,7 @@ import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAU
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { putRealFilm } from './_timelineRealFilm.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { buildWorld } from './_world.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { COLLAPSED_DOCK, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
@@ -27,16 +28,11 @@ const word = (key, values) => values ? uiTextWith(locale, `timelineVersions.${ke
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
 const shot = (name) => screenshotSettled(win, { path: path.join(shotsDir, `${name}.${locale}.${theme}.png`) })
 
-const root = makeTempDir('nomi-go-back-to-a-cut-')
-const [userDataDir, settingsDir, projectsDir, capabilityDir] = ['user-data', 'settings', 'projects', 'capability'].map((name) => path.join(root, name))
-for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
-
 const projectId = 'go-back-to-a-cut-walk'
 const projectName = '雨夜咖啡广告'
-const projectRoot = path.join(projectsDir, projectId)
-fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 const FILM = 600
-const media = putRealFilm(projectId, projectRoot, FILM)
+const staged = makeTempDir('nomi-go-back-to-a-cut-')
+const media = putRealFilm(projectId, staged, FILM)
 const SHOTS = [['s1', '雨夜街角', 'long.mp4', 0], ['s2', '推门进店', 'long.mp4', 90], ['s3', '手冲特写', 'short.mp4', 0], ['s4', '热气升起', 'long.mp4', 180], ['s5', '望向窗外', 'long.mp4', 300]]
 const timeline = {
   version: 1, fps: 30, scale: 1.5, playheadFrame: 0,
@@ -50,33 +46,23 @@ const timeline = {
   ],
   textClips: [], transitions: [],
 }
-const workbenchDocument = { version: 1, title: projectName, updatedAt: 1, contentJson: { type: 'doc', content: [] } }
-const generationCanvas = { nodes: [], edges: [], selectedNodeIds: [], groups: [] }
-const payload = { workbenchDocument, timeline, generationCanvas, storyboardPlan: null, storyboardPlanCommitted: false }
-const project = {
-  id: projectId, name: projectName, version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
-  lastKnownRootPath: projectRoot, workbenchDocument, timeline, generationCanvas, payload,
-}
-for (const file of ['project.json', '.nomi/project.json']) fs.writeFileSync(path.join(projectRoot, file), JSON.stringify(project, null, 2))
+const world = buildWorld({ builtinSeeds: false, projects: [{ id: projectId, name: projectName, payload: { timeline, generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [] } } }] })
+const assetsDir = path.join(world.projects[0].lastKnownRootPath, 'assets')
+fs.cpSync(path.join(staged, 'assets'), assetsDir, { recursive: true })
 
-const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir })
+const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir })
 let app
 let win
 
 async function openProject() {
   const launched = await launchNomiApp({
-    name: 'go-back-to-a-cut', userDataDir, settingsDir, projectsDir, capabilityDir, timeout: 300_000,
+    name: 'go-back-to-a-cut', world, timeout: 300_000,
     env: { NOMI_RENDERER_URL: '', VITE_DEV_SERVER_URL: '', NOMI_DESKTOP_DEV: '', NOMI_E2E_PRODUCTION_FIXTURE: '0', NOMI_DISABLE_AUTO_UPDATE: '1' },
+    initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi-color-scheme': theme, 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
     args: ['--no-proxy-server'],
   })
   app = launched.app
   win = launched.win
-  await win.evaluate(({ locale, theme }) => {
-    localStorage.setItem('nomi:locale:v1', locale)
-    localStorage.setItem('nomi-color-scheme', theme)
-    for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
-  }, { locale, theme })
-  await win.reload({ waitUntil: 'domcontentloaded' })
   const card = win.locator('[data-project-card="true"]').filter({ hasText: projectName }).first()
   await expect(card, '这条片子的项目卡').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await card.hover()
@@ -275,7 +261,7 @@ try {
   await goBack(THIRD, last, '重开以后也回得来')
 
   // 那一版用着的素材后来被移走了：说清是哪一镜，那里空着，后面的不往前挤。
-  fs.renameSync(path.join(media.dir, 'short.mp4'), path.join(root, 'short.moved.mp4'))
+  fs.renameSync(path.join(assetsDir, 'imported', 'short.mp4'), path.join(staged, 'short.moved.mp4'))
   await app.close()
   await openProject()
   await openList()

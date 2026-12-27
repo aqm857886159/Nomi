@@ -21,7 +21,8 @@ export async function recentVersions(projectId: string): Promise<{ versions: { h
   const t: TFunction = i18n.t
   const recent = rows.slice(0, MOST).map((row) => {
     const { day, time } = versionWhen(row, t, i18n.language)
-    return [`${day} ${time}`, row.by && t(`timelineVersions.${row.by}`), versionName(row.done, t), makeChangeId('version', row.id), row.content === now && t('timelineVersions.now')].filter(Boolean).join(' · ')
+    const by = row.by === 'assistant' ? t('timelineVersions.assistant') : row.by === 'you' && t('timelineVersions.you')
+    return [`${day} ${time}`, by, versionName(row.done, t), makeChangeId('version', row.id), row.content === now && t('timelineVersions.now')].filter(Boolean).join(' · ')
   })
   const older = rows.length - recent.length
   return { versions: {
