@@ -120,12 +120,19 @@ try {
   const dropped = await page.evaluateHandle(({ name, bytes }) => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
+    // A file dragged from a rich document may also carry text. Hit the editor, not just its parent.
+    data.setData('text/plain', 'dragged-file-caption')
+    data.setData('text/html', '<b>dragged-file-caption</b>')
     return data
   }, { name: 'dropped.png', bytes: [...fs.readFileSync(path.join(root, 'build', 'dmg', 'background.png'))] })
   await panel.dispatchEvent('dragover', { dataTransfer: dropped })
   await expect(composer, '文件拖到助手上，输入框亮起来').toHaveAttribute('data-dropping', 'true')
   await page.screenshot({ path: path.join(outputDir, '03b-file-over-panel.png') })
-  await panel.dispatchEvent('drop', { dataTransfer: dropped })
+  const box = await input.boundingBox()
+  if (!box) throw new Error('Cannot drop on the hidden composer')
+  await input.dispatchEvent('drop', {
+    dataTransfer: dropped, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2,
+  })
   await dropped.dispose()
   await expectPictures(['square', 'wide'], '拖进来的横图排在粘贴的方图后面')
   await expectAbsent(composer.locator('[data-v4-chip="file"]'), { provenBy: mentionProof, message: '两张图没有重复的外置文件签' })
@@ -137,6 +144,7 @@ try {
   await expectPictures(['square'], '一次退格只撤下拖进来的横图')
   await input.press('Backspace')
   await expectAbsent(mentions, { provenBy: mentionProof, message: '再退格撤下方图，引用不会重新出现' })
+  await expect(input, '只把拖入文件当成引用，删掉引用后草稿里没有附带的文字').toHaveText('')
   await expect(composer, '移除全部引用后退出参考模式').toHaveAttribute('data-mode', 'idle')
 
   const hold = fixture.expectText({ label: 'composer-running', reply: { type: 'hold' } })

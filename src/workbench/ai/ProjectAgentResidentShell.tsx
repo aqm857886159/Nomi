@@ -24,7 +24,7 @@ import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
 import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
-import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
+import { useComposerAttachments } from './composer/useComposerAttachments'
 import { useResidentActivityStore } from './residentActivity'
 import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
@@ -561,8 +561,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     >
       <TimelineAgentReceiptEffect />
       {timelineEditHighlight}
-      <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
-        className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
       <AgentPanelV4Panel
         conversationKey={conversationKey}
         width={size.width}

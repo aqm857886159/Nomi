@@ -4,6 +4,7 @@ import { AssetImportError } from '../../../../electron/shared/contracts/assetImp
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { admitMediaImport, mediaKindForImport, type MediaKind } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { mediaImportRejectionMessage } from '../../assets/mediaImportMessage'
+import { useAssetFileDrop } from '../../assets/assetFileDrop'
 import type { AssetRef } from '../../assets/assetTypes'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { listNodeMediaResults, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
@@ -16,11 +17,6 @@ import {
   formatAttachmentSize,
   type ComposerAttachment,
 } from './composerAttachmentTypes'
-
-// composer 附件入口可接受的类型（点击上传 / 拖拽 / 粘贴共用）。
-// 传输层格式无关（nomi-local），这里只做友好筛选 + 体验提示。
-export const COMPOSER_ATTACHMENT_ACCEPT =
-  'image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.markdown'
 
 function oversizedAttachment(name: string): string {
   return i18n.t('runtime.attachments.tooLarge', { name, limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES) })
@@ -51,20 +47,18 @@ function readAssetContentHash(asset: { data?: Record<string, unknown> }): string
 }
 
 export type UseComposerAttachments = {
-  inputRef: React.RefObject<HTMLInputElement | null>
-  onInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void
   addAsset: (asset: AssetRef) => Promise<{ url: string } | null>
   addFiles: (files: FileList | File[] | null | undefined) => void
   removeAttachment: (id: string) => void
   /** 输入框收文件的几条路，整份展开到输入框上：换面板时一次全接上，不会只接「+」漏掉粘贴和拖。 */
   composerEntry: {
-    onAddFile: () => void
+    onAddFile: (files: File[]) => void
     /** 挂在输入框外层的捕获段：收下文件就吃掉这次粘贴，编辑器不再往框里写文件名。 */
     onPasteCapture: (event: React.ClipboardEvent) => void
     /** 正有文件拖在 `dropTarget` 上面。 */
     dropping: boolean
   }
-  dropTarget: Required<Pick<React.DOMAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>>
+  dropTarget: Required<Pick<React.DOMAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDropCapture'>>
 }
 
 export function useComposerAttachments(opts: {
@@ -77,10 +71,8 @@ export function useComposerAttachments(opts: {
   onError?: (message: string) => void
 }): UseComposerAttachments {
   const { setAttachments, settleAttachment, onError, surface } = opts
-  const inputRef = React.useRef<HTMLInputElement>(null)
   const attachmentsRef = React.useRef(opts.attachments)
   attachmentsRef.current = opts.attachments
-  const [dropping, setDropping] = React.useState(false)
   const referenceImports = React.useRef(new Map<string, Promise<{ url: string } | null>>())
   const onErrorRef = React.useRef(onError)
   onErrorRef.current = onError
@@ -259,11 +251,6 @@ export function useComposerAttachments(opts: {
     })
   }, [setAttachments, uploadOne, available, surface])
 
-  const onInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    addFiles(event.currentTarget.files)
-    event.currentTarget.value = ''
-  }, [addFiles])
-
   const onPasteCapture = React.useCallback((event: React.ClipboardEvent) => {
     const data = event.clipboardData
     // Word / Excel 复制一段字会顺手带一张图：同时有纯文字和排版，要的是字。
@@ -272,25 +259,11 @@ export function useComposerAttachments(opts: {
     addFiles(data.files)
   }, [addFiles])
 
-  const carriesFiles = (event: React.DragEvent): boolean => event.dataTransfer.types.includes('Files')
-  const dropTarget: UseComposerAttachments['dropTarget'] = {
-    onDragOver: (event) => {
-      if (!carriesFiles(event)) return
-      event.preventDefault()
-      event.dataTransfer.dropEffect = 'copy'
-      setDropping(true)
-    },
-    onDragLeave: (event) => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
-    },
-    onDrop: (event) => {
-      if (!carriesFiles(event)) return
-      event.preventDefault()
-      setDropping(false)
-      addFiles(event.dataTransfer.files)
-    },
+  const { isDragOver, onDragOver, onDragLeave, onDrop } = useAssetFileDrop(addFiles)
+  return {
+    addFiles, addAsset, removeAttachment,
+    // 文件还可能同时带一段 HTML。等正文冒泡到面板才收，编辑器已经把它写进草稿了。
+    dropTarget: { onDragOver, onDragLeave, onDropCapture: onDrop },
+    composerEntry: { onAddFile: addFiles, onPasteCapture, dropping: isDragOver },
   }
-
-  return { inputRef, onInputChange, addFiles, addAsset, removeAttachment, dropTarget,
-    composerEntry: { onAddFile: () => inputRef.current?.click(), onPasteCapture, dropping } }
 }

@@ -23,7 +23,7 @@ import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
 import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
-import AssetReferenceButton from '../../assets/AssetReferenceButton'
+import AssetReferenceButton, { AssetFileButton } from '../../assets/AssetReferenceButton'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -128,7 +128,7 @@ export type AgentPanelV4ComposerProps = {
   /** Delegate plain Enter in an empty editor to this panel's waiting spend button. */
   onEmptyEnter?: () => void
   onStop?: () => void
-  onAddFile?: () => void
+  onAddFile?: (files: File[]) => void
   /** 贴进来的是文件时由容器收走（它才知道附件住哪）。 */
   onPasteCapture?: React.ClipboardEventHandler<HTMLElement>
   /** 有文件正拖在助手面板上：松手会放进这个框。 */
@@ -383,16 +383,18 @@ export function AgentPanelV4Composer({
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
 
-        <button
-          type="button"
-          aria-label={t('agentPanelV4.addAnyFile')}
-          onClick={onAddFile}
-          data-v4-control="add-file"
-          data-reference-add="true"
-          className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
-        >
-          <IconPlus size={16} />
-        </button>
+        <AssetFileButton attachment onFiles={onAddFile}>{(open) => (
+          <button
+            type="button"
+            aria-label={t('agentPanelV4.addAnyFile')}
+            onClick={open}
+            data-v4-control="add-file"
+            data-reference-add="true"
+            className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
+          >
+            <IconPlus size={16} />
+          </button>
+        )}</AssetFileButton>
 
         <V4ModelTrigger modelLabel={modelLabel} modelIcon={modelIcon} thinking={thinking} open={openPopover === 'model'} onToggle={() => onTogglePopover?.('model')} />
         {/* 面板窄到只剩图标时悬停出字：和顶栏「导出 MP4」只留图标时同一个设计系统提示（不用原生 title）。 */}

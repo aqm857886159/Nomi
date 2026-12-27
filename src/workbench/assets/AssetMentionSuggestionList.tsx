@@ -1,4 +1,4 @@
-import React from 'react'
+import { AssetFileButton } from './AssetReferenceButton'
 import { useTranslation } from 'react-i18next'
 import { IconFocus2, IconUpload } from '@tabler/icons-react'
 import { WorkbenchButton, ICON_TIERS } from '../../design'
@@ -11,7 +11,7 @@ export type { MentionSuggestionItem } from './mentionSuggestionItem'
 
 // @ suggestion 下拉：列出可引用的媒体，按来源分组，打字即过滤。
 // 键盘：↑↓ 移动、Enter 选、Esc 关（Esc 在扩展层处理）。
-export type MentionUploadControls = { inputRef: React.RefObject<HTMLInputElement | null>; onInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void }
+export type MentionUploadControls = { addFiles: (files: File[]) => void }
 
 function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?: string): AssetRef {
   return {
@@ -80,14 +80,15 @@ export function MentionUpload({ upload }: { upload: MentionUploadControls }) {
   const { t } = useTranslation()
   return (
     <div className={cn('mt-[4px] border-t border-nomi-line pt-[5px]')}>
-      <WorkbenchButton
-        size="sm"
-        onClick={() => upload.inputRef.current?.click()}
-        className={cn('w-full rounded-nomi-sm border border-dashed border-nomi-ink-20 px-[6px] py-[5px] text-left text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent')}
-      >
-        {t('assetLibrary.mentionUpload')}
-      </WorkbenchButton>
-      <input ref={upload.inputRef} type="file" accept="image/*,video/*,audio/*" onChange={upload.onInputChange} className="sr-only" />
+      <AssetFileButton onFiles={upload.addFiles}>{(open) => (
+        <WorkbenchButton
+          size="sm"
+          onClick={open}
+          className={cn('w-full rounded-nomi-sm border border-dashed border-nomi-ink-20 px-[6px] py-[5px] text-left text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent')}
+        >
+          {t('assetLibrary.mentionUpload')}
+        </WorkbenchButton>
+      )}</AssetFileButton>
     </div>
   )
 }

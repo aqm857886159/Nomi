@@ -184,7 +184,7 @@ describe('composer reference admission and delayed settlement', () => {
     const files = [new File(['model'], 'model.glb', { type: 'image/png' }), ...names.map(name => new File(['ok'], name))]
     fixture.local.mockImplementation((file: File) => Promise.resolve(receipt(file.name)))
     await act(async () => {
-      api.dropTarget.onDrop({ dataTransfer: { types: ['Files'], files }, preventDefault: vi.fn() } as unknown as React.DragEvent<HTMLElement>)
+      api.dropTarget.onDropCapture({ dataTransfer: { types: ['Files'], files }, preventDefault: vi.fn() } as unknown as React.DragEvent<HTMLElement>)
     })
     expect(fixture.local.mock.calls.map(([file]) => file.name)).toEqual(names)
     expect(fixture.local.mock.calls.every(([, , options]) => options.surface === 'agent-composer')).toBe(true)
