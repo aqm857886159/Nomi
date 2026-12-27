@@ -31,7 +31,7 @@
   },
   "electron/ai/onboarding/vendorPricePreview.ts": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "electron/ai/onboarding/vendorPriceRequest.ts": {

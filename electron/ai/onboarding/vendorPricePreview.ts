@@ -158,6 +158,43 @@ type SnapshotPriceContext = {
   rough: (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) => SnapshotPricePreview;
 };
 
+function resolveTokenSizeKey(
+  rateKeys: readonly string[],
+  defaultTier: string,
+  ctx: SnapshotPriceContext,
+): { effectiveSize: string | undefined; sizeKey: string | undefined } {
+  const hasRatioKeys = rateKeys.some((k) => k.includes("@"));
+  const rawSize = typeof ctx.query.size === "string" ? ctx.query.size.trim().toLowerCase() : "";
+  const effectiveSize = (!rawSize || rawSize === "auto") && hasRatioKeys
+    ? defaultTier.split("@")[0]
+    : (rawSize && rawSize !== "auto" ? rawSize : undefined);
+  const sizeKey = effectiveSize && !ctx.autoResolution && ctx.resolution !== "1k"
+    ? `${effectiveSize}@${ctx.resolution}`
+    : effectiveSize;
+  return { effectiveSize, sizeKey };
+}
+
+function resolveTokenAudioVideoTier(
+  unitRates: Readonly<Record<string, number>>,
+  rateKeys: readonly string[],
+  tier: string,
+  ctx: SnapshotPriceContext,
+): { rate: number | undefined } | { reject: true } {
+  const hasAudioTiers = rateKeys.some((k) => k === "sound" || k.endsWith("-audio") || k.endsWith("-sound"));
+  const audio = ctx.query.hasAudio === true
+    ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
+    : undefined;
+  if (ctx.query.hasAudio === true && hasAudioTiers && audio === undefined) return { reject: true };
+
+  const videoInputRate = ctx.hasVideoReference
+    ? unitRates[`${tier}-video`] ?? (tier === "std" ? unitRates.video : undefined)
+    : undefined;
+  if (ctx.hasVideoReference && ctx.query.hasAudio === true && videoInputRate !== undefined && audio !== undefined) {
+    return { reject: true };
+  }
+  return { rate: videoInputRate ?? audio };
+}
+
 function resolveTokenTieredRate(
   roughEstimate: NonNullable<Extract<VendorPriceSnapshot["models"][string], { billing: "token" | "tiered" }>["roughEstimate"]>,
   ctx: SnapshotPriceContext,
@@ -165,12 +202,7 @@ function resolveTokenTieredRate(
 ): number | null {
   const { unitRates, defaultTier, perCall } = roughEstimate;
   const rateKeys = Object.keys(unitRates);
-  const hasRatioKeys = rateKeys.some((k) => k.includes("@"));
-  const rawSize = typeof ctx.query.size === "string" ? ctx.query.size.trim().toLowerCase() : "";
-  const effectiveSize = (!rawSize || rawSize === "auto") && hasRatioKeys
-    ? defaultTier.split("@")[0]
-    : (rawSize && rawSize !== "auto" ? rawSize : undefined);
-  const sizeKey = effectiveSize && !ctx.autoResolution && ctx.resolution !== "1k" ? `${effectiveSize}@${ctx.resolution}` : effectiveSize;
+  const { effectiveSize, sizeKey } = resolveTokenSizeKey(rateKeys, defaultTier, ctx);
   const tier = ctx.autoResolution ? defaultTier : ctx.resolution;
   const baseTier = ctx.autoResolution ? defaultTier.replace(/-\d+s$/, "") : ctx.resolution;
   const durationRate = perCall && ctx.video ? unitRates[`${baseTier}-${callSeconds}s`] : undefined;
@@ -180,22 +212,13 @@ function resolveTokenTieredRate(
   const dynamicRangeTier = dynamicRange && dynamicRange !== "sdr" ? `${tier}-${dynamicRange}` : undefined;
   if (dynamicRangeTier !== undefined && !(dynamicRangeTier in unitRates)) return null;
 
-  const hasAudioTiers = rateKeys.some((k) => k === "sound" || k.endsWith("-audio") || k.endsWith("-sound"));
-  const audio = ctx.query.hasAudio === true
-    ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
-    : undefined;
-  if (ctx.query.hasAudio === true && hasAudioTiers && audio === undefined) return null;
-
-  const videoInputRate = ctx.hasVideoReference
-    ? unitRates[`${tier}-video`] ?? (tier === "std" ? unitRates.video : undefined)
-    : undefined;
-  if (ctx.hasVideoReference && ctx.query.hasAudio === true && videoInputRate !== undefined && audio !== undefined) return null;
+  const mediaTier = resolveTokenAudioVideoTier(unitRates, rateKeys, tier, ctx);
+  if ("reject" in mediaTier) return null;
 
   const explicitLookup =
     durationRate
     ?? (dynamicRangeTier ? unitRates[dynamicRangeTier] : undefined)
-    ?? videoInputRate
-    ?? audio
+    ?? mediaTier.rate
     ?? (sizeKey ? unitRates[sizeKey] : undefined)
     ?? unitRates[tier]
     ?? (defaultTier === "default" && (tier === "1k" || tier === "2k") ? unitRates.default : undefined)
