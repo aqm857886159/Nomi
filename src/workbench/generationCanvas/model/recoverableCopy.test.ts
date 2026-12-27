@@ -69,7 +69,7 @@ describe('recoverable copy: one sentence for node, shot table and task panel', (
     await i18n.changeLanguage(lng)
     const label = i18n.t('generationCommon.production.runAction.retry-retrieval')
     const html = renderToStaticMarkup(React.createElement(NodeRecoverableReport, { node: unretrievedNode, onRecover: () => undefined }))
-    expect(html).toContain(`aria-label="${label}"`)
+    expect(html).toContain(`</svg>${label}</button>`)
     for (const key of ['generationCommon.recoverable.description', 'generationCommon.production.description.outputRetrievalFailed'] as const) {
       expect(String(i18n.t(key)).toLowerCase()).not.toContain(String(label).toLowerCase())
     }

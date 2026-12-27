@@ -130,7 +130,7 @@ export function ProductionRunTaskCard({
       data-production-control="cancel"
       disabled={actionInFlight}
       onClick={() => runAction(() => onControl('cancel'))}
-      className={onlyExit ? undefined : 'text-nomi-ink-40 hover:text-workbench-danger'}
+      className={onlyExit ? undefined : 'text-micro text-nomi-ink-40 hover:text-workbench-danger'}
     >
       {t('generationCommon.production.control.cancel')}
     </WorkbenchButton>

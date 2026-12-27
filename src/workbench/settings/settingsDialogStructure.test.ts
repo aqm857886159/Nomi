@@ -68,11 +68,13 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   //             正向断言见下方 paints a rejected location line in the danger colour。
   // 2026-12-08（Settings Bar Option C）：分区导航与紧凑账户卡 + 27 条普查硬伤收敛 + Slice 4 双开关预留槽 + Bug 2 客户端预选 + 统一 4px/DesignButton/SettingsRow。
   // 2026-12-13（Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（删直接 IPC 与空 catch，失败保留 stale），零界面布局变动；正向断言见 keeps the last catalog when a read fails。
-  'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
+  // 2026-12-27（用户定的通用规则：一排按钮里往前走的那颗在最右）：本节那排按钮换成设计系统的 DecisionBar，只动次序和靠右，文案与禁用条件没变。
+  'ProjectLocationSection.tsx': '6b92d361c7780f438606ce739e9dd1e0705d92c0a710391ebbd13bb9427df90c',
   // 2026-12-13（Meta-Rules Wave A + Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（来自 `config/useModelOptions`，删直接 IPC 与空 catch，失败保留 stale），初始化异常走 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
   // #2118 方案 A：管理入口复用整理子页，普通 AI 页签仍从首页打开。见 modelMenuActions.dom.test.tsx。
   // AI 子页跟随设置导航。重选返回与深链回归见 SettingsDestinations.test.tsx。
-  'AiModelsSection.tsx': 'd622fb5b9fe8a7089f0e47b3566717fadc4d1287d9034d4ed8f719f6548c3e31',
+  // 2026-12-27（用户定的通用规则：一排按钮里往前走的那颗在最右）：本节那排按钮换成设计系统的 DecisionBar，只动次序和靠右，文案与禁用条件没变。
+  'AiModelsSection.tsx': '0c8910df8023042813278ddd1a3a3dc7c96d8c8408a4f713ec3c2c514061d75b',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
   // 2026-12-21：关于可重看当前版本亮点，入口行为见 AboutSection.test.tsx；收窄冗余守卫对齐 check:controls。
@@ -162,7 +164,7 @@ describe('settings dialog structure', () => {
     expect(projectLocationSource).toContain('t(checkFeedback.messageKey)')
     expect(projectLocationSource).toContain('void checkDirectory()')
     for (const action of ['pick', 'reveal', 'reset']) expect(projectLocationSource).toContain(`void run(api.${action})`)
-    expect(projectLocationSource).toContain('disabled={unavailable || managed}')
+    expect(projectLocationSource).toContain('primaryDisabled={unavailable || managed}')
     expect(projectLocationSource).toContain('if (!result.canceled) setLocation(result.location)')
   })
 
