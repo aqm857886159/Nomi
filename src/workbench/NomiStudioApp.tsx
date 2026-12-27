@@ -454,11 +454,12 @@ export default function NomiStudioApp(): JSX.Element {
   // 「冬禾护手霜」：第一屏的「改这行字」和工具条的「新手引导」都到这里。他改过的那份还在就开那份。
   const openFirstFilm = React.useCallback(() => {
     void (async () => {
-      const { ensureFirstFilmProject } = await import('./onboarding/firstFilmEntry')
-      await createAndOpenProject({
+      const { ensureFirstFilmProject, editUntouchedEnding } = await import('./onboarding/firstFilmEntry')
+      const { opened } = await createAndOpenProject({
         workspaceMode: 'preview',
         project: () => ensureFirstFilmProject(i18n.language === 'en' ? 'en' : 'zh-CN'),
       })
+      if (opened) editUntouchedEnding()
     })().catch((error) => {
       logRendererError('project-create-failed', error, { seed: 'first-film' })
       report(null, projectOperationFailureText('createDemo', error, t))

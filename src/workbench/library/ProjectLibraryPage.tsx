@@ -633,7 +633,7 @@ export default function ProjectLibraryPage({
   // 10-08 外壳重设计：项目库与项目内同一条 40px 顶栏；项目库不放左栏（Skill / 提示词在上面的页签里）。
   return (
     <div className="h-screen w-full bg-nomi-chrome">
-      <ShellFrame topBar={<ShellTopBar workspaceMode={null} onOpenSettings={onOpenSettings} />}>
+      <ShellFrame topBar={<ShellTopBar workspaceMode={null} onOpenSettings={onOpenSettings} settingsDot={!firstRun} />}>
         {page}
       </ShellFrame>
     </div>
