@@ -17,6 +17,7 @@ export default function PromptReferenceStatus({ editor, references, media }: { e
     // 又出了新的标签就念标签；没有新的，刚连上的那一句留着念完。
     if (!offer || hidden || !isFocused) return linked.length ? t('assetLibrary.referenceTag.sayLinked', { names: list(linked) }) : ''
     if (offer.kind === 'full') return t('assetLibrary.referenceTag.sayFull', { count: offer.max })
+    if (offer.kind === 'words') return t('assetLibrary.referenceTag.sayFill', { words: offer.text })
     return t('assetLibrary.referenceTag.sayLink', { names: list((offer.kind === 'text' ? offer.picks : offer.picks.slice(0, 1)).map((pick) => pick.image.name)) })
   })
   return <span role="status" className="sr-only">{said}</span>
