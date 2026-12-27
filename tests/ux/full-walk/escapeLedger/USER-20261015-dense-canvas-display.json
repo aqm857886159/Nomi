@@ -17,7 +17,6 @@
     "src/workbench/generationCanvas/canvasPreviewBudget.test.ts"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-16-canvas-image-preview-contract.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/assets/canvasPreviewContract.test.ts"

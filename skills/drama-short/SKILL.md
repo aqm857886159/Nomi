@@ -95,6 +95,7 @@ metadata:
           - kind: video
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 短剧
         en: Short drama

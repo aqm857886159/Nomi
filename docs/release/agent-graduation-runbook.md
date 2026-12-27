@@ -14,6 +14,6 @@
 
 ## 进入条件
 
-- 先通过 `pnpm run dist:mac:dir` 的 packaged smoke 和 `node tests/ux/model-integration-packaged.e2e.mjs --packaged release/mac-arm64/Nomi.app`。
+- 先通过 `pnpm run dist:mac:dir` 的 packaged smoke 和 `pnpm exec vitest run electron/integrationCertification/integrationSessionTerminal.test.ts`（没填完的接入会话重启后还在）。
 - 先修复并重跑 `pnpm run test:mcp-l2:packaged` 的 generation confirmation parity FAIL。
 - 真实 Host 与付费检查只能在维护者明确批准账号/额度后执行；CI 保持 `agentHostEnabled=false`、零额度。

@@ -37,6 +37,8 @@ if (summaryPath) {
 }
 
 if (!summary.ok) {
+  // 报成注解，请求页面和推送时数轮次（scripts/lib/pushRound.mjs）才认得出红的是哪一条走查；被取消的不是它红。
+  if (process.env.GITHUB_ACTIONS === 'true') for (const row of summary.red) if (row.outcome === 'failure') console.log(`::error title=${row.name}::${row.name} 没过`)
   const evidenceHint = label.startsWith('Release-critical')
     ? '证据（截图 + output.jsonl）已经上传为 release-critical-evidence 制品，'
     : label.startsWith('E2E')

@@ -18,6 +18,7 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import {
   type DynamicCatalogControl,
   type DynamicModelControl,
+  advancedParameterClass,
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
@@ -67,6 +68,9 @@ export function ParameterTextInput({
 }): JSX.Element {
   const label = translateModelDisplayText(control.label)
   const isNumeric = control.type === 'number'
+  const placeholderSource = control.placeholder
+    ?? (advancedParameterClass({ ...control, binding: 'parameter' }) === 'seed' ? '随机' : undefined)
+  const placeholder = placeholderSource ? translateModelDisplayText(placeholderSource) : undefined
   const [draft, setDraft] = React.useState<string | null>(null)
 
   const handleChange = (next: string): void => {
@@ -95,9 +99,16 @@ export function ParameterTextInput({
         min={control.min}
         max={control.max}
         step={control.step}
-        placeholder={control.placeholder}
+        placeholder={placeholder}
         onChange={(e) => handleChange(e.target.value)}
-        onBlur={() => setDraft(null)}
+        onBlur={(e) => {
+          // Clearing an optional numeric field (e.g. seed/bpm) leaves validity.badInput === false,
+          // unlike an incomplete float like "0." which sets badInput === true.
+          if (isNumeric && draft === '' && !e.currentTarget.validity.badInput && value !== '' && control.defaultValue === undefined) {
+            onCommit('')
+          }
+          setDraft(null)
+        }}
       />
     </label>
   )
@@ -352,6 +363,7 @@ export function ParameterControlBody({
   // 但步长切不出两档以上的区间（如未声明步长的 0–1）滑杆等于废掉，退回下面的数字框。
   if (
     control.type === 'number'
+    && advancedParameterClass(control) !== 'seed'
     && typeof control.min === 'number'
     && typeof control.max === 'number'
     && hasUsableSliderStep(control.min, control.max, control.step)

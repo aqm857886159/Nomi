@@ -4974,10 +4974,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/storyboard/shotRow/applyShotRowPatch.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/storyboard/shotRow/promptHistoryCarry.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -6299,10 +6295,6 @@
     },
     {
       "path": "src/devlab/designLab/canvasFrame/canvasFrameStates.tsx",
-      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
-    },
-    {
-      "path": "src/devlab/designLab/canvasFrame/shotLabelFixture.ts",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {

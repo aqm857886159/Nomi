@@ -10,6 +10,7 @@ metadata:
     required-providers: []
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: Seedance 2 官方提示词优化
         en: Seedance 2 Official Prompt Guide

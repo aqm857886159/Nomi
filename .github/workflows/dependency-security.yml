@@ -1,0 +1,37 @@
+name: Dependency Security
+
+# PR、合并队列和主干由 Quality Gate 调用本文件，并要求它成功；新公告是外面随时冒出来的，所以另外每天扫一次主干。
+on:
+  workflow_call:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  audit:
+    name: Known vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+      - run: node scripts/dependency-audit.mjs --report osv-report.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: osv-report
+          path: osv-report.json
+          if-no-files-found: ignore
+          retention-days: 14

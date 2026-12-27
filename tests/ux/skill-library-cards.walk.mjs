@@ -39,9 +39,9 @@ try {
   await page.screenshot({ path: path.join(output, '02-detail.png') })
   await detail.getByRole('button', { name: '放进对话', exact: true }).click()
   await expect(page.locator('[data-v4-chip="skill"]').first()).toContainText('跨镜一致性')
-  // 入仓的第三方技能「Seedance 2 提示词写法」：中英界面各走一遍——技能库搜得到（名字随界面语言）、详情里带出处与许可、放进对话后芯片挂上。
+  // 入仓的第三方技能「Seedance 2 官方提示词优化」：中英界面各走一遍——技能库搜得到（名字随界面语言）、详情里带出处与许可、放进对话后芯片挂上。
   // 选这条而不是 lane-live-skills：这条本来就走「技能库 → 详情 → 放进对话」，且是唯一量到真实内置技能卡的那条；lane-live 走的是导入用户技能。
-  const intake = { 'zh-CN': { search: 'Seedance 2 提示词写法', title: 'Seedance 2 提示词写法', add: '放进对话' }, en: { search: 'Seedance 2 prompts', title: 'Seedance 2 prompts', add: 'Add to chat' } }
+  const intake = { 'zh-CN': { search: 'Seedance 2 官方提示词优化', title: 'Seedance 2 官方提示词优化', add: '放进对话' }, en: { search: 'Seedance 2 Official Prompt Guide', title: 'Seedance 2 Official Prompt Guide', add: 'Add to chat' } }
   // 先英后中：做完界面回到中文，后面的步骤都按中文文案找东西。
   for (const locale of ['en', 'zh-CN']) {
     await setAppLanguage(page, locale)
@@ -61,7 +61,7 @@ try {
     await card.click()
     const seedance = page.getByRole('dialog', { name: text.title, exact: true })
     await expect(seedance.getByRole('heading', { name: text.title, exact: true })).toBeVisible()
-    await expect(seedance).toContainText('MIT')
+    await expect(seedance).toContainText('Apache-2.0')
     await expect(seedance).not.toContainText('metadata:')
     await page.screenshot({ path: path.join(output, `07b-seedance-detail.${locale}.png`) })
     await seedance.getByRole('button', { name: text.add, exact: true }).click()

@@ -30,6 +30,17 @@ const APIMART_NSFW_CHECK: ModelParameterControl = { key: "nsfw_check", label: "�
 const APIMART_T2I_PARAMS: ModelParameterControl[] = [APIMART_SIZE, PARAMS[1]!, APIMART_OUTPUT_FORMAT, APIMART_WATERMARK, APIMART_NSFW_CHECK];
 const APIMART_EDIT_PARAMS: ModelParameterControl[] = [APIMART_SIZE, PARAMS[1]!, APIMART_BACKGROUND, APIMART_OUTPUT_FORMAT, APIMART_WATERMARK, APIMART_NSFW_CHECK];
 
+// fal 专属参数（B 分层 vendorParams）：fal `bytedance/seedream/v5/pro` 的 image_size 由
+// (size, resolution) 经 ratioResToFalSeedreamImageSize 翻译为 auto_1K/1.5K/2K 或 { width, height }，
+// 另原生支持 num_images (1–4)、output_format (jpeg|png) 与 enable_safety_checker。
+const FAL_PARAMS: ModelParameterControl[] = [
+  PARAMS[0]!,
+  PARAMS[1]!,
+  { key: "num_images", label: "张数", type: "number", options: [], min: 1, max: 4, step: 1, defaultValue: 1 },
+  { key: "output_format", label: "格式", type: "select", options: opt(["jpeg", "png"]), defaultValue: "jpeg" },
+  { key: "enable_safety_checker", label: "安全审核", type: "boolean", options: [], defaultValue: true },
+];
+
 // Runway 专属参数（B 分层 vendorParams）：Runway 的 seedream5_pro 变体收的是**像素串** ratio
 // （1024:1024 / 2304:1728 / auto_1k / auto_2k…共 16 值，字段名 `ratio` 由 aspect_ratio 键喂），
 // 而非 apimart 的朝向式 `size`；也没有独立的 resolution 字段（分辨率含在 ratio 里），但有 outputCount（1–4）。
@@ -70,7 +81,7 @@ export const SEEDREAM_5_PRO_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "text_to_image",
       slots: [],
       params: PARAMS,
-      vendorParams: { runway: RUNWAY_PARAMS, apimart: APIMART_T2I_PARAMS },
+      vendorParams: { runway: RUNWAY_PARAMS, apimart: APIMART_T2I_PARAMS, fal: FAL_PARAMS },
     },
     {
       id: "edit",
@@ -81,7 +92,7 @@ export const SEEDREAM_5_PRO_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "image_edit",
       slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 10, inputKey: "image_urls" }],
       params: PARAMS,
-      vendorParams: { runway: RUNWAY_PARAMS, apimart: APIMART_EDIT_PARAMS },
+      vendorParams: { runway: RUNWAY_PARAMS, apimart: APIMART_EDIT_PARAMS, fal: FAL_PARAMS },
     },
     {
       // 5.0 Pro 的图层分离没有选项：层数写死（底图 + 最多 16 层），不识别文字，清晰度走上游默认。

@@ -18,7 +18,6 @@
     "未验证：真付费闭环（合并前由协调会话跑一次，结果写进 PR 正文）；修前那一幕没在 main 的真窗口里另走。"
   ],
   "completionCommits": ["325237525", "bd2f0f11c", "f7ad465b0", "033a106f3"],
-  "rootCauseContract": "docs/fixes/2026-11-12-mode-from-inputs.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/shared/modelArchetypes/modeForInputs.exhaustive.test.ts"

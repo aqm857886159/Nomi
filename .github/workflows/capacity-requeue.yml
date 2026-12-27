@@ -30,6 +30,11 @@ concurrency:
   group: capacity-requeue-${{ github.event.workflow_run.id || 'schedule' }}-${{ github.event.workflow_run.run_attempt }}
   cancel-in-progress: false
 
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   requeue:
     name: Capacity Requeue
@@ -44,8 +49,8 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: ./.github/actions/setup-env
         with:
-          node-version: 24
+          pnpm: 'false'
       - name: Decide and requeue
         run: node scripts/ci/capacityRequeue.mjs

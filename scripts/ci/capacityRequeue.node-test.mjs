@@ -151,6 +151,9 @@ test('main：不重排时绝不 POST；push 事件只认 main 当前头；fork P
   assert.ok(!runMain({ head: 'c'.repeat(40) }).calls.some(([m]) => m === 'POST'))
   assert.equal(runMain({}, prRun({ event: 'push', head_branch: 'main' })).result.requeue, true)
   assert.equal(runMain({}, prRun({ event: 'push', head_branch: 'feat/x' })).result.requeue, false)
+  // 每天两遍全开：主干已经往前走了也照补，它按提交各自成组，顶不掉别人。
+  assert.equal(runMain({}, prRun({ event: 'workflow_dispatch', head_branch: 'main', head_sha: 'older' })).result.requeue, true)
+  assert.equal(runMain({}, prRun({ event: 'workflow_dispatch', head_branch: 'feat/x' })).result.requeue, false)
   assert.equal(runMain({}, prRun({ pull_requests: [] })).result.requeue, false)
 })
 
