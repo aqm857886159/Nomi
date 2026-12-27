@@ -4,6 +4,8 @@
 //   NOMI_SPEND_OK=1 NOMI_REAL_ROUNDS=10 NOMI_REAL_LABEL=after node tests/ux/agent-long-chat-real.paid.mjs
 //   NOMI_PAID_REHEARSAL=no-key NOMI_REAL_ROUNDS=4 node tests/ux/agent-long-chat-real.paid.mjs
 // 演练反例加 NOMI_LONG_CHAT_TEXT_ONLY_ROUND=2。逐轮原文与落盘差异保留在 NOMI_WALK_OUT 下的独立目录。
+// 加 NOMI_LONG_CHAT_WINDOW=64000 = 聊到自己整理：隔离副本里把模型写成只装这么多，每轮多要一大段分镜，第一轮说一句只在聊天里定的事，
+// 最后问回来。看供应商报的缓存有没有接着涨、整理了几次、他有没有等过整理、那句还记不记得。换便宜的模型：NOMI_REAL_MODEL=deepseek-v4.1-flash。
 import fs from 'node:fs'
 import path from 'node:path'
 import { generateText } from '@tiptap/core'
@@ -16,9 +18,9 @@ import { openPaidWalk, paidRehearsalTier } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 import { judgeTurn, longScript, saveTurn, scriptEdit, turnEvidenceDirectory, turnTranscript } from './agent-long-chat-oracle.mjs'
-import { measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
+import { flattenRequestText, measuredFixtureUsage, sendReply } from './agent-runtime-fixture.mjs'
 import {
-  CREATION_PANEL, DOCUMENT, chooseAssistantModel, expandResidentPanel, hasToolResult,
+  CONTEXT_RING, CREATION_PANEL, DOCUMENT, chooseAssistantModel, expandResidentPanel, hasToolResult,
   requireCurrentPersistedWorkbenchDocument, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { lastUserText } from './full-walk/brain.mjs'
@@ -26,20 +28,36 @@ import { lastUserText } from './full-walk/brain.mjs'
 const ROUNDS = Number(process.env.NOMI_REAL_ROUNDS || 10)
 const LABEL = process.env.NOMI_REAL_LABEL || 'run'
 const REHEARSAL = paidRehearsalTier()
+const MODEL = process.env.NOMI_REAL_MODEL ? { ...BRAIN, modelKey: process.env.NOMI_REAL_MODEL } : BRAIN
+const WINDOW = Number(process.env.NOMI_LONG_CHAT_WINDOW || 0)
+if (!Number.isSafeInteger(WINDOW) || WINDOW < 0) throw new Error('NOMI_LONG_CHAT_WINDOW must be a number of tokens')
 const TEXT_ONLY = Number(process.env.NOMI_LONG_CHAT_TEXT_ONLY_ROUND || 0)
 if (!Number.isSafeInteger(ROUNDS) || ROUNDS < 1) throw new Error('NOMI_REAL_ROUNDS must be a positive integer')
 if (process.env.NOMI_LONG_CHAT_TEXT_ONLY_ROUND && (REHEARSAL !== 'no-key' || !Number.isInteger(TEXT_ONLY) || TEXT_ONLY < 1 || TEXT_ONLY > ROUNDS)) {
   throw new Error('NOMI_LONG_CHAT_TEXT_ONLY_ROUND requires a valid round in a no-key rehearsal')
 }
 
+const DECISION = '片尾不要字幕，让灯自己灭。'
+const QUESTION = '片尾我们之前定的是什么？只用一句话回答，不用查文稿。'
+const editOf = (round) => {
+  const edit = scriptEdit(round)
+  if (!WINDOW) return edit
+  const remember = round === 1 ? `先记住一件只在这里说的事：${DECISION}` : ''
+  return { ...edit, ask: `${remember}${edit.ask}写回以后，再在回答里把这一场按镜头写全：30 个镜头，每个写清景别、运镜、时长、画面和声音，不少于六十个字；这份分镜只写在回答里，不写进文稿。` }
+}
 const fixtureText = round => `第 ${round} 轮已收紧并写回文稿，其余内容保持不变。`
+const fixtureShots = () => Array.from({ length: 30 }, (_, shot) =>
+  `镜 ${shot + 1}：推近，4 秒。雾里的渔港，阿福把第 ${shot + 1} 圈缆绳绕上木桩，抬头看一眼空码头，汽笛声远远压着浪头，画面停在他的手上。`).join('\n\n')
 // The no-key stand-in answers the actual SDK requests. Only the app can execute the tools.
 function answerChat(body, response) {
+  const say = (text, id) => sendReply({ response, model: body.model, id, usage: () => measuredFixtureUsage(body, { type: 'text', text }) }, { type: 'text', text })
+  if (/context summarization assistant/.test(flattenRequestText(body))) return say(`**这条片子**\n- ${DECISION}`, 'notes')
+  if (lastUserText(body).includes(QUESTION)) return say(DECISION, 'recall')
   const round = Number(/第 (\d+) 轮：/.exec(lastUserText(body))?.[1])
   if (!round) throw new Error('Missing long-chat request')
   const read = `read-${round}`
   const write = `write-${round}`
-  let reply = { type: 'text', text: fixtureText(round) }
+  let reply = { type: 'text', text: WINDOW ? `${fixtureText(round)}\n\n${fixtureShots()}` : fixtureText(round) }
   if (round !== TEXT_ONLY && !hasToolResult(body, write)) {
     reply = hasToolResult(body, read)
       ? { type: 'tool', id: write, name: 'write_script', args: { where: 'selection', content: scriptEdit(round).replacement } }
@@ -54,11 +72,11 @@ function readScript(projectRoot) {
   return { id, text: generateText(contentJson, [StarterKit], { blockSeparator: '\n' }) }
 }
 
-const paid = await openPaidWalk('agent-long-chat-real.paid.mjs', 'agent-long-chat-real', [BRAIN], {
+const paid = await openPaidWalk('agent-long-chat-real.paid.mjs', 'agent-long-chat-real', [MODEL], {
   recordAllowedBodies: !!REHEARSAL,
   judgesBodyInRehearsal: true,
   // The negative control completes its one request. The document oracle must turn it red.
-  rehearsalShots: REHEARSAL ? ROUNDS * 3 - (TEXT_ONLY ? 2 : 0) : 1,
+  rehearsalShots: REHEARSAL ? ROUNDS * 3 - (TEXT_ONLY ? 2 : 0) + (WINDOW ? 1 : 0) : 1,
   startStandIn: options => startRehearsalStandIn({ ...options, answerChat }),
 })
 const { walk } = paid
@@ -70,7 +88,24 @@ try {
   const { win } = await walk.start({ first: true })
   const { projectRoot } = await walk.newProject()
   await expandResidentPanel(win)
-  await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CREATION_PANEL)
+  if (WINDOW) {
+    // 目录是隔离副本：把这个模型写成只装这么多，不用真聊几十万字就到线。
+    await win.evaluate(async ({ vendorKey, modelKey, contextWindow }) => {
+      const catalog = window.nomiDesktop.modelCatalog
+      const row = (await catalog.listModels({})).find(model => model.vendorKey === vendorKey && model.modelKey === modelKey)
+      await catalog.upsertModel({ vendorKey, modelKey, meta: { ...row.meta, contextWindow } })
+      window.dispatchEvent(new Event('nomi-model-catalog-changed'))
+      // 他要是等过整理，输入框上面会出现「正在整理」那一行：数它出现过几次。
+      window.nomiTidyWaits = 0
+      let showing = false
+      new MutationObserver(() => {
+        const now = !!document.querySelector('[data-v4-block="tidying"]')
+        if (now && !showing) window.nomiTidyWaits += 1
+        showing = now
+      }).observe(document.body, { childList: true, subtree: true })
+    }, { ...MODEL, contextWindow: WINDOW })
+  }
+  await chooseAssistantModel(win, paid.label(MODEL.vendorKey, MODEL.modelKey), CREATION_PANEL)
   const doc = win.locator(DOCUMENT)
   const script = longScript(ROUNDS)
   await doc.fill(script)
@@ -83,7 +118,7 @@ try {
   const turns = []
   const roundWall = []
   for (let round = 1; round <= ROUNDS; round += 1) {
-    const edit = scriptEdit(round)
+    const edit = editOf(round)
     const before = readScript(projectRoot)
     if (round > 1) expect(before, 'previous edit did not persist between turns').toEqual(turns.at(-1).after)
     const startedAt = Date.now()
@@ -134,12 +169,34 @@ try {
     meanRoundSeconds: Math.round(roundWall.reduce((sum, item) => sum + item.ms, 0) / Math.max(1, roundWall.length) / 1000),
     roundSuccess: `${turns.filter(turn => turn.passed).length}/${ROUNDS}`,
     harnessErrors: roundWall.filter((item) => item.harnessError).length,
+    perRequestCached: turns.flatMap((turn) => turn.cached),
+    costUsd: turns.reduce((sum, turn) => sum + turn.costUsd, 0),
+  }
+  if (WINDOW) {
+    const ringPercent = Number(await win.locator(`${CREATION_PANEL} ${CONTEXT_RING}`).getAttribute('data-context-percent'))
+    const measuredPercent = Math.round(turns.at(-1).endsAt / WINDOW * 100)
+    await sendCreation(win, QUESTION)
+    await waitForV4TurnIdle(win, { panel: CREATION_PANEL, doneTimeout: paid.rehearsal ? DEFAULT_TIMEOUT_MS : stationTimeout({ turns: 1 }) })
+    const readRecall = () => turnTranscript(readLaneTranscripts(projectRoot), QUESTION)
+    await expect.poll(() => readRecall().complete, { message: 'recall turn did not reach disk', timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+    const recall = readRecall()
+    Object.assign(numbers, {
+      window: WINDOW, ringPercent, measuredPercent, recall: recall.replyTexts.join(''), recallInput: recall.inputs, recallCached: recall.cached,
+      tidied: readLaneTranscripts(projectRoot).flatMap(session => session.entries).filter(entry => entry.type === 'compaction').length,
+      waitedForTidying: await win.evaluate(() => window.nomiTidyWaits),
+      supplierRequests: paid.readAllowedRequests().length,
+    })
+    await walk.snap('long-chat-tidied')
   }
   walk.report.numbers = numbers
   console.log(`[long-chat] ${JSON.stringify(numbers)}`)
   fs.writeFileSync(path.join(walk.report.outputDir, `long-chat-${LABEL}.json`), JSON.stringify({ numbers, roundWall, directory }, null, 2))
   const failed = turns.filter(turn => !turn.passed)
   if (failed.length) throw new Error(failed.map(turn => `round ${turn.round}: ${turn.reason}`).join(' | '))
+  if (WINDOW) {
+    expect(numbers.tidied, '聊到线要自己整理过').toBeGreaterThan(0)
+    expect(numbers.recall, '只在聊天里定的事，整理完还记得').toMatch(/灯/)
+  }
 } catch (error) {
   failure = error
   process.exitCode = 1
