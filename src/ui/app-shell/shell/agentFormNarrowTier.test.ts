@@ -11,7 +11,9 @@ import {
   clearAgentNarrowMotion,
   collapseAgent,
   openAgent,
+  previewCardShown,
   setAgentWindowNarrow,
+  setPreviewCardFits,
   shownForm,
   useAgentFormStore,
 } from './agentFormStore'
@@ -60,24 +62,24 @@ describe('窄窗档：只是派生，存档不动', () => {
     for (let round = 0; round < 3; round += 1) {
       setAgentWindowNarrow(true)
       expect(shownForm('creation')).toBe('collapsed')
-      expect(useAgentFormViewStore.getState().narrowMotion).toBe('collapse')
+      expect(useAgentFormViewStore.getState().narrowMotion.creation).toBe('collapse')
       setAgentWindowNarrow(false)
       expect(shownForm('creation')).toBe('dock')
-      expect(useAgentFormViewStore.getState().narrowMotion).toBe('restore')
+      expect(useAgentFormViewStore.getState().narrowMotion.creation).toBe('restore')
     }
     expect(persisted()).toBe(before)
   })
 
   it('同一侧重复报（拖窗过程中 matchMedia 只在跨过时才回调，这里再保一层）：不重复置过渡', () => {
     setAgentWindowNarrow(true)
-    clearAgentNarrowMotion()
+    clearAgentNarrowMotion('creation')
     setAgentWindowNarrow(true)
-    expect(useAgentFormViewStore.getState().narrowMotion).toBeNull()
+    expect(useAgentFormViewStore.getState().narrowMotion.creation).toBeNull()
   })
 
   it('启动时那次对齐不算跨阈值：不播过渡', () => {
     setAgentWindowNarrow(true, { animate: false })
-    expect(useAgentFormViewStore.getState().narrowMotion).toBeNull()
+    expect(useAgentFormViewStore.getState().narrowMotion.creation).toBeNull()
     expect(shownForm('creation')).toBe('collapsed')
   })
 
@@ -112,6 +114,20 @@ describe('窄窗档：只是派生，存档不动', () => {
     expect(shownForm('storyboard')).toBe('collapsed')
   })
 
+  it('剪辑页放不放得下它自己量：整窗窄了不管它，右卡放不下才收，点开还是那张卡（不是浮窗）', () => {
+    const before = persisted()
+    setAgentWindowNarrow(true)
+    expect(shownForm('preview')).toBe('dock')
+    setPreviewCardFits(false)
+    expect([shownForm('preview'), previewCardShown()]).toEqual(['collapsed', false])
+    openAgent('preview')
+    expect([shownForm('preview'), previewCardShown()]).toEqual(['dock', true])
+    expect(shownForm('creation')).toBe('collapsed')
+    setPreviewCardFits(true)
+    expect(shownForm('preview')).toBe('dock')
+    expect(persisted()).toBe(before)
+  })
+
   it('不在窄窗档：收起 / 打开 / 选摆法都写人选的那份；收起再开回到上次选的摆法', () => {
     chooseAgentPlacement('creation', 'float')
     expect(useAgentFormStore.getState().bySurface.creation).toMatchObject({ placement: 'float', collapsed: false })
@@ -121,11 +137,11 @@ describe('窄窗档：只是派生，存档不动', () => {
     expect(shownForm('creation')).toBe('float')
   })
 
-  it('此刻那份不进存档（存档只有 bySurface，每页只有摆法、收没收起、位置）', () => {
+  it('此刻那份不进存档（存档只有 bySurface 和剪辑页右卡的宽，每页只有摆法、收没收起、位置）', () => {
     setAgentWindowNarrow(true)
     openAgent('creation')
     const disk = JSON.parse(persisted() ?? '{}') as { state?: { bySurface?: Record<string, Record<string, unknown>> } }
-    expect(Object.keys(disk.state ?? {})).toEqual(['bySurface'])
+    expect(Object.keys(disk.state ?? {})).toEqual(['bySurface', 'previewCardWidth'])
     expect(Object.keys(disk.state?.bySurface?.creation ?? {}).sort()).toEqual(['collapsed', 'float', 'placement'])
   })
 })

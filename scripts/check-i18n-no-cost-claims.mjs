@@ -194,6 +194,18 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     'zh-CN': '试跑已停止，脚本草稿仍保留。请求如果已经发出，服务商可能照常计费。',
     en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
   }),
+  'shotTable.interrupted': Object.freeze({
+    'zh-CN': '这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「重新拆解」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。',
+    en: 'Interrupted (the app closed or the project changed). Deconstruct again to continue: shots already read are kept, but the few being read when it stopped are read once more and may be charged again.',
+  }),
+  'assetLibrary.pasteLink.errUpstream': Object.freeze({
+    'zh-CN': 'TikHub 没有把结果传回来，这一次可能已经扣费。再点会重新查一次，可能再扣一次。',
+    en: 'TikHub did not return a result, and this attempt may have been charged. Trying again sends a new request and may charge again.',
+  }),
+  'runtime.modelTrial.scriptOrderMessage': Object.freeze({
+    'zh-CN': '这次试跑已经下过一单。再下一单可能再扣一次钱。',
+    en: 'This test run has already placed one order. Another one may be charged again.',
+  }),
 })
 if (JSON.stringify(Object.keys(CHARGE_RISK_DISCLOSURE_EXACT).sort()) !== JSON.stringify([...CHARGE_RISK_DISCLOSURE_KEYS].sort())) {
   throw new Error('CHARGE_RISK_DISCLOSURE_EXACT 和 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS 对不上：两边的键要一样')
@@ -245,7 +257,6 @@ export function scanSourceStrings(sources, { notMoney = NOT_MONEY } = {}) {
     while ((match = re.exec(code))) {
       const value = match[2]
       if (!SOURCE_MONEY_PATTERN.test(normalizeForScan(value))) continue
-      if (/不对用户断言.*花不花钱|do not assert.*whether.*cost/i.test(value)) continue
       const registration = Object.entries(SOURCE_NOT_MONEY).find(([, pattern]) => pattern.test(value))
       const key = registration?.[0] ?? `${file}:${code.slice(0, code.lastIndexOf('\n', match.index) + 1).split('\n').length}`
       if (registration && hasNotMoneyReason(notMoney, registration[0])) continue

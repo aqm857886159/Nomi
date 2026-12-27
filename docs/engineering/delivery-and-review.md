@@ -5,7 +5,7 @@
 
 ## 推送前只过快检，完整门岗以 CI 为准（R11 / R22）
 
-推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。合并只认 CI 全绿和合并前扫描（2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由快检里的 `check:push-bypass` 拦下这棵树的下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`（编排手册 §2.1、§6）。草稿只跑 scope 和 PR Body，转待审触发下述完整分档。
+推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。请求还是草稿、或还没开请求时，只查推出去就收不回的（密钥和隐私、大文件和证据图）和真冲突：是不是草稿只问 GitHub，读不到按正式的查；要提前全查就手动跑 `node scripts/pre-push-contracts.mjs`。落后主干只拦真冲突：两边改了同一个文件但合得出来就照推，云端测的是合好的那棵树。合并只认 CI 全绿和合并前扫描（2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由快检里的 `check:push-bypass` 拦下这棵树的下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`（编排手册 §2.1、§6）。草稿只跑 scope 和 PR Body，转待审触发下述完整分档。
 
 CI 按风险面分层：contracts 始终跑（全跑完再汇总；`check:concept-owners` 阻断（2026-10-19 用户拍板改回挡合并，取代 10-02 的警告档）；`check:docs-index` / `check:doc-status` / `check:ledger` 合入 main 后由 `docs-autosync` 回写）；unit 选 focused/full（本机 `pnpm run gates` 共用 `scripts/validation-policy.mjs`，全量用 `pnpm run gates:full`）；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类，不因事件名自动全量。删除/重命名、空 diff、测试/CI 分类器自身和手动发布 fail-closed 全量。小修先本地收敛再一次性 push。
 

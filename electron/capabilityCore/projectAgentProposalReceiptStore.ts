@@ -17,7 +17,6 @@ import {
 } from "../shared/projectAgentProposalReceipt";
 import { assertProjectAgentBinding, sameProjectAgentBinding } from "../shared/projectBinding";
 import { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "../shared/projectAgentPreparingDeadline";
-export { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "../shared/projectAgentPreparingDeadline";
 
 type ReceiptOperation = Readonly<{
   operationId: string;
@@ -597,6 +596,7 @@ export function createProjectAgentProposalReceiptService(
   });
 }
 
+/** @internal 只给测试用 */
 export function projectAgentProposalReceiptPath(projectRoot: string): string {
   return receiptPath(projectRoot);
 }

@@ -24,7 +24,6 @@ import { RpcError, throwIfRequestAborted } from './rpcError'
 import { MCP_REQUEST_SIGNAL } from './mcpProtocol'
 import { assertOnlyFields } from './dispatcherParams'
 export { RpcError } from './rpcError'
-export type { RpcPolicyErrorCode, RpcPolicyErrorDetails } from './rpcError'
 import type { ProjectLeaseV2 } from './projectLease'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { ApprovalReceiptAuthority, HumanApprovalReceiptV1 } from './approvalReceipt'
@@ -103,7 +102,7 @@ export type DispatchContext = {
   /** Bounded canvas landing check after creating/presenting a draft so MCP can report honest node placement. */
   draftLanding?: (projectId: string, operationId: string) => Promise<import('../shared/agentLane/draftCanvasLanding').DraftCanvasLanding | undefined>
   /** Single-engine canvas hand-over shared with the in-app agent panel (D2 Step 3). */
-  handOverToCanvas?: Pick<import('./canvasHandOver').CanvasHandOver, 'handOver'>
+  handOverToCanvas?: Pick<import('./canvasHandOver').CanvasHandOver, 'handOver' | 'outcome'>
   /** Marks a direct-policy presentation as requiring manual review on brake or hand-over failure. */
   markPolicyDecisionFailed?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>
 }

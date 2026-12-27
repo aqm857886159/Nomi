@@ -15,7 +15,7 @@
 | `pnpm run test:system:full` | 测试基础设施或手动发布边界的显式全量本地验证 |
 | `node scripts/line-capacity.mjs [--need N]` | 协调开写码线前看本机余量：磁盘扣掉留底、可用内存够不够，给出还能开几条；不设固定条数，只读线不受限 |
 | `pnpm run delivery:preflight` | 任务开始前有界刷新远端基线并验证独立干净分支 |
-| `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出该跑的门岗（`--list` 看清单），并行跑、一次列出全部失败项；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。不接受缩小门岗集合的参数；单独重跑某道就 `pnpm run` 加那道门岗的名字 |
+| `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出该跑的门岗（`--list` 看清单），并行跑、一次列出全部失败项；请求还是草稿或还没开时，钩子只查密钥和隐私、大文件和证据图、真冲突，手动跑仍是全套；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。不接受缩小门岗集合的参数；单独重跑某道就 `pnpm run` 加那道门岗的名字 |
 | `pnpm run delivery:verify-merged -- --expected-sha <SHA>` | 按合入 SHA 取 main 收据。运行被取消时可由第一父链首个全覆盖的绿色后继批验，不本地重跑 |
 | `pnpm run test:e2e` | Playwright smoke（零额度，CI-ready） |
 | `NOMI_PAID_REHEARSAL=no-key node tests/ux/<x>.paid.mjs` | 付费走查的免费演练（先 `pnpm build`；和 `NOMI_SPEND_OK` 同时设会被拒）：同一份脚本，放行名单为空，用假钥匙，APIMart 和上传中转改道到本机替身（只答免费探测和上传，别的请求只记录、从不转发）。收据记走到了哪一站，真付费入口只认走到这份脚本终点的收据（缺省到创建请求；不发创建请求的在 `_paidRun.mjs#REHEARSAL_ENDPOINTS` 声明），脚本、辅助模块或构建变了也拒跑；读账本判请求体的脚本演练时照样判。只授权非 APIMart 模型的脚本在本机用 `NOMI_PAID_REHEARSAL=real-key`（装真凭据、出不了网）。批量：`node tests/ux/_paidRehearsalBatch.mjs [--only a.paid.mjs,…] [--nightly]` 出过 / 不过 / 跳过清单；夜跑单独一格（夜跑表里已有同名演练走查的不重复跑）按 `tests/ux/_paidRehearsalList.mjs` 只减不增的「今天不过」名单判。唯一 owner `tests/ux/_paidRun.mjs` |
@@ -41,7 +41,6 @@
 | `node scripts/check-dispatch-brief.mjs <任务书.md>` | 派工书检查：范围、不碰清单、停点（只读线只要范围和停点）；第 3 轮修补要引用复盘文档；改模型可见工具要引用 [`model-facing-tool-checklist.md`](model-facing-tool-checklist.md)；命中 [`seams.json`](seams.json) 14 天内修过的交接处，要有一行「交接处：」 |
 | `pnpm run check:self-written` | 自写登记门岗（P0）：`src/`、`electron/` 里新增、在领域目录之外又没登记的代码文件就红（测试 / 类型声明 / 纯接线豁免）；`under-review` 过了 `reviewBy` 且这次改动碰它的文件就红，新登记 ≤30 天、最多续一次（`renewed` 记录），`to-replace` 的文件都没了就红「请删登记」|
 | `node scripts/self-written-review.mjs`（`pnpm run audit:self-written`） | 排版本计划时跑一遍，把到期清单（待替换 / 评估到期 / 复查日已到）给用户看，结论改回 `self-written.json` |
-| `pnpm run check:framework-surface` | 框架接触面门岗（登记框架公开的**每个字段**都要有一条裁决：派生/常量/不用/上游默认/带到期日的债；上游升级加字段即红）|
 | `git ls-files '.agents/skills/*/SKILL.md'` | 列出仓库内全部技能文件（外部锁见 `skills-lock.json`） |
 
 ## 体系工具
@@ -51,7 +50,7 @@
 | `pnpm run merge:pr -- <PR 号>` | 协调会话唯一合并命令：fetch 最新 `origin/main` → 核对本机扫描脚本闭包未过期 → 调 `merge-preflight.mjs` → 复核检查全绿且 `headRefOid` 未动 → `gh pr merge --merge --match-head-commit <SHA>`（禁裸 `gh pr merge`） |
 | `node scripts/merge-preflight.mjs <PR 号>`（`pnpm run merge:preflight -- <PR 号>`）| 协调会话只读合并前扫描（`merge:pr` 内部也调）：四类判定、设计卡格、独立验收、逃逸合同、合并树自写源码容量、规则与门岗改动范围（账本条目不许消失）；只打印结论 |
 | `pnpm run eng:metrics` | 门岗误报 · Mac/环境取消一行（版本钉将到期时接在后面）；SessionStart 也会打印；不作为任何通过条件 |
-| `node scripts/gen-rules-view.mjs` | 改完 `rules.json` 跑这一条：同时重写 `rules.md`、CLAUDE.md 常驻段和 `AGENTS.md`（只读校验用 `check:rule-aliases`、`check:agents-sync`） |
+| `node scripts/gen-rules-view.mjs` | 改完 `rules.json` 跑这一条：同时重写 `rules.md`、CLAUDE.md 常驻段和 `AGENTS.md`（只读校验用 `check:rule-aliases`；`AGENTS.md` 提交时还会照 CLAUDE.md 自动重写一遍） |
 | `node scripts/generate-process-tiering-replay.mjs` | 重新生成流程分档的历史回放夹具（要完整 git 历史；期望由 `scripts/process-tier.node-test.mjs` 现算） |
 | `pnpm run check:escape-ledger` | 逃逸账本结账门岗（P2）：账本格式不合法 → 红；条目改成 `fixed` 必须同时有类级检查（铁律 ⑩ ⑪ ⑫ / inv:N 或矩阵 / 普查测试）、合入 PR 号；`candidate` 超 14 天警告。细则见 `docs/engineering/experience-system.md` |
 | `pnpm run perf:scenarios` | 性能场景统一跑法（需先 `pnpm run build`）：按 `tests/perf/scenarios/` 登记表逐个跑，每个 ≥5 次取中位数和 p95，对照预算和基线出表；`--id` / `--runs` / `--list` / `--smoke` / `--update-baseline [--noisy]` / `--out`。规矩与登记流程 `docs/engineering/perf-scenarios.md` |

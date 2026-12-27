@@ -83,10 +83,3 @@ export function readJson<T>(filePath: string, fallback: T): T {
   }
 }
 
-export function readText(filePath: string): string {
-  try {
-    return fs.readFileSync(filePath, "utf8");
-  } catch {
-    return "";
-  }
-}

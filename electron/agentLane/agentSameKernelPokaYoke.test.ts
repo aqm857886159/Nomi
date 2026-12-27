@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { makeStrictJsonSchema } from "@earendil-works/pi-ai/api/constrained-sampling";
 
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
+import { createGenerationPlanningHandler } from "../capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationOperationMemoryStore";
+import { installModelNameSourceLookup } from "../shared/modelArchetypes/modelNameSource";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "../capabilityCore/generationPlanning.testkit";
 import { withFixedCatalog } from "../capabilityCore/generationFixedCatalog.testkit";
 import { setCatalogRowLookup } from "../capabilityCore/modelAdmissionSchema";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
-import { installModelNameSourceLookup } from "../shared/modelArchetypes";
+
 import type { ProjectBinding } from "../shared/projectBinding";
 import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
@@ -402,7 +404,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
           };
         },
       ),
-    ).rejects.toThrow(/nothing changed[\s\S]*shot-ghost/);
+    ).rejects.toThrow(/nothing was changed[\s\S]*shot-ghost/);
     // 只发了 1 次批量 IPC 请求（而非逐镜循环多次写盘）
     expect(ipcCalls).toHaveLength(1);
     expect((ipcCalls[0]!.payload as { patches: unknown[] }).patches).toHaveLength(3);
@@ -737,7 +739,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         verb.describe.useWhen,
         verb.describe.notWhen,
         verb.describe.params,
-        ...(verb.promptGuidelines ?? []),
+        ...(verb.mcpGuidelines ?? []),
       ].join("\n");
 
       // 2) 说明中显式点名的顶层/嵌套数组字段路径（如 actors[].desc、scene.setPieces[].kind、shots[].subject、target.shotId）必须在 schema 上真实存在
@@ -763,7 +765,11 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       // 3) stage_shot 说明中禁止再残留已移除/错误的字段名，且 JSON pointer 示例路径必须在 plan schema 中存在
       if (verb.name === "stage_shot") {
         const planSchema = (published.properties as Record<string, Record<string, unknown>>).plan!;
-        for (const ptrMatch of prose.matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)) {
+        // 补丁路径怎么写只在 edits[].path 的字段描述里说一次；`/scene/<field>` 是占位写法，不对应真字段。
+        const pointers = [...JSON.stringify(published.properties).matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)]
+          .filter((match) => match[0] !== "/scene/<field>");
+        expect(pointers.length).toBeGreaterThan(3);
+        for (const ptrMatch of pointers) {
           const rawPtr = ptrMatch[0]!.replace(/^\/+/, "");
           const parts = rawPtr.split("/").filter((seg) => !seg.startsWith("["));
           // 将具名 id（如 intro / over_student）归一化为 <id> 以沿数组 items 下钻

@@ -38,9 +38,34 @@ function stripComments(source) {
 const CLOCK_DELTA_ASSIGNMENT = /\b(\w+)\s*=\s*(?:Date|performance)\.now\(\)\s*-/g
 const BUDGET_MATCHER = /\.toBeLessThan(?:OrEqual)?\s*\(/
 
-function collectClockDeltaNames(source) {
+export function collectClockDeltaNames(source) {
   const names = new Set()
   for (const match of source.matchAll(CLOCK_DELTA_ASSIGNMENT)) names.add(match[1])
+  // 量好几次、装进一个数组再挑一个来判（`const spent = Array.from({ length: 24 }, () => { …; return performance.now() - from })`）：
+  // 回调交回来的就是墙钟差，数组名也算。2026-12-27 云端 5.2ms 顶穿 5ms 预算，就是从这个形状漏过去的。
+  if (!/\.now\(\)\s*-/.test(source)) return names
+  const parsed = ts.createSourceFile('test.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const clockDelta = node => Boolean(node) && ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.MinusToken
+    && /^(?:Date|performance)\.now\(\)$/.test(node.left.getText(parsed))
+  const callback = node => ts.isArrowFunction(node) || ts.isFunctionExpression(node)
+  const returnsDelta = fn => {
+    if (!ts.isBlock(fn.body)) return clockDelta(fn.body)
+    let found = false
+    const visit = node => {
+      if (ts.isReturnStatement(node) && clockDelta(node.expression)) found = true
+      if (!callback(node)) ts.forEachChild(node, visit)
+    }
+    ts.forEachChild(fn.body, visit)
+    return found
+  }
+  const holdsDeltas = node => ts.isCallExpression(node)
+    && (node.arguments.some(argument => callback(argument) && returnsDelta(argument))
+      || (ts.isPropertyAccessExpression(node.expression) && holdsDeltas(node.expression.expression)))
+  const visit = node => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && holdsDeltas(node.initializer)) names.add(node.name.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(parsed)
   return names
 }
 
@@ -309,7 +334,7 @@ const RULES = [
     test: (line, context) => {
       if (!BUDGET_MATCHER.test(line) || !/\bexpect\s*\(/.test(line)) return false
       if (/(?:Date|performance)\.now\(\)/.test(line)) return true
-      const expected = line.match(/\bexpect\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/)
+      const expected = line.match(/\bexpect\s*\(\s*([A-Za-z_$][\w$]*)(?:\[[^\]]*\]|\.at\([^)]*\))?!?\s*\)/)
       return Boolean(expected && context.clockDeltaNames.has(expected[1]))
     },
   },

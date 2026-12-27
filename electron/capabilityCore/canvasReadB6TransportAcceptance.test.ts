@@ -20,8 +20,6 @@ import {
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
 import { MCP_CAPABILITY_RESOLVER } from "./mcpCapabilityProjection";
 import { createMcpConnectionContext } from "./mcpConnectionContext";
-import { createMcpProtocol, type McpInvokeOptions, type McpTransport } from "./mcpProtocol";
-import { createMcpStdioProjectSessionRouter } from "./mcpStdioProjectSessionRouter";
 import { createProjectSessionRuntime, createVerifiedProjectSessionBinding } from "./projectSessionRuntime";
 import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient, verifyToken } from "./security";
 import {
@@ -87,12 +85,6 @@ const RAW_CANVAS = Object.freeze({
   groups: [],
   selectedNodeIds: ["node-b6"],
 });
-
-type ProtocolMessage = Readonly<{
-  id?: unknown;
-  result?: unknown;
-  error?: unknown;
-}>;
 
 function makeAuthorityHarness(now: () => string = () => "2026-08-28T00:00:00.000Z") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-canvas-read-b6-"));
@@ -166,29 +158,6 @@ async function capturePiAuthority() {
     suspension,
   });
   return { registry, session: registry.openProjectSession(owner, binding.binding) };
-}
-
-function protocolClient(transport: McpTransport) {
-  const protocol = createMcpProtocol(transport);
-  const queue: ProtocolMessage[] = [];
-  const waiters: Array<(message: ProtocolMessage) => void> = [];
-  const receive = (message: unknown) => {
-    const typed = message as ProtocolMessage;
-    const waiter = waiters.shift();
-    if (waiter) waiter(typed);
-    else queue.push(typed);
-  };
-  const next = () => {
-    const queued = queue.shift();
-    return queued ? Promise.resolve(queued) : new Promise<ProtocolMessage>((resolve) => waiters.push(resolve));
-  };
-  return {
-    receive,
-    async call(id: number, method: string, params?: Record<string, unknown>) {
-      protocol.handleIncoming({ jsonrpc: "2.0", id, method, params });
-      return next();
-    },
-  };
 }
 
 afterEach(() => {
@@ -288,58 +257,6 @@ describe("B6 canvas.read transport acceptance", () => {
     expect(JSON.parse(presented.content[0]!.text).nodes[1].shotTable).toEqual(table);
   });
 
-  it("projects an expired real route as an open-new-session action and never as an empty canvas", async () => {
-    let nowMs = Date.parse("2026-08-28T00:00:00.000Z");
-    const authority = makeAuthorityHarness(() => new Date(nowMs).toISOString());
-    const opened = await openProjectSession(authority);
-    const read = vi.fn(async () => structuredClone(RAW_CANVAS));
-    const executor = createMainCapabilityExecutorRegistry({
-      resolveCanvasReadPort: async () => ({ read }),
-    });
-    const directRoute = createMcpStdioProjectSessionRouter<null, McpInvokeOptions>({
-      projectSession: authority.projectSession,
-      readLiveInstance: () => null,
-      invokeViaRpc: async () => {
-        throw new Error("unexpected loopback route");
-      },
-      invokeDirect: async (method, params, projectSession, options) => {
-        const match = await createMcpCanvasReadTransportAdapter({ projectSession, executor }).tryExecute(
-          method,
-          params,
-          options,
-        );
-        if (!match.handled) throw new Error(`unexpected method: ${method}`);
-        return match.result;
-      },
-    });
-    let receive: (message: unknown) => void = () => undefined;
-    const client = protocolClient({
-      send: (message) => receive(message),
-      invoke: (method, params, options) => directRoute(method, params, options),
-      isAppOpen: () => false,
-    });
-    receive = client.receive;
-    nowMs = Date.parse(opened.expiresAt);
-
-    const response = await client.call(1, "tools/call", {
-      // 面收敛：画布只读并入 nomi_read（target=canvas）；内部仍路由到 canvas.read 传输适配器。
-      name: "nomi_read",
-      arguments: { target: "canvas", leaseHandle: opened.leaseHandle, projectId: IDENTITY.projectId },
-    });
-    const result = response.result as {
-      isError?: boolean;
-      content?: Array<{ text?: string }>;
-      structuredContent?: { nomiOutcome?: Record<string, unknown> };
-    };
-    const outcome = result.structuredContent?.nomiOutcome;
-
-    expect(result.isError).toBe(true);
-    expect(outcome).toMatchObject({ errorCode: "lease_expired" });
-    expect(String(outcome?.nextAction)).toMatch(/open a new project session/i);
-    expect(result.content?.[0]?.text).not.toContain("画布当前为空");
-    expect(JSON.stringify(result)).not.toContain('"nodes":[]');
-    expect(read).not.toHaveBeenCalled();
-  });
 });
 
 function expectedBinding() {

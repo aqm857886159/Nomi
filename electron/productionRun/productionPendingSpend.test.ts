@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import { assertPendingSpendIdentity, draftHiddenFromTasks, listPendingSpendConfirms, projectPendingSpendConfirm } from "./productionPendingSpend";
-import { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "../capabilityCore/projectAgentProposalReceiptStore";
+import { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "../shared/projectAgentPreparingDeadline";
 import type { GenerationHandOver, GenerationPresentation, ProductionJob, ProductionRun } from "./productionRunTypes";
 
 // 付费卡的**宿主投影**（D2 第③步之后）。这里钉死的几件事都只在钱这条轴上看得见：

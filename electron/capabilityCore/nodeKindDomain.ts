@@ -30,28 +30,6 @@ export const NODE_KIND_DEFAULT_SIZE: Record<string, { width: number; height: num
   'agent-artifact': { width: 360, height: 260 },
 }
 
-/** per-kind 英文默认标题（镜像 registry.defaultTitle；locale 版在渲染层 i18n，headless 用英文回退）。 */
-export const NODE_KIND_DEFAULT_TITLE: Record<string, string> = {
-  shot_table: 'Shot Table',
-  text: 'Text',
-  character: 'Character',
-  scene: 'Scene',
-  image: 'Image',
-  keyframe: 'Keyframe',
-  video: 'Video',
-  audio: 'Audio',
-  clip: '剪辑',
-  shot: 'Shot',
-  output: 'Output',
-  panorama: 'Panorama',
-  director: 'Director',
-  whiteboard: 'Whiteboard',
-  model3d: '3D Model',
-  asset: 'Asset',
-  'agent-artifact': 'Agent Artifact',
-}
-
-
 export function isNodeKind(value: unknown): value is string {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(NODE_KIND_DEFAULT_SIZE, value)
 }
@@ -72,11 +50,6 @@ export function nodeKindDefaultSize(kind: string): { width: number; height: numb
 export function nodeKindFootprint(kind: string, size?: { width: number; height: number }): { width: number; height: number } {
   const base = size ?? nodeKindDefaultSize(kind)
   return { width: base.width + NODE_RENDER_SAFETY, height: base.height + NODE_RENDER_SAFETY }
-}
-
-/** per-kind 默认标题（英文回退）。 */
-export function nodeKindDefaultTitle(kind: string): string {
-  return NODE_KIND_DEFAULT_TITLE[kind] ?? kind
 }
 
 /**

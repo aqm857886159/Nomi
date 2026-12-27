@@ -14,6 +14,7 @@ import { registryProblems } from './check-error-registries.mjs'
 import { parseArgs, run as runChecker } from './check-concept-owners.mjs'
 import { OPEN_AS_OWNER_FILE, findFailureDecisionBypass, findIdentityComparators, findResendOwnerBypass, findShotJobSelections, workingTreeSource } from './concept-owners-scan.mjs'
 import { trustDomainOfPath } from './concept-owners-lib.mjs'
+import { SCAN_LIMIT_MS } from './concept-owners-source.mjs'
 import { CONCEPT_OWNERS_DIR, conceptFileName } from './concept-registry-lib.mjs'
 import { META_FILE, formatEntryJson, parseCatFileBatch } from './lib/entryDirectory.mjs'
 
@@ -758,6 +759,25 @@ test('failure-decision-bypass 拦原文改判与决定写入', () => {
   assert.ok(located.some((hit) => hit.line === 3), '指向原文判断所在行，而不是下游投影行')
   // 数据流绑定按词法作用域隔离，不把同名参数/局部变量串起来。
   assert.deepEqual(scan("function f(error: Error) { const probe = error.message; return probe.includes('x') } function g() { const probe = 'safe'; return { kind: probe === 'safe' ? 'auth' : 'unknown' } }"), [])
+})
+
+// 几个变量互相引用时，扫描曾按岔口各走一遍：九个就要十几秒，真源码里的批量确认那段让云端跑满半小时被停。
+test('failure-decision-bypass 变量互相引用也只走一遍，埋在里面的原文判断照样查得出', () => {
+  const names = Array.from({ length: 9 }, (_, index) => `v${index}`)
+  const body = names.map((name) => `${name} = ${names.filter((other) => other !== name).join(' + ')};`).join(' ')
+  const scan = (extra) => findFailureDecisionBypass({ files: ['src/workbench/exit.ts'], read: () =>
+    `import { classifyGenerationError } from './failure'; function f(error: Error) { let ${names.map((name) => `${name} = 0`).join(', ')}; ${body} ${extra} return { reason: v0 } }` })
+  const started = performance.now()
+  assert.deepEqual(scan(''), [])
+  assert.ok(performance.now() - started < 5000, '互相引用让扫描按指数变慢')
+  assert.equal(scan("v8 = error.message.includes('x') ? 1 : 0;").length, 1)
+})
+
+// 一个文件里走不完也要自己停下并报文件名，不等云端作业到时限（那样看不出卡在哪）。
+test('扫描超过上限当场红，写明停在哪个文件', (t) => {
+  const clock = t.mock.method(process, 'cpuUsage', () => ({ user: clock.mock.callCount() ? (SCAN_LIMIT_MS + 1) * 1000 : 0, system: 0 }))
+  const fields = Array.from({ length: 1100 }, (_, index) => `f(${index}) || { reason: ${index} }`).join('; ')
+  assert.throws(() => findFailureDecisionBypass({ files: ['src/workbench/stuck.ts'], read: () => `import { classifyGenerationError } from './failure'; ${fields}` }), /扫描没跑完.*src\/workbench\/stuck\.ts/)
 })
 
 test('failure-decision-bypass 正例：显示、标记、原样传给主人与字段投影保持绿', () => {

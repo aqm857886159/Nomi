@@ -148,6 +148,17 @@ try {
   }
   const landedAtBottom = (sample) => sample.at250 <= AT_BOTTOM_PX && sample.at1000 <= AT_BOTTOM_PX
     && sample.settledAtMs !== null && sample.settledAtMs <= 250 && !sample.bounced
+  /** 圆钮整个落在那条渐隐的实色里：字到它跟前就淡没了，不会从它边上露出来。 */
+  const jumpOffText = async () => {
+    const seen = await win.locator(JUMP).evaluate((button) => {
+      const strip = button.closest('[data-v4-jump-strip]')
+      if (!strip) return { strip: false }
+      const box = strip.getBoundingClientRect()
+      const solid = Number(/([\d.]+)%/.exec(getComputedStyle(strip).backgroundImage)?.[1] ?? 0) / 100
+      return { strip: true, solidFrom: Math.round(box.bottom - box.height * solid), buttonTop: Math.round(button.getBoundingClientRect().top) }
+    })
+    return [seen.strip && seen.buttonTop >= seen.solidFrom, seen]
+  }
   const jumpVisible = () => win.locator(JUMP).isVisible().catch(() => false)
 
   // ── 种两条长对话：A、B 各 5 轮 ───────────────────────────────────────────
@@ -251,6 +262,7 @@ try {
     // board:ConversationJumpToLatest/button —— 往上翻着时出现、名字是词典里那句。
     record(label, 'jump-latest-appears-when-scrolled-up', jumpShown && jumpLabelOk, { visible: jumpShown, labelOk: jumpLabelOk })
     await shot(`${label}-scrolled-up-jump-latest`)
+    if (jumpShown) record(label, 'jump-latest-does-not-sit-on-text', ...await jumpOffText())
     if (jumpShown) {
       await clickOrFail(win.locator(JUMP), '点「回到最新」')
       await win.waitForTimeout(400)

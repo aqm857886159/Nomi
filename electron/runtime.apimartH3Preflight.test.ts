@@ -1,20 +1,8 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 let mockedUserDataRoot = "";
 const tempRoots: string[] = [];
@@ -42,10 +30,8 @@ beforeEach(() => {
   vi.resetModules();
 });
 
-afterEach(async () => {
+afterEach(() => {
   vi.unstubAllGlobals();
-  const spend = await import("./spendGrant");
-  spend.__resetSpendGrantsForTests();
   for (const root of tempRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -62,10 +48,9 @@ describe("runTask MiniMax H3 preflight", () => {
     vi.stubGlobal("fetch", fetchFn);
 
     const { runTask } = await import("./runtime");
-    const { __spendGrantCountForTests, mintSpendGrant } = await import("./spendGrant");
-    const grantId = mintSpendGrant({ nodeIds: ["h3-node"], maxAttemptsPerNode: 1 });
+    const spent = vi.fn();
 
-    const error = await runTask({
+    const error = await runTask(...approvedSend({
       vendor: "apimart",
       request: {
         kind: "image_to_video",
@@ -73,17 +58,16 @@ describe("runTask MiniMax H3 preflight", () => {
         extras: {
           modelKey: "MiniMax-H3",
           nodeId: "h3-node",
-          grantId,
           firstFrameUrl: "nomi-local://first-frame",
           referenceImages: ["nomi-local://reference-image"],
         },
       },
-    }).catch((value) => value as Error);
+    }, spent)).catch((value) => value as Error);
 
     expect(error).toBeInstanceOf(Error);
     expect(String((error as Error).message)).toMatch(/首尾帧.*参考素材/);
     expect(fetchFn).not.toHaveBeenCalled();
-    expect(__spendGrantCountForTests()).toBe(1);
+    expect(spent).not.toHaveBeenCalled();
   });
 
   it("preserves a valid UI first-frame projection without synthesizing image_urls", async () => {
@@ -92,8 +76,7 @@ describe("runTask MiniMax H3 preflight", () => {
     vi.stubGlobal("fetch", fetchFn);
 
     const { runTask } = await import("./runtime");
-    const { mintSpendGrant } = await import("./spendGrant");
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "apimart",
       request: {
         kind: "image_to_video",
@@ -101,12 +84,11 @@ describe("runTask MiniMax H3 preflight", () => {
         extras: {
           modelKey: "MiniMax-H3",
           nodeId: "h3-node",
-          grantId: mintSpendGrant({ nodeIds: ["h3-node"], maxAttemptsPerNode: 1 }),
           firstFrameUrl: "https://cdn.example.com/first.png",
           archetypeInput: { first_frame_image: "https://cdn.example.com/first.png" },
         },
       },
-    });
+    }));
 
     expect(result.status).toBe("queued");
     const body = JSON.parse(String(fetchFn.mock.calls[0]?.[1]?.body || "{}")) as Record<string, unknown>;

@@ -3,7 +3,8 @@
 //   只改没被明确选过比例的视频节点，一次 ⌘Z 连同连线一起撤；用户选过的、Agent / 分镜写过的不改；断线、删上游不回头改。
 // 模型目录只种最外面那次取数（seedModelCatalogForTests，按生成方式各种一份，和真目录一样），认档案 / 算控件 / 写 meta 全走现役代码。
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from './generationCanvasStore'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { peekCatalogModelOptions, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'

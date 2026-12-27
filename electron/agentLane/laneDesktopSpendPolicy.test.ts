@@ -57,8 +57,8 @@ it('用户切到「直接生成」，模型下一轮读到的就是不先问；�
   const desktop = createDesktopLaneDependencies(surface, () => undefined)
   const workspace = await desktop.openWorkspace(event, { binding })
   cleanups.push(() => workspace.close())
+  desktop.updatePolicy(event, { mode: 'request' }, workspace)
   await desktop.configure(event, { context: { approvalPolicy: { mode: 'request' } } }, workspace)
-  // 提示词里「- generate:」有两行：工具清单一行，「这一步会怎样」一行。这里只认后者的那两句话。
   const said = async (turn: number) => {
     await workspace.execute({ kind: 'prompt', text: `第 ${turn} 句` })
     const system = (http.requests[turn - 1]!.body.messages as Array<{ role: string; content: unknown }>)
@@ -71,5 +71,7 @@ it('用户切到「直接生成」，模型下一轮读到的就是不先问；�
   desktop.updatePolicy(event, { mode: 'direct' }, workspace)
   expect(await said(2)).toEqual(['directSpend'])
   desktop.updatePolicy(event, { mode: 'request' }, workspace)
+  // 「直接生成」时打好、还排着队的那条消息这时才轮到：它带的旧档位不许把刚切回来的「请求批准」又改掉。
+  await desktop.configure(event, { context: { approvalPolicy: { mode: 'direct' } } }, workspace)
   expect(await said(3)).toEqual(['confirmSpend'])
 })

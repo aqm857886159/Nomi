@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChipModel } from './ModelChipGroups'
-import {
-  buildExistingConnectionSummary,
-  canAddModelsToConnection,
-  groupOtherVendorModels,
-  resolveKindGuessGap,
-} from './onboardingDrawerDerivations'
+import { buildExistingConnectionSummary, canAddModelsToConnection, groupOtherVendorModels } from './onboardingDrawerDerivations'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 
 const model = (vendorKey: string, modelKey: string, kind: ChipModel['kind'] = 'image'): ChipModel => ({
@@ -51,28 +46,6 @@ describe('onboarding drawer derivations', () => {
       name: 'Saved Empty',
       models: [],
     }])
-  })
-
-  it('flags a suspicious one-kind import only when useful kinds are still missing', () => {
-    const models = ['one', 'two', 'three', 'four'].map((key) => model('gateway', key))
-
-    expect(resolveKindGuessGap(models)).toMatchObject({ dominantKind: 'image', count: 4 })
-    // 已经有一个**能用**的视频模型 → 视频那一档不再算缺口。
-    expect(resolveKindGuessGap([...models, model('gateway', 'video', 'video')])?.missing ?? [])
-      .not.toContain('onboardingProviders.drawer.kind.video')
-    expect(resolveKindGuessGap(models.slice(0, 2))).toBeNull()
-  })
-
-  // 「这一类已经覆盖了吗」= 可用性问题，答案只有一个来源（P0-10）。
-  it('一个接进来但还不可用的视频模型，不算「视频这一类你已经有了」', () => {
-    const models = ['one', 'two', 'three', 'four'].map((key) => model('gateway', key))
-    const unusableVideo: ChipModel = {
-      ...model('gateway', 'video', 'video'),
-      availability: { usable: false, reason: 'model_unpublished' },
-    }
-
-    expect(resolveKindGuessGap([...models, unusableVideo])?.missing)
-      .toContain('onboardingProviders.drawer.kind.video')
   })
 
   it('builds a keyless-safe existing connection summary and filters unsupported add-model targets', () => {

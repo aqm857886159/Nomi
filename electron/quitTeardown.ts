@@ -145,7 +145,7 @@ export function resetQuitRequest(): void {
   }
 }
 
-/** Vitest isolation hook; the production owner is installed exactly once. */
+/** Vitest isolation hook; the production owner is installed exactly once. @internal 只给测试用 */
 export function resetQuitTeardownForTests(): void {
   registeredDrains.clear();
   quitStartProbes.clear();

@@ -113,6 +113,7 @@ export type AgentPanelV4Data = Readonly<{
   primaryPending: LanePendingApproval | undefined
   /** 有回合活着就是 running；composer 换成「停止」、占位文案改「将排队发送」。 */
   running: boolean
+  catalogReady: boolean
   models: readonly ModelCatalogModelDto[]
   /** 图片 / 视频目录（模型弹层的「图片默认 / 视频默认」两行读它）。 */
   generationModels: readonly ModelCatalogModelDto[]
@@ -276,6 +277,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     unknown: t('agentPanelV4.contextUnknown'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
+    rereadAfterHandEdit: t('agentPanelV4.rereadAfterHandEdit'),
     // 名字与 `/` 菜单、技能库画廊同一个 owner：菜单里选的是「分镜规划」，气泡上就得也叫「分镜规划」。
     skillLabel,
     // 封面与名字同一份目录、同一次查：气泡里那颗 chip 和 composer 上那颗（`liveChips`）
@@ -354,6 +356,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     context,
     primaryPending,
     running: view.running,
+    catalogReady,
     models,
     generationModels,
     orderedVendorKeys,

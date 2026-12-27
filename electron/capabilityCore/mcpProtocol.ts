@@ -17,7 +17,6 @@ import type { SkillSummaryFrame } from './mcpSkillResources'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, type ResultLocale } from './mcpToolResults'
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
-export { validateToolArguments } from './mcpInputValidationDetails'
 import { assembleToolResultContent } from './mcpResultPayload'
 import { validateToolOutput } from './mcpCanonicalToolResult'
 import { publicRunData } from './mcpOperationResult'
@@ -87,6 +86,7 @@ export interface McpHost {
 }
 
 const HOST_NAME_GUESS_ORDER: readonly string[] = [...BUILTIN_MCP_CLIENTS].sort((a, b) => b.length - a.length)
+/** @internal 只给测试用 */
 export const MCP_TOOL_NAMES = MCP_TOOL_RESOLVER.list().map((tool) => tool.name)
 
 // Only Run and operation reads get the widget on the polymorphic read tool.
@@ -349,6 +349,7 @@ export type McpTransport = McpHost & { send(message: unknown): void }
 /**
  * 进程内连接：同一个 SDK Server，经 SDK 的内存传输帧进帧出（给单测与门岗脚本用，不经管道）。
  * handleIncoming 喂一帧客户端消息；服务端发出的每一帧（响应 / 通知 / 向客户端的请求）都经 send 交出。
+ * @internal 只给测试用
  */
 export function createMcpProtocol(transport: McpTransport) {
   const nomi = createNomiMcpServer(transport as Required<McpHost>)

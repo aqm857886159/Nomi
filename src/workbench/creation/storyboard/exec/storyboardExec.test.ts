@@ -326,7 +326,7 @@ describe('deriveStoryboardBatch（批量分桶 = footer 同一份）', () => {
   })
 
   /**
-   * 批量走 `confirmAndRunPlan`：铸新的付费令牌 + 重新提交。可找回的行钱已经花过一次，
+   * 批量走 `confirmAndRunPlan`：开新的一单、重新提交。可找回的行钱已经花过一次，
    * 进 runnable 就等于让「生成未生成的 N 镜」那一下把它再买一遍。
    */
   it('可找回的行不进 runnable，归 excluded.recoverable；真失败的行仍进 runnable', () => {

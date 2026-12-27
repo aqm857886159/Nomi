@@ -21,17 +21,8 @@ import {
   type VerifiedProjectSessionBinding,
 } from "./projectSessionRuntime";
 import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from "./security";
-import {
-  CapabilityInvocationError,
-  assertVerifiedCapabilityInvocation,
-  CANVAS_READ_INVOCATION_POLICY_REVISION,
-  createMcpCanvasReadVerifiedInvocationFactory,
-  createInternalCanvasReadVerifiedInvocationFactory,
-  createRendererCanvasReadVerifiedInvocationFactory,
-  revalidateVerifiedCapabilityInvocation,
-  resolveVerifiedCanvasReadExecutionTarget,
-  type VerifiedCapabilityInvocation,
-} from "./verifiedCapabilityInvocation";
+import { CapabilityInvocationError, assertVerifiedCapabilityInvocation, createMcpCanvasReadVerifiedInvocationFactory, createInternalCanvasReadVerifiedInvocationFactory, createRendererCanvasReadVerifiedInvocationFactory, revalidateVerifiedCapabilityInvocation, resolveVerifiedCanvasReadExecutionTarget, type VerifiedCapabilityInvocation } from "./verifiedCapabilityInvocation";
+import { CANVAS_READ_INVOCATION_POLICY_REVISION } from "./verifiedCapabilityInvocationRuntime";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 type PublicInvocationShape = Pick<

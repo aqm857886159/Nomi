@@ -233,6 +233,7 @@ const timestamp = (value: unknown): value is number => valid(value) && value > 0
 const index = (value: unknown) => valid(value) && Number.isSafeInteger(value);
 const present = (value: unknown) => typeof value === 'string' && !!value.trim();
 
+/** @internal 只给测试用 */
 export function validateLaneTimingCompleteness(trace: Trace, opts: {
   requireDesktopPhases?: boolean; expectedRendererTools?: ReadonlySet<string>;
 } = {}) {

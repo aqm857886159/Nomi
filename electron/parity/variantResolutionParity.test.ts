@@ -40,7 +40,7 @@ import { normalizeVideoCandidate, videoCandidateForPlan } from "../capabilityCor
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
 import { buildVideoModelCandidates, videoArchetypeIdFromMeta } from "../shared/videoCapabilities";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
-import type { VideoModelCandidate } from "../shared/videoCapabilities";
+import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { seedParityCatalog } from "./generationParityTestUtils";
 import { operationSelectsArchetypeWireModel, resolveWireModel } from "../shared/modelArchetypes/wireModelIdentity";

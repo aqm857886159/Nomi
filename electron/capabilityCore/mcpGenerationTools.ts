@@ -7,9 +7,6 @@ import type { ProjectLeaseV2 } from "./projectLease";
 import type { CatalogOwned, GenerationPlanningAuthorizationInput, GenerationPlanningCallDependenciesOf, GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import { unhostedCanvasVersionMessage } from "./semanticGenerationCandidate";
-import { coldstartEtaForGate, gateRowsFor } from "./generationGateProjections";
-
-export { coldstartEtaForGate, gateRowsFor };
 
 /**
  * The semantic MCP surface is deliberately data-only.  These tools are the
@@ -22,7 +19,7 @@ export { coldstartEtaForGate, gateRowsFor };
  * resolveMethod(args)→内部路由键（SEMANTIC_GENERATION_ROUTES 据此选 capability）。
  */
 
-export type { GenerationOperationDraftShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
+export type { GenerationOperationDraftShot } from "./mcpGenerationMultiShot";
 export type { GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationAuthorizationPreparation, GenerationOperation } from "./generationOperationTypes";
 
@@ -185,7 +182,7 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
       defaultModelForTaskKind: call.defaultModelForTaskKind,
       get videoModelCandidates() { return call.videoModelCandidates; },
       ...inCall,
-    }, documentPlans)({ ...input, params });
+    }, documentPlans, input.editReader)({ ...input, params });
   };
 }
 
@@ -198,8 +195,8 @@ export type GenerationPlanningHandler = (input: {
   origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } };
   turnId?: string;
   storyboardTarget?: GenerationInvocationContext['storyboardTarget'];
+  editReader?: GenerationInvocationContext['editReader'];
   modelNames?: GenerationInvocationContext['modelNames'];
   approvalPolicy?: ProjectAgentApprovalPolicy;
 }) => unknown | Promise<unknown>;
 
-export { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";

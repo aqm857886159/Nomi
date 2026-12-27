@@ -68,7 +68,7 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
   - worktree `git log -1 --format=%cr` 时间戳是否还在推进；
   - `gh pr list` 记分 / 评论区是否有变化。
 - 静默死亡的 agent 用 `TaskStop` 停不到（id 已不在）就**直接发接力班**。接力 brief 给足盘上现场：worktree 绝对路径、停在哪个分支、未 push 的 commit（`git log origin/main..HEAD`）、已完成 / 待办清单。
-- **一切交接强制走 git / PR / docs 外化**（不靠 agent 记忆、不靠转录）：分支 = 代码现场、PR 评论区 = 最新裁决、`docs/handoff` / `docs/plan` = 冷启动接手点。开局让接力体先 `gh pr view <n> --comments` 取最新状态。
+- **一切交接强制走 git / PR / docs 外化**（不靠 agent 记忆、不靠转录）：分支 = 代码现场、PR 评论区 = 最新裁决、`docs/plan` = 冷启动接手点。开局让接力体先 `gh pr view <n> --comments` 取最新状态。
 
 **反例**：一晚死六班；能救回来全靠「commit 已进分支、方案已进 docs」——凡只活在某个会话内存里的进度，随会话一起蒸发。
 
@@ -80,7 +80,7 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 
 一份请求连红三轮就换做法，由推送钩子数（`scripts/lib/pushRound.mjs`，什么算一轮看它）：第四次推停下，在请求里回一条「换做法：和前三轮哪里不一样」即可再推，不等人点头。
 
-用 `pnpm run ci:waste -- --since 24h` 看窗口内创建的全部工作流各次尝试的 runner 分钟，不含排队。估计浪费按作业去重，含 main 交叠批次中较早的 Quality Gate、被新 head 顶掉的运行、已绿分支的 GitHub 更新和无冲突无同改的本地并线。后两项需有本地提交和窗口内的前次绿灯。正文失败按同 head 的 PR Body 和仅 Contracts、汇总失败的首轮估算，不能排除 Contracts 内同时有别的红灯。合入次日复查，未低于 15% 就重开。
+用 `pnpm run ci:waste -- --since 24h` 看窗口内创建的全部工作流各次尝试的 runner 分钟，不含排队。估计浪费按作业去重，含 main 交叠批次中较早的 Quality Gate、被新 head 顶掉的运行、已绿分支的 GitHub 更新和无冲突的本地并线。后两项需有本地提交和窗口内的前次绿灯。正文失败按同 head 的 PR Body 和仅 Contracts、汇总失败的首轮估算，不能排除 Contracts 内同时有别的红灯。合入次日复查，未低于 15% 就重开。
 
 ## 7. 验收锚：红灯用固定复现命令一字不改
 

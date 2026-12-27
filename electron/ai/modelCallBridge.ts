@@ -2,11 +2,13 @@
 // （与 skillStore.readSkillRecords 同一座桥）。签名只认 `shared/agentLane/modelCallPort.ts` 那一份。
 // 单测跑源码、没有这座桥：tests/setup/modelCallBridge.ts 把它直接接到岛上（同一个 callModelOnce，只是不经 .cjs）。
 import { createRequire } from "node:module";
-import type { CallModelOnce, ModelCallPort, ModelProtocol } from "../shared/agentLane/modelCallPort";
+import type { CallModelOnce, ModelCallPort, ModelProtocol, TokenCostUsd } from "../shared/agentLane/modelCallPort";
 
 const native = () => createRequire(__filename)("../agentLane/laneNativeLoader.cjs") as ModelCallPort;
 
 export const callModelOnce: CallModelOnce = (options) => native().callModelOnce(options);
+
+export const tokenCostUsd: TokenCostUsd = (pricing, tokens) => native().tokenCostUsd(pricing, tokens);
 
 /** 预热那一段在主进程 User Timing 里的名字。 */
 const TEXT_MODEL_PREWARM_MEASURE = "nomi:text-model-prewarm";

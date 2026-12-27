@@ -14,8 +14,15 @@ const updates = [
   { localSha: 'a'.repeat(40), remoteRef: 'refs/heads/' + branch },
 ]
 
-function decide(options) {
-  return pushDecision(updates, 'a'.repeat(40), () => false, { remoteUrl: remote, checkBase: () => {}, ...options })
+const draftQuery = 'repos/example/nomi/pulls?state=open&per_page=100&head=' + encodeURIComponent('example:' + branch)
+
+/** drafts = 这条分支上开着的请求各是不是草稿，默认一份正式的。 */
+function decide({ read, drafts = () => [false], refs = updates.filter((ref) => !ref.remoteRef.startsWith('refs/tags/')), ...options }) {
+  return pushDecision(refs, 'a'.repeat(40), () => false, {
+    remoteUrl: remote, checkBase: () => {},
+    read: (args, ...rest) => (args[1].includes('/pulls?') ? JSON.stringify(drafts(args[1])) : read(args, ...rest)),
+    ...options,
+  })
 }
 
 const run = (id, extra) => ({ id, status: 'completed', conclusion: 'success', event: 'pull_request', sha: String(id), at: `2026-12-27T00:${id}:00Z`, url: `run/${id}`, suite: `S${id}`, ...extra })
@@ -61,6 +68,30 @@ test('no active run passes with one query, a query failure cannot masquerade as 
   assert.match(decide({ read: () => { throw new Error('offline') } }).blocked, /offline/)
   assert.match(decide({ read: () => '{}' }).blocked, /无法确认/)
   assert.match(decide({ reason: 'fix', checkBase: () => { throw new Error('conflict') } }).blocked, /conflict/)
+})
+
+test('草稿、还没开请求：只看落后，不查在途轮次；有一份正式的、读不到、推主干、带着标签，都按正式的查', () => {
+  const push = (options) => {
+    const asked = [], logs = []
+    const decision = decide({ log: (line) => logs.push(line), read: (args) => { asked.push(args[1]); return '[]' }, ...options })
+    return { decision, runsAsked: asked.length, logs: logs.join('\n') }
+  }
+  for (const state of [[true], []]) {
+    const queries = []
+    assert.deepEqual(push({ drafts: (query) => { queries.push(query); return state } }), { decision: { check: true, draft: true }, runsAsked: 0, logs: '' })
+    assert.deepEqual(queries, [draftQuery])
+  }
+  for (const [name, options] of Object.entries({
+    '一份草稿一份正式': { drafts: () => [true, false] },
+    '返回的不是列表': { drafts: () => ({ message: 'Not Found' }) },
+    '带着标签一起推': { drafts: () => [true], refs: updates },
+    '推主干': { drafts: () => [], refs: [{ localSha: 'a'.repeat(40), remoteRef: 'refs/heads/main' }] },
+    '两条分支有一条是正式的': { drafts: (query) => [query === draftQuery], refs: [...updates.slice(2), { localSha: 'a'.repeat(40), remoteRef: 'refs/heads/other' }] },
+  })) assert.deepEqual([push(options).decision, push(options).runsAsked > 0], [{ check: true }, true], name)
+  const offline = push({ drafts: () => { throw new Error('offline') } })
+  assert.deepEqual(offline.decision, { check: true })
+  assert.match(offline.logs, /按正式的查.*offline/)
+  assert.match(push({ drafts: () => [true], checkBase: () => { throw new Error('conflict') } }).decision.blocked, /conflict/, '草稿落后到要并照样拦')
 })
 
 // 一份请求的几轮：新的在前，每轮写红了哪几条（空 = 绿）。main 同理。
@@ -138,7 +169,7 @@ function freshBase(topic, main) {
     git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'commit', '-qm', 'fixture')
   }
   git('init', '-q', '-b', 'main')
-  commit({ '共同文件': 'a\nb\nc\n' })
+  commit({ '共同文件': 'a\nb\nc\nd\ne\n' })
   git('branch', 'topic')
   commit(main)
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
@@ -151,16 +182,23 @@ function freshBase(topic, main) {
   return result
 }
 
-test('fresh-base permits disjoint changes when behind main', () => {
-  const behind = freshBase({ topic: 'a' }, { main: 'b' })
-  assert.equal(behind.status, 0, behind.stderr)
+test('fresh-base：两边改了同一个文件但合得出来，照推；改的不是同一处文件也一样', () => {
+  for (const [topic, main] of [
+    [{ '共同文件': 'A\nb\nc\nd\ne\n' }, { '共同文件': 'a\nb\nc\nd\nE\n' }],
+    [{ topic: 'a' }, { main: 'b' }],
+  ]) {
+    const behind = freshBase(topic, main)
+    assert.equal(behind.status, 0, behind.stderr)
+    assert.match(behind.stdout, /落后但合得出来/)
+  }
 })
 
-test('fresh-base rejects clean merges with overlapping files and conflicts without identical paths', () => {
-  const overlap = freshBase({ '共同文件': 'A\nb\nc\n' }, { '共同文件': 'a\nb\nC\n' })
-  assert.equal(overlap.status, 1)
-  assert.match(overlap.stderr, /共同文件/)
-  const conflict = freshBase({ 'dir/file': 'a' }, { dir: 'b' })
+test('fresh-base：真冲突照拦，话里写出是哪几个文件；路径不同也会冲突', () => {
+  const conflict = freshBase({ '共同文件': 'A\n', '另一个 文件': '甲\n', topic: 'a' }, { '共同文件': 'B\n', '另一个 文件': '乙\n' })
   assert.equal(conflict.status, 1)
-  assert.match(conflict.stderr, /冲突/)
+  assert.match(conflict.stderr, /合并有冲突：(?=.*共同文件)(?=.*另一个 文件)/)
+  assert.doesNotMatch(conflict.stderr, /topic/)
+  const paths = freshBase({ 'dir/file': 'a' }, { dir: 'b' })
+  assert.equal(paths.status, 1)
+  assert.match(paths.stderr, /合并有冲突：dir/)
 })

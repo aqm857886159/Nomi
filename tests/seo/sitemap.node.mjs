@@ -3,7 +3,7 @@ import test from 'node:test'
 import { shared } from '../../scripts/marketing/content.mjs'
 import { loadSiteData } from '../../scripts/marketing/library/data.mjs'
 import { loadPageDates } from '../../scripts/marketing/page-dates.mjs'
-import { computeSitemapEntries } from '../../scripts/marketing/pages.mjs'
+import { computeSitemapEntries, ownContentOf } from '../../scripts/marketing/pages.mjs'
 import { renderSitemap } from '../../scripts/build-marketing-sitemap.mjs'
 
 const runtimeFacts = shared
@@ -61,8 +61,17 @@ test('a release (version bump) alone moves no lastmod except the page that shows
   const first = computeSitemapEntries({ siteData, runtimeFacts, previousDates: {}, today: '2026-01-01' })
   const bumped = computeSitemapEntries({ siteData, runtimeFacts: Object.freeze({ ...runtimeFacts, version: '99.0.0' }), previousDates: first.dates, today: '2026-06-01' })
   const moved = Object.keys(bumped.dates).filter((route) => bumped.dates[route].date !== first.dates[route].date).sort()
-  // 快速上手页上有读者看得见的「最新版本」文字，它的内容确实变了；其余每页只是 JSON-LD 里的 softwareVersion 变了，不算内容变化。
+  // 快速上手页上有读者看得见的「最新版本」文字，它的内容确实变了；其余每页只是共用部分的版本号变了，不算它自己的内容。
   assert.deepEqual(moved, ['/en/quickstart', '/ja/quickstart', '/quickstart'])
+})
+
+test('restyling the site or its shared header and footer moves no lastmod; the page text, title or description does', () => {
+  const page = ({ css = 'a{}', nav = '功能', title = '模型', description = '全部模型', body = '<h1>模型</h1>' } = {}) =>
+    `<html><head><title>${title}</title><meta name="description" content="${description}"><style>${css}</style></head><body><header>${nav}</header><main id="main">${body}</main><footer>${nav}</footer></body></html>`
+  const same = ownContentOf(page())
+  for (const shared of [{ css: 'a{} td{max-width:36em}' }, { nav: '功能 价格' }]) assert.equal(ownContentOf(page(shared)), same)
+  for (const own of [{ title: '模型库' }, { description: '五十个模型' }, { body: '<h1>模型库</h1>' }]) assert.notEqual(ownContentOf(page(own)), same)
+  assert.throws(() => ownContentOf('<title>x</title>'), /没有 <main>/)
 })
 
 test('a real content change moves exactly that page lastmod to today', () => {

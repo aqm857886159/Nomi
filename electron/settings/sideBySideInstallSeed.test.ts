@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { DELIBERATELY_NOT_SEEDED, SEEDED_CONFIG_FILES, seedFromStableInstall, STABLE_APP_NAME } from './sideBySideInstallSeed'
+import { APP_EXECUTION_RECORDS_NOT_SEEDED, DELIBERATELY_NOT_SEEDED, SEEDED_CONFIG_FILES, seedFromStableInstall, STABLE_APP_NAME } from './sideBySideInstallSeed'
 
 let appData = ''
 const stableRoot = (): string => path.join(appData, STABLE_APP_NAME)
@@ -53,12 +53,15 @@ describe('the preview build never shares the stable config', () => {
   it('leaves machine-bound state behind instead of duplicating it', () => {
     fs.writeFileSync(path.join(stableRoot(), 'model-catalog.json'), '{"version":13}', 'utf8')
     for (const name of DELIBERATELY_NOT_SEEDED) fs.writeFileSync(path.join(stableRoot(), name), '{}', 'utf8')
+    fs.mkdirSync(path.join(stableRoot(), 'app-executions'))
+    for (const name of APP_EXECUTION_RECORDS_NOT_SEEDED) fs.writeFileSync(path.join(stableRoot(), 'app-executions', name), '{}', 'utf8')
 
     seedPreview()
 
     for (const name of DELIBERATELY_NOT_SEEDED) {
       expect(fs.existsSync(path.join(previewRoot(), name)), `${name} 明确不该带过去`).toBe(false)
     }
+    expect(fs.existsSync(path.join(previewRoot(), 'app-executions')), '付费单子的记录明确不该带过去').toBe(false)
   })
 })
 
@@ -98,13 +101,14 @@ describe('the packaged preview really gets its own userData', () => {
     }
     for (const root of roots) walk(path.join(process.cwd(), root))
 
-    const known = new Set<string>([...SEEDED_CONFIG_FILES, ...DELIBERATELY_NOT_SEEDED])
+    const known = new Set<string>([...SEEDED_CONFIG_FILES, ...DELIBERATELY_NOT_SEEDED, ...APP_EXECUTION_RECORDS_NOT_SEEDED])
     // `model-catalog.json` 之外，settings 根下真实出现的配置文件名必须都被裁决过。
     const undecided = [...found].filter((name) => !known.has(name)).sort()
     expect(
       undecided,
       '这些配置文件名出现在读写 settings 根的模块里，却既不在 SEEDED_CONFIG_FILES、也不在 DELIBERATELY_NOT_SEEDED：'
-        + '请显式裁决 Preview 首次启动要不要带走它（带走就加进第一张表，不带就加进第二张并写理由）。',
+        + '请显式裁决 Preview 首次启动要不要带走它（带走就加进第一张表，不带就加进第二张并写理由；'
+        + '`app-executions/` 里的单子记录不是设置，加进 APP_EXECUTION_RECORDS_NOT_SEEDED）。',
     ).toEqual([])
   })
 })

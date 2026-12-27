@@ -65,7 +65,7 @@ export function laneSnapshotToolRunning(): LaneSnapshot {
   })
 }
 
-/** 单工具 · 完成：toolResult 落盘。 */
+/** 单工具 · 完成：toolResult 落盘。 @internal 只给测试用 */
 export function laneSnapshotToolDone(): LaneSnapshot {
   return snapshot([userEntry, callEntry, {
     id: 'e3', parentId: 'e2', seq: 3, timestamp: AT + 400, type: 'message',
@@ -124,6 +124,7 @@ export function laneSnapshotQuestionAnswered(question: string, answer: string): 
  * （`decision: 'denied'`、理由里塞着他的原话），tool result 还是失败形状。
  * 这些转录今天还能被回放，所以这一行仍要读作「已回答」——判据退回
  * 「这次调用的 args 是不是一次提问」（`laneApprovalWasAnswer` 的第二条腿）。
+ * @internal 只给测试用
  */
 export function laneSnapshotQuestionAnsweredLegacy(question: string, answer: string): LaneSnapshot {
   const call: AssistantMessage = {

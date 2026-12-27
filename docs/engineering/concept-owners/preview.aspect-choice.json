@@ -17,6 +17,10 @@
     },
     {
       "path": "src/workbench/timeline/composition.ts",
+      "symbol": "withoutAspect"
+    },
+    {
+      "path": "src/workbench/timeline/composition.ts",
       "symbol": "withFirstVisualAspect"
     },
     {
@@ -43,6 +47,6 @@
   "parity_test": "src/workbench/preview/previewAspectOnInsert.test.ts",
   "allowed_consumers": [],
   "since": "2026-11-24",
-  "notes": "第一种是主画幅，新镜头和制作任务照它；预览、属性、导出照正在看的那种。创作者选过的优先于分镜，其次为首次画面自动匹配和默认值。换画幅是时间轴内核的一步（timelineOperationRules 的 aspect），⌘Z 能退；换着看不算改内容。存盘格式见 timelineSavedForm。",
+  "notes": "第一种是主画幅，新镜头和制作任务照它；预览、属性、导出小卡照正在看的那种起头。点一种没留着的就再加一种，点已经留着的只是切过去看；去掉主画幅由下一种顶上，最后一种去不掉。创作者选过的优先于分镜，其次为首次画面自动匹配和默认值。加和去掉是时间轴内核的一步（timelineOperationRules 的 aspect、aspect-away），⌘Z 能退；换着看不算改内容。存盘格式见 timelineSavedForm。",
   "supersedes": "docs/fixes/2026-11-24-preview-ux3.root-cause.json#首次视觉入轨与撤销时推断预览画幅"
 }
