@@ -26,6 +26,5 @@
     "kind": "matrix",
     "file": "tests/asset-relay/worker.node-test.mjs"
   },
-  "rootCauseContract": "docs/fixes/2026-10-31-asset-relay-expiry-cleanup.root-cause.json",
   "fixedInPr": 1398
 }

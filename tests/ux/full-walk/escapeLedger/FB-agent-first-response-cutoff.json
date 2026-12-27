@@ -20,6 +20,5 @@
   "completionCommits": ["bf6ddd4af0", "1374408976", "aca2259db4"],
   "classCheck": { "kind": "matrix", "file": "tests/agent-runtime/observer.test.mts" },
   "notes": "协调开 PR 后挂真实编号（fixedInPr）并把 status 改为 fixed。",
-  "context": {"kind": "not-context-related"},
-  "rootCauseContract": "docs/fixes/2026-12-23-lane-first-response-deadline.root-cause.json"
+  "context": {"kind": "not-context-related"}
 }

@@ -10,5 +10,5 @@
     "@astrojs/starlight": "0.42.6",
     "astro": "7.3.8"
   },
-  "packageManager": "pnpm@10.8.1"
+  "packageManager": "pnpm@10.34.10"
 }
