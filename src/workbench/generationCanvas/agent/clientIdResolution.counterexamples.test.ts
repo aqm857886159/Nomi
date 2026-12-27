@@ -234,7 +234,7 @@ describe('#479 canvas clientId single-resolution and ambiguity counterexamples',
     let editError: unknown
     try {
       await adapter.prepare(
-        { toolCallId: 'edit-ambiguous', toolName: 'nomi_canvas_edit', args: { operation: 'set_node_prompt', nodeId: 'shot-8', prompt: '新提示词' } },
+        { toolCallId: 'edit-ambiguous', toolName: 'nomi_canvas_edit', args: { operation: 'set_node_prompt', nodeId: 'shot-8', prompt: '改后镜头描述' } },
         new AbortController().signal,
       )
     } catch (error) {
