@@ -355,7 +355,21 @@ const CONCRETE_RUN_ID_PATTERNS = [
   /actions\/runs\/\d{5,}/i,
   /(?:运行号|run[\s_-]*id|run#?)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{3,})`?/i,
   /\b(?:paid|spend|eval|smoke|run)[-_][0-9]{6,}[A-Za-z0-9._-]*/i,
+  // 厂商给这一次生成发的任务号
+  /(?:任务号|task[\s_-]*id)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{5,})`?/i,
+  /\btask_[A-Za-z0-9]{8,}\b/i,
 ]
+
+/** 一段 = 一个条目或一个自然段：空行、标题、顶格的编号 / 列表符号各起一段（缩进的续行算上一段的）。 */
+function proseBlocks(lines) {
+  const blocks = [[]]
+  for (const line of lines) {
+    if (!line.trim()) { blocks.push([]); continue }
+    if (/^(?:#{1,6}\s|\d+[.、)]|[-*+]\s)/.test(line)) blocks.push([])
+    blocks.at(-1).push(line)
+  }
+  return blocks
+}
 
 function extractConcreteRunId(text) {
   for (const pattern of CONCRETE_RUN_ID_PATTERNS) {
@@ -387,22 +401,24 @@ export function checkPaidRunId(body, { paidStrict = false } = {}) {
     }
   }
 
-  const claimedLines = prose.filter((line) => {
+  const claims = (line) => {
     if (REVIEW_QUOTE_LINE_RE.test(line)) return false
     const content = line.replace(PAID_QUESTION_PREFIX_RE, '').replace(PAID_RULE_DESC_RE, '')
     if (!PAID_CLAIM_RE.test(content)) return false
     if (PAID_NEGATION_RE.test(content)) return false
     if (!paidStrict && PAID_UNVERIFIED_RE.test(content)) return false
     return true
-  })
-  if (claimedLines.length === 0) return { ok: true, applicable: false, lines: [] }
+  }
+  // 凭据只在写着花过钱的那一段里找：别处的走查编号不是这次付费的号
+  const paid = proseBlocks(prose).filter((block) => block.some(claims))
+  if (paid.length === 0) return { ok: true, applicable: false, lines: [] }
 
-  const runId = extractConcreteRunId(fullProse)
+  const runId = paid.map((block) => extractConcreteRunId(block.join('\n'))).find(Boolean)
   if (!runId) {
     return {
       ok: false,
       applicable: true,
-      lines: ['✖ 正文记录了真花钱 / 付费实跑，但缺少具体运行号（写 `运行号：<编号>` 或 `actions/runs/<数字>`，不接受占位词）'],
+      lines: ['✖ 正文记录了真花钱 / 付费实跑，但写着付费的那一段里没有编号：在同一行写 `运行号：<编号>`、`任务号：<厂商任务号>` 或 `actions/runs/<数字>`（不接受占位词；别处的编号不算）'],
     }
   }
   return { ok: true, applicable: true, lines: [`✅ 真花钱实跑：运行号 ${runId}`] }
