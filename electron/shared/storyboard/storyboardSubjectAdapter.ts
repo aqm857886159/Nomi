@@ -33,7 +33,8 @@ export function storyboardRows(plan: StoryboardPlan, ids: readonly string[]) {
     return entry.kind === 'missing' ? [] : [entry]
   })
 }
-export type SavedStoryboardRows = ReturnType<typeof storyboardRows>[number]['saved'][]
+/** `cost` = 这一行「生成」钮上印的约价，渲染层照钮上那个字填进来；不走公开价的没有这一格。 */
+export type SavedStoryboardRows = (ReturnType<typeof storyboardRows>[number]['saved'] & { cost?: string })[]
 
 export function storyboardPatchBasis(plan: StoryboardPlan, shotId: string) {
   const row = storyboardRow(plan, shotId)

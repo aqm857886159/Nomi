@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
-import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import {
@@ -24,13 +24,14 @@ import {
   printableRough,
   priceTotalsText,
   sendCostRoughPrinted,
-  sendCostRoughUnitSwitchAria,
+  sendCostUnitSwitchAria,
   sendCostRoughDescription,
   sendCostDescription,
   sendCostPillText,
   sendCostUnitOptions,
   sendCostUnknownDescription,
   sendCostUnknownPill,
+  priceTotalsForDisplay,
 } from './sendCostFormat'
 
 const amount: VendorPriceQuote = {
@@ -50,6 +51,23 @@ const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].
 
 /** 词典里的原文。逐字钉住在 scripts/check-i18n-no-cost-claims.mjs 的 COST_LABEL_EXACT（唯一一份登记），这里只从词典取。 */
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
+
+describe('印给人看的合计', () => {
+  const rough = {
+    kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token', origin: 'snapshot', source: 'test',
+    unit: 'usd', usd: 0.04, asOf: '2026-12-14',
+  } as const satisfies VendorPriceRough
+  const items = [{ vendorKey: 'apimart', price: { ...rough, kind: 'estimate', usd: 0.1 } }, { vendorKey: 'apimart', price: rough }] as const satisfies readonly PricedItem[]
+
+  it('按用量结算的那份按粗估加进来；授权那条合计照旧不算它', () => {
+    expect(priceTotalsForDisplay(items)).toMatchObject({ unknownCount: 0, subtotals: [{ usd: 0.14 }] })
+    expect(sumPricesByUnit(items)).toMatchObject({ unknownCount: 1, subtotals: [{ usd: 0.1 }] })
+  })
+
+  it('真没有价目的才算估不出', () => {
+    expect(priceTotalsForDisplay([{ vendorKey: 'apimart', price: null }])).toMatchObject({ subtotals: [], unknownCount: 1 })
+  })
+})
 
 /** 键上那一句该是什么字：直接从词典拼（数带单位 → 「约 / 最多 / 至少」）。 */
 const words = (locale: 'zh-CN' | 'en') => ({
@@ -108,7 +126,7 @@ describe('rough display is isolated from confirmation prices', () => {
         const w = words(locale)
         const text = w.about(unit === 'credits' ? w.credits(formatted) : formatted)
         expect(sendCostRoughPrinted(price, locale, unit, t)).toEqual({ unit, text })
-        expect(sendCostRoughUnitSwitchAria(price, t, locale, unit)).toContain(text)
+        expect(sendCostUnitSwitchAria({ unit, text }, t)).toContain(text)
         const description = sendCostRoughDescription(price, t, locale, unit, 'Cloud')
         expect(description).not.toMatch(/视频|时长|秒|video|duration|seconds/i)
         expect(description).toContain(reasons[i])
@@ -507,7 +525,12 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
   })
 
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
+    const button = 'src/workbench/generationCanvas/nodes/ComposerSendButton.tsx'
+    expect(fs.readFileSync(path.join(root, button), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
+      "import type { SendCostLabel } from '../spend/sendCostFormat'",
+    ])
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
+      button,
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
       'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
       // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。

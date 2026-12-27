@@ -1,6 +1,7 @@
 import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
+import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { redactResidentSensitiveText } from '../resident/residentToolText'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
@@ -331,6 +332,7 @@ export function laneViewModel(
   const skillOfTurn = new Map<number, string>()
   let turnId: string | undefined
   let turn = 0
+  let sourceDocumentId: string | undefined
   let identity: string | undefined
   const push = (item: V4FlowItem): void => { turnOf.push(turn); items.push({ ...item, ...(identity ? { identity } : {}) }) }
 
@@ -357,6 +359,7 @@ export function laneViewModel(
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
       turn += 1
+      sourceDocumentId = part.storyboardTarget?.sourceDocumentId
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
       // 记下的**标识**、与 key 同值——把它当名字印，composer 上挂的「分镜规划」发出去就成了
       // `workbench-storyboard-planner`（8e89e19ce 那次回归）。快照只回答另一件事：主进程这一轮
@@ -431,6 +434,9 @@ export function laneViewModel(
         ? nonEmptyId(meta?.nextAction?.operationId)
           ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
         : undefined
+      const writtenOperationId = !isError && isCurrentShotWrite(toolName)
+        ? nonEmptyId(meta?.nextAction?.operationId)
+        : undefined
       push({
         kind: 'tool',
         receipt: denial !== undefined
@@ -445,6 +451,7 @@ export function laneViewModel(
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
             ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
+            ...(writtenOperationId ? { storyboard: { operationId: writtenOperationId, ...(sourceDocumentId ? { documentId: sourceDocumentId } : {}) } } : {}),
             output: isError
               ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
               : undefined,

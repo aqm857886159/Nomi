@@ -1220,7 +1220,8 @@ describe("plan patch addressed to one shot of a multi-shot draft", () => {
 it('a document-admitted draft saves its author body into that document\'s plan, keeping the draft id as the plan id', async () => {
   const operations=createInMemoryGenerationOperationStore()
   const saved:Array<{op:string;payload:Record<string,unknown>}>=[]
-  const requestRenderer=async(op:string,payload:unknown)=>{saved.push({op,payload:payload as Record<string,unknown>});return {status:'saved',designId:(payload as {designId:string}).designId}}
+  const requestRenderer=async(op:string,payload:unknown)=>{saved.push({op,payload:payload as Record<string,unknown>});return {status:'saved',designId:(payload as {designId:string}).designId,open:onScreen}}
+  let onScreen=false
   const handler=createGenerationPlanningHandler(withFixedCatalog({registry,operations,requestRenderer}))
   const authored={anchorIds:[]}
   const input={candidate:{candidateId:'execution-id',revision:1,moduleId:'generation.single-shot',providerId:'fixture-provider',modelId:'fixture-model',mode:'text-to-image',prompt:'Original',parameters:{},references:[]},storyboard:authored}
@@ -1237,16 +1238,17 @@ it('a document-admitted draft saves its author body into that document\'s plan, 
     // The Run keeps no second copy of the author body — the document's plan is the only one.
     expect(result.operation).not.toHaveProperty('editorial')
     expect(result.operation.sourceDocumentId).toBe('doc')
-    // 写给模型的回执必须说清「存了、没替用户打开、去哪点开」——回话里那句话读的是这条事实，不是它自己的想象。
-    expect((result as { storyboardSaved?: unknown }).storyboardSaved).toMatchObject({ designId: result.operation.operationId, opened: false, openFrom: expect.stringContaining('NOT opened') })
-    expect(saved[0].payload.initiator).toBe('agent')
+    // 左边开没开着这一份，只照渲染层报的说：没开着就不许说开着。
+    expect((result as { storyboardSaved?: unknown }).storyboardSaved).toMatchObject({ designId: result.operation.operationId, opened: false })
+    expect(saved[0].payload).not.toHaveProperty('ask')
   }
-  // 用户亲手点「拆分镜」：目标上带 openResult，落地时发起人是 user、回执说已替他打开。
+  // 用户亲手点「拆分镜」：哪句话、点的那一刻文稿的版本，跟着方案一起交给渲染层。
   saved.length=0
+  onScreen=true
   const fromButton=await handler({capability:'create',lease,origin:{host:'nomi',sourceDocument:{documentId:'doc',revision:1,contentHash:'hash'}},
     storyboardTarget:{projectId:'project-1',sourceDocumentId:'doc',sourceDocumentRevision:1,sourceDocumentContentHash:'hash',targetKind:'storyboard',requestId:'r',plans:[],openResult:true},
     params:{operation:'create',...input}}) as {storyboardSaved?:{opened:boolean}}
-  expect(saved[0].payload.initiator).toBe('user')
+  expect(saved[0].payload.ask).toEqual({ turnId: 'r', askedAt: 1 })
   expect(fromButton.storyboardSaved?.opened).toBe(true)
   // 不是从文稿来的草稿没有方案列表可存，也就没有这条事实。
   const plain=await handler({capability:'create',lease,params:{operation:'create',...input}}) as Record<string,unknown>

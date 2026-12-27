@@ -57,7 +57,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo', timelineClipboard: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
-    activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
+    activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, storyboardFollow: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
     editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingPanelKeep: UI_STATE, previewAssetKinds: UI_STATE,

@@ -28,8 +28,11 @@ import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
 import StoryboardFilmAspect from './StoryboardFilmAspect'
+import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
+import { StoryboardWritingProgress, StoryboardWritingRows } from './StoryboardWritingPreview'
+import { useStoryboardBeingWritten } from './storyboardWriting'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
   deriveAnchorCardRuntimes,
@@ -48,14 +51,15 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
+import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { runStoryboardAction } from './exec/storyboardActionGuard'
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
-import { AssetPreviewDialog, type AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
+import { AssetPreviewDialog } from '../../assets/AssetPreviewDialog'
 import type { AssetRef } from '../../assets/assetTypes'
-import { buildStoryboardPlaybackQueue, hiddenGeneratingCount, positionsForAnchorFilter } from './storyboardDInteractions'
+import { buildStoryboardPlaybackQueue, hiddenGeneratingCount, positionsForAnchorFilter, storyboardPlaybackSequence } from './storyboardDInteractions'
 import { buildStoryboardReference, isStoryboardReference } from '../../ai/resident/residentReferences'
 import StoryboardPlanStrategyPanel from './StoryboardPlanStrategyPanel'
 import { resolveGeneratableGate, type StoryboardResolveClient } from './strategyGate'
@@ -79,7 +83,10 @@ const EMPTY_STRATEGY_PLAN: StoryboardPlan = { title: '', anchors: [], shots: [] 
 export default function StoryboardPlanEditor({ projectId }: { projectId?: string | null }): JSX.Element | null {
   const { t } = useTranslation()
   const activeDesign = useWorkbenchStore(selectActiveStoryboardDesign)
-  const plan = activeDesign?.plan ?? null
+  const writing = useStoryboardBeingWritten(activeDesign)
+  const saved = activeDesign?.plan ?? null
+  // 助手往起手式里写头几镜时，那两行空镜让位：这一刻它就是一份还没有镜头的方案，顺播、放入画布、生成都没有东西可动。
+  const plan = React.useMemo(() => (saved && writing?.starting ? { ...saved, shots: [] } : saved), [saved, writing?.starting])
   const designId = activeDesign?.id ?? ''
   const designDocumentId = activeDesign?.documentId ?? ''
   // 整个编辑器唯一的写口：只收「怎么改」，落在此刻存着的那份上。`plan` 是画面用的，不拿它算要写回去的内容。
@@ -205,39 +212,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     [rows, visiblePositions],
   )
   const playbackQueue = React.useMemo(() => buildStoryboardPlaybackQueue(playbackRows ?? rows), [playbackRows, rows])
-  const playbackSequence = React.useMemo<AssetPreviewSequenceItem[]>(
-    () => playbackQueue.map((item) => {
-      const asset = item.mediaUrl
-        ? {
-            id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-playback`,
-            kind: item.mediaKind ?? 'image',
-            name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-            renderUrl: item.mediaUrl,
-            source: 'canvas' as const,
-            origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-          }
-        : {
-            id: `storyboard-empty-${item.shot.index}`,
-            kind: 'image' as const,
-            name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-            renderUrl: '',
-            source: 'project' as const,
-            origin: { source: 'project' as const, projectId: '', relativePath: '' },
-          }
-      const audio = item.audioUrl
-        ? {
-            id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-audio`,
-            kind: 'audio' as const,
-            name: t('storyboardEditor.playback.audioForShot', { index: item.shot.index }),
-            renderUrl: item.audioUrl,
-            source: 'canvas' as const,
-            origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-          }
-        : undefined
-      return { asset, audio, durationSec: item.durationSec, playable: item.playable, label: t('storyboardEditor.playback.notGeneratedShot', { index: item.shot.index }) }
-    }),
-    [playbackQueue, t],
-  )
+  const playbackSequence = React.useMemo(() => storyboardPlaybackSequence(playbackQueue, t), [playbackQueue, t])
 
   // 执行计划（Generation Strategy Resolver）：**查一次**，面板、行内警示、闸各取所需。
   // hook 必须在 `if (!plan) return null` 之前（React hook 顺序），所以没方案时喂空方案 → idle。
@@ -280,7 +255,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 不是「你做错了」，而是「你还没开始」——在用户动手之前先给一片红，是把起点说成了失败。
   // 拦截不变：`issues` 仍然拦住生成（下面的生成动作照读它），只是**不在这一刻冲他喊**。
   const untouched = isEmptyStoryboardPlan(plan)
-  const visibleIssues = untouched ? [] : issues
+  const visibleIssues = untouched || writing ? [] : issues
   const emptyPromptShots = new Set(visibleIssues.filter((i) => i.kind === 'empty-shot-prompt').map((i) => i.shotIndex))
   const noNameAnchorIds = new Set(visibleIssues.filter((i) => i.kind === 'anchor-no-name').map((i) => i.anchorId))
 
@@ -464,7 +439,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             placeholder={t('storyboardEditor.titlePlaceholder')}
             className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
           />
-          <span className="shrink-0 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full">{t('storyboardEditor.shotCount', { count: plan.shots.length })}</span>
+          {writing ? <StoryboardWritingProgress writing={writing} className="rounded-full bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60" />
+            : <span className="shrink-0 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full">{t('storyboardEditor.shotCount', { count: plan.shots.length })}</span>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
@@ -476,12 +452,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
           视口宽只是它的一个远因。`container-type:inline-size` 同时把"内容反过来撑宽容器"这条路堵死，
           于是上面那条 `grid-cols-1` 有了第二道保险。容器起名 `storyboard`，免得被别处的容器截胡。 */}
+      <StoryboardRowPricesProvider documentId={activeDocumentId} designId={designId} plan={plan} rows={rows} cards={anchorCards}>
       <div ref={scrollRef} className="overflow-y-auto p-4 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
         {/* 执行计划审阅条（切片 3）：主进程同源 resolve 的合并/拆条建议 + 阻断问题，逐条采纳即改方案。
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
         <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} />
         <StoryboardAnchorZone
-          cards={anchorCards}
+          // 正在写的参考卡只进收起条：它还不能改、不能生成。
+          cards={writing && !anchorsExpanded ? [...anchorCards, ...writing.cards] : anchorCards}
           pendingActions={pendingActions}
           aspect={planDefaultAspect(plan)}
           imageModelOptions={imageModelOptions}
@@ -497,13 +475,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           onRecoverAnchor={onRecoverAnchor}
           onToggleFrozenAnchor={onToggleFrozenAnchor}
           onOpenPreviewAnchor={onOpenPreviewAnchor}
-          onFilterByAnchor={setFilterAnchorId}
+          onFilterByAnchor={(anchorId) => { if (plan.anchors.some((anchor) => anchor.id === anchorId)) setFilterAnchorId(anchorId) }}
           onAddAnchor={() => editPlan(latest => addAnchor(latest))?.anchors.at(-1)?.id}
         />
 
         <section>
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className="text-body-sm font-medium text-nomi-ink-80">{t('storyboardEditor.storyboardHeading', { count: filterAnchorId ? visibleRows.length : plan.shots.length })}</div>
+            <div className="text-body-sm font-medium text-nomi-ink-80">{t('storyboardEditor.storyboardHeading', { count: filterAnchorId ? visibleRows.length : plan.shots.length + (writing?.shots.length ?? 0) })}</div>
             <button
               type="button"
               onClick={() => onStartPlayback(rows)}
@@ -537,7 +515,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           })() : null}
           {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
           <div className="flex flex-col gap-2">
-            <StoryboardShotTable
+            {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
               plan={plan}
               appendRevealRef={appendRevealRef}
               reservedShotIds={reservedShotIds}
@@ -579,10 +557,12 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onPlayGroup={onStartPlayback}
               filterAnchorId={filterAnchorId}
               scrollRef={scrollRef}
-            />
+            />}
+            {writing ? <StoryboardWritingRows writing={writing} plan={plan} /> : null}
           </div>
         </section>
       </div>
+      </StoryboardRowPricesProvider>
 
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
@@ -595,6 +575,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         busy={busy}
         runnableCount={batch.runnable.length}
       />
+      {/* 绝对定位的格子只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
+      <div className="pointer-events-none absolute inset-0 row-start-2 row-end-3"><NodePointerReturnDock surface="storyboard" /></div>
 
       {actionFeedback?.designId === designId ? <p role="status" data-storyboard-action-feedback className="px-3 py-2 text-caption text-workbench-danger">{actionFeedback.message}</p> : null}
 

@@ -33,6 +33,7 @@ import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
+import { StoryboardFirstWritePointer, StoryboardPointer } from '../pointer/StoryboardPointer'
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
@@ -565,6 +566,7 @@ export function AgentPanelV4Panel({
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
               {rows.map(row => {
+                if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
                 if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
                 const { item, index } = row
                 return (
@@ -575,6 +577,7 @@ export function AgentPanelV4Panel({
                   </React.Fragment>
                 )
               })}
+              <StoryboardFirstWritePointer />
               {flowTail}
             </div>
           </div>

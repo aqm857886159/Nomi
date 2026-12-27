@@ -8,7 +8,7 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, planDefaultAspect, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
@@ -38,18 +38,6 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
   }
 }
 
-/**
- * Fill the film default aspect ratio for a freshly created storyboard plan only
- * when neither an explicit `aspectRatio` (including `''` for model default) nor a
- * derived default (common shot aspect / profile) is already present.
- * Never call on persisted/hydrated/duplicated plans so legacy plans stay untouched.
- */
-export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
-  return { ...plan, aspectRatio }
-}
-
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
   return plan.title.trim() === ''
     && plan.anchors.length === 0
@@ -59,6 +47,18 @@ export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
       && shot.prompt.trim() === ''
       && shot.anchorIds.length === 0
     ))
+}
+
+/**
+ * 还是那份没人动过的起手式：每一格都和 `createEmptyStoryboardPlan` 刚发出来时一样（画幅除外——写的人会跟着它走）。
+ * 助手写分镜时落进它，不另起一份；他放过任何一样（字、素材、模型、时长……以后新加的字段也算）就是他的东西，原样留着。
+ */
+export function isUntouchedStarterPlan(plan: StoryboardPlan): boolean {
+  const { aspectRatio: _aspect, ...fresh } = createEmptyStoryboardPlan()
+  const same = (value: object, blank: object): boolean => Object.entries(value)
+    .every(([key, held]) => held === undefined || JSON.stringify(held) === JSON.stringify((blank as Record<string, unknown>)[key]))
+  const { shots, aspectRatio: _chosen, ...rest } = plan
+  return shots.length === fresh.shots.length && same(rest, fresh) && shots.every((shot, index) => same(shot, fresh.shots[index]))
 }
 
 /**

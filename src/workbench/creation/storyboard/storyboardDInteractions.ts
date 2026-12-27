@@ -3,6 +3,8 @@ import { effectiveShotDurationSec, type PlanShot, type StoryboardPlan } from '..
 import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { shotBindsAnchor } from './shotRow/shotRowModel'
+import type { AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
+import type { TFunction } from 'i18next'
 
 /** D 段周边交互的纯函数 owner：视图只投影这些结果，不另存一份状态快照。 */
 
@@ -56,6 +58,27 @@ export function buildStoryboardPlaybackQueue(
       audioUrl: audio?.renderUrl || null,
       playable,
       durationSec: effectiveShotDurationSec(runtime.shot) || DEFAULT_IMAGE_SECONDS,
+    }
+  })
+}
+
+/** 播放清单 → 预览窗要的一格一格：没生成的镜头也占一格，念「第 N 镜还没生成」。 */
+export function storyboardPlaybackSequence(queue: readonly StoryboardPlaybackItem[], t: TFunction): AssetPreviewSequenceItem[] {
+  return queue.map((item) => {
+    const index = item.shot.index
+    const origin = { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${index}` }
+    const id = item.runtime.exec.node?.id ?? index
+    const name = t('storyboardEditor.playback.shotLabel', { index })
+    return {
+      asset: item.mediaUrl
+        ? { id: `${id}:storyboard-playback`, kind: item.mediaKind ?? 'image', name, renderUrl: item.mediaUrl, source: 'canvas', origin }
+        : { id: `storyboard-empty-${index}`, kind: 'image', name, renderUrl: '', source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } },
+      audio: item.audioUrl
+        ? { id: `${id}:storyboard-audio`, kind: 'audio', name: t('storyboardEditor.playback.audioForShot', { index }), renderUrl: item.audioUrl, source: 'canvas', origin }
+        : undefined,
+      durationSec: item.durationSec,
+      playable: item.playable,
+      label: t('storyboardEditor.playback.notGeneratedShot', { index }),
     }
   })
 }

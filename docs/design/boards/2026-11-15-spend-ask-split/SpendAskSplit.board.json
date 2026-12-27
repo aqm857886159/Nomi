@@ -108,6 +108,14 @@
       "element": "chat.rows"
     },
     {
+      "place": "Agent 面板对话流里在画布页、剪辑页写好的那几镜（指着画布上那几张草稿卡）",
+      "files": [
+        "src/workbench/ai/pointer/StoryboardPointer.tsx"
+      ],
+      "board": "SpendAskSplit",
+      "element": "chat.rows"
+    },
+    {
       "place": "设计实验室 · 付费确认屏",
       "files": [
         "src/devlab/designLab/spendCard/spendCardLabKit.tsx"

@@ -179,6 +179,7 @@
   },
   "分镜": {
     "从选中的文稿拆出镜头": "f3-f16b.walk.mjs",
+    "助手写分镜时，左边空着就跟着长，正在写字就一格不动": "see-storyboard.walk.mjs",
     "助手按分镜技能起草十几镜": "agent-storyboard-draft-real.rehearsal.walk.mjs",
     "整片拆解能取消，也能拆完": "deconstruct-real.rehearsal.walk.mjs",
     "按镜头拆不出东西时，说得出下一步": "shot-cut-empty-states.walk.mjs",

@@ -591,23 +591,25 @@ async function envelopeRebuildFailures() {
         const missing = keys.filter((key) => !assigned.includes(key))
         if (!missing.length) continue
         const line = text.slice(0, match.index).split('\n').length
-        if (ENVELOPE_REBUILD_ALLOWED[`${file}:${line}`]) continue
+        if (ENVELOPE_REBUILD_ALLOWED[`${file} {${assigned.join(', ')}}`]) continue
         problems.push(`R5 手抄信封：${file}:${line} 用 {${assigned.join(', ')}} 重建了${owner.what}，漏掉 ${missing.join(', ')}`
-          + `\n        → 改成 spread ${owner.helper}(shot)；真要只搬一部分，就在 ENVELOPE_REBUILD_ALLOWED 里按 file:line 登记并写清为什么`)
+          + `\n        → 改成 spread ${owner.helper}(shot)；真要只搬一部分，就在 ENVELOPE_REBUILD_ALLOWED 里按「文件 {搬的字段}」登记并写清为什么`)
       }
     }
   }
   return problems
 }
 
-/** R5 的具名登记：**有意**只搬一部分的地方，以及为什么。同样是声明，不是豁免。 */
+/**
+ * R5 的具名登记：**有意**只搬一部分的地方，以及为什么。同样是声明，不是豁免。
+ * 按「文件 {搬的字段}」认，不按行号：同文件上面加一行，登记就对不上，两条各自绿的分支合到一起会把主线弄红。
+ */
+const PLAN_SHOT_ANCHOR_IDS = '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf'
 const ENVELOPE_REBUILD_ALLOWED = {
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/shared/storyboard/storyboardSubjectAdapter.ts:91': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/workbench/creation/storyboard/agentStoryboardDesign.ts:71': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
-  'electron/shared/agentCapabilities/generationPlanSchemas.ts:80': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
+  'src/devlab/designLab/generationList/generationListLabKit.tsx {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
+  'electron/shared/storyboard/storyboardSubjectAdapter.ts {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
+  'src/workbench/creation/storyboard/agentStoryboardDesign.ts {shotId, title}': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
+  'electron/shared/agentCapabilities/generationPlanSchemas.ts {shotId, keyframe}': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }
 
 function sourceFiles() {

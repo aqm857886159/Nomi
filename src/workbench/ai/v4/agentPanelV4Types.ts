@@ -141,7 +141,12 @@ export type ToolReceipt = Readonly<{
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
   generation?: Readonly<{ operationId: string }>
+  /** 这一行写成（或改过）的那份分镜。这一回合末尾挂着指到它的那一条（`StoryboardPointer`）。 */
+  storyboard?: WrittenStoryboard
 }>
+
+/** 写进哪一份。`documentId` = 他说那句话时看着的原稿；缺席 = 在画布 / 剪辑页说的，写出来的是画布上的草稿镜头。 */
+export type WrittenStoryboard = Readonly<{ operationId: string; documentId?: string }>
 
 /**
  * 计划卡的一行。`group`：这一行所属的一组（「参考卡 2 张」「镜头 4 个」）——相邻行 group 不同时在它前面印一条小标题。
