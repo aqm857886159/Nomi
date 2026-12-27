@@ -283,6 +283,9 @@ try {
       await shoot(win, 'check-canvas-chrome')
     }
     await resizeContent(startWidth)
+    const stage = await rect('.workbench-generation__canvas')
+    const addBar = await rect(CANVAS_ADD_BAR)
+    const zoomBar = await rect(CANVAS_ZOOM_BAR)
     const zoomBefore = await canvasZoomPercent(win)
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)

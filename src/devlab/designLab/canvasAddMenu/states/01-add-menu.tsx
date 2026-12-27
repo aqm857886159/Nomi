@@ -7,7 +7,7 @@
 // 顺序有意义：`labStates.mjs` 按本屏目录里 `NN-*.tsx` 的文件名排序解析，汇总口按同样顺序拼接。
 import React, { type JSX } from 'react'
 import CanvasToolbar, { NodeAddMenu } from '../../../../workbench/generationCanvas/components/CanvasToolbar'
-import { CanvasBottomRow } from '../../../../workbench/generationCanvas/components/CanvasBottomRow'
+import { CanvasBottomRow } from '../../../../workbench/generationCanvas/components/CanvasNavigationStack'
 import { CanvasAddStage } from '../canvasAddMenuLabKit'
 import type { LabState } from '../../labScreen'
 

@@ -33,7 +33,7 @@ Windows 1280 宽开着助手，画布 814，落在第一档；Mac 1440 开着助
 
 ### 5. 这一整块归谁（P0）
 
-这一整块：画布底边那一行怎么摆。归谁：唯一主人 `src/workbench/generationCanvas/components/CanvasBottomRow.tsx`，只管位置；两组各自的按钮仍归原组件。我们哪里绕开了它：此前没有主人，两个组件各摆各的。
+这一整块：画布底边那一行怎么摆。归谁：唯一主人是 `src/workbench/generationCanvas/components/CanvasNavigationStack.tsx` 里导出的 `CanvasBottomRow`，只管位置（不另开文件、不新增自写登记）；两组各自的按钮仍归原组件。我们哪里绕开了它：此前没有主人，两个组件各摆各的。
 
 **成熟实现对照（必填）**
 
