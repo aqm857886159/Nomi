@@ -56,11 +56,11 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       gesture: { source: 'agent' as const, txnId: crypto.randomUUID(), canWrite: () => { project.assertCurrent(); return !project.signal.aborted } } }
     const runtimes = () => deriveStoryboardRowRuntimes({ plan, designId,
       nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions, videoModelOptions })
-    const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes })
+    const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes, projectId })
     // 每一次问都可能被他拒掉，所以逐次收结局，最后合成一个（规则见 `mergeRunOutcomes`）。
     const outcomes: GenerationRunOutcome[] = []
     // 哪几张参考卡要先生成：共用主人的 anchor-wave 意图（与表上「生成未生成的」同一个判据）。
-    const visualAnchors = anchors.filter(value => scope.includes(value.anchor.id) && value.visual)
+    const visualAnchors = anchors.filter(value => scope.includes(value.anchor.id) && value.visual && (value.node || !value.resultUrl))
     const toGenerate = new Set(classifyGenerationScope('anchor-wave', visualAnchors.map(entry => storyboardAnchorScopeItem(entry.anchor.id, entry.node)))
       .filter(row => row.state === 'checked').map(row => row.id))
     for (const entry of visualAnchors) {
@@ -93,6 +93,8 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
         // 已经交回了：整批在后台跑，跑挂由批量自己的失败汇总说话（runPlanWithToasts），这里不再有人等它的结果。
         void batch.catch(() => undefined)
       } else {
+        // 卡没人答就换了项目：照实报停下，不回一句含糊的「已摆出」。
+        if (first.outcome === 'unavailable') project.assertCurrent()
         outcomes.push(first.outcome)
       }
     }

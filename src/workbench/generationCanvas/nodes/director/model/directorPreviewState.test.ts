@@ -13,7 +13,7 @@ import {
   directorProduceState,
 } from './directorPreviewState'
 import { createDefaultProject, normalizeDirectorProject } from './directorProject'
-import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from '../agent/attachCameraMoveToTarget'
+import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from '../agent/directorPreviewReferenceLifecycle'
 
 function director(id: string, preview: Record<string, unknown>): GenerationCanvasNode {
   return { id, kind: 'director', title: '', position: { x: 0, y: 0 }, meta: { directorPreview: { revision: 'dplan-1', ...preview } } } as unknown as GenerationCanvasNode

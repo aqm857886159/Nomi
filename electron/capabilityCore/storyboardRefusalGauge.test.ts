@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createLaneRepeatedFailureTracker, LANE_PROGRESSIVE_FAILURE_BLOCK } from "../agentLane/laneRepeatedFailure.mjs";
-import { refuseIfStoryboardRejected } from "./generationDocumentPlan";
+import { refuseIfStoryboardRejected } from "./generationDocumentPlanPatch";
 import { GenerationRefusal } from "./transportFailure";
 
 /**

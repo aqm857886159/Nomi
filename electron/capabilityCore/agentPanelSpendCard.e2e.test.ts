@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { describeGenerateOutcome } from "../shared/agentLane/generateOutcomeReceipt";
 import { currentPresentation, generationPresentationOutcome } from "../shared/productionGenerationPresentation";
@@ -218,6 +218,40 @@ describe("任务 C：节点上先点了 ↑，卡上「生成剩下 N 段」", (
     await world.renderer.drain();
     expect(world.vendor.executes).toHaveLength(1);
     expect(world.pending()!.shots.map((shot) => [shot.shotId, shot.offer])).toEqual([["shot-1", "taken_by_canvas"], ["shot-2", "undecided"]]);
+  });
+});
+
+describe("报了三条、卡还等着点头，他先在节点上单独出了第 1 条", () => {
+  it.each(["还在出", "已经出完"])("第 1 条%s时回来按「生成 3 条」：第 1 条只扣一次，改过的那句也发不出去，卡上只剩另外两条", async (when) => {
+    const world = spendWorld();
+    await shotsDraft(world);
+    const three = world.pending()!;
+    expect(world.remainingOn(three)).toEqual(["shot-1", "shot-2", "shot-3"]);
+    const node = world.renderer.nodeOf("shot-1")!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const original = world.vendor.answer;
+    world.vendor.answer = async (call) => { if (call === 1) await gate; return original(call); };
+    const alone = world.renderer.nodeUp(node.nodeId);
+    if (when === "已经出完") { release(); await alone; }
+    else await vi.waitFor(() => expect(world.sentShots()).toEqual(["shot-1"]));
+    world.renderer.editNode(node.nodeId, { prompt: "改过的那一句" });
+
+    // 屏幕上还是报三条时的那张卡：按下去被拒，一条都不发。
+    expect(await world.generate(["shot-1", "shot-2", "shot-3"], three)).toMatchObject({ ok: false, message: "generation_quote_changed" });
+    await world.renderer.drain();
+    expect(world.sentShots()).toEqual(["shot-1"]);
+
+    // 卡当场变成另外两条；按下去只发这两条。
+    const two = world.pending()!;
+    expect(world.remainingOn(two)).toEqual(["shot-2", "shot-3"]);
+    expect(await world.generate(["shot-1", "shot-2", "shot-3"], two), "点名把第 1 条带上也不行").toMatchObject({ ok: false });
+    expect(await world.generate(undefined, two)).toEqual({ ok: true, code: "handed_over" });
+    await world.renderer.drain();
+    release();
+    await alone;
+    expect(world.sentShots().sort()).toEqual(["shot-1", "shot-2", "shot-3"]);
+    expect(world.vendor.executes.map((entry) => entry.request.prompt)).not.toContain("改过的那一句");
   });
 });
 

@@ -196,6 +196,7 @@ export const generationCanvasEdgeSchema = z.object({
   viaGroupId: z.string().optional(),
 })
 
+/** @internal 只给测试用 */
 export const generationCanvasSnapshotSchema = z.object({
   nodes: z.array(generationCanvasNodeSchema),
   edges: z.array(generationCanvasEdgeSchema),

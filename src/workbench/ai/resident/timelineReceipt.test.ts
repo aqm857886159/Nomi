@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
 import { rememberTimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
 import type { ResolvedOperation } from '../../timeline/agent/resolveTimelinePlan'
 import type { TimelineState } from '../../timeline/timelineTypes'
@@ -42,18 +41,6 @@ describe('聊天里的时间轴回执', () => {
     expect(facts?.summary).toContain('missLonger')
     expect(facts?.summary).toContain('why_source_end')
     expect(facts?.output).toBe(`- ${facts?.summary}`)
-  })
-
-  it('撤掉以后那一行留在原处、写「已撤销」、没有可点的东西', () => {
-    stepOf.mockReturnValue(step('undone'))
-    const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
-    expect(facts).toMatchObject({ undone: true, expanded: true })
-    expect(facts.trailing).toContain('agentPanelV4.receiptUndone')
-    expect(facts).not.toHaveProperty('undoable')
-    expect(facts).not.toHaveProperty('jumpable')
-    const row = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '改', status: 'output-available' as const, ...facts } }
-    const other = { kind: 'tool' as const, receipt: { action: 'read' as const, label: '读', status: 'output-available' as const } }
-    expect(collapseV4Flow([other as never, row as never], t)).toContainEqual(row)
   })
 
   it('改完创作者又手改过：撤销钮和「完成」照旧，带一句「按 ⌘Z」', () => {

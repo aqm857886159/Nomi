@@ -95,7 +95,10 @@ export function SettingsDialog({
   const [modelsMounted, setModelsMounted] = React.useState(initialTab === 'models')
   // 「去配置 KIE」这类请求：切到模型 tab 还不够，得让模型工作区直接落到那家的 Key 输入页。
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(initialModelPageRequest)
-  React.useEffect(() => { if (initialModelPageRequest) setModelPageRequest(initialModelPageRequest) }, [initialModelPageRequest])
+  React.useEffect(() => setModelPageRequest(initialModelPageRequest), [initialModelPageRequest])
+  const [modelHomeRequest, requestModelHome] = React.useReducer((n: number) => n + 1, 0)
+  const [automationVisit, resetAutomation] = React.useReducer((n: number) => n + 1, 0)
+  const editedFields = React.useRef(new WeakSet<Element>())
   // t 随语言变化重渲，渲染时读 getAppLocale() 即拿最新值（沿用 LanguageMenuButton 的做法）。
   const locale = getAppLocale()
   const [automationPolicy, setAutomationPolicy] = React.useState<AutomationPolicySettings>(defaultAutomationPolicySettings)
@@ -132,7 +135,23 @@ export function SettingsDialog({
       : { tab: nextTab, section: nextSection })
   }, [])
 
-  React.useEffect(() => selectTab(initialTab, initialSection), [initialTab, initialSection, selectTab])
+  // 只有用户点左栏才要求回到首层。外部传来的平台和设置项深链仍按原目标打开。
+  const selectFromNav = (id: SettingsTab) => {
+    if (id === 'models') {
+      setModelPageRequest(null)
+      const workspace = contentRef.current?.querySelector<HTMLElement>('[data-settings-model-workspace]')
+      // 不卸载仍在编辑的表单。只记录输入控件身份，不读、不保存输入内容。
+      const editing = workspace && (hasSettingsUnsavedChanges(workspace)
+        || Array.from(workspace.querySelectorAll('input, textarea')).some(field => editedFields.current.has(field)))
+      if (!editing) requestModelHome()
+    }
+    if (id === 'automation' && tab === id && contentRef.current?.querySelector('[data-settings-section="mcp-assistant-connections"]')) {
+      resetAutomation()
+    }
+    selectTab(id)
+  }
+
+  React.useEffect(() => selectTab(initialTab, initialSection), [initialTab, initialSection, initialModelPageRequest, selectTab])
 
   React.useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -256,7 +275,7 @@ export function SettingsDialog({
                         '!h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full',
                         '[&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal',
                       )}
-                      onClick={() => selectTab(id)}
+                      onClick={() => selectFromNav(id)}
                     >
                       <span className="flex items-center gap-2 text-left text-body-sm leading-4">
                         <Icon size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0" aria-hidden="true" />
@@ -276,18 +295,24 @@ export function SettingsDialog({
           className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
           {modelsMounted ? (
-            // 模型管理是独立工作区，首次访问后保持挂载。切走再回来时，向导步骤和脚本草稿不会重置。
+            // 工作区常驻。左栏重选只重置浏览路径，不重建工作区或中断编辑。
             <div
               hidden={tab !== 'models'}
               style={{ display: tab !== 'models' ? 'none' : undefined }}
               data-settings-page="models"
               data-settings-model-workspace
+              onInputCapture={({ target }) => {
+                if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement
+                  && ['text', 'password', 'url', 'number'].includes(target.type))) {
+                  editedFields.current.add(target)
+                }
+              }}
               data-settings-section="models"
               className="flex h-full min-h-0 flex-col overflow-hidden [&_[data-model-settings-page]>header]:pr-14 [&>div:not([data-model-settings-page])>:first-child]:pr-14"
             >
               {/* 本地 Suspense 保住懒加载边界；没有访问模型页时仍不会下载接入模块。 */}
               <React.Suspense fallback={<div className="px-5 py-4 pr-14 text-caption text-nomi-ink-40">{t('settings.automation.loading')}</div>}>
-                <OnboardingDrawer pageRequest={modelPageRequest} dataSourceRequested={section === 'tikhub-connector'} />
+                <OnboardingDrawer pageRequest={modelPageRequest} homeRequest={modelHomeRequest} dataSourceRequested={section === 'tikhub-connector'} />
               </React.Suspense>
             </div>
           ) : null}
@@ -312,6 +337,7 @@ export function SettingsDialog({
                         selectionRole="toggle"
                         density="compact"
                         fit="content"
+                        allowReselect
                         value={preference}
                         onChange={(next) => setColorSchemePreference(next as typeof preference)}
                         options={[
@@ -391,7 +417,8 @@ export function SettingsDialog({
             >
               {automationPolicyBanner}
               <AiModelsSection
-                initialView={section === 'model-box-subpage' ? 'model-box' : 'main'}
+                view={section === 'model-box-subpage' ? 'model-box' : 'main'}
+                onViewChange={(view) => selectTab('ai', view === 'model-box' ? 'model-box-subpage' : null)}
                 settings={automationPolicy}
                 onChange={updateAutomationPolicy}
               />
@@ -404,7 +431,7 @@ export function SettingsDialog({
               className="m-0 flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-0 p-0"
             >
               {automationPolicyBanner}
-              <AutomationPermissionsSection settings={automationPolicy} onChange={updateAutomationPolicy} />
+              <AutomationPermissionsSection key={automationVisit} settings={automationPolicy} onChange={updateAutomationPolicy} />
             </fieldset>
           ) : tab === 'about' ? (
             <div className="flex h-full min-h-0 flex-col overflow-hidden" data-board="settings.about.unified">

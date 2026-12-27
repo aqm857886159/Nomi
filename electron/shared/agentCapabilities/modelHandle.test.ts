@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { modelHandleOf, resolvedModelNameOf, resolveModelForTask, resolveModelHandle } from "./modelHandle";
-import { EVERY_VARIANT, installModelNameSourceLookup, resolveModelArchetype } from "../modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype } from "../modelArchetypes";
+import { installModelNameSourceLookup } from "../modelArchetypes/modelNameSource";
 import { modeForInputs } from "../modelArchetypes/modeForInputs";
 
 const rows = [

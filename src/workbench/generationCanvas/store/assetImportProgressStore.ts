@@ -79,6 +79,7 @@ export function ensureAssetImportProgressBridge(): void {
   })
 }
 
+/** @internal 只给测试用 */
 export function __detachAssetImportProgressBridgeForTests(): void {
   detach?.()
   detach = undefined

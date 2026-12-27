@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createModuleRegistry } from "./moduleRegistry";
 import { compileExecutionContract, type ExecutionContractV1, type PlanCandidate } from "./executionContract";
 import {
-  assertGenerationProviderCapabilities,
-  GenerationProviderCapabilityError,
   GenerationProviderRequestError,
   createGenerationRuntimeAdapter,
   resolveExecutionContract,
@@ -174,20 +172,8 @@ describe("GenerationRuntimeAdapter", () => {
     const videoPrepared = adapter.prepare({ contract: videoContract, binding: videoBinding });
     await expect(adapter.submit({ contract: imageContract, binding: imageBinding, expectedProviderRequestHash: imagePrepared.providerRequestHash })).resolves.toMatchObject({ providerTaskId: "image-task-1" });
     await expect(adapter.submit({ contract: videoContract, binding: videoBinding, expectedProviderRequestHash: videoPrepared.providerRequestHash })).resolves.toMatchObject({ providerTaskId: "video-task-1" });
-    expect(imageSubmit).toHaveBeenCalledWith(expect.objectContaining({ endpointShape: "image" }), imageBinding.providerIdempotencyKey);
-    expect(videoSubmit).toHaveBeenCalledWith(expect.objectContaining({ endpointShape: "video" }), videoBinding.providerIdempotencyKey);
-  });
-
-  it("keeps the full recovery assertion available for callers that explicitly require it", () => {
-    const submit = vi.fn();
-    const provider: GenerationProvider = {
-      providerId: "provider.image",
-      capabilities: { submitIdempotency: false, query: true, reconcile: true, cancel: true },
-      buildRequest: (input: GenerationProviderRequestInputV1) => input,
-      submit,
-    };
-    expect(() => assertGenerationProviderCapabilities(provider)).toThrow(GenerationProviderCapabilityError);
-    expect(submit).not.toHaveBeenCalled();
+    expect(imageSubmit).toHaveBeenCalledWith(expect.objectContaining({ endpointShape: "image" }), imageBinding.providerIdempotencyKey, imagePrepared.providerRequestHash);
+    expect(videoSubmit).toHaveBeenCalledWith(expect.objectContaining({ endpointShape: "video" }), videoBinding.providerIdempotencyKey, videoPrepared.providerRequestHash);
   });
 
   it("submits an observe-only provider without requiring native retry or cancel", async () => {

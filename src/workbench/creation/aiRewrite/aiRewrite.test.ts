@@ -188,15 +188,6 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     expect(getRewriteSession(host.state)).toBeNull()
   })
 
-  it('撤销：接受是撤销栈里的一条，Ctrl+Z 回到改写前', async () => {
-    await runToResult()
-    const before = host.state.doc.toJSON()
-    controller.accept()
-    expect(host.state.doc.toJSON()).not.toEqual(before)
-    host.undo()
-    expect(host.state.doc.toJSON()).toEqual(before)
-  })
-
   it('多段选区：接受后换成新的几段，周围不动', async () => {
     host.select(1, host.state.doc.content.size - 1)
     controller.open()
@@ -518,19 +509,6 @@ describe('键盘：Enter 接受、Esc 放弃（焦点在文档里时由插件处
     expect(getRewriteSession(host.state)?.status).toBe('result')
     expect(host.text()).toBe([P1, P2, P3].join('\n'))
     expect(press(key)).toBe(true)
-    expect(getRewriteSession(host.state)).toBeNull()
-  })
-
-  it('结果态 Enter = 接受', async () => {
-    await runToResult()
-    expect(press('Enter')).toBe(true)
-    expect(host.text()).toBe([P1, '慢慢展开纸条。', P3].join('\n'))
-  })
-
-  it('Esc = 放弃，原文不变', async () => {
-    await runToResult()
-    expect(press('Escape')).toBe(true)
-    expect(host.text()).toBe([P1, P2, P3].join('\n'))
     expect(getRewriteSession(host.state)).toBeNull()
   })
 

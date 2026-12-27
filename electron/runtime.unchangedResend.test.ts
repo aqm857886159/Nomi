@@ -18,21 +18,16 @@ vi.mock("electron", () => ({
     decryptString: (b: Buffer) => b.toString(),
   },
 }));
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  requestRendererDecision: vi.fn(async () => ({ confirmed: true })),
-  requestRenderer: vi.fn(async (operation: string) => { throw new Error(`unexpected renderer operation: ${operation}`); }),
-}));
-
 import { buildWorld, type World } from "../tests/world";
 import { makeApiKeyRecordFromPlain } from "./catalog/secrets";
 import { runTask } from "./runtime";
-import { mintSpendGrant } from "./spendGrant";
 import { SubmissionNotDispatchedError } from "./productionRun/submissionOutbox";
 import { runTaskIpcGuard } from "./tasks/taskIpcGuard";
 import { GENERATION } from "./shared/observability/errorTaxonomyDomains";
 import { classifyGenerationError } from "../src/workbench/observability/classifyError";
 import { buildCatalogTaskRequest } from "../src/workbench/generationCanvas/runner/catalogTaskActions";
 import type { GenerationCanvasNode } from "../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 type Setup = { apiKey?: string | null; baseUrlHint?: string; model?: Record<string, unknown>; mappings?: Array<["text_to_image" | "image_edit", Record<string, unknown>]> };
 
@@ -80,7 +75,7 @@ async function sendFromCanvas(references?: string[]) {
   const node = { id: "n1", kind: "image", title: "n1", prompt: "远景，雨后天台", position: { x: 0, y: 0 }, meta: { modelVendor: "relay", modelKey: "paint" } } as GenerationCanvasNode;
   const built = buildCatalogTaskRequest(node, references ? { references: { referenceImages: references } } : {});
   try {
-    await runTaskIpcGuard({}, () => runTask({ vendor: built.vendor, request: { ...built.request, extras: { ...built.request.extras, grantId: mintSpendGrant({ nodeIds: ["n1"] }) } } })
+    await runTaskIpcGuard({}, () => runTask(...approvedSend({ vendor: built.vendor, request: { ...built.request, extras: built.request.extras } }))
       .catch((error: unknown) => { throw new SubmissionNotDispatchedError(error as Error, "never_reached_network"); }));
     return "sent";
   } catch (error) {
@@ -137,7 +132,7 @@ describe("缺参考图：没改时一笔不发，补上图点重试发出 1 笔"
     const vendorReceived = vi.fn(async () => new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/out.png" }] }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", vendorReceived);
     open({ mappings: [["image_edit", { ...textBody, image: "{{request.params.referenceImages}}" }]] });
-    const send = (extras: Record<string, unknown>) => runTaskIpcGuard({}, () => runTask({ vendor: "relay", request: { kind: "image_edit", prompt: "雨后天台", extras: { modelKey: "paint", grantId: mintSpendGrant({ nodeIds: ["n1"] }), nodeId: "n1", ...extras } } })
+    const send = (extras: Record<string, unknown>) => runTaskIpcGuard({}, () => runTask(...approvedSend({ vendor: "relay", request: { kind: "image_edit", prompt: "雨后天台", extras: { modelKey: "paint", nodeId: "n1", ...extras } } }))
       .catch((error: unknown) => { throw new SubmissionNotDispatchedError(error as Error, "never_reached_network"); }))
       .then(() => "sent", (error: Error) => classifyGenerationError(error.message).kind);
     expect(await send({})).toBe("input");

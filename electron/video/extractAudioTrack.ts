@@ -32,7 +32,6 @@ export const AUDIO_TRACK_MAX_SECONDS = 3000;
 type ExtractAudioTrackPayload = {
   videoUrl: string;
   projectId: string;
-  forceRerun?: boolean;
 };
 
 type ExtractAudioTrackResult = {
@@ -117,7 +116,6 @@ export async function extractAudioTrack(
       bucket: "audio-track",
       sourceUrl: videoUrl,
       recipe: buildAudioTrackArgs("", ""),
-      force: payload.forceRerun,
       produce: async () => {
         signal?.throwIfAborted();
         await runFfmpeg(ffmpegPath, buildAudioTrackArgs(filePath, outPath), signal);

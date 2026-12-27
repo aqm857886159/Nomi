@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelArchetype, ModelParameterControl } from "./types";
 import type { VideoModelCandidate } from "./recommendation";
 import { MINIMAX_H3_ARCHETYPE } from "./minimaxH3";
-import { applyMergeProposal, applySplitProposal, resolveGenerationPlan } from "./planResolver";
-import type { PlanShotInput } from "./planResolver";
+import { resolveGenerationPlan } from "./planResolver";
 
 const candidateFor = (archetype: ModelArchetype, modelKey = archetype.id, provider = "kie"): VideoModelCandidate => ({
   provider,
@@ -220,33 +219,6 @@ describe("planResolver · 拆条建议", () => {
     const pieces = splitProposals[0]!.pieces.map((piece) => piece.durationSec);
     expect(pieces).toEqual([10, 9, 5]);
     expect(pieces.every((value) => value >= 5 && value <= 10)).toBe(true);
-  });
-});
-
-describe("planResolver · 采纳建议（应用函数）", () => {
-  it("applyMergeProposal：原位替换、保持镜序、时长求和、锚取并集", () => {
-    const shots: PlanShotInput[] = [
-      { id: "shot1", durationSec: 5, sceneAnchorId: "s1", anchorIds: ["anchor-1"] },
-      { id: "shot2", durationSec: 5, sceneAnchorId: "s1", anchorIds: ["anchor-1"] },
-      { id: "shot3", durationSec: 4, sceneAnchorId: "s2", anchorIds: ["anchor-2"] },
-    ];
-    const { mergeProposals } = resolveGenerationPlan({ shots, candidates: [candidateFor(ENUM_CAP_ARCHETYPE)] });
-    const merged = applyMergeProposal(shots, mergeProposals[0]!);
-    expect(merged.map((shot) => shot.id)).toEqual(["merge-shot1+shot2", "shot3"]);
-    expect(merged[0]!.durationSec).toBe(10);
-    expect(merged[0]!.anchorIds).toEqual(["anchor-1"]);
-    expect(merged[0]!.sceneAnchorId).toBe("s1");
-  });
-
-  it("applySplitProposal：拆成连续镜、首镜保 id、段时长为建议值", () => {
-    const shot: PlanShotInput = { id: "long", durationSec: 40, sceneAnchorId: "s1", anchorIds: ["anchor-1"] };
-    const { splitProposals } = resolveGenerationPlan({ shots: [shot], candidates: [H3] });
-    const pieces = applySplitProposal(shot, splitProposals[0]!);
-    expect(pieces).toHaveLength(3);
-    expect(pieces[0]!.id).toBe("long");
-    expect(pieces[1]!.id).toBe("long-2");
-    expect(pieces[2]!.durationSec).toBe(10);
-    expect(pieces[0]!.anchorIds).toEqual(["anchor-1"]);
   });
 });
 

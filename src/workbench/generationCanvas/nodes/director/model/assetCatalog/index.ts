@@ -3,7 +3,7 @@
  * [OUTPUT]: curated catalog plus planner-safe compact projection
  * [POS]: single owner for the pre-cutover 3D-BOX inventory; runtime wiring is intentionally deferred
  */
-import type { AssetRecord, PlannerAsset } from './types'
+import type { AssetRecord } from './types'
 import { STORYAI_POSES } from './staticPoses'
 import { UAL_ACTIONS, UAL_MANNEQUIN_FILE, UAL_MANNEQUIN_HEIGHT_M } from './ualActions'
 
@@ -41,7 +41,4 @@ export const DIRECTOR_ASSET_CATALOG: AssetRecord[] = [
   prop('set-door-square', 'src/assets/director/props/kenney-door-square.glb', ['set-piece', 'building', 'door'], '方门', 'Square door', [0.3943, 0.9183, 2.1], sourceKenneyBuilding),
   prop('set-roof-flat', 'src/assets/director/props/kenney-roof-flat.glb', ['set-piece', 'building', 'roof'], '平屋顶', 'Flat roof', [2.3945, 2.3945, 0.4], sourceKenneyBuilding),
 ]
-
-const level = (asset: AssetRecord): PlannerAsset['dimensionsLevel'] => asset.kind === 'action' || asset.kind === 'pose' ? 'animation' : asset.kind === 'setPiece' ? 'building' : (asset.dimensionsM?.heightM ?? 0) > 2 ? 'street' : (asset.dimensionsM?.widthM ?? 0) > 0.8 ? 'room' : 'handheld'
-export const DIRECTOR_PLANNER_ASSETS: PlannerAsset[] = DIRECTOR_ASSET_CATALOG.map(({ dimensionsM: _dimensionsM, file: _file, source: _source, license: _license, modified: _modified, anchors: _anchors, origin: _origin, clipName: _clipName, derivativeFile: _derivativeFile, rig: _rig, durationSec: _durationSec, loop: _loop, rootMotion: _rootMotion, requiresStanding: _requiresStanding, inspection: _inspection, ...asset }) => ({ ...asset, dimensionsLevel: level(DIRECTOR_ASSET_CATALOG.find((entry) => entry.id === asset.id)!)}))
 

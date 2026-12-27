@@ -11,12 +11,18 @@ import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
 // Match the real macOS GPU backend for WebGL states; software shader compilation can block the page.
 // 大图不许先拿空白顶着、晚一拍再补画（Chromium 的 checker imaging）：`complete` 已经是真，图还没画出来，
 // 截到的有时是空的（video-node-next/vn-02 的截帧）。关掉它，画面里有图就一定画好了才出帧。
-test.use({ launchOptions: { args: ['--disable-checker-imaging', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] } })
+// 页面变了一小块，浏览器默认只补画那一块，接缝处的缩放图和圆角会留下几个差一两级的点，留不留看当次先后。
+// 图号按原图算，这几个点就够换一个号（2026-12-27，同一提交两轮差 17 格）。关掉局部补画，每次都整块重画。
+// 显卡画图时，同一张图缩小取哪一档也随谁先画变；统一不用显卡画页面（云端本来就没有），3D 照旧用显卡。
+test.use({ launchOptions: { args: ['--disable-checker-imaging', '--disable-partial-raster', '--disable-gpu-rasterization', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] } })
 // 导演台两屏按真机走查窗口内容区取景（1280×933），格子与真机截图同尺寸才能并排比
 const DIRECTOR_SCREENS = new Set(['director-3dbox', 'director-refine'])
 const selection = process.env.NOMI_LAB_PAIR_FILE
 const included = selection && new Set(JSON.parse(fs.readFileSync(selection, 'utf8')))
 const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
+// 每一格里的「现在」都是这一刻：已经跑了几秒、几点几分、多久以前，都不随哪天哪轮跑变。只停日期，动画和定时器照走。
+// 比样张里写着的日期都晚，不然「3 天前」会变成还没到。
+const LAB_NOW = new Date('2026-12-27T00:00:00Z')
 
 for (const screen of LAB_SCREEN_IDS) {
   if (requestedScreen && screen !== requestedScreen) continue
@@ -67,15 +73,8 @@ for (const screen of LAB_SCREEN_IDS) {
     for (const state of selected) {
       test(`状态 ${state.id} · ${state.name}`, async ({ page }) => {
         if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
-        if (screen === 'storyboard' && state.id === 'sb-row-06-generating') {
-          // Fix only Date: real animation/timers still run, while elapsed narration is deterministic.
-          await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
-        }
-        if ((screen === 'primitives-surfaces' && state.id === 'ps-28-feedback-dialog')
-          || (screen === 'agent-panel-v4' && state.id.startsWith('v4-feedback-report-idle'))) {
-          // 反馈卡第一行印「这次对话停下了 · 时:分」，取的是当前时间——不固定时钟，这一格每趟都差几十个像素。
-          await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
-        }
+        // process-feedback 连定时器一起停，见下面它自己那一段。
+        if (screen !== 'process-feedback') await page.clock.setFixedTime(LAB_NOW)
         const actionPreview = screen === 'director-crowd' && /^crowd-03-action-picker-(zh|en)$/.test(state.id)
         if (actionPreview) {
           // THREE.Clock 的起点和采样均取 performance.now()。只固定这两页的采样时间，保留真实加载、渲染帧和骨骼。

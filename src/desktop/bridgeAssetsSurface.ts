@@ -5,6 +5,7 @@
  * `assets: DesktopAssetsSurface` 组装。
  */
 import type { MediaImportRejection, StorageCapacity } from '../../electron/shared/contracts/mediaImportPolicy'
+import type { AssetSound, AssetSoundRequest } from '../../electron/shared/agentCapabilities/assetRead'
 import type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 import type { DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 
@@ -78,6 +79,9 @@ export type DesktopAssetsSurface = {
   ensurePreview?: (payload: { url: string; projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding; requestId?: string }) => Promise<{ thumbnailUrl?: string; previewState?: string } | null>
   /** 撤回一个在途的补预览（同一窗口发起的 requestId）：主进程杀子进程、删产物。 */
   cancelPreview?: (payload: { requestId: string }) => Promise<boolean>
+  /** 一条素材（或其中一截）哪几段有声；撤回或窗口没了 → null。 */
+  readSound?: (payload: AssetSoundRequest & { requestId: string }) => Promise<AssetSound | null>
+  cancelReadSound?: (payload: { requestId: string }) => Promise<boolean>
   /**
    * 引导示例项目的预置成图 → 项目资产，回 clientId → nomi-local URL。
    * 必须走主进程：渲染侧只有构建产物 URL（dev 是 dev-server 地址、打包版是带哈希的 file://），

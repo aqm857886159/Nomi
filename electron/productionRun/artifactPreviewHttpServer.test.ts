@@ -1,15 +1,29 @@
 import fs from 'node:fs'
 import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { PassThrough, Readable } from 'node:stream'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { handleArtifactPreviewHttpRequest, startArtifactPreviewHttpServer } from './artifactPreviewHttpServer'
+import { handleArtifactPreviewHttpRequest } from './artifactPreviewHttpServer'
 
 const roots: string[] = []
 const closes: Array<() => Promise<void>> = []
+
+/** 生产里由本机 RPC server 接到请求后转给它；这里只起一个同样转发的壳。 */
+async function startPreviewServer(service: Parameters<typeof handleArtifactPreviewHttpRequest>[2]): Promise<{ port: number; close: () => Promise<void> }> {
+  const server = http.createServer((req, res) => { void handleArtifactPreviewHttpRequest(req, res, service) })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    port: (server.address() as AddressInfo).port,
+    close: () => new Promise<void>((resolve) => {
+      server.close(() => resolve())
+      server.closeAllConnections()
+    }),
+  }
+}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -84,7 +98,7 @@ describe('production artifact preview HTTP server', () => {
         return { filePath, expiresAt: new Date(Date.now() + 60_000).toISOString() }
       },
     }
-    const server = await startArtifactPreviewHttpServer(service as never)
+    const server = await startPreviewServer(service as never)
     closes.push(server.close)
 
     const full = await fetch(`http://127.0.0.1:${server.port}/production-preview?preview=valid`)
@@ -123,35 +137,6 @@ describe('production artifact preview HTTP server', () => {
     await expect(fetch(`http://127.0.0.1:${server.port}/production-preview`).then((response) => response.status)).resolves.toBe(404)
     await expect(fetch(`http://127.0.0.1:${server.port}/production-preview?preview=forged`).then((response) => response.status)).resolves.toBe(404)
     await expect(fetch(`http://127.0.0.1:${server.port}/production-preview?preview=valid`, { method: 'POST' }).then((response) => response.status)).resolves.toBe(404)
-  })
-
-  it('serves a canvas-asset preview token via the same endpoint when production resolution declines (交付④)', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-preview-http-asset-'))
-    roots.push(root)
-    const filePath = path.join(root, 'gen.png')
-    fs.writeFileSync(filePath, 'ABCDE')
-    const service = {
-      // production 解析对 asset token 抛（kind 不符）。
-      resolveArtifactPreview(token: string) {
-        if (token === 'asset-tok') throw new Error('Preview token kind mismatch')
-        throw new Error('invalid')
-      },
-      // 同一 server 增设 asset 解析器（真实由 App 层用 resolveProjectRelativePath 注入）。
-      resolveAssetPreview(token: string) {
-        if (token !== 'asset-tok') throw new Error('invalid')
-        return { filePath, expiresAt: new Date(Date.now() + 60_000).toISOString() }
-      },
-    }
-    const server = await startArtifactPreviewHttpServer(service as never)
-    closes.push(server.close)
-
-    const res = await fetch(`http://127.0.0.1:${server.port}/production-preview?preview=asset-tok`)
-    expect(res.status).toBe(200)
-    expect(res.headers.get('access-control-allow-origin')).toBe('*')
-    expect(await res.text()).toBe('ABCDE')
-
-    // 两个解析器都拒的 token → 404（fail-closed）。
-    await expect(fetch(`http://127.0.0.1:${server.port}/production-preview?preview=nope`).then((r) => r.status)).resolves.toBe(404)
   })
 
   it.each([
@@ -193,7 +178,7 @@ describe('production artifact preview HTTP server', () => {
         throw new Error('invalid')
       },
     }
-    const server = await startArtifactPreviewHttpServer(service as never)
+    const server = await startPreviewServer(service as never)
     closes.push(server.close)
 
     const uncaught: unknown[] = []
@@ -271,7 +256,7 @@ describe('production artifact preview HTTP server', () => {
         throw new Error('invalid')
       },
     }
-    const server = await startArtifactPreviewHttpServer(service as never)
+    const server = await startPreviewServer(service as never)
     closes.push(server.close)
 
     await new Promise<void>((resolve, reject) => {
@@ -314,7 +299,7 @@ describe('production artifact preview HTTP server', () => {
         throw new Error('invalid')
       },
     }
-    const server = await startArtifactPreviewHttpServer(service as never)
+    const server = await startPreviewServer(service as never)
     closes.push(server.close)
 
     const res = await fetch(`http://127.0.0.1:${server.port}/production-preview?preview=vanished`)
@@ -364,7 +349,7 @@ describe('production artifact preview HTTP server', () => {
         throw new Error('invalid')
       },
     }
-    const server = await startArtifactPreviewHttpServer(service as never)
+    const server = await startPreviewServer(service as never)
     closes.push(server.close)
 
     const uncaught: unknown[] = []

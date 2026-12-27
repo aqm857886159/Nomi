@@ -751,6 +751,11 @@ export const zhGenerationCommon = {
     copySourceMissing: '独立副本（源节点已不存在）',
     connectHere: '连接到此节点',
     startConnection: '从此节点开始连线',
+    renderError: {
+      title: '这张卡暂时显示不出来',
+      description: '图和字都还在。',
+      retry: '再试一次',
+    },
     panoramaActions: '全景图操作',
     panoramaPreview: '全景预览',
     reupload: '重新上传',
@@ -839,6 +844,8 @@ export const zhGenerationCommon = {
   spend: {
     resend: { title: { image: '再发一次这张图片？', video: '再发一次这段视频？', other: '再发一次？' }, unknown: '上一次没等到结果，可能已经扣费。\n再发一次可能会再扣一次钱。', unretrieved: '上一次已经提交，只是没取回来。先取消，再点「重新取回」就行。\n再发一次可能会再扣一次钱。', waiting: '上一次还没结束。\n再发一次可能会再扣一次钱。' },
     agentNotice: '经 AI 助手驱动 · 需你确认生成',
+    madeWithProvider: '{{model}}（{{provider}}）',
+    cardFailed: '确认卡没显示出来，这次没有生成。再点一次试试。',
     agentNoticePlan: '经 AI 助手驱动 · 需你确认生成',
     cancel: '取消',
     confirm: '确认生成',
@@ -1596,6 +1603,8 @@ export const zhGenerationCommon = {
     startTitle: '开始生成',
     confirmGenerate: '生成',
     unavailable: '还不能生成：{{notice}}',
+    unsendable_one: '另有 {{count}} 个现在发不出去，没算在里面：{{reason}}',
+    unsendable_other: '另有 {{count}} 个现在发不出去，没算在里面：{{reason}}',
     unretrieved: '结果未取回，重发需确认',
     confirmResend_one: '{{count}} 张还没取回结果，已跳过。重发前请在画布上确认。',
     confirmResend_other: '{{count}} 张还没取回结果，已跳过。重发前请在画布上确认。',
@@ -1997,6 +2006,7 @@ export const zhGenerationCommon = {
       queuedNth: '排队中 · 第 {{index}}/{{total}}',
       stoppedManual: '已停止剩余镜头。想继续可从这里接着拍。',
       // 已停的另外几种真实原因（2026-09-29：以前一律说成「预算已用完」）。没有能按的「继续」时，文案里说清能做什么。
+      stoppedAnchorDetached: '参考卡在提交前已删除。请重新生成参考图并确认形象，或在任务面板取消这次制作。',
       stoppedAfterFailure: '前面有镜头没生成成功，这一镜还没开拍。选中它可以单独生成，或在任务面板取消这次制作。',
       stoppedForRecovery: 'Nomi 重启后要先核对之前在跑的镜头，这一镜还没开拍。打开任务面板核对。',
       stoppedCancelled: '这次制作已取消，这一镜没有开拍。选中它可以单独生成。',
@@ -2870,6 +2880,11 @@ export const enGenerationCommon = {
     copySourceMissing: 'Independent copy (source node no longer exists)',
     connectHere: 'Connect to this node',
     startConnection: 'Start a connection from this node',
+    renderError: {
+      title: "This card can't be shown right now",
+      description: 'Your image and text are safe.',
+      retry: 'Try again',
+    },
     panoramaActions: 'Panorama actions',
     panoramaPreview: 'Panorama preview',
     reupload: 'Upload again',
@@ -2956,6 +2971,8 @@ export const enGenerationCommon = {
   spend: {
     resend: { title: { image: 'Send this image again?', video: 'Send this video again?', other: 'Send it again?' }, unknown: 'The last request got no result and may have been charged.\nSending it again may charge you again.', unretrieved: 'The last one was submitted but not retrieved. Cancel, then use "Retrieve again".\nSending it again may charge you again.', waiting: 'The last request has not finished.\nSending it again may charge you again.' },
     agentNotice: 'Started by an AI assistant · Your approval is required before generating',
+    madeWithProvider: '{{model}} ({{provider}})',
+    cardFailed: 'The confirmation card could not be shown, so nothing was generated. Try again.',
     agentNoticePlan: 'Started by an AI assistant · Your approval is required before generating',
     cancel: 'Cancel',
     confirm: 'Confirm generation',
@@ -3683,6 +3700,8 @@ export const enGenerationCommon = {
     startTitle: 'Start generation',
     confirmGenerate: 'Generate',
     unavailable: 'Cannot generate yet: {{notice}}',
+    unsendable_one: '1 more cannot be sent right now and is not counted: {{reason}}',
+    unsendable_other: '{{count}} more cannot be sent right now and are not counted: {{reason}}',
     unretrieved: 'Result not retrieved. Confirm before resending.',
     confirmResend_one: 'Skipped 1 request with an unretrieved result. Confirm on the canvas before resending.',
     confirmResend_other: 'Skipped {{count}} requests with unretrieved results. Confirm on the canvas before resending.',
@@ -4083,6 +4102,7 @@ export const enGenerationCommon = {
       stoppedManual: 'Remaining shots stopped. Continue filming from here.',
       // The other real reasons a run stops (2026-09-29: all of them used to read as "budget ran out"). Without a working
       // "continue", the sentence itself says what the user can do.
+      stoppedAnchorDetached: 'A reference card was deleted before submission. Regenerate the reference image and approve the look, or cancel the run in Tasks.',
       stoppedAfterFailure: 'An earlier shot failed, so this one hasn\'t started. Select it to generate it on its own, or cancel the run in Tasks.',
       stoppedForRecovery: 'After restarting, Nomi has to check the shots that were running, so this one hasn\'t started. Open Tasks to check them.',
       stoppedCancelled: 'This run was cancelled before this shot started. Select it to generate it on its own.',

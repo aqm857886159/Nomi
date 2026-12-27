@@ -36,6 +36,7 @@ declareStoreLifetime({
  *   留在 store 里 = 新项目的分镜规划入口指着旧项目。
  * - `canvasFitNonce` / `canvasFitCategoryId`：一次「把画布缩放到合适」的请求。
  *   不清的话，新项目第一帧会执行一条为上一个项目发出的适配。
+ * @internal 只给测试用
  */
 export const workbenchStoreLifetime = declareStoreLifetime({
   store: 'useWorkbenchStore',

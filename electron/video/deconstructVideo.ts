@@ -11,7 +11,7 @@ import pLimit from "p-limit";
 // 单帧会漏掉「出现又消失」的字幕/角标/价格——同一镜的 3 帧里，下载弹窗只在第 3 帧出现。
 // 而多帧几乎白送：image token 线性涨，**墙钟只慢 26%**（8.8s → 11.1s，瓶颈在模型思考不在传图）。
 //
-// 为什么 maxTokens 给到 4000：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
+// 为什么 maxTokens 给到 4000（`deconstructSpend.DECONSTRUCT_MAX_TOKENS`）：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
 // completion_tokens。给小了 → 正文为空 + finishReason='length'，看着像模型不行，其实是自己截断的。
 import { detectShotCuts } from "./detectShotCuts";
 import { extractVideoFrameToAsset, resolveVideoLocalPath } from "./extractVideoFrame";
@@ -23,23 +23,21 @@ import {
   type ShotBoundary,
 } from "./shotTimeline";
 import {
+  hasTranscript,
   resolveTranscribeLeg,
   transcribeLanguage,
   transcribeVideo,
 } from "./understanding";
-export { resolveTranscribeLeg, type TranscribeLegResolution } from "./understanding";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
 import type { ShotCutCoverage } from "../shared/canvas/shotTable";
-import { firstString, isJsonRecord, parseLooseJsonObject, trim } from "../jsonUtils";
+import { firstString, trim } from "../jsonUtils";
 // main 上 chooseTextModel/resolveTextBrainKeys 已从 agentChatV2 抽到 textBrainResolver（1040 commit 间的重构）；
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
 import { resolveVisionLeg, type VisionLegIdentity } from "./deconstructVisionLeg";
-import { runTask } from "../runtime";
-import { TOKEN_ADMISSION, stoppableAdmission, type TaskAdmission } from "../tasks/taskSpend";
+import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
+import { openDeconstructBatch, shotReadingOf, type DeconstructBatch } from "./deconstructSpend";
 import { findExecutableModel } from "../catalog/executableModel";
 import { desktopT } from "../i18n";
-import { isSpendAuthorizationError } from "../spendGrant";
-import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { logError, logInfo } from "../logging/logger";
 
 /** 用户自定义列：`hint` 会拼进 VLM 的输出 schema —— 你想让 AI 关注什么，就加一列告诉它。 */
@@ -85,7 +83,7 @@ export type DeconstructVideoPayload = {
   concurrency?: number;
   /** Retry only these measured shot indexes; all boundaries and dialogue timing remain derived from the source. */
   shotIndexes?: number[];
-  /** 这次拆解挂在哪个画布节点上（分镜表节点）。付费令牌按节点记预算，traceVendorRequested 也按它归档。 */
+  /** 这次拆解挂在哪个画布节点上（分镜表节点）。断了重来按它认回已经读到的镜，不重买。 */
   nodeId?: string;
   /**
    * 这次对白用**哪一条转写线**。缺省 = 沿用既有的自动解析（跟着文本大脑那家的音频线走）。
@@ -103,32 +101,6 @@ export type DeconstructVideoPayload = {
   visionPreferred?: VisionLegIdentity;
 };
 
-/**
- * 本次拆解会真正发出的付费调用之一。一行一次——报价、令牌预算、真实调用三者同一个计数。
- * `request` 是这一次的种类与参数（逐镜提示词要等抽完帧才有，不进报价：价目主人按种类与请求体标量报价）。
- */
-export type DeconstructSpendLine = SpendQuoteInput;
-
-/** 开跑前摆给用户看的那张账：拆几镜、用哪个模型、一共几次调用。 */
-export type DeconstructSpendPlan = {
-  projectId: string;
-  nodeId: string;
-  shotCount: number;
-  vision: { vendorKey: string; modelKey: string };
-  /** 这次转写用哪个模型；没有音轨 = 不转写 = null（报价卡上就不出「转写」那一行）。 */
-  transcribe: { vendorKey: string; modelKey: string } | null;
-  lines: DeconstructSpendLine[];
-};
-
-/**
- * 钱的闸。返回 grantId = 用户（或档位）批了这一整批；返回 null = 没批。
- *
- * **必填，不给默认值**：runTask 的付费出口靠「调用方记得带 grantId」，而漏带只在运行期炸、
- * 还会被 catch 吞成「没读出」（2026-09-11 用户撞上的正是这个）。让编译器在这一层就拦住
- * （R28：能让编译器拦的别留给门岗）。
- */
-export type DeconstructAuthorizeSpend = (plan: DeconstructSpendPlan) => Promise<string | null>;
-
 /** 一镜分析完的中间形态（编排内部用；失败时带原因，不是只留一个空对象）。 */
 type AnalyzedShot = {
   shot: ShotBoundary;
@@ -143,9 +115,10 @@ export type DeconstructVideoOptions = {
    * 只有会长时间停在一个阶段的路才会给它，云端那两条不给——**不按 vendor 分支**，谁报谁给。
    */
   onPhase?: (phase: 0 | 1 | 2, detail?: string) => void;
-  authorizeSpend: DeconstructAuthorizeSpend;
+  /** 谁起的（D-1216-a3）：主窗口里起的（他点的、应用内助手替他起的）次数不多就不再弹卡；外面的助手发起的，一次也要问。必填：漏说在编译期就红。 */
+  origin: AppBatchOrigin;
   /**
-   * 这次拆解的停止信号。**必填**，理由同 authorizeSpend：新调用方漏传在编译期就红，而不是写出一条停不下来的拆解。
+   * 这次拆解的停止信号。**必填**，理由同 origin：新调用方漏传在编译期就红，而不是写出一条停不下来的拆解。
    * 由主进程请求登记签发（electron/ipcRequestRegistry.ts：渲染层撤回 / 发起窗口销毁 / 项目会话失效 / 退出）。
    * 第一刀（2026-10-27）：已取消就不再起新的本机子进程、不再进付费闸；取消那一刻已经过了付费闸的那一次照常结算。
    */
@@ -202,7 +175,6 @@ type CancelReceipt = {
 
 export const DECONSTRUCT_FRAMES_PER_SHOT = 3;
 export const DECONSTRUCT_CONCURRENCY = 4;
-export const DECONSTRUCT_MAX_TOKENS = 4000;
 
 /**
  * 拼 VLM 的提示词。自定义列在这里**动态进 schema** —— 这是「加一列就等于告诉 AI 多看一个维度」
@@ -232,24 +204,13 @@ export function buildShotAnalysisPrompt(shot: ShotBoundary, frameCount: number, 
   ].join("\n");
 }
 
-/** 从任务结果里取文本（文本任务的 raw 被合成成 OpenAI choices 形状）。 */
-function textFromTaskResult(raw: unknown): string {
-  if (!isJsonRecord(raw)) return "";
-  const choices = raw.choices;
-  if (!Array.isArray(choices) || !choices.length) return "";
-  const first = choices[0];
-  if (!isJsonRecord(first)) return "";
-  const message = first.message;
-  return isJsonRecord(message) ? firstString(message.content) : "";
-}
-
 async function transcribeShots(
   videoUrl: string,
   projectId: string,
   boundaries: ShotBoundary[],
-  leg: { vendorKey: string; modelKey: string; grantId: string; nodeId: string },
-  run: { signal: AbortSignal; admission: TaskAdmission },
-  onDetail?: (detail: string) => void,
+  leg: { vendorKey: string; modelKey: string },
+  send: DeconstructBatch["transcribe"],
+  signal: AbortSignal,
 ): Promise<{ hasAudio: boolean; dialogues: ReturnType<typeof assignSegmentsToShots>; failureReason?: string; failureKind?: "local-speech" }> {
   const empty = assignSegmentsToShots([], boundaries);
   try {
@@ -257,10 +218,9 @@ async function transcribeShots(
       projectId,
       videoUrl,
       leg,
-      admission: run.admission,
-      signal: run.signal,
+      send,
+      signal,
       language: transcribeLanguage(),
-      onDetail,
     });
     return {
       hasAudio: outcome.hasAudio,
@@ -269,7 +229,7 @@ async function transcribeShots(
       ...(outcome.asset.failureKind ? { failureKind: outcome.asset.failureKind } : {}),
     };
   } catch (error) {
-    if (run.signal.aborted) throw new DeconstructCancelledError();
+    if (signal.aborted) throw new DeconstructCancelledError();
     logError("tasks", "deconstruct.transcribe-failed", error, { projectId });
     return { hasAudio: true, dialogues: empty, failureReason: messageOf(error) };
   }
@@ -284,8 +244,7 @@ function messageOf(error: unknown): string {
  *
  * **钱的闸在这一层**（2026-09-12 修）：切点、抽帧、算时长全是本地零成本的，
  * 先把它们跑完，才知道这次一共要发几次付费调用——然后**一次性**问用户一次，
- * 拿到一颗覆盖全部镜头的令牌往下传。以前这两处 runTask 一个 grantId 都不带，
- * 于是 09-09 的付费闸把每一镜都在发请求之前挡掉，再被 catch 吞成每格「没读出」。
+ * 之后每一单只能从那次点头里取请求（`openDeconstructBatch`），这里碰不到准入，也拼不出第二份。
  */
 export async function deconstructVideo(payload: DeconstructVideoPayload, options: DeconstructVideoOptions): Promise<DeconstructVideoResult> {
   const startedAt = Date.now();
@@ -373,12 +332,10 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   const targets = payload.shotIndexes ? boundaries.filter((shot) => payload.shotIndexes!.includes(shot.index)) : boundaries;
   if (!targets.length) throw new DeconstructError("没能切出任何镜头");
 
-  // —— 钱的闸：一次报价、一次确认、一颗令牌覆盖这一整批 ——
   const nodeId = trim(payload.nodeId) || `deconstruct-${projectId}`;
   // 报价用的 vendor/model 必须是 runTask **真会解出来**的那一行，否则卡上的数和真扣的数对不上。
   const visionModel = findExecutableModel(brain.vendor, brain.modelKey, "text");
   const visionIdentity = { vendorKey: visionModel.vendor.key, modelKey: visionModel.model.modelKey };
-  const visionParameters: Record<string, unknown> = { projectId, modelKey: brain.modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS };
   const transcribeResolution = sourceHasAudio ? resolveTranscribeLeg(payload.transcribe) : null;
   // 点名的转写模型跑不了：和读图腿同一条规矩——**整次拒绝，零报价、零付费调用**，不悄悄换别家，
   // 也不「画面照拆、对白留空」（验收线 C1，2026-10-19：那样用户花了读图的钱，拿回一列自己没选的空白）。
@@ -387,35 +344,38 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     throw new DeconstructError(desktopT("deconstruct.transcribeModelUnavailable", { model: transcribeResolution.requested.modelKey, detail: transcribeResolution.detail }));
   }
   const transcribeLeg = transcribeResolution?.ok ? { vendorKey: transcribeResolution.vendorKey, modelKey: transcribeResolution.modelKey } : null;
-  const plan: DeconstructSpendPlan = {
-    projectId,
-    nodeId,
-    shotCount: targets.length,
-    vision: visionIdentity,
-    transcribe: transcribeLeg,
-    lines: [
-      ...targets.map(() => ({ ...visionIdentity, request: { kind: "image_to_prompt" as const, prompt: "", extras: visionParameters } })),
-      // 转写这一行也带上参数：报价卡看到的 language 与真实调用发出去的是同一个值
-      // （2026-09-17；此前调用侧写死 "zh"，卡上什么都没写，两边对不上也看不出来）。
-      ...(transcribeLeg ? [{ ...transcribeLeg, request: { kind: "transcribe" as const, prompt: "", extras: { language: transcribeLanguage() } } }] : []),
-    ],
-  };
-  receipt.quotedCalls = plan.lines.length;
-  // 报价卡之前、令牌回来之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
+  const plans = targets.map((shot) => {
+    const frameSeconds = sampleSecondsForShot(shot, framesPerShot);
+    return { shot, frameSeconds, prompt: buildShotAnalysisPrompt(shot, frameSeconds.length, columns) };
+  });
+  // 转写在本机跑时那句「下到哪了 / 听到哪了」。画面还在读时先收着：他只看一行，那一行说读到第几镜。
+  let speechDetail: string | undefined;
+  let visionDone = false;
+  // 报价卡之前、点头之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
   stopIfCancelled(signal);
-  const grantId = await options.authorizeSpend(plan);
+  const batch = await openDeconstructBatch({
+    projectId, nodeId, videoUrl, vision: visionIdentity,
+    // 已经有现成的字幕就不用再买一次转写，也不该算进问他的那几次里。
+    transcribe: transcribeLeg && !hasTranscript(projectId, videoUrl) ? transcribeLeg : null,
+    shots: plans.map(({ shot, prompt, frameSeconds }) => ({ index: shot.index, prompt, frameSeconds })),
+    again: Boolean(payload.shotIndexes),
+    origin: options.origin, signal,
+    // 过了闸的那一次照常发出、照常结算（在途不断开），取消时只记「已发或未知」几次。
+    count: { quoted: (calls) => { receipt.quotedCalls = calls; }, admitted: () => { receipt.sentOrUnknown += 1; } },
+    onSpeechDetail: (detail) => {
+      speechDetail = detail;
+      if (visionDone) onPhase(2, detail);
+    },
+  });
   stopIfCancelled(signal);
-  if (!grantId) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
-  // 付费闸外层的「停」：已取消不进闸、不扣钱；闸里等人确认回来时已取消也不放行。
-  // 过了闸的那一次照常发出、照常结算（在途不断开，runtime.ts 一行不动；断开是第二刀），这里只记「已发或未知」几次。
-  const admission = stoppableAdmission(signal, TOKEN_ADMISSION, () => { receipt.sentOrUnknown += 1; });
+  if (!batch) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
 
   // 声音那一路和画面那一路并行跑（互不依赖）。
   // `.catch` 当场挂上：transcribeShots 只在取消时 reject，悬空 promise 没人接就会崩主进程（见该函数头注释）。
   // 取消照原样认出来（记「转写腿已停」），不摊成「对白没取到」那句失败；别的意外才落失败原因。
   type AudioOutcome = Awaited<ReturnType<typeof transcribeShots>> & { stopped?: boolean };
   const audioPromise: Promise<AudioOutcome> = transcribeLeg
-    ? transcribeShots(videoUrl, projectId, boundaries, { ...transcribeLeg, grantId, nodeId }, { signal, admission }, (detail) => onPhase(2, detail)).catch((error: unknown) => (signal.aborted
+    ? transcribeShots(videoUrl, projectId, boundaries, transcribeLeg, batch.transcribe, signal).catch((error: unknown) => (signal.aborted
         ? { hasAudio: false, dialogues: assignSegmentsToShots([], boundaries), stopped: true }
         : { hasAudio: false, dialogues: assignSegmentsToShots([], boundaries), failureReason: messageOf(error) }))
     : Promise.resolve({
@@ -427,63 +387,48 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
       });
 
   onPhase(1);
-  // 闸在半路拒了（令牌过期 / 预算被别处吃光）= 整件事没被授权，不是某一格空白。
-  // 记下来、停掉后续镜头，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
-  let gateFailure: string | null = null;
-  const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, targets.length)));
-  const limit = pLimit(concurrency);
-  const analyzed = await Promise.all(targets.map((shot) => limit(async (): Promise<AnalyzedShot> => {
+  // 半路上不能再往下发（价变了 / 账记不上）= 整件事停下，不是某一格空白：
+  // 后面的镜不再起，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
+  let shotsDone = 0;
+  const analyzeShot = async ({ shot, frameSeconds }: typeof plans[number]): Promise<AnalyzedShot> => {
     const empty: AnalyzedShot = { shot, frameUrls: [], parsed: null };
-    // 闸拒了，或已取消：后面的镜不再起跑。取消不留原因——它不是这一镜读图失败（结果整份作废）。
-    if (gateFailure || signal.aborted) return empty;
-    const seconds = sampleSecondsForShot(shot, framesPerShot);
+    // 取消不留原因——它不是这一镜读图失败（结果整份作废）。
+    if (batch.broken || signal.aborted) return empty;
     let frameUrls: string[];
     try {
       frameUrls = await Promise.all(
-        seconds.map(async (s) => (await extractVideoFrameToAsset({ videoUrl, which: s, projectId }, { signal })).url),
+        frameSeconds.map(async (s) => (await extractVideoFrameToAsset({ videoUrl, which: s, projectId }, { signal })).url),
       );
     } catch (error) {
       if (signal.aborted) return empty;
       logError("tasks", "deconstruct.frame-failed", error, { projectId, shot: String(shot.index) });
       return { ...empty, failureReason: messageOf(error) };
     }
-    // 发读图之前再看一眼：抽帧那几秒里取消了，这一镜就不发。
-    if (signal.aborted) return empty;
-    try {
-      const result = await runTask({
-        vendor: brain.vendor,
-        request: {
-          kind: "image_to_prompt",
-          prompt: buildShotAnalysisPrompt(shot, frameUrls.length, columns),
-          extras: {
-            ...visionParameters,
-            referenceImages: frameUrls,
-            // 付费闸的授权：这颗令牌在开跑前由用户确认过，覆盖本次全部镜头。
-            grantId,
-            nodeId,
-            // 拆解逐镜并发读图：限流（429）不自动重试（只会放大失败与耗时），失败原话落表，由用户点重试。
-            maxRetries: 0,
-          },
-        },
-      }, admission);
-      const parsed = parseLooseJsonObject(textFromTaskResult((result as { raw?: unknown }).raw));
+    const outcome = await batch.readShot(shot.index, frameUrls);
+    if (outcome.kind === "answered") {
+      const parsed = shotReadingOf(outcome.reply);
       // 模型回了但不是可解析的 JSON：也要留一句话，不让这一镜只剩空白。
       return { shot, frameUrls, parsed, ...(parsed ? {} : { failureReason: desktopT("deconstruct.visionUnparseable") }) };
-    } catch (error) {
-      // 取消之后回来的任何错误（闸外层拒了、在途那一次失败了）都是「已停」，不摊成这一镜读图失败、不记失败日志。
-      if (signal.aborted) return { shot, frameUrls, parsed: null };
-      if (isSpendAuthorizationError(error)) {
-        gateFailure = messageOf(error);
-        return { shot, frameUrls, parsed: null };
-      }
-      logError("tasks", "deconstruct.model-failed", error, { projectId, shot: String(shot.index) });
-      return { shot, frameUrls, parsed: null, failureReason: messageOf(error) };
     }
+    // 取消之后回来的任何错误（没进闸、在途那一次失败了）都是「已停」，不摊成这一镜读图失败、不记失败日志。
+    if (signal.aborted || batch.broken) return { shot, frameUrls, parsed: null };
+    logError("tasks", "deconstruct.model-failed", outcome.error, { projectId, shot: String(shot.index) });
+    return { shot, frameUrls, parsed: null, failureReason: messageOf(outcome.error) };
+  };
+  const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, plans.length)));
+  const limit = pLimit(concurrency);
+  const analyzed = await Promise.all(plans.map((plan) => limit(async () => {
+    const read = await analyzeShot(plan);
+    shotsDone += 1;
+    onPhase(1, desktopT("deconstruct.progressShots", { done: shotsDone, total: plans.length }));
+    return read;
   })));
-  if (gateFailure) throw new DeconstructError(gateFailure);
 
-  onPhase(2);
+  visionDone = true;
+  onPhase(2, speechDetail);
   const audio = await audioPromise;
+  // 两条腿都停稳了才整件抛：转写那一单要是已经发出去，等它回来记好账。
+  if (batch.broken) throw new DeconstructError(batch.broken.message);
   if (transcribeLeg) receipt.transcribe = audio.stopped ? "stopped" : audio.failureReason ? "failed" : "settled";
   const { hasAudio, dialogues } = audio;
   const dialogueByIndex = new Map(dialogues.map((d) => [d.shotIndex, d]));

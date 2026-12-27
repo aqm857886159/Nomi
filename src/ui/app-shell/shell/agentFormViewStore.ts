@@ -83,6 +83,7 @@ export function clearNarrowMotionView(surface: AgentFormSurface): void {
   useAgentFormViewStore.setState((state) => (state.narrowMotion[surface] === null ? state : { narrowMotion: set<NarrowMotion>(state.narrowMotion, [surface], null) }))
 }
 
+/** @internal 只给测试用 */
 export const agentFormViewStoreLifetime = declareStoreLifetime({
   store: 'useAgentFormViewStore',
   // 窗宽和窄窗档里的点开 / 收起跟着这个窗口；机器让位只在这个项目里有意义（「回到对话」指着这个项目的节点）。

@@ -1,0 +1,25 @@
+{
+  "id": "text-task-first-delta-ledger",
+  "feature": "文本任务先记一单再发：主进程接到请求到交出第一段字，连同真落盘的那一单（同进程第 2 次起）",
+  "script": "tests/perf/text-first-delta-bench.mjs",
+  "args": [
+    "--mode",
+    "warm",
+    "--ledger"
+  ],
+  "scale": "本机立刻回话的假上游（量的全是我们这一侧的开销）；账本写在临时目录、照生产真落盘；先 pnpm build:electron",
+  "metrics": [
+    "response"
+  ],
+  "budget": 120,
+  "budgetStatus": "proposed",
+  "budgetBasis": "先落盘再发，一单 31 次落盘：强退、断线以后才说得清这一单发没发出去。这一段压在等模型出第一个字的几秒里，看不出来；预算在默认的 100ms 上多留两成给慢盘。账本换存法之后按新的收紧。执行器本身仍归 text-task-first-delta-warm 那一条（20ms，没动）。",
+  "baseline": {
+    "median": 103,
+    "p95": 105.8,
+    "runs": 7,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-26",
+    "commit": "73c43701ac"
+  }
+}

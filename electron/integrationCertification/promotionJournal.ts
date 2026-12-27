@@ -8,9 +8,11 @@ import {
   type ProductionRunLock,
 } from "../productionRun/productionRunLock";
 import {
+  CERTIFICATION_MAX_FILE_BYTES,
   CertificationPersistenceError,
+  cleanupStaleTemps,
   writeCertificationJsonAtomic,
-} from "./operationLedger";
+} from "./certificationPersistence";
 import {
   PROMOTION_JOURNAL_STATES,
   PROMOTION_JOURNAL_VERSION,
@@ -19,9 +21,7 @@ import {
   type PromotionJournalState,
 } from "./types";
 
-const MAX_FILE_BYTES = 1_048_576;
 const MAX_ENTRIES = 1_000;
-const TMP_STALE_MS = 5 * 60_000;
 const EMPTY_STATE: PromotionJournalState = { version: PROMOTION_JOURNAL_VERSION, entries: [], tombstones: [], archives: [] };
 type PromotionTombstone = PromotionJournalState["tombstones"][number];
 export type PromotionJournalWrite = (filePath: string, state: PromotionJournalState) => void;
@@ -131,7 +131,7 @@ function validateArchive(raw: unknown): CertificationArchiveRef {
 
 function readState(filePath: string): PromotionJournalState {
   if (!fs.existsSync(filePath)) return clone(EMPTY_STATE);
-  if (fs.statSync(filePath).size > MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Promotion journal exceeds size limit");
+  if (fs.statSync(filePath).size > CERTIFICATION_MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Promotion journal exceeds size limit");
   let parsed: unknown;
   try { parsed = JSON.parse(fs.readFileSync(filePath, "utf8")); } catch {
     throw new CertificationPersistenceError("corrupt", "Promotion journal is corrupt or truncated");
@@ -147,19 +147,6 @@ function readState(filePath: string): PromotionJournalState {
     tombstones: parsed.tombstones.map(validateTombstone),
     archives: parsed.archives.map(validateArchive),
   };
-}
-
-function cleanupStaleTemps(filePath: string): void {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) return;
-  const prefix = `.${path.basename(filePath)}.`;
-  for (const name of fs.readdirSync(dir)) {
-    if (!name.startsWith(prefix) || !name.endsWith(".tmp")) continue;
-    const target = path.join(dir, name);
-    try {
-      if (Date.now() - fs.statSync(target).mtimeMs >= TMP_STALE_MS) fs.rmSync(target, { force: true });
-    } catch { /* active writer */ }
-  }
 }
 
 export class PromotionJournal {
@@ -326,7 +313,7 @@ export class PromotionJournal {
   private compact(state: PromotionJournalState): PromotionJournalState {
     let next = clone(state);
     const shouldCompact = next.entries.length > this.maxEntries
-      || Buffer.byteLength(JSON.stringify(next)) > Math.floor(MAX_FILE_BYTES * 0.8)
+      || Buffer.byteLength(JSON.stringify(next)) > Math.floor(CERTIFICATION_MAX_FILE_BYTES * 0.8)
       || (next.entries.some((entry) => Boolean(entry.runFinalizedAt)) && (next.tombstones.length > 0 || next.archives.length > 0));
     if (shouldCompact) {
       const finalized = next.entries.filter((entry) => Boolean(entry.runFinalizedAt));
@@ -405,7 +392,7 @@ export class PromotionJournal {
       if (visited.size >= 100_000) throw new CertificationPersistenceError("oversized", "Promotion archive chain is too deep");
       visited.add(ref.fileName);
       const target = path.join(this.archiveDir, ref.fileName);
-      if (fs.statSync(target).size > MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Promotion archive exceeds size limit");
+      if (fs.statSync(target).size > CERTIFICATION_MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Promotion archive exceeds size limit");
       let parsed: unknown;
       try { parsed = JSON.parse(fs.readFileSync(target, "utf8")); } catch { throw new CertificationPersistenceError("corrupt", "Promotion archive is corrupt"); }
       if (!isRecord(parsed) || ![1, 2].includes(Number(parsed.version)) || !Array.isArray(parsed.tombstones)) throw new CertificationPersistenceError("unsupported_version", "Unsupported promotion archive version");

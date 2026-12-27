@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DepthTemporalSmoother, createDepthSmoother, depthToGray } from "./depthRenderUtils";
+import { DepthTemporalSmoother, depthToGray } from "./depthRenderUtils";
 
 describe("depthToGray", () => {
   it("maps min->0 / max->255 when near = white", () => {
@@ -91,10 +91,4 @@ describe("DepthTemporalSmoother", () => {
     expect(Array.from(out)).toEqual([9, 9, 9, 9]);
   });
 
-  it("createDepthSmoother is a plain constructor wrapper", () => {
-    const s = createDepthSmoother(0.35);
-    s.push(new Float32Array([0]));
-    // out = 0.35*prev(0) + 0.65*cur(100) = 65
-    expect(Array.from(s.push(new Float32Array([100])))).toEqual([65]);
-  });
 });

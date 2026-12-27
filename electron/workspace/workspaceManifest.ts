@@ -652,6 +652,7 @@ export function readWorkspaceManifestSummary(rootPath: string): Omit<WorkspacePr
   return summary;
 }
 
+/** @internal 只给测试用 */
 export function writeWorkspaceManifest(rootPath: string, record: WorkspaceProjectRecordV2): WorkspaceProjectRecordV2 {
   return withWorkspaceManifestMutationSync(rootPath, (context) => context.replace(record));
 }

@@ -9,7 +9,7 @@
 // 浮层清单只在这一处（CANVAS_DROP_PASS_THROUGH_SELECTORS）；新增会盖在节点上的浮层，加进清单。
 export const CANVAS_DROP_ACTIVE_ATTRIBUTE = 'data-drop-active'
 
-/** 拖放期间不接收命中的画布浮层（选择器）。 */
+/** 拖放期间不接收命中的画布浮层（选择器）。 @internal 只给测试用 */
 export const CANVAS_DROP_PASS_THROUGH_SELECTORS = [
   '.generation-canvas-v2-node__composer', // 选中节点的参数浮板 / 生成框
   '[data-node-floating-toolbar]', // 节点浮条

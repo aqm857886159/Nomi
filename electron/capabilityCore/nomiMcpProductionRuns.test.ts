@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { desktopT } from '../desktopStrings'
 import { listProductionPlaybookNames } from '../productionRun/productionPlaybooks'
-import { validateToolArguments, createMcpProtocol, MCP_TOOL_NAMES, type McpTransport } from './mcpProtocol'
+import { createMcpProtocol, MCP_TOOL_NAMES, type McpTransport } from './mcpProtocol'
+import { validateToolArguments } from './mcpInputValidationDetails'
 
 type RpcMessage = {
   jsonrpc?: string

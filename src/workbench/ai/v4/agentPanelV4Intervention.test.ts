@@ -18,15 +18,7 @@ import {
   projectV4Intervention,
   type V4InterventionLabels,
 } from './agentPanelV4Intervention'
-import {
-  answerToolResult,
-  parseQuestionSheet,
-  questionAnswerFromInput,
-  questionAnswerFromOption,
-  questionAnswerFromOptions,
-  questionOptionCountIssue,
-  type V4QuestionAsk,
-} from './agentPanelV4Question'
+import { answerToolResult, parseQuestionSheet } from './agentPanelV4Question'
 
 const t = (key: string, options?: Record<string, unknown>): string =>
   options ? `${key}(${Object.values(options).join(',')})` : key
@@ -212,33 +204,12 @@ describe('④ 缺参数 / 反问共用同一份解析与同一句问句', () => 
 })
 
 describe('选项数量的判词（拍板：2–4 个）', () => {
-  const askWith = (count: number): V4QuestionAsk =>
-    ({ question: 'q', options: Array.from({ length: count }, (_, index) => ({ id: `o${index}`, label: `o${index}` })) })
-  it('一个都没有 = 只有自由输入的一张卡，合法', () => {
-    expect(questionOptionCountIssue({ question: 'q', options: [] })).toBeUndefined()
-  })
-  it('2–4 个在区间内；1 个太少、5 个太多——但数据一条都不丢', () => {
-    expect(questionOptionCountIssue(askWith(1))).toBe('too-few')
-    expect(questionOptionCountIssue(askWith(2))).toBeUndefined()
-    expect(questionOptionCountIssue(askWith(4))).toBeUndefined()
-    expect(questionOptionCountIssue(askWith(5))).toBe('too-many')
+  it('模型多给一个选项也不丢数据', () => {
     expect(parseQuestionSheet({ questions: [{ question: 'q', options: ['a', 'b', 'c', 'd', 'e'] }] })?.questions[0]?.options).toHaveLength(5)
   })
 })
 
 describe('答案的形状：chip 与卡内那一行走同一个出口', () => {
-  it('点 chip = 提交，答案带 id 也带那几个字（模型只认字）', () => {
-    expect(questionAnswerFromOption({ id: 'wide', label: '16:9 横版' }))
-      .toEqual({ questionIndex: 0, optionIds: ['wide'], text: '16:9 横版' })
-    // 多选那一支：几颗一起提交，`text` 是它们连起来——模型只认字，一串 id 对它等于没答。
-    expect(questionAnswerFromOptions([{ id: 'a', label: '暖调' }, { id: 'b', label: '慢镜' }], 1))
-      .toEqual({ questionIndex: 1, optionIds: ['a', 'b'], text: '暖调、慢镜' })
-    expect(questionAnswerFromOptions([]), '一颗都没选时不成立').toBeUndefined()
-  })
-  it('卡内为空时回车不提交——这条规则是一个函数，因为它有第二个后果（回车也不外泄）', () => {
-    expect(questionAnswerFromInput('   ')).toBeUndefined()
-    expect(questionAnswerFromInput('  竖版吧  ')).toEqual({ questionIndex: 0, text: '竖版吧' })
-  })
   it('回给模型的是那句话本身，不是我们这边的 id', () => {
     expect(answerToolResult(['用什么画幅？'], { answers: [{ questionIndex: 0, optionIds: ['wide'], text: '16:9 横版' }] })).toBe('16:9 横版')
     // 一张卡几题时**带题号与问句**按题一行：几条光秃秃的 text 连起来，模型对不上哪句答的是哪题。

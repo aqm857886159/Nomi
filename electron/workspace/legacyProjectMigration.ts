@@ -238,7 +238,7 @@ export function discoverLegacyProjectsOnce(
   return discoverLegacyProjects(root, options);
 }
 
-/** 显式同步入口：清掉一次性 guard，让下一次 discoverLegacyProjectsOnce 重新扫盘（首次启动/显式刷新/新建后）。 */
+/** 显式同步入口：清掉一次性 guard，让下一次 discoverLegacyProjectsOnce 重新扫盘（首次启动/显式刷新/新建后）。 @internal 只给测试用 */
 export function resetLegacyDiscoveryGuard(): void {
   discoveredRoots.clear();
 }
