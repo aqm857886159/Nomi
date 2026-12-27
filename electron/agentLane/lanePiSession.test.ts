@@ -315,7 +315,7 @@ it('拼请求时叫停：一次也不发，记成停下，不记成出错', asyn
 
 // ---------- 落盘和 pi 自带的东西 ----------
 
-it('pi 自带的工具不进来，用户机器上的真实路径不进对话文件，文件只有本人能读', async () => {
+it('pi 只用登记的工具，对话文件不含本机真实路径，POSIX 下文件权限为 0600', async () => {
   const lane = await rig([DONE])
   await lane.say('写一段')
   const sent = (lane.http.requests[0]!.body.tools as { function: { name: string } }[]).map((tool) => tool.function.name)
@@ -323,7 +323,10 @@ it('pi 自带的工具不进来，用户机器上的真实路径不进对话文�
   const text = readFileSync(lane.file, 'utf8')
   expect(text).not.toContain(process.cwd())
   expect(text).not.toContain(process.env.HOME!)
-  expect(statSync(lane.file).mode & 0o777).toBe(0o600)
+  const file = statSync(lane.file)
+  expect(file.isFile()).toBe(true)
+  // Windows 的 chmod 只能切换只读属性。哪些账号能读由 DACL 决定，不能从 mode 推断。
+  if (process.platform !== 'win32') expect(file.mode & 0o777).toBe(0o600)
   expect(existsSync(`${lane.session.sessionManager.getCwd()}/.pi`)).toBe(false)
 })
 
