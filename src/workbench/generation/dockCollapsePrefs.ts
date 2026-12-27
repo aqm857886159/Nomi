@@ -22,6 +22,7 @@ const DOCKS = {
   canvasMinimap: { key: 'nomi.canvasMinimap.collapsed', collapsedByDefault: true },
 } as const satisfies Record<BottomDock, { key: string; collapsedByDefault: boolean }>
 
+/** @internal 只给测试用 */
 export function dockCollapsedByDefault(dock: BottomDock): boolean {
   return DOCKS[dock].collapsedByDefault
 }

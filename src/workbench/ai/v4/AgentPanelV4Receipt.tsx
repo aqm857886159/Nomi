@@ -251,16 +251,13 @@ export function V4ToolGroup({
  * 平铺的时候它和最终回答一样宽、一样黑，用户得逐段读完才知道哪一段是给他的。
  */
 export function V4Process({ label, segments, running, elapsed, failed, retryNote, children }: {
-  label: string; segments: readonly string[]; running?: boolean; elapsed?: string; failed?: boolean; retryNote?: string; children?: React.ReactNode
+  label: string; segments: readonly string[]; running?: boolean; elapsed?: string; failed?: string; retryNote?: string; children?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
   const bodyRef = React.useRef<HTMLDivElement>(null)
   const [long, setLong] = React.useState(false)
   const [expanded, setExpanded] = React.useState(false)
-  // 带着未解决失败的那一段**自己展开**：定稿要求「错误留在它那一行」，而收起的过程行会把
-  // 那一行连同它下面的红条一起藏掉。展开之后用户照样能手动收起（它仍是可控的 details）。
-  const [open, setOpen] = React.useState(Boolean(failed))
-  React.useEffect(() => { if (failed) setOpen(true) }, [failed])
+  const [open, setOpen] = React.useState(false)
   React.useEffect(() => {
     const body = bodyRef.current
     if (!body) return
@@ -278,6 +275,7 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
       <V4Row as="summary" className={cn("min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60 group-open/process:text-nomi-ink-60 [&>svg]:text-nomi-ink-40", SUMMARY_FOCUS)}>
         <ActionIcon action={running ? 'think' : 'document'} />
         <>{running ? <V4Shimmer>{label}</V4Shimmer> : <span className="min-w-0 truncate">{label}</span>}</>
+        {failed ? <><span aria-hidden="true">·</span><span className="max-w-[70%] shrink-0 truncate text-nomi-danger" data-v4-process-failed>{failed}</span></> : null}
         {elapsed ? <span data-process-elapsed className="shrink-0 font-nomi-mono text-micro text-nomi-ink-40">{elapsed}</span> : null}
         <IconChevronRight size={12} className="shrink-0 text-nomi-ink-40 transition-transform group-open/process:rotate-90" />
       </V4Row>

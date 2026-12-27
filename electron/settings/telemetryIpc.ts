@@ -14,23 +14,9 @@ import { mainStallCountBucket, mainStallMaxBucket } from '../shared/contracts/te
 
 const { app, ipcMain } = electron
 
-export type { TelemetrySettingsView } from '../shared/contracts/telemetry'
-
 export const TELEMETRY_CHANGED_IPC_CHANNEL = 'nomi:settings:telemetry-changed'
 
-let telemetryBroadcaster: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined
-
-export function registerTelemetryBroadcaster(
-  broadcast: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined,
-): void {
-  telemetryBroadcaster = broadcast
-}
-
 function broadcastTelemetryChange(nextView: TelemetrySettingsView): void {
-  if (telemetryBroadcaster) {
-    telemetryBroadcaster(TELEMETRY_CHANGED_IPC_CHANNEL, nextView)
-    return
-  }
   const browserWindow = Object.prototype.hasOwnProperty.call(electron, 'BrowserWindow')
     ? electron.BrowserWindow
     : undefined

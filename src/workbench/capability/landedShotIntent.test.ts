@@ -39,7 +39,7 @@ import { listAvailableModelsForAgent } from '../generationCanvas/agent/available
 import { materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { landedNodeLive } from './landedShotIntent'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import { parameterControlChangePatch } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'

@@ -2,8 +2,8 @@ import { canvasDocumentInput } from '../../shortcutSurface'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
-import { IconX } from '@tabler/icons-react'
-import { DecisionBar, DesignModal, NomiLogoMark } from '../../../design'
+import { IconBookmark, IconX } from '@tabler/icons-react'
+import { DecisionBar, DesignModal, ICON_TIERS } from '../../../design'
 import { addUserPrompt, type PromptMediaType, type PromptReferenceImage } from '../../api/promptLibraryApi'
 import { notify } from '../../../ui/notificationPolicy'
 import type { TranslationKey } from '../../../i18n/translationKey'
@@ -185,7 +185,7 @@ export function SelectionPromptSaveController({ nodes, disabled = false }: Props
           onPointerDown={(event) => event.stopPropagation()}
           onClick={openDraft}
         >
-          <NomiLogoMark size={18} />
+          <IconBookmark {...ICON_TIERS.bar} aria-hidden="true" data-board="save-prompt.bookmark-icon" />
           <span className="text-caption font-semibold">{t('generationCommon.savePrompt.title')}</span>
         </button>
       ) : null}
@@ -200,7 +200,7 @@ export function SelectionPromptSaveController({ nodes, disabled = false }: Props
           title={t('generationCommon.savePrompt.title')}
           classNames={{ title: 'text-body font-semibold text-nomi-ink' }}
           header={(name, rowAlignment) => <span className={`flex gap-2.5 leading-none ${rowAlignment}`}>
-            <NomiLogoMark size={22} />{name}
+            <IconBookmark {...ICON_TIERS.bar} aria-hidden="true" data-board="save-prompt.bookmark-icon" />{name}
           </span>}
           actions={
               <DecisionBar

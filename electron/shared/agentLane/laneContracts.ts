@@ -1,11 +1,11 @@
-import type { ToolCall, ToolCallContent, ToolCallStatus, ToolKind } from '@agentclientprotocol/sdk'
+import type { ToolCall, ToolCallContent, ToolKind } from '@agentclientprotocol/sdk'
 import type { LaneAssistantFault } from './laneAssistantFault.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
 import type { StoryboardRequestTarget } from '../agentCapabilities/generationInvocationContext'
 import type { CanvasWriteApprovalAuthority } from '../agentCapabilities/transportContracts'
 import type { PendingSpendRead } from '../contracts/pendingSpendConfirm'
 
-export type { ToolCall, ToolCallContent, ToolCallStatus, ToolKind }
+export type { ToolCall, ToolCallContent, ToolKind }
 // Agent lane · 中立契约层（阶段 1 影子期）
 //
 // 这一层是渲染进程与主进程**唯一**共同认识的东西。它刻意不认识 pi：pi 的类型只在
@@ -135,6 +135,8 @@ export type LanePart =
        * 对话里一个字都看不到它，用户只能猜「到底用上没有」（2026-09-10 用户反馈 #6）。
        */
       readonly storyboardTarget?: StoryboardRequestTarget
+      /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
+      readonly aboutClipId?: string
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
       readonly skillKey?: string

@@ -99,7 +99,7 @@
 }
 
 /* 深色主题（暖灰 oklch）。⚠️ 运行时真源是 tailwind.config.ts 的 addBase（编译进 tailwind.generated.css）；
-   本文件未被任何 import = 参考镜像 + 喂 check-dangling-tokens。改值两处都要同步（§0.5）。
+   本文件未被任何 import = 参考镜像。改值两处都要同步（§0.5）。
    3D 轴色(--nomi-axis-*)主题无关，明暗同色，故此处不重定义。 */
 :root[data-mantine-color-scheme="dark"] {
   color-scheme: dark;

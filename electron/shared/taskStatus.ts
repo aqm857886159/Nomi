@@ -9,11 +9,7 @@
  */
 import type { GenerationProviderTaskState } from '../capabilityCore/generationRuntimeAdapter'
 
-export {
-  TASK_STATUS_PHASE,
-  isTerminalTaskStatus,
-  type TaskStatus,
-} from './contracts/taskStatus'
+export { isTerminalTaskStatus, type TaskStatus } from './contracts/taskStatus'
 
 // ── 上游任务状态词表——**全仓唯一一份**（与上面的 TaskStatus 同住：词 → 归类 → 四种状态，一个文件说完）。
 //

@@ -89,8 +89,6 @@ export const runtimeBridge = {
     canvasRelease: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-release", payload),
     canvasConsent: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-consent", payload) as Promise<{ runIds: string[] }>,
     canvasWithdraw: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-withdraw", payload),
-    runComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-test", payload),
-    cancelComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-cancel", payload),
     // 文本任务流式（逐 token）：start 返回 streamId，onTextEvent 收 delta/done/error。
     runTextStream: (payload: unknown) =>
       ipcRenderer.invoke("nomi:tasks:text:stream", payload) as Promise<{ streamId: string }>,
@@ -172,7 +170,7 @@ export const runtimeBridge = {
   },
   skill: {
     // 读目录的两条走 invoke：目录由 pi 的加载器给（async）。改盘的两条仍是 invokeSync，渲染层拿到 {ok,…} 不是 Promise。
-    // 每条通道两侧协议必须一致（`check:skill-ipc-coverage`）。
+    // 每条通道两侧协议必须一致。
     list: () => ipcRenderer.invoke("nomi:skill:list"),
     exportPackage: (dirName: string) => ipcRenderer.invoke("nomi:skill:export", dirName),
     importPackage: (payload: unknown) => invokeSync("nomi:skill:import", payload),

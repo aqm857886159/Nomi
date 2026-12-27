@@ -21,7 +21,6 @@ import {
   SURFACE_EXPORT_WRITE_REQUEST_CHANNEL,
   SURFACE_PORT_CANCEL_REQUEST_CHANNEL,
   type AssetReadSurfaceRequestWire,
-  type CapturedCanvasReadSnapshotHandleWire,
   type CanvasReadSurfaceBridge,
   type CanvasReadSurfaceRequestWire,
   type CanvasWriteCaptureSurfaceRequestWire,
@@ -62,11 +61,6 @@ function freezeSuspensionReply(reply: { suspension: SurfaceSuspensionWire }) {
 function freezeBindingReply(reply: { binding: SurfacePortBindingWire }) {
   Object.freeze(reply.binding.binding);
   Object.freeze(reply.binding);
-  return Object.freeze(reply);
-}
-
-function freezeCapturedSnapshotReply(reply: { handle: CapturedCanvasReadSnapshotHandleWire }) {
-  Object.freeze(reply.handle);
   return Object.freeze(reply);
 }
 
@@ -274,13 +268,6 @@ export function createCanvasReadSurfacePreloadBridge(
       return freezeBindingReply(
         unwrapSurfacePortIpcResponse<{ binding: SurfacePortBindingWire }>(
           await invoke("nomi:surface:commitCanvasRead", input),
-        ),
-      );
-    },
-    async captureCanvasReadSnapshot(input) {
-      return freezeCapturedSnapshotReply(
-        unwrapSurfacePortIpcResponse<{ handle: CapturedCanvasReadSnapshotHandleWire }>(
-          await invoke("nomi:surface:captureCanvasReadSnapshot", input),
         ),
       );
     },

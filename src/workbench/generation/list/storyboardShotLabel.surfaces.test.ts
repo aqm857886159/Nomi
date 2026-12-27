@@ -154,10 +154,10 @@ describe('direct display numbers never grant storyboard membership or repair a b
     try {
       workbench.storyboardDesignsByDocumentId = designs
       expect(grid(direct)).toContain('镜 07 · 雨棚草图')
-      expect(grid(direct)).toContain('>7</span>')
+      expect(grid(direct)).toContain('>07</b>')
       expect(grid({ ...direct, meta: shot.meta })).toContain('雨夜 · 镜 03')
-      for (const [, node] of broken) expect(grid(node)).not.toMatch(/镜 0[37]|>[37]<\/span>/)
-      expect(grid({ ...direct, meta: { referenceSheet: true } })).not.toContain('>7</span>')
+      for (const [, node] of broken) expect(grid(node)).not.toMatch(/镜 0[37]|>0[37]<\/b>/)
+      expect(grid({ ...direct, meta: { referenceSheet: true } })).not.toContain('>07</b>')
     } finally {
       canvas.nodes = saved.nodes
       workbench.storyboardDesignsByDocumentId = saved.designs

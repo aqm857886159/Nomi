@@ -62,7 +62,7 @@ describe('时间轴工具条 = 参与布局的头部行', () => {
     expect(toolbar).not.toContain('flex-wrap')
   })
 
-  it('从左到右：撤销 重做、分割 删除、重新生成、吸附、缩放、更多、收起', () => {
+  it('从左到右：撤销 重做、分割 删除、没生成出来的那一镜、吸附、缩放、更多、收起', () => {
     const order = ['item="undo"', 'item="redo"', 'item="split"', 'item="delete"', '<ShotSlot', 'item="snap"', 'item="zoom-out"', '<DesignSlider', 'item="zoom-in"', 'item="fit"', 'data-toolbar-item="more"', 'data-timeline-collapse']
     const row = scrollerBlock + tailBlock
     const at = order.map((item) => row.indexOf(item))

@@ -107,6 +107,7 @@ export function isMcpStdioLaunch(input: ProcessLaunchInput = {}): boolean {
   return classifyProcessLaunch(input).kind === "mcp-stdio";
 }
 
+/** @internal 只给测试用 */
 export function isUnexpectedHelperMainLaunch(input: ProcessLaunchInput = {}): boolean {
   return classifyProcessLaunch(input).kind === "unexpected-helper-main";
 }

@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanCandidate } from "../capabilityCore/executionContract";
+import type { ShotPriceInput } from "../shared/contracts/shotPricingRule";
 import { fixedShotPriceResolver } from "../capabilityCore/generationFixedCatalog.testkit";
 import {
   buildMultiShotGateProjection,
   checkSealAffordability,
   deriveShotPrice,
   projectMultiShotPreview,
-  type ModelPricingRow,
-  type ShotPriceInput,
 } from "./shotPricing";
 
 // P4 S2: per-shot pricing derive + preview projection + seal precheck.
@@ -35,20 +34,11 @@ function candidate(overrides: Partial<PlanCandidate> = {}): PlanCandidate {
   };
 }
 
-function pricingRow(overrides: Partial<ModelPricingRow> = {}): ModelPricingRow {
-  return {
-    providerId: "apimart",
-    modelId: "seedance-2.5",
-    pricing: { cost: 10, enabled: true, specCosts: [] },
-    ...overrides,
-  };
-}
-
 function input(overrides: Partial<ShotPriceInput> = {}): ShotPriceInput {
   return {
     candidate: candidate(),
     resolvePricing: (providerId, modelId) =>
-      providerId === "apimart" && modelId === "seedance-2.5" ? pricingRow().pricing : undefined,
+      providerId === "apimart" && modelId === "seedance-2.5" ? { cost: 10, enabled: true, specCosts: [] } : undefined,
     ...overrides,
   };
 }

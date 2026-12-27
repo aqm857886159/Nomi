@@ -10,7 +10,6 @@ import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority, type Capt
 import * as factories from './verifiedCapabilityInvocationRendererFactories'
 import { revalidateVerifiedCapabilityInvocation, resolveVerifiedCapabilityExecutionTarget, type VerifiedCapabilityInvocation } from './verifiedCapabilityInvocation'
 import { registerMainCanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
-import { createCapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
 import { createMainCapabilityExecutorRegistry } from './capabilityExecutorRegistry'
 import { openAndCommit } from './canvasReadSurfaceTestSupport'
 
@@ -178,7 +177,6 @@ describe('Project surface session identity', () => {
     const session = f.registry.openProjectSession(f.owner, f.binding)
     const captured = f.registry.captureProjectSessionPort(session)
     const runtime = registerMainCanvasReadExecutionRuntime({ surfaceRegistry: f.registry,
-      capturedSnapshots: createCapturedCanvasReadSnapshotRegistry({ ownerAuthority: f.authority }),
     })
     const reading = runtime.surfacePortRuntime!.createPort(captured).read({ signal: new AbortController().signal })
     const rejected = expect(reading).rejects.toMatchObject({ code: 'capability_cancelled' })
@@ -249,7 +247,6 @@ describe.each(cases)('$name project session authority', ({ factory, args }) => {
       const session = f.registry.openProjectSession(f.owner, f.binding)
       const invocation: VerifiedCapabilityInvocation<unknown, unknown> = await factory({ registry: f.registry, session, requestId: 'request' }).mint(args as never)
       const runtime = registerMainCanvasReadExecutionRuntime({ surfaceRegistry: f.registry,
-        capturedSnapshots: createCapturedCanvasReadSnapshotRegistry({ ownerAuthority: f.authority }),
         disk: { resolveProjectIdentity: async () => { throw new Error('no disk fallback') }, readCanvas: () => { throw new Error('no disk fallback') } },
       })
       await expect(runtime.executor.execute(invocation, { signal: caller.signal,
@@ -269,7 +266,6 @@ describe.each(cases)('$name project session authority', ({ factory, args }) => {
     const invocation: VerifiedCapabilityInvocation<unknown, unknown> = await factory({ registry: f.registry, session, requestId: 'request' }).mint(args as never)
     const nextBinding = await f.commit()
     const runtime = registerMainCanvasReadExecutionRuntime({ surfaceRegistry: f.registry,
-      capturedSnapshots: createCapturedCanvasReadSnapshotRegistry({ ownerAuthority: f.authority }),
       disk: { resolveProjectIdentity: async () => { throw new Error('renderer invocation must not read disk') }, readCanvas: () => { throw new Error('no disk fallback') } },
     })
     await expect(runtime.executor.execute(invocation, { approval: { receiptProposalId: 'receipt', approvalId: 'approval', actionHash: invocation.actionHash } }))

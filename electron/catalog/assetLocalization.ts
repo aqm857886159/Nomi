@@ -35,8 +35,6 @@ import { isVendorOfBuiltin } from "../shared/builtinVendorIdentity";
 import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { pruneInactiveLocalAssets, stripTransportHints } from "./activeAssetPruning";
 
-export { resolveAssetIngestion } from "./assetIngestionRegistry";
-
 export { collectLocalAssetUrls } from "./assetValueScheme";
 
 function anonymousHostingEnabled(): boolean {
@@ -104,8 +102,7 @@ export function isLocalAssetUrl(value: unknown): value is string {
  *
  * kind 判定本身不在这里——那是 mediaTypes 那张表的事(认不出返回 null)。本函数只做本层那件事:
  * 把 MediaKind 收窄成上传通道认识的三种,并把「认不出」翻成默认通道。
- * 改名是因为它和 owner 那个同名却语义相反(一个兜底成 image、一个返回 null),
- * 同名不同义正是 check:media-import-owner 要拦的漂移。
+ * 改名是因为它和 owner 那个同名却语义相反(一个兜底成 image、一个返回 null)。
  */
 export function assetUploadChannelKind(contentType: string | undefined): AssetMediaKind {
   const kind = mediaKindFromContentType(contentType ?? "");

@@ -29,7 +29,6 @@
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "scripts/audit-package.node-test.mjs",
   "allowed_consumers": [
     "scripts/check-packaged-deps.mjs",
     "scripts/packaging/platform-binaries.cjs",

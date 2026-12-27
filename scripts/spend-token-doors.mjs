@@ -54,7 +54,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
     why: '画布单镜 Run 的传输：批准住在单镜 Run 的门上（主进程手势收据），准入里带着批的那份请求的指纹。' },
   { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
-    why: 'ComfyUI 候选试跑沿用 local 报价。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
+    why: 'ComfyUI 候选试跑沿用 local 报价；接入工作流的认证会话从主进程直接调它，不经 nomi:tasks:run。' },
 
   // ── 渲染层经 nomi:tasks:run 的门：主进程只给 LOCAL_ONLY_ADMISSION，价目主人说本机跑的才放行，付费种类一律拒 ──
   { door: 'write|electron/tasks/taskIpcHandlers.ts|runTask', role: 'free-local',

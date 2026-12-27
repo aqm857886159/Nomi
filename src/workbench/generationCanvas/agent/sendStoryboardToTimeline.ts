@@ -10,9 +10,6 @@ import {
 import { adoptStoryboardBatch } from '../../adoption/adoptStoryboardBatch'
 import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
 
-// 纯规划辅助函数保持原模块导出，旧单测与调用方继续复用同一份实现；写轴本身已汇流到桥。
-export { partitionUnitsByTimelinePresence, storyboardCaptionText } from '../../adoption/adoptStoryboardBatch'
-
 /**
  * 「整批按分镜顺序排进时间轴」的入口。
  *

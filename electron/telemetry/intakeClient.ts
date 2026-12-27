@@ -56,7 +56,7 @@ function baked(): BakedIntakeConfig {
   return bakedCache
 }
 
-/** 只给测试用：让下一次读重新走一遍盘。 */
+/** 只给测试用：让下一次读重新走一遍盘。 @internal 只给测试用 */
 export function resetIntakeConfigCache(): void {
   bakedCache = null
 }

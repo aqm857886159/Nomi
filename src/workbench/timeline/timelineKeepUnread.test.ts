@@ -85,7 +85,7 @@ describe('看不到的内容占着的编号和片段原样，走完每一条路�
       store().commitTimelineGesture(token)
     }],
     ['裁', () => store().resizeTimelineClip('shot-4', 'right', -10)],
-    ['改取景', () => store().setTimelineClipFraming('shot-2', { fit: 'cover' })],
+    ['改取景', () => store().setTimelineClipFraming(['shot-2'], { fit: 'cover' })],
     ['改音量', () => store().setTimelineClipAudio(['shot-2'], { gainDb: -3 })],
     ['换画幅', () => store().setCompositionAspect('9:16')],
     ['缩放时间轴', () => store().setTimelineZoom(2)],

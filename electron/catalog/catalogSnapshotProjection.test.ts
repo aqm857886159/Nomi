@@ -115,6 +115,24 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
     expect(serialized).not.toContain(SENTINEL_HEADER_SECRET);
     expect(serialized).not.toContain(SENTINEL_KEY);
     expect(sanitizeRendererDiagnosticText(`error at ${SYNTHETIC_WIN_PATH}`)).toBe("error at model-catalog.corrupt.json");
+
+    const invalidSchemaProjected = projectRendererCatalogHealth({
+      ok: false,
+      readOnly: {
+        reason: "invalid_schema",
+        detail: `Invalid catalog at ${SYNTHETIC_MAC_PATH} with Bearer ${SENTINEL_HEADER_SECRET}`,
+      },
+      counts: {
+        vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0,
+      },
+      byKind: [],
+      issues: [],
+    });
+    expect(invalidSchemaProjected.readOnly).toEqual({
+      reason: "invalid_schema",
+      detail: expect.not.stringContaining("alice"),
+    });
+    expect(JSON.stringify(invalidSchemaProjected.readOnly)).not.toContain(SENTINEL_HEADER_SECRET);
   });
 
   it("enforces identical zero-leak projection and monotonic revisions across initial getModelCatalogSnapshot and commitCatalogChange pushes", () => {

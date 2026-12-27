@@ -96,6 +96,7 @@ export type DeclaredReferenceProfileKind = {
   [K in ProfileKindName]: (typeof PROFILE_KIND_REFERENCE_CHANNEL)[K] extends 'declared' ? K : never
 }[ProfileKindName]
 
+/** @internal 只给测试用 */
 export const REFERENCE_TASK_KINDS: readonly DeclaredReferenceProfileKind[] = PROFILE_KINDS.filter(
   (kind) => PROFILE_KIND_REFERENCE_CHANNEL[kind] === 'declared',
 ) as readonly DeclaredReferenceProfileKind[]
