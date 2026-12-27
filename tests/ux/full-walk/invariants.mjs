@@ -142,6 +142,12 @@ export function uiTextWith(locale, key, values = {}, dictionaries = loadDictiona
   return template.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, name) => String(values[name] ?? `{{${name}}}`))
 }
 
+/** 发送键上那句价该写成什么（和 `sendCostFormat.ts` 同一份词典）：`kind` 是 about / atMost / atLeast；`amount` 是裸积分数，或已经带货币号的「¥1.31」。 */
+export function sendCostText(locale, amount, kind = 'about') {
+  const at = (key, values) => uiTextWith(locale, `generationCommon.composer.sendCost.amount.${key}`, values)
+  return at(kind, { amount: /^[\d.,]+$/.test(amount) ? at('credits', { value: amount }) : amount })
+}
+
 /**
  * 付费确认条主按钮说的是几镜（2026-11-15 拆开后确认条不画标题问话，数量只在主按钮上）：单段那一句「生成」没有数字 → 1；
  * 「生成 N 段 / 张」读数字；别的（「再试一次」、去核对）→ null，不猜。按钮后面可能跟着「⏎」，按开头对。

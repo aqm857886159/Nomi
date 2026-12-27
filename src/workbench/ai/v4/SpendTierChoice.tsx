@@ -23,12 +23,13 @@ export function SpendTierChoice({ tier, disabled, onChange }: {
         value={tier.selected ?? ''}
         onChange={(value) => onChange(value as StarterVideoResolution)}
         itemClassName="flex-row justify-start text-nomi-ink-80 aria-checked:ring-1 aria-checked:ring-inset aria-checked:ring-nomi-ink"
-        options={tier.cells.map(({ value, price }) => {
+        options={tier.cells.map(({ value, price, bare }) => {
           const sharper = value === '720p' ? t('agentPanelV4.spendCard.tier.sharper') : ''
+          const about = price && bare ? price.replace(bare, '').trim() : ''
           return {
             value,
             disabled,
-            ariaLabel: [value, sharper, price?.text].filter(Boolean).join(' '),
+            ariaLabel: [value, sharper, price].filter(Boolean).join(' '),
             dataAttrs: { 'data-v4-tier': value },
             label: (
               <>
@@ -37,8 +38,8 @@ export function SpendTierChoice({ tier, disabled, onChange }: {
                   {sharper ? <span className="font-normal">{sharper}</span> : null}
                 </span>
                 <span className="flex min-w-0 flex-row-reverse flex-wrap gap-x-1 overflow-hidden tabular-nums" style={LINE}>
-                  <span className="whitespace-nowrap">{price?.words}</span>
-                  {price?.lead ? <span className="whitespace-nowrap">{price.lead}</span> : null}
+                  <span className="whitespace-nowrap">{bare}</span>
+                  {about ? <span className="whitespace-nowrap">{about}</span> : null}
                 </span>
               </>
             ),

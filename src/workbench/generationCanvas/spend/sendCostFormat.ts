@@ -142,131 +142,103 @@ export function printableRough(price: VendorPricePreview | null | undefined): Ve
   return price?.kind === 'rough' && validAmounts(price) ? price : null
 }
 
-/** 键上那一格：字 + 单位记号（积分带硬币，`SendCostAmount` 画）。 */
+/** 价那一格的单位：三种货币单位，或 `none`（估不出：只有字，没有数）。 */
+export type SendCostAmountUnit = SendCostUnit | 'none'
+/** 键上那一格：字（单位写在字里：「约 1.95 积分」）+ 现在用的哪个单位。 */
 export type SendCostPrinted = Readonly<{ text: string; unit: SendCostUnit }>
 
 /**
  * 一份约价按用户选的单位印成的那一格——发送键、出高清确认框主钮、Agent 卡逐镜价**同一个出口**，
  * 所以同一份请求在这几处印出来的字逐字相同（不是各自再拼一遍）。
  */
-export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
-  const { text, unit } = sendCostPlain(quote, locale, preferred, t)
-  return { text: `${PRICE_PREFIX[quote.kind] ?? '≈'}${text}`, unit }
-}
-
-/** 上限 `≤`、下限 `≥`，其余口径都是约数。 */
-const PRICE_PREFIX: Partial<Record<PriceQuoteKind, string>> = { 'upper-bound': '≤', 'lower-bound': '≥' }
-
-/** 那一格里的数本身，不带前缀。 */
-function sendCostPlain(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
+export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t: PriceTranslate): SendCostPrinted {
   const unit = resolveSendCostUnit(quote, preferred)
-  const raw = quote.unit === 'credits' ? formatCreditValue(quote.credits, locale) : null
-  const text = raw !== null
-    ? (t ? t('generationCommon.composer.sendCost.creditsPill', { value: raw }) : `${raw} credits`)
-    : rawAmountForUnit(quote, locale, unit)
-  return { text, unit }
+  return { text: sendCostPillText(quote, locale, unit, t), unit }
 }
 
 /** 一个单位桶的小计当成一份约价来印（同一个格式化函数）。 */
-function subtotalQuote(subtotal: PriceSubtotal, kind: 'estimate' | 'lower-bound'): VendorPriceQuote {
+function subtotalAmount(subtotal: PriceSubtotal): VendorPriceQuoteAmount {
   const { bucket: _bucket, vendorKey: _vendorKey, ...amount } = subtotal
-  return { ...amount, kind, source: 'totals', origin: 'catalog' } as VendorPriceQuote
+  return amount as VendorPriceQuoteAmount
 }
 
 /** 合计里各单位小计之间的连接符（字和界面同一个）。 */
-export const PRICE_TOTALS_JOINER = ' + '
+const PRICE_TOTALS_JOINER = ' + '
 
 /**
- * 合计印出来的样子：`parts` 是各单位小计各自的那一格（字 + 单位记号，和发送键 `sendCostPrinted` 同一个出口），
- * 界面逐段用 `SendCostTotalsAmount` 画（积分带硬币）；`amount` 是同一份 `parts` 用「 + 」连成的字（读屏、对账用），不另算。
+ * 合计印出来的样子：`parts` 是各单位小计各自的那一格（和发送键 `sendCostPrinted` 同一套字）；
+ * `amount` 是同一份 `parts` 用「 + 」连成的整句，界面、读屏、对账都用它；`bare` 是同一句去掉「约 / 至少」（窄格子先让掉那个词、准数不写约）。
  */
-export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; unknownCount: number }>
-
-/** 合计里的数本身，不带前缀：写进句子由 `priceTotalsSaid` 加「约」「至少」，画成一格由 `priceTotalsText` 加「≈」「≥」。 */
-export type PriceTotalsPlain = Readonly<{
-  parts: readonly SendCostPrinted[]
-  /** 写进一句话里的样子（「¥1.83」「2.72 积分」）；一个能印的小计都没有 → null，不印 0。 */
-  words: string | null
-  /** 有估不出的、或有一项是下限口径：只能说「至少」。 */
-  atLeast: boolean
-}>
-
-export function priceTotalsPlain(totals: PriceTotals, locale: string, preferred: SendCostUnit, t?: PriceTranslate): PriceTotalsPlain {
-  const parts = totals.subtotals.map((subtotal) => sendCostPlain(subtotalQuote(subtotal, 'estimate'), locale, preferred, t))
-  const words = totals.subtotals.map((subtotal, index) => (subtotal.unit === 'usd' && parts[index]!.unit === 'credits' && t
-    ? t('generationCommon.composer.sendCost.creditsWords', { value: parts[index]!.text })
-    : parts[index]!.text))
-  return { parts, words: words.length ? words.join(PRICE_TOTALS_JOINER) : null, atLeast: totals.unknownCount > 0 || totals.includesLowerBound }
-}
-
-/** 写进按钮和句子里的一句价：`lead`（约 / 至少）窄的地方可以先让掉，`words` 是数和单位，`text` 是整句。 */
-export type PriceTotalsSaid = Readonly<{ lead: string; words: string; text: string }>
-
-/**
- * 「约 9 积分」「至少 9 积分」「价未知」——按钮、格子、回执里写价都是这一句，不各写各的。
- * 有估不出的、或供应商可能收得更贵：说「至少」；一个都估不出：说「价未知」；都在本机跑、不要钱：没有这一句。
- */
-export function priceTotalsSaid(totals: PriceTotals, locale: string, preferred: SendCostUnit, t: PriceTranslate): PriceTotalsSaid | null {
-  const { words, atLeast } = priceTotalsPlain(totals, locale, preferred, t)
-  if (words === null) {
-    if (totals.unknownCount === 0) return null
-    const unknown = t('generationCommon.composer.sendCost.unknownPill')
-    return { lead: '', words: unknown, text: unknown }
-  }
-  const lead = t(atLeast ? 'generationCommon.composer.sendCost.saidAtLeast' : 'generationCommon.composer.sendCost.saidAbout')
-  return { lead, words, text: `${lead} ${words}` }
-}
-
-/** 花钱的那颗按钮：做什么 + 这一下多少钱（「生成 10 条 · 约 9 积分」）；不要钱的只写做什么。 */
-export function actionWithPrice(action: string, said: PriceTotalsSaid | null): string {
-  return said ? `${action} · ${said.text}` : action
-}
+export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; bare: string | null; unknownCount: number }>
 
 /**
  * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
- * - 单一单位：和发送键印法一样（字一样，单位记号也一样）；
+ * - 单一单位：和发送键印法一样；
  * - 多种单位：各单位小计用「 + 」连起来，美元在前、点数按供应商显示名排（顺序由 `sumPricesByUnit` 定）；
- * - 有估不出或下限：前面加「≥」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
+ * - 「约 / 至少」只在最前面写一次（「约 8 积分 + 3 点」）。有估不出或下限写「至少」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
  * 一个能印的小计都没有 → `parts: []`、`amount: null`（界面说「待确认」，不印 0）。
  */
 export function priceTotalsText(
   totals: PriceTotals,
   locale: string,
   preferred: SendCostUnit,
-  t?: PriceTranslate,
+  t: PriceTranslate,
 ): PriceTotalsPrinted {
-  const plain = priceTotalsPlain(totals, locale, preferred, t)
-  // 「≥」只加在最前面一次：第一段按下限口径印（发送键的「≥」写法，顶掉货币前的「≈」），其余段照常。
-  const parts = plain.parts.map((part, index) => ({ ...part, text: `${plain.atLeast && index === 0 ? '≥' : '≈'}${part.text}` }))
+  const kind = totals.unknownCount > 0 || totals.includesLowerBound ? 'lower-bound' : 'estimate'
+  const plain = totals.subtotals.map((subtotal): SendCostPrinted => {
+    const amount = subtotalAmount(subtotal)
+    const unit = resolveSendCostUnit(amount, preferred)
+    return { text: amountText(amount, locale, unit, t), unit }
+  })
+  const parts = plain.map((part, index) => (index === 0 ? { ...part, text: t(AMOUNT_KEYS[kind], { amount: part.text }) } : part))
+  const joined = (each: readonly SendCostPrinted[]): string | null => (each.length > 0 ? each.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null)
   return {
     parts,
-    amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
+    amount: joined(parts),
+    bare: joined(plain),
     unknownCount: totals.unknownCount,
   }
 }
 
+/** 一组价写成一句：「约 9.08 积分」「至少 9 积分」；一个都估不出写「价未知」；不要钱（都在本机跑）→ null。 */
+export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): string | null {
+  return price.amount ?? (price.unknownCount > 0 ? sendCostUnknownPill(t) : null)
+}
+
+/** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
+export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
+  const said = priceOrUnknown(price, t)
+  return said ? `${action} · ${said}` : action
+}
+
+/** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
+const AMOUNT_KEYS = {
+  estimate: 'generationCommon.composer.sendCost.amount.about',
+  'output-estimate': 'generationCommon.composer.sendCost.amount.about',
+  'upper-bound': 'generationCommon.composer.sendCost.amount.atMost',
+  'lower-bound': 'generationCommon.composer.sendCost.amount.atLeast',
+} as const satisfies Record<PriceQuoteKind, string>
+
+/** 数带单位、不带「约」：换算积分写「1.95 积分」，供应商自己的点数写「3 点」，人民币 / 美元经 `formatMoney`。 */
+function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCostUnit, t: PriceTranslate): string {
+  const effectiveUnit = resolveSendCostUnit(quote, unit)
+  const value = rawAmountForUnit(quote, locale, effectiveUnit)
+  if (quote.unit === 'credits') return t('generationCommon.composer.sendCost.creditsPill', { value })
+  return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
+}
+
 /**
- * 键上印的约数——每一种单位都是估价，所以前缀只看口径、不看单位：上限 `≤`、下限 `≥`、其余一律 `≈`。
- * 积分（换算积分的纯数字、供应商自己的「N 点」）也带 `≈`：用户 12-20 拍板，纯数字看着像实扣（推翻 M4 原稿「积分印纯数字」）。
- * - `unit === 'credits'`：按点数显示并带单位（`creditsPill`）；
- * - `unit === 'usd'` 且带换算积分：积分印紧凑数字（硬币由 `SendCostAmount` 画），人民币 / 美元经 `formatMoney`；
- * - `unit === 'usd'` 纯美元（无换算积分）：只在 `cny` / `usd` 间切换，不出现 `0 积分`。
+ * 键上印的约数：「约 1.95 积分」「最多 8.46 积分」「至少 9 积分」「约 $0.20」。
+ * 单位写成字，不画硬币（用户 12-27 11:29 拍板：「一开始就按积分吧」；硬币加数字新手看不懂是什么钱）。
+ * 每一种单位都是估价，所以一律带「约 / 最多 / 至少」（用户 12-20 拍板：纯数字看着像实扣）。
+ * 纯美元报价（无换算积分）只在 `cny` / `usd` 间切换，不出现 `0 积分`。
  */
-export function sendCostPillText(
-  quote: VendorPriceQuote,
-  locale: string,
-  unit: SendCostUnit = 'credits',
-  t?: PriceTranslate,
-): string {
-  return sendCostPrinted(quote, locale, unit, t).text
+export function sendCostPillText(quote: VendorPriceQuote, locale: string, unit: SendCostUnit, t: PriceTranslate): string {
+  return t(AMOUNT_KEYS[quote.kind], { amount: amountText(quote, locale, unit, t) })
 }
 
 /** 单位切换菜单（`credits` 供应商返回 `[]`；纯 `usd` 无换算积分返回 `[cny, usd]`；`usd`+`credits` 返回 3 项）。 */
-export function sendCostUnitOptions(quote: VendorPriceQuote, t: TFunction, locale: string): SendCostUnitOption[] {
-  return unitOptions(quote, t, locale)
-}
-
-function unitOptions(quote: VendorPriceQuoteAmount, t: TFunction, locale: string): SendCostUnitOption[] {
+export function sendCostUnitOptions(quote: VendorPriceQuoteAmount, t: TFunction, locale: string): SendCostUnitOption[] {
   if (quote.unit === 'credits') return []
   const cnyOption: SendCostUnitOption = {
     unit: 'cny',
@@ -295,11 +267,7 @@ export function sendCostUnitMenuAria(t: TFunction): string {
 }
 
 export function sendCostUnitSwitchAria(quote: VendorPriceQuote, t: TFunction, locale: string, unit: SendCostUnit): string {
-  const effectiveUnit = resolveSendCostUnit(quote, unit)
-  const pill = sendCostPillText(quote, locale, effectiveUnit, t)
-  return t('generationCommon.composer.sendCost.unitSwitchAria', {
-    amount: effectiveUnit === 'credits' ? `${pill} ${t('generationCommon.composer.sendCost.unitCredits')}` : pill,
-  })
+  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostPillText(quote, locale, unit, t) })
 }
 
 /** 价目日期印成「12 月 14 日 / Dec 14」（只到月日：价目快照最多放 30 天）。 */
@@ -320,31 +288,20 @@ const ROUGH_HOVER_KEYS = {
   'flag-assumed': 'generationCommon.composer.sendCost.roughFlag',
 } as const satisfies Record<RoughPriceBasis, string | Record<VendorPriceRough['mediaKind'], string>>
 
-export function sendCostRoughPrinted(rough: VendorPriceRough, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
+export function sendCostRoughPrinted(rough: VendorPriceRough, locale: string, preferred: SendCostUnit, t: PriceTranslate): SendCostPrinted {
   const unit = resolveSendCostUnit(rough, preferred)
-  const value = rawAmountForUnit(rough, locale, unit)
-  const label = rough.unit === 'credits' && t ? t('generationCommon.composer.sendCost.creditsPill', { value }) : value
-  return { text: `≈${label}`, unit }
-}
-
-export function sendCostRoughUnitOptions(rough: VendorPriceRough, t: TFunction, locale: string): SendCostUnitOption[] {
-  return unitOptions(rough, t, locale).map(option => ({ ...option, formatted: `≈${option.formatted}` }))
-}
-
-function roughAmountLabel(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
-  const printed = sendCostRoughPrinted(rough, locale, unit)
-  return printed.unit === 'credits' ? `${printed.text} ${t('generationCommon.composer.sendCost.unitCredits')}` : printed.text
+  return { text: t(AMOUNT_KEYS.estimate, { amount: amountText(rough, locale, unit, t) }), unit }
 }
 
 export function sendCostRoughUnitSwitchAria(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
-  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: roughAmountLabel(rough, t, locale, unit) })
+  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostRoughPrinted(rough, locale, unit, t).text })
 }
 
 export function sendCostRoughDescription(
   rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit, vendorName?: string,
 ): string {
   const vendor = resolveSendCostVendorLabel(t, vendorName ?? rough.vendorName, locale)
-  const amount = roughAmountLabel(rough, t, locale, unit)
+  const amount = sendCostRoughPrinted(rough, locale, unit, t).text
   const key = ROUGH_HOVER_KEYS[rough.basis]
   const basis = t(typeof key === 'string' ? key : key[rough.mediaKind])
   const parts: string[] = [basis, t('generationCommon.composer.sendCost.roughCharge', { vendor, amount })]
@@ -375,8 +332,8 @@ export const UNKNOWN_SHORT_KEYS = {
   'not-listed': 'generationCommon.composer.sendCost.unknownShort.notListed',
 } as const satisfies Record<PriceUnknownReason, string>
 
-/** 键上「价未知」那几个字（不印数、不带硬币）。 */
-export function sendCostUnknownPill(t: TFunction): string {
+/** 「价未知」那几个字：一个都估不出时，键上、按钮上、合计那一格都只写这一处词条（不印数）。 */
+export function sendCostUnknownPill(t: PriceTranslate): string {
   return t('generationCommon.composer.sendCost.unknownPill')
 }
 

@@ -9,10 +9,10 @@ import type { SpendCardMoneyOptions } from './spendCardMoney'
 // 带 480p / 720p 两格的确认卡（没定过默认视频模型的新装的人）：格子上的数、主按钮上的数、按钮左边的余额，说的是同一件事。
 // 每条测试都看整张卡（`projectSpendCard`），不单看某个小函数：改一处忘了另一处，这里就红。
 
-/** 价那一句（`priceTotalsSaid`）的几个词照真的写，断言读得出他看到的是什么。 */
-const SAID: Record<string, string> = { saidAbout: '约', saidAtLeast: '至少', unknownPill: '价未知' }
+/** 价那一句（`priceTotalsText`）的几个词照真的写，断言读得出他看到的是什么。 */
+const SAID: Record<string, string> = { credits: '{} 积分', about: '约 {}', atLeast: '至少 {}', unknownPill: '价未知' }
 const t = (key: string, options?: Record<string, unknown>): string =>
-  SAID[key.split('.').pop()!] ?? (options ? `${key.split('.').slice(-2).join('.')}(${Object.values(options).join('|')})` : key.split('.').slice(-2).join('.'))
+  SAID[key.split('.').pop()!]?.replace('{}', String(options && Object.values(options)[0])) ?? (options ? `${key.split('.').slice(-2).join('.')}(${Object.values(options).join('|')})` : key.split('.').slice(-2).join('.'))
 const PER_SECOND: Record<StarterVideoResolution, number> = { '480p': 0.0181512, '720p': 0.0390344 }
 const usd = (value: number, kind: 'estimate' | 'lower-bound' = 'estimate'): VendorPricePreview =>
   ({ kind, origin: 'snapshot', asOf: '2026-12-27', unit: 'usd', usd: value, credits: value * 10, creditsConversionAsOf: '2026-11-23', source: 'snapshot' })
@@ -102,7 +102,7 @@ describe('从谁的账户扣', () => {
     card(three(), { payee: { ...PAYEE, balance: remain }, ...options })
 
   it('余额读得到：只说余额多少，和按钮上的价同一个单位；点余额去那一家的账户页', () => {
-    expect(at(balance(23.4)).slot.account).toEqual({ text: 'account.balance(APIMart|≈¥15.71)', hint: 'account.payee(APIMart)', url: PAYEE.topUpUrl })
+    expect(at(balance(23.4)).slot.account).toEqual({ text: 'account.balance(APIMart|约 ¥15.71)', hint: 'account.payee(APIMart)', url: PAYEE.topUpUrl })
   })
 
   it('余额读不到 / 不限额：不编余额，说从谁的账户扣', () => {
@@ -113,7 +113,7 @@ describe('从谁的账户扣', () => {
 
   it('余额不够：说还差多少，主按钮变成去充值；够了就还是生成', () => {
     const short = at(balance(1.5))
-    expect(short.slot.account).toMatchObject({ text: 'account.balance(APIMart|≈¥1.01)', short: 'account.short(¥0.82)' })
+    expect(short.slot.account).toMatchObject({ text: 'account.balance(APIMart|约 ¥1.01)', short: 'account.short(¥0.82)' })
     expect([short.slot.confirmLabel, short.slot.confirmReserve]).toEqual(['sendCostLowBalance.topUp', 'tier.generate(3) · 约 ¥1.83'])
     expect(short.primary).toEqual({ kind: 'topUp', vendorKey: 'apimart', url: PAYEE.topUpUrl })
     expect(short.slot.confirmIcon).toBe('external')
@@ -122,9 +122,10 @@ describe('从谁的账户扣', () => {
 
   it('单位是积分：整张卡都写「积分」两个字，没有第二种', () => {
     const credits = at(balance(23.4), { unit: 'credits' })
-    expect(credits.tier!.cells.map((cell) => cell.price!.text)).toEqual(['约 sendCost.creditsWords(2.72)', '约 sendCost.creditsWords(5.86)'])
-    expect(credits.slot.confirmLabel).toBe('tier.generate(3) · 约 sendCost.creditsWords(2.72)')
-    expect(credits.slot.account!.text).toBe('account.balance(APIMart|sendCost.creditsWords(23.4))')
+    expect(credits.tier!.cells.map((cell) => cell.price)).toEqual(['约 2.72 积分', '约 5.86 积分'])
+    expect(credits.tier!.cells.map((cell) => cell.bare), '窄了先让掉「约」，数和单位不动').toEqual(['2.72 积分', '5.86 积分'])
+    expect(credits.slot.confirmLabel).toBe('tier.generate(3) · 约 2.72 积分')
+    expect(credits.slot.account!.text).toBe('account.balance(APIMart|23.4 积分)')
     expect(JSON.stringify(credits)).not.toMatch(/[¥$]/)
   })
 

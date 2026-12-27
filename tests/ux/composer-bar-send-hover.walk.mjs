@@ -29,7 +29,7 @@ import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -188,8 +188,7 @@ try {
       await setParam('duration', 5)
       await setParam('resolution', '720p')
       const pill = composer.locator('[data-send-cost="credits"]')
-      // 键上的估价带「≈」（用户 12-20 拍板）；悬停那一句里的数不带，仍用 credits()。
-      await expect(pill, 'price shown on the send key').toHaveText(`≈${credits(FIVE_SECONDS_USD)}`, { timeout: stationTimeout() })
+      await expect(pill, 'price shown on the send key').toHaveText(sendCostText(locale, credits(FIVE_SECONDS_USD)), { timeout: stationTimeout() })
       await win.mouse.move(20, 20, { steps: 4 })
       await win.waitForTimeout(500)
 

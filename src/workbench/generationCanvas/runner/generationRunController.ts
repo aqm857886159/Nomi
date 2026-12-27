@@ -578,7 +578,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         const sample = sampleByTaskId(current, final.draftTaskId)
         const price = sample && await sampleFinalCredits(sample, final.resolution, i18n.language)
         if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
+        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price } : {}) }
       }
       const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'

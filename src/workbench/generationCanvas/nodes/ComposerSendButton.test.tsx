@@ -55,7 +55,7 @@ describe('ComposerSendButton 让法', () => {
 
 describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.hover）', () => {
   const round = { ariaLabel: '生成这一格', onClick: () => undefined }
-  const priced = { credits: '≈19.5', description: '这次约 19.5 积分（$1.95）。' }
+  const priced = { credits: '约 19.5 积分', description: '这次约 19.5 积分（$1.95）。' }
   const unitOptions = [
     { unit: 'credits' as const, label: '积分', formatted: '19.5' },
     { unit: 'cny' as const, label: '人民币', formatted: '¥13.09' },
@@ -95,7 +95,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       expect(host.querySelectorAll(selector)).toHaveLength(1)
       await rerender(<ComposerSendButton {...round} cost={priced} />)
       expect(parent?.hasAttribute('data-send-cost-group')).toBe(false)
-      expect(buttonElBefore?.textContent).toBe('≈19.5')
+      expect(buttonElBefore?.textContent).toBe('约 19.5 积分')
       await act(() => buttonElBefore?.focus())
       expect(parent?.hasAttribute('aria-describedby')).toBe(true)
       checkIdentity()
@@ -116,17 +116,16 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     }
   })
 
-  it('有价：一颗钮里只有硬币图标、积分数、↑；悬停那一句进读屏描述，不再挂原生 title', () => {
+  it('有价：一颗钮里只有「约 19.5 积分」和 ↑，不画硬币；悬停那一句进读屏描述，不再挂原生 title', () => {
     const html = render(<ComposerSendButton {...round} title="生成" cost={priced} />)
     expect(html.match(/<button/g)).toHaveLength(1)
-    // 键面上的字只有积分数——多塞任何一段文字（另起一行、加个说明）都在这里红。
-    expect(visibleText(html)).toBe('≈19.5')
-    // 图标恰好两枚：先硬币、后 ↑。换成别的图标或多加一枚都红。
+    // 键面上的字只有这一句价——多塞任何一段文字（另起一行、加个说明）都在这里红。
+    expect(visibleText(html)).toBe('约 19.5 积分')
+    // 图标只有一枚 ↑：硬币回来、或多加一枚都红。
     const icons = svgClasses(html)
-    expect(icons).toHaveLength(2)
-    expect(icons[0]).toMatch(/\btabler-icon-coin\b/)
-    expect(icons[1]).toMatch(/\btabler-icon-arrow-up\b/)
-    expect(html).toMatch(/data-send-cost="credits"[^>]*><svg[^>]*tabler-icon-coin[^>]*>.*<\/svg>≈19\.5<\/span>/)
+    expect(icons).toHaveLength(1)
+    expect(icons[0]).toMatch(/\btabler-icon-arrow-up\b/)
+    expect(html).toMatch(/data-send-cost="credits"[^>]*>约 19\.5 积分<\/span>/)
     expect(html).toContain('aria-description="这次约 19.5 积分（$1.95）。"')
     expect(html).not.toContain('title="生成"')
     // 最挤态也不折行：数字那一段不换行、胶囊不缩。
@@ -138,8 +137,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     const html = render(<ComposerSendButton {...round} title="缺首帧时的提示" disabled cost={priced} />)
     expect(html).toMatch(/<button[^>]*disabled=""/)
     expect(html).not.toContain('aria-busy="true"')
-    expect(visibleText(html)).toBe('≈19.5')
-    expect(svgClasses(html)[0]).toMatch(/\btabler-icon-coin\b/)
+    expect(visibleText(html)).toBe('约 19.5 积分')
   })
 
   it('估不出：钮上只剩 ↑，不印数、不印 0、不印横杠；悬停那一句仍在', () => {
@@ -162,16 +160,16 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     }
   })
 
-  it('带单位切换：左侧为独立真触发器按钮（积分含硬币、人民币/美元不含硬币、带 data-[state=open]:bg-nomi-ink-20 且不覆盖全局焦点环），右侧为独立 ↑ 发送钮', () => {
+  it('带单位切换：左侧为独立真触发器按钮（带 data-[state=open]:bg-nomi-ink-20 且不覆盖全局焦点环），右侧为独立 ↑ 发送钮', () => {
     const creditsHtml = render(
       <ComposerSendButton
         {...round}
         cost={{
-          credits: '≈19.5',
+          credits: '约 19.5 积分',
           unit: 'credits',
           unitOptions,
           unitMenuHeading: '预计',
-          unitSwitchAriaLabel: '当前约价 ≈19.5 积分，点击切换显示单位',
+          unitSwitchAriaLabel: '这次约 19.5 积分，点击切换显示单位',
           onUnitChange: () => undefined,
           description: priced.description,
         }}
@@ -183,15 +181,15 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(creditsHtml).toContain('aria-haspopup="menu"')
     expect(creditsHtml).toContain('data-[state=open]:bg-nomi-ink-20')
     expect(creditsHtml).not.toContain('focus:outline-none')
-    expect(visibleText(creditsHtml)).toBe('≈19.5')
-    expect(svgClasses(creditsHtml)[0]).toMatch(/\btabler-icon-coin\b/)
-    expect(svgClasses(creditsHtml)[1]).toMatch(/\btabler-icon-arrow-up\b/)
+    expect(visibleText(creditsHtml)).toBe('约 19.5 积分')
+    expect(svgClasses(creditsHtml)).toHaveLength(1)
+    expect(svgClasses(creditsHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
 
     const cnyHtml = render(
       <ComposerSendButton
         {...round}
         cost={{
-          credits: '≈¥13.09',
+          credits: '约 ¥13.09',
           unit: 'cny',
           unitOptions,
           unitMenuHeading: '预计',
@@ -201,7 +199,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       />,
     )
     expect(cnyHtml).toContain('data-send-cost-unit="cny"')
-    expect(visibleText(cnyHtml)).toBe('≈¥13.09')
+    expect(visibleText(cnyHtml)).toBe('约 ¥13.09')
     expect(svgClasses(cnyHtml)).toHaveLength(1)
     expect(svgClasses(cnyHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
   })

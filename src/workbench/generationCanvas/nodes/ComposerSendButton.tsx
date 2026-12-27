@@ -8,7 +8,6 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { ComposerBarYieldContext, STATUS_GLYPH_SIZE } from './composerBarYield'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design/tooltip'
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
-import { SendCostAmount } from '../spend/SendCostAmount'
 
 const sendPress = cn('transition-[transform,background-color,opacity]', TEXT_BUTTON_PRESS)
 
@@ -23,7 +22,7 @@ export type ComposerSendCostProp = {
   credits?: string
   /** 悬停 / 读屏那一句（共用提示组件原样画，不自带定位、边框、圆角）。 */
   description: string
-  /** 当前展示单位（缺省为 credits）；`none` = 估不出的「价未知」，只有字，没有硬币也没有单位菜单。 */
+  /** 当前展示单位（缺省为 credits）；`none` = 估不出的「价未知」，只有字，没有单位菜单。 */
   unit?: ComposerSendCostUnit | 'none'
   /** 单位切换菜单的三项（积分 / 人民币 / 美元，带实时纯净数值）。 */
   unitOptions?: readonly SendCostUnitMenuOption[]
@@ -282,7 +281,7 @@ export function ComposerSendButton({
               {showPrice ? (
                 <>
                   <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
-                    <SendCostAmount text={credits} unit={activeUnit} />
+                    {credits}
                   </span>
                   <span
                     aria-hidden

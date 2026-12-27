@@ -20,7 +20,7 @@ import { clickOrFail, expect, expectAbsent, proveProbe, textLineBoxes } from './
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import {
-  CARD_PER_SHOT, CARD_PRIMARY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, createPresenter, creditsWords, offerFacts, pointerAway, pressPrimary,
+  CARD_PER_SHOT, CARD_PRIMARY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, createPresenter, creditsAmount, offerFacts, pointerAway, pressPrimary,
   pointerFace, pricePhrase, primaryLabel, readRun, shotNodes,
 } from './_spendCardWalk.mjs'
 import { closeSpendCard, createRuntimeWalk, openCanvas, recorded } from './agent-runtime-walk-support.mjs'
@@ -33,7 +33,7 @@ delete process.env.NOMI_WALK_UNPRICED_MODEL
 const BASE_PRICE = 0.3
 /** 1 美元换 10 积分（`builtinPriceTable` 的换算；这台机器没挑过单位，写的是积分）。 */
 const CREDITS_PER_USD = 10
-const said = (locale, count) => pricePhrase(locale, creditsWords(locale, String(Math.round(BASE_PRICE * CREDITS_PER_USD * count))))
+const said = (locale, count) => pricePhrase(locale, creditsAmount(locale, String(Math.round(BASE_PRICE * CREDITS_PER_USD * count))))
 const present = createPresenter('S_PRICED')
 const IMAGE = `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`
 const teacups = (lines) => (tag) => lines.map((line, index) => ({

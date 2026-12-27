@@ -17,7 +17,7 @@ import { ThumbCornerX } from '../../assets/ThumbCornerX'
 import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
-import { priceTotalsSaid } from '../../generationCanvas/spend/sendCostFormat'
+import { priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { ShotLineRows, type NodePointerRowAccessory } from './ShotLineRows'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
@@ -106,9 +106,9 @@ function useSentSentence(operationId: string, shots: readonly ReceiptShot[]): st
   if (!asked || shots.length !== asked.nodeIds.length) return null
   const wentOut = new Set(shots.flatMap(shot => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : [])))
   if (!asked.nodeIds.every(nodeId => wentOut.has(nodeId))) return null
-  const price = priceTotalsSaid(asked.totals, i18n.language, unit, t)
-  if (!price?.lead) return null
-  return t(shots.length === 1 ? 'agentPanelV4.spendCard.line.sentOne' : 'agentPanelV4.spendCard.line.sent', { count: shots.length, price: price.text })
+  const price = priceTotalsText(asked.totals, i18n.language, unit, t).amount
+  if (!price) return null
+  return t(shots.length === 1 ? 'agentPanelV4.spendCard.line.sentOne' : 'agentPanelV4.spendCard.line.sent', { count: shots.length, price })
 }
 
 export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
