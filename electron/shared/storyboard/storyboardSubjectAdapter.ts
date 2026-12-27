@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { StoryboardAuthorFields } from '../agentCapabilities/generationPlanSchemas'
+import { generationShotEnvelopeOf } from '../generationShotEnvelope'
 import { modelKindForTaskKind } from '../capabilityModeManifest'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
 import { planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
@@ -33,7 +34,9 @@ export function storyboardRows(plan: StoryboardPlan, ids: readonly string[]) {
     return entry.kind === 'missing' ? [] : [entry]
   })
 }
-export type SavedStoryboardRows = ReturnType<typeof storyboardRows>[number]['saved'][]
+export type SavedStoryboardRows = (ReturnType<typeof storyboardRows>[number]['saved'] & {
+  written?: readonly import('../agentCapabilities/seenWrite').Evidence[]
+})[]
 
 export function storyboardPatchBasis(plan: StoryboardPlan, shotId: string) {
   const row = storyboardRow(plan, shotId)
@@ -72,6 +75,8 @@ function candidateFields(candidate: PlanCandidate) {
 export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'anchor' | 'shot'; title?: string; candidate: PlanCandidate},
   authored?: StoryboardAuthorFields, referenceUrls: Readonly<Record<string, string>> = {}): PlanAnchor | PlanShot {
   const candidate = input.candidate
+  // Editor rows own their own numbering, card links and editorial fields.
+  const { shotId, title } = generationShotEnvelopeOf(input)
   const fields = candidateFields(candidate)
   const referenceBindings: Record<string, Array<{url:string}>> = {}
   for (const reference of candidate.references) {
@@ -84,11 +89,11 @@ export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'a
   if (input.role === 'anchor') {
     if (!authored?.kind) throw new Error('storyboard_anchor_editorial_required: provide storyboard.kind')
     const carrier = authored.carrier ?? 'visual'
-    return planAnchorSchema.parse({...authored,...common,id:input.shotId,kind:authored.kind,carrier,name:input.title ?? candidate.prompt,description:candidate.prompt})
+    return planAnchorSchema.parse({...authored,...common,id:shotId,kind:authored.kind,carrier,name:title ?? candidate.prompt,description:candidate.prompt})
   }
   if (authored?.kind || authored?.carrier) throw new Error('storyboard_subject_role_mismatch')
   // 时长经值门读（`paramSeconds`）：字符串时长档案上的 "12" 以前在这里落成 0。
-  return planShotSchema.parse({durationSec:paramSeconds(candidate.parameters) ?? 0,anchorIds:[],prompt:candidate.prompt,...shotKindOf(candidate),...authored,...common,shotId:input.shotId,index:0})
+  return planShotSchema.parse({durationSec:paramSeconds(candidate.parameters) ?? 0,anchorIds:[],prompt:candidate.prompt,...shotKindOf(candidate),...authored,...common,shotId,index:0})
 
 }
 

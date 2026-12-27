@@ -519,6 +519,15 @@ const skippedEdgeSchema = z
   .object({ source: canonicalIdSchema, target: canonicalIdSchema, reason: z.string().trim().min(1) })
   .strict();
 
+export const nodeWriteResultSchema = z.object({
+  applied: z.literal(true),
+  proposalId: canonicalIdSchema,
+  changeId: changeIdSchema,
+  operation: z.enum(["set_node_prompt", "set_node_text"]),
+  affectedNodeIds: z.array(canonicalIdSchema).length(1),
+  reconciliation: reconciliationSchema,
+}).strict();
+
 export const canvasWriteResultSchema = z.union([
   z
     .object({
@@ -528,16 +537,7 @@ export const canvasWriteResultSchema = z.union([
       ids: z.array(canonicalIdSchema).max(24),
     })
     .strict(),
-  z
-    .object({
-      applied: z.literal(true),
-      proposalId: canonicalIdSchema,
-      changeId: changeIdSchema,
-      operation: z.enum(["set_node_prompt", "set_node_text"]),
-      affectedNodeIds: z.array(canonicalIdSchema).length(1),
-      reconciliation: reconciliationSchema,
-    })
-    .strict(),
+  nodeWriteResultSchema,
   z
     .object({
       applied: z.literal(true),

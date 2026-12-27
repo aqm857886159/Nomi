@@ -551,6 +551,10 @@
       "reason": "写镜拒绝的诊断词表只认三个动词和随包模型档案中的字段，不采集用户设置名或值"
     },
     {
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "reason": "创作对象手改保护。核对分镜草稿及其画布投影、文本节点和时间轴字幕可见字段，区分局部读取、作者新改与 Agent 本次写入。"
+    },
+    {
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -2536,6 +2540,10 @@
       "exclude": [
         "src/workbench/ai/resident/*Scroll*"
       ]
+    },
+    {
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "reason": "选中时间轴片段的只读缩略图，按所用版本、裁剪起点和画布镜号复用现有播放与选区投影"
     },
     {
       "path": "src/workbench/ai/resident/timelineAgentSurface.tsx",
@@ -7070,6 +7078,10 @@
       "reason": "官网活演示舞台的界面：只挂生产的 GenerationWorkspace / GenerationCanvas"
     },
     {
+      "path": "electron/shared/canvas/projectCoverDerive.ts",
+      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
+    },
+    {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
     },
@@ -9877,6 +9889,32 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "shot-media-display",
+      "capability": "素材抽屉按项目和生成版本显示、搜索镜名，画布和剪辑片库跟随同一镜号",
+      "status": "justified",
+      "paths": [
+        "src/workbench/assets/useAssetLibrarySource.ts",
+        "src/workbench/assets/mentionSuggestionItem.ts",
+        "src/workbench/generation/list/useDisplayShotLabel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "SWR 条件查询与同键请求去重，已用于读取其他项目的镜名",
+          "source": "https://github.com/vercel/swr/blob/main/src/index/use-swr.ts"
+        },
+        {
+          "name": "Zustand useShallow，两个入口都用它复用浅比较相等的选择结果",
+          "source": "https://github.com/pmndrs/zustand/blob/main/src/react/shallow.ts"
+        },
+        {
+          "name": "TanStack Query 的查询键也能按项目隔离缓存",
+          "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-keys"
+        }
+      ],
+      "whyNotIntegrated": "查询和订阅已交给 SWR 和 Zustand。素材候选的显示名同时供可见文字、键盘和读屏使用，原始引用名留给已有项目和跨项目复制。换查询库仍要把项目内的生成文件交给 assetShotNames 匹配镜头与版本，导入或归属不唯一时保留文件名。画布和片库通过 selectShotIdentity 找无表首帧唯一对应的视频，再由 resolveDisplayShotLabel 按所属分镜表或已有镜号显示，不能从文件名猜号。",
+      "revisitWhen": "当素材索引能直接返回按项目和结果版本区分的实时镜名，或画布按节点提供含首帧归属的展示镜号时，删掉对应的读取和订阅适配。"
     },
     {
       "id": "browser-test-product-page",

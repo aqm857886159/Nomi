@@ -148,7 +148,7 @@ function BaseGenerationNodeImpl({
     >
       {feedback ? <p role="status" className="absolute inset-x-0 bottom-0 z-[15] m-0 bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
       <NodeLabelRow reserveTimelineHandle={showHoverTimelineHandle && !(selected && !isMultiSelectActive)}>
-        <NodeShotLabel node={node} canvas>
+        <NodeShotLabel node={node} canvas editable={!readOnly}>
           {(!isCardKind && !isTextKind) || hasEmptyCardLabel({ isCardKind, isTextKind, hasResult, contentJson: node.contentJson })
             ? <NodeInlineImageTitle nodeId={node.id} value={node.title || ''} readOnly={readOnly} />
             : null}

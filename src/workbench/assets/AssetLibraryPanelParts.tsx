@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconPlayerPlayFilled, IconTrash } from '@tabler/icons-react'
+import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
+import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
@@ -11,22 +12,21 @@ import { isAssetGridActivationKey, type AssetGridActivationEvent, type AssetLibr
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import { ASSET_PROVENANCE_OPTIONS, type AssetProvenance } from './assetProvenance'
 
-const KIND_LABEL_KEY: Record<AssetKind, string> = {
+const KIND_LABEL_KEY: Record<Exclude<AssetKind, 'video'>, string> = {
   image: 'assetLibrary.image',
-  video: 'assetLibrary.video',
   audio: 'assetLibrary.audio',
   model3d: 'assetLibrary.model3d',
 }
 
-const KIND_ICON: Record<AssetKind, typeof IconPhoto> = {
+const KIND_ICON: Record<Exclude<AssetKind, 'video'>, typeof IconPhoto> = {
   image: IconPhoto,
-  video: IconPlayerPlayFilled,
   audio: IconMusic,
   model3d: Icon3dCubeSphere,
 }
 
-function AssetKindBadge({ kind, compact = false }: { kind: AssetKind; compact?: boolean }): JSX.Element {
+function AssetKindBadge({ kind, compact = false }: { kind: AssetKind; compact?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
+  if (kind === 'video') return null // AssetThumb 已有播放三角。
   const Icon = KIND_ICON[kind]
   return (
     <span
@@ -275,6 +275,7 @@ export function NewFolderInput({
 
 export const AssetGridCell = React.memo(function AssetGridCell({
   asset,
+  caption,
   compact = false,
   selected = false,
   selectable = false,
@@ -287,6 +288,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDelete,
 }: {
   asset: AssetRef
+  caption?: AssetCaption
   compact?: boolean
   selected?: boolean
   selectable?: boolean
@@ -302,6 +304,14 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDelete?: (asset: AssetRef) => void
 }): JSX.Element {
   const { t } = useTranslation()
+  const displayName = caption?.full ?? asset.name
+  const thumb = caption ? { ...asset, name: displayName } : asset
+  const captionLine = (
+    <span className="flex min-w-0 items-center gap-1" title={displayName}>
+      <span className="truncate">{caption?.title ?? displayName}</span>
+      {caption?.version && <span className="shrink-0">{caption.version}</span>}
+    </span>
+  )
   const canDrag = draggable && asset.kind !== 'model3d'
   const handleDragStart = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!canDrag || !onDragStartAsset) {
@@ -341,9 +351,9 @@ export const AssetGridCell = React.memo(function AssetGridCell({
     <button
       type="button"
       className={cn(checkClassName, 'z-[2] cursor-pointer hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink')}
-      data-asset-select-toggle={asset.name}
+      data-asset-select-toggle={displayName}
       aria-pressed={selected}
-      aria-label={t('assetLibrary.toggleSelectNamed', { name: asset.name })}
+      aria-label={t('assetLibrary.toggleSelectNamed', { name: displayName })}
       draggable={false}
       onClick={(event) => {
         event.stopPropagation()
@@ -367,7 +377,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
         'hover:bg-workbench-danger-soft focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-workbench-danger/25',
         'group-hover:opacity-100',
       )}
-      aria-label={t('assetLibrary.deleteNamed', { name: asset.name })}
+      aria-label={t('assetLibrary.deleteNamed', { name: displayName })}
       title={t('assetLibrary.deleteProjectAsset')}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
@@ -399,7 +409,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
             style={{ breakInside: 'avoid' }}
             role={onSelect ? 'button' : undefined}
             tabIndex={onSelect ? 0 : undefined}
-            aria-label={onSelect ? asset.name : undefined}
+            aria-label={onSelect ? displayName : undefined}
             aria-selected={selectable ? selected : undefined}
           >
             <div
@@ -414,23 +424,23 @@ export const AssetGridCell = React.memo(function AssetGridCell({
                   className={cn('block w-full object-contain', mediaAspectRatio ? 'h-full' : 'h-auto')}
                   thumbnailSrc={asset.thumbUrl}
                   src={asset.renderUrl}
-                  alt={asset.name}
+                  alt={displayName}
                 />
               ) : asset.kind === 'video' ? (
                 <div className="relative h-full w-full">
-                  <AssetThumb asset={asset} playSize={22} />
+                  <AssetThumb asset={thumb} playSize={22} />
                 </div>
               ) : (
                 <div className="flex h-[92px] items-center justify-center bg-nomi-ink-05">
-                  <AssetThumb asset={asset} />
+                  <AssetThumb asset={thumb} />
                 </div>
               )}
               <AssetKindBadge kind={asset.kind} compact />
               {check}
               {deleteButton}
             </div>
-            <div className="min-w-0 truncate px-1.5 py-1 text-micro text-nomi-ink-60" title={asset.name}>
-              {asset.name}
+            <div className="min-w-0 px-1.5 py-1 text-micro text-nomi-ink-60">
+              {captionLine}
             </div>
           </div>
         ) : (
@@ -446,20 +456,20 @@ export const AssetGridCell = React.memo(function AssetGridCell({
             )}
             role={onSelect ? 'button' : undefined}
             tabIndex={onSelect ? 0 : undefined}
-            aria-label={onSelect ? asset.name : undefined}
+            aria-label={onSelect ? displayName : undefined}
             aria-selected={selectable ? selected : undefined}
           >
-            <AssetThumb asset={asset} />
+            <AssetThumb asset={thumb} />
             <AssetKindBadge kind={asset.kind} />
             {check}
             {deleteButton}
             <span className="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-              {asset.name}
+              {captionLine}
             </span>
           </div>
         )}
       </TooltipTrigger>
-      <TooltipContent side="top">{`${asset.name} · ${dragHint}`}</TooltipContent>
+      <TooltipContent side="top">{`${displayName} · ${dragHint}`}</TooltipContent>
     </Tooltip>
   )
 })
