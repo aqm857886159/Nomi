@@ -4978,10 +4978,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/storyboard/shotRow/applyShotRowPatch.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/storyboard/shotRow/promptHistoryCarry.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },

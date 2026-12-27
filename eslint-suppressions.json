@@ -1232,11 +1232,6 @@
       "count": 1
     }
   },
-  "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": {
     "complexity": {
       "count": 1
@@ -2387,7 +2382,7 @@
   },
   "tests/ux/storyboard-table-phasec.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/ux/storyboard-table-structure.walk.mjs": {

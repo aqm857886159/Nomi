@@ -27,7 +27,7 @@ import { writeVerbs } from '../../../../electron/shared/agentCapabilities/verbs/
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import type { ProjectLeaseV2 } from '../../../../electron/capabilityCore/projectLease'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
-import { addAnchor, addShot, updateShotPrompt } from '../../generationCanvas/agent/storyboardPlanEdits'
+import { addAnchor, addShot, updateShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { patchStoryboardSubject } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import { GenerationOperationNotFoundError } from '../../../../electron/productionRun/productionRunErrors'
 import { withFixedCatalog } from '../../../../electron/capabilityCore/generationFixedCatalog.testkit'
@@ -331,8 +331,8 @@ const ENTRANCES: Entrance[] = [
   { id: 'hand-made-editor', build: async ({ t }) => {
     let value: StoryboardPlan = { title: 'hand', anchors: [], shots: [] }
     value = addAnchor(addAnchor(value, 'character'), 'scene')
-    value = updateShotPrompt(addShot(value), 0, t('第一镜', 'First shot'))
-    value = updateShotPrompt(addShot(value), 1, t('第二镜', 'Second shot'))
+    value = updateShotAt(addShot(value), 0, { prompt: t('第一镜', 'First shot') })
+    value = updateShotAt(addShot(value), 1, { prompt: t('第二镜', 'Second shot') })
     const saved = useWorkbenchStore.getState().setStoryboardPlan(value, 'doc', undefined, true, 'user')!
     return saved.id
   } },
