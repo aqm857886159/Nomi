@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { readyTreeTimeout } from './_test-ready-timeout.mjs'
@@ -46,6 +46,8 @@ import {
 } from './pre-push-contracts.mjs'
 import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
+
+const ts = loadTypeScript()
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')

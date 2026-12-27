@@ -10,10 +10,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
 import * as prettier from 'prettier'
 
 import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
+
+const ts = loadTypeScript()
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const MAX_LINES = 800

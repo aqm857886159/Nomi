@@ -7,6 +7,7 @@
 // 只做「有没有」的判定，扫哪些目录由登记表（scripts/pre-push-scan-guards.mjs）写明，两边互相核对。
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { loadTypeScript } from './moduleReferences.mjs'
 
@@ -186,16 +187,22 @@ function isFileCached(root, relative) {
 
 /** 间接扫描只顺着 src / electron 以外的模块找（scripts、tests、evals、根目录配置里的扫描器）：src / electron 的生产代码里有的是对用户目录的 readdir（scratchCleanup 之类），不是对仓库的扫描。 */
 const SCANNER_TERRITORY = /^(?!(?:src|electron)\/)/
-/** 单个文件的事实（walk 点 + 相对 import 说明符），按 root+路径+内容缓存：闭包遍历会反复经过同一批文件。 */
+// 解析前的筛：walkSites 只认这几个名字和 git 的两种写法，一个都没有的文件不用建语法树。按整词认，globalThis 不算 glob。
+const WALK_WORDS = /\b(?:readdir(?:Sync|p)?|opendir(?:Sync)?|glob(?:Sync)?)\b|ls-files|['"]grep['"]|git grep/
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+/**
+ * 单个文件的事实（walk 点 + 相对 import 说明符），按 root+路径+内容缓存：闭包遍历会反复经过同一批文件。
+ * 本仓库的文件一个进程只读一次：钩子和门岗只服务本轮固定的源码快照（同 pre-push-gate-inputs.mjs 的 pushGraph）。别的根（夹具）每次重读。
+ */
 const fileFacts = new Map()
 function factsOf(file, root) {
-  let text = ''
-  try { text = fs.readFileSync(path.join(root, file), 'utf8') } catch { return { text: '', sites: [], specs: [] } }
   const key = `${root}|${file}`
   const cached = fileFacts.get(key)
+  if (cached && root === repoRoot) return cached
+  let text = ''
+  try { text = fs.readFileSync(path.join(root, file), 'utf8') } catch { return { text: '', sites: [], specs: [] } }
   if (cached && cached.text === text) return cached
-  // 先用便宜的文本正则筛，再上语法树：绝大多数测试文件根本不碰 readdir / glob / git ls-files
-  const sites = /readdir|opendir|glob|ls-files|grep/.test(text) ? walkSites(file, text).filter((site) => site.anchored) : []
+  const sites = WALK_WORDS.test(text) ? walkSites(file, text).filter((site) => site.anchored) : []
   const specs = [...text.matchAll(IMPORT_SPEC)].map((match) => match[1])
   const facts = { text, sites, specs }
   fileFacts.set(key, facts)

@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { marked } from 'marked'
-import ts from 'typescript'
+import { loadTypeScript } from './moduleReferences.mjs'
 import { isTestFilePath } from '../self-written-lib.mjs'
+
+const ts = loadTypeScript()
 
 const VENDOR_INDEX = 'electron/catalog/builtinVendorSeeds.ts'
 const PRICE_SNAPSHOT = 'electron/catalog/priceSnapshot.json'

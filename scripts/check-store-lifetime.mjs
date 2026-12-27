@@ -20,7 +20,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+import { mightContain } from './lib/parseOnce.mjs'
+
+const ts = loadTypeScript()
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = path.join(repoRoot, 'src')
@@ -43,10 +46,11 @@ function walk(root, out = []) {
 }
 
 const FILES = walk(SRC)
+const textOf = new Map(FILES.map((file) => [file, fs.readFileSync(file, 'utf8')]))
 const sourceCache = new Map()
 function sourceOf(file) {
   if (!sourceCache.has(file)) {
-    sourceCache.set(file, ts.createSourceFile(rel(file), fs.readFileSync(file, 'utf8'),
+    sourceCache.set(file, ts.createSourceFile(rel(file), textOf.get(file),
       ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS))
   }
   return sourceCache.get(file)
@@ -107,9 +111,13 @@ function splitFields(object, sf) {
  * 不按名字后缀筛（`*Slice` / `create*` 各有各的写法，按名字必漏），只按**形状**：
  * 一个返回对象字面量的顶层函数。store 那边 spread 了哪个名字，这里就查得到哪个。
  * 查不到的 spread 会被下面报红——门岗数不全字段时必须明说，不许当作「没有字段」放过去。
+ * 只有被 spread 到的名字才查，也只解析写了这个名字的文件；同名多处时后面的文件算数，和全部解析一遍再取一样。
  */
-const sliceFields = new Map()
-for (const file of FILES) {
+const factoriesIn = new Map()
+function factoriesOf(file) {
+  if (factoriesIn.has(file)) return factoriesIn.get(file)
+  const factories = new Map()
+  factoriesIn.set(file, factories)
   const sf = sourceOf(file)
   const visit = (node) => {
     const named = (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) && node.name
@@ -117,25 +125,35 @@ for (const file of FILES) {
       const object = ts.isFunctionDeclaration(node)
         ? initializerObject(node, sf)
         : (node.initializer ? initializerObject(node.initializer, sf) : null)
-      if (object) sliceFields.set(node.name.getText(sf), splitFields(object, sf))
+      if (object) factories.set(node.name.getText(sf), splitFields(object, sf))
     }
     ts.forEachChild(node, visit)
   }
   visit(sf)
+  return factories
+}
+const sliceFields = new Map()
+function sliceNamed(name) {
+  if (!sliceFields.has(name)) {
+    const word = new RegExp(name.replaceAll('$', '\\$'))
+    const files = FILES.filter((file) => mightContain(textOf.get(file), word) && factoriesOf(file).has(name))
+    sliceFields.set(name, files.length ? factoriesOf(files.at(-1)).get(name) : null)
+  }
+  return sliceFields.get(name)
 }
 
 /** slice 可能再 spread 下一层 slice，展开到不动点。 */
 function expandSlice(name, seen = new Set()) {
   if (seen.has(name)) return []
   seen.add(name)
-  const entry = sliceFields.get(name)
+  const entry = sliceNamed(name)
   if (!entry) return []
   return [...entry.data, ...entry.spreadCalls.flatMap((next) => expandSlice(next, seen))]
 }
 
 // ── 扫 store ────────────────────────────────────────────────────────────────
 const stores = []
-for (const file of FILES.filter((f) => /from ['"]zustand/.test(fs.readFileSync(f, 'utf8')))) {
+for (const file of FILES.filter((f) => /from ['"]zustand/.test(textOf.get(f)))) {
   const sf = sourceOf(file)
   const visit = (node) => {
     if (ts.isVariableDeclaration(node) && node.initializer
@@ -148,7 +166,7 @@ for (const file of FILES.filter((f) => /from ['"]zustand/.test(fs.readFileSync(f
           name: node.name.getText(sf),
           file: rel(file),
           fields: [...new Set([...data, ...fromSlices])].sort(),
-          unresolvedSpreads: spreadCalls.filter((name) => !sliceFields.has(name)),
+          unresolvedSpreads: spreadCalls.filter((name) => !sliceNamed(name)),
         })
       }
     }
@@ -160,8 +178,7 @@ for (const file of FILES.filter((f) => /from ['"]zustand/.test(fs.readFileSync(f
 // ── 扫声明 ──────────────────────────────────────────────────────────────────
 const declarations = new Map()
 for (const file of FILES) {
-  const source = fs.readFileSync(file, 'utf8')
-  if (!source.includes('declareStoreLifetime(')) continue
+  if (!textOf.get(file).includes('declareStoreLifetime(')) continue
   const sf = sourceOf(file)
   const visit = (node) => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'declareStoreLifetime') {

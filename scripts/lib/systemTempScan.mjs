@@ -15,7 +15,9 @@
 // 已知限制：语法层。跨函数 / 跨文件传进来的路径看不到；import { tmpdir as t } 之类改名的看不到；注释和字符串里写的不算。
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import { loadTypeScript } from './moduleReferences.mjs'
+
+const ts = loadTypeScript()
 
 const ALLOCATORS = new Set(['mkdtemp', 'mkdtempSync'])
 const TEMP_ENV_NAMES = new Set(['TMPDIR', 'TEMP', 'TMP'])

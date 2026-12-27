@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+
+const ts = loadTypeScript()
 
 const ROOT = process.cwd()
 const SRC_ROOT = path.join(ROOT, 'src')

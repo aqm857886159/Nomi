@@ -1,6 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+
+const ts = loadTypeScript()
 
 const DEFAULT_ROOTS = ['src', 'electron']
 const SOURCE_EXTENSION = /\.(?:ts|tsx|mts|cts)$/

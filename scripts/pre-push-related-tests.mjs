@@ -179,11 +179,12 @@ export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_
     }
   }
   // 按文本提到：一次 git grep 带上所有改动文件的模式（-l 只要文件名）。没有命中时 git grep 退出码为 1 → 当空。
+  // 只开三条线程：默认按核数开，几千个小文件的力气都花在线程互相等锁上（一次 0.40 → 0.17 处理器秒，墙钟不变）。
   const patterns = sources.filter((file) => !isTestFile(file)).map(referencePattern)
   if (patterns.length > 0) {
     let lines = []
     try {
-      lines = gitLines(root, ['grep', '-n', '-P', ...joinedPatterns(patterns).flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
+      lines = gitLines(root, ['grep', '--threads=3', '-n', '-P', ...joinedPatterns(patterns).flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
     } catch (error) {
       if (error.status !== 1) throw error
     }

@@ -12,12 +12,18 @@
 //   · 参数表达式里出现标识符 repoRoot / REPO_ROOT / repositoryRoot 或 process.cwd()；
 //   · 且表达式里没有以 `.tmp` 开头的字符串字面量（仓库约定的 gitignore 草稿区）。
 // 已知限制：变量别名只跟踪同文件内由仓库根拼出的变量；跨函数传递的路径看不到；这是语法层的拦截，不是沙箱。真正的隔离靠 gate-mutation-harness 的临时副本。
-import ts from 'typescript'
+import { loadTypeScript } from './moduleReferences.mjs'
+import { mightContain } from './parseOnce.mjs'
+
+const ts = loadTypeScript()
 
 const ROOT_NAMES = new Set(['repoRoot', 'REPO_ROOT', 'repositoryRoot'])
 const FIRST_ARG = new Set(['writeFileSync', 'appendFileSync', 'rmSync', 'rmdirSync', 'unlinkSync', 'mkdirSync', 'truncateSync', 'mkdtempSync', 'writeFile', 'appendFile', 'rm', 'unlink', 'mkdir', 'createWriteStream', 'mkdtemp'])
 const SECOND_ARG = new Set(['copyFileSync', 'cpSync', 'copyFile', 'cp'])
 const BOTH_ARGS = new Set(['renameSync', 'rename'])
+const wordsOf = (...sets) => new RegExp(`\\b(?:${sets.flatMap((set) => [...set]).join('|')})\\b`)
+const REPO_WORDS = wordsOf(ROOT_NAMES, ['cwd'])
+const WRITE_WORDS = wordsOf(FIRST_ARG, SECOND_ARG, BOTH_ARGS)
 
 function calleeName(call) {
   const callee = call.expression
@@ -72,6 +78,8 @@ function isPathExpression(node) {
 
 /** @returns {{ line: number, call: string }[]} */
 export function repoWriteViolations(file, source) {
+  // 命中必须既有仓库根又有写盘调用；字面上缺一样就不用解析。
+  if (!mightContain(source, REPO_WORDS) || !mightContain(source, WRITE_WORDS)) return []
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(?:ts|mts|cts)$/u.test(file) ? ts.ScriptKind.TS : ts.ScriptKind.JS)
   // 变量别名：`const target = path.join(process.cwd(), 'electron', 'main.ts')` 之后 `writeFileSync(target, …)` 同样算写真仓库
   // （2026-10-11 check-ipc-sender-binding.test 就是这么改写 electron/main.ts 的）。只认初始化表达式引用了仓库根、且不在 .tmp 下的变量；

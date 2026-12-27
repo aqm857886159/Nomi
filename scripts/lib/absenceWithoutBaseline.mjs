@@ -32,7 +32,10 @@
 //
 // 已知限制（语法层，和上面是同一类口子）：页内代码写成字符串的（`win.evaluate('…')`）看不到；`x.then((n) => n === 0)` 的
 // 回调形参、`evaluateAll((els) => …)` 的形参不追；经 import 进来的计数函数不追；对数组 push 进去的值不追。
-import ts from 'typescript'
+import { loadTypeScript } from './moduleReferences.mjs'
+import { mightContain } from './parseOnce.mjs'
+
+const ts = loadTypeScript()
 
 const LOCATOR_FACTORIES = new Set(['locator', 'getByRole', 'getByText', 'getByLabel', 'getByPlaceholder', 'getByAltText', 'getByTitle', 'getByTestId', 'frameLocator'])
 const DOM_COLLECTIONS = new Set(['querySelectorAll'])
@@ -46,6 +49,9 @@ const ZERO_OPERATORS = new Set([ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.E
 const PICKS_AN_OPERAND = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.CommaToken])
 /** 字段路径的长度上限：防止 `a = a.next` 这类自引用把路径越追越长。 */
 const MAX_PATH = 8
+
+/** 命中一定带着一个「和 0 比」：`=== 0`、`toBe(0)`、`toHaveCount(0)`（中间夹注释也算）。 */
+const ZERO_CHECK_WORDS = /[=!]==?\s*[0./]|\bto(?:Be|HaveCount)\b\s*(?:[</]|\(\s*[0./])/
 
 const isFunctionLike = (node) => ts.isFunctionLike(node) && !ts.isTypeNode(node)
 
@@ -119,6 +125,7 @@ class Scope {
  * @returns {{ line: number, text: string, expressions: string[] }[]} 每个命中的行（一行里有几个归零比较只记一次），按行号排序
  */
 export function findAbsenceWithoutBaseline(source, fileName = 'walk.mjs') {
+  if (!mightContain(source, ZERO_CHECK_WORDS)) return []
   const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
 
   // ── 词法作用域：函数 / 块 / for / catch / switch 各一层；var 归函数层，let / const / class / function 归所在块。

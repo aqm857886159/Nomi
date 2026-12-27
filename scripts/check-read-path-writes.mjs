@@ -23,7 +23,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+
+const ts = loadTypeScript()
 
 const argValue = (name) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
 const repoRoot = path.resolve(argValue('root') ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))
@@ -81,7 +83,7 @@ const callsOf = new Map()
 for (const root of ['src', 'electron']) {
   for (const file of walk(path.join(repoRoot, root))) {
     const name = rel(file)
-    const sf = ts.createSourceFile(name, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true,
+    const sf = ts.createSourceFile(name, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, false,
       file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
     const visit = (node, owner) => {
       let nextOwner = owner

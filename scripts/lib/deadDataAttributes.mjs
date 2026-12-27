@@ -11,25 +11,40 @@ import path from 'node:path'
 
 import { askOnce, includesOnce } from './askOnce.mjs'
 
+/** 一个目录下名字对得上的文件，全部原文。 */
+function readTexts(root, pattern) {
+  const chunks = []
+  const walk = (dir) => {
+    if (!fs.existsSync(dir)) return
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules') continue
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (pattern.test(entry.name)) chunks.push(fs.readFileSync(full, 'utf8'))
+    }
+  }
+  walk(root)
+  return chunks
+}
+
+let srcText = null
+
+/** 整个 src/ 的文本（一个进程只读一遍）：类名、aria-label、data 属性三条规则都拿它判死活。 */
+export function collectSrcText(repoRoot) {
+  if (srcText?.repoRoot !== repoRoot) srcText = { repoRoot, text: readTexts(path.join(repoRoot, 'src'), /\.(tsx?|css)$/).join('\n') }
+  return srcText.text
+}
+
 /**
  * 「谁在渲染这个属性」的全文：App 源码（src/）+ 官网静态页（marketing/，官网走查的锚点住在那里）
  * + 走查自带的组件夹具（tests/ux/fixtures/）。只扫 src/ 会把官网与夹具的锚点误报成悬空（首版实测 26 条）。
  */
 export function collectRenderText(repoRoot) {
-  const chunks = []
-  const walk = (dir, pattern) => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full, pattern)
-      else if (pattern.test(entry.name)) chunks.push(fs.readFileSync(full, 'utf8'))
-    }
-  }
-  walk(path.join(repoRoot, 'src'), /\.(tsx?|css)$/)
-  walk(path.join(repoRoot, 'marketing'), /\.(html|m?js|css)$/)
-  walk(path.join(repoRoot, 'tests', 'ux', 'fixtures'), /\.(tsx?|html|m?js)$/)
-  return chunks.join('\n')
+  return [
+    collectSrcText(repoRoot),
+    ...readTexts(path.join(repoRoot, 'marketing'), /\.(html|m?js|css)$/),
+    ...readTexts(path.join(repoRoot, 'tests', 'ux', 'fixtures'), /\.(tsx?|html|m?js)$/),
+  ].join('\n')
 }
 
 /** 选择器里的属性锚点：`[data-foo]`、`[data-foo="x"]`、`[data-foo^='x']`。值只收纯字面量（不含 `${`）。 */
@@ -71,12 +86,35 @@ export function collectDataAttributeSelectors(code) {
 }
 
 /** 全文里提到 `data-` 的那些行：带 `data-` 又不跨行的串，在这里找和在全文里找，答案一样，但要翻的字少得多。 */
-function dataLines(srcText) {
-  return askOnce(srcText, 'data- lines', () => (srcText.match(/^.*data-.*$/gm) ?? []).join('\n'))
+function dataLines(text) {
+  return askOnce(text, 'data- lines', () => {
+    const lines = []
+    for (let at = text.indexOf('data-'); at !== -1;) {
+      const end = text.indexOf('\n', at)
+      lines.push(text.slice(text.lastIndexOf('\n', at) + 1, end === -1 ? text.length : end))
+      at = end === -1 ? -1 : text.indexOf('data-', end)
+    }
+    return lines.join('\n')
+  })
+}
+
+/** 全文里每一段「前后是同一种引号、中间没有引号」的字：问几百个值在不在，翻一遍全文就够。 */
+function quotedPieces(text) {
+  return askOnce(text, 'quoted pieces', () => {
+    const pieces = new Set()
+    let previous = -1
+    for (const { index } of text.matchAll(/['"`]/g)) {
+      if (previous !== -1 && text[previous] === text[index]) pieces.add(text.slice(previous + 1, index))
+      previous = index
+    }
+    return pieces
+  })
 }
 
 function quoted(text, value) {
-  return includesOnce(text, `'${value}'`) || includesOnce(text, `"${value}"`) || includesOnce(text, `\`${value}\``)
+  // 值里自己带反引号的，切段时会被切开，照旧整串找。
+  if (value.includes('`')) return ['\'', '"', '`'].some((quote) => includesOnce(text, `${quote}${value}${quote}`))
+  return quotedPieces(text).has(value)
 }
 
 /**
@@ -100,11 +138,14 @@ export function isDataAttributeAlive({ attr, value }, { srcText, walkCode }) {
   return quoted(srcText, value) || includesOnce(attrText, `${attr}="${value}"`) || withoutSelectors.includes(value)
 }
 
+/** 渲染源里以对象键写、值不是引号串的那些属性名：`'attr': 变量`。 */
+function assignedAttributes(text) {
+  return askOnce(text, 'assigned attributes', () => new Set(Array.from(text.matchAll(/['"](data-[a-z0-9-]+)['"]\s*:\s*[^'"\s]/g), (match) => match[1])))
+}
+
 /** 这个属性在渲染源里有没有一处是表达式赋值（JSX `attr={…}`，或对象键 `'attr': 变量`）——有就说明值是数据驱动的。 */
-function isDynamicallyAssigned(attr, srcText) {
-  if (includesOnce(dataLines(srcText), `${attr}={`)) return true
-  // 属性名只含小写字母、数字和连字符（见 DATA_ATTR_SELECTOR_RE），拼进正则不用转义。
-  return askOnce(srcText, `assigned ${attr}`, () => new RegExp(`['"]${attr}['"]\\s*:\\s*[^'"\\s]`).test(srcText))
+function isDynamicallyAssigned(attr, text) {
+  return includesOnce(dataLines(text), `${attr}={`) || assignedAttributes(text).has(attr)
 }
 
 export function findDeadDataAttributes(code, srcText) {

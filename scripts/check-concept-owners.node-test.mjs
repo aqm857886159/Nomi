@@ -11,6 +11,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { registryProblems } from './check-error-registries.mjs'
+import { parseArgs, run as runChecker } from './check-concept-owners.mjs'
 import { OPEN_AS_OWNER_FILE, findFailureDecisionBypass, findIdentityComparators, findResendOwnerBypass, findShotJobSelections, workingTreeSource } from './concept-owners-scan.mjs'
 import { trustDomainOfPath } from './concept-owners-lib.mjs'
 import { CONCEPT_OWNERS_DIR, conceptFileName } from './concept-registry-lib.mjs'
@@ -112,12 +113,23 @@ function makeRepo({ files = {}, concepts = [concept()], base = baseline() } = {}
   return { root, baseRef }
 }
 
+// 判据在本进程里跑：四十来次各起一个 node，光是重新载入 typescript 就占了整份测试的大半。命令行入口另有一条真起进程的用例守着。
 function run(repo, args = [], { baseRef = repo.baseRef, today } = {}) {
-  const env = { ...process.env, CONCEPT_OWNERS_BASE_REF: baseRef }
-  if (today) env.DATED_DEBT_TODAY = today
+  const environment = { ...process.env, CONCEPT_OWNERS_BASE_REF: baseRef }
+  if (today) environment.DATED_DEBT_TODAY = today
+  delete environment.ROOT_CAUSE_BASE_REF
+  const lines = []
+  const print = (line) => lines.push(line)
+  const status = runChecker({ ...parseArgs(['--repo-root', repo.root, ...args]), environment, log: print, error: print })
+  return { status, output: lines.join('\n') }
+}
+
+/** 命令行入口：退出码、标准输出和本进程里跑的是同一份。 */
+function runCli(repo) {
+  const env = { ...process.env, CONCEPT_OWNERS_BASE_REF: repo.baseRef }
   delete env.ROOT_CAUSE_BASE_REF
-  const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root, ...args], { encoding: 'utf8', env })
-  return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
+  const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root], { encoding: 'utf8', env })
+  return { status: result.status, output: `${result.stdout}${result.stderr}`.trim() }
 }
 
 function cleanup(repo) {
@@ -192,12 +204,14 @@ test('第二写口（09-22 供应商落家的形状）：渲染层再定义一�
     const red = run(repo)
     assert.equal(red.status, 1, red.output)
     assert.match(red.output, /second-write-port/)
+    assert.deepEqual(runCli(repo), red, '命令行入口给的退出码和文字，要和本进程里跑的一样')
     assert.match(red.output, /src\/config\/modelIdentity\.ts:2 · compareLanding/)
     assert.match(red.output, /src\/config\/modelIdentity\.ts:1 · TIER_KEYS/)
 
     write(repo.root, { 'src/config/modelIdentity.ts': "export { compareLanding } from '../../electron/shared/landing'\n" })
     const green = run(repo)
     assert.equal(green.status, 0, green.output)
+    assert.deepEqual(runCli(repo), green)
   } finally {
     cleanup(repo)
   }

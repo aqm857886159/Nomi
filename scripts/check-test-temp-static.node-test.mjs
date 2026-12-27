@@ -4,10 +4,13 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+import { mightContain, parseOnce } from './lib/parseOnce.mjs'
 
 import { repoWriteViolations } from './lib/repoWriteScan.mjs'
 import { scanSystemTempBypasses, systemTempBypasses } from './lib/systemTempScan.mjs'
+
+const ts = loadTypeScript()
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const roots = ['scripts', 'tests']
@@ -252,10 +255,12 @@ test('变量别名也算：先把真仓库路径赋给变量、再写该变量�
 const UNIT_TEST_FILE = /\.(?:node-)?test\.|\.spec\./
 const HOME_PATH = /(?:^|[^A-Za-z0-9_])(?:\/Users\/|\/home\/)[^/\\\s'"`]+\/|(?:^|[^A-Za-z0-9_])[A-Za-z]:(?:\\|\/)+Users(?:\\|\/)+[^\\/\s'"`]+(?:\\|\/)/
 const isHomePath = (text) => HOME_PATH.test(text)
+const HOME_PATH_WORDS = /Users|home/
 
-/** 一份脚本里的全部字符串字面量（含模板串各段）。 */
-function stringLiterals(text, fileName) {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+/** 一份脚本里的全部字符串字面量（含模板串各段）。words：只关心带这些字样的字面量时给上，源码里一个都没有就不解析。 */
+function stringLiterals(text, fileName, words = null) {
+  if (words && !mightContain(text, words)) return []
+  const source = parseOnce(fileName, text)
   const strings = []
   const visit = (node) => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
@@ -277,6 +282,8 @@ const ENV_ROOTS = {
   XDG_CONFIG_HOME: '/XDG',
   ...Object.fromEntries(hostRegistry.MCP_CLIENT_HOST_ENV_VARS.map((name) => [name, `/HOSTENV/${name}`])),
 }
+/** 真实根只有两种写法：homedir，或这些环境变量的名字。两样都没有的脚本不用解析。 */
+const HOST_ROOT_WORDS = new RegExp(`homedir|${Object.keys(ENV_ROOTS).join('|')}`)
 /** 注册表每一条宿主位置在哨兵根下的样子（不设变量的默认位置、APPDATA / XDG 下的、宿主变量下的）。 */
 const HOST_LOCATIONS = [...new Set(hostRegistry.mcpClientLocations().flatMap(({ platform, location }) =>
   [{}, ENV_ROOTS].map((env) => hostRegistry.resolveMcpClientPath(location, { platform, env, homedir: SENTINEL_HOME, join: path.posix.join }))))]
@@ -342,7 +349,8 @@ const insideHostLocation = (target) => HOST_LOCATIONS.some((location) => {
 
 /** 一份脚本里指进真实宿主配置位置的路径表达式，和对宿主位置变量的直接读取。 */
 function realHostConfigReads(text, fileName) {
-  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true)
+  if (!mightContain(text, HOST_ROOT_WORDS)) return []
+  const source = parseOnce(fileName, text)
   const aliases = new Map()
   const collect = (node) => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
@@ -384,14 +392,14 @@ function scriptsUnder(relativeRoot, filter = () => true) {
 
 test('tests/ux 下的脚本不写死用户主目录下的绝对路径', () => {
   const violations = scriptsUnder('tests/ux', (rel) => /\.(?:mjs|cjs|js)$/.test(rel)).flatMap((rel) =>
-    stringLiterals(fs.readFileSync(path.join(repoRoot, rel), 'utf8'), rel)
+    stringLiterals(fs.readFileSync(path.join(repoRoot, rel), 'utf8'), rel, HOME_PATH_WORDS)
       .filter((entry) => isHomePath(entry.text))
       .map((entry) => `${rel}:${entry.line} ${entry.text.slice(0, 120)}`))
   assert.deepEqual(violations, [], '机器相关的位置走环境变量；真实资料目录只问 tests/ux/_realProfile.mjs')
 })
 
 test('写死的主目录路径：字符串和模板串里算，注释里不算', () => {
-  const flagged = (code) => stringLiterals(code, 'walk.mjs').some((entry) => isHomePath(entry.text))
+  const flagged = (code) => stringLiterals(code, 'walk.mjs', HOME_PATH_WORDS).some((entry) => isHomePath(entry.text))
   assert.equal(flagged("const p = '/Users/aoqimin/Documents/Nomi Projects/x/.nomi/project.json'"), true)
   assert.equal(flagged('const p = `/home/someone/${name}/a.json`'), true)
   assert.equal(flagged("const p = 'C:\\\\Users\\\\me\\\\AppData\\\\Roaming\\\\nomi'"), true)

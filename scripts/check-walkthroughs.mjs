@@ -18,7 +18,7 @@ import { findComposerInputReads } from './lib/composerInputReads.mjs'
 import { findBareComposerWidths, readComposerWidth } from './lib/bareComposerWidth.mjs'
 import { findPositionalProjectOpens } from './lib/positionalProjectOpen.mjs'
 import { newWalkAbsences, scanWalkAbsences } from './lib/absenceWithoutBaseline.mjs'
-import { collectRenderText, countDeadDataAttributesAtRevision, findDeadDataAttributes } from './lib/deadDataAttributes.mjs'
+import { collectRenderText, collectSrcText, countDeadDataAttributesAtRevision, findDeadDataAttributes } from './lib/deadDataAttributes.mjs'
 import { judgeBaselineGrowth, judgeBaseUnavailable, readJsonAtRevision, readTreeTexts, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -69,19 +69,7 @@ function stripComments(source) {
  * `generation-canvas-v2`，节点真实锚点是 `[data-node-id]`。那个类名在 src/ 里零命中 →
  * 选择器永不匹配 → 配上 `.catch(() => {})` 就是「点了个寂寞还报绿」。
  */
-const SRC_TEXT = (() => {
-  const chunks = []
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (/\.(tsx?|css)$/.test(entry.name)) chunks.push(fs.readFileSync(full, 'utf8'))
-    }
-  }
-  walk(path.join(repoRoot, 'src'))
-  return chunks.join('\n')
-})()
+const SRC_TEXT = collectSrcText(repoRoot)
 
 /** data 属性锚点判活用的渲染全文（src/ + 官网 marketing/ + 走查夹具 tests/ux/fixtures/）。 */
 const RENDER_TEXT = collectRenderText(repoRoot)

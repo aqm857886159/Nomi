@@ -12,10 +12,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { trackedFiles } from './lib/gitPaths.mjs'
+import { mightContain, parseOnce } from './lib/parseOnce.mjs'
+
+const ts = loadTypeScript()
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -43,8 +46,9 @@ function collectClockDeltaNames(source) {
 
 // Parse callbacks so newlines, comments and quoted examples cannot bypass or falsely trigger the gate.
 export function asyncWaitForFunctionLines(source, file = 'test.ts') {
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const lines = new Set()
+  if (!mightContain(source, /waitForFunction/)) return lines
+  const parsed = parseOnce(file, source)
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
       const callee = node.expression
@@ -70,7 +74,7 @@ export function asyncWaitForFunctionLines(source, file = 'test.ts') {
 export function unownedLaneCleanupLines(source, file) {
   const lines = new Set()
   if (!file.replaceAll('\\', '/').startsWith('tests/agent-runtime/')) return lines
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const parsed = parseOnce(file, source)
   const definitions = new Map()
   const removers = new Set(['rm', 'rmSync'])
   const hooks = new Set(['after', 'afterEach'])
@@ -145,8 +149,8 @@ export function unownedLaneCleanupLines(source, file) {
 // Test module declarations must resolve from a clean checkout, before any app build.
 export function builtArtifactImportLines(source, file) {
   const lines = new Set()
-  if (!file.replaceAll('\\', '/').startsWith('tests/')) return lines
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  if (!file.replaceAll('\\', '/').startsWith('tests/') || !mightContain(source, /dist/)) return lines
+  const parsed = parseOnce(file, source)
   const visit = (node) => {
     let specifier
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier
@@ -167,8 +171,8 @@ export function builtArtifactImportLines(source, file) {
 // never relying on vi.useFakeTimers() in an unrelated sibling describe/it block.
 export function injectedDeadlineWaitLines(source, file) {
   const lines = new Set()
-  if (!/\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/.test(file)) return lines
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  if (!/\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/.test(file) || !mightContain(source, /pollTimeoutMs|queryBudgetMs/)) return lines
+  const parsed = parseOnce(file, source)
   const positiveLiteral = node => ts.isNumericLiteral(node) && Number(node.text.replaceAll('_', '')) > 0
   const rootName = expr => {
     while (ts.isCallExpression(expr) || ts.isPropertyAccessExpression(expr) || ts.isElementAccessExpression(expr)) expr = expr.expression
@@ -217,7 +221,8 @@ export function unitPerformanceProbeLines(source, file) {
   const lines = new Set()
   if (!/^(?:src|electron)\/.*\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return lines
   const perfTest = /\.perf(?:ormance)?\.(?:test|spec)\./.test(file)
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  if (!perfTest && !mightContain(source, /inspector/)) return lines
+  const parsed = parseOnce(file, source)
   const member = node => ts.isIdentifier(node) ? node.text
     : ts.isPropertyAccessExpression(node) ? node.name.text
     : ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : ''
@@ -354,7 +359,7 @@ const WALLCLOCK_BUDGET_BASELINE = new Map([
 export function stationWaitHits(source, file) {
   if (!/^(?:tests\/ux\/|scripts\/.*sweep|evals\/.*(?:walk|sweep))/.test(file)) return []
   if (/\.(?:node-test|test|spec)\./.test(file)) return []
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const parsed = parseOnce(file, source)
   const definitions = new Map(), hits = []
   const collect = node => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) definitions.set(node.name.text, node.initializer)
@@ -414,7 +419,8 @@ export function stationWaitHits(source, file) {
 export const VI_WAITFOR_FIX_HINT = '改成等 service 自己的状态信号，别设墙钟上限：见 docs/lessons/fixed-wall-clock-caps-break-when-work-grows.md，写法范例 electron/capabilityCore/mcpConversationJourney.test.ts 的 makeSignal().until(check)（onEvents / 发帧时重查条件，永不成立由 testTimeout 兜底）'
 export function viWaitForLiteralTimeoutLines(source, file = 'test.ts') {
   if (!/^(?:electron|src)\//.test(file) || !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return []
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  if (!mightContain(source, /waitFor/)) return []
+  const parsed = parseOnce(file, source)
   const lines = []
   const visit = node => {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'waitFor'
@@ -439,17 +445,20 @@ export function main() {
   const hits = []
   const baseline = flattenStationBaseline(JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/station-waits-baseline.json'), 'utf8')))
   const stationHits = []
+  const viActual = {}
   for (const file of collectTestFiles()) {
     const raw = fs.readFileSync(file, 'utf8')
     // 键里的路径必须归一成正斜杠：基线在 Linux CI 生成，Windows 上 path.relative 给反斜杠会让 824 条全部对不上、整片报陈旧
     // （同文件其余 path.relative 早已这样归一，这一行是新规则落下的）
     const stationFile = path.relative(repoRoot, file).replaceAll(path.sep, '/')
     stationHits.push(...stationWaitHits(raw, stationFile).map(hit => ({ ...hit, file: stationFile })))
+    const viLines = viWaitForLiteralTimeoutLines(raw, stationFile)
+    if (viLines.length > 0) viActual[stationFile] = viLines
     const source = stripComments(raw)
-    const context = { unitPerformanceLines: unitPerformanceProbeLines(raw, stationFile), clockDeltaNames: collectClockDeltaNames(source), spiesOnFsRead: FS_READ_SPY.test(source), asyncWaitLines: asyncWaitForFunctionLines(raw, file),
+    const context = { unitPerformanceLines: unitPerformanceProbeLines(raw, stationFile), clockDeltaNames: collectClockDeltaNames(source), spiesOnFsRead: FS_READ_SPY.test(source), asyncWaitLines: asyncWaitForFunctionLines(raw, stationFile),
       injectedDeadlineWaitLines: injectedDeadlineWaitLines(raw, stationFile),
-      builtArtifactImportLines: builtArtifactImportLines(raw, path.relative(repoRoot, file).replaceAll(path.sep, '/')),
-      unownedLaneCleanupLines: unownedLaneCleanupLines(raw, path.relative(repoRoot, file).replaceAll(path.sep, '/')) }
+      builtArtifactImportLines: builtArtifactImportLines(raw, stationFile),
+      unownedLaneCleanupLines: unownedLaneCleanupLines(raw, stationFile) }
     const unitTest = /\.test\.(tsx?|mts|cts|mjs)$/.test(file)
     source.split('\n').forEach((line, i) => {
       context.lineIndex = i
@@ -468,12 +477,6 @@ export function main() {
   const stationErrors = []
   const viBaselinePath = 'scripts/vi-waitfor-timeout-baseline.json'
   const viBaseline = JSON.parse(fs.readFileSync(path.join(repoRoot, viBaselinePath), 'utf8'))
-  const viActual = {}
-  for (const file of collectTestFiles()) {
-    const relative = path.relative(repoRoot, file).replaceAll(path.sep, '/')
-    const lines = viWaitForLiteralTimeoutLines(fs.readFileSync(file, 'utf8'), relative)
-    if (lines.length > 0) viActual[relative] = lines
-  }
   const viErrors = []
   for (const [relative, lines] of Object.entries(viActual)) {
     if (lines.length > (viBaseline[relative] ?? 0)) viErrors.push(`${relative}: ${lines.length} 处 vi.waitFor 字面量 timeout > 基线 ${viBaseline[relative] ?? 0}（行 ${lines.join(', ')}）`)

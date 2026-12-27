@@ -364,7 +364,8 @@ describe("导入归一化（importLocalFile）", () => {
   }, 120_000);
 
   it("VP8 的 MKV → MP4 不收 VP8，走整段重编码成 H.264", async () => {
-    const bytes = deriveFromRegistered(REAL_SHOT, "vp8.mkv", ["-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "400k"]);
+    // 单线程编：libvpx 的多线程会空转等锁，这 5 秒素材要烧 35 到 58 处理器秒；单线程 0.4 秒。
+    const bytes = deriveFromRegistered(REAL_SHOT, "vp8.mkv", ["-c:v", "libvpx", "-threads", "1", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "400k"]);
     const asset = (await importLocalFile({ projectId: workspaceId, bytes, contentType: "video/x-matroska", fileName: "vp8.mkv" })) as AssetRecord;
     expect(asset.data.playbackNormalizedFrom).toBe("container:mkv");
     expect((await probeMediaMetadata(asset.data.absolutePath)).videoCodec).toBe("h264");

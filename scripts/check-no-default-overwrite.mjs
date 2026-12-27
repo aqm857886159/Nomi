@@ -34,7 +34,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import ts from 'typescript'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+import { mightContain } from './lib/parseOnce.mjs'
+
+const ts = loadTypeScript()
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = path.join(repoRoot, 'scripts', 'no-default-overwrite-baseline.json')
@@ -54,6 +57,8 @@ const WRITE_DOORS = new Set([
   'atomicWrite',
   'writeConnectorPrefs',
 ])
+/** 三种违规都要当场调一个写盘门；文件里一个门的名字都没有，就不用解析。 */
+const WRITE_DOOR_WORDS = new RegExp([...WRITE_DOORS].join('|'))
 
 /**
  * 「读回来的那个变量」的判据：初始化它的那个调用，名字以 `read` 开头。
@@ -124,6 +129,7 @@ for (const root of ['src', 'electron', 'workers']) {
   for (const file of walk(dir)) {
     const name = rel(file)
     const source = fs.readFileSync(file, 'utf8')
+    if (!mightContain(source, WRITE_DOOR_WORDS)) continue
     const sf = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true,
       file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
 
