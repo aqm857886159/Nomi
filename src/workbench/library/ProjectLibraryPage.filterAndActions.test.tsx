@@ -235,6 +235,45 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: true })
   })
 
+  it.each(['ready', 'failed'])('keeps B’s sync details open after A’s late recheck (%s)', async (outcome) => {
+    state.projects = [makeProject('a'), makeProject('b')]
+    state.inspections = { a: { status: 'external-change' }, b: { status: 'external-change' } }
+    let finish!: () => void
+    const pending = new Promise((resolve, reject) => {
+      finish = () => {
+        if (outcome === 'ready') resolve({ status: 'ready' })
+        else reject(new Error('offline'))
+      }
+    })
+    const syncInspect = vi.fn().mockReturnValueOnce(pending)
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    renderPage()
+
+    const badge = (id: string) => container.querySelector<HTMLButtonElement>(`[data-project-id="${id}"] [data-sync-status]`)!
+    const expectBOpen = () => {
+      expect(badge('b').getAttribute('aria-expanded')).toBe('true')
+      expect(badge('a').getAttribute('aria-expanded')).toBe('false')
+      const dialogs = document.querySelectorAll('[data-sync-popover][role="dialog"]')
+      expect(dialogs).toHaveLength(1)
+      expect(dialogs[0]!.textContent).toContain('projects/b')
+      expect(dialogs[0]!.querySelector('[role="alert"]')).toBeNull()
+      expect(onOpenProject).not.toHaveBeenCalled()
+      expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'a', adopt: true })
+    }
+
+    await act(async () => { badge('a').click() })
+    const recheck = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sync-popover] button'))
+      .find((button) => button.textContent === 'library.syncRecheck')
+    expect(recheck).toBeDefined()
+    await act(async () => { recheck!.click() })
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'a', adopt: true })
+    act(() => { badge('b').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })) })
+    await act(async () => { badge('b').click() })
+    expectBOpen()
+    await act(async () => { finish() })
+    expectBOpen()
+  })
+
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {
     state.projects = [makeProject('local-1', { name: 'Alpha' })]
     renderPage()

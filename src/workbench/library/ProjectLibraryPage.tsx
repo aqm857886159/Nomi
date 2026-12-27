@@ -439,8 +439,11 @@ export default function ProjectLibraryPage({
                       inspection={inspection}
                       rootPath={project.rootPath}
                       open={openSyncProjectId === project.id}
-                      onToggle={() => setOpenSyncProjectId((current) => current === project.id ? null : project.id)}
-                      onClose={() => setOpenSyncProjectId(null)}
+                      onToggle={() => {
+                        openAttempt.current += 1
+                        setOpenSyncProjectId((current) => current === project.id ? null : project.id)
+                      }}
+                      onClose={() => setOpenSyncProjectId(current => current === project.id ? null : current)}
                       onRecheck={() => { void recheckSync(project.id) }}
                       onOpenConflict={openConflict && ((id) => openConflict(project, id))}
                       onOpenFolder={reveal}

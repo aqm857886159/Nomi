@@ -2103,10 +2103,6 @@
       "reason": "本机项目位置表的行格式与保全。完整表和残表用同一个校验口，恢复前独占留存用户的原字节。"
     },
     {
-      "path": "src/workbench/library/useProjectSyncActions.ts",
-      "reason": "项目库的打开、重查及副本选择共用同一打开意图。打开冲突副本不能确认原件的新内容，晚到的回执不能改开另一个项目。"
-    },
-    {
       "path": "electron/workspace/workspaceRegistryOrigins.ts",
       "reason": "按项目身份、原生目录和已确认正本判断同级改名。区别首见原件、已移除项目、移动与复制，不能误接同名副本。"
     },
@@ -7313,6 +7309,30 @@
     }
   ],
   "entries": [
+    {
+      "id": "library-original-and-conflict-copy",
+      "capability": "项目库同步提示在打开原件、打开冲突副本和重新检查之间传递当前点击意图",
+      "status": "justified",
+      "paths": [
+        "src/workbench/library/useProjectSyncActions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React useRef 与 useCallback，已用来保留最近一次操作并接入组件生命周期",
+          "source": "https://react.dev/reference/react/useRef"
+        },
+        {
+          "name": "沿用项目库缓存的批量核查结果，后台检查不能代用户采纳外部版本",
+          "source": "src/workbench/library/projectSyncInspectStore.ts"
+        },
+        {
+          "name": "直接复用已验证的副本入口，打开副本不写回原件内容",
+          "source": "src/workbench/project/workspaceConflictCopies.ts"
+        }
+      ],
+      "whyNotIntegrated": "通用 Hook 管理引用和回调，项目库必须区分只看冲突副本与明确采纳原件的外部修改。同一页面的过期检查不能接管更新的点击。",
+      "revisitWhen": "项目库统一开放原件和副本的主进程意图接口且返回可校验的点击标识时移除此层。"
+    },
     {
       "id": "expected-error-boundary",
       "capability": "跨进程预期异常显式忽略边界（纯 Node / Web Worker / 流取消与清理控制流）：与生产静默空 catch ESLint 门岗配套的 0 依赖中性辅助函数",

@@ -18,15 +18,16 @@ export function useProjectSyncActions(
   const recheckSync = React.useCallback(async (projectId: string): Promise<void> => {
     const api = getDesktopBridge()?.workspace?.syncInspect
     if (!api) return
+    const attempt = ++openAttempt.current
     setSyncRecheckFailedId(null)
     try {
       const inspection = await api({ projectId, adopt: true })
+      if (attempt !== openAttempt.current) return
       librarySyncInspect.set(projects.find((project) => project.id === projectId) ?? { id: projectId }, inspection)
-      if (inspection.status === 'ready') setOpenSyncProjectId(null)
+      if (inspection.status === 'ready') setOpenSyncProjectId(current => current === projectId ? null : current)
     } catch {
       // 用户点的「重新检查」——不能静默：弹层原样不动会被读成「检查跑完了，还是坏的」。
-      setSyncRecheckFailedId(projectId)
-      setOpenSyncProjectId(projectId)
+      if (attempt === openAttempt.current) setSyncRecheckFailedId(projectId)
     }
   }, [projects, setOpenSyncProjectId])
 
