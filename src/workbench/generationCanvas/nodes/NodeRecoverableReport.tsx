@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconClockSearch, IconRefresh } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowItem } from '../../../design'
+import { DecisionBar, NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowItem } from '../../../design'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { recoverableCopyKeys } from '../model/recoverableCopy'
 import { classifyGenerationError } from '../runner/generationRunController'
@@ -29,7 +29,7 @@ export function NodeRecoverableReport({
   onDismiss,
 }: {
   node: Pick<GenerationCanvasNode, 'id' | 'runs' | 'error' | 'meta'>
-  onRecover?: () => void
+  onRecover: () => void
   onReleaseRegenerate?: () => void
   onDismiss?: () => void
 }): JSX.Element {
@@ -46,7 +46,7 @@ export function NodeRecoverableReport({
       event.stopPropagation()
       if (pending) return
       setPending(true)
-      onRecover?.()
+      onRecover()
     },
     [onRecover, pending],
   )
@@ -91,7 +91,6 @@ export function NodeRecoverableReport({
     }] : []),
     ...(report ? [{
       id: 'technical',
-      pushToEnd: true,
       node: <TechnicalDetailsToggle open={showRaw} onToggle={() => setShowRaw((value) => !value)} />,
       menuItem: { kind: 'checkbox' as const, label: t('generationCommon.error.technicalDetails'), checked: showRaw, onCheckedChange: () => setShowRaw((value) => !value) },
     }] : []),
@@ -125,29 +124,28 @@ export function NodeRecoverableReport({
         ) : null}
       </div>
 
-      {/* 一行、永不出卡：主操作「重新取回」任何宽度都露在外面，其余收进设计系统唯一的 NomiOverflowRow（和失败卡同一套，
+      {/* 一行、永不出卡：主操作「重新取回」在最右、任何宽度都露在外面，其余在它左边，收进设计系统唯一的 NomiOverflowRow（和失败卡同一套，
           量出来放不下才从右往左收进「⋯」；「再发一次」排第一，所以最后才收，进菜单后走同一个确认流程）。 */}
-      <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
-        {onRecover ? (
-          <WorkbenchButton
-            size="sm"
-            onClick={handleRecover}
-            disabled={pending}
-            aria-label={t('generationCommon.production.runAction.retry-retrieval')}
-            className="shrink-0 whitespace-nowrap bg-nomi-ink text-nomi-paper border-0 hover:bg-nomi-accent disabled:opacity-50"
-          >
-            <IconRefresh size={13} stroke={1.6} className={cn(pending && 'animate-spin')} />
+      <div data-board="retired.fail-footer-overflow">
+        <DecisionBar
+          className="flex-nowrap"
+          leading={
+            <TooltipProvider delayDuration={120}>
+              <NomiOverflowRow
+                groups={[{ id: 'recoverable-actions', items: detailItems }]}
+                overflowLabel={t('generationCommon.error.moreActions')}
+                overflowButtonClassName="size-6"
+                className="[&>[data-overflow-item]>*]:mr-1"
+              />
+            </TooltipProvider>
+          }
+          primaryLabel={<>
+            <IconRefresh className={cn(pending && 'animate-spin')} />
             {pending ? t('generationCommon.recoverable.recovering') : t('generationCommon.production.runAction.retry-retrieval')}
-          </WorkbenchButton>
-        ) : null}
-        <TooltipProvider delayDuration={120}>
-          <NomiOverflowRow
-            groups={[{ id: 'recoverable-actions', items: detailItems }]}
-            overflowLabel={t('generationCommon.error.moreActions')}
-            overflowButtonClassName="size-6"
-            className="[&>[data-overflow-item]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
-          />
-        </TooltipProvider>
+          </>}
+          primaryDisabled={pending}
+          onPrimary={handleRecover}
+        />
       </div>
     </div>
   )

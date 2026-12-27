@@ -16,6 +16,7 @@ import {
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { WorkbenchButton } from '../../../../design/actions'
+import { DecisionBar } from '../../../../design/decisionBar'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import type { ShotVariant } from './shotVariants'
 
@@ -187,7 +188,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
 }
 
 /**
- * 主 = 实心红底（与节点卡主按钮同一副长相），次 = 无框文字钮紧跟其后；画面格只有 76–136px 宽，放不下就换行，不收进「⋯」（藏起来等于没有）。
+ * 主 = 实心红底（与节点卡主按钮同一副长相）、放右边，次 = 无框文字钮在它左边；画面格只有 76–136px 宽，放不下就换成两行、主动作在上，不收进「⋯」（藏起来等于没有）。
  * 付费重跑那一颗（不论主次）带忙态：按下去要再扣一次费，忙时不让点第二下（2026-09-11 用户实测点了没变化）。
  */
 function FailureButtonPair({ primary, secondary, handlers, busy, actionContext }: {
@@ -203,13 +204,18 @@ function FailureButtonPair({ primary, secondary, handlers, busy, actionContext }
     : {}
   const label = (action: GenerationErrorAction, slot: 'primary' | 'secondary') => action === 'retry' && busy ? t('storyboardEditor.frame.generating') : narrateErrorActionLabel(action, slot, actionContext ? { context: actionContext } : undefined)
   const PrimaryIcon = FAILURE_ACTION_ICON[primary]
-  return <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1" data-storyboard-failure-primary={primary}>
-    <WorkbenchButton size="xs" variant="danger" iconTier="corner" onClick={handlers[primary]} {...rerun(primary)} className="shrink-0 gap-1">
-      <PrimaryIcon />
-      {label(primary, 'primary')}
-    </WorkbenchButton>
-    {secondary ? <WorkbenchButton size="xs" variant="text" onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary} className="shrink-0">
-      {label(secondary, 'secondary')}
-    </WorkbenchButton> : null}
+  return <div className="w-full min-w-0" data-storyboard-failure-primary={primary}>
+    <DecisionBar
+      size="xs"
+      tone="danger"
+      middle={secondary ? <WorkbenchButton size="xs" variant="text" onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary} className="shrink-0">
+        {label(secondary, 'secondary')}
+      </WorkbenchButton> : null}
+      primaryLabel={<><PrimaryIcon />{label(primary, 'primary')}</>}
+      primaryClassName="gap-1"
+      onPrimary={() => handlers[primary]?.()}
+      primaryDisabled={busy && primary === 'retry'}
+      primaryProps={primary === 'retry' ? { 'aria-busy': busy, 'data-storyboard-retry-state': busy ? 'busy' : 'idle' } : undefined}
+    />
   </div>
 }
