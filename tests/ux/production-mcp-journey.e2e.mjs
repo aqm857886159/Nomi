@@ -88,9 +88,11 @@ async function initializeMcp() {
 // Tool calls in this journey use the strict shape (throw on JSON-RPC OR tool-level isError) with the
 // sibling's original 40s ceiling, so any failure aborts rather than flowing a bad result forward.
 const callTool = (name, args) => mcp.callToolOrThrow(name, args, { timeoutMs: 40_000 })
+// Run 读取要交项目钥匙；会话打开后赋值。
+let runLease = ''
 
 async function getRunData(projectId, runId) {
-  const result = await callTool('nomi_read', { target: 'run', projectId, runId })
+  const result = await callTool('nomi_read', { target: 'run', projectId, leaseHandle: runLease, runId })
   return result.structuredContent?.nomiRunData
 }
 
@@ -239,7 +241,7 @@ try {
   const projectSelectionHandle = projects.find(item => item.id === projectId)?.projectSelectionHandle
   check(Boolean(projectSelectionHandle), 'the GUI project is selectable from this connection')
   const runSession = await callTool('nomi_session_open', { projectSelectionHandle })
-  const { leaseHandle: runLease } = JSON.parse(runSession.content[0].text)
+  runLease = JSON.parse(runSession.content[0].text).leaseHandle
   check(Boolean(runLease), 'the Run uses the GUI project lease')
   const started = await callTool('nomi_run_start', {
     projectId, leaseHandle: runLease,
@@ -267,7 +269,7 @@ try {
   await window.screenshot({ path: path.join(shotsDir, '01-direction-gate.png') })
 
   // B1/B5 方向门三选一（获批样张贰幕）：MCP 投影带候选 → GUI 渲染可点 → 选中留痕。
-  const atDirection = (await callTool('nomi_read', { target: 'run', projectId, runId })).structuredContent.nomiRunData
+  const atDirection = (await callTool('nomi_read', { target: 'run', projectId, leaseHandle: runLease, runId })).structuredContent.nomiRunData
   const directionGate = atDirection.gates.find((gate) => gate.gateId === 'gate-direction-v1')
   check(directionGate?.directionCandidates?.length === 3, 'direction gate projects three LLM-planned candidates over MCP')
   check(directionGate.directionCandidates.some((candidate) => candidate.key === 'kinetic'), 'candidate keys survive the safe projection')
@@ -296,7 +298,7 @@ try {
   })
   run = await waitForRunStatus(projectId, runId, 'awaiting_storyboard_review')
   check(run.artifacts.some((artifact) => artifact.kind === 'storyboard'), 'script approval produces the durable storyboard candidate')
-  const events = await callTool('nomi_read', { target: 'run_events', projectId, runId, afterCursor: 0, waitMs: 0 })
+  const events = await callTool('nomi_read', { target: 'run_events', projectId, leaseHandle: runLease, runId, afterCursor: 0, waitMs: 0 })
   check(events.structuredContent?.nomiRunData?.events?.some((event) => event.type === 'skill.loaded'), 'MCP event stream exposes durable skill evidence')
 
   const storyboardArtifact = run.artifacts.find((artifact) => artifact.kind === 'storyboard')
@@ -351,6 +353,10 @@ try {
   const afterRestartCanvas = await callTool('nomi_read', { target: 'canvas', leaseHandle: reopenedLeaseHandle, projectId: semanticProjectId })
   check(afterRestartCanvas.structuredContent?.nodes?.some((node) => node.id === nodeId), 'canvas semantic undo survives real Nomi restart')
   await openRunFromTaskCenter(gui.window, '03-after-restart.png')
+  // 重启前的钥匙跟着旧连接一起作废：读 Run 要给它所属的项目重新开会话。
+  const restartedRunHandle = restartedProjects.find((item) => item.id === projectId)?.projectSelectionHandle
+  const reopenedRunSession = await callTool('nomi_session_open', { projectSelectionHandle: restartedRunHandle })
+  runLease = JSON.parse(reopenedRunSession.content[0].text).leaseHandle
   run = await getRunData(projectId, runId)
   fullRun = await readFullRun(gui.window)
   check(run.status === 'needs_attention' && retiredJobs(fullRun).every((job) => job.status === 'needs_attention') && !fullRun.jobs.some((job) => job.providerTaskId), 'restart keeps the retired legacy run stopped without submitting')

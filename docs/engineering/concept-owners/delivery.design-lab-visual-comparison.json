@@ -1,5 +1,5 @@
 {
-  "name": "设计实验室画面对照：比谁、比哪几格、变了怎么交代",
+  "name": "设计实验室画面对照：比谁、比哪几格、变了写到哪",
   "subject": "delivery.design-lab-visual-comparison",
   "lifecycle": "delivery",
   "authority_kind": "decision",
@@ -16,16 +16,16 @@
       "symbol": "runLocalRelative"
     },
     {
-      "path": "scripts/validation-policy.mjs",
+      "path": "tests/ux/design-lab/pairedSelection.mjs",
       "symbol": "isLabPictureInput"
     },
     {
-      "path": "scripts/ci/labChangesSeen.mjs",
-      "symbol": "labChangesVerdict"
+      "path": "scripts/ci/labDaily.mjs",
+      "symbol": "nextRound"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-11-17",
-  "notes": "合并请求和本机共用 runLocalRelative：隔离源码，同一台机器上把改前改后各拍一遍再比，仓库里不存底图。哪些文件算画面输入由 isLabPictureInput 认领，具体哪几格由两端构建图算。图变了不算红，由写的人看过后在正文写图号，labChangesVerdict 在 Quality Gate 汇总里判。"
+  "notes": "主干每天一次（lab-daily.yml）和本机共用 runLocalRelative：隔离源码，同一台机器上把改前改后各拍一遍再比，仓库里不存底图。哪些文件算画面输入由 isLabPictureInput 认领，具体哪几格由两端构建图算。合并请求上不拍。每天那次从上回比成的提交比起（nextRound），变了几格写进一条固定的 Issue，不算红；有一格画不出来、或没比成才红。"
 }

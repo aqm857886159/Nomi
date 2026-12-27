@@ -1,9 +1,8 @@
 name: Design Lab comparison
 
 # 设计实验室画面对照的唯一做法：同一台 Linux 机器上，把改前、改后两版的格子各拍一遍再比。
-# 只被别的工作流调用，自己不触发：合并请求上由 Quality Gate 的「Design Lab changes」调（要不要跑由分类器的 visual 定），
-# 手动整套由 full-experience-run.yml 调。
-# 图变了不算红。变了几格（changed）和这批图的编号（mark）交给调用方，由它判写的人看没看过（scripts/ci/labChangesSeen.mjs）。
+# 只被别的工作流调用，自己不触发：主干每天比一次由 lab-daily.yml 调；合之前想先看，手动起 full-experience-run.yml（lab: paired）。
+# 图变了不算红，变得对不对由看的人判；有一格画不出来、或这一趟没比成才红。结果都在产物 lab-review 里，打开 index.html。
 
 on:
   workflow_call:
@@ -16,14 +15,6 @@ on:
       mode:
         type: string
         required: true
-    # 只选中 0–1 台的量时由 select 自己组装，分四片时由 review 组装；两边都没有值 = 没有结果，调用方按没看过处理。
-    outputs:
-      changed:
-        description: 原来就有、画面变了的格数
-        value: ${{ jobs.review.outputs.changed || jobs.select.outputs.changed }}
-      mark:
-        description: 这批变化的编号，只随变了的图变
-        value: ${{ jobs.review.outputs.mark || jobs.select.outputs.mark }}
 
 permissions:
   contents: read
@@ -50,8 +41,6 @@ jobs:
       options: --shm-size=2gb
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
-      changed: ${{ steps.assemble.outputs.changed || steps.plan.outputs.changed }}
-      mark: ${{ steps.assemble.outputs.mark }}
     steps:
       - &checkout
         uses: actions/checkout@v7
@@ -122,9 +111,9 @@ jobs:
         id: capture
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         run: node tests/ux/design-lab/localRelative.mjs --capture
+      # 0 格也出一份：没变和没跑要分得开。
       - name: Assemble the review
-        id: assemble
-        if: steps.plan.outputs.parts == '1'
+        if: steps.plan.outputs.parts != '4'
         run: node tests/ux/design-lab/relativeReview.mjs
       - &gallery
         name: Save ready-to-open review
@@ -134,6 +123,7 @@ jobs:
           name: lab-review
           path: |
             outputs/design-lab/index.html
+            outputs/design-lab/summary.md
             outputs/design-lab/*-overview.png
             outputs/design-lab/changes.json
             outputs/design-lab/selection.json
@@ -203,9 +193,6 @@ jobs:
     needs: pair
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    outputs:
-      changed: ${{ steps.assemble.outputs.changed }}
-      mark: ${{ steps.assemble.outputs.mark }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -223,7 +210,6 @@ jobs:
           pattern: lab-part-*
           path: outputs/design-lab/parts
       - name: Assemble the review
-        id: assemble
         run: |
           set -euo pipefail
           cd outputs/design-lab/parts

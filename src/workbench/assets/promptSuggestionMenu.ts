@@ -5,6 +5,7 @@ import Suggestion, { exitSuggestion, findSuggestionMatch, type SuggestionMatch }
 import { createContext, type ReactNode } from 'react'
 import type { LibraryPickerRow } from '../library/LibraryPicker'
 import type { LibraryPrompt } from '../api/promptLibraryApi'
+import { isPromptCommand } from './promptCommand'
 import type { PromptReference } from './promptMentions'
 import { replacePromptRange } from './promptTranslateDoc'
 
@@ -15,6 +16,8 @@ export type PromptSlashSource = {
   /** Only already-loaded rows. Filtering a draft cannot await a task. */
   rows(query: string): readonly PromptSlashRow[]
   onSelect(row: PromptSlashRow): void
+  /** 「/帮写 …」按了回车：照这句要求写。 */
+  onCommand(requirement: string): void
 } | {
   host: 'agent'
   content: ReactNode
@@ -121,7 +124,10 @@ export function createPromptSuggestionMenu(options: {
           if (!options.enabled(char)) return null
           const previous = keys[char].getState(editor.state)
           if (editor.view.composing) return previous?.active ? previous : null
-          const text = config.$position.nodeBefore?.text ?? ''
+          const typed = config.$position.nodeBefore
+          // 「/帮写 」后面打的是要求，不再找东西。
+          if (isPromptCommand(typed?.marks)) return null
+          const text = typed?.text ?? ''
           const start = Math.max(text.lastIndexOf('/'), text.lastIndexOf('@'))
           if (start < 0 || text[start] !== char) return null
           if (char === '@') return findSuggestionMatch(config)
