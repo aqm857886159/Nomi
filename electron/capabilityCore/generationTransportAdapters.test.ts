@@ -400,7 +400,7 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
 
   it('按 operation 字面量取分支，不按下标——联合重排不该静默指到别的分支', () => {
     const present = legacyMethodSchema(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
-    expect(Object.keys(present.shape).sort()).toEqual(['operationId', 'shotIds'])
+    expect(Object.keys(present.shape).sort()).toEqual(['area', 'operationId', 'shotIds'])
     const patch = legacyMethodSchema(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(patch.shape).sort()).toEqual(['operationId', 'patch', 'patches', 'shotId'])
   })

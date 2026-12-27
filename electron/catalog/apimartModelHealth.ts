@@ -120,10 +120,6 @@ function entryFor(model: CatalogModel, mapping: CatalogModel["mappings"][number]
   const mode = modeFor(model.archetypeId, model.modelKey, taskKind, modeIndex);
   const references = referenceChannels(mode, mapping.create);
   const params = { mode: parameterRange(mode) };
-  // `nomi-audio` is Nomi's combined catalog alias; the APIMart wire model is the
-  // mode's declared modelEnum (for example gpt-4o-mini-tts). Inventory reports
-  // the upstream identity so the health list never pretends the alias is vendor-owned.
-  const reportedModelKey = model.modelKey === "nomi-audio" ? (mode?.modelEnum ?? model.modelKey) : model.modelKey;
   const documentationKeys = [
     model.modelKey,
     mode?.modelEnum,
@@ -136,7 +132,7 @@ function entryFor(model: CatalogModel, mapping: CatalogModel["mappings"][number]
     referenceChannels: references,
   };
   return {
-    vendor: "apimart", modelKey: reportedModelKey, kind: model.kind, archetypeId: model.archetypeId, documentationKeys: [...new Set(documentationKeys)],
+    vendor: "apimart", modelKey: model.modelKey, kind: model.kind, archetypeId: model.archetypeId, documentationKeys: [...new Set(documentationKeys)],
     modeId: mode?.id ?? mapping.id, taskKind, labelZh: mapping.name, params, referenceChannels: references,
     contract, contractFingerprint: contractFingerprint(contract),
   };

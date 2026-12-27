@@ -17,6 +17,7 @@ import type { PreviewAspectRatio } from '../workbenchTypes'
 import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
 import { closestPreviewAspectRatio, previewRatioOf } from './previewAspectRatios'
 import { ShotCover } from './ShotCover'
+import { AutoCaptionsButton } from './AutoCaptions'
 import { AspectThumb } from './PreviewControlBar'
 import { nodeDisplayName } from '../generation/list/storyboardLabels'
 import { useDisplayShotLabel } from '../generation/list/useDisplayShotLabel'
@@ -143,7 +144,7 @@ function CaptionList(): JSX.Element {
     cover: pictureShownAt({ tracks }, line.startFrame),
   })), [lines, tracks])
   if (rows.length === 0) {
-    return <DesignEmptyState density="inline" icon={<IconSubtitles size={30} stroke={1.4} className="text-nomi-ink-30" />} title={t('previewSource.captions.emptyTitle')} description={t('previewSource.captions.emptyDescription')} />
+    return <DesignEmptyState density="inline" icon={<IconSubtitles size={30} stroke={1.4} className="text-nomi-ink-30" />} title={t('previewSource.captions.emptyTitle')} description={t('previewSource.captions.emptyDescription')} action={<AutoCaptionsButton />} />
   }
   return (
     <ul className="m-0 list-none px-2 pb-2 pt-1">

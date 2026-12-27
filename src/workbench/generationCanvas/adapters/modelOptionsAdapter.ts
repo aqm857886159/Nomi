@@ -1,4 +1,5 @@
-import { peekCatalogModelOptions } from '../../../config/modelCatalogCache'
+import React from 'react'
+import { peekCatalogModelOptions, preloadModelOptions } from '../../../config/modelCatalogCache'
 import {
   deriveModelCatalogStatus,
   findModelOptionByIdentifier as findCatalogModelOptionByIdentifier,
@@ -12,6 +13,7 @@ import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } f
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { resolveTaskKind } from '../runner/catalogTaskResolve'
+import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 
 export function findModelOptionByIdentifier(
   options: readonly ModelOption[],
@@ -28,6 +30,28 @@ export function useGenerationModelOptions(kind: GenerationNodeKind, requiredMode
 
 export function useGenerationModelOptionsState(kind: GenerationNodeKind, requiredMode?: ProfileKind): ModelOptionsState {
   return useModelOptionsState(toCatalogNodeKind(kind, requiredMode), requiredMode)
+}
+
+/**
+ * 声音卡的模型菜单：出声音的在前，把声音转成文字的在最后、行名写明。两种都要列，因为一张声音卡做哪件事由选的模型定，没有别处可换。
+ * `options` 是这张卡现在做的那一种（自动选、失败换模型都只在它里面挑）；它一个都没有时不拿另一种顶，那时该说的是「还没接供应商」。
+ * 别的卡原样。
+ */
+export function useModelMenuOptions(kind: GenerationNodeKind, requiredMode: ProfileKind, options: readonly ModelOption[]): readonly ModelOption[] {
+  const isAudio = getGenerationNodeCatalogKind(kind) === 'audio'
+  const transcribing = requiredMode === 'transcribe'
+  const other = useGenerationModelOptionsState(kind, isAudio ? (transcribing ? 'text_to_audio' : 'transcribe') : requiredMode).options
+  return React.useMemo(() => {
+    if (!isAudio || options.length === 0) return options
+    const [sound, transcription] = transcribing ? [other, options] : [options, other]
+    const listed = (row: ModelOption) => sound.some((item) => item.vendor === row.vendor && item.modelKey === row.modelKey)
+    return [...sound, ...transcription.filter((row) => !listed(row)).map((row) => ({ ...row, transcribes: true as const }))]
+  }, [isAudio, options, other, transcribing])
+}
+
+/** 同一份清单，等它载入完一次取回（没有挂着界面、要当场定模型的那一方用）。 */
+export function loadGenerationModelOptions(kind: GenerationNodeKind, requiredMode: ProfileKind): Promise<ModelOption[]> {
+  return preloadModelOptions(toCatalogNodeKind(kind, requiredMode), requiredMode)
 }
 
 export function deriveGenerationModelCatalogStatus(kind: GenerationNodeKind, state: ModelOptionsState) {
@@ -77,5 +101,22 @@ export function peekGenerationNodeModelOptions(
 ): ModelOption[] | null {
   const requiredMode = requiredModeForGenerationNode(node, context)
   return peekCatalogModelOptions(toCatalogNodeKind(node.kind, requiredMode), requiredMode)
+}
+
+/**
+ * 目录已载入时，这个节点有没有可用的已连接模型（约价与生成可用性守卫共用同一份真值）：
+ * - 目录未载入（`null`）→ 不误判（返回 `true`，交由目录加载态或运行时校验）；
+ * - 当前类型下无任何已连接可用模型（`[]`）→ `false`；
+ * - 节点记录了具体 `modelKey`，但它不在当前可用模型清单中（断连 / 下架）→ `false`。
+ */
+export function hasUsableModelForGenerationNode(
+  node: GenerationCanvasNode,
+  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
+): boolean {
+  const options = peekGenerationNodeModelOptions(node, context)
+  if (options === null) return true
+  if (options.length === 0) return false
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
+  return !modelKey || Boolean(findModelOptionByIdentifier(options, modelKey, vendorKey))
 }
 

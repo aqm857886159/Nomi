@@ -66,6 +66,7 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
 import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { modelText } from '../../ai/systemPrompt/modelText'
+import { withRegionPaint } from '../regionEdit/regionEdit'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
@@ -250,6 +251,13 @@ export function buildCatalogTaskRequest(
   options: CatalogTaskActionOptions = {},
 ): { vendor: string; request: TaskRequestDto; outputCount?: number } {
   if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
+  if (options.regionEdit) {
+    // 改一块 = 一次普通的改图请求 + 一张圈图。模型已经不收这张圈图（目录变了、换了家）就不发：发出去会变成没带圈的整张重画。
+    const { regionEdit, ...rest } = options
+    if (resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))?.regionEdit?.key !== regionEdit.paint.key) throw new Error(i18n.t('generationCommon.regionEdit.wholeOnly'))
+    const built = buildCatalogTaskRequest(node, rest)
+    return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
+  }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
   if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
   const vendor = selectedVendor(node)

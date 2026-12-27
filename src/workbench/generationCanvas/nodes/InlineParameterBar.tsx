@@ -1,11 +1,10 @@
-import { shouldReduceMotion } from '../../../design/motion'
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
+import { NomiSelect, WorkbenchButton, type NomiSelectOption } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
@@ -18,27 +17,15 @@ import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, compose
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
-import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
-import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
-import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
+import { revealInScrollParent, useParameterPanelPlacement } from './parameterPanelPlacement'
+import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
 
-function revealInScrollParent(el: HTMLElement): void {
-  let scroller: HTMLElement | null = el.parentElement
-  while (scroller) {
-    const overflowY = getComputedStyle(scroller).overflowY
-    if ((overflowY === 'auto' || overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 1) break
-    scroller = scroller.parentElement
-  }
-  if (!scroller) return
-  const box = el.getBoundingClientRect()
-  const view = scroller.getBoundingClientRect()
-  const viewTop = view.top + scroller.clientTop
-  const viewBottom = viewTop + scroller.clientHeight
-  if (box.bottom <= viewBottom + 0.5 && box.top >= viewTop - 0.5) return
-  const delta = box.height > scroller.clientHeight ? box.top - viewTop : box.bottom > viewBottom ? box.bottom - viewBottom : box.top - viewTop
-  const reduce = shouldReduceMotion()
-  scroller.scrollBy({ top: delta, behavior: reduce ? 'auto' : 'smooth' })
+function stripSendDisabledTarget(
+  send: NonNullable<ComposerFooterSlots['send']>,
+): React.ComponentProps<typeof ComposerSendButton> {
+  const { disabledTarget, ...rest } = send
+  void disabledTarget
+  return rest
 }
 
 type InlineParameterBarProps = {
@@ -118,6 +105,8 @@ type InlineParameterBarProps = {
   forceLeadingModelSelected?: boolean
   /** 已存的不可选模型在菜单里置灰，只有下架表登记过的显示「已下线」。 */
   savedModel?: { vendorKey: string | null | undefined; modelKey: string | null | undefined; modelAuto?: boolean } | undefined
+  /** 模型菜单最上面的一句（只列得出一部分模型时说清为什么，如「改一块」）。不传 = 没有这一行。 */
+  modelMenuHeading?: string
   /** 模型触发胶囊上的拍板图锚点（如 `node.model-chip-auto`）。 */
   modelChipBoardAnchor?: string
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
@@ -143,7 +132,10 @@ export type ComposerFooterSlots = {
   /** 数量这类紧挨「走」钮左边的东西。 */
   trailing?: React.ReactNode
   /** 最右的生成钮只交数据，唯一实例由底栏画。状态标签放 trailing。 */
-  send?: React.ComponentProps<typeof ComposerSendButton>
+  send?: React.ComponentProps<typeof ComposerSendButton> & {
+    /** 禁用原因为模型不可用时指到左侧模型钮：悬停高亮、点击聚焦模型钮，模型钮本身也挂上这句原因。 */
+    disabledTarget?: 'model'
+  }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
@@ -171,7 +163,7 @@ export default function InlineParameterBar({
   onModelChange, onCatalogControlChange, onParameterControlChange, variantMenu,
   summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
   controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
-  leadingModelOption, forceLeadingModelSelected = false, savedModel, modelChipBoardAnchor, modelGroupLabels,
+  leadingModelOption, forceLeadingModelSelected = false, savedModel, modelMenuHeading, modelChipBoardAnchor, modelGroupLabels,
   panelFooter, footer,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
@@ -185,16 +177,15 @@ export default function InlineParameterBar({
     selectedOption: selectedModelOption, vendorKey: savedModel?.vendorKey, modelKey: savedModel?.modelKey,
     modelAuto: savedModel?.modelAuto, candidateCount: modelOptions.length,
   })
-  const emptyCatalog = modelOptions.length === 0 && !unavailableModel
+  const noUsableModels = modelOptions.length === 0
+  const emptyCatalog = noUsableModels && !unavailableModel
   const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
   const retiredLabel = t('generationCommon.parameters.retired')
   const mergedModelOptions = React.useMemo(() => {
     const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
     if (!unavailableModel) return base
-    const unavailableLabel = unavailableModel.retired
-      ? unavailableModel.label
-      : modelDisplayLabel({ label: unavailableModel.label })
+    const unavailableLabel = modelDisplayLabel({ label: unavailableModel.label })
     const savedRow: NomiSelectOption = {
       value: SAVED_MODEL_VALUE, label: unavailableLabel, icon: unavailableModel.icon, disabled: true, dividerAfter: true,
       ...(unavailableModel.retired ? { trailing: retiredLabel, trailingTone: 'danger' as const, boardAnchor: 'retired.node-model-row' } : {}),
@@ -401,7 +392,26 @@ export default function InlineParameterBar({
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
-  const showFooterConnect = emptyCatalog && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
+  const showFooterConnect = noUsableModels && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
+  const sendConfig = footer?.send
+  const sendDisabled = Boolean(
+    sendConfig?.disabled
+    || (noUsableModels && (
+      modelCatalogStatus.status === 'loading'
+      || modelCatalogStatus.status === 'api_unreachable'
+      || modelCatalogStatus.status === 'incomplete'
+    )),
+  )
+  const pointsToModel = Boolean(sendDisabled && !sendConfig?.busy && sendConfig?.disabledTarget === 'model')
+  const [modelPointed, setModelPointed] = React.useState(false)
+  const highlightModel = pointsToModel && modelPointed
+  const modelButtonTitle = pointsToModel ? sendConfig?.title : undefined
+  const focusModelButton = React.useCallback(() => {
+    const trigger = footerRowRef.current?.querySelector<HTMLButtonElement>('[data-bar-segment="model-params"] button')
+    if (!trigger) return
+    trigger.focus({ preventScroll: true })
+    setModelPointed(true)
+  }, [])
 
   /**
    * 有底栏就把参数格放进整条底栏（四处同一份排法）；没有就只交参数格。
@@ -428,17 +438,12 @@ export default function InlineParameterBar({
             <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
           ) : (
             <ComposerBarYieldContext.Provider value={yieldContext}>
-              {footer.send ? (
+              {sendConfig ? (
                 <ComposerSendButton
-                  {...footer.send}
-                  disabled={
-                    footer.send.disabled
-                    || (emptyCatalog && (
-                      modelCatalogStatus.status === 'loading'
-                      || modelCatalogStatus.status === 'api_unreachable'
-                      || modelCatalogStatus.status === 'incomplete'
-                    ))
-                  }
+                  {...stripSendDisabledTarget(sendConfig)}
+                  disabled={sendDisabled}
+                  onDisabledHoverChange={pointsToModel ? setModelPointed : sendConfig.onDisabledHoverChange}
+                  onDisabledClick={pointsToModel ? focusModelButton : sendConfig.onDisabledClick}
                 />
               ) : null}
             </ComposerBarYieldContext.Provider>
@@ -450,7 +455,7 @@ export default function InlineParameterBar({
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
         {yielding ? (
           <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
-            <div data-bar-segment="model-params" className="flex min-w-0 max-w-full items-center">{params}</div>
+            <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 max-w-full items-center">{params}</div>
             <div ref={footerTailRef} data-bar-tail="" className="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
               {summarySlot}
               {actions}
@@ -458,7 +463,7 @@ export default function InlineParameterBar({
           </div>
         ) : (
           <div ref={footerRowRef} data-node-composer-footer className={cn('flex w-full min-w-0 items-center gap-2', footer.wrap ? 'flex-wrap' : 'flex-nowrap')}>
-            <div data-bar-segment="model-params" className="flex min-w-0 flex-1 items-center">{params}</div>
+            <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 flex-1 items-center">{params}</div>
             {actions}
           </div>
         )}
@@ -478,6 +483,8 @@ export default function InlineParameterBar({
             wrap={wrap}
             options={modelSelect.modelOptions}
             onModelPick={modelSelect.onModelPick}
+            modelTitle={modelButtonTitle}
+            modelHighlight={highlightModel}
           />
         }
         modelCatalogStatus={modelCatalogStatus}
@@ -486,68 +493,41 @@ export default function InlineParameterBar({
   }
 
   const renderParameterPanel = (): JSX.Element => (
-    <div
-      ref={panelRef}
-      role="group"
-      aria-label={t('generationCommon.parameters.panel')}
-      data-agent-parameter-panel="true"
-      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : 'params.panel'}
-      className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
-      style={{
-        zIndex: NOMI_OVERLAY_Z_INDEX.popover,
-        left: panelInit?.left,
-        ...(panelInit?.measured ? {} : { visibility: 'hidden' as const }),
-        ...(panelInit?.side === 'above' && panelInit.measured ? { bottom: panelInit.top } : { top: panelInit?.top }),
-        width: PANEL_W,
-        boxShadow: 'var(--workbench-shadow-pop)',
-      }}
-    >
-      <div
-        className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-nomi-lg p-3')}
-        style={{ maxHeight: panelInit?.maxHeight }}
-      >
-        {modeChoices?.length && onModeSelect ? (
-          <div className="flex flex-col gap-1.5" data-agent-generation-mode="true">
-            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{modeLabel || t('generationCommon.parameters.generationMode')}</div>
-            <ParameterOptionGroup
-              ariaLabel={modeLabel || t('generationCommon.parameters.generationMode')}
-              value={activeModeId ?? ''}
-              rawOptions={modeChoices.map((choice) => ({ value: choice.id, text: choice.label, ...(choice.limitTip ? { hint: choice.limitTip } : {}) }))}
-              onChange={onModeSelect}
-            />
-          </div>
-        ) : null}
-        {panelControls.map((control) => (
-          <ParameterPanelGroup key={control.key} control={control} notice={controlNotices?.[control.key]} {...controlWiring} />
-        ))}
-        {hasProvider ? (
-          <div className="flex flex-col gap-1.5">
-            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{t('generationCommon.parameters.provider')}</div>
-            <ParameterOptionGroup
-              ariaLabel={t('generationCommon.parameters.provider')}
-              value={modelSelect.providerValue}
-              rawOptions={modelSelect.providerOptions.map((o) => ({ value: o.value, text: o.label }))}
-              onChange={modelSelect.onProviderPick}
-              requestedPurpose="provider"
-            />
-          </div>
-        ) : null}
-        {panelFooter ? <div className="border-t border-nomi-line-soft pt-2 text-micro text-nomi-ink-40" data-parameter-panel-footer="true">{panelFooter}</div> : null}
-      </div>
-    </div>
+    <InlineParameterPanelSurface
+      panelRef={panelRef}
+      panelInit={panelInit}
+      summaryBoardAnchor={summaryBoardAnchor}
+      modeChoices={modeChoices}
+      modeLabel={modeLabel}
+      activeModeId={activeModeId}
+      onModeSelect={onModeSelect}
+      panelControls={panelControls}
+      controlNotices={controlNotices}
+      controlWiring={controlWiring}
+      hasProvider={hasProvider}
+      providerValue={modelSelect.providerValue}
+      providerOptions={modelSelect.providerOptions}
+      onProviderPick={modelSelect.onProviderPick}
+      panelFooter={panelFooter}
+    />
   )
 
   // 有底栏（四处）时谁留下由重要性清单说了算（composerBarYield.ts）：模型名永远写全、不截，全收了一行还放不下就整组折成两行
   // （D-1220-bar-wrap-full-name）；模型格可缩、字在格内折行（名字单独比整条还宽才会发生）。变体是短枚举，从不缩（2026-09-21 走查：「Variant 5.0」被压成「Variant E」）。
   // 没有底栏的（实验室里只要参数格的地方）照旧：模型那枚让位、摘要最宽 240；最窄一档（wrap）放不下就整颗换行，身份两枚不缩（§1.5.4）。
-  const modelChipClass = yielding ? undefined : wrap || neverTruncateModel ? 'shrink-0' : undefined
+  const modelChipClass = cn(
+    yielding ? undefined : wrap || neverTruncateModel ? 'shrink-0' : undefined,
+    highlightModel && 'border-nomi-warning ring-2 ring-nomi-warning/35',
+  ) || undefined
   const identityRow = (): JSX.Element => (
     // 判据：参数条一行里相邻两颗控件不许相压（`tests/ux/design-lab-ask-card-in-panel.walk.mjs` 的重叠断言，原样保留、照跑）。
     <div data-yield-item="" className={cn('flex items-center gap-1.5', !yielding && neverTruncateModel ? 'shrink-0' : 'min-w-0')}>
       {!hideModel ? (
         <NomiSelect
           ariaLabel={t('generationCommon.parameters.model')}
+          heading={modelMenuHeading}
           placeholder={t('generationCommon.parameters.selectModel')}
+          title={modelButtonTitle}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
           triggerWrap={yielding}
           boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : modelChipBoardAnchor ?? 'bar.model'}
@@ -579,7 +559,6 @@ export default function InlineParameterBar({
   /** 触发器：一颗报当前配置的摘要 pill，点开是参数面板。 */
   const summaryTrigger = (text = summaryText): JSX.Element | null => staticSummary ? (
     <span
-      // 走查锚点同摘要 pill；不是按钮（没有 role、点了什么都不开）。
       data-parameter-summary={text}
       data-parameter-summary-static="true"
       data-board={summaryBoardAnchor ?? 'bar.params'}
@@ -592,11 +571,11 @@ export default function InlineParameterBar({
       <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
     </span>
   ) : hasPanel ? (
-    <button
+    <WorkbenchButton
       ref={triggerRef}
-      type="button"
-      // 走查锚点：断言得能拿到那串摘要本身，
-      // 不能靠中文 aria-label 去找（换个语言就断了）。
+      variant="text"
+      size="sm"
+      iconTier="corner"
       data-parameter-summary={text}
       data-board={summaryBoardAnchor ?? 'bar.params'}
       data-yield-item=""
@@ -606,10 +585,8 @@ export default function InlineParameterBar({
       onClick={() => (panelOpen ? closePanel() : openPanel())}
       className={cn(
         'inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05',
-        // 在让的底栏里摘要不缩（有值的放不下就少一个值；一个值都没有、只写「参数」的也不缩——缩了就是「Param…」，
-        // 放不下交给让法往下一级让）；没有底栏的照旧最宽 240、可收。
         fitCandidates || wrap || yielding ? 'shrink-0' : 'shrink',
-        'justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0',
+        'justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal',
         'hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40',
       )}
       style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
@@ -619,15 +596,13 @@ export default function InlineParameterBar({
         {text || emptySummaryText}
       </span>
       <IconChevronDown
-        size={ICON_TIERS.corner.size}
-        stroke={ICON_TIERS.corner.stroke}
         className={cn(
           'shrink-0 text-nomi-ink-40 pointer-events-none transition-transform',
           panelOpen && 'rotate-180',
         )}
         aria-hidden
       />
-    </button>
+    </WorkbenchButton>
   ) : null
 
   // 静止浮层：portal 到 body，打开时定位一次、之后不跟随。

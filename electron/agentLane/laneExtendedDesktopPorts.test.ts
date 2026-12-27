@@ -67,7 +67,7 @@ function setup() {
     transcriptRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_transcript' } })), dispose: vi.fn() },
     skillWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedSkillWrite), execute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
     generation: vi.fn(() => undefined), receipts: { read: vi.fn(() => receipt) },
-    spendCard: card.port,
+    spendCard: card.port, areaEdit: { ask: vi.fn(), withdraw: vi.fn() },
   }
   const assembly = createLaneExtendedDesktopPorts(input)
   const record = vi.fn(async (_type: string, data: Record<string, string | number>) => { order.push('record'); records.push(data) })

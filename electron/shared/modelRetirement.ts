@@ -17,6 +17,7 @@
 // 早年种的几条路由没带 modelKey（只按 taskKind 寻址），够不着，用 `legacyMappingIds` 精确点名。
 // 留存旁注法（`disposition: "keep_unlisted"`）：历史「列着但调不通」的 APIMart 文本行，行不删、用户启用态不动，只落一次 `unlisted: true` + `catalogLifecycle: "legacy"`。
 import type { ActiveBuiltinModelRefForKind, BuiltinModelKind } from "./modelFacts.generated";
+import { BUILTIN_VOICE_RETIREMENT, type SeedAudioVoice } from "./audioCapabilities/seedAudio15WireFacts";
 
 export type RetiredModelKind = BuiltinModelKind;
 export type RetiredModelDisposition = "prune" | "keep_unlisted";
@@ -35,6 +36,14 @@ export type RetiredModelOfKind<K extends RetiredModelKind> = Readonly<{
   successor: ActiveBuiltinModelRefForKind<K> | null;
   /** 早年没带 modelKey 的种子路由 id，按 id 精确摘。新下架的行不需要。 */
   legacyMappingIds?: readonly string[];
+  /**
+   * 一行里原来合住着几种用法、其中有的**没有停**：卡上存着这种方式（`meta.archetype.modeId`）的，现在归这里写的那一行。
+   * 同一个上游模型、同一个价，只是换了行名，所以读的时候直接认（`currentModelAddress`），不用创作者点，也不写项目文件。
+   * 真停掉的那种用法不许写进来——那要走 `successor`，点一下才换。
+   */
+  movedModes?: Readonly<Record<string, ActiveBuiltinModelRefForKind<K>>>;
+  /** 旧音色 → 后继里最像的一个；创作者点「换成」那一下带过去。只有配音行有。 */
+  voiceSuccessors?: Readonly<Record<string, SeedAudioVoice>>;
 }>;
 
 export type RetiredModel =
@@ -130,10 +139,50 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
     // 为什么：上游已下架（model_not_available）；原生 /v1beta 的 gemini-4-neon 为推荐多模态后继
     successor: { vendorKey: "apimart", modelKey: "gemini-4-neon" },
   },
+  // ── 自带的配音「声音」（一行两种用法：配音 gpt-4o-mini-tts、转写 whisper-1）。
+  {
+    vendorKey: "apimart", modelKey: "nomi-audio", label: BUILTIN_VOICE_RETIREMENT.label, kind: "audio", since: "2026-12-27", disposition: "prune",
+    // 为什么：上游 2027-01-06 停用 gpt-4o-mini-tts（https://platform.openai.com/docs/deprecations）
+    successor: { vendorKey: "apimart", modelKey: "seed-audio-1.5" },
+    legacyMappingIds: ["seed-apimart-nomi-audio-text_to_audio", "seed-apimart-nomi-audio-transcribe"],
+    movedModes: { transcribe: { vendorKey: "apimart", modelKey: "whisper-1" } },
+    voiceSuccessors: BUILTIN_VOICE_RETIREMENT.voiceSuccessors,
+  },
+];
+
+export type ScheduledRetirement = Readonly<{
+  vendorKey: string;
+  modelKey: string;
+  kind: RetiredModelKind;
+  /** 上游公布的停用日。 */
+  shutdownOn: string;
+  /** 到那天换成谁（现役内置行）。 */
+  successor: ActiveBuiltinModelRefForKind<RetiredModelKind>;
+  source: string;
+}>;
+
+/**
+ * 还在用、但上游已经公布停用日的行。今天什么都不改，到日子前挪进上面那张表。
+ * 提醒走现成的到期账（`concept-owners/catalog.model-retirement.json` 的 exception_deadlines），两边对不上测试会红。
+ */
+export const SCHEDULED_RETIREMENTS: readonly ScheduledRetirement[] = [
+  {
+    vendorKey: "apimart", modelKey: "whisper-1", kind: "audio", shutdownOn: "2027-02-26",
+    successor: { vendorKey: "local-speech", modelKey: "whisper-cpp-local" },
+    source: "https://platform.openai.com/docs/deprecations",
+  },
 ];
 
 /** 这一行下架了没有、换成谁。没下架返回 undefined。 */
 export function retiredModelFor(vendorKey: string | null | undefined, modelKey: string | null | undefined): RetiredModel | undefined {
   if (!vendorKey || !modelKey) return undefined;
   return RETIRED_MODELS.find((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
+}
+
+/** 卡上存的地址现在是谁：存着的那种用法搬了家就给新家，其余原样。只读，不写回卡上。 */
+export function currentModelAddress<A extends Readonly<{ vendorKey: string; modelKey: string }>>(
+  address: A,
+  modeId: string | undefined,
+): A | Readonly<{ vendorKey: string; modelKey: string }> {
+  return (modeId && retiredModelFor(address.vendorKey, address.modelKey)?.movedModes?.[modeId]) || address;
 }

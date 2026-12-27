@@ -1,0 +1,89 @@
+// Copy to electron/projects/zzBuiltinVoiceGen.test.ts in a v0.24.1 / v0.25.1 export; run with V_OUT, V_RELEASE, V_SOURCE_REPO and V_SOUND (a wav file).
+// Then swap the local path the release recorded for the placeholder (the command is in the README).
+// 造的是「在那一版里用自带配音『声音』做过片子」的老项目：三张配音卡（没动过音色并已出声、换过音色和语速并已出声、只写了台词）和一张转写卡。
+// 只替换 Electron 的目录；卡、方式、参数、结果和项目文件都由那一版自己的函数写。
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => String(process.env.V_RELEASE).slice(1), on: () => undefined } }))
+import { createProject, saveProject } from './repository'
+import { readCurrentWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
+import { normalizePayload } from '../../src/workbench/project/projectNormalize'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import * as archetypeMeta from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta'
+import * as resultParse from '../../src/workbench/generationCanvas/runner/catalogTaskResultParse'
+import { AUDIO_ARCHETYPE as archetype } from '../shared/modelArchetypes/audioArchetype'
+
+// 节点 id 带时间和随机数；固定住，重生成时输出稳定（不改任何被测函数）。
+let clock = 1_700_000_000_000
+let rand = 0
+beforeAll(() => {
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1))
+  vi.spyOn(Math, 'random').mockImplementation(() => ((rand += 1) % 1000) / 1000 + 0.0005)
+})
+afterAll(() => vi.restoreAllMocks())
+
+const store = () => useGenerationCanvasStore.getState()
+type Meta = Record<string, unknown>
+/** 那一版自己的「选方式」（0.25.x 改了名字）。 */
+const chooseMode = ((archetypeMeta as Record<string, unknown>).applyArchetypeModeSwitch ?? (archetypeMeta as Record<string, unknown>).applyHumanModeChoice) as (meta: Meta, owner: typeof archetype, modeId: string) => Meta
+
+function voiceCard(title: string, prompt: string, position: { x: number; y: number }, edit: (meta: Meta) => Meta = (meta) => meta): string {
+  const node = store().addNode({ kind: 'audio', title, prompt, position, categoryId: 'shots', meta: { modelKey: 'nomi-audio', modelVendor: 'apimart' } })
+  store().updateNode(node.id, { meta: edit(archetypeMeta.ensureArchetypeNodeMeta(node.meta as Meta, archetype) ?? (node.meta as Meta)) })
+  return node.id
+}
+
+/** 那一版自己的「任务结果 → 卡上结果」（0.24.x 出一份，0.25.x 出一组）。 */
+function land(nodeId: string, taskResult: Record<string, unknown>): void {
+  const node = store().nodes.find((row) => row.id === nodeId)!
+  const parse = (resultParse as Record<string, unknown>).normalizeCatalogTaskResults ?? (resultParse as Record<string, unknown>).normalizeCatalogTaskResult
+  const landed = (parse as (result: unknown, card: unknown) => unknown)(taskResult, node)
+  for (const result of Array.isArray(landed) ? landed : [landed]) store().addNodeResult(nodeId, result as never)
+}
+
+it('saves a project whose cards use the built-in voice with the release\'s own store and repository', async () => {
+  const [out, release, sound] = [process.env.V_OUT, process.env.V_RELEASE, process.env.V_SOUND]
+  expect(out && release && sound, 'V_OUT, V_RELEASE and V_SOUND are required').toBeTruthy()
+  dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-old-voice-')))
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
+  const library = path.join(out!, 'library')
+  vi.stubEnv('NOMI_PROJECTS_DIR', library)
+  try {
+    const project = createProject({ name: `${release} built-in voice`, payload: normalizePayload(readCurrentWorkbenchProjectPayload()) })
+    const registry = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings/recent-workspaces.json'), 'utf8'))
+    const folder = registry.find((entry: { id: string }) => entry.id === project.id).rootPath
+    const media = path.join(folder, 'assets', 'generated')
+    fs.mkdirSync(media, { recursive: true })
+    const landSound = (nodeId: string, name: string) => {
+      fs.copyFileSync(sound!, path.join(media, name))
+      land(nodeId, { id: `task-${name}`, kind: 'text_to_audio', status: 'succeeded', assets: [{ type: 'audio', url: `nomi-local://asset/${project.id}/assets/generated/${name}` }], raw: {} })
+    }
+    const dubDefault = voiceCard('没动过音色的配音', '海风轻拂，她终于回到了这座小城。', { x: 0, y: 0 })
+    landSound(dubDefault, 'voice-default.wav')
+    const dubOnyx = voiceCard('换过音色和语速的配音', 'The harbor was quiet that night.', { x: 520, y: 0 }, (meta) => ({ ...meta, voice: 'onyx', speed: 1.2 }))
+    landSound(dubOnyx, 'voice-onyx.wav')
+    const dubEmpty = voiceCard('还没出声的配音', '别回头，一直往前走。', { x: 0, y: 420 }, (meta) => ({ ...meta, voice: 'shimmer' }))
+    const transcribe = voiceCard('转写卡', '', { x: 520, y: 420 }, (meta) => ({
+      ...chooseMode(meta, archetype, 'transcribe'), language: 'zh',
+      referenceAudioUrls: [`nomi-local://asset/${project.id}/assets/generated/voice-default.wav`],
+    }))
+    land(transcribe, { id: 'task-transcribe', kind: 'transcribe', status: 'succeeded', assets: [], raw: { text: '海风轻拂，她终于回到了这座小城。' } })
+
+    const payload = normalizePayload(readCurrentWorkbenchProjectPayload())
+    await saveProject(project.id, { ...project, payload })
+    for (const name of fs.readdirSync(path.join(folder, '.nomi'))) {
+      if (name.endsWith('.lock') || name === 'workspace-sync-baseline.json') fs.rmSync(path.join(folder, '.nomi', name), { recursive: true })
+    }
+    fs.renameSync(folder, path.join(out!, 'project'))
+    fs.rmSync(library, { recursive: true })
+    fs.writeFileSync(path.join(out!, 'manifest.json'), JSON.stringify({
+      release, sourceCommit: execFileSync('git', ['rev-parse', `${release}^{commit}`], { cwd: process.env.V_SOURCE_REPO, encoding: 'utf8' }).trim(),
+      generator: 'generators/zzBuiltinVoiceGen.ts.txt', projectId: project.id, folder: 'project',
+      cards: { dubDefault, dubOnyx, dubEmpty, transcribe },
+    }, null, 2) + '\n')
+  } finally { fs.rmSync(dirs.root, { recursive: true, force: true }) }
+})

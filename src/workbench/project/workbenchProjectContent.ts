@@ -76,7 +76,10 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   },
   'useAgentFormViewStore': { machineBySurface: UI_STATE },
   'useNodePromptFocusStore': { request: UI_STATE },
-  'useWhiteboardSession': { nodeId: UI_STATE },
+  'useWhiteboardSession': {
+    nodeId: UI_STATE,
+    cancelBaseline: { none: '画板会话打开前快照，仅用于 Esc 取消回退，引用来自节点本身或当前编辑草稿，关板与切项目时清空' },
+  },
   'useShotVerifyStore': {
     status: UI_STATE, deviations: { none: '审片偏差说明（文字 + 节点 id），不是素材引用' },
     unverified: { none: '审片未校验说明（原因码 + 节点 id），不是素材引用' }, budget: UI_STATE,

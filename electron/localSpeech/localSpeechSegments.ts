@@ -5,12 +5,12 @@
  *
  * 引擎能吞长音频，但那是一个没有进度、一错全丢的黑盒。外面切一层：每块单独重试、报得出第几块、进度看得见。
  *
- * ## 为什么切在没声音的地方
+ * ## 为什么自己切，不让引擎边滤边听
  *
- * 引擎自带的静音过滤会把词的时间挪歪（上游 whisper.cpp #3764 未合入），所以不开。改成我们先量出哪里没声音：
+ * 引擎开着人声检测听写，会把词的时间挪歪（上游 whisper.cpp #3764 未合入）。所以量在前、听在后：
  *  · 块的边界落在静音正中，一句话不会被腰斩，也就不需要重叠和去重；
- *  · 整段没声音的地方根本不喂给引擎——它在静音上会凭空编出话来；
- *  · 仍混进来的、整句落在静音里的丢掉；
+ *  · 静音和长段没人说话的地方（音乐、音效）根本不送去听写——引擎在那里会凭空编出话来；
+ *  · 引擎仍编出来的话，靠对齐认（`isMadeUp`）；
  *  · 停顿处的词头词尾贴到量出来的静音边界上。
  */
 
@@ -20,7 +20,8 @@ export type Span = { start: number; end: number };
 export type LocalSpeechWord = TimedWord;
 /** 引擎回的一个 token。只信对齐（DTW）给的词尾；引擎自己的起止会早 0.2～0.6 秒，不收进来。 */
 export type EngineToken = { text: string; alignedAt: number };
-export type EngineSegment = Span & { tokens: readonly EngineToken[] };
+/** 引擎回的一句，只有它的词。引擎给整句的起止会越说越偏（一分钟旁白偏到 8 秒），拿它判断会丢真话，不收进来。 */
+export type EngineSegment = { tokens: readonly EngineToken[] };
 
 /** 一块最长多少秒。够长（模型不用反复热身）、够短（进度看得见、重试代价可接受）。 */
 export const CHUNK_SECONDS = 300;
@@ -30,6 +31,11 @@ const CUT_SEARCH_SECONDS = 60;
 const SOUND_PAD_SECONDS = 0.2;
 /** 这么长的静音整段跳过（更短的留在块里：每块引擎都按 30 秒算一次，切太碎白费时间）。 */
 const SKIP_SILENCE_SECONDS = 8;
+/**
+ * 引擎一次听三十秒。整整一个窗口没人说话它就编话（「字幕志愿者」），不送去听；更短的空处照听：
+ * 人声检测在音乐后面会漏掉整句，跟着它跳过八秒以上的空处，60 句里丢 6 句、少 4 截，照听只丢 3 句，两种都没多编一句。
+ */
+const ENGINE_WINDOW_SECONDS = 30;
 /** 对齐给的时刻比词尾早这么多（合成音四组中位 0.10～0.13 秒，LibriVox 真人录音 55 处停顿中位 0.11 秒）。 */
 const ALIGNMENT_LAG_SECONDS = 0.1;
 /** 这么长的静音一定是停顿；更短的可能只是爆破音闭了下气，要紧挨着上一个词的词尾才算。 */
@@ -100,8 +106,8 @@ export function soundBetween(durationSeconds: number, silences: readonly Span[],
 }
 
 /**
- * 整条音轨切成几块。每块只覆盖有声部分（两头留一点余量）；长静音和整块没声音的部分不出现。
- * 返回空数组 = 这条音轨从头到尾没有声音。
+ * 切成几块送去听。`silences` 是不用听的地方：整条音轨先按静音切，每一块再按长段没人说话的地方切。
+ * 每块两头留一点余量；长的空白和整块空白的不出现。返回空数组 = 从头到尾没有可听的。
  */
 export function planChunks(durationSeconds: number, silences: readonly Span[]): Span[] {
   const chunks: Span[] = [];
@@ -131,6 +137,13 @@ export function splitChunk(chunk: Span, silences: readonly Span[], durationSecon
     .flatMap((half) => soundWithin(half, silences, durationSeconds) ?? []);
 }
 
+/** 几处有人说话 → 哪几段不送去听写。一处都没有就是整段；短的空处照听。 */
+export function nobodyIn(voices: readonly Span[], end: number): Span[] {
+  if (!voices.length) return [{ start: 0, end }];
+  const edges = [0, ...voices.flatMap((voice) => [voice.start, voice.end]), end];
+  return edges.flatMap((edge, i) => (i % 2 === 0 && edges[i + 1] - edge >= ENGINE_WINDOW_SECONDS ? [{ start: edge, end: edges[i + 1] }] : []));
+}
+
 /** 把一块两头的静音削掉；只有真削到静音的那一头才往静音里留余量（硬切的那头不重叠，不会重词）。 */
 function soundWithin(block: Span, silences: readonly Span[], durationSeconds: number): Span | null {
   const lead = silences.find((s) => s.start <= block.start && s.end >= block.start);
@@ -144,28 +157,26 @@ function soundWithin(block: Span, silences: readonly Span[], durationSeconds: nu
   };
 }
 
-/** 只有音乐或底噪时引擎会把一两个词撑满整个窗口：最后一个词后面还拖着这么久的响声。 */
-const MADE_UP_SECONDS = 8;
-/** 对齐把相邻的词钉得这么近，就是没在声音里找到它们。 */
+/** 相邻两个词的词尾隔得比这还近，嘴说不出来（真话里最密的一句隔 0.12 秒，编出来的隔 0）。 */
 const PINNED_SECONDS = 0.06;
 
 /**
- * 引擎在没人说话的地方照样会编话，认得出三个样子：整句落在静音里；说完两三个字以后还拖着一长段响声；
- * 对齐把词钉在几乎同一刻。静音不算响声，「说一句停十秒再说一句」不受影响。
+ * 引擎编出来（或把上一句又说一遍）的一句：对齐在声音里找不到这些词，把它们钉在同一刻；或者一个字都没有。
+ * 只看大半的词：真话里挨着停顿的两个字也会挤在一起。
  */
-export function isMadeUp(segment: EngineSegment, silences: readonly Span[]): boolean {
-  const spoken = segment.tokens.filter((token) => /[\p{L}\p{N}]/u.test(token.text));
-  const last = spoken.at(-1);
-  if (!last) return true;
-  if (silences.some((s) => segment.start >= s.start - PAUSE_NEAR_SECONDS && last.alignedAt <= s.end)) return true;
-  const sounding = (span: Span) => silences.reduce(
-    (left, s) => left - Math.max(0, Math.min(s.end, span.end) - Math.max(s.start, span.start)), span.end - span.start);
-  const seconds = sounding(segment);
-  const letters = spoken.reduce((sum, token) => sum + token.text.trim().length, 0);
-  if (letters / seconds < 0.6 && sounding({ start: last.alignedAt, end: segment.end }) >= MADE_UP_SECONDS) return true;
-  const gaps = spoken.slice(1).map((token, i) => token.alignedAt - spoken[i].alignedAt).sort((a, b) => a - b);
-  // 只有两个词的短句可能真说得这么快，要整段够长才算。
-  return gaps.length > (seconds >= MADE_UP_SECONDS ? 0 : 1) && gaps[Math.floor((gaps.length - 1) / 2)] < PINNED_SECONDS;
+export function isMadeUp({ tokens }: EngineSegment): boolean {
+  const words = joinTokens(tokens).filter((word) => /[\p{L}\p{N}]/u.test(word.text));
+  const gaps = words.slice(1).map((word, i) => word.alignedAt - words[i].alignedAt).sort((a, b) => a - b);
+  return !words.length || gaps[Math.floor(gaps.length / 2)] < PINNED_SECONDS;
+}
+
+/** 这一句里真说的词。编出来的整句不要；把上一句从头又说一遍、再往下说的，只留往下说的那几个词。 */
+function saidIn(segment: EngineSegment, previous: EngineSegment | undefined): readonly EngineToken[] {
+  if (!isMadeUp(segment)) return segment.tokens;
+  const spoken = (tokens: readonly EngineToken[]) => tokens.filter((token) => /[\p{L}\p{N}]/u.test(token.text));
+  const again = previous && !isMadeUp(previous) ? spoken(previous.tokens) : [], now = spoken(segment.tokens);
+  if (!again.length || !again.every((token, i) => token.text === now[i]?.text) || !now[again.length]) return [];
+  return segment.tokens.slice(segment.tokens.indexOf(now[again.length]));
 }
 
 /** 前后两个词（各自的词尾）之间的停顿。 */
@@ -195,10 +206,7 @@ function headFinder(ends: readonly { text: string; end: number }[]): (index: num
  * 真听见的字一个都不丢，只丢编出来的整句。
  */
 export function chunkWords(chunk: Span, heard: readonly EngineSegment[], silences: readonly Span[]): LocalSpeechWord[] {
-  const local = silences.map((s) => ({ start: s.start - chunk.start, end: s.end - chunk.start }));
-  // 引擎每次按 30 秒的窗口听，块比窗口短时它会在块外补的空白上接着「听」。
-  const real = heard.filter((segment) => segment.start < chunk.end - chunk.start && !isMadeUp(segment, local));
-  const ends = joinTokens(real.flatMap((segment) => segment.tokens))
+  const ends = joinTokens(heard.flatMap((segment, i) => saidIn(segment, heard[i - 1])))
     .map((word) => ({ text: word.text, end: Math.min(chunk.end, chunk.start + word.alignedAt + ALIGNMENT_LAG_SECONDS) }));
   const headOf = headFinder(ends);
   const words: LocalSpeechWord[] = [];

@@ -9,6 +9,10 @@ import { mappingsEvidenceLoaded, useVendorMappingsReader } from '../nodes/contro
 import { allLayerSplitBlockedByCustomScript, deriveFromNode, findLayerSplitModelOption, findUpscaleModelOption, layerSplitVendorKeys, type DeriveBlockReason } from './deriveFromNode'
 import { QUICK_ACTIONS, type QuickActionId } from './quickActionCatalog'
 import { capabilityGuide, type QuickActionGuide } from './capabilityGuide'
+import type { RegionEditEntry } from './ImageQuickActionsToolbar'
+import { modelDisplayLabel } from '../../common/useDedupedModelSelect'
+import { chooseRegionEdit, regionEditModelToAdd } from '../regionEdit/regionEditModels'
+import { useRegionSourceSize } from '../regionEdit/regionEditSession'
 
 /**
  * 图片浮条「预设场景 ▾ / 改图 ▾」的宿主逻辑：哪些项点不了、为什么，以及点了之后走 `deriveFromNode`。
@@ -31,13 +35,16 @@ const BLOCK_MESSAGE_KEYS = {
 export function useQuickActionHost({
   node,
   reportFeedback,
+  onRegionEdit,
 }: {
   node: GenerationCanvasNode
   reportFeedback: (message: string) => void
+  onRegionEdit: () => void
 }): {
   quickActionBlocked: Partial<Record<QuickActionId, string>>
   quickActionGuides: Partial<Record<QuickActionId, QuickActionGuide>>
   onQuickAction: (id: QuickActionId) => void
+  regionEdit: RegionEditEntry
 } {
   const { t } = useTranslation()
   const models = useGenerationModelOptionsState('image', 'image_edit')
@@ -120,5 +127,18 @@ export function useQuickActionHost({
     })
   }, [editModelOptions, layerSplitGuide, node.id, readMappings, reportFeedback, t])
 
-  return { quickActionBlocked, quickActionGuides, onQuickAction }
+  // 「改一块」点之前就说清这次用谁、为什么点不了。目录 / 渠道还在加载时不说也不拦（不闪），进去以后写字框照同一个判断说。
+  const pictureSize = useRegionSourceSize(node)
+  const regionEdit = React.useMemo((): RegionEditEntry => {
+    if (models.loading || !mappingsEvidenceLoaded(readMappings)) return { onSelect: onRegionEdit }
+    const choice = chooseRegionEdit({ node, meta: null, options: editModelOptions, readMappings, size: pictureSize })
+    if (choice.kind === 'none') return { description: t('generationCommon.regionEdit.addModel', { model: regionEditModelToAdd() }), onSelect: capabilityGuide('imageEdit', t).onSelect }
+    if (choice.kind === 'size') return { description: t(choice.block === 'too-large' ? 'generationCommon.regionEdit.tooLarge' : 'generationCommon.regionEdit.tooSmall'), disabled: true, onSelect: onRegionEdit }
+    return {
+      ...(choice.wholeOnly ? { description: t('generationCommon.regionEdit.thisTimeUses', { model: modelDisplayLabel(choice.wholeOnly), next: modelDisplayLabel(choice.pick.option) }) } : {}),
+      onSelect: onRegionEdit,
+    }
+  }, [editModelOptions, models.loading, node, onRegionEdit, pictureSize, readMappings, t])
+
+  return { quickActionBlocked, quickActionGuides, onQuickAction, regionEdit }
 }

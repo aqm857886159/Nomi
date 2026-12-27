@@ -1991,6 +1991,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/shared/localSpeech/listenResult.ts",
+      "reason": "听一份素材的回话长什么样：助手读稿和剪辑页自动字幕认同一份"
+    },
+    {
       "path": "electron/video/transcriptListening.ts",
       "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
     },
@@ -2207,6 +2211,10 @@
       "reason": "首次使用引导与演示素材"
     },
     {
+      "path": "electron/localSpeech/localSpeechEngine.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
       "path": "electron/localSpeech/localSpeechErrors.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
@@ -2224,6 +2232,10 @@
     },
     {
       "path": "electron/localSpeech/localSpeechServer.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechSound.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
     {
@@ -4258,6 +4270,30 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/regionEdit/regionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/regionEdit/RegionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/ai/v4/RegionEditAskBody.tsx",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/agentLane/laneAreaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/areaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationNodeReadiness.ts",
+      "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/textProcessPresets.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
@@ -5024,6 +5060,18 @@
     {
       "path": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
+    },
+    {
+      "path": "src/workbench/timeline/autoCaptions.ts",
+      "reason": "剪辑页点一下自动字幕：按时间轴现在的样子一份一份听、报听到哪了、随时能停、听完一次上齐；听写走 transcriptListening，落字走时间轴内核"
+    },
+    {
+      "path": "src/workbench/timeline/spokenCaptions.ts",
+      "reason": "把素材里说的话对到成片时间轴的哪一镜哪一帧、分成一行一条、跳过已经有字幕的地方；分词用系统自带的 Intl.Segmenter，镜头与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/preview/AutoCaptions.tsx",
+      "reason": "自动字幕的那一下和听到哪了的提示条，和 autoCaptions 同一件事的界面，按钮用设计系统的"
     },
     {
       "path": "src/workbench/timeline/clipState.ts",
@@ -8565,10 +8613,12 @@
     },
     {
       "id": "spend-card-host-hook",
-      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）",
+      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）。「改一块」的两个接线 hook 同一类：图上写字框和对话栏那一格读同一份框、话、模型、约价（useRegionEditOffer），两边的「生成」是同一下（useRegionEditAskSlot）",
       "status": "justified",
       "paths": [
-        "src/workbench/ai/v4/useAgentPanelSpendCard.ts"
+        "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+        "src/workbench/ai/v4/useRegionEditAskSlot.tsx",
+        "src/workbench/generationCanvas/regionEdit/useRegionEditOffer.ts"
       ],
       "alternativesChecked": [
         {
@@ -9542,6 +9592,7 @@
       "paths": [
         "electron/export/ffmpegTextOverlayGraph.ts",
         "src/workbench/export/textOverlayPng.ts",
+        "src/workbench/preview/PreviewTextLayer.tsx",
         "src/workbench/preview/inspector/TextClipFields.tsx",
         "src/workbench/timeline/textFonts.ts",
         "src/workbench/timeline/textLayout.ts",

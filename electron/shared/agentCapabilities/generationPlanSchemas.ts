@@ -1,6 +1,8 @@
 import { planAnchorSchema, planShotSchema } from '../storyboard/storyboardPlanSchema'
 import type { GenerationShotEnvelope } from '../generationShotEnvelope'
 import { z } from "zod";
+import { areaEditSchema } from "./areaEdit";
+
 export const GENERATION_RECONCILE_OUTCOMES = ["found", "not_found"] as const;
 
 /**
@@ -175,8 +177,9 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
   /**
    * `generate` 动词：把已建草稿的报价卡摆到用户面前；`shotIds` 点名摆哪几镜，缺省 = 最近一张卡上还没定的
    * （第一次出价 = 勾着、没送过的；规则只在 `resolveUndecidedGenerationShotScope`）。
+   * `area` = 只改一张图上的一块，和 `operationId` 二选一（lane 在预检期判，`laneAreaEdit.ts`），走画布那条单张的路，不到计划这一层。
    */
-  z.object({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }).strict(),
+  z.object({ operation: z.literal("present"), operationId: operationId.optional(), shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional(), area: areaEditSchema.optional() }).strict(),
   // Strategy resolution is the separate GENERATION_RESOLVE_CAPABILITY owner.
   /**
    * 在一份已有的文稿方案后面补镜头 / 参考卡（写镜头 带 operationId、新镜头不带 shotId）。新行的 id 与

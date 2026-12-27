@@ -54,7 +54,7 @@ it('uploads a mixed selection through the edit page asset drawer without changin
     await act(async () => root.render(
       <NomiColorSchemeProvider>
         <MantineProvider env="test">
-          <AssetLibraryContent projectId={binding.projectId} compact showHeader={false} includeAudio usageContext="timeline" />
+          <AssetLibraryContent projectId={binding.projectId} compact includeAudio usageContext="timeline" />
         </MantineProvider>
       </NomiColorSchemeProvider>,
     ))

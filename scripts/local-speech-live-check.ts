@@ -130,7 +130,7 @@ async function main(): Promise<void> {
     const audioSeconds = Number(
       execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", audioPath], { encoding: "utf8" }).trim(),
     );
-    console.log(`  检测语言：${result.detected_language}（置信 ${result.detected_language_probability.toFixed(3)}）`);
+    console.log(`  检测语言：${result.detected_language}`);
     console.log(`  段数：${result.segments.length}，字数：${result.text.replace(/\s/g, "").length}，耗时 ${(elapsedMs / 1000).toFixed(1)}s（${(audioSeconds / (elapsedMs / 1000)).toFixed(1)}× 实时）`);
     console.log(`  开头：${result.text.slice(0, 80).replace(/\n/g, " | ")}`);
     // 接缝复核：段与段之间时间必须单调不倒退，且没有整句重复——这正是分段最容易坏的地方。
@@ -147,7 +147,6 @@ async function main(): Promise<void> {
       elapsedMs,
       realtimeFactor: Number((audioSeconds / (elapsedMs / 1000)).toFixed(2)),
       detectedLanguage: result.detected_language,
-      detectedLanguageProbability: result.detected_language_probability,
       segments: result.segments.length,
       characters: result.text.replace(/\s/g, "").length,
       backwards,

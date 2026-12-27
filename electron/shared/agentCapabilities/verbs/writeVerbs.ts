@@ -202,13 +202,16 @@ export function writeVerbs(): VerbDeclaration[] {
   const generate: VerbDeclaration = {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
-      does: "Request generation of drafted shots under the user's approval policy.",
-      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds).",
+      does: "Request generation of drafted shots, or an edit of one area of a finished picture, under the user's approval policy.",
+      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). area: when he wants only part of an existing picture changed.",
       notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
-    examples: [{ when: "Ask the user to approve a draft, and learn what he decided:", arguments: { operationId: "op-1" } }],
+    examples: [
+      { when: "Ask the user to approve a draft, and learn what he decided:", arguments: { operationId: "op-1" } },
+      { when: "Change only the part of a picture he boxed:", arguments: { area: { nodeId: "node-7", change: "杯子换成红的" } } },
+    ],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shotIds"] }),
   };
 

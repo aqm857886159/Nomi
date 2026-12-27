@@ -23,7 +23,7 @@ export function sendPromptSuffix(node: GenerationCanvasNode, graph: Required<Pic
  * 真发（下面的执行器）和批量卡点头（`approveCanvasRequests`）都从这里拿，不各拼一份。
  */
 export function catalogTaskOf(node: GenerationCanvasNode, context: GenerationNodeExecutorContext): { node: GenerationCanvasNode; options: CatalogTaskRunOptions } {
-  const { projectTarget, canvasRun, idempotencyKey, promptSuffix, sampleFinal } = context
+  const { projectTarget, canvasRun, idempotencyKey, promptSuffix, sampleFinal, regionEdit } = context
   // gate = 付费相关透传（单镜 Run 号 + 幂等键），随各付费 action 一路进 buildCatalogTaskRequest 与「交」。
   const gate = { projectTarget, ...(canvasRun ? { canvasRun } : {}), ...(idempotencyKey ? { idempotencyKey } : {}) }
   const executionKind = getGenerationNodeExecutionKind(node.kind)
@@ -37,6 +37,7 @@ export function catalogTaskOf(node: GenerationCanvasNode, context: GenerationNod
       references: resolveGenerationReferences(node, context),
       referenceContext: { nodes: context.nodes, edges: context.edges },
       ...(promptSuffix ? { promptSuffix } : {}),
+      ...(regionEdit ? { regionEdit } : {}),
     },
   }
 }

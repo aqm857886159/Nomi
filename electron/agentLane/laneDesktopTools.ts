@@ -31,7 +31,8 @@ import { createPiPhase4SurfaceTransportAdapter } from '../capabilityCore/phase4S
 import { createPiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
 import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
-import { requestRenderer } from '../capabilityCore/rendererBridge'
+import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP, type AreaEditReply } from '../shared/agentCapabilities/areaEdit'
+import { requestRenderer, requestRendererDecision } from '../capabilityCore/rendererBridge'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
 import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
@@ -257,6 +258,10 @@ export function createDesktopLaneTools(input: {
       }
       return generation
     }, context: input.context, modelDefaults: input.modelDefaults, availableModels: input.availableModels,
+    areaEdit: {
+      ask: (requestId, area) => requestRendererDecision(AREA_EDIT_OP, { projectId: input.binding.projectId, requestId, area }) as Promise<AreaEditReply>,
+      withdraw: (requestId) => requestRenderer(AREA_EDIT_WITHDRAW_OP, { projectId: input.binding.projectId, requestId }, 10_000),
+    },
     // 3D-BOX 花钱闸：generate 出卡前问渲染端唯一判据。
     directorPreviewBlocks: async (operationId: string, shotIds: readonly string[] | undefined, candidate: ShotCandidateFacts) => {
       const reply = await requestRenderer("director.preview-blocks", { projectId: input.binding.projectId, operationId, ...(shotIds ? { shotIds } : {}), candidateReferences: candidate.references, candidateDurations: candidate.durationSeconds }, 10_000) as { blocks?: unknown } | null
