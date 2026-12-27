@@ -72,7 +72,7 @@ export const PROCESS = '[data-v4-block="process"]'
 export const ERROR_BAR = '[data-v4-block="errorbar"]'
 export const QUEUE = '[data-v4-block="queue"]'
 export const QUEUE_ROW = `${QUEUE} > div[data-status]`
-export const CONTEXT_RING = '[data-v4-block="context"]'
+export const CONTEXT_RING = '[data-v4-control="context"]'
 /** 空态：只在对话流为空时存在；`data-v4-starter` 是它那三颗起手 chip。 */
 export const EMPTY_STATE = '[data-v4-block="empty"]'
 export const EMPTY_STARTER = '[data-v4-starter]'

@@ -2,14 +2,16 @@
 // 「之前有几句」从盘上的老行直接数，不经过我们的代码；「之后有几句」走两条路：界面读的那份，和 pi 自己真发给模型的那份。
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import { fauxAssistantMessage } from '@earendil-works/pi-ai'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { convertToLlm, SessionManager } from '@earendil-works/pi-coding-agent'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { LANE_APPROVAL_NOTE_TYPE } from '../shared/agentLane/laneContracts'
 import { isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { openLaneHistoryPage } from './laneHistoryPage.mjs'
+import { openLane } from './laneHost.mjs'
 import { migrateLaneLegacy } from './laneLegacyMigration.mjs'
 import { openLaneSession, type LaneSession } from './laneSession.mjs'
 import { LANE_TRACE_NOTE } from './laneTrace.mjs'
@@ -46,7 +48,7 @@ function projectWith(content: string | undefined) {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, content)
   }
-  return { file, open: () => openLaneSession({ projectDir, laneName: 'main' }) }
+  return { projectDir, file, open: () => openLaneSession({ projectDir, laneName: 'main' }) }
 }
 
 /** 老版本整理过的对话：v3 真实样本，补上 0.25.1 写下的那种整理记录和整理后的一轮。 */
@@ -167,6 +169,59 @@ describe('老对话换了存法照样接着聊', () => {
       expect(fs.readFileSync(old.file, 'utf8').startsWith(onDisk)).toBe(true)
     } finally {
       await opened.release()
+    }
+  })
+})
+
+describe('没有圈、没改过要点、没放过片子现状的老对话', () => {
+  async function chat(content: string) {
+    const project = projectWith(content)
+    const bodies: string[] = []
+    const http = await createHttpFixture(({ raw }) => { bodies.push(raw); return { type: 'text', text: '好', usage: { input: 9_000, output: 5 } } })
+    const lane = await openLane({ projectDir: project.projectDir, laneName: 'main', systemPrompt: 'You are Nomi.', fetch: globalThis.fetch, tools: [],
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: http.baseURL, authType: 'none', contextWindow: 128_000 } })
+    onTestFinished(async () => { await lane.close(); await http.close() })
+    return { ...project, lane, bodies, onDisk: () => fs.readFileSync(project.file, 'utf8') }
+  }
+
+  it.each(samples)('$name：打开、看圈、关上，文件一个字不变；接着说一句，发给模型的老话也一个字不变', async ({ content, forModel }) => {
+    // 对照：只开文件、不接助手。v4 打开时按老规矩换成 v3，换完是什么样以它为准。
+    const control = projectWith(content())
+    const opened = await control.open()
+    const sentBefore = wordsForModel(opened.session.manager)
+    await opened.release()
+    const untouched = fs.readFileSync(control.file, 'utf8')
+    const words = oldWords(rowsOf(content()))
+
+    const { lane, bodies, onDisk } = await chat(content())
+    expect(lane.projection().usage.context).toMatchObject({ tidyAt: 80, capacity: 128_000 })
+    expect(onDisk()).toBe(untouched)
+    expect(lane.projection().parts.flatMap((part) => (part.kind === 'user' ? [part.text] : []))).toEqual(words)
+
+    await lane.execute({ kind: 'prompt', text: '接着说的一句' })
+    expect(bodies).toHaveLength(1)
+    const sent = (JSON.parse(bodies[0]!) as { messages: { role: string; content: string | { text?: string }[] }[] }).messages
+      .flatMap(({ role, content: said }) => (role === 'user' ? [typeof said === 'string' ? said : said.map(({ text }) => text ?? '').join('')] : []))
+    expect(sent).toEqual([...sentBefore, '接着说的一句'])
+    expect(sent).toHaveLength(forModel(words).length + 1)
+    expect(onDisk().startsWith(untouched)).toBe(true)
+  })
+
+  it('老版本留下的要点也能改，没写「从哪句起留着」的也一样；改完老的那条还在文件里', async () => {
+    const rows = rowsOf(compactedV3()).map((row) => {
+      const { firstKeptEntryId: _dropped, ...rest } = row
+      return JSON.stringify(row.type === 'compaction' ? rest : row)
+    }).join('\n') + '\n'
+    for (const content of [compactedV3(), rows]) {
+      const { lane, bodies, onDisk } = await chat(content)
+      const note = lane.projection().parts.find((part) => part.kind === 'tidied')!
+      expect(note).toMatchObject({ text: '前面聊过的', editable: true })
+      await lane.execute({ kind: 'edit-summary', entryId: note.entryId!, text: '前面定了：主角左手戴表' })
+      await lane.execute({ kind: 'prompt', text: '接着说的一句' })
+      expect(bodies.at(-1)).toContain('主角左手戴表')
+      expect(bodies.at(-1)).not.toContain('前面聊过的')
+      expect(bodies.at(-1)).toContain('整理以后说的一句')
+      expect(onDisk().startsWith(content)).toBe(true)
     }
   })
 })

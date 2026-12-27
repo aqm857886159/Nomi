@@ -144,7 +144,7 @@ export function laneSnapshotQuestionAnsweredLegacy(question: string, answer: str
 /** 两层投影真的跑一遍，取出那一行收据。 */
 /**
  * 三行（阶段 3b）要的模型侧事实。收据格只看工具那一行，花费/上下文/推理都不进画面，
- * 所以价目给 `'unpriced'`（花费=「不可知」）、不给 contextWindow——和真实「没登记价目的模型」一个形状。
+ * 所以价目给 `'unpriced'`（花费=「不可知」）、不给 `context`——和还没聊过的对话一个形状。
  */
 export const LAB_MODEL_FACTS: LaneModelFacts = {
   // 只有 `off` 一档 = 「这个模型没有推理这回事」，与 pi 对 `reasoning: false` 的模型

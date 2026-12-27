@@ -1,0 +1,64 @@
+// Agent lane · 创作者改过的要点。改一次，就在对话文件末尾多一条整理记录，旧的那条原样留着；
+// 以后再整理，他加的、改的、删的都按行照他的来，不靠写要点的模型记得住。
+import { editedSummaryTarget } from '../shared/agentLane/laneProjection.js';
+import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
+import type { LaneSession } from './laneSession.mjs';
+
+/** 跟在改过的要点后面：pi 看见对话末尾是一条整理记录，就当没有新东西可整理。 */
+const SUMMARY_EDITED_NOTE = 'nomi.session.summary-edited';
+
+/** 他亲手写的行，和他删掉的行（到最近一次改为止）。 */
+export interface CreatorSummaryEdits {
+  readonly written: readonly string[];
+  readonly removed: ReadonlySet<string>;
+}
+
+const linesOf = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+
+export function creatorSummaryEdits(branch: readonly LaneEntry[]): CreatorSummaryEdits {
+  const shown = new Map<string, readonly string[]>();
+  const removed = new Set<string>();
+  let written: string[] = [];
+  for (const entry of branch) {
+    if (entry.type !== 'compaction') continue;
+    const target = editedSummaryTarget(entry.details);
+    const before = shown.get(target ?? entry.id) ?? [];
+    const after = linesOf(entry.summary);
+    shown.set(target ?? entry.id, after);
+    if (!target) continue;
+    written = [...written.filter((line) => after.includes(line)), ...after.filter((line) => !before.includes(line) && !written.includes(line))];
+    for (const line of before) if (!after.includes(line)) removed.add(line);
+    for (const line of after) removed.delete(line);
+  }
+  return { written, removed };
+}
+
+export function creatorSummaryEditsForModel({ written, removed }: CreatorSummaryEdits): string {
+  return [
+    written.length ? `The creator wrote these lines into the notes by hand. They outrank anything older:\n${written.join('\n')}` : '',
+    removed.size ? `The creator deleted these lines from the notes. Do not bring them back in any wording:\n${[...removed].join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
+}
+
+export function applyCreatorSummaryEdits(summary: string, { written, removed }: CreatorSummaryEdits): string {
+  const lines = summary.split('\n').filter((line) => !removed.has(line.trim()));
+  const kept = new Set(lines.map((line) => line.trim()));
+  return [lines.join('\n').trim(), written.filter((line) => !kept.has(line)).join('\n')].filter(Boolean).join('\n\n');
+}
+
+/** 存下创作者改过的要点，交回新添的那几条。只有最近一次的能改：更早的已经并进它里面了。 */
+export async function editLaneSummary(session: LaneSession, entryId: string, text: string): Promise<LaneEntry[]> {
+  const latest = session.branchEntries().filter(({ type }) => type === 'compaction').at(-1);
+  const summary = text.trim();
+  if (latest?.type !== 'compaction' || (editedSummaryTarget(latest.details) ?? latest.id) !== entryId || !summary) {
+    throw new Error('agent_lane_invalid_command');
+  }
+  if (summary === latest.summary.trim()) return [];
+  // 从哪一句起原样留着，照旧；旧记录里没写的，就从那次整理往后全留，改要点不许弄丢后来的话。
+  const keptFrom = latest.firstKeptEntryId && session.getEntry(latest.firstKeptEntryId) ? latest.firstKeptEntryId : latest.id;
+  const ids = [
+    await session.appendCompaction(summary, keptFrom, latest.tokensBefore, { editOf: entryId }, true),
+    await session.appendCustomEntry(SUMMARY_EDITED_NOTE),
+  ];
+  return ids.map((id) => session.getEntry(id)!);
+}

@@ -217,6 +217,11 @@ function settleTerminal(
   return output;
 }
 
+/** 按 token 花了多少钱这件事的三态：只看目录里写了什么（为什么不能从算出来的 0 反推，见 `NomiPricingBasis`）。 */
+export function pricingBasisOf(config: Pick<NomiModelConfig, 'tokenPricing' | 'free'>): NomiPricingBasis {
+  return config.tokenPricing ? 'priced' : config.free ? 'free' : 'unpriced';
+}
+
 /** 每百万 token 的美元价 → pi `ModelCost` 的每百万单价（`calculateCost` 自己除以 1e6）。 */
 function modelCost(config: NomiModelConfig): Model<Api>['cost'] {
   const pricing = config.tokenPricing;
@@ -418,6 +423,5 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
         : credential?.key ? { auth: { apiKey: credential.key, headers }, source: 'Nomi memory credential' } : undefined,
     } },
   });
-  const pricingBasis: NomiPricingBasis = config.tokenPricing ? 'priced' : config.free ? 'free' : 'unpriced';
-  return { provider, model, credentials, pricingBasis };
+  return { provider, model, credentials, pricingBasis: pricingBasisOf(config) };
 }

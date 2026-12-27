@@ -11,10 +11,11 @@ import { desktopT, getDesktopLocale } from '../i18n'
 import type { DesktopCanvasReadRuntime } from '../capabilityCore/canvasReadMainRuntime'
 import type { LaneIpcDependencies } from './laneIpc'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
-import type { LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
+import { LANE_TIDY_AT, type LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
 import { assertProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { readAgentApprovalPolicy, writeAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings';
+import { readAgentTidyAt, writeAgentTidyAt } from '../settings/agentTidySettings'
 import { getSettingsRoot, getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
@@ -120,6 +121,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
     setModel(model: LaneComposerContext['model']): Promise<void>
     receipts: ReturnType<typeof createProjectAgentProposalReceiptService>
   } | undefined
+  /** 盘上那份的内存副本：对话一秒问几十次，写口只有下面的 `updateTidyAt`。 */
+  let tidyAt: ReturnType<typeof readAgentTidyAt> | undefined
   function validate(event: IpcMainInvokeEvent) {
     if (!current) throw new Error('agent_lane_closed')
     surface.surfaceCapture.assertProjectSession(event, current.session)
@@ -229,6 +232,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),
           modelDefaults: readLaneDeclaredDefaults,
+          tidyAt: () => tidyAt ??= readAgentTidyAt(),
           approval: { hasUserInterface: true, spendPolicy: effectiveApprovalPolicy },
         }))
       } catch (error) { ports.dispose(); spend.dispose(); throw error }
@@ -292,6 +296,15 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       validate(event)
       if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
       current!.setPolicy(parseLaneComposerContext({ approvalPolicy: value }).approvalPolicy)
+    },
+    updateTidyAt: (event, value, workspace) => {
+      validate(event)
+      if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
+      const at = LANE_TIDY_AT.find((choice) => choice === value)
+      if (at === undefined) throw new Error('agent_lane_invalid_command')
+      writeAgentTidyAt(at)
+      tidyAt = at
+      workspace.refreshTidyAt()
     },
     updateModel: async (event, value, workspace) => {
       validate(event)

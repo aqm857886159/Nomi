@@ -1,7 +1,7 @@
 import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
-import { redactResidentSensitiveText } from '../resident/residentToolText'
+import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -22,7 +22,7 @@ import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // 终于按发生顺序出现。
 import type {
   LaneApprovalNote,
-  LaneMetric,
+  LaneContextUsage,
   LanePart,
   LanePendingApproval,
   LaneProjection,
@@ -89,12 +89,8 @@ export interface LaneViewModelLabels {
    * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
    */
   retryLabel(attempt: number, maxAttempts: number): string
-  /**
-   * 「这个数我们没有」的占位（面板上那个 `—`）。三态里的 `unknown` 走它——
-   * **整行留着、数字位写占位符**，让用户看见「这一项存在但拿不到」，而不是看见一个 0，
-   * 也不是让整行凭空消失（消失会让人以为这一项不存在）。
-   */
-  unknown: string
+  /** 目录里没有这个模型的价钱时，「已花」那一行写的字（「还没报价」）。不印 0，也不把整行藏掉。 */
+  noPrice: string
   /** 历史里那条用户消息挂过的附件，文件现在解不出来时签上写的那句（「附件不可用」）。 */
   attachmentUnavailable: string
   /**
@@ -124,17 +120,36 @@ export interface LaneViewModelLabels {
   skillMedia?(skillKey: string): { cover?: string; preview?: { url: string; type: 'image' | 'video' } } | undefined
 }
 
-/**
- * 三态 → 一个字符串或「整行不要」。**这里是「绝不画 0」那条规则唯一的执行点。**
- *
- * · `known`          → 格式化那个数（真是 0 就印 0 —— 那是量到的，不是编的）
- * · `unknown`        → 占位符（`—`）
- * · `not-applicable` → `undefined`，调用方整行不渲染；花费行例外，它有一句更好的话（「免费」）
- */
-function metricText(metric: LaneMetric, format: (value: number) => string, unknown: string): string | undefined {
-  if (metric.state === 'known') return format(metric.value)
-  if (metric.state === 'unknown') return unknown
-  return undefined
+/** 三类各占百分之几：加起来必须正好等于圈上那个数，所以零头给零头最大的那几类。 */
+function partShares(parts: NonNullable<LaneContextUsage['parts']>, percent: number): NonNullable<ContextUsage['parts']> {
+  const total = parts.film + parts.talk + parts.other
+  const exact = [parts.film, parts.talk, parts.other].map((tokens) => (total > 0 ? (tokens / total) * percent : 0))
+  const shares = exact.map(Math.floor)
+  const spare = percent - shares.reduce((sum, share) => sum + share, 0)
+  exact.map((share, index) => ({ index, left: share - Math.floor(share) }))
+    .sort((a, b) => b.left - a.left).slice(0, Math.max(0, spare)).forEach(({ index }) => { shares[index]! += 1 })
+  return { film: shares[0]!, talk: shares[1]!, other: shares[2]! }
+}
+
+/** 主进程量好的数 → 圈和弹窗能印的字。没有的数就缺着，绝不画 0。 */
+function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: LaneViewModelLabels): ContextUsage {
+  const { tokens, capacity, parts, tidyCost } = context
+  const known = tokens.state === 'known'
+  const percent = known && capacity ? Math.min(100, Math.round((tokens.value / capacity) * 100)) : undefined
+  return {
+    ...(percent === undefined ? {} : { percent }),
+    ...(context.estimated ? { estimated: true as const } : {}),
+    ...(known ? { used: labels.formatTokens(tokens.value) } : {}),
+    ...(context.full ? { full: true as const } : {}),
+    ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
+    // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
+    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? labels.formatCost(cost.value) : labels.noPrice }),
+    tidyAt: context.tidyAt,
+    // 是个大概数：不到一分钱也写一分，不写成 0。
+    tidyCost: tidyCost === 'nothing' ? tidyCost
+      : tidyCost.state === 'known' ? { amount: labels.formatCost(Math.max(0.01, tidyCost.value)) }
+        : tidyCost.state === 'unknown' ? 'unknown' : 'free',
+  }
 }
 
 export interface LaneViewModel {
@@ -389,7 +404,9 @@ export function laneViewModel(
       continue
     }
     if (part.kind === 'tidied') {
-      push({ kind: 'tidied', text: redactResidentSensitiveText(part.text) })
+      // 助手在说话、在整理时先不给改：那一刻存进去的会和它正在写的撞上。
+      push({ kind: 'tidied', text: maskResidentSensitiveText(part.text), entryId: part.entryId,
+        ...(part.editable && !projection.running && !projection.compacting ? { source: part.text } : {}) })
       continue
     }
     if (part.kind === 'thinking') {
@@ -454,10 +471,6 @@ export function laneViewModel(
     }
   }
 
-  const { usage } = projection
-  // 花费的 `not-applicable`（这个模型不按 token 计）整行不画：界面不谈钱，不替它说「免费」。
-  const cost = metricText(usage.cost, labels.formatCost, labels.unknown)
-  const reasoning = metricText(usage.reasoningTokens, labels.formatTokens, labels.unknown)
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
@@ -468,24 +481,7 @@ export function laneViewModel(
       : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
-    usage: {
-      // 环的分子是「现在上下文里装了多少」，不是累计用量——累计会画出一个 300% 的环。
-      // 三态里只有 `known` 能当分子；`unknown` 时**连 `used` 都不给**，钮上退回 `—`。
-      ...(usage.contextTokens.state === 'known' ? { used: usage.contextTokens.value } : {}),
-      // 分母缺就是缺。`?? 0` 会在环上画一个我们没量过的百分比
-      //（`agentPanelV4Types.ContextUsage` 的注释已经把这条钉死，这里只是遵守它）。
-      ...(usage.contextWindow === undefined ? {} : { max: usage.contextWindow }),
-      input: labels.formatTokens(usage.inputTokens),
-      output: labels.formatTokens(usage.outputTokens),
-      // 缓存命中那一列。它不是装饰：前缀合同（工具定义顺序 + 系统提示词）一旦被自己抖坏，
-      // 症状就是这个数塌到 0 而 `input` 猛涨——不单独印出来就只能等账单来告诉我们。
-      // 写入那一列留在契约里不上屏：一条 lane 的第一轮几乎全是写入，印出来只会误导。
-      cache: labels.formatTokens(usage.cacheReadTokens),
-      // 推理：模型不会思考就整行不渲染（`not-applicable`）；会思考但供应商没报，
-      // 印占位符——那一行存在，只是这一轮没数。
-      ...(reasoning === undefined ? {} : { reasoning }),
-      ...(cost === undefined ? {} : { cost }),
-    },
+    usage: contextUsageOf(projection.usage, labels),
   }
 }
 

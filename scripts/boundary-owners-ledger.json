@@ -1047,9 +1047,9 @@
       "symbol": "omitSupersededReads",
       "anchor": {
         "path": "electron/agentLane/laneContextBudget.mts",
-        "symbol": "recordSupersededReadEdits"
+        "symbol": "clearReads"
       },
-      "reason": "2026-11-28 升级 pi 1.7.0：删掉自写 laneSupersededReads.mts，回合内重复读同一资源的旧快照改由 laneContextBudget.mts 的 recordSupersededReadEdits 调用 SessionManager.appendContextEdit 原生写入持久投影。"
+      "reason": "2026-11-28 升级 pi 1.7.0：删掉自写 laneSupersededReads.mts，回合内重复读同一资源的旧快照改由 laneContextBudget.mts 调用 SessionManager.appendContextEdit 原生写入持久投影；2026-12-27 起不再每读一次就清（每清一次，供应商记着的开头就作废一次），快到整理线时由 clearReads 一起清。"
     },
     {
       "contract": "docs/fixes/2026-10-07-deleted-node-keeps-arriving-outcome.root-cause.json",

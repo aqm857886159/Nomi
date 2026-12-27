@@ -12,9 +12,10 @@
 // 状态下是三件不同的事（方案 §1.3）。判据本身仍不在这里——它在中立契约层的
 // `laneComposerIntent`，与主进程侧的验收门共用同一份。这一层只是照着它发命令。
 //
-import type {
-  LaneApprovalAction, LaneProjection, LaneSummary, LaneThinkingLevel,
-  LaneWorkspaceProjection,
+import {
+  laneTidyAtOf,
+  type LaneApprovalAction, type LaneProjection, type LaneSummary, type LaneThinkingLevel, type LaneTidyAt,
+  type LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, LaneDesktopResult, LaneReceiptCommand, LaneSingleShotRequest } from '../../../../electron/shared/agentLane/laneDesktopContracts'
@@ -53,7 +54,7 @@ export const EMPTY_LANE_PROJECTION: LaneProjection = Object.freeze({
   usage: Object.freeze({
     inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
     cost: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),
-    contextTokens: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),
+    context: Object.freeze({ tokens: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }), tidyAt: laneTidyAtOf(undefined), tidyCost: 'nothing' }),
     reasoningTokens: Object.freeze({ state: 'unknown', reason: 'no-settled-turn' }),
   }),
   thinking: Object.freeze({ supportedLevels: Object.freeze(['off' as const]), level: 'off', canTurnOff: true }),
@@ -75,6 +76,8 @@ export interface LaneClient {
   connectionFailure(): LaneCommandResult | null
   close(): Promise<void>
   setPolicy(policy: LaneComposerContext['approvalPolicy']): Promise<LaneCommandResult>
+  /** 「装到多少自动整理」：所有项目、所有对话共用这一份。 */
+  setTidyAt(at: LaneTidyAt): Promise<LaneCommandResult>
   setModel(model?: LaneComposerContext['model']): Promise<LaneCommandResult>
   setThinkingLevel(level: LaneThinkingLevel, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   context(): Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null
@@ -133,6 +136,8 @@ export interface LaneClient {
   abort(expected?: LaneConversationAddress): Promise<LaneCommandResult>
   /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
   compact(remember: string, context: LaneComposerContext, expected?: LaneConversationAddress): Promise<LaneCommandResult>
+  /** 改最近一次整理出来的要点。`entryId` 是对话里那一行的。 */
+  editSummary(entryId: string, text: string, context: LaneComposerContext, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   loadOlder(): Promise<LaneCommandResult>
   dispose(): void
 }
@@ -338,6 +343,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
       }
     },
     setPolicy: (policy) => send({ kind: 'workspace-policy', policy }),
+    setTidyAt: (at) => send({ kind: 'workspace-tidy-at', at }),
     setModel: (model) => send({ kind: 'workspace-model', ...(model ? { model } : {}) }),
     setThinkingLevel: (level, expected) => send({ kind: 'thinking-level', level }, expected),
     context: () => current,
@@ -378,6 +384,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     abort: (expected) => send({ kind: 'abort' }, expected),
     compact: (remember, context, expected) =>
       send({ kind: 'compact', ...(remember.trim() ? { remember: remember.trim() } : {}), context }, expected),
+    editSummary: (entryId, text, context, expected) => send({ kind: 'edit-summary', entryId, text: text.trim(), context }, expected),
     loadOlder: () => {
       const before = latest.active.history?.before
       return before && latest.active.history?.hasMore

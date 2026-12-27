@@ -25,6 +25,13 @@ export function isLaneResumeMessage(message: AgentMessage): boolean {
   return message.role === 'custom' && (message.customType as string) === LANE_RESUME_MESSAGE_TYPE
 }
 
+/** 整理完紧跟着放回去的片子现状：从项目里现读的，只给模型看，不上屏，也不进下一次的要点。 */
+export const LANE_FILM_STATE_TYPE = 'nomi.ctx.film-state'
+
+export function isLaneFilmStateMessage(message: AgentMessage): boolean {
+  return message.role === 'custom' && (message.customType as string) === LANE_FILM_STATE_TYPE
+}
+
 /** Both queue cancellation and stop return the input captured by pi, including attachment identities. */
 export function draftInputFromMessage(message: AgentMessage): LaneDraftInput {
   const content = 'content' in message ? message.content : undefined

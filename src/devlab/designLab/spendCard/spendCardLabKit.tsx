@@ -432,7 +432,7 @@ function useSpendLaneLabels() {
  * 真面板：上面对话流（Agent 那一句 + 那一批镜头一行一个；完成态是那一轮——用户那句话、收起的过程行、助手结语和末尾那一组实时回执）、输入框上方那一条确认、下面输入框。条与那一组都由生产件从夹具现算（`useAgentPanelSpendCard`、
  * `laneViewModel`、`collapseV4Flow`），这里一个字都不手写。
  */
-export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer, contextUsed = 36000 }: {
+export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WIDTH, height = 640, flow, composer }: {
   scenario: SpendLabScenario
   locale?: Locale
   width?: number
@@ -440,8 +440,6 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   /** 换掉上面那段对话（嵌进别的屏的整块面板格子时用那一屏自己的对话）。 */
   flow?: readonly V4FlowItem[]
   composer?: AgentPanelV4PanelProps['composer']
-  /** 上下文环用了多少（取景布景）。 */
-  contextUsed?: number
 }): JSX.Element {
   const read = React.useMemo(() => labRead(scenario), [scenario])
   const spend = useAgentPanelSpendCard(read)
@@ -471,7 +469,7 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
   const body = spend.body ? <AgentPanelV4SpendCardBody {...spend.body} narrow={width <= 320} /> : null
   // 刹车只在「直接生成」档出现：输入框停在这一档、上沿那条常驻提醒也在，和真面板同一个样子。
   const brakeComposer = scenario.brake ? {
-    composer: { ...composer, permission: 'direct' as const },
+    composer: { context: fx.context, ...composer, permission: 'direct' as const },
     composerBanner: (
       <V4AutoModeBanner
         label={t('agentPanelV4.permission.direct')}
@@ -482,14 +480,13 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
         onDismiss={() => undefined}
       />
     ),
-  } : (composer ? { composer } : {})
+  } : { composer: { context: fx.context, ...composer } }
   return (
     <AgentPanelV4Panel
       flow={lead}
       slotHandlers={{ ...V4_LAB_SLOT_HANDLERS, onConfirm: spend.primary, onReject: spend.discard }}
       {...(spend.slot ? { slot: spend.slot } : {})}
       {...(spend.slot && body ? { slotBody: body } : {})}
-      context={{ ...fx.context, used: contextUsed }}
       width={width}
       height={height}
       {...brakeComposer}

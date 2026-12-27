@@ -4,7 +4,7 @@ import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/r
 // Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
+import type { LaneThinkingLevel, LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { projectDomainProblem, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
@@ -75,6 +75,12 @@ export type AgentPanelV4Actions = Readonly<{
   stop: () => void
   /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
   tidy: (remember: string) => void
+  /** 刚才没整理成：写在输入框上面的那一句。再整理、再发话、换对话就没了。 */
+  tidyFailure?: string
+  /** 装到多少自动整理。整台机器一份，不跟项目走。 */
+  setTidyAt: (at: LaneTidyAt) => void
+  /** 存他改过的要点；没存成返回 false，他写的还在框里。 */
+  editNotes: (entryId: string, text: string) => Promise<boolean>
   approve: () => void
   reject: (reason?: string) => void
   /** Allow this capability for this lane session; never widens project policy. */
@@ -168,9 +174,11 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
   return context
 }
 
-export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
+/** `onFull` = 选了不自动、又装满了，他还按发送：这句不发、草稿留着，请他先整理。 */
+export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
   const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  const [tidyFailure, setTidyFailure] = React.useState<{ sessionId: string; reason: string } | null>(null)
   const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
   const releaseAdmission = React.useCallback((id: string) => {
@@ -209,11 +217,24 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     void command().catch((caught: unknown) => setFailure(projectActionFailure(caught, t)))
   }, [t])
   const thinkingLevel = data.thinking?.level ?? data.snapshot.active.thinking?.level
+  /** 整理和改要点都用他现在选着的模型和档位。 */
+  const chosen = () => ({
+    ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+    approvalPolicy,
+  })
+  // 助手还在说话时不拦：那句是排队的，轮到它时可能已经整理过了。
+  const full = data.context.full === true && !data.running
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
     if (!text) return false
+    if (full) {
+      onFull()
+      return false
+    }
     setFailure(null)
+    setTidyFailure(null)
     const state = useWorkbenchStore.getState()
     if (state.projectAgentAdmissionId) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
@@ -336,7 +357,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -391,11 +412,22 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     tidy: (remember) => {
       if (!visibleAddress) return
       setFailure(null)
-      run(() => checked(laneClient.compact(remember, {
-        ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
-        ...(thinkingLevel ? { thinkingLevel } : {}),
-        approvalPolicy,
-      }, visibleAddress)))
+      setTidyFailure(null)
+      void checked(laneClient.compact(remember, chosen(), visibleAddress)).catch((caught: unknown) => {
+        setTidyFailure({ sessionId: visibleAddress.sessionId, reason: projectActionFailure(caught, t).localizedReason })
+      })
+    },
+    ...(tidyFailure && tidyFailure.sessionId === visibleAddress?.sessionId ? { tidyFailure: tidyFailure.reason } : {}),
+    setTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
+    editNotes: async (entryId, text) => {
+      if (!visibleAddress) return false
+      try {
+        await checked(laneClient.editSummary(entryId, text, chosen(), visibleAddress))
+        return true
+      } catch (caught) {
+        setFailure(projectActionFailure(caught, t))
+        return false
+      }
     },
     approve: () => answer('allow-once'),
     reject: (reason) => answer('deny', reason),

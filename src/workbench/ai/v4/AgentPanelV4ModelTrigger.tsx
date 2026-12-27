@@ -93,7 +93,7 @@ export function V4ModelTrigger({
       data-board="agent.composer.model-level"
       data-thinking-level={level}
     >
-      {modelIcon ? <NomiIdentityIcon icon={modelIcon} size="sm" className="shrink-0" /> : null}
+      {modelIcon ? <NomiIdentityIcon icon={modelIcon} size="sm" className="shrink-0 [@container_(max-width:303px)]:hidden" /> : null}
       <span className="flex min-w-0" data-v4-model-name={name}>
         <span ref={familyRef} className={familyShown ? 'min-w-0 truncate' : 'hidden'} data-v4-model-family={familyShown ? 'shown' : 'hidden'}>{head}</span>
         {/* 后半截不缩，家族名先缩、缩到连「两个字 + …」都放不下就整段不画（showModelFamily）；后半截自己都放不下时才在末尾省略（max-w-full）。
@@ -102,7 +102,7 @@ export function V4ModelTrigger({
       </span>
       {levelText ? (
         <span className="ml-0.5 shrink-0 text-nomi-ink-60" data-v4-model-level={level}>
-          <span className="mr-1 [@container_(max-width:285px)]:hidden" aria-hidden="true">·</span>
+          <span className="mr-1 [@container_(max-width:303px)]:hidden" aria-hidden="true">·</span>
           {levelText}
         </span>
       ) : null}

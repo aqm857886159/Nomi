@@ -26,7 +26,8 @@ export interface LanePiSessionInput {
   /** 打开时的系统提示。pi 靠它估一条对话有多长；真发出去的那份每次请求现拼（`composeRequest`）。 */
   readonly systemPrompt: string;
   readonly tools: readonly LaneExecutableTool[];
-  readonly compaction: CompactionSettings;
+  /** 现在该不该整理、最近的话留多少。pi 每次要决定时现问，不存一份：存进它的设置表，它下一次存别的设置就冲掉了。 */
+  readonly compaction: () => CompactionSettings;
   readonly retry: RetryPolicy;
   /** 把拼好的请求交给厂商层（看门狗、改写请求都在那边）。 */
   readonly send: StreamFn;
@@ -72,7 +73,6 @@ export async function openLanePiSession(input: LanePiSessionInput): Promise<Agen
   await modelRuntime.refresh({ allowNetwork: false });
 
   const settingsManager = SettingsManager.inMemory({
-    compaction: { ...input.compaction },
     retry: { ...input.retry },
     // 保活会在没人说话时自己发请求，那是在花创作者的钱。
     cacheWarming: 'off',
@@ -82,6 +82,7 @@ export async function openLanePiSession(input: LanePiSessionInput): Promise<Agen
     transport: 'sse',
     images: { autoResize: false },
   });
+  settingsManager.getCompactionSettings = input.compaction;
   // 这条对话的身份串，不是真实文件夹：pi 会拿它去找用户机器上自己的配置，找不到才对。
   const cwd = input.manager.getCwd();
   const resourceLoader = new DefaultResourceLoader({

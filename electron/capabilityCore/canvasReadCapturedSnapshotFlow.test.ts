@@ -132,7 +132,7 @@ function connectDesktopBridge(renderer: ReturnType<typeof source>): void {
 function installLaneSingleShot(singleShot: LaneIpcDependencies['singleShot']): void {
   const unexpected = () => { throw new Error('Planning must not open or mutate a conversation'); };
   const registration = registerAgentLaneIpc({ singleShot, openWorkspace: unexpected, validate: unexpected,
-    configure: unexpected, receipt: unexpected, updatePolicy: unexpected, restoreInput: unexpected });
+    configure: unexpected, receipt: unexpected, updatePolicy: unexpected, updateTidyAt: unexpected, restoreInput: unexpected });
   cleanups.push(() => registration.dispose());
 }
 

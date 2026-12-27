@@ -75,7 +75,7 @@ async function rig(replies: FixtureReply[], options: {
   const session = await openLanePiSession({
     manager: file.manager, provider, credentials, model, thinkingLevel: 'off', systemPrompt: 'You are Nomi.',
     tools: createLaneTools(descriptors, gate.decisionFor, gate.answerFor) as LanePiSessionInput['tools'],
-    compaction: { enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    compaction: () => ({ enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 }),
     retry: { enabled: true, maxRetries: 3, baseDelayMs: 1 },
     send: createLaneStreamFn(models, (options.laneOptions ?? {}) as OpenLaneOptions),
     beforeTool: async (request, signal) => {
@@ -325,7 +325,7 @@ it('摘要写不成：这次不整理，也不退回 pi 自己的默认摘要去
   const failed = vi.fn()
   const lane = await rig([DONE, { type: 'text', text: 'A summary pi wrote on its own.' }], {
     session: {
-      compaction: { enabled: true, reserveTokens: 16_384, keepRecentTokens: 1 },
+      compaction: () => ({ enabled: true, reserveTokens: 16_384, keepRecentTokens: 1 }),
       summarize: async () => { throw new Error('summary failed') }, onSummaryFailed: failed,
     },
   })

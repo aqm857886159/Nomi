@@ -22,7 +22,7 @@ import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import { createLaneTurnBudget } from './laneTurnBudget.mjs';
 import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
-import { laneCompactionSettings } from './laneContextBudget.mjs';
+import { createLaneContextMeter } from './laneContextMeter.mjs';
 import { formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
 import { draftInputFromMessage, isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { createNomiProvider } from './laneModelProvider.mjs';
@@ -35,6 +35,7 @@ import type {
 import {
   LANE_APPROVAL_NOTE_TYPE,
   LANE_UI_NOTE_PREFIX,
+  laneTidyAtOf,
   laneNoteEntersModelContext,
   type LaneCommand,
   type LaneCommandOutcome,
@@ -135,14 +136,21 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       turn,
     });
 
+    const overflowed = (message: Parameters<typeof isContextOverflow>[0]) => isContextOverflow(message, options.model.contextWindow);
     const modelFacts: LaneModelFacts = {
       pricing: pricingBasis,
       supportedThinkingLevels: getSupportedThinkingLevels(model) as readonly LaneThinkingLevel[],
       toolInputFailure: toolInput.failureOf,
       isTransientError: isRetryableAssistantError,
-      isContextOverflow: (message) => isContextOverflow(message, options.model.contextWindow),
-      ...(options.model.contextWindow === undefined ? {} : { contextWindow: options.model.contextWindow }),
+      isContextOverflow: overflowed,
     };
+    const meter = createLaneContextMeter({
+      session,
+      config: () => options.model,
+      model: () => model,
+      tidyAt: () => laneTidyAtOf(options.tidyAt?.()),
+      isContextOverflow: overflowed,
+    });
 
     const models = createModels({ credentials });
     models.setProvider(provider);
@@ -238,8 +246,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       return { prompt: promptForRun, closing: closingForRun };
     };
 
-    const compactionSettings = laneCompactionSettings(model.contextWindow);
-
     const deferredCustomNotes: Array<{ entryId: string; customType: string; data?: JsonValue }> = [];
     let closed = false;
     let drive: ReturnType<typeof createLaneHostDrive> | undefined;
@@ -314,7 +320,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       return {
         ...projectLaneSnapshot(
           snapshot,
-          modelFacts,
+          { ...modelFacts, context: meter.usage() },
           gate?.pending(),
           history.entries(),
           history.previousInputId(),
@@ -376,7 +382,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       provider,
       credentials,
       getThinkingLevel: () => thinkingLevel,
-      compactionSettings,
+      meter,
       retryPolicy: LANE_RETRY_POLICY,
       turn,
       toolInput,
@@ -434,6 +440,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       sessionId,
       isRestartRecovery: lane.isRestartRecovery,
       chosenThinkingLevel: () => savedThinkingLevel(session),
+      refreshTidyAt: () => {
+        lane.tidyChoiceChanged();
+        publish();
+      },
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
       subscribe: (listener) => {
@@ -540,6 +550,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         }
         if (command.kind === 'compact') {
           await lane.tidy(command.remember);
+          return {};
+        }
+        if (command.kind === 'edit-summary') {
+          await lane.editSummary(command.entryId, command.text);
           return {};
         }
         // abort

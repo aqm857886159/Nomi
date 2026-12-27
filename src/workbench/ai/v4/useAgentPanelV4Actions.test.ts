@@ -43,6 +43,7 @@ const fixture = vi.hoisted(() => {
   return { state, owner: { subscriptionId: 'workspace-a', binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a' } } as { subscriptionId: string; binding?: { projectId?: string; immutableProjectUuid: string } } | null, say: vi.fn(), models: vi.fn(),
     prepareInput: vi.fn(),
     cancelQueued: vi.fn(), abort: vi.fn(),
+    full: false, running: false, compact: vi.fn(), editSummary: vi.fn(),
     record: null as ProjectAgentCommittedProposalRecord | null, undo: vi.fn(), projection: { lane: 'main', parts: [] as LanePart[] } }
 })
 vi.mock('../../generationCanvas/agent/availableModels', async importOriginal => ({
@@ -54,7 +55,7 @@ vi.mock('react-i18next', async importOriginal => ({
 vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owner, say: fixture.say,
   prepareInput: () => fixture.prepareInput(),
   conversation: () => fixture.owner ? { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' } : null,
-  projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort } }))
+  projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort, compact: fixture.compact, editSummary: fixture.editSummary } }))
 vi.mock('../../workbenchStore', () => ({ useWorkbenchStore: Object.assign(
   (selector: (state: typeof fixture.state) => unknown) => selector(fixture.state), { getState: () => fixture.state, setState: (patch: Partial<typeof fixture.state> | ((state: typeof fixture.state) => Partial<typeof fixture.state>)) => Object.assign(fixture.state, typeof patch === 'function' ? patch(fixture.state) : patch) },
 ) }))
@@ -64,10 +65,11 @@ vi.mock('../../generationCanvas/store/generationCanvasStore', () => ({ useGenera
 vi.mock('../../generationCanvas/agent/proposalUndo', () => ({ getCommittedProposal: () => fixture.record, runProposalUndo: fixture.undo }))
 vi.mock('../../generationCanvas/agent/canvasSystemPrompt', () => ({ buildStaticAgentSystemPrompt: () => 'generation domain prompt' }))
 
+const onFull = vi.fn()
 function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>, latest?: { current?: AgentPanelV4Actions }) {
   let actions!: AgentPanelV4Actions
   function Consumer() {
-    actions = useAgentPanelV4Actions(surface, { snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }] } } } as unknown as AgentPanelV4Data)
+    actions = useAgentPanelV4Actions(surface, { context: { full: fixture.full }, running: fixture.running, snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }] } } } as unknown as AgentPanelV4Data, onFull)
     if (latest) latest.current = actions
     return null
   }
@@ -105,6 +107,9 @@ beforeEach(() => {
   fixture.prepareInput.mockReset().mockImplementation(async () => currentAddress())
   fixture.cancelQueued.mockReset()
   fixture.abort.mockReset()
+  fixture.full = false
+  fixture.running = false
+  onFull.mockReset()
   fixture.record = null
   fixture.projection = { lane: 'main', parts: [] }
   fixture.undo.mockReset().mockResolvedValue(undefined)
@@ -438,6 +443,26 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(await mountActions().send('keep this draft')).toBe(false)
     expect(fixture.say).not.toHaveBeenCalled()
     expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+  })
+
+  it('选了不自动又装满了：这句不发、草稿留着，请他先整理；助手还在回话时照样能排队', async () => {
+    fixture.say.mockResolvedValue({ ok: true })
+    fixture.full = true
+    expect(await mountActions().send('keep this draft')).toBe(false)
+    expect(onFull).toHaveBeenCalledTimes(1)
+    expect(fixture.say).not.toHaveBeenCalled()
+    expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+    fixture.running = true
+    expect(await mountActions().send('keep this draft')).toBe(true)
+    expect(onFull).toHaveBeenCalledTimes(1)
+  })
+
+  it('改要点没存成：说得出原因，还给他接着改', async () => {
+    fixture.editSummary.mockResolvedValueOnce({ ok: false, code: 'agent_lane_execute_failed', diagnostic: 'disk is full' }).mockResolvedValue({ ok: true })
+    const actions = mountActions()
+    expect(await actions.editNotes('s1', '主角：阿川')).toBe(false)
+    expect(await actions.editNotes('s1', '主角：阿川')).toBe(true)
+    expect(fixture.editSummary).toHaveBeenLastCalledWith('s1', '主角：阿川', expect.objectContaining({ approvalPolicy: { mode: 'request' } }), expect.objectContaining({ sessionId: 'session-main' }))
   })
 
   it('sends an explicit interrupted-entry reference without changing the user instruction', async () => {

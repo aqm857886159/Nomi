@@ -405,25 +405,12 @@ describe('lane context usage: an unreported reply is unknown, not zero', () => {
     configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
     stats: { messageCount: transcript.length, usage: measured }, transcript }, facts).usage
 
-  it('a stopped reply that never got a usage report keeps the last measured context (was: drops to 0)', () => {
-    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'aborted' })])
-    expect(usage.contextTokens).toEqual({ state: 'known', value: 11 })
+  it('nothing was ever measured → cost is unknown, never a drawn 0', () => {
+    expect(project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted' })]).cost).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
   })
 
-  it('a failed request with no usage report does the same', () => {
-    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'error', errorMessage: 'boom' })])
-    expect(usage.contextTokens).toEqual({ state: 'known', value: 11 })
-  })
-
-  it('when nothing was ever measured, context and cost are unknown — never a drawn 0', () => {
-    const usage = project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted' })])
-    expect(usage.contextTokens).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
-    expect(usage.cost).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
-  })
-
-  it('a stop after the provider DID report usage (some vendors send input up front) still counts', () => {
+  it('a stop after the provider DID report usage counts as a settled cost', () => {
     const early = { ...measured, input: 30, output: 0, cacheRead: 0, totalTokens: 30 }
-    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'aborted', usage: early })])
-    expect(usage.contextTokens).toEqual({ state: 'known', value: 30 })
+    expect(project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted', usage: early })]).cost).toMatchObject({ state: 'known' })
   })
 })

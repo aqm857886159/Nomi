@@ -36,7 +36,7 @@ const projection = (text: string): LaneProjection => ({
     // 三行三态。这份夹具只关心「订阅有没有偷偷记账」，所以三行都停在「还没结算」那一态——
     // 但它们**必须存在**：`LaneUsage` 里没有「省略即 0」这条路了。
     cost: { state: 'unknown', reason: 'no-settled-turn' },
-    contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+    context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
     reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
   },
   thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
