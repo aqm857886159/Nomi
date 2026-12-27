@@ -210,11 +210,11 @@ async function typingStation() {
       await chrome.evaluate((node) => node.remove())
       await editor.press('Enter')
       await goToText(win, id)
-      const committed = await win.locator('.workbench-preview-player__text-box').first().getAttribute('data-text-lines')
+      // 双击改过字，这条现在是选中的：量的是选中框里那块。
+      const committed = await win.locator('.workbench-overlay-selection:visible [data-text-lines]').first().getAttribute('data-text-lines')
       expect(committed, `${id}：回车之后断在和打字时一样的地方`).toBe(lines)
       report.push(`打字 ${id} 断成 ${JSON.stringify(lines.split('\n'))}`)
-      // 改完字点中它：选框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
-      await win.locator('.workbench-preview-player__text-box').first().click()
+      // 改完字，选中框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
       const frame = await stage.boundingBox()
       const chosen = await win.locator('.workbench-overlay-selection:visible').first().boundingBox()
       const { file, width, height } = shots[index].shot
@@ -225,7 +225,7 @@ async function typingStation() {
       await stage.screenshot({ path: path.join(OUT, `selected-after-edit-${id}.png`), scale: 'css' })
       report.push(`ok  改字后选框 ${id} 框 ${left.toFixed(0)}–${right.toFixed(0)} 字 ${words.left}–${words.right}`)
     }
-    expect(project.savedTimeline().textClips.map((clip) => clip.text), '打进去的字存住了').toEqual(typed.map((entry) => entry.to))
+    await expect.poll(() => project.savedTimeline().textClips.map((clip) => clip.text), { timeout: stationTimeout({ operations: 2 }) }).toEqual(typed.map((entry) => entry.to))
     const film = await exportFilm(win, project)
     for (const [index, { id, band }] of typed.entries()) compare(`typing-${id}`, shots[index].shot, film, middleSecond(clips[index]), band)
   } finally {
@@ -259,6 +259,7 @@ async function stabilityStation() {
     await play.click()
     await same('播放再暂停')
     // 画幅在右边「整片」那张卡上选，这时还没选中任何东西。
+    if (!(await win.getByLabel('画幅').count())) await win.getByRole('button', { name: /属性/ }).first().click()
     for (const ratio of ['16:9', '9:16']) {
       await win.getByLabel('画幅').first().click()
       await win.getByRole('option', { name: ratio }).first().click()
@@ -272,7 +273,7 @@ async function stabilityStation() {
     await win.mouse.down()
     await win.mouse.move(at.x + at.width / 2 + 30, at.y + at.height / 2 + 60, { steps: 8 })
     await win.mouse.up()
-    expect(project.savedTimeline().textClips[0].position, '拖动真的挪了位置').not.toEqual(clip.position)
+    await expect.poll(() => project.savedTimeline().textClips[0].position?.y, { timeout: stationTimeout({ operations: 2 }), message: '拖动真的挪了位置' }).toBeGreaterThan(clip.position.y)
     expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '拖动之后断行不变').toBe(want)
     report.push('ok  稳定 拖动')
     const moved = await chosen.boundingBox()
@@ -281,7 +282,7 @@ async function stabilityStation() {
     await win.mouse.down()
     await win.mouse.move(handle.x - moved.width * 0.12, handle.y - moved.height * 0.12, { steps: 8 })
     await win.mouse.up()
-    expect(project.savedTimeline().textClips[0].scale, '缩放真的缩小了').toBeLessThan(1)
+    await expect.poll(() => project.savedTimeline().textClips[0].scale ?? 1, { timeout: stationTimeout({ operations: 2 }), message: '缩放真的缩小了' }).toBeLessThan(1)
     expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '缩小之后断行不变').toBe(want)
     report.push(`ok  稳定 缩到 ${project.savedTimeline().textClips[0].scale.toFixed(2)} 倍`)
   } finally {
@@ -289,8 +290,10 @@ async function stabilityStation() {
   }
 }
 
-await typingStation()
-await stabilityStation()
+// 一站红了照样跑完别的站：走查要排队，一次把坏处看全。
+for (const station of [typingStation, stabilityStation]) {
+  try { await station() } catch (error) { failures.push(`${station.name}: ${error.message}`); report.push(`RED ${station.name} ${error.message}`) }
+}
 
 // 一条字轨上两条字不能叠着放：三种字一人一秒，依次比。
 for (const aspect of ASPECTS) {
