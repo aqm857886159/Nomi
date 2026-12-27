@@ -66,7 +66,7 @@ export function resolveTextBox(clip: TimelineTextClip, width: number, height: nu
  *   1) 显式 `\n` 为硬换行（段落）；空段落保留为空行。
  *   2) 段内按空格断词，优先整词换行（不截断单词）——尽量同行装箱（贪心）。
  *   3) 单个词放不进限宽时逐字断（覆盖 CJK 无空格、长 URL/长串）——绝不丢字。
- *   4) 一段排完末行只剩一两个字时，在行数不变的前提下收窄限宽，把上面几行的字匀下来（浏览器 `text-wrap: balance`
+ *   4) 一段排完末行只剩一两个字时，在行数不变的前提下收窄限宽，把上面几行的词匀下来（中文按词断，不拆词）（浏览器 `text-wrap: balance`
  *      的做法）；别的段落照第 2、3 条，一个像素不动。
  * measure 由调用方注入（canvas 传 ctx.measureText(t).width；测试传等宽度量），故纯函数可测、与渲染同度量。
  */
@@ -79,21 +79,65 @@ export function wrapTextToWidth(
   return text.split('\n').flatMap((paragraph) => {
     const lines = fillLines(paragraph, limit, measure)
     return lines.length > 1 && [...lines[lines.length - 1].replace(/\s/g, '')].length <= 2
-      ? balanceLines(paragraph, limit, measure, lines.length)
+      ? balanceLines(paragraph, limit, measure, lines)
       : lines
   })
 }
 
-/** 行数不变时能用的最窄限宽（二分）。下限是最宽的整词：匀行不许把原本放得下的词拆开。 */
-function balanceLines(paragraph: string, limit: number, measure: (segment: string) => number, count: number): string[] {
-  let low = paragraph.split(' ').map(measure).reduce((max, width) => (width <= limit ? Math.max(max, width) : max), 1)
+const WORDS = new Intl.Segmenter('zh', { granularity: 'word' })
+const HAN = /[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/
+
+/**
+ * 匀行时能断开的最小块：西文仍只在空格处断，中日文在浏览器词典分出的词与词之间断（`Intl.Segmenter`）。
+ * 标点和空格跟着前面的词，开引号、开括号跟着后面的词，所以行首行尾不会落单。
+ */
+function wordUnits(paragraph: string): string[] {
+  const units: string[] = []
+  let opening = ''
+  for (const { segment, isWordLike } of WORDS.segment(paragraph)) {
+    if (/^[\p{Ps}\p{Pi}]+$/u.test(segment)) {
+      opening += segment
+      continue
+    }
+    const previous = units[units.length - 1]
+    const mayBreak = previous !== undefined && (opening !== '' || previous.endsWith(' ')
+      ? !/^\s/.test(segment)
+      : isWordLike === true && (HAN.test(segment[0]) || HAN.test(previous.slice(-1))))
+    if (previous === undefined || mayBreak) units.push(opening + segment)
+    else units[units.length - 1] = previous + opening + segment
+    opening = ''
+  }
+  if (opening) units.push(opening)
+  return units
+}
+
+/** 按块贪心装箱；行尾空格不占宽。 */
+function packUnits(units: string[], limit: number, measure: (segment: string) => number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const unit of units) {
+    if (line && measure((line + unit).trimEnd()) > limit) {
+      lines.push(line.trimEnd())
+      line = unit
+    } else {
+      line += unit
+    }
+  }
+  return [...lines, line.trimEnd()]
+}
+
+/** 行数不变时能用的最窄限宽（二分），断点只落在词与词之间；词放不进同样的行数就照原样。 */
+function balanceLines(paragraph: string, limit: number, measure: (segment: string) => number, greedy: string[]): string[] {
+  const units = wordUnits(paragraph)
+  let low = units.reduce((max, unit) => Math.max(max, measure(unit.trimEnd())), 1)
   let high = limit
+  if (low > high || packUnits(units, high, measure).length > greedy.length) return greedy
   while (high - low > 0.5) {
     const middle = (low + high) / 2
-    if (fillLines(paragraph, middle, measure).length > count) low = middle
+    if (packUnits(units, middle, measure).length > greedy.length) low = middle
     else high = middle
   }
-  return fillLines(paragraph, fillLines(paragraph, low, measure).length > count ? high : low, measure)
+  return packUnits(units, packUnits(units, low, measure).length > greedy.length ? high : low, measure)
 }
 
 /** 一段话按限宽贪心装箱。 */

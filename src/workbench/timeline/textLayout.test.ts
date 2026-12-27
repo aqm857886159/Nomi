@@ -46,7 +46,7 @@ describe('wrapTextToWidth（预览 word-break:break-word 的单一折行规范�
 
 describe('末行只剩一两个字时匀行', () => {
   it('上一行匀下来，两行差不多长', () => {
-    expect(wrapTextToWidth('一二三四五六七八九', 8, unitMeasure)).toEqual(['一二三四五', '六七八九'])
+    expect(wrapTextToWidth('他抬头看了一眼窗外的天色说走吧', 14, unitMeasure)).toEqual(['他抬头看了一眼', '窗外的天色说走吧'])
   })
 
   it('一行装得下、或末行够三个字的，照原样', () => {
@@ -58,7 +58,11 @@ describe('末行只剩一两个字时匀行', () => {
     expect(wrapTextToWidth('wait for the rain to go', 20, unitMeasure)).toEqual(['wait for the', 'rain to go'])
   })
 
+  it('标点跟着前面的词，不落在行首', () => {
+    expect(wrapTextToWidth('我们约好了，明年夏天还来这里看海吧。', 16, unitMeasure).every((line) => !/^[，。]/.test(line))).toBe(true)
+  })
+
   it('只动末行落单的那一段', () => {
-    expect(wrapTextToWidth('一二三四五六七八九十甲\n一二三四五六七八九', 8, unitMeasure)).toEqual(['一二三四五六七八', '九十甲', '一二三四五', '六七八九'])
+    expect(wrapTextToWidth('一二三四五六七八九十甲\n他抬头看了一眼窗外的天色说走吧', 14, unitMeasure)).toEqual(['一二三四五六七八九十甲', '他抬头看了一眼', '窗外的天色说走吧'])
   })
 })
