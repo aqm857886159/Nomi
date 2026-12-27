@@ -302,7 +302,6 @@ const PROJECTION_SPECS = {
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
   },
-  // 只有应用内的对话会收到：外部客户端自己带版本号，照旧是 stale_revision。
   timeline_edited_since_seen: {
     external: {
       zhLine: '你刚改过时间轴，这一步没有执行；它会照现在的样子再来一次。',

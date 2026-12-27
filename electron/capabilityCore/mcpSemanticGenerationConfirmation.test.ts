@@ -100,7 +100,7 @@ type ConfirmationSurface = "client" | "nomi";
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error" | "canvas-run-read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
+async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; notSent?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error" | "canvas-run-read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -170,7 +170,11 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
     now: () => "2026-08-23T00:00:00.000Z",
   });
   const runTask = vi.fn(async () => ({ status: "succeeded" }));
-  const handOverToCanvas = { handOver: vi.fn(async () => undefined) };
+  const handOverToCanvas = {
+    handOver: vi.fn(async (_input: { by: string; stillDecided: () => boolean }) => undefined),
+    outcome: vi.fn((_projectId: string, _runId: string, shotIds: readonly string[]) => options.notSent
+      ? { accepted: [], pending: [], failed: [...shotIds] } : { accepted: [], pending: [...shotIds], failed: [] }),
+  };
   const markPolicyDecisionFailed = vi.fn(async ({ params }: { params: Record<string, unknown> }) => {
     const id = String(params.operationId ?? createdOperationId);
     const current = owner.readFull(projectIdentity.projectId, id);
@@ -312,7 +316,9 @@ describe("semantic MCP one-confirmation journey (ACP S1 non-blocking)", () => {
       runId: operationId,
       shotIds: ["candidate-1"],
       by: "policy",
+      stillDecided: expect.any(Function),
     });
+    expect(handOverToCanvas.handOver.mock.calls[0][0].stillDecided()).toBe(true);
     expect(elicited).not.toHaveBeenCalled();
     expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
     expect(transport.verifyClientGenerationConfirmation).not.toHaveBeenCalled();
@@ -327,6 +333,13 @@ describe("semantic MCP one-confirmation journey (ACP S1 non-blocking)", () => {
       },
     });
     expect(JSON.stringify(gate.result)).not.toMatch(/handoff|receiptToken|challengeToken/);
+  });
+
+  it("does not claim generation started when the hand-over ended with a shot that was never sent", async () => {
+    const { gate, handOverToCanvas, operationId } = await semanticGateJourney({ direct: true, notSent: true });
+    expect(handOverToCanvas.handOver).toHaveBeenCalledTimes(1);
+    expect(gate.result).toMatchObject({ structuredContent: { nomiOutcome: { operationId, nextAction: "await_user" } } });
+    expect(JSON.stringify(gate.result)).not.toMatch(/spendDecision|handedToCanvas/);
   });
 
   it.each([{ direct: false }, { direct: true, trusted: false }, ...(["paused", "out-of-plan", "retry-limit", "read-error"] as const).map(brake => ({ direct: true, brake }))])

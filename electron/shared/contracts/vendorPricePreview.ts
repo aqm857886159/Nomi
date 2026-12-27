@@ -8,6 +8,8 @@ export type VendorPriceQuery = {
   vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; dynamicRange?: string; size?: string; quality?: string;
   audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
+  /** 仅当请求体真带视频参考（非纯音频参考）时为真；省略时回落到 hasVideoInput。 */
+  hasVideoReference?: boolean;
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
   assumedOptions?: true;
@@ -73,7 +75,7 @@ export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; 
 /**
  * 跑在创作者自己机器上的供应商（本地 ComfyUI）：不花供应商的钱，已知是 0（`unit: "usd"`、`usd: 0`）。
  * 不是 `VendorPriceQuote`——印价的函数只收 `VendorPriceQuote`，所以它印不成「0」（和以前一样键上不印）；
- * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；付费闸认它不核令牌。
+ * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；点头的卡上不印价。
  */
 export type VendorPriceLocal = {
   kind: "local"; origin: "local"; source: string; vendorName?: string;

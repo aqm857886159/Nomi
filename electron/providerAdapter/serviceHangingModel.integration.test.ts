@@ -118,9 +118,7 @@ describe("a model that really hangs", () => {
     expect(isTerminalAdapterStage(store.getRun(run.id)!.stage)).toBe(false);
 
     // ① cancel 在「正在验证」阶段必须给出**明确结果**，而不是被拒或静默。
-    //    这台服务器已经收下了请求（socket 级 hang），账本因此判「远端可能已受理」，
-    //    于是我们不假装撤销成功——run 转 reconciling 并带上恢复理由，飞着的那一步被掐断。
-    //    这正是会话侧 certification_already_submitted 那条分支的来源：如实告诉人，但放人走。
+    //    自检没有向供应商提交任何东西，账上也就没有「可能已受理」的一单：取消直接落定，飞着的那一步被掐断。
     const cancelled = service.cancel(run.id);
     expect(cancelled).toBeDefined();
     await service.awaitTerminalWrites();
@@ -143,7 +141,7 @@ describe("a model that really hangs", () => {
     service.stopWatchdog();
   });
 
-  // 2026-09-22 换场景：这条用例原本靠一次真实 socket hang 撞 executeSubmission 的
+  // 2026-09-22 换场景：这条用例原本靠一次真实 socket hang 撞自检执行口的
   // 「execute 超时就判 uncertain → reconciling」把 run 卡在非终态，再靠看门狗把 reconciling
   // 收成 timed_out。2026-09-11 d76745ec6 早就拍板「自检不向上游提交任何东西，不可能有
   // 不确定的远端任务」，那条 uncertain→reconciling 分支已经删干净（含 isUncertainError

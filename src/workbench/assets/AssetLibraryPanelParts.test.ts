@@ -93,3 +93,21 @@ describe('AssetGridCell selection tick', () => {
     expect(html).not.toContain('data-asset-select-toggle')
   })
 })
+
+describe('素材卡片的镜名和媒体标识', () => {
+  it.each([true, false])('compact=%s 时显示镜名和版本，视频只保留播放三角', compact => {
+    const asset: AssetRef = {
+      id: 'movie', kind: 'video', name: 'video-123.mp4', source: 'project',
+      renderUrl: 'nomi-local://asset/p/assets/generated/video-123.mp4', thumbUrl: 'poster.jpg',
+      origin: { source: 'project', projectId: 'p', relativePath: 'assets/generated/video-123.mp4' },
+    }
+    const title = 'Shot 04 · A long shot title that will not fit in a narrow drawer'
+    const caption = { title, version: 'Version 3', full: `${title} · Version 3` }
+    const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+      React.createElement(AssetGridCell, { asset, compact, caption, onSelect: () => undefined })))
+    expect(html).toContain(`aria-label="${caption.full}"`)
+    expect(html).toContain('>Version 3</span>')
+    expect(html).not.toContain('assetLibrary.video')
+    expect(html.match(/<svg\b/g)).toHaveLength(1)
+  })
+})

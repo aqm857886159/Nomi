@@ -83,7 +83,7 @@ export function scriptSubmission(origin: string, script: string, localize: Custo
     await options?.beforeSend?.();
     return await runCustomCallTask({
       ...connection(origin), apiKey: "", customConfig: {}, script, taskKind: "text_to_image", kind: "text_to_image", wantedKind: "image",
-      request: payload.request as TaskRequest, projectId: CANVAS_TEST_PROJECT, nodeId: "node-1", grantId: "g", taskId: "task-stall",
+      request: payload.request as TaskRequest, projectId: CANVAS_TEST_PROJECT, nodeId: "node-1", taskId: "task-stall",
       spendGate: (async () => undefined) as never, localizeTaskAsset: localize,
     }) as CanvasTaskResult;
   });

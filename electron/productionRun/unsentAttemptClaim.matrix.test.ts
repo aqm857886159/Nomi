@@ -37,6 +37,7 @@ import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 import { landedAdmission } from "./landFirstTestUtils";
 import type { CatalogState, Model, Vendor } from "../catalog/types";
+import { WHOLE_SCRIPT_APPROVED } from "../catalog/customCallAdmission";
 import { CustomCallScriptError, runCustomCallScript } from "../catalog/customCallRunner";
 import { requestJson } from "../vendor/vendorHttp";
 import { runDreaminaCli } from "../catalog/dreaminaCli";
@@ -198,7 +199,7 @@ function engineATransport(origin: string): CanvasTransport {
         // 死循环那一格拨快时钟，不真等满连续计算上限。
         let now = Date.now();
         const clock = local.endsWith("-stall") ? vi.spyOn(Date, "now").mockImplementation(() => (now += 100)) : undefined;
-        await runCustomCallScript({ vendor: vendor(origin), model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey, script: clock ? "while (true) {}" : local === "script-after-send-missing-ref" ? "throw new Error('图生图缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成，或切回「文生图」。')" : "throw new TypeError('x is undefined')", prompt: payload.request.prompt, params: {}, taskKind: "text_to_image" })
+        await runCustomCallScript({ vendor: vendor(origin), model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey, admission: WHOLE_SCRIPT_APPROVED, script: clock ? "while (true) {}" : local === "script-after-send-missing-ref" ? "throw new Error('图生图缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成，或切回「文生图」。')" : "throw new TypeError('x is undefined')", prompt: payload.request.prompt, params: {}, taskKind: "text_to_image" })
           .catch((error: unknown) => { throw error instanceof CustomCallScriptError ? error.causeError ?? error : error; })
           .finally(() => clock?.mockRestore());
       }

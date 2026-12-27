@@ -2,7 +2,7 @@
 //
 // 为什么按调用方逐个跑：全部文本任务都收口到 `executeTextTask` 一扇门，但进门的姿势不同——
 // 流式的经 `nomi:tasks:text:stream`（带取消、逐段回调），一次性的经 `nomi:tasks:run`（没有取消、错误经 runTaskIpcGuard 编码），
-// 拆解显式不重试并带 3 帧图，浏览器提取带图和温度。同一种上游回法，在不同姿势下用户看到的东西可以不一样；
+// 拆解带 3 帧图、太忙也不自己再发，浏览器提取带图和温度。同一种上游回法，在不同姿势下用户看到的东西可以不一样；
 // 漏掉一个姿势，就是迁完还残留一种旧行为（设计卡 docs/plan/2026-10-21-text-tasks-to-pi-ai.md「一、调用方普查」）。
 //
 // 断言的是用户看得到的东西：拿到的正文 / 渲染层收到的那句错误 / 上游被请求了几次 / 停止后 HTTP 是不是真断了，
@@ -26,7 +26,7 @@ vi.mock("../runtime", async () => (await import("../../tests/fixtures/textTasks/
 
 import { CALLERS, RENDERER_ENTRY_GAP_EXCEPTIONS, STREAM_CALLERS, rendererFailureKind, runCaller } from "../../tests/fixtures/textTasks/textTaskCallerHarness";
 
-// 本矩阵从执行器 / IPC handler 往下测，看不见入口之上的准入（2026-10-21 改写选区被令牌闸挡、矩阵全绿的教训）。
+// 本矩阵从执行器 / IPC handler 往下测，看不见入口之上的准入（2026-10-21 改写选区被付费闸挡、矩阵全绿的教训）。
 // 每个调用方必须写明真入口测试或缺口；渲染层发起的只能有真入口测试（登记的例外除外）。新增调用方不填 → 这里红。
 describe("真入口登记", () => {
   it.each(CALLERS)("$id：写明从真入口经准入走到 HTTP 的测试，或缺口", (caller) => {
@@ -51,19 +51,25 @@ describe.each(CALLERS)("$id", (caller) => {
     expect(seen).toMatchObject({ ok: true, text: "", requests: 1 });
   });
 
-  it("429：缺省重试 2 次（拆解 0 次），最后的错误带结构化类别 quota", async () => {
-    const seen = await runCaller(caller, "openai-compatible", () => reply.http(429, { error: { message: "Too many requests, slow down" } }));
+  it("429 太忙：对方没收，自己再试最多两次（拆解不再试）；还是太忙才说，错误带结构化类别 quota", async () => {
+    const seen = await runCaller(caller, "openai-compatible", () => reply.http(429, { error: { message: "Too many requests, slow down" } }, { "retry-after-ms": "1" }));
     expect(seen.ok).toBe(false);
-    expect(seen.requests).toBe(caller.extras?.maxRetries === 0 ? 1 : 3);
+    expect(seen.requests).toBe(caller.resendTurnedAway === false ? 1 : 3);
     expect(seen.error).toContain("HTTP 429");
     expect(seen.error).toContain("Too many requests, slow down");
     expect(rendererFailureKind(seen.error)).toBe("quota");
   });
 
-  it("503：同样的重试次数，类别 server", async () => {
+  it("429 没钱了：再试也没用，只发一次", async () => {
+    const seen = await runCaller(caller, "openai-compatible", () => reply.http(429, { error: { message: "You exceeded your current quota", code: "insufficient_quota" } }, { "retry-after-ms": "1" }));
+    expect(seen).toMatchObject({ ok: false, requests: 1 });
+    expect(rendererFailureKind(seen.error)).toBe("balance");
+  });
+
+  it("503：对方可能已经收了钱，只发一次，类别 server", async () => {
     const seen = await runCaller(caller, "openai-compatible", () => reply.http(503, { error: { message: "upstream overloaded" } }));
     expect(seen.ok).toBe(false);
-    expect(seen.requests).toBe(caller.extras?.maxRetries === 0 ? 1 : 3);
+    expect(seen.requests).toBe(1);
     expect(seen.error).toContain("HTTP 503");
     expect(rendererFailureKind(seen.error)).toBe("server");
   });

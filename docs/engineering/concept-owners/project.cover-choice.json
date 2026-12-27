@@ -1,0 +1,29 @@
+{
+  "name": "项目封面用哪一张：先成片版本，再画布第一镜的可显示画面",
+  "subject": "project.cover-choice",
+  "lifecycle": "project-data",
+  "authority_kind": "projection",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/canvas/projectCoverDerive.ts",
+    "symbol": "deriveProjectCoverFromRaw"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/canvas/projectCoverDerive.ts",
+      "symbol": "deriveProjectCoverFromRaw"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/workspace/thumbnailDerive.equivalence.test.ts",
+  "allowed_consumers": [
+    "electron/workspace/workspaceRepository.ts",
+    "src/workbench/project/projectCoverDerive.ts",
+    "src/workbench/project/projectRepository.ts",
+    "src/workbench/library/localProjectStore.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-project-media-identity.root-cause.json：两个进程用同一个函数选封面，选好以后只存结果，不各排一遍。"
+}
