@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { modelCost } from './laneModelCost.mjs';
 import { fitModelImages } from './laneModelImages.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
@@ -222,21 +223,6 @@ export function pricingBasisOf(config: Pick<NomiModelConfig, 'tokenPricing' | 'f
   return config.tokenPricing ? 'priced' : config.free ? 'free' : 'unpriced';
 }
 
-/** 每百万 token 的美元价 → pi `ModelCost` 的每百万单价（`calculateCost` 自己除以 1e6）。 */
-function modelCost(config: NomiModelConfig): Model<Api>['cost'] {
-  const pricing = config.tokenPricing;
-  // 没有价目就填零——pi 的类型不给我们「不填」这个选项。零在这里**不是一个断言**，
-  // 是一个占位；真正的断言由 `pricingBasis` 带出去，投影层只信它。
-  if (!pricing) return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  return {
-    input: pricing.inputPerMTokUsd,
-    output: pricing.outputPerMTokUsd,
-    // 供应商不单列缓存价时，缓存读写就是按输入价结算的——`?? 0` 会把它白送出去。
-    cacheRead: pricing.cacheReadPerMTokUsd ?? pricing.inputPerMTokUsd,
-    cacheWrite: pricing.cacheWritePerMTokUsd ?? pricing.inputPerMTokUsd,
-  };
-}
-
 /**
  * Provider assembly, extracted so the two Nomi call sites build **one** pi provider
  * instead of two lookalikes: the legacy `createAgentSession` path
@@ -268,7 +254,7 @@ export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
     ...(config.thinkingLevelMap
       ? { thinkingLevelMap: config.thinkingLevelMap as Model<Api>['thinkingLevelMap'] } : {}),
     ...(compat ? { compat: compat as Model<Api>['compat'] } : {}),
-    cost: modelCost(config),
+    cost: modelCost(config.tokenPricing),
     // Descriptor maxTokens reflects only the actual wire output cap (4096 default on Anthropic, 0 when undeclared),
     // preventing pi-agent-core from misdiagnosing server-side 4K/8K output limits as context-window overflow.
     contextWindow: config.contextWindow ?? 128_000, maxTokens: declaredOutputCap(config) ?? 0,

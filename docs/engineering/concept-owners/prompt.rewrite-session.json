@@ -29,9 +29,12 @@
   "allowed_consumers": [
     "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
     "src/workbench/assets/PromptEditor.tsx",
+    "src/workbench/assets/referenceTagExtension.ts",
     "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
-    "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx"
+    "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
+    "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx",
+    "src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx"
   ],
   "since": "2026-12-07",
-  "notes": "文稿改写、画布帮写和翻译共用 ProseMirror 插件、流式控制器和接受事务。预览不写入，提示词变更使结果失效，重试从新原文出发。"
+  "notes": "文稿改写、画布帮写和翻译共用 ProseMirror 插件、流式控制器和接受事务。没收下就不写入；正在写时原文变了，这一次作废。画布帮写没说要求时是接着往下写：结果当灰字交给提示词框那颗标签的主人（referenceTagExtension）画和收，会话只管跑模型；带要求的改写和翻译，会话自己画红绿差异、自己收。"
 }

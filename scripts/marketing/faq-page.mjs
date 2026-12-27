@@ -1,4 +1,4 @@
-// 问答页（/faq 与 /en/faq）：24 个面向真实搜索意图的创作者问答，全部落回已合入的功能与事实出处；
+// 问答页按同一份分组内容生成问题列表、跳转和结构化数据。
 // 不支持的能力明确写「目前不支持」。按 Schema.org / Google FAQPage 结构输出 JSON-LD。
 import { localizedRoutes } from './routes.mjs'
 import { contentByLocale } from './content.mjs'
@@ -11,25 +11,18 @@ import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } fr
 const zhCN = {
   path: '/faq',
   meta: {
-    title: '常见问题 Q&A（24 题）：不订阅模式、ComfyUI 接入、价格与本地隐私｜Nomi',
-    description: 'Nomi 24 个高频问题实答：AI 视频怎么不订阅、ComfyUI 与外部助手接入、Seedance 与可灵参考价怎么看、本地项目与云端区别及不支持边界。',
+    title: '常见问题：订阅、模型费用、ComfyUI 和本地隐私｜Nomi',
+    description: 'Nomi 如何计费，在哪里看可灵和 Seedance 的参考价，怎样接入 ComfyUI 和外部助手，项目和素材保存在哪里，哪些操作需要确认。',
     imageAlt: 'Nomi 常见问题 Q&A',
   },
-  eyebrow: '常见问题 · 24 题实答',
-  titleLead: '把真实关心的问题，',
-  titleEmphasis: '一次性写明白。',
-  lede: '覆盖无订阅计费逻辑、ComfyUI 与多渠道接入、分镜画布与 Agent 权限，以及本地文件夹、隐私与当前能力边界。做不到的功能一律写「目前不支持」。',
-  pricingBtn: '看完整价格透明页',
-  quickstartBtn: '看快速上手',
   groups: [
     {
       id: 'billing',
-      kicker: '01 / 计费与不订阅模式',
       title: '计费、参考价与花费控制',
       items: [
         { q: 'AI 视频怎么做到不收订阅费？Nomi 靠什么方式运作？', a: 'Nomi 是遵循 AGPL-3.0 协议的开源桌面软件，软件本身免费、不设 Nomi 账号也不卖点数套餐。你把自己在 APIMart、Kie.ai、火山方舟、魔搭社区或任意中转站的 API Key 填进去，由你和模型渠道直接结算；也可以接本地 ComfyUI。' },
         { q: 'Nomi 会在模型账单上额外抽成或加价吗？', a: '不抽成、不经手资金。点击生成前，画布输入框旁的胶囊按 APIMart 公开价做单次预估，最终扣费以你实际接入的上游服务商结算账单为准。' },
-        { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在上方参考价速览表与「价格透明」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格透明」页单列 ${PRICE_CHECKED} 核对的 APIMart 公开参考价，并在画布发送键旁实时预估。` },
+        { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在本节末尾的参考价表与「价格」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格」页单列 ${PRICE_CHECKED} 核对的 APIMart 公开参考价，并在画布发送键旁实时预估。` },
         { q: '点击生成前能知道这一镜大概花多少吗？', a: '可以。Nomi 在画布发送按钮旁提供悬浮计费胶囊，根据你当前选定的模型、清晰度和时长提前估出参考用量；生成完成后按服务商实际返回记账。' },
         { q: '有没有不花钱也能跑通测试的方法？', a: '有两条路：一是在设置接入魔搭社区等提供免费额度的渠道，二是把计算路由切到你自己的本地 ComfyUI；另外在做高清成片前也可以先用画布的样片模式低成本验证构图。' },
         { q: '为什么不同页面上不直接写死绝对低价？', a: `各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（${PRICE_CHECKED}）和公开出处的参考价对照表。` },
@@ -37,7 +30,6 @@ const zhCN = {
     },
     {
       id: 'providers',
-      kicker: '02 / 模型接入与 ComfyUI',
       title: '外部模型、ComfyUI 与外部助手',
       items: [
         { q: '怎么把本地 ComfyUI 接到 Nomi 视频画布？', a: '打开「设置 → 模型 → 其他接入方式 → 本地 ComfyUI」，填入本机默认地址（127.0.0.1:8188）或云端平台提供的 ComfyUI 地址，直接粘贴 ComfyUI 保存的 workflow.json 或 Export (API) 导出的 workflow_api.json 即可解析节点接入。注意当前按标准工作流节点解析，并非兼容所有自定义插件工作流。' },
@@ -50,7 +42,6 @@ const zhCN = {
     },
     {
       id: 'workflow',
-      kicker: '03 / 分镜、画布与 Agent',
       title: '创作工作流与自动化边界',
       items: [
         { q: '从一句话写脚本到导出 MP4，Nomi 里的完整步骤是什么？', a: '先在左侧文稿区起草剧本或让 Nomi 拆分成结构化分镜表；在表头锁定角色、道具和场景定妆卡；再到生成画布（或列表视图）生成多版本画面与视频并挑选最佳版；最后一键送入多轨时间轴补齐配乐和字幕，导出 MP4 到项目 exports/ 文件夹。' },
@@ -63,7 +54,6 @@ const zhCN = {
     },
     {
       id: 'privacy',
-      kicker: '04 / 本地存储、开源与当前限制',
       title: '隐私安全、系统支持与做不到的事',
       items: [
         { q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
@@ -80,25 +70,18 @@ const zhCN = {
 const english = {
   path: '/en/faq',
   meta: {
-    title: 'FAQ (24 Q&As): No Subscription, ComfyUI, Rates & Local Privacy | Nomi',
-    description: '24 direct answers about Nomi: zero-subscription AI video canvas, ComfyUI & MCP setup, Seedance & Kling pricing estimates, local files, and current limits.',
+    title: 'FAQ | Nomi pricing, ComfyUI and local storage',
+    description: 'Find answers about Nomi pricing, Seedance and Kling estimates, ComfyUI and MCP setup, local projects, privacy and what requires your permission.',
     imageAlt: 'Nomi FAQ Q&A',
   },
-  eyebrow: 'FAQ · 24 Verified Answers',
-  titleLead: 'Straight answers to',
-  titleEmphasis: 'what creators actually ask.',
-  lede: 'Covers zero-subscription billing, ComfyUI and model connections, storyboard and agent permissions, plus local-first privacy and unsupported features.',
-  pricingBtn: 'Open pricing sheet',
-  quickstartBtn: 'Read quickstart',
   groups: [
     {
       id: 'billing',
-      kicker: '01 / Billing & No Subscription',
       title: 'Pricing logic, estimates & free routes',
       items: [
         { q: 'How does Nomi work without a monthly subscription?', a: 'Nomi is open-source desktop software under AGPL-3.0 with no Nomi account and no subscription fee. You plug in your own keys from APIMart, Kie.ai, Volcano Engine, ModelScope, or any compatible relay — or connect local ComfyUI — and settle usage directly with your provider.' },
         { q: 'Does Nomi add any platform fee or surcharge on model calls?', a: 'No Nomi surcharge and no Nomi billing layer. Before generating on the canvas, a hover capsule previews an estimate from public APIMart rates, while final settlement happens directly with your chosen provider.' },
-        { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table above and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates as of ${PRICE_CHECKED} are listed separately on the Pricing page and estimated live in the canvas composer.` },
+        { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table at the end of this section and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates as of ${PRICE_CHECKED} are listed separately on the Pricing page and estimated live in the canvas composer.` },
         { q: 'Can I preview estimated cost before clicking Generate?', a: 'Yes. Selecting a model, resolution, and duration on the canvas updates the pre-run estimate capsule beside the send button before your task launches.' },
         { q: 'Can I test workflows without paying first?', a: 'Yes — connect free model tiers such as ModelScope or route image/video generation through your own local ComfyUI setup, and use lower-cost draft/sample modes to validate framing before final renders.' },
         { q: 'Why does Nomi avoid blanket lowest-price claims?', a: `Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (${PRICE_CHECKED}) and public source links.` },
@@ -106,7 +89,6 @@ const english = {
     },
     {
       id: 'providers',
-      kicker: '02 / Providers, ComfyUI & MCP',
       title: 'Connecting clouds, local ComfyUI & AI coding agents',
       items: [
         { q: 'How do I connect local or cloud ComfyUI to Nomi?', a: 'Open Settings → Models → Other ways to connect → Local ComfyUI, enter your endpoint (default 127.0.0.1:8188 or a cloud URL), and paste a workflow.json or API JSON export. Nomi parses supported workflow nodes rather than promising universal support for every custom plugin.' },
@@ -119,7 +101,6 @@ const english = {
     },
     {
       id: 'workflow',
-      kicker: '03 / Storyboard, Canvas & Agent',
       title: 'Production workflow & agent permissions',
       items: [
         { q: 'What is the end-to-end filmmaking workflow inside Nomi?', a: 'Draft a script or ask the Agent to split it into a storyboard table; lock character and location reference anchors at the top; generate and compare takes on the canvas (or list view); then push approved shots to the timeline with music and captions and export an MP4.' },
@@ -132,7 +113,6 @@ const english = {
     },
     {
       id: 'privacy',
-      kicker: '04 / Local Storage, Open Source & Limits',
       title: 'Privacy, licensing & what is not supported yet',
       items: [
         { q: 'What does “local-first” mean compared to cloud video tools?', a: 'Every Nomi project is a plain folder on your drive containing scripts, storyboard, canvas state, media, and exports/. There is no Nomi cloud sync or account, though calling cloud models still requires internet access to reach your selected provider.' },
@@ -150,26 +130,23 @@ const japanese = {
   path: '/ja/faq',
   meta: {
     title: 'Nomiのよくある質問 | 生成料金、モデル接続、素材の保存先',
-    description: 'Nomiの利用料、カットごとの費用の見方、ComfyUIやMCPの設定、絵コンテとキャンバスの使い分け、素材の保存先など、映像制作にまつわる24の質問に答えます。',
+    description: 'Nomiの利用料、カットごとの費用の見方、ComfyUIやMCPの設定、絵コンテとキャンバスの使い分け、素材の保存先など、映像制作にまつわる質問に答えます。',
     imageAlt: 'Nomiのよくある質問',
   },
-  eyebrow: 'よくある質問 · 全24件', titleLead: '映像づくりの', titleEmphasis: '疑問に答えます。',
-  lede: '使い始める前の料金や接続の疑問から、撮り直しのコツ、エージェントの実行権限、素材の扱いまで。',
-  pricingBtn: '料金表を見る', quickstartBtn: '使い方を見る',
   groups: [
     {
-      id: 'billing', kicker: '01 / 費用', title: '料金と無料で試す方法',
+      id: 'billing', title: '料金と無料で試す方法',
       items: [
         { q: '月額料金なしで使えるのはなぜですか？', a: 'NomiはAGPL-3.0で公開している無料のデスクトップアプリです。登録は不要で、生成料金はご自身のAPIキーで接続したサービスに直接支払います。ローカルのComfyUIも使えます。' },
         { q: '生成料金に手数料が上乗せされますか？', a: 'Nomiの手数料はありません。キャンバスにはAPIMartの公開料金を基にした概算が表示されます。請求額は実際に利用したサービスで確認してください。' },
-        { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `上の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6の参考料金も掲載しています（${PRICE_CHECKED}確認）。` },
+        { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `この項目の末尾の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6の参考料金も掲載しています（${PRICE_CHECKED}確認）。` },
         { q: '生成前に費用を確認できますか？', a: 'はい。キャンバスでモデル、解像度、尺を選ぶと、送信ボタンの横に概算料金が表示されます。条件を変えると金額も更新されます。' },
         { q: '無料で制作の流れを試せますか？', a: 'ModelScopeなどの無料枠や、手元のComfyUIを使えます。有料モデルで構図を試すなら、低コストのサンプルモードも便利です。' },
         { q: '料金表に確認日があるのはなぜですか？', a: '料金は提供元が変更することがあります。比較した時点と条件がわかるよう、確認日と公開ページへのリンクを添えています。' },
       ],
     },
     {
-      id: 'providers', kicker: '02 / 接続', title: 'モデル、ComfyUI、MCP',
+      id: 'providers', title: 'モデル、ComfyUI、MCP',
       items: [
         { q: 'ComfyUIを接続するには？', a: '設定のモデル一覧で「その他の接続方法」からローカルのComfyUIを選び、接続先（標準は127.0.0.1:8188）かクラウドのURLを入力します。workflow.jsonかAPI形式のJSONを貼り付けてください。一部のカスタムノードには対応していません。' },
         { q: '最初から使える接続先は？', a: 'APIMart、Kie.ai、Volcano Engine Ark、ModelScope、Jimengの会員アカウント、OpenAI互換API、ローカルやクラウドのComfyUIに対応しています。' },
@@ -180,7 +157,7 @@ const japanese = {
       ],
     },
     {
-      id: 'workflow', kicker: '03 / 制作', title: '絵コンテとカットの生成',
+      id: 'workflow', title: '絵コンテとカットの生成',
       items: [
         { q: '脚本から完成までの流れは？', a: '脚本を絵コンテに分け、人物や背景の参照画像を固定します。キャンバスでテイクを比べ、採用したカットをタイムラインに送ります。音楽と字幕を重ねてMP4に書き出せば完成です。' },
         { q: '絵コンテ、キャンバス、リストの使い分けは？', a: '各カットの指示や尺を詰めるなら絵コンテ、テイクを枝分かれさせたりフレームを切り出したりするならキャンバス、全体を見渡すならリストが便利です。編集内容は同期されます。' },
@@ -191,7 +168,7 @@ const japanese = {
       ],
     },
     {
-      id: 'privacy', kicker: '04 / 保存と対応環境', title: 'プライバシーと現在の制限',
+      id: 'privacy', title: 'プライバシーと現在の制限',
       items: [
         { q: 'プロジェクトはどこに保存されますか？', a: '脚本、絵コンテ、キャンバス、素材、書き出した映像はパソコン上の通常のフォルダーに保存されます。Nomiのクラウド同期はありません。外部モデルを使うときは通信が必要で、生成に必要な内容が接続先に送られます。' },
         { q: 'APIキーはどこに保存されますか？', a: 'OSの暗号化機能をElectronのsafeStorage経由で使い、手元のユーザー設定フォルダーに保存します。キーがNomiのサーバーに送られることはありません。' },
@@ -211,7 +188,7 @@ export function renderFaqPage(locale, runtimeFacts) {
   const page = byLocale[locale]
   const crumbs = [
     { name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: '/' },
-    { name: locale === 'ja' ? content.footer.faq : locale === 'zh-CN' ? '常见问题' : 'FAQ', path: '/faq' },
+    { name: content.footer.faq, path: '/faq' },
   ]
   const anchors = page.groups.map((g) => ({ id: g.id, label: g.title, count: g.items.length }))
   const groupsHtml = page.groups.map((group) => {
@@ -224,22 +201,17 @@ export function renderFaqPage(locale, runtimeFacts) {
       : ''
     return `<section class="block faq-group" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
-    <p class="faq-kicker">${escapeText(group.kicker)}</p>
     <h2 id="${escapeAttr(group.id)}-title">${escapeText(group.title)}</h2>
-    ${tableBlock}
-    <div class="faq-list">${qaHtml}</div>
+    <div class="faq-list">${qaHtml}</div>${tableBlock ? `\n    ${tableBlock}` : ''}
   </div>
 </section>`
   }).join('\n')
   const main = `${renderLibraryHero({
-    eyebrow: page.eyebrow,
-    titleLead: page.titleLead,
-    titleEmphasis: page.titleEmphasis,
-    lede: page.lede,
+    titleLead: content.footer.faq,
     anchors,
     actions: [
-      { label: page.pricingBtn, href: '/pricing', primary: true },
-      { label: page.quickstartBtn, href: '/quickstart' },
+      { label: content.nav.pricing, href: '/pricing', primary: true },
+      { label: content.nav.quickstart, href: '/quickstart' },
     ],
     crumbs,
     locale,
@@ -278,8 +250,7 @@ ${renderDownloadBand(locale)}`
 
 const faqCss = `
 .faq-group { padding-block: 44px; border-top: 1px solid var(--line-soft); }
-.faq-kicker { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-.faq-group h2 { margin-top: 8px; font-size: clamp(24px, 2.6vw, 32px); }
+.faq-group h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
 .faq-price-box { margin-top: 22px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }
 .faq-price-box .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
 .faq-price-box table { width: 100%; border-collapse: collapse; text-align: left; }
