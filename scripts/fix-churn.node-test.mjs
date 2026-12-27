@@ -6,7 +6,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { decideDirectionTrailer, docLooksReal, subjectOf } from './check-direction-trailer.mjs'
 import { conceptUnits, CONCEPT_MAX_FILES, isSeamProduction, loadSeams, loadUnits, seamUnits, selfWrittenUnits } from './fix-churn-units.mjs'
 import { rangeReport, seamFixCommits, churnFor,desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseDirectionTrailer, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
 
