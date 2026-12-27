@@ -31,7 +31,7 @@
       "where": "拆解栏 · 英文最长",
       "max": "同一句",
       "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
-      "layout": "按钮那一行的下面单独占一行，放得下，不挤模型选择",
+      "layout": "换掉表名下面教他点「拆解」的那行小字，放不下折两行，栏不长高",
       "board": "PausedFeature",
       "element": "paused.deconstruct"
     },

@@ -332,7 +332,9 @@ await scene('one-model', async ({ site, vendor, open }) => {
   const row = win.locator('[data-board="paused.model-row"]')
   await expect(row).toContainText(MODEL_SENTENCE)
   await shot({ win }, '5-model-menu')
-  await win.getByRole('option').filter({ hasText: 'Paint Two' }).click()
+  // 菜单头一行是「自动 · 〈模型名〉」，也带着模型名，要点的是下面那个模型本身。
+  const option = (name) => win.locator('[role="option"]:not([data-board="node.picker-auto-option"])').filter({ hasText: name })
+  await option('Paint Two').click()
   await expect(send, '换一个马上能发').toBeEnabled({ timeout: NEXT_ROUND })
   await expect(bar).not.toContainText(MODEL_SENTENCE)
   ok('换成另一个模型，发送键马上能点')
@@ -343,7 +345,7 @@ await scene('one-model', async ({ site, vendor, open }) => {
   site.reply = listOfModels()
   await expect.poll(async () => {
     await bar.locator('[data-board="bar.model"]').click()
-    const back = await win.getByRole('option').filter({ hasText: 'Paint One' }).isVisible()
+    const back = await option('Paint One').isVisible()
     await win.keyboard.press('Escape')
     return back
   }, { timeout: NEXT_ROUND, intervals: [1000] }).toBe(true)
