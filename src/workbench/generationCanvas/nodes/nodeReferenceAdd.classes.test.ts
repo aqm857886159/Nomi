@@ -140,7 +140,6 @@ describe('生成框「+」：给哪几类 ⇄ 真落得下（全部档案 × 渠
     walked.set(signature, result)
     return { entry, ...result }
   })
-  console.log('SIG', cases.length, walked.size)
 
   it('穷举不是空转：覆盖到视频与图片档案，且有档案真的放到一类都放不下（「+」置灰）', () => {
     expect(cases.some((entry) => entry.kind === 'video')).toBe(true)
