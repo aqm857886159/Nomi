@@ -11,6 +11,7 @@ import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { CANVAS_ARRIVAL_HINT_SELECTOR, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
+import { readAppOrders } from './_paidRun.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -163,6 +164,14 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     if (expected.optimize) await expect.poll(async () => (await prompt.innerText()).trim(), { message: '#3 优化结果应用进提示词' }).toBe(expected.optimize)
     summary(report, { entry: '#3 提示词优化（流式）', protocol, ...optimizeTiming, result: 'ok', errorKind: null })
   }
+}
+
+/** 屏幕上写成了几次，账上就该有几单：少一单就是花了钱没记。拆片子一次发好几单，单独算，不混进来。 */
+export function checkTextOrders(report, settingsDir) {
+  const written = report.calls.filter((row) => !row.entry.startsWith('#6')).length
+  const orders = readAppOrders(settingsDir).filter((order) => order.kind !== 'image_to_prompt')
+  console.log(`[text-task] 写成 ${written} 次 · 账上 ${orders.length} 单 · ${[...new Set(orders.map((order) => `${order.vendor}/${order.model}`))].join('、')}`)
+  expect(orders.length, '账上的文字任务和屏幕上写成的次数一样多').toBe(written)
 }
 
 /** 一段 4 秒、两镜（红 → 蓝，硬切）的无声小视频：拆解要能切出至少两镜。 */

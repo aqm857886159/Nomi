@@ -18,6 +18,7 @@ import { createProductionGenerationOperationStore } from "../productionRun/produ
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { createProductionRunService } from "../productionRun/productionRunService";
 import type { CatalogState } from "../catalog/types";
+import { encodeMention } from "../shared/storyboard/promptMentions";
 import { fixedCatalogCall, withFixedCatalog } from "./generationFixedCatalog.testkit";
 
 const videoModelCandidates = buildVideoModelCandidates([
@@ -806,9 +807,9 @@ describe("semantic MCP generation tools", () => {
       const sealedContract = { schemaVersion: 1 as const, candidateId: "candidate-1", candidateRevision: 1, moduleId: "generation.single-shot", moduleVersion: "1.0.0", providerId: "fixture-provider", modelId: "fixture-model", mode: "text-to-image", prompt: "p", parameters: { aspectRatio: "1:1" }, references: [], contractHash: "hash-top", warnings: [] };
       const shotContract = (id: string, hash: string, prompt: string) => ({ ...sealedContract, candidateId: id, prompt, contractHash: hash });
       const shots = [
-        { shotId: "anchor-1", role: "anchor" as const, candidate: { ...candidate({ candidateId: "cand-anchor", prompt: "主角 阿雨 定妆" }) }, contract: shotContract("cand-anchor", "hash-anchor", "主角 阿雨 定妆") },
+        { shotId: "anchor-1", role: "anchor" as const, candidate: { ...candidate({ candidateId: "cand-anchor", prompt: `${encodeMention("nomi-local://asset/p/look.png")} 主角 阿雨 定妆` }) }, contract: shotContract("cand-anchor", "hash-anchor", "主角 阿雨 定妆") },
         { shotId: "shot-a", candidate: { ...candidate({ candidateId: "cand-a", prompt: "雨夜推门", parameters: { aspectRatio: "1:1", duration: 15 } }) }, contract: shotContract("cand-a", "hash-a", "雨夜推门") },
-        { shotId: "shot-b", candidate: { ...candidate({ candidateId: "cand-b", prompt: "货架对视", parameters: { aspectRatio: "1:1", duration: 15 } }) }, contract: shotContract("cand-b", "hash-b", "货架对视") },
+        { shotId: "shot-b", candidate: { ...candidate({ candidateId: "cand-b", prompt: `${encodeMention("nomi-local://asset/p/heroine.png")} 货架对视`, parameters: { aspectRatio: "1:1", duration: 15 } }) }, contract: shotContract("cand-b", "hash-b", "货架对视") },
       ];
       // 最近一份授权（那道门上的信封）：gate_request 回执的摘要与成本范围都读它。
       const authorization = { gateId: "generation-authorization:op-multi:v3", digest: "plan-hash-x", status: "waiting" as const,
@@ -831,7 +832,7 @@ describe("semantic MCP generation tools", () => {
     it("returns a serializable display.shots with per-shot rows + anchor chips + plan-level cost", async () => {
       const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: multiShotStore(), resolveModelPricing, now: () => "2026-08-23T00:00:00.000Z" }));
       const result = await handler({ capability: "gate_request", params: { operationId: "op-multi" }, lease }) as {
-        shots?: { shots: Array<{ shotId: string; index: number; price: unknown }>; anchorChips?: unknown[]; planHash?: string; hardLimit?: number; specs?: { shotCount: number; durationSeconds?: number } };
+        shots?: { shots: Array<{ shotId: string; index: number; sceneOneLiner: string; price: unknown }>; anchorChips?: Array<{ label: string }>; planHash?: string; hardLimit?: number; specs?: { shotCount: number; durationSeconds?: number } };
         maximumCost: number;
         costScope: string;
         contractHash: string;
@@ -841,7 +842,9 @@ describe("semantic MCP generation tools", () => {
       expect(result.shots?.shots.map((s) => s.shotId)).toEqual(["shot-a", "shot-b"]);
       expect(result.shots?.shots[0]).toMatchObject({ index: 1, price: { known: true, amount: 6 } });
       expect(result.shots?.specs).toMatchObject({ shotCount: 2, durationSeconds: 30 });
-      expect(result.shots?.anchorChips).toHaveLength(1);
+      // 没起标题就用他写的字，提示词里的引用标记（内部地址）不上卡。
+      expect(result.shots?.shots.map((s) => s.sceneOneLiner)).toEqual(["雨夜推门", "货架对视"]);
+      expect(result.shots?.anchorChips?.map((chip) => chip.label)).toEqual(["主角 阿雨 定妆"]);
       // Plan-level cost = 2 video shots (¥6 each) + 1 anchor (¥6) = ¥18; receipt keyed on the plan hash.
       expect(result.maximumCost).toBe(18);
       expect(result.contractHash).toBe("plan-hash-x");

@@ -68,7 +68,7 @@ import { notifyModelOptionsRefresh } from '../../../config/modelCatalogCache'
 import { resetGenerationModelDefaultsForTest } from '../model/generationModelDefaults'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import { buildAgentModelEntries } from '../agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 
 const VENDORS = [{ key: 'apimart', name: 'APIMart', enabled: true, hasApiKey: true, authType: 'bearer' }]
 const usable = { usable: true }

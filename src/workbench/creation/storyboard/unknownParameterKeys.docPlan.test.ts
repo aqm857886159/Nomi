@@ -8,7 +8,7 @@ import { agentStoryboardLane } from '../../../../tests/parity/agentStoryboardLan
 import type { updateShotsSchema } from '../../../../electron/shared/agentCapabilities/verbs/writeVerbs'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { buildAgentModelEntries } from '../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { withFixedCatalog } from '../../../../electron/capabilityCore/generationFixedCatalog.testkit'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({

@@ -220,7 +220,7 @@ export function admitAuthoredSettings(base: AuthoredCandidate, fields: Schema): 
 export type DraftIssue = { index: number; shotId?: string; error: unknown };
 
 /** Keep the domain code and structured admission facts. Never forward an unclassified host exception as user input. */
-export function rejectInvalidShots(issues: DraftIssue[]): void {
+export function rejectInvalidShots(issues: DraftIssue[], list: "shots" | "nodes" = "shots"): void {
   if (!issues.length) return;
   const sorted = issues.sort((a, b) => a.index - b.index);
   const lines = sorted.map(({ index, shotId, error }) => {
@@ -228,7 +228,7 @@ export function rejectInvalidShots(issues: DraftIssue[]): void {
     const problem = error.problem;
     const field = problem?.field ?? (error instanceof ContractCompilationError ? error.rejection?.path : undefined);
     const path = field?.replace(/^candidate\.modelId$/, "model");
-    const target = `shots[${index}]${path ? "." + path : ""}${shotId ? " (" + shotId + ")" : ""}`;
+    const target = `${list}[${index}]${path ? "." + path : ""}${shotId ? " (" + shotId + ")" : ""}`;
     const allowed = problem?.allowed?.length ? `Use one of: ${problem.allowed.join(", ")}.` : undefined;
     const next = generationProblemNextActionEn(problem) ?? allowed ?? "Correct this field as indicated and retry the draft.";
     return `${target}: ${error.message}${error.message.includes("Next:") ? "" : " Next: " + next}`;

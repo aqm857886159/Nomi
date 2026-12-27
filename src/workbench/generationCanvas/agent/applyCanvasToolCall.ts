@@ -17,7 +17,7 @@ import { listAvailableModelsForAgent } from './availableModels'
 import { plannedNameOrRefuse, plannedVariantOrRefuse, planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
-import { buildModelEntryIndex, plannedNodeMetaOf } from './plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
@@ -367,16 +367,10 @@ export async function applyCanvasToolCall(
 
   if (operation === 'create_canvas_nodes') {
     const nodes = Array.isArray(record.nodes) ? record.nodes : []
-    // Resolve every public model name before the first mutation. Internal storyboard
-    // materialization already carries catalog keys and uses the same metadata builder.
-    const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
+    // 进到这里的节点只来自分镜落地（带目录里的 modelKey）和手艺产物（不带模型）。外部助手说的模型名在主进程
+    // `canvasNodeAdmission` 就认成了标准身份，不从这里走。
+    const needsModels = nodes.some(node => typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map((node, index) => {
-      if (typeof node?.model !== 'string') return node
-      const identity = plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`)
-      const variantId = plannedVariantOrRefuse(models, { modelKey: identity.modelKey, modelVendor: identity.vendor, variantId: node.variantId }, `nodes.${index}.variantId`)
-      return { ...node, ...identity, ...(node.modeId && { modeId: node.modeId }), ...(variantId && { variantId }) }
-    })
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
@@ -388,7 +382,7 @@ export async function applyCanvasToolCall(
     const reusedByClientId: Record<string, string> = {}
     const requestedAnchorCount = typeof record.anchorCount === 'number' ? record.anchorCount : null
     let retainedAnchorCount = 0
-    const incoming = requested.filter((raw, index) => {
+    const incoming = nodes.filter((raw, index) => {
       const stamp = readNodeInputStamp(raw)
       const existingNodeId = stamp ? stampIndex.get(materializationKey(stamp)) : undefined
       if (stamp && existingNodeId) {

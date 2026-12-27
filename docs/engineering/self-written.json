@@ -255,10 +255,6 @@
       "reason": "视觉锚判定：角色 / 场景 / 道具谁算「要定妆的锚」——主进程与渲染层共用的唯一一份，按镜头花钱前的冻结门判据，Nomi 独有"
     },
     {
-      "path": "electron/capabilityCore/anchor*",
-      "reason": "锚点圣经：分镜一致性的领域模型"
-    },
-    {
       "path": "electron/capabilityCore/document*",
       "reason": "文稿领域的读写面与传输适配"
     },
@@ -1029,6 +1025,18 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/anchorBible.ts",
+      "reason": "锚点圣经：分镜一致性的领域模型"
+    },
+    {
+      "path": "electron/shared/canvas/aspectExplicit.ts",
+      "reason": "节点上「比例是明确选过的」标记"
+    },
+    {
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
+      "reason": "建镜头卡时把模型、档位、方式、参数落成节点那一份"
     },
     {
       "path": "electron/shared/canvas/approvedRequest.ts",
@@ -2770,10 +2778,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/aspectExplicit.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/aspectRatio*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3954,10 +3958,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/model/anchorBibleKeys.ts",
-      "reason": "画布节点与连线的领域模型"
-    },
-    {
       "path": "src/workbench/generationCanvas/model/artifactMeta.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -4455,10 +4455,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
       "reason": "Agent 对画布的读写落地"
     },
     {

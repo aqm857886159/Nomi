@@ -36,7 +36,7 @@ import { referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes
 import { storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { editShot, shotKindPatch } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { previewStoryboardPatchShots } from "../../src/workbench/generationCanvas/agent/storyboardPatchShots";
-import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { composerEntryIndex, storyboardModelPick } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
 import { driveEngineA, installFetchCapture } from "./generationParityTestUtils";

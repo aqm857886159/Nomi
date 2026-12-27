@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
-import { pickImplicitVendorMatch } from '../../../config/modelIdentity'
+import { pickImplicitVendorMatch } from '../../../../electron/shared/contracts/vendorPreference'
 import { useDedupedModelSelect, type DedupedModelSelectView } from '../../common/useDedupedModelSelect'
 import { resolveGenerationPlan } from '../../../../electron/shared/videoCapabilities/planResolver'
 import { verbToTransportCall } from '../../../../electron/agentLane/laneVerbTransport'
@@ -16,7 +16,7 @@ import type { VideoModelCandidate } from '../../../../electron/shared/videoCapab
 import { buildAgentModelEntries, pickStoryboardDefaultModel } from './availableModels'
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { storyboardPlanToCreateNodesArgs, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import {
   addShot,

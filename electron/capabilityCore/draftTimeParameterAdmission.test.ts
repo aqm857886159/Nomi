@@ -13,7 +13,7 @@ import { createPiGenerationTransportAdapterForTest as createPiGenerationTranspor
 import { ContractCompilationError } from "./executionContract";
 import type { ArchetypeMode } from "../shared/videoCapabilities/types";
 import { videoAspectSeedPatch } from "../../src/workbench/generationCanvas/nodes/videoAspectSeed";
-import { ASPECT_EXPLICIT_META_KEY } from "../../src/workbench/generationCanvas/nodes/aspectExplicit";
+import { ASPECT_EXPLICIT_META_KEY } from "../shared/canvas/aspectExplicit";
 import { normalizeAuthoredCandidate, videoRecommendationInput } from "./mcpGenerationVideoResolve";
 import { buildVideoModelCandidates, recommendVideoGeneration } from "../shared/videoCapabilities";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";

@@ -1,7 +1,7 @@
 import type { ModelOption } from '../../../../config/models'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta, reconcileModeSwitchParams } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, reconcileModeSwitchParams } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
 import type { PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
