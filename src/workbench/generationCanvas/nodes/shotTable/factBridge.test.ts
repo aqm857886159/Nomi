@@ -191,7 +191,7 @@ it('读完一镜就看得见一镜，整份回来后以表为准，读着的那�
   expect(rowsOf(id)).toEqual([])
   finish({ ...evidence, shots: [evidence.shots[0], lost], failedShotIndexes: [2] })
   await done
-  expect(rowsOf(id).map((row) => row.visionFailed)).toEqual([false, true])
+  expect(rowsOf(id).map((row) => Boolean(row.visionFailed))).toEqual([false, true])
   expect(deconstructionReading(id)).toBeUndefined()
 })
 
@@ -204,7 +204,7 @@ it('还在拆就重读了没读出来的那一镜：读回来的那份跟着整�
   expect(deconstructionReading(id)?.[1]?.read?.visual).toBe('Read again')
   finish({ ...evidence, shots: [evidence.shots[0], lost], failedShotIndexes: [2] })
   await done
-  expect(rowsOf(id).map((row) => [row.visionFailed, row.cells.visual])).toEqual([[false, 'Door opens'], [false, 'Read again']])
+  expect(rowsOf(id).map((row) => [Boolean(row.visionFailed), row.cells.visual])).toEqual([[false, 'Door opens'], [false, 'Read again']])
 })
 
 it('停了以后不再填', async () => {

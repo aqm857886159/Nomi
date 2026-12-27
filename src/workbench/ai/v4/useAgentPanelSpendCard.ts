@@ -75,7 +75,7 @@ const cardIdentity = (card: PendingSpendConfirm): PendingSpendActionIdentity => 
   planVersion: card.planVersion,
 })
 
-type CanvasTables = Pick<GenerationCanvasState, 'nodes' | 'edges'>
+export type CanvasTables = Pick<GenerationCanvasState, 'nodes' | 'edges'>
 export type SignatureMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
 
 /** 只跟着画布两张表和这几个 id 变的一个字符串：表没换（只改了选区之类）就不重算，结论不变就不重渲。 */

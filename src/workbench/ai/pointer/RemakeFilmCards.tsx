@@ -25,10 +25,11 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { canExportPreviewTimeline, isPreviewExportBusy, requestExportWhenPreviewOpens, usePreviewExportState } from '../../preview/previewExportRequest'
 import { selectViewedAspect } from '../../timeline/composition'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
+import type { TimelineState } from '../../timeline/timelineTypes'
 import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
 import { toggleTimelinePlayback } from '../../timeline/useTimelinePlaybackClock'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { memoSignature, type SignatureMemo } from '../v4/useAgentPanelSpendCard'
+import { memoSignature, type CanvasTables, type SignatureMemo } from '../v4/useAgentPanelSpendCard'
 import { nodePointerSummaryFacts } from './nodePointerFace'
 import { aspectFromText } from './nodePointerModel'
 import { isFinishedTake, nodeWhenTaken, selectFinishedFilm, selectTakeShot, takeChoice, type FinishedFilm, type TakeShot } from './remakeFilmFacts'
@@ -67,11 +68,19 @@ function FilmFrame({ take, label, onOpen, className, style, children }: {
 /** 他挑过「用新的」的那几条：新的本来就是节点现在这一版，画布上没有东西可改，只记住别再问。 */
 const kept = new Set<string>()
 
+/** 下面两张卡各跟着画布变的那一份，压成一个字符串给订阅比对：表没换就不重算。 */
+function takeSignature(state: CanvasTables, nodeId: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, nodeId, memo, () => JSON.stringify(selectTakeShot(nodeId, state.nodes, state.edges)))
+}
+function filmSignature(state: CanvasTables, tracks: TimelineState['tracks'], memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, '', memo, () => JSON.stringify(selectFinishedFilm(state.nodes, state.edges, { tracks })))
+}
+
 /** 刚拍好的那一镜。重拍过、他还没挑，就新旧两条摆在一起。 */
 export function RemakeTakeCard({ nodeId }: { nodeId: string }): JSX.Element | null {
   const node = useGenerationCanvasStore((state) => selectCanvasNodeById(state, nodeId))
   const memo = React.useRef<SignatureMemo | null>(null)
-  const shotKey = useGenerationCanvasStore((state) => memoSignature(state, nodeId, memo, () => JSON.stringify(selectTakeShot(nodeId, state.nodes, state.edges))))
+  const shotKey = useGenerationCanvasStore((state) => takeSignature(state, nodeId, memo))
   const shot = React.useMemo(() => JSON.parse(shotKey) as TakeShot | null, [shotKey])
   return isFinishedTake(node) && shot ? <FinishedTake node={node} shot={shot} /> : null
 }
@@ -155,7 +164,7 @@ export function RemakeFilmCard({ filmName }: { filmName?: string }): JSX.Element
   const tracks = timeline.tracks
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 时间轴换了就要重算，记忆本身不读它。
   const memo = React.useMemo<{ current: SignatureMemo | null }>(() => ({ current: null }), [tracks])
-  const filmKey = useGenerationCanvasStore((state) => memoSignature(state, '', memo, () => JSON.stringify(selectFinishedFilm(state.nodes, state.edges, { tracks }))))
+  const filmKey = useGenerationCanvasStore((state) => filmSignature(state, tracks, memo))
   const film = React.useMemo(() => JSON.parse(filmKey) as FinishedFilm | null, [filmKey])
   const aspect = useWorkbenchStore(selectViewedAspect)
   const exporting = isPreviewExportBusy(usePreviewExportState().status)

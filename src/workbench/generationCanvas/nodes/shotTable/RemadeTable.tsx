@@ -91,6 +91,9 @@ function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]
   </div>
 }
 
+/** 摊开的那一镜上面留的地方：吸顶的表头（28）加收着的一行（62）。 */
+const ROOM_ABOVE_OPEN_ROW = 90
+
 export function RemadeTable({ source, shots, remade, summary, film, onDrop, onRetry }: {
   source: DeconstructionShotTableDocument['source']
   /** 原片一共几镜。 */
@@ -111,10 +114,10 @@ export function RemadeTable({ source, shots, remade, summary, film, onDrop, onRe
     const current = previous && previous.over === worthOpening ? previous.open : worthOpening ?? null
     return { ...(worthOpening ? { over: worthOpening } : {}), open: current === nodeId ? null : nodeId }
   }), [worthOpening])
-  // 替他摊开的那一镜滚到中间；他自己点开的就在眼前，不动。
+  // 替他摊开的那一镜滚到眼前，上一镜还露着；他自己点开的就在眼前，不动。
   React.useEffect(() => {
     const row = worthOpening && scroller.current?.querySelector<HTMLElement>(`[data-remade-row="${CSS.escape(worthOpening)}"]`)
-    if (row && scroller.current) scroller.current.scrollTop = row.offsetTop - (scroller.current.clientHeight - row.offsetHeight) / 2
+    if (row && scroller.current) scroller.current.scrollTop = row.offsetTop - ROOM_ABOVE_OPEN_ROW
   }, [worthOpening])
   const latest = React.useRef({ onDrop, onRetry })
   React.useEffect(() => { latest.current = { onDrop, onRetry } })

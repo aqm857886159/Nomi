@@ -7,7 +7,7 @@ import type { V4FlowItem } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { useAgentPanelSpendCard } from '../../../workbench/ai/v4/useAgentPanelSpendCard'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../../workbench/production/productionCanvasLandingStore'
-import type { TimelineClip } from '../../../workbench/timeline/timelineTypes'
+import type { FilmAspects, TimelineClip } from '../../../workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
@@ -63,6 +63,7 @@ function seedChat({ canvas, turns, asking, film, landscape, locale = 'zh-CN' }: 
   const past = turns.flatMap(({ shot }, index) => (shot ? [offerRun(`turn-${index}`, [`shot-${shot}`], index, false)] : []))
   const runs = [...past, ...(asking ? [offerRun('asking', asking, 50, true)] : [])]
   useProductionCanvasLandingStore.getState().setRuns(PROJECT, Object.fromEntries(runs.map((run) => [run.runId, run])) as never)
+  const aspects: FilmAspects = [landscape ? '16:9' : '9:16']
   // 每一镜在片子里只用剧本写的那几秒，一段挨一段。
   let at = 0
   const clips = film ? useGenerationCanvasStore.getState().nodes.filter((node) => node.id.startsWith('shot-') && node.result).map((node): TimelineClip => {
@@ -72,7 +73,7 @@ function seedChat({ canvas, turns, asking, film, landscape, locale = 'zh-CN' }: 
     at += frames
     return clip
   }) : []
-  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, aspects: [landscape ? '16:9' : '9:16'], tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as typeof state.timeline }))
+  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, aspects, tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as typeof state.timeline }))
 }
 
 const flowOf = (scene: RemadeChatScene): V4FlowItem[] => {

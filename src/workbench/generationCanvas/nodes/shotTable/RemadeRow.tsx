@@ -14,7 +14,7 @@ import { LoopingClip, PlayMark } from './LoopingClip'
 import { ReshootMenu } from './ReshootMenu'
 import type { NamedReference, RemadeShot } from './remadeShots'
 import { shotRuns, shotWords } from './remadeSummary'
-import { markChange, splitSpokenLines, textWhenShot, type ChangedText } from './remadeText'
+import { markChange, splitSpokenLines, textWhenShot, type ChangedText, type ShotWording } from './remadeText'
 import { frameInRow } from './shotTableRowMetrics'
 
 /** 三列：镜 · 原片 · 新的这一镜。表窄了（节点拉窄、或窗口小）镜号和原片各让一点。 */
@@ -87,37 +87,17 @@ export type RemadeRowProps = Readonly<{
   onRetry?: (rowId: string) => void
 }>
 
-/** 一行 = 新片的一镜：左边它学的那几镜，右边它自己。点一下就地展开，双击去画布上那张卡。 */
-export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, framed, bareText, onToggle, onDrop, onRetry }: RemadeRowProps): JSX.Element {
+const quiet = (event: React.SyntheticEvent): void => event.stopPropagation()
+
+/** 左边：它学的是原片哪几镜、那几镜在做什么。 */
+function OriginalCell({ shot, film, playing, expanded, onRetry }: Pick<RemadeRowProps, 'shot' | 'film' | 'onRetry'> & { playing: boolean; expanded: boolean }): JSX.Element {
   const { t } = useTranslation()
-  const [playing, setPlaying] = React.useState(false)
-  const model = usePointerModel({ nodeId: shot.node.id })
-  const standing = useStanding(shot, model.face, model.status)
-  const nodeId = shot.node.id
-  const expanded = open && !shot.dropped
   const first = shot.source[0]
   const last = shot.source[shot.source.length - 1]
   const range = first?.start != null && last?.end != null ? { start: first.start, end: last.end } : undefined
   const unread = shot.source.find((row) => row.visionFailed)
-  const filmed = shot.node.result?.url !== undefined
-  const busy = model.face.kind === 'generating' || (model.face.kind === 'production' && model.face.state.phase === 'queued')
-  const quiet = (event: React.SyntheticEvent): void => event.stopPropagation()
-  const goToCard = (): void => { window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId } })) }
-
-  const wording = React.useMemo(() => {
-    const now = splitSpokenLines(shot.text, shot.cast)
-    const before = textWhenShot(shot)
-    return { now, before: before === undefined ? undefined : splitSpokenLines(before, shot.cast) }
-  }, [shot])
-  const linesOf = (lines: typeof wording.now.lines, joiner: string): string => lines.map((line) => line.who ? t('shotTable.remade.says', { who: line.who, words: line.words }) : line.words).join(joiner)
-  const spoken = (joiner: string): ReactNode => wording.before ? <Changed parts={markChange(linesOf(wording.before.lines, joiner), linesOf(wording.now.lines, joiner))} /> : linesOf(wording.now.lines, joiner)
-  const look = wording.before ? <Changed parts={markChange(wording.before.look, wording.now.look)} /> : wording.now.look
-
-  const newFrame = frameInRow(expanded ? NEW_FRAME.large : NEW_FRAME.small, model.aspect)
   const from = t('shotTable.remade.from', { count: shot.source.length, shots: shotRuns(shot.source).map((run) => run.from === run.to ? run.from : `${run.from}–${run.to}`).join(t('shotTable.remade.listJoiner')) })
-  const seconds = shot.duration === undefined ? null : Math.round(shot.duration * 10) / 10
-
-  const original = <div className={cn('flex min-w-0 px-2', expanded ? 'flex-col items-start justify-center gap-2' : 'items-center gap-2.5')}>
+  return <div className={cn('flex min-w-0 px-2', expanded ? 'flex-col items-start justify-center gap-2' : 'items-center gap-2.5')}>
     {first && <FilmFrame film={film} range={range} thumbnail={first.thumbnail} playing={playing} large={expanded} />}
     <span className="flex min-w-0 max-w-full flex-col gap-px">
       <span className="whitespace-nowrap text-caption leading-4 tabular-nums text-nomi-ink-60">{first ? [from, range && t('shotTable.timeRange', range)].filter(Boolean).join(' · ') : t('shotTable.remade.added')}</span>
@@ -126,45 +106,81 @@ export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, frame
       {unread && onRetry && <WorkbenchButton size="xs" onClick={(event) => { quiet(event); onRetry(unread.id) }} className="mt-0.5 self-start">{t('shotTable.remade.readAgain')}</WorkbenchButton>}
     </span>
   </div>
+}
 
-  const picture = (filmed || busy || model.face.kind === 'failed' || framed) && <span style={newFrame} data-testid="remade-shot-frame"
-    className={cn('relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line-soft', filmed || busy ? frameTone(model.face) : 'bg-nomi-ink-05')}>
-    {busy ? <GenerationWaitingSurface previewLabel="" percent={model.face.kind === 'generating' ? model.face.feedback.percent : undefined} statusLabel={standing?.text} /> : filmed && <PointerFaceArt model={model} size="thumb" located={false} />}
-    {filmed && !busy && (playing && shot.node.result?.type === 'video' && shot.node.result.url ? <LoopingClip url={shot.node.result.url} /> : <PlayMark large={expanded} onPicture />)}
+/** 新的这一镜的画面：拍好的指着就放，在拍的转着。 */
+function NewPicture({ shot, model, busy, statusLabel, playing, expanded }: { shot: RemadeShot; model: PointerModel; busy: boolean; statusLabel?: string; playing: boolean; expanded: boolean }): JSX.Element {
+  const result = shot.node.result
+  return <span style={frameInRow(expanded ? NEW_FRAME.large : NEW_FRAME.small, model.aspect)} data-testid="remade-shot-frame"
+    className={cn('relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line-soft', result?.url || busy ? frameTone(model.face) : 'bg-nomi-ink-05')}>
+    {busy ? <GenerationWaitingSurface previewLabel="" percent={model.face.kind === 'generating' ? model.face.feedback.percent : undefined} statusLabel={statusLabel} />
+      : result?.url && <>
+        <PointerFaceArt model={model} size="thumb" located={false} />
+        {playing && result.type === 'video' ? <LoopingClip url={result.url} /> : <PlayMark large={expanded} onPicture />}
+      </>}
   </span>
-  const reshoot = (filmed || model.face.kind === 'failed') && !busy && <ReshootMenu node={shot.node} number={shot.number} bare={!expanded} onMoreModels={goToCard} />
-  const drop = onDrop && shot.unshot && !busy && !shot.dropped
-    && <WorkbenchIconButton size="sm" iconTier="corner" icon={<IconX />} label={t('shotTable.remade.drop')} onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, true) }} className={cn('-mr-1 size-6 shrink-0', expanded && 'mt-2 self-start')} />
+}
 
-  const words = <>
-    {wording.now.lines.length > 0 && <span className={cn('text-body-sm leading-[18px]', shot.dropped ? 'text-nomi-ink-40' : 'text-nomi-ink', expanded ? 'line-clamp-[9]' : 'line-clamp-2')}>
-      {expanded && !wording.before ? wording.now.lines.map((line, index) => <span key={index} className="block">{line.who ? t('shotTable.remade.says', { who: line.who, words: line.words }) : line.words}</span>) : spoken(' / ')}</span>}
-    {(wording.now.look || !wording.now.lines.length) && <span className={cn('text-caption leading-[17px]', shot.dropped ? 'text-nomi-ink-40' : 'text-nomi-ink-60', expanded ? 'line-clamp-[9]' : wording.now.lines.length ? 'line-clamp-1' : 'line-clamp-3')} title={expanded ? undefined : wording.now.look}>
-      {wording.now.look ? look : '—'}</span>}
+/** 新的这一镜说什么、拍什么；改过的字标出来。 */
+function NewWords({ shot, expanded }: { shot: RemadeShot; expanded: boolean }): JSX.Element {
+  const { t } = useTranslation()
+  const { now, before } = React.useMemo(() => {
+    const old = textWhenShot(shot)
+    return { now: splitSpokenLines(shot.text, shot.cast), before: old === undefined ? undefined : splitSpokenLines(old, shot.cast) }
+  }, [shot])
+  const said = (line: ShotWording['lines'][number]): string => line.who ? t('shotTable.remade.says', { who: line.who, words: line.words }) : line.words
+  const joined = (wording: ShotWording): string => wording.lines.map(said).join(' / ')
+  const spoken = (): ReactNode => {
+    if (before) return <Changed parts={markChange(joined(before), joined(now))} />
+    return expanded ? now.lines.map((line, index) => <span key={index} className="block">{said(line)}</span>) : joined(now)
+  }
+  const quietLook = expanded ? 'line-clamp-[9]' : now.lines.length ? 'line-clamp-1' : 'line-clamp-3'
+  return <>
+    {now.lines.length > 0 && <span className={cn('text-body-sm leading-[18px]', shot.dropped ? 'text-nomi-ink-40' : 'text-nomi-ink', expanded ? 'line-clamp-[9]' : 'line-clamp-2')}>{spoken()}</span>}
+    {(now.look || !now.lines.length) && <span className={cn('text-caption leading-[17px]', shot.dropped ? 'text-nomi-ink-40' : 'text-nomi-ink-60', quietLook)} title={expanded ? undefined : now.look}>
+      {before && now.look ? <Changed parts={markChange(before.look, now.look)} /> : now.look || '—'}</span>}
   </>
-  const note = shot.bare ? <span className="text-nomi-danger-ink">{bareText}</span> : null
-  const status = standing && <span title={standing.detail} className={cn('max-w-[10rem] truncate', standing.tone === 'danger' && 'text-nomi-danger-ink')}>{standing.text}</span>
+}
 
-  const fresh = <div className="flex min-w-0 items-center gap-2.5 self-stretch border-l border-nomi-line-soft px-2">
-    {picture}
-    {!expanded && reshoot}
+/** 右边：新的这一镜。 */
+function NewCell({ shot, playing, expanded, framed, bareText, onDrop, onMoreModels }: Pick<RemadeRowProps, 'shot' | 'framed' | 'bareText' | 'onDrop'> & { playing: boolean; expanded: boolean; onMoreModels: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const model = usePointerModel({ nodeId: shot.node.id })
+  const standing = useStanding(shot, model.face, model.status)
+  const nodeId = shot.node.id
+  const filmed = shot.node.result?.url !== undefined
+  const failed = model.face.kind === 'failed'
+  const busy = model.face.kind === 'generating' || (model.face.kind === 'production' && model.face.state.phase === 'queued')
+  const seconds = shot.duration === undefined ? null : Math.round(shot.duration * 10) / 10
+  const reshoot = (filmed || failed) && !busy && <ReshootMenu node={shot.node} number={shot.number} bare={!expanded} onMoreModels={onMoreModels} />
+  const status = standing && <span title={standing.detail} className={cn('max-w-[10rem] truncate', standing.tone === 'danger' && 'text-nomi-danger-ink')}>{standing.text}</span>
+  const note = shot.bare && <span className="text-nomi-danger-ink">{bareText}</span>
+  return <div className="flex min-w-0 items-center gap-2.5 self-stretch border-l border-nomi-line-soft px-2">
+    {(filmed || busy || failed || framed) && <NewPicture shot={shot} model={model} busy={busy} statusLabel={standing?.text} playing={playing} expanded={expanded} />}
     {expanded
       ? <span className="flex min-w-0 flex-1 flex-col gap-2">
         <span className="flex items-center gap-2 text-caption leading-4 tabular-nums text-nomi-ink-60">{seconds !== null && t('shotTable.remade.seconds', { seconds })}{status}{note}</span>
-        {words}
+        <NewWords shot={shot} expanded />
         {shot.references.length > 0 && <References references={shot.references} named />}
         {reshoot && <span className="flex">{reshoot}</span>}
       </span>
-      : <span className="flex min-w-0 flex-1 flex-col gap-px">{words}</span>}
-    {shot.dropped
-      ? onDrop && <WorkbenchButton size="sm" data-testid="remade-bring-back" onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, false) }} className="h-7 shrink-0 font-normal text-nomi-ink-60">{t('shotTable.remade.bringBack')}</WorkbenchButton>
-      : !expanded && <span className="ml-auto flex shrink-0 flex-col items-end gap-1 text-caption leading-4 tabular-nums text-nomi-ink-60">
-        {seconds !== null && <span>{t('shotTable.duration', { duration: seconds })}</span>}
-        {status || note || (!filmed && shot.references.length > 0 && <References references={shot.references} />)}
-      </span>}
-    {drop}
+      : <>{reshoot}<span className="flex min-w-0 flex-1 flex-col gap-px"><NewWords shot={shot} expanded={false} /></span></>}
+    {!expanded && !shot.dropped && <span className="ml-auto flex shrink-0 flex-col items-end gap-1 text-caption leading-4 tabular-nums text-nomi-ink-60">
+      {seconds !== null && <span>{t('shotTable.duration', { duration: seconds })}</span>}
+      {status || note || !filmed && shot.references.length > 0 && <References references={shot.references} />}
+    </span>}
+    {onDrop && shot.dropped && <WorkbenchButton size="sm" data-testid="remade-bring-back" onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, false) }} className="h-7 shrink-0 font-normal text-nomi-ink-60">{t('shotTable.remade.bringBack')}</WorkbenchButton>}
+    {onDrop && !shot.dropped && shot.unshot && !busy && <WorkbenchIconButton size="sm" iconTier="corner" icon={<IconX />} label={t('shotTable.remade.drop')} onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, true) }} className={cn('-mr-1 size-6 shrink-0', expanded && 'mt-2 self-start')} />}
   </div>
+}
 
+/** 一行 = 新片的一镜：左边它学的那几镜，右边它自己。点一下就地展开，双击去画布上那张卡。 */
+export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, framed, bareText, onToggle, onDrop, onRetry }: RemadeRowProps): JSX.Element {
+  const { t } = useTranslation()
+  const [playing, setPlaying] = React.useState(false)
+  const nodeId = shot.node.id
+  const expanded = open && !shot.dropped
+  const goToCard = (): void => { window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId } })) }
   // 键盘走镜号那颗按钮：它自己不挂点击，回车触发的点击冒泡到这一行，和鼠标点一行是同一件事。
   return <div role="row" data-remade-row={nodeId} data-open={expanded || undefined} data-dropped={shot.dropped || undefined}
     className={cn(REMADE_COLUMNS, 'items-center border-t border-nomi-line-soft', shot.dropped ? '' : 'cursor-pointer hover:bg-nomi-ink-05', expanded ? 'min-h-[234px] bg-nomi-ink-05 [@container_(max-width:699px)]:min-h-[236px]' : 'min-h-[62px]')}
@@ -173,7 +189,7 @@ export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, frame
     onDoubleClick={(event) => { quiet(event); goToCard() }}>
     <button type="button" aria-expanded={expanded} disabled={shot.dropped} title={t('shotTable.remade.openCard')} aria-label={t('shotTable.remade.shotNumber', { shot: shot.number })}
       className="h-full border-0 bg-transparent px-2 text-right text-caption tabular-nums text-nomi-ink-60">{String(shot.number).padStart(2, '0')}</button>
-    {original}
-    {fresh}
+    <OriginalCell shot={shot} film={film} playing={playing} expanded={expanded} onRetry={onRetry} />
+    <NewCell shot={shot} playing={playing} expanded={expanded} framed={framed} bareText={bareText} onDrop={onDrop} onMoreModels={goToCard} />
   </div>
 })
