@@ -8,7 +8,7 @@ import { markProviderRejected } from "../productionRun/submissionOutbox";
 import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
-import { blockingReason, latestJob, unretrievedJob } from "./canvasShotResult";
+import { blockingReason, latestJob } from "./canvasShotResult";
 import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
 import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRunService } from "../productionRun/productionRunService";
