@@ -2527,10 +2527,6 @@
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
     {
-      "path": "src/workbench/ai/resident/useResidentLaunchers.ts",
-      "reason": "拆分镜、重拍、用新的：创作者在画布或对话里点一下，由常驻助手替他把那句话说出去"
-    },
-    {
       "path": "src/workbench/ai/resident/ResidentThreadMenu.tsx",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
@@ -8874,6 +8870,26 @@
       ],
       "whyNotIntegrated": "领域约束：画框是画布节点，画板文档尺寸是 Nomi WhiteboardState 的 canvasDimensions；「这一次画框变了，是画板自己请求的 fit 还是创作者拖框」只有画板知道（settle 登记的等待尺寸、打开时定下的缩放）。通用部分全用现成的（浏览器 ResizeObserver、Mantine useDebouncedCallback），本文件只做这份领域判定和提交前重读真值。只豁免这一精确文件，不扩大 hooks / 领域目录范围。",
       "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
+    },
+    {
+      "id": "resident-agent-launchers",
+      "capability": "别处点一下，由常驻助手替他把那句话说出去：创作页的「拆分镜」，拆解表上的「重拍」，对话里的「用新的」",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/useResidentLaunchers.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 的 useEffect 与 Zustand 的 workbenchStore：登记和摘掉都直接用它们，没有自写订阅或事件总线",
+          "source": "src/workbench/workbenchStore.ts"
+        },
+        {
+          "name": "助手面板自己的 send：说出去、排队、失败怎么显示照旧归它一处，这里只递一句话",
+          "source": "src/workbench/ai/v4/useAgentPanelV4Actions.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：哪一句话替他说、在哪个工作区才接得住、画布上收着的助手要不要先打开让他看见花多少，是 Nomi 的创作流程，没有现成库管这个。原来就写在常驻壳里，壳超过体积上限后原样拆出来。",
+      "revisitWhen": "发送入口能直接被别的界面调用、不再需要常驻壳登记自己时，删掉这个钩子和 workbenchStore 里的两个启动器。"
     },
     {
       "id": "agent-inline-reference-admission",
