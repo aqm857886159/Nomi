@@ -748,11 +748,6 @@
       "count": 1
     }
   },
-  "scripts/check-root-cause-contracts.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/check-site-attribution.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -968,11 +963,6 @@
       "count": 1
     }
   },
-  "scripts/new-root-cause-contract.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/package-build-stamp.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1076,11 +1066,6 @@
   },
   "scripts/tempWorkspace.test.ts": {
     "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "scripts/validation-policy.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -2067,11 +2052,6 @@
   "tests/ux/smoke.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/spend-confirm-a11y.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/storyboard-anchor-policy.walk.mjs": {
