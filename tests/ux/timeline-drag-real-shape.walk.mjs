@@ -288,11 +288,14 @@ async function carryToEdge(kit, index, { layer, side, dxPx = 0 }) {
   const shown = await outline.count() ? await kit.box(outline.first()) : null
   const jumped = Math.abs((await kit.box(still)).y - top)
   await kit.shot(`hold-${index}`)
+  const held = (await kit.box(still)).y
   await kit.win.mouse.up()
   await kit.win.waitForTimeout(400)
   const landed = await kit.box(loc)
   await kit.shot(`drop-${index}`)
-  return { said, jumped, offBy: shown && Math.round(Math.abs(shown.x - landed.x) * 10) / 10, rows: await rowsNow(kit) }
+  // 松手那一下：落下的在亮着的框里，别的行一像素不动，上下左右都算。
+  const offBy = shown && Math.round(Math.max(Math.abs(shown.x - landed.x), Math.abs(shown.y - landed.y), Math.abs((await kit.box(still)).y - held)) * 10) / 10
+  return { said, jumped, offBy, rows: await rowsNow(kit) }
 }
 const says = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', `timelineEditor.track.${key}`)
 const undo = async (kit) => { await kit.win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await kit.win.waitForTimeout(300) }

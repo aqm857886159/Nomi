@@ -24,7 +24,7 @@ export function TimelineClipOutline({ clip, scale, home = false, note }: { clip:
   )
 }
 
-/** 位置刚腾出来时滚到看得见：声音行在最下面，面板常常只露到它为止。 */
+/** 位置刚腾出来时滚到看得见：面板被拖矮了，要落的那一行可能露不全。上面留出标尺的高，下面贴着边就停。 */
 const showNewRow = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: 'nearest' })
 
 /** 字和框之间、字和两边之间留的空。 */
@@ -58,7 +58,7 @@ export function TimelineNewRow({ edge, landed, width, between = false, note }: {
     </div>
   )
   return (
-    <div ref={showNewRow} className="flex flex-none scroll-my-7" style={{ height: newRowHeight(edge) }} data-timeline-new-row={landed ? 'lit' : 'room'} role={landed ? 'status' : undefined}>
+    <div ref={showNewRow} className="flex flex-none scroll-mt-7" style={{ height: newRowHeight(edge) }} data-timeline-new-row={landed ? 'lit' : 'room'} role={landed ? 'status' : undefined}>
       <div className="sticky left-0 z-10 w-[var(--workbench-timeline-label-width)] flex-none bg-workbench-surface-solid" />
       <div className={cn('relative h-full flex-none rounded-nomi-sm', landed && 'bg-nomi-accent-soft')} style={{ width }}>
         {landed ? <><TimelineClipOutline clip={landed.clip} scale={scale} />{words}</> : null}

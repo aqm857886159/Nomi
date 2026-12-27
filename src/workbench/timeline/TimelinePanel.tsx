@@ -396,8 +396,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           if (drop) dropDataOnTimeline(e.dataTransfer, drop, setFeedback, (error) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
         }}
       >
-        {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。 */}
-        <div ref={contentRef} className="relative flex min-h-full w-max min-w-full flex-col" data-timeline-content>
+        {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。
+            上下只算行的高：手里拎着的那一段伸到下沿外面，不能把这里撑高，不然会往上滚一截，松手又弹回来。 */}
+        <div ref={contentRef} className="relative flex min-h-full w-max min-w-full flex-col overflow-y-clip" data-timeline-content>
           {/* 框选的框：在片段上面、在行头和标尺下面。 */}
           {marquee.box ? <div className="workbench-timeline__marquee pointer-events-none absolute z-[9] rounded-nomi-sm border border-nomi-ink-60 bg-nomi-ink-10" style={marquee.box} aria-hidden="true" /> : null}
           <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} onAdd={openAssets} />

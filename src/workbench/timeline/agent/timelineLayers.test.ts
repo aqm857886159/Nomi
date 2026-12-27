@@ -14,7 +14,8 @@ const clip = (type: 'video' | 'image' | 'audio', id: string, startFrame: number,
 })
 const film = () => loadTimeline({
   tracks: [
-    { id: 'videoTrack', type: 'video', clips: [clip('video', 'a', 0, 90), clip('video', 'b', 90, 180), clip('image', 'c', 180, 240)] },
+    { id: 'imageTrack', type: 'image', clips: [clip('image', 'c', 180, 240)] }, // 前后没有视频压着：读进来就在主行最后
+    { id: 'videoTrack', type: 'video', clips: [clip('video', 'a', 0, 90), clip('video', 'b', 90, 180)] },
     { id: 'audioTrack', type: 'audio', clips: [clip('audio', 'music', 0, 240)] },
   ],
   textClips: [],

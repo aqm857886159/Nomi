@@ -15,7 +15,8 @@ const clip = (type: TimelineClip['type'], id: string, startFrame: number, endFra
 const FILM = () => loadTimeline({
   fps: 30, scale: 1,
   tracks: [
-    { id: 'videoTrack', type: 'video', clips: [clip('video', 'a', 0, 90), clip('image', 'b', 90, 150), clip('video', 'c', 180, 300)] },
+    { id: 'imageTrack', type: 'image', clips: [clip('image', 'b', 90, 150)] }, // 主行上的图片在文件里也放这一格
+    { id: 'videoTrack', type: 'video', clips: [clip('video', 'a', 0, 90), clip('video', 'c', 180, 300)] },
     { id: 'audioTrack', type: 'audio', clips: [clip('audio', 'm', 0, 200)] },
     { id: 'videoTrack-2', type: 'video', clips: [clip('video', 'over', 30, 80)] },
     { id: 'underTrack', type: 'video', clips: [clip('image', 'under', 100, 160)] },
