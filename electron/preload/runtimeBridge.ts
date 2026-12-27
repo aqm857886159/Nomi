@@ -61,8 +61,6 @@ export const runtimeBridge = {
     createDraft: (payload: unknown) => ipcRenderer.invoke("nomi:production-runs:create-draft", payload),
     command: (projectId: string, runId: string, command: unknown) =>
       ipcRenderer.invoke("nomi:production-runs:command", { projectId, runId, command }),
-    materializeStoryboard: (projectId: string, runId: string, artifactId: string, expectedVersion: number) =>
-      ipcRenderer.invoke("nomi:production-runs:materialize-storyboard", { projectId, runId, artifactId, expectedVersion }),
     events: (projectId: string, runId: string, afterCursor: number) =>
       ipcRenderer.invoke("nomi:production-runs:events", { projectId, runId, afterCursor }),
     // P4 S6：返工一镜（同 Run 新 Job + 单镜确认 + 派发）；续拍已停批次（续额度还是直接接着拍，主进程照 Run 记下的停下原因定）。
