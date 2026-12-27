@@ -31,5 +31,5 @@
     "src/workbench/timeline/timelineViewport.ts"
   ],
   "since": "2026-12-26",
-  "notes": "合同 docs/fixes/2026-12-26-timeline-fill.root-cause.json：胶片、波形与文件头探测各自独享名额并共用视口排序；视频在全量解码前先问声轨，无声不解码。"
+  "notes": "胶片、波形与文件头探测各自独享名额并共用视口排序；视频在全量解码前先问声轨，无声不解码。"
 }

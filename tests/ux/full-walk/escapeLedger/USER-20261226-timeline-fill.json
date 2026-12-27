@@ -26,7 +26,6 @@
     "bb626e3d5c",
     "07bd337ff2"
   ],
-  "rootCauseContract": "docs/fixes/2026-12-26-timeline-fill.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/timeline/timelineClipSound.test.tsx"
