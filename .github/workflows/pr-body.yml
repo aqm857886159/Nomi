@@ -17,9 +17,7 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
-# actions: write 只用来重跑 Quality Gate 的汇总作业（最后一步）。
 permissions:
-  actions: write
   contents: read
   pull-requests: read
 
@@ -54,8 +52,3 @@ jobs:
           pnpm: 'false'
       - name: PR body criteria (merge stage)
         run: node scripts/check-pr-judgement.mjs --stage=merge
-      # 界面图变了要在正文写「图看过 <图号>」，由 Quality Gate 的汇总判；它不会因为正文改了自己重跑，这里替它触发。
-      # 正文里没有图号、别的检查没跑完或没过，都直接结束。
-      - name: Recheck changed pictures after the body names them
-        if: ${{ !cancelled() && github.event.action == 'edited' }}
-        run: node scripts/ci/labChangesSeen.mjs --recheck
