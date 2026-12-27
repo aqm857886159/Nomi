@@ -9,7 +9,7 @@
   },
   "archetypesWithLeaks": 0,
   "topLeakedKeys": [],
-  "archetypesWithDefaultCarried": 0,
+  "archetypesWithDefaultCarried": 1,
   "emptyDuration": {
    "canvas": 0,
    "run": 0,
@@ -793,6 +793,37 @@
     "statusWithParams": "refused:apimart_provider_error",
     "leaks": [],
     "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "kling-3.0|kie|kling-3.0|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [
+     {
+      "key": "aspect_ratio",
+      "fields": [
+       "input.aspect_ratio"
+      ]
+     }
+    ],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [
+     {
+      "key": "aspect_ratio",
+      "fields": [
+       "input.aspect_ratio"
+      ]
+     }
+    ],
     "emptyDuration": null
    }
   },
