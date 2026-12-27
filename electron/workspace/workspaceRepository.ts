@@ -1,5 +1,5 @@
-import { deriveProjectCoverFromRaw as deriveProjectCover } from "../shared/canvas/projectCoverDerive";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
+import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
@@ -117,16 +117,10 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
 
 
 
-export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & {
+export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & ProjectCardCover & {
   rootPath: string;
   missing: boolean;
   source: WorkspaceProjectSource;
-  // 列表封面取自剪入的画面或画布产物，每次读取时派生。
-  // thumbnail/thumbnailUrls 只装可 <img> 渲染的 URL；coverVideoUrl 是无图封面时的视频兜底
-  //（卡片用 <video> 首帧当封面），同样 transient、每次 list 现场派生。
-  thumbnail?: string;
-  thumbnailUrls?: string[];
-  coverVideoUrl?: string;
   /**
    * 这一项的数据读不出来（不是暂时忙）：卡片置灰、不能打开，删除只解绑登记、不删盘。
    * outside-workspace = 项目数据经链接指向了项目文件夹外，按边界规则拒读；unreadable = 其余读不出来的情况。
@@ -139,8 +133,6 @@ type WorkspaceProjectUnreadableReason = "outside-workspace" | "unreadable";
 function persistedProjectSource(entry: RecentWorkspaceEntry): WorkspaceProjectSource {
   return entry.source === "native" && entry.nativeRootPath ? "native" : "folder";
 }
-
-export { deriveProjectCover };
 
 type RecordInput = {
   id?: unknown;
@@ -333,12 +325,7 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
         }
         if (!manifest || manifest.id !== entry.id) return registryCard(false);
         const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
-        const cover = coverWithoutDamage(manifest, entry.rootPath, deriveProjectCover);
-        return {
-          ...summary,
-          ...(cover.imageUrls.length ? { thumbnailUrls: cover.imageUrls, thumbnail: cover.imageUrls[0] } : {}),
-          ...(cover.videoUrl ? { coverVideoUrl: cover.videoUrl } : {}),
-        };
+        return { ...summary, ...projectCardCover(manifest, coverWithoutDamage(manifest, entry.rootPath)) };
       }),
     ),
   );
