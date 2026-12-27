@@ -131,7 +131,7 @@ describe('⌥ 拖', () => {
 describe('选中几段一起往上拖', () => {
   it('新开的那一条上写的字幕条数，是这几段的都算上', () => {
     act(() => {
-      useWorkbenchStore.setState({ timeline: { ...store().timeline, textClips: [{ id: 'one', text: '一', startFrame: 5, endFrame: 20 }, { id: 'two', text: '二', startFrame: 70, endFrame: 90 }] } })
+      useWorkbenchStore.setState({ timeline: { ...store().timeline, textClips: loadTimeline({ textClips: [{ id: 'one', text: '一', startFrame: 5, endFrame: 20 }, { id: 'two', text: '二', startFrame: 70, endFrame: 90 }] }).timeline.textClips } })
       store().setTimelineSelection(['a', 'b'])
     })
     fire(at('[data-clip-id="b"]'), 'pointerdown', 70, 110)
