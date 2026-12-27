@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { buildGenerationPromptLanguageRule } from '../../../../electron/shared/agentCapabilities/promptLanguageRule'
-import i18n from '../../../i18n/index'
 import { buildStaticAgentSystemPrompt } from './canvasSystemPrompt'
 
 describe('buildStaticAgentSystemPrompt', () => {

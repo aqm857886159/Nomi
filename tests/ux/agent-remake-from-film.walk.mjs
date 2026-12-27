@@ -25,7 +25,7 @@ import {
   APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, createRuntimeWalk, openCanvas, readProject, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import { draftShotIdsOf, operationIdOf, scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
-import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
