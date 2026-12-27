@@ -8,6 +8,8 @@
 //   5. 自写登记范围里的行数净增了，要有一行「自写多 N 行：比过谁，为什么接不了」。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 
+import { bottomLineRulesOf } from './bottomLinePaths.mjs'
+
 export const PR_BODY_TEMPLATE = [
   '1. 做了什么：',
   '2. 创作者感觉到什么：',
@@ -23,51 +25,6 @@ export const PR_BODY_TEMPLATE = [
   '',
 ].join('\n')
 
-const TEST_OR_FIXTURE_RE = /\.(?:test|spec|node-test|e2e)\.[^.]+$|(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i
-const PROD_SOURCE_RE = /^(?:src|electron)\/.+\.(?:[cm]?[jt]sx?|json)$/i
-const NON_PROD_UI_EXCLUDES = /^src\/(?:devlab|i18n|styles|theme)\//i
-
-const BOTTOM_LINE_RULES = Object.freeze([
-  {
-    category: 'spend',
-    label: '扣钱',
-    patterns: [
-      /^electron\/(?:providerAdapter|productionRun)\//i,
-      /^src\/workbench\/generationCanvas\/spend\//i,
-      /^electron\/shared\/contracts\/.*(?:spend|billing|pricing|quote|charge|credit).*\.ts$/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:spend|pricing|price|quote|billing|credits|charge|payment|paywall|generationScheduler)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-  {
-    category: 'permission',
-    label: '放行权限',
-    patterns: [
-      /^electron\/(?:security|preload)\//i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:permission|ipcSender|senderBinding|authGuard|accessControl|spendGrant|confirmGrant)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-  {
-    category: 'save-format',
-    label: '改存盘格式',
-    patterns: [
-      /^electron\/(?:catalog\/|jsonFile\.ts$|shared\/(?:document|catalog)\/)/i,
-      /^electron\/(?:projects|workspace)\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
-      /^electron\/shared\/(?:canvas|timeline|storyboard)\/.*(?:schema|migrat|persist|format|serializ|codec|version)/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:schema|migrat|persist|projectFile|projectStore|projectVersion|saveFormat|storageFormat|canvasChangeLog|workspaceManifest)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-  {
-    category: 'user-files',
-    label: '动用户文件',
-    patterns: [
-      /^electron\/(?:assets|files|export|downloads)\//i,
-      /^electron\/(?:projects|workspace)\/.*(?:delete|trash|quarantine|location|file|ipc)/i,
-      /^src\/workbench\/export\//i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:jianying|draftWrite|assetStore|mediaImport|fileDelete)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-])
-
 const norm = (value) => String(value ?? '').replaceAll('\\', '/')
 
 /**
@@ -79,13 +36,10 @@ export function classifyBottomLine(files = []) {
   const byCategory = new Map()
   for (const file of files) {
     const p = norm(typeof file === 'string' ? file : file?.path)
-    if (!p || !PROD_SOURCE_RE.test(p) || TEST_OR_FIXTURE_RE.test(p) || NON_PROD_UI_EXCLUDES.test(p)) continue
-    for (const rule of BOTTOM_LINE_RULES) {
-      if (rule.patterns.some((re) => re.test(p))) {
-        hits.push({ category: rule.category, label: rule.label, path: p })
-        if (!byCategory.has(rule.category)) byCategory.set(rule.category, { label: rule.label, paths: [] })
-        byCategory.get(rule.category).paths.push(p)
-      }
+    for (const rule of bottomLineRulesOf(p)) {
+      hits.push({ category: rule.category, label: rule.label, path: p })
+      if (!byCategory.has(rule.category)) byCategory.set(rule.category, { label: rule.label, paths: [] })
+      byCategory.get(rule.category).paths.push(p)
     }
   }
   const categories = [...byCategory.keys()]
