@@ -86,7 +86,7 @@ const SCANNER_READS = {
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
-  'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs'],
+  'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs', 'src/workbench/generationCanvas/agent/clientIdResolution.counterexamples.test.ts', 'electron/foo.test.ts', 'tests/ux/a.walk.mjs'],
   'check:mcp-payload': ['electron/capabilityCore/mcpToolCatalog.ts', 'scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json', 'scripts/check-mcp-payload.ts'],
   'check:tool-face': ['electron/capabilityCore/mcpToolCatalog.ts', 'electron/harness/x.ts', 'electron/agentLane/y.mts', 'scripts/tool-face-baseline.json', 'scripts/check-tool-face.ts'],
   'check:i18n': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-count-plural-lib.mjs', 'scripts/lib/i18nCopyReference.mjs', 'tests/ux/full-walk/outcomeText.mjs', 'electron/shared/visualAnchorKind.ts'],
@@ -173,6 +173,27 @@ test('推送汇总保留通过门岗的逐笔到期警告', () => {
   assert.match(text, /⚠️ \[已过期\] pi 已于 2026-09-14 到期/)
   assert.match(text, /⚠️ \[14 天内到期\] xyflow/)
   assert.doesNotMatch(text, /普通日志/)
+})
+
+test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 → 提示，不吞掉自写净增和新依赖警告', () => {
+  const bodyOutput = [
+    'PR 正文判据（推送档，正文取自 gh pr view）：底线命中 = 放行权限',
+    '✅ 碰底线验收：通过',
+    '⚠ 自写登记范围里的行数多了 18 行，正文没有写比过谁。加一行「自写多 18 行：比过谁，为什么接不了」，或把行数删回去（推送档只提醒，合并档必过）',
+    '⚠ 新引进的库 foo 没有「新依赖 foo：」这一行（推送档只提醒，合并档必过）',
+    '  → 一个库一行：「新依赖 甲：甲 12,951 星（网址）…」',
+    '普通通过说明',
+  ].join('\n')
+  const { text, failed } = formatSummary([
+    { name: 'check:pr-judgement', status: 0, output: bodyOutput, ms: 120 },
+    { name: 'check:filesize', status: 0, output: '⚠ 非正文门岗的普通提示不应混入', ms: 40 },
+  ])
+  assert.deepEqual(failed, [])
+  assert.match(text, /\[pre-push\] ⚠ 自写登记范围里的行数多了 18 行/)
+  assert.match(text, /\[pre-push\] ⚠ 新引进的库 foo/)
+  assert.match(text, /\[pre-push\] {3}→ 一个库一行/)
+  assert.doesNotMatch(text, /普通通过说明/)
+  assert.doesNotMatch(text, /非正文门岗的普通提示/)
 })
 
 test('汇总：失败项一次全部列出（不是第一项红就停），并给出只重跑失败项的命令', () => {
