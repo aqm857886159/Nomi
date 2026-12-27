@@ -16,14 +16,13 @@ import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraf
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
-import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation } from "./semanticGenerationCandidate";
+import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation, type SemanticGenerationDefaultResolver } from "./semanticGenerationCandidate";
 import type { StoryboardSavedFact } from "./generationDocumentPlan";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
-import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
@@ -46,7 +45,7 @@ export type DraftNamesReceipt = DraftSettingReceipt & {
 export type DraftAdmissionDependencies = {
   registry: DraftRegistry;
   videoModelCandidates?: readonly VideoModelCandidate[];
-  defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => { moduleId: string; providerId: string; modelId: string; mode: string } | undefined;
+  defaultModelForTaskKind?: SemanticGenerationDefaultResolver;
   assertReferencesResolvable?: AssertReferencesResolvable;
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
   candidateFrom: (value: unknown) => PlanCandidate;

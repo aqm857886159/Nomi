@@ -13,6 +13,8 @@ import type { GenerationCanvasState } from '../store/canvasStoreTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
+import { STARTER_VIDEO_RESOLUTIONS } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
+import { starterResolutionOfNode, withStarterResolution } from './starterResolutionOfNode'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
 export const PRICE_DEBOUNCE_MS = 100
@@ -171,18 +173,27 @@ export function usePricePreview(input: VendorPriceRequest | null): NodePricePrev
   return { vendorKey: input.vendorKey, quote: held, pending: true }
 }
 
+/** 一个节点要问的那几份价：平常就是发送键那一份；停在便宜档的那一镜是两档各一份（`STARTER_VIDEO_RESOLUTIONS` 的次序）。 */
+type NodePriceRequests = (node: GenerationCanvasNode, graph: ComposerGraph) => (VendorPriceRequest | null)[]
+
+const sendRequestOnly: NodePriceRequests = (node, graph) => [priceRequest(node, graph)]
+
+const bothStarterRequests: NodePriceRequests = (node, graph) => (starterResolutionOfNode(node)
+  ? STARTER_VIDEO_RESOLUTIONS.map((resolution) => priceRequest(withStarterResolution(node, resolution), graph))
+  : sendRequestOnly(node, graph))
+
 /**
  * 一组节点各自此刻要发的那份请求（和发送键同一个 `priceRequest`、同一份依赖面快照），压成一个字符串给订阅比对：
  * 节点或它读得到的那一小片图没换就不重算；请求内容没变（拖动、改提示词）就不重渲、不重问。
  */
-function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<GenerationCanvasState, 'nodes' | 'edges'>) => string {
+function createPriceRequestsSelector(nodeIds: readonly string[], requestsOf: NodePriceRequests): (state: Pick<GenerationCanvasState, 'nodes' | 'edges'>) => string {
   const graphOf = nodeIds.map((id) => createComposerGraphSelector(id))
   let last: { nodes: readonly (GenerationCanvasNode | undefined)[]; graphs: readonly ComposerGraph[]; key: string } | null = null
   return (state) => {
     const nodes = nodeIds.map((id) => selectCanvasNodeById(state, id))
     const graphs = graphOf.map((select) => select(state))
     if (last && nodes.every((node, index) => node === last!.nodes[index]) && graphs.every((graph, index) => graph === last!.graphs[index])) return last.key
-    const key = JSON.stringify(nodes.map((node, index) => (node ? priceRequest(node, graphs[index]!) : null)))
+    const key = JSON.stringify(nodes.map((node, index) => (node ? requestsOf(node, graphs[index]!) : [null])))
     last = { nodes, graphs, key }
     return key
   }
@@ -196,15 +207,32 @@ function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<G
  * 新价回来直接换；过了还没回来才收成 undefined。否则卡上的逐镜明细会在每次改参数时先消失一下（展开的也被收起）。
  */
 export function useNodesPricePreview(nodeIds: readonly string[]): readonly PricedItem[] | undefined {
+  const { prices } = useHeldNodePrices(nodeIds, sendRequestOnly)
+  return React.useMemo(() => prices?.map(([price]) => price!), [prices])
+}
+
+/**
+ * 确认卡的逐镜价。`bothTiers`（没定过默认视频模型的新装的人）时，停在便宜档的那几镜两档一起问，所以换一格不用重问、当场就对，
+ * 格子上的数和换过去以后要扣的数是同一份回答；`settled` = 此刻写的就是节点此刻参数的回答（或等过了还没回来、已经收成没有）。
+ */
+export function useSpendCardPrices(nodeIds: readonly string[], bothTiers: boolean): HeldNodePrices {
+  return useHeldNodePrices(nodeIds, bothTiers ? bothStarterRequests : sendRequestOnly)
+}
+
+/** 每个节点一组价，次序和张数跟着 `NodePriceRequests`；还没有能印的 = undefined。 */
+type HeldNodePrices = Readonly<{ prices: readonly (readonly PricedItem[])[] | undefined; settled: boolean }>
+
+function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequests): HeldNodePrices {
   const idsKey = nodeIds.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds), [idsKey])
+  const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds, requestsOf), [idsKey, requestsOf])
   const key = useGenerationCanvasStore(selector)
-  const [result, setResult] = React.useState<{ key: string; items: readonly PricedItem[] }>()
+  type Prices = readonly (readonly PricedItem[])[]
+  const [result, setResult] = React.useState<{ key: string; items: Prices }>()
   const [expiredFor, setExpiredFor] = React.useState<string | null>(null)
   // 和 usePricePreview 同一个写法：上一次印着的整组、请求变了那一刻要暂留的整组，都在渲染里同步定（不等 effect，否则闪一帧）。
-  const shown = React.useRef<{ idsKey: string; items: readonly PricedItem[] } | null>(null)
-  const change = React.useRef<{ key: string | null; prior: readonly PricedItem[] | null }>({ key: null, prior: null })
+  const shown = React.useRef<{ idsKey: string; items: Prices } | null>(null)
+  const change = React.useRef<{ key: string | null; prior: Prices | null }>({ key: null, prior: null })
   if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.items : null }
   const current = result && result.key === key ? result.items : undefined
   const items = current ?? (expiredFor !== key ? change.current.prior ?? undefined : undefined)
@@ -213,8 +241,12 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
     let active = true
     // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
     const hold = globalThis.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
-    readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
+    const groups = JSON.parse(key) as (VendorPriceRequest | null)[][]
+    readPricedItems(groups.flat(), (items) => {
+      let from = 0
+      if (active) setResult({ key, items: groups.map((group) => items.slice(from, from += group.length)) })
+    })
     return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
-  return items
+  return { prices: items, settled: current !== undefined || expiredFor === key }
 }

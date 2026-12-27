@@ -662,7 +662,7 @@
       "id": "sample.agent-pointer",
       "artboard": "Main / Dark1440En",
       "region": "右侧 Agent 面板；板上依据：§1.0 Agent 只指路；Main 板右侧",
-      "label": "Agent 面板只放指路文字（「样片好了…点节点下面的「出高清」」）和指向节点的引用条；不放分辨率开关、不放出高清按钮",
+      "label": "Agent 面板只放指路文字（「样片好了…点节点下面的「出高清」」）和指向节点的引用条；不放出高清按钮。样片这一批的花钱确认卡上也不出清晰度两格（那两格只给没定过默认的新装的人，样片模式开着时不出，见 docs/engineering/direction-checks/2026-12-27-cheap-first.md）",
       "change": "unchanged",
       "states": [
         "dark",

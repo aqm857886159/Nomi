@@ -81,3 +81,45 @@ describe("resolvePlanPatch · 种类跟着生成方式走", () => {
     expect(normalizedPatch).toMatchObject({ mode: "image-edit", modeId: "i2i" });
   });
 });
+
+describe("resolvePlanPatch · 宿主替新装的人挑的那一镜（modelAuto）", () => {
+  const videoModes = ["text-to-video", "image-to-video"];
+  const videos = createModuleRegistry([{
+    moduleId: "generation.single-shot", version: "test", inputKinds: ["text", "image"], outputKinds: ["video"], modes: videoModes, parameterSchema: {},
+    assetInputSchema: { references: { kind: "asset", max: 8 } },
+    providers: [{ providerId: "apimart", models: ["doubao-seedance-2.0", "doubao-seedance-2.5", "kling-v3"].map((modelId) => ({ modelId, modes: videoModes, parameterSchema: {}, capabilities })) }],
+  }]);
+  const short = { providerId: "apimart", modelId: "doubao-seedance-2.0", variantId: "mini" };
+  const long = { providerId: "apimart", modelId: "doubao-seedance-2.5" };
+  const defaultModelForTaskKind = () => ({ moduleId: "generation.single-shot", ...short, mode: "text_to_video", starter: { resolution: "480p" as const, short, long } });
+  const picked = (overrides: Partial<PlanCandidate> = {}): PlanCandidate => ({
+    candidateId: "cand-v", revision: 1, moduleId: "generation.single-shot", ...short, mode: "text-to-video", prompt: "雨夜街口",
+    parameters: { duration: 5, resolution: "720p" }, references: [], modelAuto: true, ...overrides,
+  });
+  const patch = (baseCandidate: PlanCandidate, userPatch: Parameters<typeof resolvePlanPatch>[0]["userPatch"]) =>
+    resolvePlanPatch({ baseCandidate, userPatch, registry: videos, defaultModelForTaskKind }).normalizedPatch;
+
+  it("5 秒改 20 秒：换成出得了长镜头的那个，他停着的 720p 不动，戳也还在", () => {
+    const next = patch(picked(), { parameters: { duration: 20 } });
+    expect(next).toMatchObject({ modelId: "doubao-seedance-2.5", parameters: { duration: 20, resolution: "720p" } });
+    expect(next).not.toHaveProperty("modelAuto");
+  });
+
+  it("没跨过 15 秒、或只改提示词：不重挑", () => {
+    expect(patch(picked(), { parameters: { duration: 12 } })).not.toHaveProperty("modelId");
+    expect(patch(picked(), { prompt: "换一句" })).not.toHaveProperty("modelId");
+  });
+
+  it("点名了型号：是他自己选的了，戳去掉", () => {
+    expect(patch(picked(), { modelId: "kling-v3" })).toMatchObject({ modelId: "kling-v3", modelAuto: null });
+  });
+
+  it("没有戳的镜头（老项目、点过名的）：怎么改都不多出这一样，也不替他换型号", () => {
+    const { modelAuto: _none, ...old } = picked();
+    for (const change of [{ prompt: "换一句" }, { parameters: { duration: 12 } }]) {
+      const next = patch(old, change);
+      expect(next).not.toHaveProperty("modelAuto");
+      expect(next).not.toHaveProperty("modelId");
+    }
+  });
+});

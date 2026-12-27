@@ -26,7 +26,17 @@ import type { GenerationCanvasState } from '../../generationCanvas/store/canvasS
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
-import { useNodesPricePreview } from '../../generationCanvas/spend/useNodePricePreview'
+import { useSpendCardPrices } from '../../generationCanvas/spend/useNodePricePreview'
+import { starterResolutionOfNode, switchStarterResolution } from '../../generationCanvas/spend/starterResolutionOfNode'
+import { resolveQuoteVendorDisplayName } from '../../generationCanvas/spend/useSendCost'
+import { openTopUp, useVendorBalance } from '../../generationCanvas/spend/useVendorBalance'
+import {
+  getUnpickedVideoResolution,
+  loadGenerationModelDefaults,
+  rememberStarterVideoResolution,
+  subscribeGenerationModelDefaults,
+} from '../../generationCanvas/model/generationModelDefaults'
+import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/parameterControlModel'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -61,6 +71,8 @@ export type AgentPanelSpendCard = Readonly<{
   primary: () => void
   /** 「取消」/「先不发了」：任何时候立刻送到宿主。 */
   discard: () => void
+  /** 切成「直接生成」时调：卡上停着的那一格就是他定的那一格。 */
+  settleTier: () => void
 }>
 
 /** 卡上这一镜已经交出去了（在交 / 交到了 / 节点上自己拿走了）：卡自己关掉时它在画布上闪一下。 */
@@ -108,8 +120,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const optionOf = useNodeModelOption()
+  // 没定过默认视频模型的新装的人才有两格；老用户是 null，下面问的价、画的卡都和以前一样。
+  const unpicked = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
+  React.useEffect(() => { void loadGenerationModelDefaults() }, [])
   // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
-  const priced = useNodesPricePreview(nodeIds)
+  const { prices, settled } = useSpendCardPrices(nodeIds, unpicked !== null)
   const [priceUnit] = useSendCostUnit()
 
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
@@ -119,7 +134,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const summary = nodePointerSummaryFacts(node, option?.label ?? '')
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
-    const pricedItem = node ? priced?.[index] : undefined
+    const priced = node ? prices?.[index] : undefined
+    const resolution = unpicked ? starterResolutionOfNode(node) : null
+    // 归两格管的那一镜两档都问了：此刻的价就是停着的那一格的价。份数对不上 = 节点刚换过出法、新价还没回来，不拿旧数充数。
+    const [cheap, sharp] = resolution && priced?.length === 2 ? priced : []
+    const pricedItem = resolution ? (resolution === '720p' ? sharp : cheap) : priced?.length === 1 ? priced[0] : undefined
     return {
       // 画布还没载入完 / 不是这个项目的画布：不知道就不说已删除（按「在」算，交接那一步会再判一遍）。
       present: canvasReady ? Boolean(node) : true,
@@ -131,9 +150,10 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       selected: address?.modelKey ? { providerId: address.vendorKey, modelId: address.modelKey } : null,
       ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
       price: pricedItem?.price ?? null,
+      ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
       ...(precheck ? { blocked: precheck } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, optionOf, blocked, priced, t])
+  }), [shots, nodes, canvasReady, designs, optionOf, blocked, prices, unpicked, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
@@ -144,14 +164,27 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const sendingNow = Boolean(shots?.some((shot) => shot.offer === 'handing_over'))
   React.useEffect(() => { if (!sendingNow && stoppingFor) setStoppingFor(null) }, [sendingNow, stoppingFor])
 
+  // 带两格的卡说清钱从谁的账户扣：这一批只有一家收钱时才说得出。
+  const payeeKey = React.useMemo(() => {
+    if (!facts.some((fact) => fact.starter)) return undefined
+    const vendors = new Set(facts.flatMap((fact, index) => (shots?.[index]?.offer === 'undecided' && fact.vendorKey ? [fact.vendorKey] : [])))
+    return vendors.size === 1 ? [...vendors][0] : undefined
+  }, [facts, shots])
+  const balance = useVendorBalance(payeeKey)
+  const payeeName = payeeKey ? resolveQuoteVendorDisplayName(payeeKey, undefined) : undefined
+
   // 读不到的卡（缺卡那一张：读口装配抛了 / 投影抛了）没有卡体、没有主按钮可交：投影只给读得到的那一张算。
   const readable = pending && !readFailure && !pending.error ? pending : undefined
   const model = React.useMemo<SpendCardModel | undefined>(() => (readable
     ? projectSpendCard(readable, facts, {
       busy,
       stopping: stoppingFor === readable.operationId && sendingNow,
-    }, t, { locale: i18n.language, unit: priceUnit })
-    : undefined), [readable, facts, busy, stoppingFor, sendingNow, t, i18n.language, priceUnit])
+      repricing: !settled,
+    }, t, {
+      locale: i18n.language, unit: priceUnit,
+      ...(payeeKey && payeeName ? { payee: { vendorKey: payeeKey, vendorName: payeeName, topUpUrl: balance?.topUpUrl ?? null, balance } } : {}),
+    })
+    : undefined), [readable, facts, busy, stoppingFor, sendingNow, settled, t, i18n.language, priceUnit, payeeKey, payeeName, balance])
 
   // 「完成时各亮一下」（SpendCardQ1 板 card.done）：卡自己关掉（每一镜都定了）那一刻，交出去的那几镜在画布上一起闪一下。
   // 用户点「取消」关掉的不闪（那是停下，不是完成）；卡换成了另一笔也不闪。只认这个会话里亲眼看着关掉的那一次，重开不补闪。
@@ -242,6 +275,10 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       if (action.nodeId) void revealNodeFromChat({ nodeId: action.nodeId, label: action.label })
       return
     }
+    if (action.kind === 'topUp') {
+      openTopUp(action.vendorKey, action.url)
+      return
+    }
     if (action.shotIds.length === 0) return
     if (!shownIsCurrent(target, action.shotIds)) {
       toast(t('agentPanelV4.spendActionCardChanged'), 'error')
@@ -259,6 +296,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       handOverRevision: target.handOverRevision, shotIds: action.shotIds, ...cardIdentity(target),
     }).then((result) => {
       if (!result.ok) unpress()
+      // 点了「生成」才算他定了这一格：以后「自动」和「直接生成」都按它出。换了又取消走不到这里。
+      else if (card.tier?.selected) void rememberStarterVideoResolution(card.tier.selected)
       return result
     }, (error: unknown) => {
       unpress()
@@ -310,20 +349,35 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     act(target, () => (restore ? productionRunApi.restoreSpendShot : productionRunApi.removeSpendShot)(target.projectId, target.operationId, target.quoteId, shotId, cardIdentity(target)))
   }, [act])
 
+  const switchTier = React.useCallback((resolution: StarterVideoResolution): void => {
+    const target = pendingRef.current
+    if (!target || busyRef.current) return
+    // 去掉了的那几镜也一起换：恢复回来时和这一批停在同一格。
+    void switchStarterResolution(target.shots.flatMap((shot) => ((shot.offer === 'undecided' || shot.offer === 'removed') && shot.nodeId ? [shot.nodeId] : [])), resolution)
+  }, [])
+
+  // 他把权限切成「直接生成」的那一刻：卡上停在哪一格，以后就按哪一格出。之后点「取消」只取消这一批，记住的不退。
+  const settleTier = React.useCallback((): void => {
+    const selected = modelRef.current?.tier?.selected
+    if (selected) void rememberStarterVideoResolution(selected)
+  }, [])
+
   const operationId = pending?.operationId
   const body = React.useMemo<SpendCardBodyProps | undefined>(() => (model && operationId
     ? {
       operationId,
       pointers: model.pointers,
       ...(model.summary ? { summary: model.summary } : {}),
+      ...(model.tier ? { tier: model.tier } : {}),
+      onTier: switchTier,
       notices: model.notices,
       busy,
       onExclude: (shotId: string) => exclusion(shotId, false),
       onRestore: (shotId: string) => exclusion(shotId, true),
     }
-    : undefined), [model, operationId, busy, exclusion])
+    : undefined), [model, operationId, busy, exclusion, switchTier])
 
-  return { pending, slot, body, primary, discard }
+  return { pending, slot, body, primary, discard, settleTier }
 }
 
 const REVIEW_MS = 500

@@ -1,8 +1,9 @@
 import path from "node:path";
 
-import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
+import { readConfigFile, readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import {
   DEFAULT_GENERATION_MODEL_DEFAULTS,
+  FRESH_INSTALL_GENERATION_MODEL_DEFAULTS,
   normalizeGenerationModelDefaults,
   type GenerationModelDefaults,
 } from "../shared/contracts/generationModelDefaultsContract";
@@ -26,4 +27,13 @@ export function writeGenerationModelDefaults(value: unknown): GenerationModelDef
   const next = normalizeGenerationModelDefaults(value);
   writeConfigFileAtomic(generationModelDefaultsSettingsPath(), next);
   return next;
+}
+
+/**
+ * 全新安装的那一次启动写一份「视频先走便宜档」。只由 `ensureBuiltinModelSeeds` 在从没有过模型目录时调；
+ * 这份文件只要在（哪怕读不出来）就一个字节都不碰——在 = 有人设过，那是老用户。
+ */
+export function writeFreshInstallGenerationModelDefaults(): void {
+  if (readConfigFile<unknown>(generationModelDefaultsSettingsPath()).status !== "missing") return;
+  writeGenerationModelDefaults(FRESH_INSTALL_GENERATION_MODEL_DEFAULTS);
 }

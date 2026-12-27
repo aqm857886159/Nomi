@@ -1,0 +1,321 @@
+/**
+ * 新装的人的确认卡：两格上写的、左下角写的、点「生成」封住发出去的、「直接生成」以后按的、关掉重开记住的——同一档、同一个数。
+ *
+ * 全走真的：空 profile 由 `ensureBuiltinModelSeeds` 自己认出是新装的、自己写下那一档；节点上的「自动」由真解析落；
+ * 卡是真钩子、真画布；价由主进程唯一出价人 `quoteFinalRequest` 按真目录、真价目快照算；封住的那一份由 `approveCanvasRequests` 造。
+ * 假的只有宿主收「生成」「取消」那一下（它不改档、不算价）。
+ */
+import React from "react";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const ipc = vi.hoisted(() => {
+  const handlers = new Map<string, (event: unknown, payload?: unknown) => unknown>();
+  const mainFrame = { routingId: 1, url: "file:///app/index.html" };
+  const sender = { id: 1, mainFrame, getURL: () => mainFrame.url, isDestroyed: () => false };
+  const window = { id: 1, webContents: sender, isDestroyed: () => false };
+  const call = async (channel: string, payload?: unknown): Promise<unknown> => structuredClone(await handlers.get(channel)!({ sender, senderFrame: mainFrame }, structuredClone(payload)));
+  return { handlers, window, call };
+});
+vi.mock("electron", async (original) => ({
+  ...await original<typeof import("electron")>(),
+  ipcMain: { handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => ipc.handlers.set(channel, handler), on: () => undefined },
+  BrowserWindow: { fromWebContents: () => ipc.window },
+  safeStorage: { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
+}));
+const host = vi.hoisted(() => ({ handOverSpend: vi.fn(), discardSpend: vi.fn() }));
+vi.mock("../../src/workbench/production/productionRunApi", () => ({ productionRunApi: host }));
+const catalogRows = vi.hoisted(() => ({ models: [] as Array<{ kind: string }>, vendors: [] as unknown[] }));
+vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
+  listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalogRows.models.filter((model) => !kind || model.kind === kind),
+  listWorkbenchModelCatalogVendors: async () => catalogRows.vendors,
+  getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: {}, byKind: [], issues: [] }),
+}));
+
+import { buildWorld, seedOldUserData, type World } from "../../tests/world";
+import type { GenerationModelDefaults } from "../shared/contracts/generationModelDefaultsContract";
+import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
+import { setMainWindow } from "../appWindowRegistry";
+import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
+import { registerGenerationModelDefaultsIpc } from "../settings/generationModelDefaultsIpc";
+import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
+import i18n from "../../src/i18n";
+import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { createReactTestRenderer } from "../../src/workbench/ai/v4/testReactRenderer";
+import { useAgentPanelSpendCard, type AgentPanelSpendCard } from "../../src/workbench/ai/v4/useAgentPanelSpendCard";
+import type { PendingSpendConfirm, PendingSpendRead } from "../../src/desktop/productionRunBridgeTypes";
+import { getStarterVideoResolution, loadGenerationModelDefaults, resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
+import { applyPickedNodeModel } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
+import { computeNodeAutoModel } from "../../src/workbench/generationCanvas/nodes/nodeAutoModelPicker";
+import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
+import { setSendCostUnit } from "../../src/workbench/generationCanvas/spend/sendCostUnitStore";
+import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import type { PriceTotalsPlain } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
+
+const NOW = "2026-12-27T00:00:00.000Z";
+const KEYS = { apimart: makeApiKeyRecordFromPlain("test-key", "apimart", true, NOW, NOW) };
+const PROJECT = "project-1";
+const canvas = () => useGenerationCanvasStore.getState();
+
+let world: World;
+let leaveWorld = (): void => undefined;
+let card!: AgentPanelSpendCard;
+const closing: Array<() => void> = [];
+
+function Probe({ read }: { read: PendingSpendRead }): null {
+  card = useAgentPanelSpendCard(read);
+  return null;
+}
+
+/** 问价、读写默认都过主进程真的那几条口。 */
+const quote = (input: VendorPriceRequest) => ipc.call("nomi:onboarding:vendor-price-preview", input) as Promise<VendorPricePreview | null>;
+const saveDefaults = (next: GenerationModelDefaults) => ipc.call("nomi:settings:generation-model-defaults-set", next) as Promise<GenerationModelDefaults>;
+
+function connectDesktop(): void {
+  vi.stubGlobal("window", {
+    nomiDesktop: {
+      onboarding: { vendorPricePreview: quote },
+      settings: { generationModelDefaults: {
+        get: () => ipc.call("nomi:settings:generation-model-defaults-get"),
+        set: saveDefaults,
+      } },
+    },
+    setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout,
+    addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => true,
+  });
+}
+
+async function enter(next: World): Promise<void> {
+  world = next;
+  leaveWorld = world.activate();
+  // 主进程第一次读目录（老数据在这一步升级）。
+  await quote({ vendorKey: "apimart", request: { kind: "text_to_video", prompt: "", extras: {} } } as VendorPriceRequest);
+  catalogRows.models = [...listModelCatalogModels()];
+  catalogRows.vendors = listModelCatalogVendors();
+  notifyModelOptionsRefresh();
+  connectDesktop();
+  await reopen();
+}
+
+/** 关掉 Nomi 再打开：内存里的都没了，重新从盘上读。 */
+async function reopen(): Promise<void> {
+  while (closing.length) closing.pop()!();
+  resetGenerationModelDefaultsForTest();
+  await loadGenerationModelDefaults();
+}
+
+/** 画布上几条视频，型号都由「自动」定（`picked` = 他在那一条上自己挑的）。 */
+async function landVideos(clips: ReadonlyArray<{ seconds: number; picked?: string }>): Promise<void> {
+  canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT);
+  useGenerationCanvasStore.setState({ projectId: PROJECT, isReady: true });
+  const modelOptions = await preloadModelOptions("video", "any-published");
+  for (const [index, clip] of clips.entries()) {
+    const node = canvas().addNode({ kind: "video", title: `镜头 ${index + 1}`, prompt: `雨夜的街口 ${index + 1}`, meta: { duration: clip.seconds, size: "9:16" } });
+    const auto = computeNodeAutoModel("video", modelOptions, [], node.meta ?? {})!;
+    applyPickedNodeModel({
+      node, nodes: canvas().nodes, edges: canvas().edges, modelOptions,
+      ...(clip.picked
+        ? { value: clip.picked, vendor: "apimart", modelAuto: false }
+        : { value: auto.option.value, vendor: auto.vendorKey, modelAuto: true, starter: auto.starter }),
+    }, canvas().updateNode);
+    // 换模型会把参数收进新模型的范围，时长照他要的写回。
+    canvas().updateNode(node.id, { meta: { ...canvas().nodes.find((entry) => entry.id === node.id)!.meta, duration: clip.seconds } });
+  }
+}
+
+async function settle(): Promise<void> {
+  await new Promise((resolve) => { setTimeout(resolve, 5); });
+}
+
+async function openCard(): Promise<{ update: () => Promise<void> }> {
+  const pending = {
+    projectId: PROJECT, runId: "op-1", operationId: "op-1", planVersion: 1, quoteId: "q-1", presentationId: "op-1:1", presentationEpoch: 1,
+    handOverRevision: 0, currency: "CNY",
+    shots: canvas().nodes.map((node, index) => ({
+      shotId: `s${index + 1}`, nodeId: node.id, index: index + 1, kind: "video", offer: "undecided",
+      draftedModel: { providerId: "apimart", modelId: String(node.meta?.modelKey) },
+    })),
+  } as unknown as PendingSpendConfirm;
+  const read: PendingSpendRead = { surface: "ready", rows: [pending] };
+  const renderer = createReactTestRenderer();
+  renderer.render(React.createElement(Probe, { read }));
+  closing.push(() => renderer.close());
+  const update = async (): Promise<void> => {
+    for (let round = 0; round < 3; round += 1) { renderer.flushPassiveEffects(); await settle(); }
+    renderer.flushPassiveEffects();
+  };
+  await update();
+  return { update };
+}
+
+const words = (total: PriceTotalsPlain): string => `${total.atLeast ? "至少" : ""}${total.words ?? "未知"}`;
+const cells = (): Record<string, string> => Object.fromEntries(card.body!.tier!.cells.map((cell) => [cell.value, words(cell.total)]));
+
+/** 点头那一刻封住的每一份请求，由出价人再报一次价。 */
+async function sealed(): Promise<{ resolutions: unknown[]; cny: number }> {
+  const { shots, unsendable } = await approveCanvasRequests({
+    plan: { waves: [canvas().nodes.map((node) => node.id)], edgesUsed: [] },
+    graph: { nodes: canvas().nodes, edges: canvas().edges },
+    projectTarget: { projectId: PROJECT } as never,
+  });
+  expect([...unsendable.values()]).toEqual([]);
+  const quotes = await Promise.all(shots.map((shot) => quote({ vendorKey: shot.vendor, request: shot.approved.requests[0] } as VendorPriceRequest)));
+  const usd = quotes.reduce((sum, price) => sum + (price && "usd" in price && price.usd ? price.usd : Number.NaN), 0);
+  return { resolutions: shots.map((shot) => shot.approved.requests[0].extras?.resolution), cny: Math.round(usd * 671.2) / 100 };
+}
+
+beforeAll(() => {
+  setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
+  registerOnboardingIpc();
+  registerGenerationModelDefaultsIpc();
+});
+beforeEach(async () => {
+  await i18n.changeLanguage("zh-CN");
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
+  host.handOverSpend.mockReset().mockResolvedValue({ ok: true, code: "handed_over" });
+  host.discardSpend.mockReset().mockResolvedValue({ ok: true, code: "discarded" });
+  setSendCostUnit("cny");
+});
+afterEach(() => {
+  while (closing.length) closing.pop()!();
+  leaveWorld();
+  world.cleanup();
+  vi.unstubAllGlobals();
+});
+afterAll(() => { resetGenerationModelDefaultsForTest(); });
+
+const fresh = (): World => buildWorld({ projects: [], encryptedApiKeys: KEYS });
+
+describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
+  it("三条 5 秒：两格 ¥1.83 / ¥3.93，换一格当场变，点「生成」封住的就是那一档、那个数，关掉重开还停在那一格", async () => {
+    await enter(fresh());
+    expect(readGenerationModelDefaults(), "空 profile 第一次起：盘上只多这一档，没替他选型号").toEqual({ schemaVersion: 2, byKind: {}, starterVideoResolution: "480p" });
+    await landVideos([{ seconds: 5 }, { seconds: 5 }, { seconds: 5 }]);
+    const { update } = await openCard();
+    expect(card.body!.tier!.selected).toBe("480p");
+    expect(cells()).toEqual({ "480p": "¥1.83", "720p": "¥3.93" });
+    expect(card.slot!.total?.text).toBe("约 ¥1.83");
+    expect(await sealed()).toEqual({ resolutions: ["480p", "480p", "480p"], cny: 1.83 });
+
+    card.body!.onTier("720p");
+    await update();
+    expect(card.body!.tier!.selected).toBe("720p");
+    expect(cells(), "两格的价不因为换了一格就变").toEqual({ "480p": "¥1.83", "720p": "¥3.93" });
+    expect(card.slot!.total?.text).toBe("约 ¥3.93");
+    expect(card.slot!.actionsDisabled, "两档的价早就问回来了，换完马上能按").toBeUndefined();
+    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], cny: 3.93 });
+
+    card.primary();
+    await update();
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ["s1", "s2", "s3"] });
+    await reopen();
+    expect(getStarterVideoResolution()).toBe("720p");
+    await landVideos([{ seconds: 5 }]);
+    expect(canvas().nodes[0]!.meta).toMatchObject({ modelAuto: true, resolution: "720p" });
+    await openCard();
+    expect(card.body!.tier!.selected).toBe("720p");
+  });
+
+  it("有一条 20 秒：它用 2.5，两格一起管，写的是整批的数", async () => {
+    await enter(fresh());
+    await landVideos([{ seconds: 5 }, { seconds: 5 }, { seconds: 20 }]);
+    expect(canvas().nodes.map((node) => node.meta!.modelKey)).toEqual(["doubao-seedance-2.0", "doubao-seedance-2.0", "doubao-seedance-2.5"]);
+    const { update } = await openCard();
+    expect(cells()).toEqual({ "480p": "¥14.12", "720p": "¥31.62" });
+    expect((await sealed()).cny).toBe(14.12);
+    card.body!.onTier("720p");
+    await update();
+    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], cny: 31.62 });
+  });
+
+  it("有一条是他自己挑的型号：换格不动它，两格写的仍是整批的数", async () => {
+    await enter(fresh());
+    await landVideos([{ seconds: 5 }, { seconds: 5, picked: "doubao-seedance-2.5" }]);
+    const { update } = await openCard();
+    const [mine] = canvas().nodes.filter((node) => node.meta!.modelAuto !== true);
+    const before = structuredClone(mine!.meta);
+    const { "720p": sharp } = cells();
+    card.body!.onTier("720p");
+    await update();
+    expect(canvas().nodes.find((node) => node.id === mine!.id)!.meta).toEqual(before);
+    expect(`¥${(await sealed()).cny}`).toBe(sharp);
+  });
+
+  it("都是他自己挑的型号：没有两格", async () => {
+    await enter(fresh());
+    await landVideos([{ seconds: 5, picked: "doubao-seedance-2.5" }]);
+    await openCard();
+    expect(card.body!.tier).toBeUndefined();
+  });
+
+  it("在设置里定过默认视频模型：没有两格；改回自动，两格回来、还停在记住的那一格", async () => {
+    await enter(fresh());
+    await saveDefaults({ ...readGenerationModelDefaults(), starterVideoResolution: "720p", byKind: { video: { vendorKey: "apimart", modelKey: "doubao-seedance-2.5" } } });
+    await reopen();
+    await landVideos([{ seconds: 5 }]);
+    await openCard();
+    expect(card.body!.tier).toBeUndefined();
+    await saveDefaults({ ...readGenerationModelDefaults(), byKind: {} });
+    await reopen();
+    await openCard();
+    expect(card.body!.tier!.selected).toBe("720p");
+  });
+});
+
+describe("什么时候记住：点「生成」、切到「直接生成」；换了又取消不记", () => {
+  const press = {
+    "720p": () => card.body!.onTier("720p"),
+    "480p": () => card.body!.onTier("480p"),
+    生成: () => card.primary(),
+    取消: () => card.discard(),
+    切直接生成: () => card.settleTier(),
+  } as const;
+  it.each<[Array<keyof typeof press>, string]>([
+    [["切直接生成"], "480p"],
+    [["720p", "生成"], "720p"],
+    [["720p", "取消"], "480p"],
+    [["720p", "480p", "生成"], "480p"],
+    [["720p", "切直接生成", "取消"], "720p"],
+    [["切直接生成", "取消"], "480p"],
+    [["切直接生成", "720p", "取消"], "480p"],
+    [["切直接生成", "720p", "生成"], "720p"],
+  ])("%j → 以后按 %s", async (steps, remembered) => {
+    await enter(fresh());
+    await landVideos([{ seconds: 5 }]);
+    const { update } = await openCard();
+    for (const step of steps) { press[step](); await update(); }
+    expect(readGenerationModelDefaults().starterVideoResolution).toBe(remembered);
+  });
+
+  it("宿主没收下这一下（没交出去）：不记", async () => {
+    await enter(fresh());
+    host.handOverSpend.mockResolvedValue({ ok: false, code: "quote_changed" });
+    await landVideos([{ seconds: 5 }]);
+    const { update } = await openCard();
+    press["720p"]();
+    await update();
+    press.生成();
+    await update();
+    expect(readGenerationModelDefaults().starterVideoResolution).toBe("480p");
+  });
+});
+
+describe("老用户：一点感觉不到", () => {
+  it.each(["v0.24.1-four-rows", "main-by-scene"])("升级前的真数据 %s：没有两格，点「生成」以后盘上那份一个字节都没变", async (id) => {
+    await enter(seedOldUserData(id));
+    const before = JSON.stringify(readGenerationModelDefaults());
+    expect(getStarterVideoResolution()).toBeNull();
+    canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT);
+    useGenerationCanvasStore.setState({ projectId: PROJECT, isReady: true });
+    canvas().addNode({ kind: "video", prompt: "雨夜", meta: { modelKey: "doubao-seedance-2.0", modelVendor: "apimart", modelAuto: true, duration: 5, resolution: "480p", archetype: { id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" } } });
+    const { update } = await openCard();
+    expect(card.body!.tier).toBeUndefined();
+    card.settleTier();
+    card.primary();
+    await update();
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(readGenerationModelDefaults())).toBe(before);
+  });
+});

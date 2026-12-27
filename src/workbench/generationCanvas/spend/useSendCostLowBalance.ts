@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
 import { resolveQuoteVendorDisplayName } from './useSendCost'
-import { markTopUpOpened, useVendorBalance } from './useVendorBalance'
+import { openTopUp, useVendorBalance } from './useVendorBalance'
 
 export type ComposerLowBalanceAction = {
   shortfallText: string
@@ -31,9 +31,7 @@ export function useSendCostLowBalance(
     [idle, quote, balance, t, i18n.language, vendorName],
   )
   const onTopUp = React.useCallback(() => {
-    if (!lowBalance) return
-    if (vendorKey) markTopUpOpened(vendorKey)
-    window.open(lowBalance.topUpUrl, '_blank', 'noopener,noreferrer')
+    if (lowBalance && vendorKey) openTopUp(vendorKey, lowBalance.topUpUrl)
   }, [lowBalance, vendorKey])
 
   if (!lowBalance) return undefined

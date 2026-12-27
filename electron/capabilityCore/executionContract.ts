@@ -37,6 +37,8 @@ export type PlanCandidate = {
   references: PlanAssetReference[];
   /** Draft provenance only. A frame change can replace this default, never an authored option. */
   derivedVideoAspectKey?: string | null;
+  /** Draft provenance only: the host picked this model for a new install that named none. Naming one clears it. */
+  modelAuto?: true | null;
   sealedContractHash?: string;
 };
 

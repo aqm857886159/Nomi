@@ -4,7 +4,7 @@ import type { VendorAccountBalance } from '../../../../electron/shared/contracts
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import {
   BALANCE_TTL_MS,
-  markTopUpOpened,
+  openTopUp,
   resetVendorBalanceCacheForTest,
   useVendorBalance,
 } from './useVendorBalance'
@@ -23,6 +23,7 @@ describe('useVendorBalance（独立于约价钩子：TTL 过期主动回退 + �
   let latest: VendorAccountBalance | null = null
   let renderer: ReturnType<typeof createReactTestRenderer>
   let focusListeners: Array<() => void> = []
+  const open = vi.fn()
 
   function Probe({ vendorKey }: { vendorKey?: string }) {
     latest = useVendorBalance(vendorKey)
@@ -33,6 +34,7 @@ describe('useVendorBalance（独立于约价钩子：TTL 过期主动回退 + �
     vi.useFakeTimers()
     latest = null
     focusListeners = []
+    open.mockClear()
     resetVendorBalanceCacheForTest()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false)
     renderer = createReactTestRenderer()
@@ -48,6 +50,7 @@ describe('useVendorBalance（独立于约价钩子：TTL 过期主动回退 + �
   function stubWindow(readBalance: (payload: { vendorKey: string }) => Promise<VendorAccountBalance | null>) {
     vi.stubGlobal('window', {
       nomiDesktop: { onboarding: { vendorAccountBalance: readBalance } },
+      open,
       setTimeout: globalThis.setTimeout.bind(globalThis),
       clearTimeout: globalThis.clearTimeout.bind(globalThis),
       addEventListener: (type: string, fn: () => void) => {
@@ -102,7 +105,8 @@ describe('useVendorBalance（独立于约价钩子：TTL 过期主动回退 + �
     await flushMicrotasks()
     expect(latest?.remainCredits).toBe(1)
 
-    markTopUpOpened('apimart')
+    openTopUp('apimart', 'https://apimart.ai/console')
+    expect(open).toHaveBeenCalledWith('https://apimart.ai/console', '_blank', 'noopener,noreferrer')
     for (const listener of [...focusListeners]) listener()
     await flushMicrotasks()
 

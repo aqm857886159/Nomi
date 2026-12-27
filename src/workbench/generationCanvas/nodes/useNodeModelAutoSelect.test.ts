@@ -33,6 +33,7 @@ vi.mock('../../../ui/toast', () => ({ useToastStore: { getState: () => ({ push: 
 vi.mock('../model/generationModelDefaults', () => ({
   generationModelDefaultsLoaded: () => mocks.defaultsLoaded,
   getGenerationModelDefaults: () => mocks.defaults,
+  getStarterVideoResolution: () => null,
   loadGenerationModelDefaults: async () => {},
   subscribeGenerationModelDefaults: () => () => {},
 }))

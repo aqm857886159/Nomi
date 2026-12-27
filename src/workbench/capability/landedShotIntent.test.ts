@@ -159,6 +159,39 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     expect(meta.generate_audio).toBe(false)
   })
 
+  describe('宿主替新装的人挑的那一镜（modelAuto）', () => {
+    const cheap: Partial<LandedShotCandidate> = { vendor: 'apimart', modelKey: 'doubao-seedance-2.0', variantId: 'mini', modelAuto: true, parameters: { duration: 5, resolution: '480p' } }
+
+    it('他在确认卡上换成 720p，Agent 又把 5 秒改成 12 秒：720p 留着', async () => {
+      await land([shot(1, cheap)])
+      userSets('resolution', '720p')
+      await land([shot(2, { ...cheap, parameters: { duration: 12, resolution: '480p' } })])
+      expect(metaOf(landedNode())).toMatchObject({ duration: 12, resolution: '720p', modelAuto: true })
+    })
+
+    it('他在节点上自己挑过型号：宿主按时长重挑的不盖他的', async () => {
+      await land([shot(1, cheap)])
+      const mine = metaOf(landedNode())
+      useGenerationCanvasStore.getState().updateNode(landedNode().id, { meta: { ...mine, modelKey: 'kling-v3', modelAlias: 'kling-v3', modelAuto: false } })
+      await land([shot(2, { ...cheap, modelKey: 'magi-2', variantId: undefined, parameters: { duration: 5, resolution: '480p' } })])
+      expect(metaOf(landedNode())).toMatchObject({ modelKey: 'kling-v3', modelAuto: false })
+    })
+
+    it('这一次点名了型号：标记去掉', async () => {
+      await land([shot(1, cheap)])
+      await land([shot(2, { ...cheap, modelKey: 'kling-v3', variantId: undefined, modelAuto: undefined })])
+      expect(metaOf(landedNode()).modelKey).toBe('kling-v3')
+      expect(metaOf(landedNode())).not.toHaveProperty('modelAuto')
+    })
+
+    it('没有标记的草稿（老用户、点过名的）：落下去、改稿都不多出这一样', async () => {
+      await land([shot(1)])
+      expect(metaOf(landedNode())).not.toHaveProperty('modelAuto')
+      await land([shot(2, {}, { prompt: '逆光下的侧脸' })])
+      expect(metaOf(landedNode())).not.toHaveProperty('modelAuto')
+    })
+  })
+
   it('8. 用户在画布显式选择 auto 或 16:9 后，Agent 换竖屏首帧仍保留显式比例与标记', async () => {
     for (const explicit of ['auto', '16:9'] as const) {
       await land([shot(1, { modeId: 'i2v', parameters: { aspect_ratio: '1:1' }, derivedVideoAspectKey: 'aspect_ratio' })])

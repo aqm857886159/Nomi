@@ -150,8 +150,21 @@ export type SendCostPrinted = Readonly<{ text: string; unit: SendCostUnit }>
  * 所以同一份请求在这几处印出来的字逐字相同（不是各自再拼一遍）。
  */
 export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
+  const { text, unit } = sendCostPlain(quote, locale, preferred, t)
+  return { text: `${PRICE_PREFIX[quote.kind] ?? '≈'}${text}`, unit }
+}
+
+/** 上限 `≤`、下限 `≥`，其余口径都是约数。 */
+const PRICE_PREFIX: Partial<Record<PriceQuoteKind, string>> = { 'upper-bound': '≤', 'lower-bound': '≥' }
+
+/** 那一格里的数本身，不带前缀。 */
+function sendCostPlain(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
   const unit = resolveSendCostUnit(quote, preferred)
-  return { text: sendCostPillText(quote, locale, unit, t), unit }
+  const raw = quote.unit === 'credits' ? formatCreditValue(quote.credits, locale) : null
+  const text = raw !== null
+    ? (t ? t('generationCommon.composer.sendCost.creditsPill', { value: raw }) : `${raw} credits`)
+    : rawAmountForUnit(quote, locale, unit)
+  return { text, unit }
 }
 
 /** 一个单位桶的小计当成一份约价来印（同一个格式化函数）。 */
@@ -169,6 +182,23 @@ export const PRICE_TOTALS_JOINER = ' + '
  */
 export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; unknownCount: number }>
 
+/** 合计里的数本身，不带前缀：前缀由写它的那句话说（「约」「至少约」），或由 `priceTotalsText` 加成「≈」「≥」。 */
+export type PriceTotalsPlain = Readonly<{
+  parts: readonly SendCostPrinted[]
+  /** 写进一句话里的样子（「¥1.83」「2.72 积分」）；一个能印的小计都没有 → null，不印 0。 */
+  words: string | null
+  /** 有估不出的、或有一项是下限口径：只能说「至少」。 */
+  atLeast: boolean
+}>
+
+export function priceTotalsPlain(totals: PriceTotals, locale: string, preferred: SendCostUnit, t?: PriceTranslate): PriceTotalsPlain {
+  const parts = totals.subtotals.map((subtotal) => sendCostPlain(subtotalQuote(subtotal, 'estimate'), locale, preferred, t))
+  const words = totals.subtotals.map((subtotal, index) => (subtotal.unit === 'usd' && parts[index]!.unit === 'credits' && t
+    ? t('generationCommon.composer.sendCost.creditsWords', { value: parts[index]!.text })
+    : parts[index]!.text))
+  return { parts, words: words.length ? words.join(PRICE_TOTALS_JOINER) : null, atLeast: totals.unknownCount > 0 || totals.includesLowerBound }
+}
+
 /**
  * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
  * - 单一单位：和发送键印法一样（字一样，单位记号也一样）；
@@ -182,10 +212,9 @@ export function priceTotalsText(
   preferred: SendCostUnit,
   t?: PriceTranslate,
 ): PriceTotalsPrinted {
-  const atLeast = totals.unknownCount > 0 || totals.includesLowerBound
+  const plain = priceTotalsPlain(totals, locale, preferred, t)
   // 「≥」只加在最前面一次：第一段按下限口径印（发送键的「≥」写法，顶掉货币前的「≈」），其余段照常。
-  const parts = totals.subtotals.map((subtotal, index) =>
-    sendCostPrinted(subtotalQuote(subtotal, atLeast && index === 0 ? 'lower-bound' : 'estimate'), locale, preferred, t))
+  const parts = plain.parts.map((part, index) => ({ ...part, text: `${plain.atLeast && index === 0 ? '≥' : '≈'}${part.text}` }))
   return {
     parts,
     amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
@@ -206,13 +235,7 @@ export function sendCostPillText(
   unit: SendCostUnit = 'credits',
   t?: PriceTranslate,
 ): string {
-  const raw = quote.unit === 'credits' ? formatCreditValue(quote.credits, locale) : null
-  const value = raw !== null
-    ? (t ? t('generationCommon.composer.sendCost.creditsPill', { value: raw }) : `${raw} credits`)
-    : rawAmountForUnit(quote, locale, resolveSendCostUnit(quote, unit))
-  if (quote.kind === 'upper-bound') return `≤${value}`
-  if (quote.kind === 'lower-bound') return `≥${value}`
-  return `≈${value}`
+  return sendCostPrinted(quote, locale, unit, t).text
 }
 
 /** 单位切换菜单（`credits` 供应商返回 `[]`；纯 `usd` 无换算积分返回 `[cny, usd]`；`usd`+`credits` 返回 3 项）。 */

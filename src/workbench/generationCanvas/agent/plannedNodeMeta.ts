@@ -31,6 +31,8 @@ export type PlannedNodeModelInput = {
   params?: unknown;
   metadata?: unknown;
   derivedVideoAspectKey?: string;
+  /** 没人点名、替新装的人挑的（只来自宿主候选）。 */
+  modelAuto?: unknown;
 };
 
 function nonBlankString(value: unknown): string {
@@ -113,6 +115,7 @@ export function buildPlannedNodeMeta(
     modelAlias: entry?.modelAlias || modelKey,
     ...(entry?.label && { modelLabel: entry.label }),
     ...(persistedVendor && { modelVendor: persistedVendor, vendor: persistedVendor }),
+    ...(planned.modelAuto === true && { modelAuto: true }),
   };
   if (!entry) return identity;
 

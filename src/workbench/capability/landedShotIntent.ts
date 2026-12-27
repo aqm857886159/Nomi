@@ -56,6 +56,7 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   if (candidate?.modelKey) fields.model = fingerprint([candidate.vendor ?? '', candidate.modelKey])
   if (candidate?.modeId) fields.modeId = fingerprint(candidate.modeId)
   if (candidate?.variantId) fields.variantId = fingerprint(candidate.variantId)
+  if (candidate?.modelAuto) fields.modelAuto = fingerprint(true)
   for (const [key, value] of Object.entries(candidate?.parameters ?? {})) {
     fields[`param:${key}`] = fingerprint(candidate?.derivedVideoAspectKey === key ? { derived: value } : value)
   }
@@ -186,6 +187,16 @@ export function applyAgentRevision(
   const input = plannedInputFromCandidate(intent.candidate)
   const full = input ? buildPlannedNodeMeta(input, entryByKey) : undefined
   const meta: Record<string, unknown> = { ...currentMeta }
+  // 两头都是「没人点名、宿主替他挑的」：时长跨过 15 秒，宿主会换一个模型，这不是 Agent 或用户换的。
+  const hostPicked = Boolean(previous?.fields.modelAuto && next.fields.modelAuto)
+  if (hostPicked && currentMeta.modelAuto !== true) {
+    // 他自己在节点上挑过模型了，宿主的重挑不盖他的。
+    for (const key of ['model', 'modeId', 'variantId', 'modelAuto']) changed.delete(key)
+  } else if (hostPicked && full && !changed.has('param:resolution') && currentMeta.resolution !== undefined) {
+    // 他在确认卡上换过的清晰度跟着走，不退回起草时那一档。
+    full.resolution = currentMeta.resolution
+  }
+  if (changed.has('modelAuto') && !next.fields.modelAuto) delete meta.modelAuto
   if (changed.has('model')) {
     const replacement = full ?? {}
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])

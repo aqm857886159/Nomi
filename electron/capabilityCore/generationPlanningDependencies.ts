@@ -6,8 +6,7 @@ import type { createDocumentPlanAuthoring } from "./generationDocumentPlan";
 import type { createDraftAdmission, DraftNamesReceipt } from "./generationDraftAdmission";
 import type { GenerationPlanningCallDependencies } from "./mcpGenerationTools";
 import type { ProjectLeaseV2 } from "./projectLease";
-import type { AssetReferenceIdentity } from "./semanticGenerationCandidate";
-import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
+import type { AssetReferenceIdentity, SemanticGenerationDefaultResolver } from "./semanticGenerationCandidate";
 import type {
   VideoGenerationRecommendationInput,
   VideoGenerationRecommendationResult,
@@ -54,12 +53,7 @@ export type GenerationPlanningCoreDependencies = {
   }) => { providerReady: boolean; missingForSubmit?: string[] };
   videoModelCandidates?: readonly VideoModelCandidate[];
   /** Catalog-backed saved defaults used when scriptText leaves model fields unset. */
-  defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => {
-    moduleId: string;
-    providerId: string;
-    modelId: string;
-    mode: string;
-  } | undefined;
+  defaultModelForTaskKind?: SemanticGenerationDefaultResolver;
   recommendVideoGeneration?: (
     input: VideoGenerationRecommendationInput,
     candidates: readonly VideoModelCandidate[],

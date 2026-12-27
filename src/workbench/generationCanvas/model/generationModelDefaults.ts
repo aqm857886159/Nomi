@@ -14,6 +14,7 @@ import {
   type GenerationDefaultTaskKind,
   type GenerationModelDefault,
   type GenerationModelDefaults,
+  type StarterVideoResolution,
 } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 
 /** 只按媒介（图片 / 视频）存默认；按任务另存一份的写法（已删的「按场景细分」）在类型上写不出来。 */
@@ -21,11 +22,13 @@ export type GenerationModelDefaultMap = Partial<Record<GenerationDefaultMediaKin
 
 // 渲染层统一从本模块取类型与映射函数，避免直连主进程 settings 目录触发边界门岗。
 export { mediaKindForTaskKind }
-export type { GenerationDefaultMediaKind, GenerationDefaultTaskKind, GenerationModelDefault }
+export type { GenerationDefaultMediaKind, GenerationDefaultTaskKind, GenerationModelDefault, StarterVideoResolution }
 
 const EMPTY: GenerationModelDefaultMap = {}
 
 let snapshot: GenerationModelDefaultMap = EMPTY
+/** 盘上那份里「新装的人停在哪一格」。和两项默认分开放，设置页存两项时不会把它带丢。 */
+let starterResolution: StarterVideoResolution | null = null
 let loadPromise: Promise<GenerationModelDefaultMap> | null = null
 let loaded = false
 const listeners = new Set<() => void>()
@@ -37,6 +40,22 @@ function emit(): void {
 /** 同步读当前快照。**用它之前先问 generationModelDefaultsLoaded()**。 */
 export function getGenerationModelDefaults(): GenerationModelDefaultMap {
   return snapshot
+}
+
+/**
+ * 新装的人，视频「自动」停在哪一格；老用户 = null，「自动」照旧走推荐梯队。
+ * 手选了固定视频模型时它还在（改回自动接着用），那时没点名的镜头本来就不走自动。
+ */
+export function getStarterVideoResolution(): StarterVideoResolution | null {
+  return starterResolution
+}
+
+/**
+ * 他没定过默认视频模型时，「自动」此刻停在哪一格——确认卡的两格、「直接生成」那一句都只问它。
+ * 老用户、或在设置里定了固定视频模型的人 = null，两格不出来。
+ */
+export function getUnpickedVideoResolution(): StarterVideoResolution | null {
+  return snapshot.video ? null : starterResolution
 }
 
 /** 偏好是否已经从磁盘装好。没装好时调用方必须等待订阅通知再落默认模型。 */
@@ -51,8 +70,9 @@ export function subscribeGenerationModelDefaults(listener: () => void): () => vo
   }
 }
 
-function applySnapshot(next: GenerationModelDefaultMap): GenerationModelDefaultMap {
+function applySnapshot(next: GenerationModelDefaultMap, starter: StarterVideoResolution | null): GenerationModelDefaultMap {
   snapshot = next
+  starterResolution = starter
   loaded = true
   emit()
   return snapshot
@@ -68,8 +88,8 @@ function toMap(value: GenerationModelDefaults | undefined): GenerationModelDefau
   return map
 }
 
-function toContract(map: GenerationModelDefaultMap): GenerationModelDefaults {
-  return { schemaVersion: 2, byKind: toMap({ schemaVersion: 2, byKind: map }) }
+function toContract(map: GenerationModelDefaultMap, starter: StarterVideoResolution | null): GenerationModelDefaults {
+  return { schemaVersion: 2, byKind: toMap({ schemaVersion: 2, byKind: map }), ...(starter ? { starterVideoResolution: starter } : {}) }
 }
 
 /**
@@ -80,37 +100,49 @@ export function loadGenerationModelDefaults(): Promise<GenerationModelDefaultMap
   if (loaded) return Promise.resolve(snapshot)
   if (loadPromise) return loadPromise
   const bridge = getDesktopBridge()?.settings?.generationModelDefaults
-  if (!bridge?.get) return Promise.resolve(applySnapshot(EMPTY))
+  if (!bridge?.get) return Promise.resolve(applySnapshot(EMPTY, null))
   loadPromise = bridge
     .get()
-    .then((value: GenerationModelDefaults | undefined) => applySnapshot(toMap(value)))
-    .catch(() => applySnapshot(EMPTY))
+    .then((value: GenerationModelDefaults | undefined) => applySnapshot(toMap(value), value?.starterVideoResolution ?? null))
+    .catch(() => applySnapshot(EMPTY, null))
     .finally(() => {
       loadPromise = null
     })
   return loadPromise
 }
 
-/** 写盘 + 立即更新本地快照（乐观），让同步 getter 马上看到新值、不用等 IPC 回来。 */
-export async function saveGenerationModelDefaults(
-  next: GenerationModelDefaultMap,
-): Promise<GenerationModelDefaultMap> {
-  applySnapshot({ ...next })
+async function store(next: GenerationModelDefaultMap, starter: StarterVideoResolution | null): Promise<GenerationModelDefaultMap> {
+  applySnapshot({ ...next }, starter)
   const bridge = getDesktopBridge()?.settings?.generationModelDefaults
   if (!bridge?.set) return snapshot
   try {
-    const stored = await bridge.set(toContract(next))
-    return applySnapshot(toMap(stored))
+    const stored = await bridge.set(toContract(next, starter))
+    return applySnapshot(toMap(stored), stored.starterVideoResolution ?? null)
   } catch {
     return snapshot
   }
 }
 
+/** 写盘 + 立即更新本地快照（乐观），让同步 getter 马上看到新值、不用等 IPC 回来。新装的那一档原样带回去。 */
+export function saveGenerationModelDefaults(next: GenerationModelDefaultMap): Promise<GenerationModelDefaultMap> {
+  return store(next, starterResolution)
+}
+
+/**
+ * 记住确认卡停在哪一格：以后「自动」和「直接生成」都按它出。只有两个时刻会调——点「生成」、切成「直接生成」；
+ * 换了又取消不调。老用户没有这一档，调了也不写。
+ */
+export async function rememberStarterVideoResolution(next: StarterVideoResolution): Promise<void> {
+  if (!starterResolution || starterResolution === next) return
+  await store(snapshot, next)
+}
+
 /** 仅供单测复位模块级状态。 */
 export function resetGenerationModelDefaultsForTest(
-  next: { defaults?: GenerationModelDefaultMap; loaded?: boolean } = {},
+  next: { defaults?: GenerationModelDefaultMap; starter?: StarterVideoResolution | null; loaded?: boolean } = {},
 ): void {
   snapshot = next.defaults ?? {}
+  starterResolution = next.starter ?? null
   loaded = next.loaded ?? false
   loadPromise = null
   listeners.clear()

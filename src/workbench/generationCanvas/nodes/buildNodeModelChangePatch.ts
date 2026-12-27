@@ -14,7 +14,8 @@ import {
   nodeSelectedModelAddress,
   controlStoredKeys,
 } from './controls/parameterControlModel'
-import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode } from './controls/archetypeMeta'
+import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode, withStarterTier } from './controls/archetypeMeta'
+import type { ResolvedAutoGenerationModel } from '../../../config/autoGenerationModel'
 import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { applyVideoAspectSeed, seedVideoAspectForModeSwitch, videoAspectSeedPatch } from './videoAspectSeed'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
@@ -27,6 +28,8 @@ export type BuildNodeModelChangePatchInput = {
   value: string
   vendor?: string
   modelAuto?: boolean
+  /** 新装的人选「自动」：连变体和清晰度一起落（见 `ResolvedAutoGenerationModel.starter`）。 */
+  starter?: ResolvedAutoGenerationModel['starter']
 }
 
 /** Apply a picker choice to this node only (SG-2: never mutates new-card defaults). */
@@ -45,6 +48,7 @@ export function buildNodeModelChangePatch({
   value,
   vendor,
   modelAuto = false,
+  starter,
 }: BuildNodeModelChangePatchInput): { meta: Record<string, unknown> } {
   // 旧数据（按槽存的首 / 尾帧键）先按**换模型前**看得见的顺序落成规范的一份参考列表：之后列表就不再动了。
   const previousArchetype = archetypeForNode(node)
@@ -90,7 +94,7 @@ export function buildNodeModelChangePatch({
   if (!nextArchetype) {
     delete nextMeta.archetype
   } else {
-    nextMeta = carryHumanModePreference(nextMeta, previousArchetype, nextArchetype)
+    nextMeta = withStarterTier(carryHumanModePreference(nextMeta, previousArchetype, nextArchetype), nextArchetype, starter)
   }
 
   // 换模型 = 重铺全部默认值（比例也在内，不让「明确选过」），默认值只问唯一出处（带入沿用后的方式，让编辑方式保留 auto）。

@@ -1,7 +1,7 @@
 import { createGenerationProviderBootstrap, type GenerationProviderBootstrap } from "./generationProviderBootstrap";
 import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
 import type { ModuleRegistry } from "./moduleRegistry";
-import { createGenerationDefaultModelResolver, type GenerationStoryboardDefault } from "./generationDefaultModelResolver";
+import { generationDefaultModelResolverFor, type GenerationDefaultModelResolver } from "./generationDefaultModelResolver";
 import { deriveUsableVideoModelCandidates } from "./usableVideoModelCandidates";
 import { catalogRevisionToken, readCatalog } from "../catalog/catalogStore";
 import { PROFILE_KINDS, type CatalogState } from "../catalog/types";
@@ -9,8 +9,6 @@ import { normalizedMode } from "./generationCatalogTaskTarget";
 import { resolveCatalogShotPrice } from "../ai/onboarding/vendorPricePreview";
 import { createCatalogModelPricingResolver } from "../productionRun/catalogPricingResolver";
 import type { ModelPricing, ShotPrice, ShotPricingCandidateInput } from "../productionRun/shotPricing";
-import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
-import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 
 
 export type LiveGenerationRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
@@ -30,7 +28,7 @@ export type GenerationCallCatalog = Readonly<{
   resolveModelPricing?: (providerId: string, modelId: string) => ModelPricing | undefined;
   resolveShotPrice: (candidate: ShotPricingCandidateInput) => ShotPrice;
   videoModelCandidates?: ReturnType<typeof deriveUsableVideoModelCandidates>;
-  defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined;
+  defaultModelForTaskKind?: GenerationDefaultModelResolver;
 }>;
 
 /** 真目录某一版：宿主还拿到调用里要用的执行器。 */
@@ -123,7 +121,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
   // 这次调用之内不再变。设置页改了默认模型，下一次调用就读到（它存在另一份设置文件里，目录版本不会跟着变）。
   const open = (): LiveGenerationCallCatalog => {
     const version = currentVersion();
-    let defaults: ((taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined) | undefined;
+    let defaults: GenerationDefaultModelResolver | undefined;
     return {
       registry: version.registry,
       bootstrap: version.bootstrap,
@@ -131,7 +129,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
       resolveModelPricing: version.resolveModelPricing,
       resolveShotPrice: version.resolveShotPrice,
       get videoModelCandidates() { return version.videoModelCandidates; },
-      defaultModelForTaskKind: (taskKind) => (defaults ??= createGenerationDefaultModelResolver(version.state, readGenerationModelDefaults()))(taskKind),
+      defaultModelForTaskKind: (taskKind) => (defaults ??= generationDefaultModelResolverFor(version.state))(taskKind),
     };
   };
   return { openCall: open, current: open };

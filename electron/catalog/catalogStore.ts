@@ -31,6 +31,7 @@ import { antigravityConnection } from "../ai/antigravityConnection";
 import { extractLegacyStages } from "./legacyMappingMigration";
 import * as custom from "./customConfigStore";
 import * as networkConfig from "./networkConfigStore";
+import { writeFreshInstallGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import * as packages from "./catalogPackageFormat";
 import { invalidateProviderAdapterRunsForVendors } from "../providerAdapter/store";
 import { modelFormatInProgress } from "../providerAdapter/formatProgress";
@@ -193,7 +194,9 @@ export function ensureBuiltinModelSeeds(): void {
   const current = outcome.status === "ok" ? outcome.value : null;
   const base = current ? migrateCatalogForward(file.snapshotBeforeMigration(current), defaultCatalog, writeCatalog) : defaultCatalog();
   const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString(), { isFreshCatalog: current === null });
+  const neverInstalled = current === null && file.catalogLeftNoTrace();
   if (!current || changed) commitCatalogChange(state);
+  if (neverInstalled) writeFreshInstallGenerationModelDefaults();
 }
 
 let catalogBroadcaster: ((channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void) | undefined;

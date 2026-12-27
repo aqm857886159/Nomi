@@ -40,6 +40,16 @@ export function readCatalogFile(): ConfigFileReadResult<CatalogState> {
   return readConfigFile<CatalogState>(catalogPath(), isJsonRecord);
 }
 
+/**
+ * 这台机器上从来没有过模型目录 = 全新安装。目录文件不在还不够：读坏的那份会被改名留底（`model-catalog.broken-….json`），
+ * 下一次启动看着就像没有文件——那是老用户，留底和备份就是他来过的痕迹。
+ */
+export function catalogLeftNoTrace(): boolean {
+  const stem = `${path.basename(CATALOG_FILE, path.extname(CATALOG_FILE))}.`;
+  const root = getSettingsRoot();
+  return !fs.existsSync(root) || !fs.readdirSync(root).some((name) => name.startsWith(stem));
+}
+
 /** 盘上目录文件的原始字节（读缓存的键）；读不到返回 null，交给 readCatalogFile 走正规的缺失/失败路径。 */
 export function readCatalogFileBytes(): string | null {
   try {

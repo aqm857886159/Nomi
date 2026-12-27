@@ -44,6 +44,8 @@ export type MaterializeShotCandidateWire = {
   parameters?: Record<string, string | number | boolean>;
   /** Machine defaults remain editable when the connected first frame changes. */
   derivedVideoAspectKey?: string;
+  /** 没人点名、宿主替新装的人挑的模型。节点上就是「自动」那个标记，确认卡的两格清晰度只认它。 */
+  modelAuto?: true;
   /**
    * 候选钉住的参考（与 `PlanCandidate.references` 同序），换成**本项目素材库里的地址**过线。
    *

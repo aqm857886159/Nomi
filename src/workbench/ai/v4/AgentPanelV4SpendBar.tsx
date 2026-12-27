@@ -14,7 +14,8 @@
 // 标题行、卡体、拒绝原因的渐进披露和审批卡是同一份（`AgentPanelV4SlotShell.tsx` 的卡族零件），不各写一份。
 import React, { type JSX } from 'react'
 import { WorkbenchButton } from '../../../design'
-import { IconAlertTriangle, IconChevronRight, IconFocus2, StatusSpinner } from './AgentPanelV4Icons'
+import { cn } from '../../../utils/cn'
+import { IconAlertTriangle, IconChevronRight, IconExternalLink, IconFocus2, StatusSpinner } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
@@ -51,6 +52,27 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
         {price.summary ? <span data-v4-price-unknown-summary>{price.summary}</span> : null}
       </div>
     </details>
+  )
+}
+
+/**
+ * 按钮那一行左边：上面一行这一下扣多少，下面一行小字是从谁的账户扣（点开就是那一家的账户页）。
+ * 余额不够时上面换成短的「还差 X」：平常那一句隐着占住宽度，右边两颗按钮不跳。
+ */
+function V4SpendTotal({ total }: { total: NonNullable<InterventionData['total']> }): JSX.Element {
+  const { text, reserve, short, account } = total
+  return (
+    <span className="flex shrink-0 grow flex-col justify-center tabular-nums" data-v4-block="spend-total" {...(short ? { 'data-short': true } : {})}>
+      {text ? (
+        <span className="grid text-body-sm font-semibold leading-tight">
+          {reserve ? <span aria-hidden="true" className="invisible col-start-1 row-start-1">{reserve}</span> : null}
+          <span className={cn('col-start-1 row-start-1', short ? 'text-nomi-warning-ink' : 'text-nomi-ink')} data-v4-block="spend-total-amount">{text}</span>
+        </span>
+      ) : null}
+      {account ? (account.url
+        ? <a className="text-micro text-nomi-ink-60 underline underline-offset-2" href={account.url} target="_blank" rel="noopener noreferrer" title={account.hint} data-v4-block="spend-account">{account.text}</a>
+        : <span className="text-micro text-nomi-ink-60" title={account.hint} data-v4-block="spend-account">{account.text}</span>) : null}
+    </span>
   )
 }
 
@@ -110,6 +132,9 @@ export function V4SpendBar({
         <SlotRejectActions reject={reject} labels={labels} size="md" />
       ) : (
         // 安静次按钮在左、深色主按钮在右；否定钮是这一组最左的文字「取消」（设计系统 §1.9.1，右上角没有 ×）。
+        // 左边那一处钱放不下时自己占一行，两颗按钮折到下面，仍是一组、靠右。
+        <>
+        {data.total ? <V4SpendTotal total={data.total} /> : null}
         <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
           {dismiss}
           <WorkbenchButton
@@ -125,10 +150,12 @@ export function V4SpendBar({
             {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
             {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
             {data.confirmLabel ?? labels.confirm}
+            {data.confirmIcon === 'external' ? <IconExternalLink size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
             {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
             <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
           </WorkbenchButton>
         </span>
+        </>
       )}
     </V4Row>
   )
