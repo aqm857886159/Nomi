@@ -213,6 +213,17 @@ async function typingStation() {
       const committed = await win.locator('.workbench-preview-player__text-box').first().getAttribute('data-text-lines')
       expect(committed, `${id}：回车之后断在和打字时一样的地方`).toBe(lines)
       report.push(`打字 ${id} 断成 ${JSON.stringify(lines.split('\n'))}`)
+      // 改完字点中它：选框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
+      await win.locator('.workbench-preview-player__text-box').first().click()
+      const frame = await stage.boundingBox()
+      const chosen = await win.locator('.workbench-overlay-selection:visible').first().boundingBox()
+      const { file, width, height } = shots[index].shot
+      const words = ink(gray(file, width, height), width, height, typed[index].band)
+      const left = chosen.x - frame.x, right = left + chosen.width
+      expect(left <= words.left + 3 && right >= words.right - 3, `${id}：改字之后选框包住整句（框 ${left.toFixed(0)}–${right.toFixed(0)}，字 ${words.left}–${words.right}）`).toBe(true)
+      expect(chosen.width - (words.right - words.left), `${id}：选框不比字宽出一大截`).toBeLessThan(30)
+      await stage.screenshot({ path: path.join(OUT, `selected-after-edit-${id}.png`), scale: 'css' })
+      report.push(`ok  改字后选框 ${id} 框 ${left.toFixed(0)}–${right.toFixed(0)} 字 ${words.left}–${words.right}`)
     }
     expect(project.savedTimeline().textClips.map((clip) => clip.text), '打进去的字存住了').toEqual(typed.map((entry) => entry.to))
     const film = await exportFilm(win, project)
