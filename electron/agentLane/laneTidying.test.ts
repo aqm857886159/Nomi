@@ -15,8 +15,6 @@ import { loadPrepareCompaction } from './laneTidying.mts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 
 const isSummary = (raw: string) => raw.includes('context summarization assistant')
-/** 一次整理 pi 可能发两份请求：主的那份带整段旧对话，切在一回合中间时再多一小份。数次数只数主的。 */
-const isMainSummary = (raw: string) => isSummary(raw) && raw.includes('<conversation>')
 
 const PICTURE = /data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g
 /** 假供应商的数法：中文一字 1.1、其余三个字母一个、一张图 1,500。 */
@@ -89,7 +87,7 @@ async function talk({ window = 96_000, canvas = () => '画布', script = () => '
     lane: () => lane,
     context: () => lane.projection().usage.context,
     chat: () => requests.filter((raw) => !isSummary(raw)),
-    summaries: () => requests.filter(isMainSummary),
+    summaries: () => requests.filter(isSummary),
     choose: (at: LaneTidyAt) => { tidyAt = at; lane.refreshTidyAt() },
     reopen: async () => {
       const { sessionId } = lane
@@ -348,8 +346,8 @@ describe('他改过的要点', () => {
 
     await one.say('改完以后的第二句', { answer: long(3_000, '第二个回答') })
     await one.lane().execute({ kind: 'compact' })
-    // 切在一回合中间时 pi 分两份请求写，中间说的话在哪一份都算。
-    const second = one.requests.slice(one.requests.indexOf(sent) + 1).filter(isSummary).join('\n')
+    const [second, ...more] = one.requests.slice(one.requests.indexOf(sent) + 1).filter(isSummary)
+    expect(more).toEqual([])
     expect(second).toContain('改完以后的第一句')
     expect(second).toContain('第三镜不要慢动作')
     expect(one.parts('tidied')).toHaveLength(2)
@@ -359,6 +357,24 @@ describe('他改过的要点', () => {
     // 改过的话再整理一遍，仍然只有最近的一份能改。
     await one.reopen()
     expect(one.lane().projection().parts.flatMap((part) => (part.kind === 'tidied' ? [part.editable === true] : []))).toEqual([false, true])
+  })
+
+  it('他看到、改到的只有要点；他说过的原话照样跟着发给助手，改完、再整理一次都在', async () => {
+    const one = await talk({ window: 32_000, tidyAt: 'off', summary: () => ({ type: 'text', text: '主角穿红外套\n第三镜慢动作' }) })
+    for (let turn = 0; turn < 5; turn += 1) await one.say(`第 ${turn} 句话`, { answer: long(1_500, `回答 ${turn}`) })
+    await one.lane().execute({ kind: 'compact' })
+    expect(one.parts('tidied')).toEqual(['主角穿红外套\n第三镜慢动作'])
+    const { entryId } = one.lane().projection().parts.find((part) => part.kind === 'tidied')!
+    await one.lane().execute({ kind: 'edit-summary', entryId: entryId!, text: EDITED })
+    await one.say('改完以后', { answer: long(3_000, '改完以后的回答') })
+    expect(one.chat().at(-1)).toContain('第 0 句话')
+    expect(one.chat().at(-1)).toContain('以要点为准')
+
+    await one.say('再来一句', { answer: long(3_000, '再来的回答') })
+    await one.lane().execute({ kind: 'compact' })
+    expect(one.parts('tidied').at(-1)).toBe(EDITED)
+    await one.say('整理完接着', { answer: '好' })
+    for (const said of ['第 0 句话', '改完以后', '以要点为准']) expect(one.chat().at(-1)).toContain(said)
   })
 
   it('后台写要点时他改了旧的那份：那次写的作废，不盖掉他改的', async () => {

@@ -206,7 +206,7 @@ export function createLaneTidying(deps: {
     choiceChanged: (): void => {
       if (meter.limits().tidyAt === 'off') dropDraft();
     },
-    /** 按停以后一次请求也不多：要点分两份写时，第二份还没发，得一起停。 */
+    /** 按停以后一次请求也不多：正写着的那份一起停。 */
     stop: dropDraft,
     dispose: (): void => {
       closed = true;

@@ -1,5 +1,5 @@
 // Agent lane · 对话太长时，留什么、丢什么。什么时候动手归 `laneTidying.mts`，从哪一句切、写进对话文件是 pi 的 `AgentSession`；
-// 这里只有它不知道的：摘要里要留下创作者原话，同一样东西读了好几遍只留最后一遍，图太多先丢旧图。
+// 这里只有它不知道的：摘要后面要接上创作者原话，同一样东西读了好几遍只留最后一遍，图太多先丢旧图。
 // 丢掉的内容走 pi 的 `context_edit`：只影响发给模型的那份，原对话一字不改。
 import type { AgentMessage, StreamFn } from '@earendil-works/pi-agent-core';
 import type { Api, Model, RetryPolicy } from '@earendil-works/pi-ai';
@@ -11,7 +11,8 @@ import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/pr
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import { applyCreatorSummaryEdits, creatorSummaryEdits, creatorSummaryEditsForModel } from './laneSummaryEdits.mjs';
+import { CREATOR_WORDS_HEADING, splitLaneSummary } from '../shared/agentLane/laneProjection.js';
+import { applyCreatorSummaryEdits, creatorSummaryEdits, creatorSummaryEditsForModel, joinLaneSummary } from './laneSummaryEdits.mjs';
 
 /** 创作者的话带着附件和选区，进摘要前按「给写摘要的人看」展开；上次放回去的片子现状已经过期，不进；其余消息 pi 已经备好，原样用。 */
 function expandLaneInputs(messages: readonly AgentMessage[], options: OpenLaneOptions): Promise<AgentMessage[]> {
@@ -192,7 +193,6 @@ export function unchangedRead(
 const CREATOR_UTTERANCE_MAX_CHARS = 600;
 const CREATOR_WORDS_TOTAL_MAX_CHARS = 6_000;
 const CREATOR_UTTERANCE_OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读';
-const CREATOR_WORDS_HEADING = '创作者原话（按时间顺序，仅供核对偏好与约束）：';
 
 function textFromMessageContent(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -268,12 +268,14 @@ export async function summarizeLaneConversation(input: {
   const { session, model, streamFn, options, retry, event: { preparation, customInstructions, signal } } = input;
   const branch = session.branchEntries();
   const edits = creatorSummaryEdits(branch);
-  const [messagesToSummarize, turnPrefixMessages] = await Promise.all([
-    expandLaneInputs(preparation.messagesToSummarize, options),
-    expandLaneInputs(preparation.turnPrefixMessages, options),
-  ]);
+  // 切在一句话做到一半时，pi 会分两次写、中间拼一行英文标题。合成一次写：他看到的是一份要点，也少等一次、少花一次。
+  // 做到一半的那句不靠要点转述，`laneInputIntent` 照原样带着。
+  const messagesToSummarize = await expandLaneInputs([...preparation.messagesToSummarize, ...preparation.turnPrefixMessages], options);
   const result = await compact(
-    { ...preparation, messagesToSummarize, turnPrefixMessages },
+    {
+      ...preparation, messagesToSummarize, turnPrefixMessages: [], isSplitTurn: false,
+      ...(preparation.previousSummary === undefined ? {} : { previousSummary: splitLaneSummary(preparation.previousSummary).notes }),
+    },
     model,
     undefined,
     undefined,
@@ -290,6 +292,7 @@ export async function summarizeLaneConversation(input: {
     undefined,
     session.metadata.id,
   );
-  const creatorWords = formatCreatorWordsForCompaction(branch, result.firstKeptEntryId);
-  return { ...result, summary: applyCreatorSummaryEdits([result.summary, creatorWords].filter(Boolean).join('\n\n'), edits) };
+  const { notes, rest } = splitLaneSummary(result.summary);
+  const words = [rest, formatCreatorWordsForCompaction(branch, result.firstKeptEntryId)].filter(Boolean).join('\n\n');
+  return { ...result, summary: joinLaneSummary(applyCreatorSummaryEdits(notes, edits), words, edits.written.length > 0 || edits.removed.size > 0) };
 }

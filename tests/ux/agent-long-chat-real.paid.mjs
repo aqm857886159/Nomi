@@ -23,7 +23,6 @@ import {
   CONTEXT_RING, CREATION_PANEL, DOCUMENT, chooseAssistantModel, expandResidentPanel, hasToolResult,
   requireCurrentPersistedWorkbenchDocument, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
-import { lastUserText } from './full-walk/brain.mjs'
 
 const ROUNDS = Number(process.env.NOMI_REAL_ROUNDS || 10)
 const LABEL = process.env.NOMI_REAL_LABEL || 'run'
@@ -51,9 +50,11 @@ const fixtureShots = () => Array.from({ length: 30 }, (_, shot) =>
 // The no-key stand-in answers the actual SDK requests. Only the app can execute the tools.
 function answerChat(body, response) {
   const say = (text, id) => sendReply({ response, model: body.model, id, usage: () => measuredFixtureUsage(body, { type: 'text', text }) }, { type: 'text', text })
-  if (/context summarization assistant/.test(flattenRequestText(body))) return say(`**这条片子**\n- ${DECISION}`, 'notes')
-  if (lastUserText(body).includes(QUESTION)) return say(DECISION, 'recall')
-  const round = Number(/第 (\d+) 轮：/.exec(lastUserText(body))?.[1])
+  const sent = flattenRequestText(body)
+  if (/context summarization assistant/.test(sent)) return say(`**这条片子**\n- ${DECISION}`, 'notes')
+  // 看整份请求，不只看最后一句：做到一半整理过的话，他这句已经收进要点后面那段原话里了。
+  if (sent.includes(QUESTION)) return say(DECISION, 'recall')
+  const round = Math.max(0, ...[...sent.matchAll(/第 (\d+) 轮：/g)].map(([, number]) => Number(number)))
   if (!round) throw new Error('Missing long-chat request')
   const read = `read-${round}`
   const write = `write-${round}`

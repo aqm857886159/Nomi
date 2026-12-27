@@ -258,6 +258,16 @@ export function editedSummaryTarget(details: JsonValue | undefined): string | un
   return typeof target === 'string' ? target : undefined;
 }
 
+export const CREATOR_WORDS_HEADING = '创作者原话（按时间顺序，仅供核对偏好与约束）：';
+/** pi 会在要点后面接上读过、改过的文件清单，我们再接创作者说过的原话。 */
+const AFTER_NOTES = new RegExp(`(?:^|\\n)(?=<read-files>\\n|<modified-files>\\n|${CREATOR_WORDS_HEADING})`);
+
+/** 一条整理记录存的就是发给助手的那一整份。前面是要点，他看到、改到的只有这段；后面那段只给助手，老记录也是这样接的。 */
+export function splitLaneSummary(summary: string): { readonly notes: string; readonly rest: string } {
+  const at = summary.search(AFTER_NOTES);
+  return at === -1 ? { notes: summary.trim(), rest: '' } : { notes: summary.slice(0, at).trim(), rest: summary.slice(at).trim() };
+}
+
 function projectThinking(snapshot: LaneSnapshot, supportedLevels: readonly LaneThinkingLevel[]): LaneThinking {
   return {
     supportedLevels,
@@ -304,7 +314,7 @@ export function projectLaneSnapshot(
   for (const entry of entries) {
     if (entry.type !== 'compaction') continue;
     latestSummary = editedSummaryTarget(entry.details) ?? entry.id;
-    if (latestSummary !== entry.id) editedSummaries.set(latestSummary, entry.summary);
+    if (latestSummary !== entry.id) editedSummaries.set(latestSummary, splitLaneSummary(entry.summary).notes);
   }
   for (const entry of entries) {
     if (entry.type === 'custom') {
@@ -322,7 +332,7 @@ export function projectLaneSnapshot(
       // 改过的要点不另起一行：换掉它改的那一行里的字。那一行还没翻到，就等翻到时再换。
       if (editedSummaryTarget(entry.details)) continue;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'tidied',
-        text: editedSummaries.get(entry.id) ?? entry.summary,
+        text: editedSummaries.get(entry.id) ?? splitLaneSummary(entry.summary).notes,
         ...(entry.id === latestSummary ? { editable: true as const } : {}) });
       continue;
     }
