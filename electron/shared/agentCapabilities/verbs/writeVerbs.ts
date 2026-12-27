@@ -32,7 +32,6 @@ const text = z.string().trim().min(1);
 const names = z.array(text);
 const title = text.max(120);
 const prompt = z.string().min(1).max(8_000);
-const dialogue = z.string();
 const planId = text.max(160);
 const newPlan = planId.optional().describe("Plan id, or \"new\" (default current plan)");
 const media = z.enum(["image", "video"]);
@@ -57,20 +56,19 @@ const cardDetails = z.object({
 const references = names.max(30).optional().describe("Asset ids from look_at_media");
 const shotFields = {
   title: title.optional().describe("Short title (user language)"),
-  prompt: prompt.describe("Visual, motion & camera prompt (user language)"),
-  dialogue: dialogue.optional().describe("Exact lines as Name: words, not in prompt"),
+  prompt: prompt.describe("Visual, motion, camera; quoted speech with speaker (user language)"),
   durationSec: z.number().optional().describe("Seconds"),
   references,
   anchorIds: names.optional().describe("Cards from add_anchors"),
-  firstFramePrompt: prompt.optional().describe("First-frame still"),
+  firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
   sceneId: text.optional().describe("Shared scene id"),
 };
 export const addShotsSchema = z.object({
   shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
-  media: media.describe("Kind"),
+  media: media.describe("image or video"),
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
-  firstFrameModel: text.optional().describe("Image model"),
+  firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
   operationId: newPlan,
 }).strict();
 export const addAnchorsSchema = z.object({
@@ -87,14 +85,13 @@ export const updateShotsSchema = z.object({
     shotId: text.describe("Shot, card or node id"),
     title: title.optional().describe("New title"),
     prompt: prompt.optional().describe("New prompt"),
-    dialogue: dialogue.optional().describe("New lines, empty = none"),
     durationSec: shotFields.durationSec,
     references: references.describe("Replacement list"),
     anchorIds: names.optional().describe("Replacement list"),
-    firstFramePrompt: prompt.optional().describe("First-frame still"),
-    firstFrameModel: text.optional().describe("Image model"),
+    firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
+    firstFrameModel: text.optional().describe("Image model for first frame"),
     sceneId: text.optional().describe("Scene id"),
-    media: media.optional().describe("Kind"),
+    media: media.optional().describe("image or video"),
     ...shotModelSettings,
     card: cardDetails.optional().describe("Card fields only"),
     reset: names.optional().describe("Fields/settings to reset"),
@@ -174,11 +171,11 @@ export function writeVerbs(): VerbDeclaration[] {
     ...writing, name: "add_shots", schema: addShotsSchema, effectGroups: ["canvas-node-creation"],
     describe: {
       does: "Draft new shots (stills or clips) in a plan.",
-      useWhen: "New shots, or splitting text into shots.",
-      notWhen: "Edit shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
-      params: "Top-level settings apply to all. Unsupported values snap or drop (report both).",
+      useWhen: "Creating new shots or splitting text into shots.",
+      notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
+      params: "Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both).",
     },
-    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
+    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，小周推开店门说：「有人吗？」","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
   };
   const addAnchors: VerbDeclaration = {
@@ -195,9 +192,9 @@ export function writeVerbs(): VerbDeclaration[] {
     ...writing, name: "update_shots", schema: updateShotsSchema,
     describe: {
       does: "Edit existing shots or reference cards.",
-      useWhen: "Changing prompt, lines, duration, model, settings or references.",
+      useWhen: "Changing prompt, title, duration, ratio, model, settings or references.",
       notWhen: "New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text.",
-      params: "Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; options merge by name.",
+      params: "Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name.",
     },
     examples: [{ when: "Change two existing shots.", arguments: {"items":[{"shotId":"shot-3","prompt":"近景，她抬头看向窗外，手停在杯沿","durationSec":5},{"shotId":"shot-5","aspectRatio":"9:16"}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["items"] }),

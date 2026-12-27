@@ -24,21 +24,21 @@ import { createSpendOfferRowsStore, SpendOfferRowsContext, type SpendOfferRows }
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
 import { revealNodeFromChat } from './revealNodeFromChat'
 
-const DIALOGUE = ['小周：您好，外卖到了。', '陈阿姨：小周？你是……', '']
+const PROMPTS = ['小周站在门口说：「您好，外卖到了。」', '陈阿姨愣住：“小周？你是……”他没有回答：“嗯。”', '画面 3\n第二行']
 const usd = (amount: number) => ({ kind: 'estimate' as const, origin: 'snapshot' as const, asOf: '2026-12-27', unit: 'usd' as const, usd: amount, credits: amount * 10, creditsConversionAsOf: '2026-12-27', source: 'test' })
 
 function shots(patch: (index: number) => Partial<GenerationCanvasNode> = () => ({})): GenerationCanvasNode[] {
-  return DIALOGUE.map((dialogue, index) => ({
-    id: `n${index}`, kind: 'video', title: `镜${index + 1}`, prompt: `画面 ${index + 1}\n第二行`, categoryId: 'shots', position: { x: 0, y: 0 }, status: 'idle',
-    meta: { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' }, modelAuto: true, resolution: '480p', size: '9:16', duration: 5, dialogue },
+  return PROMPTS.map((prompt, index) => ({
+    id: `n${index}`, kind: 'video', title: `镜${index + 1}`, prompt, categoryId: 'shots', position: { x: 0, y: 0 }, status: 'idle',
+    meta: { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' }, modelAuto: true, resolution: '480p', size: '9:16', duration: 5 },
     ...patch(index),
   } as unknown as GenerationCanvasNode))
 }
 
 const offer: SpendOfferRows = {
   operationId: 'op-1', busy: false, onExclude: vi.fn(), onRestore: vi.fn(),
-  pointers: DIALOGUE.map((_, index) => ({ shotId: `s${index}`, nodeId: `n${index}`, shotRef: `镜 ${index + 1}`, removed: false, exclusion: 'exclude' as const })),
-  asking: { nodeIds: ['n0', 'n1', 'n2'], totals: sumPricesByUnit(DIALOGUE.map(() => ({ vendorKey: 'apimart', price: usd(0.090756) }))) },
+  pointers: PROMPTS.map((_, index) => ({ shotId: `s${index}`, nodeId: `n${index}`, shotRef: `镜 ${index + 1}`, removed: false, exclusion: 'exclude' as const })),
+  asking: { nodeIds: ['n0', 'n1', 'n2'], totals: sumPricesByUnit(PROMPTS.map(() => ({ vendorKey: 'apimart', price: usd(0.090756) }))) },
 }
 
 let host: HTMLDivElement
@@ -54,9 +54,9 @@ function handedOver(shotIds = ['s0', 's1', 's2']): void {
   useProductionCanvasLandingStore.getState().setRuns('p1', { batch: {
     runId: 'batch', gates: [], jobs: [],
     generationPlan: {
-      operationId: 'op-1', shots: DIALOGUE.map((_, index) => ({ shotId: `s${index}`, nodeId: `n${index}` })),
+      operationId: 'op-1', shots: PROMPTS.map((_, index) => ({ shotId: `s${index}`, nodeId: `n${index}` })),
       presentations: [{
-        shotIds: DIALOGUE.map((_, index) => `s${index}`), fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+        shotIds: PROMPTS.map((_, index) => `s${index}`), fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
         handOvers: shotIds.map((shotId) => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } })),
       }],
     },
@@ -101,10 +101,10 @@ describe('等他点头的时候', () => {
     expect(revealNodeFromChat).toHaveBeenCalledWith(expect.objectContaining({ nodeId: 'n1' }))
   })
 
-  it('他在节点里改了对白，这一行跟着变', async () => {
+  it('他在提示词里改了那句话，这一行跟着变；把引号里的话删掉就写画面', async () => {
     await mount()
-    await paint(shots((index) => (index === 0 ? { meta: { ...shots()[0]!.meta, dialogue: '小周：有人在家吗？' } } : {})))
-    expect(lines()[0]!.textContent).toBe('1「有人在家吗？」')
+    await paint(shots((index) => [{ prompt: '小周站在门口说："有人在家吗？"' }, { prompt: '门开了一半' }][index] ?? {}))
+    expect(lines().map((line) => line.textContent)).toEqual(['1「有人在家吗？」', '2门开了一半', '3画面 3'])
   })
 
   it('老用户（在设置里定过、或从来没有便宜档）也是这一种行', async () => {
@@ -124,7 +124,7 @@ describe('等他点头的时候', () => {
 
   it('只出图的写名字，不写第几条；几个名字开头一样时先截开头，分得清', async () => {
     await mount()
-    await paint(shots((index) => ({ kind: 'image', title: `雨后清晨的老街角 外卖员 ${index + 1}`, meta: {} })))
+    await paint(shots((index) => ({ kind: 'image', title: `雨后清晨的老街角 外卖员 ${index + 1}`, prompt: '招牌上写着「开业大吉」', meta: {} })))
     expect(lines().map((line) => line.textContent)).toEqual([1, 2, 3].map((index) => `雨后清晨的老街角 外卖员 ${index}`))
     expect(host.querySelectorAll('[data-line-number]')).toHaveLength(0)
     expect([...host.querySelectorAll('[data-node-pointer-title-tail]')].map((tail) => tail.textContent)).toEqual(['外卖员 1', '外卖员 2', '外卖员 3'])

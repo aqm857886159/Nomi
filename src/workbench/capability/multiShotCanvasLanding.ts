@@ -267,7 +267,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
             ...(shot.role === 'anchor' && shot.anchorKind === 'prop' ? { [ANCHOR_KIND_META_KEY]: 'prop' } : {}),
             ...candidateStamp(shot.candidate),
             // 这一次从起草写进节点的是哪几样（指纹）：Agent 之后改稿只写它真改了的那几样。
-            ...(shot.candidate ? intentStampMeta({ candidate: shot.candidate, prompt: shot.prompt, title: shot.title, dialogue: shot.dialogue }, shot.role === 'anchor' ? undefined : []) : {}),
+            ...(shot.candidate ? intentStampMeta({ candidate: shot.candidate, prompt: shot.prompt, title: shot.title }, shot.role === 'anchor' ? undefined : []) : {}),
           },
         }
       }),

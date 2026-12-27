@@ -7,7 +7,6 @@ import {
   canvasReadSemanticInputSchema,
   projectCanvasRead,
 } from "./canvasRead";
-import { projectCanvasForAgent } from "./canvasReadCompact";
 
 const FORBIDDEN_RESULT_KEYS = [
   "raw",
@@ -105,13 +104,6 @@ describe("canvas.read canonical contract", () => {
     const picked = { id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" };
     expect(readBack({ ...identity, archetype: picked })).toMatchObject({ variantId: "mini", modeId: "t2v" });
     expect(readBack({ ...identity, variantId: "fast", modeId: "omni" })).toEqual(readBack(identity));
-  });
-  it("读得到这一镜说的话：他在画布上改过的那一份，和提示词分开；没有这一格的照旧不带", () => {
-    const readBack = (meta: Record<string, unknown>) => projectCanvasRead({ nodes: [{ id: "s1", kind: "video", prompt: "雨夜的旧书店", position: { x: 0, y: 0 }, meta }], edges: [] });
-    const read = readBack({ dialogue: "阿泽：走。" });
-    expect(read.nodes[0]).toMatchObject({ prompt: "雨夜的旧书店", dialogue: "阿泽：走。" });
-    expect(JSON.stringify(projectCanvasForAgent(read))).toContain("dialogue: 阿泽：走。");
-    expect(readBack({}).nodes[0]).not.toHaveProperty("dialogue");
   });
   it("owns the exact canonical identity, aliases, policy, port, and honest exposure", () => {
     expect(CANVAS_READ_CAPABILITY).toEqual({

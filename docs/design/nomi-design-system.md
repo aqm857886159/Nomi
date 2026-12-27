@@ -1109,7 +1109,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 密度 | 形态 | 规格 |
 |---|---|---|
 | `card`（P1 镜像小卡）| 标题行在框外、画面框、下面一行只读摘要 | 标题行高 22px（镜号小胶囊 `ShotNumberPill` + 名字，`text-caption`，名字 `font-semibold`，长名截断、`title` 给全名）；画面框是 16:9 槽，节点的真比例放进去（宽的贴满宽、竖的贴满高并居中，不裁不拉伸），`rounded-nomi-sm`，常态 `ring-1 ring-inset ring-nomi-line`；摘要 `text-caption text-nomi-ink-60`：模型 · 比例 · 时长（读节点，和列表卡同一组读法）。**单个竖版**：槽高固定 96px、宽按真比例，摘要放画面右边分两行（模型 / 比例 · 时长 · 清晰度）|
-| 列表行（`ShotLineRows`）| 小图 + 第几条 + 这一条说什么；自己的参数、走到哪了在行尾 | 一条一行全摊开：放得下一列就一列，放不下两列，没有折起按钮；行高 24–40（`shotLineLayout`）。有人说话写对白（`text-nomi-ink-80`），没有写画面（`text-nomi-ink-60`），图写名字。点了「生成」原地变成在出：条数少、放得下时行长高，下面一行写走到哪；放不下时写在行尾。点过的那一行留 `bg-nomi-ink-05` 底色。拍板稿 `docs/design/boards/2026-12-27-cheap-first/CheapFirst.board.json` 的 `rows.*` |
+| 列表行（`ShotLineRows`）| 小图 + 第几条 + 这一条说什么；自己的参数、走到哪了在行尾 | 一条一行全摊开：放得下一列就一列，放不下两列，没有折起按钮；行高 24–40（`shotLineLayout`）。有人说话写提示词里引号里的那句（`text-nomi-ink-80`），没有写画面（`text-nomi-ink-60`），图写名字。点了「生成」原地变成在出：条数少、放得下时行长高，下面一行写走到哪；放不下时写在行尾。点过的那一行留 `bg-nomi-ink-05` 底色。拍板稿 `docs/design/boards/2026-12-27-cheap-first/CheapFirst.board.json` 的 `rows.*` |
 | `chip`（P2 句中小标签）| 圆缩略图 + 镜号 + 名字，嵌在 Agent 的话里自然折行 | `h-7 rounded-full border-nomi-line bg-nomi-paper`，22px 圆缩略图，镜号小胶囊缩到 18px 高；一行内不折 |
 
 **组**（`NodePointerGroup`，一次说多个镜头）：`card` 一行三格（`grid-cols-3 gap-2`，格里只留镜号 + 名字 + 画面，不印摘要）；超过 3 个（4 个也算）第 3 格的画面位置盖「还有 N 个」，点它展开全部；`chip` 句中最后接「+N」，点它展开。**组下方有一行常驻**（行高由 `text-caption` 撑着，没有悬停时放一个空格）：悬停 / 聚焦哪一格，就写那一镜的「镜号 · 模型 · 比例 · 时长」——从节点现算、不存，所以悬停和离开都不改组的高度，不把下面的东西（第③步的「生成」钮）顶下去。

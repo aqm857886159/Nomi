@@ -157,7 +157,7 @@ async function draftVideos(seconds: readonly number[]): Promise<void> {
   const registry = createCatalogModuleRegistry(catalog, { readinessByProvider: createGenerationProviderBootstrap(catalog, { catalogReader: readCatalog }).readinessByProvider });
   const usable = deriveUsableVideoModelCandidates();
   const { params } = projectShotWrite("add_shots", {
-    media: "video", aspectRatio: "9:16", shots: seconds.map((durationSec, index) => ({ title: `镜头 ${index + 1}`, prompt: `雨夜的街口 ${index + 1}`, dialogue: "小周：您好。", durationSec })),
+    media: "video", aspectRatio: "9:16", shots: seconds.map((durationSec, index) => ({ title: `镜头 ${index + 1}`, prompt: `雨夜的街口 ${index + 1}，小周说：「您好。」`, durationSec })),
   }, [], {});
   if (params.operation !== "create") throw new Error("add_shots 应该新建一份方案");
   const shots = params.shots!.map((shot, index) => {

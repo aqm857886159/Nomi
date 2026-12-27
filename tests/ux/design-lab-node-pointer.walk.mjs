@@ -177,13 +177,13 @@ async function expectNodePointerState(page, state, record) {
         break
       }
       case 'np-rows': {
-        // 12 行一列、30 行两列，全都露着，没有要点开的按钮；对白写出来，没人说话的那一条写画面。
+        // 12 行一列、30 行两列，全都露着，没有要点开的按钮；引号里的话写出来，没人说话的那一条写画面。
         for (const [name, count, columns] of [['twelve', 12, '1'], ['thirty', 30, '2']]) {
           const group = page.locator(`[data-lab-rows="${name}"] [data-node-pointer-group="line"]`)
           const got = { rows: await group.locator('[data-node-pointer="line"]').count(), columns: await group.getAttribute('data-line-columns'), more: await group.locator('[data-node-pointer-more]').count() }
           if (got.rows !== count || got.columns !== columns || got.more) record(`${state.id} ${A.rowsOpen}: ${count} 行应排 ${columns} 列、全露着、没有折起按钮，实际 ${JSON.stringify(got)}`)
           const lines = await group.locator('[data-line-said]').evaluateAll((list) => list.map((el) => [el.getAttribute('data-line-said'), el.textContent ?? '']))
-          if (lines.some(([said, text], index) => (said === 'true') !== (index % 3 !== 2) || !text.trim() || (said === 'true') !== text.startsWith('「'))) record(`${state.id} ${A.rowsOpen}: 有对白的写对白、没有的写画面，实际 ${JSON.stringify(lines.slice(0, 3))}`)
+          if (lines.some(([said, text], index) => (said === 'true') !== (index % 3 !== 2) || !text.trim() || (said === 'true') !== text.startsWith('「'))) record(`${state.id} ${A.rowsOpen}: 有引号的写引号里的话、没有的写画面，实际 ${JSON.stringify(lines.slice(0, 3))}`)
         }
         await noAccentOutline(page, state, record)
         break

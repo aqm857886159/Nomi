@@ -135,7 +135,6 @@ describe('storyboardCaptionText — 分镜台词到字幕轨', () => {
   it('subtitle 优先，dialogue 作为缺省回退', () => {
     expect(storyboardCaptionText({ meta: { subtitle: '字幕', dialogue: '对白' } })).toBe('字幕')
     expect(storyboardCaptionText({ meta: { dialogue: '对白' } })).toBe('对白')
-    expect(storyboardCaptionText({ meta: { dialogue: '周子昂：陈姨，是我。' } })).toBe('陈姨，是我。')
     expect(storyboardCaptionText({ meta: { subtitle: '  ', dialogue: '  ' } })).toBeUndefined()
   })
 })

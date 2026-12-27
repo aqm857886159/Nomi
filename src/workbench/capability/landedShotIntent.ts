@@ -63,7 +63,6 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   if (typeof intent.prompt === 'string') fields.prompt = fingerprint(intent.prompt)
   const title = intent.title?.trim()
   if (title) fields.title = fingerprint(title)
-  if (intent.dialogue !== undefined) fields.dialogue = fingerprint(intent.dialogue)
   return { fields, references: (candidate?.references ?? []).map(referenceKey) }
 }
 
@@ -242,13 +241,10 @@ export function applyAgentRevision(
     if (full[ASPECT_EXPLICIT_META_KEY] === true && [...changed].some((field) => field.startsWith('param:'))) meta[ASPECT_EXPLICIT_META_KEY] = true
   }
   const title = intent.title?.trim()
-  // 对白和提示词一样：Agent 这次真改了才写，他在画布上改过的那句不会被别的改动盖回去。
-  const { dialogue, ...author } = shotAuthorFields(intent)
-  if (dialogue !== undefined && changed.has('dialogue')) meta.dialogue = dialogue
   inTxn(() => useGenerationCanvasStore.getState().updateNode(nodeId, {
     ...(changed.has('prompt') && typeof intent.prompt === 'string' ? { prompt: intent.prompt } : {}),
     ...(changed.has('title') && title ? { title } : {}),
-    meta: { ...meta, ...author, ...stamp, ...intentStampMeta(intent, previous?.anchors) },
+    meta: { ...meta, ...shotAuthorFields(intent), ...stamp, ...intentStampMeta(intent, previous?.anchors) },
   }))
   if (!changed.has('references')) return
   const before = new Set(previous?.references ?? [])

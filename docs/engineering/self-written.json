@@ -1015,16 +1015,12 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
-      "path": "electron/shared/storyboard/shotDialogue.ts",
-      "reason": "分镜：每一镜说什么存在哪一格、怎么接进发出去的提示词"
-    },
-    {
       "path": "src/workbench/ai/pointer/ShotLineRows.tsx",
       "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
     },
     {
       "path": "src/workbench/ai/pointer/shotLineFacts.ts",
-      "reason": "对话里一镜一行：从镜头节点读出对白、画面和说话人的参考图"
+      "reason": "对话里一镜一行：从镜头的提示词读出引号里的话、画面和说话人的参考图"
     },
     {
       "path": "src/workbench/ai/pointer/shotLineLayout.ts",
@@ -1033,10 +1029,6 @@
     {
       "path": "src/workbench/ai/v4/SpendTierChoice.tsx",
       "reason": "花钱确认卡上的两档清晰度：一格里写这一批在这一档一共多少；分段开关用设计系统现成的"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/NodeDialogueLine.tsx",
-      "reason": "镜头生成框里那一行对白"
     },
     {
       "path": "src/workbench/generationCanvas/spend/starterResolutionOfNode.ts",

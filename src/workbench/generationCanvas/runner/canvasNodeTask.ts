@@ -8,11 +8,10 @@ import { resolveGenerationReferences } from './generationReferenceResolver'
 import type { GenerationNodeExecutorContext } from './generationNodeExecutor'
 
 /**
- * 这一次追加在提示词后面的字：QA 定向重试的那一句，加上这一镜的台词（只有视频念得出来，声音关着的不接）。
+ * 这一次追加在提示词后面的字：QA 定向重试的那一句，加上这一镜的台词（模型的当前方式吃台词才有）。
  * 出高清不带提示词，一个字都不加。
  */
 export function sendPromptSuffix(node: GenerationCanvasNode, graph: Required<Pick<GenerationNodeExecutorContext, 'nodes' | 'edges'>>, correction?: string): string {
-  if (getGenerationNodeExecutionKind(node.kind) !== 'video') return correction ?? ''
   const meta = (node.meta || {}) as Record<string, unknown>
   const archetype = resolveTaskArchetype(meta)
   const mode = archetype ? effectiveArchetypeMode(archetype, node, graph).mode : null

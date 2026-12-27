@@ -88,10 +88,7 @@ export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'a
   }
   if (authored?.kind || authored?.carrier) throw new Error('storyboard_subject_role_mismatch')
   // 时长经值门读（`paramSeconds`）：字符串时长档案上的 "12" 以前在这里落成 0。
-  // 分镜表的一行只有提示词这一格看得见、改得了：对白写进提示词，不另存一份他看不到的。
-  const { dialogue, ...story } = authored ?? {}
-  const prompt = dialogue?.trim() ? `${candidate.prompt}\n对白：${dialogue.trim()}` : candidate.prompt
-  return planShotSchema.parse({durationSec:paramSeconds(candidate.parameters) ?? 0,anchorIds:[],...shotKindOf(candidate),...story,...common,prompt,shotId:input.shotId,index:0})
+  return planShotSchema.parse({durationSec:paramSeconds(candidate.parameters) ?? 0,anchorIds:[],prompt:candidate.prompt,...shotKindOf(candidate),...authored,...common,shotId:input.shotId,index:0})
 
 }
 
@@ -158,7 +155,6 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
       ...(patch.title !== undefined ? { name: patch.title } : {}), ...(patch.prompt !== undefined ? { description: patch.prompt } : {}) })
   }
   if (patch.title !== undefined) refuseRowField(['title'], SHOT_TITLE_NOT_SAVED)
-  if (authored?.dialogue !== undefined) refuseRowField(['storyboard', 'dialogue'], 'is not shown on a storyboard row, so change the spoken words inside prompt')
   const shot = found.shot
   const duration = paramSeconds(patch.parameters)
   return planShotSchema.parse({ ...shot, ...common,

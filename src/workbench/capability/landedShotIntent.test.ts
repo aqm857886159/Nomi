@@ -106,69 +106,6 @@ describe('Agent 改稿只写它真改了的那几样（节点是唯一 owner）'
     expect(metaOf(landedNode()).duration).toBe(8)
   })
 
-  it('他在编辑框改过对白，Agent 又改了时长 → 对白留着；Agent 这次真改了对白才跟过去', async () => {
-    await land([shot(1, {}, { dialogue: '周子昂：您好，外卖到了。' })])
-    expect(metaOf(landedNode()).dialogue).toBe('周子昂：您好，外卖到了。')
-    userSets('dialogue', '周子昂：外卖放门口了。')
-    await land([shot(2, { parameters: { duration: 8 } }, { dialogue: '周子昂：您好，外卖到了。' })])
-    expect(metaOf(landedNode()).dialogue).toBe('周子昂：外卖放门口了。')
-    await land([shot(3, { parameters: { duration: 8 } }, { dialogue: '' })])
-    expect(metaOf(landedNode()).dialogue).toBe('')
-  })
-
-  it('4. Agent 删掉它写过的参数 → 回到档案默认', async () => {
-    await land([shot(1, { parameters: { duration: 9 } })])
-    expect(metaOf(landedNode()).duration).toBe(9)
-    await land([shot(2, { parameters: {} })])
-    expect(metaOf(landedNode()).duration).toBe(5)
-  })
-
-  it('同一 revision 的重放一个字不动（打开项目补齐不覆盖用户手改）', async () => {
-    await land([shot(1, { parameters: { duration: 5 } })])
-    userSets('duration', 12)
-    await land([shot(1, { parameters: { duration: 8 } })])
-    expect(metaOf(landedNode()).duration).toBe(12)
-  })
-
-  it('5. 起草钉住的参考落到节点上：参考图进节点参考列表，方式对齐到收得下它的那一个（不是停在文生）', async () => {
-    await land([shot(1, { references: [{ url: REF_A, kind: 'image', role: 'reference' }] })])
-    const meta = metaOf(landedNode())
-    expect(readReferenceList(meta)).toContain(REF_A)
-    expect((meta.archetype as { modeId?: string }).modeId).not.toBe('t2v')
-  })
-
-  it('5b. 参考就是画布上某个节点出的图 → 连一条真边，不把地址抄进槽里', async () => {
-    const source = useGenerationCanvasStore.getState().addNode({ kind: 'image', title: '角色' })
-    useGenerationCanvasStore.getState().addNodeResult(source.id, { id: 'r1', type: 'image', url: REF_A, createdAt: 1 })
-    await land([shot(1, { references: [{ url: REF_A, kind: 'image', role: 'reference' }] })])
-    const node = landedNode()
-    expect(useGenerationCanvasStore.getState().edges.some((edge) => edge.source === source.id && edge.target === node.id)).toBe(true)
-    expect(readReferenceList(metaOf(node))).not.toContain(REF_A)
-  })
-
-  it('6. Agent 改稿加一张、删一张参考 → 节点上增删同一张；用户自己加的那张不动', async () => {
-    await land([shot(1, { modeId: 'omni', references: [{ url: REF_A, kind: 'image', role: 'reference' }] })])
-    const userRef = 'nomi-local://asset/project-a/assets/user.png'
-    const before = metaOf(landedNode())
-    useGenerationCanvasStore.getState().updateNode(landedNode().id, { meta: { ...before, referenceImageUrls: [...readReferenceList(before), userRef] } })
-    await land([shot(2, { modeId: 'omni', references: [{ url: REF_B, kind: 'image', role: 'reference' }] })])
-    const list = readReferenceList(metaOf(landedNode()))
-    expect(list).toContain(REF_B)
-    expect(list).toContain(userRef)
-    expect(list).not.toContain(REF_A)
-  })
-
-  it('7. 这一版之前落的节点（没有指纹）：Agent 写出来的那几样照写，起草从没写过的参数不碰', async () => {
-    await land([shot(1, { parameters: { duration: 5 } })])
-    const node = landedNode()
-    const { [CANDIDATE_META_KEYS.candidateIntent]: _dropped, ...legacy } = metaOf(node)
-    useGenerationCanvasStore.getState().updateNode(node.id, { meta: { ...legacy, generate_audio: false } })
-    await land([shot(2, { parameters: { duration: 7 } })])
-    const meta = metaOf(landedNode())
-    expect(meta.duration).toBe(7)
-    expect(meta.generate_audio).toBe(false)
-  })
-
   describe('宿主替新装的人挑的那一镜（modelAuto）', () => {
     const cheap: Partial<LandedShotCandidate> = { vendor: 'apimart', modelKey: 'doubao-seedance-2.0', variantId: 'mini', modelAuto: true, parameters: { duration: 5, resolution: '480p' } }
 

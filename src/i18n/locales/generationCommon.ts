@@ -1152,9 +1152,6 @@ export const zhGenerationCommon = {
     // 用用户自己的说法「生成几个」，不按媒体分叉出四套文案。
     expandPrompt: '展开提示词',
     collapsePrompt: '收起提示词',
-    dialogue: '对白：',
-    dialogueNone: '没有人说话',
-    dialogueSilent: '声音关着，不会念',
     generate: '生成',
     generateAsset: '生成素材',
     uploading: '上传中',
@@ -3261,9 +3258,6 @@ export const enGenerationCommon = {
     regenerate: 'Regenerate',
     expandPrompt: 'Expand prompt',
     collapsePrompt: 'Collapse prompt',
-    dialogue: 'Dialogue:',
-    dialogueNone: 'No one speaks',
-    dialogueSilent: 'Sound is off, not spoken',
     // 复数走 i18n 规则，不拼串：「1 outputs」是 2026-10-01 真机截图上看到的。
     generate: 'Generate',
     generateAsset: 'Generate asset',

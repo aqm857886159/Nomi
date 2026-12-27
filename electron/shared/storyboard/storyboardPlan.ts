@@ -161,11 +161,6 @@ export type PlanShot = PlanModelChoice & {
   autoReferenced?: string[]
   /** 可直接生成的提示词（运镜+动作演进，不复述锚的静态描述）。 */
   prompt: string
-  /**
-   * 这一镜说的话，「谁：原话」。和提示词分开存（提示词里不再写一遍），发给模型那一刻才接上去；
-   * 空串 = 明说没有人说话。读法和写法见 `shotDialogue.ts`。
-   */
-  dialogue?: string
   /** 片种骨架在 prompt 中的轻量标注；失效/丢失时不影响纯文本。 */
   promptSegments?: PromptSegmentRange[]
   /** 用户为该镜调的模型参数（archetype 控件键 → 值，如 aspect_ratio/resolution）；落画布铺进节点 meta。留空=用模型默认。 */

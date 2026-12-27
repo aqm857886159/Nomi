@@ -51,7 +51,6 @@ import { useComposerPromptExpand } from './useComposerPromptExpand'
 import { COMPOSER_MIN_USABLE_HEIGHT, NODE_COMPOSER_WIDTH } from './nodeSizing'
 import { ComposerAnchor } from './composerAnchor'
 import { ConnectedTextChips } from './ConnectedTextChips'
-import { NodeDialogueLine } from './NodeDialogueLine'
 import TextNodeComposer from './TextNodeComposer'
 import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@tabler/icons-react'
 import { layerSplitComposerState } from './layerSplitComposerState'
@@ -299,10 +298,6 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const plusIsMention = React.useMemo(() => acceptsPrompt && !audioIsTranscribe && plusOpensMentions(node, graph), [acceptsPrompt, audioIsTranscribe, node, graph])
   const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertSuggestionTrigger(promptEditor, '@') : undefined), [plusIsMention, promptEditor])
 
-  const persistOnBlur = (): void => {
-    if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-blur-persist-failed', { nodeId: node.id }, error))
-  }
-
   const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
     if (readOnlyRef.current) return
     const referenceUrls = (item.referenceImages ?? []).map(reference => reference.url).filter(Boolean)
@@ -499,7 +494,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             slashMenu={slashMenu}
             placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : getGenerationNodePromptPlaceholder(node.kind)}
             editable={!readOnly}
-            onBlur={persistOnBlur}
+            onBlur={() => { if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-blur-persist-failed', { nodeId: node.id }, error)) }}
             onReady={setPromptEditor}
             mentionCandidates={mentionCandidates}
             mentionReferences={orderedMediaReferences}
@@ -524,7 +519,6 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         ) : null}
         </div>
       )}
-      <NodeDialogueLine node={node} graph={graph} readOnly={readOnly} onBlur={persistOnBlur} />
       {showOptimizer && !readOnly && <AiRewriteBar editor={promptEditor} rewrite={rewrite} hasTextModel={hasTextModel} />}
       {/* 连进来的文字：拼进提示词的那几段，摆出来（和生成时拼提示词读同一个投影）。 */}
       <ConnectedTextChips node={node} graph={graph} onDisconnect={readOnly ? undefined : disconnectTextInput} />

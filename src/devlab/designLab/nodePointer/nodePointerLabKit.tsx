@@ -92,8 +92,12 @@ function labNodes(locale: Locale): GenerationCanvasNode[] {
     // 列表行全摊开用的 30 条：每三条里两条有人说话、一条只有画面。
     ...Array.from({ length: 30 }, (_, index) => node({
       id: `np-line-${index + 1}`,
-      prompt: L(locale, '雨夜楼道，声控灯亮了一下', 'A rainy stairwell, the light blinks on'),
-      meta: { ...VIDEO_META('9:16', 5), dialogue: [L(locale, '小周：您好，外卖到了。', 'Zhou: Hello, your order is here.'), L(locale, '陈阿姨：小周？你是……', 'Ms. Chen: Zhou? Are you…'), ''][index % 3] },
+      prompt: [
+        L(locale, '雨夜楼道，小周说：「您好，外卖到了。」', 'A rainy stairwell. Zhou says: "Hello, your order is here."'),
+        L(locale, '门开了一半，陈阿姨问：「小周？你是……」', 'The door half opens. Ms. Chen asks: "Zhou? Are you…"'),
+        L(locale, '雨夜楼道，声控灯亮了一下', 'A rainy stairwell, the light blinks on'),
+      ][index % 3],
+      meta: VIDEO_META('9:16', 5),
     })),
   ]
 }

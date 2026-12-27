@@ -59,20 +59,12 @@
       "element": "rows.group"
     },
     {
-      "where": "一行里的对白 · 最长",
-      "max": "对白没有长度上限，英文比中文长一倍",
-      "source": "electron/shared/storyboard/shotDialogue.ts",
-      "layout": "一行截断，点那一行在画布的生成框里看全、能改",
+      "where": "一行里那句话 · 最长",
+      "max": "一句台词没有长度上限，英文比中文长一倍",
+      "source": "src/workbench/ai/pointer/shotLineFacts.ts",
+      "layout": "一行截断，点那一行去画布上那一张，在提示词里看全、能改",
       "board": "CheapFirst",
       "element": "rows.line"
-    },
-    {
-      "where": "生成框里的对白 · 最长",
-      "max": "同上",
-      "source": "electron/shared/storyboard/shotDialogue.ts",
-      "layout": "自动长高，框内滚动，不把生成键推出去",
-      "board": "CheapFirst",
-      "element": "canvas.dialogue"
     },
     {
       "where": "权限菜单 · 最窄面板、英文",
@@ -88,8 +80,7 @@
     "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx",
     "src/workbench/ai/v4/AgentPanelV4SpendCardBody.tsx",
     "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
-    "src/workbench/ai/pointer/ShotLineRows.tsx",
-    "src/workbench/generationCanvas/nodes/NodeDialogueLine.tsx"
+    "src/workbench/ai/pointer/ShotLineRows.tsx"
   ],
   "appearsIn": [
     {
@@ -109,14 +100,6 @@
       ],
       "board": "CheapFirst",
       "element": "rows.group"
-    },
-    {
-      "place": "画布节点的生成框",
-      "files": [
-        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
-      ],
-      "board": "CheapFirst",
-      "element": "canvas.dialogue"
     },
     {
       "place": "设计实验室 · 付费确认屏",
@@ -309,24 +292,6 @@
       ]
     },
     {
-      "id": "canvas.dialogue",
-      "label": "画布生成框里单独一行对白，能看全、能改；声音关着时写明不会念",
-      "anchor": "[data-board=\"canvas.dialogue\"]",
-      "status": "implemented",
-      "owner": "feat/cheap-first-card",
-      "component": {
-        "file": "src/workbench/generationCanvas/nodes/NodeDialogueLine.tsx",
-        "action": "new"
-      },
-      "states": [
-        "empty",
-        "narrow",
-        "dark",
-        "zh-en",
-        "long-text"
-      ]
-    },
-    {
       "id": "permission.menu",
       "label": "两档菜单，和确认卡同宽，每档一行：「请求批准」先给看要出什么、花多少；「直接生成」写此刻会按哪一档出、一条多少。点一下就切",
       "anchor": "[data-board=\"permission.menu\"]",
@@ -410,9 +375,9 @@
     {
       "function": "改这一条的台词",
       "before": "在提示词全文里找",
-      "after": "canvas.dialogue",
+      "after": "rows.line",
       "placement": "direct",
-      "ifRemoved": "改一句话要在一大段提示词里找"
+      "ifRemoved": "改一句话要先在画布上找是哪一张"
     },
     {
       "function": "切成不再问",

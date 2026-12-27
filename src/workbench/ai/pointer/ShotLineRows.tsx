@@ -133,7 +133,7 @@ function ShotLineThumb({ model, nodeId, layout }: { model: PointerModel; nodeId:
   )
 }
 
-/** 这一条说什么：有人说话写对白，没有写画面；没有号的（图、声音）写名字；节点没了写它原来是哪一镜、叫什么。 */
+/** 这一条说什么：有人说话写提示词里引号里的那句，没有写画面；没有号的（图、声音）写名字；节点没了写它原来是哪一镜、叫什么。 */
 function lineText(t: Translate, model: PointerModel, number: number | null): { said: boolean; text: string } {
   const words = shotLineWords(model.node)
   if ('said' in words) return { said: true, text: t('agentPanelV4.spendCard.line.said', { words: words.said }) }

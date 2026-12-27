@@ -57,11 +57,6 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
     expect(send("add_shots", { operationId: "op-2", media: "video", shots: [{ prompt: "a", title: "甲" }, { prompt: "b", references: ["c"] }] }))
       .toMatchObject({ operation: "extend", operationId: "op-2", shots: [{ title: "甲", taskKind: "text_to_video" }, { taskKind: "image_to_video" }] });
   });
-  it("对白和提示词分开带过去；改成没有人说话也带得过去", () => {
-    expect(write({}, { dialogue: "周子昂：陈姨，是我。" })).toMatchObject({ shots: [{ prompt: "p", storyboard: { dialogue: "周子昂：陈姨，是我。" } }] });
-    expect(send("update_shots", { items: [{ shotId: "shot-1", dialogue: "" }] }))
-      .toMatchObject({ items: [{ shotId: "shot-1", patch: { storyboard: { dialogue: "" } } }] });
-  });
   it("旧词和暴露身份各部分的写法一律拒绝，不自指；新建不能夹带改稿", () => {
     for (const extra of [{ modelId: "image-1" }, { vendor: "apimart" }, { role: "anchor" }, { shotId: "x" },
       { parameters: { aspectRatio: "16:9" } }, { storyboard: {} }, { model: "image-1" }, { taskKind: "text_to_image" }]) {

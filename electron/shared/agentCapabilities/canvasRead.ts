@@ -49,8 +49,6 @@ const canvasReadNodeSchema = z
     kind: trimmedNonEmptyStringSchema,
     title: z.string(),
     prompt: z.string(),
-    /** 这一镜说的话（「谁：原话」），和提示词分开存；他在画布上改过的就是这一份。 */
-    dialogue: z.string().optional(),
     status: generationNodeStatusSchema,
     position: canvasReadPositionSchema,
     /**
@@ -341,7 +339,6 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     kind,
     title: typeof node.title === "string" ? node.title : "",
     prompt: prompt.length > 8_192 ? `${prompt.slice(0, 8_191)}…` : prompt,
-    ...(typeof meta?.dialogue === "string" ? { dialogue: meta.dialogue } : {}),
     status,
     position,
     ...(body ? { text: textTruncated ? `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…` : body } : {}),

@@ -42,7 +42,10 @@ const SHOTS = {
     ['Eye contact', 'He looks up, recognises her and slowly smiles as the light flickers', 'Leo: It is me, Mrs. Chen.'],
   ],
 }
-const shots = (locale, seconds = 5) => () => SHOTS[locale].map(([title, prompt, dialogue]) => ({ title, prompt, dialogue, durationSec: seconds }))
+/** 助手起草出来的样子：谁说的、说什么就写在这一镜的提示词里，带引号；没有第三项的没人说话。 */
+const quoted = (locale, line) => (locale === 'en' ? line.replace(/^(.+?): (.+)$/, ' $1 says: "$2"') : line.replace(/^(.+?)：(.+)$/, '。$1说：「$2」'))
+const draft = (locale, seconds) => ([title, picture, line]) => ({ title, prompt: `${picture}${line ? quoted(locale, line) : ''}`, durationSec: seconds })
+const shots = (locale, seconds = 5) => () => SHOTS[locale].map(draft(locale, seconds))
 /** 一部 30 条的短片。没有第三项的那几条没人说话，行里写画面。 */
 const FILM = [
   ...SHOTS['zh-CN'],
@@ -74,8 +77,8 @@ const FILM = [
   ['门', '陈阿姨扶着门框，朝他摆摆手', '陈阿姨：不顺路也来，我等着。'],
   ['灯', '楼道灯灭了，门里的光还亮着'],
 ]
-const film = (count) => () => FILM.slice(0, count).map(([title, prompt, dialogue]) => ({ title, prompt, ...(dialogue ? { dialogue } : {}), durationSec: 5 }))
-const words = (locale) => SHOTS[locale].map(([, , dialogue]) => dialogue.replace(/^[^:：]+[:：]\s*/, ''))
+const film = (count) => () => FILM.slice(0, count).map(draft('zh-CN', 5))
+const words = (locale) => SHOTS[locale].map(([, , line]) => line.replace(/^[^:：]+[:：]\s*/, ''))
 
 const present = createPresenter('S_CHEAP')
 const viewportOf = (win) => win.locator('.react-flow__viewport').first().evaluate((element) => element.style.transform)
@@ -190,12 +193,11 @@ async function newInstall() {
     expect(walk.fixture.videos, '还没点，一笔都没发').toHaveLength(0)
     await walk.snap('new-card-480p-zh')
 
-    // 画布自己不挪；点第 2 行才去第 2 张，编辑框里看得到那句对白。
+    // 画布自己不挪；点第 2 行才去第 2 张，那句话就在提示词里，他当场能改。
     const still = await viewportOf(win)
     await clickOrFail(lines.nth(1), '点第 2 行')
     await expect.poll(() => viewportOf(win), { message: '点了才去那一张', timeout: stationTimeout() }).not.toBe(still)
-    const dialogue = win.locator('[data-board="canvas.dialogue"] textarea')
-    await expect(dialogue, '编辑框里有这一条的对白').toHaveValue(words('zh-CN')[1])
+    await expect(win.locator(`${NODE_COMPOSER} .generation-canvas-v2-node__prompt-input`).first(), '生成框的提示词里就有这一条说的那句').toContainText(words('zh-CN')[1])
     await walk.snap('new-open-line-2-zh')
 
     // 他在发送键旁边换成人民币：卡上每一处跟着换，一张卡只写一种；再换回积分。
@@ -246,7 +248,7 @@ async function newInstall() {
     for (const [index, body] of videosSince(walk, 0).entries()) {
       expect(body, `第 ${index + 1} 笔就是卡上写的那一档`).toMatchObject({ resolution: '720p', duration: 5, size: '9:16' })
       expect(JSON.stringify(body.model), `第 ${index + 1} 笔用的是便宜那个模型`).toContain('mini')
-      expect(body.prompt, `第 ${index + 1} 笔带着这一条的对白`).toContain(words('zh-CN')[index])
+      expect(body.prompt, `第 ${index + 1} 笔带着这一条说的那句`).toContain(words('zh-CN')[index])
     }
     await recorded(second.turnDone.received, 'generate returns once the user pressed generate')
     const rows = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-operation-id="${second.operationId}"]`)
