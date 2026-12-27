@@ -1,6 +1,6 @@
 # 方向检查：助手定的风格发不到出片模型（协作仓 #459）
 
-**这一处的全图在哪**：`docs/engineering/concept-owners/storyboard.shot-outbound.json`（一镜发出去什么）。
+**这一处的全图在哪**：一镜发出去什么只有一个主人，`electron/shared/storyboard/storyboardPromptCompiler.ts` 的 `compileShotOutbound`；原来的登记已收掉，看 git 历史。
 
 ### 0. 一句话根因
 

@@ -1,6 +1,6 @@
 # 方向检查：把一镜换个类型或模型，画幅就丢（协作仓 #459 顺带）
 
-**这一处的全图在哪**：`docs/engineering/concept-owners/generation.parameter-admission.json`（参数准入，画幅落地也在里面），设计卡 `docs/plan/2026-10-05-storyboard-ratio-and-merge.md`。
+**这一处的全图在哪**：参数准入只有一个主人 `electron/capabilityCore/executionContract.ts` 的 `compileParameters`，画幅落地也在里面；原来的登记和设计卡已随旧文档清理收掉，看 git 历史。
 
 ### 0. 一句话根因
 
