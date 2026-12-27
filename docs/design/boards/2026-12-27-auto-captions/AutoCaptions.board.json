@@ -63,6 +63,14 @@
       ],
       "board": "AutoCaptions",
       "element": "auto.action"
+    },
+    {
+      "place": "剪辑页左栏「字幕」空态页里的「自动字幕」按钮（接通 #2451 新剪辑页）",
+      "files": [
+        "src/workbench/preview/PreviewSourcePanel.tsx"
+      ],
+      "board": "AutoCaptions",
+      "element": "auto.action"
     }
   ],
   "functionCensus": [

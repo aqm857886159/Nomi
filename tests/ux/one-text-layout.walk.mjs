@@ -253,7 +253,7 @@ async function stabilityStation() {
     await win.waitForTimeout(700)
     await same('缩窗口')
     await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setSize(w, h), size)
-    const play = win.locator('.workbench-preview-player__play:visible').first()
+    const play = win.locator('[data-preview-play="true"]:visible').first()
     await play.click()
     await win.waitForTimeout(500)
     await play.click()
