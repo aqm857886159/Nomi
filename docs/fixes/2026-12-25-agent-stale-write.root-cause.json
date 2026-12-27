@@ -1,0 +1,1042 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-25-agent-stale-write",
+  "problem_type": "agent-writes-without-observed-edit-basis",
+  "symptom": "The creator adds a bandage to the second shot, asks to switch to night, then sees the bandage disappear despite a successful receipt. Cleared text can reappear on append. A title edited after a range read can disappear on removal.",
+  "direct_cause": "The write captures a live value at planning or approval and mistakes it for evidence that the model saw that value. An empty document fell through to an old result. A selected body disappeared from the next request while its evidence survived. Range reads lost their revision and removal skipped the text comparison.",
+  "class_root": "The domain owner knows current state. The session has no shared field-level evidence of what this assistant response saw, so snapshots, clipped results and sibling calls are treated as equivalent.",
+  "affected_population": [
+    "Creators editing plan rows, text nodes and timeline titles or captions, including restored workspaces and partial reads."
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneCanvasTools.ts",
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/agentLane/laneEditMemory.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.ts",
+    "electron/agentLane/laneExtendedTools.ts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneRequestComposer.mts",
+    "electron/agentLane/laneRuntimePort.ts",
+    "electron/agentLane/laneTimelineTools.ts",
+    "electron/capabilityCore/canvasWriteTransportAdapters.ts",
+    "electron/capabilityCore/generationDocumentPlan.ts",
+    "electron/capabilityCore/generationDocumentPlanPatch.ts",
+    "electron/capabilityCore/generationOperationTypes.ts",
+    "electron/capabilityCore/generationPlanPatch.ts",
+    "electron/capabilityCore/generationTransportAdapters.ts",
+    "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts",
+    "electron/capabilityCore/mcpGenerationPlanning.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/productionRun/multiShotCanvasLanding.ts",
+    "electron/productionRun/productionGenerationOperationStore.ts",
+    "electron/shared/agentCapabilities/canvasReadCompact.ts",
+    "electron/shared/agentCapabilities/canvasWriteEvidence.ts",
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+    "electron/shared/agentCapabilities/generationInvocationContext.ts",
+    "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+    "electron/shared/agentCapabilities/seenWrite.ts",
+    "electron/shared/agentCapabilities/timelineRead.ts",
+    "electron/shared/agentCapabilities/timelineVisuals.ts",
+    "electron/shared/agentCapabilities/timelineWrite.ts",
+    "electron/shared/agentLane/draftCanvasLanding.ts",
+    "electron/shared/agentLane/laneFailureFromDecision.ts",
+    "electron/shared/canvas/textNodeBody.ts",
+    "electron/shared/generationShotEnvelope.ts",
+    "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+    "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+    "src/workbench/generationCanvas/agent/canvasWriteTarget.ts",
+    "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+    "src/workbench/timeline/textFonts.ts",
+    "src/workbench/timeline/textLayout.ts",
+    "electron/shared/agentCapabilities/transportContracts.ts",
+    "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+    "electron/shared/agentLane/laneToolContract.ts",
+    "src/i18n/locales/agentPanelV4.ts",
+    "src/workbench/ai/lane/laneViewModel.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+    "src/devlab/designLab/v4/agentPanelV4LabKit.tsx",
+    "src/workbench/ai/v4/agentPanelV4Types.ts",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+    "src/workbench/ai/v4/agentPanelV4Collapse.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "electron/shared/agentCapabilities/canvasRead.ts",
+    "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts",
+    "electron/capabilityCore/mcpCapabilityProjection.ts"
+  ],
+  "entry_points": [
+    "add_shots, add_anchors and update_shots on canonical plan subjects",
+    "look_at_canvas, selected text on the original user input, and write_node_text on the resolved node",
+    "read_timeline (page or range), add_texts, update_texts and remove_clips naming titles or captions through the timeline kernel",
+    "A desktop write reports a changed full view to the conversation. The receipt must neither expose body text nor create a new permission to write.",
+    "A scoped external set_node_text returns only the replaced text of the verified node after a successful, durable replacement."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior",
+      "checked_at": "2026-12-25",
+      "purpose": "Check the current fragment and keep unrelated edits."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ProseMirror/prosemirror-collab/blob/master/src/collab.ts#L12-L29",
+      "checked_at": "2026-12-25",
+      "purpose": "A rebase needs real mapped steps. A replacement string alone cannot be safely rebased."
+    }
+  ],
+  "invariants": [
+    "A delivered addition receipt binds generated clip ids to their own approved text and landed times. An unseen clip gets its current content without implying a user edit. Only changed evidence warrants a change warning.",
+    "A renderer mutation is parsed once per execution. Admission rechecks live evidence with the same normalized input passed to the transaction.",
+    "For whole-list replacements, the delivered correction identifies every binding in slot order without exposing source URLs, filenames or private metadata. A changed identity requires a fresh read.",
+    "A destructive desktop edit requires matching evidence for each affected field. An undelivered or clipped response cannot grant a replacement. A matching partial canvas read can support a non-destructive append.",
+    "A sibling call cannot have read the preceding refusal in the same assistant response. A confirmed exact own write can advance only its own fields immediately.",
+    "Independent user edits survive. Consecutive writes on unchanged targets remain possible. Structural revision and approval fences still apply.",
+    "An existing document owns the body even when empty. Only a missing document permits reading a prior result or prompt. Compensation restores that distinction.",
+    "Attach the frozen selection to its original input across tools and retries. Retire only temporary evidence owned by that input when the input is lost, replaced or finished. A later full read or confirmed write survives release.",
+    "A delivered range supplies a revision and the text clips it lists. Compare every projected field of each explicitly removed text clip, but only affected fields for edits. Normalize omitted layout defaults on reads only. Neither a sibling write nor an internal page grants new text evidence.",
+    "A full value must still be visible in this request. A retained call ID after context editing is not the original result. An append argument proves the suffix only. Unless a separate full view survives, a full replacement after append requires the prefix evidence and the suffix arguments together.",
+    "Dropping all sources must not hide a genuine user edit. A matching stamp without usable text asks for the current value. A different stamp still indicates a conflict. A fresh full view allows one subsequent write.",
+    "Only a changed field previously seen in full can mark a reread. First sight, incomplete observations, refusal of approval, unrelated failures and missing targets do not create this receipt. A reread does not hide an earlier failed attempt or count as an edit or retry.",
+    "The MCP replacedText field requires a read scope in the verified lease in addition to write permission, an actual replacement, matching node, successful reconciliation and a saved project in the same lifetime. Never echo a neighbouring body, unchecked client request, unchanged value or append as a replacement."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/seenWrite.ts",
+    "tests": [
+      "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
+      "src/workbench/generationCanvas/agent/textNodeWrite.integration.test.ts",
+      "electron/agentLane/laneEditMemory.test.ts",
+      "electron/shared/agentCapabilities/seenWrite.test.ts",
+      "electron/agentLane/laneExtendedDesktopPorts.test.ts",
+      "electron/agentLane/timelineTools.test.ts",
+      "electron/shared/canvas/textNodeBody.test.ts",
+      "src/workbench/ai/lane/laneViewModel.test.ts",
+      "src/workbench/ai/v4/agentPanelV4Collapse.test.ts",
+      "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+      "src/workbench/capability/mcpDirectorReferenceOps.test.ts",
+      "electron/capabilityCore/mcpDirectorReferenceOps.sdk.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCanvasTools.ts",
+      "symbol": "projectCanvasForAgent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "createLaneEditMemory"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "selectedBodiesForAgent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "createLaneEditMemory"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "timelineObservation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "checkTimelineText"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "timelineTextTargets"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "laneDecisionFacts"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "Observation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTimelineTools.ts",
+      "symbol": "timelineObservation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasWriteTransportAdapters.ts",
+      "symbol": "bodyText"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationOperationTypes.ts",
+      "symbol": "GenerationOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationTransportAdapters.ts",
+      "symbol": "readEditEffects"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationOperationMemoryStore.ts",
+      "symbol": "verify"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "shotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "verify"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasRead.ts",
+      "symbol": "textNodeBody"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasReadCompact.ts",
+      "symbol": "projectCanvasForAgent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWriteEvidence.ts",
+      "symbol": "checkSeenWrite"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWriteEvidence.ts",
+      "symbol": "docToPlainText"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+      "symbol": "PROJECTION_SPECS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/generationInvocationContext.ts",
+      "symbol": "EditReader"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/generationPlanSchemas.ts",
+      "symbol": "shotRevisionSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "symbol": "stampTarget"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "checkSeenWrite"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineTextFields"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "DEFAULT_TEXT_POSITION"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "DEFAULT_TEXT_FONT_ID"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "readTextValues"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineTextTargets"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineVisuals.ts",
+      "symbol": "TEXT_FONT_IDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/timelineWrite.ts",
+      "symbol": "timelineTextFields"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/draftCanvasLanding.ts",
+      "symbol": "WRITTEN_DRAFT_FIELDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "RuntimeToolDecision"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/timelineFailureRecord.ts",
+      "symbol": "OUTSIDE_THE_TABLE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/textNodeBody.ts",
+      "symbol": "docToPlainText"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationShotEnvelope.ts",
+      "symbol": "title"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/storyboard/storyboardSubjectAdapter.ts",
+      "symbol": "storyboardPatchBasis"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "executeTimelineReadTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "storyboardPatchBasis"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "landedNodeLive"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/canvasWriteTarget.ts",
+      "symbol": "stamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/canvasWriteTarget.ts",
+      "symbol": "textNodeBody"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/generationCanvasTools.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/proposalTxn.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/reconcile.ts",
+      "symbol": "textNodeBody"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/createCameraMoveReferenceNode.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/createStagingReferenceNode.ts",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/connectedTextPrompt.ts",
+      "symbol": "textNodeBody"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "textNodeBody"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "readGenerationCanvasSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/TextClipFields.tsx",
+      "symbol": "DEFAULT_TEXT_FONT_ID"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "DEFAULT_TEXT_POSITION"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "DEFAULT_TEXT_FONT_ID"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineFilm.ts",
+      "symbol": "executeTimelineReadTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/kernel/timelineShown.ts",
+      "symbol": "DEFAULT_TEXT_FONT_ID"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/textFonts.ts",
+      "symbol": "TEXT_FONT_IDS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/textLayout.ts",
+      "symbol": "DEFAULT_TEXT_POSITION"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "nodeWriteResultSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "nodeWriteResultSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "symbol": "V4ToolReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "V4ToolReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "symbol": "V4ToolReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "laneDecisionFacts"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "checkCanvasBody"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "laneToolPublicFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "laneToolFailureOf"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "safeLaneFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "laneToolPublicFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "safeLaneFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "laneToolPublicFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "laneToolFailureOf"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts",
+      "symbol": "buildCanvasWriteAdmissionForOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasRead.ts",
+      "symbol": "projectCanvasBody"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWriteEvidence.ts",
+      "symbol": "buildCanvasWriteAdmissionForOperation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "symbol": "checkSeenWrite"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "safeLaneFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneProjection.ts",
+      "symbol": "laneToolFailureOf"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "safeLaneFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "handEditReason"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "laneToolPublicFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "handEditReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "symbol": "collapseV4Flow"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+      "symbol": "collapseV4Flow"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/laneDrivenFixtures.ts",
+      "symbol": "laneViewModel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "handEditReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "symbol": "laneViewModel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "symbol": "collapseV4Flow"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "symbol": "captureCanvasWriteRawEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "symbol": "buildCanvasWriteAdmissionForOperation"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "symbol": "projectCanvasBody"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/canvasWriteTarget.ts",
+      "symbol": "captureCanvasWriteRawEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "captureCanvasWriteRawEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "changeInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneRequestComposer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "sameInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "providerContent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "expandCreatorInputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolHooks.mts",
+      "symbol": "laneToolFailureOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "forInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "forInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "offerAddedTimelineTexts"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "withTimelineHost"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "prepareTimeline"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "upsertStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDocumentPlanPatch.ts",
+      "symbol": "resolvePlanPatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "resolvePlanPatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+      "symbol": "patchStoryboardAuthoring"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "planningForCall"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "symbol": "executeCanvasWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "executeTimelineWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "extendAgentStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "patchAgentStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "upsertAgentStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "patchStoryboardSubject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "setNodeText"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/proposalUndo.ts",
+      "symbol": "restoreNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/canvasStageDrop.ts",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "executeCanvasWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "executeTimelineWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "createLaneEditMemory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "createSeenWriteMemory"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "executeCanonicalCanvasPlanPatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "changeInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "changeInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "projectEdits"
+    }
+  ],
+  "door_reduction": {
+    "before": 64,
+    "after": 136,
+    "why_not": "The original count predates the wider scan of existing body, layout and input consumers. Editor writes, compensation, prompt assembly and model delivery need the same body. Range reads and paged lookups serve different purposes. All three domains retain their own commit checks and share checkSeenWrite. The model input scan also counts the existing host and desktop forwarding calls separately from the declaration and the shared ledger. No extra persistence or mutation path is introduced. The receipt extension maps 33 existing and 40 resulting calls across the desktop and MCP flows. The earlier inventory already covers 3 of these. Pure disclosure, comparison, receipt and schema helpers count as reads. Only the existing canonical write changes a project. The new calls share the same bounded projection and reason checks. The native pi host now binds each consumed message to the request composer. Its pure projections are reads and its temporary bindings expire after delivery or turn completion."
+  },
+  "generality_proof": "The same comparison checks actual mutations and required dependencies against a conversation's visible observations. The emitting boundary holds back partial reads and results produced after a model request. Commits record only exact fields that their own operation established.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "symbol": "checkSeenWrite",
+      "responsibility": "Return conflicting fields, independent changes and fields safe to write."
+    },
+    {
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "createLaneEditMemory",
+      "responsibility": "Bind delivered observations and committed changes to one active project conversation."
+    },
+    {
+      "path": "electron/shared/canvas/textNodeBody.ts",
+      "symbol": "textNodeBody",
+      "responsibility": "Read the same document for the canvas, connected prompts, write evidence and append, including a document cleared after generation."
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneHostDrive",
+      "responsibility": "Bind the actual consumed message and saved timestamp to the request composer and release both at turn end."
+    },
+    {
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "createLaneRequestComposer",
+      "responsibility": "Register evidence only when the corresponding original text is projected into this model request."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "checkTimelineText",
+      "responsibility": "Compare edits and named removals using the same normalized clip values as timelineObservation. Keep structural revision checks in the kernel."
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "handEditReason",
+      "responsibility": "Forward a closed reread reason for the two relevant stale codes, without copying a body into a public error."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasRead.ts",
+      "symbol": "projectCanvasBody",
+      "responsibility": "Apply one text length limit and truncation signal to a canvas read and an authorised replacement receipt."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "entry_point": "upsertAgentStoryboardDesign",
+      "disposition": "enforced",
+      "evidence": "Check the live plan including removed rows and plan metadata before replacing a matching design. Use the same field comparison as a patch and an append."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "entry_point": "patchAgentStoryboardDesign",
+      "disposition": "enforced",
+      "evidence": "Use the real design, canonical subject fields and effects at commit."
+    },
+    {
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "entry_point": "createDesktopLaneTools",
+      "disposition": "enforced",
+      "evidence": "Check text replacements against actual observed body before the approved canvas mutation. C16 covers clearing before preparation and after approval. Both stale appends commit nothing. After receiving the empty body, one append writes only the new paragraph."
+    },
+    {
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "entry_point": "createLaneExtendedDesktopPorts",
+      "disposition": "enforced",
+      "evidence": "Restrict range reads to the named clips. For additions, join the approved operation with the matching applied receipt by id. Only a response receiving that receipt can use the new id as evidence. For edits, find the named clips across pages at one revision before checking their fields. I135-range covers mixed deletion across pages and an edit after approval. A revision change between pages stops preparation. Only the approved arguments can execute once."
+    },
+    {
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "entry_point": "executeCanvasPlanPatchBatch",
+      "disposition": "enforced",
+      "evidence": "Compare the identified shot in its current operation and its bound canvas node, including changes between preflight and the final command."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "entry_point": "createBodyActions",
+      "disposition": "enforced",
+      "evidence": "C16 restores an empty document after compensation and removes the document key for a legacy result. Appending preserves an existing formatted paragraph."
+    },
+    {
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "entry_point": "modelInput",
+      "disposition": "enforced",
+      "evidence": "C17 checks the second HTTP request after read_timeline. C18 changes the body again, checks delivery of the correction and commits once. Stopping, retrying or switching to a different selection cannot silently refresh the basis."
+    },
+    {
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "entry_point": "prepareTimeline",
+      "disposition": "enforced",
+      "evidence": "I135-range leaves the hand-edited title and history intact, then removes it after a fresh read and restores it on undo. Editing the title cannot authorize deleting a changed caption. A first video-only removal remains possible."
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "entry_point": "timelineObservation",
+      "disposition": "enforced",
+      "evidence": "I135-range restores scale, font and position to defaults by user or assistant, then applies scale 1.3 and x 0.4 while preserving y 0.5. A sparse addition receipt cannot authorize deletion."
+    },
+    {
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "entry_point": "executeCanonicalCanvasPlanPatch",
+      "disposition": "enforced",
+      "evidence": "Return the bounded preimage of the same successfully saved text node only to the read-capable caller."
+    },
+    {
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "entry_point": "laneViewModel",
+      "disposition": "enforced",
+      "evidence": "Keep a conflict visible as a quiet reread without changing the failed tool status or exposing its correction."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any newly introduced write verb can accept data assembled from old or partial context. The defect is independent of the language, provider or operating system.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs --write=patchAgentStoryboardDesign,extendAgentStoryboardDesign,upsertAgentStoryboardDesign,executeCanvasWriteTarget,executeTimelineWriteTarget,patchStoryboardAuthoring,resolvePlanPatch,patchStoryboardSubject --read=projectCanvasForAgent,createLaneEditMemory,storyboardPatchBasis,executeTimelineReadTarget,readGenerationCanvasSnapshot",
+      "git grep -n -E 'storyboard.patch-design|set_node_text|withTimelineHost|write_node_text|update_shots|inspect_timeline_range' -- src electron",
+      "node scripts/door-map.mjs --write=prepareTimeline,withTimelineHost --read=timelineObservation,checkTimelineText,offerAddedTimelineTexts",
+      "node scripts/door-map.mjs --write=forInput,restoreNodeBody,setNodeText,writeNodeBody,changeInput --read=textNodeBody,docToPlainText,selectedBodiesForAgent,timelineTextTargets,readTextValues,DEFAULT_TEXT_POSITION,DEFAULT_TEXT_FONT_ID,TEXT_FONT_IDS,PROJECTION_SPECS,landedNodeLive,modelInput",
+      "Keep offerAddedTimelineTexts as a write to the pending observation. Count docToPlainText only at the body and admission boundaries. Follow landedNodeLive from hasAgentStoryboardDesign into the landing contract."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentCapabilities/seenWrite.ts",
+    "invariant": "Each field owner uses one comparison of observed content and live content before applying an edit.",
+    "failure_mode": "An unseen desktop target returns current content without a write or a failure. A changed target stops the edit and returns a correction. Neither an internal read nor a pending reply grants evidence. A matching retry still needs normal approval and commit checks.",
+    "exception_policy": "none",
+    "strategy": "Use the same typed comparison inside all three mutation paths, preserve the lower-level commit checks, and consume successful owned edits separately from reads exposed to the model. Track input ownership in the existing evidence cache. Use the canonical body and normalize both delivered and current timeline reads before comparison.",
+    "artifacts": [
+      "electron/shared/agentCapabilities/seenWrite.ts",
+      "electron/agentLane/laneEditMemory.ts",
+      "electron/agentLane/laneDesktopTools.ts",
+      "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "electron/capabilityCore/generationPlanPatch.ts",
+      "electron/shared/agentCapabilities/timelineRead.ts",
+      "electron/shared/agentCapabilities/timelineWrite.ts",
+      "src/workbench/generationCanvas/agent/canvasWriteTarget.ts",
+      "electron/shared/agentCapabilities/canvasWriteEvidence.ts",
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/agentLane/laneRuntimePort.ts",
+      "electron/shared/agentCapabilities/timelineVisuals.ts",
+      "electron/shared/canvas/textNodeBody.ts",
+      "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "src/workbench/timeline/textFonts.ts",
+      "src/workbench/timeline/textLayout.ts",
+      "electron/capabilityCore/generationTransportAdapters.ts",
+      "electron/shared/agentCapabilities/transportContracts.ts",
+      "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "electron/shared/agentLane/laneToolContract.ts",
+      "src/workbench/ai/lane/laneViewModel.ts",
+      "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "src/workbench/ai/v4/agentPanelV4Collapse.ts",
+      "electron/capabilityCore/rpcServer.ts",
+      "src/workbench/capability/capabilityApplyHandler.ts",
+      "electron/shared/agentCapabilities/canvasRead.ts",
+      "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "electron/shared/agentCapabilities/canvasWrite.ts",
+      "electron/capabilityCore/mcpCapabilityProjection.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/timelineTools.test.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.test.ts",
+    "electron/agentLane/laneEditMemory.test.ts",
+    "electron/productionRun/productionGenerationOperationStore.test.ts",
+    "electron/shared/agentCapabilities/seenWrite.test.ts",
+    "src/workbench/creation/storyboard/agentStoryboardDesign.test.ts",
+    "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
+    "src/workbench/generationCanvas/agent/textNodeWrite.integration.test.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.test.ts",
+    "electron/shared/canvas/textNodeBody.test.ts",
+    "src/workbench/ai/lane/laneViewModel.test.ts",
+    "src/workbench/ai/v4/agentPanelV4Collapse.test.ts",
+    "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+    "src/workbench/capability/mcpDirectorReferenceOps.test.ts",
+    "electron/capabilityCore/mcpDirectorReferenceOps.sdk.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/timelineTools.test.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.test.ts",
+    "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
+    "src/workbench/generationCanvas/agent/textNodeWrite.integration.test.ts",
+    "electron/agentLane/laneEditMemory.test.ts",
+    "electron/shared/agentCapabilities/seenWrite.test.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.test.ts",
+    "electron/shared/canvas/textNodeBody.test.ts",
+    "src/workbench/ai/lane/laneViewModel.test.ts",
+    "src/workbench/ai/v4/agentPanelV4Collapse.test.ts",
+    "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+    "src/workbench/capability/mcpDirectorReferenceOps.test.ts",
+    "electron/capabilityCore/mcpDirectorReferenceOps.sdk.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneEditMemory.ts",
+      "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "electron/shared/canvas/textNodeBody.ts",
+      "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "electron/agentLane/laneHostDrive.mts",
+      "electron/agentLane/laneDesktopTools.ts",
+      "electron/shared/agentCapabilities/timelineRead.ts"
+    ],
+    "rationale": "Replace immediate global read and refusal tracking, timestamp-only draft authorization and blind replacement of existing content. Remove the truthy document test in textNodeBody, the last-message shortcut in modelInput and the edit-only target filter in prepareTimeline. Keep the kernel revision check after approval."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Pi supplies model conversion and tool calls, and React Flow supplies graph interaction. Only Nomi can relate those observations to authoritative plan fields, user-selected text and the effects of a timeline operation.",
+    "exit_criteria": []
+  },
+  "migration": "No change to project records or tool parameters. A newly opened conversation reads existing fields before a destructive edit. New content and known edits still work.",
+  "residual_risks": [
+    "Corrections expose one page at a time. The targeted range tests cover cross-page removal and incomplete tool JSON. They do not rerun the older renderer parse-count cases. A single oversized clip shortened before JSON delivery can still look complete. Ripple deletion can remove a dependent caption outside the named targets. Both risks come from code inspection.",
+    "Reference corrections expose ordered opaque binding identities only. A clipped correction must not authorize a whole-list replacement. Live model delivery has not been verified.",
+    "The new cases still need integrated desktop close and reopen verification. The timeline fixture restores a serialized payload. Canvas compensation was checked in memory, without disk replay.",
+    "The projection after commit is covered by the landing contract. The integrated desktop flow, including the new split authoring tools, still needs independent verification.",
+    "Plain text comparison does not detect link-only or formatting-only changes. Local HTTP fixtures exercise SDK history compaction and context editing with scripted responses. They do not establish how a live model will choose to proceed or whether the selected attachment will be replayed after reopening a session.",
+    "A field comparison proves the value changed, not who changed it. The local SDK exercise uses a loopback session and a renderer substitute. Renderer persistence and read-scope checks are exercised separately, without a live external account."
+  ],
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "A creator edit can postdate what reached the model. S16 checks the mirrored canvas value against a refreshed operation, C02 covers a clipped read and T07 covers retry within a single response. Internal reads cannot replace observed evidence. C16–C18 cover an explicit clear, a tool between selection and writing, and later edits. I135-range covers stale removal, unchanged deletion, sparse receipts and layout defaults. C19 and C20 cover loss of an observation or a prior write when the model request is shortened. C21 covers a successful append whose prefix is no longer in the next request."
+  }
+}

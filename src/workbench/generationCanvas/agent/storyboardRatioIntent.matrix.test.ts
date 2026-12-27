@@ -163,6 +163,12 @@ describe("③ 文稿方案改一镜：只改点名的，null 删键，比例收�
       .toEqual({ aspect_ratio: "9:16", resolution: "2K" });
   });
 
+  it.each(["aspect_ratio", "aspectRatio", "size"])("画幅写 null（%s）：镜头和参考卡都真收回", (key) => {
+    const own = { modelKey: MODELS.zImage.value, modelVendor: "apimart", params: { aspect_ratio: "9:16", resolution: "2K" } };
+    const value = { ...plan([shot({ shotId: "s1", ...own })]), anchors: [{ id: "a1", kind: "character" as const, carrier: "visual" as const, name: "阿泽", description: "少年", ...own }] };
+    for (const id of ["s1", "a1"]) expect(patchStoryboardSubject(value, id, { parameters: { [key]: null } }).params).toEqual({ resolution: "2K" });
+  });
+
   it("起草时宿主已翻成真实键（Z-Image size=16:9）：建方案时收进比例槽，表格与整片默认读得到它", () => {
     const candidate: PlanCandidate = {
       candidateId: "c1", revision: 1, moduleId: "generation.single-shot", providerId: "apimart", modelId: "z-image-turbo",

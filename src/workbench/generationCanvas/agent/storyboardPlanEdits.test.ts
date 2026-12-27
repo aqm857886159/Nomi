@@ -174,6 +174,29 @@ describe('storyboardPlanEdits — 镜头', () => {
     expect(p.shots.at(-1)).toMatchObject({ index: 2, shotKind: 'video', keyframe: { enabled: true, prompt: '' }, durationSec: 5 })
   })
 
+  it('两镜中间插一镜，带走的和在末尾加一镜一样多：先出首帧图、场、模型、画幅都跟着前一镜', () => {
+    const first = {
+      index: 1, shotId: 'shot-1', shotKind: 'video' as const, sceneId: 'scene-1', durationSec: 5, anchorIds: ['anchor-1'], prompt: '视频',
+      modelKey: 'seedance', modelVendor: 'kie', modeId: 't2v', variantId: 'fast', params: { aspect_ratio: '9:16', seed: 7 },
+      keyframe: { enabled: true, prompt: '首帧', modelKey: 'nano' },
+    }
+    const inserted = insertShotAt({ ...base(), shots: [first, { ...base().shots[1], shotId: 'shot-2' }] }, 1).shots[1]!
+    const appended = addShot({ ...base(), shots: [first] }).shots[1]!
+    expect(inserted).toEqual({ ...appended, shotId: inserted.shotId })
+    expect(inserted).toEqual({
+      index: 2, shotId: inserted.shotId, shotKind: 'video', sceneId: 'scene-1', durationSec: 5, anchorIds: [], prompt: '',
+      modelKey: 'seedance', modelVendor: 'kie', modeId: 't2v', variantId: 'fast', params: { aspect_ratio: '9:16' },
+      keyframe: { enabled: true, prompt: '' },
+    })
+  })
+
+  it('老方案把画幅写在模型自己的尺寸键上：新加、新插的一镜照样跟得到', () => {
+    const first = { ...base().shots[0]!, shotKind: 'image' as const, modelKey: 'z-image', modelVendor: 'kie', params: { size: '9:16' } }
+    for (const plan of [addShot({ ...base(), shots: [first] }), insertShotAt({ ...base(), shots: [first, base().shots[1]!] }, 1)]) {
+      expect(plan.shots[1]!.params).toEqual({ aspect_ratio: '9:16' })
+    }
+  })
+
   it('removeShotAt 删除后镜号重排连续', () => {
     const p = removeShotAt(base(), 0)
     expect(p.shots.map((s) => s.index)).toEqual([1])
