@@ -42,7 +42,7 @@ type Props = {
   outputTag?: string | undefined
   onRegenerate?: (() => void) | undefined
   /**
-   * 可找回态的**免费**动作：续查上游结果（query 不是 generate，不铸付费令牌）。
+   * 可找回态的**免费**动作：续查上游结果（query 不是 generate，不开新的一单）。
    * 它和 `onGenerate`/`onRegenerate` 是两回事——那两条都会重新扣费，绝不能拿来当"重试"顶替它。
    */
   onRecover?: (() => void) | undefined

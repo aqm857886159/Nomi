@@ -125,7 +125,6 @@ ${renderDownloadBand(locale)}`
 }
 
 const pricingCss = `
-.lib-hero .hero-actions { margin-top: 32px; }
 .lib-hero .lede { max-width: none; word-break: keep-all; overflow-wrap: anywhere; }
 .pricing-section { padding-block: 40px 56px; }
 .pricing-section h2 { margin: 0 0 24px; font-size: clamp(26px, 2.8vw, 36px); }
@@ -155,7 +154,6 @@ const pricingCss = `
 .pricing-sources a { color: var(--ink-2); }
 @media (max-width: 640px) {
   .lib-title em { display: block; }
-  :lang(zh) .download-band h2 { word-break: keep-all; overflow-wrap: anywhere; }
   .price-examples ul { grid-template-columns: 1fr; }
   .price-examples li, .price-examples li:first-child { grid-template-columns: 1fr auto; align-items: baseline; padding: 18px 0; }
   .price-examples li + li { border-left: 0; border-top: 1px solid var(--line); }

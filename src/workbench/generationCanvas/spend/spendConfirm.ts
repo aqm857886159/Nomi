@@ -3,6 +3,7 @@ import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generati
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { declareStoreLifetime } from '../../project/storeLifetime'
+import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { DEFAULT_CANVAS_BATCH_CONCURRENCY } from '../components/canvasProductionScope'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { create } from 'zustand'
@@ -14,10 +15,18 @@ import type { PlanRow } from '../../shared/PlanRows'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { SendCostUnit } from './sendCostUnitStore'
 import type { PriceCandidate } from './useNodePricePreview'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
+import { madeWithDetails, madeWithLine, nodeMadeWith } from './nodeMadeWith'
 
 /** 付费卡上这一行这次算不算进去（勾着且没锁）。确认后真跑哪几项、卡上合计算哪几项，都只认这一个判据。 */
 export function planRowTicked(row: PlanRow): boolean {
-  return row.checked && !row.disabled
+  return row.checked && !row.disabled && !row.blocked
+}
+
+/** 要先有的那一行没勾、或根本不在这张卡上 → 这一行这次发不出去：灰着写明缺什么，不让他点了确认却一声不吭。 */
+export function settlePlanRows(rows: readonly PlanRow[]): PlanRow[] {
+  const ticked = new Set(rows.filter((row) => row.checked && !row.disabled).map((row) => row.id))
+  return rows.map((row) => row.needs ? { ...row, blocked: row.needs.find((need) => !ticked.has(need.rowId))?.missing } : row)
 }
 export type { PlanRow }
 
@@ -126,14 +135,8 @@ export function spendCostKind(kind: GenerationNodeKind): Exclude<GenerationCostK
 }
 
 /** 一批节点的产物口径：全同则取该类，混合则 'mixed'，喂给 describeGenerationCost 报对名词。 */
-export function spendCostKindForNodes(ids: string[]): GenerationCostKind {
-  const nodes = useGenerationCanvasStore.getState().nodes
-  const kinds = new Set(
-    ids
-      .map((id) => nodes.find((n) => n.id === id))
-      .filter((n): n is GenerationCanvasNode => Boolean(n))
-      .map((n) => spendCostKind(n.kind)),
-  )
+export function spendCostKindForNodes(nodes: readonly (GenerationCanvasNode | undefined)[]): GenerationCostKind {
+  const kinds = new Set(nodes.flatMap((node) => (node ? [spendCostKind(node.kind)] : [])))
   if (kinds.size === 1) return [...kinds][0]
   return kinds.size === 0 ? 'image' : 'mixed'
 }
@@ -219,7 +222,8 @@ export type SpendConfirmRequest = {
   price?: readonly PriceCandidate[]
 }
 
-type Pending = SpendConfirmRequest & { resolve: (ok: boolean) => void }
+/** `cardKey` = 这一张卡是哪一张：换到下一张卡时，上一张卡上的勾选、大图、单选都跟着它走，不留给下一张。 */
+type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean) => void }
 
 export type SpendConfirmState = {
   /** 当前显示的确认（队首）。null = 无待确认。对话框只读这一个。 */
@@ -246,7 +250,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   queue: [],
   requestConfirm: (req) => {
     return new Promise<boolean>((resolve) => {
-      const entry = { ...req, resolve }
+      const entry = { ...req, cardKey: globalThis.crypto.randomUUID(), resolve }
       // 队首空着就直接显；否则排队（根治：绝不覆盖已在等待的 resolve）。
       if (get().pending) set((state) => ({ queue: [...state.queue, entry] }))
       else set({ pending: entry })
@@ -266,8 +270,8 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   },
   togglePlanRow: (row, checked) => {
     const p = get().pending
-    if (!p?.planRows || row.disabled) return
-    const planRows = p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate))
+    if (!p?.planRows || row.disabled || row.blocked) return
+    const planRows = settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)))
     set({ pending: { ...p, planRows, ...p.labelsFor?.(countTickedSpendItems(planRows, p.price)) } })
     p.onPlanToggle?.(row, checked)
   },
@@ -280,13 +284,10 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
  * 又白挡一次点击——ComfyUI 用户一天点几十次生成，这一下下全是白费的摩擦。
  * 付费确认卡的存在意义是「别让人意外花钱」；不花钱就没有要防的东西。
  */
-export function generationSpendsCredits(nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>): boolean {
-  const vendors = nodes
-    .map((node) => parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey)
-    .filter(Boolean)
-  // 一个供应商都认不出 → 保守当付费（宁可多问一次，不可偷偷花钱）。
-  if (vendors.length === 0) return true
-  return !vendors.every((v) => isComfyuiVendorKey(v))
+export function generationSpendsCredits(nodes: readonly ({ meta?: Record<string, unknown> | null } | undefined)[]): boolean {
+  // 每一个都认得出是本机的才免问；有一个认不出供应商就当付费（宁可多问一次，不可偷偷花钱）。
+  if (nodes.length === 0) return true
+  return !nodes.every((node) => isComfyuiVendorKey(parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey))
 }
 
 /** 谁发起的这一下生成：用户自己在画布 / 分镜表上点的，还是 Agent（含外部 MCP）替他发起的。 */
@@ -299,6 +300,7 @@ export type SpendInitiator = 'user' | 'agent'
  * 「生成镜 N」，就是他本人要这一张，再弹一张卡让他再点一次，是每天几十次的白摩擦。剩下的都是「意外」的来源：
  *   - Agent / 外部 MCP 发起：人不一定在看，钱这一步必须人点头；
  *   - 一下跑 ≥2 个（×N、多选、批量、先补参考再生成）：点一次花好几份，数目要人看一眼；
+ *   - 他在前一张卡上看过价，等到要发时变了（换了模型、清晰度、参考）：只剩一个也再问，点的头不顶替另一份；
  * **不看金额**（2026-09-26 用户拍板「先把价格这个维度隐藏掉，等后续官方上线再说」）：现在所有模型都走中转、
  * 各家价格不一，Nomi 不计算价格，内置目录里的生成模型一条价都没有——拿金额当判据只会是永远不生效的死判据，
  * 「拿不到报价就问」也会变成每次都问。等有了官方模型供应、价格可算时再重新设计。
@@ -309,8 +311,21 @@ export type SpendInitiator = 'user' | 'agent'
 export function spendConfirmationRequirement(input: {
   initiator: SpendInitiator
   runCount: number
+  changedSinceShown?: boolean
 }): boolean {
-  return input.initiator === 'agent' || input.runCount > 1
+  return input.initiator === 'agent' || input.runCount > 1 || input.changedSinceShown === true
+}
+
+/**
+ * 出卡前的最后一步：点的时候那个项目还在屏幕上才出卡。
+ *
+ * 从点下去到出卡，中间要等报价、等预计时长、等主进程说谁在生成。这几步里换了项目，换走时清掉的是**已经排上的**卡
+ * （文件末尾的 `release`），这一张还没排上，照样会冒出来：人已经在乙项目，弹的却是甲项目那一批，点了也什么都不发。
+ * `project` 是点击那一刻签发的身份，必填；一开始就没有打开的项目时传 null，那没有「离开」可言。
+ */
+function askInProject(project: ProjectExecutionContext | null, req: SpendConfirmRequest): Promise<boolean> {
+  if (project && !isProjectExecutionContextCurrent(project)) return Promise.resolve(false)
+  return useSpendConfirmStore.getState().requestConfirm(req)
 }
 
 /**
@@ -318,23 +333,33 @@ export function spendConfirmationRequirement(input: {
  * 卡上印这一批的**预估**（用户 2026-11-15 改口：可以印标明「预估」的约数，不断言实扣、算不出不写 0）：
  * `price` 必填——每个入口都得说清这一批每一笔问的是哪一份请求（`priceCandidateOf`），漏了编译不过，
  * 不会再出现「卡弹了、价没有」的入口。批准与记账在制作流程的 Run 里。
+ * 拿什么做（模型、画幅、清晰度、时长）也只在这里写上去：有勾选清单的写在各自那一行底下，没有的归成几行。
+ * `graph` = 这几个节点读参考的那张图，缺省就是画布；还没落到画布上的草稿传草稿图。
  */
 export async function confirmGenerationSpend(
-  nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
-  opts: { title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  nodes: readonly (GenerationCanvasNode | undefined)[],
+  opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; graph?: ComposerGraph; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true
   const required = spendConfirmationRequirement({
     initiator: opts.initiator,
     runCount: nodes.length,
+    changedSinceShown: opts.changedSinceShown,
   })
   if (!required) return true
-  return useSpendConfirmStore.getState().requestConfirm({
+  const graph = opts.graph ?? useGenerationCanvasStore.getState()
+  const made = new Map(await Promise.all(nodes.map(async (node) => [node?.id, node ? await nodeMadeWith(node, graph) : null] as const)))
+  return askInProject(opts.project, {
     title: opts.title,
     message: opts.message,
     ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
     price: opts.price,
-    ...(opts.planRows?.length ? { planRows: opts.planRows, ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}) } : {}),
+    ...(opts.planRows?.length
+      ? {
+        planRows: opts.planRows.map((row) => row.detail || !madeWithLine(made.get(row.id) ?? null) ? row : { ...row, detail: madeWithLine(made.get(row.id) ?? null) }),
+        ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}),
+      }
+      : { details: madeWithDetails([...made.values()]) }),
   })
 }
 
@@ -348,6 +373,7 @@ export async function confirmGenerationSpend(
  * docs/plan/2026-10-16-manuscript-plan-own-run.md）。返回 false = 用户取消。
  */
 export async function confirmStoryboardPlanBatch(opts: {
+  project: ProjectExecutionContext | null
   labelsFor: NonNullable<SpendConfirmRequest['labelsFor']>
   cancelLabel: string
   planRows: readonly PlanRow[]
@@ -355,7 +381,7 @@ export async function confirmStoryboardPlanBatch(opts: {
   /** 每一行要问的价（`rowId` = 行 id；一镜可以有首帧 + 镜头两笔）。同 `confirmGenerationSpend` 的 `price`，必填。 */
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
-  return useSpendConfirmStore.getState().requestConfirm({
+  return askInProject(opts.project, {
     ...opts.labelsFor(countTickedSpendItems(opts.planRows, opts.price)),
     labelsFor: opts.labelsFor,
     message: '',
@@ -415,6 +441,8 @@ export type GenerationCostContext = {
   etaStats?: readonly GenerationEtaBucket[]
 }
 
+/** 耗时只是参考：过了这么久还没回话就先出卡（按没有历史估），不让点「生成」的人对着没反应的按钮等。 */
+const ETA_STATS_WAIT_MS = 1_000
 const etaStatsCache = new Map<string, { readAt: number; stats: readonly GenerationEtaBucket[] }>()
 const COLD_START_SECONDS: Record<Exclude<GenerationCostKind, 'text' | 'mixed'>, readonly [number, number]> = {
   image: [30, 180],
@@ -426,7 +454,7 @@ const COLD_START_SECONDS: Record<Exclude<GenerationCostKind, 'text' | 'mixed'>, 
 /**
  * 付费确认卡要的历史耗时：发卡之前异步取好，塞进 context.etaStats，卡出现时数字已经在上面（不先出卡再跳数）。
  * 以前是在下面 historicalEta 里同步问主进程（sendSync）：生成结果落地时主进程正忙，点「生成」的那一下渲染层就跟着冻住。
- * 取不到（通道被拒）照旧当没有历史、给冷启动估计，且不记缓存；回了但没有 stats（ok:false、没有桥）记成空历史——和同步版逐项相同。
+ * 取不到（通道被拒、没回话）照旧当没有历史、给冷启动估计，且不记缓存；回了但没有 stats（ok:false、没有桥）记成空历史——和同步版逐项相同。
  */
 export async function withGenerationEtaStats(context: GenerationCostContext): Promise<GenerationCostContext> {
   const projectId = context.projectId
@@ -437,7 +465,10 @@ export async function withGenerationEtaStats(context: GenerationCostContext): Pr
   try {
     const readEtaStats = getDesktopBridge()?.events?.generationEtaStats
     if (readEtaStats) {
-      const reply = await readEtaStats(projectId)
+      const reply = await Promise.race([
+        readEtaStats(projectId),
+        new Promise<undefined>((resolve) => { setTimeout(() => resolve(undefined), ETA_STATS_WAIT_MS) }),
+      ])
       if (Array.isArray(reply?.stats)) {
         stats = reply.stats as GenerationEtaBucket[]
         etaStatsCache.set(projectId, { readAt: Date.now(), stats })

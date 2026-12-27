@@ -10,6 +10,7 @@ import { withdrawCanvasShots } from '../../api/taskApi'
 import { deliverRunOutcome, readRunGraph } from './runProjectDelivery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { useGenerationQueueStore } from './generationQueueStore'
+import { consentRecordIds } from './approvedCanvasRequest'
 import type { GenerationScopeBlockReason, GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import {
   runGenerationNodesBatch,
@@ -20,7 +21,10 @@ import {
  * 这是画布按边分波的唯一发动机（D2）：依赖只认画布上的边，冻结门与「上游没好不发」都在这里生效。 */
 export async function runGenerationNodesByPlan(
   plan: GenerationScopePlan,
-  options: RunGenerationNodesBatchOptions,
+  options: RunGenerationNodesBatchOptions & {
+    /** 点头那一刻就造不出请求的：没开同意，轮到时照这个原因记失败（`approveCanvasRequests`）。 */
+    unsendable?: ReadonlyMap<string, Error>
+  },
 ): Promise<RunGenerationNodesBatchResult> {
   const successes: RunGenerationNodesBatchResult['successes'] = []
   const failures: RunGenerationNodesBatchResult['failures'] = []
@@ -31,7 +35,7 @@ export async function runGenerationNodesByPlan(
     .enqueueBatch([...plan.waves, plan.blocked.map((blocked) => blocked.nodeId)], options.target.projectId)
   const canvas = options.assertApprovedInputs?.inspect
   const author = options.assertAuthorCurrent?.inspect
-  if (options.canvasRunRecordIds?.size || canvas || author) {
+  if (options.canvasConsents?.size || canvas || author) {
     const inspectApproval = Object.assign(
       (graph: Parameters<NonNullable<typeof canvas>>[0], id: string, plan?: Parameters<NonNullable<typeof author>>[2]) => {
         const row = author?.(graph, id, plan)
@@ -43,9 +47,10 @@ export async function runGenerationNodesByPlan(
       },
       { approvedPrompt: (id: string) => canvas?.approvedPrompt?.(id) ?? author?.approvedPrompt?.(id) },
     )
-    useGenerationQueueStore.getState().attachCanvasConsent(batchId, options.canvasRunRecordIds, inspectApproval)
+    useGenerationQueueStore.getState().attachCanvasConsent(batchId, consentRecordIds(options.canvasConsents), inspectApproval)
   }
-  const runOptions: RunGenerationNodesBatchOptions = { ...options, batchId }
+  const { unsendable, ...batchOptions } = options
+  const runOptions: RunGenerationNodesBatchOptions = { ...batchOptions, batchId }
   try {
     const failNode = async (nodeId: string, message: string) => {
       const error = new Error(message)
@@ -94,6 +99,9 @@ export async function runGenerationNodesByPlan(
           const depTitle =
             (await readRunGraph(options.target))?.nodes.find((node) => node.id === failedDep)?.title || failedDep
           await failNode(nodeId, i18n.t('generationCommon.runner.upstreamFailed', { title: depTitle }))
+        } else if (unsendable?.has(nodeId)) {
+          failedIds.add(nodeId)
+          await failNode(nodeId, describeOpaqueFailure(unsendable.get(nodeId)))
         } else {
           runnable.push(nodeId)
         }
@@ -117,8 +125,8 @@ export async function runGenerationNodesByPlan(
     throw error
   } finally {
     // 卡上点过确认、这一批跑完都没轮到的（上游失败、缺料、刹车后取消）：收回出价。已经交了的主进程不动它。
-    if (options.canvasRunRecordIds?.size) {
-      withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [...options.canvasRunRecordIds.values()], by: 'stopped' })
+    if (options.canvasConsents?.size) {
+      withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [...consentRecordIds(options.canvasConsents).values()], by: 'stopped' })
     }
     useGenerationQueueStore.getState().finishBatch(batchId)
   }

@@ -1,0 +1,38 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "73c43701ac",
+  "head": "73c43701ac98a8d03187a9b87d37faed5a2d0197",
+  "dirty": true,
+  "sourceTree": "e8fc3385316778361a0150870623df1c0821cdc3",
+  "date": "2026-12-26",
+  "runs": 7,
+  "results": [
+    {
+      "id": "text-task-first-delta-ledger",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 7,
+          "median": 103,
+          "p95": 105.8
+        }
+      },
+      "samples": {
+        "response": [
+          101.9,
+          103,
+          101,
+          103.2,
+          103.7,
+          101.1,
+          106.7
+        ]
+      },
+      "budget": 120,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

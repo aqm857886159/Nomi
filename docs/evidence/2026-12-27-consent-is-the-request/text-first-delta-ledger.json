@@ -1,0 +1,91 @@
+{
+  "mode": "warm",
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "results": [
+    {
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "samples": [
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 89.8
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 102.7
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 95.3
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 101.3
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 100.5
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 107.4
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 109.7
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 106.5
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 98.2
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 97.5
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 102.1
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 155.3
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 91.7
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 96.5
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 98.3
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 105.7
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 114.1
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 93.8
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 92.7
+        },
+        {
+          "machine": "darwin arm64 Apple M5 x10 / 24GB",
+          "responseMs": 94.4
+        }
+      ]
+    }
+  ]
+}

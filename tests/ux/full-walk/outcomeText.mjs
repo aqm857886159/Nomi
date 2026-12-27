@@ -103,6 +103,10 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.spend.resend.waiting',
   // 协调 2026-12-24 登记；依据用户 11-03 定的「结果不明的扣费提示保留原句、按键精确放行」和 11-15 定的「不断言实扣」。
   'onboardingProviders.customCall.testCancelled',
+  // 协调 2026-12-27 点名核过（#91）：都是说不准成没成，或再发一次真会再扣；依据同上两条。
+  'shotTable.interrupted',
+  'assetLibrary.pasteLink.errUpstream',
+  'runtime.modelTrial.scriptOrderMessage',
 ])
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([

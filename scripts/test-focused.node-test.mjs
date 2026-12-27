@@ -66,6 +66,45 @@ test('selects changed tests and sibling tests without scanning the repository', 
   assert.deepEqual(targets.node, ['scripts/check-quality.node-test.mjs'])
 })
 
+const shortFilmReports = ['source', 'wire'].map((name) => 'evals/agent-editing/short-film-' + name + '.node-test.mjs')
+
+test('改助手的输入、技能或交接，快检选到当前检出里的短片和照片离线回放', () => {
+  const root = makeProject()
+  for (const report of shortFilmReports) write(root, report)
+  for (const input of [
+    'src/workbench/ai/composer/useComposerAttachments.ts',
+    'src/workbench/ai/systemPrompt/customPromptEdits.ts',
+    'src/workbench/AssistantPane.tsx',
+    'src/workbench/creation/creationAiModes.ts',
+    'src/workbench/creation/systemPromptOverrides.ts',
+    'src/workbench/capability/capabilityApplyHandler.ts',
+    'src/workbench/skillLibrary/useWorkbenchSkills.ts',
+    'src/workbench/api/skillApi.ts',
+    ['skills', 'creation-edit', 'SKILL.md'].join('/'),
+    'scripts/check-default-assistant-completeness.mjs',
+    'evals/agent-editing/short-film-metrics.mjs',
+  ]) {
+    write(root, input)
+    assert.deepEqual(selectFocusedTargets([input], root).node, shortFilmReports, input)
+  }
+  // 同时守住真实文件的改名，避免夹具里有回放、实际仓库选不出来。
+  const real = selectFocusedTargets(['src/workbench/ai/lane/laneClient.ts'])
+  for (const report of shortFilmReports) assert.ok(real.node.includes(report), report)
+})
+
+test('混合改动只加一次离线回放，保留原来的同名和关联测试，纯文档、测试和无关源码不加', () => {
+  const root = makeProject()
+  const file = 'src/workbench/ai/lane/laneClient.ts'
+  const sibling = 'src/workbench/ai/lane/laneClient.test.ts'
+  const other = ['src/widget.ts', ['src', 'workbench', 'ai', 'README.md'].join('/'), sibling, 'evals/agent-editing/paid.mjs']
+  for (const entry of [file, ...other, ...shortFilmReports]) write(root, entry)
+  const targets = selectFocusedTargets([file.replaceAll('/', '\\'), shortFilmReports[0], file], root)
+  assert.deepEqual(targets, picked({ vitest: [sibling], related: [file], node: shortFilmReports }))
+  const commands = buildFocusedCommands(targets).filter(({ command }) => command === process.execPath)
+  assert.deepEqual(commands.map(({ args }) => args), [['--test', ...shortFilmReports]])
+  assert.deepEqual(selectFocusedTargets(other, root).node, [])
+})
+
 test('a sibling test runs directly without hiding downstream consumers from vitest related', () => {
   const projectRoot = makeProject()
   write(projectRoot, 'src/shared.ts')
