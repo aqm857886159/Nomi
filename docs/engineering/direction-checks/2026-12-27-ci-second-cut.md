@@ -91,3 +91,13 @@
 | 装 pnpm、上传下载产物、缓存 | 1 到 5 秒 | 0 | 0 | 不用改 |
 
 拉代码用 git 自带的低速开关（[http.lowSpeedLimit / http.lowSpeedTime](https://git-scm.com/docs/git-config)）：连着 60 秒不到 100 KB/s 就报错，checkout 自己的重试接手，不另写重试。装浏览器依赖、装字体、装夜跑沙箱都走 `scripts/ci-apt-install.sh`：先限时只下载，慢了换 Ubuntu 主站接着下，下齐再装。机器就近的镜像不止 azure 一家（2026-12-26 云端那台是 `us-west-2.ec2.archive.ubuntu.com`），所以按「某某.archive.ubuntu.com」认，不点名。每份拉代码的工作流都要带，`scripts/check-quality-gate-workflow.node-test.mjs` 逐份核。
+
+### 7. 同一轮里的第三类：花了力气，一个字也没多验
+
+选档只管开不开，开了以后做的事也会白做。12-27 量到三处，都是同一个毛病：范围比要答的问题大。
+
+| 哪里 | 要答的问题 | 原来做的 | 改成 |
+|---|---|---|---|
+| `.github/workflows/win-installer.yml` | 这份请求动没动安装器 | `push` + `paths`，新分支和并过主干的分支拿很早的提交来比 | `pull_request` + 同样的 `paths`，比的是对主干的差 |
+| `scripts/pre-push-related-tests.mjs`、`scripts/goal-red-on-base.mjs` 找谁引用了改动文件 | 哪些行提到这些文件 | 几十上百个 `-e`，每行挨个试一遍 | 几个模式用竖线拼成一条，用 `-P`，每行只扫一遍；每 100 个一段，避开 PCRE 的 64K 编译上限 |
+| `electron/parity/paramValueType.parity.test.ts` 换模型秒数那条，云端 215 秒 | 行上写的、节点存的、约价、发出去的是不是同一个秒数 | 每格都真发一遍再比报文，每真发一次主进程要把整份目录读盘、复制好几遍 | 比请求：引擎只看请求，请求一字不差报文就一样；点名的八例照旧真发 |

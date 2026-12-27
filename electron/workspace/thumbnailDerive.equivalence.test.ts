@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 import { deriveProjectCover } from "./workspaceRepository";
 import { deriveProjectCoverFromRaw } from "../../src/workbench/project/projectCoverDerive";
 
-// 封面派生唯一真相源（P4）：renderer(src) 与 main(electron) 各持一份等价实现，跨 tsconfig
-// 无法 import 共享一个纯模块（CJS/ESM + rootDir 隔离）。本测试用同一组 fixture 跑两份并断言
-// 输出逐字相等——任一侧规则漂移（媒体类型分流、max、length>4 过滤、payload/顶层 generationCanvas
-// 取址、脏数据降级）立刻红。这是「证明等价」式收口的回归门。
+// 两端应当直接使用同一份派生，保留旧记录、损坏记录和媒体分流的兼容样本。
 const fixtures: Array<{ name: string; record: unknown }> = [
   { name: "null", record: null },
   { name: "undefined", record: undefined },
@@ -131,6 +128,15 @@ const fixtures: Array<{ name: string; record: unknown }> = [
 ];
 
 describe("封面派生 main↔renderer 等价（收口回归门）", () => {
+  it("主进程列表与渲染端摘要共用选择器，并优先剪入版本", () => {
+    expect(deriveProjectCover).toBe(deriveProjectCoverFromRaw);
+    const payload = {
+      generationCanvas: { nodes: [{ result: { type: "image", url: "cast.png" } }] },
+      timeline: { tracks: [{ type: "video", clips: [{ type: "video", startFrame: 0, url: "edited.mp4" }] }] },
+    };
+    expect(deriveProjectCover({ payload })).toEqual({ imageUrls: [], videoUrl: "edited.mp4" });
+  });
+
   for (const { name, record } of fixtures) {
     it(`输出逐字相等（默认 max）：${name}`, () => {
       expect(deriveProjectCover(record)).toEqual(deriveProjectCoverFromRaw(record));

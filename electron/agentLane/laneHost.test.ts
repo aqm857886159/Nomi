@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { extendedLaneInputs } from '../../tests/setup/extendedLanePorts'
 import { createAskUserLaneTools } from './laneAskUserTool'
-import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
+import { createLaneExtendedDesktopPorts } from './laneExtendedDesktopPorts'
 import { openLane } from './laneHost.mjs'
 
 it.for([
@@ -18,14 +19,14 @@ it.for([
   ])
   onTestFinished(http.close)
   const withdrawPresentation = vi.fn(async () => undefined)
-  const input: Pick<LaneExtendedDesktopPortsInput, 'generation' | 'spendCard'> = {
+  const ports = createLaneExtendedDesktopPorts({
+    ...extendedLaneInputs({ projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }),
     generation: () => ({
       tryExecute: async () => ({ ok: true, result: { operationId: 'op-1', nextAction: 'await_user' } }),
       withdrawPresentation, readPresentationOutcome: async () => undefined, dispose: vi.fn(),
     }),
     spendCard: { whenCardCloses: () => ({ closed: new Promise<void>(() => {}), settled: Promise.resolve(), dispose: vi.fn() }) },
-  }
-  const ports = createLaneExtendedDesktopPorts(input as LaneExtendedDesktopPortsInput)
+  })
   onTestFinished(() => ports.dispose())
   const lane = await openLane({
     projectDir, fetch: globalThis.fetch, systemPrompt: 'Use the tool.',
