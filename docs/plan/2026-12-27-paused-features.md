@@ -129,7 +129,7 @@ electron/update/pausedFeatures.ts       唯一说了算的地方：这样停没�
 
 ## ★9 验收与回滚
 
-验收：协调。看 `tests/ux/paused-feature.walk.mjs` 的六种情形和真等十分钟的那一遍；真安装包、Mac 和 Windows 各走一次在发版前做。
+验收：协调。看 `tests/ux/paused-feature.walk.mjs` 的八种情形和真等十分钟的那一遍；真安装包、Mac 和 Windows 各走一次在发版前做。
 反例：
 
 | 反例 | 该怎样 |
