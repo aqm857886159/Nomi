@@ -278,7 +278,7 @@ describe('二-4 全部被单独发过', () => {
     let batch: Promise<unknown>
     const ui = editor(current)
     if (viaAgent) {
-      const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+      const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
       batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
     } else batch = runStoryboardAction({ projectId: 'project-a', documentId: 'doc', designId: 'design', plan: current, activeKeys: new Set(), onPendingChange: () => undefined, onStart: () => undefined, onFailure: (error: unknown) => { failures.push(String(error)) }, unavailable: (): never => { throw new Error('unavailable') }, shotIds: current.shots.map(s => s.shotId!), actionKey: 'table', action: context => runStoryboardBatch(context, rowsOf(current)) })
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -523,7 +523,7 @@ describe('A11 第二张卡', () => {
   })
   it('H-D3 Agent 发起的一镜整批：Agent 判据下有第二张卡（对照）', async () => {
     const current = plan(1); seed(current)
-    const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+    const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
     const release = holdAnchors()
     const batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current))
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))

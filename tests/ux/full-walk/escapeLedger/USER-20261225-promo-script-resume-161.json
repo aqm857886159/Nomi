@@ -14,7 +14,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-25-promo-script-resume-161.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/productionRun/productionScriptResume.test.ts"

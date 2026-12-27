@@ -35,6 +35,11 @@ permissions:
   checks: read
   contents: read
 
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   scope:
     name: Validation Scope
@@ -59,6 +64,7 @@ jobs:
       popup: ${{ steps.profile.outputs.popup }}
       orphan: ${{ steps.profile.outputs.orphan }}
       hooks: ${{ steps.profile.outputs.hooks }}
+      evals: ${{ steps.profile.outputs.evals }}
       release: ${{ steps.profile.outputs.release }}
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
@@ -183,12 +189,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -241,6 +243,7 @@ jobs:
   # 一道门都没少：profiles 里 --except / --only 成对，check:gates-chain 核对；本机 pnpm run gates 仍是全量。
   # 合并请求只在碰到钩子或它读的东西时才跑（分类器的 hooks），合入主干那一遍每次都跑；选中了就必须过。
   # 真入口测试在副本里自建 origin/main 和待推提交，merge-base 只读夹具历史。
+  # 合并请求上一台跑完三片（合计约 12 分钟，比单测短，不拖出结果的时间），省下的两台给别的请求；主干分三台，收据按片点名。
   contracts-hooks:
     name: Contracts (hook entrypoints)
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.hooks == 'true'
@@ -250,7 +253,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '["all"]' || '[1,2,3]') }}
     env:
       LINT_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
@@ -263,19 +266,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Hook entrypoint contracts
         env:
-          HOOK_ENTRY_SHARD: ${{ matrix.shard }}
+          HOOK_ENTRY_SHARD: ${{ matrix.shard != 'all' && matrix.shard || '' }}
         run: pnpm run test:system:contracts-hooks
 
   unit:
@@ -295,12 +294,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -323,6 +318,8 @@ jobs:
         run: pnpm run test:agent-runtime
       - name: Node test suites (full lane, shard 3)
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
+        env:
+          NOMI_EVAL_REHEARSAL: ${{ needs.scope.outputs.evals }}
         run: node ./scripts/run-node-test-suites.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
@@ -358,12 +355,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -535,12 +528,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -588,12 +577,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -652,12 +637,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
       - name: Install dependencies
@@ -701,12 +682,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -752,12 +729,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
           cache: pnpm
       - uses: ./.github/actions/cache-external-downloads
         with:
@@ -769,14 +742,19 @@ jobs:
       # 界面首选 Inter、中文走系统黑体；Linux 机器上两样都没有，不装就量成别的字宽。
       - name: Install fonts
         timeout-minutes: 2
-        run: sudo bash scripts/ci-install-lab-fonts.sh
+        run: sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk'
       - name: Design lab orphan lines
         id: orphan
         run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
+  dependency-audit:
+    name: Dependency audit
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    uses: ./.github/workflows/dependency-security.yml
+
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-changes, design-lab-orphan]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-changes, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -825,6 +803,8 @@ jobs:
           test "${{ needs.scope.result }}" = "success"
           test "${{ needs.contracts.result }}" = "success"
           test "${{ needs.unit.result }}" = "success"
+          # 依赖漏洞扫描：不分风险档，没跑、跳过都算红。
+          test "${{ needs['dependency-audit'].result }}" = "success"
           # 三道按触发面开的检查：只有分类器明说 false 才许 skipped，输出缺了按选中算。
           if [ "${{ needs.scope.outputs.hooks }}" = "false" ]; then
             test "${{ needs['contracts-hooks'].result }}" = "skipped"

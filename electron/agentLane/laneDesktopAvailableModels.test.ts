@@ -40,6 +40,7 @@ import { agentModelEntriesFromCatalog } from '../catalog/agentModelEntriesFromCa
 import { makeApiKeyRecordFromPlain } from '../catalog/secrets'
 import type { CatalogState } from '../catalog/types'
 import { registerVendorPreferenceIpc } from '../settings/vendorPreferenceIpc'
+import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import { readLaneAvailableModels } from './laneDesktopAvailableModels'
@@ -312,13 +313,13 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
         seq: 1,
         timestamp: 1,
         type: 'message',
-        message: { role: 'nomi.input', content: '原话', timestamp: 1, context: legacyContext },
+        message: laneInputMessage('原话', legacyContext),
       },
       newTurnContext,
       '原话',
     )
-    expect(replayed.context.availableModels).toBeUndefined()
-    expect('availableModels' in replayed.context).toBe(false)
+    expect(replayed.details.availableModels).toBeUndefined()
+    expect('availableModels' in replayed.details).toBe(false)
   })
 
   it('preserves unknown_model_identity error payload and isError through openLane and settleLaneToolResult', async () => {

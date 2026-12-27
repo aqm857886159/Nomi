@@ -290,7 +290,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
-    if (showsLaneWaitingRow(last, { running: view.running, retry: view.retry }, Boolean(primaryPending))) {
+    if (showsLaneWaitingRow(last, view, Boolean(primaryPending))) {
       // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
       items.push({ kind: 'thinking', identity: 'lane-waiting', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '', streaming: true })
     }
@@ -298,7 +298,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     const shared = shareFlowItems(previousFlowRef.current, next)
     previousFlowRef.current = shared
     return shared
-  }, [view.items, view.retry, view.running, primaryPending, t])
+  }, [view, primaryPending, t])
   const [planState, setPlanState] = React.useState<{ forCallId: string | null; unchecked: ReadonlySet<string>; collapsed: boolean }>(
     { forCallId: null, unchecked: new Set(), collapsed: false },
   )

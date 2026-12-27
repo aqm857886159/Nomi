@@ -16,7 +16,6 @@
     "docs/engineering/direction-checks/2026-10-16-node-render-swap-eats-click.md"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-16-node-render-swap-eats-click.root-cause.json",
   "fixedInPr": 1202,
   "classCheck": {
     "kind": "matrix",

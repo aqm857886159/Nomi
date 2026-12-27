@@ -149,7 +149,7 @@
       "id": "composer-bar-yield",
       "name": "生成底栏让位",
       "owner": "InlineParameterBar 唯一按重要性清单挑样子并画生成钮；宿主只交 footer.send 数据",
-      "map": "docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md",
+      "map": "无",
       "checked": true,
       "prefixes": [
         "src/workbench/generationCanvas/nodes/InlineParameterBar",
@@ -184,8 +184,8 @@
     {
       "id": "agent-thinking-level",
       "name": "推理档位：模型能力声明 → 起步 / 改档 / 换模型 → 请求",
-      "owner": "取档 electron/agentLane/laneThinkingStart.mts（照 pi sdk.js:121-143）；可选档与夹档归 pi-ai getSupportedThinkingLevels / clampThinkingLevel；能力声明归目录行 meta（electron/catalog/modelDeclaration.ts readModelDeclaration）",
-      "map": "docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md",
+      "owner": "取档 electron/agentLane/laneThinkingStart.mts（只记「是不是创作者亲手选的」，恢复与写进对话归 pi 的 AgentSession）；可选档与夹档归 pi-ai getSupportedThinkingLevels / clampThinkingLevel；能力声明归目录行 meta（electron/catalog/modelDeclaration.ts readModelDeclaration）",
+      "map": "无",
       "checked": true,
       "prefixes": [
         "electron/agentLane/laneThinkingStart",
@@ -196,7 +196,7 @@
       "id": "site-images-qr",
       "name": "官网图片与社区二维码：码图 → 数据（过期日）→ 官网码卡 / README",
       "owner": "scripts/marketing/community-qr.mjs（过期时刻、日期格式、图哈希）+ content.mjs 的 shared.groupQr / wechatId；码图只在 marketing/assets/community/",
-      "map": "docs/engineering/direction-checks/2026-12-14-site-images-and-qr.md",
+      "map": "无",
       "checked": true,
       "prefixes": [
         "marketing/assets/community/",

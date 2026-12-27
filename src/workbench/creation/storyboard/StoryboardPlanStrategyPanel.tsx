@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconSparkles } from '@tabler/icons-react'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import type { EditStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import {
   applyMergeSuggestion,
   applySplitSuggestion,
@@ -31,7 +32,7 @@ import type { StoryboardStrategyState } from './useStoryboardStrategy'
 export type StoryboardPlanStrategyPanelProps = {
   plan: StoryboardPlan
   state: StoryboardStrategyState
-  onChange: (plan: StoryboardPlan) => void
+  onChange: EditStoryboardPlan
 }
 
 export default function StoryboardPlanStrategyPanel({ plan, state, onChange }: StoryboardPlanStrategyPanelProps): JSX.Element | null {
@@ -91,7 +92,7 @@ export default function StoryboardPlanStrategyPanel({ plan, state, onChange }: S
       reason={describeMerge(t, proposal)}
       adoptLabel={t('storyboardEditor.strategy.adopt')}
       whyLabel={t('storyboardEditor.strategy.why')}
-      onAdopt={() => onChange(applyMergeSuggestion(plan, proposal))}
+      onAdopt={() => onChange((latest) => applyMergeSuggestion(latest, proposal))}
     />
   )
   const splitRow = (proposal: SplitProposal): JSX.Element => (
@@ -103,7 +104,7 @@ export default function StoryboardPlanStrategyPanel({ plan, state, onChange }: S
       reason={describeSplit(t, proposal)}
       adoptLabel={t('storyboardEditor.strategy.adopt')}
       whyLabel={t('storyboardEditor.strategy.why')}
-      onAdopt={() => onChange(applySplitSuggestion(plan, proposal))}
+      onAdopt={() => onChange((latest) => applySplitSuggestion(latest, proposal))}
     />
   )
 

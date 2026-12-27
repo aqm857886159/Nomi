@@ -35,7 +35,6 @@
     "df3222dc8"
   ],
   "fixedInPr": 1125,
-  "rootCauseContract": "docs/fixes/2026-10-08-quit-drains-single-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/quitTeardown.test.ts"

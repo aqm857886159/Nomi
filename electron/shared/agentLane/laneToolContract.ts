@@ -343,7 +343,10 @@ export function renderLaneToolExamples(examples: readonly LaneToolExample[]): st
   return `\nExample${examples.length > 1 ? "s" : ""}:\n${blocks.join("\n")}`;
 }
 
-/** Schema carries the selection sentence; the full description and examples live in the stable system prompt. */
-export function laneToolModelDescription(spec: Pick<LaneToolSpec, "description">): string {
-  return spec.description.split(/(?<=[.!?])\s+|(?<=。)/u)[0]!;
+/** Single source for model-facing tool description in the tool schema table. Omit examples by default (reasoning models). */
+export function laneToolModelDescription(
+  spec: Pick<LaneToolSpec, "description"> & Partial<Pick<LaneToolSpec, "examples">>,
+  options?: { readonly includeExamples?: boolean },
+): string {
+  return options?.includeExamples ? `${spec.description}${renderLaneToolExamples(spec.examples ?? [])}` : spec.description;
 }
