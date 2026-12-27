@@ -1,9 +1,9 @@
 {
   "machine": "darwin arm64 Apple M5 x10 / 24GB",
-  "commit": "2f52fa58ec",
-  "head": "2f52fa58ec59eb87f6420d3e17ba07317c522928",
+  "commit": "f22edb5057",
+  "head": "f22edb5057a7c6c27eca163645cde389f338767e",
   "dirty": false,
-  "sourceTree": "4d20ff08d41949d19e32c8d1285649f5ec6ee96b",
+  "sourceTree": "291d89ab2e152decf47ee9d58435a88fbab4997e",
   "date": "2026-12-27",
   "runs": 5,
   "results": [
@@ -13,8 +13,8 @@
       "metrics": {
         "response": {
           "runs": 5,
-          "median": 28.5,
-          "p95": 30.8
+          "median": 32.9,
+          "p95": 34.3
         },
         "longTasks": {
           "runs": 5,
@@ -24,11 +24,11 @@
       },
       "samples": {
         "frameGapP95": [
+          10.4,
+          10.5,
           10.1,
-          9.8,
           10.2,
-          10.3,
-          10.9
+          11.1
         ],
         "longTasks": [
           0,
@@ -38,18 +38,18 @@
           0
         ],
         "scriptMs": [
-          31.7,
-          29.2,
-          30.4,
-          33.1,
-          35.3
+          38.4,
+          37.7,
+          36.8,
+          39,
+          29.7
         ],
         "response": [
-          26.5,
-          24.8,
-          29.6,
-          28.5,
-          31.1
+          34.4,
+          28.3,
+          32.9,
+          34,
+          31.3
         ],
         "keyP50Ms": [],
         "keyMaxMs": [],
