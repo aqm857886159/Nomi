@@ -113,7 +113,7 @@
   ],
   "appearsInExcluded": [
     {
-      "file": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "file": "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx",
       "reason": "只取用户气泡 V4UserBubble，显示还没发出去、先留着的那句话；助手失败或停下的尾行不在这里出现"
     }
   ],

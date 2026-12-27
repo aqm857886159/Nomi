@@ -34,9 +34,7 @@ import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
-import {
-  askNewShotForHeldSentence, discardRecoveredAgentDraft, holdProjectAgentDraft, isHeldSentence, settleProjectAgentAttachment, takeHeldSentences, takeRecoveredAgentDraft,
-} from './projectAgentDraftRecovery'
+import { discardRecoveredAgentDraft, isHeldSentence, settleProjectAgentAttachment, takeRecoveredAgentDraft } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
 import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
@@ -62,11 +60,7 @@ import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelR
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
-import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
-import { AskForNewShot } from './firstFilm/AskForNewShot'
-import { showEditableWords } from '../onboarding/firstFilmProgress'
-import { V4UserBubble } from './v4/AgentPanelV4Message'
-import { FIRST_FILM_LANE_NAMES } from '../../../electron/shared/firstFilm'
+import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
 
 /**
  * 面板尺寸只有真实 DOM 知道。v4 的积木按面板高度 derive composer 上限，所以必须量。
@@ -131,7 +125,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const project = laneClient.context()
   const inConversation = recoveredDrafts.filter(entry => entry.projectUuid === project?.binding.immutableProjectUuid
     && entry.conversation.sessionId === conversation?.sessionId && entry.conversation.laneName === conversation.laneName)
-  const held = inConversation.filter(isHeldSentence)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
     title: entry.displayText || entry.text || (entry.skill ? data.skillLabel(entry.skill.key) : '') || t('agentPanelV4.queueUntitled'), status: 'draft' as const,
@@ -445,44 +438,15 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
 
-  // 随包片子那段对话里点了「说一个」：下一句说的就是新画面，不再先指他改字。
-  const inFirstFilm = FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane)
-  const [askingShot, setAskingShot] = React.useState(false)
-  const projectUuid = project?.binding.immutableProjectUuid
-  const heldCount = held.length
+  const awaitingModel = useSentencesAwaitingModel({
+    drafts: inConversation, projectUuid: project?.binding.immutableProjectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel,
+    busy: admitting || data.running || Boolean(draft.trim()), send: actions.send,
+  })
+  const submitSentence = awaitingModel.submit
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
-    if (!text) return
-    if (hasTextModel === false && projectUuid && conversation) {
-      holdProjectAgentDraft(projectUuid, conversation, inFirstFilm && askingShot ? 'new-shot' : 'words')
-      if (inFirstFilm && !askingShot) showEditableWords()
-      setAskingShot(false)
-      return
-    }
-    void actions.send((heldCount && projectUuid && conversation && takeHeldSentences(projectUuid, conversation)) || text, { choice })
-  }, [actions, draft, hasTextModel, projectUuid, conversation, inFirstFilm, askingShot, heldCount])
-  // 「连上了我就接着拍」：留着的话在连上模型的那一刻替他发出去。他正写着别的就不抢，等他这句一起走。
-  const composerBusy = admitting || data.running || Boolean(draft.trim())
-  React.useEffect(() => {
-    if (hasTextModel !== true || !heldCount || composerBusy || !projectUuid || !conversation) return
-    const text = takeHeldSentences(projectUuid, conversation)
-    if (text) void actions.send(text)
-  }, [actions, composerBusy, conversation, hasTextModel, heldCount, projectUuid])
-
-  const askForNewShot = <AskForNewShot
-    held={held}
-    onAsk={() => { setAskingShot(true); requestResidentComposerFocus() }}
-    onWantShot={() => { const last = held.at(-1); if (last) askNewShotForHeldSentence(last.id) }}
-  />
-  // 留着的话一直照气泡摆着；底下回他的那一段只在没连模型时有（随包片子那段对话里，他还没说话时先递一句）。
-  const answer = hasTextModel === false && (heldCount || !inFirstFilm)
-    ? <NoTextModelRecoveryCard {...(inFirstFilm ? { pointer: askForNewShot } : {})} />
-    : inFirstFilm && !heldCount ? askForNewShot : null
-  const ownTail = heldCount || answer ? <>
-    {held.map(sentence => <V4UserBubble key={sentence.id} text={sentence.displayText || sentence.text}
-      chips={sentence.attachments.map(item => ({ id: item.id, kind: 'file', label: item.fileName }))} />)}
-    {answer}
-  </> : null
+    if (text) submitSentence(text, choice)
+  }, [draft, submitSentence])
 
   /**
    * 输入框的焦点只在这里落（residentComposerFocus）：外壳的 Mod+J / 顶栏入口 / 形态切换、下面的起手句都只发请求。
@@ -627,8 +591,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           await data.loadOlder!()
           return laneClient.projection().history?.before
         } : undefined}
-        flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{ownTail}</> : shotVerifyFeedback}
-        {...(ownTail ? { emptyOverride: ownTail } : {})}
+        flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{awaitingModel.tail}</> : shotVerifyFeedback}
+        {...(awaitingModel.tail ? { emptyOverride: awaitingModel.tail } : {})}
         surface={surface}
         card={card}
         onStarter={startFromStarter}
@@ -686,7 +650,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           mentionSearch: mentions.mentionSearch,
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
-          ...(inFirstFilm && askingShot ? { placeholder: t('firstFilm.newShot.placeholder') } : {}),
+          ...awaitingModel.placeholder,
           onStop: actions.stop,
           onAddFile: () => attachmentApi.inputRef.current?.click(),
           onAddReference: pickReferenceOnCanvas,

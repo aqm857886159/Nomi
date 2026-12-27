@@ -3,7 +3,6 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPlayFilled } from '@tabler/icons-react'
 import { FIRST_FILM_ENDING } from '../../../electron/shared/firstFilm'
-import { acceptAttrForKinds } from '../../../electron/assets/mediaTypes'
 import { isMacPlatform } from '../../design/platformShortcut'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
@@ -28,7 +27,7 @@ function PhotosHint({ phone, onPhone, tell }: { phone: boolean; onPhone: () => v
   const pick = (label: string) => <FilmHintAction main loading={importing} onClick={() => inputRef.current?.click()} data-film-photos>{label}</FilmHintAction>
   return <>
     <input
-      ref={inputRef} type="file" multiple hidden accept={acceptAttrForKinds(['image'])}
+      ref={inputRef} type="file" multiple hidden accept="image/*,.heic,.heif"
       onChange={(event) => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ''; swapPhotos(files, tell) }}
     />
     {trouble ? <>{t(trouble === 'videos-only' ? 'firstFilm.guide.videosOnly' : 'firstFilm.guide.unreadable')}{pick(t('firstFilm.guide.chooseAgain'))}</> : <>
