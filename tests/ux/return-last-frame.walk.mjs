@@ -91,18 +91,18 @@ try {
   shot('LF02-card-beside-video')
   console.log(`CARD ${JSON.stringify({ title: card.title, kind: card.kind, videoPos: video.position, cardPos: card.position })}`)
 
-  // ② 拖给下一镜当首帧：新建下一镜，从图片卡拉线过去，发送，请求里带着这张图。
-  ui('goto', 'canvas-node', 'video')
+  // ② 拖给下一镜当首帧：点图片卡右边的「+」→ 选「视频」，下一镜就接在它后面；发送，请求里带着这张图。
+  clickCenter(nodeSel(card.id))
+  const plus = `.react-flow__node[data-id=${JSON.stringify(card.id)}] .generation-canvas-react-flow__handle-hit[data-side="right"] .generation-canvas-react-flow__handle-icon`
+  await until(visible(plus), 'the image card offers its + handle')
+  clickCenter(plus)
+  await until(visible('[data-menu-item="derive-video"]'), 'the + menu offers a video node')
+  ui('click', 'css:[data-menu-item="derive-video"]')
+  await expect.poll(() => nodes().filter((n) => n.kind === 'video').length, { timeout: stationTimeout({ operations: 2 }) }).toBe(2)
   const next = nodes().find((n) => n.kind === 'video' && n.id !== video.id)
-  assert.ok(next, 'next shot exists')
-  const from = rectOf(`${nodeSel(card.id)} .react-flow__handle.source, ${nodeSel(card.id)} .react-flow__handle-right`)
-  const to = rectOf(nodeSel(next.id))
-  assert.ok(from && to, `both ends on screen: ${JSON.stringify({ from, to })}`)
-  ui('drag', String(from.x), String(from.y), String(to.x), String(to.y))
-  await expect.poll(() => {
-    const projectId = read(projectExpr)
-    return read(`window.nomiDesktop.projects.readAsync(${JSON.stringify(projectId)})`).payload.generationCanvas.edges.some((e) => e.source === card.id && e.target === next.id)
-  }, { message: 'edge card → next shot', timeout: stationTimeout({ operations: 2 }) }).toBe(true)
+  const projectIdNow = read(projectExpr)
+  const edges = read(`window.nomiDesktop.projects.readAsync(${JSON.stringify(projectIdNow)})`).payload.generationCanvas.edges
+  assert.ok(edges.some((e) => e.source === card.id && e.target === next.id), `edge card → next shot: ${JSON.stringify(edges)}`)
   clickCenter(nodeSel(next.id))
   await until(visible('[data-composer-host]'), 'next shot composer is open')
   shot('LF03-next-shot-first-frame')
