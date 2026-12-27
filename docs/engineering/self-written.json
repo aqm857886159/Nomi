@@ -2415,6 +2415,10 @@
       "reason": "付费卡的领域投影：照片子拍时写清拍第几镜、哪几张产品图带上了、哪一镜没带"
     },
     {
+      "path": "src/workbench/ai/v4/AgentPanelV4FlowRow.tsx",
+      "reason": "对话流里一条一个积木：回执、花钱、整理、失败各画成什么，从助手面板的装配壳里原样拆出来"
+    },
+    {
       "path": "src/workbench/ai/v4/AgentPanelV4SpendCard*",
       "reason": "付费卡的卡体（D2 SpendCardQ1 板）：指向元素 + 一行只读摘要 + 说明行——按镜头花钱的领域呈现，卡上每个字都从那几镜节点现读"
     },
@@ -2521,6 +2525,10 @@
     {
       "path": "src/workbench/ai/resident/ResidentComposerContext.tsx",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
+    },
+    {
+      "path": "src/workbench/ai/resident/useResidentLaunchers.ts",
+      "reason": "拆分镜、重拍、用新的：创作者在画布或对话里点一下，由常驻助手替他把那句话说出去"
     },
     {
       "path": "src/workbench/ai/resident/ResidentThreadMenu.tsx",
