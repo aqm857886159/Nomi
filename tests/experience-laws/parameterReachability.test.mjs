@@ -70,6 +70,7 @@ describe('铁律 ⑪ 能选到', () => {
     const params = fs.readFileSync(path.join(repoRoot, 'src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx'), 'utf8')
     expect(params).toMatch(/storyboardComposerControls\(/)
     expect(params).toMatch(/storyboardComposerMeta\(/)
+    expect(params, '分镜底栏不再把档位交给模型菜单：storyboardComposerReach 的 variants 要跟着改').toMatch(/variantMenu=\{variantMenu\}/)
   })
 
   it('碰到模型的其它界面都点过名，且文件都还在（数漏了或改名了就红）', () => {

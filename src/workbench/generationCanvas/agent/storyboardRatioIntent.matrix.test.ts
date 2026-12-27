@@ -112,6 +112,19 @@ describe("③ 文稿方案改一镜：只改点名的，null 删键，比例收�
     expect(revise({ resolution: "1K" }).params).toEqual({ aspect_ratio: "16:9", resolution: "1K" });
   });
 
+  it.each([
+    ["镜头标题", "s1", { title: "雨夜" }, "title"],
+    ["表上没有的字段", "s1", { mood: "冷" }, "mood"],
+    ["这一行上没有的字段", "s1", { storyboard: { staticFeatures: "左眉有痣" } }, "staticFeatures"],
+    ["没点模型只点档位", "s2", { variantId: "mini" }, "variantId"],
+    ["参考卡要视频", "a1", { taskKind: "text_to_video" }, "taskKind"],
+    ["参考卡要秒数", "a1", { parameters: { duration: 5 } }, "duration"],
+  ])("写进方案的最后一步也不收没有家的字段：%s", (_name, id, patch, field) => {
+    const value = { ...plan([stored, shot({ shotId: "s2", modelKey: undefined, modelVendor: undefined })]),
+      anchors: [{ id: "a1", kind: "character" as const, carrier: "visual" as const, name: "阿泽", description: "少年" }] };
+    expect(() => patchStoryboardSubject(value, id, patch)).toThrow(field);
+  });
+
   it("null 删掉一个键", () => {
     expect(revise({ resolution: null }).params).toEqual({ aspect_ratio: "16:9" });
   });

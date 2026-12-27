@@ -1,5 +1,5 @@
 import type { GenerationCanvasNode } from './generationCanvasTypes'
-import { EVERY_VARIANT, resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
+import { archetypeChoiceInMeta, EVERY_VARIANT, resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
 
 /** Variants are independent branches; only original shot nodes own plan overrides. */
 export function isStoryboardOriginal(node: GenerationCanvasNode): boolean {
@@ -17,7 +17,7 @@ export function overriddenShotFields(node: GenerationCanvasNode | null | undefin
 
 export function nodeShotField(node: GenerationCanvasNode, field: string): unknown {
   if (field === 'prompt') return node.prompt ?? ''
-  if (field === 'modeId') return (node.meta?.archetype as { modeId?: string } | undefined)?.modeId
+  if (field === 'modeId' || field === 'variantId') return archetypeChoiceInMeta(node.meta)[field]
   return node.meta?.[field.startsWith('params.') ? field.slice(7) : field]
 }
 
@@ -28,7 +28,7 @@ export function markStoryboardOverrides(node: GenerationCanvasNode, patch: Parti
   const next = { ...node, ...patch }
   if ('prompt' in patch && patch.prompt !== node.prompt) fields.add('prompt')
   if (patch.meta) {
-    for (const field of ['modelKey', 'modelVendor', 'modeId']) {
+    for (const field of ['modelKey', 'modelVendor', 'modeId', 'variantId']) {
       if (nodeShotField(next, field) !== nodeShotField(node, field)) fields.add(field)
     }
     const archetype = resolveModelArchetype({ modelKey: String(next.meta?.modelKey ?? ''), vendorKey: String(next.meta?.modelVendor ?? ''), meta: next.meta }, { variant: EVERY_VARIANT })

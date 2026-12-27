@@ -1,7 +1,8 @@
-import type { PlanShot, StoryboardPlan } from './storyboardPlan'
+import type { PlanModelChoice, PlanShot, StoryboardPlan } from './storyboardPlan'
 import { storyboardProfileForKey } from './storyboardProfiles'
 import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlKey, aspectRatioControlsOf, placeAspectRatio, type AspectRatioControlLike } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
+import { clampToRange, isParamValueAllowed, numericRangeOf } from '../videoCapabilities/paramConstraints'
 import type { ModelParameterControl } from '../videoCapabilities/types'
 
 /**
@@ -190,15 +191,26 @@ export function unsupportedFilmDefaultKeys(
 }
 
 /**
- * 一镜的模型 + 生成方式在档案里的参数控件（认不出档案 → null）。分镜这一层只靠档案判比例落在哪个键，
+ * 一镜的模型 + 档位 + 生成方式在档案里的参数控件（认不出档案 → null）。分镜这一层只靠档案判比例落在哪个键，
  * 不读目录（主进程与渲染层都能调）。
  */
-export function shotModeControls(model: Readonly<{ modelKey?: string; modelVendor?: string; modeId?: string; meta?: unknown }>): ModelParameterControl[] | null {
+export function shotModeControls(model: PlanModelChoice & Readonly<{ meta?: unknown }>): ModelParameterControl[] | null {
   if (!model.modelKey) return null
-  const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.modelVendor ?? null, meta: model.meta as never }, { variant: variantRecordedInMeta(model.meta, model.modelKey) })
+  const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.modelVendor ?? null, meta: model.meta as never },
+    { variant: model.variantId ? { variantId: model.variantId, modelId: model.modelKey } : variantRecordedInMeta(model.meta, model.modelKey) })
   const mode = archetype?.modes.find((candidate) => candidate.id === model.modeId)
     ?? archetype?.modes.find((candidate) => candidate.id === archetype.defaultModeId)
   return mode ? [...mode.params] : null
+}
+
+/**
+ * 写着的秒数在这组控件里真会发出去的那一档：收得下原样，收不下取最近的（一样近取短的），没有时长控件原样。
+ * 行上的秒数、合计、报价、落画布都读它——换了模型，旧模型留下的秒数不会一处写着 5、另一处按默认发 8。
+ */
+export function landedSeconds(controls: readonly ModelParameterControl[] | null | undefined, seconds: number): number {
+  const control = controls?.find((candidate) => candidate.key === 'duration')
+  const range = numericRangeOf(control)
+  return !control || !range || isParamValueAllowed(control, seconds) ? seconds : clampToRange(seconds, range).value
 }
 
 /**
@@ -210,7 +222,7 @@ export function shotModeControls(model: Readonly<{ modelKey?: string; modelVendo
  */
 export function foldRatioIntoSlot(
   params: Readonly<Record<string, unknown>>,
-  model: Readonly<{ modelKey?: string; modelVendor?: string; modeId?: string }>,
+  model: PlanModelChoice,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...params }
   const controls = shotModeControls(model)
@@ -244,7 +256,7 @@ function withShotAspect(shot: PlanShot, aspect: string | null): PlanShot {
  * 实现上"跟着变"不是把新值抄进每一行，而是把那些行残留的旧默认值**清掉**——继承是
  * 读时算出来的，抄一遍就又造回了第二份真相。
  */
-export function setPlanDefaultAspect(plan: StoryboardPlan, aspect: string): StoryboardPlan {
+export function setPlanDefaultAspect<P extends StoryboardPlan>(plan: P, aspect: string): P {
   const previousDefault = planDefaultAspect(plan)
   return {
     ...plan,
@@ -259,7 +271,7 @@ export function setPlanDefaultAspect(plan: StoryboardPlan, aspect: string): Stor
 }
 
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */
-export function setShotAspectOverride(plan: StoryboardPlan, position: number, aspect: string | null): StoryboardPlan {
+export function setShotAspectOverride<P extends StoryboardPlan>(plan: P, position: number, aspect: string | null): P {
   if (position < 0 || position >= plan.shots.length) return plan
   const normalized = aspect && aspect !== planDefaultAspect(plan) ? aspect : null
   return {

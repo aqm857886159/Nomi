@@ -66,7 +66,7 @@ describe('① 镜头卡底栏：选 APIMart 那条 → 镜头的 (modelKey, mode
   function renderBar(shot: PlanShot, modelOptions = OPTIONS) {
     const onUpdate = vi.fn()
     renderToStaticMarkup(createElement(ShotComposerBar, {
-      shot, modelOptions, aspect: '16:9', onChangeAspect: () => {}, onUpdate,
+      shot, modelOptions, aspect: '16:9', onChangeAspect: () => {}, onUpdate: edit => { onUpdate(edit(shot)) },
     }))
     return { onUpdate, select: findSelect(i18n.t('generationCommon.parameters.model')) }
   }
@@ -119,7 +119,7 @@ describe('③ 锚行模型框：两家同名模型是两个可区分的选项，
         anchor, node: null, visual: true, resultUrl: null, generating: false, failed: false, recoverable: false,
         errorMessage: null, progressPercent: null, locked: false, referencedByCount: 0,
       },
-      aspect: '16:9', modelOptions: OPTIONS, onUpdate,
+      aspect: '16:9', modelOptions: OPTIONS, onUpdate: edit => { onUpdate(edit(anchor)); return anchor },
       onChangeKind: () => {}, onRemove: () => {}, onGenerate: () => {}, onRegenerate: () => {}, onToggleFrozen: () => {},
     }))
     return { onUpdate, select: findSelect(i18n.t('generationCommon.parameters.model')) }

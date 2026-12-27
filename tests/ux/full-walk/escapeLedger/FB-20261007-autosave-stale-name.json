@@ -20,7 +20,6 @@
     "d0fd7c16f",
     "3362f0f7c"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-autosave-keeps-rename.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/workspace/workspaceRepository.contentSaveOwnership.test.ts"

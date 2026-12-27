@@ -248,7 +248,7 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
   )
 }
 
-function ContextCell({ expanded, unknownWindow }: { expanded: boolean; unknownWindow?: boolean }): JSX.Element {
+function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unknownWindow?: boolean; tidy?: 'idle' | 'busy' }): JSX.Element {
   const fx = useV4Fixtures()
   const labels = useV4Labels()
   // 分母未知那一格：真实目录里的对话模型多半没写 contextWindow（2026-09-06 打包版实测 21/21 都没有）。
@@ -256,8 +256,13 @@ function ContextCell({ expanded, unknownWindow }: { expanded: boolean; unknownWi
   return (
     <Piece>
       {/* 展开态的卡是绝对定位的，给它留出下方空间才截得到整张。 */}
-      <div style={{ height: expanded ? 260 : 24 }}>
-        <V4ContextRing usage={usage} labels={labels.context} expanded={expanded} />
+      <div style={{ height: tidy ? 320 : expanded ? 260 : 24 }}>
+        <V4ContextRing
+          usage={usage}
+          labels={labels.context}
+          expanded={expanded}
+          {...(tidy ? { tidy: { labels: labels.tidy, busy: tidy === 'busy', onTidy: () => undefined } } : {})}
+        />
       </div>
     </Piece>
   )
@@ -708,5 +713,19 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
     coverage: 'component-only',
     render: () => <ContextCell expanded />,
+  },
+  {
+    id: 'v4-context-tidy',
+    name: '⑧ Context 环 · 展开带「现在整理」',
+    source: '2026-12-26 用量圈拍板图 02',
+    coverage: 'component-only',
+    render: () => <ContextCell expanded tidy="idle" />,
+  },
+  {
+    id: 'v4-context-tidy-busy',
+    name: '⑧ Context 环 · 正在整理（钮与输入都收住）',
+    source: '2026-12-26 用量圈拍板图 08',
+    coverage: 'component-only',
+    render: () => <ContextCell expanded tidy="busy" />,
   },
 ]

@@ -21,11 +21,12 @@ const TimelinePanel = lazyWithChunkBoundary(
 import { useGenerationViewStore } from './list/generationViewStore'
 import { NodePointerReturnDock } from '../ai/pointer/NodePointerReturnDock'
 import { GenerationPageLayerProvider, observeGenerationPageLayerNodes, type GenerationPageLayerState } from './pageLayerContext'
+import NodeGenerationComposer from '../generationCanvas/nodes/LazyNodeGenerationComposer'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useRegionCoveredByModalInputLayer } from '../../design/modalInputLayer'
 
-const loadGenerationListView = () => import('./list/GenerationListView').then((module) => ({ default: module.GenerationListView }))
-const GenerationListView = lazyWithChunkBoundary('i18n:generationList.aria', loadGenerationListView)
+const GenerationListView = lazyWithChunkBoundary('i18n:generationList.aria', () =>
+  import('./list/GenerationListView').then((module) => ({ default: module.GenerationListView })))
 
 type GenerationWorkspaceProps = {
   canvas: React.ReactNode
@@ -97,11 +98,14 @@ export default function GenerationWorkspace({
     }
   }, [active, listOpen, pageLayerHost])
   React.useEffect(() => observeGenerationPageLayerNodes(useGenerationCanvasStore), [])
-  // 列表块在生成页挂好后趁空闲先拉一下：第一次点「列表」不再等块下载 + 解析（200 节点实测的一部分）。
+  // 列表和编辑框两块在生成页挂好后趁空闲先拉：第一次点「列表」、第一次点卡片都不先出骨架。
+  // 编辑框晚到，画布就晚挪，正好滑走创作者在点的下一张。
   React.useEffect(() => {
     const idle = (window as Window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number; cancelIdleCallback?: (handle: number) => void })
     if (typeof idle.requestIdleCallback !== 'function') return undefined
-    const handle = idle.requestIdleCallback(() => { void loadGenerationListView().catch(() => undefined) }, { timeout: 4000 })
+    const handle = idle.requestIdleCallback(() => {
+      for (const block of [GenerationListView, NodeGenerationComposer]) block.preload().catch(() => undefined)
+    }, { timeout: 4000 })
     return () => idle.cancelIdleCallback?.(handle)
   }, [])
   const assistantColumnWidth = hasAssistant ? (aiCollapsed ? '0px' : assistantTargetWidth) : '0px'

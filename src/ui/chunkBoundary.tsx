@@ -163,8 +163,12 @@ class ChunkErrorBoundary extends React.Component<BoundaryProps, { error: Error |
 export function lazyWithChunkBoundary<T extends React.ComponentType<any>>(
   label: string,
   factory: () => Promise<{ default: T }>,
-): (props: React.ComponentProps<T>) => JSX.Element {
-  const Lazy = React.lazy(() => importWithRetry(factory))
+) {
+  // 趁空闲先拉好的块，渲染时必须当场交还：重新 import() 就算模块在手也得隔一个任务才还，React 等不到就先摆骨架，
+  // 骨架一摆至少压 300 毫秒（FALLBACK_THROTTLE_MS），先拉等于没拉。React.lazy 收 thenable，同步兑现就不挂起。
+  let loaded: { default: T } | undefined
+  const load = () => importWithRetry(factory)
+  const Lazy = React.lazy(() => (loaded ? { then: (done: (module: unknown) => void) => done(loaded) } as unknown as Promise<{ default: T }> : load()))
   function ChunkGuarded(props: React.ComponentProps<T>): JSX.Element {
     return (
       <ChunkErrorBoundary label={label}>
@@ -173,5 +177,6 @@ export function lazyWithChunkBoundary<T extends React.ComponentType<any>>(
     )
   }
   ChunkGuarded.displayName = `ChunkBoundary(${label})`
+  ChunkGuarded.preload = async () => { loaded = await load() }
   return ChunkGuarded
 }

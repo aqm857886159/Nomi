@@ -31,7 +31,7 @@ export const OTHER_LANES = Object.freeze([
   { suffix: '.realMedia.test.ts', script: 'test:real-media', why: '真素材腿，缺素材硬红，不进默认车道' },
   { dir: 'tests/agent-runtime', suffix: '.test.mts', script: 'test:agent-runtime', why: 'tsc 编译后 node --test' },
   { dir: 'scripts/packaging', suffix: '.test.cjs', script: 'test:packaging', why: 'node 直跑的打包断言' },
-  { dir: 'tests/ux/design-lab', suffix: '.spec.mjs', script: 'check:design-lab', why: 'Playwright 视觉基线' },
+  { dir: 'tests/ux/design-lab', suffix: '.spec.mjs', script: 'check:design-lab', why: 'Playwright 画面对照与短末行' },
   { dir: 'tests/ux', suffix: '.spec.ts', script: 'test:toast-layout', why: '真浏览器几何断言，tsx --test，故意不混进无浏览器的 vitest' },
 ])
 

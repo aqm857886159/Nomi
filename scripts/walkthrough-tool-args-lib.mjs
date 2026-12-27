@@ -3,8 +3,8 @@
 // **守的不变量**：走查里手写的模型面调用，键必须在那个动词今天发布的 schema 里。
 //
 // **为什么建在门岗这层**：走查是 `.mjs`，宿主契约是 Zod schema，中间隔着 JSON 和 IPC——
-// 两头没有共同的静态类型，改名之后字面量不会报错，只会静默少传一个字段。R17 的原话是
-// 「能让编译器拦的别留给门岗」；这一处编译器**结构上**拦不住，才轮到门岗。
+// 两头没有共同的静态类型，改名之后字面量不会报错，只会静默少传一个字段。照
+// 规则 R17「加门岗、门岗红了」，这一处编译器**结构上**拦不住，才轮到门岗。
 // （能让编译器拦的那一半在 `cancelJobProjection.ts` 的投影原型里做。）
 //
 // **真相源只有一个**：`MODEL_FACING_TOOL_SPECS` → `toPublishedJsonSchema()`，也就是模型此刻真正
@@ -24,7 +24,7 @@ import ts from 'typescript'
 
 /**
  * 「故意给错」的显式登记（2026-10-18）：有的走查**就是要**交一份坏草稿，看 Agent 读到拒绝后能不能自纠
- * （`agent-video-landing-paid.rehearsal.walk.mjs` 的夹具大脑第一回合写 `variant`，真模型就是这么写错的）。
+ * （`agent-video-landing.rehearsal.walk.mjs` 的夹具大脑第一回合写 `variant`，真模型就是这么写错的）。
  * 登记方式是紧贴在那个键前面的一条注释：
  *   `/* walkthrough-tool-args: intentional-bad-key <键名> — <理由> *\/`
  * 键名必须和被登记的键一致，理由不能为空；登记过的键不算违规，但会如实记进 `allowed`（不是静默放过）。

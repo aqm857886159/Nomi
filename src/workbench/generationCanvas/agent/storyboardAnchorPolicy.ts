@@ -37,7 +37,7 @@ export function ignoredShotAnchors(_plan: StoryboardPlan, shot: PlanShot, mode: 
 /** Advisory only: a user's explicit t2v choice is accepted unchanged. */
 export function validateAnchorModelFit(plan: StoryboardPlan): AnchorModelFitIssue[] {
   return plan.shots.flatMap(shot => {
-    const archetype = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: undefined, modelId: shot.modelKey } })
+    const archetype = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
     if (!archetype) return []
     const mode = archetype.modes.find(candidate => candidate.id === (shot.modeId ?? archetype.defaultModeId))
     const ignoredAnchors = ignoredShotAnchors(plan, shot, mode)
@@ -81,7 +81,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
       : pickStoryboardDefaultModel(entries, kind, orderedVendorKeys)
     if (!entry) throw new Error(i18n.t('storyboardEditor.anchorPolicy.catalogMissing', { index: shot.index }))
     const archetype = resolveModelArchetype({ modelKey: entry.modelId, modelAlias: entry.modelAlias,
-      vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: undefined, modelId: entry.modelId } })
+      vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: shot.variantId, modelId: entry.modelId } })
     const modes = archetype?.modes.filter(mode => entry.modes.some(candidate => candidate.modeId === mode.id)) ?? []
     const referenceModes = modes.filter(mode => mode.slots.some(slot => slot.kind === 'image_ref' || slot.kind === 'first_frame'))
     if (!referenceModes.length) return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: shot.modeId ?? entry.defaultModeId }

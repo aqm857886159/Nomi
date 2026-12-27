@@ -10,11 +10,11 @@ import {
   resolveSkillIndexDescription,
 } from "./laneSkillCatalog.mjs";
 
-// 上限只许减不许增；唯一一次上调：入仓第一个第三方技能（seedance-2-prompt-guide，+296 / +279 字节，在设计卡 ★7 的 +400 字符预算内）。
-// 此前：zh 13_132 / en 7_295（迁出 2 个开发技能、删 7 个重复 curated-*、8 个广告单条配方转 effect 后的真实值）。
+// 上限只许减不许增：仅 14 条高频首轮技能显式常驻（indexTier: resident），其余策展技能默认按需检索（search-only）。
+// 此前 33 条常驻：zh 13_402 / en 7_572 字节；收窄至 14 条常驻后：zh 5_268 / en 3_477 字节（留少量路径余量）。
 // 路径归一为 `/skills/<dir>/SKILL.md`，避免不同机器工作树前缀长度影响字节数。
-export const AVAILABLE_SKILLS_ZH_BYTE_CEILING = 13_428;
-export const AVAILABLE_SKILLS_EN_BYTE_CEILING = 7_574;
+export const AVAILABLE_SKILLS_ZH_BYTE_CEILING = 5_400;
+export const AVAILABLE_SKILLS_EN_BYTE_CEILING = 3_600;
 
 function canonicalizeLocations(records: readonly SkillRecord[]): SkillRecord[] {
   return records.map((record) => ({
@@ -45,7 +45,7 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     const indexSource = createLaneSkillIndexSource(() => visible);
     const enIndex = await indexSource.refresh();
     expect(enIndex.promptSection).toContain("<name>brand-promo</name>");
-    expect(enIndex.promptSection).toContain("Turn product benefits and brand stories into a short promotional film.");
+    expect(enIndex.promptSection).toContain("Product promo film. For ads that explain first, use Explain-first ad.");
     expect(enIndex.promptSection).toContain("Preserve character, prop and location identity across shots.");
     expect(enIndex.promptSection).not.toContain("治 AI 视频多镜头");
     // 入仓的第三方技能：两种界面语言各读到自己的简介（单一目录、一份正文，双语走 curation 的 title / summary）
@@ -57,7 +57,7 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     setDesktopLocale("zh-CN");
     const zhIndex = await indexSource.refresh();
     expect(zhIndex).not.toBe(enIndex);
-    expect(zhIndex.promptSection).toContain("做产品/品牌宣传片");
+    expect(zhIndex.promptSection).toContain("产品/品牌宣传片：产品从头露到尾");
     expect(zhIndex.promptSection).toContain("治 AI 视频多镜头");
     expect(zhIndex.promptSection).toContain("火山引擎官方 Seedance 2.0 提示词重构与排障指南");
     expect(zhIndex.promptSection).not.toContain("Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide");

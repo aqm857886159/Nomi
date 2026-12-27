@@ -36,6 +36,20 @@ describe('buildMentionCandidates — 三组候选', () => {
     ])
   })
 
+  it('角色、场景、道具卡说得出自己是什么；普通图片不说', () => {
+    const target = imageNode('target', '镜头 1')
+    const card = (id: string, over: object) => ({ ...imageNode(id, id, `https://x/${id}.png`), ...over }) as GenerationCanvasNode
+    const nodes = [target, card('林夏', { kind: 'character' }), card('便利店', { kind: 'scene' }), card('小票', { meta: { anchorKind: 'prop' } }), card('雨棚', {})]
+    expect(build({ target, nodes }).map(({ label, role }) => [label, role])).toEqual([['林夏', 'character'], ['便利店', 'scene'], ['小票', 'prop'], ['雨棚', undefined]])
+  })
+
+  it('从电脑拖进来的图，列表里不露文件后缀：画布上的、已经连着的都一样', () => {
+    const target = { ...imageNode('target', '镜头 1'), kind: 'video', meta: { modelKey: 'seedance-2-5', archetype: { id: 'seedance-2.5', modeId: 'omni' } } } as GenerationCanvasNode
+    const nodes = [target, imageNode('a', '陈默 · 特写.jpg', 'https://x/a.png'), imageNode('b', '林夏.PNG', 'https://x/b.png')]
+    const edges = [{ id: 'e', source: 'a', target: 'target', mode: 'reference' }] as GenerationCanvasEdge[]
+    expect(build({ target, nodes, edges }).map(({ group, label }) => [group, label])).toEqual([['current', '陈默 · 特写'], ['canvas', '林夏']])
+  })
+
   it('素材库图进「library」组', () => {
     const got = build({ libraryAssets: [{ id: 'as1', name: '王家卫色调.jpg', url: 'nomi-local://x/1.jpg' }] })
     expect(got).toHaveLength(1)

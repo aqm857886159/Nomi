@@ -1,0 +1,184 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Draft new shots (stills or clips) in a plan. Creating new shots or splitting text into shots. Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked. Ordered shots; top-level settings apply to all. Unsupported values snap or drop (report both). Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "aspectRatio": "16:9",
+        "media": "video",
+        "options": [
+          {
+            "name": "resolution",
+            "value": "720p"
+          }
+        ],
+        "shots": [
+          {
+            "durationSec": 5,
+            "prompt": "远景，雨夜街口，镜头缓慢推近一盏路灯",
+            "title": "雨夜街口"
+          },
+          {
+            "durationSec": 4,
+            "prompt": "近景，手推开店门，暖光涌出",
+            "title": "推门"
+          }
+        ]
+      },
+      "when": "Write two new shots."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpTransportFields": null,
+  "name": "add_shots",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation.",
+    "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
+  ],
+  "promptSnippet": "Draft new shots (stills or clips) in a plan.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "aspectRatio": {
+        "description": "e.g. 16:9 or auto",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "durationSec": {
+        "description": "Seconds",
+        "type": "number"
+      },
+      "firstFrameModel": {
+        "description": "Image model for firstFramePrompt",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "media": {
+        "description": "image or video",
+        "enum": [
+          "image",
+          "video"
+        ],
+        "type": "string"
+      },
+      "modeId": {
+        "description": "From list_models (default matches refs)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "model": {
+        "description": "Full model name (default user's)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "operationId": {
+        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "options": {
+        "description": "Model options (e.g. resolution)",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "From list_models",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "value": {
+              "description": "String value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "shots": {
+        "description": "In story order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "anchorIds": {
+              "description": "Cards from add_anchors",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "durationSec": {
+              "description": "Seconds",
+              "type": "number"
+            },
+            "firstFramePrompt": {
+              "description": "First-frame still prompt\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "prompt": {
+              "description": "Visual, motion & camera prompt (user language)\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "references": {
+              "description": "Asset ids from look_at_media",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "sceneId": {
+              "description": "Shared scene id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "title": {
+              "description": "Short title (user language)\nmaxLength=120.",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+      },
+      "variantId": {
+        "description": "From list_models",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "shots",
+      "media"
+    ],
+    "type": "object"
+  }
+}

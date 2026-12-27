@@ -2,9 +2,10 @@ import type { StateCreator } from 'zustand'
 import i18n from '../i18n'
 import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
 import { isPreviewAspectRatio } from './preview/previewAspectRatios'
+import { applyPlanEdit, type StoryboardPlanEdit } from './generationCanvas/agent/storyboardPlanEdits'
 import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
-import { resolveCompositionAspect, selectCompositionAspectRatio } from './timeline/composition'
-import type { TimelineState } from './timeline/timelineTypes'
+import { selectPrimaryAspect } from './timeline/composition'
+import { commitTimelineEdit, type TimelineHost } from './timeline/timelineCommit'
 import {
   createDefaultWorkbenchDocument,
   mintStoryboardDesignId,
@@ -99,7 +100,17 @@ export type WorkbenchDocumentSlice = {
   restoreStoryboardDesign: (design: StoryboardDesign, documentId: string, index: number) => void
   /** 恢复整套文档集合 + 激活 id（项目载入专用，不标脏）。 */
   hydrateWorkbenchDocuments: (documents: WorkbenchDocument[], activeId: string | null) => void
-  /** 写入/改写分镜方案对象（planner 落库、编辑器逐字段编辑）：置草稿态。按 documentId 索引；缺省回退 activeDocumentId。 */
+  /**
+   * 改一份**已有的**方案：`edit` 拿此刻存着的那份、交回改好的，当场落下。界面、助手、执行写回都走这一扇门——
+   * 渲染时、等待之前读到的方案递不进来，一次动作里连着改两下，第二下看得见第一下。
+   * 方案按两个 id 钉死，不猜「正在看的是哪份」。原样返回 = 没有改动：不翻草稿、不存盘。
+   * 返回落下后的方案；null = 没写（方案已经不在，或改完存不了）。`syncSource`：这次是照原稿改的（助手写回）。
+   */
+  editStoryboardPlan: (target: { documentId: string; designId: string; syncSource?: boolean }, edit: StoryboardPlanEdit) => StoryboardDesign | null
+  /**
+   * 作者交来**一整份**（规划落库、演示与示例落地）：没有「在哪份上改」可言，才走这里。
+   * 谁能调它由 `scripts/check-storyboard-owner.mjs` 按文件点名；改已有方案走 `editStoryboardPlan`。
+   */
   setStoryboardPlan: (plan: StoryboardPlan | null, documentId?: string, storyboardId?: string, syncSource?: boolean, createNew?: false | StoryboardInitiator) => StoryboardDesign | null
   /** 首次行内/批量生成把方案「落进画布」后调用：方案保留、转已落画布（卡片留痕）。按 documentId 索引；缺省回退 activeDocumentId。 */
   commitStoryboardPlan: (documentId?: string, storyboardId?: string) => void
@@ -110,17 +121,31 @@ export type WorkbenchDocumentSlice = {
 }
 
 type WorkbenchState = {
-  persistRevision: number
   activeDocumentId: string
-  timeline: TimelineState
-} & WorkbenchDocumentSlice
+} & TimelineHost & WorkbenchDocumentSlice
 
-function syncStoryboardAspect(current: TimelineState, plan: StoryboardPlan): TimelineState {
-  if (isEmptyStoryboardPlan(plan)) return current
-  const aspectRatio = planDefaultAspect(plan)
-  return isPreviewAspectRatio(aspectRatio)
-    ? resolveCompositionAspect({ kind: 'storyboard', current, aspectRatio })
-    : current
+const planAspect = (plan?: StoryboardPlan) => (plan && !isEmptyStoryboardPlan(plan) ? planDefaultAspect(plan) : undefined)
+
+/** 这份分镜自己的画幅变了，片子才跟着换，⌘Z 能退。改别的（标题、台词、加一镜）不碰片子的画幅。 */
+function filmFollowsPlan(state: TimelineHost, plan: StoryboardPlan, before?: StoryboardPlan) {
+  const aspectRatio = planAspect(plan)
+  if (aspectRatio === planAspect(before) || !isPreviewAspectRatio(aspectRatio)) return null
+  return commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }])
+}
+
+/** 已有方案换上新内容：回到草稿、标题跟着方案走。整份替换和「在最新那份上改」共用。 */
+function withPlan(state: WorkbenchState, design: StoryboardDesign, plan: StoryboardPlan, syncSource: boolean): StoryboardDesign {
+  return {
+    ...design,
+    plan,
+    title: plan.title.trim() || design.title,
+    committed: false,
+    status: 'draft',
+    sourceDocumentUpdatedAt: syncSource
+      ? state.workbenchDocuments.find((document) => document.id === design.documentId)?.updatedAt ?? Date.now()
+      : design.sourceDocumentUpdatedAt,
+    updatedAt: Date.now(),
+  }
 }
 
 type WorkbenchSliceCreator<T> = StateCreator<
@@ -278,7 +303,7 @@ export const createWorkbenchDocumentSlice = (
     const document = state.workbenchDocuments.find((item) => item.id === target)
     if (!document) return null
     if (identity && findDesign(state, identity.id, target)) return null
-    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectCompositionAspectRatio(state))
+    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectPrimaryAspect(state))
     const existing = state.storyboardDesignsByDocumentId[target] ?? []
     const fallback = i18n.t('storyboardEditor.planCard.defaultTitle')
     // 模型给了名字就用模型的（2026-09-21 拍板：Agent 方案标题 = 模型给的）；
@@ -296,7 +321,7 @@ export const createWorkbenchDocumentSlice = (
         [target]: [...(current.storyboardDesignsByDocumentId[target] ?? []), design],
       },
       ...activationAfterCreate(initiator, target, design.id),
-      timeline: syncStoryboardAspect(current.timeline, plan),
+      ...filmFollowsPlan(current, plan),
       persistRevision: current.persistRevision + 1,
     }))
     if (source) projectPlan(design)
@@ -359,6 +384,33 @@ export const createWorkbenchDocumentSlice = (
       }
     })
   },
+  editStoryboardPlan: ({ documentId, designId, syncSource = false }, edit) => {
+    let landed: StoryboardDesign | null = null
+    let changed = false
+    set((state) => {
+      const current = findDesign(state, designId, documentId)
+      if (!current) return state
+      const edited = applyPlanEdit(current.plan, edit)
+      if (edited === current.plan) {
+        landed = current
+        return state
+      }
+      const next = withPlan(state, current, reconcilePlanShotDurations(edited), syncSource)
+      if (!designWritable(next, 'editStoryboardPlan')) return state
+      landed = next
+      changed = true
+      return {
+        storyboardDesignsByDocumentId: {
+          ...state.storyboardDesignsByDocumentId,
+          [documentId]: state.storyboardDesignsByDocumentId[documentId]!.map((design) => (design === current ? next : design)),
+        },
+        ...filmFollowsPlan(state, next.plan, current.plan),
+        persistRevision: state.persistRevision + 1,
+      }
+    })
+    if (landed && changed) projectPlan(landed)
+    return landed
+  },
   setStoryboardPlan: (incoming, documentId, storyboardId, syncSource = false, createNew: false | StoryboardInitiator = false) => {
     // P0-6:方案是 per-project 持久化产物 → bump persistRevision 触发防抖落盘(否则用户手改的方案不保存)。
     // 写/改方案一律置草稿态(被编辑即与画布上旧节点不一致)。P4:按 documentId 索引（缺省回退激活文档）。
@@ -392,18 +444,9 @@ export const createWorkbenchDocumentSlice = (
           persistRevision: state.persistRevision + 1,
         }
       }
-      const sourceDocumentUpdatedAt = state.workbenchDocuments.find((document) => document.id === target)?.updatedAt ?? Date.now()
       const nextDesign = active
-        ? {
-            ...active,
-            plan: storyboardPlan,
-            title: storyboardPlan.title.trim() || active.title,
-            committed: false,
-            status: 'draft' as const,
-            sourceDocumentUpdatedAt: syncSource ? sourceDocumentUpdatedAt : active.sourceDocumentUpdatedAt,
-            updatedAt: Date.now(),
-          }
-        : createDesign(target, storyboardPlan, sourceDocumentUpdatedAt)
+        ? withPlan(state, active, storyboardPlan, syncSource)
+        : createDesign(target, storyboardPlan, state.workbenchDocuments.find((document) => document.id === target)?.updatedAt ?? Date.now())
       if (!designWritable(nextDesign, 'setStoryboardPlan')) return state
       appliedDesign = nextDesign
       const nextDesigns = active ? designs.map((design) => (design.id === active.id ? nextDesign : design)) : [...designs, nextDesign]
@@ -413,7 +456,7 @@ export const createWorkbenchDocumentSlice = (
       const reveal = created && state.activeDocumentId === target && state.activeStoryboardId === null
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
-        timeline: syncStoryboardAspect(state.timeline, storyboardPlan),
+        ...filmFollowsPlan(state, storyboardPlan, active?.plan),
         ...(reveal ? activationAfterCreate(createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
       }

@@ -12,7 +12,7 @@ it.each(['9:16', '16:9'] as const)('clicking the automatic %s fit makes it an ex
   try {
     const clip = makeVideoClip({ sourceAspectRatio: 480 / 832 })
     const timeline = makeTimeline({ video: [clip] })
-    timeline.aspect = aspect
+    timeline.aspects = [aspect]
     useWorkbenchStore.setState({ timeline, selectedTimelineClipIds: [clip.id] })
     function Inspector() {
       const current = useWorkbenchStore(state => state.timeline)
@@ -26,9 +26,10 @@ it.each(['9:16', '16:9'] as const)('clicking the automatic %s fit makes it an ex
     expect(checked.textContent).toBe('timelinePreview.' + fit)
     act(() => checked.click())
     const current = () => useWorkbenchStore.getState().timeline.tracks.flatMap(track => track.clips)[0]
-    expect(current().framing?.fit).toBe(fit)
-    act(() => useWorkbenchStore.getState().setCompositionAspect(aspect === '9:16' ? '16:9' : '9:16'))
-    expect(current().framing?.fit).toBe(fit)
+    const other = aspect === '9:16' ? '16:9' : '9:16'
+    expect(current().framings).toEqual({ [aspect]: { fit, scale: 1, offsetX: 0, offsetY: 0 } })
+    act(() => useWorkbenchStore.getState().setCompositionAspect(other))
+    expect(current().framings?.[other]?.fit).toBe(fit)
     expect(checked.getAttribute('aria-checked')).toBe('true')
   } finally {
     unmountStage()

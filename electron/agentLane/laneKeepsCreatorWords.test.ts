@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from '@earendil-works/pi-ai'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { projectCanvasForAgent } from '../shared/agentCapabilities/canvasReadCompact'
@@ -9,14 +9,10 @@ import { projectTimelineReadResult } from '../shared/agentCapabilities/timelineR
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
-import {
-  laneCompactionSettings,
-  maybeCompactLaneSession,
-  recordSupersededReadEdits,
-} from './laneContextBudget.mts'
-import { createLaneStreamFn } from './laneProviderGuard.mts'
+import { laneCompactionSettings, recordSupersededReadEdits } from './laneContextBudget.mts'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { openLaneSession } from './laneSession.mjs'
+import { tidySessionWhenFull } from '../../tests/agent-runtime/laneTidyFixture.mjs'
 
 const tempDirs: string[] = []
 
@@ -28,7 +24,8 @@ afterEach(() => {
 
 // Same calibration as coord-handoff/reports/R-agent-context-life-scripts/longchat.ts
 const FIXED_OVERHEAD_TOKENS = 27_000
-const CONTEXT_WINDOW = 1_000_000
+// 76_384 − 16_384 = 60_000：这段 40 镜长对话真的会过整理线的窗口。
+const CONTEXT_WINDOW = 76_384
 const SHOTS = 40
 const pad = (n: number) => String(n).padStart(2, '0')
 const realTokens = (text: string): number => {
@@ -92,16 +89,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     provider: 'fixture',
     models: [{ id: 'chat', contextWindow: CONTEXT_WINDOW, maxTokens: 4_096 }],
   })
-  const models = createModels()
-  models.setProvider(faux.provider)
-  const model = faux.getModel('chat')!
   const compactionPrompts: string[] = []
-
-  const send = models.streamSimple.bind(models)
-  vi.spyOn(models, 'streamSimple').mockImplementation((chosen, ctx, streamOpts) => {
-    compactionPrompts.push(JSON.stringify(ctx))
-    return send(chosen, ctx, streamOpts)
-  })
 
   const providerContent = vi.fn(async (msg: LaneInputMessage) => msg.content)
   const options: OpenLaneOptions = {
@@ -124,8 +112,6 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       rewritePayload: (payload) => payload,
     },
   }
-  const streamFn = createLaneStreamFn(models, options, { rewritePayload: false })
-  const retry = { enabled: false, maxRetries: 0, baseDelayMs: 0 }
   const settings = laneCompactionSettings(CONTEXT_WINDOW)
 
   const shots = Array.from({ length: SHOTS }, (_, i) => ({ n: i + 1, prompt: SHOT_PROMPT(i + 1), version: 1 }))
@@ -278,16 +264,9 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       fauxAssistantMessage('summary placeholder'),
       fauxAssistantMessage('turn prefix placeholder'),
     ])
-    const didCompact = await maybeCompactLaneSession({
-      session,
-      model,
-      streamFn,
-      settings,
-      options,
-      retry,
-      force: false,
-    })
-    if (didCompact) {
+    const tidied = await tidySessionWhenFull({ session, faux, options, settings })
+    if (tidied) {
+      compactionPrompts.push(...tidied.requests)
       compactions.push({
         turn,
         tokensBefore: before,
@@ -323,10 +302,12 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     for (const [index, turn] of turns.entries()) {
       const turnNumber = index + 1
       await session.appendMessage({
-        role: 'nomi.input',
+        role: 'custom',
+        customType: 'nomi.input',
         content: turn.say,
+        display: true,
         timestamp: ++ts,
-        context: { approvalPolicy: { mode: 'request' }, admissionSurface: 'canvas' },
+        details: { approvalPolicy: { mode: 'request' }, admissionSurface: 'canvas' },
       } satisfies LaneInputMessage)
       await compactIfNeeded(turnNumber)
       for (const step of turn.steps ?? []) {
@@ -405,7 +386,9 @@ describe('I-agent-keeps-creator-words: preserve creator utterances verbatim acro
     const result = await runFortyShotLongChat({ withOversizedTurn5: true })
     expect(result.compactions.length).toBeGreaterThanOrEqual(1)
     const first = result.compactions[0]!
-    expect(first.tokensAfter).toBeLessThan(40_000)
+    // 6 万的线现在留最近 7,500（以前封顶 5,000）：整理完仍离线四分之一以上，五个回合内不再整理。
+    expect(first.tokensAfter).toBeLessThan(45_000)
+    expect((result.compactions[1]?.turn ?? Infinity) - first.turn).toBeGreaterThan(5)
     expect(first.requestText).toContain(`第 5 句：${OMITTED_NOTE}`)
     expect(first.requestText).not.toContain(OVERSIZED_MARKER)
     expect(first.requestText).not.toContain('整本剧本如下：')

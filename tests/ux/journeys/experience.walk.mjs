@@ -21,7 +21,7 @@ import {
   hasToolResult,
   readProject,
 } from '../agent-runtime-walk-support.mjs'
-import { startFixtureServer } from '../model-access-journeys/fixture-server.mjs'
+import { startFixtureServer } from './fixture-server.mjs'
 import { canvasAddBar, newProjectEntry } from '../_shell.mjs'
 
 export async function runJourney(journey, collector) {

@@ -1,3 +1,4 @@
+import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
@@ -5,7 +6,7 @@ import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 /**
  * 分镜表 ↔ 画布节点的**绑定层**（纯函数，v5 B）：表是节点的表格表示版，绑定键落在节点 meta 里
  * （落画布时由 storyboardPlan 转换器写入，随项目持久化、重启仍在）——
- * - 镜行 ↔ 节点：`meta.storyboardDesignId × meta.shotId`（首帧图节点另带 `meta.storyboardKeyframe`）；
+ * - 镜行 ↔ 节点：`meta.storyboardDesignId × meta.shotId × kind`（首帧图节点另带 `meta.storyboardKeyframe`）；
  * - 参考卡 ↔ 节点：`meta.storyboardDesignId × meta.anchorId`（B 起写入；旧落的卡回退
  *   `meta.referenceSheet + title === anchor.name` 匹配，不丢老项目）。
  * 「基于此生成变体」会复制出同绑定键的新节点（regeneratedFrom 血缘）——绑定优先认**原节点**，
@@ -30,12 +31,13 @@ function preferOriginal(matches: GenerationCanvasNode[]): GenerationCanvasNode |
 export function findShotNode(
   nodes: readonly GenerationCanvasNode[],
   designId: string,
-  shot: PlanShot,
+  shot: Pick<PlanShot, 'shotId' | 'index' | 'shotKind'>,
 ): GenerationCanvasNode | null {
   const shotId = stableShotId(shot)
+  const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
   return preferOriginal(nodes.filter((node) => {
     const meta = metaOf(node)
-    return belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe !== true
+    return node.kind === kind && belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe !== true
       && !node.regeneratedFrom && !node.derivedFrom
   }))
 }

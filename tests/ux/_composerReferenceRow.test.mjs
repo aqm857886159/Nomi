@@ -39,7 +39,7 @@ const ARRAY_SLOT = { key: 'referenceImageUrls', label: '角色参考', accept: '
 function composerHtml(props) {
   const row = renderToStaticMarkup(React.createElement(AssetReference, {
     projectId: PROJECT, openSlotKey: '', uploadingSlotKey: '',
-    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), onPickOnCanvas: vi.fn(),
+    onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(),
     ...props,
   }))
   return { composers: 1, html: `<div class="generation-canvas-v2-node__composer nokey" data-composer-host="canvas"><div data-node-composer-references>${row}</div></div>` }
@@ -152,7 +152,7 @@ describe('fileMapper：小图地址对回场景文件', () => {
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const readRepo = (file) => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')
 const STEPS = 'tests/ux/_composerB3ReferenceSteps.mjs'
-const SAMPLE_FILES = [STEPS, 'tests/ux/composer-b3-reference.paid.mjs', 'tests/ux/composer-b3-reference-paid.rehearsal.walk.mjs', 'tests/ux/_composerReferenceRow.mjs']
+const SAMPLE_FILES = [STEPS, 'tests/ux/composer-b3-reference.paid.mjs', 'tests/ux/composer-b3-reference.rehearsal.walk.mjs', 'tests/ux/_composerReferenceRow.mjs']
 
 const isWindow = (node) => ts.isIdentifier(node) && node.text === 'window'
 const isCallOf = (call, callee) => Boolean(call) && ts.isCallExpression(call) && call.expression === callee

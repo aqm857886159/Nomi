@@ -28,9 +28,12 @@ const reachable = (entry) => resolveReachable(pkg.scripts, entry)
 
 describe('private pi build and test wiring', () => {
   test('pins the verified SDK graph, keeps Nomi Zod, and has no second model-call stack (ai / @ai-sdk/*)', () => {
-    for (const name of ['pi-agent-core', 'pi-ai', 'pi-coding-agent', 'pi-schema']) {
+    for (const name of ['pi-ai', 'pi-coding-agent', 'pi-schema']) {
       expect(pkg.dependencies[`@earendil-works/${name}`]).toBe('1.10.0')
     }
+    // 一轮话怎么跑归 pi-coding-agent，它自己带着 pi-agent-core；我们只剩类型和测试用它。
+    expect(pkg.dependencies['@earendil-works/pi-agent-core']).toBeUndefined()
+    expect(pkg.devDependencies['@earendil-works/pi-agent-core']).toBe('1.10.0')
     const expectedPiOverrides = [
       '@earendil-works/pi-agent-core',
       '@earendil-works/pi-ai',
@@ -52,7 +55,12 @@ describe('private pi build and test wiring', () => {
     expect(pkg.dependencies.zod).toBe('^3.25.76')
     // 2026-10-21 文本任务迁 pi-ai 单次调用：ai@4 与 @ai-sdk/* 整体删除（check:llm-stream-owner 同样拦回流）。
     expect(Object.keys(pkg.dependencies).filter((name) => name === 'ai' || name.startsWith('@ai-sdk/'))).toEqual([])
-    expect(pkg.engines.node).toBe('>=22.19.0')
+    expect(pkg.engines.node).toBe('^24.15.0')
+    const mise = fs.readFileSync(new URL('../mise.toml', import.meta.url), 'utf8')
+    expect(mise).toMatch(/^node = "24\.24\.0"$/m)
+    expect(mise).toContain(`pnpm = "${pkg.packageManager.split('@')[1]}"`)
+    // 帮助文档站有自己的锁文件和 packageManager，corepack 在那个目录里认它自己那一行。
+    expect(json('marketing-docs/package.json').packageManager).toBe(pkg.packageManager)
   })
 
   test('uses an independent strict NodeNext island without changing the CommonJS host', () => {
@@ -89,7 +97,7 @@ describe('private pi build and test wiring', () => {
 
   test('all four native suites run once outside Vitest against private production modules', () => {
     expect(pkg.scripts['test:agent-runtime']).toBe(
-      'python3 scripts/with-gates-lock.py --command "tsc -p tests/agent-runtime/tsconfig.json && node --test --test-concurrency=1 --test-timeout=60000 .tmp/agent-runtime-tests/tests/agent-runtime/*.test.mjs"',
+      'python3 scripts/with-gates-lock.py --command "node scripts/lib/tsc-run.mjs -p tests/agent-runtime/tsconfig.json && node --test --test-concurrency=1 --test-timeout=60000 .tmp/agent-runtime-tests/tests/agent-runtime/*.test.mjs"',
     )
     expect(reachable('test').has('test:agent-runtime')).toBe(true)
     // 2026-09-12 起 gates 经 scripts/run-gates-tests.mjs 分档，两档的目标脚本由 TIER_COMMANDS
