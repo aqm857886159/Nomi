@@ -633,11 +633,14 @@ const scenarios = {
     return { typed, late: { ...read(rig), notice: notice() } }
   },
   async stopWriting() {
-    const rig = await mount('陈默', { shot: SHOT })
-    await clickN(); await clickN()
-    const stopped = Boolean(asked.stopped)
-    await asked[0].reply('推门。')
-    return { stopped, late: { ...read(rig), notice: notice() } }
+    const stop = async (how) => {
+      const rig = await mount('陈默', { shot: SHOT })
+      await clickN(); await how()
+      const stopped = Boolean(asked.stopped)
+      await asked[0].reply('推门。')
+      return { stopped, late: { ...read(rig), notice: notice() } }
+    }
+    return { clicked: await stop(clickN), escaped: await stop(() => press('Escape')) }
   },
   /** 没接受就接着打：灰字没了，没写进去。 */
   async ignoreWritten() {
@@ -1045,10 +1048,12 @@ describe('帮写：点一下 N 就写，要求打在同一个框里', () => {
     expect(typed).toMatchObject({ prompt: '陈默走来', stopped: true, notice: 'stale' })
     expect(late).toMatchObject({ prompt: '陈默走来', words: '' })
   })
-  it('正在写时再点一下 N：停，晚到的字不出来', async () => {
-    const { stopped, late } = await run('stopWriting') as unknown as { stopped: boolean; late: Snapshot & { notice: string } }
-    expect(stopped).toBe(true)
-    expect(late).toMatchObject({ prompt: '陈默', words: '', notice: '' })
+  it('正在写时再点一下 N、或按 Esc：停，晚到的字不出来', async () => {
+    const results = await run('stopWriting') as unknown as Record<'clicked' | 'escaped', { stopped: boolean; late: Snapshot & { notice: string } }>
+    for (const how of ['clicked', 'escaped'] as const) {
+      expect(results[how].stopped, how).toBe(true)
+      expect(results[how].late, how).toMatchObject({ prompt: '陈默', words: '', notice: '' })
+    }
   })
   it('写出来的不要：接着打字它就没了，什么都没写进去', async () => {
     const { written, typed } = await run('ignoreWritten') as unknown as Record<string, Snapshot & { notice: string }>
