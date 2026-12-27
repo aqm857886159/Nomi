@@ -154,7 +154,8 @@ function main() {
   // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
   const registryText = show('HEAD', SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
   const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: 'HEAD', registry: JSON.parse(registryText) })
-  const result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames: newDependencies({ git, base, head: 'HEAD' }), title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, scenarios, table: policyTable })
+  const newDependencyNames = newDependencies({ git, base, head: 'HEAD' })
+  const result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, scenarios, table: policyTable })
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
