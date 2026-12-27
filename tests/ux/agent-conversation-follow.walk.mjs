@@ -163,6 +163,8 @@ try {
   if (walk.report.leftThreadA.gap < 300) throw new Error('离开 A 前没有真的往上翻，切回落点检查缺少阅读位置这个前提')
   const userBubbles = panel.locator(USER_BUBBLE)
   const userBubbleProof = await proveProbe(userBubbles, 'A 会话能找到已发送的用户消息')
+  const doneStatus = panel.locator('[data-v4-header-status="done"]')
+  const doneProof = await proveProbe(doneStatus, 'A 会话刚答完，顶上写着「刚做完」')
   await newConversation(win, CREATION_PANEL)
   await expectAbsent(userBubbles, { provenBy: userBubbleProof, message: '新会话不带旧用户消息' })
   // 新对话是一页从头看的内容：窗口矮到要滚的时候停在第一行，不停在最底下；上一段的「刚做完」也不带过来。
@@ -170,7 +172,7 @@ try {
   walk.report.openedBlank = opened
   expect(opened.height, '新对话在这个窗口里要滚才证得了东西').toBeGreaterThan(opened.client)
   expect(opened.top, '新对话没有从第一行看起').toBe(0)
-  await expect(panel.locator('[data-v4-header-status="done"]')).toHaveCount(0)
+  await expectAbsent(doneStatus, { provenBy: doneProof, message: '新对话顶上不带上一段的「刚做完」' })
   await shot('new-conversation-from-top')
   for (let turn = 1; turn <= TURNS_PER_THREAD; turn += 1) await sendTurn(`CF-B-${turn}`)
   const seeded = await geometry()
@@ -359,12 +361,17 @@ try {
   const tab = (key) => win.getByRole('button', { name: uiText('en', key), exact: true })
   const canvasPanel = win.locator(CANVAS_PANEL)
   const flush = (seam) => seam.frames > 10 && seam.widest <= 1
-  // 画布第一次打开要现拉，先进一次再量；没聊过的新对话也在这一次看：画布全宽，右下站着纸人。
-  await newConversation(win, CREATION_PANEL, 'en')
-  await expect(panel.locator(USER_BUBBLE)).toHaveCount(0)
-  await clickOrFail(tab('workspace.generationTab'), '没聊过就去画布')
+  // 画布第一次打开要现拉，先带着 A 进一次再量；下面两处「画布上没有助手」也靠这一次证明看得见它。
+  await clickOrFail(tab('workspace.generationTab'), '第一次去画布')
   await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-  record('canvas', 'nothing-said-yet-keeps-the-canvas-full-width', await canvasPanel.count() === 0, {})
+  const canvasPanelProof = await proveProbe(canvasPanel, '正聊着切到画布，助手开在画布右边')
+  await clickOrFail(tab('workspace.creationTab'), '从画布回创作区')
+  // 没聊过的新对话：画布全宽，右下站着纸人。
+  await newConversation(win, CREATION_PANEL, 'en')
+  await expectAbsent(userBubbles, { provenBy: userBubbleProof, message: '这段新对话一句话都没说过' })
+  await clickOrFail(tab('workspace.generationTab'), '没聊过就去画布')
+  await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible()
+  await expectAbsent(canvasPanel, { provenBy: canvasPanelProof, message: '没聊过就切到画布，助手不跟过来' })
   await shot('canvas-nothing-said', win)
   await clickOrFail(tab('workspace.creationTab'), '回创作区')
   await switchThread('CF-A-')
@@ -377,7 +384,7 @@ try {
   await clickOrFail(tab('workspace.creationTab'), '再回创作区')
   await clickOrFail(tab('workspace.generationTab'), '收过之后再去画布')
   await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible()
-  record('canvas', 'closed-by-hand-stays-closed', await canvasPanel.count() === 0, {})
+  await expectAbsent(canvasPanel, { provenBy: canvasPanelProof, message: '在画布上亲手收过，再切过来还是收着' })
   await shot('canvas-closed-by-hand', win)
 
   walk.report.checks = checks
