@@ -331,14 +331,21 @@ describe('调用方作答', () => {
 
 describe('归谁：实现线和设计线派工前点名现成库或唯一主人', () => {
   const design = `${GOOD}\n${CALLER_NONE}`
-  const checkDesign = (line) => checkDispatchBrief(`${design}\n${line}`, { design: true })
+  const checkDesign = (line, extra = {}) => checkDispatchBrief(`${design}\n${line}`, { design: true, hotspots: [], ...extra })
 
   test('实现线点名现成库、设计线点名唯一主人均通过', () => {
-    assert.deepEqual(checkDispatchBrief(IMPLEMENTATION_GOOD + SELF_CHECK, IMPLEMENTATION), [])
+    assert.deepEqual(checkDispatchBrief(IMPLEMENTATION_GOOD + SELF_CHECK, { ...IMPLEMENTATION, hotspots: [] }), [])
     assert.deepEqual(checkDesign('归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）'), [])
     assert.deepEqual(checkDesign('- **归谁**: 现成库(zod)'), [])
     assert.deepEqual(checkDesign('归谁: @xyflow/react'), [])
     assert.deepEqual(checkDesign('归谁: `scripts/check-dispatch-brief.mjs`'), [])
+  })
+
+  test('注入文件热点时仍照常拦截并要求方向检查文档', () => {
+    const problems = checkDesign('归谁: `scripts/check-dispatch-brief.mjs`', {
+      hotspots: [{ path: 'scripts/check-dispatch-brief.mjs', reasons: ['文件近 14 天已有 3 个 fix，这一刀是第 4 个'] }],
+    })
+    assert.match(problems.join('\n'), /方向检查 · RW/)
   })
 
   test('直接按文件名或首行识别派工类型，验收和调研不要求归属', () => {
