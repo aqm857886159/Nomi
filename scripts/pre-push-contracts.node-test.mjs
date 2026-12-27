@@ -140,12 +140,15 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   assert.match(stderr, /BLOCKED/)
   assert.deepEqual([...new Set(marked(stderr, '✖'))], ['check:filesize'], stderr)
   const selected = selectedOf(stderr)
-  for (const name of ['typecheck', 'test:scan-guards', 'test:related', 'lint:changed', 'check:vocabularies', 'check:i18n']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
+  for (const name of ['typecheck', 'test:scan-guards', 'check:boundaries', 'lint:changed', 'check:vocabularies', 'check:i18n']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
   assert.deepEqual(new Set([...marked(stderr, '✅'), 'check:filesize']), new Set(selected), '选中的门每道都要有结果，不能悄悄少一道')
   for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
-  assert.ok(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), '相关单测要带上同名的那份')
-  assert.ok(names.has('node-probe'), '提到改动文件的脚本测试也要真叫到')
+  // Windows 的正式推送只少相关测试。平台选择和两个真实分发出口都要对上。
+  const related = process.platform !== 'win32'
+  assert.equal(selected.includes('test:related'), related)
+  assert.equal(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), related)
+  assert.equal(names.has('node-probe'), related)
 })
 
 test('只改文档：代码那几道一道不叫；全过就放行', () => {
