@@ -42,7 +42,6 @@ export type PovCheck = { allowed: boolean; reasonKey?: 'director.reason.closeupL
 
 export type DirectorClipActions = {
   setActiveTrajectoryClip: (entityId: string, clipId: string | null) => void
-  getActiveTrajectoryClip: (entityId: string) => string | null
   addTrajectoryClip: (entityId: string, preferredStart: number, duration?: number) => TrajectoryClip | null
   deleteTrajectoryClip: (entityId: string, clipId: string) => void
   prepareClipForKeyframeInsert: (entityId: string, time: number) => boolean
@@ -134,7 +133,6 @@ export function createClipActions(set: StoreSet, get: StoreGet, commitProject: C
         else delete activeTrajectoryClipIds[entityId]
         return { activeTrajectoryClipIds }
       }),
-    getActiveTrajectoryClip: (entityId) => get().activeTrajectoryClipIds[entityId] ?? null,
 
     addTrajectoryClip: (entityId, preferredStart, duration = 4) => {
       const entity = findEntity(get().activeScene(), entityId)
