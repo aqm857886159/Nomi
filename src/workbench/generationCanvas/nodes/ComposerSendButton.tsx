@@ -210,16 +210,26 @@ export function ComposerSendButton({
       </WorkbenchButton>
     </span>
   ) : null
-  const plainTip = label ? labelTip : lowBalance?.description
-
-  const button = plainTrigger ? plainTip ? (
+  // 带字钮的悬停话由自己管开合：话没了（点下去变「生成中」）就收起，话再来时不自己弹出来。
+  if (label && !labelTip && tooltipOpen) setTooltipOpen(false)
+  const button = label ? (
+    // 价格后到、点下去变忙，都只换钮上的字：外面这两层始终在，按下到松开之间是同一颗钮（和下面圆钮同一条）。
+    <span title={title} style={{ display: 'contents' }}>
+      <TooltipProvider delayDuration={120}>
+        <Tooltip delayDuration={120} open={Boolean(labelTip) && tooltipOpen} onOpenChange={next => setTooltipOpen(next && Boolean(labelTip))}>
+          <TooltipTrigger asChild>{plainTrigger}</TooltipTrigger>
+          {labelTip ? <TooltipContent>{labelTip}</TooltipContent> : null}
+        </Tooltip>
+      </TooltipProvider>
+    </span>
+  ) : plainTrigger ? (
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
         <TooltipTrigger asChild>{plainTrigger}</TooltipTrigger>
-        <TooltipContent data-send-cost-hover={label ? undefined : ''}>{plainTip}</TooltipContent>
+        <TooltipContent data-send-cost-hover="">{lowBalance?.description ?? ''}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
-  ) : plainTrigger : (
+  ) : (
     // 约价只改变相邻菜单和钮内内容，按下到松开之间始终保留同一颗生成钮。
     <TooltipProvider delayDuration={120} disableHoverableContent>
       <Tooltip
@@ -293,7 +303,7 @@ export function ComposerSendButton({
       </Tooltip>
     </TooltipProvider>
   )
-  return label && title ? <span title={title} style={{ display: 'contents' }}>{button}</span> : button
+  return button
 }
 
 /**

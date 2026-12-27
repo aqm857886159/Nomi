@@ -23,7 +23,7 @@ const render = (node: React.ReactElement, sendIconOnly?: boolean, sendCostHidden
 )
 
 describe('ComposerSendButton 让法', () => {
-  it('没有 provider = provider 给「不收」：带字钮、圆钮、忙态都逐字相同，且不带提示触发器', () => {
+  it('没有 provider = provider 给「不收」：带字钮、圆钮、忙态都逐字相同，没话说就没有提示', () => {
     for (const node of [
       <ComposerSendButton key="a" {...props} />,
       <ComposerSendButton key="b" {...props} busy />,
@@ -33,7 +33,7 @@ describe('ComposerSendButton 让法', () => {
       const html = render(node)
       expect(render(node, false)).toBe(html)
       expect(html).toMatch(/<button\b[^>]*data-composer-action="generate"/)
-      expect(html).not.toContain('data-state')
+      expect(html).not.toContain('aria-describedby')
     }
     expect(render(<ComposerSendButton {...props} />)).toContain('>生成<svg')
   })
@@ -71,6 +71,63 @@ describe('带字钮上的约价（分镜行、参考卡）', () => {
     expect(buttonText(render(<ComposerSendButton {...priced} />, true, true))).toBe('')
     expect(render(<ComposerSendButton {...priced} busy />)).toBe(render(<ComposerSendButton {...props} busy />))
     expect(render(<ComposerSendButton {...props} labelCost={undefined} />)).toBe(render(<ComposerSendButton {...props} />))
+  })
+})
+
+describe('带字钮从按下到「生成中」是同一颗钮', () => {
+  const labelCost = { parts: [{ text: '≈12', unit: 'credits' as const }], text: '≈12', description: '这次约 12 积分。' }
+  const mount = async (first: React.ReactElement) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const button = (): HTMLButtonElement => host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')!
+    await act(() => root.render(first))
+    return {
+      button,
+      rerender: (node: React.ReactElement) => act(() => root.render(node)),
+      done: async () => { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() },
+    }
+  }
+  /** 浏览器只在按下和松开落在同一个元素上时才发 click；钮被拆掉重建，这一下就没了。 */
+  const press = (element: HTMLElement) => act(() => { element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })); element.focus() })
+  const release = (pressed: HTMLElement, current: HTMLElement) => act(() => {
+    current.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }))
+    if (pressed === current && pressed.isConnected) current.click()
+  })
+
+  it('手按着的时候价格到了：松开只发一次，前后同一个元素；变「生成中」后焦点还在', async () => {
+    const onClick = vi.fn()
+    const view = await mount(<ComposerSendButton {...props} onClick={onClick} />)
+    try {
+      const pressed = view.button()
+      await press(pressed)
+      await view.rerender(<ComposerSendButton {...props} onClick={onClick} labelCost={labelCost} />)
+      expect(view.button().textContent).toBe('生成≈12')
+      await release(pressed, view.button())
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(view.button()).toBe(pressed)
+      await view.rerender(<ComposerSendButton {...props} onClick={onClick} labelCost={labelCost} busy />)
+      expect(view.button()).toBe(pressed)
+      expect(document.activeElement).toBe(pressed)
+    } finally { await view.done() }
+  })
+
+  it('说明、让位、缺提示词来来去去，也还是那一颗；没话说时一个提示都不弹', async () => {
+    const view = await mount(<ComposerSendButton {...props} />)
+    try {
+      const first = view.button()
+      await act(() => first.focus())
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      for (const change of [{ title: '缺提示词', disabled: true }, { labelCost }, { busy: true }, {}]) {
+        await view.rerender(<ComposerSendButton {...props} {...change} />)
+        expect(view.button()).toBe(first)
+        expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      }
+      await act(() => first.blur())
+      await view.rerender(<ComposerSendButton {...props} labelCost={labelCost} />)
+      await act(() => first.focus())
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('这次约 12 积分。')
+    } finally { await view.done() }
   })
 })
 
