@@ -3,7 +3,7 @@ import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import type { CatalogState } from "../../catalog/types";
 import type { VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
 import { sumPricesByUnit, type PricedItem } from "../../shared/contracts/vendorPriceTotals";
-import { priceTotalsText, sendCostAmountText } from "../../../src/workbench/generationCanvas/spend/sendCostFormat";
+import { priceTotalsText, sendCostAmountText, sendCostPrinted } from "../../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
 import i18n from "../../../src/i18n";
@@ -19,6 +19,10 @@ const row = (modelKey: string) => catalog.models.find((m) => m.vendorKey === "ap
 const translator = (locale: string) => i18n.getFixedT(locale) as unknown as Parameters<typeof sendCostAmountText>[1];
 const zh = translator("zh-CN");
 const en = translator("en");
+/** 同一台 APIMart 上，发送键要报的那一份。 */
+const sent = quoteFinalRequest({ vendorKey: "apimart", request: { kind: "text_to_video", prompt: "",
+  extras: { modelKey: "doubao-seedance-2.5", archetype: { id: "seedance-2.5-apimart", modeId: "t2v" },
+    archetypeInput: { resolution: "720p", duration: 5, generate_audio: true } } } }, catalog);
 
 describe("帮写、改写一次约多少", () => {
   it("字数乘目录里的单价：发出去多少现成，写回来按常量", () => {
@@ -46,12 +50,22 @@ describe("帮写、改写一次约多少", () => {
     expect(quoteFinalRequest(rewrite("gemini-4-neon", "雨夜", "image_to_prompt"), catalog)).toBeNull();
   });
 
+  it("同一台 APIMart：发送键写什么单位，气泡就写什么单位", () => {
+    const tip = quoteFinalRequest(rewrite("gemini-4-neon"), catalog);
+    if (sent?.kind !== "estimate" || tip?.kind !== "rough") throw new Error("应当一份约价、一份粗估");
+    for (const [locale, t] of [["zh-CN", zh], ["en", en]] as const) {
+      // 积分在键上画成硬币（unit = credits），气泡只能放字，写出来。
+      for (const [unit, mark] of [["credits", t("generationCommon.composer.sendCost.unitCredits")], ["cny", "¥"], ["usd", "$"]] as const) {
+        expect(sendCostPrinted(sent, locale, unit, t).unit).toBe(unit);
+        expect(sendCostAmountText(tip, t, locale, unit)).toContain(mark);
+        if (unit !== "credits") expect(sendCostPrinted(sent, locale, unit, t).text).toContain(mark);
+      }
+    }
+  });
+
   it("一批里有文字也有图：合计和「估不出几个」跟文字那项是空的时候逐字一样，画布上的文字卡根本不问价", () => {
-    const image = quoteFinalRequest({ vendorKey: "apimart", request: { kind: "text_to_video", prompt: "",
-      extras: { modelKey: "doubao-seedance-2.5", archetype: { id: "seedance-2.5-apimart", modeId: "t2v" },
-        archetypeInput: { resolution: "720p", duration: 5, generate_audio: true } } } }, catalog);
-    expect(image).toMatchObject({ kind: "estimate" });
-    const batch = (text: PricedItem["price"]) => sumPricesByUnit([{ vendorKey: "apimart", price: image }, { vendorKey: "apimart", price: text }]);
+    expect(sent).toMatchObject({ kind: "estimate" });
+    const batch = (text: PricedItem["price"]) => sumPricesByUnit([{ vendorKey: "apimart", price: sent }, { vendorKey: "apimart", price: text }]);
     const priced = batch(quoteFinalRequest(rewrite("gemini-4-neon"), catalog));
     expect(priced).toEqual(batch(null));
     for (const [locale, t] of [["zh-CN", zh], ["en", en]] as const) for (const unit of ["credits", "cny", "usd"] as const) {

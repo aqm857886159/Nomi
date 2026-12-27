@@ -26,7 +26,10 @@ export function useRewriteCost(prompt: string | null): string | undefined {
   const preview = usePricePreview(React.useMemo(() => (
     prompt !== null && brain ? { vendorKey: brain.vendor, request: rewriteTaskRequest(prompt, brain) } : null
   ), [prompt, brain]))
-  const state = sendCostState(preview, { idle: true })
+  // 字变了、新价还没回来：留着上一个数，回来了再换。这里等多久都留着——气泡开着、点下去照样要花钱，不能空一截。
+  const last = React.useRef(preview.quote)
+  if (preview.vendorKey && !preview.pending) last.current = preview.quote
+  const state = sendCostState(preview.pending ? { ...preview, quote: last.current } : preview, { idle: true })
   if (state.kind === 'rough') return sendCostAmountText(state.rough, t, i18n.language, unit)
   if (state.kind === 'quote') return sendCostAmountText(state.quote, t, i18n.language, unit)
   return undefined
