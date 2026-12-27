@@ -361,7 +361,7 @@ try {
   const canvasPanel = win.locator(CANVAS_PANEL)
   const flush = (seam) => seam.frames > 10 && seam.widest <= 1
   // 画布第一次打开要现拉，先进一次再量；没聊过的新对话也在这一次看：画布全宽，右下站着纸人。
-  await newConversation(win, CREATION_PANEL)
+  await newConversation(win, CREATION_PANEL, 'en')
   await expect(panel.locator(USER_BUBBLE)).toHaveCount(0)
   await clickOrFail(tab('workspace.generationTab'), '没聊过就去画布')
   await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
