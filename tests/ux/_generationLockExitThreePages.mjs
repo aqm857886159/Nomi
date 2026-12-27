@@ -137,7 +137,7 @@ export async function threePageLockExitJourney(input) {
     await canvas(failed.id)
     proxy.dropNextReply(); await submit()
     await expect.poll(async () => (await nodes()).find(n => n.id === failed.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
-    await expect(page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
+    await expect(page.locator(`[data-node-id="${failed.id}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
     const count = proxy.records.length
     const runsBeforePermission = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
     await submit(true)
@@ -146,18 +146,20 @@ export async function threePageLockExitJourney(input) {
     await page.locator('[data-spend-confirm-dialog]:visible').getByRole('button', { name: t('common.cancel'), exact: true }).click()
     assert.equal(proxy.records.length, count)
     // board:UnknownResultCard/restart.card — these checks also run in the final three-page journey.
-    await expectToken(page.locator(`[data-node-id="${failed.id}"] [role="status"]`).first(), 'background-color', 'nomi-paper')
+    const unknown = { name: t('generationCommon.observability.error.submissionUnknown.reason'), exact: true }
+    await expectToken(page.locator(`[data-node-id="${failed.id}"]`).getByRole('status', unknown), 'background-color', 'nomi-paper')
     await shot('unknown-canvas-light')
     await list(failed.id)
-    await expectToken(page.locator('[data-list-detail-preview] [role="status"]').first(), 'background-color', 'nomi-paper')
+    const listWarning = page.locator('[data-list-detail-preview]').getByRole('status', unknown)
+    await expectToken(listWarning, 'background-color', 'nomi-paper')
     await shot('unknown-list-detail-light')
-    await expect(page.locator('[data-list-detail-preview] [role="status"]')).toBeVisible()
+    await expect(listWarning).toBeVisible()
     await storyboard(design.id, failed)
     // board:UnknownResultCard/restart.storyboard-cell — use the shot cell as well as the asset-cell audit.
     await expectToken(page.locator(`[data-storyboard-row="${failedRowIndex}"] [data-storyboard-visual-box]`).first(), 'background-color', 'nomi-paper')
     report.checks.approvedPalette = true
     await shot('unknown-storyboard-shot')
-    await expect(page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
+    await expect(page.locator(`[data-storyboard-row="${failedRowIndex}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true })).toBeVisible()
     report.checks.refusedClickAndSameExit = true
 
     const asset = bound.find(n => n.meta?.anchorId)
@@ -186,7 +188,7 @@ export async function threePageLockExitJourney(input) {
     await openStoryboardEditor(page, design.id); await shot('restart-unknown-storyboard')
     report.checks.restart = true
     await canvas(failed.id); await list(failed.id)
-    await page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
+    await page.locator('[data-list-detail-preview]').getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
     await shot('list-release-confirm')
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(async () => (await nodes()).find(n => n.id === failed.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
@@ -205,7 +207,7 @@ export async function threePageLockExitJourney(input) {
     const canvasNode = bound.find(n => n.meta?.shotId && n.id !== failed.id)
     await canvas(canvasNode.id); proxy.dropNextReply(); await submit()
     await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
-    await page.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
+    await page.locator(`[data-node-id="${canvasNode.id}"]`).getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
     await shot('canvas-release-confirm')
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(async () => (await nodes()).find(n => n.id === canvasNode.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
