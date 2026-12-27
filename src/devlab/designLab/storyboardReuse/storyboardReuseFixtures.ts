@@ -124,6 +124,6 @@ export function planAfterAnchorResult(plan: StoryboardPlan): StoryboardPlan {
  * 改后：走真函数 `removeReferenceWithMention`：绑定与 @ 一起删。
  */
 export function shotAfterRemovingFirstReference(shot: PlanShot): PlanShot {
-  const next = removeReferenceWithMention(shot.prompt, shot.referenceBindings, 'image_ref', 0)
+  const next = removeReferenceWithMention(shot.prompt, shot.referenceBindings, 'image_ref', shot.referenceBindings?.image_ref?.[0]?.url ?? '')
   return next ? { ...shot, prompt: next.prompt, referenceBindings: next.bindings } : shot
 }

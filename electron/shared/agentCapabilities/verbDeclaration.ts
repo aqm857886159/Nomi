@@ -148,7 +148,7 @@ export interface VerbDeclaration {
 /** 后果句：`effect × nextAction` 一张表，全仓只此一份。查不到的组合 = 声明不自洽，装配期抛。 */
 const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction, string>>>> = Object.freeze({
   read: Object.freeze({
-    none: "Nothing changes; it only reads.",
+    none: "Read-only.",
     user_sees_question_card: "Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
   }),
   reversible_local: Object.freeze({
@@ -174,7 +174,7 @@ export function verbConsequence({ effect, nextAction, contractId, aliasBoundInpu
   if (effect === "reversible_local" && nextAction === "none") {
     const edit = capabilitySupportsUndo(contractId, aliasBoundInput)
       ? "The change lands in the project as a reversible local edit (it applies right away)."
-      : "This local change cannot be undone in Nomi.";
+      : "Cannot be undone in Nomi.";
     return `${edit} ${sentence}`;
   }
   return sentence;

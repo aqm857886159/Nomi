@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Set the transition on cuts between neighbouring clips. cut removes it.",
+  "description": "Set transitions on cuts between neighbouring clips. Use type cut to remove a transition.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -22,7 +22,7 @@
   "promptGuidelines": [
     "Use integer frames at the timeline fps for all positions and durations."
   ],
-  "promptSnippet": "Set the transition on cuts between neighbouring clips.",
+  "promptSnippet": "Set transitions on cuts between neighbouring clips.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -32,7 +32,7 @@
           "additionalProperties": false,
           "properties": {
             "durationFrames": {
-              "description": "Length in frames; leave it out for cut",
+              "description": "Length in frames; omit for cut",
               "exclusiveMinimum": 0,
               "type": "integer"
             },

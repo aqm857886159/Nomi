@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createModels, fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from '@earendil-works/pi-ai'
+import { fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from '@earendil-works/pi-ai'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { projectCanvasForAgent } from '../shared/agentCapabilities/canvasReadCompact'
@@ -9,14 +9,10 @@ import { projectTimelineReadResult } from '../shared/agentCapabilities/timelineR
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
-import {
-  laneCompactionSettings,
-  maybeCompactLaneSession,
-  recordSupersededReadEdits,
-} from './laneContextBudget.mts'
-import { createLaneStreamFn } from './laneProviderGuard.mts'
+import { laneCompactionSettings, recordSupersededReadEdits } from './laneContextBudget.mts'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { openLaneSession } from './laneSession.mjs'
+import { tidySessionWhenFull } from '../../tests/agent-runtime/laneTidyFixture.mjs'
 
 const tempDirs: string[] = []
 
@@ -93,16 +89,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     provider: 'fixture',
     models: [{ id: 'chat', contextWindow: CONTEXT_WINDOW, maxTokens: 4_096 }],
   })
-  const models = createModels()
-  models.setProvider(faux.provider)
-  const model = faux.getModel('chat')!
   const compactionPrompts: string[] = []
-
-  const send = models.streamSimple.bind(models)
-  vi.spyOn(models, 'streamSimple').mockImplementation((chosen, ctx, streamOpts) => {
-    compactionPrompts.push(JSON.stringify(ctx))
-    return send(chosen, ctx, streamOpts)
-  })
 
   const providerContent = vi.fn(async (msg: LaneInputMessage) => msg.content)
   const options: OpenLaneOptions = {
@@ -125,8 +112,6 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       rewritePayload: (payload) => payload,
     },
   }
-  const streamFn = createLaneStreamFn(models, options, { rewritePayload: false })
-  const retry = { enabled: false, maxRetries: 0, baseDelayMs: 0 }
   const settings = laneCompactionSettings(CONTEXT_WINDOW)
 
   const shots = Array.from({ length: SHOTS }, (_, i) => ({ n: i + 1, prompt: SHOT_PROMPT(i + 1), version: 1 }))
@@ -279,16 +264,9 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
       fauxAssistantMessage('summary placeholder'),
       fauxAssistantMessage('turn prefix placeholder'),
     ])
-    const didCompact = await maybeCompactLaneSession({
-      session,
-      model,
-      streamFn,
-      settings,
-      options,
-      retry,
-      force: false,
-    })
-    if (didCompact) {
+    const tidied = await tidySessionWhenFull({ session, faux, options, settings })
+    if (tidied) {
+      compactionPrompts.push(...tidied.requests)
       compactions.push({
         turn,
         tokensBefore: before,
@@ -324,10 +302,12 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     for (const [index, turn] of turns.entries()) {
       const turnNumber = index + 1
       await session.appendMessage({
-        role: 'nomi.input',
+        role: 'custom',
+        customType: 'nomi.input',
         content: turn.say,
+        display: true,
         timestamp: ++ts,
-        context: { approvalPolicy: { mode: 'request' }, admissionSurface: 'canvas' },
+        details: { approvalPolicy: { mode: 'request' }, admissionSurface: 'canvas' },
       } satisfies LaneInputMessage)
       await compactIfNeeded(turnNumber)
       for (const step of turn.steps ?? []) {

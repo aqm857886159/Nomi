@@ -82,7 +82,7 @@ export function ShotRow({ plan, shot, extra, models: modelsOverride }: { plan: S
       draggable
       currentRefUrls={currentRefUrls(shot)}
       mentionSearch={() => []}
-      onMentionSelect={() => null}
+      onMentionSelect={() => 1}
       onUpdate={NOOP}
       onRemove={NOOP}
       {...extra}
