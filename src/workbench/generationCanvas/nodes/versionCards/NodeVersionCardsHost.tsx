@@ -93,15 +93,24 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
   const pending = node.status === 'queued' || node.status === 'running'
   const primaryIdentity = node.result ? resultIdentity(node.result) : ''
 
+  const items = React.useMemo(
+    () => versionGridItems(entries, {
+      pending,
+      showAll,
+      exclude: primaryIdentity ? (entry) => entry.identity === primaryIdentity : undefined,
+    }),
+    [entries, pending, primaryIdentity, showAll],
+  )
+
   const layout = React.useMemo(
-    () => layoutVersionGrid(versionGridItems(entries, { pending, showAll }), nodeSize, placement),
-    [entries, nodeSize, pending, placement, showAll],
+    () => layoutVersionGrid(items, nodeSize, placement),
+    [items, nodeSize, placement],
   )
 
   React.useEffect(() => { if (!expanded) { setShowAll(false); setHovered('') } }, [expanded])
 
   // 往右还是往左：点开那一刻按可见画布量一次（不挪节点、不动视口，09-25 拍板），随铺开状态一起存下，之后不再变。
-  const requiredCanvasWidth = layoutVersionGrid(versionGridItems(entries, { pending, showAll }), nodeSize, 'right').bounds.width
+  const requiredCanvasWidth = layoutVersionGrid(items, nodeSize, 'right').bounds.width
   const measurePlacement = React.useCallback((): VersionGridPlacement | null => {
     const anchor = anchorRef.current
     const nodeHost = anchor?.closest<HTMLElement>('.generation-canvas-v2-node')
