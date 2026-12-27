@@ -1,20 +1,8 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 const mocks = vi.hoisted(() => ({
   prepareCli: vi.fn(), restore: vi.fn(), hasPassed: vi.fn(), readEvidence: vi.fn(),
@@ -75,10 +63,11 @@ async function writeCatalog() {
   }), "utf8");
 }
 
-async function request(grantId: string, referenceImages: string[]) {
+const spent = vi.fn();
+async function request(referenceImages: string[]) {
   const { runTask } = await import("./runtime");
-  return runTask({ vendor: "antigravity-cli", request: { kind: "image_edit", prompt: "edit once",
-    extras: { modelKey: "generate_image", projectId: "project", nodeId: "node", grantId, referenceImages } } });
+  return runTask(...approvedSend({ vendor: "antigravity-cli", request: { kind: "image_edit", prompt: "edit once",
+    extras: { modelKey: "generate_image", projectId: "project", nodeId: "node", referenceImages } } }, spent));
 }
 
 describe("runTask Antigravity media preflight", () => {
@@ -91,8 +80,7 @@ describe("runTask Antigravity media preflight", () => {
     mocks.runProcess.mockResolvedValue({ text: "done", conversationId: "c", usage: {}, artifacts: [] });
     await writeCatalog();
   });
-  afterEach(async () => {
-    (await import("./spendGrant")).__resetSpendGrantsForTests();
+  afterEach(() => {
     fs.rmSync(userDataRoot, { recursive: true, force: true });
   });
 
@@ -105,10 +93,8 @@ describe("runTask Antigravity media preflight", () => {
     if (localResult === null) mocks.readLocal.mockReturnValueOnce(null);
     const jobs = await import("./tasks/localTaskJobs");
     const start = vi.spyOn(jobs.LocalTaskJobs.prototype, "start");
-    const spend = await import("./spendGrant");
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-    await expect(request(grantId, [...refs])).rejects.toThrow(/ANTIGRAVITY_(IMAGE_SOURCE_INVALID|INVALID_IMAGES)/);
-    expect(spend.__spendGrantCountForTests()).toBe(1);
+    await expect(request([...refs])).rejects.toThrow(/ANTIGRAVITY_(IMAGE_SOURCE_INVALID|INVALID_IMAGES)/);
+    expect(spent).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled(); expect(mocks.runProcess).not.toHaveBeenCalled();
     expect(mocks.requested).not.toHaveBeenCalled(); expect(mocks.admitted).not.toHaveBeenCalled();
   });
@@ -117,14 +103,12 @@ describe("runTask Antigravity media preflight", () => {
     mocks.readLocal.mockImplementationOnce(() => { throw new Error("local read failed"); });
     const jobs = await import("./tasks/localTaskJobs");
     const start = vi.spyOn(jobs.LocalTaskJobs.prototype, "start");
-    const spend = await import("./spendGrant");
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
     // 取图（electron/ai/modelImageInput.ts 的 readModelImage）读不出时，对本机 CLI 一律是同一个稳定码（2026-10-21 文本任务迁
     // pi-ai 时定的契约，界面按 antigravity.errors.invalidImage 给人话），不再把底层读盘的原话冒给用户。
-    await expect(request(grantId, ["nomi-local://asset/project/ref.png"])).rejects.toThrow("ANTIGRAVITY_IMAGE_SOURCE_INVALID");
+    await expect(request(["nomi-local://asset/project/ref.png"])).rejects.toThrow("ANTIGRAVITY_IMAGE_SOURCE_INVALID");
     // 失败确实来自本机读图那一步（不是更早别的拒绝顶替了它）。
     expect(mocks.readLocal).toHaveBeenCalledWith("nomi-local://asset/project/ref.png", expect.anything());
-    expect(spend.__spendGrantCountForTests()).toBe(1);
+    expect(spent).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled(); expect(mocks.runProcess).not.toHaveBeenCalled();
     expect(mocks.requested).not.toHaveBeenCalled(); expect(mocks.admitted).not.toHaveBeenCalled();
   });
@@ -133,10 +117,8 @@ describe("runTask Antigravity media preflight", () => {
     mocks.validateImage.mockRejectedValueOnce(new Error("ANTIGRAVITY_IMAGE_INVALID"));
     const jobs = await import("./tasks/localTaskJobs");
     const start = vi.spyOn(jobs.LocalTaskJobs.prototype, "start");
-    const spend = await import("./spendGrant");
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-    await expect(request(grantId, ["data:image/png;base64,AAAA"])).rejects.toThrow("ANTIGRAVITY_IMAGE_INVALID");
-    expect(spend.__spendGrantCountForTests()).toBe(1);
+    await expect(request(["data:image/png;base64,AAAA"])).rejects.toThrow("ANTIGRAVITY_IMAGE_INVALID");
+    expect(spent).not.toHaveBeenCalled();
     expect(start).not.toHaveBeenCalled(); expect(mocks.runProcess).not.toHaveBeenCalled();
     expect(mocks.requested).not.toHaveBeenCalled(); expect(mocks.admitted).not.toHaveBeenCalled();
   });
@@ -152,10 +134,8 @@ describe("runTask Antigravity media preflight", () => {
       mocks.prepareCli.mockImplementationOnce(async () => { refs.splice(0, refs.length, ...mutated); return preparedCli; });
       const jobs = await import("./tasks/localTaskJobs");
       const start = vi.spyOn(jobs.LocalTaskJobs.prototype, "start");
-      const spend = await import("./spendGrant");
-      const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-      await expect(request(grantId, refs)).rejects.toThrow("ANTIGRAVITY_PREFLIGHT_MISMATCH");
-      expect(spend.__spendGrantCountForTests()).toBe(1);
+      await expect(request(refs)).rejects.toThrow("ANTIGRAVITY_PREFLIGHT_MISMATCH");
+      expect(spent).not.toHaveBeenCalled();
       expect(start).not.toHaveBeenCalled(); expect(mocks.runProcess).not.toHaveBeenCalled();
       expect(mocks.requested).not.toHaveBeenCalled(); expect(mocks.admitted).not.toHaveBeenCalled();
     });
@@ -167,11 +147,10 @@ describe("runTask Antigravity media preflight", () => {
     const jobs = await import("./tasks/localTaskJobs");
     const { prepareAntigravityMedia } = await import("./ai/antigravityMedia");
     const start = vi.spyOn(jobs.LocalTaskJobs.prototype, "start");
-    const spend = await import("./spendGrant");
-    let grantsAtRead = -1;
+    let spentAtRead = -1;
     let stagedBytes: Buffer | undefined;
     mocks.readLocal.mockImplementation(() => {
-      grantsAtRead = spend.__spendGrantCountForTests();
+      spentAtRead = spent.mock.calls.length;
       return { bytes: png, contentType: "image/png" };
     });
     mocks.runProcess.mockImplementationOnce(async (input: { capability: "edit" }, options: { preparedImages: never[] }) => {
@@ -180,18 +159,17 @@ describe("runTask Antigravity media preflight", () => {
       finally { fs.rmSync(cwd, { recursive: true, force: true }); }
       return { text: "done", conversationId: "c", usage: {}, artifacts: [] };
     });
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-    await expect(request(grantId, [url])).resolves.toMatchObject({ status: "queued" });
+    await expect(request([url])).resolves.toMatchObject({ status: "queued" });
     await vi.waitFor(() => { expect(mocks.runProcess).toHaveBeenCalledOnce(); expect(stagedBytes).toBeDefined(); });
     if (source === "local") {
-      expect(mocks.readLocal).toHaveBeenCalledOnce(); expect(grantsAtRead).toBe(1);
+      expect(mocks.readLocal).toHaveBeenCalledOnce(); expect(spentAtRead).toBe(0);
       expect(mocks.readLocal.mock.invocationCallOrder[0]).toBeLessThan(start.mock.invocationCallOrder[0]);
     } else expect(mocks.readLocal).not.toHaveBeenCalled();
     expect(mocks.validateImage).toHaveBeenCalledOnce();
     expect(mocks.runProcess).toHaveBeenCalledWith(expect.objectContaining({ prompt: "edit once", capability: "edit" }),
       expect.objectContaining({ preparedImages: [expect.any(Object)] }));
     expect(stagedBytes).toEqual(png); expect(stagedBytes).not.toBe(png);
-    expect(spend.__spendGrantCountForTests()).toBe(0);
+    expect(spent).toHaveBeenCalledOnce();
     expect(start).toHaveBeenCalledOnce(); expect(mocks.requested).toHaveBeenCalledOnce(); expect(mocks.admitted).toHaveBeenCalledOnce();
   });
 });

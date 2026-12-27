@@ -40,7 +40,18 @@ function scriptKindOf(file) {
   return /\.(?:js|mjs|cjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS
 }
 
+/** 一个扫描进程最多算这么久（处理器时间，机器忙不误报）。超了当场红并说卡在哪个文件，不等云端作业半小时后被停。 */
+export const SCAN_LIMIT_MS = 180_000
+const scanning = { file: '', steps: 0 }
+
+function assertScanInTime() {
+  const { user, system } = process.cpuUsage()
+  if ((user + system) / 1000 > SCAN_LIMIT_MS) throw new Error(`扫描没跑完：算了 ${SCAN_LIMIT_MS / 60_000} 分钟还停在 ${scanning.file}。多半是扫描写法对这个文件越走越多，修扫描，别删被扫的代码。`)
+}
+
 export function parseSource(file, text) {
+  scanning.file = file
+  assertScanInTime()
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKindOf(file))
 }
 
@@ -55,6 +66,9 @@ export function mentionsAny(text, wanted) {
 }
 
 export function unwrapExpression(expression) {
+  // 每 1024 步看一次表：只在换文件时看，单个文件里走不完就没人喊停。
+  scanning.steps += 1
+  if (scanning.steps % 1024 === 0) assertScanInTime()
   let current = expression
   while (current && (ts.isParenthesizedExpression(current) || ts.isAsExpression(current)
     || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)

@@ -21,6 +21,8 @@ vi.mock("./assets/projectAssetStore", async (importOriginal) => ({
   writeGeneratedAsset: vi.fn(async () => ({ id: "asset-1", name: "tts.wav", data: { url: "nomi-local://asset/p/tts.wav" } })),
 }));
 import { runAudioTask } from "./audioTaskRunner";
+import { observeSubmissionHandoffs } from "./outboundDispatchEvidence";
+import { submissionFailureOutcome } from "./productionRun/submissionOutbox";
 import { writeGeneratedAsset } from "./assets/projectAssetStore";
 import { buildProfileHttpRequest } from "./catalog/profileHttpRequest";
 import { ELEVENLABS_MODELS } from "./catalog/elevenlabs";
@@ -229,6 +231,23 @@ describe("runAudioTask（音频同步执行路径）", () => {
       { start: 0, end: 0.5, text: "你好。", words: [{ start: 0, end: 0.5, text: "你好。" }] },
       { start: 1.6, end: 1.9, text: "Hi.", words: [{ start: 1.6, end: 1.9, text: "Hi." }] },
     ]);
+  });
+
+  // 三种结局分清：答了没有字、当场说不、说不清。前两种这一镜能直接再试，只有第三种要先去对账。
+  it.each([
+    ["答了，只是没有字", 200, { text: "" }, "result_landing_failed"],
+    ["密钥不对，当场说不", 401, { error: { message: "invalid key" } }, "provider_rejected"],
+    ["对方内部出错，说不清收没收", 500, { error: { message: "oops" } }, "unknown"],
+  ])("云端转写：%s", async (_name, status, body, outcome) => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })));
+    const seen = await observeSubmissionHandoffs("app-fetch", () => runAudioTask({
+      vendor, model: whisperModel, apiKey: "k",
+      request: { kind: "transcribe", prompt: "", extras: { archetypeInput: { file: "data:audio/wav;base64,AAAA" } } } as never,
+      kind: "transcribe", taskId: "t5", projectId: "p", nodeId: "n", mapping: null,
+    }));
+    if (seen.ok) throw new Error("expected the transcription to fail");
+    expect(seen.notDispatched, "请求都发出去了").toBeNull();
+    expect(submissionFailureOutcome(seen.error, false)).toBe(outcome);
   });
 
   it("Whisper 无音频来源 → 明确提示需先连音频", async () => {

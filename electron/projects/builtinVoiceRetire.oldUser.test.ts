@@ -15,6 +15,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData, worldRows } from '../../tests/world'
 import { copyOldUserData, resolveOldUserData } from '../../tests/world/oldUserData.mjs'
 import { runTask } from '../runtime'
+import { approvedSend } from '../tasks/approvedRunTestUtils'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import type { ModelOption } from '../../src/config/models'
@@ -84,7 +85,7 @@ async function openOldProject(release: string): Promise<{ bytes: string }> {
 function generate(node: GenerationCanvasNode) {
   const { vendor, request } = buildCatalogTaskRequest(node, { references: { referenceAudios: [] } })
   const projectId = (JSON.parse(fs.readFileSync(projectFile(), 'utf8')) as { id: string }).id
-  return runTask({ vendor, request: { ...request, extras: { ...request.extras, projectId } } } as never, { spendGate: async () => {} } as never)
+  return runTask(...approvedSend({ vendor, request: { ...request, extras: { ...request.extras, projectId } } }))
 }
 
 /** 失败卡上点「换成 Seed Audio 1.5」。 */

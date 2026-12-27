@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { anchorCheckpointGateId, buildAnchorCheckpointGate, currentAnchorCheckpointGate, isAnchorCheckpointGate } from "./anchorCheckpoint";
+import { anchorCheckpointGateId, buildAnchorCheckpointGate, currentAnchorCheckpointGate, gateDecisionLapsed, isAnchorCheckpointGate } from "./anchorCheckpoint";
 import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { applyProductionCommand } from "./productionRunReducer";
 import type { ProductionJob, ProductionRun } from "./productionRunTypes";
@@ -49,6 +49,17 @@ describe("P4 S4 anchor checkpoint gate", () => {
     expect(effect.run.gates.find((g) => g.gateId === gate.gateId)?.status).toBe("approved");
     expect(effect.run.budget).toEqual(run.budget);
   });
+});
+
+it("看形象的门不会过期，花钱的门过了时限（或时限写坏了）就不能再点", () => {
+  const look = buildAnchorCheckpointGate({ runId: "op-1", planHash: "h", anchorJobIds: ["a1"], now: NOW });
+  const at = Date.parse(look.expiresAt);
+  expect(gateDecisionLapsed(look, at + 30 * 24 * 60 * 60 * 1000)).toBe(false);
+  const spend = { scope: "budget_envelope" as const, expiresAt: look.expiresAt };
+  expect(gateDecisionLapsed(spend, at - 1)).toBe(false);
+  expect(gateDecisionLapsed(spend, at)).toBe(true);
+  expect(gateDecisionLapsed({ ...spend, expiresAt: "invalid" }, at - 1)).toBe(true);
+  expect(gateDecisionLapsed(spend, Number.NaN)).toBe(true);
 });
 
 it("isolates quality approval between batches of the same run", () => {

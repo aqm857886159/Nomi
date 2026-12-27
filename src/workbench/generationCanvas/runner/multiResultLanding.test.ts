@@ -13,6 +13,7 @@ import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import type { TaskAssetDto, TaskRequestDto, TaskResultDto } from '../../api/taskApi'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { consentsForTest } from './approvedCanvasRequestTestUtils'
 
 type SubmitInput = { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: TaskRequestDto }
 
@@ -197,7 +198,7 @@ async function runThrough(entry: typeof ENTRIES[number], id: string): Promise<vo
     await confirmAndRunNode(id, { initiator: 'user' })
     return
   }
-  await runGenerationNodesBatch([id], { target, canvasRunRecordIds: new Map([[id, `batch-${id}`]]) })
+  await runGenerationNodesBatch([id], { target, canvasConsents: consentsForTest({ [id]: `batch-${id}` }) })
 }
 
 describe('画布 ↑ 张数 × 媒体种类 × 入口', () => {

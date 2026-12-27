@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { derivePublishedExecution } from '../shared/modelPublication'
 
 // 转写腿解析的回归与类测试。
@@ -7,6 +8,8 @@ import { derivePublishedExecution } from '../shared/modelPublication'
 //    目录序第一个能用的 audio 行是 Suno / TTS 时，转写请求就发给了它。渲染层的转写 chip 按**模式**列，
 //    两边各一个答案。现在两边读同一份投影（listModelCatalogModels）、同一条判据（rowServesMode）。
 const runTask = vi.hoisted(() => vi.fn())
+const ask = vi.hoisted(() => vi.fn(async (_op: string, _card: { legs: Array<{ role: string; vendor: string; modelKey: string }> }) => ({ confirmed: true })))
+vi.mock('../capabilityCore/rendererBridge', () => ({ requestRendererDecision: ask }))
 vi.mock('./detectShotCuts', () => ({
   detectShotCuts: vi.fn(async () => ({
     cuts: [{ seconds: 3, score: 0.9 }],
@@ -155,40 +158,44 @@ describe('转写腿点名不可用：与读图腿同一条规矩（编排本体�
   beforeEach(() => {
     vi.resetModules()
     preference.orderedVendorKeys = []
+    // 每一例一本新账：上一例读到的不会被下一例接着用。
+    vi.stubEnv('NOMI_SETTINGS_DIR', makeTempDir('nomi-leg-resolution-'))
+    ask.mockClear()
     runTask.mockReset()
-    runTask.mockImplementation(async ({ request }: { request: { kind: string } }) => (request.kind === 'transcribe'
-      ? { raw: { text: '你好。', segments: [{ start: 0, end: 1, text: '你好。' }] } }
-      : { raw: { choices: [{ message: { content: '{"shotSize":"特写","visual":"一只狗"}' } }] } }))
+    runTask.mockImplementation(async ({ request }: { request: { kind: string } }) => ({ id: 'task-1', kind: request.kind, status: 'succeeded', assets: [],
+      raw: request.kind === 'transcribe'
+        ? { text: '你好。', segments: [{ start: 0, end: 1, text: '你好。' }] }
+        : { choices: [{ message: { content: '{"shotSize":"特写","visual":"一只狗"}' } }] } }))
   })
 
   async function run(transcribe?: unknown) {
     const { deconstructVideo } = await import('./deconstructVideo')
-    type Plan = import('./deconstructVideo').DeconstructSpendPlan
-    const authorizeSpend = vi.fn(async (_plan: Plan) => 'grant-1' as string | null)
     const result = await deconstructVideo(
       { videoUrl: 'nomi-local://asset/p/v.mp4', projectId: 'p', framesPerShot: 1, vision: { vendorKey: 'moonshot', modelKey: 'kimi-k2' }, ...(transcribe ? { transcribe } : {}) } as never,
-      { authorizeSpend, signal: new AbortController().signal },
+      { origin: { kind: 'remote' }, signal: new AbortController().signal },
     ).catch((error: unknown) => error as Error)
-    return { result, authorizeSpend }
+    return { result }
   }
+  /** 报价卡上写的转写模型（外面的助手发起的，一次也问，所以每一例都有卡）。 */
+  const transcribeOnCard = () => ask.mock.calls[0]?.[1].legs.filter((leg) => leg.role === 'transcribe')
 
   it.each([
     ['不是转写模型（只出音乐）', { vendorKey: 'kie', modelKey: 'suno-v6' }, /does not serve transcribe/],
     ['没配钥匙的 Scribe', { vendorKey: 'elevenlabs', modelKey: 'scribe_v2' }, /API key missing: elevenlabs/],
     ['目录里不存在', { vendorKey: 'apimart', modelKey: 'no-such-stt' }, /no-such-stt/],
   ])('%s → 整次拒绝：零报价、零付费调用、原因带模型名', async (_label, transcribe, detail) => {
-    const { result, authorizeSpend } = await run(transcribe)
+    const { result } = await run(transcribe)
     expect(result).toBeInstanceOf(Error)
     expect((result as Error).name).toBe('DeconstructError')
     expect((result as Error).message).toContain((transcribe as { modelKey: string }).modelKey)
     expect((result as Error).message).toMatch(detail)
-    expect(authorizeSpend).not.toHaveBeenCalled()
+    expect(ask).not.toHaveBeenCalled()
     expect(runTask).not.toHaveBeenCalled()
   })
 
   it('点名可用 → 报价卡与真实转写调用都是它', async () => {
-    const { result, authorizeSpend } = await run({ vendorKey: 'local-speech', modelKey: 'whisper-cpp-local' })
-    expect(authorizeSpend.mock.calls[0]?.[0].transcribe).toEqual({ vendorKey: 'local-speech', modelKey: 'whisper-cpp-local' })
+    const { result } = await run({ vendorKey: 'local-speech', modelKey: 'whisper-cpp-local' })
+    expect(transcribeOnCard()).toEqual([{ role: 'transcribe', vendor: 'local-speech', modelKey: 'whisper-cpp-local' }])
     const transcribeCalls = runTask.mock.calls.filter(([call]) => call.request.kind === 'transcribe')
     expect(transcribeCalls.map(([call]) => [call.vendor, call.request.extras.modelKey])).toEqual([['local-speech', 'whisper-cpp-local']])
     expect((result as { shots: Array<{ dialogue: string }> }).shots[0].dialogue).toBe('你好。')
@@ -198,8 +205,8 @@ describe('转写腿点名不可用：与读图腿同一条规矩（编排本体�
     const saved = catalog.mappings
     catalog.mappings = saved.filter((mapping) => mapping.taskKind !== 'transcribe')
     try {
-      const { result, authorizeSpend } = await run()
-      expect(authorizeSpend.mock.calls[0]?.[0].transcribe).toBeNull()
+      const { result } = await run()
+      expect(transcribeOnCard()).toEqual([])
       expect(runTask.mock.calls.every(([call]) => call.request.kind !== 'transcribe')).toBe(true)
       expect((result as { failureReason?: string }).failureReason).toMatch(/转写模型|transcription model/)
     } finally {
@@ -214,12 +221,13 @@ describe('转写语言随输入派生', () => {
 
   it('en 界面发 en，zh 界面发 zh —— 源码里不许再有写死的 language', async () => {
     const fs = await import('node:fs')
-    const source = fs.readFileSync(new URL('./deconstructVideo.ts', import.meta.url), 'utf8')
-    // 先剥注释：这条断言要盯的是**代码**，注释里引用旧写法（讲清为什么改）是正当的。
-    const code = source.split('\n').filter((line) => !line.trim().startsWith('*') && !line.trim().startsWith('//')).join('\n')
-    expect(code).not.toMatch(/language:\s*['"]zh['"]/)
-    expect(source).toContain('transcribeLanguage()')
-    // 报价与调用看的是同一个值：spend plan 那一行的请求（交给价目主人的那一份）也带上它。
-    expect(source).toContain('extras: { language: transcribeLanguage() }')
+    // 报价和发出去的是同一份请求，只在 deconstructSpend.ts 造一次；编排里只剩字幕信封上那个语言。
+    for (const file of ['./deconstructVideo.ts', './deconstructSpend.ts']) {
+      const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8')
+      // 先剥注释：这条断言要盯的是**代码**，注释里引用旧写法（讲清为什么改）是正当的。
+      const code = source.split('\n').filter((line) => !line.trim().startsWith('*') && !line.trim().startsWith('//')).join('\n')
+      expect(code).not.toMatch(/language:\s*['"]zh['"]/)
+      expect(code).toContain('language: transcribeLanguage()')
+    }
   })
 })

@@ -535,11 +535,6 @@ function registerIpc(): void {
     void shell.openPath(rootPath);
     return { ok: true };
   });
-  ipcMain.handle("nomi:model-catalog:mapping:test", async (event, id, payload) => {
-    assertTrustedSender(event);
-    const { testModelCatalogMapping } = await import("./catalog/catalogCommit");
-    return testModelCatalogMapping(id, payload);
-  });
   ipcMain.handle("nomi:assets:list", async (event, payload) => {
     assertTrustedUiSender(event); // UI 面：素材盒界面长在浮层窗里，理由见 ipcSenderGuard#assertTrustedUiSender
     const { listProjectAssets } = await loadRuntimeModule();
@@ -635,6 +630,8 @@ if (hasSingleInstanceLock)
           void import("./catalog/relayNativeWireUpgrade")
             .then((m) => m.scheduleRelayNativeWireUpgrade())
             .catch(() => logWarn("catalog", "post-window-maintenance-unavailable"));
+          void import("./productionRun/submissionIntent").then((m) => m.forgetSettledAppOrders())
+            .catch((error) => logWarn("production-run", "settled-orders-not-swept", {}, error));
           // 全局截图热键：默认关，只有用户在设置里开过才会真注册（见 screenshot/screenshotHotkey.ts）。
           void import("./screenshot/screenshotHotkey")
             .then(({ applyScreenshotHotkey }) => applyScreenshotHotkey())

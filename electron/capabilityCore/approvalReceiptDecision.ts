@@ -54,3 +54,14 @@ export function decisionRecordOf(
   if (record.status === "expired" || !(at < Date.parse(record.challenge.expiresAt))) return { state: "expired" };
   return { state: "pending" };
 }
+
+type ChallengeRecord = ApprovalReceiptState["challenges"][string];
+
+/**
+ * 同一个 challengeKey 现在还有效的那一条。过期的留在账上只供查账，不挡在前面：以前两处都取「第一条同号的」，
+ * 那条一旦过期，之后每重开一次就再造一条，同一份授权同时有好几条有效的挑战，各自都能铸出收据（#91）。
+ */
+export function liveChallenge(challenges: ApprovalReceiptState["challenges"], challengeKey: string, at: string, usable: (record: ChallengeRecord) => boolean): ChallengeRecord | undefined {
+  return Object.values(challenges).find((record) => record.input.challengeKey === challengeKey
+    && Date.parse(at) < Date.parse(record.challenge.expiresAt) && usable(record));
+}

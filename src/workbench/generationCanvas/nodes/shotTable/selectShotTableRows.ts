@@ -1,5 +1,6 @@
 import type { ShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
+import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 
 export type ShotTableRowView = {
   id: string
@@ -12,7 +13,7 @@ export type ShotTableRowView = {
   thumbnail?: string
   cells?: Record<string, string>
   visionFailed?: boolean
-  /** 没读出来的原因（供应商原话），格子 tooltip 与状态列显示。 */
+  /** 没读出来的原因（供应商原话，机器码已剥掉），格子 tooltip 与状态列显示。 */
   failureReason?: string
 }
 
@@ -21,7 +22,7 @@ export function selectShotTableRows(table: ShotTableDocument): ShotTableRowView[
   return table.rows.map(row => ({
     id: row.rowId, index: row.order, duration: row.durationSeconds, start: row.startSeconds, end: row.endSeconds,
     prompt: row.cells.visual ?? '', thumbnail: row.keyframeRef,
-    cells: row.cells, visionFailed: row.visionFailed, failureReason: row.failureReason,
+    cells: row.cells, visionFailed: row.visionFailed, ...(row.failureReason ? { failureReason: stripNomiErrorCode(row.failureReason) } : {}),
   }))
 }
 
