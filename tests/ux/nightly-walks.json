@@ -455,6 +455,7 @@
     "窄窗口里，预览页侧栏让得开": "preview-narrow-panels.walk.mjs",
     "外壳改版后的整体样子": "shell-redesign.walk.mjs",
     "有新版本时的提醒，两处都对": "update-reminder-host.walk.mjs",
+    "停住坏掉的一样，别的照常；断网、名单写坏也照常": "paused-feature.walk.mjs",
     "各主要页面逐页截图，不溢出": "ux-audit-sweep.walk.mjs",
     "标签不截断，暗色下看得清": "visibility-i18n-batch.walk.mjs",
     "窄窗口里，各页都用得了": "window-narrow-pages.walk.mjs",
