@@ -89,6 +89,9 @@ try {
   ui('press', 'Escape')
   clickCenter('.react-flow__pane')
   shot('LF02-card-beside-video')
+  // 全景一张（只为看清两张卡；上一张是落卡那一刻画布原样，没自己挪）。
+  ui('goto', 'canvas', 'fit')
+  shot('LF02b-card-and-video-fit')
   console.log(`CARD ${JSON.stringify({ title: card.title, kind: card.kind, videoPos: video.position, cardPos: card.position })}`)
 
   // ② 拖给下一镜当首帧：点图片卡右边的「+」→ 选「视频」，下一镜就接在它后面；发送，请求里带着这张图。
@@ -134,6 +137,7 @@ try {
   ui('click', `css:[data-project-card][data-project-id=${JSON.stringify(projectId)}]`)
   ui('goto', 'agent-collapsed')
   ui('goto', 'canvas')
+  ui('goto', 'canvas', 'fit') // 视口外的卡不渲染，先收进画面再看它
   await until(`!![...document.querySelectorAll(${JSON.stringify(`${nodeSel(card.id)} img`)})].find(e => e.complete && e.naturalWidth > 0)`, 'image card still decodes after restart', 3)
   assert.equal(nodes().length, countBefore, 'restart adds no second card')
   shot('LF05-after-restart')
