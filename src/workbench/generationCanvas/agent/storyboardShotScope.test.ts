@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { appendStoryboardSubjects } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import {
   FILM_DEFAULT_PARAM_KEYS,
@@ -159,6 +160,15 @@ describe('片种模板声明的画幅', () => {
 
   it('没选片种 → 不拿 free-form 的 16:9 当兜底（那是替用户硬定横屏）', () => {
     expect(planDefaultAspect(planOf([shot(1), shot(2)]))).toBe('')
+  })
+
+  it('全镜同为 9:16 且未写 plan.aspectRatio 时，追加不带画幅的新镜不丢整片 9:16（助手起草后补镜场景）', () => {
+    const drafted = planOf([shot(1, '9:16'), shot(2, '9:16'), shot(3, '9:16')])
+    expect(drafted.aspectRatio).toBeUndefined()
+    const { plan: extended } = appendStoryboardSubjects(drafted, [shot(4)], { assignIds: true })
+    expect(extended.aspectRatio).toBe('9:16')
+    expect(planDefaultAspect(extended)).toBe('9:16')
+    expect(resolveShotParams(extended, extended.shots[3])).toEqual({ aspect_ratio: '9:16' })
   })
 })
 
