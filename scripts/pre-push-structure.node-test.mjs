@@ -45,7 +45,7 @@ import {
   selectGates,
 } from './pre-push-contracts.mjs'
 import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
-import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
+import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, RESULT_PREFIX, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
 
 const ts = loadTypeScript()
 
@@ -436,7 +436,7 @@ test('必红：起浏览器 / 页面服务的测试不进推送前（只在 CI �
   assert.equal(startsBrowser("import { createServer } from 'vite'\n"), false)
   assert.equal(startsBrowser("import {\n  chromium,\n} from 'playwright'\n"), true)
   // 钩子输出：点名「交给 CI」并给数量
-  const done = await runRelatedTests({ vitest: [], node: [], browser: ['tests/ux/a.test.mjs', 'tests/ux/b.test.mjs'], skipped: [], truncated: 0 }, isolatedRun)
+  const done = await runRelatedTests({ vitest: [], node: [], browser: ['tests/ux/a.test.mjs', 'tests/ux/b.test.mjs'], skipped: [], truncated: [] }, isolatedRun)
   assert.match(done.note, /2 个起浏览器的测试交给 CI/)
   assert.match(done.note, /tests\/ux\/a\.test\.mjs/)
 })
@@ -460,8 +460,9 @@ test('必红：按真正的模块引用匹配，裸词 main 不再命中 origin/
   }
 })
 
-test('选择规则：改动的测试自己、同名测试、按引号提到它的测试都选中；纯文档 / 配置不触发；node:test 与 vitest 分路', () => {
-  assert.deepEqual(relatedTests(['docs/engineering/x.md', 'package.json'], { root: repoRoot }), { vitest: [], node: [], browser: [], skipped: [], truncated: 0 })
+test('选择规则：改动的测试自己、同名测试、按引号提到它的测试都选中；根目录的配置不触发；node:test 与 vitest 分路', () => {
+  // 纯文档由 selectGates 整道不选；根目录下的文件名太泛（package.json 谁都写），不拿来找
+  assert.deepEqual(relatedTests(['README.md', 'package.json'], { root: repoRoot }), { vitest: [], node: [], browser: [], skipped: [], truncated: [] })
   // 改动的测试文件本身
   assert.deepEqual(relatedTests(['scripts/electron-build.test.mjs'], { root: repoRoot }).vitest, ['scripts/electron-build.test.mjs'])
   // 同名约定：foo.mjs ↔ foo.node-test.mjs
@@ -474,7 +475,7 @@ test('选择规则：改动的测试自己、同名测试、按引号提到它�
   // 上限：超出的如实计数
   const capped = relatedTests(['scripts/_test-temp.mjs'], { root: repoRoot, maxFiles: 3 })
   assert.equal(capped.vitest.length + capped.node.length, 3)
-  assert.ok(capped.truncated > 0)
+  assert.ok(capped.truncated.length > 0, '没挑进来的要逐个点名')
   assert.ok(MAX_RELATED_FILES >= 10)
 })
 
@@ -522,17 +523,41 @@ test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行
   }
 })
 
-test('假慢测试（永不退出）→ 到上限被终止、状态保持 124（不改成 0）、note 点名文件；真红的测试照样红', async (t) => {
+test('假慢测试（永不退出）→ 到单门上限被终止、状态保持 124（不改成 0）、note 点名文件；真红的测试照样红', async (t) => {
   // 没跑完就写没跑完：这里只交状态，拦不拦由 formatSummary 一处定。
   const { result: timedOut, file: slow } = await readyTreeTimeout(t, (file, budgetMs) =>
-    runRelatedTests({ vitest: [], node: [file], browser: [], skipped: [], truncated: 0 }, isolatedRun, { budgetMs }))
+    runRelatedTests({ vitest: [], node: [file], browser: [], skipped: [], truncated: [] }, isolatedRun, { budgetMs, hangMs: budgetMs }))
   assert.equal(timedOut.status, 124, '没跑完不许写成通过')
   assert.ok(timedOut.note.includes(slow), '要点名没跑完的文件')
   const dir = makeTempDir('nomi-related-red-')
   const red = path.join(dir, 'red.node-test.mjs')
   fs.writeFileSync(red, ["import test from 'node:test'", "import assert from 'node:assert/strict'", "test('red', () => assert.equal(1, 2))", ''].join('\n'))
-  const failed = await runRelatedTests({ vitest: [], node: [red], browser: [], skipped: [], truncated: 0 }, isolatedRun, { budgetMs: 60_000 })
+  const failed = await runRelatedTests({ vitest: [], node: [red], browser: [], skipped: [], truncated: [] }, isolatedRun, { budgetMs: 60_000 })
   assert.notEqual(failed.status, 0, '上限内真红必须拦')
+})
+
+test('到了预算停在整份文件之间：跑完的算数（红照拦），没轮到的点名交给云端、不拦人；被终止时已经报出来的红也照拦', async () => {
+  const dir = makeTempDir('nomi-related-budget-')
+  const files = ['1', '2', '3', '4', '5'].map((name) => path.join(dir, `${name}.node-test.mjs`))
+  for (const file of files) fs.writeFileSync(file, "import test from 'node:test'\ntest('ok', () => {})\n")
+  const selection = { vitest: [], node: files, browser: [], skipped: [], truncated: [] }
+  const stopped = await runRelatedTests(selection, isolatedRun, { budgetMs: 0 })
+  assert.equal(stopped.status, 124, '没跑全不许写成通过')
+  assert.match(stopped.note, /node:test 4 个文件通过；.*没轮到的 1 个交给云端：.*5\.node-test\.mjs/)
+  assert.deepEqual(formatSummary([stopped]).failed, [], '没轮到的不拦人')
+  fs.writeFileSync(files[0], "import test from 'node:test'\ntest('red', () => { throw new Error('boom') })\n")
+  const red = await runRelatedTests(selection, isolatedRun, { budgetMs: 0 })
+  assert.equal(formatSummary([red]).failed.length, 1, '跑完的里面有红就拦')
+  assert.match(red.output, /boom/)
+
+  const lines = (...entries) => entries.map((entry) => `${RESULT_PREFIX}${JSON.stringify(entry)}`).join('\n')
+  const killed = (output) => runRelatedTests({ ...selection, vitest: ['a.test.ts', 'b.test.ts'], node: [] }, async () => ({ status: 124, output, ms: 1 }))
+  const afterRed = await killed(`为什么红\n${lines({ file: 'a.test.ts', ok: false }, { batch: 1, ok: false })}`)
+  assert.equal(formatSummary([afterRed]).failed.length, 1)
+  assert.match(afterRed.output, /为什么红/)
+  const afterGreen = await killed(lines({ file: 'a.test.ts', ok: true }))
+  assert.equal(afterGreen.status, 124)
+  assert.match(afterGreen.note, /vitest 1 个文件通过；.*没有结论的 1 个：b\.test\.ts/)
 })
 
 test('必红：被选中的 node:test 要加载 .mts / .ts（CI 里是 tsx --test 跑的那类）→ 相关单测也能真跑通，不再 ERR_UNKNOWN_FILE_EXTENSION', async () => {
@@ -541,7 +566,7 @@ test('必红：被选中的 node:test 要加载 .mts / .ts（CI 里是 tsx --tes
   const needsTsx = path.join(dir, 'needs-tsx.node-test.mjs')
   fs.writeFileSync(helper, 'export const answer: number = 42')
   fs.writeFileSync(needsTsx, ["import test from 'node:test'", "import assert from 'node:assert/strict'", "import { pathToFileURL } from 'node:url'", "test('加载 .mts', async () => {", `  const mod = await import(pathToFileURL(${JSON.stringify(helper)}).href)`, '  assert.equal(mod.answer, 42)', '})', ''].join(String.fromCharCode(10)))
-  const result = await runRelatedTests({ vitest: [], node: [needsTsx], browser: [], skipped: [], truncated: 0 }, isolatedRun, { budgetMs: 60_000 })
+  const result = await runRelatedTests({ vitest: [], node: [needsTsx], browser: [], skipped: [], truncated: [] }, isolatedRun, { budgetMs: 60_000 })
   assert.equal(result.status, 0, result.output)
   assert.match(result.note, /node:test 1 个文件通过/)
   assert.deepEqual([...NODE_TEST_ARGV_PREFIX], ['--import', 'tsx', '--test'])
@@ -624,7 +649,7 @@ test('必红：相关单测挑不出来（算不出改动 / 挑选报错）→ �
 })
 
 test('正例：挑得出来时照常先挑再跑，跑的结果原样返回（绿就是绿）', async () => {
-  const picked = { vitest: ['a.test.ts'], node: [], browser: [], skipped: [], truncated: 0 }
+  const picked = { vitest: ['a.test.ts'], node: [], browser: [], skipped: [], truncated: [] }
   let got = null
   const result = await runRelatedGate(['src/ui/A.tsx'], new Set(), {
     select: (files) => { assert.deepEqual(files, ['src/ui/A.tsx']); return picked },

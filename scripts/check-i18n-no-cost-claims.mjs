@@ -297,7 +297,7 @@ export function scanDictionaryKeys(keyDictionaries, { notMoney = NOT_MONEY } = {
 }
 
 async function main() {
-  const { loadDictionaries } = await import('../tests/ux/full-walk/invariants.mjs')
+  const { loadDictionaries } = await import('../tests/ux/full-walk/dictionaries.mjs')
   const dictionaries = loadDictionaries()
   const whitelistErrors = validateNotMoneyEntries()
   if (whitelistErrors.length) {

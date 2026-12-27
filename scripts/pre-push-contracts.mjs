@@ -34,7 +34,7 @@ import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
-import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
+import { RELATED_TESTS_GATE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
 import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { classifyValidationPolicy } from './validation-policy.mjs'
 
@@ -284,8 +284,8 @@ export function selectGates(files, platform = process.platform) {
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
   const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
   if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
-  // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
-  if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(...related)
+  // 相关单测：不是纯文档就找（样式表、名单、夹具的路径也会被测试写着；找法见 pre-push-related-tests.mjs，一条都没提到就不起测试）
+  if (!docsOnly && files.some((file) => file.includes('/'))) picked.push(...related)
   if (!docsOnly && (LINT_GATE.when(files) || touchesImplementation(LINT_GATE.name, files))) picked.push(LINT_GATE.name)
   return picked
 }

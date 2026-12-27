@@ -112,114 +112,64 @@ test('契约：quality-gate.yml 里 needs 含 mac-package 且 if: !cancelled() �
 
 // 取数与调用：只有判重排才 POST rerun-failed-jobs；API 出错不抛、不重排。用真实 run 的完整 job 列表。
 const real = fx('run-not-acquired-1.json')
-const fakeGh = ({ head = real.run.head_sha, fail = false } = {}) => {
-  const calls = []
-  const gh = (args, method = 'GET') => {
-    calls.push([method, args[0]])
-    if (fail) throw new Error('boom\nsecond line')
-    const p = args[0]
-    if (p.includes('/jobs')) return { jobs: real.jobs }
+const prRun = (over = {}) => ({ ...real.run, status: 'completed', conclusion: 'cancelled', pull_requests: [{ number: 7 }], ...over })
+const sweep = (runs, { head = real.run.head_sha, fail = null, after = 3 * HOUR } = {}) => {
+  const out = []
+  const posts = []
+  const gh = ([p], method = 'GET') => {
+    if (fail && p.includes(fail)) throw new Error('boom\nsecond line')
+    if (method === 'POST') return posts.push(p)
+    if (p.includes('/workflows/quality-gate.yml/runs?')) return runs
+    if (p.includes('/jobs?')) return { jobs: real.jobs }
     if (p.includes('/annotations')) return real.annotationsByJob[p.split('/').at(-2)] ?? []
     if (p.includes('/pulls/')) return { head: { sha: head } }
     if (p.includes('/branches/main')) return { commit: { sha: head } }
-    return null
+    throw new Error(`unexpected GET ${p}`)
   }
-  return { gh, calls }
+  runCapacityRequeue({ env: { GITHUB_REPOSITORY: 'o/r' }, gh, now: startedAt(real.run) + after, write: (s) => out.push(s) })
+  return { posts, out: out.join('') }
 }
-const prRun = (over = {}) => ({ ...real.run, pull_requests: [{ number: 7 }], ...over })
-const runMain = (opts, r = prRun(), now = startedAt(real.run) + 3 * HOUR) => {
-  const out = []
-  const { gh, calls } = fakeGh(opts)
-  const result = runCapacityRequeue({ env: { GITHUB_REPOSITORY: 'o/r', NOMI_WORKFLOW_RUN: JSON.stringify(r) }, gh, now, write: (s) => out.push(s) })
-  return { result, calls, out: out.join('') }
-}
+const rerun = (id) => `repos/o/r/actions/runs/${id}/rerun-failed-jobs`
 
-test('main：重排时 POST rerun-failed-jobs 并写 summary', () => {
-  const { result, calls, out } = runMain()
-  assert.equal(result.requeue, true)
-  assert.ok(calls.some(([m, p]) => m === 'POST' && p === `repos/o/r/actions/runs/${real.run.id}/rerun-failed-jobs`))
-  assert.match(out, /已自动重排/)
+test('一次把全仓该补的都补上，不看是哪一轮触发的；同一份请求只看最新一轮', () => {
+  const { posts, out } = sweep([
+    prRun({ id: 5, pull_requests: [{ number: 9 }] }),
+    prRun({ id: 4, pull_requests: [{ number: 8 }], status: 'in_progress', conclusion: null }),
+    prRun({ id: 3, pull_requests: [{ number: 8 }] }),
+    prRun({ id: 2, conclusion: 'failure' }),
+    prRun({ id: 1 }),
+  ])
+  assert.deepEqual(posts, [rerun(5), rerun(2)])
+  assert.match(out, /run 5 已自动重排/)
 })
 
-test('main：第 6 次仍只 POST rerun-failed-jobs（不整轮重跑）；过了 18 小时不 POST', () => {
-  const posts = (after) => runMain({}, prRun({ run_attempt: 6 }), startedAt(real.run) + after).calls.filter(([m]) => m === 'POST').map(([, p]) => p)
-  assert.deepEqual(posts(17 * HOUR), [`repos/o/r/actions/runs/${real.run.id}/rerun-failed-jobs`])
-  assert.deepEqual(posts(19 * HOUR), [])
-})
-
-test('main：不重排时绝不 POST；push 事件只认 main 当前头；fork PR 不重排', () => {
-  assert.ok(!runMain({ head: 'c'.repeat(40) }).calls.some(([m]) => m === 'POST'))
-  assert.equal(runMain({}, prRun({ event: 'push', head_branch: 'main' })).result.requeue, true)
-  assert.equal(runMain({}, prRun({ event: 'push', head_branch: 'feat/x' })).result.requeue, false)
-  // 每天两遍全开：主干已经往前走了也照补，它按提交各自成组，顶不掉别人。
-  assert.equal(runMain({}, prRun({ event: 'workflow_dispatch', head_branch: 'main', head_sha: 'older' })).result.requeue, true)
-  assert.equal(runMain({}, prRun({ event: 'workflow_dispatch', head_branch: 'feat/x' })).result.requeue, false)
-  assert.equal(runMain({}, prRun({ pull_requests: [] })).result.requeue, false)
-})
-
-test('main：API 出错不抛、不重排', () => {
-  const { result, calls, out } = runMain({ fail: true })
-  assert.equal(result.requeue, false)
-  assert.ok(!calls.some(([m]) => m === 'POST'))
-  assert.match(out, /出错/)
-})
-
-// 50633967394 首轮与后来的 PR Body 50634631635。没领到机器的 job 也有 started_at，runner_id 为 0。
-const queued = { id: 156238905775, name: 'Validation Scope', status: 'queued', created_at: '2026-12-20T13:54:42Z', started_at: '2026-12-20T13:54:42Z', runner_id: 0 }
-const later = { id: 156240959515, name: 'PR Body', status: 'completed', created_at: '2026-12-20T14:01:11Z', started_at: '2026-12-20T14:02:53Z', runner_id: 1000076598 }
-const actions = 'repos/o/r/actions'
-const target = `${actions}/runs/50633967394`
-async function scan({ attempt = 1, event = 'push', evidence = [later], minutes = 35, status = 'queued' } = {}) {
-  const run = { id: 50633967394, event, head_branch: 'main', run_attempt: attempt, status }
-  const posts = []
-  const out = []
-  const gh = ([url], method = 'GET') => {
-    if (method === 'POST') return posts.push(url)
-    if (url.startsWith(`${actions}/workflows/quality-gate.yml/runs?`)) {
-      return url.includes(`status=${status}`) ? [run] : []
-    }
-    if (url.startsWith(`${target}/jobs?`)) return { jobs: [queued, { ...queued, id: 156238905974, name: 'Contracts' }] }
-    if (url.startsWith(`${actions}/runs?`)) return [
-      { id: 99, path: '.github/workflows/capacity-requeue.yml', status: 'in_progress' },
-      { id: 50634631635, status: 'completed', updated_at: '2026-12-20T14:03:00Z' },
-    ]
-    if (url.startsWith(`${actions}/runs/99/jobs?`)) return { jobs: [later] }
-    if (url.startsWith(`${actions}/runs/50634631635/jobs?`)) return { jobs: evidence }
-    if (url === `${actions}/jobs/${queued.id}`) return { ...queued, run_attempt: attempt }
-    if (url === target) return posts.length ? { ...run, status: 'completed', conclusion: 'cancelled' } : run
-    throw new Error(`unexpected GET ${url}`)
-  }
-  await runCapacityRequeue({
-    env: { GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_NAME: 'schedule', GITHUB_RUN_ID: '99', NOMI_WORKFLOW_RUN: 'null' },
-    now: Date.parse(queued.created_at) + minutes * 60_000, gh, write: (s) => out.push(s),
-  })
-  assert.doesNotMatch(out.join(''), /出错/)
-  return { posts, summary: out.join('') }
-}
-
-test('main 排队超过 15 分钟且后来入队的 job 已领机 → 强制取消再整轮重排，最多两次', async () => {
+test('工作流全仓只有一个并发组，也不按结论跳过：跳过的那份会把在等的挤掉，自己又不干活', () => {
   const workflow = load(fs.readFileSync(path.join(import.meta.dirname, '../../.github/workflows/capacity-requeue.yml'), 'utf8'))
-  for (const attempt of [1, 2]) {
-    const { posts, summary } = await scan({ attempt, status: attempt === 1 ? 'queued' : 'in_progress' })
-    assert.deepEqual(posts, [`${target}/force-cancel`, `${target}/rerun`])
-    for (const marker of ['50633967394', queued.name, '35', String(later.id), `${attempt}/2`]) assert.ok(summary.includes(marker), summary)
-  }
-  assert.deepEqual((await scan({ attempt: 3 })).posts, [])
-  assert.deepEqual((await scan({ minutes: 15 })).posts, [])
+  assert.deepEqual(workflow.concurrency, { group: 'capacity-requeue', 'cancel-in-progress': false })
+  assert.equal(workflow.jobs.requeue.if, undefined)
   assert.ok(workflow.on.schedule.length)
-  assert.match(workflow.jobs.requeue.if, /schedule/)
 })
 
-test('队列饱和 → 仅有更早入队、仍在排队或没领到机器的 job，不发 POST', async () => {
-  const { posts } = await scan({ evidence: [
-    { ...later, created_at: '2026-12-20T13:50:00Z' },
-    { ...later, status: 'queued', runner_id: 0 },
-    { ...later, conclusion: 'cancelled', runner_id: 0 },
-    { ...later, started_at: null },
-  ] })
-  assert.deepEqual(posts, [])
+test('第 6 次仍只重跑没分到的那几项（不整轮重跑）；过了 18 小时不补', () => {
+  assert.deepEqual(sweep([prRun({ id: 1, run_attempt: 6 })], { after: 17 * HOUR }).posts, [rerun(1)])
+  assert.deepEqual(sweep([prRun({ id: 1, run_attempt: 6 })], { after: 19 * HOUR }).posts, [])
 })
 
-test('PR 即使分支名是 main、排队 35 分钟且后来的 job 已领机，也不发 POST', async () => {
-  assert.deepEqual((await scan({ event: 'pull_request' })).posts, [])
+test('提交已换不补；push 只认 main 当前头；fork 的请求不补', () => {
+  assert.deepEqual(sweep([prRun()], { head: 'c'.repeat(40) }).posts, [])
+  assert.equal(sweep([prRun({ event: 'push', head_branch: 'main' })]).posts.length, 1)
+  assert.equal(sweep([prRun({ event: 'push', head_branch: 'feat/x' })]).posts.length, 0)
+  // 每天两遍全开：主干已经往前走了也照补，它按提交各自成组，顶不掉别人。
+  assert.equal(sweep([prRun({ event: 'workflow_dispatch', head_branch: 'main', head_sha: 'older' })]).posts.length, 1)
+  assert.equal(sweep([prRun({ event: 'workflow_dispatch', head_branch: 'feat/x' })]).posts.length, 0)
+  assert.equal(sweep([prRun({ pull_requests: [] })]).posts.length, 0)
+})
+
+test('取数出错不抛；一轮出错不连累别的轮次', () => {
+  const one = sweep([prRun({ id: 2, pull_requests: [{ number: 9 }] }), prRun({ id: 1 })], { fail: '/runs/2/' })
+  assert.deepEqual(one.posts, [rerun(1)])
+  assert.match(one.out, /run 2 取数或重排调用出错/)
+  const none = sweep([prRun()], { fail: '/workflows/' })
+  assert.deepEqual(none.posts, [])
+  assert.match(none.out, /这次没补/)
 })

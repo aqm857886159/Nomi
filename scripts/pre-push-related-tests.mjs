@@ -7,7 +7,10 @@
 //      'scripts/build-electron.mjs'）——能看见 vitest 依赖图看不见的「按文本读被测文件 / 计算路径动态 import / 拷贝文件名清单」。
 //      git grep 只做粗筛（含主名的引号串），随后逐个引号串按「真正的模块引用」核对（tokenReferences）：相对路径按测试所在目录解析、
 //      带斜杠的路径要对上改动文件的路径尾巴、不带斜杠的裸名必须带扩展名；裸词 main 不再命中 'origin/main'（2026-10-11）。
-//   4. 起浏览器 / 页面服务的测试（import playwright）不进推送前：它们在 vitest 里冷启动 vite + chromium，和 typecheck 等并发时撞 30 秒超时
+//   4. 同一次 git grep 里再认一种：测试把改动文件的路径当字符串写着（名单、按文本读源码）。任何类型的改动文件都认，含删掉和改名前的旧路径。
+//      搬走一个文件，写着旧路径的测试必红，而引用它的测试多半已经跟着改了，所以旧路径命中的排在引用前面
+//      （2026-12-27 #2462：tailwindTokens.test.mjs 的名单里写着被搬走的 AiRewriteBar.tsx，本来搜得到，却排在第 40 名之后被截掉，云端才红）。
+//   5. 起浏览器 / 页面服务的测试（import playwright）不进推送前：它们在 vitest 里冷启动 vite + chromium，和 typecheck 等并发时撞 30 秒超时
 //      （2026-10-11 连续 5 次拦住无关的推送）；推送前只是加速器，这类只在 CI 跑，钩子输出里点名「交给 CI」并给数量。
 //
 // 为什么不用 vitest 自带的 `vitest related`（2026-10-09 在本机 Windows 实测，写给下一个想接它的人）：
@@ -17,14 +20,18 @@
 //   所以 related 既超预算（60–90 秒）、又漏掉今天这个实证。它的传递依赖能力我们没有（上面三条只到「直接提到」这一跳）：
 //   这是已知残留，CI 是裁判；哪天 vitest 的 related 能按范围提前缩小、或有持久化的依赖图缓存，再换。
 //
-// 总时间有硬上限（RELATED_BUDGET_MS）：超了就终止子进程（Windows 按 PID 杀进程树，见 pre-push-contracts.mjs 的 runNode），
-// 超时的状态保持 124、列出没跑完的文件，拦不拦由入口的 formatSummary 一处定。真红（上限内测试失败）照常拦。
+// 时间预算（RELATED_BUDGET_MS）只决定还开不开下一批，不掐正在跑的：最可能红的先跑，到点停在整份文件之间，跑完的结论全算数
+// （红的照拦），没轮到的逐个打印名字、交给云端，状态记 124（没跑完，拦不拦由入口的 formatSummary 一处定）。
+// 真挂死的由 runNode 的单门上限终止；那时前面已经跑完的红照样拦。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { loadTypeScript } from './lib/moduleReferences.mjs'
 import { resolveRelative } from './lib/scanGuardDetect.mjs'
+
+const BATCH_RUNNER = fileURLToPath(new URL('./pre-push-vitest-batches.mjs', import.meta.url))
 
 /** 触发：改动里有这些根目录下的源码（含测试）。纯文档、配置不触发。 */
 export const SOURCE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
@@ -41,10 +48,24 @@ export const NODE_TEST_ARGV_PREFIX = Object.freeze(['--import', 'tsx', '--test']
 
 /** 推送前入口里这一项的名字（登记在 pre-push-contracts.mjs 的 known 清单里；结构测试盯着它不被删）。 */
 export const RELATED_TESTS_GATE = Object.freeze({ name: 'test:related' })
-/** 整个「相关单测」阶段的时间上限（毫秒）：vitest 与 node:test 两路并行，各自受它限制。 */
+/** 「相关单测」的时间预算（毫秒）：vitest 与 node:test 两路并行，各自过了它就不再开新的一批。 */
 export const RELATED_BUDGET_MS = 75_000
-/** 一次最多跑几个测试文件；超出的按优先级截掉并如实报「CI 会跑」。 */
+/** 一次最多跑几个测试文件；超出的按优先级截掉，名字照实打印，CI 会跑。 */
 export const MAX_RELATED_FILES = 40
+/** node:test 那一路一批几份（每批一个 node 进程，进程里每份测试再各起一个子进程）。 */
+const NODE_BATCH_SIZE = 4
+/** vitest 那一路逐份报结论的行首（pre-push-vitest-batches.mjs 打，runVitestLane 收）。 */
+export const RESULT_PREFIX = '##related '
+
+/** 一批一批跑：每开一批之前看一眼时间，过了 deadline 就不再开；第一批总要跑。返回没轮到的文件。 */
+export async function runInBatches(files, size, deadline, runBatch) {
+  let next = 0
+  while (next < files.length && (next === 0 || Date.now() < deadline)) {
+    await runBatch(files.slice(next, next + size))
+    next += size
+  }
+  return files.slice(next)
+}
 
 /**
  * 整份跑不进 60–90 秒、所以不进「相关单测」的测试文件：文件 → 原因。它们仍在 CI 里跑（pre-push-contracts.node-test.mjs 由 check:claude-hooks-real-entry 跑；
@@ -117,24 +138,38 @@ export function stemOf(file) {
   return path.posix.basename(file).replace(/\.(?:node-)?test(?=\.)/, '').replace(/\.[cm]?[jt]sx?$/, '').replace(/\.json$/, '')
 }
 
-/** 在测试文件里「按引号 / 斜杠 + 主名 + 可选扩展名 + 引号」提到该文件的正则（git grep -P）。index 文件改按它所在目录名找。 */
+/** 一处提到的开头：引号，或上一级目录的斜杠。 */
+const LEAD = `[/'"\`]`
+
+/** 在测试文件里「LEAD + 主名 + 可选扩展名 + 引号」提到该文件的正则（git grep -P），不含 LEAD。index 文件改按它所在目录名找。 */
 export function referencePattern(file) {
   const stem = stemOf(file)
   const tail = `['"\`]`
   if (stem === 'index') {
     const parent = path.posix.basename(path.posix.dirname(file))
-    return `[/'"\`]${escapeRegex(parent)}(/index${REFERENCE_EXT})?${tail}`
+    return `${escapeRegex(parent)}(/index${REFERENCE_EXT})?${tail}`
   }
-  return `[/'"\`]${escapeRegex(stem)}${REFERENCE_EXT}${tail}`
+  return `${escapeRegex(stem)}${REFERENCE_EXT}${tail}`
 }
 
 /**
- * 把许多模式拼成一条 `a|b|c`：每行只扫一遍（97 个改动文件，CPU 从 55.8 秒降到 2.9 秒，命中一样）。
+ * 把许多模式拼成一条 `LEAD(a|b|c)`：每行只扫一遍（97 个改动文件，CPU 从 55.8 秒降到 2.9 秒，命中一样）。
  * 每 100 个一段：PCRE 编译后有 64K 上限，400 个拼成一条时 git 直接退出 128。
  */
 function joinedPatterns(patterns, size = 100) {
   return Array.from({ length: Math.ceil(patterns.length / size) }, (_, i) =>
-    patterns.slice(i * size, (i + 1) * size).map((pattern) => `(?:${pattern})`).join('|'))
+    `${LEAD}(?:${patterns.slice(i * size, (i + 1) * size).join('|')})`)
+}
+
+/** 改动文件的路径写在字符串里时长什么样：去掉第一级目录的尾巴（名单常按 src/ 起写），尾巴里没有目录就用全路径；根目录下的文件名太泛，不找。 */
+function pathMention(file) {
+  const tail = file.slice(file.indexOf('/') + 1)
+  const needle = tail.includes('/') ? tail : file
+  if (!needle.includes('/')) return null
+  // 路径串前面不是引号就是上一级目录的斜杠；紧跟 ./ 的是相对引用，归 tokenReferences 按测试所在目录解析；后面要到边界，a.ts 不认 a.tsx。
+  // 「不紧跟 ./」只在命中的行上核，不写进 git grep：带着往回看的断言，一次要多花二十秒处理器。
+  const text = `${escapeRegex(needle)}(?!\\w)`
+  return { coarse: text, exact: new RegExp(`(?<!\\.)${LEAD}${text}`) }
 }
 
 function gitLines(root, args) {
@@ -157,130 +192,170 @@ function importsChangedTypeScript(file, source, changedModules, root) {
 }
 
 /**
+ * 谁先跑、超出上限时留谁（小者先）——只有这一张表。
+ * gonePath：写着已经不在的路径；namedImport：.mjs 里具名引用了改动的 TS（tsc 不查 .mjs 的引用，只有跑起来才知道断没断）。
+ */
+const RANK = Object.freeze({ changed: 0, gonePath: 1, namedImport: 2, sameName: 3, path: 4, sameDirectory: 5, reference: 6 })
+
+/**
  * 选相关单测。files = 改动路径（origin/main...HEAD）；exclude = 已经由别的门岗跑的测试文件（不重复）。
- * 返回 { vitest: [...], node: [...], skipped: [{ file, reason }], truncated: n }；没有源码改动 → 全空。
+ * 返回 { vitest: [...], node: [...], browser: [...], skipped: [{ file, reason }], truncated: [...] }，各自按先后排好；没有一条测试提到改动 → 全空。
  * 仓库根下 git 命令失败时抛错（调用方当「算不出」处理，不当通过）。
  */
 export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_RELATED_FILES } = {}) {
-  const empty = { vitest: [], node: [], browser: [], skipped: [], truncated: 0 }
   const sources = files.filter((file) => SOURCE_FILE.test(file))
-  if (sources.length === 0) return empty
   const tracked = new Set(gitPaths(['ls-files', '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'], { cwd: root }).filter(isTestFile))
   const ordered = new Map() // file → 优先级（小者先）
-  const add = (file, rank) => { if (tracked.has(file) && !ordered.has(file)) ordered.set(file, rank) }
+  const add = (file, rank) => { if (tracked.has(file) && !(ordered.get(file) <= rank)) ordered.set(file, rank) }
   const changedDirs = new Set(sources.map((file) => path.posix.dirname(file)))
 
   for (const file of sources) {
-    if (isTestFile(file)) add(file, 0)
+    if (isTestFile(file)) add(file, RANK.changed)
     const dir = path.posix.dirname(file)
     const stem = stemOf(file)
     for (const test of tracked) {
-      if (path.posix.dirname(test) === dir && stemOf(test) === stem && test !== file) add(test, 1)
+      if (path.posix.dirname(test) === dir && stemOf(test) === stem && test !== file) add(test, RANK.sameName)
     }
   }
   // 按文本提到：一次 git grep 带上所有改动文件的模式（-l 只要文件名）。没有命中时 git grep 退出码为 1 → 当空。
   // 只开三条线程：默认按核数开，几千个小文件的力气都花在线程互相等锁上（一次 0.40 → 0.17 处理器秒，墙钟不变）。
-  const patterns = sources.filter((file) => !isTestFile(file)).map(referencePattern)
+  const changedSources = sources.filter((file) => !isTestFile(file))
+  const mentions = files.flatMap((file) => {
+    const mention = pathMention(file)
+    return mention ? [{ ...mention, rank: fs.existsSync(path.join(root, file)) ? RANK.path : RANK.gonePath }] : []
+  })
+  // 两类各拼各的：混成一条要多花一半力气（82 个改动文件 1.5 → 2.2 处理器秒）。
+  const patterns = [...joinedPatterns(changedSources.map(referencePattern)), ...joinedPatterns(mentions.map((mention) => mention.coarse))]
   if (patterns.length > 0) {
     let lines = []
     try {
-      lines = gitLines(root, ['grep', '--threads=3', '-n', '-P', ...joinedPatterns(patterns).flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
+      lines = gitLines(root, ['grep', '--threads=3', '-n', '-P', ...patterns.flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
     } catch (error) {
       if (error.status !== 1) throw error
     }
     // 粗筛命中的行，逐个路径串按真正的模块引用核对（裸词 main 不会命中 'origin/main'）
-    const changedSources = sources.filter((file) => !isTestFile(file))
-    const hits = new Set()
     for (const line of lines) {
       const first = line.indexOf(':')
       const second = line.indexOf(':', first + 1)
       if (first < 0 || second < 0) continue
       const hit = line.slice(0, first)
-      if (hits.has(hit)) continue
-      const tokens = pathTokens(line.slice(second + 1))
-      if (changedSources.some((file) => tokens.some((token) => tokenReferences(token, hit, file)))) hits.add(hit)
+      const text = line.slice(second + 1)
+      for (const mention of mentions) if (mention.exact.test(text)) add(hit, mention.rank)
+      if (ordered.has(hit)) continue
+      const tokens = pathTokens(text)
+      if (changedSources.some((file) => tokens.some((token) => tokenReferences(token, hit, file)))) add(hit, changedDirs.has(path.posix.dirname(hit)) ? RANK.sameDirectory : RANK.reference)
     }
-    for (const hit of [...hits].sort()) add(hit, changedDirs.has(path.posix.dirname(hit)) ? 2 : 3)
   }
 
   return selectRunnableTests(ordered, sources, { root, exclude, maxFiles })
 }
 
 function selectRunnableTests(ordered, sources, { root, exclude, maxFiles }) {
-  const changed = new Set(sources)
   const changedModules = new Set(sources.filter((file) => /\.[cm]?tsx?$/.test(file)))
-  const changedTests = []
-  const namedImporters = []
-  const remaining = []
+  const picked = []
   const skipped = []
   const browser = []
-  for (const [file] of [...ordered.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))) {
+  for (const [file, rank] of [...ordered.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (exclude.has(file)) continue
     if (file in SLOW_TEST_FILES) { skipped.push({ file, reason: SLOW_TEST_FILES[file] }); continue }
     if (!fs.existsSync(path.join(root, file))) continue // 改动里被删掉的测试
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     if (startsBrowser(source)) { browser.push(file); continue }
-    if (changed.has(file)) changedTests.push(file)
-    // tsc does not check MJS test imports. Give direct consumers the next slots when the cap is in play.
-    else if (ordered.size > maxFiles && changedModules.size && file.endsWith('.mjs')
-      && importsChangedTypeScript(file, source, changedModules, root)) namedImporters.push(file)
-    else remaining.push(file)
+    const named = rank > RANK.namedImport && ordered.size > maxFiles && changedModules.size > 0 && file.endsWith('.mjs')
+      && importsChangedTypeScript(file, source, changedModules, root)
+    picked.push({ file, rank: named ? RANK.namedImport : rank })
   }
-  const picked = [...changedTests, ...namedImporters, ...remaining]
-  const kept = picked.slice(0, maxFiles)
+  const inOrder = picked.sort((a, b) => a.rank - b.rank).map((item) => item.file)
+  const kept = inOrder.slice(0, maxFiles)
   return {
     vitest: kept.filter((file) => VITEST_TEST_FILE.test(file)),
     node: kept.filter((file) => NODE_TEST_FILE.test(file)),
     browser,
     skipped,
-    truncated: picked.length - kept.length,
+    truncated: inOrder.slice(maxFiles),
   }
 }
 
-/** 选出来的测试 → 要起的子进程（node 的 argv）。vitest 车道外的文件，vitest 自己按配置的 include 过滤掉（--passWithNoTests 不当红）。 */
-export function relatedRuns(selection) {
-  const runs = []
-  if (selection.vitest.length > 0) runs.push({ label: 'vitest', files: selection.vitest, argv: ['node_modules/vitest/vitest.mjs', 'run', '--reporter=dot', '--passWithNoTests', ...selection.vitest] })
-  if (selection.node.length > 0) runs.push({ label: 'node:test', files: selection.node, argv: [...NODE_TEST_ARGV_PREFIX, ...selection.node] })
-  return runs
+// NODE_TEST_CONTEXT 从子进程环境里删掉（runNode 把 undefined 当删除）：钩子若被包在外层 node --test 里，子进程里的 node --test 会因它而不真跑（假绿）
+const CHILD_ENV = Object.freeze({ NODE_TEST_CONTEXT: undefined })
+
+/**
+ * vitest 那一路：一个进程自己分批，每份、每批跑完各打一行。返回 { label, status, output, passed, left, unfinished, elsewhere }。
+ * 进程被终止（124）时已经打出来的结论照样算数：里面有红就是红。output 只留有红的那几批——入口只截最后几十行，别让后面的绿把红顶出去。
+ */
+async function runVitestLane(files, run, { budgetMs, hangMs }) {
+  const result = await run([BATCH_RUNNER, String(budgetMs), ...files], CHILD_ENV, { timeoutMs: hangMs, name: `${RELATED_TESTS_GATE.name}(vitest)` })
+  const verdicts = new Map()
+  const red = []
+  let end = null
+  let segment = []
+  for (const line of result.output.split('\n')) {
+    if (!line.startsWith(RESULT_PREFIX)) { segment.push(line); continue }
+    const entry = JSON.parse(line.slice(RESULT_PREFIX.length))
+    if (entry.file) verdicts.set(entry.file, entry.ok)
+    else if (entry.left) end = entry
+    else {
+      if (!entry.ok) red.push(...segment)
+      segment = []
+    }
+  }
+  const failed = files.filter((file) => verdicts.get(file) === false)
+  return {
+    label: 'vitest',
+    status: failed.length > 0 && result.status === 124 ? 1 : result.status,
+    output: [...red, ...segment].join('\n'), // segment：最后一批之后的话（起不来的原因、被终止的说明）
+    passed: files.filter((file) => verdicts.get(file)).length,
+    left: end?.left ?? [],
+    elsewhere: end?.elsewhere ?? [],
+    unfinished: end ? [] : files.filter((file) => !verdicts.has(file)),
+  }
+}
+
+/** node:test 那一路：每批一个 node 进程。 */
+async function runNodeLane(files, run, { budgetMs, hangMs }) {
+  const lane = { label: 'node:test', status: 0, output: '', passed: 0, left: [], elsewhere: [], unfinished: [] }
+  lane.left = await runInBatches(files, NODE_BATCH_SIZE, Date.now() + budgetMs, async (batch) => {
+    const result = await run([...NODE_TEST_ARGV_PREFIX, ...batch], CHILD_ENV, { timeoutMs: hangMs, name: `${RELATED_TESTS_GATE.name}(node:test)` })
+    if (result.status === 0) { lane.passed += batch.length; return }
+    if (result.status === 124) lane.unfinished.push(...batch)
+    if (lane.status === 0 || lane.status === 124) lane.status = result.status
+    lane.output += `${result.output}\n`
+  })
+  return lane
 }
 
 /**
  * 跑相关单测，返回一道门岗结果 { name, status, output, ms, note }。run = runNode（由入口注入，避免循环 import）。
- * 超时时 status 保持 124（不改成 0），note 点名没跑完的文件；任何一路真红（非 124 的非零）优先报真红。
+ * budgetMs：过了就不再开新批；hangMs：只用来终止挂死的，不给就用 run 自己的单门上限。任何一路真红优先报真红；没红但没跑全 → 124，note 点名没跑的文件。
  */
-export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGET_MS } = {}) {
+export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGET_MS, hangMs } = {}) {
   const started = Date.now()
-  const runs = relatedRuns(selection)
-  const notes = []
-  if (runs.length === 0) {
-    return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: Date.now() - started, note: describeEmpty(selection) }
+  const limits = { budgetMs, hangMs }
+  const lanes = await Promise.all([
+    selection.vitest.length > 0 ? runVitestLane(selection.vitest, run, limits) : null,
+    selection.node.length > 0 ? runNodeLane(selection.node, run, limits) : null,
+  ].filter(Boolean))
+  const notes = lanes.length === 0 ? ['没有找到相关单测（改动文件没有同名测试，也没有测试文件提到它）'] : []
+  for (const lane of lanes) {
+    if (lane.passed > 0) notes.push(`${lane.label} ${lane.passed} 个文件通过`)
+    if (lane.left.length > 0) notes.push(`${lane.label} 到了 ${budgetMs / 1000} 秒预算，没轮到的 ${lane.left.length} 个交给云端：${lane.left.join('、')}`)
+    if (lane.unfinished.length > 0) notes.push(`${lane.label} 没跑到头，没有结论的 ${lane.unfinished.length} 个：${lane.unfinished.join('、')}`)
+    if (lane.elsewhere.length > 0) notes.push(`${lane.elsewhere.length} 个归别的车道跑：${lane.elsewhere.join('、')}`)
   }
-  // NODE_TEST_CONTEXT 从子进程环境里删掉（runNode 把 undefined 当删除）：钩子若被包在外层 node --test 里，子进程里的 node --test 会因它而不真跑（假绿）
-  const results = await Promise.all(runs.map(async (item) => ({ item, result: await run(item.argv, { NODE_TEST_CONTEXT: undefined }, { timeoutMs: budgetMs, name: `${RELATED_TESTS_GATE.name}(${item.label})` }) })))
-  let status = 0
-  let output = ''
-  for (const { item, result } of results) {
-    if (result.status === 124) {
-      if (status === 0) status = 124
-      output += `${result.output}\n`
-      notes.push(`${item.label} 超过 ${budgetMs / 1000} 秒上限的文件：${item.files.join('、')}`)
-    } else if (result.status !== 0) { status = result.status; output += `${result.output}\n` }
-    else notes.push(`${item.label} ${item.files.length} 个文件通过`)
-  }
-  if (selection.truncated > 0) notes.push(`另有 ${selection.truncated} 个相关单测超出单次上限（${MAX_RELATED_FILES} 个）没挑进来，CI 会跑`)
+  if (selection.truncated.length > 0) notes.push(`另有 ${selection.truncated.length} 个相关单测超出单次上限（${MAX_RELATED_FILES} 个）没挑进来，交给云端：${selection.truncated.join('、')}`)
   for (const item of selection.skipped) notes.push(`${item.file} 太慢没跑，CI 会跑（${item.reason}）`)
   if (selection.browser.length > 0) notes.push(browserNote(selection.browser))
-  return { name: RELATED_TESTS_GATE.name, status, output, ms: Date.now() - started, note: notes.join('；') }
+  const red = lanes.filter((lane) => lane.status !== 0 && lane.status !== 124)
+  const partial = lanes.some((lane) => lane.status === 124 || lane.left.length + lane.unfinished.length > 0)
+  return {
+    name: RELATED_TESTS_GATE.name,
+    status: red[0]?.status ?? (partial ? 124 : 0),
+    output: red.map((lane) => lane.output).join('\n'),
+    ms: Date.now() - started,
+    note: notes.join('；'),
+  }
 }
 
 function browserNote(files) {
   return `${files.length} 个起浏览器的测试交给 CI（推送前并发时冷启动 vite + chromium 会撞超时）：${files.join('、')}`
-}
-
-function describeEmpty(selection) {
-  const notes = ['没有找到相关单测（改动文件没有同名测试，也没有测试文件提到它）']
-  for (const item of selection.skipped) notes.push(`${item.file} 太慢没跑，CI 会跑（${item.reason}）`)
-  if (selection.browser.length > 0) notes.push(browserNote(selection.browser))
-  return notes.join('；')
 }

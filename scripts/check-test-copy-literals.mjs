@@ -116,7 +116,7 @@ export function tightenBaseline(byFile, baseline) {
 }
 
 async function loadCopySources() {
-  const { loadDictionaries } = await import('../tests/ux/full-walk/invariants.mjs')
+  const { loadDictionaries } = await import('../tests/ux/full-walk/dictionaries.mjs')
   const { require: tsxRequire } = await import('tsx/cjs/api')
   const ui = loadDictionaries()
   const { desktopTranslations } = tsxRequire('../electron/desktopStrings.ts', import.meta.url)

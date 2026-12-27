@@ -48,6 +48,14 @@ export function buildTable({ run, date, jobs, logs }) {
   }
 }
 
+/** 比上次多出 60 秒以上的文件。没逐份记过的按「其余」那个数算。只给人看，不拦：云端机器快慢不一，按秒数判红会误伤。 */
+export function slowedFiles(previous, next, seconds = 60) {
+  return Object.entries(next.files)
+    .map(([file, now]) => ({ file, before: previous.files[file] ?? previous.otherFileSeconds, now }))
+    .filter(({ before, now }) => now - before >= seconds)
+    .sort((a, b) => (b.now - b.before) - (a.now - a.before))
+}
+
 function main(argv = process.argv.slice(2)) {
   const gh = (...args) => execGhReadSync(args, { maxBuffer: 1 << 28 })
   const at = argv.indexOf('--run')
@@ -59,8 +67,13 @@ function main(argv = process.argv.slice(2)) {
   if (jobs.length < 2) throw new Error(`运行 ${run} 没有分片跑单测，换一次全量的`)
   const logs = jobs.map((job) => gh('api', `repos/{owner}/{repo}/actions/jobs/${job.id}/logs`))
   const table = buildTable({ run, date: jobs[0].completed_at.slice(0, 10), jobs, logs })
+  const previous = JSON.parse(fs.readFileSync(TABLE, 'utf8'))
   fs.writeFileSync(TABLE, `${JSON.stringify(table, null, 2)}\n`)
   console.log(`已写 scripts/unit-durations.json：${Object.keys(table.files).length} 份慢的逐份记，其余按 ${table.otherFileSeconds} 秒算（取自运行 ${run}）`)
+  const slowed = slowedFiles(previous, table)
+  const report = ['### 单测比上次多出 60 秒以上的文件', '', ...(slowed.length ? slowed.map(({ file, before, now }) => `- \`${file}\`：${before} → ${now} 秒`) : ['没有。'])].join('\n')
+  console.log(report)
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

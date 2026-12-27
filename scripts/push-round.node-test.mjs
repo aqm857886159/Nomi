@@ -20,13 +20,14 @@ function decide(options) {
 
 const run = (id, extra) => ({ id, status: 'completed', conclusion: 'success', event: 'pull_request', sha: String(id), at: `2026-12-27T00:${id}:00Z`, url: `run/${id}`, suite: `S${id}`, ...extra })
 
-function replay(status, reason = '') {
+function replay(status, reason = '', red = []) {
   const logs = []
   const asked = []
   const decision = decide({
     reason, log: line => logs.push(line),
     read(args) {
       asked.push(args[1])
+      if (args[1].includes('/jobs?')) return JSON.stringify(red)
       return JSON.stringify([run(50, { status, conclusion: status === 'completed' ? 'success' : null })])
     },
   })
@@ -40,6 +41,16 @@ test('a second push is rejected while queued or in progress, a reason is visible
     assert.deepEqual(decision, { check: true }, '有理由仍要跑快检')
     assert.match(logs.join(' '), /#50 .*修正刚发现的错误/)
   }
+})
+
+test('在跑的那一轮已经有必过项红了：不用写理由，照推并打印红在哪台', () => {
+  const { logs, decision } = replay('queued', '', ['Unit (1)', 'Contracts'])
+  assert.deepEqual(decision, { check: true })
+  assert.match(logs.join(' '), /#50 .*Unit \(1\)、Contracts/)
+})
+
+test('在跑的那一轮还没有必过项红：照拦；只有不拦合并的那台红，不算', () => {
+  for (const red of [[], ['Core Flow Smoke (used)']]) assert.match(replay('in_progress', '', red).decision.blocked, /请等本轮结束/)
 })
 
 test('no active run passes with one query, a query failure cannot masquerade as an empty list', () => {

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DurationSequencer, UNIT_DURATIONS, planUnitShards } from './lib/unitShardPlan.mjs'
-import { buildTable, readUnitLogs } from './refresh-unit-durations.mjs'
+import { buildTable, readUnitLogs, slowedFiles } from './refresh-unit-durations.mjs'
 import { formatUnitFileLines } from './vitest-headroom-reporter.mjs'
 
 const table = { files: { 'slow.test.ts': 100, 'gone.test.ts': 500 }, otherFileSeconds: 2, besideLastShardSeconds: 60 }
@@ -53,6 +53,14 @@ describe('时长表从日志读', () => {
     const read = readUnitLogs(logs)
     expect(read.files).toEqual({ 'slow.test.ts': 90, 'mid.test.ts': 7 })
     expect(read.otherFileSeconds).toBe(1.5)
+  })
+
+  it('变慢的点名：多出 60 秒以上才算，没记过的按「其余」那个数比', () => {
+    const next = { files: { 'slow.test.ts': 159.9, 'gone.test.ts': 560, 'new.test.ts': 62 } }
+    expect(slowedFiles(table, next)).toEqual([
+      { file: 'gone.test.ts', before: 500, now: 560 },
+      { file: 'new.test.ts', before: 2, now: 62 },
+    ])
   })
 
   it('最后一片后面的套件换算成同一种秒', () => {

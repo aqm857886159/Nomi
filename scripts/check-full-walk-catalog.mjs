@@ -15,7 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadDictionaries, UI_LOCALES } from '../tests/ux/full-walk/invariants.mjs'
+import { loadDictionaries, UI_LOCALES } from '../tests/ux/full-walk/dictionaries.mjs'
 import { rootOfRule } from '../tests/ux/full-walk/rules.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
