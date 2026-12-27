@@ -440,6 +440,7 @@ export function laneViewModel(
         ? nonEmptyId(meta?.nextAction?.operationId)
           ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
         : undefined
+      const generationRound = generationOperationId ? nonEmptyId(meta?.nextAction?.presentationId) : undefined
       push({
         kind: 'tool',
         receipt: denial !== undefined
@@ -454,7 +455,7 @@ export function laneViewModel(
             ...(failureEnvelope?.code === 'capability_cancelled' ? { trailing: labels.interrupted } : {}),
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
-            ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
+            ...(generationOperationId ? { generation: { operationId: generationOperationId, ...(generationRound ? { presentationId: generationRound } : {}) } } : {}),
             output: isError
               ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
               : undefined,

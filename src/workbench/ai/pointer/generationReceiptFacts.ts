@@ -3,9 +3,10 @@
 import type { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { generationPresentationOutcome, offerShots, presentationIsOpen, sentShotsPerOffer, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
+import { generationPresentationOutcome, offerShots, sentShotsPerOffer, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
-import type { V4FlowItem } from '../v4/agentPanelV4Types'
+import type { GenerationOffer, V4FlowItem } from '../v4/agentPanelV4Types'
+import { sameOffer } from '../v4/spendCardOfferRows'
 
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
 export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getState>['runs']
@@ -25,17 +26,17 @@ export type ReceiptShot = Readonly<{
  * 让关掉出价后的收据仍能如实露出来，而不是悄悄渲染成空。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
  * 已删节点（`detachShotNodes` 标 `canvasDetached` 并删掉 `nodeId`）照样保留在列表和分母里，避免把「1 成 1 删」误报成全成打勾；
  * 同时带上计划里的镜号与标题，供删除行继续显示原镜头名。
- * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
+ * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。同一单分几回问时只说 `presentationId` 那一回的。
  */
-export function receiptShots(runs: LandingRuns, operationId: string): readonly ReceiptShot[] {
+export function receiptShots(runs: LandingRuns, operationId: string, presentationId?: string): readonly ReceiptShot[] {
   const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
   const plan = run?.generationPlan
-  if (!plan || presentationIsOpen(plan)) return []
-  const outcome = generationPresentationOutcome(run)
-  const failed = new Set(outcome?.failedBeforeSending ?? [])
-  const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? []), ...failed])
+  const outcome = run && generationPresentationOutcome(run, presentationId)
+  if (!plan || !outcome || outcome.closedBy === 'open') return []
+  const failed = new Set(outcome.failedBeforeSending)
+  const wentOut = new Set([...outcome.generating, ...outcome.takenByCanvas, ...failed])
   const planShots = plan.shots ?? []
-  return offerShots(run).flatMap<ReceiptShot>((shot) => {
+  return offerShots(run, presentationId).flatMap<ReceiptShot>((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
@@ -59,20 +60,16 @@ export function receiptShotNodeIds(runs: LandingRuns, operationId: string): read
   return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
 }
 
-/**
- * 这一单里单独交出去过的那几镜的节点，先后排着。同一单常分几回问（先拍最难的一镜，再拍其余的），前一回单拍的那一镜不因为又问了一回就没了；
- * 它后来又交过一次（重拍，或并进了别的一批），前一回就不算了。
- */
-export function shotsSentAlone(runs: LandingRuns, operationId: string): readonly string[] {
+/** 这一回交出去、后来没再交过的那几镜。又交过一次的（重拍、重出，或并进了别的一批）归最新那一回：同一个画面不在两处各放一张大的。 */
+export function shotsLastSentIn(runs: LandingRuns, operationId: string, presentationId?: string): readonly string[] {
   const offers = Object.values(runs).flatMap((run) => sentShotsPerOffer(run).map((offer, index) => ({
     ...offer, index, operationId: run.generationPlan?.operationId,
     nodeIds: offer.shotIds.flatMap((shotId) => productionNodeIdForShot(run, shotId) ?? []),
   })))
-  return offers.flatMap((offer) => {
-    if (offer.operationId !== operationId || offer.open || offer.shotIds.length !== 1) return []
-    return offer.nodeIds.filter((nodeId) => !offers.some((later) => later.nodeIds.includes(nodeId)
-      && (later.operationId === operationId ? later.index > offer.index : later.openedAt > offer.openedAt)))
-  })
+  const offer = offers.filter((candidate) => candidate.operationId === operationId && (!presentationId || candidate.presentationId === presentationId)).pop()
+  if (!offer || offer.open) return []
+  return offer.nodeIds.filter((nodeId) => !offers.some((later) => later.nodeIds.includes(nodeId)
+    && (later.operationId === operationId ? later.index > offer.index : later.openedAt > offer.openedAt)))
 }
 
 /** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */
@@ -116,37 +113,35 @@ export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kin
 }
 
 /** 一行流水（单条收据 / 工具组 / 过程行）里带着的那几次出价，收起的过程行也照样露在外面（和收据提示同一个摆法）。 */
-export function flowItemGenerations(item: V4FlowItem): string[] {
-  if (item.kind === 'tool') return item.receipt.generation ? [item.receipt.generation.operationId] : []
-  if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.generation ? [receipt.generation.operationId] : []))
+export function flowItemGenerations(item: V4FlowItem): GenerationOffer[] {
+  if (item.kind === 'tool') return item.receipt.generation ? [item.receipt.generation] : []
+  if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => receipt.generation ?? [])
   if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => flowItemGenerations(detail.item))
   return []
 }
 
-type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
+type FlowRow = { item: V4FlowItem; index: number } | GenerationOffer
 
-/** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
-export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
+/** 每轮以用户消息为界，那几组摆在这一轮末尾；同一单在一轮里又问了一回，前一回的就摆在那之前。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
+export function flowWithReceipts(flow: readonly V4FlowItem[], open: GenerationOffer | undefined): FlowRow[] {
   const rows: FlowRow[] = []
-  const seen = new Set<string>()
-  const pending: string[] = []
-  const endTurn = () => {
-    for (const operationId of pending) rows.push({ operationId })
-    pending.length = 0
-  }
+  const seen: GenerationOffer[] = []
+  const pending: GenerationOffer[] = []
+  const endTurn = () => rows.push(...pending.splice(0))
   flow.forEach((item, index) => {
-    if (item.kind === 'user') endTurn()
+    const offers = flowItemGenerations(item)
+    if (item.kind === 'user' || pending.some((earlier) => offers.some((offer) => offer.operationId === earlier.operationId && !sameOffer(offer, earlier)))) endTurn()
     rows.push({ item, index })
-    for (const operationId of flowItemGenerations(item)) {
-      if (seen.has(operationId)) continue
-      seen.add(operationId)
-      if (operationId === offerId) rows.push({ operationId })
-      else pending.push(operationId)
+    for (const offer of offers) {
+      if (seen.some((other) => sameOffer(other, offer))) continue
+      seen.push(offer)
+      if (open && sameOffer(open, offer)) rows.push(offer)
+      else pending.push(offer)
     }
   })
   endTurn()
   // 等确认时工具可能还没回包，或那条记录尚未翻入视口。确认条仍需有一组可操作的镜头。
-  if (offerId && !seen.has(offerId)) rows.push({ operationId: offerId })
+  if (open && !seen.some((offer) => sameOffer(offer, open))) rows.push(open)
   return rows
 }
 

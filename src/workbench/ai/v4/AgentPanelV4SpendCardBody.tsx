@@ -14,6 +14,8 @@ import { usePublishSpendOfferRows } from './spendCardOfferRows'
 export type SpendCardBodyProps = Readonly<{
   /** 这一次出价的号：对话里那一条生成记录带着同一个号，那一组就挂在它下面。 */
   operationId: string
+  /** 这一单的哪一回：同一单分几回问时，只有这一回的那一组跟着条走。 */
+  presentationId?: string
   /** 对话里那一组的行（条上不画）。 */
   pointers: readonly SpendCardPointer[]
   /** 条第一行：这一批都一样的参数。只在等人决定时有。 */
@@ -53,10 +55,10 @@ function SpendCardNoticeLine({ notice, busy }: { notice: SpendCardNotice; busy: 
   )
 }
 
-export function AgentPanelV4SpendCardBody({ operationId, pointers, summary, notices, busy, onExclude, onRestore }: SpendCardBodyProps): JSX.Element | null {
+export function AgentPanelV4SpendCardBody({ operationId, presentationId, pointers, summary, notices, busy, onExclude, onRestore }: SpendCardBodyProps): JSX.Element | null {
   const offer = React.useMemo(
-    () => ({ operationId, pointers, busy, onExclude, onRestore }),
-    [operationId, pointers, busy, onExclude, onRestore],
+    () => ({ operationId, ...(presentationId ? { presentationId } : {}), pointers, busy, onExclude, onRestore }),
+    [operationId, presentationId, pointers, busy, onExclude, onRestore],
   )
   usePublishSpendOfferRows(offer)
   // 正在发出时条上只剩那一行进度 + 「取消」（外壳的页脚画）：条体一个字都没有就整块不画，不留一截空白。

@@ -23,8 +23,8 @@ export type RemadeChatScene = Readonly<{
   width?: number
   height?: number
   canvas: Omit<RemadeLabScene, 'locale' | 'width' | 'height' | 'click' | 'far'>
-  /** 从前几轮：他说一句，助手做完回一句。`shot` = 那一轮单独拍了第几镜，`cut` = 那一轮剪过片子。 */
-  turns: readonly Readonly<{ said: Words; shot?: number; cut?: boolean; replied: Words }>[]
+  /** 从前几轮：他说一句，助手做完回一句。`people` = 那一轮出了两个人，`shot` = 那一轮单独拍了第几镜，`cut` = 那一轮剪过片子。 */
+  turns: readonly Readonly<{ said: Words; people?: true; shot?: number; cut?: boolean; replied: Words }>[]
   /** 正等他点头的那一批（画布上的节点 id）。 */
   asking?: readonly string[]
   /** 时间轴上铺好了没有：重拍过的那一镜铺的是旧的那条。 */
@@ -52,6 +52,8 @@ function offerRun(operationId: string, nodeIds: readonly string[], minute: numbe
   }
 }
 
+const madeIn = ({ people, shot }: RemadeChatScene['turns'][number]): readonly string[] => (people ? ['ding', 'manny'] : shot ? [`shot-${shot}`] : [])
+
 const pendingRead = (nodeIds: readonly string[] | undefined): PendingSpendRead => ({ surface: 'ready', rows: nodeIds ? [{
   projectId: PROJECT, runId: 'asking', operationId: 'asking', planVersion: 1, quoteId: 'lab-quote', handOverRevision: 0, presentationId: 'asking', presentationEpoch: 1, currency: 'CNY',
   shots: nodeIds.map((nodeId, index) => ({ shotId: nodeId, nodeId, index: index + 1, kind: nodeId.startsWith('shot-') ? 'video' : 'image', draftedModel: { providerId: 'apimart', modelId: nodeId.startsWith('shot-') ? 'doubao-seedance-2.0' : 'gpt-image-2' }, offer: 'undecided' })),
@@ -60,7 +62,7 @@ const pendingRead = (nodeIds: readonly string[] | undefined): PendingSpendRead =
 function seedChat({ canvas, turns, asking, film, landscape, locale = 'zh-CN' }: RemadeChatScene): void {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT)
   seedRemade({ ...canvas, locale })
-  const past = turns.flatMap(({ shot }, index) => (shot ? [offerRun(`turn-${index}`, [`shot-${shot}`], index, false)] : []))
+  const past = turns.flatMap((turn, index) => (madeIn(turn).length ? [offerRun(`turn-${index}`, madeIn(turn), index, false)] : []))
   const runs = [...past, ...(asking ? [offerRun('asking', asking, 50, true)] : [])]
   useProductionCanvasLandingStore.getState().setRuns(PROJECT, Object.fromEntries(runs.map((run) => [run.runId, run])) as never)
   const aspects: FilmAspects = [landscape ? '16:9' : '9:16']
@@ -78,9 +80,10 @@ function seedChat({ canvas, turns, asking, film, landscape, locale = 'zh-CN' }: 
 
 const flowOf = (scene: RemadeChatScene): V4FlowItem[] => {
   const say = (words: Words): string => words[scene.locale === 'en' ? 1 : 0]
-  return scene.turns.flatMap(({ said, shot, cut, replied }, index): V4FlowItem[] => {
+  return scene.turns.flatMap((turn, index): V4FlowItem[] => {
+    const { said, cut, replied } = turn
     const receipts: V4FlowItem[] = [
-      ...(shot ? [{ kind: 'tool', receipt: { label: say(['生成', 'Generate']), action: 'video', status: 'output-available', generation: { operationId: `turn-${index}` } } } as V4FlowItem] : []),
+      ...(madeIn(turn).length ? [{ kind: 'tool', receipt: { label: say(['生成', 'Generate']), action: 'video', status: 'output-available', generation: { operationId: `turn-${index}` } } } as V4FlowItem] : []),
       ...(cut ? [{ kind: 'tool', receipt: { label: say(['改时间轴', 'Edit the timeline']), action: 'edit', status: 'output-available' } } as V4FlowItem] : []),
     ]
     return [

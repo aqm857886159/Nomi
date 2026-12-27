@@ -202,6 +202,16 @@ describe('工具回执从真实审批结论派生', () => {
     expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
+  it('同一单分几回问：收据带着这一回的号给对话摆位置，写给模型的那一行不多出它', async () => {
+    const outcome = await runVerb('generate', {
+      drafted: { operation: { operationId: 'op-7', presentationId: 'op-7:presentation:2' } },
+      spendDecision: { decidedBy: 'policy:full_auto', receiptId: 'receipt-1' },
+      started: { ok: true },
+    }, 'auto-granted', { operationId: 'op-7' })
+    expect(outcome.nextAction).toMatchObject({ operationId: 'op-7', presentationId: 'op-7:presentation:2' })
+    expect(renderLaneToolNextAction(outcome.nextAction!)).not.toContain('presentation')
+  })
+
   it('不可逆动词的 kind 也从结论取：没出过卡就不说出过', async () => {
     const confirmed = await runVerb('delete_from_canvas', {}, 'granted-once', { nodeIds: ['node-1'] })
     expect(confirmed.nextAction?.kind).toBe('user_sees_confirm_card')

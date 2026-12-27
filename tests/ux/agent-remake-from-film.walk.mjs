@@ -19,7 +19,6 @@ import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, filmSeconds, libraryNames, lookAtTable, productAssetIds, readCanvasReceipt, readFilmFrames, readShotNodeIds } from './_remakeFilm.mjs'
-import { canvasFitView } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
   APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, createRuntimeWalk, openCanvas, readProject, sendCanvas,
@@ -119,7 +118,8 @@ try {
 
   await made.arrivals[7]
   expect(seen.shots, '四镜都写进了草稿').toHaveLength(SHOTS.length)
-  await canvasFitView(win, '看整张画布')
+  // 他正对着拆解表看新写的几镜。画布自己不许动，这里替他把表凑近一次，后面的对照图都是这个位置。
+  await lookAtTable(win, seen.tableNodeId)
   await nod('nod-1-person', uiText('zh-CN', 'shotTable.remade.makePicture'))
   await expect.poll(() => walk.fixture.images.length, { message: '只出人的那一张，产品不另外画', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
 
@@ -137,6 +137,9 @@ try {
   await made.arrivals[9]
   expect(seen.afterPictures, '等到的那次读说得出哪张好了').toContain(seen.person)
   await expect(card, '先拍最难的那一镜，用最便宜的那一档').toContainText('480p', { timeout: stationTimeout({ operations: 2 }) })
+  const pictures = win.locator(`${CANVAS_PANEL} [data-v4-block="remake-pictures"]`)
+  await expect(pictures.locator('img'), '人画好了：对话里放大给他认，三张产品图跟在下面').toHaveCount(4)
+  await expect(pictures).toContainText('阿慢')
   await nod('nod-2-hardest-shot', '拍第 4 镜')
   await expect.poll(() => walk.fixture.videos.length, { message: '先只拍最难的那一镜', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   expect(promptOf(walk.fixture.videos[0])).toContain('泡沫由蓝变白')
@@ -149,6 +152,8 @@ try {
   await made.arrivals[11]
   const take = win.locator(`${CANVAS_PANEL} [data-v4-block="remake-take"]`)
   await expect(take, '最难的那一镜拍好了，当场放给他看').toContainText('第 4 镜')
+  await expect(take, '不用往上翻，眼前就是').toBeInViewport()
+  await expect(pictures, '人物图还在它自己那一回，没被后一回顶掉').toHaveCount(1)
   await nod('nod-3-the-rest', '拍其余 3 镜')
   await expect.poll(() => walk.fixture.videos.length, { message: '其余三镜一次拍完，最难那一镜不再拍', timeout: DEFAULT_TIMEOUT_MS }).toBe(SHOTS.length)
 
@@ -227,6 +232,7 @@ try {
 
   const pick = win.locator(`${CANVAS_PANEL} [data-v4-block="remake-take"][data-picking="true"]`)
   await expect(pick, '新旧两条摆在一起让他挑').toContainText(uiText('zh-CN', 'shotTable.remade.inFilmNow'))
+  await expect(pick, '就在他说这句话的下面').toBeInViewport()
   await waitForVisualQuiescence(win)
   await walk.snap('pick-between-two')
   const onlySwapped = async (which) => {

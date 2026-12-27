@@ -68,10 +68,13 @@ function amountOf(price: PricedItem | undefined): number | null {
   return only ? (only.unit === 'usd' ? only.usd : only.credits) : null
 }
 
-/** 价问回来之后真正摆出来的几档，便宜的在上。有一档估不出就不排序（排不出「越往下越贵」），也不挑最便宜的。 */
+/** 价问回来之后真正摆出来的几档，便宜的在上。有一档估不出就排不出「越往下越贵」：改按清晰度从低到高摆，也不挑最便宜的。 */
 export function offeredReshoots(candidates: readonly ReshootChoice[], prices: readonly PricedItem[] | undefined): { choices: OfferedReshoot[]; ranked: boolean } {
   const priced = candidates.map((candidate, index) => ({ ...candidate, price: prices?.[index], amount: amountOf(prices?.[index]) }))
-  if (priced.some((item) => item.amount === null)) return { choices: priced.filter((item) => !item.cheapest || item.current), ranked: false }
+  if (priced.some((item) => item.amount === null)) {
+    const lines = (item: ReshootChoice): number => linesOf(item.resolution ?? '')
+    return { choices: priced.filter((item) => !item.cheapest || item.current).sort((left, right) => lines(left) - lines(right)), ranked: false }
+  }
   const ranked = [...priced].sort((left, right) => left.amount! - right.amount!)
   const cheapest = ranked.find((item) => item.cheapest)
   return { choices: ranked.filter((item) => !item.cheapest || item.current || item === cheapest), ranked: true }

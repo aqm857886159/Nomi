@@ -1,4 +1,4 @@
-// 照一条片子拍自己的：对话里「刚拍好的那一镜」和「片子好了」两张卡要的事实（纯函数，可裸测）。
+// 照一条片子拍自己的：对话里「参考图出好了」「刚拍好的那一镜」「片子好了」三张卡要的事实（纯函数，可裸测）。
 // 全从画布和时间轴现读，不另记一份：他在画布上换了哪一版、把哪一镜划掉，卡跟着变。
 import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
@@ -17,6 +17,35 @@ let lastFilm: { tableId: string; nodes: Nodes; edges: Edges; shots: readonly Rem
 function filmOf(tableId: string, nodes: Nodes, edges: Edges): readonly RemadeShot[] {
   if (lastFilm?.tableId !== tableId || lastFilm.nodes !== nodes || lastFilm.edges !== edges) lastFilm = { tableId, nodes, edges, shots: selectRemadeShots(tableId, [], nodes, edges) }
   return lastFilm.shots
+}
+
+/** 画布上有哪几条照片子拍的新片。 */
+let lastTables: { nodes: Nodes; tables: readonly string[] } | undefined
+function filmTables(nodes: Nodes): readonly string[] {
+  if (lastTables?.nodes !== nodes) lastTables = { nodes, tables: [...new Set(nodes.flatMap((node) => shotLearnedFrom(node.meta)?.tableNodeId ?? []))] }
+  return lastTables.tables
+}
+
+type FilmPicture = Readonly<{ nodeId: string; name: string }>
+/** `painted`：刚画好、要他认的；`given`：他自己给的，这条片子要画的都在这一回里时才一起摆。 */
+export type FilmPictures = Readonly<{ painted: readonly FilmPicture[]; given: readonly FilmPicture[] }>
+
+/** 这几张全是某条新片每一镜照着拍的参考图（人物、场景……），而且都出好了 → 放大给他认。夹着别的、或有一张没好，就没有。 */
+export function selectFilmPictures(nodeIds: readonly string[], nodes: Nodes, edges: Edges): FilmPictures | null {
+  const mine = nodeIds.map((nodeId) => nodes.find((node) => node.id === nodeId))
+  if (!mine.length || !mine.every((node) => node?.status === 'success' && node.result?.type === 'image' && node.result.url)) return null
+  for (const tableId of filmTables(nodes)) {
+    const used = new Map(filmOf(tableId, nodes, edges).filter((shot) => !shot.dropped).flatMap((shot) => shot.references)
+      .flatMap((reference) => (reference.kind === 'image' && reference.sourceNodeId ? [[reference.sourceNodeId, reference] as const] : [])))
+    if (!nodeIds.every((nodeId) => used.get(nodeId)?.given === false)) continue
+    const all = [...used].map(([nodeId, reference]) => ({ nodeId, name: reference.name ?? '', given: reference.given }))
+    const whole = all.every((picture) => picture.given || nodeIds.includes(picture.nodeId))
+    return {
+      painted: nodeIds.map((nodeId) => ({ nodeId, name: used.get(nodeId)!.name ?? '' })),
+      given: whole ? all.filter((picture) => picture.given).map(({ nodeId, name }) => ({ nodeId, name })) : [],
+    }
+  }
+  return null
 }
 
 const pictureClips = (timeline: Tracks): readonly TimelineClip[] =>

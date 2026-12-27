@@ -10,10 +10,10 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useStore } from 'zustand'
 import type { NodePointerSubject } from '../pointer/nodePointerModel'
 import type { SpendCardPointer } from './agentPanelSpendCard'
+import type { GenerationOffer } from './agentPanelV4Types'
 
-export type SpendOfferRows = Readonly<{
-  /** 这一次出价的号：对话里那一条生成记录带着同一个号（`receipt.generation.operationId`）。 */
-  operationId: string
+/** 这一次出价的号：对话里那一条生成记录带着同一个号（`receipt.generation`）。 */
+export type SpendOfferRows = GenerationOffer & Readonly<{
   pointers: readonly SpendCardPointer[]
   /** 一下动作在路上：行尾「不生成 ×」/「恢复」置灰。 */
   busy: boolean
@@ -46,10 +46,16 @@ export function usePublishSpendOfferRows(offer: SpendOfferRows): void {
   }, [store, offer])
 }
 
-/** 对话里那一组读：这一次出价此刻的行（`operationId` 不给 = 此刻挂着的那一笔，不管号）。 */
-export function useSpendOfferRows(operationId?: string): SpendOfferRows | null {
+/** 两处说的是不是同一回出价。有一边没记哪一回（升级前的对话），就只比单号。 */
+export function sameOffer(left: GenerationOffer, right: GenerationOffer): boolean {
+  return left.operationId === right.operationId
+    && (!left.presentationId || !right.presentationId || left.presentationId === right.presentationId)
+}
+
+/** 对话里那一组读：这一次出价此刻的行；挂着的是别的一回就是空。 */
+export function useSpendOfferRows(operationId: string, presentationId?: string): SpendOfferRows | null {
   const store = React.useContext(SpendOfferRowsContext) ?? EMPTY_STORE
-  return useStore(store, (state) => (state.offer && (operationId === undefined || state.offer.operationId === operationId) ? state.offer : null))
+  return useStore(store, (state) => (state.offer && sameOffer(state.offer, { operationId, presentationId }) ? state.offer : null))
 }
 
 /** 一行要指的那个节点（还没落到画布上的那一镜 nodeId 是空串：指向元素画中性占位、不可点）。 */

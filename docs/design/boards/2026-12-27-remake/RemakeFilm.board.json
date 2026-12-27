@@ -1,5 +1,5 @@
 {
-  "$comment": "照一条片子拍自己的：拆解表多出「新的这一镜」一栏、助手花钱条的三种说法、对话里的三张卡（先拍那一镜、新旧两条挑一条、片子好了）。",
+  "$comment": "照一条片子拍自己的：拆解表多出「新的这一镜」一栏、助手花钱条的三种说法、对话里的四张卡（参考图出好了、先拍那一镜、新旧两条挑一条、片子好了）。",
   "board": "RemakeFilm",
   "approvedOn": "2026-12-27",
   "stage": "built",
@@ -24,7 +24,8 @@
     "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
-    "src/workbench/ai/pointer/RemakeFilmCards.tsx"
+    "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+    "src/workbench/ai/pointer/RemakePicturesCard.tsx"
   ],
   "appearsIn": [
     {
@@ -101,6 +102,14 @@
       "layout": "两条各占一半，按钮靠右，放不下时折到下一行",
       "board": "RemakeFilm",
       "element": "remake.pick"
+    },
+    {
+      "where": "参考图放大在对话里 · 最多几张、最窄",
+      "max": "人物和产品图都没有上限；面板最窄 320 宽",
+      "source": "src/workbench/ai/ProjectAgentResidentShell.tsx（size.width）",
+      "layout": "画出来的一排两张，他自己给的一排三张，多了往下排；名字一行收成省略号",
+      "board": "RemakeFilm",
+      "element": "remake.pictures"
     }
   ],
   "functionCensus": [
@@ -289,6 +298,28 @@
       "assertions": [
         "划掉的镜不出现在条上",
         "按「带上」只加没带的那几镜，不动别的"
+      ],
+      "userDecision": {
+        "quote": "没啥问题",
+        "date": "2026-12-27"
+      }
+    },
+    {
+      "id": "remake.pictures",
+      "region": "助手对话",
+      "label": "参考图出好了，人物当场放大给他认，名字在图下面，旁边一颗重出单张的按钮；他自己给的产品图跟在下面，写「你给的」",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/pointer/RemakePicturesCard.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点「重出」只替他说一句，花不花钱还是在花钱条上点",
+        "只重出一张时，产品图不再摆一遍"
       ],
       "userDecision": {
         "quote": "没啥问题",

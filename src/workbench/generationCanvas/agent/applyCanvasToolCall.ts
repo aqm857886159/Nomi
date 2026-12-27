@@ -22,6 +22,7 @@ import { withCanvasGestureContext, type CanvasGestureContext } from '../events/c
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
+import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
 import { selectPrimaryAspect } from '../../timeline/composition'
@@ -516,7 +517,10 @@ export async function applyCanvasToolCall(
     // 单节点：尊重 agent 指定位置（增量添加可能要贴近某节点），否则同走避让布局。
     const single = total === 1 ? incoming[0] as { position?: { x?: unknown; y?: unknown } } : null
     const requestedPosition = single?.position
+    // 照一条片子写的几镜落下来，他正对着拆解表看：不选中，免得冒出最后一镜的输入框盖住表。
+    const besideFilm = inputs.some((input) => shotLearnedFrom(input.meta))
     inputs.forEach((input, index) => {
+      if (besideFilm) input.select = false
       input.position = {
         x: typeof requestedPosition?.x === 'number' ? requestedPosition.x : layout[index].x,
         y: typeof requestedPosition?.y === 'number' ? requestedPosition.y : layout[index].y,

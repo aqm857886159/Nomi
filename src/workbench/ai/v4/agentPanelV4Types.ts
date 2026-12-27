@@ -147,12 +147,15 @@ export type ToolReceipt = Readonly<{
    */
   notice?: string
   /**
-   * 这一行是 `generate` 交出去的那一次出价（工具结果信封里的 `operationId`，`laneViewModel` 是唯一产地）。
+   * 这一行是 `generate` 交出去的那一次出价（工具结果信封里的单号和回号，`laneViewModel` 是唯一产地）。
    * 这一行下面挂这一次生成的那一组镜头（一行一个，实时读节点，点了照样定位；SpendAskSplit 板 chat.rows / chat.receipt），
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
-  generation?: Readonly<{ operationId: string }>
+  generation?: GenerationOffer
 }>
+
+/** 一次出价：哪一单（`operationId`）的哪一回（`presentationId`）。同一单可以分几回问；升级前的对话没记哪一回，就当最后一回。 */
+export type GenerationOffer = Readonly<{ operationId: string; presentationId?: string }>
 
 /**
  * 计划卡的一行。`group`：这一行所属的一组（「参考卡 2 张」「镜头 4 个」）——相邻行 group 不同时在它前面印一条小标题。

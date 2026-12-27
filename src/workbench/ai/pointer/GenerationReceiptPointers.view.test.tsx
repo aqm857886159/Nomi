@@ -13,6 +13,7 @@ import { useProductionCanvasLandingStore } from '../../production/productionCanv
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { generationFeedback } from '../../observability/generationFeedback'
 import { revealNodeFromChat } from './revealNodeFromChat'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
 
 type Host = { type: string; props: Record<string, unknown> }
@@ -72,6 +73,46 @@ function closedBatch(nodes: GenerationCanvasNode[]) {
   useProductionCanvasLandingStore.getState().setRuns('project-receipt', { batch: run } as never)
   useGenerationCanvasStore.setState({ nodes })
 }
+
+describe('照一条片子拍自己的：同一单先出人物图、再拍一镜', () => {
+  it('两回各说各的：第一回是放大的人物图，点「重出」替他说一句、不直接花钱；第二回是拍好的那一镜', () => {
+    const at = '2026-12-27T00:00:00Z'
+    const image = (id: string, prompt: string): GenerationCanvasNode => ({ ...video(id), kind: 'image', title: id, prompt, status: 'success', result: { id, type: 'image', url: `nomi-local://${id}.png`, createdAt: 1 } })
+    const shot: GenerationCanvasNode = { ...video('shot'), status: 'success', shotIndex: 1, result: { id: 'take', type: 'video', url: 'nomi-local://take.mp4', createdAt: 1 }, meta: { modelKey: 'seedance-2', modelVendor: 'apimart', learnedFrom: { tableNodeId: 'table', rowIds: [] } } }
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [image('老叮', '一只秒表'), image('产品图', ''), shot], groups: [],
+      edges: ['老叮', '产品图'].map((source) => ({ id: source, source, target: 'shot', mode: 'reference' as const })),
+    }, 'project-receipt')
+    const round = (presentationId: string, shotId: string) => ({
+      presentationId, shotIds: [shotId], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+      handOvers: [{ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } }],
+    })
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+      operationId: 'op-1', shots: ['老叮', 'shot'].map((id) => ({ shotId: id, nodeId: id })), presentations: [round('r1', '老叮'), round('r2', 'shot')],
+    } } } as never)
+    const say = vi.fn()
+    useWorkbenchStore.setState({ remakeLauncher: say })
+    const shown = (presentationId: string) => {
+      const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" presentationId={presentationId} />, null)
+      const blocks = hosts.flatMap((host) => host.props['data-v4-block'] ?? [])
+      return { renderer, hosts, blocks }
+    }
+    const first = shown('r1')
+    const second = shown('r2')
+    try {
+      expect(first.blocks).toEqual(['remake-pictures'])
+      expect(first.hosts.filter((host) => host.type === 'img').map((host) => host.props.src)).toEqual(['nomi-local://老叮.png', 'nomi-local://产品图.png'])
+      const again = first.hosts.find((host) => host.props['aria-label'] === i18n.t('shotTable.remade.paintAgain', { name: '老叮' }))!
+      ;(again.props.onClick as () => void)()
+      expect(say).toHaveBeenCalledExactlyOnceWith({ text: expect.stringContaining('[node=老叮]'), options: { displayText: i18n.t('agentResident.repaintPicture', { name: '老叮' }) } })
+      expect(second.blocks).toEqual(['remake-take'])
+    } finally {
+      first.renderer.close()
+      second.renderer.close()
+      useWorkbenchStore.setState({ remakeLauncher: null })
+    }
+  })
+})
 
 describe('GenerationReceiptPointers · the shots of one generation live in the chat', () => {
   it('offer open: one row per shot, first four shown, no receipt line yet; × and 恢复 sit beside the rows', () => {

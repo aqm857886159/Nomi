@@ -63,7 +63,7 @@ function useReadingRequest(source: DeconstructionShotTableDocument['source']): V
 }
 
 /** 表底那一行：拍完一共约多少，分开写是哪几笔。划掉一镜当场跟着变。 */
-function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]; source: DeconstructionShotTableDocument['source']; shots: number }): JSX.Element {
+function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]; source: DeconstructionShotTableDocument['source']; shots: number }): JSX.Element | null {
   const { t } = useTranslation()
   const request = useReadingRequest(source)
   const cost = useFilmCost(remade, React.useMemo(() => ({ request, shots, paidTranscript: Boolean(source.transcribeModel) }), [request, shots, source.transcribeModel]))
@@ -71,6 +71,8 @@ function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]
   const done = kept.length > 0 && kept.every((shot) => shot.node.result)
   const speaks = React.useMemo(() => remade.some((shot) => !shot.dropped && splitSpokenLines(shot.text, []).lines.length > 0), [remade])
   const priced = (label: string, parts: readonly SendCostPrinted[]): JSX.Element | null => parts.length ? <span className="inline-flex items-center gap-1">{label}<b className="inline-flex items-center font-medium text-nomi-ink-80"><SendCostTotalsAmount parts={parts} /></b></span> : null
+  // 问完一个价都没有、又没有要念的词：这一行没话说，不留一条空的。
+  if (cost && !cost.total.length && !speaks) return null
   return <div data-testid="remade-cost" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-0.5 border-t border-nomi-line px-3 py-1.5 text-caption leading-5 tabular-nums text-nomi-ink-60">
     {cost && cost.total.length > 0 && <strong className="mr-auto inline-flex items-center gap-1 text-body-sm font-semibold leading-5 text-nomi-ink [@container_(max-width:699px)]:basis-full">
       {t(done ? (cost.atLeast ? 'shotTable.remade.spentAtLeast' : 'shotTable.remade.spent') : (cost.atLeast ? 'shotTable.remade.wholeAtLeast' : 'shotTable.remade.whole'))}<SendCostTotalsAmount parts={cost.total} />

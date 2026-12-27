@@ -51,10 +51,14 @@ function policyStartedGeneration(result: unknown): boolean {
   return Boolean(spend && typeof spend === 'object' && typeof (spend as { decidedBy?: unknown }).decidedBy === 'string')
 }
 
-function operationIdOf(result: unknown): string | undefined {
+function draftedOf(result: unknown): { drafted: Record<string, unknown>; operation: Record<string, unknown> | undefined } {
   const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
   const drafted = record.drafted && typeof record.drafted === 'object' ? record.drafted as Record<string, unknown> : record
-  const operation = drafted.operation && typeof drafted.operation === 'object' ? drafted.operation as Record<string, unknown> : undefined
+  return { drafted, operation: drafted.operation && typeof drafted.operation === 'object' ? drafted.operation as Record<string, unknown> : undefined }
+}
+
+function operationIdOf(result: unknown): string | undefined {
+  const { drafted, operation } = draftedOf(result)
   if (typeof operation?.operationId === 'string') return operation.operationId
   return typeof drafted.operationId === 'string' ? drafted.operationId : undefined
 }
@@ -214,10 +218,12 @@ function generateReceipt(result: unknown): LaneToolNextAction {
     ? { ...receipt, userSees: `${stopped} of these shots cannot be sent until their model is changed: unavailableShots in the result names each one, why, and what it can switch to. Tell the user. ${receipt.userSees}` }
     : receipt
   // 聊天里那一次生成下面挂哪几镜，渲染层只认这一次出价的身份（laneViewModel → GenerationReceiptPointers），只在这一处带：
-  // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带——同一份草稿下一次出价还是这个 id，
-  // 带上了旧收据会和新收据挂同一组。以前逐支各写各的，整卡批准 / 全自动代答两支漏了，直接生成档的收据下面一镜都挂不上（pb05-b）。
+  // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带：没有镜头可挂。
+  // 同一份草稿常分几回问（先拍一镜，再拍其余的），单号分不清是哪一回，所以连这一回的号一起带。以前逐支各写各的，整卡批准 / 全自动代答两支漏了，直接生成档的收据下面一镜都挂不上（pb05-b）。
   const handedOut = (decision !== undefined && 'shots' in decision && decision.shots !== undefined) || action.kind === 'job_running'
-  return operationId && handedOut ? { ...action, operationId } : action
+  if (!operationId || !handedOut) return action
+  const presentationId = draftedOf(result).operation?.presentationId
+  return { ...action, operationId, ...(typeof presentationId === 'string' ? { presentationId } : {}) }
 }
 
 function generateDecisionAction(result: unknown, decision: ReturnType<typeof generateUserDecisionOf>, operationId: string | undefined): LaneToolNextAction {

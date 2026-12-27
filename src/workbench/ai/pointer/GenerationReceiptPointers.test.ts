@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithFilm, flowWithReceipts, flowItemGenerations, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots, shotsSentAlone } from './generationReceiptFacts'
+import { flowWithFilm, flowWithReceipts, flowItemGenerations, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots, shotsLastSentIn } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -163,8 +163,8 @@ describe('receiptLine · canvas parity on the same nodes', () => {
 })
 
 describe('one receipt per operation, with the original row indices', () => {
-  const tool = (operationId: string): V4FlowItem => ({
-    kind: 'tool', receipt: { label: 'Generate', action: 'video', status: 'output-available', generation: { operationId } },
+  const tool = (operationId: string, presentationId?: string): V4FlowItem => ({
+    kind: 'tool', receipt: { label: 'Generate', action: 'video', status: 'output-available', generation: { operationId, ...(presentationId ? { presentationId } : {}) } },
   })
   const reply: V4FlowItem = { kind: 'assistant', status: 'complete', text: 'Still running… check the task list for progress.' }
   const user: V4FlowItem = { kind: 'user', text: 'Make a video.' }
@@ -178,7 +178,7 @@ describe('one receipt per operation, with the original row indices', () => {
   })
 
   it('places only the active offer under its own record, or once at the tail when still unrecorded', () => {
-    const positions = (id: string) => flowWithReceipts(flow, id).map(row => 'item' in row ? row.index : row.operationId)
+    const positions = (id: string) => flowWithReceipts(flow, { operationId: id }).map(row => 'item' in row ? row.index : row.operationId)
     expect(positions('two')).toEqual([0, 1, 2, 3, 'one', 4, 5, 'two', 6])
     expect(positions('new')).toEqual([0, 1, 2, 3, 'one', 4, 5, 6, 'two', 'new'])
   })
@@ -187,43 +187,59 @@ describe('one receipt per operation, with the original row indices', () => {
     const rows = flowWithReceipts([tool('a'), tool('b'), tool('a'), reply], undefined)
     expect(rows.slice(4)).toEqual([{ operationId: 'a' }, { operationId: 'b' }])
   })
+
+  it('同一单分几回问：每一回摆在自己那一轮；开着的那一回还没记录，先放在最后', () => {
+    const talk = [user, tool('film', 'round-1'), reply, user, tool('film', 'round-2'), reply]
+    const where = (flowNow: V4FlowItem[], open?: string) => flowWithReceipts(flowNow, open ? { operationId: 'film', presentationId: open } : undefined)
+      .map(row => 'item' in row ? row.index : row.presentationId)
+    expect(where(talk)).toEqual([0, 1, 2, 'round-1', 3, 4, 5, 'round-2'])
+    expect(where(talk, 'round-3')).toEqual([0, 1, 2, 'round-1', 3, 4, 5, 'round-2', 'round-3'])
+    // 他只点了几次头、一句话没说，几回都在同一轮里：前一回的摆在下一回问之前，不全堆到最后。
+    expect(where([user, tool('film', 'round-1'), reply, tool('film', 'round-2'), reply])).toEqual([0, 1, 2, 'round-1', 3, 4, 'round-2'])
+  })
 })
 
 describe('flowItemGenerations：收起的过程行里的收据也露在外面', () => {
   const receipt = (operationId?: string): ToolReceipt => ({ label: '生成', action: 'video', status: 'output-available', ...(operationId ? { generation: { operationId } } : {}) })
   it('单条 / 工具组 / 过程行都认，没有出价的收据不认', () => {
-    expect(flowItemGenerations({ kind: 'tool', receipt: receipt('op-1') } as V4FlowItem)).toEqual(['op-1'])
+    expect(flowItemGenerations({ kind: 'tool', receipt: receipt('op-1') } as V4FlowItem)).toEqual([{ operationId: 'op-1' }])
     expect(flowItemGenerations({ kind: 'tool', receipt: receipt() } as V4FlowItem)).toEqual([])
-    expect(flowItemGenerations({ kind: 'tool-group', receipts: [receipt('op-1'), receipt(), receipt('op-2')] } as unknown as V4FlowItem)).toEqual(['op-1', 'op-2'])
-    expect(flowItemGenerations({ kind: 'process', details: [{ item: { kind: 'tool', receipt: receipt('op-3') }, index: 0 }] } as unknown as V4FlowItem)).toEqual(['op-3'])
+    expect(flowItemGenerations({ kind: 'tool-group', receipts: [receipt('op-1'), receipt(), receipt('op-2')] } as unknown as V4FlowItem)).toEqual([{ operationId: 'op-1' }, { operationId: 'op-2' }])
+    expect(flowItemGenerations({ kind: 'process', details: [{ item: { kind: 'tool', receipt: receipt('op-3') }, index: 0 }] } as unknown as V4FlowItem)).toEqual([{ operationId: 'op-3' }])
     expect(flowItemGenerations({ kind: 'user', text: 'x' } as V4FlowItem)).toEqual([])
   })
 })
 
-describe('照片子拍的那一镜：哪条回执换成大卡', () => {
+describe('同一单分几回问：每一回只说自己那几镜', () => {
   const at = (hour: number) => `2026-10-24T0${hour}:00:00.000Z`
   const offer = (shotIds: string[], hour = 0, state: 'closed' | 'open' = 'closed'): GenerationPresentation => ({
-    shotIds, openedAt: at(hour), fromGate: 0, ...(state === 'closed' ? { handOvers: shotIds.map((shotId) => handOver(shotId, 'accepted')), closed } : {}),
+    presentationId: `round-${hour}`, shotIds, openedAt: at(hour), fromGate: 0, ...(state === 'closed' ? { handOvers: shotIds.map((shotId) => handOver(shotId, 'accepted')), closed } : {}),
   })
   const op = (operationId: string, ...offers: GenerationPresentation[]) => {
     const one = run(offers[0], operationId)
     return { ...one, generationPlan: { ...one.generationPlan!, presentations: offers } }
   }
 
-  it('只交了一镜才算；一次交了几镜的照旧一行一镜', () => {
-    expect(shotsSentAlone({ a: op('op-1', offer(['s1'])) }, 'op-1')).toEqual(['node-s1'])
-    expect(shotsSentAlone({ a: op('op-1', offer(['s1', 's2'])) }, 'op-1')).toEqual([])
+  it('先拍一镜、再拍其余：第一回还是那一镜，第二回是其余的；第二回还开着时第一回照样在', () => {
+    const nodes = (runs: Parameters<typeof receiptShots>[0], round: string) => receiptShots(runs, 'op-1', round).map((shot) => shot.nodeId)
+    const done = { a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1)) }
+    expect([nodes(done, 'round-0'), nodes(done, 'round-1')]).toEqual([['node-s3'], ['node-s1', 'node-s2']])
+    const asking = { a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1, 'open')) }
+    expect([nodes(asking, 'round-0'), nodes(asking, 'round-1')]).toEqual([['node-s3'], []])
+    expect(shotsLastSentIn(asking, 'op-1', 'round-0')).toEqual(['node-s3'])
   })
 
-  it('同一单先拍了最难的一镜，接着问其余几镜：那一镜还在，拍完其余的也还在', () => {
-    expect(shotsSentAlone({ a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1, 'open')) }, 'op-1')).toEqual(['node-s3'])
-    expect(shotsSentAlone({ a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1)) }, 'op-1')).toEqual(['node-s3'])
+  it('升级前的对话没记哪一回：当最后一回；记了却找不到：什么都不放，不拿别的一回顶', () => {
+    const runs = { a: op('op-1', offer(['s3']), offer(['s1', 's2'], 1)) }
+    expect(receiptShotNodeIds(runs, 'op-1')).toEqual(['node-s1', 'node-s2'])
+    expect(receiptShots(runs, 'op-1', 'gone')).toEqual([])
   })
 
-  it('同一镜后来又重拍过：大卡跟着最新那次走，不在旧的那条下面再放一张', () => {
+  it('同一镜后来又重拍过：大的画面归最新那一回，不在旧的那条下面再放一张；别的单重拍也算', () => {
     const runs = { a: op('op-1', offer(['s1'])), b: op('op-2', offer(['s1'], 1)), c: op('op-3', offer(['s2'], 2)) }
-    expect(['op-1', 'op-2', 'op-3'].map((id) => shotsSentAlone(runs, id))).toEqual([[], ['node-s1'], ['node-s2']])
-    expect(shotsSentAlone({ a: op('op-1', offer(['s1']), offer(['s1', 's2'], 1)) }, 'op-1')).toEqual([])
+    expect(['op-1', 'op-2', 'op-3'].map((id) => shotsLastSentIn(runs, id))).toEqual([[], ['node-s1'], ['node-s2']])
+    const again = { a: op('op-1', offer(['s1', 's2']), offer(['s1'], 1)) }
+    expect([shotsLastSentIn(again, 'op-1', 'round-0'), shotsLastSentIn(again, 'op-1', 'round-1')]).toEqual([['node-s2'], ['node-s1']])
   })
 })
 

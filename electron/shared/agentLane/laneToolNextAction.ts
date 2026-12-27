@@ -40,6 +40,8 @@ export interface LaneToolNextAction {
   readonly changeId?: string;
   /** 草稿 id：`写镜头工具` 与 `generate` 都按这个名字收它。 */
   readonly operationId?: string;
+  /** 同一份草稿的哪一回出价。只给面板认「这一行下面挂哪几镜」，没有动词收它，所以不写进末行。 */
+  readonly presentationId?: string;
   /** 已经在跑的那一笔：`check_job` / `cancel_job` 按这个名字收它（双域，见 `verbs/verbDualDomain.ts`）。 */
   readonly jobId?: string;
   /** 撤的是哪一面。给面板那一行用（模型多半没点名，参数里看不出来），不写进末行。 */

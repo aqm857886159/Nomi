@@ -232,12 +232,13 @@ export function AgentPanelV4Panel({
   // 付费确认拆开（2026-11-15）：确认条体把这一次出价的行放进来，对话里那一组读出来（每面板一份，见 spendCardOfferRows.ts）。
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
+  const offerRound = useStore(spendOfferRows, state => state.offer?.presentationId)
   const working = composer?.mode === 'running'
-  const rows = React.useMemo(() => flowWithFilm(flowWithReceipts(flow, offerId), working), [flow, offerId, working])
+  const rows = React.useMemo(() => flowWithFilm(flowWithReceipts(flow, offerId ? { operationId: offerId, presentationId: offerRound } : undefined), working), [flow, offerId, offerRound, working])
   const quiet = Boolean(card?.side)
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
     if ('film' in row) return <RemakeFilmCard key="film" {...(filmName ? { filmName } : {})} />
-    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
+    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.presentationId ?? row.operationId}`} {...row} />
     const { item, index } = row
     return (
       <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>

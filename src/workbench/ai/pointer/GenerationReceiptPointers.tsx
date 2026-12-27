@@ -16,13 +16,16 @@ import { selectGenerationFeedbackNode } from '../../observability/useGenerationF
 import { ThumbCornerX } from '../../assets/ThumbCornerX'
 import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
+import type { GenerationOffer } from '../v4/agentPanelV4Types'
 import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
+import { memoSignature, type SignatureMemo } from '../v4/useAgentPanelSpendCard'
 import { RemakeTakeCard } from './RemakeFilmCards'
-import { isFinishedTake } from './remakeFilmFacts'
-import { receiptLine, receiptNodeForLine, receiptShots, shotsSentAlone, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
+import { RemakePicturesCard } from './RemakePicturesCard'
+import { isFinishedTake, selectFilmPictures, type FilmPictures } from './remakeFilmFacts'
+import { receiptLine, receiptNodeForLine, receiptShots, shotsLastSentIn, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
@@ -48,6 +51,9 @@ const RECEIPT_STYLE = {
   failed: { icon: IconAlertCircle, tone: 'font-medium text-nomi-danger-ink' },
   partial: { icon: IconAlertTriangle, tone: 'font-medium text-nomi-warning-ink' },
 } satisfies Record<ReceiptLine['phase'], { icon: React.ElementType | null; tone: string }>
+
+const readFilmPictures = (state: ReturnType<typeof useGenerationCanvasStore.getState>, nodeIds: readonly string[], memo: { current: SignatureMemo | null }): string =>
+  memoSignature(state, nodeIds.join('\n'), memo, () => JSON.stringify(selectFilmPictures(nodeIds, state.nodes, state.edges)))
 
 /**
  * 行尾那颗小钮本身（摆在哪、什么时候露出来、淡不淡归组指向管，`NodePointerRowAccessory`）。
@@ -95,12 +101,12 @@ function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): N
   return { nodeId, removed: true, ...(fallbackLabel ? { fallbackLabel } : {}) }
 }
 
-export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
+export function GenerationReceiptPointers({ operationId, presentationId }: GenerationOffer): JSX.Element | null {
   const { t } = useTranslation()
-  const offer = useSpendOfferRows(operationId)
+  const offer = useSpendOfferRows(operationId, presentationId)
   const shots = useStoreWithEqualityFn(
     useProductionCanvasLandingStore,
-    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId)),
+    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId, presentationId)),
     sameFlatRecords,
   )
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
@@ -126,15 +132,21 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     },
     [failedNodeIds, offer, shots, t],
   )
-  // 照片子拍的一镜单独拍好了：放那一镜本身（大一点、当场能看、重拍过就两条摆一起挑），同一单接着问其余几镜时它还在上面。
-  const alone = useProductionCanvasLandingStore(useShallow(store => shotsSentAlone(store.runs, operationId)))
-  const takes = useGenerationCanvasStore(useShallow(state => alone.filter(nodeId => {
+  // 照片子拍自己的：这一回要的东西全好了，就放东西本身，不再列一行行。只拍了一镜 = 那一镜（重拍过就两条摆一起挑）；出的是人物图 = 那几张图。
+  const latest = useProductionCanvasLandingStore(useShallow(store => (offer || shots.some(shot => shot.detached || shot.failedBeforeSending) ? [] : shotsLastSentIn(store.runs, operationId, presentationId))))
+  const ready = useGenerationCanvasStore(state => latest.length > 0 && latest.every(nodeId => {
     const node = selectCanvasNodeById(state, nodeId)
-    return isFinishedTake(node) && !(entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
-  })))
-  const shownAsTake = !offer && shots.length === 1 && takes.includes(shots[0].nodeId ?? '')
+    return node?.status === 'success' && !(entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
+  }))
+  const take = useGenerationCanvasStore(state => (ready && shots.length === 1 && isFinishedTake(selectCanvasNodeById(state, latest[0])) ? latest[0] : undefined))
+  const memo = React.useRef<SignatureMemo | null>(null)
+  const picturesKey = useGenerationCanvasStore(state => (ready && !take ? readFilmPictures(state, latest, memo) : 'null'))
+  const pictures = React.useMemo(() => JSON.parse(picturesKey) as FilmPictures | null, [picturesKey])
+  if (take) return <RemakeTakeCard nodeId={take} />
+  if (pictures) return <RemakePicturesCard {...pictures} />
+  if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
-  const group = shownAsTake || subjects.length === 0 ? null : (
+  return (
     <div className="flex flex-col gap-1.5 px-2" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
       <NodePointerGroup
         subjects={subjects}
@@ -161,6 +173,4 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
       ) : null}
     </div>
   )
-  if (!group && takes.length === 0) return null
-  return <>{takes.map(nodeId => <RemakeTakeCard key={nodeId} nodeId={nodeId} />)}{group}</>
 }

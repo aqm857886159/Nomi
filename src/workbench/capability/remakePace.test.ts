@@ -45,6 +45,13 @@ describe('新片切得有没有原片密', () => {
     expect((await write(7, 10 / 7)).says).toBe('')
   })
 
+  it('几镜落下来，他原来选中的还是那张拆解表：不冒出最后一镜的输入框盖住表', async () => {
+    useGenerationCanvasStore.getState().selectNode('table')
+    await write(3, 3)
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(4)
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(['table'])
+  })
+
   it('他自己划掉的那几镜不算在内：7 镜划掉 3 镜，下次改稿按剩下的 4 镜说', async () => {
     const { landed } = await write(7, 10 / 7)
     for (const { nodeId } of landed.bindings.slice(0, 3)) setShotDropped(nodeId, true)

@@ -373,9 +373,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   }, [act])
 
   const operationId = pending?.operationId
+  const presentationId = pending?.presentationId
   const body = React.useMemo<SpendCardBodyProps | undefined>(() => (model && operationId
     ? {
       operationId,
+      ...(presentationId ? { presentationId } : {}),
       pointers: model.pointers,
       ...(model.summary ? { summary: model.summary } : {}),
       notices: model.notices,
@@ -383,7 +385,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       onExclude: (shotId: string) => exclusion(shotId, false),
       onRestore: (shotId: string) => exclusion(shotId, true),
     }
-    : undefined), [model, operationId, busy, exclusion])
+    : undefined), [model, operationId, presentationId, busy, exclusion])
 
   return { pending, slot, body, primary, discard }
 }
