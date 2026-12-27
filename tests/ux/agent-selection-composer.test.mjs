@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { expect as pwExpect } from '@playwright/test'
 import { chromium } from 'playwright'
 import { useBrowserFixture } from './_browserFixture.mjs'
+import { assertTailwindApplied, freshTailwindCss } from './_freshTailwindCss.mjs'
 
 const entry = 'tests/ux/fixtures/agent-selection-composer.html'
 // 原 PR 还没有新组合点；只在修前重放时改接旧 Data 的现役 liveChips，原 Composer/Actions/store 保持原样。
@@ -11,6 +12,14 @@ const plugins = process.env.NOMI_SELECTION_ORIGINAL === '1' ? [{ name: 'original
     "import { useAgentPanelV4Data } from '../../../src/workbench/ai/v4/useAgentPanelV4Data'; const useResidentComposerContext = () => useAgentPanelV4Data('preview').liveChips")
 } }] : []
 const fixture = useBrowserFixture({ entries: [entry], browserType: chromium, plugins, ready: '[data-selection-ready]' })
+// Unit 不产生 public/tailwind.generated.css。本机也不能误用上次打包的旧样式。
+const css = freshTailwindCss()
+async function openComposer(page, search = '') {
+  await page.goto(fixture.url(entry, search))
+  await page.addStyleTag({ content: css })
+  await assertTailwindApplied(page, 'agent-selection-composer')
+}
+
 const readChips = page => page.locator('[data-v4-chip="clip"]').evaluateAll(elements => elements.map(el => ({
   id: el.getAttribute('data-v4-chip-id'), title: el.querySelector(':scope > span:last-of-type')?.textContent,
 })))
@@ -30,7 +39,7 @@ test.each(['zh-CN', 'en'])('folded clip thumbnails and the whole empty editing h
   const page = await fixture.browser.newPage()
   try {
     await page.addInitScript(value => localStorage.setItem('nomi:locale:v1', value), locale)
-    await page.goto(fixture.url(entry, '?landed'))
+    await openComposer(page, '?landed')
     await page.evaluate(() => {
       document.getElementById('root').style.width = '280px'
       window.__selectionFixture.seed('many')
@@ -63,7 +72,7 @@ test.each(['zh-CN', 'en'])('folded clip thumbnails and the whole empty editing h
 test('28 selected clips leave room to type, fold without truncating and deselect by ID', async () => {
   const page = await fixture.browser.newPage()
   try {
-    await page.goto(fixture.url(entry))
+    await openComposer(page)
     await page.evaluate(() => {
       document.getElementById('root').style.width = '280px'
       window.__selectionFixture.seed('many')
@@ -115,7 +124,7 @@ test('28 selected clips leave room to type, fold without truncating and deselect
 for (const kind of ['videos', 'same-name', 'caption']) test(`display equals the final new input before and after ×: ${kind}`, async () => {
   const page = await fixture.browser.newPage()
   try {
-    await page.goto(fixture.url(entry))
+    await openComposer(page)
     await page.evaluate(kind => window.__selectionFixture.seed(kind, true), kind)
     await expect.poll(() => readChips(page)).toHaveLength(kind === 'caption' ? 1 : 2)
     const before = await readChips(page)
@@ -140,7 +149,7 @@ for (const kind of ['videos', 'same-name', 'caption']) test(`display equals the 
 for (const change of ['switchSession', 'switchProject']) test(`stale × cannot change the next owner: ${change}`, async () => {
   const page = await fixture.browser.newPage()
   try {
-    await page.goto(fixture.url(entry))
+    await openComposer(page)
     await page.locator('[data-v4-chip="clip"]').first().waitFor()
     await page.evaluate(() => window.__selectionFixture.save())
     await page.evaluate(change => window.__selectionFixture[change](), change)
@@ -152,7 +161,7 @@ for (const change of ['switchSession', 'switchProject']) test(`stale × cannot c
 for (const kind of ['file', 'skill', 'prompt']) test(`keeps the original owner removal for ${kind}`, async () => {
   const page = await fixture.browser.newPage()
   try {
-    await page.goto(fixture.url(entry))
+    await openComposer(page)
     await page.evaluate(kind => window.__selectionFixture.seedReference(kind), kind)
     const chips = page.locator('[data-v4-chip]')
     await expect.poll(() => chips.count()).toBe(kind === 'file' ? 2 : 1)
@@ -165,7 +174,7 @@ for (const kind of ['file', 'skill', 'prompt']) test(`keeps the original owner r
 for (const kind of ['videos', 'caption', 'file', 'skill', 'prompt']) test(`local removal works without a lane connection: ${kind}`, async () => {
   const page = await fixture.browser.newPage()
   try {
-    await page.goto(fixture.url(entry))
+    await openComposer(page)
     await page.evaluate(kind => {
       if (['videos', 'caption'].includes(kind)) window.__selectionFixture.seed(kind)
       else window.__selectionFixture.seedReference(kind)
@@ -183,7 +192,7 @@ for (const kind of ['videos', 'caption', 'file', 'skill', 'prompt']) test(`local
 test('an unmounted composer cannot cancel a new local selection while disconnected', async () => {
   const page = await fixture.browser.newPage()
   try {
-    await page.goto(fixture.url(entry))
+    await openComposer(page)
     await page.evaluate(() => window.__selectionFixture.disconnect())
     await page.locator('[data-selection-owner="disconnected"]').waitFor()
     await page.evaluate(() => { window.__selectionFixture.save(); window.__selectionFixture.unmount(); window.__selectionFixture.seed('videos'); window.__selectionFixture.removeSaved(0) })
