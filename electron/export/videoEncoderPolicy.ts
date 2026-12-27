@@ -227,7 +227,7 @@ async function probeSingleHardwareEncoder(
   options: Required<Pick<ProbeEncoderOptions, "ffmpegPath" | "arch">> & Pick<ProbeEncoderOptions, "ffprobePath" | "signal" | "runProcess">,
 ): Promise<boolean> {
   const runProcess: RunProbeProcess = options.runProcess
-    ?? ((command, args, opts) => runBoundedProcess(command, args, opts ?? { timeoutMs: 30_000 }));
+    ?? ((command, args, opts) => runBoundedProcess(command, args, opts ?? { timeoutMs: 30_000, maxStdoutBytes: 512 * 1024, maxStderrBytes: 64 * 1024 }));
   const { ffmpegPath, arch, signal } = options;
   if (!(await isEncoderListed(ffmpegPath, candidate, runProcess, signal))) return false;
 
