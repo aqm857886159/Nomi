@@ -74,7 +74,7 @@
   "src/workbench/generationCanvas/spend/AnchorCheckpointCard.tsx": 1,
   "src/workbench/generationCanvas/spend/ProductionContractSummary.tsx": 2,
   "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx": 3,
-  "src/workbench/library/ProjectLibraryPage.tsx": 1,
+  "src/workbench/library/ProjectCard.tsx": 1,
   "src/workbench/onboarding/JourneyTourController.tsx": 1,
   "src/workbench/onboarding/OnboardingChecklist.tsx": 2,
   "src/workbench/onboarding/OnboardingSpotlight.tsx": 1,
