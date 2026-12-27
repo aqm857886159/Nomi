@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '../logging/logger';
 import { setDesktopLocale } from '../desktopLocale';
+import { desktopT } from '../desktopStrings';
 import type { AgentContextSnapshot } from '../shared/agentContextSnapshot';
 import type { TargetRef } from '../shared/capabilityTargeting';
 import { capabilitySupportsUndo } from '../shared/agentCapabilities/registry';
@@ -72,7 +73,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         })),
         { tools: specs } as unknown as OpenLaneOptions,
       );
-      expect(section.split('\n')).toEqual(["The user's current settings:", `- generate: ${note('generate')}`]);
+      expect(section.split('\n')).toEqual([desktopT('agent.authority.heading'), `- generate: ${note('generate')}`]);
       expect(section).not.toMatch(/[\u4e00-\u9fff]/);
 
       setDesktopLocale('zh-CN');
