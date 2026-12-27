@@ -13,7 +13,6 @@ import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
-import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
@@ -129,23 +128,21 @@ describe('② 助手文本', () => {
       .not.toContain('data-v4-copied')
   })
 
-  it('中断态出「继续」，且不出复制/重来', () => {
-    const markup = html(el(V4AssistantMessage, { text: 'x', status: 'interrupted', labels, ...wired }))
-    expect(markup).toContain('继续')
-    expect(markup).not.toContain('data-ai-element="actions"')
+  // 停了这件事和接下来能点什么在同一行。从前有半句话时只剩「继续 ›」、没有话时只剩「已停止」，各缺一半。
+  it('被叫停的那一轮：说已停止；有半句话接「继续」，一个字没说给「重来」，都接不上就只说停了', () => {
+    const stopped = (text: string, handlers: Partial<typeof wired>) =>
+      html(el(V4AssistantMessage, { text, status: 'interrupted', labels, ...handlers })).match(/data-v4-stopped="true">(.*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '')
+    expect(stopped('说到一半', wired)).toBe('已停止继续')
+    expect(stopped('', { onRetry: wired.onRetry })).toBe('已停止重来')
+    expect(stopped('', {})).toBe('已停止')
+    expect(html(el(V4AssistantMessage, { text: 'x', status: 'interrupted', labels, ...wired }))).not.toContain('data-ai-element="actions"')
   })
 
-  // 一次在模型吐出第一个字之前就被叫停的回合正文是空的。从前这一格整条不渲染，
-  // 于是「停止」在界面上不留任何痕迹——用户唯一能得到的结论就是「没停下来」。
-  it('一个字都没说就被停掉的回合，仍要留下「已停止」这张回执', () => {
-    const markup = html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels }))
-    expect(markup).toContain('data-v4-stopped="true"')
-    expect(markup).toContain('已停止')
-  })
-
-  it('空正文的中断态不画「继续」——没有半句话可接', () => {
-    const markup = html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels, ...wired }))
-    expect(markup).not.toContain('继续')
+  it('等着重发时说几秒后再试，不装成在思考；到点了说正在重试', () => {
+    const at = (nextAttemptAt: number) => html(el(V4Thinking, { label: '正在想…', meta: '', streaming: true, retry: { attempt: 2, maxAttempts: 4, nextAttemptAt } }))
+    expect(at(Date.now() + 2_500)).toContain('这次没成，3 秒后再试 2/4')
+    expect(at(Date.now() - 1)).toContain('正在重试 2/4')
+    expect(at(0)).not.toContain('正在想…')
   })
 
   it('思考行带秒数、不带纯转圈', () => {
@@ -559,40 +556,20 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(markup).toContain('确认不要')
   })
 
-  it('命令确认卡默认折叠原样命令，附声明；一击即拒仅作用于审批卡，付费条保留两步', () => {
+  it('命令确认卡：真正会跑的那一句不用点开就看得到，按钮写「运行」，不印没接线的回车；付费条仍是两步', () => {
     const markup = html(el(V4Intervention, { ...NO_HANDLERS,
       data: {
-        kind: 'approval-irreversible',
-        title: zhAgentResident.toolShell,
-        badge: '不可逆',
-        summary: '清理构建目录',
-        command: { text: 'rm -rf dist', toggleLabel: zhAgentPanelV4.commandShow, disclaimer: zhAgentPanelV4.commandReferenceOnly },
+        kind: 'approval-irreversible', title: zhAgentResident.toolShell, badge: '不可逆', summary: '清理构建目录',
+        command: 'rm -rf dist', confirmLabel: zhAgentPanelV4.commandRun,
       },
       labels: slotLabels,
     }))
-    expect(markup).toContain('data-v4-block="slot-command"')
-    expect(markup).toContain('<details')
-    expect(markup).not.toMatch(/data-v4-block="slot-command"[^>]*open/)
-    expect(markup).toContain('rm -rf dist')
-    expect(markup).toContain(zhAgentPanelV4.commandShow)
-    expect(markup).toContain(zhAgentPanelV4.commandReferenceOnly)
-
-    const followUp = html(el(V4RejectFollowUp, {
-      placeholder: zhAgentPanelV4.rejectFollowUpPlaceholder,
-      submitLabel: '发送',
-      dismissLabel: '关闭',
-      onSubmit: () => undefined,
-      onDismiss: () => undefined,
-    }))
-    expect(followUp).toContain('data-v4-block="reject-follow-up"')
-    expect(followUp).toContain('data-v4-control="reject-follow-up"')
-    expect(followUp).toContain(zhAgentPanelV4.rejectFollowUpPlaceholder)
-
-    const cards = readFileSync(new URL('./AgentPanelV4Cards.tsx', import.meta.url), 'utf8')
+    expect(markup).not.toContain('<details')
+    expect(markup).toMatch(/data-v4-command-text="true">rm -rf dist</)
+    expect(markup).toContain(zhAgentPanelV4.commandRun)
+    expect(markup).not.toContain('⏎')
     const spendBar = readFileSync(new URL('./AgentPanelV4SpendBar.tsx', import.meta.url), 'utf8')
-    expect(cards).toContain("useSlotReject(data, onReject, 'one-click')")
     expect(spendBar).toContain('useSlotReject(data, onReject)')
-    expect(spendBar).not.toContain('one-click')
   })
 })
 

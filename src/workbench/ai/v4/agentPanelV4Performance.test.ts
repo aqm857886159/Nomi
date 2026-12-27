@@ -53,7 +53,6 @@ const laneLabels: LaneViewModelLabels = {
   thinkingLabel: 'thinking',
   formatTokens: (value) => `${value}t`,
   formatCost: (value) => `$${value.toFixed(4)}`,
-  retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
   unknown: '?',
   attachmentUnavailable: 'attachment-unavailable',
   answered: 'answered',

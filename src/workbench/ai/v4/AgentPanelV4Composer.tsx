@@ -86,7 +86,7 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
   const content = (
     <span
       className={cn(
-        'inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-nomi-sm text-caption',
+        'inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-nomi-sm text-caption [&:not(:only-child)]:max-w-[calc(50%-3px)]',
         chip.kind === 'selection'
           ? 'h-7 bg-nomi-ink-05 pl-0.5 pr-1 text-nomi-ink'
           : isLibraryChip
@@ -105,7 +105,7 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
       ) : (
         <span className="h-3.5 w-[18px] shrink-0 rounded-sm bg-nomi-ink-20" aria-hidden="true" />
       )}
-      <span className="max-w-[150px] truncate">{chip.label}</span>
+      <span className="min-w-0 max-w-[150px] truncate">{chip.label}</span>
       <button
         type="button"
         aria-label={`${removeLabel} ${chip.label}`}
@@ -168,6 +168,8 @@ export type AgentPanelV4ComposerProps = {
    * 「你现在什么都不能说」，而那不是真的。
    */
   awaitingAnswer?: boolean
+  /** 这段对话还没开始：问一句，不说「继续」。 */
+  fresh?: boolean
   /** 编辑器就绪。容器拿着它才能把光标交给输入框（residentComposerFocus），不在页面里找输入框。 */
   onEditorReady?: (editor: Editor) => void
   mentionReferences?: PromptEditorProps['mentionReferences']
@@ -203,6 +205,7 @@ export function AgentPanelV4Composer({
   skillSelected = false,
   focused = false,
   awaitingAnswer = false,
+  fresh = false,
   onEditorReady, mentionReferences, mentionSearch, onMentionSelect, onPopoverKeyDown,
 }: AgentPanelV4ComposerProps): JSX.Element {
   const { t } = useTranslation()
@@ -310,7 +313,7 @@ export function AgentPanelV4Composer({
             }
           }
         }}
-        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : running ? t('agentPanelV4.placeholderRunning') : t('agentPanelV4.placeholder')}
+        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder')}
         ariaLabel={t('agentPanelV4.message')}
         className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]"
       />

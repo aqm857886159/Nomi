@@ -10,6 +10,7 @@
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
+import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
@@ -166,12 +167,8 @@ export type InterventionData = Readonly<{
   /** 槽头右端的小字（「不可逆」「可撤销」「付费」「≈ ¥0.48」）。 */
   badge?: string
   summary?: string
-  /** 原样待执行的系统命令（默认折叠，点开见全文；与摘要不符时以命令为准）。 */
-  command?: Readonly<{
-    text: string
-    toggleLabel: string
-    disclaimer: string
-  }>
+  /** 原样待执行的系统命令，一直摆在卡上。 */
+  command?: string
   scope?: string
   params?: readonly string[]
   /**
@@ -272,7 +269,7 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
   | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
-  | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean }
+  | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean; retry?: LaneRetry }
   | { kind: 'tool'; receipt: ToolReceipt }
   // 前面的对话在这里整理成了要点（拍板图 05）。`text` 是那份要点；原话照旧在它上面。
   | { kind: 'tidied'; text: string }

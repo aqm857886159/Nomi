@@ -27,6 +27,7 @@ import type {
   LanePendingApproval,
   LaneProjection,
   LaneQueuedMessage,
+  LaneRetry,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import {
   LANE_APPROVAL_NOTE_TYPE,
@@ -79,16 +80,6 @@ export interface LaneViewModelLabels {
   /** 数字格式化：token 数、金额。缺省不印，不是印 0。 */
   formatTokens(value: number): string
   formatCost(usd: number): string
-  /**
-   * 「正在重试 2/4」。**两个数都由调用方填**（R15）——它是这一族里唯一带变量的可见文字，
-   * 而 zh-CN 与 en 的语序不同，在这一层拼字符串就等于把语序钉死成中文的。
-   *
-   * 词条**故意还没进 `src/i18n/locales/agentPanelV4.ts`**：影子期这一族标签一个生产调用方
-   * 都还没有（`useAgentPanelV4Data.ts` 喂的是旧那份投影），先落一个 `agentPanelV4.retrying`
-   * 就是一个到不了的死键，`check:i18n-dead-keys` 会当场红——它红得对。词条和它的消费者
-   * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
-   */
-  retryLabel(attempt: number, maxAttempts: number): string
   /**
    * 「这个数我们没有」的占位（面板上那个 `—`）。三态里的 `unknown` 走它——
    * **整行留着、数字位写占位符**，让用户看见「这一项存在但拿不到」，而不是看见一个 0，
@@ -155,7 +146,7 @@ export interface LaneViewModel {
    * 只在真的在退避时存在。**缺失 = 没在重试**，不是重试了 0 次——面板据此决定画不画那一行，
    * 而一个恒存在的「重试 0/4」会把「一切正常」说成「它在挣扎」。
    */
-  retry?: string
+  retry?: LaneRetry
   /** 正在把前面的对话整理成要点。 */
   compacting?: true
   /**
@@ -329,6 +320,8 @@ export function laneViewModel(
   }
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
+  /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
+  const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
   let turn = 0
   let identity: string | undefined
@@ -384,8 +377,9 @@ export function laneViewModel(
     }
     if (part.kind === 'assistant-text') {
       push({ kind: 'assistant', text: part.text, status: part.interrupted ? 'interrupted' : part.streaming ? 'streaming' : 'complete',
-        ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
-        ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) })
+        ...(part.interrupted && part.sequence < lastSaid ? {} : {
+          ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
+          ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) }) })
       continue
     }
     if (part.kind === 'tidied') {
@@ -464,9 +458,7 @@ export function laneViewModel(
     running: projection.running,
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
-    ...(projection.retry
-      ? { retry: labels.retryLabel(projection.retry.attempt, projection.retry.maxAttempts) }
-      : {}),
+    ...(projection.retry ? { retry: projection.retry } : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
     usage: {
@@ -494,7 +486,7 @@ export function laneViewModel(
  * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
  * 整理前面对话的时候不放：输入框上面那一行已经在说它在做什么。
  */
-export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string; compacting?: true }, awaitingUser: boolean): boolean {
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: LaneRetry; compacting?: true }, awaitingUser: boolean): boolean {
   if (view.compacting) return false
   return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error' || last.kind === 'tidied'))
 }

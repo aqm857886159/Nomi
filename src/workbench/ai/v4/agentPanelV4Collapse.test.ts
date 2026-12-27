@@ -47,26 +47,32 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
   it('六次失败折成一行，带次数、「全部失败」和第一条原因', () => {
     const flow = collapseV4Flow(
       Array.from({ length: 6 }, (_, index) =>
-        tool('创建或修改镜头卡', 'output-error', index === 0 ? 'nodes：必须是数组（收到 字符串）' : '同一个错'),
+        tool('改镜头', 'output-error', index === 0 ? '第一次的原因' : '同一个错'),
       ),
       t,
     )
     expect(flow.map(item => item.kind)).toEqual(['process'])
     // 是哪一步没成写在收起的那一行上，不用点开。
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,创建或修改镜头卡)')
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(改镜头)')
     // 后面五条是同一堵墙的复读：一行、写次数、原因取第一条，不再另挂一条说第二遍。
-    expect(failedRows(flow[0])).toEqual([{ step: '创建或修改镜头卡', reason: 'nodes：必须是数组（收到 字符串）', count: 6 }])
+    expect(failedRows(flow[0])).toEqual([{ step: '改镜头', reason: '第一次的原因', count: 6 }])
     expect(flow[0]?.kind === 'process' && flow[0].details).toHaveLength(1)
   })
 
   it('前面几次成了、最后一次没成：成的照常折一行，没成的自己一行写原因', () => {
     const flow = collapseV4Flow(
-      [tool('创建或修改镜头卡', 'output-available'), tool('创建或修改镜头卡', 'output-available'), tool('创建或修改镜头卡', 'output-error', '必须是数组')],
+      [tool('改镜头', 'output-available'), tool('改镜头', 'output-available'), tool('改镜头', 'output-error', '必须是数组')],
       t,
     )
     const details = flow[0]?.kind === 'process' ? flow[0].details ?? [] : []
     expect(details.map(detail => [detail.item.kind, detail.index])).toEqual([['tool-group', 0], ['tool-failed', 2]])
-    expect(failedRows(flow[0])).toEqual([{ step: '创建或修改镜头卡', reason: '必须是数组', count: 1 }])
+    expect(failedRows(flow[0])).toEqual([{ step: '改镜头', reason: '必须是数组', count: 1 }])
+  })
+
+  it('两步都没成：收起的那一行写第一步的名字，再写一共几步', () => {
+    const flow = collapseV4Flow([tool('改镜头', 'output-error', '甲'), tool('放进时间轴', 'output-error', '乙')], t)
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailedMore(2,改镜头)')
+    expect(failedRows(flow[0]).map(row => row.reason)).toEqual(['甲', '乙'])
   })
 
   it('单次工具也收进过程，回答始终展开', () => {
@@ -253,7 +259,7 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
   it('说不出原因的仍是普通一行——行尾已经写着「失败」，不把动作名说成原因', () => {
     // 真实夹具里有这种：宿主只给了「这一步失败了」，没有任何原因字段。
     const flow = collapseV4Flow([tool('停止任务', 'output-error')], t)
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,停止任务)')
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(停止任务)')
     expect(failedRows(flow[0])).toEqual([])
   })
 
@@ -262,7 +268,7 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
       [tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '还是不对')],
       t,
     )
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,创建或修改镜头卡)')
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(创建或修改镜头卡)')
     expect(flow[0]?.kind === 'process' && flow[0].retryNote).toBeUndefined()
     expect(failedRows(flow[0])).toHaveLength(1)
   })

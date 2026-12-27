@@ -43,12 +43,12 @@ const STATUS_TONE: Record<string, string> = {
 
 // 回执行尾的文字钮。`<details>` 的 summary 里点它会连带把展开体折起来（浏览器默认行为）；
 // 用户按的是「查看 / 撤销」不是「收起」，所以两件事分开。
-function ReceiptAction({ label, onPress, view }: { label: string; onPress: () => void; view?: boolean }): JSX.Element {
+function ReceiptAction({ label, onPress, view, quiet }: { label: string; onPress: () => void; view?: boolean; quiet?: boolean }): JSX.Element {
   return (
     <WorkbenchButton
       variant="text"
       size="xs"
-      className="font-normal text-nomi-accent hover:text-nomi-accent"
+      className={cn('font-normal', quiet ? 'text-nomi-ink-40 hover:text-nomi-ink-60' : 'text-nomi-accent hover:text-nomi-accent')}
       data-v4-receipt-view={view ? 'true' : undefined}
       onClick={(event) => {
         event.preventDefault()
@@ -93,7 +93,8 @@ export function V4ToolReceipt({
       </span>
       <span className="shrink-0 font-normal">{receipt.label}</span>
       {receipt.summary ? (
-        <div className="min-w-0 line-clamp-1 text-micro text-nomi-ink-40" title={receipt.summary}>
+        // 展开以后正文逐条写着同样的话，这一行就只留动作名。
+        <div className="min-w-0 line-clamp-1 text-micro text-nomi-ink-40 group-open/receipt:hidden [&_p]:my-0 [&_p]:text-micro [&_p]:text-nomi-ink-40" title={receipt.summary}>
           <AgentPanelV4Markdown text={receipt.summary} />
         </div>
       ) : null}
@@ -101,7 +102,7 @@ export function V4ToolReceipt({
         {receipt.undone ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
-        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={() => { setAsked(Boolean(receipt.undoHint)); onUndo?.() }} /> : null}
+        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} quiet={Boolean(receipt.undoHint)} onPress={() => { setAsked(Boolean(receipt.undoHint)); onUndo?.() }} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
         {expandable ? (
           <IconChevronRight
@@ -141,7 +142,7 @@ export function V4ToolReceipt({
         {row}
       </V4Row>
       <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
-        {receipt.output ? <ReceiptBlock labelKey="agentPanelV4.output" value={receipt.output} markdown /> : null}
+        <ReceiptBody value={receipt.output!} />
       </div>
     </details>
     {hint}
@@ -158,17 +159,15 @@ export function V4ReceiptNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-function ReceiptBlock({ labelKey, value, markdown = false }: { labelKey: string; value: string; markdown?: boolean }): JSX.Element {
-  const { t } = useTranslation()
-  const content = markdown ? projectToolOutput(value) : { technical: value }
+function ReceiptBody({ value }: { value: string }): JSX.Element {
+  const content = projectToolOutput(value)
   return (
-    <div className="mb-1.5 last:mb-0">
-      <div className="mb-0.5 text-micro text-nomi-ink-40">{t(labelKey)}</div>
+    <>
       {content.markdown !== undefined ? <AgentPanelV4Markdown text={content.markdown} /> : null}
       {content.technical !== undefined ? <pre className="m-0 whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80">
         {content.technical}
       </pre> : null}
-    </div>
+    </>
   )
 }
 

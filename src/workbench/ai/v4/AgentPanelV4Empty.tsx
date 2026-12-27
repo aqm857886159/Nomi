@@ -32,7 +32,7 @@ export function V4EmptyState({
   const { t } = useTranslation()
   const chips = starterChipsForSurface(surface)
   return (
-    <div className="my-auto" data-v4-block="empty" data-v4-empty-surface={surface}>
+    <div className="mt-auto break-keep" data-v4-block="empty" data-v4-empty-surface={surface}>
       <DesignEmptyState
         density="inline"
         title={t(V4_EMPTY_TITLE_KEY[surface])}

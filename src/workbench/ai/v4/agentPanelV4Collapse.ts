@@ -170,7 +170,9 @@ export function collapseV4Flow(
     const attempt = running && retried.length > 0 ? retried.length + 1 : 0
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
-      ...(unresolved.length > 0 ? { failed: t('agentPanelV4.processFailed', { count: unresolved.length, name: unresolved[0]!.label }) } : {}),
+      ...(unresolved.length > 0 ? { failed: unresolved.length > 1
+        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
+        : t('agentPanelV4.processFailed', { name: unresolved[0]!.label }) } : {}),
       // 展开才见的那句灰字。**不做成一条 thinking 明细**：明细里的 kind 有各自的契约
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),

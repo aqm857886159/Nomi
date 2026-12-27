@@ -201,8 +201,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       ? { ...spendSlotHandlers, ...planSlotHandlers }
       : {
         onConfirm: confirmLaneSlot,
-        onReject: actions.reject,
-        onRejectFollowUp: (note) => { void actions.send(note) },
+        // 不要了多半还有话说：光标直接落回输入框，那里打的字不会因为下一张卡来了就没了。
+        onReject: (reason) => { actions.reject(reason); requestResidentComposerFocus() },
         onEscalate: actions.stopAsking,
         onAnswer: actions.answerQuestion,
         onAlternate: () => openApimartConnect(),

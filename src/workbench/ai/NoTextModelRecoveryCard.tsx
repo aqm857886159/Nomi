@@ -168,7 +168,7 @@ export function NoTextModelRecoveryCard({
           <span className="text-body-sm font-semibold leading-5 text-nomi-ink">
             {t('onboardingProviders.entries.agentPointerTitle')}
           </span>
-          <span className="text-caption leading-[18px] text-nomi-ink-60">
+          <span className="break-keep text-caption leading-[18px] text-nomi-ink-60">
             {t('onboardingProviders.entries.agentPointerSubtitle')}
           </span>
         </span>

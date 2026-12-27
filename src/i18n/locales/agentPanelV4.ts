@@ -36,6 +36,7 @@ export const zhAgentPanelV4 = {
 
   // composer
   placeholder: '继续告诉 Nomi 要改什么…',
+  placeholderFresh: '想做什么？',
   placeholderRunning: '可继续输入，将排队发送…',
   placeholderAwaitingAnswer: '先回答上面的问题，或继续说别的',
   message: '给 Nomi 的消息',
@@ -116,7 +117,6 @@ export const zhAgentPanelV4 = {
   context: '上下文用量',
   contextInputTotal: '累计输入',
   contextOutputTotal: '累计输出',
-  output: '输出',
   reasoning: '推理',
   cache: '缓存命中',
   threadCost: '本线程处理量',
@@ -188,8 +188,8 @@ export const zhAgentPanelV4 = {
   processSummary_other: '用了 {{count}} 个工具',
   processSummaryWithRetries_one: '用了 {{tools}} 个工具 · {{count}} 次重试',
   processSummaryWithRetries_other: '用了 {{tools}} 个工具 · {{count}} 次重试',
-  processFailed_one: '{{name}}没成',
-  processFailed_other: '{{name}}等 {{count}} 步没成',
+  processFailed: '{{name}}没成',
+  processFailedMore: '{{name}}等 {{count}} 步没成',
   queueDelete: '取消这条指令',
   queueInterrupt: '立即中断',
 
@@ -199,6 +199,7 @@ export const zhAgentPanelV4 = {
   // 这一段是运行时真的会印给用户看的字。缺数据时**整件不渲染**，不用这里的字兜底。
   contextUnknown: '—',
   retrying: '正在重试 {{attempt}}/{{maxAttempts}}',
+  retryingIn: '这次没成，{{seconds}} 秒后再试 {{attempt}}/{{maxAttempts}}',
   queueAlreadyConsumed: '这条指令已经送出，无法取消。',
   queueNotFound: '队列已经变化，请查看当前队列。',
   contextUsedOnly: '已用 {{amount}}',
@@ -271,9 +272,8 @@ export const zhAgentPanelV4 = {
   ready: '就绪',
   queueUntitled: '未命名任务',
   rejectReasonPlaceholder: '拒绝原因（可选）',
-  rejectFollowUpPlaceholder: '补一句（可选）',
-  commandShow: '查看命令',
-  commandReferenceOnly: '摘要仅供参考；实际执行的以上方命令为准。',
+  commandRun: '运行',
+  commandScope: '在这个项目的文件夹里运行，仅这一次',
   interventionMore: '还有 {{count}} 条待确认',
   // 「本该有一张确认卡，却什么都没画出来」——见 missingInterventionCard.ts 顶部注释。
   missingCard: {
@@ -676,6 +676,7 @@ export const enAgentPanelV4 = {
   dockFailed: 'One step failed',
 
   placeholder: 'Tell Nomi what to change…',
+  placeholderFresh: 'What do you want to make?',
   placeholderRunning: 'Keep typing — it will be queued…',
   placeholderAwaitingAnswer: 'Answer the question above, or say something else',
   message: 'Message Nomi',
@@ -755,7 +756,6 @@ export const enAgentPanelV4 = {
   context: 'Context usage',
   contextInputTotal: 'Total input',
   contextOutputTotal: 'Total output',
-  output: 'Output',
   reasoning: 'Reasoning',
   cache: 'Cache hits',
   threadCost: 'Thread processing',
@@ -823,14 +823,15 @@ export const enAgentPanelV4 = {
   processSummary_other: '{{count}} tools',
   processSummaryWithRetries_one: '{{tools}} tools · {{count}} retry',
   processSummaryWithRetries_other: '{{tools}} tools · {{count}} retries',
-  processFailed_one: 'Failed: {{name}}',
-  processFailed_other: '{{count}} failed: {{name}}, …',
+  processFailed: 'Failed: {{name}}',
+  processFailedMore: '{{count}} failed: {{name}}, …',
   queueDelete: 'Cancel this instruction',
   queueInterrupt: 'Interrupt now',
 
 
   contextUnknown: '—',
   retrying: 'Retrying {{attempt}}/{{maxAttempts}}',
+  retryingIn: 'That try failed. Retrying in {{seconds}}s · {{attempt}}/{{maxAttempts}}',
   queueAlreadyConsumed: 'This instruction was already sent and cannot be cancelled.',
   queueNotFound: 'The queue has changed. Check the current queue.',
   contextUsedOnly: 'Used {{amount}}',
@@ -895,9 +896,8 @@ export const enAgentPanelV4 = {
   ready: 'Ready',
   queueUntitled: 'Untitled task',
   rejectReasonPlaceholder: 'Reason for declining (optional)',
-  rejectFollowUpPlaceholder: 'Add a note (optional)',
-  commandShow: 'Show command',
-  commandReferenceOnly: 'Summary is for reference only; the exact command above is what runs.',
+  commandRun: 'Run',
+  commandScope: 'Runs in this project’s folder, this time only',
   interventionMore: '{{count}} more waiting',
   missingCard: {
     title: 'A confirmation card should be here',

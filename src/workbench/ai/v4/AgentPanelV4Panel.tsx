@@ -26,7 +26,6 @@ import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
 import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
-import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
@@ -167,8 +166,8 @@ function V4FlowRowImpl({
   if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} darkMode={darkMode} />
   if (item.kind === 'assistant') {
     // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
-    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」还要多一个条件——
-    // 没有 `continuationEntryId` 就是没有半句话可接，宿主那边本来也会原地返回。
+    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」和「重来」还各要一个条件：
+    // 没有 `continuationEntryId` 就是没有半句话可接，没有 `retryInputEntryId` 就是找不到当时那句话，宿主都会原地返回。
     return (
       <V4AssistantMessage
         text={item.text}
@@ -176,14 +175,14 @@ function V4FlowRowImpl({
         {...(item.skill ? { skill: item.skill } : {})}
         labels={labels.assistant}
         {...(handlers?.onCopy ? { onCopy: handlers.onCopy } : {})}
-        {...(handlers?.onRetry ? { onRetry: () => handlers.onRetry?.(at) } : {})}
+        {...(handlers?.onRetry && item.retryInputEntryId ? { onRetry: () => handlers.onRetry?.(at) } : {})}
         {...(handlers?.onContinue && item.continuationEntryId
           ? { onContinue: () => handlers.onContinue?.(at) } : {})}
       />
     )
   }
   if (item.kind === 'tidied') return <V4Tidied label={labels.tidy.done} text={item.text} />
-  if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
+  if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} retry={item.retry} />
   if (item.kind === 'tool') {
     return (
       <V4ToolReceipt
@@ -460,16 +459,8 @@ export function AgentPanelV4Panel({
     if (node.scrollHeight <= node.clientHeight) onScroll()
     return () => node.removeEventListener('scroll', onScroll)
   }, [onLoadOlder, flow, historyIdentity, historyCursor, pageCompletion, scrollRef])
-  const [rejectFollowUp, setRejectFollowUp] = React.useState<RejectFollowUpState>(null)
-  React.useEffect(() => {
-    if (!rejectFollowUp) return
-    if (rejectFollowUp.conversationKey !== conversationKey || (slot && slot !== rejectFollowUp.fromSlot)) {
-      setRejectFollowUp(null)
-    }
-  }, [conversationKey, rejectFollowUp, slot])
   const onComposerSubmit = composer?.onSubmit
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
-    setRejectFollowUp(null)
     // 发出去的那句永远要看得见：他刚才翻在半路也拉回最新一条，接着跟（拍板 2）。
     void scrollToBottom('instant')
     onComposerSubmit?.(choice)
@@ -597,9 +588,6 @@ export function AgentPanelV4Panel({
           slotHandlers={slotHandlers}
           spendConfirmRef={spendConfirmButton}
           labels={labels.intervention}
-          rejectFollowUp={rejectFollowUp}
-          conversationKey={conversationKey}
-          setRejectFollowUp={setRejectFollowUp}
         />
         {queue?.length ? (
           <div className="shrink-0 px-2.5 pb-2">
@@ -607,7 +595,7 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5')}>
+        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5')}>
           <div className="flex items-center justify-end px-1 empty:hidden">
             <V4ContextRing usage={context} labels={labels.context} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
           </div>
@@ -622,6 +610,7 @@ export function AgentPanelV4Panel({
             <AgentPanelV4Composer
               panelHeight={height}
               {...composer}
+              fresh={flow.length === 0}
               onEmptyEnter={confirmDisplayedSpend}
               onSubmit={onComposerSubmit ? submitAndFollow : undefined}
               mode={composer?.mode ?? 'idle'}

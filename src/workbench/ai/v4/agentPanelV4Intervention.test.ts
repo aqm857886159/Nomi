@@ -367,8 +367,8 @@ describe('同时多条待决时明着说，不静默藏起来', () => {
   })
 })
 
-describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章', () => {
-  it('bash / powershell 走不可逆徽章，不给「可撤销」或「不再问」，且保留原样命令与不符声明', () => {
+describe('命令确认卡：模型摘要 + 原样命令 + 不可逆徽章', () => {
+  it('bash / powershell 走不可逆徽章，不给「可撤销」或「不再问」，原样命令一直在，写清在哪跑', () => {
     const rawCmd = 'rm -rf dist && echo "done"'
     const slot = projectV4Intervention(
       {
@@ -384,13 +384,10 @@ describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章'
     expect(slot.title).toBe('agentResident.toolShell')
     expect(slot.badge).toBe(labels.irreversible)
     expect(slot.badge).not.toBe(labels.reversible)
-    expect(slot.scope).toBe(labels.scopeOnce)
+    expect(slot.scope).toBe('agentPanelV4.commandScope')
+    expect(slot.confirmLabel).toBe('agentPanelV4.commandRun')
     expect(slot.summary).toBe('清理构建目录')
-    expect(slot.command).toEqual({
-      text: rawCmd,
-      toggleLabel: 'agentPanelV4.commandShow',
-      disclaimer: 'agentPanelV4.commandReferenceOnly',
-    })
+    expect(slot.command).toBe(rawCmd)
   })
 
   it('省略或空白摘要时回落到诚实默认文案，仍原样保留命令', () => {
@@ -407,7 +404,7 @@ describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章'
     expect(slot.kind).toBe('approval-irreversible')
     expect(slot.badge).toBe(labels.irreversible)
     expect(slot.summary).toBe('agentResident.toolShellFallbackSummary')
-    expect(slot.command?.text).toBe('Remove-Item -Recurse -Force build')
+    expect(slot.command).toBe('Remove-Item -Recurse -Force build')
   })
 
   it('即使宿主传入 reversible_local，bash 确认卡仍强制显示不可逆且范围仅这一次', () => {
@@ -424,6 +421,6 @@ describe('命令确认卡：模型摘要 + 原样命令折叠 + 不可逆徽章'
     expect(slot.kind).toBe('approval-irreversible')
     expect(slot.badge).toBe(labels.irreversible)
     expect(slot.badge).not.toBe(labels.reversible)
-    expect(slot.scope).toBe(labels.scopeOnce)
+    expect(slot.scope).toBe('agentPanelV4.commandScope')
   })
 })

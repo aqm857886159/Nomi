@@ -272,7 +272,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     thinkingLabel: t('agentPanelV4.thinkingLabel'),
     formatTokens: formatV4Tokens,
     formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
-    retryLabel: (attempt, maxAttempts) => t('agentPanelV4.retrying', { attempt, maxAttempts }),
     unknown: t('agentPanelV4.contextUnknown'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
@@ -292,7 +291,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     const last = items.at(-1)
     if (showsLaneWaitingRow(last, view, Boolean(primaryPending))) {
       // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
-      items.push({ kind: 'thinking', identity: 'lane-waiting', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '', streaming: true })
+      items.push({ kind: 'thinking', identity: 'lane-waiting', label: t('agentPanelV4.thinkingLabel'), meta: '', streaming: true, retry: view.retry })
     }
     const next = collapseV4Flow(items, t, undefined, view.running)
     const shared = shareFlowItems(previousFlowRef.current, next)
