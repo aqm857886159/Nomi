@@ -116,10 +116,10 @@ function V4ContextDetails({ usage, tidy, onClose }: { usage: ContextUsage; tidy:
       role="dialog"
       aria-labelledby={title}
       data-v4-block="context"
-      className="w-[288px] max-w-[calc(100vw-16px)] rounded-nomi border border-nomi-line bg-nomi-paper text-body-sm text-nomi-ink-60 shadow-nomi-md"
+      className="w-[288px] max-w-[calc(100vw-16px)] rounded-nomi border border-nomi-line bg-nomi-paper text-caption leading-[18px] text-nomi-ink-60 shadow-nomi-md"
     >
       <div className="flex items-center gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
-        <strong id={title} className="font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
+        <strong id={title} className="text-body-sm font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
         <span data-v4-context-amount="">
           {percent === undefined ? t('agentPanelV4.contextUsed', { amount: used }) : t('agentPanelV4.contextShare', { amount: amountOf(usage) })}
         </span>
@@ -146,6 +146,7 @@ function V4ContextDetails({ usage, tidy, onClose }: { usage: ContextUsage; tidy:
           <NomiSegmented
             density="compact"
             fit="content"
+            itemClassName="whitespace-nowrap px-1"
             ariaLabel={t('agentPanelV4.tidyAt')}
             value={String(tidyAt)}
             options={LANE_TIDY_AT.map((at) => ({ value: String(at), label: at === 'off' ? t('agentPanelV4.tidyNever') : `${at}%` }))}
@@ -194,7 +195,7 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
           placeholder={t('agentPanelV4.tidyRemember')}
           aria-label={t('agentPanelV4.tidyRememberLabel')}
           data-v4-control="tidy-remember"
-          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-body-sm text-nomi-ink placeholder:text-nomi-ink-60"
+          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-60"
         />
         <WorkbenchButton type="submit" variant="primary" size="sm" className="shrink-0" disabled={locked} autoFocus={autoFocus && !locked} data-v4-control="tidy-now">
           {tidy.busy ? t('agentPanelV4.tidyBusy') : tidy.failed ? t('agentPanelV4.tidyRetry') : t('agentPanelV4.tidyNow')}
