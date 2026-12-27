@@ -32,7 +32,7 @@ describe('实验室打包产物的位置', () => {
     expect(await eslint.isPathIgnored(path.join(REPO_ROOT, 'tests', 'ux', 'design-lab', 'labBundle.mjs'))).toBe(false)
   })
 
-  it('视觉基线那一趟真的对着这个目录托管（打包和托管用同一份配置）', () => {
+  it('画面对照那一趟真的对着这个目录托管（打包和托管用同一份配置）', () => {
     const config = fs.readFileSync(path.join(REPO_ROOT, 'tests/ux/design-lab/playwright.config.mjs'), 'utf8')
     expect(config).toMatch(/vite build --config tests\/ux\/design-lab\/vite\.lab\.config\.mjs/)
     expect(config).toMatch(/vite preview --config tests\/ux\/design-lab\/vite\.lab\.config\.mjs/)

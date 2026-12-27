@@ -8,7 +8,7 @@ import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } fr
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { workbenchStoreLifetime } from '../workbenchStoreLifetime'
-import { resolveCompositionAspect, selectCompositionAspectRatio, selectCompositionResolution, selectCompositionQuality } from '../timeline/composition'
+import { selectCompositionResolution, selectCompositionQuality, selectViewedAspect, withFirstVisualAspect } from '../timeline/composition'
 import { timelineRevision } from '../timeline/kernel/timelineKernel'
 
 function clip(type: TimelineClip['type'], sourceAspectRatio?: number): TimelineClip {
@@ -32,13 +32,13 @@ describe('first visual clip sets the project preview and export aspect', () => {
     commit({ ...clip('image', 1), url: 'opening.png' })
     expect(store().timeline.tracks[0].clips.map(item => item.id)).toEqual(['image'])
     const { manifest } = createTimelineExportManifest({
-      projectId: 'w1-e', timeline: store().timeline as TimelineState as LocalTimeline, aspectRatio: selectCompositionAspectRatio(store()),
+      projectId: 'w1-e', timeline: store().timeline as TimelineState as LocalTimeline, aspectRatio: selectViewedAspect(store()),
       resolution: selectCompositionResolution(store()), quality: selectCompositionQuality(store()),
     })
     expect(manifest.profile).toMatchObject({ width: 1920, height: 1080 })
     expect(store().timeline.aspectAuthority).toBe('storyboard')
     commit(clip('video', 16 / 9))
-    expect(selectCompositionAspectRatio(store())).toBe('16:9')
+    expect(selectViewedAspect(store())).toBe('16:9')
   })
 
   it.each([
@@ -49,7 +49,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
   ] as const)('matches the first %s with source ratio %s to %s', (type, sourceRatio, expected) => {
     commit(clip(type, sourceRatio))
     expect(store().timeline.tracks.find(track => track.id === `${type}Track`)?.clips).toHaveLength(1)
-    expect(selectCompositionAspectRatio(store())).toBe(expected)
+    expect(selectViewedAspect(store())).toBe(expected)
     expect(store().timeline.aspectAuthority).toBe('auto-first-visual')
   })
 
@@ -58,15 +58,15 @@ describe('first visual clip sets the project preview and export aspect', () => {
     commit(clip('audio'))
     store().addTimelineTextClip('title', 0)
     commit(portrait)
-    expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
+    expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'auto-first-visual' })
     commit(clip('image', 1))
-    expect(selectCompositionAspectRatio(store())).toBe('9:16')
+    expect(selectViewedAspect(store())).toBe('9:16')
   })
 
   it.each([undefined, 0, -1, NaN, Infinity])('never infers from a later clip when the first ratio is %s', source => {
     commit(clip('image', source))
     commit(clip('video', 9 / 16))
-    expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'default' })
+    expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'default' })
   })
 
   it('uses the earliest visual in a batch and immediately locks even a match to the default ratio', () => {
@@ -76,7 +76,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
       { clip: clip('video', 16 / 9), startFrame: 0 },
     ] })
     expect(result.ok).toBe(true)
-    expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'auto-first-visual' })
+    expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'auto-first-visual' })
   })
 
   it('preserves even a deliberate choice of the default across reopening and insertion', () => {
@@ -85,7 +85,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     workbenchStoreLifetime.releaseProject?.()
     restoreWorkbenchProjectPayload(saved)
     commit(clip('image', 1))
-    expect(selectCompositionAspectRatio(store())).toBe('16:9')
+    expect(selectViewedAspect(store())).toBe('16:9')
     expect(store().timeline.tracks[0].clips).toHaveLength(1)
   })
 
@@ -94,37 +94,54 @@ describe('first visual clip sets the project preview and export aspect', () => {
     const saved = normalizePayload(readCurrentWorkbenchProjectPayload())
     workbenchStoreLifetime.releaseProject?.()
     restoreWorkbenchProjectPayload(saved)
-    expect(selectCompositionAspectRatio(store())).toBe('9:16')
+    expect(selectViewedAspect(store())).toBe('9:16')
 
     const legacy = { ...saved, timeline: { tracks: saved.timeline.tracks } }
     restoreWorkbenchProjectPayload(normalizePayload(legacy))
-    expect(selectCompositionAspectRatio(store())).toBe('16:9')
+    expect(selectViewedAspect(store())).toBe('16:9')
   })
 
-  it('reverts auto-matched aspect on undo and restores it on redo while keeping manual choice', () => {
+  it('reverts auto-matched and hand-picked aspects on undo, one step each, and restores them on redo', () => {
     commit(clip('video', 9 / 16))
-    expect(selectCompositionAspectRatio(store())).toBe('9:16')
+    expect(selectViewedAspect(store())).toBe('9:16')
     store().undoTimeline()
-    expect(selectCompositionAspectRatio(store())).toBe('16:9')
+    expect(selectViewedAspect(store())).toBe('16:9')
     expect(store().timeline.aspectAuthority).toBe('default')
     store().redoTimeline()
-    expect(selectCompositionAspectRatio(store())).toBe('9:16')
+    expect(selectViewedAspect(store())).toBe('9:16')
 
     store().setCompositionAspect('16:9')
+    expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'explicit' })
     store().undoTimeline()
-    expect(selectCompositionAspectRatio(store())).toBe('16:9')
-    expect(store().timeline.aspectAuthority).toBe('explicit')
+    expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'auto-first-visual' })
+    expect(store().timeline.tracks[1].clips).toHaveLength(1)
+    store().redoTimeline()
+    expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'explicit' })
+  })
+
+  it('carries hand-set framing to the new aspect, and undo of a later edit leaves both alone', () => {
+    commit(clip('video', 9 / 16))
+    store().setTimelineClipFraming('video', { scale: 1.5 })
+    store().setCompositionAspect('16:9')
+    store().setTimelineClipAudio(['video'], { gainDb: -6 })
+    store().undoTimeline()
+    const [video] = store().timeline.tracks[1].clips
+    expect(selectViewedAspect(store())).toBe('16:9')
+    expect(video.framings).toEqual({ '16:9': { fit: 'contain', scale: 1.5, offsetX: 0, offsetY: 0 } })
+    store().undoTimeline()
+    expect(selectViewedAspect(store())).toBe('9:16')
+    expect(Object.keys(store().timeline.tracks[1].clips[0].framings ?? {})).toEqual(['9:16'])
   })
 
   it('keeps the first match even after deletion, and lets only undo travel back to default', () => {
     store().addTimelineClipAtFrame(clip('video', 9 / 16), 0)
-    expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
+    expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'auto-first-visual' })
     store().removeTimelineClips(['video'], false)
     store().addTimelineClipAtFrame(clip('image', 1), 0)
-    expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
+    expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'auto-first-visual' })
   })
 
-  it('protects authored settings through lower-authority history and persists only real changes', () => {
+  it('lets the storyboard change the aspect until the creator picks one, keeps export settings through undo, and persists only real changes', () => {
     commit(clip('video', 9 / 16))
     const baseline = store().persistRevision
     store().setCompositionAspect('4:5', 'storyboard')
@@ -136,15 +153,13 @@ describe('first visual clip sets the project preview and export aspect', () => {
     store().setCompositionQuality('high')
     expect(store().persistRevision).toBe(baseline + 3)
     store().undoTimeline()
-    expect(store().timeline).toMatchObject({ aspect: '4:5', aspectAuthority: 'storyboard', resolution: '720p', quality: 'high' })
-    expect(store().timeline.tracks[1].clips).toHaveLength(0)
+    expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'auto-first-visual', resolution: '720p', quality: 'high' })
+    store().redoTimeline()
+    expect(store().timeline).toMatchObject({ aspects: ['4:5'], aspectAuthority: 'storyboard', resolution: '720p', quality: 'high' })
     store().setCompositionAspect('3:4')
     const explicit = store().timeline
     store().setCompositionAspect('1:1', 'storyboard')
     expect(store().timeline).toBe(explicit)
-    store().redoTimeline()
-    expect(store().timeline).toMatchObject({ aspect: '3:4', aspectAuthority: 'explicit', resolution: '720p', quality: 'high' })
-    expect(store().timeline.tracks[1].clips).toHaveLength(1)
   })
 
   it('isolates 600 playback ticks from composition identity, content revision, saves and undo', () => {
@@ -168,7 +183,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     restoreWorkbenchProjectPayload(projectB, 'project-b')
     const outcome = applyAdoption(portsFromProjectA, { kind: 'place', clips: [{ clip: clip('video', 9 / 16), startFrame: 0 }] })
     expect(outcome.ok).toBe(false)
-    expect(selectCompositionAspectRatio(store())).toBe('16:9')
+    expect(selectViewedAspect(store())).toBe('16:9')
     expect(store().timeline.tracks[1].clips).toHaveLength(0)
   })
 
@@ -180,8 +195,8 @@ describe('first visual clip sets the project preview and export aspect', () => {
         track.id === 'videoTrack' ? { ...track, clips: [clip('video', 9 / 16)] } : track
       )),
     }
-    const resolved = resolveCompositionAspect({ kind: 'visual-commit', previous, next })
+    const resolved = withFirstVisualAspect(previous, next)
     expect(resolved.aspectAuthority).toBe('auto-first-visual')
-    expect(resolved.aspect).toBe('9:16')
+    expect(resolved.aspects).toEqual(['9:16'])
   })
 })

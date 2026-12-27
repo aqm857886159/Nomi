@@ -9,7 +9,7 @@ import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { appendBinding } from '../shotRow/shotReferenceSlots'
 
 /**
- * 分镜这一侧的**自动引用调用方**（owner 是 `insertAutoMentions`，画布那一侧调同一个函数）。
+ * 分镜这一侧的**自动引用调用方**（owner 是 `insertAutoMentions`；画布 2026-12-26 起改成写到名字按 Tab 连，不再自动补）。
  *
  * 参考卡出图 → 引用它的每一镜：在提示词里它名字后面补一枚 @，同一张图绑进这一镜的参考框。
  * 两件事一起成、一起不成——只有 @ 没有参考（发不出去）或只有参考没有 @（用户看不见）都不许出现。

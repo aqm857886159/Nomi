@@ -4,7 +4,7 @@
 // 一条用户路径把改造的每一处都走到：
 //   画布节点生成框（选中 → 参考行小图 / 悬停小提示 / 悬停大图 / 提示词里的「小图 + 名字」）
 //   → 底栏方式格（2026-11-12 起方式按输入现算：放不下全部输入的方式置灰并说原因）→ 首尾帧对调 → 参数面板改比例
-//   → 加参考（「+」→ 选择器 → 真上传一张图）
+//   → 加参考（「+」→ 和打 @ 同一张列表 → 底下「上传参考」真上传一张图）
 //   → 切模型（菜单分别显示模型名与能力说明）
 //   → 四个复用宿主：节点错误报告 / 列表详情 / Agent 输入框的参考钮 / 分镜表镜头行。
 // 中文 + 浅色一遍、英文 + 暗色一遍；截图写入 walkEvidenceDir 返回的目录，结束时打印路径。
@@ -19,6 +19,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { pickThroughPlus, plusFileInput } from './_composerPlus.mjs'
 import { canvasFitView, collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickMode as pickModeRow } from './_modeMenu.mjs'
@@ -187,7 +188,7 @@ async function runPass({ locale, scheme }) {
       const tiles = await c.locator('[data-reference-row] [data-asset-tile]').count()
       check(`[${tag}] 参考行有 3 张小图（2 条连线 + 1 张上传）`, tiles === 3, String(tiles))
       const entry = await c.locator('[data-reference-entry]').boundingBox()
-      check(`[${tag}] 点选钮 40px（缩放前后同比例，宽高相等）`, Boolean(entry) && Math.abs(entry.width - entry.height) <= 1)
+      check(`[${tag}]「+」40px（缩放前后同比例，宽高相等）`, Boolean(entry) && Math.abs(entry.width - entry.height) <= 1)
       const chipNames = await c.locator('[data-storyboard-mention-chip]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
       check(`[${tag}] 提示词里写「小图 + 名字」`, chipNames.join() === '女主肖像,海边小镇', chipNames.join())
       await snap('01-canvas-composer')
@@ -240,30 +241,28 @@ async function runPass({ locale, scheme }) {
       await selectNode('target-video')
       const c = composer()
       const before = await c.locator('[data-reference-row] [data-asset-tile]').count()
-      await c.locator('[data-reference-add-entry]').click()
-      const picker = win.locator('[data-testid="asset-picker"]').first()
-      await expectVisible(picker, '「+」打开选择器')
-      await snap('06-add-reference-picker')
-      await picker.locator('input[type="file"]').setInputFiles(path.join(repoRoot, 'resources/onboarding-demo/shot-5.jpg'))
+      const file = await plusFileInput(c)
+      await snap('06-add-reference-list')
+      await file.setInputFiles(path.join(repoRoot, 'resources/onboarding-demo/shot-5.jpg'))
       await win.waitForFunction((n) => document.querySelectorAll('.generation-canvas-v2-node__composer [data-reference-row] [data-asset-tile]').length > n, before, { timeout: stationTimeout() })
       check(`[${tag}] 加参考：真上传一张图后小图 +1`, true)
-      await win.keyboard.press('Escape')
       await snap('07-after-upload')
     })
 
     // ── 功能普查里「保留」的几项，在真 App 里各摸一遍（断言名 = 清单元素 id）──
     await section('keep-canvas-pick', async () => {
       await selectNode('target-video')
-      await composer().locator('[data-reference-entry]').click()
-      await expectVisible(win.locator('[data-canvas-pick-bar]'), '画布点选进行态')
-      check(`[${tag}] board:ComposerB3/keep.canvas-pick.mode：点选钮进入点选态`, true)
+      await pickThroughPlus(composer())
+      check(`[${tag}] board:ComposerB3/keep.canvas-pick.mode：「+」→「从画布点选」进入点选态`, true)
       await win.keyboard.press('Escape')
       await win.waitForFunction(() => !document.querySelector('[data-canvas-pick-bar]'), null, { timeout: stationTimeout() })
       check(`[${tag}] board:ComposerB3/keep.canvas-pick.mode.esc：Esc 退出点选态`, true)
     })
     await section('keep-picker', async () => {
-      await selectNode('target-video')
-      await composer().locator('[data-reference-add-entry]').click()
+      // 首尾帧空格上的 + 还是开选择器（那一格要的是「首帧」，不是字里提到谁）。
+      await selectNode('edges-video')
+      await composer().locator('[data-reference-row] [data-asset-tile-remove]').first().click()
+      await composer().locator('[data-asset-slot] [data-asset-add-tile]').first().click()
       const picker = win.locator('[data-testid="asset-picker"]').first()
       await expectVisible(picker, '选择器')
       const surface = await picker.evaluate((el) => ({ search: Boolean(el.querySelector('input:not([type="file"])')), file: Boolean(el.querySelector('input[type="file"]')) }))

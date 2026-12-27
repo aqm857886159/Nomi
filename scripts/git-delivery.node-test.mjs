@@ -747,7 +747,6 @@ const fullNames = [
   ...always, 'Unit (2)', 'Unit (3)', 'Core Flow Smoke (empty)',
   ...[1, 2, 3].map((n) => `E2E Walkthroughs (Linux) (${n})`),
   ...['Acceptance', 'Performance'].flatMap((surface) => [1, 2].map((n) => `Canvas ${surface} (Linux) (${n})`)),
-  'Design Lab (macOS) visual',
   'Design Lab (Linux) orphan (1)',
 ]
 const green = (names = fullNames) => names.map((name, i) => checkRun(name, 'success', { id: i + 1 }))
@@ -924,7 +923,7 @@ test('H4b green-after-red negative: intermediate red with NO subsequent full-gre
 test('H4b green-after-red negative: subsequent green run missing ANY required check refuses receipt', async (t) => {
   const { options, runs, m1, m3, tip } = batchFixture(t)
   runs.set(m1, [checkRun('Quality Gate', 'failure', { id: 9101 })])
-  // Subcase 1: m3 is docsGreen() (missing Unit (2)/Unit (3)/visual and Mac Package skipped)
+  // Subcase 1: m3 is docsGreen() (missing Unit (2)/Unit (3)/orphan and Mac Package skipped)
   runs.set(m3, docsGreen())
   await assert.rejects(verifyMergedDelivery(options), (e) =>
     e.code === 'required_checks_failed' && e.details.failedSha === m1)
@@ -951,8 +950,8 @@ test('H4b no required shard can be skipped, neutral, pending, missing or failed'
     }
     assert.equal(evaluate([...rest, checkRun(name, null, { status: 'in_progress' })]).state, 'pending', name)
   }
-  // The expected merge alone does not require visual checks. The cancelled middle commit does.
-  for (const name of ['Design Lab (macOS) visual', 'Design Lab (Linux) orphan (1)']) {
+  // The expected merge alone does not require design lab checks. The cancelled middle commit does.
+  for (const name of ['Design Lab (Linux) orphan (1)']) {
     runs.set(m3, green().map((c) => c.name === name ? { ...c, conclusion: 'skipped' } : c))
     await assert.rejects(verifyMergedDelivery(options), new RegExp(`${name.replace(/[()]/g, '\\$&')}.*skipped`))
   }
@@ -1131,7 +1130,7 @@ test('H4b mac-runner-cancelled run (Quality Gate failure + only cancelled macOS 
     runCommand: async (_, args) => {
       const route = args.at(-1)
       const jobs = green().filter((c) => c.name !== 'Quality Gate').map((job) => {
-        if (job.name === 'Mac Package' || job.name === 'Design Lab (macOS) visual') {
+        if (job.name === 'Mac Package') {
           return { ...job, conclusion: 'cancelled', head_sha: m1, run_id: macCancelledRun.id }
         }
         if (extraFailedJob && job.name === extraFailedJob) {
@@ -1157,7 +1156,7 @@ test('H4b mac-runner-cancelled run (Quality Gate failure + only cancelled macOS 
   assert.ok(m1Entry, 'Mac-cancelled run must be placed in cancelled[]')
   assert.equal(m1Entry.check.id, 51496947060)
   assert.equal(m1Entry.check.conclusion, 'failure')
-  assert.deepEqual(m1Entry.cancelledChecks.map((c) => c.name).toSorted(), ['Design Lab (macOS) visual', 'Mac Package'])
+  assert.deepEqual(m1Entry.cancelledChecks.map((c) => c.name).toSorted(), ['Mac Package'])
   assert.equal((await verifyMergedDelivery(options)).reused, true)
   // Tamper check: dropping cancelledChecks from a Quality Gate=failure cancellation must fail validation
   for (const badCancelledEntry of [

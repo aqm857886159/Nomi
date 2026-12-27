@@ -12,7 +12,7 @@ const plan = (): StoryboardPlan => ({ title: 'Story', anchors: [{ id: 'a', name:
   shots: [1, 2, 3].map(index => ({ index, shotId: `s${index}`, shotKind: index === 3 ? 'video' : 'image', ...(index === 3 ? { keyframe: { enabled: true } } : {}), anchorIds: ['a'], durationSec: 2, prompt: 'Actor walks', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 't2v' })) })
 const nodes = (): GenerationCanvasNode[] => [
   { id: 'anchor', kind: 'image', title: 'Actor', position: { x: 0, y: 0 }, meta: { anchorId: 'a', storyboardDesignId: 'design' }, result: { id: 'r', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 } },
-  ...[1, 2, 3].map(index => ({ id: `n${index}`, kind: 'image' as const, title: 'Shot', position: { x: 0, y: 0 }, meta: { storyboardDesignId: 'design', shotId: `s${index}` } })),
+  ...[1, 2, 3].map(index => ({ id: `n${index}`, kind: index === 3 ? 'video' as const : 'image' as const, title: 'Shot', position: { x: 0, y: 0 }, meta: { storyboardDesignId: 'design', shotId: `s${index}` } })),
   { id: 'keyframe', kind: 'image', title: 'Frame', position: { x: 0, y: 0 }, meta: { storyboardDesignId: 'design', shotId: 's3', storyboardKeyframe: true } },
 ]
 beforeEach(() => {

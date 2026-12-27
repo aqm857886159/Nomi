@@ -8,11 +8,11 @@ pnpm exec vitest run tests/model-params/contracts.test.mjs
 ```
 
 可选 `NOMI_MODEL_PARAMS_REPORT=<本线自己的绝对路径>` 保存 JSON 读数；CI 不要求该环境变量。
-每个入口恰三格：`legal`（写完立即合法或明确拒写）、`explanation`（实际规整有正确旧/新值和非空理由）、`open`（已存不合法值可见标记且只读）。
+每个入口三格：`legal`（写完立即合法或明确拒写）、`explanation`（实际规整有正确旧/新值和非空理由）、`open`（已存不合法值可见标记且只读）。换镜种的两个入口（`kinds` 轴）只有 `legal` 和 `open`：视频的清晰度、时长本来就不属于图片，清掉不用逐条说明；画幅跟着片子走，由 `storyboardPlanRequestParams.test.ts` 的正例看着。
 
 启动时按目录顺序预计算模型表面、默认值、参数键和种子。普通 `it` 串行分批测量，每批按入口最多写 64、128、256、1,250 或 1,372 条，每个样本只写一次，同时统计 `legal` 和 `explanation`。画布、分镜、起草操作三个读面每批最多打开 32 条，各入口按自己的范围复用观测。
 
-13 个入口的 39 格裁决均设 `{ retry: 0 }`，按原样本顺序汇总并保留第一个反例。只有固定登记的 33 格使用 `it.fails`，修好后须移出集合，意外通过会报错。
+14 个入口的 40 格裁决均设 `{ retry: 0 }`，按原样本顺序汇总并保留第一个反例。只有固定登记的 34 格使用 `it.fails`，修好后须移出集合，意外通过会报错。
 用 `-t "canvas-model/legal"` 等过滤裁决时，会按序补齐所需批次。全文件运行要求每批独立执行并完成、零补跑、零基础设施异常，且每格非空并与预计算样本数一致。过滤运行时，收尾检查也会拦住未完成的裁决。
 
 | 入口 id | 实际写边界 | 枚举轴 | 打开读面 |
@@ -25,7 +25,8 @@ pnpm exec vitest run tests/model-params/contracts.test.mjs
 | storyboard-mode | ShotComposerBar 的真实 onModeChange | 模式两两 | 分镜项目解析/行标记 |
 | storyboard-reference-mode | StoryboardShotRow 交给参考条的真实 onEdit | 模式两两 | 分镜项目解析/行标记 |
 | storyboard-duration | ShotComposerBar 的真实 onChange | 全控件值 | 分镜项目解析/行标记 |
-| agent-patch | previewStoryboardPatchShots | 所有模型两两/跨类型 | 分镜项目解析/行标记 |
+| agent-patch | previewStoryboardPatchShots | 同类型模型两两 | 分镜项目解析/行标记 |
+| agent-patch-kind | previewStoryboardPatchShots | 图片↔视频 | 分镜项目解析/行标记 |
 | agent-node | buildPlannedNodeMeta | 全模式/变体控件值 | 画布项目解析/参数条 |
 | agent-draft | admitPlanCandidate + archetypeCompileOptions（起草共享准入） | 全模式/变体控件值 | 真实 generation read handler + 内存合同存储 |
 | deterministic-planner | planStoryboardFromScript | 视频模式控件值 | 分镜项目解析/行标记 |

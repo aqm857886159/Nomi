@@ -1,4 +1,4 @@
-// 视觉基线跑之前的**端口归属断言**（Playwright globalSetup）。
+// 画面对照跑之前的**端口归属断言**（Playwright globalSetup）。
 //
 // 这是整趟跑里第一个碰到服务器的地方，也是像素被信任之前的最后一道：答话的那个进程必须是本树的
 // （labServer.mjs 是那条不变量的 owner）。手工 `npx playwright test` 不经过门岗脚本，但经过 globalSetup——
