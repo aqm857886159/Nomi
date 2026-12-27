@@ -583,17 +583,6 @@ function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
   state.mappings = [mapping, ...state.mappings.filter((item) => item.id !== id)];
   return mapping;
 }
-export function upsertModelCatalogMapping(payload: unknown): Mapping {
-  const state = readPersistedCatalog();
-  const mapping = applyMappingUpsert(state, payload);
-  commitCatalogChange(state);
-  return mapping;
-}
-export function deleteModelCatalogMapping(id: string): void {
-  const state = readPersistedCatalog();
-  state.mappings = state.mappings.filter((mapping) => mapping.id !== id);
-  commitCatalogChange(state);
-}
 export function exportModelCatalogPackage(): packages.CatalogPackage {
   // 形状与凭据裁决都住在 catalogPackageFormat（那里同时放着它必须满足的 zod 契约与「永不带 key」的理由）。
   // 这里只负责读一份 state。导出**不接受任何参数**：没有「这次带上 key」这一档。

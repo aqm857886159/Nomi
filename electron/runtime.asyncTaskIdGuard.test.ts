@@ -42,7 +42,7 @@ async function seedAsyncVendor(queryUpload?: { multipart: { fileField: string; f
     kind: "video",
     enabled: true,
   });
-  store.upsertModelCatalogMapping({
+  store.mutateCatalog((tx) => tx.upsertMapping({
     vendorKey: "missing-id-provider",
     modelKey: "async-video",
     taskKind: "text_to_video",
@@ -59,7 +59,7 @@ async function seedAsyncVendor(queryUpload?: { multipart: { fileField: string; f
       response_mapping: { status: "status" },
       ...queryUpload,
     },
-  });
+  }));
 }
 
 describe("async provider request-id guard", () => {

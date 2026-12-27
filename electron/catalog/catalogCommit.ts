@@ -4,7 +4,6 @@ import { newapiImageEditProfileForModel, newapiTransportFor, type NewapiImageEdi
 import { consumedCanonicalKeys } from "./paramTranslate";
 import { builtinVendorKeyForHostname } from "./builtinVendorSeeds";
 import type { NativeWireProfile } from "./nativeWireProfiles";
-import { hardenedFetchText } from "../hardenedFetch";
 import type { BillingModelKind, HttpOperation, Model, ProfileKind, Vendor } from "./types";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
 import {
@@ -512,30 +511,4 @@ export function draftShapeForKind(
   // 所以 3D 只登记身份、等有通道那天这些条目直接能用；接入向导会明着标它现在跑不了（D4 缺口明标）。
   if (kind === "model3d") return { targetKind: "model3d", modelFields: [] };
   return { targetKind: "text", modelFields: [] };
-}
-
-export async function fetchModelCatalogDocs(payload: unknown): Promise<unknown> {
-  const targetUrl = String((payload as JsonRecord)?.url || "").trim();
-  if (!/^https?:\/\//i.test(targetUrl)) throw new Error("http/https url is required");
-  // 正文回给 Agent（进模型上下文）：按地址判，本机 / 内网文档页拒；超时 + 限制大小。
-  const fetched = await hardenedFetchText(targetUrl, {
-    textEntersModelContext: true,
-    timeoutMs: 15_000,
-    maxBytes: 5 * 1024 * 1024, // 文档抓取 5MB 上限够用
-  });
-  const html = fetched.text;
-  const contentType = fetched.contentType;
-  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || null;
-  const text = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  const max = 120000;
-  return {
-    url: targetUrl,
-    finalUrl: fetched.finalUrl,
-    status: fetched.status,
-    contentType,
-    title,
-    text: text.slice(0, max),
-    truncated: text.length > max,
-    diagnostics: [],
-  };
 }

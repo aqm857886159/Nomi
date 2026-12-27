@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CatalogState } from "./types";
 import {
-  sanitizeRendererMappingMutation,
   sanitizeRendererModelMutation,
   sanitizeRendererVendorMutation,
   sanitizeRendererVendorApiKeyMutation,
@@ -66,25 +65,12 @@ describe("renderer Catalog mutation boundary", () => {
       },
       catalog,
     );
-    const mapping = sanitizeRendererMappingMutation(
-      {
-        id: "raw",
-        vendorKey: "relay",
-        modelKey: "image-1",
-        taskKind: "text_to_image",
-        enabled: true,
-        create: { method: "POST", path: "/generate" },
-      },
-      catalog,
-    );
-
     expect(vendor.enabled).toBe(false);
     expect((vendor.meta as Json | undefined)?.adapter).toBeUndefined();
     expect(model.enabled).toBe(false);
     expect((model.meta as { adapter: unknown }).adapter).toEqual(
       (catalog.models[0].meta as { adapter: unknown }).adapter,
     );
-    expect(mapping.enabled).toBe(false);
   });
 
   it("stages a renderer-created model as unverified even when adapter metadata is omitted", () => {
