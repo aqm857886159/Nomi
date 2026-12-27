@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
-import { setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
+import { canvasTestRequest, setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
 import { decideShotClaim } from "../shared/decideShotClaim";
 import { createMultiShotBatchScheduler } from "./multiShotBatchScheduler";
 import { prepareProductionGenerationAuthorization, prepareProductionGenerationReauthorization } from "./prepareProductionGenerationAuthorization";
@@ -135,8 +135,9 @@ const nodeUp = (world: World, shotId: string) => outcomeOf(world.canvas.submit(`
 /** 框菜单「生成整组」/ 组工具条 / 列表「生成全部」：先为这一镜开一份画布同意，轮到它时同一个运行记录号交。 */
 function canvasBatch(world: World, shotId: string) {
   const runRecordId = `rr-batch-${shotId}-${++sequence}`;
-  world.canvas.consent([{ nodeId: `node-${shotId}`, runRecordId }]);
-  return outcomeOf(world.canvas.submit(`node-${shotId}`, runRecordId, shotId, { productionRunId: RUN, productionShotId: shotId }));
+  const request = canvasTestRequest(`node-${shotId}`, shotId, { productionRunId: RUN, productionShotId: shotId });
+  world.canvas.consent([{ nodeId: `node-${shotId}`, runRecordId, approved: { requests: [request], awaits: [] } }]);
+  return outcomeOf(world.canvas.take(`node-${shotId}`, runRecordId));
 }
 /** 制作那一侧的「重做这一镜」（节点重试走回制作那一台 / MCP 的 rework）：准入在付费前就判上一次尝试收没收尾。 */
 function rework(world: World, shotId: string): string {

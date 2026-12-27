@@ -1,5 +1,5 @@
 {
-  "name": "合计和令牌核销按原生单位分桶的金额",
+  "name": "合计按原生单位分桶的金额",
   "subject": "spend.price-bucket-amount",
   "lifecycle": "spend-authority",
   "authority_kind": "decision",
@@ -18,9 +18,7 @@
   ],
   "forbidden_derivations": [],
   "parity_test": "electron/shared/contracts/vendorPriceTotals.test.ts",
-  "allowed_consumers": [
-    "electron/spendGrant.ts"
-  ],
+  "allowed_consumers": [],
   "since": "2026-12-20",
-  "notes": "批量合计与令牌核销共用原生单位和金额。美元合在一桶，点数按供应商分桶。粗估、未知和缺价均返回 null，只占未知名额。"
+  "notes": "批量合计用原生单位和金额。美元合在一桶，点数按供应商分桶。粗估、未知和缺价均返回 null，只占未知名额。"
 }

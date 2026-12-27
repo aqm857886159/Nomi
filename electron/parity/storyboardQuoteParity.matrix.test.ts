@@ -57,13 +57,16 @@ import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { applyCanvasToolCall, resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import type { PlanShot, StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import type { PriceCandidate } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
-import { useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend/spendConfirm";
+import { planQuotes, stillAsShown, type ShownQuotes } from "../../src/workbench/generationCanvas/spend/shownQuote";
+import { confirmGenerationSpend, useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend/spendConfirm";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { createStoryboardActionGuard } from "../../src/workbench/creation/storyboard/exec/storyboardActionGuard";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
@@ -188,24 +191,40 @@ function withOrdinalImages<T>(request: T): T {
   })) as T;
 }
 
-/** 真跑整批：确认卡拿到的价目（报价）、卡上每行写的模型、之后每一波真要发的请求（真发）。供应商用假的：一发就出图。 */
-async function runBatch(plan: StoryboardPlan, designId?: string) {
+/** 点了确认、第一波出图的工夫里别处改了东西：`edit` 改方案或画布；`uncheck` 是卡上去掉勾的那几行。 */
+type Meanwhile = { edit?: (plan: StoryboardPlan) => StoryboardPlan; uncheck?: string[] };
+
+/**
+ * 真跑整批：确认卡拿到的价目（报价）、卡上每行底下写的那句（拿什么做，或为什么发不出去）、之后每一波真要发的请求（真发）。供应商用假的：一发就出图。
+ * `asked` = 每一波要不要再弹一张卡（现在要发的有没有哪一份不是卡上那一份）。
+ */
+async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Meanwhile = {}) {
   let card: Array<string | undefined> = [];
   let quoted: readonly PriceCandidate[] = [];
+  let current = plan;
   const sent: Array<ReturnType<typeof requestOf>> = [];
-  useSpendConfirmStore.setState({ requestConfirm: async (request) => { quoted = request.price ?? []; card = (request.planRows ?? []).map((row) => row.aside); return true; } });
-  dispatch.runPlan.mockReset().mockImplementation(async (scope: GenerationScopePlan) => {
+  const asked: boolean[] = [];
+  useSpendConfirmStore.setState({ requestConfirm: async (request) => {
+    quoted = request.price ?? []; card = (request.planRows ?? []).map((row) => row.disabled ? `发不出去：${row.detail}` : row.detail);
+    for (const row of request.planRows ?? []) if (meanwhile.uncheck?.includes(row.id ?? "")) request.onPlanToggle?.(row, false);
+    return true;
+  } });
+  dispatch.runPlan.mockReset().mockImplementation(async (scope: GenerationScopePlan, { shown }: { shown: ShownQuotes }) => {
+    asked.push(planQuotes(scope, canvas()).some((now) => !stillAsShown(shown.get(now.rowId), now)));
     for (const id of scope.waves.flat()) {
       const { nodes, edges, updateNode } = canvas();
       const node = nodes.find((candidate) => candidate.id === id)!;
       sent.push(requestOf(node, { nodes, edges }));
       updateNode(id, { status: "success", result: { id: `result-${id}`, type: node.kind === "video" ? "video" : "image", url: `nomi-local://asset/made-${id}.png`, createdAt: 1 } });
     }
+    if (asked.length === 1 && meanwhile.edit) current = meanwhile.edit(current);
     return "started";
   });
-  await runStoryboardBatch(context(plan, designId), await rowsOf(plan, designId));
+  const base = context(plan, designId);
+  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => (current = applyPlanEdit(current, edit)) });
+  await runStoryboardBatch(meanwhile.edit ? { ...base, actionGuard } : base, await rowsOf(plan, designId));
   return {
-    card,
+    card, asked,
     quoted: quoted.map((candidate) => withOrdinalImages(candidate.request && { ...candidate.request, request: asSent(candidate.request.request) })),
     sent: sent.map(withOrdinalImages),
   };
@@ -233,34 +252,34 @@ const KEYFRAME = { enabled: true, prompt: "街口全景", modelKey: "gpt-image-2
 const landedAs = (plan: StoryboardPlan) => async () => { for (const row of await rowsOf(plan)) await materializeShotRow(context(plan), row.shot, row.mode); };
 const nodeWhere = (test: (meta: Record<string, unknown>) => boolean) => canvas().nodes.find((node) => test((node.meta ?? {}) as Record<string, unknown>))!;
 
-/** card = 确认卡每行行尾写的；sends = 真发的每一份（首帧自己一份，卡上和镜头同一行）。 */
+/** card = 确认卡每行名字底下写的；sends = 真发的每一份（首帧自己一份，卡上和镜头同一行）。 */
 type Scenario = { name: string; before?: () => Promise<void>; plan: StoryboardPlan; card: string[]; sends: string[] };
 const SCENARIOS: Scenario[] = [
   { name: "六段 Mini、480p、竖屏（2026-12-26 真事）",
     plan: planOf([1, 2, 3, 4, 5, 6].map((index) => seedanceShot({ index, shotId: `shot-${index}` }))),
-    card: Array(6).fill("Seedance 2.0 Mini · 480p"),
+    card: Array(6).fill("Seedance 2.0 Mini · 9:16 · 480p · 5s"),
     sends: Array(6).fill("doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒") },
   { name: "行上没写档位、画布上那张选过 Mini：发 Mini，也按 Mini 报",
     before: landedAs(planOf([seedanceShot()])),
     plan: planOf([seedanceShot({ variantId: undefined, params: { resolution: "480p", aspect_ratio: "1:1" } })]),
-    card: ["Seedance 2.0 Mini · 480p"],
+    card: ["Seedance 2.0 Mini · 1:1 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · t2v · 480p · 1:1 · 5 秒"] },
   { name: "落过标准档横屏，分镜表里改成 Mini 竖屏",
     before: landedAs(planOf([seedanceShot({ variantId: "standard", params: { resolution: "1080p", aspect_ratio: "16:9" } })])),
     plan: planOf([seedanceShot()]),
-    card: ["Seedance 2.0 Mini · 480p"],
+    card: ["Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"] },
   { name: "跟着默认模型的一镜",
     plan: planOf([seedanceShot({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: { aspect_ratio: "9:16" } })]),
-    card: ["Seedance 2.0 Fast · 720p"],
+    card: ["Seedance 2.0 Fast · 9:16 · 720p · 5s"],
     sends: ["doubao-seedance-2.0 · t2v · 720p · 9:16 · 5 秒"] },
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
     plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
-    card: ["Seedance 2.0 Mini · 480p"],
+    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
     plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
-    card: ["Seedance 2.0 Mini · 480p"],
+    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 自动 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · adaptive · 5 秒 · 1 张图"] },
   { name: "首帧已经出好、镜头还没落",
     before: async () => {
@@ -269,33 +288,41 @@ const SCENARIOS: Scenario[] = [
       canvas().updateNode(nodeWhere((meta) => meta.storyboardKeyframe === true).id, { status: "success", result: { id: "kf", type: "image", url: "nomi-local://asset/keyframe.png", createdAt: 1 } });
     },
     plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
-    card: ["Seedance 2.0 Mini · 480p"],
+    card: ["Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧关掉了、画布上还留着没出图的那张：只发镜头",
     before: landedAs(planOf([seedanceShot({ modeId: "omni", keyframe: KEYFRAME })])),
     plan: planOf([seedanceShot({ modeId: "omni", keyframe: { ...KEYFRAME, enabled: false } })]),
-    card: ["Seedance 2.0 Mini · 480p"],
+    card: ["Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"] },
   { name: "提到一张还没出图的参考卡：先出卡，镜头按带一张参考报；没人提到的卡不出",
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", anchorIds: ["hero", "castle"] })],
       { anchors: [HERO, { ...HERO, id: "castle", kind: "scene", name: "城堡" }] }),
-    card: ["GPT Image 2 · 1K", "Seedance 2.0 Mini · 480p"],
+    card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "提到参考卡、方式是文生：切到能收参考的方式，报价按切过之后的",
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口" })], { anchors: [HERO] }),
-    card: ["GPT Image 2 · 1K", "Seedance 2.0 Mini · 480p"],
+    card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · i2v · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "参考卡落过、后来在卡上改了清晰度",
     before: async () => { await runStoryboardBatch(context(planOf([], { anchors: [HERO] })), [], { groupTitle: "参考", placementOnly: true }); },
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })], { anchors: [{ ...HERO, params: { resolution: "4K" } }] }),
-    card: ["GPT Image 2 · 4K", "Seedance 2.0 Mini · 480p"],
+    card: ["GPT Image 2 · 自动 · 4K", "Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 4K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "Seedance 写着 5 秒、换成只有 4 / 6 / 8 秒的 Veo 3.1：按最近的 4 秒报、按 4 秒发",
     before: landedAs(planOf([seedanceShot()])),
     plan: planOf([seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } })]),
-    card: ["Veo 3.1 Fast 官方 · 720p"],
+    card: ["Veo 3.1 Fast 官方 · 9:16 · 720p · 4s"],
     sends: ["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"] },
 ];
+
+/** 目录临时换一份（停用一个、多接一家），用完换回来。 */
+async function withCatalog(patch: { models?: typeof catalogRows.models; vendors?: unknown[] }, work: () => Promise<void>) {
+  const before = { ...catalogRows };
+  Object.assign(catalogRows, patch);
+  notifyModelOptionsRefresh();
+  try { await work(); } finally { Object.assign(catalogRows, before); notifyModelOptionsRefresh(); }
+}
 
 describe("分镜表报价 = 真要发的那一份", () => {
   let session: ProjectSessionTestHarness;
@@ -346,12 +373,71 @@ describe("分镜表报价 = 真要发的那一份", () => {
   for (const scenario of SCENARIOS) {
     it(`整批走一遍：${scenario.name}`, async () => {
       await scenario.before?.();
-      const { card, quoted, sent } = await runBatch(scenario.plan);
+      const { card, quoted, sent, asked } = await runBatch(scenario.plan);
       expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
       expect(sent.map((candidate) => summary(candidate.request))).toEqual(scenario.sends);
       expect(card).toEqual(scenario.card);
+      expect(asked, "没人改过东西，后面几波还是卡上那几份：不许再弹一张").not.toContain(true);
     }, 60_000);
   }
+
+  const VEO = "veo3.1-fast-official";
+  it("一镜用的模型在设置里停用了：卡上灰着、写明停用了哪个，不算钱、点了确认也不发；另一镜照常", async () => {
+    await withCatalog({ models: catalogModels.map((model) => model.modelKey === VEO ? { ...model, enabled: false } : model) }, async () => {
+      const { card, quoted, sent } = await runBatch(planOf([seedanceShot(), seedanceShot({ index: 2, shotId: "shot-2", modelKey: VEO, variantId: undefined, modeId: undefined, params: {} })]));
+      expect(card).toEqual(["Seedance 2.0 Mini · 9:16 · 480p · 5s", expect.stringMatching(/^发不出去：.*Veo 3\.1 Fast 官方.*停用/)]);
+      expect(quoted).toHaveLength(1);
+      expect(sent.map((candidate) => summary(candidate.request))).toEqual(["doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"]);
+    });
+  }, 60_000);
+
+  it("同一个模型接了两家：卡上写明这次走哪一家", async () => {
+    const twice = catalogModels.filter((model) => model.modelKey === SEEDANCE && model.vendorKey === VENDOR).map((model) => ({ ...model, vendorKey: "second" }));
+    const second = listModelCatalogVendors().filter((vendor) => vendor.key === VENDOR).map((vendor) => ({ ...vendor, key: "second", name: "Second Relay" }));
+    await withCatalog({ models: [...catalogModels, ...twice], vendors: [...listModelCatalogVendors(), ...second] }, async () => {
+      const { card } = await runBatch(planOf([seedanceShot(), seedanceShot({ index: 2, shotId: "shot-2", modelVendor: "second" })]));
+      expect(card).toEqual(["Seedance 2.0 Mini（APIMart） · 9:16 · 480p · 5s", "Seedance 2.0 Mini（Second Relay） · 9:16 · 480p · 5s"]);
+    });
+  }, 60_000);
+
+  it("没有勾选清单的卡（一镜先出首帧再出视频）：一张图、一条视频各写一行拿什么做", async () => {
+    let details: unknown;
+    useSpendConfirmStore.setState({ requestConfirm: async (request) => { details = request.details; return true; } });
+    const plan = planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]);
+    const [drafts] = [...(await storyboardBatchDrafts(context(plan), { anchors: [], rows: await rowsOf(plan) })).values()];
+    await confirmGenerationSpend(drafts.map(({ node }) => node), { project: null, title: "生成", message: "", initiator: "user", price: [], graph: drafts.at(-1)!.graph });
+    expect(details).toEqual([{ label: "GPT Image 2", value: "自动 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
+  }, 60_000);
+
+  // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
+  const THREE = planOf([1, 2, 3].map((index) => seedanceShot({ index, shotId: `shot-${index}`, prompt: "阿泽走进街口", modeId: "omni" })), { anchors: [HERO] });
+  const change = (shotId: string, patch: Partial<PlanShot>) => (plan: StoryboardPlan) => ({ ...plan, shots: plan.shots.map((shot) => shot.shotId === shotId ? { ...shot, ...patch } : shot) });
+  const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
+    ["什么都没改", false, THREE, { edit: (plan) => plan }],
+    ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
+    ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换成 Fast", true, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
+    ["勾着的一镜多放了一张参考", true, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
+    ["行上没写档位，画布上那张从 Mini 换成 Fast", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {
+      const shot = nodeWhere((meta) => meta.shotId === "shot-1");
+      canvas().updateNode(shot.id, { meta: { ...shot.meta, archetype: { ...(shot.meta?.archetype as object), variantId: "fast" } } });
+      return plan;
+    } }, landedAs(planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })]))],
+    ["跟着默认模型的一镜，默认模型换了", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: {} })], { anchors: [HERO] }), { edit: (plan) => {
+      catalogRows.models = catalogModels.filter((model) => model.modelKey !== SEEDANCE);
+      notifyModelOptionsRefresh();
+      return plan;
+    } }],
+  ];
+  it.each(WHILE_DRAWING)("参考卡出图的工夫里：%s → 再问一次 %s", async (_name, asksAgain, plan, meanwhile, before) => {
+    try {
+      await before?.();
+      const { asked, sent } = await runBatch(plan, undefined, meanwhile);
+      expect(sent.length).toBeGreaterThan(1);
+      expect(asked).toEqual([false, asksAgain]);
+    } finally { catalogRows.models = [...catalogModels]; }
+  }, 60_000);
 
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。
   // 从助手填的那一格一路跑到真要发的请求，目录是真的；四条路都要落到同一份。
@@ -385,7 +471,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     const { card, quoted, sent } = await runBatch(design.plan, design.id);
     expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
     expect(quoted.map((candidate) => summary(candidate!.request))).toEqual(Array(2).fill("doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"));
-    expect(card).toEqual(Array(2).fill("Seedance 2.0 Mini · 480p"));
+    expect(card).toEqual(Array(2).fill("Seedance 2.0 Mini · 9:16 · 480p · 5s"));
   }, 60_000);
 
   // 每一行「生成」上印的价：问的就是按下那一颗要发的那几份（首帧先、镜头后），不是整批那张卡的。

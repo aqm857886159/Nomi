@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   nodes: [] as GenerationCanvasNode[],
   edges: [] as GenerationCanvasEdge[],
 }))
+vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
+  ...(await import('../runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../ui/toast', () => ({ toast: vi.fn(), useToastStore: { getState: () => ({ push: mocks.toastPush }) } }))
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
@@ -62,7 +66,7 @@ async function retryFailures(expected: string[]) {
   expect(vi.mocked(consentCanvasShots).mock.calls[0][0].shots.map(shot => shot.nodeId)).toEqual(expected)
   const [plan, options] = vi.mocked(runGenerationNodesByPlan).mock.calls[0]
   expect(plan.intent).toBe('retry-failed')
-  expect([...options.canvasRunRecordIds!.keys()]).toEqual(expected)
+  expect([...options.canvasConsents!.keys()]).toEqual(expected)
   expect(plan.waves.flat()).toEqual(expected)
 }
 

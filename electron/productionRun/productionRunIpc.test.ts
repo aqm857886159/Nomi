@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { productionGenerationJobId } from "./productionGenerationAuthorization";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionRunService } from "./productionRunService";
 import { registerProductionRunService, resetRegisteredProductionRunService } from "./productionRunServiceRegistry";
@@ -324,6 +325,44 @@ describe("production run IPC", () => {
         payload: { gateId: "gate-contract", status: "approved" }, issuedAt: "2026-12-18T12:00:00.000Z",
       },
     })).rejects.toThrow("Production gate has expired");
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
+  it("看形象的门过了一天照样能点头，花钱的门不行（上一条）", async () => {
+    const repo = repository();
+    const run = fakeRun();
+    Object.assign(run.gates[0], { scope: "anchor_checkpoint", expiresAt: "2026-12-18T00:00:00.000Z" });
+    repo.read.mockReturnValue(run);
+    registerProductionRunIpc(repo as never, { now: () => "2026-12-19T00:00:00.000Z" });
+    await handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: run.projectId, runId: run.runId,
+      command: { commandId: "cmd-look", expectedRevision: run.revision, type: "gate.decide", payload: { gateId: "gate-contract", status: "approved" } },
+    });
+    expect(repo.execute.mock.calls[0][2]).toMatchObject({ payload: { gateId: "gate-contract", status: "approved" } });
+  });
+
+  // 作业号是 Run 自己记下的，里面拼着外部助手起的镜头号：超过 160、带中文都是真会出现的号。
+  it.each([
+    ["job.retry_retrieval", {}],
+    ["job.reconcile", { outcome: "found" }],
+    ["job.reconcile", { outcome: "not_found" }],
+  ] as const)("%s 收得下 Run 记下的长作业号和中文镜头号 %o", async (type, extra) => {
+    const jobId = productionGenerationJobId(`canvas-${"r".repeat(120)}`, "a".repeat(64), 2, "第三镜 便利店门口 雨夜推门 特写");
+    expect(jobId.length).toBeGreaterThan(160);
+    const repo = repository();
+    registerProductionRunIpc(repo as never);
+    await handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: "project-1", runId: "run-1", command: { commandId: "cmd-job", expectedRevision: 2, type, payload: { jobId, ...extra } },
+    });
+    expect(repo.execute.mock.calls[0][2]).toMatchObject({ type, payload: { jobId, ...extra } });
+  });
+
+  it.each(["", "  ", null, 7, "job\u0000id", "job-1\n", "j".repeat(513)])("空的、带控制字符的、长得不像话的作业号照旧拒 (%#)", async jobId => {
+    const repo = repository();
+    registerProductionRunIpc(repo as never);
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: "project-1", runId: "run-1", command: { commandId: "cmd-job", expectedRevision: 2, type: "job.retry_retrieval", payload: { jobId } },
+    })).rejects.toThrow("Invalid job id");
     expect(repo.execute).not.toHaveBeenCalled();
   });
 

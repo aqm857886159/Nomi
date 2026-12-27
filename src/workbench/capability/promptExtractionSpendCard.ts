@@ -1,6 +1,6 @@
 // 浏览器「提取提示词」的付费确认卡（2026-10-27，用户拍板文案；设计卡 docs/plan/2026-10-27-browser-extract-grant.md §3.3）。
 //
-// 主进程每次提取都经 confirmSpendAndMintGrant 带 `intent: 'prompt-extraction'` 问人，按 intent 查表（spendCardByIntent.ts）落到这里。
+// 主进程每次提取都经 askForAppSpend 带 `intent: 'prompt-extraction'` 问人，按 intent 查表（spendCardByIntent.ts）落到这里。
 // 为什么不套通用卡：通用卡按 nodeId 去画布找节点、写「AI 助手想生成一个素材」——提取不挂在节点上、是用户自己点的、
 // 也不生成素材，每一句都不对。卡本身仍是全仓唯一那张（useSpendConfirmStore），这里只换这件事自己的措辞与明细。
 //
