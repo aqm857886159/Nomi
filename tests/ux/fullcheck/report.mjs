@@ -17,9 +17,220 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const WORLDS = ['new-user', 'old-user', 'connected']
+const SERIOUS_AXE_IMPACTS = new Set(['serious', 'critical'])
+const UNNAMED_CONTROL_RULES = new Set([
+  'button-name',
+  'input-button-name',
+  'aria-command-name',
+  'aria-toggle-field-name',
+  'aria-input-field-name',
+  'role-img-alt',
+  'svg-img-alt',
+])
 const readJsonl = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
 const count = (list, keyOf) => list.reduce((acc, item) => { const key = keyOf(item); if (key != null) acc[key] = (acc[key] ?? 0) + 1; return acc }, {})
 const reasonClass = (text) => String(text ?? '').replace(/（.*$/, '').trim() || '未知'
+
+/** axe 严重问题的基线键（按屏 + 规则 + 选择器精确对账；基线不包庇新屏或同一屏新无名按钮）。 */
+export function axeIssueKey({ cell = null, world = null, screen, ruleId, selector = '*' }) {
+  const prefix = [cell, world].filter(Boolean).join('/')
+  return `${prefix ? `${prefix}/` : ''}${screen}::${ruleId}::${selector || '*'}`
+}
+
+function violationTargets(violation) {
+  if (Array.isArray(violation.nodeDetails) && violation.nodeDetails.length > 0) {
+    return violation.nodeDetails.map((node) => ({
+      selector: String(node.selector ?? '').trim() || '*',
+      html: String(node.html ?? '').trim(),
+      failureSummary: String(node.failureSummary ?? '').trim(),
+    }))
+  }
+  if (Array.isArray(violation.sample) && violation.sample.length > 0) {
+    return violation.sample.map((sel) => ({ selector: String(sel ?? '').trim() || '*', html: '', failureSummary: '' }))
+  }
+  const n = Math.max(1, Number(violation.nodes ?? 1))
+  return Array.from({ length: n }, (_, idx) => ({ selector: `#node-${idx + 1}`, html: '', failureSummary: '' }))
+}
+
+function extractWorldAxeRecords(axeRows, screenStarts, world = null) {
+  const byScreen = new Map()
+  for (const row of screenStarts) {
+    if (row.axe === undefined) continue
+    byScreen.set(row.screen, {
+      world: row.world ?? world,
+      screen: row.screen,
+      reached: Boolean(row.reached),
+      shot: row.shot ?? null,
+      ...(row.axe ?? {}),
+    })
+  }
+  for (const row of axeRows) {
+    byScreen.set(row.screen, {
+      world: row.world ?? world,
+      screen: row.screen,
+      reached: row.reached !== false,
+      shot: row.shot ?? null,
+      error: row.error ?? null,
+      violations: row.violations ?? [],
+    })
+  }
+  return [...byScreen.values()]
+}
+
+/**
+ * 读屏（axe）按屏一行汇总：
+ *   · 每屏一行（screen、状态、新冒出来的严重问题数、没名字的按钮/控件列表、规则计数）；
+ *   · 严重问题 = impact 为 serious 或 critical（如 button-name 是 critical）；
+ *   · 对照已知基线（可选），新冒出来的严重问题 === 0 且没有扫描报错才算 pass。
+ */
+export function summarizeAxeScreens(records, { baseline = [], cell = null, world = null } = {}) {
+  const baselineSet = new Set(Array.isArray(baseline) ? baseline : [])
+  const deduped = new Map()
+  for (const rec of records ?? []) {
+    const recCell = rec.cell ?? cell ?? null
+    const recWorld = rec.world ?? world ?? null
+    const mapKey = `${recCell ?? ''}|${recWorld ?? ''}|${rec.screen}`
+    deduped.set(mapKey, { ...rec, cell: recCell, world: recWorld })
+  }
+  const perScreen = []
+  const allSeriousItems = []
+  const allUnnamedButtons = []
+  const ruleNodeTotals = {}
+
+  for (const rec of deduped.values()) {
+    const violations = Array.isArray(rec.violations) ? rec.violations : []
+    const rules = {}
+    const seriousItems = []
+    const unnamedButtons = []
+    let totalViolations = 0
+
+    for (const v of violations) {
+      const targets = violationTargets(v)
+      const nodeCount = Number(v.nodes ?? targets.length) || targets.length
+      totalViolations += nodeCount
+      rules[v.id] = (rules[v.id] ?? 0) + nodeCount
+      ruleNodeTotals[v.id] = (ruleNodeTotals[v.id] ?? 0) + nodeCount
+
+      const isSerious = SERIOUS_AXE_IMPACTS.has(v.impact)
+      const isUnnamedRule = UNNAMED_CONTROL_RULES.has(v.id)
+
+      for (const target of targets) {
+        const scopedKey = axeIssueKey({ cell: rec.cell, world: rec.world, screen: rec.screen, ruleId: v.id, selector: target.selector })
+        const screenScopedKey = axeIssueKey({ screen: rec.screen, ruleId: v.id, selector: target.selector })
+        const ruleScopedKey = `${rec.screen}::${v.id}`
+        const isBaselined = baselineSet.has(scopedKey) || baselineSet.has(screenScopedKey) || baselineSet.has(ruleScopedKey)
+        if (isUnnamedRule) {
+          const btn = {
+            screen: rec.screen,
+            cell: rec.cell,
+            world: rec.world,
+            ruleId: v.id,
+            impact: v.impact ?? 'critical',
+            selector: target.selector,
+            html: target.html,
+            isNew: !isBaselined,
+          }
+          unnamedButtons.push(btn)
+          allUnnamedButtons.push(btn)
+        }
+        if (isSerious) {
+          const item = {
+            key: scopedKey,
+            screen: rec.screen,
+            cell: rec.cell,
+            world: rec.world,
+            ruleId: v.id,
+            impact: v.impact,
+            selector: target.selector,
+            html: target.html,
+            help: v.help ?? '',
+            isNew: !isBaselined,
+          }
+          seriousItems.push(item)
+          allSeriousItems.push(item)
+        }
+      }
+    }
+
+    const seriousCount = seriousItems.length
+    const newSeriousItems = seriousItems.filter((item) => item.isNew)
+    const newSeriousCount = newSeriousItems.length
+    const screenLabel = [rec.cell, rec.world, rec.screen].filter(Boolean).join('/')
+    const status = !rec.reached ? `未到达（${rec.error ?? '未知'}）` : rec.error ? `扫描报错（${rec.error}）` : newSeriousCount > 0 ? `❌ 新严重 ${newSeriousCount}` : '✅ 0 新严重'
+    const unnamedText = unnamedButtons.length > 0
+      ? unnamedButtons.map((b) => `${b.selector}${b.html ? ` (${b.html.slice(0, 60)})` : ''}`).join('；')
+      : '无'
+    const line = `${screenLabel} | ${status} | 严重 ${seriousCount}（新 ${newSeriousCount}） | 无名控件：${unnamedText}`
+
+    perScreen.push({
+      cell: rec.cell,
+      world: rec.world,
+      screen: rec.screen,
+      reached: Boolean(rec.reached),
+      error: rec.error ?? null,
+      shot: rec.shot ?? null,
+      totalViolations,
+      seriousCount,
+      newSeriousCount,
+      unnamedButtons,
+      seriousItems,
+      rules,
+      line,
+    })
+  }
+
+  const errors = perScreen.filter((row) => !row.reached || Boolean(row.error)).length
+  const seriousCount = allSeriousItems.length
+  const newSeriousCount = allSeriousItems.filter((item) => item.isNew).length
+
+  return {
+    screens: perScreen.length,
+    reached: perScreen.filter((row) => row.reached && !row.error).length,
+    errors,
+    seriousCount,
+    newSeriousCount,
+    unnamedButtons: allUnnamedButtons,
+    newUnnamedButtons: allUnnamedButtons.filter((b) => b.isNew),
+    violations: ruleNodeTotals,
+    perScreen,
+    pass: newSeriousCount === 0 && errors === 0,
+  }
+}
+
+/** 生成「每屏一行」的 axe Markdown 摘要块（可直接嵌入晨报 / fullRun 报告）。 */
+export function formatAxeMarkdown(axeSummary) {
+  if (!axeSummary || axeSummary.screens === 0) {
+    return [
+      '## 1. 读屏（axe）',
+      '',
+      '- 状态：跳过（本轮未产出 axe 扫描记录；跳过 ≠ 通过）',
+      '',
+    ].join('\n')
+  }
+  const mdCell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
+  const verdict = axeSummary.pass
+    ? `✅ 通过（共 ${axeSummary.screens} 屏，新冒出来的严重问题 0 个）`
+    : `❌ 未通过（共 ${axeSummary.screens} 屏，新冒出来的严重问题 ${axeSummary.newSeriousCount} 个，扫描异常 ${axeSummary.errors} 屏）`
+  const lines = [
+    '## 1. 读屏（axe）',
+    '',
+    `- 结论：${verdict}`,
+    '- 口径：颜色对比度（`color-contrast`）仅在真浏览器里测量；每屏一行，新严重问题（`serious` / `critical`）须为 0。',
+    '',
+    '| 屏 | 状态 | 新严重问题 | 总违规节点 | 读不出的按钮 / 控件 |',
+    '|---|---|---:|---:|---|',
+    ...axeSummary.perScreen.map((row) => {
+      const name = [row.cell, row.world, row.screen].filter(Boolean).join('/')
+      const state = !row.reached ? `❌ 未到达：${row.error ?? '未知'}` : row.error ? `❌ 报错：${row.error}` : row.newSeriousCount > 0 ? '❌ 有新严重问题' : '✅ 正常'
+      const unnamed = row.unnamedButtons.length
+        ? row.unnamedButtons.map((b) => `\`${b.selector}\` (${b.ruleId})`).join('、')
+        : '—'
+      return `| ${mdCell(name)} | ${mdCell(state)} | ${row.newSeriousCount} | ${row.totalViolations} | ${mdCell(unnamed)} |`
+    }),
+    '',
+  ]
+  return lines.join('\n')
+}
 
 /** 弹层开着时底下那页的控件（M2）。 */
 export const isBehindLayer = (row) => row.scope === 'behind-layer'
@@ -58,16 +269,19 @@ export function problemClasses(row) {
 }
 
 /** 一个世界目录的事实汇总（第一段、第二段同一套口径，方便并排）。 */
-export function summarizeWorld(dir) {
+export function summarizeWorld(dir, { axeBaseline = [], cell = null, world = null } = {}) {
   const rows = readJsonl(path.join(dir, 'explore.jsonl'))
   const screens = readJsonl(path.join(dir, 'screens.jsonl'))
   const axe = readJsonl(path.join(dir, 'axe', 'axe.jsonl'))
   const runFiles = ['explore', 'popups', 'scan', 'both', 'steps'].map((mode) => path.join(dir, `explore-run.${mode}.json`)).filter((file) => fs.existsSync(file))
   const runs = runFiles.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')))
   const screenStarts = screens.filter((s) => !s.finished)
+  const axeRecords = extractWorldAxeRecords(axe, screenStarts, world ?? path.basename(dir))
+  const axeSummary = axeRecords.length > 0 ? summarizeAxeScreens(axeRecords, { baseline: axeBaseline, cell, world: world ?? path.basename(dir) }) : null
   const netFailures = rows.flatMap((row) => (row.netFailures ?? []).map((failure) => ({ screen: row.screen, key: row.key, method: failure.method ?? null, url: failure.url ?? null, status: failure.status ?? null, errorText: failure.errorText ?? null })))
   return {
     rows,
+    axeRecords,
     summary: {
       screens: screenStarts.length,
       screensReached: screenStarts.filter((s) => s.reached).length,
@@ -88,10 +302,47 @@ export function summarizeWorld(dir) {
       netFailures: { total: netFailures.length, byStatus: count(netFailures, (f) => String(f.status ?? f.errorText ?? '未知')), samples: netFailures.slice(0, 20) },
       hoveredFirst: rows.filter((r) => r.hoveredFirst).length,
       driftRestored: count(rows.filter((r) => r.drifter), (r) => r.drifter?.restoredBy ?? '没还原'),
-      axe: axe.length ? { screens: axe.length, reached: axe.filter((a) => a.reached).length, violations: count(axe.flatMap((a) => a.violations ?? []), (v) => v.id) } : null,
+      axe: axeSummary,
       runs: runs.map((run) => ({ mode: run.mode ?? null, segments: run.segments?.length ?? null, ms: run.ms ?? null, complete: run.complete ?? null, restarts: run.restarts ?? 0, resets: run.resets?.length ?? 0, freshProjects: run.freshProjects?.length ?? 0, ladders: run.ladders?.length ?? 0, freshWorlds: (run.segments ?? []).reduce((sum, seg) => sum + (seg.freshWorlds ?? 0), 0), toursEnded: (run.segments ?? []).reduce((sum, seg) => sum + (seg.toursEnded ?? 0), 0) })),
     },
   }
+}
+
+/** 扫描整个 run 目录（支持 <run>/<格>/<世界> 与 <run>/<世界> 两种布局）的 axe 记录并按屏一行汇总。 */
+export function summarizeRunAxe(runDir, { cells = null, baseline = [] } = {}) {
+  const run = path.resolve(runDir)
+  if (!fs.existsSync(run)) return summarizeAxeScreens([], { baseline })
+  const detectedCells = (cells ?? fs.readdirSync(run).filter((name) => /^(zh|en)-(light|dark)-\d+$/.test(name)))
+    .map((c) => c.trim())
+    .filter((c) => fs.existsSync(path.join(run, c)))
+    .sort()
+  const records = []
+  if (detectedCells.length > 0) {
+    for (const cell of detectedCells) {
+      for (const world of WORLDS) {
+        const dir = path.join(run, cell, world)
+        if (!fs.existsSync(dir)) continue
+        const screens = readJsonl(path.join(dir, 'screens.jsonl')).filter((s) => !s.finished)
+        const axe = readJsonl(path.join(dir, 'axe', 'axe.jsonl'))
+        for (const rec of extractWorldAxeRecords(axe, screens, world)) {
+          records.push({ ...rec, cell, world })
+        }
+      }
+    }
+  } else {
+    for (const world of WORLDS) {
+      const dir = path.join(run, world)
+      if (!fs.existsSync(dir)) continue
+      const screens = readJsonl(path.join(dir, 'screens.jsonl')).filter((s) => !s.finished)
+      const axe = readJsonl(path.join(dir, 'axe', 'axe.jsonl'))
+      for (const rec of extractWorldAxeRecords(axe, screens, world)) {
+        records.push({ ...rec, cell: null, world })
+      }
+    }
+    const rootAxe = readJsonl(path.join(run, 'axe.jsonl'))
+    for (const rec of rootAxe) records.push(rec)
+  }
+  return summarizeAxeScreens(records, { baseline })
 }
 
 /** 第一段 / 第二段同格同世界并排：按「没到达的原因」逐类比，外加点了几个。 */
@@ -118,32 +369,59 @@ function loadFeatures(inventoryDir) {
   return { file, features: (Array.isArray(json) ? json : json.features).filter((feature) => feature.level === '新手必会') }
 }
 
+function loadAxeBaseline(file) {
+  if (!file || !fs.existsSync(file)) return []
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  return Array.isArray(raw) ? raw : (raw.knownIssues ?? [])
+}
+
 function main() {
   const { values } = parseArgs({ options: {
     run: { type: 'string' }, 'inventory-dir': { type: 'string' }, cells: { type: 'string' },
     baseline: { type: 'string' }, 'baseline-cell': { type: 'string', default: 'zh-light-1100' },
+    'axe-baseline': { type: 'string' }, 'axe-only': { type: 'boolean', default: false },
+    'axe-report': { type: 'string' },
   } })
-  if (!values.run || !values['inventory-dir']) throw new Error('要 --run <run 目录> --inventory-dir <清点目录>')
+  if (!values.run) throw new Error('要 --run <run 目录>')
   const run = path.resolve(values.run)
+  const axeBaseline = loadAxeBaseline(values['axe-baseline'])
+  const requestedCells = values.cells ? values.cells.split(',') : null
+
+  if (values['axe-only']) {
+    const axe = summarizeRunAxe(run, { cells: requestedCells, baseline: axeBaseline })
+    const md = formatAxeMarkdown(axe)
+    fs.writeFileSync(path.join(run, 'axe-summary.json'), `${JSON.stringify(axe, null, 2)}\n`)
+    if (values['axe-report']) {
+      fs.mkdirSync(path.dirname(path.resolve(values['axe-report'])), { recursive: true })
+      fs.writeFileSync(path.resolve(values['axe-report']), md)
+    }
+    process.stdout.write(md)
+    if (!axe.pass) process.exitCode = 1
+    return
+  }
+
+  if (!values['inventory-dir']) throw new Error('要 --run <run 目录> --inventory-dir <清点目录>')
   const inventory = JSON.parse(fs.readFileSync(path.join(values['inventory-dir'], 'inventory.json'), 'utf8'))
   const items = Array.isArray(inventory) ? inventory : inventory.items
   const { file: featuresFile, features } = loadFeatures(values['inventory-dir'])
   const byId = new Map(items.map((item) => [item.id, item]))
-  const cells = (values.cells ? values.cells.split(',') : fs.readdirSync(run).filter((name) => /^(zh|en)-(light|dark)-\d+$/.test(name))).map((c) => c.trim()).filter((c) => fs.existsSync(path.join(run, c))).sort()
+  const cells = (requestedCells ?? fs.readdirSync(run).filter((name) => /^(zh|en)-(light|dark)-\d+$/.test(name))).map((c) => c.trim()).filter((c) => fs.existsSync(path.join(run, c))).sort()
 
   const perCell = {}
   const matchedAnywhere = new Set()
   const areaHits = {}
   const uiOnly = []
   const allRows = []
+  const allAxeRecords = []
   for (const cell of cells) {
     perCell[cell] = {}
     for (const world of WORLDS) {
       const dir = path.join(run, cell, world)
-      if (!fs.existsSync(path.join(dir, 'explore.jsonl'))) continue
-      const { rows, summary } = summarizeWorld(dir)
+      if (!fs.existsSync(path.join(dir, 'explore.jsonl')) && !fs.existsSync(path.join(dir, 'screens.jsonl')) && !fs.existsSync(path.join(dir, 'axe', 'axe.jsonl'))) continue
+      const { rows, axeRecords, summary } = summarizeWorld(dir, { axeBaseline, cell, world })
       perCell[cell][world] = summary
       allRows.push(...rows.map((row) => ({ ...row, cell })))
+      allAxeRecords.push(...axeRecords.map((rec) => ({ ...rec, cell, world })))
       for (const row of rows) {
         for (const { id } of row.inventory ?? []) {
           matchedAnywhere.add(id)
@@ -192,10 +470,15 @@ function main() {
       inventoryNotInUiByArea: count(inventoryNotInUi, (item) => item.area ?? '未标'),
     },
     passedAreas: [...passedAreas].sort(),
+    axe: summarizeAxeScreens(allAxeRecords, { baseline: axeBaseline }),
     perCell,
     samples: { uiNotInInventory: uiOnly.slice(0, 40), inventoryNotInUi: inventoryNotInUi.slice(0, 40).map((item) => ({ id: item.id, world: item.world, reach: item.reach })) },
   }
   fs.writeFileSync(path.join(run, 'coverage.json'), `${JSON.stringify(coverage, null, 2)}\n`)
+  if (values['axe-report']) {
+    fs.mkdirSync(path.dirname(path.resolve(values['axe-report'])), { recursive: true })
+    fs.writeFileSync(path.resolve(values['axe-report']), formatAxeMarkdown(coverage.axe))
+  }
 
   const verdicts = features.map((feature) => {
     const byCell = {}

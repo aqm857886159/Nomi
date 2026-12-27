@@ -84,7 +84,6 @@
     "electron/integrationCertification/operationLedger.test.ts": 3.2,
     "electron/integrationCertification/promotionJournal.test.ts": 4.5,
     "electron/mainWindowPresence.test.ts": 4.1,
-    "electron/noCommittedDerivedData.structure.test.ts": 4.6,
     "electron/parity/apimartDocsAlignRunPath.test.ts": 4.5,
     "electron/parity/apimartDocsBatch1Wire.test.ts": 8.0,
     "electron/parity/approvedBeforeUpgrade.test.ts": 3.9,
