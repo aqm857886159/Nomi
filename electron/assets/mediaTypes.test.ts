@@ -102,6 +102,11 @@ describe("acceptAttrForKinds", () => {
 // → 视频被送进 base64 图片通道（整个文件塞进 JSON body）→ 反代 413。
 // 文件名是人起的，字节是事实：扩展名认不出就读文件头。
 describe("contentTypeFromMagicBytes / resolveContentType（扩展名认不出时读字节）", () => {
+  it("区分二进制模型和开头提到 glTF 的文字", () => {
+    expect(contentTypeFromMagicBytes(new Uint8Array([103, 108, 84, 70, 2, 0, 0, 0, 20, 0, 0, 0]))).toBe("model/gltf-binary");
+    expect(contentTypeFromMagicBytes(new TextEncoder().encode("glTF is a file format"))).toBeNull();
+  });
+
   const head = (...parts: Array<number[] | string>) => {
     const bytes: number[] = [];
     for (const part of parts) {

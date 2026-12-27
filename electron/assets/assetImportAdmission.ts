@@ -1,8 +1,9 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { canonicalAssetFileName } from "./assetPaths";
-import { effectiveContentType } from "./storedAssetFile";
-import { admitMediaImport, mediaKindForImport, type MediaImportRejection, type MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
+import { readAssetHeader } from "./assetBytes";
+import { contentTypeFromMagicBytes } from "./mediaTypes";
+import { admitMediaImport, mediaImportSizeRejection, mediaKindForImport, type MediaImportRejection, type MediaImportSurfaceId, type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
 import { readStorageCapacity } from "./storageCapacity";
 
 /** 准入闸挡下时抛这个：调用方要把 rejection 里的数字讲给用户听，不许退化成一句「过大」。 */
@@ -17,31 +18,45 @@ export class MediaImportRejectedError extends Error {
  * 落盘前的**权威准入闸**（R28：防线建在最早同时握有磁盘事实与真实字节的那层）。
  * 渲染层会先用同一个 admitMediaImport 做预检以免白建节点——同一个函数两个调用者是派生，不是并行版。
  */
-export function assertAdmitted(
-  projectId: string | null,
+function checkImport(
+  capacity: StorageCapacity | null,
   fileName: string,
   contentType: string,
   sizeBytes: number,
   surface: MediaImportSurfaceId,
+  header?: Uint8Array,
 ): void {
+  // 助手引用的画布标题、剪贴板文件名和声明类型都可能与字节不符。
+  // 音频与视频可能共用容器（如 WebM），保留原有音频声明；GLB 则有独立的二进制标记。
+  if (surface === "agent-composer" && header) {
+    const detected = contentTypeFromMagicBytes(header);
+    if (detected === "model/gltf-binary") contentType = detected;
+    fileName = canonicalAssetFileName(fileName, contentType);
+  }
   const kind = mediaKindForImport(fileName, contentType);
   // 已入库的引用没有第二次写入，仍要验证格式和大小。
-  const admission = admitMediaImport(surface, { kind, sizeBytes }, projectId ? readStorageCapacity(projectId) : null);
+  const admission = admitMediaImport(surface, { kind, sizeBytes }, capacity);
   if (!admission.ok) throw new MediaImportRejectedError(admission, fileName);
 }
 
-// 画布标题可以随便改，不能借它的后缀覆盖收到的文件类型。
-export function assertAgentBytes(projectId: string, name: string, declared: string, bytes: Buffer): void {
-  const contentType = effectiveContentType(name, declared, bytes);
-  assertAdmitted(projectId, canonicalAssetFileName(name, contentType), contentType, bytes.length, "agent-composer");
+export function assertAdmitted(projectId: string | null, name: string, type: string, size: number, surface: MediaImportSurfaceId, header?: Uint8Array): void {
+  checkImport(projectId ? readStorageCapacity(projectId) : null, name, type, size, surface, header);
 }
 
-// 录音在挑选后还可能继续长。先查原件，再用同一判据守住拷贝中与待发布的实际字节数。
-export async function checkAgentFile(projectId: string | null, source: string, contentType: string) {
-  const name = path.basename(source);
+// 同一次复制只量一次余量。录音增长后仍受磁盘预留限制，最后也不重复扣掉刚写入的快照。
+export function captureAgentAdmission(projectId: string) {
+  const capacity = readStorageCapacity(projectId);
+  return (name: string, type: string, size: number, header?: Uint8Array) =>
+    checkImport(capacity, name, type, size, "agent-composer", header);
+}
+
+export function assertAgentSize(fileName: string, sizeBytes: number): void {
+  const oversized = mediaImportSizeRejection("agent-composer", sizeBytes);
+  if (oversized) throw new MediaImportRejectedError(oversized, fileName);
+}
+
+// 已入库的 @ 引用直接返回；待复制的原件还会在暂存时检查真实大小和类型。
+export async function assertAgentFile(projectId: string | null, source: string, contentType: string): Promise<void> {
   const { size } = await stat(source);
-  assertAdmitted(projectId, name, contentType, size, "agent-composer");
-  return (copiedBytes: number) => {
-    if (copiedBytes > size) assertAdmitted(projectId, name, contentType, copiedBytes, "agent-composer");
-  };
+  assertAdmitted(projectId, path.basename(source), contentType, size, "agent-composer", await readAssetHeader(source));
 }

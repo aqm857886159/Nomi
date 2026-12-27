@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { readAssetHeader } from './assetBytes'
 import fs from 'node:fs'
 import path from 'node:path'
 import { assertInsideWorkspace } from '../workspace/workspacePaths'
@@ -241,9 +242,15 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
   return uploadReceipt(receipt, context)
 }
 
-async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, meta: JsonRecord, signal?: AbortSignal): Promise<PreparedUpload> {
-  const hash = await contentHashForFile(snapshot, signal)
+// 助手的文件可能仍在录制。流中检查不反复查容量，私有快照与转码副本各自在发布前按真实字节准入。
+function stageSource(context: AssetWriteContext, source: string, snapshot: string, fileName: string, contentType: string, onProgress?: AssetCopyProgress) {
+  return copyFileWithProgress(source, snapshot, onProgress, context.checkUpload?.bind(null, fileName, contentType))
+}
+
+async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, meta: JsonRecord, context: AssetWriteContext): Promise<PreparedUpload> {
   const { size } = await fs.promises.stat(snapshot)
+  context.checkUpload?.(fileName, contentType, size, await readAssetHeader(snapshot))
+  const hash = await contentHashForFile(snapshot, context.signal)
   return { hash, size, fileName, contentType, meta, stagedPath: snapshot }
 }
 
@@ -263,7 +270,7 @@ async function importVideo(
       },
     }
     try {
-      if (typeof source === 'string') await copyFileWithProgress(source, snapshot, onCopyProgress)
+      if (typeof source === 'string') await stageSource(scoped, source, snapshot, fileName, contentType, onCopyProgress)
       else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal })
       scoped.assertCurrent()
       const original = await inspectVideoForImport(snapshot, fileName, signal)
@@ -277,9 +284,9 @@ async function importVideo(
         }
       }
       scoped.assertCurrent()
-      const sourceUpload = await prepareSnapshot(snapshot, fileName, contentType, meta, signal)
+      const sourceUpload = await prepareSnapshot(snapshot, fileName, contentType, meta, scoped)
       const derivative = playback ? await prepareSnapshot(playback.outputPath, playableMp4FileName(fileName), 'video/mp4',
-        { ...meta, playbackNormalizedFrom: playback.reason }, signal) : undefined
+        { ...meta, playbackNormalizedFrom: playback.reason }, scoped) : undefined
       const { receipt } = await commitUpload(scoped, sourceUpload, derivative)
       return await uploadReceipt(receipt, scoped, original)
     } catch (error) {
@@ -297,9 +304,9 @@ export async function persistPlaybackCopy(context: AssetWriteContext, original: 
   const stage = async (file: ProjectAssetSource, name: 'source' | 'playback') => {
     if (isGeneratedAssetMeta(file.meta)) throw new Error('generated_output_requires_verified_publish')
     const snapshot = path.join(staging, name)
-    await copyFileWithProgress(file.absolutePath, snapshot)
+    await stageSource(context, file.absolutePath, snapshot, file.fileName, file.contentType)
     const meta = finalizeAssetMeta({ kind: 'upload', ...file.meta })
-    const prepared = await prepareSnapshot(snapshot, file.fileName, file.contentType, meta, context.signal)
+    const prepared = await prepareSnapshot(snapshot, file.fileName, file.contentType, meta, context)
     if (name === 'source') {
       const verdict = await inspectMediaDecode({ kind: 'video', stagedPath: snapshot, byteLength: prepared.size,
         contentType: file.contentType, signal: context.signal })
@@ -326,7 +333,6 @@ export async function persistUploadFile(
   captured?: AssetWriteContext,
   onCopyProgress?: AssetCopyProgress,
   videoImport?: VideoImportOptions,
-  checkSize?: (bytes: number) => void,
 ) {
   const context = captured ?? await captureAssetWriteContext(projectId)
   context.assertCurrent()
@@ -335,9 +341,8 @@ export async function persistUploadFile(
   const staging = createUploadStagingDirSync(context.root)
   const snapshot = path.join(staging, 'content')
   try {
-    await copyFileWithProgress(source, snapshot, onCopyProgress, checkSize)
-    const prepared = await prepareSnapshot(snapshot, fileName, contentType, meta, context.signal)
-    checkSize?.(prepared.size)
+    await stageSource(context, source, snapshot, fileName, contentType, onCopyProgress)
+    const prepared = await prepareSnapshot(snapshot, fileName, contentType, meta, context)
     const { receipt } = await commitUpload(context, prepared)
     return await uploadReceipt(receipt, context)
   } finally {

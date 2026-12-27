@@ -32,3 +32,15 @@
 ## 如何拦住回退
 
 docs/engineering/framework-boundaries.json 的 Mantine 文件选择规则在助手和素材目录拒绝把上传对象的输入引用绑回独立文件框。useComposerAttachments.structure.test.ts 对照真实可选清单与准入种类，agent-ui-a-composer.walk.mjs 把带额外文字的文件放到真实输入区。新门槛不引入历史豁免。
+
+## 复制与取回也服从同一份准入
+
+Windows 的临时项目里，录音从 29 MiB 长到 31 MiB，原逻辑仍登记了 32,505,856 字节并发出一次更新。仓内 1,752 字节的 GLB 改名为 PNG，文件名与声明类型一起填错时，剪贴板与链接也都能登记。三条都能在改动前复现。
+
+| 现成能力 | 接入点 | Nomi 需要保留的判断 |
+| --- | --- | --- |
+| [Node 流水线](https://nodejs.org/docs/latest-v22.x/api/stream.html#streampipelinesource-transforms-destination-options)及 [ReadStream.bytesRead](https://nodejs.org/docs/latest-v22.x/api/fs.html#readstreambytesread) | assetImportProgress.ts 删掉两份累计计数。普通复制仍用 copyFile，需要进度或限额的复制共用同一条流 | 把当前字节数交给打开文件时取得的准入策略。文件变大不重复查磁盘，也不把刚写入的暂存文件扣两次 |
+| [Khronos 的 GLB 二进制头](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#glb-file-format-specification) | 生成、认证和附件都走 mediaTypes.ts 的同一份识别表，完整验证沿用 validateGlbStructure | 不让显示名和剪贴板声明盖过 GLB 文件头。共用容器的纯音频 WebM 保留音频语义 |
+| hardenedFetch 与 mediaImportPolicy | fetchProviderMedia 在取回时传入较小的限制。服务器报出大小和无长度流均在原下载器停止 | 用户看见的是原有拒收原因与数值。已入库引用没有再次写入，按助手的类型和大小复核 |
+
+覆盖实际目录写入、预留空间、引用复用、视频暂存和失败通知。远程返回由本地 Response 提供，走真实的大小限制代码。没有访问用户的项目、远程媒体或付费生成服务。Windows 用目录联接验证存储根重定向仍被拒，其他平台保留原来目录符号链接的断言。

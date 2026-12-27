@@ -167,6 +167,15 @@ export type MediaImportCandidate = {
   sizeBytes: number
 }
 
+/** 流还没有收完、类型尚不可信时，先按同一入口的硬上限停止读取。 */
+export function mediaImportSizeRejection(surfaceId: MediaImportSurfaceId, sizeBytes: number): Extract<MediaImportAdmission, { reason: 'over-hard-cap' }> | null {
+  const surface = MEDIA_IMPORT_SURFACES[surfaceId]
+  if (surface.hardCapBytes !== null && sizeBytes > surface.hardCapBytes) {
+    return { ok: false, reason: 'over-hard-cap', fileBytes: sizeBytes, capBytes: surface.hardCapBytes, because: surface.hardCapBecause || '' }
+  }
+  return null
+}
+
 /**
  * 这个文件能不能从这个入口进来。**所有入口的唯一判据**——渲染层调它做预检（免得先建节点
  * 再失败），主进程落盘前调同一个函数做权威闸门。同一个函数两个调用者 = 派生，不是并行版。
@@ -192,9 +201,8 @@ export function admitMediaImport(
     }
   }
   const sizeBytes = Number.isFinite(candidate.sizeBytes) && candidate.sizeBytes > 0 ? candidate.sizeBytes : 0
-  if (surface.hardCapBytes !== null && sizeBytes > surface.hardCapBytes) {
-    return { ok: false, reason: 'over-hard-cap', fileBytes: sizeBytes, capBytes: surface.hardCapBytes, because: surface.hardCapBecause || '' }
-  }
+  const oversized = mediaImportSizeRejection(surfaceId, sizeBytes)
+  if (oversized) return oversized
   const limit = diskLimitBytes(capacity, kind)
   if (limit !== null && sizeBytes > limit) {
     return {

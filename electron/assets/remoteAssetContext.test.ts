@@ -1,3 +1,4 @@
+import { IMPORT_DISK_RESERVE_BYTES, MEDIA_IMPORT_SURFACES } from '../shared/contracts/mediaImportPolicy'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { localAssetUrl } from './assetPaths'
@@ -12,7 +13,10 @@ vi.mock('./assetBytes', async importOriginal => {
   const actual = await importOriginal<typeof import('./assetBytes')>()
   return { ...actual, readAssetHeader: vi.fn(actual.readAssetHeader) }
 })
-vi.mock('../hardenedFetch', () => ({ hardenedFetch: mock.fetch }))
+vi.mock('../hardenedFetch', async importOriginal => ({
+  ...await importOriginal<typeof import('../hardenedFetch')>(),
+  hardenedFetch: mock.fetch,
+}))
 vi.mock('./assetEvents', () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAssetLocalizationStarted: vi.fn() }))
 const roots: string[] = []
 function temp() { const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-remote-context-')); roots.push(root); return root }
@@ -125,30 +129,45 @@ it('mention admission: checks the received bytes before publishing remote or inl
   expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
 })
 
-it('mention race: a recording growing after the initial check is never published', async () => {
+it.each([
+  { entry: 'mention', from: 29, to: 31, room: 64, reason: 'over-hard-cap' },
+  { entry: 'native', from: 29, to: 31, room: 64, reason: 'over-hard-cap' },
+  { entry: 'mention', from: 8, to: 16, room: 12, reason: 'no-disk-space' },
+])('$entry race: a recording growing from $from to $to MiB is rejected for $reason', async ({ entry, from, to, room, reason }) => {
   mock.root = temp()
   const { createProject, projectDirById } = await import('../projects/repository')
   const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { importLocalFile } = await import('./localFileImport')
   const { broadcastAssetsUpdated } = await import('./assetEvents')
   const project = createProject({ rootPath: temp(), name: 'recording', payload: {} })
-  const root = projectDirById(project.id)!
-  const source = path.join(root, 'live.wav')
-  const wav = silentWav()
-  const boundary = 29 * 1024 * 1024
-  fs.writeFileSync(source, wav.subarray(0, boundary), { flag: 'wx' })
+  const native = entry === 'native'
+  const source = path.join(native ? temp() : projectDirById(project.id)!, 'live.wav')
+  const mb = 1024 * 1024
+  const wav = silentWav(to * mb)
+  fs.writeFileSync(source, wav.subarray(0, from * mb), { flag: 'wx' })
   const read = (await vi.importActual<typeof import('./assetBytes')>('./assetBytes')).readAssetHeader
+  // 原生文件先判手机照片，第二次读头才在取大小之后。
+  if (native) vi.mocked(readAssetHeader).mockImplementationOnce(read)
   vi.mocked(readAssetHeader).mockImplementationOnce(async file => {
     expect(file).toBe(source)
     const head = await read(file)
-    fs.appendFileSync(file, wav.subarray(boundary))
+    fs.appendFileSync(file, wav.subarray(from * mb))
     return head
   })
-  const request = { projectId: project.id, kind: 'upload', surface: 'agent-composer', url: localAssetUrl(project.id, 'live.wav') }
-  const result = await importRemoteAsset(request, { untrustedRendererIpc: true }).catch((error: unknown) => error)
-  expect(fs.statSync(source).size).toBe(wav.length)
-  expect.soft(listProjectAssets({ projectId: project.id }).items).toEqual([])
-  expect.soft(broadcastAssetsUpdated).not.toHaveBeenCalled()
-  expect(result).toMatchObject({ rejection: { reason: 'over-hard-cap' } })
+  const capacity = await import('./storageCapacity')
+  const disk = vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({ freeBytes: IMPORT_DISK_RESERVE_BYTES + room * mb })
+  try {
+    const request = { projectId: project.id, kind: 'upload' as const, surface: 'agent-composer' }
+    const result = native
+      ? importLocalFile({ ...request, fileName: 'live.wav', contentType: 'audio/wav', sourcePath: source }, { allowSourcePath: true })
+      : importRemoteAsset({ ...request, url: localAssetUrl(project.id, 'live.wav') }, { untrustedRendererIpc: true })
+    await expect(result).rejects.toMatchObject({ rejection: { reason, fileBytes: wav.byteLength } })
+    expect(fs.statSync(source).size).toBe(wav.length)
+    expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
+    expect(broadcastAssetsUpdated).not.toHaveBeenCalled()
+  } finally {
+    disk.mockRestore()
+  }
 })
 
 it('mention race: an image keeps its real type even if the canvas title ends in .glb', async () => {
@@ -162,13 +181,13 @@ it('mention race: an image keeps its real type even if the canvas title ends in 
   await expect(importRemoteAsset(payload, { untrustedRendererIpc: true })).resolves.toMatchObject({ data: { contentType: 'image/png' } })
 })
 
-it('mention race: a remote GLB labelled as an image cannot be published as an agent attachment', async () => {
+it.each(['model/gltf-binary', 'image/png'])('mention race: a remote GLB labelled as an image (%s) cannot be published as an agent attachment', async contentType => {
   mock.root = temp()
   const { createProject } = await import('../projects/repository')
   const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
   const project = createProject({ rootPath: temp(), name: 'renamed-3d', payload: {} })
   const glb = fs.readFileSync(path.join(__dirname, '../../src/assets/director/props/kenney-wall.glb'))
-  mock.fetch.mockResolvedValueOnce({ bytes: glb, contentType: 'model/gltf-binary' })
+  mock.fetch.mockResolvedValueOnce({ bytes: glb, contentType })
   const payload = { projectId: project.id, kind: 'upload', surface: 'agent-composer', fileName: 'scene.png', url: 'https://example.com/media' }
   await expect(importRemoteAsset(payload, { untrustedRendererIpc: true })).rejects.toMatchObject({ rejection: { reason: 'unsupported-kind' } })
   expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
@@ -188,4 +207,57 @@ it('mention race: a stable project recording still uploads and can be reused', a
   await expect(importRemoteAsset({ ...request, url: saved.data.url }, { untrustedRendererIpc: true })).resolves.toMatchObject({ id: saved.id })
   expect(listProjectAssets({ projectId: project.id }).items).toHaveLength(1)
   expect(fs.readFileSync(source)).toEqual(audio)
+})
+
+it('native attachment: clipboard GLB masquerading as PNG never reaches the project', async () => {
+  mock.root = temp()
+  const { createProject } = await import('../projects/repository')
+  const { importLocalFile } = await import('./localFileImport')
+  const { listProjectAssets } = await import('./projectAssetStore')
+  const project = createProject({ rootPath: temp(), name: 'clipboard', payload: {} })
+  const bytes = fs.readFileSync(path.join(__dirname, '../../src/assets/director/props/kenney-wall.glb'))
+  const request = { projectId: project.id, kind: 'upload' as const, surface: 'agent-composer', fileName: 'wall.png', contentType: 'image/png', bytes }
+  await expect(importLocalFile(request)).rejects.toMatchObject({ rejection: { reason: 'unsupported-kind' } })
+  expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
+})
+
+it.each(['declared', 'streamed'])('remote attachment: %s excess stops in the existing downloader', async mode => {
+  mock.root = temp()
+  const { createProject } = await import('../projects/repository')
+  const { importRemoteAsset, listProjectAssets } = await import('./projectAssetStore')
+  const { hardenedFetch } = await vi.importActual<typeof import('../hardenedFetch')>('../hardenedFetch')
+  const project = createProject({ rootPath: temp(), name: 'limited', payload: {} })
+  const limit = MEDIA_IMPORT_SURFACES['agent-composer'].hardCapBytes!
+  const size = limit + 1
+  const headers = new Headers({ 'Content-Type': 'audio/wav' })
+  if (mode === 'declared') headers.set('Content-Length', String(size))
+  const body = mode === 'declared' ? new Uint8Array(1) : new Uint8Array(size)
+  mock.fetch.mockImplementationOnce((url, options) => hardenedFetch(url, options, {
+    fetch: async () => new Response(body, { headers }),
+    isApplicationProxyActive: () => false,
+  }))
+  const request = { projectId: project.id, kind: 'upload', surface: 'agent-composer', url: 'https://example.com/audio.wav', fileName: 'live.wav' }
+  await expect(importRemoteAsset(request, { untrustedRendererIpc: true })).rejects.toMatchObject({
+    rejection: { reason: 'over-hard-cap', fileBytes: size, capBytes: limit },
+    fileName: request.fileName,
+  })
+  expect(mock.fetch).toHaveBeenCalledWith(request.url, expect.objectContaining({ maxBytes: limit }))
+  expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
+})
+
+it('attachment budget: an audio-only WebM fits once and a video needs space for playback', async () => {
+  const capacity = await import('./storageCapacity')
+  const mb = 1024 * 1024
+  const disk = vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({ freeBytes: IMPORT_DISK_RESERVE_BYTES + 15 * mb })
+  try {
+    const { captureAgentAdmission } = await import('./assetImportAdmission')
+    const check = captureAgentAdmission('same-disk')
+    const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d])
+    expect(() => check('voice.weba', 'audio/webm', 10 * mb, webm)).not.toThrow()
+    expect(() => check('clip.webm', 'video/webm', 10 * mb, webm)).toThrow(/no-disk-space/)
+    expect(() => check('voice.weba', 'audio/webm', 16 * mb)).toThrow(/no-disk-space/)
+    expect(disk).toHaveBeenCalledTimes(1)
+  } finally {
+    disk.mockRestore()
+  }
 })
