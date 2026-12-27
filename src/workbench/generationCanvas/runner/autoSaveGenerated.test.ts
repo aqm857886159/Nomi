@@ -39,8 +39,8 @@ it.each([
 ] as const)('没存上（%s）→ 说 %i 句', async (reason, said) => {
   autoSave.mockResolvedValue({ ok: false, reason })
   autoSaveGenerated([result('image', 'nomi-local://1.png')], '', target)
-  await vi.waitFor(() => expect(autoSave).toHaveBeenCalledOnce())
-  await Promise.resolve()
+  expect(autoSave).toHaveBeenCalledOnce()
+  await autoSave.mock.results[0]!.value
   expect(push).toHaveBeenCalledTimes(said)
   if (said) expect(push.mock.calls[0]![0]).toMatchObject({ id: expect.stringContaining(target.immutableProjectUuid), reason, type: 'error', onAction: expect.any(Function) })
 })
@@ -49,7 +49,9 @@ it('另存接口中断也要提示；相同镜头名跨项目不合并，同一�
   autoSave.mockRejectedValueOnce(new Error('IPC closed')).mockResolvedValue({ ok: false, reason: 'failed' })
   autoSaveGenerated([result('image', 'a1'), result('video', 'a2')], '灯塔', target)
   autoSaveGenerated([result('image', 'b')], '灯塔', other)
-  await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(3), { timeout: 500 })
+  expect(autoSave).toHaveBeenCalledTimes(3)
+  await Promise.allSettled(autoSave.mock.results.map(call => call.value))
+  expect(push).toHaveBeenCalledTimes(3)
   const messages = push.mock.calls.map(([item]) => item)
   expect(messages.map(item => item.reason)).toEqual(['failed', 'failed', 'failed'])
   expect(messages.filter(item => item.id.includes(target.immutableProjectUuid))).toHaveLength(2)
