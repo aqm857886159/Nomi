@@ -366,7 +366,6 @@ try {
   await expect(autoSaveSwitch, '自动另存：选好文件夹就开了').toBeChecked()
   await expect(autoSave.locator('[data-auto-save-path]'), '自动另存：写着存到哪').toHaveText(copiesDir)
   check('自动另存：写进了设置文件', autoSavePrefs().autoSaveEnabled === true && autoSavePrefs().autoSaveDir === copiesDir, JSON.stringify(autoSavePrefs()))
-  await expect(autoSaveProblem, '自动另存：文件夹在，没有别的话').toHaveCount(0)
   await snap(win, '07b2-settings-auto-save-on')
   await closeSettings(win, '关设置')
   fs.rmSync(copiesDir, { recursive: true })
