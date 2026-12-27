@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
+import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { listRegisteredRootPaths } from "./workspaceRegistry";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins } from "./workspaceSyncBaseline";
 import { workspaceNomiDir } from "./workspacePaths";
 import { normalizeWorkspaceProjectRecord, type RecentWorkspaceEntry, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
@@ -29,9 +30,35 @@ export function isLegacyProjectSuppressed(rootPath: string): boolean {
   }
 }
 
-export function suppressLegacyProjectRediscovery(rootPath: string): void {
-  ensureWorkspaceFolders(rootPath);
-  fs.writeFileSync(removedFromLibraryMarkerPath(rootPath), `${Date.now()}\n`, "utf8");
+/** 移除时旧登记仍在。只认默认根里同一原生目录的改名，不能按项目 id 猜副本。 */
+export async function renamedNativeForRemoval(entry: RecentWorkspaceEntry, settingsRoot: string, defaultRoot: string) {
+  const parent = entry.nativeRootPath;
+  if (!entry.missing || entry.source !== "native" || !parent || parent !== path.resolve(defaultRoot)
+    || parent !== path.dirname(entry.rootPath)) return;
+  const instance = (await nativeOrigins(settingsRoot)).settled(entry.id)?.nativeInstance;
+  if (!instance) return;
+  try {
+    for (const child of await fsp.readdir(parent, { withFileTypes: true })) {
+      if (!child.isDirectory()) continue;
+      const rootPath = path.join(parent, child.name);
+      if (await nativeDirectoryInstanceAsync(rootPath) !== instance) continue;
+      const record = await readWorkspaceManifestSnapshotAsync(rootPath, { requireSettledIdentity: true });
+      if (record?.id === entry.id) return { rootPath, instance };
+    }
+  } catch {
+    // 默认根离线或项目身份无法确认时仍可摘登记，但不向未知目录写标记。
+    return;
+  }
+}
+
+export function suppressLegacyProjectRediscovery(rootPath: string, instance?: string): void {
+  if (instance) {
+    // 摘登记会等锁。目录被换过就收手，不建文件夹，也不覆写已有的文件或链接。
+    if (nativeDirectoryInstance(rootPath) !== instance || isLegacyProjectSuppressed(rootPath)) return;
+  } else {
+    ensureWorkspaceFolders(rootPath);
+  }
+  fs.writeFileSync(removedFromLibraryMarkerPath(rootPath), `${Date.now()}\n`, { flag: instance ? "wx" : "w" });
 }
 
 function stringOrFallback(value: unknown, fallback: string): string {

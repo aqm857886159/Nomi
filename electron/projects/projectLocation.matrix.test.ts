@@ -671,6 +671,22 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
     expectBoundTo(project.id, renamed);
   });
 
+  it("同号副本先于原件被扫到，列表后原件改名：只给原件打移除标记，副本原样", async () => {
+    await startApp();
+    const project = await createNative("不要碰我的副本");
+    const choice = projectDeleteChoice(await cardOf(project.id));
+    const copy = path.join(path.dirname(project.root), "000-copy");
+    fs.cpSync(project.root, copy, { recursive: true });
+    const renamed = path.join(path.dirname(project.root), "zzz-renamed");
+    fs.renameSync(project.root, renamed);
+    const before = treeSnapshot(copy);
+
+    await expect(deleteProject(project.id, choice.intent)).resolves.toEqual({ id: project.id, deleted: false });
+    await expectStaysRemoved(project.id);
+    expect(treeSnapshot(copy)).toEqual(before);
+    expect(fs.existsSync(path.join(renamed, ".nomi", "removed-from-library"))).toBe(true);
+  });
+
   it("外部文件夹，盘没插：只移除；盘插回来也不回到库里", async () => {
     await startApp();
     const drive = path.join(base, "Volumes", "外置盘");
