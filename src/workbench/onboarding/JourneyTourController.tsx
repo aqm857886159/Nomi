@@ -7,6 +7,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconPlayerPlay, IconPlug } from '@tabler/icons-react'
+import { DecisionBar } from '../../design'
 import { useModalInputLayer } from '../../design/modalInputLayer'
 import { useOnboardingModelAvailability } from '../../ui/onboarding/onboardingModelAvailability'
 import { cn } from '../../utils/cn'
@@ -61,31 +62,17 @@ export function JourneyTourController({ onStartReal }: { onStartReal: () => void
               </span>
             </div>
           ) : null}
-          <div className="flex items-center gap-2.5 mt-2">
-            <button
-              type="button"
-              onClick={() => {
-                finish()
-                onStartReal()
-              }}
-              className={cn(
-                'inline-flex items-center h-9 px-4 rounded-full border-0 cursor-pointer font-inherit',
-                'bg-nomi-ink text-nomi-paper text-body-sm font-medium transition-colors hover:bg-nomi-accent',
-              )}
-            >
-              {t('onboardingProviders.journey.startOwnStory')}
-            </button>
-            <button
-              type="button"
-              onClick={finish}
-              className={cn(
-                'inline-flex items-center h-9 px-4 rounded-full border border-nomi-line bg-nomi-paper cursor-pointer font-inherit',
-                'text-body-sm text-nomi-ink-80 transition-colors hover:bg-nomi-ink-05',
-              )}
-            >
-              {t('onboardingProviders.journey.browseFirst')}
-            </button>
-          </div>
+          <DecisionBar
+            size="md"
+            className="mt-2 w-full"
+            cancelLabel={t('onboardingProviders.journey.browseFirst')}
+            onCancel={finish}
+            primaryLabel={t('onboardingProviders.journey.startOwnStory')}
+            onPrimary={() => {
+              finish()
+              onStartReal()
+            }}
+          />
         </div>
       </div>
     )

@@ -2,7 +2,7 @@ import { IconAlertTriangle, IconCheck, IconChevronRight, IconPlayerPlayFilled } 
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { NomiLoadingMark, WorkbenchButton } from '../../design'
+import { DecisionBar, NomiLoadingMark, WorkbenchButton } from '../../design'
 import { buildNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 import { cn } from '../../utils/cn'
 import { ProductionDetails } from './ProductionDetails'
@@ -115,6 +115,26 @@ export function ProductionRunTaskCard({
   const routedGate = Boolean(view.gateKind && view.decisionHome === 'origin')
   // 取消是这张卡上唯一能点的东西（无主动作、无暂停）——推不动的坏 Run 就长这样。
   const onlyExit = !action && view.controls.length === 1 && view.controls[0] === 'cancel'
+  const pauseButton = view.controls.includes('pause') ? (
+    <WorkbenchButton size="sm" data-production-control="pause" disabled={actionInFlight} onClick={() => runAction(() => onControl('pause'))}>
+      {t('generationCommon.production.control.pause')}
+    </WorkbenchButton>
+  ) : null
+  // N4：取消不可逆，不与暂停等权——降为弱化文字键、放最左，hover 转危险色。
+  // 例外：这张卡上**没有别的可点**时（推不动的坏 Run），取消就是唯一出路，再压成灰色小字就又变成「没看到点的地方」。
+  // 没有竞争对象时降权没有意义，误点的防线本来也是那道 confirmDialog，不是把它藏起来。
+  const cancelButton = view.controls.includes('cancel') ? (
+    <WorkbenchButton
+      size="sm"
+      variant={onlyExit ? 'default' : 'text'}
+      data-production-control="cancel"
+      disabled={actionInFlight}
+      onClick={() => runAction(() => onControl('cancel'))}
+      className={onlyExit ? undefined : 'text-nomi-ink-40 hover:text-workbench-danger'}
+    >
+      {t('generationCommon.production.control.cancel')}
+    </WorkbenchButton>
+  ) : null
   // 内置客户端是产品专名（注册表 label，不进 i18n）；只有 nomi / external 两个通用词条走 i18n。
   const hostLabel = isBuiltinMcpClient(view.originHost)
     ? MCP_CLIENT_REGISTRY[view.originHost].label
@@ -281,60 +301,18 @@ export function ProductionRunTaskCard({
         </figure>
       ) : null}
 
-      <div className={cn('flex items-center gap-2')}>
-        {!routedGate && action ? (
-          <WorkbenchButton
-            data-production-primary-action
-            variant="primary"
-            className={cn('h-7 flex-1 text-micro')}
-            disabled={actionInFlight}
-            aria-busy={actionInFlight}
-            onClick={() => runAction(() => onPrimaryAction(action))}
-          >
-            <ActionIcon tone={view.tone} />
-            {t(`generationCommon.production.runAction.${action}`)}
-          </WorkbenchButton>
-        ) : null}
-        {view.controls.includes('pause') ? (
-          <WorkbenchButton
-            data-production-control="pause"
-            className={cn('h-7 flex-1 text-micro')}
-            disabled={actionInFlight}
-            onClick={() => runAction(() => onControl('pause'))}
-          >
-            {t('generationCommon.production.control.pause')}
-          </WorkbenchButton>
-        ) : null}
-        {/* N4：取消不可逆，不与暂停等权——降为弱化文字键，hover 转危险色。
-            例外：这张卡上**没有别的可点**时（推不动的坏 Run），取消就是唯一出路，
-            再压成灰色小字就又变成「没看到点的地方」。没有竞争对象时降权没有意义，
-            误点的防线本来也是那道 confirmDialog，不是把它藏起来。 */}
-        {view.controls.includes('cancel') ? (
-          onlyExit ? (
-            <WorkbenchButton
-              data-production-control="cancel"
-              className={cn('h-7 flex-1 text-micro')}
-              disabled={actionInFlight}
-              onClick={() => runAction(() => onControl('cancel'))}
-            >
-              {t('generationCommon.production.control.cancel')}
-            </WorkbenchButton>
-          ) : (
-            <button
-              type="button"
-              data-production-control="cancel"
-              disabled={actionInFlight}
-              onClick={() => runAction(() => onControl('cancel'))}
-              className={cn(
-                'shrink-0 text-micro text-nomi-ink-40 transition-colors',
-                'hover:text-workbench-danger disabled:text-nomi-ink-30',
-              )}
-            >
-              {t('generationCommon.production.control.cancel')}
-            </button>
-          )
-        ) : null}
-      </div>
+      {!routedGate && action ? (
+        <DecisionBar
+          leading={cancelButton}
+          middle={pauseButton}
+          primaryLabel={<><ActionIcon tone={view.tone} />{t(`generationCommon.production.runAction.${action}`)}</>}
+          primaryDisabled={actionInFlight}
+          primaryProps={{ 'data-production-primary-action': 'true', 'aria-busy': actionInFlight }}
+          onPrimary={() => runAction(() => onPrimaryAction(action))}
+        />
+      ) : cancelButton || pauseButton ? (
+        <div className="flex items-center justify-end gap-3">{cancelButton}{pauseButton}</div>
+      ) : null}
 
       {actionError ? (
         <p role="status" data-production-action-error className="text-caption text-workbench-danger">{actionError}</p>
