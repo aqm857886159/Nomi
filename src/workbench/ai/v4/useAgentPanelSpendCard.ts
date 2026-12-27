@@ -35,7 +35,6 @@ import { useModelLabels } from '../../generation/list/generationListModelLabels'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
-import { carriedReferences, shotsLeftWithoutReferences } from '../../generationCanvas/model/referenceInputSlots'
 import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
 import { droppedNodeIds, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { projectSpendCard, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
@@ -43,6 +42,7 @@ import { spendActionFailureCopy, type SpendActionOutcome } from './spendCardFail
 import { missingCardReasonOfUnreadable, missingInterventionCard } from './missingInterventionCard'
 import type { InterventionData } from './agentPanelV4Types'
 import type { SpendCardBodyProps } from './AgentPanelV4SpendCardBody'
+import { selectFilmOffer, type FilmOffer } from './remakeSpendCard'
 
 /**
  * 推过来的那份读结果 → 此刻卡上那一笔。`off`（本会话按配置没装这条面 / 还在起 / 已停）**不是失败**：
@@ -103,12 +103,12 @@ function droppedSignature(state: CanvasTables, ids: string, memo: { current: Sig
   })
 }
 
-/** 还没决定的那几镜里，别的都带着参考、就它没带的那几个节点（读的是节点此刻真会带的参考）。 */
-function bareSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
-  return memoSignature(state, ids, memo, () => [...shotsLeftWithoutReferences(new Map(ids.split('\n').flatMap((id) => {
-    const node = state.nodes.find((candidate) => candidate.id === id)
-    return node ? [[id, carriedReferences(node, state.nodes, state.edges)] as const] : []
-  })))].join('\n'))
+/** 这一批和照片子拍的那条新片是什么关系（第几镜、还剩几镜、谁没带产品图）。 */
+function filmSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => {
+    const film = selectFilmOffer(ids.split('\n'), state.nodes, state.edges)
+    return film ? JSON.stringify(film) : ''
+  })
 }
 
 /**
@@ -130,8 +130,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const precheckMemo = React.useRef<SignatureMemo | null>(null)
   const precheckKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? precheckSignature(state, undecidedIds, precheckMemo) : ''))
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
-  const bareMemo = React.useRef<SignatureMemo | null>(null)
-  const bareKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? bareSignature(state, undecidedIds, bareMemo) : ''))
+  const filmMemo = React.useRef<SignatureMemo | null>(null)
+  const filmKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? filmSignature(state, undecidedIds, filmMemo) : ''))
+  const film = React.useMemo(() => (filmKey ? JSON.parse(filmKey) as FilmOffer : null), [filmKey])
   const shotNodeIds = nodeIds.filter(Boolean).join('\n')
   const droppedMemo = React.useRef<SignatureMemo | null>(null)
   const droppedKey = useGenerationCanvasStore((state) => (canvasReady && shotNodeIds ? droppedSignature(state, shotNodeIds, droppedMemo) : ''))
@@ -149,7 +150,6 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
     const pricedItem = node ? priced?.[index] : undefined
-    const bare = Boolean(shot.nodeId) && bareKey.split('\n').includes(shot.nodeId!)
     return {
       // 画布还没载入完 / 不是这个项目的画布：不知道就不说已删除（按「在」算，交接那一步会再判一遍）。
       present: canvasReady ? Boolean(node) : true,
@@ -162,10 +162,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
       price: pricedItem?.price ?? null,
       ...(precheck ? { blocked: precheck } : {}),
-      ...(bare ? { bare } : {}),
       ...(shot.nodeId && droppedIds.has(shot.nodeId) ? { dropped: true } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, modelLabel, blocked, bareKey, droppedIds, priced, t])
+  }), [shots, nodes, canvasReady, designs, modelLabel, blocked, droppedIds, priced, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
@@ -182,8 +181,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     ? projectSpendCard(readable, facts, {
       busy,
       stopping: stoppingFor === readable.operationId && sendingNow,
+      film,
     }, t, { locale: i18n.language, unit: priceUnit })
-    : undefined), [readable, facts, busy, stoppingFor, sendingNow, t, i18n.language, priceUnit])
+    : undefined), [readable, facts, busy, stoppingFor, sendingNow, film, t, i18n.language, priceUnit])
 
   // 「完成时各亮一下」（SpendCardQ1 板 card.done）：卡自己关掉（每一镜都定了）那一刻，交出去的那几镜在画布上一起闪一下。
   // 用户点「取消」关掉的不闪（那是停下，不是完成）；卡换成了另一笔也不闪。只认这个会话里亲眼看着关掉的那一次，重开不补闪。

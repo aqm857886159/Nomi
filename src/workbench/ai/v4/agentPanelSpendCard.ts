@@ -20,6 +20,7 @@ import { priceTotalsText, printableQuote, sendCostPrinted } from '../../generati
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { InterventionData } from './agentPanelV4Types'
 import { formatSeconds } from '../../generation/list/generationListMediaFacts'
+import { filmConfirmLabel, filmNotices, type FilmOffer } from './remakeSpendCard'
 import { handOverFailureText } from './spendCardFailure'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
@@ -35,8 +36,6 @@ export type SpendCardShotFacts = Readonly<{
   aspect: string | null
   durationSec: number | null
   resolution: string | null
-  /** 这一批别的镜都带着参考、就它一件没带（`shotsLeftWithoutReferences`）：那一行要写出来。 */
-  bare?: boolean
   /** 节点此刻选的模型身份（「Nomi 选的」判据：它就是 Agent 起草时选的那个）。 */
   selected: Readonly<{ providerId: string; modelId: string }> | null
   /** 发起约价询问的供应商连接键（与 `sumPricesByUnit` 分桶同一来源）。 */
@@ -54,6 +53,8 @@ export type SpendCardView = Readonly<{
   busy: boolean
   /** 点了「取消」、宿主还没停稳。 */
   stopping: boolean
+  /** 这一批是照一条片子拍的那几镜（或给它们画的图）：按钮和说明行按那条片子说。 */
+  film?: FilmOffer | null
 }>
 
 export type SpendCardPointer = Readonly<{
@@ -75,7 +76,13 @@ export type SpendCardPointer = Readonly<{
   note?: string
 }>
 
-export type SpendCardNotice = Readonly<{ tone: 'danger' | 'neutral'; text: string; detail?: string }>
+export type SpendCardNotice = Readonly<{
+  tone: 'danger' | 'neutral'
+  text: string
+  detail?: string
+  /** 这一行当场能办掉：把 `sources` 那几张图接成 `targets` 那几镜的参考。 */
+  act?: Readonly<{ label: string; targets: readonly string[]; sources: readonly string[] }>
+}>
 
 /** 主按钮那一下做什么（宿主照它接线；卡上那颗按钮的字也是它定的）。 */
 type SpendCardPrimary =
@@ -194,14 +201,13 @@ export function spendCardCommonParams(facts: readonly SpendCardShotFacts[], t: T
   return line || undefined
 }
 
-/** 这一镜那一行第二行：和这一批共同值不一样的那几项（只写这一镜自己的值），别的镜都带着参考、就它没带也算；都一样就没有。 */
+/** 这一镜那一行第二行：和这一批共同值不一样的那几项（只写这一镜自己的值）；都一样就没有。 */
 function spendCardShotNote(fact: SpendCardShotFacts, differing: ReadonlySet<Dimension>, t: Translate, pickedByNomi = false): string | undefined {
   const line = joinParams([
     differing.has('model') ? modelText(fact.model, pickedByNomi, t) : null,
     differing.has('aspect') ? (fact.aspect ?? t('agentPanelV4.spendCard.summaryAuto')) : null,
     differing.has('resolution') ? fact.resolution : null,
     differing.has('duration') && fact.durationSec ? formatSeconds(fact.durationSec) : null,
-    fact.bare ? t('shotTable.remade.bare') : null,
   ])
   return line || undefined
 }
@@ -341,9 +347,10 @@ export function projectSpendCard(
   // 节点上点过 ↑ 的（画布接走了）或早先交出去的：卡上剩下的就说「生成剩下 N 段」（板 card.generate）。
   const remaining = has('taken') || has('sent') || has('unclear')
   // 一段都交不出去（全去掉了 / 还在落到画布上）：按钮置灰、只说「生成」，不印「全部生成（0）」。
-  const confirmLabel = single || count === 0 ? t('agentPanelV4.spendCard.generate')
+  const film = view.film ?? undefined
+  const confirmLabel = (film && filmConfirmLabel(film, sendable.map((entry) => entry.shot.nodeId!), t)) ?? (single || count === 0 ? t('agentPanelV4.spendCard.generate')
     : remaining ? t(saysVideo ? 'agentPanelV4.spendConfirmRemainingVideo' : 'agentPanelV4.spendConfirmRemainingImage', { count })
-      : t(saysVideo ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
+      : t(saysVideo ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count }))
   // 钱（统一部分报价规则，与批量条 / 确认卡共用 `sumPricesByUnit` + `priceTotalsText`）：
   // 已知镜价不同、或混有算不出价的镜时折叠明细印每镜价 + 仅含已知项的小计（不写成总价）；全未知（无已知价）整块不印。
   // 每镜已知那一格就是这一镜发送键上印的那一格（同一个出口 `sendCostPrinted`，逐字相同）；「同价」按印出来的字比。
@@ -353,8 +360,9 @@ export function projectSpendCard(
     return quote ? sendCostPrinted(quote, options.locale, options.unit, t) : null
   })
   const known = printed.filter((item): item is NonNullable<typeof item> => item !== null)
+  const vendorKeyOf = (entry: Entry): string => entry.facts.vendorKey ?? entry.facts.selected?.providerId ?? ''
   const totals = sumPricesByUnit(sendable.map((entry, index) => ({
-    vendorKey: entry.facts.vendorKey ?? entry.facts.selected?.providerId ?? '',
+    vendorKey: vendorKeyOf(entry),
     // 与 `printableQuote` 保持同一判据：非正数 / 坏价按未知处理，绝不当成 0 求和。
     price: printed[index] ? entry.facts.price : (entry.facts.price?.kind === 'local' ? entry.facts.price : null),
   })))
@@ -366,6 +374,9 @@ export function projectSpendCard(
   const notices: SpendCardNotice[] = []
   for (const entry of pick('blocked')) {
     notices.push({ tone: 'danger', text: t('agentPanelV4.spendCard.blockedNotice', { shot: entry.facts.shotRef, reason: handOverFailureText(entry.facts.blocked!, t) }) })
+  }
+  if (film) {
+    notices.push(...filmNotices(film, sendable.map((entry) => ({ nodeId: entry.shot.nodeId!, price: { vendorKey: vendorKeyOf(entry), price: entry.facts.price } })), t, options))
   }
   const summary = spendCardCommonParams(sendable.map((entry) => entry.facts), t, pickedByNomi)
   return {

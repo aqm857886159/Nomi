@@ -3,8 +3,10 @@
 // 这里只把投影出来的行数据交过去（`usePublishSpendOfferRows`）；条上也没有可改的东西，想改点那一行去节点里改（设计系统 §1.0）。
 //
 // 共同参数那一行（板 ask.params）：模型（Nomi 选的）· 比例 · 清晰度 · 时长，逐镜不同的那一项不写在这里、回到各自那一行。
-// 说明行（失败原因 / 交不出去的那一镜 / 素材托管披露）照旧。3 段和 12 段条一样高：条上没有一样东西随段数变多。
+// 说明行：失败原因 / 交不出去的那一镜 / 素材托管披露；照片子拍的那几镜另有两句（`remakeSpendCard`）。3 段和 12 段条一样高：条上没有一样东西随段数变多。
 import React, { type JSX } from 'react'
+import { WorkbenchButton } from '../../../design'
+import { addPictureReferences } from '../../generationCanvas/quickActions/nodeInputActions'
 import { IconAlertTriangle } from './AgentPanelV4Icons'
 import type { SpendCardNotice, SpendCardPointer } from './agentPanelSpendCard'
 import { usePublishSpendOfferRows } from './spendCardOfferRows'
@@ -26,9 +28,19 @@ export type SpendCardBodyProps = Readonly<{
 }>
 
 /** 说明行：没成的原因（警示图标 + 原因 + 别的几段此刻怎样），或者一行中性的披露（素材托管）。 */
-function SpendCardNoticeLine({ notice }: { notice: SpendCardNotice }): JSX.Element {
+function SpendCardNoticeLine({ notice, busy }: { notice: SpendCardNotice; busy: boolean }): JSX.Element {
   if (notice.tone === 'neutral') {
     return <p className="m-0 text-micro text-nomi-ink-60" data-v4-block="spend-notice" data-tone="neutral">{notice.text}</p>
+  }
+  const { act } = notice
+  if (act) {
+    return (
+      <div className="flex min-w-0 items-start gap-1.5 text-caption text-nomi-danger-ink" data-v4-block="spend-notice" data-tone="danger">
+        <IconAlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
+        <span className="min-w-0 flex-1">{notice.text}</span>
+        <WorkbenchButton className="h-5 shrink-0 px-2 text-caption text-nomi-ink underline underline-offset-2 disabled:opacity-60" disabled={busy} onClick={() => addPictureReferences(act.targets, act.sources)}>{act.label}</WorkbenchButton>
+      </div>
+    )
   }
   return (
     <div className="flex min-w-0 items-start gap-2 text-body-sm text-nomi-ink" data-v4-block="spend-notice" data-tone="danger">
@@ -54,7 +66,7 @@ export function AgentPanelV4SpendCardBody({ operationId, pointers, summary, noti
       {summary ? (
         <p className="m-0 min-w-0 truncate text-caption text-nomi-ink-80" data-v4-block="spend-params" title={summary}>{summary}</p>
       ) : null}
-      {notices.map((notice) => <SpendCardNoticeLine key={`${notice.tone}:${notice.text}`} notice={notice} />)}
+      {notices.map((notice) => <SpendCardNoticeLine key={`${notice.tone}:${notice.text}`} notice={notice} busy={busy} />)}
     </div>
   )
 }
