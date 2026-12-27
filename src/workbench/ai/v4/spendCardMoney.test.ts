@@ -39,7 +39,7 @@ function card(facts: readonly SpendCardShotFacts[], options: Partial<SpendCardMo
   }, facts, { busy: false, stopping: false, ...view }, t, { locale: 'zh-CN', unit: 'cny', payee: PAYEE, ...options })!
 }
 const cells = (facts: readonly SpendCardShotFacts[], options: Partial<SpendCardMoneyOptions> = {}) =>
-  Object.fromEntries(card(facts, options).tier!.cells.map(({ value, price }) => [value, price?.text]))
+  Object.fromEntries(card(facts, options).tier!.cells.map(({ value, price }) => [value, price]))
 const three = (at: StarterVideoResolution = '480p') => [starterShot(at), starterShot(at), starterShot(at)]
 
 describe('两格写的是整批的数，按钮写的是选中那一格的数', () => {

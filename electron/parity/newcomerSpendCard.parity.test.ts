@@ -196,7 +196,7 @@ async function openCard(): Promise<{ update: () => Promise<void> }> {
   return { update };
 }
 
-const cells = (): Record<string, string | undefined> => Object.fromEntries(card.body!.tier!.cells.map((cell) => [cell.value, cell.price?.text]));
+const cells = (): Record<string, string | undefined> => Object.fromEntries(card.body!.tier!.cells.map((cell) => [cell.value, cell.price]));
 
 const said = (usd: number): string => `约 ${formatCreditValue(usd * 10, "zh-CN")} 积分`;
 

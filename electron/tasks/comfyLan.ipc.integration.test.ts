@@ -192,8 +192,8 @@ describe("LAN ComfyUI", () => {
       unknownCount: 0, includesLowerBound: false, itemCount: 2,
     });
     expect(printed).toEqual([
-      { parts: [{ text: "约 12 点", unit: "credits" }], amount: "约 12 点", unknownCount: 0 },
-      { parts: [{ text: "about 12 credits", unit: "credits" }], amount: "about 12 credits", unknownCount: 0 },
+      { parts: [{ text: "约 12 点", unit: "credits" }], amount: "约 12 点", bare: "12 点", unknownCount: 0 },
+      { parts: [{ text: "about 12 credits", unit: "credits" }], amount: "about 12 credits", bare: "12 credits", unknownCount: 0 },
     ]);
     expect(ipc.cards).toEqual([]);
     expect(requests).toEqual([]);
