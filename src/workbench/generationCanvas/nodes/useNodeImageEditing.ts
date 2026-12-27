@@ -121,11 +121,12 @@ export function nodeActiveResultKey(node: Pick<GenerationCanvasNode, 'id' | 'res
   return `${node?.id ?? ''}:${node?.result?.id ?? ''}:${node?.result?.url ?? ''}`
 }
 
-/** 画布卡与列表详情共用的内联提示自动清理：进入排队/生成、打开白板或切主图版本时清本地反馈，白板打开顺带清保留的旧错误。 */
+/** 画布卡与列表详情共用的内联提示自动清理：进入排队/生成、打开白板、切主图版本或新增出边时清本地反馈，白板/出边顺带清保留的旧错误。 */
 export function useNodeNoticeAutoClear(
   node: GenerationCanvasNode | undefined,
   whiteboardOpen: boolean,
   onClear: () => void,
+  hasNotice = false,
 ): void {
   const resultKey = nodeActiveResultKey(node)
   const prevResultKeyRef = React.useRef(resultKey)
@@ -143,6 +144,27 @@ export function useNodeNoticeAutoClear(
       }
     }
   }, [node, onClear, resultKey, whiteboardOpen])
+
+  const nodeId = node?.id
+  const activeNotice = Boolean(hasNotice || (node && nodePreservedResultFailure(node)))
+  React.useEffect(() => {
+    if (!activeNotice || !nodeId) return
+    const countOutgoing = (edges: readonly { source: string }[]) =>
+      edges.reduce((count, edge) => (edge.source === nodeId ? count + 1 : count), 0)
+    let prevCount = countOutgoing(useGenerationCanvasStore.getState().edges)
+    return useGenerationCanvasStore.subscribe((state, prev) => {
+      if (state.edges === prev.edges) return
+      const nextCount = countOutgoing(state.edges)
+      if (nextCount > prevCount) {
+        onClear()
+        const current = state.nodes.find((item) => item.id === nodeId)
+        if (current && nodePreservedResultFailure(current)) {
+          useGenerationCanvasStore.getState().dismissNodeError(nodeId)
+        }
+      }
+      prevCount = nextCount
+    })
+  }, [activeNotice, nodeId, onClear])
 }
 
 export type NodeImageEditing = {

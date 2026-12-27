@@ -6,7 +6,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { DynamicModelControl } from '../nodes/controls/parameterControlModel'
 import type { VendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
 import { useRegionEditCost, type SendCost } from '../spend/useSendCost'
-import { freezeRegionEdit, type RegionRect } from './regionEdit'
+import { freezeRegionEdit, paintToPng, regionEditSizeBlock, regionEditSourceOf, type RegionRect } from './regionEdit'
 import { sendRegionEdit } from './regionEditAsk'
 import { chooseRegionEdit, regionEditControls, regionEditModelToAdd, type RegionEditChoice, type RegionEditPick } from './regionEditModels'
 import { peekRegionBefore, useMeasuredRegionSource, useRegionSourceSize, type RegionEditDraft } from './regionEditSession'
@@ -67,8 +67,12 @@ export function useRegionEditOffer({ node, draft, options, readMappings }: {
   const send = async (): Promise<void> => {
     if (missing || !node || !pick || !draft.rect) return
     peekRegionBefore(null)
-    // 发出去的圈图按量过的原图画（卡上记的大小只够判断收不收）。
-    const request = freezeRegionEdit({ node, size: measured, rect: draft.rect, text, meta: pick.meta, spec: pick.spec })
+    // 发出去的圈图按量过的原图异步画（卡上记的大小只够判断收不收）。
+    if (!regionEditSourceOf(node) || regionEditSizeBlock(pick.spec, measured)) {
+      throw new Error(t('generationCommon.regionEdit.failed'))
+    }
+    const pngUrl = await paintToPng(pick.spec.paint, draft.rect, measured)
+    const request = freezeRegionEdit({ node, size: measured, rect: draft.rect, text, meta: pick.meta, spec: pick.spec }, () => pngUrl)
     if (typeof request === 'string') throw new Error(t('generationCommon.regionEdit.failed'))
     await sendRegionEdit(node.id, request)
   }

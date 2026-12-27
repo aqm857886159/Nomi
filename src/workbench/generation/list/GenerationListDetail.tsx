@@ -200,7 +200,8 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
     setFeedback(null)
     setInlineFailure(null)
   }, [])
-  useNodeNoticeAutoClear(node, whiteboardOpen, clearNotices)
+  const hasNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim())
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearNotices, hasNotice)
   const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined

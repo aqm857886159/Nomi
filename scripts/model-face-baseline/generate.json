@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
+  "description": "Run drafted shots or edit one picture area under user approval. After add_shots/add_anchors/update_shots when asked, for drafts (shotIds), or partial image edits (area). Not for prices (look_at_canvas) or unrequested runs; edit via update_shots. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -11,6 +11,15 @@
         "operationId": "op-1"
       },
       "when": "Ask the user to approve a draft, and learn what he decided:"
+    },
+    {
+      "arguments": {
+        "area": {
+          "change": "杯子换成红的",
+          "nodeId": "node-7"
+        }
+      },
+      "when": "Change only the part of a picture he boxed:"
     }
   ],
   "execution": {
@@ -28,8 +37,66 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
+      "area": {
+        "additionalProperties": false,
+        "description": "Edit one area of a picture instead of operationId (box defaults to drawn boxedArea).",
+        "properties": {
+          "box": {
+            "additionalProperties": false,
+            "description": "0-1 box.",
+            "properties": {
+              "bottom": {
+                "description": "Bottom 0-1.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "left": {
+                "description": "Left 0-1.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "right": {
+                "description": "Right 0-1.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "top": {
+                "description": "Top 0-1.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "left",
+              "top",
+              "right",
+              "bottom"
+            ],
+            "type": "object"
+          },
+          "change": {
+            "description": "maxLength=2000.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "maxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId",
+          "change"
+        ],
+        "type": "object"
+      },
       "operationId": {
-        "description": "Plan operationId.\nmaxLength=160.",
+        "description": "Plan operationId (drafted shots).\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
@@ -44,9 +111,6 @@
         "type": "array"
       }
     },
-    "required": [
-      "operationId"
-    ],
     "type": "object"
   }
 }

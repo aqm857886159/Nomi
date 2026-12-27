@@ -113,27 +113,11 @@ function BaseGenerationNodeImpl({
   const [failureStripSpace, setFailureStripSpace] = React.useState(0)
   const belowRowSpace = sampleRowSpace + failureStripSpace
   const hasBelowNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim() || nodePreservedResultFailure(node))
-  const outgoingEdgeCount = useGenerationCanvasStore((state) => (
-    hasBelowNotice ? state.edges.filter((edge) => edge.source === node.id).length : 0
-  ))
-  const prevOutgoingEdgeCountRef = React.useRef<number | null>(null)
   const clearBelowNotices = React.useCallback(() => {
     setFeedback(null)
     setInlineFailure(null)
   }, [])
-  useNodeNoticeAutoClear(node, whiteboardOpen, clearBelowNotices)
-  React.useEffect(() => {
-    if (!hasBelowNotice) {
-      prevOutgoingEdgeCountRef.current = null
-      return
-    }
-    if (prevOutgoingEdgeCountRef.current !== null && outgoingEdgeCount > prevOutgoingEdgeCountRef.current) {
-      setFeedback(null)
-      setInlineFailure(null)
-      if (nodePreservedResultFailure(node)) useGenerationCanvasStore.getState().dismissNodeError(node.id)
-    }
-    prevOutgoingEdgeCountRef.current = outgoingEdgeCount
-  }, [hasBelowNotice, outgoingEdgeCount, node])
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearBelowNotices, hasBelowNotice)
   const [hovered, setHovered] = React.useState(false)
   const [focusedWithin, setFocusedWithin] = React.useState(false)
   const showHoverTimelineHandle = !readOnly && (hovered || focusedWithin)

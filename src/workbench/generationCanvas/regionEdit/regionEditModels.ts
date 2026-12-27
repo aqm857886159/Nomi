@@ -29,7 +29,7 @@ const optionOf = (options: readonly ModelOption[], meta: Record<string, unknown>
 
 /** 写字框里露出的参数：只有清晰度和画质。比例跟着原图；成图和原图一样大的模型连清晰度也不用选。 */
 export function regionEditControls({ option, spec, meta }: RegionEditPick): DynamicModelControl[] {
-  const mode = regionEditModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }))
+  const mode = regionEditModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }), option.vendor ?? null)
   return resolveRenderedControls(option, meta, true, false, { plannedModeId: mode?.id }).filter((control) =>
     parameterControlRole(control) === 'resolution' ? !spec.keepsSourceSize : control.key === 'quality')
 }

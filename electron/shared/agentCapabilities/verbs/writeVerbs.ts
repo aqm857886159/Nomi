@@ -202,9 +202,9 @@ export function writeVerbs(): VerbDeclaration[] {
   const generate: VerbDeclaration = {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
-      does: "Request generation of drafted shots, or an edit of one area of a finished picture, under the user's approval policy.",
-      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). area: when he wants only part of an existing picture changed.",
-      notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
+      does: "Run drafted shots or edit one picture area under user approval.",
+      useWhen: "After add_shots/add_anchors/update_shots when asked, for drafts (shotIds), or partial image edits (area).",
+      notWhen: "Not for prices (look_at_canvas) or unrequested runs; edit via update_shots.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
@@ -298,10 +298,10 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "stage_shot", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "director.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Build or change a 3D-BOX director plan for blocking and camera reference video.",
-      useWhen: "Describing 3D scene blocking/cameras or patching an existing preview.",
-      notWhen: "Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
-      params: `Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
+      does: "Build or patch a 3D-BOX blocking and camera preview.",
+      useWhen: "3D scene blocking/cameras or patching a preview.",
+      notWhen: "Not final media (generate), prompts (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact).",
+      params: `New: plan (+ target.shotId). Patch: target.directorNodeId, baseRevision, edits. ${DIRECTOR_PLAN_MODEL_GUIDELINES}`,
     },
     schema: directorStageShotModelSchema,
     examples: [
