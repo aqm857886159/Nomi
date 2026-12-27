@@ -5,7 +5,7 @@ import { bundleProduct, openProductPage } from '../../../design/productPage.test
 
 // 画布最下面永远一排（#222）。量的是真组件在真浏览器里的矩形，挂载入口就是产品的画布浮层。
 // 632 = 最小窗口 700 时画布的宽（外壳左栏 60 + 边距 8）。
-const WIDTHS = [632, 700, 814, 1100]
+const WIDTHS = [632, 644, 700, 814, 1100]
 
 async function measure(page: Page) {
   return page.evaluate(() => {
@@ -15,11 +15,30 @@ async function measure(page: Page) {
       const b = el.getBoundingClientRect()
       return b.width > 0 && b.height > 0 ? { left: b.left, right: b.right, top: b.top, bottom: b.bottom } : null
     }
+    // 在任何自动滚动之前，逐个检查中心和左右内缘。外框留白不代表最右侧的流程能点到。
+    const controls = [...document.querySelectorAll<HTMLElement>(
+      '[data-canvas-bottom-row] button, [data-canvas-bottom-row] select, [data-shell-agent-collapsed-capsule]',
+    )]
+    const misses = controls.flatMap((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      const y = (top + bottom) / 2
+      const name = el.dataset.addIntent ?? el.dataset.viewOption ?? el.getAttribute('aria-label') ?? el.tagName
+      const xs = [left + 2, (left + right) / 2, right - 2]
+      const missed = xs.filter((x) => !el.contains(document.elementFromPoint(x, y)))
+      return missed.length || el.matches(':disabled') ? [{ name, left, right, missed }] : []
+    })
     return {
       stage: rect('[data-stage]')!,
       nav: rect('.generation-canvas-v2__zoom-bar'),
       help: rect('[data-view-option="controls-help"]'),
       add: rect('.generation-canvas-v2-toolbar'),
+      nomi: rect('[data-shell-agent-collapsed-capsule]'),
+      intents: controls.flatMap((el) => el.dataset.addIntent ? [el.dataset.addIntent] : []),
+      navCount: document.querySelectorAll('.generation-canvas-v2__zoom-bar button').length,
+      more: rect('[data-canvas-add-more]'),
+      minTarget: Math.min(...controls.filter((el) => el.closest('.generation-canvas-v2-toolbar')).map((el) => el.getBoundingClientRect().width)),
+      workflow: rect('.generation-canvas-v2-toolbar select'),
+      misses,
       addTops: [...new Set([...document.querySelectorAll('.generation-canvas-v2-toolbar [data-add-intent]')].map((el) => Math.round(el.getBoundingClientRect().top)))],
     }
   })
@@ -33,16 +52,31 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
       import { ReactFlowProvider } from '@xyflow/react'
       import './src/i18n'
       import { GenerationCanvasReactFlowOverlays } from './src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays'
+      import { ShellAgentHost } from './src/ui/app-shell/shell/ShellAgentHost'
+      import { collapseAgent } from './src/ui/app-shell/shell/agentFormStore'
+      import { captureCanvasWorkflowTemplate } from './src/workbench/generationCanvas/plugins/canvasWorkflowTemplates'
+      import { useGenerationCanvasStore as useCanvas } from './src/workbench/generationCanvas/store/generationCanvasStore'
 
       const node = { id: 'n1', kind: 'image', title: 'n', categoryId: 'shots', position: { x: 0, y: 0 }, status: 'idle', meta: {} }
+      const templates = [
+        captureCanvasWorkflowTemplate([{ ...node, kind: 'text' }], [], [node.id], '分镜说明', 'notes'),
+        captureCanvasWorkflowTemplate([node], [], [node.id], '分镜图片', 'shot'),
+      ]
+      collapseAgent('generation')
+      ;(window as any).__kinds = () => useCanvas.getState().nodes.map((n) => n.kind)
       const noop = () => {}
       function Stage() {
         const [width, setWidth] = React.useState(1100)
-        ;(window as any).__setWidth = setWidth
+        const [corner, setCorner] = React.useState(null)
+        const nodes = useCanvas((state) => state.nodes)
+        ;(window as any).__setStage = (width, saved) => {
+          useCanvas.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], workflowTemplates: saved ? templates : [] })
+          setWidth(width)
+        }
         return <div data-stage style={{ position: 'relative', width, height: 500 }}>
           <ReactFlowProvider>
             <GenerationCanvasReactFlowOverlays
-              readOnly={false} activeCategoryId="shots" nodes={[node]} allNodes={[node]} screenshotOverlay={null}
+              readOnly={false} activeCategoryId="shots" nodes={nodes} allNodes={nodes} screenshotOverlay={null}
               contextNodeMenu={null} connectionCreateMenu={null} assetInputPicker={null} frameMenu={null} arrivalHint={null}
               hasBatchPlanPreview={false} zoom={1} zoomPercent={100} offset={{ x: 0, y: 0 }} stageSize={{ width, height: 500 }}
               minimapVisible={false} frameToolArmed={false} getInsertionPosition={() => ({ x: 0, y: 0 })}
@@ -52,6 +86,10 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
               onTidy={noop} onZoomTo={noop} onFrameMenuAction={noop} onToggleFrameTool={noop} onGoToArrivals={noop}
             />
           </ReactFlowProvider>
+          <div className="pointer-events-none absolute right-4 bottom-4 z-[8] flex flex-col items-end gap-2" data-generation-corner-column>
+            <div ref={setCorner} className="flex h-10 items-center" data-generation-agent-corner-slot />
+          </div>
+          {corner && <ShellAgentHost surface="generation" dockTarget={null} cornerTarget={corner} agent={null} />}
         </div>
       }
       createRoot(document.getElementById('root')).render(<MantineProvider><Stage /></MantineProvider>)
@@ -61,11 +99,23 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
     const page = await browser.newPage({ viewport: { width: 1280, height: 700 } })
     await openProductPage(page, { scripts: [script], styles: [freshTailwindCss()] })
     await assertTailwindApplied(page, 'canvas bottom row')
-    await page.locator('.generation-canvas-v2-toolbar').waitFor()
-    for (const width of WIDTHS) {
-      await page.evaluate((w) => (window as unknown as { __setWidth: (n: number) => void }).__setWidth(w), width)
+    await page.locator('[data-shell-agent-collapsed-capsule]').waitFor()
+    const menu = page.locator('.generation-canvas-v2-toolbar select')
+    const cases = WIDTHS.flatMap((width) => [false, true].map((saved) => ({ width, saved })))
+    for (const { width, saved } of cases) {
+      await page.evaluate(({ width, saved }) => {
+        (window as unknown as { __setStage: (n: number, saved: boolean) => void }).__setStage(width, saved)
+      }, { width, saved })
+      await page.locator('.generation-canvas-v2-toolbar').waitFor()
+      await expect.poll(() => menu.count()).toBe(Number(saved))
       await expect.poll(() => page.locator('[data-stage]').evaluate((el) => el.getBoundingClientRect().width)).toBe(width)
-      const { stage, nav, help, add, addTops } = await measure(page)
+      const { stage, nav, help, add, addTops, nomi, more, workflow, intents, navCount, misses, minTarget } = await measure(page)
+      const context = `${width}px / ${saved ? '已有流程' : '无流程'}`
+      expect(intents, context).toEqual(expect.arrayContaining(['image', 'video', 'audio', 'text', 'clip', 'import-file']))
+      expect(navCount, context).toBeGreaterThanOrEqual(7)
+      expect([!!nomi, !!more, !!workflow], context).toEqual([true, true, saved])
+      expect.soft(misses, context).toEqual([])
+      expect.soft(minTarget, context).toBeGreaterThanOrEqual(28)
       // 先要三样都看得见：全藏掉时「互不相交」会自动成立。
       expect({ width, nav: !!nav, help: !!help, add: !!add }).toEqual({ width, nav: true, help: true, add: true })
       expect.soft(addTops, `${width}: 加东西那条折行了`).toHaveLength(1)
@@ -75,6 +125,24 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
       expect.soft(add!.left - help!.right, `${width}: 加东西压住帮助`).toBeGreaterThanOrEqual(0)
       // 右下角给收起的 Nomi 留的位置（36px + 右边距 16px）。
       expect.soft(stage.right - add!.right, `${width}: 加东西伸进右下角`).toBeGreaterThanOrEqual(52)
+      expect.soft(stage.right - nomi!.left, context).toBe(52)
+      expect.soft(Math.abs((nomi!.top + nomi!.bottom - add!.top - add!.bottom) / 2), context).toBeLessThanOrEqual(1)
+      if (workflow) {
+        expect.soft(workflow.right, context).toBeLessThanOrEqual(more!.left)
+        expect.soft(workflow.right, context).toBeLessThanOrEqual(Math.min(add!.right, nomi!.left))
+        expect.soft(workflow.top, context).toBeGreaterThanOrEqual(add!.top)
+        expect.soft(workflow.bottom, context).toBeLessThanOrEqual(add!.bottom)
+      }
+      if (width === 644 && saved) {
+        // 先验命中，再用原生选择器切换流程，避免自动滚动掩盖遮挡。
+        const kinds = () => page.evaluate(() => (window as unknown as { __kinds: () => string[] }).__kinds())
+        await menu.selectOption({ label: '分镜说明' })
+        expect(await kinds()).toEqual(['image', 'text'])
+        expect(await menu.inputValue()).toBe('')
+        await menu.selectOption({ label: '分镜图片' })
+        expect(await kinds()).toEqual(['image', 'text', 'image'])
+        expect(await menu.inputValue()).toBe('')
+      }
     }
   } finally {
     await browser.close()

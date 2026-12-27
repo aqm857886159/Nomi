@@ -53,3 +53,7 @@ Windows 1280 宽开着助手，画布 814，落在第一档；Mac 1440 开着助
 
 - `src/workbench/generationCanvas/components/CanvasBottomRow.layout.test.tsx`（主线红、改后绿）
 - `src/workbench/generationCanvas/components/CanvasToolbar.moreMenu.test.tsx`
+
+### 有流程时的追查
+
+在 Windows 最小窗口的 644px 画布上，外框避开了右下角的 Nomi，流程选择器却伸进了它的范围。真窗口在时间轴收起、展开两种状态下均点不到。旧测试只量了外框，而且没有已保存的流程。补挂收起的 Nomi 和两份真实流程，修前 632px、644px 都能重现。现在让按钮平分可用宽度，选择器跟着图标命中区变化，「+」始终排在最后。测试逐个量左缘、中心和右缘，再切换两份模板，防止浏览器自动滚动掩盖问题。

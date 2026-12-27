@@ -185,7 +185,7 @@ type CanvasToolbarProps = {
 }
 
 const TOOLBAR_BUTTON_CLASS = cn(
-  'grid size-8 min-h-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
+  'grid size-8 min-h-8 min-w-6 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
   'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
   'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink',
   'disabled:cursor-not-allowed disabled:opacity-40',
@@ -219,7 +219,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
       className={cn(
         'generation-canvas-v2-toolbar',
         // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +）。位置归 CanvasBottomRow。
-        // 最窄的画布又多出流程模板那颗时在条内横滑，不换行、不去压右下角的 Nomi。
+        // 空间不足时各按钮平分收窄，命中区最小 24px；再窄才在条内横滑。
         'inline-flex h-10 min-w-0 items-center gap-0.5 p-1 pointer-events-auto overflow-x-auto [scrollbar-width:none]',
         'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
@@ -235,7 +235,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
           const tip = intent.kind ? t('canvas.nodeName', { type: nodeKindLabel(intent.kind, t) }) : action
           return (
             <React.Fragment key={intent.id}>
-              {/* 导入和「生成什么」不是一类：Claude Design 拍板稿里它前面有一道竖线（这里是横线）。 */}
+              {/* 导入和「生成什么」不是一类：Claude Design 拍板稿里它前面有一道竖线。 */}
               {intent.id === 'import-file' && index > 0 ? <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" /> : null}
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -256,54 +256,22 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
             </React.Fragment>
           )
         })}
-        {/* 最后一颗「+」：和常驻项同色同尺寸，点开 = 「空间」一组（Claude Design 拍板稿；以前是悬停才出的「更多」）。 */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <button
-              type="button"
-              ref={moreAnchorRef}
-              data-canvas-add-more="true"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              aria-label={t('canvas.moreMenu')}
-              className={cn(TOOLBAR_BUTTON_CLASS, moreOpen && 'bg-nomi-ink-10 text-nomi-ink')}
-              onClick={() => setMoreOpen((open) => !open)}
-            >
-              <IconPlus size={18} stroke={1.5} />
-            </button>
-          </TooltipTrigger>
-          {moreOpen ? null : <TooltipContent side="top">{t('canvas.moreMenu')}</TooltipContent>}
-        </Tooltip>
-        {moreOpen ? (
-          <CanvasMoreAddMenu
-            anchorRef={moreAnchorRef}
-            anchorRect={() => {
-              const r = moreAnchorRef.current!.getBoundingClientRect()
-              return new DOMRect(r.left, r.top, r.width + 4, r.height)
-            }}
-            onPick={handlePick}
-            onClose={closeMore}
-          />
-        ) : null}
         {workflowTemplates.length ? (
-          <>
-            <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
-            <label className="relative grid size-8 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05" title={t('generationCommon.selection.workflowMenu')}>
-              <IconRoute size={18} stroke={1.6} />
-              <select
-                aria-label={t('generationCommon.selection.workflowMenu')}
-                className="absolute inset-0 size-8 cursor-pointer opacity-0"
-                value=""
-                onChange={(event) => {
-                  if (event.target.value) instantiateWorkflowTemplate(event.target.value, getInsertionPosition())
-                  event.currentTarget.value = ''
-                }}
-              >
-                <option value="">{t('generationCommon.selection.workflowMenu')}</option>
-                {workflowTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
-              </select>
-            </label>
-          </>
+          <label className="relative grid size-8 min-w-6 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05" title={t('generationCommon.selection.workflowMenu')}>
+            <IconRoute size={18} stroke={1.6} />
+            <select
+              aria-label={t('generationCommon.selection.workflowMenu')}
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              value=""
+              onChange={(event) => {
+                if (event.target.value) instantiateWorkflowTemplate(event.target.value, getInsertionPosition())
+                event.currentTarget.value = ''
+              }}
+            >
+              <option value="">{t('generationCommon.selection.workflowMenu')}</option>
+              {workflowTemplates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+            </select>
+          </label>
         ) : null}
         {canvasPluginRegistry.isEnabled() && canvasPluginRegistry.resolve('nomi.workflow/checkpoint') ? (
           <Tooltip>
@@ -334,6 +302,35 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
             </TooltipTrigger>
             <TooltipContent side="top">{t('generationCommon.workflowPlugin.addCheckpoint')}</TooltipContent>
           </Tooltip>
+        ) : null}
+        {/* 最后一颗「+」：和常驻项同色同尺寸，点开 = 「空间」一组（Claude Design 拍板稿；以前是悬停才出的「更多」）。 */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              ref={moreAnchorRef}
+              data-canvas-add-more="true"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              aria-label={t('canvas.moreMenu')}
+              className={cn(TOOLBAR_BUTTON_CLASS, moreOpen && 'bg-nomi-ink-10 text-nomi-ink')}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <IconPlus size={18} stroke={1.5} />
+            </button>
+          </TooltipTrigger>
+          {moreOpen ? null : <TooltipContent side="top">{t('canvas.moreMenu')}</TooltipContent>}
+        </Tooltip>
+        {moreOpen ? (
+          <CanvasMoreAddMenu
+            anchorRef={moreAnchorRef}
+            anchorRect={() => {
+              const r = moreAnchorRef.current!.getBoundingClientRect()
+              return new DOMRect(r.left, r.top, r.width + 4, r.height)
+            }}
+            onPick={handlePick}
+            onClose={closeMore}
+          />
         ) : null}
       </TooltipProvider>
     </div>
