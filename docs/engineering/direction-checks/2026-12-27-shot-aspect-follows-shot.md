@@ -27,7 +27,7 @@
 |---|---|---|
 | ⑩ 说的=摆的 | 说了 9:16，换到哪个模型发出去都是竖的 | `electron/parity/shotAspectAfterSwitch.matrix.test.ts` 读真报文 |
 | ⑪ 能选到 | 尺寸只有像素写法的模型，选 `1440x2560` 就是选了竖屏 | `shapeControlKey` |
-| ⑫ 点了=以为的 | 没有这一档时用最接近的，整片画幅旁照实说有几镜不是原样 | `unsupportedFilmDefaultKeys` |
+| ⑫ 点了=以为的 | 没有这一档时用最接近的；那一镜的框照会出来的画，旁边写「这个模型没有 1:1，会出 16:9」 | `storyboardSentAspect` |
 
 ### 3. 什么会证明这次判断错了
 

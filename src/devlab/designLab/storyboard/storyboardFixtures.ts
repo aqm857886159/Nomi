@@ -38,8 +38,8 @@ export const STILL_WIDE = still('#4a3a2a', '#1a1410', 'wide')
  */
 // 目录行带档案 id（生产的目录行就带；模型菜单的品牌图标和能力描述靠它）。
 export const LAB_VIDEO_MODELS: ModelOption[] = [
-  { value: 'seedance-2-5', label: 'Seedance 2.5', vendor: 'kie', vendorName: 'kie', modelKey: 'bytedance/seedance-2-5', meta: { archetypeId: 'seedance-2.5' } },
-  { value: 'veo-3-1', label: 'Veo 3.1', vendor: 'kie', vendorName: 'kie', modelKey: 'veo-3.1', meta: { archetypeId: 'veo-3.1' } },
+  { value: 'bytedance/seedance-2-5', label: 'Seedance 2.5', vendor: 'kie', vendorName: 'kie', modelKey: 'bytedance/seedance-2-5', meta: { archetypeId: 'seedance-2.5' } },
+  { value: 'veo-3.1', label: 'Veo 3.1', vendor: 'kie', vendorName: 'kie', modelKey: 'veo-3.1', meta: { archetypeId: 'veo-3.1' } },
 ]
 
 export const LAB_IMAGE_MODELS: ModelOption[] = [
@@ -86,7 +86,7 @@ export function labShot(over: Partial<PlanShot> & { index: number }): PlanShot {
     durationSec: 5,
     anchorIds: [],
     prompt: '远景，雨后天台，@林薇 独自站在栏杆边，霓虹反光，缓推',
-    modelKey: 'seedance-2-5',
+    modelKey: 'bytedance/seedance-2-5',
     modeId: 'first',
     referenceBindings: { first_frame: [{ url: STILL_ROOFTOP, name: '天台夜景', anchorId: 'a-rooftop' }] },
     ...over,

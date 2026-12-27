@@ -1,6 +1,6 @@
 import type { PlanModelChoice, PlanShot, StoryboardPlan } from './storyboardPlan'
 import { storyboardProfileForKey } from './storyboardProfiles'
-import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, placeAspectRatio, shapeControlKey, type AspectRatioControlLike } from '../aspectRatioValue'
+import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, shapeControlKey } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
 import { clampToRange, isParamValueAllowed, numericRangeOf } from '../videoCapabilities/paramConstraints'
 import type { ModelParameterControl } from '../videoCapabilities/types'
@@ -62,8 +62,6 @@ type FilmDefaultSpec = {
   readonly planValue: (plan: StoryboardPlan) => string
   /** 这一行自己写着的值（`null` = 没写）。 */
   readonly shotOverride: (shot: PlanShot) => string | null
-  /** 这一镜发出去的就是这个值吗（显示必须等于请求：用了最接近的、或落不下的，界面要如实说）。 */
-  readonly placeable: (value: string, controls: readonly AspectRatioControlLike[]) => boolean
 }
 
 /** 自己带画幅的一行：镜头或参考卡。 */
@@ -114,8 +112,7 @@ export function planDefaultAspect(plan: StoryboardPlan): string {
  * "抄进每一行"的老问题。见 `docs/plan/2026-09-12-storyboard-plan-defaults-passthrough.md` 的普查表。
  */
 const FILM_DEFAULTS: readonly FilmDefaultSpec[] = [
-  { paramKey: 'aspect_ratio', planKey: 'aspectRatio', planValue: planDefaultAspect, shotOverride: shotAspectOverride,
-    placeable: (value, controls) => placeAspectRatio({ aspect_ratio: value }, controls).outcome === 'placed' },
+  { paramKey: 'aspect_ratio', planKey: 'aspectRatio', planValue: planDefaultAspect, shotOverride: shotAspectOverride },
 ]
 
 /** 登记在案的整片级参数键（门岗与 UI 说明共用；不要在别处手抄这份清单）。 */
@@ -148,7 +145,7 @@ export function overriddenAspectCount(plan: StoryboardPlan): number {
  * 语义就一条：`行写了的 ?? 整片默认 ?? 什么都不带`。第三段是关键——整片默认为空时**不编一个值**，
  * 参数键干脆缺席，由模型档案自己的默认接管（`buildPlannedNodeMeta` 先铺 mode 默认再盖合法覆盖）。
  * 供应商没有这个控件（如 MiniMax H3 首帧路没有画幅控件）时，这个键同样会在那一层被丢掉——
- * 那是诚实缺席，UI 侧用 `unsupportedFilmDefaultKeys` 如实说明，而不是显示一个发不出去的值。
+ * 那是诚实缺席，行上按会出来的那个画、照实说一句（`storyboardSentAspect`），而不是显示一个发不出去的值。
  */
 export function resolveShotParams(plan: StoryboardPlan, shot: PlanShot): Record<string, unknown> {
   return withFilmDefaults(plan, shot, shot.params, shot)
@@ -177,29 +174,6 @@ function withFilmDefaults(
     if (value) params[spec.paramKey] = value
   }
   return params
-}
-
-/**
- * 这一行**不照原样发**的整片默认键：该 mode 没有这个控件，或没有这一档、发的是最接近的。
- *
- * 存在的理由：显示必须等于请求。整片画幅设成 9:16 而这一镜跑的是没有画幅控件的模式时，
- * 那个 9:16 在 `buildPlannedNodeMeta` 会被丢掉——界面上就不能继续把它画成竖的、当没事发生。
- * 参数只要 `{ key }` 这个结构（不绑具体档案类型），调用方把 `mode.params` 递进来即可。
- */
-export function unsupportedFilmDefaultKeys(
-  plan: StoryboardPlan,
-  shot: PlanShot,
-  controls: readonly ModelParameterControl[] | null | undefined,
-): string[] {
-  if (!controls) return [] // 无模型/无档案 → 无契约可判，不瞎报。
-  // 判据与落地那一层同一个（`placeAspectRatio`）：比例控件叫什么键都认，像素档按同档挑，落不下才算不支持。
-  const ratioControls = aspectRatioControlsOf(controls)
-  return FILM_DEFAULTS
-    .filter((spec) => {
-      const value = spec.shotOverride(shot) ?? spec.planValue(plan)
-      return Boolean(value) && !spec.placeable(value, ratioControls)
-    })
-    .map((spec) => spec.paramKey)
 }
 
 /**
