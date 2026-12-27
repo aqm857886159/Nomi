@@ -123,7 +123,7 @@ try {
   await clickOrFail(tikhubCard.getByRole('button', { name: /保存|Save|验证中|Verifying/ }).first(), '点保存（触发真实校验）')
 
   // 校验会真打一发（免费账户端点）。等它落地：要么 auth（被拒）要么 no-route（网不通），都给诚实错误。
-  const errorLine = tikhubCard.locator('.text-workbench-danger')
+  const errorLine = tikhubCard.locator('.text-workbench-danger-ink')
   await expectVisible(errorLine, '乱填 key 保存后没有给出任何错误提示（这就是修掉的「假成功」）')
   const errText = await scopedText(errorLine)
   check(
