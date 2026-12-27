@@ -196,6 +196,17 @@ export function priceTotalsText(
   }
 }
 
+/** 一组价写成一句：「约 9.08 积分」「至少 9 积分」；一个都估不出写「价未知」；不要钱（都在本机跑）→ null。 */
+export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): string | null {
+  return price.amount ?? (price.unknownCount > 0 ? sendCostUnknownPill(t) : null)
+}
+
+/** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
+export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
+  const said = priceOrUnknown(price, t)
+  return said ? `${action} · ${said}` : action
+}
+
 /** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
 const AMOUNT_KEYS = {
   estimate: 'generationCommon.composer.sendCost.amount.about',
@@ -317,8 +328,8 @@ export const UNKNOWN_SHORT_KEYS = {
   'not-listed': 'generationCommon.composer.sendCost.unknownShort.notListed',
 } as const satisfies Record<PriceUnknownReason, string>
 
-/** 键上「价未知」那几个字（不印数）。 */
-export function sendCostUnknownPill(t: TFunction): string {
+/** 「价未知」那几个字：一个都估不出时，键上、按钮上、合计那一格都只写这一处词条（不印数）。 */
+export function sendCostUnknownPill(t: PriceTranslate): string {
   return t('generationCommon.composer.sendCost.unknownPill')
 }
 

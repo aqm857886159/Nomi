@@ -3,7 +3,7 @@ import { priceFromSnapshot, quoteFinalRequest } from "../ai/onboarding/vendorPri
 import { renderFinalPriceRequest } from "../ai/onboarding/vendorPriceRequest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import i18n from "../../src/i18n";
-import { sendCostPillText, sendCostRoughPrinted } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
+import { sendCostPillText, sendCostRoughPrinted, type PriceTranslate } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import type { ActiveBuiltinCatalog } from "../shared/activeBuiltinCatalog.generated";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
@@ -12,6 +12,8 @@ import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { parsePriceSnapshot, snapshotModelId } from "./priceSnapshotShape";
 import snapshot from "./priceSnapshot.json";
+
+const tOf = (locale: string) => i18n.getFixedT(locale) as unknown as PriceTranslate;
 
 const { vendors } = parsePriceSnapshot(snapshot);
 // 和 gen-model-facts.mjs 的 collectActiveBuiltinModels 同源，包含别名和样片执行行。
@@ -92,7 +94,7 @@ describe("default media price coverage", () => {
     expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { model, ...fields } });
     const price = quoteFinalRequest(payload, catalog);
     expect(price).toMatchObject({ kind: "estimate", origin: "snapshot", usd });
-    if (price?.kind === "estimate") expect(sendCostPillText(price, "zh-CN", "credits", i18n.getFixedT("zh-CN"))).toBe(credits);
+    if (price?.kind === "estimate") expect(sendCostPillText(price, "zh-CN", "credits", tOf("zh-CN"))).toBe(credits);
   });
 
   it("keeps Sunburst auto distinct from the published 1:1 output price at the same 1K quality", () => {
@@ -124,7 +126,7 @@ describe("default media price coverage", () => {
       kind: "text_to_image", prompt: "Waves", extras: { modelKey },
     } }, catalog);
     expect(price).toMatchObject({ kind: "rough", basis: "official-token", sourceReason: "token", usd: 0.02688 });
-    if (price?.kind === "rough") expect(sendCostRoughPrinted(price, "en", "credits", i18n.getFixedT("en")).text).toBe("about 0.27 credits");
+    if (price?.kind === "rough") expect(sendCostRoughPrinted(price, "en", "credits", tOf("en")).text).toBe("about 0.27 credits");
   });
 
   it.each([

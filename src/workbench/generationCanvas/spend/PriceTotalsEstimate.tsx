@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import { priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
+import { priceOrUnknown, priceTotalsText } from './sendCostFormat'
 import { useSendCostUnit } from './sendCostUnitStore'
 
 /**
@@ -18,14 +18,15 @@ export function PriceTotalsEstimate({ totals, className, board }: { totals: Pric
   const [unit] = useSendCostUnit()
   if (!totals) return null
   const printed = priceTotalsText(totals, i18n.language, unit, t)
-  if (printed.amount === null && printed.unknownCount === 0) return null
+  const said = priceOrUnknown(printed, t)
+  if (said === null) return null
   return (
     // 这一格不被挤（#1982）：整格 shrink-0；里面是合计一行 + 估不出小字一行。
     <span className={cn('flex shrink-0 flex-col', className)} data-batch-plan-cost data-board={board}>
       <span className={cn('inline-flex items-center gap-1 text-caption whitespace-nowrap', printed.amount !== null ? 'text-nomi-ink-60' : 'text-nomi-ink-40')}>
         {printed.amount !== null
-          ? <span className="tabular-nums" data-batch-plan-cost-amount>{printed.amount}</span>
-          : sendCostUnknownPill(t)}
+          ? <span className="tabular-nums" data-batch-plan-cost-amount>{said}</span>
+          : said}
       </span>
       {printed.amount !== null && printed.unknownCount > 0 ? (
         <span className={cn('text-micro text-nomi-ink-40 whitespace-nowrap')} data-batch-plan-cost-unknown>
