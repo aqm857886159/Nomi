@@ -64,10 +64,10 @@ describe('圈', () => {
     expect(ring()!.getAttribute('aria-label')).toBe('占了 ≈12%，点开整理')
   })
 
-  it('模型没写能装多少：不画圈，写用了多少', () => {
+  it('模型没写能装多少：圈是虚线，不写数，悬停说清为什么', () => {
     mark({ used: '33.7K' })
-    expect(ring()!.querySelector('svg')).toBeNull()
-    expect(ring()!.textContent).toBe('已用 33.7K')
+    expect(ring()!.querySelectorAll('circle')).toHaveLength(1)
+    expect(ring()!.textContent).toBe('')
     expect(ring()!.getAttribute('aria-label')).toBe(zh.contextNoSize)
   })
 
