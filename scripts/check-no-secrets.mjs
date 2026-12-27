@@ -298,7 +298,7 @@ function readStagedBatch(files) {
 }
 
 /** 一份文件的路径和这些行（整份内容，或一次改动里新增的行）里有没有不该进仓库的。 */
-function scanFile(f, lines) {
+function forbiddenContent(f, lines) {
   const hits = [];
   let inlineAllows = 0;
   // 白名单**只**赦免路径黑名单 + 微信类内容规则；凭证规则往下对所有文件生效。
@@ -342,7 +342,7 @@ function scan(files, staged) {
   let inlineAllows = 0;
   for (const f of files) {
     const content = stagedContents ? (stagedContents.get(f)?.includes("\u0000") ? "" : stagedContents.get(f) ?? "") : readContent(f, staged);
-    const found = scanFile(f, content.split("\n").map((text, i) => ({ no: i + 1, text })));
+    const found = forbiddenContent(f, content.split("\n").map((text, i) => ({ no: i + 1, text })));
     hits.push(...found.hits);
     inlineAllows += found.inlineAllows;
   }
@@ -505,7 +505,7 @@ const hookArgs = process.argv.slice(2);
 if (process.env.NOMI_GIT_HOOK_DISPATCH === "pre-push" && hookArgs.length === 2 && !hookArgs.some((a) => a.startsWith("-"))) {
   const bad = [
     ...scanPrivateTodoIds(newCommitMessages()),
-    ...[...newCommitContents()].flatMap(([file, lines]) => scanFile(file, lines).hits),
+    ...[...newCommitContents()].flatMap(([file, lines]) => forbiddenContent(file, lines).hits),
   ];
   for (const h of bad) console.error(`  ✗ ${h.f}\n      [${h.kind}] ${h.detail}`);
   if (bad.length) console.error("  推送拦下：改掉这几条还没推出去的提交（git commit --amend，或 reset --soft 后重新提交；只在后面加一笔删掉它不行，历史里还读得到）。明文凭证先去厂商后台吊销。");
