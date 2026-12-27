@@ -344,7 +344,7 @@ export function ComposerB3Stage({ scenario }: { scenario: B3Scenario }): JSX.Ele
     const tick = (): void => {
       const root = stageRef.current
       const done = Boolean(root?.querySelector('[data-node-composer-footer] [data-bar-segment="generate"], [data-node-composer-footer] [data-bar-segment="model-params"] button'))
-        // 约价的格还要等约价回来（防抖之后）：有价等硬币和数字长出来，算不出等悬停触发器长出来；算价中、忙态不等。
+        // 约价的格还要等约价回来（防抖之后）：有价等那句价长出来，算不出等悬停触发器长出来；算价中、忙态不等。
         && (costWait === null || Boolean(root?.querySelector(costWait)))
       if (done || frame > 600) { release(); return }
       frame += 1

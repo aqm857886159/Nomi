@@ -69,7 +69,7 @@ const SCENARIOS = {
   /** 节点上点过 ↑：那一行写「生成中」、不挂 ×；按钮「生成剩下 2 段」。 */
   remaining: { shots: [{ shot: 1, duration: 5, offer: 'taken_by_canvas', node: 'generating' }, undecided(2, { duration: 5 }), undecided(3, { duration: 5 })], pricing: 'flat' },
   /** 三张 GPT Image 2 图片（用户原话 + 生成记录），同前缀标题。 */
-  images: { shots: [image(1), image(2), image(3)], message: IMAGE_MESSAGE },
+  images: { shots: [image(1), image(2), image(3)], pricing: 'flat', message: IMAGE_MESSAGE },
   /** 正在发出：镜 01 生成中、镜 02 正在提交、镜 03 排队等交；条上只剩「正在发出 2/3 段」+ 取消。 */
   sending: {
     shots: [
@@ -92,6 +92,7 @@ const SCENARIOS = {
   offerOpen: {
     shots: [undecided(1), { shot: 2, offer: 'removed' }, undecided(3, { title: RAIN })],
     message: ['帮我把这三句分镜做成视频。', 'Turn these three storyboard lines into videos.'],
+    pricing: 'flat',
   },
   /** 某镜没发出去（没花钱）：那一行红字写原因；条上原因一行 + 「先不发了 · 再试一次」。 */
   notSent: {
@@ -114,17 +115,17 @@ const SCENARIOS = {
   /** 本机就判得出发不出去（提示词空着），一段能发的都没有：失败留在条上，「去改镜 01」。 */
   blocked: { shots: [undecided(1, { emptyPrompt: true })] },
   /** 多段里有一段发不出去、其余照常可发：只多一行说明，主按钮不数它。 */
-  blockedOne: { shots: [undecided(1, { duration: 5 }), undecided(2, { duration: 5, emptyPrompt: true }), undecided(3, { duration: 5 })] },
-  /** 部分镜有价、部分镜算不出：折叠里已知印 ≈，未知印 —（无硬币），底行印仅含已知项的小计并接「另有 N 项没有价格」。 */
+  blockedOne: { shots: [undecided(1, { duration: 5 }), undecided(2, { duration: 5, emptyPrompt: true }), undecided(3, { duration: 5 })], pricing: 'flat' },
+  /** 部分镜有价、部分镜算不出：折叠里已知印「约 N 积分」，未知印 —，底行印仅含已知项的小计并接「另有 N 项没有价格」。 */
   pricePartial: { shots: THREE, pricing: 'partial' },
-  /** 价格算不出：条上一个钱字都不印（更不许写 0）。 */
+  /** 价格算不出：按钮上写「价未知」，一个数都不印（更不许写 0）。 */
   priceUnknown: { shots: THREE_SAME },
   /** 节点里换过模型：共同参数里不再说「Nomi 选的」。 */
   modelChanged: { shots: THREE_SAME, pricing: 'flat', draftedOther: true },
   /** 「直接生成」档的刹车：同一镜连续失败（条上多一行原因）。 */
-  brakeRetry: { shots: [undecided(1, { duration: 4 })], brake: 'retry-limit' },
+  brakeRetry: { shots: [undecided(1, { duration: 4 })], pricing: 'flat', brake: 'retry-limit' },
   /** 「直接生成」档的刹车：计划外的镜头。 */
-  brakeOutOfPlan: { shots: [undecided(1, { duration: 4 })], brake: 'out-of-plan' },
+  brakeOutOfPlan: { shots: [undecided(1, { duration: 4 })], pricing: 'flat', brake: 'out-of-plan' },
   /** 读不到待决出价：那张会说话的缺卡。 */
   unreadable: { shots: THREE_SAME, unreadable: true },
 } satisfies Record<string, SpendLabScenario>
@@ -488,7 +489,7 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
   },
   {
     id: 'spend-price-partial',
-    name: '部分有价：已知印 ≈、未知印 —（无硬币），小计仅加已知项并注明未计入',
+    name: '部分有价：已知印「约 N 积分」、未知印 —，小计仅加已知项并注明未计入',
     source: SOURCE,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.pricePartial} scene={{ openPerShot: true }} />,
@@ -503,7 +504,7 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
   },
   {
     id: 'spend-price-unknown',
-    name: '价格算不出：条上不印钱字，主按钮照常可点',
+    name: '价格算不出：按钮写「价未知」，照常可点',
     source: SOURCE,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.priceUnknown} />,

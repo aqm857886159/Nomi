@@ -13,7 +13,7 @@
 //   · 其余 → 等人决定：「生成」/「生成 N 段」/「生成剩下 N 段」。
 // 钱：这一下一共多少写在主按钮上（`spendCardConfirm`：「生成 3 段 · 约 9 积分」），只写这一处；逐镜价不同、或混有算不出的，再由折叠明细逐镜说。
 // 带两格的卡（没定过默认视频模型的新装的人，`starter`）没有折叠明细：两格各写整批多少钱给他比，按钮左边写从谁的账户扣、还剩多少。
-// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印 ≈，未知印 — 无硬币，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍用 ≈（只有已知项本身是下限口径才保留 ≥）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
+// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印「约」，未知印 —，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍写「约」（只有已知项本身是下限口径才写「至少」）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import { priceTotalsText, printableQuote, sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
@@ -403,7 +403,7 @@ export function projectSpendCard(
             }),
             subtotal: {
               label: t('generationCommon.batchPlan.estCost'),
-              parts: subtotalPrinted.parts,
+              amount: subtotalPrinted.amount,
             },
             ...(totals.unknownCount > 0
               ? { summary: t('agentPanelV4.spendPriceUnknownMore', { count: totals.unknownCount }) }

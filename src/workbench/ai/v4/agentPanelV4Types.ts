@@ -15,8 +15,7 @@ import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/l
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
-import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
-import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { SendCostAmountUnit } from '../../generationCanvas/spend/sendCostFormat'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -202,7 +201,7 @@ export type InterventionData = Readonly<{
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。
    * 全部算不出或仅本机跑（无已知价）时整块不出。
-   * 已知镜的字和单位记号就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，无硬币，绝不写 0）。
+   * 已知镜的字就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
    */
   price?: Readonly<{
     perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostAmountUnit }>[]
@@ -211,7 +210,7 @@ export type InterventionData = Readonly<{
     /** 仅含已知项的小计（`generationCommon.batchPlan.estCost` + `priceTotalsText` 产出，不标成总价 / Total）。 */
     subtotal: Readonly<{
       label: string
-      parts: readonly SendCostPrinted[]
+      amount: string
     }>
     /** 混有价未知项时接在小计后面的说明（「，另有 N 项没有价格」/「, N more without price」）。 */
     summary?: string

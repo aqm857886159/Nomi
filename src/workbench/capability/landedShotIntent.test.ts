@@ -30,6 +30,7 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => {
       { value: 'kling-v3', label: 'Kling 3.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'kling-3.0' } },
       { value: 'magi-2', label: 'MAGI-2', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'magi-2' } },
       { value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'seedance-2-apimart' } },
+      { value: 'doubao-seedance-2.5', label: 'Seedance 2.5', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'seedance-2.5-apimart' } },
       { value: 'agnes-video-2.5', label: 'Agnes Video 2.5', vendor: 'agnes', kind: 'video', meta: { archetypeId: 'agnes-video-2.5' } },
     ])),
   }

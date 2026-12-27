@@ -65,13 +65,13 @@ export function primaryLabel(locale, { count, kind, remaining = false, single = 
   if (remaining) return say(locale, kind === 'video' ? 'agentPanelV4.spendConfirmRemainingVideo' : 'agentPanelV4.spendConfirmRemainingImage', { count })
   return say(locale, kind === 'video' ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
 }
-/** 卡上写的一句价（`priceTotalsSaid`）：「约 9 积分」「至少 9 积分」；`words` 是带单位的数，缺席 = 一个都估不出。 */
-export function pricePhrase(locale, words, { atLeast = false } = {}) {
-  if (!words) return say(locale, 'generationCommon.composer.sendCost.unknownPill')
-  return `${say(locale, `generationCommon.composer.sendCost.${atLeast ? 'saidAtLeast' : 'saidAbout'}`)} ${words}`
+/** 卡上写的一句价（`priceTotalsText`）：「约 9 积分」「至少 9 积分」；`amount` 是带单位的数，缺席 = 一个都估不出。 */
+export function pricePhrase(locale, amount, { atLeast = false } = {}) {
+  if (!amount) return say(locale, 'generationCommon.composer.sendCost.unknownPill')
+  return say(locale, `generationCommon.composer.sendCost.amount.${atLeast ? 'atLeast' : 'about'}`, { amount })
 }
 /** 积分那一种单位：「9 积分」。 */
-export const creditsWords = (locale, value) => say(locale, 'generationCommon.composer.sendCost.creditsWords', { value })
+export const creditsAmount = (locale, value) => say(locale, 'generationCommon.composer.sendCost.amount.credits', { value })
 /** 「取消」之后那一句（发出 K 段、剩下 M 段没发；全交出去了就说「已经发出去了」；一段都没交出去就说「没有发出去」）。 */
 export function stoppedLine(locale, { sent, notSent, kind }) {
   const video = kind === 'video'

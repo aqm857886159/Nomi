@@ -13,7 +13,7 @@
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, PERMISSION_POPOVER, closeSpendCard, createRuntimeWalk, openCanvas, permissionTier, recorded } from './agent-runtime-walk-support.mjs'
-import { CARD_PARAMS, CARD_PRIMARY, NODE_COMPOSER, SPEND_CARD, armCanvasBridges, createPresenter, creditsWords, pointerAway, pressPrimary, pricePhrase, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
+import { CARD_PARAMS, CARD_PRIMARY, NODE_COMPOSER, SPEND_CARD, armCanvasBridges, createPresenter, creditsAmount, pointerAway, pressPrimary, pricePhrase, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
 
 /** 供应商 2026-12-27 价目页上的每秒美元价（和产品里那份快照各记各的：对不上就红）。 */
 const USD_PER_SECOND = { '480p': 0.0181512, '720p': 0.0390344 }
@@ -21,7 +21,7 @@ const CNY_PER_USD = 6.712
 const usd = (resolution, seconds) => USD_PER_SECOND[resolution] * seconds
 const cny = (resolution, seconds) => `¥${(usd(resolution, seconds) * CNY_PER_USD).toFixed(2)}`
 /** 那一家 1 美元 = 10 积分；没挑过单位的人看到的就是积分。 */
-const credits = (resolution, seconds, locale = 'zh-CN') => creditsWords(locale, (usd(resolution, seconds) * 10).toFixed(2))
+const credits = (resolution, seconds, locale = 'zh-CN') => creditsAmount(locale, (usd(resolution, seconds) * 10).toFixed(2))
 
 const TIER = '[data-v4-tier]'
 const TIER_ON = `${TIER}[aria-checked="true"]`

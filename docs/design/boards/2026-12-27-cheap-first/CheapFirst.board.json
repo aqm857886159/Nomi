@@ -37,7 +37,7 @@
     {
       "where": "主按钮上的价 · 英文、几十条、「至少」",
       "max": "「Generate 40 · at least 109 credits」加取消和账户余额，最窄面板",
-      "source": "src/workbench/generationCanvas/spend/sendCostFormat.ts 的 priceTotalsSaid",
+      "source": "src/workbench/generationCanvas/spend/sendCostFormat.ts 的 priceTotalsText",
       "layout": "先让左边的账户折行，再让两颗按钮整组折到下一行靠右；按钮自己只在「·」那里折行，数和单位不拆开；两档按更长的那一句占宽，换格不跳",
       "board": "CheapFirst",
       "element": "card.generate"
