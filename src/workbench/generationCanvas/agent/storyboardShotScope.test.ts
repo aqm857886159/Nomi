@@ -4,7 +4,6 @@ import {
   FILM_DEFAULT_PARAM_KEYS,
   FILM_DEFAULT_PLAN_KEYS,
   effectiveShotAspect,
-  isAspectOverridden,
   overriddenAspectCount,
   planDefaultAspect,
   resolveKeyframeParams,
@@ -34,14 +33,11 @@ describe('storyboardShotScope', () => {
     const plan = planOf([shot(1, '9:16'), shot(2, '9:16'), shot(3, '9:16')])
     expect(planDefaultAspect(plan)).toBe('9:16')
     expect(overriddenAspectCount(plan)).toBe(0)
-    expect(plan.shots.every((s) => !isAspectOverridden(plan, s))).toBe(true)
     expect(effectiveShotAspect(plan, plan.shots[0])).toBe('9:16')
   })
 
   it('与整片默认不同的那一行才算覆盖（底栏胶囊出不出现只看这一条）', () => {
     const plan = planOf([shot(1), shot(2, '16:9'), shot(3)], '9:16')
-    expect(isAspectOverridden(plan, plan.shots[0])).toBe(false)
-    expect(isAspectOverridden(plan, plan.shots[1])).toBe(true)
     expect(overriddenAspectCount(plan)).toBe(1)
     expect(effectiveShotAspect(plan, plan.shots[0])).toBe('9:16')
     expect(effectiveShotAspect(plan, plan.shots[1])).toBe('16:9')
@@ -54,7 +50,6 @@ describe('storyboardShotScope', () => {
     expect(effectiveShotAspect(after, after.shots[0])).toBe('1:1')
     expect(effectiveShotAspect(after, after.shots[2])).toBe('1:1')
     expect(effectiveShotAspect(after, after.shots[1])).toBe('16:9')
-    expect(isAspectOverridden(after, after.shots[1])).toBe(true)
     expect(overriddenAspectCount(after)).toBe(1)
   })
 

@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { VerbDeclaration } from "../electron/shared/agentCapabilities/verbDeclaration";
+import { trackedFiles } from "./lib/gitPaths.mjs";
 import { resolveSchemaPointer, type JsonSchemaObject } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -234,18 +235,9 @@ export function nameConvention(internalNames: readonly string[], mcpNames: reado
 const SCAN_DIRS = ["electron/agentLane", "electron/shared/agentCapabilities", "electron/shared/agentLane", "electron/harness"];
 
 function listSourceFiles(): ScannedFile[] {
-  const out: ScannedFile[] = [];
-  const walk = (dir: string) => {
-    const absolute = path.join(repoRoot, dir);
-    if (!fs.existsSync(absolute)) return;
-    for (const entry of fs.readdirSync(absolute, { withFileTypes: true })) {
-      const relative = `${dir}/${entry.name}`;
-      if (entry.isDirectory()) walk(relative);
-      else if (/\.(?:ts|mts|cts)$/.test(entry.name)) out.push({ path: relative, text: fs.readFileSync(path.join(repoRoot, relative), "utf8") });
-    }
-  };
-  for (const dir of SCAN_DIRS) walk(dir);
-  return out;
+  return trackedFiles({ cwd: repoRoot, roots: SCAN_DIRS })
+    .filter((file) => /\.(?:ts|mts|cts)$/.test(file))
+    .map((file) => ({ path: file, text: fs.readFileSync(path.join(repoRoot, file), "utf8") }));
 }
 
 export async function collectFindings(): Promise<{ hard: Finding[]; ratchet: Finding[] }> {

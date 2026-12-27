@@ -16,10 +16,9 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, default: { ...actual, homedir: () => homeDir }, homedir: () => homeDir }
 })
 
-import { installMcp, readMcpInfo, repairStaleMcpConfigs, uninstallMcp } from './mcpConfig'
+import { installMcp as writeEntry, readMcpInfo, repairStaleMcpConfigs, uninstallMcp as revokeEntry } from './mcpConfig'
 import {
-  listMigratableMcpHosts,
-  migrateMcpHostsToHttp,
+  migrateMcpHostsToHttp as submitBatch,
   readMcpMigrationState,
 } from './mcpHostMigration'
 import { HostConfigBusyError } from './hostConfigWrite'
@@ -27,6 +26,24 @@ import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { buildMcpHttpHostEntry, MCP_HTTP_DEFAULT_PORT, mcpHttpUrl, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { CAPABILITY_DIR_ENV, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, ensureToken, signMcpClient, verifyMcpClient } from './security'
 import { BUILTIN_MCP_CLIENTS, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
+
+const listMigratableMcpHosts = () => readMcpMigrationState().hosts.map(({ client }) => client)
+
+// Existing synchronous fixtures perform a complete read + click. Interleaving cases
+// below hold the original observation across the edit and submit it unchanged.
+function observe(client: string) {
+  return { client, revision: readMcpInfo(0).clients[client].revision }
+}
+function installMcp(client: string) {
+  const { revision, installed } = readMcpInfo(0).clients[client]
+  return writeEntry({ client, revision, intent: installed ? 'rewrite' : 'connect' })
+}
+function uninstallMcp(client: string) {
+  return revokeEntry({ ...observe(client), intent: 'revoke' })
+}
+function migrateMcpHostsToHttp(clients: readonly string[]) {
+  return submitBatch(clients.map(observe))
+}
 
 const PREMIGRATE = '.nomi-backup-premigrate'
 const EIO = () => Object.assign(new Error('io'), { code: 'EIO' })
@@ -295,14 +312,17 @@ describe('失败只影响那一个宿主，且原文件一个字节都不动', (
 })
 
 describe('再试一次只动失败的宿主', () => {
-  it('第一次 cursor 失败；修好后只重试 cursor：claude 已改好的字节不变', () => {
+  it('第一次 cursor 配置不可读；修好后重新确认 cursor：claude 已改好的字节不变', () => {
     seedAll()
     fs.writeFileSync(cfg('cursor'), '{ not json')
     const first = migrateMcpHostsToHttp(['claude', 'cursor'])
     expect(first.map((r) => r.ok)).toEqual([true, false])
     const claudeMigrated = bytes(cfg('claude'))
     seedStdioHost('cursor')
-    const retried = migrateMcpHostsToHttp(first.filter((r) => !r.ok).map((r) => r.client))
+    const failed = new Set(first.filter((row) => !row.ok).map((row) => row.client))
+    const retried = submitBatch(readMcpMigrationState().hosts
+      .filter(({ client }) => failed.has(client))
+      .map(({ client, revision }) => ({ client, revision })))
     expect(retried).toHaveLength(1)
     expect(retried[0]).toMatchObject({ client: 'cursor', ok: true })
     expect(bytes(cfg('claude'))).toEqual(claudeMigrated)
@@ -497,6 +517,9 @@ describe('复审阻断 4：混合或伪造的条目不许被「修复 / 重新�
     setJsonEntry('cursor', { ...stdio, url: mcpHttpUrl(MCP_HTTP_DEFAULT_PORT) })
     const before = bytes(cfg('cursor'))
     expect(installMcp('cursor')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    const backup = bytes(cfg('cursor') + '.nomi-backup')
+    expect(uninstallMcp('cursor')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    expect(bytes(cfg('cursor') + '.nomi-backup')).toEqual(backup)
     repairStaleMcpConfigs()
     expect(readMcpInfo(0).clients.cursor.configState).toBe('custom')
     expect(listMigratableMcpHosts()).not.toContain('cursor')
@@ -525,6 +548,9 @@ describe('复审阻断 4：混合或伪造的条目不许被「修复 / 重新�
     const before = bytes(cfg('claude'))
     expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
     expect(installMcp('claude')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    const backup = bytes(cfg('claude') + '.nomi-backup')
+    expect(uninstallMcp('claude')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    expect(bytes(cfg('claude') + '.nomi-backup')).toEqual(backup)
     expect(bytes(cfg('claude'))).toEqual(before)
   })
 
@@ -555,6 +581,9 @@ describe('复审阻断 4：混合或伪造的条目不许被「修复 / 重新�
     const text = fs.readFileSync(cfg('codex'), 'utf8').replace(/(\[mcp_servers\.nomi\]\n)/, `$1url = "${mcpHttpUrl(MCP_HTTP_DEFAULT_PORT)}"\n`)
     fs.writeFileSync(cfg('codex'), text)
     expect(installMcp('codex')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    const backup = bytes(cfg('codex') + '.nomi-backup')
+    expect(uninstallMcp('codex')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    expect(bytes(cfg('codex') + '.nomi-backup')).toEqual(backup)
     expect(fs.readFileSync(cfg('codex'), 'utf8')).toBe(text)
   })
 
@@ -573,6 +602,7 @@ describe('复审阻断 2：迁移 / 恢复在宿主热写时的结果', () => {
   it('提交后宿主紧接着又写了一次（保留了 Nomi 那条）：如实报 host-changed；再试一次直接报成功，迁移前备份还在', () => {
     seedAll()
     const original = bytes(cfg('cursor'))!
+    const seen = observe('cursor')
     const realRename = fs.renameSync
     let hostWrote = false
     vi.spyOn(fs, 'renameSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike) => {
@@ -583,9 +613,9 @@ describe('复审阻断 2：迁移 / 恢复在宿主热写时的结果', () => {
         fs.writeFileSync(cfg('cursor'), JSON.stringify({ ...config, hostTouched: true }, null, 2))
       }
     }) as typeof fs.renameSync)
-    expect(migrateMcpHostsToHttp(['cursor'])[0]).toMatchObject({ ok: false, reason: 'host-changed' })
+    expect(submitBatch([seen])[0]).toMatchObject({ ok: false, reason: 'host-changed' })
     vi.restoreAllMocks()
-    expect(migrateMcpHostsToHttp(['cursor'])[0]).toMatchObject({ ok: true, kind: 'forwarder', backupPath: `${cfg('cursor')}${PREMIGRATE}` })
+    expect(submitBatch([seen])[0]).toMatchObject({ ok: true, kind: 'forwarder', backupPath: `${cfg('cursor')}${PREMIGRATE}` })
     expect(bytes(`${cfg('cursor')}${PREMIGRATE}`)).toEqual(original)
   })
 })
@@ -603,13 +633,14 @@ describe('迁移 → 界面刷新读一次状态 → 再试一次', () => {
       if (String(file).startsWith(`${cfg('cursor')}.nomi-tmp`)) throw EIO()
       return realWrite(file, data, options)
     }) as typeof fs.writeFileSync)
-    const first = migrateMcpHostsToHttp(state.hosts.map((h) => h.client))
+    const targets = state.hosts.map(({ client, revision }) => ({ client, revision }))
+    const first = submitBatch(targets)
     spy.mockRestore()
     expect(first.filter((r) => !r.ok).map((r) => r.client)).toEqual(['cursor'])
     const before = snapshotAll()
     expect(readMcpMigrationState()).toEqual(readMcpMigrationState()) // 界面在 onChanged 后刷新卡片，再读一次迁移状态
     for (const c of HOSTS) expect(bytes(cfg(c)), c).toEqual(before.get(c))
-    const retried = migrateMcpHostsToHttp(['cursor'])
+    const retried = submitBatch(targets.filter(({ client }) => client === 'cursor'))
     expect(retried).toEqual([expect.objectContaining({ client: 'cursor', ok: true })])
   })
 
@@ -705,5 +736,250 @@ describe('v0.25.0 老条目升级：启动修复的形状表（★1c）', () => 
     expect(fs.readFileSync(cfg(shape.client), 'utf8')).toBe(after)
     expect(bytes(`${cfg(shape.client)}.nomi-backup`)?.toString()).toBe(before)
     expect(noPremigrateFiles()).toBe(true)
+  })
+})
+
+describe('confirmed MCP target', () => {
+  it('upgrades a signed Codex v3 launcher with a trailing argument comma', () => {
+    seedStdioHost('codex')
+    const file = cfg('codex')
+    const current = fs.readFileSync(file, 'utf8')
+    const old = current.replace('NOMI_MCP_CONFIG_VERSION = "4"', 'NOMI_MCP_CONFIG_VERSION = "3"')
+      .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"')
+    const legacy = old.replace(/^(args = \[.*mcpNodeLauncher\.js")\]$/m, '$1, ]')
+    expect(legacy).not.toBe(old)
+    fs.writeFileSync(file, legacy)
+    expect(repairStaleMcpConfigs().changed).toBe(true)
+    expect(bytes(file + '.nomi-backup')?.toString()).toBe(legacy)
+    expect(fs.readFileSync(file, 'utf8')).toBe(current)
+    expect(repairStaleMcpConfigs().changed).toBe(false)
+  })
+
+  it('accepts an equals sign in a quoted neighboring key without changing that table', () => {
+    seedStdioHost('codex')
+    const file = cfg('codex')
+    const old = observe('codex')
+    const neighbor = '[projects."dir/[draft]"]\r\n  "a=b" = "value"'
+    fs.appendFileSync(file, neighbor)
+    expect(revokeEntry({ ...old, intent: 'revoke' }).ok).toBe(true)
+    const result = fs.readFileSync(file, 'utf8')
+    expect(result.endsWith(neighbor)).toBe(true)
+    expect(result).not.toContain('[mcp_servers.nomi]')
+  })
+
+  it('keeps a quoted bracket table byte for byte during reconnect and revoke', () => {
+    seedStdioHost('codex')
+    const file = cfg('codex')
+    const neighbor = '[projects."media-root/clips/[draft]"]\r\ntrust_level = "trusted"\r\n# tail  \r\n'
+    fs.appendFileSync(file, neighbor)
+    expect(installMcp('codex').ok).toBe(true)
+    expect(bytes(file)?.toString()).toContain(neighbor)
+    expect(uninstallMcp('codex').ok).toBe(true)
+    expect(bytes(file)?.toString()).toContain(neighbor)
+    expect(bytes(file)?.toString()).not.toContain('[mcp_servers.nomi]')
+  })
+
+  it('does not offer a working second profile for bulk migration', () => {
+    seedStdioHost('claude')
+    const raw = JSON.parse(fs.readFileSync(cfg('claude'), 'utf8')).mcpServers.nomi
+    raw.env.NOMI_SETTINGS_DIR = fs.mkdtempSync(path.join(homeDir, 'other-'))
+    setJsonEntry('claude', raw)
+    const before = bytes(cfg('claude'))
+    expect(listMigratableMcpHosts()).not.toContain('claude')
+    expect(migrateMcpHostsToHttp(['claude'])[0].ok).toBe(false)
+    expect(bytes(cfg('claude'))).toEqual(before)
+    expect(noPremigrateFiles()).toBe(true)
+  })
+
+  it.each(['custom', 'deleted', 'another stale', 'neighbor'])('rechecks %s after the startup scan', (change) => {
+    seedStdioHost('claude')
+    const file = cfg('claude')
+    breakProof('claude')
+    const next = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (change === 'custom') next.mcpServers.nomi = { command: 'my-command' }
+    if (change === 'deleted') delete next.mcpServers.nomi
+    if (change === 'another stale') next.mcpServers.nomi.timeout = 77
+    next.theme = 'edited'
+    const modified = JSON.stringify(next)
+    const read = fs.readFileSync
+    let injected = false
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((...args: Parameters<typeof read>) => {
+      const value = read(...args)
+      if (!injected && String(args[0]) === file) {
+        injected = true
+        fs.writeFileSync(file, modified)
+      }
+      return value
+    }) as typeof read)
+    const result = repairStaleMcpConfigs()
+    expect(injected).toBe(true)
+    expect(result.changed).toBe(change === 'neighbor')
+    if (change === 'neighbor') {
+      expect(JSON.parse(read(file, 'utf8')).theme).toBe('edited')
+      expect(read(file + '.nomi-backup', 'utf8')).toBe(modified)
+    } else {
+      expect(read(file, 'utf8')).toBe(modified)
+    }
+  })
+})
+
+describe('observed MCP revision', () => {
+  it('distinguishes a protected mixed entry from an editable custom stdio command', () => {
+    seedStdioHost('cursor')
+    const command = { command: 'someone-else', args: ['x'] }
+    setJsonEntry('cursor', { ...command, url: mcpHttpUrl(MCP_HTTP_DEFAULT_PORT) })
+    const before = bytes(cfg('cursor'))
+    expect(readMcpInfo(0).clients.cursor).toMatchObject({ configState: 'custom', entryNotOwned: true })
+    expect(bytes(cfg('cursor'))).toEqual(before)
+    setJsonEntry('cursor', command)
+    const editable = readMcpInfo(0).clients.cursor
+    expect(editable.configState).toBe('custom')
+    expect(editable).not.toMatchObject({ entryNotOwned: true })
+    expect(uninstallMcp('cursor').ok).toBe(true)
+  })
+
+  it('rejects a revoke after a numeric change hidden by Number rounding', () => {
+    seedStdioHost('claude')
+    const file = cfg('claude')
+    const original = fs.readFileSync(file, 'utf8')
+    const first = original.replace('"nomi": {', '"nomi": {"id":9007199254740992,')
+    expect(first).not.toBe(original)
+    fs.writeFileSync(file, first)
+    const old = observe('claude')
+    const changed = first.replace('9007199254740992', '9007199254740993')
+    fs.writeFileSync(file, changed)
+    const backup = bytes(file + '.nomi-backup')
+    expect(revokeEntry({ ...old, intent: 'revoke' })).toMatchObject({ ok: false, reason: 'target-changed' })
+    expect(fs.readFileSync(file, 'utf8')).toBe(changed)
+    expect(bytes(file + '.nomi-backup')).toEqual(backup)
+    expect(uninstallMcp('claude').ok).toBe(true)
+  })
+
+  it('allows a neighbor edit and preserves its exact numeric token', () => {
+    seedStdioHost('claude')
+    const file = cfg('claude')
+    const old = observe('claude')
+    const original = fs.readFileSync(file, 'utf8')
+    const changed = original.replace('"other": {', '"other": {"id":9007199254740993,"amount":1.30,')
+    expect(changed).not.toBe(original)
+    fs.writeFileSync(file, changed)
+    expect(revokeEntry({ ...old, intent: 'revoke' }).ok).toBe(true)
+    const result = fs.readFileSync(file, 'utf8')
+    expect(bytes(file + '.nomi-backup')?.toString()).toBe(changed)
+    expect(result).toMatch(/"id"\s*:\s*9007199254740993\b/)
+    expect(result).toMatch(/"amount"\s*:\s*1\.30\s*,/)
+    expect(result).not.toContain('"nomi"')
+  })
+
+  it('keeps a replacement, refreshes before revoke and allows unrelated edits', () => {
+    seedStdioHost('claude')
+    const old = observe('claude')
+    expect(observe('claude')).toEqual(old)
+    const file = cfg('claude')
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers.nomi
+    setJsonEntry('claude', { ...raw, extra: { nested: 7 } })
+    const before = bytes(file)
+    const backup = bytes(file + '.nomi-backup')
+    expect(revokeEntry({ ...old, intent: 'revoke' })).toMatchObject({ ok: false, reason: 'target-changed' })
+    expect(writeEntry({ ...old, intent: 'rewrite' }).ok).toBe(false)
+    expect(bytes(file)).toEqual(before)
+    expect(bytes(file + '.nomi-backup')).toEqual(backup)
+    const current = observe('claude')
+    expect(current).not.toEqual(old)
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(before!.toString()), theme: 'changed' }))
+    expect(revokeEntry({ ...current, intent: 'revoke' }).ok).toBe(true)
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ theme: 'changed', mcpServers: { other: { command: 'npx', args: ['x'] } } })
+    expect(writeEntry({ ...current, intent: 'rewrite' }).ok).toBe(false)
+  })
+
+  it('rejects missing, mismatched or path-bearing conditions, including first-connect races', () => {
+    const empty = observe('claude')
+    seedStdioHost('claude')
+    const file = cfg('claude')
+    const before = bytes(file)
+    const current = observe('claude')
+    expect(writeEntry({ ...empty, intent: 'connect' }).ok).toBe(false)
+    for (const bad of [undefined, 'claude', { client: 'claude' }, { ...current, configPath: file }, { ...current, client: 'cursor' }]) {
+      expect(revokeEntry(bad as never).ok).toBe(false)
+      expect(writeEntry(bad as never).ok).toBe(false)
+      expect(submitBatch([bad as never])[0].ok).toBe(false)
+    }
+    expect(revokeEntry({ client: 'claude', revision: observe('cursor').revision, intent: 'revoke' }).ok).toBe(false)
+    expect(bytes(file)).toEqual(before)
+    const moved = fs.mkdtempSync(path.join(homeDir, 'moved-'))
+    const second = path.join(moved, '.claude.json')
+    fs.writeFileSync(second, before!)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', moved)
+    expect(revokeEntry({ ...current, intent: 'revoke' }).ok).toBe(false)
+    expect(bytes(second)).toEqual(before)
+  })
+
+  it('isolates migration failures, guards a different live directory and allows an explicit switch', () => {
+    seedStdioHost('claude')
+    seedStdioHost('cursor')
+    const seen = readMcpMigrationState().hosts.map(({ client, revision }) => ({ client, revision }))
+    const file = cfg('claude')
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')).mcpServers.nomi
+    raw.env.NOMI_SETTINGS_DIR = fs.mkdtempSync(path.join(homeDir, 'profile-'))
+    raw.args = [path.join(homeDir, 'missing.js')]
+    setJsonEntry('claude', raw)
+    const before = bytes(file)
+    expect(repairStaleMcpConfigs().changed).toBe(false)
+    expect(listMigratableMcpHosts()).not.toContain('claude')
+    const results = submitBatch(seen)
+    expect(results).toContainEqual(expect.objectContaining({ client: 'claude', ok: false, targetChanged: true }))
+    expect(results).toContainEqual(expect.objectContaining({ client: 'cursor', ok: true }))
+    expect(bytes(file)).toEqual(before)
+    expect(bytes(file + PREMIGRATE)).toBeNull()
+    const current = observe('claude')
+    expect(writeEntry({ ...current, intent: 'rewrite' }).ok).toBe(false)
+    expect(writeEntry({ ...current, intent: 'switch' }).ok).toBe(true)
+    expect(bytes(file + '.nomi-backup')).toEqual(before)
+    expect(readMcpInfo(0).clients.claude.configState).toBe('current')
+  })
+
+  it('rejects stale eligible rows and a changed forwarder on retry', () => {
+    seedStdioHost('cursor')
+    const old = observe('cursor')
+    const raw = JSON.parse(fs.readFileSync(cfg('cursor'), 'utf8')).mcpServers.nomi
+    setJsonEntry('cursor', { ...raw, extra: 'changed' })
+    expect(submitBatch([old])[0]).toMatchObject({ ok: false, targetChanged: true })
+    const accepted = observe('cursor')
+    expect(submitBatch([accepted])[0].ok).toBe(true)
+    const modified = JSON.parse(fs.readFileSync(cfg('cursor'), 'utf8')).mcpServers.nomi
+    setJsonEntry('cursor', { ...modified, extra: 'not the requested result' })
+    expect(submitBatch([accepted])[0]).toMatchObject({ ok: false, targetChanged: true })
+  })
+
+  it('reads a noncontiguous env table without consuming adjacent strings, comments, arrays or EOF', () => {
+    const file = cfg('codex')
+    const dir = fs.mkdtempSync(path.join(homeDir, 'profile-'))
+    const prefix = '\uFEFF# 🎥\r\n'
+    const other = '[projects."A.[draft]"]\r\nnote = """text\r\n[mcp_servers.nomi]\r\n"""\r\n# untouched\r\n'
+    const tail = '[[notifications]]\r\nkind = "desktop"  '
+    const source = prefix + '[mcp_servers."nomi"]\r\ncommand = ' + JSON.stringify(process.execPath) + '\r\n'
+      + other + '[mcp_servers.nomi.env]\r\nNOMI_SETTINGS_DIR = ' + JSON.stringify(dir) + '\r\n' + tail
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, source)
+    expect(readMcpInfo(0).clients.codex.configState).toBe('launcher-elsewhere')
+    expect(repairStaleMcpConfigs().changed).toBe(false)
+    expect(bytes(file)?.toString()).toBe(source)
+    expect(writeEntry({ ...observe('codex'), intent: 'switch' }).ok).toBe(true)
+    const connected = bytes(file)!.toString()
+    expect(connected.match(/^env =/gm)).toHaveLength(1)
+    expect(connected).not.toContain('[mcp_servers.nomi.env]')
+    const seen = observe('codex')
+    fs.writeFileSync(file, connected.replace(prefix, prefix + '# moved\r\n'))
+    expect(revokeEntry({ ...seen, intent: 'revoke' }).ok).toBe(true)
+    expect(bytes(file)?.toString()).toBe(prefix + '# moved\r\n' + other + tail)
+  })
+
+  it.each(['[mcp_servers.nomi]\ncommand="abc"\n[mcp_servers.nomi]\n', '[projects."unterminated]\n'])('keeps ambiguous TOML untouched: %s', (source) => {
+    seedStdioHost('codex')
+    const file = cfg('codex')
+    fs.writeFileSync(file, source)
+    expect(installMcp('codex').ok).toBe(false)
+    expect(uninstallMcp('codex').ok).toBe(false)
+    expect(bytes(file)?.toString()).toBe(source)
   })
 })

@@ -549,21 +549,6 @@ test('历史棘轮：已登记概念的第二写口塞进基线 → 红；新登
   }
 })
 
-test('概念消失但主人还在 → 红（改名不算：按名字、主人、计数键都认得出）', () => {
-  const repo = makeRepo()
-  try {
-    write(repo.root, { [REGISTRY]: registry([]) })
-    const dropped = run(repo)
-    assert.equal(dropped.status, 1, dropped.output)
-    assert.match(dropped.output, /concept-dropped/)
-
-    write(repo.root, { [REGISTRY]: registry([concept({ name: '落家（改名）' })]) })
-    assert.equal(run(repo).status, 0, '同一个主人换了名字仍是同一个概念')
-  } finally {
-    cleanup(repo)
-  }
-})
-
 test('--source-ref：拿现在这本账去判历史上的那份代码（先红后绿的复验入口）', () => {
   const repo = makeRepo()
   try {

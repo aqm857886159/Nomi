@@ -26,7 +26,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, default: { ...actual, homedir: () => homeDir }, homedir: () => homeDir }
 })
 
-import { buildMcpOnboarding, installMcp, mcpServerEntry, uninstallMcp } from './mcpConfig'
+import { buildMcpOnboarding, readMcpInfo, installMcp, mcpServerEntry, uninstallMcp } from './mcpConfig'
 import { CAPABILITY_DIR_ENV, ensureToken, readToken, verifyMcpClient } from './security'
 
 const FIXTURE = 'tests/fixtures/standard-formats/mcp/.mcp.json'
@@ -53,7 +53,7 @@ describe('MCP 官方配置样例（R31 夹具对账）', () => {
     fs.mkdirSync(path.dirname(cursorPath), { recursive: true })
     fs.writeFileSync(cursorPath, officialConfig)
 
-    expect(installMcp('cursor').ok).toBe(true)
+    expect(installMcp({ client: 'cursor', revision: readMcpInfo(0).clients.cursor.revision, intent: 'connect' }).ok).toBe(true)
 
     const after = JSON.parse(fs.readFileSync(cursorPath, 'utf8'))
     expect(after.mcpServers.filesystem).toEqual(officialFilesystemEntry)
@@ -66,8 +66,8 @@ describe('MCP 官方配置样例（R31 夹具对账）', () => {
     fs.mkdirSync(path.dirname(cursorPath), { recursive: true })
     fs.writeFileSync(cursorPath, officialConfig)
 
-    installMcp('cursor')
-    uninstallMcp('cursor')
+    installMcp({ client: 'cursor', revision: readMcpInfo(0).clients.cursor.revision, intent: 'connect' })
+    uninstallMcp({ client: 'cursor', revision: readMcpInfo(0).clients.cursor.revision, intent: 'revoke' })
 
     const after = JSON.parse(fs.readFileSync(cursorPath, 'utf8'))
     expect(after.mcpServers.nomi).toBeUndefined()
@@ -98,6 +98,39 @@ describe('official MCP manual onboarding', () => {
         : ['nomi', ...env.flatMap(pair => ['--env', pair])]),
       '--', entry.command, ...entry.args,
     ])
+  })
+
+  it.skipIf(process.platform !== 'win32')('round-trips the Windows Codex command through native argv without launching Codex', () => {
+    const root = process.env.SystemRoot!
+    const powershell = path.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const pwsh = path.join(process.env.ProgramFiles!, 'PowerShell', '7', 'pwsh.exe')
+    const sample = {
+      ...runtime,
+      launcherCommand: "C:\\工具 & O'Brien\\Nomi.exe",
+      launcherScript: "C:\\项目 '雨 夜'\\桥接.js",
+      appArgs: [...runtime.appArgs, "C:\\用户\\O'Brien 的工程\\"],
+    }
+    const { servers: { codex }, onboarding } = buildMcpOnboarding(sample)
+    // The alias maps the literal 'codex' to this runner's node.exe; Node consumes
+    // 'mcp' as its script. No real client in PATH, no profile, no inherited keys.
+    fs.writeFileSync(path.join(homeDir, 'mcp'), 'process.stdout.write(Buffer.from(JSON.stringify(process.argv.slice(2))).toString("base64"))')
+    const script = [
+      "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'",
+      'Set-Alias -Name codex -Value $env:PROBE_NODE -Scope Local',
+      onboarding!.codex + ' | Out-String',
+      'exit $LASTEXITCODE',
+    ].join('\n')
+    for (const shell of [powershell, ...(fs.existsSync(pwsh) ? [pwsh] : [])]) {
+      const actual = execFileSync(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], {
+        windowsHide: true, timeout: 8000, cwd: homeDir, encoding: 'ascii',
+        env: { SystemRoot: root, windir: root, PATHEXT: '.EXE;.COM', PATH: path.dirname(process.execPath), PROBE_NODE: process.execPath, HOME: homeDir, USERPROFILE: homeDir,
+          APPDATA: homeDir, LOCALAPPDATA: homeDir, TEMP: homeDir, TMP: homeDir, POWERSHELL_TELEMETRY_OPTOUT: '1', POWERSHELL_UPDATECHECK: 'Off' },
+      })
+      expect(JSON.parse(Buffer.from(actual.trim(), 'base64').toString('utf8'))).toEqual([
+        'add', 'nomi', ...Object.entries(codex.env).flatMap(([key, value]) => ['--env', key + '=' + value]),
+        '--', codex.command, ...codex.args,
+      ])
+    }
   })
 
   it('decodes the exact Cursor base64 and VS Code named server JSON, including unicode and reserved characters', () => {

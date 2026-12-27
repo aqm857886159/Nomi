@@ -1,5 +1,5 @@
 import { buildAgentModelEntries } from '../../src/workbench/generationCanvas/agent/availableModels.ts'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../src/workbench/generationCanvas/agent/plannedNodeMeta.ts'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../electron/shared/canvas/plannedNodeMeta.ts'
 import { buildNodeModelChangePatch } from '../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts'
 import { applyArchetypeVariantSwitch, applyHumanModeChoice, currentArchetypeVariant } from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts'
 import { effectiveModeParams } from '../../electron/shared/modelArchetypes/modeParams.ts'

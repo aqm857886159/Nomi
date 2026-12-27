@@ -32,10 +32,10 @@ describe('editor drafts use the real store and persistence boundary', () => {
     ['cleared name', () => { const p = fresh(); return updateAnchor(updateAnchor(p, p.anchors[0].id, { name: 'Hero' }), p.anchors[0].id, { name: '' }) }],
     ['default film aspect', () => setPlanDefaultAspect(setPlanDefaultAspect(createEmptyStoryboardPlan(), '16:9'), '')],
   ] as const)('%s survives JSON and normalizeRecord', (_name, make) => persist(make()))
-  it.each(['character', 'scene', 'prop', 'style'] as const)('unnamed %s is still rejected at model and Agent plan admission', kind => {
+  it.each(['character', 'scene', 'prop'] as const)('unnamed %s is still rejected at model and Agent plan admission', kind => {
     const plan = addAnchor(createEmptyStoryboardPlan(), kind)
     expect(() => parseStoryboardPlan(plan)).toThrow()
-    if (kind !== 'style') expect(validatePlan(plan)).toContainEqual({ kind: 'anchor-no-name', anchorId: plan.anchors[0].id })
+    expect(validatePlan(plan)).toContainEqual({ kind: 'anchor-no-name', anchorId: plan.anchors[0].id })
   })
   it.each(['single', 'map'] as const)('legacy %s draft migration preserves empty content', shape => {
     const { storyboardDesignsByDocumentId: _owner, ...base } = readCurrentWorkbenchProjectPayload()

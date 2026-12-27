@@ -129,7 +129,7 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   };
   registerQuitDrain('asset-import-abort', stopImports, { required: false });
   registerQuitDrain('asset-import-transcode', stopImports, { required: true, timeoutMs: IMPORT_QUIT_DRAIN_TIMEOUT_MS });
-  // 随包引导示例图目录：引导 seed 与「旧项目里的构建产物地址 → 项目资产」迁移都从这里读原图。
+  // 随包片子与旧示例图所在的 resources/：第一屏、片子写进项目、「旧项目里的构建产物地址 → 项目资产」迁移都从这里读。
   // 放 `resources/` 而不是 `src/`（Vite 加内容哈希，只有渲染进程算得出地址——事故起点）或 `public/`（进包两份）；
   // `resources/**` 在 package.json > build.files 里随包走，dev（仓库根）与打包版（app.asar 根）是同一条相对路径。
   // 登记的是解析函数：用到时才取 app 路径，注册本身不依赖 Electron app 已就绪。
@@ -260,11 +260,11 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     assertTrustedSender(event);
     return soundRequests.cancel(event.sender.id, String((payload as { requestId?: unknown } | null)?.requestId || ""));
   });
-  // 引导示例项目的预置成图 → 真项目资产（拿稳定 nomi-local URL；构建产物 URL 不配写进用户数据）。
-  ipcMain.handle("nomi:assets:seed-onboarding-demo", async (event, payload) => {
+  // 随包片子 → 他自己项目里的素材和对话（拿稳定 nomi-local URL；构建产物 URL 不配写进用户数据）。
+  ipcMain.handle("nomi:assets:seed-first-film", async (event, payload) => {
     assertTrustedSender(event);
-    const { seedOnboardingDemoAssets } = await import("../onboarding/demoAssetSeed");
-    return seedOnboardingDemoAssets(payload);
+    const { seedFirstFilm } = await import("../onboarding/demoAssetSeed");
+    return seedFirstFilm(payload);
   });
   ipcMain.handle("nomi:assets:download", async (event, payload) => {
     assertTrustedSender(event);

@@ -11,6 +11,7 @@ import {
   IconPalette,
   IconPhoto,
   IconRefresh,
+  IconTypography,
   IconUser,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
@@ -19,11 +20,13 @@ import { WorkbenchMenu, type WorkbenchMenuNode } from '../../../../design/menu'
 import type { ModelOption } from '../../../../config/models'
 import { AutoGrowTextarea } from '../../../ai/composer/AutoGrowTextarea'
 import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
-import { ANCHOR_KINDS, type PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { ANCHOR_KINDS, type AnchorCardKind, type PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { shotAspectOverride, withOwnAspect } from '../../../generationCanvas/agent/storyboardShotScope'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
+import { cardPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
@@ -43,11 +46,12 @@ import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
  *   · 参数 = 画布节点同一个底栏（模型按钮 + 参数汇总按钮 + 平铺面板）——参考卡第一次按模型拿到完整参数
  *     （比例 / 清晰度 / 张数…，反馈 #3 #11），不再只有一个「生成模型」下拉；
  *   · 「生成」只在底栏右端一处，画面格里不再放一颗重复的；
- *   · 类型（角色 / 场景 / 道具 / 风格）、出图方式（生成参考图 / 仅提示词）、删除收进行首 ⋯
+ *   · 类型（角色 / 场景 / 道具）、删除收进行首 ⋯
  *     （与镜头行的 ⋯ 同一个位置）——原来那一整排五枚按钮常驻在每张卡上；
  *   · 参考图和镜头行同一条参考条（`ShotReferenceStrip`，画布同款 `AssetTile`），排在视觉列里；不摆说明文字。
  *
- * 文字锚（如「全片风格」）没有画面格、没有参数——它不生成图，描述本身就是产物。
+ * 参考卡都会出图。旧项目里的风格卡、文字卡没有画面格、没有参数，字也不会发给模型：照样能看、能改、能删，
+ * 类型里多列它自己那一项，改成另外三种之一就成了会出图的卡。
  */
 
 const KIND_ICON: Record<PlanAnchorKind, typeof IconUser> = {
@@ -66,7 +70,7 @@ type Props = {
   nameInvalid?: boolean
   /** 改这张卡：最新的这张卡进、补丁出（null = 没写进去）。`runtime.anchor` 是画面用的，不拿它算补丁。 */
   onUpdate: (edit: PlanAnchorEdit) => object | null
-  onChangeKind: (kind: PlanAnchorKind) => void
+  onChangeKind: (kind: AnchorCardKind) => void
   onRemove: () => void
   onGenerate: () => void
   onRegenerate: () => void
@@ -110,6 +114,7 @@ export default function StoryboardAnchorRow({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const anchor = runtime.anchor
+  const labelCost = useStoryboardRowCost(cardPriceKey(anchor))
   const displayName = anchor.name.trim() || t('storyboardEditor.unnamed')
   const KindIcon = KIND_ICON[anchor.kind]
   const filmBox = frameMediaBox(aspect)
@@ -126,24 +131,16 @@ export default function StoryboardAnchorRow({
     {
       kind: 'radio',
       id: 'kind',
-      value: anchor.kind,
-      onValueChange: (value) => onChangeKind(value as PlanAnchorKind),
-      options: ANCHOR_KINDS.map((kind) => ({
-        id: `kind-${kind}`,
-        value: kind,
-        icon: KIND_ICON[kind],
-        label: t(`storyboardEditor.anchor.kind.${kind}` as 'storyboardEditor.anchor.kind.character'),
-      })),
-    },
-    { kind: 'separator', id: 'sep-carrier' },
-    {
-      kind: 'radio',
-      id: 'carrier',
-      value: anchor.carrier,
-      onValueChange: (value) => { onUpdate(() => ({ carrier: value === 'text' ? 'text' : 'visual' })) },
+      value: runtime.visual ? anchor.kind : 'text',
+      onValueChange: (value) => { if (value !== 'text') onChangeKind(value as AnchorCardKind) },
       options: [
-        { id: 'carrier-visual', value: 'visual', label: t('storyboardEditor.anchor.carrierVisual') },
-        { id: 'carrier-text', value: 'text', label: t('storyboardEditor.anchor.carrierText') },
+        ...ANCHOR_KINDS.map((kind) => ({
+          id: `kind-${kind}`,
+          value: kind,
+          icon: KIND_ICON[kind],
+          label: t(`storyboardEditor.anchor.kind.${kind}` as 'storyboardEditor.anchor.kind.character'),
+        })),
+        ...(runtime.visual ? [] : [{ id: 'kind-text', value: 'text', ...(anchor.kind === 'style' ? { icon: KIND_ICON.style, label: t('storyboardEditor.anchor.kind.style') } : { icon: IconTypography, label: t('storyboardEditor.anchor.text') }) }]),
       ],
     },
     { kind: 'separator', id: 'sep-delete' },
@@ -269,7 +266,7 @@ export default function StoryboardAnchorRow({
               value={anchor.description}
               onChange={(event) => { const description = event.target.value; onUpdate(() => ({ description })) }}
               aria-label={t('storyboardEditor.anchor.descriptionAria')}
-              placeholder={anchor.carrier === 'visual' ? t('storyboardEditor.anchor.visualPlaceholder') : t('storyboardEditor.anchor.textPlaceholder')}
+              placeholder={runtime.visual ? t('storyboardEditor.anchor.visualPlaceholder') : t('storyboardEditor.anchor.textPlaceholder')}
               className="w-full border-0 bg-transparent px-2.5 py-2 text-body-sm leading-normal text-nomi-ink-80 outline-none"
             />
             {runtime.visual ? (
@@ -282,15 +279,16 @@ export default function StoryboardAnchorRow({
                   onModelChange={(picked) => onUpdate((latest) => storyboardModelPick(latest, modelOption, picked, 'image'))}
                   onModeChange={(modeId) => onUpdate(() => ({ modeId }))}
                   onChange={(change) => {
-                    // 锚没有整片默认那一段：比例就写进它自己的参数（语义槽 aspect_ratio，落地时按模式翻成真实键）。
-                    const key = change.kind === 'param' ? change.key : 'aspect_ratio'
-                    onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [key]: change.value } }))
+                    // 锚没有整片默认那一段：比例就写进它自己的参数，落地时按模式翻成真实键。
+                    if (change.kind === 'aspect') onUpdate((latest) => ({ params: withOwnAspect(latest, change.value).params }))
+                    else if (change.kind === 'param') onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [change.key]: change.value } }))
                   }}
                   footer={{
                     attrs: { 'data-storyboard-composer-bar': 'anchor' },
                     send: canGenerate ? {
                       label: t('storyboardEditor.frame.generate'),
                       busy: actionBusy,
+                      labelCost,
                       onClick: onGenerate,
                       ariaLabel: t('storyboardEditor.anchor.generateAria', { name: displayName }),
                       attrs: { 'data-storyboard-generate-state': actionBusy ? 'busy' : 'idle' },
@@ -324,8 +322,7 @@ function AnchorFace({
   const { t } = useTranslation()
   const narrow = useStoryboardRowNarrow()
   const box = densityBox(frameMediaBox(filmAspect), narrow)
-  const raw = runtime.anchor.params?.aspect_ratio
-  const anchorAspect = typeof raw === 'string' ? raw : null
+  const anchorAspect = shotAspectOverride(runtime.anchor)
   const ownAspect = Boolean(anchorAspect) && !sameAspectAsBox(box, anchorAspect)
   const aspectTag = ownAspect ? (
     <span className="absolute bottom-1 left-1 z-[3] rounded-nomi-sm bg-nomi-overlay-chip px-1 text-micro tabular-nums text-nomi-media-ink" data-storyboard-aspect-tag={anchorAspect ?? ''}>

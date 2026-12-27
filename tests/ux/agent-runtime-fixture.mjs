@@ -222,7 +222,7 @@ async function builtinApimartSlice(priced) {
   }
 }
 
-async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false }) {
+async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false, contextWindow = null }) {
   const common = { vendorKey: FIXTURE_VENDOR, enabled: true, createdAt: NOW, updatedAt: NOW }
   const priced = process.env.NOMI_WALK_UNPRICED_MODEL !== '1'
   const builtinVendorKey = generationProvider === 'higgsfield' ? FIXTURE_NON_APIMART_VENDOR : FIXTURE_APIMART_VENDOR
@@ -244,7 +244,7 @@ async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImag
       createdAt: NOW, updatedAt: NOW,
     }] : []), ...(builtin?.vendors ?? [])],
     models: [
-      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true } },
+      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
       // 价目是**目录里的一行**，不是走查编的数：`pricing.cost` 是基价，`specCosts` 是命中某个
       // 参数选择时的加价（`shotPricing.ts` 的唯一判据）。付费确认卡上的价格由主进程按它算出来，
       // 所以没有这一行，卡就只能诚实地印「暂时算不出价格」——那样「改参数 → 价格变」这条
@@ -299,7 +299,10 @@ function validateReply(reply, allowHold = true) {
   if (reply?.type === 'tool' && typeof reply.id === 'string' && reply.id
     && typeof reply.name === 'string' && reply.name && reply.args !== undefined
     && (reply.text === undefined || typeof reply.text === 'string')) {
-    if (JSON.stringify(reply.args) !== undefined) return
+    // 真模型的工具参数是一段段到的（左边边写边长靠的就是它）：带 chunkChars 就按这个节奏吐。
+    const paced = reply.chunkChars === undefined && reply.intervalMs === undefined
+      || Number.isInteger(reply.chunkChars) && reply.chunkChars > 0 && Number.isFinite(reply.intervalMs) && reply.intervalMs > 0
+    if (paced && JSON.stringify(reply.args) !== undefined) return
   }
   throw new TypeError('Expected a text/stream/tool reply, or a hold with optional text')
 }
@@ -423,6 +426,25 @@ export function sendReply(state, reply) {
     state.response.once('close', () => clearInterval(timer))
     return
   }
+  if (reply.type === 'tool' && reply.chunkChars) {
+    if (reply.text) wire += frame(state, { content: reply.text })
+    state.response.write(wire + frame(state, { tool_calls: [{ index: 0, id: reply.id, type: 'function', function: { name: reply.name, arguments: '' } }] }))
+    const args = JSON.stringify(reply.args)
+    let offset = 0
+    const timer = setInterval(() => {
+      if (!canWrite(state.response)) { clearInterval(timer); return }
+      if (offset < args.length) {
+        state.response.write(frame(state, { tool_calls: [{ index: 0, function: { arguments: args.slice(offset, offset + reply.chunkChars) } }] }))
+        offset += reply.chunkChars
+        return
+      }
+      clearInterval(timer)
+      const usage = typeof state.usage === 'function' ? state.usage(reply) : FIXTURE_USAGE
+      state.response.end(`${frame(state, {}, 'tool_calls')}${frame(state, {}, null, usage)}data: [DONE]\n\n`)
+    }, reply.intervalMs)
+    state.response.once('close', () => clearInterval(timer))
+    return
+  }
   if (reply.type === 'text') wire += frame(state, { content: reply.text })
   else {
     // 真实模型常在**同一条消息**里既说话又调工具（「让我修正…」+ 下一次调用）。
@@ -444,7 +466,7 @@ export function sendReply(state, reply) {
  * @typedef {{path:string, body:unknown, authorization:string, headers:object}} RequestRecord
  * @typedef {({type:'text', text:string}|{type:'think-then-text', text:string, thinkFrames:number, intervalMs:number}|{type:'stream', text:string, chunkChars:number, intervalMs:number}
  *   |{type:'batch', calls:Array<{id:string,name:string,args:unknown}>}
- *   |{type:'tool', id:string, name:string, args:unknown, text?:string}
+ *   |{type:'tool', id:string, name:string, args:unknown, text?:string, chunkChars?:number, intervalMs?:number}
  *   |{type:'hold', text?:string}|{type:'http-error', status:number, json:unknown}) & {reasoning?:string}} Reply
  *
  * Seed only a new, caller-isolated settings directory. Existing catalogs are never overwritten.
@@ -453,10 +475,11 @@ export function sendReply(state, reply) {
  * release(text/tool) also works before arrival and is harmless after cancellation/close/completion.
  * close owns server connections, not caller directories. Call assertClean before closing a walk.
  *
+ * `contextWindow`：目录里写明文本模型能装多少（缺省不写）；`contextLimitTokens`：超过它整条回 400。
  * `videoResultPath`：apimart 档出片地址的路径段（缺省 `/fixture/video.mp4`）。真供应商的产物地址常带一个很长的
  * basename（签名段 / 哈希段），落盘时怎么起名要靠它复现（2026-09-26 长文件名被截成 `.bin`）。
  */
-export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, seedApimartKey = true }) {
+export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true }) {
   if (!/^\/fixture\/[^/?#]+$/.test(videoResultPath)) throw new TypeError('videoResultPath must be /fixture/<name>')
   if (!['fixed', 'measured'].includes(usage)) throw new TypeError("usage must be 'fixed' or 'measured'")
   if (!path.isAbsolute(rootDir) || !path.isAbsolute(settingsDir)) {
@@ -817,7 +840,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     fixtureOrigin = baseURL
     await mkdir(settingsDir, { recursive: true })
     const catalog = await modelCatalog(baseURL, {
-      generationProvider, extraImageVendor,
+      generationProvider, extraImageVendor, contextWindow,
       // seedApimartKey: false = 目录里不预置那把钥匙，由走查自己走可见的接入页把 key 填进去（付费走查 env-key 路的演练）。
       ...(builtinMode && seedApimartKey ? { apimartKey: encryptApimartKey({ rootDir, userDataDir, appName }) } : {}),
     })
