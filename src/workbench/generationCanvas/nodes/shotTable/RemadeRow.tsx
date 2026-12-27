@@ -101,7 +101,7 @@ function OriginalCell({ shot, film, playing, expanded, onRetry }: Pick<RemadeRow
   return <div className={cn('flex min-w-0 px-2', expanded ? 'flex-col items-start justify-center gap-2' : 'items-center gap-2.5')}>
     {first && <FilmFrame film={film} range={range} thumbnail={first.thumbnail} playing={playing} large={expanded} />}
     <span className="flex min-w-0 max-w-full flex-col gap-px">
-      <span className="whitespace-nowrap text-caption leading-4 tabular-nums text-nomi-ink-60">{first ? [from, range && t('shotTable.timeRange', range)].filter(Boolean).join(' · ') : t('shotTable.remade.added')}</span>
+      <span className="truncate text-caption leading-4 tabular-nums text-nomi-ink-60">{first ? [from, range && t('shotTable.timeRange', range)].filter(Boolean).join(' · ') : t('shotTable.remade.added')}</span>
       {first && <span className={cn('text-body-sm leading-[18px]', expanded ? 'line-clamp-4' : 'line-clamp-2', unread ? 'text-nomi-danger-ink' : 'text-nomi-ink-80')} title={unread?.failureReason}>
         {shotWords(shot.source) || (unread ? t('shotTable.unread') : '—')}</span>}
       {unread && onRetry && <WorkbenchButton size="xs" onClick={(event) => { quiet(event); onRetry(unread.id) }} className="mt-0.5 self-start">{t('shotTable.remade.readAgain')}</WorkbenchButton>}

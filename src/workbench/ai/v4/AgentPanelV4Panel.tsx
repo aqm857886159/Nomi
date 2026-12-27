@@ -341,7 +341,9 @@ export function AgentPanelV4Panel({
         const following = back ? back.following : followingRef.current
         const top = back ? back.top : lastScrollTopRef.current
         if (following) {
-          syncStickToBottomNow()
+          // 这一块变高时（花钱条收走了）浏览器自己把位置往上挪一截，库会当成人往上翻、从此不跟；由库来挪这一下，它就认得是自己挪的。
+          stick.state.scrollTop = stick.state.calculatedTargetScrollTop
+          lastScrollTopRef.current = node.scrollTop
           void scrollToBottom('instant')
         } else if (back || Math.abs(node.scrollTop - top) > 1) {
           stopScroll()
@@ -358,7 +360,7 @@ export function AgentPanelV4Panel({
       observer.disconnect()
       node.removeEventListener('scroll', remember)
     }
-  }, [contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
+  }, [contentRef, scrollRef, scrollToBottom, stick.state, stopScroll, syncStickToBottomNow])
   React.useEffect(() => {
     const node = scrollRef.current
     if (!node) return
