@@ -120,11 +120,10 @@ it.each(['zh-CN', 'en'])('says the chosen model is paused next to its name, grey
     const stopped = footerOf('stopped')
     const chip = stopped.querySelector('[data-board="paused.model-chip"]')
     expect(chip?.textContent).toContain('Stopped Paint')
-    // 钮上只放得下一个词；整句在菜单里和发送键上。
+    // 钮上只放得下一个词；整句在点开的菜单和悬停里，走查看。
     const spoken = locale === 'en' ? 'en' : 'zh'
     expect(chip?.textContent).toContain(PAUSED_WORD[spoken])
     expect(chip?.textContent).not.toContain(PAUSED_MODEL_SENTENCE[spoken])
-    expect(stopped.innerHTML).toContain(PAUSED_MODEL_SENTENCE[spoken])
     expect(stopped.querySelector<HTMLButtonElement>(`button[aria-label^="${sendLabel}"]`)?.disabled).toBe(true)
     expect(stopped.textContent).toContain('12')
     // 没被停的那个：钮照常能点，不出现那句话。
