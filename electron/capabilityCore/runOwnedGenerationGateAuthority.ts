@@ -19,7 +19,7 @@ import type {
   MainProcessDecision,
 } from "./approvalReceipt";
 import type { DispatchContext } from "./dispatcher";
-import type { GenerationOperationStore } from "./mcpGenerationTools";
+import type { GenerationOperationStore, TrialNarrowTarget } from "./generationOperationTypes";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
 
@@ -84,7 +84,7 @@ export function createGenerationGateAnswers(deps: Readonly<{
   receipts: ApprovalReceiptAuthority;
   requestRendererDecision: (channel: "generation.gate.confirm" | "generation.gate.withdraw", payload: Record<string, unknown>) => Promise<unknown>;
   rendererTargetIdentity: () => RendererTarget | null;
-  onTrialFirst?: (input: { projectId: string; operationId: string }) => void | Promise<void>;
+  onTrialFirst?: (input: TrialNarrowTarget) => void | Promise<void>;
   onTrialFirstError?: (error: unknown) => void;
 }>) {
   const { receipts } = deps;
@@ -157,11 +157,18 @@ export function createGenerationGateAnswers(deps: Readonly<{
       }
       if (result.reason !== undefined || !challenge.runId || !challenge.projectId
         || challenge.costScope !== `generation.multi-shot:${challenge.runId}`) return unshown;
-      receipts.verifyChallenge(challengeToken);
+      if (!deps.onTrialFirst) return unshown;
       try {
-        await deps.onTrialFirst?.({ projectId: challenge.projectId, operationId: challenge.runId });
+        const verified = receipts.verifyChallenge(challengeToken);
+        await deps.onTrialFirst({
+          projectId: verified.projectId,
+          operationId: verified.runId,
+          gateId: verified.gateId,
+          authorizationDigest: verified.contractHash,
+        });
       } catch (error) {
         deps.onTrialFirstError?.(error);
+        return unshown;
       }
       return { ...notConfirmed, trialFirst: true };
     }

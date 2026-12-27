@@ -355,13 +355,13 @@ export function createProductionGenerationOperationStore(
       if (!operation) throw new Error("Production Run lost its generation plan");
       return stop ? { ...operation, stop } : operation;
     },
-    async trialNarrow(projectId, operationId, now) {
-      const current = read(projectId, operationId);
+    async trialNarrow({ projectId, operationId, gateId, authorizationDigest }, now) {
+      const { run } = readPlan(projectId, operationId);
       const result = await owner.command(projectId, operationId, {
-        commandId: `generation.trial_narrow:${operationId}:v${current.planVersion}`,
-        expectedRevision: owner.readFull(projectId, operationId).revision,
+        commandId: `generation.trial_narrow:${operationId}:v${run.planVersion}`,
+        expectedRevision: run.revision,
         type: "generation.trial_narrow",
-        payload: {},
+        payload: { gateId, authorizationDigest },
         issuedAt: now,
       });
       const operation = operationFromRun(result.run);

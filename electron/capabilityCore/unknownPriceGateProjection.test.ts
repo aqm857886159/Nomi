@@ -19,6 +19,8 @@ vi.mock('./approvalReceiptRuntime', () => ({
   getApprovalReceiptAuthority: () => ({
     verifyChallenge: () => ({
       challengeId: 'c-1',
+      gateId: 'g-1',
+      contractHash: 'digest-1',
       projectId: 'p-1',
       runId: 'r-1',
       costScope: 'generation.multi-shot:r-1',
@@ -56,7 +58,9 @@ describe('确认卡的回答：拒绝与没人答分得开', () => {
     const trial = await createDefaultAuthorities({ onTrialFirst }).confirmGenerationInNomi!({ challengeToken: 't' })
     expect(trial).not.toHaveProperty('declined')
     expect(trial).toMatchObject({ confirmed: false, trialFirst: true })
-    expect(onTrialFirst).toHaveBeenCalledExactlyOnceWith({ projectId: 'p-1', operationId: 'r-1' })
+    expect(onTrialFirst).toHaveBeenCalledExactlyOnceWith({
+      projectId: 'p-1', operationId: 'r-1', gateId: 'g-1', authorizationDigest: 'digest-1',
+    })
   })
 })
 

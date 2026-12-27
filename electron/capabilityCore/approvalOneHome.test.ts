@@ -901,7 +901,10 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     await until(() => renderer.asks.length === 1, '卡')
     renderer.asks[0]!.answer({ confirmed: false, trialFirst: true })
     expect(await pending).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, trialFirst: true })
-    expect(onTrialFirst).toHaveBeenCalledWith({ projectId: 'project-1', operationId: 'op-1' })
+    expect(onTrialFirst).toHaveBeenCalledWith({
+      projectId: 'project-1', operationId: 'op-1',
+      gateId: challenge.challenge.gateId, authorizationDigest: challenge.challenge.contractHash,
+    })
   })
 
   it('兜底原动作穿过回环，只有明确拒绝能否决门', async () => {
