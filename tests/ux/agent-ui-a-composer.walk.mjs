@@ -11,9 +11,10 @@ import path from 'node:path'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { writeClipboardImage } from './_nativeClipboard.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
-import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { judgeRequestBody } from './_agentImageInputScore.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectCount, proveProbe } from './_assert.mjs'
 import {
-  AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_CHIP, COMPOSER_INPUT,
+  AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_INPUT,
   COMPOSER_MODEL, COMPOSER_PERMISSION, COMPOSER_SEND, COMPOSER_SKILL, PERMISSION_POPOVER,
   agentSlashMenu,
 } from './agent-runtime-walk-support.mjs'
@@ -96,36 +97,54 @@ try {
   await page.keyboard.press('Escape')
 
   // 截图直接粘进来、文件直接拖进来：2026-09 换面板时这两条路掉过一次，只剩「+」能加。
+  // 入库后外置文件签会消失，编辑器里的引用才是完成信号。用方图和横图辨别错图、重复和删除顺序。
+  const input = composer.locator(COMPOSER_INPUT)
+  const mentions = input.locator('[data-asset-mention]')
+  const expectPictures = async (shapes, message) => {
+    await expectCount(mentions, shapes.length, message)
+    await expect.poll(() => mentions.locator('[data-storyboard-mention-chip] img:visible').evaluateAll(images =>
+      images.map(img => {
+        if (!img.naturalWidth) return 'loading'
+        if (img.naturalWidth === img.naturalHeight) return 'square'
+        return img.naturalWidth > img.naturalHeight ? 'wide' : 'tall'
+      })
+    ), { message, timeout: DEFAULT_TIMEOUT_MS }).toEqual(shapes)
+  }
   const screenshot = path.join(root, 'build', 'icon.png')
   await app.app.evaluate(writeClipboardImage, screenshot)
-  await composer.locator(COMPOSER_INPUT).click()
+  await input.click()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v')
-  await expect(composer.locator(COMPOSER_CHIP), '粘贴截图').toHaveCount(1)
-  await expect(composer.locator(COMPOSER_CHIP).locator('img'), '小条上是这张截图自己的小图').toBeVisible()
+  await expectPictures(['square'], '粘贴截图后，输入框里有一张加载好的方图')
+  const mentionProof = await proveProbe(mentions, '粘贴的图已成为行内引用')
   check(true, '粘贴截图挂上一个附件')
   const dropped = await page.evaluateHandle(({ name, bytes }) => {
     const data = new DataTransfer()
     data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
     return data
-  }, { name: 'dropped.png', bytes: [...fs.readFileSync(screenshot)] })
+  }, { name: 'dropped.png', bytes: [...fs.readFileSync(path.join(root, 'build', 'dmg', 'background.png'))] })
   await panel.dispatchEvent('dragover', { dataTransfer: dropped })
   await expect(composer, '文件拖到助手上，输入框亮起来').toHaveAttribute('data-dropping', 'true')
   await page.screenshot({ path: path.join(outputDir, '03b-file-over-panel.png') })
   await panel.dispatchEvent('drop', { dataTransfer: dropped })
-  await expect(composer.locator(COMPOSER_CHIP), '拖进来的文件').toHaveCount(2)
+  await dropped.dispose()
+  await expectPictures(['square', 'wide'], '拖进来的横图排在粘贴的方图后面')
+  await expectAbsent(composer.locator('[data-v4-chip="file"]'), { provenBy: mentionProof, message: '两张图没有重复的外置文件签' })
   await expect(composer).not.toHaveAttribute('data-dropping', 'true')
   check(true, '拖文件到助手挂上第二个附件')
   await page.screenshot({ path: path.join(outputDir, '03c-pasted-and-dropped.png') })
-  for (const count of [1, 0]) {
-    await composer.locator(COMPOSER_CHIP).first().locator('button').last().click()
-    await expect(composer.locator(COMPOSER_CHIP)).toHaveCount(count)
-  }
+  await input.press('End')
+  await input.press('Backspace')
+  await expectPictures(['square'], '一次退格只撤下拖进来的横图')
+  await input.press('Backspace')
+  await expectAbsent(mentions, { provenBy: mentionProof, message: '再退格撤下方图，引用不会重新出现' })
+  await expect(composer, '移除全部引用后退出参考模式').toHaveAttribute('data-mode', 'idle')
 
   const hold = fixture.expectText({ label: 'composer-running', reply: { type: 'hold' } })
-  const input = composer.locator(COMPOSER_INPUT)
-  await input.fill('请保持运行状态用于反馈走查')
+  const ask = '请保持运行状态用于反馈走查'
+  await input.fill(ask)
   await composer.locator(COMPOSER_SEND).click()
-  await hold.received
+  const sent = judgeRequestBody((await hold.received).body, ask)
+  check(sent.found && !sent.images.length && !sent.droppedNote, '移除两张图后，本地夹具只收到文字，没有图片和丢图提示')
   // v4 的「正在跑」写在 composer 自己身上（data-mode），发送钮就地变成停止（aria-label「停止」）。
   const running = panel.locator(`${COMPOSER}[data-mode="running"]`)
   await running.waitFor({ state: 'visible', timeout: 5000 })
