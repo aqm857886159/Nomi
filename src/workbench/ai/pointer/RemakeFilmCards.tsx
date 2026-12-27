@@ -181,7 +181,7 @@ export function RemakeFilmCard({ filmName }: { filmName?: string }): JSX.Element
       <div className="flex min-w-0 flex-col items-start gap-2 text-body-sm text-nomi-ink">
         <b className="line-clamp-2 font-medium [overflow-wrap:anywhere]" title={name}>{name}</b>
         <span className="text-caption text-nomi-ink-60">{t('shotTable.remade.filmFacts', { count: film.shots, aspect })}</span>
-        <WorkbenchButton variant="primary" disabled={exporting || !canExportPreviewTimeline(timeline)} onClick={() => { openPreview(); requestExportWhenPreviewOpens() }}>
+        <WorkbenchButton variant="primary" disabled={exporting || !canExportPreviewTimeline(timeline)} onClick={() => { openPreview(); requestExportWhenPreviewOpens([aspect]) }}>
           <IconUpload aria-hidden="true" />{t('shotTable.remade.exportFilm')}
         </WorkbenchButton>
         <WorkbenchButton onClick={() => { openPreview(); focusPreviewTimeline() }}>{t('shotTable.remade.openInEdit')}</WorkbenchButton>

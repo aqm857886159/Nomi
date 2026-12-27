@@ -187,7 +187,7 @@ function workflowProblems(text) {
   }
   // 旧版本号只有一个来源：作业环境变量 OLD_VERSION = 手动输入，否则默认值；下载的 tag 和传给执行器的版本都读它。
   const jobEnv = jobs.filter((job) => /^windows-/.test(String(job['runs-on']))).map((job) => job.env?.OLD_VERSION)
-  if (jobEnv.length !== 1 || jobEnv[0] !== `\${{ inputs.old_version || '${DEFAULT_OLD_VERSION}' }}`) problems.push(`the job env OLD_VERSION must be inputs.old_version falling back to ${DEFAULT_OLD_VERSION} (push and release-gate runs have no input)`)
+  if (jobEnv.length !== 1 || jobEnv[0] !== `\${{ inputs.old_version || '${DEFAULT_OLD_VERSION}' }}`) problems.push(`the job env OLD_VERSION must be inputs.old_version falling back to ${DEFAULT_OLD_VERSION} (pull-request and release-gate runs have no input)`)
   if (!steps.some((step) => typeof step.run === 'string' && step.run.includes('gh release download "v$env:OLD_VERSION" '))) {
     problems.push('no step downloads the old release installer by v$env:OLD_VERSION')
   }
@@ -198,10 +198,13 @@ function workflowProblems(text) {
   if (triggers.workflow_call && typeof triggers.workflow_call === 'object' && triggers.workflow_call.inputs?.old_version) problems.push('workflow_call must not take old_version (the release gate always runs the default)')
   if (!('workflow_dispatch' in triggers)) problems.push('workflow_dispatch trigger missing')
   if (!('workflow_call' in triggers)) problems.push(`workflow_call trigger missing (${RC_WORKFLOW} calls this workflow as a release gate)`)
-  const paths = triggers.push?.paths ?? []
+  // push 的 paths 拿推送前的提交来比，新分支和并过主干的分支会白跑；pull_request 比的是这份请求对主干的差。
+  if ('push' in triggers) problems.push('push trigger must stay off (it runs branches that never touched the installer)')
+  if (!triggers.schedule?.length) problems.push('schedule trigger missing (it keeps windows-2025 exercised when nobody touches the installer)')
+  const paths = triggers.pull_request?.paths ?? []
   const covered = (file) => paths.some((pattern) => (pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : pattern === file))
   for (const file of [INSTALLER_NSH, 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'tests/installer/scenarios.mjs', 'tests/installer/windows-installer-scenarios.mjs', 'tests/installer/dialog-watcher.ps1', 'tests/installer/late-deleter-gate.mjs', 'tests/installer/installerScenarios.test.mjs', WORKFLOW]) {
-    if (!covered(file)) problems.push(`push.paths does not cover ${file}`)
+    if (!covered(file)) problems.push(`pull_request.paths does not cover ${file}`)
   }
   return problems
 }
@@ -245,7 +248,7 @@ describe('installer scenario registry', () => {
 })
 
 describe('Windows installer workflow', () => {
-  it('runs every scenario and the counterexamples on a Windows runner against the v0.24.0 release by default (any older version by manual dispatch), on pushes that touch the installer', () => {
+  it('runs every scenario and the counterexamples on a Windows runner against the v0.24.0 release by default (any older version by manual dispatch), on pull requests that touch the installer', () => {
     expect(workflowProblems(read(WORKFLOW))).toEqual([])
   })
 
@@ -265,9 +268,10 @@ describe('Windows installer workflow', () => {
     expect(workflowProblems(text.replaceAll('--counterexamples', '--counterexamples --only old-to-new-user-folder'))).toContain('the runner step passes --only (every scenario must run)')
     expect(workflowProblems(text.replaceAll('--counterexamples', ''))).toContain('the runner step does not pass --counterexamples')
     expect(workflowProblems(text.replaceAll('runs-on: windows-2025', 'runs-on: ubuntu-24.04'))).toContain('expected one Windows-runner step running the scenario runner, found 0')
-    expect(workflowProblems(text.replaceAll('      - tests/installer/**\n', ''))).toContain('push.paths does not cover tests/installer/scenarios.mjs')
+    expect(workflowProblems(text.replaceAll('      - tests/installer/**\n', ''))).toContain('pull_request.paths does not cover tests/installer/scenarios.mjs')
+    expect(workflowProblems(text.replace('  pull_request:\n', '  push:\n'))).toContain('push trigger must stay off (it runs branches that never touched the installer)')
     expect(workflowProblems(text.replaceAll('gh release download "v$env:OLD_VERSION" ', 'gh release download v0.23.9 '))).toContain('no step downloads the old release installer by v$env:OLD_VERSION')
-    expect(workflowProblems(text.replaceAll("inputs.old_version || '0.24.0'", "inputs.old_version || '0.23.9'"))).toContain(`the job env OLD_VERSION must be inputs.old_version falling back to ${DEFAULT_OLD_VERSION} (push and release-gate runs have no input)`)
+    expect(workflowProblems(text.replaceAll("inputs.old_version || '0.24.0'", "inputs.old_version || '0.23.9'"))).toContain(`the job env OLD_VERSION must be inputs.old_version falling back to ${DEFAULT_OLD_VERSION} (pull-request and release-gate runs have no input)`)
     expect(workflowProblems(text.replaceAll("default: '0.24.0'", "default: '0.23.2'"))).toContain(`workflow_dispatch input old_version default must be ${DEFAULT_OLD_VERSION}, got 0.23.2`)
     expect(workflowProblems(text.replaceAll('          --old-version "$env:OLD_VERSION"\n', ''))).toContain('the runner step does not pass --old-version "$env:OLD_VERSION"')
     expect(workflowProblems(text.replace('  workflow_call:\n', ''))).toContain(`workflow_call trigger missing (${RC_WORKFLOW} calls this workflow as a release gate)`)

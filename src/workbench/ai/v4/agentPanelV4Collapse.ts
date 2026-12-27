@@ -162,8 +162,8 @@ export function collapseV4Flow(
     const elapsed = duration !== undefined && Number.isFinite(duration) ? `${Math.max(0, Math.round(duration))}s` : undefined
     // 终态失败的红条**挂在出错那一行下面**，不在对话流里另起一块
     // （定稿 #4「失败留原行不弹窗」；组件自己的契约注释也写着「它跟着收据或任务卡走，不是独立积木」）。
-    // 过程行默认是收起的，所以带着未解决失败的那一段**自己展开**（AI Elements 的 Tool 件同解剖：
-    // 错误态默认展开）——否则「留在原行」就等于「藏起来」。
+    // 过程行一直收着（2026-12-27：一轮十几个工具里有一步没成，整段自己摊开，把回答挤下去一屏）；
+    // 是哪一步没成，写在收起的那一行上，点开才是红条和重来。
     const unresolvedSet = new Set(unresolved)
     const withErrors: { item: V4FlowItem; index: number }[] = []
     for (const detail of details) {
@@ -187,7 +187,7 @@ export function collapseV4Flow(
     const attempt = running && retried.length > 0 ? retried.length + 1 : 0
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
-      ...(unresolved.length > 0 ? { failed: true as const } : {}),
+      ...(unresolved.length > 0 ? { failed: t('agentPanelV4.processFailed', { count: unresolved.length, name: unresolved[0]!.label }) } : {}),
       // 展开才见的那句灰字。**不做成一条 thinking 明细**：明细里的 kind 有各自的契约
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),

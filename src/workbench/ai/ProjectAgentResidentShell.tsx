@@ -28,7 +28,7 @@ import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/u
 import { useResidentActivityStore } from './residentActivity'
 import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
-import { useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
+import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
@@ -554,7 +554,10 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
         : undefined
 
+  const card = useEditingCard(surface, data.running)
+  // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
+    .filter((chip) => !card?.side || chip.kind !== 'clip')
   const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
     className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
@@ -600,6 +603,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
         surface={surface}
         {...(projectName ? { filmName: projectName } : {})}
+        card={card}
         onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}

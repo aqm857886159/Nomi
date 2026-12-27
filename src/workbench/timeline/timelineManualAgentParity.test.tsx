@@ -319,7 +319,7 @@ describe('一步撤销', () => {
   const base = timelineOf([clip('a', 0, 120)], { textClips: [caption('t1', 10, 40), caption('t2', 60, 90)] })
 
   it.each([
-    ['拖动画面取景', () => store().setTimelineClipFraming('a', { offsetX: 0.2 })],
+    ['拖动画面取景', () => store().setTimelineClipFraming(['a'], { offsetX: 0.2 })],
     ['改字幕大小', () => store().updateTimelineTextClipTransform('t1', { scale: 1.5 })],
   ])('%s', (_name, run) => {
     const edited = manual(base, run)

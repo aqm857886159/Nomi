@@ -105,7 +105,7 @@ const CASES: Case[] = [
   { name: '同一条字幕改两次', does: [words('cap-b', { text: '甲' }), words('cap-b', { text: '乙' })], says: ['字幕「她推门」：改成「乙」'], lands: 300, marks: [300] },
   { name: '一条字幕一次改几样', does: [words('cap-b', { text: '门开了', style: 'title', scale: 1.5, endFrame: 370 })], says: ['字幕「她推门」：改成「门开了」 · 标题体 · 0:10.00 到 0:12.33 · 缩放至 150%'], lands: 300, marks: [300] },
   { name: '加一条字幕', does: [{ kind: 'text', action: 'add', id: 'intro', text: '归途', style: 'title', startFrame: 30, endFrame: 90 }], says: ['在 0:01.00 添加标题体「归途」'], lands: 30, marks: [30] },
-  { name: '取景', does: [{ kind: 'clip-framing', clipId: 'c', framing: { fit: 'cover', scale: 1.2, offsetX: -0.2 } }], says: ['调整「回望」取景：填充 · 缩放至 120% · 水平偏移 -20%'], lands: 360, marks: [360] },
+  { name: '取景', does: [{ kind: 'clip-framing', clipId: 'c', framing: { fit: 'cover', scale: 1.2, offsetX: -0.2 } }], says: ['调整「回望」取景：去掉黑边 · 缩放至 120% · 水平偏移 -20%'], lands: 360, marks: [360] },
   { name: '接到片尾', music: true, does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }] }], says: ['放上「雨夜」：0:16.00 到 0:19.00'], lands: 480, marks: [480] },
   { name: '一次放两段', does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }, { ...NEW, sourceStartFrame: 90 }] }], says: ['放上 2 段，共 5.00 秒'], lands: 480, marks: [480, 570] },
   { name: '想放的地方被占着', does: [{ kind: 'place', items: [{ ...NEW, sourceEndFrame: 90 }], startFrame: 270 }], says: ['「雨夜」停在 0:08.00 到 0:11.00，要的是 0:09.00 到 0:12.00：「近景」在那里', '顺带挪了 2 段 · 2 条字幕跟着挪'], lands: 240, marks: [240] },
@@ -160,6 +160,9 @@ describe('Agent 改完时间轴，创作者看到的', () => {
     const row = rowOf(receipt)!
     expect([row.undoable, row.jumpable]).toEqual(stays ? [undefined, undefined] : [true, true])
     expect('changeId' in result).toBe(!stays)
+    // 「撤销这 N 处」数的是要它改的，不数被带着动的；有一处没照要求，或者什么都没变，就不给数。
+    const asked = says.filter((text) => !/^顺带|^跟着删掉|^\d+ 条字幕|转场没了$|放不出来$/.test(text))
+    expect(row.changes).toBe(stays || asked.some((text) => /停在|只拉了/.test(text)) ? undefined : asked.length)
     // 没变也一样：这一行直接看得见，不藏进「用了 N 个工具」。
     const shown = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '', status: 'output-available' as const, ...row } }
     expect(collapseV4Flow([shown], (key) => key)).toEqual([shown])

@@ -8,6 +8,7 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
+import type { ReactNode } from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
 import type { TimelineClip } from '../../timeline/timelineTypes'
@@ -126,6 +127,8 @@ export type ToolReceipt = Readonly<{
   undone?: boolean
   /** Agent 改完创作者又改过：点「撤销」不替他退，行下面显示这一句。 */
   undoHint?: string
+  /** 时间轴改动，要的都照做了：一共改了几处。选中一段时，这一行在属性下面只画成「撤销这 N 处」。 */
+  changes?: number
   /**
    * 这一行是**答完的反问**（`laneViewModel` 是唯一产地）。
    *
@@ -266,7 +269,8 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  * 里的分支也在，只是全仓没有任何一行代码构造得出它。反问已经有家了，这是第二份。
  */
 export type V4FlowItem = { readonly identity?: string } & (
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[] }
+  // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
@@ -292,9 +296,8 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
-      /** 这一段里有**还没解决**的失败（只在回合落定后才为真）。带它的过程行默认展开——
-       *  定稿要求「错误留在它那一行」，而收起的过程行会把那一行连同红条一起藏掉。 */
-      failed?: true
+      /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
+      failed?: string
       /** 回合**进行中**、这一步正在重来时，展开过程行才看见的那句灰字。 */
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
@@ -360,3 +363,16 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
+
+/**
+ * 剪辑页右边只有一张卡：什么都没选，头上写片子多长，下面是对话；选中一段，换成 `side`（那一段的属性，自带头），
+ * 对话流和它的头藏在后面不卸载，读到哪、展开了什么都还在，这次说的话在属性下面露着。
+ */
+export type V4PanelCard = Readonly<{
+  title: string
+  detail?: string
+  /** 头右边那颗「×」：选中好几段时退回整条片子。 */
+  close?: Readonly<{ label: string; onClose: () => void }>
+  side?: ReactNode
+  placeholder: string
+}>

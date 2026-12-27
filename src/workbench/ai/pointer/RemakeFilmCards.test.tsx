@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { onPreviewExportRequested } from '../../preview/previewExportRequest'
+import { selectViewedAspect } from '../../timeline/composition'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createReactTestRenderer } from '../v4/testReactRenderer'
@@ -73,7 +74,7 @@ describe('片子好了', () => {
       press(0)
       expect(useWorkbenchStore.getState().workspaceMode).toBe('preview')
       const stop = onPreviewExportRequested(exported)
-      expect(exported).toHaveBeenCalledTimes(1)
+      expect(exported.mock.calls, '导的是卡上写的那种画幅').toEqual([[[selectViewedAspect(useWorkbenchStore.getState())]]])
       press(0)
       expect(exported).toHaveBeenCalledTimes(2)
       stop()

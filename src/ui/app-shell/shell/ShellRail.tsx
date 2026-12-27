@@ -102,8 +102,8 @@ function RailButton({ id, icon: Icon, active, onClick }: { id: ShellDrawerItem; 
 function DrawerBody({ item, projectId, categoryActions, libraryToolbar }: { item: ShellDrawerItem; projectId: string | null; categoryActions: React.RefObject<CategoryTreeActions | null>; libraryToolbar: HTMLElement | null }): JSX.Element {
   const { t } = useTranslation()
   const categories = useWorkbenchStore((state) => state.categories)
-  // 剪辑页：「目录」抽屉最上面是可拖进时间轴 / 点击追加的已出片镜头（同剪辑页左栏「镜头」页签那一格），
-  // 「素材」带音频、按时间轴用途（同剪辑页左栏「素材」页签）。协调裁决第 32 项。
+  // 剪辑页：「目录」抽屉最上面是可拖进时间轴 / 点击追加的已出片镜头（同片库「镜头」那一页的格子），
+  // 「素材」带音频、按时间轴用途。协调裁决第 32 项。
   const editing = useWorkbenchStore((state) => state.workspaceMode === 'preview')
   return (
     <React.Suspense fallback={null}>
@@ -231,6 +231,13 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
 
   // 切项目 = 收起抽屉（旧探索栏「切项目收起左栏」那一条的新家）。
   React.useEffect(() => { setOpen(null) }, [projectId])
+
+  // 时间轴要素材（「添加配乐」「从素材库添加…」）：打开「素材」，只列它点名的那几种。放在上面两条「收起」之后，换页和点名同时来时以点名为准。
+  // 抽屉一关，点名就作废：下次自己点开，看到的是全部。
+  const timelineAssets = useWorkbenchStore((state) => state.previewAssetKinds)
+  const askTimelineAssets = useWorkbenchStore((state) => state.askTimelineAssets)
+  React.useEffect(() => { if (timelineAssets) { setCollapsed(false); setOpen('assets') } }, [setCollapsed, timelineAssets])
+  React.useEffect(() => { if (open !== 'assets') askTimelineAssets(null) }, [askTimelineAssets, open])
 
   // 现役入口照旧能打开对应抽屉：素材 picker 的「浏览全部 →」、Agent / Skill 选择器的「去 Skill 库」。
   React.useEffect(() => {

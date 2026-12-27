@@ -38,9 +38,5 @@
   "src/workbench/onboarding/OnboardingSpotlight.tsx": {
     "count": 2,
     "reason": "引导聚光圈 3400 与说明气泡 3401（fixed）：同引导旅途，该进 popover 档，留待以后迁"
-  },
-  "src/workbench/preview/EditingLayoutMenu.tsx": {
-    "count": 1,
-    "reason": "预览页布局菜单（absolute，130，开在顶栏的层叠上下文里）：局部层，迁移时降成组件内小数字，不上刻度"
   }
 }

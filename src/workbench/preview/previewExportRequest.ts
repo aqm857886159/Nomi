@@ -1,6 +1,7 @@
 import type { ExportProgressStatus } from '../export/exportApi'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import type { TimelineState } from '../timeline/timelineTypes'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import React from 'react'
 
 /**
@@ -8,10 +9,12 @@ import React from 'react'
  *
  * 导出的实现（ffmpeg 参数、进度、中止句柄）住在 TimelinePreview 里，它拿着 stage 尺寸与播放器句柄；
  * 按钮却按合同固定在应用顶栏。这里同时承担两个方向，两边都从这里取，杜绝字符串各写一遍：
- * - 下行：顶栏点一下 → 发起导出（`requestPreviewExport`）；导出中再点同一颗胶囊 → 发起取消（`requestPreviewExportCancel`）。
+ * - 下行：顶栏那张小卡里选好要哪几种画幅 → 一条条导（`requestPreviewExport`）；导出中再点同一颗胶囊 → 取消，剩下的不再开始（`requestPreviewExportCancel`）。
  * - 上行：预览的导出阶段/进度/取消收尾态 → 顶栏（`publishPreviewExportState` / `usePreviewExportState`）。
  */
 const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
+/** 快捷键 → 顶栏把小卡打开。 */
+export const PREVIEW_EXPORT_CARD_EVENT = 'nomi-preview-export-card'
 const PREVIEW_EXPORT_CANCEL_EVENT = 'nomi-preview-export-cancel'
 
 export function canExportPreviewTimeline(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): boolean {
@@ -26,8 +29,10 @@ export type PreviewExportStatus = ExportProgressStatus | 'idle' | 'error' | 'sen
 
 export type PreviewExportState = {
   readonly status: PreviewExportStatus
-  /** 0–1。`exportTimelineToMp4` 的 onProgress.ratio 原样透传。 */
+  /** 0–1，几条一起算。 */
   readonly progress: number
+  /** 一次导几条时，正在导第几条（从 1 数）。 */
+  readonly part?: { readonly index: number; readonly count: number }
   /** 已点击取消、正在等主进程终止编码子进程与清理半成品：短暂禁用按钮防连点重入。 */
   readonly cancelling?: boolean
 }
@@ -71,6 +76,7 @@ export function publishPreviewExportState(next: PreviewExportState): void {
   if (
     next.status === previewExportState.status
     && next.progress === previewExportState.progress
+    && next.part?.index === previewExportState.part?.index
     && Boolean(next.cancelling) === Boolean(previewExportState.cancelling)
   ) {
     return
@@ -99,23 +105,29 @@ export function registerPreviewExportCancelHandler(handler: () => void): () => v
   }
 }
 
-export function requestPreviewExport(): void {
-  window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT, { cancelable: true }))
+const askForExport = (aspects: readonly PreviewAspectRatio[]): boolean => window.dispatchEvent(new CustomEvent(PREVIEW_EXPORT_EVENT, { detail: aspects, cancelable: true }))
+
+export function requestPreviewExport(aspects: readonly PreviewAspectRatio[]): void {
+  askForExport(aspects)
 }
 
-let exportWaiting = false
+let exportWaiting: readonly PreviewAspectRatio[] | null = null
 
 /** 从预览页外面点的「导出」：预览页这次还没打开过就没人听，先记着，它一挂上就接着导，不让那一下白点。 */
-export function requestExportWhenPreviewOpens(): void {
-  exportWaiting = window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT, { cancelable: true }))
+export function requestExportWhenPreviewOpens(aspects: readonly PreviewAspectRatio[]): void {
+  exportWaiting = askForExport(aspects) ? aspects : null
 }
 
 /** 导出的那一头：听到就认领（`preventDefault`），有等着的那一下当场接住。 */
-export function onPreviewExportRequested(handle: () => void): () => void {
-  const listener = (event: Event) => { event.preventDefault(); handle() }
+export function onPreviewExportRequested(handle: (aspects: readonly PreviewAspectRatio[]) => void): () => void {
+  const listener = (event: Event) => { event.preventDefault(); handle((event as CustomEvent<readonly PreviewAspectRatio[]>).detail) }
   window.addEventListener(PREVIEW_EXPORT_EVENT, listener)
-  if (exportWaiting) { exportWaiting = false; handle() }
+  if (exportWaiting) { const aspects = exportWaiting; exportWaiting = null; handle(aspects) }
   return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, listener)
+}
+
+export function openPreviewExportCard(): void {
+  window.dispatchEvent(new Event(PREVIEW_EXPORT_CARD_EVENT))
 }
 
 /** 快捷键 ⇧⌘F → 预览画面全屏。同步派发，浏览器认得出是用户按的。 */

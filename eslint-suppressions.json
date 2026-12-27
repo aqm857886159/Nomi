@@ -31,7 +31,7 @@
   },
   "electron/ai/onboarding/vendorPricePreview.ts": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "electron/ai/onboarding/vendorPriceRequest.ts": {
@@ -234,11 +234,6 @@
   },
   "electron/catalog/dreaminaInputFiles.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "electron/catalog/priceSnapshotNormalize.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -1767,11 +1762,6 @@
     }
   },
   "tests/ux/draft-loop.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/editing-panel-system.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
