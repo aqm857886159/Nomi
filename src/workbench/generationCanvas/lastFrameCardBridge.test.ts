@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeResult } from './model/generationCanvasTypes'
-import { clearHistory } from './events/canvasPatchHistory'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from './events/canvasPatchHistory'
 import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import { generationCanvasSnapshotSchema } from './model/generationCanvasSchema'
 
@@ -12,7 +12,7 @@ const state = () => useGenerationCanvasStore.getState()
 const cards = () => state().nodes.filter((node) => node.id !== 'video')
 
 beforeEach(() => {
-  clearHistory()
+  __resetGenerationCanvasHistoryForTests()
   state().restoreSnapshot({ nodes: [structuredClone(video)], edges: [], selectedNodeIds: [], groups: [] })
 })
 

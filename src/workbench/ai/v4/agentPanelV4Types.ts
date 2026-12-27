@@ -15,6 +15,7 @@ import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContra
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
@@ -377,4 +378,21 @@ export type V4PanelCard = Readonly<{
   close?: Readonly<{ label: string; onClose: () => void }>
   side?: ReactNode
   placeholder: string
+}>
+
+/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
+export type V4FlowHandlers = Readonly<{
+  onCopy?: (text: string) => void
+  onRetry?: (index: number) => void
+  onContinue?: (index: number) => void
+  onUndoTool?: (toolCallId: string) => void
+  onShowTool?: (toolCallId: string) => void
+  onErrorAction?: (index: number) => void
+  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
+  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
+}>
+
+export type V4QueueHandlers = Readonly<{
+  onAction?: (rowIndex: number, action: string) => void
+  onDestructiveAction?: (rowIndex: number) => void
 }>

@@ -41,7 +41,6 @@ import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
-import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
@@ -50,29 +49,14 @@ import {
   PermissionTier,
   QueueRowData,
   V4ComposerReference,
+  type V4FlowHandlers,
   V4FlowItem,
   type V4PanelCard,
+  type V4QueueHandlers,
 } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
 export type { V4FlowItem, V4InterventionHandlers }
-
-/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
-export type V4FlowHandlers = Readonly<{
-  onCopy?: (text: string) => void
-  onRetry?: (index: number) => void
-  onContinue?: (index: number) => void
-  onUndoTool?: (toolCallId: string) => void
-  onShowTool?: (toolCallId: string) => void
-  onErrorAction?: (index: number) => void
-  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
-}>
-
-export type V4QueueHandlers = Readonly<{
-  onAction?: (rowIndex: number, action: string) => void
-  onDestructiveAction?: (rowIndex: number) => void
-}>
 
 export type AgentPanelV4PanelProps = {
   flow: readonly V4FlowItem[]
