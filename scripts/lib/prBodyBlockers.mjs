@@ -10,6 +10,7 @@
 //   6. 新引进了一个库，要有一行「新依赖 名字：」写它和另外两家各多少人用。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 import { detectBoardContractChanges, detectGovernanceRatchets } from './governanceRatchets.mjs'
+import { bottomLineRulesOf } from './bottomLinePaths.mjs'
 
 export const PR_BODY_TEMPLATE = [
   '1. 做了什么：',
@@ -28,70 +29,6 @@ export const PR_BODY_TEMPLATE = [
   '',
 ].join('\n')
 
-const TEST_OR_FIXTURE_RE = /\.(?:test|spec|node-test|e2e)\.[^.]+$|(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i
-const PROD_SOURCE_RE = /^(?:src|electron)\/.+\.(?:[cm]?[jt]sx?|json)$/i
-const NON_PROD_UI_EXCLUDES = /^src\/(?:devlab|i18n|styles|theme)\//i
-// 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
-const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
-  /^\.github\/workflows\/(?:pr-body|pr-veto|quality-gate)\.yml$/i,
-  /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open)\.mjs$/i,
-  /^scripts\/lib\/(?:prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup)\.mjs$/i,
-])
-
-const BOTTOM_LINE_RULES = Object.freeze([
-  {
-    category: 'spend',
-    label: '扣钱',
-    patterns: [
-      // 目录优先（重命名/搬家也兜得住）
-      /^electron\/(?:tasks|vendor|billing|providerAdapter|productionRun)\//i,
-      /^src\/workbench\/generationCanvas\/(?:runner|spend)\//i,
-      // 明确入口与通用扣费/报价/外发模式
-      /^electron\/capabilityCore\/(?:appIntegrationCanvasShot|canvasResendDecision)\.[cm]?[jt]s$/i,
-      /^electron\/shared\/canvas\/canvasResendDecide\.[cm]?[jt]s$/i,
-      /^electron\/shared\/productionDispatchConsent\.[cm]?[jt]s$/i,
-      /^src\/workbench\/capability\/storyboardPresent\.[cm]?[jt]sx?$/i,
-      /^electron\/shared\/contracts\/.*(?:spend|billing|pricing|quote|charge|credit).*\.ts$/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:spend|pricing|price|quote|billing|credits|charge|payment|paywall|generationScheduler|paidOutbound|paid-outbound)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-  {
-    category: 'permission',
-    label: '放行权限',
-    patterns: [
-      // 目录优先
-      /^electron\/(?:security|preload|diagnostics|feedback)\//i,
-      /^electron\/preload\.[cm]?[jt]s$/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:permission|ipcSender|senderBinding|authGuard|authoriz|accessControl|policyGate|securityPolicy|spendGrant|confirmGrant|redact)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-  {
-    category: 'save-format',
-    label: '改存盘格式',
-    patterns: [
-      // 目录优先
-      /^electron\/(?:workspace|catalog|agentLane)\//i,
-      /^src\/workbench\/generationCanvas\/store\//i,
-      /^electron\/(?:jsonFile\.ts$|configFileStore\.[cm]?[jt]s$|shared\/(?:document|catalog)\/)/i,
-      /^src\/workbench\/timeline\/timelineTypes\.[cm]?[jt]s$/i,
-      /^electron\/projects\/.*(?:schema|migrat|persist|manifest|changelog|repository|open|save|write|repair|version|legacy|format)/i,
-      /^electron\/shared\/(?:canvas|timeline|storyboard)\/.*(?:schema|migrat|persist|format|serializ|codec|version)/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:schema|migrat|persist|projectFile|projectStore|projectVersion|saveFormat|storageFormat|canvasChangeLog|workspaceManifest)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-  {
-    category: 'user-files',
-    label: '动用户文件',
-    patterns: [
-      // 目录优先
-      /^electron\/(?:assets|files|export|downloads)\//i,
-      /^src\/workbench\/export\//i,
-      /^electron\/(?:projects|workspace)\/.*(?:delete|trash|quarantine|location|file|ipc|overwrite|write)/i,
-      /^(?:src|electron)\/(?:.+\/)?[^/]*(?:jianying|draftWrite|assetStore|mediaImport|fileDelete|fileOverwrite|fileWrite)[^/]*\.[cm]?[jt]sx?$/i,
-    ],
-  },
-])
-
 const norm = (value) => String(value ?? '').replaceAll('\\', '/')
 
 /**
@@ -101,23 +38,12 @@ const norm = (value) => String(value ?? '').replaceAll('\\', '/')
 export function classifyBottomLine(files = []) {
   const hits = []
   const byCategory = new Map()
-  const recordHit = (category, label, path) => {
-    hits.push({ category, label, path })
-    if (!byCategory.has(category)) byCategory.set(category, { label, paths: [] })
-    byCategory.get(category).paths.push(path)
-  }
   for (const file of files) {
     const p = norm(typeof file === 'string' ? file : file?.path)
-    if (!p || TEST_OR_FIXTURE_RE.test(p)) continue
-    if (GOVERNANCE_PERMISSION_PATTERNS.some((re) => re.test(p))) {
-      recordHit('permission', '放行权限', p)
-      continue
-    }
-    if (!PROD_SOURCE_RE.test(p) || NON_PROD_UI_EXCLUDES.test(p)) continue
-    for (const rule of BOTTOM_LINE_RULES) {
-      if (rule.patterns.some((re) => re.test(p))) {
-        recordHit(rule.category, rule.label, p)
-      }
+    for (const rule of bottomLineRulesOf(p)) {
+      hits.push({ category: rule.category, label: rule.label, path: p })
+      if (!byCategory.has(rule.category)) byCategory.set(rule.category, { label: rule.label, paths: [] })
+      byCategory.get(rule.category).paths.push(p)
     }
   }
   const categories = [...byCategory.keys()]

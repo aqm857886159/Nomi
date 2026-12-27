@@ -26,6 +26,7 @@ import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
+import { permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { SELF_WRITTEN_FILE, registryChanges, selfWrittenGrowth } from './self-written-lib.mjs'
@@ -125,9 +126,12 @@ function main() {
   const base = resolveBase(headRef)
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
+  const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
   let result
+  let checkedFiles = []
   if (!base) {
     if (Array.isArray(pr.files) && pr.files.length > 0) {
+      checkedFiles = pr.files
       const fallbackTable = loadRoutingTable(repoRoot)
       result = evaluatePrBody({
         title,
@@ -146,7 +150,6 @@ function main() {
     }
   } else {
     // 新增行按文件取（AbortController 只在非测试文件里认，#1038）；文件表 / 新增行 / package.json 被删行共用 prChanges
-    const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
     // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取 main，可扩充数据取 PR 头）
     const policyTable = JSON.parse(show(base, ROUTING_FILE) ?? 'null')
     if (!policyTable) {
@@ -154,6 +157,7 @@ function main() {
       return 1
     }
     const { files, addedByFile, removedByFile } = prChanges({ git, base, head: headRef, contentScope: policyTable.abortSignal?.scope })
+    checkedFiles = files
     // 逃逸账本一条一个文件：条目被删 = 条目文件在 base 有、HEAD 没有；转 fixed 看两版（同一份 ledgerChanges）。
     const ledger = { transitions: [], ids: [], removed: [] }
     if (files.some((file) => escapeIdOfPath(file.path))) {
@@ -185,6 +189,11 @@ function main() {
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
+  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  if (drift.length) {
+    for (const line of drift) console.error(`✖ ${line}`)
+    return 1
+  }
   if (result.blocked) {
     // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档只在推送前的钩子里跑。
     if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')

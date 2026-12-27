@@ -253,6 +253,7 @@
     "qrcode": "1.5.4",
     "quickjs-emscripten": "0.32.0",
     "selfsigned": "5.5.0",
+    "shell-quote": "1.12.0",
     "socks": "2.8.11",
     "undici": "6.29.2",
     "ws": "8.23.3",
