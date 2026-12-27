@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
-import { builtArtifactImportLines, asyncWaitForFunctionLines, collectTestFiles, injectedDeadlineWaitLines, unownedLaneCleanupLines } from './check-test-waits.mjs'
+import { builtArtifactImportLines, asyncWaitForFunctionLines, collectClockDeltaNames, collectTestFiles, injectedDeadlineWaitLines, unownedLaneCleanupLines } from './check-test-waits.mjs'
 
 test('injected product deadlines reject real clocks across unit test paths', () => {
   const withClock = 'vi.useFakeTimers();\nvi.useRealTimers();\n'
@@ -220,4 +220,21 @@ test('unit performance ownership permits result/count assertions, fake timers, p
   assert.equal(unitPerformanceProbeLines(source, 'src/example.perf.test.ts').size, 0)
   assert.equal(unitPerformanceProbeLines('performance.now(); require("node:inspector");', 'tests/perf/example.mjs').size, 0)
   assert.equal(unitPerformanceProbeLines('performance.now();', 'electron/example.test.ts').size, 0)
+})
+
+test('timings collected into an array count as clock deltas; results beside a timer do not', () => {
+  const names = source => [...collectClockDeltaNames(source)].sort()
+  // 2026-12-27 真漏过去的那一条：量 24 次、排好序、拿第 6 个去比 5 毫秒。
+  assert.deepEqual(names(`const spent = Array.from({ length: 24 }, () => {
+    const from = performance.now()
+    expect(run().length).toBeGreaterThan(0)
+    return performance.now() - from
+  }).sort((a, b) => a - b)`), ['spent'])
+  assert.deepEqual(names('const times = starts.map(start => Date.now() - start)'), ['times'])
+  assert.deepEqual(names(`const rows = inputs.map(input => {
+    const elapsed = performance.now() - began
+    console.info(elapsed)
+    return parse(input)
+  })`), ['elapsed'])
+  assert.deepEqual(names('const past = [1, 2].map(day => new Date(Date.now() - day))'), [])
 })
