@@ -29,7 +29,6 @@
     "1254d3fae"
   ],
   "fixedInPr": 1102,
-  "rootCauseContract": "docs/fixes/2026-10-07-agent-proposal-receipt-read-recovery.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/capabilityCore/projectAgentProposalReceiptStore.test.ts"

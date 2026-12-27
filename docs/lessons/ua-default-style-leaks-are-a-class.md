@@ -12,6 +12,6 @@
 - 文本框在鼠标与 Tab 下都使用字段/组合容器边框高亮；非文本控件保留键盘焦点环，别全局取消无替代。
 - outline:none 时 Chromium 仍可能报告 3px 宽；判断是否绘制必须同时检查 style。
 - 滚动条先看现有全局 scrollbar-color/width；appearance:auto 也不是充分证据，隐藏 native checkbox 可以是可访问性实现的一部分。
-- 跑 tests/ux/focus-indication.e2e.mjs；负例必须先证明文本厚环和按钮无指示两种错误都可被观察，再检查生产 CSS。#662 合并后按规则提案接入唯一扫描器。
+- 跑 tests/ux/focus-indication.walk.mjs；负例必须先证明文本厚环和按钮无指示两种错误都可被观察，再检查生产 CSS。#662 合并后按规则提案接入唯一扫描器。
 
 **出处**：docs/plan/2026-09-09-focus-indication-class.md；docs/plan/2026-09-09-focus-feel-rule-proposal.md。

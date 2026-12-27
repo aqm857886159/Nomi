@@ -32,6 +32,5 @@
     "kind": "matrix",
     "file": "electron/feedback/feedbackLogTail.test.ts"
   },
-  "rootCauseContract": "docs/fixes/2026-11-01-feedback-log-tail.root-cause.json",
   "fixedInPr": 1409
 }

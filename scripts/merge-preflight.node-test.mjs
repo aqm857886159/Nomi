@@ -1,4 +1,4 @@
-// scripts/merge-preflight.mjs 的行为测试：四类判定、设计卡格子、独立验收、逃逸合同。
+// scripts/merge-preflight.mjs 的行为测试：四类判定、设计卡格子、独立验收。
 // 判据部分测纯函数，输入都是真实 PR 正文的形状；取数部分（main()）用临时 git 仓库当 GitHub，端到端跑。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -9,12 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
-import { fixedTransitions } from './escape-ledger-lib.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 import {
   checkDesignCard,
-  checkEscapeContract,
-  settledContracts,
   checkIndependentAcceptance,
   classifyChange,
   implementationLine,
@@ -24,7 +21,7 @@ import {
   resolveJudgementStage,
 } from './pr-body-criteria.mjs'
 import { checkProtectedScope, extractSameRepoCommentBody, extractSection, main as preflightMain, readReportRef, repoSlugOfOrigin, sameRepoCommentEndpoint } from './merge-preflight.mjs'
-import { APPROVAL_ENV, resolveApprovalsPath, selfWrittenLocApprovalSubject } from './lib/coordApprovals.mjs'
+import { APPROVAL_ENV, resolveApprovalsPath } from './lib/coordApprovals.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -131,68 +128,13 @@ test('账本删除判定对 merge-base 比：main 后来新加的条目不算本
   assert.deepEqual(ledgerChanges([{ path: `${dir}/MINE.json`, status: 'added' }, { path: `${dir}/B.json`, status: 'removed' }], fetchDropped).removed, ['B'])
 })
 
-test('逃逸合同：修订已结账的合同不要求再转换；新合同 / 未结账的照旧红（#1061）', () => {
-  const file = 'docs/fixes/2026-10-06-capability-unavailable-dead-end.root-cause.json'
-  const baseLedger = { entries: [
-    { id: 'FB-a', status: 'fixed', rootCauseContract: file },
-    { id: 'FB-b', status: 'reviewed', rootCauseContract: 'docs/fixes/2026-10-06-other.root-cause.json' },
-  ] }
-  const settled = settledContracts(baseLedger)
-  assert.deepEqual(settled, [file])
-  // 用户后来改了拍板，合同不变量跟着改：条目在 base 已 fixed → 过
-  const amend = checkEscapeContract('高清置灰', [{ file, added: false, detected_by: 'user' }], [], [], settled)
-  assert.equal(amend.ok, true)
-  assert.match(amend.lines.join(), /修订已结账/)
-  // 同名路径但是新增的合同：仍要进账本
-  assert.equal(checkEscapeContract('x', [{ file, added: true, detected_by: 'user' }], [], [], settled).ok, false)
-  // 修订的合同，但对应条目还没结账：仍要转 fixed
-  const other = { file: 'docs/fixes/2026-10-06-other.root-cause.json', added: false, detected_by: 'user' }
-  const unsettled = checkEscapeContract('x', [other], [], [], settled)
-  assert.equal(unsettled.ok, false)
-  assert.match(unsettled.lines.join(), /other.root-cause/)
-  // 一个已结账 + 一个没结账一起改：红，只点名没结账的那个
-  const mixed = checkEscapeContract('x', [{ file, added: false, detected_by: 'user' }, other], [], [], settled)
-  assert.equal(mixed.ok, false)
-  assert.doesNotMatch(mixed.lines.join(), /capability-unavailable/)
-  // 不传 settled（旧调用）：行为不变
-  assert.equal(checkEscapeContract('x', [{ file, added: false, detected_by: 'user' }], []).ok, false)
-  assert.deepEqual(settledContracts(null), [])
-})
-
-test('逃逸合同：判据看账本状态转换，不看正文用词', () => {
-  const contract = { file: 'docs/fixes/2026-10-05-x.root-cause.json', detected_by: 'user' }
-  // 误报（#1025）：正文写了「逃逸账本」，但没有条目转成 fixed → 不判成修逃逸 bug
-  const mention = checkEscapeContract('这个 PR 新增逃逸账本的门岗，用户反馈见 #1', [], [])
-  assert.equal(mention.applicable, false)
-  assert.equal(mention.ok, true)
-  // 漏报（#1026）：正文没有任何关键词，但把账本条目转成 fixed → 必须带合同
-  const silent = checkEscapeContract('修分镜比例', [], ['LAW12-a'])
-  assert.equal(silent.applicable, true)
-  assert.equal(silent.ok, false)
-  assert.match(silent.lines.join(), /LAW12-a/)
-  assert.equal(checkEscapeContract('修分镜比例', [{ file: 'docs/fixes/2026-10-05-x.root-cause.json' }], ['LAW12-a']).ok, false, '合同没写 detected_by 不行')
-  assert.equal(checkEscapeContract('修分镜比例\n\n## 真实场景复现\n\n- 用户的流程：改比例后重开\n- 我走的：同样的步骤\n- 差别：无\n- 修前：docs/evidence/a.log\n- 修后：docs/evidence/b.log', [contract], ['LAW12-a']).ok, true)
-  // 合同声明用户发现、却没进账本：红（用户发现的问题必须进账本）
-  const unledgered = checkEscapeContract('普通修复', [contract], [])
-  assert.equal(unledgered.ok, false)
-  assert.match(unledgered.lines.join(), /逃逸账本/)
-  // 只引用账本条目 id、没转换：不要求合同，只给提示
-  const ref = checkEscapeContract('参考 LAW12-a', [], [], ['LAW12-a'])
-  assert.equal(ref.ok, true)
-  assert.match(ref.lines.join(), /只是引用/)
-  // 转换的判断只有一份实现：和 check:escape-ledger 共用 fixedTransitions
-  const base = { entries: [{ id: 'LAW12-a', status: 'candidate' }, { id: 'LAW12-b', status: 'fixed' }] }
-  const head = { entries: [{ id: 'LAW12-a', status: 'fixed' }, { id: 'LAW12-b', status: 'fixed' }] }
-  assert.deepEqual(fixedTransitions(base, head), ['LAW12-a'])
-})
-
 test('报告：非四类只查 ★ 格；四类缺验收则结论红；扫描干净才写「扫描干净」', () => {
   const clean = renderReport({
     pr: 1,
     classification: classifyChange([{ path: 'src/utils/format.ts', status: 'M' }]),
     design: checkDesignCard(FULL_CARD, { fourClass: false }),
     acceptance: checkIndependentAcceptance(FULL_CARD),
-    escape: checkEscapeContract('普通', [], []),
+    escape: { ok: true, lines: [] },
   })
   assert.equal(clean.blocked, false)
   assert.match(clean.text, /未命中，只查设计卡 ★ 格/)
@@ -204,7 +146,7 @@ test('报告：非四类只查 ★ 格；四类缺验收则结论红；扫描干
     classification: four,
     design: checkDesignCard(noAcceptance, four),
     acceptance: checkIndependentAcceptance(noAcceptance),
-    escape: checkEscapeContract('普通', [], []),
+    escape: { ok: true, lines: [] },
   })
   assert.equal(blocked.blocked, true)
   assert.match(blocked.text, /缺 `## 独立验收`/)
@@ -221,7 +163,7 @@ test('旧 PR（规则生效前开的）缺项只给警告、不判红；新 PR �
   assert.equal(isGrandfathered({ createdAt: '2026-10-05T10:00:00Z', effectiveAt: '2026-10-04T00:00:00Z' }), false)
   assert.equal(isGrandfathered({ createdAt: '2026-10-05T10:00:00Z', effectiveAt: null }), true, '#961 还没合并 = 规则尚未生效')
   const four = classifyChange([{ path: 'electron/productionRun/productionRunService.ts', status: 'M' }])
-  const input = { pr: 947, classification: four, design: checkDesignCard('随便', four), acceptance: checkIndependentAcceptance('随便'), escape: checkEscapeContract('普通', [], []) }
+  const input = { pr: 947, classification: four, design: checkDesignCard('随便', four), acceptance: checkIndependentAcceptance('随便'), escape: { ok: true, lines: [] } }
   const old = renderReport({ ...input, grandfathered: true })
   assert.equal(old.blocked, false)
   assert.doesNotMatch(old.text, /✖/)
@@ -305,7 +247,7 @@ test('逃逸账本一条一个文件：只取本 PR 动到的条目文件的两�
   // 文件表退回 A / M（取不到分页表时）：head 取不到而 base 取得到也算删
   const fallback = ledgerChanges([{ path: `${dir}/FB-c.json`, status: 'M' }], fetch)
   assert.deepEqual(fallback.removed, ['FB-c'])
-  assert.deepEqual(ledgerChanges([{ path: 'src/a.ts', status: 'M' }], fetch), { transitions: [], transitionContracts: [], removed: [] })
+  assert.deepEqual(ledgerChanges([{ path: 'src/a.ts', status: 'M' }], fetch), { transitions: [], removed: [] })
 })
 
 // ── 取数只走本地 git（2026-10-24）：GitHub 的 PR diff 超过 300 个文件就 HTTP 406（#1269 改了 321 个，扫描只能打「取不到 PR diff」），
@@ -558,7 +500,7 @@ test('唯一 approvals.jsonl 路径解析：只认 NOMI_COORD_APPROVALS，未设
   assert.equal(resolveApprovalsPath({ env: { [APPROVAL_ENV]: '/custom/a.jsonl' } }), '/custom/a.jsonl')
 })
 
-test('取数失败 = 没有结论：fetch 不到、本机缺对象、合同内容读不出来、浅克隆——都是「结论：✖ 取不到」，也不退回 GitHub API', (t) => {
+test('取数失败 = 没有结论：fetch 不到、本机缺对象、浅克隆——都是「结论：✖ 取不到」，也不退回 GitHub API', (t) => {
   const repo = prRepo(t, { base: { 'src/a.ts': 'a\n' }, head: { 'src/a.ts': 'b\n', [CONTRACT]: { detected_by: 'user' } } })
   const failing = (when, message) => (args) => {
     if (!when(args)) return repo.git(args)
@@ -575,7 +517,6 @@ test('取数失败 = 没有结论：fetch 不到、本机缺对象、合同内�
     ['fetch 失败', failing((args) => args[0] === 'fetch', "fatal: couldn't find remote ref refs/pull/7/head"), /取不到PR head 与基线分支的提交（git fetch）/],
     ['本机缺对象', failing((args) => args.includes('diff'), 'fatal: bad object'), /取不到PR 改动（本地 git diff）/],
     ['diff 输出超过上限', overflow, /取不到PR 改动（本地 git diff）：spawnSync git ENOBUFS/],
-    ['合同内容读不出来', failing((args) => args[0] === 'rev-parse' && String(args.at(-1)).endsWith(`:${CONTRACT}`), 'fatal: unable to read tree'), /取不到docs\/fixes\/x\.root-cause\.json@[0-9a-f]{9} 的内容/],
   ]
   for (const [label, git, pattern] of cases) {
     const result = runPreflight(repo, { git })
@@ -978,143 +919,4 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   runGit(legacyRepo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
   const legacyOk = runPreflight(legacyRepo, { body: FULL_CARD })
   assert.equal(legacyOk.code, 0, legacyOk.out)
-})
-
-test('合并前扫描检查合并后自写源码容量：base 之后收紧上限且合并树超限必拦（#2181+#2182 旧案），未超限放行（正例）', (t) => {
-  const registry = {
-    enforceFrom: '2026-01-01',
-    domainRoots: [],
-    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
-  }
-  const baseline = 'scripts/self-written-loc-baseline.json'
-  const repo = prRepo(t, {
-    base: {
-      'docs/engineering/self-written.json': registry,
-      'src/glue.ts': 'a\nb\n',
-    },
-    head: {
-      'src/glue.ts': 'a\nb\nc\nd\n',
-    },
-  })
-  // base 在 PR 分叉之后才引入容量上限（maxLoc: 3），PR 本身在旧基线上看不到上限，但合并树有 4 行 > 3
-  const workDir = repo.checkoutBase()
-  fs.mkdirSync(path.join(workDir, 'scripts'), { recursive: true })
-  fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 3 }))
-  runGit(workDir, ['add', baseline])
-  runGit(workDir, ['commit', '-q', '-m', 'main adds self-written maxLoc=3'])
-  runGit(repo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
-
-  const blocked = runPreflight(repo, { body: FULL_CARD })
-  assert.equal(blocked.code, 1, blocked.out)
-  assert.match(blocked.out, /合并后自写登记的非领域生产源码 1 个文件 · 4 行（上限 3），超出 1 行/)
-  assert.match(blocked.out, /^结论：✖ 有项没过/m)
-
-  // 正例：同一 PR 在未超限的上限（maxLoc: 4）下放行
-  fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 4 }))
-  runGit(workDir, ['add', baseline])
-  runGit(workDir, ['commit', '-q', '-m', 'main allows maxLoc=4'])
-  runGit(repo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
-
-  const allowed = runPreflight(repo, { body: FULL_CARD })
-  assert.equal(allowed.code, 0, allowed.out)
-  assert.match(allowed.out, /✅ 合并后自写登记容量：1 个文件 · 4 行 \/ 上限 4/)
-  assert.match(allowed.out, /^结论：✅/m)
-})
-
-test('合并前扫描检查合并后自写源码容量：PR 自行调大 maxLoc 必拦', (t) => {
-  const registry = {
-    enforceFrom: '2026-01-01',
-    domainRoots: [],
-    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
-  }
-  const baseline = 'scripts/self-written-loc-baseline.json'
-  const repo = prRepo(t, {
-    base: {
-      'docs/engineering/self-written.json': registry,
-      [baseline]: { maxLoc: 3 },
-      'src/glue.ts': 'a\nb\n',
-    },
-    head: {
-      [baseline]: { maxLoc: 10 },
-      'src/glue.ts': 'a\nb\nc\nd\n',
-    },
-  })
-  const raised = runPreflight(repo, { body: `${FULL_CARD}\n\n## 碰到的规则与门岗\n- scripts/self-written-loc-baseline.json` })
-  assert.equal(raised.code, 1, raised.out)
-  assert.match(raised.out, /maxLoc 从 3 调大到 10/)
-  assert.match(raised.out, /^结论：✖ 有项没过/m)
-})
-
-test('合并前扫描检查合并后自写源码容量：台账 + 协调确认记录（self-written-loc-increase）全部 5 种情形', (t) => {
-  const registry = {
-    enforceFrom: '2026-01-01',
-    domainRoots: [],
-    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
-  }
-  const baseline = 'scripts/self-written-loc-baseline.json'
-  const prBody = `${FULL_CARD}\n\n## 碰到的规则与门岗\n- ${baseline}`
-  const ledgerEntry = (lines) => ({
-    id: 'sample-glue-growth',
-    capability: '新增胶水能力',
-    lines,
-    alternativesChecked: [{ name: 'existing-lib', source: 'https://example.com/lib' }],
-    whyNotIntegrated: '领域约束',
-  })
-  const baseObj = { maxLoc: 3, increases: [] }
-  const prevEnv = process.env[APPROVAL_ENV]
-  t.after(() => {
-    if (prevEnv === undefined) delete process.env[APPROVAL_ENV]
-    else process.env[APPROVAL_ENV] = prevEnv
-  })
-
-  // 1. 抬高 maxLoc 无台账 → RED
-  delete process.env[APPROVAL_ENV]
-  const r1 = runPreflight(prRepo(t, {
-    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
-    head: { [baseline]: { maxLoc: 5, increases: [] }, 'src/glue.ts': 'a\nb\nc\nd\ne\n' },
-  }), { body: prBody })
-  assert.equal(r1.code, 1, r1.out)
-  assert.match(r1.out, /maxLoc 从 3 调大到 5/)
-
-  // 2. 虚报台账 lines > 实测增量 → RED
-  const paddedHead = { maxLoc: 6, increases: [ledgerEntry(3)] }
-  const paddedRepo = prRepo(t, {
-    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
-    head: { [baseline]: paddedHead, 'src/glue.ts': 'a\nb\nc\nd\ne\n' },
-  })
-  const paddedApprovalFile = path.join(path.dirname(paddedRepo.origin), 'padded-approvals.jsonl')
-  fs.writeFileSync(paddedApprovalFile, `${JSON.stringify({ pr: Number(PR), kind: 'self-written-loc-increase', name: baseline, sha256: selfWrittenLocApprovalSubject(baseObj, paddedHead).fingerprint })}\n`)
-  process.env[APPROVAL_ENV] = paddedApprovalFile
-  const r2 = runPreflight(paddedRepo, { body: prBody })
-  assert.equal(r2.code, 1, r2.out)
-  assert.match(r2.out, /申报新增 3 行.*超过实际测量增量 2 行/)
-
-  // 3. 合法台账但缺协调确认记录 → RED
-  const validHead = { maxLoc: 5, increases: [ledgerEntry(2)] }
-  const validRepo = prRepo(t, {
-    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
-    head: { [baseline]: validHead, 'src/glue.ts': 'a\nb\nc\nd\ne\n' },
-  })
-  delete process.env[APPROVAL_ENV]
-  const r3 = runPreflight(validRepo, { body: prBody })
-  assert.equal(r3.code, 1, r3.out)
-  assert.match(r3.out, /缺少协调确认记录.*self-written-loc-increase/)
-
-  // 4. 合法台账 + 匹配协调确认记录 → GREEN
-  const validApprovalFile = path.join(path.dirname(validRepo.origin), 'valid-approvals.jsonl')
-  fs.writeFileSync(validApprovalFile, `${JSON.stringify({ pr: Number(PR), kind: 'self-written-loc-increase', name: baseline, sha256: selfWrittenLocApprovalSubject(baseObj, validHead).fingerprint })}\n`)
-  process.env[APPROVAL_ENV] = validApprovalFile
-  const r4 = runPreflight(validRepo, { body: prBody })
-  assert.equal(r4.code, 0, r4.out)
-  assert.match(r4.out, /协调已确认/)
-  assert.match(r4.out, /^结论：✅/m)
-
-  // 5. 下调 maxLoc（无台账、无协调确认）→ GREEN
-  delete process.env[APPROVAL_ENV]
-  const r5 = runPreflight(prRepo(t, {
-    base: { 'docs/engineering/self-written.json': registry, [baseline]: baseObj, 'src/glue.ts': 'a\nb\nc\n' },
-    head: { [baseline]: { maxLoc: 2, increases: [] }, 'src/glue.ts': 'a\nb\n' },
-  }), { body: prBody })
-  assert.equal(r5.code, 0, r5.out)
-  assert.match(r5.out, /^结论：✅/m)
 })

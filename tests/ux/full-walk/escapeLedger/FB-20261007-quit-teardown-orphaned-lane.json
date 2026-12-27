@@ -34,7 +34,6 @@
     "4d2d1548e"
   ],
   "fixedInPr": 1104,
-  "rootCauseContract": "docs/fixes/2026-10-07-quit-teardown-not-before-quit.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/quitTeardown.test.ts"

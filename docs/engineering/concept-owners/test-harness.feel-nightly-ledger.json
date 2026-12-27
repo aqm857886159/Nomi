@@ -20,8 +20,7 @@
   "forbidden_derivations": [],
   "allowed_consumers": [
     "scripts/feel-nightly.mjs",
-    "tests/ux/feel-policy.test.mjs",
-    "tests/ux/feel-agent-panel.walk.mjs"
+    "tests/ux/feel-policy.test.mjs"
   ],
   "since": "2026-12-14",
   "notes": "合同 docs/fixes/2026-12-14-nightly-feel-ledger-and-pff-outcome.root-cause.json：updateFeelLedger 是 first-sweep-ledger.json 的唯一初始化、去重合并与写入边界；仅 ENOENT 初始化空 records，其余读取或 JSON 解析错误 fail-closed 抛出。"

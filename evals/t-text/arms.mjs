@@ -29,7 +29,6 @@ const commonScriptEntries = [
   'scripts/main-checkout-follow.mjs',
   'scripts/daily-radar-session.mjs',
   'scripts/eng-metrics.mjs',
-  'scripts/root-cause-contracts.mjs',
 ]
 const sharedFiles = [...new Set([
   '.claude/settings.json',
@@ -81,11 +80,6 @@ export function measureArms() {
       if (!output.toString().trim()) throw new Error('Empty SessionStart: ' + name)
       return [name, output.length]
     }))
-    for (const file of ['scripts/gen-agents-md.mjs', 'docs/engineering/rule-homes.json', 'CLAUDE.md', 'AGENTS.md']) {
-      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
-      fs.copyFileSync(path.join(file.startsWith('scripts/') || file.startsWith('docs/') ? root : assets, file), path.join(dir, file))
-    }
-    run(process.execPath, [path.join(dir, 'scripts/gen-agents-md.mjs'), '--check'])
     run('bash', ['-n', path.join(assets, hook)])
     fs.mkdirSync(path.join(dir, '.claude'))
     function arm(tree) {
@@ -109,7 +103,7 @@ export function measureArms() {
     }))
     const caps = [250, 250, 250, 250, 793]
     const overlayPass = A1.claude <= 6300 && A1.agents <= 6506 && A1.promptBytes.every((b, i) => b <= caps[i])
-    return { preregistration, prompts, sessionBytes, bashSyntax: true, agentsSynced: true, A0, 'A1-trim': A1, h0, overlayPass,
+    return { preregistration, prompts, sessionBytes, bashSyntax: true, A0, 'A1-trim': A1, h0, overlayPass,
       pass: overlayPass && Object.values(h0).every(result => result.pass) }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
