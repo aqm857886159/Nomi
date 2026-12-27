@@ -443,6 +443,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
   const contractChecks = [
     'Static contracts, lint, and types',
+    'Dev server opens the home page and the design lab',
     'Autosync publication regression',
     'Simulated shallow deploy rebuild',
     'Retired page 301 baseline check',

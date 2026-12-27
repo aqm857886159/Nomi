@@ -227,6 +227,10 @@ jobs:
         env:
           NOMI_TYPECHECK_INCREMENTAL: '1'
         run: pnpm run test:system:contracts
+      # 首页和实验室页打不开时，走查、画布、弹层普查会一起红；这里十几秒先说出来。
+      - name: Dev server opens the home page and the design lab
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node scripts/ci/devServerOpens.mjs
       - name: Autosync publication regression
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node --test docs/fixes/docs-autosync.node-test.mjs
