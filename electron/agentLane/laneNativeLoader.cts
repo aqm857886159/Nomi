@@ -41,6 +41,7 @@ export const prewarmModelCall: PrewarmModelCall = async (protocols) => {
 
 /** 还没发的一次调用约多少（electron/ai/onboarding/vendorPricePreview.ts）。同步装：报价那条路整条是同步的。 */
 export const tokenCostUsd: TokenCostUsd = (pricing, tokens) =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- 本文件编译成 CommonJS，同步装同目录的 ESM 模块只有 require
   (require('./laneModelCost.mjs') as typeof import('./laneModelCost.mjs', { with: { 'resolution-mode': 'import' } })).tokenCostUsd(pricing, tokens);
 
 export const migrateLaneLegacy: MigrateLaneLegacy = async (options) =>
