@@ -49,8 +49,8 @@ const measure = () => win.evaluate(({ card, gap }) => {
   const box = (selector) => document.querySelector(selector)?.getBoundingClientRect()
   const right = document.querySelector(card)
   return {
-    source: Math.round(box('[data-panel][data-testid="editing-surface-source"]')?.width ?? -1),
-    preview: Math.round(box('[data-panel][data-testid="editing-surface-preview"]')?.width ?? -1),
+    source: Math.round(box('[data-testid="editing-surface-source"]')?.width ?? -1),
+    preview: Math.round(box('[data-testid="editing-surface-preview"]')?.width ?? -1),
     card: right ? Math.round(right.getBoundingClientRect().width - gap) : 'away',
     rail: Boolean(document.querySelector('[data-testid="editing-surface-source"] .workbench-panel-rail')),
   }
