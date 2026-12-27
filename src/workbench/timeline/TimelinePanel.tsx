@@ -5,6 +5,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { TooltipProvider } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
 import type { AssetKind } from '../assets/assetTypes'
+import { ASSET_KIND_FILTER_VALUES } from '../assets/assetLibraryPanelFilters'
 import { clipSource } from './clipSource'
 import { clampTimelinePlayhead, computeTimelineDuration } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
@@ -126,11 +127,11 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
   }, [presentFeedback, t])
 
-  /** 配乐和别的素材都从预览页左栏「素材」里点进来；在生成页点，就先过去。 */
-  const openAssets = React.useCallback((kinds?: readonly AssetKind[]) => {
-    const { openPreviewSourceTab, setWorkspaceMode } = useWorkbenchStore.getState()
-    openPreviewSourceTab('assets', kinds)
+  /** 配乐和别的素材都从最左边那一列的「素材」里点进来；在生成页点，就先去剪辑页。 */
+  const openAssets = React.useCallback((kinds: readonly AssetKind[] = ASSET_KIND_FILTER_VALUES) => {
+    const { askTimelineAssets, setWorkspaceMode } = useWorkbenchStore.getState()
     setWorkspaceMode('preview')
+    askTimelineAssets(kinds)
   }, [])
   const openMusic = React.useCallback(() => openAssets(['audio']), [openAssets])
 
@@ -147,7 +148,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const [contentViewportWidth, setContentViewportWidth] = React.useState(0)
   const rulerWidth = Math.max(frameToPixel(rulerEndFrame, timeline.scale), contentViewportWidth)
   const [viewport] = React.useState(createTimelineViewport)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => { // 首批媒体请求在微任务里取名额，先把实际视口交给它们。
     const element = tracksRef.current
     if (!element) return
     const update = () => {

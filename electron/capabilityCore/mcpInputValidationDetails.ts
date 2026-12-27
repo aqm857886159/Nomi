@@ -19,7 +19,8 @@ function wireDetails(input: readonly ToolInputIssue[]): McpInputValidationDetail
   const issues = publicToolInputIssues(input).slice(0, 6).map(issue => {
     const allowedValues = issue.allowed
     const expected = allowedValues?.length ? allowedValues.join(', ')
-      : issue.expected ?? (issue.min !== undefined ? `≥ ${issue.min}` : issue.max !== undefined ? `≤ ${issue.max}` : undefined)
+      : issue.expected ?? (issue.min !== undefined && issue.max !== undefined ? `${issue.min}–${issue.max}`
+        : issue.min !== undefined ? `≥ ${issue.min}` : issue.max !== undefined ? `≤ ${issue.max}` : undefined)
     return {
       field: issue.path, reason: issue.kind === 'missing' ? 'required' : issue.kind ?? 'invalid',
       ...(expected ? { expected } : {}), ...(issue.nearest ? { nearest: issue.nearest } : {}), ...(allowedValues?.length ? { allowedValues } : {}),

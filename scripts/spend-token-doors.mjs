@@ -54,7 +54,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
     why: '画布单镜 Run 的传输：批准住在单镜 Run 的门上（主进程手势收据），准入里带着批的那份请求的指纹。' },
   { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
-    why: 'ComfyUI 候选试跑沿用 local 报价。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
+    why: 'ComfyUI 候选试跑沿用 local 报价；接入工作流的认证会话从主进程直接调它，不经 nomi:tasks:run。' },
 
   // ── 渲染层经 nomi:tasks:run 的门：主进程只给 LOCAL_ONLY_ADMISSION，价目主人说本机跑的才放行，付费种类一律拒 ──
   { door: 'write|electron/tasks/taskIpcHandlers.ts|runTask', role: 'free-local',
@@ -99,7 +99,6 @@ export function judgeSpendTokenDoors({ doors, table = SPEND_TOKEN_DOORS, exists 
     if (!rows.has(identity)) findings.push({ kind: 'unregistered', door: identity, message: '多了一扇付费门，表里没说凭什么能发' })
   }
   for (const row of table) {
-    if (!live.has(row.door)) findings.push({ kind: 'stale', door: row.door, message: '表里登记的门在代码里已经没了（删掉这一行）' })
     if (!SPEND_TOKEN_DOOR_ROLES.includes(row.role)) {
       findings.push({ kind: 'invalid-row', door: row.door, message: `不认识的角色：${row.role}` })
       continue

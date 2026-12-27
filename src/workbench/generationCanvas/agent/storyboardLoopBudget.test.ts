@@ -5,10 +5,8 @@ import {
   createLoopBudget,
   normalizeMaxRounds,
   remainingRounds,
-  isExhausted,
   canStartRound,
   startRound,
-  decideNext,
 } from './storyboardLoopBudget'
 
 describe('normalizeMaxRounds', () => {
@@ -38,7 +36,6 @@ describe('预算推进', () => {
     expect(b.roundsUsed).toBe(1)
     b = startRound(b)
     expect(b.roundsUsed).toBe(2)
-    expect(isExhausted(b)).toBe(true)
     expect(canStartRound(b)).toBe(false)
   })
 
@@ -58,26 +55,6 @@ describe('预算推进', () => {
   it('maxRounds=0 → 一开始就耗尽，不能开轮', () => {
     const b = createLoopBudget(0)
     expect(canStartRound(b)).toBe(false)
-    expect(isExhausted(b)).toBe(true)
   })
 })
 
-describe('decideNext 闭环决策', () => {
-  it('无偏差 → done(收敛)', () => {
-    expect(decideNext(0, createLoopBudget())).toBe('done')
-  })
-
-  it('有偏差且有预算 → replan', () => {
-    expect(decideNext(3, createLoopBudget())).toBe('replan')
-  })
-
-  it('有偏差但预算耗尽 → exhausted(停,不续花)', () => {
-    let b = createLoopBudget(1)
-    b = startRound(b)
-    expect(decideNext(2, b)).toBe('exhausted')
-  })
-
-  it('maxRounds=0 时有偏差直接 exhausted(纯 verify 档不自动回灌)', () => {
-    expect(decideNext(1, createLoopBudget(0))).toBe('exhausted')
-  })
-})

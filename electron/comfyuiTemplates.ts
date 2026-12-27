@@ -70,6 +70,7 @@ export function parseTemplateIndex(json: unknown, baseUrl = ""): ComfyTemplateEn
 const cache = new Map<string, { at: number; value: ComfyTemplateEntry[] }>();
 const CACHE_TTL_MS = 60_000;
 
+/** @internal 只给测试用 */
 export function _resetTemplateCacheForTest(): void {
   cache.clear();
 }

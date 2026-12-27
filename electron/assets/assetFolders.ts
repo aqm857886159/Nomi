@@ -25,6 +25,7 @@ const EMPTY_ASSET_FOLDERS_STATE: AssetFoldersState = { version: 1, folders: [], 
 let projectDirResolver: (projectId: string) => string | null = (projectId) =>
   resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps());
 
+/** @internal 只给测试用 */
 export function setAssetFoldersDirResolverForTests(resolver: (projectId: string) => string | null): void {
   projectDirResolver = resolver;
 }

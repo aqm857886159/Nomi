@@ -15,7 +15,6 @@ import {
   type DiskCanvasReadPortDeps,
 } from "./canvasReadPortResolver";
 import { type CanvasReadSurfaceRegistry } from "./canvasReadSurfaceRegistry";
-import type { CapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
 import {
   createCanvasReadSurfacePortRuntime,
   type CanvasReadSurfacePortRuntime,
@@ -51,7 +50,6 @@ const productionDiskCanvasReadPortDeps: DiskCanvasReadPortDeps = Object.freeze({
 /** Static GUI-main runtime; call once from registerIpc before any window opens. */
 export function registerMainCanvasReadExecutionRuntime(input: Readonly<{
   surfaceRegistry: CanvasReadSurfaceRegistry;
-  capturedSnapshots: CapturedCanvasReadSnapshotRegistry;
   disk?: DiskCanvasReadPortDeps;
 }>): CanvasReadExecutionRuntime {
   const surfacePortRuntime = createCanvasReadSurfacePortRuntime({ registry: input.surfaceRegistry });
@@ -59,7 +57,6 @@ export function registerMainCanvasReadExecutionRuntime(input: Readonly<{
     disk: input.disk ?? productionDiskCanvasReadPortDeps,
     surfaceRegistry: input.surfaceRegistry,
     surfacePortRuntime,
-    capturedSnapshots: input.capturedSnapshots,
   });
   return Object.freeze({
     executor: createMainCapabilityExecutorRegistry({

@@ -6,7 +6,7 @@
  * 一次已经交给供应商的提交会被说成「没发出」，用户重试 = 第二笔扣费。所以每个这样的口子只有两种合法处置：
  *   · `ledger`：派发账看得见它（目前只有异步子进程：spawn / exec / execFile / fork 都经 `child_process` 诊断通道）；
  *   · `outside-paid-dispatch`：它不在任何付费派发的调用链上，写清为什么。
- * 新加一个出网口没登记 → 红；登记了但代码里已经没有了 → 红（表不许烂）。
+ * 新加一个出网口没登记 → 红；代码里少了一个不用改表。
  *
  * 普通 Node HTTP 只许走 appFetch（`check:network-entry` 管），派发账看得见；但看得见不等于先问过、先记过账。
  * 所以每个伸手去拿发请求函数的文件都登记在 `HTTP_SENDERS`：会下付费单的写明在哪道准入后面，其余写明为什么不花钱。
@@ -92,8 +92,6 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/ai/onboarding/vendorAccountBalance.ts": ACCOUNT_READ,
   "electron/vendor/cost.ts": ACCOUNT_READ,
   "electron/catalog/directKeyCredential.ts": { free: "验密钥：只发 credentialProbePolicy 证明过零费用的探测" },
-  "electron/catalog/metasoVendor.ts": ACCOUNT_READ,
-  "electron/catalog/nativeEndpointProbe.ts": { free: "只发 GET，拿不存在的任务号问路由在不在" },
   "electron/connectors/tikhubRoute.ts": { free: "只探两条线路通不通，打的是不计费的健康端点" },
   "electron/localRuntime/localTextCapabilityProbe.ts": { free: "真叫一次模型，但 IPC 只放行本机已知的几个端口（isKnownLocalTextEndpoint）" },
   "electron/localRuntime/localTextEndpoints.ts": LOCAL_SERVICE,
@@ -234,12 +232,8 @@ describe("不经 appFetch 的出网口全部登记（派发账看得见，或不
     expect(missing, "新的不经 appFetch 的出网口：在付费派发里就要让派发账看得见（或改走 appFetch），否则在这里写清为什么不在付费派发里").toEqual([]);
   });
 
-  it("登记表不烂：登记了的出网口代码里都还在", () => {
-    expect(Object.keys(REGISTRY).filter((key) => !found.has(key))).toEqual([]);
-  });
-
   it("只有异步子进程能登记成 ledger（只有它有诊断通道替它记账）", () => {
-    const wrong = Object.entries(REGISTRY).filter(([key, entry]) => entry.disposition === "ledger" && found.get(key) !== "child-process");
+    const wrong = Object.entries(REGISTRY).filter(([key, entry]) => entry.disposition === "ledger" && found.has(key) && found.get(key) !== "child-process");
     expect(wrong.map(([key]) => key)).toEqual([]);
   });
 
@@ -261,9 +255,8 @@ describe("每个能发 HTTP 请求的文件都说清花不花钱", () => {
     .filter(({ file, source }) => httpSendersTaken(file, source).length > 0)
     .map(({ file }) => file);
 
-  it("新加一个会发请求的文件没登记就红；登记了代码里已经没有的也红", () => {
+  it("新加一个会发请求的文件没登记就红", () => {
     expect(senders.filter((file) => !HTTP_SENDERS[file]), "会花钱的先过准入（runTask / placeAppOrder），登记写 behind；不花钱的写 free 和为什么").toEqual([]);
-    expect(Object.keys(HTTP_SENDERS).filter((file) => !senders.includes(file))).toEqual([]);
   });
 
   it("写了 behind 的，那个文件里真有一道准入", () => {

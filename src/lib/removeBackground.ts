@@ -97,6 +97,7 @@ export async function removeBackgroundBlob(
   return result
 }
 
+/** @internal 只给测试用 */
 export async function removeBackground(
   imageUrl: string,
   onProgress?: (progress: RemoveBackgroundProgress) => void,

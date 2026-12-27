@@ -355,7 +355,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       // 若正卡在创意/样片门等待且新档位是 budget_only → 顺手自动批准该门，让「直接出」立刻生效。
       const current = requireRun(safeProjectId, safeRunId)
       const trustLevel = normalizeTrustLevel(runCommand.payload.trustLevel)
-      // 降到 budget_only = 一次付费放行（此后逐镜确认门不再生成）→ 必须有一次真人答过的确认：
+      // 降到 budget_only 会少问创意方向和样片（付费门照样每次问）→ 必须有一次真人答过的确认：
       // Nomi 窗口里的手势章，或一张绑死「预算上限 + runId」的 elicitation 收据。缺两者 → 拒。
       const trustReceipt = gateApproval.verifyTrustGrant(safeProjectId, safeRunId, current, runCommand)
       const result = repository.execute(safeProjectId, safeRunId, {

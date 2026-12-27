@@ -255,10 +255,6 @@
       "reason": "视觉锚判定：角色 / 场景 / 道具谁算「要定妆的锚」——主进程与渲染层共用的唯一一份，按镜头花钱前的冻结门判据，Nomi 独有"
     },
     {
-      "path": "electron/capabilityCore/anchor*",
-      "reason": "锚点圣经：分镜一致性的领域模型"
-    },
-    {
       "path": "electron/capabilityCore/document*",
       "reason": "文稿领域的读写面与传输适配"
     },
@@ -293,10 +289,6 @@
     {
       "path": "electron/capabilityCore/production*",
       "reason": "制作流程在能力核里的参考图与信任授权"
-    },
-    {
-      "path": "electron/capabilityCore/shot*",
-      "reason": "镜头领域：镜头语言、顺序、校验"
     },
     {
       "path": "electron/capabilityCore/pendingSpend*",
@@ -991,6 +983,10 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "reason": "一镜有哪些内容、外部助手能写哪几格、换模型和加一镜时怎么跟，是分镜这件事自己的规矩；校验和类型交给 zod 与 TypeScript。"
+    },
+    {
       "path": "electron/shared/storyboard/storyboardPlan.ts",
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
@@ -1029,6 +1025,18 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/anchorBible.ts",
+      "reason": "锚点圣经：分镜一致性的领域模型"
+    },
+    {
+      "path": "electron/shared/canvas/aspectExplicit.ts",
+      "reason": "节点上「比例是明确选过的」标记"
+    },
+    {
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
+      "reason": "建镜头卡时把模型、档位、方式、参数落成节点那一份"
     },
     {
       "path": "electron/shared/canvas/approvedRequest.ts",
@@ -1488,10 +1496,6 @@
     },
     {
       "path": "electron/catalog/multipartOperation.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
-    },
-    {
-      "path": "electron/catalog/nativeEndpointProbe.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
@@ -2275,10 +2279,6 @@
       "reason": "供应商调用的领域追踪"
     },
     {
-      "path": "electron/events/agentChatTrace*",
-      "reason": "Agent 回合的领域追踪"
-    },
-    {
       "path": "electron/settings/agentApprovalPolicy*",
       "reason": "Agent 审批档位设置"
     },
@@ -2531,10 +2531,6 @@
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
     {
-      "path": "src/workbench/ai/resident/residentProposalDisplay.ts",
-      "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
-    },
-    {
       "path": "src/workbench/ai/resident/residentReferences.ts",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
@@ -2652,6 +2648,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
+      "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
@@ -2775,10 +2775,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/artifact/rasterizeArtifactToReferenceAsset.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/aspectExplicit.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -3962,10 +3958,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/model/anchorBibleKeys.ts",
-      "reason": "画布节点与连线的领域模型"
-    },
-    {
       "path": "src/workbench/generationCanvas/model/artifactMeta.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -4466,10 +4458,6 @@
       "reason": "Agent 对画布的读写落地"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
       "path": "src/workbench/generationCanvas/agent/proposal*",
       "reason": "Agent 对画布的读写落地"
     },
@@ -4954,10 +4942,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/scriptDraftSnapshot.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/selectionActions.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -5116,6 +5100,10 @@
     {
       "path": "src/workbench/timeline/buildGenerationNodeTimelineClip.ts",
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
+    },
+    {
+      "path": "src/workbench/preview/inspector/ClipVersions.tsx",
+      "reason": "片子里的一镜用它出过的第几版、再出一版要多少钱：版本、价钱、重新生成都读画布现成的那一份，这里只管换片子里的这一段"
     },
     {
       "path": "src/workbench/timeline/clipSource.ts",
@@ -5303,10 +5291,6 @@
     },
     {
       "path": "src/workbench/project/projectCategoryMigration.ts",
-      "reason": "项目：分类、封面、备份、创建流程"
-    },
-    {
-      "path": "src/workbench/project/projectCoverDerive.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
     {
@@ -5674,6 +5658,10 @@
       "reason": "素材 / 分组侧栏"
     },
     {
+      "path": "src/workbench/sidebar/TreeNameEditor.tsx",
+      "reason": "素材 / 分组侧栏的新建草稿与旧行改名共用同一输入"
+    },
+    {
       "path": "src/workbench/sidebar/GroupItem.tsx",
       "reason": "素材 / 分组侧栏"
     },
@@ -5882,10 +5870,6 @@
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
-      "path": "src/ui/onboarding/comfyCandidateUiFlow.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
       "path": "src/ui/onboarding/comfyui*",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
@@ -5999,10 +5983,6 @@
     },
     {
       "path": "src/ui/onboarding/workflowPage/roleTone.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
-      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
@@ -7103,7 +7083,7 @@
     },
     {
       "path": "electron/shared/canvas/projectCoverDerive.ts",
-      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
+      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，都没有就放剧本开头，属项目与镜头领域"
     },
     {
       "path": "src/config/offlineCatalogBridge.ts",
@@ -7477,7 +7457,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的工具定义（description / promptSnippet / promptGuidelines / prepareArguments / addedToolNames，在用）",
+          "name": "pi 的工具定义（description / prepareArguments / addedToolNames 在用；promptSnippet / promptGuidelines 不用：一个工具的事只写在它的 description 里，pi 自己给了身份提示时也不渲染那两段）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
         },
         {
@@ -9555,7 +9535,7 @@
     },
     {
       "id": "timeline-media-read",
-      "capability": "素材元数据、波形和源区间引用",
+      "capability": "素材元数据和源区间引用，有声段换成时间轴的帧",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
@@ -9572,7 +9552,7 @@
         }
       ],
       "whyNotIntegrated": "Agent 读素材时只能使用所绑定项目的资产。需拆出媒体读取并保留授权边界和源区间引用。",
-      "revisitWhen": "用离线素材和跨项目请求核对探测失败、波形超时与时间轴引用范围。"
+      "revisitWhen": "用离线素材和跨项目请求核对探测失败、量声音超时与时间轴引用范围。"
     },
     {
       "id": "timeline-playback-clock",
@@ -9669,10 +9649,11 @@
         "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
+        "src/workbench/preview/ShotCover.tsx",
         "src/workbench/preview/editingPanelLayoutSlice.ts",
         "src/workbench/preview/inspector/PreviewInspector.tsx",
         "src/workbench/preview/panelLayout.ts",
-        "src/workbench/preview/previewControlTokens.ts"
+        "src/workbench/preview/inspector/InspectorRow.tsx"
       ],
       "alternativesChecked": [
         {

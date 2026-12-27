@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  detectSharePlatform,
-  extractShareUrl,
-  extractPlayUrlFromAweme,
-  resolveShareVideo,
-  verifyTikhubApiKey,
-  TIKHUB_CONNECTOR,
-  TIKHUB_HOSTS,
-  TikhubConnectorError,
-} from "./tikhubConnector";
+import { detectSharePlatform, extractShareUrl, extractPlayUrlFromAweme, resolveShareVideo, verifyTikhubApiKey, TikhubConnectorError } from "./tikhubConnector";
+import { TIKHUB_HOSTS } from "./tikhubHosts";
 
 /**
  * 隔离选路层：resolve 类用例注入 fetchJson 桩，故也把 resolveHost 桩到主域（否则会走真实
@@ -37,19 +29,8 @@ function envelope(data: unknown, code = 200): Record<string, unknown> {
 }
 
 describe("ConnectorDefinition 形态（§5.5）", () => {
-  it("是 native-api / api-key / allowedOrigins 覆盖两候选域 / dataEgress 声明齐全", () => {
-    expect(TIKHUB_CONNECTOR.kind).toBe("connector");
-    expect(TIKHUB_CONNECTOR.transport).toBe("native-api");
-    expect(TIKHUB_CONNECTOR.auth).toEqual({ kind: "api-key", secretOwner: "nomi-settings" });
-    // 双域名全球化：allowedOrigins 覆盖主域 + 大陆加速域。
-    expect(TIKHUB_CONNECTOR.network.allowedOrigins).toEqual([...TIKHUB_HOSTS]);
+  it("只连这两个官方域名", () => {
     expect([...TIKHUB_HOSTS]).toEqual(["api.tikhub.io", "api.tikhub.dev"]);
-    expect(TIKHUB_CONNECTOR.dataEgress.categories).toContain("share-link");
-    // 按次计费端点必须标 effect='spend'（接既有费用确认流）。
-    expect(TIKHUB_CONNECTOR.tools.every((t) => t.effect === "spend")).toBe(true);
-    // 高画质直链端点单价来自端点 description（$0.005）。
-    const hq = TIKHUB_CONNECTOR.tools.find((t) => t.externalName === "fetch_video_high_quality_play_url");
-    expect(hq?.unitPriceUsd).toBe(0.005);
   });
 });
 

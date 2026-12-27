@@ -1,5 +1,6 @@
 // 能力核 · 方法路由（单一真相源）。
 // RPC 传输（rpcServer）与 headless host（host）共用这一份 method→core 映射，杜绝两份路由漂移（P1）。
+import type { CanvasNodeAdmission } from './canvasNodeAdmission'
 import type { IssuedByGenerationDomain } from './generationPlanningIssue'
 import {
   createNamedProjectAsync,
@@ -24,7 +25,6 @@ import { RpcError, throwIfRequestAborted } from './rpcError'
 import { MCP_REQUEST_SIGNAL } from './mcpProtocol'
 import { assertOnlyFields } from './dispatcherParams'
 export { RpcError } from './rpcError'
-export type { RpcPolicyErrorCode, RpcPolicyErrorDetails } from './rpcError'
 import type { ProjectLeaseV2 } from './projectLease'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { ApprovalReceiptAuthority, HumanApprovalReceiptV1 } from './approvalReceipt'
@@ -55,6 +55,11 @@ export type DispatchContext = {
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
   makeGateway: (projectId: string) => ProjectGateway
+  /**
+   * 建节点时那张卡的模型和设置怎么落（`GenerationDomain.admitCanvasNodes`）。必填可空：`null` = 这个宿主没有生成装配，
+   * 点名了模型或设置就当场拒，不许收下却不落。
+   */
+  admitCanvasNodes: CanvasNodeAdmission | null
   productionRuns: Pick<ProductionRunService, 'createDraft' | 'readProjection' | 'readEvents' | 'readArtifactProjection' | 'readFull' | 'command'> & Partial<{
     /** Task 4 versioned artifact MCP seam. Optional keeps low-level test doubles/source-compatible. */
     readArtifactContent: (projectId: string, runId: string, artifactId: string) => unknown

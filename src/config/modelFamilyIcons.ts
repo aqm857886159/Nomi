@@ -218,7 +218,7 @@ export function chatModelBrandIcon(entry: ModelIconCatalogEntry): NomiIdentityIc
   return catalogModelBrandIcon(entry)
 }
 
-/** 测试与门岗用：对照表里登记了哪些家族。 */
+/** 测试与门岗用：对照表里登记了哪些家族。 @internal 只给测试用 */
 export function registeredModelFamilies(): string[] {
   return Object.keys(FAMILY_ICON)
 }

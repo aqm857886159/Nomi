@@ -70,6 +70,7 @@ function formatVendorLabelForLocale(label: string, isZh: boolean): string {
   return `${leading}${label}${trailing}`
 }
 
+/** @internal 只给测试用 */
 export function formatSendCostVendorName(vendorName: string, locale: string): string {
   return formatVendorLabelForLocale(vendorName.trim(), locale.toLowerCase().startsWith('zh'))
 }

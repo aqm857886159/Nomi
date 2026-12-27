@@ -16,9 +16,11 @@ import {
 } from "./stagedVendorIdentity";
 import {
   mutateCatalog,
+  normalizeProviderKind,
   readCatalog,
   type CatalogMutation,
 } from "./catalogStore";
+import type { VendorUpsertInput } from "./networkConfigStore";
 
 export type OnboardedModelCommit = {
   outcome: unknown;
@@ -30,7 +32,7 @@ export type OnboardedModelCommit = {
 type PreparedOnboardedModel = {
   vendorKey: string;
   userApiKey: string;
-  vendorPayload: Record<string, unknown>;
+  vendorPayload: VendorUpsertInput;
   supersededVendorKeys: string[];
   applyModel: (tx: CatalogMutation) => Model;
 };
@@ -238,14 +240,14 @@ function prepareOnboardedModel(
       : {}),
   };
 
-  const vendorPayload = {
+  const vendorPayload: VendorUpsertInput = {
     key: vendorKey,
     name: vendorName,
     baseUrlHint: vendorBaseUrl,
     authType,
-    authHeader: auth.headerName || null,
-    authQueryParam: auth.queryParam || null,
-    providerKind: draft.vendorProviderKind || "openai-compatible",
+    authHeader: typeof auth.headerName === "string" && auth.headerName ? auth.headerName : null,
+    authQueryParam: typeof auth.queryParam === "string" && auth.queryParam ? auth.queryParam : null,
+    providerKind: normalizeProviderKind(draft.vendorProviderKind),
     enabled: vendorHasPublishedModel,
     ...(draft.vendorMeta !== undefined || vendorKey !== sourceVendorKey
       ? { meta: {
@@ -343,7 +345,7 @@ function commitOnboardedModelsToCatalog(payload: { entries: OnboardedModelCommit
   const revisionId = newCandidateRevisionId("manual-onboarding");
   const prepared = entries.map((entry) => prepareOnboardedModel(entry, before, revisionId));
   const credentialByVendor = new Map<string, string>();
-  const vendorPayloadByKey = new Map<string, Record<string, unknown>>();
+  const vendorPayloadByKey = new Map<string, VendorUpsertInput>();
   for (const item of prepared) {
     const existing = credentialByVendor.get(item.vendorKey);
     if (existing !== undefined && existing !== item.userApiKey) {

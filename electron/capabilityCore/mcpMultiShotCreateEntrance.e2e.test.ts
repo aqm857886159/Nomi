@@ -8,12 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApprovalReceiptAuthority } from "./approvalReceipt";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createGenerationRuntimeAdapter, type GenerationProvider } from "./generationRuntimeAdapter";
-import {
-  createGenerationPlanningHandler,
-  type GenerationOperation,
-  type GenerationOperationStore,
-  type StoryboardPlanResult,
-} from "./mcpGenerationTools";
+import { createGenerationPlanningHandler, type GenerationOperation, type GenerationOperationStore } from "./mcpGenerationTools";
+import type { StoryboardPlanResult } from "./mcpGenerationMultiShot";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { createRunOwnedGenerationGateAuthority } from "./runOwnedGenerationGateAuthority";
 import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";

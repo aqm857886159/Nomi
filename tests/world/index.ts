@@ -166,7 +166,7 @@ export function buildWorld(spec: WorldSpec = {}): World {
     const keys = spec.encryptedApiKeys;
     if ((c && (c.vendors?.length || c.models?.length || c.mappings?.length)) || (keys && Object.keys(keys).length)) {
       mutateCatalog((tx, state) => {
-        for (const vendor of c?.vendors ?? []) tx.upsertVendor(vendor);
+        for (const vendor of c?.vendors ?? []) tx.upsertVendor(vendor as Parameters<typeof tx.upsertVendor>[0]);
         for (const entry of c?.models ?? []) {
           const { selectable, ...model } = entry;
           tx.upsertModel(model);

@@ -13,7 +13,7 @@
  */
 import React from 'react'
 import { selectTaskMapping, type Mapping } from '../../../../../electron/catalog/types'
-import { loadChannelMappings, peekChannelMappings, subscribeCatalogCache } from '../../../../config/modelCatalogCache'
+import { loadChannelMappings, peekChannelMappings, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { wireReferencedParamKeys } from './archetypeMeta'
 import type { ModeChannelBody } from './channelModeReach'
 
@@ -55,7 +55,7 @@ export function mappingsEvidenceLoaded(reader: VendorMappingsReader): boolean {
  * 载好后订阅通知重渲。读取器按全表身份记住：同一份全表 = 同一个读取器引用，下游 memo 不会白算。
  */
 export function useVendorMappingsReader(): VendorMappingsReader {
-  const snapshot = React.useSyncExternalStore(subscribeCatalogCache, peekChannelMappings, peekChannelMappings)
+  const snapshot = React.useSyncExternalStore(subscribeCatalogStore, peekChannelMappings, peekChannelMappings)
   React.useEffect(() => {
     if (!snapshot.loaded) void loadChannelMappings()
   }, [snapshot.loaded])

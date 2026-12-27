@@ -591,7 +591,7 @@ const points = {
     record('switch', '预览 → 生成 → 预览：每个面板的内容都按自己的宽度铺满（不停在另一边的比例上）', inGeneration >= inPreview * 0.9 && inGeneration <= 1 && Math.abs(backInPreview - inPreview) < 0.05, { inPreview, inGeneration, backInPreview })
   },
   async '3.4'(kit) {
-    const playButton = kit.win.locator('.workbench-preview-player__play').first()
+    const playButton = kit.win.locator('[data-preview-play]').first()
     const labelIsPause = async () => (await playButton.getAttribute('aria-label')) === uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelinePreview.pause')
     // 记录 play() 的拒绝（只读旁证）：AbortError 不得导致停播。
     await kit.win.evaluate(() => {

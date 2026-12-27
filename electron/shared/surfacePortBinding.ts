@@ -1,3 +1,4 @@
+import type { ToolInputIssue } from "./agentLane/toolInputIssues";
 import type { MediaImportRejection } from "./contracts/mediaImportPolicy";
 import type { ProjectBinding } from "./projectBinding";
 import type { CanvasWriteOperation } from "./agentCapabilities/canvasWrite";
@@ -10,7 +11,6 @@ import type { TimelineReadInput } from "./agentCapabilities/timelineRead";
 import type { TimelineWriteInput } from "./agentCapabilities/timelineWrite";
 
 export const SURFACE_PORT_BINDING_VERSION = 1 as const;
-export const CAPTURED_CANVAS_READ_SNAPSHOT_VERSION = 1 as const;
 export const SURFACE_CANVAS_READ_REQUEST_CHANNEL = "nomi:surface:canvasRead:request" as const;
 export const SURFACE_CANVAS_READ_REPLY_CHANNEL = "nomi:surface:canvasRead:reply" as const;
 export const SURFACE_DOCUMENT_READ_REQUEST_CHANNEL = "nomi:surface:documentRead:request" as const;
@@ -96,9 +96,7 @@ export function sameSurfacePortBindingWire(
  * 「这两条描述指的是同一个渲染帧吗」——**唯一**比对函数（C2，2026-09-18）。
  *
  * 它比的是「哪个 webContents / 哪个进程 / 哪个帧 / 哪个源」，不是端口绑定那一整套。
- * 之前 `canvasReadSurfaceRegistry.ts` 与 `canvasReadCapturedSnapshotRegistry.ts` 各写了一遍
- * 逐字相同的六维——两份副本今天一致，改一处就开始不一致，而它们一起决定
- * 「这次快照能不能算数」。
+ * 它决定「这次读到的画布能不能算数」。
  *
  * 入参用结构类型而不是 import 那两个登记表的具体类型：owner 模块不该反过来依赖消费者。
  */
@@ -119,25 +117,11 @@ export type CanvasReadSurfaceRequestWire = Readonly<{
   binding: SurfacePortBindingWire;
 }>;
 
-export type CanvasReadSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
-}>;
-
 export type DocumentReadSurfaceRequestWire = Readonly<{
   requestId: string;
   binding: SurfacePortBindingWire;
   documentId: string;
   scope: "full" | "selection";
-}>;
-
-export type DocumentReadSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type DocumentWriteSurfaceRequestWire = Readonly<DocumentWriteMutation & {
@@ -148,26 +132,12 @@ export type DocumentWriteSurfaceRequestWire = Readonly<DocumentWriteMutation & {
   preconditions: unknown;
 }>;
 
-export type DocumentWriteSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
-}>;
-
 export type CanvasWriteCaptureSurfaceRequestWire = Readonly<{
   requestId: string;
   binding: SurfacePortBindingWire;
   operation: CanvasWriteOperation | CanvasDeleteInput["operation"] | DirectorWriteOperation;
   input?: unknown;
   nodeId?: string;
-}>;
-
-export type CanvasWriteCaptureSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type CanvasWriteExecuteSurfaceRequestWire = Readonly<{
@@ -181,26 +151,12 @@ export type CanvasWriteExecuteSurfaceRequestWire = Readonly<{
   actionHash: string;
 }>;
 
-export type CanvasWriteExecuteSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
-}>;
-
 export type TimelineReadSurfaceRequestWire = Readonly<{
   requestId: string;
   binding: SurfacePortBindingWire;
   input: TimelineReadInput;
   target: unknown;
   preconditions: unknown;
-}>;
-
-export type TimelineReadSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type TimelineWriteSurfaceRequestWire = Readonly<{
@@ -213,13 +169,6 @@ export type TimelineWriteSurfaceRequestWire = Readonly<{
   approvalId: string;
   actionHash: string;
   turnId?: string;
-}>;
-
-export type TimelineWriteSurfaceReplyWire = Readonly<{
-  requestId: string;
-  binding: SurfacePortBindingWire;
-  result?: unknown;
-  error?: SurfacePortFailure;
 }>;
 
 export type AssetReadSurfaceRequestWire = Readonly<{
@@ -254,13 +203,6 @@ export type SurfacePortCancelRequestWire = Readonly<{
   binding: SurfacePortBindingWire;
 }>;
 
-/** Opaque main-issued, owner-bound, one-shot admission for a captured turn. */
-export type CapturedCanvasReadSnapshotHandleWire = Readonly<{
-  version: typeof CAPTURED_CANVAS_READ_SNAPSHOT_VERSION;
-  handleId: string;
-  nonce: string;
-}>;
-
 /**
  * How a request that crosses into the renderer learns it was cancelled. contextBridge proxies functions
  * but turns an AbortSignal into an empty object (no `aborted`, no `throwIfAborted`), so no request type
@@ -283,12 +225,6 @@ export type CanvasReadSurfaceBridge = Readonly<{
       suspension: SurfaceSuspensionWire;
     }>,
   ): Promise<Readonly<{ binding: SurfacePortBindingWire }>>;
-  captureCanvasReadSnapshot(
-    input: Readonly<{
-      binding: SurfacePortBindingWire;
-      snapshot: unknown;
-    }>,
-  ): Promise<Readonly<{ handle: CapturedCanvasReadSnapshotHandleWire }>>;
   release(
     input: Readonly<{
       authority: SurfaceSuspensionWire | SurfacePortBindingWire;
@@ -467,14 +403,20 @@ export const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET: ReadonlySet<string> =
 /**
  * `fields`：`capability_input_invalid` 用它说「哪个字段、要什么」，`media_not_found` 用它说「这个编号其实是什么」。
  * 它是**我们自己写的一句话**，不是收到的内容值；限长、剔除控制字符。
+ * `issues`：同一次拒收的清单（哪一格、能选哪几个）。它是失败的一部分，不是挂在错误外面的东西——
+ * 事务、端口会把失败拆开重造，挂在外面的那份到不了外部助手。
  */
-export type SurfacePortFailure = Readonly<{ code: SurfacePortWireErrorCode; reason?: MediaImportRejection["reason"]; fields?: string }>;
+export type SurfacePortFailure = Readonly<{ code: SurfacePortWireErrorCode; reason?: MediaImportRejection["reason"]; fields?: string; issues?: readonly ToolInputIssue[] }>;
 const SURFACE_PORT_FIELDS_MAX_CHARS = 600;
 function safeFields(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   // eslint-disable-next-line no-control-regex -- 剔除控制字符，不让它进模型面。
   const text = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, SURFACE_PORT_FIELDS_MAX_CHARS);
   return text || undefined;
+}
+/** 只认形状；写成字之前，出口那一处（`issuesFromToolError`）逐格清洗、限条数。 */
+function issueList(value: unknown): readonly ToolInputIssue[] {
+  return Array.isArray(value) ? value.filter((item): item is ToolInputIssue => typeof item?.path === "string" && typeof item.kind === "string") : [];
 }
 export type SurfacePortHandlerResult<T = unknown> =
   | Readonly<{ ok: true; value: T }>
@@ -512,10 +454,12 @@ export function parseSurfacePortFailure(value: unknown): SurfacePortFailure | nu
   if (typeof code !== "string" || !SURFACE_PORT_WIRE_ERROR_CODES.has(code as SurfacePortWireErrorCode)) return null;
   const reason = (value as { reason?: unknown }).reason;
   const fields = code === "capability_input_invalid" || code === "media_not_found" ? safeFields((value as { fields?: unknown }).fields) : undefined;
+  const issues = code === "capability_input_invalid" ? issueList((value as { issues?: unknown }).issues) : [];
   return { code: code as SurfacePortWireErrorCode,
     ...(code === "capability_execution_failed" && (reason === "unsupported-kind" || reason === "no-disk-space" || reason === "over-hard-cap")
       ? { reason } : {}),
     ...(fields ? { fields } : {}),
+    ...(issues.length ? { issues } : {}),
   };
 }
 
@@ -583,6 +527,7 @@ export class SurfacePortWireError extends Error {
   readonly code: SurfacePortWireErrorCode;
   readonly reason?: SurfacePortFailure["reason"];
   readonly fields?: string;
+  readonly issues?: SurfacePortFailure["issues"];
   constructor(failure: SurfacePortWireErrorCode | SurfacePortFailure) {
     const whole: SurfacePortFailure = typeof failure === "string" ? { code: failure } : failure;
     super(whole.code);
@@ -590,6 +535,7 @@ export class SurfacePortWireError extends Error {
     this.code = whole.code;
     this.reason = whole.reason;
     this.fields = whole.fields;
+    this.issues = whole.issues;
   }
 }
 

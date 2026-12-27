@@ -33,9 +33,11 @@ export type StoryboardPlanStrategyPanelProps = {
   plan: StoryboardPlan
   state: StoryboardStrategyState
   onChange: EditStoryboardPlan
+  /** 刚删掉、还能撤销回来的那几镜的号：拆出来的新镜不能占。 */
+  reservedShotIds?: readonly string[]
 }
 
-export default function StoryboardPlanStrategyPanel({ plan, state, onChange }: StoryboardPlanStrategyPanelProps): JSX.Element | null {
+export default function StoryboardPlanStrategyPanel({ plan, state, onChange, reservedShotIds }: StoryboardPlanStrategyPanelProps): JSX.Element | null {
   const { t } = useTranslation()
 
   if (state.status === 'idle' || state.status === 'unavailable') return null
@@ -104,7 +106,7 @@ export default function StoryboardPlanStrategyPanel({ plan, state, onChange }: S
       reason={describeSplit(t, proposal)}
       adoptLabel={t('storyboardEditor.strategy.adopt')}
       whyLabel={t('storyboardEditor.strategy.why')}
-      onAdopt={() => onChange((latest) => applySplitSuggestion(latest, proposal))}
+      onAdopt={() => onChange((latest) => applySplitSuggestion(latest, proposal, reservedShotIds))}
     />
   )
 

@@ -18,6 +18,7 @@ import type { PlanShot, StoryboardPlan } from "./storyboardPlan";
 // `shot.shotId ?? shot-${index}`，而落画布/行绑定用的是 `stableShotId`（多一道字符白名单）——
 // 同一个镜头在「引擎输入 id」与「行绑定 id」上会得出两个值，闸的作用域和行内警示就对不上号（R14.1）。
 import { stableShotId } from "./storyboardPlan";
+import { nextStoryboardSubjectIds, renumberStoryboardShots } from "../../../../electron/shared/storyboard/storyboardSubjectIdentity";
 // 同理：镜头**发出去时携带的参数**也只有一把尺（`resolveShotParams` = 行覆盖 ?? 整片默认 ?? 缺席）。
 // 这里曾直接铺那一行自己写着的参数，于是策略引擎按"没有画幅"去裁决、落画布却按整片默认发——
 // 引擎给的建议与真正发出去的请求是两份东西（2026-09-12 根因合同）。
@@ -79,34 +80,31 @@ export function mergeStoryboardShots<P extends StoryboardPlan>(
       : {}),
   };
   const skipped = new Set(shotIds);
-  const kept: PlanShot[] = [];
-  for (const shot of plan.shots) {
-    if (skipped.has(shotIdOf(shot))) {
-      if (!kept.some((candidate) => candidate.index === merged.index)) kept.push(merged);
-      continue;
-    }
-    kept.push(shot);
-  }
-  return renumber(plan, kept);
+  const kept = plan.shots.flatMap((shot) => {
+    if (shot === first) return [merged];
+    return skipped.has(shotIdOf(shot)) ? [] : [shot];
+  });
+  return { ...plan, shots: renumberStoryboardShots(kept) };
 }
 
-/** 拆条被采纳：把一条超限镜头替换为若干连续镜头（同锚/绑定/模型，仅时长与 id 分化）。 */
-export function splitStoryboardShot<P extends StoryboardPlan>(plan: P, shotId: string, pieces: readonly number[]): P {
+/**
+ * 拆条被采纳：把一条超限镜头替换为若干连续镜头（同锚/绑定/模型，仅时长与 id 分化）。
+ * 头一段还是原来那一镜（认原来的卡），其余是新镜，号由 `storyboardSubjectIdentity` 发；
+ * `reservedShotIds` = 刚删掉、还能撤销回来的那几镜的号。
+ */
+export function splitStoryboardShot<P extends StoryboardPlan>(
+  plan: P,
+  shotId: string,
+  pieces: readonly number[],
+  reservedShotIds?: readonly string[],
+): P {
   if (pieces.length < 2) return plan;
-  const source = plan.shots.find((shot) => shotIdOf(shot) === shotId);
-  if (!source) return plan;
-  const clones = pieces.map((durationSec, pieceIndex) => ({
-    ...source,
-    index: 0, // renumber 会重排
-    ...(source.shotId && pieceIndex > 0 ? { shotId: `${source.shotId}-${pieceIndex + 1}` } : {}),
-    durationSec,
-  }));
-  const kept: PlanShot[] = [];
-  for (const shot of plan.shots) {
-    if (shotIdOf(shot) === shotId) kept.push(...clones);
-    else kept.push(shot);
-  }
-  return renumber(plan, kept);
+  const at = plan.shots.findIndex((shot) => shotIdOf(shot) === shotId);
+  if (at < 0) return plan;
+  const source = plan.shots[at]!;
+  const newIds = nextStoryboardSubjectIds(plan, pieces.slice(1).map(() => ({ role: "shot" })), reservedShotIds);
+  const split = pieces.map((durationSec, piece) => ({ ...source, shotId: [shotId, ...newIds][piece], durationSec }));
+  return { ...plan, shots: renumberStoryboardShots([...plan.shots.slice(0, at), ...split, ...plan.shots.slice(at + 1)]) };
 }
 
 /** 按槽合并参考绑定：同一 slot 下按 url 去重保序（同场衔接时两镜各自的首帧/角色图都可能要保留）。 */
@@ -121,11 +119,6 @@ function mergeBindings(shots: readonly PlanShot[]): Record<string, NonNullable<P
     }
   }
   return merged;
-}
-
-/** 保持镜序与 index 连续（1 起）。scenes/anchors/title 原样。 */
-function renumber<P extends StoryboardPlan>(plan: P, shots: PlanShot[]): P {
-  return { ...plan, shots: shots.map((shot, offset) => (shot.index === offset + 1 ? shot : { ...shot, index: offset + 1 })) };
 }
 
 /**
@@ -186,7 +179,7 @@ function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly stri
 
 export type { ResolveBlocker } from "../../../../electron/shared/videoCapabilities/planResolver";
 
-/** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 */
+/** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 @internal 只给测试用 */
 export function hasResolveBlockers(value: GenerationResolvePlanValue, shotIds?: readonly string[]): boolean {
   return firstResolveBlocker(value, shotIds) !== null;
 }
@@ -231,6 +224,7 @@ export function applyMergeSuggestion<P extends StoryboardPlan>(
 export function applySplitSuggestion<P extends StoryboardPlan>(
   plan: P,
   proposal: SplitProposal,
+  reservedShotIds?: readonly string[],
 ): P {
-  return splitStoryboardShot(plan, proposal.shotId, proposal.pieces.map((piece) => piece.durationSec));
+  return splitStoryboardShot(plan, proposal.shotId, proposal.pieces.map((piece) => piece.durationSec), reservedShotIds);
 }

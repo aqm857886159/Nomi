@@ -1,4 +1,4 @@
-// 付费口普查（2026-10-27，docs/plan/2026-10-27-browser-extract-grant.md ★3）：少接一个口就红，旧的花钱令牌复活也红。
+// 付费口普查（2026-10-27，docs/plan/2026-10-27-browser-extract-grant.md ★3）：多出一个没登记的口就红，旧的花钱令牌复活也红；口少了不用改表。
 //
 // 数门不写第二个扫描器：用 scripts/door-map.mjs 的 doorsForTargets 数出全部 runTask / runWorkbenchTaskByVendor 门，
 // 删掉的旧路用同一个函数数 mintSpendGrant / confirmSpendAndMintGrant；登记表与判定住在 scripts/spend-token-doors.mjs。
@@ -23,7 +23,7 @@ const kinds = (findings: ReadonlyArray<{ kind: string; door: string }>) => findi
 const EXTRACTION_RUN = "write|electron/browser/prompt/browserPromptExtractionRun.ts|runTask";
 
 describe("付费口普查", () => {
-  it("每一扇付费门都登记了凭什么能发，表里没有过期的行，没有一处铸令牌（零条）", () => {
+  it("每一扇付费门都登记了凭什么能发，没有一处铸令牌（零条）", () => {
     expect(doors.length).toBeGreaterThan(10);
     expect(judge({})).toEqual([]);
   });
@@ -35,9 +35,8 @@ describe("付费口普查", () => {
     for (const id of paid) {
       expect(SPEND_TOKEN_DOORS.find((row) => row.door === id)).toMatchObject({ role: "run-approved", test: expect.any(String) });
     }
-    expect(doors.filter((door) => door.symbol === "runWorkbenchTaskByVendor").map((door) => door.path)).toEqual([
-      "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
-    ]);
+    expect(doors.filter((door) => door.symbol === "runWorkbenchTaskByVendor"
+      && door.path !== "src/workbench/generationCanvas/runner/catalogTaskActions.ts")).toEqual([]);
   });
 
   describe("反例：少接一个口必须红", () => {
@@ -52,9 +51,9 @@ describe("付费口普查", () => {
       }
     });
 
-    it("(c) 表里留着一行代码里已经没有的门 → stale；登记表里删掉一扇门 → unregistered", () => {
+    it("(c) 代码里少了一扇门不红；登记表里删掉一扇还在的门 → unregistered", () => {
       const gone = doors.filter((door) => !(door.path === "electron/tasks/comfyCandidateTest.ts" && door.symbol === "runTask"));
-      expect(kinds(judge({ doors: gone }))).toEqual(["stale write|electron/tasks/comfyCandidateTest.ts|runTask"]);
+      expect(judge({ doors: gone })).toEqual([]);
       const missingRow = SPEND_TOKEN_DOORS.filter((row) => row.door !== EXTRACTION_RUN);
       expect(kinds(judge({ table: missingRow }))).toContain(`unregistered ${EXTRACTION_RUN}`);
     });

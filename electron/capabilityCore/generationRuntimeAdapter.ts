@@ -178,12 +178,6 @@ function normalizeGenerationProviderTaskState(providerStatus: string): Generatio
   return classifyUpstreamTaskStatus(providerStatus);
 }
 
-export function assertGenerationProviderCapabilities(provider: GenerationProvider): void {
-  const missing = (["submitIdempotency", "query", "reconcile", "cancel"] as const)
-    .filter((capability) => !provider.capabilities[capability]);
-  if (missing.length > 0) throw new GenerationProviderCapabilityError(provider.providerId, missing);
-}
-
 export function resolveExecutionContract(contract: ExecutionContractV1, binding: ProductionExecutionBinding): ResolvedTaskRequestV1 {
   if (contract.contractHash !== binding.contractHash) throw new GenerationRuntimeBindingError("Contract hash does not match the sealed execution binding");
   if (contract.providerId !== binding.providerNamespace) throw new GenerationRuntimeBindingError("Provider namespace does not match the sealed execution binding");

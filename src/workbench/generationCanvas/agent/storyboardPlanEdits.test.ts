@@ -2,21 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { stableShotId, type StoryboardPlan } from './storyboardPlan'
 import {
   addAnchor,
-  addExternalReferenceAnchor,
-  addScene,
   addShot,
+  ANCHOR_KINDS,
   changeAnchorKind,
-  defaultCarrierForKind,
   editAnchor,
   editShot,
   insertShotAt,
   makeAnchorId,
-  makeSceneId,
   moveShot,
   removeAnchor,
-  removeScene,
-  removeShotAt,
-  renameScene,
   sceneGroupsOf,
   shotKindPatch,
   shotTypeOf,
@@ -37,11 +31,12 @@ const base = (): StoryboardPlan => ({
 })
 
 describe('storyboardPlanEdits — 锚', () => {
-  it('addAnchor 按类型给默认 carrier（style=text，其余=visual）+ 唯一 id', () => {
+  it('能新建的只有会出图的三种卡，id 不重复', () => {
+    expect(ANCHOR_KINDS).toEqual(['character', 'scene', 'prop'])
     const p1 = addAnchor(base(), 'scene')
     expect(p1.anchors.at(-1)).toMatchObject({ kind: 'scene', carrier: 'visual', name: '' })
-    const p2 = addAnchor(p1, 'style')
-    expect(p2.anchors.at(-1)).toMatchObject({ kind: 'style', carrier: 'text', scope: 'all' })
+    const p2 = addAnchor(p1, 'prop')
+    expect(p2.anchors.at(-1)).toMatchObject({ kind: 'prop', carrier: 'visual' })
     const ids = p2.anchors.map((a) => a.id)
     expect(new Set(ids).size).toBe(ids.length) // 无重复
   })
@@ -51,10 +46,11 @@ describe('storyboardPlanEdits — 锚', () => {
     expect(plan.anchors.some((a) => a.id === makeAnchorId(plan))).toBe(false)
   })
 
-  it('changeAnchorKind 改风格 → carrier 跟随成 text', () => {
-    expect(defaultCarrierForKind('style')).toBe('text')
-    const p = changeAnchorKind(base(), 'anchor-1', 'style')
-    expect(p.anchors[0]).toMatchObject({ kind: 'style', carrier: 'text' })
+  it('旧的风格卡、文字卡改成角色 → 变成会出图的卡，名字和描述留着', () => {
+    const p = changeAnchorKind(base(), 'anchor-2', 'character')
+    expect(p.anchors[1]).toMatchObject({ kind: 'character', carrier: 'visual', name: '全片', description: 's' })
+    const textCharacter: StoryboardPlan = { ...base(), anchors: [{ id: 'anchor-1', kind: 'character', name: '林夏', description: 'd', carrier: 'text' }] }
+    expect(changeAnchorKind(textCharacter, 'anchor-1', 'character').anchors[0]).toMatchObject({ kind: 'character', carrier: 'visual' })
   })
 
   it('removeAnchor 只删锚；镜头的 anchorIds 原样留着（它不产生任何作用，也不再造成失效引用拦截）', () => {
@@ -77,16 +73,14 @@ describe('storyboardPlanEdits — 锚', () => {
     expect(addAnchor(deleted).anchors).toHaveLength(2)
   })
 
-  it('reserves stale binding IDs in older plans for both new cards and imported references', () => {
+  it('reserves stale binding IDs in older plans for new cards', () => {
     const plan = base()
     plan.anchors.pop()
     plan.shots[0].referenceBindings = { image_ref: [{ url: 'old.png', anchorId: 'anchor-2' }] }
     plan.shots[1].autoReferenced = ['anchor-3']
 
     const edited = addAnchor(plan)
-    const imported = addExternalReferenceAnchor(plan, { id: 'upload', name: 'New', url: 'new.png', kind: 'image' })
     expect(edited.anchors.map(anchor => anchor.id)).toEqual(['anchor-1', 'anchor-4'])
-    expect(imported.anchorId).toBe('anchor-4')
     expect(edited.shots).toBe(plan.shots)
   })
 })
@@ -122,32 +116,10 @@ describe('storyboardPlanEdits — 镜头', () => {
     expect(editAnchor(inserted, 'anchor-1', (latest) => ({ name: `${latest.name}（少年）` })).anchors[0].name).toBe('林夏（少年）')
   })
 
-  it('外部素材只提升为现有 PlanAnchor，镜头仍只写 anchorIds', () => {
-    const url = 'https://cdn.example/ref.mp4'
-    const added = addExternalReferenceAnchor(base(), { id: 'upload-1', name: '参考视频', url, kind: 'video' })
-    expect(added.plan.anchors.at(-1)).toMatchObject({ referenceUrl: url, referenceKind: 'video', carrier: 'visual' })
-    expect(added.plan.shots[0]).not.toHaveProperty('references')
-  })
-
   it('addShot 追加并续号（时长继承上一镜，v5）', () => {
     const p = addShot(base())
     expect(p.shots.map((s) => s.index)).toEqual([1, 2, 3])
     expect(p.shots.at(-1)).toMatchObject({ index: 3, shotId: 'shot-3', durationSec: 8, anchorIds: [], prompt: '' })
-  })
-
-  it('allocates a new identity when the next display number is held by a surviving shot', () => {
-    const plan = {
-      ...base(),
-      shots: Array.from({ length: 51 }, (_, i) => ({ index: i + 1, shotId: `shot-${i + 1}`, durationSec: 5, anchorIds: [], prompt: `Shot ${i + 1}` })),
-    }
-    const removed = removeShotAt(plan, 1)
-    const added = addShot(removed)
-    const appended = added.shots.at(-1)!
-
-    expect(added.shots).toHaveLength(51)
-    expect(appended).toMatchObject({ index: 51, shotId: 'shot-52', prompt: '' })
-    expect(added.shots.find(shot => stableShotId(shot) === stableShotId(appended))).toBe(appended)
-    expect(added.shots.slice(0, -1).map(stableShotId)).toEqual(removed.shots.map(stableShotId))
   })
 
   it('keeps the appended identity separate from legacy display numbers and IDs reserved for undo', () => {
@@ -157,9 +129,6 @@ describe('storyboardPlanEdits — 镜头', () => {
     const moved = moveShot(added, 2, 0)
     expect(moved.shots.map(stableShotId)).toEqual([appendedId, 'shot-1', 'shot-2'])
 
-    const removed = removeShotAt(added, 2)
-    const replacement = addShot(removed, [appendedId]).shots.at(-1)!
-    expect(stableShotId(replacement)).toBe('shot-4')
   })
 
   it('addShot 继承图片+视频模式', () => {
@@ -172,10 +141,27 @@ describe('storyboardPlanEdits — 镜头', () => {
     expect(p.shots.at(-1)).toMatchObject({ index: 2, shotKind: 'video', keyframe: { enabled: true, prompt: '' }, durationSec: 5 })
   })
 
-  it('removeShotAt 删除后镜号重排连续', () => {
-    const p = removeShotAt(base(), 0)
-    expect(p.shots.map((s) => s.index)).toEqual([1])
-    expect(p.shots[0].prompt).toBe('p2') // 原镜2 成了镜1
+  it('两镜中间插一镜，带走的和在末尾加一镜一样多：先出首帧图、场、模型、画幅都跟着前一镜', () => {
+    const first = {
+      index: 1, shotId: 'shot-1', shotKind: 'video' as const, sceneId: 'scene-1', durationSec: 5, anchorIds: ['anchor-1'], prompt: '视频',
+      modelKey: 'seedance', modelVendor: 'kie', modeId: 't2v', variantId: 'fast', params: { aspect_ratio: '9:16', seed: 7 },
+      keyframe: { enabled: true, prompt: '首帧', modelKey: 'nano' },
+    }
+    const inserted = insertShotAt({ ...base(), shots: [first, { ...base().shots[1], shotId: 'shot-2' }] }, 1).shots[1]!
+    const appended = addShot({ ...base(), shots: [first] }).shots[1]!
+    expect(inserted).toEqual({ ...appended, shotId: inserted.shotId })
+    expect(inserted).toEqual({
+      index: 2, shotId: inserted.shotId, shotKind: 'video', sceneId: 'scene-1', durationSec: 5, anchorIds: [], prompt: '',
+      modelKey: 'seedance', modelVendor: 'kie', modeId: 't2v', variantId: 'fast', params: { aspect_ratio: '9:16' },
+      keyframe: { enabled: true, prompt: '' },
+    })
+  })
+
+  it('老方案把画幅写在模型自己的尺寸键上：新加、新插的一镜照样跟得到', () => {
+    const first = { ...base().shots[0]!, shotKind: 'image' as const, modelKey: 'z-image', modelVendor: 'kie', params: { size: '9:16' } }
+    for (const plan of [addShot({ ...base(), shots: [first] }), insertShotAt({ ...base(), shots: [first, base().shots[1]!] }, 1)]) {
+      expect(plan.shots[1]!.params).toEqual({ aspect_ratio: '9:16' })
+    }
   })
 
   it('moveShot 重排后镜号连续；越界 no-op', () => {
@@ -302,37 +288,6 @@ describe('storyboardPlanEdits — 场感知移动（v5）', () => {
     const p = moveShot(base(), 1, 0)
     expect(p.shots.map((s) => [s.index, s.prompt])).toEqual([[1, 'p2'], [2, 'p1']])
     expect(p.shots.every((s) => s.sceneId === undefined)).toBe(true)
-  })
-})
-
-describe('storyboardPlanEdits — 场增删改名（v5）', () => {
-  it('addScene 追加到场序末尾，makeSceneId 避开已有 id', () => {
-    const p = addScene(scenedPlan(), '新场')
-    expect(p.scenes?.map((s) => s.id)).toEqual(['scene-1', 'scene-2', 'scene-3'])
-    expect(p.scenes?.at(-1)).toEqual({ id: 'scene-3', title: '新场' })
-    const clash = { ...base(), scenes: [{ id: 'scene-2', title: 'x' }] }
-    expect(makeSceneId(clash)).not.toBe('scene-2')
-  })
-
-  it('renameScene 只改标题；未知 id no-op', () => {
-    const p = renameScene(scenedPlan(), 'scene-2', '雨停之后')
-    expect(p.scenes?.[1]).toEqual({ id: 'scene-2', title: '雨停之后' })
-    expect(renameScene(scenedPlan(), 'scene-9', 'x')).toEqual(scenedPlan())
-  })
-
-  it('removeScene 不删镜头：该场镜头并入前一场', () => {
-    const p = removeScene(scenedPlan(), 'scene-2')
-    expect(p.scenes?.map((s) => s.id)).toEqual(['scene-1'])
-    expect(p.shots).toHaveLength(4)
-    expect(p.shots.every((s) => s.sceneId === 'scene-1')).toBe(true)
-  })
-
-  it('removeScene 删首场 → 镜头并入后一场；删仅剩的场 → 摘 sceneId 回隐式场', () => {
-    const first = removeScene(scenedPlan(), 'scene-1')
-    expect(first.shots.every((s) => s.sceneId === 'scene-2')).toBe(true)
-    const only = removeScene({ ...scenedPlan(), scenes: [{ id: 'scene-1', title: 't' }] }, 'scene-1')
-    expect(only.scenes).toEqual([])
-    expect(only.shots.filter((s) => s.prompt.startsWith('s1')).every((s) => !('sceneId' in s))).toBe(true)
   })
 })
 

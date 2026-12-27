@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { assignClonedShotIndexes, backfillShotIndexes, isShotCategoryId, isShotNumberedNode, nextShotIndex, resolveShotIdentities } from './shotNumbering'
+import { assignClonedShotIndexes, backfillShotIndexes, isShotCategoryId, isShotNumberedNode, nextShotIndex } from './shotNumbering'
+import { resolveShotIdentities } from '../../../../electron/shared/canvas/shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
 

@@ -8,11 +8,11 @@ import { orderByVendorPreference } from "../../../../electron/shared/contracts/v
 import type { ModelOption } from "../../../config/models";
 import { agentModelEntry } from "../../../../electron/shared/agentCapabilities/modelSpecProjection";
 import { preloadModelOptions } from "../../../config/modelCatalogCache";
-import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
+import { pickImplicitVendorMatch } from "../../../../electron/shared/contracts/vendorPreference";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
 import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
-export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../../electron/shared/agentCapabilities/availableModels";
+export type { AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
 
 /**
  * 把 catalog 的 ModelOption[] join 档案后 flatten 成 agent 可选模型清单。纯函数，可单测。
@@ -91,7 +91,7 @@ async function preferredDefaultModel(
   entries: readonly AgentModelEntry[],
   kind: 'image' | 'video',
 ): Promise<AgentModelEntry | undefined> {
-  let defaults: GenerationModelDefaultMap = {}
+  let defaults: GenerationModelDefaultMap
   try {
     defaults = await loadGenerationModelDefaults()
   } catch {

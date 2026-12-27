@@ -31,10 +31,7 @@
  *
  * ── 为什么门岗长这样 ──
  *
- * 对外 MCP 面早就有同族的一道（`check-mcp-operation-constructible.mjs`：tools/list 上每个 operation
- * 都必须构造得出来）。内部动词面一直没有对应的那道——这正是为什么 `title`/`durationSec` 这类只在
- * 内部面上出现。这道门是它的内部面同胞，不是第二份实现：判据同样是「照着广播出去的 schema 造实例，
- * 喂进运行时真正用的那个校验器」。
+ * 判据是「照着广播出去的 schema 造实例，喂进运行时真正用的那个校验器」。
  *
  * 五条判据（前四条对每个动词、每个投影出去的面）。为什么投影化之后它们没有一起删掉：
  * 裁决 §3 的判断「投影之后 R1–R3 退化成一句子集断言」只对**纯投影**的那 11 个成立；剩下 9 个里缝还在，
@@ -90,6 +87,7 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',
   'cancel_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；laneExtendedDesktopPorts 先要求明确任务域，禁止用取消失败探测另一个域',
+  'look_at_canvas/nodeIds': '读口照旧整张画布一份；laneCanvasTools 拿它决定回执里哪几张给整句提示词，不下传宿主',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
   'arrange_canvas/tidy': '布尔开关本身就是 operation 判别（tidy:true → tidy_canvas），不作为字段下传',
@@ -608,9 +606,9 @@ const ENVELOPE_REBUILD_ALLOWED = {
   'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/shared/storyboard/storyboardSubjectAdapter.ts:91': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
+  'electron/shared/storyboard/storyboardSubjectAdapter.ts:90': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/workbench/creation/storyboard/agentStoryboardDesign.ts:71': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
-  'electron/shared/agentCapabilities/generationPlanSchemas.ts:80': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
+  'electron/shared/agentCapabilities/generationPlanSchemas.ts:81': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }
 
 function sourceFiles() {

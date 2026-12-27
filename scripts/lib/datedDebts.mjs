@@ -9,7 +9,7 @@ import { CONCEPT_OWNERS_DIR, CONCEPT_SUBJECT_PATTERN, conceptFileName, loadConce
 export const DUE_SOON_WINDOW_DAYS = 14
 /** 门岗与合并前扫描打这类警告时用的同一个标签，和常年在打的「[待裁]」「[上游对齐]」分开，一眼认得出。 */
 export const DUE_SOON_TAG = `[${DUE_SOON_WINDOW_DAYS} 天内到期]`
-/** 验收用：`DATED_DEBT_TODAY=2026-12-01 node scripts/check-framework-surface.mjs` 看那天门岗会说什么。 */
+/** 验收用：`DATED_DEBT_TODAY=2026-12-01 node scripts/check-framework-boundary.mjs` 看那天门岗会说什么。 */
 export const TODAY_ENV = 'DATED_DEBT_TODAY'
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
@@ -79,11 +79,6 @@ export const debtOf = {
     return { gate: 'check:framework-boundary', kind: '自研债', id: entry.identity, due: entry.due,
       owner: entry.plan, source: FRAMEWORK_BASELINE_FILE }
   },
-  surface(framework, type, field) {
-    const verdict = type.fields[field]
-    return { gate: 'check:framework-surface', kind: '接触面字段', id: `${framework.id}/${type.name}.${field}`,
-      due: verdict.due, owner: verdict.owner, source: FRAMEWORK_REGISTRY_FILE }
-  },
   exception(concept, deadline) {
     const file = CONCEPT_SUBJECT_PATTERN.test(concept.subject) ? conceptFileName(concept.subject) : '?'
     return { gate: 'check:concept-owners', kind: '概念例外', id: `${concept.subject ?? concept.name}#${deadline.id}`,
@@ -117,18 +112,8 @@ export function assessDebt(debt, today, { strictExpired = false, windowDays } = 
 
 export function collectDatedDebts({ frameworkRegistry = null, frameworkBaseline = null, concepts = [] } = {}) {
   const debts = []
-  const frameworks = frameworkRegistry?.frameworks ?? []
   for (const entry of frameworkRegistry?.referenceConformanceDebt ?? []) {
     debts.push(debtOf.reference(entry))
-  }
-  for (const framework of frameworks) {
-    for (const source of framework.surface?.sources ?? []) {
-      for (const type of source.types ?? []) {
-        for (const [field, verdict] of Object.entries(type.fields ?? {})) {
-          if (verdict?.verdict === 'debt') debts.push(debtOf.surface(framework, type, field))
-        }
-      }
-    }
   }
   for (const entry of frameworkBaseline?.debt ?? []) debts.push(debtOf.baseline(entry))
   for (const concept of concepts) {

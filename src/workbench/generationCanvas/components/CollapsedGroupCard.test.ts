@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CollapsedGroupCard } from './CollapsedGroupCard'
 
 vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => undefined },
   useTranslation: () => ({
     t: (key: string, values?: { count?: number; name?: string }) => {
       if (key.endsWith('nodeStackCount')) return `${values?.count} 节点`

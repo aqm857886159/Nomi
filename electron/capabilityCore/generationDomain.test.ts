@@ -14,7 +14,8 @@ import { createGenerationDomain, type GenerationHostPorts, type IssuedGeneration
 import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import { installGuiResolveNarrowIpc } from "./generationResolveIpc";
 import { createPiGenerationTransportAdapter } from "./generationTransportAdapters";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { createModuleRegistry } from "./moduleRegistry";
 import { installResidentGenerationAdapter } from "./residentGenerationAdapterFactory";
 import { createRunOwnedGenerationGateAuthority } from "./runOwnedGenerationGateAuthority";

@@ -395,6 +395,7 @@ export function useDeferredNodeMediaSrc({
   }
 }
 
+/** @internal 只给测试用 */
 export function __resetDeferredNodeMediaQueueForTests(): void {
   for (const entry of activeMediaEntries) {
     if (entry.autoReleaseTimer) clearTimeout(entry.autoReleaseTimer)
@@ -412,6 +413,7 @@ export function __resetDeferredNodeMediaQueueForTests(): void {
   lastMediaActivityAt = 0
 }
 
+/** @internal 只给测试用 */
 export function __setDeferredNodeMediaLimitForTests(kind: DeferredNodeMediaKind, limit: number): void {
   mediaLimits[kind] = Math.max(1, Math.floor(limit))
   drainDeferredMediaQueue(kind)

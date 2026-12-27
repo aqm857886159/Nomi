@@ -3,13 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  hashProjectAgentCommittedProposal,
-  createProjectAgentProposalReceiptService,
-  migrateProjectAgentProposalReceipt,
-  projectAgentProposalReceiptPath,
-  PROJECT_AGENT_PREPARING_DEADLINE_MS,
-} from "./projectAgentProposalReceiptStore";
+import { hashProjectAgentCommittedProposal, createProjectAgentProposalReceiptService, migrateProjectAgentProposalReceipt, projectAgentProposalReceiptPath } from "./projectAgentProposalReceiptStore";
+import { PROJECT_AGENT_PREPARING_DEADLINE_MS } from "../shared/projectAgentPreparingDeadline";
 
 const binding = {
   projectId: "receipt-project-a",

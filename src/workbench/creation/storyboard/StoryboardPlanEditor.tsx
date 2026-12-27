@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
+import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -53,9 +54,14 @@ import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { runStoryboardAction } from './exec/storyboardActionGuard'
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
-import { AssetPreviewDialog, type AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
+import { AssetPreviewDialog } from '../../assets/AssetPreviewDialog'
 import type { AssetRef } from '../../assets/assetTypes'
-import { buildStoryboardPlaybackQueue, hiddenGeneratingCount, positionsForAnchorFilter } from './storyboardDInteractions'
+import {
+  buildStoryboardPlaybackQueue,
+  buildStoryboardPlaybackSequence,
+  hiddenGeneratingCount,
+  positionsForAnchorFilter,
+} from './storyboardDInteractions'
 import { buildStoryboardReference, isStoryboardReference } from '../../ai/resident/residentReferences'
 import StoryboardPlanStrategyPanel from './StoryboardPlanStrategyPanel'
 import { resolveGeneratableGate, type StoryboardResolveClient } from './strategyGate'
@@ -164,15 +170,15 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
   const anchorCards = React.useMemo(
-    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes }) : []),
-    [plan, designId, canvasNodes],
+    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
+    [plan, designId, canvasNodes, projectId],
   )
 
   // 自动引用（设计卡 §B，owner = `insertAutoMentions`，画布调同一个函数）：参考卡出图 → 提示词里出现它名字的镜头，
   // 在名字后面补一枚 @、参考框绑上这张图。只在「出图的那几张」变化时跑（含打开方案时补一次），
   // 用户打字时不跑——打着字突然冒出一枚芯片会抢光标；名字是之后才写进去的，用户自己 @ 一下即可。
   const readyAnchorSignature = anchorCards
-    .filter((card) => card.visual && card.resultUrl && !card.generating)
+    .filter((card) => card.node && card.visual && card.resultUrl && !card.generating)
     .map((card) => `${card.anchor.id}=${card.resultUrl}`)
     .join('|')
   React.useEffect(() => {
@@ -205,37 +211,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     [rows, visiblePositions],
   )
   const playbackQueue = React.useMemo(() => buildStoryboardPlaybackQueue(playbackRows ?? rows), [playbackRows, rows])
-  const playbackSequence = React.useMemo<AssetPreviewSequenceItem[]>(
-    () => playbackQueue.map((item) => {
-      const asset = item.mediaUrl
-        ? {
-            id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-playback`,
-            kind: item.mediaKind ?? 'image',
-            name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-            renderUrl: item.mediaUrl,
-            source: 'canvas' as const,
-            origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-          }
-        : {
-            id: `storyboard-empty-${item.shot.index}`,
-            kind: 'image' as const,
-            name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-            renderUrl: '',
-            source: 'project' as const,
-            origin: { source: 'project' as const, projectId: '', relativePath: '' },
-          }
-      const audio = item.audioUrl
-        ? {
-            id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-audio`,
-            kind: 'audio' as const,
-            name: t('storyboardEditor.playback.audioForShot', { index: item.shot.index }),
-            renderUrl: item.audioUrl,
-            source: 'canvas' as const,
-            origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-          }
-        : undefined
-      return { asset, audio, durationSec: item.durationSec, playable: item.playable, label: t('storyboardEditor.playback.notGeneratedShot', { index: item.shot.index }) }
-    }),
+  const playbackSequence = React.useMemo(
+    () => buildStoryboardPlaybackSequence(playbackQueue, t),
     [playbackQueue, t],
   )
 
@@ -359,7 +336,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   /**
    * 「交给 Agent 改」（§2.7）：把选中的镜头挂成常驻 Agent 的引用，用户接着用人话说要改什么。
-   * 改表本身走现役 canonical 工具（`nomi_canvas_plan(operation=patch_shots)`），
+   * 改表本身：软件里的助手走 `update_shots`，外部助手走 `patch_shots`。
    * 「就地预览 + 确认卡」的交互语义在 Agent 侧，本合同只保证入口可见。
    */
   const onAgentHandoff = (runtimes: StoryboardRowRuntime[]): void => {
@@ -418,10 +395,19 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     }
   }
   const onOpenPreviewAnchor = (runtime: AnchorCardRuntime): void => {
-    if (runtime.node && runtime.resultUrl) {
+    const url = runtime.resultUrl
+    if (!url) return
+    if (runtime.node) {
       setMentionPreviewAsset(null)
       setPreviewNodeId(runtime.node.id)
+      return
     }
+    // 副本只看点击时这张原图，不能按 URL 反查到已换过主图的源节点。
+    const target = parseNomiLocalAssetUrl(url)
+    if (!target || target.projectId !== projectId) return
+    setPreviewNodeId(null)
+    setMentionPreviewAsset({ id: url, name: runtime.anchor.name, kind: 'image', renderUrl: url,
+      source: 'project', origin: { source: 'project', ...target } })
   }
   const onStartPlayback = (selectedRows: StoryboardRowRuntime[] = rows): void => {
     if (selectedRows.length === 0) return
@@ -479,7 +465,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <div ref={scrollRef} className="overflow-y-auto p-4 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
         {/* 执行计划审阅条（切片 3）：主进程同源 resolve 的合并/拆条建议 + 阻断问题，逐条采纳即改方案。
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
-        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} />
+        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} reservedShotIds={reservedShotIds} />
         <StoryboardAnchorZone
           cards={anchorCards}
           pendingActions={pendingActions}
