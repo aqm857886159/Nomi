@@ -16,8 +16,9 @@ const rewrite = (modelKey: string, prompt = "雨夜的站台", kind = "prompt_re
   ({ vendorKey, request: { kind: kind as VendorPriceRequest["request"]["kind"], prompt, extras: { modelKey } } });
 const row = (modelKey: string) => catalog.models.find((m) => m.vendorKey === "apimart" && m.modelKey === modelKey)!;
 
-const zh = i18n.getFixedT("zh-CN", "translation");
-const en = i18n.getFixedT("en", "translation");
+const translator = (locale: string) => i18n.getFixedT(locale) as unknown as Parameters<typeof sendCostAmountText>[1];
+const zh = translator("zh-CN");
+const en = translator("en");
 
 describe("帮写、改写一次约多少", () => {
   it("字数乘目录里的单价：发出去多少现成，写回来按常量", () => {
