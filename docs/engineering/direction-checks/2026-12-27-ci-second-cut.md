@@ -80,6 +80,16 @@
 
 标杆是 Skia 自己用 [Gold](https://skia.org/docs/dev/testing/skiagold/) 的方式：主干上持续出图，和基准不一样的在合入之后分诊，由当值的人看。划掉的是 [Chromium 用同一个 Gold 的方式](https://chromium.googlesource.com/chromium/src/+/2b15682c97f9b6f1a812d0c39044f29943b83ac1/docs/gpu/gpu_pixel_testing_with_gold.md)：没批准过的图直接判失败，等人点同意才过。我们一天合几十份、同时只有 20 台机器，等人点的时间比改的时间长。
 
+### 那台 Mac 再收窄一次（同日晚）
+
+当晚苹果机器缺货，一格等着，整份都合不了。上面那次把触发面从「整个 `electron/capabilityCore/`」收到了一张表，但表里还有打包并不读的东西：主进程入口、预加载、类型检查配置、只在 Linux 那几台上跑的检查脚本；另外认不出的新路径会全开，连 Mac 一起带上。
+
+- 判据换成一句：**打包那一步自己会读的，加上只有装好了才走得到的**。范围不手抄，单测从 `mac-package` 作业和 `package.json` 的打包配置现读一遍，点到名的文件少一份就红。
+- 换掉的旧决定：fb26eeb6e4 把入口代码也算「装好以后从哪起」。30 天 6 次真红里没有一次是它；它们在 Linux 上照样真构建、真开窗口。
+- 留下的：`vite.config`，唯一一次「Linux 绿、只有 Mac 上构建内存撑爆」（12-14）就改了它。
+- 改动为空分成两种：比不出来的照旧全开；真比过、和主干合起来没有差别的（同一处改动已经从别处进了主干）按纯文档走。
+- 代价：入口代码在包里才坏的，要到合入后那一遍才知道。30 天里一次没有。
+
 ## 特征测试清单
 
 `scripts/validation-policy.node-test.mjs`（输出整表；三道各自的开与不开；钩子触发面用 `implementationFiles()` 现读闭包核对，漏一个就红；主干照旧全开；合并请求上哪些开打包、`package.json` 里哪些算打包、改名看新旧两个路径）、`scripts/check-quality-gate-workflow.node-test.mjs`（条件、矩阵、汇总判据的正反例；「Quality Gate never judges the PR body」）、`tests/ux/design-lab/pairedSelection.test.mjs` 与 `localRelative.test.mjs`（哪些文件算画面输入、真拍一遍的正反例）、`tests/ux/design-lab/relativeReview.test.mjs`（画不出来的格点名排最前、别的格照常有结论）、`scripts/ci/labDaily.node-test.mjs`（每天几点起、从哪版比起、红了怎么办、没比成怎么写）。

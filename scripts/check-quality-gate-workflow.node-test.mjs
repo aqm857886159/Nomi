@@ -275,7 +275,7 @@ test('scope checkout on pull_request fetches depth=2 and resolves head^1 so stal
     return git(remote, 'rev-parse', 'HEAD')
   }
   const oldBase = commit('old base')
-  // Unrelated main commit after oldBase that would escalate to package/desktop/unit=full if diffed from stale base.sha.
+  // Unrelated main commit after oldBase that would escalate to desktop/unit=full if diffed from stale base.sha.
   fs.mkdirSync(path.join(remote, 'electron'), { recursive: true })
   fs.writeFileSync(path.join(remote, 'electron/main.ts'), 'export const unrelated = true\n')
   const freshMain = commit('unrelated main commit touching electron/main.ts')
@@ -332,7 +332,19 @@ execFileSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
   assert.equal(fallback.status, 0, fallback.stderr)
   const fallbackOutput = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
   assert.equal(fallbackOutput.base_sha, oldBase)
-  assert.equal(fallbackOutput.package, 'true')
+  assert.equal(fallbackOutput.desktop, 'true')
+
+  // 和主干合起来没有差别的请求（同一处改动已经从别处进去了，#1840）：没有东西要验，不当成「没算出来」去全开。
+  git(remote, 'checkout', '-q', 'pr-branch')
+  fs.writeFileSync(path.join(remote, 'docs/only-doc.md'), '# already superseded on main\n')
+  const stale = commit('nothing new for main')
+  git(remote, 'checkout', '-q', 'main')
+  git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'merge', '--no-ff', '-s', 'ours', '-qm', 'Merge PR with nothing new', stale)
+  fs.rmSync(env.GITHUB_OUTPUT)
+  const same = spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: remote, env: { ...env, NOMI_HEAD_SHA: git(remote, 'rev-parse', 'HEAD') }, encoding: 'utf8' })
+  assert.equal(same.status, 0, same.stderr)
+  const sameOutput = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((line) => line.split('=')))
+  assert.deepEqual([sameOutput.changed_count, sameOutput.reason, sameOutput.package, sameOutput.core_smoke, sameOutput.unit], ['0', 'docs_only', 'false', 'false', 'focused'])
 })
 
 test('scope checkout handles empty and all-zero bases with the existing full validation', scopeFixtureOptions, (t) => {
