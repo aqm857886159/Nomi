@@ -3,13 +3,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
-import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
+import { readJsonFile, renameSyncWithRetry, renameWithRetry, writeJsonFileAtomic } from "../jsonFile";
 import { logWarn } from "../logging/logger";
+import { getSettingsRoot } from "../settings/settingsRoot";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionRunLock, inspectProductionRunLockFile } from "./productionRunLock";
-import { productionRunPaths } from "./productionRunPaths";
+import { productionRunPaths, productionRunsRoot } from "./productionRunPaths";
 import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
+import { askForAppSpend, type AppSpendRequest, type AppSpendSource, type BatchAgreement } from "./appSpendDecision";
 import { createRunOwnedGenerationSubmission } from "./generationSubmission";
+import { admitApprovedRequest, approvedRequestDigest } from "./runApprovedAdmission";
 import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { RunTaskFn } from "../capabilityCore/core";
@@ -19,24 +22,8 @@ import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjecti
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
 export class SubmissionDeclinedError extends Error {}
-export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
-  /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
-  | { kind: "text" }
-  /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
-  | { kind: "adapter-compile" }
-  /** 主窗口里他亲手点的查参考、贴链接：那一下点击就是同意，不另弹卡。 */
-  | { kind: "connector" }
-  /** 试跑请求脚本里会计费的第几单。第一单就是那一下「测试运行」批的，之后每一单都要问。 */
-  | { kind: "script-trial"; nth: number }
-  /** 拆一条片子里的一单（读一镜，或转写）：同意的是开拆那一下摆出来的一整批（`BatchAgreement`），逐单对得上才发。 */
-  | { kind: "deconstruct"; line: string };
 /** 回答留在账上的几种：读说明和拆片子，断了重来要接着用，不再花一次钱。别的来源只留结局，不留他的内容。 */
 const keepsAnswer = (source: AppSpendSource | undefined) => !source || source.kind === "adapter-compile" || source.kind === "deconstruct";
-export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
-  /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
-  priorOutcomeUnknown?: boolean;
-  /** A safe retry is still the same explicit order, including after a declined or closed card. */
-  explicitNew?: true; source?: AppSpendSource };
 type Result = { id?: string; status?: string; assets?: unknown[]; raw?: unknown; error?: string };
 
 /** Why a record cannot carry another claim in place. Any value means: a plain call stays closed, an explicit new order moves the record aside. */
@@ -391,7 +378,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   }
 
   /** `agreement`：他对一整批点过一次头的那种（拆片子），这一单在不在那一批里由它认。 */
-  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean, agreement?: import("./appSpendDecision").BatchAgreement) {
+  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean, agreement?: BatchAgreement) {
     assertCurrent(claimed);
     const { runId } = claimed.pending;
     const order = structuredClone(claimed.frozen);
@@ -401,7 +388,6 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     let confirmed = false;
     let requestDigest = "";
     try {
-      const [{ askForAppSpend }, { approvedRequestDigest }] = await Promise.all([import("./appSpendDecision"), import("./runApprovedAdmission")]);
       // 问他之前记下指纹：他点头的就是这一份。
       requestDigest = approvedRequestDigest({ vendor, request });
       const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation, agreement);
@@ -412,7 +398,6 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     const submission = createRunOwnedGenerationSubmission({
       repository, envelopeFor: ({ jobId }) => envelopeFor(runId, jobId), safeRetryLimit: 0,
       dispatch: async ({ idempotencyKey }) => {
-        const { admitApprovedRequest } = await import("./runApprovedAdmission");
         const admission = admitApprovedRequest(requestDigest, (charge) => charge.nodeId === runId && charge.vendorKey === vendor
           && charge.modelKey === modelKey && charge.request.kind === order.kind);
         const observed = await observeSubmissionHandoffs(input.networkTransport, () =>
@@ -457,5 +442,54 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { intentId }, error); }
   }
 
-  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun };
+  /** 这一单从头到尾说得清：每一次要么从没点过头，要么收了尾、而且知道对方收没收。有一次说不准、有挪开的坏记录，都不算。 */
+  async function settledBefore(cutoff: number, attempts: readonly string[]): Promise<boolean> {
+    for (const runId of attempts) if ((await fs.promises.stat(pathsOf(runId).dir)).mtimeMs >= cutoff) return false;
+    if (setAsideCount() > 0 || projectRunOwner() || !attempts.includes(issuedOperation() ?? attempts[0])) return false;
+    return attempts.every((runId) => {
+      const { run, damage } = readRecord(runId);
+      if (!run || damage || !(Date.parse(run.updatedAt) < cutoff)) return false;
+      if (run.status === "draft") return true;
+      return ["completed", "cancelled", "needs_attention"].includes(run.status)
+        && run.jobs.every((job) => { const seen = receipt(runId, job); return !seen.recordDamage && seen.accepted !== "unknown"; });
+    });
+  }
+  /** 有结局、又放过了期限的一单整份忘掉，下次再来就是新的一单。先挪走再删：半路断电，留下的也不会被读成「记录坏了」。 */
+  async function forget(cutoff: number, attempts: readonly string[]): Promise<boolean> {
+    if (!await settledBefore(cutoff, attempts)) return false;
+    const gone = await createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" }).withLock(async () => {
+      // 拿到锁之前可能刚有人又发了一次。
+      if (!await settledBefore(cutoff, attempts)) return false;
+      const leaving = path.join(claimDir, "forgotten");
+      await fs.promises.rm(leaving, { recursive: true, force: true });
+      await fs.promises.mkdir(leaving);
+      for (const runId of attempts) await renameWithRetry(pathsOf(runId).dir, path.join(leaving, runId));
+      for (const file of [claims.issued, claims.epoch, leaving]) await fs.promises.rm(file, { recursive: true, force: true });
+      return true;
+    });
+    if (gone && !namesIn(claimDir).length) await fs.promises.rmdir(claimDir);
+    return gone;
+  }
+
+  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun, forget };
+}
+
+/** 不属于任何项目的单子（写字、试跑、查参考、拆片子……）都记在这里。 */
+export const appExecutionsRoot = () => path.join(getSettingsRoot(), "app-executions");
+const KEEP_SETTLED_MS = 30 * 24 * 60 * 60_000;
+
+/** 有结局的单子放够 30 天就清（留着的回答也一样）；说不准成没成的一直留着。一单一单来，中间都让一下。 */
+export async function forgetSettledAppOrders(root = appExecutionsRoot(), now = Date.now()): Promise<number> {
+  const orders = new Map<string, string[]>();
+  for (const runId of namesIn(productionRunsRoot(root)).sort()) {
+    const intentId = runId.replace(/-attempt-(?:r\d+-)?\d+$/, "");
+    orders.set(intentId, [...(orders.get(intentId) ?? []), runId]);
+  }
+  let forgotten = 0;
+  for (const [intentId, attempts] of orders) {
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    try { if (await createSubmissionIntent({ root, scope: [], operationId: intentId }).forget(now - KEEP_SETTLED_MS, attempts)) forgotten += 1; }
+    catch (error) { logWarn("production-run", "settled-order-not-forgotten", { intentId }, error); }
+  }
+  return forgotten;
 }

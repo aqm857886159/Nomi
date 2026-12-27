@@ -55,7 +55,7 @@ export function registerTextStreamIpc(): void {
   // （★7，协调 10-21 定「有意图时预热」）。预热失败不影响功能：第一次真用时照常现装。
   ipcMain.handle("nomi:tasks:text:prewarm", async (event) => {
     assertTrustedSender(event);
-    await Promise.all([prewarmModelCall(await textModelProtocols()), import("../productionRun/appSpendDecision")]).catch(() => undefined);
+    await Promise.all([prewarmModelCall(await textModelProtocols()), import("../productionRun/appOrder")]).catch(() => undefined);
     return { ok: true };
   });
   ipcMain.handle("nomi:tasks:text:stream", async (event, payload: Record<string, unknown>) => {

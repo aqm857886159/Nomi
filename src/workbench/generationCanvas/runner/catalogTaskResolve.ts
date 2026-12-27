@@ -2,6 +2,7 @@ import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import i18n from '../../../i18n'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type BillingModelKind,
@@ -205,7 +206,7 @@ export async function resolveExecutableNodeFromCatalog(
       const registered = rows[0]
       if (!registered) return node
       if (rows.every((row) => !row.enabled)) {
-        throw stoppedByModel(undefined, registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel'))
+        throw stoppedByModel(undefined, translateModelDisplayText(registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel')))
       }
       if (!matching.length && registered.enabled && registered.kind !== kind) {
         const availability = registered.availability

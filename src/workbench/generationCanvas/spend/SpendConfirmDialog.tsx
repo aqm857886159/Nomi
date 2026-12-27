@@ -206,7 +206,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       <p className={cn('text-body-sm text-nomi-ink-80 leading-relaxed mb-3 whitespace-pre-line')}>{pending.message}</p>
 
       {pending.planRows?.length ? (
-        <PlanRows rows={pending.planRows} onToggle={togglePlanRow} className="mb-3" />
+        <PlanRows rows={pending.planRows} onToggle={togglePlanRow} className="-mr-2.5 mb-3 pr-2.5" />
       ) : null}
 
       {directionCandidates.length ? (
@@ -268,9 +268,9 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       {pending.kind !== 'contract' && pending.details?.length ? (
         <div className={cn('mb-3 rounded-nomi-sm border border-nomi-line-soft divide-y divide-nomi-line-soft')}>
           {pending.details.map((row) => (
-            <div key={`${row.label} ${row.value}`} className={cn('flex items-center justify-between gap-3 px-2.5 py-1.5')}>
-              <span className={cn('text-caption text-nomi-ink-60 shrink-0')}>{row.label}</span>
-              <span className={cn('text-caption text-nomi-ink-80 font-medium text-right truncate')}>{row.value}</span>
+            <div key={`${row.label} ${row.value}`} className={cn('flex flex-wrap items-center justify-between gap-x-3 px-2.5 py-1.5')}>
+              <span className={cn('text-caption text-nomi-ink-60 min-w-0')}>{row.label}</span>
+              <span className={cn('ml-auto text-caption text-nomi-ink-80 font-medium text-right min-w-0')}>{row.value}</span>
             </div>
           ))}
         </div>

@@ -242,12 +242,14 @@ describe("说给他听的", () => {
   it.each<[string, UpstreamReply, string]>([
     ["发出去以后断了：说清可能已经扣过一次", { type: "reset" }, "可能已经扣过一次"],
     ["供应商当场拒了：只有它的原话，不说可能扣过", reply.http(400, { error: { message: "image too small" } }), "image too small"],
+    ["供应商说太忙：原话落在那一镜，由他点重试，不自己再发", reply.http(429, { error: { message: "slow down" } }, { "retry-after-ms": "1" }), "slow down"],
   ])("%s", async (_name, vendorReply, words) => {
     stand.shots = 1;
     answer = () => vendorReply;
     const [shot] = (await deconstruct()).shots;
     expect(shot.failureReason).toContain(words);
     expect(shot.failureReason!.includes("可能已经扣过一次")).toBe(words === "可能已经扣过一次");
+    expect(sent()).toEqual([1]);
   });
 
   it("片子里没人说话：照转写那句原话说，不说成「没等到结果」", async () => {

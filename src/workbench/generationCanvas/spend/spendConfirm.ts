@@ -101,6 +101,8 @@ export type SpendConfirmRequest = {
   title: string
   message: string
   confirmLabel?: string
+  /** 标题和主按钮上写着几项的清单卡：勾掉一项，那个数跟着变。 */
+  labelsFor?: (ticked: number) => { title: string; confirmLabel: string }
   cancelLabel?: string
   /** 来源：'agent' = 外部 AI 助手（MCP）驱动，换机器人图标 + 副标。缺省按用户直发（金币图标）。 */
   source?: 'user' | 'agent'
@@ -210,7 +212,8 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
   togglePlanRow: (row, checked) => {
     const p = get().pending
     if (!p?.planRows || row.disabled || row.blocked) return
-    set({ pending: { ...p, planRows: settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate))) } })
+    const planRows = settlePlanRows(p.planRows.map((candidate) => (candidate === row || (row.id !== undefined && candidate.id === row.id) ? { ...candidate, checked } : candidate)))
+    set({ pending: { ...p, planRows, ...p.labelsFor?.(planRows.filter(planRowTicked).length) } })
     p.onPlanToggle?.(row, checked)
   },
 }))
@@ -312,8 +315,7 @@ export async function confirmGenerationSpend(
  */
 export async function confirmStoryboardPlanBatch(opts: {
   project: ProjectExecutionContext | null
-  title: string
-  confirmLabel: string
+  labelsFor: NonNullable<SpendConfirmRequest['labelsFor']>
   cancelLabel: string
   planRows: readonly PlanRow[]
   onPlanToggle: (row: PlanRow, checked: boolean) => void
@@ -321,10 +323,10 @@ export async function confirmStoryboardPlanBatch(opts: {
   price: readonly PriceCandidate[]
 }): Promise<boolean> {
   return askInProject(opts.project, {
-    title: opts.title,
+    ...opts.labelsFor(opts.planRows.filter(planRowTicked).length),
+    labelsFor: opts.labelsFor,
     message: '',
     kind: 'generation',
-    confirmLabel: opts.confirmLabel,
     cancelLabel: opts.cancelLabel,
     planRows: opts.planRows,
     onPlanToggle: opts.onPlanToggle,

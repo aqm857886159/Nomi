@@ -5,8 +5,8 @@
 import type { TaskRequest, TaskResult } from "../runtime";
 import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
-import { settleOrder, type AppOrderOutcome } from "./appOrder";
-import { appIntent, AppTaskAlreadyClaimedError, askForAppBatch, type AppBatchLine, type AppBatchOrigin } from "./appSpendDecision";
+import { appIntent, AppTaskAlreadyClaimedError, settleOrder, type AppOrderOutcome } from "./appOrder";
+import { askForAppBatch, type AppBatchLine, type AppBatchOrigin } from "./appSpendDecision";
 import { stoppableAdmission, type TaskAdmission } from "./runApprovedAdmission";
 import { SubmissionDeclinedError, type SubmissionIntentReceipt } from "./submissionIntent";
 

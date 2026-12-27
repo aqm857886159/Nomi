@@ -630,6 +630,8 @@ if (hasSingleInstanceLock)
           void import("./catalog/relayNativeWireUpgrade")
             .then((m) => m.scheduleRelayNativeWireUpgrade())
             .catch(() => logWarn("catalog", "post-window-maintenance-unavailable"));
+          void import("./productionRun/submissionIntent").then((m) => m.forgetSettledAppOrders())
+            .catch((error) => logWarn("production-run", "settled-orders-not-swept", {}, error));
           // 全局截图热键：默认关，只有用户在设置里开过才会真注册（见 screenshot/screenshotHotkey.ts）。
           void import("./screenshot/screenshotHotkey")
             .then(({ applyScreenshotHotkey }) => applyScreenshotHotkey())

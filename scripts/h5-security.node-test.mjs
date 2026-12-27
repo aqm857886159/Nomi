@@ -120,7 +120,7 @@ test('paid drivers send only what was confirmed, once, and never approve it them
   const claimed = []
   const sent = []
   const modules = {
-    'build/dist-electron/productionRun/appSpendDecision.js': { claimAppTask(operationId, order) {
+    'build/dist-electron/productionRun/appOrder.js': { claimAppTask(operationId, order) {
       claimed.push({ operationId, order: structuredClone(order) })
       return { submit: async (runTask) => {
         if (!decisions.shift()) throw new Error('Submission was not confirmed')

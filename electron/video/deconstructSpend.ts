@@ -103,7 +103,7 @@ export async function openDeconstructBatch(input: {
     signal: input.signal, count: input.count,
     run: (payload, admission, options) => payload.request.kind === "transcribe"
       ? runTranscription(payload, admission, options, input.onSpeechDetail)
-      : runTask(payload, admission, options),
+      : runTask(payload, admission, { ...options, resendTurnedAway: false }),
   });
   return batch && {
     get broken() { return batch.broken; },

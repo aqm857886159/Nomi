@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { quoteFinalRequest, quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { localAssetUrl } from "../assets/assetPaths";
-import type { RunTaskFn } from "../capabilityCore/core";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog } from "../catalog/catalogStore";
 import { desktopT } from "../i18n";
-import { getSettingsRoot } from "../settings/settingsRoot";
 import { fillApprovedRequest, type ApprovedRequest } from "../shared/canvas/approvedRequest";
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
@@ -17,7 +14,23 @@ import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
 import { ledgerShotPriceOf } from "./shotPricing";
-import { createSubmissionIntent, type AppSpendRequest, type AppSpendSource, type SubmissionIntentReceipt } from "./submissionIntent";
+
+export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
+  /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
+  | { kind: "text" }
+  /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
+  | { kind: "adapter-compile" }
+  /** 主窗口里他亲手点的查参考、贴链接：那一下点击就是同意，不另弹卡。 */
+  | { kind: "connector" }
+  /** 试跑请求脚本里会计费的第几单。第一单就是那一下「测试运行」批的，之后每一单都要问。 */
+  | { kind: "script-trial"; nth: number }
+  /** 拆一条片子里的一单（读一镜，或转写）：同意的是开拆那一下摆出来的一整批（`BatchAgreement`），逐单对得上才发。 */
+  | { kind: "deconstruct"; line: string };
+export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
+  /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
+  priorOutcomeUnknown?: boolean;
+  /** A safe retry is still the same explicit order, including after a declined or closed card. */
+  explicitNew?: true; source?: AppSpendSource };
 
 /** The Run owns the pending job. Only the price owner can classify a request as local. */
 export async function askForAppSpend(
@@ -126,30 +139,4 @@ export async function askForAppBatch(input: {
     covers: (order) => issued.delete(orderDigest(order)),
     isLocal: (key) => entryOf(key).quote.price?.kind === "local",
   } as BatchAgreement;
-}
-
-/** This exact order already exists. Its receipt says how it ended; nothing is sent again. */
-export class AppTaskAlreadyClaimedError extends Error {
-  constructor(readonly receipt: SubmissionIntentReceipt) { super("App task already claimed"); }
-}
-
-/**
- * The ledger for orders that belong to no project. All of them send through the shell's own executors, the same ones the canvas and the
- * model trial use: every request they make is on the hand-off ledger, so a request stopped on this machine is recorded as not sent
- * instead of "outcome unknown".
- */
-export const appIntent = (scope: readonly string[], operationId?: string) => createSubmissionIntent({
-  root: path.join(getSettingsRoot(), "app-executions"), scope, ...(operationId ? { operationId } : {}), networkTransport: "app-fetch",
-});
-
-/** Browser, text and certification operations have caller-owned unique IDs. A replay never starts another attempt. */
-export function claimAppTask(operationId: string, request: AppSpendRequest & { source: Exclude<AppSpendSource, { kind: "deconstruct" }> }) {
-  const intent = appIntent([operationId], operationId);
-  const claimed = intent.claim(request);
-  if (!claimed.owned) throw new AppTaskAlreadyClaimedError(claimed.receipt);
-  return {
-    submit: (dispatch: RunTaskFn, isActive?: () => boolean) => intent.submit(claimed, dispatch, isActive),
-    finish: (status: string) => intent.recordResult(claimed.job.jobId, { status }),
-    receipt: () => intent.current(claimed.job.jobId),
-  };
 }

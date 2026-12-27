@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { claimAppTask } from "../productionRun/appSpendDecision";
+import { claimAppTask } from "../productionRun/appOrder";
 import { capabilityCoreDir, type CapabilityOriginHost } from "../capabilityCore/security";
 import { writeCertificationJsonAtomic } from "./certificationPersistence";
 import { logError } from "../logging/logger";

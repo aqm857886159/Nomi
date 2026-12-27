@@ -9,6 +9,7 @@
 // 走它自己的流式口」，改写只是没对齐。这里从按钮背后那个函数一路走到 HTTP，任何一层把文本送错门都会红。
 // 调用方矩阵的每一行都要在 entry 里写明它的真入口测试（就是这份）或缺口——见 textTaskCallerHarness 的 CALLERS。
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +100,7 @@ vi.mock("../../src/workbench/library/localProjectStore", async () => {
 
 import { startTextUpstream, reply, type UpstreamReply } from "../../tests/fixtures/textTasks/textUpstream";
 import * as runtime from "../runtime";
+import { appIntent } from "../productionRun/appOrder";
 import { registerTaskIpcHandlers } from "../tasks/taskIpcHandlers";
 import { registerTextStreamIpc } from "./textStreamIpc";
 import { generateText } from "../../src/workbench/generationCanvas/runner/textActions";
@@ -224,15 +226,58 @@ describe("#2 文本节点改写选区：真 IPC + 真准入", () => {
 });
 
 
-// 点一次只发一次：发出去以后断了、被限流了，对方可能已经收了钱，再发不再发由人点。
-// 走真实运行控制器（runGenerationNode），断言的是**上游被请求了几次**——多一次就是多生成一次、多花一次钱。
-describe("点一次只发一次：真运行控制器 + 真 HTTP 次数", () => {
+// 点一次最多成一次：对方明确没收的两种（太忙、连都没连上）自己再试；发出去以后断了、5xx，对方可能已经收了钱，再发不再发由人点。
+// 走真实运行控制器（runGenerationNode），断言的是**上游被请求了几次**、账上记了几笔——多一次就是多生成一次、多花一次钱。
+describe("点一次最多成一次：真运行控制器 + 真 HTTP 次数 + 真账", () => {
   const run = (nodeId: string) => runGenerationNode(nodeId, { target: projectTarget, executor: (node, context) => generateText(node, { ...context }) })
     .then((result) => ({ ok: true as const, text: result.text }), (error: unknown) => ({ ok: false as const, error: String(error) }));
   const busy = (status: number) => () => reply.http(status, { error: { message: `initial rate limit (${status})` } }, { "retry-after-ms": "1" });
 
+  const ledger = path.join(settingsDir, "app-executions", ".nomi", "runs");
+  const orders = () => fs.existsSync(ledger) ? fs.readdirSync(ledger) : [];
+  /** 点这一下，账上多出来的那几笔各是什么结局。 */
+  async function recorded(press: () => Promise<unknown>) {
+    const before = new Set(orders());
+    await press();
+    return orders().filter((id) => !before.has(id)).map((id) => appIntent([id], id).read()!.accepted);
+  }
+  /** 从点下去到收尾，这个节点上出现过的错误。 */
+  async function seenErrors(press: () => Promise<unknown>) {
+    const errors: string[] = [];
+    const stop = useGenerationCanvasStore.subscribe((state) => { for (const { error } of state.nodes) if (error) errors.push(error); });
+    try { await press(); } finally { stop(); }
+    return errors;
+  }
+
+  it("先 429 再成功：拿到结果、只记一笔、没看到红字", async () => {
+    script = (index) => index < 2 ? busy(429)() : reply.text("他慢慢展开纸条。");
+    const node = rewriteNode();
+    let outcome: Awaited<ReturnType<typeof run>> | undefined;
+    const errors: string[] = [];
+    expect(await recorded(async () => { errors.push(...await seenErrors(async () => { outcome = await run(node.id); })); })).toEqual(["accepted"]);
+    expect(outcome).toEqual({ ok: true, text: "他慢慢展开纸条。" });
+    expect(errors).toEqual([]);
+    expect(upstream.requests).toHaveLength(3);
+  });
+
+  it("连都没连上：等一下自己再连，连上了照常写完", async () => {
+    // 先占一个端口再关掉：第一次连它一定被拒；随后有人在这个口上接起来。
+    const doorway = net.createServer((socket) => { const inside = net.connect(Number(new URL(upstream.baseURL).port), "127.0.0.1"); socket.pipe(inside).pipe(socket); });
+    const listen = (port: number) => new Promise<number>((resolve) => { doorway.listen(port, "127.0.0.1", () => resolve((doorway.address() as net.AddressInfo).port)); });
+    const port = await listen(0);
+    await new Promise((resolve) => { doorway.close(resolve); });
+    fixture.baseURL = upstream.baseURL.replace(/:\d+/, `:${port}`);
+    script = () => reply.text("他慢慢展开纸条。");
+    try {
+      const pressed = run(rewriteNode().id);
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      await listen(port);
+      expect(await pressed).toEqual({ ok: true, text: "他慢慢展开纸条。" });
+      expect(upstream.requests).toHaveLength(1);
+    } finally { fixture.baseURL = upstream.baseURL; doorway.close(); }
+  });
+
   it.each([
-    ["限流 429", busy(429), "initial rate limit (429)"],
     ["503", busy(503), "initial rate limit (503)"],
     ["连接被重置", () => reply.reset(), ""],
     ["出字中途断了", () => reply.cutAfterText("已经生成了一半"), ""],
@@ -246,7 +291,7 @@ describe("点一次只发一次：真运行控制器 + 真 HTTP 次数", () => {
   });
 
   it("人再点一次：是新的一单，照常发、拿到结果", async () => {
-    script = (index) => index === 0 ? busy(429)() : reply.text("他慢慢展开纸条。");
+    script = (index) => index === 0 ? busy(503)() : reply.text("他慢慢展开纸条。");
     const node = rewriteNode();
     expect((await run(node.id)).ok).toBe(false);
     expect(await run(node.id)).toEqual({ ok: true, text: "他慢慢展开纸条。" });

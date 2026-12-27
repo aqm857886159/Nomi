@@ -7,9 +7,7 @@ import { selectTaskMapping, type ProfileKind } from "../../catalog/types";
 import type { ModelAvailability } from "../../shared/modelAvailability";
 import type { ProjectAgentApprovalPolicy } from "../../shared/agentCapabilities/capabilityApprovalPolicy";
 import { spendDecisionByPolicy } from "../../shared/agentCapabilities/directGenerationBrakes";
-import path from "node:path";
-import { getSettingsRoot } from "../../settings/settingsRoot";
-import { createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
+import { appExecutionsRoot, createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
 import { ProductionRunLockBusyError } from "../../productionRun/productionRunLock";
 import { endedBeforeAcceptance } from "../../shared/productionSubmissionActions";
 import { RendererUnavailableError } from "../rendererBridge";
@@ -189,7 +187,7 @@ export async function tryModel(
 ): Promise<OnboardingResult | OnboardingFailure> {
   const vendorKey = text(args.vendorKey);
   const modelKey = text(args.modelKey);
-  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: ["model-trial", vendorKey, modelKey], networkTransport: "app-fetch" });
+  const intent = createSubmissionIntent({ root: appExecutionsRoot(), scope: ["model-trial", vendorKey, modelKey], networkTransport: "app-fetch" });
   const newAttemptOf = text(args.newAttemptOf);
   // 原单先于目录和参数校验回答：模型下架、卡改过都不影响核对它。判定只有共享认领那一份。
   const observed = intent.observation(newAttemptOf || undefined);
@@ -280,7 +278,7 @@ export async function tryModel(
       return withSubmission({ ok: false, code: "provider_failed", message: desktopT("assetUpload.hostingDisabled"), nextAction: desktopT("assetUpload.retryAfterSettings") }, current);
     }
     return withSubmission({ ok: false, code: "provider_failed", message: `${NO_ORDER[current.accepted === "rejected" ? "rejected" : "not_sent"]} ${redactAdapterSecrets(String(submitted.error), 512)}`,
-      nextAction: `${current.allowedActions.includes("retry") ? "It is safe to retry once; fix the named problem first." : `The retry budget is exhausted. Ask the user before passing newAttemptOf=${current.attemptId}.`}${consoleHint(current)}` }, current);
+      nextAction: `${current.allowedActions.includes("retry") ? "It is safe to retry once; fix the named problem first." : `The retry budget is exhausted. Ask the user before passing newAttemptOf=${current.attemptId}.`} ${NO_ORDER.check}` }, current);
   }
   return observeIntent(deps, intent, submitted.value, Math.max(0, budgetMs - (Date.now() - startedAt)), true);
 }
@@ -289,12 +287,8 @@ export async function tryModel(
 const NO_ORDER = {
   not_sent: "Nothing was sent to the provider.",
   rejected: "The submission was sent and the provider refused it.",
+  check: "The provider's own console can confirm no order was created.",
 } as const;
-
-/** Only an order that never left this machine leaves nothing on the provider's side. */
-function consoleHint(receipt: SubmissionIntentReceipt): string {
-  return receipt.accepted === "not_sent" ? " The provider's own console can confirm nothing arrived." : "";
-}
 
 function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: T, receipt: SubmissionIntentReceipt): T {
   return { ...result, submission: { protocol: "try-model-intent-lock", intentId: receipt.intentId, operationId: receipt.operationId, attemptId: receipt.attemptId, phase: receipt.phase,
@@ -307,7 +301,7 @@ async function observeIntent(deps: TryModelDeps, intent: ReturnType<typeof creat
   if (receipt.recordDamage) return withSubmission(recordUnreadable(receipt), receipt);
   if (!receipt.result || !receipt.request) {
     if (endedBeforeAcceptance(receipt)) return withSubmission({ ok: false, code: "provider_failed",
-      message: NO_ORDER[receipt.accepted === "rejected" ? "rejected" : "not_sent"], nextAction: `${receipt.allowedActions.includes("retry") ? "A bounded retry is available." : `Ask the user to authorize a new attempt with newAttemptOf=${receipt.attemptId}.`}${consoleHint(receipt)}` }, receipt);
+      message: NO_ORDER[receipt.accepted === "rejected" ? "rejected" : "not_sent"], nextAction: `${receipt.allowedActions.includes("retry") ? "A bounded retry is available." : `Ask the user to authorize a new attempt with newAttemptOf=${receipt.attemptId}.`} ${NO_ORDER.check}` }, receipt);
     return withSubmission(submissionUnknown("The original submission has no completed receipt yet; repeated calls return this same order.", receipt.attemptId), receipt);
   }
   const { vendor: vendorKey, model: modelKey, kind: taskKind, prompt } = receipt.request;
