@@ -32,6 +32,10 @@ describe('返回尾帧 → 旁边落一张图', () => {
     landPendingLastFrameCards()
     state().addNodeResult('video', result('nomi-local://frame', 'r2'))
     landPendingLastFrameCards()
+    // 制作流程重开项目时会把同一版结果再投一次（不带卡号）：记号不能被盖掉。
+    state().addNodeResult('video', result('nomi-local://frame', 'r2'))
+    state().addNodeResult('video', result('nomi-local://frame'))
+    landPendingLastFrameCards()
     expect(cards()).toHaveLength(1)
     state().undo()
     expect(cards()).toHaveLength(0)
