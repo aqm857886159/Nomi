@@ -35,7 +35,7 @@ it.each(['missing', 'wrong', 'machine', 'consented', 'other-window', 'other-node
   await h.submit('node-b', 'original-b')
   if (kind === 'consented') h.consent([{ nodeId: 'node-a', runRecordId: 'again' }])
   const decisionId = kind === 'wrong' ? 'wrong' : h.resendDecisionFor(kind === 'other-node' ? 'node-b' : 'node-a', kind === 'other-window' ? 8 : h.senderId)
-  await expect(h.runs.submit({ projectId: PROJECT, nodeId: 'node-a', runRecordId: 'again', vendor: 'acme', request: canvasTestRequest('node-a'), gesture: kind === 'machine' ? undefined : h.gesture, senderId: h.senderId, ...(kind === 'missing' ? {} : { resendDecisionId: decisionId }) } as never)).rejects.toMatchObject({ code: 'node_generation_in_flight' })
+  await expect(h.runs.submit({ projectId: PROJECT, nodeId: 'node-a', runRecordId: 'again', ...(kind === 'consented' ? { fill: { request: 0, values: {} } } : { vendor: 'acme', request: canvasTestRequest('node-a') }), gesture: kind === 'machine' ? undefined : h.gesture, senderId: h.senderId, ...(kind === 'missing' ? {} : { resendDecisionId: decisionId }) } as never)).rejects.toMatchObject({ code: 'node_generation_in_flight' })
   expect(h.vendor.executes).toHaveLength(2)
 })
 

@@ -9,6 +9,10 @@ import { type WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, WorkbenchProjectRecordV1>(), confirm: vi.fn(), consent: vi.fn(), unknown: vi.fn() }))
 const applyCanvasNodePatch = vi.hoisted(() => vi.fn())
+vi.mock('./approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
+  ...(await import('./approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ projects: { applyCanvasNodePatch } }),
 }))

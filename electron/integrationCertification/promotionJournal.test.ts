@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CertificationPersistenceError } from "./operationLedger";
+import { CertificationPersistenceError } from "./certificationPersistence";
 import { PromotionJournal, type PromotionJournalWrite } from "./promotionJournal";
 
 const roots: string[] = [];

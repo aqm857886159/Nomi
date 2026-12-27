@@ -96,6 +96,8 @@ export type GenerationNodeResult = {
   settledCredits?: number
   settledUsd?: number
   remoteExpiresAt?: number
+  /** 要了「返回尾帧」的视频才有：`url: null` = 这次没给；`cardId` = 已经落成哪张图片卡。 */
+  lastFrame?: { url: string | null; cardId?: string }
   raw?: unknown
   createdAt: number
   /** Phase E E11: Complete provenance for reproducibility. */

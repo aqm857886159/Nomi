@@ -5,7 +5,7 @@ import { runBrowserPromptExtractionToLibrary } from './browserPromptExtractionRu
 import type { ProjectExecutionContext } from '../../../workbench/project/projectCanvasReadSurface'
 
 // 渲染层 runner 只备参考图、交给主进程那扇门（browser:prompt-extraction:run），按回话三种结果原地报；
-// 弹卡、令牌、温度与 maxTokens 都在主进程（真链路见 electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts）。
+// 弹卡、账、温度与 maxTokens 都在主进程（真链路见 electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts）。
 // 文案一律按词典键取值，不抄字面（check:test-copy-literals）。
 
 const mocks = vi.hoisted(() => ({

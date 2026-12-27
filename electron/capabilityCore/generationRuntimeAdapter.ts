@@ -51,6 +51,8 @@ export type GenerationProviderOutput = {
   providerOutputId?: string;
   /** Optional provider-owned still for video review; it is materialized locally before projection. */
   thumbnailUrl?: string;
+  /** 视频附带的尾帧：远端地址待落盘，或已经是项目内地址。 */
+  lastFrame?: import("../shared/videoCapabilities/lastFrameSources").TaskLastFrame;
   /** 已经落进项目的产物：落地门写盘时算好的 sha256，记 Run 回执直接用，不再整读文件重算。 */
   contentHash?: string;
 };
@@ -86,7 +88,8 @@ export type GenerationProvider = {
    */
   networkTransport?: "app-fetch";
   buildRequest: (input: GenerationProviderRequestInputV1) => unknown;
-  submit: (request: unknown, idempotencyKey: string) => Promise<{ providerTaskId: string; raw?: unknown }>;
+  /** `approvedRequestHash` = 批的那一刻记下的报文指纹；出口上还要再核一次的执行器（画布那台）拿它对。 */
+  submit: (request: unknown, idempotencyKey: string, approvedRequestHash: string) => Promise<{ providerTaskId: string; raw?: unknown }>;
   query?: (providerTaskId: string, context?: GenerationProviderTaskContext) => Promise<{ status: string; raw?: unknown }>;
   reconcile?: (input: { idempotencyKey: string; providerTaskId?: string }) => Promise<{ disposition: GenerationProviderReconcileDisposition; providerTaskId?: string; raw?: unknown }>;
   /** context = 这笔任务冻结合同里的模型 / 模式 / 参数：取产物要知道「要什么类型」「请求里发过哪些参考地址」（V-1213）。 */
@@ -290,7 +293,7 @@ export function createGenerationRuntimeAdapter(deps: { providers: readonly Gener
         request.idempotencyKey,
         structuredClone(providerInput(request)),
       )
-      : await provider.submit(providerRequest, request.idempotencyKey);
+      : await provider.submit(providerRequest, request.idempotencyKey, input.expectedProviderRequestHash);
     if (!result.providerTaskId.trim()) throw new Error("Provider returned an empty task id");
     return { ...result, request, providerRequestHash: productionGenerationPayloadHash(providerRequest) };
   }
