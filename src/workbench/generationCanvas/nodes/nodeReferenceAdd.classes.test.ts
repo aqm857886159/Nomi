@@ -131,7 +131,16 @@ const cases = MODEL_ARCHETYPES.flatMap((archetype) => {
 })
 
 describe('生成框「+」：给哪几类 ⇄ 真落得下（全部档案 × 渠道 × 已放数量）', () => {
-  const results = cases.map((entry) => ({ entry, ...walkArchetype(entry.id, entry.kind, entry.vendor) }))
+  // 渠道里解析出的档案一字不差的，穷举结果必然相同：同一份只走一遍，每个渠道照样各出一条用例。
+  const walked = new Map<string, ReturnType<typeof walkArchetype>>()
+  const results = cases.map((entry) => {
+    const { meta } = nodeFor(entry.id, entry.kind, entry.vendor)
+    const signature = JSON.stringify([entry.kind, resolveModelArchetype({ modelKey: entry.id, vendorKey: entry.vendor ?? null, meta }, { variant: EVERY_VARIANT })])
+    const result = walked.get(signature) ?? walkArchetype(entry.id, entry.kind, entry.vendor)
+    walked.set(signature, result)
+    return { entry, ...result }
+  })
+  console.log('SIG', cases.length, walked.size)
 
   it('穷举不是空转：覆盖到视频与图片档案，且有档案真的放到一类都放不下（「+」置灰）', () => {
     expect(cases.some((entry) => entry.kind === 'video')).toBe(true)
