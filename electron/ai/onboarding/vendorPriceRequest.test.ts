@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
-import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
+import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
+import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest, selectPriceRequest } from './vendorPriceRequest'
 import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
 import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
-import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
+import { priceCandidateOf, priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 
 const seeded = () => applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-08T00:00:00Z').state
 const mini: VendorPriceRequest = {
@@ -386,6 +387,46 @@ it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
     expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: 3 * count })
   },
 )
+
+it('prices every rendered Runway output in both the catalog preview and authorization', () => {
+  const catalog = seeded()
+  const model = catalog.models.find(row => row.vendorKey === 'runway' && row.modelKey === 'muse_image')!
+  model.pricing = { enabled: true, cost: 3, specCosts: [] }
+  const payload: VendorPriceRequest = { vendorKey: 'runway', request: {
+    kind: 'text_to_image', prompt: 'landscape', extras: {
+      modelKey: model.modelKey, archetype: { id: 'runway-muse-image', modeId: 't2i' },
+      aspect_ratio: '1600:1600', output_count: 4,
+    },
+  } }
+  const selected = selectPriceRequest(payload, catalog)!
+  expect(selected.filled).toBe(true)
+  expect(buildProfileHttpRequest({ ...selected, apiKey: '' }).body).toMatchObject({ outputCount: 4 })
+  expect({
+    preview: quoteFinalRequest(payload, catalog),
+    authorization: resolveCatalogShotPrice(payload, catalog),
+  }).toMatchObject({
+    preview: { origin: 'catalog', credits: 12 },
+    authorization: { known: true, amount: 12 },
+  })
+})
+
+it('counts all outputs on the confirmation for one 14-image upscale, just as its quote does', () => {
+  const node = createGenerationNode({ id: 'batch-upscale', kind: 'image', prompt: 'studio' })
+  const modelKey = 'gemini-nano-banana-3'
+  const refs = Array.from({ length: 14 }, (_, i) => 'nomi-local://asset/ref-' + i + '.png')
+  node.meta = { modelVendor: 'apimart', vendor: 'apimart', modelKey,
+    archetype: { id: modelKey, modeId: 'upscale' }, referenceImageUrls: refs, resolution: '8K' }
+  const candidate = priceCandidateOf(node, { nodes: [node], edges: [] })
+  const catalog = seeded()
+  expect(renderFinalPriceRequest(candidate.request!, catalog)).toMatchObject({ body: { task: 'upscale', image_urls: refs } })
+  expect({
+    quote: quoteFinalRequest(candidate.request!, catalog),
+    confirmedImages: candidate.outputCount ?? 1,
+  }).toMatchObject({
+    quote: { kind: 'rough', usd: expect.closeTo(0.27216 * 14, 6) },
+    confirmedImages: 14,
+  })
+})
 
 it.each(['text_to_image', 'image_edit'] as const)('renders the same priced %s request through the Pro Ext catalog alias', (kind) => {
   const catalog = seeded()
