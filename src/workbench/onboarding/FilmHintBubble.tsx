@@ -51,7 +51,7 @@ export function FilmHintBubble({ step, anchor, within, side = 'top', children }:
   return within ? bubble : <BodyPortal>{bubble}</BodyPortal>
 }
 
-/** 提示里的一颗按钮。`main`：显眼的那颗。往前走的那颗放在一排最右。 */
+/** 提示里的一颗按钮。`main`：往前走的那颗，显眼，放在一排最右。 */
 export function FilmHintAction({ main = false, className, ...button }: React.ComponentProps<typeof WorkbenchButton> & { main?: boolean }): JSX.Element {
   return (
     <WorkbenchButton

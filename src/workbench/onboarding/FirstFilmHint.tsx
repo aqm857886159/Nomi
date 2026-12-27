@@ -89,8 +89,8 @@ function SwappedHint({ watch }: { watch: JSX.Element }): JSX.Element {
   if (!captionsGone) return watch
   return <>
     {t('firstFilm.guide.captionsGone')}
-    <FilmHintAction main onClick={() => useWorkbenchStore.getState().undoTimeline()} data-film-undo>{t('firstFilm.guide.undo')}</FilmHintAction>
-    <FilmHintAction className="text-caption" onClick={watchFromStart} data-film-watch>{t('firstFilm.guide.watch')}</FilmHintAction>
+    <FilmHintAction onClick={() => useWorkbenchStore.getState().undoTimeline()} data-film-undo>{t('firstFilm.guide.undo')}</FilmHintAction>
+    <FilmHintAction main onClick={watchFromStart} data-film-watch>{t('firstFilm.guide.watch')}</FilmHintAction>
   </>
 }
 
