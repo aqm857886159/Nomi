@@ -19,10 +19,10 @@
 // Run: pnpm run build && node tests/ux/see-storyboard.walk.mjs
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText, hasToolResult } from './agent-runtime-fixture.mjs'
+import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   CANVAS_PANEL, CREATION_PANEL, DOCUMENT, STORYBOARD_PANEL, TOOL_RECEIPT,
-  chooseAssistantModel, createRuntimeWalk, openCanvas, readProject, recorded, sendCanvas, sendCreation, waitForV4TurnIdle,
+  chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, readProject, recorded, sendCanvas, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { backToLibrary, switchWorkspace } from './_shell.mjs'
 import { draftShotIdsOf } from './full-walk/brain.mjs'
