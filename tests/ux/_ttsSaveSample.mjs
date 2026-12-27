@@ -10,10 +10,10 @@ const { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt } = tsxRequire('../../electro
 const { actualChargeOf, settleSampleTask, taskResultOf } = tsxRequire('./catalogLatestSamples.ts', import.meta.url)
 
 export const DUBBING_MODEL = { vendorKey: 'apimart', modelKey: 'seed-audio-1.5' }
-/** 旧配音的六个音色各换成谁（产品里那张表），每个念一句中文、一句英文。 */
+/** 旧配音的六个音色各换成谁（产品里那张表），每个念一句中文、一句英文。`sent` = 真发出去的那一句（主进程拼的，这里只用来对）。 */
 const LINES = { zh: '海风轻拂，她终于回到了这座小城。', en: 'The harbor was quiet that night.' }
 export const DUBBING_LINES = Object.entries(BUILTIN_VOICE_SUCCESSORS).flatMap(([from, voice]) => (
-  Object.entries(LINES).map(([language, line]) => ({ name: `${from}-${language}`, presetVoice: voice.presetVoice, prompt: spokenLinePrompt(voice, line) }))
+  Object.entries(LINES).map(([language, line]) => ({ name: `${from}-${language}`, presetVoice: voice.presetVoice, prompt: line, sent: spokenLinePrompt(line, voice.presetVoice) }))
 ))
 
 async function runOneLine(walk, project, { name, presetVoice, prompt }) {

@@ -207,12 +207,10 @@ const SEED_AUDIO_QUOTE_KEYS = new Set([
   'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
 ])
 
-/** 念几秒：报文里有台词就从台词折（真发的那份）；问价时提示词清空了，用界面折好的那个数。两边是同一个函数。 */
-function spokenSecondsOf(body: Record<string, unknown>, fromComposer: unknown): number | null {
+/** 念几秒：真发的那份从创作者写的台词折（报文里那句已经加了「用谁的嗓子」）；问价时台词清空了，用界面折好的那个数。两边是同一个函数。 */
+function spokenSecondsOf(body: Record<string, unknown>, line: string, fromComposer: unknown): number | null {
   if (!seedAudioSpeaksOneVoice(body)) return null
-  if (typeof body.prompt === 'string' && body.prompt.trim()) {
-    return spokenLineSeconds(body.prompt, isJsonRecord(body.audio_config) ? body.audio_config.speech_rate : undefined)
-  }
+  if (line.trim()) return spokenLineSeconds(line, isJsonRecord(body.audio_config) ? body.audio_config.speech_rate : undefined)
   return typeof fromComposer === 'number' && Number.isSafeInteger(fromComposer) && fromComposer > 0 ? fromComposer : null
 }
 
@@ -220,12 +218,12 @@ function spokenSecondsOf(body: Record<string, unknown>, fromComposer: unknown): 
  * 生成档按产品页的六分钟上限预扣；一个嗓子念台词的另带「大约念几秒」，价按它报「约」。
  * 分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。
  */
-function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>, fromComposer: unknown): PriceQueryOutcome {
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>, line: string, fromComposer: unknown): PriceQueryOutcome {
   if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
   const audioTier = seedAudioBillingTier(body)
   const durationSec = seedAudioReserveSeconds(audioTier)
   if (!audioTier || durationSec == null) return { reason: 'not-listed' }
-  const spokenSeconds = spokenSecondsOf(body, fromComposer)
+  const spokenSeconds = spokenSecondsOf(body, line, fromComposer)
   return {
     query: {
       vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
@@ -404,7 +402,7 @@ export function priceQueryFromFinalRequest(
   const rendered = 'model' in final ? final : null
   if (kind === 'audio') {
     return rendered && !rendered.roughOnlyTransform && modelId === body.model
-      ? seedAudioPriceOutcome(vendorKey, body, spokenSeconds) : { reason: 'not-listed' }
+      ? seedAudioPriceOutcome(vendorKey, body, rendered.request.prompt, spokenSeconds) : { reason: 'not-listed' }
   }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。

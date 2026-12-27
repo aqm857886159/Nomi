@@ -77,7 +77,7 @@ describe('「已下线」失败卡：换成后继', () => {
     expect(onRetry).not.toHaveBeenCalled()
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：停用的自带配音 → 换之前就说清换成谁、嗓子换成哪一个；点了台词、音色、语速带过去，不起生成', async (locale) => {
+  it.each(['zh-CN', 'en'] as const)('%s：停用的自带配音 → 换之前就说清换成谁、嗓子换成哪一个；点了音色、语速带过去，台词不动，失败卡收走，不起生成', async (locale) => {
     await i18n.changeLanguage(locale)
     const { primary, onRetry } = await render('nomi-audio', [SEED_AUDIO], vi.fn(), {
       kind: 'audio', prompt: '海风轻拂。', meta: { modelKey: 'nomi-audio', modelVendor: 'apimart', archetype: { id: 'nomi-audio', modeId: 'speech' }, voice: 'onyx', speed: 1.2 },
@@ -87,7 +87,8 @@ describe('「已下线」失败卡：换成后继', () => {
     await act(async () => primary!.click())
     const [switched] = useGenerationCanvasStore.getState().nodes
     expect(switched!.meta).toMatchObject({ modelKey: 'seed-audio-1.5', preset_voice: 'speaker://zh_male_cixingjieshuonan_uranus_bigtts', speech_rate: 20 })
-    expect(switched!.prompt).toContain('海风轻拂。')
+    expect(switched!.prompt).toBe('海风轻拂。')
+    expect([switched!.status, switched!.error]).toEqual(['idle', undefined])
     expect(onRetry).not.toHaveBeenCalled()
   })
 

@@ -164,6 +164,7 @@ export type ScheduledRetirement = Readonly<{
 /**
  * 还在用、但上游已经公布停用日的行。今天什么都不改，到日子前挪进上面那张表。
  * 提醒走现成的到期账（`concept-owners/catalog.model-retirement.json` 的 exception_deadlines），两边对不上测试会红。
+ * @internal 只给测试用
  */
 export const SCHEDULED_RETIREMENTS: readonly ScheduledRetirement[] = [
   {

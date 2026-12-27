@@ -61,11 +61,14 @@ export function seedAudioReserveSeconds(tier: SeedAudioBillingTier | null): numb
   return tier === "text" || tier === "reference" || tier === "reference-video" ? SEED_AUDIO_15_GENERATE_CAP_SEC : null;
 }
 
+/** A voice the docs let you name instead of uploading a sample: a listed speaker, or one cloned from a file. */
+export const isSeedAudioVoice = (value: unknown): value is string => typeof value === "string" && /^(?:speaker:\/\/|file:\/\/voice-)/.test(value);
+
 /** One chosen voice and no other reference: the only shape whose length can be told from the line itself. */
 export function seedAudioSpeaksOneVoice(body: Record<string, unknown>): boolean {
   const voices = Array.isArray(body.audio_urls) ? body.audio_urls : [];
   return body.task_type === "generate" && mediaCount(body.image_urls) === 0 && mediaCount(body.video_urls) === 0
-    && voices.length === 1 && typeof voices[0] === "string" && /^(?:speaker:\/\/|file:\/\/voice-)/.test(voices[0]);
+    && voices.length === 1 && isSeedAudioVoice(voices[0]);
 }
 
 const formatParam: ModelParameterControl = {
@@ -97,11 +100,15 @@ function includeFlag(key: string, label: string, slotEmpty?: "video_ref"): Model
 
 export function seedAudioGenerateParams(): ModelParameterControl[] {
   return [
-    { key: "preset_voice", label: "预设音色", type: "text", options: [], placeholder: "speaker:// 或 file://voice-…" },
+    {
+      key: "preset_voice", label: "音色", type: "text", options: [],
+      presets: Object.values(BUILTIN_VOICE_SUCCESSORS).map((voice) => ({ value: voice.presetVoice, label: voice.zh })),
+      placeholder: "speaker:// 或 file://voice-…",
+    },
     formatParam,
-    { key: "speech_rate", label: "语速变化", type: "number", options: [], min: -50, max: 100, step: 1, defaultValue: 0 },
-    { key: "loudness_rate", label: "响度变化", type: "number", options: [], min: -50, max: 100, step: 1, defaultValue: 0 },
-    { key: "pitch_rate", label: "音高变化", type: "number", options: [], min: -12, max: 12, step: 1, defaultValue: 0 },
+    { key: "speech_rate", label: "语速", type: "number", options: [], min: -50, max: 100, step: 1, defaultValue: 0 },
+    { key: "loudness_rate", label: "响度", type: "number", options: [], min: -50, max: 100, step: 1, defaultValue: 0 },
+    { key: "pitch_rate", label: "音高", type: "number", options: [], min: -12, max: 12, step: 1, defaultValue: 0 },
     includeFlag("include_video", "返回成片视频", "video_ref"),
     includeFlag("include_srt", "返回字幕 SRT"),
     includeFlag("include_jsonl", "返回字幕 JSONL"),
@@ -143,12 +150,13 @@ export function seedAudioDubbingParams(): ModelParameterControl[] {
 
 // ── 指定一个嗓子念一句台词 ──
 // 旧的自带配音把提示词整段念出来；Seed Audio 1.5 的提示词是一份说明，台词要放进引号、嗓子用 `@音频1` 指（写法照上面 Generation 页的示例）。
-// 写进去和认出来是同一对函数：换模型那一下写给创作者看，估时长时再把台词认回来。
+// 创作者只写台词，卡上存的也只有台词；这句说明在发请求那一刻拼（`apimart-seed-audio-voice-line`），面板里照实显示的也是同一个函数。
 
 export type SeedAudioVoice = Readonly<{ presetVoice: string; zh: string; en: string }>;
 
 /**
  * 旧自带配音（gpt-4o-mini-tts）的音色 → Seed Audio 1.5 里最像的一个。第一行是旧卡的默认音色。
+ * 这六个也是声音卡「音色」里能直接点的六个；名字只写在这里。
  * 名单：https://www.volcengine.com/docs/6561/1257544（名字、场景、语言；没有语气说明，2026-12-27 核过）。
  *   echo    男·沉稳   → 名字就写着沉稳
  *   fable   英伦·叙事 → 名单标「英式英语、有声阅读」的男声
@@ -184,22 +192,18 @@ function speechRateFromSpeed(storedSpeed: unknown): number {
 }
 
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
-const ZH_LINE = /^用 @音频1(?:（[^）]*）)?的音色朗读：“([\s\S]*)”$/;
-const EN_LINE = /^Use the voice in @音频1(?: \([^)]*\))? to say “([\s\S]*)”$/;
 
-/** 「用这个嗓子念这一句」：说明用哪种语言写跟着台词走。空台词不写。 */
-export function spokenLinePrompt(voice: SeedAudioVoice, line: string): string {
+/**
+ * 发出去的那一句：「用这个嗓子念这句台词」。只给一个嗓子、没有别的参考的请求用（调用方判）。
+ * 说明用哪种语言写跟着台词走；空台词不写；台词里自己写了 @ 就是创作者在写说明，原样发。
+ */
+export function spokenLinePrompt(line: string, presetVoice: unknown): string {
   const spoken = line.trim();
-  if (!spoken) return line;
+  if (!spoken || spoken.includes("@") || !isSeedAudioVoice(presetVoice)) return line;
+  const voice = Object.values(BUILTIN_VOICE_SUCCESSORS).find((item) => item.presetVoice === presetVoice);
   return CJK.test(spoken)
-    ? `用 @音频1（${voice.zh}）的音色朗读：“${spoken}”`
-    : `Use the voice in @音频1 (${voice.en}) to say “${spoken}”`;
-}
-
-/** 从上面那种写法里认回台词；不是这种写法就是整段。 */
-export function spokenLineOf(prompt: string): string {
-  const text = prompt.trim();
-  return ZH_LINE.exec(text)?.[1] ?? EN_LINE.exec(text)?.[1] ?? text;
+    ? `用 @音频1${voice ? `（${voice.zh}）` : ""}的音色朗读：“${spoken}”`
+    : `Use the voice in @音频1${voice ? ` (${voice.en})` : ""} to say “${spoken}”`;
 }
 
 /** 台词里自己标了时间（官方写法 `[2.7s:5.7s]`）：念多久由它说了算，不按字数猜。 */
@@ -207,12 +211,12 @@ const TIMED = /\[\s*\d+(?:\.\d+)?\s*s\s*:/i;
 const countOf = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
 
 /**
- * 一个嗓子念完这句台词大约几秒（整数）：约价按它算。发送键先折成秒数再问价，真发的那份请求从报文里折，都是这一个函数。
+ * 一个嗓子念完这句台词大约几秒（整数）：约价按它算。发送键先折成秒数再问价，真发的那份请求从台词里折，都是这一个函数。
  * 中文（日文、韩文同）和数字四个一秒，别的文字两个半词一秒（特别长的词按六个字母一个词），停顿另加；按语速折完再抬两成——
  * 宁可略高，不低于真扣的。估不了 → null：没有台词、台词里标了时间、或者长到官方的六分钟上限（那就按上限报）。
  */
 export function spokenLineSeconds(prompt: string, speechRate: unknown): number | null {
-  const line = spokenLineOf(prompt);
+  const line = prompt.trim();
   if (!line || TIMED.test(line)) return null;
   const characters = countOf(line, new RegExp(CJK, "g")) + countOf(line, /\d/g);
   const words = (line.replace(new RegExp(CJK, "g"), " ").match(/[\p{L}\p{M}]+(?:['’][\p{L}]+)*/gu) ?? [])
@@ -224,15 +228,8 @@ export function spokenLineSeconds(prompt: string, speechRate: unknown): number |
   return seconds < SEED_AUDIO_15_GENERATE_CAP_SEC ? seconds : null;
 }
 
-/** 旧配音卡换到 Seed Audio 1.5：音色、语速、台词写法一起带过去，旧的两个参数摘掉。 */
-export function carrySpokenLine(
-  voices: Readonly<Record<string, SeedAudioVoice>>,
-  card: Readonly<{ meta: Record<string, unknown>; prompt: string | undefined }>,
-): { meta: Record<string, unknown>; prompt: string | undefined } {
-  const { voice: storedVoice, speed, ...meta } = card.meta;
-  const voice = voiceSuccessorFor(voices, storedVoice);
-  return {
-    meta: { ...meta, preset_voice: voice.presetVoice, speech_rate: speechRateFromSpeed(speed) },
-    prompt: card.prompt && spokenLinePrompt(voice, card.prompt),
-  };
+/** 旧配音卡换到 Seed Audio 1.5：音色、语速带过去，旧的两个参数摘掉。台词不动。 */
+export function carryVoiceSettings(voices: Readonly<Record<string, SeedAudioVoice>>, meta: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const { voice, speed, ...rest } = meta;
+  return { ...rest, preset_voice: voiceSuccessorFor(voices, voice).presetVoice, speech_rate: speechRateFromSpeed(speed) };
 }

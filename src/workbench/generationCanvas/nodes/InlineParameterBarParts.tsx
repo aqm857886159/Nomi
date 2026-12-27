@@ -16,7 +16,7 @@ import {
 import { cn } from '../../../utils/cn'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
 import type { DynamicModelControl } from './controls/parameterControlModel'
-import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
+import { ParameterOptionGroup, ParameterPanelGroup, type ParameterNotice } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { PANEL_W } from './parameterPanelPlacement'
 
@@ -45,7 +45,7 @@ export function InlineParameterPanelSurface({
   activeModeId?: string
   onModeSelect?: (id: string) => void
   panelControls: readonly DynamicModelControl[]
-  controlNotices?: Readonly<Record<string, ReactNode>>
+  controlNotices?: Readonly<Record<string, ParameterNotice>>
   controlWiring: Omit<ComponentProps<typeof ParameterPanelGroup>, 'control' | 'notice'>
   hasProvider: boolean
   providerValue: string

@@ -7,7 +7,8 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import ffmpegPath from 'ffmpeg-static'
-import { expect } from './_assert.mjs'
+import { clickOrFail, expect } from './_assert.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { assetUrl, timelineProject } from './_timelineProject.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -66,7 +67,7 @@ const report = []
 
 async function exportFilm(win, project) {
   const dir = path.join(project.root, 'exports')
-  await win.locator('[data-export-busy="false"]').first().click()
+  await startPreviewExport(win, 'one-text-layout 导出')
   const films = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((name) => name.endsWith('.mp4')) : [])
   await expect.poll(() => films().length, { timeout: stationTimeout({ operations: 20 }) }).toBeGreaterThan(0)
   await win.locator('[data-export-busy="false"]').first().waitFor({ timeout: stationTimeout({ operations: 20 }) })
@@ -210,11 +211,10 @@ async function typingStation() {
       await chrome.evaluate((node) => node.remove())
       await editor.press('Enter')
       await goToText(win, id)
-      const committed = await win.locator('.workbench-preview-player__text-box').first().getAttribute('data-text-lines')
+      const committed = await win.locator('.workbench-preview-player__text-layer [data-text-lines]').first().getAttribute('data-text-lines')
       expect(committed, `${id}：回车之后断在和打字时一样的地方`).toBe(lines)
       report.push(`打字 ${id} 断成 ${JSON.stringify(lines.split('\n'))}`)
-      // 改完字点中它：选框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
-      await win.locator('.workbench-preview-player__text-box').first().click()
+      // 改完字选框跟着新的字走（原来只有「好」一个字那么窄），两边都包住字、也不空出一大截。
       const frame = await stage.boundingBox()
       const chosen = await win.locator('.workbench-overlay-selection:visible').first().boundingBox()
       const { file, width, height } = shots[index].shot
@@ -225,7 +225,10 @@ async function typingStation() {
       await stage.screenshot({ path: path.join(OUT, `selected-after-edit-${id}.png`), scale: 'css' })
       report.push(`ok  改字后选框 ${id} 框 ${left.toFixed(0)}–${right.toFixed(0)} 字 ${words.left}–${words.right}`)
     }
-    expect(project.savedTimeline().textClips.map((clip) => clip.text), '打进去的字存住了').toEqual(typed.map((entry) => entry.to))
+    await expect.poll(() => project.savedTimeline().textClips.map((clip) => clip.text), {
+      message: '打进去的字存住了',
+      timeout: stationTimeout({ operations: 2 }),
+    }).toEqual(typed.map((entry) => entry.to))
     const film = await exportFilm(win, project)
     for (const [index, { id, band }] of typed.entries()) compare(`typing-${id}`, shots[index].shot, film, middleSecond(clips[index]), band)
   } finally {
@@ -239,7 +242,7 @@ async function stabilityStation() {
   const project = scene('one-text-stable', '9:16', [clip], 90)
   const { app, win } = await project.open('[data-text-clip-id] >> nth=0')
   try {
-    const hit = win.locator('.workbench-preview-player__text-box').first()
+    const hit = win.locator('.workbench-preview-player__text-layer [data-text-lines]').first()
     const lines = () => hit.getAttribute('data-text-lines')
     await goToText(win, clip.id)
     const want = await lines()
@@ -258,21 +261,30 @@ async function stabilityStation() {
     await win.waitForTimeout(500)
     await play.click()
     await same('播放再暂停')
-    // 画幅在右边「整片」那张卡上选，这时还没选中任何东西。
-    for (const ratio of ['16:9', '9:16']) {
-      await win.getByLabel('画幅').first().click()
-      await win.getByRole('option', { name: ratio }).first().click()
-      await win.waitForTimeout(700)
+    // 画幅在预览控制条上选（#2451）：先加并切到 16:9，再切回 9:16。
+    await clickOrFail(win.locator('.workbench-preview').locator('[data-aspect-pill], [data-aspect-more]'), '打开画幅菜单')
+    await clickOrFail(win.locator('[data-aspect="16:9"]'), '切到 16:9')
+    if (await win.locator('[data-aspect="16:9"]').isVisible()) await win.keyboard.press('Escape')
+    await expect(win.locator('[data-aspect-ratio="16:9"]')).toBeVisible()
+    if (await win.locator('[data-aspect-view="9:16"]:visible').isVisible()) {
+      await clickOrFail(win.locator('[data-aspect-view="9:16"]:visible'), '切回 9:16')
+    } else {
+      await clickOrFail(win.locator('.workbench-preview [data-aspect-pill]'), '窄屏点开画幅')
+      await clickOrFail(win.locator('[role="menu"] [data-aspect-view="9:16"]'), '菜单切回 9:16')
     }
+    await expect(win.locator('[data-aspect-ratio="9:16"]')).toBeVisible()
     await same('换到 16:9 再换回 9:16')
-    await hit.click()
+    await win.locator('.workbench-preview-player__text-box, .workbench-overlay-selection').first().click()
     const chosen = win.locator('.workbench-overlay-selection:visible').first()
     const at = await chosen.boundingBox()
     await win.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
     await win.mouse.down()
     await win.mouse.move(at.x + at.width / 2 + 30, at.y + at.height / 2 + 60, { steps: 8 })
     await win.mouse.up()
-    expect(project.savedTimeline().textClips[0].position, '拖动真的挪了位置').not.toEqual(clip.position)
+    await expect.poll(() => project.savedTimeline().textClips[0].position, {
+      message: '拖动真的挪了位置',
+      timeout: stationTimeout({ operations: 2 }),
+    }).not.toEqual(clip.position)
     expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '拖动之后断行不变').toBe(want)
     report.push('ok  稳定 拖动')
     const moved = await chosen.boundingBox()
@@ -281,7 +293,10 @@ async function stabilityStation() {
     await win.mouse.down()
     await win.mouse.move(handle.x - moved.width * 0.12, handle.y - moved.height * 0.12, { steps: 8 })
     await win.mouse.up()
-    expect(project.savedTimeline().textClips[0].scale, '缩放真的缩小了').toBeLessThan(1)
+    await expect.poll(() => project.savedTimeline().textClips[0].scale, {
+      message: '缩放真的缩小了',
+      timeout: stationTimeout({ operations: 2 }),
+    }).toBeLessThan(1)
     expect(await chosen.locator('[data-text-lines]').getAttribute('data-text-lines'), '缩小之后断行不变').toBe(want)
     report.push(`ok  稳定 缩到 ${project.savedTimeline().textClips[0].scale.toFixed(2)} 倍`)
   } finally {

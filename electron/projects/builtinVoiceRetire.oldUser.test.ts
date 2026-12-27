@@ -15,6 +15,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData, worldRows } from '../../tests/world'
 import { copyOldUserData, resolveOldUserData } from '../../tests/world/oldUserData.mjs'
 import { runTask } from '../runtime'
+import { approvedSend } from '../tasks/approvedRunTestUtils'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import type { ModelOption } from '../../src/config/models'
@@ -84,7 +85,7 @@ async function openOldProject(release: string): Promise<{ bytes: string }> {
 function generate(node: GenerationCanvasNode) {
   const { vendor, request } = buildCatalogTaskRequest(node, { references: { referenceAudios: [] } })
   const projectId = (JSON.parse(fs.readFileSync(projectFile(), 'utf8')) as { id: string }).id
-  return runTask({ vendor, request: { ...request, extras: { ...request.extras, projectId } } } as never, { spendGate: async () => {} } as never)
+  return runTask(...approvedSend({ vendor, request: { ...request, extras: { ...request.extras, projectId } } }))
 }
 
 /** 失败卡上点「换成 Seed Audio 1.5」。 */
@@ -132,10 +133,14 @@ describe.each(['v0.24.1', 'v0.25.1'])('%s 的老项目：卡上用着自带的�
     await expect(generate(card(cards[name]))).rejects.toThrow('Model is retired: nomi-audio')
     expect(sent, '停掉的模型一次都没发出去').toEqual([])
 
-    const before = card(cards[name]).result
+    const before = card(cards[name])
+    useGenerationCanvasStore.getState().updateNode(cards[name], { status: 'error', error: 'Model is retired: nomi-audio' })
     switchToSuccessor(cards[name])
-    expect(card(cards[name]).result, '换模型不动出过的声音').toEqual(before)
-    expect(card(cards[name]).prompt).toBe(expected.line)
+    const switched = card(cards[name])
+    expect(switched.result, '换模型不动出过的声音').toEqual(before.result)
+    expect(switched.prompt, '他写的台词一个字不动').toBe(before.prompt)
+    expect(expected.line).toContain(before.prompt)
+    expect([switched.status, switched.error], '已经换掉了，「已下线」不再挂着').toEqual([before.result ? 'success' : 'idle', undefined])
 
     await generate(card(cards[name]))
     expect(sent[0]?.url).toBe('https://api.apimart.ai/v1/audios/generations')

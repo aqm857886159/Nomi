@@ -63,8 +63,8 @@ import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/refer
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
+  canAttemptModelForGenerationNode,
   findModelOptionByIdentifier,
-  hasUsableModelForGenerationNode,
   requiredModeForGenerationNode,
   useGenerationModelOptionsState,
   useModelMenuOptions,
@@ -198,7 +198,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     [node, graph, productionLandingRuns, modelOptionsState],
   )
   const modelUnavailable = React.useMemo(
-    () => { void modelOptionsState; return !hasUsableModelForGenerationNode(node, graph) },
+    () => { void modelOptionsState; return !canAttemptModelForGenerationNode(node, graph) },
     [node, graph, modelOptionsState],
   )
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
