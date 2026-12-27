@@ -404,7 +404,9 @@ export function useNomiRichTextEditor(options: {
       readSelectionText: () => (isEditorReady(editor) ? readSelection(editor)?.text ?? '' : ''),
       applyAtRange: (text, range) => {
         if (!isEditorReady(editor)) return null
-        const blocks = Fragment.from(createNodeFromContent(markdownToTiptapContent(text), editor.schema))
+        const content = markdownToTiptapContent(text)
+        if (!content.length) return null
+        const blocks = Fragment.from(createNodeFromContent(content, editor.schema))
         if (!blocks.childCount) return null
         let end: number | null = null
         editor.commands.command(({ tr }) => {

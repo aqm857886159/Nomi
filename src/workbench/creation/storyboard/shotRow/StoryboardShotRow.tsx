@@ -12,6 +12,7 @@ import {
   IconFocus2,
   IconGripVertical,
   IconLock,
+  IconLockOpen,
   IconPlus,
   IconRefresh,
   IconTrash,
@@ -328,7 +329,13 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             />
           ) : null}
           {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家（选回整片默认 = 收回覆盖）。 */}
-          {onToggleFrozen ? <MenuItem icon={<IconLock size={13} stroke={1.8} />} label={t('storyboardEditor.frame.freeze')} onClick={() => { onToggleFrozen(); closeMenus() }} /> : null}
+          {onToggleFrozen && exec?.resultUrl ? (
+            <MenuItem
+              icon={exec.locked ? <IconLockOpen size={13} stroke={1.8} /> : <IconLock size={13} stroke={1.8} />}
+              label={exec.locked ? t('storyboardEditor.frame.undoFinalize') : t('storyboardEditor.frame.freeze')}
+              onClick={() => { onToggleFrozen(); closeMenus() }}
+            />
+          ) : null}
           <span className="my-0.5 h-px bg-nomi-line-soft" aria-hidden />
           <MenuItem icon={<IconTrash size={13} stroke={1.8} />} label={t('storyboardEditor.rowMenu.deleteUndoable')} danger onClick={() => { onRemove(); closeMenus() }} />
         </div>

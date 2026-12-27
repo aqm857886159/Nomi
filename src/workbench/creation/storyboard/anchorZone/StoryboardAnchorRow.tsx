@@ -85,7 +85,7 @@ function ActButton({ label, onClick, disabled, children }: { label: string; disa
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="grid size-[26px] place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-10 hover:text-nomi-ink-80"
+      className="grid size-[26px] place-items-center rounded-nomi-sm text-nomi-ink-60 enabled:hover:bg-nomi-ink-10 enabled:hover:text-nomi-ink-80 disabled:opacity-40"
     >
       {children}
     </button>
@@ -205,13 +205,11 @@ export default function StoryboardAnchorRow({
           />
           {runtime.visual && runtime.resultUrl ? (
             <div className="mt-1 flex items-center gap-0.5" data-storyboard-actbar="anchor">
+              <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={runtime.locked || actionBusy}><IconRefresh size={14} stroke={1.8} /></ActButton>
               {runtime.locked ? (
                 <ActButton label={t('storyboardEditor.frame.unfreeze')} onClick={onToggleFrozen}><IconLockOpen size={14} stroke={1.8} /></ActButton>
               ) : (
-                <>
-                  <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={actionBusy}><IconRefresh size={14} stroke={1.8} /></ActButton>
-                  <ActButton label={t('storyboardEditor.anchor.freezeTitle')} onClick={onToggleFrozen}><IconLock size={14} stroke={1.8} /></ActButton>
-                </>
+                <ActButton label={t('storyboardEditor.anchor.freezeTitle')} onClick={onToggleFrozen}><IconLock size={14} stroke={1.8} /></ActButton>
               )}
             </div>
           ) : null}

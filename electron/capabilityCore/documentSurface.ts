@@ -13,10 +13,12 @@ function notFound(): Error {
   return Object.assign(new Error('Creation document not found'), { code: 'document_not_found' })
 }
 
-/** 点名的那一篇；没点名、或点的不在，是当前那一篇，再不然第一篇。 */
+/** 点名只认那一篇。没点名取当前篇，旧项目没有可用的当前篇时取第一篇。 */
 function locate(payload: Record<string, unknown>, documentId: string | undefined): { documents: unknown[]; at: number } {
   const documents = storedDocuments(payload)
-  return { documents, at: Math.max(0, documents.findIndex((item) => record(item).id === (documentId || payload.activeDocumentId))) }
+  const at = documents.findIndex((item) => record(item).id === (documentId ?? payload.activeDocumentId))
+  if (documentId !== undefined && at < 0) throw notFound()
+  return { documents, at: Math.max(0, at) }
 }
 
 function projectOf(projectId: string): ProjectRecord {
@@ -45,8 +47,6 @@ export function withDocumentWritten(
 ): { record: ProjectRecord; receipt: DocumentWriteResult } {
   const payload = record(current.payload)
   const { documents, at } = locate(payload, documentId)
-  // 读可以退到当前那一篇，写不行：点名的那篇不在，就不往别的篇里写。
-  if (documentId && record(documents[at]).id !== documentId) throw notFound()
   const document = record(documents[at])
   // 外部新建、还没打开过的项目一篇都没有：写进来的就是第一篇。
   const id = typeof document.id === 'string' && document.id.trim() ? document.id : mintDocumentId()

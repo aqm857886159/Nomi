@@ -91,7 +91,7 @@ async function selectMiddleParagraph() {
   return opened;
 }
 
-async function writeScript(captured: ReturnType<typeof captureResidentSendContext>, args = { where: "selection", content: "revised" }): Promise<LaneToolOutcome> {
+async function writeScript(captured: ReturnType<typeof captureResidentSendContext>, args: unknown = { where: "selection", content: "revised" }): Promise<LaneToolOutcome> {
   const projectRoot = mkdtempSync(join(tmpdir(), "nomi-script-selection-"));
   onTestFinished(() => rmSync(projectRoot, { recursive: true, force: true }));
   mkdirSync(join(projectRoot, ".nomi"));
@@ -142,12 +142,14 @@ async function writeScript(captured: ReturnType<typeof captureResidentSendContex
     if (!tool) throw new Error("Missing write_script tool");
     // Production prepare translates where to nomi_document_edit and mints the verified invocation.
     try {
+      // Apply the verb's own normalisation and validation before binding the document.
+      call.args = tool.schema.parse(tool.prepareArguments ? tool.prepareArguments(args) : args);
       await lane.toolLifecycle.prepare(call, signal);
     } catch (error) {
       return { ok: false, failure: laneFailureOfThrown(call.toolName, error) };
     }
     await lane.toolLifecycle.approved(call, async () => {}, undefined);
-    return await act(async () => tool.execute(tool.schema.parse(call.args), { toolCallId: call.toolCallId, signal }));
+    return await act(async () => tool.execute(call.args, { toolCallId: call.toolCallId, signal }));
   } finally {
     lane.toolLifecycle.settled(call);
     lane.dispose();
@@ -268,6 +270,21 @@ function expectSafeRefusal(result: LaneToolOutcome) {
 }
 
 describe('P0-A1 · write_script where="selection"', () => {
+  it("rejects an unrecognised middle part instead of replacing a selection with only the two ends", async () => {
+    const { editor } = await selectMiddleParagraph();
+    const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
+    const before = getDocumentSessionPort().readState();
+    const result = await writeScript(turn, { where: "selection", content: ["re", { text: "lost" }, "vised"] });
+    expect.soft(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+    expect.soft(stored()).toEqual(script(original));
+    expect.soft(getDocumentSessionPort().readState()).toEqual(before);
+    expect(result).toMatchObject({ ok: false, failure: { code: "tool_arguments_invalid" } });
+
+    const valid = await writeScript(turn, { where: "selection", content: ["re", "vi", "sed"] });
+    expect(valid).toMatchObject({ ok: true, details: { applied: true } });
+    expect(stored()).toEqual(script(rewritten));
+  });
+
   it("replaces only the selected paragraph in creation", async () => {
     const { editor } = await selectMiddleParagraph();
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
@@ -338,6 +355,17 @@ async function openEntrance(entrance: (typeof entrances)[number]) {
     return result.ok ? "applied" : result.failure.code;
   };
 }
+
+it.each(entrances)("does not report an empty edit as applied %s", async (entrance) => {
+  const { editor } = await selectMiddleParagraph();
+  const write = await openEntrance(entrance);
+  const before = getDocumentSessionPort().readState();
+  const outcome = await write("selection", " \t\n ");
+  expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+  expect(stored()).toEqual(script(original));
+  expect(getDocumentSessionPort().readState()).toEqual(before);
+  expect(outcome).toBe("capability_input_invalid");
+});
 
 describe('where="cursor" needs a cursor the creator can see', () => {
   it.each(entrances)("asked %s about a script nobody has clicked into: nothing changes; after a click it works", async (entrance) => {

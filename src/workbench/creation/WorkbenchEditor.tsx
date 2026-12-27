@@ -297,8 +297,9 @@ export default function WorkbenchEditor({ assistantOpen = false }: { assistantOp
               : (() => { throw new SurfacePortWireError('document_position_unavailable') })()
           : resolveDocumentWriteRange(documentReader(), input.target.anchor, input.operation)
         const end = tools.applyAtRange(input.content, range)
+        if (end === null) throw new SurfacePortWireError('capability_input_invalid')
         const { revision, contentHash } = documentSessionState(liveDocument())
-        if (end !== null) showNextFrame(end)
+        showNextFrame(end)
         return Object.freeze({ applied: true as const, revision, contentHash })
       },
     }

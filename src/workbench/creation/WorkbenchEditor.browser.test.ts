@@ -1,5 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { drainWorkspacePersistenceWrites, readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
+import { buildWorld } from '../../../tests/world'
 import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
@@ -17,6 +19,8 @@ import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
 import { playTypewriter } from './src/workbench/onboarding/journeyTypewriter'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
+import { openLocalProject, saveProjectRecord } from './src/workbench/project/projectRepository'
+import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from './src/workbench/project/workbenchProjectSession'
 import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
 import { docToPlainText } from './electron/shared/canvas/textNodeBody'
 
@@ -89,6 +93,22 @@ window.park = () => root.render(null)
 window.show = () => root.render(
   <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
 )
+
+// 只有跨进程这一跳由测试桥接。写盘和重新打开走正常项目路径，编辑器重建时不回放输入。
+window.saveDraft = async previousRecord => {
+  const bridge = window.nomiDesktop
+  try {
+    window.nomiDesktop = { projects: { save: window.saveTestProject } }
+    await saveProjectRecord(previousRecord.id, readCurrentWorkbenchProjectPayload(), undefined, { previousRecord })
+  } finally { window.nomiDesktop = bridge }
+}
+window.restoreDraft = async record => {
+  flushSync(window.park)
+  workbenchStoreLifetime.releaseProject()
+  const project = await openLocalProject(record.id, { readProject: async () => ({ record }) })
+  restoreWorkbenchProjectPayload(project.payload, project.id)
+  flushSync(window.show)
+}
 window.show()
 `
 
@@ -147,12 +167,13 @@ beforeAll(async () => {
   browser = await chromium.launch()
 }, 120_000)
 afterAll(async () => { await browser?.close() })
-beforeEach(async () => {
+async function openEditorPage() {
   page = await browser.newPage({ viewport: { width: 900, height: 600 } })
   page.setDefaultTimeout(5000)
   await openProductPage(page, { scripts: [script] })
   await page.locator(EDITOR).waitFor()
-}, 30_000)
+}
+beforeEach(openEditorPage, 30_000)
 afterEach(async () => {
   try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
 })
@@ -423,6 +444,64 @@ describe('写作页：两篇文稿各是各的', () => {
     await press(UNDO, 4)
     expect(await bodies()).toEqual({ A: 'Copy one.\nCopy two.' })
   })
+
+  it('标题、两种列表和局部加粗一起写入，存一次重开后整段改动仍能一步撤销', async () => {
+    const original = await docNow()
+    const untouched = await call('window.saved("B")')
+    const passage = '## 离港\n\n- 收好**船票**\n- 解缆\n\n1. 推镜\n2. 切远景'
+    await page.locator(`${EDITOR} p`).last().click()
+    expect(await call('window.position()')).toBe('cursor')
+    await call(`window.agentAppends('A', ${JSON.stringify(passage)})`)
+    const formatted = await docNow()
+    const heading = () => page.locator(`${EDITOR} h2`)
+    await heading().click()
+    await press(UNDO)
+    expect(await docNow()).toEqual(original)
+    expect(await bodies()).toEqual({ A, B })
+    await press(REDO)
+    expect(await docNow()).toEqual(formatted)
+
+    const saved = await call('window.saved("A")')
+    const world = buildWorld({ builtinSeeds: false, projects: [{ name: '离港' }] })
+    const restore = world.activate()
+    try {
+      const project = world.projects[0] as { id: string }
+      const deps = { settingsRoot: world.settingsDir, defaultProjectsRoot: world.projectsDir }
+      let saves = 0
+      await page.exposeFunction('saveTestProject', async (id: string, input: unknown) => {
+        expect(id).toBe(project.id)
+        saves += 1
+        return { ok: true, value: await saveWorkspaceProject(id, input, deps) }
+      })
+      await call(`window.saveDraft(${JSON.stringify(project)})`)
+      expect(saves).toBe(1)
+      expect(await call('window.pageErrors')).toEqual([])
+      await page.close()
+      await openEditorPage()
+      const record = readWorkspaceProject(project.id, deps)
+      expect(record?.payload).toMatchObject({
+        activeDocumentId: 'A', workbenchDocuments: [{ id: 'A', contentJson: saved }, { id: 'B', contentJson: untouched }],
+      })
+
+      await call(`window.restoreDraft(${JSON.stringify(record)})`)
+      await heading().click()
+      expect(await heading().allTextContents()).toEqual(['离港'])
+      expect(await page.locator(`${EDITOR} ul > li`).allTextContents()).toEqual(['收好船票', '解缆'])
+      expect(await page.locator(`${EDITOR} ul > li strong`).allTextContents()).toEqual(['船票'])
+      expect(await page.locator(`${EDITOR} ol > li`).allTextContents()).toEqual(['推镜', '切远景'])
+      expect(await docNow()).toEqual(formatted)
+      expect(await call('window.liveEditor().can().undo()')).toBe(false)
+      await press('ControlOrMeta+a')
+      await press('Backspace')
+      expect(await bodies()).toEqual({ A: '', B })
+      await press(UNDO)
+      expect(await docNow()).toEqual(formatted)
+      expect(await call('window.saved("A")')).toEqual(saved)
+      expect(await call('window.saved("B")')).toEqual(untouched)
+    } finally {
+      try { await drainWorkspacePersistenceWrites() } finally { restore(); world.cleanup() }
+    }
+  }, 30_000)
 
   it('关掉项目再打开，字一个不差，撤销也从头记', async () => {
     await typeAtEnd('!')

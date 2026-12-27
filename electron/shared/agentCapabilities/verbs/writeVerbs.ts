@@ -132,8 +132,8 @@ const prepareWriteScriptArguments = (() => {
   return (args: unknown): Record<string, unknown> => {
     if (typeof args === "string" && !args.trim().startsWith("{")) return { content: args };
     const record = shared(args);
-    if (Array.isArray(record.content)) {
-      record.content = record.content.filter((part): part is string => typeof part === "string").join("");
+    if (Array.isArray(record.content) && record.content.every((part) => typeof part === "string")) {
+      record.content = record.content.join("");
     }
     return record;
   };
