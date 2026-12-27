@@ -26,9 +26,9 @@ import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from '../shared/vendorSubmitTimeout'
-import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
+import { reconciledMediaFields, type ReconciledAsset } from './productionRunArtifactHelpers'
 
 export type DriverOpsDeps = {
   repository: Pick<ProductionRunRepository, 'execute' | 'executeBatch' | 'read'>
@@ -53,7 +53,7 @@ export type DriverOpsDeps = {
   // 这里取二者的公共上界（string / string | null），避免抽层时凭空收紧契约（P1 不造并行类型）。
   reconcileProviderTask: (job: ProductionRun['jobs'][number]) => Promise<{
     status?: string
-    assets?: Array<{ type?: string; url?: string; thumbnailUrl?: string | null; previewState?: string; durationSeconds?: number; lastFrame?: { url: string | null } }>
+    assets?: ReconciledAsset[]
     error?: string
   }>
   /** 去重集：driver 单飞（一个 run 同时只跑一条编排）；由 service 持有并传入以跨调用共享。 */
@@ -565,13 +565,10 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         }
         current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'ready' }, `reconcile-${jobId}-ready-${current.revision}`).run
         for (const [index, { asset, relativePath }] of landed.entries()) {
-          const thumbnailRelativePath = localAssetPath(projectId, asset.thumbnailUrl)
-          const rawPreviewState = asset.previewState
-          const previewState = isCanvasPreviewState(rawPreviewState) ? rawPreviewState : undefined
-          const kind = asset.type === 'video' ? 'video' : asset.type === 'audio' ? 'audio' : 'image'
+          const media = reconciledMediaFields(asset, relativePath!, (rawUrl) => localAssetPath(projectId, rawUrl))
           const artifactId = artifactIdentifierForOutput(jobId, index)
           current = executeInternal(projectId, runId, current, 'artifact.add', {
-            artifact: { artifactId, stageId: job.stageId, jobId, kind, status: 'adopted', projectRelativePath: relativePath!, ...(thumbnailRelativePath && thumbnailRelativePath !== relativePath ? { thumbnailRelativePath } : {}), ...(previewState ? { previewState } : {}), ...(asset.durationSeconds ? { durationSeconds: asset.durationSeconds } : {}), ...(asset.lastFrame ? { lastFrame: { projectRelativePath: localAssetPath(projectId, asset.lastFrame.url ?? undefined) ?? null } } : {}), createdAt: new Date().toISOString(), adoptedAt: new Date().toISOString() },
+            artifact: { artifactId, stageId: job.stageId, jobId, status: 'adopted', ...media, createdAt: new Date().toISOString(), adoptedAt: new Date().toISOString() },
           }, `reconcile-${jobId}-artifact-${current.revision}`).run
         }
         current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'adopted' }, `reconcile-${jobId}-adopted-${current.revision}`).run
