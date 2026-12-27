@@ -1828,7 +1828,7 @@
       ],
       "version": "1.8.0",
       "fourColumnTable": "docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md",
-      "why": "2026-12-27 #85 S0：锚定浮层的相对摆位、视口/舞台边界夹取、自动翻边、可用宽高收缩与点外关闭统一委托已装的 @floating-ui/dom（1.8.0）与 @floating-ui/react（0.27.20）。节点浮条（NodeFloatingToolbar.tsx）与上下文用量气泡（AgentPanelV4Context.tsx）已迁入 computePosition / useFloating + offset / flip / shift / size，同提交删除手写 floatingToolbarClamp.ts 与 anchoredPlacement.ts。",
+      "why": "2026-12-27 #85 S0：锚定浮层（Portal 弹层/气泡）的相对摆位、视口/舞台边界夹取、自动翻边、可用宽高收缩与点外关闭统一委托已装的 @floating-ui/dom（1.8.0）与 @floating-ui/react（0.27.20）。上下文用量气泡（AgentPanelV4Context.tsx）已迁入 useFloating + offset / flip / shift / size 并删除手写 anchoredPlacement.ts；注：画布节点随视口 60fps 反向缩放的浮条（floatingToolbarClamp.ts）必须在 useLayoutEffect 同步收敛不动点，@floating-ui/dom 的异步 computePosition 会在贴边节点引发首帧闪烁与 ToolbarActionMenu 快照错位/盖条（Design Lab qa-20..26 实测），保留为显式领域豁免。",
       "referenceConformance": {
         "doc": "docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md",
         "verifiedAt": "2026-12-27",
@@ -1852,8 +1852,8 @@
           "forbidden": [
             {
               "id": "hand-rolled-floating-clamp",
-              "pattern": "\\b(?:floatingToolbarShift|nextFloatingToolbarPlacement|resolveAnchoredPlacement)\\b",
-              "why": "手写浮条/气泡边界夹取与翻边算式会重复造 @floating-ui 的 shift / flip / size 轮子，并易在画布缩放滞后帧下引发净缩放发散（React #185）；统一由 @floating-ui/dom 与 @floating-ui/react 承担。"
+              "pattern": "\\bresolveAnchoredPlacement\\b",
+              "why": "手写锚定气泡边界夹取与翻边算式（anchoredPlacement.ts）重复造 @floating-ui 的 shift / flip / size 轮子；锚定气泡统一由 @floating-ui/react 承担。"
             }
           ]
         },

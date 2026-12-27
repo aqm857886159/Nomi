@@ -5,7 +5,7 @@ import { cn } from '../../../utils/cn'
 import { toolbarButtonClass } from './toolbarButtonClass'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
-import { computePosition, platform as floatingDomPlatform, shift, size, type Platform, type Rect } from '@floating-ui/dom'
+import { nextFloatingToolbarPlacement, type FloatingToolbarPlacement } from './floatingToolbarClamp'
 import { useViewport } from '@xyflow/react'
 import { useCanvasBottomDockRects } from '../reactFlow/useCanvasBottomDockRects'
 import { resolveUsableBottomAboveDocks } from '../../generation/workspaceBottomDocks'
@@ -22,127 +22,6 @@ import { useToolbarTimelineAction } from './toolbarTimelineAction'
 // 几何：浮在节点正上方、反向缩放抵消画布 zoom（恒定屏幕尺寸，缩放也看得清），transform-origin 贴节点底边。
 
 const ICON = ICON_TIERS.tool
-
-/** 浮条离舞台边缘至少留多少屏幕像素。 */
-const FLOATING_TOOLBAR_EDGE = 8
-/** 舞台再窄，浮条也至少这么宽（屏幕像素），再窄就让它被裁。 */
-const FLOATING_TOOLBAR_MIN_WIDTH = 240
-/**
- * 低于这个变化量（屏幕像素）就算收敛：不再 setState。
- * 必须大于取整布局宽带来的 ~1px 净缩放噪声，避免折行时循环更新（React #185）。
- */
-const FLOATING_TOOLBAR_SETTLE_PX = 2
-
-type ScreenRect = { left: number; right: number; top: number; bottom: number; width: number }
-
-export type FloatingToolbarPlacement = {
-  /** 水平位移（本地单位；外壳按 `translate(shiftX / zoom)` 施加，屏幕上 = shiftX × 净缩放）。 */
-  shiftX: number
-  shiftY: number
-  /** 本地像素的最大宽度；`undefined` = 还没量过。 */
-  maxWidth: number | undefined
-}
-
-const TOOLBAR_SCREEN_PLATFORM: Platform = {
-  ...floatingDomPlatform,
-  getElementRects: ({ reference, floating }) => {
-    const refRect = reference.getBoundingClientRect()
-    const floatRect = floating.getBoundingClientRect()
-    return {
-      reference: { x: refRect.left, y: refRect.top, width: refRect.width, height: refRect.height },
-      floating: { x: 0, y: 0, width: floatRect.width, height: floatRect.height },
-    }
-  },
-  getDimensions: (element) => {
-    const rect = element.getBoundingClientRect()
-    return { width: rect.width, height: rect.height }
-  },
-  getClippingRect: ({ boundary }) => boundary as Rect,
-  convertOffsetParentRelativeRectToViewportRelativeRect: ({ rect }) => rect,
-  getDocumentElement: () => ({} as HTMLElement),
-  getOffsetParent: () => ({} as Element),
-  isElement: () => false,
-  isRTL: () => false,
-  getScale: () => ({ x: 1, y: 1 }),
-}
-
-/**
- * 一次测量 → 下一份摆放；返回 `null` 表示已经收敛，不许再 setState。
- *
- * 边界夹取（四边 + 宽浮条左对齐）与居中对称限宽统一委托 `@floating-ui/dom` 的
- * `computePosition` + `shift` + `size`；净缩放从 DOM 实测（`rect.width / layoutWidth`），
- * 还原自然位置后再按净缩放换算回本地位移，确保任意画布 zoom 与滞后帧下三次提交内收敛为不动点。
- */
-// eslint-disable-next-line react-refresh/only-export-components -- 浮条位置唯一 owner（canvas.floating-toolbar-update-loop）
-export async function computeFloatingToolbarPlacement(input: {
-  rect: ScreenRect
-  layoutWidth: number
-  stage: ScreenRect
-  applied: FloatingToolbarPlacement
-  centerOnNode?: boolean
-}): Promise<FloatingToolbarPlacement | null> {
-  const { rect, layoutWidth, stage, applied, centerOnNode } = input
-  if (!(rect.width > 0) || !(layoutWidth > 0)) return null
-  const scale = rect.width / layoutWidth
-  if (!Number.isFinite(scale) || scale <= 0) return null
-
-  const naturalLeft = rect.left - applied.shiftX * scale
-  const naturalTop = rect.top - applied.shiftY * scale
-  const naturalWidth = rect.width
-  const naturalHeight = rect.bottom - rect.top
-  const naturalCenterX = naturalLeft + naturalWidth / 2
-  const boundary: Rect = {
-    x: stage.left,
-    y: stage.top,
-    width: Math.max(0, stage.right - stage.left),
-    height: Math.max(0, stage.bottom - stage.top),
-  }
-
-  const reference = {
-    getBoundingClientRect: () => ({
-      x: naturalCenterX, y: naturalTop, left: naturalCenterX, right: naturalCenterX,
-      top: naturalTop, bottom: naturalTop, width: 0, height: 0,
-    }),
-  }
-  const floating = {
-    getBoundingClientRect: () => ({
-      x: 0, y: 0, left: 0, right: naturalWidth, top: 0, bottom: naturalHeight,
-      width: naturalWidth, height: naturalHeight,
-    }),
-  } as unknown as HTMLElement
-
-  let availableWidth = boundary.width - 2 * FLOATING_TOOLBAR_EDGE
-  const shiftOpts = { boundary, padding: FLOATING_TOOLBAR_EDGE, crossAxis: true }
-  const sizeMiddleware = size({
-    boundary,
-    padding: FLOATING_TOOLBAR_EDGE,
-    apply({ availableWidth: nextAvailable }) {
-      availableWidth = nextAvailable
-    },
-  })
-
-  const { x, y } = await computePosition(reference, floating, {
-    placement: 'bottom',
-    strategy: 'fixed',
-    platform: TOOLBAR_SCREEN_PLATFORM,
-    middleware: centerOnNode
-      ? [sizeMiddleware, shift(() => ({ ...shiftOpts, mainAxis: availableWidth < FLOATING_TOOLBAR_MIN_WIDTH }))]
-      : [shift({ ...shiftOpts, mainAxis: true }), sizeMiddleware],
-  })
-
-  const limit = Math.max(FLOATING_TOOLBAR_MIN_WIDTH, Math.floor(availableWidth)) / scale
-  const maxWidthChanged = applied.maxWidth === undefined || Math.abs(limit - applied.maxWidth) * scale > FLOATING_TOOLBAR_SETTLE_PX
-  const rawShiftX = (x - naturalLeft) / scale
-  const rawShiftY = (y - naturalTop) / scale
-  const shiftXChanged = Math.abs(rawShiftX - applied.shiftX) * scale > FLOATING_TOOLBAR_SETTLE_PX
-  const shiftYChanged = Math.abs(rawShiftY - applied.shiftY) * scale > FLOATING_TOOLBAR_SETTLE_PX
-  if (!maxWidthChanged && !shiftXChanged && !shiftYChanged) return null
-  return {
-    maxWidth: maxWidthChanged ? limit : applied.maxWidth,
-    shiftX: shiftXChanged ? rawShiftX : applied.shiftX,
-    shiftY: shiftYChanged ? rawShiftY : applied.shiftY,
-  }
-}
 
 /**
  * 浮条外壳：定位 + 反向缩放 + token 合规容器。
@@ -222,7 +101,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
   const stageRef = React.useRef<HTMLElement | null>(null)
   const docks = useCanvasBottomDockRects(stageRef, avoidBottomDocks)
   // 浮条整条留在可见画布里（上下左右夹住，让开右侧面板 / 顶栏）；舞台太窄就限宽折行。
-  // 位移与宽度由 @floating-ui/dom（computePosition + shift + size）算，一次测量就是不动点。
+  // 位移与宽度只由测量环决定，规则与收敛性归 nextFloatingToolbarPlacement（一次测量就是不动点）。
   const [placement, setPlacement] = React.useState<FloatingToolbarPlacement>({ shiftX: 0, shiftY: 0, maxWidth: undefined })
   // 窗口 / 面板拖宽拖窄时舞台尺寸变了，但 React 不一定重渲：舞台一变就推一次渲染，让下面那次测量重新跑。
   const [, setStageTick] = React.useState(0)
@@ -235,7 +114,8 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
   }, [])
   // 刻意不写依赖：画布平移、缩放、节点落位、窗口缩放都会改浮条的屏幕位置，每次渲染后量一次最省心
   // （平移 / 缩放由上面的 useViewport 推渲染，舞台尺寸由 ResizeObserver 推，节点落位由节点自己重渲推）；
-  // computeFloatingToolbarPlacement 返回 null 就是已收敛——同一帧至多三次提交。
+  // nextFloatingToolbarPlacement 返回 null 就是已收敛——同一帧至多三次提交。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useLayoutEffect(() => {
     const shell = shellRef.current
     const stage = shell?.closest<HTMLElement>('.generation-canvas-v2__stage')
@@ -247,18 +127,15 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
       span: { left: rect.left - stageRect.left, right: rect.right - stageRect.left },
       docks,
     }) : stageRect.bottom
-    let cancelled = false
-    void computeFloatingToolbarPlacement({
+    const next = nextFloatingToolbarPlacement({
       rect,
       // 带小数的布局宽（border-box，不含 transform）：offsetWidth 取整，净缩放会带噪声。
       layoutWidth: Number.parseFloat(getComputedStyle(shell).width),
       stage: { left: stageRect.left, right: stageRect.right, top: stageRect.top, width: stageRect.width, bottom: usableBottom },
       applied: placement,
       centerOnNode,
-    }).then((next) => {
-      if (!cancelled && next) setPlacement(next)
     })
-    return () => { cancelled = true }
+    if (next) setPlacement(next)
   })
   const zoom = canvasZoom || 1
   return (
