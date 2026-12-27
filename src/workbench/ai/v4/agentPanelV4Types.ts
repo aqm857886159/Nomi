@@ -17,6 +17,7 @@ import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
 import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -198,6 +199,8 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
+  /** 付费确认条操作行左侧的整批预估合计（与画布确认卡 / 批量条共用 `PriceTotalsEstimate`，同价整批也始终展示）。 */
+  cost?: PriceTotals
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。

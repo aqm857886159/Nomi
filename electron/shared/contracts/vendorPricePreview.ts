@@ -110,3 +110,71 @@ export type VendorPriceRough = {
 export type SnapshotPricePreview = VendorPriceQuote | VendorPriceRough | VendorPriceUnknown;
 /** 价目主人唯一的出口：正式报价、仅展示的粗估、本机跑已知 0、或估不出（必带原因）。 */
 export type VendorPricePreview = SnapshotPricePreview | VendorPriceLocal;
+
+/** Wire / request keys declaring how many images a single image request produces. */
+export const OUTPUT_COUNT_KEYS = ["n", "num_images", "outputCount", "output_count", "count"] as const;
+
+/**
+ * Single canonical owner for extracting the rendered output count from a final wire HTTP body.
+ * Only an omitted count means 1; malformed values stay NaN so quotes reject them instead of falling back to 1.
+ */
+export function renderedOutputCount(body: Record<string, unknown>): number {
+  let raw: unknown = undefined;
+  for (const key of OUTPUT_COUNT_KEYS) {
+    if (body[key] !== undefined) {
+      raw = body[key];
+      break;
+    }
+  }
+  if (raw === undefined) {
+    // Batch upscale omits n: each input image produces one output image (1-14 images).
+    if ((body.task === "upscale" || body.generation_type === "upscale")
+        && Array.isArray(body.image_urls) && body.image_urls.length >= 1) {
+      return body.image_urls.length;
+    }
+    return 1;
+  }
+  return typeof raw === "number" || typeof raw === "string" ? Number(raw) : Number.NaN;
+}
+
+function positiveSafeInt(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value >= 1 ? value : undefined;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function nonEmptyStringCount(value: unknown): number {
+  return Array.isArray(value) ? value.filter((item) => typeof item === "string" && item.trim().length > 0).length : 0;
+}
+
+/**
+ * Single canonical owner for extracting output count from a TaskRequest prior to HTTP template rendering.
+ * Shared by confirmation card construction (`buildCatalogTaskRequest`) and custom-catalog pricing when no
+ * HTTP template mapping exists (`resolveEffectiveCatalogPricing`).
+ */
+export function taskRequestOutputCount(
+  request: { kind?: string; extras?: Record<string, unknown> } | undefined,
+  options?: { declaredControlKey?: string; modeId?: string },
+): number {
+  if (!request || (request.kind !== "text_to_image" && request.kind !== "image_edit")) return 1;
+  const extras = request.extras;
+  if (!extras || typeof extras !== "object") return 1;
+  if (options?.declaredControlKey) return positiveSafeInt(extras[options.declaredControlKey]) ?? 1;
+  const archetypeMode = extras.archetype && typeof extras.archetype === "object"
+    ? (extras.archetype as { modeId?: unknown }).modeId
+    : undefined;
+  const isUpscale = options?.modeId === "upscale"
+    || (options?.modeId === undefined && (archetypeMode === "upscale" || extras.task === "upscale" || extras.generation_type === "upscale"));
+  if (isUpscale) {
+    const count = nonEmptyStringCount(extras.referenceImages) || nonEmptyStringCount(extras.image_urls);
+    return count >= 1 ? count : 1;
+  }
+  if (options?.modeId !== undefined) return 1;
+  for (const key of OUTPUT_COUNT_KEYS) {
+    if (extras[key] !== undefined) return positiveSafeInt(extras[key]) ?? 1;
+  }
+  return 1;
+}

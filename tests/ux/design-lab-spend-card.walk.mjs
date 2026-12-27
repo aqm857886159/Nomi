@@ -20,6 +20,7 @@ const A = {
   askTitle: 'board:SpendAskSplit/ask.title',
   askPointers: 'board:SpendAskSplit/ask.pointers',
   params: 'board:SpendAskSplit/ask.params',
+  askCost: 'board:SpendAskSplit/ask.cost',
   actions: 'board:SpendAskSplit/ask.actions',
   sending: 'board:SpendAskSplit/ask.sending',
   // 失败整个挪进行里（SpendAskSplit/ask.failure）是另一刀（missing）；条上现在的样子按 card.failure 核。
@@ -76,8 +77,9 @@ async function barFacts(page) {
     const confirm = bar.querySelector('[data-v4-control="confirm"]')
     const dismiss = bar.querySelector('[data-v4-control="slot-dismiss"]')
     const perShot = bar.querySelector('[data-v4-block="price-per-item"]')
+    const cost = bar.querySelector('[data-batch-plan-cost]')
     const outside = bar.cloneNode(true)
-    outside.querySelectorAll('[data-v4-block="price-per-item"]').forEach((node) => node.remove())
+    outside.querySelectorAll('[data-v4-block="price-per-item"], [data-batch-plan-cost]').forEach((node) => node.remove())
     const title = (() => {
       const heading = bar.querySelector('[data-v4-block="slot-title"]')
       if (!heading) return null
@@ -123,6 +125,7 @@ async function barFacts(page) {
         })(),
         summary: perShot.querySelector('[data-v4-price-unknown-summary]')?.textContent?.trim() ?? null,
       } : null,
+      cost: cost ? cost.textContent?.trim() ?? '' : null,
       text: bar.textContent ?? '',
       textOutsidePerShot: outside.textContent ?? '',
       height: box.height,
@@ -215,7 +218,8 @@ async function noAccentOutline(page, state, record) {
 async function commonBar(page, state, record, bar) {
   if (bar.pointers) record(`${state.id} ${A.askPointers}: 条上不许画镜头（指向元素 / 小钮 ${bar.pointers} 个）——镜头住在对话里`)
   if (bar.editors) record(`${state.id} ${A.params}: 条上出现了 ${bar.editors} 个可改的东西——改参数的家只有节点`)
-  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上印了钱「${bar.textOutsidePerShot}」（这一刀不印预估；逐镜折叠口除外）`)
+  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上在共用费用块之外印了钱「${bar.textOutsidePerShot}」`)
+  if (bar.cost && /¥0(?!\.\d*[1-9])|\$0(?!\.\d*[1-9])/.test(bar.cost)) record(`${state.id} ${A.askCost}: 预估费用块不得印 0「${bar.cost}」`)
   if (bar.confirmRight !== null && bar.confirmRight > bar.right + 1) record(`${state.id} ${A.actions}: 主按钮被裁在条外`)
   await noAccentOutline(page, state, record)
 }

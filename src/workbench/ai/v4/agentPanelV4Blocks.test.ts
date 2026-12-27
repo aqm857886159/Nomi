@@ -468,6 +468,45 @@ describe('⑤ 介入槽 · 八种内容体', () => {
     expect(primaryClass(approval, 'slot-dismiss')).toContain('h-7')
   })
 
+  it('#81: 付费确认条左侧经共用 PriceTotalsEstimate 渲染整批预估合计（同价批与全未知都诚实、绝不印 0）', () => {
+    const uniformMarkup = html(el(V4Intervention, {
+      ...NO_HANDLERS,
+      data: {
+        kind: 'spend',
+        title: '',
+        confirmLabel: '生成 6 段',
+        cost: {
+          subtotals: [{ bucket: 'usd', unit: 'usd', usd: 0.42, credits: 4.2, creditsConversionAsOf: '2026-11-23' }],
+          unknownCount: 0,
+          includesLowerBound: false,
+          itemCount: 6,
+        },
+      },
+      labels: slotLabels,
+    }))
+    expect(uniformMarkup).toContain('data-batch-plan-cost')
+    expect(uniformMarkup).toContain('4.2')
+
+    const unknownMarkup = html(el(V4Intervention, {
+      ...NO_HANDLERS,
+      data: {
+        kind: 'spend',
+        title: '',
+        confirmLabel: '生成 2 段',
+        cost: {
+          subtotals: [],
+          unknownCount: 2,
+          includesLowerBound: false,
+          itemCount: 2,
+        },
+      },
+      labels: slotLabels,
+    }))
+    expect(unknownMarkup).toContain('data-batch-plan-cost')
+    expect(unknownMarkup).toContain('价未知')
+    expect(unknownMarkup).not.toMatch(/¥0|\$0|≈0/)
+  })
+
   it('选项是整行可点的 radio 行——没有方框，也没有一排宽度参差的药丸', () => {
     const markup = html(el(V4Intervention, { ...NO_HANDLERS,
       data: { kind: 'question', title: '用什么画幅？', options: QUESTION_OPTIONS },

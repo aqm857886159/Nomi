@@ -439,4 +439,35 @@ describe('确认条 · 等人决定不画标题', () => {
     const nothing = projectSpendCard(pending([shot(1, { offer: 'removed' }), shot(2, { offer: 'removed' })]), [facts(1), facts(2)], IDLE, realT(locale), { locale, unit: 'credits' })!
     expect(nothing.slot.title).toBe(dictionaries[locale].spendCard.titleNothing)
   })
+
+  it('#81: 六镜同价时确认条仍然携带整批预估合计，去掉一镜跟着减；全未知官方价标未知，待载入/无价目/本机不乱印', () => {
+    const six = projectSpendCard(pending(shots(6, 'video')), factsFor(6, 'video'), IDLE, t, { locale: 'zh-CN', unit: 'credits' })!
+    expect(six.slot.price, '同价不重复展开逐镜折叠').toBeUndefined()
+    expect(six.slot.cost?.unknownCount).toBe(0)
+    expect(six.slot.cost?.itemCount).toBe(6)
+    expect(six.slot.cost?.subtotals[0]).toMatchObject({ unit: 'usd', credits: expect.closeTo(4.2, 6) })
+
+    const five = projectSpendCard(
+      pending([shot(1), shot(2, { offer: 'removed' }), shot(3), shot(4), shot(5), shot(6)]),
+      factsFor(6, 'video'),
+      IDLE,
+      t,
+      { locale: 'zh-CN', unit: 'credits' },
+    )!
+    expect(five.slot.cost?.itemCount).toBe(5)
+    expect(five.slot.cost?.subtotals[0]).toMatchObject({ unit: 'usd', credits: expect.closeTo(3.5, 6) })
+
+    const explicitUnknown: VendorPricePreview = { kind: 'unknown', reason: 'token', asOf: '2026-12-14' }
+    const allUnknown = project([shot(1), shot(2)], [facts(1, { price: explicitUnknown }), facts(2, { price: explicitUnknown })])
+    expect(allUnknown.slot.cost).toMatchObject({ subtotals: [], unknownCount: 2, itemCount: 2 })
+
+    const noPriceList = project([shot(1), shot(2)], [facts(1, { price: null }), facts(2, { price: null })])
+    expect(noPriceList.slot.cost).toBeUndefined()
+
+    const local: VendorPricePreview = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 }
+    expect(project([shot(1), shot(2)], [facts(1, { price: local }), facts(2, { price: local })]).slot.cost).toBeUndefined()
+
+    const loading = projectSpendCard(pending(shots(2, 'video')), factsFor(2, 'video'), IDLE, t, { locale: 'zh-CN', unit: 'credits', pricePending: true } as never)!
+    expect(loading.slot.cost).toBeUndefined()
+  })
 })

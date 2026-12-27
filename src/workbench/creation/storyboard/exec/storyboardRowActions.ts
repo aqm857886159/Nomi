@@ -353,8 +353,10 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const planRows = await storyboardBatchRows(selection, drafts)
   const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
   const ok = await confirmStoryboardPlanBatch({
-    title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
-    confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
+    labelsFor: (count) => ({
+      title: i18n.t('storyboardEditor.batch.title', { count }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
+    }),
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,
     onPlanToggle: (row, isChecked) => {
