@@ -15,7 +15,7 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView, collapseAgentPanel, setAppLanguage, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FIXTURE_TRANSCRIPT } from './agent-runtime-fixture.mjs'
+import { FIXTURE_TRANSCRIPT, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { DUBBING_LINES, DUBBING_MODEL, runDubbingSample } from './_ttsSaveSample.mjs'
@@ -136,7 +136,8 @@ async function oldProjectPass(walk, { release, locale, cardName }) {
   await walk.stopApp()
 }
 
-const walk = await createRuntimeWalk('tts-save-rehearsal', { generationProvider: 'apimart', trustFixtureOrigin: true })
+// 夹具口点名另一家：apimart 就保留官方地址（只有官方地址才报价），发往它的请求由走查的网络改道送到本机假服务商。
+const walk = await createRuntimeWalk('tts-save-rehearsal', { generationProvider: 'apimart', trustFixtureOrigin: true, env: { NOMI_E2E_FIXTURE_VENDOR: FIXTURE_VENDOR } })
 let failure
 try {
   await runDubbingSample(walk)
