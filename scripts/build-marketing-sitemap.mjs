@@ -2,11 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
-import { groupQrExpiredForBuild } from './marketing/community-qr.mjs'
+import { readRelative } from './marketing/html-scan.mjs'
 import { shared } from './marketing/content.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
-import { formatPageDates, loadPageDates, PAGE_DATES_FILE } from './marketing/page-dates.mjs'
-import { computeSitemapEntries } from './marketing/pages.mjs'
+import { derivePageDates, formatPageDates, PAGE_DATES_FILE, readGitSourceDates } from './marketing/page-dates.mjs'
+import { computeSitemapEntries, siteOutputPlan } from './marketing/pages.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const output = path.join(root, 'marketing/sitemap.xml')
@@ -73,10 +73,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const checkOnly = process.argv.includes('--check')
   const today = parseArg('--now', new Date().toISOString()).slice(0, 10)
   const siteData = loadSiteData()
-  // 群码过期状态与 build-marketing-site 同一个算法：写盘看当天，--check 沿用已提交的首页。
-  const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
-  const previousDates = loadPageDates()
-  const { dates, entries } = computeSitemapEntries({ siteData, runtimeFacts, previousDates, today })
+  const outputs = siteOutputPlan(siteData).map(({ route, alternates, relativePath }) => ({
+    route, alternates, contents: readRelative(root, relativePath),
+  }))
+  const gitInfo = readGitSourceDates(root)
+  const dateByRoute = derivePageDates({ gitInfo, routes: outputs.map(({ route }) => route), repoRoot: root, fallbackDate: today })
+  const { dates, entries } = computeSitemapEntries({ outputs, previousDates: gitInfo.previousDates, today, dateByRoute })
   const sitemapXml = renderSitemap(shared.siteUrl, entries)
   const robotsTxt = renderRobotsTxt(shared.siteUrl)
   const datesJson = formatPageDates(dates)

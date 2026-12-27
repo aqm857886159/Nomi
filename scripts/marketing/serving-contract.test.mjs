@@ -3,7 +3,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { isFile, metaContent, tagAttributes } from './html-scan.mjs'
-import { fileCandidatesForPath } from './routes.mjs'
+import { loadSiteData } from './library/data.mjs'
+import { sitePages } from './pages.mjs'
+import { fileCandidatesForPath, routeFromOutputPath } from './routes.mjs'
+import { renderNotFound } from './shell.mjs'
 import { MEDIA_ASSET_SIZES } from '../../worker/mediaAssetSizes.ts'
 
 // How nomiaqm.com serves marketing/ is decided by three artifacts synced at build/deploy time:
@@ -84,7 +87,7 @@ describe('marketing site serving contract', () => {
 
   it('serves one bilingual 404 with working root-relative links from any missing path, outside the sitemap', () => {
     expect(config.assets.not_found_handling).toBe('404-page')
-    const html = readFileSync(path.join(siteDir, '404.html'), 'utf8')
+    const html = renderNotFound()
     expect(metaContent(html, 'name', 'robots')).toContain('noindex')
     expect(html).toContain('找不到')
     expect(html).toContain('Page not found')
@@ -92,11 +95,13 @@ describe('marketing site serving contract', () => {
     expect(new Set(links)).toEqual(new Set(['/', '/en/', '/skills', '/en/skills']))
     const assets = tagAttributes(html, 'link').map(({ href }) => href)
     expect(assets).toContain('/assets/nomi-logo.svg')
+    const generatedOutputs = new Set(sitePages(loadSiteData()).flatMap(({ output }) => Object.values(output)))
     for (const href of [...links, ...assets]) {
       expect(href).toMatch(/^\/(?!\/)/)
-      expect(fileCandidatesForPath(href).some((file) => isFile(root, file)), href).toBe(true)
+      expect(fileCandidatesForPath(href).some((file) => generatedOutputs.has(file) || isFile(root, file)), href).toBe(true)
     }
-    expect(readFileSync(path.join(siteDir, 'sitemap.xml'), 'utf8')).not.toMatch(/\/404(?:[./"<]|$)/)
+    const routes = [...generatedOutputs].map(routeFromOutputPath)
+    expect(routes.some((route) => /\/404(?:[./]|$)/.test(route))).toBe(false)
   })
 
   it('sends every media type through the site worker so Range requests get 206, and only the community QR route besides', () => {
@@ -109,7 +114,9 @@ describe('marketing site serving contract', () => {
   })
 
   it('gives every served file at most one Cache-Control value and gives every media file a positive max-age for edge caching', () => {
-    const conflicting = paths
+    const generatedSamplePaths = ['/index.html', '/en/index.html', '/ja/index.html', '/404.html', '/sitemap.xml', '/robots.txt']
+    const checkedPaths = [...new Set([...paths, ...generatedSamplePaths])]
+    const conflicting = checkedPaths
       .map((pathname) => [pathname, customHeaders(headerRules, pathname).get('cache-control') ?? []])
       .filter(([, values]) => values.length > 1)
     expect(conflicting).toEqual([])
