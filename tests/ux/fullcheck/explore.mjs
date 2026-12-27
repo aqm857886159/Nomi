@@ -349,7 +349,13 @@ export class Explorer {
   async explore(screens, mode = 'explore') {
     const file = path.join(this.out, 'explore.jsonl')
     const screenFile = path.join(this.out, 'screens.jsonl')
-    if (this.o.fresh) for (const f of [file, screenFile]) fs.rmSync(f, { force: true })
+    const axeFile = path.join(this.out, 'axe', 'axe.jsonl')
+    if (this.o.fresh) for (const f of [file, screenFile, axeFile]) fs.rmSync(f, { force: true })
+    const writeAxe = (row) => {
+      if (mode !== 'scan') return
+      fs.mkdirSync(path.dirname(axeFile), { recursive: true })
+      fs.appendFileSync(axeFile, `${JSON.stringify(row)}\n`)
+    }
     const done = new Set(readJsonl(file).map((row) => row.key))
     const finishedScreens = new Set(readJsonl(screenFile).filter((row) => row.finished || row.reached === false).map((row) => row.screen))
     this.clickedSig = new Map(readJsonl(file).filter((row) => row.clicked && row.sig).map((row) => [row.sig, row.key]))
@@ -366,7 +372,9 @@ export class Explorer {
       try {
         base = await this.enterClean(screen)
       } catch (error) {
-        fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: String(error.message).slice(0, 400) })}\n`)
+        const errText = String(error.message).slice(0, 400)
+        fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: errText })}\n`)
+        writeAxe({ world: this.world, screen: screen.id, reached: false, error: errText })
         if (/按停点停下/.test(error.message)) throw error
         continue
       }
@@ -375,12 +383,14 @@ export class Explorer {
         try { base = await this.enterInFreshProject(screen, firstError) } catch (error) { base = { goto: { ok: false, error: error.message } } }
         if (!base.goto.ok) {
           fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: base.goto.error, firstError, shot: base.goto.shot })}\n`)
+          writeAxe({ world: this.world, screen: screen.id, reached: false, error: base.goto.error, shot: base.goto.shot })
           continue
         }
         base.freshProject = firstError
       }
       const feel = this.safeFeel(`${screen.id}`)
       const axe = mode === 'scan' ? await this.safeAxe() : undefined
+      if (axe !== undefined) writeAxe({ world: this.world, screen: screen.id, reached: true, at: base.goto.at, shot: base.shot, ...axe })
       const inScope = base.scan.items.filter((item) => item.scope === 'in-scope')
       const behind = base.scan.items.filter((item) => item.scope === 'behind-layer')
       fs.appendFileSync(screenFile, `${JSON.stringify({

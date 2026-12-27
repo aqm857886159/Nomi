@@ -2,10 +2,40 @@
 //   node --test tests/ux/fullcheck/report.node-test.mjs
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
+import { JSDOM } from 'jsdom'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
-import { compareWorld, isUnreached, onlyBehindLayer, problemClasses, stepName, summarizeWorld } from './report.mjs'
+import { buildAxeRunOptions, mapAxeViolations } from './cdp.mjs'
+import {
+  axeIssueKey,
+  compareWorld,
+  formatAxeMarkdown,
+  isUnreached,
+  onlyBehindLayer,
+  problemClasses,
+  stepName,
+  summarizeAxeScreens,
+  summarizeWorld,
+} from './report.mjs'
+
+const require = createRequire(import.meta.url)
+const axeCoreSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
+
+async function runRealAxeInDom(html) {
+  const dom = new JSDOM(`<!doctype html><html lang="zh-CN"><head><title>Nomi</title></head><body>${html}</body></html>`, {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+  })
+  try {
+    dom.window.eval(axeCoreSource)
+    const results = await dom.window.axe.run(dom.window.document, buildAxeRunOptions({ realBrowser: false }))
+    return mapAxeViolations(results.violations)
+  } finally {
+    dom.window.close()
+  }
+}
 
 const writeRows = (dir, rows) => {
   fs.mkdirSync(dir, { recursive: true })
@@ -83,4 +113,102 @@ test('v2 步骤名：字符串 id、对象 id、缺口、选择器、钩子、�
   assert.equal(stepName({ find: { selector: '[data-clip-id]' }, kind: 'state' }), '[data-clip-id]')
   assert.equal(stepName({ find: { hook: 'data-tier=direct' } }), 'data-tier=direct')
   assert.equal(stepName({ find: { uiKey: ['a.b', 'c.d'] } }), 'a.b|c.d')
+})
+
+test('axe 读屏口径：颜色对比度只在真浏览器里开，离线 DOM 显式关掉 color-contrast', () => {
+  assert.deepEqual(buildAxeRunOptions({ realBrowser: true }), { resultTypes: ['violations'] })
+  assert.deepEqual(buildAxeRunOptions({ realBrowser: false }), {
+    resultTypes: ['violations'],
+    rules: { 'color-contrast': { enabled: false } },
+  })
+})
+
+test('axe 读屏正例与红例：有名字的按钮 0 新严重问题；故意去掉按钮名字后被抓出并按屏一行点名', async () => {
+  // 正例：图标按钮带 aria-label、文字按钮带可读文本 → 0 新严重问题
+  const cleanViolations = await runRealAxeInDom(`
+    <main>
+      <button type="button" data-testid="export-video-btn" aria-label="导出视频">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2z"/></svg>
+      </button>
+      <button type="button" data-testid="generate-btn">立即生成</button>
+    </main>
+  `)
+  const greenSummary = summarizeAxeScreens([
+    { cell: 'zh-light-1100', world: 'connected', screen: 'export', reached: true, violations: cleanViolations },
+  ])
+  assert.equal(greenSummary.pass, true)
+  assert.equal(greenSummary.screens, 1)
+  assert.equal(greenSummary.newSeriousCount, 0)
+  assert.equal(greenSummary.unnamedButtons.length, 0)
+  assert.match(greenSummary.perScreen[0].line, /zh-light-1100\/connected\/export \| ✅ 0 新严重/)
+
+  // 红例：故意去掉 export-video-btn 的 aria-label 名字 → axe 抓出 critical 的 button-name 并点名该屏该按钮
+  const brokenViolations = await runRealAxeInDom(`
+    <main>
+      <button type="button" data-testid="export-video-btn">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2z"/></svg>
+      </button>
+      <button type="button" data-testid="generate-btn">立即生成</button>
+    </main>
+  `)
+  const redSummary = summarizeAxeScreens([
+    { cell: 'zh-light-1100', world: 'connected', screen: 'export', reached: true, violations: cleanViolations },
+    { cell: 'zh-light-1100', world: 'connected', screen: 'canvas-node', reached: true, violations: brokenViolations },
+  ])
+  assert.equal(redSummary.pass, false)
+  assert.equal(redSummary.screens, 2)
+  assert.equal(redSummary.newSeriousCount, 1)
+  assert.equal(redSummary.unnamedButtons.length, 1)
+  assert.equal(redSummary.unnamedButtons[0].screen, 'canvas-node')
+  assert.equal(redSummary.unnamedButtons[0].ruleId, 'button-name')
+  assert.match(redSummary.unnamedButtons[0].selector, /export-video-btn/)
+  assert.match(redSummary.perScreen[1].line, /canvas-node \| ❌ 新严重 1/)
+  assert.match(redSummary.perScreen[1].line, /export-video-btn/)
+
+  const md = formatAxeMarkdown(redSummary)
+  assert.match(md, /新冒出来的严重问题 1 个/)
+  assert.match(md, /zh-light-1100\/connected\/canvas-node/)
+  assert.match(md, /export-video-btn/)
+})
+
+test('axe 基线与 screens.jsonl 兼容：旧基线不误拦新绿屏，但同一屏新增另一颗无名按钮照抓', () => {
+  const root = makeTempDir('fullcheck-axe-world-')
+  try {
+    const worldDir = path.join(root, 'connected')
+    fs.mkdirSync(worldDir, { recursive: true })
+    writeRows(worldDir, [{ screen: 'library', key: 'library | button:新建#1', reached: true, clicked: false, skip: 'scan 档：只扫不点' }])
+    fs.writeFileSync(path.join(worldDir, 'screens.jsonl'), [
+      JSON.stringify({
+        world: 'connected',
+        screen: 'library',
+        reached: true,
+        axe: {
+          violations: [
+            {
+              id: 'button-name',
+              impact: 'critical',
+              nodes: 2,
+              help: 'Buttons must have discernible text',
+              nodeDetails: [
+                { selector: '[data-testid="known-legacy-btn"]', html: '<button data-testid="known-legacy-btn"></button>' },
+                { selector: '[data-testid="newly-broken-btn"]', html: '<button data-testid="newly-broken-btn"></button>' },
+              ],
+            },
+          ],
+        },
+      }),
+      JSON.stringify({ world: 'connected', screen: 'library', finished: true, ms: 120, mode: 'scan' }),
+    ].join('\n') + '\n')
+
+    const knownKey = axeIssueKey({ cell: 'zh-light-1100', world: 'connected', screen: 'library', ruleId: 'button-name', selector: '[data-testid="known-legacy-btn"]' })
+    const { summary } = summarizeWorld(worldDir, { axeBaseline: [knownKey], cell: 'zh-light-1100', world: 'connected' })
+    assert.equal(summary.axe.screens, 1)
+    assert.equal(summary.axe.seriousCount, 2)
+    assert.equal(summary.axe.newSeriousCount, 1)
+    assert.equal(summary.axe.pass, false)
+    assert.equal(summary.axe.newUnnamedButtons.length, 1)
+    assert.equal(summary.axe.newUnnamedButtons[0].selector, '[data-testid="newly-broken-btn"]')
+  } finally {
+    cleanupTestTemp(root)
+  }
 })

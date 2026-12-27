@@ -125,8 +125,37 @@ export async function watchNetwork(wsUrl, file) {
 }
 
 let axeSource = null
+
 /**
- * 在当前 App 窗口（url 含 hint 的页面目标；没给就取最后一个）里跑一次 axe，返回 violations（规则 id、影响、节点数、前 3 个选择器）。
+ * axe 运行配置：颜色对比度（color-contrast）依赖真浏览器排版与合成层，只在真浏览器里量；
+ * 非浏览器环境（如 JSDOM 离线单测）显式关掉 color-contrast，避免假阳性或假通过。
+ */
+export function buildAxeRunOptions({ realBrowser = true } = {}) {
+  return realBrowser
+    ? { resultTypes: ['violations'] }
+    : { resultTypes: ['violations'], rules: { 'color-contrast': { enabled: false } } }
+}
+
+/** 把 axe 原始 violations 压成每条规则 + 违规节点明细（保留 sample 兼容旧汇总，新增 nodeDetails 点名具体按钮选择器与 HTML）。 */
+export function mapAxeViolations(violations = []) {
+  return violations.map((v) => ({
+    id: v.id,
+    impact: v.impact ?? null,
+    nodes: Array.isArray(v.nodes) ? v.nodes.length : Number(v.nodes ?? 0),
+    help: v.help ?? '',
+    sample: Array.isArray(v.nodes) ? v.nodes.slice(0, 3).map((n) => (Array.isArray(n.target) ? n.target.join(' ') : String(n.target ?? ''))) : (v.sample ?? []),
+    nodeDetails: Array.isArray(v.nodes)
+      ? v.nodes.slice(0, 10).map((n) => ({
+        selector: Array.isArray(n.target) ? n.target.join(' ') : String(n.target ?? ''),
+        html: String(n.html ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
+        failureSummary: String(n.failureSummary ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      }))
+      : (v.nodeDetails ?? []),
+  }))
+}
+
+/**
+ * 在当前 App 窗口（url 含 hint 的页面目标；没给就取最后一个）里跑一次 axe，返回 violations（规则 id、影响、节点数、前 3 个选择器及节点明细）。
  * 装在隔离世界里：axe 读 DOM 不改 DOM，页面自己的 window 上不多出 axe。
  */
 export async function runAxe(wsUrl, { urlHint = null, timeoutMs = 60_000 } = {}) {
@@ -141,8 +170,9 @@ export async function runAxe(wsUrl, { urlHint = null, timeoutMs = 60_000 } = {})
     const { frameTree } = await cdp.send('Page.getFrameTree', {}, sessionId)
     const { executionContextId } = await cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'fullcheck-axe', grantUniveralAccess: false }, sessionId)
     await cdp.send('Runtime.evaluate', { expression: axeSource, contextId: executionContextId }, sessionId)
+    const runOpts = JSON.stringify(buildAxeRunOptions({ realBrowser: true }))
     const run = cdp.send('Runtime.evaluate', {
-      expression: `axe.run(document, { resultTypes: ['violations'] }).then((r) => r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help, sample: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) })))`,
+      expression: `axe.run(document, ${runOpts}).then((r) => r.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help, sample: v.nodes.slice(0, 3).map((n) => n.target.join(' ')), nodeDetails: v.nodes.slice(0, 10).map((n) => ({ selector: n.target.join(' '), html: String(n.html || '').replace(/\\s+/g, ' ').trim().slice(0, 160), failureSummary: String(n.failureSummary || '').replace(/\\s+/g, ' ').trim().slice(0, 200) })) })))`,
       contextId: executionContextId, awaitPromise: true, returnByValue: true,
     }, sessionId)
     const result = await Promise.race([run, new Promise((_, reject) => setTimeout(() => reject(new Error(`axe ${timeoutMs}ms 没跑完`)), timeoutMs))])
