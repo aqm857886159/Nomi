@@ -53,6 +53,7 @@ import {
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
+import { AttachmentFace } from './AttachmentFace'
 import { TimelineSelectionChip } from './TimelineSelectionChip'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
@@ -85,10 +86,7 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="prompt" />
       ) : (
-        <span
-          className="h-3.5 w-[18px] shrink-0 rounded-sm bg-nomi-ink-20"
-          aria-hidden="true"
-        />
+        <AttachmentFace chip={chip} />
       )}
       {chip.kind !== 'clip' && <span className="max-w-[150px] truncate">{chip.label}</span>}
       <button
