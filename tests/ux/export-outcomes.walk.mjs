@@ -33,7 +33,7 @@ import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
 
@@ -433,11 +433,13 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       // 创作者不用等模型转述：对话里导出那一步自己是什么样。
       const step = panel.locator(TOOL_RECEIPT).filter({ hasText: uiText(locale, 'agentResident.toolExport') }).last()
-      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR) }
+      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR), row: panel.locator(PROCESS).last() }
     }
-    /** 做不出来：那一步标成没做成，红条不用点就看得见，说的和模型拿到的是同一句；点开是整句。 */
-    const refusedWith = async ({ outcome, step, reasons }, sentence) => {
+    /** 做不出来：收起的那一行就写着导出没成；点开是红条，说的和模型拿到的是同一句，再点开是整句。 */
+    const refusedWith = async ({ outcome, step, reasons, row }, sentence) => {
       check(outcome.startsWith(sentence) && !outcome.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', outcome)
+      check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText(locale, 'agentResident.toolExport')), '做不出来：不用点开，行上就写着导出没成', await row.innerText())
+      await openProcess(row)
       check(step === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), '做不出来：对话里那一步是没做成，不是「完成」', step)
       await clickOrFail(reasons.getByRole('button', { name: uiText(locale, 'agentPanelV4.expand') }), '展开原因')
       check(await reasons.locator('pre').innerText() === sentence, '做不出来：点开是整句，哪一段、为什么、怎么办', await reasons.innerText())

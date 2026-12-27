@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../../design', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const Pass = ({ children }: { children?: unknown }) => children ?? null
-  return { ...actual, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, TooltipProvider: Pass, NomiAgentFace: () => null }
+  return { ...actual, Tooltip: Pass, TooltipTrigger: Pass, TooltipContent: () => null, TooltipProvider: Pass, NomiAgentFigure: () => null }
 })
 import { ShellAgentHost } from './ShellAgentHost'
 import { AgentPanelHeaderSlotContext } from './agentPanelHeaderSlot'

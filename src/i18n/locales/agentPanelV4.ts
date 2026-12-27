@@ -187,6 +187,8 @@ export const zhAgentPanelV4 = {
   processSummary_other: '用了 {{count}} 个工具',
   processSummaryWithRetries_one: '用了 {{tools}} 个工具 · {{count}} 次重试',
   processSummaryWithRetries_other: '用了 {{tools}} 个工具 · {{count}} 次重试',
+  processFailed_one: '{{name}}没成',
+  processFailed_other: '{{name}}等 {{count}} 步没成',
   queueDelete: '取消这条指令',
   queueInterrupt: '立即中断',
 
@@ -876,6 +878,8 @@ export const enAgentPanelV4 = {
   processSummary_other: '{{count}} tools',
   processSummaryWithRetries_one: '{{tools}} tools · {{count}} retry',
   processSummaryWithRetries_other: '{{tools}} tools · {{count}} retries',
+  processFailed_one: 'Failed: {{name}}',
+  processFailed_other: '{{count}} failed: {{name}}, …',
   queueDelete: 'Cancel this instruction',
   queueInterrupt: 'Interrupt now',
 
