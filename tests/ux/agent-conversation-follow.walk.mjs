@@ -170,6 +170,13 @@ try {
   const userBubbleProof = await proveProbe(userBubbles, 'A 会话能找到已发送的用户消息')
   await newConversation(win, CREATION_PANEL)
   await expectAbsent(userBubbles, { provenBy: userBubbleProof, message: '新会话不带旧用户消息' })
+  // 新对话是一页从头看的内容：窗口矮到要滚的时候停在第一行，不停在最底下；上一段的「刚做完」也不带过来。
+  const opened = await geometry()
+  walk.report.openedBlank = opened
+  expect(opened.height, '新对话在这个窗口里要滚才证得了东西').toBeGreaterThan(opened.client)
+  expect(opened.top, '新对话没有从第一行看起').toBe(0)
+  await expect(panel.locator('[data-v4-header-status="done"]')).toHaveCount(0)
+  await shot('new-conversation-from-top')
   for (let turn = 1; turn <= TURNS_PER_THREAD; turn += 1) await sendTurn(`CF-B-${turn}`)
   const seeded = await geometry()
   walk.report.flowOverflowPx = seeded.height - seeded.client

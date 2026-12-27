@@ -311,6 +311,8 @@ export function AgentPanelV4Panel({
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
   const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
   const quiet = Boolean(card?.side)
+  /** 空对话是一页从头看的内容，不是「最新一条」：它不归跟到底管，窗口矮也从第一行看起。 */
+  const blank = flow.length === 0 && !quiet
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
     if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
     const { item, index } = row
@@ -432,7 +434,7 @@ export function AgentPanelV4Panel({
       observer.disconnect()
       node.removeEventListener('scroll', remember)
     }
-  }, [contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
+  }, [blank, contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
   React.useEffect(() => {
     const node = scrollRef.current
     if (!node) return
@@ -534,16 +536,17 @@ export function AgentPanelV4Panel({
         {legacyNotice && !quiet ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className={cn('relative flex min-h-0 flex-1 flex-col', quiet && 'hidden')}>
           <div
+            key={blank ? 'blank' : 'flow'}
             ref={scrollRef}
             className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3', card && 'px-4 pt-2 [mask-image:linear-gradient(transparent,#000_22px)]')}
             data-v4-flow="true"
           >
             {/* 跟到底量的是这一层的高度；`grow` 让空态在内容不满时照样垂直居中。 */}
-            <div ref={contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
+            <div ref={blank ? undefined : contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
               {/* 空态只在**流为空**时占这块地方：来了第一条消息它就永远不再出现，
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
-              {flow.length === 0 && !quiet ? empty : null}
+              {blank ? empty : null}
               {rows.map(drawRow)}
               {flowTail}
             </div>
