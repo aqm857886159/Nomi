@@ -19,7 +19,6 @@
     "electron/assets/scratchCleanup.staging.test.ts"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-16-main-process-sync-decode-wait.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/assets/projectAssetStore.test.ts"

@@ -24,7 +24,6 @@
     "372ac66a7",
     "89a5a8aef"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-agent-redundant-saved-copy.root-cause.json",
   "fixedInPr": 1109,
   "classCheck": {
     "kind": "matrix",

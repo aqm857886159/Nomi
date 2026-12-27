@@ -11,7 +11,6 @@
   "status": "fixed",
   "fixedInPr": 1764,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-01-canvas-zoom-media-continuity.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/canvas-zoom-media-continuity.walk.mjs"

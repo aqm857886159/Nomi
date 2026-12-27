@@ -13,7 +13,6 @@
   "status": "fixed",
   "manualReview": "reviewed",
   "fixedInPr": 1748,
-  "rootCauseContract": "docs/fixes/2026-11-28-canvas-duplicate-surface-guard.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/feel-policy.test.mjs"

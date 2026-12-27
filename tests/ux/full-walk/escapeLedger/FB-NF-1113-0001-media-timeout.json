@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-24-fc-media-and-lane-timeout-hierarchy.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/timeline/agent/phase4CapabilityTargets.test.ts"

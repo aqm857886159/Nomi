@@ -24,7 +24,6 @@
     "6bb38f395",
     "e47bd9497"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-canvas-write-boundary.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/store/wholeWriteKeepsFacts.test.ts"

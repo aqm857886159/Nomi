@@ -26,6 +26,5 @@
   "classCheck": {
     "kind": "matrix",
     "file": "electron/capabilityCore/mcpToolResults.test.ts"
-  },
-  "rootCauseContract": "docs/fixes/2026-11-05-mcp-model-usability.root-cause.json"
+  }
 }

@@ -1094,11 +1094,6 @@
       "count": 1
     }
   },
-  "scripts/sweep.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/tempWorkspace.test.ts": {
     "no-restricted-syntax": {
       "count": 1
@@ -1362,11 +1357,6 @@
       "count": 2
     }
   },
-  "tests/ux/_collect.mjs": {
-    "no-unsafe-finally": {
-      "count": 1
-    }
-  },
   "tests/ux/_comfyImportPanel.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1408,11 +1398,6 @@
   "tests/ux/_mcpL2Fixture.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/_modelIntegrationHarness.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/_paidNetwork.mjs": {
@@ -1465,11 +1450,6 @@
       "count": 1
     }
   },
-  "tests/ux/agent-permission-two-tiers-paid.rehearsal.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-permission-two-tiers.paid.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1493,12 +1473,6 @@
   "tests/ux/agent-runtime-walk-support.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "no-regex-spaces": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 6
     }
   },
   "tests/ux/agent-spend-long-output-name.walk.mjs": {
@@ -1508,11 +1482,6 @@
   },
   "tests/ux/agent-spend-per-shot.walk.mjs": {
     "no-control-regex": {
-      "count": 1
-    }
-  },
-  "tests/ux/agent-spend-r30.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1531,19 +1500,6 @@
       "count": 1
     }
   },
-  "tests/ux/agent-vertical-spine-m0-m5.red.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/agnes.e2e.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "tests/ux/anchor-checkpoint-card.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1559,24 +1515,9 @@
       "count": 1
     }
   },
-  "tests/ux/apimart-seedance25-h3.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "tests/ux/app-page-zoom.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/archetype-modebar.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/asset-audio-upload.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/asset-library-interactions.walk.mjs": {
@@ -1707,11 +1648,6 @@
       "count": 1
     }
   },
-  "tests/ux/canvas-s5-walkthrough.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "tests/ux/canvas-shortcut-parity.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1732,11 +1668,6 @@
       "count": 1
     },
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/catalog-seed-version-repro.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1829,24 +1760,9 @@
       "count": 1
     }
   },
-  "tests/ux/credential-redirect.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/cross-device-continuation.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 3
-    }
-  },
-  "tests/ux/custom-prompt-realtask.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/dark-audit.walk.mjs": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 1
     }
   },
   "tests/ux/deconstruction-interrupted-recovery.walk.mjs": {
@@ -1863,11 +1779,6 @@
     }
   },
   "tests/ux/default-generation-model.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "tests/ux/design-fidelity.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
@@ -1961,46 +1872,6 @@
       "count": 1
     }
   },
-  "tests/ux/g1/c0-fixture.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/g1/c0-real-assembly.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/g1/c0-real-budget.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 6
-    }
-  },
-  "tests/ux/g1/credential-precheck.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/g1/sweep-budget.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
-  "tests/ux/g1/sweep-c0.mjs": {
-    "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "tests/ux/g1/sweep-evidence.mjs": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "tests/ux/g1/sweep-evidence.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/golden-path.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -2017,14 +1888,6 @@
     }
   },
   "tests/ux/grouping-real-media.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/ia-audit-shots.walk.mjs": {
-    "@typescript-eslint/no-unused-expressions": {
-      "count": 3
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -2087,24 +1950,6 @@
       "count": 2
     }
   },
-  "tests/ux/memory.e2e.mjs": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "tests/ux/model-access-journeys/fixture-server.mjs": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "tests/ux/model-access-journeys/journey-cases.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-empty": {
-      "count": 1
-    }
-  },
   "tests/ux/model-box-tidy.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2115,32 +1960,7 @@
       "count": 1
     }
   },
-  "tests/ux/model-integration-trusted-audio.e2e.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/model-selection-real.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/model3d-asset-library.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/narrowed-mode-guidance.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "tests/ux/node-actions-off-image.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/node-label-project-journey.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -2160,11 +1980,6 @@
       "count": 1
     }
   },
-  "tests/ux/outbound-policy-paid-retrieval.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/overlay-z-order.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2173,11 +1988,6 @@
   "tests/ux/p4-s5-canvas-landing.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/p4-s6p5-multishot-paid.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
     }
   },
   "tests/ux/packaged-mcp-smoke.e2e.mjs": {
@@ -2195,11 +2005,6 @@
       "count": 1
     }
   },
-  "tests/ux/pd1-deferred-tools-cache.probe.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/perf/openModuleProbe.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
@@ -2210,35 +2015,7 @@
       "count": 1
     }
   },
-  "tests/ux/pr720-apimart-key.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/pr720-language-switch-mid-session.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/pr720-prompt-language.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/pr720-ux-geometry.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/probe-generate.mjs": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "tests/ux/process-feedback-electron.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -2269,21 +2046,8 @@
       "count": 2
     }
   },
-  "tests/ux/r1-upload-verify.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "tests/ux/react-flow-read-only.walk.mjs": {
     "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "tests/ux/real-user-long-video.e2e.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -2313,11 +2077,6 @@
   "tests/ux/rich-editor-p1.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/settings-relocation.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/shot-nodes-lifecycle.e2e.mjs": {
@@ -2358,11 +2117,6 @@
   "tests/ux/storyboard-first-frame-false-alarms.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "tests/ux/storyboard-methodology.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "tests/ux/storyboard-model-same-name.walk.mjs": {
@@ -2417,24 +2171,6 @@
   },
   "tests/ux/timeline-transition-preview.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/timeout-recover.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/ui-rules-census.dom.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "tests/ux/ui-rules-census.shots.mjs": {
-    "no-useless-escape": {
       "count": 1
     }
   },

@@ -10,6 +10,7 @@
 //  ④ 显示列菜单：每列一个勾选项
 //  ⑤ 勾两镜：下方栏换成「已选 2 镜 · 取消选择」（10-18 用户：拆完要干嘛交给 Agent，表上不再有「生成 N 镜」）
 //  ⑤b 横向滚表：镜号与关键帧两列固定在左，画面列跟着滚走（拍板稿「尺寸与缩放」）
+//  ⑤c 有一镜没看成：那一行写原因、给单独重试，表头说一次共几镜
 //  ⑥ 表一半在舞台右缘外：浮条仍是一行、整条在舞台里（不为了对着节点中心把自己挤成两行）
 //  ⑦a 缩到 45%–80%：中档只留 镜 · 关键帧 · 景别 · 画面
 //  ⑦ 缩到 45% 以下：远档卡片（标题 · 镜数 · 关键帧条，拍板稿图 4），不再是表格
@@ -241,6 +242,21 @@ async function walkTrack(track) {
     if (scrollingBefore.x - scrollingAfter.x < 100) throw new Error('表没有横向滚动——量不出固定列')
     await shot(page, dir, '05b-scrolled-pinned')
     await host.locator('table').evaluate((table) => { table.parentElement.scrollLeft = 0 })
+
+    // ⑤c 有一镜没看成：那一行写原因、给单独重试，表头说一次共几镜
+    const failedRowId = await page.evaluate((id) => {
+      const store = window.__nomiCanvasStore.getState()
+      const node = store.nodes.find((item) => item.id === id)
+      const table = node.meta.shotTable
+      const rows = table.rows.map((row, index) => (index === 1 ? { ...row, visionFailed: true, failureReason: '视觉模型超时，未读出画面' } : row))
+      store.updateNode(id, { meta: { ...node.meta, shotTable: { ...table, rows, revision: table.revision + 1, source: { ...table.source, failedShotIndexes: [rows[1].order] } } } })
+      return rows[1].rowId
+    }, READY_TABLE_ID)
+    const failedRow = host.locator(`[data-shot-table-row="${failedRowId}"]`)
+    await expectVisible(failedRow.getByTestId('shot-table-row-failure-reason'), '没看成的那一镜写着原因')
+    await expectVisible(failedRow.getByRole('button', { name: uiText(track.locale, 'shotTable.retry'), exact: true }), '没看成的那一镜能单独重试')
+    await expectVisible(host.getByTestId('shot-table-vision-failure-summary'), '表头说一次有几镜没看成')
+    await shot(page, dir, '05c-one-shot-failed')
 
     // ⑥ 表一半在舞台右缘外（用户 10-18 截图：浮条被挤成两行）：浮条仍是一行、整条在舞台里
     const stageBox = await page.locator('.generation-canvas-v2__stage').boundingBox()

@@ -21,7 +21,6 @@
     "225dfd4a9"
   ],
   "fixedInPr": 1074,
-  "rootCauseContract": "docs/fixes/2026-10-07-agent-receipts-from-landing.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/agentLane/laneExtendedTools.test.ts"

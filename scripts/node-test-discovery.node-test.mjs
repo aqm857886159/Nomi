@@ -32,18 +32,16 @@ test('full 覆盖真实 Git 全集，少一份 t-text 必须点名', () => {
   assertProblem({ ...real, fullLaneCoveredFiles: missing }, target)
 })
 
-test('runner 补齐 t-text 与 c0-r30，跳过已由脚本、官网、工作流和静态导入运行的文件', () => {
+test('runner 补齐 t-text，跳过已由脚本、官网、工作流和静态导入运行的文件', () => {
   const contracts = collectContractsCoveredNodeTests(root)
   const files = discoverFullLaneRunnerNodeTests(root)
   assert.deepEqual(files, [...new Set(files)].sort())
   assert.ok(files.includes(target))
-  assert.ok(files.includes('tests/ux/g1/c0-r30.node-test.mjs'))
   for (const file of [
     'scripts/check-vocabularies.node-test.mjs',
     'scripts/marketing/docs-site.node-test.mjs',
     'docs/fixes/docs-autosync.node-test.mjs',
     'scripts/attention-cue/attention-cue.node-test.mjs',
-    'tests/ux/g1/credential-precheck.node-test.mjs',
   ]) {
     assert.ok(contracts.has(file), file)
     assert.ok(!files.includes(file), file)
