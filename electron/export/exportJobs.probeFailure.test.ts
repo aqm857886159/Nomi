@@ -274,3 +274,23 @@ describe("manifests that can never become a film", () => {
     expect(probeMediaMetadata).not.toHaveBeenCalled();
   });
 });
+
+describe("only sound left on the timeline", () => {
+  it("refuses in words instead of rendering a black film, and starts nothing", async () => {
+    vi.mocked(probeMediaMetadata).mockResolvedValue({ kind: "audio", hasAudio: true, durationSeconds: 2, audioCodec: "aac", streamCount: 1 });
+    const manifest = manifestWithAssets([{ kind: "audio", fileName: "bgm.m4a" }]);
+
+    await expect(startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" }))
+      .rejects.toMatchObject({ code: "no_visual_clips", message: desktopT("export.noVisualClips") });
+    expect(renderFilm).not.toHaveBeenCalled();
+    expect(listExportJobs(await identity())).toEqual([]);
+  });
+
+  it("exports as usual once there is one picture next to the music", async () => {
+    vi.mocked(probeMediaMetadata).mockResolvedValue({ kind: "audio", hasAudio: true, durationSeconds: 2, audioCodec: "aac", streamCount: 1 });
+    const manifest = manifestWithAssets([{ kind: "image", fileName: "poster.png" }, { kind: "audio", fileName: "bgm.m4a" }]);
+
+    const { jobId } = await startExportJob({ projectId: PROJECT_ID, manifest, outputName: "out" });
+    await expect(waitForExportJob(await identity(), jobId)).resolves.toMatchObject({ relativePath: "exports/rendered.mp4" });
+  });
+});
