@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { NomiImage } from '../../../design/media'
 import { cn } from '../../../utils/cn'
 import { IconX } from './AgentPanelV4Icons'
@@ -36,15 +37,16 @@ export function FoldedSelectionChips<T>({ items, renderChip, summary }: {
     <>
       {items.slice(0, VISIBLE_CHIPS).map(renderChip)}
       {more > 0 && (
-        <button
-          type="button"
+        <WorkbenchButton
+          variant="text"
+          size="sm"
           aria-expanded={expanded}
           aria-label={summary ? `${action} · ${summary}` : undefined}
-          className="h-[26px] shrink-0 rounded-nomi-sm bg-nomi-ink-05 px-2 text-caption text-nomi-ink-80 hover:bg-nomi-ink-10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-nomi-accent"
+          className="h-[26px] shrink-0 rounded-nomi-sm bg-nomi-ink-05 px-2 font-normal text-nomi-ink-80 hover:bg-nomi-ink-10 hover:text-nomi-ink-80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink"
           onClick={() => setExpanded(value => !value)}
         >
           {action}
-        </button>
+        </WorkbenchButton>
       )}
       {expanded && items.slice(VISIBLE_CHIPS).map((item, i) => renderChip(item, VISIBLE_CHIPS + i))}
     </>
@@ -81,18 +83,19 @@ function CanvasSelectionChip({ chip, onRemove }: { chip: V4Chip; onRemove?: () =
       {version && <span className={cn('shrink-0 whitespace-nowrap', onRemove && !chip.deleted && 'text-nomi-ink-60')}>{onRemove ? version : `· ${version}`}</span>}
       {deleted && <span className="shrink-0 whitespace-nowrap">{deleted}</span>}
       {onRemove && (
-        <button
-          type="button"
-          aria-label={removeLabel}
-          title={removeLabel}
+        <WorkbenchIconButton
+          size="sm"
+          iconTier="corner"
+          icon={<IconX aria-hidden="true" />}
+          label={removeLabel}
           className={cn(
-            'grid size-[18px] shrink-0 place-items-center rounded-sm focus-visible:ring-1 focus-visible:ring-nomi-accent',
-            !chip.deleted && 'text-nomi-ink-40 group-hover/node-chip:text-nomi-ink-80 focus-visible:text-nomi-ink',
+            'size-[18px] shrink-0 rounded-sm hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+            chip.deleted
+              ? 'text-nomi-warning-ink hover:text-nomi-warning-ink'
+              : 'text-nomi-ink-40 hover:text-nomi-ink-80 group-hover/node-chip:text-nomi-ink-80 focus-visible:text-nomi-ink',
           )}
           onClick={onRemove}
-        >
-          <IconX size={12} aria-hidden="true" />
-        </button>
+        />
       )}
     </span>
   )

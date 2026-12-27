@@ -41,6 +41,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
+  WorkbenchButton,
   type NomiIdentityIconSource,
 } from '../../../design'
 import {
@@ -102,7 +103,7 @@ function ComposerChip({ chip, removeLabel, onRemove = chip.onRemove }: {
       <button
         type="button"
         aria-label={`${removeLabel} ${chip.label}`}
-        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink focus-visible:ring-1 focus-visible:ring-nomi-accent"
+        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
         onClick={onRemove}
       >
         <IconX size={12} />
@@ -375,22 +376,23 @@ export function AgentPanelV4Composer({
             )}
           </div>
           {overLimit ? (
-            <div
+            <V4Row
               data-board="agent.selection-chip.over-limit"
-              className="flex min-h-7 shrink-0 flex-wrap items-center gap-x-1.5 rounded-nomi-sm bg-nomi-warning-soft pl-2 pr-1 text-caption text-nomi-warning-ink"
+              className="min-h-7 shrink-0 flex-wrap gap-y-0 rounded-nomi-sm bg-nomi-warning-soft pl-2 pr-1 text-caption text-nomi-warning-ink"
             >
               <span id={reasonId} role="status">{blockedReason}</span>
-              <button
-                type="button"
-                className="ml-auto h-6 whitespace-nowrap rounded-pill px-2 font-semibold hover:bg-nomi-warning-edge focus-visible:ring-1 focus-visible:ring-nomi-accent"
+              <WorkbenchButton
+                variant="text"
+                size="sm"
+                className="h-6 shrink-0 rounded-pill px-2 font-semibold text-nomi-warning-ink hover:bg-nomi-warning-edge hover:text-nomi-warning-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
                 onClick={() => {
                   nodes.slice(limit).forEach(node => node.onRemove())
                   editorRef.current?.view.focus()
                 }}
               >
                 {t('agentPanelV4.canvasKeep', { limit })}
-              </button>
-            </div>
+              </WorkbenchButton>
+            </V4Row>
           ) : blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
         </div>
       ) : null}

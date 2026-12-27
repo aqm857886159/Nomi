@@ -126,7 +126,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       expect(toolbar).not.toBeNull()
       expect(toolbar?.getAttribute('data-board')).toBe('u2.image-toolbar.shell')
       const buttons = [...toolbar!.querySelectorAll('button')]
-      expect(buttons[0]?.getAttribute('aria-label')).toBe('交给助手')
+      expect(buttons[0]?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'zh-CN' }))
       expect(buttons.slice(1).length).toBeLessThanOrEqual(6)
       for (const btn of buttons) {
         expect(btn.className).toContain('h-7')
@@ -172,7 +172,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       useWorkbenchStore.setState({ projectAgentDockCollapsed: true })
       useResidentComposerFocusStore.setState({ request: null })
       const first = container.querySelector('button')!
-      expect(first.getAttribute('aria-label')).toBe('Ask Nomi')
+      expect(first.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'en' }))
       await act(async () => first.click())
       expect(useWorkbenchStore.getState().projectAgentDockCollapsed).toBe(false)
       expect(useResidentComposerFocusStore.getState().request).not.toBeNull()

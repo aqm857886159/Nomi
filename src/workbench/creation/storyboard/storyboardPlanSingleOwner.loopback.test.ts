@@ -13,6 +13,7 @@ import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } fr
 import { normalizePayload } from '../../project/projectNormalize'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { enStoryboardEditor } from '../../../i18n/locales/storyboardEditor'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { intentStampMeta } from '../../capability/landedShotIntent'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -528,7 +529,8 @@ describe('Preserve manual changes in a document plan', () => {
       expect(reply, reply.text).toMatchObject({ ok: true })
       expect(graph().nodes.find(n => n.id === node.id)?.prompt).toContain('两三枝绿叶')
       const message = [reply.text, reply.userSees].join('\n')
-      expect(message).not.toMatch(/NOT on the canvas|Place on canvas/i)
+      expect(message).not.toMatch(/NOT on the canvas/i)
+      expect(message.toLowerCase()).not.toContain(enStoryboardEditor.placeOnCanvas.toLowerCase())
       expect(reply.userSees).toContain(node.id)
       expect(message).toContain('shot-1')
       expect(message).toContain(node.id)
@@ -561,7 +563,8 @@ describe('Preserve manual changes in a document plan', () => {
       expect(reply.text).toContain('shot-1 prompt 原稿有、新稿没有 ["阿桥跑进巷子"]')
       expect(reply.text).not.toMatch(/停在门外|我手改的第二镜|shot-2 prompt 原稿有、新稿没有/)
       expect(lines.find(line => line.includes(held.id))).toMatch(/kept|protected/i)
-      expect(reply.userSees).not.toMatch(/NOT on the canvas|Place on canvas/i)
+      expect(reply.userSees).not.toMatch(/NOT on the canvas/i)
+      expect(reply.userSees?.toLowerCase()).not.toContain(enStoryboardEditor.placeOnCanvas.toLowerCase())
     } finally {
       lane.dispose()
       graph().restoreSnapshot({ nodes: [], edges: [], groups: [] })
