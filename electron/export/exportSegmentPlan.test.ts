@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NomiRenderAsset, NomiRenderClip } from "./exportManifest";
-import { evaluateBodyStreamCopyEligibility, planVisualTrackSegments, type VisualTrackUnit } from "./exportSegmentPlan";
+import { emitSeamTransition, evaluateBodyStreamCopyEligibility, planVisualTrackSegments, type VisualTrackUnit } from "./exportSegmentPlan";
 import type { ExportProfile } from "./exportTypes";
 
 const profile: ExportProfile = {
@@ -114,5 +114,24 @@ describe("planVisualTrackSegments", () => {
     });
     expect(plan.canConcatSequentially).toBe(false);
     expect(plan.segments).toEqual([]);
+  });
+
+  it("restores constant frame_rate with exact reciprocal rational before xfade for FFmpeg 7+ (including 29.97fps)", () => {
+    const filters: string[] = [];
+    emitSeamTransition({
+      fromTailLabel: "from_tail",
+      toHeadLabel: "to_head",
+      transition: { fromClipId: "a", toClipId: "b", type: "dissolve", durationFrames: 6 },
+      durationFrames: 6,
+      fps: 29.97,
+      profile: { ...profile, fps: 29.97 },
+      backgroundColor: "black",
+      seamKey: "s0",
+      outLabel: "seam_out",
+      filters,
+    });
+    expect(filters[0]).toContain("settb=100/2997,setpts=N,fps=2997/100:start_time=0:round=near[clip_s0_xf_from]");
+    expect(filters[1]).toContain("settb=100/2997,setpts=N,fps=2997/100:start_time=0:round=near[clip_s0_xf_to]");
+    expect(filters[2]).toContain("[clip_s0_xf_from][clip_s0_xf_to]xfade=transition=fade:");
   });
 });

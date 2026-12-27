@@ -129,6 +129,19 @@ export function frameTimebase(fps: number): string {
   return `${numerator / divisor}/${denominator / divisor}`;
 }
 
+/**
+ * `fps=` 滤镜使用与 `frameTimebase(fps)` 互为精确倒数的整数比（如 29.97 → `2997/100`）：
+ * FFmpeg 7.0+ 的 `setpts` 会将 `outlink->frame_rate` 清空为 `1/0`，而 `xfade` 强制要求两路输入
+ * 具备一致的常数 `frame_rate` 且 `time_base = 1/frame_rate`。
+ */
+function frameRateRational(fps: number): string {
+  if (Number.isInteger(fps)) return String(fps);
+  const numerator = Math.round(fps * 1_000);
+  const denominator = 1_000;
+  const divisor = gcd(numerator, denominator);
+  return `${numerator / divisor}/${denominator / divisor}`;
+}
+
 /** 构造精确帧数的合法 BT.709 黑场段（用 `len + 1` 生成再 `trim=end_frame=len` 杜绝 29.97fps 取整少帧）。 */
 export function emitExactBlackSegment(options: {
   width: number;
@@ -251,10 +264,11 @@ export function emitSeamTransition(options: {
     return;
   }
 
+  const rate = frameRateRational(fps);
   const from444 = labelForClip(seamKey, "xf_from");
   const to444 = labelForClip(seamKey, "xf_to");
-  filters.push(`[${fromTailLabel}]format=yuv444p,${BT709_SETPARAMS},settb=${tb},setpts=N[${from444}]`);
-  filters.push(`[${toHeadLabel}]format=yuv444p,${BT709_SETPARAMS},settb=${tb},setpts=N[${to444}]`);
+  filters.push(`[${fromTailLabel}]format=yuv444p,${BT709_SETPARAMS},settb=${tb},setpts=N,fps=${rate}:start_time=0:round=near[${from444}]`);
+  filters.push(`[${toHeadLabel}]format=yuv444p,${BT709_SETPARAMS},settb=${tb},setpts=N,fps=${rate}:start_time=0:round=near[${to444}]`);
   filters.push(
     `[${from444}][${to444}]xfade=transition=fade:duration=${formatSeconds(secondsFromFrames(durationFrames, fps))}:offset=0,` +
       `trim=end_frame=${durationFrames},settb=${tb},setpts=N,format=${profile.pixelFormat},${BT709_SETPARAMS}[${outLabel}]`,

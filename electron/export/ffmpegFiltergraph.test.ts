@@ -527,6 +527,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("xfade=transition=fade:duration=0.2:offset=0,trim=end_frame=6");
+    // FFmpeg 7.0+ 的 setpts 会将 frame_rate 置为 1/0，xfade 两路输入必须紧接显式 CFR fps 滤镜。
+    expect(plan.filterComplex.match(/settb=1\/30,setpts=N,fps=30:start_time=0:round=near\[clip_[^\]]+_xf_(?:from|to)\]/g)).toHaveLength(2);
     expect(plan.filterComplex).toContain("tpad=stop_mode=clone:stop=5");
     expect(plan.filterComplex).toContain("concat=n=3:v=1:a=0,settb=1/30,setpts=N[vcomposite]");
     expect(plan.filterComplex).not.toContain("blend=all_expr");
