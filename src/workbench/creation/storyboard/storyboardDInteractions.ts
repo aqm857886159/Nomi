@@ -1,10 +1,10 @@
-import type { TFunction } from 'i18next'
-import type { AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
 import { DEFAULT_IMAGE_SECONDS } from '../../generationCanvas/model/buildClipFromGenerationNode'
 import { effectiveShotDurationSec, type PlanShot, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { shotBindsAnchor } from './shotRow/shotRowModel'
+import type { AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
+import type { TFunction } from 'i18next'
 
 /** D 段周边交互的纯函数 owner：视图只投影这些结果，不另存一份状态快照。 */
 
@@ -62,39 +62,23 @@ export function buildStoryboardPlaybackQueue(
   })
 }
 
-/** 由同一份播放队列生成预览序列，保留空镜头的位置和每镜的同步音频。 */
-export function buildStoryboardPlaybackSequence(
-  queue: readonly StoryboardPlaybackItem[],
-  t: TFunction,
-): AssetPreviewSequenceItem[] {
+/** 播放清单 → 预览窗要的一格一格：没生成的镜头也占一格，念「第 N 镜还没生成」。 */
+export function storyboardPlaybackSequence(queue: readonly StoryboardPlaybackItem[], t: TFunction): AssetPreviewSequenceItem[] {
   return queue.map((item) => {
-    const asset = item.mediaUrl
-      ? {
-          id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-playback`,
-          kind: item.mediaKind ?? 'image',
-          name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-          renderUrl: item.mediaUrl,
-          source: 'canvas' as const,
-          origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-        }
-      : {
-          id: `storyboard-empty-${item.shot.index}`,
-          kind: 'image' as const,
-          name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
-          renderUrl: '',
-          source: 'project' as const,
-          origin: { source: 'project' as const, projectId: '', relativePath: '' },
-        }
-    const audio = item.audioUrl
-      ? {
-          id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-audio`,
-          kind: 'audio' as const,
-          name: t('storyboardEditor.playback.audioForShot', { index: item.shot.index }),
-          renderUrl: item.audioUrl,
-          source: 'canvas' as const,
-          origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
-        }
-      : undefined
-    return { asset, audio, durationSec: item.durationSec, playable: item.playable, label: t('storyboardEditor.playback.notGeneratedShot', { index: item.shot.index }) }
+    const index = item.shot.index
+    const origin = { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${index}` }
+    const id = item.runtime.exec.node?.id ?? index
+    const name = t('storyboardEditor.playback.shotLabel', { index })
+    return {
+      asset: item.mediaUrl
+        ? { id: `${id}:storyboard-playback`, kind: item.mediaKind ?? 'image', name, renderUrl: item.mediaUrl, source: 'canvas', origin }
+        : { id: `storyboard-empty-${index}`, kind: 'image', name, renderUrl: '', source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } },
+      audio: item.audioUrl
+        ? { id: `${id}:storyboard-audio`, kind: 'audio', name: t('storyboardEditor.playback.audioForShot', { index }), renderUrl: item.audioUrl, source: 'canvas', origin }
+        : undefined,
+      durationSec: item.durationSec,
+      playable: item.playable,
+      label: t('storyboardEditor.playback.notGeneratedShot', { index }),
+    }
   })
 }

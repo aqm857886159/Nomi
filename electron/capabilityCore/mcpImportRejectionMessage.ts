@@ -17,5 +17,7 @@ export function mcpImportRejectionMessage(fileName: string, rejection: MediaImpo
       return `${name}：磁盘放不下（文件 ${formatMediaBytes(rejection.fileBytes)}，可用 ${formatMediaBytes(rejection.freeBytes)}，这次导入需要 ${formatMediaBytes(rejection.neededBytes)}）。请先释放磁盘空间。`
     case 'over-hard-cap':
       return `${name}：超过这个入口的上限（文件 ${formatMediaBytes(rejection.fileBytes)}，上限 ${formatMediaBytes(rejection.capBytes)}${rejection.because ? `，${rejection.because}` : ''}）。请压缩文件后再导入。`
+    case 'unreadable-photo':
+      return `${name}：这张照片打不开，文件可能已经损坏。请换一张，或让用户重新导出后再试。`
   }
 }

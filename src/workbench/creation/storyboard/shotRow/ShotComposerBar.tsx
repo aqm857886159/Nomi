@@ -10,6 +10,7 @@ import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
+import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { buildStoryboardModeChangeParams, storyboardModelPick } from './storyboardComposerModel'
 
 /**
@@ -39,7 +40,7 @@ type Props = {
   /** 行内「生成 / 重试」；缺省 = 不渲染主按钮（如已生成态）。 */
   onGenerate?: (() => void) | undefined
   /**
-   * 这一镜正在跑。忙态同时是**闸**：`disabled` 让第二下点不进去（2026-09-11 用户实测连点三下 = 排队三次）。
+   * 这一镜正在跑。忙态同时是**闸**：第二下点了不动（2026-09-11 用户实测连点三下 = 排队三次）。
    */
   generating?: boolean
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
@@ -56,6 +57,7 @@ export default function ShotComposerBar({
   shot, variantId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
 }: Props): JSX.Element {
   const { t } = useTranslation()
+  const labelCost = useStoryboardRowCost(shotPriceKey(shot))
   const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
@@ -122,6 +124,7 @@ export default function ShotComposerBar({
             busy: generating,
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
+            labelCost,
             onClick: onGenerate,
             ariaLabel: t('storyboardEditor.frame.generateAria', { index: shot.index }),
             attrs: { 'data-storyboard-generate-state': generating ? 'busy' : 'idle' },

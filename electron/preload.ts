@@ -162,6 +162,11 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     show: (payload: unknown) => ipcRenderer.invoke("nomi:notifications:show", payload),
   },
   projects: {
+    onChanged: (callback: () => void) => {
+      const notify = () => callback();
+      ipcRenderer.on("nomi:projects:changed", notify);
+      return () => { ipcRenderer.removeListener("nomi:projects:changed", notify); };
+    },
     listAsync: () => ipcRenderer.invoke("nomi:projects:list-async"),
     create: (record: unknown) => invokeSync("nomi:projects:create", record),
     read: (projectId: string) => invokeSync("nomi:projects:read", projectId),

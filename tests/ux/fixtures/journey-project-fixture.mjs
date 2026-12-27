@@ -30,7 +30,7 @@ const FPS = 30
 const IMAGE_FRAMES = 90
 
 /**
- * 6 个镜头，内容取自引导示例片「修好一个小机器人」（`src/workbench/onboarding/demoProject.ts`）。
+ * 6 个镜头，内容取自示例片「修好一个小机器人」（`src/siteDemo/kit/robotStoryboard.ts`）。
  * 六个独立镜头保留文稿、节点和时间轴对应关系；图片内容是已存在的解码测试图案，不冒充故事成片。
  */
 const SHOTS = [

@@ -74,7 +74,7 @@ type ChunkTranslationKey =
   | 'studio.generationCanvas'
   | 'studio.aiAssistantEntry'
   | 'studio.spendConfirmation'
-  | 'studio.journeyTour'
+  | 'studio.firstFilm'
   | 'studio.filePreview'
   | 'studio.browser'
   | 'studio.globalAssetWindow'

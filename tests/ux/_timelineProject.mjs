@@ -61,7 +61,7 @@ export async function fullscreenReachable(win) {
  * viewport 是窗口大小，不给就是走查常用的那个。
  */
 export function timelineProject(id, timeline, fixtures = [], viewport = { width: 1280, height: 933 }) {
-  const generationCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } }
+  const generationCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [] }
   // 长片的内容要一次建进项目：建好以后再改项目文件，软件会当成「另一台电脑有新版本」拦在门口。
   const staged = makeTempDir(`nomi-${id}-assets-`)
   const { nodes = [], ...content } = typeof timeline === 'function' ? timeline(staged) : { timeline }

@@ -12,6 +12,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { laneFailureOfThrown, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
+import { unchangedRead } from './laneContextBudget.mjs';
 import { settleLaneToolResult, toolCallArgsInTranscript, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
@@ -189,10 +190,13 @@ export function createLaneToolHooks(deps: {
       pi.on('tool_result', async (event) => {
         trace.phase?.finalize(event.toolCallId, true);
         try {
-          return settleLaneToolResult({
+          const settled = settleLaneToolResult({
             toolCall: { id: event.toolCallId, name: event.toolName },
             args: event.input, result: event, isError: event.isError, options, gate, directlyApplied, toolInput,
           });
+          const same = settled || event.isError ? undefined
+            : unchangedRead(session, options.tools, { toolName: event.toolName, args: event.input, content: event.content });
+          return same === undefined ? settled : { content: [{ type: 'text' as const, text: same }] };
         } catch (error) {
           // pi 会吞掉这里抛出的错、把原结果当成功交出去；收尾没做成就如实说失败。
           return { content: [{ type: 'text' as const, text: renderLaneToolFailure(laneFailureOfThrown(event.toolName, error)) }], details: {}, isError: true };

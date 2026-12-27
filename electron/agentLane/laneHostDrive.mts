@@ -2,7 +2,7 @@
 // （`lanePiSession.mts` 打开它）。这里只留它没有的：排队的话归谁、这一轮记在哪句话名下、界面看到的状态、重开以后怎么接。
 import { randomUUID } from 'node:crypto';
 import type { AgentEvent } from '@earendil-works/pi-agent-core';
-import type { AgentSession, AgentSessionEvent, CompactionSettings } from '@earendil-works/pi-coding-agent';
+import type { AgentSession, AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 import {
   isContextOverflow, isRecoverableLength,
   type Api, type AssistantMessage, type CredentialStore, type JsonValue, type Model, type Models, type Provider, type RetryPolicy,
@@ -15,7 +15,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { isLaneInputMessage, isLaneResumeMessage, LANE_RESUME_MESSAGE_TYPE } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
-import { recordSupersededReadEdits, summarizeLaneConversation } from './laneContextBudget.mjs';
+import type { LaneContextMeter } from './laneContextMeter.mjs';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import {
   continuationTurnId, interruptedToolCalls, replayInterruptedToolCalls, trackRunningTool,
@@ -27,7 +27,9 @@ import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_
 import { createLaneRequestComposer } from './laneRequestComposer.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
+import { editLaneSummary } from './laneSummaryEdits.mjs';
 import { keepThinkingChoice } from './laneThinkingStart.mjs';
+import { createLaneTidying } from './laneTidying.mjs';
 import { createLaneToolHooks } from './laneToolHooks.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
@@ -56,7 +58,7 @@ export function createLaneHostDrive(deps: {
   provider: Provider;
   credentials: CredentialStore;
   getThinkingLevel: () => LaneThinkingLevel;
-  compactionSettings: CompactionSettings;
+  meter: LaneContextMeter;
   retryPolicy: RetryPolicy;
   turn: ReturnType<typeof createLaneTurnBudget>;
   toolInput: ReturnType<typeof createLaneToolInputBoundary>;
@@ -97,7 +99,13 @@ export function createLaneHostDrive(deps: {
     getLiveOperation: () => liveOperation, consumedContext: composer.consumedContext,
     appendCustomDuringOrAfterRun: deps.appendCustomDuringOrAfterRun, publish,
   });
-  const summaryStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
+  const tidying = createLaneTidying({
+    laneName, session, options, model, meter: deps.meter, retry: deps.retryPolicy, publish,
+    streamFn: createLaneStreamFn(models, options, { rewritePayload: false }),
+    tools: deps.executableTools,
+    stopped: () => liveOperation?.abortRequested === true,
+    failed: () => liveOperation?.tidyError !== undefined,
+  });
   const isOver = (op: LiveLaneOperation) => op.abortRequested || isClosed();
 
   // ── pi 的那一份对话：第一次真要用时才打开（光是翻看旧对话，不往文件里写一个字）。
@@ -107,7 +115,7 @@ export function createLaneHostDrive(deps: {
     const opened = await openLanePiSession({
       manager: session.manager, provider: deps.provider, credentials: deps.credentials, model, tools,
       systemPrompt: (await deps.systemPromptForRun(op.id)).prompt,
-      thinkingLevel: deps.getThinkingLevel(), compaction: deps.compactionSettings, retry: deps.retryPolicy,
+      thinkingLevel: deps.getThinkingLevel(), compaction: tidying.settings, retry: deps.retryPolicy,
       send: createLaneStreamFn(models, options),
       beforeTool: ({ toolCallId, toolName, args }, signal) => toolHooks.beforeTool(toolCallId, toolName, args, signal),
       composeRequest: async (messages) => {
@@ -124,9 +132,7 @@ export function createLaneHostDrive(deps: {
         trace.phase?.request();
         return composer.compose(op, messages);
       },
-      summarize: (event) => summarizeLaneConversation({
-        session, model, options, streamFn: summaryStreamFn, retry: deps.retryPolicy, event,
-      }),
+      summarize: tidying.summarize,
       onSummaryFailed: (error) => {
         if (liveOperation) liveOperation.tidyError = error;
         logWarn('agent', 'lane-compaction-failed', { lane: laneName }, error);
@@ -257,10 +263,8 @@ export function createLaneHostDrive(deps: {
           trace.onAssistantMessageEnd(op.id, message);
         }
         history.append(entry);
-        if (message.role === 'toolResult') {
-          await recordSupersededReadEdits(session, options.tools, entry.id);
-          stamp = trace.phase?.persisted(message.toolCallId);
-        }
+        if (message.role === 'assistant' || message.role === 'toolResult') await tidying.afterMessage();
+        if (message.role === 'toolResult') stamp = trace.phase?.persisted(message.toolCallId);
         if (message.role === 'assistant') {
           op.retry = undefined;
           op.streamingMessage = undefined;
@@ -520,11 +524,19 @@ export function createLaneHostDrive(deps: {
         (error: unknown) => { reject(error as Error); return 'failed'; },
       )).catch(() => undefined);
     }),
+    /** 创作者改了整理出来的要点。正忙着就不改：这一轮用的还是旧的那份。 */
+    editSummary: async (entryId: string, text: string): Promise<void> => {
+      if (active) throw new Error('agent_lane_busy_running');
+      for (const entry of await editLaneSummary(session, entryId, text)) history.append(entry);
+      publish();
+    },
+    tidyChoiceChanged: tidying.choiceChanged,
     /** 停下。先让点头闸和 pi 在同一刻都知道「停了」，再等收尾。返回还没说出去的话。 */
     stop: async (cause: 'stopped' | 'window-closed'): Promise<QueuedMessageRecord[]> => {
       const unsaid = takeQueue();
       gate?.cancelAll(cause);
       if (liveOperation) liveOperation.abortRequested = true;
+      tidying.stop();
       recoveryAbort?.abort();
       const aborted = pi?.abort();
       await active?.catch(() => undefined);
@@ -533,6 +545,9 @@ export function createLaneHostDrive(deps: {
       return unsaid;
     },
     setThinkingLevel: (next: LaneThinkingLevel): void => { pi?.setThinkingLevel(next); },
-    dispose: disposePi,
+    dispose: (): void => {
+      tidying.dispose();
+      disposePi();
+    },
   };
 }

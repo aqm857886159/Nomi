@@ -56,14 +56,14 @@ describe('图层分离那一格', () => {
     const width = (text: string) => text.length * 12
     const budget = width('MODE · 30L') + 6
     const step = composerYieldPick({
-      sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: texts.length,
+      sendCollapsible: false, costCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: texts.length,
       lines: (candidate) => [width(texts[candidate.summaryIndex]!)],
       available: budget,
     })
     expect(texts[step.summaryIndex]).toBe('MODE · 30L')
     // 再窄到一个字都放不下：只剩图标（空串），不截半个值。
     const iconOnly = composerYieldPick({
-      sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: texts.length,
+      sendCollapsible: false, costCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: texts.length,
       lines: (candidate) => [width(texts[candidate.summaryIndex]!)],
       available: 10,
     })
