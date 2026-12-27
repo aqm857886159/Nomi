@@ -65,8 +65,8 @@ export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | '
  * 生成页那条多高：拖过照拖的来，没拖过和预览页一样贴着内容，每一行都看得见、下面不空。这一页不画字幕，不算它。
  * 一段都没有时按一行画面算：放进第一镜时面板不跳。
  */
-export function generationTimelineHeight({ timelinePanelHeight, ...shown }: RowsShown & { timelinePanelHeight: number | null }): number {
-  const rows = (trackRowsHeight(shown) || TIMELINE_ROW_HEIGHT.main + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
+export function generationTimelineHeight({ timelinePanelHeight, timeline, timelineLanding }: RowsShown & { timelinePanelHeight: number | null }): number {
+  const rows = (trackRowsHeight({ timeline, timelineLanding }) || TIMELINE_ROW_HEIGHT.main + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
   return timelinePanelHeight ?? Math.min(TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP + rows + TIMELINE_TRACK_SCROLLBAR_RESERVE)
 }
 
