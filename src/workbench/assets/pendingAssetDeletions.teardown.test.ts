@@ -72,9 +72,10 @@ function setCanvas(projectId: string, nodes: GenerationCanvasNode[]): void {
   })
 }
 
+let editStepCounter = 0
 function toggleGesture(): void {
   const store = useGenerationCanvasStore.getState()
-  store.setNodeResultStackOpen('node-1', !store.nodes[0]?.resultStackOpen)
+  store.updateNodes([{ nodeId: 'node-1', patch: { title: `step-${++editStepCounter}` } }])
 }
 
 async function flushTicks(): Promise<void> {
