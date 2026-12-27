@@ -32,7 +32,8 @@ import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
 import { useReferenceNotice } from '../shotRow/shotReferenceEdits'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
-import { storyboardModelPick } from '../shotRow/storyboardComposerModel'
+import { storyboardModelPick, storyboardSentAspect } from '../shotRow/storyboardComposerModel'
+import ShotSentAspectNote from '../shotRow/ShotSentAspectNote'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
 import { containedBox, densityBox, frameMediaBox, isPortraitBox, sameAspectAsBox, visualColumnWidth } from '../shotRow/shotFrameGeometry'
 import { useStoryboardRowNarrow } from '../shotRow/storyboardRowDensity'
@@ -122,6 +123,8 @@ export default function StoryboardAnchorRow({
   const orderedVendorKeys = useVendorPreferenceOrder()
   const modelOption = findModelOptionByIdentifier(modelOptions, anchor.modelKey, anchor.modelVendor, orderedVendorKeys)
   const resolved = resolveShotArchetypeMode(modelOption, anchor)
+  const ownAspect = shotAspectOverride(anchor) ?? ''
+  const sentAspect = storyboardSentAspect(ownAspect, anchor, modelOption, resolved?.mode ?? null)
   const referenceNotice = useReferenceNotice()
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [menuAnchor, setMenuAnchor] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
@@ -195,6 +198,7 @@ export default function StoryboardAnchorRow({
             runtime={runtime}
             actionBusy={actionBusy}
             filmAspect={aspect}
+            anchorAspect={sentAspect ?? ownAspect}
             displayName={displayName}
             onGenerate={onGenerate}
             onRecover={onRecover}
@@ -260,6 +264,8 @@ export default function StoryboardAnchorRow({
             ) : null}
           </div>
 
+          {runtime.visual ? <ShotSentAspectNote said={ownAspect} sent={sentAspect} /> : null}
+
           {/* 提示词框：参考图 + 描述 + 底栏，与镜头行、画布节点浮框同一副长相。 */}
           <div className="flex flex-1 flex-col rounded-nomi-sm border border-nomi-line bg-nomi-paper">
             <AutoGrowTextarea
@@ -309,11 +315,13 @@ export default function StoryboardAnchorRow({
  * （角色 3:4、场景 16:9…）完整放进框里，浅底补空，左下角标它的画幅。要在网格里面渲染才读得到档位。
  */
 function AnchorFace({
-  runtime, filmAspect, displayName, onGenerate, onRecover, onOpenPreview, actionBusy,
+  runtime, filmAspect, anchorAspect, displayName, onGenerate, onRecover, onOpenPreview, actionBusy,
 }: {
   runtime: AnchorCardRuntime
   actionBusy?: boolean
   filmAspect: string
+  /** 这张卡会出来的画幅（`storyboardSentAspect`；'' = 没写，按模型默认）。 */
+  anchorAspect: string
   displayName: string
   onGenerate: () => void
   onRecover?: (() => void) | undefined
@@ -322,17 +330,16 @@ function AnchorFace({
   const { t } = useTranslation()
   const narrow = useStoryboardRowNarrow()
   const box = densityBox(frameMediaBox(filmAspect), narrow)
-  const anchorAspect = shotAspectOverride(runtime.anchor)
   const ownAspect = Boolean(anchorAspect) && !sameAspectAsBox(box, anchorAspect)
   const aspectTag = ownAspect ? (
-    <span className="absolute bottom-1 left-1 z-[3] rounded-nomi-sm bg-nomi-overlay-chip px-1 text-micro tabular-nums text-nomi-media-ink" data-storyboard-aspect-tag={anchorAspect ?? ''}>
+    <span className="absolute bottom-1 left-1 z-[3] rounded-nomi-sm bg-nomi-overlay-chip px-1 text-micro tabular-nums text-nomi-media-ink" data-storyboard-aspect-tag={anchorAspect}>
       {anchorAspect}
     </span>
   ) : null
     if (!runtime.visual) {
       return (
         <span className="inline-flex h-6 items-center rounded-pill bg-nomi-ink-10 px-2 text-micro text-nomi-ink-60">
-          {t('storyboardEditor.anchor.text')}
+          {t('storyboardEditor.anchor.stat.textOnly')}
         </span>
       )
     }
