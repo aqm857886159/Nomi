@@ -7,7 +7,7 @@ import type { GenerationProvider, GenerationProviderOutput, GenerationProviderRe
 
 /**
  * 画布那台（引擎 A）的传输，包成一个 `GenerationProvider` 挂到制作流程的提交出口后面（发动机收敛第一刀，岔路 B：
- * 先合钱口和状态，传输暂留两种实现挂同一接口）。这里**不复制任何传输代码**：交 = 运行时的 runTask（带 RUN_APPROVED_ADMISSION），
+ * 先合钱口和状态，传输暂留两种实现挂同一接口）。这里**不复制任何传输代码**：交 = 运行时的 runTask（带批的那一刻记下的报文指纹），
  * 查 = `runtime.fetchTaskResult`，都是画布今天走的那两个函数；批准已经住在 Run 的门上（手势收据），所以这里没有令牌。
  *
  * 合同里冻的就是渲染层拼好的那一份请求（`parameters = { vendor, request }`，见 `freezeCanvasExecutionContract`），
@@ -51,6 +51,8 @@ export type CanvasTaskResult = {
 export type CanvasWireRequest = { vendor: string; request: CanvasTaskRequest };
 
 type CanvasTransportExecuteOptions = {
+  /** 批的那一刻冻进信封的报文指纹（`providerRequestHash`）：运行时拿它和手里这份对，对不上一个字节都不发。 */
+  approvedRequestHash: string;
   /** Upload localization finished; verify the canvas/Run scope before dispatching the paid provider call. */
   beforeSend?: () => void | Promise<void>;
   /** Bound idempotency key forwarded out-of-band so request.extras cache fingerprints never drift. */
@@ -65,8 +67,8 @@ export function withCanvasBeforeSend<T>(guard: () => void | Promise<void>, work:
 }
 
 export type CanvasTransport = {
-  /** 运行时的 runTask，带 RUN_APPROVED_ADMISSION：同一段执行，不核令牌、不认领（这两件归 Run）。 */
-  execute: (payload: CanvasWireRequest, options?: CanvasTransportExecuteOptions) => Promise<CanvasTaskResult>;
+  /** 运行时的 runTask：同一段执行，不认领（那件归 Run）。 */
+  execute: (payload: CanvasWireRequest, options: CanvasTransportExecuteOptions) => Promise<CanvasTaskResult>;
   /** `runtime.fetchTaskResult`。 */
   fetchResult: (payload: Record<string, unknown>) => Promise<{ result: CanvasTaskResult }>;
   /**
@@ -96,15 +98,14 @@ function wire(input: Pick<GenerationProviderRequestInputV1, "parameters"> | Gene
 
 export function createCanvasTransportProvider(vendorKey: string, transport: CanvasTransport): GenerationProvider {
   const providerId = canvasProviderId(vendorKey);
-  const submit = async (request: unknown, idempotencyKey?: string): Promise<{ providerTaskId: string; raw?: unknown }> => {
+  const submit = async (request: unknown, idempotencyKey: string, approvedRequestHash: string): Promise<{ providerTaskId: string; raw?: unknown }> => {
     const payload = structuredClone(request as CanvasWireRequest);
     if (payload.vendor !== vendorKey) throw new Error(`Canvas transport ${providerId} cannot submit for ${payload.vendor}`);
     const beforeSend = beforeSendStorage.getStore();
-    const boundKey = idempotencyKey?.trim() ? bindIdempotencyKey(idempotencyKey) : undefined;
-    const executeOptions = beforeSend || boundKey
-      ? { ...(beforeSend ? { beforeSend } : {}), ...(boundKey ? { idempotencyKey: boundKey } : {}) }
-      : undefined;
-    const result = await transport.execute(payload, executeOptions);
+    const boundKey = idempotencyKey.trim() ? bindIdempotencyKey(idempotencyKey) : undefined;
+    const result = await transport.execute(payload, {
+      approvedRequestHash, ...(beforeSend ? { beforeSend } : {}), ...(boundKey ? { idempotencyKey: boundKey } : {}),
+    });
     const providerTaskId = typeof result.id === "string" ? result.id.trim() : "";
     if (!providerTaskId) throw new Error("Canvas transport returned an empty task id");
     return { providerTaskId, raw: result };
@@ -167,13 +168,14 @@ export function canvasTransportProviders(vendorKeys: readonly string[], transpor
   return vendorKeys.map((vendorKey) => createCanvasTransportProvider(vendorKey, transport));
 }
 
-/** 运行时那两个函数（懒加载：能力核不在启动时拉起整个运行时）。交 = 带 RUN_APPROVED_ADMISSION 的 runTask。 */
+/** 运行时那两个函数（懒加载：能力核不在启动时拉起整个运行时）。交 = 带批准那份指纹的 runTask。 */
 export function lazyCanvasTransport(): CanvasTransport {
   return {
     networkTransport: "app-fetch",
     execute: async (payload, options) => {
-      const [{ runTask }, { RUN_APPROVED_ADMISSION }] = await Promise.all([import("../runtime"), import("../tasks/taskSpend")]);
-      return runTask(payload, RUN_APPROVED_ADMISSION, options) as Promise<CanvasTaskResult>;
+      const [{ runTask }, { admitApprovedRequest }] = await Promise.all([import("../runtime"), import("../productionRun/runApprovedAdmission")]);
+      const { approvedRequestHash, ...rest } = options;
+      return runTask(payload, admitApprovedRequest(approvedRequestHash), rest) as Promise<CanvasTaskResult>;
     },
     recover: async (receipt, request) => (await import("../tasks/acceptedTaskResult")).recoverAcceptedTask(receipt, request as import("../runtime").TaskRequest),
     fetchResult: async (payload) => (await import("../runtime")).fetchTaskResult(payload) as Promise<{ result: CanvasTaskResult }>,

@@ -312,8 +312,11 @@ describe('工具回执从真实审批结论派生', () => {
       expectRunningGeneration(outcome.nextAction)
       expect(outcome.nextAction?.userSees).toContain('Do not call generate again for this draft.')
     } else {
-      expect(outcome.nextAction?.userSees).toMatch(/[Nn]othing was (generated|spent)/)
       expect(outcome.nextAction).not.toHaveProperty('operationId')
+      // 关掉卡 = 一镜没交，可以说没花钱。改口时逐镜结局没读回来：卡上可能已经有镜开始了，不许替账本说没花。
+      const nothingSpent = /Nothing was generated and nothing was spent/
+      if (userDecision.outcome === 'declined') expect(outcome.nextAction?.userSees).toMatch(nothingSpent)
+      else expect(outcome.nextAction?.userSees).toMatch(/could not read back which shots had already been started/)
     }
   })
 })

@@ -11,11 +11,14 @@
 //   · 唯一被端点 description 明写的干净直链字段：fetch_video_high_quality_play_url 的
 //     data.original_video_url（最高画质无水印）。抖音首选走它（一步到位）。
 //   · fetch_one_video_by_share_url（抖音/TikTok）返回原始 aweme，直链要在 aweme 里按候选路径找。
+import { randomUUID } from "node:crypto";
 import { isE2eModeEnabled } from "../shared/productionRunE2eFixtureGate";
 import { hardenedFetch } from "../hardenedFetch";
 import { firstString, isJsonRecord, trim, type JsonRecord } from "../jsonUtils";
+import type { ProviderAnswer } from "../outboundDispatchEvidence";
+import { placeAppOrder, type AppOrderOutcome } from "../productionRun/appOrder";
 import { formatTikhubErrorMessage, type TikhubErrorKind } from "../shared/contracts/tikhubErrorKinds";
-import { TIKHUB_HOSTS } from "./tikhubHosts";
+import { TIKHUB_CONNECTOR_ID, TIKHUB_HOSTS } from "./tikhubHosts";
 import { resolveTikhubHost, failoverTikhubHost } from "./tikhubRoute";
 import { buildSearchResult, extractMediaUrls } from "./referenceSearch";
 import {
@@ -35,7 +38,9 @@ export class TikhubConnectorError extends Error {
   kind: TikhubErrorKind;
   /** 上游 http status（若有），仅供日志/诊断。 */
   status?: number;
-  constructor(kind: TikhubErrorKind, message: string, status?: number) {
+  /** 对方真回了话才有。账本靠它分「当场拒了、没扣」和「说不准」。 */
+  readonly providerAnswer?: ProviderAnswer;
+  constructor(kind: TikhubErrorKind, message: string, status?: number, providerAnswer?: ProviderAnswer) {
     // ⚠️ Electron IPC 只序列化 Error.message（自定义字段 .kind 会被剥掉），所以把 kind 做成
     // 机读前缀 [tikhub:<kind>] 嵌进 message——这样跨 IPC 后渲染层仍能从 message 里稳定还原 kind，
     // 不再退化成通用「保存失败」。formatTikhubErrorMessage 是单一 owner（渲染层剥前缀只留人话）。
@@ -43,6 +48,7 @@ export class TikhubConnectorError extends Error {
     this.name = "TikhubConnectorError";
     this.kind = kind;
     this.status = status;
+    if (providerAnswer) this.providerAnswer = providerAnswer;
   }
 }
 
@@ -121,9 +127,47 @@ type TikhubDeps = {
   failover?: (failedHost: string) => Promise<string | null>;
 };
 
-/** 判「像是线路层网络问题」——据此触发一次自动切换（区别于 401/404 这类业务错，切域没意义）。 */
-function isRoutableFailure(error: unknown): boolean {
-  return error instanceof TikhubConnectorError && error.kind === "upstream";
+type TikhubRequest = { path: string; query: Record<string, string>; body?: Record<string, unknown> };
+
+function noRoute(): TikhubConnectorError {
+  return new TikhubConnectorError(
+    "no-route",
+    "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
+  );
+}
+
+/**
+ * 一次操作的线路：先挑一个能用的域，不通就换另一个，换过来就一直用它。
+ * `billed` 的每次请求记一单；只有确知没写出去才换线路再发。断在半路、超时、对方 5xx 都可能已经扣了，如实说，不替他再查一次。
+ * `free` 的随便换：多问一次不花钱。
+ */
+function tikhubLine(apiKey: string, deps: TikhubDeps) {
+  const fetchJson = deps.fetchJson || fetchTikhubJson;
+  const failover = deps.failover || failoverTikhubHost;
+  let host: string | null = null;
+  const attempt = async (request: TikhubRequest, to: string, billing: "free" | "billed"): Promise<AppOrderOutcome<JsonRecord>> => {
+    const send = () => fetchJson(request.path, request.query, apiKey, to, request.body);
+    if (billing === "billed") {
+      return placeAppOrder({
+        operationId: `tikhub-${randomUUID()}`,
+        request: { vendor: TIKHUB_CONNECTOR_ID, model: request.path, kind: "chat", prompt: "", params: {}, source: { kind: "connector" } },
+      }, send);
+    }
+    try { return { kind: "answered", reply: await send() }; }
+    catch (error) { return { kind: "not-accepted", error }; }
+  };
+  return async (request: TikhubRequest, billing: "free" | "billed"): Promise<JsonRecord> => {
+    let to: string | null = host ?? await resolveRuntimeHost(deps);
+    for (let switched = false; to; switched = true) {
+      host = to;
+      const outcome = await attempt(request, to, billing);
+      if (outcome.kind === "answered") return outcome.reply;
+      // 401 / 404 这类是对方亲口说的，换条线路也一样；不知道扣没扣的不再发。
+      if (outcome.kind === "unknown" || !(outcome.error instanceof TikhubConnectorError) || outcome.error.kind !== "upstream") throw outcome.error;
+      to = switched ? null : await failover(to);
+    }
+    throw noRoute();
+  };
 }
 
 /** 拼 query string（跳过空值）。 */
@@ -187,28 +231,31 @@ async function fetchTikhubJson(
   }
 
   const status = result.status;
+  const refused = (kind: TikhubErrorKind, message: string, code: number, envelopeFailure = false) =>
+    new TikhubConnectorError(kind, message, code, { httpStatus: status, envelopeFailure, taskIdReturned: false });
   let body: unknown;
   try {
     body = JSON.parse(result.bytes.toString("utf8"));
   } catch {
-    if (status >= 500) throw new TikhubConnectorError("upstream", `TikHub 上游 ${status}`, status);
-    throw new TikhubConnectorError("bad-response", `TikHub 返回了非 JSON（HTTP ${status}）`, status);
+    if (status >= 500) throw refused("upstream", `TikHub 上游 ${status}`, status);
+    throw refused("bad-response", `TikHub 返回了非 JSON（HTTP ${status}）`, status);
   }
-  if (!isJsonRecord(body)) throw new TikhubConnectorError("bad-response", "TikHub 响应结构异常", status);
+  if (!isJsonRecord(body)) throw refused("bad-response", "TikHub 响应结构异常", status);
 
   // ResponseModel.code 可能与 http status 不一致——两者任一非 2xx 都按错分类。
   const envelopeCode = typeof body.code === "number" ? body.code : status;
   const effective = status >= 400 ? status : envelopeCode;
   if (effective >= 400) {
     const msg = extractTikhubErrorMessage(body) || `TikHub 请求失败（${effective}）`;
-    if (effective === 401) throw new TikhubConnectorError("auth", msg, effective);
+    const answer = (kind: TikhubErrorKind) => refused(kind, msg, effective, status < 400);
+    if (effective === 401) throw answer("auth");
     // 402 余额不足与 403 权限不足处置相同（都得去 tikhub.io 处理），归一到 quota。
-    if (effective === 402 || effective === 403) throw new TikhubConnectorError("quota", msg, effective);
-    if (effective === 404) throw new TikhubConnectorError("not-found", msg, effective);
+    if (effective === 402 || effective === 403) throw answer("quota");
+    if (effective === 404) throw answer("not-found");
     // 429 单列：它只要等一下再试，不该让用户以为要充值。
-    if (effective === 429) throw new TikhubConnectorError("rate-limited", msg, effective);
-    if (effective >= 500) throw new TikhubConnectorError("upstream", msg, effective);
-    throw new TikhubConnectorError("bad-response", msg, effective);
+    if (effective === 429) throw answer("rate-limited");
+    if (effective >= 500) throw answer("upstream");
+    throw answer("bad-response");
   }
   return body;
 }
@@ -282,25 +329,18 @@ function extractVideoId(data: unknown): string | undefined {
   return id || undefined;
 }
 
-/**
- * 单个 host 上跑完整解析（抖音首选高画质端点、兜底 aweme；TikTok 抽 aweme）。
- * 抽成内部函数，让「主选 host」与「failover 后的备域」复用同一套逻辑。
- */
-async function resolveOnHost(
+/** 抖音先问高画质端点，拿不到直链再问作品详情；TikTok 只有详情。每问一次各记一单。 */
+async function resolveOnLine(
   platform: ShareUrlPlatform,
   shareUrl: string,
-  apiKey: string,
-  host: string,
-  fetchJson: NonNullable<TikhubDeps["fetchJson"]>,
+  ask: ReturnType<typeof tikhubLine>,
 ): Promise<ResolvedShareVideo> {
   if (platform === "douyin") {
     // 首选：一步拿高画质无水印直链。region=CN 让抖音返回国内 CDN（下载更快）。
-    const hq = await fetchJson(
-      "/api/v1/douyin/web/fetch_video_high_quality_play_url",
-      buildQuery({ share_url: shareUrl, region: "CN" }),
-      apiKey,
-      host,
-    );
+    const hq = await ask({
+      path: "/api/v1/douyin/web/fetch_video_high_quality_play_url",
+      query: buildQuery({ share_url: shareUrl, region: "CN" }),
+    }, "billed");
     const hqData = hq.data;
     const originalUrl = isJsonRecord(hqData) ? trim(hqData.original_video_url) : "";
     if (/^https?:\/\//i.test(originalUrl)) {
@@ -311,27 +351,11 @@ async function resolveOnHost(
         unitPriceUsd: 0.005,
       };
     }
-    // 兜底：原始 aweme 抽直链。
-    const detail = await fetchJson(
-      "/api/v1/douyin/web/fetch_one_video_by_share_url",
-      buildQuery({ share_url: shareUrl }),
-      apiKey,
-      host,
-    );
-    const playUrl = extractPlayUrlFromAweme(detail.data);
-    if (!playUrl) {
-      throw new TikhubConnectorError("no-play-url", "解析到作品，但取不到可下载的视频直链。");
-    }
-    return { platform, playUrl, videoId: extractVideoId(detail.data) };
   }
-
-  // TikTok
-  const detail = await fetchJson(
-    "/api/v1/tiktok/app/v3/fetch_one_video_by_share_url",
-    buildQuery({ share_url: shareUrl }),
-    apiKey,
-    host,
-  );
+  const detail = await ask({
+    path: platform === "douyin" ? "/api/v1/douyin/web/fetch_one_video_by_share_url" : "/api/v1/tiktok/app/v3/fetch_one_video_by_share_url",
+    query: buildQuery({ share_url: shareUrl }),
+  }, "billed");
   const playUrl = extractPlayUrlFromAweme(detail.data);
   if (!playUrl) {
     throw new TikhubConnectorError("no-play-url", "解析到作品，但取不到可下载的视频直链。");
@@ -351,46 +375,20 @@ const VERIFY_KEY_PATH = "/api/v1/tikhub/user/get_user_info";
  * 走与解析同一条边界：实测选路挑生效 host → 对鉴权账户端点发一次带 Bearer 的请求。
  *   · 2xx 且信封 code<400 → key 有效（resolve 成功）。
  *   · 401 → `auth`（key 无效/过期）；403 → `quota`；其余 http/信封错按 fetchTikhubJson 的分类冒泡。
- *   · 主选 host 像线路层网络失败（upstream）→ 自动切备域重试一次；两域都不通 → `no-route`。
+ *   · 线路不通 → 换备用域再问一次（这个端点不计费）；两域都不通 → `no-route`。
  * 空 key 直接 `missing-key`。locale 只影响探测顺序，绝不决定结果。
  */
 export async function verifyTikhubApiKey(apiKey: string, deps: TikhubDeps = {}): Promise<void> {
   if (!trim(apiKey)) {
     throw new TikhubConnectorError("missing-key", "尚未配置 TikHub API Key。");
   }
-  const fetchJson = deps.fetchJson || fetchTikhubJson;
-  const resolveHost = () => resolveRuntimeHost(deps);
-  const failover = deps.failover || failoverTikhubHost;
-
-  const host = await resolveHost();
-  if (!host) {
-    throw new TikhubConnectorError(
-      "no-route",
-      "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
-    );
-  }
-
-  try {
-    // 成功即代表鉴权通过（信封已由 fetchTikhubJson 校验 code<400，401/403 已在其中抛出）。
-    await fetchJson(VERIFY_KEY_PATH, {}, apiKey, host);
-  } catch (error) {
-    if (!isRoutableFailure(error)) throw error;
-    const alternate = await failover(host);
-    if (!alternate) {
-      throw new TikhubConnectorError(
-        "no-route",
-        "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
-      );
-    }
-    await fetchJson(VERIFY_KEY_PATH, {}, apiKey, alternate);
-  }
+  // 成功即代表鉴权通过（信封已由 fetchTikhubJson 校验 code<400，401/403 已在其中抛出）。
+  await tikhubLine(apiKey, deps)({ path: VERIFY_KEY_PATH, query: {} }, "free");
 }
 
 /**
  * 解析一条分享链接 → 无水印直链（双域名全球化）。
- * 流程：① 实测选路挑生效 host（tikhubRoute：手动锁定 / sticky / locale 序探测两域，谁健康用谁）；
- *       ② 在该 host 上解析；③ 若像线路层网络失败（upstream）→ 自动切换到备域重试一次（更新 sticky）；
- *       ④ 两域都拿不到 host → no-route（三段式「换个网络或在高级设置手动指定线路」）。
+ * 线路怎么挑、断了什么时候才换，见 `tikhubLine`。
  * locale 只影响探测顺序，绝不决定结果。
  */
 export async function resolveShareVideo(
@@ -409,32 +407,7 @@ export async function resolveShareVideo(
     );
   }
   const shareUrl = extractShareUrl(shareText);
-  const fetchJson = deps.fetchJson || fetchTikhubJson;
-  const resolveHost = () => resolveRuntimeHost(deps);
-  const failover = deps.failover || failoverTikhubHost;
-
-  const host = await resolveHost();
-  if (!host) {
-    throw new TikhubConnectorError(
-      "no-route",
-      "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
-    );
-  }
-
-  try {
-    return await resolveOnHost(platform, shareUrl, apiKey, host, fetchJson);
-  } catch (error) {
-    // 只有「像线路层网络问题」才值得切域重试（401/404 这类业务错切域没意义，原样冒泡）。
-    if (!isRoutableFailure(error)) throw error;
-    const alternate = await failover(host);
-    if (!alternate) {
-      throw new TikhubConnectorError(
-        "no-route",
-        "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
-      );
-    }
-    return await resolveOnHost(platform, shareUrl, apiKey, alternate, fetchJson);
-  }
+  return resolveOnLine(platform, shareUrl, tikhubLine(apiKey, deps));
 }
 
 // ── 找参考：跨平台检索 ─────────────────────────────────────────────────────────
@@ -465,7 +438,7 @@ export type ReferenceSearchQuery = {
 function buildSearchRequest(
   q: ReferenceSearchQuery,
   keyword: string,
-): { path: string; query: Record<string, string>; body?: Record<string, unknown> } {
+): TikhubRequest {
   const facts = REFERENCE_PLATFORM_FACTS[q.platform];
   if (q.platform === "tiktok") {
     // POST。⚠️ limit 实测上限是 20——文档写「最大 50」是错的（传 30/50 都 422）。
@@ -508,7 +481,7 @@ function buildSearchRequest(
 /**
  * 跑一次跨平台参考素材检索。
  *
- * 与 resolveShareVideo 同款的选路 + 自动切备域，不另起一套（P1）。
+ * 与 resolveShareVideo 走同一条线路和同一本账（`tikhubLine`），不另起一套（P1）。
  * 归一交给 referenceSearch.ts —— 本函数只管「怎么问」，不管「怎么读」。
  */
 export type ReferenceSearchOutcome = {
@@ -532,32 +505,7 @@ export async function searchReferences(
   if (!keyword) {
     throw new TikhubConnectorError("bad-response", "请先输入要搜的关键词。");
   }
-  const fetchJson = deps.fetchJson || fetchTikhubJson;
-  const failover = deps.failover || failoverTikhubHost;
-
-  const host = await resolveRuntimeHost(deps);
-  if (!host) {
-    throw new TikhubConnectorError(
-      "no-route",
-      "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
-    );
-  }
-
-  const req = buildSearchRequest(q, keyword);
-  let body: JsonRecord;
-  try {
-    body = await fetchJson(req.path, req.query, apiKey, host, req.body);
-  } catch (error) {
-    if (!isRoutableFailure(error)) throw error;
-    const alternate = await failover(host);
-    if (!alternate) {
-      throw new TikhubConnectorError(
-        "no-route",
-        "连不上 TikHub：主线路和大陆加速线路都探测不通。请换个网络或代理后重试；也可在高级设置里手动指定线路。",
-      );
-    }
-    body = await fetchJson(req.path, req.query, apiKey, alternate, req.body);
-  }
+  const body = await tikhubLine(apiKey, deps)(buildSearchRequest(q, keyword), "billed");
   return {
     result: buildSearchResult(q.platform, body, q.keyword, keyword),
     mediaUrls: extractMediaUrls(q.platform, body),

@@ -2,7 +2,7 @@
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconCheck, IconCopy, IconPlayerPlay, IconPlayerStop, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCheck, IconCopy, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import {
   DecisionBar,
@@ -30,6 +30,7 @@ import {
 import { CustomCallScopeSelector } from './CustomCallScopeSelector'
 import { customCallPersistedStateSignature } from './customCallEditorDirty'
 import { CustomCallContractSidebar } from './CustomCallContractSidebar'
+import { CustomCallTestLabel } from './CustomCallTestLabel'
 import { CUSTOM_CALL_NAME_CLASS, CustomCallTitle } from './CustomCallTitle'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { useCustomCallCatalogModel, useCustomCallTestRun } from './useCustomCallTestRun'
@@ -413,20 +414,9 @@ export function CustomCallEditor({
           onPrimary: saveTestedScript,
         }
         : {
-          primaryLabel: (
-            <>
-              {testBusy
-                ? <IconPlayerStop size={14} stroke={1.8} aria-hidden="true" />
-                : <IconPlayerPlay size={14} stroke={1.8} aria-hidden="true" />}
-              {test.phase === 'cancelling'
-                ? t('onboardingProviders.customCall.testStopping')
-                : test.phase === 'running'
-                  ? t('onboardingProviders.customCall.testStop')
-                  : t('onboardingProviders.customCall.testRun')}
-            </>
-          ),
+          primaryLabel: <CustomCallTestLabel phase={test.phase} />,
           onPrimary: () => { void runOrCancelTest() },
-          primaryDisabled: Boolean(unsupportedScopeReason) || test.phase === 'cancelling' || (!testBusy && !script.trim()),
+          primaryDisabled: Boolean(unsupportedScopeReason) || test.phase === 'cancelling' || (!testBusy && (aiRunning || !script.trim())),
           ...(testPrimaryHint ? { primaryHint: testPrimaryHint } : {}),
           ...(testBusy ? { tone: 'danger' as const } : {}),
         })}
@@ -443,6 +433,7 @@ export function CustomCallEditor({
             modes={scriptModes}
             selectedModeId={selectedModeId}
             savedScripts={savedScripts}
+            disabled={testBusy}
             onSelect={(modeId) => { void selectMode(modeId) }}
           />
 
@@ -464,6 +455,7 @@ export function CustomCallEditor({
                   label: t(`onboardingProviders.customCall.template.${tpl.id}` as 'onboardingProviders.customCall.template.openaiImage'),
                 }))}
                 onChange={insertTemplate}
+                disabled={testBusy}
                 ariaLabel={t('onboardingProviders.customCall.templatesMenu')}
                 placeholder={t('onboardingProviders.customCall.templatesMenu')}
                 size="xs"
@@ -482,6 +474,8 @@ export function CustomCallEditor({
                 name: target.label,
                 scope: selectedScopeLabel,
               })}
+              // 试跑中改了脚本，跑着的就不是眼前这份了：先停，再改。
+              readOnly={testBusy}
               value={script}
               onChange={(e) => setScriptForMode(selectedModeId, e.currentTarget.value)}
             />
@@ -652,6 +646,7 @@ export function CustomCallEditor({
                 <DesignButton
                   variant={aiRunning ? 'light' : 'filled'}
                   onClick={() => void runAi()}
+                  disabled={testBusy}
                   leftSection={<IconSparkles size={14} stroke={1.8} aria-hidden="true" />}
                 >
                   {aiRunning ? t('onboardingProviders.customCall.aiStop') : t('onboardingProviders.customCall.aiGenerate')}

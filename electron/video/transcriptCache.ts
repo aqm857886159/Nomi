@@ -11,14 +11,11 @@ import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { firstString, isJsonRecord } from "../jsonUtils";
+import { logError } from "../logging/logger";
 import { projectDirById, readProject } from "../projects/repository";
 import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
 import type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
 import type { TranscriptSegment } from "./shotTimeline";
-
-export type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
-export type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
-export type { TranscriptSegment } from "./shotTimeline";
 
 const DEFAULT_TRANSCRIPT_FPS = 30;
 export const DEFAULT_READ_MAX_SEGMENTS = 200;
@@ -282,12 +279,7 @@ export function clearMemoryTranscriptCache(): void {
 
 function existingProjectDir(projectId: string): string | null {
   const dir = projectDirById(String(projectId || "").trim());
-  if (!dir) return null;
-  try {
-    return fs.existsSync(dir) ? dir : null;
-  } catch {
-    return null;
-  }
+  return dir && fs.existsSync(dir) ? dir : null;
 }
 
 function transcriptCacheFilePath(projectDir: string, cacheKey: string): string {
@@ -308,7 +300,7 @@ export function readCachedTranscriptAsset(
   projectId: string,
   keys: readonly string[],
   expectedFingerprint: string,
-): { asset: TranscriptAsset; cachedPath?: string } | null {
+): TranscriptAsset | null {
   const projectDir = existingProjectDir(projectId);
   if (!projectDir) return null;
 
@@ -317,7 +309,7 @@ export function readCachedTranscriptAsset(
     const memKey = `${projectDir}::${key}`;
     const mem = memoryTranscriptCache.get(memKey);
     if (mem && mem.sourceFingerprint === expectedFingerprint && (mem.status === "complete" || mem.status === "no_audio")) {
-      return { asset: mem, cachedPath: transcriptCacheFilePath(projectDir, key) };
+      return mem;
     }
     const filePath = transcriptCacheFilePath(projectDir, key);
     if (!fs.existsSync(filePath)) continue;
@@ -327,7 +319,7 @@ export function readCachedTranscriptAsset(
       if (parsed.sourceFingerprint !== expectedFingerprint) continue;
       if (parsed.status !== "complete" && parsed.status !== "no_audio") continue;
       memoryTranscriptCache.set(memKey, parsed);
-      return { asset: parsed, cachedPath: filePath };
+      return parsed;
     } catch {
       // Corrupt cache entry: ignore so transcription recomputes cleanly.
     }
@@ -335,18 +327,19 @@ export function readCachedTranscriptAsset(
   return null;
 }
 
-export function persistCachedTranscriptAsset(projectId: string, asset: TranscriptAsset): string | undefined {
-  if (asset.status !== "complete" && asset.status !== "no_audio") return undefined;
+/** 转写是花过钱的：先记进内存再落盘。盘写不进去只记一笔日志，已经拿到手的字幕照常交出去，不说成失败。 */
+export function persistCachedTranscriptAsset(projectId: string, asset: TranscriptAsset): void {
+  if (asset.status !== "complete" && asset.status !== "no_audio") return;
   const projectDir = existingProjectDir(projectId);
-  if (!projectDir) return undefined;
+  if (!projectDir) return;
 
   const keys = Array.from(new Set([asset.sourceAssetId, asset.sourceUrl].filter(Boolean)));
-  let primaryPath: string | undefined;
   for (const key of keys) {
-    const filePath = transcriptCacheFilePath(projectDir, key);
-    writeJsonFileAtomic(filePath, asset);
     memoryTranscriptCache.set(`${projectDir}::${key}`, asset);
-    if (!primaryPath) primaryPath = filePath;
+    try {
+      writeJsonFileAtomic(transcriptCacheFilePath(projectDir, key), asset);
+    } catch (error) {
+      logError("tasks", "deconstruct.transcript-cache-write-failed", error, { projectId });
+    }
   }
-  return primaryPath;
 }
