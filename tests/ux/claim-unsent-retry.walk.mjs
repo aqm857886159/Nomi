@@ -119,6 +119,8 @@ try {
   await settle(600)
 
   // ① 林薇先选 GPT Image 2（真实域名，出网闸在连上之前拦下）→ 生成。
+  // 夹具会把 GPT Image 2 接到本机假服务商（那样第一次就出图了）；撤掉那个地址，它才走真实域名、被闸拦下。
+  await smoke.app.evaluate(() => { delete process.env.NOMI_E2E_FIXTURE_BASE_URL })
   await modelButton(hero()).click()
   await settle(400)
   await win().getByRole('option', { name: /GPT Image 2(?!\.)/ }).first().click()
