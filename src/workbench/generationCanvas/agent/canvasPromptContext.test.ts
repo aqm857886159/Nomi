@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { CanvasReadResult } from '../../../../electron/shared/agentCapabilities/canvasRead'
-import { formatCanvasForAgent, MAX_CANVAS_PROMPT_CHARACTERS } from './canvasPromptContext'
+import { formatCanvasForAgent } from './canvasPromptContext'
+import { MAX_CANVAS_PROMPT_CHARACTERS } from '../../../../electron/shared/agentCapabilities/canvasReadCompact'
 
 type CanvasReadNode = CanvasReadResult['nodes'][number]
 

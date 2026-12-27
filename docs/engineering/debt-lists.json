@@ -77,16 +77,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/agent-facing-tool-names-baseline.json",
-      "gate": "check:agent-facing-tool-names",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/announced-card-rendered-baseline.json",
-      "gate": "check:announced-card",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/boundaries-baseline.json",
       "gate": "check:boundaries",
       "kind": "debt"
@@ -104,11 +94,6 @@
     {
       "file": "scripts/control-copy-baseline.json",
       "gate": "check:controls",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/dangling-tailwind-baseline.json",
-      "gate": "check:dangling-tailwind",
       "kind": "debt"
     },
     {
@@ -187,21 +172,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/media-import-owner-baseline.json",
-      "gate": "check:media-import-owner",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/mockup-contracts-baseline.json",
-      "gate": "check:mockup-contracts",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/mockup-contracts-html-baseline.json",
-      "gate": "check:mockup-contracts",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/model-face-baseline/_meta.json",
       "gate": "scripts/check-model-face-frozen.mjs",
       "kind": "debt"
@@ -219,11 +189,6 @@
     {
       "file": "scripts/overlay-z-baseline.json",
       "gate": "check:tokens",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/platform-archetypes-baseline.json",
-      "gate": "check:platform-archetypes",
       "kind": "debt"
     },
     {
@@ -272,11 +237,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/unmapped-token-baseline.json",
-      "gate": "check:dangling-tailwind",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/vi-waitfor-timeout-baseline.json",
       "gate": "check:test-waits",
       "kind": "debt"
@@ -298,12 +258,12 @@
     },
     {
       "file": "tests/ux/feel-baseline.json",
-      "gate": "check:feel",
+      "gate": "scripts/feel-nightly.mjs",
       "kind": "debt"
     },
     {
       "file": "tests/ux/feel-exemptions.json",
-      "gate": "check:feel",
+      "gate": "scripts/feel-nightly.mjs",
       "kind": "registry"
     },
     {

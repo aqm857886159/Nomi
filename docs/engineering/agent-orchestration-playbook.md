@@ -68,7 +68,7 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
   - worktree `git log -1 --format=%cr` 时间戳是否还在推进；
   - `gh pr list` 记分 / 评论区是否有变化。
 - 静默死亡的 agent 用 `TaskStop` 停不到（id 已不在）就**直接发接力班**。接力 brief 给足盘上现场：worktree 绝对路径、停在哪个分支、未 push 的 commit（`git log origin/main..HEAD`）、已完成 / 待办清单。
-- **一切交接强制走 git / PR / docs 外化**（不靠 agent 记忆、不靠转录）：分支 = 代码现场、PR 评论区 = 最新裁决、`docs/handoff` / `docs/plan` = 冷启动接手点。开局让接力体先 `gh pr view <n> --comments` 取最新状态。
+- **一切交接强制走 git / PR / docs 外化**（不靠 agent 记忆、不靠转录）：分支 = 代码现场、PR 评论区 = 最新裁决、`docs/plan` = 冷启动接手点。开局让接力体先 `gh pr view <n> --comments` 取最新状态。
 
 **反例**：一晚死六班；能救回来全靠「commit 已进分支、方案已进 docs」——凡只活在某个会话内存里的进度，随会话一起蒸发。
 

@@ -86,6 +86,56 @@ describe('production run view', () => {
     // draft 但阶段还在（历史 run）：没有可暂停的东西，也不催用户取消。
     expect(buildProductionRunView(run({ status: 'draft', jobs: [] }), now).controls).toEqual([])
     expect(buildProductionRunView(run({ status: 'completed', jobs: [] }), now).controls).toEqual([])
+    // 参考卡提交前被删除停批：所有 needs_attention / anchor_detached 分支（含待审返工门、待取回、默认进入舞台）
+    // 都必须保留原有主动作并暴露「取消」以匹配文案承诺，且 needs_attention → cancelled 合法。
+    const anchorDetached = run({ status: 'needs_attention', stop: { reason: 'anchor_detached', at: '2026-08-08T08:09:30.000Z' } })
+    expect(buildProductionRunView(anchorDetached, now)).toMatchObject({
+      group: 'attention',
+      tone: 'danger',
+      primaryAction: 'open-stage',
+      controls: ['cancel'],
+    })
+    expect(() => transitionRun(anchorDetached, 'cancelled', anchorDetached.updatedAt)).not.toThrow()
+    const anchorDetachedWithPendingReworkGate = run({
+      status: 'needs_attention',
+      stop: { reason: 'anchor_detached', at: '2026-08-08T08:09:30.000Z' },
+      gates: [{
+        gateId: 'gate-rework-anchor-1',
+        scope: 'budget_envelope',
+        status: 'waiting',
+        planHash: 'plan-rework',
+        jobIds: ['job-2'],
+        title: 'Confirm generation spend',
+        summary: 'Approve rework',
+        createdAt: '2026-08-08T08:09:00.000Z',
+        expiresAt: '2026-08-08T08:19:00.000Z',
+      }],
+    })
+    expect(buildProductionRunView(anchorDetachedWithPendingReworkGate, now)).toMatchObject({
+      group: 'attention',
+      primaryAction: 'open-gate',
+      targetId: 'gate-rework-anchor-1',
+      controls: ['cancel'],
+    })
+    const anchorDetachedWithUnretrieved = run({
+      status: 'needs_attention',
+      stop: { reason: 'anchor_detached', at: '2026-08-08T08:09:30.000Z' },
+      jobs: [{
+        ...run().jobs[0],
+        jobId: 'job-anchor-1',
+        status: 'needs_attention',
+        providerTaskId: 'task-anchor-1',
+        errorCode: 'output_retrieval_failed',
+        errorMessage: 'NOMI_ERR::retrieval-query:: failed',
+      }],
+    })
+    expect(buildProductionRunView(anchorDetachedWithUnretrieved, now)).toMatchObject({
+      group: 'attention',
+      primaryAction: 'retry-retrieval',
+      targetId: 'job-anchor-1',
+      controls: ['cancel'],
+    })
+    expect(buildProductionRunView(run({ status: 'needs_attention', stop: { reason: 'failed', at: '2026-08-08T08:09:30.000Z' } }), now).controls).toEqual([])
   })
 
   // 2026-10-07：暂停中任务卡只给「取消制作」，状态机却不认 pausing → cancelled，点了只回一句英文报错。

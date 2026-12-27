@@ -1,4 +1,5 @@
 import { editShot } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { shotOfNode } from './storyboardNodeBinding'
 import { projectShotNode } from './storyboardProjection'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex } from '../../../generationCanvas/agent/plannedNodeMeta'
@@ -15,9 +16,9 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
   const node = canvas.nodes.find(candidate => candidate.id === nodeId)
   if (!node || !overriddenShotFields(node).includes(field)) return
   const store = useWorkbenchStore.getState()
-  const design = Object.values(store.storyboardDesignsByDocumentId).flat().find(candidate => candidate.id === node.meta?.storyboardDesignId)
-  const shot = design?.plan.shots.find(candidate => stableShotId(candidate) === node.meta?.shotId)
-  if (!design || !shot) return
+  const bound = shotOfNode(node, Object.values(store.storyboardDesignsByDocumentId).flat())
+  if (!bound) return
+  const { design, shot } = bound
   const meta: Record<string, unknown> = { ...node.meta, overriddenFields: overriddenShotFields(node).filter(candidate => candidate !== field) }
   if (action === 'adopt') {
     const value = effectiveShotValue(shot, node, field)

@@ -260,7 +260,7 @@ onModalInputLayerOpened((covers) => {
   if (!canvasSurfaceMayHandleInput()) cancelCanvasInputGestures()
 })
 
-/** 仅供单测：回到「还没按过指针」。 */
+/** 仅供单测：回到「还没按过指针」。 @internal 只给测试用 */
 export function resetShortcutSurfaceForTest(): void {
   lastPointerSurface = null
   tabbedTo = null

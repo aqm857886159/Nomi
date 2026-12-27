@@ -7,13 +7,13 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
-    "symbol": "computeFloatingToolbarPlacement"
+    "path": "src/workbench/generationCanvas/nodes/floatingToolbarClamp.ts",
+    "symbol": "nextFloatingToolbarPlacement"
   },
   "write_api": [
     {
-      "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
-      "symbol": "computeFloatingToolbarPlacement"
+      "path": "src/workbench/generationCanvas/nodes/floatingToolbarClamp.ts",
+      "symbol": "nextFloatingToolbarPlacement"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
@@ -23,5 +23,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-06",
-  "notes": "浮动工具栏位置计算与宿主外壳共享同一帧更新边界。2026-12-27 #85 S0：手写 floatingToolbarClamp.ts 已删除，边界夹取与居中对称限宽统一委托 @floating-ui/dom（computePosition + shift + size）经 NodeFloatingToolbar.tsx#computeFloatingToolbarPlacement 执行，按实测净缩放换算回本地位移保持三次提交内不动点收敛。2026-10-12：白板 opt-in avoidBottomDocks，外壳复用 useCanvasBottomDockRects + workspaceBottomDocks.resolveUsableBottomAboveDocks，不另建 dock owner。"
+  "notes": "浮动工具栏位置计算与宿主外壳共享同一帧更新边界。 2026-10-12：白板 opt-in avoidBottomDocks，外壳复用 useCanvasBottomDockRects + workspaceBottomDocks.resolveUsableBottomAboveDocks，不另建 dock owner。 极端边缘对称空间不足最小屏幕宽度时，仍由同一 nextFloatingToolbarPlacement 复用 floatingToolbarShift 保可达；有空间时恢复精确居中，不新增另一定位器。"
 }

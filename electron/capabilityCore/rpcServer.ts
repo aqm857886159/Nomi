@@ -24,11 +24,9 @@ import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcReques
 import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
 import { getProductionRunService } from '../productionRun/productionRunRuntime'
-import { handleArtifactPreviewHttpRequest, withAssetPreview } from '../productionRun/artifactPreviewHttpServer'
+import { handleArtifactPreviewHttpRequest } from '../productionRun/artifactPreviewHttpServer'
 import { setArtifactPreviewHttpOrigin } from '../productionRun/artifactProjection'
 import { startCredentialElicitationServer } from '../integrationCertification/credentialElicitationServer'
-import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
-import { getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { dispatchAndEnrich } from './mcpResultEnrichLive'
 import { rpcErrorWirePayload } from './mcpRpcError'
 import type { ApprovalReceiptAuthority } from './approvalReceipt'
@@ -365,6 +363,7 @@ function createRpcApp(
         makeGateway: (projectId) => createProjectGateway(projectId, signal),
         productionRuns,
         origin: { host: identity.origin },
+        ...(identity.hasMcpTransportClaims ? { mcpCaller: true } : {}),
         generationContext: options.generationContext,
         generationPlanning: options.generationPlanning,
         projectRevisionResolver: options.projectRevisionResolver,
@@ -392,8 +391,6 @@ function createRpcApp(
 /** 启动 RPC server，监听 127.0.0.1 随机端口。返回端口与关闭句柄。 */
 export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHandle> {
   const productionRuns = options.productionRuns ?? getProductionRunService()
-  // 交付④：同一预览 server 兼解 canvas-asset token（生成结果缩略图给非 Electron 宿主）。
-  const previewService = withAssetPreview(productionRuns, (projectId) => resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps()))
   const internalCanvasRead = options.canvasReadExecutionRuntime
     ? createInternalCanvasReadTransportAdapter({
         factory: createInternalCanvasReadVerifiedInvocationFactory({
@@ -413,7 +410,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
       req.once('aborted', abortRequest)
       res.once('close', abortOnClosedReply)
       try {
-        if (await handleArtifactPreviewHttpRequest(req, res, previewService)) return
+        if (await handleArtifactPreviewHttpRequest(req, res, productionRuns)) return
         const webRequest = await toWebRequest(req, undefined, {
           signal: requestController.signal,
           maxRequestBodySize: MAX_RPC_BODY_BYTES,

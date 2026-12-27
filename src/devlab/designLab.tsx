@@ -303,6 +303,8 @@ function mountCell(container: HTMLElement) {
   return root
 }
 
+// 字体先到再挂载：有的格子一挂上就点开菜单，菜单按那一刻的按钮位置落定；字体晚到，按钮挪了、菜单还在原处。
+await Promise.all(['Inter Variable', 'Fraunces Variable'].map((family) => document.fonts.load(`1em "${family}"`)))
 let root = mountCell(container)
 if (frameMode && params.get('orphan') === '1') {
   // 夹具有的自己钉语言，有的会点击并记住「以后再说」。第二轮要重新挂载并重新等 SingleState，

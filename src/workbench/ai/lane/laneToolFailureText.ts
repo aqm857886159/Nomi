@@ -27,6 +27,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 /**
  * 有本地文案的那些码。两处真相源 spread 进来，**这里不重列**（C4：码集合只有一个值源）。
  * `check:error-surface` 规则④ 逐条比对它与 `agentToolFailure` 词典的两种语言。
+ * @internal 只给测试用
  */
 export const AGENT_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([
   ...SURFACE_PORT_WIRE_ERROR_CODE_LIST,

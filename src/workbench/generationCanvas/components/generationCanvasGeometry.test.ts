@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  centerNodeOffset,
-  getCanvasNodeVisualSize,
-  getSelectedBounds,
-  getCanvasGroupBoxes,
-} from './generationCanvasGeometry'
+import { getCanvasNodeVisualSize, getSelectedBounds, getCanvasGroupBoxes } from './generationCanvasGeometry'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { FRAME_CONTENT_PADDING, FRAME_HEADER_RESERVE } from '../model/canvasFrameBounds'
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
@@ -36,19 +31,6 @@ describe('getCanvasNodeVisualSize — 渲染尺寸单一真相源', () => {
 })
 
 describe('几何调用点使用真实渲染尺寸', () => {
-  it('centerNodeOffset 按媒体真实预览高居中，不使用过期持久化高度', () => {
-    const node = makeNode({
-      id: 'loaded-image',
-      kind: 'image',
-      position: { x: 160, y: 140 },
-      size: { width: 360, height: 280 },
-      meta: { previewHeight: 432 },
-      result: { id: 'result-1', type: 'image', url: 'nomi-local://asset/image.jpg', createdAt: 1 },
-    })
-
-    expect(centerNodeOffset(node, { width: 1040, height: 648 }, 1)).toEqual({ x: 180, y: -32 })
-  })
-
   it('getSelectedBounds 用 per-kind 真实尺寸算包围盒（video 比 300×220 大）', () => {
     const size = getGenerationNodeDefaultSize('video')
     const node = makeNode({ id: 'v', kind: 'video', position: { x: 100, y: 0 }, size })

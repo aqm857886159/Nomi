@@ -36,7 +36,7 @@
  * 嗅探规则只有一份、是纯函数、逐条可单测——多一份就是「同一个语义两个主人」。
  */
 import type { AskUserAnswer, AskUserHostReason, AskUserOption, AskUserQuestion, AskUserReply } from '../../../../electron/shared/agentCapabilities/askUser'
-import { ASK_USER_OPTION_RANGE, ASK_USER_QUESTION_RANGE, askUserReplyText } from '../../../../electron/shared/agentCapabilities/askUser'
+import { askUserReplyText } from '../../../../electron/shared/agentCapabilities/askUser'
 
 export type V4QuestionOption = Readonly<Omit<AskUserOption, 'id'> & {
   /** 卡上必须有一个稳定的 id；模型没给就由 `questionOptions()` 按位置补 `option-N`。 */
@@ -51,7 +51,7 @@ type V4QuestionAskReason = Readonly<AskUserHostReason>
  *
  * `options` 允许为空：没给选项就只剩自由输入那一行，卡照样成立（缺参数常常就是这样）。
  * 上限**不在这里卡**——拍板的是 2–4 个，但把它做成解析期的硬截断会让「模型多给了一个」
- * 变成一条静默丢失的数据。数量的判词归 `questionOptionCountIssue()`，调用方决定怎么说。
+ * 变成一条静默丢失的数据。卡照给的数量画。
  */
 export type V4QuestionAsk = Readonly<Omit<AskUserQuestion, 'question' | 'options'> & {
   /** 解析后恒有这个字段（只给了 `missingParam` 时是空串，问句由调用方按参数名补）。 */
@@ -91,12 +91,6 @@ export type V4QuestionReply = Readonly<{
   skippedQuestionIndexes?: Readonly<NonNullable<AskUserReply['skippedQuestionIndexes']>>
 }>
 
-/**
- * 拍板的选项数量区间（2026-09-21：2–4 个）与题数区间（1–3 题）。超出不丢数据，只由调用方决定怎么说。
- * 数值**从共享契约来**：说明书里印给模型的那几个数和这里判越界用的必须是同几个数。
- */
-export const V4_QUESTION_OPTION_RANGE = ASK_USER_OPTION_RANGE
-export const V4_QUESTION_COUNT_RANGE = ASK_USER_QUESTION_RANGE
 
 function asRecord(value: unknown): Readonly<Record<string, unknown>> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
@@ -164,7 +158,7 @@ function parseOneQuestion(raw: unknown, missingParamName?: string): V4QuestionAs
  * 这次待决是不是一次提问；是就返回**整张卡**。
  *
  * 题数上限**不在这里卡**（与选项数同一条理由）：模型多给一题时截断会让它变成一条静默
- * 丢失的数据。判词归 `questionCountIssue()`，调用方决定怎么说。
+ * 丢失的数据。卡照给的数量画。
  */
 export function parseQuestionSheet(rawArgs: unknown): V4QuestionSheet | undefined {
   const record = asRecord(rawArgs)
@@ -181,47 +175,6 @@ export function parseQuestionSheet(rawArgs: unknown): V4QuestionSheet | undefine
   if (questions.length === 0) return undefined
   const reason = askReason(rawArgs)
   return Object.freeze({ questions: Object.freeze(questions), ...(reason ? { reason } : {}) })
-}
-
-/** 题数越界时的判词。`undefined` = 在区间内。 */
-export function questionCountIssue(sheet: V4QuestionSheet): 'too-many' | undefined {
-  return sheet.questions.length > V4_QUESTION_COUNT_RANGE.max ? 'too-many' : undefined
-}
-
-/** 选项数量越界时的判词。`undefined` = 在区间内。调用方决定说不说、怎么说。 */
-export function questionOptionCountIssue(ask: V4QuestionAsk): 'too-few' | 'too-many' | undefined {
-  if (ask.options.length === 0) return undefined // 只有自由输入的一张卡，合法
-  if (ask.options.length < V4_QUESTION_OPTION_RANGE.min) return 'too-few'
-  if (ask.options.length > V4_QUESTION_OPTION_RANGE.max) return 'too-many'
-  return undefined
-}
-
-/**
- * 空的时候回车什么都不做（拍板细则）。
- *
- * 写成一个函数而不是 `if (!text.trim())`：这条规则有**两个**后果，第二个才是真正会出事的
- * 那个——不提交，**也不把这次回车传给下面的 composer**（否则会发出一条空消息，或者把上一条
- * 草稿误发出去）。一个判据两处用，且它值得被单测钉住。
- */
-export function questionAnswerFromInput(text: string, questionIndex = 0): V4QuestionAnswer | undefined {
-  const trimmedText = text.trim()
-  return trimmedText ? Object.freeze({ questionIndex, text: trimmedText }) : undefined
-}
-
-/** 多选那一支：几颗一起提交，`text` 是它们的标签连起来——模型只认字。 */
-export function questionAnswerFromOptions(
-  options: readonly V4QuestionOption[], questionIndex = 0,
-): V4QuestionAnswer | undefined {
-  if (options.length === 0) return undefined
-  return Object.freeze({
-    questionIndex,
-    optionIds: Object.freeze(options.map((option) => option.id)),
-    text: options.map((option) => option.label).join('、'),
-  })
-}
-
-export function questionAnswerFromOption(option: V4QuestionOption, questionIndex = 0): V4QuestionAnswer {
-  return questionAnswerFromOptions([option], questionIndex)!
 }
 
 /**

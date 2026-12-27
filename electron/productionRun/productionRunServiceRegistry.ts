@@ -11,6 +11,7 @@ export function getRegisteredProductionRunService(): ProductionRunService {
   return registered
 }
 
+/** @internal 只给测试用 */
 export function resetRegisteredProductionRunService(): void {
   registered = null
 }

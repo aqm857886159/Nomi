@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,7 +13,6 @@ import {
 import { ExportJobStore } from "./exportJobStore";
 import type { ExportAuditManifestV1, NewExportAuditManifest } from "./exportAuditManifest";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
-import { deriveCanonicalWorkspaceRootIdentity } from "../workspace/workspaceProjectIdentity";
 
 const tempRoots: string[] = [];
 
@@ -360,7 +360,7 @@ describe("ExportJobManager", () => {
     const manager = new ExportJobManager({ projectDirs: [projectDir], clock: () => "2026-05-24T02:00:00.000Z" });
     const identity = {
       ...projectIdentity,
-      canonicalRootDigest: deriveCanonicalWorkspaceRootIdentity(projectDir).canonicalRootDigest,
+      canonicalRootDigest: crypto.createHash("sha256").update(JSON.stringify(fs.realpathSync(projectDir))).digest("hex"),
     };
     const recovered = manager.getJob("legacy-job")!;
 

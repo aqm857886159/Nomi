@@ -13,10 +13,6 @@ import {
   SurfacePortError,
 } from "./canvasReadSurfaceRegistry";
 import type { CanvasReadSurfacePortRuntime } from "./canvasReadSurfacePort";
-import type {
-  CapturedCanvasReadSnapshotPort,
-  CapturedCanvasReadSnapshotRegistry,
-} from "./canvasReadCapturedSnapshotRegistry";
 import { ProjectBindingStaleError } from "./projectLease";
 import { resolveVerifiedCanvasReadExecutionTarget } from "./verifiedCapabilityInvocation";
 
@@ -77,23 +73,11 @@ export function createCanvasReadPortResolver(
     disk: DiskCanvasReadPortDeps;
     surfaceRegistry?: CanvasReadSurfaceRegistry;
     surfacePortRuntime?: Pick<CanvasReadSurfacePortRuntime, "createPort">;
-    capturedSnapshots?: CapturedCanvasReadSnapshotRegistry;
   }>,
 ): CanvasReadPortResolver {
   const rendererPort = (captured: CapturedCanvasReadPort): CanvasReadPort => {
     if (!input.surfacePortRuntime) throw new SurfacePortError("surface_port_unavailable");
     return input.surfacePortRuntime.createPort(captured);
-  };
-  const capturedSnapshotPort = (captured: CapturedCanvasReadSnapshotPort): CanvasReadPort => {
-    if (!input.capturedSnapshots) throw new SurfacePortError("surface_port_unavailable");
-    return Object.freeze({
-      async read({ signal }) {
-        if (signal.aborted) throw new CapabilityExecutionError("capability_cancelled");
-        const dispatch = input.capturedSnapshots!.resolve(captured);
-        if (signal.aborted) throw new CapabilityExecutionError("capability_cancelled");
-        return dispatch.result;
-      },
-    });
   };
 
   return async (invocation) => {
@@ -102,7 +86,6 @@ export function createCanvasReadPortResolver(
       if (!input.surfaceRegistry) throw new SurfacePortError("surface_port_unavailable");
       return rendererPort(input.surfaceRegistry.captureProjectSessionPort(target.session));
     }
-    if (target.kind === "captured-snapshot") return capturedSnapshotPort(target.capturedPort);
 
     const captured =
       input.surfaceRegistry?.captureCommittedCanvasReadPort({

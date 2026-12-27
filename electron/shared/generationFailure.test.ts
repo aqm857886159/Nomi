@@ -2,7 +2,8 @@
 // 全部是纯函数，不碰网络；自查探针仍先装进程级 fetch 拦截 + 金丝雀（非回环一律抛）。
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { GENERATION_REASONS, PUBLIC_ERROR_CODES, actionsOfKind, decideProblem, isVendorSideKind } from './observability/errorTaxonomy'
+import { GENERATION_REASONS, actionsOfKind, decideProblem, isVendorSideKind } from './observability/errorTaxonomy'
+import { PUBLIC_ERROR_CODES } from './observability/errorTaxonomyDomains'
 import { failureActionsFor, offersPaidRerun } from './generationFailureCopy'
 import { confirmPublicError } from './generationFailureWire'
 import { readGenerationFailureEvidence } from './generationFailureDetect'

@@ -9,6 +9,7 @@ import { timelineReceiptFacts, undoTimelineReceipt } from '../ai/resident/timeli
 import { executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { editTimeline, timelineRevision } from '../timeline/kernel/timelineKernel'
 import { useWorkbenchStore } from '../workbenchStore'
+import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
 import { registerPreviewLayoutHistoryShortcut } from './historyMiddleware'
 import { registerTimelineHistoryShortcut } from '../timeline/timelineShortcuts'
 import { registerHistoryShortcut, resetShortcutSurfaceForTest } from '../shortcutSurface'
@@ -109,10 +110,10 @@ describe('timeline and layout session history', () => {
   })
 
   it('retains 20 layout edits and excludes hydration and live drag widths', () => {
-    state().setEditingPanelLayout({ sourceWidth: 300 }, false)
+    state().restoreEditingPanelLayout({ ...state().editingPanelLayout, sourceWidth: 300 })
     state().syncEditingPanelSize({ sourceWidth: 301 })
     expect(state().undoEditingPanelLayout()).toBe(false)
-    for (let width = 302; width <= 323; width++) state().setEditingPanelLayout({ sourceWidth: width })
+    for (let width = 302; width <= 323; width++) state().writeEditingPanelLayoutFromAgent({ sourceWidth: width })
     for (let width = 322; width >= 303; width--) {
       expect(state().undoEditingPanelLayout()).toBe(true)
       expect(state().editingPanelLayout.sourceWidth).toBe(width)
@@ -120,19 +121,17 @@ describe('timeline and layout session history', () => {
     expect(state().undoEditingPanelLayout()).toBe(false)
   })
 
-  it('undoes only the targeted preview command, restores keep and recalls the agent once', () => {
+  it('undoes only the targeted preview command: both cards come back, the timeline keeps its own steps', () => {
     state().addTimelineTextClip('caption', 0)
-    state().setEditingPanelLayout({ visibility: { inspector: false, assistant: false } })
-    const nonce = state().agentRecallNonce
+    state().setEditingPanelPreset('result')
+    expect(editingLayoutNow(state()).visibility).toEqual({ source: false, rightCard: false })
     state().undoEditingPanelLayout()
-    expect(state().editingPanelKeep).toBe('inspector')
-    expect(state().agentRecallNonce).toBe(nonce + 1)
+    expect(editingLayoutNow(state()).visibility).toEqual({ source: true, rightCard: true })
     expect(state().timeline.textClips).toHaveLength(1)
     const layout = state().editingPanelLayout
     state().undoTimeline()
     expect(state().timeline.textClips).toHaveLength(0)
     expect(state().editingPanelLayout).toBe(layout)
-    expect(state().agentRecallNonce).toBe(nonce + 1)
   })
 
   it.each([true, false])('routes each keyboard chord once with both preview targets populated (layout registered first = %s)', layoutFirst => {

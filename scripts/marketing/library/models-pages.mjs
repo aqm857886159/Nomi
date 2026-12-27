@@ -9,7 +9,7 @@ import {
   PRICE_CHECKED,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
@@ -154,9 +154,11 @@ function modelCard(model, locale, detailLocale) {
   return renderNodeCard({
     nodeTitle: editorial?.maker ?? '',
     title: editorial?.name ?? model.label,
-    body: locale === 'ja' ? copy.models.headlines[model.slug] : editorial?.headline ?? null,
+    // 日文详情暂时指向英文，列表保留唯一的日文简介。
+    body: locale === 'ja' ? copy.models.headlines[model.slug] : null,
     chips: intentLabels(model, locale),
-    meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name).join(' · ')}`].filter(Boolean).join('  ·  '),
+    // A provider name is one label. Wrap between providers, never inside a name.
+    meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
   }).replace(/^[ \t]+$/gm, '')
@@ -173,23 +175,12 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
   const sections = byKind.map(({ kind, items }) => `<section class="block lib-section" id="${kind}" aria-labelledby="${kind}-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2><span class="count">${items.length}</span></div>
+    <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2></div>
     <div class="card-grid">${items.map((model) => modelCard(model, locale, detailLocale)).join('\n')}</div>
   </div>
 </section>`).join('\n')
-  const compareBanner = `<section class="block" style="padding-block: 16px 8px; border-top: 0;">
-  <div class="wrap">
-    <div class="compare-banner">
-      <div>
-        <strong>${escapeText(copy.models.compareBannerTitle)}</strong>
-      </div>
-      <a class="button quiet small" href="${escapeAttr(localizedPath(locale, libraryPaths.compare))}">${escapeText(copy.models.compareBannerLink)} →</a>
-    </div>
-  </div>
-</section>`
   const main = [
     renderLibraryHero({
-      eyebrow: copy.models.eyebrow,
       titleLead: copy.models.titleLead(models.length),
       titleEmphasis: copy.models.titleEmphasis,
       lede: copy.models.lede,
@@ -200,7 +191,6 @@ export function renderModelIndex(locale, runtimeFacts, data) {
       crumbs,
       locale,
     }),
-    compareBanner,
     sections,
     renderDownloadBand(locale),
   ].join('\n')
@@ -220,7 +210,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     pageType: 'CollectionPage',
-    meta: { title: copy.models.metaTitle(models.length), description: copy.models.metaDescription(count('video'), count('image')), imageAlt: copy.models.name },
+    meta: { title: copy.models.metaTitle(models.length), description: copy.models.metaDescription(count('video'), count('image'), count('audio')), imageAlt: copy.models.name },
     alternates: localizedRoutes(path),
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
     graph: [itemList],
@@ -315,7 +305,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     ? `<div class="mp-stats" data-board="model.hero-stats">${heroStats.map((s) => `<div class="mp-stat"${s.isPrice ? ' data-hero-price-stat' : ''}><span class="mp-stat-val">${escapeText(s.value)}</span><span class="mp-stat-lbl">${escapeText(s.label)}</span></div>`).join('')}</div>`
     : ''
 
-  const makerParts = [copy.kindWord[model.kind] ?? model.kind, editorial.maker, editorial.released ?? null].filter(Boolean)
+  const makerParts = [editorial.maker, editorial.released].filter(Boolean)
   const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${PRICE_CHECKED}"` : ''
   const heroLede = formatHeroLede(editorial, resolvedEvaluations, locale)
 
@@ -334,7 +324,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     ${statsHtml}
     <div class="mp-actions" data-board="model.hero-actions">
       <a class="mp-pill is-primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>
-      <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
       <a class="mp-pill is-quiet" href="#prompts">${isZh ? '抄一条提示词' : 'Copy a prompt'}</a>
     </div>
   </div>

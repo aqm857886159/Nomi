@@ -1,11 +1,12 @@
 // 此刻显示那一份（agentFormViewStore）：按页、只在内存。跨阈值全部复位；离开项目清机器让位；什么都不落盘。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  WINDOW_SIZED_SURFACES,
   agentFormViewStoreLifetime,
   useAgentFormViewStore,
   writeMachineHold,
+  writeNarrow,
   writeNarrowShown,
-  writeWindowNarrow,
 } from './agentFormViewStore'
 
 const disk = vi.hoisted(() => {
@@ -28,41 +29,41 @@ beforeEach(() => {
 
 describe('agentFormViewStore', () => {
   it('每页各一份：改一页不动别的页', () => {
-    writeWindowNarrow(true, false)
-    writeNarrowShown('creation', 'float')
+    writeNarrow(WINDOW_SIZED_SURFACES, true, false)
+    writeNarrowShown('creation', 'open')
     writeMachineHold('generation', 'collapsed')
     const state = useAgentFormViewStore.getState()
-    expect(state.narrowBySurface).toEqual({ creation: 'float', storyboard: null, generation: null, preview: null })
+    expect(state.narrowBySurface).toEqual({ creation: 'open', storyboard: null, generation: null, preview: null })
     expect(state.machineBySurface).toEqual({ creation: null, storyboard: null, generation: 'collapsed', preview: null })
   })
 
   it('跨阈值：各页此刻的覆盖全部作废（宽回来各页是自己存的样子）；同一侧重复报不动', () => {
-    writeWindowNarrow(true, false)
-    writeNarrowShown('creation', 'float')
+    writeNarrow(WINDOW_SIZED_SURFACES, true, false)
+    writeNarrowShown('creation', 'open')
     writeMachineHold('generation', 'open')
     const before = useAgentFormViewStore.getState()
-    writeWindowNarrow(true, true)
+    writeNarrow(WINDOW_SIZED_SURFACES, true, true)
     expect(useAgentFormViewStore.getState()).toBe(before)
-    writeWindowNarrow(false, true)
+    writeNarrow(WINDOW_SIZED_SURFACES, false, true)
     const after = useAgentFormViewStore.getState()
     expect(Object.values(after.narrowBySurface).every((value) => value === null)).toBe(true)
     expect(Object.values(after.machineBySurface).every((value) => value === null)).toBe(true)
-    expect(after.narrowMotion).toBe('restore')
+    expect(after.narrowMotion).toEqual({ creation: 'restore', storyboard: 'restore', generation: 'restore', preview: null })
   })
 
   it('离开项目：机器让位清掉（它指着这个项目的节点），窗宽和窄窗点开跟着窗口不动', () => {
-    writeWindowNarrow(true, false)
-    writeNarrowShown('creation', 'float')
+    writeNarrow(WINDOW_SIZED_SURFACES, true, false)
+    writeNarrowShown('creation', 'open')
     writeMachineHold('generation', 'collapsed')
     agentFormViewStoreLifetime.releaseProject?.()
     const state = useAgentFormViewStore.getState()
     expect(state.machineBySurface.generation).toBeNull()
-    expect(state.windowNarrow).toBe(true)
-    expect(state.narrowBySurface.creation).toBe('float')
+    expect(state.narrow).toEqual({ creation: true, storyboard: true, generation: true, preview: false })
+    expect(state.narrowBySurface.creation).toBe('open')
   })
 
   it('什么都不落盘', () => {
-    writeWindowNarrow(true, true)
+    writeNarrow(WINDOW_SIZED_SURFACES, true, true)
     writeNarrowShown('preview', 'collapsed')
     writeMachineHold('preview', 'open')
     expect(disk.size).toBe(0)

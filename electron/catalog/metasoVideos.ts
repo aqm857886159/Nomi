@@ -74,7 +74,7 @@ export const METASO_VIDEO_MODELS = [
   })),
 ];
 
-/** Stable mapping identity manifest consumed by the zero-cost certification gate. */
+/** Stable mapping identity manifest consumed by the zero-cost certification gate. @internal 只给测试用 */
 export const METASO_VIDEO_MAPPING_IDS = [
   "seed-metaso-minimax-h3-text_to_video",
   "seed-metaso-minimax-h3-image_to_video",
