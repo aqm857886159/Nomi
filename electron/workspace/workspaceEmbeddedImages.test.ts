@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import * as assetBytes from "../assets/assetBytes";
+import * as paths from "./workspacePaths";
 import { localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
 import { createWorkspaceProject, readWorkspaceProject, saveWorkspaceProject, updateWorkspaceProject } from "./workspaceRepository";
 import * as locks from "./workspaceManifestLock";
@@ -174,5 +176,71 @@ describe("workspace image receipts", () => {
     const observations = { ab, ba, changes, background: owners(background?.payload), count,
       safe: fs.readFileSync(saved).equals(bytes), replacement: fs.readFileSync(imagePath(a.result.url)).equals(jpeg(2)) };
     expect(observations).toEqual({ ab: [true, true], ba: [true, true], changes: 1, background: [true], count: 2, safe: true, replacement: true });
+  });
+
+  it("reads each original once for a four-image receipt shared by all results", async () => {
+    const { images, primary, save, imagePath, file } = fixture();
+    const frame = jpeg(4);
+    // 只改等长的 JPEG 注释，长度相同，内容不同。
+    const tagged = (id: number) => Buffer.concat([frame.subarray(0, 2), Buffer.from([0xff, 0xfe, 0, 3, id]), frame.subarray(2)]);
+    const batch = [1, 2, 3, 4].map(tagged);
+    const raw = receipt(batch.map(inline));
+    const history = batch.map((bytes, i) => ({
+      type: "image", taskId: raw.data.id, ...primary(bytes, `shot-${i}.jpg`), raw,
+    }));
+    const draft = { runs: [{ taskId: raw.data.id, assetId: history[0]!.assetId, raw }], history };
+    const expected = receipt(history.map(item => item.url));
+    const original = imagePath(history[0]!.url);
+    const replace = () => {
+      fs.writeFileSync(original + ".new", tagged(5));
+      fs.renameSync(original + ".new", original);
+    };
+    let probes = 0;
+    let swap = false;
+    const create = paths.createAssetProbe;
+    const probe = vi.spyOn(paths, "createAssetProbe").mockImplementation(async root => {
+      const check = await create(root);
+      return async relative => {
+        probes++;
+        if (swap && relative.endsWith("shot-1.jpg")) {
+          swap = false;
+          replace();
+        }
+        return check(relative);
+      };
+    });
+    const reads = vi.spyOn(assetBytes, "contentHashForFile");
+    const parses = vi.spyOn(assetBytes, "parseDataUrl");
+    const measure = async (script: string) => {
+      probes = 0;
+      reads.mockClear();
+      parses.mockClear();
+      const saved = await save({ ...draft, script });
+      expect([...saved.runs, ...saved.history].map(item => item.raw)).toEqual(Array(5).fill(expected));
+      return { probes, reads: reads.mock.calls.length, parses: parses.mock.calls.length };
+    };
+    try {
+      const cold = await measure("A");
+      const warm = await measure("B");
+      const prior = fs.readFileSync(file, "utf8");
+      swap = true;
+      const [raced] = await Promise.allSettled([save({ ...draft, script: "C" })]);
+      const untouched = prior === fs.readFileSync(file, "utf8");
+      const next = await save({ ...draft, script: "D" });
+      const actual = imagePath(next.runs[0]!.raw.data.result.images[0]!.url[0]!);
+      expect(fs.readFileSync(actual).equals(batch[0]!)).toBe(true);
+      expect(fs.readFileSync(original).equals(tagged(5))).toBe(true);
+      expect(images()).toHaveLength(5);
+      const counts = { cold, warm, race: raced?.status, untouched };
+      expect(counts).toEqual({
+        cold: { probes: 8, reads: 4, parses: 4 },
+        warm: { probes: 8, reads: 0, parses: 0 },
+        race: "rejected", untouched: true,
+      });
+    } finally {
+      probe.mockRestore();
+      reads.mockRestore();
+      parses.mockRestore();
+    }
   });
 });

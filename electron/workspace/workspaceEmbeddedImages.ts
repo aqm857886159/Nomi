@@ -11,7 +11,11 @@ const digest = (value: string | Buffer) => createHash("sha256").update(value).di
 type ImageTarget = { relativePath: string; bytes?: Buffer };
 export type PreparedImages = Map<string, Map<string, ImageTarget>>;
 
-// 只缓存核过的两个摘要，不留下文件内容、回包或项目路径。同名换图后文件印记会改变。
+type ImageDigest = { hash: string; size: bigint; ext: string };
+type Candidate = { file: string; size: bigint; stamp: string; key: string; hash?: string };
+
+// 跨次只留摘要和格式，不留原图、回包或路径。原件按项目素材号和文件身份失效。
+const sourceDigests = new LRUCache<string, ImageDigest>({ max: 128 });
 const verified = new LRUCache<string, string>({ max: 128 });
 
 /** 只允许由清单事务完成这一种异步准备。修改与发布回调仍同步、各执行一次。 */
@@ -65,13 +69,56 @@ function collect(input: unknown, projectId: string) {
   return { groups, candidates };
 }
 
+/** 同批所有卡共用探测和摘要。只给实际复用的文件做发布前复核。 */
+async function originalsForSave(root: string, projectId: string) {
+  const probe = await createAssetProbe(root);
+  const checked = new Map<string, Candidate | undefined>();
+  const reused = new Map<string, Candidate>();
+  const inspect = async (relative: string): Promise<Candidate | undefined> => {
+    const found = await probe(relative);
+    if (found.state === "missing") return;
+    if (found.state !== "present") throw new Error("Image path cannot be verified");
+    const file = found.absolutePath;
+    const stat = await fs.lstat(file, { bigint: true });
+    if (!stat.isFile()) throw new Error("Image source must be a file");
+    const stamp = workspaceFileStamp(stat);
+    const key = `${stableAssetId(projectId, relative)}:${stamp}`;
+    return { file, stamp, size: stat.size, key, hash: verified.get(key) };
+  };
+  return {
+    async match(relative: string, image: ImageDigest) {
+      try {
+        if (!checked.has(relative)) checked.set(relative, await inspect(relative));
+        const candidate = checked.get(relative);
+        if (!candidate) return "missing";
+        if (candidate.size !== image.size) return "different";
+        candidate.hash ??= await contentHashForFile(candidate.file);
+        if (candidate.hash !== image.hash) return "different";
+        reused.set(relative, candidate);
+        return "same";
+      } catch {
+        return "unreadable";
+      }
+    },
+    async confirm() {
+      // 清单锁挡不住用户改素材。验后续图片时前面的原件可能被替换，不能把新地址写给旧回执。
+      for (const [relative, original] of reused) {
+        const current = await inspect(relative);
+        if (current?.stamp !== original.stamp) throw new Error("Image source changed during project save");
+        if (original.hash) verified.set(original.key, original.hash);
+      }
+    },
+  };
+}
+
 /** 只读核实。承诺新建的字节仍由清单事务发布。 */
 export async function prepareEmbeddedImages(root: string, projectId: string, input: unknown): Promise<PreparedImages | undefined> {
   const { groups, candidates } = collect(input, projectId);
   if (!groups.size) return undefined;
-  const probe = await createAssetProbe(root);
+  const originals = await originalsForSave(root, projectId);
   const result: PreparedImages = new Map();
-  const reserved = new Map<string, string>();
+  const sources = new Map<string, ImageDigest>();
+  const reserved = new Map<string, { hash: string; bytes: Buffer }>();
   for (const [key, { task, asset, urls }] of groups) {
     const targets = new Map<string, ImageTarget>();
     result.set(key, targets);
@@ -80,27 +127,22 @@ export async function prepareEmbeddedImages(root: string, projectId: string, inp
     const ordered = new Set(own ? [own] : []);
     for (const other of paths?.values() ?? []) ordered.add(other);
     for (const source of urls) {
-      const fingerprint = digest(source);
-      let decoded: ReturnType<typeof parseDataUrl> | undefined;
-      let hash: string | undefined;
-      const matches = async (relative: string, file: string) => {
-        const stat = await fs.lstat(file, { bigint: true });
-        if (!stat.isFile()) return false;
-        const stamp = workspaceFileStamp(stat);
-        const key = `${stableAssetId(projectId, relative)}:${stamp}`;
-        if (verified.get(key) === fingerprint) return true;
-        decoded ??= parseDataUrl(source);
-        if (stat.size !== BigInt(decoded.bytes.length)) return false;
-        hash ??= digest(decoded.bytes);
-        if (await contentHashForFile(file) !== hash) return false;
-        if (workspaceFileStamp(await fs.lstat(file, { bigint: true })) !== stamp) return false;
-        verified.set(key, fingerprint);
-        return true;
-      };
+      let image = sources.get(source);
+      let bytes: Buffer | undefined;
+      if (!image) {
+        const fingerprint = digest(source);
+        image = sourceDigests.get(fingerprint);
+        if (!image) {
+          const decoded = parseDataUrl(source);
+          bytes = decoded.bytes;
+          image = { hash: digest(bytes), size: BigInt(bytes.length), ext: extensionFromMime(decoded.contentType, "bin") };
+          sourceDigests.set(fingerprint, image);
+        }
+        sources.set(source, image);
+      }
       // 素材号只证明路径。逐张验内容，不按回包顺序猜，不把一组都指向首图。
       for (const relativePath of ordered) {
-        const found = await probe(relativePath);
-        if (found.state === "present" && await matches(relativePath, found.absolutePath).catch(() => false)) {
+        if (await originals.match(relativePath, image) === "same") {
           targets.set(source, { relativePath });
           break;
         }
@@ -108,22 +150,24 @@ export async function prepareEmbeddedImages(root: string, projectId: string, inp
       if (targets.has(source)) continue;
 
       // 没有关联原件：按字节落在本项目内，跨日也可找回。同名被换过内容，留下旧文件再另取名字。
-      decoded ??= parseDataUrl(source);
-      hash ??= digest(decoded.bytes);
-      const ext = extensionFromMime(decoded.contentType, "bin");
+      const { hash, ext } = image;
       for (let index = 1; ; index += 1) {
         const relativePath = `assets/generated/embedded/embedded-${hash.slice(0, 16)}${index === 1 ? "" : `-${index}`}.${ext}`;
-        if (reserved.has(relativePath) && reserved.get(relativePath) !== hash) continue;
-        const found = await probe(relativePath);
-        if (found.state !== "present") {
-          reserved.set(relativePath, hash);
-          targets.set(source, { relativePath, bytes: decoded.bytes });
-        } else if (await matches(relativePath, found.absolutePath)) {
+        const prior = reserved.get(relativePath);
+        if (prior && prior.hash !== hash) continue;
+        const state = await originals.match(relativePath, image);
+        if (state === "missing") {
+          bytes = prior?.bytes ?? bytes ?? parseDataUrl(source).bytes;
+          reserved.set(relativePath, { hash, bytes });
+          targets.set(source, { relativePath, bytes });
+        } else if (state === "same") {
           targets.set(source, { relativePath });
-        } else continue;
+        } else if (state === "unreadable") throw new Error("Image destination cannot be verified");
+        else continue;
         break;
       }
     }
   }
+  await originals.confirm();
   return result;
 }
