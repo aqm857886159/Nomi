@@ -8,7 +8,7 @@
 //   · 什么都没选、焦点不在框里：按 Tab 还是在画布上打开「添加节点」；
 //   · 空框里灰着这一镜写好的字，没按之前一个字都没写进去、一次模型都没调；
 //   · 按一下 Tab 字填上、写到的「陈默」连上；⌘Z 一次全退，灰字还在；
-//   · 点 N 才调一次文本模型，写出来的灰着，按 Tab 才进提示词；
+//   · 指着 N 写约多少；点 N 才调一次文本模型，写出来的灰着，按 Tab 才进提示词；灰字没收时指着 N 写的是「重写」；
 //   · 「/帮写 …」的要求不留在提示词里，也不发给出图；
 //   · 发出去的那一份：字和框里一样，带着陈默那张图，恰好一笔。
 //
@@ -20,7 +20,7 @@ import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { canvasFitView, collapseAgentPanel, switchWorkspace, leaveProjectIfOpen } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, recorded } from './agent-runtime-walk-support.mjs'
 
 const COMPOSER = '.generation-canvas-v2-node__composer'
@@ -30,11 +30,20 @@ const TEXT_TIMEOUT = stationTimeout({ operations: 4 })
 
 /** 两种界面语言各一个项目：这一镜写好的字、N 接的字、改完的字。 */
 const STORIES = {
-  'zh-CN': { project: '按一下就写上', name: '陈默', shot: '深夜，陈默推开便利店的门。', more: '雨水从伞尖滴到地砖上。', ask: '换成黄昏', want: '黄昏，陈默推开便利店的门。雨水从伞尖滴到地砖上。' },
-  en: { project: 'One tab to write', name: 'Chen Mo', shot: 'Late at night, Chen Mo opens the store door.', more: 'Rain drips from the umbrella onto the tiles.', ask: 'at dusk', want: 'At dusk, Chen Mo opens the store door. Rain drips from the umbrella onto the tiles.' },
+  'zh-CN': { project: '按一下就写上', name: '陈默', shot: '深夜，陈默推开便利店的门。', more: '雨水从伞尖滴到地砖上。', press: 'Nomi 帮写', again: 'Nomi 重写', ask: '换成黄昏', want: '黄昏，陈默推开便利店的门。雨水从伞尖滴到地砖上。' },
+  en: { project: 'One tab to write', name: 'Chen Mo', shot: 'Late at night, Chen Mo opens the store door.', more: 'Rain drips from the umbrella onto the tiles.', press: 'Write with Nomi', again: 'Write again with Nomi', ask: 'at dusk', want: 'At dusk, Chen Mo opens the store door. Rain drips from the umbrella onto the tiles.' },
 }
 
 const walk = await createRuntimeWalk('prompt-tab-write', { generationProvider: 'apimart', trustFixtureOrigin: true })
+
+/** 夹具的文本模型本来没有单价：给它登记一份，主进程才报得出「约多少」。 */
+function priceTextModel() {
+  const file = path.join(walk.report.tempRoot, 'settings', 'model-catalog.json')
+  const catalog = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const models = catalog.models.map((model) => (model.modelKey === FIXTURE_TEXT_MODEL
+    ? { ...model, tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, source: { url: 'https://example.com/pricing', checkedAt: '2026-12-23' } } } : model))
+  fs.writeFileSync(file, JSON.stringify({ ...catalog, models }, null, 2))
+}
 
 /** 一份分镜、一张陈默定妆图、一张从这一镜落下来还没写字的卡。 */
 function seed(locale) {
@@ -121,10 +130,20 @@ async function journey(win, locale) {
 
   // ④ 点 N：这才调一次，写出来的灰着，按 Tab 才进提示词。
   const first = walk.fixture.expectText({ label: `${locale}：点 N 接着写`, match: (body) => flattenRequestText(body).includes('"""'), reply: { type: 'text', text: story.more } })
-  await clickOrFail(win.locator(`[data-node-id="shot"] [data-board="write.n"]`), `${locale}：点 N`)
+  const write = win.locator(`[data-node-id="shot"] [data-board="write.n"]`)
+  const tip = win.locator('[role="tooltip"]').first()
+  await write.hover()
+  await expect(tip, `${locale}：指着 N 写这一下约多少`).toHaveText(new RegExp(`^${story.press} ≈.*0\\.\\d`))
+  await walk.snap(`${locale}-5-press-costs`)
+  expect(walk.fixture.requests.length, `${locale}：只是指着，没调模型`).toBe(asked)
+  await clickOrFail(write, `${locale}：点 N`)
   await recorded(first.received, `${locale}：文本模型那头收到`, TEXT_TIMEOUT)
   await expect(words, `${locale}：写出来的灰着接在后面`).toContainText(story.more, { timeout: TEXT_TIMEOUT })
   expect(await written(win), `${locale}：没按 Tab，提示词没变`).toBe(story.shot)
+  // 灰字还没收，再点就是重写、再花一次：先移开再指回来，气泡得这么写。
+  await words.hover()
+  await write.hover()
+  await expect(tip, `${locale}：灰字没收时写的是「重写」`).toHaveText(new RegExp(`^${story.again} ≈.*0\\.\\d`))
   await walk.snap(`${locale}-5-written-grey`)
   await win.keyboard.press('Tab')
   const both = locale === 'en' ? `${story.shot} ${story.more}` : story.shot + story.more
@@ -163,6 +182,7 @@ async function journey(win, locale) {
 
 let failure
 try {
+  priceTextModel()
   for (const locale of Object.keys(STORIES)) seed(locale)
   const { win } = await walk.start({ first: true })
   for (const locale of Object.keys(STORIES)) await journey(win, locale)
