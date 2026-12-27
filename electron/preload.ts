@@ -167,6 +167,11 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     read: (projectId: string) => invokeSync("nomi:projects:read", projectId),
     readAsync: (projectId: string) => ipcRenderer.invoke("nomi:projects:read-async", projectId),
     quarantineWrite: (projectId: string, items: unknown) => ipcRenderer.invoke("nomi:projects:quarantine-write", projectId, items),
+    timelineVersions: {
+      keep: (projectId: string, version: unknown) => ipcRenderer.invoke("nomi:projects:timeline-version-keep", projectId, version),
+      list: (projectId: string) => ipcRenderer.invoke("nomi:projects:timeline-version-list", projectId),
+      read: (projectId: string, id: string) => ipcRenderer.invoke("nomi:projects:timeline-version-read", projectId, id),
+    },
     diagnose: (projectId: string) => ipcRenderer.invoke("nomi:projects:diagnose", projectId),
     recover: (projectId: string) => ipcRenderer.invoke("nomi:projects:recover", projectId),
     // Keep the envelope as ordinary data across contextBridge; renderer unwraps it once.

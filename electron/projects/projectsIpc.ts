@@ -10,11 +10,13 @@ import { assertTrustedSender } from "../ipcSenderGuard";
 import { projectDirById } from "./repository";
 import { applyCanvasNodePatch } from "./projectCanvasWrite";
 import { quarantineWriteResult, type QuarantineWriteFailure, type QuarantineWriteOutcome } from "./projectQuarantine";
+import { keepTimelineVersion, listTimelineVersions, readTimelineVersion } from "./timelineVersions";
 import type { ProjectBinding } from "../shared/projectBinding";
 
 import { logError } from '../logging/logger'
 import { projectSaveFailure, type ProjectSaveFailure } from '../shared/contracts/projectSaveFailure'
 import type { IpcResult } from '../shared/contracts/ipcResult'
+import type { TimelineVersionFailure } from '../shared/contracts/timelineVersions'
 
 type RegisterSyncIpc = (channel: string, handler: (...args: never[]) => unknown) => void;
 
@@ -98,6 +100,25 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     }
     return result;
   });
+  // 片子的每一版：留一版、列出来、读一版。只往项目自己的 .nomi/timeline-versions 写；失败回包络，里面只有系统错误码。
+  const versions = <T>(channel: string, run: (projectDir: string, input: unknown) => Promise<T>) =>
+    ipcMain.handle(channel, async (event, projectId: unknown, input: unknown): Promise<IpcResult<T, TimelineVersionFailure>> => {
+      let stage: ProjectSaveFailure["stage"] = "authorize";
+      try {
+        assertTrustedSender(event);
+        stage = "save-project";
+        const projectDir = typeof projectId === "string" && projectId ? projectDirById(projectId) : null;
+        if (!projectDir) throw Object.assign(new Error("project folder not found"), { code: "ENOENT" });
+        return { ok: true, value: await run(projectDir, input) };
+      } catch (error) {
+        const reason = projectSaveFailure(error, stage);
+        logError("workspace", "timeline-version-failed", undefined, { channel, reason: reason.kind, code: reason.code, syscall: reason.syscall });
+        return { ok: false, error: "timeline-version-failed", reason };
+      }
+    });
+  versions("nomi:projects:timeline-version-keep", keepTimelineVersion);
+  versions("nomi:projects:timeline-version-list", (projectDir) => listTimelineVersions(projectDir));
+  versions("nomi:projects:timeline-version-read", readTimelineVersion);
   ipcMain.handle("nomi:projects:apply-canvas-node-patch", (event, input: unknown) => {
       assertTrustedSender(event);
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid canvas node patch");
