@@ -213,8 +213,8 @@ export function readVerbs(): VerbDeclaration[] {
   const readTranscript: VerbDeclaration = {
     name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Read cached timestamped dialogue segments of a video or audio asset.",
-      useWhen: "Needing spoken lines, frame bounds, or transcript availability.",
+      does: "Timestamped dialogue of a media asset on project frames; listens if needed.",
+      useWhen: "Needing spoken lines, frame bounds, or whether anyone speaks.",
       notWhen: "Not for keyword search (find_transcript) or waveforms (look_at_media).",
     },
     promptGuidelines: READ_GUIDELINES,

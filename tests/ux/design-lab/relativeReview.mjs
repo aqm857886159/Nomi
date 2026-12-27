@@ -4,7 +4,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { checkSelection, tilesForPart } from './pairedSelection.mjs'
-import { pairTolerance } from './visualMode.mjs'
+import { pairTolerance } from './pairTolerance.mjs'
 
 const read = file => JSON.parse(fs.readFileSync(file, 'utf8'))
 function sameNames(observed, wanted, label) {
@@ -96,29 +96,39 @@ const style = `body{max-width:1320px;margin:3rem auto;padding:0 2rem;font:16px s
 h1{font-size:26px}h2{margin-top:3rem}summary{cursor:pointer;padding:1rem 0}section{border-top:1px solid #d0d7df;margin:1.5rem 0}
 div{display:grid;gap:16px;grid-template-columns:1fr 1fr}a{color:#17609b}code{user-select:all;overflow-wrap:anywhere}`
 
+// 图号：只由「原来就有、画面变了」的那些格的名字和前后两张图决定。重跑、别处又推了一次，只要这批图没变，号就不变。
+function reviewMark(dir, changed) {
+  if (!changed.length) return ''
+  const hash = createHash('sha256')
+  for (const row of changed) {
+    hash.update(row.name + '\0')
+    for (const side of ['base', 'head']) hash.update(fs.readFileSync(path.join(dir, pixels(row, side))))
+  }
+  return hash.digest('hex').slice(0, 12)
+}
+
 export async function writeReview(dir, plan, parts) {
   const rows = collectReview(plan, parts)
   const measured = Object.assign({}, ...parts.map(part => part.durationMs))
   const timings = Object.fromEntries(plan.tiles.filter(name => measured[name] > 0).sort().map(name => [name, measured[name]]))
   fs.writeFileSync(path.join(dir, 'tile-duration-ms.json'), JSON.stringify(timings, null, 2) + '\n')
-  const changed = rows.filter(row => row.kind === 'changed').length
+  const changedRows = rows.filter(row => row.kind === 'changed')
+  const changed = changedRows.length
+  const mark = reviewMark(dir, changedRows)
   const title = plan.tiles.length + ' 格 · 变化 ' + changed + ' · 新增 ' + plan.added.length + ' · 移除 ' + plan.removed.length
   const html = ['<!doctype html><html lang="zh"><meta charset="utf-8"><title>画面对照</title><style>' + style + '</style>',
     '<h1>' + title + '</h1><div><b>主干 · ' + plan.commit.slice(0, 12) + '</b><b>候选 · ' + plan.head.slice(0, 12) + '</b></div>']
   const summary = ['### ' + title, '', plan.commit + ' → ' + plan.head + ' · ' + plan.passes + ' 轮', '']
   const screens = Object.groupBy(rows, row => row.name.split('/')[0])
-  if (rows.length) {
-    html.push('<p>打开原图检查细节。请由未参与编写的验收人在评审记录中逐屏贴出确认行，异常格单列。</p>')
-    summary.push('下载画面对照后打开 index.html。每屏需要一位未参与编写的验收人确认。', '')
+  if (changed) {
+    const line = '图看过 ' + mark
+    html.push('<p>逐格看过「变化」的 ' + changed + ' 格、确认都是你要的以后，在 PR 正文里写一句　<code>' + line + '</code></p>')
+    summary.push('下载产物 lab-review，打开 index.html，逐格看过「变化」的 ' + changed + ' 格，再在 PR 正文里写一句 `' + line + '`。', '')
   }
   for (const [screen, entries] of Object.entries(screens)) {
-    const hash = createHash('sha256').update(plan.commit).update(plan.head)
-    for (const row of entries) {
-      hash.update(row.kind + ':' + row.name)
-      for (const side of sides[row.kind]) hash.update(fs.readFileSync(path.join(dir, pixels(row, side))))
-    }
-    const mark = '已看 ' + screen + ' ' + plan.head.slice(0, 12) + ' ' + hash.digest('hex').slice(0, 16)
-    summary.push('- ' + screen + ' · ' + entries.length + ' 格 · `' + mark + '`')
+    // 少一张图就别交半份对照。
+    for (const row of entries) for (const side of sides[row.kind]) fs.accessSync(path.join(dir, pixels(row, side)))
+    summary.push('- ' + screen + ' · ' + entries.length + ' 格')
     html.push('<section><h2>' + screen + ' · ' + entries.length + ' 格</h2>')
     if (rows.length > 60) {
       const image = await overview(dir, screen, entries)
@@ -130,10 +140,11 @@ export async function writeReview(dir, plan, parts) {
       const diff = row.kind === 'changed' ? ' · <a href="' + pixels(row, 'diff') + '">差异图</a>' : ''
       html.push('<h3>' + labels[row.kind] + ' · ' + row.name + diff + '</h3><div>' + preview(row, 'base') + preview(row, 'head') + '</div>')
     }
-    html.push('</details><p>确认行　<code>' + mark + '</code></p></section>')
+    html.push('</details></section>')
   }
   fs.writeFileSync(path.join(dir, 'index.html'), html.join('\n') + '</html>\n')
-  fs.writeFileSync(path.join(dir, 'changes.json'), JSON.stringify({ ...plan, rows }, null, 2))
+  fs.writeFileSync(path.join(dir, 'changes.json'), JSON.stringify({ ...plan, mark, rows }, null, 2))
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + changed + '\nmark=' + mark + '\n')
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary.join('\n') + '\n')
   console.log(title)
   return changed
@@ -144,9 +155,7 @@ if (import.meta.main) {
   const plan = read(path.join(dir, 'selection.json'))
   const parts = plan.parts ? fs.readdirSync(path.join(dir, 'parts')).map(id => read(path.join(dir, 'parts', id, 'relative.json'))) : []
   const changed = await writeReview(dir, plan, parts)
-  // During the trial the Mac check still owns acceptance. A failed measurement
-  // above always stops the workflow. The manual regression run is strict.
-  if (changed && process.env.GITHUB_EVENT_NAME === 'pull_request') {
-    console.log('::warning::' + changed + ' tiles changed. Review the paired screenshots by screen.')
-  } else if (changed) process.exitCode = 1
+  // A failed measurement above always stops the workflow. On a pull request the
+  // Quality Gate decides whether the author has looked; a manual run is strict.
+  if (changed && process.env.GITHUB_EVENT_NAME !== 'pull_request') process.exitCode = 1
 }

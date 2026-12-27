@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { storyboardPlanToCreateNodesArgs, type StoryboardPlan } from './storyboardPlan'
 import { buildAgentModelEntries } from './availableModels'
 import type { ModelOption } from '../../../config/models'
+import { previewStoryboardPatchShots } from './storyboardPatchShots'
+import { shotKindPatch, updateShotAt } from './storyboardPlanEdits'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
 
 /**
@@ -38,6 +40,18 @@ const requestMeta = (plan: StoryboardPlan): Record<string, unknown> | undefined 
 describe('整片默认 → runner 读的那份 meta', () => {
   it('档案声明了 aspect_ratio 的模型：整片画幅真的进了请求参数', () => {
     expect(requestMeta(planOf('gpt-image-2', 'kie'))?.aspect_ratio).toBe('9:16')
+  })
+
+  it.each([
+    ['手动', (plan: StoryboardPlan) => updateShotAt(plan, 0, shotKindPatch(plan.shots[0], 'image'))],
+    ['助手', (plan: StoryboardPlan) => previewStoryboardPatchShots(plan, { operation: 'patch_shots', select: { kind: 'all' }, patch: { shotKind: 'image' } }).nextPlan],
+  ])('%s把视频镜头换成图片：清晰度、时长清掉，画幅还是片子的', (_way, toImage) => {
+    const video = planOf('seedance-2-0', 'apimart')
+    Object.assign(video.shots[0], { shotKind: 'video', durationSec: 5, params: { resolution: '720p' } })
+    const image = toImage(video)
+    expect(image.shots[0]).toMatchObject({ shotKind: 'image', params: undefined })
+    const node = storyboardPlanToCreateNodesArgs(image, { defaultImageModelKey: 'gpt-image-2', defaultImageModelVendor: 'kie' }).nodes[0]
+    expect(buildPlannedNodeMeta(node, entries)).toMatchObject({ modelKey: 'gpt-image-2', aspect_ratio: '9:16' })
   })
 
   it('行覆盖同样贯通到底', () => {

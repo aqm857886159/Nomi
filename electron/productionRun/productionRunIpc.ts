@@ -221,14 +221,15 @@ function rendererCommand(value: unknown, now: () => string): RunCommand {
   if (!Number.isInteger(raw.expectedRevision) || Number(raw.expectedRevision) < 0) {
     throw new Error("Invalid production command revision");
   }
+  const payload = rendererCommandPayload(type, raw.payload);
   return {
     commandId: identifier(raw.commandId, "command"),
     expectedRevision: Number(raw.expectedRevision),
     type,
-    payload: rendererCommandPayload(type, raw.payload),
+    payload,
     issuedAt: typeof raw.issuedAt === "string" && raw.issuedAt.trim() ? raw.issuedAt.trim() : now(),
-    // 只由通过 assertTrustedSender 的主窗口命令盖章。封存的生成授权还要由主进程签发收据。
-    ...(type === "gate.decide" || type === "job.reconcile" ? { humanGesture: true as const } : {}),
+    // 只由通过 assertTrustedSender 的主窗口命令盖章（含任务中心「从断点继续」）。封存的生成授权还要由主进程签发收据。
+    ...(type === "gate.decide" || type === "job.reconcile" || (type === "run.control" && payload.action === "resume") ? { humanGesture: true as const } : {}),
   };
 }
 

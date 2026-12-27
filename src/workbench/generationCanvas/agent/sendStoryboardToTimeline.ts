@@ -38,13 +38,11 @@ export type SendStoryboardToTimelineResult = {
 }
 
 
-function syncStoryboardAspect(designId: string | undefined) {
-  if (!designId) return
-  const state = useWorkbenchStore.getState()
-  const design = Object.values(state.storyboardDesignsByDocumentId).flat().find(item => item.id === designId)
-  if (!design) return
-  const aspect = planDefaultAspect(design.plan)
-  if (isPreviewAspectRatio(aspect)) state.setCompositionAspect(aspect, 'storyboard')
+/** 这份分镜要的画幅。和排镜头是同一步，撤销一次一起退。 */
+function aspectOfDesign(designId: string | undefined) {
+  const design = designId && Object.values(useWorkbenchStore.getState().storyboardDesignsByDocumentId).flat().find(item => item.id === designId)
+  const aspect = design ? planDefaultAspect(design.plan) : undefined
+  return isPreviewAspectRatio(aspect) ? aspect : undefined
 }
 
 function toResult(outcome: BatchAdoptionResult, total: number): SendStoryboardToTimelineResult {
@@ -91,7 +89,7 @@ export async function arrangeStoryboardToTimeline(
     units,
     skipped,
     readNodes: () => useGenerationCanvasStore.getState().nodes,
+    aspect: aspectOfDesign(storyboardDesignId),
   })
-  if (outcome.status === 'applied' && !outcome.replayed) syncStoryboardAspect(storyboardDesignId)
   return toResult(outcome, units.length)
 }

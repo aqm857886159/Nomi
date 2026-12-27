@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectHidden, expectVisible, screenshotSettled } from './_assert.mjs'
+import { uploadThroughPlus } from './_composerPlus.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickModeByName, readModeCell } from './_modeMenu.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { createRelayProject, prepareRelayVideo } from './_relayVideoWalk.mjs'
@@ -23,7 +24,6 @@ import { stationTimeout } from './_station-budget.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const PICKER = '[data-testid="asset-picker"]'
 // 没给 NOMI_SHOTS_OUT 时落到证据目录（系统临时区的 nomi-walk-*）：这条在夜跑清单里，夜跑不设这个变量，红了按它收图。
 const OUT = walkEvidenceDir({ configured: process.env.NOMI_SHOTS_OUT, absolute: true })
 // 运行时脚手架（createRuntimeWalk）的截图和报告也落同一处：一次运行一个证据目录。
@@ -76,20 +76,7 @@ function writeSourceVideo(directory) {
   return target
 }
 
-/** 经生成框「+」→ 选择器 → 上传一个文件，等生成框里的小图 +1。 */
-async function uploadFile(composer, file, what) {
-  const tiles = composer.locator('[data-asset-tile]')
-  const before = await tiles.count()
-  const rowAdd = composer.locator('[data-reference-add-entry]').first()
-  const add = (await rowAdd.count()) ? rowAdd : composer.locator('[data-asset-add-tile]').first()
-  await clickOrFail(add, `生成框的「+」（放 ${what}）`)
-  const picker = win.locator(PICKER).first()
-  await expectVisible(picker, `「+」打开选择器（放 ${what}）`)
-  await picker.locator('input[type="file"]').setInputFiles(file)
-  await expect.poll(() => tiles.count(), { message: `上传 ${what} 后生成框里的小图 +1`, timeout: stationTimeout({ operations: 2 }) }).toBe(before + 1)
-  if (await picker.isVisible().catch(() => false)) await win.keyboard.press('Escape')
-  await expectHidden(picker, '选择器收起', stationTimeout({ operations: 1 }))
-}
+const uploadFile = (composer, file, what) => uploadThroughPlus(composer, file, `生成框的「+」（放 ${what}）`)
 
 try {
   ;({ win } = await walk.start({ first: true }))

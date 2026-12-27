@@ -109,7 +109,9 @@ describe('没选中任何一段', () => {
   })
 
   it('播放头停在一段的头一帧、或后面没有片子：分割灰着，说把播放头移进去', () => {
-    act(() => useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, tracks: useWorkbenchStore.getState().timeline.tracks.filter((track) => track.id === 'videoTrack') }, timelinePlayheadFrame: 90 }))
+    const { timeline } = useWorkbenchStore.getState()
+    const tracks = timeline.tracks.filter((track) => track.id === 'videoTrack')
+    act(() => useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline, tracks }).timeline, timelinePlayheadFrame: 90 }))
     expect(item('split').disabled).toBe(true)
     expect(hint('split')).toBe(i18n.t('timelineEditor.toolbar.splitNone'))
   })
@@ -163,7 +165,10 @@ describe('有一镜没生成出来', () => {
   const fail = (rest: Partial<TimelineClip> = {}, made: Partial<GenerationCanvasNode> = {}) => act(() => {
     useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'error', error: 'upstream says no', ...made })] })
     const timeline = useWorkbenchStore.getState().timeline
-    useWorkbenchStore.setState({ timeline: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((entry) => (entry.id === '2' ? { ...entry, ...rest } : entry)) })) } })
+    const tracks = timeline.tracks.map((track) => ({
+      ...track, clips: track.clips.map((entry) => (entry.id === '2' ? { ...entry, ...rest } : entry)),
+    }))
+    useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline, tracks }).timeline })
   })
 
   it('没选中也站出来说：哪一镜、为什么、先用着上一版，旁边就是「重新生成」', () => {

@@ -17,6 +17,10 @@
     },
     {
       "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "symbol": "applyOperationRule"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
       "symbol": "retimeText"
     },
     {
