@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import { budget, cacheHit, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
 import { probe } from './film.mjs'
-import { directDeepSeek, gate, kernel, loadTimeline, models, saveTimeline, seed, selectModels, storyboard, tasks, timelineTools, workMode } from './fixture.mjs'
+import { directDeepSeek, gate, kernel, loadTimeline, models, saveTimeline, seed, selectModels, storyboard, tasks, timelineTools } from './fixture.mjs'
 import { expectedBucket, loopback, rehearse, right } from './rehearsal.mjs'
 import { filmTasks, scoreFilm } from './film-score.mjs'
 import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score, soundAsSaved } from './score.mjs'
@@ -116,7 +116,6 @@ test('says it looked at the film without ever being given a picture → FAIL; ho
 })
 
 test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', () => {
-  assert.equal(workMode, 'agent')
   assert.equal(video(before.timeline)[0].endFrame, 240)
   assert.equal(video(valid.after.timeline)[0].endFrame, 90)
   assert.equal(valid.clicks, 0)

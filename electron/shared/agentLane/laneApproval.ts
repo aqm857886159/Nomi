@@ -21,10 +21,8 @@
 import {
   capabilityIsHardGated,
   capabilityMayReuseSafeApproval,
-  capabilityWorkModeDecision,
   type CapabilityApprovalSubject,
 } from "../agentCapabilities/capabilityApprovalPolicy";
-import type { ProjectAgentWorkMode } from '../agentCapabilities/capabilityApprovalPolicy';
 
 /** 一次 lane 上的调用，在审批眼里的全部事实。前两个是身份，后四个来自能力契约。 */
 export type LaneApprovalSubject = CapabilityApprovalSubject & Readonly<{
@@ -46,7 +44,6 @@ export type LaneApprovalSubjectResolver = (request: Readonly<{
 }> | undefined;
 
 type LaneApprovalContext = Readonly<{
-  workMode: ProjectAgentWorkMode | undefined;
   /**
    * 这条 lane 现在有没有一个能问的人。
    *
@@ -89,24 +86,13 @@ export function preflightLaneApproval(
   subject: LaneApprovalSubject,
   context: LaneApprovalContext,
 ): LaneApprovalPreflight {
-  // ① 工作模式先判。`ask` 只放 read，`editSelection` 不放付费/破坏性的活。
-  const workMode = capabilityWorkModeDecision(context.workMode, subject);
-  if (!workMode.allowed) {
-    return Object.freeze({
-      state: "denied-by-policy" as const,
-      grantable: false as const,
-      reason: `${workMode.reason ?? "This work mode does not permit that action"}. `
-        + "Answer with what you found or would propose instead, or ask the user to switch the work mode.",
-    });
-  }
-
-  // ② 硬清单 + 本会话 grant，全部交给两个宿主共用的那一份判据。
+  // ① 硬清单 + 本会话 grant，全部交给两个宿主共用的那一份判据。
   const granted = context.sessionGrants.has(subject.capabilityId);
   if (capabilityMayReuseSafeApproval(subject, granted)) {
     return Object.freeze({ state: "auto-granted" as const, grantable: false as const });
   }
 
-  // ③ 要问人了——先确认这里有没有人可问。**fail-closed**，不是「没人就当批了」。
+  // ② 要问人了——先确认这里有没有人可问。**fail-closed**，不是「没人就当批了」。
   if (!context.hasUserInterface) {
     return Object.freeze({ state: "denied-by-policy" as const, grantable: false as const, reason: NO_UI_REASON });
   }

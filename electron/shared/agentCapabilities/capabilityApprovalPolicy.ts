@@ -7,31 +7,11 @@
 // 所以把**决定**搬到两条路都认识的那一层，两个宿主各留一层薄薄的**名字解析**。
 //
 // 分界画在哪：
-//   · **决定**（本文件）——只认能力契约上的事实（`effect` / `effectClass` / `requiresPlanReview`）。
+//   · **决定**（本文件）——只认能力契约上的事实（`effectClass` / `requiresPlanReview`）。
 //   · **名字解析**（各宿主）——旧宿主按 pi 别名查（`resolveCapabilityAlias`），
 //     lane 按契约 id 查（lane 的工具名 `nomi_storyboard_write` 不是别名，是这个面自己的名字）。
 //     这一半**本来就该**各写各的：不同的面对同一个能力有不同的名字，那是投影不是分歧。
-import type { CapabilityEffect, CapabilityEffectClass } from "./capabilityContract";
-
-/**
- * User-facing execution posture (#194 §14.1 三档：Ask / 编辑选中 / Agent). This
- * axis describes what surface of the project the Agent may touch while shaping a
- * task — read-only advice, only the frozen selection, or cross-object planning —
- * and is intentionally independent from approval/spend policy, which remains an
- * explicit Host-owned snapshot. Changing the work mode never widens approval.
- *   - `ask`           解释/比较/建议，不写项目
- *   - `editSelection` 只对当前冻结的选中范围提修改（受选区约束的编辑模式）
- *   - `agent`         跨对象规划并执行允许的多步任务
- */
-export const PROJECT_AGENT_WORK_MODES = ["ask", "editSelection", "agent"] as const;
-export type ProjectAgentWorkMode = (typeof PROJECT_AGENT_WORK_MODES)[number];
-
-/** Safe default for legacy turns that predate the resident work-mode picker. */
-const DEFAULT_PROJECT_AGENT_WORK_MODE: ProjectAgentWorkMode = "agent";
-
-function projectAgentWorkModeOf(value: ProjectAgentWorkMode | undefined): ProjectAgentWorkMode {
-  return value ?? DEFAULT_PROJECT_AGENT_WORK_MODE;
-}
+import type { CapabilityEffectClass } from "./capabilityContract";
 
 /**
  * 用户在 Agent 面板上选的挡位（2026-10-12 用户拍板：只有两档）。快照而非授权——领域 / ProductionRun 的闸仍是权威。
@@ -64,13 +44,11 @@ export function projectAgentApprovalPolicyOf(
 /**
  * 一次调用在**审批**眼里的全部事实。
  *
- * 三个字段全部来自能力契约，没有一个是调用方现编的——这正是「效果声明住在档案里、
+ * 契约那几格全部来自能力契约，没有一个是调用方现编的——这正是「效果声明住在档案里、
  * 通用系统负责读」（P4）。`effectClass` 允许 `undefined`：未登记的别名解不出效果类，
  * 而**解不出就是最危险的那一档**（下面每条规则都对它 fail-closed）。
  */
 export type CapabilityApprovalSubject = Readonly<{
-  /** 契约的 `effect`（`read` / `reversible_write` / `destructive` / `paid`）。 */
-  effect: CapabilityEffect | undefined;
   /** 契约（或它的 `operationEffectClasses`）为这次调用定的效果类。 */
   effectClass: CapabilityEffectClass | undefined;
   /** 契约自己说「这份载荷是一份用户必须先读的计划」——每一次都当次确认，不借用之前的授权。 */
@@ -110,8 +88,6 @@ export type CapabilityApprovalSubject = Readonly<{
   hostMustConfirm?: boolean;
 }>;
 
-type CapabilityWorkModeDecision = Readonly<{ allowed: boolean; reason?: string }>;
-
 /**
  * 谁都不能自动批的那一族（方案 §1.1「硬清单独立于档位」）。
  *
@@ -145,30 +121,6 @@ export function capabilityIsHardGated(subject: CapabilityApprovalSubject): boole
   if (subject.alwaysAsksUser) return true;
   if (subject.requiresPlanReview) return true;
   return subject.effectClass !== "reversible_local";
-}
-
-/**
- * 把渲染层选的工作姿态在**宿主边界**上执行一次。模型提示词只是引导，这里才是拦得住的地方。
- *
- * 未登记的别名对两个窄档 fail-closed：宿主证明不了它是只读的，也证明不了它只碰选区。
- */
-export function capabilityWorkModeDecision(
-  mode: ProjectAgentWorkMode | undefined,
-  subject: CapabilityApprovalSubject,
-): CapabilityWorkModeDecision {
-  const workMode = projectAgentWorkModeOf(mode);
-  if (workMode === "agent") return { allowed: true };
-  if (workMode === "ask") {
-    return subject.effect === "read"
-      ? { allowed: true }
-      : { allowed: false, reason: "Ask mode only permits read-only Agent actions" };
-  }
-  // 编辑选中：可以读、可以提可撤销的改动，但不许开始付费/破坏性的活。
-  // 具体的冻结选区仍由 target/precondition 那道闸负责，这里只管效果类。
-  if (subject.effect === "read" || subject.effectClass === "reversible_local") {
-    return { allowed: true };
-  }
-  return { allowed: false, reason: "Edit-selection mode only permits read or reversible selection edits" };
 }
 
 /**

@@ -293,11 +293,14 @@ describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠�
     const messages = Array.from({ length: 6 }, (_, i) =>
       batch(denied, named(name, { bad: limit === 2 ? 0 : i })))
     const { requests, bodies, results, events } = await runLane([messages], {
-      approval: { workMode: () => 'ask', hasUserInterface: false, spendPolicy: () => ({ mode: 'request' }) },
+      approval: { resolveSubject: ({ toolName, args }) => (args as { moves?: unknown }).moves ? {
+        subject: { toolName, capabilityId: 'timeline.write', effectClass: 'reversible_local', requiresPlanReview: false, destructiveHint: false },
+        denialReason: 'Blocked by the host policy',
+      } : undefined, hasUserInterface: false, spendPolicy: () => ({ mode: 'request' }) },
       extraTools: createExtendedLaneTools({ execute: async () => { throw new Error('Unexpected edit') } })
         .filter(tool => tool.name === name),
     })
-    expect(results[0]!.text).toContain('Ask mode only permits read-only Agent actions')
+    expect(results[0]!.text).toContain('Blocked by the host policy')
     expect(failureOf(results[1]!)?.code).toBe('tool_arguments_invalid')
     expect(requests).toBe(limit + 1)
     expect(bodies[limit - 1]).not.toContain('move_clips has failed')

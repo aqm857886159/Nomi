@@ -24,7 +24,6 @@ import {
 
 function subject(overrides: Partial<CapabilityApprovalSubject> = {}): CapabilityApprovalSubject {
   return {
-    effect: "paid",
     effectClass: "spend",
     requiresPlanReview: false,
     destructiveHint: false,
@@ -39,14 +38,14 @@ describe("硬清单独立于档位", () => {
   });
 
   it("不可逆 / 外部 destructiveHint / 解不出效果类：同上", () => {
-    expect(capabilityMayReuseSafeApproval(subject({ effect: "destructive", effectClass: "irreversible" }), true)).toBe(false);
-    expect(capabilityMayReuseSafeApproval(subject({ effect: "reversible_write", effectClass: "reversible_local", destructiveHint: true }), true)).toBe(false);
-    expect(capabilityMayReuseSafeApproval(subject({ effect: undefined, effectClass: undefined }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ effectClass: "irreversible" }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ effectClass: "reversible_local", destructiveHint: true }), true)).toBe(false);
+    expect(capabilityMayReuseSafeApproval(subject({ effectClass: undefined }), true)).toBe(false);
   });
 
   // 阳性对照：这把尺子量得出「放行」，否则上面每一条都会因为它恒为 false 而无意义。
   it("可撤销的本地改动在两档下都免问（`step` 档已删，不再有「连本地写入也每次问」的一档）", () => {
-    const reversible = subject({ effect: "reversible_write", effectClass: "reversible_local" });
+    const reversible = subject({ effectClass: "reversible_local" });
     for (const mode of PROJECT_AGENT_APPROVAL_MODES) expect(capabilityApprovalDecision({ mode }, reversible)).toBe("run");
   });
 
@@ -96,7 +95,7 @@ describe("宿主面：哪一档的付费由策略代答", () => {
  */
 describe("hostMustConfirm 只抬不降，且不伪造档位", () => {
   const reversible = (overrides: Partial<CapabilityApprovalSubject> = {}): CapabilityApprovalSubject =>
-    subject({ effect: "reversible_write", effectClass: "reversible_local", ...overrides });
+    subject({ effectClass: "reversible_local", ...overrides });
 
   it("抬：本来在两档下都免问的可撤销改动，被它拦成逐次确认", () => {
     expect(capabilityMayReuseSafeApproval(reversible(), false)).toBe(true);

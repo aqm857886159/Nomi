@@ -87,31 +87,35 @@ test('C27/C43 · auto-granted canvas write reports direct undoable application w
   assert.doesNotMatch(result, /gen-v2-|op-/);
 });
 
-// 系统提示里「用户当前的设置」只说跟着设置变的：发起生成先不先问、问答模式下什么不能动。它必须跟着用户此刻的设置走，
+// 系统提示里「用户当前的设置」只说跟着设置变的：发起生成先不先问、没有窗口可问时什么不能动。它必须跟着用户此刻的设置走，
 // 不能停在打开 lane 那一刻；跟设置无关的工具一行都没有（它们自己的说明里写着）。
+const settingsLines = (request: { body: { messages?: unknown } }): string[] => {
+  const system = (request.body.messages as Array<{ role: string; content: unknown }>)
+    .filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
+  const [, section = ''] = system.split(`${desktopT('agent.authority.heading')}\n`);
+  return section.split('\n\n')[0].split('\n');
+};
+const everyExtendedTool = () => createExtendedLaneTools({ execute: async () => ({ ok: true, text: 'fixture' }) });
+
 test('C27 · the settings section follows the current settings and names only what they change', async t => {
   let mode: 'request' | 'direct' = 'request';
-  let workMode: 'agent' | 'ask' = 'agent';
-  const f = await createLaneFixture(t, [closing, closing, closing], { hasUserInterface: true, spendPolicy: () => ({ mode }), workMode: () => workMode });
-  const lane = await f.openLane({ ...f.options, tools: createExtendedLaneTools({ execute: async () => ({ ok: true, text: 'fixture' }) }) });
+  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, spendPolicy: () => ({ mode }) });
+  const lane = await f.openLane({ ...f.options, tools: everyExtendedTool() });
   await lane.execute({ kind: 'prompt', text: '看一下' });
   mode = 'direct';
   await lane.execute({ kind: 'prompt', text: '再看一下' });
-  workMode = 'ask';
-  await lane.execute({ kind: 'prompt', text: '只问不改' });
-  const said = (i: number) => {
-    const system = (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>)
-      .filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
-    const [, section = ''] = system.split(`${desktopT('agent.authority.heading')}\n`);
-    return section.split('\n\n')[0].split('\n');
-  };
-  assert.deepEqual(said(0), [`- generate: ${desktopT('agent.authority.confirmSpend')}`]);
-  assert.deepEqual(said(1), [`- generate: ${desktopT('agent.authority.directSpend')}`]);
-  const denied = said(2);
-  assert.equal(denied.length, 1, 'tools denied for the same reason share one line');
-  assert.ok(denied[0].endsWith(`: ${desktopT('agent.authority.denied')}`));
-  const names = denied[0].slice('- '.length).split(': ')[0].split(', ');
-  assert.ok(names.includes('add_clips') && names.includes('generate') && !names.includes('read_timeline'));
+  assert.deepEqual(settingsLines(f.http.requests[0]), [`- generate: ${desktopT('agent.authority.confirmSpend')}`]);
+  assert.deepEqual(settingsLines(f.http.requests[1]), [`- generate: ${desktopT('agent.authority.directSpend')}`]);
+});
+
+test('C27 · with no window to ask in, the tools it refuses share one line', async t => {
+  const f = await createLaneFixture(t, [closing], { hasUserInterface: false, spendPolicy: () => ({ mode: 'request' }) });
+  const lane = await f.openLane({ ...f.options, tools: everyExtendedTool() });
+  await lane.execute({ kind: 'prompt', text: '看一下' });
+  const refused = settingsLines(f.http.requests[0]).filter(line => line.endsWith(`: ${desktopT('agent.authority.denied')}`));
+  assert.equal(refused.length, 1, 'tools denied for the same reason share one line');
+  const names = refused[0].slice('- '.length).split(': ')[0].split(', ');
+  assert.ok(names.includes('delete_from_canvas') && names.includes('export_video') && !names.includes('read_timeline'));
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {

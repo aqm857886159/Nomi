@@ -40,21 +40,6 @@ test('sandbox unavailable does not auto-allow bash, with or without a window', a
   assert.equal((await gate(false, false).preflight({ toolCallId: 'shell', toolName: 'bash', args: { command: 'echo fixture' } }, undefined)).decision, 'denied-by-policy');
 });
 
-test('native resolver cannot make write tools available in ask work mode', async () => {
-  const instance = createLaneApprovalGate({ specs: [], spendPolicy: () => ({ mode: 'request' }), workMode: () => 'ask', hasUserInterface: true,
-    resolveSubject: createLaneNativeApprovalResolver({ projectDir: '/project', sandboxActive: true, effects: LANE_CODING_TOOL_EFFECTS }) });
-  assert.equal((await instance.preflight({ toolCallId: 'write', toolName: 'write', args: {} }, undefined)).decision, 'denied-by-policy');
-  assert.equal((await instance.preflight({ toolCallId: 'read', toolName: 'read', args: {} }, undefined)).decision, 'auto-granted');
-});
-
-
-test('hard-list publication remains disallowed in edit-selection mode', async () => {
-  const instance = createLaneApprovalGate({ specs: [],
-    workMode: () => 'editSelection', hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
-    resolveSubject: createLaneNativeApprovalResolver({ projectDir: '/project', sandboxActive: true, effects: LANE_CODING_TOOL_EFFECTS }) });
-  assert.equal((await instance.preflight({ toolCallId: 'publish', toolName: 'bash', args: { command: 'git push origin main' } }, undefined)).decision, 'denied-by-policy');
-});
-
 // T-ED-02：工具回执要说真话，就得问得到「这一次到底是怎么过闸的」。
 // 闸是这件事的唯一 owner；此前它根本不对外说，于是回执只能查一张静态表。
 test('the gate remembers how each call actually passed, and forgets it when the host says so', async () => {

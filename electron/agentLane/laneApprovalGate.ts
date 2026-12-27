@@ -37,7 +37,7 @@ import type {
 } from "../shared/agentLane/laneContracts";
 import { aliasBoundInputOf, modelToolCapabilityId, toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
-import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
+import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 
 type LaneApprovalRequest = Readonly<{
   toolCallId: string;
@@ -68,7 +68,6 @@ export interface LaneApprovalGateOptions {
    * 必填：漏接时模型会被告知「先弹费用卡」，而用户选的是「直接生成」。给函数不给快照，等待期改挡位是允许的。
    */
   spendPolicy(): ProjectAgentApprovalPolicy;
-  workMode?(): ProjectAgentWorkMode | undefined;
   /**
    * 这条 lane 有没有一个能问的人。MCP stdio / 走查 / 后台批一律 `false`，
    * 预检直接 `denied-by-policy`，不静默放行（`laneApproval.ts` 的 `NO_UI_REASON`）。
@@ -223,7 +222,6 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
       // 认不出的工具名给一个不会撞上任何真能力的 id：它解不出契约，于是
       // `effectClass` 是 `undefined`，于是每条判据都对它 fail-closed。
       capabilityId: capabilityId ?? `unknown:${toolName}`,
-      effect: contract?.effect,
       effectClass: capabilityEffectClassOf(contract, args),
       ...capabilityPlanReviewOf(contract, args),
       // 「这个能力就是问用户一句」。从契约上原样带过来，不在这里按工具名判——
@@ -245,10 +243,10 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     const verdict = resolved?.denialReason
       ? { state: 'denied-by-policy' as const, grantable: false as const, reason: resolved.denialReason }
       : preflightLaneApproval(subject, {
-          workMode: options.workMode?.(), hasUserInterface: options.hasUserInterface,
+          hasUserInterface: options.hasUserInterface,
           sessionGrants: request.forceConfirmation ? new Set<string>() : sessionGrants,
         });
-    // 只把「要问人」改成放行：工作模式 / 没有可问的人那两道拒绝原样不动。
+    // 只把「要问人」改成放行：没有可问的人那道拒绝原样不动。
     const decided = verdict.state === 'awaiting-user' && request.nothingToRevoke && !subject.hostMustConfirm
       ? { state: 'auto-granted' as const, grantable: false as const }
       : verdict;

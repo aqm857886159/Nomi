@@ -13,10 +13,10 @@ import type { CapabilityApprovalSubject } from "./capabilityApprovalPolicy";
 const REQUEST = { mode: "request" } as never;
 const DIRECT = { mode: "direct" } as never;
 
-const base: CapabilityApprovalSubject = { effect: undefined, effectClass: undefined, requiresPlanReview: false, destructiveHint: false };
-const reversible: CapabilityApprovalSubject = { ...base, effect: "reversible_write", effectClass: "reversible_local" };
-const paid: CapabilityApprovalSubject = { ...base, effect: "paid", effectClass: "spend" };
-const irreversible: CapabilityApprovalSubject = { ...base, effect: "destructive", effectClass: "irreversible" };
+const base: CapabilityApprovalSubject = { effectClass: undefined, requiresPlanReview: false, destructiveHint: false };
+const reversible: CapabilityApprovalSubject = { ...base, effectClass: "reversible_local" };
+const paid: CapabilityApprovalSubject = { ...base, effectClass: "spend" };
+const irreversible: CapabilityApprovalSubject = { ...base, effectClass: "irreversible" };
 
 const decide = (policy: unknown, subject: CapabilityApprovalSubject): "run" | "ask" =>
   capabilityApprovalDecision(policy as never, subject);

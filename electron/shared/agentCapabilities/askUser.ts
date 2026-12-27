@@ -176,8 +176,7 @@ export const askUserPendingArgsSchema = z.object({
 /**
  * 提问能力的契约。
  *
- * · `effect: "read"` —— 它一个字节都不改。因此 `ask` / `editSelection` 两个窄工作模式下
- *   它照样能用：**任何模式下模型都有权说「我不确定」**，那是比动手更安全的一步。
+ * · `effect: "read"` —— 它一个字节都不改。模型什么时候都有权说「我不确定」，那是比动手更安全的一步。
  * · `alwaysAsksUser` —— 见 `capabilityContract.ts` 的字段注释。没有它，一个 `read` 动词会被
  *   `capabilityMayReuseSafeApproval` 直接放行，于是这次「提问」会在用户还没看见卡的时候
  *   自己过去——模型收到一句空答案，用户什么都没被问到。

@@ -1,6 +1,7 @@
 import { classifyCommand } from '../shared/agentCapabilities/codingCommandPolicy';
+import { verbEffectClass } from '../shared/agentCapabilities/verbDeclaration';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval';
-import { isLaneCommand, laneToolApprovalFacets, type LaneToolEffect } from '../shared/agentLane/laneToolContract';
+import { isLaneCommand, type LaneToolEffect } from '../shared/agentLane/laneToolContract';
 
 /** Main-process effects are trusted. Model arguments cannot add a tool or relax a shell verdict. */
 export function createLaneNativeApprovalResolver(input: {
@@ -14,7 +15,7 @@ export function createLaneNativeApprovalResolver(input: {
     const subject = {
       toolName: request.toolName,
       capabilityId: `native:${request.toolName}`,
-      ...laneToolApprovalFacets(effect),
+      effectClass: verbEffectClass(effect),
       requiresPlanReview: false,
       destructiveHint: false,
     };
@@ -33,7 +34,7 @@ export function createLaneNativeApprovalResolver(input: {
     return {
       subject: {
         ...subject,
-        ...(verdict.tier === 'hard-list' ? { effect: 'destructive' as const, effectClass: 'irreversible' as const } : {}),
+        ...(verdict.tier === 'hard-list' ? { effectClass: 'irreversible' as const } : {}),
         capabilityId: pattern ? `native:${request.toolName}:${pattern}` : subject.capabilityId,
       },
       forceConfirmation: true,

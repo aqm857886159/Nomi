@@ -8,7 +8,6 @@ import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolC
 const gate = () => createLaneApprovalGate({
   specs: LANE_DEFERRED_TOOL_CATALOG,
   hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
-  workMode: () => 'agent',
 })
 
 describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
@@ -50,7 +49,7 @@ describe('时间轴改动与撤销不出卡，别的确认一张不少', () => {
   })
 
   it.each(['delete_from_canvas', 'export_video'])('%s 照旧先出卡', async (toolName) => {
-    const lane = createLaneApprovalGate({ specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }), workMode: () => 'agent' })
+    const lane = createLaneApprovalGate({ specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     expect(LANE_MODEL_TOOL_CATALOG.concat(LANE_DEFERRED_TOOL_CATALOG).some((spec) => spec.name === toolName)).toBe(true)
     const controller = new AbortController()
     const waiting = lane.preflight({ toolCallId: toolName, toolName, args: {} }, controller.signal)

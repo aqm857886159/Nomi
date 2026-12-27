@@ -9,24 +9,24 @@ import { laneApprovalGrantable, preflightLaneApproval, type LaneApprovalSubject 
 
 const READ: LaneApprovalSubject = {
   toolName: "nomi_canvas_read", capabilityId: "canvas.read",
-  effect: "read", effectClass: "reversible_local", requiresPlanReview: false, destructiveHint: false,
+  effectClass: "reversible_local", requiresPlanReview: false, destructiveHint: false,
 };
 const WRITE: LaneApprovalSubject = {
   toolName: "nomi_canvas_write", capabilityId: "canvas.write",
-  effect: "reversible_write", effectClass: "reversible_local", requiresPlanReview: false, destructiveHint: false,
+  effectClass: "reversible_local", requiresPlanReview: false, destructiveHint: false,
 };
 const PLAN: LaneApprovalSubject = { ...WRITE, toolName: "patch_shots", requiresPlanReview: true };
 const PAID: LaneApprovalSubject = {
   toolName: "nomi_start_generation", capabilityId: "generation.gate",
-  effect: "paid", effectClass: "spend", requiresPlanReview: false, destructiveHint: false,
+  effectClass: "spend", requiresPlanReview: false, destructiveHint: false,
 };
 const DESTRUCTIVE: LaneApprovalSubject = {
   toolName: "nomi_canvas_delete", capabilityId: "canvas.delete",
-  effect: "destructive", effectClass: "irreversible", requiresPlanReview: false, destructiveHint: false,
+  effectClass: "irreversible", requiresPlanReview: false, destructiveHint: false,
 };
 const UNKNOWN: LaneApprovalSubject = {
   toolName: "some_external_tool", capabilityId: "unknown:some_external_tool",
-  effect: undefined, effectClass: undefined, requiresPlanReview: false, destructiveHint: false,
+  effectClass: undefined, requiresPlanReview: false, destructiveHint: false,
 };
 
 function preflight(
@@ -34,7 +34,7 @@ function preflight(
   overrides: Partial<Parameters<typeof preflightLaneApproval>[1]> = {},
 ) {
   return preflightLaneApproval(subject, {
-    workMode: "agent", hasUserInterface: true, sessionGrants: new Set<string>(),
+    hasUserInterface: true, sessionGrants: new Set<string>(),
     ...overrides,
   });
 }
@@ -78,24 +78,6 @@ describe("硬清单：每次都要当次点头的那一族", () => {
     expect(laneApprovalGrantable({ ...WRITE, destructiveHint: true })).toBe(false);
     // false 什么都不做——一个自称无害的外部工具不会因此绕开它本来的那一档。
     expect(preflight({ ...PAID, destructiveHint: false }).state).toBe("awaiting-user");
-  });
-});
-
-describe("工作模式先判", () => {
-  it("ask 只放 read，写入被策略拒且带可行动的下一步", () => {
-    expect(preflight(READ, { workMode: "ask" }).state).toBe("auto-granted");
-    const denied = preflight(WRITE, { workMode: "ask" });
-    expect(denied.state).toBe("denied-by-policy");
-    if (denied.state !== "denied-by-policy") throw new Error("unreachable");
-    expect(denied.reason).toMatch(/read-only/i);
-    // 可行动 = 模型读完知道下一步做什么，而不只是知道自己被拒了。
-    expect(denied.reason).toMatch(/switch the work mode/i);
-  });
-
-  it("editSelection 放可撤销的改动，但拦住花钱和不可逆", () => {
-    expect(preflight(WRITE, { workMode: "editSelection" }).state).toBe("auto-granted");
-    expect(preflight(PAID, { workMode: "editSelection" }).state).toBe("denied-by-policy");
-    expect(preflight(DESTRUCTIVE, { workMode: "editSelection" }).state).toBe("denied-by-policy");
   });
 });
 

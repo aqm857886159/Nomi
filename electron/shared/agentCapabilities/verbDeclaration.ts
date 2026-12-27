@@ -233,20 +233,11 @@ export function verbMaySubmitGeneration(effect: VerbEffect, nextAction: VerbNext
 }
 
 /**
- * 审批闸眼里的两个事实（`capabilityApprovalPolicy.ts` 的 `CapabilityApprovalSubject`），从一个动词
- * 效果派生。**与契约层词表的对应关系只写这一次**；契约上的 `effect/effectClass` 是审批的判据，
- * 动词的 `effect` 与它对账（A1），不替换它。
+ * 审批闸眼里的效果类（`capabilityApprovalPolicy.ts` 的 `CapabilityApprovalSubject`），从一个动词效果派生。
+ * **与契约层词表的对应关系只写这一次**：读归进可撤销那一档，其余三个词同名。
  */
-export function approvalFacetsOf(effect: VerbEffect): {
-  readonly effect: AnyCapabilityContract["effect"];
-  readonly effectClass: CapabilityEffectClass;
-} {
-  switch (effect) {
-    case "read": return { effect: "read", effectClass: "reversible_local" };
-    case "reversible_local": return { effect: "reversible_write", effectClass: "reversible_local" };
-    case "spend": return { effect: "paid", effectClass: "spend" };
-    case "irreversible": return { effect: "reversible_write", effectClass: "irreversible" };
-  }
+export function verbEffectClass(effect: VerbEffect): CapabilityEffectClass {
+  return effect === "read" ? "reversible_local" : effect;
 }
 
 /** 契约 → 它期待的动词效果。A1 用它对账。 */

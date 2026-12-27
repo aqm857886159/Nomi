@@ -51,7 +51,7 @@ export type {
   VerbNextAction,
   VerbExample as ModelFacingToolExample,
 } from "./verbDeclaration";
-export { verbMutates, verbBillable, approvalFacetsOf } from "./verbDeclaration";
+export { verbMutates, verbBillable } from "./verbDeclaration";
 import type { ToolProfile } from "./verbDeclaration";
 
 /**

@@ -68,7 +68,7 @@ test('G3a · fail-closed：审批模块自己抛异常 = 拒收，工具没跑�
     hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
     // 「必抛版」审批：它模拟的是策略层任何一处坏掉。fail-closed 的定义就是这时候**拒**，
     // 而不是「闸坏了就放行」——后者不会报错，只会在某一天替用户点了头。
-    workMode: () => { throw new Error(boom); },
+    resolveSubject: () => { throw new Error(boom); },
   });
   const lane = await fixture.openLane(fixture.options);
   const before = fixture.document.text();

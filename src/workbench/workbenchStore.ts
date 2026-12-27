@@ -155,13 +155,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   projectAgentAttachments: ComposerAttachment[]
   /** Composer-only references. Host remains the sole owner of durable context/history. */
   projectAgentReferences: ProjectAgentReference[]
-  /**
-   * 授权只有**一根**面板轴：审批与花费策略。工作方式三档（Ask / 编辑选中 / Agent）
-   * 于 2026-09-06 拍板 ① 从界面上删除——范围由 composer 的「选中」chip 决定，不再是一个模式。
-   * `ProjectAgentWorkMode` 这根轴仍在宿主合同里、仍被宿主执行（`projectAgentWorkModeDecision`），
-   * 只是渲染层不再挑它，一律走它自己的默认值 `agent`。所以合同那句
-   * 「Changing the work mode never widens approval」照旧成立：我们一根轴都没动。
-   */
+  /** 授权只有**一根**轴：审批与花费策略。改动范围由 composer 的「选中」chip 决定，不是一个模式。 */
   projectAgentApprovalPolicy: ProjectAgentApprovalPolicy
   setProjectAgentDraft: (draft: string) => void
   setProjectAgentAttachments: (attachments: ComposerAttachment[] | ((attachments: ComposerAttachment[]) => ComposerAttachment[])) => void

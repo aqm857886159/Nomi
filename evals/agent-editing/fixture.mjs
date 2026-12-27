@@ -25,16 +25,7 @@ export function editOf(call) {
 }
 const policy = load('../../electron/shared/agentCapabilities/capabilityApprovalPolicy.ts', import.meta.url)
 
-export const workMode = 'agent'
-const subject = write
-// The resident composer delegates work mode to the host. Only agent passes both
-// policy queries (no execution). This distinguishes edit-selection from agent.
-for (const mode of [undefined, workMode]) {
-  if (![subject, { effect: 'paid' }].every(action => policy.capabilityWorkModeDecision(mode, action).allowed)) {
-    throw Error('Expected resident Agent work mode')
-  }
-}
-export const needsCard = mode => policy.capabilityApprovalDecision({ mode }, subject) === 'ask'
+export const needsCard = mode => policy.capabilityApprovalDecision({ mode }, write) === 'ask'
 
 const chat = APIMART_TEXT_MODELS.filter(row => !row.meta?.promptRefineOnly && modelSupportsToolCalls(row.meta))
 // Written out, never taken from the product's default: the baseline must not change under us when the default does.
