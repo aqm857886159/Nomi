@@ -133,7 +133,7 @@ try {
     })
     // B3：参考行的方块统一 40px 浅底、没有边框（原来 56px 虚线框）。
     expect(boxStyle).toEqual({width:'40px',height:'40px',borderWidth:'0px'})
-    // 参考入口只有「+」这一颗（2026-12-26），排在参考行最左，只有图标。
+    // 参考入口只有「+」这一颗（2026-12-26），排在参考行最后，只有图标。
     await expect(composer.locator('[data-reference-entry]')).toHaveCount(1)
     await expect(composer.locator('[data-reference-entry]')).toHaveText('')
     await walk.snap(`${kind}-reference-first-open-zh`)

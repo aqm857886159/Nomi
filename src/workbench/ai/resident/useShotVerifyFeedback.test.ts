@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 function FeedbackPanel({ surface }: { surface: ResidentSurface }) {
   const flowTail = useShotVerifyFeedback(surface, async () => false)
-  return React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], surface, flowTail })
+  return React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], flowTail })
 }
 
 describe('verified shots use the existing domain card and admission budget', () => {

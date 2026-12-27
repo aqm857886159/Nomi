@@ -67,7 +67,7 @@ describe('同步详情浮层：贴被点的那枚角标，不是贴卡片下沿'
    * `AnchoredPopover` 是本仓既有的「Portal 到 body + fixed 贴锚点」那份，逃得出祖先 overflow。
    */
   it('走 AnchoredPopover，并且原来那套 absolute 定位已从库页删干净', () => {
-    expect(badge).toContain("import { AnchoredPopover } from '../../design'")
+    expect(badge).toMatch(/import \{ AnchoredPopover\b[^}]*\} from '\.\.\/\.\.\/design'/)
     expect(badge).toContain('<AnchoredPopover anchorRef={anchorRef}')
     expect(badge).not.toContain('absolute right-2 top-full')
     expect(page).not.toContain('data-sync-popover')

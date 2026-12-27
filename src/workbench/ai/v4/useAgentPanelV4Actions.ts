@@ -17,7 +17,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { projectAgentAttachmentClaims } from '../projectAgentAttachments'
 import { restoreProjectAgentInputs } from '../projectAgentDraftRecovery'
 import { composeResidentSystemPrompt } from '../resident/residentPromptSelection'
-import type { ResidentSurface } from '../resident/residentShellDisplay'
+import { residentThreadName, type ResidentSurface } from '../resident/residentShellDisplay'
 import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailure } from '../lane/laneCommandFailure'
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
@@ -459,7 +459,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
       name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      message: t('agentResident.threadDeleted', { name: residentThreadName(data.snapshot.lanes.find((lane) => lane.laneName === name), t) }),
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

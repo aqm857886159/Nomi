@@ -32,7 +32,7 @@
     {
       "what": "占比不知道就不写百分比，也不画空圈",
       "source": "src/workbench/ai/v4/AgentPanelV4Context.tsx 文件头",
-      "stillValid": "算数：没写能装多少时写用了多少，还没聊过什么都不放"
+      "stillValid": "算数：没写能装多少时圈画成虚线、点开写用了多少（12-27 改：默认宽度下只剩一个没单位的数，看不懂），还没聊过什么都不放"
     },
     {
       "what": "模型名、版本、思考档位怎么排",
@@ -50,12 +50,12 @@
       "element": "ring.toolbar"
     },
     {
-      "where": "模型没写能装多少 · 数字最长",
-      "max": "「已用 999.9K」这样的写法，英文最长是「Used 999.9K」",
+      "where": "弹窗标题那一行 · 模型没写能装多少 · 数字最长",
+      "max": "「已用 999.9K token」这样的写法，英文最长是「999.9K tokens used」",
       "source": "src/workbench/ai/v4/lane/laneViewModel.ts",
-      "layout": "窄了先收「已用」两个字，只剩数",
+      "layout": "工具行里只有虚线圈、不写数；数写在弹窗标题后面，弹窗宽 288 放得下",
       "board": "UsageRing",
-      "element": "ring.toolbar"
+      "element": "ring.details"
     },
     {
       "where": "弹窗 · 最窄浮窗",
@@ -167,7 +167,7 @@
     {
       "id": "ring.toolbar",
       "region": "输入框工具行，「批准」左边",
-      "label": "16 像素的圈，热区 28，平时灰色不写数；悬停说「占了 62%，点开整理」，刚整理完写「≈」；模型没写能装多少就写用了多少；还没聊过不放",
+      "label": "16 像素的圈，热区 28，平时灰色不写数；悬停说「占了 62%，点开整理」，刚整理完写「≈」；模型没写能装多少，圈是虚线、不写数，用了多少点开看；还没聊过不放",
       "change": "changed",
       "states": [
         "hover",

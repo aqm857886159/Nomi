@@ -19,7 +19,7 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { relayDeclaration } from "../../tests/ux/_relayVideoFixture.mjs";
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
 import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
-import { mutateCatalog, readCatalog, upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor } from "../catalog/catalogStore";
+import { mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor } from "../catalog/catalogStore";
 import { registerDeclaredProvider } from "../catalog/declaredProviderRegistration";
 import type { ProviderAdapterDraft } from "../providerAdapter/types";
 import { replaceCustomCapabilityContractMeta } from "../shared/modelArchetypes";
@@ -98,10 +98,10 @@ const REFUSALS: Refusal[] = [
     seed: () => {
       seedVendor();
       upsertModelCatalogModel({ vendorKey: VENDOR, modelKey: "clip-model", labelZh: "Clip", kind: "video", enabled: true });
-      upsertModelCatalogMapping({
+      mutateCatalog((tx) => tx.upsertMapping({
         vendorKey: VENDOR, modelKey: "clip-model", taskKind: "image_to_video", name: "frame only", enabled: true,
         create: { method: "POST", path: "/v1/videos", body: { prompt: "{{request.prompt}}" } },
-      });
+      }));
       return "clip-model";
     },
     taskKind: "text_to_video",

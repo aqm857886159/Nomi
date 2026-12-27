@@ -1,9 +1,9 @@
 import { isApimartKeyCandidate } from '../shared/contracts/vendorAccountBalance'
 import { builtinVendorKeyOfKey } from '../shared/builtinVendorIdentity'
 import { checkVendorAccountBalance } from '../ai/onboarding/vendorAccountBalance'
-import { importModelCatalogPackage, mutateCatalog, readCatalog, upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
+import { importModelCatalogPackage, mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
 import type { CatalogState, Model } from './types'
-import { derivePublishedExecution, modelHasPublishedExecution } from '../shared/modelPublication'
+import { modelHasPublishedExecution } from '../shared/modelPublication'
 
 import { validateCandidateCredential, candidateCredentialSnapshot } from './validateCandidateCredential'
 import { carriesCertificationMark, isCertificationOwnedConnection } from './certificationOwnership'
@@ -75,20 +75,6 @@ export function sanitizeRendererModelMutation(payload: unknown, state: CatalogSt
     meta,
     ...(raw.enabled === true && !modelHasPublishedExecution(proposed, { mappings: state.mappings }) ? { enabled: false } : {}),
   }
-}
-
-export function sanitizeRendererMappingMutation(payload: unknown, state: CatalogState): Json {
-  const raw = record(payload)
-  if (raw.enabled !== true) return raw
-  const vendorKey = String(raw.vendorKey || '').trim()
-  const modelKey = String(raw.modelKey || '').trim()
-  const taskKind = String(raw.taskKind || '').trim()
-  const targets = state.models.filter((model) => model.vendorKey === vendorKey
-    && (!modelKey || model.modelKey === modelKey) && carriesCertificationMark(model.meta))
-  if (targets.length === 0) return raw
-  const publishedForTask = targets.some((model) => derivePublishedExecution(model, { mappings: state.mappings })
-    .publishedModes.includes(taskKind as never))
-  return publishedForTask ? raw : { ...raw, enabled: false }
 }
 
 export function sanitizeRendererCatalogImport(payload: unknown): Json {
@@ -167,10 +153,6 @@ export function upsertRendererCatalogModel(payload: unknown) {
   const saved = upsertModelCatalogModel(sanitizeRendererModelMutation(payload, readCatalog()))
   if (record(payload).enabled === true && saved.enabled) publishConfiguredVendor(saved.vendorKey)
   return saved
-}
-
-export function upsertRendererCatalogMapping(payload: unknown) {
-  return upsertModelCatalogMapping(sanitizeRendererMappingMutation(payload, readCatalog()))
 }
 
 export function importRendererCatalogPackage(payload: unknown) {

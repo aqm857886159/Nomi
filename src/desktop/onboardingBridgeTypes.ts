@@ -157,19 +157,6 @@ export type DesktopOnboardingBridge = {
     proxyUrl?: string
     models: Array<{ modelKey: string; labelZh?: string; kind: 'text' | 'image' | 'video' | 'audio' | 'model3d' }>
   }) => AdapterRegistrationResponse
-  httpCertificationStart: (payload: {
-    entryPoint: 'manual-ui'
-    idempotencyKey: string
-    vendorName: string
-    baseUrl: string
-    apiKey: string
-    authType?: VendorAuthType
-    providerKind?: ProviderKind
-    headers?: Record<string, string>
-    proxyUrl?: string
-    models: Array<{ modelKey: string; labelZh?: string; kind: 'text' | 'image' | 'video' | 'audio' | 'model3d' }>
-  }) => AdapterResponse
-  certificationGet: (payload: { runId: string }) => AdapterResponse
   certificationCancel: (payload: { runId: string }) => AdapterResponse
   certificationList: (payload?: { vendorKey?: string; activeOnly?: boolean; limit?: number }) => AdapterListResponse
   httpConnectionListModels: (payload: { vendorKey: string }) => Promise<

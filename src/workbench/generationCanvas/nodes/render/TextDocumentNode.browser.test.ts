@@ -759,13 +759,13 @@ describe('写的时候看得见，没换上的拿得回来', () => {
     expect(content.slice(0, -1)).toMatchObject(expected.content as object[])
   })
 
-  it('断线：错误提示里「重试」后面就是「看结果」；关掉提示，底下那一行接着说', async () => {
+  it('断线：错误提示那一排「看结果」排第一、「重试」在最右；关掉提示，底下那一行接着说', async () => {
     await styled()
     await leftOver('她把旧船票', 'breakOff')
     const alert = page.locator('[data-node] [role="alert"]')
     const see = await run('say18n', 'textDocument.seeResult')
     const names = (await alert.locator('[data-board="retired.fail-footer-overflow"] button').allInnerTexts()).map((name) => name.trim())
-    expect(names.indexOf(see as string)).toBe(1)
+    expect([names[0], names.at(-1)]).toEqual([see, await run('say18n', 'observability.action.retry.main')])
     await alert.locator(SEE.split(' ')[1]).click()
     expect(await page.locator(RESULT).locator('p').allInnerTexts()).toEqual(['她把旧船票'])
     await page.keyboard.press('Escape')

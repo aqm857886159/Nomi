@@ -75,7 +75,7 @@ async function seedFallbackImageVendor(): Promise<void> {
     meta: { extraHeaders: { "HTTP-Referer": "https://nomi.app", "X-Title": "Nomi" } },
   });
   store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-relay" });
-  store.upsertModelCatalogMapping({ vendorKey: "relay", taskKind: "text_to_image", name: "OpenAI image request", create: { method: "POST", path: "/images/generations", body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" } } });
+  store.mutateCatalog((tx) => tx.upsertMapping({ vendorKey: "relay", taskKind: "text_to_image", name: "OpenAI image request", create: { method: "POST", path: "/images/generations", body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" } } }));
   store.upsertModelCatalogModel({
     vendorKey: "relay", modelKey: "some-image-model", kind: "image", enabled: true,
     meta: { adapter: { state: "verified", activeRevision: "fallback-certified", modes: [{ taskKind: "text_to_image", state: "verified" }] } },
@@ -167,13 +167,13 @@ async function seedAsyncVideoVendorWithMapping(): Promise<void> {
   });
   store.upsertModelCatalogVendorApiKey("asyncv", { apiKey: "sk-async" });
   store.upsertModelCatalogModel({ vendorKey: "asyncv", modelKey: "vid-model", kind: "video", enabled: true });
-  store.upsertModelCatalogMapping({
+  store.mutateCatalog((tx) => tx.upsertMapping({
     vendorKey: "asyncv",
     taskKind: "text_to_video",
     name: "t2v",
     create: { method: "POST", path: "/create", body: { prompt: "{{request.prompt}}" }, response_mapping: { task_id: "data.taskId" } },
     query: { method: "GET", path: "/query", query: { taskId: "{{providerMeta.task_id}}" } },
-  });
+  }));
 }
 
 describe("fetchTaskResult — taskCache miss 区分（受理账本 → 集成验证 P1 修复）", () => {
