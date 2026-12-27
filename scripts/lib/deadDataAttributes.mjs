@@ -10,25 +10,41 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { askOnce, includesOnce } from './askOnce.mjs'
+import { readTreeTexts } from './walkthroughBaselineGuard.mjs'
 
-/**
- * 「谁在渲染这个属性」的全文：App 源码（src/）+ 官网静态页（marketing/，官网走查的锚点住在那里）
- * + 走查自带的组件夹具（tests/ux/fixtures/）。只扫 src/ 会把官网与夹具的锚点误报成悬空（首版实测 26 条）。
- */
-export function collectRenderText(repoRoot) {
+// 官网 HTML 已改为发布时生成。只认模板属性和脚本写入，选择器、读取和残留的构建产物不能证明锚点还活着。
+function siteAttributeWrites(source) {
+  const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')
+  return [
+    ...(code.match(/\sdata-[a-z0-9-]+(?:=(?:"[^"]*"|'[^']*'))?(?=[\s/>]|$)/g) ?? []),
+    ...(code.match(/\.(?:set|toggle)Attribute\(\s*['"]data-[a-z0-9-]+['"]/g) ?? []),
+    ...(code.match(/\bdataset\.\w+\s*=(?!=)/g) ?? []),
+  ].join('\n')
+}
+
+/** 干净检出和历史树共用渲染源范围，不要求构建官网，也不执行历史脚本。 */
+export function collectRenderText(repoRoot, revision) {
   const chunks = []
-  const walk = (dir, pattern) => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full, pattern)
-      else if (pattern.test(entry.name)) chunks.push(fs.readFileSync(full, 'utf8'))
+  function collect(prefix, pattern, project = (text) => text) {
+    if (revision !== undefined) {
+      for (const { text } of readTreeTexts(repoRoot, revision, [prefix], pattern)) chunks.push(project(text))
+      return
     }
+    const root = path.join(repoRoot, prefix)
+    if (!fs.existsSync(root)) return
+    function walk(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules') continue
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (pattern.test(entry.name)) chunks.push(project(fs.readFileSync(full, 'utf8')))
+      }
+    }
+    walk(root)
   }
-  walk(path.join(repoRoot, 'src'), /\.(tsx?|css)$/)
-  walk(path.join(repoRoot, 'marketing'), /\.(html|m?js|css)$/)
-  walk(path.join(repoRoot, 'tests', 'ux', 'fixtures'), /\.(tsx?|html|m?js)$/)
+  collect('src', /\.(tsx?|css)$/)
+  collect('scripts/marketing', /(?<![.-]test)\.mjs$/, siteAttributeWrites)
+  collect('tests/ux/fixtures', /\.(tsx?|html|m?js)$/)
   return chunks.join('\n')
 }
 
@@ -118,12 +134,7 @@ export function findDeadDataAttributes(code, srcText) {
  * 扫的范围与门岗一致：tests/ux 顶层与 tests/ux/g1 的走查脚本；渲染源与 collectRenderText 一致。
  */
 export async function countDeadDataAttributesAtRevision(repoRoot, rev) {
-  const { readTreeTexts } = await import('./walkthroughBaselineGuard.mjs')
-  const render = [
-    ...readTreeTexts(repoRoot, rev, ['src'], /\.(tsx?|css)$/),
-    ...readTreeTexts(repoRoot, rev, ['marketing'], /\.(html|m?js|css)$/),
-    ...readTreeTexts(repoRoot, rev, ['tests/ux/fixtures'], /\.(tsx?|html|m?js)$/),
-  ].map((entry) => entry.text).join('\n')
+  const render = collectRenderText(repoRoot, rev)
   const walks = readTreeTexts(repoRoot, rev, ['tests/ux'], /^tests\/ux\/(g1\/[^/]+\.mjs|[^/]+\.(mjs|cjs))$/)
   const strip = (source) => source.replace(/\r\n?/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
   return walks.reduce((sum, walk) => sum + findDeadDataAttributes(strip(walk.text), render).length, 0)

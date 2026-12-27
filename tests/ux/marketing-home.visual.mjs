@@ -155,7 +155,6 @@ async function auditStandardCase(browser, testCase) {
           style.borderRadius === downloadStyle.borderRadius,
       )
     })(),
-    heroFilmTrigger: Boolean(document.querySelector('.hero [data-open-dialog="launch-film"]')),
     macNoticeVisible: (() => {
       const notice = document.querySelector('.hero .note')
       return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
@@ -215,7 +214,11 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: direct download path and visible locale switch exist`,
   )
   assert(facts.heroGithub, `${testCase.name}: hero GitHub CTA matches download sizing`)
-  assert(!facts.heroFilmTrigger, `${testCase.name}: retired launch-film dialog trigger stays removed`)
+  const dialogTrigger = await proveProbe(page.locator('.hero [data-open-dialog="download-dialog"]'), `${testCase.name}: hero contains the download dialog trigger`)
+  await expectAbsent(page.locator('.hero [data-open-dialog="launch-film"]'), {
+    provenBy: dialogTrigger,
+    message: `${testCase.name}: retired launch-film dialog trigger stays removed`,
+  })
   assert(facts.macNoticeVisible, `${testCase.name}: macOS signing warning is visible before download`)
   assert(facts.wordmark === 'Nomi', `${testCase.name}: wordmark renders`)
   assert(
