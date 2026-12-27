@@ -659,7 +659,7 @@ describe('⑧ composer 底栏逐件', () => {
     expect(markup).toContain('data-v4-control="skill"')
     expect(markup).toContain('data-v4-control="permission"')
     expect(markup).toContain('data-v4-control="send"')
-    expect(markup).toContain('添加任意文件')
+    expect(markup).toContain(zhAgentPanelV4.addAnyFile)
     // 模型钮只显示模型名，没有 icon 跟着它。
     expect(markup).toContain('GPT-5.6')
     expect(markup.toLowerCase()).not.toContain('microphone')

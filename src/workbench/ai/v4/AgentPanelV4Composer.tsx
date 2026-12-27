@@ -3,8 +3,7 @@ import { V4Row } from './AgentPanelV4Row'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
 // 底栏**逐件**照定稿 Composer 板：`[+] [模型名 ▾] ｜ [Skill] …… [权限 ▾] [↑/■]`
-//   [+]      一个加号（IconPlus）= 系统文件选择器，收**任意**文件。不是回形针——
-//            回形针在用户心智里是「附件」，而这个口还收技能、收选中的片段。
+//   [+]      加号用系统文件选择器，按助手附件的准入规则筛选。
 //   模型名   **纯文字、无 icon**（用户点名，参照 ChatCut），并管图片/视频/音频三类默认预设。
 //   ｜       竖分隔：左边是「这条消息带什么」，右边是「怎么执行」。
 //   Skill    IconPackage + 文字；选中后引用落成**上方那颗 chip**——钮上不再点第二次名
