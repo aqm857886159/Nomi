@@ -47,7 +47,6 @@
     "electron/productionRun/productionRunReducer.ts",
     "electron/productionRun/resumeOutlook.ts",
     "electron/productionRun/shotLandingAdmission.ts",
-    "electron/productionRun/shotProviderHandover.ts",
     "electron/shared/agentCapabilities/directGenerationBrakes.ts",
     "electron/shared/decideShotClaim.ts",
     "electron/shared/productionGenerationPresentation.ts",

@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 无依赖（零 React / 零 THREE）
- * [OUTPUT]: 对外提供 PoseVec3、MannequinPosePreset、degreesToRadians / makePoseOffset、MANNEQUIN_POSE_PRESETS、findPosePreset、presetPoseRotations（预设弧度 → 度 Vec3，供迁移把 V1 手写姿态烘进 boneRotations）
+ * [OUTPUT]: 对外提供 PoseVec3、MannequinPosePreset、degreesToRadians / makePoseOffset、MANNEQUIN_POSE_PRESETS、findPosePreset
  * [POS]: director/model 的假人静态姿态单一真相（原 V1 scene3dConstants，切换门入籍）：骨名 mixamorig*、弧度三元组；
  *        （V1 的「自然站姿基线」MANNEQUIN_DEFAULT_POSE 已删：复位 = 纯 bind）。数值是 Mixamo 骨名 + Mixamo 骨局部轴（= 规范轴），
  *        套到默认 UAL 人偶先经读档迁移换骨名、再由 scene/character/canonicalBoneFrame 换轴
@@ -231,12 +231,3 @@ export function findPosePreset(id: string | undefined): MannequinPosePreset | un
   return id ? MANNEQUIN_POSE_PRESETS.find((preset) => preset.id === id) : undefined
 }
 
-// V1 预设的骨骼偏移是弧度 [x,y,z]；导演台骨骼旋转统一用度 Vec3（写进 boneRotations / 骨骼关键帧）
-export function presetPoseRotations(presetId: string): Record<string, { x: number; y: number; z: number }> | null {
-  const preset = MANNEQUIN_POSE_PRESETS.find((item) => item.id === presetId)
-  if (!preset) return null
-  const toDegrees = (value: number) => Number(((value * 180) / Math.PI).toFixed(2))
-  const rotations: Record<string, { x: number; y: number; z: number }> = {}
-  for (const [bone, value] of Object.entries(preset.pose ?? {})) rotations[bone] = { x: toDegrees(value[0]), y: toDegrees(value[1]), z: toDegrees(value[2]) }
-  return rotations
-}

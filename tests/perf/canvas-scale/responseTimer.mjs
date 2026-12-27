@@ -142,6 +142,12 @@ const INSTALL_SOURCE = `(() => {
       return Boolean(box) && [...box.querySelectorAll('[data-storyboard-row]')]
         .some((element) => element.getClientRects().length > 0 && Boolean(element.querySelector('[data-prompt-box] [contenteditable="true"]')))
     },
+    // 剪辑页点一镜到右边出来它的属性：头上换成另一段的名字，大小滑杆也画出来了。
+    previewClipProps(before) {
+      const head = document.querySelector('[data-testid="preview-inspector-object"]')
+      return visible(head) && head.getAttribute('data-object-type') !== 'film' && head.textContent !== before
+        && [...document.querySelectorAll('.workbench-preview aside [role="slider"]')].some(visible)
+    },
     // 内联画板能操作：编辑器挂上、画布在、全部可见图层图片已解码并完成首帧绘制、初始图导入完（「导入图片」钮从禁用变可用）。
     whiteboardEditorReady() {
       const editor = document.querySelector('[data-nomi-inline-whiteboard="true"]')

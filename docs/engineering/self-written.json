@@ -295,10 +295,6 @@
       "reason": "制作流程在能力核里的参考图与信任授权"
     },
     {
-      "path": "electron/capabilityCore/shot*",
-      "reason": "镜头领域：镜头语言、顺序、校验"
-    },
-    {
       "path": "electron/capabilityCore/pendingSpend*",
       "reason": "待确认付费的参考素材"
     },
@@ -1491,10 +1487,6 @@
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
-      "path": "electron/catalog/nativeEndpointProbe.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
-    },
-    {
       "path": "electron/catalog/nativeWireProfiles.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
@@ -2275,10 +2267,6 @@
       "reason": "供应商调用的领域追踪"
     },
     {
-      "path": "electron/events/agentChatTrace*",
-      "reason": "Agent 回合的领域追踪"
-    },
-    {
       "path": "electron/settings/agentApprovalPolicy*",
       "reason": "Agent 审批档位设置"
     },
@@ -2531,10 +2519,6 @@
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
     {
-      "path": "src/workbench/ai/resident/residentProposalDisplay.ts",
-      "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
-    },
-    {
       "path": "src/workbench/ai/resident/residentReferences.ts",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
@@ -2652,6 +2636,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
+      "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
@@ -4954,10 +4942,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/scriptDraftSnapshot.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/selectionActions.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -5116,6 +5100,10 @@
     {
       "path": "src/workbench/timeline/buildGenerationNodeTimelineClip.ts",
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
+    },
+    {
+      "path": "src/workbench/preview/inspector/ClipVersions.tsx",
+      "reason": "片子里的一镜用它出过的第几版、再出一版要多少钱：版本、价钱、重新生成都读画布现成的那一份，这里只管换片子里的这一段"
     },
     {
       "path": "src/workbench/timeline/clipSource.ts",
@@ -5670,6 +5658,10 @@
       "reason": "素材 / 分组侧栏"
     },
     {
+      "path": "src/workbench/sidebar/TreeNameEditor.tsx",
+      "reason": "素材 / 分组侧栏的新建草稿与旧行改名共用同一输入"
+    },
+    {
       "path": "src/workbench/sidebar/GroupItem.tsx",
       "reason": "素材 / 分组侧栏"
     },
@@ -5878,10 +5870,6 @@
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
-      "path": "src/ui/onboarding/comfyCandidateUiFlow.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
       "path": "src/ui/onboarding/comfyui*",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
@@ -5995,10 +5983,6 @@
     },
     {
       "path": "src/ui/onboarding/workflowPage/roleTone.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
-      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
@@ -7473,7 +7457,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的工具定义（description / promptSnippet / promptGuidelines / prepareArguments / addedToolNames，在用）",
+          "name": "pi 的工具定义（description / prepareArguments / addedToolNames 在用；promptSnippet / promptGuidelines 不用：一个工具的事只写在它的 description 里，pi 自己给了身份提示时也不渲染那两段）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
         },
         {
@@ -9551,7 +9535,7 @@
     },
     {
       "id": "timeline-media-read",
-      "capability": "素材元数据、波形和源区间引用",
+      "capability": "素材元数据和源区间引用，有声段换成时间轴的帧",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
@@ -9568,7 +9552,7 @@
         }
       ],
       "whyNotIntegrated": "Agent 读素材时只能使用所绑定项目的资产。需拆出媒体读取并保留授权边界和源区间引用。",
-      "revisitWhen": "用离线素材和跨项目请求核对探测失败、波形超时与时间轴引用范围。"
+      "revisitWhen": "用离线素材和跨项目请求核对探测失败、量声音超时与时间轴引用范围。"
     },
     {
       "id": "timeline-playback-clock",
@@ -9665,10 +9649,11 @@
         "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
+        "src/workbench/preview/ShotCover.tsx",
         "src/workbench/preview/editingPanelLayoutSlice.ts",
         "src/workbench/preview/inspector/PreviewInspector.tsx",
         "src/workbench/preview/panelLayout.ts",
-        "src/workbench/preview/previewControlTokens.ts"
+        "src/workbench/preview/inspector/InspectorRow.tsx"
       ],
       "alternativesChecked": [
         {

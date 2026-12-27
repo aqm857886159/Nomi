@@ -49,6 +49,7 @@ export type RunwayAudioModelKey =
  * 每个模型**在哪个端点上存在**（即它真正拥有哪些能力）。
  * 逐字对应 spec 里两个 `oneOf` 的成员表——这就是「模式并集谎言」的解药：
  * 档案只声明自己在表里为 true 的那个模式。
+ * @internal 只给测试用
  */
 export const RUNWAY_AUDIO_ENDPOINTS: Record<RunwayAudioModelKey, { soundEffect: boolean; textToSpeech: boolean }> = {
   // /v1/sound_effect 与 /v1/text_to_speech 的 oneOf 里都有 seed_audio → 唯一一个双模态产品。

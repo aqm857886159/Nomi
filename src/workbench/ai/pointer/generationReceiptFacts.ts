@@ -54,6 +54,7 @@ export function receiptShots(runs: LandingRuns, operationId: string): readonly R
   })
 }
 
+/** @internal 只给测试用 */
 export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
   return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
 }

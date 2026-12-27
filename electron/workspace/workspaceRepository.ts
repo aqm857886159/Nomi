@@ -550,14 +550,6 @@ export async function updateWorkspaceProject(
   });
 }
 
-export function removeWorkspaceProjectReference(
-  projectId: string,
-  deps: WorkspaceRepositoryDeps,
-): { id: string; deleted: boolean } {
-  removeWorkspaceReference(deps.settingsRoot, projectId);
-  return { id: projectId, deleted: false };
-}
-
 /**
  * 删除一个 workspace 项目（⑭，用户 2026-10-22 拍板：进系统回收站、可以恢复，绝不永久删除）。
  * - native（默认根内的 Nomi 原生项目）→ 整个文件夹交给 `moveToTrash`（electron/projects/projectTrash.ts 的系统回收站），
@@ -608,6 +600,7 @@ type ResolvedProjectDir = { manifestStamp: string };
 const resolvedProjectDirs = new Map<string, ResolvedProjectDir>();
 /** 找目录时真去读项目文件的次数（测试看它涨没涨；按 fd 读的 fs spy 会恒空，不能拿它数）。 */
 let projectDirManifestReads = 0;
+/** @internal 只给测试用 */
 export function __projectDirManifestReadsForTests(): number {
   return projectDirManifestReads;
 }

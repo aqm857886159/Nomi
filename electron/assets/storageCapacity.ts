@@ -43,7 +43,7 @@ export function readStorageCapacity(projectId: string): StorageCapacity | null {
   return capacity;
 }
 
-/** 测试用：清掉缓存，免得上一条用例量到的余量泄进下一条。 */
+/** 测试用：清掉缓存，免得上一条用例量到的余量泄进下一条。 @internal 只给测试用 */
 export function clearStorageCapacityCache(): void {
   cache.clear();
 }

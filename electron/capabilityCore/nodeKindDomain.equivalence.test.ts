@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 // 任何一方改了值另一方没跟 → 立刻红。这是「重复 + 等价测试守恒」模式。
 import {
   NODE_KIND_DEFAULT_SIZE,
-  NODE_KIND_DEFAULT_TITLE,
   NODE_RENDER_SAFETY,
   nodeKindDefaultCategory,
   nodeKindFootprint,
@@ -15,7 +14,6 @@ import {
 
 // src 单一真相源。
 import { GENERATION_NODE_KINDS } from '../../src/workbench/generationCanvas/nodes/registry'
-import { GENERATION_NODE_PLUGIN_BY_KIND } from '../../src/workbench/generationCanvas/nodes/registry'
 import {
   DEFAULT_NODE_SIZE as SRC_DEFAULT_NODE_SIZE,
   NODE_RENDER_SAFETY as SRC_NODE_RENDER_SAFETY,
@@ -31,14 +29,6 @@ describe('nodeKindDomain 等价性（electron 镜像 === src registry 单一真�
     }
     // 且镜像不多不少覆盖所有 registry kind（漏一个 kind 也算漂移）。
     expect(Object.keys(NODE_KIND_DEFAULT_SIZE).sort()).toEqual([...GENERATION_NODE_KINDS].sort())
-  })
-
-  it('每个 registry kind 的英文默认标题 === registry.defaultTitle', () => {
-    for (const kind of GENERATION_NODE_KINDS) {
-      const plugin = GENERATION_NODE_PLUGIN_BY_KIND[kind]
-      expect(NODE_KIND_DEFAULT_TITLE[kind]).toBe(plugin.defaultTitle)
-    }
-    expect(Object.keys(NODE_KIND_DEFAULT_TITLE).sort()).toEqual([...GENERATION_NODE_KINDS].sort())
   })
 
   it('安全余量常量一致，足迹逐 kind 一致', () => {

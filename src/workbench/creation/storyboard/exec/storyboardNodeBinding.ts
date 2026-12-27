@@ -1,6 +1,8 @@
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
 import { renderShotKeyframePrompt, renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 
 /**
@@ -79,14 +81,61 @@ export function findAnchorNode(
   designId: string,
   anchor: PlanAnchor,
 ): GenerationCanvasNode | null {
-  const byAnchorId = preferOriginal(nodes.filter((node) => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id))
-  if (byAnchorId) return byAnchorId
+  return preferOriginal(anchorCandidates(nodes, designId, anchor))
+}
+
+function anchorCandidates(nodes: readonly GenerationCanvasNode[], designId: string, anchor: PlanAnchor) {
+  const byId = nodes.filter(node => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id)
+  if (byId.length) return byId
   const name = anchor.name.trim()
-  if (!name) return null
-  return preferOriginal(nodes.filter((node) => {
+  if (!name) return []
+  return nodes.filter((node) => {
     const meta = metaOf(node)
     return belongsToDesign(node, designId) && meta.referenceSheet === true && meta.anchorId === undefined && node.title.trim() === name
-  }))
+  })
+}
+
+function projectImage(url: string | undefined, projectId: string | null | undefined): string | null {
+  const target = parseNomiLocalAssetUrl(url)
+  return url && !/[?#]/.test(url) && projectId && target?.projectId === projectId && target.relativePath.startsWith('assets/generated/')
+    ? url : null
+}
+
+/** 静态原图只供预览和显式选用，没有可写节点，也不是一次新出图。 */
+export function storedAnchorImage(anchor: PlanAnchor, projectId: string | null | undefined): string | null {
+  return anchor.referenceKind === 'image' && !anchor.referenceSourceNodeId ? projectImage(anchor.referenceUrl, projectId) : null
+}
+
+/** 保留镜头绑定与锚本身的输入。只固定源方案的主图，不复制节点、任务、历史或生成权限。 */
+export function copyStoryboardPlan(
+  source: { id: string; plan: StoryboardPlan },
+  canvas: { projectId: string | null; isReady: boolean; nodes: readonly GenerationCanvasNode[] },
+): StoryboardPlan | null {
+  const plan = structuredClone(source.plan)
+  for (const anchor of plan.anchors) {
+    if (!isVisualAnchor(anchor)) continue
+    const candidates = anchorCandidates(canvas.nodes, source.id, anchor)
+    if (!candidates.length) continue
+    const originals = candidates.filter(node => !node.regeneratedFrom && !node.derivedFrom)
+    const node = originals.length === 1 ? originals[0] : undefined
+    // 找不到唯一归属时，不能用同名卡或变体的图，也不把在途、可找回或已有结果的卡复制成空卡。
+    if (!node || (!metaOf(node).anchorId && plan.anchors.filter(a => a.name.trim() === anchor.name.trim()).length !== 1)) {
+      if (candidates.some(hasPendingOrExistingImage)) return null
+      continue
+    }
+    if (!hasPendingOrExistingImage(node)) continue
+    const url = canvas.isReady && node.kind === 'image' && node.result?.type === 'image'
+      ? projectImage(node.result.url, canvas.projectId) : null
+    if (!url) return null
+    anchor.referenceUrl = url
+    anchor.referenceKind = 'image'
+    delete anchor.referenceSourceNodeId
+  }
+  return plan
+}
+
+function hasPendingOrExistingImage(node: GenerationCanvasNode): boolean {
+  return Boolean(node.result || node.history?.length || node.status === 'success' || node.status === 'queued' || node.status === 'running' || node.status === 'recoverable')
 }
 
 /** 已建节点的镜数（方案卡「已建 N 镜」与 committed 语义的 derive 源）。 */

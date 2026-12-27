@@ -15,7 +15,7 @@ import { ContractCompilationError } from "./executionContract";
 import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
-import { GENERATION_METHODS, GENERATION_METHOD_NAMES, isGenerationMethodName, type GenerationMethodName } from "../shared/agentCapabilities/generation";
+import { GENERATION_METHODS, GENERATION_METHOD_NAMES, type GenerationMethodName } from "../shared/agentCapabilities/generation";
 import { generationPlanInputSchema, generationStatusInputSchema, lanePlanSchemaFor } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
@@ -110,11 +110,6 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
 
-/** Stable routing predicate shared by the Host and the transport adapter. */
-export function isPiGenerationToolName(toolName: string): toolName is GenerationMethodName {
-  return isGenerationMethodName(toolName);
-}
-
 /**
  * 我们自己 schema 产生的逐字段拒收理由。**不是**供应商文本：`issue.path` 是我们契约里的字段名。
  */
@@ -205,10 +200,9 @@ for (const branch of [...generationPlanInputSchema.options, ...generationStatusI
   if (operation !== "read" && operation !== "cancel") legacySchemas.set(method, schema.omit({ operation: true }));
 }
 
-function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   return legacySchemas.get(toolName) ?? byId;
 }
-export { legacyMethodSchema as legacyMethodSchemaForTest };
 
 function canonicalGenerationCall(call: RuntimeToolCall): RuntimeToolCall {
   const semanticSchema = call.toolName === GENERATION_METHODS.plan

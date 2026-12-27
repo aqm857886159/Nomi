@@ -130,7 +130,7 @@ export function resolveTaskStatus(response: unknown, responseMapping: JsonRecord
   return { status: "queued", unrecognizedStatus: rawStatus };
 }
 
-/** 只要状态、不关心动词是否认得时的取值投影（解析逻辑单一真相在 `resolveTaskStatus`）。 */
+/** 只要状态、不关心动词是否认得时的取值投影（解析逻辑单一真相在 `resolveTaskStatus`）。 @internal 只给测试用 */
 export function taskStatusFromResponse(response: unknown, responseMapping: JsonRecord | null, statusMapping: Record<string, string[]> | undefined, assetUrls: string[]): TaskStatus {
   return resolveTaskStatus(response, responseMapping, statusMapping, assetUrls).status;
 }

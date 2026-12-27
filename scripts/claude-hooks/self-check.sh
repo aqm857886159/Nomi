@@ -62,7 +62,6 @@ if (fs.existsSync(fbFile)) {
     const all = new Set()
     for (const fw of fb.frameworks || []) {
       for (const c of fw.capabilities || []) for (const s of c.scope || []) all.add(String(s).replace(/\/+$/, ''))
-      for (const s of fw.surface?.scope || []) all.add(String(s).replace(/\/+$/, ''))
     }
     const sorted = [...all].filter(Boolean).sort()
     topScopes = sorted.filter((s) => !sorted.some((p) => p !== s && s.startsWith(p + '/')))

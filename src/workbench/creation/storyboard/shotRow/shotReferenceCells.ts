@@ -1,8 +1,5 @@
-import type { AssetSlot } from '../../../assets/AssetReference'
-import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
-import type { PlanReferenceBinding } from '../../../generationCanvas/agent/storyboardPlan'
+import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { bindingsOf, storyboardAssetSlots, type ReferenceBindingMap } from './shotReferenceSlots'
 
 /**
  * 参考列的**格模型**（合同 v6 §4.1/§4.2，用户逐字拍板的两条硬规则）：
@@ -19,70 +16,6 @@ import { bindingsOf, storyboardAssetSlots, type ReferenceBindingMap } from './sh
  * 必填只看 `min`（`ArchetypeReferenceSlot` 上没有 required 字段，别凭空发明），
  * `max` 缺省 = 供应商没公布上限 → 角标只显 N 不显分母（不能编造一个假上限）。
  */
-
-type ShotReferenceCell = {
-  /** 槽的语义身份（= `ArchetypeReferenceSlotKind`，跨供应商稳定）。 */
-  key: string
-  label: string
-  /** 该槽当前的有序绑定（0 张 = 空格；≥2 张 = 叠放格）。 */
-  bindings: PlanReferenceBinding[]
-  /** 声明上限；缺省 = 供应商没公布（角标不显分母）。 */
-  max?: number
-  /** `min ≥ 1` → 红「必填」；`min = 0` → 灰「可选」。判据只有 min 这一条。 */
-  required: boolean
-  /** characterIndexed 的槽才给 ①②③（对应 prompt 里的 character1..N）；其余槽不编号。 */
-  numbered: boolean
-  /** 画布同款 AssetSlot 描述符（喂 AssetPicker / 上传校验，复用已验证的那一套）。 */
-  assetSlot: AssetSlot
-  declared: ArchetypeReferenceSlot
-}
-
-type ShotReferenceColumn =
-  /**
-   * 该 **mode** 不吃参考（`slots: []`，如 t2v）：一行灰字，`@` 仍可把锚写进提示词。
-   *
-   * 主语是**模式**不是模型。2026-09-06 用户在打包版上看到「此模型不吃参考」——
-   * 那句话是错的，而且错得有代价：同一个模型的图生视频档摆在那里能挂首帧，
-   * 用户读完这句话会以为得换模型。所以这里带着模式名，并且**当同一档案里真有
-   * 另一个吃参考的模式时**把它指出来。指不出来（档案只有一个模式）就只说模式名，
-   * 不编一个不存在的去处。
-   */
-  | { kind: 'none-accepted'; modeLabel: string; switchTo?: { modeLabel: string; slotLabel: string } }
-  /** 声明了槽 → 逐槽出格。 */
-  | { kind: 'cells'; cells: ShotReferenceCell[] }
-  /** 默认模型（无档案）契约未知 → 退回通用「@ 加」格，不假装知道能收什么。 */
-  | { kind: 'unknown-contract' }
-
-/**
- * 镜头行与（v6 §2.2 展开态的）锚行共用同一套参考列解剖，所以入参是**绑定记录**而不是 PlanShot。
- */
-export function referenceColumnOf(
-  mode: ArchetypeMode | null | undefined,
-  bindings: ReferenceBindingMap | undefined,
-  archetype?: ModelArchetype | null,
-): ShotReferenceColumn {
-  if (!mode) return { kind: 'unknown-contract' }
-  if (mode.slots.length === 0) {
-    const alternative = referenceCapableSibling(mode, archetype)
-    return {
-      kind: 'none-accepted',
-      modeLabel: modeDisplayLabel(mode),
-      ...(alternative ? { switchTo: alternative } : {}),
-    }
-  }
-  const assetSlots = storyboardAssetSlots(mode)
-  const cells = mode.slots.map((declared, index): ShotReferenceCell => ({
-    key: declared.kind,
-    label: assetSlots[index]?.label ?? declared.label,
-    bindings: bindingsOf(bindings, declared.kind),
-    ...(declared.max !== undefined ? { max: declared.max } : {}),
-    required: declared.min >= 1,
-    numbered: Boolean(declared.characterIndexed),
-    assetSlot: assetSlots[index],
-    declared,
-  }))
-  return { kind: 'cells', cells }
-}
 
 /**
  * 模式的人话名字：**和这一行模式下拉显示的是同一个名字**（模型自己的叫法 vendorTerm，经 translateModelDisplayText
@@ -108,10 +41,3 @@ export function referenceCapableSibling(
   return { modeLabel: modeDisplayLabel(preferred), slotLabel: translateModelDisplayText(slot.label) }
 }
 
-/**
- * 计数角标文案的数据（`max` 缺省时 total = null，UI 只显 N 不显分母）。
- * `planned` = 生成时还会进这一格、但不是绑定的张数（计划首帧）——它照样占名额，角标要算上。
- */
-export function cellCount(cell: ShotReferenceCell, planned = 0): { used: number; total: number | null } {
-  return { used: cell.bindings.length + planned, total: cell.max ?? null }
-}

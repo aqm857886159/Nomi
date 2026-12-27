@@ -21,7 +21,7 @@ it.each(['preparing', 'converting'] as const)('keeps %s progress off the player 
     act(() => publishPreviewExportState(busy))
     expect(host.querySelector('.workbench-preview-player__video')).not.toBeNull()
     expect(host.querySelector('.workbench-preview-player__export-progress, .workbench-preview-player [role="progressbar"]')).toBeNull()
-    act(() => requestPreviewExport())
+    act(() => requestPreviewExport(['16:9']))
     expect(getPreviewExportState()).toEqual(busy)
   } finally {
     act(() => resetPreviewExportState())
@@ -53,7 +53,7 @@ it.each(['en', 'zh-CN'])('lets the full %s export failure list wrap to the avail
     const timeline = makeTimeline({ video: [...video, orphan, missing], audio: [audio] })
     useWorkbenchStore.setState({ workspaceMode: 'preview', timeline })
     mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
-    await act(async () => requestPreviewExport())
+    await act(async () => requestPreviewExport(['16:9']))
 
     const name = (clip: TimelineClip) => i18n.t('runtime.export.media.clip', { name: clip.label, time: timelineTimecodePrecise(clip.startFrame, timeline.fps, true) })
     const names = (...clips: TimelineClip[]) => clips.map(name).join(i18n.t('runtime.export.media.separator'))

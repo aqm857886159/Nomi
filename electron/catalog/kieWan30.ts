@@ -21,7 +21,7 @@ export const WAN_3_0_MODEL_SEED = {
   kind: "video" as const,
 } as const;
 
-/** 高速变体的 model id —— 与档案 variants[prime].modelKey 必须一致（契约锁测试断言）。 */
+/** 高速变体的 model id —— 与档案 variants[prime].modelKey 必须一致（契约锁测试断言）。 @internal 只给测试用 */
 export const WAN_3_0_PRIME_MODEL_KEY = "wan/3-0-video-prime";
 
 /**

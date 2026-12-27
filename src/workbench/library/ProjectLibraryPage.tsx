@@ -10,7 +10,7 @@ import {
   IconRefresh,
 } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { ActionCard, DesignEmptyState, NomiSkeleton } from '../../design'
+import { ActionCard, DesignEmptyState, NomiAgentFigure, NomiSkeleton } from '../../design'
 import { ShellFrame } from '../../ui/app-shell/shell/ShellFrame'
 import { ShellTopBar } from '../../ui/app-shell/shell/ShellTopBar'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
@@ -190,7 +190,7 @@ export default function ProjectLibraryPage({
     { id: 'prompts', label: t('appShell.library.tabPrompts') },
   ]
   const actionCards = (
-    <section className="flex flex-wrap items-stretch justify-center gap-4" aria-label={t('library.startProject')}>
+    <section className="flex flex-wrap items-end justify-center gap-4" aria-label={t('library.startProject')}>
       <ActionCard
         variant={showHeroCard ? 'default' : 'primary'}
         icon={<IconPlus size={18} stroke={1.8} />}
@@ -207,12 +207,15 @@ export default function ProjectLibraryPage({
         />
       ) : null}
       {onPlayJourneyTour ? (
-        <ActionCard
-          icon={<IconPlayerPlay size={18} stroke={1.6} />}
-          title={journeyTourSeen ? t('library.replayGuide') : t('library.watchHow')}
-          description={t('library.watchNomiDescription')}
-          onClick={onPlayJourneyTour}
-        />
+        <div className="relative flex flex-col items-end">
+          <NomiAgentFigure place="libraryFirstRun" facing="left" className="mr-4" />
+          <ActionCard
+            icon={<IconPlayerPlay size={18} stroke={1.6} />}
+            title={journeyTourSeen ? t('library.replayGuide') : t('library.watchHow')}
+            description={t('library.watchNomiDescription')}
+            onClick={onPlayJourneyTour}
+          />
+        </div>
       ) : null}
     </section>
   )

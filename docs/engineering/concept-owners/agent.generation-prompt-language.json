@@ -20,9 +20,8 @@
   "parity_test": "electron/harness/context/agentContext.test.ts",
   "allowed_consumers": [
     "electron/shared/agentCapabilities/promptLanguageRule.ts",
-    "electron/harness/context/agentContext.ts",
-    "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+    "electron/harness/context/agentContext.ts"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-generation-prompt-follows-user-language.root-cause.json：主进程 buildLanguageRule 与画布专长层 buildStaticAgentSystemPrompt 统一调用 buildGenerationPromptLanguageRule(locale)，生成提示词默认跟随界面语言、用户显式指定时照办，禁止两处提示词各自硬编码语种字面量。"
+  "notes": "合同 docs/fixes/2026-12-13-generation-prompt-follows-user-language.root-cause.json：只有主进程 buildLanguageRule 调用 buildGenerationPromptLanguageRule(locale) 并放进共享身份，生成提示词默认跟随界面语言、用户显式指定时照办；画布 / 时间线专长层不再复述，禁止任何一层硬编码语种字面量。"
 }

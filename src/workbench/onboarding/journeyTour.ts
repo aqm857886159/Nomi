@@ -85,7 +85,7 @@ export const TOUR_BEATS: TourBeat[] = [
     id: 'captions',
     mode: 'preview',
     kind: 'spotlight',
-    selectors: ['[data-tour-target="captions"]'],
+    selectors: ['[data-tour-target="captions"]', '[data-preview-controls] [data-overflow-trigger]'],
   },
   {
     id: 'export',

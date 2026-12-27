@@ -31,9 +31,9 @@ const BASE_URL_CASES: Array<{ label: string; baseUrl: string; expectedRoot: stri
   { label: "带端口", baseUrl: "https://relay.example.com:8443/v1", expectedRoot: "https://relay.example.com:8443" },
 ];
 
-/** 一个 profile 里所有会被真正发出去的路径（create 各 taskKind + query + 探针路径）。 */
+/** 一个 profile 里所有会被真正发出去的路径（create 各 taskKind + query）。 */
 function nativePathsOf(profile: ReturnType<typeof listNativeWireProfiles>[number]): Array<{ what: string; path: string }> {
-  const paths: Array<{ what: string; path: string }> = [{ what: "probePath", path: profile.probePath }];
+  const paths: Array<{ what: string; path: string }> = [];
   for (const [taskKind, op] of Object.entries(profile.create)) {
     if (op?.path) paths.push({ what: `create.${taskKind}`, path: op.path });
   }
@@ -52,7 +52,7 @@ describe("原生端点（pathFrom:host-root）拼接矩阵", () => {
     describe(profile.archetypeId, () => {
       const paths = nativePathsOf(profile);
 
-      it("create/query/probe 路径都声明了（不为空）", () => {
+      it("create/query 路径都声明了（不为空）", () => {
         expect(paths.length).toBeGreaterThan(1);
         for (const { what, path } of paths) expect(path, what).toMatch(/^\//);
       });

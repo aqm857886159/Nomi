@@ -2,7 +2,8 @@
 
 状态：探索稿（exploration），待 Mac 协调当轮拍板（PR #1924，小界面由协调定）。本目录只有样张与清单草案，不改业务代码。
 画布：Claude Design「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有）；源码原样在 `source/`，`preview/` 是本机 Chromium 对 `source/` 的静帧渲染。
-清单：本目录 7 张 `*.board.json`（P0U1AgentTopbar / P0U1WindowNarrow / P0U1JumpToLatest / P0U1FailureYield / P0U1CornerBall / P0U1ShellSafeArea / P0U1NarrowComposer），`pnpm run check:board-parity` 通过。
+清单：本目录 3 张 `*.board.json`（P0U1WindowNarrow / P0U1JumpToLatest / P0U1FailureYield），`pnpm run check:board-parity` 通过。
+2026-12-27 作废：顶栏 46（板 01）、52 圆球（板 06）、外壳安全区（板 07）、窄窗生成框（板 08）四张从没做进产品，已被 #125 / #387 点过头的纸人替掉，连图和清单一起删了。下面凡是说到顶栏头像、球和安全区的段落，只当当时为什么这么想的记录读，不再照着做。
 
 ## 需协调裁的一处
 
@@ -69,7 +70,7 @@
 - 思考行去掉闪字与秒表，只留「思考过程」折叠。
 - 助手消息的 `data-v4-stopped` 行并入尾行。
 - 收起态右下球：哪一页放、宿主是哪个元素，见下文「球宿主调用方表」。
-- 外壳底部停靠区名单的 8 个读者是否跳过让位者：这是生成页内的另一张表，仍交 P0-U1b 核（见 `P0U1ShellSafeArea.board.json` 的 `appearsInExcluded`）。
+- 外壳底部停靠区名单的 8 个读者是否跳过让位者：这是生成页内的另一张表，仍交 P0-U1b 核。
 - 回执、通知、任务中心不变。
 
 ### ★1c 老用户

@@ -23,6 +23,7 @@ function readStoredLocaleRaw(): AppLocale | null {
   }
 }
 
+/** @internal 只给测试用 */
 export function readStoredLocale(): AppLocale {
   return readStoredLocaleRaw() ?? DEFAULT_LOCALE
 }

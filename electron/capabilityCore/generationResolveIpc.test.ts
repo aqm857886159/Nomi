@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
-import {
-  createGenerationPlanningHandler,
-  createInMemoryGenerationOperationStore,
-} from "./mcpGenerationTools";
-import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
+import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities/seedance25Apimart";
+
 import { GenerationResolveErrorCode } from "../shared/observability/errorTaxonomy";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import {

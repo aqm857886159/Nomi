@@ -27,6 +27,7 @@ function watchSessionNode(nodeId: string, projectId: string | null): void {
     if (state.projectId !== projectId || !state.nodes.some(node => node.id === nodeId)) releaseSession()
   })
 }
+/** @internal 只给测试用 */
 export const whiteboardSessionLifetime = declareStoreLifetime({
   store: 'useWhiteboardSession', fields: { nodeId: 'project' },
   releaseProject: releaseSession,

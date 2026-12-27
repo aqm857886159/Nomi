@@ -10,12 +10,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
-import { validateToolArguments } from "./mcpProtocol";
+import { validateToolArguments } from "./mcpInputValidationDetails";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { dispatch } from "./dispatcher";
 import { runTask } from "../runtime";
 import { createLiveGenerationRuntime, type LiveGenerationRuntime } from "./liveGenerationRuntime";
 import { ensureBuiltinModelSeeds } from "../catalog/catalogStore";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 
 export const FAKE_KEY = "sk-fake-local-key";

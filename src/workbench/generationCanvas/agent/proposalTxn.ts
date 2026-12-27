@@ -125,7 +125,7 @@ function captureStepCompensation(
  */
 export async function applyProposalBatch(
   steps: ProposalStep[],
-  turn?: Pick<AgentTurnHandle, 'canWrite'>,
+  turn?: AgentTurnHandle,
   receiptCoordinator?: ProposalReceiptCoordinator,
   admission?: ProposalBatchAdmission,
 ): Promise<ProposalOutcome> {

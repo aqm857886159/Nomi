@@ -20,15 +20,20 @@ function stubWidth(prop: 'offsetWidth' | 'clientWidth', of: (el: HTMLElement) =>
   restore.push(() => { if (original) Object.defineProperty(HTMLElement.prototype, prop, original) })
 }
 
+let resized: Map<Element, () => void>
 let host: HTMLDivElement
 let root: Root
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   const g = globalThis as { ResizeObserver?: unknown }
-  if (!g.ResizeObserver) {
-    g.ResizeObserver = class { observe(): void {} unobserve(): void {} disconnect(): void {} }
-    restore.push(() => { delete g.ResizeObserver })
+  resized = new Map()
+  g.ResizeObserver = class {
+    constructor(private run: () => void) {}
+    observe(el: Element): void { resized.set(el, this.run) }
+    unobserve(): void {}
+    disconnect(): void {}
   }
+  restore.push(() => { delete g.ResizeObserver })
   stubWidth('offsetWidth', (el) => (el.hasAttribute('data-overflow-item') ? ITEM_WIDTH : el.hasAttribute('data-overflow-menu') ? MENU_WIDTH : 0))
   stubWidth('clientWidth', (el) => (el.hasAttribute('data-nomi-overflow-row') ? ROW_WIDTH : 0))
   host = document.createElement('div')
@@ -48,6 +53,25 @@ const groups = (pushToEnd: boolean): NomiOverflowRowGroup[] => [{
     { id: 'technical', ...(pushToEnd ? { pushToEnd: true } : {}), node: <button type="button">trailing</button>, menuItem: { label: 'trailing', onSelect: () => {} } },
   ],
 }]
+
+it('给了先后的一排：数小的先收，不管它站在哪', async () => {
+  const [group] = groups(false)
+  const [copy, technical] = group!.items
+  await act(async () => root.render(<TooltipProvider><NomiOverflowRow groups={[{ id: 'g', items: [copy!, { ...technical!, priority: 1 }] }]} overflowLabel="更多" /></TooltipProvider>))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  expect([...host.querySelectorAll('[data-overflow-item]')].map((item) => item.hasAttribute('data-overflowing'))).toEqual([true, false])
+})
+
+it('这一排没变宽、按钮里的字变长了，也会重新量一次', async () => {
+  const [copy] = groups(false)[0]!.items
+  await act(async () => root.render(<TooltipProvider><NomiOverflowRow groups={[{ id: 'g', items: [copy!] }]} overflowLabel="更多" /></TooltipProvider>))
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  const item = host.querySelector('[data-overflow-item]')!
+  expect(item.hasAttribute('data-overflowing')).toBe(false)
+  stubWidth('offsetWidth', (el) => (el === item ? ROW_WIDTH + 1 : 0))
+  await act(async () => { resized.get(item)!(); await new Promise((resolve) => setTimeout(resolve, 50)) })
+  expect(item.hasAttribute('data-overflowing')).toBe(true)
+})
 
 async function render(pushToEnd: boolean): Promise<HTMLElement> {
   await act(async () => {

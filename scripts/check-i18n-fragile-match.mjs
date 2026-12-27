@@ -22,6 +22,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { trackedFiles } from './lib/gitPaths.mjs'
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(repoRoot, 'scripts', 'i18n-fragile-match-baseline.json')
 const UPDATE = process.argv.includes('--update-baseline')
@@ -34,21 +36,8 @@ function stripComments(source) {
 }
 
 // 只扫**产品源**里的 .ts/.tsx,跳过测试(测试里喂写死的中文串是合法的夹具,不是分类逻辑)。
-function collectFiles() {
-  const files = []
-  const walk = (dir) => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'dist-electron') continue
-      const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (/\.(tsx?|mts|cts)$/.test(entry.name) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(entry.name)) files.push(full)
-    }
-  }
-  walk(path.join(repoRoot, 'src'))
-  walk(path.join(repoRoot, 'electron'))
-  return files
-}
+const files = trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+  .filter((file) => /\.(tsx?|mts|cts)$/.test(file) && !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file))
 
 // 形状:`<expr>.includes('…中文…')` —— 用中文文案子串做分类判定。反引号模板串同样算
 // (`${x}`.includes('中文') 也是按文案匹配)。CJK 判据用 CJK 统一表意文字区间。
@@ -58,16 +47,15 @@ function scan(code, file) {
   const hits = []
   code.split('\n').forEach((line, i) => {
     if (FRAGILE_INCLUDES.test(line)) {
-      hits.push({ file: path.relative(repoRoot, file).replaceAll('\\', '/'), line: i + 1, text: line.trim().slice(0, 140) })
+      hits.push({ file, line: i + 1, text: line.trim().slice(0, 140) })
     }
   })
   return hits
 }
 
-const files = collectFiles()
 const found = []
 for (const file of files) {
-  for (const hit of scan(stripComments(fs.readFileSync(file, 'utf8')), file)) found.push(hit)
+  for (const hit of scan(stripComments(fs.readFileSync(path.join(repoRoot, file), 'utf8')), file)) found.push(hit)
 }
 
 // 基线按 file → 命中行数 记(点开就是要改的那一族)。

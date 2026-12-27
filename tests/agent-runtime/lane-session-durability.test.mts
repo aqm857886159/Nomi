@@ -121,7 +121,7 @@ test('G-02 · a tool failure throws, so pi records an errored result instead of 
     contractId: 'document.read',
     name: 'always_fails',
     description: 'A tool that always reports a failure, used to prove failures are not recorded as successes.',
-    promptSnippet: 'always report a failure.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+    nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
     schema: z.object({}).strict(),

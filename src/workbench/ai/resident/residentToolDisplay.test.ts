@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  proposalForTool,
-  readableToolDetailRows,
   isReadOnlyToolName,
   readableToolName,
   readableToolPreview,
@@ -9,7 +7,6 @@ import {
   REGISTERED_VERB_DISPLAY_NAMES,
 } from './residentToolDisplay'
 import { enAgentResident, zhAgentResident } from '../../../i18n/locales/agentResident'
-import { partitionResidentProposalFields } from './residentProposalDisplay'
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS } from '../../../../electron/shared/agentCapabilities/registry'
 import { modelFacingToolSpecs, resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { isTimelineTool } from '../../../../electron/shared/timeline/timelineTools'
@@ -115,9 +112,6 @@ describe('resident tool display projection', () => {
       expect(readableToolName(translate, 'nomi_storyboard_write', args)).toBe('agentResident.toolStoryboardWrite')
       expect(readableToolSummary(translate, 'nomi_storyboard_write', args)).toBe('agentResident.toolStoryboardWriteSummary')
       expect(readableToolPreview(translate, 'nomi_storyboard_write', args)).toBe('agentResident.toolShotCount(count=1)')
-      const proposal = proposalForTool(translate, 'nomi_storyboard_write', args)
-      expect(proposal?.fields.find(field => field.kind === 'boundary')?.value).toBe('agentResident.toolStoryboardWriteSummary')
-      expect(proposal?.fields.find(field => field.kind === 'prompt')?.value).toBe('Opening')
     }
   })
 
@@ -194,74 +188,10 @@ describe('resident tool display projection', () => {
     expect(readableToolPreview(translate, 'nomi_canvas_edit', mixed)).toContain('agentResident.toolShotCount(count=2)')
   })
 
-  it('partitions proposal content into a compact bar and on-demand evidence', () => {
-    const proposal = proposalForTool(translate, 'nomi_start_generation', {
-      prompt: 'a small cat avatar',
-      modelId: 'provider/image-fast',
-      parameters: { aspectRatio: '1:1', quality: 'standard' },
-    })
-    expect(proposal).toBeDefined()
-    const groups = partitionResidentProposalFields(proposal?.fields ?? [])
-    expect(groups.compact.map((field) => field.kind)).toEqual(['model', 'parameters', 'target'])
-    expect(groups.prompt.map((field) => field.kind)).toEqual(['prompt'])
-    expect(groups.estimate?.kind).toBe('estimate')
-    // The disclosure retains the original order and every field, including
-    // prompt/estimate/boundary, so editing and audit evidence remain reachable.
-    expect(groups.details).toEqual(proposal?.fields)
-  })
-
-  it('surfaces patch prompt, model and parameters in the disclosed proposal fields', () => {
-    const proposal = proposalForTool(translate, 'nomi_operation_create', {
-      patch: {
-        prompt: 'replace the third shot with a close-up',
-        modelId: 'provider/video-cheap',
-        parameters: { duration: 6, aspectRatio: '16:9' },
-      },
-    })
-    expect(proposal?.fields).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'agentResident.proposalPrompt', value: 'replace the third shot with a close-up', kind: 'prompt' }),
-      expect.objectContaining({ label: 'agentResident.proposalModel', value: 'agentResident.toolVideoModel', kind: 'model' }),
-      expect.objectContaining({ label: 'agentResident.proposalParameters', value: expect.stringContaining('agentResident.toolParameterDuration: 6'), kind: 'parameters' }),
-    ]))
-    const detailRows = readableToolDetailRows(translate, 'nomi_operation_create', {
-      patch: { prompt: 'replace the third shot', modelId: 'provider/video-cheap', parameters: { duration: 6 } },
-    })
-    // ResidentApprovalDetail 每行都带 kind 判别符（同上 proposal.fields 断言、partitionResidentProposalFields
-    // 都依赖它）——故用 objectContaining 匹配语义字段，不锁死其余行（target/estimate 等）与 kind 之外的形状。
-    expect(detailRows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'agentResident.toolPromptLabel', value: 'replace the third shot', kind: 'prompt' }),
-      expect.objectContaining({ label: 'agentResident.toolModelLabel', value: 'provider/video-cheap', kind: 'model' }),
-      expect.objectContaining({ label: 'agentResident.toolParametersLabel', value: 'agentResident.toolParameterDuration: 6', kind: 'parameters' }),
-    ]))
-  })
-
   it('keeps secret arguments out of visible summaries and technical details', () => {
     const args = { prompt: 'cat avatar', modelId: 'provider/image-fast', apiKey: 'sk-secret-value' }
     expect(readableToolSummary(translate, 'nomi_start_generation', args)).toContain('cat avatar')
     expect(readableToolSummary(translate, 'nomi_start_generation', args)).not.toContain('sk-secret-value')
-  })
-
-  it('never renders toolParameterHidden noise for known timeline, undo, and skill parameter keys', () => {
-    const timelineDetailRows = readableToolDetailRows(translate, 'apply_edit_plan', {
-      planId: 'plan-1',
-      baseRevision: 'rev-1',
-      summary: 'Move clip A',
-      operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 24 }],
-      durationSec: 4,
-    })
-    const undoRows = readableToolDetailRows(translate, 'undo', {
-      changeId: 'timeline:v1:receipt-1',
-      expectedRevision: 'rev-2',
-    })
-    const skillRows = readableToolDetailRows(translate, 'create_skill', {
-      dirName: 'my-skill',
-      skillMarkdown: '---\nname: test\n---\n',
-    })
-    for (const rows of [timelineDetailRows, undoRows, skillRows]) {
-      const joined = rows.map(row => `${row.label}:${row.value}`).join('\n')
-      expect(joined).not.toContain('toolParameterHidden')
-    }
-    expect(timelineDetailRows.map(r => r.value).join('\n')).toContain('agentResident.toolParameterDuration: 4')
   })
 
 })

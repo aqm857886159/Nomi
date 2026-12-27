@@ -36,7 +36,7 @@ export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[] 
  *
  * 判据（隐藏当且仅当满足其一）：
  * - (a) 桶已知但这个模式**没有自己的 mapping**（bodyResult === null）；
- * - (b) 声明了参考槽、且**全部** reach = `none`（= `modeIsUsable` 为假）。
+ * - (b) 声明了参考槽、且**全部** reach = `none`。
  *
  * 永不隐藏：无槽的纯文生模式；以及 `undefined`（查不到 body）时的任何模式。
  *
@@ -48,7 +48,7 @@ export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[] 
  * 没有自己的 mapping。所以「承载力缩水」是**槽级**的事——槽如实收成 1 张即可（NodeParameterControls 已在
  * 做），不是模式级的隐藏理由。
  *
- * 判据复用 `modeSlotReach` / `modeIsUsable`（electron/catalog/referenceReachability）——与第三闸、与槽级
+ * 判据复用 `modeSlotReach`（electron/catalog/referenceReachability）——与第三闸、与槽级
  * 徽标**同一把尺子**。这里绝不另写一份可达性判断：UI 说能发、闸门判发不出，正是本仓反复在修的那类病。
  */
 export function archetypeModeIsVisible(mode: ArchetypeMode, bodyResult: ModeChannelBody): boolean {

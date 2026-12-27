@@ -14,7 +14,7 @@ fs.mkdirSync(path.dirname(knip), { recursive: true })
 fs.copyFileSync(path.join(import.meta.dirname, script), path.join(root, 'scripts', script))
 fs.symlinkSync(path.resolve(import.meta.dirname, '../node_modules/zod'), path.join(root, 'node_modules/zod'), 'junction')
 fs.writeFileSync(knip, `
-  process.stdout.write(process.env.REPORT)
+  process.stdout.write(process.argv.includes('--production') ? process.env.PRODUCTION_REPORT : process.env.REPORT)
   process.exitCode = Number(process.env.KNIP_STATUS)
 `)
 
@@ -27,10 +27,15 @@ const item = { name: 'unused' }
 const row = { file: 'a.ts', ...empty }
 const clean = { issues: [], suppressed: [] }
 
-function run(report, status = 0) {
+// A production report has no development-only columns.
+const developmentOnly = ['catalog', 'catalogReferences', 'devDependencies', 'subpaths']
+const productionRow = Object.fromEntries(Object.entries(row).filter(([key]) => !developmentOnly.includes(key)))
+
+function run(report, status = 0, production = clean) {
+  const text = value => typeof value === 'string' ? value : JSON.stringify(value)
   const result = spawnSync(process.execPath, [path.join(root, 'scripts', script)], {
     cwd: root, encoding: 'utf8',
-    env: { ...process.env, REPORT: typeof report === 'string' ? report : JSON.stringify(report), KNIP_STATUS: String(status) },
+    env: { ...process.env, REPORT: text(report), PRODUCTION_REPORT: text(production), KNIP_STATUS: String(status) },
   })
   assert.ifError(result.error)
   return result
@@ -66,6 +71,13 @@ test('reports every affected file and category together', () => {
   assert.match(result.stderr, /a\.ts exports: unused/)
   assert.match(result.stderr, /a\.ts types: OldType/)
   assert.match(result.stderr, /b\.ts files: b\.ts/)
+})
+
+test('product code that only tests still import fails, with the way out', () => {
+  const result = run(clean, 0, { issues: [{ ...productionRow, exports: [item] }], suppressed: [] })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /a\.ts exports: unused/)
+  assert.match(result.stderr, /@internal/)
 })
 
 test('invalid JSON, missing fields, malformed categories and unknown categories fail closed', () => {

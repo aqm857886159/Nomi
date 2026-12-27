@@ -152,7 +152,7 @@ export async function installPoll(win) {
 export const pollLog = (win) => win.evaluate(() => window.__cfhPoll.log.slice())
 export const clearPoll = (win) => win.evaluate(() => { window.__cfhPoll.log.length = 0; window.__cfhPoll.last = '' })
 
-/** 右键空白 → 菜单「视频」：点击到节点出现 / 到编辑器出现、最长帧、连带重渲的别的节点。 */
+/** 右键空白 → 菜单「视频」：选中到节点出现 / 到编辑器出现、最长帧、连带重渲的别的节点。 */
 export async function createVideoNode(s, { rounds = 3, withRenders = true } = {}) {
   await installPoll(s.win)
   const runs = []; let renders = null
@@ -167,8 +167,11 @@ export async function createVideoNode(s, { rounds = 3, withRenders = true } = {}
     await item.waitFor({ timeout: 4000 })
     await sleep(250)
     await clearPoll(s.win)
+    // 用回车选，鼠标留在右键点的空白处：拿鼠标去点，菜单一关它就停在菜单底下那张卡上，
+    // 那张卡亮起悬停是对的，却会被数成「别的节点跟着重渲」。
+    await item.focus()
     const t0 = await beginMeasure(s.win, { renders: counting })
-    await item.click()
+    await s.win.keyboard.press('Enter')
     const m = await endMeasure(s.win, t0, { settleMs: 1500 })
     const pl = await pollLog(s.win)
     const created = (await s.win.evaluate(() => window.__nomiCanvasStore.getState().nodes.map((n) => n.id))).filter((id) => !before.has(id))

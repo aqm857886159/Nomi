@@ -1,6 +1,6 @@
 // v5 → v6：把存量中转里的 Grok Imagine 改图从 vendor 级 chat mapping 精确分流到 JSON /images/edits。
 import { describe, expect, it } from "vitest";
-import { migrateRelayImageEditProtocols } from "./catalogStore";
+import { migrateRelayImageEditProtocols } from "./relayImageEditMigration";
 import { NEWAPI_IMAGE_EDIT_OP, XAI_JSON_IMAGE_EDIT_OP } from "./newapiTransport";
 import { CURRENT_CATALOG_VERSION, type CatalogState, type Mapping, type Model, type Vendor } from "./types";
 

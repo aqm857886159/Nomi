@@ -740,7 +740,6 @@ test('preflight parses --fail-on-overdue / --overdue-days, preserves prLookupErr
 
 const always = [
   'Quality Gate', 'Mac Package', 'Validation Scope', 'Contracts',
-  'Contracts (hook entrypoints) (1)', 'Contracts (hook entrypoints) (2)', 'Contracts (hook entrypoints) (3)',
   'Unit (1)',
 ]
 const fullNames = [
@@ -1200,36 +1199,30 @@ test('H4b mac-runner-cancelled run (Quality Gate failure + only cancelled macOS 
   git(options.cwd, ['update-ref', 'refs/remotes/origin/main', tip])
 })
 
-test('H4b accepts historical v4 receipt citing unsharded Contracts (hook entrypoints) and refuses missing shard on new receipts', async (t) => {
+test('H4b 以前的收据点着已并掉的钩子那格（一格或三片）照认，三片缺一片不认', async (t) => {
   const { options, runs, seen, m1 } = batchFixture(t)
   runs.set(m1, passedChecks())
   const { receiptPath, receipt } = await verifyMergedDelivery(options)
-  const shardNames = ['Contracts (hook entrypoints) (1)', 'Contracts (hook entrypoints) (2)', 'Contracts (hook entrypoints) (3)']
-  const swapToLegacy = (list) => list.flatMap((item) => {
-    const name = typeof item === 'string' ? item : item.name
-    if (name === shardNames[0]) return [typeof item === 'string' ? 'Contracts (hook entrypoints)' : { ...item, name: 'Contracts (hook entrypoints)' }]
-    return shardNames.includes(name) ? [] : [item]
-  })
-  const historical = {
-    ...receipt,
-    requiredChecks: swapToLegacy(receipt.requiredChecks),
-    checks: swapToLegacy(receipt.checks),
+  const passed = receipt.checks.find((check) => check.name === 'Contracts')
+  const restore = (list, names, item) => list.flatMap((entry) => ((entry.name ?? entry) === 'Contracts' ? [entry, ...names.map(item)] : [entry]))
+  const writeOld = (names) => {
+    const old = {
+      ...receipt,
+      requiredChecks: restore(receipt.requiredChecks, names, (name) => name),
+      checks: restore(receipt.checks, names, (name) => ({ ...passed, name })),
+    }
+    delete old.checksum
+    old.checksum = createHash('sha256').update(JSON.stringify(old)).digest('hex')
+    write(receiptPath, JSON.stringify(old))
   }
-  delete historical.checksum
-  historical.checksum = createHash('sha256').update(JSON.stringify(historical)).digest('hex')
+  const shards = [1, 2, 3].map((n) => `Contracts (hook entrypoints) (${n})`)
   seen.length = 0
-  write(receiptPath, JSON.stringify(historical))
-  assert.equal((await verifyMergedDelivery(options)).reused, true)
-  assert.deepEqual(seen, [])
-  // Dropping a shard from a new sharded receipt must still fail validation
-  const missingShard = {
-    ...receipt,
-    requiredChecks: receipt.requiredChecks.filter((name) => name !== shardNames[2]),
-    checks: receipt.checks.filter((check) => check.name !== shardNames[2]),
+  for (const names of [['Contracts (hook entrypoints)'], shards]) {
+    writeOld(names)
+    assert.equal((await verifyMergedDelivery(options)).reused, true, names.join())
   }
-  delete missingShard.checksum
-  missingShard.checksum = createHash('sha256').update(JSON.stringify(missingShard)).digest('hex')
-  write(receiptPath, JSON.stringify(missingShard))
+  assert.deepEqual(seen, [])
+  writeOld(shards.slice(0, 2))
   await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'invalid_receipt')
 })
 

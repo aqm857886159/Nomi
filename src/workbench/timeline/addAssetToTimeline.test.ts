@@ -10,7 +10,6 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { createDefaultTimeline, loadTimeline } from './kernel/timelineSavedForm'
 import {
-  addAssetToTimeline,
   addAssetToTimelineEnd,
   assetRefFromDragPayload,
   buildAssetTimelineClip,
@@ -262,9 +261,14 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
   })
 
   it('放在开头、拖走、再放到开头：两段编号不同', async () => {
-    const first = (await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project))!
+    const dropAtStart = async () => {
+      const clip = (await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 }))!
+      useWorkbenchStore.getState().addTimelineClipAtFrame(clip, 0)
+      return clip
+    }
+    const first = await dropAtStart()
     useWorkbenchStore.getState().dragTimelineClipTo(first.id, 300)
-    await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project)
+    await dropAtStart()
     expect(clips().map((clip) => clip.startFrame)).toEqual([0, 300])
     expect(new Set(clips().map((clip) => clip.id)).size).toBe(2)
   })
