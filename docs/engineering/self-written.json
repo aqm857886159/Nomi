@@ -387,10 +387,6 @@
       "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
-      "path": "electron/shared/agentLane/conversationTitle.ts",
-      "reason": "一条对话叫什么：取他说的第一句，去掉句子里的镜头和素材引用地址——引用的写法只有本项目有（parsePromptSegments）"
-    },
-    {
       "path": "electron/shared/agentLane/timelineFailureRecord.ts",
       "reason": "Agent 改时间轴失败时记下是哪种操作：词表只来自本项目的时间轴操作表（docs/plan/2026-12-23-agent-timeline-no-ask.md「先查别人」）"
     },
