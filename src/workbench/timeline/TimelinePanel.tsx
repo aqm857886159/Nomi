@@ -165,13 +165,19 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     observer.observe(element)
     return () => observer.disconnect()
   }, [viewport])
-  // 没亲手缩放过：时长或面板宽一变就重新看全片。缩放过就不动（规矩在 store 的 fitTimelineToViewport）。
-  // 依赖里不放 timeline.scale。手势进行中冻结：拖末段会改总时长，比例跟着变就让片段跟不住鼠标。
+  // 没亲手缩放过：片子长得看不全、或面板宽一变，就重新看全片。缩放过就不动（规矩在 store 的 fitTimelineToViewport）。
+  // 依赖里不放 timeline.scale。拖着的时候不动，松手那一下也不动：比例一变，刚放下的那一段就从手底下跑开。
   const gestureActive = useTimelineGestureActive()
+  const landing = useWorkbenchStore((state) => state.timelineLanding)
+  const dragging = gestureActive || landing !== null
+  const settledWidth = React.useRef<number | null>(null)
   const fitTimelineToViewport = useWorkbenchStore((state) => state.fitTimelineToViewport)
   React.useEffect(() => {
-    if (!gestureActive) fitTimelineToViewport(durationFrame, contentViewportWidth)
-  }, [contentViewportWidth, durationFrame, fitTimelineToViewport, gestureActive])
+    if (dragging) { settledWidth.current = contentViewportWidth; return }
+    const justReleased = settledWidth.current === contentViewportWidth
+    settledWidth.current = null
+    if (!justReleased) fitTimelineToViewport(durationFrame, contentViewportWidth)
+  }, [contentViewportWidth, dragging, durationFrame, fitTimelineToViewport])
   /** 键盘和工具条按钮共用的执行口；不点名哪一段就作用在选中的那段。按下那一刻才去读时间轴，不为它订阅。 */
   const runAction = React.useCallback((action: TimelineShortcutAction, clipId?: string) => {
     executeTimelinePanelShortcutAction(action, {
@@ -207,7 +213,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const [incoming, setIncoming] = React.useState<TimelineIncoming | null>(null)
   const landingTrack = incoming ? trackForClipType(timeline, incoming.kind) : undefined
   // 手里拎着一段去别的行：画着的还是按下那一刻的那几行，里面的东西照松手以后的样子。
-  const landing = useWorkbenchStore((state) => state.timelineLanding)
   const pressed = landing?.before ?? timeline
   const shown = landing?.after ?? timeline
   const landed = landing ? landedIn(pressed, shown, landing.clipId) : null
@@ -215,7 +220,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track
   const heldFrom = landing ? pressed.tracks.flatMap((track) => track.clips).find((clip) => clip.id === landing.clipId) : undefined
   const heldIn = (track: TimelineTrackData) => heldFrom && landed && track.clips.includes(heldFrom) && landed.trackId !== track.id ? { clip: landed.clip, from: heldFrom } : null
-  const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} /> : null
+  const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow edge={edge} landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} /> : null
   /** 画面的最后一行：垫在下面的新行接在它后面。 */
   const lastPicture = rows.findLast(({ role }) => role === 'main' || role === 'overlay')
 
@@ -418,7 +423,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
               )
               return (
                 <React.Fragment key={track.id}>
-                  <div className="relative">{row}{between ? <TimelineNewRow between landed={landed} width={rulerWidth} /> : null}</div>
+                  <div className="relative">{row}{between ? <TimelineNewRow between edge={landed.edge} landed={landed} width={rulerWidth} /> : null}</div>
                   {track === lastPicture?.track ? newRow('under') : null}
                 </React.Fragment>
               )

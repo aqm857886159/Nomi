@@ -1,4 +1,4 @@
-import type { TimelineLanding } from './timelineLanding'
+import type { TimelineEdge, TimelineLanding } from './timelineLanding'
 import { drawnRows, type TimelineState } from './timelineTypes'
 
 /**
@@ -47,22 +47,26 @@ const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
 const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
   + TIMELINE_TRACK_SCROLLBAR_RESERVE + TIMELINE_PANEL_PADDING_BOTTOM
 
-/** 画出来的行各占多高，算上行和行之间的空。 */
-const trackRowsHeight = (timeline: Pick<TimelineState, 'tracks'>): number =>
-  drawnRows(timeline).reduce((sum, { role }) => sum + TIMELINE_ROW_HEIGHT[role] + TIMELINE_ROW_GAP, 0)
+/** 松手会多出来的那一行多高：和它落下以后一样高，松手那一下谁都不挪。 */
+export const newRowHeight = (edge: TimelineEdge): number => TIMELINE_ROW_HEIGHT[edge === 'sound' ? 'sound' : 'overlay']
+
+type RowsShown = { timeline: Pick<TimelineState, 'tracks'>; timelineLanding?: TimelineLanding | null }
+/** 画出来的行各占多高，算上行和行之间的空。手里拎着一段时，是按下那一刻的那几行，加上已经腾出来的新行。 */
+const trackRowsHeight = ({ timeline, timelineLanding }: RowsShown): number =>
+  [...drawnRows(timelineLanding?.before ?? timeline).map(({ role }) => TIMELINE_ROW_HEIGHT[role]), ...(timelineLanding?.rooms ?? []).map(newRowHeight)].reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, 0)
 
 /** 预览页那条贴着内容要多高：有内容的轨加字幕，每一行都看得见、下面不空。一行都没有是 0，高度由空状态自己定。 */
-export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): number {
-  const rows = trackRowsHeight(timeline) + (timeline.textClips.length > 0 ? TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP : 0)
+export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, timelineLanding?: TimelineLanding | null): number {
+  const rows = trackRowsHeight({ timeline, timelineLanding }) + (timeline.textClips.length > 0 ? TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP : 0)
   return rows && rows - TIMELINE_ROW_GAP + TIMELINE_PREVIEW_CHROME
 }
 
 /**
  * 生成页那条多高：拖过照拖的来，没拖过和预览页一样贴着内容，每一行都看得见、下面不空。这一页不画字幕，不算它。
- * 一段都没有时按一行画面算：放进第一镜时面板不跳。手里拎着一段时照按下那一刻的行数算，松手才变高。
+ * 一段都没有时按一行画面算：放进第一镜时面板不跳。
  */
-export function generationTimelineHeight({ timelinePanelHeight, timeline, timelineLanding }: { timelinePanelHeight: number | null; timeline: Pick<TimelineState, 'tracks'>; timelineLanding?: TimelineLanding | null }): number {
-  const rows = (trackRowsHeight(timelineLanding?.before ?? timeline) || TIMELINE_ROW_HEIGHT.main + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
+export function generationTimelineHeight({ timelinePanelHeight, ...shown }: RowsShown & { timelinePanelHeight: number | null }): number {
+  const rows = (trackRowsHeight(shown) || TIMELINE_ROW_HEIGHT.main + TIMELINE_ROW_GAP) - TIMELINE_ROW_GAP
   return timelinePanelHeight ?? Math.min(TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP + rows + TIMELINE_TRACK_SCROLLBAR_RESERVE)
 }
 

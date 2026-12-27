@@ -74,8 +74,11 @@ export function placeInRow(timeline: KeptTimeline, clips: Kept<TimelineClip>[], 
   const [first] = clips, sound = first.type === 'audio', under = !sound && layer < 0, away = Math.abs(layer)
   const [main, ...over] = pictureRows(timeline), rows = sound ? soundRows(timeline) : main ? [main, ...(under ? underRows(timeline) : over)] : []
   if (rows.length === 0) refuse('track_not_found', path, `No track takes ${first.type} clips`)
-  // 垫在下面的几行都排在盖在上面的后头：文件里就是这个先后，读回来一样。
-  const open = (after: number) => openRow(timeline, under && after === 1 ? over.at(-1) ?? main : rows[Math.min(after, rows.length) - 1], clips, wantedId ?? (sound ? 'audioTrack' : under ? UNDER_TRACK_ID : 'videoTrack'))
+  const open = (after: number) => {
+    const inner = rows[Math.min(after, rows.length) - 1]
+    // 垫在下面的几行都排在盖在上面的后头：文件里就是这个先后，读回来一样。
+    return openRow(timeline, under && inner === main ? over.at(-1) ?? main : inner, clips, wantedId ?? (sound ? 'audioTrack' : under ? UNDER_TRACK_ID : 'videoTrack'))
+  }
   // 主行和第一行声音的位置不变：新开的只能在它们外面。
   if (insert) return open(Math.max(1, away))
   const run = { startFrame: first.startFrame, endFrame: lastEndOf(clips) }

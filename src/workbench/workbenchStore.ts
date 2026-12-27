@@ -623,8 +623,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   fitTimelineToViewport: (durationFrame, viewportWidth, reset) => {
     if (durationFrame <= 0 || viewportWidth <= 0) return
     set((state) => {
-      const auto = reset || state.timelineFit.auto
-      const scale = auto ? fitTimelineScale(durationFrame, viewportWidth) : state.timeline.scale
+      const auto = reset || state.timelineFit.auto, shown = durationFrame * state.timeline.scale
+      // 面板没变宽、全片这会儿就看得全也不显得小：不动。挪一段就把整条重新放大，刚放下的那一段会从手底下跑开。
+      const stays = !reset && viewportWidth === state.timelineFit.viewportWidth && shown <= viewportWidth && shown >= viewportWidth / 2
+      const scale = auto && !stays ? fitTimelineScale(durationFrame, viewportWidth) : state.timeline.scale
       if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth) return state
       return { timeline: withTimelineView(state.timeline, { scale }), timelineFit: { auto, viewportWidth } }
     })
