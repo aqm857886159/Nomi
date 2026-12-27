@@ -224,6 +224,7 @@ registerUndoHistoryEvictionHandler((eviction) => {
   void releaseEvictedAssetDeletions(eviction).catch((error: unknown) => logRendererError('pending-asset-deletion-release-failed', error))
 })
 
+/** @internal 只给测试用 */
 export function __resetPendingAssetDeletionsForTests(): void {
   listMemo = null
   pending.clear()

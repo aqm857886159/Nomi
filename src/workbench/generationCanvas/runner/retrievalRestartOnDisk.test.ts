@@ -35,6 +35,7 @@ vi.mock('../../api/taskApi', () => ({
   submitCanvasShotRun: vi.fn(),
   fetchWorkbenchTaskResultByVendor: vi.fn(),
   pollCanvasShotRun: vi.fn(async () => null),
+  releaseCanvasShotRun: vi.fn(async () => undefined),
 }))
 
 const PROJECT_ID = 'project-test'

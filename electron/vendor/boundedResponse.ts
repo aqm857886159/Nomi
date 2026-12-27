@@ -57,10 +57,3 @@ export async function readBoundedResponseBytes(
   }
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)), total);
 }
-
-export async function readBoundedResponseText(
-  response: Response,
-  options: { maxBytes: number; signal?: AbortSignal },
-): Promise<string> {
-  return (await readBoundedResponseBytes(response, options)).toString("utf8");
-}

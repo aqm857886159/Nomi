@@ -190,39 +190,24 @@ def allocate_ticket(queue_path, counter):
     return number, ticket, ticket_path(queue_path, number)
 
 
-def active_ticket_numbers(queue_path, before=None):
+def cleanup_dead_tickets(queue_path, before=None):
+    """Under guard, count only live tickets and drop unlocked ones in one pass."""
     active = []
     for number in ticket_numbers(queue_path):
         if before is not None and number >= before:
-            continue
+            break
         try:
             ticket = ticket_file(queue_path, number, create=False)
         except FileNotFoundError:
             continue
-        try:
-            if try_lock(ticket):
-                unlock(ticket)
-            else:
+        with ticket:
+            if not try_lock(ticket):
                 active.append(number)
-        finally:
-            ticket.close()
+                continue
+        # Windows cannot unlink a file while even our own probe has it open.
+        # The guard excludes other probes and issuers until removal is done.
+        remove_ticket(ticket_path(queue_path, number))
     return active
-
-
-def cleanup_dead_tickets(queue_path):
-    """Remove only unlocked ticket files, and only while the caller owns guard."""
-    for number in ticket_numbers(queue_path):
-        path = ticket_path(queue_path, number)
-        try:
-            ticket = ticket_file(queue_path, number, create=False)
-        except FileNotFoundError:
-            continue
-        try:
-            if try_lock(ticket):
-                remove_ticket(path)
-                unlock(ticket)
-        finally:
-            ticket.close()
 
 
 def queue_notice(owner, count):
@@ -420,10 +405,9 @@ def main():
             # main lock while an earlier waiter was registering its ticket.
             lock_blocking(guard)
             try:
-                cleanup_dead_tickets(queue_path)
+                queued = cleanup_dead_tickets(queue_path)
                 owner = metadata(file)
                 owns_lock = try_lock(file)
-                queued = active_ticket_numbers(queue_path)
                 if owns_lock and not queued:
                     token = uuid.uuid4().hex
                     owner = {'pid': os.getpid(), 'cwd': os.getcwd(), 'started': time.time(), 'token': token}
@@ -452,17 +436,23 @@ def main():
             for sig in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(sig, cancel_wait)
             while True:
-                owner = metadata(file)
-                ahead = len(active_ticket_numbers(queue_path, before=ticket_number))
-                if ahead == 0 and try_lock(file):
-                    remove_ticket(ticket_pathname)
-                    unlock(ticket)
-                    ticket.close()
-                    ticket = None
-                    ticket_pathname = None
-                    token = uuid.uuid4().hex
-                    owner = {'pid': os.getpid(), 'cwd': os.getcwd(), 'started': time.time(), 'token': token}
-                    write_owner(file, owner)
+                # A probe briefly locks a dead ticket. Serializing the probes
+                # prevents another waiter from counting that lock as a person.
+                lock_blocking(guard)
+                try:
+                    owner = metadata(file)
+                    ahead = len(cleanup_dead_tickets(queue_path, before=ticket_number))
+                    admitted = ahead == 0 and try_lock(file)
+                    if admitted:
+                        ticket.close()
+                        ticket = None
+                        remove_ticket(ticket_pathname)
+                        token = uuid.uuid4().hex
+                        owner = {'pid': os.getpid(), 'cwd': os.getcwd(), 'started': time.time(), 'token': token}
+                        write_owner(file, owner)
+                finally:
+                    unlock(guard)
+                if admitted:
                     return execute(command, shell, file, token, owner)
                 if ahead != last_ahead or time.monotonic() >= next_report:
                     queue_notice(owner, ahead)
@@ -471,8 +461,8 @@ def main():
                 time.sleep(0.2)
         finally:
             if ticket is not None:
-                remove_ticket(ticket_pathname)
                 ticket.close()
+                remove_ticket(ticket_pathname)
             counter.close()
             guard.close()
 

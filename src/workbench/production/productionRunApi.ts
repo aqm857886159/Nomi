@@ -15,7 +15,6 @@ export const productionRunApi = {
   read: (projectId: string, runId: string) => bridge().read(projectId, runId),
   createDraft: (input: Parameters<ReturnType<typeof bridge>['createDraft']>[0]) => bridge().createDraft(input),
   command: (projectId: string, runId: string, command: RunCommand) => bridge().command(projectId, runId, command),
-  materializeStoryboard: (projectId: string, runId: string, artifactId: string, expectedVersion: number) => bridge().materializeStoryboard(projectId, runId, artifactId, expectedVersion),
   events: (projectId: string, runId: string, afterCursor: number) => bridge().events(projectId, runId, afterCursor),
   // P4 S6：返工一镜（同 Run 新 Job + 单镜确认 + 派发）；续拍已停批次。回结构化结果（没做成带语义码 failure，渲染层按码翻译）。
   rework: (projectId: string, runId: string, shotId?: string): Promise<ProductionShotActionResult> => bridge().rework(projectId, runId, shotId),

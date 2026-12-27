@@ -204,6 +204,7 @@ export const createWorkbenchDocumentSlice = (
   get: Parameters<WorkbenchSliceCreator<WorkbenchDocumentSlice>>[1],
   _store: Parameters<WorkbenchSliceCreator<WorkbenchDocumentSlice>>[2],
   projectPlan: (design: StoryboardDesign) => void,
+  copyPlan: (source: StoryboardDesign) => StoryboardPlan | null,
 ): WorkbenchDocumentSlice => ({
   workbenchDocuments: [INITIAL_DOCUMENT],
   activeDocumentId: INITIAL_DOCUMENT.id,
@@ -332,7 +333,8 @@ export const createWorkbenchDocumentSlice = (
     if (!target) return null
     const source = findDesign(get(), id, target)
     if (!source) return null
-    return get().addStoryboardDesign({ initiator: 'user', documentId: target, source: source.plan })
+    const plan = copyPlan(source)
+    return plan ? get().addStoryboardDesign({ initiator: 'user', documentId: target, source: plan }) : null
   },
   renameStoryboardDesign: (id, title) => {
     const trimmed = title.trim()

@@ -7,7 +7,7 @@ import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { createCanvasLandingHost } from "./canvasLandingHost";
-import { createLandingProjectAccess, refuseLandingWithoutRenderer } from "./landingProjectAccess";
+import { createLandingProjectAccess } from "./landingProjectAccess";
 import type { MaterializeShotsWirePayload } from "./multiShotCanvasLanding";
 import { createProductionGenerationSubmission } from "./productionGenerationSubmission";
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
@@ -170,18 +170,6 @@ describe("land first when the project is not open (A + C′)", () => {
     expect(result).toMatchObject({ nextAction: "canvas_landing_failed", landingFailure: { code: "landing_project_not_open", projectName: "雨夜" } });
     expect((result as { notice: string }).notice).toContain("需要在 Nomi 里打开项目「雨夜」后再继续");
     expect((result as { notice: string }).notice).not.toMatch(/扣|费|钱/);
-  });
-
-  it("A (b): the in-process stdio path has no renderer — zero dispatch, landing_failed, English notice names the project", async () => {
-    const base = setup();
-    const result = await startSingleShotProduction({
-      repository: base.repository, submission: base.submission, landShots: async (projectId) => { await refuseLandingWithoutRenderer(() => "Rain Night")(projectId); },
-      projectId: PROJECT, runId: RUN, now: () => NOW, locale: "en",
-    });
-    expect(base.submit).toHaveBeenCalledTimes(0);
-    expect(base.repository.read(PROJECT, RUN)!.stop?.reason).toBe("landing_failed");
-    expect((result as { notice: string }).notice).toContain('Open the project "Rain Night" in Nomi');
-    expect((result as { notice: string }).notice).not.toMatch(/charge|credit|refund/i);
   });
 
   it("Q3 confirm = place: a document-sourced plan really lands before dispatch, while projection/reconcile still leave it off the canvas", async () => {

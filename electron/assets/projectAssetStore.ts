@@ -386,6 +386,7 @@ export function moveAssetFile<K extends string = string>(
   };
 }
 
+/** @internal 只给测试用 */
 export type RemoteAssetImportPayload<K extends string = string> = GeneratedRemoteAssetImportPayload | NonGeneratedRemoteAssetImportPayload<K>;
 export function importRemoteAsset(payload: GeneratedRemoteAssetImportPayload, options?: RemoteAssetImportOptions): Promise<unknown>;
 export function importRemoteAsset(payload: unknown, options: UntrustedIpcRemoteAssetImportOptions): Promise<unknown>;

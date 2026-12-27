@@ -159,6 +159,7 @@ export function readCanvasProjectIdentity(
 
 /** 回执现读现算哈希的次数（只有没带哈希的旧调用方会走到；测试看它涨没涨，按 fd 读的 fs spy 会恒空）。 */
 let receiptArtifactRereads = 0;
+/** @internal 只给测试用 */
 export function __canvasReceiptArtifactRereadsForTests(): number {
   return receiptArtifactRereads;
 }
@@ -180,25 +181,27 @@ export function canvasLocalArtifactReceipt(input: {
   output: GenerationProviderOutput;
   /** 这一单的第几份产物（从 0 起）：第一份号不变，第 k 份加 `-k`，同一单的几份各有自己的号。 */
   outputIndex: number;
-}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height"> | null {
-  const prefix = `nomi-local://asset/${encodeURIComponent(input.projectId)}/`;
-  if (!input.output.url.startsWith(prefix)) return null;
-  let relative: string;
-  try {
-    relative = input.output.url.slice(prefix.length).split("/").map(decodeURIComponent).join("/");
-  } catch {
-    return null;
-  }
+}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height" | "lastFrame"> | null {
   const root = path.resolve(input.projectRoot);
-  const absolute = path.resolve(root, relative);
-  if (
-    !relative ||
-    !absolute.startsWith(`${root}${path.sep}`) ||
-    !fs.existsSync(absolute) ||
-    !fs.statSync(absolute).isFile()
-  )
-    return null;
-  relative = path.relative(root, absolute).split(path.sep).join("/");
+  const prefix = `nomi-local://asset/${encodeURIComponent(input.projectId)}/`;
+  const landedFile = (url: string): { absolute: string; relative: string } | null => {
+    if (!url.startsWith(prefix)) return null;
+    let relative: string;
+    try {
+      relative = url.slice(prefix.length).split("/").map(decodeURIComponent).join("/");
+    } catch {
+      return null;
+    }
+    const absolute = path.resolve(root, relative);
+    if (!relative || !absolute.startsWith(`${root}${path.sep}`) || !fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) return null;
+    return { absolute, relative: path.relative(root, absolute).split(path.sep).join("/") };
+  };
+  const landed = landedFile(input.output.url);
+  if (!landed) return null;
+  const { absolute, relative } = landed;
+  const lastFrame = input.output.lastFrame
+    ? { projectRelativePath: landedFile(input.output.lastFrame.url ?? "")?.relative ?? null }
+    : undefined;
   const contentHash = input.output.contentHash ?? rehashLandedArtifact(absolute);
   const sidecar = readAssetSidecarMeta(absolute);
   const thumbnailRelativePath = typeof sidecar.thumbnailRelativePath === "string" && sidecar.thumbnailRelativePath.trim()
@@ -217,6 +220,7 @@ export function canvasLocalArtifactReceipt(input: {
     ...(thumbnailRelativePath ? { thumbnailRelativePath } : {}),
     ...(previewState ? { previewState } : {}),
     ...(width && height ? { width, height } : {}),
+    ...(lastFrame ? { lastFrame } : {}),
   };
 }
 
@@ -227,13 +231,12 @@ export function canvasAwareOutputMaterializer(projectRoot: string, generic: Pick
     || generic.materialize({ projectId: input.projectId, providerTaskId: input.providerTaskId, output: input.output, providerId: input.job.provider });
 }
 
-/** 一个画布节点这一次生成的候选：冻进合同的就是渲染层拼好的那一份请求（`parameters = { vendor, request }`）。 */
+/** 一个画布节点这一次生成的候选：点头和冻进合同的都是渲染层拼好的那一份请求（`parameters = { vendor, request }`）。 */
 export function canvasCandidate(
   runId: string,
   vendor: string,
   modelKey: string,
-  request: CanvasShotRequest | null,
-  kind: string,
+  request: CanvasShotRequest,
   revision: number,
 ): PlanCandidate {
   return {
@@ -242,8 +245,8 @@ export function canvasCandidate(
     moduleId: "generation.canvas",
     providerId: canvasProviderId(vendor),
     modelId: modelKey,
-    mode: kind,
-    prompt: request?.prompt ?? "",
+    mode: request.kind,
+    prompt: request.prompt,
     parameters: { vendor, request },
     references: [],
   };

@@ -11,7 +11,7 @@
  *   · `provider` ＝ `createGenerationProviderBootstrap()` 造出来的 provider；参数先过
  *                  `executionContract.ts:111 compileParameters` 的闭合白名单。
  *   · `canvas-run` ＝ 画布单节点 ↑ 收敛后的路（发动机收敛第一刀）：单镜 Run 的冻结合同 → 画布传输执行器
- *                  （`canvasTransportProvider`）→ 同一个 `runtime.runTask`，只是批准不再是令牌。
+ *                  （`canvasTransportProvider`）→ 同一个 `runtime.runTask`，批准认的是 Run 封好的那一份请求。
  */
 
 type ParityEngine = "runtime" | "provider" | "canvas-run";
@@ -68,7 +68,7 @@ export const GENERATION_ENTRANCES: readonly GenerationEntrance[] = [
     userAction: "在画布节点上按生成（收敛后：经单镜 Run 的提交出口，批准 = 这一下点击）",
     engine: "canvas-run",
     entrySite: "electron/capabilityCore/appIntegrationCanvasShot.ts createCanvasShotRuns",
-    dispatchSite: "electron/capabilityCore/canvasTransportProvider.ts: lazyCanvasTransport → runtime runTask（RUN_APPROVED_ADMISSION）",
+    dispatchSite: "electron/capabilityCore/canvasTransportProvider.ts: lazyCanvasTransport → runtime runTask（admitApprovedRequest）",
     projectsPromptMentions: true,
     appendsRetryDirective: false,
     dispatchProfile: "runtime+projection",

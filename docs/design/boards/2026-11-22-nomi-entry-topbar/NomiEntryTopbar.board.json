@@ -332,6 +332,10 @@
       "reason": "不画入口：只调 machineHold，并发角标投影（publishDockBadge，:380–383）；行为变化写在设计卡调用方表"
     },
     {
+      "file": "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
+      "reason": "技能库的 putInChat 从 agentFormStore 只调用 openAgent 展开当前页助手，技能面板本身不绘制顶栏入口或小球。"
+    },
+    {
       "file": "src/workbench/ai/pointer/NodePointerReturnDock.tsx",
       "reason": "不画入口：只读 useMachineGaveWay（机器让开）；行为不变，见设计卡调用方表"
     },

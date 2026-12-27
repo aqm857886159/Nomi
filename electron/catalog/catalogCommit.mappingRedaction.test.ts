@@ -1,36 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CatalogState, Mapping, Model, Vendor } from "./types";
-
-const state = vi.hoisted(() => ({ catalog: null as CatalogState | null }));
-
-vi.mock("./catalogStore", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./catalogStore")>(),
-  readCatalog: () => state.catalog,
-}));
-
-vi.mock("../runtime", async () => {
-  const { buildProfileHttpRequest } = await import("./profileHttpRequest");
-  return {
-    billingKindForTaskKind: () => "image",
-    buildProfileHttpRequest,
-    buildProfileTaskResult: vi.fn(),
-    executeProfileOperation: vi.fn(),
-    findExecutableModelForTask: () => {
-      const catalog = state.catalog!;
-      return {
-        vendor: catalog.vendors[0],
-        model: catalog.models[0],
-        apiKey: "opaque+Credential/Value=987654%",
-      };
-    },
-  };
-});
-
-import { testModelCatalogMapping } from "./catalogCommit";
 import { buildProfileHttpRequest } from "./profileHttpRequest";
 import { requestJson } from "../vendor/vendorHttp";
 
-describe("testModelCatalogMapping request redaction", () => {
+const state: { catalog: CatalogState | null } = { catalog: null };
+
+describe("profile request preview redaction", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   beforeEach(() => {
@@ -80,12 +55,14 @@ describe("testModelCatalogMapping request redaction", () => {
     state.catalog = { version: 11, vendors: [vendor], models: [model], mappings: [mapping], apiKeysByVendor: {} };
   });
 
-  it("never returns raw or outbound-encoded header/query credentials in the mapping test DTO", async () => {
+  it("never returns raw or outbound-encoded header/query credentials in the request preview", () => {
     const secret = "opaque+Credential/Value=987654%";
     const customHeaderSecret = "SENTINEL-CUSTOM-HEADER-SECRET";
     const randomHeaderSecret = "RANDOM-NAMED-HEADER-SECRET";
-    const result = await testModelCatalogMapping("relay:image-model:text_to_image", { execute: false });
-    const serialized = JSON.stringify(result);
+    const { vendors: [vendor], models: [model], mappings: [mapping] } = state.catalog!;
+    const serialized = JSON.stringify(buildProfileHttpRequest({
+      vendor, model, apiKey: secret, operation: mapping.create, request: { kind: "text_to_image", prompt: "test", extras: {} } as never,
+    }).preview);
 
     expect(serialized).toContain("ordinary-marker");
     for (const value of [secret, customHeaderSecret, randomHeaderSecret]) {

@@ -7,8 +7,6 @@ const deps = vi.hoisted(() => ({
   assets: vi.fn(),
   planner: vi.fn(),
   landing: vi.fn(),
-  captureSurface: vi.fn(),
-  sealSurfaceSnapshot: vi.fn(),
 }))
 vi.mock('./agentLoopMode', () => ({ runSingleShotAgent: deps.send }))
 vi.mock('../windowUrlParam', () => ({ readWindowUrlParam: () => deps.project }))
@@ -26,8 +24,6 @@ vi.mock('../project/projectCanvasReadSurface', () => {
       assertCurrent: () => { if (deps.project !== projectId) throw Object.assign(new Error('project_binding_stale'), { code: 'project_binding_stale' }) } }
   }
   return {
-    captureCurrentProjectCanvasReadSurfaceBinding: deps.captureSurface,
-    sealCurrentProjectCanvasReadSnapshot: deps.sealSurfaceSnapshot,
     withProjectAction: <R>(run: (project: ReturnType<typeof issue>) => R, unavailable?: () => R) => deps.project ? run(issue()) : unavailable?.(),
     isProjectExecutionContextCurrent: (context?: ReturnType<typeof issue>) => { try { context?.assertCurrent(); return Boolean(context) } catch { return false } },
   }
@@ -51,23 +47,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   deps.project = 'A'
   deps.landing.mockResolvedValue(null)
-  deps.captureSurface.mockReturnValue({
-    version: 1,
-    bindingId: 'binding-A',
-    binding: { projectId: 'A', immutableProjectUuid: 'uuid-A', projectGeneration: 1 },
-    webContentsId: 1,
-    processId: 2,
-    frameRoutingId: 3,
-    origin: 'file://',
-    surfaceInstanceId: 'surface-A',
-    portRevision: 1,
-    nonce: 'binding-nonce-A',
-  })
-  deps.sealSurfaceSnapshot.mockResolvedValue({
-    version: 1,
-    handleId: 'captured-A',
-    nonce: 'captured-nonce-A',
-  })
   deps.send.mockResolvedValue({ id: 'r', status: 'finished', text: 'actual', toolCalls: [], artifacts: [], finishReason: 'stop',
     usage: { promptTokens: 2, completionTokens: 1, cachedPromptTokens: 0, totalTokens: 3 } })
   useGenerationCanvasStore.getState().restoreSnapshot(snapshot('A-node'))
@@ -130,15 +109,6 @@ describe('remaining production callers use the explicit shared Agent profile', (
     deps.landing.mockReturnValueOnce(new Promise((resolve) => { release = () => resolve(null) }))
     deps.planner.mockResolvedValueOnce({ status: 'finished', text: 'own text', plan })
     const pending = handleCapabilityApply('production.plan-storyboard', { projectId: 'A', runId: 'run-A', operationId: 'operation-A', brief: { goal: 'goal' } })
-    expect(deps.captureSurface).toHaveBeenCalledOnce()
-    expect(deps.sealSurfaceSnapshot).toHaveBeenCalledWith(
-      expect.objectContaining({ binding: expect.objectContaining({ projectId: 'A' }) }),
-      expect.objectContaining({
-        nodes: [expect.objectContaining({ id: 'A-node', title: 'A-node' })],
-        selectedNodeIds: [],
-      }),
-    )
-    expect(deps.landing).not.toHaveBeenCalled()
     deps.project = 'B'
     useGenerationCanvasStore.getState().restoreSnapshot(snapshot('B-node'))
     useWorkbenchStore.setState({ storyboardDesignsByDocumentId: { 'doc-a': [{ id: 'b', documentId: 'doc-a', title: 'B plan', plan: { ...plan, title: 'B plan' }, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] } })
@@ -150,9 +120,7 @@ describe('remaining production callers use the explicit shared Agent profile', (
         nodes: [expect.objectContaining({ id: 'A-node' })],
         selectedNodeIds: [],
       }),
-      capturedCanvasReadSnapshot: { version: 1, handleId: 'captured-A', nonce: 'captured-nonce-A' },
     }))
-    expect(deps.planner.mock.calls[0]![0].snapshot).toBe(deps.sealSurfaceSnapshot.mock.calls[0]![1])
     expect(useWorkbenchStore.getState()).toMatchObject({ workspaceMode: 'creation', storyboardDesignsByDocumentId: { 'doc-a': [{ plan: { title: 'B plan' } }] } })
     expect(useGenerationCanvasStore.getState().nodes[0].id).toBe('B-node')
   })

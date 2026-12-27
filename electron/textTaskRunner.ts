@@ -11,6 +11,8 @@ import { modelCallTransport } from "./ai/modelCallFetch";
 import { readModelImage, ModelImageUnreadableError } from "./ai/modelImageInput";
 import { modelCallFailure } from "./ai/runtimeVendorError";
 import { nomiModelConfigFor } from "./ai/vendorModelConnection";
+import { exponentialBackoffMs, retryWithBackoff } from "./shared/retryPolicy";
+import { VendorRequestError } from "./shared/vendorFailure";
 import { sanitizeForBroadCompat } from "./ai/promptSanitize";
 import { runAntigravityTask } from "./ai/antigravityTask";
 import { ANTIGRAVITY_VENDOR_KEY } from "./shared/antigravity";
@@ -19,18 +21,21 @@ import { firstString, trim } from "./jsonUtils";
 import { desktopT } from "./i18n";
 import { billingKindForTaskKind, findExecutableModelForTask, type TaskRequest, type TaskResult } from "./runtime";
 import type { Model, Vendor } from "./catalog/types";
+import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 
-/**
- * 文本任务缺省的重试次数（流开始之前的 408/409/429/5xx/连不上）。迁移前是 ai@4 的 SDK 默认 2 次；
- * pi 缺省 0 次，所以这里**显式**给，策略不变（任务书：429 照现在的策略处理）。拆解路径显式传 0（2026-10-11 拍板）。
- */
-const DEFAULT_TEXT_TASK_RETRIES = 2;
 /** 迁移前的缺省温度（streamTextTask 没给就是 0.7）。 */
 const DEFAULT_TEXT_TASK_TEMPERATURE = 0.7;
+
+/** 对方让等超过这么久，就不替他干等了，直接把那句话给他看。 */
+const LONGEST_ASKED_WAIT_MS = 60_000;
 
 function abortError(): DOMException {
   return new DOMException("text stream aborted", "AbortError");
 }
+
+/** 对方明确没收的只有两种：太忙（429；没钱了的那种 429 不算）、一个字节都没写出去。再发一次不会多扣。 */
+const wasTurnedAway = (error: unknown): boolean => error instanceof VendorRequestError && error.structured.retryable
+  && (error.structured.httpStatus === 429 || error.structured.neverSent === true);
 
 /**
  * 参考图 → 模型看得到的图片段。要了图却**一张都读不进** → 宁可报错也别让模型瞎编（「静默骗人」的收口闸，迁移前就有）：
@@ -56,8 +61,9 @@ async function imageContent(urls: readonly string[], signal: AbortSignal | undef
 }
 
 // 文本任务的执行收口（单一真相）：runTask（收集最终）与 runTextTaskStream（逐字流式）
-// 共用这一份——resolve 之后只差「传不传 onDelta / abortSignal」。
+// 共用这一份——resolve 之后只差「传不传 onDelta / abortSignal」。付费闸就在这里：没有准入调不动它，过一次闸最多成一次。
 export async function executeTextTask(input: {
+  admission: TaskAdmission;
   vendor: Vendor;
   model: Model;
   apiKey: string;
@@ -66,19 +72,20 @@ export async function executeTextTask(input: {
   taskId: string;
   onDelta?: (delta: string) => void;
   abortSignal?: AbortSignal;
+  /** 一批并着发的（拆片子）写 false：太忙就停在那一镜说原话，由他点重试（2026-10-11 定）。 */
+  resendTurnedAway?: false;
 }): Promise<TaskResult> {
+  const { extras } = input.request;
+  await input.admission.spendGate({ nodeId: trim(extras?.nodeId), projectId: trim(extras?.projectId),
+    vendorKey: input.vendor.key, modelKey: input.model.modelKey, request: input.request });
   // image_to_prompt 走**多图**：视频拆解一次喂一镜的 3 帧（单帧会漏掉「出现又消失」的字幕/角标，
   // 实测同一镜 3 帧里下载弹窗只在第 3 帧）。单图调用方（浏览器「画面复刻」）传的 referenceImages 只有
   // 一个元素，行为完全不变。保留 main 的 {vendorKey, modelKey} 选择参数（ComfyUI 参考契约感知）。
   const imageUrls = input.kind === "image_to_prompt"
     ? allReferenceImages(input.request, { vendorKey: input.vendor.key, modelKey: input.model.modelKey })
     : [];
-  const maxTokensValue = Number(input.request.extras?.maxTokens ?? input.request.extras?.max_tokens);
-  const temperatureValue = Number(input.request.extras?.temperature);
-  // 只有调用方显式给了才用（拆解路径给 0）；没给就是缺省 2 次。
-  const maxRetriesRaw = input.request.extras?.maxRetries;
-  const maxRetries = typeof maxRetriesRaw === "number" && Number.isInteger(maxRetriesRaw) && maxRetriesRaw >= 0 && maxRetriesRaw <= 2
-    ? maxRetriesRaw : DEFAULT_TEXT_TASK_RETRIES;
+  const maxTokensValue = Number(extras?.maxTokens ?? extras?.max_tokens);
+  const temperatureValue = Number(extras?.temperature);
   const signal = input.abortSignal;
   const succeeded = (text: string, finishReason?: string): TaskResult => ({
     id: input.taskId, kind: input.kind, status: "succeeded", assets: [],
@@ -102,59 +109,74 @@ export async function executeTextTask(input: {
   const failure = (error: unknown, errorMessage?: string) => modelCallFailure({
     vendorKey: input.vendor.key, error, ...(errorMessage === undefined ? {} : { errorMessage }),
     attempt: transport.lastAttempt(), redact: transport.redact });
-  let result: Awaited<ReturnType<typeof callModelOnce>>;
-  try {
-    result = await callModelOnce({
+  const sendOnce = async (): Promise<TaskResult> => {
+    const { message } = await callModelOnce({
       model: config,
       fetch: transport.fetch,
       content: images.length ? [{ type: "text", text: prompt }, ...images] : prompt,
       temperature: Number.isFinite(temperatureValue) ? temperatureValue : DEFAULT_TEXT_TASK_TEMPERATURE,
       ...(Number.isFinite(maxTokensValue) && maxTokensValue > 0 ? { maxTokens: maxTokensValue } : {}),
-      maxRetries,
+      // 库自带的重试连 5xx、超时、半路断线都会重发，那几种对方可能已经收了钱。再不再发只由下面按原因定。
+      maxRetries: 0,
       // 有停止键的入口（流式）传 signal；一次性入口没有，核心自加整体兜底（协调 10-21 定，D2）。
       ...(signal ? { signal } : {}),
       // 只有正文进 onDelta；思考事件只说明「还活着」，判活由核心的看门狗管。
       ...(input.onDelta ? { onEvent: (event) => { if (event.type === "text_delta") input.onDelta!(event.delta); } } : {}),
-    });
+    }).catch((error: unknown) => { throw failure(error); });
+    if (message.stopReason === "aborted" || message.stopReason === "error") throw failure(undefined, message.errorMessage);
+    const text = message.content.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("");
+    return succeeded(text, message.stopReason === "length" ? "length" : "stop");
+  };
+  try {
+    return await retryWithBackoff(sendOnce, { retries: input.resendTurnedAway === false ? 0 : 2, initialDelayMs: 1_000, ...(signal ? { signal } : {}),
+      shouldRetry: wasTurnedAway,
+      delayAfterFailure: (_error, attempt) => {
+        const last = transport.lastAttempt();
+        const asked = last?.kind === "http" ? last.retryAfterMs : undefined;
+        return asked === undefined ? exponentialBackoffMs(1_000, attempt - 1) : asked > LONGEST_ASKED_WAIT_MS ? null : asked;
+      } });
   } catch (error) {
     // 用户点了停止 = 取消：不是成功（不把残文本当结果）也不是错误（调用方按 AbortError 收尾，IPC 层不发 error）。
-    if (signal?.aborted) throw abortError();
-    throw failure(error);
+    throw signal?.aborted ? abortError() : error;
   }
-  const { message } = result;
-  if (message.stopReason === "aborted") throw signal?.aborted ? abortError() : failure(undefined, message.errorMessage);
-  if (message.stopReason === "error") throw failure(undefined, message.errorMessage);
-  const text = message.content.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("");
-  return succeeded(text, message.stopReason === "length" ? "length" : "stop");
 }
 
 /**
- * 文本任务的流式入口：与 runTask 同源解析 vendor/model，但逐 token 回调 onDelta。
- * 给 textStreamIpc 用；非文本 kind 直接报错（流式只服务文本）。不进指纹缓存——
- * 流式语义就是"现抽现出"，缓存命中无逐字意义（缓存仍由 runTask 路径覆盖）。
+ * 文本任务的流式入口：与 runTask 同源解析 vendor/model，但逐 token 回调 onDelta。给 textStreamIpc 用；非文本 kind 直接报错。
+ * 点一次 = 记一单、最多成一次：模型和密钥先解出来（选错、缺密钥时什么都没记也没发），再记账，记下了才拿得到发的准入。
+ * `streamId` 就是这一单的号，同一个号再来一次不会再发。
  */
 export async function runTextTaskStream(
+  streamId: string,
   payload: unknown,
   opts: { onDelta?: (delta: string) => void; abortSignal?: AbortSignal } = {},
 ): Promise<TaskResult> {
-  const raw = payload as { vendor?: string; request?: TaskRequest };
-  const vendorKey = trim(raw.vendor);
-  const request = raw.request;
+  const { vendor: vendorName, request } = payload as { vendor?: string; request?: TaskRequest };
+  const vendorKey = trim(vendorName);
   if (!vendorKey || !request) throw new Error("vendor and request are required");
-  const kind = request.kind;
+  const { kind } = request;
   const wantedKind = billingKindForTaskKind(kind);
   if (wantedKind !== "text") throw new Error(`runTextTaskStream 只处理文本任务，收到 kind=${kind}`);
-  const modelKey = firstString(request.extras?.modelKey, request.extras?.modelAlias);
-  const { vendor, model, apiKey } = findExecutableModelForTask(vendorKey, modelKey, wantedKind);
-  const taskId = `task-${crypto.randomUUID()}`;
-  return executeTextTask({
-    vendor,
-    model,
-    apiKey,
-    kind,
-    request,
-    taskId,
-    ...(opts.onDelta ? { onDelta: opts.onDelta } : {}),
-    ...(opts.abortSignal ? { abortSignal: opts.abortSignal } : {}),
-  });
+  const selected = findExecutableModelForTask(vendorKey, firstString(request.extras?.modelKey, request.extras?.modelAlias), wantedKind);
+  const { claimAppTask } = await import("./productionRun/appOrder");
+  const { abortSignal } = opts;
+  if (abortSignal?.aborted) throw abortError();
+  const task = claimAppTask(streamId, { vendor: selected.vendor.key, model: selected.model.modelKey, kind,
+    prompt: request.prompt, params: request.extras ?? {}, source: { kind: "text" } });
+  let failure: unknown;
+  try {
+    return await task.submit(async (order, admission) => {
+      assertApprovedPayload(order, admission);
+      try {
+        return await executeTextTask({ admission, vendor: selected.vendor, model: selected.model, apiKey: selected.apiKey, kind,
+          request: order.request as TaskRequest, taskId: `task-${crypto.randomUUID()}`, ...opts });
+      } catch (error) {
+        failure = error;
+        throw error;
+      }
+    }, () => !abortSignal?.aborted) as TaskResult;
+  } catch (error) {
+    // 账上另记「没发出去 / 不知道成没成」；给他看的还是供应商那句原话和它的类别。
+    throw failure ?? error;
+  }
 }

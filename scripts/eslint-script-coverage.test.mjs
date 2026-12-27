@@ -4,7 +4,7 @@
 //    哪个块漏拼了全仓选择器，那片文件上这条就静默失效，所以按路径逐个核，而不是只核一个文件；
 // ③ 走查里的未定义标识符由 ESLint no-undef 管（替掉 check-walkthroughs 里手写的那一套，夜跑 I05 的形状照搬过来）；
 // ④ 批量抑制的两条判据：存量变少要收紧；冻结数上涨要协调确认（推送前 / 合并前扫描读本机记录，CI 只提示）；
-// ⑥ 渲染层直调 nomi:tasks:run（desktop.tasks.run）只有 src/workbench/api/taskApi.ts 一扇门（令牌路普查数不到成员调用，这条补上）。
+// ⑥ 渲染层直调 nomi:tasks:run（desktop.tasks.run）只有 src/workbench/api/taskApi.ts 一扇门（付费口普查数不到成员调用，这条补上）。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -223,7 +223,7 @@ describe('浏览器夹具测试不直接起 vite 开发服务（tests/**/*.test.
   })
 })
 
-// ⑥ 2026-10-28：渲染层直调主进程的任务口 nomi:tasks:run 只有一扇门。令牌路普查（scripts/spend-token-doors.mjs）按符号名数门，数不到
+// ⑥ 2026-10-28：渲染层直调主进程的任务口 nomi:tasks:run 只有一扇门。付费口普查（scripts/spend-token-doors.mjs）按符号名数门，数不到
 // `desktop.tasks.run(...)` 这种成员调用——渲染层新文件直接调它，普查和两道 check 全绿（独立验收 R14）；这条规则让它当场红。
 // 规则 id 是独立注册的 task-run-bridge/no-restricted-syntax（src/** 已有别的块配了 no-restricted-syntax，同名会被整条覆盖）。
 describe('渲染层只有 taskApi.ts 能直调 nomi:tasks:run（desktop.tasks.run）', () => {
@@ -258,12 +258,12 @@ describe('渲染层只有 taskApi.ts 能直调 nomi:tasks:run（desktop.tasks.ru
   })
 
   it.each([
-    ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.runComfyCandidateTest({})'],
+    ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.canvasPoll({})'],
     ['文本流式口', 'export const f = (desktop) => desktop.tasks.runTextStream({})'],
     ['画布单镜提交', 'export const f = (desktop) => desktop.tasks.canvasSubmit({})'],
     ['别的对象的 run', 'export const f = (jobs) => jobs.run()'],
     ['tasks 数组上的方法', 'export const f = (plan) => plan.tasks.map((task) => task.id)'],
-    ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { runComfyCandidateTest } = desktop.tasks; return runComfyCandidateTest }'],
+    ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { canvasPoll } = desktop.tasks; return canvasPoll }'],
     ['解构 tasks 但不取 run', 'export const f = (desktop) => { const { tasks } = desktop; return tasks.length }'],
     ['桥本身有个 run', 'export const f = (desktop) => { const { run } = desktop; return run }'],
     ['计算属性是变量不是字符串', 'export const f = (tasks, run) => tasks[run]'],

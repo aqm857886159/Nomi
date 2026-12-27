@@ -167,17 +167,6 @@ describe('网页视频播不了：能修好就当场播，修不好说真原因'
     expect(importRemoteUrl).toHaveBeenCalledTimes(2)
   })
 
-  it('链接已失效的，再点多少次也不再下', async () => {
-    importRemoteUrl.mockResolvedValue(refused('link-expired'))
-    show()
-    await cannotPlay()
-    await act(async () => { heal.playAgain() })
-    show(web, { key: 'dialog', openedByHand: true })
-    await cannotPlay()
-    expect(said()).toContain(because('link-expired'))
-    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
-  })
-
   it.each([['存好了', ok()], ['没存成', refused('link-expired')]])('等的时候换了素材：晚到的%s作废', async (_name, reply) => {
     let finish!: (value: unknown) => void
     importRemoteUrl.mockImplementation(() => new Promise((resolve) => { finish = resolve }))

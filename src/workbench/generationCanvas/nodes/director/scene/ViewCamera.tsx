@@ -2,7 +2,7 @@ import { canvasWindowInput } from '../../../../shortcutSurface'
 /**
  * [INPUT]: 依赖 react、three、@react-three/fiber 的 useThree/useFrame、@react-three/drei 的 OrbitControls、
  *          ../model/vec3、../model/directorTypes、../model/cameraLens（exportAspectRatio / povVerticalFov）、./cameraMath（cameraQuaternion / THREE_CAMERA_FLIP）、
- *          ./ViewportApiContext、./SceneRegistryContext、../DirectorEditorContext
+ *          ./ViewportApiContext、./SceneRegistryContext、../DirectorEditorContext、../model/directorOverviewPose（仅首次进入时看全场）
  *          ../useDirectorHotkeys 的共享输入归属、cameraCoordinateSpace / sceneObjectGraph 的世界↔图层机位转换；持续手势合并撤销
  * [OUTPUT]: 对外提供 ViewCamera（常量与 ViewSettings 见 ./viewSettings）：自由漫游相机（OrbitControls + WASD/EQ 飞行 + 方向键转视角 + Shift 加速）
  *           ⇄ 机位 POV（进入时保存自由视角、退出恢复；Orbit 目标 = 机位前方 5m；用户拖拽/飞行时按编辑层写回机位，否则跟随机位的求值位姿；
@@ -29,6 +29,7 @@ import { FREE_CAMERA_HOME, type ViewSettings } from './viewSettings'
 import { isDirectorKeyboardBlocked } from '../useDirectorHotkeys'
 import { useGenerationPageLayerActive } from '../../../../generation/pageLayerContext'
 import { transformCameraPose } from '../model/cameraCoordinateSpace'
+import { directorOverviewPose } from '../model/directorOverviewPose'
 import { invertFrame, sceneFrame } from '../model/sceneObjectGraph'
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'])
@@ -39,7 +40,10 @@ const WRITE_EPSILON = 1e-4
 type FreeViewSnapshot = { position: THREE.Vector3; target: THREE.Vector3; fov: number }
 type LogicalPose = { position: Vec3; rotation: Vec3; fov: number }
 
-export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; hoveredRef: React.MutableRefObject<boolean> }): JSX.Element {
+// 每个编辑器一份。切页会重建画布，前一个画布卸载前后都能交出自由视角。
+const freeViews = new WeakMap<ReturnType<typeof useDirectorStoreApi>, () => FreeViewSnapshot>()
+
+export function ViewCamera({ settings, hoveredRef, overview = false }: { settings: ViewSettings; hoveredRef: React.MutableRefObject<boolean>; overview?: boolean }): JSX.Element {
   const { camera, gl, size, invalidate } = useThree()
   const orbitRef = React.useRef<OrbitControlsImpl | null>(null)
   const keys = React.useRef<Set<string>>(new Set())
@@ -154,6 +158,28 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
     [store],
   )
 
+  React.useEffect(() => {
+    const orbit = orbitRef.current
+    if (!orbit) return
+    const scene = store.getState().activeScene()
+    const saved = freeViews.get(store)?.()
+    if (saved) {
+      savedFreeRef.current = saved
+    } else if (overview && store.getState().activeCameraId === 'free') {
+      const pose = directorOverviewPose(scene)
+      if (pose) applyCameraPose({ position: pose.position, rotation: { x: pose.pitch, y: pose.yaw, z: pose.roll }, fov: pose.fov })
+    }
+    const read = () => savedFreeRef.current ?? {
+      position: camera.position.clone(), target: orbit.target.clone(), fov: (camera as THREE.PerspectiveCamera).fov,
+    }
+    freeViews.set(store, read)
+    return () => {
+      if (freeViews.get(store) !== read) return
+      const snapshot = read()
+      freeViews.set(store, () => snapshot)
+    }
+  }, [applyCameraPose, camera, overview, store])
+
   // 进出 POV：进入时保存自由视角，退出恢复；机位之间切换直接套新机位
   React.useEffect(() => {
     const persp = camera as THREE.PerspectiveCamera
@@ -162,7 +188,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
     if (activeCameraId === 'free') {
       povRef.current = null
       const saved = savedFreeRef.current
-      if (previous && saved) {
+      if (saved) {
         camera.position.copy(saved.position)
         persp.fov = saved.fov
         persp.updateProjectionMatrix()
@@ -182,7 +208,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
       store.getState().exitCameraPOV()
       return
     }
-    if (!previous && orbit) {
+    if (!previous && orbit && !savedFreeRef.current) {
       savedFreeRef.current = { position: camera.position.clone(), target: orbit.target.clone(), fov: persp.fov }
     }
     povRef.current = activeCameraId
@@ -265,7 +291,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
       requestRender: () => invalidate(),
     }
     return () => {
-      apiRef.current = null
+      if (apiRef.current?.getViewPose === readPose) apiRef.current = null
     }
   }, [apiRef, applyCameraPose, camera, cameraDataPose, gl.domElement, gridHeight, groundPlane, invalidate, raycaster, readPose, registry, store])
 

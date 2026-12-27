@@ -45,7 +45,8 @@ fs.mkdirSync(process.env.NOMI_SETTINGS_DIR, { recursive: true })
 
 const { ensureBuiltinModelSeeds, upsertModelCatalogVendorApiKey, upsertModelCatalogVendor, readCatalog } = tsxRequire('../../electron/catalog/catalogStore.ts', import.meta.url)
 const { createLiveGenerationRuntime } = tsxRequire('../../electron/capabilityCore/liveGenerationRuntime.ts', import.meta.url)
-const { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } = tsxRequire('../../electron/capabilityCore/mcpGenerationTools.ts', import.meta.url)
+const { createGenerationPlanningHandler } = tsxRequire('../../electron/capabilityCore/mcpGenerationTools.ts', import.meta.url)
+const { createInMemoryGenerationOperationStore } = tsxRequire('../../electron/capabilityCore/mcpGenerationOperationMemoryStore.ts', import.meta.url)
 const lease = tsxRequire('../../electron/capabilityCore/projectLease.ts', import.meta.url)
 
 ensureBuiltinModelSeeds()

@@ -17,7 +17,7 @@ const cost = vi.hoisted(() => ({ now: {} as SendCost, asked: [] as string[] }))
 const regenerate = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('../../generationCanvas/spend/useSendCost', () => ({ useSendCost: (node: { id: string }) => { cost.asked.push(node.id); return cost.now } }))
 vi.mock('../../generationCanvas/runner/generationRunController', () => ({ regenerateNodeInPlace: regenerate }))
-vi.mock('../../../media/useFilmstrip', () => ({ useFilmstrip: () => null }))
+vi.mock('../../../media/useFilmstrip', async (original) => ({ ...await original<typeof import('../../../media/useFilmstrip')>(), useFilmstrip: () => null }))
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 

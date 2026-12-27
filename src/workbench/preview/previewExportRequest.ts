@@ -85,7 +85,7 @@ export function publishPreviewExportState(next: PreviewExportState): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** 测试与「离开预览页」用：把上行状态清回 idle。 */
+/** 测试与「离开预览页」用：把上行状态清回 idle。 @internal 只给测试用 */
 export function resetPreviewExportState(): void {
   publishPreviewExportState(PREVIEW_EXPORT_IDLE)
 }

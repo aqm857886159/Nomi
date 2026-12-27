@@ -88,13 +88,14 @@ export type ProductionRunStatus =
  * - `restart_recovery`：Nomi 重启后要先核对之前在跑的任务；
  * - `consent_expired`：批过的镜离用户最后一次点头已经过了同意窗口还没发出去，没有人替他续——停下来等他再点一次
  *   （2026-10-01 付费卡① 第 13 条，判据在 `productionDispatchConsent`）。
+ * - `anchor_detached`：参考卡在提交前被删除，视频仍须等待形象确认。
  * - `landing_failed`：批过的镜没能先落到画布上——「先落节点、再发请求」（架构③，2026-10-08），所以没有发出生成请求；
  *   停下来等用户打开项目后再点一次（重落、再派）。唯一写口 `shotLandingAdmission`。
  *
  * 2026-10-01 删掉了 `budget`（「批过的额度用完了」）：授权按镜存之后，一镜派不派只看批它的那一份，Run 级的额度停
  * 没有剩下的用处，今天又根本没有价格。上一版记成 `budget` 的旧 Run 读盘时当作没记原因（中性的「已停」）。
  */
-export type ProductionRunStopReason = "failed" | "user_paused" | "user_cancelled" | "restart_recovery" | "consent_expired" | "landing_failed";
+export type ProductionRunStopReason = "anchor_detached" | "failed" | "user_paused" | "user_cancelled" | "restart_recovery" | "consent_expired" | "landing_failed";
 
 export type ProductionRunStop = {
   reason: ProductionRunStopReason;
@@ -493,6 +494,8 @@ export type ProductionArtifact = {
   thumbnailRelativePath?: string;
   /** 画布预览事实（落盘回执给的，见 shared/canvas/canvasMediaPreview）。旧产物没有这一栏 = 未知。 */
   previewState?: import("../canvas/canvasMediaPreview").CanvasPreviewState;
+  /** 视频附带的尾帧（要了才有；null = 这次没拿到）。 */
+  lastFrame?: { projectRelativePath: string | null };
   width?: number;
   height?: number;
   /** 视频 / 声音多长（落盘时量的）。旧产物没有这一栏。 */

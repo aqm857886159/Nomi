@@ -1,5 +1,5 @@
-// marketing/data/page-dates.json 的唯一 owner：sitemap 的 lastmod 按「页面内容哈希变了的那天」记。
-// 内容没变，日期不能跟着挪——不然一次无关改动（比如版本号跳一位）就会把全站 lastmod 刷成当天，
+// marketing/data/page-dates.json 的唯一 owner：sitemap 的 lastmod 按「页面自己的内容（pages.mjs 的 ownContentOf）哈希变了的那天」记。
+// 内容没变，日期不能跟着挪——不然一次无关改动（版本号跳一位、改一条共用样式）就会把全站 lastmod 刷成当天，
 // 这个信号对搜索引擎就没意义了。旧路由（页面下线/改名）直接从表里删掉，不记退役页的日期。
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'

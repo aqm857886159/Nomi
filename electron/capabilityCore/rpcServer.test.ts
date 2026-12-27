@@ -53,7 +53,7 @@ let spendReply: { confirmed?: boolean } = { confirmed: true };
 let planReply: { confirmed?: boolean } = { confirmed: true };
 let rendererOps: string[] = [];
 let documentReply: { applied: true; revision: number; contentHash: string } = { applied: true, revision: 7, contentHash: "document-hash" };
-// 捕获最后一次 runTask 请求,断言 grantId 是否随请求下传(=付费确认是否真路由+铸令牌)。
+// 最后一次 runTask 收到的请求；没走付费确认的那些例子里它该一直是空的。
 let lastRunTaskReq: { extras?: Record<string, unknown> } | null = null;
 
 vi.mock("electron", () => ({
@@ -368,16 +368,16 @@ describe("capabilityCore/rpcServer", () => {
     const created = await rpc("project.create", { name: "signed-origin" });
     const projectId = (created.body.result as { id: string }).id;
     const codexProof = signMcpClient("codex")!;
+    const leased = await leasedCanvasWriteFixture(projectId, "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD");
     const signed = await rpc(
       "production.start",
-      {
-        projectId,
+      leased.params({
         playbook: "brand.promo",
         host: "cursor",
         brief: { goal: "signed origin" },
-      },
+      }),
       token,
-      { client: "codex", proof: codexProof },
+      leased.connection,
     );
     expect((signed.body.result as { origin: { host: string } }).origin.host).toBe("codex");
 
@@ -605,6 +605,11 @@ describe("capabilityCore/rpcServer", () => {
     for (const method of ["skills.list", "project.list"]) {
       const missingAttestation = await rpc(method, {}, token, { ...base, proof: "invalid-proof" });
       expect(missingAttestation).toMatchObject({ status: 403, body: { ok: false, error: { code: "mcp_connection_unauthenticated" } } });
+    }
+    // 有效签名但没有连接证明：没有会话，也不许退回内部通道去开别的项目。
+    for (const method of ["asset.import", "production.get"]) {
+      const noConnection = await rpc(method, { projectId: "p1", runId: "r1", path: "/tmp/a.png" }, token, base);
+      expect(noConnection).toMatchObject({ status: 403, body: { ok: false, error: { code: "lease_required" } } });
     }
   });
 

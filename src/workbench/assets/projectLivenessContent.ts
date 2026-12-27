@@ -21,6 +21,7 @@ import { projectTimelines, resolveTimelinePlaybackUrls, useSavedLinks, type Save
 /**
  * 不在渲染层 store 里、刻意不算「活引用」的三份持久数据（2026-11-17 协调裁定）。普查测试钉住它们装引用的形状：
  * 以后有人往里加地址，测试红，先回这里重判。
+ * @internal 只给测试用
  */
 export const MAIN_PROCESS_RECORDS_NOT_LIVE: Readonly<Record<string, string>> = {
   agentConversationHistory: '助手已发出的对话历史：转录里只存素材身份 claim（assetId + version），记的是过去说过什么；文件不在时那条消息画「附件不可用」（electron/agentLane/laneDesktopAttachments.ts），不会从历史里消失',

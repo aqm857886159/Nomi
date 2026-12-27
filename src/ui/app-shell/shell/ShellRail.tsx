@@ -16,6 +16,7 @@ import { IconBooks, IconBulb, IconFileText, IconFolder, IconLayoutSidebarLeftCol
 import { NOMI_OVERLAY_Z_INDEX, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton, useFloatingOutsideDismiss } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { lazyWithChunkBoundary } from '../../chunkBoundary'
+import type { CategoryTreeActions } from '../../../workbench/sidebar/CategoryTree'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import DocumentListSidebar from '../../../workbench/creation/DocumentListSidebar'
 import { SHELL_ASSET_DRAWER_WIDTH, SHELL_DRAWER_WIDTH, SHELL_RAIL_WIDTH, SHELL_TOPBAR_HEIGHT } from '../shellGeometry'
@@ -98,7 +99,7 @@ function RailButton({ id, icon: Icon, active, onClick }: { id: ShellDrawerItem; 
   )
 }
 
-function DrawerBody({ item, projectId, createGroupNonce, libraryToolbar }: { item: ShellDrawerItem; projectId: string | null; createGroupNonce: number; libraryToolbar: HTMLElement | null }): JSX.Element {
+function DrawerBody({ item, projectId, categoryActions, libraryToolbar }: { item: ShellDrawerItem; projectId: string | null; categoryActions: React.RefObject<CategoryTreeActions | null>; libraryToolbar: HTMLElement | null }): JSX.Element {
   const { t } = useTranslation()
   const categories = useWorkbenchStore((state) => state.categories)
   // 剪辑页：「目录」抽屉最上面是可拖进时间轴 / 点击追加的已出片镜头（同片库「镜头」那一页的格子），
@@ -114,7 +115,7 @@ function DrawerBody({ item, projectId, createGroupNonce, libraryToolbar }: { ite
               <PreviewShotGrid />
             </section>
           ) : null}
-          <CategoryTree categories={categories} createCategoryNonce={createGroupNonce} />
+          <CategoryTree key={projectId} actionsRef={categoryActions} categories={categories} />
         </div>
       )
         : item === 'docs' ? <DocumentListSidebar />
@@ -190,7 +191,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   const drawerWidths = useShellLayoutStore((state) => state.drawerWidth)
   const addWorkbenchDocument = useWorkbenchStore((state) => state.addWorkbenchDocument)
   const [open, setOpen] = React.useState<ShellDrawerItem | null>(null)
-  const [createGroupNonce, setCreateGroupNonce] = React.useState(0)
+  const categoryActions = React.useRef<CategoryTreeActions>(null)
   const [railNode, setRailNode] = React.useState<HTMLElement | null>(null)
   const [drawerNode, setDrawerNode] = React.useState<HTMLElement | null>(null)
   const [libraryToolbar, setLibraryToolbar] = React.useState<HTMLDivElement | null>(null)
@@ -209,7 +210,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   // Esc 收抽屉——但抽屉上面还叠着别的弹层（素材全屏预览、确认卡…）时，这一下 Esc 归那一层，抽屉不跟着关
   // （#1136 复核实测：在素材抽屉里双击开全屏预览，按 Esc 预览和抽屉一起没了）。所以不用 Drawer 自带的 closeOnEscape。
   useWindowEvent('keydown', (event) => {
-    if (event.key !== 'Escape' || !open) return
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !open) return
     const ownDialog = drawerNode?.closest('[role="dialog"]') ?? null
     const otherLayer = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((node) => node !== ownDialog && !ownDialog?.contains(node))
     if (!otherLayer) setOpen(null)
@@ -256,7 +257,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   const headerAction = open === 'docs'
     ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('creationAi.documentList.newDocumentAria')} size="sm" onClick={() => addWorkbenchDocument()} />
     : open === 'catalog'
-      ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('sidebar.newGroup')} size="sm" onClick={() => setCreateGroupNonce((n) => n + 1)} />
+      ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('sidebar.newGroup')} size="sm" onClick={() => categoryActions.current?.startCategory()} />
       : null
   return (
     <>
@@ -326,7 +327,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
           </header>
           {/* 内容区沿用各库原来的面板名当无障碍名（素材库 / 流程库…）：外壳只搬容器，不改内容的身份。 */}
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label={open ? drawerPanelLabel(t, open) : undefined}>
-            {open ? <DrawerBody item={open} projectId={projectId} createGroupNonce={createGroupNonce} libraryToolbar={libraryToolbar} /> : null}
+            {open ? <DrawerBody item={open} projectId={projectId} categoryActions={categoryActions} libraryToolbar={libraryToolbar} /> : null}
           </section>
           {open ? <DrawerResizeHandle item={open} width={width} /> : null}
         </div>

@@ -99,7 +99,7 @@ async function probeOneEndpoint(
   candidate: LocalTextRuntimeCandidate,
   deps: Required<Pick<LocalTextProbeDeps, "fetchImpl" | "timeoutMs" | "host">>,
 ): Promise<LocalTextEndpointHit | null> {
-  const baseUrl = candidate.baseUrlOverride || localTextBaseUrl(deps.host, candidate.port);
+  const baseUrl = baseUrlOf(candidate, deps.host);
   try {
     // 本地无鉴权：不带 Authorization 头（有的本地服务对空 Bearer 直接拒——见 builtinOpenAiCompatibleDraft.ts:73）。
     const res = await deps.fetchImpl(`${baseUrl}/models`, {
@@ -116,15 +116,20 @@ async function probeOneEndpoint(
   }
 }
 
+const knownCandidates = () => candidatesFromEnv(process.env.NOMI_LOCAL_TEXT_PROBE_BASE_URLS) ?? LOCAL_TEXT_RUNTIME_CANDIDATES;
+const baseUrlOf = (candidate: LocalTextRuntimeCandidate, host: string) => candidate.baseUrlOverride || localTextBaseUrl(host, candidate.port);
+
+/** 能力预检会真叫一次模型，只许打本机这几家：换成别的地址就可能是按次收费的服务，那要走试模型。 */
+export function isKnownLocalTextEndpoint(baseUrl: string): boolean {
+  return knownCandidates().some((candidate) => baseUrlOf(candidate, "127.0.0.1") === baseUrl);
+}
+
 /**
  * 并发探测所有候选端口，返回探到的运行时。
  * 没开的端口不产生噪音——UI 据 hits.length===0 显示「没检测到本地服务」的安静态。
  */
 export async function probeLocalTextEndpoints(deps: LocalTextProbeDeps = {}): Promise<LocalTextProbeResult> {
-  const candidates =
-    deps.candidates ??
-    candidatesFromEnv(process.env.NOMI_LOCAL_TEXT_PROBE_BASE_URLS) ??
-    LOCAL_TEXT_RUNTIME_CANDIDATES;
+  const candidates = deps.candidates ?? knownCandidates();
   const resolved = {
     fetchImpl: deps.fetchImpl ?? appFetch,
     timeoutMs: deps.timeoutMs ?? 1200,

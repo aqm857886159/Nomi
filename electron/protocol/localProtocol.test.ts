@@ -33,7 +33,7 @@ vi.mock("../events/eventLogRepository", () => ({ appendEvents }));
 
 import { handleNomiLocalRequest } from "./localProtocol";
 import { createArtifactProjection, getArtifactPreviewSecret } from "../productionRun/artifactProjection";
-import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../contentSecurityPolicy";
+import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../shared/localArtifactPolicy";
 
 beforeAll(() => {
   projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-local-protocol-"));

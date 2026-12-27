@@ -11,14 +11,11 @@ function wireHandler<T>(handler: (request: T) => unknown): (request: T) => Surfa
 import { createCanvasReadSurfacePreloadBridge } from './surfacePortPreloadBridge'
 
 describe('Surface preload bridge', () => {
-  it('uses only the five independent Surface channels and unwraps typed values', async () => {
+  it('uses only the four independent Surface channels and unwraps typed values', async () => {
     const invoke = vi.fn(async (channel: string) => {
       if (channel.endsWith('suspend')) return { ok: true, value: { suspension: { version: 1 } } }
       if (channel.endsWith('readProjectForOpening')) return { ok: true, value: { record: { id: 'project-a' } } }
       if (channel.endsWith('commitCanvasRead')) return { ok: true, value: { binding: { version: 1 } } }
-      if (channel.endsWith('captureCanvasReadSnapshot')) {
-        return { ok: true, value: { handle: { version: 1, handleId: 'handle-1', nonce: 'nonce-1' } } }
-      }
       return { ok: true, value: { released: true } }
     })
     const bridge = createCanvasReadSurfacePreloadBridge(invoke)
@@ -28,16 +25,11 @@ describe('Surface preload bridge', () => {
       .resolves.toEqual({ record: { id: 'project-a' } })
     await expect(bridge.commitCanvasRead({ projectId: 'project-a', suspension: { version: 1 } as never }))
       .resolves.toEqual({ binding: { version: 1 } })
-    await expect(bridge.captureCanvasReadSnapshot({
-      binding: { version: 1 } as never,
-      snapshot: { nodes: [], edges: [], groups: [], selectedNodeIds: [] },
-    })).resolves.toEqual({ handle: { version: 1, handleId: 'handle-1', nonce: 'nonce-1' } })
     await expect(bridge.release({ authority: { version: 1 } as never })).resolves.toEqual({ released: true })
     expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
       'nomi:surface:suspend',
       'nomi:surface:readProjectForOpening',
       'nomi:surface:commitCanvasRead',
-      'nomi:surface:captureCanvasReadSnapshot',
       'nomi:surface:release',
     ])
   })

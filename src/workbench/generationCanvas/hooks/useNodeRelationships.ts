@@ -10,7 +10,6 @@
  * 每张卡 O(1) Map.get 查询。zustand immer 保证未改的数组引用稳定 → 缓存命中率高。
  */
 import { waitingForFrameSource } from '../runner/generationReferenceResolver'
-export { waitingForFrameSource } from '../runner/generationReferenceResolver'
 import { isShotCategoryId, resolveShotIdentities, type ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../model/generationCanvasTypes'

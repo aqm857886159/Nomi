@@ -5,7 +5,7 @@ import { loadCanvas, type UnreadCanvasContent } from '../generationCanvas/store/
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { storedDocuments, unreadDocumentContent } from '../../../electron/shared/document/documentContent'
-import { normalizeWorkbenchDocument } from '../workbenchPersistence'
+import { normalizeWorkbenchDocument } from '../workbenchTypes'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import {
@@ -25,10 +25,6 @@ import { issuesOfZodError, storyboardDesignSchema, type SchemaFieldIssue } from 
 import { storyboardDraftPlanSchema } from '../generationCanvas/agent/storyboardPlanSchema'
 import { renumberStoryboardShots } from '../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import i18n from '../../i18n'
-
-// 封面派生已收口到 ./projectCoverDerive（媒体类型分流版，2026-08-01）：
-// 旧 extractCanvasThumbnailUrls / extractThumbnailUrlsFromRaw 对视频/音频结果也取 url 塞
-// 进 <img>，纯导入视频项目封面必「加载失败」。派生真相源与 main 侧等价关系见那边头注释。
 
 export function normalizeSummary(input: unknown): WorkbenchProjectSummary | null {
   if (!input || typeof input !== 'object') return null
@@ -183,6 +179,7 @@ export function normalizePayloadWithQuarantine(input: unknown, options: { previo
   return result
 }
 
+/** @internal 只给测试用 */
 export function normalizePayload(input: unknown, options: { previous?: unknown } = {}): WorkbenchProjectPayload {
   return normalizePayloadWithQuarantine(input, options).payload
 }

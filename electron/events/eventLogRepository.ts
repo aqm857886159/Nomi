@@ -57,7 +57,7 @@ let secretsProvider: () => readonly string[] = () => [];
 let projectDirResolver: (projectId: string) => string | null = (projectId) =>
   resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps());
 
-/** 测试用:覆盖 projectId→目录 解析(指向临时目录),并清内存态。 */
+/** 测试用:覆盖 projectId→目录 解析(指向临时目录),并清内存态。 @internal 只给测试用 */
 export function setEventLogProjectDirResolverForTests(resolver: (projectId: string) => string | null): void {
   projectDirResolver = resolver;
   states.clear();
@@ -397,7 +397,7 @@ export async function* streamProjectEvents(projectId: string, types: ReadonlySet
   }
 }
 
-/** 测试用:清掉内存态(不动磁盘)。 */
+/** 测试用:清掉内存态(不动磁盘)。 @internal 只给测试用 */
 export function resetEventLogStateForTests(): void {
   states.clear();
 }

@@ -2,7 +2,7 @@
 // 夹具一律用**真实 body**（NEWAPI_VIDEO_CREATE_OP / apimart / 火山），不自造——本轮栽过「编错 fixture
 // 把自己骗过去」（ComfyUI 视频通道整条不存在却测试全绿）。
 import { describe, expect, it } from "vitest";
-import { modeSlotReach, modeIsUsable, bodyReferenceSupport, classifyReferenceKey, DEFAULT_SLOT_INPUT_KEY, type ReachSlot } from "./referenceReachability";
+import { modeSlotReach, bodyReferenceSupport, classifyReferenceKey, DEFAULT_SLOT_INPUT_KEY, type ReachSlot } from "./referenceReachability";
 import { NEWAPI_VIDEO_CREATE_OP } from "./newapiTransport";
 import { VOLCENGINE_VIDEO_MODELS } from "./volcengineVideos";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
@@ -45,7 +45,6 @@ describe("modeSlotReach · 通用中转最小模板（只有 image_url 这个单
 
   it("源视频类（补帧/超分）在通用中转上整条发不出", () => {
     expect(modeSlotReach([slot("source_video")], RELAY)).toEqual(["none"]);
-    expect(modeIsUsable([slot("source_video")], RELAY)).toBe(false);
   });
 });
 
@@ -83,10 +82,6 @@ describe("modeSlotReach · 不误伤的边界", () => {
   it("无可检 body（undefined / null：multipart、process、customCall 脚本）→ 判不出来就全放行", () => {
     expect(modeSlotReach([slot("image_ref"), slot("video_ref")], undefined)).toEqual(["full", "full"]);
     expect(modeSlotReach([slot("image_ref"), slot("video_ref")], null)).toEqual(["full", "full"]);
-  });
-
-  it("纯文生模式（没有参考槽）永远可用", () => {
-    expect(modeIsUsable([], RELAY)).toBe(true);
   });
 
   it("槽显式声明的 inputKey 优先于缺省表", () => {
