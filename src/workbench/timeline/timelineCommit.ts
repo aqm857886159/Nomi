@@ -10,7 +10,7 @@ export type TimelineHost = {
   /** 现在这条片子。存盘、撤销、助手、导出认的一直是它，正在看留过的哪一版都不影响。 */
   timeline: KernelTimeline
   /**
-   * 历史版本：null = 没打开。viewed = 眼前换成了留过的那一版，没点「回到这一版」之前片子一处没动；空着就是看着现在这版。
+   * 历史版本：null = 没打开。viewed = 眼前换成了留过的那一版，没点「回到这版」之前片子一处没动；空着就是看着现在这版。
    * from = 看之前播放头在哪，「不看了」回到那里。
    */
   timelineVersionsOpen: null | { viewed: null | { id: string; timeline: KernelTimeline; from: number } }

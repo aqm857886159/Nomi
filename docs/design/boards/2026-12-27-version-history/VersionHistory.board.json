@@ -23,7 +23,7 @@
       "where": "一条片子留几版",
       "max": "没有上限，画到 50 版、四天",
       "source": "electron/projects/timelineVersions.ts 只往里加",
-      "layout": "按天分开，往下滚；点中的那一行自己滚出来，「回到这一版」总看得见",
+      "layout": "按天分开，往下滚；点中的那一行自己滚出来，「回到这版」总看得见",
       "board": "VersionHistory",
       "element": "list.row"
     },
@@ -117,7 +117,7 @@
     {
       "what": "撤销是一条线，回执上的撤销和 ⌘Z 是同一步",
       "source": "docs/design/boards/2026-12-23-timeline（用户 2026-12-23）",
-      "stillValid": "算数：「回到这一版」也是这条线上的一步，按撤销就退回去"
+      "stillValid": "算数：「回到这版」也是这条线上的一步，按撤销就退回去"
     }
   ],
   "elements": [
@@ -219,7 +219,7 @@
     {
       "id": "list.go-back",
       "region": "右边那张卡",
-      "label": "点中的那一行底下一颗黑底「回到这一版」；点了片子才换",
+      "label": "点中的那一行底下一颗黑底「回到这版」；点了片子才换",
       "change": "new",
       "states": [
         "zh-en",
@@ -312,7 +312,7 @@
     {
       "id": "viewing.refused",
       "region": "时间轴 · 工具条",
-      "label": "看着旧版动手改：这一行闪一下「在看旧版，先回到这一版再改」，不弹框",
+      "label": "看着旧版动手改：这一行闪一下「在看旧版，先回到这版再改」，不弹框",
       "change": "new",
       "states": [
         "zh-en",

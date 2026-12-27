@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真实用户任务：助手剪了三轮，自己又动了两回，发现还是第一轮那版好。
-// 点开「历史版本」就看得见每一版；点一下先看，片子一处没动；再点「回到这一版」，镜头、字幕、声音、转场和当时逐项一样；
+// 点开「历史版本」就看得见每一版；点一下先看，片子一处没动；再点「回到这版」，镜头、字幕、声音、转场和当时逐项一样；
 // 后悔了回得到退之前那一版；关掉重开每一版都在；那一版用的素材后来没了，说清是哪一镜，那里空着、别的照常。
 //
 // 判据全在盘上：片子变没变、变成什么样，读 project.json 那一份时间轴，不看界面说了什么。
@@ -148,7 +148,7 @@ async function look(text) {
 }
 async function goBack(text, wanted, message) {
   await look(text)
-  await clickOrFail(goBackButton(), '回到这一版')
+  await clickOrFail(goBackButton(), '换成眼前这一版')
   await expect.poll(savedCut, { message, timeout: DEFAULT_TIMEOUT_MS }).toEqual(wanted)
   await expect(rowOf(text).locator('[data-version-current]'), '「现在」标在这一行').toBeVisible()
 }
@@ -239,7 +239,7 @@ try {
   await goBack(THIRD, last, '再回到最后那一版')
   await resize(760, 640)
   await look(FIRST)
-  await expect(goBackButton(), '窄窗里「回到这一版」也在眼前').toBeInViewport()
+  await expect(goBackButton(), '窄窗里「回到这版」也在眼前').toBeInViewport()
   await shot('06-narrow')
 
   // 关掉重开：每一版都在，照样回得去。

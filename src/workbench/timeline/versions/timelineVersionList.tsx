@@ -56,22 +56,22 @@ const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, go
   React.useEffect(() => { if (viewed) item.current?.scrollIntoView({ block: 'nearest' }) }, [viewed])
   return (
     <li ref={item} className={cn('scroll-my-5 rounded-nomi-sm', viewed ? 'bg-nomi-ink-05' : 'hover:bg-nomi-ink-05')} data-version-row={row.id}>
-      <button
-        type="button"
-        className="grid w-full cursor-pointer grid-cols-[40px_minmax(0,1fr)_auto] items-baseline gap-x-2 rounded-nomi-sm border-0 bg-transparent p-2 text-left text-body-sm text-nomi-ink"
+      <WorkbenchButton
+        variant="text"
+        className="grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-baseline justify-normal gap-x-2 gap-y-0 whitespace-normal rounded-nomi-sm p-2 text-left font-normal text-nomi-ink enabled:active:scale-100"
         aria-current={viewed || undefined}
         onClick={() => onLook(row)}
       >
         <time dateTime={row.at} className="tabular-nums text-nomi-ink-60">{versionWhen(row, t, i18n.language).time}</time>
         <span className="text-pretty" title={versionName(row.done, t)}>
-          {row.by === 'assistant' ? <span className={cn('mr-1.5 inline-block rounded-[5px] px-1.5 text-caption font-medium leading-[18px]', viewed ? 'bg-nomi-paper' : 'bg-nomi-ink-10')}>{t('timelineVersions.assistant')}</span>
+          {row.by === 'assistant' ? <span className={cn('mr-1.5 inline-block rounded-nomi-sm px-1.5 text-caption font-medium leading-[18px]', viewed ? 'bg-nomi-paper' : 'bg-nomi-ink-10')}>{t('timelineVersions.assistant')}</span>
             : row.by === 'you' ? <span className="mr-1.5 text-nomi-ink-60">{t('timelineVersions.you')}</span> : null}
           <span className="font-semibold">{versionName(row.done, t, 2)}</span>
         </span>
         {current ? <span className="text-caption font-semibold" data-version-current="true">{t('timelineVersions.now')}</span>
           : <span className="text-caption tabular-nums text-nomi-ink-60">{timelineTimecodePrecise(row.seconds, 1, true)}</span>}
         {row.said ? <span className="col-span-2 col-start-2 truncate text-caption leading-[18px] text-nomi-ink-60" title={row.said}>{t('timelineVersions.titled', { title: row.said })}</span> : null}
-      </button>
+      </WorkbenchButton>
       {viewed ? (
         <WorkbenchButton variant="primary" className="mb-2.5 ml-14 h-[30px] rounded-nomi-sm text-body-sm font-semibold" loading={going} onClick={() => onGoBack(row)} data-version-go-back="true">
           {t('timelineVersions.goBack')}
@@ -81,7 +81,7 @@ const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, go
   )
 })
 
-/** 右边那张卡是「历史版本」时的样子：点一行先看，再点「回到这一版」才换。 */
+/** 右边那张卡是「历史版本」时的样子：点一行先看，再点「回到这版」才换。 */
 export default function TimelineVersionList(): JSX.Element {
   const { t, i18n } = useTranslation()
   const rows = useTimelineVersionStore((state) => state.rows)

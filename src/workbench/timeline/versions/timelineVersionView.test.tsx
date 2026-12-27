@@ -217,7 +217,7 @@ describe('列表和顶上那一行', () => {
   })
   afterEach(() => { act(() => root.unmount()); host.remove() })
 
-  it('点开就看得见几行，最上面是现在；点一行先看，再点「回到这一版」才换；退之前那版还在', async () => {
+  it('点开就看得见几行，最上面是现在；点一行先看，再点「回到这版」才换；退之前那版还在', async () => {
     expect(lines()).toHaveLength(2)
     expect(lines()[0].textContent).toContain(text('timelineVersions.now'))
     expect(lines()[0].textContent).toContain(text('timelineVersions.you'))
