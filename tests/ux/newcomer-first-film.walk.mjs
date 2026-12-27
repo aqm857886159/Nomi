@@ -130,11 +130,11 @@ function sameAsPhoto(file, frame, photo, { width, height }, name) {
 }
 /** 画面出来了，字盖在画面上面。这几层本来不收点击，量的那一下先让每一层都收。 */
 const wordsOverPicture = (room, message) => expect.poll(() => room.evaluate((box) => {
-  const reach = document.head.appendChild(document.createElement('style'))
-  reach.textContent = '* { pointer-events: auto !important }'
+  const layers = [...box.querySelectorAll('*')].map((layer) => ({ layer, was: layer.style.pointerEvents }))
+  for (const { layer } of layers) layer.style.pointerEvents = 'auto'
   const { x, y, width, height } = box.getBoundingClientRect()
   const top = document.elementFromPoint(x + width / 2, y + height / 2)
-  reach.remove()
+  for (const { layer, was } of layers) layer.style.pointerEvents = was
   const picture = [...box.querySelectorAll('img, video')].some((media) => media.naturalWidth > 0 || media.videoWidth > 0)
   return { picture, words: Boolean(top?.matches('[data-film-words] canvas')) }
 }), { message, timeout: LONG }).toEqual({ picture: true, words: true })
