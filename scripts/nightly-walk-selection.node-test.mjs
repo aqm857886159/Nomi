@@ -454,6 +454,14 @@ test('点名跑只开走查任务：清单走点名、跳过算红，打包、�
   assert.equal(step('Run non-paid walkthrough batch').env.WALKS, '${{ inputs.walks }}')
 })
 
+test('点名比性能：只开比的那一个任务，别的任务都不动；定时跑时它不开', () => {
+  const { on, jobs } = nightlyWorkflow()
+  assert.equal(on.workflow_dispatch.inputs.perf.default, '')
+  assert.equal(jobs['perf-compare'].if, '${{ inputs.perf }}')
+  for (const [name, job] of Object.entries(jobs)) if (name !== 'perf-compare') assert.match(job.if, /!inputs\.perf/, name)
+  assert.ok(!jobs.report.needs.includes('perf-compare'))
+})
+
 // ── 走查能算 merge-base(HEAD, origin/main)：检出深度归工作流，不归每条走查 ──
 // 12-17 分支派跑（run 50084827270）：t5-onboarding-s7a 读拍板稿要 merge-base，checkout 默认深度 1 只取被派跑的分支，
 // 报「fatal: Not a valid object name origin/main」；main 上定时跑 origin/main 碰巧就是自己，一直绿。
