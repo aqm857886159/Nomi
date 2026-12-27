@@ -228,9 +228,52 @@ describe("codingCommandPolicy · 密钥清单先把路径读成一种写法再�
   }
 
   it("项目自己的同名文件照旧放行；子 shell 里的 cd 出不来", () => {
-    for (const command of ["cat .npmrc", "cd src && cat .nomi/notes.md", "(cd ~ && ls); cat .npmrc"]) {
+    for (const command of ["cat .npmrc", "cd src && cat .nomi/notes.md", "(cd /tmp && ls); cat .npmrc"]) {
       assert.equal(classify(command).decision, "auto-allow", command);
     }
+    assert.equal(classify("(cd ~ && ls); cat .npmrc").decision, "ask", "列了家目录要问，不是读了密钥");
+  });
+});
+
+describe("codingCommandPolicy · 碰没碰项目外，看路径读出来在哪", () => {
+  // 2026-12-27：只认写成 `/x`、`~/x` 的，`cat ../../x`、`cd ~ && ls` 在沙箱里直接放行。
+  beforeEach(() => { vi.stubEnv("HOME", "/Users/somebody"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const OUTSIDE: readonly string[] = [
+    "ls -la ..",
+    "cat ../../notes.md",
+    "cd .. && ls",
+    "cd src && cat ../../notes.md",
+    "cd ~ && ls",
+    "ls ~",
+    'cat "$HOME/Desktop/notes.md"',
+    "tar --file=../../all.tar -c src",
+    "git -C .. status",
+    "git -C src status; cat ../notes.md",
+    'bash -c "cat ../../notes.md"',
+    "python3 - <<'EOF'\nfor f in ['a.json','/Users/somebody/b.json']: print(open(f).read())\nEOF",
+    "python3 - <<'EOF'\nprint(open(f'/Users/somebody/{n}.json').read())\nEOF",
+  ];
+  for (const command of OUTSIDE) {
+    it(`要问 :: ${command}`, () => {
+      const verdict = classify(command);
+      assert.equal(verdict.tier === "escape" && verdict.reason, "outside-project-path", `实得 ${verdict.tier}/${verdict.decision}`);
+    });
+  }
+
+  it("没出项目的照旧不问", () => {
+    const inside = [
+      `cat ${PROJECT.replace(/ /g, "\\ ")}/src/main.ts`,
+      `cd "${PROJECT}" && bash -c 'cat "${PROJECT}/src/main.ts"'`,
+      "cd src && cat ../package.json",
+      "cd /tmp && ls",
+      'cd "$(git rev-parse --show-toplevel)" && grep -C 3 title notes.md',
+      "ls $(git rev-parse --show-toplevel)/src",
+      "git log main..feature",
+      "cat > page.html <<'EOF'\n<p>第一镜</p>\nEOF",
+    ];
+    for (const command of inside) assert.equal(classify(command).decision, "auto-allow", command);
   });
 });
 

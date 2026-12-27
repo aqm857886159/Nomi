@@ -216,14 +216,20 @@ function toSlashes(value: string): string {
   return value.replace(/\\+/g, "/");
 }
 
+/** 换去了一个读不出来的目录。后面的相对路径写在它下面：`.ssh/…` 照样认得出，但说不了它在不在项目外。 */
+const UNKNOWN_DIR = "/?";
+
+/** 项目根在句子里的替身。根自己带空格（`~/Documents/Nomi Projects/<名字>`），不先换掉就会在空格处被切成两个词。 */
+const ROOT_MARK = "\u0001";
+
 /**
- * 按 shell 的规矩读一条命令，给密钥清单比对用：拼回去的整句，和每个词指向的绝对路径（项目里的不列，末尾都带 `/`）。
+ * 按 shell 的规矩读一条命令：拼回去的整句，和它碰到的项目外的绝对路径。密钥清单和「碰了项目外」都从这里取。
  * 拆引号、反斜杠、变量由 shell-quote 做；`~`、`..`、`cd` 换目录在这里还原。
  *
  * 通配符、`{a,b}`、`$(…)` 的结果、命令里临时赋的变量，要跑了才知道是哪个文件。这一层认不了，靠沙箱的 `denyRead` 和确认卡。
  */
-function readCommand(command: string, projectDir: string): string[] {
-  const root = path.posix.normalize(toSlashes(projectDir));
+function readCommand(command: string, projectDir: string): { sentence: string; outside: string[] } {
+  const root = path.posix.normalize(toSlashes(projectDir)).replace(/(?<=.)\/$/, "");
   const home = toSlashes(process.env.HOME ?? process.env.USERPROFILE ?? "/~");
   const variable = (name: string): string | undefined => {
     if (name === "") return undefined;
@@ -232,13 +238,14 @@ function readCommand(command: string, projectDir: string): string[] {
     return value === undefined ? `$${name}` : toSlashes(value);
   };
   const words: string[] = [];
-  const paths: string[] = [];
+  const outside: string[] = [];
   const outerDirs: string[] = [];
   let cwd = root;
+  const plain = (word: string): string => word.replaceAll(ROOT_MARK, root);
   const visit = (word: string): string => {
-    const expanded = word.replace(/^~([\w.-]*)(?=\/|$)/, (_, user: string) => (user ? `${path.posix.dirname(home)}/${user}` : home));
+    const expanded = plain(word).replace(/^~([\w.-]*)(?=\/|$)/, (_, user: string) => (user ? `${path.posix.dirname(home)}/${user}` : home));
     const target = path.posix.normalize(/^([a-z]:)?\//i.test(expanded) ? expanded : `${cwd}/${expanded}`);
-    if (target !== root && !target.startsWith(`${root}/`)) paths.push(`${target}/`);
+    if (!isUnder(target, [root])) outside.push(target);
     return target;
   };
 
@@ -249,42 +256,56 @@ function readCommand(command: string, projectDir: string): string[] {
       .replace(/#/g, "_")
       .replace(/\$\{(\w+)[^}]*\}/g, "${$1}")
       .replace(/\$env:(\w+)|%(\w+)%/gi, (_, powershell?: string, cmd?: string) => `\${${powershell ?? cmd}}`)
-      .replace(/\$\{(?!\w+\})/g, "$ ");
+      .replace(/\$\{(?!\w+\})/g, "$ ")
+      .replace(/(?<![\w./~-])[bfru]{1,2}(?=["'])/gi, "") // Python 的 `f'/x'`
+      .replace(/(\)|<(?=\/[a-z][\w.-]*>))\//gi, "$1 ./"); // `$(…)/x` 接在读不出来的结果后面，`</p>` 是网页标签，都不是从根上写起的
     let changingDir = false;
+    let dirBeforeFlag: string | undefined;
     for (const entry of parse(source, variable)) {
       if (typeof entry !== "string" && "op" in entry && entry.op !== "glob") {
         if (changingDir) cwd = home; // 光一个 `cd` 是回家目录
         changingDir = false;
+        cwd = dirBeforeFlag ?? cwd; // `git -C 目录` 只管它自己那一条
+        dirBeforeFlag = undefined;
         if (entry.op.endsWith("(")) outerDirs.push(cwd);
         if (entry.op === ")") cwd = outerDirs.pop() ?? cwd;
         continue;
       }
       const word = typeof entry === "string" ? entry : "comment" in entry ? entry.comment : entry.pattern;
-      words.push(word);
+      words.push(plain(word));
       if (changingDir) {
         if (/^-./.test(word)) continue;
-        // 读不出换去了哪，就当成最坏的：后面的相对路径从根上写起，`.ssh/…` 照样认得出。
-        cwd = typeof entry !== "string" || word === "-" || word.includes("$") ? "" : visit(word);
         changingDir = false;
+        if (dirBeforeFlag !== undefined && /^\d+$/.test(word)) continue; // `grep -C 3` 是行数
+        cwd = typeof entry !== "string" || word === "-" || word.includes("$") ? UNKNOWN_DIR : visit(word);
+        if (cwd.length > 4096) cwd = UNKNOWN_DIR; // 系统不认这么长的路径；不封顶，一长串 cd 会越读越慢
         continue;
       }
-      if (word === "popd") cwd = "";
+      if (word === "popd") cwd = UNKNOWN_DIR;
+      if (word === "-C") dirBeforeFlag ??= cwd;
       changingDir = word === "-C" || /^(cd|chdir|pushd|set-location|push-location)$/i.test(word);
-      for (const part of [word, ...word.split("=").slice(1)]) visit(part);
+      visit(word);
+      // 词里嵌着的路径：`--out=/x`、`a:/x`、`['/x','/y']`（引号已经拆掉了）。
+      if (!/\s/.test(word)) for (const part of word.split(/["'=(:,[{]/).slice(1)) visit(part);
       // 引号里可能是另一条命令：`bash -c "…"`。里面换过的目录不还原，`eval "cd ~"` 是算数的。
       if (depth > 0 && /\s/.test(word)) read(word, depth - 1);
     }
     if (changingDir) cwd = home;
   };
-  read(command, 5);
-  return [words.join(" "), ...paths];
+  // 根后面要到头：`<根>-evil/x` 是另一个文件夹。根里的空格可能写成 `\ `。
+  const anySpelling = root.replace(/[^\w/]/g, "\\\\?\\$&");
+  read(command.replace(new RegExp(`${anySpelling}(?=[/\\s"'\`;|&)]|$)`, "g"), ROOT_MARK), 5);
+  return { sentence: words.join(" "), outside };
+}
+
+function readBash(command: string, projectDir: string): ReturnType<typeof readCommand> {
+  return readCommand(command.replace(/\\\r?\n/g, "").replace(/`([^`]*)`/g, "$($1)"), projectDir);
 }
 
 /** 反斜杠在 bash 里是转义，在 Windows 上是路径分隔符。光看命令分不出是哪种，两种都读，哪种碰到都算。 */
 function readBothWays(command: string, projectDir: string): string[] {
-  const bash = command.replace(/\\\r?\n/g, "").replace(/`/g, " $ ");
-  const windows = toSlashes(command.replace(/[`^]/g, ""));
-  return [bash, windows].flatMap((source) => readCommand(source, projectDir));
+  const windows = readCommand(toSlashes(command.replace(/[`^]/g, "")), projectDir);
+  return [readBash(command, projectDir), windows].flatMap(({ sentence, outside }) => [sentence, ...outside.map((target) => `${target}/`)]);
 }
 
 // ── 越界检测 ──────────────────────────────────────────────────────────────
@@ -300,57 +321,6 @@ const NETWORK_COMMANDS =
   /\b(curl|wget|http|https|nc|telnet|ssh|scp|rsync|ping|dig|nslookup)\b|\bgit\s+(clone|fetch|pull|remote\s+add|ls-remote)\b|\b(npm|pnpm|yarn|npx|pnpx|bunx)\s+(i|install|add|create|dlx|exec)\b|\bpip3?\s+install\b|\b(brew|apt-get|apt|dnf|pacman)\s+(install|update|upgrade)\b|\bcargo\s+(add|install|fetch)\b|\bgo\s+(get|install)\b/i;
 
 /**
- * 命令里出现的绝对路径与 `~` 路径。用来判断它有没有伸到项目外面去。
- *
- * **先把项目根的字面量抠掉再扫**，这一步不是优化，是正确性：Nomi 的项目根真身长这样——
- * `~/Documents/Nomi Projects/<名字>`，**里面有空格**。不抠掉，`cat "…/Nomi Projects/demo/src/x.ts"`
- * 会被空格切成 `/Users/…/Documents/Nomi`，而那一段确实在项目外——于是每一条读自家文件的命令
- * 都弹一次「它要碰项目外的路径」。带空格的路径在这里是常态不是边界情况，所以判定必须
- * 先认识项目根本身，再去看剩下的部分。
- */
-function extractAbsolutePaths(command: string, projectDir: string): string[] {
-  // 项目根出现过的地方换成一个不含斜杠的占位符——「它在项目里」这件事按定义成立，不必再扫。
-  // 占位符**不带前后空格**：`<root>/src/x.ts` 要变成 `PROJECTROOT/src/x.ts`，后半段才不再
-  // 是一个「以 / 开头」的绝对路径。带空格会把它切成 `/src/x.ts`——那看起来像根目录下的文件，
-  // 于是自家文件被判成越界。
-  //
-  // 抠的时候**必须看路径边界**：裸的字符串替换会把 `<project>-evil/secret.txt` 也一起抠掉，
-  // 因为项目根是它的字符串前缀——那正是本文件另一处（`isInsideProject`）特意不用 `startsWith`
-  // 的那个洞，换了个入口又长了一遍。所以只在项目根后面跟着 `/`、引号、空白、管道或行尾时才抠。
-  const roots = [path.resolve(projectDir), projectDir].filter(
-    (root, index, all) => Boolean(root) && all.indexOf(root) === index,
-  );
-  const masked = roots.reduce((text, root) => {
-    const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return text.replace(new RegExp(`${escaped}(?=[/\\s"';|&)]|$)`, "g"), "PROJECTROOT");
-  }, command);
-  const found: string[] = [];
-  // `~/x`、`/x`。前面必须是行首、空白、引号或 `=`，避免把 `a/b` 里的斜杠误当路径。
-  for (const match of masked.matchAll(/(^|[\s"'=(:])(~\/[^\s"';|&)]*|\/[^\s"';|&)]*)/g)) {
-    const candidate = match[2];
-    if (candidate) found.push(candidate);
-  }
-  return found;
-}
-
-function expandHome(candidate: string): string {
-  if (!candidate.startsWith("~/")) return candidate;
-  const home = process.env.HOME ?? process.env.USERPROFILE ?? "";
-  return home ? path.join(home, candidate.slice(2)) : candidate;
-}
-
-/**
- * 这条路径在项目里吗。
- *
- * 用 `path.relative` 而不是 `startsWith`：`/proj-evil` 以 `/proj` 开头，但它不在 `/proj` 里。
- * 这是路径包容判定里最经典的那个洞（G-07 同一族）。
- */
-function isInsideProject(candidate: string, projectDir: string): boolean {
-  const relative = path.relative(path.resolve(projectDir), path.resolve(expandHome(candidate)));
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
-/**
  * 沙箱允许的项目外读路径（系统只读区）。命中它们**不算越界**——否则 `ls /usr/bin`、
  * `#!/bin/bash` 这种每条命令都要弹一次卡，而弹到第三次用户就开始无脑点「允许」，
  * 那时这套闸的价值就是负的（D1：让用户多读多点的东西默认砍）。
@@ -361,12 +331,8 @@ const SYSTEM_READ_ONLY_PREFIXES: readonly string[] = [
   "/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/proc", "/nix/store",
 ];
 
-function isSystemReadOnly(candidate: string): boolean {
-  // 这张表是 POSIX 路径，按 POSIX 解析。宿主 `path.resolve` 在 Windows 上会补盘符（`/usr` → `C:\usr`），
-  // 一条都对不上——和 `laneSessionCwd` 被补盘符是同一类错（2026-09-24）。
-  const resolved = path.posix.resolve(expandHome(candidate));
-  return SYSTEM_READ_ONLY_PREFIXES.some(
-    (prefix) => resolved === prefix || resolved.startsWith(`${prefix}/`));
+function isUnder(target: string, folders: readonly string[]): boolean {
+  return folders.some((folder) => target === folder || target.startsWith(`${folder}/`));
 }
 
 // ── 命令模式（Claude Code 的 `Bash(npm run *)` 那种）───────────────────────
@@ -478,14 +444,13 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   }
 
   // ⑤ 越界：碰项目外的路径。
-  for (const candidate of extractAbsolutePaths(command, input.projectDir)) {
-    if (isSystemReadOnly(candidate)) continue;
-    if (isInsideProject(candidate, input.projectDir)) continue;
+  const outside = readBash(command, input.projectDir).outside.find((target) => !isUnder(target, [UNKNOWN_DIR, ...SYSTEM_READ_ONLY_PREFIXES]));
+  if (outside !== undefined) {
     return {
       tier: "escape", decision: "ask", reason: "outside-project-path",
       rememberablePattern: suggestCommandPattern(command),
       modelReason:
-        `The command touches ${candidate}, which is outside this project. The sandbox only allows writes inside the `
+        `The command touches ${outside}, which is outside this project. The sandbox only allows writes inside the `
         + "project directory, so this needs the user to allow it. Use a project-relative path if that is what you meant.",
     };
   }
