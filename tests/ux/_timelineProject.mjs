@@ -32,8 +32,8 @@ export const playerBarWrong = (win) => win.locator('[data-preview-controls]:visi
   const buttons = [...element.querySelectorAll('button')].filter((button) => button.checkVisibility())
   const time = element.querySelector('[data-preview-timecode]')
   const [bar, whole, current, total, play, last] = [element, time, ...time.children, element.querySelector('[data-preview-play]'), buttons.at(-1)].map(box)
-  // 挤的时候先吃亏的是播放键和前后一帧：别的还在，它们却被压成一条。
-  const squashed = buttons.filter((button) => box(button).width < box(button).height - 0.5)
+  // 挤的时候先吃亏的是播放键和前后一帧：别的还在，它们却被压成一条。竖版那张画幅小图本来就窄，不算。
+  const squashed = buttons.filter((button) => !button.dataset.aspectView && box(button).width < box(button).height - 0.5)
   const parts = [...element.children].map(box)
   const off = (play.left + play.right - bar.left - bar.right) / 2
   return [
