@@ -286,7 +286,7 @@ async function main() {
     console.error(`\n✖ check:real-media-fixture 红了（${errors.length} 条）：`)
     for (const e of errors) console.error(`  - ${e}`)
     console.error(
-      `\n真实素材怎么配：export ${registry.mediaEnvVar}="${registry.localDefaultDir}"；登记表 ${REGISTRY_FILE}；「四件真实」第④件见 docs/engineering-rules.md 的 R13。`,
+      `\n真实素材怎么配：export ${registry.mediaEnvVar}="${registry.localDefaultDir}"；登记表 ${REGISTRY_FILE}；「四件真实」第④件见 docs/engineering/acceptance-walkthrough-doctrine.md。`,
     )
     process.exit(1)
   }

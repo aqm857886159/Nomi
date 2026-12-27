@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // 方向检查（RW）的唯一计数器：按文件、目录和登记单位数 fix 与「revert 一个 fix」提交。
-// 谁都会走到这里：git commit-msg（check-direction-trailer）、
-// 派工前（node scripts/fix-churn.mjs <路径>）、历史回放（--range）。别处不许再写第二份数法（P1）。
+// 派工前跑（node scripts/fix-churn.mjs <路径>；写任务书时 check-dispatch-brief 也调它）。别处不许再写第二份数法（P1）。
 //
 // 命中（hot）：
 //   · 文件 / 目录：近 14 天已有 ≥2 个 fix（这一刀是第 3 个），或出现过 ≥1 次 revert fix。
@@ -20,13 +19,12 @@
 //     有「概念大小」上限（fix 碰过的不同源码文件 ≤ CONCEPT_MAX_FILES）。
 //   原因：MCP 的修补一个月 14 次、散在 6 个文件，按文件 / 目录都凑不够 3 个。
 // 第四种单位「交接处」（docs/engineering/seams.json）：14 天内第 2 次修（已有 ≥1 个 fix）。它只在写任务书时数（check-dispatch-brief 调 seamFixCommits），
-//   不进 loadUnits，所以提交时的方向检查（trailer）不认它；数法（fix 判法、14 天窗口）和上面的单位同一套。
+//   不进 loadUnits；数法（fix 判法、14 天窗口）和上面的单位同一套。
 // 另外三条触发（评测分数回滚、同线第 3 轮修补、第三个特例分支）没有 git 上的可算信号，靠派工书 / 复盘模板人工判。
 //
 // 用法：
 //   node scripts/fix-churn.mjs src/a/b.ts src/c        # 查给定路径（文件或目录）
 //   node scripts/fix-churn.mjs --staged                # 查暂存区
-//   node scripts/fix-churn.mjs --range origin/main..HEAD [--warn]   # 逐个 fix 提交回看：当时是不是热点、有没有带 trailer
 //   加 --json 输出机器可读；有命中且未加 --warn 时退出码 1（派工脚本可据此改派复盘）。
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
@@ -40,10 +38,6 @@ export const PRIOR_FIX_THRESHOLD = 2
 const DAY_MS = 86400000
 const SLOW_WINDOW_DAYS = 60
 const SLOW_PRIOR_FIXES = Math.ceil(PRIOR_FIX_THRESHOLD * SLOW_WINDOW_DAYS / FIX_WINDOW_DAYS)
-export const REVIEW_DAYS = 30
-// Git -G 使用 POSIX 正则。仅权限变化、空行变动不算修订。
-export const REVIEW_EDIT = '-G[^[:space:]]'
-export const TRAILER_KEY = 'Direction-Check'
 export const FIX_SUBJECT = /^(fix|hotfix)(\(|:|!)/i
 export const REVERT_OF_FIX = /^revert\b.*?["']?(fix|hotfix)(\(|:|!)/i
 const SOURCE_FILE = /\.(ts|tsx|mts|cts|mjs)$/
@@ -151,7 +145,7 @@ export function makeNsCtx(root, git = defaultGit) {
   }
 }
 
-/** 暂存区对词典文件的改动 → Map(文件 → 功能键集合)，给 commit-msg 校验用。 */
+/** 暂存区对词典文件的改动 → Map(文件 → 功能键集合)，给 --staged 用。 */
 export function stagedNamespaces(root, files, git = defaultGit) {
   const map = new Map()
   for (const f of files.map(norm).filter(isDictionaryFile)) {
@@ -163,11 +157,10 @@ export function stagedNamespaces(root, files, git = defaultGit) {
   return map
 }
 
-// 普通文件和词典功能键共用两个窗口。复盘满月时，只有慢烧可能完全由复盘前的旧记录触发。
-const fileCounts = () => ({ fixes: 0, reverts: 0, slowFixes: 0, recentFixes: 0 })
+// 普通文件和词典功能键共用两个窗口（14 天和慢烧 60 天）。
+const fileCounts = () => ({ fixes: 0, reverts: 0, slowFixes: 0 })
 function countFix(counts, age) {
   counts.slowFixes++
-  if (age < REVIEW_DAYS * DAY_MS) counts.recentFixes++
   if (age <= FIX_WINDOW_DAYS * DAY_MS) counts.fixes++
 }
 
@@ -204,15 +197,13 @@ function evaluateDictionary(history, afterIndex, nowMs, file, ctx, touched) {
   const base = path.posix.basename(file)
   const names = touched ? [...touched] : [...counts.keys()]
   const reasons = []
-  let active = false
   for (const ns of names) {
     const e = counts.get(ns)
     if (!e) continue
     const hits = fileReasons(e, `${base}#${ns} `, '（词典按功能键计数）')
-    if (hits.length && (e.recentFixes || e.reverts)) active = true
     reasons.push(...hits)
   }
-  return { path: file, dir: path.posix.dirname(file), file: { fixes: 0, reverts: 0, fixFiles: 0 }, dirCounts: { fixes: 0, reverts: 0, fixFiles: 0 }, namespaces: Object.fromEntries(counts), hot: reasons.length > 0, active, reasons }
+  return { path: file, dir: path.posix.dirname(file), file: { fixes: 0, reverts: 0, fixFiles: 0 }, dirCounts: { fixes: 0, reverts: 0, fixFiles: 0 }, namespaces: Object.fromEntries(counts), hot: reasons.length > 0, reasons }
 }
 
 function defaultGit(root, args) {
@@ -223,7 +214,7 @@ function defaultGit(root, args) {
 export function loadHistory(root, { ref = 'HEAD', since, days = SLOW_WINDOW_DAYS, pathspecs = [], git = defaultGit } = {}) {
   let out = ''
   try {
-    // 按路径查询也保留合并前各分支的修补，否则同一文件在编辑索引与 commit-msg 中可能差一票。
+    // 按路径查询也保留合并前各分支的修补，否则同一文件换个查法可能差一票。
     const args = ['-c', 'core.quotePath=false', 'log', '--full-history', '--no-merges', `--since=${since || `${days} days ago`}`, '--no-renames', '--name-only', `--format=${SEP1}%H${SEP2}%cI${SEP2}%s`, ref]
     if (pathspecs.length) args.push('--', ...pathspecs)
     out = git(root, args)
@@ -274,8 +265,7 @@ export function evaluate(history, afterIndex, nowMs, rel, nsCtx) {
   if (repeatDir) reasons.push(`目录 ${dir}/ 近 ${FIX_WINDOW_DAYS} 天已有 ${d.fixes} 个 fix（涉及 ${d.fixFiles} 个源码文件），这一刀是第 ${d.fixes + 1} 个`)
   if (d.reverts >= 1) reasons.push(`目录 ${dir}/ 近 ${FIX_WINDOW_DAYS} 天出现过 ${d.reverts} 次 revert fix`)
   const hot = reasons.length > 0
-  const active = hot && (repeatDir || d.reverts > 0 || f.recentFixes > 0 || f.reverts > 0)
-  return { path: file, dir, file: f, dirCounts: d, hot, active, reasons }
+  return { path: file, dir, file: f, dirCounts: d, hot, reasons }
 }
 
 /** 一个提交里属于这个单位的文件（词典不算；交接处只认生产文件）。 */
@@ -320,7 +310,7 @@ export function evaluateUnits(history, afterIndex, nowMs, files, units) {
         : `含 ${unit.patterns.length} 个文件，近 ${unit.windowDays} 天已有 ${t.fixes} 个 fix，这一刀是第 ${t.fixes + 1} 个`)
     }
     if (t.reverts >= 1) reasons.push(`近 ${unit.windowDays} 天出现过 ${t.reverts} 次 revert fix`)
-    if (reasons.length) hits.push({ path: unit.label, unit: { kind: unit.kind, id: unit.id }, reasons, hot: true, active: true })
+    if (reasons.length) hits.push({ path: unit.label, unit: { kind: unit.kind, id: unit.id }, reasons, hot: true })
   }
   return hits
 }
@@ -339,7 +329,7 @@ export function churnFor(root, rel, opts = {}) {
   const units = opts.units ?? loadUnits(root)
   if (!units.some((u) => unitMatches(u, file))) return hit
   const unitHits = evaluateUnits(loadHistory(root, { ...opts, days: SELF_WRITTEN_WINDOW_DAYS }), -1, Date.now(), [file], units)
-  return unitHits.length ? { ...hit, hot: true, active: true, reasons: [...hit.reasons, ...unitHits.flatMap((h) => h.reasons)] } : hit
+  return unitHits.length ? { ...hit, hot: true, reasons: [...hit.reasons, ...unitHits.flatMap((h) => h.reasons)] } : hit
 }
 
 /** 批量：只看 src/ electron/ scripts/ 的源码（测试、生成物、文档不算）。 */
@@ -365,77 +355,13 @@ export const directionMessage = (hits) => [
     ? ['自写通用能力连修第 2 次：复盘 §5 / §6 第一个选项是「接入现成方案」（写清哪个库或标准、给出处）；只要成熟方案存在，推荐项默认是接入，除非有领域约束。复盘文档里要写出该登记条目的 id。']
     : []),
   '动作：先做「类根因复盘」（模板 docs/engineering/direction-check-template.md）。先做什么、谁来定、哪些坏结果要同一次修进产品，照规则 RW「反复修先停下看类根因」。',
-  `提交 fix 时在信息里加一行 \`${TRAILER_KEY}: <复盘文档路径>\`（git commit-msg 会校验）。`,
 ].join('\n')
 
-/** 提交信息 trailer：取 `Direction-Check: path`（最后一个，忽略 # 注释行）。 */
-export function parseDirectionTrailer(message) {
-  const lines = String(message || '').split(/\r?\n/).filter((l) => !l.startsWith('#'))
-  let value = null
-  for (const l of lines) {
-    const m = l.match(new RegExp(`^${TRAILER_KEY}:\\s*(\\S.*?)\\s*$`, 'i'))
-    if (m) value = m[1]
-  }
-  return value
-}
-
-/** 以引用复盘的提交为准，取当时文档的最后修订时间。新检出工作树的 mtime 不代表复查。 */
-export function reviewTime(root, rel, ref = 'HEAD', git = defaultGit) {
-  const seconds = git(root, ['--literal-pathspecs', 'log', '-1', '--format=%ct', '--follow', REVIEW_EDIT, ref, '--', norm(rel)]).trim()
-  return seconds ? Number(seconds) * 1000 : null
-}
-
-export function needsReopen(hits, reviewedAt, now = Date.now()) {
-  return reviewedAt !== null && now - reviewedAt >= REVIEW_DAYS * DAY_MS && hits.some(h => h.active)
-}
-
 // ── CLI ──────────────────────────────────────────────────────────────────────────────────
-export function rangeReport(root, range, git = defaultGit, units = loadUnits(root)) {
-  const inRange = new Set(git(root, ['log', '--no-merges', '--format=%H', range]).split('\n').filter(Boolean))
-  if (!inRange.size) return []
-  const head = range.includes('..') ? range.split('..')[1] || 'HEAD' : 'HEAD'
-  const oldest = Math.min(...[...inRange].map((sha) => Date.parse(git(root, ['log', '-1', '--format=%cI', sha]).trim())))
-  const history = loadHistory(root, { ref: head, since: new Date(oldest - SLOW_WINDOW_DAYS * DAY_MS).toISOString(), git })
-  const rows = []
-  const nsCtx = makeNsCtx(root, git)
-  history.forEach((c, idx) => {
-    if (!inRange.has(c.sha) || !isFixSubject(c.subject)) return
-    const hits = [...new Set(c.files)].filter(isWatchedSource).map((f) => evaluate(history, idx, c.ms, f, nsCtx)).filter((e) => e.hot)
-    hits.push(...evaluateUnits(history, idx, c.ms, c.files, units))
-    if (!hits.length) return
-    const trailer = parseDirectionTrailer(git(root, ['log', '-1', '--format=%B', c.sha]))
-    // trailer 是提交那一刻立的证据：按提交自己的版本判那份复盘在不在（commit-msg 当时也是这么判的）。
-    // 按 HEAD 判会把「复盘后来并进别的文档、旧路径删了」的老提交判成无效——惩罚照规矩合并文档的人；
-    // 指向一份从来没存在过的路径，在提交自己的版本里也找不到，照样无效。
-    let docOk = false
-    if (trailer) {
-      try {
-        git(root, ['cat-file', '-e', `${c.sha}:${trailer}`])
-        docOk = !needsReopen(hits, reviewTime(root, trailer, c.sha, git), c.ms)
-      } catch { docOk = false }
-    }
-    rows.push({ sha: c.sha.slice(0, 9), subject: c.subject, hits, trailer, docOk })
-  })
-  return rows
-}
-
 function main(argv) {
   const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
-  const flags = new Set(argv.filter((a) => a.startsWith('--') && a !== '--range'))
-  const rangeIdx = argv.indexOf('--range')
+  const flags = new Set(argv.filter((a) => a.startsWith('--')))
   const json = flags.has('--json')
-  if (rangeIdx >= 0) {
-    const rows = rangeReport(root, argv[rangeIdx + 1])
-    const bad = rows.filter((r) => !r.trailer || !r.docOk)
-    if (json) console.log(JSON.stringify({ rows, missing: bad.length }, null, 2))
-    else if (!bad.length) console.log(`方向检查：范围内 ${rows.length} 个热点 fix 提交，全部带了有效 ${TRAILER_KEY}。`)
-    else {
-      console.log(`方向检查（只警告）：${bad.length} 个 fix 提交碰了反复修的地方，却没带有效 ${TRAILER_KEY}：`)
-      for (const r of bad) console.log(`  · ${r.sha} ${r.subject}\n      ${r.hits.flatMap((h) => h.reasons.map((x) => `${h.path}：${x}`)).slice(0, 2).join('；')}`)
-      console.log('请先做类根因复盘（docs/engineering/direction-check-template.md），再在提交信息加 trailer。')
-    }
-    return flags.has('--warn') || !bad.length ? 0 : 1
-  }
   let paths = argv.filter((a) => !a.startsWith('--'))
   let touched
   if (flags.has('--staged')) {

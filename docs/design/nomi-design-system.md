@@ -55,7 +55,7 @@
 | 角色 | 文件 | 前缀 | 你该怎么用 |
 |---|---|---|---|
 | **① 运行时真源** | `tailwind.config.ts` 的 `workbenchBasePlugin` addBase（光块 `:root` + 暗块 `:root[data-mantine-color-scheme="dark"]`）| `--nomi-*` / `--workbench-*` | ✅ **新增/修改 token 先改这里。** `index.html` 只 `<link>` `public/tailwind.generated.css`，而它由这段 addBase 编译而来——不改这里 = 运行时看不到 |
-| **② 规范镜像（同步义务，不是死文件）** | `src/theme/nomi-tokens.css` | `--nomi-*` | ✅ **改完 ① 必须同步这里。** 它不被任何 import，但有两个真实职责：(a) 喂 `scripts/inject-mockup-tokens.mjs`——样张 HTML 直接 `<link>` 它取真实色值，不同步 = 样张与真机失真；(b) `scripts/colorMixHue.test.mjs:106-125` 逐 token 比对两处定义，漂了当场红 |
+| **② 规范镜像（同步义务，不是死文件）** | `src/theme/nomi-tokens.css` | `--nomi-*` | ✅ **改完 ① 必须同步这里。** 它不被任何 import，但有两个真实职责：(a) 样张 HTML 直接 `<link>` 它取真实色值，不同步 = 样张与真机失真；(b) `scripts/colorMixHue.test.mjs:106-125` 逐 token 比对两处定义，漂了当场红 |
 | ③ 遗留并行命名 ⚠️ | `tailwind.config.ts` 里的 legacy 块（原 `src/styles/globals.css` 已删）| `--tc-*` / `--handle-color-*` | ❌ **不要用、不要加。** 早期暗色主题残留，全仓 0 个 `var()` 消费点，清理见 §14.1 |
 
 **铁律：加 token = 两处同改（`tailwind.config.ts` → `nomi-tokens.css`）。** ① 决定用户看到什么，② 决定样张和门岗看到什么；只改一处的两种失败模式都栽过——「改了没生效」（只改 ②）和「样张/测试各说各话」（只改 ①）。
@@ -1247,7 +1247,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 
 何时用 / 何时不用：
 - 用：一个数据槽可能装多个素材、且槽本身需要在密集列表里占**固定**视觉预算的场景。
-- 不用：单素材场景直接用普通 tile（§4.6 的 `AttachmentChip` 或 `2026-06-06-reference-v4-implementation-spec.md` 的 `AssetTile`），不要为只装一张的槽套叠放格外壳。
+- 不用：单素材场景直接用普通 tile，不要为只装一张的槽套叠放格外壳。
 
 ---
 
@@ -1537,7 +1537,6 @@ CSS 不会报错、不会回退到默认值，而是**静默作废整条声明**
 | 组件库说明 | `src/design/README.md` |
 | Tailwind 扩展 | `tailwind.config.*` |
 | Mura 设计原稿 | 用户本地 `Mura - 画布设计.html`（Claude Artifacts）|
-| Phase E.2 execution plan | `docs/plans/2026-05-25-phase-e2-completion-and-tech-uplift.md` |
 
 ---
 

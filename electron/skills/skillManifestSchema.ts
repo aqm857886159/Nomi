@@ -165,9 +165,8 @@ export const skillManifestSchema = z
 
 /**
  * Parse and validate the `metadata.nomi` block, returning a discriminated result.
- * Callers treat any failure as "extension block unusable" and fail closed —
- * `electron/ai/agentChatV2.ts` turns a `manifestError` into an empty capability
- * list, which is zero tools.  We intentionally do not throw because skill loads
+ * Any failure means the whole block is unusable; the skill detail page shows the
+ * reason (`manifestError`).  We intentionally do not throw because skill loads
  * happen on the hot path of every chat turn.
  */
 export function parseSkillManifest(input: unknown):

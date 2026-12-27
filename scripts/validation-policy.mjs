@@ -336,7 +336,7 @@ const HOOK_ENTRY_PATTERNS = [
 // 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
 const EVAL_REHEARSAL_PATTERNS = [
   /^evals\/t-text\//,
-  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|check-direction-trailer|run-node-test-suites)\.mjs$/,
+  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|run-node-test-suites)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。

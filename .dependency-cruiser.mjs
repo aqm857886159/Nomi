@@ -8,8 +8,7 @@
 // 想手动 debug 时 `pnpm exec depcruise --config .dependency-cruiser.mjs src electron`
 // 能直接复用同一套规则，不会和门岗漂移。
 //
-// 依赖方向的分层背景见 docs/architecture/module-ownership-map.md 与
-// docs/audit/2026-08-31-architecture-coupling-audit.md（分析二/五）。
+// 每一块归谁、从哪进见 docs/ARCHITECTURE-NOW.md。
 
 /**
  * 节点编辑器（R-B6 拦的那一侧）：画布生成框本体、参数控件、提示词工具、参考槽入口、节点写口。

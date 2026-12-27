@@ -16,7 +16,7 @@
 Runtime 加载技能时：
 
 1. 用真 YAML 解析器读 frontmatter（`electron/skills/skillFrontmatter.ts`）；解析不了就当损坏，不加载。
-2. 校验 `metadata.nomi`（`electron/skills/skillManifestSchema.ts` 的 zod schema）；块存在但不合法 ⇒ **fail closed**（该技能拿到零工具）。
+2. 校验 `metadata.nomi`（`electron/skills/skillManifestSchema.ts` 的 zod schema）；块存在但不合法 ⇒ 整块不生效，技能详情里写出原因。
 3. 把 `SKILL.md` 正文按需注入模型上下文。
 
 ---
@@ -66,7 +66,7 @@ metadata:
     author: "@nomi"                  # 可选
     audience: mcp                    # 可选，internal（默认）| mcp。用户导入的技能一律强制 internal
     selectable-in-workbench: true    # 可选，让单段内置技能出现在 Workbench 选择器
-    requested-capabilities: []       # 可选，**只能收窄** Host 的能力天花板，见下
+    requested-capabilities: []       # 可选，现在只校验、不生效，见下
     tools: [create_canvas_nodes, connect_canvas_edges]   # 必填，工作流元数据
     required-providers: [text, image]                    # 必填，text | image | video 的子集
     stages: []                       # 可选，多段 playbook 骨架，见 §5
@@ -79,15 +79,13 @@ metadata:
 
 改写栏只接收工作台可见、清单有效的单段文本技能。`required-providers` 可填 `[]` 或 `[text]`。如有 `library`，`appliesTo` 需包含 `text`。`rewrite-in-place` 只接受布尔值，填入 `"yes"` 或 `1` 会导致清单校验失败。`metadata.nomi` 和各个 `stages` 条目中的未知字段会被忽略。
 
-### `requested-capabilities`：唯一参与运行时授权的字段
+### `requested-capabilities`：现在只校验，不改变权限
 
-它只做减法：从 Host 已经授予的能力里再收窄一层，永远不能扩权（`electron/skills/skillCapability.ts` 的 `restrictToolsToSkillCapabilities`）。值必须是 Capability Registry 的规范 id，写错一个直接校验失败。
-
-**校验失败 = 零工具**，不是「放行」。`electron/ai/agentChatV2.ts` 把 `manifestError` 变成空能力表——这是有意的 fail-closed。
+值必须是 Capability Registry 的规范 id，写错一个整块校验失败。写了它**不会**让助手少用或多用任何工具：技能是给助手看的一段做法，助手能做什么由用户在对话里选的权限决定。别拿它当安全边界。
 
 ### `tools` / `required-providers`
 
-`required-providers` 驱动技能卡上的 ✓/⚠ 模态芯片（缺哪个模态就提示去接入）。`tools` 是工作流元数据，**不授权任何东西**——真正的授权只看 `requested-capabilities`。
+`required-providers` 驱动技能卡上的 ✓/⚠ 模态芯片（缺哪个模态就提示去接入）。`tools` 是工作流元数据，**不授权任何东西**。
 
 ---
 
@@ -142,7 +140,7 @@ pnpm run test -- electron/skills   # 内置技能的扩展块回归
 | `electron/skills/skillManifestSchema.ts` | `metadata.nomi` 的 zod schema |
 | `electron/skills/skillStore.ts` | 目录发现、记录组装、可见性 |
 | `electron/skills/skillPackage.ts` | 导出 / 导入 / 删除、路径安全 |
-| `electron/skills/skillCapability.ts` | 能力派生与授权收窄 |
+| `electron/skills/skillCapability.ts` | 从清单算出技能需要哪些模态 |
 | `scripts/check-skills-format.mjs` | 格式门岗 |
 
 ## 9. 精选内容与封面（2026-09-08）
