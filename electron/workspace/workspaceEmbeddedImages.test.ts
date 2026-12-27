@@ -37,7 +37,7 @@ function fixture() {
     return { url: localAssetUrl(id, relative), assetId: stableAssetId(id, relative) };
   };
   const images = () => fs.readdirSync(path.join(rootPath, "assets", "generated"), { recursive: true })
-    .filter(name => name.endsWith(".jpg")).sort().map(name => ({
+    .map(String).filter(name => name.endsWith(".jpg")).sort().map(name => ({
       file: name, hash: digest(fs.readFileSync(path.join(rootPath, "assets", "generated", name))),
     }));
   const save = async <T>(payload: T) => {
