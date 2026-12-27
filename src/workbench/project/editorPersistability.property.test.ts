@@ -35,7 +35,7 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
 }
 
 const READ_ONLY_EDITS = ['planModelSelection', 'makeAnchorId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch', 'shotPositionOf']
-const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot', 'keepOwnAspect', 'withOwnAspect']
+const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot', 'keepOwnAspect', 'withOwnAspect']
 const STORE_REGISTRY = ['setStoryboardPlan', 'editStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }
 const summary = { id: 'property-project', name: 'Property', createdAt: 1, updatedAt: 1 }
