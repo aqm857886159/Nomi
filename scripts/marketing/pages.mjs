@@ -24,7 +24,7 @@ import { renderHomepage, renderQuickstart } from './template.mjs'
  * `output` 已经是相对仓库根的落盘路径（如 `marketing/models/kling-3-0.html`）——
  * 干净地址（sitemap、hreflang、内链用的那种）从这个路径机械推出（routes.mjs），不需要另外声明一遍。
  */
-export function sitePages(siteData) {
+export function sitePages(siteData, { rootDir, allowSourceFallback = false } = {}) {
   return [
     { render: renderHomepage, output: { 'zh-CN': 'marketing/index.html', en: 'marketing/en/index.html' } },
     { render: renderQuickstart, output: { 'zh-CN': 'marketing/quickstart.html', en: 'marketing/en/quickstart.html' } },
@@ -39,7 +39,7 @@ export function sitePages(siteData) {
     ...promptPages(siteData),
     ...skillPages(siteData),
     // 教程站（Astro Starlight）：内容由 build-marketing-docs.mjs 落盘，这里只把它们并进清单（见 docs-site.mjs）。
-    ...docsPages(),
+    ...docsPages(rootDir, { allowSourceFallback }),
   ].map((page) => {
     const { ja } = localizedRoutes(routeFromOutputPath(page.output['zh-CN']))
     if (!ja || page.prebuilt) return page
@@ -51,8 +51,8 @@ export function sitePages(siteData) {
  * 每个 {page, locale} 渲染一次：写 HTML 文件、算 sitemap 哈希，两边都从这一份结果出。
  * `alternates` 是这一页各语言版本的地址（`{ 'zh-CN': '/models', en: '/en/models' }`），从各语言的落盘路径推出。
  */
-export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
-  const pages = sitePages(siteData)
+export function renderSiteOutputs(siteData, runtimeFacts, localeList, pageOptions = {}) {
+  const pages = sitePages(siteData, pageOptions)
   // 路由表：全部页面的干净地址。依赖「某页是否存在」的内容（比如对比页的「在线试玩」只在 /try 上线后才出现）读它，不手写开关。
   const routes = new Set(pages.flatMap(({ output }) => Object.values(output).map(routeFromOutputPath)))
   return pages.flatMap(({ render, output, prebuilt = false }) => {
@@ -89,11 +89,12 @@ export const stripVolatileMetadata = (html) => html.replace(/"softwareVersion":"
  * 纯函数（除了 render 本身）：同样的 siteData/runtimeFacts/previousDates/today 永远算出同样的结果，
  * 所以 build-marketing-sitemap.mjs 的 --check 能直接拿它跟磁盘上的文件比对，不用另外维护一套核对逻辑。
  */
-export function computeSitemapEntries({ siteData, runtimeFacts, previousDates, today }) {
-  const outputs = renderSiteOutputs(siteData, runtimeFacts)
+export function computeSitemapEntries({ siteData, runtimeFacts, previousDates = {}, today, dateByRoute = null, allowSourceFallback = false }) {
+  const outputs = renderSiteOutputs(siteData, runtimeFacts, undefined, { allowSourceFallback })
   const hashByRoute = {}
   for (const item of outputs) hashByRoute[item.route] = contentHash(stripVolatileMetadata(item.contents))
-  const dates = nextPageDates(previousDates, hashByRoute, today)
+  const resolver = dateByRoute ? (route) => dateByRoute[route] ?? today : today
+  const dates = nextPageDates(previousDates, hashByRoute, resolver)
   const alternatesByRoute = new Map(outputs.map((item) => [item.route, item.alternates]))
   const routes = [...alternatesByRoute.keys()].sort()
   const entries = routes.map((routePath) => ({

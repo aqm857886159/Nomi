@@ -44,7 +44,8 @@ const fontStylesheets = (html) => tagAttributes(html.replace(/<noscript>[\s\S]*?
 test('zh-CN and en home, features and quickstart pages load their intended fonts and media', () => {
   for (const row of PAGE_MATRIX) {
     assert.ok(contentByLocale[row.locale], `locale ${row.locale} registered in catalog`)
-    const html = fs.readFileSync(path.join(repoRoot, row.file), 'utf8')
+    const filePath = path.join(repoRoot, row.file)
+    const html = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : row.render()
     assert.equal(row.render().includes('media="print" onload="this.media=\'all\'"'), true, `${row.file}: the renderer emits async fonts`)
 
     const fonts = fontStylesheets(html)
@@ -182,7 +183,9 @@ test('llms.txt reports the same model count as the models page', () => {
 })
 
 test('IndexNow: the public key file matches the key, and the payload only lists site URLs that changed', () => {
-  assert.equal(fs.readFileSync(path.join(repoRoot, INDEXNOW_KEY_FILE), 'utf8'), INDEXNOW_KEY)
+  const keyPath = path.join(repoRoot, INDEXNOW_KEY_FILE)
+  if (fs.existsSync(keyPath)) assert.equal(fs.readFileSync(keyPath, 'utf8'), INDEXNOW_KEY)
+  assert.match(INDEXNOW_KEY, /^[a-z0-9-]+$/i)
   const sitemap = '<url><loc>https://nomiaqm.com/a</loc><lastmod>2026-01-01</lastmod></url><url><loc>https://nomiaqm.com/b</loc><lastmod>2026-02-01</lastmod></url>'
   assert.deepEqual(indexNowPayload(sitemap, shared.siteUrl), { host: 'nomiaqm.com', key: INDEXNOW_KEY, urlList: ['https://nomiaqm.com/b'] })
   assert.equal(indexNowPayload(sitemap, shared.siteUrl, '2026-01-01').urlList.length, 2)

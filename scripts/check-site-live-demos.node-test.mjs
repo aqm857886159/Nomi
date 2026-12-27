@@ -5,6 +5,8 @@ import test from 'node:test'
 
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { checkLiveDemos, entryAssets, registeredDemoIds } from './check-site-live-demos.mjs'
+import { shared } from './marketing/content.mjs'
+import { renderHomepage } from './marketing/template.mjs'
 
 const ids = new Set(['canvas-tour', 'list-view'])
 const page = (refs) => `<!doctype html><main>${refs.map((ref) => `<div data-live-demo="${ref.replaceAll('&', '&amp;')}"></div>`).join('')}</main>`
@@ -24,8 +26,20 @@ test('registry: both shipped demos are registered', () => {
   assert.ok(registered.has('canvas-tour') && registered.has('list-view'), [...registered].join(','))
 })
 
-test('the committed homepages pass the static check (zh and en, hero + section 03)', () => {
-  const { count, problems } = checkLiveDemos({ root: path.resolve(import.meta.dirname, '..'), built: false })
+test('the built or rendered homepages pass the static check (zh and en, hero + section 03)', (t) => {
+  const repo = path.resolve(import.meta.dirname, '..')
+  if (fs.existsSync(path.join(repo, 'marketing/index.html'))) {
+    const { count, problems } = checkLiveDemos({ root: repo, built: false })
+    assert.deepEqual(problems, [])
+    assert.ok(count >= 4, `expected at least 4 live demo slots, found ${count}`)
+    return
+  }
+  const root = site({
+    'marketing/index.html': renderHomepage('zh-CN', shared),
+    'marketing/en/index.html': renderHomepage('en', shared),
+  })
+  t.after(() => cleanupTestTemp(root))
+  const { count, problems } = checkLiveDemos({ root, built: false })
   assert.deepEqual(problems, [])
   assert.ok(count >= 4, `expected at least 4 live demo slots, found ${count}`)
 })

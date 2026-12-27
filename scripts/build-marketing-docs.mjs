@@ -16,6 +16,7 @@ import {
   DOCS_ASSET_DIRS,
   DOCS_MANIFEST,
   cleanInternalLinks,
+  docsManifestFromSources,
   formatManifest,
   isDocsHtml,
   logicalAssetName,
@@ -101,9 +102,34 @@ function committedDocsMatchExact(outputs) {
   return true
 }
 
+function verifyBuiltOutputs(outputs) {
+  const problems = []
+  const marketing = path.join(root, 'marketing')
+  const htmlPaths = [...outputs.keys()].filter(isDocsHtml)
+  const expectedManifest = formatManifest(docsManifestFromSources(root))
+  const actualManifest = formatManifest(manifestFromHtmlPaths(htmlPaths))
+  if (expectedManifest !== actualManifest) {
+    problems.push(`${DOCS_MANIFEST} 与 marketing-docs/src/content/docs 源码清单不一致`)
+  }
+  const assetsOnDisk = DOCS_ASSET_DIRS.flatMap((dir) => (fs.existsSync(path.join(marketing, dir)) ? walk(path.join(marketing, dir)).map((file) => `${dir}/${file}`) : []))
+  const astroOnDisk = assetsOnDisk.filter((file) => file.startsWith('_astro/')).map((file) => file.slice('_astro/'.length))
+  const entryFile = path.join(marketing, 'pagefind', 'pagefind-entry.json')
+  if (fs.existsSync(entryFile)) {
+    problems.push(...missingPagefindReferences(fs.readFileSync(entryFile, 'utf8'), assetsOnDisk.filter((file) => file.startsWith('pagefind/')).map((file) => file.slice('pagefind/'.length))))
+  } else {
+    problems.push('pagefind/pagefind-entry.json（磁盘上没有）')
+  }
+  const htmlOnDisk = new Map(docsHtmlOnDisk().map((file) => [file, fs.readFileSync(path.join(marketing, file), 'utf8')]))
+  problems.push(...missingAstroReferences(htmlOnDisk, astroOnDisk))
+  if (problems.length) {
+    throw new Error(`教程站构建产物自检失败：\n${problems.map((item) => `- ${item}`).join('\n')}`)
+  }
+}
+
 function writeOutputs(outputs) {
   const htmlPaths = [...outputs.keys()].filter(isDocsHtml)
   if (committedDocsMatchExact(outputs)) {
+    verifyBuiltOutputs(outputs)
     console.log(`Verified ${htmlPaths.length} docs pages and committed assets unchanged (${DOCS_MANIFEST})`)
     return
   }
@@ -119,6 +145,7 @@ function writeOutputs(outputs) {
   const manifestTarget = path.join(root, DOCS_MANIFEST)
   fs.mkdirSync(path.dirname(manifestTarget), { recursive: true })
   fs.writeFileSync(manifestTarget, formatManifest(manifestFromHtmlPaths(htmlPaths)))
+  verifyBuiltOutputs(outputs)
   console.log(`Generated ${htmlPaths.length} docs pages, ${outputs.size - htmlPaths.length} assets, ${DOCS_MANIFEST}`)
 }
 

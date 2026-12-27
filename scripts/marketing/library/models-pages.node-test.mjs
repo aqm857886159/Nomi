@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
 import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
@@ -286,8 +286,9 @@ test('built model pages: every works wall tile is a self-hosted muted loop video
   const detailEntries = modelPages(data).filter((entry) => entry.output['zh-CN'].startsWith('marketing/models/') && !entry.output['zh-CN'].endsWith('/compare.html'))
   assert.ok(detailEntries.length >= 49, `expected at least 49 detail model entries, got ${detailEntries.length}`)
   for (const entry of detailEntries) {
-    for (const relPath of [entry.output['zh-CN'], entry.output.en]) {
-      const html = readFileSync(new URL(relPath, repoRoot), 'utf8')
+    for (const [locale, relPath] of [['zh-CN', entry.output['zh-CN']], ['en', entry.output.en]]) {
+      const url = new URL(relPath, repoRoot)
+      const html = existsSync(url) ? readFileSync(url, 'utf8') : entry.render(locale, shared)
       assert.ok(!/<iframe\b|<lite-youtube\b|twitter-tweet|platform\.twitter\.com|data-official-(?:player|embed)/.test(html), `${relPath} must not embed any third-party player`)
       const zone = /<(?:section|div) class="mp-works[^"]*"[\s\S]*?<\/(?:section|div)>/.exec(html)
       if (!zone) continue

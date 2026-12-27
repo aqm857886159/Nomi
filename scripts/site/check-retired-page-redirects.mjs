@@ -3,11 +3,12 @@
 // 构建（pnpm run build:site）只读已提交数据、不碰 git（见 docs/engineering/direction-checks/2026-12-13-site-build-no-git-tags.md），
 // 所以和基线（ROOT_CAUSE_BASE_REF）比对放在这里。判定规则只有一份：scripts/build-marketing-site.mjs 的 validateRetiredPageRedirects，
 // 这里只负责取基线（IO）和喂数据。基线拿不到一律失败退出（fail-closed）。
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { parseRedirects } from '../seo/seo-audit.mjs'
 import { shouldRunInCurrentCiContext } from './check-shallow-site-build.mjs'
 
@@ -39,10 +40,62 @@ export function readBaselineText(repoRoot, ref, relativePath) {
   return result.stdout
 }
 
-/** 纯判定：基线上线过的路由 = 基线 sitemap 路由 + 基线 _redirects 来源；真正的规则交给共用判定函数。 */
-export function evaluateRetiredPagesAgainstBaseline({ baselineSitemapXml, baselineRedirectsText, expectedOutputs, redirectsText }, { extractSitemapRoutes, validateRetiredPageRedirects }) {
+/**
+ * 当基线提交已经不再把 marketing/sitemap.xml 入库（#434 起）时，
+ * 把基线源码解包到隔离临时目录，直接调基线自己的 sitePages(loadSiteData()) 算出当时的已上线路由。
+ */
+export function deriveBaselineRoutesFromSource(repoRoot, ref) {
+  const hasSiteData = spawnSync('git', ['cat-file', '-e', `${ref}:marketing/data/site-data.json`], { cwd: repoRoot, encoding: 'utf8' })
+  if (hasSiteData.status !== 0) return []
+  const tempDir = makeTempDir('retired-baseline-')
+  try {
+    const archive = spawnSync('git', ['archive', '--format=tar', ref], {
+      cwd: repoRoot,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    if (archive.status !== 0) throw new Error(`git archive ${ref} failed: ${String(archive.stderr || '').trim()}`)
+    const extract = spawnSync('tar', ['-xf', '-', '-C', tempDir], {
+      input: archive.stdout,
+      encoding: 'utf8',
+    })
+    if (extract.status !== 0) throw new Error(`tar extract ${ref} failed: ${String(extract.stderr || '').trim()}`)
+    const nodeModules = path.join(repoRoot, 'node_modules')
+    if (fs.existsSync(nodeModules) && !fs.existsSync(path.join(tempDir, 'node_modules'))) {
+      fs.symlinkSync(nodeModules, path.join(tempDir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
+    }
+    const probe = `
+      import { loadSiteData } from './scripts/marketing/library/data.mjs'
+      import { sitePages } from './scripts/marketing/pages.mjs'
+      import { routeFromOutputPath } from './scripts/marketing/routes.mjs'
+      const routes = sitePages(loadSiteData()).flatMap(({ output }) => Object.values(output).map(routeFromOutputPath))
+      console.log(JSON.stringify([...new Set(routes)].sort()))
+    `
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', probe], {
+      cwd: tempDir,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    const parsed = JSON.parse(out.trim().split(/\r?\n/).at(-1))
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      throw new Error(`baseline ${ref} produced zero marketing routes`)
+    }
+    return parsed
+  } finally {
+    cleanupTestTemp(tempDir)
+  }
+}
+
+/** 纯判定：基线上线过的路由 = 基线已上线路由（优先基线 sitemap，无则由源码算出） + 基线 _redirects 来源；真正的规则交给共用判定函数。 */
+export function evaluateRetiredPagesAgainstBaseline({
+  baselineSitemapXml = '',
+  baselineRoutes = null,
+  baselineRedirectsText,
+  expectedOutputs,
+  redirectsText,
+}, { extractSitemapRoutes, validateRetiredPageRedirects }) {
   const publishedRoutes = [
-    ...extractSitemapRoutes(baselineSitemapXml),
+    ...(baselineRoutes ?? extractSitemapRoutes(baselineSitemapXml)),
     ...parseRedirects(baselineRedirectsText ?? '').map((rule) => rule.from),
   ]
   return validateRetiredPageRedirects({ expectedOutputs, publishedRoutes, redirectsText })
@@ -56,15 +109,17 @@ export async function runRetiredPageRedirectsCheck({ repoRoot = REPO_ROOT, env =
     error(`✖ 官网下线页面 301 检查无法确定可信基线：${err instanceof Error ? err.message : String(err)}`)
     return 1
   }
-  // 构建脚本的顶层会算出本次产物清单（只读已提交数据），导入即得。
   const build = await import('../build-marketing-site.mjs')
   let problems
   try {
     const redirectsPath = path.join(repoRoot, 'marketing', '_redirects')
+    const baselineSitemapXml = readBaselineText(repoRoot, ref, 'marketing/sitemap.xml')
+    const baselineRoutes = baselineSitemapXml ? null : deriveBaselineRoutesFromSource(repoRoot, ref)
     problems = evaluateRetiredPagesAgainstBaseline({
-      baselineSitemapXml: readBaselineText(repoRoot, ref, 'marketing/sitemap.xml'),
+      baselineSitemapXml,
+      baselineRoutes,
       baselineRedirectsText: readBaselineText(repoRoot, ref, 'marketing/_redirects'),
-      expectedOutputs: build.expectedOutputPaths,
+      expectedOutputs: build.computeExpectedOutputPaths(),
       redirectsText: fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : '',
     }, build)
   } catch (err) {

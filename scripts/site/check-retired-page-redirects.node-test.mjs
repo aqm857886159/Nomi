@@ -33,6 +33,27 @@ test('正例：配了 301 且目标页存在 → 绿', () => {
   assert.deepEqual(problems, [])
 })
 
+test('产物不入库后（基线无 sitemap.xml）：用基线源码算出的 baselineRoutes 同样拦截无 301 的下线页', () => {
+  const missingRedirect = evaluateRetiredPagesAgainstBaseline({
+    baselineSitemapXml: '',
+    baselineRoutes: ['/', '/skills/curated-cross-view'],
+    baselineRedirectsText: '',
+    expectedOutputs: new Set(['marketing/index.html']),
+    redirectsText: '',
+  }, shared)
+  assert.equal(missingRedirect.length, 1)
+  assert.match(missingRedirect[0], /^\/skills\/curated-cross-view: .*301/)
+
+  const withRedirect = evaluateRetiredPagesAgainstBaseline({
+    baselineSitemapXml: '',
+    baselineRoutes: ['/', '/skills/curated-cross-view'],
+    baselineRedirectsText: '',
+    expectedOutputs: new Set(['marketing/index.html', 'marketing/prompts/composition.html']),
+    redirectsText: '/skills/curated-cross-view /prompts/composition 301\n',
+  }, shared)
+  assert.deepEqual(withRedirect, [])
+})
+
 test('规则漏写状态码按 Cloudflare 缺省是 302 → 红', () => {
   const problems = validateRetiredPageRedirects({
     expectedOutputs: new Set(['marketing/index.html', 'marketing/prompts/composition.html']),

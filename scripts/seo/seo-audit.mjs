@@ -14,26 +14,13 @@ const parseAttributes = (tag) => Object.fromEntries(
   [...tag.matchAll(/([\w:-]+)\s*=\s*(["'])(.*?)\2/gs)].map((match) => [match[1].toLowerCase(), match[3]]),
 )
 
-const getTag = (html, tag, required = {}) => {
-  const candidates = [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))].map((match) => match[0])
-  return candidates.find((candidate) => {
-    const attributes = parseAttributes(candidate)
-    return Object.entries(required).every(([key, value]) => attributes[key.toLowerCase()]?.toLowerCase() === String(value).toLowerCase())
-  }) || ''
-}
+const getTag = (html, tag, required = {}) => [...html.matchAll(new RegExp(`<${tag}\\b[^>]*>`, 'gi'))]
+  .map((m) => m[0])
+  .find((c) => { const a = parseAttributes(c); return Object.entries(required).every(([k, v]) => a[k.toLowerCase()]?.toLowerCase() === String(v).toLowerCase()) }) || ''
 
 const getTagAttribute = (tag, attribute) => parseAttributes(tag)[attribute.toLowerCase()] || ''
-const getMeta = (html, attribute, value) => getTag(html, 'meta', { [attribute]: value })
-const hasMeta = (html, attribute, value) => Boolean(getMeta(html, attribute, value))
-const getLink = (html, rel) => getTag(html, 'link', { rel })
-
-const failure = (rule, message, evidence, recommendation, severity = 'error') => ({
-  rule,
-  severity,
-  message,
-  evidence,
-  recommendation,
-})
+const hasMeta = (html, attribute, value) => Boolean(getTag(html, 'meta', { [attribute]: value }))
+const failure = (rule, message, evidence, recommendation, severity = 'error') => ({ rule, severity, message, evidence, recommendation })
 
 function alternateLinks(html) {
   const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? ''
@@ -69,9 +56,9 @@ const MIME_TABLE = Object.fromEntries(
 export function auditHtml(html, url, options = {}) {
   const failures = []
   // Count each character escaped by the site generator once when measuring the visible description.
-  const description = getTagAttribute(getMeta(html, 'name', 'description'), 'content')
+  const description = getTagAttribute(getTag(html, 'meta', { name: 'description' }), 'content')
     .replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, 'x').trim()
-  const robots = getTagAttribute(getMeta(html, 'name', 'robots'), 'content').trim()
+  const robots = getTagAttribute(getTag(html, 'meta', { name: 'robots' }), 'content').trim()
   const jsonLdNodes = [...html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)]
     .flatMap((match) => {
       try {
@@ -87,7 +74,7 @@ export function auditHtml(html, url, options = {}) {
   const checks = [
     ['META-TITLE', /<title>\s*[^\s<][^<]*<\/title>/i.test(html), 'title', 'Add a unique, descriptive title.'],
     ['META-DESCRIPTION', descriptionInRange(description), 'description', 'Add a page-specific 50–160 character meta description.'],
-    ['META-CANONICAL', getTagAttribute(getLink(html, 'canonical'), 'href') === url, 'canonical', 'Point canonical to the exact public URL, including locale and trailing slash.'],
+    ['META-CANONICAL', getTagAttribute(getTag(html, 'link', { rel: 'canonical' }), 'href') === url, 'canonical', 'Point canonical to the exact public URL, including locale and trailing slash.'],
     ['META-OG', OG_KEYS.every((key) => hasMeta(html, 'property', key)), 'Open Graph title/description/image/alt', 'Add a complete Open Graph card so shared links have the right preview.'],
     ['META-TWITTER', TW_KEYS.every((key) => hasMeta(html, 'name', key)), 'Twitter card fields', 'Add Twitter card fields matching the Open Graph identity.'],
     ['SCHEMA-WEBPAGE', jsonLdNodes.some((node) => schemaType(node, 'WebPage') || schemaType(node, 'CollectionPage')), 'JSON-LD page node', 'Add valid JSON-LD containing a WebPage or CollectionPage node.'],
@@ -109,18 +96,10 @@ export function auditHtml(html, url, options = {}) {
 
 const extractSitemapEntries = (xml) => [...xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>[\s\S]*?<\/url>/gi)]
   .map(([block, url, lastmod]) => ({ url: url.trim(), lastmod: lastmod.trim(), defaultAlternate: /hreflang=["']x-default["']/i.test(block) }))
+const toManifest = (xml) => extractSitemapEntries(xml).map(({ url, lastmod, defaultAlternate }) => ({ path: new URL(url).pathname, updatedAt: lastmod, defaultAlternate }))
+export const loadMarketingPages = (file = path.join(root, 'marketing/sitemap.xml')) => (fs.existsSync(file) ? toManifest(fs.readFileSync(file, 'utf8')) : [])
 
-/**
- * 每周巡检默认查哪些页面：仓库里提交的 marketing/sitemap.xml 列的全部页面——它是页面生成器的输出，
- * check:site 保证它是新的。不再是手写的 5 个；新页面一上线就自动进每周检查（方案 §8）。
- * 读的是一份纯 XML，所以每周巡检这条流水线仍然不需要 pnpm install。
- */
-export const loadMarketingPages = (file = path.join(root, 'marketing/sitemap.xml')) => extractSitemapEntries(fs.readFileSync(file, 'utf8'))
-  .map(({ url, lastmod, defaultAlternate }) => ({ path: new URL(url).pathname, updatedAt: lastmod, defaultAlternate }))
-
-const marketingPages = loadMarketingPages()
-
-export function auditSitemap(xml, manifest = marketingPages, baseUrl = DEFAULT_BASE_URL) {
+export function auditSitemap(xml, manifest = loadMarketingPages(), baseUrl = DEFAULT_BASE_URL) {
   const failures = []
   const entries = extractSitemapEntries(xml)
   const entryByUrl = new Map(entries.map((entry) => [entry.url, entry]))
@@ -386,50 +365,30 @@ async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes
 }
 
 async function runAuditOnce({
-  baseUrl = DEFAULT_BASE_URL,
-  fetchBaseUrl = null,
-  paths = marketingPages.map((p) => p.path),
-  manifest = marketingPages,
-  redirects = [],
-  checkPublicPaths = [],
-  fetchImpl = globalThis.fetch,
-  now = new Date().toISOString(),
-  pageSpeedApiKey = process.env.PAGESPEED_API_KEY,
-  lighthouse = process.env.SEO_LIGHTHOUSE === '1',
-  lighthouseRunner = runLighthouse,
-  auditSource = 'live',
+  baseUrl = DEFAULT_BASE_URL, fetchBaseUrl = null, paths = null, manifest = null, redirects = [], checkPublicPaths = [],
+  fetchImpl = globalThis.fetch, now = new Date().toISOString(), pageSpeedApiKey = process.env.PAGESPEED_API_KEY,
+  lighthouse = process.env.SEO_LIGHTHOUSE === '1', lighthouseRunner = runLighthouse, auditSource = 'live',
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new Error('A fetch implementation is required')
   const origin = baseUrl.replace(/\/$/, '')
   const fetchOrigin = (fetchBaseUrl || origin).replace(/\/$/, '')
-  const routes = new Set([...publicPaths, ...paths, ...manifest.map((p) => p.path)])
-  const defaultAlternates = new Set(manifest.filter((p) => p.defaultAlternate).map((p) => p.path))
-  const { pages, sitemap, robots, networkFailures } = await fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes, defaultAlternates, manifest })
-  const redirectAudit = redirects.length || checkPublicPaths.length ? await auditRedirects(fetchImpl, fetchOrigin, redirects, checkPublicPaths) : { checked: 0, failures: [] }
-  let performance
-  try {
-    performance = await measurePageSpeed(fetchImpl, `${origin}/`, pageSpeedApiKey)
-  } catch (error) {
-    performance = { status: 'error', error: redactSensitiveText(error.message) }
+  let resolvedManifest = manifest ?? loadMarketingPages()
+  if (!resolvedManifest.length && !paths) {
+    resolvedManifest = await fetchText(fetchImpl, `${fetchOrigin}/sitemap.xml`).then(({ body }) => toManifest(body)).catch(() => publicPaths.map((p) => ({ path: p, updatedAt: '1970-01-01', defaultAlternate: false })))
   }
+  const resolvedPaths = paths ?? resolvedManifest.map((p) => p.path)
+  const routes = new Set([...publicPaths, ...resolvedPaths, ...resolvedManifest.map((p) => p.path)])
+  const defaultAlternates = new Set(resolvedManifest.filter((p) => p.defaultAlternate).map((p) => p.path))
+  const { pages, sitemap, robots, networkFailures } = await fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths: resolvedPaths, routes, defaultAlternates, manifest: resolvedManifest })
+  const redirectAudit = redirects.length || checkPublicPaths.length ? await auditRedirects(fetchImpl, fetchOrigin, redirects, checkPublicPaths) : { checked: 0, failures: [] }
+  const performance = await measurePageSpeed(fetchImpl, `${origin}/`, pageSpeedApiKey).catch((error) => ({ status: 'error', error: redactSensitiveText(error.message) }))
   const perfFails = performance.status === 'error' ? [failure('PERF-API', 'PageSpeed measurement failed', performance.error, 'Retry the next scheduled run or verify the PageSpeed API key and quota.', 'warning')] : []
-  const lhUrls = pages.map((p) => `${fetchOrigin}${new URL(p.url).pathname}`).filter((u) => publicPaths.includes(new URL(u).pathname))
-  const lighthouseReport = lighthouse ? await measureLighthouse(lhUrls, lighthouseRunner) : { status: 'disabled' }
+  const lighthouseReport = lighthouse ? await measureLighthouse(pages.map((p) => `${fetchOrigin}${new URL(p.url).pathname}`).filter((u) => publicPaths.includes(new URL(u).pathname)), lighthouseRunner) : { status: 'disabled' }
   const lhFails = (lighthouseReport.pages ?? []).filter((p) => p.status === 'error').map((p) => failure('LIGHTHOUSE', 'Lighthouse measurement failed', `${p.url} · ${p.error}`, 'Verify the local Lighthouse CLI and Chrome installation.', 'warning'))
   const failures = [...networkFailures, ...pages.flatMap((p) => p.failures), ...sitemap.failures, ...robots.failures, ...redirectAudit.failures, ...perfFails, ...lhFails]
-  const checks = pages.reduce((sum, p) => sum + p.checked, 0) + sitemap.checked + robots.checked + redirectAudit.checked
   return {
-    schemaVersion: 1,
-    observedAt: now,
-    baseUrl: origin,
-    auditSource,
-    pages,
-    sitemap,
-    robots,
-    redirects: redirectAudit,
-    performance,
-    lighthouse: lighthouseReport,
-    summary: { pages: pages.length, checks, failures: failures.length, networkFailures: networkFailures.length, errors: failures.filter((i) => i.severity === 'error').length },
+    schemaVersion: 1, observedAt: now, baseUrl: origin, auditSource, pages, sitemap, robots, redirects: redirectAudit, performance, lighthouse: lighthouseReport,
+    summary: { pages: pages.length, checks: pages.reduce((sum, p) => sum + p.checked, 0) + sitemap.checked + robots.checked + redirectAudit.checked, failures: failures.length, networkFailures: networkFailures.length, errors: failures.filter((i) => i.severity === 'error').length },
     failures,
   }
 }
@@ -437,14 +396,12 @@ async function runAuditOnce({
 export async function runAudit({ dir = null, fallbackDir = null, ...options } = {}) {
   const runFromDir = async (targetDir, auditSource) => {
     const dirPath = path.resolve(root, targetDir)
-    const dirSitemap = path.join(dirPath, 'sitemap.xml')
-    const dirManifest = options.manifest ?? (fs.existsSync(dirSitemap) ? loadMarketingPages(dirSitemap) : marketingPages)
+    const dirManifest = options.manifest ?? (fs.existsSync(path.join(dirPath, 'sitemap.xml')) ? loadMarketingPages(path.join(dirPath, 'sitemap.xml')) : loadMarketingPages())
     const server = await startStaticSiteServer(dirPath)
-    const dirFetch = auditSource === 'local-fallback' ? options.localFetchImpl ?? globalThis.fetch : options.fetchImpl ?? globalThis.fetch
     try {
       return await runAuditOnce({
         ...options,
-        fetchImpl: dirFetch,
+        fetchImpl: (auditSource === 'local-fallback' ? options.localFetchImpl : options.fetchImpl) ?? globalThis.fetch,
         fetchBaseUrl: server.origin,
         manifest: dirManifest,
         paths: options.paths ?? dirManifest.map((p) => p.path),
@@ -458,62 +415,38 @@ export async function runAudit({ dir = null, fallbackDir = null, ...options } = 
   }
   if (dir) return runFromDir(dir, 'local-dir')
   const live = await runAuditOnce({ ...options, auditSource: 'live' })
-  if (fallbackDir && live.summary.networkFailures > 0) {
-    const fallbackReport = await runFromDir(fallbackDir, 'local-fallback')
-    return { ...fallbackReport, liveFallbackReason: live.failures.find((i) => i.rule.startsWith('NETWORK-'))?.evidence ?? 'Live origin unreachable' }
+  if (fallbackDir && live.summary.networkFailures > 0 && fs.existsSync(path.join(path.resolve(root, fallbackDir), 'sitemap.xml'))) {
+    return { ...(await runFromDir(fallbackDir, 'local-fallback')), liveFallbackReason: live.failures.find((i) => i.rule.startsWith('NETWORK-'))?.evidence ?? 'Live origin unreachable' }
   }
   return live
 }
 
 export function renderMarkdown(report) {
-  const perfScore = report.performance.performanceScore
-  const lhAvg = report.lighthouse?.averageScores
   const lines = [
-    `# Nomi SEO Observatory — ${report.observedAt.slice(0, 10)}`,
-    '',
-    `- Origin: ${report.baseUrl}`,
+    `# Nomi SEO Observatory — ${report.observedAt.slice(0, 10)}`, '', `- Origin: ${report.baseUrl}`,
     ...(report.auditSource && report.auditSource !== 'live' ? [`- Audit source: ${report.auditSource}${report.liveFallbackReason ? ` (${report.liveFallbackReason})` : ''}`] : []),
-    `- Pages checked: ${report.summary.pages}`,
-    `- Checks: ${report.summary.checks}`,
-    `- Findings: ${report.summary.failures}`,
-    `- PageSpeed: ${report.performance.status}${perfScore == null ? '' : ` (${Math.round(perfScore * 100)}/100)`}`,
+    `- Pages checked: ${report.summary.pages}`, `- Checks: ${report.summary.checks}`, `- Findings: ${report.summary.failures}`,
+    `- PageSpeed: ${report.performance.status}${report.performance.performanceScore == null ? '' : ` (${Math.round(report.performance.performanceScore * 100)}/100)`}`,
     ...(report.lighthouse ? [`- Lighthouse: ${report.lighthouse.status}`] : []),
-    ...(report.lighthouse?.measured ? [`- Lighthouse means (${report.lighthouse.measured} pages): ${Object.entries(lhAvg).map(([k, v]) => `${k} ${Math.round(v * 100)}/100`).join(', ')}`] : []),
-    '',
-    '## Findings',
-    '',
+    ...(report.lighthouse?.measured ? [`- Lighthouse means (${report.lighthouse.measured} pages): ${Object.entries(report.lighthouse.averageScores).map(([k, v]) => `${k} ${Math.round(v * 100)}/100`).join(', ')}`] : []),
+    '', '## Findings', '',
   ]
   if (!report.failures.length) lines.push('No actionable findings in this run.')
-  else {
-    lines.push('| Rule | Severity | Evidence | Recommendation |', '|---|---|---|---|')
-    for (const item of report.failures) lines.push(`| ${item.rule} | ${item.severity} | ${item.evidence.replaceAll('|', '\\|')} | ${item.recommendation.replaceAll('|', '\\|')} |`)
-  }
-  lines.push('', '## Optimization loop', '', 'Compare this report with the previous two runs. Change one falsifiable SEO hypothesis at a time; deterministic low-risk fixes may be proposed as a PR, while content or repository-setting changes remain reviewable recommendations.', '')
-  return lines.join('\n')
+  else lines.push('| Rule | Severity | Evidence | Recommendation |', '|---|---|---|---|', ...report.failures.map((item) => `| ${item.rule} | ${item.severity} | ${item.evidence.replaceAll('|', '\\|')} | ${item.recommendation.replaceAll('|', '\\|')} |`))
+  return [...lines, '', '## Optimization loop', '', 'Compare this report with the previous two runs. Change one falsifiable SEO hypothesis at a time; deterministic low-risk fixes may be proposed as a PR, while content or repository-setting changes remain reviewable recommendations.', ''].join('\n')
 }
 
-const parseArg = (name, fallback) => {
-  const index = process.argv.indexOf(name)
-  return index >= 0 ? process.argv[index + 1] || fallback : fallback
-}
+const parseArg = (name, fallback) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] || fallback : fallback)
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  const dir = parseArg('--dir', null)
   const now = parseArg('--now', new Date().toISOString())
   const outDir = path.resolve(root, parseArg('--out-dir', 'docs/seo/data'))
   const reportsDir = path.resolve(root, parseArg('--reports-dir', 'docs/seo/reports'))
-  const report = await runAudit({
-    baseUrl: parseArg('--base-url', DEFAULT_BASE_URL),
-    dir,
-    fallbackDir: parseArg('--fallback-dir', null),
-    now,
-    lighthouse: process.argv.includes('--lighthouse') || process.env.SEO_LIGHTHOUSE === '1',
-  })
+  const report = await runAudit({ baseUrl: parseArg('--base-url', DEFAULT_BASE_URL), dir: parseArg('--dir', null), fallbackDir: parseArg('--fallback-dir', null), now, lighthouse: process.argv.includes('--lighthouse') || process.env.SEO_LIGHTHOUSE === '1' })
   fs.mkdirSync(outDir, { recursive: true })
   fs.mkdirSync(reportsDir, { recursive: true })
-  const stamp = now.slice(0, 10)
-  fs.writeFileSync(path.join(outDir, `${stamp}.json`), `${JSON.stringify(report, null, 2)}\n`)
-  fs.writeFileSync(path.join(reportsDir, `${stamp}.md`), renderMarkdown(report))
-  console.log(`SEO audit saved ${path.relative(root, path.join(outDir, `${stamp}.json`))}\nSEO findings: ${report.summary.failures}`)
+  fs.writeFileSync(path.join(outDir, `${now.slice(0, 10)}.json`), `${JSON.stringify(report, null, 2)}\n`)
+  fs.writeFileSync(path.join(reportsDir, `${now.slice(0, 10)}.md`), renderMarkdown(report))
+  console.log(`SEO audit saved ${path.relative(root, path.join(outDir, `${now.slice(0, 10)}.json`))}\nSEO findings: ${report.summary.failures}`)
   if (report.summary.networkFailures || (report.auditSource !== 'live' && report.summary.errors)) process.exitCode = 1
 }
