@@ -203,3 +203,21 @@ export function renderCopyButton(targetId, locale) {
   const copy = copyFor(locale)
   return `<button class="copy-button" type="button" data-copy="${escapeAttr(targetId)}"><span class="copy-idle">${escapeText(copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
 }
+
+/** 对比表（全站所有对比页同一份写法）：宽屏是表格；窄屏一项一块，上面写比什么，下面每行「列名：内容」，不横滑。 */
+export function renderCompareTable({ locale, tableClass = '', headHtml, cols, rows }) {
+  const colon = locale === 'en' ? ': ' : '：'
+  const body = rows.map((row) => {
+    const cells = row.cells.map((cell, index) => {
+      const extra = cell.className ? ` class="${cell.className}"` : ''
+      return `<td${extra} data-label="${escapeAttr(`${cols[index + 1]}${colon}`)}">${cell.html}</td>`
+    }).join('')
+    return `<tr><th scope="row">${row.headHtml}</th>${cells}</tr>`
+  }).join('\n')
+  return `<table class="cmp-table${tableClass ? ` ${tableClass}` : ''}">
+        <thead><tr>${headHtml ?? cols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')}</tr></thead>
+        <tbody>
+${body}
+        </tbody>
+      </table>`
+}
