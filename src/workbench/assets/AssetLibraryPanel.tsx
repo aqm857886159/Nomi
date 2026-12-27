@@ -9,7 +9,7 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useAssetLibraryGrid } from './useAssetLibraryGrid'
 import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
@@ -62,10 +62,6 @@ import {
 import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
 import { runPasteShareLinkImport } from './pasteShareLinkImport'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../project/projectCanvasReadSurface'
-
-const DEFAULT_GRID_COLS = 3
-const ESTIMATED_ROW_HEIGHT = 121
-const COMPACT_ESTIMATED_ROW_HEIGHT = 113
 
 // 从准入 owner 派生：这个面收哪些 kind 由 MEDIA_IMPORT_SURFACES 声明（不许自己写 accept 字面量）。
 const UPLOAD_ACCEPT = acceptAttrForSurface('asset-library')
@@ -232,24 +228,7 @@ export function AssetLibraryContent({
     [projectSelectionEnabled, selectedAssets],
   )
 
-  // 虚拟化：按行渲染，只挂当前视口内的格子（图多时不再一次性渲染上百个 DOM 节点）。
-  //
-  // 根因坑（实测定位）：滚动容器用 flex-1 取高度，面板刚打开时它高度还是 0，虚拟器此刻
-  // 测到 scrollRect={0,0} → range=null → 一个格子都不挂；之后 flex 撑到 258px，但用对象
-  // useRef 时「ref 挂载/尺寸变化不会触发 React 重渲」，虚拟器没机会重算，于是一直空白
-  // （直到搜索等无关操作偶然触发重渲才恢复）。
-  // 解法：滚动元素用「callback-ref 写进 state」——元素挂载那一刻就强制一次重渲，虚拟器
-  // 立刻拿到带高度的元素重算。useState 的 setter 引用稳定，不会反复 detach/attach。
-  const [scrollEl, setScrollEl] = React.useState<HTMLDivElement | null>(null)
-  const gridCols = compact ? 2 : DEFAULT_GRID_COLS
-  const estimatedRowHeight = compact ? COMPACT_ESTIMATED_ROW_HEIGHT : ESTIMATED_ROW_HEIGHT
-  const rowCount = Math.ceil(scopedAssets.length / gridCols)
-  const rowVirtualizer = useVirtualizer({
-    count: rowCount,
-    getScrollElement: () => scrollEl,
-    estimateSize: () => estimatedRowHeight,
-    overscan: 3,
-  })
+  const { gridCols, setScrollEl, rowVirtualizer } = useAssetLibraryGrid(scopedAssets.length, compact)
 
   const handleUploadFiles = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     const all = Array.from(event.currentTarget.files || [])
