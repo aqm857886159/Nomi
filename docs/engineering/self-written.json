@@ -4102,10 +4102,6 @@
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
     {
-      "path": "src/workbench/generationCanvas/spend/useRewriteCost.ts",
-      "reason": "画布上的花钱提示：点「帮写」之前说这一下约多少（问的是已有的报价口，不另算）"
-    },
-    {
       "path": "src/workbench/generationCanvas/runner/assetLocalizationFeedback.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
@@ -9019,6 +9015,7 @@
         "electron/ai/onboarding/vendorPricePreview.ts",
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "src/workbench/generationCanvas/spend/useRewriteCost.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",
         "src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx",
