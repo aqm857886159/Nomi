@@ -96,10 +96,12 @@ export function dockStatusLabel(status: V4DockStatus, pendingCount: number, labe
  */
 export function useV4DockStatus({
   running,
+  toolInterrupted = false,
   pendingCount,
   failed,
 }: {
   running: boolean
+  toolInterrupted?: boolean
   pendingCount: number
   failed: boolean
 }): V4DockStatuses {
@@ -108,10 +110,14 @@ export function useV4DockStatus({
   React.useEffect(() => {
     const finished = wasRunning.current && !running
     wasRunning.current = running
+    if (toolInterrupted) {
+      setJustFinished(false)
+      return undefined
+    }
     if (!finished) return undefined
     setJustFinished(true)
     const timer = setTimeout(() => setJustFinished(false), V4_DOCK_DONE_HOLD_MS)
     return () => clearTimeout(timer)
-  }, [running])
-  return resolveDockStatuses({ running, pendingCount, failed, justFinished })
+  }, [running, toolInterrupted])
+  return resolveDockStatuses({ running, pendingCount, failed, justFinished: justFinished && !toolInterrupted })
 }

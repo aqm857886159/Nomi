@@ -141,6 +141,8 @@ export interface LaneViewModel {
   items: readonly V4FlowItem[]
   usage: ContextUsage
   running: boolean
+  /** Only a host-marked tool stop in the current user turn suppresses the completion hint. */
+  toolInterrupted?: boolean
   /**
    * 排着队还没被送出去的插话（v4 的积木⑥「队列行」）。
    *
@@ -330,6 +332,7 @@ export function laneViewModel(
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
   let turnId: string | undefined
+  let toolInterrupted = false
   let turn = 0
   let identity: string | undefined
   const push = (item: V4FlowItem): void => { turnOf.push(turn); items.push({ ...item, ...(identity ? { identity } : {}) }) }
@@ -356,6 +359,7 @@ export function laneViewModel(
     if (part.kind === 'user') {
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
+      toolInterrupted = false
       turn += 1
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
       // 记下的**标识**、与 key 同值——把它当名字印，composer 上挂的「分镜规划」发出去就成了
@@ -411,6 +415,7 @@ export function laneViewModel(
         continue
       }
       const isError = status === 'failed'
+      if (isError && (meta?.stopOutcome === 'stopped' || meta?.stopOutcome === 'check')) toolInterrupted = true
       const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
@@ -466,6 +471,7 @@ export function laneViewModel(
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
+    ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
     ...(projection.retry

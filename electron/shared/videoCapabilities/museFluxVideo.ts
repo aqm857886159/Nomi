@@ -78,7 +78,7 @@ export const MUSE_VIDEO_EXT_ARCHETYPE: ModelArchetype = {
       ["edit", "视频编辑", "用提示词说明要改动的内容"],
       ["extend", "视频续写", "时长只算新增片段，结果不含原视频"],
     ] as const).map(([id, label, hint]) => museMode(id, "edit", label, hint, [
-      { ...MUSE_VIDEOS, label: "源视频", min: 1 }, MUSE_IMAGES, MUSE_AUDIOS,
+      { ...MUSE_VIDEOS, label: "源视频", min: 1, sourceTaskIdParam: "museSourceTaskId" }, MUSE_IMAGES, MUSE_AUDIOS,
     ])),
   ],
 };

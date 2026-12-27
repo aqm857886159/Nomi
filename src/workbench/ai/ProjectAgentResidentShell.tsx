@@ -372,6 +372,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 合并状态和脸的状态（脸不算待确认，NomiEntryTopbar 板 B5）由同一个 hook 一次求出，宿主只读这一处。
   const { status: dockStatus, faceStatus: dockFaceStatus } = useV4DockStatus({
     running: data.running,
+    toolInterrupted: data.toolInterrupted,
     pendingCount: dockPendingCount,
     failed: dockFailed,
   })

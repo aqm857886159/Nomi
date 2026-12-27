@@ -24,6 +24,7 @@ import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
 import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { projectPromptForSend } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
 import {
@@ -177,14 +178,19 @@ function buildReferenceExtras(
     // 先一律置 undefined，再只填上面推导出的在用值——漏写的键默认是「不发」。这不是第二份「在用」判断：值全部来自
     // 同一个推导函数，键表只决定「哪些键算参考、要清」。显式参数参考槽（参数契约声明的键）是另一条通道，不在这里清。
     const declaredParameterKeys = new Set(Object.keys(parameterInputs))
-    // Source tasks and document lists require explicit API input. Never replay old node metadata.
+    // 清掉旧请求字段和未选方式的输入。只有当前源视频槽的显式任务号能替代视频。
     const sourceTask = mode.attachmentLimits?.sourceTask
-    const apiOnly = sourceTask ? [sourceTask.key, sourceTask.alias] : []
+    const taskInput = attachmentTaskInput(mode)
+    const taskId = taskInput ? meta[taskInput] : undefined
+    const apiOnly = sourceTask
+      ? [sourceTask.key, sourceTask.alias, ...sendMode.archetype.modes.map(attachmentTaskInput).filter(key => key !== undefined)]
+      : []
     const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS, ...apiOnly]
       .filter((key) => !declaredParameterKeys.has(key))
       .map((key) => [key, undefined]))
     const derived = {
       ...cleared,
+      ...(sourceTask && taskId != null && taskId !== '' ? { [sourceTask.key]: taskId } : {}),
       // 上传白名单由 buildCatalogTaskRequest 按清过的 extras 重算；meta 里若躺着旧的一份，不许它顶替。
       activeAssetUrls: undefined,
       referenceImages: sent.image.length ? sent.image : undefined,

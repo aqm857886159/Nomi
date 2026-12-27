@@ -30,7 +30,7 @@
 | 生成声音 | Set to `false` for an MP4 with no audio track. | 露出 | `param:*/generate_audio=bool@true` |
 | 负向提示 | Describe elements or effects to avoid in the video. | 露出 | `param:*/negative_prompt` |
 | 提交前审核 | Whether to run content moderation before submitting the video task. | 露出 | `param:*/nsfw_check=bool@false` |
-| 源任务 extend_from_task_id 用于编辑、视频转视频和续写，省略方式时默认续写 | Use either this field or `video_urls`. | 待定 | `pending:请求层支持同账号仍可访问的已完成视频任务号，与源视频二选一，画布尚无选取历史任务的控件` |
+| 源任务 extend_from_task_id，填同账号仍可访问的已完成 Muse 任务号，替代源视频 | Use either this field or `video_urls`. | 露出 | `slot:v2v/video_ref:5:video_urls` `slot:edit/video_ref:5:video_urls` `slot:extend/video_ref:5:video_urls`（源任务 ID，与视频二选一，计一件） |
 | PDF document_urls | Each PDF counts as one attachment. | 待定 | `pending:请求层可传 PDF 数组，画布尚无 PDF 附件入口` |
 | 角色图 image_with_roles | Array of image objects with roles for the first frame, last frame, or reference images. | 不露出 | `reason:同一件事`（首尾帧和参考图用独立字段） |
 | 图像兼容字段 images、image、reference_image、input_reference | `images`, `image`, `reference_image`, and `input_reference` | 不露出 | `reason:同一件事`（统一用 image_urls，image 与 reference_image 只能选其一） |

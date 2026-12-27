@@ -164,6 +164,14 @@ describe('方式菜单穷举（视频档案 × 每种方式 × 0–4 张图）',
     expect(item.menu!.rows.map((row) => modeRowName(tOf('en'), row))).toEqual([EN.T2V, EN.I2V, EN.REF, EN.FL])
   })
 
+  it('lets the creator choose a Muse source task without attaching a video first', () => {
+    const item = cases.find(row => row.archetype.id === 'muse-video-ext' && row.inputName === 'none')!
+    expect(item.resolved.mode.id).toBe('t2v')
+    for (const id of ['v2v', 'edit', 'extend']) {
+      expect(item.menu?.rows.find(row => row.id === id)?.disabled).toBe(false)
+    }
+  })
+
   it('可灵 4.0 保留文生和图生，放一段视频可选参考、编辑与续写', () => {
     const kling = cases.find((item) => item.archetype.id === 'kling-v4' && item.inputName === 'none')!
     expect(kling.menu!.rows.map((row) => row.id)).toEqual(['t2v', 'i2v', 'reference', 'edit', 'extend'])
