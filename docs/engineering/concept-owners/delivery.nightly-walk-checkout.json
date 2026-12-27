@@ -8,16 +8,12 @@
   "migration_status": "converged",
   "owner": {
     "path": "scripts/nightly-walk-selection.mjs",
-    "symbol": "selectNightlyWalks"
+    "symbol": "nightlyWalkInventory"
   },
   "write_api": [
     {
       "path": "scripts/nightly-walk-selection.mjs",
-      "symbol": "selectNightlyWalks"
-    },
-    {
-      "path": "scripts/nightly-walk-selection.mjs",
-      "symbol": "loadNightlyExclusions"
+      "symbol": "nightlyWalkInventory"
     },
     {
       "path": "scripts/nightly-walk-summary.mjs",
@@ -39,5 +35,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-07",
-  "notes": "夜间走查选择与工作流 checkout 形状检查共同保证报告使用当前仓库；夜跑清单只经 loadNightlyExclusions 取排除名单，一条走查的红绿跳过只由 walkVerdict 判。"
+  "notes": "夜间走查选择与工作流 checkout 形状检查共同保证报告使用当前仓库；夜跑跑什么只看 tests/ux/nightly-walks.json 这张表（一行一件守的事，同一件事只能有一行，没进表的不跑也不红），只经 nightlyWalkInventory 读；一条走查的红绿跳过只由 walkVerdict 判。"
 }

@@ -22,5 +22,5 @@
     "scripts/pre-push-contracts.mjs"
   ],
   "since": "2026-12-20",
-  "notes": "推送前先核对远端目标、HEAD 一致性、基线冲突与同分支在途 Quality Gate 运行，统一经 pushDecision 判定；pre-push-contracts.mjs 只转调并重导出。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
+  "notes": "推送前先核对远端目标、HEAD 一致性、基线冲突与同分支在途 Quality Gate 运行，统一经 pushDecision 判定；同一份请求连红三轮停下、要写「换做法」也在这里数，别处不另记轮次；pre-push-contracts.mjs 只转调并重导出。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
 }

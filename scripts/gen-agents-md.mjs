@@ -8,7 +8,7 @@
 // docs/engineering-rules.md 一度出现两个 `## R17`；查 R17 会静悄悄翻到错的那条。漂了 10 天没人发现。
 // 写的人当场看不出毛病（自己那份读起来完全自洽），靠自觉记不住，只能机器每次拦——P2 通用性判定的又一落地件。
 //
-// 规矩：AGENTS.md 不再手改，改纪律一律改 CLAUDE.md，再 `pnpm run gen:agents`。
+// 规矩：AGENTS.md 不再手改；改纪律只改 docs/engineering/rules.json，再 `node scripts/gen-rules-view.mjs`（它带着生成 CLAUDE.md 常驻段和 AGENTS.md）。
 // 替换集是封闭的两条（见 SUBSTITUTIONS）；两文件除此之外必须逐字节相同，check 模式硬零。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,7 +31,7 @@ const SUBSTITUTIONS = [
 
 const BANNER = [
   '<!-- 本文件由 scripts/gen-agents-md.mjs 从 CLAUDE.md 自动生成，请勿手改。 -->',
-  '<!-- 改纪律请改 CLAUDE.md，再跑 pnpm run gen:agents；check:agents-sync 在 gates 链里拦漂移。 -->',
+  '<!-- 改纪律请改 docs/engineering/rules.json，再跑 node scripts/gen-rules-view.mjs；check:agents-sync 在 gates 链里拦漂移。 -->',
   '',
 ].join('\n')
 

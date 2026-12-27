@@ -5,7 +5,6 @@
 // 不另起真相源（R33）：清单每次现算，从现有真源读取——
 //   · docs/ARCHITECTURE-NOW.md                    —— 跨层入口（按目标路径最长匹配）；
 //   · docs/engineering/concept-owners/           —— 概念与唯一 owner + consumers/doors（经 loadConceptRegistry 读）；
-//   · scripts/boundary-owners.mjs                —— 边界主人台账（经唯一读口 readLedger 读，反查目标文件属于哪个边界）；
 //   · docs/engineering/framework-boundaries.json —— 依赖框架已经提供的能力（按 scope 前缀匹配目标路径）；
 //   · package.json                               —— dependencies + 已打包进渲染层的前端生产库（@mantine/hooks、swr、@floating-ui/dom 等）。
 //
@@ -17,7 +16,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { readLedger } from './boundary-owners.mjs'
 import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
 
 export const DEFAULT_MAX_BYTES = 2500
@@ -84,19 +82,6 @@ function conceptTouchesFile(concept, target) {
   return false
 }
 
-function boundaryMatchesFile(boundaries, target) {
-  if (!target || !Array.isArray(boundaries)) return []
-  const hits = []
-  for (const entry of boundaries) {
-    const owner = norm(entry?.owner || entry?.ownerPath || '')
-    const files = [owner, ...(Array.isArray(entry?.files) ? entry.files.map(norm) : []), ...(Array.isArray(entry?.consumers) ? entry.consumers.map(norm) : [])]
-    if (files.includes(target)) {
-      hits.push(`- ${clip(`[边界] ${entry.id || entry.name} → ${owner || target}`)}`)
-    }
-  }
-  return hits
-}
-
 const architectureMap = 'docs/ARCHITECTURE-NOW.md'
 
 function loadArchitecture(root) {
@@ -119,7 +104,6 @@ export function buildCapabilityIndex({
   frameworks = [],
   dependencies = [],
   frontendDependencies = [],
-  boundaries = [],
   targetRel = '',
   topic = '',
   maxBytes = DEFAULT_MAX_BYTES,
@@ -130,7 +114,7 @@ export function buildCapabilityIndex({
   const hood = target ? neighbourhoodOf(target) : ''
   const isProductTarget = /^(?:src|electron)\//.test(target)
 
-  // 1. 直接命中本文件（owner 或 consumers/doors 反查）+ 边界台账
+  // 1. 直接命中本文件（owner 或 consumers/doors 反查）
   const directLines = []
   if (target) {
     for (const c of concepts) {
@@ -138,7 +122,6 @@ export function buildCapabilityIndex({
         directLines.push(`- ${clip(`${c.name} — ${norm(c.owner?.path)}#${c.owner?.symbol || '*'}`)}`)
       }
     }
-    directLines.push(...boundaryMatchesFile(boundaries, target))
   }
   const uniqueDirect = [...new Set(directLines)]
 
@@ -254,28 +237,12 @@ export function loadRegistries(root) {
   const deps = Object.keys(pkg.dependencies || {}).sort()
   const devDeps = pkg.devDependencies || {}
   const frontendDeps = FRONTEND_RUNTIME_PACKAGES.filter((name) => name in devDeps)
-  let boundaries = []
-  try {
-    const ledger = readLedger(root)
-    boundaries = [
-      ...(Array.isArray(ledger?.boundaries) ? ledger.boundaries : []),
-      ...(Array.isArray(ledger?.entries) ? ledger.entries : []),
-      ...(Array.isArray(ledger?.reanchored)
-        ? ledger.reanchored.map((row) => ({
-            id: row?.anchor?.symbol || row?.symbol,
-            owner: row?.anchor?.path || row?.path,
-            files: [row?.path, row?.anchor?.path].filter(Boolean),
-          }))
-        : []),
-    ]
-  } catch { /* 可选台账 */ }
   return {
     architecture: loadArchitecture(root),
     concepts: requireConcepts(root),
     frameworks: read('docs/engineering/framework-boundaries.json').frameworks,
     dependencies: deps,
     frontendDependencies: frontendDeps,
-    boundaries,
   }
 }
 

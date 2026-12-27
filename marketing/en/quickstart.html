@@ -98,6 +98,10 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
 .button.small { padding: 10px 18px; font-size: 15px; }
 
+/* 顶栏滚下去还在：top 取负数，停住时只收掉一部分上下留白，首屏位置一点不动。 */
+.site-header { position: sticky; top: -12px; z-index: 30; background: var(--ground); }
+:root { --header-stuck: 74px; }
+html { scroll-padding-top: var(--header-stuck); }
 .site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
 .wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
 .nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
@@ -110,6 +114,8 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 @media (max-width: 1060px) {
   .menu-toggle { display: inline-flex; }
   .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  :root { --header-stuck: 60px; }
+  .site-header { top: -6px; }
   .nav-actions { margin-left: auto; gap: 10px; }
   .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
   .nav-links.open { display: flex; }
@@ -143,10 +149,17 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .download-option strong { display: block; font-size: 15px; }
 .download-option small { display: block; color: var(--ink-3); font-size: 12px; }
 .download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
-.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); text-wrap: wrap; }
 .mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
 .mac-install-guide ol { padding-left: 20px; }
 .mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mac-install-copy { display: flex; align-items: flex-start; gap: 8px; }
+.mac-install-copy .mac-install-command { flex: 1; min-width: 0; }
+.copy-button { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
+.copy-done { display: none; }
+.copy-button[data-copied] .copy-idle { display: none; }
+.copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
 .download-fallback { padding-block: 40px; }
 
 dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
@@ -154,6 +167,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+/* 安装包开下之后：标题换成「开始下载了」，第一次打开那三步排到最前。 */
+#download-dialog:not([data-started]) .when-started, #download-dialog[data-started] .when-choosing { display: none; }
+#download-dialog[data-started] .download-dialog-body { display: flex; flex-direction: column; }
+#download-dialog[data-started] .mac-install-guide { order: -1; margin-top: 0; font-size: 15px; color: var(--ink); }
+#download-title:focus { outline: none; }
+#download-dialog:not([data-started]) .download-switch > summary { display: none; }
+.download-switch > summary { margin-top: 12px; font-size: 13px; color: var(--ink-3); cursor: pointer; }
 .note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .note a { color: var(--ink-2); }
 
@@ -186,7 +206,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .faq details[open] summary::after { content: "–"; }
 .faq p { margin: 10px 0 0; color: var(--ink-2); max-width: 44em; }
 .routes { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; scroll-margin-top: 80px; transition: border-color .16s ease; }
+.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; transition: border-color .16s ease; }
 .route:hover { border-color: var(--accent); }
 .route h3 { margin: 0; font-size: 17px; line-height: 1.4; }
 .route p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
@@ -307,7 +327,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <div class="block-head faq-head"><h2>FAQ</h2></div>
     <div class="faq"><details><summary>How much does it cost?</summary><p>Nomi itself is free. Generation costs whatever your provider charges, settled directly between you and them. Free models (some on ModelScope, for example) and local ComfyUI cost nothing.</p></details><details><summary>Do I need a GPU?</summary><p>No. By default Nomi uses cloud APIs, so an ordinary laptop is enough. Local ComfyUI is optional — add it if you have a GPU and want to save money.</p></details><details><summary>Is my footage uploaded?</summary><p>Projects live on your own computer. Only when you call an external model does the content that generation needs go to the provider you configured.</p></details><details><summary>Can the agent hand me a finished film?</summary><p>It can go from one sentence to characters, keyframes and video, and lay them on the timeline. Export is still one click by you. On long tasks it may pause to check in — reply “continue”.</p></details></div>
     <div class="block-head faq-head"><h2>Keep going</h2></div>
-    <div class="next-links"><a class="button quiet" href="/en/features">All features</a><a class="button quiet" href="/en/models">Models</a><a class="button quiet" href="/en/prompts">Prompts</a><a class="button quiet" href="/en/skills">Skills</a><a class="button quiet" href="https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md" target="_blank" rel="noreferrer">MCP guide ↗</a></div>
+    <div class="next-links"><a class="button quiet" href="/en/features">All features</a><a class="button quiet" href="/en/models">Models</a><a class="button quiet" href="/en/prompts">Prompts</a><a class="button quiet" href="/en/skills">Skills</a><a class="button quiet" href="/en/watch/ai-unboxing">Storyboarding lessons</a><a class="button quiet" href="/en/models/compare">Model comparison</a><a class="button quiet" href="https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md" target="_blank" rel="noreferrer">MCP guide ↗</a></div>
   </div>
 </section>
 </main>
@@ -335,23 +355,21 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   </div>
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">Choose the version for this computer</span><span class="when-started">Your download has started</span></strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>Wrong one? Pick another version</summary><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div></details><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
-  <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
-  <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
-  <p>Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:</p>
-  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
+  <p>The app is not signed by Apple. Download it only from this site or Nomi’s GitHub.</p>
+  <ol><li>Open the DMG and drag Nomi onto Applications.</li><li>Open Nomi. When macOS blocks it, close the prompt; don’t choose Move to Trash.</li><li>In System Settings → Privacy &amp; Security, scroll down and click Open Anyway (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
+  <p>If it says Nomi is “damaged”: check the installer came from an official link, then run in Terminal</p>
+  <div class="mac-install-copy"><code class="mac-install-command" id="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code><button class="copy-button" type="button" data-copy="mac-install-command"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
 </section></div>
 </dialog>
 <noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
-  <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
-  <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
-  <p>Only if macOS says Nomi is “damaged”: confirm the installer came from an official link above, then open Terminal and run:</p>
+  <p>The app is not signed by Apple. Download it only from this site or Nomi’s GitHub.</p>
+  <ol><li>Open the DMG and drag Nomi onto Applications.</li><li>Open Nomi. When macOS blocks it, close the prompt; don’t choose Move to Trash.</li><li>In System Settings → Privacy &amp; Security, scroll down and click Open Anyway (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
+  <p>If it says Nomi is “damaged”: check the installer came from an official link, then run in Terminal</p>
   <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
-  <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div></section></noscript>
 <script>(() => {
   const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
@@ -435,14 +453,35 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     })
   })
 
+  // 下载只走这一条路。Mac 安装包没有苹果签名，不照「第一次打开」那三步打不开，
+  // 所以开下的同时一定把三步留在眼前（data-started）；认不出芯片时先让人选。Windows 直接开下。
   const downloadDialog = document.querySelector('#download-dialog')
-  const showDownloadOptions = () => {
+  const needsFirstOpenSteps = (url) => url === downloadUrls.macArm64 || url === downloadUrls.macX64
+  const showDownloadDialog = (started) => {
     if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
-    downloadDialog.showModal()
+    downloadDialog.toggleAttribute('data-started', started)
+    // 开下之后三个版本收起来，只留一行「换一个版本」；还在选版本时摊开。
+    const versions = downloadDialog.querySelector('.download-switch')
+    if (versions) versions.open = !started
+    if (!downloadDialog.open) downloadDialog.showModal()
     document.body.classList.add('modal-open')
+    // 焦点放标题上：默认会落在 × 上，看着像让人关掉。
+    downloadDialog.querySelector('#download-title')?.focus()
   }
+  // Mac 上两个 Mac 版排前面，Windows 放最后（改的是元素顺序，Tab 顺序跟着走）。
+  if (/Mac/.test(navigator.platform || '')) {
+    const windowsOption = downloadDialog?.querySelector('[data-direct-download][href="' + downloadUrls.windowsX64 + '"]')
+    windowsOption?.parentElement.append(windowsOption)
+  }
+  const startDownload = (url) => {
+    if (!url) return showDownloadDialog(false)
+    if (needsFirstOpenSteps(url)) showDownloadDialog(true)
+    location.href = url
+  }
+  downloadDialog?.addEventListener('close', () => downloadDialog.removeAttribute('data-started'))
   downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
-    downloadDialog.close()
+    if (needsFirstOpenSteps(link.getAttribute('href'))) showDownloadDialog(true)
+    else downloadDialog.close()
   }))
 
   const resolvePlatformDownload = async () => {
@@ -462,9 +501,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   }
   document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
     event.preventDefault()
-    const request = await resolvePlatformDownload()
-    if (request.url) location.href = request.url
-    else showDownloadOptions()
+    startDownload((await resolvePlatformDownload()).url)
   }))
   void resolvePlatformDownload().then((request) => {
     applyPlatformDownload(request.url)
@@ -472,8 +509,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     const cleanUrl = new URL(location.href)
     for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
     history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
-    if (request.url) location.href = request.url
-    else showDownloadOptions()
+    startDownload(request.url)
   })
 })()</script>
 </body>

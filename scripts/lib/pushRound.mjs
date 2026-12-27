@@ -1,6 +1,7 @@
+import { execFileSync } from 'node:child_process'
 import { checkFreshBase } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
-import { execGhReadSync } from './transientRetry.mjs'
+import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
 
 /** git push 钩子的 stdin：每行 `<local ref> <local sha> <remote ref> <remote sha>`。 */
 export function parsePushRefs(text) {
@@ -47,7 +48,7 @@ export function pushDecision(refs, headSha, inMain = () => false, options = {}) 
 // 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。
 function checkPushRound(branches, {
   remoteUrl, cwd = process.cwd(), checkBase = checkFreshBase,
-  read = execGhReadSync, reason = process.env.NOMI_PUSH_SUPERSEDE_REASON, log = console.error,
+  read = execGhReadSync, reason = process.env.NOMI_PUSH_SUPERSEDE_REASON, log = console.error, ...rest
 }) {
   checkBase(cwd)
   let repo
@@ -55,23 +56,116 @@ function checkPushRound(branches, {
     log('[pre-push] 非 GitHub 远端，未查询 Quality Gate。')
     return
   }
+  const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
   for (const branch of branches) {
-    // 先查排队再查运行中，不漏掉这期间从 queued 转为 in_progress 的任务。
-    for (const status of ['queued', 'in_progress']) {
-      const args = ['run', 'list', '--repo', repo, '--branch', branch, '--workflow', 'quality-gate.yml',
-        '--status', status, '--limit', '1', '--json', 'databaseId,status']
-      let runs
-      try {
-        runs = JSON.parse(read(args, { cwd, timeout: 8000, killSignal: 'SIGKILL' }, { attempts: 2 }))
-        if (!Array.isArray(runs) || runs.some(run => !run?.databaseId || run.status !== status)) throw new Error('返回格式异常')
-      } catch (error) {
-        throw new Error(`gh run list 无法确认 ${branch} 在途状态，请核对网络和 gh auth status 后重试。\n${error.message}`, { cause: error })
-      }
-      if (!runs.length) continue
-      const note = `${branch} Quality Gate #${runs[0].databaseId} (${status})`
+    // 一次取回所有状态再挑，不分开查排队和运行中，也就不会漏掉两次查询之间变了状态的那一轮。
+    let runs
+    try {
+      runs = ask(runsOf(repo, branch))
+      if (!Array.isArray(runs) || runs.some(run => !run?.id || !run.status)) throw new Error('返回格式异常')
+    } catch (error) {
+      throw new Error(`无法确认 ${branch} 在途状态，请核对网络和 gh auth status 后重试。\n${error.message}`, { cause: error })
+    }
+    const live = runs.find(run => run.status !== 'completed')
+    if (live) {
+      const note = `${branch} Quality Gate #${live.id} (${live.status})`
       if (!reason?.trim()) throw new Error(`${note}，请等本轮结束。确需替换时设置 NOMI_PUSH_SUPERSEDE_REASON="具体原因"。`)
       log(`[pre-push] ${note}，替换原因：${JSON.stringify(reason.trim())}`)
-      break
     }
+    checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
+}
+
+const runsOf = (repo, branch) => ['api', `repos/${repo}/actions/workflows/quality-gate.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`,
+  '--jq', '[.workflow_runs[] | {id, status, conclusion, event, sha: .head_sha, at: .created_at, url: .html_url, suite: .check_suite_node_id}]']
+
+/**
+ * 同一份请求连着几轮红在自己的改动上，到第几次推停下。
+ * 2026-12-27 回放 30 天 729 份请求：连红两轮的 57 份，再推一轮 41 份就绿，停在那里多半白拦，所以只把红在哪摆出来；
+ * 连红三轮的 15 份，9 份第四轮绿了，6 份后面又白跑 14 轮，其中一份占 8 轮。
+ */
+const ROUNDS_BEFORE_STOP = 3
+const NEW_APPROACH = /^[\s*#]*(?:【[^】]*】\s*)?换做法[：:]\s*[^<\s]/
+const SUMMARY_JOB = 'Quality Gate'
+
+/** 最近连着红在自己改动上的几轮，新的在前。同一提交有一次绿就算绿；主干那时同一条也红、只并了主干，都不算一轮。 */
+function redRounds(runs, { since, mainRuns, redsOf, onlyMainMerged }) {
+  const rounds = []
+  let newer
+  for (const [sha, tries] of Map.groupBy(runs, (run) => run.sha)) {
+    const at = tries.at(-1).at
+    if (at <= since || tries.some((run) => run.conclusion === 'success')) break
+    const main = mainRuns.find((run) => run.at <= at && ['success', 'failure'].includes(run.conclusion))
+    const broken = new Set(main ? redsOf(main).map((red) => red.what) : [])
+    const reds = tries.flatMap(redsOf).filter((red) => !broken.has(red.what))
+    if (!reds.length) continue
+    const sameFix = newer && onlyMainMerged(sha, newer)
+    newer = sha
+    if (sameFix) continue
+    rounds.push({ sha, url: tries[0].url, reds })
+    if (rounds.length === ROUNDS_BEFORE_STOP) break
+  }
+  return rounds
+}
+
+/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗），没有就写红的那一步。 */
+function readReds(runs, ask) {
+  const query = `{nodes(ids:${JSON.stringify(runs.map((run) => run.suite))}){... on CheckSuite{id
+    checkRuns(first:30,filterBy:{checkType:LATEST,conclusions:[FAILURE,TIMED_OUT]}){nodes{name
+      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel}}}}}}}`
+  const suites = ask(['api', 'graphql', '-f', `query=${query}`]).data.nodes
+  return new Map(suites.map((suite) => [suite.id, suite.checkRuns.nodes.filter((job) => job.name !== SUMMARY_JOB).flatMap((job) => {
+    const titles = job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => note.title)
+    const steps = job.steps.nodes.filter((step) => step.conclusion === 'FAILURE').map((step) => step.name)
+    // 红的步骤不止一个时，把步骤名也带上：有的步骤红了不报标题。
+    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what }))
+  })]))
+}
+
+function describeRounds(rounds) {
+  const cut = (text) => (text.length > 90 ? `${text.slice(0, 90)}…` : text)
+  const lines = rounds.toReversed().flatMap(({ sha, url, reds }, i) => [
+    `第 ${i + 1} 轮 ${sha.slice(0, 9)} ${url}`,
+    ...[...Map.groupBy(reds, (red) => red.job)].map(([job, items]) =>
+      `  - ${job}：${items.slice(0, 3).map((red) => cut(red.what)).join('；')}${items.length > 3 ? ` 等 ${items.length} 条` : ''}`),
+  ])
+  const every = [...new Set(rounds[0].reds.map((red) => red.what))].filter((what) => rounds.every((round) => round.reds.some((red) => red.what === what)))
+  return [...lines, every.length ? `每轮都红的：${every.slice(0, 5).map(cut).join('；')}${every.length > 5 ? ` 等 ${every.length} 条` : ''}` : '没有哪一条是每轮都红的。'].join('\n')
+}
+
+function checkRedRounds({
+  repo, branch, runs, ask, cwd, log,
+  comment = (number, body) => execGhWriteSync(['pr', 'comment', String(number), '--repo', repo, '--body', body], { cwd, timeout: 20_000 }),
+  onlyMainMerged = (older, newer) => execFileSync('git', ['rev-list', '--no-merges', `${older}..${newer}`, '--not', 'origin/main'], { cwd, encoding: 'utf8' }).trim() === '',
+}) {
+  const own = runs.filter((run) => run.event === 'pull_request')
+  const green = own.findIndex((run) => run.conclusion === 'success')
+  const afterGreen = green < 0 ? own : own.slice(0, green)
+  if (new Set(afterGreen.map((run) => run.sha)).size < ROUNDS_BEFORE_STOP - 1) return
+  let pr, rounds
+  try {
+    pr = ask(['pr', 'view', branch, '--repo', repo, '--json', 'number,state,createdAt,comments'])
+    if (pr.state !== 'OPEN') return
+    // 写过「换做法」就从那之后重新数，新做法有自己的几轮。
+    const since = [pr.createdAt, ...pr.comments.filter((c) => NEW_APPROACH.test(c.body)).map((c) => c.createdAt)].sort().at(-1)
+    const mainRuns = ask(runsOf(repo, 'main'))
+    const reds = readReds([...afterGreen, ...mainRuns].filter((run) => run.conclusion !== 'success'), ask)
+    rounds = redRounds(own, { since, mainRuns, redsOf: (run) => reds.get(run.suite) ?? [], onlyMainMerged })
+  } catch (error) {
+    // 这道是帮人少白跑，不是守钱守数据：查不到就说一声，照推。
+    log(`[pre-push] 没查到 ${branch} 前几轮红在哪，这次不数轮次：${error.message.split('\n')[0]}`)
+    return
+  }
+  if (rounds.length < ROUNDS_BEFORE_STOP - 1) return
+  const told = describeRounds(rounds)
+  if (rounds.length < ROUNDS_BEFORE_STOP) {
+    log(`[pre-push] 这份请求连着 ${rounds.length} 轮红在自己的改动上，推之前先看是不是同一条：\n${told}`)
+    return
+  }
+  const mark = `<!-- nomi-red-rounds:${rounds[0].sha} -->`
+  const stop = `这份请求连着 ${rounds.length} 轮红在自己的改动上，先停下，不接着推第 ${rounds.length + 1} 轮。\n\n${told}\n\n想清前几轮为什么都没修到，在请求里回一条，写了就能推，不用等谁点头：\n\n换做法：<和前 ${rounds.length} 轮哪里不一样>`
+  if (!pr.comments.some((c) => c.body.includes(mark))) {
+    try { comment(pr.number, `${stop}\n\n${mark}`) } catch (error) { log(`[pre-push] 没能把这几轮贴进请求 ${pr.number}：${error.message.split('\n')[0]}`) }
+  }
+  throw new Error(`${stop}\n\n  gh pr comment ${pr.number} --repo ${repo} --body "换做法：…"`)
 }

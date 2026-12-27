@@ -1,0 +1,27 @@
+{
+  "name": "改一份已有的分镜方案",
+  "subject": "storyboard.plan-edit-on-latest",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/workbenchDocumentSlice.ts",
+    "symbol": "editStoryboardPlan"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "symbol": "editStoryboardPlan"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlanEdits.ts",
+      "symbol": "applyPlanEdit"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-27",
+  "notes": "改方案只有一种说法：最新那份进、改好的出。渲染时或等待之前拿到的方案类型上递不进来。作者交来一整份走 setStoryboardPlan，谁能调由 scripts/check-storyboard-owner.mjs 按文件点名。"
+}

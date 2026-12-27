@@ -11,7 +11,6 @@
   "status": "fixed",
   "fixedInPr": 1560,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-17-unverified-usable.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/unverifiedUsable.test.ts"
