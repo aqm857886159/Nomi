@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect } from './_assert.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 import { modeName, pickMode, readModeCell } from './_modeMenu.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
@@ -49,8 +50,14 @@ try {
   await editor.click()
   await editor.press('End')
   await win.keyboard.type(' @candle')
-  const current = win.locator('[data-mention-item^="current:"][aria-label="candle"]')
+  const current = win.locator(`[data-mention-item="current:nomi-local://asset/${projectId}/assets/imported/candle.webp"]`)
   await expect(current).toBeVisible({ timeout })
+  const label = uiTextWith('zh-CN', 'generationList.shot', { index: '02' }) + ' · candle'
+  const secondImage = uiTextWith('zh-CN', 'assetLibrary.referenceImageIndexed', { index: 2 })
+  await expect(current).toHaveAttribute('aria-label', label)
+  await expect(current).toHaveAttribute('title', label)
+  await expect(current.getByText(label, { exact: true })).toBeVisible()
+  await expect(current.getByText(secondImage, { exact: true })).toBeVisible()
   await current.click()
   await expect(editor.locator('[data-asset-mention]')).toHaveCount(1)
   await expect.poll(() => win.evaluate(id => window.__nomiCanvasStore.getState().edges.filter(e => e.target === id).length, id)).toBe(2)

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
-import { readJsonFile, renameSyncWithRetry, renameWithRetry, writeJsonFileAtomic } from "../jsonFile";
+import { readJsonFile, renameOnce, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { createProductionRunRepository } from "./productionRunRepository";
@@ -442,29 +442,40 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { intentId }, error); }
   }
 
-  /** 这一单从头到尾说得清：每一次要么从没点过头，要么收了尾、而且知道对方收没收。有一次说不准、有挪开的坏记录，都不算。 */
+  /**
+   * 这一单从头到尾说得清：账和每一张回执都读得出来，每一次要么从没点过头，要么收了尾、而且知道对方收没收。
+   * 有一处读不出来、有一次说不准、有挪开的坏记录，都不算——读得出来这一条先问，没点过头的也不例外。
+   */
   async function settledBefore(cutoff: number, attempts: readonly string[]): Promise<boolean> {
     for (const runId of attempts) if ((await fs.promises.stat(pathsOf(runId).dir)).mtimeMs >= cutoff) return false;
     if (setAsideCount() > 0 || projectRunOwner() || !attempts.includes(issuedOperation() ?? attempts[0])) return false;
     return attempts.every((runId) => {
       const { run, damage } = readRecord(runId);
       if (!run || damage || !(Date.parse(run.updatedAt) < cutoff)) return false;
-      if (run.status === "draft") return true;
-      return ["completed", "cancelled", "needs_attention"].includes(run.status)
-        && run.jobs.every((job) => { const seen = receipt(runId, job); return !seen.recordDamage && seen.accepted !== "unknown"; });
+      const seen = run.jobs.map((job) => receipt(runId, job));
+      if (seen.some((one) => one.recordDamage)) return false;
+      return run.status === "draft"
+        || (["completed", "cancelled", "needs_attention"].includes(run.status) && seen.every((one) => one.accepted !== "unknown"));
     });
   }
-  /** 有结局、又放过了期限的一单整份忘掉，下次再来就是新的一单。先挪走再删：半路断电，留下的也不会被读成「记录坏了」。 */
+  /**
+   * 有结局、又放过了期限的一单整份忘掉，下次再来就是新的一单。每动一处之前再认一次锁还是不是自己的：
+   * 睡过一觉、被别人接走了就停手，那边新开的一单谁也不动。
+   * 先去掉「发过哪一单」再挪记录，挪完才删：断在半路，剩下的都还读得通，下次接着清。
+   */
   async function forget(cutoff: number, attempts: readonly string[]): Promise<boolean> {
     if (!await settledBefore(cutoff, attempts)) return false;
-    const gone = await createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" }).withLock(async () => {
-      // 拿到锁之前可能刚有人又发了一次。
-      if (!await settledBefore(cutoff, attempts)) return false;
+    const lock = createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" });
+    const gone = await lock.withLock(async (lease) => {
       const leaving = path.join(claimDir, "forgotten");
-      await fs.promises.rm(leaving, { recursive: true, force: true });
+      const remove = (file: string) => { lock.assertOwned(lease); return fs.promises.rm(file, { recursive: true, force: true }); };
+      await remove(leaving);
       await fs.promises.mkdir(leaving);
-      for (const runId of attempts) await renameWithRetry(pathsOf(runId).dir, path.join(leaving, runId));
-      for (const file of [claims.issued, claims.epoch, leaving]) await fs.promises.rm(file, { recursive: true, force: true });
+      // 拿到锁之前可能刚有人又发了一次。
+      if (!await settledBefore(cutoff, attempts)) { await remove(leaving); return false; }
+      await remove(claims.issued);
+      for (const runId of attempts) { lock.assertOwned(lease); await renameOnce(pathsOf(runId).dir, path.join(leaving, runId)); }
+      for (const file of [claims.epoch, leaving]) await remove(file);
       return true;
     });
     if (gone && !namesIn(claimDir).length) await fs.promises.rmdir(claimDir);
