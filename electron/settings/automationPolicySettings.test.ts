@@ -92,6 +92,21 @@ describe("automation policy settings", () => {
     expect(normalizeAutomationPolicySettings({ anonymousAssetHosting: "anything" }).anonymousAssetHosting).toBe("ask");
   });
 
+  it("公共图床换了域名就是新的第三方：以前点的「允许」不算数，再点一次才算", () => {
+    const store = (value: object) => fs.writeFileSync(automationPolicySettingsPath(), JSON.stringify(value), "utf8");
+    store({ anonymousAssetHosting: "allow", anonymousAssetHostingDomains: ["tmpfiles.org", "gone.example"] });
+    const read = readAutomationPolicySettings();
+    expect(read.anonymousAssetHosting).toBe("ask");
+    // 他改了别的开关：不能顺带把没点过头的那家也算成同意。
+    writeAutomationPolicySettings({ ...read, minimizeUploads: false });
+    expect(readAutomationPolicySettings().anonymousAssetHosting).toBe("ask");
+    writeAutomationPolicySettings({ ...read, anonymousAssetHosting: "allow", anonymousAssetHostingDomains: ["anything.example"] });
+    expect(readAutomationPolicySettings()).toMatchObject({ anonymousAssetHosting: "allow", anonymousAssetHostingDomains: ["tmpfiles.org", "litterbox.catbox.moe"] });
+    // 老资料没记域名：当成同意过那时的两家，不重复打扰。
+    store({ anonymousAssetHosting: "allow" });
+    expect(readAutomationPolicySettings().anonymousAssetHosting).toBe("allow");
+  });
+
   it("drops the obsolete global budget", () => {
     expect(normalizeAutomationPolicySettings({ maxSpend: 25 })).not.toHaveProperty("maxSpend");
   });
