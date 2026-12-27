@@ -5,36 +5,12 @@ import type { SkillListItem } from "../shared/contracts/skillList";
 import { deriveSkillNeeds } from "./skillCapability";
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
-import type { SkillProviderKind } from "./skillManifestSchema";
 import { isCreatorVisibleSkill, readSkillRecords, type SkillRecord } from "./skillStore";
 import {
   importSkillPackageToUserDir,
   exportSkillPackageByName,
   deleteUserSkill,
 } from "./skillPackage";
-
-export type SkillImportOutcome =
-  | {
-      ok: true;
-      dirName: string;
-      skillName: string;
-      /**
-       * Provider modalities the freshly saved Skill declares.  The creation panel
-       * uses it to say "this one needs video, go connect one" the moment the save
-       * lands.  It is derived here, from the package that actually hit disk —
-       * before the format converged the renderer read it off the `author_skill`
-       * tool arguments, which made the tool call a second owner of the same fact.
-       */
-      neededProviders: SkillProviderKind[];
-    }
-  | { ok: false; error: string };
-
-function importSkillAndDeriveNeeds(raw: unknown): SkillImportOutcome {
-  const result = importSkillPackageToUserDir(raw);
-  if (!result.ok) return result;
-  const needs = result.manifest ? deriveSkillNeeds(result.manifest) : null;
-  return { ok: true, dirName: result.dirName, skillName: result.skillName, neededProviders: needs?.providers ?? [] };
-}
 
 /** 目录记录 → 渲染层 DTO（纯投影）。 */
 export function projectSkillsForRenderer(records: readonly SkillRecord[]): SkillListItem[] {
@@ -93,7 +69,7 @@ export function registerSkillIpc(registerSyncIpc: RegisterSyncIpc): void {
   // 三个写操作 handler —— 渲染层用 invokeSync 调，返回值结构与 skillPackage.ts 里的函数一致。
   // 2026-09-03: PR #279 合入了渲染层解析逻辑和主进程落地函数，但忘了在这里注册，
   // 导致渲染层一直收到 "No handler registered" 且 UI 静默（P0 回归）。
-  registerSyncIpc("nomi:skill:import", (raw: unknown) => importSkillAndDeriveNeeds(raw));
+  registerSyncIpc("nomi:skill:import", (raw: unknown) => importSkillPackageToUserDir(raw));
   // 导出要先拿目录（async），而这条通道是同步的：渲染层已经拿着列表（含 directoryName / filePath / packageDir
   // 都在主进程），所以这里现扫一次盘的代价用 `handle` 付——写通道里只有它读目录，故它也走 handle。
   ipcMain.handle("nomi:skill:export", async (event, dirName: unknown) => {

@@ -76,7 +76,7 @@ describe("skill.write transport adapter", () => {
     let records: SkillRecord[] = [];
     const importer = vi.fn((pkg: SkillPackage): ImportSkillResult => {
       records = [recordFor(pkg)];
-      return { ok: true, dirName: pkg.dirName, skillName: SKILL_NAME, manifest: null };
+      return { ok: true, dirName: pkg.dirName, skillName: SKILL_NAME, scriptCount: 0 };
     });
     const adapter = createPiSkillWriteTransportAdapter({
       readRecords: () => records,
@@ -99,7 +99,7 @@ describe("skill.write transport adapter", () => {
     let records: SkillRecord[] = [];
     const importer = vi.fn((pkg: SkillPackage): ImportSkillResult => {
       records = [recordFor(pkg)];
-      return { ok: true, dirName: pkg.dirName, skillName: SKILL_NAME, manifest: null };
+      return { ok: true, dirName: pkg.dirName, skillName: SKILL_NAME, scriptCount: 0 };
     });
     const adapter = createPiSkillWriteTransportAdapter({ readRecords: () => records, importPackage: importer });
     const prepared = await adapter.prepare(call(), { target, preconditions }, signal());
@@ -141,7 +141,7 @@ describe("skill.write transport adapter", () => {
       ok: true,
       dirName: "creative-avatar",
       skillName: SKILL_NAME,
-      manifest: null,
+      scriptCount: 0,
     }));
     const adapter = createPiSkillWriteTransportAdapter({ readRecords: () => [], importPackage: importer });
     const prepared = await adapter.prepare(call(), { target, preconditions }, signal());

@@ -109,7 +109,7 @@ export function stripCommonPrefix(paths: string[]): { prefix: string; ok: boolea
   return { prefix: anchor.slice(0, idx), ok: true }
 }
 
-/** ② zip —— 保留子目录（references/ assets/），二进制、可执行区与超深路径如实计入 skipped，不静默丢。 */
+/** ② zip —— 保留子目录（references/ assets/ scripts/），二进制与超深路径如实计入 skipped，不静默丢。 */
 export function packageFromZipEntries(
   entries: Record<string, Uint8Array>,
   fallbackName: string,

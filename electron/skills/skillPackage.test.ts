@@ -365,6 +365,13 @@ describe.each(["zh-CN", "en"] as const)("skill package symlink containment (%s)"
     expect(() => readSkillPackageFiles({ packageDir, filePath })).toThrow(new Error(desktopT("skillPackage.singleFileSymlink", {}, locale)));
   });
 
+  it("tells the importer how many scripts it just accepted", () => {
+    vi.stubEnv("NOMI_SETTINGS_DIR", mkTmp());
+    const withScripts = { ...pkg, files: { ...files, "scripts/selftest.mjs": "console.log(1)", "bin/run.sh": "echo 1" } };
+    expect(importSkillPackageToUserDir(withScripts)).toMatchObject({ ok: true, scriptCount: 2 });
+    expect(importSkillPackageToUserDir(pkg)).toMatchObject({ ok: true, scriptCount: 0 });
+  });
+
   it("allows direct package IO through a linked root while discovery excludes it from export", async () => {
     const settings = mkTmp();
     vi.stubEnv("NOMI_SETTINGS_DIR", settings);

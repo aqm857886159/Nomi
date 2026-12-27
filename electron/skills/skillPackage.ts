@@ -20,7 +20,6 @@ import { desktopT } from "../desktopStrings";
 import { getUserSkillsRoot } from "../runtimePaths";
 import { readSkillCuration } from "../shared/skillCuration";
 import { parseSkillFrontmatter, readSkillFrontmatterIdentity } from "./skillFrontmatter";
-import { readSkillManifest, type SkillManifest } from "./skillManifestSchema";
 import type { SkillRecord } from "./skillStore";
 
 export const SKILL_PACKAGE_VERSION = "nomi-skill-v1";
@@ -41,10 +40,8 @@ const SKILL_TEXT_EXT = /\.(md|markdown|json|txt|ya?ml|csv)$/i;
 /** 子目录深度上限（`references/api/v2/spec.md` = 3 段目录，够用且防深层炸弹）。 */
 const SKILL_PATH_MAX_DEPTH = 4;
 /**
- * 可执行区。**现在收，但要标出来**——UI 据此告诉用户「这个技能含可执行脚本，运行需确认」。
- *
- * 为什么仍然要认得出它：用户在点「导入」那一刻有权知道自己收下的是不是会跑起来的东西。
- * 把它和普通 markdown 一视同仁不是更简洁，是把一个该说的事实藏起来了（D4）。
+ * 可执行区。收，但导入回执要说一声带了几个脚本（`ImportSkillResult.scriptCount`）：用户有权知道自己收下的
+ * 是不是会跑起来的东西（D4）。
  */
 const SKILL_EXECUTABLE_DIRS = new Set(["scripts", "bin", "hooks"]);
 
@@ -56,7 +53,7 @@ function normalizeSkillPath(raw: string): string {
   return String(raw || "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/{2,}/g, "/");
 }
 
-/** 这个路径是不是「可执行区」（v1 不收，但要与「非法路径」区分开，好给人话原因）。 */
+/** 这个路径在不在可执行区。 */
 export function isExecutableSkillPath(raw: string): boolean {
   const p = normalizeSkillPath(raw);
   const top = p.split("/")[0]?.toLowerCase() ?? "";
@@ -269,7 +266,13 @@ export function writeSkillImport(userRoot: string, pkg: SkillPackage): { dirName
 // --- runtimePaths 薄包装（生产用；FS 副作用，真机/IPC 走这里，不进单测） ---
 
 export type ImportSkillResult =
-  | { ok: true; dirName: string; skillName: string; manifest: SkillManifest | null }
+  | {
+      ok: true;
+      dirName: string;
+      skillName: string;
+      /** 包里可执行区的文件数，按落盘的那份数。导入回执据此说「带 N 个脚本」。 */
+      scriptCount: number;
+    }
   | { ok: false; error: string };
 
 /**
@@ -336,8 +339,6 @@ export function importSkillPackageToUserDir(raw: unknown): ImportSkillResult {
   // 盘变了就说一声。挂在写盘这一层，是因为入口不止一个（渲染层导入、拖拽、Agent 的
   // `author_skill`），而漏掉的那一个不会报错——它只是让用户在技能菜单里找不到刚加的东西。
   broadcastSkillLibraryChanged();
-  // 扩展块从刚落盘的这份包本身读（同一个 `readSkillManifest` owner）：导入是同步 IPC，等不了 async 目录，
-  // 而包就是落盘的那份——不必再扫一遍盘去找它。
-  const { manifest } = readSkillManifest(parseSkillFrontmatter(validated.pkg.files["SKILL.md"]));
-  return { ok: true, dirName, skillName: validated.skillName || dirName, manifest };
+  const scriptCount = Object.keys(validated.pkg.files).filter(isExecutableSkillPath).length;
+  return { ok: true, dirName, skillName: validated.skillName || dirName, scriptCount };
 }

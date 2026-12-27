@@ -6,7 +6,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import type { SkillGalleryEntry } from './skillGallery'
 import { SkillLibraryContent } from './SkillLibraryPanel'
 
-const actions = vi.hoisted(() => ({ open: vi.fn(), used: vi.fn() }))
+const actions = vi.hoisted(() => ({ open: vi.fn(), used: vi.fn(), importPackage: vi.fn() }))
 vi.mock('../../ui/app-shell/shell/agentFormStore', async original => ({
   ...await original<typeof import('../../ui/app-shell/shell/agentFormStore')>(), openAgent: actions.open,
 }))
@@ -14,7 +14,7 @@ vi.mock('../library/libraryDiscovery', async original => ({
   ...await original<typeof import('../library/libraryDiscovery')>(), markLibraryUsed: actions.used,
 }))
 vi.mock('./useWorkbenchSkills', () => ({
-  useWorkbenchSkills: () => ({ items: ['sky', 'river'].map(name => ({ origin: 'user', name, directoryName: name, neededProviders: [] })) }),
+  useWorkbenchSkills: () => ({ items: ['sky', 'river'].map(name => ({ origin: 'user', name, directoryName: name, neededProviders: [] })), importPackage: actions.importPackage }),
 }))
 // jsdom 没有虚拟列表的可见高度。保留真实卡片、抽屉的选择与提交、工作台草稿写口。
 vi.mock('../library/LibrarySectionList', () => ({
@@ -35,6 +35,13 @@ function drawer() {
   return {
     select: (name: string) => act(() => { container.querySelector<HTMLButtonElement>('[data-skill-card="skill:' + name + '"]')!.click() }),
     add: () => container.querySelector<HTMLButtonElement>('[data-add]')!,
+    importFile: (file: File) => act(async () => {
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await vi.waitFor(() => expect(actions.importPackage).toHaveBeenCalled())
+    }),
+    text: () => container.textContent ?? '',
     close: () => act(() => root.unmount()),
   }
 }
@@ -81,5 +88,17 @@ it('另一项已有占用时不覆盖，不记使用。原项移除后才允许�
   } finally {
     ui.close()
     useWorkbenchStore.setState(before, true)
+  }
+})
+
+it('导入的技能带脚本时回执说清楚，不带就不提', async () => {
+  const file = new File(['---\nname: kit\ndescription: d\n---\n\n# body'], 'SKILL.md')
+  for (const [scriptCount, shown] of [[2, true], [0, false]] as const) {
+    actions.importPackage.mockReset().mockReturnValue({ ok: true, skillName: 'kit', scriptCount })
+    const ui = drawer()
+    try {
+      await ui.importFile(file)
+      expect(ui.text().includes('Nomi 不会直接运行它们')).toBe(shown)
+    } finally { ui.close() }
   }
 })

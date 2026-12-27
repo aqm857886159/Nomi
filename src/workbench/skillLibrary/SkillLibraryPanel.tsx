@@ -184,6 +184,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       setCategory(LIBRARY_SECTION_MINE)
       setQuery('')
       if (parsed.skipped.length) report(`import:${name}`, t('libraries.skill.importedWithSkips', { name, count: parsed.skipped.length }))
+      if (res.scriptCount) report(`import:${name}:scripts`, t('libraries.skill.importedScripts', { name, count: res.scriptCount }))
     },
     [importPackage, report, t],
   )
