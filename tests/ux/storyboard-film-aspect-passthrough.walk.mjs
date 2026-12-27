@@ -23,7 +23,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 夹具模型的档案换成 `nano-banana`（唯一改动写在下面 patchCatalogForAspect 里，附理由）：
 // 默认的 `agnes-image` 只声明像素 `size`、**没有** aspect_ratio 控件——那一族模型接不住整片画幅
-// 是产品的真实行为（批量条会如实说出来，见单测 unsupportedFilmDefaultKeys），
+// 是产品的真实行为（那一行会如实说一句，见 storyboardSentAspect），
 // 但用它就没法在这条链上取证"能接住的模型真的接住了"。
 import fs from 'node:fs'
 import os from 'node:os'

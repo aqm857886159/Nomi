@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { checkFreshBase } from '../check-fresh-base.mjs'
+import { baseComparison, checkFreshBase } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
+import { CORE_SMOKE_ADVISORY_CHECK_NAMES, LARGE_CHANGE_FILES } from '../validation-policy.mjs'
 import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
 
 /** git push 钩子的 stdin：每行 `<local ref> <local sha> <remote ref> <remote sha>`。 */
@@ -67,7 +68,7 @@ function onlyDrafts({ repo, branches, ask, log }) {
 // 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。返回「这次推的全是草稿」。
 function checkPushRound(branches, {
   remoteUrl, onlyBranches = true, cwd = process.cwd(), checkBase = checkFreshBase,
-  read = execGhReadSync, reason = process.env.NOMI_PUSH_SUPERSEDE_REASON, log = console.error, ...rest
+  read = execGhReadSync, changedFiles = [], log = console.error, ...rest
 }) {
   checkBase(cwd)
   let repo
@@ -87,11 +88,7 @@ function checkPushRound(branches, {
       throw new Error(`无法确认 ${branch} 在途状态，请核对网络和 gh auth status 后重试。\n${error.message}`, { cause: error })
     }
     const live = runs.find(run => run.status !== 'completed')
-    if (live) {
-      const note = `${branch} Quality Gate #${live.id} (${live.status})`
-      if (!reason?.trim()) throw new Error(`${note}，请等本轮结束。确需替换时设置 NOMI_PUSH_SUPERSEDE_REASON="具体原因"。`)
-      log(`[pre-push] ${note}，替换原因：${JSON.stringify(reason.trim())}`)
-    }
+    if (live) checkLiveRound({ repo, branch, live, ask, cwd, log, size: changedFiles?.length ?? 0, ...rest })
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
   return false
@@ -99,6 +96,58 @@ function checkPushRound(branches, {
 
 const runsOf = (repo, branch) => ['api', `repos/${repo}/actions/workflows/quality-gate.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`,
   '--jq', '[.workflow_runs[] | {id, status, conclusion, event, sha: .head_sha, at: .created_at, url: .html_url, suite: .check_suite_node_id}]']
+
+const jobsOf = (repo, runId) => ['api', `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`,
+  '--jq', '[.jobs[] | {name, status, conclusion, from: .started_at, to: .completed_at}]']
+
+/**
+ * 上一轮还在跑，什么时候值得等它：请求够大、已经有红、最会冒新问题的这两样还没出完。只等这两样，不陪走查和打包。
+ * 2026-12-27 回放近 30 天被下一推顶掉的 219 轮：在跑就等，要多等 64 小时，最多才少跑 33 小时；照这条只拦 18 次，多等 5.7 小时，最多少跑 6.1 小时。
+ * 50 个文件：以下的 22 次里，等了只多看出 1 次新问题，以上的 18 次里有 7 次。单测和静态检查：后来才冒出来的红几乎全在这两样里。
+ */
+const WORTH_WAITING = Object.freeze({ files: LARGE_CHANGE_FILES, checks: Object.freeze(['Unit', 'Contracts']) })
+const isWorthWaiting = (job) => WORTH_WAITING.checks.includes(job.name.split(' (')[0])
+
+/** 这一推会顶掉在跑的那一轮：把已经红的、还没跑完的摆出来；值得等的拦下，别的照推。 */
+function checkLiveRound({
+  repo, branch, live, ask, cwd, log, size, now = Date.now(),
+  conflicted = (sha) => Boolean(baseComparison(sha, 'origin/main', cwd).conflicts),
+}) {
+  let open, reds
+  try {
+    open = ask(jobsOf(repo, live.id)).filter((job) => job.status !== 'completed' && job.name !== SUMMARY_JOB)
+    reds = readReds([live], ask).get(live.suite).filter((red) => !CORE_SMOKE_ADVISORY_CHECK_NAMES.includes(red.job))
+  } catch (error) {
+    // 和下面数轮次一样，只是帮人少白跑：查不到就说一声，照推。
+    log(`[pre-push] ${branch} 上一轮 #${live.id} 还没跑完，没查到它红在哪：${error.message.split('\n')[0]}`)
+    return
+  }
+  const waitFor = open.filter(isWorthWaiting)
+  const seen = reds.length ? `已经红的：\n${reds.map((red) => `  - ${red.job}：${red.what}${red.message ? `\n    ${red.message.split('\n')[0]}` : ''}`).join('\n')}` : '还没有红的。'
+  const names = (jobs) => jobs.map((job) => job.name).join('、')
+  if (size < WORTH_WAITING.files || !reds.length || !waitFor.length || conflicts(conflicted, live.sha)) {
+    log(`[pre-push] 这一推会顶掉 ${branch} 还没跑完的上一轮 ${live.url}\n${seen}\n还没跑完的：${names(open)}`)
+    return
+  }
+  throw new Error(`${branch} 上一轮已经有红，${names(waitFor)} 还没出完，等出完把红的一次看全再推（${size} 个文件的请求常常不止一处）。${minutesLeft(waitFor, { repo, ask, now })}\n${seen}\n这段时间先改上面这些。进度：${live.url}`)
+}
+
+/** 那一轮和主干真冲突，它测的树已经合不进去，不用等。那个提交不在本机就当没冲突。 */
+function conflicts(conflicted, sha) {
+  try { return conflicted(sha) } catch { return false }
+}
+
+/** 还要几分钟：照主干上回绿的那一轮里同名那一台跑了多久算。 */
+function minutesLeft(jobs, { repo, ask, now }) {
+  try {
+    const green = ask(runsOf(repo, 'main')).find((run) => run.conclusion === 'success')
+    const took = new Map(ask(jobsOf(repo, green.id)).map((job) => [job.name, Date.parse(job.to) - Date.parse(job.from)]))
+    const left = jobs.map((job) => took.get(job.name) - (job.status === 'in_progress' ? now - Date.parse(job.from) : 0))
+    if (!left.every(Number.isFinite)) return ''
+    const queued = jobs.filter((job) => job.status !== 'in_progress').length
+    return `大约还要 ${Math.max(1, Math.round(Math.max(...left) / 60_000))} 分钟${queued ? `，其中 ${queued} 台还没分到机器，排队另算` : ''}。`
+  } catch { return '' }
+}
 
 /**
  * 同一份请求连着几轮红在自己的改动上，到第几次推停下。
@@ -129,17 +178,18 @@ function redRounds(runs, { since, mainRuns, redsOf, onlyMainMerged }) {
   return rounds
 }
 
-/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗），没有就写红的那一步。 */
-function readReds(runs, ask) {
+/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗）和它的原话，没有就写红的那一步。 */
+export function readReds(runs, ask) {
   const query = `{nodes(ids:${JSON.stringify(runs.map((run) => run.suite))}){... on CheckSuite{id
     checkRuns(first:30,filterBy:{checkType:LATEST,conclusions:[FAILURE,TIMED_OUT]}){nodes{name
-      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel}}}}}}}`
+      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel path message}}}}}}}`
   const suites = ask(['api', 'graphql', '-f', `query=${query}`]).data.nodes
   return new Map(suites.map((suite) => [suite.id, suite.checkRuns.nodes.filter((job) => job.name !== SUMMARY_JOB).flatMap((job) => {
-    const titles = job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => note.title)
+    const notes = new Map(job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => [note.title, note]))
+    const titles = [...notes.keys()]
     const steps = job.steps.nodes.filter((step) => step.conclusion === 'FAILURE').map((step) => step.name)
     // 红的步骤不止一个时，把步骤名也带上：有的步骤红了不报标题。
-    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what }))
+    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what, path: notes.get(what)?.path, message: notes.get(what)?.message ?? '' }))
   })]))
 }
 

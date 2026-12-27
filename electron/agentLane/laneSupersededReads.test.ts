@@ -1,4 +1,4 @@
-// NF-0928-0003：同资源的新快照只取代可见的旧快照，交互回答始终保留。
+// NF-0928-0003：同资源的新快照只取代可见的旧快照，交互回答始终保留。什么时候清归 `laneTidying.test.ts`。
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacin
 import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { noPicture } from '../shared/agentCapabilities/filmSheet'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
-import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
+import { clearReads, dropOldestPictures, staleReads, supersededReadNote } from './laneContextBudget.mjs'
 import { openLaneSession, type LaneSession } from './laneSession.mjs'
 
 const call = (id: string, name: string, args: unknown) => ({
@@ -48,14 +48,16 @@ async function appendRead(session: LaneSession, id: string) {
   return session.appendMessage(result(id, 'read_script', id))
 }
 
-async function projectAfterRecording(messages: readonly AgentMessage[], specs: readonly ModelFacingToolSpec[]) {
+const clearStale = async (session: LaneSession, specs: readonly ModelFacingToolSpec[] = LANE_MODEL_TOOL_CATALOG) => {
+  const stale = staleReads(session, specs)
+  await clearReads(session, stale)
+  return stale.map(({ id }) => id)
+}
+
+async function projectAfterClearing(messages: readonly AgentMessage[], specs: readonly ModelFacingToolSpec[]) {
   return withSession(async session => {
-    for (const message of messages) {
-      const id = await session.appendMessage(message)
-      if (message.role === 'toolResult') {
-        await recordSupersededReadEdits(session, specs, id)
-      }
-    }
+    for (const message of messages) await session.appendMessage(message)
+    await clearStale(session, specs)
     return {
       projected: session.buildSessionContext().messages,
       projection: session.manager.buildSessionProjection().messages,
@@ -65,16 +67,14 @@ async function projectAfterRecording(messages: readonly AgentMessage[], specs: r
   })
 }
 
-describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () => {
-  it.each([20, 100, 201])('edits each stale snapshot exactly once over %i successful reads', async count => {
+describe('clearing reads that were read again later', () => {
+  it.each([20, 100, 201])('clears each stale snapshot exactly once over %i successful reads', async count => {
     await withSession(async session => {
       const ids: string[] = []
-      for (let i = 0; i < count; i++) {
-        const id = await appendRead(session, String(i))
-        await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, id)
-        expect(editedTargets(session)).toEqual(ids)
-        ids.push(id)
-      }
+      for (let i = 0; i < count; i++) ids.push(await appendRead(session, String(i)))
+      expect(await clearStale(session)).toEqual(ids.slice(0, -1))
+      expect(await clearStale(session)).toEqual([])
+      expect(editedTargets(session)).toEqual(ids.slice(0, -1))
       expect(texts(session.buildSessionContext().messages).at(-1)).toBe(String(count - 1))
     })
   })
@@ -85,7 +85,7 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
     const messages = answers.flatMap((answer, i) => [
       call(String(i), 'ask_user', args), result(String(i), 'ask_user', answer),
     ])
-    const { targets, projection, projected } = await projectAfterRecording(messages, LANE_MODEL_TOOL_CATALOG)
+    const { targets, projection, projected } = await projectAfterClearing(messages, LANE_MODEL_TOOL_CATALOG)
     expect(targets).toEqual([])
     expect(texts(projection)).toEqual(answers)
     expect(texts(projected)).toEqual(answers)
@@ -98,13 +98,13 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
       const hidden = await appendRead(session, 'hidden')
       await session.appendContextEdit(hidden, null)
       const tip = await appendRead(session, 'main')
-      expect(await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, tip)).toBe(false)
+      expect(await clearStale(session)).toEqual([])
       expect(editedTargets(session)).toEqual([root, hidden])
       expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
 
       session.branchTo(root)
-      const fork = await appendRead(session, 'fork')
-      expect(await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, fork)).toBe(true)
+      await appendRead(session, 'fork')
+      expect(await clearStale(session)).toEqual([root])
       expect(editedTargets(session)).toEqual([root])
       session.branchTo(tip)
       expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
@@ -116,15 +116,15 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
       await appendRead(session, 'summarized')
       const kept = await session.appendMessage({ role: 'user', content: '继续', timestamp: 1 })
       await session.appendCompaction('summary', kept, 100)
-      const id = await appendRead(session, 'current')
-      await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, id)
+      await appendRead(session, 'current')
+      expect(await clearStale(session)).toEqual([])
       expect(editedTargets(session)).toEqual([])
       expect(texts(session.buildSessionContext().messages)).toEqual(['current'])
     })
   })
 
   it('a later read of the same resource replaces the earlier copy in SessionManager projection while preserving raw transcript; {} and {scope:"full"} are the same resource', async () => {
-    const { projected, rawBranch } = await projectAfterRecording([
+    const { projected, rawBranch } = await projectAfterClearing([
       call('a', 'read_script', {}),
       result('a', 'read_script', 'OLD'),
       call('b', 'read_script', { scope: 'full' }),
@@ -142,13 +142,13 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
       call('d', 'write_script', { where: 'append', content: 'x' }), result('d', 'write_script', 'WRITTEN'),
       call('e', 'write_script', { where: 'append', content: 'y' }), result('e', 'write_script', 'WRITTEN AGAIN'),
     ]
-    const { projected } = await projectAfterRecording(input, LANE_MODEL_TOOL_CATALOG)
+    const { projected } = await projectAfterClearing(input, LANE_MODEL_TOOL_CATALOG)
     expect(texts(projected)).toEqual(['FULL', 'SELECTION', 'refused', 'WRITTEN', 'WRITTEN AGAIN'])
   })
 
   it('only non-interactive reads in the catalog replace older results', async () => {
     for (const spec of LANE_MODEL_TOOL_CATALOG) {
-      const { projected } = await projectAfterRecording([
+      const { projected } = await projectAfterClearing([
         call('a', spec.name, {}),
         result('a', spec.name, 'OLD'),
         call('b', spec.name, {}),
@@ -174,8 +174,6 @@ describe('pictures the model has looked at', () => {
   ]
   // 真会话里创作者那句话就是这个形状，不是 role: 'user'。
   const said: AgentMessage = laneInputMessage('按画面剪一版', { approvalPolicy: { mode: 'request' } })
-  // 真宿主交进来的就是两份目录合起来；`preview_timeline` 在延迟披露的那一份里。
-  const specs = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
   const looks = (count: number, size: number) => Array.from({ length: count }, (_, n) => look(String(n), n, size)).flat()
   const pictures = (messages: readonly AgentMessage[]) => messages.flatMap(message => message.role === 'toolResult'
     ? message.content.flatMap(part => part.type === 'image' ? [{ id: message.toolCallId, size: part.data.length }] : []) : [])
@@ -185,9 +183,9 @@ describe('pictures the model has looked at', () => {
     let most = 0
     const editsAfterEach: number[] = []
     for (const message of messages) {
-      const id = await session.appendMessage(message)
+      await session.appendMessage(message)
       if (message.role !== 'toolResult') continue
-      await recordSupersededReadEdits(session, specs, id)
+      await dropOldestPictures(session)
       most = Math.max(most, bytes(session.buildSessionContext().messages))
       editsAfterEach.push(editedTargets(session).length)
     }
@@ -217,6 +215,14 @@ describe('pictures the model has looked at', () => {
     const { editsAfterEach } = await replay([said, ...looks(24, 500_000)])
     const moved = editsAfterEach.flatMap((count, i) => count !== (editsAfterEach[i - 1] ?? 0) ? [i] : [])
     expect(moved).toEqual([20])
+  })
+
+  it('looking at film is not a read: two looks at the same stretch are never stale', async () => {
+    await withSession(async session => {
+      for (const message of [said, ...look('before', 0, 8, 'a'), ...look('after', 0, 8, 'b')]) await session.appendMessage(message)
+      // 真宿主交进来的就是两份目录合起来；`preview_timeline` 在延迟披露的那一份里。
+      expect(staleReads(session, [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG])).toEqual([])
+    })
   })
 
   it('the same stretch looked at before and after an edit keeps both findings', async () => {
@@ -249,8 +255,8 @@ describe('pictures the model has looked at', () => {
     await withSession(async session => {
       for (const message of [said, ...looks(21, 500_000)]) await session.appendMessage(message)
       await session.appendMessage(call('x', 'read_script', {}))
-      const failed = await session.appendMessage(result('x', 'read_script', 'refused', true))
-      expect(await recordSupersededReadEdits(session, specs, failed)).toBe(true)
+      await session.appendMessage(result('x', 'read_script', 'refused', true))
+      expect(await dropOldestPictures(session)).toBe(true)
       expect(bytes(session.buildSessionContext().messages)).toBeLessThanOrEqual(10_000_000)
     })
   })

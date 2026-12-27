@@ -103,9 +103,18 @@
       "state": "unknown",
       "reason": "model-has-no-pricing"
     },
-    "contextTokens": {
-      "state": "known",
-      "value": 10
+    "context": {
+      "tokens": {
+        "state": "known",
+        "value": 100
+      },
+      "parts": {
+        "film": 49,
+        "talk": 51,
+        "other": 0
+      },
+      "tidyAt": 80,
+      "tidyCost": "nothing"
     },
     "reasoningTokens": {
       "state": "not-applicable",

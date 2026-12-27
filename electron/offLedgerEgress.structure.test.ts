@@ -6,7 +6,8 @@
  * 一次已经交给供应商的提交会被说成「没发出」，用户重试 = 第二笔扣费。所以每个这样的口子只有两种合法处置：
  *   · `ledger`：派发账看得见它（目前只有异步子进程：spawn / exec / execFile / fork 都经 `child_process` 诊断通道）；
  *   · `outside-paid-dispatch`：它不在任何付费派发的调用链上，写清为什么。
- * 新加一个出网口没登记 → 红；代码里少了一个不用改表。
+ * 新加一个出网口没登记 → 红；登记了但扫不到了也红。这张表管扣钱和外发，扫描器认不出某种新写法时，
+ * 「登记了却扫不到」是唯一会响的地方，所以不跟其他名单「少了只提示」走。
  *
  * 普通 Node HTTP 只许走 appFetch（`check:network-entry` 管），派发账看得见；但看得见不等于先问过、先记过账。
  * 所以每个伸手去拿发请求函数的文件都登记在 `HTTP_SENDERS`：会下付费单的写明在哪道准入后面，其余写明为什么不花钱。
@@ -54,6 +55,7 @@ const REGISTRY: Record<string, Entry> = {
   "electron/director/mobileBridgeServer.ts#websocket": { disposition: "outside-paid-dispatch", reason: "手机遥控的本机 WebSocket 服务端，只收不发付费请求" },
   "electron/browser/media/browserViewMedia.ts#chromium-net": { disposition: "outside-paid-dispatch", reason: "内置浏览器里下载网页媒体（用户在浏览器里点的），不是生成提交" },
   "electron/diagnostics/diagnosticsFacts.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "导出诊断包时在 worker 线程里数工程节点数：只读本机工程文件、回传一个数字，不联网、不碰供应商，也不在任何付费派发的调用链上（用户点「导出诊断」才跑）" },
+  "electron/assets/phonePhoto.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "手机照片导入时在 worker 线程里解码：只收本机那张照片的字节、回传像素，不联网、不碰供应商（用户自己放照片才跑）" },
 };
 
 /** 能把请求发出去的函数：统一出口，和它上面几个会替人下付费单、自己不要准入的执行器。 */
@@ -232,8 +234,12 @@ describe("不经 appFetch 的出网口全部登记（派发账看得见，或不
     expect(missing, "新的不经 appFetch 的出网口：在付费派发里就要让派发账看得见（或改走 appFetch），否则在这里写清为什么不在付费派发里").toEqual([]);
   });
 
+  it("登记表不烂：登记了的出网口代码里都还在", () => {
+    expect(Object.keys(REGISTRY).filter((key) => !found.has(key))).toEqual([]);
+  });
+
   it("只有异步子进程能登记成 ledger（只有它有诊断通道替它记账）", () => {
-    const wrong = Object.entries(REGISTRY).filter(([key, entry]) => entry.disposition === "ledger" && found.has(key) && found.get(key) !== "child-process");
+    const wrong = Object.entries(REGISTRY).filter(([key, entry]) => entry.disposition === "ledger" && found.get(key) !== "child-process");
     expect(wrong.map(([key]) => key)).toEqual([]);
   });
 
@@ -255,8 +261,9 @@ describe("每个能发 HTTP 请求的文件都说清花不花钱", () => {
     .filter(({ file, source }) => httpSendersTaken(file, source).length > 0)
     .map(({ file }) => file);
 
-  it("新加一个会发请求的文件没登记就红", () => {
+  it("新加一个会发请求的文件没登记就红；登记了代码里已经没有的也红", () => {
     expect(senders.filter((file) => !HTTP_SENDERS[file]), "会花钱的先过准入（runTask / placeAppOrder），登记写 behind；不花钱的写 free 和为什么").toEqual([]);
+    expect(Object.keys(HTTP_SENDERS).filter((file) => !senders.includes(file))).toEqual([]);
   });
 
   it("写了 behind 的，那个文件里真有一道准入", () => {

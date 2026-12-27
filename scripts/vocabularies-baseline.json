@@ -825,7 +825,7 @@
         "placed",
         "unsupported"
       ],
-      "reason": "placeAspectRatio 把分镜 / 画布的比例意图落到某个模式真实比例键上的结果：placed = 落到了这个模式声明的一档，nearest = 没有这一档、用了同方向最接近的，unsupported = 这个模式没有画幅可选、语义槽已从参数里拿掉（诚实缺席），none = 参数里本来就没有比例意图。它只描述一次落地的结果，分镜整片画幅旁那句提示靠它判断发出去的是不是原话（storyboardShotScope 的 placeable），不持久化、不进请求；和 resolveAspectRatioChoice 的 ok/失败原因不是一回事（那是宿主翻译单值），所以不复用。2026-10-05 加，2026-12-27 加 nearest。",
+      "reason": "placeAspectRatio 把分镜 / 画布的比例意图落到某个模式真实比例键上的结果：placed = 落到了这个模式声明的一档，nearest = 没有这一档、用了同方向最接近的，unsupported = 这个模式没有画幅可选、语义槽已从参数里拿掉（诚实缺席），none = 参数里本来就没有比例意图。它只描述一次落地的结果，分镜每一行的画面框和那句提示靠它判断发出去的是不是原话（storyboardSentAspect），不持久化、不进请求；和 resolveAspectRatioChoice 的 ok/失败原因不是一回事（那是宿主翻译单值），所以不复用。2026-10-05 加，2026-12-27 加 nearest。",
       "site": "electron/shared/aspectRatioValue.ts::type:AspectRatioPlacement/property:outcome/type-union"
     },
     {
@@ -2200,15 +2200,6 @@
       ],
       "reason": "干活的一方（ComfyUI ws）写进「报数栏」的阶段：服务器队列排队中、逐节点执行中。2026-12-18 进度按来源分栏：从原 GenerationProgressPhase 拆出，只有报数一报能填它，轮询的心跳盖不掉；两组的并集仍叫 GenerationProgressPhase，给读进度的人用。",
       "site": "src/workbench/observability/narrate.ts::type:VendorProgressPhase/type-union"
-    },
-    {
-      "members": [
-        "finale",
-        "idle",
-        "running"
-      ],
-      "reason": "**引导动画**播放态，finale 是动画收尾帧，纯 UI。",
-      "site": "src/workbench/onboarding/journeyTourStore.ts::type:TourPhase/type-union"
     },
     {
       "members": [
