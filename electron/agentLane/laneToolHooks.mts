@@ -79,14 +79,15 @@ export function createLaneToolHooks(deps: {
     );
     if (rejected !== undefined) return { block: true, reason: rejected };
 
+    const displayArgs = options.toolLifecycle?.displayArgs?.(toolCallId) ?? args;
     const target = contract?.targetKind;
     const revision = target === 'document' || target === 'timeline' ? consumedContext()?.preconditions?.[target] : undefined;
-    trace.phase?.approval(toolCallId, args, revision);
+    trace.phase?.approval(toolCallId, displayArgs, revision);
     if (gate) {
       const exhausted = toolName === ASK_USER_VERB_NAME ? turn.batch.exhausted() : undefined;
-      const askArgs = exhausted && isRecord(args)
-        ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
-        : args;
+      const askArgs = exhausted && isRecord(displayArgs)
+        ? { ...displayArgs, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
+        : displayArgs;
       const decision = gate.preflight(
         { toolCallId, toolName, args: askArgs, forceConfirmation, nothingToRevoke: options.toolLifecycle?.nothingToRevoke?.(toolCallId) },
         signal,
