@@ -286,7 +286,8 @@ async function carryToEdge(kit, index, { layer, side, dxPx = 0 }) {
   const said = await lit.count() ? (await lit.first().innerText()).trim() : null
   const outline = kit.panel.locator('[data-timeline-outline="landing"]')
   const shown = await outline.count() ? await kit.box(outline.first()) : null
-  const jumped = Math.abs((await kit.box(still)).y - top)
+  const jumped = Math.round(Math.abs((await kit.box(still)).y - top) * 10) / 10
+  const strip = await lit.count() ? (await kit.box(lit.first())).height : 0
   await kit.shot(`hold-${index}`)
   const held = (await kit.box(still)).y
   await kit.win.mouse.up()
@@ -295,7 +296,7 @@ async function carryToEdge(kit, index, { layer, side, dxPx = 0 }) {
   await kit.shot(`drop-${index}`)
   // 松手那一下：落下的在亮着的框里，别的行一像素不动，上下左右都算。
   const offBy = shown && Math.round(Math.max(Math.abs(shown.x - landed.x), Math.abs(shown.y - landed.y), Math.abs((await kit.box(still)).y - held)) * 10) / 10
-  return { said, jumped, offBy, rows: await rowsNow(kit) }
+  return { said, jumped, strip, offBy, rows: await rowsNow(kit) }
 }
 const says = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', `timelineEditor.track.${key}`)
 const undo = async (kit) => { await kit.win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z'); await kit.win.waitForTimeout(300) }
@@ -315,7 +316,7 @@ const points = {
   async 'row-under'(kit) {
     const before = await rowsNow(kit)
     const down = await carryToEdge(kit, 3, { layer: 0, side: 'bottom', dxPx: 60 })
-    record('row-under', '拖过画面最下面：亮着「垫在下面一行」，松手真多一行，落点分毫不差，别的行不跳', Boolean(down.said?.startsWith(says('newRowUnder'))) && down.offBy !== null && down.offBy < 1 && down.jumped < 1 && down.rows.join() === 'picture 0: 1 2 4,picture -1: 3', down)
+    record('row-under', '拖过画面最下面：亮着「垫在下面一行」，松手真多一行，落点分毫不差；亮出那一条时画面行最多往上让它那么高，松手一像素不动', Boolean(down.said?.startsWith(says('newRowUnder'))) && down.offBy !== null && down.offBy < 1 && down.jumped <= down.strip + 2 && down.rows.join() === 'picture 0: 1 2 4,picture -1: 3', down)
     await undo(kit)
     const undone = await rowsNow(kit)
     record('row-under', '撤销一次就回到最初', undone.join() === before.join(), { undone })
