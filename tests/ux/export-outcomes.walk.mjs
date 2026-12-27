@@ -35,6 +35,7 @@ import { uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const { desktopT } = load('../../electron/desktopStrings.ts', import.meta.url)
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
@@ -116,7 +117,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
   const button = (busy) => win.locator(`[data-export-busy="${busy}"]`).first()
   const startExport = async () => {
     await button(false).waitFor({ timeout: stationTimeout({ operations: 2 }) })
-    await button(false).click()
+    await startPreviewExport(win)
   }
   const left = () => (fs.existsSync(exports) ? fs.readdirSync(exports) : [])
   const films = () => left().filter((file) => file.endsWith('.mp4'))

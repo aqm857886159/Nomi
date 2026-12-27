@@ -946,7 +946,7 @@ try {
     const checked0 = await toggle.getAttribute('aria-checked')
     await clickOrFail(toggle, '#37 切掉一个面板')
     await win.keyboard.press('Escape')
-    await win.locator('.workbench-preview-player__control-bar').first().click({ position: { x: 300, y: 20 } })
+    await win.locator('[data-testid="editing-surface-stage"]').first().click({ position: { x: 20, y: 20 } })
     // 布局撤销绑的是 metaKey（现役：PreviewWorkspace 只认 Cmd+Z；Windows 上 Ctrl+Z 归时间轴撤销，main 上同样如此）。
     await win.keyboard.press('Meta+z')
     await clickOrFail(layoutTrigger, '#37 再开布局菜单看')
@@ -955,18 +955,21 @@ try {
     parity2.layoutUndo = 'toggle → cmd+z restored'
 
     // #33 播放控件：播放 / 暂停、逐帧、静音、全屏。
-    const bar = win.locator('.workbench-preview-player__control-bar').first()
+    const bar = win.locator('[data-preview-controls]').first()
     await clickOrFail(bar.getByRole('button', { name: '播放' }), '#33 播放')
     await expect(bar.getByRole('button', { name: '暂停' }), '#33 播放后没变暂停').toBeVisible({ timeout: stationTimeout() })
     await clickOrFail(bar.getByRole('button', { name: '暂停' }), '#33 暂停')
-    const timeText = () => bar.locator('[data-control-scope="transport"] span').first().innerText()
+    const timeText = () => bar.locator('[data-preview-timecode] b').innerText()
     const t0 = await timeText()
     await clickOrFail(bar.getByRole('button', { name: '下一帧' }), '#33 下一帧')
     await clickOrFail(bar.getByRole('button', { name: '下一帧' }), '#33 下一帧')
     await clickOrFail(bar.getByRole('button', { name: '上一帧' }), '#33 上一帧')
-    await clickOrFail(bar.getByRole('button', { name: '静音' }), '#33 静音')
-    await expect(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute') }), '#33 静音后按钮没翻面').toBeVisible()
-    await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute') }), '#33 解除静音')
+    // 静音在喇叭小条里。
+    await clickOrFail(bar.locator('[data-preview-volume]'), '#33 点喇叭')
+    await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.mute'), exact: true }), '#33 静音')
+    await expect(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute'), exact: true }), '#33 静音后按钮没翻面').toBeVisible()
+    await clickOrFail(win.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.unmute'), exact: true }), '#33 解除静音')
+    await clickOrFail(bar.locator('[data-preview-volume]'), '#33 收起喇叭')
     await clickOrFail(bar.getByRole('button', { name: '全屏' }), '#33 全屏')
     await expect.poll(() => win.evaluate(() => Boolean(document.fullscreenElement)), { message: '#33 全屏没进去', timeout: stationTimeout() }).toBe(true)
     expect(await launched.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((one) => one.isFullScreen())), '#33 走查占走了整块屏幕（_quietWalk.cjs 该拦住）').toBe(false)
@@ -977,7 +980,7 @@ try {
 
     // #34 文字层：加一条字幕、在画面上拖动、双击改字。
     await clickOrFail(bar.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.addText') }), '#34 打开「文字」')
-    await clickOrFail(bar.getByRole('menuitem', { name: '字幕' }), '#34 加字幕')
+    await clickOrFail(win.getByRole('menuitem', { name: '字幕' }), '#34 加字幕')
     // 新加的字幕直接进编辑态（现役：addText 后立刻 setEditingTextId），先写一句再拖。
     const firstEditor = win.locator('.workbench-preview-player textarea').first()
     await expect(firstEditor, '#34 加字幕后没进编辑').toBeVisible({ timeout: stationTimeout() })

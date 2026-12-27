@@ -1,0 +1,26 @@
+{
+  "id": "preview-select-clip",
+  "feature": "剪辑页，时间轴上 24 段片子：右边那张卡是和 Nomi 的对话时点一镜，再点另一镜，量按下到右边画出这一镜的属性；主数取慢的那一下",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": [
+    "--scales",
+    "M",
+    "--scenarios",
+    "preview-select-clip",
+    "--warmup",
+    "1"
+  ],
+  "scale": "时间轴 24 个视频片段（每段 60 帧 / 2.5s，项目 96 节点）",
+  "metrics": [
+    "response",
+    "longTasks"
+  ],
+  "budget": 100,
+  "budgetStatus": "proposed",
+  "budgetBasis": "人对「点了有反应」的感知阈值约 100ms（RAIL / Nielsen）；仓库默认预算「操作到可见反馈 ≤100ms」（docs/engineering/perf-scenarios.md）",
+  "group": "⑩ 预览播放",
+  "measurement": {
+    "state": "pending",
+    "reason": "实现线已在本机量过 5 次并把数字贴进 PR；基线待协调会话在安静窗口用 --update-baseline 写入（实现线不许写基线）"
+  }
+}

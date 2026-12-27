@@ -12,7 +12,7 @@ import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { saveWorkspaceProject } from '../workspace/workspaceRepository'
 import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
-import { restoredTimelineHeight } from '../../src/workbench/preview/panelLayout'
+import { editingPanelLayoutSchema, restoredEditingLayout } from '../../src/workbench/preview/panelLayout'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
 import type { TimelineClip } from '../../src/workbench/timeline/timelineTypes'
@@ -363,9 +363,8 @@ describe('老版本真存出来的项目照旧', () => {
     if (!lastShot) expected.textClips = saved.timeline.textClips
     else expect([...now].filter(([id, at]) => at.startFrame !== opened.get(id)!.startFrame).map(([id]) => id)).toContain(lastShot.id)
     for (const [key, value] of Object.entries(expected)) expect(JSON.stringify(saved.timeline[key]), key).toBe(JSON.stringify(value))
-    // 没拖过的面板打开时换成新的默认高度。
-    const layout = before.editingPanelLayout as { timelineHeight: number } | undefined
-    if (layout) layout.timelineHeight = restoredTimelineHeight(layout.timelineHeight)
+    // 没拖过的面板打开时换成新的默认大小，拖过的照旧；属性栏那一格去掉了。
+    if (before.editingPanelLayout) before.editingPanelLayout = restoredEditingLayout(editingPanelLayoutSchema.parse(before.editingPanelLayout))
     for (const key of ['workbenchDocuments', 'activeDocumentId', 'categories', 'editingPanelLayout', 'storyboardDesignsByDocumentId'].filter((key) => key in before)) {
       expect(JSON.stringify((saved as unknown as Record<string, unknown>)[key]), key).toBe(JSON.stringify(before[key]))
     }

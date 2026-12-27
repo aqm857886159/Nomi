@@ -8,8 +8,8 @@
 //   2. 面板头部右端换成「收起 · 浮窗 · 停靠」三选一（AgentPanelHeaderSlotContext），浮窗窄时收进「⋯」；
 //   3. 快捷键：Mod+J 打开并聚焦输入框；Mod+\ 当前页在「打开 ↔ 收起」之间切（打开 = 回到上次选的摆法）；
 //   4. 浮窗的坐标系：工作区给的「浮层位」（生成页 = 画布那一格，让开底边时间轴），没给就是整块内容区。
-// 窄窗档（窗口宽 < NARROW_TIER_WIDTH，WindowNarrow 板）：这里挂唯一的 matchMedia，写 agentFormStore.windowNarrow；
-// 停靠的页此刻显示成收起、点开是浮窗，形态切换里「停靠」变灰。这里只调动作（openAgent / collapseAgent / chooseAgentPlacement），
+// 窄窗档（窗口宽 < NARROW_TIER_WIDTH，WindowNarrow 板）：这里挂唯一的 matchMedia，写剪辑页以外三页的窄不窄；
+// 剪辑页的「停靠」是它自己那张右卡，放不放得下由 PreviewWorkspace 量那一排。停靠的页此刻显示成收起、点开是浮窗，形态切换里「停靠」变灰。这里只调动作（openAgent / collapseAgent / chooseAgentPlacement），
 // 只读 useShownForm / shownForm——手里没有形态可以传，「窄窗写不写存档」归 store 管。
 // 拖动、改大小、出界约束全交给 react-rnd；窗口缩小后的「夹回可见区」在渲染时算（不回写），见 agentFormStore.clampRect。
 import React, { type JSX } from 'react'
@@ -17,7 +17,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
-import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture } from '@tabler/icons-react'
+import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture, IconX } from '@tabler/icons-react'
 import { ICON_TIERS, NomiAgentFace, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
@@ -46,7 +46,7 @@ import {
   shownForm,
   useAgentFormStore,
   useAgentNarrowMotion,
-  useAgentWindowNarrow,
+  useAgentNarrow,
   useShownForm,
   type AgentForm,
   type AgentFormSurface,
@@ -76,9 +76,21 @@ function useAreaSize(node: HTMLElement | null): { width: number; height: number 
 /** 面板头部右端：形态互切（停靠 ↔ 小窗）· 收起 两颗单层 28×28 按钮（UxU1AgentTopbar 板 agent.header.crisp-single-tier）。 */
 function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentForm }): JSX.Element {
   const { t } = useTranslation()
-  const narrow = useAgentWindowNarrow()
+  // 剪辑页的停靠放不下时点开的也是那张卡，照样能选回去。
+  const tight = useAgentNarrow(surface)
+  const narrow = tight && surface !== 'preview'
   const nextPlacement = form === 'dock' ? 'float' : 'dock'
   // data-agent-form-to 写动作（float / dock / collapse），与单层 28×28 头部历史钮同尺（size-7 + 16px tool 档图标）。
+  const collapse = {
+    key: 'collapse',
+    to: 'collapse' as const,
+    label: t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: `${MOD}\\` }),
+    // 剪辑页窗口窄、点纸人叫出来的那张卡，右上角是「×」；宽窗里不放，收起在顶栏。
+    icon: surface === 'preview' && form === 'dock'
+      ? <IconX size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
+      : <IconLayoutSidebarRightCollapse size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
+    blocked: false,
+  }
   const options: { key: string; to: 'collapse' | 'float' | 'dock'; label: string; icon: JSX.Element; blocked: boolean }[] = [
     nextPlacement === 'float'
       ? {
@@ -95,13 +107,7 @@ function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentF
           icon: <IconLayoutSidebarRight size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
           blocked: narrow,
         },
-    {
-      key: 'collapse',
-      to: 'collapse',
-      label: t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: `${MOD}\\` }),
-      icon: <IconLayoutSidebarRightCollapse size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
-      blocked: false,
-    },
+    ...(surface === 'preview' && form === 'dock' && !tight ? [] : [collapse]),
   ]
   const narrowHint = t('appShell.agent.dockNarrow', { width: NARROW_TIER_WIDTH })
   return (
@@ -236,15 +242,15 @@ export function ShellAgentHost({
     openAgent(surface)
     requestResidentComposerFocus()
   }, [surface])
-  const narrow = useAgentWindowNarrow()
-  const narrowMotion = useAgentNarrowMotion()
+  const narrow = useAgentNarrow(surface) && surface !== 'preview'
+  const narrowMotion = useAgentNarrowMotion(surface)
   const restoring = narrowMotion === 'restore'
   const [ownLayer, setOwnLayer] = React.useState<HTMLDivElement | null>(null)
   const [hidden, setHidden] = React.useState<HTMLDivElement | null>(null)
   const layer = layerTarget ?? ownLayer
   const area = useAreaSize(layer)
 
-  // 「面板占不占位」是显示态 projectAgentDockCollapsed（Agent layout.read 的 visibility.assistant 读它）。
+  // 「面板占不占位」是显示态 projectAgentDockCollapsed（助手读布局时右边那张卡开没开读它）。
   // 形态是它的写入者：collapsed ⇔ 收起。单向驱动；这是挂载 / 切页 / 窗口变化时的显示同步，**不让项目落盘**——
   // setProjectAgentDockCollapsed 在布局登记表里是 display 层，结构上碰不到落盘那份（跟机器走，2026-11-13）。
   React.useEffect(() => {
@@ -252,7 +258,7 @@ export function ShellAgentHost({
     const collapsed = form === 'collapsed'
     if (store.projectAgentDockCollapsed !== collapsed) store.setProjectAgentDockCollapsed(collapsed)
   }, [form])
-  // 别处叫回面板（任务中心「定位到制作」、Agent 自己的 layout.write）：人要 Nomi 出来 = 打开（回到这一页上次选的摆法）。
+  // 别处叫回面板（任务中心「定位到制作」、助手自己改布局）：人要 Nomi 出来 = 打开（回到这一页上次选的摆法）。
   // 看的是「叫回」计数（agentRecallNonce），不是 projectAgentDockCollapsed 的翻转：重开项目时那个投影会被还原 / 重置翻一下，
   // 按翻转去猜，面板就会在用户什么也没点时自己弹成浮窗（评测 j5 重开项目后浮窗盖住生成钮）。
   React.useEffect(() => useWorkbenchStore.subscribe((state) => state.agentRecallNonce, () => {
@@ -272,9 +278,9 @@ export function ShellAgentHost({
   // 留着的标记会让之后某次手动停靠凭空再播一遍。
   React.useEffect(() => {
     if (!narrowMotion) return undefined
-    const timer = window.setTimeout(clearAgentNarrowMotion, NARROW_MOTION_CLEAR_MS)
+    const timer = window.setTimeout(() => clearAgentNarrowMotion(surface), NARROW_MOTION_CLEAR_MS)
     return () => window.clearTimeout(timer)
-  }, [narrowMotion])
+  }, [narrowMotion, surface])
   // Mod+J：打开并聚焦输入框（代替被删掉的那条常驻输入条）。Mod+\：收起 / 展开 Nomi（快捷键表原话）——开着就收起，
   // 收着就打开到上次选的摆法，和点顶栏 Nomi 入口同一个动作（用户 2026-11-14「收起再打开回到上次选的」）；选停靠 / 浮窗只在形态切换和菜单里。
   // 聚焦只发请求，由输入框的主人自己落焦点（residentComposerFocus）——外壳不在页面里找输入框。

@@ -12,6 +12,8 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
+import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
@@ -55,19 +57,29 @@ function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.El
   )
 }
 
+/** 说这句话时选着的那一段：「镜 09」。片子里已经没有它了就不写。 */
+function AboutClip({ id }: { id: string }): JSX.Element | null {
+  const clip = useWorkbenchStore((state) => state.timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === id))
+  const name = useSpokenClipName()(useTimelineClipName(clip), true)
+  return clip ? <b className="mr-1.5 font-semibold" data-v4-about-clip="true">{name}</b> : null
+}
+
 export function V4UserBubble({
   text,
   chips,
+  aboutClipId,
   darkMode = false,
 }: {
   text: string
   chips?: readonly V4Chip[]
+  aboutClipId?: string
   darkMode?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   const lines = text.split(/\r?\n/)
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
+  const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
   const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
     : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : value
   return (
@@ -89,13 +101,13 @@ export function V4UserBubble({
       {lines.length > 12 ? (
         <details className="group/user-input">
           <summary className="cursor-pointer list-none">
-            <span className="block whitespace-pre-wrap group-open/user-input:hidden">{renderContent(lines.slice(0, 12).join('\n'))}</span>
+            <span className="block whitespace-pre-wrap group-open/user-input:hidden">{about}{renderContent(lines.slice(0, 12).join('\n'))}</span>
             <span className="text-micro group-open/user-input:hidden">{t('agentPanelV4.expand')}</span>
             <span className="hidden text-micro group-open/user-input:inline">{t('agentPanelV4.collapse')}</span>
           </summary>
-          <p className="m-0 whitespace-pre-wrap">{renderContent(text)}</p>
+          <p className="m-0 whitespace-pre-wrap">{about}{renderContent(text)}</p>
         </details>
-      ) : <p className="m-0 whitespace-pre-wrap">{renderContent(text)}</p>}
+      ) : <p className="m-0 whitespace-pre-wrap">{about}{renderContent(text)}</p>}
     </div>
   )
 }

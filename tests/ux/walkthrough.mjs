@@ -9,6 +9,7 @@ import { paidProviderKey, paidSpendOpenedBy } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { startPreviewExport } from "./_previewExport.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const shotsDir = path.join(repoRoot, "tests/ux/shots");
@@ -90,7 +91,7 @@ try {
   try {
     await win.getByRole("button", { name: "预览", exact: false }).first().click();
     await win.waitForTimeout(1200);
-    await win.getByRole("button", { name: "导出 MP4", exact: false }).first().click();
+    await startPreviewExport(win);
     console.log("EXPORT_CLICKED, 等待 ffmpeg…");
     let toast = "";
     for (let i = 0; i < 45; i++) {

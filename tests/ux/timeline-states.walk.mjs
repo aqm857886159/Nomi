@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { longTimeline, shotClipId } from './_longTimeline.mjs'
-import { collapseGenerationTimeline, switchWorkspace } from './_shell.mjs'
+import { collapseGenerationTimeline, railDrawerPanel, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -46,7 +46,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
   const box = (element) => { const { left, top, width, height } = element.getBoundingClientRect(); return { left, top, width, height } }
   const row = root.querySelector('[data-timeline-toolbar-row]')
   return {
-    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length), groups: root.querySelectorAll('[data-control-scope], .workbench-preview-player__control-group').length },
+    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length), groups: root.querySelectorAll('[data-control-scope]').length },
     tools: [...root.querySelectorAll('[data-toolbar-item], [data-timeline-collapse]')].map((tool) => ({
       item: tool.dataset.toolbarItem ?? 'collapse', ...box(tool), disabled: Boolean(tool.disabled), text: tool.innerText.replace(/\s+/g, ' '), name: tool.getAttribute('aria-label') ?? tool.innerText, pressed: tool.getAttribute('aria-pressed'),
     })).sort((a, b) => a.left - b.left),
@@ -161,14 +161,13 @@ try {
   await clipAt(5).click()
   await expectAbsent(why, { provenBy: whyProof, message: '看过了接着干活，那条字就收走' })
   await win.mouse.move(5, 5)
-  await until('中间变成「重新生成镜 05」，删除亮了，前四颗一像素没挪', now, (seen) => {
-    const again = seen.tools.find((entry) => entry.item === 'regenerate')
+  await until('选中好好的一镜：中间空着，删除亮了，前四颗一像素没挪', now, (seen) => {
     const remove = seen.tools.find((entry) => entry.item === 'delete')
-    return [items(seen) === ALWAYS('regenerate') ? '' : items(seen), again?.text.trim() === uiTextWith(LOCALE, 'timelineEditor.toolbar.regenerate', { clip: shot(5) }) ? '' : again?.text, !remove.disabled && remove.left === idle.left ? '' : `删除在 ${remove.left}，原来 ${idle.left}`].filter(Boolean)
+    return [items(seen) === ALWAYS() ? '' : items(seen), !remove.disabled && remove.left === idle.left ? '' : `删除在 ${remove.left}，原来 ${idle.left}`].filter(Boolean)
   })
   await snapTo(win, '21-selected')
   await clipAt(REPORTED).click()
-  await until('选中正在生成的那一镜：「重新生成」在，但点不了', now, ({ tools }) => (tools.find((entry) => entry.item === 'regenerate')?.disabled ? [] : ['还能点']))
+  await until('选中正在生成的那一镜：中间也空着', now, (seen) => (items(seen) === ALWAYS() ? [] : [items(seen)]))
 
   console.log('\n【更多】')
   await tool('more').click()
@@ -215,7 +214,7 @@ try {
   await win.mouse.move(5, 5)
   await snapTo(win, '23-fit-selected')
 
-  // 选中的还是第 9 镜，中间写着「重新生成镜 09」；有一镜没成时的窄窗，在最后那个项目里看。
+  // 选中的还是第 9 镜，中间空着；有一镜没成时的窄窗，在最后那个项目里看。
   console.log('\n【窄窗】')
   await win.keyboard.press('Escape')
   for (const width of [1060, 1024, 700]) {
@@ -228,7 +227,7 @@ try {
       seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
     ].filter(Boolean)
     await until(`窗口 ${width}：工具一颗不少，谁也不压谁、不用横着滚，窄到放不下先收滑杆`, now, fits)
-    // 剪辑页播放条：地方不够先收「文字」两个字，再收总长；全屏一直在最右边，点得到。
+    // 剪辑页片子上的按钮：地方不够先收字，再收总长；全屏一直在最右边，点得到。
     await until(`窗口 ${width}：播放条的按钮一颗没压扁，全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
     for (const button of [win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first(), tool('more')]) await button.click({ trial: true, timeout })
     ok(`窗口 ${width}：全屏、更多都点得到`)
@@ -244,7 +243,7 @@ try {
   await collapseGenerationTimeline(win, '生成页')
   await clickOrFail(win.locator('[data-timeline-strip]').first(), '点开时间轴')
   await expectVisible(lower, '生成页下面的时间轴')
-  await until('同一条工具条，最右边多一颗「收起」', () => readPanel(lower), (seen) => (items(seen) === ALWAYS('regenerate', 'generation') ? [] : [items(seen)]))
+  await until('同一条工具条，最右边多一颗「收起」', () => readPanel(lower), (seen) => (items(seen) === ALWAYS('', 'generation') ? [] : [items(seen)]))
   await win.mouse.move(5, 5)
   await snapTo(win, '24-generation')
   // 上沿的把手：往下拖就矮，双击回到贴着内容的高度。
@@ -262,9 +261,10 @@ try {
   await win.mouse.move(5, 5)
   await clickOrFail(lower.locator('[data-toolbar-item="more"]'), '生成页点「更多」')
   await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
-  await expect(win.locator('.workbench-preview-source [role="tab"]').nth(1), '添加配乐：带到预览页左栏「素材」').toHaveAttribute('aria-selected', 'true')
-  const songs = win.locator('.workbench-preview-source [role="button"][aria-label]')
-  await until('生成页也加得了配乐：更多 → 添加配乐，带到预览页左栏「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
+  const assets = railDrawerPanel(win, 'assets')
+  await expectVisible(assets, '添加配乐：带到剪辑页，打开最左边的「素材」')
+  const songs = assets.locator('[role="button"][aria-label]')
+  await until('生成页也加得了配乐：更多 → 添加配乐，带到剪辑页、打开最左边的「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
   await snapTo(win, '26-add-music')
   const music = panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]')
   const before = await music.count()
@@ -285,7 +285,7 @@ try {
 
 const LONG_NAME = EN ? 'She stays on the platform long after the last night train leaves' : '雨夜车站里最后一班车开走以后她还站在原地'
 const NARROW = 'timeline-states-narrow'
-const NARROW_STATES = [[1, 'lost-shot', 'lost regenerate'], [2, 'failed-shot', 'failed regenerate'], [3, 'lost', 'lost regenerate'], [4, 'failed', 'failed regenerate'], [5, 'generating', 'regenerate'], [6, 'fine', 'regenerate']]
+const NARROW_STATES = [[1, 'lost-shot', 'lost regenerate'], [2, 'failed-shot', 'failed regenerate'], [3, 'lost', 'lost regenerate'], [4, 'failed', 'failed regenerate'], [5, 'generating', ''], [6, 'fine', '']]
 /** 有镜号的是前两镜。 */
 const NUMBERED = 2
 /** 分镜表只留前两镜，它们有镜号（镜号按表里的位置编，所以留的得是最前面的）；后四镜不在表里，工具条只能写它们的长名字。 */
@@ -308,7 +308,7 @@ async function pickEachState() {
     for (const [number, state, middle] of NARROW_STATES) {
       await strip.locator(`[data-testid="timeline-clip"][data-clip-id="${shotClipId(number)}"]`).click()
       await page.mouse.move(5, 5)
-      await until(`${where} ${width}、${state}：每两样都不叠，图标没压扁，不用横着滚，「重新生成」「看全片」「＋」「更多」整颗露在外面${number <= NUMBERED ? '，镜号写得全' : ''}`, () => readPanel(strip), (now) => [
+      await until(`${where} ${width}、${state}：每两样都不叠，图标没压扁，不用横着滚，该有的钮整颗露在外面${number <= NUMBERED ? '，镜号写得全' : ''}`, () => readPanel(strip), (now) => [
         items(now) === ALWAYS(middle, where) ? '' : items(now), ...crowded(now), ...sliderWrong(now),
         now.said.length === 0 || now.said[0].title.includes(number <= NUMBERED ? shot(number) : LONG_NAME) ? '' : `停上去的名字是「${now.said[0].title}」`,
         number <= NUMBERED && (!now.said[0]?.room || now.said[0].cut > 1) ? '镜号没写全' : '',
@@ -324,7 +324,7 @@ async function pickEachState() {
       await snap.click({ timeout })
       await expect(snap, '吸附真点得到').toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
       await snap.click({ timeout })
-      for (const item of [state === 'generating' ? 'fit' : 'regenerate', 'zoom-in', 'fit', 'more']) await strip.locator(`[data-toolbar-item="${item}"]`).click({ trial: true, timeout })
+      for (const item of [...(middle ? ['regenerate'] : []), 'zoom-in', 'fit', 'more']) await strip.locator(`[data-toolbar-item="${item}"]`).click({ trial: true, timeout })
       ok(`${where} ${width}、${state}：吸附点两下又回来，别的钮也都点得到；面板 ${bar.width}，名字 ${said[0]?.room ?? '—'} 宽`)
     }
   }

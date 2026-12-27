@@ -155,6 +155,11 @@ export type AgentPanelV4ComposerProps = {
   mentionSearch?: PromptEditorProps['mentionSearch']
   onMentionSelect?: PromptEditorProps['onMentionSelect']
   onPopoverKeyDown?: SuggestionKeys['onKeyDown']
+  /**
+   * 剪辑页右边那张卡里的排法：第一行是形象、输入、发送；模型、技能、用量、权限在第二行。
+   * `brief` = 选着一段时平时只有第一行，光标进来或者写了东西，第二行才出来。不给 = 另外三页的排法。
+   */
+  card?: Readonly<{ placeholder: string; face?: React.ReactNode; ring?: React.ReactNode; brief?: boolean }>
 }
 
 /** 没交草稿 owner：空框、只读（只从类型上引用入口模块，几份测试只替换了入口那一个导出）。 */
@@ -184,7 +189,7 @@ export function AgentPanelV4Composer({
   skillSelected = false,
   focused = false,
   awaitingAnswer = false,
-  onEditorReady, mentionReferences, mentionSearch, onMentionSelect, onPopoverKeyDown,
+  onEditorReady, mentionReferences, mentionSearch, onMentionSelect, onPopoverKeyDown, card,
 }: AgentPanelV4ComposerProps): JSX.Element {
   const { t } = useTranslation()
   const value = React.useSyncExternalStore(draft.subscribe, draft.getSnapshot, draft.getSnapshot)
@@ -231,16 +236,54 @@ export function AgentPanelV4Composer({
   const canSend = !admitting && text !== '/' && Boolean(chips?.length || text)
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
   const stopping = running && !canSend
+  // 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
+  // 高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
+  // 取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。
+  // 2026-09-06 用户拍板补齐：灰只是长相，钮还是能按（Enter 也照样触发 submit），
+  // 那就还是在假装能发。空态直接 `disabled`——点不动、键盘跳过、读屏念「已停用」，
+  // 长相和行为这才是同一件事。
+  //
+  // running 态：**框里有字就是「发送」，空着才是「停止」**（2026-09-22）。此前 running 态这颗钮
+  // 恒为「停止」——于是有卡在等他、他打了一句话再点这颗钮时，那句话留在框里没发出去，
+  // 回合反而被停掉（真机走查 `agent-spend-waiting-owner` 当场抓到；提问卡那条也是同一个现象）。
+  // 回车一直是「发送」（`laneComposerIntent` 的 primary = steer），同一个框上的钮却是相反的意思，
+  // 就是一功能两个家。想停的人框里本来就是空的；打了字的人要的是把这句话送到。
+  const sendButton = (
+    <button
+      type="button"
+      disabled={!running && !canSend}
+      aria-busy={admitting || undefined}
+      onClick={stopping ? onStop : () => { if (canSend) onSubmit?.() }}
+      aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
+      className={cn(
+        'grid shrink-0 place-items-center rounded-pill', card ? 'size-8' : 'size-7',
+        stopping
+          ? 'border-[1.5px] border-nomi-ink bg-nomi-paper text-nomi-ink'
+          : canSend
+            ? 'bg-nomi-ink text-nomi-paper'
+            : 'bg-nomi-ink-10 text-nomi-ink-40',
+      )}
+      data-v4-control="send"
+      data-v4-send-intent={stopping ? 'stop' : 'send'}
+    >
+      {stopping ? (
+        <span className="size-2.5 rounded-sm bg-nomi-ink" aria-hidden="true" />
+      ) : (
+        <IconArrowUp size={16} />
+      )}
+    </button>
+  )
   return (
     <div
       className={cn(
-        'relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper',
+        'group/ask relative flex shrink-0 flex-col overflow-visible rounded-nomi border border-nomi-line bg-nomi-paper',
         // 降一档只改**注意力**，不改能力：边框与文字淡下去，聚焦（用户真的点进来了）就复原。
         awaitingAnswer && !focused && 'border-nomi-line-soft opacity-60',
         focused && 'border-nomi-ink-40',
         dock && 'shadow-nomi-lg',
+        card && 'rounded-nomi-lg border-0 bg-nomi-ink-05',
       )}
-      style={{ minHeight: height, maxHeight: cap }}
+      style={card ? { maxHeight: cap } : { minHeight: height, maxHeight: cap }}
       data-v4-block="composer"
       data-board="slash.agent.enter-guard"
       {...TEXT_ACTION_INTENT_PROPS}
@@ -270,6 +313,9 @@ export function AgentPanelV4Composer({
         </div>
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>
+      {/* 两种排法里输入框都在同一个位置：换排法不重建它，正写着的字和光标都还在。 */}
+      <div className={card ? cn('flex min-h-14 flex-1 items-center gap-2 pr-2.5', card.face ? 'pl-2' : 'pl-4') : 'contents'}>
+      {card?.face}
       <PromptEditor
         owner={draft} editable={editable}
         onReady={handleEditorReady} slashMenu={slashMenu}
@@ -289,10 +335,13 @@ export function AgentPanelV4Composer({
             }
           }
         }}
-        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : running ? t('agentPanelV4.placeholderRunning') : t('agentPanelV4.placeholder')}
+        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t('agentPanelV4.placeholder'))}
         ariaLabel={t('agentPanelV4.message')}
-        className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]"
+        className={cn('min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]',
+          card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60')}
       />
+      {card ? sendButton : null}
+      </div>
       </ReferenceNamesContext.Provider>
       {/* 底栏是 composer 唯一**宽度随内容变**的一行：模型钮印的是真实模型名，
           从「选择模型」到 `moonshot-v1-128k-vision-preview` 差了三倍。原来这一行
@@ -308,7 +357,10 @@ export function AgentPanelV4Composer({
           · 模型钮保底 56 宽、名字家族名先让、版本和型号最后让（WindowNarrow 板 composer.tight；AgentModelThinking 板 agent.composer.model-level）。
           2026-12-05 推理档位并进模型钮（单独的推理钮 + 分隔线删掉），这一排在 1100 / 1060 都不再挤。
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
-      <div className="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
+      <div
+        className={cn('h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]', card && '-mt-1 h-[34px] px-2 pb-1 pt-0',
+          card?.brief && !value && !chips?.length && !openPopover && 'hidden group-focus-within/ask:block')}
+      >
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
 
@@ -345,7 +397,7 @@ export function AgentPanelV4Composer({
                   aria-label={t('agentPanelV4.skill')}
                 >
                   <IconPackage size={16} />
-                  <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>
+                  {card ? null : <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>}
                 </V4Row>
               </span>
             </TooltipTrigger>
@@ -358,6 +410,7 @@ export function AgentPanelV4Composer({
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。
             模型钮按 data-v4-composer-spare 找它，量家族名能分到多宽（familyRoom）。 */}
         <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" data-v4-composer-spare="" />
+        {card?.ring}
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -378,41 +431,7 @@ export function AgentPanelV4Composer({
             <TooltipContent side="top" data-v4-permission-hint>{t(`agentPanelV4.permission.${permission}`)}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        {/* 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
-            高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
-            取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。
-            2026-09-06 用户拍板补齐：灰只是长相，钮还是能按（Enter 也照样触发 submit），
-            那就还是在假装能发。空态直接 `disabled`——点不动、键盘跳过、读屏念「已停用」，
-            长相和行为这才是同一件事。
-
-            running 态：**框里有字就是「发送」，空着才是「停止」**（2026-09-22）。此前 running 态这颗钮
-            恒为「停止」——于是有卡在等他、他打了一句话再点这颗钮时，那句话留在框里没发出去，
-            回合反而被停掉（真机走查 `agent-spend-waiting-owner` 当场抓到；提问卡那条也是同一个现象）。
-            回车一直是「发送」（`laneComposerIntent` 的 primary = steer），同一个框上的钮却是相反的意思，
-            就是一功能两个家。想停的人框里本来就是空的；打了字的人要的是把这句话送到。 */}
-        <button
-          type="button"
-          disabled={!running && !canSend}
-          aria-busy={admitting || undefined}
-          onClick={stopping ? onStop : () => { if (canSend) onSubmit?.() }}
-          aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
-          className={cn(
-            'grid size-7 shrink-0 place-items-center rounded-pill',
-            stopping
-              ? 'border-[1.5px] border-nomi-ink bg-nomi-paper text-nomi-ink'
-              : canSend
-                ? 'bg-nomi-ink text-nomi-paper'
-                : 'bg-nomi-ink-10 text-nomi-ink-40',
-          )}
-          data-v4-control="send"
-          data-v4-send-intent={stopping ? 'stop' : 'send'}
-        >
-          {stopping ? (
-            <span className="size-2.5 rounded-sm bg-nomi-ink" aria-hidden="true" />
-          ) : (
-            <IconArrowUp size={16} />
-          )}
-        </button>
+        {card ? null : sendButton}
       </V4Row>
       </div>
     </div>

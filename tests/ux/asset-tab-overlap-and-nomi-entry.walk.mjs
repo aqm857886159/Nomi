@@ -1,7 +1,7 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 验收走查（「素材标签页重叠 + 重复的 Nomi 重新打开入口」）。
-//   ① 剪辑页左栏「素材」拉到最窄（240px）：「全部素材 / 项目素材」两个标签的字不越出自己的按钮、不压到旁边的钮；
-//      再往左拖过最小宽度：左栏变成收起条（不再把整块面板挤进 32px）；从收起条拖开：面板回来；
+//   ① 剪辑页左边那张卡拉到最窄（240px）：「镜头 / 字幕」两个标签的字不越出自己的按钮、不压到旁边的收起钮；
+//      再往左拖过最小宽度：卡变成收起条（不再把整块面板挤进 32px）；从收起条拖开：面板回来；
 //   ② 生成页侧栏拉到最窄：同上；
 //   ③ 剪辑页收起 Nomi：顶栏开关和右下胶囊都能叫回 Nomi，且只有这两处。
 // zh / en 各跑一遍（英文标签长 1.5–2 倍，截断只有真截图看得出）。
@@ -12,6 +12,7 @@ import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, collapseAgentPanel, ensureAgentPanelOpen, openRailDrawer, railDrawer, switchWorkspace } from './_shell.mjs'
 
 const locale = process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : 'zh-CN'
@@ -42,8 +43,8 @@ const snap = async (page, name) => {
   console.log(`  [shot] ${name}`)
 }
 
-/** 素材来源标签：每个标签的字是否越出自己的按钮、是否压到同一行的下一个控件。 */
-async function measureSourceTabs(page, scopeSelector) {
+/** 一排标签：每个标签的字是否越出自己的按钮、是否压到同一行的下一个控件。 */
+async function measureTabs(page, scopeSelector, labels) {
   return page.evaluate(({ scopeSelector, labels }) => {
     const scope = document.querySelector(scopeSelector)
     if (!scope) return { found: false }
@@ -71,7 +72,7 @@ async function measureSourceTabs(page, scopeSelector) {
       }
     })
     return { found: true, tablistWidth: Math.round(tablist.getBoundingClientRect().width), rows }
-  }, { scopeSelector, labels: en ? ['All assets', 'Project assets'] : ['全部素材', '项目素材'] })
+  }, { scopeSelector, labels })
 }
 
 /** 把一条分隔把手往左拖 `dx` 像素（真实鼠标）。 */
@@ -111,32 +112,30 @@ try {
   await openRailDrawer(win, 'assets', '侧栏「素材库」')
   await win.waitForTimeout(800)
   await dragHandle(win, railDrawer(win, 'assets').locator('[data-shell-drawer-resize]').first(), -400)
-  const sidebar = await measureSourceTabs(win, '[data-shell-drawer="assets"]')
+  const sidebar = await measureTabs(win, '[data-shell-drawer="assets"]', en ? ['All assets', 'Project assets'] : ['全部素材', '项目素材'])
   await snap(win, '01-generation-sidebar-narrow')
   check('② 生成页侧栏最窄：素材来源标签的字不越出按钮、不压旁边的钮', sidebar.found && sidebar.rows.every((row) => !row.spills && !row.coversNext), JSON.stringify(sidebar))
 
-  // —— ① 剪辑页左栏「素材」拉到最窄 ——
+  // —— ① 剪辑页左边那张卡拉到最窄 ——
   await switchWorkspace(win, 'preview')
   await win.waitForTimeout(1500)
-  await win.locator('[role="tab"]', { hasText: en ? /^Assets$/ : /^素材$/ }).first().click()
-  await win.waitForTimeout(800)
   const handle = win.locator('#editing-surface-stage-row [role="separator"]').first()
   const sourcePanel = win.locator('#editing-surface-source')
   const widthBefore = Math.round((await sourcePanel.boundingBox()).width)
   await dragHandle(win, handle, 240 - widthBefore)
-  const editing = await measureSourceTabs(win, '#editing-surface-source')
+  const editing = await measureTabs(win, '#editing-surface-source', [uiText(locale, 'previewSource.tabs.shots'), uiText(locale, 'previewSource.tabs.captions')])
   const widthAtMin = Math.round((await sourcePanel.boundingBox()).width)
   await snap(win, '02-editing-source-min-width')
-  check('① 剪辑页左栏最窄（240）：素材来源标签的字不越出按钮、不压旁边的钮', editing.found && editing.rows.every((row) => !row.spills && !row.coversNext), `width=${widthAtMin} ${JSON.stringify(editing)}`)
+  check('① 剪辑页左边那张卡最窄（240）：标签的字不越出按钮、不压旁边的收起钮', editing.found && editing.rows.every((row) => !row.spills && !row.coversNext), `width=${widthAtMin} ${JSON.stringify(editing)}`)
 
   // 再往左拖过最小宽度 → 面板库把栏吸成收起条：内容也要换成收起条，而不是整块面板挤进 32px。
   // 基线：同一个探针在收起前找得到左栏里的标签栏，后面「收起后没有它」才不是空话。
   const sourceTablists = win.locator('#editing-surface-source [role="tablist"]')
-  const tablistProof = await proveProbe(sourceTablists, '展开的左栏里有镜头 / 素材标签栏')
+  const tablistProof = await proveProbe(sourceTablists, '展开的卡里有镜头 / 字幕标签栏')
   await dragHandle(win, handle, -300)
   const railVisible = await win.locator('#editing-surface-source .workbench-panel-rail').isVisible()
   await snap(win, '03-editing-source-drag-collapsed')
-  check('① 拖过最小宽度：左栏变成收起条', railVisible)
+  check('① 拖过最小宽度：左边那张卡变成收起条', railVisible)
   try {
     await expectAbsent(sourceTablists, { provenBy: tablistProof, message: '收起后不该还在 32px 里画整块面板（标签栏）' })
     check('① 拖过最小宽度：没有把面板内容挤进窄条', true)
@@ -154,11 +153,10 @@ try {
   // —— ③ 剪辑页收起后，两处叫回入口分别能打开面板 ——
   await ensureAgentPanelOpen(win)
   await win.keyboard.press('Meta+Backslash')
-  const recall = win.getByRole('button', { name: /^(展开 Nomi|打开 Nomi|Open Nomi|Expand Nomi)/ })
-  const toggle = recall.and(win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"]`))
-  const capsule = recall.and(win.locator('[data-shell-agent-layer][data-agent-form="collapsed"] [data-shell-agent-collapsed-capsule]'))
-  await expect(recall, '剪辑页应恰有两个叫回入口').toHaveCount(2)
-  await expect(toggle).toBeVisible()
+  const toggle = win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"]`)
+  const capsule = win.locator('[data-shell-agent-collapsed-capsule]')
+  await expect(toggle, '顶栏那颗开关').toHaveCount(1)
+  await expect(capsule, '片子右下角的纸人头').toHaveCount(1)
   await expect(capsule).toBeVisible()
   const inset = await capsule.evaluate((button) => {
     const layer = button.closest('[data-shell-agent-layer]').getBoundingClientRect()

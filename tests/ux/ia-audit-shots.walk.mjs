@@ -288,7 +288,7 @@ try {
   await getWin().waitForTimeout(2000)
   // 源面板「镜头」tile 就是 <button draggable>，其 onClick 直接 addGenerationNodeToTimelineEnd(node)——
   // 点它即把该节点贴到时间轴尾（PreviewSourcePanel.tsx:91-94）。逐个点=真 clip，无需模拟拖放。
-  const sourceTiles = getWin().locator('.workbench-preview-source button[draggable="true"], button[draggable="true"][aria-label]')
+  const sourceTiles = getWin().locator('[data-testid="preview-source-shot"]')
   const tileCount = await sourceTiles.count().catch(() => 0)
   let clicked = 0
   for (let i = 0; i < Math.min(4, tileCount); i++) {

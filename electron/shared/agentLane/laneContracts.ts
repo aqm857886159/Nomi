@@ -135,6 +135,8 @@ export type LanePart =
        * 对话里一个字都看不到它，用户只能猜「到底用上没有」（2026-09-10 用户反馈 #6）。
        */
       readonly storyboardTarget?: StoryboardRequestTarget
+      /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
+      readonly aboutClipId?: string
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
       readonly skillKey?: string
