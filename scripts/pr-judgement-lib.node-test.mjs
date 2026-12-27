@@ -625,7 +625,7 @@ test('端到端：改了存盘格式时，正文缺少老项目实证双档拦�
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
   })
   assert.equal(run('1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：试过了', 'push').status, 1)
-  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移 ${head.slice(0, 10)}\n`
+  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移\n验收 HEAD：${head}\n`
   assert.equal(run(okBody, 'merge').status, 0)
 })
 
