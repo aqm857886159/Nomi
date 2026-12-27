@@ -77,6 +77,8 @@ before(() => {
   calls = path.join(home, 'calls.txt')
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()
   execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', repoRoot, work])
+  // 只有这个临时副本要在系统临时目录的深路径下检出旧项目夹具，不动开发者的 Git 设置。
+  if (process.platform === 'win32') git('config', '--local', 'core.longpaths', 'true')
   git('sparse-checkout', 'set', '--no-cone', '/*', '!/marketing/', '!/skills/', '!/docs/design/') // 素材 300 MB，挑门用不到，不落盘
   git('checkout', '-q', '--detach', head)
   fakeEveryGate()
