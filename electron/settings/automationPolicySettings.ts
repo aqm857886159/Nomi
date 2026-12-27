@@ -10,11 +10,7 @@ import { getSettingsRoot } from "./settingsRoot";
 
 const AUTOMATION_POLICY_FILE = "automation-policy.json";
 
-export {
-  DEFAULT_AUTOMATION_POLICY_SETTINGS,
-  normalizeAutomationPolicySettings,
-  type AutomationPolicySettings,
-} from "../shared/contracts/automationPolicyContract";
+export { type AutomationPolicySettings } from "../shared/contracts/automationPolicyContract";
 
 export function automationPolicySettingsPath(): string {
   return path.join(getSettingsRoot(), AUTOMATION_POLICY_FILE);

@@ -50,7 +50,7 @@ export const COLLAPSED_SHELL = '[data-agent-resident="true"][data-agent-collapse
 export const NOMI_ENTRY = '[data-shell-topbar] [data-shell-nomi-entry]'
 /** 收起后叫回 Nomi 的唯一入口 = 收着时的顶栏 Nomi 入口（没按下）。面板开着时这一条不匹配（入口还在，只是按下）。 */
 export const NOMI_ENTRY_COLLAPSED = `${NOMI_ENTRY}[aria-pressed="false"]`
-/** 面板头部「收起」= 形态三选一里的第一项。 */
+/** 面板头部「收起」。剪辑页宽窗的卡头上没有这一颗，收起用 `collapseAgentPanel`。 */
 export const COLLAPSE_BUTTON = '[data-agent-form-to="collapse"]'
 const TO_DOCK = '[data-agent-form-to="dock"]'
 const TO_FLOAT = '[data-agent-form-to="float"]'
@@ -125,7 +125,8 @@ export async function ensureAgentPanelOpen(win, label = '展开常驻 Agent 面�
 /** 收起常驻面板（收进顶栏 Nomi 入口），把画布整块还给用户（走查接下来要点画布上的东西时用）。已经收着就什么也不做。 */
 export async function collapseAgentPanel(win, label = '收起常驻 Agent 面板') {
   if (!(await win.locator(AGENT_PANEL).first().isVisible().catch(() => false))) return
-  await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), label)
+  // 点顶栏那颗：每一页都有它；剪辑页宽窗的卡头上没有「收起」。
+  await clickOrFail(win.locator(NOMI_ENTRY).first(), label)
   await expect(win.locator(NOMI_ENTRY_COLLAPSED).first(), `${label}：点完顶栏入口没回到收着`).toBeVisible()
 }
 

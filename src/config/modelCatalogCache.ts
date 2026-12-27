@@ -14,6 +14,7 @@ import { rowServesMode } from '../../electron/shared/modelPublication'
 import { toNonEmptyReadonlyArray, type NonEmptyReadonlyArray, type RemoteState } from '../../electron/shared/contracts/remoteState'
 import { getDesktopBridge } from '../desktop/bridge'
 
+/** @internal 只给测试用 */
 export const MODEL_REFRESH_EVENT = 'nomi-models-refresh'
 export type ModelQueryMode = ProfileKind | 'any-published'
 type RefreshDetail = 'openai' | 'anthropic' | 'all' | undefined
@@ -105,14 +106,12 @@ function emit(): void {
   for (const listener of [...store.listeners]) listener()
 }
 
-export function subscribeCatalogCache(listener: () => void): () => void {
+export function subscribeCatalogStore(listener: () => void): () => void {
   store.listeners.add(listener)
   return () => {
     store.listeners.delete(listener)
   }
 }
-
-export const subscribeCatalogStore = subscribeCatalogCache
 
 export function getCatalogStoreState(): CatalogStoreState {
   return store.state
@@ -336,7 +335,7 @@ export function notifyModelOptionsRefresh(_detail?: RefreshDetail): void {
   emit()
 }
 
-/** Complete test reset (clears revision watermark and lastGood cache while advancing generation). */
+/** Complete test reset (clears revision watermark and lastGood cache while advancing generation). @internal 只给测试用 */
 export function resetCatalogStoreForTests(): void {
   store.generation += 1
   store.lastAppliedMainRevision = 0
@@ -349,14 +348,11 @@ export function resetCatalogStoreForTests(): void {
   emit()
 }
 
+/** @internal 只给测试用 */
 export function keepUsableModelRows<T extends { availability?: { usable: boolean } }>(
   rows: readonly T[],
 ): T[] {
   return rows.filter((row) => row.availability?.usable === true)
-}
-
-export function peekCatalogHealth(): ModelCatalogHealthDto | null {
-  return currentLiveSnapshot()?.health ?? null
 }
 
 export function peekVendorDisplayName(vendorKey: string): string | undefined {
@@ -711,12 +707,7 @@ export function peekCatalogModelOptions(
   return null
 }
 
-export function hasCatalogRows(kind?: NodeKind): boolean {
-  const live = currentLiveSnapshot()
-  if (!live) return false
-  return snapshotModelsForKind(live, resolveCatalogKind(kind)).length > 0
-}
-
+/** @internal 只给测试用 */
 export function peekLastGoodModelOptions(
   kind?: NodeKind,
   requiredMode?: ModelQueryMode,
@@ -725,14 +716,6 @@ export function peekLastGoodModelOptions(
   const { cacheKey } = catalogOptionsKey(kind, mode)
   const kept = store.lastGoodOptionsByKey.get(cacheKey)
   return (kept as ModelOption[] | undefined) ?? null
-}
-
-export function optionsAfterReadFailure(
-  current: readonly ModelOption[],
-  kind?: NodeKind,
-  requiredMode?: ModelQueryMode,
-): readonly ModelOption[] {
-  return peekLastGoodModelOptions(kind, requiredMode) ?? current
 }
 
 function sameCollectionState(

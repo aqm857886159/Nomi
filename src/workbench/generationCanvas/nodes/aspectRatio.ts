@@ -47,8 +47,6 @@ export function commonRatioSortKey(rawValue: string, rawLabel: string): number {
   return idx >= 0 ? idx : COMMON_RATIO_ORDER.length;
 }
 
-export { preferredVideoAspect } from "../../../../electron/shared/aspectRatioValue";
-
 /**
  * 这种边算不算「比例规则要看的输入」（首帧 / 尾帧 / 参考；角色参考、风格参考、构图参考不算）。
  * 唯一判据：collectInputAspectRatios 数哪些边、连线时新边要不要触发重算（store/canvasConnectDerivations）都问它。

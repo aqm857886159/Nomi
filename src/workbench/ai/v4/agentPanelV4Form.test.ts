@@ -18,11 +18,11 @@ describe('B2c process contract', () => {
     expect(result[0]).toMatchObject({ kind: 'process', running: true, label: '加载分镜技能' })
   })
   // 2026-09-21：终态失败**留在它那一行下面**，不在对话流里另起一块（定稿 #4）。
-  // 收起的过程行会把那一行连同红条一起藏掉，所以带失败的那一段标 `failed` 并自己展开。
+  // 过程行一直收着，是哪一步没成写在那一行上。
   it('keeps an unresolved failure under its own row and keeps the answer', () => {
     const result = collapseV4Flow([tool('读取全文'), tool('写入 8 镜', 'output-error'), answer], t)
     expect(result.map(item => item.kind)).toEqual(['process', 'assistant'])
-    expect(result[0]).toMatchObject({ failed: true })
+    expect(result[0]).toMatchObject({ failed: expect.stringContaining('写入 8 镜') })
     const details = result[0]?.kind === 'process' ? result[0].details ?? [] : []
     expect(details.map(detail => detail.item.kind)).toEqual(['tool', 'tool', 'error'])
     expect(details[2]!.item).toMatchObject({ kind: 'error', reason: '无法读取' })

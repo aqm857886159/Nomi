@@ -93,8 +93,6 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/ai/onboarding/vendorAccountBalance.ts": ACCOUNT_READ,
   "electron/vendor/cost.ts": ACCOUNT_READ,
   "electron/catalog/directKeyCredential.ts": { free: "验密钥：只发 credentialProbePolicy 证明过零费用的探测" },
-  "electron/catalog/metasoVendor.ts": ACCOUNT_READ,
-  "electron/catalog/nativeEndpointProbe.ts": { free: "只发 GET，拿不存在的任务号问路由在不在" },
   "electron/connectors/tikhubRoute.ts": { free: "只探两条线路通不通，打的是不计费的健康端点" },
   "electron/localRuntime/localTextCapabilityProbe.ts": { free: "真叫一次模型，但 IPC 只放行本机已知的几个端口（isKnownLocalTextEndpoint）" },
   "electron/localRuntime/localTextEndpoints.ts": LOCAL_SERVICE,

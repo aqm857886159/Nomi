@@ -2,6 +2,7 @@
  "board": "PreviewNarrowPanels",
  "approvedOn": "2026-11-04",
  "stage": "built",
+ "supersededBy": "docs/design/boards/2026-12-27-editing-layout/EditingDesk.board.json",
  "approval": {
   "quote": "先收属性",
   "date": "2026-11-04",
@@ -11,12 +12,12 @@
  },
  "visualReview": "协调会话 2026-11-04 对过画布规则页与修前修后截图，Q1 交用户拍板（先收属性），其余按默认。实现后真包（打包产物）中英截图由实现线逐张看过：1280 开 Nomi 左栏 300 可读、空态正常折行、「收起」一行；1440 / 1100 数字对上；属性栏 200 宽时四种选中态没有被裁的读数。",
  "designCard": "docs/plan/2026-11-04-preview-narrow-panels.md",
- "sourceBoundary": "板源 = Claude Design 画布「规则与拍板」画板的原样副本（source/PreviewNarrowPanels.dc.html；画布里叫 Main.dc.html，入库改成板名）+ 画布索引公开版（source/canvas.json：只留这张画板；修前修后截图画板是真 App 截图，图不进仓库，看画布或走查 tests/ux/preview-narrow-panels.walk.mjs 现拍）。preview/PreviewNarrowPanels.html 是去掉画布外壳（运行时脚本）的静态页；",
+ "sourceBoundary": "板源 = Claude Design 画布「规则与拍板」画板的原样副本（source/PreviewNarrowPanels.dc.html；画布里叫 Main.dc.html，入库改成板名）+ 画布索引公开版（source/canvas.json：只留这张画板；修前修后截图画板是真 App 截图，图不进仓库，看画布；这一版的走查随新板删了）。preview/PreviewNarrowPanels.html 是去掉画布外壳（运行时脚本）的静态页；",
  "designIntent": "窄窗下预览页两侧栏只有两种样子：可读宽度或 32px 收起条。窗口与 Nomi 的变化只影响这一刻怎么摆，不改用户存下的开合与栏宽；两栏放不下先收属性，点哪条收起条就开哪边。",
  "artboards": [
   "PreviewNarrowPanels"
  ],
- "walk": "pnpm run build && node tests/ux/preview-narrow-panels.walk.mjs（打包产物：NOMI_WALK_APP=release/mac-arm64/Nomi.app/Contents/MacOS/Nomi）",
+ "walk": "pnpm run build && node tests/ux/editing-one-right-card.walk.mjs",
  "priorArt": [
   {
    "url": "https://developer.apple.com/documentation/appkit/nssplitviewitem/cancollapsefromwindowresize",

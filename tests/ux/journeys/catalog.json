@@ -166,7 +166,7 @@
     }
   ],
   "scenarioFields": {
-    "_comment": "场景清单（2026-10-21，I-scorecard）：和 journeys 同住这一份目录，但分开放——journeys 是旧 runner 会执行的，scenarios 里的候选从不被任何 runner 读取。状态只有两档：research-candidate（研究候选，只有来源和假设，没有可重跑的脚本）/ executable（可执行，必须指向 journeys 里带 runner 的旅程 journey，或仓库里存在的走查脚本 walk）。频率证据不知道就写「未知」，不许写「高频」顶替。检查在 scripts/check-feel.mjs → tests/ux/experience/scenarios.mjs。当前活跃条目上限 12（试行）。",
+    "_comment": "场景清单（2026-10-21，I-scorecard）：和 journeys 同住这一份目录，但分开放——journeys 是旧 runner 会执行的，scenarios 里的候选从不被任何 runner 读取。状态只有两档：research-candidate（研究候选，只有来源和假设，没有可重跑的脚本）/ executable（可执行，必须指向 journeys 里带 runner 的旅程 journey，或仓库里存在的走查脚本 walk）。频率证据不知道就写「未知」，不许写「高频」顶替。检查在 tests/ux/experience/scenarios.mjs（跑 `pnpm run experience:test`）。当前活跃条目上限 12（试行）。",
     "required": [
       "id",
       "title",

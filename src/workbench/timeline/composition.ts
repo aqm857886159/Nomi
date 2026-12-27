@@ -59,32 +59,42 @@ export function withFirstVisualAspect(previous: TimelineState, next: TimelineSta
 }
 
 /**
- * 把片子换成这种画幅：创作者选的换正在看的那种，分镜带来的换主画幅；创作者选过以后分镜不再改。
- * 手调过的黑边、大小、位置跟到新的那种。已经留着的那种不会被盖掉。
+ * 片子要这种画幅。创作者选的：加一种、接着看它，原来的一格不动；还没放画面、只有一种时没什么要留的，直接换。
+ * 分镜带来的：排第一位当主画幅。原来那种手调过才留着，没调过就换掉；创作者选过以后分镜不再改。
  */
 export function withAspectChosen<T extends TimelineState>(timeline: T, aspectRatio: PreviewAspectRatio, authority: 'storyboard' | 'explicit'): T {
   const film = complete(timeline)
-  if (authority === 'storyboard' && film.aspectAuthority === 'explicit') return timeline
-  if (film.aspects.includes(aspectRatio)) {
-    // 分镜要的那种已经留着：排到第一位当主画幅，别的照留。
-    const aspects: FilmAspects = authority === 'storyboard' ? [aspectRatio, ...film.aspects.filter((aspect) => aspect !== aspectRatio)] : film.aspects
-    return equal(aspects, film.aspects) && film.aspectAuthority === authority ? timeline : { ...timeline, aspects, aspectAuthority: authority }
+  const { viewAspect: _seen, ...rest } = timeline
+  const settled = (aspects: FilmAspects, viewAspect?: PreviewAspectRatio): T => equal(aspects, film.aspects) && film.aspectAuthority === authority
+    ? timeline
+    : { ...rest as T, aspects, aspectAuthority: authority, ...(viewAspect && viewAspect !== aspects[0] ? { viewAspect } : {}) }
+  if (authority === 'explicit') {
+    if (film.aspects.includes(aspectRatio)) return settled(film.aspects, aspectRatio)
+    return settled(film.aspects.length === 1 && !timelineHasVisualClips(film) ? [aspectRatio] : [...film.aspects, aspectRatio], aspectRatio)
   }
-  const from = authority === 'explicit' ? viewedAspect(film) : primaryAspect(film)
-  const swap = (aspect: PreviewAspectRatio) => aspect === from ? aspectRatio : aspect
+  if (film.aspectAuthority === 'explicit') return timeline
   const [primary, ...others] = film.aspects
-  const { viewAspect, ...rest } = timeline
-  const moved = (clip: TimelineClip): TimelineClip => {
-    if (!clip.framings?.[from]) return clip
-    const { [from]: framing, ...framings } = clip.framings
-    return { ...clip, framings: { ...framings, [aspectRatio]: framing } }
+  const keep = film.aspects.includes(aspectRatio) || film.tracks.some((track) => track.clips.some((clip) => clip.framings?.[primary]))
+  return settled([aspectRatio, ...(keep ? film.aspects : others).filter((aspect) => aspect !== aspectRatio)])
+}
+
+/** 不要这种画幅了：它的黑边、大小、位置一起去掉。去的是主画幅就由下一种顶上；最后一种去不掉。 */
+export function withoutAspect<T extends TimelineState>(timeline: T, aspectRatio: PreviewAspectRatio): T {
+  const film = complete(timeline)
+  const [primary, ...others] = film.aspects.filter((aspect) => aspect !== aspectRatio)
+  if (!primary || !film.aspects.includes(aspectRatio)) return timeline
+  const cleared = (clip: TimelineClip): TimelineClip => {
+    if (!clip.framings?.[aspectRatio]) return clip
+    const { [aspectRatio]: _gone, ...framings } = clip.framings
+    return { ...clip, framings }
   }
+  const { viewAspect, ...rest } = timeline
   return {
     ...rest as T,
-    aspects: [swap(primary), ...others.map(swap)],
-    ...(viewAspect ? { viewAspect: swap(viewAspect) } : {}),
-    aspectAuthority: authority,
-    tracks: timeline.tracks.map((track) => track.clips.some((clip) => clip.framings?.[from]) ? { ...track, clips: track.clips.map(moved) } : track),
+    aspects: [primary, ...others],
+    ...(viewAspect && viewAspect !== primary && viewAspect !== aspectRatio ? { viewAspect } : {}),
+    aspectAuthority: 'explicit',
+    tracks: timeline.tracks.map((track) => track.clips.some((clip) => clip.framings?.[aspectRatio]) ? { ...track, clips: track.clips.map(cleared) } : track),
   }
 }
 

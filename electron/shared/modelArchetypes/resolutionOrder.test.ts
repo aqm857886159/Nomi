@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { EVERY_VARIANT, resolveModelArchetype } from "./index";
 import { MODEL_ARCHETYPES } from "./builtInCatalog";
-import { buildVideoModelCandidates, sourceBackedVideoProfiles } from "../videoCapabilities";
+import { buildVideoModelCandidates } from "../videoCapabilities";
+import { sourceBackedVideoProfiles } from "../videoCapabilities/registry";
 
 // 二期档案归一（2026-09-02）的结构保证：MODEL_ARCHETYPES 的 video 块改为从
 // electron/shared/videoCapabilities/registry.ts 派生（唯一登记点），数组顺序因此从

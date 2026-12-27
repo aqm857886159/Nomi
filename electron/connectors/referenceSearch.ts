@@ -256,11 +256,6 @@ const REFERENCE_NORMALIZERS: Readonly<Record<ReferencePlatform, (body: JsonRecor
   tiktok: normalizeTiktokAds,
 };
 
-/** 中文字符检测——决定要不要为英文索引的平台做转译。 */
-export function hasChinese(text: string): boolean {
-  return /[一-鿿]/.test(text);
-}
-
 /**
  * 组装一次检索的归一结果。
  *

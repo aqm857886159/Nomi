@@ -72,7 +72,7 @@ export function useCanvasGestureScheme(): CanvasGestureScheme {
   return React.useSyncExternalStore(subscribeCanvasGestureScheme, getCanvasGestureScheme, getCanvasGestureScheme)
 }
 
-/** 仅测试用：把模块级缓存拉回落盘值，避免用例之间串状态。 */
+/** 仅测试用：把模块级缓存拉回落盘值，避免用例之间串状态。 @internal 只给测试用 */
 export function __resetCanvasGestureSchemeForTest(): void {
   currentScheme = readStoredScheme()
   listeners.clear()

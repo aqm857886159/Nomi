@@ -2,7 +2,8 @@
 // 与参考素材同一次读、同一个只读口（不另开通道）。时长按候选参数的唯一 owner shotDurationSeconds 读。
 import { describe, expect, it } from "vitest";
 import { createModuleRegistry } from "./moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";

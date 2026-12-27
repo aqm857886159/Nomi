@@ -1,4 +1,4 @@
-// PR 正文 5 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流 / check-pr-judgement / merge-preflight 共用）：
+// PR 正文 6 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流 / check-pr-judgement / merge-preflight 共用）：
 //   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；
 //      不认模型、不认机器、不要编号格式；基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、
 //      或验收后仅改文档/测试/登记表均照算）。没碰底线的，这一格直接没有。
@@ -6,6 +6,7 @@
 //   3. 改了存盘格式必须有老项目打开/迁移的实证（测试文件路径或运行/截图凭据，禁止空白或占位词）。
 //   4. 严禁明文密钥、API key、token、私钥或本机个人路径（/Users/、/private/tmp/、C:\Users\）。
 //   5. 自写登记范围里的行数净增了，要有一行「自写多 N 行：比过谁，为什么接不了」。
+//   6. 新引进了一个库，要有一行「新依赖 名字：」写它和另外两家各多少人用。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 
 export const PR_BODY_TEMPLATE = [
@@ -19,6 +20,8 @@ export const PR_BODY_TEMPLATE = [
   '通过：<一句话> <提交号>（可选附 PR 评论链接）',
   '自写登记范围里的行数变多了再写一行（N 不小于实测，红灯里会报这个数）：',
   '自写多 N 行：比过谁，为什么接不了',
+  '新引进一个库再写一行（三家同一种数：星或周下载；没有第二家就写「没有第二家：原因 + 网址」）：',
+  '新依赖 甲：甲 N 星（网址）；乙 N 星（网址）；丙 N 星（网址）；查的日期',
   '-->',
   '',
 ].join('\n')
@@ -352,7 +355,21 @@ const CONCRETE_RUN_ID_PATTERNS = [
   /actions\/runs\/\d{5,}/i,
   /(?:运行号|run[\s_-]*id|run#?)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{3,})`?/i,
   /\b(?:paid|spend|eval|smoke|run)[-_][0-9]{6,}[A-Za-z0-9._-]*/i,
+  // 厂商给这一次生成发的任务号
+  /(?:任务号|task[\s_-]*id)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{5,})`?/i,
+  /\btask_[A-Za-z0-9]{8,}\b/i,
 ]
+
+/** 一段 = 一个条目或一个自然段：空行、标题、顶格的编号 / 列表符号各起一段（缩进的续行算上一段的）。 */
+function proseBlocks(lines) {
+  const blocks = [[]]
+  for (const line of lines) {
+    if (!line.trim()) { blocks.push([]); continue }
+    if (/^(?:#{1,6}\s|\d+[.、)]|[-*+]\s)/.test(line)) blocks.push([])
+    blocks.at(-1).push(line)
+  }
+  return blocks
+}
 
 function extractConcreteRunId(text) {
   for (const pattern of CONCRETE_RUN_ID_PATTERNS) {
@@ -384,22 +401,24 @@ export function checkPaidRunId(body, { paidStrict = false } = {}) {
     }
   }
 
-  const claimedLines = prose.filter((line) => {
+  const claims = (line) => {
     if (REVIEW_QUOTE_LINE_RE.test(line)) return false
     const content = line.replace(PAID_QUESTION_PREFIX_RE, '').replace(PAID_RULE_DESC_RE, '')
     if (!PAID_CLAIM_RE.test(content)) return false
     if (PAID_NEGATION_RE.test(content)) return false
     if (!paidStrict && PAID_UNVERIFIED_RE.test(content)) return false
     return true
-  })
-  if (claimedLines.length === 0) return { ok: true, applicable: false, lines: [] }
+  }
+  // 凭据只在写着花过钱的那一段里找：别处的走查编号不是这次付费的号
+  const paid = proseBlocks(prose).filter((block) => block.some(claims))
+  if (paid.length === 0) return { ok: true, applicable: false, lines: [] }
 
-  const runId = extractConcreteRunId(fullProse)
+  const runId = paid.map((block) => extractConcreteRunId(block.join('\n'))).find(Boolean)
   if (!runId) {
     return {
       ok: false,
       applicable: true,
-      lines: ['✖ 正文记录了真花钱 / 付费实跑，但缺少具体运行号（写 `运行号：<编号>` 或 `actions/runs/<数字>`，不接受占位词）'],
+      lines: ['✖ 正文记录了真花钱 / 付费实跑，但写着付费的那一段里没有编号：在同一行写 `运行号：<编号>`、`任务号：<厂商任务号>` 或 `actions/runs/<数字>`（不接受占位词；别处的编号不算）'],
     }
   }
   return { ok: true, applicable: true, lines: [`✅ 真花钱实跑：运行号 ${runId}`] }
@@ -543,21 +562,54 @@ export function checkSelfWrittenLine(body, { growth = null, stage = 'merge' } = 
   return { ok: false, applicable: true, lines: [`✖ ${fix}`] }
 }
 
+const USAGE_RE = /(\d[\d,.]*)\s*(万|亿|k|m)?\s*(星|stars?|周下载)/gi
+const USAGE_SCALE = { 万: 1e4, 亿: 1e8, k: 1e3, m: 1e6 }
+
+/** 一个新库那一行缺什么：头一家是它自己，后面至少两家，同一种数、带网址和日期；它不是人最多的要写为什么。 */
+function dependencyProblem(name, rows) {
+  const rest = rows.find(({ label }) => label.includes(name))?.rest
+  if (rest === undefined) return `${name} 没有「新依赖 ${name}：」这一行`
+  if (/没有第二家\s*[:：]\s*(?!https?:)[^\s（(]{4,}/.test(rest) && /https?:\/\//.test(rest)) return null
+  const counts = rest.split(/[;；]/).filter((part) => /https?:\/\//.test(part)).map((part) => new Map([...part.replace(/https?:\/\/[^\s）)]+/g, '').matchAll(USAGE_RE)]
+    .map(([, number, scale, unit]) => [unit === '周下载' ? unit : '星', Number(number.replace(/,/g, '')) * (USAGE_SCALE[scale?.toLowerCase()] ?? 1)])))
+  const unit = ['星', '周下载'].find((one) => counts[0]?.has(one) && counts.filter((count) => count.has(one)).length >= 3)
+  if (!unit) return `${name} 那一行要有它自己和另外两家的人数（星或周下载，三家同一种），每家带网址；真没有第二家就写「没有第二家：原因 + 网址」`
+  if (!/20\d\d-\d\d-\d\d/.test(rest)) return `${name} 那一行没写哪天查的`
+  const [mine, ...others] = counts.filter((count) => count.has(unit)).map((count) => count.get(unit))
+  if (Math.max(...others) > mine && !/不用人多的\s*[:：]\s*\S{4,}/.test(rest)) return `${name} 不是这几家里用的人最多的：写一句「不用人多的：原因」`
+  return null
+}
+
+/**
+ * 阻断 6：这份请求新引进了库（names，见 prChanges 的 newDependencies），正文每个库要有一行写它和另外两家各多少人用。
+ */
+export function checkNewDependencyLine(body, { names = [], stage = 'merge' } = {}) {
+  if (!names.length) return { ok: true, applicable: false, lines: [] }
+  const rows = extractProseLines(body).map((line) => /新依赖([^:：\n]*)[:：](.*)/.exec(line.replace(/[`*]/g, ''))).filter(Boolean)
+    .map(([, label, rest]) => ({ label: label.split(/[\s、,，]+/), rest }))
+  const problems = names.map((name) => dependencyProblem(name, rows)).filter(Boolean)
+  if (!problems.length) return { ok: true, applicable: true, lines: [`✅ 新引进的库 ${names.join('、')}：写了各有多少人用`] }
+  const fix = '一个库一行：「新依赖 甲：甲 12,951 星（网址）；乙 2,963 星（网址）；丙 1.8 万星（网址）；2026-12-23 查」，甲不是人最多的再加「不用人多的：原因」'
+  if (stage === 'push') return { ok: true, applicable: true, lines: [...problems.map((p) => `⚠ ${p}（推送档只提醒，合并档必过）`), `  → ${fix}`] }
+  return { ok: false, applicable: true, lines: [...problems.map((p) => `✖ 新引进的库：${p}`), `  → ${fix}`] }
+}
+
 /** 正文硬阻断的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
-export function runBodyBlockers({ body, files, selfWrittenGrowth = null, stage = 'merge', paidStrict = false, headSha = null, readReport = undefined, headRelation = undefined }) {
+export function runBodyBlockers({ body, files, selfWrittenGrowth = null, newDependencyNames = [], stage = 'merge', paidStrict = false, headSha = null, readReport = undefined, headRelation = undefined }) {
   const bottomLine = classifyBottomLine(files)
   const review = checkBottomLineReview(body, { bottomLine, stage, headSha, readReport, headRelation })
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
   const secrets = checkBodySecrets(body)
   const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage })
+  const dependencies = checkNewDependencyLine(body, { names: newDependencyNames, stage })
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
     : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'
   return {
     bottomLine,
-    blockers: { review, paidRun, saveFormat, secrets, selfWritten },
-    ok: review.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok,
-    lines: [headerLine, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines],
+    blockers: { review, paidRun, saveFormat, secrets, selfWritten, dependencies },
+    ok: review.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok,
+    lines: [headerLine, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines, ...dependencies.lines],
   }
 }

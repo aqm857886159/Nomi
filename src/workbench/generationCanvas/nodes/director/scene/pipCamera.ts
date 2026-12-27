@@ -1,8 +1,8 @@
 /**
  * [INPUT]: 依赖 ../model/directorStore 的 DirectorStoreState、../model/programCamera 的 programCameraIdAt
  * [OUTPUT]: 对外提供 PipRect 类型、pipCameraIdOf
- * [POS]: director/scene 的画中画选台规则：播放 / 录制中 / 导演视图（followProgram）= 节目机位（无覆盖 → null 黑场）；
- *        停止时 = 手动指定（previewCameraId，store.select 选中机位 / 新建 / 下拉都会写它；选中角色 / 灯 / 物体不写）→ 播放头处的节目机位 → 正在 POV 的机位 → 选中机位 → 第一台。
+ * [POS]: 播放 / 录制只看节目机位。导演页停播且还没有机位片段时预览最后添加的机位，有剪辑后保留节目黑场。
+ *        精修停播 = 手动指定 → 播放头处的节目机位 → 正在 POV 的机位 → 选中机位 → 第一台。
  *        PipRenderer 与 DOM 侧 PipViewport 共用，保证画面与外壳看的是同一台。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
@@ -14,8 +14,14 @@ export type PipRect = { x: number; y: number; width: number; height: number } | 
 
 export function pipCameraIdOf(state: DirectorStoreState, options: { followProgram?: boolean } = {}): string | null {
   const scene = state.activeScene()
-  // 导演视图的小窗只说一件事：播放头此刻在播哪一镜 → 永远是节目机位，不吃手动指定（那是精修里的下拉）
-  if (options.followProgram || state.timeline.isPlaying || state.recording) return programCameraIdAt(state.timeline.currentTime, scene.cameras, scene.timelineTrackOrder)
+  const live = state.timeline.isPlaying || state.recording
+  if (options.followProgram || live) {
+    // 静态机位按创建顺序追加。未剪辑时预览新机位，普通选中不切换导演页的画面。
+    if (!live && !scene.cameras.some((camera) => camera.trajectoryClips?.length || camera.closeupClips?.length)) {
+      return scene.cameras.at(-1)?.id ?? null
+    }
+    return programCameraIdAt(state.timeline.currentTime, scene.cameras, scene.timelineTrackOrder)
+  }
   const has = (id: string | null | undefined): id is string => Boolean(id) && scene.cameras.some((camera) => camera.id === id)
   if (has(state.previewCameraId)) return state.previewCameraId
   const program = programCameraIdAt(state.timeline.currentTime, scene.cameras, scene.timelineTrackOrder)

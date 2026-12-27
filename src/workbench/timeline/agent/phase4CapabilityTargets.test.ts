@@ -16,10 +16,10 @@ vi.mock("../../generationCanvas/agent/proposalUndo", () => ({
   createProposalReceiptCoordinator: deps.createCoordinator,
 }));
 
+import { ASSET_SOUND_TIME_LIMIT_MS } from "../../../../electron/assets/assetSound";
 import { modelFacingToolSpecs } from "../../../../electron/shared/agentCapabilities/modelFacingToolRegistry";
 import { SurfacePortWireError } from "../../../../electron/shared/surfacePortBinding";
 import { useGenerationCanvasStore } from "../../generationCanvas/store/generationCanvasStore";
-import { WAVEFORM_READ_TIMEOUT_MS } from "./mediaToolCall";
 import { executeAssetReadTarget, executeExportWriteTarget } from "./phase4CapabilityTargets";
 
 const result = {
@@ -152,116 +152,62 @@ describe("Phase 4 Export renderer target", () => {
   });
 });
 
-describe("Phase 4 waveform deadline and cancellation", () => {
+describe("Phase 4 asset sound cancellation", () => {
   const asset = {
     id: "asset-a", projectId: "project-a", name: "clip.mp4",
     data: { mediaType: "video", url: "nomi-local://project-a/clip.mp4" },
   };
   const page = { items: [asset], cursor: null };
-  const assetRequest = {
-    projectId: "project-a",
-    input: { operation: "read_waveform", assetId: "asset-a", buckets: 2 },
-    target: { kind: "asset", assetIds: ["asset-a"] },
-  };
+  const range = { projectId: "project-a", target: { kind: "asset", assetIds: ["asset-a"] } };
+  const inputs = [
+    ["whole", { operation: "inspect_media", assetId: "asset-a" }],
+    ["range", { operation: "inspect_source_range", assetId: "asset-a", startFrame: 0, endFrame: 30 }],
+  ] as const;
   const list = vi.fn();
-  const fetchMedia = vi.fn();
-  const decodeAudioData = vi.fn();
-  const close = vi.fn();
-  const response = () => new Response(new Uint8Array([1]));
+  const readSound = vi.fn();
+  const cancelReadSound = vi.fn();
 
   beforeEach(() => {
-    vi.useFakeTimers();
     list.mockReset().mockResolvedValue(page);
-    fetchMedia.mockReset().mockImplementation(async () => response());
-    decodeAudioData.mockReset();
-    close.mockReset().mockResolvedValue(undefined);
-    vi.stubGlobal("window", { nomiDesktop: { assets: { list } } });
-    vi.stubGlobal("fetch", fetchMedia);
-    vi.stubGlobal("AudioContext", class {
-      decodeAudioData = decodeAudioData;
-      close = close;
-    });
+    readSound.mockReset();
+    cancelReadSound.mockReset().mockResolvedValue(true);
+    vi.stubGlobal("window", { nomiDesktop: { assets: { list, readSound, cancelReadSound } } });
   });
+  afterEach(() => vi.unstubAllGlobals());
 
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-  });
-
-  it.each(["fetch", "body", "decode"])("cancels during %s before the clock advances", async (step) => {
-    if (step === "fetch") fetchMedia.mockReturnValue(new Promise(() => undefined));
-    if (step === "body") fetchMedia.mockResolvedValue({
-      ok: true, headers: new Headers(), arrayBuffer: () => new Promise(() => undefined),
-    });
-    decodeAudioData.mockReturnValue(new Promise(() => undefined));
-    close.mockReturnValue(new Promise(() => undefined));
+  it.each(inputs)("stop reaches the running measurement of the %s asset and nothing is returned", async (_label, input) => {
+    let answer!: (sound: null) => void;
+    readSound.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const controller = new AbortController();
-    const request = { ...assetRequest, signal: controller.signal };
-    const outcome = executeAssetReadTarget(request).catch((error: unknown) => error);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(fetchMedia).toHaveBeenCalledOnce();
-    expect(decodeAudioData).toHaveBeenCalledTimes(step === "decode" ? 1 : 0);
+    const outcome = executeAssetReadTarget({ ...range, input, signal: controller.signal }).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(readSound).toHaveBeenCalledOnce());
+    const { requestId } = readSound.mock.calls[0][0] as { requestId: string };
+    expect(cancelReadSound).not.toHaveBeenCalled();
     controller.abort(new Error("stopped"));
-    expect((fetchMedia.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
-    expect(close).toHaveBeenCalledTimes(step === "decode" ? 1 : 0);
+    expect(cancelReadSound).toHaveBeenCalledExactlyOnceWith({ requestId });
+    answer(null);
     await expect(outcome).resolves.toBe(controller.signal.reason);
   });
 
-  it("bounds pagination, fetch and decode with one deadline", async () => {
-    const wait = <T>(ms: number, value: T) => new Promise<T>((resolve) => setTimeout(resolve, ms, value));
-    list.mockImplementation(() => wait(8_000, page));
-    fetchMedia.mockImplementation(() => wait(12_000, response()));
-    decodeAudioData.mockReturnValue(new Promise(() => undefined));
-    const rejected = vi.fn();
-    const outcome = executeAssetReadTarget(assetRequest).catch(rejected);
-    await vi.advanceTimersByTimeAsync(25_999);
-    expect(decodeAudioData).toHaveBeenCalledOnce();
-    expect(rejected).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ name: "TimeoutError" }));
-    expect((fetchMedia.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
-    expect(close).toHaveBeenCalledOnce();
-    await outcome;
+  it.each(inputs)("a stop before the %s measurement starts sends nothing", async (_label, input) => {
+    const controller = new AbortController();
+    list.mockImplementation(async () => { controller.abort(new Error("stopped")); return page; });
+    await expect(executeAssetReadTarget({ ...range, input, signal: controller.signal })).rejects.toBe(controller.signal.reason);
+    expect(readSound).not.toHaveBeenCalled();
   });
 
-  it("stops paginating after expiry, even if an in-flight page eventually resolves", async () => {
-    let finishPage!: () => void;
-    list.mockReturnValue(new Promise((resolve) => {
-      finishPage = () => resolve({ ...page, cursor: "next" });
-    }));
-    const rejected = vi.fn();
-    const outcome = executeAssetReadTarget(assetRequest).catch(rejected);
-    await vi.advanceTimersByTimeAsync(26_000);
-    expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ name: "TimeoutError" }));
-    finishPage();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(list).toHaveBeenCalledOnce();
-    expect(fetchMedia).not.toHaveBeenCalled();
-    await outcome;
+  it.each(inputs)("a stop after the %s asset was read cancels nothing", async (_label, input) => {
+    readSound.mockResolvedValue({ spans: [{ start: 0, end: 1 }], ignoredPause: 0.3 });
+    const controller = new AbortController();
+    await expect(executeAssetReadTarget({ ...range, input, signal: controller.signal }))
+      .resolves.toMatchObject({ sound: [{ sourceStartFrame: 0, sourceEndFrame: 30 }] });
+    controller.abort();
+    expect(cancelReadSound).not.toHaveBeenCalled();
   });
 
-  it("returns sampled values for a slow read that still fits the combined budget", async () => {
-    fetchMedia.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(response()), 16_000)));
-    decodeAudioData.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({
-      duration: 1, sampleRate: 4, length: 4, numberOfChannels: 1,
-      getChannelData: () => new Float32Array([0.25, -0.75, 0, 1]),
-    }), 8_000)));
-    const outcome = executeAssetReadTarget(assetRequest);
-    await vi.advanceTimersByTimeAsync(24_000);
-    await expect(outcome).resolves.toMatchObject({
-      operation: "read_waveform",
-      buckets: [{ peak: 0.75, rms: 0.559 }, { peak: 1, rms: 0.7071 }],
-    });
-    expect(close).toHaveBeenCalledOnce();
-    expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it("keeps WAVEFORM_READ_TIMEOUT_MS strictly inside every published internal asset.read catalog budget", () => {
-    const assetReadCatalog = modelFacingToolSpecs("internal").filter((spec) => spec.contractId === "asset.read");
-    expect(assetReadCatalog.length).toBeGreaterThan(0);
-    for (const spec of assetReadCatalog) {
-      expect(WAVEFORM_READ_TIMEOUT_MS).toBeGreaterThan(0);
-      expect(WAVEFORM_READ_TIMEOUT_MS).toBeLessThan(spec.execution.timeoutMs);
-    }
+  it("measuring gives up before every published internal asset.read budget runs out", () => {
+    const catalog = modelFacingToolSpecs("internal").filter((spec) => spec.contractId === "asset.read");
+    expect(catalog.length).toBeGreaterThan(0);
+    for (const spec of catalog) expect(ASSET_SOUND_TIME_LIMIT_MS).toBeLessThan(spec.execution.timeoutMs);
   });
 });

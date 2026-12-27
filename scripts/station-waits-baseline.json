@@ -18,7 +18,6 @@
     "f85df116a21fd39da1ee0ab1aaf797cc138bbb7956cce36475317ccca084cee9": 1
   },
   "tests/ux/agent-real-user-conversation.walk.mjs": {
-    "2063180349a28cce39c5970a10eeda59f0241de11285583b1ede1840b447228b": 1,
     "02480eb6d5b5227cd91a3a05165d914c9400057d1d77902298d03bf613a2056d": 1,
     "a03aaa971eae0ab6de5d45efdb479bc808623713b12d4648cfe900be7b7f1c77": 1,
     "0d68ee1ae8578bdaeba5b58be748f25e0ac1677bef442c2f2152315326b10e6f": 1,
@@ -409,11 +408,6 @@
   "tests/ux/param-panel-numeric.e2e.mjs": {
     "b91ad220893efb152e59f244752059135e11053e8763774267118f40dbd22ab7": 1,
     "f14c2b1cc2ec5dc59afa14196dcb543eae58de5e434d6c4eb6ac5f92da9c2965": 1
-  },
-  "tests/ux/preview-control-scope.walk.mjs": {
-    "181d23135e4c25a4d7e61265bcce7df230f6ce9d4f1db56059a6c53a8ac11513": 1,
-    "1e84d0a9e10e742e7eb4c750ed272a77f350bb6ef83b26bd27282cb623f263d9": 1,
-    "bc40e961d90bf8321add47e62973586cf5a0033f55663650a743613f0c412d6a": 1
   },
   "tests/ux/production-mcp-journey.e2e.mjs": {
     "6808659eb8d39742a4b7d009195385b22e1cd39b04491432715c36a882816b6f": 1,

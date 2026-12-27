@@ -339,9 +339,9 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J06-delete-shot',
     title: Object.freeze({ 'zh-CN': '删镜头', en: 'Delete a shot' }),
     states: Object.freeze([
-      { id: 'row-menu-open', kind: 'user', visibleText: ['storyboardEditor.rowMenu.deleteUndoable'], actions: ['删除'], owner: 'src/workbench/generationCanvas/agent/storyboardPlanEdits.ts#removeShotAt', deadline: USER },
+      { id: 'row-menu-open', kind: 'user', visibleText: ['storyboardEditor.rowMenu.deleteUndoable'], actions: ['删除'], owner: 'src/workbench/creation/storyboard/storyboardDeleteUndo.ts#deleteStoryboardRows', deadline: USER },
       { id: 'undo-window', kind: 'system', visibleText: ['storyboardEditor.rowMenu.deleteUndoable'], actions: ['撤销'], owner: 'src/utils/showUndoToast.ts#showUndoToast', deadline: { ref: 'src/utils/showUndoToast.ts#DEFAULT_DURATION_MS' } },
-      { id: 'deleted', kind: 'terminal', visibleText: [], actions: ['⌘Z'], owner: 'src/workbench/generationCanvas/agent/storyboardPlanEdits.ts#removeShotAt' },
+      { id: 'deleted', kind: 'terminal', visibleText: [], actions: ['⌘Z'], owner: 'src/workbench/creation/storyboard/storyboardDeleteUndo.ts#deleteStoryboardRows' },
     ].map(Object.freeze)),
     scripts: Object.freeze(['tests/ux/storyboard-table-exec.walk.mjs', 'tests/ux/creation-plan-delete-undo.walk.mjs', 'tests/ux/full-walk/playbooks/pb12-storyboard-click-expectations.walk.mjs']),
     invariants: Object.freeze([1, 2, 6]),

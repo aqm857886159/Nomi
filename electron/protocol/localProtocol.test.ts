@@ -33,7 +33,7 @@ vi.mock("../events/eventLogRepository", () => ({ appendEvents }));
 
 import { handleNomiLocalRequest } from "./localProtocol";
 import { createArtifactProjection, getArtifactPreviewSecret } from "../productionRun/artifactProjection";
-import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../contentSecurityPolicy";
+import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../shared/localArtifactPolicy";
 import { FIRST_FILM_FILE_NAMES, firstFilmRuntimeUrl } from "../shared/firstFilm";
 
 beforeAll(() => {

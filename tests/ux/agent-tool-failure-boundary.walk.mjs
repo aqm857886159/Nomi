@@ -29,11 +29,13 @@ import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL
 import {
   ASSISTANT_MESSAGE,
   CANVAS_PANEL,
+  PROCESS,
   TOOL_RECEIPT,
   chooseAssistantModel,
   createRuntimeWalk,
   hasToolResult,
   openCanvas,
+  openProcess,
   readProject,
   recorded,
   sendCanvas,
@@ -152,6 +154,7 @@ try {
   }
 
   // ── C 面板失败行 ──
+  await openProcess(panel.locator(PROCESS).last(), '点开没成的那一行')
   const groupProof = await proveProbe(group.first(), '同名工具调用折成的那一行')
   if (MODE === 'after') {
     await expect(group).toHaveCount(1)

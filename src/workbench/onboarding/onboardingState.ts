@@ -153,6 +153,7 @@ export function hasReachedFirstConsentMilestone(options?: { hasHistoricalAgentTh
  * 首次遥测询问卡的唯一准入谓词（UX-A4）：
  * 仅在未问过且已完成首次生成、首轮 Agent 对话或已有历史线程时返回 true。
  * localStorage 不可用时 hasAskedAgentConsent() 退化为 true → 此处 fail-closed 返回 false。
+ * @internal 只给测试用
  */
 export function canAskFirstAgentConsent(options?: { hasHistoricalAgentThread?: boolean }): boolean {
   if (hasAskedAgentConsent()) return false
@@ -250,6 +251,7 @@ export function tryConsumeFirstGenerationTelemetry(): boolean {
   }
 }
 
+/** @internal 只给测试用 */
 export function resetOnboardingTelemetrySessionForTests(): void {
   promptShownReportedThisSession = false
 }

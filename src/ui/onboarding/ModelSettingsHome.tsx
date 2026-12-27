@@ -28,6 +28,7 @@ export type ModelSettingsHomeConnection = {
   /** 这家要 key 而没有（本地 / 会员 / 不需要 key 的家不给）——连接级「待接入」只认这一条事实。 */
   keyMissing?: boolean
   savedOnly?: boolean
+  signedInAccount?: boolean
   maintenance?: VendorMaintenance
   onOpen: () => void
 }
@@ -147,12 +148,13 @@ export function ModelSettingsHome({
   const visibleModels = expanded ? matchingModels : matchingModels.slice(0, MODEL_PREVIEW_LIMIT)
   const remaining = matchingModels.length - visibleModels.length
 
-  const models = accounts.flatMap(c => c.models).filter(m => m.availability?.usable)
+  const models = accounts.filter(c => connectionHomeStatus(c).state === 'ready')
+    .flatMap(c => c.models).filter(m => m.availability?.usable)
   const counts = Object.fromEntries(['image', 'video', 'audio', 'text'].map(kind => [kind, models.filter(m => m.kind === kind).length]))
   const subtitle = [
     groups.legacyBuiltin.length ? t('settings.modelsHome.legacyCount', { count: groups.legacyBuiltin.length }) : '',
-    accounts.length ? t('settings.modelsHome.accountConnected') : t('settings.modelsHome.disconnected'),
-    accounts.length ? t('settings.modelsHome.counts', counts) : '',
+    !accounts.length ? t('settings.modelsHome.disconnected') : models.length ? t('settings.modelsHome.accountConnected') : '',
+    models.length ? t('settings.modelsHome.counts', counts) : '',
   ].filter(Boolean).join(' · ')
 
   return (
@@ -177,6 +179,7 @@ export function ModelSettingsHome({
               <ModelAccountCard
                 key={c.vendorKey}
                 vendor={c.vendorKey}
+                status={connectionHomeStatus(c)}
                 name={c.name}
                 logo={c.logo}
                 onReplaceKey={() => (onReplaceKey ?? onAddress)(c.vendorKey)}

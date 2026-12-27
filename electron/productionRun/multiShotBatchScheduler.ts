@@ -7,7 +7,7 @@ import { logInfo, logWarn } from "../logging/logger";
 import { latestSpendAuthorizationDigest } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
 import { exponentialBackoffMs } from "../shared/retryPolicy";
-import { admitShotsForDispatch, recordLandingFailure, type LandedShotAdmission, type LandShotsOnCanvas } from "./shotLandingAdmission";
+import { admitShotsForDispatch, recordLandingFailure, shotRemovedFromCanvas, type LandedShotAdmission, type LandShotsOnCanvas } from "./shotLandingAdmission";
 import { ProductionRunLockBusyError } from "./productionRunLock";
 
 /**
@@ -225,7 +225,7 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
   }
 
   /** 批次自己停下（可查询的停）。原因在停的这一刻写进命令，由生命周期 owner 落成 run.stop。 */
-  function stopRun(reason: "consent_expired" | "failed"): void {
+  function stopRun(reason: "consent_expired" | "failed" | "anchor_detached"): void {
     const run = requireRun(deps);
     if (run.status !== "running") return;
     command(run, "run.status", { status: "needs_attention", reason }, `batch-stop-${reason}-${run.revision}`);
@@ -242,6 +242,11 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
    * 授权按镜批之后，它只会停下一镜用户亲手批过的镜（见 batchScheduleDerivation 文件头）。
    */
   function settleAtRest(result: BatchDerivationResult, consentLapsed: ReadonlySet<string>, landingFailed: ReadonlySet<string>): void {
+    // 重新确认或重试落地都补不回用户删掉的参考卡。保留检查点，等用户重新生成或取消。
+    if (result.checkpoint.status === "pending_anchors" && result.checkpoint.detachedAnchorIds.length > 0) {
+      stopRun("anchor_detached");
+      return;
+    }
     if (consentLapsed.size > 0) {
       stopRun("consent_expired");
       return;
@@ -376,6 +381,15 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
         if (error instanceof ProductionRunLockBusyError) {
           lockBusy.add(task.shotId);
           logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
+          return false;
+        }
+        if (isShotNotLanded(error)) {
+          if (shotRemovedFromCanvas(requireRun(deps), task.shotId)) {
+            logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: "canvas_detached" });
+          } else {
+            landingFailed.add(task.shotId);
+            logInfo("production-run", "batch-dispatch-not-landed", { shotId: task.shotId });
+          }
           return false;
         }
         failedShots.add(task.shotId);
@@ -518,6 +532,11 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
   }
 
   return { runToQuiescence };
+}
+
+/** 派发前准入复核拒了（shotLandingAdmission.assertShotAdmission 抛出 code: shot_not_landed）。 */
+function isShotNotLanded(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "shot_not_landed";
 }
 
 /** 派发准入闸的拒绝（canvasShotClaim 抛出的错误带结构化的 code: production_shot_claimed 与 reason）。 */

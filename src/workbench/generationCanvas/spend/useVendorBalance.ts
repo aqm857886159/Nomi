@@ -124,6 +124,7 @@ export function useVendorBalance(vendorKey: string | undefined): VendorAccountBa
   return balance
 }
 
+/** @internal 只给测试用 */
 export function resetVendorBalanceCacheForTest(): void {
   cache.clear()
   inFlight.clear()
