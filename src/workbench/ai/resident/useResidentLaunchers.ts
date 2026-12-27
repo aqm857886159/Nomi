@@ -1,7 +1,7 @@
 // 别处点一下，由常驻助手替他把那句话说出去：创作页的「拆分镜」，拆解表上的「重拍 ∨」和对话里的「用新的」。
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { machineHold } from '../../../ui/app-shell/shell/agentFormStore'
+import { openAgent } from '../../../ui/app-shell/shell/agentFormStore'
 import { storyboardLaunchMessage } from '../../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { AgentPanelV4Actions } from '../v4/useAgentPanelV4Actions'
@@ -25,10 +25,10 @@ export function useResidentLaunchers(surface: ResidentSurface, send: AgentPanelV
     return () => setStoryboardPlannerLauncher(null)
   }, [send, setStoryboardPlannerLauncher, surface, t])
 
-  // 拆解表上「重拍 ∨」和对话里「用新的」同理：点一下就替他说。画布上面板收着就先打开，让他看见要花多少；别的页那句话是从面板里点出来的，它本来就开着。
+  // 拆解表上「重拍 ∨」和对话里「用新的」同理：点一下就替他说。画布上面板收着就替他打开（人点的，和「回到对话」一样记下开着），让他看见要花多少；别的页那句话是从面板里点出来的，它本来就开着。
   React.useEffect(() => {
     setRemakeLauncher(({ text, options }) => {
-      if (surface === 'generation') machineHold('generation', 'open')
+      if (surface === 'generation') openAgent(surface)
       void send(text, options)
     })
     return () => setRemakeLauncher(null)
