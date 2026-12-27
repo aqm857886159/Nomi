@@ -267,6 +267,10 @@ function commands(file, fact, input, problems, handedOff) {
     if (!id || !journey?.realMedia?.length || !/^[\w-]+$/.test(id) || journey.realMedia.some(asset => !fact.ids.has(asset))) problems.push(file + ' 未在 JOURNEYS 登记 realMedia 或 id')
     add('eval-journey', 'pnpm run eval:journey --only ' + id,
       '核对 real-media-cold-open.json 里程碑、output.jsonl 与 scores.json，整条通过', { paid: !!journey?.needsAgent })
+  } else if (file === 'evals/agent-editing/short-film.mjs') {
+    add('eval-rehearsal', node + ' --dry-run',
+      '保存标准输出 JSON，核对 mode=rehearsal、revision 为本次提交、samples 三条、probe.pairs 五档间隔。使用随仓素材和模拟回执，无上游请求和实扣，不能用来推断线上缓存命中率',
+      { mode: 'fixture', build: false })
   } else if (file === 'evals/agent-editing/run.mjs') {
     const smoke = ' --stage smoke --approval-mode request --single-cap-usd .38 --stage-cap-usd .50'
     add('eval-rehearsal', node + ' --dry-run',

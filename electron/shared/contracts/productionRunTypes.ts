@@ -493,6 +493,8 @@ export type ProductionArtifact = {
   thumbnailRelativePath?: string;
   /** 画布预览事实（落盘回执给的，见 shared/canvas/canvasMediaPreview）。旧产物没有这一栏 = 未知。 */
   previewState?: import("../canvas/canvasMediaPreview").CanvasPreviewState;
+  /** 视频附带的尾帧（要了才有；null = 这次没拿到）。 */
+  lastFrame?: { projectRelativePath: string | null };
   width?: number;
   height?: number;
   /** 视频 / 声音多长（落盘时量的）。旧产物没有这一栏。 */
