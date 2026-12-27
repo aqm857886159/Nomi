@@ -68,18 +68,19 @@ it('信任兜底列出原报价，只让本人改设置，不提供生成或试�
       purpose: 'trust' as const, challengeId: 'setting', currency: 'CNY', maximumCost: 9,
       shots: { shots, planHash: 'original', planVersion: 3, currency: 'CNY', specs: { shotCount: 2 } },
     }
-    for (const locale of ['zh-CN', 'en']) {
+    for (const locale of ['zh-CN', 'en'] as const) {
       await act(async () => { await i18n.changeLanguage(locale) })
       // 卡片正文用收到这次询问时的语言。两种界面各发出一问并实际点完。
       const result = confirmGenerationGateForAgent(payload)
       await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
       const dialog = container.querySelector('[role="dialog"]')
-      expect(dialog?.textContent).toContain(locale === 'en' ? 'Every paid step' : '每次花钱')
+      const labels = resources[locale].translation.runtime.capability
+      expect(dialog?.textContent).toContain(labels.trustGateMessage)
       expect(dialog?.textContent).not.toMatch(/生成|试拍|generat|trial/i)
       expect(dialog?.querySelector('[data-production-action="trial-first"]')).toBeNull()
       for (const value of [3, 6, 9]) expect(dialog?.textContent).toContain(`CNY ${value}`)
       const confirm = dialog?.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')
-      expect(confirm?.textContent).toBe(locale === 'en' ? 'Change setting' : '更改设置')
+      expect(confirm?.textContent).toBe(labels.trustGateConfirm)
       await act(() => confirm!.click())
       await expect(result).resolves.toEqual({ confirmed: true, purpose: 'trust', challengeId: 'setting' })
       await act(() => root.render(null))
