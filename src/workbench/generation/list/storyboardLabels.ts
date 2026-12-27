@@ -6,6 +6,7 @@ import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
 import { isShotNumberedNode, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import {
   resolveStoryboardShotLabel,
@@ -73,6 +74,12 @@ export function isAutoStoryboardShotTitle(title: string | undefined, number: num
     || value === i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: number, lng }))
 }
 
+// 只在已经认出镜号的展示面去掉系统占位。原始标题仍交给编辑和持久化。
+export function customShotTitle(title: string | undefined, number: number): string {
+  const value = title?.trim() ?? ''
+  return generationNodeDefaultTitles().has(value) || isAutoStoryboardShotTitle(value, number) ? '' : value
+}
+
 /** 这个节点的分镜编号（不是分镜镜头 = null）。 */
 export function useStoryboardShotLabel(node: { meta?: Record<string, unknown> | null } | undefined): StoryboardShotLabel | null {
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
@@ -124,7 +131,7 @@ export function timelineClipName(
   const own = clip.label || clip.text || ''
   const label = resolveDisplayShotLabel(node, source, frameOwner)
   if (label && node) {
-    const custom = isAutoStoryboardShotTitle(node.title, label.number) ? '' : (node.title || '').trim()
+    const custom = customShotTitle(node.title, label.number)
     return {
       storyboard: label.scoped ? label.designTitle : '',
       shot: t('generationList.shot', { index: String(label.number).padStart(2, '0') }),

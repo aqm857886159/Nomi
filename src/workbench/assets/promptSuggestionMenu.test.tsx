@@ -165,7 +165,7 @@ describe('PromptSlashMenu on live editors', () => {
 
   it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
     const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
-    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', url: 'local:cat', group: 'library' }
+    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', displayLabel: 'Shot 07 · Cat', url: 'local:cat', group: 'library' }
     const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
     const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
       root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} />)
@@ -176,7 +176,10 @@ describe('PromptSlashMenu on live editors', () => {
     const refreshed = vi.fn(async () => [item])
     await act(async () => render(refreshed))
     expect(refreshed).toHaveBeenCalledWith('ca')
-    expect(active()).toContain('Cat')
+    expect(active()).toContain('Shot 07 · Cat')
+    const option = menu()?.querySelector('[aria-selected=true]')
+    expect(option?.getAttribute('aria-label')).toBe(item.displayLabel)
+    expect(option?.getAttribute('title')).toBe(item.displayLabel)
     await act(async () => finish([]))
     expect(active()).toContain('Cat')
     await act(async () => render(() => []))

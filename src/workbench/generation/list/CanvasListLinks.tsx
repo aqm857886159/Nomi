@@ -4,9 +4,8 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { EditableNodeTitle } from '../../generationCanvas/nodes/render/EditableNodeTitle'
-import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
 import { cn } from '../../../utils/cn'
-import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from './storyboardLabels'
+import { customShotTitle, formatStoryboardShotLabel, isAutoStoryboardShotTitle } from './storyboardLabels'
 import { useDisplayShotLabel } from './useDisplayShotLabel'
 
 /** 画布只排镜号和自定义名称。聊天指向保留分镜胶囊，不给无表镜补号。 */
@@ -22,8 +21,7 @@ export function NodeShotLabel({ node, canvas = false, editable = false, children
   // 无表首帧可借唯一视频的镜号，但不继承视频的分镜绑定。
   const hasOwnBinding = 'designId' in label && node.meta?.storyboardDesignId === label.designId
   if (!canvas && !hasOwnBinding) return <>{children}</>
-  const autoTitle = isAutoStoryboardShotTitle(node.title, label.number)
-    || (canvas && generationNodeDefaultTitles().has(node.title?.trim() ?? ''))
+  const autoTitle = canvas ? !customShotTitle(node.title, label.number) : isAutoStoryboardShotTitle(node.title, label.number)
   const title = autoTitle ? null : children
   const attributes = {
     'data-shot-number': 'true',

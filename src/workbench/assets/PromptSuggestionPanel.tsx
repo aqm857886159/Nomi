@@ -9,7 +9,7 @@ import { BodyPortal, WorkbenchButton, ICON_TIERS, useFloatingOutsideDismiss } fr
 import { cn } from '../../utils/cn'
 import { useEditorValue } from '../common/useNomiRichTextEditor'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
-import { CanvasMentionFooter, MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
+import { CanvasMentionFooter, MentionContent, mentionLabel, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { selectAssetMention } from './AssetMentionSuggestion'
 import type { PromptEditorProps } from './PromptEditor'
 import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
@@ -227,7 +227,7 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   const canvas = slashMenu?.host === 'canvas' ? slashMenu : null
   const rows = char === '/' ? canvas?.rows(query) ?? [] :
     (mentions ?? []).map(item => ({
-      id: item.key, name: item.label, desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
+      id: item.key, name: mentionLabel(item), desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
     }))
   const select = (row: Row) => {
     if (canvas && !row.mention) return selectSlashRow(editor, match, canvas, row, mentionReferences ?? [])

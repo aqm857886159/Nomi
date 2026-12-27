@@ -1,3 +1,7 @@
+import i18n from '../../i18n'
+import { useWorkbenchStore } from '../workbenchStore'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { selectShotIdentity } from '../generationCanvas/hooks/useNodeRelationships'
 import { z } from 'zod'
 import { resolveShotIdentities, type ShotIdentity } from '../../../electron/shared/canvas/shotNumbering'
 import {
@@ -6,11 +10,11 @@ import {
 import { parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
 import { storyboardDesignSchema } from '../creation/storyboard/storyboardDesignSchema'
-import { formatStoryboardShotLabel, isAutoStoryboardShotTitle, resolveDisplayShotLabel } from '../generation/list/storyboardLabels'
+import { customShotTitle, formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource } from '../generation/list/storyboardLabels'
 import { generationCanvasEdgeSchema, generationCanvasNodeSchema } from '../generationCanvas/model/generationCanvasSchema'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { listNodeResultVersions } from '../generationCanvas/model/nodeResultLifecycle'
-import { searchKey, type AssetRef } from './assetTypes'
+import { listNodeResultVersions, resultIdentity } from '../generationCanvas/model/nodeResultLifecycle'
+import { mentionFilter, searchKey, type AssetRef } from './assetTypes'
 
 type ShotNode = Pick<GenerationCanvasNode, 'id' | 'kind' | 'title' | 'meta' | 'categoryId' | 'shotIndex' | 'result' | 'history' | 'resultVersionMax'>
 type ShotName = { title: string; label: ReturnType<typeof resolveDisplayShotLabel>; version?: number }
@@ -32,6 +36,7 @@ export function otherAssetProjects(assets: readonly AssetRef[], projectId: strin
 
 export function assetShotNames(
   projectId: string, nodes: readonly ShotNode[], identities: ReadonlyMap<string, ShotIdentity>, source: StoryboardLabelSource,
+  onVersion?: (nodeId: string, resultId: string, url: string, info: ShotName) => void,
 ): AssetShotNames {
   const names: AssetShotNames = new Map()
   const byId = new Map(nodes.map(node => [node.id, node]))
@@ -43,12 +48,14 @@ export function assetShotNames(
     const label = resolveDisplayShotLabel(node, source, owner)
     for (const result of versions) {
       const target = parseNomiLocalAssetUrl(result.url)
+      const info = { label, title: node.title.trim(), version: versions.length > 1 ? result.versionNo : undefined }
+      if (onVersion && result.url && (!target || target.projectId === projectId)) {
+        onVersion(node.id, resultIdentity(result), result.url, info)
+      }
       if (!target || target.projectId !== projectId || !isGeneratedAssetPath(target.relativePath)) continue
       const key = buildWorkspaceFileUrl(projectId, target.relativePath)
       // 同一文件同时出现在多个节点或版本里，没有唯一归属就不能替它选一个镜名。
-      names.set(key, names.has(key) ? null : {
-        label, title: node.title.trim(), version: versions.length > 1 ? result.versionNo : undefined,
-      })
+      names.set(key, names.has(key) ? null : info)
     }
   }
   return names
@@ -95,9 +102,46 @@ export function assetCaption(asset: AssetRef, names: ReadonlyMap<string, ShotNam
   if (asset.origin.source === 'project' && (asset.origin.projectId !== target.projectId || asset.origin.relativePath !== target.relativePath)) return original
   const info = names.get(buildWorkspaceFileUrl(target.projectId, target.relativePath))
   if (!info) return original
+  return shotCaption(info, t, filename, searchQuery)
+}
+
+function shotCaption(info: ShotName, t: Translate, filename: string, searchQuery = ''): AssetCaption {
   const shot = shotText(info.label, t, searchQuery)
-  const custom = info.label && isAutoStoryboardShotTitle(info.title, info.label.number) ? '' : info.title
+  const custom = info.label ? customShotTitle(info.title, info.label.number) : info.title
   const title = [shot, custom].filter(Boolean).join(' · ') || filename
   const version = info.version ? t('generationCommon.versionCards.versionShort', { n: info.version }) : undefined
   return { title, version, full: version ? `${title} · ${version}` : title }
+}
+
+// 只在真正输入 @ 时读当前项目一次。精确来源失效时不能降为同址查找，
+// 否则刚删掉的旧版可能被换成别的镜头。只有无定位的本项目生成文件才按唯一地址认领。
+export function mentionShotNames(query: string, projectId?: string | null) {
+  const state = useGenerationCanvasStore.getState()
+  const owner = state.projectId
+  if (!owner || (projectId !== undefined && projectId !== owner)) return mentionFilter(query)
+  const source = storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId)
+  const identities = new Map<string, ShotIdentity>()
+  for (const node of state.nodes) {
+    if (node.meta?.storyboardKeyframe === true) identities.set(node.id, selectShotIdentity(state, node.id))
+  }
+  const t = i18n.t.bind(i18n)
+  const results = new Map<string, { nodeId: string; resultId: string; info: ShotName }[]>()
+  const versions = assetShotNames(owner, state.nodes, identities, source, (nodeId, resultId, url, info) => {
+    const matches = results.get(url) ?? []
+    matches.push({ nodeId, resultId, info })
+    results.set(url, matches)
+  })
+  return mentionFilter(query, (url, origin, searchQuery) => {
+    let info: ShotName | null | undefined
+    if (origin?.source === 'canvas') {
+      const matches = results.get(url)?.filter(entry => entry.nodeId === origin.nodeId
+        && (origin.resultId === undefined || origin.resultId === entry.resultId))
+      if (matches?.length === 1) info = matches[0].info
+    } else {
+      const target = parseNomiLocalAssetUrl(url)
+      if (target?.projectId !== owner || (origin && (origin.projectId !== owner || origin.relativePath !== target.relativePath))) return
+      info = versions.get(buildWorkspaceFileUrl(owner, target.relativePath))
+    }
+    if (info?.label) return shotCaption(info, t, '', searchQuery).full
+  })
 }

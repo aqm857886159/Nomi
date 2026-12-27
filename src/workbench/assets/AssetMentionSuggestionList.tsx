@@ -12,6 +12,8 @@ import type { VisualAnchorKind } from '../../../electron/shared/visualAnchorKind
 export type MentionSuggestionItem = {
   key: string
   url: string
+  /** 仅供列表和搜索的镜名。落引用、跨项目复制仍用 label。 */
+  displayLabel?: string
   label: string
   kind?: 'image' | 'video' | 'audio'
   /** 落盘边界派生的预览（图片缩略 / 视频封面）；列表画它，不为一个 28px 的格子解码原图或抽帧。 */
@@ -39,15 +41,18 @@ function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?:
   }
 }
 
+export const mentionLabel = (item: MentionSuggestionItem) => item.displayLabel ?? item.label
+
 export function MentionContent({ item }: { item: MentionSuggestionItem }) {
   const { t } = useTranslation()
+  const label = mentionLabel(item)
   return (
     <>
       <span className={cn('relative size-7 shrink-0 select-none overflow-hidden rounded-nomi-sm bg-nomi-ink-05 flex items-center justify-center')} aria-hidden>
-        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} face />
+        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', label, item.thumbnailUrl)} playSize={12} face />
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="truncate text-micro leading-none text-nomi-ink-80">{item.label}</span>
+        <span className="truncate text-micro leading-none text-nomi-ink-80">{label}</span>
         {item.role && item.group !== 'current' ? (
           <span data-board="tab.role" className="shrink-0 text-micro leading-none text-nomi-ink-60">
             {t(`storyboardEditor.anchor.kind.${item.role}`)}

@@ -219,6 +219,18 @@ export function moveArrayItem<T>(arr: readonly T[], from: number, to: number): T
 /** 搜索时不计大小写和空格：「镜09」「镜 09」是同一个意思。 */
 export const searchKey = (text: string): string => text.toLowerCase().replace(/\s+/g, '')
 
+// 三处 @ 都先按显示名、短号、原名或参考编号匹配，再裁剪候选。显示名永不覆盖原名。
+export function mentionFilter(query: string, lookup?: (url: string, origin?: AssetOrigin, searchQuery?: string) => string | undefined) {
+  const q = searchKey(query)
+  const matches = (text?: string) => Boolean(text && searchKey(text).includes(q))
+  return (label: string, url?: string, origin?: AssetOrigin, alias?: string): { displayLabel?: string } | null => {
+    const displayLabel = url && lookup?.(url, origin)
+    if (q && !matches(label) && !matches(alias) && !matches(displayLabel)
+      && !(displayLabel && url && matches(lookup?.(url, origin, query)))) return null
+    return displayLabel ? { displayLabel } : {}
+  }
+}
+
 /** 按种类 + 素材名模糊搜索过滤素材（picker/素材库共用，纯函数便于单测）。 */
 export function filterAssets(assets: AssetRef[], opts: {
   query?: string
