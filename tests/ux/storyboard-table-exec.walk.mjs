@@ -327,7 +327,7 @@ try {
   await expectVisible(spendDialog(), '批量后没有弹花钱确认卡')
   if (fixture.images.length !== imagesBeforeBatch) failures.push('批量确认卡确认前不得有任何出站请求')
   // 陈默那张空卡没有哪一镜会真的带上（镜 2 只有遗留 anchorIds，不出站）：不出图、不扣钱，也就不在卡上。
-  await expectText(spendDialog(), /[≈≥≤]\s*[\d.]+|价未知/, '批量确认卡没有读回价格')
+  await expectText(spendDialog(), /(约|至少|最多)\s*[\d.]+|价未知/, '批量确认卡没有读回价格')
   const batchCard = (await spendDialog().innerText()).replace(/\s+/g, ' ')
   if (!/生成这 3 项.*镜头 3 个/.test(batchCard) || batchCard.includes('陈默')) failures.push(`真跑镜 4 与天台、排除缺必填的镜 3 后只剩 3 个镜头，没有镜头用得上的参考卡不该算进来；确认卡实为「${batchCard}」`)
   await snap('13-batch-spend-confirm.png')
@@ -449,7 +449,7 @@ try {
   await openStoryboardEditor(win, /operationId=(op-[\w-]+)/.exec(receipt)[1], '打开助手写的六段')
   await snap('26-said-table.png')
   await clickOrFail(win.locator('[data-storyboard-editor="true"]:visible [data-storyboard-batch="true"]'), '六段一起生成')
-  await expectText(spendDialog(), /[≈≥≤]\s*[\d.]+|价未知/, '确认卡上没有读回价格')
+  await expectText(spendDialog(), /(约|至少|最多)\s*[\d.]+|价未知/, '确认卡上没有读回价格')
   const card = await spendDialog().innerText()
   await snap('27-said-quoted.png')
   if (fixture.videos.length !== 0) failures.push('六段的确认卡点确认前不得有任何出站请求')
@@ -462,7 +462,7 @@ try {
   const sentPrice = Math.round(100 * apimartPrices.creditsPerUsd.rate
     * sent.reduce((sum, one) => sum + apimartPrices.models[one.model].unitRates[one.resolution] * one.duration, 0)) / 100
   const cardModels = card.match(/Seedance 2\.0[^\n]*/g) ?? []
-  const cardPrice = Number(/≈\s*([\d.]+)/.exec(card)?.[1])
+  const cardPrice = Number(/约\s*([\d.]+)/.exec(card)?.[1])
   if (sent.some((one) => JSON.stringify(one) !== JSON.stringify(said))) failures.push(`说的是 ${JSON.stringify(said)}，真发出去的是 ${JSON.stringify(sent)}`)
   if (cardModels.length !== 6 || cardModels.some((line) => line !== 'Seedance 2.0 Mini · 480p')) failures.push(`确认卡上应是六行「Seedance 2.0 Mini · 480p」，实为 ${JSON.stringify(cardModels)}`)
   if (cardPrice !== sentPrice) failures.push(`确认卡报 ${cardPrice} 点，按真发出去的六份算是 ${sentPrice} 点`)

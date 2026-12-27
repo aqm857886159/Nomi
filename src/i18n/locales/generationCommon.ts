@@ -1171,7 +1171,7 @@ export const zhGenerationCommon = {
       upperBound: '最多约 {{value}} 积分（{{usd}}）。按{{vendor}}公开价和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
       upperBoundCny: '最多约 {{cny}}（{{value}} 积分）。按{{vendor}}公开价、{{bound}}与人民银行中间价（{{date}}，{{pair}}）估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
       upperBoundUsd: '最多约 {{usd}}（{{value}} 积分）。按{{vendor}}公开价和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
-      // 下限（口径 lower-bound：带参考素材时只算了输出部分；板 2026-12-14 01-spend 方案 C）：键上「≥」，悬停这一句。
+      // 下限（口径 lower-bound：带参考素材时只算了输出部分；板 2026-12-14 01-spend 方案 C）：键上「至少」，悬停这一句。
       lowerBound: '至少约 {{value}} 积分（{{usd}}）。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。',
       lowerBoundCny: '至少约 {{cny}}（{{value}} 积分）。价目只公开了输出部分，参考素材另计；按人民银行中间价（{{date}}，{{pair}}）估，出完按{{vendor}}实际扣费记。',
       lowerBoundUsd: '至少约 {{usd}}（{{value}} 积分）。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。',
@@ -1187,11 +1187,13 @@ export const zhGenerationCommon = {
       // 用户在模型目录里自己填的价（用户填的优先）：没有价目日期。
       catalogEstimate: '这次约 {{value}} 积分。按你在模型目录里填的价算，出完按实际扣费记。',
       catalogPartialSelection: '参数还没选全，按已选的参数估。',
+      // 键上那一句：数带单位，前面写「约 / 最多 / 至少」（12-27 起不画硬币）。
+      amount: { credits: '{{value}} 积分', about: '约 {{amount}}', atMost: '最多 {{amount}}', atLeast: '至少 {{amount}}' },
       creditsPill: '{{value}} 点',
       creditsEstimate: '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
       creditsOutputEstimate: '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
       creditsUpperBound: '最多约 {{value}} 点。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
-      // 「≤」按哪个上限估（契约 UpperBoundBasis 一种一条）：{{bound}} 估的依据、{{settle}} 实际按什么结算。
+      // 「最多」按哪个上限估（契约 UpperBoundBasis 一种一条）：{{bound}} 估的依据、{{settle}} 实际按什么结算。
       upperBoundBasis: {
         layers: { bound: '层数上限', settle: '拆出的层数' },
         autoDuration: { bound: '自动时长的最长 {{seconds}} 秒', settle: '模型选的时长' },
@@ -1229,7 +1231,7 @@ export const zhGenerationCommon = {
       },
       unitMenuHeading: '预计',
       unitMenuAria: '切换约价显示单位',
-      unitSwitchAria: '当前约价 {{amount}}，点击切换显示单位',
+      unitSwitchAria: '这次{{amount}}，点击切换显示单位',
       unitCredits: '积分',
       unitCny: '人民币',
       unitUsd: '美元',
@@ -3285,6 +3287,7 @@ export const enGenerationCommon = {
       usdOnlyLowerBoundCny: 'At least about {{cny}} ({{usd}}). The price list covers the output only; reference media are billed on top. Converted at PBOC midpoint ({{date}}, {{pair}}); recorded at the actual {{vendor}} charge once done.',
       catalogEstimate: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.',
       catalogPartialSelection: 'Not every option is chosen yet; estimated from the ones you picked.',
+      amount: { credits: '{{value}} credits', about: 'about {{amount}}', atMost: 'up to {{amount}}', atLeast: 'at least {{amount}}' },
       creditsPill: '{{value}} credits',
       creditsEstimate: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
       creditsOutputEstimate: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',
@@ -3306,7 +3309,7 @@ export const enGenerationCommon = {
       roughDefaultVideo: 'Uses the video duration, or 5 seconds if unspecified.',
       roughInput: 'Rough output estimate. Reference media may cost extra.',
       roughFlag: 'Rough estimate at the base rate. Some options are excluded.',
-      roughCharge: '{{amount}}. The actual charge is set by {{vendor}} on completion.',
+      roughCharge: 'This run: {{amount}}. The actual charge is set by {{vendor}} on completion.',
       roughCny: 'Converted at the PBOC midpoint ({{date}}, {{pair}}).',
       unknownPill: 'No estimate',
       unknown: {
@@ -3325,7 +3328,7 @@ export const enGenerationCommon = {
       },
       unitMenuHeading: 'Estimated',
       unitMenuAria: 'Switch estimate unit',
-      unitSwitchAria: 'Estimate {{amount}}; click to switch display unit',
+      unitSwitchAria: 'This run: {{amount}}; click to switch display unit',
       unitCredits: 'Credits',
       unitCny: 'CNY',
       unitUsd: 'USD',

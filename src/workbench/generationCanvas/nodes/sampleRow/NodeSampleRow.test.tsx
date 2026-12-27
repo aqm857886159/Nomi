@@ -99,14 +99,13 @@ describe('样片还在（★9-1 / ★9-2）', () => {
     expect(render(node(), { readOnly: true })).not.toContain('<button')
   })
 
-  it('价的单位跟发送键走：积分带硬币；切到人民币只写 ≈ 数、不带硬币', () => {
-    env.cost = { credits: '21.6', unit: 'credits', description: '这次约 21.6 积分。' }
-    expect(render(node())).toMatch(/data-sample-cost-unit="credits"[^>]*><svg/)
-    env.cost = { credits: '≈¥15.6', unit: 'cny', description: '这次约 ¥15.6。' }
+  it('价跟发送键走：印的就是那一句，不画硬币', () => {
+    env.cost = { credits: '约 21.6 积分', unit: 'credits', description: '这次约 21.6 积分。' }
+    expect(render(node())).toMatch(/data-sample-cost-unit="credits"[^>]*>约 21\.6 积分</)
+    env.cost = { credits: '约 ¥15.6', unit: 'cny', description: '这次约 ¥15.6。' }
     const html = render(node())
     expect(html).toContain('data-sample-cost-unit="cny"')
-    expect(html).not.toMatch(/data-sample-cost-unit="cny"[^>]*><svg/)
-    expect(buttonText(html)).toBe('generationCommon.sample.makeFinal≈¥15.6')
+    expect(buttonText(html)).toBe('generationCommon.sample.makeFinal约 ¥15.6')
   })
 })
 
