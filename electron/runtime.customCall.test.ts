@@ -1,20 +1,7 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 /**
  * runTask 自定义调用派发点回归锁：
  * ① 模型带脚本 → 脚本接管（不需要 mapping、不走通用 fallback 网络路），零网络成功出产物；
- * ② 付费闸同点位生效（无效 grant 拒发）；
+ * ② 付费闸同点位生效（批的不是这一份就拒发）；
  * ③ 改图类缺参考仍被 L3 护栏拦（脚本被当作「有 mapping」但参考缺失照拒——防花钱空炮）。
  */
 import fs from "node:fs";
@@ -43,8 +30,8 @@ import {
   upsertModelCatalogVendor,
   upsertModelCatalogVendorApiKey,
 } from "./catalog/catalogStore";
-import { mintSpendGrant } from "./spendGrant";
 import { runTask } from "./runtime";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -84,15 +71,14 @@ describe("runTask × customCall", () => {
 if (params.n !== 1) throw new Error('params not injected')
 return 'data:image/png;base64,eA=='`,
     );
-    const grantId = mintSpendGrant({ nodeIds: ["n1"] });
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "custom-cc",
       request: {
         kind: "text_to_image",
         prompt: "hello",
-        extras: { modelKey: "cc-model", nodeId: "n1", grantId, n: 1 },
+        extras: { modelKey: "cc-model", nodeId: "n1", n: 1 },
       },
-    });
+    }));
     expect(result.status).toBe("succeeded");
     expect(result.assets[0]?.url).toContain("data:image/png");
     expect(result.provenance?.modelKey ?? "cc-model").toBeTruthy();
@@ -100,38 +86,35 @@ return 'data:image/png;base64,eA=='`,
 
   it("文本脚本返回 { text }：不伪装成资产，raw 形状与文本主路径一致", async () => {
     seedScriptedModel("return { text: 'prompt refined' }", "text");
-    const grantId = mintSpendGrant({ nodeIds: ["n1"] });
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "custom-cc",
       request: {
         kind: "chat",
         prompt: "make this cinematic",
-        extras: { modelKey: "cc-model", nodeId: "n1", grantId },
+        extras: { modelKey: "cc-model", nodeId: "n1" },
       },
-    });
+    }));
     expect(result.status).toBe("succeeded");
     expect(result.assets).toEqual([]);
     expect(result.raw).toMatchObject({ choices: [{ message: { role: "assistant", content: "prompt refined" } }] });
   });
 
-  it("付费闸同点位：无效 grant 拒发（脚本一行都不执行）", async () => {
+  it("付费闸同点位：批的不是这一份就拒发（脚本一行都不执行）", async () => {
     seedScriptedModel(`throw new Error('script must not run')`);
+    const approved = { vendor: "custom-cc", request: { kind: "text_to_image", prompt: "x", extras: { modelKey: "cc-model", nodeId: "n1" } } };
+    const [, admission] = approvedSend(approved);
     await expect(
-      runTask({
-        vendor: "custom-cc",
-        request: { kind: "text_to_image", prompt: "x", extras: { modelKey: "cc-model", nodeId: "n1", grantId: "bogus" } },
-      }),
-    ).rejects.toThrow(/确认|grant|授权|令牌|authorization/i);
+      runTask({ ...approved, request: { ...approved.request, prompt: "改过的" } }, admission),
+    ).rejects.toThrow(/authorization/i);
   });
 
   it("改图缺参考仍被 L3 护栏拦（不因脚本存在而放行空参考付费）", async () => {
     seedScriptedModel(`return 'data:image/png;base64,eA=='`);
-    const grantId = mintSpendGrant({ nodeIds: ["n1"] });
     await expect(
-      runTask({
+      runTask(...approvedSend({
         vendor: "custom-cc",
-        request: { kind: "image_edit", prompt: "x", extras: { modelKey: "cc-model", nodeId: "n1", grantId } },
-      }),
+        request: { kind: "image_edit", prompt: "x", extras: { modelKey: "cc-model", nodeId: "n1" } },
+      })),
     ).rejects.toThrow(/参考/);
   });
 
@@ -151,9 +134,8 @@ return 'data:image/png;base64,eA=='`);
         body: { prompt: "{{request.prompt}}", seed: "{{request.params.seed}}" },
       },
     });
-    const grantId = mintSpendGrant({ nodeIds: ["n1"] });
 
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "custom-cc",
       request: {
         kind: "image_edit",
@@ -161,12 +143,11 @@ return 'data:image/png;base64,eA=='`);
         extras: {
           modelKey: "seedream",
           nodeId: "n1",
-          grantId,
           archetype: { id: "seedream", modeId: "edit" },
           referenceImages: ["https://cdn.example.com/reference.png"],
         },
       },
-    });
+    }));
 
     expect(result.status).toBe("succeeded");
   });
@@ -174,14 +155,13 @@ return 'data:image/png;base64,eA=='`);
   it("custom-call uses the selected non-Comfy identity instead of a stale Comfy exact contract", async () => {
     seedImageEditModeScript(`if (params.reference_images?.[0] !== 'https://cdn.example.com/reference.png') throw new Error('reference shadowed')
 return 'data:image/png;base64,eA=='`);
-    const grantId = mintSpendGrant({ nodeIds: ["n1"] });
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "custom-cc",
       request: {
         kind: "image_edit",
         prompt: "keep the subject",
         extras: {
-          modelKey: "seedream", modelVendor: "comfyui-local", nodeId: "n1", grantId,
+          modelKey: "seedream", modelVendor: "comfyui-local", nodeId: "n1",
           archetype: { id: "seedream", modeId: "edit" },
           parameterReferenceSlots: {
             modelKey: "seedream", vendorKey: "comfyui-local",
@@ -192,22 +172,21 @@ return 'data:image/png;base64,eA=='`);
           referenceImages: ["https://cdn.example.com/reference.png"],
         },
       },
-    });
+    }));
     expect(result.status).toBe("succeeded");
   });
 
   it("audio 也先走 customCall，不会被独立 audio runner 绕过", async () => {
     seedScriptedModel(`if (taskKind !== 'text_to_audio') throw new Error('wrong task kind')
 return 'data:audio/mpeg;base64,eA=='`, "audio");
-    const grantId = mintSpendGrant({ nodeIds: ["audio-node"] });
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "custom-cc",
       request: {
         kind: "text_to_audio",
         prompt: "hello audio",
-        extras: { modelKey: "cc-model", nodeId: "audio-node", grantId },
+        extras: { modelKey: "cc-model", nodeId: "audio-node" },
       },
-    });
+    }));
 
     expect(result.status).toBe("succeeded");
     expect(result.assets[0]).toMatchObject({ type: "audio", url: expect.stringContaining("data:audio") });

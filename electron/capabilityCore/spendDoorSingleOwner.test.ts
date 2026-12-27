@@ -2,7 +2,7 @@
 //
 // 这条测试守的不变量：**没有主进程自己能背书的人证，任何 MCP 路径都拿不到付费授权**。
 // 历史上第二扇门（gateway.withPreApprovedSpend / 走盘网关的 NOMI_LOOP_SPEND_OK 分支）
-// 凭「客户端自报 accept」或「本进程 env」直接铸 spendGrant——等于把授权判据交给了调用方，
+// 凭「客户端自报 accept」或「本进程 env」直接放行花钱——等于把授权判据交给了调用方，
 // 而调用方的资格只是「能读 ~/.nomi/capability-core/token」。删门后这里钉死它不许长回来。
 import fs from 'node:fs'
 import os from 'node:os'

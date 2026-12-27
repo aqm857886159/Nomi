@@ -20,7 +20,8 @@ vi.mock("./tikhubConnector", async (importOriginal) => {
     resolveShareVideo: (...args: unknown[]) => resolveShareVideo(...args),
   };
 });
-vi.mock("../assets/projectAssetStore", () => ({
+vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 vi.mock("../catalog/catalogStore", () => ({
@@ -33,7 +34,7 @@ vi.mock("../catalog/secrets", () => ({
   decryptApiKeyRecord: () => (decryptStatus === "ok" ? "the-key" : ""),
 }));
 
-import { saveTikhubApiKey } from "./tikhubConnectorService";
+import { importTikhubShareUrl, saveTikhubApiKey } from "./tikhubConnectorService";
 import { TikhubConnectorError } from "./tikhubConnector";
 
 beforeEach(() => {
@@ -49,7 +50,6 @@ beforeEach(() => {
 
 describe("importTikhubShareUrl — 解析后带 source evidence 落成项目素材", () => {
   it("真实导入编排把 resolved 视频和 loopback trusted origin 交给素材落盘边界", async () => {
-    const { importTikhubShareUrl } = await import("./tikhubConnectorService");
     decryptStatus = "ok";
     vi.stubEnv("NOMI_E2E", "1");
     vi.stubEnv("NOMI_TIKHUB_TEST_ORIGIN", "http://127.0.0.1:43210");
@@ -67,6 +67,29 @@ describe("importTikhubShareUrl — 解析后带 source evidence 落成项目素�
       sourceEvidence: expect.objectContaining({ connectorId: "tikhub", originalUrl: "抖音 https://v.douyin.com/fixture/", resolvedUrl: "http://127.0.0.1:43210/fixture.mp4" }),
     });
     expect(importRemoteAsset.mock.calls[0]?.[0]).not.toHaveProperty("sourceEvidence");
+  });
+
+  it("同一条链接连着点两下：只解析一次、只落一份", async () => {
+    decryptStatus = "ok";
+    resolveShareVideo.mockResolvedValue({ platform: "douyin", playUrl: "https://cdn.example/a.mp4" });
+    importRemoteAsset.mockResolvedValue({ id: "asset-1" });
+    const share = { projectId: "p", shareUrl: "https://v.douyin.com/twice/" };
+    const [first, second] = await Promise.all([importTikhubShareUrl(share), importTikhubShareUrl(share)]);
+    expect(second).toEqual(first);
+    expect([resolveShareVideo.mock.calls.length, importRemoteAsset.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("解析花了钱、下载没成：再点一次接着下载，不再解析；接着下还是不成，第三次才重新解析", async () => {
+    decryptStatus = "ok";
+    resolveShareVideo.mockResolvedValue({ platform: "douyin", playUrl: "https://cdn.example/b.mp4" });
+    importRemoteAsset.mockRejectedValue(new Error("download failed"));
+    const share = { projectId: "p", shareUrl: "https://v.douyin.com/retry/" };
+    const resolved: number[] = [];
+    for (let click = 0; click < 3; click += 1) {
+      await expect(importTikhubShareUrl(share)).rejects.toThrow("download failed");
+      resolved.push(resolveShareVideo.mock.calls.length);
+    }
+    expect(resolved).toEqual([1, 1, 2]);
   });
 });
 

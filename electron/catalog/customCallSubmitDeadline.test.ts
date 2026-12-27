@@ -6,6 +6,7 @@ import { PAID_SUBMIT_OUTER_TIMEOUT_MS, VENDOR_SUBMIT_TIMEOUT_MS } from "../share
 import { SUBMIT_STEP_MAX_MS } from "../../src/workbench/generationCanvas/runner/generationPhaseDeadline";
 import { runCustomCallTask, type CustomCallDispatchInput } from "./customCallDispatch";
 import { registerCustomCallIpc } from "./customCallIpc";
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { CustomCallScriptError, runCustomCallScript } from "./customCallRunner";
 import { runCustomCallSandbox } from "./customCallSandbox";
 import { makeApiKeyRecordFromPlain } from "./secrets";
@@ -32,7 +33,7 @@ const vendor = { key: "relay", name: "relay", enabled: true, authType: "none", b
 const input = (wantedKind: "image" | "audio" | "text", kind: string): CustomCallDispatchInput => ({
   vendor: vendor as never, model: { modelKey: "m", vendorKey: "relay", kind: wantedKind } as never, apiKey: "", customConfig: {},
   script: "return await http.post('/generate', { prompt })", taskKind: kind as never, kind: kind as never, wantedKind,
-  request: { kind, prompt: "p", extras: {} } as never, projectId: "", nodeId: "", grantId: "g", taskId: `task-${wantedKind}`,
+  request: { kind, prompt: "p", extras: {} } as never, projectId: "", nodeId: "", taskId: `task-${wantedKind}`,
   spendGate: (async () => undefined) as never, localizeTaskAsset: (async () => { throw new Error("no project"); }) as never,
 });
 
@@ -193,7 +194,7 @@ describe("脚本连续算的上限", () => {
 // 试跑面板那行「脚本没有发出任何网络请求」只在记录真空时写：发出那一刻就记，回话到不到都在。
 describe("请求记录：发出那一刻就记", () => {
   const run = (script: string) => runCustomCallScript({ vendor: vendor as never, model: { modelKey: "m", vendorKey: "relay", kind: "image" } as never,
-    apiKey: "", script, prompt: "p", params: {}, taskKind: "text_to_image" })
+    apiKey: "", admission: WHOLE_SCRIPT_APPROVED, script, prompt: "p", params: {}, taskKind: "text_to_image" })
     .then((result) => result.transcript, (error: CustomCallScriptError) => error.transcript);
 
   it("忘写 await 就返回：记录里有这一笔，停在等回话", async () => {

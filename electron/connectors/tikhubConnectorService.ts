@@ -75,17 +75,15 @@ export function setTikhubRoute(payload: unknown): TikhubRouteStatus {
   return getTikhubRouteStatus();
 }
 
-/** 只解析（不落盘）——返回直链 + 平台 + 计费提示，供 UI 在落素材/拆解前展示费用确认。 */
-export async function resolveTikhubShareUrl(payload: unknown): Promise<ResolvedShareVideo> {
-  const shareText = trim((payload as JsonRecord)?.shareUrl ?? (payload as JsonRecord)?.shareText);
-  if (!shareText) throw new TikhubConnectorError("unsupported-platform", "请粘贴分享链接。");
-  return resolveShareVideo(shareText, readTikhubApiKey());
-}
-
 export type TikhubImportResult = {
   asset: unknown;
   resolved: ResolvedShareVideo;
 };
+
+/** 花钱解析出来、下载却没成的那一条：再点一次接着下载，不再解析一次。只留在内存里；接着下还是不成就丢掉（短时链接多半过期了）。 */
+let paidShare: { shareText: string; resolved: ResolvedShareVideo } | null = null;
+/** 正在导入的那一条：同一条链接连着点，等的是同一次，不再下一单。 */
+const importing = new Map<string, Promise<TikhubImportResult>>();
 
 /**
  * 解析 + 落成项目视频素材（一次 trusted 主进程调用）。素材带 AssetSourceEvidence
@@ -97,8 +95,18 @@ export async function importTikhubShareUrl(payload: unknown): Promise<TikhubImpo
   const shareText = trim(raw.shareUrl ?? raw.shareText);
   if (!projectId) throw new TikhubConnectorError("bad-response", "缺少 projectId。");
   if (!shareText) throw new TikhubConnectorError("unsupported-platform", "请粘贴分享链接。");
+  const identity = JSON.stringify([projectId, shareText]);
+  const already = importing.get(identity);
+  if (already) return already;
+  const started = importShareVideo(projectId, shareText).finally(() => importing.delete(identity));
+  importing.set(identity, started);
+  return started;
+}
 
-  const resolved = await resolveShareVideo(shareText, readTikhubApiKey());
+async function importShareVideo(projectId: string, shareText: string): Promise<TikhubImportResult> {
+  const paid = paidShare?.shareText === shareText ? paidShare.resolved : null;
+  paidShare = null;
+  const resolved = paid ?? await resolveShareVideo(shareText, readTikhubApiKey());
   const evidence: AssetSourceFact = {
     source: "connector",
     connectorId: TIKHUB_CONNECTOR_ID,
@@ -108,14 +116,19 @@ export async function importTikhubShareUrl(payload: unknown): Promise<TikhubImpo
     usageStatus: "rights_unknown",
     fetchedAt: nowIso(),
   };
-  const asset = await importRemoteAsset({
-    projectId,
-    url: resolved.playUrl,
-    kind: "reference",
-    expectedKind: null,
-    fileName: resolved.videoId ? `${resolved.platform}-${resolved.videoId}.mp4` : `${resolved.platform}-video.mp4`,
-  }, { sourceEvidence: evidence });
-  return { asset, resolved };
+  try {
+    const asset = await importRemoteAsset({
+      projectId,
+      url: resolved.playUrl,
+      kind: "reference",
+      expectedKind: null,
+      fileName: resolved.videoId ? `${resolved.platform}-${resolved.videoId}.mp4` : `${resolved.platform}-video.mp4`,
+    }, { sourceEvidence: evidence });
+    return { asset, resolved };
+  } catch (error) {
+    if (!paid) paidShare = { shareText, resolved };
+    throw error;
+  }
 }
 
 // ── 找参考：检索 + 把选中的一条落成项目素材 ───────────────────────────────────

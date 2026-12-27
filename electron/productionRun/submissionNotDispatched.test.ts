@@ -226,8 +226,8 @@ describe("连上之后才断（结果未知）：不能当没写出去，更不�
     const mixed = provider(submits, (key) => key.includes("shot-3"), { idempotent: false });
     const original = mixed.submit.bind(mixed);
     let calls = 0;
-    mixed.submit = async (request, key) => {
-      if (!key.includes("shot-3")) return original(request, key);
+    mixed.submit = async (request, key, approvedHash) => {
+      if (!key.includes("shot-3")) return original(request, key, approvedHash);
       calls += 1;
       submits.push(key);
       throw (calls === 1 ? connectRefusedFailure : socketClosedFailure)();

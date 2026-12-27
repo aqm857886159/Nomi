@@ -539,6 +539,11 @@ async function finalizePresentedPlan(
   // Direct-generation policy uses the exact same owner (spendDecisionByPolicy + canvasHandOver) as the in-app lane,
   // but never waits for 120s settlement inside an MCP tool call. Untrusted hosts and read errors fail closed to the card.
   if (!operationId) return baseResult
+  // 等落画布那几秒里外部助手已经走了（断开 / 取消）：不代答，把出价退回给人，再按取消回。
+  if (ctx.signal?.aborted) {
+    await markFailed()
+    throwIfRequestAborted(ctx.signal)
+  }
   if (!isTrustedGenerationHost(ctx) || !ctx.handOverToCanvas) {
     const existing = readRunSafely(operationId)
     const presentation = currentPresentation(existing?.generationPlan)
@@ -547,17 +552,16 @@ async function finalizePresentedPlan(
     }
     return baseResult
   }
-  const run = readRunSafely(operationId)
+  const readEnriched = () => {
+    const current = readRunSafely(operationId)
+    return current && withHandedOverAttempts(current, readRunSafely)
+  }
+  const enrichedRun = readEnriched()
   if (readFailed) {
     await markFailed()
     return baseResult
   }
-  if (!run) return baseResult
-  const enrichedRun = withHandedOverAttempts(run, readRunSafely)
-  if (readFailed) {
-    await markFailed()
-    return baseResult
-  }
+  if (!enrichedRun) return baseResult
   const decision = spendDecisionByPolicy(ctx.approvalPolicy?.(), () => enrichedRun)
   if (!decision.decided) {
     if (decision.brake) await markFailed()
@@ -565,8 +569,12 @@ async function finalizePresentedPlan(
   }
   const shotIds = undecidedShotIds(enrichedRun)
   if (shotIds.length === 0) return baseResult
+  const stillDecided = () => !ctx.signal?.aborted
+    && spendDecisionByPolicy(ctx.approvalPolicy?.(), readEnriched).decided && !readFailed
   try {
-    await ctx.handOverToCanvas.handOver({ projectId: lease.projectId, runId: operationId, shotIds, by: 'policy' })
+    await ctx.handOverToCanvas.handOver({ projectId: lease.projectId, runId: operationId, shotIds, by: 'policy', stillDecided })
+    // 有一镜没交出去 = 账本已把这一次出价退回给人：照实回「等人」，不说已经开始（和应用内那条同一个判据）。
+    if (ctx.handOverToCanvas.outcome(lease.projectId, operationId, shotIds).failed.length > 0) return baseResult
     return {
       ...baseResult,
       spendDecision: { decidedBy: 'policy:full_auto' },
