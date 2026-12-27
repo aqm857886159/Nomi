@@ -17,7 +17,7 @@ import { ThumbCornerX } from '../../assets/ThumbCornerX'
 import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
-import { priceTotalsPlain } from '../../generationCanvas/spend/sendCostFormat'
+import { priceTotalsSaid } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { ShotLineRows, type NodePointerRowAccessory } from './ShotLineRows'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
@@ -96,7 +96,7 @@ function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): N
 }
 
 /**
- * 「3 条都发出去了，扣约 ¥1.83。」：数就是他点头时卡上写着的那个（`useSpendAsked`），不另算。
+ * 「3 条都发出去了，扣约 2.72 积分。」：数就是他点头时卡上写着的那个（`useSpendAsked`），不另算。
  * 交出去的不是卡上那几条（中途停了、有一条没交成、单独点过 ↑、关掉重开过）或当时估不出价，就没有这一句。
  */
 function useSentSentence(operationId: string, shots: readonly ReceiptShot[]): string | null {
@@ -106,10 +106,9 @@ function useSentSentence(operationId: string, shots: readonly ReceiptShot[]): st
   if (!asked || shots.length !== asked.nodeIds.length) return null
   const wentOut = new Set(shots.flatMap(shot => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : [])))
   if (!asked.nodeIds.every(nodeId => wentOut.has(nodeId))) return null
-  const { words, atLeast } = priceTotalsPlain(asked.totals, i18n.language, unit, t)
-  if (!words) return null
-  const key = `agentPanelV4.spendCard.line.${shots.length === 1 ? 'sentOne' : 'sent'}${atLeast ? 'AtLeast' : ''}` as const
-  return t(key, { count: shots.length, amount: words })
+  const price = priceTotalsSaid(asked.totals, i18n.language, unit, t)
+  if (!price?.lead) return null
+  return t(shots.length === 1 ? 'agentPanelV4.spendCard.line.sentOne' : 'agentPanelV4.spendCard.line.sent', { count: shots.length, price: price.text })
 }
 
 export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {

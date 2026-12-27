@@ -182,7 +182,7 @@ export const PRICE_TOTALS_JOINER = ' + '
  */
 export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; amount: string | null; unknownCount: number }>
 
-/** 合计里的数本身，不带前缀：前缀由写它的那句话说（「约」「至少约」），或由 `priceTotalsText` 加成「≈」「≥」。 */
+/** 合计里的数本身，不带前缀：写进句子由 `priceTotalsSaid` 加「约」「至少」，画成一格由 `priceTotalsText` 加「≈」「≥」。 */
 export type PriceTotalsPlain = Readonly<{
   parts: readonly SendCostPrinted[]
   /** 写进一句话里的样子（「¥1.83」「2.72 积分」）；一个能印的小计都没有 → null，不印 0。 */
@@ -197,6 +197,29 @@ export function priceTotalsPlain(totals: PriceTotals, locale: string, preferred:
     ? t('generationCommon.composer.sendCost.creditsWords', { value: parts[index]!.text })
     : parts[index]!.text))
   return { parts, words: words.length ? words.join(PRICE_TOTALS_JOINER) : null, atLeast: totals.unknownCount > 0 || totals.includesLowerBound }
+}
+
+/** 写进按钮和句子里的一句价：`lead`（约 / 至少）窄的地方可以先让掉，`words` 是数和单位，`text` 是整句。 */
+export type PriceTotalsSaid = Readonly<{ lead: string; words: string; text: string }>
+
+/**
+ * 「约 9 积分」「至少 9 积分」「价未知」——按钮、格子、回执里写价都是这一句，不各写各的。
+ * 有估不出的、或供应商可能收得更贵：说「至少」；一个都估不出：说「价未知」；都在本机跑、不要钱：没有这一句。
+ */
+export function priceTotalsSaid(totals: PriceTotals, locale: string, preferred: SendCostUnit, t: PriceTranslate): PriceTotalsSaid | null {
+  const { words, atLeast } = priceTotalsPlain(totals, locale, preferred, t)
+  if (words === null) {
+    if (totals.unknownCount === 0) return null
+    const unknown = t('generationCommon.composer.sendCost.unknownPill')
+    return { lead: '', words: unknown, text: unknown }
+  }
+  const lead = t(atLeast ? 'generationCommon.composer.sendCost.saidAtLeast' : 'generationCommon.composer.sendCost.saidAbout')
+  return { lead, words, text: `${lead} ${words}` }
+}
+
+/** 花钱的那颗按钮：做什么 + 这一下多少钱（「生成 10 条 · 约 9 积分」）；不要钱的只写做什么。 */
+export function actionWithPrice(action: string, said: PriceTotalsSaid | null): string {
+  return said ? `${action} · ${said.text}` : action
 }
 
 /**

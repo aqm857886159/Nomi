@@ -54,8 +54,6 @@ export const NODE_COMPOSER = '[data-composer-host="canvas"]'
 export const NODE_GENERATE = `${NODE_COMPOSER} [data-bar-segment="generate"]`
 /** 卡上不许出现的编辑器零件（生成框、参数 chip、摘要 pill、参数面板）与输入框（设计系统 §1.0：改参数的家只有节点）。 */
 export const CARD_EDITORS = 'textarea, input, select, [contenteditable="true"], [data-composer-host], [data-node-composer-footer], [data-parameter-chip], [data-parameter-summary], [data-agent-parameter-panel]'
-/** 动作行上不出钱（10-08「界面不谈钱」）。 */
-export const MONEY = /[¥￥$€£]|\d+\.\d{2}/
 
 /** 界面上写的那一句（词典按键取 + 填占位，带 count 走复数）。`locale`：'zh-CN' | 'en'。 */
 export const say = (locale, key, values = {}) => uiTextWith(locale, key, values)
@@ -67,6 +65,13 @@ export function primaryLabel(locale, { count, kind, remaining = false, single = 
   if (remaining) return say(locale, kind === 'video' ? 'agentPanelV4.spendConfirmRemainingVideo' : 'agentPanelV4.spendConfirmRemainingImage', { count })
   return say(locale, kind === 'video' ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
 }
+/** 卡上写的一句价（`priceTotalsSaid`）：「约 9 积分」「至少 9 积分」；`words` 是带单位的数，缺席 = 一个都估不出。 */
+export function pricePhrase(locale, words, { atLeast = false } = {}) {
+  if (!words) return say(locale, 'generationCommon.composer.sendCost.unknownPill')
+  return `${say(locale, `generationCommon.composer.sendCost.${atLeast ? 'saidAtLeast' : 'saidAbout'}`)} ${words}`
+}
+/** 积分那一种单位：「9 积分」。 */
+export const creditsWords = (locale, value) => say(locale, 'generationCommon.composer.sendCost.creditsWords', { value })
 /** 「取消」之后那一句（发出 K 段、剩下 M 段没发；全交出去了就说「已经发出去了」；一段都没交出去就说「没有发出去」）。 */
 export function stoppedLine(locale, { sent, notSent, kind }) {
   const video = kind === 'video'
@@ -412,7 +417,8 @@ export function cardFacts(win) {
       title,
       badge: text('[data-v4-block="slot-badge"]'),
       progress: text('[data-v4-block="slot-progress"]'),
-      confirm: confirm ? { text: (confirm.textContent ?? '').replace('⏎', '').trim(), disabled: confirm.disabled } : null,
+      // 主按钮「做什么 · 约多少」：两半分开读。
+      confirm: confirm ? (([text, price]) => ({ text, price: price ?? null, disabled: confirm.disabled }))((confirm.textContent ?? '').replace('⏎', '').trim().split(' · ')) : null,
       dismiss: dismiss ? { text: dismiss.textContent?.trim() ?? '', disabled: dismiss.disabled } : null,
       pointers: rows ? [...rows.querySelectorAll('[data-node-pointer]')].filter((el) => el.hasAttribute('data-node-pointer-id')).map((el) => ({
         id: el.getAttribute('data-node-pointer-id'), face: el.getAttribute('data-node-pointer-face'), text: el.textContent ?? '',

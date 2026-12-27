@@ -27,7 +27,7 @@ import { canvasFitView } from './_shell.mjs'
 import { checkSpendScopeJourney } from './_agentSpendScopeJourney.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CARD_CANCEL, CARD_EDITORS, CARD_PRIMARY, MONEY, NODE_COMPOSER, POINTER, RECEIPT_POINTERS, SPEND_CARD,
+  CARD_CANCEL, CARD_EDITORS, CARD_PRIMARY, NODE_COMPOSER, POINTER, RECEIPT_POINTERS, SPEND_CARD,
   armCanvasBridges, canvasHighlightOf, canvasNode, canvasRunsOf, cardFacts, createPresenter, editNodeParameter,
   nodeParams, offerFacts, offerRows, pointerAway, pointerFace, pressPrimary, primaryLabel, rowTextOf, say, secondsText, seenHighlights,
   shotNodes, watchCanvasHighlights, wireParams,
@@ -117,7 +117,7 @@ try {
   expect(facts.pointers.map((pointer) => pointer.id), `${A.rows}：对话里那一组三行，按分镜顺序指着那三个节点`).toEqual(nodesA.map((shot) => shot.nodeId))
   expect(facts.editors, '卡上没有一个可改的东西（生成框 / 参数 chip / 输入框）——改参数的家只有节点').toBe(0)
   expect(facts.confirm?.text, '主按钮是「全部生成（3）」').toBe(primaryLabel(LOCALE, { count: 3, kind: 'video' }))
-  expect(facts.confirm?.text ?? '', '动作行上不出钱').not.toMatch(MONEY)
+  expect(facts.confirm?.price, '钱写在主按钮上：约多少，估不出就写价未知').toBeTruthy()
   walk.report.taskASummary = facts.params
   expectUniformSummary('任务 A', facts.params, nodesA)
   expect(walk.fixture.videos, '卡还没按之前，供应商一笔都没收到').toHaveLength(0)

@@ -1,5 +1,5 @@
 /**
- * 新装的人的确认卡：两格上写的、左下角写的、点「生成」封住发出去的、「直接生成」以后按的、关掉重开记住的——同一档、同一个数。
+ * 新装的人的确认卡：两格上写的、主按钮上写的、点「生成」封住发出去的、「直接生成」以后按的、关掉重开记住的——同一档、同一个数。
  *
  * 全走真的：空 profile 由 `ensureBuiltinModelSeeds` 自己认出是新装的、自己写下那一档；节点上的「自动」由真解析落；
  * 卡是真钩子、真画布；价由主进程唯一出价人 `quoteFinalRequest` 按真目录、真价目快照算；封住的那一份由 `approveCanvasRequests` 造。
@@ -69,10 +69,10 @@ import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agen
 import { materializeShots } from "../../src/workbench/capability/multiShotCanvasLanding";
 import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
-import { setSendCostUnit } from "../../src/workbench/generationCanvas/spend/sendCostUnitStore";
+import { resetSendCostUnitForTest } from "../../src/workbench/generationCanvas/spend/sendCostUnitStore";
 import { useStarterClipPrice } from "../../src/workbench/generationCanvas/spend/useStarterClipPrice";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
-import { printableQuote, type PriceTotalsPlain } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
+import { formatCreditValue, printableQuote } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 
 const NOW = "2026-12-27T00:00:00.000Z";
 const KEYS = { apimart: makeApiKeyRecordFromPlain("test-key", "apimart", true, NOW, NOW) };
@@ -196,11 +196,12 @@ async function openCard(): Promise<{ update: () => Promise<void> }> {
   return { update };
 }
 
-const words = (total: PriceTotalsPlain): string => `${total.atLeast ? "至少" : ""}${total.words ?? "未知"}`;
-const cells = (): Record<string, string> => Object.fromEntries(card.body!.tier!.cells.map((cell) => [cell.value, words(cell.total)]));
+const cells = (): Record<string, string | undefined> => Object.fromEntries(card.body!.tier!.cells.map((cell) => [cell.value, cell.price?.text]));
+
+const said = (usd: number): string => `约 ${formatCreditValue(usd * 10, "zh-CN")} 积分`;
 
 /** 点头那一刻封住的每一份请求，由出价人再报一次价。 */
-async function sealed(): Promise<{ resolutions: unknown[]; cny: number }> {
+async function sealed(): Promise<{ resolutions: unknown[]; price: string }> {
   const { shots, unsendable } = await approveCanvasRequests({
     plan: { waves: [canvas().nodes.map((node) => node.id)], edgesUsed: [] },
     graph: { nodes: canvas().nodes, edges: canvas().edges },
@@ -209,7 +210,7 @@ async function sealed(): Promise<{ resolutions: unknown[]; cny: number }> {
   expect([...unsendable.values()]).toEqual([]);
   const quotes = await Promise.all(shots.map((shot) => quote({ vendorKey: shot.vendor, request: shot.approved.requests[0] } as VendorPriceRequest)));
   const usd = quotes.reduce((sum, price) => sum + (price && "usd" in price && price.usd ? price.usd : Number.NaN), 0);
-  return { resolutions: shots.map((shot) => shot.approved.requests[0].extras?.resolution), cny: Math.round(usd * 671.2) / 100 };
+  return { resolutions: shots.map((shot) => shot.approved.requests[0].extras?.resolution), price: said(usd) };
 }
 
 beforeAll(() => {
@@ -223,7 +224,7 @@ beforeEach(async () => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
   host.handOverSpend.mockReset().mockResolvedValue({ ok: true, code: "handed_over" });
   host.discardSpend.mockReset().mockResolvedValue({ ok: true, code: "discarded" });
-  setSendCostUnit("cny");
+  resetSendCostUnitForTest();
 });
 afterEach(() => {
   while (closing.length) closing.pop()!();
@@ -236,23 +237,23 @@ afterAll(() => { resetGenerationModelDefaultsForTest(); });
 const fresh = (): World => buildWorld({ projects: [], encryptedApiKeys: KEYS });
 
 describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
-  it("三条 5 秒：两格 ¥1.83 / ¥3.93，换一格当场变，点「生成」封住的就是那一档、那个数，关掉重开还停在那一格", async () => {
+  it("三条 5 秒：两格约 2.72 / 5.86 积分（没挑过单位就按积分写），换一格当场变，点「生成」封住的就是那一档、那个数，关掉重开还停在那一格", async () => {
     await enter(fresh());
     expect(readGenerationModelDefaults(), "空 profile 第一次起：盘上只多这一档，没替他选型号").toEqual({ schemaVersion: 2, byKind: {}, starterVideoResolution: "480p" });
     await landVideos([{ seconds: 5 }, { seconds: 5 }, { seconds: 5 }]);
     const { update } = await openCard();
     expect(card.body!.tier!.selected).toBe("480p");
-    expect(cells()).toEqual({ "480p": "¥1.83", "720p": "¥3.93" });
-    expect(card.slot!.total?.text).toBe("约 ¥1.83");
-    expect(await sealed()).toEqual({ resolutions: ["480p", "480p", "480p"], cny: 1.83 });
+    expect(cells()).toEqual({ "480p": "约 2.72 积分", "720p": "约 5.86 积分" });
+    expect(card.slot!.confirmLabel).toBe("生成 3 条 · 约 2.72 积分");
+    expect(await sealed()).toEqual({ resolutions: ["480p", "480p", "480p"], price: "约 2.72 积分" });
 
     card.body!.onTier("720p");
     await update();
     expect(card.body!.tier!.selected).toBe("720p");
-    expect(cells(), "两格的价不因为换了一格就变").toEqual({ "480p": "¥1.83", "720p": "¥3.93" });
-    expect(card.slot!.total?.text).toBe("约 ¥3.93");
+    expect(cells(), "两格的价不因为换了一格就变").toEqual({ "480p": "约 2.72 积分", "720p": "约 5.86 积分" });
+    expect(card.slot!.confirmLabel).toBe("生成 3 条 · 约 5.86 积分");
     expect(card.slot!.actionsDisabled, "两档的价早就问回来了，换完马上能按").toBeUndefined();
-    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], cny: 3.93 });
+    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], price: "约 5.86 积分" });
 
     card.primary();
     await update();
@@ -270,11 +271,11 @@ describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
     await draftVideos([5, 5, 5]);
     const { update } = await openCard();
     expect(card.body!.summary, "目录里 Mini 和标准档是同一行，名字要连那一档一起说").toBe("Seedance 2.0 Mini · 9:16 · 每条 5 秒");
-    expect(cells()).toEqual({ "480p": "¥1.83", "720p": "¥3.93" });
-    expect(await sealed()).toEqual({ resolutions: ["480p", "480p", "480p"], cny: 1.83 });
+    expect(cells()).toEqual({ "480p": "约 2.72 积分", "720p": "约 5.86 积分" });
+    expect(await sealed()).toEqual({ resolutions: ["480p", "480p", "480p"], price: "约 2.72 积分" });
     card.body!.onTier("720p");
     await update();
-    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], cny: 3.93 });
+    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], price: "约 5.86 积分" });
   });
 
   it("有一条 20 秒：它用 2.5，两格一起管，写的是整批的数", async () => {
@@ -282,11 +283,11 @@ describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
     await landVideos([{ seconds: 5 }, { seconds: 5 }, { seconds: 20 }]);
     expect(canvas().nodes.map((node) => node.meta!.modelKey)).toEqual(["doubao-seedance-2.0", "doubao-seedance-2.0", "doubao-seedance-2.5"]);
     const { update } = await openCard();
-    expect(cells()).toEqual({ "480p": "¥14.12", "720p": "¥31.62" });
-    expect((await sealed()).cny).toBe(14.12);
+    expect(cells()).toEqual({ "480p": "约 21.03 积分", "720p": "约 47.1 积分" });
+    expect((await sealed()).price).toBe("约 21.03 积分");
     card.body!.onTier("720p");
     await update();
-    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], cny: 31.62 });
+    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], price: "约 47.1 积分" });
   });
 
   it("有一条是他自己挑的型号：换格不动它，两格写的仍是整批的数", async () => {
@@ -299,7 +300,7 @@ describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
     card.body!.onTier("720p");
     await update();
     expect(canvas().nodes.find((node) => node.id === mine!.id)!.meta).toEqual(before);
-    expect(`¥${(await sealed()).cny}`).toBe(sharp);
+    expect((await sealed()).price).toBe(sharp);
   });
 
   it("都是他自己挑的型号：没有两格", async () => {
@@ -334,9 +335,9 @@ describe("别的入口说的、挑的是同一个", () => {
       const Menu = (): null => { clip = useStarterClipPrice(resolution); return null; };
       renderer.render(React.createElement(Menu));
       await vi.waitFor(() => { renderer.flushPassiveEffects(); expect(clip?.quote).toBeTruthy(); });
-      const said = printableQuote(clip?.quote);
-      if (said?.unit !== "usd") throw new Error(`${resolution}：菜单那句没问到价`);
-      expect(`¥${(said.usd * 6.712).toFixed(2)}`).toBe(cells()[resolution]);
+      const quoted = printableQuote(clip?.quote);
+      if (quoted?.unit !== "usd") throw new Error(`${resolution}：菜单那句没问到价`);
+      expect(said(quoted.usd)).toBe(cells()[resolution]);
       renderer.close();
     }
   });

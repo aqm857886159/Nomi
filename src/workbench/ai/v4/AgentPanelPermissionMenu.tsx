@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { getUnpickedVideoResolution, subscribeGenerationModelDefaults } from '../../generationCanvas/model/generationModelDefaults'
-import { priceTotalsPlain } from '../../generationCanvas/spend/sendCostFormat'
+import { priceTotalsSaid } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { STARTER_CLIP_SECONDS, useStarterClipPrice } from '../../generationCanvas/spend/useStarterClipPrice'
 import { V4PermissionPopover } from './AgentPanelV4Composer'
@@ -23,10 +23,10 @@ export function AgentPanelPermissionMenu({ permission, onCard, onSelect }: {
   const remembered = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
   const resolution = remembered && permission !== 'direct' ? onCard ?? remembered : remembered
   const { vendorKey, quote, pending } = useStarterClipPrice(resolution)
-  const price = priceTotalsPlain(sumPricesByUnit([{ vendorKey: vendorKey ?? '', price: quote }]), i18n.language, unit, t)
+  const price = priceTotalsSaid(sumPricesByUnit([{ vendorKey: vendorKey ?? '', price: quote }]), i18n.language, unit, t)
   const say = (): string => {
-    if (price.words) return t(`agentPanelV4.permissionLine.${price.atLeast ? 'directFrom' : 'directAt'}`, { resolution, seconds: STARTER_CLIP_SECONDS, amount: price.words })
-    return t(`agentPanelV4.permissionLine.${pending ? 'directTier' : 'directUnpriced'}`, { resolution })
+    if (price?.lead) return t('agentPanelV4.permissionLine.directAt', { resolution, seconds: STARTER_CLIP_SECONDS, price: price.text })
+    return pending || !price ? t('agentPanelV4.permissionLine.directTier', { resolution }) : t('agentPanelV4.permissionLine.directUnpriced', { resolution, price: price.text })
   }
   return <V4PermissionPopover permission={permission} onSelect={onSelect} {...(resolution ? { directAt: say() } : {})} />
 }

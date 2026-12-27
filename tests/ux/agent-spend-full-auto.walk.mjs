@@ -19,7 +19,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import {
-  MONEY, RECEIPT_POINTERS, SPEND_CARD, armCanvasBridges, cardFacts, createPresenter, offerFacts, shotNodes,
+  RECEIPT_POINTERS, SPEND_CARD, armCanvasBridges, cardFacts, createPresenter, offerFacts, shotNodes,
 } from './_spendCardWalk.mjs'
 import {
   CANVAS_PANEL, COMPOSER, DIRECT_TIER_ON,
@@ -59,7 +59,7 @@ try {
   await expect(panel.locator(COMPOSER), '默认档是「请求批准」').toHaveAttribute('data-approval-mode', 'request')
   const asked = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('正面') })
   const askedFacts = await cardFacts(win)
-  expect(askedFacts.confirm?.text ?? '', '主按钮不带金额').not.toMatch(MONEY)
+  expect(askedFacts.confirm?.price, '花钱之前，按钮上写着约多少（估不出就写价未知）').toBeTruthy()
   await expectAbsent(win.locator(FAILURES), {
     provenBy: await proveProbe(asked.card, '请求批准档已展示生成卡'),
     message: '等待批准时面板上没有失败',

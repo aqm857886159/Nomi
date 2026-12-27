@@ -2,10 +2,9 @@
 // 真实用户任务（R13，D2 第③步）：**这台机器的模型目录里一条价都没填**（= 内置生成模型的真实处境，也是每一台干净装机），
 // 我让 Agent 生成一张图，卡上会说什么？按下去会发生什么？
 //
-// 2026-09-21 用户拍板：算不出价**绝不拦**生成；2026-09-30 付费卡逐镜：算不出价时卡上不说任何价格的话。
-// D2 之后（SpendCardQ1 板，Q2 照 10-08「界面不谈钱」）：算得出价时动作行左边写「N 张」，算不出整行不印、不写 0。
+// 2026-09-21 用户拍板：算不出价**绝不拦**生成。2026-12-27 起价写在主按钮上，算不出时照实写「生成 · 价未知」，不写 0。
 // 按「生成」= 把这一镜交给画布（节点 ↑ 那一条画布单节点提交），钱的那一下记在画布那一镜的单镜 Run 上。三件事：
-//   ① 卡上不说任何价格的话、没有「N 张」那一格、主按钮是「生成」且可点，**整张卡上没有任何 ¥0 / 0.00**（未知≠免费）；
+//   ① 主按钮是「生成 · 价未知」且可点，**整张卡上没有任何 ¥0 / 0.00**（未知≠免费），别处不再说第二遍；
 //   ② 按下去**真的发起生成、真的出图**：供应商收到卡上那一镜、那个模型；画布那一镜冻住的授权信封里金额位是 null（不是 0）、
 //      未知计数是 1；产物落回草稿那一刻建的那个节点，卡收起来；
 //   ③ 英文一样（EN 串长 1.5-2 倍，截断只有眼睛看得出）。
@@ -15,7 +14,7 @@ import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_TOKEN_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import {
-  CARD_PER_SHOT, CARD_PRIMARY, armCanvasBridges, canvasRunsOf, createPresenter, offerFacts, pressPrimary, primaryLabel, readRun, shotNodes,
+  CARD_PER_SHOT, CARD_PRIMARY, armCanvasBridges, canvasRunsOf, createPresenter, offerFacts, pressPrimary, pricePhrase, primaryLabel, readRun, shotNodes,
 } from './_spendCardWalk.mjs'
 import { closeSpendCard, createRuntimeWalk, openCanvas, recorded } from './agent-runtime-walk-support.mjs'
 
@@ -30,17 +29,17 @@ const prism = (line) => (tag) => [{
   title: `${tag} 六棱柱`, prompt: `${tag} ${line}`,
 }]
 
-/** ① 卡上一句价格的话都没有，主按钮「生成」可点，没有任何 0。 */
-async function assertNoPriceWords(card, locale) {
+/** ① 主按钮「生成 · 价未知」可点，没有任何 0，也不在别处再说一遍。 */
+async function assertPriceUnknown(card, locale) {
   const primaryProbe = await proveProbe(card.locator(CARD_PRIMARY), `${locale}：卡上的主按钮在（下面那几条「不在」都以它为基线）`)
-  await expectAbsent(card.locator(CARD_PER_SHOT), { provenBy: primaryProbe, message: `${locale}：算不出价时也没有逐镜明细（新卡没有「价格未知」那一行，合计那一格上面已经核过）` })
-  await expect(card.locator(CARD_PRIMARY), `${locale}：主按钮是「生成」`).toContainText(primaryLabel(locale, { count: 1, kind: 'image', single: true }))
+  await expectAbsent(card.locator(CARD_PER_SHOT), { provenBy: primaryProbe, message: `${locale}：一镜都算不出时没有逐镜明细` })
+  await expect(card.locator(CARD_PRIMARY), `${locale}：主按钮照实写价未知`).toContainText(`${primaryLabel(locale, { count: 1, kind: 'image', single: true })} · ${pricePhrase(locale, null)}`)
   // 算不出价**绝不拦**生成（用户 2026-09-21 硬性拍板）：按钮必须是可点的。
   await expect(card.locator(CARD_PRIMARY), `${locale}：算不出价时主按钮照样可点`).toBeEnabled()
   const text = (await card.innerText()).replace(/\s+/g, ' ')
   expect(text, `${locale}：卡上不许出现任何代表未知的 0（实际文本：${text}）`).not.toMatch(ZERO)
   expect(text).not.toContain(desktopT('spend.unknownPrice', {}, 'zh-CN'))
-  expect(text, `${locale}：卡上一句价格的话都没有`).not.toMatch(/算不出|Price unknown|only learn the cost/i)
+  expect(text.split(pricePhrase(locale, null)), `${locale}：「价未知」只在按钮上说一次`).toHaveLength(2)
 }
 
 const walk = await createRuntimeWalk('spend-unknown-price', { generationProvider: 'apimart', trustFixtureOrigin: true })
@@ -51,10 +50,10 @@ try {
   const { projectId } = await walk.newProject()
   await openCanvas(win)
 
-  // ── ① 卡上说的是「什么都不说」，不是「免费」──
+  // ── ① 卡上说的是「价未知」，不是「免费」──
   const { card, operationId, turnDone } = await present(walk, win, { locale: 'zh-CN', kind: 'image', model: IMAGE, shots: prism('一个悬浮的六棱柱，柔和的演播室灯光') })
   const cardProbe = await proveProbe(card, '算不出价的付费卡照样摆在介入槽里')
-  await assertNoPriceWords(card, 'zh-CN')
+  await assertPriceUnknown(card, 'zh-CN')
   expect(walk.fixture.images, '卡还没按之前，一次供应商生成都没发生').toHaveLength(0)
   await walk.snap('unknown-price-card-zh')
 
@@ -90,7 +89,7 @@ try {
   await win.evaluate(() => localStorage.setItem('nomi:locale:v1', 'en'))
   await win.reload()
   const en = await present(walk, win, { locale: 'en', kind: 'image', model: IMAGE, shots: prism('A floating hexagonal prism, soft studio lighting') })
-  await assertNoPriceWords(en.card, 'en')
+  await assertPriceUnknown(en.card, 'en')
   await walk.snap('unknown-price-card-en')
   // EN 这张只是来看长相的；看完就答（「取消」），让等它的那个回合收尾。
   await closeSpendCard(en.card, 'close the EN card')

@@ -1190,6 +1190,9 @@ export const zhGenerationCommon = {
       creditsPill: '{{value}} 点',
       /** 积分写进一句话里（键上那一格带硬币图标，不写这两个字）。 */
       creditsWords: '{{value}} 积分',
+      /** 一句话里的价前面那个词：「约 9 积分」「至少 9 积分」（`priceTotalsSaid`）。 */
+      saidAbout: '约',
+      saidAtLeast: '至少',
       creditsEstimate: '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
       creditsOutputEstimate: '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
       creditsUpperBound: '最多约 {{value}} 点。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
@@ -3292,6 +3295,8 @@ export const enGenerationCommon = {
       catalogPartialSelection: 'Not every option is chosen yet; estimated from the ones you picked.',
       creditsPill: '{{value}} credits',
       creditsWords: '{{value}} credits',
+      saidAbout: 'about',
+      saidAtLeast: 'at least',
       creditsEstimate: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
       creditsOutputEstimate: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',
       creditsUpperBound: 'At most about {{value}} credits. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.',

@@ -60,8 +60,8 @@ describe('文案：每档一行灰字，说清会发生什么；不出现价格 
     expect(en.permissionLine.direct).toMatch(/without asking.*charges/)
     for (const bag of [zh, en]) {
       expect(bag.permissionLine.directLead?.trim()).toBeTruthy()
-      for (const key of ['directAt', 'directFrom'] as const) expect(bag.permissionLine[key]).toMatch(/\{\{resolution\}\}.*\{\{seconds\}\}.*\{\{amount\}\}/)
-      expect(bag.permissionLine.directUnpriced).toMatch(/\{\{resolution\}\}/)
+      expect(bag.permissionLine.directAt).toMatch(/\{\{resolution\}\}.*\{\{seconds\}\}.*\{\{price\}\}/)
+      expect(bag.permissionLine.directUnpriced).toMatch(/\{\{resolution\}\}.*\{\{price\}\}/)
     }
   })
   it('刹车触发时报价卡多一行说明（zh + en）：连续失败 / 计划外 / 已停止各一条', () => {

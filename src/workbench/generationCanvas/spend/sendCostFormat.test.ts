@@ -29,7 +29,10 @@ import {
   sendCostUnitOptions,
   sendCostUnknownDescription,
   sendCostUnknownPill,
+  actionWithPrice,
+  priceTotalsSaid,
 } from './sendCostFormat'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 const amount: VendorPriceQuote = {
   kind: 'estimate',
@@ -48,6 +51,26 @@ const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].
 
 /** 词典里的原文。逐字钉住在 scripts/check-i18n-no-cost-claims.mjs 的 COST_LABEL_EXACT（唯一一份登记），这里只从词典取。 */
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
+
+describe('按钮和句子里的一句价', () => {
+  const quote = (usd: number, kind: 'estimate' | 'lower-bound' = 'estimate'): VendorPriceQuote => ({ ...amount, kind, usd, credits: usd * 10 })
+  const local = { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 } as const
+  const said = async (locale: 'zh-CN' | 'en', action: string, prices: readonly (VendorPriceQuote | typeof local | null)[], unit: 'credits' | 'cny' = 'credits') => {
+    const inst = i18next.createInstance()
+    await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
+    return actionWithPrice(action, priceTotalsSaid(sumPricesByUnit(prices.map((price) => ({ vendorKey: 'apimart', price }))), locale, unit, inst.t.bind(inst)))
+  }
+
+  it('有数写「约」；有一条估不出或供应商可能收得更贵写「至少」；一个都估不出写「价未知」；全在本机跑不写钱', async () => {
+    expect(await said('zh-CN', '生成 3 条', [quote(0.09), quote(0.09), quote(0.09)])).toBe('生成 3 条 · 约 2.7 积分')
+    expect(await said('zh-CN', '生成 3 条', [quote(0.09), null])).toBe('生成 3 条 · 至少 0.9 积分')
+    expect(await said('zh-CN', '生成 3 条', [quote(0.09, 'lower-bound')], 'cny')).toBe('生成 3 条 · 至少 ¥0.60')
+    expect(await said('zh-CN', '生成 3 条', [null, local])).toBe('生成 3 条 · 价未知')
+    expect(await said('zh-CN', '生成 3 条', [local])).toBe('生成 3 条')
+    expect(await said('en', 'Generate 3', [quote(0.09)])).toBe('Generate 3 · about 0.9 credits')
+    expect(await said('en', 'Generate 3', [quote(0.09), null])).toBe('Generate 3 · at least 0.9 credits')
+  })
+})
 
 describe('rough display is isolated from confirmation prices', () => {
   const rough = {

@@ -209,16 +209,8 @@ export type InterventionData = Readonly<{
     /** 混有价未知项时接在小计后面的说明（「，另有 N 项没有价格」/「, N more without price」）。 */
     summary?: string
   }>
-  /** 付费卡按钮那一行左边：这一下一共扣多少、从谁的账户扣（`spendCardTotalLine` 产出）。 */
-  total?: Readonly<{
-    /** 缺席 = 格子里已经写了，不再说一遍。 */
-    text?: string
-    /** 余额不够：`text` 说的是还差多少。 */
-    short?: true
-    /** 平常那一句：余额不够时换成短的，按它占住宽度，右边两颗按钮不跳。 */
-    reserve?: string
-    account?: Readonly<{ text: string; hint: string; url?: string }>
-  }>
+  /** 付费卡按钮那一行左边：从谁的账户扣、还剩多少，余额不够时还差多少（`spendCardAccount` 产出）。这一下扣多少写在主按钮上。 */
+  account?: Readonly<{ text: string; hint: string; url?: string; short?: string }>
   /**
    * 槽头不画那颗 icon。
    *
@@ -231,6 +223,8 @@ export type InterventionData = Readonly<{
   /** 「不要」之后渐进披露的拒绝原因输入。 */
   reasonPlaceholder?: string
   confirmLabel?: string
+  /** 主按钮按这一句占住宽度：两格换来换去、换成「去充值」，两颗按钮都不跳，卡也不会因为折行长高。 */
+  confirmReserve?: string
   /**
    * 主按钮上的图标：`locate` = 这一下是去画布上那个节点（付费卡「去改镜 N」「去看镜 N」，板 card.failure.go-edit）；
    * `external` = 这一下打开浏览器（余额不够时的「去充值」）。

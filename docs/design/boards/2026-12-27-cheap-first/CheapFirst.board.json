@@ -15,7 +15,7 @@
     "source": "设计资料库 designs/assistant/2026-12-27-cheap-first 的 README；用户 12-26 看完旧权限菜单后的原话见 functionCensus 里被替掉的那几项",
     "note": "图由另一条线画，三个没见过的人试用后改过五处，写代码的人没有参与定稿。"
   },
-  "designIntent": "刚装上的人敢点第一次「生成」：看得见三条各说什么、一共多少钱；想清楚一点，在同一张卡上点一下就换，价当场变；点完，那三行原地变成在出，不用去找。已经在用的人，确认卡只多一句一共多少；对话里那几条全摊开，每条写它说什么。",
+  "designIntent": "刚装上的人敢点第一次「生成」：看得见三条各说什么、一共多少钱；想清楚一点，在同一张卡上点一下就换，价当场变；点完，那三行原地变成在出，不用去找。已经在用的人，确认卡只在按钮上多写一共约多少；对话里那几条全摊开，每条写它说什么。",
   "priorArt": "designs/assistant/2026-12-27-cheap-first@4c37652",
   "boundarySheet": [
     {
@@ -35,12 +35,20 @@
       "element": "card.count"
     },
     {
-      "where": "按钮左边那一处钱 · 余额不够、金额长",
-      "max": "英文美元加一行账户余额；余额不够时换成「还差 X」",
-      "source": "src/workbench/ai/v4/spendCardMoney.ts",
-      "layout": "放不下时自己占一行，两颗按钮折到下面仍是一组、靠右；换成「还差」不推动按钮",
+      "where": "主按钮上的价 · 英文、几十条、「至少」",
+      "max": "「Generate 40 · at least 109 credits」加取消和账户余额，最窄面板",
+      "source": "src/workbench/generationCanvas/spend/sendCostFormat.ts 的 priceTotalsSaid",
+      "layout": "先让左边的账户折行，再让两颗按钮整组折到下一行靠右；按钮自己只在「·」那里折行，数和单位不拆开；两档按更长的那一句占宽，换格不跳",
       "board": "CheapFirst",
-      "element": "card.total"
+      "element": "card.generate"
+    },
+    {
+      "where": "按钮左边的账户 · 余额不够",
+      "max": "「还差 X」加一行账户余额",
+      "source": "src/workbench/ai/v4/spendCardMoney.ts",
+      "layout": "上面一行还差多少，下面一行余额；主按钮换成「去充值」，仍占原来的宽",
+      "board": "CheapFirst",
+      "element": "card.account"
     },
     {
       "where": "对话里那几行 · 条数",
@@ -116,7 +124,7 @@
         "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
       ],
       "board": "CheapFirst",
-      "element": "card.total"
+      "element": "card.generate"
     },
     {
       "place": "设计实验室 · 指向元素屏（列表行）",
@@ -147,7 +155,12 @@
     {
       "what": "同价的一批不写金额，不同价才折出逐镜明细",
       "source": "docs/design/boards/2026-12-09-spend-card-price SpendCardQ1 板 card.per-shot",
-      "stillValid": "一半作数：明细照旧只在价不同时出现；同价时按钮左边多一句一共多少，所有人都有"
+      "stillValid": "一半作数：明细照旧只在价不同时出现；一共多少写在主按钮上，所有人都有"
+    },
+    {
+      "what": "主按钮不带金额",
+      "source": "docs/design/boards/2026-10-23/SpendCardQ1.board.json 的 SC-23；#1099",
+      "stillValid": "不再有效（用户 2026-12-27 11:29 点头的图：几条、多少钱写在按钮上，默认按积分写）"
     },
     {
       "what": "行尾的「去掉这一镜」、恢复、超过 4 行折起",
@@ -157,7 +170,7 @@
     {
       "what": "发完那一句「已发出 N 段」",
       "source": "同上，chat.receipt",
-      "stillValid": "已经在用的人不变；新装的人整批都交出去了才写「都发出去了，扣约多少」，没交全、没价时仍是原来那一句"
+      "stillValid": "已经在用的人不变；新装的人整批都交出去了才写「都发出去了，扣约多少」（价那一句和主按钮同一份），没交全、没价时仍是原来那一句"
     },
     {
       "what": "切进「直接生成」先弹确认、开着时常驻一条提醒",
@@ -203,9 +216,28 @@
       ]
     },
     {
-      "id": "card.total",
-      "label": "按钮左边「扣约多少」= 选中那一格的数；下面一行小字是从谁的账户扣、还剩多少，点开就是那一家的账户页；余额不够换成「还差多少」。已经在用的人同价时只多第一句",
-      "anchor": "[data-board=\"card.total\"]",
+      "id": "card.generate",
+      "label": "主按钮「生成 3 条 · 约 2.72 积分」= 选中那一格的数，全卡只在这里说这一下扣多少；混着估不出的写「至少」，一个都估不出写「价未知」。所有人同一条规则",
+      "anchor": "[data-board=\"card.generate\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "disabled",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text",
+        "max-count"
+      ]
+    },
+    {
+      "id": "card.account",
+      "label": "按钮左边只写从谁的账户扣、还剩多少，点开就是那一家的账户页；余额不够时上面多一句「还差多少」。已经定过默认模型的人没有这一处",
+      "anchor": "[data-board=\"card.account\"]",
       "status": "implemented",
       "owner": "feat/cheap-first-card",
       "component": {
@@ -350,7 +382,7 @@
     {
       "function": "付钱前看这一批一共多少",
       "before": "同价的一批卡上不写；价不同时折在逐镜明细里",
-      "after": "card.total",
+      "after": "card.generate",
       "placement": "direct",
       "ifRemoved": "点头的时候不知道会扣多少"
     },

@@ -38,6 +38,7 @@ const A = {
   // 结构照旧的那几件仍按付费卡板。
   status: 'board:SpendCardQ1/card.pointer.status',
   total: 'board:SpendCardQ1/card.total',
+  price: 'board:CheapFirst/card.generate',
   perShot: 'board:SpendCardQ1/card.per-shot',
   cancel: 'board:SpendCardQ1/card.cancel',
   generate: 'board:SpendCardQ1/card.generate',
@@ -55,7 +56,7 @@ const A = {
 
 const SHOT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-spend-card')
 const NODE = (shot) => `lab-spend-node-${shot}`
-const MONEY = /[¥￥$€£]|\d+\.\d{2}/
+const MONEY = /[¥￥$€£]|\d+\.\d{2}|积分|credits/
 
 const tr = (locale, key, values = {}) => uiTextWith(locale, key, values)
 const pattern = (locale, key) => new RegExp(uiTextPattern(uiText(locale, key), { anchored: true }) + '$')
@@ -75,7 +76,7 @@ async function barFacts(page) {
     const dismiss = bar.querySelector('[data-v4-control="slot-dismiss"]')
     const perShot = bar.querySelector('[data-v4-block="price-per-item"]')
     const outside = bar.cloneNode(true)
-    outside.querySelectorAll('[data-v4-block="price-per-item"], [data-v4-block="spend-total"]').forEach((node) => node.remove())
+    outside.querySelectorAll('[data-v4-block="price-per-item"], [data-v4-block="confirm-label"]').forEach((node) => node.remove())
     const title = (() => {
       const heading = bar.querySelector('[data-v4-block="slot-title"]')
       if (!heading) return null
@@ -92,7 +93,8 @@ async function barFacts(page) {
       titleIcon: Boolean(bar.querySelector('[data-v4-block="slot-title-icon"]')),
       params: bar.querySelector('[data-v4-block="spend-params"]')?.textContent?.trim() ?? null,
       progress: bar.querySelector('[data-v4-block="slot-progress"]')?.textContent?.trim() ?? null,
-      confirm: confirm ? { text: (confirm.textContent ?? '').replace('⏎', '').trim(), disabled: confirm.disabled, locate: Boolean(confirm.querySelector('svg')) } : null,
+      // 主按钮「做什么 · 约多少」：两半分开读。
+      confirm: confirm ? (([text, price]) => ({ text, price: price ?? null, disabled: confirm.disabled, locate: Boolean(confirm.querySelector('svg')) }))((confirm.textContent ?? '').replace('⏎', '').trim().split(' · ')) : null,
       dismiss: dismiss ? { text: dismiss.textContent?.trim() ?? '', disabled: dismiss.disabled } : null,
       notices: [...bar.querySelectorAll('[data-v4-block="spend-notice"]')].map((el) => ({
         tone: el.getAttribute('data-tone'),
@@ -121,8 +123,6 @@ async function barFacts(page) {
         })(),
         summary: perShot.querySelector('[data-v4-price-unknown-summary]')?.textContent?.trim() ?? null,
       } : null,
-      // 按钮左边那一句「扣约多少」。
-      total: [...bar.querySelectorAll('[data-v4-block="spend-total-amount"]')].map((node) => node.textContent?.trim() ?? '').at(-1) ?? null,
       text: bar.textContent ?? '',
       textOutsidePerShot: outside.textContent ?? '',
       height: box.height,
@@ -213,15 +213,21 @@ async function noAccentOutline(page, state, record) {
   if (offenders.length) record(`${state.id} ${A.rows}: 出现强调色描边类 ${offenders.slice(0, 3).join(' | ')}`)
 }
 
-/** 每条同价、又都有价的那几格：钱只在按钮左边说一次「扣约多少」（协作仓 #81）。逐镜不同价的有折叠口里的小计，算不出的不写。 */
-const SAYS_TOTAL = /^spend-(?:single|batch|twelve|durations|excluded|deleted|remaining|model-changed)(?:-|$)/
+/** 这一下一共多少写在主按钮上：有数写「约」，混着估不出的写「至少」，一个都估不出写「价未知」；一段都不交时不写。 */
+function expectPrice(state, record, bar, kind) {
+  const said = bar.confirm?.price ?? null
+  const word = (key) => uiText(localeOf(state.id), `generationCommon.composer.sendCost.${key}`)
+  const ok = kind === 'none' ? said === null
+    : kind === 'unknown' ? said === word('unknownPill')
+      : Boolean(said?.startsWith(`${word(kind === 'atLeast' ? 'saidAtLeast' : 'saidAbout')} `)) && /[1-9]/.test(said)
+  if (!ok) record(`${state.id} ${A.price}: 主按钮上的价应是「${kind}」那一种说法，实际「${said}」`)
+}
 
 /** 条上每一格都守的：不画镜头、没有可改的东西、钱只在该说的那一处、按钮没被裁。 */
 async function commonBar(page, state, record, bar) {
   if (bar.pointers) record(`${state.id} ${A.askPointers}: 条上不许画镜头（指向元素 / 小钮 ${bar.pointers} 个）——镜头住在对话里`)
   if (bar.editors) record(`${state.id} ${A.params}: 条上出现了 ${bar.editors} 个可改的东西——改参数的家只有节点`)
-  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上别处又印了钱「${bar.textOutsidePerShot}」（只许按钮左边那一句和逐镜折叠口）`)
-  if (SAYS_TOTAL.test(state.id) ? !/\d/.test(bar.total ?? '') : bar.total) record(`${state.id} ${A.total}: 按钮左边${SAYS_TOTAL.test(state.id) ? '应写这一下扣多少' : '不该写总数（逐镜不同价看小计，算不出不写）'}，实际「${bar.total}」`)
+  if (MONEY.test(bar.textOutsidePerShot)) record(`${state.id} ${A.total}: 条上别处又印了钱「${bar.textOutsidePerShot}」（只许主按钮上那一句和逐镜折叠口）`)
   if (bar.confirmRight !== null && bar.confirmRight > bar.right + 1) record(`${state.id} ${A.actions}: 主按钮被裁在条外`)
   await noAccentOutline(page, state, record)
 }
@@ -306,6 +312,7 @@ async function expectDecide(page, state, record, bar, expected) {
   if (!bar.dismiss || bar.dismiss.text !== cancel || bar.dismiss.disabled) record(`${state.id} ${A.cancel}: 「${cancel}」应在且可点：${JSON.stringify(bar.dismiss)}`)
   if (Boolean(bar.perShot) !== Boolean(expected.perShot)) record(`${state.id} ${A.perShot}: 逐镜折叠${expected.perShot ? '应出现（各镜价格不同）' : '不该出现'}`)
   if (bar.progress) record(`${state.id} ${A.sending}: 等人决定时不该有进度行`)
+  expectPrice(state, record, bar, expected.disabled ? 'none' : expected.price ?? 'about')
   await commonBar(page, state, record, bar)
 }
 
@@ -590,7 +597,7 @@ async function expectSpendCardState(page, state, record) {
     }
     case 'spend-price-partial':
     case 'spend-price-partial-en-dark': {
-      await expectDecide(page, state, record, bar, { confirm: all(3), perShot: true, paramsHas: ['Seedance', '16:9', '480p'], paramsLacks: ['4s', '5s'] })
+      await expectDecide(page, state, record, bar, { confirm: all(3), perShot: true, price: 'atLeast', paramsHas: ['Seedance', '16:9', '480p'], paramsLacks: ['4s', '5s'] })
       expectRows(state, record, group, { total: 3, details: ['4s', '5s', '4s'] })
       const label = tr(locale, 'agentPanelV4.spendParamsPerItem')
       if (!bar.perShot?.open || !bar.perShot.label.startsWith(label)) record(`${state.id} ${A.perShot}: 「${label}」应展开：${JSON.stringify(bar.perShot)}`)
@@ -617,8 +624,8 @@ async function expectSpendCardState(page, state, record) {
     }
     case 'spend-price-unknown':
     case 'spend-price-unknown-en-dark': {
-      await expectDecide(page, state, record, bar, { confirm: all(3) })
-      if (MONEY.test(bar.text) || /\b0\.0+\b/.test(bar.text)) record(`${state.id} ${A.total}: 算不出价时条上一个钱字都不许印（更不许是 0）：${bar.text}`)
+      await expectDecide(page, state, record, bar, { confirm: all(3), price: 'unknown' })
+      if (MONEY.test(bar.text) || /\b0\.0+\b/.test(bar.text)) record(`${state.id} ${A.price}: 算不出价时只写「价未知」，一个数都不许印（更不许是 0）：${bar.text}`)
       break
     }
     case 'spend-model-changed': {

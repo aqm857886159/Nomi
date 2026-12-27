@@ -56,24 +56,26 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
 }
 
 /**
- * 按钮那一行左边：上面一行这一下扣多少，下面一行小字是从谁的账户扣（点开就是那一家的账户页）。
- * 余额不够时上面换成短的「还差 X」：平常那一句隐着占住宽度，右边两颗按钮不跳。
+ * 按钮那一行左边：从谁的账户扣、还剩多少（点开就是那一家的账户页）；余额不够时上面多一句「还差 X」。
+ * 这一下扣多少写在主按钮上，这里不再说第二遍。地方不够时这句话自己折行，按钮上的字和数永远完整。
  */
-function V4SpendTotal({ total }: { total: NonNullable<InterventionData['total']> }): JSX.Element {
-  const { text, reserve, short, account } = total
+function V4SpendAccount({ account }: { account: NonNullable<InterventionData['account']> }): JSX.Element {
+  const { text, hint, url, short } = account
   return (
-    <span className="flex shrink-0 grow flex-col justify-center tabular-nums" data-v4-block="spend-total" data-board="card.total" {...(short ? { 'data-short': true } : {})}>
-      {text ? (
-        <span className="grid text-body-sm font-semibold leading-tight">
-          {reserve ? <span aria-hidden="true" className="invisible col-start-1 row-start-1">{reserve}</span> : null}
-          <span className={cn('col-start-1 row-start-1', short ? 'text-nomi-warning-ink' : 'text-nomi-ink')} data-v4-block="spend-total-amount">{text}</span>
-        </span>
-      ) : null}
-      {account ? (account.url
-        ? <a className="text-micro text-nomi-ink-60 underline underline-offset-2" href={account.url} target="_blank" rel="noopener noreferrer" title={account.hint} data-v4-block="spend-account">{account.text}</a>
-        : <span className="text-micro text-nomi-ink-60" title={account.hint} data-v4-block="spend-account">{account.text}</span>) : null}
+    <span className="flex flex-1 basis-20 flex-col justify-center break-keep text-micro leading-tight text-nomi-ink-60 tabular-nums" data-v4-block="spend-account" data-board="card.account" {...(short ? { 'data-short': true } : {})}>
+      {short ? <span className="text-body-sm font-semibold leading-tight text-nomi-warning-ink" data-v4-block="spend-short">{short}</span> : null}
+      {url
+        ? <a className="self-start text-inherit underline underline-offset-2" href={url} target="_blank" rel="noopener noreferrer" title={hint}>{text}</a>
+        : <span title={hint}>{text}</span>}
     </span>
   )
+}
+
+/** 主按钮上的字（「生成 3 条 · 约 9 积分」）：放不下时只在「·」那里折行，不把数和单位拆开。 */
+function breakAtDots(label: string): React.ReactNode {
+  return label.split(' · ').map((part, index) => (
+    <React.Fragment key={part}>{index ? ' ' : null}<span className="whitespace-nowrap">{index ? '· ' : null}{part}</span></React.Fragment>
+  ))
 }
 
 export function V4SpendBar({
@@ -132,10 +134,10 @@ export function V4SpendBar({
         <SlotRejectActions reject={reject} labels={labels} size="md" />
       ) : (
         // 安静次按钮在左、深色主按钮在右；否定钮是这一组最左的文字「取消」（设计系统 §1.9.1，右上角没有 ×）。
-        // 左边那一处钱放不下时自己占一行，两颗按钮折到下面，仍是一组、靠右。
+        // 放不下时账户那一处自己占一行，两颗按钮折到下面，仍是一组、靠右（设计系统决定栏的换行规则）。
         <>
-        {data.total ? <V4SpendTotal total={data.total} /> : null}
-        <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
+        {data.account ? <V4SpendAccount account={data.account} /> : null}
+        <span className="flex max-w-full grow items-center justify-end gap-1.5" data-v4-block="card-actions">
           {dismiss}
           <WorkbenchButton
             ref={waiting ? confirmRef : undefined}
@@ -145,11 +147,19 @@ export function V4SpendBar({
             disabled={data.actionsDisabled === true}
             data-v4-control="confirm"
             // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
-            className="min-w-20 shrink-0 font-semibold"
+            className="h-auto min-h-8 min-w-20 font-semibold tabular-nums"
           >
             {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
             {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
-            {data.confirmLabel ?? labels.confirm}
+            <span
+              // 两格换来换去时按更长的那一句占宽（隐着、不占高、读屏不念），两颗按钮不跳。
+              className={cn('whitespace-normal text-center', data.confirmReserve && 'after:invisible after:block after:h-0 after:overflow-hidden after:content-[attr(data-reserve)]')}
+              {...(data.confirmReserve ? { 'data-reserve': data.confirmReserve } : {})}
+              data-v4-block="confirm-label"
+              data-board="card.generate"
+            >
+              {breakAtDots(data.confirmLabel ?? labels.confirm)}
+            </span>
             {data.confirmIcon === 'external' ? <IconExternalLink size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
             {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
             <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>

@@ -55,7 +55,7 @@
       "where": "确认条主按钮（实验室 12 镜，英文窄 320）",
       "max": "「Generate 40」/「生成 40 段」",
       "source": "同上（主按钮数 = 还要生成的镜数）",
-      "layout": "按钮行右对齐，取消 + 主按钮不折行；3 段和 12 段条一样高",
+      "layout": "按钮行右对齐，取消 + 主按钮是一组；主按钮带着价，最窄放不下时只在「·」那里折成两行（2026-12-27，见 CheapFirst/card.generate）；3 段和 12 段条一样高",
       "board": "SpendAskSplit",
       "element": "ask.actions"
     },
@@ -245,7 +245,7 @@
     },
     {
       "id": "ask.actions",
-      "label": "确认条第二行：右对齐「取消」+ 主按钮「生成 N 段 / 张」（数量只在按钮上）；3 段和 12 段条一样高",
+      "label": "确认条第二行：右对齐「取消」+ 主按钮「生成 N 段 / 张 · 约多少」（数量和价只在按钮上；价是 2026-12-27 加的，见 CheapFirst/card.generate）；3 段和 12 段条一样高",
       "component": "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx#V4SpendBar（脚部使用 src/design/actions.tsx#WorkbenchButton size=\"md\"）",
       "change": "changed",
       "status": "implemented",

@@ -127,12 +127,9 @@ export const COST_LABEL_EXACT = Object.freeze({
   'agentPanelV4.spendPriceUnknownMore_one': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'agentPanelV4.spendPriceUnknownMore_other': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'generationCommon.composer.sendCost.unitCredits': Object.freeze({ 'zh-CN': '积分', en: 'Credits' }),
-  // 新装的人那张卡（板 2026-12-27-cheap-first）：两格、合计和菜单第二档那句里的价由唯一印法 `priceTotalsPlain` 填；估不出时照实写。每个键只认这一句。
+  // 新装的人那张卡（板 2026-12-27-cheap-first）：两格、合计和菜单第二档那句里的价由唯一说法 `priceTotalsSaid` 填（估不出时是 `unknownPill` 那一句）。每个键只认这一句。
   'generationCommon.composer.sendCost.creditsWords': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'agentPanelV4.permissionLine.direct': Object.freeze({ 'zh-CN': '不再问，直接出，照常扣费', en: 'Runs without asking, charges apply' }),
-  'agentPanelV4.permissionLine.directUnpriced': Object.freeze({ 'zh-CN': '视频按 {{resolution}}，价未知', en: '{{resolution}} video, price unknown' }),
-  'agentPanelV4.spendCard.tier.unknown': Object.freeze({ 'zh-CN': '价未知', en: 'Price unknown' }),
-  'agentPanelV4.spendCard.total.unknown': Object.freeze({ 'zh-CN': '价未知', en: 'Price unknown' }),
   'generationCommon.composer.sendCostLowBalance.shortfall': Object.freeze({ 'zh-CN': '还差 {{value}} 积分', en: 'Short {{value}} credits' }),
   'generationCommon.composer.sendCostLowBalance.topUp': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'generationCommon.composer.sendCostLowBalance.topUpAria': Object.freeze({ 'zh-CN': '去{{vendor}}充值（还差 {{value}} 积分）', en: 'Top up on {{vendor}} (short {{value}} credits)' }),

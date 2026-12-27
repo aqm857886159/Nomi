@@ -25,7 +25,7 @@ import { GenerationReceiptPointers } from './GenerationReceiptPointers'
 import { revealNodeFromChat } from './revealNodeFromChat'
 
 const DIALOGUE = ['小周：您好，外卖到了。', '陈阿姨：小周？你是……', '']
-const usd = (amount: number) => ({ kind: 'estimate' as const, origin: 'snapshot' as const, asOf: '2026-12-27', unit: 'usd' as const, usd: amount, source: 'test' })
+const usd = (amount: number) => ({ kind: 'estimate' as const, origin: 'snapshot' as const, asOf: '2026-12-27', unit: 'usd' as const, usd: amount, credits: amount * 10, creditsConversionAsOf: '2026-12-27', source: 'test' })
 
 function shots(patch: (index: number) => Partial<GenerationCanvasNode> = () => ({})): GenerationCanvasNode[] {
   return DIALOGUE.map((dialogue, index) => ({
@@ -159,7 +159,7 @@ describe('点了「生成」以后', () => {
     await sent(() => ({ status: 'running', progress: { report: { phase: 'generating', percent: 25, updatedAt: Date.now() }, updatedAt: Date.now() } }))
     expect(lines()).toHaveLength(3)
     expect(lines()[0]!.textContent).toMatch(/^1「您好，外卖到了。」生成中.*25%$/)
-    expect(host.querySelector('[data-v4-block="generation-sent-line"]')!.textContent).toBe('3 条都发出去了，扣约 ¥1.83。')
+    expect(host.querySelector('[data-v4-block="generation-sent-line"]')!.textContent).toBe('3 条都发出去了，扣约 2.72 积分。')
   })
 
   it('没交全（中途停下）不说「都发出去了」，也不写那个整批的数', async () => {
@@ -167,7 +167,7 @@ describe('点了「生成」以后', () => {
     await paint(shots(() => ({ status: 'running' })))
     await act(async () => { handedOver(['s0', 's1']); store.setState({ offer: null }) })
     expect(host.querySelector('[data-v4-block="generation-sent-line"]')).toBeNull()
-    expect(host.textContent).not.toContain('¥')
+    expect(host.textContent).not.toContain('积分')
   })
 
   it('出好了是那条的小图，没出成的红字写原因', async () => {

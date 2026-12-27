@@ -3,30 +3,29 @@
 //
 // 新装的人是真走出来的：在空资料上第一次启动，默认由 App 自己建（不手写文件），再加对话模型和钥匙。对话模型和供应商是本机夹具，
 // 一分钱不花；SDK、IPC、画布、落盘全是真的。每一步的价从走查里一份冻结的每秒价算出来，不拿卡自己的数比自己。
-//   ① 三条 5 秒：两格都写价，左下一句扣多少；三行写着各说什么；画布不动，点哪一行才去哪一张；
+//   ① 三条 5 秒：一开始就按积分写，两格都写价，按钮上写这一下约多少，按钮左边只写余额；三行写着各说什么；画布不动，点哪一行才去哪一张；
 //   ② 换 720p：价当场变、卡不长高；「取消」不记；
 //   ③ 再来一次换 720p 点「生成」：供应商真收到三笔 720p；三行原地变成在出，下面写三条都发出去了、扣多少；
 //   ④ 一条先出好、一条没出成：好了的是小图，没成的写在那一行；
 //   ⑤ 关掉重开：下一张卡停在 720p；英文、深色、最窄；菜单里写的那一档就是切过去以后真发的那一档；
 //   ⑥ 又一份新装：10 条一列、30 条两列，全摊开、不用滚；点「生成」以后，供应商收到的型号、清晰度、条数就是卡上写的那一份；
-//   ⑦ 另一份资料，老用户：没有两格；行是同一种；同价时按钮左边多一句一共多少（协作仓 #81），卡上别的字不变。
+//   ⑦ 另一份资料，老用户：没有两格；行是同一种；按钮上多写一共约多少（协作仓 #81），卡上别的字不变。
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, PERMISSION_POPOVER, closeSpendCard, createRuntimeWalk, openCanvas, permissionTier, recorded } from './agent-runtime-walk-support.mjs'
-import { CARD_PARAMS, CARD_PRIMARY, NODE_COMPOSER, SPEND_CARD, armCanvasBridges, createPresenter, pointerAway, pressPrimary, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
+import { CARD_PARAMS, CARD_PRIMARY, NODE_COMPOSER, SPEND_CARD, armCanvasBridges, createPresenter, creditsWords, pointerAway, pressPrimary, pricePhrase, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
 
 /** 供应商 2026-12-27 价目页上的每秒美元价（和产品里那份快照各记各的：对不上就红）。 */
 const USD_PER_SECOND = { '480p': 0.0181512, '720p': 0.0390344 }
 const CNY_PER_USD = 6.712
 const usd = (resolution, seconds) => USD_PER_SECOND[resolution] * seconds
 const cny = (resolution, seconds) => `¥${(usd(resolution, seconds) * CNY_PER_USD).toFixed(2)}`
-const dollars = (resolution, seconds) => `$${Number(usd(resolution, seconds).toPrecision(3))}`
-/** 那一家 1 美元 = 10 积分。 */
-const credits = (resolution, seconds) => say('zh-CN', 'generationCommon.composer.sendCost.creditsWords', { value: (usd(resolution, seconds) * 10).toFixed(2) })
+/** 那一家 1 美元 = 10 积分；没挑过单位的人看到的就是积分。 */
+const credits = (resolution, seconds, locale = 'zh-CN') => creditsWords(locale, (usd(resolution, seconds) * 10).toFixed(2))
 
 const TIER = '[data-v4-tier]'
 const TIER_ON = `${TIER}[aria-checked="true"]`
-const TOTAL = '[data-v4-block="spend-total-amount"]'
+const ACCOUNT = '[data-v4-block="spend-account"]'
 const LINE = `${CANVAS_PANEL} [data-node-pointer="line"]`
 const SENT = '[data-v4-block="generation-sent-line"]'
 const LINE_TEXT = (locale, words) => say(locale, 'agentPanelV4.spendCard.line.said', { words })
@@ -83,20 +82,25 @@ const viewportOf = (win) => win.locator('.react-flow__viewport').first().evaluat
 const videosSince = (walk, from) => walk.fixture.videos.slice(from).map((record) => record.body)
 const squash = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
 
-async function readCard(card, locale) {
-  await expect(card.locator(TOTAL), `${locale}：左下写着这一下扣多少`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+const primaryText = async (card) => squash((await card.locator(CARD_PRIMARY).textContent()).replace('⏎', ''))
+/** 一格的读屏名：清晰度、（720p 那格）更清楚、约多少。 */
+const cellSaid = (locale, resolution, words) => [resolution, resolution === '720p' ? say(locale, 'agentPanelV4.spendCard.tier.sharper') : '', pricePhrase(locale, words)].filter(Boolean).join(' ')
+
+async function readCard(card) {
   const cells = await card.locator(TIER).evaluateAll((items) => items.map((item) => ({ value: item.getAttribute('data-v4-tier'), said: item.getAttribute('aria-label') })))
-  return { selected: await card.locator(TIER_ON).getAttribute('data-v4-tier').catch(() => null), cells, total: squash(await card.locator(TOTAL).last().textContent()), height: (await card.boundingBox()).height }
+  return { selected: await card.locator(TIER_ON).getAttribute('data-v4-tier').catch(() => null), cells, primary: await primaryText(card), primaryBox: await card.locator(CARD_PRIMARY).boundingBox(), height: (await card.boundingBox()).height }
 }
 
-/** 卡上两格和左下那一句：三个数都从冻结的每秒价算。 */
-async function expectTierCard(card, { locale, selected, seconds, money }) {
+/** 卡上两格和主按钮：三个数都从冻结的每秒价算；按钮左边只写账户，不再说一遍扣多少。 */
+async function expectTierCard(card, { locale, selected, seconds, count, money = credits }) {
   await expect(card.locator(TIER), `${locale}：两格`).toHaveCount(2)
   await expect(card.locator(TIER_ON), `${locale}：停在 ${selected}`).toHaveAttribute('data-v4-tier', selected)
-  await expect(card.locator(TOTAL), `${locale}：左下 = 选中那一格的数`).toHaveText(say(locale, 'agentPanelV4.spendCard.total.charge', { amount: money(selected, seconds) }), { timeout: stationTimeout({ operations: 2 }) })
-  const read = await readCard(card, locale)
+  await expect.poll(() => primaryText(card), { message: `${locale}：主按钮 = 几条 + 选中那一格的数`, timeout: stationTimeout({ operations: 2 }) })
+    .toBe(`${say(locale, 'agentPanelV4.spendCard.tier.generate', { count })} · ${pricePhrase(locale, money(selected, seconds, locale))}`)
+  await expect(card.locator(ACCOUNT), `${locale}：按钮左边只写账户`).not.toContainText(money(selected, seconds, locale))
+  const read = await readCard(card)
   for (const resolution of ['480p', '720p']) {
-    expect(read.cells.find((cell) => cell.value === resolution)?.said, `${locale}：${resolution} 那一格写着整批的价`).toContain(money(resolution, seconds))
+    expect(read.cells.find((cell) => cell.value === resolution)?.said, `${locale}：${resolution} 那一格写着整批的价`).toBe(cellSaid(locale, resolution, money(resolution, seconds, locale)))
   }
   return read
 }
@@ -135,7 +139,7 @@ async function manyShots() {
     for (const { count, columns } of [{ count: 10, columns: '1' }, { count: 30, columns: '2' }]) {
       const offer = await present(walk, win, { locale: 'zh-CN', kind: 'video', aspectRatio: '9:16', shots: film(count), tier: true })
       await pointerAway(win)
-      await expectTierCard(offer.card, { locale: 'zh-CN', selected: '480p', seconds: count * 5, money: cny })
+      await expectTierCard(offer.card, { locale: 'zh-CN', selected: '480p', seconds: count * 5, count })
       await expect(offer.card.locator(CARD_PARAMS), '顶行说得出是哪个模型').toContainText('Seedance 2.0 Mini')
       const group = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-operation-id="${offer.operationId}"] [data-node-pointer-group="line"]`)
       await expect(group.locator('[data-node-pointer="line"]'), `${count} 条一条不折`).toHaveCount(count)
@@ -143,7 +147,7 @@ async function manyShots() {
       const flow = await win.locator(`${CANVAS_PANEL} [data-v4-flow]`).boundingBox()
       const box = await group.boundingBox()
       expect(box.y >= flow.y - 1 && box.y + box.height <= flow.y + flow.height + 1, `${count} 条都在屏幕里，不用滚`).toBe(true)
-      const said = { params: squash(await offer.card.locator(CARD_PARAMS).innerText()), total: squash(await offer.card.locator(TOTAL).last().textContent()) }
+      const said = { params: squash(await offer.card.locator(CARD_PARAMS).innerText()), primary: await primaryText(offer.card) }
       await walk.snap(`many-${count}-zh`)
       const from = walk.fixture.videos.length
       walk.fixture.releaseVideos()
@@ -177,7 +181,8 @@ async function newInstall() {
     // ── ① 三条，便宜那档 ──
     const first = await present(walk, win, { locale: 'zh-CN', kind: 'video', aspectRatio: '9:16', shots: shots('zh-CN'), tier: true })
     await pointerAway(win)
-    const cheap = await expectTierCard(first.card, { locale: 'zh-CN', selected: '480p', seconds: 15, money: cny })
+    const cheap = await expectTierCard(first.card, { locale: 'zh-CN', selected: '480p', seconds: 15, count: 3 })
+    expect(await first.card.innerText(), '一开始就按积分写，没有第二种钱').not.toMatch(/[¥$]/)
     await expect(win.locator(LINE), '一行一条，说什么都看得见').toHaveCount(3)
     const lines = win.locator(LINE)
     for (const [index, said] of words('zh-CN').entries()) await expect(lines.nth(index), `第 ${index + 1} 行写着原话`).toContainText(LINE_TEXT('zh-CN', said))
@@ -193,21 +198,17 @@ async function newInstall() {
     await expect(dialogue, '编辑框里有这一条的对白').toHaveValue(words('zh-CN')[1])
     await walk.snap('new-open-line-2-zh')
 
-    // 他在发送键旁边换成积分：卡上每一处跟着换，一张卡只写一种；再换回人民币。
+    // 他在发送键旁边换成人民币：卡上每一处跟着换，一张卡只写一种；再换回积分。
     const pickUnit = async (unit) => {
       await clickOrFail(win.locator(`${NODE_COMPOSER} [data-send-cost-unit]`).first(), '点发送键旁边的价')
       await clickOrFail(win.locator(`[data-menu-item="send-cost-unit-${unit}"]`).first(), `换成 ${unit}`)
     }
-    const totalUp = await proveProbe(first.card.locator(TOTAL), '人民币时左下写着扣多少')
-    await pickUnit('credits')
-    const costs = () => first.card.locator(TIER).evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')).join(' '))
-    await expect.poll(costs, { message: '两格都换成积分', timeout: stationTimeout() }).toContain(credits('720p', 15))
-    expect(await costs(), '两格都换成积分').toContain(credits('480p', 15))
-    await expectAbsent(first.card.locator(TOTAL), { provenBy: totalUp, message: '积分时那一格已经写着扣多少，左下只留余额' })
-    expect(await first.card.innerText(), '卡上不再有第二种钱').not.toMatch(/[¥$]/)
-    await walk.snap('new-card-credits-zh')
     await pickUnit('cny')
-    await expectTierCard(first.card, { locale: 'zh-CN', selected: '480p', seconds: 15, money: cny })
+    await expectTierCard(first.card, { locale: 'zh-CN', selected: '480p', seconds: 15, count: 3, money: cny })
+    expect(await first.card.innerText(), '卡上不再有第二种钱').not.toMatch(/积分|\$/)
+    await walk.snap('new-card-cny-zh')
+    await pickUnit('credits')
+    await expectTierCard(first.card, { locale: 'zh-CN', selected: '480p', seconds: 15, count: 3 })
     await win.keyboard.press('Escape')
     await pointerAway(win)
 
@@ -215,15 +216,16 @@ async function newInstall() {
     const permission = win.locator(CANVAS_PANEL).locator(COMPOSER_PERMISSION)
     const directLine = win.locator(PERMISSION_POPOVER).locator('[data-v4-permission-why="direct"]')
     await clickOrFail(permission, '打开权限菜单')
-    await expect(directLine).toContainText(cny('480p', 5), { timeout: stationTimeout() })
+    await expect(directLine).toContainText(credits('480p', 5), { timeout: stationTimeout() })
     await win.keyboard.press('Escape')
 
     // ── ② 换 720p：价当场变、卡不长高；取消不记 ──
     await clickOrFail(first.card.locator('[data-v4-tier="720p"]'), '点 720p')
-    const sharper = await expectTierCard(first.card, { locale: 'zh-CN', selected: '720p', seconds: 15, money: cny })
+    const sharper = await expectTierCard(first.card, { locale: 'zh-CN', selected: '720p', seconds: 15, count: 3 })
     expect(sharper.height, '换一格卡不长高').toBe(cheap.height)
+    expect(sharper.primaryBox.width, '换一格按钮不变宽').toBe(cheap.primaryBox.width)
     await clickOrFail(permission, '再打开权限菜单')
-    await expect(directLine, '菜单跟着卡上选中的那一格走').toContainText(cny('720p', 5), { timeout: stationTimeout() })
+    await expect(directLine, '菜单跟着卡上选中的那一格走').toContainText(credits('720p', 5), { timeout: stationTimeout() })
     await walk.snap('new-card-720p-menu-zh')
     await win.keyboard.press('Escape')
     await closeSpendCard(first.card, '换了又取消')
@@ -233,9 +235,9 @@ async function newInstall() {
 
     // ── ③ 再来一次：还停在 480p（取消没记住）；换 720p，点「生成」 ──
     const second = await present(walk, win, { locale: 'zh-CN', kind: 'video', aspectRatio: '9:16', shots: shots('zh-CN'), tier: true })
-    await expectTierCard(second.card, { locale: 'zh-CN', selected: '480p', seconds: 15, money: cny })
+    await expectTierCard(second.card, { locale: 'zh-CN', selected: '480p', seconds: 15, count: 3 })
     await clickOrFail(second.card.locator('[data-v4-tier="720p"]'), '点 720p')
-    await expectTierCard(second.card, { locale: 'zh-CN', selected: '720p', seconds: 15, money: cny })
+    await expectTierCard(second.card, { locale: 'zh-CN', selected: '720p', seconds: 15, count: 3 })
     await pointerAway(win)
     const beforeGenerate = await viewportOf(win)
     const cardUp = await proveProbe(win.locator(SPEND_CARD), '点之前确认卡开着')
@@ -249,7 +251,7 @@ async function newInstall() {
     await recorded(second.turnDone.received, 'generate returns once the user pressed generate')
     const rows = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-operation-id="${second.operationId}"]`)
     await expect(rows.locator('[data-node-pointer="line"][data-node-pointer-face="generating"]'), '三行原地变成在出').toHaveCount(3, { timeout: stationTimeout({ operations: 4 }) })
-    await expect(rows.locator(SENT), '写着三条都发出去了、扣多少').toHaveText(say('zh-CN', 'agentPanelV4.spendCard.line.sent', { count: 3, amount: cny('720p', 15) }))
+    await expect(rows.locator(SENT), '写着三条都发出去了、扣多少').toHaveText(say('zh-CN', 'agentPanelV4.spendCard.line.sent', { count: 3, price: pricePhrase('zh-CN', credits('720p', 15)) }))
     await expectAbsent(win.locator(SPEND_CARD), { provenBy: cardUp, message: '确认卡收掉' })
     expect(await viewportOf(win), '点了「生成」画布不挪').toBe(beforeGenerate)
     const taskIds = walk.fixture.videos.map((record) => record.taskId)
@@ -263,7 +265,7 @@ async function newInstall() {
     walk.fixture.failTask(taskIds[1], 'fixture failure')
     await expect(rows.locator('[data-node-pointer-face="result"]'), '好了的那一条').toHaveCount(1, { timeout: stationTimeout({ operations: 8 }) })
     await expect(rows.locator('[data-node-pointer-face="failed"]'), '没成的那一条').toHaveCount(1, { timeout: stationTimeout({ operations: 8 }) })
-    await expect(rows.locator('[data-node-pointer-face="failed"] [data-line-state]')).toContainText('fixture failure')
+    await expect(rows.locator('[data-node-pointer-face="failed"] [data-line-state]')).toContainText(say('zh-CN', 'generationCommon.observability.error.unknown.reason'))
     await walk.snap('new-one-ready-one-failed-zh')
     walk.fixture.releaseVideos()
     await expect(rows.locator('[data-node-pointer-face="result"]')).toHaveCount(2, { timeout: stationTimeout({ operations: 8 }) })
@@ -278,12 +280,12 @@ async function newInstall() {
     const sent = walk.fixture.videos.length
     const third = await present(walk, win, { locale: 'en', kind: 'video', aspectRatio: '9:16', shots: shots('en'), tier: true })
     await pointerAway(win)
-    await expectTierCard(third.card, { locale: 'en', selected: '720p', seconds: 15, money: dollars })
+    await expectTierCard(third.card, { locale: 'en', selected: '720p', seconds: 15, count: 3 })
     await clickOrFail(third.card.locator('[data-v4-tier="480p"]'), 'pick 480p')
-    await expectTierCard(third.card, { locale: 'en', selected: '480p', seconds: 15, money: dollars })
+    await expectTierCard(third.card, { locale: 'en', selected: '480p', seconds: 15, count: 3 })
     await walk.snap('new-card-narrow-en-dark')
     await clickOrFail(win.locator(CANVAS_PANEL).locator(COMPOSER_PERMISSION), 'open the permission menu')
-    await expect(win.locator(PERMISSION_POPOVER).locator('[data-v4-permission-why="direct"]')).toContainText(dollars('480p', 5), { timeout: stationTimeout() })
+    await expect(win.locator(PERMISSION_POPOVER).locator('[data-v4-permission-why="direct"]')).toContainText(credits('480p', 5, 'en'), { timeout: stationTimeout() })
     await walk.snap('new-menu-narrow-en-dark')
     // 切成「直接生成」：记住的是卡上此刻这一格；卡还开着就照旧等他点，关掉它。
     await clickOrFail(win.locator(CANVAS_PANEL).locator(permissionTier('direct')), 'switch to auto-run')
@@ -318,16 +320,17 @@ async function oldUser() {
     await openCanvas(win)
     const offer = await present(walk, win, { locale: 'zh-CN', kind: 'video', aspectRatio: '9:16', shots: shots('zh-CN'), tier: true })
     await pointerAway(win)
-    await expect(offer.card.locator(TOTAL), '#81：同价时按钮左边写着一共多少').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    const cardAlive = await proveProbe(offer.card.locator('[data-v4-block="spend-total"]'), '卡画出来了、按钮左边那一处在')
+    const price = async () => (await primaryText(offer.card)).split(' · ')[1] ?? ''
+    await expect.poll(price, { message: '#81：按钮上写着一共约多少', timeout: stationTimeout({ operations: 2 }) }).toMatch(/^约 [\d.]+ 积分$/)
+    const cardAlive = await proveProbe(offer.card.locator(CARD_PRIMARY), '卡画出来了、主按钮在')
     await expectAbsent(offer.card.locator(TIER), { provenBy: cardAlive, message: '没有两格' })
     await expect(win.locator(LINE), '行和新装的人是同一种').toHaveCount(3)
     for (const [index, said] of words('zh-CN').entries()) await expect(win.locator(LINE).nth(index), `第 ${index + 1} 行写着原话`).toContainText(LINE_TEXT('zh-CN', said))
     await expect(offer.card.locator(CARD_PRIMARY)).toContainText(primaryLabel('zh-CN', { count: 3, kind: 'video' }))
-    await expectAbsent(offer.card.locator('[data-v4-block="spend-account"]'), { provenBy: cardAlive, message: '不多写账户那一行' })
-    // 除了那一句总数，卡上就这几样：参数一行、「取消」、主按钮。
+    await expectAbsent(offer.card.locator(ACCOUNT), { provenBy: cardAlive, message: '不多写账户那一行' })
+    // 除了按钮上那一句总数，卡上就这几样：参数一行、「取消」、主按钮。
     const said = squash(await offer.card.innerText())
-    const expected = [await offer.card.locator(CARD_PARAMS).innerText(), await offer.card.locator(TOTAL).last().innerText(), say('zh-CN', 'agentPanelV4.spendCard.decline'), primaryLabel('zh-CN', { count: 3, kind: 'video' }), '⏎']
+    const expected = [await offer.card.locator(CARD_PARAMS).innerText(), say('zh-CN', 'agentPanelV4.reject'), primaryLabel('zh-CN', { count: 3, kind: 'video' }), ' · ', await price(), '⏎']
     expect(said.replace(/\s/g, ''), '除了总数，别的字不变').toBe(expected.join('').replace(/\s/g, ''))
     const drafted = await shotNodes(win, projectId, offer.operationId)
     walk.report.oldUser = { card: said, models: drafted.map((shot) => [shot.node?.meta.modelKey, shot.node?.meta.resolution]) }

@@ -48,7 +48,8 @@ function PointerRow({ row, accessory }: { row: React.ReactNode; accessory: NodeP
       {row}
       <span
         className={cn(
-          'absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity',
+          // 行会收到 24 高，小钮的点击区跟着收：不许盖到上下两行。
+          'absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity [&>button]:max-h-full',
           !accessory.pinned &&
             'pointer-events-none opacity-0 group-focus-within/pointer-row:pointer-events-auto group-focus-within/pointer-row:opacity-100 group-hover/pointer-row:pointer-events-auto group-hover/pointer-row:opacity-100',
         )}
@@ -113,8 +114,9 @@ function ShotLineThumb({ model, nodeId, layout }: { model: PointerModel; nodeId:
   const face = model.face
   const tall = layout.rowHeight - 8
   const side = Math.min(layout.columns === 2 ? 24 : 30, layout.rowHeight - 4)
-  const size = !layout.big ? { width: side, height: side }
-    : model.aspect < 1 ? { width: Math.round(tall * model.aspect), height: tall } : { width: tall, height: Math.round(tall / model.aspect) }
+  // 横的画面最宽 80：再宽就把字挤没了。
+  const wide = Math.min(80, Math.round(tall * model.aspect))
+  const size = layout.big ? { width: wide, height: Math.round(wide / model.aspect) } : { width: side, height: side }
   const waiting = face.kind === 'generating' || (face.kind === 'production' && face.state.phase === 'queued')
   const art = waiting
     ? <GenerationWaitingSurface previewLabel="" statusLabel={model.status ?? undefined} {...(face.kind === 'generating' ? { percent: face.feedback.percent } : {})} />
@@ -234,7 +236,7 @@ export function ShotLineRows({ subjects, sent, rowAccessory, sentence, children 
   /** 这一批交出去了没有：没交的时候是「要出这几条」，交了就是「在出 / 好了」。 */
   sent: boolean
   rowAccessory: (index: number) => NodePointerRowAccessory | null
-  /** 「3 条都发出去了，扣约 ¥1.83。」行高写得下每条走到哪时说这句；没有就说 children。 */
+  /** 「3 条都发出去了，扣约 2.72 积分。」行高写得下每条走到哪时说这句；没有就说 children。 */
   sentence: string | null
   children: React.ReactNode
 }): JSX.Element {
