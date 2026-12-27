@@ -31,7 +31,7 @@ let surface: 'preview' | 'generation' = 'preview'
 let queue: readonly QueueRowData[] = []
 function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
   const card = useEditingCard(surface, mode === 'running')
-  return <AgentPanelV4Panel flow={flow} card={card} surface={surface} conversationKey="c1" queue={queue} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
+  return <AgentPanelV4Panel flow={flow} card={card} conversationKey="c1" queue={queue} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
 }
 
 let root: Root

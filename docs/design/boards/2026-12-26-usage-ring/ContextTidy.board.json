@@ -148,7 +148,7 @@
     {
       "what": "占比不知道就不写百分比，也不画空圈",
       "source": "src/workbench/ai/v4/AgentPanelV4Context.tsx 文件头",
-      "stillValid": "算数：模型没写能装多少时圈不画，整理照样能点"
+      "stillValid": "算数：模型没写能装多少时圈画成虚线（12-27 改，原来不画圈、写用了多少），整理照样能点"
     }
   ],
   "elements": [

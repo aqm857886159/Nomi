@@ -35,6 +35,7 @@ import {
   parseAnyLaneSessionHeader,
   upgradeV4SessionFileIfNeeded,
 } from './laneSessionV4Migration.mjs';
+import { readOpeningWords } from './laneOpeningWords.mjs';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
 
@@ -133,6 +134,8 @@ export interface LaneSessionSummary {
   sessionId: string;
   createdAt: number;
   updatedAt: number;
+  /** 他说的第一句话（只读不存，见 `laneOpeningWords.mts`）。 */
+  title?: string;
 }
 
 const HEADER_READ_BYTES = 4_096;
@@ -542,16 +545,17 @@ export interface LaneSessionOpen {
 
 /**
  * 这个项目盘上有哪些对话，最近更新的在前。
- * 只读每个 `.jsonl` 文件首行表头（v3 与 v4 都认），绝不创建目录或写盘（冷开零写入）。
+ * 只读每个 `.jsonl` 文件首行表头（v3 与 v4 都认）和他说的第一句话，绝不创建目录或写盘（冷开零写入）。
  */
 export async function listLaneSessions(projectDir: string): Promise<LaneSessionSummary[]> {
   const all = await listAllSessionMetadata(projectDir);
-  const byLane = new Map<string, LaneSessionSummary>();
+  const byLane = new Map<string, LaneSessionSummary & { path: string }>();
   for (const metadata of all) {
     if (!metadata.cwd.startsWith(LANE_IDENTITY_ROOT)) continue;
     const laneName = metadata.cwd.slice(LANE_IDENTITY_ROOT.length);
     if (!laneName) continue;
-    const summary: LaneSessionSummary = {
+    const summary = {
+      path: metadata.path,
       laneName,
       sessionId: metadata.id,
       createdAt: metadata.createdAt,
@@ -560,7 +564,11 @@ export async function listLaneSessions(projectDir: string): Promise<LaneSessionS
     const existing = byLane.get(laneName);
     if (!existing || existing.createdAt < summary.createdAt) byLane.set(laneName, summary);
   }
-  return [...byLane.values()].sort((left, right) => right.updatedAt - left.updatedAt
+  const summaries = await Promise.all([...byLane.values()].map(async ({ path, ...summary }): Promise<LaneSessionSummary> => {
+    const title = await readOpeningWords(path);
+    return title === undefined ? summary : { ...summary, title };
+  }));
+  return summaries.sort((left, right) => right.updatedAt - left.updatedAt
     || left.laneName.localeCompare(right.laneName));
 }
 

@@ -1,60 +1,192 @@
-// Agent 面板 v4 · 对话流为空时的那一格。
+// Agent 面板 v4 · 对话还空着的那一格（样子：用户 2026-12-27 定的「照着一条，拍你的」，和有片子时开新对话那一页）。
 //
-// 只在**对话流为空**时出现（有一条消息就再也不出现），所以它不是常驻件、不占预算。
-//
-// 三条纪律，每一条都是拍板过的取舍：
-//   · **不加插图、不加机器人 icon**。那是装饰，不是行动价值（R2）；面板宽 340–390，
-//     一张插画会把三颗真能点的 chip 挤到下面去。
-//   · **不自动发送**。chip 只把那句话填进 composer 并把光标交给用户——第一句话花不花钱、
-//     要不要改，都该由他按下发送。自动发送等于替他做了一个不可逆决定。
-//   · **一句话 + 三条起手**，不写使用说明。哪三条由 `agentPanelV4EmptyState.ts` 从
-//     已注册能力表派生，这里只负责长相。
-//
-// 2026-09-15 多了一张「帮 Nomi 变好」首次询问卡（`V4ConsentCard`）。它**不违反**上面
-// 「不占预算」那条：它一辈子只出现一次（答完即消失，标记跨会话），答完这一格就回到
-// 原样。放在 chip 行下方而不是上方——起手 chip 是他打开面板要做的事，同意书不是。
-//
-// 布局复用 `DesignEmptyState`（设计系统 §3.3 全仓统一空态），不另写一份居中结构。
+// 说什么由 `agentPanelV4EmptyState.ts` 定，这里只管长相和点了以后去哪：
+//   · 点哪儿都只是把一句话填进输入框，最该换的那个词已经选上，打字就换掉——**不替他发送**。
+//   · 纸人不在这儿画，它站在输入框上（AgentPanelV4Panel 的 panelGreeting），一屏只有一个。
+//   · 画布还空着时主区正在教第一步，这边不抢着说第二遍，只留纸人。
+//   · 没连模型：画面照旧，「改成你的」换成「连接 APIMart」。
+// 首次「帮 Nomi 变好」询问卡（V4ConsentCard）答完就不再出现，放在最下面。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DesignEmptyState } from '../../../design'
-import { starterChipsForSurface, V4_EMPTY_TITLE_KEY } from './agentPanelV4EmptyState'
-import { V4ConsentCard } from './AgentPanelV4Consent'
+import { IconChevronRight, IconPlayerPause, IconPlayerPlayFilled } from '@tabler/icons-react'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { usePrefersReducedMotion } from '../../../design/motion'
+import { mediaControl } from '../../../ui/app-shell/useUpdateLocale'
+import { cn } from '../../../utils/cn'
+import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../../workbenchStore'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
+import { V4ConsentCard } from './AgentPanelV4Consent'
+import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextSteps, projectGlance, type ProjectGlance, type ShotCell } from './agentPanelV4EmptyState'
 
-export function V4EmptyState({
-  surface,
-  onStarter,
-}: {
+/** 填进输入框的一句话；`select` = 顺手选上哪个词。 */
+type OnStarter = (prompt: string, select?: string) => void
+
+type EmptyProps = {
   surface: ResidentSurface
-  onStarter?: (prompt: string) => void
-}): JSX.Element {
-  const { t } = useTranslation()
-  const chips = starterChipsForSurface(surface)
+  onStarter: OnStarter
+  /** 没连模型时顶掉「改成你的」和三条可选的那一块（连接 / 启用）。 */
+  connect?: React.ReactNode
+  /** 面板多宽多高：窄的字小一号，矮的画面先让。 */
+  width: number
+  height: number
+}
+
+export function V4EmptyState({ surface, onStarter, connect, width, height }: EmptyProps): JSX.Element {
+  const canvasTeaches = useGenerationCanvasStore((state) => state.nodes.length === 0) && surface === 'generation'
+  const glance = useProjectGlance()
+  const tight = width < 330 || height < 640
   return (
-    <div className="my-auto" data-v4-block="empty" data-v4-empty-surface={surface}>
-      <DesignEmptyState
-        density="inline"
-        title={t(V4_EMPTY_TITLE_KEY[surface])}
-        action={
-          <>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {chips.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  data-v4-starter={chip.id}
-                  onClick={() => onStarter?.(t(chip.promptKey))}
-                  className="rounded-full border border-nomi-line px-2.5 py-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
-                >
-                  {t(chip.labelKey)}
-                </button>
-              ))}
-            </div>
-            <V4ConsentCard />
-          </>
-        }
+    <div className="my-auto flex w-full flex-col gap-4 text-nomi-ink" data-v4-block="empty" data-v4-empty-surface={surface}>
+      {canvasTeaches ? connect
+        : nextSteps(glance.shots).length > 0
+          ? <NewTalk glance={glance} narrow={width < 340} short={height < 640} connect={connect} onStarter={onStarter} />
+          : <FirstTime tight={tight} short={height < 640} connect={connect} onStarter={onStarter} />}
+      <V4ConsentCard />
+    </div>
+  )
+}
+
+function useProjectGlance(): ProjectGlance {
+  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
+  const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
+  const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
+  const timeline = useWorkbenchStore((state) => state.timeline)
+  return React.useMemo(
+    // 连线只用来认「这张首帧是哪一镜的」，出图出视频都会换节点，跟着节点一起重读就够。
+    () => projectGlance({ nodes, edges: useGenerationCanvasStore.getState().edges }, designs, activeStoryboardId, timeline),
+    [nodes, designs, activeStoryboardId, timeline],
+  )
+}
+
+/** 第一次：左边一条真片子在动，右边是拍它要说的那句话。 */
+function FirstTime({ tight, short, connect, onStarter }: Pick<EmptyProps, 'onStarter' | 'connect'> & { tight: boolean; short: boolean }): JSX.Element {
+  const { t } = useTranslation()
+  const [picked, setPicked] = React.useState(0)
+  const film = FIRST_FILMS[picked]
+  const parts = filmLineParts(t(film.line))
+  const use = (word?: string): void => onStarter(parts.map((part) => part.text).join(''), word ?? parts.find((part) => part.swap)?.text)
+  return (
+    <div className="text-center" data-v4-first-film={film.id}>
+      <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', tight ? 'text-h2' : 'text-h1')}>{t('agentPanelV4.firstFilmTitle')}</h2>
+      <div className={cn('grid items-center text-left', short ? 'mt-2 grid-cols-[96px_minmax(0,1fr)] gap-4' : tight ? 'mt-4 grid-cols-[42%_minmax(0,1fr)] gap-3.5' : 'mt-5 grid-cols-[44%_minmax(0,1fr)] gap-[18px]')}>
+        <FilmFrame key={film.id} film={film.film} still={film.still} />
+        <div>
+          <p className={cn('m-0 text-pretty font-medium leading-relaxed', tight ? 'text-title' : 'text-h2')}>
+            {parts.map((part) => (part.swap
+              ? <u key={part.text} className="cursor-text font-semibold decoration-nomi-accent decoration-2 underline-offset-4" onClick={() => use(part.text)}>{part.text}</u>
+              : <React.Fragment key={part.text}>{part.text}</React.Fragment>))}
+          </p>
+          {connect ? null : (
+            <WorkbenchButton variant="primary" className={cn('mt-4 rounded-full', tight ? 'mt-3 px-3' : 'h-9 px-[18px] text-body')} onClick={() => use()} data-v4-starter={film.id}>
+              {t('agentPanelV4.firstFilmUse')}
+            </WorkbenchButton>
+          )}
+        </div>
+      </div>
+      {connect ? <div className="mx-auto mt-[18px] max-w-[320px]">{connect}</div> : (
+        <div className={cn('flex justify-center', tight ? 'mt-3 gap-0.5' : 'mt-[18px] gap-2')} role="group" aria-label={t('agentPanelV4.firstFilmTitle')}>
+          {FIRST_FILMS.map((option, index) => (
+            <WorkbenchButton
+              key={option.id}
+              variant="text"
+              aria-pressed={index === picked}
+              onClick={() => setPicked(index)}
+              className={cn('rounded-nomi font-normal', tight ? 'gap-1.5 p-1 pr-2' : 'gap-2 p-1 pr-3', index === picked && 'bg-nomi-ink-05 font-semibold text-nomi-ink')}
+              data-v4-first-film-pick={option.id}
+            >
+              <img src={option.still} alt="" className={cn('rounded-nomi-sm object-cover', tight ? 'size-7' : 'size-9')} />
+              {t(option.name)}
+            </WorkbenchButton>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 放两遍就停在最后一帧，鼠标移上来再放；系统里关了动态的只给静帧，点一下才放。 */
+function FilmFrame({ film, still }: { film: string; still: string }): JSX.Element {
+  const { t } = useTranslation()
+  const reduced = usePrefersReducedMotion()
+  const video = React.useRef<HTMLVideoElement>(null)
+  const again = React.useRef(1)
+  const [playing, setPlaying] = React.useState(false)
+  const play = (): void => { again.current = 1; void video.current?.play().catch(() => undefined) }
+  return (
+    <div className="relative aspect-[9/16] overflow-hidden rounded-nomi-lg bg-nomi-ink-10 shadow-nomi-md" onPointerEnter={() => { if (!reduced && !playing) play() }}>
+      <video
+        ref={video} src={film} poster={still} muted playsInline autoPlay={!reduced} preload={reduced ? 'none' : 'auto'} aria-hidden="true"
+        className="absolute inset-0 size-full object-cover"
+        onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
+        onEnded={() => { if (again.current > 0) { again.current -= 1; void video.current?.play().catch(() => undefined) } }}
+      />
+      <WorkbenchIconButton
+        size="sm"
+        label={t(playing ? 'agentPanelV4.firstFilmPause' : 'agentPanelV4.firstFilmPlay')}
+        icon={playing ? <IconPlayerPause /> : <IconPlayerPlayFilled />}
+        className={cn(mediaControl, 'absolute bottom-2 right-2')}
+        onClick={() => (playing ? video.current?.pause() : play())}
       />
     </div>
+  )
+}
+
+/** 新开一段对话，项目里已经有镜头：拍到哪了，接着做哪一步。 */
+function NewTalk({ glance, narrow, short, connect, onStarter }: Pick<EmptyProps, 'onStarter' | 'connect'> & { glance: ProjectGlance; narrow: boolean; short: boolean }): JSX.Element {
+  const { t } = useTranslation()
+  const { shots, clips, seconds, storyboard } = glance
+  const done = shots.filter((shot) => shot.done).length
+  const missing = shots.filter((shot) => !shot.done)
+  const count = (step: keyof typeof NEXT_STEPS): number => (step === 'finish' ? missing.length : done)
+  const ask = (step: keyof typeof NEXT_STEPS): string => {
+    // 差得不多就一镜一镜点名；多了、或者有认不出号的，只说几镜。
+    const named = step === 'finish' && missing.length <= 6 && missing.every((shot) => shot.number)
+    const sentence = step === 'finish' && !named
+      ? t(NEXT_STEPS.finish.say, { count: missing.length })
+      : t(NEXT_STEPS[step].ask, { count: count(step), numbers: missing.map((shot) => shot.number).join(t('agentPanelV4.listSeparator')) })
+    return storyboard ? t('agentPanelV4.nextInStoryboard', { storyboard, sentence }) : sentence
+  }
+  const room = narrow ? 6 : 9
+  const shown = shots.length > room ? shots.slice(0, room - 1) : shots
+  return (
+    <div className="text-left" data-v4-new-talk="">
+      <div className="grid gap-[5px]" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(shots.length, 6), room)}, minmax(0, 1fr))` }} aria-hidden="true">
+        {shown.map((shot, index) => <ShotTile key={shot.number ?? `unnumbered-${index}`} shot={shot} />)}
+        {shots.length > room ? <span className="grid aspect-[9/16] place-items-center rounded-nomi-sm bg-nomi-ink-05 text-caption font-semibold tabular-nums text-nomi-ink-60">+{shots.length - shown.length}</span> : null}
+      </div>
+      {storyboard ? <p className="m-0 mt-3 truncate text-body-sm text-nomi-ink-60">{storyboard}</p> : null}
+      <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', storyboard ? 'mt-0.5' : short ? 'mt-2.5' : 'mt-4', narrow ? 'text-title' : 'text-h2')}>
+        {t(missing.length === 0 ? 'agentPanelV4.talkAllDone' : done === 0 ? 'agentPanelV4.talkNoneDone' : 'agentPanelV4.talkSomeDone', { count: done || shots.length, left: missing.length })}
+      </h2>
+      <p className="m-0 mt-1 text-body-sm text-nomi-ink-60">{clips ? t('agentPanelV4.talkTimeline', { count: clips, seconds }) : t('agentPanelV4.talkTimelineEmpty')}</p>
+      {connect ? <div className="mt-3">{connect}</div> : (
+        <div className={cn('border-0 border-t border-solid border-nomi-line-soft', short ? 'mt-2' : 'mt-3.5')}>
+          {nextSteps(shots).map((step) => (
+            <WorkbenchButton
+              key={step}
+              variant="text"
+              onClick={() => onStarter(ask(step))}
+              className={cn('w-full gap-2 rounded-none border-b border-solid border-nomi-line-soft text-left text-body text-nomi-ink hover:text-nomi-accent [&>svg]:text-nomi-ink-40', short ? 'h-9' : 'h-[42px]')}
+              data-v4-starter={step}
+            >
+              <span className="min-w-0 flex-1 truncate">{t(NEXT_STEPS[step].say, { count: count(step) })}</span>
+              <IconChevronRight aria-hidden="true" />
+            </WorkbenchButton>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 一镜一格：拍好的放画面；只有首帧图的淡一层；什么都没有的虚线框里写镜号。 */
+function ShotTile({ shot }: { shot: ShotCell }): JSX.Element {
+  if (shot.image) return <img src={shot.image} alt="" className={cn('aspect-[9/16] w-full rounded-nomi-sm object-cover', !shot.done && 'opacity-50')} />
+  return (
+    <span className={cn('grid aspect-[9/16] place-items-center rounded-nomi-sm text-micro tabular-nums text-nomi-ink-60', shot.done ? 'bg-nomi-ink-05' : 'border border-dashed border-nomi-ink-30')}>
+      {shot.number}
+    </span>
   )
 }

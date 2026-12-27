@@ -1,0 +1,229 @@
+{
+  "$comment": "助手面板里对话还空着的那一格：第一次打开、项目里已经有镜头时开新对话、画布正在教第一步时。纸人和输入框归 BrandFigure 与 AgentPanelV4，不在这份清单里。",
+  "board": "AssistantFirstOpen",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "figure",
+    "place": "panelGreeting",
+    "why": "这一格本身不画任何标记。纸人站在输入框上，是这一屏唯一的一个；第一次打开时说话的是那条片子，不是它。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "用户",
+    "quote": "没问题，都按你推荐的走",
+    "canvas": "第一次打开三种做法里选第三种「照着一条，拍你的」；有片子时开新对话那一页照画的做（图册不进仓库）；图上按钮写「改成我的」，做进软件写「改成你的」：按钮不写「我的」是 2026-09-10 定的，也和标题「拍你的」一个口气",
+    "source": "nomi-collab#338"
+  },
+  "designIntent": "第一次打开助手的人不知道能让它做什么，三颗灰按钮也说不清。现在先看见一条真拍出来的短片在动，旁边就是拍它要说的那句话，划线的词换成自己的就能发。项目里已经有镜头的人开新对话，先看见拍到哪了，往下接着做哪一步。",
+  "priorArt": "designs/assistant/2026-12-27-whole-panel@e1876a7dfb",
+  "boundarySheet": [
+    {
+      "where": "标题 · 英文最长",
+      "max": "「Pick one. Make it yours.」两行",
+      "source": "src/i18n/locales/agentPanelV4.ts（firstFilmTitle）",
+      "layout": "宽栏 24 号，300 宽或窗口矮时 20 号，居中，按词折行",
+      "board": "AssistantFirstOpen",
+      "element": "first.film"
+    },
+    {
+      "where": "那句话 · 英文最长",
+      "max": "约 95 个字符，300 宽折成六七行",
+      "source": "src/i18n/locales/agentPanelV4.ts（firstFilmToonLine）",
+      "layout": "窄栏 16 号；画面和这句话两列各自居中，谁高都不顶谁",
+      "board": "AssistantFirstOpen",
+      "element": "first.use"
+    },
+    {
+      "where": "镜头格子 · 最多",
+      "max": "没有上限；宽栏最多 9 格、窄栏 6 格，多出来的收成「+N」",
+      "source": "src/workbench/ai/v4/AgentPanelV4Empty.tsx（NewTalk）",
+      "layout": "一排放完，不换行；少于 6 镜按 6 格宽摆，不撑大",
+      "board": "AssistantFirstOpen",
+      "element": "talk.glance"
+    },
+    {
+      "where": "接着做的几行 · 最多",
+      "max": "3 行",
+      "source": "src/workbench/ai/v4/agentPanelV4EmptyState.ts（nextSteps）",
+      "layout": "每行一句，放不下收成省略号；窗口矮时行高 36",
+      "board": "AssistantFirstOpen",
+      "element": "talk.next"
+    },
+    {
+      "where": "整格 · 窗口最矮",
+      "max": "面板 300×520 时中英都不用滚",
+      "source": "src/workbench/ai/v4/AgentPanelV4Empty.tsx（short）",
+      "layout": "画面收到 96 宽，间距一起收，纸人照样站在输入框上",
+      "board": "AssistantFirstOpen",
+      "element": "first.film"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Empty.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "助手面板，对话还空着时的中间那一格",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "AssistantFirstOpen",
+      "element": "first.film"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/05-empty.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "AF-1",
+      "function": "第一次打开时知道能让助手做什么",
+      "before": "三颗按所在页面换字的灰按钮",
+      "after": "first.film",
+      "placement": "direct",
+      "ifRemoved": "对着空框不知道第一句说什么"
+    },
+    {
+      "censusId": "AF-2",
+      "function": "不用自己想就有第一句话",
+      "before": "点灰按钮，整句进输入框，光标在句末",
+      "after": "first.use",
+      "placement": "direct",
+      "ifRemoved": "第一句要从零写"
+    },
+    {
+      "censusId": "AF-3",
+      "function": "开新对话时知道片子拍到哪了、接着做什么",
+      "before": "没有。和第一次打开一个样子",
+      "after": "talk.next",
+      "placement": "direct",
+      "ifRemoved": "要回画布一镜一镜数哪几镜还没拍"
+    },
+    {
+      "censusId": "AF-4",
+      "function": "没连模型时去连",
+      "before": "一张带小图标的灰卡，卡里再说一遍去哪",
+      "after": "first.connect",
+      "placement": "direct",
+      "ifRemoved": "发送键点不动，也不知道该去哪"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "起手那句只填进输入框，不替人发送",
+      "source": "src/workbench/ai/ProjectAgentResidentShell.tsx（startFromStarter）",
+      "stillValid": "算数，多做一步：最该换的词已经选上"
+    },
+    {
+      "what": "一屏只有一个纸人，空对话时站在输入框上",
+      "source": "docs/design/boards/2026-12-26-brand-figure/BrandFigure.board.json",
+      "stillValid": "算数，没连模型时也一样了"
+    },
+    {
+      "what": "没连模型时助手只指路，不把接入表单塞进面板",
+      "source": "docs/design/boards/2026-11-07-onboarding/Onboarding.board.json（entry.agent-pointer）",
+      "stillValid": "算数，样子从指向卡改成两句话加一颗按钮"
+    }
+  ],
+  "elements": [
+    {
+      "id": "first.film",
+      "region": "对话区中间",
+      "label": "「照着一条，拍你的」，左边一条竖着的真片子，放两遍停住；下面三条可换：广告、短剧、动画。画布还空着时整格不出现",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Empty.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "放两遍后停在最后一帧，不一直转",
+        "系统关了动态时只给静帧，点一下才放",
+        "画布空着时只剩纸人"
+      ]
+    },
+    {
+      "id": "first.use",
+      "region": "片子右边",
+      "label": "拍它要说的那句话，能换的词划着线；一颗黑色「改成你的」，点了整句进输入框并选上最该换的词；直接点划线的词就选那个词",
+      "change": "replaced",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Empty.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点了不发送",
+        "打字直接换掉选上的词"
+      ]
+    },
+    {
+      "id": "first.connect",
+      "region": "对话区中间，顶掉「改成你的」和三条可换的",
+      "label": "两句话加一颗黑色「连接 APIMart」；画面和那句话照旧",
+      "change": "changed",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/NoTextModelRecoveryCard.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点了直接打开接入页"
+      ]
+    },
+    {
+      "id": "talk.glance",
+      "region": "对话区中间",
+      "label": "一排镜头小图（没拍的虚线框写镜号，只有首帧的淡一层），下面「拍好 5 镜，还差 3 镜」和时间轴上放了几段",
+      "change": "added",
+      "states": [
+        "narrow",
+        "max-count",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Empty.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "数字和画布、时间轴对得上",
+        "一套分镜以上时写明是哪一套"
+      ]
+    },
+    {
+      "id": "talk.next",
+      "region": "镜头小图下面",
+      "label": "最多三行接着能做的事，点了整句进输入框，不发送",
+      "change": "added",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Empty.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "全拍完时不再说「配好剩下的」"
+      ]
+    }
+  ]
+}
