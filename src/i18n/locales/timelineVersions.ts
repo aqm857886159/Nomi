@@ -55,7 +55,7 @@ export const enTimelineVersions = {
   close: 'Close version history',
   assistant: 'Assistant', you: 'You', now: 'Current', today: 'Today', yesterday: 'Yesterday',
   goBack: 'Go back', leave: 'Stop viewing',
-  viewing: 'Viewing {{day}} {{time}}',
+  viewing: 'Viewing: {{day}} {{time}}',
   after: 'If you go back: {{facts}}',
   lostAfter: '{{lost}}. It will be blank if you go back.',
   listed: ', ', lostMany: '{{clips}} and more ({{count}} in all)',

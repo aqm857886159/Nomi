@@ -36,7 +36,7 @@ const staged = makeTempDir('nomi-go-back-to-a-cut-')
 const media = putRealFilm(projectId, staged, FILM)
 const SHOTS = [['s1', '雨夜街角', 'long.mp4', 0], ['s2', '推门进店', 'long.mp4', 90], ['s3', '手冲特写', 'short.mp4', 0], ['s4', '热气升起', 'long.mp4', 180], ['s5', '望向窗外', 'long.mp4', 300]]
 const timeline = {
-  version: 1, fps: 30, scale: 1.5, playheadFrame: 0,
+  version: 1, fps: 30, scale: 1.5, playheadFrame: 0, aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard',
   tracks: [
     { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
     { id: 'videoTrack', type: 'video', label: '视频轨', clips: SHOTS.map(([id, label, file, offset], at) => ({
@@ -133,6 +133,7 @@ async function openList() {
 async function look(text) {
   await clickOrFail(rowOf(text).locator('button').first(), `先看「${text}」那一版`)
   await expect(bar(), '时间轴上面说在看哪一版').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(goBackButton(), '「回到这版」整颗都在眼前').toBeInViewport({ ratio: 0.95 })
 }
 async function goBack(text, wanted, message) {
   await look(text)
@@ -241,10 +242,9 @@ try {
   await shot('10-said-back')
   expect(await assistant(NEVER_MIND, [['undo', {}]]), '说算了，又回到刚才那版').toEqual(last)
   expect((await savedVersions()).length, '这一来一回没多出一行').toBe(6)
-  await openList()
   await resizeWindow(app, win, 760, 640)
+  await openList()
   await look(FIRST)
-  await expect(goBackButton(), '窄窗里「回到这版」也在眼前').toBeInViewport()
   await shot('06-narrow')
 
   // 关掉重开：每一版都在，照样回得去。

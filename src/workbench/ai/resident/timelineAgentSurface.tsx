@@ -117,6 +117,6 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   return {
     title: t('timelinePreview.rightCard.wholeFilm'), placeholder,
     ...(frames ? { detail: t('timelinePreview.seconds', { value: timelineSeconds(frames, timeline.fps) }) } : {}),
-    ...(side === 'chat' ? {} : { side: side === 'versions' ? <TimelineVersionList /> : inspector }),
+    ...(side === 'chat' ? {} : side === 'versions' ? { side: <TimelineVersionList />, onlyNewTalk: true } : { side: inspector }),
   }
 }

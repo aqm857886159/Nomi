@@ -137,13 +137,21 @@ function factsBetween(before: TimelineState, after: TimelineState): Map<VersionF
 }
 
 /**
- * 看旧版时时间轴上框哪几段：旧版里和现在不一样的镜头、字幕、转场。框是一整列，落在已经框住的那一段里的就不再套一层。
+ * 看旧版时时间轴上框哪几段：旧版里和现在不一样的镜头、字幕、转场。框是一整列，别的框合起来已经盖满的就不再套一层。
  * 旧版里没有的画不出来；声音也不框，配乐一框就是整条片子。这两样顶上「回去以后」那句说。
  */
 export function versionMarks(now: TimelineState, viewed: TimelineState): TimelineMark[] {
   const marks = [...factsBetween(now, viewed)].flatMap(([what, items]) => /^(sound|music)/.test(what) ? [] : [...items.values()].flatMap((item) => item.marks))
-  const wider = (one: TimelineMark, other: TimelineMark) => one.startFrame <= other.startFrame && one.endFrame >= other.endFrame
-  return marks.filter((mark, index) => !marks.some((other, at) => at !== index && wider(other, mark) && (!wider(mark, other) || at < index)))
+  // 先框镜头、长的在前，再轮到字幕。
+  const captions = new Set(viewed.textClips.map(({ id }) => id))
+  const rank = (mark: TimelineMark) => (captions.has(mark.clipId) ? 1e9 : 0) - lengthOf(mark)
+  const boxed: TimelineMark[] = []
+  for (const mark of marks.sort((one, other) => rank(one) - rank(other))) {
+    const reached = boxed.reduce((at, box) => box.startFrame <= at ? Math.max(at, box.endFrame) : at, mark.startFrame)
+    if (reached < mark.endFrame) boxed.push(mark)
+    boxed.sort((one, other) => one.startFrame - other.startFrame)
+  }
+  return boxed
 }
 
 export function versionFacts(before: TimelineState, after: TimelineState, called: ClipCalled): TimelineVersionDone[] {

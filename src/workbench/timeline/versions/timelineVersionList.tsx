@@ -138,7 +138,8 @@ export default function TimelineVersionList(): JSX.Element {
         <WorkbenchIconButton size="sm" className="text-nomi-ink-80" icon={<IconX />} label={t('timelineVersions.close')} onClick={close} />
       </header>
       {days.length ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-6 [mask-image:linear-gradient(#000_calc(100%-18px),transparent)]" data-version-list="true">
+        // 下面那一问一答先让：点中的那一行连同「回到这版」总放得下。
+        <div className="min-h-0 flex-1 basis-40 overflow-y-auto px-2 pb-6 [mask-image:linear-gradient(#000_calc(100%-18px),transparent)]" data-version-list="true">
           {days.map(({ day, rows: kept }) => (
             <section key={day}>
               <h4 className="m-0 px-2 pb-1 pt-2 text-caption font-medium leading-[18px] text-nomi-ink-60">{day}</h4>

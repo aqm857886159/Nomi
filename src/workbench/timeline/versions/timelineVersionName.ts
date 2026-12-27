@@ -57,7 +57,8 @@ function factText({ what, count = 1, clip, aspect }: TimelineVersionDone, t: TFu
 export function versionName(done: readonly TimelineVersionDone[], t: TFunction, most = Infinity): string {
   const said = [...new Set(done.map((fact) => factText(fact, t)))]
   if (said.length === 0) return t('timelineVersions.done.other')
-  const facts = said.slice(0, most).join(t('timelineVersions.join'))
+  // 英文里第二件事起小写开头，中文照旧。
+  const facts = said.slice(0, most).map((fact, index) => index ? fact.charAt(0).toLowerCase() + fact.slice(1) : fact).join(t('timelineVersions.join'))
   return said.length > most ? t('timelineVersions.more', { facts }) : facts
 }
 

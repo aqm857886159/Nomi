@@ -58,7 +58,7 @@ describe('一版动了什么', () => {
     const many = after({ kind: 'trim', clipId: 's5', edge: 'right', deltaFrame: -30 }, { kind: 'remove', clipIds: ['c1', 'music'], ripple: false }, { kind: 'clip-audio', clipId: 's2', audio: { gainDb: -6 } })
     expect(versionName(many, zh, 2)).toBe('剪短镜 05，去掉 1 句字幕等')
     expect(versionName(many, zh)).toBe('剪短镜 05，去掉 1 句字幕，调声音：镜 02，去掉配乐')
-    expect(versionName(many, en, 2)).toBe('Shorten Shot 05, Remove 1 caption and more')
+    expect(versionName(many, en, 2)).toBe('Shorten Shot 05, remove 1 caption and more')
   })
 
   it('没有镜号用标题；画幅说横竖；更新的 Nomi 写下的事不编', () => {
@@ -83,5 +83,17 @@ describe('看旧版时框哪几段', () => {
     const now = editTimeline(film(), operations)
     expect(now.ok, JSON.stringify(now.diagnostics)).toBe(true)
     expect(versionMarks(now.timeline, viewed).map(({ clipId }) => clipId)).toEqual(boxed)
+  })
+
+  it('横跨两镜的那句字幕：两镜都框着就不再套一层，只框着一镜就照框', () => {
+    const viewed = editTimeline(film(), [{ kind: 'text', action: 'edit', clipId: 'c3', startFrame: 240, endFrame: 300 }])
+    expect(viewed.ok, JSON.stringify(viewed.diagnostics)).toBe(true)
+    const boxed = (...clipIds: string[]) => {
+      const now = editTimeline(viewed.timeline, [...clipIds.map((clipId): TimelineOperation => ({ kind: 'trim', clipId, edge: 'left', deltaFrame: 10, ripple: false })), { kind: 'text', action: 'edit', clipId: 'c3', text: '改过了' }])
+      expect(now.ok, JSON.stringify(now.diagnostics)).toBe(true)
+      return versionMarks(now.timeline, viewed.timeline).map(({ clipId }) => clipId)
+    }
+    expect(boxed('s3', 's4')).toEqual(['s3', 's4'])
+    expect(boxed('s4')).toEqual(['c3', 's4'])
   })
 })

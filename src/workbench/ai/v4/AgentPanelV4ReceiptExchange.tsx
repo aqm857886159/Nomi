@@ -27,6 +27,7 @@ type FlowRow = ReturnType<typeof flowWithReceipts>[number]
  * 剪辑页选中一段时，属性下面只露这次说的那一问一答（设计图 06）：做完的过程不露，刚改的那几处收成最后一行「撤销」，
  * 没做成的、还在做的照原样。打开项目前的旧话不露，点「×」回到对话才看得到。
  * 在哪一页都挂着，只在剪辑页选中一段时露：去画布看一眼再回来，刚改的那几处还能撤。
+ * 历史版本下面另挂一份，从打开那一刻记起：打开前说的那句，列表第一行已经写着了。
  */
 export function V4LastExchange({ shown, rows, running, conversationKey, drawRow, onUndo }: {
   shown: boolean
@@ -54,7 +55,7 @@ export function V4LastExchange({ shown, rows, running, conversationKey, drawRow,
     }
     return item.kind !== 'process' || Boolean(item.running || item.failed || flowItemNotices(item).length)
   })
-  return <div className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
+  return <div className="flex max-h-[50%] shrink-[99] flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
     {said.map(drawRow)}{undo}
   </div>
 }
