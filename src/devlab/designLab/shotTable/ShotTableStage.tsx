@@ -1,8 +1,9 @@
 import React, { type JSX } from 'react'
 import ShotTableNode from '../../../workbench/generationCanvas/nodes/shotTable/ShotTableNode'
+import { GENERATION_NODE_PLUGIN_BY_KIND } from '../../../workbench/generationCanvas/nodes/registry'
 import { LabCanvasNodeHost } from '../labCanvasViewport'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
-import type { ShotTableFactRow } from '../../../../electron/shared/canvas/shotTable'
+import { shotTableDocumentSchema, type ShotTableFactRow } from '../../../../electron/shared/canvas/shotTable'
 import { createDeconstructionShotTable } from '../../../workbench/generationCanvas/nodes/shotTable/shotTableFacts'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { ART_WATCH, shotArt } from '../generationList/generationListArt'
@@ -11,7 +12,7 @@ type Props = { deconstructing?: boolean }
 
 const PROMPTS = ['雨夜，街口的灯映在积水中', '女孩握紧旧照片，回头望向巷口', '一束车灯穿过薄雾', '两个人隔着斑马线停下', '风吹动纸页，镜头缓缓拉远']
 
-/** Real host store and production node（拆解表是画布上仅存的表）。密度钉在文档字段上：样张没有 React Flow 视口。 */
+/** Real host store and production node（拆解表是画布上仅存的表）。密度钉在文档字段上：样张没有 React Flow 视口。表先过存盘那道格式：样品写错当场报错，不会画出一张「来源数据已删除」还算通过。 */
 export function ShotTableStage({ deconstructing = false }: Props): JSX.Element {
   const [ready, setReady] = React.useState(false)
   const node = useGenerationCanvasStore(store => store.nodes.find(candidate => candidate.id === 'table-specimen'))
@@ -33,7 +34,7 @@ export function ShotTableStage({ deconstructing = false }: Props): JSX.Element {
         'selling-point': i === 0 ? '开场钩子' : '情绪递进',
       },
     }))
-    const tableNode: GenerationCanvasNode = { id: 'table-specimen', kind: 'shot_table', title: '拆解表 · 雨夜参考片', position: { x: 0, y: 0 }, size: { width: 960, height: 420 }, status: 'idle', meta: { shotTable: table } }
+    const tableNode: GenerationCanvasNode = { id: 'table-specimen', kind: 'shot_table', title: '拆解表 · 雨夜参考片', position: { x: 0, y: 0 }, size: { width: 960, height: 420 }, status: 'idle', meta: { shotTable: shotTableDocumentSchema.parse(table) } }
     useGenerationCanvasStore.setState({ nodes: [tableNode], edges: [] })
     setReady(true)
   }, [deconstructing])
@@ -56,19 +57,22 @@ const NEW_SHOTS: readonly { from: readonly number[]; title: string; prompt: stri
   { from: [59, 60], title: '放回台面', prompt: '牙膏立回洗手台，水珠滑下来，灯光收暗到只剩它。', seconds: 3 },
 ]
 
-/** 照参考片拍的新片：`filmed` = 拍到一半（出片 / 生成中 / 失败都在）；没有它 = 刚写完还没拍。 */
-export function RemadeShotTableStage({ filmed = false }: { filmed?: boolean }): JSX.Element {
+/** 远看的小卡按 30% 画布缩放的样子摆，尺寸用画布上拆解表的默认大小。 */
+const FAR = { zoom: 0.3, ...GENERATION_NODE_PLUGIN_BY_KIND.shot_table.defaultSize }
+
+/** 照参考片拍的新片：`filmed` = 拍到一半（出片 / 生成中 / 失败都在）；没有它 = 刚写完还没拍；`far` = 画布缩小了看。 */
+export function RemadeShotTableStage({ filmed = false, far = false }: { filmed?: boolean; far?: boolean }): JSX.Element {
   const [ready, setReady] = React.useState(false)
   const node = useGenerationCanvasStore(store => store.nodes.find(candidate => candidate.id === 'table-specimen'))
   React.useLayoutEffect(() => {
     const art = (seed: number, tone: string) => shotArt(seed, '9:16', tone)
     const table = createDeconstructionShotTable('reference-specimen', '参考片')
     table.updatedAt = '2026-12-27T00:00:00.000Z'
-    table.view.density = 'full'
+    table.view.density = far ? 'card' : 'full'
     table.source.status = 'ready'
     table.rows = Array.from({ length: FILM_SHOTS }, (_, i): ShotTableFactRow => ({
       rowId: `fact-${i + 1}`, order: i + 1, startSeconds: i * 2.5, endSeconds: (i + 1) * 2.5, durationSeconds: 2.5,
-      keyframeRef: art(i, i % 2 ? '#c98f5b|#5b3a2a' : '#7f9bb8|#2b3a52'), carriedOver: false, visionFailed: i === 22,
+      carriedOver: false, visionFailed: i === 22,
       ...(i === 22 ? { failureReason: '读图服务超时' } : {}),
       cells: i === 22 ? {} : { shotSize: i % 3 ? '近景' : '特写', motion: i % 4 ? '定机位' : '缓慢推近', visual: FILM_VISUALS[i % FILM_VISUALS.length], dialogue: '', onScreenText: '', mood: '好笑' },
     }))
@@ -86,9 +90,12 @@ export function RemadeShotTableStage({ filmed = false }: { filmed?: boolean }): 
     })
     const edges = shots.flatMap((shot, i): GenerationCanvasEdge[] => NEW_SHOTS[i].bare ? [] : [{ id: `ref-${shot.id}`, source: 'product', target: shot.id, mode: 'reference' }])
     const film: GenerationCanvasNode = { id: 'reference-specimen', kind: 'asset', title: '参考片', position: { x: -800, y: 0 }, size: { width: 180, height: 320 }, status: 'success', meta: { aspect_ratio: '9:16' }, result: { id: 'film-r', type: 'video', url: '/fixtures/node-label-video.mp4', createdAt: 1 } }
-    const tableNode: GenerationCanvasNode = { id: 'table-specimen', kind: 'shot_table', title: '参考片', position: { x: 0, y: 0 }, size: { width: 960, height: 640 }, status: 'idle', meta: { shotTable: table } }
+    const tableNode: GenerationCanvasNode = { id: 'table-specimen', kind: 'shot_table', title: '参考片', position: { x: 0, y: 0 }, size: { width: 960, height: 640 }, status: 'idle', meta: { shotTable: shotTableDocumentSchema.parse(table) } }
     useGenerationCanvasStore.setState({ nodes: [tableNode, film, product, ...shots], edges, isReady: true })
     setReady(true)
-  }, [filmed])
+  }, [filmed, far])
+  if (far) return <div className="bg-nomi-bg p-4" style={{ width: FAR.width * FAR.zoom + 32, height: FAR.height * FAR.zoom + 32 }}>
+    <div style={{ transform: `scale(${FAR.zoom})`, transformOrigin: 'top left' }}><LabCanvasNodeHost width={FAR.width} height={FAR.height}>{ready && node ? <ShotTableNode node={node} selected={false} /> : null}</LabCanvasNodeHost></div>
+  </div>
   return <div className="bg-nomi-bg p-4" style={{ width: 992, height: 672 }}><LabCanvasNodeHost width={960} height={640}>{ready && node ? <ShotTableNode node={node} selected={false} /> : null}</LabCanvasNodeHost></div>
 }

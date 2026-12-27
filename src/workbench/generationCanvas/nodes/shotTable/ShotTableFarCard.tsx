@@ -34,7 +34,8 @@ export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeco
     unread ? t('shotTable.node.farUnread', { count: unread }) : null,
   ].filter(Boolean).join(' · ')
   return <div data-testid="shot-table-far-card" data-board="zoom.far-card" className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
-    <div className="flex flex-col gap-2.5" style={{ width: FAR_CARD_WIDTH, transform: `scale(${1 / FAR_CARD_ZOOM})` }}>
+    {/* 多了新片那两行，行距收紧，默认大小的表里五行都放得下。 */}
+    <div className={cn('flex flex-col', remade.length ? 'gap-1.5 leading-tight' : 'gap-2.5')} style={{ width: FAR_CARD_WIDTH, transform: `scale(${1 / FAR_CARD_ZOOM})` }}>
       <span className="truncate text-body font-medium">{title}</span>
       <span className={unread ? 'text-caption text-nomi-danger' : 'text-caption text-nomi-ink-60'}>{meta}</span>
       {rows.length > 0 && <Strip>{rows.slice(0, STRIP_FRAMES).map(row => row.thumbnail

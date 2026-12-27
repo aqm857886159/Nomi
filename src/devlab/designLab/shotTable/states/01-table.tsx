@@ -32,4 +32,11 @@ export const SHOT_TABLE_STATES: readonly LabState[] = [
     scheme: 'dark',
     render: () => <RemadeShotTableStage filmed />,
   },
+  {
+    id: 'shot-table-remade-far',
+    name: '拆解表 · 新片拍到一半（远看）',
+    source: SOURCE,
+    coverage: 'shell',
+    render: () => <RemadeShotTableStage filmed far />,
+  },
 ]
