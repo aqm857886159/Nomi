@@ -139,22 +139,31 @@ export async function writeJsonFileAtomicAsync(
 export function writeJsonBytesAtomic(
   filePath: string,
   bytes: Buffer,
-  options: WriteJsonFileAtomicOptions = {},
+  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => void } = {},
 ): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
+  const stage = createTempPathTracker(stagedPaths);
+  const { beforeReplace } = options;
+  const ready = beforeReplace ? stage(filePath) : filePath;
   try {
     retryOnSharingViolation(() =>
-      writeFileSync(filePath, bytes, {
+      writeFileSync(ready, bytes, {
         chown: false,
         mode: options.mode ?? DEFAULT_JSON_FILE_MODE,
         fsync: isDurable(),
         fsyncWait: true,
         timeout: 0,
-        tmpCreate: createTempPathTracker(stagedPaths),
+        tmpCreate: beforeReplace ? () => stage(filePath) : stage,
         tmpPurge: false,
       }),
     );
+    if (beforeReplace) {
+      retryOnSharingViolation(() => {
+        beforeReplace();
+        renameSyncOnce(ready, filePath);
+      });
+    }
   } finally {
     for (const stagedPath of stagedPaths) {
       try {

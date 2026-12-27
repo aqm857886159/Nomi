@@ -1,4 +1,5 @@
 import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
+import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
@@ -519,7 +520,9 @@ export async function updateWorkspaceProject(
     await checkInstance();
     // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
     if (!hasWorkspaceManifest(entry.rootPath)) await readManifestOrMigrateLegacyAsync(entry.rootPath);
-    const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    const outcome = await withWorkspaceManifestStagedMutation<{
+      written: WorkspaceProjectRecordV2 | null; existing: WorkspaceProjectRecordV2;
+    } | null>(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       const record = change(existing);
@@ -570,7 +573,9 @@ export async function updateWorkspaceProject(
           : (context.currentRaw ?? existing);
         context.replaceBackup(backupCandidate);
       }
-      return { written: context.replace(next), existing };
+      return new WorkspaceImageWrite(projectId, payload, (images) => ({
+        written: context.replace(next, images), existing,
+      }));
     }, {}, {
       localizeEmbeddedMedia: kind === "content",
       sync: {
