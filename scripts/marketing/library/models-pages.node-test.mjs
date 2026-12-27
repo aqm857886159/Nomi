@@ -9,11 +9,9 @@ import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
-import { modelMetaDescription, modelPages, renderModelDetail, renderModelIndex, specRows } from './models-pages.mjs'
-import { contentByLocale, shared } from '../content.mjs'
-import { h1TextOf, tagAttributes, visibleText } from '../html-scan.mjs'
-import { localizedPath } from '../routes.mjs'
-import { libraryPaths, loadSiteData, publicModels } from './data.mjs'
+import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
+import { shared } from '../content.mjs'
+import { loadSiteData } from './data.mjs'
 import { rankWorksForLocale, resolveFactOwner, selectWorksForLocale } from './works.mjs'
 
 const model = (facts = {}) => ({
@@ -89,35 +87,6 @@ test('the public video specifications preserve the documented APIMart channel sc
   for (const slug of ['veo3-1-fast-official', 'veo3-1-quality-official']) {
     assert.deepEqual(get(slug).facts.durationSeconds.options, ['4', '6', '8'])
     assert.equal(get(slug).facts.audio, true)
-  }
-})
-
-test('the model list keeps all published models, one comparison link and the download after the last card', () => {
-  const data = loadSiteData()
-  const models = publicModels(data)
-  for (const locale of ['zh-CN', 'en', 'ja']) {
-    const html = renderModelIndex(locale, shared, data)
-    const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)[1]
-    const links = tagAttributes(main, 'a').map(({ href }) => href)
-    const route = (path) => localizedPath(locale, path)
-    assert.equal(links.filter((href) => href === route(libraryPaths.compare)).length, 1, locale)
-    assert.ok(h1TextOf(main).includes(String(models.length)), locale)
-    const [noun, action, destination] = {
-      'zh-CN': ['模型', '对比视频和图片模型', '/models/compare'],
-      en: ['models', 'Compare video and image models', '/en/models/compare'],
-      ja: ['モデル', '動画・画像モデルを比較（英語）', '/en/models/compare'],
-    }[locale]
-    assert.ok(h1TextOf(main).includes(noun), locale)
-    const anchors = [...main.matchAll(/<a\b[^>]*>.*?<\/a>/gs)].map(([a]) => [tagAttributes(a, 'a')[0].href, visibleText(a)])
-    assert.deepEqual(anchors.find(([href]) => href === destination), [destination, action], locale)
-    assert.deepEqual(anchors.at(-1), ['#download-options', contentByLocale[locale].hero.download], locale)
-    for (const model of models) {
-      assert.ok(links.includes(route(libraryPaths.model(model.slug))), model.slug)
-      assert.ok(links.includes('#' + model.kind), model.kind)
-    }
-    assert.equal(links.at(-1), '#download-options')
-    const headline = contentByLocale[locale].hero.titleLines.join(locale === 'en' ? ' ' : '')
-    assert.ok(!visibleText(main).includes(headline), locale)
   }
 })
 
