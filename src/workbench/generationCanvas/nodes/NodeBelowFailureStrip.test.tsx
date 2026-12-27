@@ -84,7 +84,7 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
 
   it('keeps good image uncovered (no pink overlay) on regenerate failure, renders Connect Model action + dismiss button', async () => {
     const failedRegen = goodImageNode({
-      status: 'success',
+      status: 'error',
       error: 'NOMI_ERR::api-key-missing:: API key missing',
     })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [failedRegen], edges: [], groups: [], selectedNodeIds: [] })
@@ -197,7 +197,7 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
   })
 
   it('auto-clears retained regenerate error when opening whiteboard or creating an outgoing video node', async () => {
-    const failedRegen = goodImageNode({ status: 'success', error: 'HTTP 500' })
+    const failedRegen = goodImageNode({ status: 'error', error: 'HTTP 500' })
     const videoNode: GenerationCanvasNode = {
       id: 'vid-1', kind: 'video', title: 'v', prompt: '', categoryId: 'shots', position: { x: 400, y: 0 }, status: 'idle',
     }
@@ -211,11 +211,13 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     })
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).not.toBeNull()
 
-    // Opening whiteboard clears retained node.error on status='success'.
+    // Opening whiteboard clears retained node.error and restores status='success'.
     await act(async () => {
       useWhiteboardSession.setState({ nodeId: 'img-1' })
     })
-    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'img-1')?.error).toBeUndefined()
+    const afterWhiteboard = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'img-1')
+    expect(afterWhiteboard?.status).toBe('success')
+    expect(afterWhiteboard?.error).toBeUndefined()
 
     // Restore failure and verify outgoing video edge also clears it.
     useWhiteboardSession.setState({ nodeId: null })
@@ -230,7 +232,9 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     await act(async () => {
       useGenerationCanvasStore.getState().connectNodes('img-1', 'vid-1', 'first_frame')
     })
-    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'img-1')?.error).toBeUndefined()
+    const afterConnect = useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'img-1')
+    expect(afterConnect?.status).toBe('success')
+    expect(afterConnect?.error).toBeUndefined()
   })
 
   it('real useNodeImageEditing cutout failure renders Retry in below-card strip and Retry re-runs cutout to success', async () => {

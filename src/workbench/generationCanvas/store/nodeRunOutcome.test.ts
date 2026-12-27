@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { receiptLine } from '../../ai/pointer/generationReceiptFacts'
 import { encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
@@ -247,14 +248,14 @@ describe('出高清没成：节点照成功画（样片还在），别的失败�
   it('最新一次是出高清且没成、手上有样片 → success、不挂错误（范围重试 / 分镜行 / 失败卡都不会按普通生成重发）', () => {
     expect(projectNodeDisplay({ status: 'error', result: sample }, [failedFinal])).toEqual({ status: 'success', error: undefined, progress: undefined })
   })
-  it('已有成品时普通重生成失败 → 保留 success（不盖原图、顶部进度不回退）并记录 error 供卡下方提示条展示与关闭', () => {
+  it('已有成品时普通重生成失败 → 保留 error（不向收据/任务中心谎报成功）、保留原图与 error 供卡下方提示条展示与关闭', () => {
     expect(projectNodeDisplay({ status: 'error', result: sample }, [failedPlain])).toEqual({
-      status: 'success',
+      status: 'error',
       error: 'HTTP 500',
       progress: undefined,
     })
 
-    // statusPatch（带 runId 与不带 runId）同样保留 success + 原图，并可经 dismissNodeError 关闭。
+    // statusPatch（带 runId 与不带 runId）同样保留 error + 原图，并可经 dismissNodeError 恢复 success。
     const withGoodImage: GenerationCanvasNode = {
       ...node(),
       status: 'running',
@@ -262,20 +263,24 @@ describe('出高清没成：节点照成功画（样片还在），别的失败�
       runs: [{ id: 'regen-1', status: 'running', startedAt: 2, updatedAt: 2 }],
     }
     const patchWithRun = nodeRunOutcomePatch(withGoodImage, { kind: 'status', runId: 'regen-1', status: 'error', error: 'No model connected' })
-    expect(patchWithRun.status).toBe('success')
+    expect(patchWithRun.status).toBe('error')
     expect(patchWithRun.error).toBe('No model connected')
+    const failedNode = { ...withGoodImage, ...patchWithRun }
+    // 下游收据（receiptLine）必须如实报失败，不能因为保留了原图就向助手谎报「已生成」。
+    expect(receiptLine([failedNode])).toEqual({ unit: 'image', phase: 'failed', total: 1, completed: 0, failed: 1 })
 
     const patchDirect = nodeRunOutcomePatch({ ...node(), status: 'success', result: imageResult }, { kind: 'status', status: 'error', error: 'No model connected' })
-    expect(patchDirect.status).toBe('success')
+    expect(patchDirect.status).toBe('error')
     expect(patchDirect.error).toBe('No model connected')
 
     const store = useGenerationCanvasStore.getState()
-    store.restoreSnapshot({ nodes: [{ ...node(), status: 'success', result: imageResult, error: 'No model connected' }], edges: [], groups: [], selectedNodeIds: [] })
+    store.restoreSnapshot({ nodes: [failedNode], edges: [], groups: [], selectedNodeIds: [] })
     store.dismissNodeError('node-1')
     const afterDismiss = useGenerationCanvasStore.getState().nodes[0]!
     expect(afterDismiss.status).toBe('success')
     expect(afterDismiss.result?.url).toBe(imageResult.url)
     expect(afterDismiss.error).toBeUndefined()
+    expect(receiptLine([afterDismiss])).toEqual({ unit: 'image', phase: 'generated', total: 1, completed: 1, failed: 0 })
   })
   it('反例：没有成品时的失败（含无样片的出高清老记录）照旧是 error', () => {
     expect(projectNodeDisplay({ status: 'error' }, [failedPlain]).status).toBe('error')

@@ -45,8 +45,7 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
   dismissNodeError: (nodeId) => {
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
-      const hasSuccessError = node?.status === 'success' && Boolean(node.error)
-      if (!node || (node.status !== 'error' && !hasSuccessError)) return
+      if (!node || node.status !== 'error') return
       node.status = node.result ? 'success' : 'idle'
       node.error = undefined
       bumpPersistRevision(state)

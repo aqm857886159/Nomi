@@ -51,12 +51,12 @@ describe('computeGenerationStepperProgress & retry-failed consistency (Items 69 
     expect(computeGenerationStepperProgress([shot1, upscaleIdle, outpaintIdle, contactSheet, legacyContactSheet])).toBe('1/1')
   })
 
-  it('keeps 4/4 on regenerate failure and legacy status=error with good result, while still counting blank error/idle shots as incomplete', () => {
+  it('keeps 4/4 on regenerate failure or in-flight regenerate when good result exists, while still counting blank error/idle shots as incomplete', () => {
     const shots = [
       completedShot('s1'),
       completedShot('s2'),
-      completedShot('s3', { status: 'error', error: 'HTTP 500' }), // legacy snapshot with good image
-      completedShot('s4', { status: 'success', error: 'HTTP 500' }), // new preserved-success regenerate failure
+      completedShot('s3', { status: 'error', error: 'HTTP 500' }), // regenerate failure keeping good image
+      completedShot('s4', { status: 'running' }), // regenerate in-flight keeping good image
     ]
     expect(computeGenerationStepperProgress(shots)).toBe('4/4')
 
@@ -66,10 +66,10 @@ describe('computeGenerationStepperProgress & retry-failed consistency (Items 69 
     expect(computeGenerationStepperProgress([...shots, blankIdle])).toBe('4/5')
   })
 
-  it('retry-failed batch plan and canRetryNode/canBatchRetryNode include status=success regenerate-failed cards while excluding clean successes', () => {
+  it('retry-failed batch plan and canRetryNode/canBatchRetryNode include status=error regenerate-failed cards while excluding clean successes', () => {
     const cleanDone = completedShot('clean')
     const regenFailed = completedShot('regen-failed', {
-      status: 'success',
+      status: 'error',
       error: 'HTTP 500 upstream error',
       runs: [{ id: 'r2', status: 'error', error: 'HTTP 500 upstream error', startedAt: 2, updatedAt: 2 }],
     })

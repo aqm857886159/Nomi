@@ -19,7 +19,6 @@ import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
 import { isTextPromptEdge } from '../agent/referenceEdgeCapability'
 import { asksToWrite } from './textGenerationDocument'
 import { isGenerationNodeBusy } from '../components/canvasProductionScope'
-import { nodeHasGenerationError } from '../store/nodeRunOutcome'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { ProductionRunsById } from '../../production/productionShotOwnership'
 
@@ -58,7 +57,7 @@ function isGeneratable(node: GenerationCanvasNode): boolean {
 }
 
 function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) => boolean): ScopeItemFacts {
-  const hasError = nodeHasGenerationError(node)
+  const hasError = node.status === 'error'
   const unretrieved = hasError && matchNomiErrorCode(node.error ?? '') === 'custom-script-stalled'
   const failed = hasError && !unretrieved
   return {
@@ -71,7 +70,7 @@ function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) =
     recoverable: node.status === 'recoverable',
     busy: busy(node),
     failed,
-    settled: node.status === 'success' && !hasError,
+    settled: node.status === 'success',
     visualAnchor: isVisualAnchorNode(node),
   }
 }
