@@ -69,7 +69,7 @@ function useAspectItem(clip: TimelineClip | null | undefined, narrow: boolean): 
     />
     {menu(<WorkbenchIconButton size="sm" className="text-nomi-ink-80" icon={<IconPlus />} label={t('timelinePreview.aspect.addMore')} data-aspect-more="true" />, [add])}
   </span> : menu(
-    <WorkbenchButton chevron className={cn('h-7 gap-1 bg-nomi-ink-05 px-1.5 text-body-sm font-semibold tabular-nums text-nomi-ink data-[state=open]:bg-nomi-ink-10', narrow && 'px-1')} aria-label={aspectName(t, viewed)} data-aspect-pill={viewed}>
+    <WorkbenchButton chevron className={cn('h-7 gap-1.5 bg-nomi-ink-05 px-1.5 text-body-sm font-semibold tabular-nums text-nomi-ink data-[state=open]:bg-nomi-ink-10', narrow && 'px-1')} aria-label={aspectName(t, viewed)} data-aspect-pill={viewed}>
       {narrow ? viewed : <><span className="grid size-4 scale-[.89] place-items-center">{ratioShape(false, viewed)}</span>{aspectName(t, viewed)}</>}
     </WorkbenchButton>,
   )
