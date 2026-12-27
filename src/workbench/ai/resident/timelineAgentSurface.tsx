@@ -1,9 +1,6 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentSelectionMember } from './residentContextSnapshot'
-import type { V4ComposerReference } from '../v4/agentPanelV4Types'
-import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
 import { timelineEditBands } from '../../timeline/agent/timelinePlanPreview'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
@@ -30,35 +27,4 @@ export function useTimelineAgentEditHighlight(surface: string, label: string): J
   return host && wanted
     ? createPortal(<TimelinePlanPreviewLayer bands={bands} scale={scale} label={label} />, host)
     : null
-}
-
-const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]), selectedNodeIds: Object.freeze([]) })
-
-/**
- * Live view of what the composer chips point at. It subscribes to the timeline
- * slice only (today only the preview surface shows selection chips); subscribing
- * to the canvas nodes here would re-render the whole panel on every node drag.
- * Members and names come from the same resolver the send path uses.
- */
-function useResidentTimelineMembers(surface: ResidentSurface): readonly ResidentSelectionMember[] {
-  const timeline = useWorkbenchStore((state) => state.timeline)
-  const selectedTimelineClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  return React.useMemo(
-    () => resolveResidentSelectionMembers(residentSelectionInput(surface, {
-      workbench: { timeline, selectedTimelineClipIds },
-      canvas: NO_CANVAS,
-      readTimelineRevision: () => '',
-    })).timelineMembers,
-    [surface, timeline, selectedTimelineClipIds],
-  )
-}
-
-/** 选区身份、名字与取消动作在主人旁绑定，样式 kind 不参与写口路由。 */
-export function useResidentTimelineReferences(surface: ResidentSurface, isCurrent: () => boolean): readonly V4ComposerReference[] {
-  const members = useResidentTimelineMembers(surface)
-  const deselect = useWorkbenchStore(state => state.deselectTimelineItem)
-  return members.map(member => ({
-    id: member.id, kind: 'clip', label: member.title,
-    onRemove: () => deselect(member.id, isCurrent),
-  }))
 }

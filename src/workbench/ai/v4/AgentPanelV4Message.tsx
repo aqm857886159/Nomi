@@ -43,10 +43,7 @@ function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.El
         <IconBulb size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
       ) : (
         <span
-          className={cn(
-            'h-3 w-4 shrink-0 rounded-sm',
-            chip.kind === 'clip' ? 'bg-nomi-track-video' : onDark ? 'bg-nomi-paper/40' : 'bg-nomi-ink-20',
-          )}
+          className={cn('h-3 w-4 shrink-0 rounded-sm', onDark ? 'bg-nomi-paper/40' : 'bg-nomi-ink-20')}
           aria-hidden="true"
         />
       )}

@@ -11,7 +11,7 @@ const plugins = process.env.NOMI_SELECTION_ORIGINAL === '1' ? [{ name: 'original
     "import { useAgentPanelV4Data } from '../../../src/workbench/ai/v4/useAgentPanelV4Data'; const useResidentComposerContext = () => useAgentPanelV4Data('preview').liveChips")
 } }] : []
 const fixture = useBrowserFixture({ entries: [entry], browserType: chromium, plugins, ready: '[data-selection-ready]' })
-const readChips = page => page.locator('[data-v4-chip="clip"]').evaluateAll(elements => elements.map(el => ({
+const readChips = page => page.locator('[data-v4-chip="selection"]').evaluateAll(elements => elements.map(el => ({
   id: el.getAttribute('data-v4-chip-id'), title: el.querySelector(':scope > span:last-of-type')?.textContent,
 })))
 const lastMembers = page => page.evaluate(() => {
@@ -38,8 +38,8 @@ for (const kind of ['videos', 'same-name', 'caption']) test(`display equals the 
       : ['b', 'a'].map(id => ({ id, title: kind === 'same-name' ? 'Same name' : `Original ${id}` }))
     expect(await page.evaluate(() => window.__selectionFixture.canary)).toBe(true)
     const sentBefore = await send(page)
-    await pwExpect(page.locator('[data-v4-chip="clip"]').first().getByRole('button')).toHaveCount(1)
-    await page.locator('[data-v4-chip="clip"]').first().getByRole('button').click()
+    await pwExpect(page.locator('[data-v4-chip="selection"]').first().getByRole('button')).toHaveCount(1)
+    await page.locator('[data-v4-chip="selection"]').first().getByRole('button').click()
     const expected = original.slice(1)
     await expect.poll(() => readChips(page)).toEqual(expected)
     expect(before).toEqual(original)
@@ -56,7 +56,7 @@ for (const change of ['switchSession', 'switchProject']) test(`stale × cannot c
   const page = await fixture.browser.newPage()
   try {
     await page.goto(fixture.url(entry))
-    await page.locator('[data-v4-chip="clip"]').first().waitFor()
+    await page.locator('[data-v4-chip="selection"]').first().waitFor()
     await page.evaluate(() => window.__selectionFixture.save())
     await page.evaluate(change => window.__selectionFixture[change](), change)
     await page.evaluate(() => window.__selectionFixture.removeSaved(0))

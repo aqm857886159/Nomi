@@ -22,6 +22,7 @@ import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
 import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
+import { AssetThumb } from '../../assets/AssetTile'
 import AssetReferenceButton from '../../assets/AssetReferenceButton'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
@@ -63,13 +64,32 @@ export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
 
+/** 选中的那样东西长什么样：有画面摆画面，并成一颗时叠着摆；还没画面的摆它那一类的图标。 */
+function SelectionPicture({ chip }: { chip: V4ComposerReference }): JSX.Element {
+  const Icon = chip.icon ?? IconPackage
+  return (
+    <span className="flex shrink-0">
+      {(chip.pictures?.length ? chip.pictures : [undefined]).map((asset, index) => (
+        <span
+          key={asset?.id ?? 'icon'}
+          className={cn('relative grid size-6 place-items-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-60', index > 0 && '-ml-3 ring-2 ring-nomi-paper')}
+        >
+          {asset ? <AssetThumb asset={asset} playSize={10} /> : <Icon size={14} stroke={1.5} />}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; removeLabel: string }): JSX.Element {
   const isLibraryChip = chip.kind === 'skill' || chip.kind === 'prompt'
   const content = (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm text-caption',
-        isLibraryChip
+        'inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-nomi-sm text-caption',
+        chip.kind === 'selection'
+          ? 'h-7 bg-nomi-ink-05 pl-0.5 pr-1 text-nomi-ink'
+          : isLibraryChip
           ? 'bg-nomi-ink-05 pl-2 pr-1.5 text-nomi-ink'
           : 'border border-nomi-line pl-1 pr-2 text-micro text-nomi-ink-80',
       )}
@@ -80,11 +100,10 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
         <IconBooks size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="skill" />
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="prompt" />
+      ) : chip.kind === 'selection' ? (
+        <SelectionPicture chip={chip} />
       ) : (
-        <span
-          className={cn('h-3.5 w-[18px] shrink-0 rounded-sm', chip.kind === 'clip' ? 'bg-nomi-track-video' : 'bg-nomi-ink-20')}
-          aria-hidden="true"
-        />
+        <span className="h-3.5 w-[18px] shrink-0 rounded-sm bg-nomi-ink-20" aria-hidden="true" />
       )}
       <span className="max-w-[150px] truncate">{chip.label}</span>
       <button
@@ -228,7 +247,9 @@ export function AgentPanelV4Composer({
   // 「有东西可发」是**一个**判据，发送钮的长相、它的 disabled、以及 Enter 那条路都从这里取，
   // 免得三处各判一次、以后有人只改了其中一处（长相灰着但 Enter 还能发＝还是在假装能发）。
   const text = value.trim()
-  const canSend = !admitting && text !== '/' && Boolean(chips?.length || text)
+  // 选中的东西是「这一句说的是它」，不是这一句本身：没写字就没有要发的。
+  const carrying = Boolean(chips?.some((chip) => chip.kind !== 'selection'))
+  const canSend = !admitting && text !== '/' && Boolean(carrying || text)
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
   const stopping = running && !canSend
   return (
@@ -284,7 +305,7 @@ export function AgentPanelV4Composer({
             if (event.repeat) return
             if (canSend) {
               onSubmit?.(event.altKey ? 'secondary' : 'primary')
-            } else if (!admitting && !openPopover && !chips?.length && draft.getSnapshot() === '' && isConfirmEnter(event)) {
+            } else if (!admitting && !openPopover && !carrying && draft.getSnapshot() === '' && isConfirmEnter(event)) {
               onEmptyEnter?.()
             }
           }

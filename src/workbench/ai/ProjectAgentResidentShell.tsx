@@ -248,6 +248,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 系统提示词编辑器（2026-09-14 从设置 → AI 策略搬来）：权限弹层底部那一行打开，Mantine 弹窗承载。
   const [systemPromptOpen, setSystemPromptOpen] = React.useState(false)
   const [threadsOpen, setThreadsOpen] = React.useState(false)
+  const historyAnchorRef = React.useRef<HTMLButtonElement>(null)
   const promptLibrary = usePromptLibrary(popover === 'skill')
   const userPromptLibrary = useUserPrompts(popover === 'skill')
   const slashMenu = useAgentSlashMenu({
@@ -599,6 +600,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
         onHistory={() => setThreadsOpen((value) => !value)}
+        historyAnchorRef={historyAnchorRef}
         onCollapse={() => setCollapsed(true)}
         flowHandlers={{
           // 把写剪贴板的**结果**交回去：组件那颗 ✓ 只在真的写进去之后才打。
@@ -673,6 +675,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       </DesignModal>
       {threadsOpen ? (
         <ResidentThreadMenu
+          anchorRef={historyAnchorRef}
           lanes={data.snapshot.lanes}
           activeLane={data.snapshot.active.lane}
           onNewThread={actions.newThread}

@@ -126,6 +126,8 @@ export type AgentPanelV4PanelProps = {
   slotHandlers: V4InterventionHandlers
   queueHandlers?: V4QueueHandlers
   onHistory?: () => void
+  /** 历史小窗贴着谁弹出：头上那颗历史键（窄时收进「⋯」就是「⋯」）。 */
+  historyAnchorRef?: React.RefObject<HTMLButtonElement | null>
   /** Workspace/lane/session identity, distinct from remembered reading position. */
   historyIdentity?: string
   historyCursor?: string
@@ -260,6 +262,7 @@ export function AgentPanelV4Panel({
   slotHandlers,
   queueHandlers,
   onHistory,
+  historyAnchorRef,
   onLoadOlder,
   historyIdentity,
   historyCursor,
@@ -492,6 +495,7 @@ export function AgentPanelV4Panel({
         <header
           className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
+          data-agent-panel-header
           {...dockedHeaderDragProps}
         >
           <span className="inline-flex shrink-0 items-center gap-2 self-stretch" data-v4-header-identity="">
@@ -523,10 +527,10 @@ export function AgentPanelV4Panel({
           ) : null}
           <span className="flex-1" />
           {headerSlot ? (
-            <V4HeaderShellActions slot={headerSlot} compact={width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
+            <V4HeaderShellActions slot={headerSlot} compact={width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyAnchorRef={historyAnchorRef} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
           ) : (
           <span className="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
-            <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
+            <button ref={historyAnchorRef} type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
               <IconHistory size={16} stroke={1.5} />
             </button>
             <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.collapsePanel')} onClick={onCollapse} data-v4-control="collapse">
@@ -641,10 +645,11 @@ export function AgentPanelV4Panel({
  * 外壳插口给了形态切换时的头部右端（10-08 外壳拍板稿 CanvasAgent / CreationDoc）：历史 · 小球 / 浮窗 / 停靠。
  * 浮窗被拖窄（< AGENT_HEADER_COMPACT_WIDTH）时两样一起收进一颗「⋯」，菜单里是同几件事（协调裁决第 57 项）。
  */
-function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabel }: {
+function V4HeaderShellActions({ slot, compact, onHistory, historyAnchorRef, historyLabel, moreLabel }: {
   slot: AgentPanelHeaderSlot
   compact: boolean
   onHistory?: () => void
+  historyAnchorRef?: React.RefObject<HTMLButtonElement | null>
   historyLabel: string
   moreLabel: string
 }): JSX.Element {
@@ -659,6 +664,7 @@ function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabe
     return (
       <>
         <button
+          ref={historyAnchorRef}
           type="button"
           className={iconButton}
           aria-label={moreLabel}
@@ -678,7 +684,7 @@ function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabe
   }
   return (
     <span className="flex shrink-0 items-center gap-0.5">
-      <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
+      <button ref={historyAnchorRef} type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
         <IconHistory size={16} stroke={1.5} />
       </button>
       {slot.actions}

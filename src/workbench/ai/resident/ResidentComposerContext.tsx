@@ -14,7 +14,7 @@ import type { V4ComposerReference } from '../v4/agentPanelV4Types'
 import type { SkillListItemDto } from '../../api/skillApi'
 import { skillForKey } from '../../skillLibrary/skillDisplay'
 import { promptDisplayTitle } from '../../promptLibrary/promptDisplay'
-import { useResidentTimelineReferences } from './timelineAgentSurface'
+import { useResidentSelectionReferences } from './residentSelectionReferences'
 import { laneClient } from '../lane/laneClient'
 
 type ResidentSendContext = Readonly<{
@@ -75,7 +75,7 @@ export function useResidentComposerContext(surface: ResidentSurface, skills: rea
     return mounted.current && laneClient.context() === owner
       && now?.workspaceId === address?.workspaceId && now?.laneName === address?.laneName && now?.sessionId === address?.sessionId
   }
-  const timeline = useResidentTimelineReferences(surface, isCurrent)
+  const selection = useResidentSelectionReferences(surface, isCurrent)
   const chips: V4ComposerReference[] = attachments.map(attachment => ({
     id: attachment.id, kind: 'file', label: attachment.fileName, description: attachment.error,
     onRemove: () => { if (isCurrent()) removeAttachment(attachment.id) },
@@ -89,5 +89,5 @@ export function useResidentComposerContext(surface: ResidentSurface, skills: rea
     preview: prompt.mediaUrl ? { url: prompt.mediaUrl, type: prompt.mediaType } : undefined,
     illustration: prompt.curation?.preview?.provenance === 'illustration', description: prompt.prompt,
     onRemove: () => { if (isCurrent()) useWorkbenchStore.getState().setSelectedLibraryPrompt(null) } })
-  return [...chips, ...timeline]
+  return [...selection, ...chips]
 }

@@ -120,7 +120,7 @@ try {
   const caption = timelinePanel.locator('[data-text-clip-id="caption-1"]').first()
   await expect(clipA, 'media clip rendered').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(caption, 'caption clip rendered').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  const chips = agent.locator(`${COMPOSER} [data-v4-chip="clip"]`)
+  const chips = agent.locator(`${COMPOSER} [data-v4-chip="selection"]`)
 
   function lastUserText(wire) {
     const lastUser = [...(wire.body.messages ?? [])].reverse().find((message) => message.role === 'user')

@@ -439,8 +439,8 @@ function buildFixtures(t: TFunction) {
   const chips = {
     attachment: chip('file', t('agentPanelV4.fixtureAttachmentName')),
     skill: chip('skill', t('agentPanelV4.fixtureSkillChip')),
-    clip: chip('clip', t('agentPanelV4.fixtureClipChip')),
-    shot: chip('clip', t('agentPanelV4.fixtureShotChip')),
+    clip: chip('selection', t('agentPanelV4.fixtureClipChip')),
+    shot: chip('selection', t('agentPanelV4.fixtureShotChip')),
   }
 
   /** Flow 三板的完整对话流，逐条对着画布抄。 */

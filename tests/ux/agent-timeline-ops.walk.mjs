@@ -193,11 +193,11 @@ try {
   await expect(agent, '剪辑面常驻 Agent 未挂载').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, PREVIEW_PANEL)
 
-  // ① 选中镜头 2 → 输入框出现可见 chip（v4：composer 自己的 [data-v4-chip="clip"]）
+  // ① 选中镜头 2 → 输入框出现可见 chip（v4：composer 自己的 [data-v4-chip="selection"]）
   const clipB = timelinePanel.locator('[data-testid="timeline-clip"]').filter({ hasText: '推门近景' }).first()
   await expect(clipB, '镜头 2 未渲染').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await clipB.click()
-  const chip = agent.locator(`${COMPOSER} [data-v4-chip="clip"]`).first()
+  const chip = agent.locator(`${COMPOSER} [data-v4-chip="selection"]`).first()
   await expect(chip, '选中片段必须在输入框上出现可见 chip').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   // v4 的 chip 上只有人话名字（clipId / trackId / revision 三个工程串已不再挂在 DOM 上）。
   // 判据换成「它指的就是这一段」：名字对得上，且没有把内部 id 印给用户看。

@@ -359,9 +359,9 @@ try {
   note('属性面板转场', '两颗按钮上直接写着现在是什么转场，不用再回时间轴上找那个小标记。')
 
   // ══ 第 7 步：输入框 chip 说人话 ═══════════════════════════════════════════════════
-  // 2026-09-06 v4：选中片段的 chip 由 composer 自己渲染（[data-v4-chip="clip"]），
+  // 2026-09-06 v4：选中片段的 chip 由 composer 自己渲染（[data-v4-chip="selection"]），
   // 芯片不再有「已变更」后缀（2026-11-17 删）：显示什么、发出去的就是什么。
-  const chip = win.locator(`${PREVIEW_PANEL} ${COMPOSER} [data-v4-chip="clip"]`).first()
+  const chip = win.locator(`${PREVIEW_PANEL} ${COMPOSER} [data-v4-chip="selection"]`).first()
   await expectVisible(chip, '选中片段后输入框没有出现 chip')
   const chipText = (await chip.innerText()).replace(/\s+/g, ' ').trim()
   check('输入框 chip 写片段名，不再是 clipId / 轨道 id / 帧号 / revision 一串',

@@ -62,16 +62,16 @@ it('positive: director focus tag calls its owner clear action directly; history 
     clear!()
     expect(readDirectorShotFocus()).toBeNull()
   } finally { renderer.close(); off() }
-  const history: V4Chip = { kind: 'clip', label: 'Read only' }
+  const history: V4Chip = { kind: 'selection', label: 'Read only' }
   expect(history).not.toHaveProperty('onRemove')
 })
 
 // 编译期反例随常规类型检查保留；独立 tsc 不带 expect-error 的红日志另存协调证据目录。
 function currentReferenceTypeContract() {
   // @ts-expect-error 当前可移除引用必须有身份
-  const noId: V4ComposerReference = { kind: 'clip', label: 'A', onRemove: () => undefined }
+  const noId: V4ComposerReference = { kind: 'selection', label: 'A', onRemove: () => undefined }
   // @ts-expect-error 当前可移除引用必须有动作
-  const noAction: V4ComposerReference = { id: 'a', kind: 'clip', label: 'A' }
+  const noAction: V4ComposerReference = { id: 'a', kind: 'selection', label: 'A' }
   return [noId, noAction]
 }
 void currentReferenceTypeContract

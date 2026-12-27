@@ -16,6 +16,8 @@ import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
 import type { SendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { AssetRef } from '../../assets/assetTypes'
+import type { GenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -84,11 +86,17 @@ export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 /** composer 底栏可弹的三个层，一次只开一个（推理档位 2026-12-05 并进模型菜单，不再单开一层）。 */
 export type ComposerPopover = 'model' | 'skill' | 'permission'
 
-type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
+type V4ChipKind = 'file' | 'skill' | 'prompt' | 'selection'
 export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
-export type V4ComposerReference = V4Chip & Readonly<{ id: string; onRemove: () => void }>
+export type V4ComposerReference = V4Chip & Readonly<{
+  id: string
+  onRemove: () => void
+  /** 选中的东西此刻的画面（并成一颗时最多三张）；没有画面就用 `icon`。 */
+  pictures?: readonly AssetRef[]
+  icon?: GenerationNodeIcon
+}>
 
 export type ToolReceipt = Readonly<{
   /** Exact call identity for row actions; never an authorization record. */
