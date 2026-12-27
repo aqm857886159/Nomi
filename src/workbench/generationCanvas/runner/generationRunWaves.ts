@@ -48,30 +48,20 @@ export async function runGenerationNodesByPlan(
   const { unsendable, ...batchOptions } = options
   const runOptions: RunGenerationNodesBatchOptions = { ...batchOptions, batchId }
   try {
-    // 未派发的节点没有运行号。只允许仍拥有排队项的批次结算它，不能用无号状态结束下一次运行。
-    const settleUnsent = (nodeId: string, message?: string) => {
-      const queue = useGenerationQueueStore.getState()
-      const queued = queue.entries.some(entry => entry.batchId === batchId && entry.nodeId === nodeId && entry.state === 'queued')
-      if (!queued) {
-        skipped.push({ nodeId, because: 'stopped' })
-        return false
-      }
-      // 检查和结算之间不让出执行权。等待或连带失败都不计入模型刹车。
-      if (message === undefined) queue.markSettled(batchId, nodeId, 'cancelled', { countsTowardBrake: false })
-      else queue.markSettled(batchId, nodeId, 'error', { error: message, countsTowardBrake: false })
-      return true
-    }
     const failNode = async (nodeId: string, message: string) => {
-      if (!settleUnsent(nodeId, message)) return
       const error = new Error(message)
       await deliverRunOutcome(options.target, nodeId, { kind: 'status', status: 'error', error: message })
+      // 「上游缺果/成环」与「上游本批失败的连带」都不是模型挂了 → 不进刹车计数，否则一个上游失败
+      // 会把下游连锁标失败、瞬间凑满 3 个，误停整条队列。
+      useGenerationQueueStore.getState().markSettled(batchId, nodeId, 'error', { error: message, countsTowardBrake: false })
       failures.push({ nodeId, error })
       options.onNodeResult?.({ ok: false, nodeId, error })
     }
-    const waitNode = async (nodeId: string, upstream = false) => {
-      if (!settleUnsent(nodeId)) return
-      if (upstream) skipped.push({ nodeId, because: 'upstream' })
+    // Missing prerequisites keep nodes idle and settle the unsubmitted queue entry as cancelled;
+    // they neither count toward the failure brake nor enter paid retry. The existing notice explains why.
+    const waitNode = async (nodeId: string) => {
       await deliverRunOutcome(options.target, nodeId, { kind: 'status', status: 'idle' })
+      useGenerationQueueStore.getState().markSettled(batchId, nodeId, 'cancelled', { countsTowardBrake: false })
     }
     const isWaitingReason = (reason: GenerationScopeBlockReason): boolean =>
       reason === 'missing-upstream'
@@ -95,7 +85,8 @@ export async function runGenerationNodesByPlan(
         const deps = internalDeps.get(nodeId) ?? []
         // 上游没做出来；或者要接进提示词的那段字没写成（写失败也算）：不拿旧的字去花钱，这一个不发，算没生成。
         if (deps.some(({ source, gives }) => skipped.some(entry => entry.nodeId === source) || (gives === 'words' && failedIds.has(source)))) {
-          await waitNode(nodeId, true)
+          skipped.push({ nodeId, because: 'upstream' })
+          await waitNode(nodeId)
           continue
         }
         const failedDep = deps.find(({ source }) => failedIds.has(source))?.source
