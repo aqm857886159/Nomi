@@ -10,6 +10,8 @@
 import { readProjectAsync, type ProjectRecord } from '../projects/repository'
 import { withCanvasOnDisk } from '../projects/projectCanvasWrite'
 import { normalizeSnapshot, type CanvasSnapshot } from './canvasGraph'
+import { prepareAspectModels, seedAdmittedVideoTargets } from './canvasVideoAspect'
+import { isAspectInputEdgeMode } from '../shared/canvas/videoAspectSeed'
 import { mergeExternalCanvasWrite } from '../shared/canvas/externalCanvasWrite'
 import { bindDocumentWrite, documentWriteResultSchema, documentWriteSemanticInputSchema, type DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
 import { withDocumentWritten } from './documentSurface'
@@ -80,13 +82,21 @@ export function createProjectGateway(projectId: string, signal?: AbortSignal): P
     ),
     async apply(snapshot, base, options) {
       const restored = options?.restoredEdgeIds ? { restoredEdgeIds: options.restoredEdgeIds } : {}
+      const models = prepareAspectModels(base, snapshot, options?.restoredEdgeIds)
       await writeProjectFromOutside(
         access,
         () => requestRenderer('canvas.apply', { projectId, snapshot, base, ...restored }, RENDERER_APPLY_TIMEOUT_MS),
         // 盘上此刻的画布可能已经被别的写者改过（后台项目的生成结局投递写的就是这一份）：合并，不整张覆盖。
-        (current) => withCanvasOnDisk(current, (canvas) => (
-          { ...canvas, ...mergeExternalCanvasWrite({ base, next: snapshot, current: canvasOf(current), ...restored }) }
-        )),
+        (current) => withCanvasOnDisk(current, (canvas) => {
+          const targets = new Set<string>()
+          const graph = mergeExternalCanvasWrite({
+            base, next: snapshot, current: canvasOf(current), ...restored,
+            onAdmittedEdges: edges => {
+              for (const edge of edges) if (isAspectInputEdgeMode(edge.mode)) targets.add(edge.target)
+            },
+          })
+          return { ...canvas, ...seedAdmittedVideoTargets(graph, targets, models) }
+        }),
       )
     },
     async writeDocument(request) {

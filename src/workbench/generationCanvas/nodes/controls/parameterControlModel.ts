@@ -19,14 +19,12 @@ import { admitNumber, parseControlInput } from '../../../../../electron/shared/v
 import { isComfyuiVendorKey } from '../../model/comfyuiVendor'
 import {
   ASPECT_RATIO_META_KEYS,
-  aspectRatioParameter,
-  deriveVideoAspectDefault,
-  sameAspectRatio,
   type VideoAspectInputs,
-  aspectRatioControlKey,
-  aspectRatioControlsOf,
   normalizeAspectRatioToWH,
 } from '../../../../../electron/shared/aspectRatioValue'
+import {
+  ASPECT_RATIO_ALIAS_KEY, isAspectSeedControl, videoAspectDefaultPatch as aspectPatch, type AspectSeedControl,
+} from '../../../../../electron/shared/canvas/videoAspectSeed'
 import { resultUrl } from '../../runner/referenceUrl'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import {
@@ -339,14 +337,21 @@ function parameterIsAspectAlias(control: ModelParameterControl): boolean {
 
 /** 控件的比例身份只由 shared 的值/标签语义判据决定，键名本身不作判断。 */
 export function isAspectRatioControl(control: DynamicModelControl): boolean {
-  if (control.binding === 'aspectRatio') return true
-  const adapted = aspectRatioControlsOf([{
+  return isAspectSeedControl(toAspectSeedControl(control))
+}
+
+/** 保留目录控件的别名写法，档案控件和盘上连线交给同一个默认值规则。 */
+export function toAspectSeedControl(control: DynamicModelControl): AspectSeedControl {
+  return {
     key: control.key,
-    options: control.options.map((option) => typeof option === 'string'
-      ? { value: option, label: option }
-      : { value: option.value, label: option.label }),
-  }])
-  return aspectRatioControlKey(adapted) === control.key
+    binding: control.binding,
+    defaultValue: control.defaultValue,
+    options: control.options.map(option => typeof option === 'string'
+      ? { value: option } : { value: option.value, text: option.label }),
+    ...(!isParameterControl(control) ? {
+      catalogPatch: (value: string) => defaultPatchForCatalogControl({ ...control, defaultValue: value }),
+    } : {}),
+  }
 }
 
 /**
@@ -627,7 +632,7 @@ export function defaultPatchForControls(controls: readonly DynamicModelControl[]
 }
 
 /** 档案比例控件除自己的键外还同步这个显示键，换模型时两者一起清理。 */
-export const ASPECT_RATIO_ALIAS_KEY = 'aspect_ratio'
+export { ASPECT_RATIO_ALIAS_KEY }
 
 /** 参数控件点击后的纯 patch；比例标记由组件按 isAspectRatioControl 决定。 */
 export function parameterControlChangePatch(control: ModelParameterControl, rawValue: string): Record<string, unknown> {
@@ -647,19 +652,7 @@ export function videoAspectDefaultPatch(
   input: VideoAspectInputs,
   current?: Record<string, unknown>,
 ): Record<string, unknown> {
-  const choice = deriveVideoAspectDefault(controls.map(control => ({
-    key: control.key, binding: control.binding,
-    options: control.options.map(option => typeof option === 'string'
-      ? { value: option } : { value: option.value, text: option.label }),
-  })), input)
-  if (!choice || (current && sameAspectRatio(aspectRatioParameter(current, 'display'), choice.preferred))) return {}
-  const control = controls.find(item => item.key === choice.key)!
-  if (!isParameterControl(control)) return defaultPatchForCatalogControl({ ...control, defaultValue: String(choice.value) })
-  const patch: Record<string, unknown> = { [control.key]: choice.value }
-  if (control.key !== ASPECT_RATIO_ALIAS_KEY) {
-    patch[ASPECT_RATIO_ALIAS_KEY] = normalizeAspectRatioToWH(choice.value) ?? normalizeAspectRatioToWH(choice.text) ?? choice.preferred
-  }
-  return patch
+  return aspectPatch(controls.map(toAspectSeedControl), input, current)
 }
 
 export function buildEffectiveImageCatalogConfig(meta: unknown): ImageModelCatalogConfig | null {

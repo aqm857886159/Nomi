@@ -300,7 +300,7 @@ describe('只有新边属于比例规则会数的输入才重算比例', () => {
 
 // 外部 MCP 的 connect_canvas_edges / create_canvas_nodes(edges)：主进程算好整张图 → canvas.apply → applyExternalGraph。
 // 协调 2026-10-23 裁定：外部 Agent 连线算连线手势，口径同进程内 Agent 连线（新边过总闸后走同一个 deriveTargetAfterConnect）；
-// 撤销沿用 applyExternalGraph 现有口径（一次写入一个撤销步）。项目没打开、主进程直接写盘那条路这次不做（见根因合同 residual_risks）。
+// 撤销沿用 applyExternalGraph 现有口径（一次写入一个撤销步）。对应关项目的磁盘重读见 capabilityCore/core.test.ts。
 describe('外部 MCP 连线（applyExternalGraph）', () => {
   const tallToV: GenerationCanvasEdge = { id: 'ext-edge', source: 'tall', target: 'v', mode: 'reference' }
 
@@ -322,6 +322,13 @@ describe('外部 MCP 连线（applyExternalGraph）', () => {
     state().redo()
     expect(state().edges.map((edge) => edge.id)).toEqual(['ext-edge'])
     expect(aspectOf('v')).toBe('9:16')
+  })
+
+  it('现有 Vidu Q3 视频卡接竖图首帧，与关着的项目同样落下画幅', () => {
+    state().restoreSnapshot({ nodes: [image('tall', '9:16'), video('v', {}, VIDU)], edges: [], groups: [] })
+    expect(aspectOf('v')).toBe('16:9')
+    externalWrite({ ...tallToV, mode: 'first_frame' })
+    expect(metaOf('v').aspect_ratio).toBe('9:16')
   })
 
   it('明确选过比例的视频节点不变', () => {

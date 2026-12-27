@@ -117,6 +117,12 @@ export const EDGE_MODE_SLOTS: Record<EdgeAdmissionMode, readonly ArchetypeRefere
 /** 一条「挂在节点身上的参考需求」：它想落的槽种类集合 × 源资产类型（`modeForInputs` 的一件输入就是它）。 */
 export type ReferenceDemand = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind }
 
+export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
+  const asset = source && referenceAssetKindForNode(source)
+  if (!asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  return { slots: EDGE_MODE_SLOTS[mode as EdgeAdmissionMode], asset }
+}
+
 /** 参考的用途 → 对应的连线语义（首 / 尾帧照名；角色、通用、音频都按通用参考，落哪一格由目标的槽位解析定）。 */
 export function edgeModeForReferenceRole(role: string | undefined): EdgeAdmissionMode {
   return role === 'first_frame' || role === 'last_frame' ? role : 'reference'
