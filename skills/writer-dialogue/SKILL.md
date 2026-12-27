@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 对白专家（David Mamet 方法论）——台词创作 / 潜台词设计 / 角色语言个性化 / 对白节拍分析 / 沉默设计。Nomi 创作区写剧本/对白时参考。
         en: Write distinctive dialogue, subtext and purposeful silence.
+      creatorSummary:
+        zh-CN: "打磨人物台词、潜台词、说话节奏与留白，让每句对白都推动情节。"
+        en: "Sharpen spoken lines, subtext, rhythm, and silence so every line moves the scene forward."
       appliesTo:
       - text
       group:

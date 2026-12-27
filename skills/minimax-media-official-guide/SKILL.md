@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。
         en: Official MiniMax media guide for Hailuo bracket camera commands, H3-Image multi-ref editing, asset presets, and Music 3 prompting.
+      creatorSummary:
+        zh-CN: "MiniMax 官方视频运镜指令、多图编辑、素材预设与音乐提示词实用指南。"
+        en: "Official MiniMax guide for camera commands, multi-image editing, asset presets, and music prompts."
       appliesTo:
         - video
         - image

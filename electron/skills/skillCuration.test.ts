@@ -41,6 +41,19 @@ describe("curated Skill and effect intake", () => {
     expect(records.filter(isCreatorVisibleSkill)).toHaveLength(repoSkillTruth().skills)
   })
 
+  it("gives every curated creator Skill a human-only creatorSummary free of agent-routing jargon", async () => {
+    const records = await builtin()
+    const skills = records.filter(record => record.curation?.kind === 'skill')
+    const banned = /你是\s*Nomi\s*的|add_anchors|add_shots|只返回\s*JSON|纯\s*Markdown|说「|定妆|\bcarrier:\s*visual\b|\banchorIds\b/i
+    expect(skills.length).toBeGreaterThan(0)
+    for (const record of skills) {
+      const cs = record.curation?.creatorSummary
+      expect(cs, `${record.directoryName}: missing curation.creatorSummary`).toBeDefined()
+      expect(cs?.["zh-CN"], `${record.directoryName}: creatorSummary.zh-CN`).not.toMatch(banned)
+      expect(cs?.en, `${record.directoryName}: creatorSummary.en`).not.toMatch(banned)
+    }
+  })
+
   it("accepts the repository's declared AGPL license without relabeling first-party cover metadata", () => {
     const front = parseSkillFrontmatter(read('skills/director-consistency/SKILL.md')).values
     front.license = JSON.parse(read('package.json')).license

@@ -124,10 +124,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
       data-settings-section="automation"
       data-board="settings.automation.mcp-explicit"
     >
-      <SettingsPageHeader
-        title={t('settings.automation.title')}
-        subtitle={t('settings.automation.subtitle')}
-      />
+      <SettingsPageHeader title={t('settings.automation.title')} />
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* 2026-09-14 删掉了「默认制作模式」三段与「支出与风险边界」整栏（§1.7.1 不放非交互伪设置行）。 */}
@@ -156,7 +153,6 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
                   key={key}
                   wideHint
                   title={label}
-                  subtitle={t('settings.automation.mcp.hint')}
                   leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={18} />}
                   trailing={connected ? (
                     <StatusBadge tone="success">{t('settings.automation.mcp.statusConnected')}</StatusBadge>

@@ -57,10 +57,11 @@ describe('Phase C storyboard happy path', () => {
   })
 
   describe('Try-Now example fixtures', () => {
-    it('ships exactly the three example stories the hero advertises', () => {
+    it('places the product ad example first while keeping legacy narrative examples intact', () => {
       expect(TRY_NOW_EXAMPLES.map((example) => example.id)).toEqual([
-        'manga',
+        'product-ad',
         'product-demo',
+        'manga',
         'travel-vlog',
       ])
     })

@@ -62,19 +62,20 @@ describe('系统提示词的语言解析', () => {
     })
 
     it('保存上限装得下最长的内置提示词，并留出用户扩写的余量', () => {
-      // 本次真踩到的坑：英文版 assets 提示词 33,031 字符，旧上限 32,768——**超 263**。
-      // sanitizeSystemPrompt 是直接 slice 的静默截断：英文用户只要动一下这条再保存，
-      // 末尾「交付前全面自检」整节就无声消失，之后生成缺自检且极难查因。
-      //
-      // 判据写成「上限 ≥ 最长内置提示词 × 1.5」而不是某个魔法分数：上限的定法本来就是
-      // 「装得下最长的那条 + 留余量给用户扩写」，这里就照它本来的意思断言。
-      // 参考：中文版时代是 32768/14343 ≈ 2.3 倍；现在英文版 65536/33031 ≈ 2.0 倍。
+      // SYSTEM_PROMPT_MAX_LENGTH = 65536 刻意保留不降，避免截断老用户已保存的长自定义提示词；
+      // 同时限制内置 7 个模式的中英默认提示词总字符数 < 20,000，防止 500 行专项长规范重新塞进主包。
       const longest = CREATION_AI_MODES.reduce(
         (max, mode) => Math.max(max, (mode.promptEn ?? '').length, mode.prompt.length),
         0,
       )
       expect(SYSTEM_PROMPT_MAX_LENGTH, `最长内置提示词 ${longest} 字符，上限只剩不到 1.5 倍余量`)
         .toBeGreaterThanOrEqual(Math.ceil(longest * 1.5))
+      const totalChars = CREATION_AI_MODES.reduce(
+        (sum, mode) => sum + mode.prompt.length + (mode.promptEn ?? '').length,
+        0,
+      )
+      expect(totalChars, `内置提示词总字符 ${totalChars} 超过 20,000，重型题材规范应放到 skills/ 按需加载`)
+        .toBeLessThan(20_000)
     })
 
     it('用户覆盖压过语言解析——他写下的正文不被按语言换掉', () => {

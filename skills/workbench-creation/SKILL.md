@@ -19,6 +19,9 @@ metadata:
       summary:
         zh-CN: 协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。
         en: Develop and revise stories, scripts and generation prompts.
+      creatorSummary:
+        zh-CN: "协助起草、润色和改写文案与脚本，所有文稿修改先给你确认再写入。"
+        en: "Draft, polish, and rewrite briefs and scripts, always asking before changing your document."
       appliesTo:
       - text
       group:

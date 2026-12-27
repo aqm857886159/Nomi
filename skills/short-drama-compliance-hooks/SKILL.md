@@ -20,6 +20,9 @@ metadata:
       summary:
         zh-CN: "纯 Markdown 微短剧编剧指南：13 种题材（含出海）、5 秒开篇钩子、付费卡点、爽点矩阵、4 层反派与合规审核清单。"
         en: "Pure Markdown micro-drama writing guide: 13 genres (with overseas localization), 5s opening hooks, paywalls, villains & compliance checklist."
+      creatorSummary:
+        zh-CN: "微短剧编剧实战指南：13 种热门题材、5 秒开篇钩子、卡点节奏与合规自查清单。"
+        en: "Micro-drama writing guide covering 13 genres, 5-second hooks, pacing beats, and compliance checks."
       appliesTo:
         - text
       group:

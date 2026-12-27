@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 即兴生台词——让角色在设定好的世界里即兴对戏，长出编剧预设不出的真实口语与情节；再把即兴原料按「剪水→留金→上结构→转场景」消化成可拍剧本。Nomi 创作区想要自然口语/真实关系张力时用。
         en: Develop natural exchanges through character improvisation.
+      creatorSummary:
+        zh-CN: "通过角色即兴对戏长出自然口语和真实张力，再提炼成可拍的完整场景。"
+        en: "Improvise character exchanges to discover natural speech and tension, then shape them into scenes."
       appliesTo:
       - text
       group:

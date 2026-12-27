@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 宋方金编剧方法论（中国编剧《手机》《给青年编剧的信》）——人物先于情节 / 生活质感 / 关系即戏剧 / 对白零废话。Nomi 创作区写剧本时参考，尤其中式现实题材。
         en: Build grounded drama from character relationships and everyday life.
+      creatorSummary:
+        zh-CN: "以人物关系与真实生活细节驱动剧情，写出自然接地气、少废话的中文对白。"
+        en: "Drive stories through grounded character relationships, everyday detail, and crisp dialogue."
       appliesTo:
       - text
       group:

@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: Black Forest Labs 官方 FLUX 3 视频路由与写法，内置 6 篇专项参考（年代感/音频/插入镜/关键帧/广告/诊断）。
         en: Official Black Forest Labs FLUX 3 video guide with 6 specialist references (archival, audio, inserts, keyframes, ads, prompt doctor).
+      creatorSummary:
+        zh-CN: "FLUX 3 视频官方写法指南，涵盖广告、关键帧、年代感、音频与提示词排障技巧。"
+        en: "Official FLUX 3 video guide covering ads, keyframes, archival looks, audio, and prompt fixes."
       appliesTo:
         - video
       group:

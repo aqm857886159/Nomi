@@ -23,6 +23,9 @@ metadata:
       summary:
         zh-CN: 把短故事拆成有序镜头，整理为可审阅的分镜方案。
         en: Turn a short story into an ordered, reviewable storyboard plan.
+      creatorSummary:
+        zh-CN: "把文案或故事拆成按镜排序的分镜方案，先给你审阅和微调再铺到画布。"
+        en: "Turn a brief or story into an ordered, reviewable storyboard plan before placing it on the canvas."
       appliesTo:
       - text
       group:
