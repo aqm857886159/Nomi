@@ -25,12 +25,15 @@ it('没选过是 80%；选了什么，下次读到就是什么', () => {
   }
 })
 
-it('存坏了、存着认不出的数：回到 80%', () => {
-  for (const kind of ['truncate', 'invalid-json', 'empty'] as const) {
-    writeAgentTidyAt('off')
-    damageWorldFile(buildWorld({ builtinSeeds: false, projects: [], settingsDir: root }), 'agent-tidy.json', kind)
-    expect(readAgentTidyAt(), kind).toBe(80)
-  }
+it.each(['truncate', 'invalid-json', 'empty'] as const)('存坏了（%s）：回到 80%%，之后还能重新选', (kind) => {
+  writeAgentTidyAt('off')
+  damageWorldFile(buildWorld({ builtinSeeds: false, projects: [], settingsDir: root }), 'agent-tidy.json', kind)
+  expect(readAgentTidyAt()).toBe(80)
+  writeAgentTidyAt(90)
+  expect(readAgentTidyAt()).toBe(90)
+})
+
+it('存着认不出的数：回到 80%', () => {
   writeAgentTidyAt(55 as never)
   expect(readAgentTidyAt()).toBe(80)
 })
