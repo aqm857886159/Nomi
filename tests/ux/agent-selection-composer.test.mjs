@@ -26,6 +26,40 @@ async function send(page) {
   await expect.poll(() => page.evaluate(() => window.__selectionFixture.commands.filter(command => command.kind === 'prompt').length)).toBe(count + 1)
   return lastMembers(page)
 }
+test.each(['zh-CN', 'en'])('folded clip thumbnails and the whole empty editing hint fit at 280px (%s)', async locale => {
+  const page = await fixture.browser.newPage()
+  try {
+    await page.addInitScript(value => localStorage.setItem('nomi:locale:v1', value), locale)
+    await page.goto(fixture.url(entry, '?landed'))
+    await page.evaluate(() => {
+      document.getElementById('root').style.width = '280px'
+      window.__selectionFixture.seed('many')
+    })
+    const composer = page.locator('[data-v4-block="composer"]')
+    await pwExpect(composer.locator('[data-v4-chip="clip"] img')).toHaveCount(3)
+    await pwExpect(composer.locator('.is-editor-empty[data-placeholder]')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await pwExpect(composer).toHaveCSS('display', 'flex')
+    const layout = await composer.evaluate(box => {
+      const last = box.querySelector('[data-v4-chip-id="3"]')
+      const hint = box.querySelector('.is-editor-empty[data-placeholder]')
+      const editor = box.querySelector('[data-v4-control="input"]').parentElement
+      const tools = box.querySelector('[data-board="agent.composer.single-tier"]')
+      const fits = (item, parent) => {
+        const a = item.getBoundingClientRect()
+        const b = parent.getBoundingClientRect()
+        return a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right
+      }
+      return {
+        third: fits(last, last.parentElement),
+        hint: fits(hint, editor) && hint.getBoundingClientRect().bottom <= tools.getBoundingClientRect().top,
+        noScroll: editor.scrollHeight <= editor.clientHeight && last.parentElement.scrollHeight <= last.parentElement.clientHeight,
+      }
+    })
+    expect(layout).toEqual({ third: true, hint: true, noScroll: true })
+  } finally { await page.close() }
+})
+
 test('28 selected clips leave room to type, fold without truncating and deselect by ID', async () => {
   const page = await fixture.browser.newPage()
   try {

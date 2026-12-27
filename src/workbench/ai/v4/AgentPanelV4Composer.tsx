@@ -240,6 +240,8 @@ export function AgentPanelV4Composer({
   const nodes = chips?.filter(chip => chip.kind === 'node') ?? []
   const clips = chips?.filter(chip => chip.kind === 'clip') ?? []
   const hasSelection = nodes.length > 0 || clips.length > 0
+  // 剪辑卡最矮时两排缩略图共用 84px，输入行 56px。两行提示要完整显示，单行仍与纸人和发送钮居中。
+  const editingClips = Boolean(card && clips.length)
   const removeSelection = (chip: V4ComposerReference) => {
     chip.onRemove()
     editorRef.current?.view.focus()
@@ -340,7 +342,7 @@ export function AgentPanelV4Composer({
           className="flex min-h-0 shrink-0 flex-col gap-1.5 px-2.5 pt-2"
           style={hasSelection ? { maxHeight: cap - baseHeight } : undefined}
         >
-          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain')}>
+          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain', editingClips && 'gap-y-1')}>
             {focusTag}
             {chips?.filter(chip => chip.kind !== 'node' && chip.kind !== 'clip').map(chip => (
               <ComposerChip
@@ -418,7 +420,8 @@ export function AgentPanelV4Composer({
         placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t('agentPanelV4.placeholder'))}
         ariaLabel={t('agentPanelV4.message')}
         className={cn('min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]',
-          card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60')}
+          card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60',
+          editingClips && 'flex flex-col py-1 [&_.ProseMirror]:my-auto [&_.ProseMirror]:shrink-0')}
       />
       {card ? sendButton : null}
       </div>

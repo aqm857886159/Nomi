@@ -1,6 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import '../../../src/i18n'
+import { NomiAgentFigure } from '../../../src/design/identity'
 import '../../../src/styles/index.css'
 import { useEditingCard } from '../../../src/workbench/ai/resident/timelineAgentSurface'
 import { useWorkbenchStore } from '../../../src/workbench/workbenchStore'
@@ -40,6 +41,8 @@ await laneClient.open({ projectId: 'fixture-project', immutableProjectUuid: 'fix
 publish(projection)
 let references: readonly V4ComposerReference[] = []
 let saved: readonly V4ComposerReference[] = []
+const landed = new URLSearchParams(location.search).has('landed')
+const still = landed ? document.createElement('canvas').toDataURL() : undefined
 const root = createRoot(document.getElementById('root')!)
 const label = (key: string) => key
 const removeFile = (id: string) => useWorkbenchStore.getState().setProjectAgentAttachments(items => items.filter(item => item.id !== id))
@@ -55,7 +58,8 @@ function Harness() {
   const actions = useAgentPanelV4Actions('preview', { snapshot, context: {} } as AgentPanelV4Data, () => undefined)
   references = useResidentComposerContext('preview', [], label, removeFile, actions.canvasDraft)
   const draft = useWorkbenchStore(state => state.projectAgentDraft)
-  const card = useEditingCard('preview', false)
+  const editing = useEditingCard('preview', false)
+  const card = landed && editing ? { ...editing, face: <NomiAgentFigure place="editAsk" pose="idle" /> } : editing
   return <div data-selection-ready="true" data-selection-owner={laneClient.context() ? 'connected' : 'disconnected'}><AgentPanelV4Composer card={card} chips={references} draft={draftOwner}
     onSubmit={() => { void actions.send(draft) }} />
     <output data-send-error="true">{actions.error}</output></div>
@@ -66,6 +70,7 @@ function seed(kind: 'videos' | 'same-name' | 'caption' | 'many', oldDraft = fals
   const ids = kind === 'many' ? Array.from({ length: 28 }, (_, i) => String(i + 1)) : ['a', 'b']
   timeline.tracks.find(track => track.id === 'videoTrack')!.clips = ids.map((id, index) => ({
     id, type: 'video', sourceNodeId: `node-${id}`, label: kind === 'many' ? `${id}.mp4` : kind === 'same-name' ? 'Same name' : `Original ${id}`,
+    thumbnailUrl: still,
     startFrame: index * 90, endFrame: index * 90 + 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0,
   }))
   timeline.textClips = [{ id: 'caption', text: 'Original caption', style: 'caption', startFrame: 0, endFrame: 60 }]
