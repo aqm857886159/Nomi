@@ -38,7 +38,7 @@ electron/update/pausedFeatures.ts       唯一说了算的地方：这样停没�
       ├─ 拆解视频      electron/video/videoIpc.ts             不开新的一次拆解（整表和单镜重试同一处）
       ├─ 助手听素材    electron/video/transcriptListening.ts  不开新的一次听
       ├─ 整理对话      electron/agentLane/laneHostDrive.mts   不整理（自己点的和它自动的同一处）
-      ├─ 停一个模型    electron/catalog/pausedModelRefusal.ts  不发新的一笔（付款卡和花钱那扇门同一处）
+      ├─ 停一个模型    electron/productionRun/runApprovedAdmission.ts  不发新的一笔（每笔花钱都过的那扇门；拒收的话在 electron/catalog/pausedModelRefusal.ts，摆付款卡之前也用它）
       │                electron/catalog/catalogModelAvailability.ts  目录里那一行写成「停着」，界面和助手都照它
       ├─ 应用内更新    electron/update/autoUpdater.ts         这一版当没有
       └─ 界面          src/desktop/pausedFeatureStore.ts      按钮灰着，写一句话
