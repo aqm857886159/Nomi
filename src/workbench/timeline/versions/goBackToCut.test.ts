@@ -36,6 +36,12 @@ vi.mock('../../ai/lane/laneClient', () => ({ laneClient: {
 const zh = i18n.getFixedT('zh-CN') as unknown as TFunction
 const store = () => useWorkbenchStore.getState()
 const rows = () => useTimelineVersionStore.getState().rows ?? []
+/** 等到留够这么多行（留一版要真读真写盘）。一直留不够，由这条测试自己的时限说话。 */
+const kept = (count: number) => new Promise<void>((resolve) => {
+  const look = () => { if (rows().length >= count) { stop(); resolve() } }
+  const stop = useTimelineVersionStore.subscribe(look)
+  look()
+})
 const names = () => rows().map((row) => `${row.by === 'assistant' ? '助手' : row.by === 'you' ? '你' : '—'} ${versionName(row.done, zh)}`)
 const clip = (type: TimelineClip['type'], id: string, startFrame: number, endFrame: number): TimelineClip => ({
   id, type, sourceNodeId: `node-${id}`, label: id, startFrame, endFrame, url: `nomi-local://asset/p/assets/${id}`,
@@ -147,9 +153,11 @@ describe('自动留版', () => {
     await minutes(4)
     expect(rows()).toHaveLength(1)
     await minutes(2)
-    await vi.waitFor(() => expect(names()).toEqual(['你 挪「s5」', '助手 剪出第一遍，5 镜']), { timeout: 10_000 })
+    await kept(2)
+    expect(names()).toEqual(['你 挪「s5」', '助手 剪出第一遍，5 镜'])
     for (let minute = 0; minute < 18; minute += 2) { store().nudgeTimelineClip('s5', 30); await minutes(2) }
-    await vi.waitFor(() => expect(rows()).toHaveLength(3), { timeout: 10_000 })
+    await kept(3)
+    expect(rows()).toHaveLength(3)
   })
 
   it('撤回到留过的样子、换清晰度、挪播放头和缩放，都不多出一行', async () => {
