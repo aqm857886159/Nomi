@@ -12,6 +12,8 @@
 #   · 合并请求对主干的差里有安装器相关文件（pull_request + paths）；随时能在 Actions 里手动跑（workflow_dispatch）。
 #     不用 push：分支第一次推、或推的里面并了主干时，GitHub 拿很早的提交来比，没动安装器的分支也会跑
 #     （2026-12-21 到 12-27 的 100 次里只有 10 次真动了安装器）；
+#   · 每周六跑一次主干（schedule）：发版、预览那几条平时没人跑，也用 windows-2025。没人动安装器的那几周，
+#     靠这一趟看见它还在不在；机器要是被 GitHub 下线，不会到发版那天才发现；
 #   · 发版硬门：desktop-rc.yml 的 windows-installer 作业调用本工作流（workflow_call），它红了候选版的 finalize 不跑、
 #     整次候选版运行不是 success，desktop-release.yml 就拒绝晋级。被调用时 github.sha 就是候选版的提交
 #     （desktop-rc 的 validate 第一步核过 inputs.ref 解析出来等于 github.sha），这里的 checkout 默认就取它。
@@ -29,6 +31,8 @@ on:
       - electron/video/shotCutDetectRule.cjs
       - tests/installer/**
       - .github/workflows/win-installer.yml
+  schedule:
+    - cron: '17 19 * * 6' # 每周六 19:17 UTC
   workflow_dispatch:
     inputs:
       old_version:

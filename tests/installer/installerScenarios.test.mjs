@@ -200,6 +200,7 @@ function workflowProblems(text) {
   if (!('workflow_call' in triggers)) problems.push(`workflow_call trigger missing (${RC_WORKFLOW} calls this workflow as a release gate)`)
   // push 的 paths 拿推送前的提交来比，新分支和并过主干的分支会白跑；pull_request 比的是这份请求对主干的差。
   if ('push' in triggers) problems.push('push trigger must stay off (it runs branches that never touched the installer)')
+  if (!triggers.schedule?.length) problems.push('schedule trigger missing (it keeps windows-2025 exercised when nobody touches the installer)')
   const paths = triggers.pull_request?.paths ?? []
   const covered = (file) => paths.some((pattern) => (pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : pattern === file))
   for (const file of [INSTALLER_NSH, 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'tests/installer/scenarios.mjs', 'tests/installer/windows-installer-scenarios.mjs', 'tests/installer/dialog-watcher.ps1', 'tests/installer/late-deleter-gate.mjs', 'tests/installer/installerScenarios.test.mjs', WORKFLOW]) {
