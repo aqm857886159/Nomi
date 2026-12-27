@@ -32,9 +32,10 @@ import { isAspectInputEdgeMode } from '../../../generationCanvas/nodes/aspectRat
 import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { asAwaited } from '../../../generationCanvas/runner/approvedCanvasRequest'
+import { asAwaited, unsendableNow } from '../../../generationCanvas/runner/approvedCanvasRequest'
 import { shownWith } from '../../../generationCanvas/spend/shownQuote'
 import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
+import { madeWithLine, nodeMadeWith } from '../../../generationCanvas/spend/nodeMadeWith'
 import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
 import { connectedVideoAspectMeta } from '../../../generationCanvas/store/canvasConnectDerivations'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -42,14 +43,8 @@ import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../../api/vendorPreferenceApi'
 import i18n from '../../../../i18n'
-import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
-import { modelOptionDisplayLabel } from '../../../common/useDedupedModelSelect'
-import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
-import { currentArchetypeVariant } from '../../../generationCanvas/nodes/controls/archetypeMeta'
-import { controlDisplayValue } from '../../../generationCanvas/nodes/composerHeadlineSummary'
-import { resolveArchetypeForOption } from '../../../generationCanvas/nodes/nodeModelArchetype'
-import { savedModelName } from '../../../generationCanvas/nodes/retiredModelChip'
-import { storyboardComposerControls } from '../shotRow/storyboardComposerModel'
+import { classifyGenerationError } from '../../../observability/classifyError'
+import type { ProjectBinding } from '../../../../../electron/shared/projectBinding'
 
 /**
  * 分镜一行**随后要落 / 要发的那份**（只读画布、不写、不过守卫）：默认模型、已建节点、要落的 args、要发的草稿和它们的问价单。
@@ -64,7 +59,7 @@ export type StoryboardRowDraftContext = { documentId: string; designId: string; 
 type ModelEntries = ReadonlyMap<string, AgentModelEntry>
 
 /** 还没落（或还没写回）的一个节点，和它随后真要发的那份请求。没建过的 id = clientId。 */
-export type RowDraft = Readonly<{ node: GenerationCanvasNode; price: PriceCandidate }>
+export type RowDraft = Readonly<{ node: GenerationCanvasNode; graph: ComposerGraph; price: PriceCandidate }>
 
 export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationCanvasNode[], anchor: PlanAnchor) {
   return findAnchorNode(nodes, ctx.designId, anchor)
@@ -256,7 +251,7 @@ export async function shotRowDrafts(
   if (keyframeNode) graph = replaceNode(graph, { ...keyframeNode, ...projectShotNode(ctx.plan, shot, keyframeNode, 'keyframe', entries) })
   const keyframe = prepared.keyframeEnabled ? nodeIn(graph, keyframeNode?.id ?? `${stableShotId(shot)}-keyframe`) : null
   const pending = keyframe && !hasUsableResult(keyframe) ? keyframe : null
-  const draft = (node: GenerationCanvasNode, at: ComposerGraph): RowDraft => ({ node, price: quote(node, at, rowId ? { rowId } : {}) })
+  const draft = (node: GenerationCanvasNode, at: ComposerGraph): RowDraft => ({ node, graph: at, price: quote(node, at, rowId ? { rowId } : {}) })
   return [
     ...(pending ? [draft(pending, graph)] : []),
     draft(nodeIn(graph, shotId), pending ? replaceNode(graph, asDrawn(pending)) : graph),
@@ -276,7 +271,7 @@ export async function anchorCardDraft(
   const landed = args ? graph.nodes.find((node) => node.id === anchor.id) : anchorNodeFor(ctx, graph.nodes, anchor)
   if (!landed) return null
   const node = args ? landed : { ...landed, ...projectAnchorNode(anchor, landed, entries) }
-  return { node, price: quote(node, graph, rowId ? { rowId } : {}) }
+  return { node, graph, price: quote(node, graph, rowId ? { rowId } : {}) }
 }
 
 /**
@@ -351,21 +346,16 @@ export function storyboardBatchPrice(drafts: ReadonlyMap<string, readonly RowDra
   return [...drafts].flatMap(([rowId, row]) => (row.length ? row.map((draft) => draft.price) : [{ rowId, request: null }]))
 }
 
-/**
- * 这份草稿是拿什么做的，给创作者看：「Seedance 2.0 Mini · 480p」。模型和档位的名字问模型菜单，没点过档位的写它真会用的那一档；
- * 目录里没有的写存下的名字或「原来的模型」，不写内部型号。造不出草稿的行没有这一格。
- */
-export async function draftModelLine(draft: RowDraft | undefined): Promise<string | undefined> {
-  const meta = draft?.node.meta
-  const modelKey = typeof meta?.modelKey === 'string' ? meta.modelKey : ''
-  const modelVendor = typeof meta?.modelVendor === 'string' ? meta.modelVendor : ''
-  if (!draft || !meta || !modelKey) return undefined
-  const kind = draft.node.kind === 'video' ? 'video' : 'image'
-  const options = await preloadModelOptions(kind, 'any-published').catch(() => [])
-  const option = findModelOptionByIdentifier(options, modelKey, modelVendor)
-  if (!option) return savedModelName(modelVendor, modelKey)
-  const archetype = resolveArchetypeForOption(option, { variantId: archetypeChoiceInMeta(meta).variantId, modelId: option.modelKey })
-  const name = modelOptionDisplayLabel(options, option, archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined)
-  const resolution = storyboardComposerControls(option, meta, kind).find((control) => control.key === 'resolution')
-  return [name, resolution && controlDisplayValue(resolution, meta, i18n.t('generationCommon.parameters.auto'))].filter(Boolean).join(' · ')
+/** 整批卡上一行底下的小字：随后真要发的那几份各拿什么做，先出首帧的那一镜首帧一行、镜头一行。 */
+export async function rowMadeWith(row: readonly RowDraft[]): Promise<string> {
+  const lines = await Promise.all(row.map(async ({ node, graph }) => madeWithLine(await nodeMadeWith(node, graph))))
+  return lines.map((line, index) => (line && index < lines.length - 1 ? `${i18n.t('storyboardEditor.slot.plannedFirstFrame')} · ${line}` : line)).filter(Boolean).join('\n')
+}
+
+/** 这一行此刻就发不出去（模型停用、供应商断开……）→ 写给创作者的那句为什么；发得出去 → undefined。 */
+export async function rowUnsendable(row: readonly RowDraft[], projectTarget: ProjectBinding): Promise<string | undefined> {
+  const last = row.at(-1)
+  if (!last) return undefined
+  const [error] = (await unsendableNow({ plan: { waves: row.map(({ node }) => [node.id]), edgesUsed: [] }, graph: last.graph, projectTarget })).values()
+  return error && classifyGenerationError(error.message).reason
 }

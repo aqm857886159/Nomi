@@ -27,7 +27,7 @@ const health: ModelCatalogHealthDto = { ok: true, counts: { vendors: 1, enabledV
 // projection, row action, confirmation funnel, input guard and wave runner.
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../../api/modelCatalogApi', () => ({
   listWorkbenchModelCatalogModels: async ({ kind }: { kind: string }) => models.filter(model => model.kind === kind),

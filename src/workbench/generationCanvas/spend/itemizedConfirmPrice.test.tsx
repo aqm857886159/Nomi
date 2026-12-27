@@ -22,7 +22,7 @@ const bridge = vi.hoisted(() => ({ prices: new Map<string, unknown>() }))
 // 请求体装配换成只带节点身份的那一份（价目主人在桥那头，按节点回价）。
 vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('../runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../runner/catalogTaskActions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../runner/catalogTaskActions')>()),

@@ -151,7 +151,10 @@ async function runLane(row: Row): Promise<Wire[]> {
     roots.push(projectDir);
     const config = nomiModelConfigFor(pointAt(row.vendor, server.origin), row.model, API_KEY);
     const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: "NOMI_PARITY_SYSTEM", model: config,
-      tools: createDocumentLaneTools(createDocumentPort()) });
+      tools: createDocumentLaneTools(createDocumentPort()),
+      // 和软件里一样：创作者的话带着当时的设置存，发之前才展开。
+      input: { capture: () => ({ approvalPolicy: { mode: "request" } }), activate: () => undefined, rewritePayload: (payload) => payload,
+        providerContent: async (message) => message.content } });
     try { await lane.execute({ kind: "prompt", text: "Read the script, then summarise it." }); } finally { await lane.close(); }
     expect(server.requests, row.id).toHaveLength(2);
     return wires(server.requests, projectDir);

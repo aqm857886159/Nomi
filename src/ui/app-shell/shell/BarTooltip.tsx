@@ -2,8 +2,10 @@
 import React, { type JSX } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../design'
 
-export function BarTooltip({ label, children, side = 'bottom', align }: {
+export function BarTooltip({ label, children, side = 'bottom', align, muted }: {
   label: string
+  /** 按钮自己的菜单开着时不出提示（菜单在提示的子树里，指到菜单项也会唤起它、盖住菜单）。 */
+  muted?: boolean
   children: JSX.Element
   side?: 'top' | 'bottom'
   align?: 'start' | 'center' | 'end'
@@ -11,7 +13,7 @@ export function BarTooltip({ label, children, side = 'bottom', align }: {
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side={side} align={align}>{label}</TooltipContent>
+      {muted ? null : <TooltipContent side={side} align={align}>{label}</TooltipContent>}
     </Tooltip>
   )
 }

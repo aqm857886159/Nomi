@@ -6,9 +6,11 @@ import {
   useSpendConfirmStore,
   type SpendInitiator,
 } from './spendConfirm'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 
-const paidNode = { meta: { modelVendor: 'relay', modelKey: 'image' } }
+const nodeOf = (id: string, meta: Record<string, unknown>): GenerationCanvasNode => ({ id, kind: 'image', title: '', position: { x: 0, y: 0 }, meta })
+const paidNode = nodeOf('paid', { modelVendor: 'relay', modelKey: 'image' })
 
 describe('spendConfirmationRequirement（唯一判据）', () => {
   // 列：说明 / 发起方 / 一下跑几份 / 要不要确认。金额不在判据里（Nomi 现在不计算价格）。
@@ -69,7 +71,7 @@ describe('confirmGenerationSpend 走判据', () => {
 
   it('local ComfyUI spends nothing: no card even for a batch', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm')
-    const local = { meta: { modelVendor: 'comfyui-local', modelKey: 'flux' } }
+    const local = nodeOf('local', { modelVendor: 'comfyui-local', modelKey: 'flux' })
     expect(await confirmGenerationSpend([local, local], { project: null, title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
     expect(card).not.toHaveBeenCalled()
   })

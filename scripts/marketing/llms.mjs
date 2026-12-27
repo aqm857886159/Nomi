@@ -1,10 +1,13 @@
 // GEO 生成器：输出根目录 marketing/llms.txt 与 marketing/llms-full.txt（符合 llmstxt.org 规范），
 // 让 AI 搜索爬虫与回答引擎（GPTBot / OAI-SearchBot / ClaudeBot / PerplexityBot 等）直接读取结构化事实、公开网址与最新旗舰模型列表。
+import { comparedModelCounts } from './library/compare-page.mjs'
+import { publicModels } from './library/data.mjs'
 import { PRICE_CHECKED, REFERENCE_ONLY_ROWS, VERIFIED_PRICING_ROWS } from './prices.mjs'
 import { lessonIndex } from './watch-pages.mjs'
 
 export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
   const base = String(runtimeFacts.siteUrl).replace(/\/$/, '')
+  const compared = comparedModelCounts(siteData)
   return `# Nomi
 
 > Pro-grade AI video canvas. No subscription. Open source (AGPL-3.0-only), local-first desktop app for macOS and Windows that connects your own API keys (APIMart, Kie.ai, Volcano Engine Ark, ModelScope, OpenAI-compatible relays) or local ComfyUI.
@@ -25,7 +28,7 @@ export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
 ${lessonIndex(base, detailed)}
 
 ## Flagship Model Guides & Comparison Hub
-- [Model Comparison Hub](${base}/models/compare): Side-by-side matrix comparing 7 video models and 6 image models across duration, resolution, references, audio, and verified public benchmarks ([en](${base}/en/models/compare)).
+- [Model Comparison Hub](${base}/models/compare): Side-by-side matrix comparing ${compared.video} video models and ${compared.image} image models across duration, resolution, references, audio, and verified public benchmarks ([en](${base}/en/models/compare)).
 - [HappyWan](${base}/models/happywan): Up to 45 s single-pass video with 70 multimodal refs (50 images + 10 videos + 10 audio) and native audio ([en](${base}/en/models/happywan)).
 - [MAGI-2](${base}/models/magi-2): Sand AI 4–30 s 1080p audio-video generation with T2V and first/last frame support ([en](${base}/en/models/magi-2)).
 - [Seedance 2.5](${base}/models/seedance-2-5): Up to 30 s multi-shot generation with 30 image + 10 video + 10 audio references and 4K output ([en](${base}/en/models/seedance-2-5)).
@@ -41,7 +44,7 @@ ${lessonIndex(base, detailed)}
 - [Suno V6](${base}/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](${base}/en/models/suno-v6)).
 
 ## Libraries & Source
-- [Model Catalog (${siteData.models.length} models indexed)](${base}/models)
+- [Model Catalog (${publicModels(siteData).length} models indexed)](${base}/models)
 - [Prompt Library](${base}/prompts)
 - [Agent Skills (SKILL.md)](${base}/skills)
 - [Full Markdown Reference (llms-full.txt)](${base}/llms-full.txt)

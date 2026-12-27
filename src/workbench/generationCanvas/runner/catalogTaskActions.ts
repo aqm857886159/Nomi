@@ -432,7 +432,7 @@ export async function prepareCatalogTaskRequest(
   const references = currentOptions.references
   if (getGenerationNodeExecutionKind(executableNode.kind) === 'video' && references?.relayFromVideoUrl) {
     const videoUrl = references.relayFromVideoUrl
-    await within(applyRelayFirstFrame(references, options.projectTarget.projectId))
+    await within(applyRelayFirstFrame(references, options.projectTarget.projectId, options.lookOnly))
     for (const slot of readParameterReferenceSlots(executableNode.meta)) {
       // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
       if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {

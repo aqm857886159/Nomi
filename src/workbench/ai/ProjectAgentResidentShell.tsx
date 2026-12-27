@@ -46,6 +46,7 @@ import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
+import { V4TidyingNotice } from './v4/AgentPanelV4Context'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
@@ -195,7 +196,13 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     }
   // 命令沙箱没起来时的那一行交代：它解释「直接生成」开着为什么命令仍逐条问。
   const sandboxInactive = data.snapshot.active.sandboxInactive
-  const composerBanner = sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null
+  const compacting = data.snapshot.active.compacting === true
+  const composerBanner = compacting || sandboxInactive ? (
+    <>
+      {compacting ? <V4TidyingNotice text={t('agentPanelV4.tidying')} /> : null}
+      {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
+    </>
+  ) : null
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
@@ -564,6 +571,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         context={data.context}
+        tidy={{ busy: compacting, disabled: data.running, onTidy: actions.tidy }}
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}

@@ -91,9 +91,9 @@ const batchOf = async (signal: AbortSignal) => (await (await import("./deconstru
 
 describe("问几次", () => {
   it.each<[string, number, boolean, "nomi-ui-click" | "remote", number]>([
-    ["29 镜 + 转写 = 30 次，他亲手点的", 29, true, "nomi-ui-click", 0],
-    ["30 镜 = 30 次，他亲手点的", 30, false, "nomi-ui-click", 0],
-    ["30 镜 + 转写 = 31 次", 30, true, "nomi-ui-click", 1],
+    ["29 镜 + 转写 = 30 次，主窗口里起的（他亲手点的、应用内助手替他起的）", 29, true, "nomi-ui-click", 0],
+    ["30 镜 = 30 次，主窗口里起的", 30, false, "nomi-ui-click", 0],
+    ["30 镜 + 转写 = 31 次，主窗口里起的", 30, true, "nomi-ui-click", 1],
     ["外部助手起的，1 次也问", 1, false, "remote", 1],
   ])("%s", async (_name, shots, audio, kind, asked) => {
     Object.assign(stand, { shots, audio });

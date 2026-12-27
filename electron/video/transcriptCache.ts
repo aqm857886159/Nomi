@@ -17,17 +17,16 @@ import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRea
 import type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
 import type { TranscriptSegment } from "./shotTimeline";
 
-export type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
-export type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
-export type { TranscriptSegment } from "./shotTimeline";
-
 const DEFAULT_TRANSCRIPT_FPS = 30;
 export const DEFAULT_READ_MAX_SEGMENTS = 200;
 export const MAX_READ_SEGMENTS_LIMIT = 500;
+/** 一次读到的句子不超过这么多，才把每个词的时间一起给助手（一小时的稿子全给，光时间就占掉几万字）。 */
+export const WORD_TIMES_MAX_SEGMENTS = 40;
 export const DEFAULT_FIND_MAX_MATCHES = 20;
 export const MAX_FIND_MATCHES_LIMIT = 50;
 
-export interface ProjectedTranscriptSegment extends TranscriptSegment {
+export interface ProjectedTranscriptSegment extends Omit<TranscriptSegment, "words"> {
+  words?: string;
   index: number;
   startFrame: number;
   endFrame: number;
@@ -94,12 +93,6 @@ export function secondsToFrame(seconds: number, fps = DEFAULT_TRANSCRIPT_FPS): n
   return Math.max(0, Math.round(seconds * normalizeTranscriptFps(fps)));
 }
 
-/** Canonical frame -> seconds conversion. */
-export function frameToSeconds(frame: number, fps = DEFAULT_TRANSCRIPT_FPS): number {
-  if (!Number.isFinite(frame) || frame <= 0) return 0;
-  return frame / normalizeTranscriptFps(fps);
-}
-
 /** Projects raw timed whisper segments onto the canonical project frame grid. */
 export function projectTranscriptSegments(
   segments: readonly TranscriptSegment[],
@@ -118,6 +111,11 @@ export function projectTranscriptSegments(
       text: segment.text,
     };
   });
+}
+
+/** 一句里每个词落在哪几帧，写成 `词@起帧-止帧`。旧稿没有词，回 undefined。 */
+export function wordFrames(segment: TranscriptSegment, fps: number): string | undefined {
+  return segment.words?.map((word) => `${word.text}@${secondsToFrame(word.start, fps)}-${secondsToFrame(word.end, fps)}`).join(" ");
 }
 
 export function resolveProjectTranscriptFps(projectId: string): number {

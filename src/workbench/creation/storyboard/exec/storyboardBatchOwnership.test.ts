@@ -19,7 +19,7 @@ import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardP
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), confirm: vi.fn(), consent: vi.fn(), unknown: vi.fn() }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
@@ -35,12 +35,12 @@ vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal 
   resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => (await import('./storyboardLandingTestUtils')).pricedCatalog(),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
     const { landedMeta } = await import('./storyboardLandingTestUtils')
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }
@@ -255,7 +255,7 @@ it.each(entries.flatMap(entry => endings.map(ending => ({ entry, ending }))))('B
 
 it.each(['main', 'keyframe'] as const)('B6: taking over the %s with a run excludes the entire keyframe/main shot', async part => {
   const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; seed(current)
-  const main = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'main', meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
+  const main = useGenerationCanvasStore.getState().addNode({ kind: 'video', prompt: 'main', meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
   const key = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'key', meta: { storyboardDesignId: 'design', shotId: 'shot-2', storyboardKeyframe: true } })
   const release = holdAnchors(), batch = editor(current).runBatch()
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))

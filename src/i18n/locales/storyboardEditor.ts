@@ -194,6 +194,7 @@ export const zhStoryboardEditor = {
   },
   batch: {
     title: '生成这 {{count}} 项？',
+    noneSendable: '这几项现在都发不出去',
     groupAnchors_one: '参考卡 {{count}} 张',
     groupAnchors_other: '参考卡 {{count}} 张',
     groupShots_one: '镜头 {{count}} 个',
@@ -525,6 +526,7 @@ export const enStoryboardEditor = {
   },
   batch: {
     title: 'Generate these {{count}}?',
+    noneSendable: 'None of these can be sent right now',
     groupAnchors_one: '1 reference card',
     groupAnchors_other: '{{count}} reference cards',
     groupShots_one: '1 shot',

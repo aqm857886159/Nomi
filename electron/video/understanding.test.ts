@@ -110,11 +110,11 @@ vi.mock("../textTaskRunner", () => ({
 
 import { writeAsset } from "../assets/projectAssetStore";
 import { projectDirById, readProject, saveProject } from "../projects/repository";
+import { readTranscriptResultSchema } from "../shared/agentCapabilities/transcriptRead";
 import { deconstructVideo } from "./deconstructVideo";
 import {
   TranscriptServiceError,
   findTranscript,
-  frameToSeconds,
   projectTranscriptSegments,
   readTranscript,
   resetTranscriptCacheForTests,
@@ -204,9 +204,8 @@ afterEach(() => {
 });
 
 describe("understanding.ts · single transcription owner", () => {
-  it("keeps canonical seconds <-> frame conversions consistent across frame rates", () => {
+  it("keeps the canonical seconds -> frame conversion consistent across frame rates", () => {
     expect(secondsToFrame(2.5, 30)).toBe(75);
-    expect(frameToSeconds(75, 30)).toBe(2.5);
     expect(secondsToFrame(2.5, 24)).toBe(60);
     expect(secondsToFrame(-1, 30)).toBe(0);
 
@@ -429,6 +428,42 @@ describe("understanding.ts · single transcription owner", () => {
       { kind: "image" },
     ) as { id: string };
     expect(() => readTranscript({ projectId: project.id, sourceAssetId: image.id })).toThrow(TranscriptServiceError);
+  });
+
+  it("每个词的时间一路存进素材的稿、重开后还在；没有词的旧稿照样一句不丢", async () => {
+    const project = setupProjectWorld();
+    await setProjectFps(project.id, 30);
+    const video = writeVideoAsset(project.id, "talk.mp4", "talk-bytes");
+    const words = [{ start: 0.5, end: 0.8, text: "先" }, { start: 0.8, end: 1.1, text: "听。" }];
+    state.nextRaw = { language: "zh", segments: [{ start: 0.5, end: 1.1, text: "先听。", words }, { start: 2, end: 3, text: "旧稿这句没有词" }] };
+    await transcribeVideo({
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: LEG, send: sendApproved(project.id), signal: new AbortController().signal,
+    });
+    const kept = path.join(projectDirById(project.id)!, ".nomi", "cache", "transcripts");
+    const stored = JSON.parse(fs.readFileSync(path.join(kept, fs.readdirSync(kept)[0]), "utf8"));
+    // 版本号不动、只多一个字段：0.25.1 照样打得开新稿。
+    expect(stored).toMatchObject({ version: 1, status: "complete", segments: [{ text: "先听。", words }, { text: "旧稿这句没有词" }] });
+
+    resetTranscriptCacheForTests();
+    const read = readTranscript({ projectId: project.id, sourceAssetId: video.id });
+    expect(read.segments.map((s) => [s.text, s.words])).toEqual([["先听。", "先@15-24 听。@24-33"], ["旧稿这句没有词", undefined]]);
+    expect(readTranscriptResultSchema.safeParse(read).success).toBe(true);
+  });
+
+  it("一次读太多句时不带词的时间，并告诉助手怎么拿到", async () => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "hour.mp4", "hour-bytes");
+    state.nextRaw = { language: "zh", segments: Array.from({ length: 41 }, (_, i) => ({ start: i, end: i + 1, text: "句。", words: [{ start: i, end: i + 1, text: "句。" }] })) };
+    await transcribeVideo({
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: LEG, send: sendApproved(project.id), signal: new AbortController().signal,
+    });
+    const all = readTranscript({ projectId: project.id });
+    expect(all.segments).toHaveLength(41);
+    expect(all.segments.some((s) => s.words)).toBe(false);
+    expect(all.note).toContain("40");
+    expect(readTranscript({ projectId: project.id, maxSegments: 5 }).segments[4].words).toBe("句。@120-150");
   });
 
   it("shares the single transcription owner cleanly with deconstructVideo", async () => {

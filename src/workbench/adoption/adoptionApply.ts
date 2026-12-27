@@ -2,7 +2,8 @@ import type { TimelineClip } from '../timeline/timelineTypes'
 import i18n from '../../i18n'
 import { editTimeline } from '../timeline/kernel/timelineKernel'
 import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
-import { sameTimelineContent } from '../timeline/timelineCommit'
+import { sameTimelineContent, withFilmShape } from '../timeline/timelineCommit'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { AdoptionApplyPorts, AdoptionPlace } from './adoptionTypes'
 
 /**
@@ -22,10 +23,10 @@ type AdoptionApplyResult =
 
 const clipsOf = (place: AdoptionPlace): readonly TimelineClip[] => ('sequence' in place ? place.sequence : place.clips).map(({ clip }) => clip)
 
-/** 把要落的算成**一个**新的时间轴。放不下内核就整批拒绝，这里 throw，绝不部分落地。 */
-export function buildAdoptedTimeline(base: KernelTimeline, place: AdoptionPlace): KernelTimeline {
-  const result = editTimeline(base, [place])
-  if (result.ok) return result.timeline
+/** 把要落的算成**一个**新的时间轴。放不下内核就整批拒绝，这里 throw，绝不部分落地。aspect：这一批来自分镜，它要的画幅同一步换上。 */
+export function buildAdoptedTimeline(base: KernelTimeline, place: AdoptionPlace, aspect?: PreviewAspectRatio): KernelTimeline {
+  const result = editTimeline(base, [place, ...(aspect ? [{ kind: 'aspect' as const, aspectRatio: aspect, authority: 'storyboard' as const }] : [])])
+  if (result.ok) return withFilmShape(base, result.timeline)
   const [{ code, message }] = result.diagnostics
   throw new Error(code === 'place_occupied' ? i18n.t('generationCommon.adoption.overlap', { track: clipsOf(place)[0].type }) : message)
 }
@@ -39,12 +40,13 @@ export function buildAdoptedTimeline(base: KernelTimeline, place: AdoptionPlace)
 export function applyAdoption(
   ports: AdoptionApplyPorts,
   place: AdoptionPlace,
+  aspect?: PreviewAspectRatio,
 ): AdoptionApplyResult {
   const base = ports.readTimeline()
   const clipIds = clipsOf(place).map((clip) => clip.id)
   let next: KernelTimeline
   try {
-    next = buildAdoptedTimeline(base, place)
+    next = buildAdoptedTimeline(base, place, aspect)
   } catch (error) {
     // 构建期失败最干净：一个字节都没写过，轴天然还是 base，无需补偿。
     return { ok: false, recovered: true, error: error instanceof Error ? error.message : String(error) }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { openLane } from '../../electron/agentLane/laneHost.mjs'
 import { openLaneSession } from '../../electron/agentLane/laneSession.mjs'
+import { isLaneInputMessage } from '../../electron/shared/agentLane/laneInputMessage.js'
 import type { LaneComposerContext } from '../../electron/shared/agentLane/laneDesktopContracts.js'
 import { createLaneFixture } from './laneFixture.mjs'
 
@@ -75,9 +76,9 @@ for (const kind of ['openai-compatible', 'openai-responses', 'anthropic'] as con
     const messages = inspectAfter.session.findBranchEntries({ type: 'message', order: 'oldestFirst' })
     assert.deepEqual(messages.slice(0, original.length), original)
     const continued = messages.at(-2)
-    assert.ok(continued?.type === 'message' && continued.message.role === 'nomi.input')
+    assert.ok(continued?.type === 'message' && isLaneInputMessage(continued.message))
     assert.equal(continued.message.content, '继续')
-    assert.deepEqual(Object.keys(continued.message).sort(), ['content', 'context', 'role', 'timestamp'])
+    assert.deepEqual(Object.keys(continued.message).sort(), ['content', 'customType', 'details', 'display', 'role', 'timestamp'])
     assert.equal(JSON.stringify(continued.message).includes('NATIVE_STOPPED_PROSE'), false, 'Only the reference is persisted.')
     assert.equal(messages.filter(entry => entry.type === 'message' && entry.message.role === 'assistant').length, 3)
     const beforeInvalid = structuredClone(messages)

@@ -1,7 +1,7 @@
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { awaitedFrameOf } from '../../../../electron/shared/canvas/approvedRequest'
+import { awaitedFrameOf, awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
 
 /**
  * **接力帧解析器（唯一真相源）**：把「first_frame 边的源是视频」这件事，统一收口成
@@ -19,6 +19,8 @@ export async function applyRelayFirstFrame(
   references: Partial<ResolvedGenerationReferences>,
   /** 运行提交时固定的项目身份：接力帧落进这次运行所属的项目，不读「当前项目」。 */
   projectId: string,
+  /** 只看这一镜发不发得出去（出卡之前）：尾帧占个位，不真抽、不落素材。 */
+  lookOnly = false,
 ): Promise<void> {
   if (!references.relayFromVideoUrl || references.firstFrameUrl) return
   const relayVideoUrl = references.relayFromVideoUrl
@@ -31,7 +33,7 @@ export async function applyRelayFirstFrame(
   }
 
   // 这段视频在同一批里还没出（点头那一刻造请求）→ 尾帧也先占位，轮到这一镜时才真抽。
-  const awaited = awaitedFrameOf(relayVideoUrl)
+  const awaited = awaitedFrameOf(relayVideoUrl) ?? (lookOnly ? awaitedFrameToken('look') : null)
   if (awaited) {
     references.firstFrameUrl = awaited
     delete references.relayFromVideoUrl

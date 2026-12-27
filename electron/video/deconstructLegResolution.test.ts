@@ -177,7 +177,7 @@ describe('转写腿点名不可用：与读图腿同一条规矩（编排本体�
     ).catch((error: unknown) => error as Error)
     return { result }
   }
-  /** 报价卡上写的转写模型（不是他亲手点的那种，一次也问，所以每一例都有卡）。 */
+  /** 报价卡上写的转写模型（外面的助手发起的，一次也问，所以每一例都有卡）。 */
   const transcribeOnCard = () => ask.mock.calls[0]?.[1].legs.filter((leg) => leg.role === 'transcribe')
 
   it.each([

@@ -30,3 +30,4 @@ export default function LazyNodeGenerationComposer(props: ComponentProps<typeof 
     </Suspense>
   )
 }
+LazyNodeGenerationComposer.preload = Composer.preload

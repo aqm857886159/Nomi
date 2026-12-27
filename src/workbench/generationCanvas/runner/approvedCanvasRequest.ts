@@ -95,25 +95,39 @@ function possibleSizes(node: GenerationCanvasNode, graph: RunGraph): Size[] {
 /**
  * 这一批要花钱的每一镜，点头时要发的那一份。`unsendable` = 这一刻就造不出请求的（没写提示词、模型停用了……）：
  * 不为它开同意，轮到时照这个原因记失败；等着它的那几镜也一样。别的镜照常。
+ * `known` = 出卡前就查出来发不出去的（卡上已经写明不算在内）：点头之后就算又能发了，也不替他补发。
  */
 export async function approveCanvasRequests(input: {
   plan: BatchOrder
   graph: RunGraph
   projectTarget: ProjectBinding
   production?: (nodeId: string) => CanvasConsentShot['production']
+  known?: ReadonlyMap<string, Error>
 }): Promise<{ shots: CanvasConsentShot[]; unsendable: Map<string, Error> }> {
+  return buildBatch(input, 'approve')
+}
+
+/**
+ * 出卡之前先看一眼：这一批里哪几个此刻就发不出去、为什么。和点头时造请求同一条路，只看不写——接上一条视频的那几镜不真抽尾帧。
+ * `unticked` = 卡上默认没勾的（已经有图）：它自己重出不了，不连累接在它后面的，那几镜用它现在的图。
+ */
+export async function unsendableNow(input: { plan: BatchOrder; graph: RunGraph; projectTarget: ProjectBinding; unticked?: ReadonlySet<string> }): Promise<ReadonlyMap<string, Error>> {
+  return (await buildBatch(input, 'look')).unsendable
+}
+
+async function buildBatch(input: Parameters<typeof approveCanvasRequests>[0] & { unticked?: ReadonlySet<string> }, purpose: 'approve' | 'look'): Promise<{ shots: CanvasConsentShot[]; unsendable: Map<string, Error> }> {
   const { plan, projectTarget } = input
   const byId = new Map(input.graph.nodes.map((node) => [node.id, node]))
   const planned = new Set(plan.waves.flat())
   const catalog = catalogReadOnce()
   const shots: CanvasConsentShot[] = []
-  const unsendable = new Map<string, Error>()
+  const unsendable = new Map<string, Error>(input.known)
   // 按波次造：等着的那一步自己就发不出去的，这一镜也不用造。
   for (const nodeId of planned) {
     const target = byId.get(nodeId)
-    if (!target || generationNodeLedger(target) !== 'run') continue
+    if (!target || generationNodeLedger(target) !== 'run' || unsendable.has(nodeId)) continue
     const upstream = upstreamInBatch(plan, nodeId)
-    const broken = upstream.map((source) => unsendable.get(source)).find(Boolean)
+    const broken = upstream.filter((source) => !input.unticked?.has(source)).map((source) => unsendable.get(source)).find(Boolean)
     if (broken) { unsendable.set(nodeId, broken); continue }
     const runRecordId = createRunId(nodeId)
     const comfyPromptId = crypto.randomUUID()
@@ -125,14 +139,14 @@ export async function approveCanvasRequests(input: {
       const graph = meta ? { ...seen, nodes: seen.nodes.map((entry) => entry.id === nodeId ? node : entry) } : seen
       const suffix = sendPromptSuffix(node, graph)
       const task = catalogTaskOf(node, { projectTarget, nodes: graph.nodes, edges: graph.edges, idempotencyKey: runRecordId, promptSuffix: suffix })
-      const { vendor, request } = await prepareCatalogTaskRequest(task.node, { ...task.options, ...catalog })
+      const { vendor, request } = await prepareCatalogTaskRequest(task.node, { ...task.options, ...catalog, lookOnly: purpose === 'look' })
       return { vendor, request: isComfyuiVendorKey(vendor) ? { ...request, extras: { ...request.extras, comfyPromptId } } : request }
     }
     try {
       const first = await build(null)
       const requests: [TaskRequestDto, ...TaskRequestDto[]] = [first.request]
       const followsPicture = upstream.some((source) => getGenerationNodeExecutionKind(byId.get(source)!.kind) === 'image')
-      for (const size of followsPicture ? possibleSizes(target, input.graph) : []) {
+      for (const size of followsPicture && purpose === 'approve' ? possibleSizes(target, input.graph) : []) {
         const { request } = await build(size)
         if (!requests.some((known) => sameApprovableRequest(known, request))) requests.push(request)
       }

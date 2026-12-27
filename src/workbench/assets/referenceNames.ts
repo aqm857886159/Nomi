@@ -8,6 +8,7 @@
 import React from 'react'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { canvasNodeToAssetRefs, type AssetKind, type AssetRef } from './assetTypes'
+import { withoutImageSuffix } from './promptMentions'
 
 type ReferenceSource = 'canvas' | 'library' | 'upload'
 
@@ -75,7 +76,7 @@ export function resolveReferenceInfos(args: {
     const source: ReferenceSource = canvasHit ? 'canvas' : libraryHit ? 'library' : 'upload'
     return { reference, name, source, fromEdge: Boolean(viaEdge) }
   })
-  const clipped = dedupeChipNames(rows.map((row) => clipReferenceName(row.name)))
+  const clipped = dedupeChipNames(rows.map((row) => clipReferenceName(withoutImageSuffix(row.name))))
   return new Map(rows.map((row, index) => [row.reference.url, {
     url: row.reference.url,
     kind: row.reference.kind,

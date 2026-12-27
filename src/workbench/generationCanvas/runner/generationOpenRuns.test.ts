@@ -17,7 +17,7 @@ import { productionRunApi } from '../../production/productionRunApi'
 const calls = vi.hoisted(() => ({ poll: vi.fn(), open: vi.fn(), execute: vi.fn(), consent: vi.fn(), notify: vi.fn(), hosting: vi.fn() }))
 vi.mock('./approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('./approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('./approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.open, pollCanvasShotRun: calls.poll, fetchWorkbenchTaskResultByVendor: vi.fn(), consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('./generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
@@ -75,10 +75,10 @@ it('F9: Agent acknowledgements do not bypass an open request', async () => {
  await expect(confirmAndRunNode(id, { initiator: 'agent' })).rejects.toMatchObject({ code: 'node_generation_in_flight' })
  expect(calls.execute).not.toHaveBeenCalled();expect(store().nodes.find(node => node.id === id)?.runs).toEqual(runs)
 })
-it('F6: batch confirmation excludes every open target, including cost rows and consent', async () => {
+it.each(['in_flight', 'unretrieved'])('F6: batch confirmation excludes %s targets from cost rows and consent', async reason => {
  // 本地还当它空闲（可找回的本地态生成范围早就不给勾）、主进程那边它的出价还开着：这道兜底认主进程。
  const id = store().addNode({ kind: 'image', prompt: 'same shot' }).id;const other = store().addNode({ kind: 'image', prompt: 'other' }).id
- calls.open.mockImplementation(async ({ nodeId }) => nodeId === other ? [] : [{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: false }])
+ calls.open.mockImplementation(async ({ nodeId }) => nodeId === other ? [] : [{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason, jobId: 'paid', hasTaskId: false }])
  await confirmAndRunPlan(planOfWaves([[id, other]]), { placement: batchPlacement({ kind: 'selection', nodeIds: [id, other] }), initiator: 'user' })
  expect(calls.consent.mock.calls[0][0].shots.map((shot: { nodeId: string }) => shot.nodeId)).toEqual([other])
  expect(calls.execute.mock.calls.map(([node]) => node.id)).toEqual([other])

@@ -41,7 +41,7 @@ const bandsAfter = (operations: readonly ResolvedOperation[], before = timeline(
 }
 const linesAfter = (operations: readonly ResolvedOperation[], before: TimelineState, t: PlanTranslate) => {
   const { timeline: after, steps } = editTimeline(before, operations)
-  return timelinePlanLines(timelineChanges(before, after, operations), missesOf(operations, [before, ...steps]), before.fps, t)
+  return timelinePlanLines(timelineChanges(before, after, operations), missesOf(operations, [before, ...steps]), before, t)
 }
 
 describe('timeline edit highlight', () => {

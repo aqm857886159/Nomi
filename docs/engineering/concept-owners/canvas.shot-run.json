@@ -74,6 +74,10 @@
     {
       "path": "electron/capabilityCore/canvasShotApproval.ts",
       "symbol": "consentTerms"
+    },
+    {
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "handOverFailureOf"
     }
   ],
   "forbidden_derivations": [],

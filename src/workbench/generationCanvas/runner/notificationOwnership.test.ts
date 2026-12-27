@@ -13,7 +13,7 @@ import { planOfWaves } from './generationScopeTestPlans.testkit'
 const mocks = vi.hoisted(() => ({ reveal: vi.fn(async () => true), consent: vi.fn() }))
 vi.mock('./approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('./approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('./approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../api/taskApi', () => ({ consentCanvasShots: mocks.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('../../../ui/notificationPolicy', async (importOriginal) => ({ ...await importOriginal<typeof import('../../../ui/notificationPolicy')>(), revealNotificationTarget: mocks.reveal }))

@@ -8,11 +8,17 @@ import type { PriceCandidate } from '../generationCanvas/spend/useNodePricePrevi
 const calls = vi.hoisted(() => ({
   plan: [] as Array<{ nodeIds: string[]; options: Record<string, unknown> }>,
   node: [] as Array<{ nodeId: string; options: Record<string, unknown> }>,
-  spend: [] as Array<{ count: number; metas: unknown[]; price: readonly PriceCandidate[] }>,
+  spend: [] as Array<{ count: number; metas: unknown[]; message: string; price: readonly PriceCandidate[] }>,
   approve: true,
+  unsendable: new Map<string, Error>(),
 }))
 
-vi.mock('../generationCanvas/components/batchPlanPreview', () => ({
+vi.mock('../generationCanvas/runner/approvedCanvasRequest', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../generationCanvas/runner/approvedCanvasRequest')>()),
+  unsendableNow: async () => calls.unsendable,
+}))
+vi.mock('../generationCanvas/components/batchPlanPreview', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../generationCanvas/components/batchPlanPreview')>()),
   confirmAndRunPlan: vi.fn(async (plan: { waves: string[][] }, options: Record<string, unknown>) => {
     calls.plan.push({ nodeIds: plan.waves.flat(), options })
     return 'started'
@@ -27,8 +33,8 @@ vi.mock('../generationCanvas/runner/generationRunController', () => ({
 vi.mock('../generationCanvas/spend/spendConfirm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../generationCanvas/spend/spendConfirm')>()),
   withGenerationEtaStats: async (context: unknown) => context,
-  confirmGenerationSpend: vi.fn(async (nodes: Array<{ meta?: unknown } | undefined>, { price }: { price: readonly PriceCandidate[] }) => {
-    calls.spend.push({ count: nodes.length, metas: nodes.map((node) => node?.meta), price })
+  confirmGenerationSpend: vi.fn(async (nodes: Array<{ meta?: unknown } | undefined>, { message, price }: { message: string; price: readonly PriceCandidate[] }) => {
+    calls.spend.push({ count: nodes.length, metas: nodes.map((node) => node?.meta), message, price })
     return calls.approve
   }),
 }))
@@ -61,6 +67,7 @@ beforeEach(() => {
   calls.node.length = 0
   calls.spend.length = 0
   calls.approve = true
+  calls.unsendable = new Map()
   useGenerationCanvasStore.setState({
     nodes: [
       canvasNode('plain-a'),
@@ -96,9 +103,22 @@ describe('retryFailedGenerationRows', () => {
     expect(calls.spend[0].count).toBe(3)
     // 出高清那一笔按样片那一行算（不看节点现在选着谁）。
     expect(calls.spend[0].metas[2]).toMatchObject({ modelKey: 'doubao-seedance-2.5-sample', draft_task_id: 'draft-1', resolution: '1080p' })
-    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { placement: { isVisible: expect.any(Function), viewResults: expect.any(Function) }, initiator: 'user', shown: new Map([['plain-a', calls.spend[0].price[0]], ['plain-b', calls.spend[0].price[1]]]) } }])
+    expect(calls.plan).toEqual([{ nodeIds: ['plain-a', 'plain-b'], options: { placement: { isVisible: expect.any(Function), viewResults: expect.any(Function) }, initiator: 'user', shown: new Map([['plain-a', calls.spend[0].price[0]], ['plain-b', calls.spend[0].price[1]]]), unsendable: calls.unsendable } }])
     expect(calls.spend[0].price.every((quote) => quote.request)).toBe(true)
     expect(calls.node).toEqual([{ nodeId: 'sample-v', options: { initiator: 'user', sampleFinal: hd } }])
+  })
+
+  it('普通那几镜里有一镜现在发不出去：卡上写明、不算进数和价，点头以后也不替它发', async () => {
+    calls.unsendable = new Map([['plain-b', new Error('这个模型停用了')]])
+    await retryFailedGenerationRows([
+      row('r1', 'sample-v', { kind: 'retry_sample_final', nodeId: 'sample-v', sampleFinal: hd }),
+      row('r2', 'plain-a', { kind: 'retry_generation', nodeId: 'plain-a' }),
+      row('r3', 'plain-b', { kind: 'retry_generation', nodeId: 'plain-b' }),
+    ])
+    expect(calls.spend[0].count).toBe(2)
+    expect(calls.spend[0].price.map((quote) => quote.rowId)).toEqual(['plain-a', 'sample-v'])
+    expect(calls.spend[0].message).toContain('这个模型停用了')
+    expect(calls.plan[0].options.unsendable).toBe(calls.unsendable)
   })
 
   it('卡上取消：什么都不发', async () => {
