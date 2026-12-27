@@ -18,7 +18,7 @@ import { isBuiltinMcpClient } from './security'
 import type { CapabilityOriginHost } from './security'
 import { classifyMcpGenerationRoute } from './mcpGenerationPolicy'
 import { dispatchSemanticGeneration, guardLegacyGenerationRoute, isSemanticGenerationRoute } from './generationDispatcher'
-import { leasedProject, openMcpSession } from './dispatcherProjectSession'
+import { leasedProject, leasedProjectParams, openMcpSession } from './dispatcherProjectSession'
 import { dispatchCanvasDelete, dispatchCanvasWrite } from './dispatcherCanvas'
 import { dispatchProductionMethod } from './dispatcherProduction'
 import { RpcError, throwIfRequestAborted } from './rpcError'
@@ -69,6 +69,8 @@ export type DispatchContext = {
   }>
   /** Transport-owned authority. Request bodies may provide only an audit label, never trust. */
   origin?: { host: CapabilityOriginHost; actorId?: string }
+  /** 请求带了外部助手身份头：即使没有连接证明，也按外部助手要项目钥匙。 */
+  mcpCaller?: boolean
   /** One cohesive, transport-owned project-session authority for every leased MCP capability. */
   projectSession?: Readonly<{
     authority: ProjectSessionAuthority
@@ -212,7 +214,7 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       return { questions, message: buildIntakeMessage(questions), maxQuestions: INTAKE_MAX_QUESTIONS }
     }
     case 'asset.import':
-      return dispatchAssetImport(params, signal)
+      return dispatchAssetImport(await leasedProjectParams(method, params, effectiveCtx), signal)
     case 'integration.begin':
     case 'integration.open_credentials':
     case 'integration.propose':

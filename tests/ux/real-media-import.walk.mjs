@@ -109,7 +109,11 @@ await runUiDoor('canvas-system-drop', async ({ win, root, row }) => {
   const mcp = spawnMcpStdioClient({ ...dirs, syntheticCredentialStorage: true, captureStderr: true })
   try {
     await mcp.initialize()
-    const imported = await mcp.callTool('nomi_asset_import', { projectId, path: image, title: '4K reference' }, { timeoutMs: 300_000 })
+    const listed = parseToolResult(await mcp.callTool('nomi_read', { target: 'projects' }))
+    const projectSelectionHandle = (listed.outcome?.projects || listed.json?.projects || []).find((item) => item.id === projectId)?.projectSelectionHandle
+    const session = parseToolResult(await mcp.callTool('nomi_session_open', { projectSelectionHandle }))
+    const leaseHandle = session.json?.leaseHandle || session.outcome?.leaseHandle
+    const imported = await mcp.callTool('nomi_asset_import', { projectId, leaseHandle, path: image, title: '4K reference' }, { timeoutMs: 300_000 })
     const parsed = parseToolResult(imported)
     if (imported.isError) throw new Error(`MCP 4K PNG 导入失败：${parsed.text}`)
     const imageAsset = parsed.json || parsed.outcome
