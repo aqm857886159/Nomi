@@ -62,7 +62,7 @@ function capture(record: Row): Archive | undefined {
       const key = shotKey(clip);
       if (!key) continue;
       const parsedFrame = frame.safeParse(clip);
-      if (parsedFrame.success) frames[key] = { ...parsedFrame.data, source: sourceSpan(clip) };
+      if (parsedFrame.success) frames[key] ??= { ...parsedFrame.data, source: sourceSpan(clip) };
     }
   }
   return { ...parsed.data, owner: owner(record), frames };
@@ -83,10 +83,15 @@ export function protectTimelineAspects(record: Row, raw?: Row | null, opened?: R
 }
 
 function restoreClip(clip: unknown, copy: Archive, primary: Archive["aspect"]) {
-  if (!isRow(clip) || "framingIn" in clip) return clip;
+  if (!isRow(clip)) return clip;
   const key = shotKey(clip);
-  const saved = key && copy.frames[key];
+  if (!key) return clip;
+  const saved = copy.frames[key];
   if (!saved) return clip;
+  // 0.25.1 从素材库追加同一张图会复用编号。和时间轴读盘一样，原编号只归第一镜。
+  // copy 是本次解析出的独立副本，消费一次，不改项目原件。
+  delete copy.frames[key];
+  if ("framingIn" in clip) return clip;
   if (saved.source) {
     const source = sourceSpan(clip);
     if (!source || source[0] >= saved.source[1] || source[1] <= saved.source[0]) return clip;

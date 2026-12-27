@@ -99,6 +99,20 @@ it("旧版改成另一种主画幅后，原来的每种取景仍各归各位。�
   expect(await p.open()).toEqual(payload({ ...multi, tracks: tracks([{ ...trimmed, framingIn }, recycled]) }, "recut"));
 });
 
+it("0.25.1 又追加一次同一素材，重号的第二镜不接走第一镜的取景", async () => {
+  const image = { ...shot("clip-asset:same-image-0"), type: "image", sourceNodeId: "asset:same", url: "nomi-local://asset/probe/assets/image.jpg" };
+  const images = (clips: object[]) => [{ type: "image", id: "imageTrack", clips }];
+  const first = { ...image, framingIn };
+  const second = { ...image, startFrame: 90, endFrame: 180 };
+  const p = project({ ...one, ...alternate, tracks: images([first]) });
+  p.oldWrite({ ...one, tracks: images([image, second]) }, "again");
+  const before = p.bytes();
+  const expected = payload({ ...one, ...alternate, tracks: images([first, second]) }, "again");
+  expect(await p.open()).toEqual(expected);
+  expect(await p.open()).toEqual(expected);
+  expect(p.bytes()).toEqual(before);
+});
+
 it("保护数据损坏、串项目或时间轴已有新取景时绝不回填，也不从坏输入生成副本", async () => {
   const a = project(multi);
   const b = project(single);
