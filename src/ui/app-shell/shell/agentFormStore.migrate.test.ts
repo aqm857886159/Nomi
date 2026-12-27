@@ -9,6 +9,7 @@ import {
   AGENT_FORM_DEFAULTS,
   AGENT_FORM_STORAGE_KEY,
   AGENT_FORM_STORAGE_VERSION,
+  collapseAgent,
   normalizeStoredAgentForm,
   openAgent,
   shownForm,
@@ -58,9 +59,10 @@ describe('0.24.1 的 Nomi 形态升级：3 种旧值 × 4 页 = 12 格', () => {
       it(`${name} · ${surface}（旧 ${form}）：升级后看到的一样，摆法 / 收起对，位置大小原样`, async () => {
         await launchWith(blob)
         const prefs = useAgentFormStore.getState().bySurface[surface]
-        // 旧小球 → 收起（面板收进顶栏入口）；旧浮窗 / 停靠 → 原样开着。
-        expect(shownForm(surface)).toBe(form === 'ball' ? 'collapsed' : form)
-        expect(prefs.collapsed).toBe(form === 'ball')
+        // 旧小球 → 收起（面板收进顶栏入口）；旧浮窗 / 停靠 → 原样开着。剪辑页那张卡里还有属性，第一次一律开着。
+        const collapsed = form === 'ball' && surface !== 'preview'
+        expect(shownForm(surface)).toBe(collapsed ? 'collapsed' : form === 'ball' ? AGENT_FORM_DEFAULTS[surface].placement : form)
+        expect(prefs.collapsed).toBe(collapsed)
         // 旧小球：再点开去旧版点开会去的地方（这一页的默认摆法）；旧浮窗 / 停靠：就是那个摆法。
         expect(prefs.placement).toBe(form === 'ball' ? AGENT_FORM_DEFAULTS[surface].placement : form)
         expect(prefs.float).toEqual(old[surface].float)
@@ -77,7 +79,7 @@ describe('0.24.1 的 Nomi 形态升级：3 种旧值 × 4 页 = 12 格', () => {
     const old = oldEntries(blob)
     await launchWith(blob)
     for (const surface of SURFACES) {
-      expect(shownForm(surface), surface).toBe(old[surface].form === 'ball' ? 'collapsed' : old[surface].form)
+      expect(shownForm(surface), surface).toBe(old[surface].form !== 'ball' ? old[surface].form : surface === 'preview' ? 'dock' : 'collapsed')
       expect(useAgentFormStore.getState().bySurface[surface].float, surface).toEqual(old[surface].float)
     }
   })
@@ -96,6 +98,17 @@ describe('0.24.1 的 Nomi 形态升级：3 种旧值 × 4 页 = 12 格', () => {
       expect(disk.get(AGENT_FORM_STORAGE_KEY)).toBe(migrated)
     })
   }
+
+  it('0.25.1 收过剪辑页的 Nomi：升级后第一次开着（属性也在那张卡里），另外三页收着的照旧收着；之后再收就记住', async () => {
+    const page = { placement: 'dock', collapsed: true, float: null }
+    await launchWith(JSON.stringify({ state: { bySurface: Object.fromEntries(SURFACES.map((surface) => [surface, page])) }, version: 2 }))
+    expect(SURFACES.map((surface) => shownForm(surface))).toEqual(['collapsed', 'collapsed', 'collapsed', 'dock'])
+    collapseAgent('preview')
+    useAgentFormStore.getState().setPreviewCardWidth(360)
+    await launchWith(disk.get(AGENT_FORM_STORAGE_KEY)!)
+    expect(shownForm('preview')).toBe('collapsed')
+    expect(useAgentFormStore.getState().previewCardWidth).toBe(360)
+  })
 
   it('从没存过（新用户）：各页默认，磁盘不写', async () => {
     await launchWith(null)

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.delete",
-  "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+  "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first.",
   "effect": "irreversible",
   "effectGroups": null,
   "examples": [
@@ -20,6 +20,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "maintenance",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "delete_from_canvas",
   "nextAction": "user_sees_confirm_card",
@@ -27,8 +28,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Delete specific nodes from the canvas.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

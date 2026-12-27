@@ -111,3 +111,23 @@ export function prChanges({ git, base, head, contentScope }) {
   const patch = patches.join('')
   return { files, addedByFile: addedLinesByFile(patch), removedByFile: removedLinesByFile(patch) }
 }
+
+const MANIFEST_RE = /(?:^|\/)package\.json$/
+const NOT_SHIPPED_RE = /(?:^|\/)(?:node_modules|tests?|fixtures|__fixtures__)\//
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
+
+/**
+ * 这份改动新引进了哪些库：直接比两头所有 package.json 里的名字，所以升版本、挪位置天然不算。
+ * 同一个 `@名字/` 早就在用的（那家早就挑过了）和 `@types/*`（跟着库走的类型声明）也不算。清单读不出来就抛错，不当成没有。
+ */
+export function newDependencies({ git, base, head }) {
+  const namesAt = (ref) => new Set(git(['ls-tree', '-r', '-z', '--name-only', ref]).split('\0')
+    .filter((file) => MANIFEST_RE.test(file) && !NOT_SHIPPED_RE.test(file))
+    .flatMap((file) => {
+      const manifest = JSON.parse(git(['show', `${ref}:${file}`]))
+      return DEPENDENCY_FIELDS.flatMap((field) => Object.keys(manifest[field] ?? {}))
+    }))
+  const before = namesAt(base)
+  const suppliers = new Set([...before].filter((name) => name.startsWith('@')).map((name) => name.split('/')[0]))
+  return [...namesAt(head)].filter((name) => !before.has(name) && !suppliers.has(name.split('/')[0]) && !name.startsWith('@types/'))
+}

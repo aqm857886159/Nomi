@@ -1,0 +1,61 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "f22edb5057",
+  "head": "f22edb5057a7c6c27eca163645cde389f338767e",
+  "dirty": false,
+  "sourceTree": "291d89ab2e152decf47ee9d58435a88fbab4997e",
+  "date": "2026-12-27",
+  "runs": 5,
+  "results": [
+    {
+      "id": "preview-play-switch-card",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "frameGapP95": {
+          "runs": 5,
+          "median": 10.5,
+          "p95": 10.6
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          10.5,
+          10.6,
+          10.6,
+          9.8,
+          9.7
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          160.6,
+          144,
+          152.8,
+          173.2,
+          206.5
+        ],
+        "response": [],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 33,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

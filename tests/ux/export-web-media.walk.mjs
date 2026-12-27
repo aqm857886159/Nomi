@@ -25,7 +25,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { CLIP_FRAMES, FPS, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 
@@ -218,7 +218,7 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       return outcome
     }
-    /** 对话里最近那次「准备导出」自己是什么样；红条不用点开就看得见。 */
+    /** 对话里最近那次「准备导出」自己是什么样：收起的那一行写着导出没成，点开是红条。 */
     const step = () => panel.locator(TOOL_RECEIPT).filter({ hasText: uiText('zh-CN', 'agentResident.toolExport') }).last().getAttribute('data-status')
     const reasons = panel.locator(TOOL_ERROR)
     const before = assets()
@@ -228,6 +228,9 @@ try {
     const refused = await askAndHear('dead', '把片子导出来')
     check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
     check(!refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
+    const row = panel.locator(PROCESS).last()
+    check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText('zh-CN', 'agentResident.toolExport')), 'Nomi 导出、链接死了：不用点开，行上就写着导出没成', await row.innerText())
+    await openProcess(row)
     check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
     const told = refused.slice(0, refused.indexOf('\nNext:')), oneLine = (text) => text.replace(/\s+/g, ' ')
     check(oneLine(await reasons.innerText()).startsWith(oneLine(told)), 'Nomi 导出、链接死了：红条上写的和它拿到的是同一句', { told, line: await reasons.innerText() })

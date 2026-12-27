@@ -3,7 +3,6 @@ import {
   clipBounds,
   clipsOverlap,
   createTrajectoryClip,
-  duplicateClipAfter,
   findFreeStart,
   splitClipAt,
   trimClipToPlayhead,
@@ -56,7 +55,7 @@ describe('clips', () => {
     expect(waypoints.map((waypoint) => waypoint.time)).toEqual([0.5, 1.5])
   })
 
-  it('trims, splits and duplicates clips on the frame grid', () => {
+  it('trims and splits clips on the frame grid', () => {
     const clip = createTrajectoryClip('x', 0, 4)
     expect(trimClipToPlayhead(clip, 1, 'left')).toBe(true)
     expect(clip.startTime).toBe(1)
@@ -64,9 +63,6 @@ describe('clips', () => {
     const right = splitClipAt(clip, 2.5, 'y')
     expect(right?.startTime).toBe(2.5)
     expect(clip.endTime).toBe(2.5)
-    const copy = duplicateClipAfter(clip, [clip, right!], 'z', 60)
-    expect(copy?.startTime).toBe(4)
-    expect(copy?.endTime).toBe(5.5)
   })
 
   it('clamps a dragged waypoint between its neighbours by one frame', () => {

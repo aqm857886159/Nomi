@@ -181,7 +181,7 @@ test('pr:open blocks leaked secrets or local paths before calling gh', () => {
   }
 })
 
-test('pr:open create allows pending review on bottom-line PRs; edit blocks until non-author 通过 + commit SHA is added', () => {
+test('pr:open lets a bottom-line body without 通过 be created or edited, and edit still says what merging needs', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
   const created = run(FIVE_LINE_BODY, ['create'])
   assert.equal(created.status, 0, created.output)
@@ -189,14 +189,10 @@ test('pr:open create allows pending review on bottom-line PRs; edit blocks until
   assert.equal(created.calls[2][1], 'merge')
   assert.ok(created.calls[2].includes('--auto'))
 
-  const editWithoutReview = run(FIVE_LINE_BODY, ['edit', '2134'])
-  assert.equal(editWithoutReview.status, 1, editWithoutReview.output)
-  assert.deepEqual(editWithoutReview.calls, [])
-  assert.match(editWithoutReview.output, /碰底线（扣钱）/)
-
-  const editWithReview = run(`${FIVE_LINE_BODY}\n通过：已核对扣费边界 ${editWithoutReview.headSha.slice(0, 12)}\n`, ['edit', '2134'])
-  assert.equal(editWithReview.status, 0, editWithReview.output)
-  assert.deepEqual(editWithReview.calls, [['pr', 'edit', '2134', '--body-file', 'draft file.md']])
+  const edited = run(FIVE_LINE_BODY, ['edit', '2134'])
+  assert.equal(edited.status, 0, edited.output)
+  assert.deepEqual(edited.calls, [['pr', 'edit', '2134', '--body-file', 'draft file.md']])
+  assert.match(edited.output, /碰底线（扣钱）[\s\S]*这次正文照样改上去/)
 })
 
 test('pr:open create says who else is changing the same files and still opens the PR; edit stays quiet', () => {

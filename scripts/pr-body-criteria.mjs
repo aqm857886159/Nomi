@@ -16,7 +16,7 @@ import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
 export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
 import { runBodyBlockers } from './lib/prBodyBlockers.mjs'
-export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
+export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, checkNewDependencyLine, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced } from './pr-judgement-lib.mjs'
 
@@ -370,9 +370,10 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   3. 改了存盘格式必须有老项目打开/迁移的实证；
  *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径；
  *   5. 自写登记范围里的行数净增了，须写一行「自写多 N 行：比过谁，为什么接不了」；
- *   6. 机器产出文件体积（checkGeneratedWeight）。
+ *   6. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
+ *   7. 机器产出文件体积（checkGeneratedWeight）。
  */
-export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [] }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -419,6 +420,7 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     files: normalized,
     comments,
     selfWrittenGrowth,
+    newDependencyNames,
     stage,
     paidStrict: effectivePaidStrict,
     headSha: inputs.headSha ?? null,

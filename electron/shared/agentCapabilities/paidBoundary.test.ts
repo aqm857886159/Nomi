@@ -11,7 +11,6 @@ import { LANE_MODEL_TOOL_CATALOG } from "../../agentLane/laneToolCatalog";
 import {
   PAID_CAPABILITY_CONTRACTS,
   assertPaidBoundaryExternalSurface,
-  hostOnlyTransitions,
   isPaidBoundaryAlias,
   paidBoundaryAliases,
   paidBoundaryAnnotations,
@@ -47,19 +46,6 @@ describe("付费边界（方案 §3.1 第二行）", () => {
     expect(LANE_MODEL_TOOL_CATALOG.length).toBeGreaterThan(0);
     expect(projectsToInternalProfile(PAID_CAPABILITY_CONTRACTS[0]!)).toBe(false);
     expect(projectsToInternalProfile(CAPABILITY_CONTRACTS.find((c) => c.id === "document.read")!)).toBe(true);
-  });
-
-  it("宿主独占转换的名单是算出来的，语义与 PR A 之前手写的三行逐字一致", () => {
-    const transitions = hostOnlyTransitions();
-    expect(transitions.map(({ name }) => name)).toEqual([
-      "nomi_request_generation_gate",
-      "nomi_start_generation",
-      "nomi_decide_generation_gate",
-    ]);
-    for (const transition of transitions) {
-      expect(transition.capabilityRefs).toEqual(["generation.gate"]);
-      expect(transition.reason).toMatch(/never model-initiated/);
-    }
   });
 
   it("对外面：路由到付费别名却不带 destructiveHint 的工具，装配期当场抛（阳性对照）", () => {

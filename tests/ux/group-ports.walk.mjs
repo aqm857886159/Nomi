@@ -11,6 +11,8 @@ import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } fr
 import { findConnectionStartPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 import { GROUP_FRAME_SELECTOR, groupFrameHeader } from './_groupFrame.mjs'
+import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
+import { buildWorld } from './_world.mjs'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/group-ports')
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -45,8 +47,12 @@ async function snapNear(win, name, locator, pad = 30) {
   return box
 }
 
+// 四张图都发得出去，确认卡才有东西可确认：接一家本机假供应商，每张写一句提示词（发不出去的不上卡，直接在节点上说原因）。
+const world = buildWorld({ builtinSeeds: false, projects: [] })
+const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir })
 const { app, win } = await launchNomiApp({
   name: 'group-ports',
+  world,
   args: ['--no-proxy-server'],
   settleMs: 0,
   initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen' },
@@ -62,6 +68,9 @@ if (!addImageVisible) { console.error('❌ 找不到「添加图片节点」'); 
 for (let i = 0; i < 4; i += 1) {
   await addImage.click({ timeout: 4000 })
   await expect.poll(() => win.locator('[data-node-id]').count()).toBeGreaterThanOrEqual(i + 1)
+  const promptBox = win.locator('[data-composer-host="canvas"]:visible [data-prompt-box] [contenteditable="true"]').first()
+  await promptBox.fill(`书店橱窗，第 ${i + 1} 张`)
+  await promptBox.blur() // 光标离开输入框，后面的全选才是选节点，不是选字
 }
 await expect.poll(() => win.locator('[data-node-id]').count()).toBeGreaterThanOrEqual(4)
 
@@ -153,6 +162,7 @@ if (await cancelBtn.count()) await cancelBtn.click({ timeout: 4000 }).catch(() =
 await expect.poll(() => win.locator('[data-group-toolbar="true"]').count()).toBeGreaterThan(0)
 const veilGone = await win.evaluate(() => !Array.from(document.querySelectorAll('[data-spend-confirm-dialog]')).some((element) => element.textContent?.includes('开始生成')))
 check('取消后确认卡收掉', veilGone)
+check('取消 = 一次都没发给供应商', fixture.images.length === 0, String(fixture.images.length))
 
 // ③ 连到组：加一个组外节点 → 从它拉线 → 组框应变成可落点（虚线 + 加深底色）
 await addImage.click({ timeout: 4000 })
@@ -247,5 +257,6 @@ const restored = await win.evaluate(() => {
 check('连完组框恢复常态（不再是虚线）', restored !== 'dashed', String(restored))
 
 await app.close()
+await fixture.close()
 console.log(fail.length ? `\n❌ ${fail.length} 条不达标:\n - ${fail.join('\n - ')}` : '\n✅ 全部达标')
 process.exit(fail.length ? 1 : 0)

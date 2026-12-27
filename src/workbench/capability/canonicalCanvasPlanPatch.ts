@@ -1,3 +1,4 @@
+import { projectCanvasBody } from '../../../electron/shared/agentCapabilities/canvasRead'
 import { canvasWriteSemanticInputSchema, isCanvasWriteLiveRendererOperation } from '../../../electron/shared/agentCapabilities/canvasWrite'
 import { buildCanvasWriteAdmissionForOperation } from '../../../electron/shared/agentCapabilities/canvasWriteEvidence'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -13,6 +14,7 @@ type CanonicalCanvasPlanPatchRequest = Readonly<{
   receiptProposalId: string
   approvalId: string
   actionHash?: string
+  returnReplacedText?: boolean
   /** 处理这条宿主写请求那一刻签发的已打开项目（没有打开的项目 = null）。 */
   loaded: ProjectExecutionContext | null
 }>
@@ -94,5 +96,15 @@ export async function executeCanonicalCanvasPlanPatch(
   }
   await projectSavedForReceipt(request.projectId)
   assertLoaded()
+  // Only this invocation's captured body was checked again at beforeApply. Never reread a later edit.
+  if (request.returnReplacedText === true && input.operation === 'set_node_text' && input.mode !== 'append'
+    && result.operation === 'set_node_text' && result.applied && result.reconciliation.ok
+    && 'node' in rawEvidence && rawEvidence.node.kind === 'text' && rawEvidence.node.id === result.affectedNodeIds[0]) {
+    const before = rawEvidence.node.bodyText
+    if (before && before !== input.text.trim()) {
+      const prior = projectCanvasBody(before)
+      return { ...result, replacedText: prior.text, ...(prior.textTruncated ? { replacedTextTruncated: true } : {}) }
+    }
+  }
   return result
 }

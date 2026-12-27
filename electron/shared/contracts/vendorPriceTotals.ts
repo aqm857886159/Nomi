@@ -78,7 +78,6 @@ function bucketLabel(bucket: Bucket): string {
 
 /**
  * 一份报价落进哪个桶、按原生单位是多少（不换算）。粗估 / 估不出 / 没价目 → null。
- * 令牌按桶扣减（`spendGrant`）与这里的合计用同一个分桶规则。
  */
 export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; amount: number } | null {
   const price = item.price;

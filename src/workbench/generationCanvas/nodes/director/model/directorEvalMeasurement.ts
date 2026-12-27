@@ -132,6 +132,7 @@ function cameraBasis(camera: CameraSample): { forward: Vec3; right: Vec3; up: Ve
   return { forward, right, up }
 }
 
+/** @internal 只给测试用 */
 export function projectPoint(
   camera: CameraSample,
   point: Vec3,

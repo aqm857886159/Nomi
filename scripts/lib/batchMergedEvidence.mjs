@@ -6,11 +6,11 @@ import { DeliveryError, gitOutput, gitStatus } from './deliveryGit.mjs'
 import { classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_CHECK_NAMES } from '../validation-policy.mjs'
 
 export const REQUIRED_MERGED_CHECKS = Object.freeze(['Quality Gate', 'Mac Package'])
-const HOOK_ENTRY_LEGACY_CHECK = 'Contracts (hook entrypoints)'
-const HOOK_ENTRY_SHARD_COUNT = 3
-const HOOK_ENTRY_SHARD_CHECKS = Object.freeze(
-  Array.from({ length: HOOK_ENTRY_SHARD_COUNT }, (_, i) => `${HOOK_ENTRY_LEGACY_CHECK} (${i + 1})`),
-)
+// 钩子真入口 2026-12-27 并进 Contracts。以前的收据点着它：先是一格，后来三片；整组点齐才认。
+const RETIRED_HOOK_CHECKS = [
+  ['Contracts (hook entrypoints)'],
+  [1, 2, 3].map((n) => `Contracts (hook entrypoints) (${n})`),
+]
 
 function checkValue(check, snakeName, camelName) {
   return check?.[snakeName] ?? check?.[camelName] ?? null
@@ -95,7 +95,6 @@ function requiredBy(policies) {
   const shards = (job, count) => {
     for (let i = 1; i <= count; i++) names.push(`${job} (${i})`)
   }
-  shards(HOOK_ENTRY_LEGACY_CHECK, HOOK_ENTRY_SHARD_COUNT)
   shards('Unit', policies.some((p) => p.unit === 'full') ? 3 : 1)
   if (any('coreSmoke')) names.push(...CORE_SMOKE_BLOCKING_CHECK_NAMES)
   if (any('desktop') || any('journeys') || policies.some((p) => p.canvas === 'critical')) shards('E2E Walkthroughs (Linux)', 3)
@@ -270,17 +269,13 @@ export function validateReceipt(receipt, { cwd, state, repository }) {
       const smoke = bothBlocking ? CORE_SMOKE_CHECK_NAMES : CORE_SMOKE_BLOCKING_CHECK_NAMES
       requirement.names = [...REQUIRED_MERGED_CHECKS, ...(!preSmoke && requirement.coreSmoke.required ? smoke : [])]
       requirement.successOnly = ['Quality Gate', ...smoke]
-    } else if (Array.isArray(receipt.requiredChecks) &&
-      receipt.requiredChecks.includes(HOOK_ENTRY_LEGACY_CHECK) &&
-      HOOK_ENTRY_SHARD_CHECKS.every((name) => !receipt.requiredChecks.includes(name))) {
-      // Historical schema v4 receipts written before R4b recorded the unsharded job name.
-      const swap = (list) => list.flatMap((name) => (
-        name === HOOK_ENTRY_SHARD_CHECKS[0]
-          ? [HOOK_ENTRY_LEGACY_CHECK]
-          : HOOK_ENTRY_SHARD_CHECKS.includes(name) ? [] : [name]
-      ))
-      requirement.names = swap(requirement.names)
-      requirement.successOnly = swap(requirement.successOnly)
+    } else {
+      const cited = RETIRED_HOOK_CHECKS.find((names) => names.every((name) => receipt.requiredChecks?.includes(name)))
+      if (cited) {
+        const restore = (list) => list.flatMap((name) => (name === 'Contracts' ? [name, ...cited] : [name]))
+        requirement.names = restore(requirement.names)
+        requirement.successOnly = restore(requirement.successOnly)
+      }
     }
     const advisory = receipt.coreSmoke?.advisory?.filter((check) => check.conclusion !== 'missing') ?? []
     const evaluation = evaluateRequiredChecks([...receipt.checks, ...advisory], requirement.names, requirement)

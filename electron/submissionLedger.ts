@@ -78,7 +78,7 @@ export function runTaskWithIdempotency<T>(payload: unknown, run: () => Promise<T
   return dedupeSubmission(defaultLedger as Map<string, LedgerEntry<T>>, key, run, options)
 }
 
-/** 清掉所有已过期条目（可选的主动 GC；不调也会在同键再次访问时惰性清理）。 */
+/** 清掉所有已过期条目（可选的主动 GC；不调也会在同键再次访问时惰性清理）。 @internal 只给测试用 */
 export function pruneExpiredSubmissions(
   ledger: Map<string, LedgerEntry<unknown>>,
   now: () => number = Date.now,

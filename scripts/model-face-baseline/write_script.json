@@ -18,6 +18,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Write finished prose. Never send a diff, summary or plan."
+  ],
   "mcpTransportFields": {
     "documentId": {
       "description": "Defaults to the active creation document.",
@@ -29,10 +32,6 @@
   "nextAction": "none",
   "profileReason": null,
   "profiles": null,
-  "promptGuidelines": [
-    "Write finished prose. Never send a diff, summary or plan."
-  ],
-  "promptSnippet": "Write prose at cursor, over selection, or at document end.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

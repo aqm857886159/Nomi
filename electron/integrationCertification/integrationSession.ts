@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { claimAppTask } from "../productionRun/appSpendDecision";
+import { claimAppTask } from "../productionRun/appOrder";
 import { capabilityCoreDir, type CapabilityOriginHost } from "../capabilityCore/security";
 import { writeCertificationJsonAtomic } from "./certificationPersistence";
 import { logError } from "../logging/logger";
@@ -33,6 +33,9 @@ import { decryptStoredApiKeyRecord } from "../catalog/secrets";
 import { sessionVendorKey } from "./sessionVendorKey";
 import type { ProfileKind } from "../catalog/types";
 import { runComfyCandidateTest } from "../tasks/comfyCandidateTest";
+import { isLocalQueryBlockedRaw } from "../tasks/taskAdmission";
+import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
+import { ComfyTaskFailedError } from "./comfyuiConnector";
 import { isComfyuiVendor, COMFYUI_VENDOR_KEY } from "../catalog/types";
 import { OperationLedger } from "./operationLedger";
 import type { CertificationOperationRecord, ComfyCertificationRuntime } from "./types";
@@ -58,9 +61,8 @@ import {
   sanitizeWorkflowEnumOptions,
 } from "./integrationWorkflowBinding";
 import { certificationModeOperationKey } from "./modeIdentity";
-import { hardenedFetch } from "../hardenedFetch";
 import { discoverAndPersistHttpCandidates } from "./httpModelDiscovery";
-import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
+import { comfyHistoryOf, comfyOrigin } from "./integrationSessionComfyHistory";
 import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
 import { planComfySourceVendorKey } from "./comfySourceVendor";
 import { promoteCertifiedComfyCandidate, resolveComfyStagedCandidate } from "../catalog/comfyuiCandidateLifecycle";
@@ -194,54 +196,8 @@ export function createRuntimeIntegrationSessionService(
   };
   const runTask = input.runTask;
   const fetchTaskResult = input.fetchTaskResult;
-  const comfyBase = (
-    session: IntegrationSession,
-  ): { baseUrl: string; origin: string } => {
-    const baseUrl = String(session.config.baseUrl || "http://127.0.0.1:8188")
-      .trim()
-      .replace(/\/+$/, "");
-    let parsed: URL;
-    try {
-      parsed = new URL(baseUrl);
-    } catch {
-      throw new Error("comfy_origin_invalid");
-    }
-    if (
-      !["http:", "https:"].includes(parsed.protocol) ||
-      parsed.username ||
-      parsed.password ||
-      parsed.search ||
-      parsed.hash
-    ) {
-      throw new Error("comfy_origin_invalid");
-    }
-    return {
-      baseUrl,
-      origin: parsed.origin,
-    };
-  };
-  const readComfyJson = async (session: IntegrationSession, url: string): Promise<unknown> => {
-    const target = comfyBase(session);
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      throw new Error("comfy_url_invalid");
-    }
-    if (parsed.origin !== target.origin) throw new Error("comfy_origin_mismatch");
-    const fetched = await hardenedFetch(parsed.toString(), {
-      allowRedirect: false,
-      maxBytes: 8 * 1024 * 1024,
-      allowContentTypes: ["application/json", "text/json", "text/plain"],
-    });
-    try {
-      return JSON.parse(fetched.bytes.toString("utf8")) as unknown;
-    } catch {
-      throw new Error("comfy_history_invalid_response");
-    }
-  };
   const findStagedComfyVendor = (session: IntegrationSession, modelKey: string) => {
-    const target = comfyBase(session);
+    const target = comfyOrigin(session.config.baseUrl);
     const catalog = readCatalog();
     return catalog.vendors.find(
       (vendor) =>
@@ -277,40 +233,6 @@ export function createRuntimeIntegrationSessionService(
         ? { uiWorkflowText: session.config.uiWorkflow || analyzed.sourceWorkflowText }
         : {}),
     });
-    const target = comfyBase(session);
-    const readHistory = async (promptId: string) => {
-      const raw = await readComfyJson(session, `${target.baseUrl}/history/${encodeURIComponent(promptId)}`);
-      const normalized = comfyuiHistoryTransform(raw, { baseUrl: target.baseUrl });
-      if (normalized && typeof normalized === "object" && !Array.isArray(normalized)) {
-        const record = normalized as Record<string, unknown>;
-        if (typeof record.error === "string" && record.error.trim())
-          return { status: "failed" as const, error: record.error };
-        const output = (["image_url", "video_url", "model_url"] as const)
-          .map((key) => ({ key, url: record[key] }))
-          .find((entry) => typeof entry.url === "string" && entry.url.trim());
-        if (output) {
-          const contentType =
-            output.key === "video_url" ? "video/*" : output.key === "model_url" ? "model/gltf-binary" : "image/*";
-          return { status: "succeeded" as const, outputs: [{ url: output.url as string, contentType }] };
-        }
-      }
-      return { status: "queued" as const };
-    };
-    const readView = async (url: string) => {
-      let parsed: URL;
-      try {
-        parsed = new URL(url);
-      } catch {
-        throw new Error("comfy_view_url_invalid");
-      }
-      if (parsed.origin !== target.origin) throw new Error("comfy_view_origin_mismatch");
-      const fetched = await hardenedFetch(parsed.toString(), {
-        allowRedirect: false,
-        maxBytes: 25 * 1024 * 1024,
-        allowContentTypes: ["image/", "video/", "audio/", "model/", "application/octet-stream"],
-      });
-      return { bytes: fetched.bytes, contentType: fetched.contentType };
-    };
     const revisionId = candidateRevisionId(stagedVendor.meta);
     if (!revisionId) throw new Error("comfy_staged_revision_missing");
     const candidate = resolveComfyStagedCandidate({ revisionId, modelKey, taskKind: prepared.imported.taskKind });
@@ -319,8 +241,7 @@ export function createRuntimeIntegrationSessionService(
       remoteTaskId,
       {
         media: {},
-        readHistory,
-        readView,
+        ...comfyHistoryOf(session.config.baseUrl),
         expectedKind: prepared.imported.kind,
         promote: async (evidence) => {
           promoteCertifiedComfyCandidate(candidate, evidence);
@@ -406,6 +327,11 @@ export function createRuntimeIntegrationSessionService(
       });
     };
     let task: ReturnType<typeof claimAppTask> | undefined;
+    let taskFailed = false;
+    const observe = <T extends import("../runtime").TaskResult>(answer: T): T => {
+      taskFailed = answer.status === "failed" && !isLocalQueryBlockedRaw(answer.raw);
+      return answer;
+    };
     const result = await runComfyCandidateTest(
       {
         vendor: staged.vendorKey,
@@ -416,30 +342,32 @@ export function createRuntimeIntegrationSessionService(
         runTask: async (_payload, signal) => {
           task = claimAppTask(reserved.runId, { source: { kind: "certification" }, vendor: staged.vendorKey, model: staged.modelKey,
             kind: request.kind, prompt: request.prompt, params: request.extras });
-          return await task.submit((payload, admission, options) => {
+          return observe(await task.submit((payload, admission, options) => {
             signal.throwIfAborted();
             markSubmitting();
             return runTask(payload, admission, options);
-          }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult;
+          }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult);
         },
         fetchTaskResult: async (payload) => ({
           vendor: String((payload as { vendor?: unknown }).vendor || staged.vendorKey),
-          result: (await fetchTaskResult(payload as never)).result as unknown as import("../runtime").TaskResult,
+          result: observe((await fetchTaskResult(payload as never)).result as unknown as import("../runtime").TaskResult),
         }),
         onSubmitted: recordSubmitted,
       },
     );
-    if (operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
-    if (!result.ok) throw new Error(result.reasonCode || "comfy_certification_failed");
+    // 做成了，或对方亲口说没做成（当场拒收、收下后报失败），这一单才算有了结局。断网、超时、说成功却没给东西都还不知道，照旧挂着，不放新的一单。
+    const ended = result.ok || taskFailed || (!!task && endedBeforeAcceptance(task.receipt()));
+    if (ended && operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
     const current = comfyOperationLedger.getByRunId(operation.runId);
-    if (current && ["submitted", "submitting"].includes(current.submissionState)) {
+    if (ended && current && ["submitted", "submitting"].includes(current.submissionState)) {
       comfyOperationLedger.markSettled(operation.runId, {
         operationKey: current.operationKey,
         expectedRevision: current.revision,
-        result: { ok: true, taskKind: staged.taskKind as ProfileKind },
+        result: { ok: result.ok, taskKind: staged.taskKind as ProfileKind },
         now: (input.now || (() => new Date().toISOString()))(),
       });
     }
+    if (!result.ok) throw new Error(result.reasonCode || "comfy_certification_failed");
     // The operation ledger owns the canonical contract digest. The catalog
     // revision remains discoverable through the staged candidate, but must not
     // become a second idempotency identity for the same remote submission.
@@ -573,6 +501,7 @@ export class IntegrationSessionService {
     operation: CertificationOperationRecord | undefined,
   ): Promise<boolean> {
     if (!operation || !this.deps.comfyOperationLedger || !this.deps.reconcileComfy) return false;
+    if (Object.values(operation.modeOperations).some((candidate) => candidate.settledResult?.ok === false)) return this.closeFailedComfyOperation(session, operation);
     const mode = Object.values(operation.modeOperations).find(
       (candidate) =>
         (candidate.submissionState === "submitted" || candidate.submissionState === "unknown") &&
@@ -596,7 +525,15 @@ export class IntegrationSessionService {
         now: (this.deps.now || (() => new Date().toISOString()))(),
       });
     }
-    await this.deps.reconcileComfy(session, idempotencyKey, mode.remoteTaskId);
+    try {
+      await this.deps.reconcileComfy(session, idempotencyKey, mode.remoteTaskId);
+    } catch (error) {
+      if (!(error instanceof ComfyTaskFailedError)) throw error;
+      return this.closeFailedComfyOperation(session, this.deps.comfyOperationLedger.markSettled(current.runId, {
+        operationKey: mode.operationKey, expectedRevision: current.revision, result: { ok: false, taskKind: mode.taskKind },
+        now: (this.deps.now || (() => new Date().toISOString()))(),
+      }));
+    }
     current = this.deps.comfyOperationLedger.getByRunId(current.runId) || current;
     const settledMode = current.modeOperations[mode.operationKey];
     if (settledMode?.submissionState === "submitted") {
@@ -619,6 +556,20 @@ export class IntegrationSessionService {
     session.blockingReason = undefined;
     session.revision += 1;
     session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
+    this.state.revision += 1;
+    this.persist();
+    return true;
+  }
+  /** ComfyUI 说这一单跑失败了：两本账都结案，会话按失败收尾；想再试是新的一单。 */
+  private closeFailedComfyOperation(session: IntegrationSession, operation: CertificationOperationRecord): boolean {
+    const now = (this.deps.now || (() => new Date().toISOString()))();
+    if (operation.checkpoint !== "cancelled") {
+      this.deps.comfyOperationLedger!.cancel(operation.runId, { expectedRevision: operation.revision, leaseToken: operation.lease.token, now });
+    }
+    session.stage = "failed";
+    session.blockingReason = { code: "provider_failed" };
+    session.revision += 1;
+    session.updatedAt = now;
     this.state.revision += 1;
     this.persist();
     return true;

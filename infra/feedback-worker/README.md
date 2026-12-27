@@ -87,7 +87,9 @@ node 测试（`test/worker.node-test.mjs`，`node --test` 直接跑）和一个�
 | `POST /v1/trajectories` | Agent 结算后的一回合 | 迁移、地区、告知、范围、正文开关 | `{ok, ref, accepted: 1}` |
 | `GET /` | 存活探针 | — | `nomi-feedback-intake` |
 
-全部要 `Authorization: Bearer <INTAKE_TOKEN>`。body 上限 2 MB。
+全部要 `Authorization: Bearer <INTAKE_TOKEN>`。body 上限 2 MB，边收边量，超了当场断（不信声明的长度）；带 `Content-Encoding` 的压缩包回 415；存不进桶回 503（客户端会重发）。
+
+`/v1/events` 每一条都过事件白名单（旧版本的旧形状按读旧队列的同一份规则认）：认不出的丢掉，只在记录外层记个数 `rejected`；一条都认不出整批回 400。
 
 落盘布局：
 
@@ -98,7 +100,7 @@ trajectories/2026-12-07/<uuid>.json
 ```
 
 每个对象里是 `{schemaVersion, receivedAt, route, receipt, ref, payload}` ——
-**客户端发来的原文放在 `payload` 里，服务端观察到的东西放在外层**，两者不混一层，
+**客户端发来的内容放在 `payload` 里（事件与轨迹先过白名单），服务端观察到的东西放在外层**，两者不混一层，
 否则以后分不清某个字段是客户端声明的还是我们加的。
 
 ---

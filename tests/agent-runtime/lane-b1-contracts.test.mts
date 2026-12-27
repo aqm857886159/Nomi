@@ -85,27 +85,33 @@ test('C27/C43 · auto-granted canvas write reports direct undoable application w
   const result = messages.filter(m => m.role === 'tool').map(m => String(m.content)).join('\n');
   assert.match(result, /Applied directly \(undoable\)/);
   assert.doesNotMatch(result, /gen-v2-|op-/);
-  assert.match(JSON.stringify(messages), /不向用户展示内部 id/);
 });
 
-// 挡位只改一句说明：发起生成会不会先弹费用卡。它必须跟着用户此刻的挡位走，不能停在打开 lane 那一刻。
-test('C27 · the spend sentence in the prompt follows the current approval mode', async t => {
+// 系统提示里「用户当前的设置」只说跟着设置变的：发起生成先不先问、问答模式下什么不能动。它必须跟着用户此刻的设置走，
+// 不能停在打开 lane 那一刻；跟设置无关的工具一行都没有（它们自己的说明里写着）。
+test('C27 · the settings section follows the current settings and names only what they change', async t => {
   let mode: 'request' | 'direct' = 'request';
-  const f = await createLaneFixture(t, [closing, closing], { hasUserInterface: true, spendPolicy: () => ({ mode }) });
+  let workMode: 'agent' | 'ask' = 'agent';
+  const f = await createLaneFixture(t, [closing, closing, closing], { hasUserInterface: true, spendPolicy: () => ({ mode }), workMode: () => workMode });
   const lane = await f.openLane({ ...f.options, tools: createExtendedLaneTools({ execute: async () => ({ ok: true, text: 'fixture' }) }) });
   await lane.execute({ kind: 'prompt', text: '看一下' });
   mode = 'direct';
   await lane.execute({ kind: 'prompt', text: '再看一下' });
-  const system = (i: number) => (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>)
-    .filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
-  // 提示词里每个工具有两行：工具清单一行，「这一步会怎样」一行。这里只认后者的那几句话。
-  const said = (i: number, tool: string) => (['confirmSpend', 'directSpend', 'confirm', 'undoable'] as const)
-    .filter(key => system(i).split('\n').includes(`- ${tool}: ${desktopT(`agent.authority.${key}`)}`));
-  assert.deepEqual(said(0, 'generate'), ['confirmSpend']);
-  assert.deepEqual(said(1, 'generate'), ['directSpend']);
-  // 改时间轴两挡一样：直接做、能撤销。
-  assert.deepEqual(said(0, 'add_clips'), ['undoable']);
-  assert.deepEqual(said(1, 'add_clips'), ['undoable']);
+  workMode = 'ask';
+  await lane.execute({ kind: 'prompt', text: '只问不改' });
+  const said = (i: number) => {
+    const system = (f.http.requests[i].body.messages as Array<{ role: string; content: unknown }>)
+      .filter(m => m.role === 'system').map(m => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n');
+    const [, section = ''] = system.split(`${desktopT('agent.authority.heading')}\n`);
+    return section.split('\n\n')[0].split('\n');
+  };
+  assert.deepEqual(said(0), [`- generate: ${desktopT('agent.authority.confirmSpend')}`]);
+  assert.deepEqual(said(1), [`- generate: ${desktopT('agent.authority.directSpend')}`]);
+  const denied = said(2);
+  assert.equal(denied.length, 1, 'tools denied for the same reason share one line');
+  assert.ok(denied[0].endsWith(`: ${desktopT('agent.authority.denied')}`));
+  const names = denied[0].slice('- '.length).split(': ')[0].split(', ');
+  assert.ok(names.includes('add_clips') && names.includes('generate') && !names.includes('read_timeline'));
 });
 
 test('C42 · steer immediately releases approval and precedes the next assistant request', async t => {
@@ -132,36 +138,10 @@ test('C42 · steer immediately releases approval and precedes the next assistant
   assert.ok(userIndex >= 0 && nextAssistant > userIndex, 'Persisted steer precedes the next assistant entry');
 });
 
-test('C47 · host carries adaptive brevity instructions', async t => {
-  const f = await createLaneFixture(t, [closing]);
-  const lane = await f.openLane(f.options);
-  await lane.execute({ kind: 'prompt', text: '画布上有什么' });
-  assert.match(JSON.stringify(f.http.requests[0].body), /只读.*收尾.*≤3.*不复述清单/);
-  assert.match(JSON.stringify(f.http.requests[0].body), /费用只引用报价卡.*目录单价/);
-  assert.match(JSON.stringify(f.http.requests[0].body), /提交时会显示报价/);
-});
-
-
 test('C43 class · ids remain in structured receipt for host reconciliation', async () => {
   const result = await canvasTools().find(t => t.name === 'make_artifact')!.execute(canvasArgs,
     { toolCallId: 'write', signal: new AbortController().signal });
   assert.ok(result.ok);
   assert.doesNotMatch(result.text, /gen-v2-|op-/);
   assert.match(JSON.stringify(result.details), /gen-v2-image-opening/);
-});
-
-test('C27 class · read confirmation and trusted overrides use the execution decision', async t => {
-  const f = await createLaneFixture(t, [closing], mustConfirm({ toolNames: ['read_script'] }));
-  const lane = await f.openLane(f.options);
-  await lane.execute({ kind: 'prompt', text: '只看一下' });
-  assert.match(JSON.stringify(f.http.requests[0].body.messages), /- read_script: 此动作会向用户确认/);
-  const g = await createLaneFixture(t, [closing], {
-    hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }),
-    resolveSubject: () => ({ forceConfirmation: true, subject: { toolName: 'make_artifact',
-      capabilityId: 'canvas.write', effect: 'reversible_write', effectClass: 'reversible_local',
-      requiresPlanReview: false, destructiveHint: false } }),
-  });
-  const overridden = await g.openLane({ ...g.options, tools: canvasTools() });
-  await overridden.execute({ kind: 'prompt', text: '看看权限' });
-  assert.match(JSON.stringify(g.http.requests[0].body.messages), /- make_artifact: 此动作会向用户确认/);
 });

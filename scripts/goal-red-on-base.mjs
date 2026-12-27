@@ -132,7 +132,7 @@ function importersAt(head, file) {
   const stem = path.posix.basename(file).replace(/\.[cm]?[jt]sx?$/, '')
   const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   try {
-    return gitText(['grep', '-l', '-E', `(from|import|require\\()[[:space:]]*\\(?['"][^'"]*/${escaped}(\\.[cm]?[jt]sx?)?['"]`, head, '--', '*.ts', '*.tsx', '*.mjs', '*.js', '*.mts', '*.cts'])
+    return gitText(['grep', '-l', '-P', `(from|import|require\\()[[:space:]]*\\(?['"][^'"]*/${escaped}(\\.[cm]?[jt]sx?)?['"]`, head, '--', '*.ts', '*.tsx', '*.mjs', '*.js', '*.mts', '*.cts'])
       .split('\n').filter(Boolean).map((line) => line.slice(line.indexOf(':') + 1))
   } catch (error) {
     if (error.status === 1) return [] // git grep 没找到任何引用

@@ -121,7 +121,7 @@ export function composerRulerOrder<T>(slots: ComposerRulerSlots<T>): T[] {
   return [...slots.summaries, slots.mode, slots.send, slots.model]
 }
 
-/** `composerRulerOrder` 的反向：按同一份先后把尺子上的格拆回名字。 */
+/** `composerRulerOrder` 的反向：按同一份先后把尺子上的格拆回名字。 @internal 只给测试用 */
 export function composerRulerSlots<T>(ordered: readonly T[]): ComposerRulerSlots<T> {
   const summaries = ordered.length - 3
   if (summaries < 1) throw new Error(`composerRulerSlots: ruler has ${ordered.length} slots; needs at least one summary + mode + send + model`)

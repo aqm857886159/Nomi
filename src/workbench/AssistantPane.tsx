@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
-import { ASSISTANT_PANE_GUTTER, ASSISTANT_WIDTH_MIN, assistantWidthMaxFor, clampAssistantWidth } from './assistantWidthBounds'
+import { ASSISTANT_PANE_GUTTER, ASSISTANT_WIDTH_MIN, assistantWidthMaxFor, normalizeAssistantWidth } from './assistantWidthBounds'
 import { useTaskCenterOverlayStore } from './taskCenter/taskCenterOverlayStore'
 import { useWorkbenchStore } from './workbenchStore'
 
@@ -16,13 +16,24 @@ import { useWorkbenchStore } from './workbenchStore'
  *
  * 放不下时网格让这一格窄于存的宽（assistantDockColumns，不写存档）。所以拖 / 按键从**看到的**宽起步，
  * 不从存的宽起步——否则被让过的那一下，手柄一碰就跳到存的宽。
+ *
+ * `sizing` 只有剪辑页给：它那张右卡多宽记在这台机器上，能拖到多宽由它那一排算。`children` 摆在里面时不挂停靠点（对话在小窗里）。
  */
-export function AssistantPane({ dockRef, collapsed = false, className }: {
+export function AssistantPane({ dockRef, collapsed = false, className, sizing, children }: {
   dockRef?: React.Ref<HTMLDivElement>; collapsed?: boolean; className?: string
+  sizing?: Readonly<{ width: number; max: number; onResize: (width: number) => void }>
+  children?: React.ReactNode
 }): JSX.Element | null {
   const { t } = useTranslation()
-  const width = useWorkbenchStore(state => state.editingPanelLayout.assistantWidth)
-  const setWidth = useWorkbenchStore(state => state.setAssistantWidth)
+  const storedWidth = useWorkbenchStore(state => state.editingPanelLayout.assistantWidth)
+  const syncSize = useWorkbenchStore(state => state.syncEditingPanelSize)
+  const width = sizing?.width ?? storedWidth
+  const widthMax = sizing?.max ?? assistantWidthMaxFor(typeof window === 'undefined' ? 0 : window.innerWidth)
+  const setWidth = (next: number): void => {
+    const fitted = Math.min(widthMax, normalizeAssistantWidth(next))
+    if (sizing) sizing.onResize(fitted)
+    else syncSize({ assistantWidth: fitted })
+  }
   const taskRect = useTaskCenterOverlayStore(state => state.rect)
   const asideRef = React.useRef<HTMLElement | null>(null)
   const [topClearance, setTopClearance] = React.useState(0)
@@ -65,7 +76,7 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
       role="separator" tabIndex={0} aria-orientation="vertical"
       aria-label={t('generationCommon.workspace.resizeAssistant')}
       title={t('generationCommon.workspace.resizeAssistant')}
-      aria-valuemin={ASSISTANT_WIDTH_MIN} aria-valuemax={assistantWidthMaxFor(typeof window === 'undefined' ? 0 : window.innerWidth)} aria-valuenow={clampAssistantWidth(width, typeof window === 'undefined' ? 0 : window.innerWidth)}
+      aria-valuemin={ASSISTANT_WIDTH_MIN} aria-valuemax={widthMax} aria-valuenow={Math.min(widthMax, normalizeAssistantWidth(width))}
       className="group absolute inset-y-0 left-0 z-10 flex cursor-col-resize touch-none items-center justify-center focus-visible:outline-none"
       style={{ width: ASSISTANT_PANE_GUTTER }}
       onPointerDown={event => { event.preventDefault(); drag.current = { x: event.clientX, width: shownWidth(event.currentTarget) }; setDragging(true); event.currentTarget.setPointerCapture(event.pointerId) }}
@@ -74,7 +85,7 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
       onKeyDown={event => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); setWidth(shownWidth(event.currentTarget) + (event.key === 'ArrowLeft' ? 10 : -10)) }
         if (event.key === 'Home') { event.preventDefault(); setWidth(ASSISTANT_WIDTH_MIN) }
-        if (event.key === 'End') { event.preventDefault(); setWidth(assistantWidthMaxFor(window.innerWidth)) }
+        if (event.key === 'End') { event.preventDefault(); setWidth(widthMax) }
       }}
       data-assistant-resize
     >
@@ -91,10 +102,12 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
         data-assistant-resize-grip=""
         className={cn(
           'relative z-10 w-1 rounded-full transition-[height,background-color] duration-nomi-fast',
-          dragging ? 'h-12 bg-nomi-accent' : 'h-9 bg-nomi-ink-20 group-hover:h-12 group-hover:bg-nomi-accent group-focus-visible:h-12 group-focus-visible:bg-nomi-accent',
+          // 剪辑页几张卡之间的缝平时都看不见把手，指上去才出来。
+          !dragging && (sizing ? 'bg-transparent' : 'bg-nomi-ink-20'),
+          dragging ? 'h-12 bg-nomi-accent' : 'h-9 group-hover:h-12 group-hover:bg-nomi-accent group-focus-visible:h-12 group-focus-visible:bg-nomi-accent',
         )}
       />
     </div>
-    <div ref={dockRef} className="h-full min-h-0 w-full min-w-0" />
+    {children ?? <div ref={dockRef} className="h-full min-h-0 w-full min-w-0" />}
   </aside>
 }

@@ -14,6 +14,7 @@ import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { runOldStoryboardFormatMatrix } from './core-a-old-storyboard-formats.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const require = createRequire(import.meta.url)
 const { productionRunsRoot } = tsxRequire('../../electron/productionRun/productionRunPaths.ts', import.meta.url)
@@ -396,7 +397,7 @@ async function main() {
     await snap('old-jpg-on-original-timeline')
     const exportsDir = path.join(copyRoot, 'exports')
     const oldExports = new Set(fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir) : [])
-    await clickOrFail(win.getByRole('button', { name: '导出 MP4', exact: true }).first(), '原 MP4 导出')
+    await startPreviewExport(win, '原 MP4 导出')
     // The original exporter atomically renames .partial.mp4 after completion.
     // A temporary file is not a completed export and must not freeze our probe target.
     const newExports = () => fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir)

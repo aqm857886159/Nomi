@@ -204,7 +204,7 @@ function remember(url: string, verdict: ProviderLinkVerdict, now: number): void 
   }
 }
 
-/** 测试用：清空记忆与在途表。 */
+/** 测试用：清空记忆与在途表。 @internal 只给测试用 */
 export function resetProviderLinkProbes(): void {
   memo.clear();
   inflight.clear();

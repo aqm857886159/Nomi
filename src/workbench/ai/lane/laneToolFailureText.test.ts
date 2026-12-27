@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/agentToolFailure'
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { generationProblemFrom, type GenerationProblem } from '../../../../electron/shared/generationProblem'
-import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
+import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomyDomains'
 import { AGENT_TOOL_FAILURE_CODES, AGENT_TOOL_FAILURE_TEXT_KEY, laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
 
 it('每个登记的工具失败码都有对应文案键，且没有多余的键', () => {

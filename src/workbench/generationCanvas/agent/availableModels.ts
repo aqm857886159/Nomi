@@ -12,7 +12,7 @@ import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
 import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
-export type { AgentModelEntry, AgentModelMode, AgentModelSlot } from "../../../../electron/shared/agentCapabilities/availableModels";
+export type { AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
 
 /**
  * 把 catalog 的 ModelOption[] join 档案后 flatten 成 agent 可选模型清单。纯函数，可单测。

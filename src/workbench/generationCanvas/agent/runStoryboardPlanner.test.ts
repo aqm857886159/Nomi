@@ -11,7 +11,6 @@ import { runStoryboardPlanner } from './runStoryboardPlanner'
 const plan = { title: 'this operation', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'rain' }] }
 const base = () => ({ storyText: 'story', projectId: 'A', target: 'production' as const, canWrite: () => true,
   snapshot: captureCanvasReadResult({ nodes: [{ id: 'node-A', kind: 'image', title: 'Captured A', prompt: 'old frame', position: { x: 0, y: 0 } }], edges: [], groups: [], selectedNodeIds: ['node-A'] }),
-  capturedCanvasReadSnapshot: { version: 1 as const, handleId: 'snapshot-A', nonce: 'nonce-A' },
 })
 beforeEach(() => {
   vi.clearAllMocks()

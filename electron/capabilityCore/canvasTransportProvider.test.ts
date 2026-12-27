@@ -43,10 +43,10 @@ describe("canvas transport query", () => {
     const requestPayload = { vendor: "acme", request: { kind: "text_to_video", prompt: "rain", extras: { modelKey: "m" } } };
     const boundKey = bindIdempotencyKey("  canvas-run-1  ");
 
-    await expect(provider.submit(requestPayload, "  canvas-run-1  ")).resolves.toMatchObject({ providerTaskId: "task-canvas-1" });
+    await expect(provider.submit(requestPayload, "  canvas-run-1  ", "approved-hash")).resolves.toMatchObject({ providerTaskId: "task-canvas-1" });
     expect(execute).toHaveBeenCalledTimes(1);
-    const [submittedPayload, submittedOptions] = execute.mock.calls[0] as unknown as [typeof requestPayload, { idempotencyKey?: string } | undefined];
-    expect(submittedOptions?.idempotencyKey).toBe(boundKey);
+    const [submittedPayload, submittedOptions] = execute.mock.calls[0] as unknown as [typeof requestPayload, { idempotencyKey?: string; approvedRequestHash: string }];
+    expect(submittedOptions).toMatchObject({ idempotencyKey: boundKey, approvedRequestHash: "approved-hash" });
     expect(submittedPayload.request.extras).toEqual({ modelKey: "m" });
     expect(submittedPayload.request.extras).not.toHaveProperty("idempotencyKey");
   });

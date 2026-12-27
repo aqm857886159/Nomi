@@ -3,13 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  DEFAULT_AUTOMATION_POLICY_SETTINGS,
-  automationPolicySettingsPath,
-  normalizeAutomationPolicySettings,
-  readAutomationPolicySettings,
-  writeAutomationPolicySettings,
-} from "./automationPolicySettings";
+import { automationPolicySettingsPath, readAutomationPolicySettings, writeAutomationPolicySettings } from "./automationPolicySettings";
+import { DEFAULT_AUTOMATION_POLICY_SETTINGS, normalizeAutomationPolicySettings } from "../shared/contracts/automationPolicyContract";
 
 let root = "";
 const previousSettingsRoot = process.env.NOMI_SETTINGS_DIR;

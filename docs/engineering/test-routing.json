@@ -61,6 +61,11 @@
           "aliases": ["spend-walks", "payment walkthroughs"],
           "tool": "exists",
           "toolRef": "tests/ux/*.walk.mjs (per-walk timeout; blocking subset in PR, remainder scheduled)",
+          "reaches": [
+            "agent-lane.drive-lifecycle", "agent-lane.awaiting-user", "agent-panel.receipt-approval", "agent-panel.spend-batch-stop",
+            "canvas.spend-card-hand-over-op", "production.spend-card-hand-over", "spend.approval-decision",
+            "canvas.shot-run", "production.submission-admission"
+          ],
           "walks": [
             { "path": "tests/ux/agent-panel-missing-card.walk.mjs", "blocking": false, "reason": "Agent panel missing-card regression; scheduled coverages sufficient" },
             { "path": "tests/ux/agent-spend-card.walk.mjs", "blocking": true, "reason": "Spend approval card is a payment safety boundary" },

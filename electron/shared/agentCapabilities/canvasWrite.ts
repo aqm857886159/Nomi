@@ -524,6 +524,15 @@ const skippedEdgeSchema = z
   .object({ source: canonicalIdSchema, target: canonicalIdSchema, reason: z.string().trim().min(1) })
   .strict();
 
+export const nodeWriteResultSchema = z.object({
+  applied: z.literal(true),
+  proposalId: canonicalIdSchema,
+  changeId: changeIdSchema,
+  operation: z.enum(["set_node_prompt", "set_node_text"]),
+  affectedNodeIds: z.array(canonicalIdSchema).length(1),
+  reconciliation: reconciliationSchema,
+}).strict();
+
 export const canvasWriteResultSchema = z.union([
   z
     .object({
@@ -533,16 +542,7 @@ export const canvasWriteResultSchema = z.union([
       ids: z.array(canonicalIdSchema).max(24),
     })
     .strict(),
-  z
-    .object({
-      applied: z.literal(true),
-      proposalId: canonicalIdSchema,
-      changeId: changeIdSchema,
-      operation: z.enum(["set_node_prompt", "set_node_text"]),
-      affectedNodeIds: z.array(canonicalIdSchema).length(1),
-      reconciliation: reconciliationSchema,
-    })
-    .strict(),
+  nodeWriteResultSchema,
   z
     .object({
       applied: z.literal(true),
@@ -691,6 +691,3 @@ export const CANVAS_WRITE_CAPABILITY = {
   requiredScope: "canvas:write",
   targetKind: "canvas",
 } as const satisfies CapabilityContract<CanvasWriteInput, CanvasWriteResult>;
-
-/** Node-authoring workflow, published once per active tool instead of in every node field. */
-export const CANVAS_NODE_PROMPT_GUIDELINES = Object.freeze(["When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."]);

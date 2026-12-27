@@ -210,14 +210,10 @@ function EditorBody({ nodeTitle, scopeRef, onExit, preferences, onChangePreferen
         const pose = apiRef.current?.getViewPose()
         const state = store.getState()
         if (!pose) return
-        // 机位视角里固化 = 在同一位置再造一台机位（模型会糊在眼前），只在自由视角允许
-        if (state.activeCameraId !== 'free') {
-          toast(t('director.camera.captureNeedsFree'), 'warning')
-          return
-        }
         const name = t('director.creation.cameraName', { index: state.activeScene().cameras.length + 1 })
-        state.captureCurrentView(transformCameraPose(pose, invertFrame(sceneFrame(state.activeScene().sceneConfig))), name)
-        toast(t('director.camera.captured', { name }), 'success')
+        const id = state.captureCurrentView(transformCameraPose(pose, invertFrame(sceneFrame(state.activeScene().sceneConfig))), name)
+        if (id) toast(t('director.camera.captured', { name }), 'success')
+        else toast(t('director.camera.captureNeedsFree'), 'warning')
       },
       recordMotion: () => (recorder.active ? recorder.stop() : recorder.start()),
       screenshot: () => {

@@ -110,6 +110,10 @@
     {
       "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
       "symbol": "hasCredentialBearingDiagnostic"
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolFailureEnvelope.ts",
+      "symbol": "handEditReason"
     }
   ],
   "forbidden_derivations": [],

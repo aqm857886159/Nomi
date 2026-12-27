@@ -46,9 +46,10 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const source = table?.source
   const totalSeconds = React.useMemo(() => shotTableTotalSeconds(rows), [rows])
   const visionFailureSummary = React.useMemo(() => {
-    const failed = rows.filter(row => row.visionFailed && row.failureReason)
+    // 认存着的原文，不认行视图里剥过码的那句：顶上这一行按码说「可能已经扣过」。
+    const failed = (table?.rows ?? []).filter(row => row.visionFailed && row.failureReason)
     return failed.length ? { count: failed.length, reason: failed[0].failureReason ?? '' } : undefined
-  }, [rows])
+  }, [table])
   const density = table?.view.density === 'auto' ? flowDensity ?? zoomDensity : table?.view.density ?? zoomDensity
   const [columnMenu, setColumnMenu] = React.useState<{ column: ShotTableColumn; point: { x: number; y: number } } | null>(null)
   const [busy, setBusy] = React.useState(false)
