@@ -428,7 +428,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
                 />
               ) : asset.kind === 'video' ? (
                 <div className="relative h-full w-full">
-                  <AssetThumb asset={thumb} playSize={22} />
+                  <AssetThumb asset={thumb} />
                 </div>
               ) : (
                 <div className="flex h-[92px] items-center justify-center bg-nomi-ink-05">
