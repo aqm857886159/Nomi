@@ -1,20 +1,8 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 const mocks = vi.hoisted(() => ({
   preflight: vi.fn(), run: vi.fn(), requested: vi.fn(), completed: vi.fn(), admitted: vi.fn(),
@@ -67,10 +55,11 @@ async function writeCatalog(mutate?: (mapping: Record<string, unknown>) => Recor
   }), "utf8");
 }
 
-async function request(grantId: string) {
+const spent = vi.fn();
+async function request() {
   const { runTask } = await import("./runtime");
-  return runTask({ vendor: "antigravity-cli", request: { kind: "text_to_image", prompt: "draw",
-    extras: { modelKey: "generate_image", projectId: "project", nodeId: "node", grantId } } });
+  return runTask(...approvedSend({ vendor: "antigravity-cli", request: { kind: "text_to_image", prompt: "draw",
+    extras: { modelKey: "generate_image", projectId: "project", nodeId: "node" } } }, spent));
 }
 
 describe("runTask Antigravity create preflight", () => {
@@ -80,8 +69,7 @@ describe("runTask Antigravity create preflight", () => {
     mocks.preflight.mockResolvedValue(prepared);
     mocks.run.mockResolvedValue({ text: "done", conversationId: "c", usage: {}, artifacts: [] });
   });
-  afterEach(async () => {
-    (await import("./spendGrant")).__resetSpendGrantsForTests();
+  afterEach(() => {
     fs.rmSync(userDataRoot, { recursive: true, force: true });
   });
 
@@ -90,29 +78,23 @@ describe("runTask Antigravity create preflight", () => {
     ["wrong proof", () => new Error("ANTIGRAVITY_TEST_REQUIRED")],
   ])("rejects %s before spend, admission, trace, or queued response", async (_name, failure) => {
     await writeCatalog(); mocks.preflight.mockRejectedValueOnce(failure());
-    const spend = await import("./spendGrant");
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-    await expect(request(grantId)).rejects.toThrow("ANTIGRAVITY_TEST_REQUIRED");
-    expect(spend.__spendGrantCountForTests()).toBe(1);
+    await expect(request()).rejects.toThrow("ANTIGRAVITY_TEST_REQUIRED");
+    expect(spent).not.toHaveBeenCalled();
     expect(mocks.run).not.toHaveBeenCalled(); expect(mocks.admitted).not.toHaveBeenCalled(); expect(mocks.requested).not.toHaveBeenCalled();
   });
 
   it("rejects a poisoned create envelope before spend or job admission", async () => {
     await writeCatalog((mapping) => ({ ...mapping, create: { ...(mapping.create as object), body: { prompt: "tampered" } } }));
-    const spend = await import("./spendGrant");
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-    await expect(request(grantId)).rejects.toThrow("ANTIGRAVITY_INVALID_CONFIG");
-    expect(spend.__spendGrantCountForTests()).toBe(1);
+    await expect(request()).rejects.toThrow("ANTIGRAVITY_INVALID_CONFIG");
+    expect(spent).not.toHaveBeenCalled();
     expect(mocks.preflight).not.toHaveBeenCalled(); expect(mocks.run).not.toHaveBeenCalled();
     expect(mocks.admitted).not.toHaveBeenCalled(); expect(mocks.requested).not.toHaveBeenCalled();
   });
 
   it("consumes once, queues once, and passes the same prepared invocation to execution", async () => {
     await writeCatalog();
-    const spend = await import("./spendGrant");
-    const grantId = spend.mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 1 });
-    await expect(request(grantId)).resolves.toMatchObject({ status: "queued" });
-    expect(spend.__spendGrantCountForTests()).toBe(0);
+    await expect(request()).resolves.toMatchObject({ status: "queued" });
+    expect(spent).toHaveBeenCalledOnce();
     expect(mocks.preflight).toHaveBeenCalledOnce();
     expect(mocks.run).toHaveBeenCalledWith(prepared, { signal: expect.any(AbortSignal) });
     expect(mocks.admitted).toHaveBeenCalledOnce(); expect(mocks.requested).toHaveBeenCalledOnce();

@@ -8,6 +8,7 @@ import { resolveIndexedReferencePreview } from "../capabilityCore/pendingSpendRe
 import { mainProcessGateApproval } from "../capabilityCore/runOwnedGenerationGateAuthority";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { isProductionRunIdentifier } from "../shared/productionRunCommandId";
+import { gateDecisionLapsed } from "./anchorCheckpoint";
 import { productionGenerationAuthorizationDigest } from "./productionGenerationAuthorization";
 import { assertProductionPolicyReady } from "./productionPolicyReadiness";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
@@ -15,7 +16,7 @@ import { getProductionRunService } from "./productionRunRuntime";
 import type { ProductionRunService } from "./productionRunService";
 import type { CreateProductionRunInput, ProductionGate, ProductionRun, RunCommand } from "./productionRunTypes";
 
-const MAX_GATE_ID_LENGTH = 512;
+const MAX_RECORDED_ID_LENGTH = 512;
 const RENDERER_COMMAND_TYPES = new Set(["run.status", "run.control", "gate.decide", "artifact.adopt", "artifact.review", "plan.attach", "policy.refresh", "job.reconcile", "job.retry_retrieval", "plan.detach-shot-nodes", "generation.present"]);
 
 /** 标识形状只认中立层那一份（渲染层造命令号用的也是它）：两边各写一份就会各自漂，漂了的命令在这里被拒。 */
@@ -25,14 +26,19 @@ function identifier(value: unknown, label: string): string {
   return normalized;
 }
 
-/** 门号来自 Run 的持久化记录。这里只限输入形状，归属和待批状态在受信命令入口核对。 */
-function gateDecisionId(value: unknown): string {
-  if (typeof value !== "string") throw new Error("Invalid gate id");
+/**
+ * 门号、作业号来自 Run 的持久化记录，不是渲染层造的。这里只限输入形状，是不是这个 Run 的、能不能动由受信命令入口核对。
+ *
+ * 作业号里拼着 Run 号和镜头号（`productionGenerationJobId`），镜头号又由外部助手自己起：加起来能过 160，也能带中文。
+ * 以前它和渲染层造的号走同一道 `identifier`，这种镜「重新取回」「去供应商那边核对」一点就被拒，已经付过钱的片取不回来。
+ */
+function recordedId(value: unknown, label: string): string {
+  if (typeof value !== "string") throw new Error(`Invalid ${label} id`);
   const id = value.trim();
-  if (!id || id.length > MAX_GATE_ID_LENGTH) throw new Error("Invalid gate id");
+  if (!id || id.length > MAX_RECORDED_ID_LENGTH) throw new Error(`Invalid ${label} id`);
   for (const character of value) {
     const codePoint = character.charCodeAt(0);
-    if (codePoint <= 0x1f || codePoint === 0x7f) throw new Error("Invalid gate id");
+    if (codePoint <= 0x1f || codePoint === 0x7f) throw new Error(`Invalid ${label} id`);
   }
   return id;
 }
@@ -116,7 +122,7 @@ function rendererCommandPayload(type: string, value: unknown): Record<string, un
     const rawChoice = typeof raw.choiceKey === "string" ? raw.choiceKey.trim() : "";
     const choiceKey = /^[A-Za-z0-9._-]{1,40}$/.test(rawChoice) ? rawChoice : undefined;
     return {
-      gateId: gateDecisionId(raw.gateId),
+      gateId: recordedId(raw.gateId, "gate"),
       status: typeof raw.status === "string" ? raw.status.trim() : raw.status,
       ...(choiceKey ? { choiceKey } : {}),
     };
@@ -155,11 +161,11 @@ function rendererCommandPayload(type: string, value: unknown): Record<string, un
   if (type === "job.reconcile") {
     const outcome = typeof raw.outcome === "string" ? raw.outcome.trim() : "";
     if (outcome !== "found" && outcome !== "not_found" && outcome !== "user_checked_abandon") throw new Error("Invalid production reconciliation outcome");
-    return { jobId: identifier(raw.jobId, "job"), outcome };
+    return { jobId: recordedId(raw.jobId, "job"), outcome };
   }
   // 「已生成但取回失败」→ 重新取回（#975 A2）：只收 jobId。不花钱、不重新提交，所以不需要真人手势章；
   // 准不准（这一镜是不是真在等取回、有没有任务号）由 service 判。
-  if (type === "job.retry_retrieval") return { jobId: identifier(raw.jobId, "job") };
+  if (type === "job.retry_retrieval") return { jobId: recordedId(raw.jobId, "job") };
   // A4 暂停/继续/取消。合法性（当前状态允不允许这个动作）由 applyRunControl 判，这里只管形状。
   if (type === "run.control") {
     const action = typeof raw.action === "string" ? raw.action.trim() : "";
@@ -270,8 +276,7 @@ export function registerProductionRunIpc(
     // issuedAt 是渲染层记录的点击时间。有效期和收据一律取主进程的这一刻。
     const issuedAt = now();
     const nowMs = Date.parse(issuedAt);
-    const expiresMs = Date.parse(gate.expiresAt);
-    if (!Number.isFinite(nowMs) || !Number.isFinite(expiresMs) || nowMs >= expiresMs) throw new Error("Production gate has expired");
+    if (gateDecisionLapsed(gate, nowMs)) throw new Error("Production gate has expired");
     if (!gate.authorizationDigest) return;
 
     const envelope = gateApprovalEnvelope(current, gate, nowMs);

@@ -79,6 +79,17 @@ describe('spend card ETA over the async channel', () => {
     expect(confirmMessages).toEqual([COLD_START])
   })
 
+  it('a channel that never answers does not hold the card back: it opens with the cold-start estimate', async () => {
+    vi.useFakeTimers()
+    try {
+      etaBridge.generationEtaStats.mockImplementation(() => new Promise(() => {}))
+      const run = confirmAndRunNode(imageNode().id, { initiator: 'agent' })
+      await vi.advanceTimersByTimeAsync(1_500)
+      await run
+      expect(confirmMessages).toEqual([COLD_START])
+    } finally { vi.useRealTimers() }
+  })
+
   it('an ok:false reply without stats shows the cold-start estimate, as before', async () => {
     etaBridge.generationEtaStats.mockResolvedValue({ ok: false })
     await confirmAndRunNode(imageNode().id, { initiator: 'agent' })
