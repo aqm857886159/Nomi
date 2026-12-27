@@ -61,20 +61,18 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.skills.name, path: libraryPaths.skills }]
   const sections = groups.map((group) => `<section class="block lib-section" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count">${group.items.length}</span></div>
+    <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2></div>
     <div class="card-grid">${group.items.map((item) => skillCard(item, locale)).join('\n')}</div>
   </div>
 </section>`).join('\n')
   const main = [
     renderLibraryHero({
-      eyebrow: copy.skills.eyebrow,
-      titleLead: copy.skills.titleLead,
+      titleLead: copy.skills.titleLead(total),
       titleEmphasis: copy.skills.titleEmphasis,
       lede: copy.skills.lede,
       anchors: groups.map((group) => ({ id: group.id, label: localized(locale, group.label), count: group.items.length })),
       actions: [
         { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
-        { label: copy.readGuide, href: '/quickstart' },
       ],
       crumbs,
       locale,
@@ -128,13 +126,11 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
   const main = `<section class="lib-hero skill-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
-    <p class="eyebrow">${escapeText(copy.skills.name)} · ${escapeText(groupLabel)}</p>
     <h1 class="display lib-title"><span>${escapeText(title)}</span></h1>
     <p class="lede">${escapeText(localized(locale, item.summary))}</p>
     <ul class="chips hero-chips"><li>${escapeText(copy.skill.appliesTo)}${colon(locale)}${escapeText(appliesToLabel(item, locale))}</li><li>${escapeText(copy.license)}${colon(locale)}${escapeText(item.license)}</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(copy.downloadNomi)}</a>
-      <a class="button quiet" href="${escapeAttr(localizedPath(locale, '/quickstart'))}">${escapeText(copy.readGuide)}</a>
     </div>
   </div>
 </section>

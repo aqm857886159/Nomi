@@ -1,7 +1,7 @@
 {
   "_comment": [
     "Agent 岛入口登记表（2026-10-06，L-perf / 逃逸 FB-20261005-01-open-agent-load）。",
-    "laneNativeLoader.cts 是 CJS 主进程进入 ESM 岛（pi 运行时）的唯一一座桥；它的每一个 `await import('./X.mjs')` 都必须在这里登记一行，标明在哪个阶段被装：",
+    "laneNativeLoader.cts 是 CJS 主进程进入 ESM 岛（pi 运行时）的唯一一座桥；它的每一个 `import('./X.mjs')` / `require('./X.mjs')` 都必须在这里登记一行，标明在哪个阶段被装：",
     "  open = 打开项目 / 新建项目的路径上就会被装（主进程同步装载，期间不接任何 IPC）——这类模块的整张图里**不许**出现 pi-coding-agent 的入口（一整个 CLI，约 1500 个文件）；",
     "  use  = 用户真用到某个能力时才装（发消息、看轨迹、选技能）——允许装入口，代价落在那一刻。",
     "新增或删掉一个 import 而不改这里，tests/agent-runtime/lane-open-graph.test.mts 当场红（它从 laneNativeLoader.cts 源码里取出全部 import，与本表双向比对；并确认主进程没有第二座桥）。",
@@ -47,6 +47,11 @@
       "phase": "use",
       "via": "callModelOnce / prewarmModelCall",
       "when": "有意图时预热（指针移进 / 焦点进文本动作时渲染层空闲回调里经 nomi:tasks:text:prewarm；不在打开项目路径上）；或第一次跑文本任务 / 编译接入说明卡时"
+    },
+    "./laneModelCost.mjs": {
+      "phase": "use",
+      "via": "tokenCostUsd",
+      "when": "指到「帮写」、问这一下约多少时（同步装，只带 pi-ai 的 models 那一支）"
     }
   }
 }

@@ -2,26 +2,23 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconLanguage } from '@tabler/icons-react'
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
-import type { AiRewrite } from '../../creation/aiRewrite/aiRewriteBinding'
 import { NodePromptToolIconButton } from './NodePromptToolCluster'
+import type { NodePromptAssist } from './nodePromptRewrite'
 
-/** Toolbar translation remains one click and one undo. Slash opens the same session without submitting. */
-export function NodePromptTranslator({ rewrite, empty, hasTextModel }: { rewrite: AiRewrite; empty: boolean; hasTextModel: boolean | null }) {
+/** One click, one undo. Clicking again while it runs stops it. */
+export function NodePromptTranslator({ assist, empty }: { assist: NodePromptAssist; empty: boolean }) {
   const { t } = useTranslation()
-  const { session, controller } = rewrite
-  const open = session?.promptIntent === 'translate'
+  const { session, controller } = assist
+  const running = session?.promptIntent === 'translate' && session.status === 'running'
   return (
     <NodePromptToolIconButton
       toolId="translate"
       icon={<IconLanguage size={16} stroke={2} />}
-      label={open ? t(session.status === 'running' ? 'generationCommon.translator.running' : 'creationAi.rewrite.discard') : t('generationCommon.translator.aria')}
-      active={open}
-      disabled={!controller || (empty && !open)}
+      label={t(running ? 'generationCommon.translator.running' : 'generationCommon.translator.aria')}
+      active={running}
+      disabled={!controller || (empty && !running)}
       disabledReason={t('generationCommon.translator.emptyReason')}
-      onClick={() => {
-        if (open) controller?.discard()
-        else if (controller?.open('translate') && hasTextModel !== false) controller.submit({ text: '', instruction: '', skill: null })
-      }}
+      onClick={() => running ? controller?.discard() : assist.translate()}
       {...TEXT_ACTION_INTENT_PROPS}
     />
   )
