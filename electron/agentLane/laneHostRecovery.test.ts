@@ -3,8 +3,8 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import { openLane } from './laneHost.mts'
-import type { LaneToolFailureEvent, LaneTurnCompletedEvent } from './laneRuntimePort'
-import { LANE_APPROVAL_NOTE_TYPE, laneToolTextOf } from '../shared/agentLane/laneContracts'
+import { bindLaneTool, type LaneToolFailureEvent, type LaneTurnCompletedEvent } from './laneRuntimePort'
+import { LANE_APPROVAL_NOTE_TYPE, laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { createLaneHostDrive } from './laneHostDrive.mts'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { openLaneHistoryPage } from './laneHistoryPage.mts'
@@ -28,6 +28,34 @@ it('正在跑的工具：报了进度换那一句，跑完拿掉，另一个不�
   expect(trackRunningTool(operation, { type: 'tool_execution_end', toolCallId: 'a' })).toBe(true)
   expect(operation.runningTools.map((tool) => tool.toolCallId)).toEqual(['b'])
   expect(trackRunningTool(null, { type: 'tool_execution_end', toolCallId: 'b' })).toBe(false)
+})
+
+it('工具跑着报的一句进度：对话里那一行当场换上，跑完就没了，也不发给模型', async ({ onTestFinished }) => {
+  const projectDir = makeTempDir('lane-tool-progress-')
+  const http = await createHttpFixture([
+    { type: 'tool', calls: [{ id: 'call-1', name: 'read_script', arguments: {} }] }, { type: 'text', text: '好的' },
+  ])
+  onTestFinished(async () => { await http.close(); cleanupTestTemp(projectDir) })
+  let finish!: () => void
+  const finished = new Promise<void>((resolve) => { finish = resolve })
+  const lane = await openLane({
+    projectDir, systemPrompt: 'You are Nomi.', fetch: globalThis.fetch,
+    tools: [bindLaneTool(LANE_MODEL_TOOL_CATALOG.find(({ name }) => name === 'read_script')!, async (_args, { onProgress }) => {
+      onProgress?.('在听 口播.mp4')
+      await finished
+      return { ok: true, text: '读完了' }
+    })],
+    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: http.baseURL, authType: 'none', contextWindow: 96_000 },
+  })
+  onTestFinished(() => lane.close())
+  const progress = () => lane.projection().parts.flatMap((part) => (part.kind === 'tool' ? [laneToolMetaOf(part.toolCall)?.progressNote] : []))
+  const turn = lane.execute({ kind: 'prompt', text: '看看稿子' })
+  await vi.waitFor(() => expect(progress()).toEqual(['在听 口播.mp4']))
+  finish()
+  await turn
+  expect(progress()).toEqual([undefined])
+  expect(http.requests.at(-1)!.raw).toContain('读完了')
+  expect(http.requests.at(-1)!.raw).not.toContain('在听 口播.mp4')
 })
 
 it('重启同批 read_script 执行失败和准备拒收只算一次，再试原参数后第二次请求停下', async ({ onTestFinished }) => {

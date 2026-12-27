@@ -1,0 +1,75 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "4bbddfc686",
+  "head": "4bbddfc6865e3b13b589c2d61b09621052aeb170",
+  "dirty": true,
+  "sourceTree": "8826ac45cdd2093b91d652302a7474e1f474f143",
+  "date": "2026-12-26",
+  "runs": 5,
+  "results": [
+    {
+      "id": "chat-send-visible-1000",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 45.9,
+          "p95": 50
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          12.2,
+          14.8,
+          14.4,
+          16.7,
+          14.9
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          23,
+          31,
+          32.8,
+          21.1,
+          29.5
+        ],
+        "response": [
+          37.9,
+          50.5,
+          48,
+          42.5,
+          45.9
+        ],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 100,
+      "baseline": {
+        "median": 130.8,
+        "p95": 138,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 24GB",
+        "date": "2026-11-09",
+        "commit": "bb7ec9727"
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}

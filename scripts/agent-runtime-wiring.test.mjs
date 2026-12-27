@@ -28,9 +28,12 @@ const reachable = (entry) => resolveReachable(pkg.scripts, entry)
 
 describe('private pi build and test wiring', () => {
   test('pins the verified SDK graph, keeps Nomi Zod, and has no second model-call stack (ai / @ai-sdk/*)', () => {
-    for (const name of ['pi-agent-core', 'pi-ai', 'pi-coding-agent', 'pi-schema']) {
+    for (const name of ['pi-ai', 'pi-coding-agent', 'pi-schema']) {
       expect(pkg.dependencies[`@earendil-works/${name}`]).toBe('1.10.0')
     }
+    // 一轮话怎么跑归 pi-coding-agent，它自己带着 pi-agent-core；我们只剩类型和测试用它。
+    expect(pkg.dependencies['@earendil-works/pi-agent-core']).toBeUndefined()
+    expect(pkg.devDependencies['@earendil-works/pi-agent-core']).toBe('1.10.0')
     const expectedPiOverrides = [
       '@earendil-works/pi-agent-core',
       '@earendil-works/pi-ai',

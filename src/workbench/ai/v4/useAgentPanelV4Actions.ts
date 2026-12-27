@@ -73,6 +73,8 @@ export type AgentPanelV4Actions = Readonly<{
   /** True means the lane accepted the input, not that the model or generation succeeded. */
   send: (text: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => Promise<boolean>
   stop: () => void
+  /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
+  tidy: (remember: string) => void
   approve: () => void
   reject: (reason?: string) => void
   /** Allow this capability for this lane session; never widens project policy. */
@@ -385,6 +387,15 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         releaseAdmission(pending.id)
       }
       run(() => checked(laneClient.abort(visibleAddress)))
+    },
+    tidy: (remember) => {
+      if (!visibleAddress) return
+      setFailure(null)
+      run(() => checked(laneClient.compact(remember, {
+        ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+        ...(thinkingLevel ? { thinkingLevel } : {}),
+        approvalPolicy,
+      }, visibleAddress)))
     },
     approve: () => answer('allow-once'),
     reject: (reason) => answer('deny', reason),

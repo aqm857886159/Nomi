@@ -5,7 +5,7 @@ import { WorkbenchButton } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
 import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
-import type { PlanAnchorPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import type { PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import StoryboardAnchorStrip from './StoryboardAnchorStrip'
 import StoryboardAnchorRow from './StoryboardAnchorRow'
 import { StoryboardRowsBox } from '../shotRow/storyboardRowDensity'
@@ -31,7 +31,7 @@ type Props = {
   /** 受控展开态；缺省 = 组件自持（实验室 / 独立使用时用得上）。 */
   expanded?: boolean
   onToggleExpanded?: ((next: boolean) => void) | undefined
-  onUpdateAnchor: (anchorId: string, patch: PlanAnchorPatch) => void
+  onUpdateAnchor: (anchorId: string, edit: PlanAnchorEdit) => object | null
   onChangeKind: (anchorId: string, kind: PlanAnchorKind) => void
   onRemoveAnchor: (anchorId: string) => void
   onGenerateAnchor: (runtime: AnchorCardRuntime) => void
@@ -41,7 +41,7 @@ type Props = {
   onToggleFrozenAnchor: (runtime: AnchorCardRuntime) => void
   onOpenPreviewAnchor?: ((runtime: AnchorCardRuntime) => void) | undefined
   onFilterByAnchor?: ((anchorId: string) => void) | undefined
-  onAddAnchor?: (() => string | void) | undefined
+  onAddAnchor?: (() => string | null | void) | undefined
 }
 
 export default function StoryboardAnchorZone(props: Props): JSX.Element {
@@ -128,7 +128,7 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
               aspect={aspect}
               modelOptions={imageModelOptions}
               nameInvalid={noNameAnchorIds?.has(runtime.anchor.id)}
-              onUpdate={(patch) => props.onUpdateAnchor(runtime.anchor.id, patch)}
+              onUpdate={(edit) => props.onUpdateAnchor(runtime.anchor.id, edit)}
               onChangeKind={(kind) => props.onChangeKind(runtime.anchor.id, kind)}
               onRemove={() => {
                 props.onRemoveAnchor(runtime.anchor.id)
